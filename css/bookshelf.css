@@ -8306,6 +8306,9 @@ body.select-mode .drag-handle { display: none; }
 .art-hd-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.5rem; }
 .art-hd-title .art-title-input { flex: 1; }
 .art-hd-title .art-save-status { flex: 0 0 auto; white-space: nowrap; }
+/* イシュー#776: 状態は縮んで省略する (赤字が ←・⋯ に重ならない)。もう一度保存は縮めない。切り替え artStatusFit='0' で前の形 */
+.art-hd-title .art-save-status.is-fit { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.art-hd-title #art-save-retry { flex: 0 0 auto; }
 .art-hd .art-hd-publish-group { margin-left: 0; }
 .art-more-host { position: relative; display: inline-flex; flex: 0 0 auto; }
 .art-more-host[hidden] { display: none; }

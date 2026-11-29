@@ -3146,6 +3146,32 @@ class _ArticleEditorMethods {
         return this._artFlagOn('artSavedStamp', ART_SAVED_STAMP_DEFAULT);
     }
 
+    // イシュー#776: 保存の失敗の出し方 (上部バーは短い状態だけ・幅が足りなければ省略・エディタが見えている間は toast を出さない)
+    _artStatusFitOn() {
+        const ART_STATUS_FIT_DEFAULT = true;
+        return this._artFlagOn('artStatusFit', ART_STATUS_FIT_DEFAULT);
+    }
+
+    // イシュー#776: 保存の失敗の文言はここ1か所で作る (short=上部バー・long=toast と上部バーの title)
+    _artSaveFailText(kind) {
+        if (kind === 'remoteChanged') {
+            return { short: '他の場所で更新されています',
+                long: 'この記事は他の場所で更新されています。内容を確認してから、もう一度保存してください。' };
+        }
+        if (kind === 'auth') {
+            return { short: '保存できませんでした（再ログインが必要）',
+                long: '保存できませんでした。ハブの認証が切れています。設定から再ログインしてください。' };
+        }
+        return { short: '保存できませんでした',
+            long: '保存できませんでした。保存先への接続を確認してください。' };
+    }
+
+    // イシュー#776: 記事エディタ (上部バー) が今見えているか
+    _artEditorVisible() {
+        const view = document.getElementById('art-edit-view');
+        return !!(view && !view.hidden && view.getClientRects().length > 0);
+    }
+
     // イシュー#771 ④: 「✓ 保存済み HH:MM」(端末の時刻・24時間)
     _artSavedStampText(ms) {
         const d = new Date(ms || Date.now());
@@ -3556,15 +3582,17 @@ class _ArticleEditorMethods {
             // イシュー#381で判定漏れを修正=以前はHub経由だとこの分岐に入らず汎用の接続エラー文言になっていた)。
             const isAuthErr = e && e.name === 'HubAuthError';
             const isRemoteChanged = StorageAdapter.isRemoteChanged(e); // 判定は1か所 (イシュー#616)
-            const message = isRemoteChanged
-                ? 'この記事は他の場所で更新されています。内容を確認してから、もう一度保存してください。'
-                : isAuthErr
-                    ? '保存できませんでした。ハブの認証が切れています。設定から再ログインしてください。'
-                    : '保存できませんでした。保存先への接続を確認してください。';
-            this._artSetSaveStatus(message, { error: true, retry: true });
-            if (!silent) {
-                // エディタを閉じた後の即時フラッシュ失敗はステータス表示が見えなくなるため toast でも通知する
-                toast(message, { type: 'error' });
+            const kind = isRemoteChanged ? 'remoteChanged' : (isAuthErr ? 'auth' : 'network');
+            const { short, long } = this._artSaveFailText(kind);
+            if (!this._artStatusFitOn()) {
+                // 前の形 (切り替え '0'): 上部バーに長い文・toast も常に出す
+                this._artSetSaveStatus(long, { error: true, retry: true });
+                if (!silent) toast(long, { type: 'error' });
+            } else {
+                // イシュー#776: エディタが見えている間は上部バーだけ (短い状態＋もう一度保存・長い説明は title)。
+                // 閉じた後 (上部バーが見えない) の失敗だけ toast で長い説明を出す＝同じ知らせを2か所に出さない
+                this._artSetSaveStatus(short, { error: true, retry: true, detail: long });
+                if (!silent && !this._artEditorVisible()) toast(long, { type: 'error' });
             }
             console.error('記事の保存に失敗:', e);
             return { ok: false, error: e };
@@ -3580,12 +3608,17 @@ class _ArticleEditorMethods {
         }
     }
 
-    _artSetSaveStatus(text, { error = false, retry = false, stale = false } = {}) {
+    _artSetSaveStatus(text, { error = false, retry = false, stale = false, detail = '' } = {}) {
         const el = document.getElementById('art-save-status');
         window.SaveStatus.set(el, text); // イシュー#518: SaveStatus経由(記事)。state未指定=テキストのみ変更
         if (el) {
             el.classList.toggle('is-error', error);
             el.classList.toggle('is-stale', stale);
+            // イシュー#776: 幅が足りない時は省略して ←・⋯ に重ならない (css .art-save-status.is-fit)
+            const fit = this._artStatusFitOn();
+            el.classList.toggle('is-fit', fit);
+            const tip = fit ? (detail || text || '') : '';
+            if (tip) el.title = tip; else el.removeAttribute('title');
         }
         const retryBtn = document.getElementById('art-save-retry');
         if (retryBtn) retryBtn.hidden = !retry;
