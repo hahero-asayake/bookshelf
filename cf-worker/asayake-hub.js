@@ -126,6 +126,7 @@ export default {
             if (path === '/admin/reports' && request.method === 'GET') return cors(await handleAdminReports(request, env, url), env, request);
             let mm;
             if (request.method === 'POST' && (mm = path.match(/^\/admin\/articles\/([^/]+)\/(hide|restore)$/))) return cors(await handleAdminArticleModerate(request, env, decodeURIComponent(mm[1]), mm[2]), env, request);
+            if (request.method === 'POST' && (mm = path.match(/^\/admin\/profiles\/([^/]+)\/(hide|restore)$/))) return cors(await handleAdminProfileModerate(request, env, decodeURIComponent(mm[1]), mm[2]), env, request);
             if (request.method === 'POST' && (mm = path.match(/^\/admin\/reports\/([^/]+)\/dismiss$/))) return cors(await handleAdminReportDismiss(request, env, decodeURIComponent(mm[1])), env, request);
             // 端末エラーの匿名受け口 (認証なし・イシュー#584・client-errors.js)
             if (path === '/client-error' && request.method === 'POST') return cors(await handleClientError(request, env, ctx), env, request);
@@ -769,7 +770,7 @@ async function settleAll(items, fn, sequential) {
 async function handlePublish(request, env) {
     await enforceWriteLimit(request, env);
     const sess = await requireAuth(request, env);
-    const { files, deleteMissing, affiliateTag, index } = await request.json().catch(() => ({}));
+    const { files, deleteMissing, affiliateTag, index, profile } = await request.json().catch(() => ({}));
     if (!Array.isArray(files)) throw httpError(400, 'files required');
     const base = `sites/${sess.siteId}/`;
 
@@ -843,7 +844,52 @@ async function handlePublish(request, env) {
     const unlisted = !!(unameRec && unameRec.uid === sess.uid && unameRec.unlisted === true);
     // 索引 (ADR-099): ハブ公開の記事だけを D1 に載せる。R2 反映が済んだ後に行い、失敗しても公開自体は成功させる。
     const idx = await syncArticleIndex(env, sess.uid, { files, index, deleteMissing: !!deleteMissing, siteUrl, unlisted });
-    return json({ ok: true, siteId: sess.siteId, siteUrl, published: files.length, indexed: idx.indexed, ...(idx.reason ? { indexSkipped: idx.reason } : {}) });
+    // プロフィールの写し (イシュー#808): 行の持ち主はセッションの uid だけで決める (body の uid/username/siteId は読まない)。
+    // 検査に落ちても公開は成功させ、profileSkipped に理由を返す (indexSkipped と同じ型)。profile の無い公開 (古いアプリ) は null。
+    const prof = await syncProfile(env, sess.uid, profile, unlisted);
+    return json({
+        ok: true, siteId: sess.siteId, siteUrl, published: files.length, indexed: idx.indexed, ...(idx.reason ? { indexSkipped: idx.reason } : {}),
+        ...(prof ? { profile: prof.state, ...(prof.reason ? { profileSkipped: prof.reason } : {}) } : {})
+    });
+}
+
+// ===== プロフィールの写し (イシュー#808・D1 profiles) =====
+// 持つのは公開名義 (30字) と状態だけ。自己紹介・リンクは端末が作る静的 HTML にだけ載り、ここでは受け取っても保存しない。
+// アイコンの版 (avatar_v) は列だけ作り、①では常に '' (画像の受け口は作らない＝②決め 2026-11-30)。
+const PROFILE_NAME_MAX = 30;
+// 制御文字・ゼロ幅・向きを変える文字 (見た目を偽る・行を壊す字)
+const PROFILE_BAD_CHARS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
+function normalizeProfileName(v) {
+    if (v === undefined || v === null) return { name: '' };
+    if (typeof v !== 'string') return { error: 'bad-display-name' };
+    const name = v.replace(PROFILE_BAD_CHARS, '').replace(/\s+/g, ' ').trim();
+    if ([...name].length > PROFILE_NAME_MAX) return { error: 'display-name-too-long' };
+    return { name };
+}
+async function syncProfile(env, uid, profile, unlisted) {
+    if (!hasD1(env)) return profile == null ? null : { state: 'skipped', reason: 'no-d1' };
+    try {
+        if (unlisted) {
+            // 一覧に出さない印のアカウントは行を作らず、在れば消す (記事の索引と同じ扱い)
+            await env.DB.prepare(`DELETE FROM profiles WHERE uid = ?1`).bind(uid).run();
+            return profile == null ? null : { state: 'skipped', reason: 'unlisted' };
+        }
+        if (profile == null) return null;   // 古いアプリ: 行を触らない
+        if (typeof profile !== 'object' || Array.isArray(profile)) return { state: 'skipped', reason: 'bad-profile' };
+        const n = normalizeProfileName(profile.displayName);
+        if (n.error) return { state: 'skipped', reason: n.error };
+        const now = Date.now();
+        // status・report_count・created_at・avatar_v は触らない (hidden は本人の公開では戻らない)
+        await env.DB.prepare(
+            `INSERT INTO profiles (uid, display_name, avatar_v, status, report_count, created_at, updated_at) VALUES (?1, ?2, '', 'active', 0, ?3, ?3)
+             ON CONFLICT(uid) DO UPDATE SET display_name = excluded.display_name, updated_at = excluded.updated_at`
+        ).bind(uid, n.name, now).run();
+        const row = await env.DB.prepare(`SELECT status FROM profiles WHERE uid = ?1`).bind(uid).first();
+        return { state: row && row.status === 'hidden' ? 'hidden' : 'saved' };
+    } catch (e) {
+        console.warn('[profile] D1 への書き込みが失敗 (公開は成功扱い):', e && e.message);
+        return profile == null ? null : { state: 'skipped', reason: 'error' };
+    }
 }
 
 // ===== 索引 (ADR-099): ハブ公開の記事だけを D1 sites に記事単位で載せる =====
@@ -974,6 +1020,8 @@ async function deleteCommunityData(env, uid) {
         q(`DELETE FROM reports WHERE uid = ?1`),
         q(`DELETE FROM stars WHERE uid = ?1`),
         q(`DELETE FROM comments WHERE uid = ?1`),
+        q(`DELETE FROM reports WHERE target_type = 'profile' AND target_id = ?1`),   // この利用者の頁への通報 (イシュー#808)
+        q(`DELETE FROM profiles WHERE uid = ?1`),
     ];
     await d1Batch(env, stmts);
 }
@@ -1597,11 +1645,17 @@ async function handleCommunityReport(request, env, ctx) {
     let type = String(body.targetType || body.target_type || '');
     let id = String(body.targetId || body.target_id || '');
     let site = null;   // 通報対象の索引行 (記事の通報のとき)
+    let owner = null;  // 通報対象の利用者 (利用者の頁の通報のとき・イシュー#808)
     if (articleUrl) {
         // 索引に載っている記事だけが対象 (自前公開・非公開・退会済みの URL は 404)
         site = await env.DB.prepare(`SELECT id, uid, title, url, report_count FROM sites WHERE url = ?1 AND status = 'active'`).bind(articleUrl).first();
-        if (!site) throw httpError(404, 'article not found in index');
-        type = 'site'; id = site.id;
+        if (site) { type = 'site'; id = site.id; }
+        else {
+            // 記事でなければ利用者の頁 (本棚トップ) として解く (イシュー#808・今までは 404 で通らなかった)
+            owner = await resolveProfileTarget(env, articleUrl);
+            if (!owner) throw httpError(404, 'article not found in index');
+            type = 'profile'; id = owner.uid;
+        }
     } else if (!ttOk(type) || !id) {
         throw httpError(400, 'bad target');
     } else if (type === 'site' && !commentId) {
@@ -1609,6 +1663,7 @@ async function handleCommunityReport(request, env, ctx) {
         if (!site) throw httpError(404, 'article not found in index');
     }
     if (site && site.uid === sess.uid) throw httpError(400, 'cannot report your own article');
+    if (owner && owner.uid === sess.uid) throw httpError(400, 'cannot report your own page');
 
     // uid あたり日次上限 (KV カウンタ・重複の再送も数える)。WRITE_LIMITER (60/分/キー) は瞬間的な連投用で別。
     const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -1626,13 +1681,50 @@ async function handleCommunityReport(request, env, ctx) {
 
     if (commentId) await env.DB.prepare(`UPDATE comments SET report_count = report_count + 1 WHERE id = ?1`).bind(commentId).run();
     if (site) await env.DB.prepare(`UPDATE sites SET report_count = report_count + 1 WHERE id = ?1`).bind(site.id).run();
+    let ownerCount = 0;
+    if (owner) {
+        const now = Date.now();
+        await env.DB.prepare(
+            `INSERT INTO profiles (uid, created_at, updated_at, report_count) VALUES (?1, ?2, ?2, 1)
+             ON CONFLICT(uid) DO UPDATE SET report_count = report_count + 1`
+        ).bind(owner.uid, now).run();
+        const pr = await env.DB.prepare(`SELECT report_count FROM profiles WHERE uid = ?1`).bind(owner.uid).first();
+        ownerCount = pr ? pr.report_count : 1;
+    }
     // ハヘロへ通知 (Discord webhook)。失敗・未設定でも通報は成功。ctx.waitUntil で応答を遅らせない。
     const notify = notifyReport(env, {
-        title: site ? site.title : `${type}:${id}${commentId ? ' (コメント)' : ''}`, url: site ? site.url : '', category, reason,
-        count: site ? (site.report_count || 0) + 1 : 0
+        title: site ? site.title : owner ? `利用者の頁 ${owner.label}` : `${type}:${id}${commentId ? ' (コメント)' : ''}`,
+        url: site ? site.url : owner ? owner.url : '', category, reason,
+        count: site ? (site.report_count || 0) + 1 : ownerCount
     });
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(notify); else await notify;
     return json({ ok: true });
+}
+
+// 利用者の頁の URL → 持ち主 (イシュー#808)。形は2つだけ:
+//   https://bookshelf.asayake.org/<名前>/ (KV uname:<名前>。改名前の名前も uid を持つので今の持ち主に付く・墓標は不可)
+//   https://<HUB_DOMAIN>/public/<siteId>/ (利用者名が未設定の人。KV site:<siteId> で uid を引く)
+// R2 に sites/<siteId>/index.html が無い (公開していない) なら対象にしない。uid は呼び手の中だけで使い、応答に出さない。
+async function resolveProfileTarget(env, rawUrl) {
+    let u;
+    try { u = new URL(rawUrl); } catch (_) { return null; }
+    if (u.protocol !== 'https:' || u.search || u.hash || u.username || u.password) return null;
+    let uid = null, label = '';
+    let m;
+    if (u.hostname === 'bookshelf.asayake.org' && (m = u.pathname.match(/^\/([a-z0-9-]{3,30})\/$/))) {
+        const rec = await env.KV.get(`uname:${m[1]}`, 'json');
+        if (!rec || rec.tombstone || !rec.uid) return null;
+        uid = rec.uid; label = m[1];
+    } else if (env.HUB_DOMAIN && u.hostname === env.HUB_DOMAIN && (m = u.pathname.match(/^\/public\/([0-9A-Za-z_-]{1,64})\/$/))) {
+        uid = await env.KV.get(`site:${m[1]}`);
+        label = m[1];
+        if (!uid) return null;
+    } else return null;
+    const uidRec = await env.KV.get(`uid:${uid}`, 'json');
+    if (!uidRec || !uidRec.siteId) return null;
+    if (env.BUCKET && typeof env.BUCKET.head === 'function' && !(await env.BUCKET.head(`sites/${uidRec.siteId}/index.html`))) return null;
+    const url = uidRec.username ? `https://bookshelf.asayake.org/${uidRec.username}/` : `https://${env.HUB_DOMAIN}/public/${uidRec.siteId}/`;
+    return { uid, siteId: uidRec.siteId, url, label: uidRec.username || label };
 }
 
 // 通報の通知本文。通報者の uid・メールは載せない (誰が通報したかは管理画面にも出さない)。
@@ -1684,10 +1776,63 @@ async function handleAdminReports(request, env, url) {
     const hid = await env.DB.prepare(
         `SELECT id, url, title, report_count FROM sites WHERE status != 'active' ORDER BY updated_at DESC LIMIT 100`
     ).all();
+    // 利用者の頁への通報 (イシュー#808)。運営の画面に uid を出さない＝鍵は siteId (KV uid:<uid> から引く)
+    const pr = await env.DB.prepare(
+        `SELECT r.target_id AS uid, p.display_name, p.status AS profile_status, r.id AS report_id, r.category, r.reason, r.created_at
+         FROM reports r LEFT JOIN profiles p ON p.uid = r.target_id WHERE r.target_type = 'profile' AND r.status = ?1
+         ORDER BY r.created_at DESC LIMIT 300`
+    ).bind(status).all();
+    const byOwner = new Map();
+    for (const r of (pr.results || [])) {
+        let a = byOwner.get(r.uid);
+        if (!a) {
+            const ref = await profileRef(env, r.uid);
+            a = { siteId: ref.siteId, url: ref.url, displayName: r.display_name || '', profileStatus: r.profile_status || 'active', count: 0, categories: {}, latestReason: '', latestAt: r.created_at, reportIds: [] };
+            byOwner.set(r.uid, a);
+        }
+        a.count++; a.categories[r.category] = (a.categories[r.category] || 0) + 1; a.reportIds.push(r.report_id);
+        if (!a.latestReason && r.reason) a.latestReason = r.reason;
+    }
+    const hp = await env.DB.prepare(`SELECT uid, display_name, report_count FROM profiles WHERE status != 'active' ORDER BY updated_at DESC LIMIT 100`).all();
+    const hiddenProfiles = [];
+    for (const h of (hp.results || [])) {
+        const ref = await profileRef(env, h.uid);
+        hiddenProfiles.push({ siteId: ref.siteId, url: ref.url, displayName: h.display_name || '', reportCount: h.report_count });
+    }
     return json({
         reports: [...byArticle.values()],
-        hidden: (hid.results || []).map(h => ({ articleId: h.id, url: h.url, title: h.title, reportCount: h.report_count }))
+        hidden: (hid.results || []).map(h => ({ articleId: h.id, url: h.url, title: h.title, reportCount: h.report_count })),
+        profiles: [...byOwner.values()],
+        hiddenProfiles
     });
+}
+async function profileRef(env, uid) {
+    const rec = await env.KV.get(`uid:${uid}`, 'json');
+    if (!rec || !rec.siteId) return { siteId: '', url: '' };
+    return { siteId: rec.siteId, url: rec.username ? `https://bookshelf.asayake.org/${rec.username}/` : `https://${env.HUB_DOMAIN}/public/${rec.siteId}/` };
+}
+
+// POST /admin/profiles/:siteId/hide|restore (イシュー#808・G-3 の1段目のうち名前を外す所まで。アイコンの実体を消すのは後の段)。
+// hide=/top に名前を出さない (status=hidden・本人の公開では戻らない)＋未対応の通報を対応済みに。
+// restore=status を active・件数を 0・その利用者への通報を却下扱いに。頁の中身 (R2) には触らない (重い件はアカウントの停止で受ける)。
+async function handleAdminProfileModerate(request, env, siteId, action) {
+    await requireAdmin(request, env);
+    requireD1(env);
+    const uid = /^[0-9A-Za-z_-]{1,64}$/.test(siteId) ? await env.KV.get(`site:${siteId}`) : null;
+    if (!uid) throw httpError(404, 'profile not found');
+    const now = Date.now();
+    if (action === 'hide') {
+        await d1Batch(env, [
+            env.DB.prepare(`INSERT INTO profiles (uid, status, created_at, updated_at) VALUES (?1, 'hidden', ?2, ?2) ON CONFLICT(uid) DO UPDATE SET status = 'hidden', updated_at = ?2`).bind(uid, now),
+            env.DB.prepare(`UPDATE reports SET status = 'actioned', handled_at = ?2 WHERE target_type = 'profile' AND target_id = ?1 AND status = 'open'`).bind(uid, now)
+        ]);
+        return json({ ok: true, status: 'hidden' });
+    }
+    await d1Batch(env, [
+        env.DB.prepare(`UPDATE profiles SET status = 'active', report_count = 0, updated_at = ?2 WHERE uid = ?1`).bind(uid, now),
+        env.DB.prepare(`UPDATE reports SET status = 'dismissed', handled_at = ?2 WHERE target_type = 'profile' AND target_id = ?1 AND status IN ('open','actioned')`).bind(uid, now)
+    ]);
+    return json({ ok: true, status: 'active' });
 }
 
 // POST /admin/articles/:id/hide|restore。hide=索引から外す (status=hidden・旧 hidden 列も同期)＋未対応の通報を対応済みに。
@@ -1721,6 +1866,7 @@ async function handleAdminReportDismiss(request, env, id) {
     if (r.status === 'open') {
         const stmts = [env.DB.prepare(`UPDATE reports SET status = 'dismissed', handled_at = ?2 WHERE id = ?1`).bind(id, Date.now())];
         if (r.target_type === 'site') stmts.push(env.DB.prepare(`UPDATE sites SET report_count = MAX(report_count - 1, 0) WHERE id = ?1`).bind(r.target_id));
+        if (r.target_type === 'profile') stmts.push(env.DB.prepare(`UPDATE profiles SET report_count = MAX(report_count - 1, 0) WHERE uid = ?1`).bind(r.target_id));
         await d1Batch(env, stmts);
     }
     return json({ ok: true });

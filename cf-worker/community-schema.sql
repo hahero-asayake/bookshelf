@@ -107,3 +107,15 @@ CREATE TABLE IF NOT EXISTS client_errors (
   notified INTEGER NOT NULL DEFAULT 0,  -- 10 件超えの通知を送ったら 1 (一度きり)
   PRIMARY KEY (day, fp)
 );
+
+-- 利用者のプロフィールの写し (イシュー#808・migrations/0005_profiles.sql と同じ文)。/top の札に書き手を出すための最小限。
+-- 自己紹介・リンク・利用者名は持たない (頁は端末が作る静的 HTML・利用者名は記事の URL から取る)。uid は外へ出さない。
+CREATE TABLE IF NOT EXISTS profiles (
+  uid          TEXT PRIMARY KEY,                -- 持ち主 (Google sub)。外へ出さない
+  display_name TEXT NOT NULL DEFAULT '',        -- 公開名義の写し (30字)
+  avatar_v     TEXT NOT NULL DEFAULT '',        -- アイコンの版 (16進8桁)。'' = 無し (①では常に '')
+  status       TEXT NOT NULL DEFAULT 'active',  -- active | hidden
+  report_count INTEGER NOT NULL DEFAULT 0,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
