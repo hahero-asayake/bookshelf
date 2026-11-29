@@ -57,6 +57,7 @@ function initialHubState(overrides) {
         seq: 0,                // ETag の連番
         failWrites: false,     // true の間は書き込み (PUT・DELETE・まとめ書き・公開) を 500 で失敗させる
         failNextWrites: 0,     // 1以上の間は書き込みを 500 で失敗させ、1回ごとに1減らす (failWrites が true ならそちらが優先)
+        failStatus: 500,       // 失敗させる時の状態コード (failHubWritesForTest の第3引数で選ぶ。413 なら本物と同じ {error:'quota exceeded'})
         holdArticleWrites: false, // true の間は記事のファイル (ARTICLES_PATH) への書き込みに応答を返さない (宙づり)
         requests: [],          // 届いた通信の記録 ({ method, path })。模擬に無い道を見つける時に読む
         writes: [],            // 中身が実際に変わった書き込み ({ op: 'put'|'delete', path, via: 'single'|'batch' })
@@ -184,11 +185,13 @@ export async function waitForHubFileContainsForTest(state, path, text, timeoutMs
 }
 
 /** ハブへの書き込み (PUT・DELETE・まとめ書き・公開) を 500 で失敗させる (読み込みは通す)。
+ * status を渡すとその状態コードで失敗させる (例 413＝容量の上限・イシュー#813。既定は 500)。
  * n を渡さなければ、これ以降ずっと失敗させる (state.failWrites)。n を渡すと、次の n 回だけ失敗させる
  * (state.failNextWrites。残りの回数は hubStoreForTest の failuresLeft で読める)。
  * 両方が立っている時は、ずっと失敗させる方が優先する (残りの回数は減らない)。
  * @param {ReturnType<typeof createHubStateForTest>} state @param {number} [n] */
-export function failHubWritesForTest(state, n) {
+export function failHubWritesForTest(state, n, { status = 500 } = {}) {
+    state.failStatus = status;
     if (n === undefined) state.failWrites = true;
     else state.failNextWrites = n;
 }
@@ -236,14 +239,16 @@ export function hubStoreForTest(state) {
         list: (dir) => [...listDir(state, dir).files].sort(),
         get writes() { return state.writes; },
         get deleteRequests() { return state.deleteRequests; },
-        failNextWrites: (n = 1) => failHubWritesForTest(state, n),
+        failNextWrites: (n = 1, opts = {}) => failHubWritesForTest(state, n, opts),
         // 回数を決めた失敗のうち、まだ起きていない回数 (0 になったら失敗が起きた)
         failuresLeft: () => state.failNextWrites
     };
 }
 
 const etagHeaders = (etag) => ({ ETag: etag, 'Access-Control-Expose-Headers': 'ETag' });
-const writeFailure = (route) => route.fulfill({ status: 500, json: { error: 'gate-hub.js の模擬: 書き込みの失敗' } });
+const writeFailure = (route, state) => (state.failStatus === 413
+    ? route.fulfill({ status: 413, json: { error: 'quota exceeded' } }) // 本物の容量の上限 (putObject・handleBatch・公開) と同じ本文
+    : route.fulfill({ status: state.failStatus || 500, json: { error: 'gate-hub.js の模擬: 書き込みの失敗' } }));
 
 // If-Match・ifMatch の比べ方は本物 (cf-worker/asayake-hub.js の normalizeEtag) と同じ: 弱い ETag の W/ と引用符を外して比べる
 const normEtag = (v) => (v ? String(v).replace(/^W\//, '').replace(/^"(.*)"$/, '$1') : null);
@@ -385,7 +390,7 @@ function fulfillData(route, state, method, path) {
         return route.fulfill({ status: 200, headers: etagHeaders(entry.etag), body: method === 'HEAD' ? '' : entry.content, contentType: 'text/plain' });
     }
     if (state.holdArticleWrites && path === ARTICLES_PATH) return undefined; // 宙づり: 応答を返さない (holdHubArticleWritesUntilReloadForTest)
-    if (shouldFailWrite(state)) return writeFailure(route);
+    if (shouldFailWrite(state)) return writeFailure(route, state);
     if (method === 'PUT') {
         // 本物 (putObject) と同じく、If-Match が今の ETag と合わなければ 412 {error:'etag mismatch'} で書かない
         const want = normEtag(req.headers()['if-match']);
@@ -564,13 +569,13 @@ export async function mockHubForTest(page, state) {
             return route.fulfill({ json: { ok: true, deleted: true } });
         }
         if (path === '/publish' && method === 'POST') {
-            if (shouldFailWrite(state)) return writeFailure(route);
+            if (shouldFailWrite(state)) return writeFailure(route, state);
             return route.fulfill({ json: runPublish(state, JSON.parse(req.postData() || '{}')) });
         }
         if (path === '/data/batch' && method === 'POST') {
             const entries = JSON.parse(req.postData() || '{}').entries;
             if (state.holdArticleWrites && Array.isArray(entries) && entries.some((e) => e.path === ARTICLES_PATH)) return undefined; // 宙づり
-            if (shouldFailWrite(state)) return writeFailure(route);
+            if (shouldFailWrite(state)) return writeFailure(route, state);
             const r = runBatch(state, entries);
             return r.body ? route.fulfill({ status: r.status, json: r.body }) : route.fulfill({ status: r.status });
         }

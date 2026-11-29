@@ -191,6 +191,20 @@ test('直らない種類の失敗 (ローカルのフォルダが見つからな
     await expect(page.locator('#obsidian-sync-path')).toContainText('（要再接続）');
 });
 
+test('ハブのまとめ保存が容量の上限 (413) で断られたら、再試行せずにすぐ容量の文が状態バーに出る (イシュー#813)', async ({ page }) => {
+    await retryDelays(page, [60_000, 60_000, 60_000]);
+    const { remote, inject } = await bootWithHub(page);
+    const keep = await createShelf(page, remote, '残す本棚');
+
+    await inject.failNextWrites(1, { status: 413 });
+    await renameShelf(page, keep, '改名1');
+    await expect(warnRow(page)).toBeVisible({ timeout: 10_000 });
+    await expect(warnRow(page)).toHaveAttribute('data-sync-failure', 'quota');
+    await expect(warnRow(page)).toContainText('Asayake ハブの保存容量がいっぱいのため、保存できませんでした。');
+    await expect(warnRow(page).locator('[data-status-action="retry-sync"]'), '容量の上限に「再試行」は出さない').toHaveCount(0);
+    await expect.poll(() => remoteName(remote, keep)).toBe('残す本棚');
+});
+
 test('自動の再試行を待つ間にネットにつながったら、すぐ再試行して保存する (イシュー#603)', async ({ page }) => {
     await retryDelays(page, [60_000, 60_000, 60_000]);
     const { remote, inject } = await bootWithHub(page);

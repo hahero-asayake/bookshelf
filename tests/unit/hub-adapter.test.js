@@ -576,9 +576,8 @@ describe('batch: 412 (衝突) の回復 — 単発 _recoverFromConflictAndRetry 
         await expect(adapter.commitBatch()).rejects.toThrow(/partial compensation/);
     });
 
-    // イシュー#813: 単発の 413 (writeJSON) は HubQuotaError＝kind 'quota'・再試行しない。まとめ保存の 413 は分岐が無く、
-    // 一般の Error になって「通信の失敗」に分類される＝自動の再試行に回り、容量の文が出ない。
-    it('今の動き（step3 で HubQuotaError に変える）: まとめ保存の 413 は一般の Error になり、SyncFailure では kind "network"・retryable', async () => {
+    // イシュー#813: まとめ保存の 413 (容量の上限) も単発の 413 (writeJSON) と同じく HubQuotaError＝kind 'quota'・再試行しない。
+    it('まとめ保存の 413 は HubQuotaError になり、SyncFailure では kind "quota"・retryable false (イシュー#813)', async () => {
         mockFetch({
             'HEAD /data/private/q.json': () => res(null, 404),
             'POST /data/batch': () => res(JSON.stringify({ error: 'quota exceeded' }), 413)
@@ -586,13 +585,30 @@ describe('batch: 412 (衝突) の回復 — 単発 _recoverFromConflictAndRetry 
         adapter.beginBatch();
         adapter.addBatchEntry('private/q.json', '{"big":1}');
         const err = await adapter.commitBatch().then(() => null, (e) => e);
-        expect(err).toBeInstanceOf(Error);
-        expect(err).not.toBeInstanceOf(HubQuotaError);
-        expect(err.message).toMatch(/^Hub API error \(POST data\/batch\): 413/);
+        expect(err).toBeInstanceOf(HubQuotaError);
         await import('../../js/sync-failure.js');
         const f = globalThis.SyncFailure.classify(err, 'hub');
-        expect(f.kind).toBe('network');
-        expect(f.retryable).toBe(true);
+        expect(f.kind).toBe('quota');
+        expect(f.retryable).toBe(false);
+        expect(f.message).toContain('Asayake ハブの保存容量がいっぱいのため、保存できませんでした。');
+    });
+
+    it('412 の回復の後の再送が 413 でも HubQuotaError (イシュー#813)', async () => {
+        mockFetch({ 'GET /data/private/r.json': () => res('{"v":0}', 200, { ETag: '"stale"' }) });
+        await adapter.readJSON('private/r.json');
+        adapter.beginBatch();
+        adapter.addBatchEntry('private/r.json', '{"v":1}');
+        let posts = 0;
+        mockFetch({
+            'POST /data/batch': () => {
+                posts++;
+                if (posts === 1) return res(JSON.stringify({ conflicts: [{ path: 'private/r.json', etag: '"stale"' }] }), 412);
+                return res(JSON.stringify({ error: 'quota exceeded' }), 413);
+            },
+            'GET /data/private/r.json': () => res('{"v":0}', 200, { ETag: '"fresh"' }) // 中身は自分の認識と同じ→差し替えて再送
+        });
+        await expect(adapter.commitBatch()).rejects.toBeInstanceOf(HubQuotaError);
+        expect(posts).toBe(2);
     });
 
     it('旧worker (ifMatch/ifNoneMatchを無視して常に200を返す) でも後方互換でそのまま成功する', async () => {

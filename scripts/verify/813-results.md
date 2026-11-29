@@ -29,3 +29,29 @@
   - 上限内（2B）のまとめ保存は 200・使用量 10
 - `tests/unit/hub-adapter.test.js`「batch: 412 (衝突) の回復」内：まとめ保存の 413 は HubQuotaError にならず `Hub API error (POST data/batch): 413 …` の一般の Error。`SyncFailure.classify(err, 'hub')` は kind 'network'・retryable true（＝自動の再試行に回り、容量の文が出ない）。
 - 題に「今の動き（step2/step3 で変える）」と書いた。step2・step3 でこれらの期待を 413・HubQuotaError に書き換える。
+
+## 3. アプリ側（まとめ保存の 413 → HubQuotaError・step3）
+
+直した所：`js/hub-adapter.js` の `_commitBatchOnce`（412 の分岐の後）と、412 の回復の後の再送（`_recoverBatchConflictAndRetry` の res2）に `if (status === 413) throw new HubQuotaError('ハブの保存容量上限に達しました')`（単発の `_putOnce` と同じ文）。413 の時は `_rememberBatchResult` を呼ばない（ETag・中身の控えは触らない）。`js/sync-failure.js`・`js/storage.js` は変えていない。`index.html` の `js/hub-adapter.js?v=` を 2026113010 → 2026113092。
+
+確かめ：
+- 単体 `tests/unit/hub-adapter.test.js`：まとめ保存の 413 は HubQuotaError・classify は kind 'quota'・retryable false（step1 の固定を書き換え）／412 の回復の後の再送が 413 でも HubQuotaError（POST 2回で止まる）。
+- 単体（経路）`tests/unit/hub-batch-quota-813.test.js`：syncBatch → HubStorageAdapter → fetch → 本物の hub worker → R2 の模擬。超える syncBatch は HubQuotaError・POST は1回（再送しない）・1件も書かれない・使用量そのまま・classify は 'quota'／上限内は通る／超過中でも削除を含む減らす syncBatch は通り、増やす回は HubQuotaError。
+- E2E `tests/e2e/save-failure-visible.spec.js`「ハブのまとめ保存が容量の上限 (413) で断られたら…（イシュー#813）」：直す前は赤（再試行の 60 秒待ちに入り状態バーの行が出ない）、直した後は chromium `--repeat-each=2` で 2/2 緑。状態バーの行 `data-sync-failure="quota"`・容量の文・「再試行」なし。`tests/e2e/helpers/gate-hub.js` の `failNextWrites(n, { status })`（既定 500）を足した。
+
+### 呼び出し元ごとの表示（HubQuotaError を受けた時）
+
+`git grep -n "syncBatch(\|commitBatch(" -- js`（5765b359＋本変更）。「自動の再試行」は bookshelf.js の `_setSyncFailure`（SyncFailure.retryDelays）と 'online' の即再試行（L3231・retryable の時だけ）。
+
+| 呼び出し元 | 何の保存 | 利用者に出る文 | 自動の再試行に回るか |
+|---|---|---|---|
+| js/bookshelf.js L4091 `syncToObsidianFolder` | 蔵書・本棚・設定・長文メモ（状態バー） | 状態バー「Asayake ハブの保存容量がいっぱいのため、保存できませんでした。不要なデータを減らすか、Plus に切り替えてください。」（kind 'quota'・「再試行」なし） | **回らない**（retryable false・E2E で確かめた） |
+| js/plugin-loader.js L193 標準機能のシード | 起動時の標準プラグインの補充 | 出ない（console.warn だけ） | 回らない（次の起動でまた試すだけ） |
+| js/plugin-loader.js L317 `installFromGitHub`（settings.js L2185 マーケットから導入・L2703 URL でインストール） | プラグインの導入 | toast「導入に失敗: ハブの保存容量上限に達しました」／「インストール失敗: ハブの保存容量上限に達しました」 | 回らない（1回きり・利用者が押し直す） |
+| js/plugin-loader.js L388 `uninstall`（settings.js L2742） | プラグインの削除（delete だけ） | 413 にならない（使用量を増やさない回はハブが通す） | — |
+| js/plugin-api.js L784 `writePluginFile` | プラグインが自分のファイルを書く | プラグイン次第（HubQuotaError がそのまま投げ返る。文は「ハブの保存容量上限に達しました」） | アプリ側では回らない |
+| js/exporter.js L201 `commitBatch` | 公開（GitHub の公開 repo だけ） | ハブの公開は publishSite（単発の 413 → HubQuotaError・前から）で、この経路は通らない | — |
+
+- 通信の文（「通信が戻ったら「再試行」を押してください。」）が出る所は残っていない。
+- 容量の文が状態バーの文と揃っていない所：プラグインの導入の toast（短い文「ハブの保存容量上限に達しました」に「導入に失敗: 」が付く・単発の書き込みと同じ文）。直さず step4 で 07 に行で残す候補。
+- #812（syncBatch の全部か無しか・案B）への材料：まとめ保存の HubQuotaError は、状態バーの経路で retryable false＝自動の再試行に回らない。案B の「流し直す失敗」の分類では、HubQuotaError を「流し直さない」側に入れるのが単発と揃う（ハブは1件も書かずに断るので、流し直しても同じ 413 になる）。

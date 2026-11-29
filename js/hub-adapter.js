@@ -339,6 +339,8 @@ class HubStorageAdapter extends StorageAdapter {
             throw err;
         }
         if (res.status === 412) return this._recoverBatchConflictAndRetry(entries, res);
+        // 容量の上限 (イシュー#813)。ハブは1件も書かずに 413 を返す＝単発の書き込みと同じく HubQuotaError (再試行しない)
+        if (res.status === 413) throw new HubQuotaError('ハブの保存容量上限に達しました');
         if (!res.ok) throw this._err(res, 'POST data/batch');
         this._rememberBatchResult(entries, res);
         return true;
@@ -439,6 +441,7 @@ class HubStorageAdapter extends StorageAdapter {
         if (res2.status === 409 || res2.status === 412) {
             throw new HubConflictError('batch conflict on hub (data changed since read)', null);
         }
+        if (res2.status === 413) throw new HubQuotaError('ハブの保存容量上限に達しました'); // イシュー#813 (控えは触らない)
         if (!res2.ok) throw this._err(res2, 'POST data/batch (retry)');
         this._rememberBatchResult(retry, res2);
         // 合わせた結果は、呼び出し元が手元の状態にも入れる (入れないと、次の保存で相手の変更を消す)
