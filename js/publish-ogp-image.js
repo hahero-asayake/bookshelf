@@ -14,7 +14,11 @@ class PublishOgpImage {
     static get HEIGHT() { return 630; }
     static get MAX_BYTES() { return 200 * 1024; }   // og.png は保存容量 (quota) に計上されるため 1 枚の上限を持つ
     static get MAX_TITLE_LINES() { return 3; }
-    static get MAX_TAGS() { return 5; }
+    // タグの上限 (イシュー#784・ハヘロ決裁 2026-11-29)。絵の1行に必ず入る数＝数を書くのはここ1か所。
+    // 付ける画面 (書く画面のタグの行・タグを選ぶ画面・公開パネル・まとめて付ける) と layout が同じ数え方 (tagUnits 等) を呼ぶ。
+    // store (create・update・2台の合わせ) では弾かない＝上限を超えた今までの記事のタグを消さない。
+    static get TAG_LIMITS() { return Object.freeze({ count: 5, each: 10, total: 30 }); }
+    static get MAX_TAGS() { return PublishOgpImage.TAG_LIMITS.count; }
     static get LAYOUT_VERSION() { return 1; }        // layout を変えたら上げる (入力ハッシュが変わり再生成される)
     // 端末ごとに入っている日本語フォントが違う。存在するものが先に当たり、無ければ sans-serif (ブラウザの字形フォールバック)。
     static get FONT_STACK() {
@@ -69,6 +73,78 @@ class PublishOgpImage {
         // 入力キー = 見た目を決める入力だけ (measure の結果は含めない＝端末が変わっても同じキー)
         const inputKey = JSON.stringify([PublishOgpImage.LAYOUT_VERSION, title, rawTags.slice(0, PublishOgpImage.MAX_TAGS), publisher, siteName, colors.bg, colors.txt, colors.sub, colors.acc]);
         return { version: PublishOgpImage.LAYOUT_VERSION, width: W, height: H, colors, items, title: titleLines, tags, inputKey };
+    }
+
+    // ---- タグの数え方 (純関数・イシュー#784。引数は書き換えない) ----
+    // 字数。空白を _oneLine で整えてから、コードポイントごとに U+0020〜U+007E (半角英数・記号・空白) は 0.5 字、
+    // それ以外 (全角・半角カナ・絵文字・結合文字も) は 1 字。
+    static tagUnits(str) {
+        let n = 0;
+        for (const ch of PublishOgpImage._oneLine(str)) {
+            const cp = ch.codePointAt(0);
+            n += (cp >= 0x20 && cp <= 0x7e) ? 0.5 : 1;
+        }
+        return n;
+    }
+
+    // max 字 (既定 = 1個の上限) に収まる一番長い頭。入力欄の切り詰め用＝打っている途中の空白は残す (整えない)。
+    static tagClip(str, max = PublishOgpImage.TAG_LIMITS.each) {
+        const s = String(str == null ? '' : str);
+        let out = '';
+        for (const ch of s) {
+            if (PublishOgpImage.tagUnits(out + ch) > max) break;
+            out += ch;
+        }
+        return out;
+    }
+
+    static _tagList(tags) {
+        return (Array.isArray(tags) ? tags : []).map(t => PublishOgpImage._oneLine(t)).filter(Boolean);
+    }
+
+    // 表示用 (切る前の値)。count = 個数・total = 合計字数・over = 3つの上限のどれかを超えている。
+    static tagRoom(tags) {
+        const L = PublishOgpImage.TAG_LIMITS;
+        const list = PublishOgpImage._tagList(tags);
+        let total = 0, eachOver = false;
+        for (const t of list) {
+            const u = PublishOgpImage.tagUnits(t);
+            total += u;
+            if (u > L.each) eachOver = true;
+        }
+        return { count: list.length, total, over: list.length > L.count || total > L.total || eachOver };
+    }
+
+    // 絵に出す分。先頭から順に、1個が上限を超える物は「(上限-1)字ぶん＋…」に切り、個数か合計の上限を
+    // 超える所で止める (飛ばして後ろの短いタグを拾わない)。over は tagRoom と同じ。
+    static tagFit(tags) {
+        const L = PublishOgpImage.TAG_LIMITS;
+        const list = PublishOgpImage._tagList(tags);
+        const shown = [];
+        let total = 0;
+        for (const t of list) {
+            if (shown.length >= L.count) break;
+            const label = PublishOgpImage.tagUnits(t) > L.each ? PublishOgpImage.tagClip(t, L.each - 1).trimEnd() + '…' : t;
+            const u = PublishOgpImage.tagUnits(label);
+            if (total + u > L.total) break;
+            shown.push(label);
+            total += u;
+        }
+        return { shown, over: PublishOgpImage.tagRoom(list).over };
+    }
+
+    // 1個足せるか。同じタグかどうかは呼ぶ側が PublishArticleStore.normalizeTagKey で先に見る。
+    // reason: 'empty' (空) | 'each' (1個の上限) | 'count' (個数) | 'total' (合計)
+    static tagCanAdd(tags, label) {
+        const L = PublishOgpImage.TAG_LIMITS;
+        const l = PublishOgpImage._oneLine(label);
+        if (!l) return { ok: false, reason: 'empty' };
+        const u = PublishOgpImage.tagUnits(l);
+        if (u > L.each) return { ok: false, reason: 'each' };
+        const room = PublishOgpImage.tagRoom(tags);
+        if (room.count + 1 > L.count) return { ok: false, reason: 'count' };
+        if (room.total + u > L.total) return { ok: false, reason: 'total' };
+        return { ok: true, reason: null };
     }
 
     // ---- 描画 (描画指示を塗るだけ) ----
