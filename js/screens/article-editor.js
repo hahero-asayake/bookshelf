@@ -867,14 +867,19 @@ class _ArticleEditorMethods {
         if (count) count.textContent = `${n}本を選択中`;
         const set = (id, dis) => { const el = document.getElementById(id); if (el) el.disabled = dis; };
         set('art-bulk-delete', !nUnpub || b.busy);
-        set('art-bulk-publish', !nUnpub || b.busy);
+        // イシュー#795: 新しい形 (artBulkAll) の［公開］は、未公開・変更あり・公開中のどれでも1本選べば押せる
+        set('art-bulk-publish', (allOn ? !n : !nUnpub) || b.busy);
         set('art-bulk-unpublish', !nPub || b.busy);
         // イシュー#784: まとめてタグを付ける (artTagRow が新しい形の時だけ)
         const tagBtn = document.getElementById('art-bulk-tag');
         if (tagBtn) { tagBtn.hidden = !this._artTagRowOn(); tagBtn.disabled = !n || b.busy || !this._isSyncReady(); }
         // イシュー#789: 説明の1行は、未公開と公開中が混ざって選ばれた時だけ出す (ふだんの帯は2行)
         const note = document.getElementById('art-bulk-note');
-        if (note) note.hidden = !(nUnpub > 0 && nPub > 0);
+        if (note) {
+            note.hidden = !(nUnpub > 0 && nPub > 0);
+            // イシュー#795: 新しい形では［公開］はどれにも効く＝説明は削除と公開の取消だけ ('0' は前の文)
+            note.textContent = allOn ? '削除は未公開の記事に、公開の取消は公開中の記事に効きます。' : '公開と削除は未公開の記事に、公開の取消は公開中の記事に効きます。';
+        }
     }
 
     // 確認の文の題の並び (先頭5件・ほか N件)
@@ -887,6 +892,7 @@ class _ArticleEditorMethods {
     // イシュー#785 step7: まとめて公開。選んだ未公開の記事を1件ずつ、1件の公開 (_artPublishArticle) と同じ道で出す。
     // 途中で失敗したら、そこで止めて「N件中M件公開した」と出す (残りは選んだまま)
     async _artBulkPublish() {
+        if (this._artBulkAllOn()) return this._artBulkPublishAll(); // イシュー#795 (切り替え artBulkAll が '0' なら下の前の形)
         const b = this._artBulkState();
         const store = this.publishArticleStore;
         const ids = this._artBulkIds('unpublished');
@@ -917,6 +923,91 @@ class _ArticleEditorMethods {
         const notes = this._artBulkPublishNotes || [];
         this._artBulkPublishNotes = null;
         toast(`${done}本の記事を公開しました。${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'success' });
+    }
+
+    // イシュー#795: まとめて公開の内訳の行 (0本の行は出さない)。語はカードの印と ⋯ の語にそろえる (ハヘロ決裁 2026-11-30)
+    _artBulkPlanLines(plan) {
+        const lines = [];
+        if (plan.fresh.length) lines.push(`未公開 ${plan.fresh.length}本を公開`);
+        if (plan.changed.length) lines.push(`変更あり ${plan.changed.length}本の変更を公開`);
+        if (plan.same.length) lines.push(`公開中 ${plan.same.length}本を再公開`);
+        return lines;
+    }
+
+    // イシュー#795: まとめて公開 (新しい形)。選んだ未公開・公開中で変更あり・公開中で変更なしの全部が対象。
+    // 書き出しの回数を最小にする: 1回の書き出しは公開中の全記事を出し直し、その全部の lastBuiltAt を今にする (exporter の「各記事の lastBuiltAt を更新」)。
+    // ＝未公開を1件ずつ _artPublishArticle (今と同じ道) で出せば公開中の記事も同じ書き出しで反映される。未公開が0本の時だけ書き出しを1回呼ぶ。
+    // 公開中の記事が反映できたかは lastBuiltAt が押した時より後かで見る。できた分は選択から外し、残りは選んだまま
+    async _artBulkPublishAll() {
+        const b = this._artBulkState();
+        const store = this.publishArticleStore;
+        const L = window.PublishArticleList;
+        if (!b.on || b.busy || !L) return;
+        const plan = L.bulkPublishPlan(store.articles(), b.picked);
+        const fresh = plan.fresh.map(a => a.id);
+        const pub = plan.changed.concat(plan.same).map(a => a.id);
+        const all = fresh.concat(pub);
+        if (!all.length) return;
+        const lines = this._artBulkPlanLines(plan);
+        const ok = await confirmDialog({ title: '記事を公開', message: `選んだ${all.length}本を公開します。\n${lines.join('\n')}\n\n${this._artBulkTitleLines(all)}`, okLabel: '公開' });
+        if (!ok || !b.on || b.busy) return;
+        const t0 = Date.now();
+        b.busy = true;
+        this._artSyncBulkUi();
+        // 1秒以上かかる操作の合図 (ui-standards §2-5・_artRepublishAll の「更新中…」と同じ型)
+        const btn = document.getElementById('art-bulk-publish');
+        const orig = btn ? btn.innerHTML : '';
+        if (btn) { btn.innerHTML = '<span class="h-icon" data-icon="loader" data-icon-size="14"></span>公開中…'; if (window.applyIcons) window.applyIcons(btn); }
+        this._artBulkPublishNotes = [];
+        let done = 0;
+        let failed = null;
+        let exportFailed = false;
+        try {
+            for (const id of fresh) {
+                try { await this._artPublishArticle(id, { quiet: true }); } catch (e) { console.error('記事の公開に失敗:', e); }
+                const a = store.get(id);
+                if (!a || !a.published) { failed = a || { title: '' }; break; }
+                done++;
+                b.picked.delete(String(id));
+            }
+            if (!failed && !fresh.length && pub.length) {
+                let r = null;
+                try { r = await this._runPublishExport(); } catch (e) { console.error('記事の再公開に失敗:', e); }
+                if (!r || !r.ok) exportFailed = true; // 知らせは _runPublishExport が自分で出す
+                else if (r.result && Array.isArray(r.result.errors) && r.result.errors.length) this._artBulkPublishNotes.push(`(注意 ${r.result.errors.length} 件)`);
+            }
+        } finally {
+            b.busy = false;
+            if (btn && btn.isConnected) { btn.innerHTML = orig; if (window.applyIcons) window.applyIcons(btn); }
+        }
+        // 公開中の記事は lastBuiltAt が押した時より後なら反映済み
+        const missed = [];
+        for (const id of pub) {
+            const a = store.get(id);
+            if (a && (Number(a.lastBuiltAt) || 0) >= t0) b.picked.delete(String(id));
+            else missed.push(id);
+        }
+        const notes = this._artBulkPublishNotes || [];
+        this._artBulkPublishNotes = null;
+        if (failed) {
+            this._artRenderList();
+            this._artSyncBulkUi();
+            toast(`${fresh.length}件中${done}件公開しました。「${failed.title || '無題の記事'}」で止まりました。残りは選んだままです。`, { type: 'error' });
+            return;
+        }
+        if (exportFailed) {
+            this._artRenderList();
+            this._artSyncBulkUi();
+            return;
+        }
+        if (missed.length) {
+            this._artRenderList();
+            this._artSyncBulkUi();
+            toast(`公開中の${missed.length}本を反映できませんでした。残りは選んだままです。\n${this._artBulkTitleLines(missed)}`, { type: 'error' });
+            return;
+        }
+        this._artExitBulk();
+        toast(`公開しました。\n${lines.join('\n')}${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'success' });
     }
 
     // イシュー#785 step7: まとめて公開の取消。対象は選んだ公開中の記事だけ。確認は1回で、1件の取消 (_artUnpublish) と同じ道で1件ずつ取り消す

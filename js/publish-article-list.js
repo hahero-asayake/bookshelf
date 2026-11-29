@@ -9,6 +9,7 @@
 //   ctx = { bookOf(asin) → { title, author } | null, shelfNameOf(shelfId) → 名前 | '', emptyTitle }
 //     bookOf が null を返す本 (除外中・蔵書に無い) は探す所から外すだけで例外にしない。
 // groupByTag(rows) → [{ key, label, rows }] … タグごとの段 (タグ無しの記事は最後の段 key='')。
+// isStale(a) → 公開中で変更あり か / bulkPublishPlan(articles, pickedIds) → { fresh, changed, same } (イシュー#795・まとめて公開の内訳)。
 //
 // 決まり:
 // - DOM・storage・時刻に触らない。index.html への読み込みと画面への組み込みは呼び手 (article-editor.js)。
@@ -187,7 +188,26 @@
         return out;
     }
 
-    const PublishArticleList = { apply, groupByTag, normalize, terms, isEmpty, isVariant, SORTS, FILTERS };
+    // イシュー#795: 公開中で、反映していない変更がある記事 (一覧のカード・行・書く画面の印と同じ式 updatedAt > lastBuiltAt)
+    function isStale(a) {
+        return !!(a && a.published) && (Number(a.updatedAt) || 0) > (Number(a.lastBuiltAt) || 0);
+    }
+
+    // イシュー#795: まとめて［公開］の内訳。選んだ記事 (pickedIds) を保存の順のまま3つに分ける。
+    //   fresh＝未公開・changed＝公開中で変更あり・same＝公開中で変更なし (どれも記事の配列)。pickedIds に有って記事に無い id は数えない
+    function bulkPublishPlan(articles, pickedIds) {
+        const picked = new Set(Array.from(pickedIds || [], String));
+        const plan = { fresh: [], changed: [], same: [] };
+        for (const a of Array.isArray(articles) ? articles : []) {
+            if (!a || !picked.has(String(a.id))) continue;
+            if (!a.published) plan.fresh.push(a);
+            else if (isStale(a)) plan.changed.push(a);
+            else plan.same.push(a);
+        }
+        return plan;
+    }
+
+    const PublishArticleList = { apply, groupByTag, normalize, terms, isEmpty, isVariant, isStale, bulkPublishPlan, SORTS, FILTERS };
     if (typeof window !== 'undefined') window.PublishArticleList = PublishArticleList;
     globalThis.PublishArticleList = PublishArticleList;
 })();
