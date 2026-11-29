@@ -1,0 +1,94 @@
+// イシュー#784 step3: 書く画面の題の下のタグの行 (#art-tag-row) と、タグを選ぶ画面 (#art-tag-sheet)。
+// 390幅で、行→画面→新しいタグを付ける→外す→Esc は画面だけ閉じる、上限の数字と打てる長さ、切り替え '0' で出ない を見る。
+// (公開パネル・一覧から開く・webkit・戻るの段は step4・5 で足す)
+import { test, expect } from './helpers/test-base.js';
+import { bootAppForTest } from './helpers/gate-setup.js';
+import { getArtDraft } from './helpers/art-editor.js';
+import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
+
+test.use({ viewport: { width: 390, height: 844 } });
+
+async function openEditor(page, { flag = null } = {}) {
+    const hub = createHubStateForTest();
+    seedHubDataForTest(hub);
+    await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
+    await mockHubForTest(page, hub);
+    await bootAppForTest(page);
+    await waitForHubStartupForTest(page);
+    if (flag != null) await page.evaluate((v) => localStorage.setItem('bookshelf.flag.artTagRow', v), flag);
+    await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+    await page.click('#art-new');
+    await expect(page.locator('#art-edit-view')).toBeVisible();
+    const edit = page.locator('#art-mode-edit');
+    if (await edit.isVisible()) await edit.click();
+    await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+}
+
+test('題の下の行から開いて、新しいタグを付け・外し、Esc は画面だけ閉じる', async ({ page }) => {
+    await openEditor(page);
+    const row = page.locator('#art-tag-row');
+    await expect(row).toBeVisible();
+    await expect(page.locator('#art-tag-row-val')).toHaveText('タグを付ける');
+    const box = await row.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await row.click();
+    const sheet = page.locator('#art-tag-sheet');
+    await expect(sheet).toBeVisible();
+    await expect(page.locator('#art-tag-sheet-total')).toHaveText('合計 0/30');
+    await expect(page.locator('#art-tag-sheet-count')).toHaveText('0/5個');
+    // 打てる長さは 10 字 (超える分は入らない)
+    const input = page.locator('#art-tag-new');
+    await input.fill('あいうえおかきくけこさし');
+    await expect(input).toHaveValue('あいうえおかきくけこ');
+    await expect(page.locator('#art-tag-new-each')).toHaveText('1個 10/10');
+    await input.fill('エッセイ');
+    await input.press('Enter');
+    await expect(input).toHaveValue('');
+    await expect(page.locator('#art-tag-sheet-total')).toHaveText('合計 4/30');
+    await expect(page.locator('#art-tag-sheet-count')).toHaveText('1/5個');
+    await expect(page.locator('#art-tag-row-val')).toHaveText('エッセイ');
+    await expect.poll(() => getArtDraft(page).then(d => d.tags)).toEqual(['エッセイ']);
+    // 半角は 0.5 字
+    await input.fill('kindle');
+    await page.locator('#art-tag-new-add').click();
+    await expect(page.locator('#art-tag-sheet-total')).toHaveText('合計 7/30');
+    await expect(page.locator('#art-tag-row-val')).toHaveText('エッセイ・kindle');
+    // 行を押すと外れる
+    const item = page.locator('.art-tag-item[data-tag-label="エッセイ"]');
+    await expect(item).toHaveAttribute('aria-checked', 'true');
+    await item.click();
+    await expect(item).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator('#art-tag-row-val')).toHaveText('kindle');
+    // 390 幅で見出しの数字と［完了］が重ならず、横に溢れない
+    const geo = await page.evaluate(() => {
+        const r = (id) => document.getElementById(id).getBoundingClientRect();
+        const panel = document.querySelector('#art-tag-sheet .art-add-sheet-panel');
+        return { t: r('art-tag-sheet-total'), c: r('art-tag-sheet-count'), d: r('art-tag-sheet-done'), sw: panel.scrollWidth, cw: panel.clientWidth, vw: innerWidth };
+    });
+    expect(geo.t.right).toBeLessThanOrEqual(geo.c.left);
+    expect(geo.c.right).toBeLessThanOrEqual(geo.d.left);
+    expect(geo.d.right).toBeLessThanOrEqual(geo.vw);
+    expect(geo.sw).toBeLessThanOrEqual(geo.cw);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(page.locator('#art-edit-view')).toBeVisible();
+});
+
+test('5個の時は欄を打てない・上限を超える行は押せない', async ({ page }) => {
+    await openEditor(page);
+    await page.locator('#art-tag-row').click();
+    const input = page.locator('#art-tag-new');
+    for (const t of ['一', '二', '三', '四', '五']) { await input.fill(t); await input.press('Enter'); }
+    await expect(page.locator('#art-tag-sheet-count')).toHaveText('5/5個');
+    await expect(input).toBeDisabled();
+    await expect(page.locator('#art-tag-sheet-note')).toHaveText('5個までです');
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 25字・0個');
+});
+
+test("切り替え '0' では行もタグを選ぶ画面も出さない", async ({ page }) => {
+    await openEditor(page, { flag: '0' });
+    await expect(page.locator('#art-tag-row')).toBeHidden();
+    // 隠れた行を DOM から押しても開かない (開く入口の側で切り替えを見る)
+    await page.evaluate(() => document.getElementById('art-tag-row').click());
+    await expect(page.locator('#art-tag-sheet')).toBeHidden();
+});

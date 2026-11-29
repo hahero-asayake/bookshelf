@@ -6991,6 +6991,7 @@ class VirtualBookshelf {
             'art-edit-mode': () => this._reopenArtEdit(st),
             'art-add-sheet': () => this._reopenArtAddSheet(st),
             'art-look-sheet': () => this._reopenArtLookSheet(st),
+            'art-tag-sheet': () => this._reopenArtTagSheet(st),
             'art-sheet': () => this._reopenArtSheet(st),
             'art-publish-modal': () => this._reopenArtPublishPanel(st),
             'pp-preview-modal': () => this._reopenArtPreview(st),
@@ -7052,6 +7053,7 @@ class VirtualBookshelf {
         S.define('art-add-sheet', Object.assign({}, artFace));
         S.define('art-blk-menu', Object.assign({}, artFace));
         S.define('art-look-sheet', Object.assign({}, artFace));
+        S.define('art-tag-sheet', Object.assign({}, artFace)); // イシュー#784: タグを選ぶ画面 (見た目のシートと同じ型)
         S.define('art-list-sheet', Object.assign({}, artFace)); // イシュー#785 step5: 一覧の並び順と絞り込み (見た目のシートと同じ型)
         S.define('art-bulk-bar', Object.assign({}, artFace)); // イシュー#785 step6: 一覧の選ぶ状態 (戻る・Esc は選ぶ状態だけやめる)
         S.define('art-sheet', Object.assign({ el: '#art-drawer' }, artFace));

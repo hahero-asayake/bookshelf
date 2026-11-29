@@ -66,6 +66,11 @@ export const OPENERS_ARTICLE = {
         root: '#art-look-sheet',
         open: async (page) => { await clickHeaderOrBar(page, '#art-look-btn', '#art-bar-look'); },
     },
+    'art-tag-sheet': { // #784 step3: 題の下のタグの行から開く
+        after: 'art-edit',
+        root: '#art-tag-sheet',
+        open: async (page) => { await page.locator('#art-tag-row').click(); await expect(page.locator('#art-tag-sheet')).toBeVisible(); },
+    },
     'art-publish': {
         after: 'art-edit',
         root: '#art-publish-modal',

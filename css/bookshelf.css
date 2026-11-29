@@ -4847,6 +4847,35 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .art-ls-item[aria-checked="true"] .art-ls-mark { border: 5px solid var(--accent); }
 .art-ls-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .art-ls-n { flex: none; font-size: 13px; color: var(--fg2); }
+/* イシュー#784: 題の下のタグの行 (#art-tag-row) とタグを選ぶ画面 (#art-tag-sheet＝並び順と絞り込みの画面と同じ部品 .art-ls-*)。
+   押す所は 44px 以上・色は既存の変数だけ。編集の状態だけ出す (.art-edit-only)・全画面の編集 (form) では隠す */
+.art-tag-row-wrap { padding: 0 8px; }
+.art-tag-row-wrap[hidden], #art-edit-view[data-art-mode="form"] .art-tag-row-wrap { display: none; }
+.art-tag-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 44px; padding: 0 8px; border: none;
+    border-bottom: 1px solid var(--line); background: none; color: var(--fg); font-size: 14px; text-align: left; cursor: pointer; box-sizing: border-box; }
+.art-tag-row:hover { background: var(--accent-bg); }
+.art-tag-row .h-icon { flex: none; color: var(--fg2); }
+.art-tag-row-lbl { flex: none; font-weight: 700; }
+.art-tag-row-val { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-tag-row-val.is-empty { color: var(--fg2); }
+.art-tag-row-over, .art-tag-sheet-note { margin: 4px 8px 0; font-size: 12px; color: var(--warning); }
+.art-tag-sheet-hd { gap: 8px; }
+.art-tag-sheet-hd .art-add-sheet-hd { flex: 1 1 auto; min-width: 0; margin: 0 4px; }
+.art-tag-sheet-hd .btn { flex: none; min-height: 44px; }
+.art-tag-num { flex: none; font-size: 12px; color: var(--fg2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.art-tag-num.is-over { color: var(--warning); font-weight: 700; }
+.art-tag-new { display: flex; align-items: center; gap: 8px; margin: 4px 4px 4px; min-width: 0; }
+.art-tag-new-input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 8px;
+    background: var(--panel); color: var(--fg); font-size: 16px; box-sizing: border-box; }
+.art-tag-new-input:disabled { opacity: 0.6; }
+.art-tag-new-add { flex: none; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.art-tag-item { min-height: 44px; }
+.art-tag-item .art-tag-mark { border-radius: 4px; }
+.art-tag-item .h-icon { flex: none; color: var(--fg2); }
+.art-tag-item[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.art-tag-item[aria-disabled="true"]:hover { background: none; }
+.art-tag-units { flex: none; font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
+.art-tag-sheet-rest { margin: 8px 4px 0; font-size: 12px; color: var(--fg2); }
 /* イシュー#785 step4 (ハヘロ 11/29 20:59): 格子の時は上をすっきり。説明文は出さず、無料プランの知らせは1行に畳む (押すと開く)。
    一覧は箱の中で送らず画面全体で送り、検索・絞り込みは上に付いてくる (sticky・top は見出しの下＝JS が --pp-sticky-top を入れる) */
 .pp-cards-on .pp-hint { display: none; }

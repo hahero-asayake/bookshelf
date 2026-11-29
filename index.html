@@ -946,6 +946,22 @@
             </div>
 
             <!-- 記事エディタ -->
+            <!-- イシュー#784: タグを選ぶ画面 (見た目のシートと同じ型・Surface の art-tag-sheet)。書く画面と一覧の両方から開くため、2つの view の外に1つだけ置く。
+                 押すとすぐ付く・外れる・［完了］は閉じるだけ。数は PublishOgpImage.TAG_LIMITS -->
+            <div id="art-tag-sheet" class="art-add-sheet art-list-sheet art-tag-sheet" role="dialog" aria-modal="true" aria-label="タグ" hidden>
+                <div class="art-add-sheet-backdrop" data-close></div>
+                <div class="art-add-sheet-panel">
+                    <div class="art-look-sheet-hd art-tag-sheet-hd"><span class="art-add-sheet-hd">タグ</span><span id="art-tag-sheet-total" class="art-tag-num"></span><span id="art-tag-sheet-count" class="art-tag-num"></span><button type="button" id="art-tag-sheet-done" class="btn btn-primary btn-small" data-close>完了</button></div>
+                    <div class="art-tag-new">
+                        <input id="art-tag-new" class="art-tag-new-input" type="text" placeholder="新しいタグ" aria-label="新しいタグ" enterkeyhint="done" autocomplete="off">
+                        <span id="art-tag-new-each" class="art-tag-num"></span>
+                        <button type="button" id="art-tag-new-add" class="btn btn-secondary btn-small art-tag-new-add" title="タグを付ける" aria-label="タグを付ける"><span class="h-icon" data-icon="plus" data-icon-size="16"></span></button>
+                    </div>
+                    <p id="art-tag-sheet-note" class="art-tag-sheet-note" hidden></p>
+                    <div id="art-tag-sheet-list" class="art-ls-group" role="group" aria-label="今あるタグ"></div>
+                    <p id="art-tag-sheet-rest" class="art-tag-sheet-rest"></p>
+                </div>
+            </div>
             <div id="art-edit-view" hidden>
                 <!-- イシュー#230: ヘッダー1行 (戻る / タイトル+保存状態 / プレビュー / 公開する / ⋯)。フッターは撤去し、
                      複製・公開の取消・削除は ⋯ メニューへ。タグは公開パネルへ移設 -->
@@ -974,6 +990,11 @@
                             <button id="art-del" class="art-more-item is-danger" type="button" role="menuitem"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
                         </div>
                     </span>
+                </div>
+                <!-- イシュー#784: 題の下のタグの行 (切り替え bookshelf.flag.artTagRow・編集の状態だけ出す)。押すとタグを選ぶ画面 (#art-tag-sheet) -->
+                <div id="art-tag-row-wrap" class="art-tag-row-wrap art-edit-only" hidden>
+                    <button type="button" id="art-tag-row" class="art-tag-row" aria-haspopup="dialog"><span class="h-icon" data-icon="tag" data-icon-size="16"></span><span class="art-tag-row-lbl">タグ</span><span id="art-tag-row-val" class="art-tag-row-val"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></button>
+                    <p id="art-tag-row-over" class="art-tag-row-over" hidden></p>
                 </div>
                 <!-- イシュー#778: 2台で同じ段落がぶつかり、この端末の文を別の記事として残した時の知らせ (閉じるまで消えない) -->
                 <div id="art-merge-notice" class="art-merge-notice" role="status" hidden>
@@ -1599,7 +1620,7 @@
     <script defer src="js/dashboard.js?v=2026112246"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026111886"></script>
-    <script defer src="js/bookshelf.js?v=2026112902"></script>
+    <script defer src="js/bookshelf.js?v=2026113001"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成

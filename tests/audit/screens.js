@@ -43,6 +43,7 @@ export const SCREENS = [
     { id: 'art-add-sheet', scope: true, title: 'ブロックを足すシート', group: 'publish', surfaces: ['art-add-sheet'], std1: ['記事エディタの多段'] },
     { id: 'art-blk-menu', scope: true, title: 'ブロックのメニュー', group: 'publish', surfaces: ['art-blk-menu'], std1: ['記事エディタの多段'] },
     { id: 'art-look-sheet', scope: true, title: '見た目のシート', group: 'publish', surfaces: ['art-look-sheet'], std1: ['記事エディタの多段'] },
+    { id: 'art-tag-sheet', scope: true, title: 'タグを選ぶ画面', group: 'publish', surfaces: ['art-tag-sheet'], std1: ['記事エディタの多段'] }, // #784 step3
     { id: 'art-drawer', scope: true, title: '引き出し', group: 'publish', surfaces: ['art-sheet'], std1: ['記事エディタの多段'] },
     { id: 'art-drawer-shelf-popover', scope: true, title: '引き出しの本棚えらび', group: 'publish' },
     { id: 'art-more-menu', scope: true, title: '記事の ⋯ メニュー', group: 'publish', surfaces: ['art-more-menu'], std1: ['記事エディタの ⋯ メニュー'] },
