@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026113004">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026113010">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1116,8 +1116,28 @@
             </div>
             <div class="publish-config">
                 <label class="form-label" for="setting-public-name"><span class="h-icon" data-icon="user" data-icon-size="14"></span>公開名義（発行者名）</label>
-                <input id="setting-public-name" type="text" placeholder="例: あなたの名前 / ハンドル" autocomplete="off">
-                <small class="publish-config-hint">公開ページに「○○ の本棚」「© ○○」として表示されます。未入力ならアカウント名から仮の名前を使います。</small>
+                <input id="setting-public-name" type="text" placeholder="例: あなたの名前 / ハンドル" autocomplete="off" maxlength="30">
+                <small class="publish-config-hint">公開ページに「○○ の本棚」「© ○○」として表示されます。未入力ならアカウント名から仮の名前を使います。30字まで。</small>
+
+                <!-- イシュー#808: 公開プロフィール (自己紹介・SNSリンク)。動きは js/screens/public-profile.js・規則は js/public-profile.js。
+                     切り替え bookshelf.flag.pubProfile='0' で出さない。アイコンの画像は①では作らない (頭文字と色)。 -->
+                <section class="pub-profile" id="pub-profile" aria-labelledby="pub-profile-hd" hidden>
+                    <h3 class="pub-profile-hd" id="pub-profile-hd"><span class="h-icon" data-icon="user" data-icon-size="14"></span>プロフィール</h3>
+                    <small class="publish-config-hint">自分の本棚トップの頭に出ます。次に公開すると反映されます。</small>
+                    <p class="pub-profile-pending" id="pub-profile-pending" role="status" hidden>まだ公開に反映していません</p>
+                    <label class="form-label" for="pub-profile-bio">自己紹介</label>
+                    <textarea id="pub-profile-bio" rows="4" maxlength="160" placeholder="例: 読んだ本の記録を置いています。"></textarea>
+                    <small class="publish-config-hint pub-profile-bio-count" id="pub-profile-bio-count" aria-live="polite"></small>
+                    <span class="form-label" id="pub-profile-links-hd">SNSリンク <small class="pub-profile-link-count" id="pub-profile-link-count"></small></span>
+                    <div class="pub-profile-links" id="pub-profile-links" aria-labelledby="pub-profile-links-hd"></div>
+                    <label class="form-label" for="pub-profile-link-kind">種類</label>
+                    <select id="pub-profile-link-kind"></select>
+                    <label class="form-label" for="pub-profile-link-url">URL か ID</label>
+                    <input id="pub-profile-link-url" type="text" inputmode="url" placeholder="例: https://x.com/yourname または yourname" autocomplete="off" spellcheck="false" maxlength="200">
+                    <small class="publish-config-hint pub-profile-link-msg" id="pub-profile-link-msg" role="status"></small>
+                    <button type="button" class="btn btn-secondary" id="pub-profile-link-add">リンクを足す</button>
+                    <p class="pp-site-theme-hint" id="pub-profile-saved" role="status" hidden>保存しました。次に公開すると反映されます。</p>
+                </section>
                 <div id="publish-config-hub" class="publish-target-config" hidden>
                     <small class="publish-config-hint">Asayake ハブ（hahero 運営）へ直接公開します。GitHub は不要で、Google ログインだけで公開 URL が手に入ります（中身は誰でも読めます）。</small>
                     <span id="publish-hub-status" class="path-status"></span>
@@ -1612,7 +1632,7 @@
     <script defer src="js/local-fs-adapter.js?v=2026090617"></script>
     <script defer src="js/github-adapter.js?v=2026112901"></script>
     <script defer src="js/github-auth.js?v=2026061201"></script>
-    <script defer src="js/hub-adapter.js?v=2026112901"></script>
+    <script defer src="js/hub-adapter.js?v=2026113010"></script>
     <script defer src="js/sync-config.js?v=2026111641"></script>
     <script defer src="js/hub-auth.js?v=2026093001"></script>
     <script defer src="js/storage.js?v=2026112406"></script>
@@ -1624,8 +1644,9 @@
     <script defer src="js/vendor/marked.umd.js?v=2026081501"></script>
     <script defer src="js/publish-ogp-image.js?v=2026113003"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
-    <script defer src="js/publish-article-generator.js?v=2026112901"></script>
-    <script defer src="js/exporter.js?v=2026112901"></script>
+    <script defer src="js/public-profile.js?v=2026113010"></script>
+    <script defer src="js/publish-article-generator.js?v=2026113010"></script>
+    <script defer src="js/exporter.js?v=2026113010"></script>
     <script defer src="js/plugin-api.js?v=2026113091"></script>
     <script defer src="js/plugin-loader.js?v=2026113091"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
@@ -1663,6 +1684,8 @@
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/report.js?v=2026111320"></script>
+    <!-- イシュー#808: 公開プロフィールの欄 (report.js と同じ Plan A・openPublishSettingsModal を包む) -->
+    <script defer src="js/screens/public-profile.js?v=2026113010"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->
     <script>
         if ('serviceWorker' in navigator) {

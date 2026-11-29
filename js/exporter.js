@@ -109,7 +109,11 @@ class BookshelfExporter {
         // ogCache: 端末に控えた OGP の絵 (PublishOgpCache・#785)。入力が前と同じ記事は描かずに控えの PNG を og.png にする。
         // 控えが無い環境 (読み込まれていない等) は渡さない＝generator は今までどおり毎回描く。
         const ogCache = (typeof PublishOgpCache !== 'undefined') ? PublishOgpCache.shared() : undefined;
-        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: true, allowAdTagNone, siteThemeColor, ogCache });
+        // 公開プロフィール (イシュー#808): 切り替え bookshelf.flag.pubProfile が入っている時だけ帯を作り、ハブへ名義を送る。
+        // 切ってあれば null＝今と同じ出力 (js/screens/public-profile.js _pubProfileForPublish)。
+        const pubProfile = (typeof this.app._pubProfileForPublish === 'function') ? this.app._pubProfileForPublish() : null;
+        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: true, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}) });
+        if (pubProfile) result.hubProfile = pubProfile.profile;
         if (articles.length > 0 && result.articles.length === 0) {
             // result.errors には具体的な理由 (公開ID未発番・長文メモ読み込み失敗等) が入っている
             // ため、あれば優先して見せる (イシュー#134: 汎用文言だと原因不明のまま再試行させてしまう)。
@@ -122,7 +126,10 @@ class BookshelfExporter {
 
         // 公開先で分岐: 共有ハブ (/publish) か、自分の GitHub repo か
         if (pub.target === 'hub') {
-            return await this._exportToHub(result, { dryRun });
+            const out = await this._exportToHub(result, { dryRun });
+            // 公開プロフィールの「まだ公開に反映していません」を消す目安 (イシュー#808・js/screens/public-profile.js)
+            if (!dryRun && result.hubProfile) { try { localStorage.setItem('bookshelf.pubProfile.lastPublishedAt', String(Date.now())); } catch (_) {} }
+            return out;
         }
 
         // === GitHub repo への公開 (既定) ===
@@ -262,7 +269,7 @@ class BookshelfExporter {
             coverUrl: a.coverUrl || '', publishedAt: a.publishedAt || nowMs, modifiedAt: a.updatedAt || nowMs
         }));
         // ownTag を同送: Worker が uid レコードに記録し、Plus 時に /go がクリック時に解決して使う (ADR-034追補)。
-        const resp = await adapter.publishSite(result.files, true, result.ownTag || '', index);
+        const resp = await adapter.publishSite(result.files, true, result.ownTag || '', index, result.hubProfile || null);
         // 公開後に使用量が変わるのでキャッシュ更新 (バー反映用・失敗は黙殺)
         if (typeof HubAuth !== 'undefined') { try { await HubAuth.refreshUsage(); } catch (_) {} }
 

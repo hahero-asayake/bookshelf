@@ -452,7 +452,8 @@ class HubStorageAdapter extends StorageAdapter {
     //   サーバは files に置いた記事 (<publicId>/index.html) の分だけを D1 に載せ、deleteMissing 時は無い記事の行を消す。
     //   省略 (旧呼び出し) ならメタは送らない (サーバは files の集合で削除同期だけ行う)。
     // @returns {Promise<{ok, siteId, siteUrl, published, indexed}>}
-    async publishSite(files, deleteMissing = true, affiliateTag = '', index = null) {
+    // profile: 公開プロフィール (イシュー#808) { displayName }。null なら送らない (サーバは行を触らない)。
+    async publishSite(files, deleteMissing = true, affiliateTag = '', index = null, profile = null) {
         const payload = {
             // encoding='base64' (og.png 等のバイナリ) は Worker がデコードして R2 に置く。未指定は従来どおり文字列。
             files: (files || []).map(f => f.encoding
@@ -462,6 +463,7 @@ class HubStorageAdapter extends StorageAdapter {
         };
         if (affiliateTag) payload.affiliateTag = String(affiliateTag);
         if (Array.isArray(index)) payload.index = index;
+        if (profile && typeof profile === 'object') payload.profile = { displayName: String(profile.displayName || '') };
         const res = await this._fetch('POST', `${this.apiBase}/publish`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

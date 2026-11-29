@@ -4737,6 +4737,26 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-site-theme-list.art-look-list[hidden] { display: none; }
 .pp-site-theme-hint { margin: 0.5rem 0 0; color: var(--ok, #1f8a4c); font-size: 0.8rem; }
 .pp-site-theme-hint[hidden] { display: none; }
+/* イシュー#808: 公開プロフィールの節 (index.html #pub-profile・js/screens/public-profile.js)。1行に1つ・縦に積む (DS-01) */
+.pub-profile { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+.pub-profile[hidden] { display: none; }
+.pub-profile-hd { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-size: 0.92rem; font-weight: 600; }
+.pub-profile-pending { margin: 0.4rem 0 0; color: var(--warning, #a06800); font-size: 0.8rem; }
+.pub-profile-pending[hidden] { display: none; }
+.publish-config .pub-profile textarea {
+    width: 100%; box-sizing: border-box; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 6px;
+    font-family: inherit; font-size: 0.92rem; background: var(--panel); color: var(--fg); resize: vertical;
+}
+.publish-config .pub-profile textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(91, 108, 255, 0.15); }
+.pub-profile-bio-count.is-over, .pub-profile-link-msg.is-bad { color: var(--danger, #c23a3a); }
+.pub-profile-link-count { font-weight: 400; color: var(--fg3, #888); }
+.pub-profile-links { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.3rem; }
+.pub-profile-links:empty { display: none; }
+.pub-profile-link-row { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.2rem; border-bottom: 1px solid var(--line); }
+.pub-profile-link-kind { flex: none; min-width: 5.5em; font-size: 0.85rem; color: var(--fg2); }
+.pub-profile-link-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+.pub-profile-link-del { flex: none; }
+#pub-profile-link-add { align-self: flex-start; margin-top: 0.5rem; min-height: 44px; }
 /* hidden 属性を尊重 (.btn-small の重複定義の display:flex が UA の [hidden] を上書きしてしまう罠。ui-standards §2-2。
    通知本体は表示のままボタンだけ隠す状態がある = 親の .pp-free-notice[hidden] では救えない) */
 #art-store-notice-btn[hidden] { display: none; }
