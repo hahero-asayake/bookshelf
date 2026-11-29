@@ -293,6 +293,22 @@ class StorageAdapter {
     }
 
     /**
+     * 切り替え bookshelf.flag.artMerge (イシュー#778・案C＝記事がぶつかったら3方向で合わせて送り直す)。既定 on。
+     * '0' でその端末だけ前の形 (#776 のまま＝ぶつかったら止めて知らせる)。saveQueue が '0' の時は合わせない
+     * (合わせの共通の元＝store の「届いた中身」は送信の列が on の時だけ控える)。全員を戻す時は ART_MERGE_DEFAULT を false に。
+     */
+    static artMergeOn() {
+        const ART_MERGE_DEFAULT = true;
+        if (!StorageAdapter.saveQueueOn()) return false;
+        try {
+            const v = globalThis.localStorage ? globalThis.localStorage.getItem('bookshelf.flag.artMerge') : null;
+            if (v === '0') return false;
+            if (v === '1') return true;
+        } catch (_) { /* no-op: ストレージ不可時は既定 */ }
+        return ART_MERGE_DEFAULT;
+    }
+
+    /**
      * 照合の控えは前にしか進まない (イシュー#776 A1)。端末の写し (VersionCache) で読みを返してよいかを決める。
      * 控え (書き込みの照合の版) を動かしてよいのは、通信で確かめた版だけ＝自分の送信の成功と、保存先からの読み。
      * 一覧の版 (起動の時の木・3秒以内の ETag 表) は古いことがある。次のどちらかなら端末の写しを使わず、保存先から読み直す:

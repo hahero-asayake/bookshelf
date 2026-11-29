@@ -98,6 +98,8 @@ class PublishArticleStore {
         this._deliveredSnap = null;
         this._sendLoop = null;
         this._sendAgain = false;
+        // true＝保存先とぶつかって止めた＝次の送信の前に保存先を読んで合わせる (イシュー#778)
+        this._mergeBeforeSend = false;
     }
 
     static slugify(s) {
@@ -230,6 +232,12 @@ class PublishArticleStore {
         // ＝手元の方が新しい。読んだ中身で置き換えると、まだ送っていない変更が手元から消える。
         // 保存先が他の端末の変更で変わっていた時は、今までどおり読んだ中身で置き換える (その上へ黙って上書きしない)
         if (guard && (this._sendLoop || (this._dirty && readSnap === this._deliveredSnap))) return this._articles;
+        // 読んでいる間に手元が変わり、保存先も他の端末の変更で変わっていた (イシュー#778 入口②)。置き換えると読んでいる間の
+        // 入力が消える＝3方向で合わせる。送るのは呼び手が予約済みの送信 (ここでは送らない)
+        if (guard && this._dirty && PublishArticleStore._mergeOn()) {
+            this._applyMerge(next, readSnap, 'load');
+            return this._articles;
+        }
         this._articles = next;
         this._deliveredSnap = readSnap;
         return this._articles;
@@ -240,6 +248,54 @@ class PublishArticleStore {
     static _saveQueueOn() {
         const SA = globalThis.StorageAdapter;
         return !!(SA && typeof SA.saveQueueOn === 'function' && SA.saveQueueOn());
+    }
+
+    // 切り替え bookshelf.flag.artMerge (イシュー#778・案C)。値を読む所は StorageAdapter.artMergeOn の1か所。
+    // 合わせの関数 (PublishArticleMerge) か StorageAdapter が無い環境 (store だけを読む単体) は前の形
+    static _mergeOn() {
+        const SA = globalThis.StorageAdapter;
+        return !!(globalThis.PublishArticleMerge && SA && typeof SA.artMergeOn === 'function' && SA.artMergeOn());
+    }
+
+    // 保存先に届いていると分かっている中身の、その記事の写し (無ければ null)。端末の下書きの「どの中身の上に書いたか」に使う
+    deliveredArticle(id) {
+        if (!this._deliveredSnap) return null;
+        try {
+            const list = JSON.parse(this._deliveredSnap).articles || [];
+            return list.find((a) => a && a.id === id) || null;
+        } catch (_) { return null; }
+    }
+
+    // 保存先の中身 remote (記事の配列) と手元を、届いた中身を共通の元に3方向で合わせる (イシュー#778)。
+    // 計算と反映の間に await を挟まない (挟むと、その間の入力の上に古い計算を置いてしまう)。
+    // 合わせられない所が残った記事は、ぶつかった所だけこの端末の文の「別の版」を元の記事の直後に残す (案ア・ハヘロ決裁)。
+    // 結果は lastMerge と onMerge (呼び手が設定する口・store は UI を知らない) で渡す:
+    //   { via:'send'|'load', changedIds:[手元と中身が変わった記事の id], copies:[{from,to}], conflicts, notes }
+    _applyMerge(remote, readSnap, via) {
+        const M = globalThis.PublishArticleMerge;
+        let base = null;
+        try { base = this._deliveredSnap ? (JSON.parse(this._deliveredSnap).articles || []) : null; } catch (_) { base = null; }
+        const r = M.merge(base, this._articles || [], remote);
+        let articles = r.articles;
+        let copies = [];
+        if (r.conflicts.length) {
+            const now = Date.now();
+            const d = new Date(now);
+            const stamp = `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+            const k = M.keepLocalVersions(r, { newId: () => PublishArticleStore._newId('art'), now, stamp });
+            articles = k.articles;
+            copies = k.copies;
+        }
+        const changedIds = [...new Set([...r.changed, ...copies.map((c) => c.to)])].filter(Boolean);
+        this._articles = articles;
+        this._deliveredSnap = readSnap;
+        this._dirty = JSON.stringify({ articles }) !== readSnap;
+        const info = { via, changedIds, copies, conflicts: r.conflicts, notes: r.notes };
+        this.lastMerge = info;
+        if (typeof this.onMerge === 'function') {
+            try { this.onMerge(info); } catch (e) { console.warn('[PublishArticleStore] onMerge failed', e); }
+        }
+        return info;
     }
 
     async _ensure() { if (!this._articles) await this.load(); }
@@ -288,25 +344,56 @@ class PublishArticleStore {
 
     // 1回分の送信。queueOn (新しい形) では、送る中身を今の写しで固定し、届いている中身と同じなら送らない
     async _persistOnce(queueOn) {
-        const snap = queueOn ? JSON.stringify({ articles: this._articles }) : null;
-        if (queueOn && snap === this._deliveredSnap) {
+        // 保存先が他の端末の変更で変わっていた (409/412・*ConflictError) 時は、読む→合わせる→送り直す (イシュー#778 入口①⑤)。
+        // 続けて割り込まれたら合わせは最大 MERGE_MAX 回。超えた・通信や認証の失敗は今までどおり止めて知らせる
+        const MERGE_MAX = 3;
+        const mergeOn = queueOn && PublishArticleStore._mergeOn();
+        for (let merges = 0; ; merges++) {
+            // ぶつかって止めた後の送り直し (「もう一度保存」等)。アダプタの照合の控えは、止めた時の取り直しで保存先の最新へ
+            // 進んでいる＝そのまま送ると相手の変更を黙って上書きする。先に読んで合わせる
+            if (mergeOn && this._mergeBeforeSend) await this._readAndMerge();
+            const snap = queueOn ? JSON.stringify({ articles: this._articles }) : null;
+            if (queueOn && snap === this._deliveredSnap) {
+                this.lastPersistError = null;
+                this._dirty = false;
+                return;
+            }
+            try {
+                // 列で待つ間に手元が変わっても「送った中身＝届いたと控える中身」になるよう、写しを渡す
+                await this.storage.writeJSON(PUBLISH_ARTICLES_PATH, queueOn ? JSON.parse(snap) : { articles: this._articles });
+            } catch (e) {
+                const SA = globalThis.StorageAdapter;
+                if (mergeOn && SA.isRemoteConflict(e)) {
+                    this._mergeBeforeSend = true;
+                    if (merges < MERGE_MAX) { await this._readAndMerge(); continue; }
+                }
+                this.lastPersistError = e;
+                this._dirty = true;
+                throw e;
+            }
             this.lastPersistError = null;
-            this._dirty = false;
+            if (!queueOn) { this._dirty = false; return; }
+            this._deliveredSnap = snap;
+            // 送っている間に手元が変わっていたら、まだ未送信 (畳んだ依頼か、次の送信が送る)
+            this._dirty = JSON.stringify({ articles: this._articles }) !== snap;
             return;
         }
+    }
+
+    // 保存先の最新を読んで手元と合わせる (イシュー#778 入口①⑤)。読むとアダプタの照合の控えも保存先の最新へ進む＝
+    // 続く送り直しは、その間に誰も書かなければ通る。読みの失敗は読みの失敗 (通信・認証) として出す (合わせの待ちは残す)
+    async _readAndMerge() {
+        let data;
         try {
-            // 列で待つ間に手元が変わっても「送った中身＝届いたと控える中身」になるよう、写しを渡す
-            await this.storage.writeJSON(PUBLISH_ARTICLES_PATH, queueOn ? JSON.parse(snap) : { articles: this._articles });
-        } catch (e) {
-            this.lastPersistError = e;
+            data = await this.storage.readJSON(PUBLISH_ARTICLES_PATH);
+        } catch (re) {
+            this.lastPersistError = re;
             this._dirty = true;
-            throw e;
+            throw re;
         }
-        this.lastPersistError = null;
-        if (!queueOn) { this._dirty = false; return; }
-        this._deliveredSnap = snap;
-        // 送っている間に手元が変わっていたら、まだ未送信 (畳んだ依頼か、次の送信が送る)
-        this._dirty = JSON.stringify({ articles: this._articles }) !== snap;
+        const remote = (data && Array.isArray(data.articles)) ? data.articles : [];
+        this._applyMerge(remote, JSON.stringify({ articles: remote }), 'send');
+        this._mergeBeforeSend = false;
     }
 
     // 直近の persist が失敗し、メモリ上の変更が同期先へ未反映か
