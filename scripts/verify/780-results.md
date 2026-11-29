@@ -83,3 +83,31 @@ js/screens/article-editor.js：
 - article-orphan-draft「R8b 保存先へ届いた記事を開いたまま直し、届かないうちに再読込しても、直した題名が戻る」：R1〜R9n には「届いた記事を開いたまま直し、届かず再読込」の場面が無かったので足した（R1・R2・R7 は新規記事、R8・R9 は一覧へ戻ってから）。
   - 直す前の形で1回：**赤**（題名欄が「780 R8b 元の題名」）。直した形：緑（保存先にも直した題名が1件）。
 - R8 は1字も書き換えていない。
+
+## 全体の検証（ステップ3・push の前）
+
+- origin/main は c48c868c のまま（18:00 に fetch）＝rebase なし。article-editor.js の ?v= は origin/main 2026112904 → work 2026112930。`check:version --range=origin/main..HEAD` は OK。
+- `scripts/verify/e2e-diff-main.mjs --port=8180`（base=origin/main c48c868c・work=779ba59a・visual 既定オン・結果一式は _vault-work/780/e2e-diff/report.md）
+
+| 区分 | 数 |
+|---|---|
+| E2E base（c48c868c） | 1379 passed・1 failed・592 skipped |
+| E2E work（779ba59a） | 1382 passed・0 failed・592 skipped（+3＝R8 が緑になった分と、足した R8b・#780 の場面） |
+| 新しく落ちた | 0 |
+| 新しく通った | 1（article-orphan-draft R8・chromium＝main 赤 → work 緑） |
+| 両方で落ちた | 0 |
+| Unit（vitest） | 新しく落ちた 0・新しく通った 0 |
+| 画像の差分（visual） | 0 / 54 |
+
+- `npm run lint`：12 本中 0 本失敗。`npm test`：92 files・1390 passed・2 todo。
+- e2e-diff は chromium の E2E だけを比べる。CI の test (webkit) と同じ `GATE_WEBKIT=1 --project=gate-webkit --workers=1` を work（779ba59a）で全体に流した：126 passed・13 skipped・0 failed（5.3分。手元では art-editor-six:154 も緑＝CI だけの赤）。
+
+#778 の不変条件を見た場面：
+- 両方の文が残る：#780 の場面（キャンバスと保存先に「一段落目（届かずA）」「三段落目（別B）」の両方）・#778 ①②③④⑥⑦・下書きの base の場面＝chromium・webkit とも緑。
+- もう1文字打って保存しても相手の文が残る：#780 の場面（題を1文字変えて保存 → 保存先の art1 は1件で本文は両方の直し）と #778 の既存の場面＝緑。
+
+## art-editor-six:154 の扱いの推奨
+
+- 推奨：このイシューには入れず、別のイシューにする（R8 と原因も場所も別。手元で再現しないので、直しの当否は CI でしか確かめられない）。
+- 見込み：spec の waitSheetStill を「is-open かつ |bottom − innerHeight| ≤ 2 を expect.poll で待つ」に変えるだけで済む見込み（1〜2行）。CI で待ち切れず落ちるなら、CI の webkit で開く動き（transform の transition）が進んでいない＝実装か環境の話になる。
+- 07 に書く文の案：「webkit の art-editor-six.spec.js:154（スマホ390の本棚ブロックのシート）が CI だけで赤（bottom 1277＝閉じた位置のまま測る・0be997f2 から）。waitSheetStill が開いた位置に着いたかを見ていない。待ち方を直して CI で確かめる（#780 で原因だけ見た）」
