@@ -91,3 +91,34 @@
 - `03_詳細設計書.md` HubStorageAdapter：batch の行に「413 = `HubQuotaError`（1回目と 412 の回復の後の再送・kind 'quota'・ADR-189）」。ハブ側（handleBatch）の箇条に「容量（`assertBatchQuota`）」の行（式・条件付きは 412 の後・無条件は head・guard を writeBatch* に渡す）。使用量の行に「同じキーが2回ある条件付きの回は二重に数える（07）」。
 - `08_意思決定記録.md` に **ADR-189**（書く直前に番号を取り直した＝最後は ADR-188（#812））。背景・決定・採らなかった案（依頼文の式＝減らせなくなる／書いた後に戻す＝補償の失敗の窓）・理由・確かめ方。
 - `07_残検討事項.md` に「## イシュー#813 由来 (2026-11-30・ADR-189)」の節（4行）：handleCommunityInstall の検査なし／単発 PUT・公開の式の違い（超過中は小さくする書き込みも 413）／同じキーが2回の条件付きで使用量の二重計上（実測 110・10）／プラグインの導入の toast の文が状態バーと揃っていない。#812 由来の節の「handleBatch に容量の上限の検査が見当たらない」の行は済みとして消した（#813 の節の頭に「これで済み」と書いた）。
+
+## 5. 確かめ（step5・push の前・2026-11-30）
+
+### rebase
+
+- 06:43 の fetch では origin/main＝5765b359（#808）。e2e-diff の後に取り直すと、#812 の6本が入って e263015c に進んでいた。
+- rebase は衝突なしで通った。ただし #812 が `js/hub-adapter.js?v=` を同じ 2026113092 に上げていたため、こちらの index.html の差分が消えた（#665 の罠）。全 worktree と main の最大値は 2026113092 だったので、別の commit で **2026113093** に上げ直した。`check:version --range=origin/main..HEAD` は OK。
+- #812 は cf-worker に触れていない（`git diff --numstat 5765b359 e263015c -- cf-worker` は0行）。
+
+### lint・単体・E2E
+
+| 何を | 土台 | 結果 |
+|---|---|---|
+| `npm run lint` | e263015c＋自分 | 12 本中 0 本失敗（rebase の前の 5765b359 の上でも同じ） |
+| `npm test` | e263015c＋自分 | 105 files・1652 passed（2 todo）・0 failed |
+| `scripts/verify/e2e-diff-main.mjs --port=8113` | **5765b359**（rebase の前・06:43〜06:55・約11分で完走） | E2E は base 1463 → work 1464 expected、unexpected 0・flaky 0。3表（新しく落ちた／新しく通った／両方で落ちた）は E2E も単体も各 0件。単体は base 1600 → work 1623 passed。画像の差分は 0/54。結果は `_vault-work/813/e2e-diff/report.md` |
+| 関わる spec（chromium・PORT=8113） | e263015c＋自分 | save-failure-visible・sync-section-status・gate/j6-5-sync-failure・gate/j1-3-connect-hub・publish-conflict-hub・plugin-seed-one-failure-812 で **34 passed** |
+
+- e2e-diff は rebase の前の土台で流した。rebase の後に全件を流し直す時間は、この run に残っていなかった（約11分かかる）。rebase の後は、代替判定（関わる spec＋単体の全件）で見た。#812 と重なるのは js/hub-adapter.js（#812 は HubBatchPartialError の印・こちらは 413 の分岐で、行は別）と index.html の ?v= だけ。
+
+### 配備前の確かめ（読むだけ・配備はしていない）
+
+1. `cf-worker/HUB-SETUP.md`「デプロイ運用」の一番新しい hub の実績は #612（HEAD=712a5af・版 22d0417c）。`git diff 712a5af e263015c -- cf-worker/asayake-hub.js 'cf-worker/*.js' cf-worker/wrangler.hub.toml` は **0行ではない**。
+   - asayake-hub.js +153/−7（#808 e5f867b3）
+   - community-sites-query.js +53/−3・top-page.js +69/−11（#808 65aee1f3）
+   - bookshelf-cdn.js +21（#699 1ad71181＝cdn 専用で、cdn には #699 で配備済み）
+2. `wrangler deployments list -c cf-worker/wrangler.hub.toml` で有効な版は **043fe1e6-5bfb-46f3-9bb3-3104bb4594db（100%）**。2026-11-30 06:25:09 JST に wrangler で上げられた版で、その前は 22d0417c（#612）。#808 の step8 の承認（06:23:59）の直後なので #808 の配備と読める。HUB-SETUP にはまだ #808 の実績の行が無い。
+   - 本番の中身を直に比べた（`scripts/verify/813-cf-compare.mjs`＝699-cf-compare.mjs を hub 向けに写したもの・読むだけ）。本番の asayake-hub.js（133048 bytes・sha256 d46de45f…）は、**origin/main の cf-worker の dry-run と一致**した。HEAD（自分の変更）の dry-run とは一致しない（差は 28 行）。
+3. #808 は DB で [running]・step8（push・D1 の移行・Worker のデプロイ・本番の確認）。06:23:59 に②が承認し、06:24 に push した。
+- 判定：(1) の git diff は0行ではない。ただしその差は #808 の分で、本番は既に origin/main の dry-run と sha256 で一致している（#808 が配備済み）。このため、今 hub を配備して本番に出るのは自分の差分 `cf-worker/asayake-hub.js` +33/−3 だけ。とはいえ #808 の step8 はまだ終わっていないので、配備は #808 の完了（HUB-SETUP の実績の行・確認）を待ってからにする。
+- 本番で 413 そのものは確かめない。上限 100MB を超える本文が要るうえ、KV の上限は書き換えないため。本番では、上限内のまとめ保存の往復と使用量が元に戻ることを確かめる（#600 の作法・kurokotest・専用の置き場）。
