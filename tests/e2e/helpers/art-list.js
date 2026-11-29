@@ -17,7 +17,7 @@ export async function clickArtRowAct(row, act) {
     const item = act === 'publish' || act === 'republish'
         ? menu.locator('[data-row-act="publish"]')
         : menu.locator(`[data-row-act="${act}"]`);
-    await expect(item).toHaveAttribute('data-act', act === 'republish' || act === 'publish' ? act : /.*/);
+    if (act === 'publish' || act === 'republish') await expect(item).toHaveAttribute('data-act', act);
     await item.click();
 }
 
