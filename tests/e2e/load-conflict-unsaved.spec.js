@@ -4,6 +4,7 @@
 //
 // step1 (再現) の段階: 期待値は直した後の姿で書く (origin/main では赤になる)。見えた物は test.info().attach に残す。
 import { test, expect } from './helpers/test-base.js';
+import { clickArtRowAct } from './helpers/art-list.js';
 import { installFakeLocalFolder, installReloadPermissionPrompt } from './helpers/storage-fakes.js';
 import { createHubStateForTest, mockHubForTest, hubStoreForTest, publicBaseOf, seedHubDataForTest, seedHubLoginForTest, waitForHubStartupForTest, waitForHubFileContainsForTest, HUB_BASE } from './helpers/gate-hub.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
@@ -351,7 +352,7 @@ test.describe('Asayake ハブ: 読込時の3択を選ばずに閉じた後 (イ�
         const tryPublish = async () => {
             const postsBefore = publishPosts.length;
             await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-            await page.locator(`#art-list [data-id="${articleId}"] [data-act="publish"]`).click();
+            await clickArtRowAct(page.locator(`#art-list [data-id="${articleId}"]`), 'publish'); // #785: 格子では公開は ⋯ の中
             // 公開の前の確認 (同意など) が出たら、その文を残して進める
             const cfm = page.locator('.cfm-overlay');
             const confirms = [];
@@ -456,7 +457,7 @@ test.describe('同じ種類 (b): 書き込み時の選択を選ばずに閉じ�
 
             // ② 公開を押すと止まる
             await other.evaluate(() => window.bookshelf.openPublishPagesModal());
-            await other.locator(`#art-list [data-id="${articleId}"] [data-act="publish"]`).click();
+            await clickArtRowAct(other.locator(`#art-list [data-id="${articleId}"]`), 'publish'); // #785: 格子では公開は ⋯ の中
             const cfm = other.locator('.cfm-overlay');
             if (await cfm.first().waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) await cfm.first().locator('.cfm-ok').click();
             const toastSeen = await other.locator('.toast', { hasText: '公開を止めました' }).first().waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);

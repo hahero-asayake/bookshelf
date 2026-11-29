@@ -42,6 +42,7 @@ test('@gate J5-1 入口のボタンから記事を作り、題名を入れて一
 
     await test.step('確認: 一覧にその題名の記事が1件並び、「○ 未公開」と出る', async () => {
         await expect(articleRow(page, TITLE)).toHaveCount(1);
-        await expect(articleRow(page, TITLE)).toContainText('○ 未公開');
+        // #785: 格子のカードの状態はアイコン＋「未公開」(前の形は「○ 未公開」)＝状態はクラスで見る
+        await expect(articleRow(page, TITLE).locator('.pp-status-off')).toBeVisible();
     });
 });

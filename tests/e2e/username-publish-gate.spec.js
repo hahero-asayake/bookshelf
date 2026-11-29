@@ -4,6 +4,7 @@
 //  - username 表示・設定フォーム自体の単体的な検証は tests/e2e/account-username.spec.js が持つ。
 //    ここでは「公開ボタン→ブロック→設定→再公開が通る」までの一連の導線を経路で検証する。
 import { test, expect } from './helpers/test-base.js';
+import { clickArtRowAct } from './helpers/art-list.js';
 import { canvas, addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, openArtSheet, closeArtSheet } from './helpers/art-editor.js';
 import { mockSyncReady, stubRunPendingSync } from './helpers/sync.js';
 import { mockRunPublishExport } from './helpers/app-misc.js';
@@ -182,7 +183,7 @@ test('(2)(3) 設定画面から username 設定 (fetch スタブ) →成功表�
     // イシュー#435: 全画面ページ化でPC/詳細の×は廃止。ESCで閉じる(戻る/左ナビ相当)
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-    await page.locator('#art-list [data-act="publish"]').first().click();
+    await clickArtRowAct(page.locator('#art-list .pp-row').first(), 'publish'); // #785: 格子では公開は ⋯ の中
     // 同意は 1 回目の試行時 (ブロックされる前) に既に済んでいるため、2 回目はダイアログ無しで公開が通る
 
     // (3) 公開が通る

@@ -95,7 +95,8 @@ test('@gate J5-6 公開を取り消すと、公開URLで読めなくなり、一
     });
 
     await test.step('確認: 一覧のその記事が「○ 未公開」になる', async () => {
-        await expect(articleRow(page, TITLE)).toContainText('○ 未公開');
+        // #785: 状態はクラスで見る (格子のカードは「○」が無い)
+        await expect(articleRow(page, TITLE).locator('.pp-status-off')).toBeVisible();
     });
 
     await test.step('操作: 控えた公開URLを新しいタブで開き直す', async () => {
