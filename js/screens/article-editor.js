@@ -130,6 +130,8 @@ class _ArticleEditorMethods {
             // イシュー#599: 保存先へ届く前にタブが落ちた新規記事を、端末に残った下書きから作り直す
             // (読み込めた時だけ。読み込めなかった時は「一覧に無い」のか「読めなかった」のかを見分けられない)
             if (loaded) await this._artRecoverOrphanDrafts();
+            // イシュー#785: 読めた時だけ、store に無い id の絵の控えを消す (読めない時に消すと全部消える)。待たない
+            if (loaded) this._artOgpPrune();
         }
         this._artShowList();
         // イシュー#764: 引き出し (スマホの左ナビ) から開いた時は、引き出しを閉じてその段を公開の一覧へ引き継ぐ
@@ -165,6 +167,8 @@ class _ArticleEditorMethods {
         this._artMode = 'view';
         // イシュー#779: 検索の語と絞り込みは一覧を閉じたら消す (次に開いた時に記事が消えたように見せない)。並び順は残す
         this._artListResetQuery();
+        // イシュー#785: 一覧の絵の URL を外す (次に開いた時は控えから出す)
+        this._artOgpRelease();
         this._overlays().close('publish-pages-modal', { reason: fromHistory ? 'history' : 'button' });
         // × / ESC は台帳が go(-1)・戻る由来 (fromHistory) は台帳が既に外している (旧 _modalHistPop と同じ規則)
         if (fromHistory) return;
@@ -668,6 +672,7 @@ class _ArticleEditorMethods {
         }
 
         const allArticles = this.publishArticleStore.articles();
+        ul.classList.remove('pp-grid'); // 格子は _artRenderCards が付ける (空・0件・前の形の行では外す)
         const foot = document.getElementById('art-list-foot');
         if (foot) foot.hidden = !allArticles.some(a => a.published);
         const articles = this._artApplyListTools(allArticles, notConnected);
@@ -690,6 +695,9 @@ class _ArticleEditorMethods {
             ul.innerHTML = '<li class="pp-empty pp-empty-filtered">条件に合う記事がありません。<button class="btn btn-secondary btn-small" data-act="clear-cond" type="button">条件を消す</button></li>';
             const clr = ul.querySelector('[data-act="clear-cond"]');
             if (clr) clr.addEventListener('click', () => { this._artListResetQuery(); this._artRenderList(); });
+        } else if (this._artListToolsOn()) {
+            // イシュー#785: 格子のカード (絵＝OGP と同じ・状態・⋯)。切り替え artListTools が '0' なら下の前の形の行
+            this._artRenderCards(ul, articles, notConnected);
         } else {
             // イシュー#779: 行の ⋯ (切り替え artListTools が '0' なら出さない＝前の形)
             const rowMore = this._artListToolsOn()
@@ -771,6 +779,155 @@ class _ArticleEditorMethods {
             });
             if (typeof window.applyIcons === 'function') window.applyIcons(ul);
         }
+    }
+
+    // イシュー#785: 一覧の格子のカード。li は .pp-row と data-id を残す (既存の取り方を保つ)。
+    // 上＝絵のボタン (data-act=edit・押すと開く)。絵は OGP の og.png と同じ PNG (PublishOgpCache・引数は ogpArgs の1か所)。
+    // 題の文字 .pp-row-title は常に DOM に置き、絵が出ている間は読み上げだけ (.pp-card-has-img)。絵が無い間・作れない端末は枠に題を出す。
+    // 下＝状態 (アイコン＋短いラベル) と「別の版あり」・右に ⋯。本 N 冊・タグ・URL・公開/編集のボタンは一覧に出さない。
+    _artRenderCards(ul, articles, notConnected) {
+        const esc = BookshelfEscape.escapeHtml;
+        ul.classList.add('pp-grid');
+        const urls = this._artOgpUrls();
+        ul.innerHTML = articles.map(a => {
+            const pub = !!a.published;
+            const stale = pub && (a.updatedAt || 0) > (a.lastBuiltAt || 0);
+            const badge = pub
+                ? (stale
+                    ? '<span class="pp-status pp-status-stale"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>変更あり</span>'
+                    : '<span class="pp-status pp-status-on"><span class="h-icon" data-icon="globe" data-icon-size="14"></span>公開中</span>')
+                : '<span class="pp-status pp-status-off"><span class="h-icon" data-icon="eye-off" data-icon-size="14"></span>未公開</span>';
+            const verBadge = a.mergeNote ? '<span class="pp-status pp-status-ver">別の版あり</span>' : '';
+            const known = urls.get(String(a.id));
+            const hash = this._artOgpHashOf(a);
+            const img = known && known.hash === hash ? known.url : '';
+            return `<li class="pp-row pp-card${img ? ' pp-card-has-img' : ''}" data-id="${esc(a.id)}">
+              <button class="pp-card-art" data-act="edit" type="button" aria-label="${esc(a.title || '（無題）')} を開く">
+                <img class="pp-card-img" alt="${esc(a.title || '')}" width="1200" height="630"${img ? ` src="${esc(img)}"` : ' hidden'}>
+                <span class="pp-row-title">${esc(a.title)}</span>
+              </button>
+              <div class="pp-card-foot">
+                <span class="pp-card-status">${badge}${verBadge}</span>
+                <button class="btn btn-secondary btn-small pp-row-more" data-act="more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="art-row-menu" title="その他の操作" aria-label="その他の操作"><span class="h-icon" data-icon="more-horizontal" data-icon-size="14"></span></button>
+              </div>
+            </li>`;
+        }).join('');
+        ul.querySelectorAll('.pp-row').forEach(row => {
+            const id = row.dataset.id;
+            const bind = (act, fn) => { const b = row.querySelector(`[data-act=${act}]`); if (b) b.addEventListener('click', fn); };
+            bind('edit', () => this._artOpenEditor(id));
+            bind('more', (e) => { e.stopPropagation(); this._artToggleRowMenu(id, e.currentTarget); });
+            if (notConnected) row.querySelectorAll('button').forEach(b => { b.disabled = true; });
+        });
+        if (typeof window.applyIcons === 'function') window.applyIcons(ul);
+        this._artObserveCards(ul, articles);
+    }
+
+    // ---- 一覧の絵 (イシュー#785) ----
+    // blob の URL は id → { hash, url }。同じ hash なら描き直しても同じ URL (ちらつかせない)。
+    _artOgpUrls() {
+        if (!this._artOgpUrlMap) this._artOgpUrlMap = new Map();
+        return this._artOgpUrlMap;
+    }
+
+    _artOgpArgs(a) {
+        const G = window.PublishArticleGenerator;
+        if (!G || typeof G.ogpArgs !== 'function') return null;
+        return G.ogpArgs(a, (this.userData || {}).settings || {});
+    }
+
+    _artOgpHashOf(a) {
+        const I = window.PublishOgpImage;
+        const g = this._artOgpArgs(a);
+        if (!I || !g) return '';
+        try { return I.hash(I.layout(g.article, g.theme, g.opts)); } catch (_) { return ''; }
+    }
+
+    _artOgpCache() {
+        return (window.PublishOgpCache && typeof window.PublishOgpCache.shared === 'function') ? window.PublishOgpCache.shared() : null;
+    }
+
+    // 画面に入ったカード (少し先まで) だけ、1枚ずつ順に作る。document.fonts.ready の後
+    _artObserveCards(ul, articles) {
+        if (this._artOgpObserver) { this._artOgpObserver.disconnect(); this._artOgpObserver = null; }
+        const cache = this._artOgpCache();
+        if (!cache) return;
+        const byId = new Map(articles.map(a => [String(a.id), a]));
+        this._artOgpQueue = [];
+        // 使わなくなった URL (一覧から消えた記事) を外す
+        const urls = this._artOgpUrls();
+        for (const [id, v] of urls) { if (!byId.has(id)) { try { URL.revokeObjectURL(v.url); } catch (_) {} urls.delete(id); } }
+        const want = (row) => {
+            const a = byId.get(row.dataset.id);
+            if (!a || row.classList.contains('pp-card-has-img')) return;
+            if (!this._artOgpQueue.includes(a.id)) this._artOgpQueue.push(a.id);
+            this._artOgpPump();
+        };
+        const rows = Array.from(ul.querySelectorAll('.pp-card'));
+        if (typeof IntersectionObserver === 'undefined') { rows.forEach(want); return; }
+        const io = new IntersectionObserver((entries) => {
+            for (const en of entries) if (en.isIntersecting) { io.unobserve(en.target); want(en.target); }
+        }, { root: ul, rootMargin: '400px 0px' });
+        rows.forEach(r => io.observe(r));
+        this._artOgpObserver = io;
+    }
+
+    async _artOgpPump() {
+        if (this._artOgpRunning) return;
+        this._artOgpRunning = true;
+        try {
+            try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (_) { /* no-op */ }
+            const cache = this._artOgpCache();
+            while (cache && this._artOgpQueue && this._artOgpQueue.length) {
+                const id = this._artOgpQueue.shift();
+                const a = this.publishArticleStore.get(id);
+                const g = a && this._artOgpArgs(a);
+                if (!g) continue;
+                let r = null;
+                try { r = await cache.ensure(g.article, g.theme, g.opts); } catch (_) { r = null; }
+                this._artOgpApply(String(id), r);
+                // 1枚ごとに手を離す (スクロールを固めない)
+                await new Promise(res => setTimeout(res, 0));
+            }
+        } finally { this._artOgpRunning = false; }
+    }
+
+    _artOgpApply(id, r) {
+        const row = Array.from(document.querySelectorAll('#art-list .pp-card')).find(li => li.dataset.id === id);
+        if (!r || !r.ok) { if (row) row.classList.add('pp-card-no-img'); return; }
+        const urls = this._artOgpUrls();
+        let v = urls.get(id);
+        if (!v || v.hash !== r.hash) {
+            if (v) { try { URL.revokeObjectURL(v.url); } catch (_) {} }
+            const blob = (typeof Blob !== 'undefined' && r.png instanceof Blob) ? r.png : new Blob([r.bytes || r.png], { type: 'image/png' });
+            v = { hash: r.hash, url: URL.createObjectURL(blob) };
+            urls.set(id, v);
+        }
+        if (!row) return;
+        const img = row.querySelector('.pp-card-img');
+        if (img) { img.src = v.url; img.hidden = false; }
+        row.classList.add('pp-card-has-img');
+        row.classList.remove('pp-card-no-img');
+    }
+
+    // 一覧を閉じる時：見張りを止め、URL を全部外す
+    _artOgpRelease() {
+        if (this._artOgpObserver) { this._artOgpObserver.disconnect(); this._artOgpObserver = null; }
+        this._artOgpQueue = [];
+        const urls = this._artOgpUrls();
+        for (const v of urls.values()) { try { URL.revokeObjectURL(v.url); } catch (_) {} }
+        urls.clear();
+    }
+
+    // 一覧を開いた時：store に無い id の控えを消す (保存先から消された記事の絵が端末に残らない)
+    async _artOgpPrune() {
+        const cache = this._artOgpCache();
+        if (!cache) return;
+        try {
+            const live = new Set(this.publishArticleStore.articles().map(a => String(a.id)));
+            const gone = (await cache.keys()).filter(k => !live.has(String(k)));
+            if (gone.length) await cache.removeMany(gone);
+        } catch (_) { /* no-op: 控えは捨てても作り直せる */ }
     }
 
     // 一覧上部の状態通知 (#art-store-notice)。未接続 (最優先・編集不可) ／ 保存できていない変更あり ／
@@ -4349,6 +4506,9 @@ class _ArticleEditorMethods {
             this._artNewUnsentIds().delete(id);
             this._artSessionDraftIds().delete(id);
             try { localStorage.removeItem(this._artLocalDraftKey(id)); } catch (_) { /* noop */ }
+            // イシュー#785: 一覧の絵の控えと URL も消す
+            { const c = this._artOgpCache(); if (c) c.remove(id).catch(() => {}); }
+            { const urls = this._artOgpUrls(); const v = urls.get(String(id)); if (v) { try { URL.revokeObjectURL(v.url); } catch (_) {} urls.delete(String(id)); } }
             return true;
         });
     }

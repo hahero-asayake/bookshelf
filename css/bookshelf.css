@@ -4781,6 +4781,27 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-status-stale { color: var(--warning, #a06800); background: #fdf3e0; }
 /* イシュー#778: 2台で同じ段落がぶつかって残した2つの記事の印「別の版あり」(warning 色・step2 で承認された形) */
 .pp-status-ver { color: var(--warning, #a06800); background: #fdf3e0; margin-left: 0.4rem; }
+/* イシュー#785: 公開の記事一覧の格子のカード (切り替え artListTools が on の時)。スマホ (≤900px) 1列・それより広い幅は4列・間 16px。
+   カードの左端＝絵の左端＝状態の左端、⋯ の右端＝絵の右端 (下の行は絵と同じ幅で左右に寄せる)。 */
+.pp-list.pp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.pp-list.pp-grid > .pp-empty { grid-column: 1 / -1; }
+.pp-row.pp-card { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; align-items: stretch; gap: 6px; padding: 0; border: 0; background: none; border-radius: 0; min-width: 0; }
+.pp-card-art { position: relative; display: block; width: 100%; aspect-ratio: 1200 / 630; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--line2); cursor: pointer; font: inherit; color: var(--fg); text-align: left; }
+.pp-card-art:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pp-card-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pp-card-img[hidden] { display: none; }
+/* 絵が無い間・作れない端末は、同じ縦横比の枠に題を出す */
+.pp-card .pp-row-title { position: absolute; inset: 0; padding: 12px 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; font-weight: 700; font-size: 0.95rem; line-height: 1.4; }
+/* 絵が出ている間は題を読み上げだけにする (見た目には出さない) */
+.pp-card.pp-card-has-img .pp-row-title { width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; inset: auto; }
+.pp-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; min-width: 0; }
+.pp-card-status { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.pp-card .pp-status { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; font-size: 0.8rem; }
+.pp-card .pp-status-ver { margin-left: 0; padding: 0.05rem 0.45rem; }
+.pp-card .pp-row-more { flex-shrink: 0; padding-left: 0.45rem; padding-right: 0.45rem; }
+@media (max-width: 900px) {
+    .pp-list.pp-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .pp-list-foot { display: flex; align-items: center; gap: 0.6rem 0.9rem; margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .pp-list-foot[hidden] { display: none; }
 .pp-foot-hint { font-size: 0.78rem; color: var(--muted); flex: 1; min-width: 12rem; }
