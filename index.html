@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026113001">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026113002">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -931,6 +931,7 @@
                     <span class="bulk-count" id="art-bulk-count">0本を選択中</span>
                     <div class="bulk-actions">
                         <span id="art-bulk-slot" class="pp-bulk-slot"></span>
+                        <button class="btn btn-small btn-secondary" id="art-bulk-tag" type="button" hidden><span class="h-icon" data-icon="tag" data-icon-size="14"></span>タグ</button>
                         <button class="btn btn-small btn-primary" id="art-bulk-publish" type="button"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>公開</button>
                         <button class="btn btn-small btn-warning" id="art-bulk-unpublish" type="button"><span class="h-icon" data-icon="eye-off" data-icon-size="14"></span>公開の取消</button>
                         <button class="btn btn-small btn-danger" id="art-bulk-delete" type="button"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
@@ -960,6 +961,8 @@
                     <p id="art-tag-sheet-note" class="art-tag-sheet-note" hidden></p>
                     <div id="art-tag-sheet-list" class="art-ls-group" role="group" aria-label="今あるタグ"></div>
                     <p id="art-tag-sheet-rest" class="art-tag-sheet-rest"></p>
+                    <!-- イシュー#784 step4: 一覧でまとめて付ける形の時だけ出す (付けるだけ・外すは無い) -->
+                    <div class="art-tag-bulk-foot" id="art-tag-bulk-foot" hidden><button type="button" id="art-tag-bulk-apply" class="btn btn-primary art-tag-bulk-apply"></button></div>
                 </div>
             </div>
             <div id="art-edit-view" hidden>
@@ -1218,7 +1221,12 @@
                 </section>
                 <section class="art-pub-sec">
                     <h3>タグ</h3>
-                    <div class="art-tagbar art-pub-tags">
+                    <!-- イシュー#784 案1: 題の下と同じ「タグ」の行。押すと公開パネルを閉じてタグを選ぶ画面を開き、［完了］で公開パネルへ戻る (切り替え artTagRow・'0' は下の入力欄) -->
+                    <div id="art-pub-tag-row-wrap" class="art-tag-row-wrap art-pub-tag-row-wrap" hidden>
+                        <button type="button" id="art-pub-tag-row" class="art-tag-row" aria-haspopup="dialog"><span class="h-icon" data-icon="tag" data-icon-size="16"></span><span class="art-tag-row-lbl">タグ</span><span id="art-pub-tag-row-val" class="art-tag-row-val"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></button>
+                        <p id="art-pub-tag-row-over" class="art-tag-row-over" hidden></p>
+                    </div>
+                    <div class="art-tagbar art-pub-tags" id="art-pub-tagbar">
                         <ul id="art-tags" class="art-tags"></ul>
                         <div class="art-tag-input-wrap">
                             <input id="art-tag-input" class="art-tag-input" type="text" placeholder="タグを追加…" autocomplete="off">
@@ -1584,7 +1592,7 @@
     <script defer src="js/ui/reorder.js?v=2026111701"></script>
     <!-- イシュー#521 X2: ホームの格子の穴の計算 (「＋ここに追加」枠)。dashboard.jsより前に読む -->
     <script defer src="js/ui/widget-holes.js?v=2026110400"></script>
-    <script defer src="js/ui-feedback.js?v=2026111402"></script>
+    <script defer src="js/ui-feedback.js?v=2026113001"></script>
     <!-- イシュー#518: 保存の表示・確認・元に戻す・空/失敗・オフラインの部品 (U5)。
          足すだけの段ではまだどの画面からも呼ばない。confirm-guard/undo-toast は
          ui-feedback.js (confirmDialog/toast) より後に読む。 -->
@@ -1606,9 +1614,9 @@
     <script defer src="js/bookshelf-manager.js?v=2026112246"></script>
     <script defer src="js/publish-article-merge.js?v=2026112902"></script>
     <script defer src="js/publish-article-list.js?v=2026112901"></script>
-    <script defer src="js/publish-article-store.js?v=2026112904"></script>
+    <script defer src="js/publish-article-store.js?v=2026113001"></script>
     <script defer src="js/vendor/marked.umd.js?v=2026081501"></script>
-    <script defer src="js/publish-ogp-image.js?v=2026113002"></script>
+    <script defer src="js/publish-ogp-image.js?v=2026113003"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
     <script defer src="js/publish-article-generator.js?v=2026112901"></script>
     <script defer src="js/exporter.js?v=2026112901"></script>
@@ -1616,7 +1624,7 @@
     <script defer src="js/plugin-loader.js?v=2026111880"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2026110210"></script>
-    <script defer src="js/nav-state.js?v=2026111330"></script>
+    <script defer src="js/nav-state.js?v=2026113001"></script>
     <script defer src="js/dashboard.js?v=2026112246"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026111886"></script>
@@ -1630,7 +1638,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026113001"></script>
+    <script defer src="js/screens/article-editor.js?v=2026113002"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026112301"></script>

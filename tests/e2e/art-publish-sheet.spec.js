@@ -175,6 +175,9 @@ test.describe('スマホ幅 (390×844): キーボード中は全画面の形に�
                 constructor() { super(); this.height = window.innerHeight; this.offsetTop = 0; this.width = window.innerWidth; }
             }
             Object.defineProperty(window, 'visualViewport', { value: new FakeVisualViewport(), configurable: true });
+            // イシュー#784 案1: 新しい形では公開パネルに文字の欄が無い (タグは「タグ」の行→タグを選ぶ画面)。
+            // キーボードで全画面になる仕組みそのものは、欄が残る前の形 (artTagRow='0') で見続ける
+            try { localStorage.setItem('bookshelf.flag.artTagRow', '0'); } catch (_) { /* no-op */ }
         });
         await setup(page, { touch: true });
         await openPanel(page, true);

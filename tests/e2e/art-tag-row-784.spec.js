@@ -92,3 +92,43 @@ test("切り替え '0' では行もタグを選ぶ画面も出さない", async 
     await page.evaluate(() => document.getElementById('art-tag-row').click());
     await expect(page.locator('#art-tag-sheet')).toBeHidden();
 });
+
+// step4 案1 (②承認): 公開パネルの「タグ」の行→タグを選ぶ画面→［完了］で公開パネルへ戻る・「戻る」で段が崩れない
+test('公開パネル→タグ→完了→公開パネル、タグの画面で戻ると書く画面へ戻る', async ({ page }) => {
+    await openEditor(page);
+    const openPub = async () => {
+        const headerBtn = page.locator('#art-publish-header');
+        if (await headerBtn.isVisible()) await headerBtn.click();
+        else await page.click('#art-bar-publish');
+        await expect(page.locator('#art-publish-modal')).toBeVisible();
+    };
+    await openPub();
+    // 新しい形では入力欄を出さず、同じ「タグ」の行
+    await expect(page.locator('#art-pub-tag-row')).toBeVisible();
+    await expect(page.locator('#art-tag-input')).toBeHidden();
+    await expect(page.locator('#art-pub-tag-row-val')).toHaveText('タグを付ける');
+    await page.click('#art-pub-tag-row');
+    await expect(page.locator('#art-tag-sheet')).toBeVisible();
+    await expect(page.locator('#art-publish-modal')).toBeHidden();
+    await page.locator('#art-tag-new').fill('旅');
+    await page.locator('#art-tag-new').press('Enter');
+    await page.click('#art-tag-sheet-done');
+    await expect(page.locator('#art-tag-sheet')).toBeHidden();
+    await expect(page.locator('#art-publish-modal')).toBeVisible();
+    await expect(page.locator('#art-pub-tag-row-val')).toHaveText('旅');
+    // 戻る: 公開パネルが閉じて書く画面 (一覧へは戻らない)
+    await page.goBack();
+    await expect(page.locator('#art-publish-modal')).toBeHidden();
+    await expect(page.locator('#art-edit-view')).toBeVisible();
+    // もう一度: 公開パネル→タグ→戻る＝タグの画面が閉じ、書く画面に居る (公開パネルを開く前の場所)
+    await openPub();
+    await page.click('#art-pub-tag-row');
+    await expect(page.locator('#art-tag-sheet')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('#art-tag-sheet')).toBeHidden();
+    await expect(page.locator('#art-publish-modal')).toBeHidden();
+    await expect(page.locator('#art-edit-view')).toBeVisible();
+    // さらに戻ると一覧 (段が余分に残っていない)
+    await page.goBack();
+    await expect(page.locator('#art-list-view')).toBeVisible();
+});

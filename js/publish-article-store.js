@@ -587,6 +587,39 @@ class PublishArticleStore {
         return { removed: taken.map((a) => a.id).filter((id) => !left.has(id)), kept: taken.map((a) => a.id).filter((id) => left.has(id)) };
     }
 
+    // 複数の記事のタグをまとめて書き換える (イシュー#784・一覧でまとめて付ける)。保存先への書き込みは1回。
+    // changes=[{id, tags}]。updatedAt は update() と同じく進む (公開中の記事は「変更を公開」になる)。
+    // 失敗したら何も付けない＝書き換えた記事のタグと updatedAt だけを戻して投げ直す (removeMany と同じ作り・配列は差し替えない)。
+    // 返り値 [書き換えた id]
+    async updateTagsMany(changes) {
+        await this._ensure();
+        const list = (Array.isArray(changes) ? changes : []).filter((c) => c && Array.isArray(c.tags));
+        const before = [];
+        for (const c of list) {
+            const art = this.get(c.id);
+            if (!art) continue;
+            before.push({ art, tags: art.tags, updatedAt: art.updatedAt });
+            this._applyPatch(art, { tags: c.tags }, art.id);
+        }
+        if (!before.length) return [];
+        const wasDirty = this._dirty;
+        this._dirty = true;
+        try {
+            await this._persist();
+        } catch (e) {
+            for (const b of before) {
+                // 合わせ (#778) で記事が差し替わっていれば、差し替わった方を残す (同じ物の時だけ戻す)
+                if (this.get(b.art.id) === b.art) { b.art.tags = b.tags; b.art.updatedAt = b.updatedAt; }
+            }
+            // 戻した後の _dirty は removeMany と同じく、届いている中身と比べ直す
+            if (typeof this._deliveredSnap === 'string') this._dirty = JSON.stringify({ articles: this._articles || [] }) !== this._deliveredSnap;
+            else this._dirty = wasDirty;
+            if (!this._dirty) this.lastPersistError = null;
+            throw e;
+        }
+        return before.map((b) => b.art.id);
+    }
+
     // removeMany の失敗の後始末。消した記事を id で見て元の順の近くへ戻し、消した印だけ戻す
     _restoreRemoved(order, taken, notes, wasDirty) {
         const list = this._articles || (this._articles = []);

@@ -231,6 +231,7 @@ class _ArticleEditorMethods {
         on('art-list-select', 'click', () => { if (this._artBulkState().on) this._artExitBulk(); else this._artEnterBulk(); });
         on('art-bulk-exit', 'click', () => this._artExitBulk());
         on('art-bulk-delete', 'click', () => this._artBulkDelete());
+        on('art-bulk-tag', 'click', () => this._artOpenTagSheet({ bulk: this._artBulkIds() })); // イシュー#784
         on('art-bulk-publish', 'click', () => this._artBulkPublish());
         on('art-bulk-unpublish', 'click', () => this._artBulkUnpublish());
         window.Surface.onEsc(document, (e) => {
@@ -826,6 +827,9 @@ class _ArticleEditorMethods {
         set('art-bulk-delete', !nUnpub || b.busy);
         set('art-bulk-publish', !nUnpub || b.busy);
         set('art-bulk-unpublish', !nPub || b.busy);
+        // イシュー#784: まとめてタグを付ける (artTagRow が新しい形の時だけ)
+        const tagBtn = document.getElementById('art-bulk-tag');
+        if (tagBtn) { tagBtn.hidden = !this._artTagRowOn(); tagBtn.disabled = !n || b.busy || !this._isSyncReady(); }
         // イシュー#789: 説明の1行は、未公開と公開中が混ざって選ばれた時だけ出す (ふだんの帯は2行)
         const note = document.getElementById('art-bulk-note');
         if (note) note.hidden = !(nUnpub > 0 && nPub > 0);
@@ -2659,60 +2663,93 @@ class _ArticleEditorMethods {
 
     // 題の下の行。タグなし＝薄い字で「タグを付ける」・上限超え＝行の下に知らせ
     _artRenderTagRow() {
-        const wrap = document.getElementById('art-tag-row-wrap');
-        if (!wrap) return;
         const on = this._artTagRowOn() && !!this._artDraft;
-        wrap.hidden = !on;
-        if (!on) return;
-        const tags = (this._artDraft.tags || []).map(t => PublishOgpImage._oneLine(t)).filter(Boolean);
-        const val = document.getElementById('art-tag-row-val');
-        if (val) {
-            val.textContent = tags.length ? tags.join('・') : 'タグを付ける';
-            val.classList.toggle('is-empty', !tags.length);
-        }
+        // 案1 (②承認 2026-11-29): 公開パネルのタグ欄も同じ行に置き換える。'0' の時は今の入力欄 (上限なし) のまま
+        const bar = document.getElementById('art-pub-tagbar');
+        if (bar) bar.hidden = on;
+        const tags = on ? (this._artDraft.tags || []).map(t => PublishOgpImage._oneLine(t)).filter(Boolean) : [];
         const L = PublishOgpImage.TAG_LIMITS;
-        const over = document.getElementById('art-tag-row-over');
-        if (over) {
-            const isOver = PublishOgpImage.tagRoom(tags).over;
-            over.hidden = !isOver;
-            over.textContent = isOver ? `上限（${L.count}個・合計${L.total}字・1個${L.each}字）を超えています。絵には先頭から入る分だけ出ます` : '';
+        const isOver = on && PublishOgpImage.tagRoom(tags).over;
+        for (const pre of ['art-tag-row', 'art-pub-tag-row']) {
+            const wrap = document.getElementById(`${pre}-wrap`);
+            if (!wrap) continue;
+            wrap.hidden = !on;
+            if (!on) continue;
+            const val = document.getElementById(`${pre}-val`);
+            if (val) {
+                val.textContent = tags.length ? tags.join('・') : 'タグを付ける';
+                val.classList.toggle('is-empty', !tags.length);
+            }
+            const over = document.getElementById(`${pre}-over`);
+            if (over) {
+                over.hidden = !isOver;
+                over.textContent = isOver ? `上限（${L.count}個・合計${L.total}字・1個${L.each}字）を超えています。絵には先頭から入る分だけ出ます` : '';
+            }
         }
     }
 
-    _artOpenTagSheet() {
+    // from: 'pub' = 公開パネルの行から (公開パネルを閉じて開き、［完了］・Esc で公開パネルへ戻す。戻るは公開パネルを開く前の場所＝Surface.switchTo の決まり)
+    // bulk: 一覧でまとめて付ける対象の id (四角は全部空から・付けるだけ・下の［n本に付ける］で書く)
+    _artOpenTagSheet({ from = null, bulk = null } = {}) {
         const sheet = document.getElementById('art-tag-sheet');
-        if (!sheet || !sheet.hidden || !this._artTagRowOn() || !this._artDraft) return;
+        const isBulk = Array.isArray(bulk);
+        if (!sheet || !sheet.hidden || !this._artTagRowOn() || (isBulk ? !bulk.length : !this._artDraft)) return;
         // 行の並びは開いた時に決め、開いている間は動かさない: 付いているタグ (付けた順) → ほか (使っている記事が多い順)
         const counts = new Map();
         const order = [];
         const seen = new Set();
         const push = (label) => { const k = this._artTagKey(label); if (!k || seen.has(k)) return; seen.add(k); order.push(PublishOgpImage._oneLine(label)); };
-        (this._artDraft.tags || []).forEach(push);
+        if (!isBulk) (this._artDraft.tags || []).forEach(push);
         const all = this.publishArticleStore ? this.publishArticleStore.allTags() : [];
         all.forEach(t => { counts.set(t.key, t.count); push(t.label); });
-        this._artTagSheet = { order, counts };
+        this._artTagSheet = { order, counts, from, bulk: isBulk ? bulk.slice() : null, pick: [] };
         const input = document.getElementById('art-tag-new');
         if (input) input.value = '';
         this._artRenderTagSheet();
         sheet.hidden = false;
-        this._surface().open('art-tag-sheet', { close: (o) => this._artCloseTagSheet(o), extra: { articleId: this._artEditingId } });
+        const opts = { close: (o) => this._artCloseTagSheet(o), extra: isBulk ? null : { articleId: this._artEditingId } };
+        if (from === 'pub' && !isBulk) {
+            // 閉じて開くは1回の履歴操作 (Surface.switchTo・#513)。公開パネルは overlay:false の面なので重なりはここで閉じる
+            const m = document.getElementById('art-publish-modal');
+            if (m) m.removeAttribute('data-ov-kb-open');
+            this._overlays().close('art-publish-modal', { reason: 'program' });
+            this._surface().switchTo(['art-publish-modal'], 'art-tag-sheet', opts);
+        } else {
+            this._surface().open('art-tag-sheet', opts);
+        }
     }
 
     _artCloseTagSheet({ fromHistory = false } = {}) {
         const sheet = document.getElementById('art-tag-sheet');
         if (!sheet || sheet.hidden) return;
+        const from = this._artTagSheet && this._artTagSheet.from;
         sheet.hidden = true;
         this._artTagSheet = null;
+        if (from === 'pub' && !fromHistory && this._artDraft) {
+            // ［完了］・Esc: 公開パネルへ戻す (1回の履歴操作)。戻る (fromHistory) は書く画面へ戻るだけ
+            this._artOpenPublishPanel({ switchFrom: 'art-tag-sheet' });
+            return;
+        }
         this._surface().close('art-tag-sheet', { fromHistory });
+    }
+
+    // タグを選ぶ画面が書き換える先 (書く画面＝下書きのタグ・まとめて付ける＝選んだタグの控え)。無ければ null
+    _artTagSheetTarget() {
+        const st = this._artTagSheet;
+        if (st && st.bulk) return st.pick;
+        if (!this._artDraft) return null;
+        if (!this._artDraft.tags) this._artDraft.tags = [];
+        return this._artDraft.tags;
     }
 
     _artRenderTagSheet() {
         const st = this._artTagSheet;
         const host = document.getElementById('art-tag-sheet-list');
-        if (!st || !host || !this._artDraft) return;
+        const target = this._artTagSheetTarget();
+        if (!st || !host || !target) return;
         const P = PublishOgpImage, L = P.TAG_LIMITS;
         const esc = BookshelfEscape.escapeHtml;
-        const tags = P._tagList(this._artDraft.tags);
+        const tags = P._tagList(target);
         const keys = new Set(tags.map(t => this._artTagKey(t)));
         const room = P.tagRoom(tags);
         const input = document.getElementById('art-tag-new');
@@ -2753,25 +2790,37 @@ class _ArticleEditorMethods {
         host.innerHTML = rows;
         const rest = document.getElementById('art-tag-sheet-rest');
         if (rest) rest.textContent = room.over ? '' : `あと ${this._artTagNum(Math.max(0, L.total - room.total))}字・${Math.max(0, L.count - room.count)}個`;
+        // まとめて付ける形: 下に［n本に付ける］・上の［完了］は「閉じる」(付けずに閉じる)
+        const foot = document.getElementById('art-tag-bulk-foot');
+        const apply = document.getElementById('art-tag-bulk-apply');
+        const doneBtn = document.getElementById('art-tag-sheet-done');
+        if (foot) foot.hidden = !st.bulk;
+        if (doneBtn) doneBtn.textContent = st.bulk ? '閉じる' : '完了';
+        if (apply && st.bulk) {
+            apply.textContent = `${st.bulk.length}本に付ける`;
+            apply.disabled = !tags.length || !!st.busy;
+        }
         if (typeof window.applyIcons === 'function') window.applyIcons(host);
     }
 
     // 付いているタグを外す・付いていないタグを付ける (上限を超える物は付けない)。保存の道は _artAddTag と同じ
     _artToggleTagFromSheet(label) {
-        if (!this._artDraft) return;
+        const target = this._artTagSheetTarget();
+        if (!target) return;
         const k = this._artTagKey(label);
         if (!k) return;
-        if (!this._artDraft.tags) this._artDraft.tags = [];
-        const i = this._artDraft.tags.findIndex(t => this._artTagKey(t) === k);
-        if (i >= 0) this._artDraft.tags.splice(i, 1);
+        const i = target.findIndex(t => this._artTagKey(t) === k);
+        if (i >= 0) target.splice(i, 1);
         else {
-            if (!PublishOgpImage.tagCanAdd(this._artDraft.tags, label).ok) return;
-            this._artDraft.tags.push(PublishOgpImage._oneLine(label));
+            if (!PublishOgpImage.tagCanAdd(target, label).ok) return;
+            target.push(PublishOgpImage._oneLine(label));
         }
         this._artAfterTagChange();
     }
 
     _artAfterTagChange() {
+        // まとめて付ける形は選んだタグの控えだけ (記事へは［n本に付ける］で書く・背後のキャンバスは無い)
+        if (this._artTagSheet && this._artTagSheet.bulk) { this._artRenderTagSheet(); return; }
         this._artRenderTags();
         this._artRenderTagSheet();
         this._artScheduleSave();
@@ -2782,11 +2831,11 @@ class _ArticleEditorMethods {
     _artTagNewCommit() {
         const input = document.getElementById('art-tag-new');
         const st = this._artTagSheet;
-        if (!input || !st || !this._artDraft || this._artTagComposing) return;
+        const tags = this._artTagSheetTarget();
+        if (!input || !st || !tags || this._artTagComposing) return;
         const label = PublishOgpImage._oneLine(input.value);
         if (!label) return;
         const k = this._artTagKey(label);
-        const tags = this._artDraft.tags || (this._artDraft.tags = []);
         const known = st.order.find(l => this._artTagKey(l) === k);
         if (tags.some(t => this._artTagKey(t) === k)) { input.value = ''; this._artRenderTagSheet(); return; }
         const use = known || label;
@@ -2804,10 +2853,11 @@ class _ArticleEditorMethods {
     // 打った字を打てる長さで切る (貼り付けも同じ)。変換中は切らない (iPhone の変換を壊さない)
     _artTagNewClip() {
         const input = document.getElementById('art-tag-new');
-        if (!input || !this._artDraft) return;
+        const target = this._artTagSheetTarget();
+        if (!input || !target) return;
         if (!this._artTagComposing) {
             const L = PublishOgpImage.TAG_LIMITS;
-            const room = PublishOgpImage.tagRoom(this._artDraft.tags);
+            const room = PublishOgpImage.tagRoom(target);
             const max = Math.max(0, Math.min(L.each, L.total - room.total));
             const clipped = PublishOgpImage.tagClip(input.value, max);
             if (clipped !== input.value) input.value = clipped;
@@ -2815,9 +2865,45 @@ class _ArticleEditorMethods {
         this._artRenderTagSheet();
     }
 
+    // イシュー#784 step4: まとめて付けるの［n本に付ける］。判定は PublishOgpImage.tagBulkPlan (純関数)、書き込みは store.updateTagsMany の1回。
+    // 入りきらない記事には何も付けない。失敗したら何も付けずに知らせ、画面と選んだ状態は残す。終わったら選ぶ状態をやめる (まとめて消すと同じ)
+    async _artBulkTagApply() {
+        const st = this._artTagSheet;
+        const b = this._artBulkState();
+        const store = this.publishArticleStore;
+        if (!st || !st.bulk || st.busy || !st.pick.length || !store) return;
+        const arts = st.bulk.map(id => store.get(id)).filter(Boolean);
+        const plan = PublishOgpImage.tagBulkPlan(arts, st.pick, (t) => this._artTagKey(t));
+        st.busy = true; b.busy = true;
+        this._artRenderTagSheet(); this._artSyncBulkUi();
+        try {
+            if (plan.add.length) await store.updateTagsMany(plan.add);
+        } catch (e) {
+            st.busy = false; b.busy = false;
+            this._artRenderTagSheet(); this._artSyncBulkUi();
+            toast('タグを付けられませんでした。保存先への接続を確認してください。', { type: 'error' });
+            console.error('まとめてタグを付けるのに失敗:', e);
+            return;
+        }
+        b.busy = false;
+        this._artCloseTagSheet();
+        this._artExitBulk();
+        this._artRenderList();
+        const n = plan.add.length;
+        if (plan.skip.length) {
+            // すぐ消えない形で出す (toast だけにしない)
+            const titles = plan.skip.map(id => (store.get(id) || {}).title || '無題の記事');
+            const lines = titles.slice(0, 3).map(t => `・${t}`).join('\n') + (titles.length > 3 ? `\nほか ${titles.length - 3}件` : '');
+            await confirmDialog({ title: 'タグを付けました', message: `${n}本に付けました。\n${plan.skip.length}本は上限を超えるので付けていません。\n${lines}`, okLabel: '閉じる', cancelLabel: null });
+        } else if (n) toast(`${n}本に付けました。`, { type: 'success' });
+        else toast('選んだ記事には、もう全部付いています。', { type: 'info' });
+    }
+
     _artBindTagSheet() {
         const row = document.getElementById('art-tag-row');
         if (row) row.addEventListener('click', () => this._artOpenTagSheet());
+        const pubRow = document.getElementById('art-pub-tag-row');
+        if (pubRow) pubRow.addEventListener('click', () => this._artOpenTagSheet({ from: 'pub' }));
         const sheet = document.getElementById('art-tag-sheet');
         if (sheet) sheet.addEventListener('click', (e) => {
             const it = e.target.closest('.art-tag-item');
@@ -2827,6 +2913,7 @@ class _ArticleEditorMethods {
                 return;
             }
             if (e.target.closest('#art-tag-new-add')) { this._artTagNewCommit(); return; }
+            if (e.target.closest('#art-tag-bulk-apply')) { this._artBulkTagApply(); return; }
             if (e.target.closest('[data-close]')) this._artCloseTagSheet();
         });
         const input = document.getElementById('art-tag-new');
@@ -4996,7 +5083,7 @@ class _ArticleEditorMethods {
         if (m && typeof window.applyIcons === 'function') window.applyIcons(m);
     }
 
-    async _artOpenPublishPanel() {
+    async _artOpenPublishPanel({ switchFrom = null } = {}) {
         const m = document.getElementById('art-publish-modal');
         if (!m) return;
         const done = document.getElementById('art-pub-done'); if (done) done.hidden = true;
@@ -5006,7 +5093,10 @@ class _ArticleEditorMethods {
         // 重なり管理役 (イシュー#367): 中 (md)。記事エディタ (publish-pages-modal) の上に data-layer で積まれる (旧 CSS の z-index 1150 は撤去)
         // イシュー#742: 狭幅 (<=900px) は中身の高さのシートとして下から出す (narrow:'fit')。切り替えは _artPubSheetOn
         this._overlays().open(m, { kind: 'modal', size: 'md', hist: false, narrow: this._artPubSheetOn() ? 'fit' : undefined });
-        this._surface().open('art-publish-modal', { close: (o) => this._artClosePublishPanel(o), extra: { articleId: this._artEditingId } });
+        const opts = { close: (o) => this._artClosePublishPanel(o), extra: { articleId: this._artEditingId } };
+        // イシュー#784: タグを選ぶ画面から戻る時は、画面を閉じて公開パネルを開くを1回の履歴操作にする (Surface.switchTo)
+        if (switchFrom) this._surface().switchTo([switchFrom], 'art-publish-modal', opts);
+        else this._surface().open('art-publish-modal', opts);
     }
 
     // イシュー#742: スマホの公開パネルを中身の高さで下から出すかの切り替え (ハヘロが iPhone で使って承認するまで残す)。

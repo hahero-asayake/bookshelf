@@ -45,3 +45,16 @@
 - 半角60字（12半角×5）は両端末とも 24px で5個とも1行（計画の見込み 23px より1px大きい＝実フォントの半角は 0.56em より狭い）。
 - 大文字 W ばかり（12×5）は 20px まで下がり、chromium で1個・webkit で2個が末尾から落ちた（計画の見込みどおり）。
 - PNG はどれも 200KB 未満（最大 100.3KB＝題3行）。
+
+## step4: 公開パネルのタグ欄（案1）と、一覧でまとめて付ける
+
+- 公開パネルのタグ欄は、切り替え artTagRow が新しい形の時、題の下と同じ「タグ」の行（#art-pub-tag-row）に置き換わる。押すと公開パネルを閉じてタグを選ぶ画面を開き（Surface.switchTo）、［完了］・Esc で公開パネルへ戻る（Surface.switchTo）。戻るは「公開パネルを開く前の場所」＝書く画面。
+- 切り替えを撤去する時に消す物（'0' の形のためだけに残している）：
+  - index.html の #art-pub-tagbar（#art-tags・#art-tag-input・#art-tag-sugg）
+  - js/screens/article-editor.js の _artRenderTags の中の #art-tags の描画・_artRenderTagSuggest・_artHideTagSuggest・_artAddTag・_artOnTagInputKeydown と、それを繋ぐ #art-tag-input の on(...)
+  - tests/e2e/art-publish-sheet.spec.js の「タグの欄でキーボードが出ると…」（artTagRow='0' で見ている。公開パネルに文字の欄が無くなるので、撤去の時は場面ごと消す）
+- 一覧でまとめて付ける：帯の #art-bulk-tag → #art-tag-sheet を bulk の形（this._artTagSheet.bulk・pick）で開く → ［n本に付ける］(#art-tag-bulk-apply) → _artBulkTagApply。
+  - 判定：PublishOgpImage.tagBulkPlan（純関数・tests/unit/article-tag-bulk-784.test.js）。
+  - 書き込み：PublishArticleStore.updateTagsMany（1回の _persist・失敗したらタグと updatedAt を戻して投げ直す）。
+  - 入りきらない記事があれば confirmDialog（cancelLabel:null＝ボタン1つ）で件数と題（先頭3件＋ほかn件）を出す。
+- 直した共通の所：js/nav-state.js の closers の控え。switchFace3（Surface.switchTo）は開く面の id が toId なのに input.id で控えていた＝切り替えて開いた面を「戻る」で閉じる手が見つからなかった（今までの使い手 settings-modal も同じ穴）。toId で控えるように直した。

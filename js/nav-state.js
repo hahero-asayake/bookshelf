@@ -461,7 +461,8 @@
                     }
                 }
                 this.state = next;
-                if (input.close) this.closers[input.type === 'openBook3' ? 'book-detail' : (input.type === 'rename' ? input.to : input.id)] = input.close;
+                // イシュー#784: switchFace3 は開く面が toId (id は無い)。toId で控えないと、切り替えて開いた面を戻るで閉じる時に閉じ手が見つからない
+                if (input.close) this.closers[input.type === 'openBook3' ? 'book-detail' : (input.type === 'rename' ? input.to : (input.type === 'switchFace3' ? input.toId : input.id))] = input.close;
                 let op = landOp || historyOp(prev, next, m);
                 if (op.thenReplace) this._replaceAfterGo = op.back ? 'back' : true;
                 else if (op.landed && op.back) { this._write('replace'); op = { op: 'go', n: -1, landed: true }; }

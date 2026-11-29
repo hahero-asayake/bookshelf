@@ -141,6 +141,8 @@
             const cancelBtn = box.querySelector('.cfm-cancel');
             okBtn.textContent = okLabel;
             cancelBtn.textContent = cancelLabel;
+            // イシュー#784: cancelLabel:null＝知らせるだけの箱 (ボタンは1つ。.btn の [hidden] の罠を避けて外す)
+            if (cancelLabel === null) cancelBtn.remove();
             overlay.appendChild(box);
 
             // 重なり管理役 (js/overlay-manager.js・イシュー#367): ダイアログ帯 (--ov-z-dialog) に小 (sm) で載せる。

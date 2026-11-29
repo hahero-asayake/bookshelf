@@ -4876,6 +4876,11 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .art-tag-item[aria-disabled="true"]:hover { background: none; }
 .art-tag-units { flex: none; font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
 .art-tag-sheet-rest { margin: 8px 4px 0; font-size: 12px; color: var(--fg2); }
+/* イシュー#784 step4: まとめて付ける形の［n本に付ける］(押す所 44px 以上) */
+.art-tag-bulk-foot { margin-top: 12px; }
+.art-tag-bulk-foot[hidden] { display: none; }
+.art-tag-bulk-apply { width: 100%; min-height: 44px; }
+#art-bulk-tag[hidden] { display: none; }
 /* イシュー#785 step4 (ハヘロ 11/29 20:59): 格子の時は上をすっきり。説明文は出さず、無料プランの知らせは1行に畳む (押すと開く)。
    一覧は箱の中で送らず画面全体で送り、検索・絞り込みは上に付いてくる (sticky・top は見出しの下＝JS が --pp-sticky-top を入れる) */
 .pp-cards-on .pp-hint { display: none; }

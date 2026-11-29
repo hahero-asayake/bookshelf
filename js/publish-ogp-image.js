@@ -160,6 +160,40 @@ class PublishOgpImage {
         return { ok: true, reason: null };
     }
 
+    // イシュー#784: 一覧でまとめて付ける時の判定 (純関数・引数を書き換えない)。
+    // articles=[{id, tags}]・labels=選んだタグ・keyOf=同じタグかの鍵 (PublishArticleStore.normalizeTagKey を渡す)。
+    // 記事ごとに「選んだタグから既に付いている物を除いた残り」が全部入る時だけ付ける (一部だけは付けない)。
+    // 返り値 { add:[{id, tags:付けた後の全部}], skip:[入りきらない id], same:[全部付いていて足す物が無い id] }
+    static tagBulkPlan(articles, labels, keyOf) {
+        const key = typeof keyOf === 'function' ? keyOf : (t) => PublishOgpImage._oneLine(t).toLowerCase();
+        const want = [];
+        const seen = new Set();
+        for (const raw of Array.isArray(labels) ? labels : []) {
+            const l = PublishOgpImage._oneLine(raw);
+            const k = l && key(l);
+            if (!k || seen.has(k)) continue;
+            seen.add(k);
+            want.push(l);
+        }
+        const out = { add: [], skip: [], same: [] };
+        for (const a of Array.isArray(articles) ? articles : []) {
+            if (!a) continue;
+            const cur = Array.isArray(a.tags) ? a.tags.slice() : [];
+            const has = new Set(cur.map((t) => key(t)));
+            const missing = want.filter((l) => !has.has(key(l)));
+            if (!missing.length) { out.same.push(a.id); continue; }
+            const next = cur.slice();
+            let ok = true;
+            for (const l of missing) {
+                if (!PublishOgpImage.tagCanAdd(next, l).ok) { ok = false; break; }
+                next.push(l);
+            }
+            if (ok) out.add.push({ id: a.id, tags: next });
+            else out.skip.push(a.id);
+        }
+        return out;
+    }
+
     // ---- 描画 (描画指示を塗るだけ) ----
     static paint(ctx, plan) {
         for (const it of plan.items) {
