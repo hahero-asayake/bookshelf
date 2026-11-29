@@ -26,11 +26,11 @@
 | 〃 | 〃 | **161（:154 のテスト・bottom を測る）** | スマホ 390 | **位置を測る**（\|bottom−H\|≤2 を expect.soft） | **あり（translateY 0.25s）** |
 | 〃 | 〃 | 180（`shelfBlockWithBooks`・項目を押す。216＝PC/スマホの両方の describe、339＝スマホ artSix=0） | PC・スマホ | 押すだけ | スマホであり |
 | `art-book-block-pick.spec.js` 49〜52 `waitSheetStill`（上の写し） | 同上 | 76・93・106（項目を押す） | describe 61 の `dev`（PC・スマホ） | 押すだけ | スマホであり |
-| `art-drawer-shelf-popover-sheet.spec.js` 50〜54（`openEditorWithShelfBlock` の中の書き下し・**計画時の洗い出しに無かった3つ目の写し**） | top だけを 150ms 空けて2回、0.5px 以内なら true | 90・111・129（スマホ）・152（PC）。待ちの後に本棚ボタンを押し、吹き出しの rect・transform を測る | PC・スマホ | 押して**吹き出しの位置を測る**（シートの transform none も expect.soft） | スマホであり |
+| `art-drawer-shelf-popover-sheet.spec.js` 50〜54（`openEditorWithShelfBlock` の中の書き下し・**計画時の洗い出しに無かった3つ目の写し**） | top だけを 150ms 空けて2回、0.5px 以内なら true | 90・111・129（スマホ）・152（PC）。待ちの後に本棚ボタンを押し、吹き出しの rect・transform を測る | PC・スマホ | 押して**吹き出しの位置を測る**（シートの transform none も expect.soft） | スマホであり **→ step3 で waitForArtSheetSettled に寄せた** |
 | `art-publish-sheet.spec.js` 82 `stableGeom` | 150ms ごとに geom を読み、パネル矩形が2回続けて同じなら返す | 221・227（PC・矩形を比べる） | PC | 位置を測る | なし（`.modal-content` に transition/animation 無し＝3120 行） |
 
 - 穴があるのは「開閉に動きがある形（スマホのシート）」で使う上の 3 つの写し。stableGeom は動きの無い面なので同じ穴は出ない（今回は直さない）。
-- 3つ目の写し（art-drawer-shelf-popover-sheet）は、計画の「2つの写しを helpers/art-editor.js の1本に」に入っていない。step2 で同じ1本に寄せるかは②の判断（下の申し送り）。
+- 3つ目の写し（art-drawer-shelf-popover-sheet）は計画の「2つの写し」に入っていなかった。②の指示（step3 の承認）で同じヘルパーに寄せた（下の「step3」）。
 
 ## 再現
 
@@ -86,7 +86,7 @@
 - `art-editor-six.spec.js`・`art-book-block-pick.spec.js` の `waitSheetStill` の写し2つを消し、呼ぶ所（six 5か所・pick 3か所）をこのヘルパーに替えた。
 - :154 のテストだけ、待ちの直後に「is-open かつ |bottom − innerHeight| ≤ 2」を expect.poll で待つ行を足した。その後の測りと expect.soft（期待値）は1字も変えていない。
 - アプリ本体（js・css・index.html）と playwright.config.js は触っていない（?v= は上げない）。
-- 3つ目の写し（art-drawer-shelf-popover-sheet.spec.js 50〜54）と stableGeom はこのイシューでは直していない（step2 の範囲外・②の判断待ち）。
+- stableGeom（動きの無い面＝同じ穴は出ない）はこのイシューでは直していない。3つ目の写しは step3 で寄せた（下）。
 
 ## 検証（step2・手元・PORT=8182）
 
@@ -127,3 +127,15 @@ CI で開く動きが既定の expect.poll の時間（5秒）内に none に着
 - art-editor-six.spec.js：PC の3か所（1 の本棚ブロック・本を選ぶ・幕を押す）と shelfBlockWithBooks（4 の PC/スマホ・artSix=0 のスマホ）。
 - art-book-block-pick.spec.js：3か所（a〜d の2回と #758 の短文メモ・PC/スマホ）。
 - 手元の chromium・webkit・gate-webkit・コンテナではどれも緑（PC の形は is-open で transform none＝落ちない）。
+
+## 3つ目の写しを寄せた（step3・②の指示）
+
+- `art-drawer-shelf-popover-sheet.spec.js` の `openEditorWithShelfBlock` の中の待ち（top を 150ms 空けて2回同じ）を消し、`waitForArtSheetSettled(page)` に替えた（import に足した）。PC・スマホの両方の経路が通る。
+- これで引き出しの「止まるのを待つ」は helpers/art-editor.js の1本だけになった（tests/e2e に写しは残っていない）。
+
+| 何を | 結果 |
+|---|---|
+| art-drawer-shelf-popover-sheet・chromium | 4 passed |
+| 同・GATE_WEBKIT=1 --project=gate-webkit --workers=1 | 3 passed・1 skipped（PC 幅は webkit では skip＝148 行の設計どおり） |
+| 同・BACKNAV_WEBKIT=1 --project=webkit --workers=1 | 3 passed・1 skipped（同） |
+| 同・公式コンテナ gate-webkit --repeat-each=3 | 9 passed・3 skipped |

@@ -9,7 +9,7 @@
 // 390幅の chromium はこのファイルの test.use、webkit (iPhone 相当) は playwright.config の webkit / gate-webkit が流す。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { setArtBlocks, openArtSheetInternal, closeArtSheetInternal } from './helpers/art-editor.js';
+import { setArtBlocks, openArtSheetInternal, closeArtSheetInternal, waitForArtSheetSettled } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -47,11 +47,8 @@ async function openEditorWithShelfBlock(page, { mobile }) {
     if (mobile) await expect(page.locator('#art-drawer')).toHaveClass(/is-open/);
     else await openArtSheetInternal(page); // PC は畳んだ記憶があれば開く
     await expect(page.locator('#art-drawer-shelf-btn')).toBeVisible();
-    // シートの開く transition (0.25s) が止まるのを待つ: 止まると位置が動かなくなる
-    await expect.poll(() => page.evaluate(() => new Promise((r) => {
-        const s = document.getElementById('art-drawer'); const t0 = s.getBoundingClientRect().top;
-        setTimeout(() => r(Math.abs(s.getBoundingClientRect().top - t0) < 0.5), 150);
-    }))).toBe(true);
+    // シートの開く transition (0.25s) が止まるのを待つ (開く前の閉じた位置を止まったと読まない・#782)
+    await waitForArtSheetSettled(page);
 }
 
 // 吹き出しの rect と、全項目の中心に当たる物。吹き出しの中だけを scrollTop で送る (祖先は送らない)。
