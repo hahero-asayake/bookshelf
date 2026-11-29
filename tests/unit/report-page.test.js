@@ -5,7 +5,7 @@
 // (ADR-032: script-src 無し) には一切手を入れない。
 import { describe, it, expect, beforeEach } from 'vitest';
 import worker from '../../cf-worker/bookshelf-cdn.js';
-import { renderReportPage, renderReportScript, reportPageCsp, REPORT_CATEGORIES } from '../../cf-worker/report-page.js';
+import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo, REPORT_CATEGORIES } from '../../cf-worker/report-page.js';
 import { isReservedTopLevel } from '../../cf-worker/reserved-usernames.js';
 
 function makeKV(initial = {}) {
@@ -47,7 +47,7 @@ describe('renderReportPage', () => {
         expect(html).toContain('https://bookshelf.asayake.org/taro/pub-test01/');
         expect(html).toContain('id="gsi-btn-wrap"');
         expect(html).toMatch(/<form id="report-form" hidden/);
-        expect(html).toContain('/report.js?v=1');
+        expect(html).toContain('/report.js?v=2');
         REPORT_CATEGORIES.forEach(([v]) => expect(html).toContain(`value="${v}"`));
     });
 
@@ -123,5 +123,87 @@ describe('bookshelf-cdn Worker: /report ルーティング (イシュー#408)', 
     it('"report"・"report.js" は username として予約済み (isReservedTopLevel)', () => {
         expect(isReservedTopLevel('report')).toBe(true);
         expect(isReservedTopLevel('report.js')).toBe(true);
+    });
+});
+
+// イシュー#814 (P08・P18): 共通の頭と色・対象の種類とリンク・戻る道。bookshelf-cdn の fetch を通して見る。
+describe('通報の頁: 頭・対象の種類・戻る道 (イシュー#814)', () => {
+    const get = async (target) => {
+        const q = target == null ? '' : `?target=${encodeURIComponent(target)}`;
+        const res = await worker.fetch(new Request(`https://bookshelf.asayake.org/report${q}`), env(), ctx);
+        expect(res.status).toBe(200);
+        return { html: await res.text(), csp: res.headers.get('Content-Security-Policy') };
+    };
+    const hrefs = (html) => [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((m) => m[1]);
+    const ARTICLE = 'https://bookshelf.asayake.org/taro/6h8aVAy0YP/';
+    const PROFILE = 'https://bookshelf.asayake.org/taro/';
+
+    it('共通の頭 (サービス名→/top・右のボタン「記事の一覧へ」→/top) と色の名前が出る。CSP は変わらない', async () => {
+        for (const t of [ARTICLE, PROFILE, null]) {
+            const { html, csp } = await get(t);
+            expect(html).toMatch(/<header class="hub-head">[\s\S]*<a class="hub-brand" href="\/top">AsayakeBookshelf<\/a><a class="hub-action" href="\/top">記事の一覧へ<\/a>/);
+            expect(html).toContain('--hub-accent: #3d52ff');
+            expect(html).toContain('class="hub-main report-main"');
+            expect(csp).toBe(reportPageCsp('https://hub.asayake.org'));
+        }
+    });
+
+    it('記事の URL: 題「この記事を通報」・対象の種類「記事」・URL はリンク・送る前と後の戻る道', async () => {
+        const { html } = await get(ARTICLE);
+        expect(html).toContain('<h1>この記事を通報</h1>');
+        expect(html).toContain('通報する対象：記事<');
+        expect(html).toContain(`<a class="target-url" href="${ARTICLE}">`);
+        expect(html).toContain('data-kind="article"');
+        expect(html).toMatch(/<a class="back"[^>]*href="https:\/\/bookshelf\.asayake\.org\/taro\/6h8aVAy0YP\/">やめて元の頁へ戻る<\/a>/);
+        expect(html).toMatch(/<p class="back-row" id="report-back" hidden><a class="back" href="https:\/\/bookshelf\.asayake\.org\/taro\/6h8aVAy0YP\/">元の頁へ戻る<\/a><\/p>/);
+    });
+
+    it('利用者の頁の URL: 題「プロフィール・本棚を通報」・対象の種類「利用者の頁（プロフィール）」', async () => {
+        const { html } = await get(PROFILE);
+        expect(html).toContain('<h1>プロフィール・本棚を通報</h1>');
+        expect(html).toContain('通報する対象：利用者の頁（プロフィール）<');
+        expect(html).toContain(`<a class="target-url" href="${PROFILE}">`);
+        expect(html).toContain('data-kind="profile"');
+    });
+
+    it('対象なしは題が今のまま・フォームも戻る道も無い', async () => {
+        const { html } = await get(null);
+        expect(html).toContain('<h1>この記事・本棚を通報</h1>');
+        expect(html).not.toContain('id="report-form"');
+        expect(html).not.toContain('元の頁へ戻る');
+    });
+
+    it('javascript: と外のサイトの URL は a の href にならない (外のサイトは文字だけ・題は今のまま)', async () => {
+        for (const t of ['javascript:alert(1)', 'https://evil.example/', 'https://evil.example/taro/6h8aVAy0YP/', 'https://bookshelf.asayake.org.evil.example/taro/', 'https://bookshelf.asayake.org/public/site1/']) {
+            const { html } = await get(t);
+            const hs = hrefs(html);
+            expect(hs.every((h) => h === '/top')).toBe(true);
+            expect(html).not.toContain('元の頁へ戻る');
+            expect(html).toContain('<h1>この記事・本棚を通報</h1>');
+            if (t.startsWith('https:')) expect(html).toContain(`<span class="target-url">${t}</span>`);
+        }
+    });
+
+    it('reportTargetInfo: URL の形で種類を決める', () => {
+        expect(reportTargetInfo(ARTICLE)).toEqual({ kind: 'article', link: true });
+        expect(reportTargetInfo(PROFILE)).toEqual({ kind: 'profile', link: true });
+        expect(reportTargetInfo('https://bookshelf.asayake.org/taro/6h8aVAy0YP/x/')).toEqual({ kind: 'other', link: false });
+        expect(reportTargetInfo('https://bookshelf.asayake.org/TARO/')).toEqual({ kind: 'other', link: false });
+        expect(reportTargetInfo('http://bookshelf.asayake.org/taro/')).toEqual({ kind: 'other', link: false });
+    });
+
+    it('「すでに通報済み」の文は種類で出し分け、送った後に戻る道を出す (report.js)', () => {
+        const js = renderReportScript('https://hub.asayake.org');
+        expect(js).toContain("article: 'この記事はすでに通報済みです。'");
+        expect(js).toContain("profile: 'このプロフィール・本棚はすでに通報済みです。'");
+        expect(js).toContain("DUP[cfg.kind] || DUP.other");
+        expect(js).toContain("$('report-back')");
+        new Function(js);   // 文法が壊れていない
+    });
+
+    it('送った後の知らせ (#report-done) は、隠すフォームの外に在る', async () => {
+        const { html } = await get(ARTICLE);
+        const formEnd = html.indexOf('</form>');
+        expect(html.indexOf('id="report-done"')).toBeGreaterThan(formEnd);
     });
 });

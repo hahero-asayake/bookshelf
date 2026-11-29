@@ -14,7 +14,11 @@
 // 操作に見合う保持期間とし、cookie を使わない設計を別ドメインへ広げることもしない。
 //
 // サーバー側の判定 (sess.uid 必須・自分の記事は400・日次上限・WRITE_LIMITER・D1 の重複排除) は変更しない。
-// 既存の POST /community/report (articleUrl 指定時は sites.url 一致で記事/本棚トップを解決) をそのまま使う。
+// 対象は記事 (/<名前>/<10桁>/) と利用者の頁 (/<名前>/・プロフィールと本棚) の2種類。どちらも既存の
+// POST /community/report に articleUrl として渡し、サーバーが sites.url 一致で記事/利用者の頁を解決する。
+// 頁の題・対象の行・「すでに通報済み」の文は、target の URL の形で出し分ける (reportTargetInfo)。
+//
+// 頭と色 (イシュー#814・P08): /top と同じ共通の頭と色の名前 (hub-chrome.js) を使う。CSP は変えない。
 
 export const REPORT_CATEGORIES = [
     ['spam', 'スパム・宣伝'],
@@ -43,15 +47,43 @@ export function reportPageCsp(hubApiOrigin) {
     ].join('; ');
 }
 
+import { HUB_CHROME_CSS, hubHeaderHtml } from './hub-chrome.js';
+
+// 頭の右のボタン (通報の頁から記事の一覧へ)
+export const REPORT_HEAD_ACTION = Object.freeze({ label: '記事の一覧へ', href: '/top' });
+
 const esc = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+// target の URL の形から、対象の種類とリンクにしてよいかを決める。
+//   記事      = https://bookshelf.asayake.org/<名前>/<10桁>/
+//   利用者の頁 = https://bookshelf.asayake.org/<名前>/
+// この決まった形に合う時だけ href にする (javascript: や外のサイトを a の href に入れない)。
+// 合わない URL (旧 URL の /public/<siteId>/ 等) は kind:'other' で、文字だけで出す。
+const TARGET_ARTICLE_RE = /^https:\/\/bookshelf\.asayake\.org\/[a-z0-9-]{3,30}\/[A-Za-z0-9_-]{10}\/$/;
+const TARGET_PROFILE_RE = /^https:\/\/bookshelf\.asayake\.org\/[a-z0-9-]{3,30}\/$/;
+export function reportTargetInfo(target) {
+    const t = String(target || '');
+    if (TARGET_ARTICLE_RE.test(t)) return { kind: 'article', link: true };
+    if (TARGET_PROFILE_RE.test(t)) return { kind: 'profile', link: true };
+    return { kind: 'other', link: false };
+}
+
+const TITLES = { article: 'この記事を通報', profile: 'プロフィール・本棚を通報', other: 'この記事・本棚を通報' };
+const TARGET_LABELS = { article: '通報する対象：記事', profile: '通報する対象：利用者の頁（プロフィール）', other: '通報する対象' };
 
 // GET /report?target=<対象URL> のHTML本体。target が無い/不正なら「対象を読み取れません」の案内のみ表示する
 // (直接 /report を踏んだ・リンクが壊れていた場合に、フォームを出して誤送信させないため)。
 export function renderReportPage({ target, googleClientId }) {
     const validTarget = /^https:\/\/[^\s]+$/i.test(String(target || '')) && String(target).length <= 500;
+    const info = validTarget ? reportTargetInfo(target) : { kind: 'other', link: false };
     const categoryOptions = REPORT_CATEGORIES.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');
+    const targetUrlHtml = info.link
+        ? `<a class="target-url" href="${esc(target)}">${esc(target)}</a>`
+        : `<span class="target-url">${esc(target)}</span>`;
+    const backBefore = info.link ? `<a class="back" id="report-cancel" href="${esc(target)}">やめて元の頁へ戻る</a>` : '';
+    const backAfter = info.link ? `<p class="back-row" id="report-back" hidden><a class="back" href="${esc(target)}">元の頁へ戻る</a></p>` : '';
 
     return `<!doctype html>
 <html lang="ja">
@@ -61,12 +93,15 @@ export function renderReportPage({ target, googleClientId }) {
 <meta name="robots" content="noindex,nofollow">
 <title>通報 — AsayakeBookshelf</title>
 <style>
-  :root{--bg:#fafafa;--ink:#24292e;--sub:#596f80;--line:#c1d2de;--acc:#2177bb;--danger:#c23a3a;--ok:#1f8a4c}
+  ${HUB_CHROME_CSS}
+  :root{--bg:var(--hub-bg);--ink:var(--hub-fg);--sub:#596f80;--line:var(--hub-line);--acc:var(--hub-accent);--danger:#c23a3a;--ok:#1f8a4c}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
-  main{max-width:480px;margin:0 auto;padding:24px 20px 40px}
+  .report-main{max-width:480px;padding:24px 20px 40px}
   h1{font-size:18px;margin:0 0 4px}
-  .target{font-size:12px;color:var(--sub);word-break:break-all;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0 0 20px}
+  .target{font-size:12px;color:var(--sub);word-break:break-all;background:var(--hub-surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0 0 20px}
+  .target-kind{display:block;font-weight:600;color:var(--ink);margin-bottom:2px}
+  .target a{color:var(--acc)}
   .field{margin-bottom:14px}
   .field label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
   select,textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:14px;font-family:inherit;background:#fff}
@@ -76,26 +111,30 @@ export function renderReportPage({ target, googleClientId }) {
   #report-error:empty{display:none}
   #report-done{display:none;align-items:center;gap:8px;font-size:14px;color:var(--ok);background:#eafbf1;border:1px solid #bfe8cf;border-radius:8px;padding:12px}
   #report-done.show{display:flex}
-  .actions{display:flex;justify-content:flex-end;gap:8px}
+  .actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}
+  a.back{display:inline-flex;align-items:center;min-height:44px;padding:0;font-size:14px;color:var(--acc)}
+  .back-row{margin:12px 0 0}
   button{border-radius:8px;padding:10px 18px;font-size:14px;font-weight:600;border:1px solid var(--line);background:#fff;cursor:pointer}
   button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
   button:disabled{opacity:.6;cursor:default}
   #gsi-btn-wrap{margin:8px 0 20px}
   #login-gate .hint{margin-bottom:12px}
   [hidden]{display:none !important}
-  @media (max-width:420px){main{padding:18px 14px 32px}}
+  @media (max-width:420px){.report-main{padding:18px 14px 32px}}
 </style>
 </head>
 <body>
-<main id="report-root" data-target="${esc(target)}" data-google-client-id="${esc(googleClientId)}">
-  <h1>この記事・本棚を通報</h1>
+${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
+<main id="report-root" class="hub-main report-main" data-target="${esc(target)}" data-kind="${info.kind}" data-google-client-id="${esc(googleClientId)}">
+  <h1>${TITLES[info.kind]}</h1>
   ${validTarget
-    ? `<p class="target">対象: ${esc(target)}</p>`
+    ? `<p class="target"><span class="target-kind">${TARGET_LABELS[info.kind]}</span>${targetUrlHtml}</p>`
     : `<p id="report-error" role="alert">通報の対象を読み取れませんでした。記事・本棚トップのページから、もう一度「通報」リンクを開いてください。</p>`}
   ${validTarget ? `
   <section id="login-gate">
     <p class="hint">通報には Asayake アカウントへの Google ログインが必要です(このページ上で完結します。他サイトには移動しません)。</p>
     <div id="gsi-btn-wrap"></div>
+    ${backBefore ? `<p class="back-row">${backBefore.replace(' id="report-cancel"', '')}</p>` : ''}
   </section>
   <form id="report-form" hidden aria-labelledby="report-form-title">
     <h2 id="report-form-title" style="font-size:14px;margin:0 0 10px">通報の内容</h2>
@@ -112,13 +151,15 @@ export function renderReportPage({ target, googleClientId }) {
     </div>
     <p class="hint">通報への返信はしません。内容を確認し、必要な場合は記事・本棚を一覧から外します。</p>
     <p id="report-error" role="alert"></p>
-    <div id="report-done" role="status" aria-live="polite">✓ 通報を受け付けました</div>
     <div class="actions">
+      ${backBefore}
       <button type="submit" id="report-submit" class="primary">送信</button>
     </div>
   </form>
+  <div id="report-done" role="status" aria-live="polite">✓ 通報を受け付けました</div>
+  ${backAfter}
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="/report.js?v=1"></script>
+  <script src="/report.js?v=2"></script>
   ` : ''}
 </main>
 </body>
@@ -133,7 +174,8 @@ export function renderReportScript(hubApiOrigin) {
     return `(function(){
   'use strict';
   var root = document.getElementById('report-root');
-  var cfg = root ? { target: root.dataset.target || '', googleClientId: root.dataset.googleClientId || '' } : {};
+  var cfg = root ? { target: root.dataset.target || '', kind: root.dataset.kind || 'other', googleClientId: root.dataset.googleClientId || '' } : {};
+  var DUP = { article: 'この記事はすでに通報済みです。', profile: 'このプロフィール・本棚はすでに通報済みです。', other: 'この記事・本棚はすでに通報済みです。' };
   var KEY = 'bookshelf.report.hubKey';
   function $(id){ return document.getElementById(id); }
   function setError(msg){ var el=$('report-error'); if(el) el.textContent = msg || ''; }
@@ -212,7 +254,9 @@ export function renderReportScript(hubApiOrigin) {
       return res.json().catch(function(){ return {}; }).then(function(data){
         if (form) form.hidden = true;
         var done = $('report-done');
-        if (done) { done.textContent = data.duplicate ? 'この記事・本棚はすでに通報済みです。' : '✓ 通報を受け付けました。返信はしませんが、内容を確認します。'; done.className = 'show'; }
+        if (done) { done.textContent = data.duplicate ? (DUP[cfg.kind] || DUP.other) : '✓ 通報を受け付けました。返信はしませんが、内容を確認します。'; done.className = 'show'; }
+        var back = $('report-back');
+        if (back) back.hidden = false;
       });
     }).catch(function(){
       setError('通信に失敗しました。時間をおいて、もう一度お試しください。');
