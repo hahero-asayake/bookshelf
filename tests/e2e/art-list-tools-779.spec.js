@@ -233,7 +233,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
     const pick = async (page, ids) => { for (const id of ids) await cardOf(page, id).locator('.pp-card-art').click(); };
     const bulkCount = (page) => page.locator('#art-bulk-count');
 
-    test('⑦a 選べるのは未公開だけ。検索で絞っても選んだ数は残る。Esc・戻る・［やめる］は選ぶ状態だけやめる', async ({ page }) => {
+    test('⑦a 公開中も選べる (削除・公開は未公開だけに効く)。検索で絞っても選んだ数は残る。Esc・戻る・［やめる］は選ぶ状態だけやめる', async ({ page }) => {
         await boot(page, { articles: few() });
         const sel = page.locator('#art-list-select');
         await expect(sel).toHaveAttribute('aria-pressed', 'false');
@@ -244,13 +244,16 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(bulkCount(page)).toHaveText('0本を選択中');
         await expect(page.locator('#art-bulk-delete')).toBeDisabled();
         await expect(page.locator('#art-list [data-act=more]')).toHaveCount(0); // 選ぶ間は ⋯ を出さない
-        // 公開中の記事は選べない (四角なし・押しても選ばれない)
-        await expect(cardOf(page, 'a05')).toHaveClass(/pp-card-unpickable/);
-        await expect(cardOf(page, 'a05').locator('.pp-card-check')).toHaveCount(0);
-        await expect(page.locator('#art-list .pp-card-check')).toHaveCount(7);
-        await cardOf(page, 'a05').locator('.pp-card-art').click({ force: true }); // aria-disabled の物は Playwright が押すのを待ち続ける＝force で押す
+        // 公開中の記事も選べる (step7・公開の取消の対象)。削除・公開は未公開だけに効くので押せず、公開の取消だけ押せる
+        await expect(page.locator('#art-list .pp-card-check')).toHaveCount(8);
+        await cardOf(page, 'a05').locator('.pp-card-art').click();
+        await expect(bulkCount(page)).toHaveText('1本を選択中');
+        await expect(page.locator('#art-bulk-delete')).toBeDisabled();
+        await expect(page.locator('#art-bulk-publish')).toBeDisabled();
+        await expect(page.locator('#art-bulk-unpublish')).toBeEnabled();
+        await cardOf(page, 'a05').locator('.pp-card-art').click();
         await expect(bulkCount(page)).toHaveText('0本を選択中');
-        await expect(page.locator('#art-bulk-note')).toContainText('公開中の記事は選べません');
+        await expect(page.locator('#art-bulk-note')).toContainText('公開の取消は公開中の記事に効きます');
         // 絵を押すと選ぶ／外す (記事は開かない)
         await pick(page, ['a01', 'a02', 'a07']);
         await expect(bulkCount(page)).toHaveText('3本を選択中');
@@ -343,6 +346,70 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await page.click('.cfm-ok');
         await expect(rows(page)).toHaveCount(6);
         expect(await savedIds(page)).toEqual(['a01', 'a04', 'a05', 'a06', 'a07', 'a08']);
+    });
+
+    // ---- ⑦f〜⑦h まとめて公開・公開の取消 (イシュー#785 step7)。公開の書き出しは _runPublishExport を差し替える (1件の公開と同じ道を通る) ----
+    const stubExport = async (page, failOn = null) => {
+        // 無料プランの同意とユーザー名は済んでいる事にする (1件の公開でも出る確認。ここで見たいのはまとめての流れ)
+        await page.evaluate(() => {
+            window.bookshelf.userData.settings = Object.assign({}, window.bookshelf.userData.settings, { ackFreeAffiliate: true });
+            const cfg = JSON.parse(localStorage.getItem('bookshelf_sync') || '{}');
+            localStorage.setItem('bookshelf_sync', JSON.stringify(Object.assign(cfg, { hub: Object.assign({}, cfg.hub, { username: 'u785' }) })));
+        });
+        await mockRunPublishExport(page, { ok: true, result: { siteUrl: 'https://example.invalid/', errors: [], articles: [] } }, { failOn });
+    };
+
+    test('⑦f 2件まとめて公開：確認は1回・公開中の物は対象外と書く・2件とも公開中になり選ぶ状態をやめる', async ({ page }) => {
+        await boot(page, { articles: few() });
+        await stubExport(page);
+        await page.click('#art-list-select');
+        await pick(page, ['a01', 'a02', 'a05']);
+        await page.click('#art-bulk-publish');
+        const dlg = page.locator('.cfm-overlay');
+        await expect(dlg).toContainText('2本の記事を公開します。（公開中の1本はそのままです）');
+        await expect(dlg).toContainText('・記事01');
+        await page.click('.cfm-ok');
+        await expect(page.locator('.toast', { hasText: '2本の記事を公開しました。' })).toBeVisible();
+        expect((await saved(page, 'a01')).published).toBe(true);
+        expect((await saved(page, 'a02')).published).toBe(true);
+        expect(await page.evaluate(() => window.publishExports)).toBe(2); // 1件ずつ出す
+        await expect(page.locator('#art-bulk-bar')).toBeHidden();
+    });
+
+    test('⑦g まとめて公開の途中で失敗したら、そこで止めて「N件中M件」と出し、残りは選んだまま', async ({ page }) => {
+        await boot(page, { articles: few() });
+        await stubExport(page, 2);
+        await page.click('#art-list-select');
+        await pick(page, ['a01', 'a02', 'a03']);
+        await page.click('#art-bulk-publish');
+        await page.click('.cfm-ok');
+        await expect(page.locator('.toast', { hasText: '3件中1件公開しました。「記事02」で止まりました。' })).toBeVisible();
+        expect((await saved(page, 'a01')).published).toBe(true);
+        expect((await saved(page, 'a02')).published).toBe(false);
+        expect((await saved(page, 'a03')).published).toBe(false);
+        expect(await page.evaluate(() => window.publishExports)).toBe(2); // 3件目は出さない
+        await expect(page.locator('#art-bulk-bar')).toBeVisible();
+        await expect(bulkCount(page)).toHaveText('2本を選択中');
+    });
+
+    test('⑦h まとめて公開の取消：対象は公開中だけ・確認は1回・取り消すと未公開になる', async ({ page }) => {
+        const arts = few();
+        Object.assign(arts[2], { published: true, publicId: 'pub03xxxxx', lastBuiltAt: arts[2].updatedAt + 1 });
+        await boot(page, { articles: arts });
+        await stubExport(page);
+        await page.click('#art-list-select');
+        await pick(page, ['a01', 'a03', 'a05']);
+        await page.click('#art-bulk-unpublish');
+        const dlg = page.locator('.cfm-overlay');
+        await expect(dlg).toHaveCount(1);
+        await expect(dlg).toContainText('2本の記事を公開サイトから削除します。（未公開の1本はそのままです）');
+        await page.click('.cfm-ok');
+        await expect(page.locator('.toast', { hasText: '2本の記事の公開を取り消しました。' })).toBeVisible();
+        await expect(page.locator('.cfm-overlay')).toHaveCount(0); // 1件ずつの確認は出ない
+        expect((await saved(page, 'a03')).published).toBe(false);
+        expect((await saved(page, 'a05')).published).toBe(false);
+        expect((await saved(page, 'a01')).published).toBe(false);
+        await expect(page.locator('#art-bulk-bar')).toBeHidden();
     });
 
     test('⑦d 切り替え artListBulk 0 は［選ぶ］なし (ほかのボタンと ⋯ はそのまま)', async ({ page }) => {

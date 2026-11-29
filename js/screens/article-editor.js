@@ -231,6 +231,8 @@ class _ArticleEditorMethods {
         on('art-list-select', 'click', () => { if (this._artBulkState().on) this._artExitBulk(); else this._artEnterBulk(); });
         on('art-bulk-cancel', 'click', () => this._artExitBulk());
         on('art-bulk-delete', 'click', () => this._artBulkDelete());
+        on('art-bulk-publish', 'click', () => this._artBulkPublish());
+        on('art-bulk-unpublish', 'click', () => this._artBulkUnpublish());
         window.Surface.onEsc(document, (e) => {
             if (!this._artBulkState().on) return;
             const open = (id) => { const el = document.getElementById(id); return !!(el && !el.hidden); };
@@ -701,11 +703,14 @@ class _ArticleEditorMethods {
         return this._artBulk;
     }
 
-    // 今選んでいる記事の id (在って、未公開の物だけ。保存の順)。#784 の「まとめてタグを付ける」もこれを読む
-    _artBulkIds() {
+    // 今選んでいる記事の id (在る物すべて・保存の順)。#784 の「まとめてタグを付ける」もこれを読む。
+    // which='unpublished' は削除・公開の対象 (未公開)、'published' は公開の取消の対象 (公開中)。混ざった選択ではできる物だけに効かせる
+    _artBulkIds(which = 'all') {
         const b = this._artBulkState();
         if (!b.on) return [];
-        return this.publishArticleStore.articles().filter(a => a && !a.published && b.picked.has(String(a.id))).map(a => a.id);
+        return this.publishArticleStore.articles()
+            .filter(a => a && b.picked.has(String(a.id)) && (which === 'all' || (which === 'published' ? !!a.published : !a.published)))
+            .map(a => a.id);
     }
 
     _artEnterBulk() {
@@ -735,7 +740,7 @@ class _ArticleEditorMethods {
     _artBulkToggle(id) {
         const b = this._artBulkState();
         const a = this.publishArticleStore.get(id);
-        if (!b.on || b.busy || !a || a.published) return;
+        if (!b.on || b.busy || !a) return;
         const key = String(id);
         if (b.picked.has(key)) b.picked.delete(key); else b.picked.add(key);
         const on = b.picked.has(key);
@@ -765,20 +770,93 @@ class _ArticleEditorMethods {
         if (view) view.classList.toggle('pp-bulk-on', b.on);
         if (!b.on) return;
         const n = this._artBulkIds().length;
+        const nUnpub = this._artBulkIds('unpublished').length;
+        const nPub = this._artBulkIds('published').length;
         const count = document.getElementById('art-bulk-count');
         if (count) count.textContent = `${n}本を選択中`;
-        const del = document.getElementById('art-bulk-delete');
-        if (del) del.disabled = !n || b.busy;
+        const set = (id, dis) => { const el = document.getElementById(id); if (el) el.disabled = dis; };
+        set('art-bulk-delete', !nUnpub || b.busy);
+        set('art-bulk-publish', !nUnpub || b.busy);
+        set('art-bulk-unpublish', !nPub || b.busy);
+    }
+
+    // 確認の文の題の並び (先頭5件・ほか N件)
+    _artBulkTitleLines(ids) {
+        const store = this.publishArticleStore;
+        const titles = ids.map(id => (store.get(id) || {}).title || '無題の記事');
+        return titles.slice(0, 5).map(t => `・${t}`).join('\n') + (titles.length > 5 ? `\nほか ${titles.length - 5}件` : '');
+    }
+
+    // イシュー#785 step7: まとめて公開。選んだ未公開の記事を1件ずつ、1件の公開 (_artPublishArticle) と同じ道で出す。
+    // 途中で失敗したら、そこで止めて「N件中M件公開した」と出す (残りは選んだまま)
+    async _artBulkPublish() {
+        const b = this._artBulkState();
+        const store = this.publishArticleStore;
+        const ids = this._artBulkIds('unpublished');
+        if (!b.on || b.busy || !ids.length) return;
+        const skip = this._artBulkIds('published').length;
+        const ok = await confirmDialog({ title: '記事を公開', message: `${ids.length}本の記事を公開します。${skip ? `（公開中の${skip}本はそのままです）` : ''}\n${this._artBulkTitleLines(ids)}`, okLabel: '公開' });
+        if (!ok || !b.on) return;
+        b.busy = true;
+        this._artSyncBulkUi();
+        let done = 0;
+        let failed = null;
+        for (const id of ids) {
+            try { await this._artPublishArticle(id); } catch (e) { console.error('記事の公開に失敗:', e); }
+            const a = store.get(id);
+            if (!a || !a.published) { failed = a || { title: '' }; break; }
+            done++;
+            b.picked.delete(String(id));
+        }
+        b.busy = false;
+        if (failed) {
+            this._artRenderList();
+            this._artSyncBulkUi();
+            toast(`${ids.length}件中${done}件公開しました。「${failed.title || '無題の記事'}」で止まりました。残りは選んだままです。`, { type: 'error' });
+            return;
+        }
+        this._artExitBulk();
+        toast(`${done}本の記事を公開しました。`, { type: 'success' });
+    }
+
+    // イシュー#785 step7: まとめて公開の取消。対象は選んだ公開中の記事だけ。確認は1回で、1件の取消 (_artUnpublish) と同じ道で1件ずつ取り消す
+    async _artBulkUnpublish() {
+        const b = this._artBulkState();
+        const store = this.publishArticleStore;
+        const ids = this._artBulkIds('published');
+        if (!b.on || b.busy || !ids.length) return;
+        const skip = this._artBulkIds('unpublished').length;
+        const ok = await confirmDialog({ title: '公開を取り消す', message: `${ids.length}本の記事を公開サイトから削除します。${skip ? `（未公開の${skip}本はそのままです）` : ''}\n${this._artBulkTitleLines(ids)}`, okLabel: '公開を取り消す', danger: true });
+        if (!ok || !b.on) return;
+        b.busy = true;
+        this._artSyncBulkUi();
+        let done = 0;
+        let failed = null;
+        for (const id of ids) {
+            try { await this._artUnpublish(id, { confirmed: true, quiet: true }); } catch (e) { console.error('公開の取消に失敗:', e); }
+            const a = store.get(id);
+            if (!a || a.published) { failed = a || { title: '' }; break; }
+            done++;
+            b.picked.delete(String(id));
+        }
+        b.busy = false;
+        if (failed) {
+            this._artRenderList();
+            this._artSyncBulkUi();
+            toast(`${ids.length}件中${done}件の公開を取り消しました。「${failed.title || '無題の記事'}」で止まりました。残りは選んだままです。`, { type: 'error' });
+            return;
+        }
+        this._artExitBulk();
+        toast(`${done}本の記事の公開を取り消しました。`, { type: 'success' });
     }
 
     async _artBulkDelete() {
         const b = this._artBulkState();
         const store = this.publishArticleStore;
-        const ids = this._artBulkIds();
+        const ids = this._artBulkIds('unpublished');
         if (!b.on || b.busy || !ids.length) return;
-        const titles = ids.map(id => (store.get(id) || {}).title || '無題の記事');
-        const lines = titles.slice(0, 5).map(t => `・${t}`).join('\n') + (titles.length > 5 ? `\nほか ${titles.length - 5}件` : '');
-        const ok = await confirmDialog({ title: '記事を削除', message: `${ids.length}本の記事を削除します。\n${lines}`, okLabel: '削除', danger: true });
+        const skip = this._artBulkIds('published').length;
+        const ok = await confirmDialog({ title: '記事を削除', message: `${ids.length}本の記事を削除します。${skip ? `（公開中の${skip}本はそのままです）` : ''}\n${this._artBulkTitleLines(ids)}`, okLabel: '削除', danger: true });
         if (!ok || !b.on) return;
         b.busy = true;
         this._artSyncBulkUi();
@@ -1092,7 +1170,7 @@ class _ArticleEditorMethods {
             const hash = this._artOgpHashOf(a);
             const img = known && known.hash === hash ? known.url : '';
             // イシュー#785 step6: 選ぶ状態の間は、絵を押すと選ぶ／外す (開かない)・⋯ は出さない。公開中の記事は選べない (薄くし、四角を出さない)
-            const pickable = bulk.on && !pub;
+            const pickable = bulk.on; // イシュー#785 step7: 公開中も選べる (公開の取消の対象)
             const picked = pickable && bulk.picked.has(String(a.id));
             const bulkCls = bulk.on ? (pickable ? ' pp-card-pickable' : ' pp-card-unpickable') + (picked ? ' is-picked' : '') : '';
             const artAttrs = bulk.on
@@ -4776,11 +4854,12 @@ class _ArticleEditorMethods {
     }
 
     // 記事の公開を取り消す (published=false にして再 push → 削除同期で実サイトから消える)
-    async _artUnpublish(id) {
+    async _artUnpublish(id, { confirmed = false, quiet = false } = {}) {
         return this._artRunExclusive(id, async () => {
             const article = this.publishArticleStore.get(id);
             if (!article) return;
-            const ok = await confirmDialog({
+            // confirmed＝まとめての取消で確認を済ませた (イシュー#785 step7)
+            const ok = confirmed || await confirmDialog({
                 title: '公開を取り消す',
                 message: `「${article.title}」を公開サイトから削除します。\n（他の公開中記事はそのまま残ります）`,
                 okLabel: '公開を取り消す', danger: true
@@ -4801,7 +4880,7 @@ class _ArticleEditorMethods {
                 this._artDraft.published = false;
                 const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = true;
             }
-            toast(`「${article.title}」の公開を取り消しました。`, { type: 'success' });
+            if (!quiet) toast(`「${article.title}」の公開を取り消しました。`, { type: 'success' });
             this._artRenderList();
         });
     }

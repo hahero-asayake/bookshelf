@@ -74,8 +74,16 @@ export async function getOrderedBooksToRender(page) {
 
 /** _runPublishExportをモックし、GitHubAdapterの実API呼び出しを踏ませない。
  * @param {import('@playwright/test').Page} page @param {object} result */
-export async function mockRunPublishExport(page, result = { ok: true, result: { siteUrl: 'https://hahero-asayake.github.io/bookshelf-public/', errors: [] } }) {
-    await page.evaluate((r) => { window.bookshelf._runPublishExport = async () => r; }, result);
+export async function mockRunPublishExport(page, result = { ok: true, result: { siteUrl: 'https://hahero-asayake.github.io/bookshelf-public/', errors: [] } }, { failOn = null } = {}) {
+    // failOn＝n回目の書き出しだけ失敗させる (イシュー#785 まとめて公開の途中の失敗)。呼ばれた回数は window.publishExports
+    await page.evaluate(([r, failOn]) => {
+        window.publishExports = 0;
+        window.bookshelf._runPublishExport = async () => {
+            window.publishExports++;
+            if (failOn && window.publishExports === failOn) return { ok: false, error: 'offline', result: { errors: [] } };
+            return r;
+        };
+    }, [result, failOn]);
 }
 
 /** 長文メモの読込(readBookMemo)を保留させ、`__releaseRead`を解放用フックとして仕込む。
