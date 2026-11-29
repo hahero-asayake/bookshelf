@@ -58,3 +58,55 @@
   - 書き込み：PublishArticleStore.updateTagsMany（1回の _persist・失敗したらタグと updatedAt を戻して投げ直す）。
   - 入りきらない記事があれば confirmDialog（cancelLabel:null＝ボタン1つ）で件数と題（先頭3件＋ほかn件）を出す。
 - 直した共通の所：js/nav-state.js の closers の控え。switchFace3（Surface.switchTo）は開く面の id が toId なのに input.id で控えていた＝切り替えて開いた面を「戻る」で閉じる手が見つからなかった（今までの使い手 settings-modal も同じ穴）。toId で控えるように直した。
+
+## step5: E2E（390px・chromium と webkit iPhone 13）
+
+| 場面 | spec | chromium | webkit |
+|---|---|---|---|
+| ① 題の下の行（なし・あり・上限超え）→画面が開く | art-tags-784 | 緑 | 緑 |
+| ② 新しいタグ（全角11字目・半角21字目・貼り付けが切れる・数字・二重にならない） | art-tags-784・art-tag-row-784 | 緑 | 緑 |
+| ③ 今あるタグの行（付ける・外す・1個10字超/合計30字は押しても付かない・5個で欄が打てない） | art-tags-784・art-tag-row-784 | 緑 | 緑 |
+| ④ ［完了］・戻る・Esc・articles.json・再読込 | art-tags-784・standard-ops | 緑 | 緑（standard-ops は chromium のみ） |
+| ⑤ 上限超えの今までの記事（消えない・layout は先頭5個・外すと注記が消える） | art-tags-784 | 緑 | 緑 |
+| ⑥ 公開パネル（案1・公開パネル→タグ→完了→公開パネル・戻るの段） | art-tag-row-784・publish-article-editor | 緑 | 緑（art-tag-row-784） |
+| ⑦ まとめて付ける（書き込み1回・入りきらない記事の件数と題・失敗・端末の下書き） | art-tag-bulk-784 | 緑 | 緑 |
+| ⑧ 絵（版2・25px・5個1行・控えの hash・まとめて付けたら作り直る） | art-tags-784 | 緑 | 緑 |
+| ⑨ 切り替え '0'（行なし・［タグ］なし・公開パネルに入力欄） | art-tag-row-784・art-tag-bulk-784・art-publish-sheet | 緑 | 緑（784 の2本） |
+| ⑩ 390px（行・シートが溢れない・数字と［完了］が重ならない） | art-tags-784・art-tag-row-784 | 緑 | 緑 |
+
+webkit は `BACKNAV_WEBKIT=1 --project=webkit`（CI では GATE_WEBKIT=1 の gate-webkit）で流れる。
+
+## step6: 全件比較・実寸
+
+### 切り替えと戻し方
+- 画面（題の下の行・タグを選ぶ画面・公開パネルの行・一覧の［タグ］）：`bookshelf.flag.artTagRow`。'0'＝この端末だけ前の形、'1'＝新しい形。全員を戻す時は `ART_TAG_ROW_DEFAULT` を false にして push（iPhone の画面からは切り替えられない）。
+- 絵（layout 版2）は切り替えなし。戻す時は step2 の commit（27d5866d）を revert して LAYOUT_VERSION を 3 にする。
+
+### 変えた振る舞い
+- 題 68px＝1行に入る全角は 17字→15字。長い題が「…」で切れるのは 51字→45字から。
+- 公開済みの記事の SNS の絵（og.png）は、公開し直すまで前の形。次の公開で og.png が1回ずつ上げ直しになる。一覧の絵は端末で作るのですぐ新しい形。
+- 公開パネルのタグ欄は、入力欄から「タグ」の行（押すとタグを選ぶ画面）に変わった（'0' では前の入力欄）。
+
+### 実寸（scripts/verify/shot-784-sizes.mjs・本物の一覧で img を測った値）
+絵の幅：390px（iPhone 13）は chromium・webkit とも 324px。PC 1280px は 5列・228.4px。SNS は X のカード 506px（前提）。
+見えた大きさ＝字の px ×（絵の幅 ÷ 1200）。
+
+| 場所 | 題 今60 | 題 後68 | タグ 今24 | タグ 後25 | 後 縮んだ時 23／20 |
+|---|---|---|---|---|---|
+| 一覧1列（324px） | 16.2 | 18.4 | 6.5 | 6.8 | 6.2／5.4 |
+| PC 5列（228.4px） | 11.4 | 12.9 | 4.6 | 4.8 | 4.4／3.8 |
+| SNS（506px） | 25.3 | 28.7 | 10.1 | 10.5 | 9.7／8.4 |
+
+計画の見込み（1列 360px で題 20.4・タグ 7.5／PC 4列 240px）より、実際の絵は小さい（1列 324px・PC 5列）。
+半角12字×5個（合計30字）は、今は 24px で4個まで（5個目が落ちる）、後は 23px に縮んで5個とも1行（chromium）。
+
+### 全件比較（scripts/verify/e2e-diff-main.mjs・base＝origin/main ee976853・work＝b00d30d3）
+- E2E：base 1412 通過・0失敗、work 1428 通過・0失敗（skipped はどちらも 592）。新しく落ちた 0件・新しく通った 0件・両方で落ちた 0件。
+- vitest：base 1445 通過・0失敗、work 1512 通過・0失敗。新しく落ちた 0件。
+- visual：54件中、差分 0件。
+- 既定で除く sort-perf-budget は、work で単独（workers=1）流して緑（step4 の手元の赤は負荷）。
+
+### step4 で直した既存の spec（見ている物は変えていない）
+- publish-article-editor「新規作成→タイトル/タグ入力」：タグの入れ方だけを、公開パネルの行→タグを選ぶ画面→Enter→［完了］に替えた。「保存先にタイトルとタグが入る」を見るのは同じ。
+- publish-article-editor「公開URL…text の入力欄が0」：変えていない（注記だけ）。
+- art-publish-sheet「タグの欄でキーボードが出ると全画面」：欄が残る '0' の形で流すようにした。見ているキーボードで全画面になる仕組みは同じ。
