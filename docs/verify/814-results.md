@@ -201,3 +201,10 @@ step5 と同じ見本・同じ台本で、rebase の後の作業ツリーから�
 | 運営の「隠す」 | 押していない（公開1回の約束。単体 T22 で代える） |
 
 戻しはしていない（失敗なし）。戻し方：cdn は `wrangler rollback 9fb9e3d1-6a24-4090-aecc-027a489f1d74 -c wrangler.bookshelf.toml -m <理由>`、続けて hub は `wrangler rollback 043fe1e6-5bfb-46f3-9bb3-3104bb4594db -c wrangler.hub.toml -m <理由>`（hub を戻すと #813 の容量の検査も外れる）。アプリは `PublicProfile.avatarFlagOn()` の既定を切にする1行。
+
+### CI（step8・07:26〜07:31 JST に見た・上限5分）
+
+- run 46317092843（973edd7c）：test (audit)・test (char) は success。test (e2e)・test (webkit) は 07:31 の時点で in_progress（結論は見られていない）。
+- run 46317326616（8d549915）：test (audit)・test (char) は success。test (e2e)・test (webkit) は 07:31 の時点で in_progress。
+- Pages の build と deploy（46317092522・46317325847）は success。
+- 本番の hub c9842735 は #813 の b5087bcb を含む。
