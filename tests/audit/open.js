@@ -11,10 +11,34 @@ import { openSettingsByClick } from '../e2e/helpers/settings.js';
 import { addBlock } from '../e2e/helpers/art-editor.js';
 import { openDrawer, openCommandPalette } from '../e2e/helpers/nav.js';
 import { showConflictDialogForTest } from '../e2e/helpers/sync.js';
-import { mockPublishAdapter } from './app.js';
+import { mockPublishAdapter, sampleArticles } from './app.js';
 import { OPENERS_ARTICLE } from './open-article.js';
 import { OPENERS_MAIN } from './open-main.js';
 import { OPENERS_DIALOGS } from './open-dialogs.js';
+
+// 記事の一覧のカードの絵は、画面に入ったカード (上下400pxの余白まで) だけ後から出る (IntersectionObserver)。
+// 絵の出る前後で検出が変わらないよう、見張りの範囲に入っているカードが全部「絵あり」か「絵を作れない」になるまで待つ。
+// 範囲はアプリの見張りと同じく、画面 (上下400px広げる) と、スクロールで切れる親の枠を重ねたもの
+async function waitCardImagesSettled(page) {
+    await expect.poll(() => page.evaluate(() => {
+        const cards = Array.from(document.querySelectorAll('#art-list .pp-card'));
+        if (!cards.length) return -1;
+        const vh = window.innerHeight; const vw = window.innerWidth;
+        return cards.filter((card) => {
+            if (card.classList.contains('pp-card-has-img') || card.classList.contains('pp-card-no-img')) return false;
+            let r = card.getBoundingClientRect();
+            let top = r.top; let bottom = r.bottom; let left = r.left; let right = r.right;
+            for (let el = card.parentElement; el && el !== document.body; el = el.parentElement) {
+                const cs = getComputedStyle(el);
+                if (cs.overflowY === 'visible' && cs.overflowX === 'visible') continue;
+                r = el.getBoundingClientRect();
+                top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom); left = Math.max(left, r.left); right = Math.min(right, r.right);
+            }
+            top = Math.max(top, -400); bottom = Math.min(bottom, vh + 400); left = Math.max(left, 0); right = Math.min(right, vw);
+            return bottom > top && right > left;   // 見張りの範囲に入っているのに、まだ絵が決まっていない
+        }).length;
+    }), { timeout: 20000 }).toBe(0);
+}
 
 const BASE = {
     home: {
@@ -70,6 +94,16 @@ const BASE = {
         open: async (page) => {
             await mockPublishAdapter(page);
             await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+        },
+    },
+    // イシュー#791: 記事のある一覧 (格子のカード・道具の段)。道具の段は記事が1件以上の時だけ出る＝root で見えていることを確かめる
+    'publish-list-filled': {
+        root: '#art-list-sort-btn',
+        open: async (page, ctx) => {
+            await mockPublishAdapter(page, { articles: sampleArticles(ctx.data) });
+            await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+            await expect(page.locator('#art-list-sort-btn')).toBeVisible();
+            await waitCardImagesSettled(page);
         },
     },
     'art-viewing': {

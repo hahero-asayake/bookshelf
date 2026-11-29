@@ -28,13 +28,13 @@ export const OPENERS_ARTICLE = {
             await page.locator('#art-head-menu [data-head-act="settings"]').click();
         },
     },
-    'art-list-sheet': { // #785 step5: 一覧の並び順と絞り込みの下から出る画面
-        after: 'publish-list',
+    'art-list-sheet': { // #785 step5: 一覧の並び順と絞り込みの下から出る画面 (道具の段は記事が1件以上の時だけ出る＝#791)
+        after: 'publish-list-filled',
         root: '#art-list-sheet',
         open: async (page) => { await page.locator('#art-list-sort-btn').click(); },
     },
-    'art-bulk-bar': { // #785 step6: 一覧の選ぶ状態の下の帯
-        after: 'publish-list',
+    'art-bulk-bar': { // #785 step6: 一覧の選ぶ状態の下の帯 (同上)
+        after: 'publish-list-filled',
         root: '#art-bulk-bar',
         open: async (page) => { await page.locator('#art-list-select').click(); },
     },
