@@ -309,3 +309,28 @@ for (const kind of ['github']) {
         await reloadAndExpect(page, copy.id, ['一段落目（この端末A）', '三段落目（別B）']);
     });
 }
+
+// イシュー#780: 端末の下書きの base は「保存先に届いた中身」。届かなかった直しを再読込の後に戻す時、base に届いていない直しが
+// 入っていると「この端末は何も変えていない」と読まれ、別の端末の文だけが残って自分の直しが消えた (R8 の退行)。
+for (const kind of ['github']) {
+    test(`#780 ${kind} 届かなかった直しを再読込の後に戻しても、別の端末の直しが残る`, async ({ page }) => {
+        test.setTimeout(120_000);
+        const b = await boot(page, kind);
+        await openArticle(page, 'art1');
+        b.st.abortPuts = true;
+        await editTextAndSave(page, '一段落目（届かずA）\n\n二段落目\n\n三段落目');
+        await expect(page.locator('#art-save-status')).toHaveText('保存できませんでした', { timeout: 15000 });
+        b.otherDeviceSaves((a) => { if (a.id === 'art1') { a.blocks[0].markdown = '一段落目\n\n二段落目\n\n三段落目（別B）'; a.updatedAt = '2026-11-02T00:00:00.000Z'; } });
+        b.st.abortPuts = false;
+        await reloadAndExpect(page, 'art1', ['一段落目（届かずA）', '三段落目（別B）']);
+        await expect.poll(b.saved, { timeout: 15000 }).toContain('一段落目（届かずA）');
+        expect(b.saved()).toContain('三段落目（別B）');
+        await page.locator('#art-title').fill('記事7801');
+        await flushArtSaveAndRemote(page);
+        await expect.poll(b.saved, { timeout: 15000 }).toContain('記事7801');
+        const a1 = b.savedJSON().articles.filter((a) => a.id === 'art1');
+        expect(a1).toHaveLength(1);
+        expect(a1[0].blocks[0].markdown).toBe('一段落目（届かずA）\n\n二段落目\n\n三段落目（別B）');
+        await expectNoSaveError(page);
+    });
+}

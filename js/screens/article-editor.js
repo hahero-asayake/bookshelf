@@ -1500,6 +1500,9 @@ class _ArticleEditorMethods {
         // 端末の下書きから戻した時は store の今の記事 (今までどおり下書きの変更を採る)
         const storedNow = id && this.publishArticleStore ? this.publishArticleStore.get(id) : null;
         this._artDraftBase = storedNow ? this._artEditFields(storedNow) : null;
+        // イシュー#780: 端末の下書きに書く base は「保存先に届いた中身」から取り直す (前の記事の値を持ち越さない)
+        this._artDraftRemoteBase = null;
+        this._artSyncDraftRemoteBase();
         this._artMergeHideNotice();
         if (this.publishArticleStore && PublishArticleStore._mergeOn()) {
             this.publishArticleStore.onMerge = (info) => this._artOnStoreMerge(info);
@@ -1551,9 +1554,13 @@ class _ArticleEditorMethods {
                     sourceShelfId: this._artDraft.sourceShelfId,
                     adTag: this._artDraft.adTag || null
                 },
-                // イシュー#778: 下書きが「どの中身の上に書いたか」。復元はこれを共通の元に store の記事と3方向で合わせる
-                base: this._artDraftBase || null
+                // イシュー#778: 下書きが「どの中身の上に書いたか」。復元はこれを共通の元に store の記事と3方向で合わせる。
+                // イシュー#780: _artDraftBase (store の今の記事＝まだ届いていない直しを含む) ではなく、保存先に届いた中身を書く
+                // (届いていない直しを base に入れると、復元が「この端末は何も変えていない」と読んで直しを捨てる)
+                base: this._artDraftRemoteBase || null
             };
+            // イシュー#780: base が「届いた中身」だという印。印の無い base (#778 の版が書いた下書き) は復元で時刻で決める
+            if (payload.base) payload.baseKind = 'delivered';
             // イシュー#599: 保存先でまだ確かめていない新規記事の印。届く前にタブが落ちた時、この印の下書きから作り直す
             if (this._artNewUnsentIds().has(this._artEditingId)) payload.newUnsent = true;
             localStorage.setItem(this._artLocalDraftKey(this._artEditingId), JSON.stringify(payload));
@@ -1671,7 +1678,8 @@ class _ArticleEditorMethods {
         // ぶつかった所は下書きの文を採る (保存先の文は保存先に残っている)。base の無い古い下書きは今までどおり時刻で決める
         const M = globalThis.PublishArticleMerge;
         const storedArt = id ? this.publishArticleStore.get(id) : null;
-        if (saved.base && storedArt && M && PublishArticleStore._mergeOn()) {
+        // イシュー#780: 3方向にするのは印 baseKind:'delivered' の base だけ (印の無い base は届いていない直しを含みうる)
+        if (saved.base && saved.baseKind === 'delivered' && storedArt && M && PublishArticleStore._mergeOn()) {
             const r = M.mergeArticle(this._artEditFields(saved.base), this._artEditFields(saved.draft), this._artEditFields(storedArt));
             const merged = r.conflicts.length ? M.applyLocal(r.article, r.conflicts) : r.article;
             this._artDraft = { ...this._artDraft, ...JSON.parse(JSON.stringify(merged)) };
@@ -3217,6 +3225,16 @@ class _ArticleEditorMethods {
         return o;
     }
 
+    // イシュー#780: 端末の下書きに書く base (_artDraftRemoteBase) を、store の「保存先に届いた中身」へ揃える。
+    // 呼ぶのは下書きが store の今の記事を取り込み済みと分かる時だけ (開いた時・store へ揃え直した時・保存の後で同じだった時)。
+    // 届いた中身に無い記事 (まだ届いていない新規・別の版) は今の値を持ち越す
+    _artSyncDraftRemoteBase() {
+        const store = this.publishArticleStore;
+        const id = this._artEditingId;
+        const d = id && store && typeof store.deliveredArticle === 'function' ? store.deliveredArticle(id) : null;
+        if (d) this._artDraftRemoteBase = this._artEditFields(d);
+    }
+
     // イシュー#778: いま何かを入力中か (入力欄・キャンバスの中・全画面のブロック)。入力中は下書きを外から書き換えない
     _artTyping() {
         if (this._artInlineBlockId || this._artFsBlockId) return true;
@@ -3233,7 +3251,7 @@ class _ArticleEditorMethods {
         const cur = this._artEditFields(stored);
         const mine = this._artEditFields(this._artDraft);
         const M = globalThis.PublishArticleMerge;
-        if (M && M.same(cur, mine)) { this._artDraftBase = cur; return; }
+        if (M && M.same(cur, mine)) { this._artDraftBase = cur; this._artSyncDraftRemoteBase(); return; }
         this._artResyncFromStore();
     }
 
@@ -3244,6 +3262,7 @@ class _ArticleEditorMethods {
         const cur = this._artEditFields(a);
         Object.assign(this._artDraft, JSON.parse(JSON.stringify(cur)));
         this._artDraftBase = cur;
+        this._artSyncDraftRemoteBase();
         const t = document.getElementById('art-title'); if (t) t.value = this._artDraft.title || '';
         this._artRenderTags();
         this._artRenderBlocks();
@@ -3275,6 +3294,8 @@ class _ArticleEditorMethods {
                     if (!this._artTyping()) this._artRenderBlocks();
                 }
             }
+            // イシュー#780: 下書きに書く base (_artDraftRemoteBase) も移る前のまま持ち越す (別の版はまだ保存先に無い。届いた後の
+            // 最初の揃え直し _artSyncDraftRemoteBase で別の版の届いた中身へ進む)
             // 端末の下書きの鍵を移す (旧 id を消し、新 id で書く。届く前にタブが落ちても #599 の作り直しで拾える)
             try { localStorage.removeItem(this._artLocalDraftKey(oldId)); } catch (_) { /* no-op */ }
             this._artSessionDraftIds().delete(oldId);

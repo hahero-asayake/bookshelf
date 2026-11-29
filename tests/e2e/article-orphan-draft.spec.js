@@ -335,6 +335,45 @@ test('R8 前に届かなかった別の記事の直しは、ほかの記事を�
     });
 });
 
+test('R8b 保存先へ届いた記事を開いたまま直し、届かないうちに再読込しても、直した題名が戻る (#780)', async ({ page }) => {
+    // #780: 端末の下書きの base に届いていない直しを入れると、復元が「この端末は何も変えていない」と読んで直しを捨てていた
+    const TITLE_OLD = '780 R8b 元の題名';
+    const TITLE_NEW = '780 R8b 直した題名';
+
+    await test.step('操作: 本棚 → 公開 → 新規作成 → 題名を入れて「記事の一覧」で戻る (保存先へ届く)', async () => {
+        await tapToArticleList(page);
+        await tapNewArticleAndType(page, TITLE_OLD);
+        await tapBackToList(page);
+    });
+
+    await test.step('前提: その記事が保存先 (ハブ) へ届くのを待ち、次に再読込するまで書き込みを宙づりにする', async () => {
+        await waitForHubFileContainsForTest(hub, ARTICLES_PATH, TITLE_OLD);
+        holdHubArticleWritesUntilReloadForTest(page, hub);
+    });
+
+    await test.step('操作: その記事の「編集」で題名を直し、1秒待って、開いたまま再読込する', async () => {
+        await articleRow(page, TITLE_OLD).locator('[data-act="edit"]').tap();
+        await expect(editView(page)).toBeVisible();
+        await titleInput(page).fill(TITLE_NEW);
+        await page.waitForTimeout(1000);
+        await page.reload();
+    });
+
+    await test.step('前提: 再読込の後、ハブからの読み込みが終わるのを待つ', async () => {
+        await waitForHubStartupForTest(page);
+    });
+
+    await test.step('確認: 同じ記事が開き直り、題名欄に直した題名が戻っている', async () => {
+        await expect(editView(page)).toBeVisible({ timeout: 10000 });
+        await expect(titleInput(page)).toHaveValue(TITLE_NEW);
+    });
+
+    await test.step('確認: 直した題名が保存先 (ハブ) へ届き、その記事は1件だけ', async () => {
+        await expect.poll(() => hubArticleCount(hub, TITLE_NEW), { timeout: 15000 }).toBe(1);
+        expect(hubArticleCount(hub, TITLE_OLD)).toBe(0);
+    });
+});
+
 test('R9 一覧へ戻ってから再読込した時も、記事が一覧に戻って知らせが出て、「保存できていない変更があります。」は残らない', async ({ page }) => {
     // #771: 端末の戻るを ← と同じ道 (届くのを待つ) にする切り替え artSwipeExit の前の形 ('0') で確かめる (#599 の決まり)。
     // 新しい形 (届かなければとどまる) は下の R9n
