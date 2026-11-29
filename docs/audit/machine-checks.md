@@ -50,6 +50,9 @@
 | icon-picker | アイコンピッカー | icon-picker-modal | アイコンピッカー | 全部 |
 | descendants-pick | 子孫選択 | descendants-pick-modal | 子孫選択モーダル | 全部 |
 | publish-list | 記事の一覧 | publish-pages-modal | 公開記事モーダル (一覧＋エディタ) | 全部 |
+| publish-list-filled | 記事の一覧（記事あり・格子のカードと道具の段） | publish-pages-modal | 公開記事モーダル (一覧＋エディタ) | 全部 |
+| art-list-sheet | 記事の一覧の並び順と絞り込み（その面の中だけを測る） | art-list-sheet | 公開記事モーダル (一覧＋エディタ) | 全部 |
+| art-bulk-bar | 記事の一覧の選ぶ状態の帯（その面の中だけを測る） | art-bulk-bar | 公開記事モーダル (一覧＋エディタ) | 全部 |
 | art-viewing | 記事の閲覧状態 | art-viewing | 記事エディタの多段 | 全部 |
 | art-edit | 記事の編集状態 | art-edit-mode | 記事エディタの多段 | 全部 |
 | art-fs | ブロックの全画面・PCの文章ブロック右ペイン | art-fs | 記事エディタのブロック全画面 / PCの文章ブロック右ペイン | 全部 |
@@ -96,7 +99,10 @@
 | shelves-manage | `showBookshelfManager()` |
 | shelf-form | `#add-bookshelf` を押す。または `showBookshelfForm()` |
 | icon-picker | 本棚フォームのアイコンのボタンを押す。または `openIconPicker()` |
-| publish-list | `openPublishPagesModal()` |
+| publish-list | `openPublishPagesModal()`（記事0件） |
+| publish-list-filled | 記事の見本を保存先に入れて `openPublishPagesModal()`。見張りの範囲のカードの絵が出そろうまで待つ |
+| art-list-sheet | 記事のある一覧で `#art-list-sort-btn`（並び順と絞り込み）を押す |
+| art-bulk-bar | 記事のある一覧で `#art-list-select`（選ぶ）を押す |
 | art-viewing | 記事の一覧で `#art-new` を押す |
 | art-edit | `#art-mode-edit` を押す |
 | art-drawer | `addBlock(page, 'shelf', 'first')`・`openArtSheet`（helpers/art-editor.js） |
@@ -121,6 +127,7 @@
 | 多数 | 本780冊・本棚12 | `tests/perf/fixtures/gen-scale.mjs` の `genScale({ shelves: 12, perShelf: 130 })` |
 | 長い名前 | 本5冊・本棚3つ（2段の入れ子）。本の題は全角120字、著者は10人、本棚名は全角40字、短文メモは全角300字。題の1つは空白の無い英数40字を含む | `tests/audit/app.js` が標準のデータから作る（本と本棚の ID は標準と同じ） |
 
+- 記事の見本（`tests/audit/app.js` の `sampleArticles`）：標準は8件（未公開・公開中・公開の後に変えた・中身が空・別の版の組・本ブロック・タグ2個）。多数は60件（5件に1件が公開中）。長い名前は標準と同じ並びで、題は全角80字、タグは全角20字×3個。記事のある一覧（`publish-list-filled`）とその上に開く画面で使う。記事0件の一覧（`publish-list`）は今までどおり見本を入れない。
 - 本が0冊のデータも持つ。初回の案内と空の本棚の画面だけで使う。
 - 開き方は、本と本棚の ID を直に書かず、データが渡す ID（`ctx.anchors`）を使う。どのデータでも同じ開き方で開けるようにするため。
 - 記事の題（全角80字）とユーザー名（入力欄の上限いっぱい）は、その入力がある画面の開き方で入れる。

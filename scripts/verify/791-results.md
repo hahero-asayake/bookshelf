@@ -78,3 +78,69 @@ PORT=8191 PLAYWRIGHT_BASE_URL=http://localhost:8191 AUDIT_RUNS=standard/light \
 
 - a・b：`-g "publish-list"`・`--timeout=25000`・AUDIT_RUNS なし（4組合せ）で6幅を流した → **240 passed (45.2s)**（10列×6幅×4組合せ。standard/light の6幅を含む）。列は publish-list-filled → art-list-sheet／art-bulk-bar、publish-list → art-viewing 以降の7列、publish-list → publish-settings。char-1440 の standard/light だけを先に流した時も 10 passed（ログ：`_vault-work/791/step2-a1440.log`・`step2-b.log`）。
 - c：`npm test` → Test Files 95 passed・Tests 1445 passed（`audit-screens-coverage.test.js` の5本を含む）。`npm run lint` → 12 本中 0 本失敗。
+
+## step3：全件を2回流した件数と新しい検出（2026-11-30 00:19〜00:25 JST）
+
+- 1回目：`PORT=8191 … AUDIT_FROM=test-results-audit/791-r1 npm run audit -- --workers=6` → 巡回は **816 passed・exit 0（158秒）**。結果は a11y exit 0・**buttons exit 1**・layout exit 0。ログは `_vault-work/791/step3-run1.log`。
+- 2回目：`AUDIT_FROM=test-results-audit/791-r2` → 816 passed・exit 0（124秒）。3検査の結論は1回目と同じ。ログは `step3-run2.log`。
+- **2回の「件数」「OK/違反」の行と「増えた／消えた」の全行を diff した → 同じだった**（揺れなし）。
+- 巡回の本数は、直す前が744本で、今回は816本（+72本＝新しい3画面の列）。
+
+### 件数の表
+
+| 検査 | 種類 | 上限 | 直す前（緑の run 46249335024） | 今回 |
+|---|---|---|---|---|
+| layout | clip | 70 | 64 | **70**（上限ちょうど） |
+| layout | overflow | 30 | 30 | 30 |
+| layout | pageX | 0 | 0 | 0 |
+| layout | overlap | 0 | 0 | 0 |
+| buttons | variants | 8 | 8 | **17（超過 +9）** |
+| a11y | axe | 6 | 6 | 6 |
+| a11y | button・link・image | 0・0・0 | 0・0・0 | 0・0・0 |
+| a11y | input | 2 | 2 | 2 |
+| a11y | inputPlaceholderOnly | 12 | 12 | 12 |
+| a11y | select | 2 | 2 | 2 |
+| a11y | other | 0 | 0 | 0 |
+
+（「直す前」の自前16 は input 2＋inputPlaceholderOnly 12＋select 2。）
+
+### 「増えた」の全行
+
+**新しい3画面の分**
+- buttons（10行）：
+  - `act:edit` の名前が9種類になった。publish-list-filled の格子のカード `#art-list > li.pp-row > button.pp-card-art` の名前が、記事ごとに「<題> を開く」で8種類（タグつきの記事・元の版・公開中の記事・公開後に変えた記事・別の版・未公開の記事・本の記事・無題の記事）。これまで1種類だけだった shelf-tree-menu `#tree-node-menu > button`「編集」が、同じ操作キー（`data-act="edit"`）の組に入った。
+  - `std:cancel` に「やめる」が増えた（art-bulk-bar の `#art-bulk-cancel`）。
+  - 幅はどれも全幅。ボタン名の検出は幅ごとに分けない。
+- layout clip（6行）：publish-list-filled の `#art-list > li.pp-row > button.pp-card-art > span.pp-row-title`。幅は char-390・768・820・1024・1440・1920（それぞれ standard・many・long の3データ）。
+- a11y：増えた行は無い。
+
+**それ以外の画面の分**
+- 増えた行は無い。
+- layout で「消えた」が6行ある：`clip|art-edit|#art-drawer-list > div.art-drawer-item > div.art-cover`・`… > div.art-drawer-item-title` × char-1024・1440・1920。findings/layout.json（基準を記録した時）にはこの6行があった。緑の run（64）でも既に無かった計算になる（70−6＝64）＝#791 より前から消えていたと見ている。#791 の変更は art-edit の列に触れていない。
+
+### 上限を超えた種類と扱いの案
+
+**buttons variants：17（上限8・+9）**
+
+1. `act:edit`（+8）：格子のカードの名前は、記事を見分けるために題を含む（`js/screens/article-editor.js` 1229-1231行）。検出器は `data-act` の値だけで組を作るので（`tests/audit/detectors/button-names.js` 21行）、題の数だけ「揺れ」に数えている。ツリーの「編集」（本棚を編集）と記事のカード（記事を開く）は、別の画面の別の操作が、局所の振り分けの鍵 `edit` を共有しているだけ。
+   - (ア) UI を直す：カードの名前を全部同じ「記事を開く」にする → 読み上げで記事を見分けられなくなる（a11y が悪くなる）。見た目は変わらないが、**採らない**。`data-act` の名前を変えても、題ごとに名前が違うのは残るので解けない。
+   - **(イ) 監査の作りを直す【推す】**：button-names の検出器を2つ直す。
+     - ①名前が、そのボタンの中の文字（＝記事の題）を含む時は、そこを「{中の文字}」に置き換えてから比べる（項目ごとの名前の型を1種類と数える）。
+     - ②`data-act` の操作キーに、いちばん近い id を持つ入れ物を付ける（`act:edit@art-list`・`act:edit@tree-node-menu`。data-act は画面の中の振り分けの鍵で、アプリ全体の操作の名前ではないため）。
+     - 見込みは act:edit 分が +8→0。UI と見た目は変わらない。直したら selftest（tests/audit/selftest）で、変異検査が引き続き揺れを捕まえることを確かめる。
+   - (ウ) 基準値を 8→16 に上げる → 本物の揺れも隠れるので推さない。
+2. `std:cancel`「やめる」（+1）：`#art-bulk-cancel` の文字「やめる」は、ui-standards §1 の公開記事モーダルの行で決まっている（「［やめる］は選ぶ状態だけやめ」・#785）。この操作は入力のキャンセルではなく、選ぶ状態から出るもの。
+   - (ア1) 文字を「キャンセル」にする → 見た目が変わる（文字と幅）。ui-standards とも食い違う。#791 では行わない。
+   - **(ア2) id を `#art-bulk-exit` に改める【推す】** → 見た目は変わらない。「選ぶ状態から出る」という意味に id を合わせる。触るのは index.html・js/screens/article-editor.js・css/bookshelf.css・tests/e2e/art-list-tools-779.spec.js の4ファイル（#784 と重なる3ファイルは、id の1行ずつ）。検出器は操作キーなし（未分類）として扱う。
+   - (ウ) 基準値を 8→9（理由＝ui-standards §1 で決まった文言）→ (ア2) が見た目を変えずに済むので次点。
+
+**layout clip：70（上限70・超過なし。ただし上限ちょうど）**
+- +6 の `span.pp-row-title` は、絵が出たカードで題を読み上げ専用に隠す作り（`css/bookshelf.css` 4883行 `.pp-card.pp-card-has-img .pp-row-title { width:1px; height:1px; clip: rect(0 0 0 0) … }`）。意図した表示。
+- 上限に収まったのは、art-edit の6行が消えていたから。その6行が戻ると 76 で超過する。
+- **(ウ) layout-allowlist.json に `{ kind: 'clip', selector: '.pp-card.pp-card-has-img .pp-row-title', reason: '絵の出たカードの題は読み上げ専用に隠す (css 4883行)' }` を足す【推す】**（②の承認が要る）。
+- (イ) 検出器で 1px・clip:rect の「読み上げ専用」の要素を一般に外す、でもよい（他の画面にも効く・作りが大きい）。
+
+**超過なし**：a11y の全種類・layout の overflow・pageX・overlap。
+
+### この step で書き換えていないもの
+baseline.json・layout-allowlist.json・findings/*.json は触っていない。
