@@ -179,3 +179,52 @@ describe('/top の札の書き手', () => {
         expect(res.headers.get('Content-Security-Policy')).toBeNull();
     });
 });
+
+// イシュー#814 step4: 共通の頭 (P05・cf-worker/hub-chrome.js)・表紙なしの札の面 (P07)・格子と表紙の箱 (P04)
+describe('/top の共通の頭と札の形 (#814)', () => {
+    it('頭にサービス名 (→ /top) と「自分の本棚を作る」(→ アプリ) が出る。頭の href は決めた2つだけ・説明の行は出さない', async () => {
+        addSite('b1', { tags: ['SF'], at: 2 });
+        const { res, html } = await top();
+        expect(res.status).toBe(200);
+        const head = html.match(/<header class="hub-head">[\s\S]*?<\/header>/);
+        expect(head).not.toBeNull();
+        expect(hrefs(head[0])).toEqual(['/top', 'https://asayake.org/bookshelf/']);
+        expect(head[0]).toContain('>AsayakeBookshelf</a>');
+        expect(head[0]).toContain('>自分の本棚を作る</a>');
+        expect(head[0]).not.toContain('hub-desc');
+        // 頭の後に本体の箱 (最大幅) があり、見出しはその中
+        expect(html).toMatch(/<\/header>\s*<main class="hub-main">\s*<h1>/);
+        expect(html).toContain('--hub-max: 1080px');
+        // 色の名前は今の値のまま
+        for (const v of ['--hub-bg: #f6f6f8', '--hub-surface: #fff', '--hub-fg: #1a1a1a', '--hub-line: #e3e3e6', '--hub-accent: #3d52ff']) expect(html).toContain(v);
+    });
+
+    it('格子は auto-fill・minmax(280px, 1fr)、表紙は 1200:630 の箱で切らない。表紙なしの札にも同じ面 (「表紙なし」)', async () => {
+        addSite('c1', { title: '表紙あり', at: 2 });
+        addSite('c2', { title: '表紙なし', at: 1 });
+        DB._db.prepare(`UPDATE sites SET cover_url = ? WHERE id = 'c1'`).run('https://bookshelf.asayake.org/alice/c1xxxxxxxx/og.png');
+        const { html } = await top();
+        expect(html).toContain('grid-template-columns: repeat(auto-fill, minmax(280px, 1fr))');
+        expect(html).toContain('aspect-ratio: 1200 / 630');
+        expect(html).not.toContain('max-height: 160px');
+        expect(html).toContain('<img class="cover" src="https://bookshelf.asayake.org/alice/c1xxxxxxxx/og.png" alt="" loading="lazy" width="1200" height="630">');
+        const cards = html.split('<li class="card">').slice(1);
+        expect(cards).toHaveLength(2);
+        expect(cards[0]).toContain('class="cover"');
+        expect(cards[0]).not.toContain('cover-none');
+        expect(cards[1]).toContain('<div class="cover-none" aria-hidden="true">表紙なし</div>');
+        expect(cardTitles(html)).toEqual(['表紙あり', '表紙なし']);
+        // 題と説明は2行で切る
+        expect(html).toMatch(/\.card h2 \{[^}]*-webkit-line-clamp: 2/);
+        expect(html).toMatch(/\.desc \{[^}]*-webkit-line-clamp: 2/);
+    });
+
+    it('記事の題に XSS の文字列があっても頭と札の形は崩れず、頭の href は増えない', async () => {
+        XSS.forEach((t, i) => addSite('x' + i, { title: t, at: i + 1 }));
+        const { html } = await top();
+        const head = html.match(/<header class="hub-head">[\s\S]*?<\/header>/)[0];
+        expect(hrefs(head)).toEqual(['/top', 'https://asayake.org/bookshelf/']);
+        expect(html).not.toContain('<script>alert(1)</script>');
+        expect(html.split('<li class="card">').length - 1).toBe(XSS.length);
+    });
+});
