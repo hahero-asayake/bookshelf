@@ -294,6 +294,16 @@ class _ArticleEditorMethods {
             e.preventDefault();
         }, true);
         on('art-save-retry', 'click', () => this._artFlushSave().then(() => this._artFlushRemoteNow()));
+        // イシュー#778: ぶつかった時の知らせ (閉じるまで消えない)
+        on('art-merge-close', 'click', () => this._artMergeHideNotice());
+        on('art-merge-open-orig', 'click', () => {
+            const el = document.getElementById('art-merge-notice');
+            const orig = el && el.dataset.origId;
+            this._artFlushSave().then(() => {
+                this._artMergeHideNotice();
+                if (orig && this.publishArticleStore.get(orig)) location.hash = '#/publish/' + orig;
+            });
+        });
         on('art-title', 'input', () => this._artOnTitleInput());
         on('art-preview', 'click', () => this._artPreview());
         // イシュー#268: 閲覧⇄編集トグル・＋シート・ブロックの⋯メニュー
@@ -593,6 +603,8 @@ class _ArticleEditorMethods {
                         ? '<span class="pp-status pp-status-stale">● 未公開の変更あり</span>'
                         : '<span class="pp-status pp-status-on">● 公開済み</span>')
                     : '<span class="pp-status pp-status-off">○ 未公開</span>';
+                // イシュー#778: 2台で同じ段落がぶつかって残した2つの記事 (元の記事・別の版) の印
+                const verBadge = a.mergeNote ? '<span class="pp-status pp-status-ver">別の版あり</span>' : '';
                 const bookCount = this._artCountBooks(a.blocks);
                 const tagsMeta = (a.tags || []).length ? ' ・ ' + a.tags.map(esc).join(', ') : '';
                 // data-act="republish" のセレクタ・クリックハンドラは変更なし(既存E2E互換)。
@@ -617,7 +629,7 @@ class _ArticleEditorMethods {
                   <div class="pp-row-main">
                     <span class="pp-row-title">${esc(a.title)}</span>
                     <div class="pp-row-status-line">
-                      ${badge}
+                      ${badge}${verBadge}
                       <span class="pp-row-meta">本 ${bookCount} 冊${tagsMeta}</span>
                     </div>
                     ${urlRow}
@@ -1484,6 +1496,14 @@ class _ArticleEditorMethods {
             };
         }
         const restoredFromDraft = this._artRestoreLocalDraftIfNewer(id);
+        // イシュー#778: 下書きが「どの中身の上に書いたか」(エディタが最後に store と揃えた編集項目)。保存はここからの変更分を当てる。
+        // 端末の下書きから戻した時は store の今の記事 (今までどおり下書きの変更を採る)
+        const storedNow = id && this.publishArticleStore ? this.publishArticleStore.get(id) : null;
+        this._artDraftBase = storedNow ? this._artEditFields(storedNow) : null;
+        this._artMergeHideNotice();
+        if (this.publishArticleStore && PublishArticleStore._mergeOn()) {
+            this.publishArticleStore.onMerge = (info) => this._artOnStoreMerge(info);
+        }
         // 見た目は一度決めればあまり触らないため、既存記事 (ブロック2個以上) を開いた時は畳んで始める。
         // 新規記事 (ブロック0〜1個) は開いて始める。畳み状態は保存しない UI 状態 (イシュー#230・②差し戻し)
         if (id && (this._artDraft.blocks || []).length >= 2) this._artCollapsed.add('look');
@@ -3166,6 +3186,116 @@ class _ArticleEditorMethods {
             long: '保存できませんでした。保存先への接続を確認してください。' };
     }
 
+    // イシュー#778: 2台で同じ記事がぶつかった時の知らせの文言はここ1か所で作る (step2 の頁でハヘロが承認した文)。
+    //   kind 'copy' (同じ段落がぶつかり、この端末の文を別の版として残した)・'auto' (自動でまとまった)
+    _artMergeText(kind, { title = '' } = {}) {
+        if (kind === 'copy') {
+            const head = '別の端末でも、同じ段落が直されていました';
+            const body = `この端末で書いた文は、別の記事「${title}」として残しました。いま開いているのはこちらです。`;
+            return { head, body, long: `${head}。${body}` };
+        }
+        return { head: '', body: '', long: '別の端末の直しも取り込みました' };
+    }
+
+    // イシュー#778: エディタが編集する項目の写し (下書きの base)
+    _artEditFields(a) {
+        const o = {};
+        for (const k of PublishArticleStore.EDIT_FIELDS) if (a && a[k] !== undefined) o[k] = JSON.parse(JSON.stringify(a[k]));
+        return o;
+    }
+
+    // イシュー#778: いま何かを入力中か (入力欄・キャンバスの中・全画面のブロック)。入力中は下書きを外から書き換えない
+    _artTyping() {
+        if (this._artInlineBlockId || this._artFsBlockId) return true;
+        const el = document.activeElement;
+        if (!el) return false;
+        const view = document.getElementById('art-edit-view');
+        if (!view || !view.contains(el)) return false;
+        return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'IFRAME' || !!el.isContentEditable;
+    }
+
+    // イシュー#778: 保存 (applyEdit) の後。store の記事が下書きと同じなら base を進める。相手の変更が入って違っていたら、
+    // 入力中でなければ下書きと base を store の中身へ揃え直して描き直す (入力中なら両方そのまま＝次の保存も同じ3方向で相手の文が残る)
+    _artAfterApplyEdit(stored) {
+        const cur = this._artEditFields(stored);
+        const mine = this._artEditFields(this._artDraft);
+        const M = globalThis.PublishArticleMerge;
+        if (M && M.same(cur, mine)) { this._artDraftBase = cur; return; }
+        this._artResyncFromStore();
+    }
+
+    _artResyncFromStore() {
+        if (!this._artEditingId || !this._artDraft || this._artTyping()) return false;
+        const a = this.publishArticleStore.get(this._artEditingId);
+        if (!a) return false;
+        const cur = this._artEditFields(a);
+        Object.assign(this._artDraft, JSON.parse(JSON.stringify(cur)));
+        this._artDraftBase = cur;
+        const t = document.getElementById('art-title'); if (t) t.value = this._artDraft.title || '';
+        this._artRenderTags();
+        this._artRenderBlocks();
+        this._artSaveDraftToLocalStorage();
+        return true;
+    }
+
+    // イシュー#778: store が合わせた (送信のぶつかり・読み直し) 知らせ。開いている記事に別の版ができたら、エディタは別の版
+    // (この端末の文の方) へ移る。画面の文は変えない・base は移る前のまま持ち越す (次の保存で相手のぶつからなかった直しが入る)
+    _artOnStoreMerge(info) {
+        if (!info) return;
+        const store = this.publishArticleStore;
+        const id = this._artEditingId;
+        const copy = id ? (info.copies || []).find((c) => c.from === id) : null;
+        if (copy) {
+            const ca = store.get(copy.to);
+            const oldId = id;
+            this._artEditingId = copy.to;
+            if (this._artDraft) {
+                this._artDraft.id = copy.to;
+                this._artDraft.slug = ca ? ca.slug : this._artDraft.slug;
+                this._artDraft.published = false;
+            }
+            // 端末の下書きの鍵を移す (旧 id を消し、新 id で書く。届く前にタブが落ちても #599 の作り直しで拾える)
+            try { localStorage.removeItem(this._artLocalDraftKey(oldId)); } catch (_) { /* no-op */ }
+            this._artSessionDraftIds().delete(oldId);
+            this._artNewUnsentIds().add(copy.to);
+            this._artSaveDraftToLocalStorage();
+            // URL は置き換え (履歴は積まない・← の行き先は変えない)
+            if (location.hash === '#/publish/' + oldId) {
+                try { history.replaceState(history.state, '', '#/publish/' + copy.to); } catch (_) { /* no-op */ }
+            }
+            const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = true;
+            this._artRefreshPublishBadge();
+            const text = this._artMergeText('copy', { title: ca ? ca.title : '' });
+            this._artMergeShowNotice(text, oldId);
+            if (!this._artEditorVisible()) toast(text.long, { type: 'warning' });
+        } else if ((info.copies || []).length) {
+            // 開いていない記事に別の版ができた (一覧の印で分かる・知らせは toast だけ)
+            const c = info.copies[0];
+            const ca = store.get(c.to);
+            toast(this._artMergeText('copy', { title: ca ? ca.title : '' }).long, { type: 'warning' });
+        } else if ((info.changedIds || []).length) {
+            if (id && info.changedIds.includes(id)) this._artResyncFromStore();
+            toast(this._artMergeText('auto').long);
+        }
+        const lv = document.getElementById('art-list-view');
+        if (lv && !lv.hidden) this._artRenderList();
+    }
+
+    // イシュー#778: 上部バーの下の知らせ (閉じるまで消えない・［元の記事を開く］［閉じる］)
+    _artMergeShowNotice(text, origId) {
+        const el = document.getElementById('art-merge-notice');
+        if (!el) return;
+        el.querySelector('.art-merge-notice-head').textContent = text.head;
+        el.querySelector('.art-merge-notice-body').textContent = text.body;
+        el.dataset.origId = origId;
+        el.hidden = false;
+    }
+
+    _artMergeHideNotice() {
+        const el = document.getElementById('art-merge-notice');
+        if (el) { el.hidden = true; delete el.dataset.origId; }
+    }
+
     // イシュー#776: 記事エディタ (上部バー) が今見えているか
     _artEditorVisible() {
         const view = document.getElementById('art-edit-view');
@@ -3501,7 +3631,15 @@ class _ArticleEditorMethods {
         };
         try {
             if (editingId && !pendingId) {
-                await this.publishArticleStore.update(editingId, patch, { persist: false });
+                const store = this.publishArticleStore;
+                if (typeof store.applyEdit === 'function' && PublishArticleStore._mergeOn()) {
+                    // イシュー#778 入口⑥: 下書きの変更分を store の今の記事へ3方向で当てる (合わせで入った相手の変更を
+                    // 古い下書きで上書きしない)。計算と反映は store の同期の口1つ (間に await を挟まない)
+                    const stored = store.applyEdit(editingId, this._artDraftBase, patch);
+                    if (this._artDraft === draft) this._artAfterApplyEdit(stored);
+                } else {
+                    await store.update(editingId, patch, { persist: false });
+                }
             } else {
                 // イシュー#468: _artPendingId(仮id)があればそのidのまま create する。URLの#/publish/<id>と
                 // ストアの実idが一致する(採番し直さない)。無ければ従来どおりストア側で新規発行する。

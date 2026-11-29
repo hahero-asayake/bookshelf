@@ -212,9 +212,11 @@ for (const [name, boot, entry, exit] of CASES) {
     });
 }
 
-test('#771 守ること: 本当に他の端末が変えた時は、今までどおり衝突の表示が出る', async ({ page }) => {
+// イシュー#778: 案C (artMerge) が on の時は、本当に他の端末が変えても止めずに合わせる (tests/unit/article-merge-store-778・step6 の E2E)。
+// ここは案C を切った形 (artMerge='0') で、#771 の「衝突の表示が出る」を守る
+test("#771 守ること: 本当に他の端末が変えた時は、今までどおり衝突の表示が出る（案C の切り替え artMerge='0'）", async ({ page }) => {
     test.setTimeout(90_000);
-    const { st, otherDeviceWrites } = await bootHub(page);
+    const { st, otherDeviceWrites } = await bootHub(page, { artMerge: '0' });
     await ENTRIES.book.open(page);
     await expect(page.locator('#art-edit-view')).toBeVisible();
     await page.waitForTimeout(1000);
@@ -231,7 +233,8 @@ test('#771 守ること: 本当に他の端末が変えた時は、今までど�
 // ---- 切り替え '0' の前の形 ----
 test("#771 ownWriteMatch='0': 前の形（応答が消えた後は「他の場所で更新されています」が出る）", async ({ page }) => {
     test.setTimeout(90_000);
-    const { st } = await bootHub(page, { ownWriteMatch: '0' });
+    // 案C (#778) が on だと、自分の書いた分は合わせで畳まれて表示が出ない＝#771 の前の形は案C も切って見る
+    const { st } = await bootHub(page, { ownWriteMatch: '0', artMerge: '0' });
     await ENTRIES.book.open(page);
     await expect(page.locator('#art-edit-view')).toBeVisible();
     await page.waitForTimeout(1000);

@@ -87,6 +87,9 @@ const ARTICLE_LEGACY_COLOR_MAP = {
 };
 
 class PublishArticleStore {
+    // エディタが編集する項目 (イシュー#778・applyEdit が3方向で当てる範囲)
+    static get EDIT_FIELDS() { return ['title', 'tags', 'blocks', 'theme', 'sourceShelfId', 'adTag']; }
+
     constructor(storage) {
         this.storage = storage;
         this._articles = null; // 未ロード (読込成功まで null。読込失敗時も null のまま = 空リストと区別する)
@@ -479,6 +482,14 @@ class PublishArticleStore {
         await this._ensure();
         const article = this.get(id);
         if (!article) throw new Error('記事が見つかりません: ' + id);
+        this._applyPatch(article, patch, id);
+        this._dirty = true;
+        if (persist) await this._persist();
+        return article;
+    }
+
+    // update() の中身 (項目を写す・updatedAt を進める)。await を挟まない (applyEdit と共通)
+    _applyPatch(article, patch, id) {
         if (patch.title !== undefined) article.title = patch.title;
         if (patch.tags !== undefined) article.tags = Array.isArray(patch.tags) ? patch.tags.slice() : article.tags;
         if (patch.blocks !== undefined) article.blocks = PublishArticleStore.normalizeBlocks(patch.blocks);
@@ -499,8 +510,35 @@ class PublishArticleStore {
         const RECORD_ONLY_KEYS = new Set(['lastBuiltAt', 'ogHash']);
         const touchesUserField = Object.keys(patch).some((k) => !RECORD_ONLY_KEYS.has(k));
         if (touchesUserField) article.updatedAt = Date.now();
+    }
+
+    // エディタの保存の口 (イシュー#778 入口⑥)。エディタの下書きの編集項目 patch を、エディタが最後に store と揃えた
+    // 中身 base から見た変更分として、store の今の記事へ3方向で当てる。store の記事が base のままなら今までどおり
+    // patch をそのまま置く。合わせ (送信・読み直し) で相手の変更が入っていたら、それを残したまま下書きの変更を足す
+    // ＝古い下書きで相手の文を上書きしない。計算と反映の間に await を挟まない (挟むとその間の合わせの上に古い計算を置く)。
+    // エディタの層のぶつかり (相手が変えた所を、揃え直す前にこの端末でも打った) は、この端末の文を採る。
+    // 切り替え artMerge が off・合わせの関数が無い・base が無い時は update() と同じ (丸ごと置く)。persist はしない
+    applyEdit(id, base, patch) {
+        if (!this._articles) throw new Error('記事データが未読込のため保存できません (読込に失敗している可能性があります)');
+        const article = this.get(id);
+        if (!article) throw new Error('記事が見つかりません: ' + id);
+        const M = globalThis.PublishArticleMerge;
+        let next = patch;
+        if (base && M && PublishArticleStore._mergeOn()) {
+            const pick = (a) => {
+                const o = {};
+                for (const k of PublishArticleStore.EDIT_FIELDS) if (a && a[k] !== undefined) o[k] = JSON.parse(JSON.stringify(a[k]));
+                return o;
+            };
+            const cur = pick(article);
+            const b = pick(base);
+            if (!M.same(b, cur)) {
+                const r = M.mergeArticle(b, pick(patch), cur);
+                next = r.conflicts.length ? M.applyLocal(r.article, r.conflicts) : r.article;
+            }
+        }
+        this._applyPatch(article, next, id);
         this._dirty = true;
-        if (persist) await this._persist();
         return article;
     }
 
@@ -509,6 +547,8 @@ class PublishArticleStore {
         const i = this._articles.findIndex(a => a.id === id);
         if (i < 0) return false;
         this._articles.splice(i, 1);
+        // 別の版の片方を消したら、残った方の印 (mergeNote) も消す (イシュー#778・一覧の「別の版あり」)
+        for (const a of this._articles) if (a && a.mergeNote && a.mergeNote.pair === id) delete a.mergeNote;
         await this._persist();
         return true;
     }

@@ -297,3 +297,51 @@ describe('#778 案C ハブ: 2台目が書いた後の保存が止まらず、両
         expect(store.hasUnsavedChanges()).toBe(false);
     });
 });
+
+describe('#778 入口⑥ エディタの保存の口 applyEdit（合わせた後にもう1文字打って保存しても相手の文が残る）', () => {
+    let adapter, store;
+    beforeEach(() => {
+        try { localStorage.clear(); } catch (_) { /* noop */ }
+        adapter = new GitHubAdapter({ owner: 'o', repo: 'r', token: 't' });
+        store = new PublishArticleStore(adapter);
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    const fields = (a) => JSON.parse(JSON.stringify({ title: a.title, tags: a.tags, blocks: a.blocks, theme: a.theme, sourceShelfId: a.sourceShelfId, adTag: a.adTag }));
+
+    it('送信の合わせで入った相手の段落を、古い下書き（base のまま）の保存で消さない', async () => {
+        const gh = fakeGitHub({ [ART]: text(BASE) });
+        await store.load();
+        const base = fields(store.get('a1'));                  // エディタを開いた時の写し
+        const draft = fields(store.get('a1'));
+        draft.blocks = blocks('一段落目（A）', '二段落目');
+        store.applyEdit('a1', base, draft);
+        otherWrites(gh, { articles: [art('一段落目', '二段落目（B）', { updatedAt: 5 })] });
+        await store.retryPersist();                            // 409 → 合わせ → 送り直し
+        expect(store.get('a1').blocks[0].markdown).toBe('一段落目（A）\n\n二段落目（B）');
+        // エディタは入力中で揃え直していない＝下書きも base も古いまま、もう1文字打って保存
+        draft.blocks = blocks('一段落目（A）。', '二段落目');
+        store.applyEdit('a1', base, draft);
+        await store.retryPersist();
+        expect(JSON.parse(gh.files.get(ART)).articles[0].blocks[0].markdown).toBe('一段落目（A）。\n\n二段落目（B）');
+    });
+
+    it("切り替え artMerge='0' では今までどおり下書きを丸ごと置く", async () => {
+        localStorage.setItem('bookshelf.flag.artMerge', '0');
+        fakeGitHub({ [ART]: text({ articles: [art('一段落目', '二段落目（B）')] }) });
+        await store.load();
+        const base = fields(art('一段落目', '二段落目'));
+        store.applyEdit('a1', base, { ...base, blocks: blocks('一段落目（A）', '二段落目') });
+        expect(store.get('a1').blocks[0].markdown).toBe('一段落目（A）\n\n二段落目');
+    });
+
+    it('片方の記事を消したら、残った方の印（mergeNote）も消える', async () => {
+        const gh = fakeGitHub({ [ART]: text(BASE) });
+        await store.load();
+        otherWrites(gh, { articles: [art('一段落目（B）', '二段落目', { updatedAt: 5 })] });
+        await store.update('a1', { blocks: blocks('一段落目（A）', '二段落目') });
+        const copyId = store.lastMerge.copies[0].to;
+        await store.remove(copyId);
+        expect(store.get('a1').mergeNote).toBeUndefined();
+    });
+});

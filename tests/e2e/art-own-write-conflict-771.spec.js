@@ -120,7 +120,11 @@ for (const [name, boot] of [['ハブ', bootHub], ['GitHub', bootGitHub]]) {
     test(`#771 ${name}: 切り替え ownWriteMatch='0' では前の形（「${CONFLICT}」が出る）`, async ({ page }) => {
         test.setTimeout(90_000);
         const { st } = await boot(page);
-        await page.evaluate(() => localStorage.setItem('bookshelf.flag.ownWriteMatch', '0')); // 起動の後に入れる (#770 の作法)
+        await page.evaluate(() => {
+            localStorage.setItem('bookshelf.flag.ownWriteMatch', '0'); // 起動の後に入れる (#770 の作法)
+            // 案C (#778) が on だと、自分の書いた分は合わせで畳まれて表示が出ない＝#771 の前の形は案C も切って見る
+            localStorage.setItem('bookshelf.flag.artMerge', '0');
+        });
         await openFromBookAndLoseResponse(page, st);
         await expect(page.locator('#art-save-status')).toContainText(CONFLICT, { timeout: 15000 });
     });
