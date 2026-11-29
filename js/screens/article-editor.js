@@ -2670,6 +2670,24 @@ class _ArticleEditorMethods {
         const tags = on ? (this._artDraft.tags || []).map(t => PublishOgpImage._oneLine(t)).filter(Boolean) : [];
         const L = PublishOgpImage.TAG_LIMITS;
         const isOver = on && PublishOgpImage.tagRoom(tags).over;
+        // 公開パネル (ハヘロ 2026-11-30): タグ1つにつき1行 (アイコン＋名前)。無ければ「タグなし」の1行
+        const list = document.getElementById('art-pub-tag-list');
+        if (list && on) {
+            list.replaceChildren(...(tags.length ? tags : [null]).map((t) => {
+                const li = document.createElement('li');
+                li.className = 'art-pub-tag-item' + (t == null ? ' is-empty' : '');
+                const ic = document.createElement('span');
+                ic.className = 'h-icon';
+                ic.dataset.icon = 'tag';
+                ic.dataset.iconSize = '16';
+                const nm = document.createElement('span');
+                nm.className = 'art-pub-tag-name';
+                nm.textContent = t == null ? 'タグなし' : t;
+                li.append(ic, nm);
+                return li;
+            }));
+            if (typeof window.applyIcons === 'function') window.applyIcons(list);
+        }
         for (const pre of ['art-tag-row', 'art-pub-tag-row']) {
             const wrap = document.getElementById(`${pre}-wrap`);
             if (!wrap) continue;

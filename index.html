@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026113002">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026113003">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1222,9 +1222,11 @@
                 <section class="art-pub-sec">
                     <h3>タグ</h3>
                     <!-- イシュー#784 案1: 題の下と同じ「タグ」の行。押すと公開パネルを閉じてタグを選ぶ画面を開き、［完了］で公開パネルへ戻る (切り替え artTagRow・'0' は下の入力欄) -->
-                    <div id="art-pub-tag-row-wrap" class="art-tag-row-wrap art-pub-tag-row-wrap" hidden>
-                        <button type="button" id="art-pub-tag-row" class="art-tag-row" aria-haspopup="dialog"><span class="h-icon" data-icon="tag" data-icon-size="16"></span><span class="art-tag-row-lbl">タグ</span><span id="art-pub-tag-row-val" class="art-tag-row-val"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></button>
-                        <p id="art-pub-tag-row-over" class="art-tag-row-over" hidden></p>
+                    <!-- ハヘロ (2026-11-30): タグは1つにつき1行 (アイコン＋名前・左端を縦にそろえる)。無ければ「タグなし」の1行。最後に「タグを編集」の1行 -->
+                    <div id="art-pub-tag-row-wrap" class="art-pub-tag-wrap" hidden>
+                        <ul id="art-pub-tag-list" class="art-pub-tag-list"></ul>
+                        <p id="art-pub-tag-row-over" class="art-tag-row-over art-pub-tag-over" hidden></p>
+                        <button type="button" id="art-pub-tag-row" class="art-pub-tag-edit" aria-haspopup="dialog"><span class="h-icon" data-icon="pencil" data-icon-size="16"></span><span>タグを編集</span></button>
                     </div>
                     <div class="art-tagbar art-pub-tags" id="art-pub-tagbar">
                         <ul id="art-tags" class="art-tags"></ul>
@@ -1638,7 +1640,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026113002"></script>
+    <script defer src="js/screens/article-editor.js?v=2026113003"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026112301"></script>

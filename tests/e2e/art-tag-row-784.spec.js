@@ -106,16 +106,40 @@ test('公開パネル→タグ→完了→公開パネル、タグの画面で�
     // 新しい形では入力欄を出さず、同じ「タグ」の行
     await expect(page.locator('#art-pub-tag-row')).toBeVisible();
     await expect(page.locator('#art-tag-input')).toBeHidden();
-    await expect(page.locator('#art-pub-tag-row-val')).toHaveText('タグを付ける');
+    // ハヘロ (2026-11-30): タグは1つにつき1行・無ければ「タグなし」の1行・最後に「タグを編集」
+    await expect(page.locator('#art-pub-tag-list .art-pub-tag-item')).toHaveText(['タグなし']);
+    await expect(page.locator('#art-pub-tag-row')).toHaveText('タグを編集');
     await page.click('#art-pub-tag-row');
     await expect(page.locator('#art-tag-sheet')).toBeVisible();
     await expect(page.locator('#art-publish-modal')).toBeHidden();
-    await page.locator('#art-tag-new').fill('旅');
-    await page.locator('#art-tag-new').press('Enter');
+    for (const t of ['旅', 'ミステリー小説の名作', '秋']) {
+        await page.locator('#art-tag-new').fill(t);
+        await page.locator('#art-tag-new').press('Enter');
+    }
     await page.click('#art-tag-sheet-done');
     await expect(page.locator('#art-tag-sheet')).toBeHidden();
     await expect(page.locator('#art-publish-modal')).toBeVisible();
-    await expect(page.locator('#art-pub-tag-row-val')).toHaveText('旅');
+    await expect(page.locator('#art-pub-tag-list .art-pub-tag-name')).toHaveText(['旅', 'ミステリー小説の名作', '秋']);
+    // 390px: 行の頭 (アイコン) と名前の左端が縦にそろい、ほかの節の中身 (公開先の見出し・中身) と同じ左端・横にはみ出さない
+    const geo = await page.evaluate(() => {
+        const r = (el) => el.getBoundingClientRect();
+        const items = [...document.querySelectorAll('#art-pub-tag-list .art-pub-tag-item')];
+        const edit = document.getElementById('art-pub-tag-row');
+        const tgt = document.getElementById('art-pub-target');
+        const body = document.querySelector('#art-publish-modal .art-pub-body');
+        return {
+            icons: items.map(li => r(li.querySelector('.h-icon')).left),
+            names: items.map(li => r(li.querySelector('.art-pub-tag-name')).left),
+            editIcon: r(edit.querySelector('.h-icon')).left, editName: r(edit.querySelector('span:last-child')).left,
+            rights: [...items, edit].map(el => r(el).right),
+            tgtLeft: r(tgt).left, bodyRight: r(body).right, sw: body.scrollWidth, cw: body.clientWidth, vw: innerWidth,
+        };
+    });
+    for (const x of [...geo.icons, geo.editIcon]) expect(Math.abs(x - geo.tgtLeft)).toBeLessThan(1);
+    for (const x of [...geo.names, geo.editName]) expect(Math.abs(x - geo.names[0])).toBeLessThan(1);
+    for (const x of geo.rights) expect(x).toBeLessThanOrEqual(geo.bodyRight + 0.5);
+    expect(geo.sw).toBeLessThanOrEqual(geo.cw);
+    console.log('[784 pub-tag geo]', JSON.stringify(geo));
     // 戻る: 公開パネルが閉じて書く画面 (一覧へは戻らない)
     await page.goBack();
     await expect(page.locator('#art-publish-modal')).toBeHidden();

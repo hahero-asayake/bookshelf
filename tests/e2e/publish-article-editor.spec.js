@@ -229,7 +229,7 @@ test.describe('記事エディタ: 作成→編集の基本経路', () => {
         await page.locator('#art-tag-new').press('Enter');
         await page.click('#art-tag-sheet-done');
         await expect(page.locator('#art-publish-modal')).toBeVisible();
-        await expect(page.locator('#art-pub-tag-row-val')).toHaveText('SF');
+        await expect(page.locator('#art-pub-tag-list .art-pub-tag-name')).toHaveText(['SF']);
         await page.click('#art-pub-close');
 
         // debounce (600ms) 経過を待って保存完了を確認
