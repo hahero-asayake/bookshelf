@@ -78,3 +78,14 @@
 
 1. スマホの幅（390・768・820）で、閉じたシートの中身が art-edit・art-fs の行として数えられている（12行・art-drawer の行と同じ部品）。理由は、検出器（`tests/audit/detectors/common.js` の visible）が画面の外かどうかを見ないこと。直すなら検出器の変更になり、ほかの画面の件数も動く＝別イシュー。art-fs は同じ作りの見込みで、まだ確かめていない。
 2. 行が「消えた」時、CI は緑のままで、上限の空きに気づけない（今回は 2026-11-23 から 11-29 まで気づかなかった）。`scripts/check-audit.mjs` は「前回の一覧との差」を出すだけで落とさない。
+
+## 8. CI（step3・step4）
+
+- push：`BOOKSHELF_ISSUE=793 git push origin 6d7cf0dd:main`（範囲 b92db212..6d7cf0dd の1件）。pre-push の lint は「12 本中 0 本失敗」。
+- run 46283067671（https://github.com/hahero-asayake/bookshelf/actions/runs/46283067671）：
+  - test (audit)：succeeded・8分20秒。注記は「94 件 (clip 64・overflow 30・pageX 0・overlap 0)」「9 件 (同じ操作で名前が違うボタン)」「0 件 (名前の無い画像)」「22 件 (名前の無い部品のうち画像以外 (axe 6・自前 16))」＝手元と同じ。
+  - test (char)：succeeded。
+  - test (webkit)：failed・11分0秒。166 passed・13 skipped・1 failed＝`tests/e2e/art-list-grid-785.spec.js:107`「② 絵が出る…開き直しても描き直さず」の118行目（`allWithImg(page).toBe(3)` が15秒待って 0）。
+    - #793 が原因ではないと判断した。#793 の変更は md の2つだけで、js・css・spec を触っていない。1つ前の run 46281890681（b92db212＝コードが同じ）では、webkit は succeeded（11分48秒）。だから #785 の spec の揺れと見ている。
+  - test (e2e)：step4 で12分待っても結論が出なかった（走行中・②が後から見る）。1つ前の run では 23分16秒かかって succeeded。
+- 手元：step3 の push の前の `npm test` で、1回目に `tests/unit/article-list-779.test.js` ⑧「600件は60件の約10倍の範囲」が落ちた（比 46.7 が上限の40を超えた・負荷の高い時）。流し直すと緑（このファイル3回・全件1回）。これも #793 とは関係が無い。
