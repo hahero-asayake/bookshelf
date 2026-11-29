@@ -19,7 +19,7 @@ class PublishOgpImage {
     // store (create・update・2台の合わせ) では弾かない＝上限を超えた今までの記事のタグを消さない。
     static get TAG_LIMITS() { return Object.freeze({ count: 5, each: 10, total: 30 }); }
     static get MAX_TAGS() { return PublishOgpImage.TAG_LIMITS.count; }
-    static get LAYOUT_VERSION() { return 1; }        // layout を変えたら上げる (入力ハッシュが変わり再生成される)
+    static get LAYOUT_VERSION() { return 2; }        // layout を変えたら上げる (入力ハッシュが変わり再生成される)
     // 端末ごとに入っている日本語フォントが違う。存在するものが先に当たり、無ければ sans-serif (ブラウザの字形フォールバック)。
     static get FONT_STACK() {
         return '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif';
@@ -37,31 +37,44 @@ class PublishOgpImage {
         const rawTags = ((article && article.tags) || []).map(t => PublishOgpImage._oneLine(t)).filter(Boolean);
 
         const padL = 96, padR = 80, textW = W - padL - padR;
-        const titleFont = `bold 60px ${stack}`;
+        // 題 (版2・イシュー#784): bold 68px・行送り 90・3 行まで。1 行に全角 15 字。
+        const titleFont = `bold 68px ${stack}`;
         const titleLines = PublishOgpImage._wrap(title, titleFont, textW, PublishOgpImage.MAX_TITLE_LINES, measure);
 
         const items = [];
         items.push({ kind: 'rect', x: 0, y: 0, w: W, h: H, fill: colors.bg });
         items.push({ kind: 'rect', x: 0, y: 0, w: 24, h: H, fill: colors.acc });
-        // タイトルブロックは「上端〜タグ行の手前」(y=72..360) の縦中央に置く (3 行は y=96 から・1 行は下寄りになり上が空きすぎない)
-        const titleTop = 72 + Math.round((288 - titleLines.lines.length * 80) / 2);
+        // タイトルブロックは「上端〜タグ行の手前」(y=72..360) の縦中央に置く (3 行は y=81・2 行 126・1 行 171)
+        const lineH = 90;
+        const titleTop = 72 + Math.round((288 - titleLines.lines.length * lineH) / 2);
         titleLines.lines.forEach((line, i) => {
-            items.push({ kind: 'text', text: line, x: padL, y: titleTop + i * 80, font: titleFont, fill: colors.txt });
+            items.push({ kind: 'text', text: line, x: padL, y: titleTop + i * lineH, font: titleFont, fill: colors.txt });
         });
 
-        // タグ (最大 5 個。1 行に収まらないものは落とす)
-        const tagFont = `24px ${stack}`;
-        const tags = [];
-        let x = padL;
-        for (const raw of rawTags.slice(0, PublishOgpImage.MAX_TAGS)) {
-            const label = Array.from(raw).length > 12 ? Array.from(raw).slice(0, 12).join('') + '…' : raw;
-            const w = Math.ceil(measure(label, tagFont)) + 40;
-            if (x + w > padL + textW) break;
-            items.push({ kind: 'pill', x, y: 380, w, h: 46, r: 23, stroke: colors.acc, lineWidth: 2 });
-            // タグ内の文字はピルの縦中央 (フォントの em 箱の中央＝グリフの形に依存しない) に置く
-            items.push({ kind: 'text', text: label, x: x + 20, y: 380 + 23, font: tagFont, fill: colors.txt, baseline: 'middle' });
-            tags.push(label);
-            x += w + 14;
+        // タグ (版2・イシュー#784): 上限 (TAG_LIMITS) の内で先頭から入る分 (tagFit) を「必ず 1 行」に並べる。
+        // 字の基準は 25px (全角 30 字・5 個で 1020px ≦ textW 1024)。枠の左右・間・高さは字の大きさに比例 (20/24・14/24・46/24)。
+        // 保険: 実際の幅 (measure) が textW を超えたら字を 1px ずつ下げ (下限 20px)、それでも入らなければ末尾から落とす。
+        const fitTags = PublishOgpImage.tagFit(rawTags).shown;
+        const geom = (px) => ({ padX: Math.round(px * 20 / 24), gap: Math.round(px * 14 / 24), h: Math.round(px * 46 / 24), font: `${px}px ${stack}` });
+        // 幅は切り上げ。ただし実フォントの測りの小数のずれ (全角 25px が 25.00009 等) で 1px 増えないよう 0.01 を引いてから切り上げる
+        const widths = (px, list) => { const g = geom(px); return list.map(l => Math.ceil(measure(l, g.font) - 0.01) + g.padX * 2); };
+        const rowW = (px, list) => { const g = geom(px); return widths(px, list).reduce((a, w) => a + w, 0) + g.gap * Math.max(0, list.length - 1); };
+        const TAG_PX = 25, TAG_PX_MIN = 20, TAG_CY = 403;
+        let tagPx = TAG_PX;
+        let tags = fitTags.slice();
+        while (tagPx > TAG_PX_MIN && tags.length && rowW(tagPx, tags) > textW) tagPx--;
+        while (tags.length && rowW(tagPx, tags) > textW) tags.pop();
+        {
+            const g = geom(tagPx);
+            const ws = widths(tagPx, tags);
+            const y = TAG_CY - g.h / 2;
+            let x = padL;
+            tags.forEach((label, i) => {
+                items.push({ kind: 'pill', x, y, w: ws[i], h: g.h, r: g.h / 2, stroke: colors.acc, lineWidth: 2 });
+                // タグ内の文字はピルの縦中央 (フォントの em 箱の中央＝グリフの形に依存しない) に置く
+                items.push({ kind: 'text', text: label, x: x + g.padX, y: TAG_CY, font: g.font, fill: colors.txt, baseline: 'middle' });
+                x += ws[i] + g.gap;
+            });
         }
 
         // フッター: 区切り線 (acc) + 発行者名 / サイト名 (sub)
@@ -71,8 +84,8 @@ class PublishOgpImage {
         items.push({ kind: 'text', text: siteName, x: padL + textW, y: 572, font: `26px ${stack}`, fill: colors.sub, align: 'right', baseline: 'alphabetic' });
 
         // 入力キー = 見た目を決める入力だけ (measure の結果は含めない＝端末が変わっても同じキー)
-        const inputKey = JSON.stringify([PublishOgpImage.LAYOUT_VERSION, title, rawTags.slice(0, PublishOgpImage.MAX_TAGS), publisher, siteName, colors.bg, colors.txt, colors.sub, colors.acc]);
-        return { version: PublishOgpImage.LAYOUT_VERSION, width: W, height: H, colors, items, title: titleLines, tags, inputKey };
+        const inputKey = JSON.stringify([PublishOgpImage.LAYOUT_VERSION, title, fitTags, publisher, siteName, colors.bg, colors.txt, colors.sub, colors.acc]);
+        return { version: PublishOgpImage.LAYOUT_VERSION, width: W, height: H, colors, items, title: titleLines, tags, tagPx, tagsDropped: fitTags.length - tags.length, inputKey };
     }
 
     // ---- タグの数え方 (純関数・イシュー#784。引数は書き換えない) ----

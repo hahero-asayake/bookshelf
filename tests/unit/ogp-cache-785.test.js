@@ -255,3 +255,69 @@ describe('generator.build の ogCache', () => {
         spy.mockRestore();
     });
 });
+
+// ---- 絵の版2 (イシュー#784 step2) と控えが合うか ----
+// 版1 の控えの鍵 = 版1 の入力キー (先頭が 1・タグは先頭5個) の hash。版2 では先頭が 2 になる＝鍵が変わり、1回ずつ作り直る。
+describe('絵の版2 と控え (#784)', () => {
+    const v1Hash = (a, opts) => {
+        const plan = PublishOgpImage.layout(a, a.theme, opts);
+        const key = JSON.parse(plan.inputKey);
+        key[0] = 1; key[2] = (a.tags || []).slice(0, 5);
+        return PublishOgpImage.hash({ inputKey: JSON.stringify(key) });
+    };
+    const png = () => { const b = new Uint8Array(64); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); b[30] = 99; return b; };
+
+    it('(a) 控えの鍵は PublishOgpImage.hash の値 (版2 の入力キー)', async () => {
+        const image = countingImage();
+        const cache = new PublishOgpCache({ indexedDB: fakeIDB(), image });
+        const a = art({ tags: ['漫画', '小説', 'エッセイ', 'SF', '児童書', '六個目'] });
+        const r = await cache.ensure(a, a.theme, OPTS);
+        const plan = PublishOgpImage.layout(a, a.theme, OPTS);
+        expect(JSON.parse(plan.inputKey)[0]).toBe(2);
+        expect(r.hash).toBe(PublishOgpImage.hash(plan));
+        expect((await cache.get('a1')).hash).toBe(r.hash);
+        // 上限を超えた後ろのタグを変えても控えは使われる (描き直さない)
+        const b = { ...a, tags: ['漫画', '小説', 'エッセイ', 'SF', '児童書', '別の六個目'] };
+        expect((await cache.ensure(b, b.theme, OPTS)).made).toBe(false);
+        expect(image.render).toHaveBeenCalledTimes(1);
+    });
+
+    it('(b) 版1 の控えがある端末で開くと作り直されて控えが差し替わる', async () => {
+        const image = countingImage();
+        const cache = new PublishOgpCache({ indexedDB: fakeIDB(), image });
+        const a = art();
+        const old = v1Hash(a, OPTS);
+        await cache.put('a1', old, png());
+        const r = await cache.ensure(a, a.theme, OPTS);
+        expect(r.made).toBe(true);
+        expect(image.render).toHaveBeenCalledTimes(1);
+        expect(r.hash).not.toBe(old);
+        const rec = await cache.get('a1');
+        expect(rec.hash).toBe(r.hash);
+        // 2回目は描かない
+        expect((await cache.ensure(a, a.theme, OPTS)).made).toBe(false);
+    });
+
+    it('(c) 公開の時は控えの PNG (版2) が og.png になり、ogHash は版1 の値から新しい値になる', async () => {
+        const image = countingImage();
+        const cache = new PublishOgpCache({ indexedDB: fakeIDB(), image });
+        const a0 = pubArt();
+        const g = PublishArticleGenerator.ogpArgs(a0, state().privateSettings);
+        const old = v1Hash({ ...g.article, theme: g.theme }, g.opts);
+        await cache.put('a1', old, png());                          // 版1 の控え
+        const a = pubArt({ ogHash: old });                          // 前回の公開 (版1) の ogHash
+        const r = await gen().build([a], { siteBaseUrl: BASE, ogImage: true, ogCache: cache });
+        const og = r.files.find(f => f.path === 'pubid00001/og.png');
+        const now = await cache.get('a1');
+        expect(image.render).toHaveBeenCalledTimes(1);
+        expect(og.ogUnchanged).toBeFalsy();
+        expect(og.ogHash).not.toBe(old);
+        expect(og.ogHash).toBe(now.hash);
+        expect(og.ogHash).toBe(PublishOgpImage.hash(PublishOgpImage.layout(g.article, g.theme, g.opts)));
+        expect(r.articles[0].ogHash).toBe(og.ogHash);
+        const again = await cache.ensure(g.article, g.theme, g.opts);   // 控えから読む (描かない)
+        expect(again.made).toBe(false);
+        expect(og.content).toBe(PublishOgpImage._toBase64(again.bytes));
+        expect(og.content).not.toBe(PublishOgpImage._toBase64(png()));
+    });
+});

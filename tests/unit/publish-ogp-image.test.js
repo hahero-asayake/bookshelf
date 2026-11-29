@@ -59,32 +59,33 @@ describe('layout: 2色構成・最小要素・型に依存しない', () => {
         expect(short.title.lines).toEqual(['短いタイトル']);
         expect(short.title.truncated).toBe(false);
         // 描画指示のタイトル行数も 3 行まで
-        const titleTexts = plan.items.filter(i => i.kind === 'text' && i.font.startsWith('bold 60px'));
+        const titleTexts = plan.items.filter(i => i.kind === 'text' && i.font.startsWith('bold 68px'));
         expect(titleTexts.length).toBe(3);
     });
 
-    it('タグは最大 5 個 (超過は落とす)・空タイトルは「（無題）」', () => {
+    it('タグは最大 5 個 (TAG_LIMITS.count・超過は落とす)・空タイトルは「（無題）」', () => {
         const plan = PublishOgpImage.layout(article({ tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }), { color: 'aqua-white' });
         expect(plan.tags).toEqual(['a', 'b', 'c', 'd', 'e']);
         expect(PublishOgpImage.layout(article({ title: '  ' }), { color: 'aqua-white' }).title.lines).toEqual(['（無題）']);
     });
 
-    it('整列 (座標): 左揃え線は x=96・右揃えは x=1120・タグは同じ y/h で間隔 14・タグ文字はピル縦中央・フッターは同じ基線', () => {
+    it('整列 (座標): 左揃え線は x=96・右揃えは x=1120・タグは同じ y/h で間隔 15 (25px)・タグ文字はピル縦中央・フッターは同じ基線', () => {
         const plan = PublishOgpImage.layout(article({ title: '整列を座標で確かめる', tags: ['エッセイ', '漫画', 'kindle'] }), { color: 'aqua-white' }, { publisher: 'hahero' });
         const texts = plan.items.filter(i => i.kind === 'text');
         const pills = plan.items.filter(i => i.kind === 'pill');
         // 左揃え: タイトル行・最初のタグ・区切り線・発行者名がすべて x=96 (グリフの左端は字形ごとに数 px ずれるが、揃え線は 1 本)
-        for (const t of texts.filter(t => t.font.startsWith('bold 60px'))) expect(t.x).toBe(96);
+        for (const t of texts.filter(t => t.font.startsWith('bold 68px'))) expect(t.x).toBe(96);
         expect(pills[0].x).toBe(96);
         expect(plan.items.some(i => i.kind === 'rect' && i.x === 96 && i.w === 1024 && i.h === 2)).toBe(true);
         expect(texts.find(t => t.text === 'hahero の本棚').x).toBe(96);
         // 右揃え: サイト名の右端 = 区切り線の右端 = 1120
         expect(texts.find(t => t.align === 'right').x).toBe(96 + 1024);
-        // タグ: 同じ y/h・間隔 14・文字は中央 (baseline=middle・y=ピル中心)
-        expect(new Set(pills.map(p => `${p.y}/${p.h}`)).size).toBe(1);
-        pills.forEach((p, i) => { if (i) expect(p.x - (pills[i - 1].x + pills[i - 1].w)).toBe(14); });
-        const tagTexts = texts.filter(t => t.font.startsWith('24px'));
-        tagTexts.forEach((t, i) => { expect(t.baseline).toBe('middle'); expect(t.y).toBe(pills[i].y + pills[i].h / 2); expect(t.x).toBe(pills[i].x + 20); });
+        // タグ: 同じ y/h (25px で y=379・h=48)・間隔 15・文字は中央 (baseline=middle・y=ピル中心)・枠の左右 21
+        expect(new Set(pills.map(p => `${p.y}/${p.h}`))).toEqual(new Set(['379/48']));
+        pills.forEach((p, i) => { if (i) expect(p.x - (pills[i - 1].x + pills[i - 1].w)).toBe(15); });
+        const tagTexts = texts.filter(t => t.font.startsWith('25px'));
+        expect(tagTexts).toHaveLength(3);
+        tagTexts.forEach((t, i) => { expect(t.baseline).toBe('middle'); expect(t.y).toBe(pills[i].y + pills[i].h / 2); expect(t.x).toBe(pills[i].x + 21); });
         // フッター: 大きさの違う 2 つの文字が同じ基線
         const foot = texts.filter(t => t.baseline === 'alphabetic');
         expect(foot).toHaveLength(2);
@@ -146,12 +147,13 @@ describe('タイトルの折り返し: 最小限の日本語禁則処理 (a 行�
     });
 
     it('(c) 「ベスト50冊と、」が「50/冊」に割れない (レビューで指摘された実例)', () => {
-        const LONG = '2026年に読み返したい、人生を変えた小説・エッセイ・漫画のベスト50冊と、その選び方のすべて〜初心者から上級者まで、迷ったらここから始めたい保存版の読書リスト〜';
+        // 版2 (bold 68px・1 行 1024px): 全角 13 字 (884) + 「50」(0.56em×2≒76) = 960 で、「冊」(68) が入らない位置
+        const LONG = 'わたしを変えた漫画のベスト50冊と、その選び方のすべて〜初心者から上級者まで、迷ったらここから始めたい保存版の読書リスト〜';
         const plan = PublishOgpImage.layout(article({ title: LONG }), { color: 'gold-white' });
         const L = plan.title.lines;
         expect(L).toHaveLength(3);
-        expect(L[1].endsWith('ベスト')).toBe(true);
-        expect(L[2].startsWith('50冊と、')).toBe(true);
+        expect(L[0]).toBe('わたしを変えた漫画のベスト');
+        expect(L[1].startsWith('50冊と、')).toBe(true);
         for (let i = 0; i < L.length - 1; i++) expect(/[0-9]$/.test(L[i]) && /^[冊年巻位]/.test(L[i + 1])).toBe(false);
         expect(plan.title.truncated).toBe(true);
     });
