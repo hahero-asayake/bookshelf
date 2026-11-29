@@ -144,3 +144,25 @@ PORT=8191 PLAYWRIGHT_BASE_URL=http://localhost:8191 AUDIT_RUNS=standard/light \
 
 ### この step で書き換えていないもの
 baseline.json・layout-allowlist.json・findings/*.json は触っていない。
+
+## step4（②の判定に沿った片付け・commit bc8b51c0）
+
+- A：検出器 `tests/audit/detectors/button-names.js` で、名前がボタンの中の文字を含む時は「{中の文字}」に置き換えてから比べるようにした（名前＝中の文字そのものの時は置き換えない＝変異検査 button の「変異検査のとじる」はそのまま数える）。残った差は act:edit の「{中の文字} を開く」（格子のカード）と「編集」（ツリー）の1件。カードの `data-act="edit"` は E2E の6本以上が使うため article-editor.js の中だけでは改められない＝基準値 buttons.variants を 8→9（②の判定どおり）。
+  - 置き換えで既存の名前の書き方が変わった（種類の数は同じ）：std:back「記事の一覧へ戻る」→「{中の文字}へ戻る」・「← 設定」→「← {中の文字}」、std:close「← ホーム」→「← {中の文字}」。
+- B：`#art-bulk-cancel` → `#art-bulk-exit`（index.html 937行・article-editor.js 232行・css 4836行・art-list-tools-779.spec.js 294/442/457行）。?v= は css・article-editor.js とも 2026113001。
+- C：layout-allowlist.json に `.pp-card.pp-card-has-img .pp-row-title` を足した。
+- findings/*.json は `--baseline=/tmp/791-throwaway-baseline-<検査>.json` で記録し直した（buttons・layout が変わり、a11y は変化なし）。
+
+| 種類 | 上限（前→後） | 件数（step3→step4） |
+|---|---|---|
+| variants | 8→9 | 17→9 |
+| clip | 70 | 70→64 |
+| overflow | 30 | 30→30 |
+| a11y（axe 6・input 2・inputPlaceholderOnly 12・select 2・ほか0） | 変えず | 変わらず |
+
+### 検査
+- `npm run audit -- --workers=6`（PORT=8191）：816 passed・exit 0。a11y／buttons（variants 9/9）／layout（clip 64/70）とも「OK: 上限以内」。前回の一覧との差なし。
+- 変異検査 `AUDIT_PLANT=aria,button,clip`：a11y exit 1（axe 8・button 2）・buttons exit 1（variants 10）・**layout exit 0（clip 70/70）＝通らない**。clip の上限 70 に、#791 より前から6件分の余り（art-edit の6行が消えている・緑の run も 64）があり、植えた6件がちょうど余りに収まった。origin/main でも clip は 64/70 なので、同じく捕まらない見込み（手元では流していない・#791 由来ではない）。直すには clip の上限を 70→64 に下げる（締める方向）。基準値を動かすのは②の承認が要るので、②へ返す。
+- `npm run lint`：12 本中 0 本失敗。`npm test`：95 files・1445 passed。
+- E2E（chromium）：art-list-tools-779・art-list-grid-785・publish-article-editor で 140 passed。
+- visual「記事の一覧」：手元で 5 failed／1 passed（1514〜1629 px・ratio 0.01）。同じ操作を origin/main の一時 worktree で流しても同じ 5 failed で、撮れた actual.png は5幅とも **#791 と origin/main でバイト単位で同じ**＝#791 の変更で見た目は変わっていない。差は手元の環境（基準画像は公式コンテナで撮る・#728）のもの。
