@@ -4796,6 +4796,12 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
     .pp-list-btn { gap: 0.15rem; padding-left: 0.15rem; padding-right: 0.15rem; font-size: 0.78rem; }
     .pp-list-btn .h-icon svg { width: 14px; height: 14px; }
 }
+/* イシュー#789: 390px では字の形 (端末・字体) で「絞り込み」が切れる事があった (4等分の幅がぎりぎり)＝400px 以下はアイコンを隠して字だけ。字の大きさと高さは変えない
+   (display:none だと webkit でボタンが 2px 低くなる＝箱の高さは残し、幅と間だけ 0 にする) */
+@media (max-width: 400px) {
+    .pp-list-btn { gap: 0; }
+    .pp-list-btn > .h-icon { width: 0; min-width: 0; overflow: hidden; visibility: hidden; }
+}
 .pp-list-btn.is-active { border-color: var(--accent); background: var(--accent-bg); color: var(--accent-text); font-weight: 700; }
 .pp-list-meta { display: flex; justify-content: space-between; gap: 0.5rem; margin: 0; font-size: 0.8rem; color: var(--fg2); }
 .pp-list-meta [hidden] { display: none; }

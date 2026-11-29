@@ -90,4 +90,5 @@ webkit は `BACKNAV_WEBKIT=1 npx playwright test --project=webkit` で 27 passed
 - E2E の `mockRunPublishExport`（helpers/app-misc.js）に任意の `failOn`（n回目の書き出しだけ失敗）を足した。既定の動きは変えていない。
 - #789：webkit の art-list-grid-785「② 絵が出る」は、7本を同時に流す重い時だけ赤になる（絵が出るのを待つ15秒の poll が切れる・単独の --repeat-each=2 は緑）＝揺れ。今は直さない（CI にも test (webkit) のジョブがあり、gate-webkit で art-list の2本が流れる＝CI で赤を見たら単独で流し直して揺れか分ける）。
 - #789：push 後の CI（run 46272095455）の test (webkit) で、art-list-grid-785 ⑩（390px の4つのボタンの字が切れない）が「絞り込み」の切れで赤になった（手元の webkit は緑）。CI の webkit のジョブに fonts-noto-cjk が入らず CJK の字幅が手元・実機と違った疑い＝ci.yml の webkit のジョブにも audit のジョブと同じ手順で fonts-noto-cjk を入れた。
+- #789：前の run では test (e2e)（chromium）の ⑩ も同じ「絞り込み」で赤だった＝フォントをジョブごとに足すのはやめ、css で余裕を作った：幅400px以下は4つのボタンのアイコンを隠して字だけ（箱の高さは残し、幅と間を0にする＝display:none だと webkit で 2px 低くなった）。390px の実測（ボタンの内側 69.9px）：アイコンありで Noto Sans CJK JP を名指しすると「絞り込み」50px が切れた（CI と同じ形）→ 直した後は 既定・Noto・Takao Pゴシックの3つとも chromium・webkit で切れない（「絞り込み」44〜50px・高さは 既定/Takao 28.8px・Noto 32.8px でアイコンありと同じ）。
 - #789：画像比較「記事の一覧」の char-1024・1440・1920 の3枚を、PC の全画面の一覧（39d6440a）に合わせて撮り直した。
