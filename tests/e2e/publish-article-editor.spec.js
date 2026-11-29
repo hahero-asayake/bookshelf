@@ -1054,6 +1054,8 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     });
 
     test('公開中記事の一括更新: 1件だけならその記事URL、複数件ならサイトのトップ+件数を案内する (イシュー#152)', async ({ page }) => {
+        // イシュー#795: 新しい形では［一括更新］を出さない＝前の形 (切り替え artBulkAll='0') で動く保証として残す
+        await page.addInitScript(() => localStorage.setItem('bookshelf.flag.artBulkAll', '0'));
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
 
@@ -1121,6 +1123,8 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     // (CI実機 0667131で再現)。/publishの応答をわざと遅らせて同じ窓を作り、上の
     // 本体テストの読み方(文言で絞り込んで待つ)がこの窓でも正しく動くことを固定する。
     test('公開中記事の一括更新: hubの応答が遅れても直前のtoastを取り違えない (イシュー#515回帰)', async ({ page }) => {
+        // イシュー#795: 新しい形では［一括更新］を出さない＝前の形 (切り替え artBulkAll='0') で動く保証として残す
+        await page.addInitScript(() => localStorage.setItem('bookshelf.flag.artBulkAll', '0'));
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
 

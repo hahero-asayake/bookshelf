@@ -233,7 +233,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
     const pick = async (page, ids) => { for (const id of ids) await cardOf(page, id).locator('.pp-card-art').click(); };
     const bulkCount = (page) => page.locator('#art-bulk-count');
 
-    test('⑦a 公開中も選べる (削除・公開は未公開だけに効く)。検索で絞っても選んだ数は残る。Esc・戻る・［やめる］は選ぶ状態だけやめる', async ({ page }) => {
+    test('⑦a 公開中も選べる (削除は未公開だけに効く・#795 公開は公開中にも効く)。検索で絞っても選んだ数は残る。Esc・戻る・上の［選ぶ］は選ぶ状態だけやめる', async ({ page }) => {
         await boot(page, { articles: few() });
         const sel = page.locator('#art-list-select');
         await expect(sel).toHaveAttribute('aria-pressed', 'false');
@@ -249,7 +249,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await cardOf(page, 'a05').locator('.pp-card-art').click();
         await expect(bulkCount(page)).toHaveText('1本を選択中');
         await expect(page.locator('#art-bulk-delete')).toBeDisabled();
-        await expect(page.locator('#art-bulk-publish')).toBeDisabled();
+        await expect(page.locator('#art-bulk-publish')).toBeEnabled(); // #795: 公開中の再公開も［公開］で行う
         await expect(page.locator('#art-bulk-unpublish')).toBeEnabled();
         // イシュー#789: 説明の1行は未公開と公開中が混ざった時だけ出す (公開中だけ→出さない／混ざる→出す／片方を外す→出さない)
         const note = page.locator('#art-bulk-note');
@@ -289,9 +289,10 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await page.goBack();
         await expect(page.locator('#art-bulk-bar')).toBeHidden();
         await expect(page.locator('#publish-pages-modal')).toBeVisible();
-        // ［やめる］
+        // #795: 帯に［×やめる］は無い＝上の［選ぶ］をもう一度押してやめる
         await sel.click();
-        await page.click('#art-bulk-exit');
+        await expect(page.locator('#art-bulk-exit')).toBeHidden();
+        await sel.click();
         await expect(page.locator('#art-bulk-bar')).toBeHidden();
         await expect(sel).toHaveAttribute('aria-pressed', 'false');
         // 一覧は戻る1回で閉じる (今の決裁を変えない)
@@ -368,21 +369,25 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await mockRunPublishExport(page, { ok: true, result: { siteUrl: 'https://example.invalid/', errors: [], articles: [] } }, { failOn });
     };
 
-    test('⑦f 2件まとめて公開：確認は1回・公開中の物は対象外と書く・2件とも公開中になり選ぶ状態をやめる', async ({ page }) => {
+    test('⑦f 3件まとめて公開：確認は1回・内訳 (未公開2本・公開中1本) を書く・2件とも公開中になり選ぶ状態をやめる (#795)', async ({ page }) => {
         await boot(page, { articles: few() });
         await stubExport(page);
         await page.click('#art-list-select');
         await pick(page, ['a01', 'a02', 'a05']);
         await page.click('#art-bulk-publish');
         const dlg = page.locator('.cfm-overlay');
-        await expect(dlg).toContainText('2本の記事を公開します。（公開中の1本はそのままです）');
+        await expect(dlg).toContainText('選んだ3本を公開します。');
+        await expect(dlg).toContainText('未公開 2本を公開');
+        await expect(dlg).toContainText('公開中 1本を再公開');
+        await expect(dlg).not.toContainText('変更あり');
         await expect(dlg).toContainText('・記事01');
+        // この stub は lastBuiltAt を書かない＝公開中の a05 は反映もれ扱いになる。未公開の2件の結果だけ見る
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '2本の記事を公開しました。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '公開中の1本を反映できませんでした。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(true);
-        expect(await page.evaluate(() => window.publishExports)).toBe(2); // 1件ずつ出す
-        await expect(page.locator('#art-bulk-bar')).toBeHidden();
+        expect(await page.evaluate(() => window.publishExports)).toBe(2); // 1件ずつ出す (公開中の分の足しは無い)
+        await expect(bulkCount(page)).toHaveText('1本を選択中'); // 反映できなかった a05 だけ残る
     });
 
     test('⑦g まとめて公開の途中で失敗したら、そこで止めて「N件中M件」と出し、残りは選んだまま', async ({ page }) => {
@@ -439,7 +444,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         expect(bar.r).toBeLessThanOrEqual(390.5);
         expect(bar.b).toBeLessThanOrEqual(page.viewportSize().height + 0.5); // 送っていない時も画面の下に見えている
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-        for (const id of ['#art-bulk-count', '#art-bulk-delete', '#art-bulk-exit']) { const b = await box(id); expect(b.l).toBeGreaterThanOrEqual(bar.l); expect(b.r).toBeLessThanOrEqual(bar.r + 0.5); }
+        for (const id of ['#art-bulk-count', '#art-bulk-all', '#art-bulk-delete']) { const b = await box(id); expect(b.l).toBeGreaterThanOrEqual(bar.l); expect(b.r).toBeLessThanOrEqual(bar.r + 0.5); }
         // 下まで送る (送る箱＝一覧の親の中で overflow が auto/scroll の物)
         await page.evaluate(() => {
             let el = document.getElementById('art-list');
@@ -454,7 +459,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await page.click('#art-list-select');
         const note = page.locator('#art-bulk-note');
         const box = (sel) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; });
-        const btns = ['#art-bulk-publish', '#art-bulk-unpublish', '#art-bulk-delete', '#art-bulk-exit'];
+        const btns = ['#art-bulk-publish', '#art-bulk-unpublish', '#art-bulk-delete']; // #795: ［×やめる］は無い
         // (a) 未公開だけ＝説明なし・4つのボタンは1段・件数はボタンより上
         await pick(page, ['a01']);
         await expect(bulkCount(page)).toHaveText('1本を選択中');
