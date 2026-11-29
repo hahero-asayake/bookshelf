@@ -4757,6 +4757,23 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pub-profile-link-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
 .pub-profile-link-del { flex: none; }
 #pub-profile-link-add { align-self: flex-start; margin-top: 0.5rem; min-height: 44px; }
+/* イシュー#814: アイコンの行 (見本の丸＋画像を選ぶ＋外す)。見本とボタンは縦の中心を揃える・ボタンは 44px */
+.pub-avatar { display: flex; flex-direction: column; margin-top: 0.5rem; }
+.pub-avatar[hidden] { display: none; }
+.pub-avatar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pub-avatar-row .btn { min-height: 44px; }
+.pub-avatar-row .btn[hidden] { display: none; }
+.pub-avatar-preview { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; color: #fff; background: var(--line); }
+.pub-avatar-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pub-avatar-preview.pp-c0 { background: #3d52ff; }
+.pub-avatar-preview.pp-c1 { background: #c23a3a; }
+.pub-avatar-preview.pp-c2 { background: #2e7d4f; }
+.pub-avatar-preview.pp-c3 { background: #a06800; }
+.pub-avatar-preview.pp-c4 { background: #7a3db8; }
+.pub-avatar-preview.pp-c5 { background: #2a6f8f; }
+.pub-avatar-msg.is-bad { color: var(--danger, #c23a3a); }
+.pub-profile-open { align-self: flex-start; margin-top: 0.5rem; min-height: 44px; display: inline-flex; align-items: center; color: var(--accent); }
+.pub-profile-open[hidden] { display: none; }
 /* hidden 属性を尊重 (.btn-small の重複定義の display:flex が UA の [hidden] を上書きしてしまう罠。ui-standards §2-2。
    通知本体は表示のままボタンだけ隠す状態がある = 親の .pp-free-notice[hidden] では救えない) */
 #art-store-notice-btn[hidden] { display: none; }

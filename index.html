@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026113010">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026113011">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1125,6 +1125,19 @@
                     <h3 class="pub-profile-hd" id="pub-profile-hd"><span class="h-icon" data-icon="user" data-icon-size="14"></span>プロフィール</h3>
                     <small class="publish-config-hint">自分の本棚トップの頭に出ます。次に公開すると反映されます。</small>
                     <p class="pub-profile-pending" id="pub-profile-pending" role="status" hidden>まだ公開に反映していません</p>
+                    <!-- イシュー#814: アイコンの画像。選ぶと端末で中央を正方形に切り 256×256 の PNG にして private/publish/avatar.json へ。
+                         切り替え bookshelf.flag.pubAvatar='0' で行を出さない。 -->
+                    <div class="pub-avatar" id="pub-avatar" hidden>
+                        <span class="form-label" id="pub-avatar-hd">アイコン</span>
+                        <div class="pub-avatar-row" aria-labelledby="pub-avatar-hd">
+                            <span class="pub-avatar-preview" id="pub-avatar-preview" aria-hidden="true"></span>
+                            <button type="button" class="btn btn-secondary" id="pub-avatar-pick">画像を選ぶ</button>
+                            <button type="button" class="btn btn-secondary" id="pub-avatar-del" hidden>外す</button>
+                            <input type="file" id="pub-avatar-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                        </div>
+                        <small class="publish-config-hint">正方形に切り、小さくして保存します</small>
+                        <small class="publish-config-hint pub-avatar-msg" id="pub-avatar-msg" role="status"></small>
+                    </div>
                     <label class="form-label" for="pub-profile-bio">自己紹介</label>
                     <textarea id="pub-profile-bio" rows="4" maxlength="160" placeholder="例: 読んだ本の記録を置いています。"></textarea>
                     <small class="publish-config-hint pub-profile-bio-count" id="pub-profile-bio-count" aria-live="polite"></small>
@@ -1137,6 +1150,7 @@
                     <small class="publish-config-hint pub-profile-link-msg" id="pub-profile-link-msg" role="status"></small>
                     <button type="button" class="btn btn-secondary" id="pub-profile-link-add">リンクを足す</button>
                     <p class="pp-site-theme-hint" id="pub-profile-saved" role="status" hidden>保存しました。次に公開すると反映されます。</p>
+                    <a class="pub-profile-open" id="pub-profile-open" target="_blank" rel="noopener" hidden>自分の頁を開く（今公開されている形）</a>
                 </section>
                 <div id="publish-config-hub" class="publish-target-config" hidden>
                     <small class="publish-config-hint">Asayake ハブ（hahero 運営）へ直接公開します。GitHub は不要で、Google ログインだけで公開 URL が手に入ります（中身は誰でも読めます）。</small>
@@ -1640,13 +1654,13 @@
     <script defer src="js/bookshelf-manager.js?v=2026112246"></script>
     <script defer src="js/publish-article-merge.js?v=2026112902"></script>
     <script defer src="js/publish-article-list.js?v=2026113005"></script>
-    <script defer src="js/publish-article-store.js?v=2026113001"></script>
+    <script defer src="js/publish-article-store.js?v=2026113011"></script>
     <script defer src="js/vendor/marked.umd.js?v=2026081501"></script>
     <script defer src="js/publish-ogp-image.js?v=2026113003"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
-    <script defer src="js/public-profile.js?v=2026113010"></script>
-    <script defer src="js/publish-article-generator.js?v=2026113010"></script>
-    <script defer src="js/exporter.js?v=2026113010"></script>
+    <script defer src="js/public-profile.js?v=2026113011"></script>
+    <script defer src="js/publish-article-generator.js?v=2026113011"></script>
+    <script defer src="js/exporter.js?v=2026113011"></script>
     <script defer src="js/plugin-api.js?v=2026113091"></script>
     <script defer src="js/plugin-loader.js?v=2026113092"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
@@ -1685,7 +1699,7 @@
          インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/report.js?v=2026111320"></script>
     <!-- イシュー#808: 公開プロフィールの欄 (report.js と同じ Plan A・openPublishSettingsModal を包む) -->
-    <script defer src="js/screens/public-profile.js?v=2026113010"></script>
+    <script defer src="js/screens/public-profile.js?v=2026113011"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->
     <script>
         if ('serviceWorker' in navigator) {

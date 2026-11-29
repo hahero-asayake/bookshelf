@@ -14,7 +14,7 @@ const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.js
 const fixtureLibrary = readFileSync(join(here, '../fixtures/fixture-library.json'), 'utf-8');
 const HUB = 'https://mockhub.test';
 
-async function boot(page, { flag } = {}) {
+async function boot(page, { flag, avatarFlag } = {}) {
     const errors = [];
     page.on('pageerror', (err) => errors.push(String(err)));
     const hub = { publishes: [] };
@@ -29,12 +29,13 @@ async function boot(page, { flag } = {}) {
         return route.fulfill({ status: 404, json: {} });
     });
     // 再読込でも残るかを見るため、初めの1回だけ種を置く (2回目以降は端末に残った値をそのまま読む)
-    await page.addInitScript(([userData, library, hubBase, flagV]) => {
+    await page.addInitScript(([userData, library, hubBase, flagV, avFlagV]) => {
         if (sessionStorage.getItem('__seed808')) return;
         sessionStorage.setItem('__seed808', '1');
         localStorage.setItem('virtualBookshelf_userData', userData);
         localStorage.setItem('virtualBookshelf_library', library);
         if (flagV != null) localStorage.setItem('bookshelf.flag.pubProfile', flagV);
+        if (avFlagV != null) localStorage.setItem('bookshelf.flag.pubAvatar', avFlagV);
         localStorage.setItem('bookshelf_sync', JSON.stringify({
             method: 'local',
             hub: {
@@ -44,7 +45,7 @@ async function boot(page, { flag } = {}) {
             },
             publish: { target: 'hub' }
         }));
-    }, [fixtureUserData, fixtureLibrary, HUB, flag == null ? null : flag]);
+    }, [fixtureUserData, fixtureLibrary, HUB, flag == null ? null : flag, avatarFlag == null ? null : avatarFlag]);
     await page.goto('index.html');
     await prepare(page);
     return { errors, hub };
@@ -55,14 +56,25 @@ async function prepare(page) {
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
     await page.evaluate(() => { window.HubAuth.renderSignInButton = () => {}; });
     await page.evaluate(([library, notes]) => {
-        const mem = new Map();
+        // private/publish/ の書き込みは sessionStorage にも写す＝再読込の後も残る (#814 E1)
+        const KEEP = '__mem814';
+        const kept = JSON.parse(sessionStorage.getItem(KEEP) || '{}');
+        const keep = (path, data) => {
+            if (!path.startsWith('private/publish/')) return;
+            const all = JSON.parse(sessionStorage.getItem(KEEP) || '{}');
+            if (data === undefined) delete all[path]; else all[path] = data;
+            sessionStorage.setItem(KEEP, JSON.stringify(all));
+        };
+        const mem = new Map(Object.entries(kept));
         mem.set('private/library.json', library);
         mem.set('private/bookshelves.json', { bookshelves: [{ internalId: 'fixall001', slug: 'all', name: 'すべて', isSpecial: true }] });
         mem.set('private/bookshelves/all.json', { books: library.books.map(b => b.asin) });
         mem.set('private/notes.json', { notes });
         const adapter = window.bookshelf.storage.adapter;
         adapter.readJSON = async (path) => (mem.has(path) ? JSON.parse(JSON.stringify(mem.get(path))) : null);
-        adapter.writeJSON = async (path, data) => { mem.set(path, JSON.parse(JSON.stringify(data))); };
+        adapter.writeJSON = async (path, data) => { mem.set(path, JSON.parse(JSON.stringify(data))); keep(path, data); };
+        adapter.deleteFile = async (path) => { mem.delete(path); keep(path, undefined); };
+        window.__mem814 = mem;
         window.bookshelf.flushSync = async () => {};
     }, [JSON.parse(fixtureLibrary), JSON.parse(fixtureUserData).notes]);
     await mockSyncReady(page, true);
@@ -165,7 +177,8 @@ test('自己紹介とリンクを入れて保存→公開すると、送った i
 
     // 公開: index.html に帯が入る (生のタグは出ない)・profile が送られる
     const { body, indexHtml } = await publishOne(page, hub);
-    expect(body.profile).toEqual({ displayName: 'ハヘロ808' });
+    // #814: アイコンの切り替えが入っている時は、アイコンが無ければ avatar:null を送る (ハブが avatar_v を空にする)
+    expect(body.profile).toEqual({ displayName: 'ハヘロ808', avatar: null });
     expect(indexHtml).toContain('class="pp-band"');
     expect(indexHtml).toContain('href="https://x.com/hahero_x"');
     expect(indexHtml).toContain('href="https://example.com/me"');
@@ -214,3 +227,137 @@ for (const vp of [{ width: 390, height: 844, name: '390px' }, { width: 1280, hei
         expect(add.height).toBeGreaterThanOrEqual(44);
     });
 }
+
+// ===== イシュー#814: アイコンの画像 (index.html #pub-avatar・js/screens/public-profile.js の _pubAvatar*) =====
+
+// 端末の canvas で w×h の PNG を作る (左半分と右半分で色を変える＝中央を切ったかが分かる)
+async function makePng(page, w, h) {
+    const b64 = await page.evaluate(([w, h]) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d');
+        x.fillStyle = '#ff0000'; x.fillRect(0, 0, w / 2, h);
+        x.fillStyle = '#0000ff'; x.fillRect(w / 2, 0, w / 2, h);
+        return c.toDataURL('image/png').split(',')[1];
+    }, [w, h]);
+    return Buffer.from(b64, 'base64');
+}
+
+async function pickAvatar(page, file) {
+    const chooser = page.waitForEvent('filechooser');
+    await page.click('#pub-avatar-pick');
+    await (await chooser).setFiles(file);
+}
+
+const readAvatarJson = (page) => page.evaluate(() => {
+    const a = window.__mem814.get('private/publish/avatar.json');
+    if (!a) return null;
+    const bin = atob(a.png);
+    const u32 = (o) => ((bin.charCodeAt(o) << 24) >>> 0) + (bin.charCodeAt(o + 1) << 16) + (bin.charCodeAt(o + 2) << 8) + bin.charCodeAt(o + 3);
+    return { v: a.v, size: a.size, w: u32(16), h: u32(20), sig: bin.slice(1, 4), bytes: bin.length };
+});
+
+test('アイコン: 400×200 を選ぶと1操作で見本と保存の文が出て avatar.json が 256×256 の PNG・再読込で残る・公開で送る・外すと次の公開で消える (#814 E1・E3・E4)', async ({ page }) => {
+    test.setTimeout(150_000);
+    const { errors, hub } = await boot(page);
+    await openSettings(page);
+    await expect(page.locator('#pub-avatar')).toBeVisible();
+    await expect(page.locator('#pub-avatar-preview')).toHaveAttribute('data-state', 'initial');
+    await expect(page.locator('#pub-avatar-del')).toBeHidden();
+    // 自分の頁を開く (ハブにログイン済み・公開先の URL が分かる)
+    const open = page.locator('#pub-profile-open');
+    await expect(open).toBeVisible();
+    await expect(open).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
+    await expect(open).toHaveAttribute('target', '_blank');
+
+    // ① ② 選ぶ1操作で見本 (img) と保存の文
+    await pickAvatar(page, { name: 'wide.png', mimeType: 'image/png', buffer: await makePng(page, 400, 200) });
+    await expect(page.locator('#pub-avatar-preview img')).toBeVisible();
+    await expect(page.locator('#pub-avatar-msg')).toHaveText('保存しました。次に公開すると反映されます。');
+    await expect(page.locator('#pub-avatar-del')).toBeVisible();
+    await expect(page.locator('#pub-profile-pending')).toBeVisible();
+    // E3: 256×256 の PNG・版は16進8桁
+    await expect.poll(() => readAvatarJson(page)).toMatchObject({ size: 256, w: 256, h: 256, sig: 'PNG' });
+    const saved = await readAvatarJson(page);
+    expect(saved.v).toMatch(/^[0-9a-f]{8}$/);
+    // 中央を正方形に切った: 左端は赤・右端は青 (400×200 の中央 200×200 も左右に分かれる)
+    const px = await page.evaluate(async () => {
+        const img = document.querySelector('#pub-avatar-preview img');
+        await img.decode();
+        const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+        const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+        return [Array.from(x.getImageData(10, 128, 1, 1).data), Array.from(x.getImageData(245, 128, 1, 1).data)];
+    });
+    expect(px[0][0]).toBeGreaterThan(200); expect(px[0][2]).toBeLessThan(50);
+    expect(px[1][2]).toBeGreaterThan(200); expect(px[1][0]).toBeLessThan(50);
+
+    // E1: 再読込で見本が残る
+    await page.reload();
+    await prepare(page);
+    await openSettings(page);
+    await expect(page.locator('#pub-avatar-preview img')).toBeVisible();
+    await closeSettings(page);
+
+    // E4: 公開で profile.avatar と avatar-<v>.png・index.html に img・記事の頁に書き手の行
+    const first = await publishOne(page, hub);
+    expect(first.body.profile.avatar).toBe(saved.v);
+    const file = (first.body.files || []).find(f => f.path === `avatar-${saved.v}.png`);
+    expect(file && file.encoding).toBe('base64');
+    expect(first.indexHtml).toContain(`<img class="pp-avatar" src="avatar-${saved.v}.png"`);
+    expect((first.body.files || []).some(f => typeof f.content === 'string' && f.content.includes('class="pp-byline"'))).toBe(true);
+
+    // ③ 外すは1操作 (確認の箱なし) → 見本は頭文字・avatar.json なし
+    await page.keyboard.press('Escape');
+    await openSettings(page);
+    await page.click('#pub-avatar-del');
+    await expect(page.locator('#pub-avatar-msg')).toHaveText('外しました。次に公開すると反映されます。');
+    await expect(page.locator('#pub-avatar-preview')).toHaveAttribute('data-state', 'initial');
+    await expect(page.locator('.cfm-box')).toBeHidden();
+    expect(await readAvatarJson(page)).toBeNull();
+    await expect(page.locator('#pub-profile-pending')).toBeVisible();
+    await closeSettings(page);
+
+    const second = await publishOne(page, hub);
+    expect(second.body.profile.avatar).toBeNull();
+    expect((second.body.files || []).some(f => /^avatar-/.test(f.path))).toBe(false);
+    expect(second.indexHtml).not.toContain('<img class="pp-avatar"');
+    expect(errors).toEqual([]);
+});
+
+test('アイコン: 文字のファイルを .png にした物は理由が出て何も保存されない (#814 ④)', async ({ page }) => {
+    const { errors } = await boot(page);
+    await openSettings(page);
+    await pickAvatar(page, { name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('<html>not a png</html>') });
+    await expect(page.locator('#pub-avatar-msg')).toHaveText('この画像は読めませんでした。PNG・JPEG・WebP・GIF の画像を選んでください。');
+    await expect(page.locator('#pub-avatar-msg')).toHaveClass(/is-bad/);
+    expect(await readAvatarJson(page)).toBeNull();
+    await expect(page.locator('#pub-avatar-preview')).toHaveAttribute('data-state', 'initial');
+    expect(errors).toEqual([]);
+});
+
+test('アイコン: 切り替え bookshelf.flag.pubAvatar=0 なら行が出ない (#814)', async ({ page }) => {
+    await boot(page, { avatarFlag: '0' });
+    await openSettings(page);
+    await expect(page.locator('#pub-profile')).toBeVisible();
+    await expect(page.locator('#pub-avatar')).toBeHidden();
+});
+
+test('390px: アイコンの行は見本とボタンの縦の中心が揃い (±1px)・ボタンは 44px・はみ出さない (#814 ⑤)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await boot(page);
+    await openSettings(page);
+    await pickAvatar(page, { name: 'sq.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
+    await expect(page.locator('#pub-avatar-del')).toBeVisible();
+    await page.locator('#pub-avatar').scrollIntoViewIfNeeded();
+    const box = async (sel) => page.locator(sel).boundingBox();
+    const pv = await box('#pub-avatar-preview');
+    const mid = (b) => b.y + b.height / 2;
+    for (const sel of ['#pub-avatar-pick', '#pub-avatar-del']) {
+        const b = await box(sel);
+        expect(Math.abs(mid(b) - mid(pv)), `${sel} の縦の中心`).toBeLessThanOrEqual(1);
+        expect(b.height, `${sel} の高さ`).toBeGreaterThanOrEqual(44);
+    }
+    const name = await box('#setting-public-name');
+    expect(Math.abs(pv.x - name.x), '見本の左端').toBeLessThanOrEqual(1);
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(sw).toBeLessThanOrEqual(390);
+});

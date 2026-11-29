@@ -4,7 +4,9 @@
 // 正本は userData.settings.publicProfile ({ bio, links: [{ kind, url }], updatedAt })。保存は saveUserData を通す。
 // 反映は「次に公開すると反映」(02_設計 H-1): 保存した時に欄の下へ文を出し、updatedAt が最後の公開より新しい間は
 // 節の題の下に「まだ公開に反映していません」を出し続ける。
-// アイコンの画像は①では作らない (②決め 2026-11-30: 頭文字と色だけ)。
+// アイコンの画像 (イシュー#814): 選ぶ→中央を正方形に切る→256×256 の PNG→PublicProfile.normalizeAvatar→版=SHA-256 の頭8桁→
+//   publishArticleStore.saveAvatar で private/publish/avatar.json へ (settings には写さない)。外すは確認なしの1操作 (リンクの「外す」と同じ)。
+//   切り替え bookshelf.flag.pubAvatar='0' で行を出さない。
 // 切り替え: localStorage 'bookshelf.flag.pubProfile' が '0' = 欄を出さない・公開に帯も profile も載せない (今と同じ出力)。
 // 取り付け方: report.js と同じ Plan A (匿名クラスの記述子を VirtualBookshelf.prototype へ)。
 // 開く時の描画は openPublishSettingsModal を包んで足す (bookshelf.js・article-editor.js は触らない)。
@@ -80,8 +82,9 @@ class _PublicProfileMethods {
         const bio = document.getElementById('pub-profile-bio');
         if (bio && document.activeElement !== bio) bio.value = p.bio;
         this._pubProfileBioCount();
-        const pending = document.getElementById('pub-profile-pending');
-        if (pending) pending.hidden = !(p.updatedAt && p.updatedAt > this._pubProfileLastPublishedAt());
+        this._pubAvatarRender();
+        this._pubProfileRenderPending();
+        this._pubProfileRenderOpen();
         const kindSel = document.getElementById('pub-profile-link-kind');
         if (kindSel && !kindSel.options.length) {
             for (const k of PublicProfile.KINDS) {
@@ -116,6 +119,149 @@ class _PublicProfileMethods {
             const cnt = document.getElementById('pub-profile-link-count');
             if (cnt) cnt.textContent = `${shown.length} / ${L.links} 件`;
         }
+    }
+
+    // 「まだ公開に反映していません」: publicProfile.updatedAt と avatar.json の updatedAt (外した時はその時刻) の新しい方を最後の公開と比べる
+    _pubProfileRenderPending() {
+        const pending = document.getElementById('pub-profile-pending');
+        if (!pending) return;
+        const a = this._pubAvatar;
+        const t = Math.max(this._pubProfileGet().updatedAt || 0, (a && a.updatedAt) || 0, this._pubAvatarRemovedAt || 0);
+        pending.hidden = !(t && t > this._pubProfileLastPublishedAt());
+    }
+
+    // 「自分の頁を開く」(P15): ハブにログイン済みで公開先の URL が分かる時だけ
+    _pubProfileRenderOpen() {
+        const a = document.getElementById('pub-profile-open');
+        if (!a) return;
+        let url = '';
+        try {
+            const cfg = (typeof SyncConfigManager !== 'undefined') ? SyncConfigManager.load() : null;
+            const hub = (cfg && cfg.hub) || {};
+            const target = (cfg && cfg.publish && cfg.publish.target) || 'hub';
+            if (hub.key && target === 'hub') url = hub.bookshelfBase || hub.publicBase || '';
+        } catch (_) { url = ''; }
+        if (!/^https:\/\//.test(url)) { a.hidden = true; a.removeAttribute('href'); return; }
+        a.href = url;
+        a.hidden = false;
+    }
+
+    _pubAvatarOn() { return this._pubProfileFlagOn() && PublicProfile.avatarFlagOn() && !!this.publishArticleStore; }
+
+    // 見本 (丸): 画像が在れば img、無ければ頭文字と色 (公開の頁と同じ色)
+    _pubAvatarRender() {
+        const box = document.getElementById('pub-avatar');
+        if (!box) return;
+        const on = this._pubAvatarOn();
+        box.hidden = !on;
+        if (!on) return;
+        const pv = document.getElementById('pub-avatar-preview');
+        const del = document.getElementById('pub-avatar-del');
+        const a = this._pubAvatar;
+        if (pv) {
+            pv.textContent = '';
+            pv.className = 'pub-avatar-preview';
+            if (a && a.png) {
+                const img = document.createElement('img');
+                img.src = `data:image/png;base64,${a.png}`;
+                img.alt = '';
+                img.width = 44; img.height = 44;
+                pv.appendChild(img);
+                pv.dataset.state = 'img';
+            } else {
+                const name = ((this.userData && this.userData.settings) || {}).publicDisplayName || '';
+                pv.classList.add(`pp-c${PublicProfile.colorIndex(name)}`);
+                pv.textContent = PublicProfile.initial(name);
+                pv.dataset.state = 'initial';
+            }
+        }
+        if (del) del.hidden = !(a && a.png);
+    }
+
+    // avatar.json を読み直す (開く時)。読めない時は見本を頭文字にして理由を出す
+    async _pubAvatarLoad() {
+        if (!this._pubAvatarOn()) return;
+        try {
+            const a = await this.publishArticleStore.loadAvatar();
+            this._pubAvatar = (a && PublicProfile.normalizeAvatar(a)) ? a : null;
+        } catch (e) {
+            console.warn('アイコンを読めませんでした:', e);
+            this._pubAvatar = null;
+            this._pubAvatarMsg('アイコンを読めませんでした。保存先の接続を確かめてください。', true);
+        }
+        this._pubAvatarRender();
+        this._pubProfileRenderPending();
+    }
+
+    _pubAvatarMsg(text, bad) {
+        const m = document.getElementById('pub-avatar-msg');
+        if (!m) return;
+        m.textContent = text || '';
+        m.classList.toggle('is-bad', !!bad);
+    }
+
+    // 画像 (File) → { v, png } (256×256 の PNG・base64)。読めない・検査に落ちる時は null
+    static async avatarFromFile(file) {
+        if (!file) return null;
+        let src;
+        try { src = await createImageBitmap(file); } catch (_) { return null; }
+        const w = src.width, h = src.height;
+        if (!w || !h) return null;
+        const s = Math.min(w, h);
+        const px = PublicProfile.LIMITS.avatarPx;
+        const cv = document.createElement('canvas');
+        cv.width = px; cv.height = px;
+        const ctx = cv.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(src, Math.floor((w - s) / 2), Math.floor((h - s) / 2), s, s, 0, 0, px, px);
+        if (typeof src.close === 'function') src.close();
+        const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+        if (!blob) return null;
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        const png = btoa(bin);
+        let v = '';
+        try {
+            const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+            v = Array.from(d.slice(0, 4), (x) => x.toString(16).padStart(2, '0')).join('');
+        } catch (_) {
+            let hh = 0x811c9dc5;
+            for (let i = 0; i < bytes.length; i++) { hh ^= bytes[i]; hh = Math.imul(hh, 0x01000193) >>> 0; }
+            v = hh.toString(16).padStart(8, '0');
+        }
+        return PublicProfile.normalizeAvatar({ v, png });
+    }
+
+    async _pubAvatarPick(file) {
+        const a = await _PublicProfileMethods.avatarFromFile(file);
+        if (!a) { this._pubAvatarMsg('この画像は読めませんでした。PNG・JPEG・WebP・GIF の画像を選んでください。', true); return; }
+        try {
+            this._pubAvatar = await this.publishArticleStore.saveAvatar(a);
+        } catch (e) {
+            console.warn('アイコンを保存できませんでした:', e);
+            this._pubAvatarMsg('アイコンを保存できませんでした。もう一度選んでください。', true);
+            return;
+        }
+        this._pubAvatarRemovedAt = 0;
+        this._pubAvatarRender();
+        this._pubProfileRenderPending();
+        this._pubAvatarMsg('保存しました。次に公開すると反映されます。', false);
+    }
+
+    async _pubAvatarRemove() {
+        try {
+            await this.publishArticleStore.deleteAvatar();
+        } catch (e) {
+            console.warn('アイコンを外せませんでした:', e);
+            this._pubAvatarMsg('アイコンを外せませんでした。もう一度押してください。', true);
+            return;
+        }
+        this._pubAvatar = null;
+        this._pubAvatarRemovedAt = Date.now();
+        this._pubAvatarRender();
+        this._pubProfileRenderPending();
+        this._pubAvatarMsg('外しました。次に公開すると反映されます。', false);
     }
 
     _pubProfileBioCount() {
@@ -190,7 +336,18 @@ class _PublicProfileMethods {
         });
         // 公開名義の保存 (bookshelf.js の change) にも、反映の時期を出す (02_設計 H-1・P14)
         const name = document.getElementById('setting-public-name');
-        if (name) name.addEventListener('change', () => { if (this._pubProfileFlagOn()) this._pubProfileShowSaved(); });
+        if (name) name.addEventListener('change', () => { if (this._pubProfileFlagOn()) { this._pubProfileShowSaved(); this._pubAvatarRender(); } });
+        // アイコン: ボタンから隠した file を開く・選んだらその場で切って保存 (切り抜きの画面は挟まない)
+        const pick = document.getElementById('pub-avatar-pick');
+        const file = document.getElementById('pub-avatar-file');
+        const delA = document.getElementById('pub-avatar-del');
+        if (pick && file) pick.addEventListener('click', () => { this._pubAvatarMsg('', false); file.click(); });
+        if (file) file.addEventListener('change', async () => {
+            const f = file.files && file.files[0];
+            file.value = '';
+            if (f) await this._pubAvatarPick(f);
+        });
+        if (delA) delA.addEventListener('click', () => this._pubAvatarRemove());
     }
 
     // 公開で使う: 切り替えが入っている時だけ { publicProfile, profile } を返す。切ってあれば null (今と同じ出力)。
@@ -221,6 +378,8 @@ Object.defineProperties(VirtualBookshelf.prototype, _pubProfileDescriptors);
             this._pubProfileRender();
             const saved = document.getElementById('pub-profile-saved');
             if (saved) saved.hidden = true;
+            this._pubAvatarMsg('', false);
+            this._pubAvatarLoad();
         } catch (e) { console.error('公開プロフィールの欄を描けませんでした:', e); }
         return r;
     };
