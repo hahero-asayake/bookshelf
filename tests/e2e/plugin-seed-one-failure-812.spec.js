@@ -3,7 +3,7 @@
 // 標準の1個 (dark-theme) の index.js の HEAD (送る前の版の確認＝入り口 H1) だけ 500 にする。
 //   GET まで 500 にすると #809 の unreadableIds (読めない id は書き戻さない) の道に入る＝ここは HEAD だけ。
 // 直す前 (syncBatch 1回) は5個15件が全部入らず0個になった (#809 F16 の事象)。案B (storage.syncGroups) で4個が入る。
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 
 const STANDARD_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'memo-templates', 'series-grouping'];

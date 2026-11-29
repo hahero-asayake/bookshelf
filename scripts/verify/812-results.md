@@ -160,3 +160,16 @@
 ### 4-3. 残す事（07 の「イシュー#812 由来」に書いた）
 
 - C2 の失敗の見せ方は console.warn だけのまま＝入らなかった標準は利用者が気づかず、次の起動まで欠けたまま（原因の1個が続く間はその1個だけが毎回欠ける）。見せ方は今回変えない（②の決定）。
+
+## 5. push の前の通しの検証（step5・2026-11-30 06:34〜06:45）
+
+- rebase：origin/main を取り直したが 5765b359 のまま＝rebase は要らなかった。`?v=` は 2026113092（origin/main の最大 2026113091 より新しい）のまま。
+- `npm run lint`：1回目は「12 本中 1 本失敗 (lint:e2e-external)」。新しい spec（plugin-seed-one-failure-812.spec.js）が `@playwright/test` から test を import していた（外への通信の遮断を通らない・#637）。`./helpers/test-base.js` からの import に直し、2回目は「12 本中 0 本失敗」。
+- `npm test`（vitest）：104 ファイル・1629 passed・2 todo・0 failed。
+- 全件の比較 `node scripts/verify/e2e-diff-main.mjs --port=8112`（base=origin/main 5765b359・work=作業ツリー・約11分）：
+  - E2E：base 1463 expected・work 1464 expected（増えた1本＝新しい spec）・両側 unexpected 0・flaky 0・skipped 592。
+  - 3表：新しく落ちた 0件・新しく通った 0件・両方で落ちた 0件。
+  - Unit：base 1600 passed・work 1629 passed（増えた29本＝tests/unit/sync-batch-one-failure-812.test.js）・新しく落ちた 0件。
+  - 画像の差分：0件 / 54件。
+  - 判定：「手元だけ赤」0本＝完了の条件「既存の E2E で新しく落ちた物が 0」を満たす。
+- 注：import の直しは比較の base 側の実行中（work 側の E2E の開始前）に入れた＝work 側の E2E は直した後の spec で流れている。
