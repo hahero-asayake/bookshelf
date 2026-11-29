@@ -14,7 +14,7 @@
 | 検索の下の4つのボタン（［タグ］［並び順］［絞り込み］［選ぶ］）・件数と並び順の行 | index.html `#art-list-tools`・`.pp-list-btns` |
 | ［タグ］の段（`PublishArticleList.groupByTag`）・段の頭で「そのタグだけ」 | article-editor.js |
 | 並び順と絞り込みの下から出る画面 `#art-list-sheet`（Surface `art-list-sheet`） | index.html・article-editor.js |
-| 選んでまとめて消す（`#art-list-select`・帯 `#art-bulk-bar`・Surface `art-bulk-bar`・未公開だけ） | 同上 |
+| 選んでまとめて操作（`#art-list-select`・帯 `#art-bulk-bar`・Surface `art-bulk-bar`）：［公開］［公開の取消］［削除］。公開と削除は未公開の記事に、公開の取消は公開中の記事に効く（混ざった選択ではできる物だけ・確認の文に「そのまま」の件数）。公開・取消は1件の道（`_artPublishArticle`・`_artUnpublish`）を1件ずつ通し、途中で失敗したらそこで止めて「N件中M件」と出す | 同上 |
 | `store.removeMany(ids)`（書き込み1回・失敗で手元を戻す・合わせで残った物は kept） | js/publish-article-store.js |
 
 ## 切り替え（2つ）と戻し方
@@ -22,7 +22,7 @@
 | 名前 | 既定 | 0 の時 | 全員を戻す |
 |---|---|---|---|
 | `bookshelf.flag.artListTools` | on | #779 より前の行の一覧（カード・絵・ボタンの段・帯なし） | article-editor.js の `ART_LIST_TOOLS_DEFAULT = false` にして push |
-| `bookshelf.flag.artListBulk` | on | ［選ぶ］を出さない（4列目の幅は残す） | `ART_LIST_BULK_DEFAULT = false` にして push |
+| `bookshelf.flag.artListBulk` | on | ［選ぶ］を出さない（4列目の幅は残す）＝まとめての公開・取消・削除も出ない | `ART_LIST_BULK_DEFAULT = false` にして push |
 
 端末ごとの切り替えは localStorage の値（`'0'`/`'1'`）。iPhone の画面からは切り替えられない＝戻す時は既定を変えて push する。
 
@@ -45,11 +45,11 @@
 
 | spec | chromium | webkit（iPhone 13） |
 |---|---|---|
-| art-list-grid-785（①〜⑩） | 緑（step4〜6） | 緑（step7・10本） |
-| art-list-tools-779（①〜⑨・⑦a〜⑦e） | 緑（step6） | 緑（step7・14本） |
+| art-list-grid-785（①〜⑩・⑩に4つのボタンの字が切れない事を追加） | 緑 | 緑 |
+| art-list-tools-779（①〜⑨・⑦a〜⑦h。⑦f 2件まとめて公開・⑦g 途中で失敗・⑦h まとめて取消） | 緑 | 緑 |
 | 単体 ogp-cache-785（17本）・article-remove-many-785（12本） | 緑 | — |
 
-webkit は `BACKNAV_WEBKIT=1 npx playwright test --project=webkit` で 24 passed（20秒）。
+webkit は `BACKNAV_WEBKIT=1 npx playwright test --project=webkit` で 27 passed（art-list の2ファイル）。chromium は art-list の2ファイル・standard-ops・publish-article-editor で 169 passed。
 
 ## 直した既存の spec（見ている事は変えていない）
 
@@ -79,3 +79,10 @@ webkit は `BACKNAV_WEBKIT=1 npx playwright test --project=webkit` で 24 passed
 | 画像比較（54件） | 「記事の一覧」6件（char-390〜1920）が差分＝見出しを［＋新規］と ⋯ に畳んだため。公式コンテナ（visual-docker.mjs）で基準画像を撮り直し、撮り直し後は 54 passed |
 
 その他：`npm run lint` 12本中0本失敗・`npm test` 95ファイル 1445 passed・`check:version --range=origin/main..HEAD` OK。
+
+### step7 の差し戻しの後（1a69683a・cd442979）
+
+- 帯に［公開］［公開の取消］を足した。store の書き込みと公開の道（`_artPublishArticle`・`_runPublishExport`・`_artExportOrRollback`）は変えていない（`_artUnpublish` に既定で今と同じ動きの引数 `confirmed`・`quiet` を足しただけ）＝全件比較は流し直していない。
+- 390px の［並び順］［絞り込み］の字の切れ（≤480px で字・アイコン・間を詰めた・高さは変えない）と、0件の文（格子の時は「新規」）を直した。
+- 画像比較：「記事の一覧」の char-768・820 の2件を撮り直し、54 passed。`npm run lint` 12本中0本失敗・`npm test` 1445 passed・check:version OK。
+- E2E の `mockRunPublishExport`（helpers/app-misc.js）に任意の `failOn`（n回目の書き出しだけ失敗）を足した。既定の動きは変えていない。
