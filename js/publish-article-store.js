@@ -93,6 +93,11 @@ class PublishArticleStore {
         this.lastLoadError = null;   // 直近の load() 失敗 (成功時は null)
         this.lastPersistError = null; // 直近の _persist() 失敗 (成功時は null)
         this._dirty = false; // true = メモリ上の変更が同期先へ未反映 (persist 失敗時に立つ)
+        // 送信の列 (イシュー#776 A2)。_deliveredSnap＝保存先に届いていると分かっている中身 (読んだ・送って成功した時の写し)。
+        // _sendLoop＝送っている途中の1本。その間に来た依頼は _sendAgain を立てて、終わったら最新を1回だけ送る
+        this._deliveredSnap = null;
+        this._sendLoop = null;
+        this._sendAgain = false;
     }
 
     static slugify(s) {
@@ -211,7 +216,15 @@ class PublishArticleStore {
         }
         this.lastLoadError = null;
         this._articles = (data && Array.isArray(data.articles)) ? data.articles : [];
+        this._deliveredSnap = JSON.stringify({ articles: this._articles });
         return this._articles;
+    }
+
+    // 切り替え bookshelf.flag.saveQueue (イシュー#776)。値を読む所は StorageAdapter.saveQueueOn の1か所。
+    // StorageAdapter が無い環境 (この store だけを読み込んだ単体テスト) は前の形
+    static _saveQueueOn() {
+        const SA = globalThis.StorageAdapter;
+        return !!(SA && typeof SA.saveQueueOn === 'function' && SA.saveQueueOn());
     }
 
     async _ensure() { if (!this._articles) await this.load(); }
@@ -245,15 +258,40 @@ class PublishArticleStore {
         if (!this._articles) {
             throw new Error('記事データが未読込のため保存できません (読込に失敗している可能性があります)');
         }
+        if (!PublishArticleStore._saveQueueOn()) return this._persistOnce(false);
+        // 送信は同時に1本 (イシュー#776 A2)。送っている間に来た依頼は「終わったら最新を1回送る」に畳む＝
+        // 10秒待ちの送信の途中に ←・裏回し・「もう一度保存」が重なっても、同じ中身をもう1本送らない
+        if (this._sendLoop) { this._sendAgain = true; return this._sendLoop; }
+        const loop = (async () => {
+            try {
+                do { this._sendAgain = false; await this._persistOnce(true); } while (this._sendAgain);
+            } finally { this._sendLoop = null; }
+        })();
+        this._sendLoop = loop;
+        return loop;
+    }
+
+    // 1回分の送信。queueOn (新しい形) では、送る中身を今の写しで固定し、届いている中身と同じなら送らない
+    async _persistOnce(queueOn) {
+        const snap = queueOn ? JSON.stringify({ articles: this._articles }) : null;
+        if (queueOn && snap === this._deliveredSnap) {
+            this.lastPersistError = null;
+            this._dirty = false;
+            return;
+        }
         try {
-            await this.storage.writeJSON(PUBLISH_ARTICLES_PATH, { articles: this._articles });
+            // 列で待つ間に手元が変わっても「送った中身＝届いたと控える中身」になるよう、写しを渡す
+            await this.storage.writeJSON(PUBLISH_ARTICLES_PATH, queueOn ? JSON.parse(snap) : { articles: this._articles });
         } catch (e) {
             this.lastPersistError = e;
             this._dirty = true;
             throw e;
         }
         this.lastPersistError = null;
-        this._dirty = false;
+        if (!queueOn) { this._dirty = false; return; }
+        this._deliveredSnap = snap;
+        // 送っている間に手元が変わっていたら、まだ未送信 (畳んだ依頼か、次の送信が送る)
+        this._dirty = JSON.stringify({ articles: this._articles }) !== snap;
     }
 
     // 直近の persist が失敗し、メモリ上の変更が同期先へ未反映か

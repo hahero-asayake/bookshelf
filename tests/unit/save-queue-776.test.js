@@ -8,7 +8,8 @@ await import('../../js/storage-adapter.js');
 await import('../../js/github-adapter.js');
 await import('../../js/hub-adapter.js');
 await import('../../js/storage.js');
-const { GitHubAdapter, GitHubRemoteChangedError, HubStorageAdapter, HubRemoteChangedError } = globalThis;
+await import('../../js/publish-article-store.js');
+const { GitHubAdapter, GitHubRemoteChangedError, HubStorageAdapter, HubRemoteChangedError, PublishArticleStore } = globalThis;
 
 const ART = 'private/publish/articles.json';
 const doc = (...titles) => ({ articles: titles.map((t, i) => ({ id: `a${i}`, title: t })) });
@@ -24,9 +25,11 @@ const shaOf = (t) => 's' + [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>
 function fakeGitHub(initial) {
     const files = new Map(Object.entries(initial));
     const log = [];
-    const st = { dropNextPutResponse: false, treeFetches: 0 };
+    const st = { dropNextPutResponse: false, treeFetches: 0, holdNextPut: null, putsStarted: 0 };
     globalThis.fetch = vi.fn(async (url, init = {}) => {
         const method = (init.method || 'GET').toUpperCase();
+        // holdNextPut: 次の PUT を、放すまで保存先に入れずに止める（送っている途中を作る）
+        if (method === 'PUT') { st.putsStarted++; if (st.holdNextPut) { const w = st.holdNextPut; st.holdNextPut = null; await w; } }
         if (url.includes('/git/refs/heads/')) return json({ object: { sha: 'c1' } });
         if (url.includes('/git/commits/')) return json({ tree: { sha: 't1' } });
         if (url.includes('/git/trees/')) {
@@ -194,5 +197,77 @@ describe('#776 A1 ハブ 控えは前にしか進まない（一覧の控えが3
         await adapter.writeText(ART, 'A2');
         expect(hub.log.filter((l) => l === 'PUT 412')).toEqual([]);
         expect(hub.files.get(ART).body).toBe('A2');
+    });
+});
+
+// A2: 送信は同時に1本・同じ中身は送らない。記事の store の公開の口（load / create / update / retryPersist）から GitHub の模擬まで通す
+describe('#776 A2 記事の送信の列（同じ中身の2度送りを畳む）', () => {
+    let adapter, store;
+    const puts = (gh) => gh.log.filter((l) => l.startsWith('PUT 200')).length;
+    const titles = (gh) => JSON.parse(gh.files.get(ART)).articles.map((a) => a.title);
+    beforeEach(() => {
+        try { localStorage.clear(); } catch (_) { /* noop */ }
+        adapter = new GitHubAdapter({ owner: 'o', repo: 'r', token: 't' });
+        store = new PublishArticleStore(adapter);
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    it('送っている途中に重なった依頼（←・裏回し・もう一度保存）は1本にまとまり、同じ中身を2度送らない', async () => {
+        const gh = fakeGitHub({ [ART]: text({ articles: [] }) });
+        await store.load();
+        await store.create({ title: '漫画' }, { persist: false });
+        await Promise.all([store.retryPersist(), store.retryPersist(), store.retryPersist()]);
+        expect(puts(gh)).toBe(1);
+        expect(titles(gh)).toEqual(['漫画']);
+        expect(store.hasUnsavedChanges()).toBe(false);
+        await store.retryPersist();                            // 届いた中身と同じ＝送らない
+        expect(puts(gh)).toBe(1);
+    });
+
+    it('送っている途中に手元が変わったら、終わった後に最新を1回だけ送る', async () => {
+        const gh = fakeGitHub({ [ART]: text({ articles: [] }) });
+        await store.load();
+        const a = await store.create({ title: 'A' }, { persist: false });
+        let release;
+        gh.st.holdNextPut = new Promise((r) => { release = r; });
+        const first = store.retryPersist();
+        await vi.waitFor(() => expect(gh.st.putsStarted).toBe(1));
+        await store.update(a.id, { title: 'B' }, { persist: false });
+        const second = store.retryPersist();
+        const third = store.retryPersist();
+        release();
+        await Promise.all([first, second, third]);
+        expect(puts(gh)).toBe(2);
+        expect(titles(gh)).toEqual(['B']);
+        expect(gh.log.filter((l) => l === 'PUT 409')).toEqual([]);
+        expect(store.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('送っている途中に手元だけが変わった（依頼は来ていない）時は、未送信のまま残る', async () => {
+        const gh = fakeGitHub({ [ART]: text({ articles: [] }) });
+        await store.load();
+        const a = await store.create({ title: 'A' }, { persist: false });
+        let release;
+        gh.st.holdNextPut = new Promise((r) => { release = r; });
+        const first = store.retryPersist();
+        await vi.waitFor(() => expect(gh.st.putsStarted).toBe(1));
+        await store.update(a.id, { title: 'B' }, { persist: false });
+        release();
+        await first;
+        expect(titles(gh)).toEqual(['A']);
+        expect(store.hasUnsavedChanges()).toBe(true);          // 次の送信が B を送る
+        await store.retryPersist();
+        expect(titles(gh)).toEqual(['B']);
+        expect(store.hasUnsavedChanges()).toBe(false);
+    });
+
+    it("切り替え bookshelf.flag.saveQueue='0' では前の形（重なった依頼の数だけ送る＝中身の同じ commit ができる）", async () => {
+        localStorage.setItem('bookshelf.flag.saveQueue', '0');
+        const gh = fakeGitHub({ [ART]: text({ articles: [] }) });
+        await store.load();
+        await store.create({ title: '漫画' }, { persist: false });
+        await Promise.all([store.retryPersist(), store.retryPersist(), store.retryPersist()]);
+        expect(puts(gh)).toBe(3);
     });
 });
