@@ -7,6 +7,7 @@
 //  - 公開/公開取消/削除の記事単位 in-flight ガード (_artRunExclusive) と、一覧の公開ボタンの
 //    disabled 制御 (いずれも js/bookshelf.js・イシュー#374案D) を連打で固定する。
 import { test, expect } from './helpers/test-base.js';
+import { clickArtRowAct } from './helpers/art-list.js';
 import { canvas, addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue, showArtList, unpublishArticleTwice, deleteArticleTwice, openArtSheet, closeArtSheet } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -189,7 +190,7 @@ test.describe('ハブ経由の保存衝突・連打防止 (イシュー#374案D 
         // 公開ボタン押下で発生する publish/articles.json への PUT だけ 412 を注入
         // (他タブ/他デバイスが実は変えていない=単なる ETag キャッシュのズレのケースを模す)
         conflictOnce.add('private/publish/articles.json');
-        await page.locator(`#art-list [data-id="${id}"] [data-act="publish"]`).click();
+        await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
 
         await expect(page.locator('.toast-success')).toContainText('公開しました', { timeout: 5000 });
         const article = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
@@ -228,7 +229,7 @@ test.describe('ハブ経由の保存衝突・連打防止 (イシュー#374案D 
     test('(c) 公開取消・削除をそれぞれ連打しても1回だけ実行される (記事単位in-flightガード)', async ({ page }) => {
         const { errors, getPublishCount } = await bootApp(page);
         const id = await createArticleWithBook(page, '取消削除検証記事');
-        await page.locator(`#art-list [data-id="${id}"] [data-act="publish"]`).click();
+        await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
         await expect(page.locator('.toast-success')).toContainText('公開しました', { timeout: 5000 });
         expect(getPublishCount()).toBe(1);
 
@@ -363,7 +364,7 @@ test.describe('保存できていない変更があると公開を止める (イ
         await expect.poll(() => batchFails, { timeout: 15_000, message: 'まとめ保存が失敗する' }).toBeGreaterThan(0);
 
         const id = await createArticleWithBook(page, '公開前の確認の記事');
-        await page.locator(`#art-list [data-id="${id}"] [data-act="publish"]`).click();
+        await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
         await expect(page.locator('.toast', { hasText: '保存できていない変更があるため、公開を止めました。保存できてから、もう一度公開してください。' })).toBeVisible({ timeout: 10_000 });
         expect(getPublishCount(), '公開の書き込みは0件').toBe(0);
 
@@ -372,7 +373,7 @@ test.describe('保存できていない変更があると公開を止める (イ
         await page.evaluate(() => window.dispatchEvent(new Event('online')));
         await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
         await page.waitForTimeout(1000);
-        await page.locator(`#art-list [data-id="${id}"] [data-act="publish"]`).click();
+        await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
         await expect(page.locator('.toast-success', { hasText: '公開しました' })).toBeVisible({ timeout: 10_000 });
         expect(getPublishCount(), '直った後は公開が1回だけ届く').toBe(1);
     });
@@ -413,7 +414,7 @@ test.describe('ハブの起動の読込が失敗している間は公開を止�
             window.bookshelf.userData.settings.ackFreeAffiliate = true;
         });
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.locator(`#art-list [data-id="${id}"] [data-act="publish"]`).click();
+        await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
         await expect(page.locator('.toast', { hasText: '保存できていない変更があるため、公開を止めました。保存できてから、もう一度公開してください。' })).toBeVisible();
         expect(getPublishCount(), '公開の書き込みは0件').toBe(0);
     });

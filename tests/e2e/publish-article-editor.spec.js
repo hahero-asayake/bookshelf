@@ -1,5 +1,6 @@
 // 記事エディタ (公開v2 S3, ADR-058 §11) の基本操作・プレビュー・公開結線を経路で検証する。
 import { test, expect } from './helpers/test-base.js';
+import { clickArtRowAct } from './helpers/art-list.js';
 import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
 import { canvas, addBlock, flushArtSave, flushArtRemoteNow, flushArtSaveAndRemote, getArtEditingId, getArtDraft, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, setArtPreviewStallMs, setArtPreviewHardDeadlineMs, runArtRenderList, runArtRenderPublishPanel, spyOnArtPublish, wasArtPublishCalled, openArtEditor, editArtBlockViaMenu, openArtSheet, closeArtSheet, openArtPublishPanelReopen, createArticlesAndRenderList } from './helpers/art-editor.js';
 import { openBookMemoInAppEditor, hasBookMemoEditor, getBookMemoEditorContext } from './helpers/book-memo.js';
@@ -1253,7 +1254,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await closePublishPanelIfOpen(page);
         await goBack(page);
         await expect(page.locator('#art-list-view')).toBeVisible();
-        await page.click('.pp-row [data-act="publish"]');
+        await clickArtRowAct(page.locator('#art-list .pp-row').first(), 'publish');
         await page.click('.cfm-ok');
         await expect.poll(() => hubCaptured.files).not.toBeNull();
 
@@ -1614,7 +1615,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await goBack(page);
         // イシュー#442: 一覧の記事行から直接「公開」ボタンを押す(publishViaPanelは記事編集画面前提のため不適)
         const row = page.locator('.pp-row', { hasText: 'リンク1本化確認用' });
-        await row.locator('[data-act="publish"]').click();
+        await clickArtRowAct(row, 'publish');
         await expect(page.locator('.cfm-box')).toBeVisible();
         await page.click('.cfm-ok');
         await expect(row.locator('a')).toHaveCount(1);
