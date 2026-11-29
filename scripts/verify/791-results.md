@@ -166,3 +166,12 @@ baseline.json・layout-allowlist.json・findings/*.json は触っていない。
 - `npm run lint`：12 本中 0 本失敗。`npm test`：95 files・1445 passed。
 - E2E（chromium）：art-list-tools-779・art-list-grid-785・publish-article-editor で 140 passed。
 - visual「記事の一覧」：手元で 5 failed／1 passed（1514〜1629 px・ratio 0.01）。同じ操作を origin/main の一時 worktree で流しても同じ 5 failed で、撮れた actual.png は5幅とも **#791 と origin/main でバイト単位で同じ**＝#791 の変更で見た目は変わっていない。差は手元の環境（基準画像は公式コンテナで撮る・#728）のもの。
+
+## step4 やり直し（②の差し戻し：clip の上限 70→64）
+
+- `tests/audit/baseline.json` の layout.clip を 70→64 にした。理由は、余りの6件が art-edit の引き出しの6行で、#791 より前から測られていない分だから。その6行が戻る時は、その直しの側で理由つきで上げ直す。
+- `npm run audit -- --workers=6`（PORT=8191）：816 passed・exit 0。3検査とも「OK: 上限以内」（a11y 全部上限どおり・variants 9/9・clip 64/64・overflow 30/30）。
+- 変異検査 `AUDIT_PLANT=aria,button,clip`：3検査とも exit 1 になった。
+  - a11y：axe 8>6・button 2>0
+  - buttons：variants 10>9
+  - layout：clip 70>64
