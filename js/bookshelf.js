@@ -7479,13 +7479,16 @@ class VirtualBookshelf {
         return this.convertMarkdownLinksToHtml(formattedText.trim());
     }
 
-    // インストール済みプラグインのうち manifest.publishable=true の id 集合を返す
+    // インストール済みで有効なプラグインのうち manifest.publishable=true の id 集合を返す
     async _collectPublishablePluginIds() {
         const ids = new Set();
         if (!this.pluginLoader || !this._isSyncReady()) return ids;
         try {
             const installed = await this.pluginLoader.listInstalledPlugins({ refresh: true });
+            // 無効にしたプラグイン (settings.disabledPlugins) の貢献は公開に出さない (読込・起動の種と同じ除外・イシュー#809)
+            const disabled = new Set(((this.userData && this.userData.settings) || {}).disabledPlugins || []);
             for (const { id, manifest } of installed) {
+                if (disabled.has((manifest && manifest.id) || id)) continue;
                 if (manifest && manifest.publishable) ids.add(id);
             }
         } catch (e) {

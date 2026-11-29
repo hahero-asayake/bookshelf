@@ -62,15 +62,20 @@ class BookshelfPluginLoader {
             return (this._installed = []);
         }
         // manifest.json を並列読み込み (逐次 await だと同期先が GitHub のとき特に遅い)。
+        // 読めなかった (通信・壊れた JSON) id は unreadableIds に控える。一覧からは落とすが、
+        // 起動の種はこれを「欠けている」と見なしてはいけない＝在る index.js を配布の版で上書きしてしまう (イシュー#809 F16)。
+        const unreadable = new Set();
         const results = await Promise.all(pluginIds.map(async (id) => {
             try {
                 const manifest = await this.app.storage.readJSON(`plugins/${id}/manifest.json`);
                 return manifest ? { id, manifest } : null;
             } catch (e) {
                 console.warn(`[pluginLoader] "${id}" の manifest.json 読み込み失敗:`, e);
+                unreadable.add(id);
                 return null;
             }
         }));
+        this.unreadableIds = unreadable;
         this._installed = results.filter(Boolean);
         return this._installed;
     }
@@ -148,8 +153,10 @@ class BookshelfPluginLoader {
             return;
         }
         const installedIds = new Set(installed.map(p => p.manifest.id || p.id));
+        // manifest が読めなかった id は「在るが読めない」＝書き戻さない (利用者の index.js を守る・イシュー#809 F16)
+        const unreadableIds = this.unreadableIds || new Set();
         const missing = BookshelfPluginLoader.STANDARD_PLUGIN_IDS.filter(
-            id => !installedIds.has(id) && !disabledIds.has(id)
+            id => !installedIds.has(id) && !disabledIds.has(id) && !unreadableIds.has(id)
         );
         if (missing.length === 0) return;
 

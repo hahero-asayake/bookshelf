@@ -98,8 +98,8 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         expect(P.calls.readBack, 'writePluginFile→readPluginFile').toBe('こんにちは809');
         expect(store.get(`plugins/${PROBE}/data/rt.txt`), '書いた先は plugins/<id>/data/').toBe('こんにちは809');
         expect(P.calls.readMissing, '無いファイルは null').toBeNull();
-        // F5 (今の形の記録): 読めない (500) も null で、無い時と見分けられない
-        expect(P.calls.readFail, 'F5: 500 の時の readPluginFile の戻り (今は null)').toBeNull();
+        // D1 (#809 で契約を変えた): 読めない (500) は例外＝無い時 (null) と見分けられる
+        expect(P.calls.readFail, 'D1: 500 の時の readPluginFile は例外').toMatch(/^throw: /);
         // CSS
         expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--probe809').trim())).toBe('1');
         expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--probe809gone').trim())).toBe('');
@@ -228,6 +228,8 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         const overwritten = writes.some((w) => w.path === 'plugins/author-grouping/index.js');
         test.info().annotations.push({ type: 'F16', description: overwritten ? '上書きした' : '上書きしない' });
         expect(store.get('plugins/author-grouping/index.js'), 'F16: 利用者が直した index.js は残る').toBe(edited);
+        expect(writes.some((w) => w.path.startsWith('plugins/author-grouping/')), 'F16: 読めない id には何も書かない').toBe(false);
+        expect(loaded, 'F16: ほかの標準は読み込まれる (1つの失敗で残りが巻き添えにならない)').toContain('dark-theme');
     });
     test('(b) F16 の2: 標準プラグインの manifest.json が壊れた JSON の時、起動の種が在る index.js を配布の版で上書きするか', async ({ page }) => {
         const edited = '// 利用者が直した index.js (809-2)\nexport function activate() {}\n';
@@ -239,6 +241,8 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         const overwritten = writes.some((w) => w.path === 'plugins/author-grouping/index.js');
         test.info().annotations.push({ type: 'F16-2', description: (overwritten ? '上書きした' : '上書きしない') + ' loaded=' + JSON.stringify(await loadedPluginIds(page)) });
         expect(store.get('plugins/author-grouping/index.js'), 'F16: 利用者が直した index.js は残る').toBe(edited);
+        expect(writes.some((w) => w.path.startsWith('plugins/author-grouping/')), 'F16: 読めない id には何も書かない').toBe(false);
+        expect(await loadedPluginIds(page), 'F16: ほかの標準は読み込まれる').toContain('dark-theme');
     });
 });
 

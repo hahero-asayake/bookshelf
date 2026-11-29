@@ -105,6 +105,7 @@ manifest.json が JSON として読めない場合、そのプラグインは一
 | `updateNote(asin, partial)` | Note をマージ保存（Promise）。保存・`note:updated` 発火・再描画まで行う |
 | `openBook(asin)` | 本詳細パネルを開く |
 | `openBookshelf(slug)` | 本棚を開く |
+| `openOverlay({ title?, content?, size?, onRequestClose? })` | プラグインの重なる画面（モーダル）を開く。コアのモーダルと同じ骨・同じ閉じ方（× / 枠外 / Esc）。`content` は Node か文字列、`size` は `'sm'`/`'md'`（既定 `'md'`）。`onRequestClose(reason)` が `false`（または false で解決する Promise）を返すと閉じない（破棄確認の置き場）。`reason` は × と Esc が `'button'`（Esc は × を押すのと同じ扱い）、枠外が `'backdrop'`、返り値の `close()` が `'program'`。返り値は `{ element, close }`（`element` は本文の枠）。同じプラグインで2つ目を開くと前の画面は消える |
 | `refreshUI()` | フィルタ再適用 → 再ソート → 再描画。フィルタ系プラグインのトグル後に呼ぶ |
 
 ### 拡張点の登録
@@ -126,6 +127,8 @@ manifest.json が JSON として読めない場合、そのプラグインは一
 | `registerExportTransform(fn)` | 書き出しデータの変換。`fn(state) => state`、チェーン適用 |
 | `registerActiveFilter({ isActive, reset? })` | 「いま絞り込み中」をコアに申告する属性プロバイダ。0 件時の空状態文言と「絞り込みを解除」導線が正しくなる。`reset()` は状態クリアのみ行い再描画しない・冪等にする契約 |
 | `removeActiveFilter(entry)` | `registerActiveFilter` の返り値を渡して解除 |
+| `registerArticleLayout({ id, label, description?, icon?, swatch? })` | 記事エディタの「見た目」のレイアウトの一覧に項目を足す。**今は一覧に出るが選べない**（公開側の描画が未対応のため、押せない項目として並ぶ）。組み込みと同じ id・登録済みの id は `null` |
+| `registerArticleColor({ id, label, description?, icon?, swatch? })` | 同じく「見た目」の色の一覧に項目を足す。**今は一覧に出るが選べない**（同上） |
 | `registerSettings(render)` | プラグイン設定画面。`render(host, api)` が設定モーダルの「プラグイン設定」枠に呼ばれる（有効時のみ） |
 
 ### 設定・ストレージ・イベント
@@ -135,7 +138,7 @@ manifest.json が JSON として読めない場合、そのプラグインは一
 | `getConfig()` | このプラグインの永続設定のコピー（`userData.settings.pluginConfig[<id>]`） |
 | `setConfig(partial)` | 設定をマージ保存（Promise）。同期先にも保存される |
 | `writePluginFile(rel, text)` | `plugins/<id>/data/<rel>` へ書き込み（Promise）。同期先未接続だと例外。パスに `..` は不可 |
-| `readPluginFile(rel)` | 同パスから読み込み（Promise\<string \| null>）。ローカルフォルダでも GitHub 同期でも動く |
+| `readPluginFile(rel)` | 同パスから読み込み（Promise\<string \| null>）。**ファイルが無い時だけ `null`**。読めない時（通信・権限）と同期先が未接続の時は例外。ローカルフォルダでも GitHub・ハブでも同じ |
 | `on(event, handler)` | イベント購読。解除関数を返す。無効化時に自動解除 |
 | `off(event, handler)` | 手動解除 |
 
@@ -169,6 +172,24 @@ api.registerDetailSection({
         // ctx.bookshelf で「どの本棚から開いたか」も分かる（null = ホーム・検索）
     }
 });
+```
+
+データファイルを読んで書き戻す（読めなかった時は書かない）:
+
+```js
+async function addCount() {
+    let text;
+    try {
+        text = await api.readPluginFile('counts.json'); // 無い時だけ null
+    } catch (e) {
+        // 読めない（通信・権限・未接続）。null と同じに扱って空から書き戻すと、在るデータを消してしまう
+        console.warn('counts.json を読めないので今回は書かない', e);
+        return;
+    }
+    const counts = text ? JSON.parse(text) : {};
+    counts.opened = (counts.opened || 0) + 1;
+    await api.writePluginFile('counts.json', JSON.stringify(counts));
+}
 ```
 
 プラグイン設定の永続化:

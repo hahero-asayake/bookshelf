@@ -9,7 +9,7 @@
 //
 // イベント名一覧:
 //   book:added       { book }
-//   book:updated     { book, prev }
+//   book:updated     { book, prev }       予約・今は発火しない (購読しても呼ばれない・イシュー#809)
 //   book:removed     { asin, reason }         reason: 'deleted' | 'excluded' (除外は1冊ずつ・一括とも1冊ごと)。除外した本は
 //                                             getBookshelves の books からも消える (所属は残り、解除の book:added で戻る・#670)
 //   books:changed    {}                       同期完了などで蔵書配列が差し替わった
@@ -790,12 +790,10 @@ class BookshelfPluginAPI {
     async readPluginFile(pluginId, relPath) {
         if (!pluginId || !relPath) throw new Error('pluginId と relPath が必要です');
         if (relPath.includes('..')) throw new Error('相対パスに .. は不可');
-        if (!this._isStorageReady()) return null;
-        try {
-            return await this._app.storage.readText(`plugins/${pluginId}/data/${relPath}`);
-        } catch (_) {
-            return null;
-        }
+        // 契約 (イシュー#809・ADR): ファイルが無い→null／読めない (通信・権限)・未接続→例外。
+        // null を「無い」と信じて書き戻すプラグインが、読めなかった時に既存データを消さないため。
+        if (!this._isStorageReady()) throw new Error('同期先が未接続です');
+        return await this._app.storage.readText(`plugins/${pluginId}/data/${relPath}`);
     }
 }
 

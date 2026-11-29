@@ -96,7 +96,11 @@ export function activate(api, manifest) {
 | フィルタ申告 | `registerActiveFilter({ isActive, reset? })` — 「今フィルタ中」を申告。プラグインが畳んで0件にした時の空状態文言と「絞り込みを解除」導線をコアが正す (属性プロバイダ) |
 | エクスポート変換 | `registerExportTransform(fn)` — `fn(state) => state`（※ローカル JSON バックアップDL専用。公開SSGには効かない） |
 | 公開スナップショット | `data/publish.json` に純データ（`{ footerNote }`）を保存 → 公開ビルドが収集し全ページ＋トップのフッターへ。**公開時にコードは実行されない**・コアが必ず esc・`publishable:true` 必須 (ADR-042) |
-| ストレージ | `writePluginFile(rel, text)` / `readPluginFile(rel)` — `plugins/<id>/data/` 配下 (adapter経由でGitHubでも動く) |
+| ストレージ | `writePluginFile(rel, text)` / `readPluginFile(rel)` — `plugins/<id>/data/` 配下 (adapter経由でGitHubでも動く)。`readPluginFile` は**無い時だけ null**・読めない/未接続は例外（読めない時に空から書き戻さない） |
+| 設定 | `registerSettings(render)` / `getConfig()` / `setConfig(partial)` |
+| 重なる画面 | `openOverlay({ title, content, size, onRequestClose })` — コアと同じ閉じ方のモーダル |
+| 記事の見た目 | `registerArticleLayout(opts)` / `registerArticleColor(opts)` — 記事エディタの「見た目」の一覧に出る（今は選べない＝公開側の描画が未対応） |
+| 読み取り(補助) | `getAmazonUrl(...)` 等の残りは [docs/plugin-dev.md](../docs/plugin-dev.md) の API リファレンスが正 |
 
 詳細は [js/plugin-api.js](../js/plugin-api.js) を参照。
 
@@ -106,7 +110,7 @@ export function activate(api, manifest) {
 |---|---|
 | `book:added` | `{ book, reason? }` |
 | `book:removed` | `{ asin, reason? }` |
-| `book:updated` | `{ book, prev }` |
+| `book:updated` | `{ book, prev }` 予約・今は発火しない（評価・メモは `note:updated`） |
 | `books:changed` | `{}` 蔵書配列が差し替わった（同期完了など） |
 | `bookshelf:created` | `{ meta }` |
 | `bookshelf:updated` | `{ meta, prev }` |
