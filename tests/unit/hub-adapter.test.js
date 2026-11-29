@@ -576,6 +576,25 @@ describe('batch: 412 (衝突) の回復 — 単発 _recoverFromConflictAndRetry 
         await expect(adapter.commitBatch()).rejects.toThrow(/partial compensation/);
     });
 
+    // イシュー#813: 単発の 413 (writeJSON) は HubQuotaError＝kind 'quota'・再試行しない。まとめ保存の 413 は分岐が無く、
+    // 一般の Error になって「通信の失敗」に分類される＝自動の再試行に回り、容量の文が出ない。
+    it('今の動き（step3 で HubQuotaError に変える）: まとめ保存の 413 は一般の Error になり、SyncFailure では kind "network"・retryable', async () => {
+        mockFetch({
+            'HEAD /data/private/q.json': () => res(null, 404),
+            'POST /data/batch': () => res(JSON.stringify({ error: 'quota exceeded' }), 413)
+        });
+        adapter.beginBatch();
+        adapter.addBatchEntry('private/q.json', '{"big":1}');
+        const err = await adapter.commitBatch().then(() => null, (e) => e);
+        expect(err).toBeInstanceOf(Error);
+        expect(err).not.toBeInstanceOf(HubQuotaError);
+        expect(err.message).toMatch(/^Hub API error \(POST data\/batch\): 413/);
+        await import('../../js/sync-failure.js');
+        const f = globalThis.SyncFailure.classify(err, 'hub');
+        expect(f.kind).toBe('network');
+        expect(f.retryable).toBe(true);
+    });
+
     it('旧worker (ifMatch/ifNoneMatchを無視して常に200を返す) でも後方互換でそのまま成功する', async () => {
         let sentBody;
         mockFetch({

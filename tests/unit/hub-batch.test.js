@@ -402,3 +402,52 @@ describe('単発 PUT /data の版の確認 (putObject・イシュー#701)', () =
         expect(await usedBytes()).toBe(0);
     });
 });
+
+// イシュー#813: まとめ保存 (handleBatch) には容量の上限 (quotaBytes) の検査が無い。
+// 単発 PUT (putObject) は 413 で断るのに、まとめ保存では上限を超えて書けてしまう。
+// ここでは「今の動き」を固定する (step2 で超過の put を 413・1件も書かない に変える)。
+describe('容量の上限 (イシュー#813)', () => {
+    const big = 'x'.repeat(100); // 100B
+    beforeEach(async () => {
+        env.QUOTA_BYTES = '10';
+        await KV.put(`usage:${UID}`, '8');
+    });
+
+    it('今の動き（step2 で 413 に変える）: 条件付き ifNoneMatch:"*" の新規作成で上限を超える put が 200 で書かれる', async () => {
+        const res = await batch([{ op: 'put', path: 'q.txt', content: big, ifNoneMatch: '*' }]);
+        expect(res.status).toBe(200);
+        expect(R2.store.get('data/u1/q.txt').body).toBe(big);
+        expect(await usedBytes()).toBe(108);
+    });
+
+    it('今の動き（step2 で 413 に変える）: ifMatch の上書きで上限を超える put が 200 で書かれる', async () => {
+        await R2.put('data/u1/p.txt', 'v1'); // 2B (使用量 8 に含まれている扱い)
+        const head = await R2.head('data/u1/p.txt');
+        const res = await batch([{ op: 'put', path: 'p.txt', content: big, ifMatch: `"${head.etag}"` }]);
+        expect(res.status).toBe(200);
+        expect(R2.store.get('data/u1/p.txt').body).toBe(big);
+        expect(await usedBytes()).toBe(106);
+    });
+
+    it('今の動き（step2 で 413 に変える）: 無条件 (旧アプリ) の put で上限を超えても 200 で書かれる', async () => {
+        const res = await batch([{ op: 'put', path: 'u.txt', content: big }]);
+        expect(res.status).toBe(200);
+        expect(R2.store.get('data/u1/u.txt').body).toBe(big);
+        expect(await usedBytes()).toBe(108);
+    });
+
+    it('対照: 同じ条件の単発 PUT /data は 413 で書かれず、使用量も増えない', async () => {
+        const res = await worker.fetch(new Request('https://hub.test/data/s.txt', {
+            method: 'PUT', headers: { Authorization: `Bearer ${KEY}` }, body: big
+        }), env, {});
+        expect(res.status).toBe(413);
+        expect(R2.store.has('data/u1/s.txt')).toBe(false);
+        expect(await usedBytes()).toBe(8);
+    });
+
+    it('上限内 (2B) のまとめ保存は 200 で書かれる', async () => {
+        const res = await batch([{ op: 'put', path: 'ok.txt', content: 'ok' }]);
+        expect(res.status).toBe(200);
+        expect(await usedBytes()).toBe(10);
+    });
+});
