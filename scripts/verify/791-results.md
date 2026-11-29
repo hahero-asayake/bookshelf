@@ -175,3 +175,27 @@ baseline.json・layout-allowlist.json・findings/*.json は触っていない。
   - a11y：axe 8>6・button 2>0
   - buttons：variants 10>9
   - layout：clip 70>64
+
+## step5・step6（push と CI の結論）
+
+- push：`BOOKSHELF_ISSUE=791 git push origin 3e11efbe:main`（ee976853..3e11efbe・5 commit とも #791）。
+- CI run 46279874735（ci.yml・3e11efbe）：4つとも succeeded。
+  - test (audit)：succeeded・9m 34s（job 141399387462）。赤の時の48本×120秒の時間切れが消えた。
+  - test (char)：succeeded・3m 2s。
+  - test (webkit)：succeeded・9m 55s。
+  - test (e2e)：succeeded・21m 6s（job 141399387155）。注記「E2E 失敗 0件」。
+- Visual run 46279874742（visual.yml・3e11efbe）：succeeded。
+- CI の audit の注記と手元の結果は一致した：表示崩れ 94（clip 64・overflow 30・pageX 0・overlap 0）／ボタン名 9（未分類 385 は別）／alt 0／aria 22（axe 6・自前 16）。
+
+### 件数の前後（緑の run 46249335024 → 赤の run 46272095455 → #791 の後の run 46279874735）
+
+| 種類 | 上限（前→後） | 緑 | 赤（巡回が時間切れ） | #791 の後 |
+|---|---|---|---|---|
+| clip | 70→64 | 64 | 64 | 64 |
+| overflow | 30 | 30 | 30 | 30 |
+| variants | 8→9 | 8 | 8 | 9 |
+| axe | 6 | 6 | 6 | 6 |
+| 自前（input 2・inputPlaceholderOnly 12・select 2） | 16 | 16 | 16 | 16 |
+
+- 赤の run の件数は緑と同じで、基準を超えた検査は無かった。赤の原因は、巡回そのものが art-list-sheet・art-bulk-bar を開けずに時間切れで落ちていたこと。
+- #791 の後に測る範囲が増えた：記事のある一覧（publish-list-filled）・並び順と絞り込みのシート（art-list-sheet）・選ぶ帯（art-bulk-bar）。巡回は 744→816 本。
