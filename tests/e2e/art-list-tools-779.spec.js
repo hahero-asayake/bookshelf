@@ -1,0 +1,263 @@
+// イシュー#779: 公開の記事一覧の検索・並べ替え・絞り込み・行の ⋯ (切り替え bookshelf.flag.artListTools)。
+// iPhone 13 の画面 (390px) で、60件の見本 (題・本文・本・本棚・公開中/未公開・中身が空・別の版を混ぜる・時刻は固定) を使う。
+// 保存先は adapter の readJSON/writeJSON を手元の入れ物に差し替える (articles.json の中身で結果を見る)。
+// まとめて消す (artListBulk) はまだ入っていない＝ここには書かない。
+import { test, expect } from './helpers/test-base.js';
+import { devices } from '@playwright/test';
+import { mockSyncReady } from './helpers/sync.js';
+import { mockRunPublishExport } from './helpers/app-misc.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const UD = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
+const LIB = readFileSync(join(here, '../fixtures/fixture-library.json'), 'utf-8');
+const ARTICLES_PATH = 'private/publish/articles.json';
+
+const { defaultBrowserType: _ignored, ...iphone13 } = devices['iPhone 13'];
+test.use(iphone13);
+
+const BASE = Date.UTC(2026, 10, 1, 0, 0, 0);
+const pad = (i) => String(i).padStart(2, '0');
+// 60件の見本。更新の順は作った順と別の並び ((i*37)%60 は 1〜60 の並べ替え)
+function sampleArticles() {
+    const out = [];
+    for (let i = 1; i <= 60; i++) {
+        const a = {
+            id: 'a' + pad(i), slug: 'a' + pad(i), publicId: null, title: '記事' + pad(i), tags: [],
+            blocks: [{ id: 'b' + pad(i), type: 'text', markdown: '本文' }],
+            theme: { layout: 'book-a-shelf-a', color: 'gold-white' }, sourceShelfId: null,
+            published: false, createdAt: BASE + i * 60000, updatedAt: BASE + 10000000 + ((i * 37) % 60) * 60000, lastBuiltAt: null,
+        };
+        if (i % 5 === 0) { a.published = true; a.publicId = 'pub' + pad(i) + 'xxxxx'; a.lastBuiltAt = a.updatedAt + 1; }
+        out.push(a);
+    }
+    const at = (i) => out[i - 1];
+    at(7).title = '雨の日の読書';
+    at(13).blocks[0].markdown = '湖のほとりで読む';
+    at(21).blocks = [{ id: 'bk21', type: 'book', asin: 'B000000003', show: { memo: true } }];
+    at(33).blocks = [{ id: 'sh33', type: 'shelf', shelfId: 'fixshelf', items: [{ asin: 'B000000001' }] }];
+    // 中身が空: 一覧の新規作成の既定の題でブロック無し／本の入口が入れた形 (題＝本の題名・show が全部 false)
+    Object.assign(at(39), { title: '無題の記事', blocks: [] });
+    Object.assign(at(41), { title: 'フィクスチャの本 2', blocks: [{ id: 'bk41', type: 'book', asin: 'B000000002', show: { memo: false } }] });
+    // 別の版 (#778 の印)
+    at(50).mergeNote = { role: 'original', pair: 'a51', at: BASE };
+    at(51).mergeNote = { role: 'variant', pair: 'a50', at: BASE };
+    return out;
+}
+
+async function boot(page, { flag = null, articles = sampleArticles() } = {}) {
+    await page.addInitScript(([u, l, f]) => {
+        localStorage.setItem('virtualBookshelf_userData', u);
+        localStorage.setItem('virtualBookshelf_library', l);
+        localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
+        if (f) localStorage.setItem('bookshelf.flag.artListTools', f);
+    }, [UD, LIB, flag]);
+    await page.goto('index.html');
+    await expect.poll(() => page.evaluate(() => !!(window.bookshelf && window.bookshelf.userData))).toBe(true);
+    await page.evaluate(([arts, path]) => {
+        window.bookshelf.saveUserData = async () => {};
+        if (window.HubAuth) window.HubAuth.renderSignInButton = () => {};
+        const mem = new Map([[path, { articles: arts }]]);
+        window.mem779 = mem;
+        const ad = window.bookshelf.storage.adapter;
+        ad.readJSON = async (p) => (mem.has(p) ? JSON.parse(JSON.stringify(mem.get(p))) : null);
+        ad.writeJSON = async (p, d) => { mem.set(p, JSON.parse(JSON.stringify(d))); };
+    }, [articles, ARTICLES_PATH]);
+    await mockSyncReady(page, true);
+    await openList(page);
+}
+const openList = (page) => page.evaluate(() => window.bookshelf.openPublishPagesModal());
+const titles = (page) => page.locator('#art-list .pp-row .pp-row-title').allTextContents();
+const rows = (page) => page.locator('#art-list .pp-row');
+const rowOf = (page, t) => page.locator('#art-list .pp-row', { has: page.locator('.pp-row-title', { hasText: new RegExp('^' + t + '$') }) });
+const savedIds = (page) => page.evaluate((p) => (window.mem779.get(p).articles || []).map((a) => a.id), ARTICLES_PATH);
+const saved = (page, id) => page.evaluate(([p, id]) => (window.mem779.get(p).articles || []).find((a) => a.id === id) || null, [ARTICLES_PATH, id]);
+
+async function search(page, q, expected) {
+    await page.fill('#art-list-search', q);
+    await expect.poll(async () => (await titles(page)).sort()).toEqual([...expected].sort());
+}
+
+test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー#779)', () => {
+    test('① 題・本文・本の題名・著者・本棚名で当たる。当たらない語は0件の文と［条件を消す］', async ({ page }) => {
+        await boot(page);
+        await expect(rows(page)).toHaveCount(60);
+        await search(page, '雨の日', ['雨の日の読書']);
+        await expect(page.locator('#art-list-count-text')).toHaveText('60件中 1件');
+        await search(page, '湖のほとり', ['記事13']);
+        // 本の題名は本ブロックの本 (記事21・フィクスチャの本 3) と本棚の中の本 (記事33・フィクスチャの本 1) の両方で当たる
+        await search(page, 'フィクスチャの本', ['記事21', '記事33', 'フィクスチャの本 2']);
+        await search(page, '著者B', ['記事21']);
+        await search(page, 'テスト本棚', ['記事33']);
+        await search(page, 'どこにも無い語', []);
+        const empty = page.locator('#art-list .pp-empty-filtered');
+        await expect(empty).toContainText('条件に合う記事がありません。');
+        await empty.getByRole('button', { name: '条件を消す' }).click();
+        await expect(rows(page)).toHaveCount(60);
+        await expect(page.locator('#art-list-search')).toHaveValue('');
+    });
+
+    test('② 並べ替え3種の順。選んだ並び順は再読込の後も残る', async ({ page }) => {
+        const arts = sampleArticles();
+        const byUpdated = [...arts].sort((a, b) => b.updatedAt - a.updatedAt).map((a) => a.title);
+        const byCreated = [...arts].sort((a, b) => b.createdAt - a.createdAt).map((a) => a.title);
+        const coll = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
+        const byTitle = arts.map((a) => a.title).sort((x, y) => coll.compare(x, y));
+        await boot(page);
+        await expect.poll(() => titles(page)).toEqual(byUpdated);
+        await page.selectOption('#art-list-sort', 'created');
+        await expect.poll(() => titles(page)).toEqual(byCreated);
+        await page.selectOption('#art-list-sort', 'title');
+        await expect.poll(() => titles(page)).toEqual(byTitle);
+        await page.reload();
+        await expect.poll(() => page.evaluate(() => !!(window.bookshelf && window.bookshelf.userData))).toBe(true);
+        await page.evaluate(([arts, path]) => {
+            const mem = new Map([[path, { articles: arts }]]);
+            window.mem779 = mem;
+            const ad = window.bookshelf.storage.adapter;
+            ad.readJSON = async (p) => (mem.has(p) ? JSON.parse(JSON.stringify(mem.get(p))) : null);
+            ad.writeJSON = async (p, d) => { mem.set(p, d); };
+        }, [arts, ARTICLES_PATH]);
+        await mockSyncReady(page, true);
+        await openList(page);
+        await expect(page.locator('#art-list-sort')).toHaveValue('title');
+        await expect.poll(() => titles(page)).toEqual(byTitle);
+    });
+
+    test('③ 絞り込みごとの件数。「別の版あり」は #778 の印の付いた記事だけ', async ({ page }) => {
+        await boot(page);
+        await expect(rows(page)).toHaveCount(60);
+        const optText = () => page.locator('#art-list-filter option').allTextContents();
+        await expect.poll(optText).toEqual(['すべて（60）', '公開中（12）', '未公開（48）', '中身が空（2）', '別の版あり（2）']);
+        const expectFilter = async (v, n) => { await page.selectOption('#art-list-filter', v); await expect(rows(page)).toHaveCount(n); };
+        await expectFilter('published', 12);
+        await expectFilter('unpublished', 48);
+        await expectFilter('empty', 2);
+        expect((await titles(page)).sort()).toEqual(['フィクスチャの本 2', '無題の記事']);
+        await expectFilter('variant', 2);
+        expect((await titles(page)).sort()).toEqual(['記事50', '記事51']);
+        await expect(page.locator('#art-list .pp-status-ver')).toHaveCount(2);
+    });
+
+    test('④ 検索の語と絞り込みは、記事を開いて戻ると保ち、一覧を閉じて開くと消える', async ({ page }) => {
+        await boot(page);
+        await page.selectOption('#art-list-filter', 'unpublished');
+        await search(page, '雨の日', ['雨の日の読書']);
+        await rowOf(page, '雨の日の読書').locator('[data-act=edit]').click();
+        await expect(page.locator('#art-back')).toBeVisible();
+        await page.click('#art-back');
+        await expect.poll(() => titles(page)).toEqual(['雨の日の読書']);
+        await expect(page.locator('#art-list-search')).toHaveValue('雨の日');
+        await expect(page.locator('#art-list-filter')).toHaveValue('unpublished');
+        await page.click('#publish-pages-close');
+        await expect(page.locator('#publish-pages-modal')).toBeHidden();
+        await openList(page);
+        await expect(page.locator('#art-list-search')).toHaveValue('');
+        await expect(page.locator('#art-list-filter')).toHaveValue('all');
+        await expect(rows(page)).toHaveCount(60);
+    });
+
+    test('⑤ 新規作成・複製の後は条件が消え、複製した記事が見える', async ({ page }) => {
+        await boot(page);
+        await page.selectOption('#art-list-filter', 'published');
+        await search(page, '記事05', ['記事05']);
+        await rowOf(page, '記事05').locator('[data-act=more]').click();
+        await page.locator('#art-row-menu [data-row-act=dup]').click();
+        await expect(page.locator('#art-list-search')).toHaveValue('');
+        await expect(page.locator('#art-list-filter')).toHaveValue('all');
+        await expect(rows(page)).toHaveCount(61);
+        await expect(page.locator('#art-list .pp-row-title', { hasText: '記事05' })).toHaveCount(2);
+        // 新規作成も条件を消す
+        await search(page, '雨の日', ['雨の日の読書']);
+        await page.click('#art-new');
+        await expect(page.locator('#art-back')).toBeVisible();
+        await page.click('#art-back');
+        await expect(page.locator('#art-list-search')).toHaveValue('');
+        await expect(rows(page)).toHaveCount(61);
+    });
+
+    test('⑥ 行の ⋯ の複製・公開の取消・削除は、記事を開いた時の ⋯ と同じ結果になる (articles.json で見る)', async ({ page }) => {
+        await boot(page);
+        await mockRunPublishExport(page);
+        const menu = page.locator('#art-row-menu');
+        // 未公開の行は「公開を取り消す」を出さない。Esc と枠外はメニューだけを閉じる
+        await rowOf(page, '記事01').locator('[data-act=more]').click();
+        await expect(menu).toBeVisible();
+        await expect(menu.locator('[data-row-act=unpublish]')).toBeHidden();
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+        await expect(page.locator('#publish-pages-modal')).toBeVisible();
+        await rowOf(page, '記事01').locator('[data-act=more]').click();
+        await expect(menu).toBeVisible();
+        await page.locator('#art-list-tools').click({ position: { x: 4, y: 4 } });
+        await expect(menu).toBeHidden();
+        await expect(page.locator('#publish-pages-modal')).toBeVisible();
+        // 複製: 保存先に1件増える
+        await rowOf(page, '記事02').locator('[data-act=more]').click();
+        await menu.locator('[data-row-act=dup]').click();
+        await expect.poll(async () => (await savedIds(page)).length).toBe(61);
+        // 公開の取消: 確認のあと保存先で published=false
+        await rowOf(page, '記事10').locator('[data-act=more]').click();
+        await expect(menu.locator('[data-row-act=unpublish]')).toBeVisible();
+        await menu.locator('[data-row-act=unpublish]').click();
+        await expect(page.locator('.cfm-overlay')).toContainText('記事10');
+        await page.click('.cfm-ok');
+        await expect(page.locator('.toast', { hasText: '「記事10」の公開を取り消しました。' })).toBeVisible();
+        await expect.poll(async () => (await saved(page, 'a10')).published).toBe(false);
+        // 削除: 題つきの確認のあと保存先から消え、一覧は開いたまま
+        await rowOf(page, '記事03').locator('[data-act=more]').click();
+        await menu.locator('[data-row-act=del]').click();
+        await expect(page.locator('.cfm-overlay')).toContainText('「記事03」を削除します。');
+        await page.click('.cfm-ok');
+        await expect.poll(() => savedIds(page)).not.toContain('a03');
+        await expect(rowOf(page, '記事03')).toHaveCount(0);
+        await expect(page.locator('#publish-pages-modal')).toBeVisible();
+        // 記事を開いた時の ⋯ は残っている
+        await rowOf(page, '記事04').locator('[data-act=edit]').click();
+        await expect(page.locator('#art-more-btn')).toBeAttached();
+    });
+
+    test('⑧ 切り替え 0 は前の形 (検索の行なし・保存の順・行の ⋯ なし)', async ({ page }) => {
+        await boot(page, { flag: '0' });
+        await expect(rows(page)).toHaveCount(60);
+        await expect.poll(() => titles(page)).toEqual(sampleArticles().map((a) => a.title));
+        await expect(page.locator('#art-list-tools')).toBeHidden();
+        await expect(page.locator('#art-list [data-act=more]')).toHaveCount(0);
+    });
+
+    test('⑨ 390px で検索・並べ替え・絞り込みが横に溢れず、見出しのボタンと重ならない', async ({ page }) => {
+        await boot(page);
+        await expect(page.locator('#art-list-tools')).toBeVisible();
+        const r = await page.evaluate(() => {
+            const rect = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+            const tools = [...document.querySelectorAll('#art-list-tools input, #art-list-tools select')].map(rect);
+            const heads = ['#art-settings-open', '#art-new', '#publish-pages-close'].map((s) => rect(document.querySelector(s)));
+            return { vw: innerWidth, tools, heads };
+        });
+        expect(r.vw).toBe(390);
+        for (const t of r.tools) {
+            expect(t.l).toBeGreaterThanOrEqual(0);
+            expect(t.r).toBeLessThanOrEqual(390);
+            for (const h of r.heads) {
+                const overlap = t.l < h.r && h.l < t.r && t.t < h.b && h.t < t.b;
+                expect(overlap).toBe(false);
+            }
+        }
+        // 行の ⋯ のメニューも画面の幅に収まる
+        await rowOf(page, '記事01').locator('[data-act=more]').click();
+        const m = await page.locator('#art-row-menu').boundingBox();
+        expect(m.x).toBeGreaterThanOrEqual(0);
+        expect(m.x + m.width).toBeLessThanOrEqual(390);
+    });
+
+    test('⑩ 変えない決裁: 一覧から開いて ← で一覧へ帰る', async ({ page }) => {
+        await boot(page);
+        await rowOf(page, '記事01').locator('[data-act=edit]').click();
+        await expect(page.locator('#art-back')).toBeVisible();
+        await page.click('#art-back');
+        await expect(page.locator('#art-list')).toBeVisible();
+        await expect(rows(page)).toHaveCount(60);
+    });
+});
