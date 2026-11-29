@@ -4772,6 +4772,8 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-url-copy { border: none; background: transparent; color: var(--muted); cursor: pointer; padding: 0.1rem; display: inline-flex; align-items: center; flex-shrink: 0; }
 .pp-url-copy:hover { color: var(--accent-text); }
 .pp-row-actions { display: flex; gap: 0.35rem; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+/* イシュー#779: 行の ⋯ (複製・公開の取消・削除)。字の無いボタン＝左右を詰めて題の幅を食わない */
+.pp-row-actions .pp-row-more { padding-left: 0.45rem; padding-right: 0.45rem; }
 .pp-status { font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px; white-space: nowrap; }
 .pp-status-on { color: #1f7a4d; background: #e3f5ec; }
 .pp-status-off { color: var(--muted); background: var(--line2); }

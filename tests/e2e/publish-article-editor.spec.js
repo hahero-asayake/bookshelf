@@ -1327,8 +1327,8 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         // イシュー#442: 記事カードのリンクは記事URL1本のみ(.pp-row-hubは撤去済み)
         await expect(row.locator('.pp-row-url a')).toHaveCount(1);
         await expect(row.locator('.pp-row-hub')).toHaveCount(0);
-        // ボタン列 (更新・編集) は従来どおり2のまま
-        await expect(row.locator('.pp-row-actions button')).toHaveCount(2);
+        // ボタン列 (更新・編集) は従来どおり2のまま (イシュー#779 の行の ⋯ は別に数える＝本棚トップの導線はボタン列に足さない)
+        await expect(row.locator('.pp-row-actions button:not([data-act="more"])')).toHaveCount(2);
         expect(errors).toEqual([]);
     });
 

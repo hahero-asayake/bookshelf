@@ -221,6 +221,25 @@ class _ArticleEditorMethods {
         });
         on('art-list-filter', 'change', (e) => { this._artListState().filter = e.target.value; this._artRenderList(); });
         on('art-list-clear', 'click', () => { this._artListResetQuery(); this._artRenderList(); });
+        // イシュー#779: 行の ⋯。項目は記事を開いた時の ⋯ と同じ関数を呼ぶ (確認の文・取り下げ・下書きの後始末を二重に書かない)。
+        // Esc と枠外はメニューだけを閉じる (一覧は閉じない)。履歴の段は積まない (戻るは今どおり一覧を閉じ、メニューも一緒に閉じる)
+        const rowMenu = document.getElementById('art-row-menu');
+        if (rowMenu) {
+            rowMenu.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-row-act]');
+                if (b && !b.disabled) this._artRowMenuAction(b.dataset.rowAct);
+            });
+            document.addEventListener('click', (e) => {
+                if (rowMenu.hidden) return;
+                if (window.Surface.isOutside(e, rowMenu, this._artRowMenuBtn)) this._artCloseRowMenu();
+            }, true);
+            window.Surface.onEsc(document, (e) => {
+                if (rowMenu.hidden) return;
+                this._artCloseRowMenu();
+                e.stopImmediatePropagation();
+                e.preventDefault();
+            }, true);
+        }
         on('art-back', 'click', () => this._artExitEditToList());
         // イシュー#595: タブを閉じる・裏に回る時も保留中の保存を確定する(js/bookshelf.js の記事のリモート flush と重なっても、
         // 予約が無ければ何もしない・送信中は publishArticleStore 側で1本にまとまる)
@@ -616,6 +635,8 @@ class _ArticleEditorMethods {
     _artRenderList() {
         const ul = document.getElementById('art-list');
         if (!ul) return;
+        // 行を描き直すとメニューの付け先のボタンが消える＝開いていたら閉じる
+        this._artCloseRowMenu();
         const esc = BookshelfEscape.escapeHtml;
 
         this._artRenderStoreNotice();
@@ -670,6 +691,10 @@ class _ArticleEditorMethods {
             const clr = ul.querySelector('[data-act="clear-cond"]');
             if (clr) clr.addEventListener('click', () => { this._artListResetQuery(); this._artRenderList(); });
         } else {
+            // イシュー#779: 行の ⋯ (切り替え artListTools が '0' なら出さない＝前の形)
+            const rowMore = this._artListToolsOn()
+                ? '<button class="btn btn-secondary btn-small pp-row-more" data-act="more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="art-row-menu" title="その他の操作" aria-label="その他の操作"><span class="h-icon" data-icon="more-horizontal" data-icon-size="14"></span></button>'
+                : '';
             ul.innerHTML = articles.map(a => {
                 const pub = !!a.published;
                 // イシュー#430 (②承認): 状態を3つにする(公開済み／未公開の変更あり／未公開)。判定は
@@ -715,6 +740,7 @@ class _ArticleEditorMethods {
                   <div class="pp-row-actions">
                     ${publishActions}
                     <button class="btn btn-secondary btn-small" data-act="edit">編集</button>
+                    ${rowMore}
                   </div>
                 </li>`;
             }).join('');
@@ -740,6 +766,7 @@ class _ArticleEditorMethods {
                 bind('publish', runPublishFromList);
                 bind('republish', runPublishFromList);
                 bind('edit', () => this._artOpenEditor(id));
+                bind('more', (e) => { e.stopPropagation(); this._artToggleRowMenu(id, e.currentTarget); });
                 if (notConnected) row.querySelectorAll('button').forEach(b => { b.disabled = true; });
             });
             if (typeof window.applyIcons === 'function') window.applyIcons(ul);
@@ -4206,6 +4233,49 @@ class _ArticleEditorMethods {
         if (!url) return;
         try { await navigator.clipboard.writeText(url); toast('公開URLをコピーしました。', { type: 'success' }); }
         catch (_) { toast('コピーできませんでした。URLを選んでコピーしてください。', { type: 'error' }); }
+    }
+
+    // ===== 一覧の行の ⋯ (イシュー#779) =====
+    _artToggleRowMenu(id, btn) {
+        const menu = document.getElementById('art-row-menu');
+        if (!menu || !btn) return;
+        const same = !menu.hidden && this._artRowMenuId === id;
+        this._artCloseRowMenu();
+        if (same) return;
+        const a = this.publishArticleStore.get(id);
+        if (!a) return;
+        this._artRowMenuId = id;
+        this._artRowMenuBtn = btn;
+        const unpub = menu.querySelector('[data-row-act="unpublish"]');
+        if (unpub) unpub.hidden = !a.published; // 公開の取消は公開中の記事だけ
+        menu.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        if (typeof window.applyIcons === 'function') window.applyIcons(menu);
+        this._placeAnchoredMenu(btn, menu);
+    }
+
+    _artCloseRowMenu() {
+        const menu = document.getElementById('art-row-menu');
+        if (!menu || menu.hidden) return;
+        menu.hidden = true;
+        if (this._artRowMenuBtn && this._artRowMenuBtn.isConnected) this._artRowMenuBtn.setAttribute('aria-expanded', 'false');
+        this._artRowMenuBtn = null;
+    }
+
+    // 中身は記事を開いた時の ⋯ (art-dup/art-unpublish/art-del) と同じ関数。終わったら一覧を描き直す
+    async _artRowMenuAction(act) {
+        const id = this._artRowMenuId;
+        this._artCloseRowMenu();
+        if (!id || !this._isSyncReady()) return;
+        if (act === 'dup') {
+            await this._artDuplicate(id);
+            this._artRenderList();
+        } else if (act === 'unpublish') {
+            await this._artUnpublish(id);
+        } else if (act === 'del') {
+            const did = await this._artDelete(id);
+            if (did) this._artRenderList();
+        }
     }
 
     async _artPublishFromList(id) {
