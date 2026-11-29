@@ -271,3 +271,58 @@ describe('#776 A2 記事の送信の列（同じ中身の2度送りを畳む）'
         expect(puts(gh)).toBe(3);
     });
 });
+
+// A4: 読み直しが手元を置き換えるのは送信が空の時だけ。store の公開の口（load / create / retryPersist）を通す
+describe('#776 A4 未送信の変更がある間の読み直しは手元を置き換えない', () => {
+    let adapter, store;
+    beforeEach(() => {
+        try { localStorage.clear(); } catch (_) { /* noop */ }
+        adapter = new GitHubAdapter({ owner: 'o', repo: 'r', token: 't' });
+        store = new PublishArticleStore(adapter);
+    });
+
+    it('まだ送っていない記事は、読み直しても手元に残り、次の送信で保存先へ届く', async () => {
+        const gh = fakeGitHub({ [ART]: text({ articles: [] }) });
+        await store.load();
+        await store.create({ title: 'まだ送っていない' }, { persist: false });
+        await store.load();                                    // 入口・一覧を開く読み直し
+        expect(store.articles().map((a) => a.title)).toEqual(['まだ送っていない']);
+        expect(store.hasUnsavedChanges()).toBe(true);
+        await store.retryPersist();
+        expect(JSON.parse(gh.files.get(ART)).articles.map((a) => a.title)).toEqual(['まだ送っていない']);
+    });
+
+    it('未送信の変更がある間は保存先を読まない（控えを動かさない）＝他の端末が書いていたら、次の送信は黙って上書きせず止まる', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const gh = fakeGitHub({ [ART]: text({ articles: [] }) });
+        await store.load();
+        await store.create({ title: 'この端末' }, { persist: false });
+        gh.files.set(ART, text(doc('他の端末')));               // 他の端末が書いた
+        adapter.forgetRemoteListing();
+        await store.load();                                    // 未送信がある＝読まない
+        expect(gh.log.filter((l) => l.startsWith('GET')).length).toBe(1); // 最初の読みの1回だけ
+        await expect(store.retryPersist()).rejects.toBeInstanceOf(GitHubRemoteChangedError);
+        expect(JSON.parse(gh.files.get(ART))).toEqual(doc('他の端末')); // 上書きしていない
+        expect(store.hasUnsavedChanges()).toBe(true);
+        expect(store.articles().map((a) => a.title)).toEqual(['この端末']); // 手元も残っている
+    });
+
+    it('送信が空なら、読み直しは保存先の中身で置き換える（他の端末の変更を取り込む）', async () => {
+        const gh = fakeGitHub({ [ART]: text({ articles: [] }) });
+        await store.load();
+        gh.files.set(ART, text(doc('他の端末')));
+        adapter.forgetRemoteListing();                        // 読み直しの入口（loadAll）が一覧を取り直す
+        await store.load();
+        expect(store.articles().map((a) => a.title)).toEqual(['他の端末']);
+    });
+
+    it("切り替え bookshelf.flag.saveQueue='0' では前の形（読み直しで未送信の記事が手元から消える）", async () => {
+        localStorage.setItem('bookshelf.flag.saveQueue', '0');
+        fakeGitHub({ [ART]: text({ articles: [] }) });
+        await store.load();
+        await store.create({ title: 'まだ送っていない' }, { persist: false });
+        await store.load();
+        expect(store.articles()).toEqual([]);
+    });
+});

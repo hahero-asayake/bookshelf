@@ -207,6 +207,15 @@ class PublishArticleStore {
     // 実失敗は例外を投げる。ここではその区別をそのまま保つ ("まだ articles.json が無い" = null → [] /
     // "読めなかった" = 例外 → 握り潰さず rethrow、this._articles は前の状態のまま更新しない)。
     async load() {
+        // 読み直しが手元を置き換えるのは、送信が空の時だけ (イシュー#776 A4)
+        const guard = PublishArticleStore._saveQueueOn() && !!this._articles;
+        if (guard) {
+            // 送っている途中なら終わるのを待ってから読む
+            while (this._sendLoop) { try { await this._sendLoop; } catch (_) { break; } }
+            // 未送信の変更がある間は読まない (手元の方が新しい)。読むと照合の控えが保存先の最新へ進み、他の端末が
+            // 書いていた時に、その上へ手元の一覧を黙って上書きできてしまう。控えを進めなければ次の送信が 409/412 で気づく
+            if (this._dirty) return this._articles;
+        }
         let data;
         try {
             data = await this.storage.readJSON(PUBLISH_ARTICLES_PATH);
@@ -215,8 +224,14 @@ class PublishArticleStore {
             throw e;
         }
         this.lastLoadError = null;
-        this._articles = (data && Array.isArray(data.articles)) ? data.articles : [];
-        this._deliveredSnap = JSON.stringify({ articles: this._articles });
+        const next = (data && Array.isArray(data.articles)) ? data.articles : [];
+        const readSnap = JSON.stringify({ articles: next });
+        // 読んでいる間に送信が始まった (その送信が手元を運ぶ)、または読んでいる間に手元が変わり、保存先は前に届いた中身のまま
+        // ＝手元の方が新しい。読んだ中身で置き換えると、まだ送っていない変更が手元から消える。
+        // 保存先が他の端末の変更で変わっていた時は、今までどおり読んだ中身で置き換える (その上へ黙って上書きしない)
+        if (guard && (this._sendLoop || (this._dirty && readSnap === this._deliveredSnap))) return this._articles;
+        this._articles = next;
+        this._deliveredSnap = readSnap;
         return this._articles;
     }
 
