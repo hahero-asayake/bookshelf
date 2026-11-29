@@ -227,6 +227,11 @@ class _ArticleEditorMethods {
         on('art-list-clear', 'click', () => { this._artListResetQuery(); this._artRenderList(); });
         // イシュー#779: 行の ⋯。項目は記事を開いた時の ⋯ と同じ関数を呼ぶ (確認の文・取り下げ・下書きの後始末を二重に書かない)。
         // Esc と枠外はメニューだけを閉じる (一覧は閉じない)。履歴の段は積まない (戻るは今どおり一覧を閉じ、メニューも一緒に閉じる)
+        // イシュー#785 step4: 格子の時、無料プランの知らせは1行に畳み、押すと開く
+        const freeNotice = document.getElementById('art-free-notice');
+        if (freeNotice) freeNotice.addEventListener('click', () => {
+            if (freeNotice.closest('.pp-cards-on')) freeNotice.classList.toggle('is-open');
+        });
         const rowMenu = document.getElementById('art-row-menu');
         if (rowMenu) {
             rowMenu.addEventListener('click', (e) => {
@@ -521,8 +526,26 @@ class _ArticleEditorMethods {
             const target = (cfg.publish || {}).target === 'github' ? 'github' : 'hub';
             const plan = (cfg.hub || {}).plan || 'free';
             notice.hidden = !(target === 'hub' && plan !== 'plus');
+            notice.classList.remove('is-open');
         }
         this._artRenderList();
+        this._artSyncStickyTop();
+    }
+
+    // イシュー#785 step4: 検索の行が付いてくる位置＝見出しが上に貼り付いているならその下
+    _artSyncStickyTop() {
+        const view = document.getElementById('art-list-view');
+        const content = document.querySelector('.art-modal-content');
+        if (!view || !content) return;
+        const hd = content.querySelector(':scope > .modal-header');
+        const apply = () => {
+            const stuck = hd && ['sticky', 'fixed'].includes(getComputedStyle(hd).position);
+            const top = stuck ? Math.max(0, Math.round(hd.getBoundingClientRect().bottom - content.getBoundingClientRect().top)) : 0;
+            view.style.setProperty('--pp-sticky-top', `${top}px`);
+        };
+        apply();
+        // 開いた直後は面の出し入れの途中で高さが 0 のことがある＝描き終えた後にもう一度測る
+        requestAnimationFrame(() => requestAnimationFrame(apply));
     }
 
     // イシュー#279 (②承認4段構造の3): 個別記事 (閲覧/編集) を履歴の1段にする。戻る=一覧に戻る
@@ -651,6 +674,9 @@ class _ArticleEditorMethods {
         // イシュー#779: 検索の行は、つながっていて読めた記事が1件以上ある時だけ出す (未接続・読込の失敗では出さない)
         const tools = document.getElementById('art-list-tools');
         if (tools) tools.hidden = true;
+        // イシュー#785 step4: 格子の時は上を畳み、一覧は画面全体で送る (切り替え artListTools が '0' なら前の形のまま)
+        const listView = document.getElementById('art-list-view');
+        if (listView) listView.classList.toggle('pp-cards-on', this._artListToolsOn());
 
         // 保存先には接続しているが articles.json の読込自体に失敗した (通信/認証/権限エラー)。
         // 「0件」と取り違えないよう、空一覧ではなくエラー行に差し替える。
@@ -867,7 +893,7 @@ class _ArticleEditorMethods {
         if (typeof IntersectionObserver === 'undefined') { rows.forEach(want); return; }
         const io = new IntersectionObserver((entries) => {
             for (const en of entries) if (en.isIntersecting) { io.unobserve(en.target); want(en.target); }
-        }, { root: ul, rootMargin: '400px 0px' });
+        }, { root: null, rootMargin: '400px 0px' }); // 一覧は画面全体で送る (step4) ＝見るのは画面
         rows.forEach(r => io.observe(r));
         this._artOgpObserver = io;
     }
@@ -4405,6 +4431,24 @@ class _ArticleEditorMethods {
         this._artRowMenuBtn = btn;
         const unpub = menu.querySelector('[data-row-act="unpublish"]');
         if (unpub) unpub.hidden = !a.published; // 公開の取消は公開中の記事だけ
+        // イシュー#785: 格子のカードでは公開と公開ページを開くも ⋯ へ (前の形の行は行のボタンのまま)
+        const cards = !!btn.closest('.pp-card');
+        const pubItem = menu.querySelector('[data-row-act="publish"]');
+        if (pubItem) {
+            pubItem.hidden = !cards;
+            const pub = !!a.published;
+            const stale = pub && (a.updatedAt || 0) > (a.lastBuiltAt || 0);
+            pubItem.dataset.act = pub ? 'republish' : 'publish';
+            const label = pubItem.querySelector('.art-row-publish-label');
+            if (label) label.textContent = pub ? (stale ? '変更を公開' : '再公開') : '公開';
+        }
+        const openItem = menu.querySelector('[data-row-act="open"]');
+        if (openItem) {
+            // publicId 未発番の公開済み記事は出さない (再公開で発番される今の動きのまま)
+            const url = cards && a.published && a.publicId ? this._artPageUrl(a) : '';
+            openItem.hidden = !url;
+            if (url) openItem.setAttribute('href', url); else openItem.removeAttribute('href');
+        }
         menu.hidden = false;
         btn.setAttribute('aria-expanded', 'true');
         if (typeof window.applyIcons === 'function') window.applyIcons(menu);
@@ -4423,8 +4467,11 @@ class _ArticleEditorMethods {
     async _artRowMenuAction(act) {
         const id = this._artRowMenuId;
         this._artCloseRowMenu();
+        if (act === 'open') return; // リンクそのものが新しいタブで開く
         if (!id || !this._isSyncReady()) return;
-        if (act === 'dup') {
+        if (act === 'publish') {
+            await this._artPublishFromList(id);
+        } else if (act === 'dup') {
             await this._artDuplicate(id);
             this._artRenderList();
         } else if (act === 'unpublish') {

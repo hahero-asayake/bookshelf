@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026112907">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026112908">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -898,6 +898,9 @@
                 <ul id="art-list" class="pp-list"></ul>
                 <!-- イシュー#779: 一覧の行の ⋯ (複製・公開の取消・削除)。中身は記事を開いた時の ⋯ と同じ関数を呼ぶ。1つを使い回し、押した行のボタンに付けて出す -->
                 <div id="art-row-menu" class="art-more-menu" role="menu" hidden>
+                    <!-- イシュー#785: 格子のカードでは公開 (公開｜変更を公開｜再公開・data-act は前の行のボタンと同じ publish/republish) と公開ページを開く (公開中で URL がある時だけ) もここ -->
+                    <button class="art-more-item" type="button" role="menuitem" data-row-act="publish" data-act="publish" hidden><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-row-publish-label">公開</span></button>
+                    <a class="art-more-item" role="menuitem" data-row-act="open" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>公開ページを開く</a>
                     <button class="art-more-item" type="button" role="menuitem" data-row-act="dup"><span class="h-icon" data-icon="copy" data-icon-size="14"></span>複製</button>
                     <button class="art-more-item" type="button" role="menuitem" data-row-act="unpublish" hidden><span class="h-icon" data-icon="cloud-off" data-icon-size="14"></span>公開を取り消す</button>
                     <button class="art-more-item is-danger" type="button" role="menuitem" data-row-act="del"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
@@ -1573,7 +1576,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026112933"></script>
+    <script defer src="js/screens/article-editor.js?v=2026112934"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026112301"></script>
