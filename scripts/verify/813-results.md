@@ -122,3 +122,38 @@
 3. #808 は DB で [running]・step8（push・D1 の移行・Worker のデプロイ・本番の確認）。06:23:59 に②が承認し、06:24 に push した。
 - 判定：(1) の git diff は0行ではない。ただしその差は #808 の分で、本番は既に origin/main の dry-run と sha256 で一致している（#808 が配備済み）。このため、今 hub を配備して本番に出るのは自分の差分 `cf-worker/asayake-hub.js` +33/−3 だけ。とはいえ #808 の step8 はまだ終わっていないので、配備は #808 の完了（HUB-SETUP の実績の行・確認）を待ってからにする。
 - 本番で 413 そのものは確かめない。上限 100MB を超える本文が要るうえ、KV の上限は書き換えないため。本番では、上限内のまとめ保存の往復と使用量が元に戻ることを確かめる（#600 の作法・kurokotest・専用の置き場）。
+
+## 6. push と CI（step6・2026-11-30）
+
+- origin/main は push の直前も e263015c のままだった（rebase なし）。`BOOKSHELF_ISSUE=813 git push origin e7e89017:main` で 6本を送った（pre-push の lint は 12本中0本失敗）。`git branch -r --contains e7e89017` で origin/main を確かめた。
+- e2e-diff-main を rebase 後の HEAD で流し直した（systemd-run の unit `e2ediff813b`・06:58:52〜07:09:46）。base e263015c → work e7e89017。3表は E2E・単体とも各0件。E2E 1464 → 1465 expected（unexpected 0・flaky 0）、単体 1629 → 1652 passed、画像の差分 0/54。結果は `_vault-work/813/e2e-diff2/report.md`。
+- CI run 46316243510（e7e89017）は、07:10 に4ジョブ（e2e・char・audit・webkit）とも走行中。前の main の run 46314066742（e263015c）は 4ジョブとも success。
+
+## 7. 本番（step7・2026-11-30）
+
+### 配備は #814 が先に済ませていた（#813 は wrangler deploy をしていない）
+
+- step7 の頭（07:22）で fetch すると、origin/main は e7e89017 から #814 の8本（8d549915 まで）に進んでいた。#814 は e7e89017 の上に載っている（`git merge-base --is-ancestor e7e89017 973edd7c` が真）。
+- `wrangler deployments list` の最新は **c9842735-1f72-4e2e-a389-9eb860e637a9（100%・2026-11-30 07:19:03 JST）**＝#814 の版。その前は 043fe1e6（#808）。
+- `813-cf-compare.mjs origin/main`：本番の asayake-hub.js（138156 bytes・sha256 a1b1befa…）は origin/main（8d549915）の dry-run と一致。`assertBatchQuota` が3か所入っている。＝#813 の検査は #814 の配備で本番に出た。
+- ここで #813 の HEAD（e7e89017）から deploy すると #814 の変更を本番から外すことになるので、deploy はしていない。戻し先（rollback の先）も 043fe1e6 では #814 まで戻る。
+
+### curl 3点（07:23 JST）
+
+| 確かめ | 結果 |
+|---|---|
+| 不正な idToken の POST /session | 401 |
+| キー無しの GET /usage | 401 |
+| bookshelf.asayake.org/hahero/ | 200 |
+
+### まとめ保存の往復（kurokotest・`data/<uid>/_probe813/` だけ・`scripts/verify/813-probe-prod.mjs`・07:23:39〜43 JST）
+
+| 回 | 中身 | 状態 | ETag | usedBytes |
+|---|---|---|---|---|
+| 0 | 作る前 | GET /usage 200 | - | 50765（U0）・置き場は空 |
+| 1 | 新規の put 2件（ifNoneMatch:'*'） | 200 | 2件とも返った | 50765（直後の読みは前の値のまま） |
+| 2 | a を ifMatch で大きく上書き | 200 | 返った | 50975 |
+| 3 | a・b を ifMatch で delete | 200 | - | 50765（07:24:07 に読み直しても 50765）・置き場は空 |
+
+- 使用量は作る前の値に戻った。途中の読みは1回ずつ遅れて見える（addUsage は waitUntil で書くため・KV の読み）。最後の値は 15 秒後の読み直しでも同じ。
+- 413 そのものは本番で出していない（上限 104857600 を超える本文が要る・KV の上限は書き換えない）。根拠は step2・step3 の単体テスト（hub-batch.test.js・hub-batch-quota-813.test.js）。
