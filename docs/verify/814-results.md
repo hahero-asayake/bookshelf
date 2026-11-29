@@ -157,4 +157,47 @@ step5 と同じ見本・同じ台本で、rebase の後の作業ツリーから�
 | P08・P18（通報の頁） | `tests/unit/report-page.test.js`＋step5 の座標の表 | 通過・満たす |
 | 意図した所以外に崩れが無い | 上の画面の前後（差0の4画面）・visual 0/54・E2E 新しく落ちた0 | 満たす |
 | 03 の PublicProfile | vault 03_詳細設計書「PublicProfile」「公開プロフィールの欄」の節を足した | 済（vault は未 commit） |
-| 本番に出す・curl・テスト用アカウントで公開1回 | step7 | 未（`_vault-work/814/07_本番の手順案.md`） |
+| 本番に出す・curl・テスト用アカウントで公開1回 | step7 | 済（下の「本番」） |
+
+## 本番（step7・2026-11-30 07:16〜07:21 JST）
+
+入る条件：#808 は DB で `done`（step_idx 8）。本番の `/top` に検索欄（`name="q"`）が在る（curl 200）。＝満たす。
+
+| 順 | した事 | 結果 |
+|---|---|---|
+| 0 | 直前の版を控えた（`wrangler deployments list`） | hub `043fe1e6-5bfb-46f3-9bb3-3104bb4594db`・cdn `9fb9e3d1-6a24-4090-aecc-027a489f1d74`（どちらも #808 の版） |
+| 1 | D1：移行なし。Time Travel の目印だけ控えた（export しない） | bookmark `000036f2-00000000-00005132-a74c2aefaede7158f1690fde8107cf40`。`SELECT count(*) FROM profiles WHERE avatar_v<>''` が通る（n=0＝列が在る） |
+| 1b | 旧コードのまま `GET hub /community/sites`・`/top` | 200・200 |
+| 2 | origin/main を取り直し（#813 の6本が入っていた）→ rebase（衝突なし）→ `hub-adapter.js?v=` が #813 と同じ 2026113093 になったので 2026113094 へ（973edd7c）→ `check:version --range=origin/main..HEAD` OK・`npm run lint` 12本中0本失敗・`npm test` 105 files・1701 passed・2 todo・失敗0 → `BOOKSHELF_ISSUE=814 git push origin 973edd7c:main`（7本とも `Issue: #814`・pre-push の lint 12本中0本失敗） | `e7e89017..973edd7c` |
+| 3 | `wrangler deploy -c wrangler.hub.toml`（作業ツリー＝973edd7c・未 commit の差分なし） | hub `c9842735-1f72-4e2e-a389-9eb860e637a9`。直後に `POST /session`=401・`GET /usage`=401・`/community/sites`=200 |
+| 4 | `wrangler deploy -c wrangler.bookshelf.toml` | cdn `9a9bdb36-0b8a-47a2-83e6-e217d44573f8` |
+
+⚠️ hub の版には、origin/main に先に入っていた **#813 の b5087bcb（`POST /data/batch` の容量の検査・asayake-hub.js +33/−3）も載っている**（②の step7 の決め2「push したのと同じ HEAD から hub、cdn の順に」のとおり。#813 のアプリ側 7e26c8a0 も main に入っている＝#813 の「アプリを先に出す」の順は崩れていない）。#813 の step7 の「配備前の確かめ（本番＝自分の HEAD の dry-run）」は、この版を前提に取り直す必要がある。
+
+### curl（デプロイの後）
+
+| # | 確かめた事 | 結果 |
+|---|---|---|
+| 1 | `/top` | 200。`class="hub-head"`・「自分の本棚を作る」・`minmax(280px`・`aspect-ratio:1200/630`・検索欄が在る |
+| 2 | `/top?q=%25` | 200・「ありません。」（全件にならない）。`?q=%3Cscript%3E` も 200 で生の `<script>` 0 |
+| 3 | `/report?target=https://bookshelf.asayake.org/hahero/` | 200。共通の頭・「通報する対象：利用者の頁（プロフィール）」・題「プロフィール・本棚を通報」・対象の URL が a の href。CSP は `default-src 'none'; script-src 'self' …`（reportPageCsp のまま） |
+| 4 | `/report?target=javascript:alert(1)` | 200。`href="javascript` 0・フォーム 0 |
+| 5 | `/report.js?v=2` | 200 |
+| 6 | セッション無しの `POST hub /publish` | 401 |
+| 7 | 運営でない（セッション無し）`POST hub /admin/profiles/x/hide` | 401 |
+| 8 | `/hahero/` | 200 |
+
+### テスト用アカウント（kurokotest）で公開1回
+
+やり方は #808 の step8 と同じ（台本で POST /publish・`deleteMissing:false`・hubKey は出さない）。files は本物の生成器 `PublishArticleGenerator.build()` に `publicProfile` と `publicAvatar`（256×256 の実 PNG・1010 バイト・版 `015855d0`＝SHA-256 の頭8桁）を渡して作った3件（`index.html`・`Kt814AvTst/index.html`＝テスト用の記事1本・`avatar-015855d0.png`＝base64）。台本は `~/kuroko/_vault-work/814/scripts/pub814.mjs`、公開前の `/kurokotest/` は `~/kuroko/_vault-work/814/local/kurokotest-index-before-814.html` に控えた。
+
+| 確かめた事 | 結果 |
+|---|---|
+| 応答 | 200 `{ok:true, published:3, indexed:false, indexSkipped:"unlisted", profile:"skipped", profileSkipped:"unlisted"}` |
+| `avatar-015855d0.png` | 200・`image/png`・`x-content-type-options: nosniff`・中身は PNG で 256×256 |
+| 利用者の頁 `/kurokotest/` | 200。帯に `<img class="pp-avatar" src="avatar-015855d0.png" width="48" height="48" alt="">`。自己紹介の `<script>` はエスケープされて出る |
+| 記事の頁 `/kurokotest/Kt814AvTst/` | 200。題の下に `<p class="pp-byline"><a href="../"><img class="pp-byline-av" src="../avatar-015855d0.png" …>kurokotest</a></p>`。`../avatar-015855d0.png` も 200 |
+| `/top` の札にアイコン | **確かめられない**：kurokotest は「一覧に出さない印」（unlisted）付きで、profiles の行も索引も作られない（応答の profileSkipped・indexSkipped）。②の決め5のとおり、利用者の頁と `avatar-<v>.png` の 200 で代えた。/top でアイコンが出る事は単体（T22・top-page）とハヘロの手順で見る |
+| 運営の「隠す」 | 押していない（公開1回の約束。単体 T22 で代える） |
+
+戻しはしていない（失敗なし）。戻し方：cdn は `wrangler rollback 9fb9e3d1-6a24-4090-aecc-027a489f1d74 -c wrangler.bookshelf.toml -m <理由>`、続けて hub は `wrangler rollback 043fe1e6-5bfb-46f3-9bb3-3104bb4594db -c wrangler.hub.toml -m <理由>`（hub を戻すと #813 の容量の検査も外れる）。アプリは `PublicProfile.avatarFlagOn()` の既定を切にする1行。
