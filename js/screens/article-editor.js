@@ -1550,7 +1550,9 @@ class _ArticleEditorMethods {
                     theme: this._artDraft.theme,
                     sourceShelfId: this._artDraft.sourceShelfId,
                     adTag: this._artDraft.adTag || null
-                }
+                },
+                // イシュー#778: 下書きが「どの中身の上に書いたか」。復元はこれを共通の元に store の記事と3方向で合わせる
+                base: this._artDraftBase || null
             };
             // イシュー#599: 保存先でまだ確かめていない新規記事の印。届く前にタブが落ちた時、この印の下書きから作り直す
             if (this._artNewUnsentIds().has(this._artEditingId)) payload.newUnsent = true;
@@ -1665,6 +1667,17 @@ class _ArticleEditorMethods {
             return false;
         }
         if (!saved || !saved.draft) { try { localStorage.removeItem(key); } catch (_) {} return false; }
+        // イシュー#778: base のある下書きは時刻で決めず、base・下書き・store の記事の3方向で合わせる (どちらの文も消さない)。
+        // ぶつかった所は下書きの文を採る (保存先の文は保存先に残っている)。base の無い古い下書きは今までどおり時刻で決める
+        const M = globalThis.PublishArticleMerge;
+        const storedArt = id ? this.publishArticleStore.get(id) : null;
+        if (saved.base && storedArt && M && PublishArticleStore._mergeOn()) {
+            const r = M.mergeArticle(this._artEditFields(saved.base), this._artEditFields(saved.draft), this._artEditFields(storedArt));
+            const merged = r.conflicts.length ? M.applyLocal(r.article, r.conflicts) : r.article;
+            this._artDraft = { ...this._artDraft, ...JSON.parse(JSON.stringify(merged)) };
+            try { localStorage.removeItem(key); } catch (_) { /* noop */ }
+            return true;
+        }
         const remoteUpdatedAt = id ? (this.publishArticleStore.get(id) || {}).updatedAt || 0 : 0;
         if (!id || saved.updatedAt > remoteUpdatedAt) {
             this._artDraft = {
@@ -3253,6 +3266,14 @@ class _ArticleEditorMethods {
                 this._artDraft.id = copy.to;
                 this._artDraft.slug = ca ? ca.slug : this._artDraft.slug;
                 this._artDraft.published = false;
+                // 題は別の版の題 (「〇〇（別の版 M/D H:MM）」) にする。base の題は元のまま＝次の保存で題がぶつからない。
+                // 題の入力欄で入力中の時は触らない (その入力が次の保存で題になる)
+                const tIn = document.getElementById('art-title');
+                if (ca && !(tIn && document.activeElement === tIn)) {
+                    this._artDraft.title = ca.title;
+                    if (tIn) tIn.value = ca.title || '';
+                    if (!this._artTyping()) this._artRenderBlocks();
+                }
             }
             // 端末の下書きの鍵を移す (旧 id を消し、新 id で書く。届く前にタブが落ちても #599 の作り直しで拾える)
             try { localStorage.removeItem(this._artLocalDraftKey(oldId)); } catch (_) { /* no-op */ }

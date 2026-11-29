@@ -4886,7 +4886,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 /* --- ヘッダー: 戻る/タイトル/テーマ/プレビュー/公開 --- */
 .art-hd { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.8rem; }
 /* イシュー#778: 上部バーの下の知らせ (閉じるまで消えない)。上部バーの外の段に置く＝←・⋯ と重ならない */
-.art-merge-notice { flex: 0 0 auto; margin: 0 0 0.8rem; padding: 0.6rem 0.75rem; border: 1px solid var(--warning, #a06800); border-radius: 10px; background: #fdf3e0; color: #3a2c00; font-size: 0.86rem; line-height: 1.55; }
+.art-merge-notice { flex: 0 0 auto; margin: 0.5rem 0.75rem 0.8rem; padding: 0.6rem 0.75rem; border: 1px solid var(--warning, #a06800); border-radius: 10px; background: #fdf3e0; color: #3a2c00; font-size: 0.86rem; line-height: 1.55; }
 .art-merge-notice[hidden] { display: none; }
 .art-merge-notice-head { display: block; font-size: 0.9rem; margin-bottom: 0.15rem; }
 .art-merge-notice-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }

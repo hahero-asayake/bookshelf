@@ -164,6 +164,9 @@ for (const kind of ['github', 'hub']) {
         await expect(notice).toBeVisible();
         await expect(notice).toContainText('別の端末でも、同じ段落が直されていました');
         await expect(notice).toContainText(`別の記事「${copy.title}」として残しました`);
+        // 開いている記事（上部バーの題・本文の見出し）は別の版の題
+        await expect(page.locator('#art-title')).toHaveValue(copy.title);
+        await expect.poll(() => canvasText(page)).toContain('（別の版 ');
         const g = await page.evaluate(() => {
             const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left, r: b.right }; };
             return { vw: window.innerWidth, notice: r('#art-merge-notice'), hd: r('.art-hd'), back: r('#art-back'), more: r('#art-more-btn') };
@@ -272,10 +275,10 @@ for (const kind of ['github', 'hub']) {
             await expect(page.locator('#art-merge-notice')).toBeVisible();
             await expectNoSaveError(page);
             await expectNoSaveError(other);
-            // 再読込した2台の画面にも在る
-            // 再読込した2台の画面にも在る（この端末は元の記事＝相手の文・別の端末は両方の記事）。
-            // 別の版を再読込して開いた時の相手の段落（三段落目（別B））は、下の test.fixme（端末の下書きの base 未実装）で見る
-            await reloadAndExpect(page, 'art1', ['一段落目（別B）', '二段落目（この端末A）', '三段落目（別B）']);
+            // 再読込した2台の画面にも在る（この端末は別の版と元の記事・別の端末は両方の記事）
+            await reloadAndExpect(page, copy.id, ['一段落目（この端末A）', '二段落目（この端末A）', '三段落目（別B）']);
+            await openArticle(page, 'art1');
+            await expect.poll(() => canvasText(page), { timeout: 15000 }).toContain('一段落目（別B）');
             await reloadAndExpect(other, 'art1', ['一段落目（別B）', '二段落目（この端末A）', '三段落目（別B）']);
             await openArticle(other, copy.id);
             await expect.poll(() => canvasText(other), { timeout: 15000 }).toContain('一段落目（この端末A）');
@@ -285,11 +288,11 @@ for (const kind of ['github', 'hub']) {
     });
 }
 
-// 赤（実装の未了・step1 0-2 の③）：別の版へ移った時、端末の下書き（bookshelf_art_draft_<別の版の id>）は移る前のエディタの文
-// （相手の段落を知らない形）で書かれ、base を持たない。再読込で開くと時刻だけで下書きが勝ち、別の版から相手の段落が画面から消える
-// （そのまま保存すると保存先からも消える）。負荷で順が変わると通る時もある＝揺れる赤。下書きに base を持たせて復元を3方向にしたら fixme を外す。
+// 端末の下書きの base（step1 0-2 の③）：別の版へ移った時、端末の下書きは移る前のエディタの文（相手の段落を知らない形）で書かれる。
+// 下書きは「どの中身の上に書いたか」(base) を持ち、再読込の復元は時刻で決めず base・下書き・store の記事の3方向で合わせる
+// ＝別の版から相手の段落が消えない（base が無かった時は、負荷で順が変わると消える揺れる赤だった）。
 for (const kind of ['github']) {
-    test.fixme(`#778 ${kind} 別の版へ移った後に再読込して別の版を開いても、相手の段落が残る（端末の下書きの base）`, async ({ page }) => {
+    test(`#778 ${kind} 別の版へ移った後に再読込して別の版を開いても、相手の段落が残る（端末の下書きの base）`, async ({ page }) => {
         test.setTimeout(120_000);
         const b = await boot(page, kind);
         await openArticle(page, 'art1');
