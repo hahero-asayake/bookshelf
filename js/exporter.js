@@ -112,8 +112,18 @@ class BookshelfExporter {
         // 公開プロフィール (イシュー#808): 切り替え bookshelf.flag.pubProfile が入っている時だけ帯を作り、ハブへ名義を送る。
         // 切ってあれば null＝今と同じ出力 (js/screens/public-profile.js _pubProfileForPublish)。
         const pubProfile = (typeof this.app._pubProfileForPublish === 'function') ? this.app._pubProfileForPublish() : null;
-        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: true, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}) });
-        if (pubProfile) result.hubProfile = pubProfile.profile;
+        // アイコン (イシュー#814): 切り替え bookshelf.flag.pubAvatar (既定は入・pubProfile が切なら出さない) の時だけ avatar.json を読む。
+        // 切の時は記事の頁の書き手の行も出さない (publicByline:false)＝#808 の時と同じ出力。
+        // 無い→アイコンなし。読めない (失敗) →アイコンなしで公開を続け、result.avatarLoadFailed で公開の後に知らせる (配色と同じ扱い)。
+        const avatarOn = !!pubProfile && typeof PublicProfile !== 'undefined' && PublicProfile.avatarFlagOn();
+        let publicAvatar = null;
+        let avatarLoadFailed = false;
+        if (avatarOn && typeof store.loadAvatar === 'function') {
+            try { const a = await store.loadAvatar(); publicAvatar = a ? PublicProfile.normalizeAvatar(a) : null; }
+            catch (e) { console.warn('アイコンを読めない (アイコンなしで公開を続ける):', e); avatarLoadFailed = true; publicAvatar = null; }
+        }
+        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: true, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}), ...(publicAvatar ? { publicAvatar } : {}), ...(pubProfile && !avatarOn ? { publicByline: false } : {}) });
+        if (pubProfile) result.hubProfile = avatarOn ? { ...pubProfile.profile, avatar: publicAvatar ? publicAvatar.v : null } : pubProfile.profile;
         if (articles.length > 0 && result.articles.length === 0) {
             // result.errors には具体的な理由 (公開ID未発番・長文メモ読み込み失敗等) が入っている
             // ため、あれば優先して見せる (イシュー#134: 汎用文言だと原因不明のまま再試行させてしまう)。
@@ -129,6 +139,7 @@ class BookshelfExporter {
             const out = await this._exportToHub(result, { dryRun });
             // 公開プロフィールの「まだ公開に反映していません」を消す目安 (イシュー#808・js/screens/public-profile.js)
             if (!dryRun && result.hubProfile) { try { localStorage.setItem('bookshelf.pubProfile.lastPublishedAt', String(Date.now())); } catch (_) {} }
+            if (avatarLoadFailed) out.avatarLoadFailed = true;
             return out;
         }
 
@@ -230,7 +241,8 @@ class BookshelfExporter {
             siteUrl,
             publicUrl: siteUrl,
             errors: result.errors,
-            lastBuiltAtFailed
+            lastBuiltAtFailed,
+            ...(avatarLoadFailed ? { avatarLoadFailed: true } : {})
         };
     }
 

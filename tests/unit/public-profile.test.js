@@ -141,3 +141,172 @@ describe('利用者の頁 (生成器の index.html) のプロフィールの帯'
         expect(strip(html)).toBe(without);
     });
 });
+
+// ===== アイコンの画像 (イシュー#814・02_設計 B-1/B-2・⑤ T40〜T42) =====
+function chunk(type, data) {
+    const b = Buffer.alloc(12 + data.length);
+    b.writeUInt32BE(data.length, 0); b.write(type, 4, 'latin1'); data.copy(b, 8);
+    if (type === 'IEND') Buffer.from([0xae, 0x42, 0x60, 0x82]).copy(b, 8 + data.length);
+    return b;
+}
+function png({ w = 256, h = 256, pad = 100, iend = true, tail = null } = {}) {
+    const hd = Buffer.alloc(13); hd.writeUInt32BE(w, 0); hd.writeUInt32BE(h, 4); hd[8] = 8; hd[9] = 6;
+    const parts = [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', hd), chunk('IDAT', Buffer.alloc(pad, 7))];
+    if (iend) parts.push(chunk('IEND', Buffer.alloc(0)));
+    if (tail) parts.push(Buffer.from(tail));
+    return Buffer.concat(parts).toString('base64');
+}
+const V = '3fa9c1d2';
+const AV = { v: V, png: png() };
+async function buildWith(opts = {}, ps = {}) {
+    const gen = new PublishArticleGenerator(makeApp(state(ps)));
+    return gen.build([article], { target: 'hub', siteBaseUrl: 'https://bookshelf.asayake.org/alice', siteId: 'sa', ...opts });
+}
+const fileOf = (r, path) => r.files.find(f => f.path === path);
+const articleHtml = (r) => fileOf(r, 'AbCdEfGhIj/index.html').content;
+const byline = (html) => (html.match(/<p class="pp-byline">[\s\S]*?<\/p>/) || [''])[0];
+
+describe('PublicProfile.normalizeAvatar (Worker と同じ検査を端末の1か所に)', () => {
+    it('256×256・IEND で終わる・300KB 以下の PNG と 16進小文字8桁の版だけ通る', () => {
+        expect(PublicProfile.normalizeAvatar(AV)).toEqual(AV);
+        const overhead = Buffer.from(png({ pad: 0 }), 'base64').length;
+        expect(PublicProfile.normalizeAvatar({ v: V, png: png({ pad: 300 * 1024 - overhead }) })).not.toBeNull();
+    });
+    it('512×512・256×128・IEND の後ろに余り・IEND が無い・301KB・JPEG を .png にした物・HTML は null', () => {
+        const overhead = Buffer.from(png({ pad: 0 }), 'base64').length;
+        const bad = [
+            png({ w: 512, h: 512 }), png({ w: 256, h: 128 }), png({ tail: [1, 2, 3] }), png({ iend: false }),
+            png({ pad: 301 * 1024 - overhead }), png({ pad: 300 * 1024 - overhead + 1 }),
+            Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, ...new Array(60).fill(0)]).toString('base64'),
+            Buffer.from('<html><script>alert(1)</script></html>'.repeat(3)).toString('base64'),
+            'not base64!!', ''
+        ];
+        for (const p of bad) expect(PublicProfile.normalizeAvatar({ v: V, png: p })).toBeNull();
+    });
+    it('版が形に合わない (大文字・9桁・`../x`・数) と null', () => {
+        for (const v of [V.toUpperCase(), V + '0', '../x', 12345678, null]) expect(PublicProfile.normalizeAvatar({ v, png: png() })).toBeNull();
+        expect(PublicProfile.normalizeAvatar(null)).toBeNull();
+    });
+});
+
+describe('生成器のアイコンと書き手の行 (build() の出力)', () => {
+    it('opts.publicAvatar を渡すと avatar-<v>.png を base64 でサイト直下に1件出し、帯に <img> を出す', async () => {
+        const r = await buildWith({ publicProfile: { bio: '' }, publicAvatar: AV });
+        const avs = r.files.filter(f => /avatar-/.test(f.path));
+        expect(avs).toEqual([{ path: `avatar-${V}.png`, content: AV.png, encoding: 'base64' }]);
+        const b = band(fileOf(r, 'index.html').content);
+        expect(b).toContain(`<img class="pp-avatar" src="avatar-${V}.png" width="48" height="48" alt="">`);
+        expect(b).not.toContain('pp-c');
+    });
+
+    it('検査を通らないアイコンは渡しても出さない (file も <img> も無く、頭文字と色)', async () => {
+        const r = await buildWith({ publicProfile: { bio: '' }, publicAvatar: { v: V, png: png({ w: 512, h: 512 }) } });
+        expect(r.files.some(f => /avatar-/.test(f.path))).toBe(false);
+        expect(band(fileOf(r, 'index.html').content)).toMatch(/<span class="pp-avatar pp-c\d" aria-hidden="true">ア<\/span>/);
+    });
+
+    it('記事の頁の題の下に書き手の行 (28px の画像＋名前 → ../)。画像は ../avatar-<v>.png', async () => {
+        const html = articleHtml(await buildWith({ publicProfile: { bio: '' }, publicAvatar: AV }));
+        const line = byline(html);
+        expect(line).toBe(`<p class="pp-byline"><a href="../"><img class="pp-byline-av" src="../avatar-${V}.png" width="28" height="28" alt=""><span class="pp-byline-name">アリス</span></a></p>`);
+        expect(html.indexOf('</h1>')).toBeLessThan(html.indexOf('<p class="pp-byline">'));
+        expect(html.indexOf('<p class="pp-byline">')).toBeLessThan(html.indexOf('</article>'));
+        expect(html).toContain('.pp-byline{');
+        // ../ は新 URL (bookshelf.asayake.org/<名前>/<id>/) でも旧 URL (hub/public/<siteId>/<id>/) でも利用者の頁に解決される (#699)
+        expect(new URL('../', 'https://bookshelf.asayake.org/alice/AbCdEfGhIj/').href).toBe('https://bookshelf.asayake.org/alice/');
+        expect(new URL('../avatar-x.png', 'https://hub.asayake.org/public/sa/AbCdEfGhIj/').href).toBe('https://hub.asayake.org/public/sa/avatar-x.png');
+    });
+
+    it('アイコンが無ければ書き手の行は頭文字と色', async () => {
+        const line = byline(articleHtml(await buildWith({ publicProfile: { bio: '' } })));
+        expect(line).toMatch(/^<p class="pp-byline"><a href="\.\.\/"><span class="pp-byline-av pp-c\d" aria-hidden="true">ア<\/span><span class="pp-byline-name">アリス<\/span><\/a><\/p>$/);
+    });
+
+    it('書き手の行の XSS: 名義に <script> を入れても生のタグが出ず、href と src は固定の相対パスだけ', async () => {
+        const html = articleHtml(await buildWith({ publicProfile: { bio: '' }, publicAvatar: AV }, { publicDisplayName: XSS[0] + XSS[1] }));
+        const line = byline(html);
+        expect(line).toContain('&lt;script&gt;');
+        expect(line).not.toContain('<script>');
+        expect(line).not.toContain('<img src=x');
+        expect(hrefsIn(line)).toEqual(['../']);
+        expect([...line.matchAll(/src="([^"]*)"/g)].map(m => m[1])).toEqual([`../avatar-${V}.png`]);
+    });
+
+    it('T40 プロフィールを渡さない時・アイコンだけ渡さない時 (切り替えが切) の出力は #808 の時とバイト単位で同じ', async () => {
+        // 渡さない: 書き手の行も帯もアイコンも無い
+        const none = await buildWith({});
+        expect(none.files.some(f => /avatar-/.test(f.path))).toBe(false);
+        expect(articleHtml(none)).not.toContain('pp-byline');
+        // 切り替えが切 (exporter が publicAvatar を渡さず publicByline:false) の出力: アイコンも書き手の行も無く、
+        // 記事の頁はプロフィールなしと同じ・index.html の帯は #808 の形 (頭文字と色) のまま
+        const flagOff = await buildWith({ publicProfile: { bio: 'x' }, publicByline: false });
+        expect(flagOff.files.map(f => f.path)).toEqual(none.files.map(f => f.path));
+        expect(articleHtml(flagOff)).toBe(articleHtml(none));
+        expect(band(fileOf(flagOff, 'index.html').content)).toMatch(/^<section class="pp-band">\n<div class="pp-head"><span class="pp-avatar pp-c\d" aria-hidden="true">ア<\/span><p class="pp-name">アリス<\/p><\/div>/);
+        const off = await buildWith({ publicProfile: { bio: 'x' } });
+        const off2 = await buildWith({ publicProfile: { bio: 'x' }, publicAvatar: null });
+        expect(fileOf(off2, 'index.html').content).toBe(fileOf(off, 'index.html').content);
+        expect(fileOf(flagOff, 'index.html').content).toBe(fileOf(off, 'index.html').content);
+        expect(off.files.map(f => f.path)).toEqual(none.files.map(f => f.path));
+        // 書き手の行と CSS を除けば、プロフィールなしの記事の頁と同じ (他の位置を動かしていない)
+        const strip = (h) => h.replace(/<p class="pp-byline">[\s\S]*?<\/p>\n/, '').replace(/\n\.pp-byline\{[\s\S]*?\.pp-c5\{background:#2a6f8f\}/, '');
+        expect(strip(articleHtml(off))).toBe(articleHtml(none));
+        const withAv = await buildWith({ publicProfile: { bio: 'x' }, publicAvatar: AV });
+        expect(strip(articleHtml(withAv))).toBe(articleHtml(none));
+    });
+
+    it('T41 自前公開 (GitHub) でも同じ帯と書き手の行が出る。アイコンは相対パス', async () => {
+        const r = await buildWith({ target: 'github', siteBaseUrl: 'https://alice.github.io/shelf', publicProfile: { bio: '' }, publicAvatar: AV });
+        expect(fileOf(r, `avatar-${V}.png`)).toBeTruthy();
+        expect(band(fileOf(r, 'index.html').content)).toContain(`src="avatar-${V}.png"`);
+        expect(byline(articleHtml(r))).toContain(`src="../avatar-${V}.png"`);
+        expect(new URL(`../avatar-${V}.png`, 'https://alice.github.io/shelf/AbCdEfGhIj/').href).toBe(`https://alice.github.io/shelf/avatar-${V}.png`);
+    });
+
+    it('T42 個人情報の検査 (_detectLeak) はアイコンの base64 を飛ばす (vault 名を含む base64 でも leak にならない)', async () => {
+        const r = await buildWith({ publicProfile: { bio: '' }, publicAvatar: AV });
+        expect(r.leak).toEqual([]);
+        const gen = new PublishArticleGenerator(makeApp(state()));
+        const leak = gen._detectLeak([{ path: `avatar-${V}.png`, content: 'obsidian/40_📖reading', encoding: 'base64' }], state());
+        expect(leak).toEqual([]);
+    });
+});
+
+describe('保存の口 (PublishArticleStore の avatar.json)', () => {
+    const { PublishArticleStore } = globalThis;
+    const mkStorage = (init = {}) => {
+        const files = new Map(Object.entries(init));
+        const log = [];
+        return {
+            files, log,
+            async readJSON(p) { if (p === 'boom') throw new Error('x'); return files.has(p) ? JSON.parse(JSON.stringify(files.get(p))) : null; },
+            async writeJSON(p, d) { log.push(['write', p]); files.set(p, d); },
+            serialWrite(fn) { log.push(['queue']); return fn(); },
+            adapter: { async deleteFile(p) { log.push(['delete', p]); files.delete(p); } }
+        };
+    };
+    it('無い→null・在る→中身・読めない→例外', async () => {
+        const st = mkStorage();
+        const store = new PublishArticleStore(st);
+        expect(await store.loadAvatar()).toBeNull();
+        st.files.set('private/publish/avatar.json', { v: V, size: 256, png: AV.png, updatedAt: 1 });
+        expect(await store.loadAvatar()).toMatchObject({ v: V, png: AV.png });
+        st.readJSON = async () => { throw new Error('503'); };
+        await expect(store.loadAvatar()).rejects.toThrow('503');
+    });
+    it('書くのは検査を通った物だけ ({v,size:256,png,updatedAt})。通らない物は例外で書かない', async () => {
+        const st = mkStorage();
+        const store = new PublishArticleStore(st);
+        await expect(store.saveAvatar({ v: V, png: png({ w: 512, h: 512 }) })).rejects.toThrow();
+        expect(st.files.size).toBe(0);
+        const d = await store.saveAvatar(AV);
+        expect(st.files.get('private/publish/avatar.json')).toEqual({ v: V, size: 256, png: AV.png, updatedAt: d.updatedAt });
+        expect(typeof d.updatedAt).toBe('number');
+    });
+    it('消すのは storage の待ち行列 (serialWrite) を通して adapter.deleteFile', async () => {
+        const st = mkStorage({ 'private/publish/avatar.json': { v: V } });
+        await new PublishArticleStore(st).deleteAvatar();
+        expect(st.log).toEqual([['queue'], ['delete', 'private/publish/avatar.json']]);
+        expect(st.files.size).toBe(0);
+    });
+});

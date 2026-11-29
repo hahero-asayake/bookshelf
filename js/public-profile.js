@@ -2,9 +2,15 @@
 // 正本は settings.publicProfile ({ bio, links: [{ kind, url }] })。公開名義は settings.publicDisplayName。
 // 利用者の頁 (静的 HTML) は端末が作るため、この検査は「打ち間違いと表示の揃え」用で、守りの線ではない
 // (守りは配信の CSP と通報→運営の措置・02_設計 G-1)。保存と表示には、解析した部品から作り直した URL だけを使う。
-// アイコンの画像は①では扱わない (頭文字と色だけ・②決め 2026-11-30)。
+// アイコンの画像 (イシュー#814): 256×256・300KB 以下の PNG。検査は Worker (cf-worker/asayake-hub.js decodePublishPng) と同じ形を
+// normalizeAvatar の1か所に置く。実体はサイト直下の avatar-<16進小文字8桁>.png。無い時は頭文字と色。
+// 切り替え: localStorage 'bookshelf.flag.pubAvatar' が '0' = アイコンの file も profile.avatar も出さない (#808 の時と同じ出力)。
 
-const PUBLIC_PROFILE_LIMITS = Object.freeze({ name: 30, bio: 160, bioLines: 5, links: 5, url: 200 });
+const PUBLIC_PROFILE_LIMITS = Object.freeze({ name: 30, bio: 160, bioLines: 5, links: 5, url: 200, avatarPx: 256, avatarBytes: 300 * 1024 });
+const PP_AVATAR_V = /^[0-9a-f]{8}$/;
+const PP_PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+// 長さ 0・型 IEND・CRC AE426082 (中身の無い IEND のかたまりは常にこの並び)
+const PP_PNG_IEND = [0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82];
 
 // 制御文字・ゼロ幅・向きを変える文字 (Worker の PROFILE_BAD_CHARS と同じ範囲。改行は別に扱う)
 const PP_BAD_CHARS = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff￹-￻]/g;
@@ -103,6 +109,62 @@ class PublicProfile {
         return { bio: bio == null ? '' : bio, links: PublicProfile.normalizeLinks(p.links).links };
     }
 
+    // 切り替え bookshelf.flag.pubAvatar (既定は入)。pubProfile が切の時は呼び手が帯ごと出さない＝こちらも出ない。
+    static avatarFlagOn() {
+        try {
+            const v = globalThis.localStorage && globalThis.localStorage.getItem('bookshelf.flag.pubAvatar');
+            if (v === '0') return false;
+        } catch (_) { /* no-op: ストレージ不可時は既定 */ }
+        return true;
+    }
+
+    // アイコン: { v, png(base64) } → 形と PNG の中身が Worker の検査を通る時だけ { v, png }、それ以外は null。
+    //   v=16進小文字8桁・PNG の署名・署名の直後が IHDR(長さ13) で 256×256・末尾12バイトが IEND・300KB 以下。
+    static normalizeAvatar(a) {
+        if (!a || typeof a !== 'object') return null;
+        const v = typeof a.v === 'string' ? a.v : '';
+        if (!PP_AVATAR_V.test(v)) return null;
+        const png = typeof a.png === 'string' ? a.png.replace(/\s+/g, '') : '';
+        if (!png || !/^[A-Za-z0-9+/]+={0,2}$/.test(png)) return null;
+        if (png.length > Math.ceil(PUBLIC_PROFILE_LIMITS.avatarBytes * 4 / 3) + 4) return null;
+        let bin;
+        try { bin = atob(png); } catch (_) { return null; }
+        const n = bin.length;
+        if (n > PUBLIC_PROFILE_LIMITS.avatarBytes || n < 33 + PP_PNG_IEND.length) return null;
+        const b = (i) => bin.charCodeAt(i);
+        if (!PP_PNG_SIG.every((x, i) => b(i) === x)) return null;
+        const u32 = (o) => ((b(o) << 24) >>> 0) + (b(o + 1) << 16) + (b(o + 2) << 8) + b(o + 3);
+        if (u32(8) !== 13 || bin.slice(12, 16) !== 'IHDR') return null;
+        if (u32(16) !== PUBLIC_PROFILE_LIMITS.avatarPx || u32(20) !== PUBLIC_PROFILE_LIMITS.avatarPx) return null;
+        const tail = n - PP_PNG_IEND.length;
+        if (!PP_PNG_IEND.every((x, i) => b(tail + i) === x)) return null;
+        return { v, png };
+    }
+
+    // アイコンの file 名 (サイト直下からの相対)。v は normalizeAvatar を通った物だけを渡す。
+    static avatarFile(v) { return PP_AVATAR_V.test(String(v || '')) ? `avatar-${v}.png` : ''; }
+
+    // 丸いアイコン1つ: 画像が在れば <img>、無ければ頭文字と色。src は固定の形の相対パスだけ (prefix は '' か '../')。
+    static _avatarHtml(name, avatarV, prefix, cls, px, esc) {
+        const file = PublicProfile.avatarFile(avatarV);
+        if (file) return `<img class="${cls}" src="${prefix}${file}" width="${px}" height="${px}" alt="">`;
+        return `<span class="${cls} pp-c${PublicProfile.colorIndex(name)}" aria-hidden="true">${esc(PublicProfile.initial(name))}</span>`;
+    }
+
+    // 記事の頁の書き手の行 (題の下): アイコン (28px) ＋名前 → 利用者の頁 (`../`)。名前はエスケープ・href と src は固定の相対パス。
+    static bylineHtml(publisher, avatarV, esc) {
+        const name = String(publisher || '');
+        return `<p class="pp-byline"><a href="../">${PublicProfile._avatarHtml(name, avatarV, '../', 'pp-byline-av', 28, esc)}<span class="pp-byline-name">${esc(name)}</span></a></p>`;
+    }
+
+    static get BYLINE_CSS() {
+        return `.pp-byline{margin:4px 0 12px}
+.pp-byline a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--sub)}
+.pp-byline-av{flex:0 0 28px;width:28px;height:28px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;color:#fff}
+.pp-byline-name{font-weight:600;overflow-wrap:anywhere}
+.pp-c0{background:#3d52ff}.pp-c1{background:#c23a3a}.pp-c2{background:#2e7d4f}.pp-c3{background:#a06800}.pp-c4{background:#7a3db8}.pp-c5{background:#2a6f8f}`;
+    }
+
     // 頭文字と色 (アイコンの代わり)。名前から決まる＝どの頁でも同じ色。
     static initial(name) {
         const s = String(name || '').trim();
@@ -115,7 +177,8 @@ class PublicProfile {
     }
 
     // 利用者の頁の頭の帯 (アイコン・名前・自己紹介・リンク)。esc はエスケープ関数 (生成器の esc を渡す)。
-    static bandHtml(publisher, profile, esc) {
+    // avatarV (normalizeAvatar を通った版) が在る時はサイト直下の avatar-<v>.png を出す。無ければ今の頭文字と色。
+    static bandHtml(publisher, profile, esc, avatarV = '') {
         const p = PublicProfile.normalize(profile);
         const name = String(publisher || '');
         const bioHtml = p.bio ? `<p class="pp-bio">${p.bio.split('\n').map(esc).join('<br>')}</p>` : '';
@@ -123,7 +186,7 @@ class PublicProfile {
             ? `<ul class="pp-links">${p.links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="nofollow ugc noopener noreferrer"><span class="pp-kind">${esc(l.name)}</span> ${esc(l.label)}</a></li>`).join('')}</ul>`
             : '';
         return `<section class="pp-band">
-<div class="pp-head"><span class="pp-avatar pp-c${PublicProfile.colorIndex(name)}" aria-hidden="true">${esc(PublicProfile.initial(name))}</span><p class="pp-name">${esc(name)}</p></div>
+<div class="pp-head">${PublicProfile._avatarHtml(name, avatarV, '', 'pp-avatar', 48, esc)}<p class="pp-name">${esc(name)}</p></div>
 ${bioHtml}
 ${linksHtml}
 </section>`;

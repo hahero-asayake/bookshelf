@@ -458,7 +458,8 @@ class HubStorageAdapter extends StorageAdapter {
     //   サーバは files に置いた記事 (<publicId>/index.html) の分だけを D1 に載せ、deleteMissing 時は無い記事の行を消す。
     //   省略 (旧呼び出し) ならメタは送らない (サーバは files の集合で削除同期だけ行う)。
     // @returns {Promise<{ok, siteId, siteUrl, published, indexed}>}
-    // profile: 公開プロフィール (イシュー#808) { displayName }。null なら送らない (サーバは行を触らない)。
+    // profile: 公開プロフィール (イシュー#808) { displayName, avatar? }。null なら送らない (サーバは行を触らない)。
+    //   avatar (イシュー#814): 16進小文字8桁 = 同じ公開で置く avatar-<v>.png の版・null = アイコンなし。
     async publishSite(files, deleteMissing = true, affiliateTag = '', index = null, profile = null) {
         const payload = {
             // encoding='base64' (og.png 等のバイナリ) は Worker がデコードして R2 に置く。未指定は従来どおり文字列。
@@ -469,7 +470,14 @@ class HubStorageAdapter extends StorageAdapter {
         };
         if (affiliateTag) payload.affiliateTag = String(affiliateTag);
         if (Array.isArray(index)) payload.index = index;
-        if (profile && typeof profile === 'object') payload.profile = { displayName: String(profile.displayName || '') };
+        if (profile && typeof profile === 'object') {
+            payload.profile = { displayName: String(profile.displayName || '') };
+            // アイコンの版 (イシュー#814): profile が avatar を持つ時だけ送る (16進小文字8桁か null)。
+            // 持たない (切り替え bookshelf.flag.pubAvatar が切) 時は #808 の時と同じ中身。
+            if (Object.prototype.hasOwnProperty.call(profile, 'avatar')) {
+                payload.profile.avatar = /^[0-9a-f]{8}$/.test(String(profile.avatar || '')) ? String(profile.avatar) : null;
+            }
+        }
         const res = await this._fetch('POST', `${this.apiBase}/publish`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

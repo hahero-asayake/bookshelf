@@ -21,7 +21,8 @@ globalThis.GitHubAdapter = class {
 const hubCaptured = { files: null, deleteMissing: null, affiliateTag: null, index: null, calls: 0 };
 globalThis.HubStorageAdapter = class {
     constructor(opts) { this.opts = opts; }
-    async publishSite(files, deleteMissing, affiliateTag, index) {
+    async publishSite(files, deleteMissing, affiliateTag, index, profile) {
+        hubCaptured.profile = profile;
         hubCaptured.files = files; hubCaptured.deleteMissing = deleteMissing; hubCaptured.affiliateTag = affiliateTag;
         hubCaptured.index = index; hubCaptured.calls++;
         return { ok: true, siteId: 'sid', siteUrl: 'https://hub.example/public/sid/', published: files.length };
@@ -372,5 +373,70 @@ describe('プラグイン公開スナップショット収集 (_collectPluginPub
     it('収集器の前提が無い旧 app でも空配列で安全 (後方互換)', async () => {
         const out = await new BookshelfExporter(makeApp({ articles: [] }))._collectPluginPublishData();
         expect(out).toEqual([]);
+    });
+});
+
+describe('公開プロフィールのアイコン (イシュー#814・exporter → build → publishSite)', () => {
+    const V = '3fa9c1d2';
+    // normalizeAvatar の中身は tests/unit/public-profile.test.js で見る。ここは呼び手の流れだけ (検査は通す形の模擬)
+    let flag;
+    beforeEach(() => {
+        flag = null;
+        globalThis.PublicProfile = {
+            avatarFlagOn: () => flag !== '0',
+            normalizeAvatar: (a) => (a && a.v === V ? { v: a.v, png: a.png } : null)
+        };
+        mockConfig.publish = { target: 'hub' };
+        mockConfig.hub = { key: 'hk_x', apiBase: 'https://hub.example', publicBase: 'https://hub.example/public/sid/' };
+    });
+    const run = async ({ loadAvatar, pubProfile = true } = {}) => {
+        let buildOpts;
+        const app = makeApp({ articles: [{ id: 'p1', published: true }], build: async (arts, opts) => {
+            buildOpts = opts;
+            return { files: [{ path: 'index.html', content: 'x' }], articles: [{ id: 'p1', slug: 's', title: 't', url: 's/', books: 0 }], leak: [], errors: [] };
+        } });
+        app._pubProfileForPublish = () => (pubProfile ? { publicProfile: { bio: '', links: [] }, profile: { displayName: 'アリス' } } : null);
+        if (loadAvatar) app.publishArticleStore.loadAvatar = loadAvatar;
+        const r = await new BookshelfExporter(app).export();
+        return { r, buildOpts };
+    };
+
+    it('avatar.json を読んで build に publicAvatar を渡し、profile.avatar に版を載せる', async () => {
+        const { r, buildOpts } = await run({ loadAvatar: async () => ({ v: V, size: 256, png: 'iVBO', updatedAt: 1 }) });
+        expect(buildOpts.publicAvatar).toEqual({ v: V, png: 'iVBO' });
+        expect('publicByline' in buildOpts).toBe(false);
+        expect(hubCaptured.profile).toEqual({ displayName: 'アリス', avatar: V });
+        expect(r.avatarLoadFailed).toBeUndefined();
+    });
+
+    it('無い (null)・検査を通らない時はアイコンなし (profile.avatar=null)', async () => {
+        for (const loadAvatar of [async () => null, async () => ({ v: 'ZZ', png: 'x' })]) {
+            const { buildOpts } = await run({ loadAvatar });
+            expect('publicAvatar' in buildOpts).toBe(false);
+            expect(hubCaptured.profile).toEqual({ displayName: 'アリス', avatar: null });
+        }
+    });
+
+    it('読めない (失敗) 時はアイコンなしで公開を続け、avatarLoadFailed で知らせる', async () => {
+        const { r, buildOpts } = await run({ loadAvatar: async () => { throw new Error('503'); } });
+        expect(hubCaptured.calls).toBe(1);
+        expect('publicAvatar' in buildOpts).toBe(false);
+        expect(hubCaptured.profile).toEqual({ displayName: 'アリス', avatar: null });
+        expect(r.avatarLoadFailed).toBe(true);
+    });
+
+    it('切り替え pubAvatar が切なら読まず、profile は #808 の時と同じ ({displayName} だけ)。pubProfile が切なら何も載せない', async () => {
+        flag = '0';
+        let read = 0;
+        const { buildOpts } = await run({ loadAvatar: async () => { read++; return { v: V, png: 'iVBO' }; } });
+        expect(read).toBe(0);
+        expect('publicAvatar' in buildOpts).toBe(false);
+        expect(buildOpts.publicByline).toBe(false);   // 書き手の行も出さない＝#808 の時と同じ出力
+        expect(hubCaptured.profile).toEqual({ displayName: 'アリス' });
+        flag = null;
+        const off = await run({ loadAvatar: async () => { read++; return { v: V, png: 'iVBO' }; }, pubProfile: false });
+        expect(read).toBe(0);
+        expect('publicAvatar' in off.buildOpts).toBe(false);
+        expect(hubCaptured.profile).toBeNull();
     });
 });

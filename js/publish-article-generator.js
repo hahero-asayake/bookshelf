@@ -778,12 +778,12 @@ ${placement.show.shortMemo ? h.shortMemo(bookData) : ''}
 ${head}
 <style>${PublishArticleGenerator.colorTokensCss(theme.color)}
 ${ARTICLE_BASE_CSS}
-${PublishArticleGenerator.layoutCss(theme.layout)}</style>
+${PublishArticleGenerator.layoutCss(theme.layout)}${opts.bylineHtml && typeof PublicProfile !== 'undefined' ? `\n${PublicProfile.BYLINE_CSS}` : ''}</style>
 </head>
 <body>
 <article class="article">
 <h1>${esc(article.title)}</h1>
-${tagsHtml}
+${opts.bylineHtml ? `${opts.bylineHtml}\n` : ''}${tagsHtml}
 ${adNoticeTop}
 ${body}
 </article>
@@ -808,7 +808,8 @@ ${ctaHtml}
         // プロフィールの帯 (イシュー#808): 呼び手 (公開) が opts.publicProfile を渡した時だけ出す
         // (切り替え bookshelf.flag.pubProfile を切ると渡さない＝今と同じ出力)。規則は js/public-profile.js。
         const PP = (typeof PublicProfile !== 'undefined') ? PublicProfile : null;
-        const band = (PP && opts.publicProfile) ? PP.bandHtml(publisher, opts.publicProfile, esc) : '';
+        // アイコン (イシュー#814): opts.publicAvatarV (公開で置く avatar-<v>.png の版) が在る時だけ画像を出す。
+        const band = (PP && opts.publicProfile) ? PP.bandHtml(publisher, opts.publicProfile, esc, opts.publicAvatarV || '') : '';
         const body = `${band}<ul class="index-list">${items || '<li>公開記事がありません</li>'}</ul>`;
         const css = `${band ? PP.BAND_CSS + '\n' : ''}.index-list{list-style:none;padding:0;margin:32px 0}
 .index-list li{padding:16px 0;border-bottom:1px solid var(--line)}
@@ -968,6 +969,11 @@ ${ctaHtml}
         // イシュー#268: エディタの閲覧/編集キャンバス用。各ブロックの <section> に元の並び順 (data-art-idx) を付ける。
         // 属性を足すだけ＝レイアウトは変わらない。公開経路 (markBlocks 無し) の出力は従来と同じ。
         this._markBlocks = !!opts.markBlocks;
+        // プロフィールのアイコン (イシュー#814): 公開が opts.publicAvatar ({v,png}) を渡した時だけ。検査を通らない物は無い扱い。
+        // 渡さない時 (プレビュー・切り替え bookshelf.flag.pubAvatar が切) の出力は #808 の時と同じ。
+        const PPa = (typeof PublicProfile !== 'undefined') ? PublicProfile : null;
+        const avatar = (PPa && opts.publicAvatar) ? PPa.normalizeAvatar(opts.publicAvatar) : null;
+        const avatarV = avatar ? avatar.v : '';
         const raw = (opts.state) || (await this.app.storage.loadAll()) || {};
         const state = {
             library: raw.library || { books: [] },
@@ -1090,10 +1096,13 @@ ${ctaHtml}
             }
 
             const ogDescription = this._ogDescription(article, resolvedBlocks, publisher);
+            // 書き手の行 (イシュー#814): 公開が opts.publicProfile を渡した時だけ、題の下に名前 (と画像) → 利用者の頁 (../)。
+            // opts.publicByline === false (切り替え bookshelf.flag.pubAvatar が切) なら出さない＝#808 の時と同じ出力。
+            const bylineHtml = (PPa && opts.publicProfile && opts.publicByline !== false) ? PPa.bylineHtml(publisher, avatarV, PublishArticleGenerator.esc) : '';
             const articleCanonical = siteBaseUrl ? `${siteBaseUrl}/${article.publicId}/` : '';
             const articleUpdatedAt = article.updatedAt || article.lastBuiltAt || 0;
             const html = this._wrapDoc(article, publisher, body, {
-                pageHasAds, siteHasAffiliate, ogImage,
+                pageHasAds, siteHasAffiliate, ogImage, bylineHtml,
                 ogDescription,
                 canonical: articleCanonical,
                 noindex: !article.published,
@@ -1129,7 +1138,9 @@ ${ctaHtml}
         }
         // 本棚トップ自身の通報 (イシュー#408): 対象URLは siteBaseUrl 自身(末尾スラッシュ付き)。
         const indexReportHubUrl = reportHubUrlFor(siteBaseUrl ? `${siteBaseUrl}/` : '');
-        files.push({ path: 'index.html', content: this._indexHtml(publisher, built, { siteHasAffiliate, siteBaseUrl, reportRef, pluginFooter, ctaHubTopUrl, reportHubUrl: indexReportHubUrl, siteThemeColor: opts.siteThemeColor || '', publicProfile: opts.publicProfile || null }) });
+        files.push({ path: 'index.html', content: this._indexHtml(publisher, built, { siteHasAffiliate, siteBaseUrl, reportRef, pluginFooter, ctaHubTopUrl, reportHubUrl: indexReportHubUrl, siteThemeColor: opts.siteThemeColor || '', publicProfile: opts.publicProfile || null, publicAvatarV: avatarV }) });
+        // アイコンの実体 (イシュー#814): 渡された時だけサイト直下に1件 (base64・_detectLeak は encoding 付きを見ない)
+        if (avatar) files.push({ path: PPa.avatarFile(avatar.v), content: avatar.png, encoding: 'base64' });
 
         const leak = this._detectLeak(files, state);
         return { files, articles: built, leak, errors, ownTag, ogSkipped };

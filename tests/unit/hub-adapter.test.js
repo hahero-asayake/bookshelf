@@ -653,6 +653,21 @@ describe('publishSite (共有ハブ公開)', () => {
         expect('index' in bodies[1]).toBe(false);
     });
 
+    it('profile.avatar (イシュー#814): 持つ時だけ送る (16進小文字8桁か null)。持たない時は #808 の時と同じ中身', async () => {
+        const bodies = [];
+        mockFetch({ 'POST /publish': ({ init }) => { bodies.push(JSON.parse(init.body)); return res(JSON.stringify({ ok: true }), 200); } });
+        const f = [{ path: 'i.html', content: 'x' }, { path: '/avatar-3fa9c1d2.png', content: 'iVBO', encoding: 'base64' }];
+        await adapter.publishSite(f, true, '', null, { displayName: 'アリス', avatar: '3fa9c1d2' });
+        await adapter.publishSite(f, true, '', null, { displayName: 'アリス', avatar: null });
+        await adapter.publishSite(f, true, '', null, { displayName: 'アリス', avatar: '../X' });
+        await adapter.publishSite(f, true, '', null, { displayName: 'アリス' });
+        expect(bodies[0].profile).toEqual({ displayName: 'アリス', avatar: '3fa9c1d2' });
+        expect(bodies[0].files[1]).toEqual({ path: 'avatar-3fa9c1d2.png', content: 'iVBO', encoding: 'base64' });
+        expect(bodies[1].profile).toEqual({ displayName: 'アリス', avatar: null });
+        expect(bodies[2].profile).toEqual({ displayName: 'アリス', avatar: null });
+        expect(bodies[3].profile).toEqual({ displayName: 'アリス' });
+    });
+
     it('413 は HubQuotaError', async () => {
         mockFetch({ 'POST /publish': () => res('too big', 413) });
         await expect(adapter.publishSite([{ path: 'i.html', content: 'x' }])).rejects.toBeInstanceOf(HubQuotaError);

@@ -46,6 +46,7 @@ const PUBLISH_PAGES_LEGACY_PATH = 'private/publish/pages.json';
 // サイト設定 (本棚トップ/<username>/ の配色・ADR-144・イシュー#408 案A): 記事とは別ファイル
 // (記事ごとのtheme=articles.json、サイト単位の設定=site.json、で責務を分ける)。
 const PUBLISH_SITE_PATH = 'private/publish/site.json';
+const PUBLISH_AVATAR_PATH = 'private/publish/avatar.json';   // プロフィールのアイコン (イシュー#814)
 // イシュー#251: #249で確定した3テンプレ(本A×棚A・本C×棚C・本C×棚D)に総入れ替え。旧 wall/count/card は
 // 廃止するが、未公開アプリのため移行コードは書かない(ADR-006)。旧データに旧値が残っていても
 // normalizeTheme() が読み込み時に見た目の近い新値へ読み替える(下記 _LEGACY_LAYOUT_MAP)。
@@ -321,6 +322,31 @@ class PublishArticleStore {
         const normalized = PublishArticleStore.normalizeTheme({ color });
         await this.storage.writeJSON(PUBLISH_SITE_PATH, { theme: { color: normalized.color } });
         return normalized.color;
+    }
+
+    // ===== プロフィールのアイコン (イシュー#814): private/publish/avatar.json = { v, size:256, png(base64), updatedAt } =====
+    // 「次に公開すると反映」(配色と同じ)。読むは「無い→null／読めない→例外」に分ける (storage.readJSON の規約どおり)。
+    async loadAvatar() {
+        const data = await this.storage.readJSON(PUBLISH_AVATAR_PATH);
+        if (!data || typeof data !== 'object') return null;
+        return data;
+    }
+
+    // 書く前に PublicProfile.normalizeAvatar を通す (Worker が 400 で落とす物は保存しない)。書き込みは storage の行列 (writeJSON) を通る。
+    async saveAvatar({ v, png } = {}) {
+        const a = (typeof PublicProfile !== 'undefined') ? PublicProfile.normalizeAvatar({ v, png }) : null;
+        if (!a) throw new Error('アイコンの画像が 256×256・300KB 以下の PNG ではありません');
+        const data = { v: a.v, size: 256, png: a.png, updatedAt: Date.now() };
+        await this.storage.writeJSON(PUBLISH_AVATAR_PATH, data);
+        return data;
+    }
+
+    // 消す: storage の待ち行列 serialWrite を通して adapter の deleteFile を呼ぶ (イシュー#667・行列の外から直接消さない)。
+    async deleteAvatar() {
+        const st = this.storage;
+        if (typeof st.deleteFile === 'function') return st.deleteFile(PUBLISH_AVATAR_PATH);
+        const del = () => st.adapter.deleteFile(PUBLISH_AVATAR_PATH);
+        return typeof st.serialWrite === 'function' ? st.serialWrite(del) : del();
     }
 
     articles() { return this._articles || []; }
