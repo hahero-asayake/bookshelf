@@ -160,6 +160,76 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         expect(all, 'F2: book:updated は発火しない (予約)').not.toContain('book:updated');
     });
 
+    test('イベント (step3): 本棚の作成・変更・削除、除外と取り消し、JSON の書き出しで、それぞれのイベントが出る', async ({ page }) => {
+        // コアの入口 (左ナビの「本棚を追加」と同じ showBookshelfForm→saveBookshelfForm・deleteBookshelf・excludeBook・unexcludeBook・exportUnifiedData) を呼ぶ。
+        // 確認の箱 (.cfm-ok) は人の操作で押す。
+        await boot(page, { plugins: { [PROBE]: { 'manifest.json': manifest(), 'index.js': PROBE_JS } }, files: SHELVES });
+        await expect.poll(async () => (await probe(page))?.ready).toBe(true);
+        const bootEvents = [...new Set(await evNames(page))];
+        test.info().annotations.push({ type: 'boot-events', description: bootEvents.join(',') });
+        const okIfAsked = async () => { const ok = page.locator('.cfm-ok'); await ok.waitFor({ state: 'visible', timeout: 8000 }); await ok.click(); await ok.waitFor({ state: 'hidden', timeout: 8000 }); };
+        // 作成
+        await page.evaluate(() => window.bookshelf.showBookshelfForm());
+        await page.locator('#bookshelf-name').fill('試験の本棚809');
+        await page.evaluate(() => window.bookshelf.saveBookshelfForm());
+        await expect.poll(() => evNames(page)).toContain('bookshelf:created');
+        const created = (await probe(page)).events.find((e) => e.ev === 'bookshelf:created').payload.meta;
+        expect(created.name).toBe('試験の本棚809');
+        const slug = created.slug || created.id;
+        // 変更
+        await page.evaluate((slug) => window.bookshelf.showBookshelfForm(window.bookshelf.bookshelfManager.getBySlug(slug)), slug);
+        await page.locator('#bookshelf-name').fill('試験の本棚809改');
+        await page.evaluate(() => window.bookshelf.saveBookshelfForm());
+        await expect.poll(() => evNames(page)).toContain('bookshelf:updated');
+        // 削除
+        const del = page.evaluate((sl) => window.bookshelf.deleteBookshelf(sl), slug);
+        await okIfAsked();
+        await del;
+        await expect.poll(() => evNames(page)).toContain('bookshelf:removed');
+        // 除外と取り消し
+        const ex = page.evaluate(() => window.bookshelf.excludeBook('B0PS000005'));
+        await okIfAsked();
+        await ex;
+        await expect.poll(() => (probe(page)).then((p) => p.events.filter((e) => e.ev === 'book:removed').map((e) => e.payload))).toContainEqual({ asin: 'B0PS000005', reason: 'excluded' });
+        await page.evaluate(() => window.bookshelf.unexcludeBook('B0PS000005'));
+        await expect.poll(() => (probe(page)).then((p) => p.events.filter((e) => e.ev === 'book:added').map((e) => e.payload.reason))).toContain('unexcluded');
+        // JSON の書き出し (export:before → 変換 → export:after)
+        await page.evaluate(() => { try { window.bookshelf.exportUnifiedData(); } catch (e) { window.__e809x = e.message; } });
+        await expect.poll(() => evNames(page)).toContain('export:after');
+        const names = await evNames(page);
+        expect(names.indexOf('export:before')).toBeGreaterThan(-1);
+        expect(names.indexOf('export:before')).toBeLessThan(names.indexOf('export:after'));
+        expect((await probe(page)).exportTransformed, 'registerExportTransform は書き出しで呼ばれる').toBeGreaterThan(0);
+        test.info().annotations.push({ type: 'events-step3', description: [...new Set(names)].join(',') });
+    });
+    test('メソッドの残り (step3): off・updateNote・openBookshelf・refreshUI', async ({ page }) => {
+        const { store } = await boot(page, { plugins: { [PROBE]: { 'manifest.json': manifest(), 'index.js': PROBE_JS } }, files: SHELVES });
+        await expect.poll(async () => (await probe(page))?.ready).toBe(true);
+        const r = await page.evaluate(async () => {
+            const api = window.__probe809.api;
+            const out = { offCalls: 0, onCalls: 0 };
+            const h = () => { out.offCalls++; };
+            api.on('note:updated', h);
+            api.off('note:updated', h);
+            api.on('note:updated', () => { out.onCalls++; });
+            await api.updateNote('B0PS000002', { memo: '試験の更新809' });
+            out.memo = (api.getNote('B0PS000002') || {}).memo;
+            const before = window.__probe809.events.filter((e) => e.ev === 'ui:books-rendered').length;
+            api.openBookshelf('manga');
+            await new Promise((res) => setTimeout(res, 300));
+            out.current = (api.getCurrentBookshelf() || {}).slug || (api.getCurrentBookshelf() || {}).id || null;
+            api.refreshUI();
+            await new Promise((res) => setTimeout(res, 300));
+            out.renderedDelta = window.__probe809.events.filter((e) => e.ev === 'ui:books-rendered').length - before;
+            return out;
+        });
+        expect(r.offCalls, 'off した handler は呼ばれない').toBe(0);
+        expect(r.onCalls, 'on の handler は呼ばれる').toBeGreaterThan(0);
+        expect(r.memo).toBe('試験の更新809');
+        await expect.poll(() => String(store.get('private/notes.json') || ''), { timeout: 10_000 }).toContain('試験の更新809');
+        expect(r.current, 'openBookshelf で本棚が開く').toBe('manga');
+        expect(r.renderedDelta, 'openBookshelf と refreshUI で本一覧が描かれる').toBeGreaterThan(0);
+    });
     test('openOverlay: ×・Esc・枠外で閉じ、onRequestClose が false なら閉じない／openBook で本の詳細が開く', async ({ page }) => {
         await boot(page, { plugins: { [PROBE]: { 'manifest.json': manifest(), 'index.js': PROBE_JS } } });
         await expect.poll(async () => (await probe(page))?.ready).toBe(true);
