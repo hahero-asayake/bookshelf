@@ -142,7 +142,7 @@ class _ArticleEditorMethods {
         // go(-1) が microtask で飛び、push→replace の引き継ぎが効かない＝#259 型)。開いていなければ何もしない
         this._closeDrawer();
         // 重なり管理役 (イシュー#367): 一覧は大 (lg)・編集に入ると全画面 (full・_artOpenEditor で setSize)。履歴は従来どおり _modalHistPush/Pop (hist:false)
-        this._overlays().open(modal, { kind: 'modal', size: this._artMode === 'edit' || this._artMode === 'form' ? 'full' : 'lg', hist: false });
+        this._overlays().open(modal, { kind: 'modal', size: this._artMode === 'edit' || this._artMode === 'form' ? 'full' : this._artListSize(), hist: false });
         if (typeof window.applyIcons === 'function') window.applyIcons(modal);
         // イシュー#468: #/publish を持たせる。閉じた時に戻す route (開く前にいた画面) を控える
         this._artPublishReturnRoute = (this.router && this.router.current) || { view: 'main' };
@@ -580,7 +580,7 @@ class _ArticleEditorMethods {
         document.getElementById('art-edit-view').hidden = true;
         const content = document.querySelector('.art-modal-content');
         if (content) content.classList.remove('art-editing');
-        this._overlays().setSize('publish-pages-modal', 'lg'); // 一覧 = 大 (イシュー#367)
+        this._artApplyListSize(); // 一覧 = 大 (イシュー#367)・格子の PC は全画面 (#785 step8)
         // C2: ハブ公開かつ無料プランのときだけ、運営アフィリエイトタグが付く旨の注記を出す
         const notice = document.getElementById('art-free-notice');
         if (notice) {
@@ -630,8 +630,55 @@ class _ArticleEditorMethods {
         if (btn) btn.setAttribute('aria-expanded', 'false');
     }
 
+    // イシュー#785 step8 (ハヘロ 11/29 22:44「全画面で良い」): 格子 (artListTools on) の PC (>900px) は一覧も全画面 (記事を書く画面と同じ作り)。
+    // スマホ・切り替え 0 は今までどおり大 (lg)。幅は開いた時・一覧へ戻った時に測る
+    _artListSize() {
+        const wide = !!(window.viewport && window.viewport.isWide());
+        return this._artListToolsOn() && wide ? 'full' : 'lg';
+    }
+
+    // 一覧の大きさを付け直す。幅がスマホ/PC の境目を跨いだら、一覧が出ている間だけ付け直す (編集中は触らない)
+    _artApplyListSize() {
+        const content = document.querySelector('.art-modal-content');
+        const size = this._artListSize();
+        if (content) content.classList.toggle('art-list-full', size === 'full');
+        this._overlays().setSize('publish-pages-modal', size);
+        if (!this._artListSizeBound && window.viewport) {
+            this._artListSizeBound = true;
+            window.viewport.onChange(() => {
+                const lv = document.getElementById('art-list-view');
+                const c = document.querySelector('.art-modal-content');
+                if (!lv || lv.hidden || !c || c.classList.contains('art-editing')) return;
+                if (!this._overlays().has || !this._overlays().has('publish-pages-modal')) return;
+                this._artApplyListSize();
+                this._artSyncStickyTop();
+            });
+        }
+    }
+
+    // イシュー#785 step8 (ハヘロ 11/29 22:44「ついてくる所と送られる所の境目がわかりにくい」): 送り始めたら、
+    // 付いてくる段 (検索・4つのボタン・件数の行) の下端に影を出す。送っていない時は今の見た目のまま
+    _artSyncScrolledEdge() {
+        const view = document.getElementById('art-list-view');
+        const modal = document.getElementById('publish-pages-modal');
+        if (!view || !modal) return;
+        if (!this._artScrollEdgeBound) {
+            this._artScrollEdgeBound = true;
+            modal.addEventListener('scroll', (e) => {
+                const t = e.target;
+                if (!t || typeof t.contains !== 'function' || !t.contains(view)) return;
+                view.classList.toggle('pp-scrolled', (t.scrollTop || 0) > 0);
+            }, true);
+        }
+        const content = document.querySelector('.art-modal-content');
+        let y = 0;
+        for (let el = view.parentElement; el && el !== document.body; el = el.parentElement) y = Math.max(y, el.scrollTop || 0);
+        view.classList.toggle('pp-scrolled', y > 0 && !!content);
+    }
+
     // イシュー#785 step4: 検索の行が付いてくる位置＝見出しが上に貼り付いているならその下
     _artSyncStickyTop() {
+        this._artSyncScrolledEdge();
         const view = document.getElementById('art-list-view');
         const content = document.querySelector('.art-modal-content');
         if (!view || !content) return;
@@ -799,10 +846,11 @@ class _ArticleEditorMethods {
         if (!ok || !b.on) return;
         b.busy = true;
         this._artSyncBulkUi();
+        this._artBulkPublishNotes = [];
         let done = 0;
         let failed = null;
         for (const id of ids) {
-            try { await this._artPublishArticle(id); } catch (e) { console.error('記事の公開に失敗:', e); }
+            try { await this._artPublishArticle(id, { quiet: true }); } catch (e) { console.error('記事の公開に失敗:', e); }
             const a = store.get(id);
             if (!a || !a.published) { failed = a || { title: '' }; break; }
             done++;
@@ -816,7 +864,9 @@ class _ArticleEditorMethods {
             return;
         }
         this._artExitBulk();
-        toast(`${done}本の記事を公開しました。`, { type: 'success' });
+        const notes = this._artBulkPublishNotes || [];
+        this._artBulkPublishNotes = null;
+        toast(`${done}本の記事を公開しました。${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'success' });
     }
 
     // イシュー#785 step7: まとめて公開の取消。対象は選んだ公開中の記事だけ。確認は1回で、1件の取消 (_artUnpublish) と同じ道で1件ずつ取り消す
@@ -4510,7 +4560,7 @@ class _ArticleEditorMethods {
     // エディタ内「公開する」・一覧の「公開/更新」の共通実体 (旧 _ppPublishPage と同じ役割分担)。
     // opts.draftFlushFailed: 公開直前の下書きリモート反映 (_artFlushRemoteNow) が失敗していた場合に
     // _artPublish から渡される。公開自体の成否とは別に、成功 toast への付記に使う (イシュー#150)。
-    async _artPublishArticle(id, { draftFlushFailed = false } = {}) {
+    async _artPublishArticle(id, { draftFlushFailed = false, quiet = false } = {}) {
         return this._artRunExclusive(id, async () => {
             const article = this.publishArticleStore.get(id);
             if (!article) return;
@@ -4571,7 +4621,9 @@ class _ArticleEditorMethods {
             // その時だけサイトのトップへフォールバックする (errSummary の注意件数で気づける)。
             const published = (r.result.articles || []).find(a => a.id === id);
             const publishUrl = published ? this._artArticleUrl(r.result.siteUrl, published.publicId) : r.result.siteUrl;
-            toast(`「${article.title}」を公開しました。\n公開 URL: ${publishUrl}${errSummary}${noteSummary}`, { type: 'success' });
+            // quiet (まとめて公開・#785 step8): 1件ごとの成功の知らせは出さず、まとめての側が最後に1回だけ出す (注意は付記して残す)
+            if (!quiet) toast(`「${article.title}」を公開しました。\n公開 URL: ${publishUrl}${errSummary}${noteSummary}`, { type: 'success' });
+            else if (errSummary || noteSummary) this._artBulkPublishNotes = (this._artBulkPublishNotes || []).concat(`「${article.title}」${errSummary}${noteSummary}`);
             this._artRenderList();
             if (this._artEditingId === id) this._artRefreshPublishBadge(); // U1: lastBuiltAt 更新を受けて「未反映の変更あり」を消す
             return publishUrl;

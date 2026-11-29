@@ -4783,7 +4783,8 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-status-ver { color: var(--warning, #a06800); background: #fdf3e0; margin-left: 0.4rem; }
 /* イシュー#785: 公開の記事一覧の格子のカード (切り替え artListTools が on の時)。スマホ (≤900px) 1列・それより広い幅は4列・間 16px。
    カードの左端＝絵の左端＝状態の左端、⋯ の右端＝絵の右端 (下の行は絵と同じ幅で左右に寄せる)。 */
-.pp-list.pp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+/* 列は幅に応じて増やす (#785 step8・PC の一覧は全画面＝1280px で5列・広い画面で6列〜)。≤900px は下の @media で1列 */
+.pp-list.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; align-items: start; }
 .pp-list.pp-grid > .pp-empty { grid-column: 1 / -1; }
 /* イシュー#785 step5: 検索の下の4等分のボタン (［選ぶ］の列は step6)・件数と並び順の行・［タグ］の段の頭 */
 .pp-list-btns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
@@ -4820,6 +4821,15 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-bulk-bar .bulk-actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .pp-bulk-slot:empty { display: none; }
 .pp-bulk-note { flex: 1 0 100%; margin: 0; font-size: 0.75rem; color: var(--fg2); }
+/* #785 step8: スマホでも帯のボタンは1段 (字を詰め、［やめる］は × だけ・読み上げの名前は aria-label) */
+@media (max-width: 600px) {
+    .pp-bulk-bar { gap: 0.5rem; padding: 0.5rem 0.6rem; }
+    .pp-bulk-bar .bulk-count { font-size: 0.8rem; }
+    .pp-bulk-bar .bulk-actions { flex-wrap: nowrap; gap: 0.3rem; }
+    .pp-bulk-bar .bulk-actions .btn { padding: 0.3rem 0.5rem; font-size: 0.78rem; white-space: nowrap; }
+    .pp-bulk-bar .bulk-actions .btn:not(#art-bulk-cancel) .h-icon { display: none; }
+    .pp-bulk-bar .pp-bulk-lbl { display: none; }
+}
 /* 並び順と絞り込みの下から出る画面 (見た目のシートと同じ .art-add-sheet の型)。行は左に印・名前・右に件数 */
 .art-list-sheet .art-add-sheet-panel { max-width: 440px; max-height: 88dvh; overflow-y: auto; box-sizing: border-box; }
 .art-ls-sec { font-size: 12px; color: var(--fg2); margin: 10px 4px 4px; }
@@ -4839,6 +4849,14 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-cards-on .pp-free-notice:not(.pp-store-notice) { cursor: pointer; min-width: 0; }
 .pp-cards-on .pp-list { max-height: none; overflow: visible; }
 .pp-cards-on .pp-list-tools { position: sticky; top: var(--pp-sticky-top, 0px); z-index: 3; background: var(--panel); padding: 0.4rem 0; margin-top: -0.4rem; }
+/* #785 step8 (ハヘロ 22:44「ついてくる所と送られる所の境目がわかりにくい」): 送り始めたら付いてくる段の下端に線と影 (見出しの下の影と同じ程度)。送っていない時は出さない */
+.pp-cards-on.pp-scrolled .pp-list-tools { border-bottom: 1px solid var(--line); box-shadow: 0 2px 3px -1px rgba(0,0,0,.1); }
+/* #785 step8: 格子の PC の一覧は全画面 (記事を書く画面 .art-editing と同じ作り・JS が >900px の時だけ付ける) */
+.art-modal-content.art-list-full { width: 100vw; max-width: none; max-height: none; margin: 0; border-radius: 0; }
+/* 全画面の一覧は見出しも上に付いてくる (スマホの全画面シートの .modal-header と同じ作り)・× も届く位置に留める */
+.art-modal-content.art-list-full:not(.art-editing) > .modal-header { position: sticky; top: 0; z-index: 5; background: var(--panel); margin-bottom: 0; }
+.art-modal-content.art-list-full:not(.art-editing) > .modal-close { position: fixed; z-index: 6; }
+
 a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .pp-lbl-short, .pp-head-more { display: none; }
 .pp-cards-on-hd .pp-lbl-full, .pp-cards-on-hd #art-settings-open { display: none; }

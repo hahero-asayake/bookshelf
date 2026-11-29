@@ -76,7 +76,7 @@ const FEW = () => sampleArticles(3);
 const allWithImg = (page) => expect.poll(() => page.locator('#art-list .pp-card.pp-card-has-img').count(), { timeout: 15000 });
 
 test.describe('記事一覧の格子のカードと絵 (イシュー#785)', () => {
-    test('① 390px は1列・1280px は4列。カード・絵・状態・⋯ の左右が揃い、下の行は1行', async ({ page }) => {
+    test('① 390px は1列・1280px は全画面で5列 (#785 step8)。カード・絵・状態・⋯ の左右が揃い、下の行は1行', async ({ page }) => {
         await boot(page);
         await expect(cards(page)).toHaveCount(8);
         const measure = () => page.evaluate(() => {
@@ -99,7 +99,7 @@ test.describe('記事一覧の格子のカードと絵 (イシュー#785)', () =
             expect(c.footH).toBeLessThan(c.moreH * 1.6); // 下の行は1行 (⋯ の高さに収まる)
         }
         await page.setViewportSize({ width: 1280, height: 900 });
-        await expect.poll(async () => new Set((await measure()).out.map((c) => Math.round(c.l))).size).toBe(4);
+        await expect.poll(async () => new Set((await measure()).out.map((c) => Math.round(c.l))).size).toBe(5);
         m = await measure();
         expect(m.sw).toBe(m.vw);
     });
