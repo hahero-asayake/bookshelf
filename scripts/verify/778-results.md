@@ -1,6 +1,6 @@
 # #778 の検証結果（案C：2台で同じ記事がぶつかっても止めずに両方残す）
 
-対象：origin/main（0be997f2）の上に積んだ #778 の commit（9c883830・e10eedda・3501f890・eaf642c4 と、この結果の commit）。
+対象：origin/main（0be997f2）の上に積んだ #778 の commit（9c883830・e10eedda・3501f890・eaf642c4・18829461・a8022f77 と、この結果の commit）。
 
 ## 2台の場面 × 結果（tests/e2e/art-two-device-merge-778.spec.js・iPhone 13 の画面）
 
@@ -19,9 +19,11 @@
 | ⑦ artMerge='0' → 今までどおり止まって知らせる | GitHub | 緑 | 緑 |
 | 2つ目のブラウザで2台とも書く（同じ段落と別の段落）→ 両方の画面に両方 | GitHub | 緑 | 緑 |
 | 同上 | ハブ | 緑 | 緑 |
-| 別の版へ移った後に再読込して別の版を開いても相手の段落が残る | GitHub | test.fixme（揺れる赤・未実装） | 同左 |
+| 別の版へ移った後に再読込して別の版を開いても相手の段落が残る（端末の下書きの base） | GitHub | 緑 | 緑 |
 
-chromium は --repeat-each=2・2 workers で 22 passed・2 skipped、webkit（BACKNAV_WEBKIT=1）は 11 passed・1 skipped（skip は fixme の1本）。
+③は「開いている記事の題（上部バーの入力欄・本文の見出し）が別の版の題」も確かめる。
+
+chromium は --repeat-each=3・3 workers で 36 passed、webkit（BACKNAV_WEBKIT=1）は 12 passed（a8022f77 の後）。
 
 ## 切り替え
 
@@ -33,19 +35,17 @@ chromium は --repeat-each=2・2 workers で 22 passed・2 skipped、webkit（BA
 - 送信の 409/412・*ConflictError の時、保存先を読み、記事ごとに3方向で合わせて送り直す（最大3回・4回目は今までどおり止めて知らせる）。通信・認証の失敗は合わせない。
 - 読み直しで手元も保存先も変わっていた時は、置き換えずに合わせる。
 - 同じ段落・同じ項目を別の値にした記事だけ、この端末の文を別の記事「〇〇（別の版 M/D H:MM）」として残す（mergeNote：別の版 role 'copy'・元の記事 role 'kept'・pair で互いの id）。別の版は未公開。
-- エディタの保存は「下書きの変更分を store の今の記事へ3方向で当てる」。開いている記事に別の版ができたら、エディタ・URL・端末の下書きの鍵は別の版へ移る。
+- エディタの保存は「下書きの変更分を store の今の記事へ3方向で当てる」。開いている記事に別の版ができたら、エディタ・URL・端末の下書きの鍵・題（上部バー・本文の見出し）は別の版へ移る。
+- 端末の下書き（bookshelf_art_draft_*）は base（どの中身の上に書いたか）を持ち、復元は base・下書き・store の記事の3方向で合わせる（ぶつかった所は下書きの文）。base の無い古い下書きは今までどおり時刻で決める。
 - 知らせ：同じ段落の時は上部バーの下の閉じるまで消えない段、自動でまとまった時は小さな toast。一覧の印「別の版あり」。
 - 既存の E2E 2本（#771 の「本当に他の端末が変えた時は衝突の表示が出る」・art-entry-leave の1場面）は artMerge='0' の時の振る舞いとして残した。
 
-## 全件比較（scripts/verify/e2e-diff-main.mjs・origin/main 0be997f2 と作業ツリー eaf642c4）
+## 全件比較（scripts/verify/e2e-diff-main.mjs・origin/main 0be997f2）
 
-- 全件は未了。base 側（origin/main・chromium 全件）は流し終えた：1082 passed・17 skipped・失敗 0。work 側の全件は1回の上限12分に収まらず、途中で止めた。
-- 代替判定（step7 の detail どおり）：work 側で記事・公開・同期の spec 23 ファイルを流した（chromium・6 workers）。273 passed・1 skipped（#778 の fixme）・失敗 0。base の同じファイルは 262 passed。
-  - 新しく落ちたものは 0。
-  - base にだけ在る1本は、名前を変えた #771 の場面（「…（artMerge='0'）」として work に在る）。
-  - 増えた分は #778 の spec。
+- 全件の比較は未了（work 側が1回12分に収まらず止めた・②の決定でもう1回は流さない）。base 側（origin/main・chromium 全件）は 1082 passed・17 skipped・失敗 0。
+- 記事・公開・同期の spec 23 ファイル（a8022f77 の後・chromium・6 workers）：274 passed・失敗 0。base の同じファイルは 262 passed＝新しく落ちたもの 0（base にだけ在る1本は名前を変えた #771 の場面、増えた分は #778 の spec）。
+- visual（scripts/verify/visual-docker.mjs・公式コンテナ）：「記事の一覧」「記事の編集」の6端末で 12 passed・差分 0。ほかの visual は push 後の CI に委ねる。
 - vitest（npm test）は全件緑。
-- visual（画像比較）は流していない（全件比較の途中で止めたため）。一覧の印「別の版あり」は mergeNote のある記事にだけ出るので、基準画像の見本には出ない見込み。ただし確かめてはいない。
 
 ## lint・単体・版
 
@@ -53,7 +53,7 @@ chromium は --repeat-each=2・2 workers で 22 passed・2 skipped、webkit（BA
 - npm test：92 files・1390 passed・2 todo・失敗 0
 - check:version --range=origin/main..HEAD：OK
 
-## 残り
+## 残り（07 へ送る）
 
-- 端末の下書きに base が無い（step1 0-2 の③）：別の版へ移った後に再読込すると、時刻だけで決める復元で別の版から相手の段落が消えることがある（上の fixme）。
-- 公開の途中でぶつかった時に公開を止める・別の端末で消された記事を開いたままの保存（step1 §5-4・⑦）は未実装。
+- 公開の途中でぶつかった時に公開を止める（step1 §5-4）。
+- 別の端末で消された記事を開いたままの保存（入口⑦）。
