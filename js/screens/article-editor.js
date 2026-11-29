@@ -227,6 +227,27 @@ class _ArticleEditorMethods {
         on('art-list-clear', 'click', () => { this._artListResetQuery(); this._artRenderList(); });
         // イシュー#779: 行の ⋯。項目は記事を開いた時の ⋯ と同じ関数を呼ぶ (確認の文・取り下げ・下書きの後始末を二重に書かない)。
         // Esc と枠外はメニューだけを閉じる (一覧は閉じない)。履歴の段は積まない (戻るは今どおり一覧を閉じ、メニューも一緒に閉じる)
+        // イシュー#785 step4: 見出しの ⋯ (設定・無料プランの知らせ)。Esc と枠外は ⋯ だけを閉じる
+        const headMenu = document.getElementById('art-head-menu');
+        on('art-head-more', 'click', (e) => { e.stopPropagation(); this._artToggleHeadMenu(e.currentTarget); });
+        if (headMenu) {
+            headMenu.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-head-act]');
+                if (!b) return;
+                this._artCloseHeadMenu();
+                if (b.dataset.headAct === 'settings') this.openPublishSettingsModal();
+            });
+            document.addEventListener('click', (e) => {
+                if (headMenu.hidden) return;
+                if (window.Surface.isOutside(e, headMenu, document.getElementById('art-head-more'))) this._artCloseHeadMenu();
+            }, true);
+            window.Surface.onEsc(document, (e) => {
+                if (headMenu.hidden) return;
+                this._artCloseHeadMenu();
+                e.stopImmediatePropagation();
+                e.preventDefault();
+            }, true);
+        }
         // イシュー#785 step4: 格子の時、無料プランの知らせは1行に畳み、押すと開く
         const freeNotice = document.getElementById('art-free-notice');
         if (freeNotice) freeNotice.addEventListener('click', () => {
@@ -527,9 +548,45 @@ class _ArticleEditorMethods {
             const plan = (cfg.hub || {}).plan || 'free';
             notice.hidden = !(target === 'hub' && plan !== 'plus');
             notice.classList.remove('is-open');
+            const headNote = document.getElementById('art-head-free-note');
+            if (headNote) headNote.hidden = notice.hidden;
         }
+        this._artPlaceHeadActions();
         this._artRenderList();
         this._artSyncStickyTop();
+    }
+
+    // イシュー#785 step4 (ハヘロ 11/29 20:59「上部を畳む」): 格子の時は［＋新規］と ⋯ を見出しの右へ移す。
+    // 設定と無料プランの知らせは ⋯ の中。切り替え artListTools が '0' なら一覧の上の元の場所へ戻す
+    _artPlaceHeadActions() {
+        const actions = document.querySelector('#art-list-view .pp-list-head-actions, #publish-pages-modal .modal-header .pp-list-head-actions');
+        const hd = document.querySelector('#publish-pages-modal .modal-header');
+        const home = document.querySelector('#art-list-view .pp-list-head');
+        const content = document.querySelector('#publish-pages-modal .art-modal-content');
+        if (!actions || !hd || !home) return;
+        const on = this._artListToolsOn();
+        if (on && actions.parentElement !== hd) hd.appendChild(actions);
+        if (!on && actions.parentElement !== home) home.appendChild(actions);
+        if (content) content.classList.toggle('pp-cards-on-hd', on);
+        this._artCloseHeadMenu();
+    }
+
+    _artToggleHeadMenu(btn) {
+        const menu = document.getElementById('art-head-menu');
+        if (!menu || !btn) return;
+        if (!menu.hidden) { this._artCloseHeadMenu(); return; }
+        menu.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        if (typeof window.applyIcons === 'function') window.applyIcons(menu);
+        this._placeAnchoredMenu(btn, menu);
+    }
+
+    _artCloseHeadMenu() {
+        const menu = document.getElementById('art-head-menu');
+        if (!menu || menu.hidden) return;
+        menu.hidden = true;
+        const btn = document.getElementById('art-head-more');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
     }
 
     // イシュー#785 step4: 検索の行が付いてくる位置＝見出しが上に貼り付いているならその下

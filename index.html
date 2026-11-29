@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026112908">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026112909">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -870,7 +870,13 @@
                     <p class="pp-hint">本棚を素材にした記事を作り、公開します。公開名義・公開先・本棚トップの見た目は <strong>公開の設定</strong> で選べます。</p>
                     <div class="pp-list-head-actions">
                         <button id="art-settings-open" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="settings" data-icon-size="14"></span>公開の設定</button>
-                        <button id="art-new" class="btn btn-primary btn-small"><span class="h-icon" data-icon="plus" data-icon-size="14"></span>新規作成</button>
+                        <button id="art-new" class="btn btn-primary btn-small"><span class="h-icon" data-icon="plus" data-icon-size="14"></span><span class="pp-lbl-full">新規作成</span><span class="pp-lbl-short">新規</span></button>
+                        <!-- イシュー#785 step4: 格子の時 (.pp-cards-on) は見出しの右へ移し、［＋新規］と ⋯ (設定・無料プランの知らせ) に畳む -->
+                        <button id="art-head-more" class="btn btn-secondary btn-small pp-head-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="art-head-menu" title="その他" aria-label="その他"><span class="h-icon" data-icon="more-horizontal" data-icon-size="14"></span></button>
+                    </div>
+                    <div id="art-head-menu" class="art-more-menu" role="menu" hidden>
+                        <button class="art-more-item" type="button" role="menuitem" data-head-act="settings"><span class="h-icon" data-icon="settings" data-icon-size="14"></span>設定</button>
+                        <p id="art-head-free-note" class="pp-head-free-note" hidden>無料プランの公開記事は、商品リンクに運営（Asayake）のアフィリエイト ID が付きます（読者の購入価格は変わりません）。自分のタグ・広告なしにするには <strong>Plus</strong> をご利用ください。</p>
                     </div>
                 </div>
                 <!-- イシュー#442: 「本棚トップの見た目」は一覧から撤去し「公開の設定」モーダルへ統合(ハヘロ指摘①) -->
@@ -1576,7 +1582,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026112934"></script>
+    <script defer src="js/screens/article-editor.js?v=2026112935"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026112301"></script>
