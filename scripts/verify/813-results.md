@@ -30,6 +30,36 @@
 - `tests/unit/hub-adapter.test.js`「batch: 412 (衝突) の回復」内：まとめ保存の 413 は HubQuotaError にならず `Hub API error (POST data/batch): 413 …` の一般の Error。`SyncFailure.classify(err, 'hub')` は kind 'network'・retryable true（＝自動の再試行に回り、容量の文が出ない）。
 - 題に「今の動き（step2/step3 で変える）」と書いた。step2・step3 でこれらの期待を 413・HubQuotaError に書き換える。
 
+## 2. 塞ぎ方（ハブ・step2）
+
+式（`cf-worker/asayake-hub.js` の `assertBatchQuota(env, uid, keyed, prevSizes)`・ADR-189）：
+
+- キーごとに `before`＝今の大きさ（無ければ 0）・`after`＝最後の put のバイト長（TextEncoder）または delete で 0。同じキーが2回ある時は最後の結果（途中の分は数えない）。
+- `差分 = Σ(after − before)`。**差分が 0 以下なら何も読まずに通す**（削除・小さくする保存は、上限を超えた利用者でも通す＝②の決め1）。
+- 差分が正の時だけ `uid:<uid>` のレコード・`getUsed`・`getPlan` を並列に読み、レコードが在って `used + 差分 > quotaBytes` なら `413 {error:'quota exceeded'}`。ちょうど上限は通す（putObject と同じ `>`）。
+
+置いた所：
+
+| 経路 | 今の大きさの取り方 | 呼ぶ位置 |
+|---|---|---|
+| 条件付き（writeBatchConditional） | 段階1の get の snaps の size | 412（版の食い違い）の return の直後・段階2の前＝版が先・容量が後（単発の putObject と同じ順） |
+| 無条件（writeBatchUnconditional・旧アプリ） | 書く前に全件を head（Promise.all） | 書き込みの for の前 |
+
+- handleBatch が `guard = (prevSizes) => assertBatchQuota(env, sess.uid, keyed, prevSizes)` を作って writeBatch* に渡す。書き込みの for・並列化・補償の戻し・ETag の返し・`work.catch` の鎖と `waitUntil` は変えていない。putObject・handlePublish・handleCommunityInstall も変えていない。
+- 無条件の経路は R2 の往復（head・並列）が1回増える。今のアプリは条件付きで送る。
+
+テスト：`tests/unit/hub-batch.test.js` describe「容量の上限 (イシュー#813)」（step1 の固定を書き換え・直す前に 7 failed を確かめた）
+
+- a 超過の put は 413・書かない・使用量そのまま（ifNoneMatch:'*'・ifMatch の上書き・無条件／対照の単発 PUT も 413）
+- b 1件目は収まり2件目で超える回は 413・1件目も書かない（条件付き・無条件）
+- c ちょうど上限（8+2=10）・上限内（9）は 200（条件付きは ETag を返す）
+- d 5B を消して 6B を足す差し引き（8-5+6=9）は 200（条件付き・無条件）
+- e 既に上限を超えている利用者（使用量 20・上限 10）：delete だけ・小さくする put は 200、増やす put は 1B でも 413
+- f 版が古く容量も超える回は 412（conflicts つき・書かない・使用量そのまま）
+- g 同じキーに put が2回：小→大は 413、大→小は 200（無条件は使用量 10）
+
+同じキーが2回ある条件付きの回の使用量（step4 に一時テストで実測・`_trash/813-probe/`）：上限 10B・使用量 8B で、100B→2B は 200・使用量 **110**（正しくは 10）、1B→1B は 200・使用量 **10**（正しくは 9）。`writeBatchConditional` が書いた件ごとに段階1の大きさとの差を足すため。#813 では直さず 07 に残した（容量の判定は最後の結果で数えるので 413 の当否には効かない）。
+
 ## 3. アプリ側（まとめ保存の 413 → HubQuotaError・step3）
 
 直した所：`js/hub-adapter.js` の `_commitBatchOnce`（412 の分岐の後）と、412 の回復の後の再送（`_recoverBatchConflictAndRetry` の res2）に `if (status === 413) throw new HubQuotaError('ハブの保存容量上限に達しました')`（単発の `_putOnce` と同じ文）。413 の時は `_rememberBatchResult` を呼ばない（ETag・中身の控えは触らない）。`js/sync-failure.js`・`js/storage.js` は変えていない。`index.html` の `js/hub-adapter.js?v=` を 2026113010 → 2026113092。
@@ -55,3 +85,9 @@
 - 通信の文（「通信が戻ったら「再試行」を押してください。」）が出る所は残っていない。
 - 容量の文が状態バーの文と揃っていない所：プラグインの導入の toast（短い文「ハブの保存容量上限に達しました」に「導入に失敗: 」が付く・単発の書き込みと同じ文）。直さず step4 で 07 に行で残す候補。
 - #812（syncBatch の全部か無しか・案B）への材料：まとめ保存の HubQuotaError は、状態バーの経路で retryable false＝自動の再試行に回らない。案B の「流し直す失敗」の分類では、HubQuotaError を「流し直さない」側に入れるのが単発と揃う（ハブは1件も書かずに断るので、流し直しても同じ 413 になる）。
+
+## 4. 設計書に書いた所（step4・vault は自動バックアップに任せる）
+
+- `03_詳細設計書.md` HubStorageAdapter：batch の行に「413 = `HubQuotaError`（1回目と 412 の回復の後の再送・kind 'quota'・ADR-189）」。ハブ側（handleBatch）の箇条に「容量（`assertBatchQuota`）」の行（式・条件付きは 412 の後・無条件は head・guard を writeBatch* に渡す）。使用量の行に「同じキーが2回ある条件付きの回は二重に数える（07）」。
+- `08_意思決定記録.md` に **ADR-189**（書く直前に番号を取り直した＝最後は ADR-188（#812））。背景・決定・採らなかった案（依頼文の式＝減らせなくなる／書いた後に戻す＝補償の失敗の窓）・理由・確かめ方。
+- `07_残検討事項.md` に「## イシュー#813 由来 (2026-11-30・ADR-189)」の節（4行）：handleCommunityInstall の検査なし／単発 PUT・公開の式の違い（超過中は小さくする書き込みも 413）／同じキーが2回の条件付きで使用量の二重計上（実測 110・10）／プラグインの導入の toast の文が状態バーと揃っていない。#812 由来の節の「handleBatch に容量の上限の検査が見当たらない」の行は済みとして消した（#813 の節の頭に「これで済み」と書いた）。
