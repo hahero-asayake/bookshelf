@@ -108,3 +108,27 @@
 基準値 tests/audit/baseline.json は動かしていない。
 
 5 本中 0 本失敗
+
+## 全件比較（step7・2026-11-30・e2e-diff-main）
+
+- base：origin/main @ 5800d209（fetch 後も進みなし＝rebase なし）／work：HEAD 7516a1f6
+- コマンド：`node scripts/verify/e2e-diff-main.mjs --port=8195 --out=/tmp/s7-795/out`（`systemd-run --user --unit=bs795-e2ediff` で流した・`--init-storage` なし・除外は既定の sort-perf-budget だけ）
+- かかった時間：約10分（base E2E 4分52秒・work E2E 4分50秒）
+
+| 表 | E2E (playwright) | Unit (vitest) |
+|---|---|---|
+| 新しく落ちた | 0件 | 0件 |
+| 新しく通った | 0件 | 0件 |
+| 両方で落ちた/既存の問題 | 0件 | 0件 |
+
+| 件数 | base | work |
+|---|---|---|
+| E2E expected / skipped / unexpected / flaky | 1428 / 592 / 0 / 0 | 1442 / 592 / 0 / 0 |
+| vitest 全体 / passed / failed / todo | 1514 / 1512 / 0 / 2 | 1521 / 1519 / 0 / 2 |
+
+- work の E2E が 14本多いのは art-bulk-all-795（chromium 14本）を足した分。vitest が 7本多いのは article-bulk-publish-795 の分
+- work 側で見た spec：art-bulk-all-795 14本・art-list-tools-779 18本・art-tag-bulk-784 4本（D-3）・publish-article-editor の一括更新2本（artBulkAll='0'）は全部 expected
+- 画像の差分：0件 / 54件
+- 揺れの流し直し：なし（新しく落ちたものが0件）
+
+リグレ 0
