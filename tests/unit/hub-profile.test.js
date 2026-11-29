@@ -266,7 +266,7 @@ describe('運営の口 (利用者の頁)', () => {
     });
 
     it('T22 隠す → status=hidden・通報が対応済み・一覧の hiddenProfiles に出る。戻す → active・件数0・却下扱い', async () => {
-        expect(await (await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd')).json()).toEqual({ ok: true, status: 'hidden' });
+        expect(await (await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd')).json()).toEqual({ ok: true, status: 'hidden', avatarRemoved: true });
         expect(prof('ualice').status).toBe('hidden');
         expect(reports()[0].status).toBe('actioned');
         const j = await (await call('/admin/reports', 'GET', null, 'hk_dddddd')).json();
@@ -292,5 +292,227 @@ describe('運営の口 (利用者の頁)', () => {
         expect((await call('/admin/profiles/zz/hide', 'POST', {}, 'hk_dddddd')).status).toBe(404);
         expect((await call('/admin/profiles/%2E%2E/hide', 'POST', {}, 'hk_dddddd')).status).toBe(404);
         expect(prof('ualice').status).toBe('active');
+    });
+});
+
+// ===== アイコンの画像 (イシュー#814・02_設計 B-1/B-2/C-3/G-3・⑤ T4/T6/T9〜T17/T22) =====
+// PNG を組み立てる: 署名 + IHDR(長さ13・幅・高さ) + 埋め草の IDAT + IEND。CRC は検査しないので 0 で埋める。
+function chunk(type, data) {
+    const b = Buffer.alloc(12 + data.length);
+    b.writeUInt32BE(data.length, 0); b.write(type, 4, 'latin1'); data.copy(b, 8);
+    if (type === 'IEND') Buffer.from([0xae, 0x42, 0x60, 0x82]).copy(b, 8 + data.length);
+    return b;
+}
+function png({ w = 256, h = 256, pad = 100, ihdr = true, iend = true, tail = null } = {}) {
+    const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const hd = Buffer.alloc(13); hd.writeUInt32BE(w, 0); hd.writeUInt32BE(h, 4); hd[8] = 8; hd[9] = 6;
+    const parts = [sig];
+    if (ihdr) parts.push(chunk('IHDR', hd));
+    parts.push(chunk('IDAT', Buffer.alloc(pad, 7)));
+    if (iend) parts.push(chunk('IEND', Buffer.alloc(0)));
+    if (tail) parts.push(Buffer.from(tail));
+    return Buffer.concat(parts);
+}
+const pngFile = (path, buf = png()) => ({ path, encoding: 'base64', content: Buffer.from(buf).toString('base64') });
+const V1 = '3fa9c1d2', V2 = '0b1c2d3e';
+const avatarKeys = (site = 'sa') => [...env.BUCKET.store.keys()].filter(k => k.startsWith(`sites/${site}/avatar-`)).sort();
+const used = (uid = 'ualice') => Number(env.KV.store.get(`usage:${uid}`));
+const pubAvatar = (v, { profile = { displayName: 'アリス', avatar: v }, deleteMissing = true, buf, extra = [] } = {}) =>
+    call('/publish', 'POST', { files: [top, pngFile(`avatar-${v}.png`, buf), ...extra], deleteMissing, ...(profile ? { profile } : {}) }, 'hk_aaaaaa');
+
+describe('アイコンの PNG の検査 (サイト直下の avatar-<8桁>.png だけ)', () => {
+    it('T11 256×256 は通り、R2 に置かれ avatar_v に版が入り、使用量に足される', async () => {
+        const buf = png();
+        const res = await pubAvatar(V1, { buf });
+        expect(res.status).toBe(200);
+        expect(avatarKeys()).toEqual([`sites/sa/avatar-${V1}.png`]);
+        expect(prof('ualice').avatar_v).toBe(V1);
+        expect(used()).toBe(buf.length + '<html>top</html>'.length);
+    });
+
+    it('T12 512×512・256×128・0×0 は 400 で、何も書かれない', async () => {
+        for (const [w, h] of [[512, 512], [256, 128], [0, 0]]) {
+            expect((await pubAvatar(V1, { buf: png({ w, h }) })).status).toBe(400);
+        }
+        expect([...env.BUCKET.store.keys()]).toEqual([]);
+        expect(allProfiles()).toEqual([]);
+    });
+
+    it('T13 IHDR が無い・短い物は 400', async () => {
+        expect((await pubAvatar(V1, { buf: png({ ihdr: false }) })).status).toBe(400);
+        expect((await pubAvatar(V1, { buf: png().subarray(0, 20) })).status).toBe(400);
+        // IHDR の長さが 13 でない
+        const bad = png(); bad.writeUInt32BE(12, 8);
+        expect((await pubAvatar(V1, { buf: bad })).status).toBe(400);
+        expect(avatarKeys()).toEqual([]);
+    });
+
+    it('T14 300KB を超えると 413 (300KB ちょうどは通る)', async () => {
+        const overhead = png({ pad: 0 }).length;
+        expect((await pubAvatar(V1, { buf: png({ pad: 300 * 1024 - overhead + 1 }) })).status).toBe(413);
+        expect(avatarKeys()).toEqual([]);
+        const just = png({ pad: 300 * 1024 - overhead });
+        expect(just.length).toBe(300 * 1024);
+        expect((await pubAvatar(V1, { buf: just })).status).toBe(200);
+    });
+
+    it('T15 名前だけ .png の JPEG・HTML・SVG は 400 (文字列で送っても 400)', async () => {
+        for (const body of [Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]), Buffer.from('<html><script>x</script></html>'), Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')]) {
+            expect((await pubAvatar(V1, { buf: body })).status).toBe(400);
+        }
+        const res = await call('/publish', 'POST', { files: [top, { path: `avatar-${V1}.png`, content: '<svg/>' }], deleteMissing: true }, 'hk_aaaaaa');
+        expect(res.status).toBe(400);
+        expect(avatarKeys()).toEqual([]);
+    });
+
+    it('T16 IEND の後ろに余りが在る・IEND で終わらない物は 400', async () => {
+        expect((await pubAvatar(V1, { buf: png({ tail: [0x3c, 0x73, 0x63, 0x72] }) })).status).toBe(400);
+        expect((await pubAvatar(V1, { buf: png({ iend: false }) })).status).toBe(400);
+        expect(avatarKeys()).toEqual([]);
+    });
+
+    it('T17 記事の og.png は今のまま (512KB まで・寸法は見ない・IEND の後ろも見ない)', async () => {
+        const big = png({ w: 1200, h: 630, pad: 400 * 1024, tail: [1, 2, 3] });
+        const res = await call('/publish', 'POST', { files: [top, pngFile('AbCdEfGhIj/og.png', big)], deleteMissing: true }, 'hk_aaaaaa');
+        expect(res.status).toBe(200);
+        expect(env.BUCKET.store.has('sites/sa/AbCdEfGhIj/og.png')).toBe(true);
+        const over = png({ pad: 512 * 1024 });
+        expect((await call('/publish', 'POST', { files: [top, pngFile('AbCdEfGhIj/og.png', over)], deleteMissing: true }, 'hk_aaaaaa')).status).toBe(413);
+    });
+
+    it('サイト直下でない x/avatar-00000000.png はアイコン扱いしない (寸法を見ない・2枚でもよい・avatar_v に入らない)', async () => {
+        const files = [top, pngFile('x/avatar-00000000.png', png({ w: 512, h: 512 })), pngFile('y/avatar-00000001.png', png({ w: 1, h: 1 }))];
+        const res = await call('/publish', 'POST', { files, deleteMissing: true, profile: { displayName: 'アリス', avatar: '00000000' } }, 'hk_aaaaaa');
+        expect(res.status).toBe(200);
+        expect(prof('ualice').avatar_v).toBe('');
+        expect(avatarKeys()).toEqual([]);
+    });
+});
+
+describe('アイコンの受け口 (POST /publish)', () => {
+    it('1回の公開に入れられるアイコンは1枚 (2枚は 400・何も書かれない)', async () => {
+        const res = await call('/publish', 'POST', { files: [top, pngFile(`avatar-${V1}.png`), pngFile(`avatar-${V2}.png`)], deleteMissing: true, profile: { displayName: 'アリス', avatar: V1 } }, 'hk_aaaaaa');
+        expect(res.status).toBe(400);
+        expect([...env.BUCKET.store.keys()]).toEqual([]);
+        expect(allProfiles()).toEqual([]);
+    });
+
+    it('替えると R2 には新しい1枚だけ残る (deleteMissing:false でも古い版を消し、使用量も1枚分)', async () => {
+        await pubAvatar(V1);
+        const keepFile = { path: 'keep.html', content: 'k' };
+        await call('/publish', 'POST', { files: [keepFile], deleteMissing: false }, 'hk_aaaaaa');
+        const buf2 = png({ pad: 50 });
+        expect((await pubAvatar(V2, { buf: buf2, deleteMissing: false })).status).toBe(200);
+        expect(avatarKeys()).toEqual([`sites/sa/avatar-${V2}.png`]);
+        expect(env.BUCKET.store.has('sites/sa/keep.html')).toBe(true);   // アイコン以外は deleteMissing:false のまま残る
+        expect(prof('ualice').avatar_v).toBe(V2);
+        expect(used()).toBe(buf2.length + '<html>top</html>'.length + 1);
+    });
+
+    it('T9 avatar の版が形に合わない (`../x`・大文字・9桁) 時は採らない', async () => {
+        await pubAvatar(V1);
+        for (const avatar of ['../x', V1.toUpperCase(), V1 + '0', 1234, null]) {
+            await call('/publish', 'POST', { files: [top], deleteMissing: false, profile: { displayName: 'アリス', avatar } }, 'hk_aaaaaa');
+            expect(prof('ualice').avatar_v).toBe('');
+        }
+        // 大文字の file 名はアイコンではない (ふつうの og 系 PNG と同じ扱い＝avatar_v に入らない)
+        const res = await call('/publish', 'POST', { files: [top, pngFile('avatar-3FA9C1D2.png')], deleteMissing: true, profile: { displayName: 'アリス', avatar: '3FA9C1D2' } }, 'hk_aaaaaa');
+        expect(res.status).toBe(200);
+        expect(prof('ualice').avatar_v).toBe('');
+    });
+
+    it('T10 file が無い版は採らない (公開は成功)', async () => {
+        const res = await publish({ profile: { displayName: 'アリス', avatar: V1 } });
+        expect(res.status).toBe(200);
+        expect(prof('ualice').avatar_v).toBe('');
+        // 前の公開で置いた版を、今回の profile で別の版として指しても採らない
+        await pubAvatar(V1);
+        await call('/publish', 'POST', { files: [top], deleteMissing: false, profile: { displayName: 'アリス', avatar: V2 } }, 'hk_aaaaaa');
+        expect(prof('ualice').avatar_v).toBe('');
+    });
+
+    it('前の公開で置いた版は、file を送り直さなくても deleteMissing:false なら採れる', async () => {
+        await pubAvatar(V1);
+        await call('/publish', 'POST', { files: [top], deleteMissing: false, profile: { displayName: 'アリス2', avatar: V1 } }, 'hk_aaaaaa');
+        expect(prof('ualice')).toMatchObject({ display_name: 'アリス2', avatar_v: V1 });
+    });
+
+    it('T4 profile の無い公開は行を変えない。削除同期でアイコンが消えたら avatar_v だけ空になる', async () => {
+        await pubAvatar(V1);
+        const before = prof('ualice');
+        await call('/publish', 'POST', { files: [top], deleteMissing: false }, 'hk_aaaaaa');
+        expect(prof('ualice')).toEqual(before);
+        await call('/publish', 'POST', { files: [top], deleteMissing: true }, 'hk_aaaaaa');
+        expect(avatarKeys()).toEqual([]);
+        expect(prof('ualice')).toEqual({ ...before, avatar_v: '' });
+    });
+
+    it('T6 hidden の間はアイコンを置かず、R2 に在る物も消す (名前は保存・status は hidden のまま・使用量も減る)', async () => {
+        await pubAvatar(V1);
+        DB._db.exec(`UPDATE profiles SET status='hidden' WHERE uid='ualice'`);
+        const res = await pubAvatar(V2, { deleteMissing: false, profile: { displayName: 'アリス2', avatar: V2 } });
+        expect(res.status).toBe(200);
+        expect((await res.json()).profile).toBe('hidden');
+        expect(avatarKeys()).toEqual([]);
+        expect(prof('ualice')).toMatchObject({ display_name: 'アリス2', status: 'hidden', avatar_v: '' });
+        expect(used()).toBe('<html>top</html>'.length);
+    });
+
+    it('profiles.status を読めない時は隠されていない扱いで公開を続ける', async () => {
+        const orig = DB.prepare.bind(DB);
+        let failed = 0;
+        DB.prepare = (sql) => { if (/SELECT status FROM profiles/.test(sql) && !failed++) throw new Error('d1 down'); return orig(sql); };
+        const res = await pubAvatar(V1);
+        expect(res.status).toBe(200);
+        expect(failed).toBeGreaterThan(0);
+        expect(avatarKeys()).toEqual([`sites/sa/avatar-${V1}.png`]);
+        expect(prof('ualice').avatar_v).toBe(V1);
+    });
+});
+
+describe('運営の「隠す」とアイコン (G-3)', () => {
+    const topRow = () => DB.rows(`SELECT display_name, avatar_v, status FROM profiles WHERE uid = 'ualice' AND status <> 'hidden'`)[0];
+
+    it('T22 隠す → 名前とアイコンが /top の問い合わせから外れ・R2 のアイコンが消え・使用量が減る。戻す → 名前は戻りアイコンは戻らない', async () => {
+        const buf = png();
+        await pubAvatar(V1, { buf });
+        expect(topRow()).toMatchObject({ display_name: 'アリス', avatar_v: V1 });
+        const usedBefore = used();
+        const j = await (await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd')).json();
+        expect(j).toEqual({ ok: true, status: 'hidden', avatarRemoved: true });
+        expect(prof('ualice')).toMatchObject({ status: 'hidden', avatar_v: '' });
+        expect(topRow()).toBeUndefined();
+        expect(avatarKeys()).toEqual([]);
+        expect(env.BUCKET.store.has('sites/sa/index.html')).toBe(true);   // アイコン以外の頁には触らない
+        expect(used()).toBe(usedBefore - buf.length);
+        expect(await (await call('/admin/profiles/sa/restore', 'POST', {}, 'hk_dddddd')).json()).toEqual({ ok: true, status: 'active' });
+        expect(topRow()).toMatchObject({ display_name: 'アリス', avatar_v: '' });
+        // 本人の次の公開で戻る
+        await pubAvatar(V1);
+        expect(topRow()).toMatchObject({ avatar_v: V1 });
+    });
+
+    it('R2 の削除が失敗しても 200 で avatarRemoved:false (D1 は先に隠れている)。もう一度押せば消える', async () => {
+        await pubAvatar(V1);
+        const del = env.BUCKET.delete;
+        env.BUCKET.delete = async () => { throw new Error('r2 down'); };
+        const res = await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd');
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ ok: true, status: 'hidden', avatarRemoved: false });
+        expect(prof('ualice')).toMatchObject({ status: 'hidden', avatar_v: '' });
+        expect(avatarKeys()).toEqual([`sites/sa/avatar-${V1}.png`]);
+        env.BUCKET.delete = del;
+        expect(await (await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd')).json()).toEqual({ ok: true, status: 'hidden', avatarRemoved: true });
+        expect(avatarKeys()).toEqual([]);
+    });
+
+    it('隠すのは対象の人のアイコンだけ (他人のアイコンと、サイト直下でない avatar-*.png は残る)', async () => {
+        await pubAvatar(V1, { extra: [pngFile('x/avatar-00000000.png', png({ w: 10, h: 10 }))] });
+        await call('/publish', 'POST', { files: [top, pngFile(`avatar-${V2}.png`)], deleteMissing: true, profile: { displayName: 'ボブ', avatar: V2 } }, 'hk_bbbbbb');
+        await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd');
+        expect(avatarKeys('sa')).toEqual([]);
+        expect(env.BUCKET.store.has('sites/sa/x/avatar-00000000.png')).toBe(true);
+        expect(avatarKeys('sb')).toEqual([`sites/sb/avatar-${V2}.png`]);
+        expect(prof('ubob').avatar_v).toBe(V2);
     });
 });

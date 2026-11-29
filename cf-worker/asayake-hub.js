@@ -813,20 +813,33 @@ async function handlePublish(request, env) {
         cursor = res.truncated ? res.cursor : undefined;
     } while (cursor);
 
+    // プロフィールが運営に隠されているか (イシュー#814)。R2 に書く前に1回だけ読む。読めない時は隠されていない扱い (公開を止めない)。
+    const profileHidden = await readProfileHidden(env, sess.uid);
+
     // 今回の集合と差分サイズ (新規/置換/削除) を算出
     const enc = new TextEncoder();
     const puts = [];
     const keep = new Set();
     let delta = 0;
+    let avatarKey = null;   // 今回置くアイコン (サイト直下の avatar-<8桁>.png・1回に1枚まで)
     for (const f of files) {
-        const key = base + safeRel(f.path);
-        // encoding 未指定 = 従来どおり文字列 (旧アプリ互換)。'base64' = バイナリ (og.png・ADR-098)。
+        const rel = safeRel(f.path);
+        const key = base + rel;
+        const isAvatar = AVATAR_FILE.test(rel);
+        if (isAvatar) {
+            if (avatarKey !== null) throw httpError(400, 'only one avatar per publish');
+            if (f.encoding !== 'base64') throw httpError(400, `avatar must be base64 png: ${rel}`);
+            avatarKey = key;
+            // 隠されている間はアイコンを置かない (puts・keep・delta に入れない＝下で R2 の物も消す)
+            if (profileHidden) continue;
+        }
+        // encoding 未指定 = 従来どおり文字列 (旧アプリ互換)。'base64' = バイナリ (og.png・ADR-098・アイコン #814)。
         let content, size;
         if (f.encoding === undefined || f.encoding === null || f.encoding === '') {
             content = f.content || '';
             size = enc.encode(content).length;
         } else if (f.encoding === 'base64') {
-            content = decodePublishPng(f.path, f.content);
+            content = decodePublishPng(rel, f.content);
             size = content.byteLength;   // quota はデコード後のバイト長で計量する
         } else {
             throw httpError(400, `unsupported encoding: ${f.encoding}`);
@@ -835,11 +848,20 @@ async function handlePublish(request, env) {
         delta += size - (existing.get(key) || 0);
         puts.push({ key, content });
     }
+    if (profileHidden) avatarKey = null;
+    // アイコンは1人1枚: 隠されている時は全部、置いた時は別の版を、deleteMissing に依らず消す。
+    const dropOldAvatar = (key) => AVATAR_FILE.test(key.slice(base.length)) && (profileHidden || avatarKey !== null);
     const deletes = [];
-    if (deleteMissing) {
-        for (const [key, size] of existing) {
-            if (!keep.has(key)) { deletes.push(key); delta -= size; }
-        }
+    for (const [key, size] of existing) {
+        if (keep.has(key)) continue;
+        if (deleteMissing || dropOldAvatar(key)) { deletes.push(key); delta -= size; }
+    }
+    // 公開の後に R2 に残るアイコンの版 (今ある物＋今回置く物−消す物。R2 を読み足さない＝C-3 の8)
+    const dropped = new Set(deletes);
+    const avatarVersions = new Set();
+    for (const key of [...existing.keys(), ...keep]) {
+        const m = AVATAR_FILE.exec(key.slice(base.length));
+        if (m && !dropped.has(key)) avatarVersions.add(m[1]);
     }
 
     // quota 判定 (R2 へ書き込む前に弾く)。超過なら 413 (HubStorageAdapter が HubQuotaError 化)
@@ -876,7 +898,7 @@ async function handlePublish(request, env) {
     const idx = await syncArticleIndex(env, sess.uid, { files, index, deleteMissing: !!deleteMissing, siteUrl, unlisted });
     // プロフィールの写し (イシュー#808): 行の持ち主はセッションの uid だけで決める (body の uid/username/siteId は読まない)。
     // 検査に落ちても公開は成功させ、profileSkipped に理由を返す (indexSkipped と同じ型)。profile の無い公開 (古いアプリ) は null。
-    const prof = await syncProfile(env, sess.uid, profile, unlisted);
+    const prof = await syncProfile(env, sess.uid, profile, unlisted, { avatarVersions, hidden: profileHidden });
     return json({
         ok: true, siteId: sess.siteId, siteUrl, published: files.length, indexed: idx.indexed, ...(idx.reason ? { indexSkipped: idx.reason } : {}),
         ...(prof ? { profile: prof.state, ...(prof.reason ? { profileSkipped: prof.reason } : {}) } : {})
@@ -885,8 +907,21 @@ async function handlePublish(request, env) {
 
 // ===== プロフィールの写し (イシュー#808・D1 profiles) =====
 // 持つのは公開名義 (30字) と状態だけ。自己紹介・リンクは端末が作る静的 HTML にだけ載り、ここでは受け取っても保存しない。
-// アイコンの版 (avatar_v) は列だけ作り、①では常に '' (画像の受け口は作らない＝②決め 2026-11-30)。
+// アイコン (イシュー#814): 実体はサイト直下の avatar-<16進小文字8桁>.png (256×256・300KB 以下・1人1枚)。
+// avatar_v に入れるのは「profile.avatar が形に合い・公開の後にその file が在り・隠されていない」時だけ (不変条件2＝avatar_v は在る file だけを指す)。
 const PROFILE_NAME_MAX = 30;
+const AVATAR_FILE = /^avatar-([0-9a-f]{8})\.png$/;
+const AVATAR_VERSION = /^[0-9a-f]{8}$/;
+async function readProfileHidden(env, uid) {
+    if (!hasD1(env)) return false;
+    try {
+        const row = await env.DB.prepare(`SELECT status FROM profiles WHERE uid = ?1`).bind(uid).first();
+        return !!(row && row.status === 'hidden');
+    } catch (e) {
+        console.warn('[profile] status を読めない (隠されていない扱いで公開を続ける):', e && e.message);
+        return false;
+    }
+}
 // 制御文字・ゼロ幅・向きを変える文字 (見た目を偽る・行を壊す字)
 const PROFILE_BAD_CHARS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
 function normalizeProfileName(v) {
@@ -896,7 +931,7 @@ function normalizeProfileName(v) {
     if ([...name].length > PROFILE_NAME_MAX) return { error: 'display-name-too-long' };
     return { name };
 }
-async function syncProfile(env, uid, profile, unlisted) {
+async function syncProfile(env, uid, profile, unlisted, { avatarVersions = new Set(), hidden = false } = {}) {
     if (!hasD1(env)) return profile == null ? null : { state: 'skipped', reason: 'no-d1' };
     try {
         if (unlisted) {
@@ -904,16 +939,26 @@ async function syncProfile(env, uid, profile, unlisted) {
             await env.DB.prepare(`DELETE FROM profiles WHERE uid = ?1`).bind(uid).run();
             return profile == null ? null : { state: 'skipped', reason: 'unlisted' };
         }
-        if (profile == null) return null;   // 古いアプリ: 行を触らない
+        if (profile == null) {
+            // 古いアプリ: 行を触らない。ただし avatar_v の指す file が無くなった時だけ '' に直す (不変条件2)
+            const cur = await env.DB.prepare(`SELECT avatar_v FROM profiles WHERE uid = ?1`).bind(uid).first();
+            if (cur && cur.avatar_v && !avatarVersions.has(cur.avatar_v)) {
+                await env.DB.prepare(`UPDATE profiles SET avatar_v = '' WHERE uid = ?1`).bind(uid).run();
+            }
+            return null;
+        }
         if (typeof profile !== 'object' || Array.isArray(profile)) return { state: 'skipped', reason: 'bad-profile' };
         const n = normalizeProfileName(profile.displayName);
         if (n.error) return { state: 'skipped', reason: n.error };
+        const av = typeof profile.avatar === 'string' && AVATAR_VERSION.test(profile.avatar) && avatarVersions.has(profile.avatar) && !hidden
+            ? profile.avatar : '';
         const now = Date.now();
-        // status・report_count・created_at・avatar_v は触らない (hidden は本人の公開では戻らない)
+        // status・report_count・created_at は触らない (hidden は本人の公開では戻らない)。hidden の行の avatar_v は常に ''。
         await env.DB.prepare(
-            `INSERT INTO profiles (uid, display_name, avatar_v, status, report_count, created_at, updated_at) VALUES (?1, ?2, '', 'active', 0, ?3, ?3)
-             ON CONFLICT(uid) DO UPDATE SET display_name = excluded.display_name, updated_at = excluded.updated_at`
-        ).bind(uid, n.name, now).run();
+            `INSERT INTO profiles (uid, display_name, avatar_v, status, report_count, created_at, updated_at) VALUES (?1, ?2, ?4, 'active', 0, ?3, ?3)
+             ON CONFLICT(uid) DO UPDATE SET display_name = excluded.display_name, updated_at = excluded.updated_at,
+                avatar_v = CASE WHEN profiles.status = 'hidden' THEN '' ELSE excluded.avatar_v END`
+        ).bind(uid, n.name, now, av).run();
         const row = await env.DB.prepare(`SELECT status FROM profiles WHERE uid = ?1`).bind(uid).first();
         return { state: row && row.status === 'hidden' ? 'hidden' : 'saved' };
     } catch (e) {
@@ -1842,9 +1887,11 @@ async function profileRef(env, uid) {
     return { siteId: rec.siteId, url: rec.username ? `https://bookshelf.asayake.org/${rec.username}/` : `https://${env.HUB_DOMAIN}/public/${rec.siteId}/` };
 }
 
-// POST /admin/profiles/:siteId/hide|restore (イシュー#808・G-3 の1段目のうち名前を外す所まで。アイコンの実体を消すのは後の段)。
-// hide=/top に名前を出さない (status=hidden・本人の公開では戻らない)＋未対応の通報を対応済みに。
-// restore=status を active・件数を 0・その利用者への通報を却下扱いに。頁の中身 (R2) には触らない (重い件はアカウントの停止で受ける)。
+// POST /admin/profiles/:siteId/hide|restore (イシュー#808・G-3 の1段目＋#814 のアイコンの削除)。
+// hide=/top に名前とアイコンを出さない (status=hidden・avatar_v=''・本人の公開では戻らない)＋未対応の通報を対応済みに。
+//   D1 を先に書き、次に R2 の sites/<siteId>/avatar-*.png を消して使用量を減らす。R2 が失敗しても 200 で avatarRemoved:false
+//   (もう一度押せば消える)。アイコン以外の頁の中身 (R2) には触らない (重い件はアカウントの停止で受ける)。
+// restore=status を active・件数を 0・その利用者への通報を却下扱いに。アイコンは戻さない (本人の次の公開で戻る)。
 async function handleAdminProfileModerate(request, env, siteId, action) {
     await requireAdmin(request, env);
     requireD1(env);
@@ -1853,16 +1900,39 @@ async function handleAdminProfileModerate(request, env, siteId, action) {
     const now = Date.now();
     if (action === 'hide') {
         await d1Batch(env, [
-            env.DB.prepare(`INSERT INTO profiles (uid, status, created_at, updated_at) VALUES (?1, 'hidden', ?2, ?2) ON CONFLICT(uid) DO UPDATE SET status = 'hidden', updated_at = ?2`).bind(uid, now),
+            env.DB.prepare(`INSERT INTO profiles (uid, avatar_v, status, created_at, updated_at) VALUES (?1, '', 'hidden', ?2, ?2) ON CONFLICT(uid) DO UPDATE SET status = 'hidden', avatar_v = '', updated_at = ?2`).bind(uid, now),
             env.DB.prepare(`UPDATE reports SET status = 'actioned', handled_at = ?2 WHERE target_type = 'profile' AND target_id = ?1 AND status = 'open'`).bind(uid, now)
         ]);
-        return json({ ok: true, status: 'hidden' });
+        const avatarRemoved = await removeAvatarFiles(env, uid, siteId);
+        return json({ ok: true, status: 'hidden', avatarRemoved });
     }
     await d1Batch(env, [
         env.DB.prepare(`UPDATE profiles SET status = 'active', report_count = 0, updated_at = ?2 WHERE uid = ?1`).bind(uid, now),
         env.DB.prepare(`UPDATE reports SET status = 'dismissed', handled_at = ?2 WHERE target_type = 'profile' AND target_id = ?1 AND status IN ('open','actioned')`).bind(uid, now)
     ]);
     return json({ ok: true, status: 'active' });
+}
+
+// 利用者のサイト直下のアイコン (avatar-<8桁>.png) を R2 から消し、使用量を減らす。失敗したら false (呼び手は 200 のまま返す)。
+async function removeAvatarFiles(env, uid, siteId) {
+    try {
+        const base = `sites/${siteId}/`;
+        let freed = 0, cursor;
+        do {
+            const res = await env.BUCKET.list({ prefix: `${base}avatar-`, cursor });
+            for (const o of res.objects) {
+                if (!AVATAR_FILE.test(o.key.slice(base.length))) continue;
+                await env.BUCKET.delete(o.key);
+                freed += o.size || 0;
+            }
+            cursor = res.truncated ? res.cursor : undefined;
+        } while (cursor);
+        if (freed) await addUsage(env, uid, -freed);
+        return true;
+    } catch (e) {
+        console.warn('[admin] アイコンの削除が失敗 (もう一度押せば消える):', e && e.message);
+        return false;
+    }
 }
 
 // POST /admin/articles/:id/hide|restore。hide=索引から外す (status=hidden・旧 hidden 列も同期)＋未対応の通報を対応済みに。
@@ -1954,20 +2024,37 @@ async function handleBackupStatus(env) {
 }
 
 // ===== ユーティリティ =====
-// base64 で受けるのは PNG (公開記事の og.png) だけ。拡張子・PNG シグネチャ・サイズを検査してバイト列を返す。
+// base64 で受けるのは PNG (公開記事の og.png・プロフィールのアイコン) だけ。拡張子・PNG シグネチャ・サイズを検査してバイト列を返す。
+// path はサイト直下からの相対 (safeRel 済み)。サイト直下の avatar-<8桁>.png だけ、300KB・IHDR が 256×256・末尾が IEND で終わる事も見る (#814)。
 const PUBLISH_BINARY_MAX_BYTES = 512 * 1024;
+const AVATAR_MAX_BYTES = 300 * 1024;
+const AVATAR_SIZE_PX = 256;
+const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+// 長さ 0・型 IEND・CRC AE426082 の 12 バイト (中身の無い IEND のかたまりは常にこの並び)
+const PNG_IEND = [0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82];
 function decodePublishPng(path, b64) {
     if (!/\.png$/.test(String(path || ''))) throw httpError(400, `base64 is allowed only for .png: ${path}`);
+    const isAvatar = AVATAR_FILE.test(String(path));
+    const max = isAvatar ? AVATAR_MAX_BYTES : PUBLISH_BINARY_MAX_BYTES;
     const cleaned = String(b64 || '').replace(/\s+/g, '');
     if (!cleaned || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned)) throw httpError(400, `invalid base64: ${path}`);
-    if (cleaned.length > Math.ceil(PUBLISH_BINARY_MAX_BYTES * 4 / 3) + 4) throw httpError(413, `binary too large: ${path}`);
+    if (cleaned.length > Math.ceil(max * 4 / 3) + 4) throw httpError(413, `binary too large: ${path}`);
     let bin;
     try { bin = atob(cleaned); } catch (_) { throw httpError(400, `invalid base64: ${path}`); }
-    if (bin.length > PUBLISH_BINARY_MAX_BYTES) throw httpError(413, `binary too large: ${path}`);
+    if (bin.length > max) throw httpError(413, `binary too large: ${path}`);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-    if (bytes.length <= sig.length || !sig.every((b, i) => bytes[i] === b)) throw httpError(400, `not a png: ${path}`);
+    if (bytes.length <= PNG_SIG.length || !PNG_SIG.every((b, i) => bytes[i] === b)) throw httpError(400, `not a png: ${path}`);
+    if (isAvatar) {
+        // 署名の直後が IHDR (長さ13) で、幅と高さが 256×256
+        const u32 = (o) => ((bytes[o] << 24) >>> 0) + (bytes[o + 1] << 16) + (bytes[o + 2] << 8) + bytes[o + 3];
+        const isIhdr = bytes.length >= 33 && u32(8) === 13
+            && bytes[12] === 0x49 && bytes[13] === 0x48 && bytes[14] === 0x44 && bytes[15] === 0x52;
+        if (!isIhdr) throw httpError(400, `avatar png has no IHDR: ${path}`);
+        if (u32(16) !== AVATAR_SIZE_PX || u32(20) !== AVATAR_SIZE_PX) throw httpError(400, `avatar must be ${AVATAR_SIZE_PX}x${AVATAR_SIZE_PX}: ${path}`);
+        const tail = bytes.length - PNG_IEND.length;
+        if (tail < 33 || !PNG_IEND.every((b, i) => bytes[tail + i] === b)) throw httpError(400, `avatar png must end with IEND: ${path}`);
+    }
     return bytes;
 }
 function safeRel(path) {
