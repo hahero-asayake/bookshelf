@@ -1,0 +1,146 @@
+// 公開プロフィールの規則 (イシュー#808・02_設計 B-2/E)。DOM に触らない: 整える・検査する・HTML の帯を作るだけ。
+// 正本は settings.publicProfile ({ bio, links: [{ kind, url }] })。公開名義は settings.publicDisplayName。
+// 利用者の頁 (静的 HTML) は端末が作るため、この検査は「打ち間違いと表示の揃え」用で、守りの線ではない
+// (守りは配信の CSP と通報→運営の措置・02_設計 G-1)。保存と表示には、解析した部品から作り直した URL だけを使う。
+// アイコンの画像は①では扱わない (頭文字と色だけ・②決め 2026-11-30)。
+
+const PUBLIC_PROFILE_LIMITS = Object.freeze({ name: 30, bio: 160, bioLines: 5, links: 5, url: 200 });
+
+// 制御文字・ゼロ幅・向きを変える文字 (Worker の PROFILE_BAD_CHARS と同じ範囲。改行は別に扱う)
+const PP_BAD_CHARS = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff￹-￻]/g;
+
+// 種類の表 (02_設計 E-2)。種類を足すのはここに1行足すだけ。
+//   hosts: 許すホスト (完全一致)。canon: そろえる先のホスト。path: パスの形 (先頭の / を含む・末尾の / は取った後)。
+//   reserved: ID として通さない1段目の名前。label: 表示の文字を作る。
+const PP_KINDS = [
+    { kind: 'x', name: 'X', hosts: ['x.com', 'twitter.com'], canon: 'x.com', path: /^\/([A-Za-z0-9_]{1,15})$/,
+        reserved: ['home', 'i', 'search', 'explore', 'settings', 'login', 'intent', 'share', 'hashtag'], label: (id) => `@${id}` },
+    { kind: 'bluesky', name: 'Bluesky', hosts: ['bsky.app'], canon: 'bsky.app', path: /^\/profile\/([A-Za-z0-9.-]{3,253})$/,
+        reserved: [], label: (id) => `@${id}` },
+    { kind: 'instagram', name: 'Instagram', hosts: ['www.instagram.com', 'instagram.com'], canon: 'www.instagram.com', path: /^\/([A-Za-z0-9._]{1,30})$/,
+        reserved: ['p', 'reel', 'explore', 'accounts', 'direct', 'stories'], label: (id) => `@${id}` },
+    { kind: 'threads', name: 'Threads', hosts: ['www.threads.com', 'threads.com', 'www.threads.net', 'threads.net'], canon: 'www.threads.com', path: /^\/@([A-Za-z0-9._]{1,30})$/,
+        reserved: [], label: (id) => `@${id}`, prefix: '/@' },
+    { kind: 'note', name: 'note', hosts: ['note.com'], canon: 'note.com', path: /^\/([A-Za-z0-9_]{3,16})$/,
+        reserved: [], label: (id) => `note.com/${id}` },
+    { kind: 'github', name: 'GitHub', hosts: ['github.com'], canon: 'github.com', path: /^\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)$/,
+        reserved: ['login', 'settings', 'orgs', 'topics', 'features', 'pricing'], label: (id) => `@${id}` },
+    { kind: 'youtube', name: 'YouTube', hosts: ['www.youtube.com', 'youtube.com', 'm.youtube.com'], canon: 'www.youtube.com',
+        path: /^\/(@[^/?#\s]{3,30}|channel\/UC[A-Za-z0-9_-]{22})$/, reserved: [], label: (id) => id.startsWith('@') ? id : id.replace(/^channel\//, '') },
+];
+const PP_KIND_MAP = new Map(PP_KINDS.map(k => [k.kind, k]));
+
+class PublicProfile {
+    static get LIMITS() { return PUBLIC_PROFILE_LIMITS; }
+    static get KINDS() { return PP_KINDS.map(k => ({ kind: k.kind, name: k.name })).concat([{ kind: 'web', name: 'Web サイト' }]); }
+
+    static _chars(s) { return Array.from(s).length; }
+
+    // 公開名義: 制御文字・改行を落とし空白を1つにそろえる。30字を超えたら null (保存しない)。
+    static normalizeName(v) {
+        if (v == null) return '';
+        if (typeof v !== 'string') return null;
+        const s = v.replace(/[\r\n]/g, '').replace(PP_BAD_CHARS, '').replace(/\s+/g, ' ').trim();
+        return PublicProfile._chars(s) > PUBLIC_PROFILE_LIMITS.name ? null : s;
+    }
+
+    // 自己紹介: 改行は残す (5行まで)。160字を超えたら null。
+    static normalizeBio(v) {
+        if (v == null) return '';
+        if (typeof v !== 'string') return null;
+        const lines = v.replace(/\r\n?/g, '\n').replace(PP_BAD_CHARS, '').split('\n').map(l => l.replace(/[ \t　]+/g, ' ').trim());
+        while (lines.length && !lines[lines.length - 1]) lines.pop();
+        while (lines.length && !lines[0]) lines.shift();
+        const s = lines.join('\n');
+        if (lines.length > PUBLIC_PROFILE_LIMITS.bioLines) return null;
+        return PublicProfile._chars(s) > PUBLIC_PROFILE_LIMITS.bio ? null : s;
+    }
+
+    // リンク1件: { kind, url } → { kind, url (作り直した物), label, name } か null。
+    static normalizeLink(link) {
+        if (!link || typeof link !== 'object') return null;
+        const kind = String(link.kind || '');
+        const raw = typeof link.url === 'string' ? link.url.trim() : '';
+        if (!raw || raw.length > PUBLIC_PROFILE_LIMITS.url || /[\s\u0000-\u001f\u007f-\u009f]/.test(raw) || PP_BAD_CHARS.test(raw)) { PP_BAD_CHARS.lastIndex = 0; return null; }
+        PP_BAD_CHARS.lastIndex = 0;
+        let u;
+        try { u = new URL(raw); } catch (_) { return null; }
+        if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
+        const host = u.hostname.toLowerCase();
+        const path = u.pathname.replace(/\/+$/, '') || '/';
+        if (kind === 'web') {
+            if (!host.includes('.') || host === 'localhost' || /^[0-9.]+$/.test(host) || host.startsWith('[') || host.endsWith('.')) return null;
+            if (!/^[a-z0-9.-]+$/.test(host)) return null;   // URL は国際化ドメインを xn-- の形にする
+            const url = `https://${host}${path}`;   // pathname は URL が符号化済み・? と # から後ろは捨てる
+            if (url.length > PUBLIC_PROFILE_LIMITS.url) return null;
+            return { kind, url, label: host, name: 'Web サイト' };
+        }
+        const def = PP_KIND_MAP.get(kind);
+        if (!def || !def.hosts.includes(host)) return null;
+        const m = path.match(def.path);
+        if (!m) return null;
+        const id = m[1];
+        if (def.reserved.includes(id.toLowerCase())) return null;
+        const url = `https://${def.canon}${def.prefix || (def.kind === 'bluesky' ? '/profile/' : '/')}${id}`;
+        return { kind, url, label: def.label(id), name: def.name };
+    }
+
+    // リンクの並び: 5件まで・web は1件まで・同じ URL は1回。通らない物は落とす (rejected に数える)。
+    static normalizeLinks(list) {
+        const out = []; let rejected = 0; const seen = new Set();
+        for (const l of (Array.isArray(list) ? list : [])) {
+            const n = PublicProfile.normalizeLink(l);
+            if (!n || seen.has(n.url) || out.length >= PUBLIC_PROFILE_LIMITS.links || (n.kind === 'web' && out.some(o => o.kind === 'web'))) { rejected++; continue; }
+            seen.add(n.url); out.push(n);
+        }
+        return { links: out, rejected };
+    }
+
+    // settings.publicProfile → 帯に出す形 { bio, links }。上限を超えた自己紹介は出さない。
+    static normalize(profile) {
+        const p = profile && typeof profile === 'object' ? profile : {};
+        const bio = PublicProfile.normalizeBio(p.bio);
+        return { bio: bio == null ? '' : bio, links: PublicProfile.normalizeLinks(p.links).links };
+    }
+
+    // 頭文字と色 (アイコンの代わり)。名前から決まる＝どの頁でも同じ色。
+    static initial(name) {
+        const s = String(name || '').trim();
+        return s ? Array.from(s)[0].toUpperCase() : '?';
+    }
+    static colorIndex(name) {
+        let h = 0;
+        for (const c of String(name || '')) h = (h * 31 + c.codePointAt(0)) >>> 0;
+        return h % 6;
+    }
+
+    // 利用者の頁の頭の帯 (アイコン・名前・自己紹介・リンク)。esc はエスケープ関数 (生成器の esc を渡す)。
+    static bandHtml(publisher, profile, esc) {
+        const p = PublicProfile.normalize(profile);
+        const name = String(publisher || '');
+        const bioHtml = p.bio ? `<p class="pp-bio">${p.bio.split('\n').map(esc).join('<br>')}</p>` : '';
+        const linksHtml = p.links.length
+            ? `<ul class="pp-links">${p.links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="nofollow ugc noopener noreferrer"><span class="pp-kind">${esc(l.name)}</span> ${esc(l.label)}</a></li>`).join('')}</ul>`
+            : '';
+        return `<section class="pp-band">
+<div class="pp-head"><span class="pp-avatar pp-c${PublicProfile.colorIndex(name)}" aria-hidden="true">${esc(PublicProfile.initial(name))}</span><p class="pp-name">${esc(name)}</p></div>
+${bioHtml}
+${linksHtml}
+</section>`;
+    }
+
+    static get BAND_CSS() {
+        return `.pp-band{margin:24px 0 8px;padding:16px;border:1px solid var(--line);border-radius:12px}
+.pp-head{display:flex;align-items:center;gap:12px}
+.pp-avatar{flex:0 0 48px;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.25rem;color:#fff}
+.pp-c0{background:#3d52ff}.pp-c1{background:#c23a3a}.pp-c2{background:#2e7d4f}.pp-c3{background:#a06800}.pp-c4{background:#7a3db8}.pp-c5{background:#2a6f8f}
+.pp-name{margin:0;font-weight:700;font-size:1.1rem;overflow-wrap:anywhere}
+.pp-bio{margin:12px 0 0;overflow-wrap:anywhere}
+.pp-links{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px}
+.pp-links a{text-decoration:none;overflow-wrap:anywhere}
+.pp-kind{font-weight:600}`;
+    }
+}
+
+if (typeof window !== 'undefined') window.PublicProfile = PublicProfile;
+if (typeof globalThis !== 'undefined') globalThis.PublicProfile = PublicProfile;

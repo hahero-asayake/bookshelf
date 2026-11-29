@@ -1,0 +1,181 @@
+// @vitest-environment node
+// /top の検索欄・?q= のタグの部分一致・よく使われているタグ・札の書き手 (イシュー#808 step5・02_設計 F)。
+// 経路を通す形: bookshelf-cdn の default export の fetch に /top を投げる。D1 は実 SQLite (community-schema.sql)。
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import worker from '../../cf-worker/bookshelf-cdn.js';
+import { makeSqliteD1 } from './helpers/sqlite-d1.js';
+
+let env, DB;
+const XSS = ['<script>alert(1)</script>', '"><img src=x onerror=alert(1)>', 'javascript:alert(1)', 'data:text/html,<b>x</b>'];
+
+function addSite(id, { uid = 'ualice', user = 'alice', pid, title = `記事${id}`, tags = [], at = 1 } = {}) {
+    const publicId = pid || (id + 'xxxxxxxxxx').slice(0, 10);
+    const url = `https://bookshelf.asayake.org/${user}/${publicId}/`;
+    DB._db.prepare(`INSERT INTO sites (id, uid, url, title, tags, created_at, updated_at, public_id) VALUES (?,?,?,?,?,?,?,?)`)
+        .run(id, uid, url, title, tags.join(','), at, at, publicId);
+    for (const t of tags) DB._db.prepare(`INSERT INTO site_tags (site_id, tag) VALUES (?,?)`).run(id, t);
+}
+function addProfile(uid, name, status = 'active', avatar = '') {
+    DB._db.prepare(`INSERT INTO profiles (uid, display_name, avatar_v, status, created_at, updated_at) VALUES (?,?,?,?,1,1)`).run(uid, name, avatar, status);
+}
+const top = async (qs = '') => {
+    const res = await worker.fetch(new Request('https://bookshelf.asayake.org/top' + qs), env, { waitUntil() {} });
+    return { res, html: await res.text() };
+};
+const cardTitles = (html) => [...html.matchAll(/<h2><a href="[^"]*">([^<]*)<\/a><\/h2>/g)].map(m => m[1]);
+const hrefs = (html) => [...html.matchAll(/href="([^"]*)"/g)].map(m => m[1]);
+
+beforeEach(() => {
+    DB = makeSqliteD1();
+    env = { DB };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+describe('/top の検索欄 (?q=・タグの部分一致)', () => {
+    beforeEach(() => {
+        addSite('a1', { tags: ['SF', '技術書'], at: 3 });
+        addSite('a2', { tags: ['ハードSF'], at: 2 });
+        addSite('a3', { tags: ['料理'], at: 1 });
+        addSite('a4', { tags: ['100%_本'], at: 4 });
+    });
+
+    it('GET の form (スクリプトなし) が出て、?q= でタグ名の部分一致で絞る。1つの記事は1回だけ出る', async () => {
+        const { res, html } = await top('?q=SF');
+        expect(res.status).toBe(200);
+        expect(html).toMatch(/<form class="search" method="get" action="\/top" role="search">/);
+        expect(html).toContain('name="q" maxlength="30" value="SF"');
+        expect(html).not.toMatch(/<script(?! type="application\/ld\+json")/);
+        expect(cardTitles(html)).toEqual(['記事a1', '記事a2']);
+        expect(html).toContain('「SF」を含むタグの記事');
+        expect(html).toContain('<meta name="robots" content="noindex">');
+    });
+
+    it('検索語の % と _ は文字として探す (何にでも当たる印にならない)', async () => {
+        expect(cardTitles((await top('?q=%25')).html)).toEqual(['記事a4']);
+        expect(cardTitles((await top('?q=_')).html)).toEqual(['記事a4']);
+        expect(cardTitles((await top('?q=%25_')).html)).toEqual(['記事a4']);
+        expect(cardTitles((await top('?q=S_')).html)).toEqual([]);
+        expect(cardTitles((await top('?q=%5C')).html)).toEqual([]);
+    });
+
+    it('0件は絞った時の文、全体が空の時は今の文', async () => {
+        const { html } = await top('?q=存在しない');
+        expect(html).toContain('「存在しない」を含むタグの付いた記事はありません。');
+        expect(html).toContain('すべての記事に戻る');
+        expect((await top('?tag=無い')).html).toContain('「#無い」の付いた記事はありません。');
+        DB._db.exec('DELETE FROM sites; DELETE FROM site_tags;');
+        expect((await top('')).html).toContain('まだ公開された記事がありません。');
+    });
+
+    it('?tag= と併用した時は tag (完全一致) を取る', async () => {
+        const { html } = await top('?tag=料理&q=SF');
+        expect(cardTitles(html)).toEqual(['記事a3']);
+        expect(html).toContain('value=""');
+    });
+
+    it('次へ のリンクに q を引き継ぎ、次の頁が続きになる', async () => {
+        for (let i = 0; i < 5; i++) addSite(`b${i}`, { tags: ['SF'], at: 10 + i });
+        const first = await top('?q=SF&limit=3');
+        expect(cardTitles(first.html)).toEqual(['記事b4', '記事b3', '記事b2']);
+        const next = first.html.match(/<a class="next" href="([^"]+)"/)[1].replace(/&amp;/g, '&');
+        expect(next).toMatch(/^\/top\?q=SF&cursor=/);
+        const second = await top(next.slice(4) + '&limit=3');
+        expect(cardTitles(second.html)).toEqual(['記事b1', '記事b0', '記事a1']);
+    });
+
+    it('検索語は30字で切る。改行・制御文字は落とす', async () => {
+        const { html } = await top('?q=' + encodeURIComponent('S\nF\u0000' + 'あ'.repeat(40)));
+        const v = html.match(/name="q" maxlength="30" value="([^"]*)"/)[1];
+        expect(Array.from(v)).toHaveLength(30);
+        expect(v.startsWith('SFあ')).toBe(true);
+    });
+
+    it('よく使われているタグは書いた人の数の順 (1人が大量に付けても上に来ない)', async () => {
+        for (let i = 0; i < 6; i++) addSite(`c${i}`, { tags: ['ひとり'], at: 20 + i });
+        addSite('d1', { uid: 'ubob', user: 'bob', tags: ['料理'], at: 30 });
+        const { html } = await top('');
+        const pop = html.match(/<nav class="popular"[^>]*>([\s\S]*?)<\/nav>/)[1];
+        const order = [...pop.matchAll(/>#([^<]+)<\/a>/g)].map(m => m[1]);
+        expect(order[0]).toBe('料理');
+        expect(order.indexOf('料理')).toBeLessThan(order.indexOf('ひとり'));
+    });
+});
+
+describe('/top の XSS (検索語・タグ・公開名義)', () => {
+    it('検索語に <script>・"><img onerror>・javascript:・data: を入れても生のタグが出ない', async () => {
+        addSite('a1', { tags: ['SF'] });
+        for (const x of XSS) {
+            const { html } = await top('?q=' + encodeURIComponent(x));
+            expect(html).not.toContain('<script>alert');
+            expect(html).not.toContain('<img src=x');
+            expect(html).not.toMatch(/value="[^"]*"[^>]*onerror/);
+            for (const h of hrefs(html)) expect(h).not.toMatch(/^(javascript|data):/i);
+        }
+    });
+
+    it('公開名義に XSS の文字・改行を入れても、札の書き手はエスケープされ、href は利用者の頁だけ', async () => {
+        addSite('a1', { tags: ['SF'] });
+        addProfile('ualice', '<script>alert(1)</script>"><img src=x onerror=alert(1)>\njavascript:alert(1)');
+        const { html } = await top('');
+        expect(html).not.toContain('<script>alert');
+        expect(html).not.toContain('<img src=x');
+        expect(html).toContain('&lt;script&gt;');
+        const authorHref = html.match(/<p class="author"><a href="([^"]+)"/)[1];
+        expect(authorHref).toBe('https://bookshelf.asayake.org/alice/');
+    });
+});
+
+describe('/top の札の書き手', () => {
+    it('名前は profiles の公開名義、無ければ URL の名前。頭文字と色で、uid は出さない', async () => {
+        addSite('a1', { tags: ['SF'], at: 2 });
+        addSite('b1', { uid: 'ubob', user: 'bob', at: 1 });
+        addProfile('ualice', 'アリス');
+        const { html } = await top('');
+        const names = [...html.matchAll(/<span class="author-name">([^<]*)<\/span>/g)].map(m => m[1]);
+        expect(names).toEqual(['アリス', 'bob']);
+        expect(html).toMatch(/<span class="av av-c\d" aria-hidden="true">ア<\/span>/);
+        expect(html).not.toMatch(/ualice|ubob/);
+    });
+
+    it('隠したプロフィールは /top に名前とアイコンが出ない (URL の名前と頭文字になる)', async () => {
+        addSite('a1', { tags: ['SF'] });
+        addProfile('ualice', '隠された名前', 'hidden', '3fa9c1d2');
+        const { html } = await top('');
+        expect(html).not.toContain('隠された名前');
+        expect(html).not.toContain('avatar-');
+        expect(html).toContain('<span class="author-name">alice</span>');
+    });
+
+    it('アイコンの版が16進8桁の時だけ画像を出し、形の違う値は使わない', async () => {
+        addSite('a1', { tags: ['SF'] });
+        addProfile('ualice', 'アリス', 'active', '3fa9c1d2');
+        expect((await top('')).html).toContain('src="https://bookshelf.asayake.org/alice/avatar-3fa9c1d2.png"');
+        DB._db.exec(`UPDATE profiles SET avatar_v = '../x"><b>'`);
+        const { html } = await top('');
+        expect(html).not.toContain('avatar-');
+        expect(html).not.toContain('<b>');
+    });
+
+    it('記事の URL が古い形 (hub の /public/…) の行は書き手を出さない', async () => {
+        DB._db.exec(`INSERT INTO sites (id, uid, url, title, created_at, updated_at, public_id) VALUES ('o1','ux','https://hub.asayake.org/public/sx/AbCdEfGhIj/','古い',1,1,'AbCdEfGhIj')`);
+        const { html } = await top('');
+        expect(cardTitles(html)).toEqual(['古い']);
+        expect(html).not.toContain('class="author"');
+    });
+
+    it('profiles 表が無い D1 (移行の前) でも落ちず、書き手なしで出る', async () => {
+        addSite('a1', { tags: ['SF'] });
+        DB._db.exec('DROP TABLE profiles');
+        const { res, html } = await top('');
+        expect(res.status).toBe(200);
+        expect(cardTitles(html)).toEqual(['記事a1']);
+        expect(html).toContain('<span class="author-name">alice</span>');
+    });
+
+    it('応答のヘッダは今のまま (Content-Type と Cache-Control)', async () => {
+        const { res } = await top('?q=SF');
+        expect(res.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+        expect(res.headers.get('Cache-Control')).toBe('public, max-age=30');
+        expect(res.headers.get('Content-Security-Policy')).toBeNull();
+    });
+});

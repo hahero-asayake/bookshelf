@@ -805,8 +805,12 @@ ${ctaHtml}
         const items = articleLinks.map(a =>
             `<li><a href="./${esc(a.publicId)}/">${esc(a.title)}</a></li>`
         ).join('\n');
-        const body = `<ul class="index-list">${items || '<li>公開記事がありません</li>'}</ul>`;
-        const css = `.index-list{list-style:none;padding:0;margin:32px 0}
+        // プロフィールの帯 (イシュー#808): 呼び手 (公開) が opts.publicProfile を渡した時だけ出す
+        // (切り替え bookshelf.flag.pubProfile を切ると渡さない＝今と同じ出力)。規則は js/public-profile.js。
+        const PP = (typeof PublicProfile !== 'undefined') ? PublicProfile : null;
+        const band = (PP && opts.publicProfile) ? PP.bandHtml(publisher, opts.publicProfile, esc) : '';
+        const body = `${band}<ul class="index-list">${items || '<li>公開記事がありません</li>'}</ul>`;
+        const css = `${band ? PP.BAND_CSS + '\n' : ''}.index-list{list-style:none;padding:0;margin:32px 0}
 .index-list li{padding:16px 0;border-bottom:1px solid var(--line)}
 .index-list a{font-size:1.05rem;font-weight:600;text-decoration:none}`;
         const updatedAt = articleLinks.reduce((m, a) => Math.max(m, a.updatedAt || 0), 0);
@@ -1125,7 +1129,7 @@ ${ctaHtml}
         }
         // 本棚トップ自身の通報 (イシュー#408): 対象URLは siteBaseUrl 自身(末尾スラッシュ付き)。
         const indexReportHubUrl = reportHubUrlFor(siteBaseUrl ? `${siteBaseUrl}/` : '');
-        files.push({ path: 'index.html', content: this._indexHtml(publisher, built, { siteHasAffiliate, siteBaseUrl, reportRef, pluginFooter, ctaHubTopUrl, reportHubUrl: indexReportHubUrl, siteThemeColor: opts.siteThemeColor || '' }) });
+        files.push({ path: 'index.html', content: this._indexHtml(publisher, built, { siteHasAffiliate, siteBaseUrl, reportRef, pluginFooter, ctaHubTopUrl, reportHubUrl: indexReportHubUrl, siteThemeColor: opts.siteThemeColor || '', publicProfile: opts.publicProfile || null }) });
 
         const leak = this._detectLeak(files, state);
         return { files, articles: built, leak, errors, ownTag, ogSkipped };
