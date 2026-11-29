@@ -403,51 +403,189 @@ describe('単発 PUT /data の版の確認 (putObject・イシュー#701)', () =
     });
 });
 
-// イシュー#813: まとめ保存 (handleBatch) には容量の上限 (quotaBytes) の検査が無い。
-// 単発 PUT (putObject) は 413 で断るのに、まとめ保存では上限を超えて書けてしまう。
-// ここでは「今の動き」を固定する (step2 で超過の put を 413・1件も書かない に変える)。
+// イシュー#813: まとめ保存 (handleBatch) にも容量の上限 (quotaBytes) の検査を入れる。
+// 書き始める前に全件の差分 (既存の大きさとの差) を数え、使用量を増やす回で見込みが上限を超える時だけ 413・1件も書かない。
+// 減らす回 (削除・小さくする保存) は、上限を超えた利用者 (Plus の解約で上限が下がった等) でも通す。
 describe('容量の上限 (イシュー#813)', () => {
     const big = 'x'.repeat(100); // 100B
+    const put = (path, body) => worker.fetch(new Request('https://hub.test/data/' + path, {
+        method: 'PUT', headers: { Authorization: `Bearer ${KEY}` }, body
+    }), env, {});
+    const expect413 = async (res) => {
+        expect(res.status).toBe(413);
+        expect(await res.json()).toEqual({ error: 'quota exceeded' });
+    };
     beforeEach(async () => {
         env.QUOTA_BYTES = '10';
         await KV.put(`usage:${UID}`, '8');
     });
 
-    it('今の動き（step2 で 413 に変える）: 条件付き ifNoneMatch:"*" の新規作成で上限を超える put が 200 で書かれる', async () => {
-        const res = await batch([{ op: 'put', path: 'q.txt', content: big, ifNoneMatch: '*' }]);
-        expect(res.status).toBe(200);
-        expect(R2.store.get('data/u1/q.txt').body).toBe(big);
-        expect(await usedBytes()).toBe(108);
+    describe('a 超過の put は 413・書かない・使用量そのまま', () => {
+        it('条件付き ifNoneMatch:"*" の新規作成', async () => {
+            await expect413(await batch([{ op: 'put', path: 'q.txt', content: big, ifNoneMatch: '*' }]));
+            expect(R2.store.has('data/u1/q.txt')).toBe(false);
+            expect(await usedBytes()).toBe(8);
+        });
+        it('条件付き ifMatch の上書き (元の中身のまま)', async () => {
+            await R2.put('data/u1/p.txt', 'v1'); // 2B (使用量 8 に含まれている扱い)
+            const head = await R2.head('data/u1/p.txt');
+            await expect413(await batch([{ op: 'put', path: 'p.txt', content: big, ifMatch: `"${head.etag}"` }]));
+            expect(R2.store.get('data/u1/p.txt').body).toBe('v1');
+            expect(await usedBytes()).toBe(8);
+        });
+        it('無条件 (旧アプリ) の新規作成と上書き', async () => {
+            await R2.put('data/u1/p.txt', 'v1');
+            await expect413(await batch([{ op: 'put', path: 'u.txt', content: big }]));
+            await expect413(await batch([{ op: 'put', path: 'p.txt', content: big }]));
+            expect(R2.store.has('data/u1/u.txt')).toBe(false);
+            expect(R2.store.get('data/u1/p.txt').body).toBe('v1');
+            expect(await usedBytes()).toBe(8);
+        });
+        it('対照: 同じ条件の単発 PUT /data も 413 (putObject は変えていない)', async () => {
+            await expect413(await put('s.txt', big));
+            expect(R2.store.has('data/u1/s.txt')).toBe(false);
+            expect(await usedBytes()).toBe(8);
+        });
     });
 
-    it('今の動き（step2 で 413 に変える）: ifMatch の上書きで上限を超える put が 200 で書かれる', async () => {
-        await R2.put('data/u1/p.txt', 'v1'); // 2B (使用量 8 に含まれている扱い)
-        const head = await R2.head('data/u1/p.txt');
-        const res = await batch([{ op: 'put', path: 'p.txt', content: big, ifMatch: `"${head.etag}"` }]);
-        expect(res.status).toBe(200);
-        expect(R2.store.get('data/u1/p.txt').body).toBe(big);
-        expect(await usedBytes()).toBe(106);
+    describe('b 1件目は収まり2件目で超える回は 413・1件目も書かない', () => {
+        it('条件付き', async () => {
+            await expect413(await batch([
+                { op: 'put', path: 'a.txt', content: 'ab', ifNoneMatch: '*' },  // +2 = 10 (収まる)
+                { op: 'put', path: 'b.txt', content: 'c', ifNoneMatch: '*' }    // +1 = 11 (超える)
+            ]));
+            expect(R2.store.has('data/u1/a.txt')).toBe(false);
+            expect(R2.store.has('data/u1/b.txt')).toBe(false);
+            expect(await usedBytes()).toBe(8);
+        });
+        it('無条件', async () => {
+            await expect413(await batch([
+                { op: 'put', path: 'a.txt', content: 'ab' },
+                { op: 'put', path: 'b.txt', content: 'c' }
+            ]));
+            expect(R2.store.has('data/u1/a.txt')).toBe(false);
+            expect(R2.store.has('data/u1/b.txt')).toBe(false);
+            expect(await usedBytes()).toBe(8);
+        });
     });
 
-    it('今の動き（step2 で 413 に変える）: 無条件 (旧アプリ) の put で上限を超えても 200 で書かれる', async () => {
-        const res = await batch([{ op: 'put', path: 'u.txt', content: big }]);
-        expect(res.status).toBe(200);
-        expect(R2.store.get('data/u1/u.txt').body).toBe(big);
-        expect(await usedBytes()).toBe(108);
+    describe('c ちょうど上限・上限内は今までどおり 200', () => {
+        it('条件付き: ちょうど上限 (8+2=10) は 200・ETag を返す・使用量 10', async () => {
+            const res = await batch([{ op: 'put', path: 'ok.txt', content: 'ok', ifNoneMatch: '*' }]);
+            expect(res.status).toBe(200);
+            const body = await res.json();
+            expect(body.etags['ok.txt']).toBe(`"${R2.store.get('data/u1/ok.txt').etag}"`);
+            expect(await usedBytes()).toBe(10);
+        });
+        it('無条件: ちょうど上限は 200・使用量 10', async () => {
+            const res = await batch([{ op: 'put', path: 'ok.txt', content: 'ok' }]);
+            expect(res.status).toBe(200);
+            expect(R2.store.get('data/u1/ok.txt').body).toBe('ok');
+            expect(await usedBytes()).toBe(10);
+        });
+        it('上限内 (8+1=9) は 200', async () => {
+            const res = await batch([{ op: 'put', path: 'one.txt', content: '1', ifNoneMatch: '*' }]);
+            expect(res.status).toBe(200);
+            expect(await usedBytes()).toBe(9);
+        });
     });
 
-    it('対照: 同じ条件の単発 PUT /data は 413 で書かれず、使用量も増えない', async () => {
-        const res = await worker.fetch(new Request('https://hub.test/data/s.txt', {
-            method: 'PUT', headers: { Authorization: `Bearer ${KEY}` }, body: big
-        }), env, {});
-        expect(res.status).toBe(413);
-        expect(R2.store.has('data/u1/s.txt')).toBe(false);
-        expect(await usedBytes()).toBe(8);
+    describe('d 大きいファイルの delete と put の差し引きで収まる回は 200', () => {
+        it('条件付き: 5B を消して 6B を足す (8-5+6=9)', async () => {
+            await R2.put('data/u1/old.txt', '12345');
+            const head = await R2.head('data/u1/old.txt');
+            const res = await batch([
+                { op: 'delete', path: 'old.txt', ifMatch: `"${head.etag}"` },
+                { op: 'put', path: 'new.txt', content: '123456', ifNoneMatch: '*' }
+            ]);
+            expect(res.status).toBe(200);
+            expect(R2.store.has('data/u1/old.txt')).toBe(false);
+            expect(R2.store.get('data/u1/new.txt').body).toBe('123456');
+            expect(await usedBytes()).toBe(9);
+        });
+        it('無条件: 同じ差し引き', async () => {
+            await R2.put('data/u1/old.txt', '12345');
+            const res = await batch([
+                { op: 'delete', path: 'old.txt' },
+                { op: 'put', path: 'new.txt', content: '123456' }
+            ]);
+            expect(res.status).toBe(200);
+            expect(await usedBytes()).toBe(9);
+        });
     });
 
-    it('上限内 (2B) のまとめ保存は 200 で書かれる', async () => {
-        const res = await batch([{ op: 'put', path: 'ok.txt', content: 'ok' }]);
-        expect(res.status).toBe(200);
-        expect(await usedBytes()).toBe(10);
+    describe('e 既に上限を超えている利用者 (使用量 20・上限 10)', () => {
+        beforeEach(async () => {
+            await KV.put(`usage:${UID}`, '20');
+            await R2.put('data/u1/big.txt', '1234567890'); // 10B
+        });
+        it('delete だけの回は 200 (減らせる)', async () => {
+            const head = await R2.head('data/u1/big.txt');
+            const res = await batch([{ op: 'delete', path: 'big.txt', ifMatch: `"${head.etag}"` }]);
+            expect(res.status).toBe(200);
+            expect(R2.store.has('data/u1/big.txt')).toBe(false);
+            expect(await usedBytes()).toBe(10);
+        });
+        it('小さくする put の回は 200 (条件付き・無条件)', async () => {
+            const head = await R2.head('data/u1/big.txt');
+            const res = await batch([{ op: 'put', path: 'big.txt', content: '123', ifMatch: `"${head.etag}"` }]);
+            expect(res.status).toBe(200);
+            expect(await usedBytes()).toBe(13);
+            const res2 = await batch([{ op: 'put', path: 'big.txt', content: '1' }]);
+            expect(res2.status).toBe(200);
+            expect(await usedBytes()).toBe(11);
+        });
+        it('増やす put の回は 413 (1B でも)', async () => {
+            await expect413(await batch([{ op: 'put', path: 'one.txt', content: '1', ifNoneMatch: '*' }]));
+            await expect413(await batch([{ op: 'put', path: 'one.txt', content: '1' }]));
+            expect(R2.store.has('data/u1/one.txt')).toBe(false);
+            expect(await usedBytes()).toBe(20);
+        });
+    });
+
+    describe('f 版が古く容量も超える回は 412 (版の判定が先・単発の putObject と同じ順)', () => {
+        it('conflicts つきの 412・書かない・使用量そのまま', async () => {
+            await R2.put('data/u1/p.txt', 'v1');
+            const head = await R2.head('data/u1/p.txt');
+            const res = await batch([{ op: 'put', path: 'p.txt', content: big, ifMatch: '"stale"' }]);
+            expect(res.status).toBe(412);
+            expect((await res.json()).conflicts).toEqual([{ path: 'p.txt', etag: head.etag }]);
+            expect(R2.store.get('data/u1/p.txt').body).toBe('v1');
+            expect(await usedBytes()).toBe(8);
+        });
+    });
+
+    describe('g 同じキーに put が2回＝最後の結果で判定する', () => {
+        it('小→大 (最後が 100B) は 413・書かない (条件付き・無条件)', async () => {
+            await expect413(await batch([
+                { op: 'put', path: 'g.txt', content: '1', ifNoneMatch: '*' },
+                { op: 'put', path: 'g.txt', content: big }
+            ]));
+            await expect413(await batch([
+                { op: 'put', path: 'g.txt', content: '1' },
+                { op: 'put', path: 'g.txt', content: big }
+            ]));
+            expect(R2.store.has('data/u1/g.txt')).toBe(false);
+            expect(await usedBytes()).toBe(8);
+        });
+        it('大→小 (最後が 2B・途中の 100B を数えない) は 200 (無条件)', async () => {
+            const res = await batch([
+                { op: 'put', path: 'g.txt', content: big },
+                { op: 'put', path: 'g.txt', content: 'ok' }
+            ]);
+            expect(res.status).toBe(200);
+            expect(R2.store.get('data/u1/g.txt').body).toBe('ok');
+            expect(await usedBytes()).toBe(10);
+        });
+        it('大→小 (条件付き) は容量で断らず 200・最後の中身が残る', async () => {
+            // 使用量は数えない: 同じキーが2回ある条件付きの回は、書いた後の使用量を二重に数える既知の穴がある
+            // (sizeBefore が段階1の値のまま・#813 では直さず 07 に残す)。容量の判定は最後の結果で数える。
+            const res = await batch([
+                { op: 'put', path: 'g.txt', content: big, ifNoneMatch: '*' },
+                { op: 'put', path: 'g.txt', content: 'ok' }
+            ]);
+            expect(res.status).toBe(200);
+            expect(R2.store.get('data/u1/g.txt').body).toBe('ok');
+        });
     });
 });

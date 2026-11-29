@@ -576,6 +576,25 @@ async function putObject(env, sess, key, body, ifMatch) {
 // ファイルだけを並列取得できる (#391 と同じ R+PAR の作り)。
 // include 未指定でも R2 の ListObject は etag/httpEtag/size/uploaded を持つ (httpMetadata/
 // customMetadata だけが include 指定を要る) ので、追加コスト無しで使える。
+// まとめ保存の容量の判定 (イシュー#813)。書き始める前に呼ぶ。prevSizes[i] は keyed[i] の今の大きさ (無ければ 0)。
+// キーごとに「最後の大きさ − 初めの大きさ」を足した差分 (同じキーが2回ある時は最後の結果で数える＝途中の分を二重に数えない)。
+// 差分が 0 以下 (使用量を増やさない回＝削除・小さくする保存) は何も読まずに通す。増やす回だけ、putObject と同じく
+// uid のレコードが在って `使用量 + 差分 > 上限` なら 413 (ちょうど上限は通す)。
+async function assertBatchQuota(env, uid, keyed, prevSizes) {
+    const before = new Map();
+    const after = new Map();
+    keyed.forEach(({ e, key }, i) => {
+        if (!before.has(key)) { before.set(key, prevSizes[i] || 0); after.set(key, prevSizes[i] || 0); }
+        if (e.op === 'put') after.set(key, new TextEncoder().encode(e.content || '').length);
+        else if (e.op === 'delete') after.set(key, 0);
+    });
+    let delta = 0;
+    for (const [key, size] of after) delta += size - before.get(key);
+    if (delta <= 0) return;
+    const [rec, used, plan] = await Promise.all([env.KV.get(`uid:${uid}`, 'json'), getUsed(env, uid), getPlan(env, uid)]);
+    if (rec && used + delta > plan.quotaBytes) throw httpError(413, 'quota exceeded');
+}
+
 async function listDir(env, base, rel) {
     const prefix = base + (rel ? rel.replace(/\/?$/, '/') : '');
     const out = { files: [], dirs: [], entries: [], truncated: false };
@@ -632,6 +651,11 @@ async function listDir(env, base, rel) {
 //   残す (atomic な保証は onlyIf 側が担う)。
 // 残る窓 (ADR に明記):
 //   - 補償 (ロールバック) 自体が失敗した場合 (R2 側の一時障害等) は中途半端な状態が残り得る。
+// 容量 (イシュー#813): 書き始める前に assertBatchQuota で全件の差分を数え、超えるなら 413 で1件も書かない
+//   (使用量も動かない)。条件付きは段階1の get の大きさを使い、版の食い違い (412) を先に返してから容量を見る
+//   (単発の putObject と同じ順)。無条件は書く前に全件を head で数える。使用量を増やさない回 (削除・小さくする
+//   保存) は上限を超えていても通す＝Plus の解約で上限が下がった利用者等が、まとめ保存でデータを減らせなくならない
+//   ようにする (単発 DELETE も検査なしで通る)。putObject・handlePublish の式は変えていない。
 async function handleBatch(request, env, ctx) {
     await enforceWriteLimit(request, env);
     const sess = await requireAuth(request, env);
@@ -647,7 +671,8 @@ async function handleBatch(request, env, ctx) {
     const hasConditional = entries.some(e => e.ifMatch || e.ifNoneMatch);
 
     const acc = { usageDelta: 0 }; // 実際に書けた分 (戻した分を除く) の使用量の差分
-    const work = hasConditional ? writeBatchConditional(env, keyed, acc) : writeBatchUnconditional(env, keyed, acc);
+    const guard = (prevSizes) => assertBatchQuota(env, sess.uid, keyed, prevSizes); // 容量 (イシュー#813)
+    const work = hasConditional ? writeBatchConditional(env, keyed, acc, guard) : writeBatchUnconditional(env, keyed, acc, guard);
     // 使用量は書き終わった後にバッチで1回だけ足す。失敗してもデータは戻さない (ログだけ)
     const usage = work.catch(() => null).then(() => (acc.usageDelta
         ? addUsage(env, sess.uid, acc.usageDelta).catch(err => console.error('[handleBatch] usage update failed:', err))
@@ -658,7 +683,10 @@ async function handleBatch(request, env, ctx) {
 }
 
 // 旧アプリ互換: 期待ETagを送ってこないバッチは従来どおり無条件で、順番どおりに適用 (挙動不変。使用量だけ1回にまとめる)
-async function writeBatchUnconditional(env, keyed, acc) {
+async function writeBatchUnconditional(env, keyed, acc, guard) {
+    // 容量 (イシュー#813): 書く前に全件の今の大きさを数えて判定する (下の書き込みの for は変えない)
+    const heads = await Promise.all(keyed.map(({ key }) => env.BUCKET.head(key)));
+    await guard(heads.map(h => (h ? h.size : 0)));
     for (const { e, key } of keyed) {
         if (e.op === 'delete') {
             const head = await env.BUCKET.head(key);
@@ -673,7 +701,7 @@ async function writeBatchUnconditional(env, keyed, acc) {
     return { response: new Response(null, { status: 200 }) };
 }
 
-async function writeBatchConditional(env, keyed, acc) {
+async function writeBatchConditional(env, keyed, acc, guard) {
     // ===== 段階1 (事前検証＋補償用の退避): 全件を並列に get =====
     const snaps = await Promise.all(keyed.map(async ({ key }) => {
         const obj = await env.BUCKET.get(key);
@@ -690,6 +718,8 @@ async function writeBatchConditional(env, keyed, acc) {
         }
     });
     if (conflicts.length > 0) return { response: json({ error: 'etag mismatch', conflicts }, 412) };
+    // 容量 (イシュー#813): 版の食い違いを先に返し、その後で段階1の大きさから見込みを数える (超えたら 413・1件も書かない)
+    await guard(snaps.map(s => (s ? s.size : 0)));
 
     // ===== 段階2 (書込): 並列。同じキーが2回ある時だけ順番どおり =====
     const sequential = new Set(keyed.map(k => k.key)).size !== keyed.length;
