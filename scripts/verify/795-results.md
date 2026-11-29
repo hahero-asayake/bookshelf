@@ -94,3 +94,17 @@
 | webkit (iPhone 13・BACKNAV_WEBKIT=1): art-bulk-all-795 + art-list-tools-779 | 32 | 32 passed |
 | chromium: publish-article-editor -g 一括更新 | 2 | 2 passed |
 | 内部参照の後で直した art-bulk-all-795（chromium・webkit） | 14+14 | 28 passed |
+
+## 機械の検査（step6・2026-11-30・HEAD 9fb7e955・origin/main 5800d209 から進みなし）
+
+| 検査 | コマンド | 結果 |
+|---|---|---|
+| lint 全部 | `npm run lint`（lint:terms・lint:copy・lint:esc・lint:js-color・lint:internal-refs 82/82 を含む） | 12 本中 0 本失敗 |
+| 単体 | `npm test` | 99 files・1519 passed・2 todo・失敗0 |
+| 版の値 | `npm run check:version -- --range=origin/main..HEAD` | OK（変更した js/css は ?v= を上げてある） |
+| 画像比較 | `PORT=8196 node scripts/verify/visual-docker.mjs`（公式コンテナ v1.65.1-resolute・全件） | 54 passed＝差分0（07-article-list を含む・撮り直しなし） |
+| 監査（絞った巡回） | `AUDIT_RUNS=standard/light PORT=8195 npm run audit -- -g "art-bulk-bar\|publish-list-filled" --timeout=25000` | 12 passed・a11y/buttons/layout とも exit 0・増えた行 0（消えた行は絞った分の他の画面）。buttons の variants 2/9 は既存の act:edit の2行。#art-bulk-all は6幅とも測られ、#art-bulk-exit は出ない |
+
+基準値 tests/audit/baseline.json は動かしていない。
+
+5 本中 0 本失敗
