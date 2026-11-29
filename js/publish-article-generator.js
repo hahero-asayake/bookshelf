@@ -929,6 +929,35 @@ ${ctaHtml}
         return chars.length > max ? chars.slice(0, max).join('').trimEnd() + '…' : s;
     }
 
+    // ===== 発行者名・OGP の絵の引数 =====
+
+    // 発行者名 (ページの見出し・og.png の「〇〇 の本棚」)。表示名 → ハブのメールの @ の前 → 'マイ本棚'。
+    static publisherName(privateSettings) {
+        const ps = privateSettings || {};
+        let publisher = ps.publicDisplayName || '';
+        if (!publisher) {
+            try {
+                if (typeof SyncConfigManager !== 'undefined') {
+                    const email = (SyncConfigManager.load().hub || {}).email || '';
+                    publisher = email ? email.split('@')[0] : '';
+                }
+            } catch (_) {}
+        }
+        return publisher || 'マイ本棚';
+    }
+
+    // OGP の絵 (PublishOgpImage.layout / render) へ渡す引数を組む唯一の口 (#785)。
+    // 公開 (build) と記事の一覧の絵の両方がこれを呼ぶ＝同じ記事・同じ設定なら同じ hash になる。
+    // 未公開の記事でも作れる (記事・theme・privateSettings・ハブの設定だけで決まる)。
+    // ogpOptions: テスト/検査用の差し替え (createCanvas・tokens・siteName)。本番は渡さない。
+    static ogpArgs(article, privateSettings, ogpOptions) {
+        return {
+            article,
+            theme: article ? article.theme : undefined,
+            opts: { publisher: PublishArticleGenerator.publisherName(privateSettings), ...(ogpOptions || {}) }
+        };
+    }
+
     // ===== ビルド =====
 
     async build(articles, opts = {}) {
@@ -947,16 +976,7 @@ ${ctaHtml}
         };
         const libMap = PublishArticleGenerator.publishableLibMap(state);
         const ps = state.privateSettings || {};
-        let publisher = ps.publicDisplayName || '';
-        if (!publisher) {
-            try {
-                if (typeof SyncConfigManager !== 'undefined') {
-                    const email = (SyncConfigManager.load().hub || {}).email || '';
-                    publisher = email ? email.split('@')[0] : '';
-                }
-            } catch (_) {}
-        }
-        if (!publisher) publisher = 'マイ本棚';
+        const publisher = PublishArticleGenerator.publisherName(ps);
 
         const siteBaseUrl = String(opts.siteBaseUrl || '').replace(/\/+$/, '');
 
@@ -1048,7 +1068,16 @@ ${ctaHtml}
             let ogRender = null;
             if (opts.ogImage && siteBaseUrl && typeof PublishOgpImage !== 'undefined') {
                 try {
-                    const r = await PublishOgpImage.render(article, article.theme, { publisher, ...(opts.ogpOptions || {}) });
+                    // 引数は ogpArgs の1か所で組む (一覧の絵と同じ hash になる・#785)。
+                    // ogCache (任意・ensure を持つ控え) が渡されたら、入力が同じ時は描かずに控えの PNG を使う。
+                    const g = PublishArticleGenerator.ogpArgs(article, ps, opts.ogpOptions);
+                    let r;
+                    if (opts.ogCache && typeof opts.ogCache.ensure === 'function') {
+                        const c = await opts.ogCache.ensure(g.article, g.theme, g.opts);
+                        r = c && c.ok ? { ok: true, hash: c.hash, bytes: c.bytes, base64: PublishOgpImage._toBase64(c.bytes) } : { ok: false, reason: (c && c.reason) || 'error' };
+                    } else {
+                        r = await PublishOgpImage.render(g.article, g.theme, g.opts);
+                    }
                     if (r.ok) {
                         ogRender = r;
                         ogImage = `${siteBaseUrl}/${article.publicId}/og.png?v=${r.hash}`;

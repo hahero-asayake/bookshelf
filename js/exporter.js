@@ -106,7 +106,10 @@ class BookshelfExporter {
         // タイミング(ここ)。読み込み失敗時は既定配色にフォールバックし公開自体は止めない(未設定が通常状態のため)。
         let siteThemeColor = '';
         try { siteThemeColor = await store.loadSiteTheme(); } catch (_) { siteThemeColor = ''; }
-        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: true, allowAdTagNone, siteThemeColor });
+        // ogCache: 端末に控えた OGP の絵 (PublishOgpCache・#785)。入力が前と同じ記事は描かずに控えの PNG を og.png にする。
+        // 控えが無い環境 (読み込まれていない等) は渡さない＝generator は今までどおり毎回描く。
+        const ogCache = (typeof PublishOgpCache !== 'undefined') ? PublishOgpCache.shared() : undefined;
+        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: true, allowAdTagNone, siteThemeColor, ogCache });
         if (articles.length > 0 && result.articles.length === 0) {
             // result.errors には具体的な理由 (公開ID未発番・長文メモ読み込み失敗等) が入っている
             // ため、あれば優先して見せる (イシュー#134: 汎用文言だと原因不明のまま再試行させてしまう)。
