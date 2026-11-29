@@ -4836,6 +4836,18 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
     .pp-bulk-bar .bulk-actions .btn:not(#art-bulk-exit) .h-icon { display: none; }
     .pp-bulk-bar .pp-bulk-lbl { display: none; }
 }
+/* イシュー#795 (切り替え artBulkAll): 1行目＝件数と［すべて選択］の箱。前の形では箱を作らず今のまま (display: contents)。
+   スマホは必ず2行 (1行目＝件数｜すべて選択・2行目＝操作4つを幅いっぱい)、PC は1行。帯のボタンはアイコン＋ラベル */
+.pp-bulk-head { display: contents; }
+#art-list-view.pp-bulk-all-on .pp-bulk-head { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; }
+@media (max-width: 600px) {
+    #art-list-view.pp-bulk-all-on .pp-bulk-head { flex: 1 0 100%; justify-content: space-between; }
+    #art-list-view.pp-bulk-all-on #art-bulk-all { padding: 0.3rem 0.5rem; font-size: 0.78rem; white-space: nowrap; }
+    #art-list-view.pp-bulk-all-on .pp-bulk-bar .bulk-actions { margin-left: 0; flex: 1 0 100%; }
+    /* アイコンを足した分、左右の余白を 0.5→0.4rem に詰めて390pxで4つが1行に収まる */
+    #art-list-view.pp-bulk-all-on .pp-bulk-bar .bulk-actions .btn { flex: 1 1 auto; justify-content: center; padding-left: 0.4rem; padding-right: 0.4rem; }
+    #art-list-view.pp-bulk-all-on .pp-bulk-bar .bulk-actions .btn .h-icon { display: inline-flex; }
+}
 /* 並び順と絞り込みの下から出る画面 (見た目のシートと同じ .art-add-sheet の型)。行は左に印・名前・右に件数 */
 .art-list-sheet .art-add-sheet-panel { max-width: 440px; max-height: 88dvh; overflow-y: auto; box-sizing: border-box; }
 .art-ls-sec { font-size: 12px; color: var(--fg2); margin: 10px 4px 4px; }

@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026113003">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026113004">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -928,7 +928,11 @@
                 </div>
                 <!-- イシュー#785 step6: 選ぶ状態の間だけ出る下の帯 (部品は本の一覧の .bulk-bar)。#art-bulk-slot は #784 の［タグ］の置き場 -->
                 <div class="bulk-bar pp-bulk-bar" id="art-bulk-bar" role="region" aria-label="選んだ記事の操作" hidden>
-                    <span class="bulk-count" id="art-bulk-count">0本を選択中</span>
+                    <!-- イシュー#795: 1行目＝件数と［すべて選択］(切り替え artBulkAll が新しい形の時だけ箱になる・前の形では display:contents で今のまま) -->
+                    <div class="pp-bulk-head" id="art-bulk-head">
+                        <span class="bulk-count" id="art-bulk-count">0本を選択中</span>
+                        <button class="btn btn-small btn-secondary" id="art-bulk-all" type="button" aria-pressed="false" hidden><span class="h-icon" data-icon="list-checks" data-icon-size="14"></span><span class="pp-bulk-all-lbl">すべて選択</span></button>
+                    </div>
                     <div class="bulk-actions">
                         <span id="art-bulk-slot" class="pp-bulk-slot"></span>
                         <button class="btn btn-small btn-secondary" id="art-bulk-tag" type="button" hidden><span class="h-icon" data-icon="tag" data-icon-size="14"></span>タグ</button>
@@ -1640,7 +1644,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026113003"></script>
+    <script defer src="js/screens/article-editor.js?v=2026113004"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026112301"></script>

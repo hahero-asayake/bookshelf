@@ -230,6 +230,7 @@ class _ArticleEditorMethods {
         // イシュー#785 step6: ［選ぶ］と下の帯 (まとめて消す)。Esc・戻る・［やめる］は選ぶ状態だけをやめる (一覧は閉じない)
         on('art-list-select', 'click', () => { if (this._artBulkState().on) this._artExitBulk(); else this._artEnterBulk(); });
         on('art-bulk-exit', 'click', () => this._artExitBulk());
+        on('art-bulk-all', 'click', () => this._artBulkSelectAll()); // イシュー#795
         on('art-bulk-delete', 'click', () => this._artBulkDelete());
         on('art-bulk-tag', 'click', () => this._artOpenTagSheet({ bulk: this._artBulkIds() })); // イシュー#784
         on('art-bulk-publish', 'click', () => this._artBulkPublish());
@@ -792,14 +793,49 @@ class _ArticleEditorMethods {
         if (!b.on || b.busy || !a) return;
         const key = String(id);
         if (b.picked.has(key)) b.picked.delete(key); else b.picked.add(key);
-        const on = b.picked.has(key);
+        this._artBulkMarkCards(new Set([key]));
+        this._artSyncBulkUi();
+    }
+
+    // カードの選んだ印を picked に合わせる (keys の記事だけ・同じ記事のカードが2枚ある段では全部)。描き直さない
+    _artBulkMarkCards(keys) {
+        const b = this._artBulkState();
         document.querySelectorAll('#art-list .pp-card').forEach(li => {
-            if (li.dataset.id !== key) return;
+            if (!keys.has(li.dataset.id)) return;
+            const on = b.picked.has(li.dataset.id);
             li.classList.toggle('is-picked', on);
             const btn = li.querySelector('.pp-card-art');
             if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
+    }
+
+    // イシュー#795: ［すべて選択］。対象は今の検索・絞り込み・タグの段で表示されている記事だけ (_artListShownIds)。
+    // 表示中が全部選ばれていれば表示中だけを外す (［すべて解除］)。見えていない選択には触らない
+    _artBulkSelectAll() {
+        const b = this._artBulkState();
+        if (!b.on || b.busy || !this._artBulkAllOn()) return;
+        const ids = this._artListShownIds || [];
+        if (!ids.length) return;
+        const all = ids.every(id => b.picked.has(id));
+        ids.forEach(id => { if (all) b.picked.delete(id); else b.picked.add(id); });
+        this._artBulkMarkCards(new Set(ids));
         this._artSyncBulkUi();
+    }
+
+    // ［すべて選択］のラベル・押した印・押せるかを今の表示と選択に合わせる
+    _artSyncBulkAllBtn() {
+        const btn = document.getElementById('art-bulk-all');
+        if (!btn) return;
+        const on = this._artBulkAllOn();
+        btn.hidden = !on;
+        const b = this._artBulkState();
+        if (!on || !b.on) return;
+        const ids = this._artListShownIds || [];
+        const all = ids.length > 0 && ids.every(id => b.picked.has(id));
+        const lbl = btn.querySelector('.pp-bulk-all-lbl');
+        if (lbl) lbl.textContent = all ? 'すべて解除' : 'すべて選択';
+        btn.setAttribute('aria-pressed', all ? 'true' : 'false');
+        btn.disabled = !ids.length || b.busy;
     }
 
     // ［選ぶ］のボタンと帯を今の状態に合わせる
@@ -817,6 +853,12 @@ class _ArticleEditorMethods {
         if (bar) bar.hidden = !b.on;
         const view = document.getElementById('art-list-view');
         if (view) view.classList.toggle('pp-bulk-on', b.on);
+        // イシュー#795: 新しい形では帯の［×やめる］を出さない (やめ方は上の［選ぶ］・戻る・Esc)。帯の組み方は pp-bulk-all-on で出し分ける
+        const allOn = this._artBulkAllOn();
+        if (view) view.classList.toggle('pp-bulk-all-on', allOn);
+        const exitBtn = document.getElementById('art-bulk-exit');
+        if (exitBtn) exitBtn.hidden = allOn;
+        this._artSyncBulkAllBtn();
         if (!b.on) return;
         const n = this._artBulkIds().length;
         const nUnpub = this._artBulkIds('unpublished').length;
@@ -1086,6 +1128,8 @@ class _ArticleEditorMethods {
             const openBtn = ul.querySelector('[data-act="open-settings"]');
             if (openBtn) openBtn.addEventListener('click', () => this._openSettingsModal('sync-method-select'));
             const foot = document.getElementById('art-list-foot'); if (foot) foot.hidden = true;
+            this._artListShownIds = [];
+            this._artSyncBulkAllBtn();
             if (newBtn) newBtn.disabled = true;
             if (typeof window.applyIcons === 'function') window.applyIcons(ul);
             return;
@@ -1093,9 +1137,12 @@ class _ArticleEditorMethods {
 
         const allArticles = this.publishArticleStore.articles();
         ul.classList.remove('pp-grid'); // 格子は _artRenderCards が付ける (空・0件・前の形の行では外す)
+        // イシュー#795: 新しい形 (artBulkAll) では下の［一括更新］を出さない (まとめて［公開］に寄せた)。［選ぶ］が無い形では今のまま
         const foot = document.getElementById('art-list-foot');
-        if (foot) foot.hidden = !allArticles.some(a => a.published);
+        if (foot) foot.hidden = this._artBulkAllOn() || !allArticles.some(a => a.published);
         const articles = this._artApplyListTools(allArticles, notConnected);
+        // イシュー#795: 今表示している記事の id (［すべて選択］の対象)。未接続・0件では空
+        this._artListShownIds = notConnected ? [] : articles.map(a => String(a.id));
         // 自分のハブ本棚トップ (イシュー#345 C案)。共有ハブ公開中のときだけ存在する＝記事ごとではなく
         // サイト単位で1つ (_artPublicBase() は target=hub なら publicId を含まないユーザートップ URL)。
         // 自前公開 (github) はハブに存在しないため出さない。ボタン列には入れず、URL表示の下に新しい行
@@ -1200,6 +1247,8 @@ class _ArticleEditorMethods {
             });
             if (typeof window.applyIcons === 'function') window.applyIcons(ul);
         }
+        // イシュー#795: 検索・絞り込み・段を変えた後も［すべて選択］のラベルを表示中の記事に合わせる
+        this._artSyncBulkAllBtn();
     }
 
     // イシュー#785: 一覧の格子のカード。li は .pp-row と data-id を残す (既存の取り方を保つ)。
@@ -4188,6 +4237,13 @@ class _ArticleEditorMethods {
     _artListBulkOn() {
         const ART_LIST_BULK_DEFAULT = true;
         return this._artListToolsOn() && this._artFlagOn('artListBulk', ART_LIST_BULK_DEFAULT);
+    }
+
+    // イシュー#795 artBulkAll: 帯の［すべて選択］・［×やめる］なし・下の［一括更新］なし。'0' = その端末だけ前の形。
+    // 全員を前の形に戻す時は ART_BULK_ALL_DEFAULT を false にする (1行)。［選ぶ］が無い形 (artListTools/artListBulk が '0') では出ない
+    _artBulkAllOn() {
+        const ART_BULK_ALL_DEFAULT = true;
+        return this._artListBulkOn() && this._artFlagOn('artBulkAll', ART_BULK_ALL_DEFAULT);
     }
 
     // ② artBookBlock: #767 (本ブロックの選ぶ・替えるボタン・引き出しの自動開閉) と本ブロックの短文メモ (#758)
