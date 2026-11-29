@@ -123,3 +123,30 @@
 
 1. どの案か（推奨＝案B）。
 2. 蔵書のまとめ保存（C1）に掃除（本棚ファイルの削除・長文メモの移動と削除）を同乗させたままでよいか（推奨＝変えない）。
+
+## 4. 直した事（step3・案B）
+
+②の決定（2026-11-30 06:26）：案B・使うのは C2 だけ・C1 の掃除の同乗は変えない・流し直しの可否は 3-3 の表のとおり。
+
+- `BookshelfStorage.syncGroups(groups, { message })`（js/storage.js）：`groups=[{ key, entries }]` → `{ ok:[key], failed:[{ key, error }] }`。まず全部を1回の syncBatch。落ちたら `BookshelfStorage.isGroupRetryable(err)` で決め、流し直す時はまとまりごとに syncBatch を順に呼ぶ（行列は1回ずつ通る・行列の外で呼ぶ）。stamp・withMerged は受けない。
+- 流し直さない名前は `BookshelfStorage.NO_GROUP_RETRY_NAMES`：HubAuthError・GitHubAuthError・HubQuotaError・HubBatchPartialError・SyncHoldError に加え、ローカルの NotFoundError・InvalidStateError・NotAllowedError・SecurityError（classify で folder-missing/permission＝retryable:false の種類。3-3 の表の「それ以外」から外した＝フォルダが無い・許可が無いは全部が同じく落ちる）。衝突は `StorageAdapter.isRemoteConflict`、時間切れは文「タイムアウトしました」、通信が無いは `navigator.onLine === false`。
+- ハブの 409 partial に印 `name='HubBatchPartialError'` を付けた（js/hub-adapter.js `_commitBatchOnce`）。文は変えていない＝classify は今と同じ network。
+- `ensureStandardPlugins`（js/plugin-loader.js）：id ごとに1まとまり（manifest.json・index.js・.seed）で syncGroups へ。failed は id と理由を console.warn（文「標準機能シードの書き込みに失敗」を保つ）。ok が1つでもあれば `_installed = null`。#809 の unreadableIds は戻していない。
+- 変えていない：syncBatch・syncToObsidianFolder（C1）・installFromGitHub（C3）・uninstall（C4）・writePluginFile（C5）・公開（C6）。
+
+### 4-1. テスト（tests/unit/sync-batch-one-failure-812.test.js・29本緑）
+
+| 印 | 見ている事 |
+|---|---|
+| H1・G3・L1 | syncBatch そのものは今と同じ（蔵書・導入・削除・公開の経路の固定として残す） |
+| S1 ハブ | 失敗なし＝POST 1本で全部 ok／HEAD 500 → a・c が在り b だけ failed／流し直しは discard の後に始まり、まとまりごとの POST に他の件が混ざらない（begin→commit:9→discard→begin→commit:3…）／409 partial は HubBatchPartialError で POST 1本だけ／まとまり1つは throw |
+| S2 GitHub | blob 500 → a・c の2 commit、b は無い |
+| S3 ローカル | b が書けなくても c まで書く |
+| S4 | 3-3 の流し直さない失敗12種＋通信が無いは commit 1回で throw／素の Error は 1＋3回送って throw しない |
+| S5 起動の種 | 1個の HEAD 500 でも残り4個の3件ずつが在る・落ちた id が警告に出る・_installed を捨てる／失敗なしは POST 1本 |
+
+赤の確認：直す前に流して 29本中22本が赤（`syncGroups is not a function`）。直した後 `npm test` 1629 passed・0 failed。
+
+### 4-2. 残す事（07 へ・step4）
+
+- C2 の失敗の見せ方は console.warn だけのまま＝入らなかった標準は利用者が気づかず、次の起動まで欠けたまま（原因の1個が続く間はその1個だけが毎回欠ける）。見せ方は今回変えない（②の決定）。

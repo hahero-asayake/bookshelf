@@ -510,6 +510,48 @@ class BookshelfStorage {
         return opts.withMerged ? out : out.result;
     }
 
+    // 互いに独立したまとまりを1回で送る (イシュー#812・案B)。groups: [{ key, entries }]。戻り値 { ok: [key], failed: [{ key, error }] }。
+    // まず全部をつなげて syncBatch を1回 (通常時の要求数・commit 数は syncBatch と同じ)。
+    // 1件の失敗で全部が落ちた時だけ、まとまりごとに syncBatch を順に呼び直す＝落ちた件のまとまり以外は保存先に入る。
+    // 流し直さない (1回目の例外をそのまま throw): まとまりが1つ・衝突・認証・容量・ハブの 409 partial・
+    //   書くのを止めている間・フォルダが無い/許可が無い・時間切れ・通信が無い (小分けにしても同じく落ちる＝scripts/verify/812-results.md 3-3)。
+    // 1件ずつの syncBatch が行列 (serialWrite) を1回ずつ通る＝ここは行列の外で呼ぶ (行列の中から呼ぶと止まる)。
+    // 1回目の書きかけは _syncBatchNow の catch で discardBatch 済み＝次のまとまりに混ざらない。
+    // stamp・withMerged は受けない (蔵書のまとめ保存は1まとまりの syncBatch のまま・全部か無しか ADR-133)。
+    async syncGroups(groups, { message } = {}) {
+        const list = (Array.isArray(groups) ? groups : []).filter(g => g && Array.isArray(g.entries) && g.entries.length > 0);
+        if (list.length === 0) return { ok: [], failed: [] };
+        try {
+            await this.syncBatch(list.flatMap(g => g.entries), { message });
+            return { ok: list.map(g => g.key), failed: [] };
+        } catch (err) {
+            if (list.length === 1 || !BookshelfStorage.isGroupRetryable(err)) throw err;
+        }
+        const ok = [];
+        const failed = [];
+        for (const g of list) {
+            try {
+                await this.syncBatch(g.entries, { message });
+                ok.push(g.key);
+            } catch (error) {
+                failed.push({ key: g.key, error });
+            }
+        }
+        return { ok, failed };
+    }
+
+    // syncGroups が「まとまりごとに流し直す」失敗か (SyncFailure.classify の種類と合わせる・812-results.md 3-3)。
+    // 流し直すのは、1件だけで起こりうるサーバの失敗・書き込みの失敗 (kind network/write のうち下の除外以外) だけ。
+    static isGroupRetryable(err) {
+        const SA = (typeof window !== 'undefined' && window.StorageAdapter) || globalThis.StorageAdapter;
+        if (SA && typeof SA.isRemoteConflict === 'function' && SA.isRemoteConflict(err)) return false;
+        const name = (err && err.name) || '';
+        if (BookshelfStorage.NO_GROUP_RETRY_NAMES.includes(name)) return false;
+        if (/タイムアウトしました/.test(String((err && err.message) || ''))) return false;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+        return true;
+    }
+
     // 本体。adapter を直接使う (行列の中から行列を通る書き込みを呼ぶと止まるため)
     async _syncBatchNow(entries, { message, stamp } = {}) {
         const a = this.adapter;
@@ -755,5 +797,10 @@ function generateInternalId() {
 
 // 保存先の版の印のファイル (イシュー#612)。中身は { stamp: '<時刻>-<乱数>' }
 BookshelfStorage.SYNC_STAMP_PATH = 'private/sync-stamp.json';
+// syncGroups で流し直さない失敗の名前 (イシュー#812)。衝突は StorageAdapter.isRemoteConflict で別に見る
+//   認証 (auth)・容量 (quota)・ハブの 409 partial (サーバが戻せなかった＝盲目的に再送しない)・書くのを止めている間 (SyncHoldError)・
+//   ローカルのフォルダが無い/許可が無い (folder-missing/permission)
+BookshelfStorage.NO_GROUP_RETRY_NAMES = ['HubAuthError', 'GitHubAuthError', 'HubQuotaError', 'HubBatchPartialError', 'SyncHoldError',
+    'NotFoundError', 'InvalidStateError', 'NotAllowedError', 'SecurityError'];
 window.BookshelfStorage = BookshelfStorage;
 window.generateInternalId = generateInternalId;

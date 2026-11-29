@@ -160,7 +160,8 @@ class BookshelfPluginLoader {
         );
         if (missing.length === 0) return;
 
-        const entries = [];
+        // id ごとに1まとまり (manifest.json・index.js・.seed)。1個の書き込みが落ちても残りの標準は入る (イシュー#812・storage.syncGroups)
+        const groups = [];
         for (const id of missing) {
             try {
                 const [manifestText, indexText] = await Promise.all([
@@ -180,21 +181,28 @@ class BookshelfPluginLoader {
                         'index.js': `sha256:${indexHash}`
                     }
                 }, null, 2);
-                entries.push({ op: 'put', path: `plugins/${id}/manifest.json`, data: manifestText, kind: 'text' });
-                entries.push({ op: 'put', path: `plugins/${id}/index.js`, data: indexText, kind: 'text' });
-                entries.push({ op: 'put', path: `plugins/${id}/.seed`, data: seed, kind: 'text' });
+                groups.push({ key: id, entries: [
+                    { op: 'put', path: `plugins/${id}/manifest.json`, data: manifestText, kind: 'text' },
+                    { op: 'put', path: `plugins/${id}/index.js`, data: indexText, kind: 'text' },
+                    { op: 'put', path: `plugins/${id}/.seed`, data: seed, kind: 'text' }
+                ] });
             } catch (e) {
                 console.warn(`[pluginLoader] 標準機能 "${id}" のシード取得に失敗:`, e);
             }
         }
-        if (entries.length === 0) return;
+        if (groups.length === 0) return;
 
+        let res;
         try {
-            await this.app.storage.syncBatch(entries, { message: 'chore(plugin): seed standard plugins' });
-            this._installed = null; // キャッシュ無効化 → 直後の listInstalledPlugins/loadEnabledPlugins が新規分を拾う
+            res = await this.app.storage.syncGroups(groups, { message: 'chore(plugin): seed standard plugins' });
         } catch (e) {
+            // 流し直さない失敗 (衝突・認証・通信が無い等) とまとまりが1つの時は、今と同じく全部が入らない
             console.warn('[pluginLoader] 標準機能シードの書き込みに失敗:', e);
+            return;
         }
+        // 見せ方は console.warn だけ (今と同じ)。入らなかった id は次の起動で補う
+        for (const f of res.failed) console.warn(`[pluginLoader] 標準機能シードの書き込みに失敗: "${f.key}"`, f.error);
+        if (res.ok.length > 0) this._installed = null; // キャッシュ無効化 → 直後の listInstalledPlugins/loadEnabledPlugins が新規分を拾う
     }
 
     async _fetchSeedFile(id, filename) {

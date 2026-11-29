@@ -333,7 +333,10 @@ class HubStorageAdapter extends StorageAdapter {
         if (res.status === 409) {
             // worker 側の補償ロールバック自体が失敗した (partial:true・ADR-xxx 参照)。
             // この回では直せない状態なので、盲目的な再送はせずそのまま呼び出し元へ伝える。
-            throw new Error(`hub batch write failed on server (partial compensation): ${res.body ? String(res.body).slice(0, 200) : ''}`);
+            // 名前の印 HubBatchPartialError (イシュー#812): まとまりごとの流し直し (storage.syncGroups) でも再送しない側で見分ける
+            const err = new Error(`hub batch write failed on server (partial compensation): ${res.body ? String(res.body).slice(0, 200) : ''}`);
+            err.name = 'HubBatchPartialError';
+            throw err;
         }
         if (res.status === 412) return this._recoverBatchConflictAndRetry(entries, res);
         if (!res.ok) throw this._err(res, 'POST data/batch');
