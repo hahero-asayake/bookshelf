@@ -8,7 +8,7 @@
 // 390幅の chromium はこのファイルの describe、webkit (iPhone 相当) は playwright.config の webkit / gate-webkit が流す。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { setArtBlocks, getArtBlocks, editArtBlockForSetup, waitForArtTextFsEditor, setArtTextFsEditorValue } from './helpers/art-editor.js';
+import { setArtBlocks, getArtBlocks, editArtBlockForSetup, waitForArtTextFsEditor, setArtTextFsEditorValue, waitForArtSheetSettled } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -43,12 +43,6 @@ async function insertBlock(page, type) {
     await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'form');
 }
 
-// 引き出しの開く transition が止まるのを待つ (止まると位置が動かなくなる)
-const waitSheetStill = (page) => expect.poll(() => page.evaluate(() => new Promise((r) => {
-    const s = document.getElementById('art-drawer'); const a = s.getBoundingClientRect();
-    setTimeout(() => { const b = s.getBoundingClientRect(); r(Math.abs(a.top - b.top) < 0.5 && Math.abs(a.left - b.left) < 0.5); }, 150);
-}))).toBe(true);
-
 // 「＋ ここに追加」の不透明度 (ホバーしていない時)
 const insOpacity = (page) => page.evaluate(() => {
     const d = document.getElementById('art-canvas-frame').contentDocument;
@@ -79,7 +73,7 @@ test.describe('PC 1280: #759 の1〜3 (既定＝on)', () => {
         const side = page.locator('#art-drawer');
         await expect(side).toHaveClass(/is-open/);
         await expect(side).toBeVisible();
-        await waitSheetStill(page);
+        await waitForArtSheetSettled(page);
         const m = await page.evaluate(() => {
             const r = document.getElementById('art-drawer').getBoundingClientRect();
             const sc = getComputedStyle(document.getElementById('art-sheet-scrim'));
@@ -107,7 +101,7 @@ test.describe('PC 1280: #759 の1〜3 (既定＝on)', () => {
         // ② artBookBlock (#767-c) が on の既定では、足すとシートが自分で開く (「本を選ぶ」を押さない)
         const side = page.locator('#art-drawer');
         await expect(side).toHaveClass(/is-open/);
-        await waitSheetStill(page);
+        await waitForArtSheetSettled(page);
         const item = page.locator('#art-drawer .art-drawer-item').first();
         const asin = await item.getAttribute('data-asin');
         await item.click();
@@ -120,7 +114,7 @@ test.describe('PC 1280: #759 の1〜3 (既定＝on)', () => {
         await openEditor(page);
         await insertBlock(page, 'shelf');
         await expect(page.locator('#art-drawer')).toHaveClass(/is-open/);
-        await waitSheetStill(page);
+        await waitForArtSheetSettled(page);
         await page.mouse.click(10, 400); // シートの外 (幕)
         await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
     });
@@ -158,7 +152,8 @@ test.describe('スマホ390: #759 の1〜3 (既定＝on)', () => {
         await insertBlock(page, 'shelf');
         const side = page.locator('#art-drawer');
         await expect(side).toHaveClass(/is-open/);
-        await waitSheetStill(page);
+        await waitForArtSheetSettled(page);
+        await expect.poll(() => page.evaluate(() => { const s = document.getElementById('art-drawer'); return s.classList.contains('is-open') ? Math.abs(s.getBoundingClientRect().bottom - innerHeight) : 9999; }), { message: 'シートが開いて下端に着くまで待つ' }).toBeLessThanOrEqual(2);
         const m = await page.evaluate(() => {
             const r = document.getElementById('art-drawer').getBoundingClientRect();
             return { bottom: r.bottom, H: innerHeight, w: r.width, W: innerWidth };
@@ -177,7 +172,7 @@ test.describe('スマホ390: #759 の1〜3 (既定＝on)', () => {
 async function shelfBlockWithBooks(page, n = 2) {
     await insertBlock(page, 'shelf');
     await expect(page.locator('#art-drawer')).toHaveClass(/is-open/);
-    await waitSheetStill(page);
+    await waitForArtSheetSettled(page);
     for (let k = 0; k < n; k++) {
         await page.locator('#art-drawer .art-drawer-item').nth(k).click();
         await expect(page.locator('#art-blocks .art-fs-row')).toHaveCount(k + 1);

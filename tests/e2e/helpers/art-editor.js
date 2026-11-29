@@ -101,6 +101,19 @@ import { expect } from './test-base.js';
 
 export function canvas(page) { return page.frameLocator('#art-canvas-frame'); }
 
+// 記事エディタの引き出し (#art-drawer) が開いて止まるまで待つ (イシュー#782)。
+// 「2回測って同じ」だけだと、開く動きが始まる前の閉じた位置を止まったと読む (CI の webkit で bottom 1277)。
+// 開いた状態は必ず transform:none (#756) なので、is-open・transform none・150ms 空けて2回同じ の3つが揃うまで待つ。
+// 揃わない時は実測を1行で返す (時間切れの注記の Received に最後の実測が出る)。
+export const waitForArtSheetSettled = (page) => expect.poll(() => page.evaluate(() => new Promise((r) => {
+    const s = document.getElementById('art-drawer'); const a = s.getBoundingClientRect();
+    setTimeout(() => {
+        const b = s.getBoundingClientRect(); const open = s.classList.contains('is-open'); const tf = getComputedStyle(s).transform;
+        const still = Math.abs(a.top - b.top) < 0.5 && Math.abs(a.left - b.left) < 0.5;
+        r(open && tf === 'none' && still ? 'settled' : `open=${open} transform=${tf} top=${a.top}→${b.top} bottom=${b.bottom} H=${innerHeight} anims=${s.getAnimations().length}`);
+    }, 150);
+}))).toBe('settled');
+
 /**
  * キャンバスのブロック (section.art-cv-blk) を押す前の共通の待ち (イシュー#610)。キャンバスは同じ iframe へ
  * doc.open/write/close で描き直す。「完了」直後は form の描画のまま書名・本文が見えるので、edit の描画にだけ付く

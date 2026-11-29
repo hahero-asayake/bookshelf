@@ -9,7 +9,7 @@
 // 390幅 (iPhone 相当) の webkit は playwright.config の webkit / gate-webkit が流す。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { getArtBlocks } from './helpers/art-editor.js';
+import { getArtBlocks, waitForArtSheetSettled } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, waitForHubFileContainsForTest } from './helpers/gate-hub.js';
 
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -45,12 +45,6 @@ async function insertBook(page) {
     await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'form');
 }
 
-// 引き出しの開く transition が止まるのを待つ
-const waitSheetStill = (page) => expect.poll(() => page.evaluate(() => new Promise((r) => {
-    const s = document.getElementById('art-drawer'); const a = s.getBoundingClientRect();
-    setTimeout(() => { const b = s.getBoundingClientRect(); r(Math.abs(a.top - b.top) < 0.5 && Math.abs(a.left - b.left) < 0.5); }, 150);
-}))).toBe(true);
-
 const books = (page) => getArtBlocks(page).then((bs) => bs.filter((b) => b.type === 'book'));
 const target = (page) => page.locator('#art-blocks .art-block').first();
 
@@ -73,7 +67,7 @@ for (const dev of [
             await expect(blk.locator('.art-book-pick')).toHaveCount(1);
             await expect(blk.locator('.art-fs-actions > .art-fs-add.art-book-pick')).toHaveText('本を選ぶ（本棚・リストから選ぶ）');
             await expect(blk.locator('.pp-empty')).toHaveCount(0);
-            await waitSheetStill(page);
+            await waitForArtSheetSettled(page);
             const first = page.locator('#art-drawer .art-drawer-item').nth(0);
             const a1 = await first.getAttribute('data-asin');
             await first.click();
@@ -90,7 +84,7 @@ for (const dev of [
             await pick.click();
             await expect(side).toHaveClass(/is-open/);
             await expect(page.locator('#art-drawer-add-all')).toBeHidden();
-            await waitSheetStill(page);
+            await waitForArtSheetSettled(page);
             const second = page.locator('#art-drawer .art-drawer-item').nth(1);
             const a2 = await second.getAttribute('data-asin');
             await second.click();
@@ -103,7 +97,7 @@ for (const dev of [
             const hub = await openEditor(page);
             await insertBook(page);
             await expect(page.locator('#art-drawer')).toHaveClass(/is-open/);
-            await waitSheetStill(page);
+            await waitForArtSheetSettled(page);
             await page.locator('#art-drawer .art-drawer-item').first().click();
             await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
             const memo = target(page).locator('.art-block-book-info > .art-fs-memo');
