@@ -39,7 +39,8 @@ export function samplePlugin(id) {
 }
 
 /** ハブの私的データ API の模擬を張り、store に蔵書・プラグインを置く。返り値 { store, writes } */
-export async function installPluginStore(page, { books = PLUGIN_STORE_BOOKS, plugins = {}, files = {} } = {}) {
+export async function installPluginStore(page, { books = PLUGIN_STORE_BOOKS, plugins = {}, files = {}, failGet = null } = {}) {
+    const published = []; // POST /publish の本文 (公開の送信)
     const store = new Map();
     const etags = new Map();
     const writes = [];
@@ -68,6 +69,10 @@ export async function installPluginStore(page, { books = PLUGIN_STORE_BOOKS, plu
 
         if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
         if (rel === 'usage') return json(200, { plan: 'free', usedBytes: 0, quotaBytes: 100 * 1048576 });
+        if (rel === 'publish' && method === 'POST') {
+            published.push(JSON.parse(req.postData() || '{}'));
+            return json(200, { ok: true, siteUrl: 'https://hub.example/public/sid/' });
+        }
         if (rel === 'data/batch' && method === 'POST') {
             for (const e of JSON.parse(req.postData()).entries) {
                 if (e.op === 'delete') del(e.path); else put(e.path, e.content);
@@ -94,13 +99,15 @@ export async function installPluginStore(page, { books = PLUGIN_STORE_BOOKS, plu
             }
             if (method === 'DELETE') { del(path); return route.fulfill({ status: 204, headers: CORS }); }
             if (method === 'GET' || method === 'HEAD') {
+                // failGet(path) が true の path は 500 (読めない) にする＝読めない時の試験用
+                if (failGet && failGet(path, method)) return route.fulfill({ status: 500, headers: CORS, body: 'plugin-store: 読めない' });
                 if (!store.has(path)) return route.fulfill({ status: 404, headers: CORS, body: '' });
                 return route.fulfill({ status: 200, headers: { ...CORS, ETag: etags.get(path), 'content-type': 'text/plain; charset=utf-8' }, body: method === 'HEAD' ? '' : store.get(path) });
             }
         }
         return route.fulfill({ status: 404, headers: CORS, body: '' });
     });
-    return { store, writes };
+    return { store, writes, published };
 }
 
 /** 接続済み (保存先＝ハブ) で起動する。空の保存先の初期化の確認が出たら OK を押す。起動の後半 (プラグインの読込) まで待つ */
@@ -109,7 +116,8 @@ export async function bootWithPluginStore(page, opts = {}) {
     await page.addInitScript((hub) => {
         localStorage.setItem('bookshelf_sync', JSON.stringify({
             method: 'hub',
-            hub: { apiBase: hub, key: 'hk_test', uid: 'u1', email: 'plugin@example.com' }
+            hub: { apiBase: hub, key: 'hk_test', uid: 'u1', email: 'plugin@example.com', plan: 'free', siteId: 'sid', publicBase: 'https://hub.example/public/sid/', username: 'probe809', bookshelfBase: 'https://bookshelf.asayake.org/probe809/' },
+            publish: { target: 'hub' }
         }));
     }, PLUGIN_STORE_HUB);
     await page.goto('index.html');
