@@ -124,7 +124,7 @@
 1. どの案か（推奨＝案B）。
 2. 蔵書のまとめ保存（C1）に掃除（本棚ファイルの削除・長文メモの移動と削除）を同乗させたままでよいか（推奨＝変えない）。
 
-## 4. 直した事（step3・案B）
+## 4. 直した物と確かめ（step3・step4・案B）
 
 ②の決定（2026-11-30 06:26）：案B・使うのは C2 だけ・C1 の掃除の同乗は変えない・流し直しの可否は 3-3 の表のとおり。
 
@@ -147,6 +147,16 @@
 
 赤の確認：直す前に流して 29本中22本が赤（`syncGroups is not a function`）。直した後 `npm test` 1629 passed・0 failed。
 
-### 4-2. 残す事（07 へ・step4）
+### 4-2. 起動の読込から通す E2E（step4）
+
+- `tests/e2e/plugin-seed-one-failure-812.spec.js`（helper `tests/e2e/helpers/plugin-store.js` は変えずに使用）。保存先＝ハブの模擬に標準を置かずに起動し、`plugins/dark-theme/index.js` の HEAD だけ 500（GET は 404＝無い。#809 の unreadableIds の道に入らない形）。
+  - 期待：同じ起動で残り4個が読み込まれる（`loadedPluginIds`）／残り4個の3件ずつは保存先に在り、dark-theme の3件は無い（書き込みの記録にも無い）／console.warn に dark-theme が出る／失敗を外して再読込すると5個とも読み込まれ、補った書き込みは dark-theme の3件だけ。
+  - chromium `--repeat-each=2`：2 passed。
+  - 直す前の `js/plugin-loader.js`（origin/main）に一時的に差し替えて流すと赤（読み込まれた id が期待5→実1 の差・`Expected -6 / Received +1`）。差し替えは戻した（HEAD と差なし）。
+- あわせて流した：`plugin-seed`・`github-standard-plugins`・`standard-plugins-809`・`plugin-contract-809`（chromium）＝21 passed。
+- 版の番号：`js/storage.js`・`js/hub-adapter.js`・`js/plugin-loader.js` の `?v=` を 2026113092 に上げた（origin/main の最大 2026113091 より新しい）。`check:version --range=origin/main..HEAD` は OK。
+- 設計書（vault）：03（BookshelfStorage の表に `syncGroups`・`isGroupRetryable`、ハブの batch に `HubBatchPartialError`、プラグインの節に起動の種の書き方）・08（ADR-188）・07（「イシュー#812 由来」の節）。05 は起動の種の説明（518行目「初回シードで自動配布」）と食い違わないので触っていない。
+
+### 4-3. 残す事（07 の「イシュー#812 由来」に書いた）
 
 - C2 の失敗の見せ方は console.warn だけのまま＝入らなかった標準は利用者が気づかず、次の起動まで欠けたまま（原因の1個が続く間はその1個だけが毎回欠ける）。見せ方は今回変えない（②の決定）。
