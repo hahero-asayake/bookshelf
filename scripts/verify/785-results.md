@@ -88,5 +88,6 @@ webkit は `BACKNAV_WEBKIT=1 npx playwright test --project=webkit` で 27 passed
 - 画像比較：「記事の一覧」の char-768・820 の2件を撮り直し、54 passed。`npm run lint` 12本中0本失敗・`npm test` 1445 passed・check:version OK。
 - 「公開すると og.png が控えの PNG で、ogHash が控えの hash と同じ」の場面を publish-article-editor.spec.js に足した（hub /publish の模擬に届いた og.png と控えを base64 で比べる・chromium 緑）。
 - E2E の `mockRunPublishExport`（helpers/app-misc.js）に任意の `failOn`（n回目の書き出しだけ失敗）を足した。既定の動きは変えていない。
-- #789：webkit の art-list-grid-785「② 絵が出る」は、7本を同時に流す重い時だけ赤になる（絵が出るのを待つ15秒の poll が切れる・単独の --repeat-each=2 は緑）＝揺れ。今は直さない（CI に webkit は無い）。
+- #789：webkit の art-list-grid-785「② 絵が出る」は、7本を同時に流す重い時だけ赤になる（絵が出るのを待つ15秒の poll が切れる・単独の --repeat-each=2 は緑）＝揺れ。今は直さない（CI にも test (webkit) のジョブがあり、gate-webkit で art-list の2本が流れる＝CI で赤を見たら単独で流し直して揺れか分ける）。
+- #789：push 後の CI（run 46272095455）の test (webkit) で、art-list-grid-785 ⑩（390px の4つのボタンの字が切れない）が「絞り込み」の切れで赤になった（手元の webkit は緑）。CI の webkit のジョブに fonts-noto-cjk が入らず CJK の字幅が手元・実機と違った疑い＝ci.yml の webkit のジョブにも audit のジョブと同じ手順で fonts-noto-cjk を入れた。
 - #789：画像比較「記事の一覧」の char-1024・1440・1920 の3枚を、PC の全画面の一覧（39d6440a）に合わせて撮り直した。
