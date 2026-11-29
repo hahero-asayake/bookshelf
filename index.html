@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026112904">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026112905">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -876,6 +876,25 @@
                 <!-- イシュー#442: 「本棚トップの見た目」は一覧から撤去し「公開の設定」モーダルへ統合(ハヘロ指摘①) -->
                 <p id="art-free-notice" class="pp-free-notice" hidden><span class="h-icon" data-icon="info" data-icon-size="13"></span><span class="pp-free-notice-text">無料プランの公開記事は、商品リンクに運営（Asayake）のアフィリエイト ID が付きます（読者の購入価格は変わりません）。自分のタグ・広告なしにするには <strong>Plus</strong> をご利用ください。</span></p>
                 <p id="art-store-notice" class="pp-free-notice pp-store-notice" hidden><span class="h-icon" data-icon="alert-triangle" data-icon-size="13"></span><span id="art-store-notice-text" class="pp-free-notice-text"></span><button id="art-store-notice-btn" class="btn btn-secondary btn-small" type="button" hidden></button></p>
+                <!-- イシュー#779: 一覧の検索・並べ替え・絞り込み (切り替え bookshelf.flag.artListTools)。検索の語と絞り込みは閉じると消え、並び順だけ端末が覚える -->
+                <div id="art-list-tools" class="pp-list-tools" hidden>
+                    <input id="art-list-search" class="art-drawer-search" type="search" placeholder="題・本文・本・本棚・タグで探す" aria-label="記事を探す" autocomplete="off">
+                    <div class="pp-list-tools-row">
+                        <select id="art-list-sort" class="fp-select" aria-label="並び順">
+                            <option value="updated">更新が新しい順</option>
+                            <option value="created">作った日が新しい順</option>
+                            <option value="title">題の順</option>
+                        </select>
+                        <select id="art-list-filter" class="fp-select" aria-label="絞り込み">
+                            <option value="all">すべて</option>
+                            <option value="published">公開中</option>
+                            <option value="unpublished">未公開</option>
+                            <option value="empty">中身が空</option>
+                            <option value="variant">別の版あり</option>
+                        </select>
+                    </div>
+                    <p id="art-list-count" class="pp-list-count" hidden><span id="art-list-count-text"></span><button id="art-list-clear" class="btn btn-secondary btn-small" type="button">条件を消す</button></p>
+                </div>
                 <ul id="art-list" class="pp-list"></ul>
                 <div class="pp-list-foot" id="art-list-foot" hidden><!-- 公開中記事が1件以上あるときだけ表示 -->
                     <button id="art-republish-all" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="refresh-cw" data-icon-size="13"></span>一括更新</button>
@@ -1523,6 +1542,7 @@
     <script defer src="js/book-manager.js?v=2026111631"></script>
     <script defer src="js/bookshelf-manager.js?v=2026112246"></script>
     <script defer src="js/publish-article-merge.js?v=2026112902"></script>
+    <script defer src="js/publish-article-list.js?v=2026112901"></script>
     <script defer src="js/publish-article-store.js?v=2026112903"></script>
     <script defer src="js/vendor/marked.umd.js?v=2026081501"></script>
     <script defer src="js/publish-ogp-image.js?v=2026102401"></script>
@@ -1546,7 +1566,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026112930"></script>
+    <script defer src="js/screens/article-editor.js?v=2026112931"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026112301"></script>

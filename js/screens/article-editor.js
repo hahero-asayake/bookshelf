@@ -34,6 +34,9 @@
 //    js/nav-state.js:201(_artHistHandOver をwrap)。bookshelf.js 内の可視性変化ハンドラ・
 //    URLルート表など。一覧は docs/char/u7-step1-scope.md §4 参照。
 
+// イシュー#779: 一覧の並び順を端末が覚える鍵 (端末の下書き bookshelf_art_draft_* と同じ並び・同期しない)
+const ART_LIST_SORT_KEY = 'bookshelf_art_list_sort';
+
 class _ArticleEditorMethods {
     async _artRunExclusive(id, task) {
         if (!this._artOpInFlight) this._artOpInFlight = new Set();
@@ -160,6 +163,8 @@ class _ArticleEditorMethods {
         // イシュー#279: ×ボタンは閲覧状態からでも押せるため、残っている履歴段を先に畳む
         // (段を残したまま閉じると、次に開いた時や次回の戻る操作で不整合になる・②指示「段を残さない」)。
         this._artMode = 'view';
+        // イシュー#779: 検索の語と絞り込みは一覧を閉じたら消す (次に開いた時に記事が消えたように見せない)。並び順は残す
+        this._artListResetQuery();
         this._overlays().close('publish-pages-modal', { reason: fromHistory ? 'history' : 'button' });
         // × / ESC は台帳が go(-1)・戻る由来 (fromHistory) は台帳が既に外している (旧 _modalHistPop と同じ規則)
         if (fromHistory) return;
@@ -205,7 +210,17 @@ class _ArticleEditorMethods {
         on('publish-pages-close', 'click', () => this.closePublishPagesModal());
         on('art-settings-open', 'click', () => this.openPublishSettingsModal()); // イシュー#442
         on('publish-settings-close', 'click', () => this.closePublishSettingsModal()); // イシュー#442
-        on('art-new', 'click', () => this._artOpenEditor(null));
+        on('art-new', 'click', () => { this._artListResetQuery(); this._artOpenEditor(null); });
+        // イシュー#779: 一覧の検索・並べ替え・絞り込み。描き直すのは ul#art-list の中だけ (検索欄は描き直さない＝
+        // 入力中のカーソルと変換を壊さない。#art-drawer-search と同じく input ごとに絞る)
+        on('art-list-search', 'input', (e) => { this._artListState().query = e.target.value; this._artRenderList(); });
+        on('art-list-sort', 'change', (e) => {
+            this._artListState().sort = e.target.value;
+            try { window.localStorage.setItem(ART_LIST_SORT_KEY, e.target.value); } catch (_) { /* no-op: 覚えられなくても並べ替えは効く */ }
+            this._artRenderList();
+        });
+        on('art-list-filter', 'change', (e) => { this._artListState().filter = e.target.value; this._artRenderList(); });
+        on('art-list-clear', 'click', () => { this._artListResetQuery(); this._artRenderList(); });
         on('art-back', 'click', () => this._artExitEditToList());
         // イシュー#595: タブを閉じる・裏に回る時も保留中の保存を確定する(js/bookshelf.js の記事のリモート flush と重なっても、
         // 予約が無ければ何もしない・送信中は publishArticleStore 側で1本にまとまる)
@@ -513,6 +528,61 @@ class _ArticleEditorMethods {
         return { book: lib || null, excluded };
     }
 
+    // イシュー#779: 一覧の検索・並べ替え・絞り込みの状態。検索の語と絞り込みは一覧を開いている間だけ (閉じる・新規作成・
+    // 複製で消す)。並び順だけ端末が覚える (ART_LIST_SORT_KEY)。記事のデータ (articles.json) には何も足さない
+    _artListState() {
+        if (!this._artListUi) {
+            let sort = 'updated';
+            try {
+                const v = window.localStorage.getItem(ART_LIST_SORT_KEY);
+                if (v && window.PublishArticleList && window.PublishArticleList.SORTS.includes(v)) sort = v;
+            } catch (_) { /* no-op: 既定の並び */ }
+            this._artListUi = { query: '', filter: 'all', sort };
+        }
+        return this._artListUi;
+    }
+
+    _artListResetQuery() {
+        const st = this._artListState();
+        st.query = '';
+        st.filter = 'all';
+        const input = document.getElementById('art-list-search'); if (input) input.value = '';
+        const sel = document.getElementById('art-list-filter'); if (sel) sel.value = 'all';
+    }
+
+    // 一覧に出す記事 (切り替え artListTools が切なら保存の順のまま)。検索の行の件数と絞り込みの数もここで描く
+    _artApplyListTools(allArticles, notConnected) {
+        const L = window.PublishArticleList;
+        if (!this._artListToolsOn() || !L || notConnected || !allArticles.length) return allArticles;
+        const st = this._artListState();
+        const ctx = {
+            bookOf: (asin) => {
+                const s = this._artBookState(asin);
+                return s.excluded || !s.book ? null : { title: s.book.title || '', author: s.book.authors || '' };
+            },
+            shelfNameOf: (id) => { const sh = this.bookshelfManager && this.bookshelfManager.getById(id); return (sh && sh.name) || ''; },
+            emptyTitle: '無題の記事',
+        };
+        const res = L.apply(allArticles, st, ctx);
+        const tools = document.getElementById('art-list-tools');
+        if (tools) tools.hidden = false;
+        const sortSel = document.getElementById('art-list-sort'); if (sortSel && sortSel.value !== st.sort) sortSel.value = st.sort;
+        const filterSel = document.getElementById('art-list-filter');
+        if (filterSel) {
+            for (const opt of filterSel.options) {
+                const base = opt.dataset.label || (opt.dataset.label = opt.textContent);
+                opt.textContent = `${base}（${res.counts[opt.value] || 0}）`;
+            }
+            if (filterSel.value !== st.filter) filterSel.value = st.filter;
+        }
+        const narrowed = !!L.terms(st.query).length || st.filter !== 'all';
+        const count = document.getElementById('art-list-count');
+        if (count) count.hidden = !narrowed || !res.rows.length;
+        const countText = document.getElementById('art-list-count-text');
+        if (countText) countText.textContent = `${res.total}件中 ${res.rows.length}件`;
+        return res.rows;
+    }
+
     // 除外中の本に付ける印 (ブロック・全画面・引き出しで同じ文言)
     _artExcludedMark() {
         return '<span class="art-item-excluded">除外中・公開されません</span>';
@@ -553,6 +623,9 @@ class _ArticleEditorMethods {
         const notConnected = !this._isSyncReady();
         const newBtn = document.getElementById('art-new');
         if (newBtn) newBtn.disabled = notConnected;
+        // イシュー#779: 検索の行は、つながっていて読めた記事が1件以上ある時だけ出す (未接続・読込の失敗では出さない)
+        const tools = document.getElementById('art-list-tools');
+        if (tools) tools.hidden = true;
 
         // 保存先には接続しているが articles.json の読込自体に失敗した (通信/認証/権限エラー)。
         // 「0件」と取り違えないよう、空一覧ではなくエラー行に差し替える。
@@ -573,9 +646,10 @@ class _ArticleEditorMethods {
             return;
         }
 
-        const articles = this.publishArticleStore.articles();
+        const allArticles = this.publishArticleStore.articles();
         const foot = document.getElementById('art-list-foot');
-        if (foot) foot.hidden = !articles.some(a => a.published);
+        if (foot) foot.hidden = !allArticles.some(a => a.published);
+        const articles = this._artApplyListTools(allArticles, notConnected);
         // 自分のハブ本棚トップ (イシュー#345 C案)。共有ハブ公開中のときだけ存在する＝記事ごとではなく
         // サイト単位で1つ (_artPublicBase() は target=hub なら publicId を含まないユーザートップ URL)。
         // 自前公開 (github) はハブに存在しないため出さない。ボタン列には入れず、URL表示の下に新しい行
@@ -589,8 +663,12 @@ class _ArticleEditorMethods {
             siteThemeBlock.hidden = !isHubTarget;
             if (isHubTarget) this._artRenderSiteThemeBlock();
         }
-        if (!articles.length) {
+        if (!allArticles.length) {
             ul.innerHTML = '<li class="pp-empty">まだ公開記事がありません。「新規作成」から作ってください。</li>';
+        } else if (!articles.length) {
+            ul.innerHTML = '<li class="pp-empty pp-empty-filtered">条件に合う記事がありません。<button class="btn btn-secondary btn-small" data-act="clear-cond" type="button">条件を消す</button></li>';
+            const clr = ul.querySelector('[data-act="clear-cond"]');
+            if (clr) clr.addEventListener('click', () => { this._artListResetQuery(); this._artRenderList(); });
         } else {
             ul.innerHTML = articles.map(a => {
                 const pub = !!a.published;
@@ -3156,6 +3234,12 @@ class _ArticleEditorMethods {
         return this._artFlagOn('artSix', ART_SIX_DEFAULT);
     }
 
+    // イシュー#779 artListTools: 一覧の検索・並べ替え・絞り込み。'0' = 前の形 (検索の行を出さない・保存の順のまま)
+    _artListToolsOn() {
+        const ART_LIST_TOOLS_DEFAULT = true;
+        return this._artFlagOn('artListTools', ART_LIST_TOOLS_DEFAULT);
+    }
+
     // ② artBookBlock: #767 (本ブロックの選ぶ・替えるボタン・引き出しの自動開閉) と本ブロックの短文メモ (#758)
     _artBookBlockOn() {
         const ART_BOOK_BLOCK_DEFAULT = true;
@@ -4202,6 +4286,8 @@ class _ArticleEditorMethods {
     async _artDuplicate(id) {
         try {
             await this.publishArticleStore.duplicate(id);
+            // イシュー#779: 作った複製が条件に合わず見えなくならないよう、検索の語と絞り込みを消す
+            this._artListResetQuery();
         } catch (e) {
             toast('複製できませんでした。保存先への接続を確認してください。', { type: 'error' });
             console.error('記事の複製に失敗:', e);
