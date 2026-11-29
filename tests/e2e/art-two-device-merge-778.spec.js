@@ -301,6 +301,11 @@ for (const kind of ['github']) {
         await expect.poll(b.saved, { timeout: 15000 }).toContain('一段落目（この端末A）');
         const copy = b.savedJSON().articles.find((a) => a.mergeNote && a.mergeNote.role === 'copy');
         expect(copy.blocks[0].markdown).toContain('三段落目（別B）');
+        // 端末の下書き（移る前のエディタの文＝相手の段落を知らない形）が残っていて、保存先より新しい時刻を持つ場面に揃える
+        // （揃えないと、届いた後に下書きが消えるか時刻の前後で揺れる）。時刻で決める復元ならここで相手の段落が消える
+        const key = 'bookshelf_art_draft_' + copy.id;
+        await expect.poll(() => page.evaluate((k) => !!localStorage.getItem(k), key), { timeout: 15000 }).toBe(true);
+        await page.evaluate((k) => { const d = JSON.parse(localStorage.getItem(k)); d.updatedAt = Date.now() + 3600_000; delete d.newUnsent; localStorage.setItem(k, JSON.stringify(d)); }, key);
         await reloadAndExpect(page, copy.id, ['一段落目（この端末A）', '三段落目（別B）']);
     });
 }

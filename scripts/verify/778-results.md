@@ -23,7 +23,7 @@
 
 ③は「開いている記事の題（上部バーの入力欄・本文の見出し）が別の版の題」も確かめる。
 
-chromium は --repeat-each=3・3 workers で 36 passed、webkit（BACKNAV_WEBKIT=1）は 12 passed（a8022f77 の後）。
+chromium は --repeat-each=3・3 workers で 36 passed、webkit（BACKNAV_WEBKIT=1）は 12 passed。下書きの base の場面は、下書きが保存先より新しい時刻を持つ形に揃えてあり、復元の3方向の合わせを外すと chromium で 3/3 赤・入れると 3/3 緑（赤→緑を確認）。
 
 ## 切り替え
 
