@@ -85,4 +85,5 @@ webkit は `BACKNAV_WEBKIT=1 npx playwright test --project=webkit` で 27 passed
 - 帯に［公開］［公開の取消］を足した。store の書き込みと公開の道（`_artPublishArticle`・`_runPublishExport`・`_artExportOrRollback`）は変えていない（`_artUnpublish` に既定で今と同じ動きの引数 `confirmed`・`quiet` を足しただけ）＝全件比較は流し直していない。
 - 390px の［並び順］［絞り込み］の字の切れ（≤480px で字・アイコン・間を詰めた・高さは変えない）と、0件の文（格子の時は「新規」）を直した。
 - 画像比較：「記事の一覧」の char-768・820 の2件を撮り直し、54 passed。`npm run lint` 12本中0本失敗・`npm test` 1445 passed・check:version OK。
+- 「公開すると og.png が控えの PNG で、ogHash が控えの hash と同じ」の場面を publish-article-editor.spec.js に足した（hub /publish の模擬に届いた og.png と控えを base64 で比べる・chromium 緑）。
 - E2E の `mockRunPublishExport`（helpers/app-misc.js）に任意の `failOn`（n回目の書き出しだけ失敗）を足した。既定の動きは変えていない。

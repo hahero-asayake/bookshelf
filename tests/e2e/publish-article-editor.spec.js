@@ -958,6 +958,39 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await expect.poll(async () => (await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id)).ogHash).toBeTruthy();
     });
 
+    test('公開すると og.png は端末の絵の控え (PublishOgpCache) の PNG と同じ中身で、記事の ogHash は控えの hash と同じ (イシュー#785)', async ({ page }) => {
+        const { errors, hubCaptured } = await bootAppForPublish(page);
+        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+        await page.click('#art-new');
+        await page.fill('#art-title', '控えの絵を使う記事');
+        await addBlock(page, 'text', 'first');
+        await fillTextBlock(page, '本文。');
+        await flushArtSaveAndRemote(page);
+        await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 });
+        await publishViaPanel(page);
+        await expect(page.locator('.cfm-box')).toBeVisible();
+        await page.click('.cfm-ok');
+        await expect.poll(() => hubCaptured.files).not.toBeNull();
+        const og = hubCaptured.files.find(f => f.path.endsWith('/og.png'));
+        expect(og).toBeTruthy();
+        const id = await getArtEditingId(page);
+        await expect.poll(async () => (await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id)).ogHash).toBeTruthy();
+        // 保存先 (hub /publish の模擬) に届いた og.png と、端末の控えの PNG を base64 で比べる
+        const c = await page.evaluate(async (id) => {
+            const v = await window.PublishOgpCache.shared().get(id);
+            if (!v) return null;
+            const buf = v.png instanceof Blob ? await v.png.arrayBuffer() : v.png;
+            const bytes = new Uint8Array(buf);
+            let bin = '';
+            for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+            return { hash: v.hash, b64: btoa(bin), ogHash: window.bookshelf.publishArticleStore.get(id).ogHash };
+        }, id);
+        expect(c).not.toBeNull();
+        expect(og.content).toBe(c.b64);
+        expect(c.ogHash).toBe(c.hash);
+        expect(errors).toEqual([]);
+    });
+
     test('モバイル相当 (390x844) の環境でも og.png を生成でき、1200x630 の PNG になる (S5・端末依存のフォント/Canvas)', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const { hubCaptured } = await bootAppForPublish(page);

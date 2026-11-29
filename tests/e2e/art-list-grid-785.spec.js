@@ -1,6 +1,6 @@
 // イシュー#785: 公開の記事一覧の格子のカード (切り替え bookshelf.flag.artListTools) と、各記事の OGP と同じ絵 (PublishOgpCache)。
 // iPhone 13 の画面。保存先は adapter の readJSON/writeJSON を手元の入れ物に差し替える (art-list-tools-779 と同じ作り)。
-// まだ書いていない場面: 公開すると og.png が控えの PNG で ogHash が同じ値 (step6 の頭で足す)。
+// 公開すると og.png が控えの PNG で ogHash が同じ値、の場面は publish-article-editor.spec.js (公開の経路の模擬がある所) に置いた (step7)。
 import { test, expect } from './helpers/test-base.js';
 import { devices } from '@playwright/test';
 import { mockSyncReady } from './helpers/sync.js';
