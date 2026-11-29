@@ -4790,6 +4790,11 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-list-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; min-width: 0; padding: 0.4rem 0.3rem;
     border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--fg); font-size: 0.85rem; cursor: pointer; }
 .pp-list-btn-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* イシュー#785 step7: 狭い幅では4等分の幅に収まらず「更…」「絞り…」と切れた＝高さは変えず、字・アイコン・間を少し詰める */
+@media (max-width: 480px) {
+    .pp-list-btn { gap: 0.15rem; padding-left: 0.15rem; padding-right: 0.15rem; font-size: 0.78rem; }
+    .pp-list-btn .h-icon svg { width: 14px; height: 14px; }
+}
 .pp-list-btn.is-active { border-color: var(--accent); background: var(--accent-bg); color: var(--accent-text); font-weight: 700; }
 .pp-list-meta { display: flex; justify-content: space-between; gap: 0.5rem; margin: 0; font-size: 0.8rem; color: var(--fg2); }
 .pp-list-meta [hidden] { display: none; }

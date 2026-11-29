@@ -1052,7 +1052,8 @@ class _ArticleEditorMethods {
             if (isHubTarget) this._artRenderSiteThemeBlock();
         }
         if (!allArticles.length) {
-            ul.innerHTML = '<li class="pp-empty">まだ公開記事がありません。「新規作成」から作ってください。</li>';
+            // ボタンの文言に合わせる (格子の時は見出しの［＋新規］・イシュー#785 step7)
+            ul.innerHTML = `<li class="pp-empty">まだ公開記事がありません。「${this._artListToolsOn() ? '新規' : '新規作成'}」から作ってください。</li>`;
         } else if (!articles.length) {
             ul.innerHTML = '<li class="pp-empty pp-empty-filtered">条件に合う記事がありません。<button class="btn btn-secondary btn-small" data-act="clear-cond" type="button">条件を消す</button></li>';
             const clr = ul.querySelector('[data-act="clear-cond"]');

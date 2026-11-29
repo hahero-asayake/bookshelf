@@ -302,6 +302,13 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         expect(Math.abs(r.card.r - r.search.r)).toBeLessThan(1);
         for (const k of ['sort', 'filter', 'slot']) expect(Math.abs(r[k].w - r.tag.w)).toBeLessThan(1); // 4等分 (［選ぶ］の列は step6)
         expect(r.sw).toBeLessThanOrEqual(390);
+        // 4つのボタンの字が切れない (step7)：字の箱が中身の幅を持ち、ボタンの中に収まる
+        const cut = await page.evaluate(() => Array.from(document.querySelectorAll('.pp-list-btn')).map((btn) => {
+            const l = btn.querySelector('.pp-list-btn-label'); const lb = l.getBoundingClientRect(); const bb = btn.getBoundingClientRect();
+            return { t: l.textContent, cut: l.scrollWidth > l.clientWidth + 0.5 || lb.left < bb.left - 0.5 || lb.right > bb.right + 0.5 };
+        }));
+        expect(cut.filter((c) => c.cut)).toEqual([]);
+        expect(cut.map((c) => c.t)).toEqual(['タグ', '更新順', '絞り込み', '選ぶ']);
         await page.locator('#art-list-sort-btn').click();
         const p = await page.locator('#art-list-sheet .art-add-sheet-panel').boundingBox();
         expect(p.x).toBeGreaterThanOrEqual(0);
