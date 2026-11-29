@@ -48,3 +48,27 @@ export async function closeArtRowMenu(page) {
     const menu = page.locator('#art-row-menu');
     if (await menu.isVisible()) { await page.keyboard.press('Escape'); await expect(menu).toBeHidden(); }
 }
+
+// イシュー#785 step5: 並び順・絞り込みは下から出る画面 #art-list-sheet で選ぶ (選ぶとすぐ効く・［完了］で閉じる)
+export async function pickArtListOption(page, kind, value) {
+    const sheet = page.locator('#art-list-sheet');
+    if (!(await sheet.isVisible())) {
+        await page.locator(kind === 'sort' ? '#art-list-sort-btn' : '#art-list-filter-btn').click();
+        await expect(sheet).toBeVisible();
+    }
+    await sheet.locator(`.art-ls-item[data-${kind}="${value}"]`).click();
+    await expect(sheet.locator(`.art-ls-item[data-${kind}="${value}"]`)).toHaveAttribute('aria-checked', 'true');
+    await sheet.locator('#art-list-sheet-done').click();
+    await expect(sheet).toBeHidden();
+}
+
+// 今選ばれている並び順・絞り込みの値 (画面の印から読む＝閉じていても DOM にある)
+export async function artListOptionValue(page, kind) {
+    return page.locator(`#art-list-sheet .art-ls-item[data-${kind}][aria-checked="true"]`).getAttribute(`data-${kind}`);
+}
+
+// 絞り込みの各行の「名前（件数）」(③ の件数を見る)
+export async function artListFilterTexts(page) {
+    return page.locator('#art-list-sheet .art-ls-item[data-filter]').evaluateAll(els =>
+        els.map(el => `${el.querySelector('.art-ls-name').textContent}（${el.querySelector('.art-ls-n').textContent}）`));
+}

@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026112909">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026112910">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -885,23 +885,38 @@
                 <!-- イシュー#779: 一覧の検索・並べ替え・絞り込み (切り替え bookshelf.flag.artListTools)。検索の語と絞り込みは閉じると消え、並び順だけ端末が覚える -->
                 <div id="art-list-tools" class="pp-list-tools" hidden>
                     <input id="art-list-search" class="art-drawer-search" type="search" placeholder="題・本文・本・本棚・タグで探す" aria-label="記事を探す" autocomplete="off">
-                    <div class="pp-list-tools-row">
-                        <select id="art-list-sort" class="fp-select" aria-label="並び順">
-                            <option value="updated">更新が新しい順</option>
-                            <option value="created">作った日が新しい順</option>
-                            <option value="title">題の順</option>
-                        </select>
-                        <select id="art-list-filter" class="fp-select" aria-label="絞り込み">
-                            <option value="all">すべて</option>
-                            <option value="published">公開中</option>
-                            <option value="unpublished">未公開</option>
-                            <option value="empty">中身が空</option>
-                            <option value="variant">別の版あり</option>
-                        </select>
+                    <!-- イシュー#785 step5: 検索の下は4等分のボタン (［選ぶ］の列は step6 で入る＝列の幅は今から4等分)。並び順と絞り込みは同じ下から出る画面 #art-list-sheet -->
+                    <div class="pp-list-tools-row pp-list-btns">
+                        <button id="art-list-tag" class="pp-list-btn" type="button" aria-pressed="false"><span class="h-icon" data-icon="tag" data-icon-size="16"></span><span class="pp-list-btn-label">タグ</span></button>
+                        <button id="art-list-sort-btn" class="pp-list-btn" type="button" aria-haspopup="dialog" aria-controls="art-list-sheet"><span class="h-icon" data-icon="arrow-up-down" data-icon-size="16"></span><span class="pp-list-btn-label" id="art-list-sort-label">更新順</span></button>
+                        <button id="art-list-filter-btn" class="pp-list-btn" type="button" aria-haspopup="dialog" aria-controls="art-list-sheet"><span class="h-icon" data-icon="filter" data-icon-size="16"></span><span class="pp-list-btn-label">絞り込み</span></button>
+                        <span class="pp-list-btn-slot" aria-hidden="true"></span>
                     </div>
+                    <p id="art-list-meta" class="pp-list-meta"><span id="art-list-meta-count"></span><span id="art-list-meta-sort"></span></p>
                     <p id="art-list-count" class="pp-list-count" hidden><span id="art-list-count-text"></span><button id="art-list-clear" class="btn btn-secondary btn-small" type="button">条件を消す</button></p>
                 </div>
                 <ul id="art-list" class="pp-list"></ul>
+                <!-- イシュー#785 step5: 並び順と絞り込みの下から出る画面 (見た目のシート #art-look-sheet と同じ型・Surface の art-list-sheet)。選ぶとすぐ効く・［完了］で閉じる -->
+                <div id="art-list-sheet" class="art-add-sheet art-list-sheet" role="dialog" aria-modal="true" aria-label="並び順と絞り込み" hidden>
+                    <div class="art-add-sheet-backdrop" data-close></div>
+                    <div class="art-add-sheet-panel">
+                        <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">並び順と絞り込み</span><button type="button" id="art-list-sheet-done" class="btn btn-primary btn-small" data-close>完了</button></div>
+                        <div class="art-ls-sec">並び順</div>
+                        <div class="art-ls-group" role="radiogroup" aria-label="並び順">
+                            <button type="button" class="art-ls-item" role="radio" data-sort="updated" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">更新が新しい順</span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-sort="created" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">作った日が新しい順</span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-sort="title" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">題の順</span></button>
+                        </div>
+                        <div class="art-ls-sec">絞り込み</div>
+                        <div class="art-ls-group" role="radiogroup" aria-label="絞り込み">
+                            <button type="button" class="art-ls-item" role="radio" data-filter="all" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">すべて</span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="published" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">公開中</span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="unpublished" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">未公開</span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="empty" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">中身が空</span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="variant" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">別の版あり</span><span class="art-ls-n"></span></button>
+                        </div>
+                    </div>
+                </div>
                 <!-- イシュー#779: 一覧の行の ⋯ (複製・公開の取消・削除)。中身は記事を開いた時の ⋯ と同じ関数を呼ぶ。1つを使い回し、押した行のボタンに付けて出す -->
                 <div id="art-row-menu" class="art-more-menu" role="menu" hidden>
                     <!-- イシュー#785: 格子のカードでは公開 (公開｜変更を公開｜再公開・data-act は前の行のボタンと同じ publish/republish) と公開ページを開く (公開中で URL がある時だけ) もここ -->
@@ -1528,7 +1543,7 @@
     <!-- イシュー#505: 画面の切り替わる幅(スマホ/PC)の境目を1か所で定義する部品。
          dashboard.js・bookshelf.jsが使うため、両方より前に読む。 -->
     <script defer src="js/ui/viewport.js?v=2026110301"></script>
-    <script defer src="js/icons.js?v=2026111324"></script>
+    <script defer src="js/icons.js?v=2026112901"></script>
     <script defer src="js/overlay-manager.js?v=2026112201"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
     <script defer src="js/ui/surface.js?v=2026110400"></script>
@@ -1572,7 +1587,7 @@
     <script defer src="js/dashboard.js?v=2026112246"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026111886"></script>
-    <script defer src="js/bookshelf.js?v=2026112303"></script>
+    <script defer src="js/bookshelf.js?v=2026112901"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1582,7 +1597,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026112935"></script>
+    <script defer src="js/screens/article-editor.js?v=2026112936"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026112301"></script>

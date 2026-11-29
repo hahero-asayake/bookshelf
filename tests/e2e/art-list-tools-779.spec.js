@@ -5,6 +5,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { devices } from '@playwright/test';
 import { mockSyncReady } from './helpers/sync.js';
+import { pickArtListOption, artListOptionValue, artListFilterTexts } from './helpers/art-list.js';
 import { mockRunPublishExport } from './helpers/app-misc.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -107,9 +108,9 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         const byTitle = arts.map((a) => a.title).sort((x, y) => coll.compare(x, y));
         await boot(page);
         await expect.poll(() => titles(page)).toEqual(byUpdated);
-        await page.selectOption('#art-list-sort', 'created');
+        await pickArtListOption(page, 'sort', 'created');
         await expect.poll(() => titles(page)).toEqual(byCreated);
-        await page.selectOption('#art-list-sort', 'title');
+        await pickArtListOption(page, 'sort', 'title');
         await expect.poll(() => titles(page)).toEqual(byTitle);
         await page.reload();
         await expect.poll(() => page.evaluate(() => !!(window.bookshelf && window.bookshelf.userData))).toBe(true);
@@ -122,16 +123,16 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         }, [arts, ARTICLES_PATH]);
         await mockSyncReady(page, true);
         await openList(page);
-        await expect(page.locator('#art-list-sort')).toHaveValue('title');
+        await expect.poll(() => artListOptionValue(page, 'sort')).toBe('title');
         await expect.poll(() => titles(page)).toEqual(byTitle);
     });
 
     test('③ 絞り込みごとの件数。「別の版あり」は #778 の印の付いた記事だけ', async ({ page }) => {
         await boot(page);
         await expect(rows(page)).toHaveCount(60);
-        const optText = () => page.locator('#art-list-filter option').allTextContents();
+        const optText = () => artListFilterTexts(page);
         await expect.poll(optText).toEqual(['すべて（60）', '公開中（12）', '未公開（48）', '中身が空（2）', '別の版あり（2）']);
-        const expectFilter = async (v, n) => { await page.selectOption('#art-list-filter', v); await expect(rows(page)).toHaveCount(n); };
+        const expectFilter = async (v, n) => { await pickArtListOption(page, 'filter', v); await expect(rows(page)).toHaveCount(n); };
         await expectFilter('published', 12);
         await expectFilter('unpublished', 48);
         await expectFilter('empty', 2);
@@ -143,30 +144,30 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
 
     test('④ 検索の語と絞り込みは、記事を開いて戻ると保ち、一覧を閉じて開くと消える', async ({ page }) => {
         await boot(page);
-        await page.selectOption('#art-list-filter', 'unpublished');
+        await pickArtListOption(page, 'filter', 'unpublished');
         await search(page, '雨の日', ['雨の日の読書']);
         await rowOf(page, '雨の日の読書').locator('[data-act=edit]').click();
         await expect(page.locator('#art-back')).toBeVisible();
         await page.click('#art-back');
         await expect.poll(() => titles(page)).toEqual(['雨の日の読書']);
         await expect(page.locator('#art-list-search')).toHaveValue('雨の日');
-        await expect(page.locator('#art-list-filter')).toHaveValue('unpublished');
+        await expect.poll(() => artListOptionValue(page, 'filter')).toBe('unpublished');
         await page.click('#publish-pages-close');
         await expect(page.locator('#publish-pages-modal')).toBeHidden();
         await openList(page);
         await expect(page.locator('#art-list-search')).toHaveValue('');
-        await expect(page.locator('#art-list-filter')).toHaveValue('all');
+        await expect.poll(() => artListOptionValue(page, 'filter')).toBe('all');
         await expect(rows(page)).toHaveCount(60);
     });
 
     test('⑤ 新規作成・複製の後は条件が消え、複製した記事が見える', async ({ page }) => {
         await boot(page);
-        await page.selectOption('#art-list-filter', 'published');
+        await pickArtListOption(page, 'filter', 'published');
         await search(page, '記事05', ['記事05']);
         await rowOf(page, '記事05').locator('[data-act=more]').click();
         await page.locator('#art-row-menu [data-row-act=dup]').click();
         await expect(page.locator('#art-list-search')).toHaveValue('');
-        await expect(page.locator('#art-list-filter')).toHaveValue('all');
+        await expect.poll(() => artListOptionValue(page, 'filter')).toBe('all');
         await expect(rows(page)).toHaveCount(61);
         await expect(page.locator('#art-list .pp-row-title', { hasText: '記事05' })).toHaveCount(2);
         // 新規作成も条件を消す

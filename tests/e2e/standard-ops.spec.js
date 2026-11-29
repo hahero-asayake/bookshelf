@@ -147,6 +147,25 @@ test('ESC/枠外クリック: 見た目シートは自分だけ閉じ、エデ�
     expect(errors).toEqual([]);
 });
 
+test('ESC/枠外クリック: 一覧の並び順と絞り込みの画面は自分だけ閉じ、一覧は残る (イシュー#785)', async ({ page }) => {
+    const errors = await bootApp(page);
+    await openEditorInEditMode(page);
+    // 記事が1件ある一覧へ戻る (検索の行は記事が1件以上ある時だけ出る)
+    await page.click('#art-back');
+    if (!(await page.locator('#art-list-tools').isVisible())) await page.click('#art-back');
+    await page.click('#art-list-sort-btn');
+    await expect(page.locator('#art-list-sheet')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#art-list-sheet')).toBeHidden();
+    await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
+    await page.click('#art-list-filter-btn');
+    await expect(page.locator('#art-list-sheet')).toBeVisible();
+    await page.locator('#art-list-sheet .art-add-sheet-backdrop').click({ position: { x: 5, y: 5 } });
+    await expect(page.locator('#art-list-sheet')).toBeHidden();
+    await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
+    expect(errors).toEqual([]);
+});
+
 test('ESC/枠外クリック: 表ボタンの行と列の欄は自分だけ閉じ、文章の全画面は残る (イシュー#770・#759-6)', async ({ page }) => {
     const errors = await bootApp(page);
     await openEditorInEditMode(page);

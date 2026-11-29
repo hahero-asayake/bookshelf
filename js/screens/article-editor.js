@@ -167,6 +167,7 @@ class _ArticleEditorMethods {
         this._artMode = 'view';
         // イシュー#779: 検索の語と絞り込みは一覧を閉じたら消す (次に開いた時に記事が消えたように見せない)。並び順は残す
         this._artListResetQuery();
+        this._artCloseListSheet(); // イシュー#785 step5: 並び順と絞り込みの画面も一緒に閉じる
         // イシュー#785: 一覧の絵の URL を外す (次に開いた時は控えから出す)
         this._artOgpRelease();
         this._overlays().close('publish-pages-modal', { reason: fromHistory ? 'history' : 'button' });
@@ -218,12 +219,37 @@ class _ArticleEditorMethods {
         // イシュー#779: 一覧の検索・並べ替え・絞り込み。描き直すのは ul#art-list の中だけ (検索欄は描き直さない＝
         // 入力中のカーソルと変換を壊さない。#art-drawer-search と同じく input ごとに絞る)
         on('art-list-search', 'input', (e) => { this._artListState().query = e.target.value; this._artRenderList(); });
-        on('art-list-sort', 'change', (e) => {
-            this._artListState().sort = e.target.value;
-            try { window.localStorage.setItem(ART_LIST_SORT_KEY, e.target.value); } catch (_) { /* no-op: 覚えられなくても並べ替えは効く */ }
+        // イシュー#785 step5: 検索の下の4つのボタン。［タグ］は段の表示の切り替え、［並び順］［絞り込み］は同じ下から出る画面
+        on('art-list-tag', 'click', () => {
+            const st = this._artListState();
+            st.byTag = !st.byTag;
+            if (!st.byTag) st.tag = '';
             this._artRenderList();
         });
-        on('art-list-filter', 'change', (e) => { this._artListState().filter = e.target.value; this._artRenderList(); });
+        on('art-list-sort-btn', 'click', () => this._artOpenListSheet());
+        on('art-list-filter-btn', 'click', () => this._artOpenListSheet());
+        const listSheet = document.getElementById('art-list-sheet');
+        if (listSheet) listSheet.addEventListener('click', (e) => {
+            const it = e.target.closest('.art-ls-item');
+            if (it) {
+                const st = this._artListState();
+                if (it.dataset.sort) {
+                    st.sort = it.dataset.sort;
+                    try { window.localStorage.setItem(ART_LIST_SORT_KEY, st.sort); } catch (_) { /* no-op: 覚えられなくても並べ替えは効く */ }
+                } else if (it.dataset.filter) st.filter = it.dataset.filter;
+                this._artRenderList(); // 選ぶとすぐ一覧に効く (画面は開いたまま＝［完了］で閉じる)
+                return;
+            }
+            if (e.target.closest('[data-close]')) this._artCloseListSheet();
+        });
+        // 画面が開いている時の Esc は画面だけを閉じる (一覧は閉じない)
+        window.Surface.onEsc(document, (e) => {
+            const sh = document.getElementById('art-list-sheet');
+            if (!sh || sh.hidden) return;
+            this._artCloseListSheet();
+            e.stopImmediatePropagation();
+            e.preventDefault();
+        }, true);
         on('art-list-clear', 'click', () => { this._artListResetQuery(); this._artRenderList(); });
         // イシュー#779: 行の ⋯。項目は記事を開いた時の ⋯ と同じ関数を呼ぶ (確認の文・取り下げ・下書きの後始末を二重に書かない)。
         // Esc と枠外はメニューだけを閉じる (一覧は閉じない)。履歴の段は積まない (戻るは今どおり一覧を閉じ、メニューも一緒に閉じる)
@@ -640,7 +666,8 @@ class _ArticleEditorMethods {
                 const v = window.localStorage.getItem(ART_LIST_SORT_KEY);
                 if (v && window.PublishArticleList && window.PublishArticleList.SORTS.includes(v)) sort = v;
             } catch (_) { /* no-op: 既定の並び */ }
-            this._artListUi = { query: '', filter: 'all', sort };
+            // byTag (［タグ］の段の表示) と tag (段の頭で選んだタグ) は検索の語と同じ寿命 (イシュー#785 step5・端末に覚えない)
+            this._artListUi = { query: '', filter: 'all', sort, byTag: false, tag: '' };
         }
         return this._artListUi;
     }
@@ -649,8 +676,41 @@ class _ArticleEditorMethods {
         const st = this._artListState();
         st.query = '';
         st.filter = 'all';
+        st.byTag = false;
+        st.tag = '';
         const input = document.getElementById('art-list-search'); if (input) input.value = '';
-        const sel = document.getElementById('art-list-filter'); if (sel) sel.value = 'all';
+    }
+
+    // ===== イシュー#785 step5: 並び順と絞り込みの下から出る画面 (見た目のシート _artOpenLookSheet と同じ型・Surface を通す) =====
+    _artOpenListSheet() {
+        const sheet = document.getElementById('art-list-sheet');
+        if (!sheet || !sheet.hidden) return;
+        this._artCloseRowMenu();
+        this._artSyncListSheet();
+        sheet.hidden = false;
+        this._surface().open('art-list-sheet', { close: (o) => this._artCloseListSheet(o) });
+    }
+
+    _artCloseListSheet({ fromHistory = false } = {}) {
+        const sheet = document.getElementById('art-list-sheet');
+        if (!sheet || sheet.hidden) return;
+        sheet.hidden = true;
+        this._surface().close('art-list-sheet', { fromHistory });
+    }
+
+    // 画面の印と件数を今の状態に合わせる (一覧を描くたびに呼ぶ)
+    _artSyncListSheet(counts) {
+        const sheet = document.getElementById('art-list-sheet');
+        if (!sheet) return;
+        const st = this._artListState();
+        if (counts) this._artListCounts = counts;
+        const c = this._artListCounts || {};
+        sheet.querySelectorAll('.art-ls-item').forEach(it => {
+            const on = it.dataset.sort ? it.dataset.sort === st.sort : it.dataset.filter === st.filter;
+            it.setAttribute('aria-checked', on ? 'true' : 'false');
+            const n = it.querySelector('.art-ls-n');
+            if (n) n.textContent = String(c[it.dataset.filter] || 0);
+        });
     }
 
     // 一覧に出す記事 (切り替え artListTools が切なら保存の順のまま)。検索の行の件数と絞り込みの数もここで描く
@@ -669,20 +729,24 @@ class _ArticleEditorMethods {
         const res = L.apply(allArticles, st, ctx);
         const tools = document.getElementById('art-list-tools');
         if (tools) tools.hidden = false;
-        const sortSel = document.getElementById('art-list-sort'); if (sortSel && sortSel.value !== st.sort) sortSel.value = st.sort;
-        const filterSel = document.getElementById('art-list-filter');
-        if (filterSel) {
-            for (const opt of filterSel.options) {
-                const base = opt.dataset.label || (opt.dataset.label = opt.textContent);
-                opt.textContent = `${base}（${res.counts[opt.value] || 0}）`;
-            }
-            if (filterSel.value !== st.filter) filterSel.value = st.filter;
-        }
-        const narrowed = !!L.terms(st.query).length || st.filter !== 'all';
+        this._artSyncListSheet(res.counts);
+        const SORT_SHORT = { updated: '更新順', created: '作成順', title: '題の順' };
+        const SORT_LONG = { updated: '更新が新しい順', created: '作った日が新しい順', title: '題の順' };
+        const sortLabel = document.getElementById('art-list-sort-label');
+        if (sortLabel) sortLabel.textContent = SORT_SHORT[st.sort] || SORT_SHORT.updated;
+        const fBtn = document.getElementById('art-list-filter-btn');
+        if (fBtn) fBtn.classList.toggle('is-active', st.filter !== 'all'); // 絞っている間は強調
+        const tBtn = document.getElementById('art-list-tag');
+        if (tBtn) { tBtn.setAttribute('aria-pressed', st.byTag ? 'true' : 'false'); tBtn.classList.toggle('is-active', !!st.byTag); }
+        const narrowed = !!L.terms(st.query).length || st.filter !== 'all' || !!st.tag;
         const count = document.getElementById('art-list-count');
         if (count) count.hidden = !narrowed || !res.rows.length;
         const countText = document.getElementById('art-list-count-text');
         if (countText) countText.textContent = `${res.total}件中 ${res.rows.length}件`;
+        const metaCount = document.getElementById('art-list-meta-count');
+        if (metaCount) { metaCount.textContent = `${res.rows.length}件`; metaCount.hidden = narrowed; }
+        const metaSort = document.getElementById('art-list-meta-sort');
+        if (metaSort) metaSort.textContent = SORT_LONG[st.sort] || SORT_LONG.updated;
         return res.rows;
     }
 
@@ -872,7 +936,12 @@ class _ArticleEditorMethods {
         const esc = BookshelfEscape.escapeHtml;
         ul.classList.add('pp-grid');
         const urls = this._artOgpUrls();
-        ul.innerHTML = articles.map(a => {
+        const st = this._artListState();
+        const L = window.PublishArticleList;
+        // イシュー#785 step5: ［タグ］が on の間は段で描く (段の頭＋その段のカード)。1つのタグに絞っている時は頭に「すべてのタグ」へ戻る操作
+        const groups = st.byTag && L && typeof L.groupByTag === 'function' && !st.tag ? L.groupByTag(articles) : null;
+        const head = (g) => `<li class="pp-tag-head" data-tag-key="${esc(g.key)}"><button class="pp-tag-head-btn" type="button" data-tag="${esc(g.label)}"${g.key ? '' : ' disabled'}><span class="h-icon" data-icon="tag" data-icon-size="14"></span><span class="pp-tag-name">${esc(g.key ? g.label : 'タグなし')}</span><span class="pp-tag-n">${g.rows.length}件</span>${g.key ? '<span class="h-icon" data-icon="chevron-right" data-icon-size="14"></span>' : ''}</button></li>`;
+        const card = (a) => {
             const pub = !!a.published;
             const stale = pub && (a.updatedAt || 0) > (a.lastBuiltAt || 0);
             const badge = pub
@@ -894,7 +963,15 @@ class _ArticleEditorMethods {
                 <button class="btn btn-secondary btn-small pp-row-more" data-act="more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="art-row-menu" title="その他の操作" aria-label="その他の操作"><span class="h-icon" data-icon="more-horizontal" data-icon-size="14"></span></button>
               </div>
             </li>`;
-        }).join('');
+        };
+        if (groups) ul.innerHTML = groups.map(g => head(g) + g.rows.map(card).join('')).join('');
+        else if (st.byTag && st.tag) ul.innerHTML = `<li class="pp-tag-head pp-tag-head-on"><button class="pp-tag-head-btn" type="button" data-tag-all><span class="h-icon" data-icon="chevron-left" data-icon-size="14"></span><span class="pp-tag-name">すべてのタグ</span></button><span class="pp-tag-cur"><span class="h-icon" data-icon="tag" data-icon-size="14"></span>${esc(st.tag)}<span class="pp-tag-n">${articles.length}件</span></span></li>` + articles.map(card).join('');
+        else ul.innerHTML = articles.map(card).join('');
+        ul.querySelectorAll('.pp-tag-head-btn').forEach(b => b.addEventListener('click', () => {
+            st.tag = b.hasAttribute('data-tag-all') ? '' : (b.dataset.tag || '');
+            this._artRenderList();
+        }));
+        // 同じ記事が2つの段に出る＝付け先は押されたカードの中から取る (data-id で探さない)
         ul.querySelectorAll('.pp-row').forEach(row => {
             const id = row.dataset.id;
             const bind = (act, fn) => { const b = row.querySelector(`[data-act=${act}]`); if (b) b.addEventListener('click', fn); };
@@ -976,8 +1053,9 @@ class _ArticleEditorMethods {
     }
 
     _artOgpApply(id, r) {
-        const row = Array.from(document.querySelectorAll('#art-list .pp-card')).find(li => li.dataset.id === id);
-        if (!r || !r.ok) { if (row) row.classList.add('pp-card-no-img'); return; }
+        // イシュー#785 step5: ［タグ］の段では同じ記事のカードが2枚以上ある＝全部に付ける
+        const rows = Array.from(document.querySelectorAll('#art-list .pp-card')).filter(li => li.dataset.id === id);
+        if (!r || !r.ok) { rows.forEach(row => row.classList.add('pp-card-no-img')); return; }
         const urls = this._artOgpUrls();
         let v = urls.get(id);
         if (!v || v.hash !== r.hash) {
@@ -986,11 +1064,12 @@ class _ArticleEditorMethods {
             v = { hash: r.hash, url: URL.createObjectURL(blob) };
             urls.set(id, v);
         }
-        if (!row) return;
-        const img = row.querySelector('.pp-card-img');
-        if (img) { img.src = v.url; img.hidden = false; }
-        row.classList.add('pp-card-has-img');
-        row.classList.remove('pp-card-no-img');
+        for (const row of rows) {
+            const img = row.querySelector('.pp-card-img');
+            if (img) { img.src = v.url; img.hidden = false; }
+            row.classList.add('pp-card-has-img');
+            row.classList.remove('pp-card-no-img');
+        }
     }
 
     // 一覧を閉じる時：見張りを止め、URL を全部外す
