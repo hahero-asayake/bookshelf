@@ -208,6 +208,11 @@ class GitHubAdapter extends StorageAdapter {
         const cached = this._versionCache.read(fullPath, remoteSha);
         // 木の一覧を待つ間に同じファイルの書き込みが始まった・終わった時は、一覧の sha は古いかもしれない＝取り直す (イシュー#771 H2)
         if (cached !== undefined && !StorageAdapter.readIsFresh(this._writeGens, path, wgen)) return undefined;
+        // 控えは前にしか進まない (イシュー#776 A1)。一覧の sha が控えと食い違う・結果待ちの送信がある時は、
+        // 端末の写しで控えを巻き戻さず、保存先から読み直す (呼び出し側の _readFresh)
+        if (cached !== undefined && !StorageAdapter.cacheReadKeepsCtl({
+            ctl: this._shaCache.get(path), listed: remoteSha, pending: this._pendingWrites.get(path)
+        })) return undefined;
         if (cached !== undefined) {
             this._shaCache.set(path, remoteSha);
             this._lastKnownContent.set(path, cached);
@@ -217,6 +222,21 @@ class GitHubAdapter extends StorageAdapter {
 
     _rememberShaCache(path, sha, text) {
         this._versionCache.remember(this._fullPath(path), sha, text);
+    }
+
+    // 自分の書き込みが届いた＝保存先の今はこの版 (イシュー#776 A1)。端末の写しと、木の一覧の控え (この一覧が
+    // 知っているファイルだけ) も同じ版へ進める。進めないと、次の読みが起動した時の一覧と写しから古い中身を返す
+    _noteDelivered(path, sha, text) {
+        if (!sha || !StorageAdapter.saveQueueOn()) return;
+        const full = this._fullPath(path);
+        if (this._remoteShaMap && Object.prototype.hasOwnProperty.call(this._remoteShaMap, full)) this._remoteShaMap[full] = sha;
+        this._rememberShaCache(path, sha, text);
+    }
+
+    // 409 になった＝木の一覧の控えのこのファイルは古い (イシュー#776 A1)。次の読みは保存先から取り直す
+    _dropListed(path) {
+        if (!StorageAdapter.saveQueueOn() || !this._remoteShaMap) return;
+        delete this._remoteShaMap[this._fullPath(path)];
     }
 
     async readJSON(path) {
@@ -674,6 +694,7 @@ class GitHubAdapter extends StorageAdapter {
             const newSha = await this._putContent(path, text, { sha });
             if (newSha) this._shaCache.set(path, newSha);
             this._lastKnownContent.set(path, text);
+            this._noteDelivered(path, newSha, text);
             StorageAdapter.clearPending(this._pendingWrites, path); // 保存先の今＝text と分かった＝前の結果待ちは要らない
         } catch (e) {
             if (!(e instanceof GitHubConflictError)) throw e;
@@ -694,6 +715,7 @@ class GitHubAdapter extends StorageAdapter {
         console.warn(`[GitHubAdapter] 409 on ${path}: sha を破棄して最新状態を取り直します`);
         this._notifyWriteStatus(path, 'retrying');
         this._shaCache.delete(path);
+        this._dropListed(path);
         const knownContent = this._lastKnownContent.get(path);
         try {
             const retrySha = await StorageAdapter.recoverFromConflict({
@@ -721,6 +743,7 @@ class GitHubAdapter extends StorageAdapter {
             });
             if (retrySha) this._shaCache.set(path, retrySha);
             this._lastKnownContent.set(path, text);
+            this._noteDelivered(path, retrySha, text);
             StorageAdapter.clearPending(this._pendingWrites, path);
             console.warn(`[GitHubAdapter] 409 on ${path}: リトライで回復しました`);
             this._notifyWriteStatus(path, 'recovered');

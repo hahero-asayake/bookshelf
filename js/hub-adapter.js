@@ -150,6 +150,11 @@ class HubStorageAdapter extends StorageAdapter {
         const cached = this._versionCache.read(path, remoteEtag);
         // 一覧を待つ間に同じファイルの書き込みが始まった・終わった時は、一覧の版は古いかもしれない＝ミス扱いで取り直す (イシュー#771 H2)
         if (cached !== undefined && !StorageAdapter.readIsFresh(this._writeGens, path, wgen)) return undefined;
+        // 控えは前にしか進まない (イシュー#776 A1・github-adapter.js の _tryReadFromShaCache と同じ)。3秒以内に取った一覧の版が
+        // 控えと食い違う・結果待ちの送信がある時は、端末の写しで控えを巻き戻さず、保存先から読み直す
+        if (cached !== undefined && !StorageAdapter.cacheReadKeepsCtl({
+            ctl: this._etagCache.get(path), listed: remoteEtag, pending: this._pendingWrites.get(path)
+        })) return undefined;
         if (cached !== undefined) {
             if (remoteEtag) this._etagCache.set(path, remoteEtag);
             this._lastKnownContent.set(path, cached);
@@ -549,6 +554,8 @@ class HubStorageAdapter extends StorageAdapter {
     async _recoverFromConflictAndRetry(path, text) {
         console.warn(`[HubStorageAdapter] 412 on ${path}: etag を破棄して最新状態を取り直します`);
         this._etagCache.delete(path);
+        // 412 になった＝一覧の控えも古い (イシュー#776 A1)。次の読みは一覧から取り直す
+        if (StorageAdapter.saveQueueOn()) this.forgetRemoteListing();
         const knownContent = this._lastKnownContent.get(path);
         try {
             await StorageAdapter.recoverFromConflict({

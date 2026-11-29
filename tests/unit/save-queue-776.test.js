@@ -1,0 +1,198 @@
+// イシュー#776 A1: 照合の控えは前にしか進まない（1台だけで書いていても出る「他の場所で更新されています」の芯）。
+// 2026-11-24 06:12 の流れ＝起動の読み → 記事を保存 → 入口を開き直す読み（起動した時の木の一覧と端末の写しから古い中身が返り、
+// 控えまで巻き戻る）→ 次の保存が 409 → 誤った「他の場所で更新」。アダプタの公開の口（readJSON / writeJSON）だけを通す。
+// 切り替え bookshelf.flag.saveQueue='0' で前の形（＝この誤検出が出る）。
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+await import('../../js/storage-adapter.js');
+await import('../../js/github-adapter.js');
+await import('../../js/hub-adapter.js');
+await import('../../js/storage.js');
+const { GitHubAdapter, GitHubRemoteChangedError, HubStorageAdapter, HubRemoteChangedError } = globalThis;
+
+const ART = 'private/publish/articles.json';
+const doc = (...titles) => ({ articles: titles.map((t, i) => ({ id: `a${i}`, title: t })) });
+const text = (d) => JSON.stringify(d, null, 2);
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
+const b64 = (t) => Buffer.from(t, 'utf-8').toString('base64');
+const unb64 = (t) => Buffer.from(t, 'base64').toString('utf-8');
+// GitHub の blob の sha は中身で決まる（同じ中身＝同じ sha）
+const shaOf = (t) => 's' + [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16);
+
+// 木の一覧（ref→commit→tree）と contents API を持つ GitHub の模擬。PUT は sha を照合して 409。
+// dropNextPutResponse: 次の PUT は保存先に入れてから応答だけ消す（iPhone が裏で止まる相当）
+function fakeGitHub(initial) {
+    const files = new Map(Object.entries(initial));
+    const log = [];
+    const st = { dropNextPutResponse: false, treeFetches: 0 };
+    globalThis.fetch = vi.fn(async (url, init = {}) => {
+        const method = (init.method || 'GET').toUpperCase();
+        if (url.includes('/git/refs/heads/')) return json({ object: { sha: 'c1' } });
+        if (url.includes('/git/commits/')) return json({ tree: { sha: 't1' } });
+        if (url.includes('/git/trees/')) {
+            st.treeFetches++;
+            return json({ tree: [...files].map(([p, t]) => ({ type: 'blob', path: p, sha: shaOf(t) })) });
+        }
+        const p = decodeURIComponent(url.split('/contents/')[1].split('?')[0]);
+        const cur = files.get(p);
+        if (method === 'GET') {
+            log.push(`GET ${cur === undefined ? 404 : shaOf(cur)}`);
+            return cur === undefined ? json({ message: 'Not Found' }, 404) : json({ type: 'file', sha: shaOf(cur), content: b64(cur) });
+        }
+        if (method === 'PUT') {
+            const body = JSON.parse(init.body);
+            if (cur !== undefined && body.sha !== shaOf(cur)) { log.push('PUT 409'); return json({ message: 'sha does not match' }, 409); }
+            const next = unb64(body.content);
+            files.set(p, next);
+            log.push(`PUT 200 ${shaOf(next)}`);
+            if (st.dropNextPutResponse) { st.dropNextPutResponse = false; throw new TypeError('Load failed'); }
+            return json({ content: { sha: shaOf(next) } });
+        }
+        throw new Error(`no route ${method} ${url}`);
+    });
+    return { files, log, st };
+}
+
+describe('#776 A1 GitHub 控えは前にしか進まない', () => {
+    let adapter;
+    beforeEach(() => {
+        try { localStorage.clear(); } catch (_) { /* noop */ }
+        adapter = new GitHubAdapter({ owner: 'o', repo: 'r', token: 't' });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    // 06:12 の流れ（注入なし・1台）: 起動の読み → 保存 → 入口の読み直し → 保存
+    const flow = async () => {
+        const gh = fakeGitHub({ [ART]: text(doc('前日')) });
+        adapter.forgetRemoteListing();                       // 起動の loadAll の入口
+        expect(await adapter.readJSON(ART)).toEqual(doc('前日'));
+        await adapter.writeJSON(ART, doc('前日', 'ドロヘドロ'));   // 本から書いた記事を保存
+        const reread = await adapter.readJSON(ART);           // 本棚の入口を開く＝読み直し（loadAll は挟まない）
+        return { gh, reread };
+    };
+
+    it('保存の後の読み直しが自分の版を返し、次の保存が 409 にならない', async () => {
+        const { gh, reread } = await flow();
+        expect(reread).toEqual(doc('前日', 'ドロヘドロ'));
+        await adapter.writeJSON(ART, doc('前日', 'ドロヘドロ', '漫画'));
+        expect(gh.log.filter((l) => l === 'PUT 409')).toEqual([]);
+        expect(JSON.parse(gh.files.get(ART))).toEqual(doc('前日', 'ドロヘドロ', '漫画'));
+        expect(gh.st.treeFetches).toBe(1);                    // 一覧を取り直さずに済んでいる（控えを進めただけ）
+        expect(gh.log.filter((l) => l.startsWith('GET')).length).toBe(1); // 読み直しは端末の写し（自分の版）で返る＝余計な GET なし
+    });
+
+    it("切り替え bookshelf.flag.saveQueue='0' では前の形（古い中身が返り、次の保存が誤った「他の場所で更新」）", async () => {
+        localStorage.setItem('bookshelf.flag.saveQueue', '0');
+        const { reread } = await flow();
+        expect(reread).toEqual(doc('前日'));                  // 起動した時の中身へ戻る
+        await expect(adapter.writeJSON(ART, doc('前日', '漫画'))).rejects.toBeInstanceOf(GitHubRemoteChangedError);
+    });
+
+    it('応答が消えた保存の後の読み直しは保存先から取り直す（古い写しを返さない・次の保存は 409 なし）', async () => {
+        const gh = fakeGitHub({ [ART]: text(doc('前日')) });
+        adapter.forgetRemoteListing();
+        await adapter.readJSON(ART);
+        gh.st.dropNextPutResponse = true;
+        await expect(adapter.writeJSON(ART, doc('前日', 'B'))).rejects.toThrow('Load failed');
+        expect(await adapter.readJSON(ART)).toEqual(doc('前日', 'B')); // 保存先には入っていた＝自分の版
+        await adapter.writeJSON(ART, doc('前日', 'B', 'C'));
+        expect(gh.log.filter((l) => l === 'PUT 409')).toEqual([]);
+        expect(JSON.parse(gh.files.get(ART))).toEqual(doc('前日', 'B', 'C'));
+    });
+
+    it('本当に他の端末が書いた時は今までどおり止まり、その後の読み直しは最新を返して次の保存が通る', async () => {
+        const gh = fakeGitHub({ [ART]: text(doc('前日')) });
+        adapter.forgetRemoteListing();
+        await adapter.readJSON(ART);
+        gh.files.set(ART, text(doc('前日', '他の端末')));        // 他の端末が書いた
+        await expect(adapter.writeJSON(ART, doc('前日', 'この端末'))).rejects.toBeInstanceOf(GitHubRemoteChangedError);
+        expect(await adapter.readJSON(ART)).toEqual(doc('前日', '他の端末')); // 古い一覧の写しではなく最新
+        await adapter.writeJSON(ART, doc('前日', '他の端末', 'この端末'));
+        expect(JSON.parse(gh.files.get(ART))).toEqual(doc('前日', '他の端末', 'この端末'));
+        expect(gh.log.filter((l) => l === 'PUT 409').length).toBe(1);
+    });
+});
+
+// 中身と ETag を持つハブの模擬（一覧つき）。PUT は If-Match を照合して 412
+function fakeHub(initial) {
+    const files = new Map();
+    let seq = 0;
+    const log = [];
+    const st = { dropNextPutResponse: false };
+    const put = (p, body) => { files.set(p, { body, etag: `"v${++seq}"` }); };
+    for (const [p, b] of Object.entries(initial)) put(p, b);
+    const res = (body, status = 200, headers = {}) => new Response(body, { status, headers });
+    globalThis.fetch = vi.fn(async (url, init = {}) => {
+        const u = new URL(url);
+        const method = (init.method || 'GET').toUpperCase();
+        const p = decodeURIComponent(u.pathname.replace(/^\/data\//, ''));
+        if (method === 'GET' && u.searchParams.get('list')) {
+            const prefix = `${p}/`;
+            const entries = [...files].filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/'))
+                .map(([k, f]) => ({ name: k.slice(prefix.length), etag: f.etag, size: f.body.length }));
+            return res(JSON.stringify({ files: entries.map((e) => e.name), dirs: [], entries, truncated: false }));
+        }
+        const f = files.get(p);
+        if (method === 'HEAD') return f ? res(null, 200, { ETag: f.etag }) : res(null, 404);
+        if (method === 'GET') { log.push(`GET ${f ? f.etag : 404}`); return f ? res(f.body, 200, { ETag: f.etag }) : res('', 404); }
+        if (method === 'PUT') {
+            const im = init.headers && init.headers['If-Match'];
+            if (f && im && im !== f.etag) { log.push('PUT 412'); return res('conflict', 412); }
+            put(p, init.body);
+            log.push(`PUT 200 ${files.get(p).etag}`);
+            if (st.dropNextPutResponse) { st.dropNextPutResponse = false; throw new TypeError('Load failed'); }
+            return res(null, 200, { ETag: files.get(p).etag });
+        }
+        throw new Error(`no route ${method} ${p}`);
+    });
+    return { files, log, st };
+}
+
+// ハブの一覧（ETag の表）が持つのは private/ 直下と private/bookshelves/ だけ＝記事のファイル（private/publish/）は
+// いつも保存先から読む。同じ守りが効くのは一覧に載るファイルなので、private/ 直下のファイルで確かめる
+describe('#776 A1 ハブ 控えは前にしか進まない（一覧の控えが3秒以内の古いもの）', () => {
+    const ART = 'private/memo-776.json';
+    let adapter;
+    beforeEach(() => {
+        try { localStorage.clear(); } catch (_) { /* noop */ }
+        adapter = new HubStorageAdapter({ apiBase: 'https://api.asayake.test', getKey: () => 'hk_deadbeef' });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    // 読む（一覧を取る）→ 書く（writeText＝端末の写しは古いまま）→ 3秒以内に読み直す → 書く
+    const flow = async () => {
+        const hub = fakeHub({ [ART]: 'A0' });
+        expect(await adapter.readText(ART)).toBe('A0');
+        await adapter.writeText(ART, 'A1');
+        const reread = await adapter.readText(ART);
+        return { hub, reread };
+    };
+
+    it('保存の後すぐの読み直しが自分の版を返し、次の保存が 412 にならない', async () => {
+        const { hub, reread } = await flow();
+        expect(reread).toBe('A1');
+        await adapter.writeText(ART, 'A2');
+        expect(hub.log.filter((l) => l === 'PUT 412')).toEqual([]);
+        expect(hub.files.get(ART).body).toBe('A2');
+    });
+
+    it("切り替え bookshelf.flag.saveQueue='0' では前の形（古い中身が返り、次の保存が誤った「他の場所で更新」）", async () => {
+        localStorage.setItem('bookshelf.flag.saveQueue', '0');
+        const { reread } = await flow();
+        expect(reread).toBe('A0');
+        await expect(adapter.writeText(ART, 'A2')).rejects.toBeInstanceOf(HubRemoteChangedError);
+    });
+
+    it('応答が消えた保存の後の読み直しは保存先から取り直す（次の保存は 412 なし）', async () => {
+        const hub = fakeHub({ [ART]: 'A0' });
+        await adapter.readText(ART);
+        hub.st.dropNextPutResponse = true;
+        await expect(adapter.writeText(ART, 'A1')).rejects.toThrow('Load failed');
+        expect(await adapter.readText(ART)).toBe('A1');
+        await adapter.writeText(ART, 'A2');
+        expect(hub.log.filter((l) => l === 'PUT 412')).toEqual([]);
+        expect(hub.files.get(ART).body).toBe('A2');
+    });
+});

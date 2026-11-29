@@ -279,6 +279,36 @@ class StorageAdapter {
     }
 
     /**
+     * 切り替え bookshelf.flag.saveQueue (イシュー#776・記事の保存の仕組みの直し)。既定 on。'0' でその端末だけ前の形。
+     * 全員を前の形へ戻す時は SAVE_QUEUE_DEFAULT を false にする (読む所はここ1か所)。
+     */
+    static saveQueueOn() {
+        const SAVE_QUEUE_DEFAULT = true;
+        try {
+            const v = globalThis.localStorage ? globalThis.localStorage.getItem('bookshelf.flag.saveQueue') : null;
+            if (v === '0') return false;
+            if (v === '1') return true;
+        } catch (_) { /* no-op: ストレージ不可時は既定 */ }
+        return SAVE_QUEUE_DEFAULT;
+    }
+
+    /**
+     * 照合の控えは前にしか進まない (イシュー#776 A1)。端末の写し (VersionCache) で読みを返してよいかを決める。
+     * 控え (書き込みの照合の版) を動かしてよいのは、通信で確かめた版だけ＝自分の送信の成功と、保存先からの読み。
+     * 一覧の版 (起動の時の木・3秒以内の ETag 表) は古いことがある。次のどちらかなら端末の写しを使わず、保存先から読み直す:
+     *   - 一覧の版が控えと食い違う (自分がその後に書いた・他の端末が書いた、のどちらか＝一覧か控えが古い)
+     *   - 結果待ちの送信がある (応答が消えただけで、保存先には入ったかもしれない)
+     * 前の形 (切り替え '0') は常に true＝一覧の版と端末の写しで控えを上書きする (1台でも次の保存が 409/412 になる・#776 の芯)。
+     * @param {{ctl:(string|undefined), listed:(string|undefined), pending:(string[]|undefined)}} a
+     */
+    static cacheReadKeepsCtl({ ctl, listed, pending }) {
+        if (!StorageAdapter.saveQueueOn()) return true;
+        if (Array.isArray(pending) && pending.length) return false;
+        if (ctl === undefined) return true;
+        return VersionCache._stripWeak(ctl) === VersionCache._stripWeak(listed);
+    }
+
+    /**
      * 「結果待ち」の送信 (イシュー#771)。このタブがファイルへ送ったが、応答を受け取れなかった中身 (ファイルごと最大3件)。
      * iPhone が裏に回って止まる・10秒の中断・通信の失敗では、保存先には入ったのに応答だけが消えることがある。
      * 送る前に notePending で記録し、応答を受けたら (成功も 4xx/5xx も) clearPending で消す＝通信の失敗の時だけ残る。
