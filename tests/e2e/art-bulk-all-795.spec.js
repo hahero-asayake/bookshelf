@@ -346,7 +346,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await boot(page, { articles: sampleArticles(8) });
         await sel(page).click();
         await pick(page, ['a01', 'a05']);
-        await expect(page.locator('#art-bulk-note')).toHaveText('削除は未公開の記事に、公開の取消は公開中の記事に効きます。');
+        await expect(page.locator('#art-bulk-note')).toHaveText('削除は未公開、取消は公開中の記事に効きます。');
         const box = (s) => page.locator(s).evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; });
         const btns = ['#art-bulk-tag', '#art-bulk-publish', '#art-bulk-unpublish', '#art-bulk-delete'];
         const vis = [];

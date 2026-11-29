@@ -257,7 +257,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await pick(page, ['a01']);
         await expect(bulkCount(page)).toHaveText('2本を選択中');
         await expect(note).toBeVisible();
-        await expect(note).toContainText('公開の取消は公開中の記事に効きます');
+        await expect(note).toContainText('取消は公開中の記事に効きます');
         await pick(page, ['a01']);
         await expect(note).toBeHidden();
         await cardOf(page, 'a05').locator('.pp-card-art').click();
