@@ -251,9 +251,18 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(page.locator('#art-bulk-delete')).toBeDisabled();
         await expect(page.locator('#art-bulk-publish')).toBeDisabled();
         await expect(page.locator('#art-bulk-unpublish')).toBeEnabled();
+        // イシュー#789: 説明の1行は未公開と公開中が混ざった時だけ出す (公開中だけ→出さない／混ざる→出す／片方を外す→出さない)
+        const note = page.locator('#art-bulk-note');
+        await expect(note).toBeHidden();
+        await pick(page, ['a01']);
+        await expect(bulkCount(page)).toHaveText('2本を選択中');
+        await expect(note).toBeVisible();
+        await expect(note).toContainText('公開の取消は公開中の記事に効きます');
+        await pick(page, ['a01']);
+        await expect(note).toBeHidden();
         await cardOf(page, 'a05').locator('.pp-card-art').click();
         await expect(bulkCount(page)).toHaveText('0本を選択中');
-        await expect(page.locator('#art-bulk-note')).toContainText('公開の取消は公開中の記事に効きます');
+        await expect(note).toBeHidden();
         // 絵を押すと選ぶ／外す (記事は開かない)
         await pick(page, ['a01', 'a02', 'a07']);
         await expect(bulkCount(page)).toHaveText('3本を選択中');
@@ -437,6 +446,43 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
             while (el && el !== document.body) { const oy = getComputedStyle(el).overflowY; if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) { el.scrollTop = el.scrollHeight; } el = el.parentElement; }
         });
         await expect.poll(async () => { const last = await page.locator('#art-list .pp-card').last().evaluate((el) => el.getBoundingClientRect().bottom); const b = await box('#art-bulk-bar'); return last <= b.t + 0.5; }).toBe(true);
+    });
+
+    // イシュー#789: px の絶対値は書かず、同じ実行の中の (a)(b)(c) を比べる (#748)
+    test('⑦i 390px：ふだんの帯は2行・混ざった時だけ説明の1行が増える', async ({ page }) => {
+        await boot(page, { articles: few() });
+        await page.click('#art-list-select');
+        const note = page.locator('#art-bulk-note');
+        const box = (sel) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; });
+        const btns = ['#art-bulk-publish', '#art-bulk-unpublish', '#art-bulk-delete', '#art-bulk-cancel'];
+        // (a) 未公開だけ＝説明なし・4つのボタンは1段・件数はボタンより上
+        await pick(page, ['a01']);
+        await expect(bulkCount(page)).toHaveText('1本を選択中');
+        await expect(note).toBeHidden();
+        const tops = [];
+        for (const id of btns) tops.push((await box(id)).t);
+        for (const t of tops) expect(Math.abs(t - tops[0])).toBeLessThanOrEqual(0.5);
+        const btnTop = Math.min(...tops);
+        // 件数はボタンと重ならない (ボタンの上の行か、同じ行の左)。どちらになるかは字の幅で決まる＝webkit は上の行・chromium は同じ行 (#789 step1 の実測)
+        const cnt = await box('#art-bulk-count');
+        expect(cnt.b <= btnTop + 0.5 || cnt.r <= (await box(btns[0])).l + 0.5).toBe(true);
+        const barA = await box('#art-bulk-bar');
+        // (b) 公開中を足して混ざる＝説明が出て、ボタンの下に1行ぶん増える。横には溢れない
+        await cardOf(page, 'a05').locator('.pp-card-art').click();
+        await expect(bulkCount(page)).toHaveText('2本を選択中');
+        await expect(note).toBeVisible();
+        const n = await box('#art-bulk-note');
+        let btnBottom = 0;
+        for (const id of btns) btnBottom = Math.max(btnBottom, (await box(id)).b);
+        expect(n.t).toBeGreaterThanOrEqual(btnBottom - 0.5);
+        const barB = await box('#art-bulk-bar');
+        expect(barB.h).toBeGreaterThanOrEqual(barA.h + n.h - 0.5);
+        const ov = await page.locator('#art-bulk-bar').evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+        expect(ov.sw).toBeLessThanOrEqual(ov.cw);
+        // (c) 公開中を外す＝(a) の高さへ戻る
+        await cardOf(page, 'a05').locator('.pp-card-art').click();
+        await expect(note).toBeHidden();
+        await expect.poll(async () => Math.abs((await box('#art-bulk-bar')).h - barA.h)).toBeLessThanOrEqual(0.5);
     });
 
     test('⑧ 切り替え 0 は前の形 (検索の行なし・保存の順・行の ⋯ なし)', async ({ page }) => {

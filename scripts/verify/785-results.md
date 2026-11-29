@@ -15,6 +15,7 @@
 | ［タグ］の段（`PublishArticleList.groupByTag`）・段の頭で「そのタグだけ」 | article-editor.js |
 | 並び順と絞り込みの下から出る画面 `#art-list-sheet`（Surface `art-list-sheet`） | index.html・article-editor.js |
 | 選んでまとめて操作（`#art-list-select`・帯 `#art-bulk-bar`・Surface `art-bulk-bar`）：［公開］［公開の取消］［削除］。公開と削除は未公開の記事に、公開の取消は公開中の記事に効く（混ざった選択ではできる物だけ・確認の文に「そのまま」の件数）。公開・取消は1件の道（`_artPublishArticle`・`_artUnpublish`）を1件ずつ通し、途中で失敗したらそこで止めて「N件中M件」と出す | 同上 |
+| #789：説明の1行（`#art-bulk-note`）は未公開と公開中が混ざって選ばれた時だけ出す（ふだんの帯は2行） | index.html・article-editor.js `_artSyncBulkUi` |
 | `store.removeMany(ids)`（書き込み1回・失敗で手元を戻す・合わせで残った物は kept） | js/publish-article-store.js |
 
 ## 切り替え（2つ）と戻し方

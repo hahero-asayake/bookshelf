@@ -825,6 +825,9 @@ class _ArticleEditorMethods {
         set('art-bulk-delete', !nUnpub || b.busy);
         set('art-bulk-publish', !nUnpub || b.busy);
         set('art-bulk-unpublish', !nPub || b.busy);
+        // イシュー#789: 説明の1行は、未公開と公開中が混ざって選ばれた時だけ出す (ふだんの帯は2行)
+        const note = document.getElementById('art-bulk-note');
+        if (note) note.hidden = !(nUnpub > 0 && nPub > 0);
     }
 
     // 確認の文の題の並び (先頭5件・ほか N件)
