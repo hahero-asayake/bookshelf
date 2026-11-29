@@ -4833,7 +4833,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
     .pp-bulk-bar .bulk-count { font-size: 0.8rem; }
     .pp-bulk-bar .bulk-actions { flex-wrap: nowrap; gap: 0.3rem; }
     .pp-bulk-bar .bulk-actions .btn { padding: 0.3rem 0.5rem; font-size: 0.78rem; white-space: nowrap; }
-    .pp-bulk-bar .bulk-actions .btn:not(#art-bulk-cancel) .h-icon { display: none; }
+    .pp-bulk-bar .bulk-actions .btn:not(#art-bulk-exit) .h-icon { display: none; }
     .pp-bulk-bar .pp-bulk-lbl { display: none; }
 }
 /* 並び順と絞り込みの下から出る画面 (見た目のシートと同じ .art-add-sheet の型)。行は左に印・名前・右に件数 */

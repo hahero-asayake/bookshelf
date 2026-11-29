@@ -11,9 +11,13 @@ function collect(arg) {
     for (const el of base.querySelectorAll('button, [role="button"], a.btn, input[type="button"], input[type="submit"]')) {
         if (!H.visible(el) || el.closest('[aria-hidden="true"]')) continue;
         // 名前は、aria-label、中の文字、title の順で最初にあるもの
-        const name = H.text(el.getAttribute('aria-label'))
+        let name = H.text(el.getAttribute('aria-label'))
             || H.text(el.tagName === 'INPUT' ? el.value : el.textContent)
             || H.text(el.getAttribute('title'));
+        // 名前が中の文字 (記事の題など、ボタンごとに違う中身) を含む時は「{中の文字}」に置き換えてから比べる (イシュー#791)。
+        // 「<題> を開く」が題の数だけ揺れに数えられないようにする。名前が中の文字そのものの時は置き換えない
+        const inner = el.tagName === 'INPUT' ? '' : H.text(el.textContent);
+        if (name && inner && name !== inner && name.includes(inner)) name = name.split(inner).join('{中の文字}');
         const id = el.id || '';
         const classes = [...el.classList];
         // 操作キーは、上から順に最初に当たったもの

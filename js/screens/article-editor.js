@@ -229,7 +229,7 @@ class _ArticleEditorMethods {
         });
         // イシュー#785 step6: ［選ぶ］と下の帯 (まとめて消す)。Esc・戻る・［やめる］は選ぶ状態だけをやめる (一覧は閉じない)
         on('art-list-select', 'click', () => { if (this._artBulkState().on) this._artExitBulk(); else this._artEnterBulk(); });
-        on('art-bulk-cancel', 'click', () => this._artExitBulk());
+        on('art-bulk-exit', 'click', () => this._artExitBulk());
         on('art-bulk-delete', 'click', () => this._artBulkDelete());
         on('art-bulk-publish', 'click', () => this._artBulkPublish());
         on('art-bulk-unpublish', 'click', () => this._artBulkUnpublish());

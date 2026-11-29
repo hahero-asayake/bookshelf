@@ -11,5 +11,6 @@
   { "kind": "clip", "selector": ".book-memo", "reason": "本のカードの短文メモ。全部の画面で同じ形の省略 (行数の制限・.book-memo)" },
   { "kind": "clip", "selector": ".widget-title", "reason": "ホームのウィジェットの題。編集の時に1行で省略する (.dashboard-grid.is-edit-mode .widget-title)" },
   { "kind": "clip", "selector": ".widget-book-cell-title", "reason": "ホームのウィジェットに並ぶ本の題。全部のウィジェットで同じ形の省略 (行数の制限・.widget-book-cell-title)" },
-  { "kind": "clip", "selector": ".widget-today-pick-title", "reason": "ホームの「今日の1冊」の本の題。ウィジェットの本の題と同じ形の省略 (行数の制限・.widget-today-pick-title)" }
+  { "kind": "clip", "selector": ".widget-today-pick-title", "reason": "ホームの「今日の1冊」の本の題。ウィジェットの本の題と同じ形の省略 (行数の制限・.widget-today-pick-title)" },
+  { "kind": "clip", "selector": ".pp-card.pp-card-has-img .pp-row-title", "reason": "公開の記事一覧の格子のカードの題 (イシュー#785)。絵が出たカードでは題を読み上げ専用に隠す (1px・clip:rect)＝意図した表示 (css/bookshelf.css の .pp-card.pp-card-has-img .pp-row-title)。絵が無い間は枠に題を出す (イシュー#791 で監査に入った)" }
 ]

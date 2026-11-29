@@ -291,7 +291,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(page.locator('#publish-pages-modal')).toBeVisible();
         // ［やめる］
         await sel.click();
-        await page.click('#art-bulk-cancel');
+        await page.click('#art-bulk-exit');
         await expect(page.locator('#art-bulk-bar')).toBeHidden();
         await expect(sel).toHaveAttribute('aria-pressed', 'false');
         // 一覧は戻る1回で閉じる (今の決裁を変えない)
@@ -439,7 +439,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         expect(bar.r).toBeLessThanOrEqual(390.5);
         expect(bar.b).toBeLessThanOrEqual(page.viewportSize().height + 0.5); // 送っていない時も画面の下に見えている
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-        for (const id of ['#art-bulk-count', '#art-bulk-delete', '#art-bulk-cancel']) { const b = await box(id); expect(b.l).toBeGreaterThanOrEqual(bar.l); expect(b.r).toBeLessThanOrEqual(bar.r + 0.5); }
+        for (const id of ['#art-bulk-count', '#art-bulk-delete', '#art-bulk-exit']) { const b = await box(id); expect(b.l).toBeGreaterThanOrEqual(bar.l); expect(b.r).toBeLessThanOrEqual(bar.r + 0.5); }
         // 下まで送る (送る箱＝一覧の親の中で overflow が auto/scroll の物)
         await page.evaluate(() => {
             let el = document.getElementById('art-list');
@@ -454,7 +454,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await page.click('#art-list-select');
         const note = page.locator('#art-bulk-note');
         const box = (sel) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; });
-        const btns = ['#art-bulk-publish', '#art-bulk-unpublish', '#art-bulk-delete', '#art-bulk-cancel'];
+        const btns = ['#art-bulk-publish', '#art-bulk-unpublish', '#art-bulk-delete', '#art-bulk-exit'];
         // (a) 未公開だけ＝説明なし・4つのボタンは1段・件数はボタンより上
         await pick(page, ['a01']);
         await expect(bulkCount(page)).toHaveText('1本を選択中');
