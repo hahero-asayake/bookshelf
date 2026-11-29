@@ -294,7 +294,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await boot(page, { articles: tagArticles() });
         const r = await page.evaluate(() => {
             const b = (sel) => { const e = document.querySelector(sel); const x = e.getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom, w: x.width }; };
-            return { search: b('#art-list-search'), row: b('.pp-list-btns'), tag: b('#art-list-tag'), sort: b('#art-list-sort-btn'), filter: b('#art-list-filter-btn'), slot: b('.pp-list-btn-slot'), card: b('#art-list .pp-card'), sw: document.documentElement.scrollWidth };
+            return { search: b('#art-list-search'), row: b('.pp-list-btns'), tag: b('#art-list-tag'), sort: b('#art-list-sort-btn'), filter: b('#art-list-filter-btn'), slot: b('#art-list-select'), card: b('#art-list .pp-card'), sw: document.documentElement.scrollWidth };
         });
         expect(Math.abs(r.row.l - r.search.l)).toBeLessThan(1);
         expect(Math.abs(r.row.r - r.search.r)).toBeLessThan(1);

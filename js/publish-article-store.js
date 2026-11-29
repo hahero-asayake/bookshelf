@@ -553,6 +553,64 @@ class PublishArticleStore {
         return true;
     }
 
+    // 複数の記事をまとめて消す (イシュー#785)。保存先への書き込みは1回 (記事の数だけ送らない)。
+    // 返り値 { removed:[消えた id], kept:[消したのに残った id] }。無い id・空は書き込まずに返す。
+    // 失敗したら何も消さない＝手元を戻して投げ直す (remove(1件) は失敗しても手元から消したまま＝動きを変えていない)。
+    //  - 戻すのは「消した記事」と「消した印 (mergeNote)」だけ。配列を丸ごと差し替えない＝送信の途中で、合わせ (#778・_applyMerge) や
+    //    他の入力 (#776・畳まれた送信) が入れた変更を消さない。消した記事は、元の順で1つ前に在った記事の直後へ戻す
+    //  - 送信が畳まれていた時 (_sendLoop に乗った時) は、先に送っていた1本の失敗でもここへ失敗が伝わる＝その時も戻す (まだ送っていないので何も消えていない)
+    //  - 戻した後の _dirty は、届いている中身 (_deliveredSnap) と比べ直す。他の変更が残っていれば未送信のまま、無ければ未送信なしに戻す
+    //  - 成功した後に消した記事が手元に在る (送る時の合わせで、他の端末が直していた記事が保存先から戻って来た) 場合は消し直さず kept で返す
+    //    (合わせの決まり＝#778「消した端末と直した端末がぶつかったら直した方を残す」を曲げない。もう一度消すかは呼び手が決める)
+    async removeMany(ids) {
+        await this._ensure();
+        const want = new Set((Array.isArray(ids) ? ids : []).map(String));
+        const order = this._articles.map((a) => a && a.id);
+        const taken = this._articles.filter((a) => a && want.has(String(a.id)));
+        if (!taken.length) return { removed: [], kept: [] };
+        const takenIds = new Set(taken.map((a) => a.id));
+        const wasDirty = this._dirty;
+        this._articles = this._articles.filter((a) => !(a && takenIds.has(a.id)));
+        // 別の版の片方を消したら、残った方の印 (mergeNote) も消す (remove と同じ)
+        const notes = [];
+        for (const a of this._articles) {
+            if (a && a.mergeNote && takenIds.has(a.mergeNote.pair)) { notes.push({ id: a.id, note: a.mergeNote }); delete a.mergeNote; }
+        }
+        this._dirty = true;
+        try {
+            await this._persist();
+        } catch (e) {
+            this._restoreRemoved(order, taken, notes, wasDirty);
+            throw e;
+        }
+        const left = new Set((this._articles || []).map((a) => a && a.id));
+        return { removed: taken.map((a) => a.id).filter((id) => !left.has(id)), kept: taken.map((a) => a.id).filter((id) => left.has(id)) };
+    }
+
+    // removeMany の失敗の後始末。消した記事を id で見て元の順の近くへ戻し、消した印だけ戻す
+    _restoreRemoved(order, taken, notes, wasDirty) {
+        const list = this._articles || (this._articles = []);
+        const byId = new Map(taken.map((a) => [a.id, a]));
+        for (let i = 0; i < order.length; i++) {
+            const art = byId.get(order[i]);
+            if (!art || list.some((a) => a && a.id === art.id)) continue; // 合わせで既に戻っていれば、そちらを残す
+            let at = 0;
+            for (let k = i - 1; k >= 0; k--) {
+                const j = list.findIndex((a) => a && a.id === order[k]);
+                if (j >= 0) { at = j + 1; break; }
+            }
+            list.splice(at, 0, art);
+        }
+        for (const n of notes) {
+            const a = list.find((x) => x && x.id === n.id);
+            if (a && !a.mergeNote && list.some((x) => x && x.id === n.note.pair)) a.mergeNote = n.note;
+        }
+        if (typeof this._deliveredSnap === 'string') {
+            this._dirty = JSON.stringify({ articles: list }) !== this._deliveredSnap;
+        } else this._dirty = wasDirty;
+        if (!this._dirty) this.lastPersistError = null; // 未送信の物は残っていない (失敗は投げ直して呼び手が知らせる)
+    }
+
     async duplicate(id) {
         await this._ensure();
         const src = this.get(id);

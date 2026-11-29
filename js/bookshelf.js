@@ -7053,6 +7053,7 @@ class VirtualBookshelf {
         S.define('art-blk-menu', Object.assign({}, artFace));
         S.define('art-look-sheet', Object.assign({}, artFace));
         S.define('art-list-sheet', Object.assign({}, artFace)); // イシュー#785 step5: 一覧の並び順と絞り込み (見た目のシートと同じ型)
+        S.define('art-bulk-bar', Object.assign({}, artFace)); // イシュー#785 step6: 一覧の選ぶ状態 (戻る・Esc は選ぶ状態だけやめる)
         S.define('art-sheet', Object.assign({ el: '#art-drawer' }, artFace));
         S.define('art-more-menu', Object.assign({}, artFace));
         // 全面編集 (art-fs) は1枚の root を持たない (編集ビューの中の状態) = 段だけ Surface 経由。overlays には載せない

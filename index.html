@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026112910">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026112911">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -890,7 +890,7 @@
                         <button id="art-list-tag" class="pp-list-btn" type="button" aria-pressed="false"><span class="h-icon" data-icon="tag" data-icon-size="16"></span><span class="pp-list-btn-label">タグ</span></button>
                         <button id="art-list-sort-btn" class="pp-list-btn" type="button" aria-haspopup="dialog" aria-controls="art-list-sheet"><span class="h-icon" data-icon="arrow-up-down" data-icon-size="16"></span><span class="pp-list-btn-label" id="art-list-sort-label">更新順</span></button>
                         <button id="art-list-filter-btn" class="pp-list-btn" type="button" aria-haspopup="dialog" aria-controls="art-list-sheet"><span class="h-icon" data-icon="filter" data-icon-size="16"></span><span class="pp-list-btn-label">絞り込み</span></button>
-                        <span class="pp-list-btn-slot" aria-hidden="true"></span>
+                        <button id="art-list-select" class="pp-list-btn" type="button" aria-pressed="false"><span class="h-icon" data-icon="check-square" data-icon-size="16"></span><span class="pp-list-btn-label">選ぶ</span></button>
                     </div>
                     <p id="art-list-meta" class="pp-list-meta"><span id="art-list-meta-count"></span><span id="art-list-meta-sort"></span></p>
                     <p id="art-list-count" class="pp-list-count" hidden><span id="art-list-count-text"></span><button id="art-list-clear" class="btn btn-secondary btn-small" type="button">条件を消す</button></p>
@@ -925,6 +925,16 @@
                     <button class="art-more-item" type="button" role="menuitem" data-row-act="dup"><span class="h-icon" data-icon="copy" data-icon-size="14"></span>複製</button>
                     <button class="art-more-item" type="button" role="menuitem" data-row-act="unpublish" hidden><span class="h-icon" data-icon="cloud-off" data-icon-size="14"></span>公開を取り消す</button>
                     <button class="art-more-item is-danger" type="button" role="menuitem" data-row-act="del"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
+                </div>
+                <!-- イシュー#785 step6: 選ぶ状態の間だけ出る下の帯 (部品は本の一覧の .bulk-bar)。#art-bulk-slot は #784 の［タグ］の置き場 -->
+                <div class="bulk-bar pp-bulk-bar" id="art-bulk-bar" role="region" aria-label="選んだ記事の操作" hidden>
+                    <span class="bulk-count" id="art-bulk-count">0本を選択中</span>
+                    <div class="bulk-actions">
+                        <span id="art-bulk-slot" class="pp-bulk-slot"></span>
+                        <button class="btn btn-small btn-danger" id="art-bulk-delete" type="button"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
+                        <button class="btn btn-small btn-secondary" id="art-bulk-cancel" type="button"><span class="h-icon" data-icon="x" data-icon-size="14"></span>やめる</button>
+                    </div>
+                    <p class="pp-bulk-note" id="art-bulk-note">公開中の記事は選べません。⋯ から1件ずつ操作してください。</p>
                 </div>
                 <div class="pp-list-foot" id="art-list-foot" hidden><!-- 公開中記事が1件以上あるときだけ表示 -->
                     <button id="art-republish-all" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="refresh-cw" data-icon-size="13"></span>一括更新</button>
@@ -1573,7 +1583,7 @@
     <script defer src="js/bookshelf-manager.js?v=2026112246"></script>
     <script defer src="js/publish-article-merge.js?v=2026112902"></script>
     <script defer src="js/publish-article-list.js?v=2026112901"></script>
-    <script defer src="js/publish-article-store.js?v=2026112903"></script>
+    <script defer src="js/publish-article-store.js?v=2026112904"></script>
     <script defer src="js/vendor/marked.umd.js?v=2026081501"></script>
     <script defer src="js/publish-ogp-image.js?v=2026102401"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
@@ -1587,7 +1597,7 @@
     <script defer src="js/dashboard.js?v=2026112246"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026111886"></script>
-    <script defer src="js/bookshelf.js?v=2026112901"></script>
+    <script defer src="js/bookshelf.js?v=2026112902"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1597,7 +1607,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026112936"></script>
+    <script defer src="js/screens/article-editor.js?v=2026112937"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026112301"></script>

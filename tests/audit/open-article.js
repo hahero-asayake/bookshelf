@@ -33,6 +33,11 @@ export const OPENERS_ARTICLE = {
         root: '#art-list-sheet',
         open: async (page) => { await page.locator('#art-list-sort-btn').click(); },
     },
+    'art-bulk-bar': { // #785 step6: 一覧の選ぶ状態の下の帯
+        after: 'publish-list',
+        root: '#art-bulk-bar',
+        open: async (page) => { await page.locator('#art-list-select').click(); },
+    },
     'art-edit': {
         after: 'art-viewing',
         root: '#art-edit-view[data-art-mode="edit"]',

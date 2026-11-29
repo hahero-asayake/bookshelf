@@ -35,6 +35,7 @@ export const SCREENS = [
     { id: 'descendants-pick', title: '子孫選択', group: 'shelves', surfaces: ['descendants-pick-modal'], std1: ['子孫選択モーダル'] },
     { id: 'publish-list', title: '記事の一覧', group: 'publish', surfaces: ['publish-pages-modal'], std1: ['公開記事モーダル'] },
     { id: 'art-list-sheet', scope: true, title: '記事の一覧の並び順と絞り込み', group: 'publish', surfaces: ['art-list-sheet'], std1: ['公開記事モーダル'] },
+    { id: 'art-bulk-bar', scope: true, title: '記事の一覧の選ぶ状態の帯', group: 'publish', surfaces: ['art-bulk-bar'], std1: ['公開記事モーダル'] },
     { id: 'art-viewing', title: '記事の閲覧状態', group: 'publish', surfaces: ['art-viewing'], std1: ['記事エディタの多段'] },
     { id: 'art-edit', title: '記事の編集状態', group: 'publish', surfaces: ['art-edit-mode'], std1: ['記事エディタの多段'] },
     { id: 'art-fs', title: 'ブロックの全画面・PCの文章ブロック右ペイン', group: 'publish', surfaces: ['art-fs'], std1: ['記事エディタのブロック全画面'] },

@@ -168,6 +168,7 @@ class _ArticleEditorMethods {
         // イシュー#779: 検索の語と絞り込みは一覧を閉じたら消す (次に開いた時に記事が消えたように見せない)。並び順は残す
         this._artListResetQuery();
         this._artCloseListSheet(); // イシュー#785 step5: 並び順と絞り込みの画面も一緒に閉じる
+        this._artExitBulk(); // イシュー#785 step6: 選ぶ状態もやめる
         // イシュー#785: 一覧の絵の URL を外す (次に開いた時は控えから出す)
         this._artOgpRelease();
         this._overlays().close('publish-pages-modal', { reason: fromHistory ? 'history' : 'button' });
@@ -215,7 +216,7 @@ class _ArticleEditorMethods {
         on('publish-pages-close', 'click', () => this.closePublishPagesModal());
         on('art-settings-open', 'click', () => this.openPublishSettingsModal()); // イシュー#442
         on('publish-settings-close', 'click', () => this.closePublishSettingsModal()); // イシュー#442
-        on('art-new', 'click', () => { this._artListResetQuery(); this._artOpenEditor(null); });
+        on('art-new', 'click', () => { this._artExitBulk(); this._artListResetQuery(); this._artOpenEditor(null); });
         // イシュー#779: 一覧の検索・並べ替え・絞り込み。描き直すのは ul#art-list の中だけ (検索欄は描き直さない＝
         // 入力中のカーソルと変換を壊さない。#art-drawer-search と同じく input ごとに絞る)
         on('art-list-search', 'input', (e) => { this._artListState().query = e.target.value; this._artRenderList(); });
@@ -226,6 +227,18 @@ class _ArticleEditorMethods {
             if (!st.byTag) st.tag = '';
             this._artRenderList();
         });
+        // イシュー#785 step6: ［選ぶ］と下の帯 (まとめて消す)。Esc・戻る・［やめる］は選ぶ状態だけをやめる (一覧は閉じない)
+        on('art-list-select', 'click', () => { if (this._artBulkState().on) this._artExitBulk(); else this._artEnterBulk(); });
+        on('art-bulk-cancel', 'click', () => this._artExitBulk());
+        on('art-bulk-delete', 'click', () => this._artBulkDelete());
+        window.Surface.onEsc(document, (e) => {
+            if (!this._artBulkState().on) return;
+            const open = (id) => { const el = document.getElementById(id); return !!(el && !el.hidden); };
+            if (open('art-list-sheet') || open('art-row-menu') || open('art-head-menu') || document.querySelector('.cfm-overlay')) return;
+            this._artExitBulk();
+            e.stopImmediatePropagation();
+            e.preventDefault();
+        }, true);
         on('art-list-sort-btn', 'click', () => this._artOpenListSheet());
         on('art-list-filter-btn', 'click', () => this._artOpenListSheet());
         const listSheet = document.getElementById('art-list-sheet');
@@ -681,6 +694,129 @@ class _ArticleEditorMethods {
         const input = document.getElementById('art-list-search'); if (input) input.value = '';
     }
 
+    // ===== イシュー#785 step6: 選んでまとめて消す (切り替え artListBulk)。選べるのは未公開の記事だけ =====
+    // 選んだ id は検索・絞り込み・段を変えても残る (見えていない物も数える)。一覧を閉じる・［やめる］・Esc・戻る・新規作成でやめる。端末には覚えない
+    _artBulkState() {
+        if (!this._artBulk) this._artBulk = { on: false, picked: new Set(), busy: false };
+        return this._artBulk;
+    }
+
+    // 今選んでいる記事の id (在って、未公開の物だけ。保存の順)。#784 の「まとめてタグを付ける」もこれを読む
+    _artBulkIds() {
+        const b = this._artBulkState();
+        if (!b.on) return [];
+        return this.publishArticleStore.articles().filter(a => a && !a.published && b.picked.has(String(a.id))).map(a => a.id);
+    }
+
+    _artEnterBulk() {
+        const b = this._artBulkState();
+        if (b.on || !this._artListBulkOn() || !this._isSyncReady()) return;
+        b.on = true;
+        b.picked = new Set();
+        this._artCloseRowMenu();
+        const bar = document.getElementById('art-bulk-bar');
+        if (bar) bar.hidden = false;
+        this._surface().open('art-bulk-bar', { close: (o) => this._artExitBulk(o) });
+        this._artRenderList();
+    }
+
+    _artExitBulk({ fromHistory = false } = {}) {
+        const b = this._artBulkState();
+        if (!b.on) return;
+        b.on = false;
+        b.picked = new Set();
+        const bar = document.getElementById('art-bulk-bar');
+        if (bar) bar.hidden = true;
+        this._surface().close('art-bulk-bar', { fromHistory });
+        this._artRenderList();
+    }
+
+    // 押したカードを選ぶ／外す。同じ記事のカードが2枚ある時 (［タグ］の段) は全部に付ける。描き直さない (絵をちらつかせない)
+    _artBulkToggle(id) {
+        const b = this._artBulkState();
+        const a = this.publishArticleStore.get(id);
+        if (!b.on || b.busy || !a || a.published) return;
+        const key = String(id);
+        if (b.picked.has(key)) b.picked.delete(key); else b.picked.add(key);
+        const on = b.picked.has(key);
+        document.querySelectorAll('#art-list .pp-card').forEach(li => {
+            if (li.dataset.id !== key) return;
+            li.classList.toggle('is-picked', on);
+            const btn = li.querySelector('.pp-card-art');
+            if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        this._artSyncBulkUi();
+    }
+
+    // ［選ぶ］のボタンと帯を今の状態に合わせる
+    _artSyncBulkUi() {
+        const b = this._artBulkState();
+        const btn = document.getElementById('art-list-select');
+        const avail = this._artListBulkOn();
+        if (btn) {
+            btn.classList.toggle('is-off', !avail);
+            btn.disabled = !avail;
+            btn.setAttribute('aria-pressed', b.on ? 'true' : 'false');
+            btn.classList.toggle('is-active', b.on);
+        }
+        const bar = document.getElementById('art-bulk-bar');
+        if (bar) bar.hidden = !b.on;
+        const view = document.getElementById('art-list-view');
+        if (view) view.classList.toggle('pp-bulk-on', b.on);
+        if (!b.on) return;
+        const n = this._artBulkIds().length;
+        const count = document.getElementById('art-bulk-count');
+        if (count) count.textContent = `${n}本を選択中`;
+        const del = document.getElementById('art-bulk-delete');
+        if (del) del.disabled = !n || b.busy;
+    }
+
+    async _artBulkDelete() {
+        const b = this._artBulkState();
+        const store = this.publishArticleStore;
+        const ids = this._artBulkIds();
+        if (!b.on || b.busy || !ids.length) return;
+        const titles = ids.map(id => (store.get(id) || {}).title || '無題の記事');
+        const lines = titles.slice(0, 5).map(t => `・${t}`).join('\n') + (titles.length > 5 ? `\nほか ${titles.length - 5}件` : '');
+        const ok = await confirmDialog({ title: '記事を削除', message: `${ids.length}本の記事を削除します。\n${lines}`, okLabel: '削除', danger: true });
+        if (!ok || !b.on) return;
+        b.busy = true;
+        this._artSyncBulkUi();
+        let r;
+        try {
+            // 保存先への書き込みは1回。失敗したら store が手元を戻す (何も消えない)
+            r = await store.removeMany(ids);
+        } catch (e) {
+            b.busy = false;
+            toast('削除できませんでした。保存先への接続を確認してください。', { type: 'error' });
+            console.error('記事の削除に失敗:', e);
+            this._artRenderList(); // 選んだまま残す
+            return;
+        }
+        b.busy = false;
+        this._artForgetDeleted(r.removed);
+        this._artExitBulk();
+        this._artRenderList();
+        if (r.kept.length) toast(`${r.removed.length}本を削除しました。${r.kept.length}本は別の端末で変更されていたため残しました。`, { type: 'warn' });
+        else toast(`${r.removed.length}本の記事を削除しました。`, { type: 'success' });
+    }
+
+    // 消した記事の後始末 (1件の削除とまとめての削除で同じ)：端末の下書き・新規の印 (イシュー#599)・一覧の絵の控えと URL (イシュー#785)
+    _artForgetDeleted(ids) {
+        const list = (ids || []).filter(Boolean);
+        if (!list.length) return;
+        const urls = this._artOgpUrls();
+        for (const id of list) {
+            this._artNewUnsentIds().delete(id);
+            this._artSessionDraftIds().delete(id);
+            try { localStorage.removeItem(this._artLocalDraftKey(id)); } catch (_) { /* noop */ }
+            const v = urls.get(String(id));
+            if (v) { try { URL.revokeObjectURL(v.url); } catch (_) { /* noop */ } urls.delete(String(id)); }
+        }
+        const c = this._artOgpCache();
+        if (c) c.removeMany(list).catch(() => {});
+    }
+
     // ===== イシュー#785 step5: 並び順と絞り込みの下から出る画面 (見た目のシート _artOpenLookSheet と同じ型・Surface を通す) =====
     _artOpenListSheet() {
         const sheet = document.getElementById('art-list-sheet');
@@ -785,6 +921,7 @@ class _ArticleEditorMethods {
         if (!ul) return;
         // 行を描き直すとメニューの付け先のボタンが消える＝開いていたら閉じる
         this._artCloseRowMenu();
+        this._artSyncBulkUi();
         const esc = BookshelfEscape.escapeHtml;
 
         this._artRenderStoreNotice();
@@ -941,6 +1078,7 @@ class _ArticleEditorMethods {
         // イシュー#785 step5: ［タグ］が on の間は段で描く (段の頭＋その段のカード)。1つのタグに絞っている時は頭に「すべてのタグ」へ戻る操作
         const groups = st.byTag && L && typeof L.groupByTag === 'function' && !st.tag ? L.groupByTag(articles) : null;
         const head = (g) => `<li class="pp-tag-head" data-tag-key="${esc(g.key)}"><button class="pp-tag-head-btn" type="button" data-tag="${esc(g.label)}"${g.key ? '' : ' disabled'}><span class="h-icon" data-icon="tag" data-icon-size="14"></span><span class="pp-tag-name">${esc(g.key ? g.label : 'タグなし')}</span><span class="pp-tag-n">${g.rows.length}件</span>${g.key ? '<span class="h-icon" data-icon="chevron-right" data-icon-size="14"></span>' : ''}</button></li>`;
+        const bulk = this._artBulkState();
         const card = (a) => {
             const pub = !!a.published;
             const stale = pub && (a.updatedAt || 0) > (a.lastBuiltAt || 0);
@@ -953,14 +1091,23 @@ class _ArticleEditorMethods {
             const known = urls.get(String(a.id));
             const hash = this._artOgpHashOf(a);
             const img = known && known.hash === hash ? known.url : '';
-            return `<li class="pp-row pp-card${img ? ' pp-card-has-img' : ''}" data-id="${esc(a.id)}">
-              <button class="pp-card-art" data-act="edit" type="button" aria-label="${esc(a.title || '（無題）')} を開く">
+            // イシュー#785 step6: 選ぶ状態の間は、絵を押すと選ぶ／外す (開かない)・⋯ は出さない。公開中の記事は選べない (薄くし、四角を出さない)
+            const pickable = bulk.on && !pub;
+            const picked = pickable && bulk.picked.has(String(a.id));
+            const bulkCls = bulk.on ? (pickable ? ' pp-card-pickable' : ' pp-card-unpickable') + (picked ? ' is-picked' : '') : '';
+            const artAttrs = bulk.on
+                ? (pickable ? ` aria-pressed="${picked ? 'true' : 'false'}" aria-label="${esc(a.title || '（無題）')} を選ぶ"` : ` aria-disabled="true" aria-label="${esc(a.title || '（無題）')}（公開中のため選べません）"`)
+                : ` aria-label="${esc(a.title || '（無題）')} を開く"`;
+            const more = bulk.on ? '' : '<button class="btn btn-secondary btn-small pp-row-more" data-act="more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="art-row-menu" title="その他の操作" aria-label="その他の操作"><span class="h-icon" data-icon="more-horizontal" data-icon-size="14"></span></button>';
+            return `<li class="pp-row pp-card${img ? ' pp-card-has-img' : ''}${bulkCls}" data-id="${esc(a.id)}">
+              <button class="pp-card-art" data-act="edit" type="button"${artAttrs}>
                 <img class="pp-card-img" alt="${esc(a.title || '')}" width="1200" height="630"${img ? ` src="${esc(img)}"` : ' hidden'}>
                 <span class="pp-row-title">${esc(a.title)}</span>
+                ${pickable ? '<span class="pp-card-check" aria-hidden="true"><span class="h-icon" data-icon="check" data-icon-size="16"></span></span>' : ''}
               </button>
               <div class="pp-card-foot">
                 <span class="pp-card-status">${badge}${verBadge}</span>
-                <button class="btn btn-secondary btn-small pp-row-more" data-act="more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="art-row-menu" title="その他の操作" aria-label="その他の操作"><span class="h-icon" data-icon="more-horizontal" data-icon-size="14"></span></button>
+                ${more}
               </div>
             </li>`;
         };
@@ -975,7 +1122,7 @@ class _ArticleEditorMethods {
         ul.querySelectorAll('.pp-row').forEach(row => {
             const id = row.dataset.id;
             const bind = (act, fn) => { const b = row.querySelector(`[data-act=${act}]`); if (b) b.addEventListener('click', fn); };
-            bind('edit', () => this._artOpenEditor(id));
+            bind('edit', () => { if (this._artBulkState().on) this._artBulkToggle(id); else this._artOpenEditor(id); });
             bind('more', (e) => { e.stopPropagation(); this._artToggleRowMenu(id, e.currentTarget); });
             if (notConnected) row.querySelectorAll('button').forEach(b => { b.disabled = true; });
         });
@@ -3586,6 +3733,12 @@ class _ArticleEditorMethods {
         return this._artFlagOn('artListTools', ART_LIST_TOOLS_DEFAULT);
     }
 
+    // イシュー#785 artListBulk: 一覧の［選ぶ］(選んでまとめて消す)。'0' = その端末だけ［選ぶ］なし。artListTools が '0' の時は出ない
+    _artListBulkOn() {
+        const ART_LIST_BULK_DEFAULT = true;
+        return this._artListToolsOn() && this._artFlagOn('artListBulk', ART_LIST_BULK_DEFAULT);
+    }
+
     // ② artBookBlock: #767 (本ブロックの選ぶ・替えるボタン・引き出しの自動開閉) と本ブロックの短文メモ (#758)
     _artBookBlockOn() {
         const ART_BOOK_BLOCK_DEFAULT = true;
@@ -4685,13 +4838,8 @@ class _ArticleEditorMethods {
                 console.error('記事の削除に失敗:', e);
                 return false;
             }
-            // イシュー#599: 削除した記事の下書きも消す (新規記事の印つきの下書きが残ると、次に一覧を開いた時に甦る)
-            this._artNewUnsentIds().delete(id);
-            this._artSessionDraftIds().delete(id);
-            try { localStorage.removeItem(this._artLocalDraftKey(id)); } catch (_) { /* noop */ }
-            // イシュー#785: 一覧の絵の控えと URL も消す
-            { const c = this._artOgpCache(); if (c) c.remove(id).catch(() => {}); }
-            { const urls = this._artOgpUrls(); const v = urls.get(String(id)); if (v) { try { URL.revokeObjectURL(v.url); } catch (_) {} urls.delete(String(id)); } }
+            // イシュー#599・#785: 削除した記事の下書き・新規の印・一覧の絵の控えと URL を消す (まとめての削除と同じ後始末)
+            this._artForgetDeleted([id]);
             return true;
         });
     }

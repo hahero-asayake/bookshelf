@@ -48,13 +48,14 @@ function sampleArticles() {
     return out;
 }
 
-async function boot(page, { flag = null, articles = sampleArticles() } = {}) {
-    await page.addInitScript(([u, l, f]) => {
+async function boot(page, { flag = null, bulkFlag = null, articles = sampleArticles() } = {}) {
+    await page.addInitScript(([u, l, f, bf]) => {
+        if (bf) localStorage.setItem('bookshelf.flag.artListBulk', bf);
         localStorage.setItem('virtualBookshelf_userData', u);
         localStorage.setItem('virtualBookshelf_library', l);
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
         if (f) localStorage.setItem('bookshelf.flag.artListTools', f);
-    }, [UD, LIB, flag]);
+    }, [UD, LIB, flag, bulkFlag]);
     await page.goto('index.html');
     await expect.poll(() => page.evaluate(() => !!(window.bookshelf && window.bookshelf.userData))).toBe(true);
     await page.evaluate(([arts, path]) => {
@@ -64,7 +65,13 @@ async function boot(page, { flag = null, articles = sampleArticles() } = {}) {
         window.mem779 = mem;
         const ad = window.bookshelf.storage.adapter;
         ad.readJSON = async (p) => (mem.has(p) ? JSON.parse(JSON.stringify(mem.get(p))) : null);
-        ad.writeJSON = async (p, d) => { mem.set(p, JSON.parse(JSON.stringify(d))); };
+        // writes779＝articles.json に届いた回数。failWrite779 を立てると書き込みが落ちる (⑦)
+        window.writes779 = 0;
+        ad.writeJSON = async (p, d) => {
+            if (window.failWrite779) throw new Error('offline');
+            if (p === path) window.writes779++;
+            mem.set(p, JSON.parse(JSON.stringify(d)));
+        };
     }, [articles, ARTICLES_PATH]);
     await mockSyncReady(page, true);
     await openList(page);
@@ -218,6 +225,151 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         // 記事を開いた時の ⋯ は残っている
         await rowOf(page, '記事04').locator('[data-act=edit]').click();
         await expect(page.locator('#art-more-btn')).toBeAttached();
+    });
+
+    // ---- ⑦ 選んでまとめて消す (イシュー#785 step6・切り替え bookshelf.flag.artListBulk) ----
+    const few = () => sampleArticles().slice(0, 8); // a05 だけ公開中
+    const cardOf = (page, id) => page.locator(`#art-list .pp-card[data-id="${id}"]`);
+    const pick = async (page, ids) => { for (const id of ids) await cardOf(page, id).locator('.pp-card-art').click(); };
+    const bulkCount = (page) => page.locator('#art-bulk-count');
+
+    test('⑦a 選べるのは未公開だけ。検索で絞っても選んだ数は残る。Esc・戻る・［やめる］は選ぶ状態だけやめる', async ({ page }) => {
+        await boot(page, { articles: few() });
+        const sel = page.locator('#art-list-select');
+        await expect(sel).toHaveAttribute('aria-pressed', 'false');
+        await expect(page.locator('#art-bulk-bar')).toBeHidden();
+        await sel.click();
+        await expect(sel).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('#art-bulk-bar')).toBeVisible();
+        await expect(bulkCount(page)).toHaveText('0本を選択中');
+        await expect(page.locator('#art-bulk-delete')).toBeDisabled();
+        await expect(page.locator('#art-list [data-act=more]')).toHaveCount(0); // 選ぶ間は ⋯ を出さない
+        // 公開中の記事は選べない (四角なし・押しても選ばれない)
+        await expect(cardOf(page, 'a05')).toHaveClass(/pp-card-unpickable/);
+        await expect(cardOf(page, 'a05').locator('.pp-card-check')).toHaveCount(0);
+        await expect(page.locator('#art-list .pp-card-check')).toHaveCount(7);
+        await cardOf(page, 'a05').locator('.pp-card-art').click({ force: true }); // aria-disabled の物は Playwright が押すのを待ち続ける＝force で押す
+        await expect(bulkCount(page)).toHaveText('0本を選択中');
+        await expect(page.locator('#art-bulk-note')).toContainText('公開中の記事は選べません');
+        // 絵を押すと選ぶ／外す (記事は開かない)
+        await pick(page, ['a01', 'a02', 'a07']);
+        await expect(bulkCount(page)).toHaveText('3本を選択中');
+        await expect(page.locator('#art-back')).toBeHidden();
+        await expect(cardOf(page, 'a02').locator('.pp-card-art')).toHaveAttribute('aria-pressed', 'true');
+        await pick(page, ['a02']);
+        await expect(bulkCount(page)).toHaveText('2本を選択中');
+        // 検索で見えなくなっても数える。戻すと印も残っている
+        await search(page, '雨の日', ['雨の日の読書']);
+        await expect(bulkCount(page)).toHaveText('2本を選択中');
+        await page.fill('#art-list-search', '');
+        await expect(rows(page)).toHaveCount(8);
+        await expect(page.locator('#art-list .pp-card.is-picked')).toHaveCount(2);
+        // Esc は選ぶ状態だけやめる。入り直すと選んだ物は空
+        await page.locator('#art-list-select').focus();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#art-bulk-bar')).toBeHidden();
+        await expect(page.locator('#publish-pages-modal')).toBeVisible();
+        await expect(page.locator('#art-list [data-act=more]')).toHaveCount(8);
+        await sel.click();
+        await expect(bulkCount(page)).toHaveText('0本を選択中');
+        // 戻る
+        await pick(page, ['a01']);
+        await page.goBack();
+        await expect(page.locator('#art-bulk-bar')).toBeHidden();
+        await expect(page.locator('#publish-pages-modal')).toBeVisible();
+        // ［やめる］
+        await sel.click();
+        await page.click('#art-bulk-cancel');
+        await expect(page.locator('#art-bulk-bar')).toBeHidden();
+        await expect(sel).toHaveAttribute('aria-pressed', 'false');
+        // 一覧は戻る1回で閉じる (今の決裁を変えない)
+        await page.goBack();
+        await expect(page.locator('#publish-pages-modal')).toBeHidden();
+        expect(await savedIds(page)).toHaveLength(8);
+    });
+
+    test('⑦b まとめて消す：確認は1回 (件数・題の先頭5件・ほか N件)。書き込みは1回で、保存先・絵の控えから消え、開き直しても戻らない', async ({ page }) => {
+        await boot(page, { articles: few() });
+        // 絵の控えが出来るのを待つ (画面に入ったカードの分)
+        await expect.poll(() => page.evaluate(async () => (await window.PublishOgpCache.shared().keys()).length), { timeout: 15000 }).toBeGreaterThan(0);
+        const cachedBefore = await page.evaluate(async () => window.PublishOgpCache.shared().keys());
+        await page.click('#art-list-select');
+        const ids = ['a01', 'a02', 'a03', 'a04', 'a06', 'a07'];
+        await pick(page, ids);
+        await expect(bulkCount(page)).toHaveText('6本を選択中');
+        const before = await page.evaluate(() => window.writes779);
+        await page.click('#art-bulk-delete');
+        const dlg = page.locator('.cfm-overlay');
+        await expect(dlg).toHaveCount(1);
+        await expect(dlg).toContainText('6本の記事を削除します。');
+        for (const t of ['記事01', '記事02', '記事03', '記事04', '記事06']) await expect(dlg).toContainText('・' + t);
+        await expect(dlg).toContainText('ほか 1件');
+        await expect(dlg).not.toContainText('雨の日の読書'); // 6件目 (a07) は「ほか」に入る
+        await page.click('.cfm-ok');
+        await expect(page.locator('.toast', { hasText: '6本の記事を削除しました。' })).toBeVisible();
+        await expect(page.locator('.cfm-overlay')).toHaveCount(0); // 確認は1回だけ
+        expect(await savedIds(page)).toEqual(['a05', 'a08']);
+        expect((await page.evaluate(() => window.writes779)) - before).toBe(1);
+        await expect(page.locator('#art-bulk-bar')).toBeHidden();
+        await expect(page.locator('#art-list-select')).toHaveAttribute('aria-pressed', 'false');
+        await expect(rows(page)).toHaveCount(2);
+        expect(cachedBefore.some((k) => ids.includes(k))).toBe(true);
+        await expect.poll(() => page.evaluate(async (ids) => (await window.PublishOgpCache.shared().keys()).filter((k) => ids.includes(k)), ids)).toEqual([]);
+        // 開き直しても戻らない (保存先から読み直す)
+        await page.click('#publish-pages-close');
+        await expect(page.locator('#publish-pages-modal')).toBeHidden();
+        await openList(page);
+        await expect(rows(page)).toHaveCount(2);
+        await expect(page.locator('#art-bulk-bar')).toBeHidden();
+    });
+
+    test('⑦c 保存先へ書けなかった時は何も消えず、選んだまま残る', async ({ page }) => {
+        await boot(page, { articles: few() });
+        await page.click('#art-list-select');
+        await pick(page, ['a02', 'a03']);
+        await page.evaluate(() => { window.failWrite779 = true; });
+        await page.click('#art-bulk-delete');
+        await page.click('.cfm-ok');
+        await expect(page.locator('.toast', { hasText: '削除できませんでした' })).toBeVisible();
+        await expect(rows(page)).toHaveCount(8);
+        expect(await page.evaluate(() => window.bookshelf.publishArticleStore.articles().map((a) => a.id))).toEqual(few().map((a) => a.id)); // 順も元どおり
+        expect(await savedIds(page)).toHaveLength(8);
+        await expect(page.locator('#art-bulk-bar')).toBeVisible();
+        await expect(bulkCount(page)).toHaveText('2本を選択中');
+        await expect(page.locator('#art-list .pp-card.is-picked')).toHaveCount(2);
+        // つながり直せば、そのままもう一度消せる
+        await page.evaluate(() => { window.failWrite779 = false; });
+        await page.click('#art-bulk-delete');
+        await page.click('.cfm-ok');
+        await expect(rows(page)).toHaveCount(6);
+        expect(await savedIds(page)).toEqual(['a01', 'a04', 'a05', 'a06', 'a07', 'a08']);
+    });
+
+    test('⑦d 切り替え artListBulk 0 は［選ぶ］なし (ほかのボタンと ⋯ はそのまま)', async ({ page }) => {
+        await boot(page, { articles: few(), bulkFlag: '0' });
+        await expect(page.locator('#art-list-tag')).toBeVisible();
+        await expect(page.locator('#art-list-select')).toBeHidden();
+        await expect(page.locator('#art-bulk-bar')).toBeHidden();
+        await expect(page.locator('#art-list [data-act=more]')).toHaveCount(8);
+    });
+
+    test('⑦e 390px で帯が横に溢れず、下まで送ると最後のカードを隠さない', async ({ page }) => {
+        await boot(page, { articles: few() });
+        await page.click('#art-list-select');
+        await pick(page, ['a01']);
+        const box = (sel) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; });
+        const bar = await box('#art-bulk-bar');
+        expect(bar.l).toBeGreaterThanOrEqual(0);
+        expect(bar.r).toBeLessThanOrEqual(390.5);
+        expect(bar.b).toBeLessThanOrEqual(page.viewportSize().height + 0.5); // 送っていない時も画面の下に見えている
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        for (const id of ['#art-bulk-count', '#art-bulk-delete', '#art-bulk-cancel']) { const b = await box(id); expect(b.l).toBeGreaterThanOrEqual(bar.l); expect(b.r).toBeLessThanOrEqual(bar.r + 0.5); }
+        // 下まで送る (送る箱＝一覧の親の中で overflow が auto/scroll の物)
+        await page.evaluate(() => {
+            let el = document.getElementById('art-list');
+            while (el && el !== document.body) { const oy = getComputedStyle(el).overflowY; if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) { el.scrollTop = el.scrollHeight; } el = el.parentElement; }
+        });
+        await expect.poll(async () => { const last = await page.locator('#art-list .pp-card').last().evaluate((el) => el.getBoundingClientRect().bottom); const b = await box('#art-bulk-bar'); return last <= b.t + 0.5; }).toBe(true);
     });
 
     test('⑧ 切り替え 0 は前の形 (検索の行なし・保存の順・行の ⋯ なし)', async ({ page }) => {
