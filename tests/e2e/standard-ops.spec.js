@@ -147,6 +147,21 @@ test('ESC/枠外クリック: 見た目シートは自分だけ閉じ、エデ�
     expect(errors).toEqual([]);
 });
 
+test('ESC/枠外クリック: タグを選ぶ画面は自分だけ閉じ、エディタは残る (イシュー#784)', async ({ page }) => {
+    const errors = await bootApp(page);
+    await openEditorInEditMode(page);
+    await page.click('#art-tag-row');
+    await expect(page.locator('#art-tag-sheet')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#art-tag-sheet')).toBeHidden();
+    await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
+    await page.click('#art-tag-row');
+    await page.locator('#art-tag-sheet .art-add-sheet-backdrop').click({ position: { x: 5, y: 5 } });
+    await expect(page.locator('#art-tag-sheet')).toBeHidden();
+    await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
+    expect(errors).toEqual([]);
+});
+
 test('ESC/枠外クリック: 一覧の並び順と絞り込みの画面は自分だけ閉じ、一覧は残る (イシュー#785)', async ({ page }) => {
     const errors = await bootApp(page);
     await openEditorInEditMode(page);
