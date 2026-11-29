@@ -108,3 +108,53 @@ HTML のバイトでも、利用者の頁・記事の頁・404・停止の頁は
 単体：tests/unit/report-page.test.js に8本を足した（bookshelf-cdn の fetch を通す）。npm test＝103 files・1649 passed・2 todo・失敗0。npm run lint＝12本中0本失敗。
 
 モックと違えた点：/top の格子は 600〜899px で2列（モックは 900px 以上の3列だけ・step4）。通報の種類の出し分けと対象の名前は作らない（上）。
+
+## step6 通しの検証（push と本番の前）
+
+origin/main を取り直して rebase した（e263015c の上に5本）。入っていたのは #812 の6本だけで、#809・#813 はまだ入っていない（題で確かめた）。重なったのは index.html の `hub-adapter.js?v=` だけ（#812 が 2026113092、こちらが 2026113011）＝両方より新しい 2026113093 にした。js/hub-adapter.js の中身は衝突なく合わさった。
+
+### 機械の検査
+
+| 検査 | 結果 |
+|---|---|
+| `npm run lint` | 12本中0本失敗 |
+| `npm test`（vitest） | 104 files・1678 passed・2 todo・失敗0 |
+| `check:version --range=origin/main..HEAD` | OK（変えた js/css の ?v= はすべて上がっている） |
+| 監査 `npm run audit -- --grep=publish-settings` | 巡回 24 passed。a11y（axe 0/6 ほか）・buttons（variants 2/9）・layout（clip 0/64・overflow 0/30・pageX 0・overlap 0）すべて上限以内 |
+
+### 全件比較（`scripts/verify/e2e-diff-main.mjs`・base＝origin/main e263015c・work＝この作業ツリー 0e933425）
+
+| 表 | base | work | 新しく落ちた | 新しく通った | 両方で落ちた |
+|---|---|---|---|---|---|
+| E2E（playwright・sort-perf-budget を除く） | 1464 expected・0 unexpected・0 flaky | 1468 expected・0 unexpected・0 flaky | 0 | 0 | 0 |
+| 単体（vitest） | 1629 passed・0 failed | 1678 passed・0 failed | 0 | 0 | 0 |
+| 画像の差分（visual・work 側） | — | 0件 / 54件 | — | — | — |
+
+約11分（12分の内）。結果一式は `~/kuroko/_vault-work/814/e2ediff/`（report.md・*.json）。systemd-run の unit `e2ediff-814-s6`（終わって inactive）。E2E の4本増は publish-profile.spec.js の #814 の分。
+
+### ハブの画面の前後（rebase の後に撮り直し）
+
+step5 と同じ見本・同じ台本で、rebase の後の作業ツリーから撮り直した（`~/kuroko/_vault-work/814/shots/step6/before`・`after`・`diff5.json`。HTML は `local/html6/`）。後の HTML 10画面は step5 の物とバイトで同じ。
+
+| 画面 | 390 | 1280 | 判定 |
+|---|---|---|---|
+| 利用者の頁（プロフィールなし） | 0 | 0 | 差0のまま |
+| 記事の頁（プロフィールなし） | 0 | 0 | 差0のまま |
+| 404 | 0 | 0 | 差0のまま |
+| 停止の頁 | 0 | 0 | 差0のまま |
+| /top・/top?tag=・0件 | 505,903・277,215・101,069 | 1,330,580・566,086・295,395 | 変わってよい（step4） |
+| 通報（記事・利用者の頁・対象なし） | 325,401・325,103・329,160 | 1,019,661・1,019,661・1,024,000 | 変わってよい（step5） |
+
+### 完了の条件の照合（本番の前の分）
+
+| 条件 | 確かめたテスト・物 | 結果 |
+|---|---|---|
+| アイコンの PNG の検査（256×256・300KB） | `tests/unit/hub-profile.test.js`（Worker）・`tests/unit/public-profile.test.js`（normalizeAvatar） | 通過 |
+| 端末での縮小・「画像を選ぶ」の欄 | `tests/e2e/publish-profile.spec.js`（E1・E3・文字のファイルを .png にした物・390px の座標） | 通過 |
+| 隠す時に R2 から消す・1人1枚 | `tests/unit/hub-profile.test.js`（T22・替えると1枚だけ残る・隠すと使用量が減る・R2 失敗で avatarRemoved:false） | 通過 |
+| 記事の頁の書き手の行・自分の頁を開く | `tests/unit/public-profile.test.js`・`exporter-publish.test.js`・`publish-profile.spec.js`（E4） | 通過 |
+| P04・P05・P07（/top） | `tests/unit/top-page.test.js`＋step4 の座標の表 | 通過・満たす |
+| P08・P18（通報の頁） | `tests/unit/report-page.test.js`＋step5 の座標の表 | 通過・満たす |
+| 意図した所以外に崩れが無い | 上の画面の前後（差0の4画面）・visual 0/54・E2E 新しく落ちた0 | 満たす |
+| 03 の PublicProfile | vault 03_詳細設計書「PublicProfile」「公開プロフィールの欄」の節を足した | 済（vault は未 commit） |
+| 本番に出す・curl・テスト用アカウントで公開1回 | step7 | 未（`_vault-work/814/07_本番の手順案.md`） |
