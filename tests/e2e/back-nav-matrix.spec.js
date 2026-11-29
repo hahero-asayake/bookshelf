@@ -9,6 +9,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick, openPluginSettingsByClick } from './helpers/settings.js';
+import { openArtSettingsFromList } from './helpers/art-list.js';
 import { setBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js';
 import { getArtDraft, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheetInternal } from './helpers/art-editor.js';
 import { mockSyncReady, showConflictDialogForTest } from './helpers/sync.js';
@@ -2077,7 +2078,7 @@ test.describe('戻る: イシュー#760 設定を開いたまま左ナビで移�
         await page.click('#sidebar-publish');
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
         await settle(page, 500);
-        await page.click('#art-settings-open');
+        await openArtSettingsFromList(page);
         await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
         await settle(page, 500);
         await paletteGo(page, 'ホーム / 本棚一覧へ');

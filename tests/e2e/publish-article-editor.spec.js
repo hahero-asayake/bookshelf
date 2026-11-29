@@ -1,6 +1,6 @@
 // 記事エディタ (公開v2 S3, ADR-058 §11) の基本操作・プレビュー・公開結線を経路で検証する。
 import { test, expect } from './helpers/test-base.js';
-import { clickArtRowAct } from './helpers/art-list.js';
+import { clickArtRowAct, artRowUrlLink, closeArtRowMenu } from './helpers/art-list.js';
 import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
 import { canvas, addBlock, flushArtSave, flushArtRemoteNow, flushArtSaveAndRemote, getArtEditingId, getArtDraft, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, setArtPreviewStallMs, setArtPreviewHardDeadlineMs, runArtRenderList, runArtRenderPublishPanel, spyOnArtPublish, wasArtPublishCalled, openArtEditor, editArtBlockViaMenu, openArtSheet, closeArtSheet, openArtPublishPanelReopen, createArticlesAndRenderList } from './helpers/art-editor.js';
 import { openBookMemoInAppEditor, hasBookMemoEditor, getBookMemoEditorContext } from './helpers/book-memo.js';
@@ -1287,7 +1287,8 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await closePublishPanelIfOpen(page);
         await goBack(page);
         await expect(page.locator('#art-list-view')).toBeVisible();
-        const urlLink = page.locator('.pp-row .pp-row-url a').first();
+        // #785: 格子のカードでは URL は ⋯ の「公開ページを開く」の href で見る
+        const urlLink = (await artRowUrlLink(page.locator('#art-list .pp-row').first())).first();
         await expect(urlLink).toHaveAttribute('href', `https://bookshelf.asayake.org/hahero/${article.publicId}/`);
         // 記事タイトル (「無題の記事」) がそのまま URL パス断片に出ていないこと (旧 slug 実装の再発防止)
         expect(await urlLink.getAttribute('href')).not.toContain('無題の記事');
@@ -1326,10 +1327,17 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await expect(page.locator('#art-list-view')).toBeVisible();
         const row = page.locator('.pp-row', { hasText: 'ハブ導線確認' });
         // イシュー#442: 記事カードのリンクは記事URL1本のみ(.pp-row-hubは撤去済み)
-        await expect(row.locator('.pp-row-url a')).toHaveCount(1);
+        await expect(await artRowUrlLink(row)).toHaveCount(1); // #785: 格子では ⋯ の「公開ページを開く」1本
         await expect(row.locator('.pp-row-hub')).toHaveCount(0);
-        // ボタン列 (更新・編集) は従来どおり2のまま (イシュー#779 の行の ⋯ は別に数える＝本棚トップの導線はボタン列に足さない)
-        await expect(row.locator('.pp-row-actions button:not([data-act="more"])')).toHaveCount(2);
+        // 本棚トップの導線は足さない: 格子では開く＝絵1つ・⋯ の中は 公開ページを開く1本＋公開1つ (前の形はボタン列 更新・編集 の2)
+        if (await row.evaluate(el => el.classList.contains('pp-card'))) {
+            await expect(row.locator('.pp-card-art')).toHaveCount(1);
+            await expect(page.locator('#art-row-menu a:not([hidden])')).toHaveCount(1);
+            await expect(page.locator('#art-row-menu [data-row-act="publish"]:not([hidden])')).toHaveCount(1);
+            await closeArtRowMenu(page);
+        } else {
+            await expect(row.locator('.pp-row-actions button:not([data-act="more"])')).toHaveCount(2);
+        }
         expect(errors).toEqual([]);
     });
 
@@ -1393,7 +1401,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await closePublishPanelIfOpen(page);
         await goBack(page);
         await expect(page.locator('#art-list-view')).toBeVisible();
-        const urlLink = page.locator('.pp-row .pp-row-url a').first();
+        const urlLink = (await artRowUrlLink(page.locator('#art-list .pp-row').first())).first(); // #785: ⋯ の「公開ページを開く」
         await expect(urlLink).toHaveAttribute('href', `${HUB}/public/sid/${article.publicId}/`);
     });
 
@@ -1441,10 +1449,13 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await expect(page.locator('#art-list-view')).toBeVisible();
 
         const row = page.locator('.pp-row', { hasText: '移行済み記事' });
-        await expect(row.locator('.pp-row-url')).toHaveText('公開URLを準備中です。「更新」を押すと発行されます。');
-        await expect(row.locator('.pp-row-url a')).toHaveCount(0);
+        const isCard = await row.evaluate(el => el.classList.contains('pp-card'));
+        // #785: 格子では未発番の間は ⋯ に「公開ページを開く」を出さない (注記の行は無い)。前の形は注記の行
+        if (!isCard) await expect(row.locator('.pp-row-url')).toHaveText('公開URLを準備中です。「更新」を押すと発行されます。');
+        await expect(await artRowUrlLink(row)).toHaveCount(0);
+        await closeArtRowMenu(page);
 
-        await row.locator('[data-act="republish"]').click();
+        await clickArtRowAct(row, 'republish');
         // 無料プランは初回公開時に同意ダイアログを挟む (このテストではまだ同意していない)
         await expect(page.locator('.cfm-box')).toBeVisible();
         await page.click('.cfm-ok');
@@ -1453,7 +1464,8 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const id = await page.evaluate(() => window.bookshelf.publishArticleStore.articles().find(a => a.title === '移行済み記事').id);
         const article = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
         expect(article.publicId).toBeTruthy();
-        await expect(row.locator('.pp-row-url a')).toHaveAttribute('href', `https://bookshelf.asayake.org/hahero/${article.publicId}/`);
+        await expect.poll(async () => { await closeArtRowMenu(page); return (await artRowUrlLink(row)).first().getAttribute('href'); })
+            .toBe(`https://bookshelf.asayake.org/hahero/${article.publicId}/`);
     });
 
     // U1 (イシュー#276): updatedAt > lastBuiltAt (公開中・未反映の変更あり) の表示切り替え
@@ -1618,7 +1630,9 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await clickArtRowAct(row, 'publish');
         await expect(page.locator('.cfm-box')).toBeVisible();
         await page.click('.cfm-ok');
-        await expect(row.locator('a')).toHaveCount(1);
+        // #785: 格子では行の中にリンクは無く、⋯ の「公開ページを開く」1本 (前の形は行の URL の1本)
+        await expect.poll(async () => { await closeArtRowMenu(page); return (await artRowUrlLink(row)).count(); }).toBe(1);
+        if (await row.evaluate(el => el.classList.contains('pp-card'))) await expect(row.locator('a')).toHaveCount(0);
         expect(errors).toEqual([]);
     });
 
@@ -1659,8 +1673,10 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
             await page.setViewportSize(vp);
             const row = page.locator('.pp-row', { hasText: longTitle.slice(0, 10) });
             await expect(row).toBeVisible();
-            const titleBox = await row.locator('.pp-row-title').boundingBox();
-            const statusBox = await row.locator('.pp-row-status-line').boundingBox();
+            // #785: 格子のカードでは題は絵の枠 (.pp-card-art)・状態は下の行 (.pp-card-foot)
+            const isCard = await row.evaluate(el => el.classList.contains('pp-card'));
+            const titleBox = await row.locator(isCard ? '.pp-card-art' : '.pp-row-title').boundingBox();
+            const statusBox = await row.locator(isCard ? '.pp-card-foot' : '.pp-row-status-line').boundingBox();
             const rowBox = await row.boundingBox();
             // タイトル行の下端が状態行の上端以下 (y範囲が交わらない)
             expect(titleBox.y + titleBox.height).toBeLessThanOrEqual(statusBox.y + 0.5);

@@ -233,7 +233,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         const r = await page.evaluate(() => {
             const rect = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
             const tools = [...document.querySelectorAll('#art-list-tools input, #art-list-tools select')].map(rect);
-            const heads = ['#art-settings-open', '#art-new', '#publish-pages-close'].map((s) => rect(document.querySelector(s)));
+            const heads = ['#art-settings-open', '#art-head-more', '#art-new', '#publish-pages-close'].map((s) => document.querySelector(s)).filter((el) => el && el.getClientRects().length).map(rect); // #785: 格子の時は［公開の設定］が見出しの ⋯ に畳まれる
             return { vw: innerWidth, tools, heads };
         });
         expect(r.vw).toBe(390);

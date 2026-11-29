@@ -216,11 +216,18 @@ test.describe('ハブ経由の保存衝突・連打防止 (イシュー#374案D 
         // 止まる。timeoutで止まったときは「押せなかった=disabled制御のガードが効いた」とみなして
         // よい(これこそテストが検証したい挙動)。公開が実際に1回だけ走ったことは、この直後の
         // toast待ちと下のgetPublishCount()===1のexpectで別途確かめている。
-        await Promise.all([
-            btn.click({ timeout: 3000 }).catch(() => {}),
-            btn.click({ timeout: 3000 }).catch(() => {}),
-            btn.click({ timeout: 3000 }).catch(() => {})
-        ]);
+        if (await page.locator(`#art-list [data-id="${id}"]`).evaluate(el => el.classList.contains('pp-card'))) {
+            // #785: 格子では公開は ⋯ の中。メニューは1回目で閉じるため、同じ項目を同期で3回押して記事単位の in-flight ガードを見る
+            await page.locator(`#art-list [data-id="${id}"] .pp-row-more`).click();
+            await expect(page.locator('#art-row-menu [data-row-act="publish"]')).toBeVisible();
+            await page.evaluate(() => { const it = document.querySelector('#art-row-menu [data-row-act="publish"]'); it.click(); it.click(); it.click(); });
+        } else {
+            await Promise.all([
+                btn.click({ timeout: 3000 }).catch(() => {}),
+                btn.click({ timeout: 3000 }).catch(() => {}),
+                btn.click({ timeout: 3000 }).catch(() => {})
+            ]);
+        }
         await expect(page.locator('.toast-success')).toContainText('公開しました', { timeout: 5000 });
         expect(getPublishCount()).toBe(1);
         expect(errors).toEqual([]);
