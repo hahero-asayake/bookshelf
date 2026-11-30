@@ -121,13 +121,57 @@ class _PublicProfileMethods {
         }
     }
 
-    // 「まだ公開に反映していません」: publicProfile.updatedAt と avatar.json の updatedAt (外した時はその時刻) の新しい方を最後の公開と比べる
+    // 切り替え bookshelf.flag.pubPageReflect (イシュー#816・既定は入)。'0' で今の形＝頁だけの反映も未反映の1本化も出さない
+    _pubPageReflectOn() {
+        try { return window.localStorage.getItem('bookshelf.flag.pubPageReflect') !== '0'; } catch (_) { return true; }
+    }
+
+    // 名義・配色を変えた時刻を端末に控える (どちらも保存先に更新時刻を持たないため)。kind = 'name' | 'theme'
+    _pubPageMarkChanged(kind) {
+        try { window.localStorage.setItem(`bookshelf.pubPage.changedAt.${kind}`, String(Date.now())); } catch (_) {}
+        if (typeof this._pubProfileRenderPending === 'function') this._pubProfileRenderPending();
+    }
+
+    // 自分のページに出る物を最後に変えた時刻 (未反映の判定の1か所・イシュー#816)。
+    // プロフィール (publicProfile.updatedAt)・アイコン (avatar.json の updatedAt / 外した時刻) に、
+    // 切り替えが入っている時は名義と配色を変えた時刻も足す。
+    _pubPageChangedAt() {
+        const a = this._pubAvatar;
+        const ts = [this._pubProfileGet().updatedAt || 0, (a && a.updatedAt) || 0, this._pubAvatarRemovedAt || 0];
+        if (this._pubPageReflectOn()) {
+            for (const kind of ['name', 'theme']) {
+                try { ts.push(Number(window.localStorage.getItem(`bookshelf.pubPage.changedAt.${kind}`)) || 0); } catch (_) {}
+            }
+        }
+        return Math.max(...ts);
+    }
+
+    // まだ自分のページへ反映していない変更があるか (最後に反映・公開できた時刻より後に変えたか)
+    _pubPageIsPending() {
+        const t = this._pubPageChangedAt();
+        return !!(t && t > this._pubProfileLastPublishedAt());
+    }
+
+    // 「まだ公開に反映していません」の印 (出すか出さないかは _pubPageIsPending だけで決める)
     _pubProfileRenderPending() {
         const pending = document.getElementById('pub-profile-pending');
         if (!pending) return;
-        const a = this._pubAvatar;
-        const t = Math.max(this._pubProfileGet().updatedAt || 0, (a && a.updatedAt) || 0, this._pubAvatarRemovedAt || 0);
-        pending.hidden = !(t && t > this._pubProfileLastPublishedAt());
+        pending.hidden = !this._pubPageIsPending();
+    }
+
+    // 自分のページだけを反映する (イシュー#816)。前の確かめ・flush は公開と同じ (_runPublishExport の pageOnly)。
+    // 済んだら「反映しました」と「自分のページを開く」を出す。出す場所は opts.onDone で差し替えられる (箱の形は step4 で決める)。
+    async _pubPageReflect({ onProgress = null, onDone = null } = {}) {
+        if (!this._pubPageReflectOn() || typeof this._runPublishExport !== 'function') return { ok: false, reason: 'flag' };
+        const r = await this._runPublishExport({ pageOnly: true, onProgress });
+        if (r && r.ok) {
+            this._pubProfileRenderPending();
+            this._pubProfileRenderOpen();
+            const url = (r.result && (r.result.publicUrl || r.result.siteUrl)) || '';
+            if (typeof onDone === 'function') { try { onDone({ url, result: r.result }); } catch (_) {} }
+            else this._pubProfileShowSaved('反映しました。');
+        }
+        return r;
     }
 
     // 「自分の頁を開く」(P15): ハブにログイン済みで公開先の URL が分かる時だけ

@@ -1097,6 +1097,8 @@ class VirtualBookshelf {
                 if (!this.userData.settings) this.userData.settings = {};
                 this.userData.settings.publicDisplayName = pubNameInput.value.trim();
                 this.saveUserData();
+                // 未反映の印に名義の変更も数える (イシュー#816・js/screens/public-profile.js _pubPagePendingAt)
+                if (typeof this._pubPageMarkChanged === 'function') this._pubPageMarkChanged('name');
             });
         }
         this._reflectPublicNameField();
@@ -6374,9 +6376,10 @@ class VirtualBookshelf {
      * 公開実行の共通処理 (ADR-030): 接続/公開先 repo チェック → flushSync → exporter.export()。
      * 公開はページ単位 (published フラグ) で制御し、サイトは「公開中ページの集合」。
      * publish/unpublish の両方からこれを呼ぶ。戻り値 { ok, result?, reason? }。
+     * opts.pageOnly (イシュー#816): 自分のページだけを出す (exporter.exportPublishPage)。前の確かめと flush は同じ。
      */
 
-    async _runPublishExport() {
+    async _runPublishExport({ pageOnly = false, onProgress = null } = {}) {
         // 多重実行ガード: 公開処理は await を多数挟むため、連打/並行起動を防ぐ
         if (this._publishInFlight) {
             toast('公開処理を実行中です。完了までお待ちください。', { type: 'warn' });
@@ -6432,7 +6435,9 @@ class VirtualBookshelf {
                 toast('保存できていない変更があるため、公開を止めました。保存できてから、もう一度公開してください。', { type: 'warn' });
                 return { ok: false, reason: 'flush' };
             }
-            const result = await this.exporter.export();
+            const result = pageOnly
+                ? await this.exporter.exportPublishPage({ onProgress })
+                : await this.exporter.export();
             console.info('公開 URL:', result.siteUrl);
             // 公開先を記録 (target 切替時に旧公開先の残存を警告するため)
             try {

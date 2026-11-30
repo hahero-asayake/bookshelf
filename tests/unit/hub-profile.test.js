@@ -397,16 +397,40 @@ describe('アイコンの受け口 (POST /publish)', () => {
         expect(allProfiles()).toEqual([]);
     });
 
-    it('替えると R2 には新しい1枚だけ残る (deleteMissing:false でも古い版を消し、使用量も1枚分)', async () => {
+    it('替えると R2 には新しい1枚だけ残る (deleteMissing:true の公開で古い版を消し、使用量も1枚分)', async () => {
         await pubAvatar(V1);
-        const keepFile = { path: 'keep.html', content: 'k' };
-        await call('/publish', 'POST', { files: [keepFile], deleteMissing: false }, 'hk_aaaaaa');
         const buf2 = png({ pad: 50 });
-        expect((await pubAvatar(V2, { buf: buf2, deleteMissing: false })).status).toBe(200);
+        expect((await pubAvatar(V2, { buf: buf2, deleteMissing: true })).status).toBe(200);
         expect(avatarKeys()).toEqual([`sites/sa/avatar-${V2}.png`]);
-        expect(env.BUCKET.store.has('sites/sa/keep.html')).toBe(true);   // アイコン以外は deleteMissing:false のまま残る
         expect(prof('ualice').avatar_v).toBe(V2);
-        expect(used()).toBe(buf2.length + '<html>top</html>'.length + 1);
+        expect(used()).toBe(buf2.length + '<html>top</html>'.length);
+    });
+
+    it('#816 自分のページだけの反映 (files=index.html と新しい版・deleteMissing:false) では、記事の頁・og.png・古い版が残る', async () => {
+        const art = { path: 'p1/index.html', content: '<html>art</html>' };
+        await call('/publish', 'POST', { files: [top, art, pngFile('p1/og.png'), pngFile(`avatar-${V1}.png`)], deleteMissing: true, profile: { displayName: 'アリス', avatar: V1 } }, 'hk_aaaaaa');
+        const buf2 = png({ pad: 50 });
+        const res = await call('/publish', 'POST', { files: [{ path: 'index.html', content: '<html>top2</html>' }, pngFile(`avatar-${V2}.png`, buf2)], deleteMissing: false, profile: { displayName: 'アリス2', avatar: V2 } }, 'hk_aaaaaa');
+        expect(res.status).toBe(200);
+        // 記事の頁は古い版 ../avatar-<V1>.png を指したまま＝消すと絵が切れる。古い版は残す
+        expect(avatarKeys()).toEqual([`sites/sa/avatar-${V2}.png`, `sites/sa/avatar-${V1}.png`].sort());
+        expect(env.BUCKET.store.has('sites/sa/p1/index.html')).toBe(true);
+        expect(env.BUCKET.store.has('sites/sa/p1/og.png')).toBe(true);
+        expect(env.BUCKET.store.get('sites/sa/index.html')).toBe('<html>top2</html>');
+        expect(prof('ualice').avatar_v).toBe(V2);
+        expect(prof('ualice').display_name).toBe('アリス2');
+        // 次の記事の公開 (deleteMissing:true・新しい版を送る) で古い版が消える
+        await call('/publish', 'POST', { files: [top, art, pngFile(`avatar-${V2}.png`, buf2)], deleteMissing: true, profile: { displayName: 'アリス2', avatar: V2 } }, 'hk_aaaaaa');
+        expect(avatarKeys()).toEqual([`sites/sa/avatar-${V2}.png`]);
+    });
+
+    it('#816 アイコンを替えない頁だけの反映 (files=index.html だけ・deleteMissing:false) は、今の版と記事の頁を残す', async () => {
+        const art = { path: 'p1/index.html', content: '<html>art</html>' };
+        await call('/publish', 'POST', { files: [top, art, pngFile(`avatar-${V1}.png`)], deleteMissing: true, profile: { displayName: 'アリス', avatar: V1 } }, 'hk_aaaaaa');
+        expect((await call('/publish', 'POST', { files: [top], deleteMissing: false, profile: { displayName: 'アリス', avatar: V1 } }, 'hk_aaaaaa')).status).toBe(200);
+        expect(avatarKeys()).toEqual([`sites/sa/avatar-${V1}.png`]);
+        expect(env.BUCKET.store.has('sites/sa/p1/index.html')).toBe(true);
+        expect(prof('ualice').avatar_v).toBe(V1);
     });
 
     it('T9 avatar の版が形に合わない (`../x`・大文字・9桁) 時は採らない', async () => {

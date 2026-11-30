@@ -43,9 +43,12 @@ class BookshelfExporter {
      * 公開: 公開記事 (PublishArticleStore) から静的ページを生成し、公開 repo へ push する。
      * @param {object} [opts]
      * @param {boolean} [opts.dryRun] true なら push せず、書き込む/削除するエントリ一覧を返す
+     * @param {boolean} [opts.pageOnly] true なら自分のページ (index.html とアイコン) だけを出す (イシュー#816・exportPublishPage)
+     * @param {Function} [opts.onProgress] 進み具合 ('load'|'build'|'send') を受ける (pageOnly の時だけ呼ぶ)
      * @returns {Promise<object>}
      */
-    async export({ dryRun = false } = {}) {
+    async export({ dryRun = false, pageOnly = false, onProgress = null } = {}) {
+        const progress = (stage) => { if (pageOnly && typeof onProgress === 'function') { try { onProgress(stage); } catch (_) {} } };
         if (!this.app._isSyncReady()) {
             throw new Error('同期先が未接続です');
         }
@@ -67,6 +70,7 @@ class BookshelfExporter {
         // 公開中 0 件 (=全記事未公開) も許容し、index のみ push + 削除同期でサイトをクリアする。
         // ただし store.load() 自体の失敗 (通信/認証/権限エラー) は「0件」と区別し、ここで throw して
         // 公開を中止する (握り潰すと、読めなかっただけの記事が削除同期で公開サイトから消える)。
+        progress('load');
         const allArticles = await store.load();
         const articles = allArticles.filter(a => a.published);
 
@@ -122,7 +126,10 @@ class BookshelfExporter {
             try { const a = await store.loadAvatar(); publicAvatar = a ? PublicProfile.normalizeAvatar(a) : null; }
             catch (e) { console.warn('アイコンを読めない (アイコンなしで公開を続ける):', e); avatarLoadFailed = true; publicAvatar = null; }
         }
-        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: true, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}), ...(publicAvatar ? { publicAvatar } : {}), ...(pubProfile && !avatarOn ? { publicByline: false } : {}) });
+        progress('build');
+        // pageOnly (イシュー#816): 出すのは index.html だけ＝og.png は描かない (index.html は og を使わない・generator の top)
+        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: !pageOnly, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}), ...(publicAvatar ? { publicAvatar } : {}), ...(pubProfile && !avatarOn ? { publicByline: false } : {}) });
+        result._publishedCount = articles.length;
         if (pubProfile) result.hubProfile = avatarOn ? { ...pubProfile.profile, avatar: publicAvatar ? publicAvatar.v : null } : pubProfile.profile;
         if (articles.length > 0 && result.articles.length === 0) {
             // result.errors には具体的な理由 (公開ID未発番・長文メモ読み込み失敗等) が入っている
@@ -133,12 +140,13 @@ class BookshelfExporter {
         if (result.leak.length > 0) {
             throw new Error(`公開記事に個人情報が混入している可能性があります: ${result.leak.join(', ')}`);
         }
+        if (pageOnly) return this._exportPageOnly(result, { pub, dryRun, avatarLoadFailed, progress });
 
         // 公開先で分岐: 共有ハブ (/publish) か、自分の GitHub repo か
         if (pub.target === 'hub') {
             const out = await this._exportToHub(result, { dryRun });
             // 公開プロフィールの「まだ公開に反映していません」を消す目安 (イシュー#808・js/screens/public-profile.js)
-            if (!dryRun && result.hubProfile) { try { localStorage.setItem('bookshelf.pubProfile.lastPublishedAt', String(Date.now())); } catch (_) {} }
+            if (!dryRun && result.hubProfile) BookshelfExporter._markPagePublished();
             if (avatarLoadFailed) out.avatarLoadFailed = true;
             return out;
         }
@@ -223,6 +231,9 @@ class BookshelfExporter {
             throw err;
         }
 
+        // 公開プロフィールの「まだ反映していません」を消す目安 (GitHub でも・イシュー#816 P4)。切り替え pubPageReflect='0' は今の形 (ハブだけ)
+        if (result.hubProfile && BookshelfExporter.pageReflectFlagOn()) BookshelfExporter._markPagePublished();
+
         // 各記事の lastBuiltAt を更新
         const now = Date.now();
         let lastBuiltAtFailed = false;
@@ -244,6 +255,90 @@ class BookshelfExporter {
             lastBuiltAtFailed,
             ...(avatarLoadFailed ? { avatarLoadFailed: true } : {})
         };
+    }
+
+    /** 切り替え bookshelf.flag.pubPageReflect (イシュー#816・既定は入)。'0' で今の形＝頁だけの反映も未反映の1本化も出さない */
+    static pageReflectFlagOn() {
+        try { return window.localStorage.getItem('bookshelf.flag.pubPageReflect') !== '0'; } catch (_) { return true; }
+    }
+
+    /** 自分のページへ反映できた時刻を端末に控える (未反映の印の目安・js/screens/public-profile.js _pubPagePendingAt) */
+    static _markPagePublished() {
+        try { localStorage.setItem('bookshelf.pubProfile.lastPublishedAt', String(Date.now())); } catch (_) {}
+    }
+
+    /** 自分のページ (index.html) に入る物の path か: index.html と avatar-<8桁>.png だけ (記事の頁・og.png は入れない) */
+    static isPageFile(path) {
+        return path === 'index.html' || /^avatar-[0-9a-f]{8}\.png$/.test(String(path || ''));
+    }
+
+    /**
+     * 自分のページだけを出す (イシュー#816)。記事を公開せずに名義・自己紹介・リンク・アイコン・配色を index.html へ反映する。
+     * 中身の作りは export() と同じ (generator.build で記事の一覧も入った index.html を作る)。送るのは index.html と
+     * アイコン (在る時はいつも avatar-<v>.png・同じ版の送り直しはハブで変わらない) だけ。
+     *  - ハブ: deleteMissing=false・索引 (index) は送らない・profile は送る。
+     *  - GitHub: 一覧を取らず削除なし・1 commit (serialWrite を通す)。
+     *  - 記事の lastBuiltAt / ogHash は触らない (記事は出していない)。
+     *  - 公開中の記事を build が1本でも落としたら止める (記事の一覧が欠けた index.html を出さない)。
+     * ③で記事の頁も出し直す案 (B) になったら、ここに引数を足して export() の通常の経路へ流す。
+     * @param {object} [opts] { dryRun, onProgress }
+     */
+    async exportPublishPage({ dryRun = false, onProgress = null } = {}) {
+        return this.export({ dryRun, pageOnly: true, onProgress });
+    }
+
+    async _exportPageOnly(result, { pub, dryRun, avatarLoadFailed, progress }) {
+        const published = result._publishedCount;
+        if ((typeof published === 'number' && result.articles.length < published) || (result.errors && result.errors.length > 0)) {
+            const detail = (result.errors && result.errors.length > 0) ? result.errors.join(' / ') : '記事を読み込めませんでした。';
+            throw new Error(`公開中の記事を読み込めなかったため、自分のページへの反映を止めました（記事の一覧が欠けるのを防ぐため）。${detail}`);
+        }
+        const files = result.files.filter(f => BookshelfExporter.isPageFile(f.path));
+        if (!files.some(f => f.path === 'index.html')) throw new Error('自分のページを作れませんでした。');
+        progress('send');
+        if (pub.target === 'hub') {
+            const cfg = SyncConfigManager.load();
+            const hub = cfg.hub || {};
+            if (!hub.key || !hub.apiBase) {
+                throw new Error('共有（ハブ）に公開するには、設定の「同期」で Asayake ハブにログインしてください。');
+            }
+            const siteUrl = hub.bookshelfBase || hub.publicBase || '';
+            if (dryRun) return { dryRun: true, pageOnly: true, target: 'hub', writeEntries: files.map(f => f.path), deleteEntries: [], siteUrl };
+            const adapter = new HubStorageAdapter({ apiBase: hub.apiBase, getKey: () => (SyncConfigManager.load().hub || {}).key || '' });
+            // deleteMissing=false (記事の頁を残す)・index=null (索引を変えない)・profile は送る (名義・アイコンの版)
+            const resp = await adapter.publishSite(files, false, result.ownTag || '', null, result.hubProfile || null);
+            if (typeof HubAuth !== 'undefined') { try { await HubAuth.refreshUsage(); } catch (_) {} }
+            BookshelfExporter._markPagePublished();
+            const url = (resp && resp.siteUrl) || siteUrl;
+            return { pageOnly: true, files: files.map(f => f.path), siteUrl: url, publicUrl: url, ...(avatarLoadFailed ? { avatarLoadFailed: true } : {}) };
+        }
+        if (!pub.token) throw new Error('公開には GitHub 接続が必要です。設定の「同期 / 公開」で GitHub に接続してください。');
+        if (!pub.owner) throw new Error('公開先のアカウントが特定できません。GitHub に接続し直してください。');
+        if (!pub.repo) throw new Error('公開先リポジトリが未設定です。設定の「同期 / 公開」で、公開用の GitHub リポジトリ（必ず public リポジトリ）を選んでください。');
+        if (typeof this.app._ensureFreshGitHubToken === 'function') {
+            try { await this.app._ensureFreshGitHubToken({ forPublish: true }); } catch (_) {}
+            pub.token = (SyncConfigManager.load().github || {}).token || pub.token;
+        }
+        const siteUrl = this._pagesSiteUrl(pub.owner, pub.repo);
+        if (dryRun) return { dryRun: true, pageOnly: true, target: `${pub.owner}/${pub.repo}@${pub.branch}`, writeEntries: files.map(f => f.path), deleteEntries: [], siteUrl };
+        const publishAdapter = new GitHubAdapter({ owner: pub.owner, repo: pub.repo, branch: pub.branch, basePath: '', token: pub.token });
+        // 一覧を取らない・addBatchDelete を呼ばない (記事の頁を消さない)。index.html とアイコンだけを 1 commit に
+        publishAdapter.beginBatch();
+        for (const f of files) publishAdapter.addBatchEntry(f.path, f.content, f.encoding);
+        try {
+            const commitPublish = () => publishAdapter.commitBatch('chore(bookshelf): publish my page');
+            await (this.app.storage ? this.app.storage.serialWrite(commitPublish) : commitPublish());
+        } catch (err) {
+            if (window.StorageAdapter ? StorageAdapter.isRemoteConflict(err) : (err && err.name === 'GitHubConflictError')) {
+                throw new Error('公開中に公開 repo が更新されました。リロードしてやり直してください。');
+            }
+            if (err && /get ref|404/i.test(String(err.message || ''))) {
+                throw new Error('公開先リポジトリが空（初期コミットなし）です。GitHub で「Add a README file」にチェックして初期化してから、もう一度公開してください。');
+            }
+            throw err;
+        }
+        BookshelfExporter._markPagePublished();
+        return { pageOnly: true, files: files.map(f => f.path), siteUrl, publicUrl: siteUrl, ...(avatarLoadFailed ? { avatarLoadFailed: true } : {}) };
     }
 
     /**

@@ -849,8 +849,10 @@ async function handlePublish(request, env) {
         puts.push({ key, content });
     }
     if (profileHidden) avatarKey = null;
-    // アイコンは1人1枚: 隠されている時は全部、置いた時は別の版を、deleteMissing に依らず消す。
-    const dropOldAvatar = (key) => AVATAR_FILE.test(key.slice(base.length)) && (profileHidden || avatarKey !== null);
+    // アイコンは1人1枚: 隠されている時は全部、deleteMissing に依らず消す。置いた時の別の版は deleteMissing の時だけ消す
+    // (イシュー#816: 自分のページだけの反映 (deleteMissing:false) では記事の頁がまだ古い版 ../avatar-<旧>.png を指すため、
+    // 消すと記事の頁の絵が切れる。古い版は次の記事の公開 (deleteMissing:true) で消える)。
+    const dropOldAvatar = (key) => AVATAR_FILE.test(key.slice(base.length)) && (profileHidden || (avatarKey !== null && deleteMissing));
     const deletes = [];
     for (const [key, size] of existing) {
         if (keep.has(key)) continue;

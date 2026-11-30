@@ -2622,6 +2622,8 @@ class _ArticleEditorMethods {
                 btn.disabled = true;
                 try {
                     await this.publishArticleStore.saveSiteTheme(picked);
+                    // 未反映の印に配色の変更も数える (イシュー#816・js/screens/public-profile.js _pubPagePendingAt)
+                    if (typeof this._pubPageMarkChanged === 'function') this._pubPageMarkChanged('theme');
                     await this._artRenderSiteThemeBlock();
                     const hint = document.getElementById('art-site-theme-hint');
                     if (hint) { hint.hidden = false; }
