@@ -1576,6 +1576,8 @@ class _SettingsMethods {
         // イシュー#762: 開く前に設定が開いていたか (外から開くのか・設定の中からの移動か)
         const wasOpen = modal.classList.contains('show');
         this._buildSettingsMaster();
+        // 標準機能の更新の件数を入口 (プラグインの行の説明) に出す。判定を待たない (イシュー#815・ハヘロ決裁「2イ」)
+        this._refreshPluginUpdateHint().catch(e => console.warn('plugin update hint failed', e));
         // 設定は「別の仕事」= 公開まわりの面を閉じてから開く (§6-4「移る前に閉じる」・イシュー#367)。入口ごとの
         // 個別の閉じ方 (旧: ここで公開パネルだけ・_confirmOpenSettings で公開モーダルだけ) をこの 1 か所に寄せた
         this._closeOverlaysForTransition();
@@ -2032,6 +2034,57 @@ class _SettingsMethods {
         });
     }
 
+    // ===== 標準機能の更新 (イシュー#815・07 L563「標準も明示同意」) =====
+    // 判定の控え (pluginLoader.standardUpdates) を返す。起動の判定が走っていれば待ち、無ければここで1回流す
+    async _ensureStandardUpdates() {
+        const L = this.pluginLoader;
+        if (!L || typeof L.getStandardUpdateStatus !== 'function' || !this._isSyncReady()) return [];
+        try {
+            if (L._standardUpdatePromise) await L._standardUpdatePromise;
+            if (!Array.isArray(L.standardUpdates)) await L.getStandardUpdateStatus();
+        } catch (e) {
+            console.warn('[plugin-list] 標準機能の更新の判定に失敗:', e);
+        }
+        return Array.isArray(L.standardUpdates) ? L.standardUpdates : [];
+    }
+
+    // 設定の入口のプラグインの行の説明に、標準機能の更新の件数を出す (0件なら元の説明)
+    async _refreshPluginUpdateHint() {
+        await this._ensureStandardUpdates();
+        const ds = document.querySelector('#settings-master .settings-cat[data-cat="plugins-section"] .settings-cat-ds');
+        if (!ds) return;
+        const cat = VirtualBookshelf.SETTINGS_CATEGORIES.find(c => c.id === 'plugins-section');
+        const n = this.pluginLoader && typeof this.pluginLoader.getStandardUpdateCount === 'function'
+            ? this.pluginLoader.getStandardUpdateCount() : 0;
+        ds.textContent = n > 0 ? `更新が${n}件あります` : (cat ? cat.desc : ds.textContent);
+        ds.classList.toggle('has-plugin-update', n > 0);
+    }
+
+    // 「更新する」を押した時。書き換えたか分からない・書き換えた物は確かめを出す。見送りでは何も書かない
+    async _acceptStandardUpdateFromUi(id) {
+        const L = this.pluginLoader;
+        const row = (L.standardUpdates || []).find(r => r.id === id);
+        const rec = (await L.listInstalledPlugins()).find(p => p.id === id);
+        const name = (rec && rec.manifest && rec.manifest.name) || id;
+        if (!row || row.edited !== false) {
+            const ok = await window.confirmDialog({
+                title: `標準機能「${name}」を更新しますか？`,
+                message: '配布している新しい版に置き換えます。この標準機能を自分で書き換えていた場合、その書き換えは消えます。',
+                okLabel: '更新する'
+            });
+            if (!ok) return;
+        }
+        try {
+            await L.acceptStandardUpdate(id);
+            this._applyHeaderLayout();
+            toast(`標準機能「${name}」を更新しました`);
+        } catch (err) {
+            toast('更新失敗: ' + err.message);
+        }
+        await this._renderPluginListSection();
+        await this._refreshPluginUpdateHint();
+    }
+
     async _renderPluginListSection() {
         const host = document.getElementById('plugin-list-section');
         if (!host) return;
@@ -2058,6 +2111,8 @@ class _SettingsMethods {
 
         // 保存された順序を適用
         installedPlugins = this._applyPluginOrder(installedPlugins);
+        // 標準機能の更新の判定 (イシュー#815)。読めない物は結果に無い＝印を出さない
+        const updMap = new Map((await this._ensureStandardUpdates()).map(r => [r.id, r]));
 
         host.innerHTML = installedPlugins.map(({ id, manifest }) => {
             const m = manifest || {};
@@ -2072,6 +2127,13 @@ class _SettingsMethods {
             const settingsBtn = `<button type="button" class="btn btn-small plugin-card-settings" data-settings-plugin="${id}" title="このプラグインの設定（アイコン変更等）">${icoBtn('settings')}設定</button>`;
             // 標準機能5個 (ADR-059) は削除操作を出さない。トグルでの無効化のみ許す
             const isStandard = BookshelfPluginLoader.STANDARD_PLUGIN_IDS.includes(id);
+            const upd = isStandard ? updMap.get(id) : null;
+            const updateBadge = upd && upd.hasUpdate
+                ? `<span class="plugin-state plugin-update-badge">${icoBtn('refresh-cw', 12)}更新あり</span>`
+                : '';
+            const updateBtn = upd && upd.hasUpdate
+                ? `<button type="button" class="btn btn-small plugin-card-update" data-update-plugin="${id}" title="配布している新しい版に置き換えます">${icoBtn('refresh-cw')}更新する</button>`
+                : '';
             const uninstallBtn = isStandard
                 ? ''
                 : `<button type="button" class="btn btn-small btn-icon-only btn-danger plugin-card-uninstall" data-uninstall-plugin="${id}" title="アンインストール">${icoBtn('trash-2')}</button>`;
@@ -2106,13 +2168,13 @@ class _SettingsMethods {
                         ${iconChip}
                         <div class="pcard-headtext">
                             <div class="pcard-name"><strong>${m.name || id}</strong></div>
-                            <div class="pcard-meta"><span class="pcard-version">v${m.version || '?'}</span>${stateLabel}${publishableBadge}${standardBadge}</div>
+                            <div class="pcard-meta"><span class="pcard-version">v${m.version || '?'}</span>${updateBadge}${stateLabel}${publishableBadge}${standardBadge}</div>
                         </div>
                         <div class="pcard-toggle">${toggle}</div>
                     </div>
                     ${catBadges}
                     ${m.description ? `<div class="plugin-card-desc">${m.description}</div>` : ''}
-                    <div class="plugin-card-actions">${settingsBtn}${uninstallBtn}</div>
+                    <div class="plugin-card-actions">${updateBtn}${settingsBtn}${uninstallBtn}</div>
                 </div>
             `;
         }).join('');
@@ -2546,6 +2608,14 @@ class _SettingsMethods {
                         toast('アンインストール失敗: ' + err.message);
                     }
                 })();
+                return;
+            }
+            const updateBtn = e.target.closest('[data-update-plugin]');
+            if (updateBtn) {
+                e.stopPropagation();
+                updateBtn.disabled = true; // 確かめ待ち・書き込み中の連打で二重に書かない
+                await this._acceptStandardUpdateFromUi(updateBtn.dataset.updatePlugin);
+                updateBtn.disabled = false;
                 return;
             }
             const settingsBtn = e.target.closest('[data-settings-plugin]');

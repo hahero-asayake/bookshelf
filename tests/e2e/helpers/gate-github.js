@@ -87,6 +87,18 @@ export async function waitForGitHubFileContainsForTest(state, path, text, timeou
     throw new Error(`gate-github.js: ${path} に「${text}」が ${timeoutMs}ms 以内に届かなかった`);
 }
 
+/** リポジトリに任意のファイルを1つずつ積む ({ path: 本文 })。標準機能の古い版を置く場面 (イシュー#815)。
+ * @param {ReturnType<typeof createMockGitHubForTest>} state @param {Record<string,string>} files */
+export function putGitHubFilesForTest(state, files) {
+    for (const [path, content] of Object.entries(files)) commitFile(state, path, content);
+}
+
+/** main の path の中身 (無ければ null)。@param {ReturnType<typeof createMockGitHubForTest>} state @param {string} path */
+export function readGitHubFileForTest(state, path) {
+    const sha = headTree(state).get(path);
+    return sha ? state.blobs.get(sha) : null;
+}
+
 /** リポジトリから prefix で始まるパスのファイルを、1つの commit で消して main を進める (別の端末で消した場面・イシュー#683)。
  * 例: 'plugins/' を消すと、次の起動で標準機能のシードがもう1回走る。
  * @param {ReturnType<typeof createMockGitHubForTest>} state @param {string} prefix @returns {number} 消したファイルの数 */
