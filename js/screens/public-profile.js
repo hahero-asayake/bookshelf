@@ -191,7 +191,7 @@ class _PublicProfileMethods {
         if (lhd && lhd.firstChild && lhd.firstChild.nodeType === 3) lhd.firstChild.textContent = 'リンク ';
         setText(document.querySelector('#art-site-theme-toggle b'), '自分のページの色');
         setText(document.getElementById('art-site-theme-hint'), '保存しました。');
-        // リンクを足す欄: 種類・URL・追加を1行 (登録済みの行と同じ列) に並べる。見出しは読み上げ用に残す
+        // リンクを足す欄: 種類・URL・追加を1行 (登録済みの行と同じ列) に並べる
         const kind = document.getElementById('pub-profile-link-kind');
         const url = document.getElementById('pub-profile-link-url');
         const add = document.getElementById('pub-profile-link-add');
@@ -201,9 +201,12 @@ class _PublicProfileMethods {
             row.className = 'pub-profile-link-addrow'; row.id = 'pub-profile-link-addrow';
             msg.parentNode.insertBefore(row, msg);
             row.append(kind, url, add);
+            // 見出し (種類・URL か ID) は行に並べると要らない＝隠し、名前は aria-label で付ける (読み上げの名前は残す)
+            kind.setAttribute('aria-label', 'リンクの種類');
+            url.setAttribute('aria-label', 'URL または ID');
             for (const f of ['pub-profile-link-kind', 'pub-profile-link-url']) {
                 const l = document.querySelector(`label[for="${f}"]`);
-                if (l) l.classList.add('pub-look-sr');
+                if (l) l.classList.add('pub-look-hide');
             }
             url.placeholder = 'URL または ID';
             add.textContent = '追加';
