@@ -122,6 +122,8 @@ class BookshelfPluginLoader {
             p,
             src: await this._readPluginFile(p.id, 'index.js')
         })));
+        // 読んだ index.js を控える。起動の後半の更新の判定 (getStandardUpdateStatus) が保存先を読み直さずに使う (イシュー#815)
+        this._readIndexCache = new Map(sources.filter(x => typeof x.src === 'string').map(x => [x.p.id, x.src]));
         // activate は登録順を保つため逐次実行 (依存プラグインが先に登録される必要があるため)。
         let done = 0;
         for (const { p, src } of sources) {
@@ -139,7 +141,7 @@ class BookshelfPluginLoader {
     // 同期先 plugins/<id>/ へ「欠けていれば書く」。初回起動 (plugins/ が空) も
     // 2回目以降の起動 (一部欠損) も同じ処理で扱う＝別実装は持たない。
     // disabledPlugins (無効化) は尊重して対象から除外する。在るファイルには一切触らない (非破壊)。
-    // 配布時ハッシュを plugins/<id>/.seed に記録する (将来の更新 UI がユーザー編集を検出するため。今回は記録のみ)。
+    // 配布時ハッシュを plugins/<id>/.seed に記録する (更新の判定 getStandardUpdateStatus が「書き換えたか」を見分けるため・イシュー#815)。
     async ensureStandardPlugins() {
         if (!this._isReady()) return;
         const settings = (this.app.userData && this.app.userData.settings) || {};
@@ -168,19 +170,7 @@ class BookshelfPluginLoader {
                     this._fetchSeedFile(id, 'manifest.json'),
                     this._fetchSeedFile(id, 'index.js')
                 ]);
-                const [manifestHash, indexHash] = await Promise.all([
-                    _sha256Hex(manifestText),
-                    _sha256Hex(indexText)
-                ]);
-                let version = '';
-                try { version = JSON.parse(manifestText).version || ''; } catch (_) {}
-                const seed = JSON.stringify({
-                    version,
-                    files: {
-                        'manifest.json': `sha256:${manifestHash}`,
-                        'index.js': `sha256:${indexHash}`
-                    }
-                }, null, 2);
+                const seed = await BookshelfPluginLoader._buildSeedText(manifestText, indexText);
                 groups.push({ key: id, entries: [
                     { op: 'put', path: `plugins/${id}/manifest.json`, data: manifestText, kind: 'text' },
                     { op: 'put', path: `plugins/${id}/index.js`, data: indexText, kind: 'text' },
@@ -203,6 +193,106 @@ class BookshelfPluginLoader {
         // 見せ方は console.warn だけ (今と同じ)。入らなかった id は次の起動で補う
         for (const f of res.failed) console.warn(`[pluginLoader] 標準機能シードの書き込みに失敗: "${f.key}"`, f.error);
         if (res.ok.length > 0) this._installed = null; // キャッシュ無効化 → 直後の listInstalledPlugins/loadEnabledPlugins が新規分を拾う
+    }
+
+    // ===== 標準機能の更新の判定・受け入れ (イシュー#815・07 L563「標準も明示同意」) =====
+    // .seed の本文 ({version, files:{'manifest.json':'sha256:…','index.js':'sha256:…'}})。種と受け入れの両方がこれを使う
+    static async _buildSeedText(manifestText, indexText) {
+        const [manifestHash, indexHash] = await Promise.all([_sha256Hex(manifestText), _sha256Hex(indexText)]);
+        let version = '';
+        try { version = JSON.parse(manifestText).version || ''; } catch (_) {}
+        return JSON.stringify({
+            version,
+            files: {
+                'manifest.json': `sha256:${manifestHash}`,
+                'index.js': `sha256:${indexHash}`
+            }
+        }, null, 2);
+    }
+
+    // 保存先から1ファイル読む。無い→null／読めない・未接続→例外 (_readPluginFile と違い失敗を飲まない＝読めない物を「更新あり」にしない)
+    async _readStoreText(path) {
+        if (!this._isReady()) throw new Error('同期先未接続');
+        return await this.app.storage.readText(path);
+    }
+
+    // 標準機能 (STANDARD_PLUGIN_IDS) のうち保存先に在る物ごとに、配布 (plugins-sample) と現物を sha256 で比べる。
+    // version の数字では判定しない (配布は 0.2.0 のまま中身が変わっている)。無効 (disabledPlugins) の標準も対象。
+    // 返り: [{ id, hasUpdate, edited }]。edited＝.seed が在り現物と同じ→false／違う→true／.seed が無い・読めない形→'unknown'。
+    // 読めない・未接続・配布の取得の失敗はその id を入れない (console.warn)。標準でない物は対象外 (コアは名指ししない)。
+    // 結果は this.standardUpdates に控える (設定の入口の件数・一覧の印が読む)。
+    async getStandardUpdateStatus({ useReadCache = false } = {}) {
+        if (!this._isReady()) return (this.standardUpdates = []);
+        const installed = await this.listInstalledPlugins();
+        const installedIds = new Set(installed.map(p => p.manifest.id || p.id));
+        const ids = BookshelfPluginLoader.STANDARD_PLUGIN_IDS.filter(id => installedIds.has(id));
+        const cache = (useReadCache && this._readIndexCache) || new Map();
+        const results = await Promise.all(ids.map(async (id) => {
+            try {
+                const [distManifest, distIndex, curManifest, curIndex, seedText] = await Promise.all([
+                    this._fetchSeedFile(id, 'manifest.json'),
+                    this._fetchSeedFile(id, 'index.js'),
+                    this._readStoreText(`plugins/${id}/manifest.json`),
+                    cache.has(id) ? cache.get(id) : this._readStoreText(`plugins/${id}/index.js`),
+                    this._readStoreText(`plugins/${id}/.seed`)
+                ]);
+                if (curManifest == null || curIndex == null) {
+                    console.warn(`[pluginLoader] 標準機能 "${id}" の更新の判定: 保存先の manifest.json か index.js が無い`);
+                    return null;
+                }
+                const [dM, dI, cM, cI] = await Promise.all([distManifest, distIndex, curManifest, curIndex].map(_sha256Hex));
+                const hasUpdate = dM !== cM || dI !== cI;
+                let edited = 'unknown';
+                if (seedText != null) {
+                    try {
+                        const f = (JSON.parse(seedText) || {}).files || {};
+                        const sM = f['manifest.json'], sI = f['index.js'];
+                        if (typeof sM === 'string' && typeof sI === 'string') {
+                            edited = !(sM === `sha256:${cM}` && sI === `sha256:${cI}`);
+                        }
+                    } catch (_) { /* 壊れた .seed は分からない扱い */ }
+                }
+                return { id, hasUpdate, edited };
+            } catch (e) {
+                console.warn(`[pluginLoader] 標準機能 "${id}" の更新の判定に失敗:`, e);
+                return null;
+            }
+        }));
+        return (this.standardUpdates = results.filter(Boolean));
+    }
+
+    // 更新の件数 (控えの中で hasUpdate の物)。控えが無ければ 0
+    getStandardUpdateCount() {
+        return (this.standardUpdates || []).filter(r => r.hasUpdate).length;
+    }
+
+    // 標準機能 id を配布の版で置き換える。manifest.json・index.js・新しい .seed を1まとまりで書く。plugins/<id>/data/ には触らない。
+    // 動いている版は、有効・無効の切り替え (settings.js togglePlugin) と同じ道 (unloadPlugin → listInstalledPlugins → _loadPlugin) で差し替える。
+    // disabledPlugins は変えない (無効の物は書くだけ)。失敗は例外で返す (呼び出し側が保存の失敗の出し方で見せる)。
+    async acceptStandardUpdate(id) {
+        if (!BookshelfPluginLoader.STANDARD_PLUGIN_IDS.includes(id)) throw new Error(`標準機能ではありません: ${id}`);
+        if (!this._isReady()) throw new Error('同期先未接続');
+        const [manifestText, indexText] = await Promise.all([
+            this._fetchSeedFile(id, 'manifest.json'),
+            this._fetchSeedFile(id, 'index.js')
+        ]);
+        const seed = await BookshelfPluginLoader._buildSeedText(manifestText, indexText);
+        await this.app.storage.syncBatch([
+            { op: 'put', path: `plugins/${id}/manifest.json`, data: manifestText, kind: 'text' },
+            { op: 'put', path: `plugins/${id}/index.js`, data: indexText, kind: 'text' },
+            { op: 'put', path: `plugins/${id}/.seed`, data: seed, kind: 'text' }
+        ], { message: `chore(plugin): update standard plugin ${id}` });
+        this._installed = null;
+        if (this._readIndexCache) this._readIndexCache.set(id, indexText);
+        if (Array.isArray(this.standardUpdates)) {
+            this.standardUpdates = this.standardUpdates.map(r => r.id === id ? { id, hasUpdate: false, edited: false } : r);
+        }
+        if (this.loaded.has(id)) {
+            await this.unloadPlugin(id);
+            const installed = await this.listInstalledPlugins({ refresh: true });
+            const target = installed.find(p => p.id === id);
+            if (target) await this._loadPlugin(target);
+        }
     }
 
     async _fetchSeedFile(id, filename) {

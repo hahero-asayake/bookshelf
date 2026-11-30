@@ -5458,6 +5458,11 @@ class VirtualBookshelf {
                     if (total > 0) this._setLoadingSub(`プラグインを読み込み中… (${done}/${total})`);
                 };
                 await this.pluginLoader.loadEnabledPlugins();
+                // 標準機能の更新の判定を1回だけ流す。待たない (画面を待たせない)・読込で読んだ index.js を使い回す (イシュー#815・ハヘロ決裁 2026-12-01「2イ」)
+                if (this._isSyncReady() && typeof this.pluginLoader.getStandardUpdateStatus === 'function') {
+                    this.pluginLoader.getStandardUpdateStatus({ useReadCache: true })
+                        .catch(e => console.warn('標準機能の更新の判定に失敗:', e));
+                }
             } catch (e) {
                 console.warn('プラグイン読み込み中にエラー:', e);
             } finally {
