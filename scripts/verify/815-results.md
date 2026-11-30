@@ -68,3 +68,4 @@
   - 3表：main だけ赤 0・手元だけ赤 0・両方赤 0
   - vitest：base 1701・work 1710 passed、3表とも 0
   - visual：54件中 0件 差分
+- 検査の後に origin/main が fb88909e（#809 の standard-plugins-809.spec.js の直し1本）へ進んだので rebase。`check:version` OK、`standard-plugins-809.spec.js`＋`plugin-standard-update-815.spec.js` を chromium・PORT=8115 で 13 passed。
