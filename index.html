@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026113011">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026120117">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1150,7 +1150,7 @@
                     <small class="publish-config-hint pub-profile-link-msg" id="pub-profile-link-msg" role="status"></small>
                     <button type="button" class="btn btn-secondary" id="pub-profile-link-add">リンクを足す</button>
                     <p class="pp-site-theme-hint" id="pub-profile-saved" role="status" hidden>保存しました。次に公開すると反映されます。</p>
-                    <a class="pub-profile-open" id="pub-profile-open" target="_blank" rel="noopener" hidden>自分の頁を開く（今公開されている形）</a>
+                    <a class="pub-profile-open" id="pub-profile-open" target="_blank" rel="noopener" hidden>自分のページを開く（今公開されている形）</a>
                 </section>
                 <div id="publish-config-hub" class="publish-target-config" hidden>
                     <small class="publish-config-hint">Asayake ハブ（hahero 運営）へ直接公開します。GitHub は不要で、Google ログインだけで公開 URL が手に入ります（中身は誰でも読めます）。</small>
@@ -1198,6 +1198,16 @@
                     <label class="form-label" for="setting-affiliate-id"><span class="h-icon" data-icon="tag" data-icon-size="14"></span>Amazon アソシエイト タグ</label>
                     <input id="setting-affiliate-id" type="text" placeholder="例: yourtag-22" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9_-]{0,32}" maxlength="32">
                     <small class="publish-config-hint" id="affiliate-hint">Amazon アソシエイトに参加している方向けの設定です。</small><!-- 状態別の続き文は _reflectAffiliateField が出す -->
+                </div>
+
+                <!-- イシュー#816: 自分のページだけの反映の帯 (切り替え bookshelf.flag.pubPageReflect と pubSettingsLook が入の時だけ出す)。
+                     位置と出し方は css の .pub-reflect-bar の1か所 (今は箱の下に sticky)。動きは js/screens/public-profile.js _pubReflectBar*。 -->
+                <div class="pub-reflect-bar" id="pub-reflect-bar" hidden>
+                    <p class="pub-reflect-state" id="pub-reflect-state" role="status"></p>
+                    <div class="pub-reflect-btns">
+                        <button type="button" class="btn btn-primary" id="pub-reflect-btn">自分のページに反映</button>
+                        <a class="pub-reflect-open" id="pub-reflect-open" target="_blank" rel="noopener" hidden>自分のページを開く</a>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1699,7 +1709,7 @@
          インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/report.js?v=2026111320"></script>
     <!-- イシュー#808: 公開プロフィールの欄 (report.js と同じ Plan A・openPublishSettingsModal を包む) -->
-    <script defer src="js/screens/public-profile.js?v=2026120116"></script>
+    <script defer src="js/screens/public-profile.js?v=2026120117"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->
     <script>
         if ('serviceWorker' in navigator) {

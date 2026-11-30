@@ -4774,6 +4774,27 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pub-avatar-msg.is-bad { color: var(--danger, #c23a3a); }
 .pub-profile-open { align-self: flex-start; margin-top: 0.5rem; min-height: 44px; display: inline-flex; align-items: center; color: var(--accent); }
 .pub-profile-open[hidden] { display: none; }
+/* イシュー#816: 公開の設定の見た目 (切り替え bookshelf.flag.pubSettingsLook・'0' で .pub-look が付かず今の形)。
+   リンクの欄の形 (L1 = 種類｜URL・名前｜操作 の3列 grid) と帯の位置 (箱の下に sticky) は、この節だけで差し替える。 */
+.pub-reflect-bar[hidden] { display: none; }
+.pub-look .publish-config input[type=text] { height: 40px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; font-size: 14px; width: 100%; max-width: 420px; box-sizing: border-box; background: var(--bg); color: inherit; }
+.pub-look .publish-config select, .pub-look .pub-profile textarea { max-width: 420px; box-sizing: border-box; }
+.pub-look .pub-profile-links { max-width: 420px; }
+.pub-look .pub-profile-link-row, .pub-look .pub-profile-link-addrow { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) 4.5em; gap: 8px; align-items: center; padding: 0; }
+.pub-look .pub-profile-link-kind { min-width: 0; }
+.pub-look .pub-profile-link-del { justify-self: stretch; margin: 0; }
+.pub-look .pub-profile-link-addrow { max-width: 420px; margin-top: 8px; }
+.pub-look .pub-profile-link-addrow select, .pub-look .pub-profile-link-addrow input { width: 100%; min-width: 0; margin: 0; }
+.pub-look .pub-profile-link-addrow #pub-profile-link-add { width: 100%; margin: 0; align-self: auto; }
+.pub-look .pub-look-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.pub-look #pub-profile-pending, .pub-look #pub-profile-open { display: none; }
+.pub-reflect-bar { position: sticky; bottom: 0; z-index: 5; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 0; margin: 16px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.pub-reflect-state { margin: 0; font-size: 12px; color: var(--fg2); }
+.pub-reflect-bar.is-pending .pub-reflect-state { color: var(--warning, #a06800); }
+.pub-reflect-btns { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.pub-reflect-btns .btn { min-height: 44px; }
+.pub-reflect-open { min-height: 44px; display: inline-flex; align-items: center; color: var(--accent); }
+.pub-reflect-open[hidden] { display: none; }
 /* hidden 属性を尊重 (.btn-small の重複定義の display:flex が UA の [hidden] を上書きしてしまう罠。ui-standards §2-2。
    通知本体は表示のままボタンだけ隠す状態がある = 親の .pp-free-notice[hidden] では救えない) */
 #art-store-notice-btn[hidden] { display: none; }

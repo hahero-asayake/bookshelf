@@ -154,14 +154,14 @@ describe('通報の頁: 頭・対象の種類・戻る道 (イシュー#814)', (
         expect(html).toContain('通報する対象：記事<');
         expect(html).toContain(`<a class="target-url" href="${ARTICLE}">`);
         expect(html).toContain('data-kind="article"');
-        expect(html).toMatch(/<a class="back"[^>]*href="https:\/\/bookshelf\.asayake\.org\/taro\/6h8aVAy0YP\/">やめて元の頁へ戻る<\/a>/);
-        expect(html).toMatch(/<p class="back-row" id="report-back" hidden><a class="back" href="https:\/\/bookshelf\.asayake\.org\/taro\/6h8aVAy0YP\/">元の頁へ戻る<\/a><\/p>/);
+        expect(html).toMatch(/<a class="back"[^>]*href="https:\/\/bookshelf\.asayake\.org\/taro\/6h8aVAy0YP\/">やめて元のページへ戻る<\/a>/);
+        expect(html).toMatch(/<p class="back-row" id="report-back" hidden><a class="back" href="https:\/\/bookshelf\.asayake\.org\/taro\/6h8aVAy0YP\/">元のページへ戻る<\/a><\/p>/);
     });
 
     it('利用者の頁の URL: 題「プロフィール・本棚を通報」・対象の種類「利用者の頁（プロフィール）」', async () => {
         const { html } = await get(PROFILE);
         expect(html).toContain('<h1>プロフィール・本棚を通報</h1>');
-        expect(html).toContain('通報する対象：利用者の頁（プロフィール）<');
+        expect(html).toContain('通報する対象：利用者のページ（プロフィール）<');
         expect(html).toContain(`<a class="target-url" href="${PROFILE}">`);
         expect(html).toContain('data-kind="profile"');
     });
@@ -170,7 +170,7 @@ describe('通報の頁: 頭・対象の種類・戻る道 (イシュー#814)', (
         const { html } = await get(null);
         expect(html).toContain('<h1>この記事・本棚を通報</h1>');
         expect(html).not.toContain('id="report-form"');
-        expect(html).not.toContain('元の頁へ戻る');
+        expect(html).not.toContain('元のページへ戻る');
     });
 
     it('javascript: と外のサイトの URL は a の href にならない (外のサイトは文字だけ・題は今のまま)', async () => {
@@ -178,7 +178,7 @@ describe('通報の頁: 頭・対象の種類・戻る道 (イシュー#814)', (
             const { html } = await get(t);
             const hs = hrefs(html);
             expect(hs.every((h) => h === '/top')).toBe(true);
-            expect(html).not.toContain('元の頁へ戻る');
+            expect(html).not.toContain('元のページへ戻る');
             expect(html).toContain('<h1>この記事・本棚を通報</h1>');
             if (t.startsWith('https:')) expect(html).toContain(`<span class="target-url">${t}</span>`);
         }

@@ -71,7 +71,7 @@ export function reportTargetInfo(target) {
 }
 
 const TITLES = { article: 'この記事を通報', profile: 'プロフィール・本棚を通報', other: 'この記事・本棚を通報' };
-const TARGET_LABELS = { article: '通報する対象：記事', profile: '通報する対象：利用者の頁（プロフィール）', other: '通報する対象' };
+const TARGET_LABELS = { article: '通報する対象：記事', profile: '通報する対象：利用者のページ（プロフィール）', other: '通報する対象' };
 
 // GET /report?target=<対象URL> のHTML本体。target が無い/不正なら「対象を読み取れません」の案内のみ表示する
 // (直接 /report を踏んだ・リンクが壊れていた場合に、フォームを出して誤送信させないため)。
@@ -82,8 +82,8 @@ export function renderReportPage({ target, googleClientId }) {
     const targetUrlHtml = info.link
         ? `<a class="target-url" href="${esc(target)}">${esc(target)}</a>`
         : `<span class="target-url">${esc(target)}</span>`;
-    const backBefore = info.link ? `<a class="back" id="report-cancel" href="${esc(target)}">やめて元の頁へ戻る</a>` : '';
-    const backAfter = info.link ? `<p class="back-row" id="report-back" hidden><a class="back" href="${esc(target)}">元の頁へ戻る</a></p>` : '';
+    const backBefore = info.link ? `<a class="back" id="report-cancel" href="${esc(target)}">やめて元のページへ戻る</a>` : '';
+    const backAfter = info.link ? `<p class="back-row" id="report-back" hidden><a class="back" href="${esc(target)}">元のページへ戻る</a></p>` : '';
 
     return `<!doctype html>
 <html lang="ja">

@@ -62,7 +62,7 @@ class _PublicProfileMethods {
     _pubProfileShowSaved(msg) {
         const el = document.getElementById('pub-profile-saved');
         if (!el) return;
-        el.textContent = msg || '保存しました。次に公開すると反映されます。';
+        el.textContent = this._pubSavedText(msg || '保存しました。次に公開すると反映されます。');
         el.hidden = false;
     }
 
@@ -155,8 +155,102 @@ class _PublicProfileMethods {
     // 「まだ公開に反映していません」の印 (出すか出さないかは _pubPageIsPending だけで決める)
     _pubProfileRenderPending() {
         const pending = document.getElementById('pub-profile-pending');
-        if (!pending) return;
-        pending.hidden = !this._pubPageIsPending();
+        if (pending) pending.hidden = !this._pubPageIsPending();
+        this._pubReflectBarRender();
+    }
+
+    // ===== イシュー#816: 箱の見た目と文言 (切り替え bookshelf.flag.pubSettingsLook・既定は入・'0' で今の形) =====
+    // 形の差し替えは css の .pub-look (リンクの欄の grid・帯の位置) と、ここの _pubLookApply の文言の表の2か所だけ。
+    _pubLookOn() {
+        try { return window.localStorage.getItem('bookshelf.flag.pubSettingsLook') !== '0'; } catch (_) { return true; }
+    }
+
+    // 帯 (自分のページに反映) を出すか: 見た目と反映の切り替えが両方入・プロフィールの欄が出ている時
+    _pubReflectBarOn() { return this._pubLookOn() && this._pubPageReflectOn() && this._pubProfileFlagOn(); }
+
+    // 保存の知らせ: 帯が出ている時は「次に公開すると反映されます」を言わない (反映は帯で知らせる)
+    _pubSavedText(msg) {
+        if (!msg || !this._pubReflectBarOn()) return msg;
+        return msg.replace(/\s*次に公開すると(本棚トップに)?反映されます。/, '');
+    }
+
+    _pubLookApply() {
+        const modal = document.getElementById('publish-settings-modal');
+        if (!modal) return;
+        const on = this._pubLookOn();
+        modal.classList.toggle('pub-look', on);
+        if (!on || modal.dataset.pubLookApplied === '1') return;
+        modal.dataset.pubLookApplied = '1';
+        const setText = (el, text) => { if (el) el.textContent = text; };
+        const nameLabel = document.querySelector('label[for="setting-public-name"]');
+        if (nameLabel && nameLabel.lastChild) nameLabel.lastChild.textContent = '公開する名前';
+        const nameInput = document.getElementById('setting-public-name');
+        setText(nameInput && nameInput.nextElementSibling, '自分のページの題と © に出ます。空ならアカウント名を使います。30字まで。');
+        setText(document.querySelector('#pub-profile .pub-profile-hd + .publish-config-hint'), '自分のページの頭に出ます。');
+        const lhd = document.getElementById('pub-profile-links-hd');
+        if (lhd && lhd.firstChild && lhd.firstChild.nodeType === 3) lhd.firstChild.textContent = 'リンク ';
+        setText(document.querySelector('#art-site-theme-toggle b'), '自分のページの色');
+        setText(document.getElementById('art-site-theme-hint'), '保存しました。');
+        // リンクを足す欄: 種類・URL・追加を1行 (登録済みの行と同じ列) に並べる。見出しは読み上げ用に残す
+        const kind = document.getElementById('pub-profile-link-kind');
+        const url = document.getElementById('pub-profile-link-url');
+        const add = document.getElementById('pub-profile-link-add');
+        const msg = document.getElementById('pub-profile-link-msg');
+        if (kind && url && add && msg) {
+            const row = document.createElement('div');
+            row.className = 'pub-profile-link-addrow'; row.id = 'pub-profile-link-addrow';
+            msg.parentNode.insertBefore(row, msg);
+            row.append(kind, url, add);
+            for (const f of ['pub-profile-link-kind', 'pub-profile-link-url']) {
+                const l = document.querySelector(`label[for="${f}"]`);
+                if (l) l.classList.add('pub-look-sr');
+            }
+            url.placeholder = 'URL または ID';
+            add.textContent = '追加';
+        }
+    }
+
+    // 帯: 未反映の印・「自分のページに反映」・「自分のページを開く」
+    _pubReflectBarRender(stateText) {
+        const bar = document.getElementById('pub-reflect-bar');
+        if (!bar) return;
+        const on = this._pubReflectBarOn();
+        bar.hidden = !on;
+        if (!on) return;
+        const st = document.getElementById('pub-reflect-state');
+        const pending = this._pubPageIsPending();
+        bar.classList.toggle('is-pending', pending);
+        if (st) st.textContent = stateText || (pending ? '自分のページにまだ出ていない変更があります（名前・自己紹介・アイコン・色）' : '自分のページは最新です');
+        const open = document.getElementById('pub-reflect-open');
+        const src = document.getElementById('pub-profile-open');
+        if (open) {
+            this._pubProfileRenderOpen();
+            const href = src && !src.hidden ? src.getAttribute('href') : (this._pubReflectUrl || '');
+            if (href && /^https:\/\//.test(href)) { open.href = href; open.hidden = false; } else { open.hidden = true; open.removeAttribute('href'); }
+        }
+    }
+
+    _pubReflectBarSetup() {
+        const btn = document.getElementById('pub-reflect-btn');
+        if (!btn || btn.dataset.wired === '1') return;
+        btn.dataset.wired = '1';
+        const label = btn.textContent;
+        const STAGE = { load: '記事を読んでいます…', build: 'ページを作っています…', send: '送っています…' };
+        btn.addEventListener('click', async () => {
+            if (btn.disabled) return;
+            btn.disabled = true;
+            btn.textContent = '反映しています…';
+            try {
+                const r = await this._pubPageReflect({
+                    onProgress: (stage) => this._pubReflectBarRender(STAGE[stage] || ''),
+                    onDone: ({ url }) => { if (url) this._pubReflectUrl = url; }
+                });
+                this._pubReflectBarRender(r && r.ok ? '反映しました' : '');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = label;
+            }
+        });
     }
 
     // 自分のページだけを反映する (イシュー#816)。前の確かめ・flush は公開と同じ (_runPublishExport の pageOnly)。
@@ -240,7 +334,7 @@ class _PublicProfileMethods {
     _pubAvatarMsg(text, bad) {
         const m = document.getElementById('pub-avatar-msg');
         if (!m) return;
-        m.textContent = text || '';
+        m.textContent = this._pubSavedText(text || '');
         m.classList.toggle('is-bad', !!bad);
     }
 
@@ -419,6 +513,8 @@ Object.defineProperties(VirtualBookshelf.prototype, _pubProfileDescriptors);
         const r = orig.apply(this, args);
         try {
             this._pubProfileSetup();
+            this._pubLookApply();
+            this._pubReflectBarSetup();
             this._pubProfileRender();
             const saved = document.getElementById('pub-profile-saved');
             if (saved) saved.hidden = true;

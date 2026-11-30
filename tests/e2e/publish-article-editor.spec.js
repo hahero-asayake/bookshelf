@@ -1568,7 +1568,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await block.locator('[data-site-theme-color="rose-dark"]').click();
         await expect(block.locator('[data-site-theme-color="rose-dark"]')).toHaveAttribute('aria-checked', 'true');
         await expect(page.locator('#art-site-theme-hint')).toBeVisible();
-        await expect(page.locator('#art-site-theme-hint')).toContainText('次に公開すると');
+        await expect(page.locator('#art-site-theme-hint')).toContainText('保存しました');
         await expect(page.locator('#art-site-theme-current')).toContainText('ローズ');
 
         // 保存先(private/publish/site.json)に実際に書かれている (store経由の読み戻しで確認)

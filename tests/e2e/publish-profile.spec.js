@@ -14,7 +14,7 @@ const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.js
 const fixtureLibrary = readFileSync(join(here, '../fixtures/fixture-library.json'), 'utf-8');
 const HUB = 'https://mockhub.test';
 
-async function boot(page, { flag, avatarFlag } = {}) {
+async function boot(page, { flag, avatarFlag, look, reflect, publish } = {}) {
     const errors = [];
     page.on('pageerror', (err) => errors.push(String(err)));
     const hub = { publishes: [] };
@@ -29,13 +29,16 @@ async function boot(page, { flag, avatarFlag } = {}) {
         return route.fulfill({ status: 404, json: {} });
     });
     // 再読込でも残るかを見るため、初めの1回だけ種を置く (2回目以降は端末に残った値をそのまま読む)
-    await page.addInitScript(([userData, library, hubBase, flagV, avFlagV]) => {
+    await page.addInitScript(([userData, library, hubBase, flagV, avFlagV, lookV, reflectV, publishV]) => {
         if (sessionStorage.getItem('__seed808')) return;
         sessionStorage.setItem('__seed808', '1');
         localStorage.setItem('virtualBookshelf_userData', userData);
         localStorage.setItem('virtualBookshelf_library', library);
         if (flagV != null) localStorage.setItem('bookshelf.flag.pubProfile', flagV);
         if (avFlagV != null) localStorage.setItem('bookshelf.flag.pubAvatar', avFlagV);
+        // イシュー#816: 箱の見た目 (pubSettingsLook) と自分のページだけの反映 (pubPageReflect) の切り替え
+        if (lookV != null) localStorage.setItem('bookshelf.flag.pubSettingsLook', lookV);
+        if (reflectV != null) localStorage.setItem('bookshelf.flag.pubPageReflect', reflectV);
         localStorage.setItem('bookshelf_sync', JSON.stringify({
             method: 'local',
             hub: {
@@ -43,9 +46,10 @@ async function boot(page, { flag, avatarFlag } = {}) {
                 publicBase: `${hubBase}/public/sid/`, siteId: 'sid',
                 username: 'hahero', bookshelfBase: 'https://bookshelf.asayake.org/hahero/'
             },
-            publish: { target: 'hub' }
+            publish: publishV || { target: 'hub' },
+            ...(publishV && publishV.target === 'github' ? { github: { token: 'ghu_test816', login: 'hahero' } } : {})
         }));
-    }, [fixtureUserData, fixtureLibrary, HUB, flag == null ? null : flag, avatarFlag == null ? null : avatarFlag]);
+    }, [fixtureUserData, fixtureLibrary, HUB, flag == null ? null : flag, avatarFlag == null ? null : avatarFlag, look == null ? null : look, reflect == null ? null : reflect, publish || null]);
     await page.goto('index.html');
     await prepare(page);
     return { errors, hub };
@@ -123,7 +127,8 @@ test.use({ viewport: { width: 1280, height: 800 } });
 
 test('自己紹介とリンクを入れて保存→公開すると、送った index.html に帯が入り profile が送られる・許さない URL は足せない・長すぎる字は打てない・再読込で残る (#808)', async ({ page }) => {
     test.setTimeout(120_000);
-    const { errors, hub } = await boot(page);
+    // 今の形 (#816 の切り替え2つを切る) で #808 の流れを確かめる。新しい形は下の #816 の test
+    const { errors, hub } = await boot(page, { look: '0', reflect: '0' });
     await openSettings(page);
     await expect(page.locator('#pub-profile')).toBeVisible();
 
@@ -211,7 +216,7 @@ test('切り替え bookshelf.flag.pubProfile=0 なら欄が出ず、公開に帯
 for (const vp of [{ width: 390, height: 844, name: '390px' }, { width: 1280, height: 800, name: 'PC' }]) {
     test(`${vp.name}: プロフィールの欄は公開名義と左右の端が揃い、はみ出さない (#808)`, async ({ page }) => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
-        await boot(page);
+        await boot(page, { look: '0' });   // 今の形 (縦に並ぶ種類・URL)。新しい形の揃いは #816 の test
         await openSettings(page);
         await page.locator('#pub-profile').scrollIntoViewIfNeeded();
         const box = async (sel) => page.locator(sel).boundingBox();
@@ -258,12 +263,12 @@ const readAvatarJson = (page) => page.evaluate(() => {
 
 test('アイコン: 400×200 を選ぶと1操作で見本と保存の文が出て avatar.json が 256×256 の PNG・再読込で残る・公開で送る・外すと次の公開で消える (#814 E1・E3・E4)', async ({ page }) => {
     test.setTimeout(150_000);
-    const { errors, hub } = await boot(page);
+    const { errors, hub } = await boot(page, { look: '0', reflect: '0' });   // 今の形 (#816 の切り替えを切る)
     await openSettings(page);
     await expect(page.locator('#pub-avatar')).toBeVisible();
     await expect(page.locator('#pub-avatar-preview')).toHaveAttribute('data-state', 'initial');
     await expect(page.locator('#pub-avatar-del')).toBeHidden();
-    // 自分の頁を開く (ハブにログイン済み・公開先の URL が分かる)
+    // 自分のページを開く (ハブにログイン済み・公開先の URL が分かる)
     const open = page.locator('#pub-profile-open');
     await expect(open).toBeVisible();
     await expect(open).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
@@ -360,4 +365,179 @@ test('390px: アイコンの行は見本とボタンの縦の中心が揃い (±
     expect(Math.abs(pv.x - name.x), '見本の左端').toBeLessThanOrEqual(1);
     const sw = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(sw).toBeLessThanOrEqual(390);
+});
+
+// ===== イシュー#816: 自分のページだけの反映 (帯 #pub-reflect-bar)・箱の見た目 (.pub-look)。切り替え pubPageReflect・pubSettingsLook =====
+
+async function reflect(page, hub) {
+    const before = hub ? hub.publishes.length : 0;
+    await expect(page.locator('#pub-reflect-btn')).toBeVisible();
+    await page.click('#pub-reflect-btn');
+    await expect(page.locator('#pub-reflect-state')).toHaveText('反映しました');
+    if (!hub) return null;
+    expect(hub.publishes.length).toBe(before + 1);
+    return hub.publishes[hub.publishes.length - 1];
+}
+
+const articleBuiltAt = (page) => page.evaluate(async () => (await window.bookshelf.publishArticleStore.load()).map(a => [a.id, a.lastBuiltAt]));
+
+test('名前・自己紹介・リンク・色を入れて「自分のページに反映」→送るのは index.html だけ・deleteMissing=false・索引なし・記事の lastBuiltAt は変わらない。後の記事の公開は今どおり全部を送る (#816 ①)', async ({ page }) => {
+    test.setTimeout(150_000);
+    const { errors, hub } = await boot(page);
+    // 先に記事を1本公開しておく (記事の頁が既にある状態)
+    const first = await publishOne(page, hub);
+    expect(first.body.deleteMissing).toBe(true);
+    const builtBefore = await articleBuiltAt(page);
+    expect(builtBefore.every(([, t]) => t)).toBe(true);
+    await page.keyboard.press('Escape');
+    await openSettings(page);
+    await expect(page.locator('#publish-settings-modal')).toHaveClass(/pub-look/);
+    await expect(page.locator('#pub-reflect-state')).toHaveText('自分のページは最新です');
+
+    await page.fill('#setting-public-name', 'ハヘロ816');
+    await page.locator('#setting-public-name').blur();
+    await page.fill('#pub-profile-bio', '反映だけの確かめ816');
+    await page.locator('#pub-profile-bio').blur();
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+    await page.selectOption('#pub-profile-link-kind', 'x');
+    await page.fill('#pub-profile-link-url', '@hahero816');
+    await page.click('#pub-profile-link-add');
+    await expect(page.locator('.pub-profile-link-row')).toHaveCount(1);
+    // 色 (本棚トップの配色) を今と違う物に
+    await page.click('#art-site-theme-toggle');
+    const other = page.locator('#art-site-theme-list [data-site-theme-color]:not([aria-checked="true"]):not([disabled])').first();
+    const picked = await other.getAttribute('data-site-theme-color');
+    await other.click();
+    await expect(page.locator('#art-site-theme-hint')).toHaveText('保存しました。');
+    await expect(page.locator('#pub-reflect-bar')).toHaveClass(/is-pending/);
+    await expect(page.locator('#pub-reflect-state')).toContainText('まだ出ていない変更があります');
+
+    const body = await reflect(page, hub);
+    expect(body.files.map(f => f.path)).toEqual(['index.html']);
+    expect(body.deleteMissing).toBe(false);
+    expect('index' in body).toBe(false);
+    expect(body.profile).toEqual({ displayName: 'ハヘロ816', avatar: null });
+    const html = body.files[0].content;
+    expect(html).toContain('反映だけの確かめ816');
+    expect(html).toContain('href="https://x.com/hahero816"');
+    // 名義は profile で送る (index.html の題は保存先の settings から作る＝この模擬では scheduleSync を止めているので確かめない)
+    expect(html).toContain(`data-color="${picked}"`);
+    await expect(page.locator('#pub-reflect-bar')).not.toHaveClass(/is-pending/);
+    await expect(page.locator('#pub-reflect-open')).toHaveAttribute('href', /^https:\/\//);
+    expect(await articleBuiltAt(page)).toEqual(builtBefore);
+
+    // 名義だけを変えても未反映になる (名義も数える)
+    await page.fill('#setting-public-name', 'ハヘロ816b');
+    await page.locator('#setting-public-name').blur();
+    await expect(page.locator('#pub-reflect-bar')).toHaveClass(/is-pending/);
+
+    // その後の記事の公開は今どおり deleteMissing=true で記事の頁も送る
+    await closeSettings(page);
+    const second = await publishOne(page, hub);
+    expect(second.body.deleteMissing).toBe(true);
+    expect(second.body.files.some(f => f.path !== 'index.html' && f.path.endsWith('/index.html'))).toBe(true);
+    expect(Array.isArray(second.body.index)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('アイコンを新しくして反映すると、送るのは index.html と avatar-<版>.png だけ (#816 ②)', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { errors, hub } = await boot(page);
+    await openSettings(page);
+    await pickAvatar(page, { name: 'a.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
+    await expect(page.locator('#pub-avatar-msg')).toHaveText('保存しました。');
+    await expect(page.locator('#pub-reflect-bar')).toHaveClass(/is-pending/);
+    const body = await reflect(page, hub);
+    const v = body.profile.avatar;
+    expect(v).toMatch(/^[0-9a-f]{8}$/);
+    expect(body.files.map(f => f.path).sort()).toEqual([`avatar-${v}.png`, 'index.html']);
+    expect(body.deleteMissing).toBe(false);
+    expect('index' in body).toBe(false);
+    expect(errors).toEqual([]);
+});
+
+test('記事が0本の人も、自分のページだけを出せる (#816 ③)', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { errors, hub } = await boot(page);
+    expect(await page.evaluate(async () => (await window.bookshelf.publishArticleStore.load()).length)).toBe(0);
+    await openSettings(page);
+    await page.fill('#pub-profile-bio', 'まだ記事はありません816');
+    await page.locator('#pub-profile-bio').blur();
+    const body = await reflect(page, hub);
+    expect(body.files.map(f => f.path)).toEqual(['index.html']);
+    expect(body.files[0].content).toContain('まだ記事はありません816');
+    expect(body.deleteMissing).toBe(false);
+    expect(errors).toEqual([]);
+});
+
+test('公開先が GitHub の時は、一覧を取らず削除なしで index.html だけを1 commit にする (#816 ④)', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { errors } = await boot(page, { publish: { target: 'github', owner: 'hahero', repo: 'pub816', branch: 'main' } });
+    // 公開先の adapter (GitHubAdapter の別インスタンス) の書き口を控える。exporter から先は本物の経路
+    await page.evaluate(() => {
+        const P = window.GitHubAdapter.prototype;
+        const gh = window.__gh816 = { entries: [], deletes: [], commits: 0, lists: 0 };
+        P.listFiles = async function () { gh.lists++; return ['index.html', 'p1/index.html']; };
+        P.listDirs = async function () { gh.lists++; return []; };
+        P.beginBatch = function () {};
+        P.addBatchEntry = function (path) { gh.entries.push(path); };
+        P.addBatchDelete = function (path) { gh.deletes.push(path); };
+        P.commitBatch = async function () { gh.commits++; };
+    });
+    await openSettings(page);
+    await page.fill('#pub-profile-bio', 'GitHub の反映816');
+    await page.locator('#pub-profile-bio').blur();
+    await reflect(page, null);
+    const gh = await page.evaluate(() => window.__gh816);
+    expect(gh).toEqual({ entries: ['index.html'], deletes: [], commits: 1, lists: 0 });
+    await expect(page.locator('#pub-reflect-open')).toHaveAttribute('href', 'https://hahero.github.io/pub816/');
+    expect(errors).toEqual([]);
+});
+
+test('切り替え2つを 0 にすると今の形 (帯が無く・リンクの欄は縦・文言も今のまま) (#816 ⑤)', async ({ page }) => {
+    const { errors } = await boot(page, { look: '0', reflect: '0' });
+    await openSettings(page);
+    await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/pub-look/);
+    await expect(page.locator('#pub-reflect-bar')).toBeHidden();
+    await expect(page.locator('#pub-profile-link-addrow')).toHaveCount(0);
+    await expect(page.locator('#pub-profile-link-add')).toHaveText('リンクを足す');
+    await expect(page.locator('label[for="setting-public-name"]')).toContainText('公開名義（発行者名）');
+    await page.fill('#pub-profile-bio', '今の形816');
+    await page.locator('#pub-profile-bio').blur();
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。次に公開すると反映されます。');
+    await expect(page.locator('#pub-profile-pending')).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('見た目だけ 0 (反映は入) でも帯は出ない・反映だけ 0 でも帯は出ない (#816 ⑤)', async ({ page }) => {
+    await boot(page, { look: '1', reflect: '0' });
+    await openSettings(page);
+    await expect(page.locator('#publish-settings-modal')).toHaveClass(/pub-look/);
+    await expect(page.locator('#pub-reflect-bar')).toBeHidden();
+});
+
+test('390px: リンクの行と足す行は 種類・URL・操作 の左右の端が揃い (±1px)、ボタンは 44px・帯は箱の下に見え・はみ出さない (#816 ⑥)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await boot(page);
+    await page.evaluate(() => { window.bookshelf.userData.settings.publicProfile = { bio: '', links: [{ kind: 'x', url: 'https://x.com/hahero' }, { kind: 'web', url: 'https://example.com/me' }], updatedAt: 1 }; });
+    await openSettings(page);
+    await page.locator('#pub-profile-link-addrow').scrollIntoViewIfNeeded();
+    const m = await page.evaluate(() => {
+        const r = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, h: b.height }; };
+        const rows = [...document.querySelectorAll('.pub-profile-link-row')].map(row => [...row.children].map(r));
+        const add = [...document.getElementById('pub-profile-link-addrow').children].map(r);
+        return { rows, add, sw: document.documentElement.scrollWidth, bar: r(document.getElementById('pub-reflect-bar')), btn: r(document.getElementById('pub-reflect-btn')), vh: window.innerHeight };
+    });
+    expect(m.rows.length).toBe(2);
+    for (const row of m.rows) {
+        for (let i = 0; i < 3; i++) {
+            expect(Math.abs(row[i].l - m.add[i].l), `列${i} の左端`).toBeLessThanOrEqual(1);
+            expect(Math.abs(row[i].r - m.add[i].r), `列${i} の右端`).toBeLessThanOrEqual(1);
+        }
+    }
+    expect(m.add[2].h).toBeGreaterThanOrEqual(40);
+    expect(m.btn.h).toBeGreaterThanOrEqual(44);
+    expect(m.bar.r).toBeLessThanOrEqual(390);
+    expect(m.bar.l).toBeGreaterThanOrEqual(0);
+    expect(m.sw).toBeLessThanOrEqual(390);
 });

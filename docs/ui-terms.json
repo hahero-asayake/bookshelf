@@ -39,6 +39,12 @@
       "table": { "preferred": "ログイン/ログアウト", "avoid": "サインイン/サインアウト" },
       "preferred": ["ログイン", "ログアウト"],
       "avoid": [{ "pattern": "サインイン" }, { "pattern": "サインアウト" }]
+    },
+    {
+      "id": "page",
+      "table": { "preferred": "ページ（自分のページ・公開ページ）", "avoid": "頁" },
+      "preferred": ["ページ"],
+      "avoid": [{ "pattern": "頁" }]
     }
   ],
   "jargon": [

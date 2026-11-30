@@ -1770,7 +1770,7 @@ async function handleCommunityReport(request, env, ctx) {
     }
     // ハヘロへ通知 (Discord webhook)。失敗・未設定でも通報は成功。ctx.waitUntil で応答を遅らせない。
     const notify = notifyReport(env, {
-        title: site ? site.title : owner ? `利用者の頁 ${owner.label}` : `${type}:${id}${commentId ? ' (コメント)' : ''}`,
+        title: site ? site.title : owner ? `利用者のページ ${owner.label}` : `${type}:${id}${commentId ? ' (コメント)' : ''}`,
         url: site ? site.url : owner ? owner.url : '', category, reason,
         count: site ? (site.report_count || 0) + 1 : ownerCount
     });
