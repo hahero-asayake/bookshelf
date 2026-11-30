@@ -124,7 +124,7 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         expect(await contrastOf(newBtn), '［新規作成］').toBeGreaterThanOrEqual(4.5);
     });
 
-    test('highlights-builtin: data/index.json と HighlightsASCII を置いた本の詳細にハイライトが出て「他 N 件を表示」が開く。data の無い本では出ない', async ({ page }) => {
+    test('highlights-builtin: data/index.json と HighlightsASCII を置いた本の詳細にハイライトが出て「他 N 件を表示」が開く。data の無い本では件数の見出しが出ず「この本のハイライトはありません」の空の節が出る', async ({ page }) => {
         const items = Array.from({ length: 8 }, (_, i) => `ハイライトの文の見本その${i + 1}です。十分な長さ。 — location: [${100 + i}]`);
         const md = `# テスト漫画 1\n\n## Highlights\n${items.join('\n---\n')}\n`;
         await boot(page, {
@@ -143,6 +143,8 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await expect(sec).toContainText('その8');
         await openDetail(page, 'B0PS000004');
         await expect(page.locator('#book-detail-pane .plugin-detail-section', { hasText: 'ハイライト (' })).toHaveCount(0);
+        // 空の節は出る (index.json に無い本でも節ごと消えはしない・#809 step7 で事実に合わせた)
+        await expect(page.locator('#book-detail-pane .plugin-detail-section', { hasText: 'ハイライト' })).toContainText('この本のハイライトはありません');
     });
 
     test('series-grouping: ボタンで2巻以降が畳まれ冊数が変わり、検索・並べ替えと一緒でも数が合う', async ({ page }) => {
