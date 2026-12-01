@@ -69,3 +69,17 @@
   - vitest：base 1701・work 1710 passed、3表とも 0
   - visual：54件中 0件 差分
 - 検査の後に origin/main が fb88909e（#809 の standard-plugins-809.spec.js の直し1本）へ進んだので rebase。`check:version` OK、`standard-plugins-809.spec.js`＋`plugin-standard-update-815.spec.js` を chromium・PORT=8115 で 13 passed。
+
+## step6 push・CI・本番（2026-12-01）
+
+- push：`BOOKSHELF_ISSUE=815 git push origin 6f0fde5d:main`（fb88909e..6f0fde5d・pre-push の lint 12本中0本失敗）。
+- CI：Visual run 46539224136 は Success（08:50 に確認）。CI run 46539224107（test (e2e)・test (char)）は 09:04 の時点で In progress（20分の上限で打ち切り・結論は step7 の頭で見る）。
+- 本番（https://asayake.org/bookshelf/・GitHub Pages・08:44:55 に反映）：index.html の ?v= は plugin-loader.js・bookshelf.js・screens/settings.js とも 2026120101。配信の plugin-loader.js・settings.js・bookshelf.js の sha256 は origin/main と一致（plugin-loader.js に getStandardUpdateStatus・acceptStandardUpdate 等が8か所）。plugins-sample の標準5個の index.js・manifest.json 10本は全部 origin/main と同じ sha256。
+
+## step7 予行（2026-12-01 09:05・保存先の写し bookshelf-data 93bd2e8〔2026-12-01 08:18〕・アプリは main 6f0fde5d）
+
+- 写しの plugins/ 11個（.seed 0個）と private/settings.json の disabledPlugins を模擬の保存先（ハブの模擬）に置いて起動した。一時の spec は commit していない（_vault-work/815/_trash/_rehearsal815.spec.js）。
+- 判定：標準5個とも hasUpdate=true・edited='unknown'。設定の入口に「更新が5件あります」、一覧に「更新する」5つ（同じ著者の本・ダークテーマ・Kindle ハイライト表示・メモテンプレート〔無効〕・シリーズまとめ）。
+- 押した回数 5・確かめ 5（.seed が無いので5つとも確かめが出る）。
+- 押した後：標準5個の index.js・manifest.json が plugins-sample と同じ、.seed が5つとも付いた。変わったのは標準5個の manifest.json・index.js・.seed だけ（author-grouping の index.js は元から同じ）。昔のサンプル・reading-goal・private/ への書き込み0。入口の説明は元に戻った。
+- 気づいた事：390幅で、無効のメモテンプレートのカードは「更新あり」「無効」の札が折り返す（img/2b-memo-templates.png）。動きには関係しない。
