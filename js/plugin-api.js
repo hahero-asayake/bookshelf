@@ -33,6 +33,9 @@
 //   injectCSS(id, css) / removeCSS(id)     スコープ付き <style> 注入 (unload で自動除去)
 //   registerBookFilter(fn) / registerExportTransform(fn)  蔵書フィルタ / エクスポート変換
 //   registerActiveFilter({ isActive, reset? })  「自分は今フィルタ中」をコアに申告 (空状態判定が参照)
+//   registerBookMemoTemplate({ id, label, build })  新しく作る長文メモの本文 (雛形) を返す (属性プロバイダ・イシュー#818)
+//       build(book) は本文の文字列を同期で返す。frontmatter はコアが持つ (返りに付いていても捨てる)。
+//       複数あれば pluginId → id の辞書順で、空でない本文を返した最初の1つを使う (選ぶ UI は無い・ADR)
 //
 // 読み取りヘルパー (コア BookManager への薄いラッパ。ADR-043):
 //   getAmazonUrl(bookOrAsin, affiliateId?)  Amazon 商品 URL (affiliateId 省略でユーザ設定を自動付与)
@@ -78,6 +81,7 @@ class BookshelfPluginAPI {
         this._activeFilters = []; // { isActive, reset, pluginId } 「フィルタ中」申告 (属性プロバイダ)
         this._commands = [];      // { id, title, icon, keywords, run, pluginId } ⌘K パレット
         this._detailSections = []; // { id, render, pluginId } 本詳細ペインのセクション
+        this._bookMemoTemplates = []; // { id, label, build, pluginId } 新しい長文メモの本文 (属性プロバイダ・#818)
         this._articleThemes = { layout: [], color: [] }; // { kind, id, label, description, icon, swatch, pluginId } 記事の見た目リスト (加算スロット)
         this._pluginSettings = new Map(); // pluginId → render(host, api) プラグインごとの設定画面
         // pluginId → 登録トラッキング (unregister で一括解除)
@@ -101,6 +105,7 @@ class BookshelfPluginAPI {
                 commandIds: new Set(),
                 widgetIds: new Set(),
                 detailSectionIds: new Set(),
+                bookMemoTemplateIds: new Set(),
                 styleIds: new Set(),
                 settingsRegistered: false
             });
@@ -180,6 +185,12 @@ class BookshelfPluginAPI {
                 return entry;
             },
             removeDetailSection: (id) => { self.removeDetailSection(id); reg.detailSectionIds.delete(id); },
+            registerBookMemoTemplate: (opts) => {
+                const entry = self.registerBookMemoTemplate(opts, pluginId);
+                if (entry) reg.bookMemoTemplateIds.add(entry.id);
+                return entry;
+            },
+            removeBookMemoTemplate: (id) => { self.removeBookMemoTemplate(id); reg.bookMemoTemplateIds.delete(id); },
             registerArticleLayout: (opts) => self._registerArticleTheme('layout', opts, pluginId),
             registerArticleColor: (opts) => self._registerArticleTheme('color', opts, pluginId),
             injectCSS: (id, css) => {
@@ -229,6 +240,10 @@ class BookshelfPluginAPI {
         }
         if (reg.detailSectionIds) {
             for (const id of reg.detailSectionIds) this.removeDetailSection(id);
+        }
+        if (reg.bookMemoTemplateIds) {
+            for (const id of reg.bookMemoTemplateIds) this.removeBookMemoTemplate(id);
+            reg.bookMemoTemplateIds.clear();
         }
         for (const kind of ['layout', 'color']) {
             this._articleThemes[kind] = this._articleThemes[kind].filter(e => e.pluginId !== pluginId);
@@ -617,6 +632,53 @@ class BookshelfPluginAPI {
         // 既に描画済みの DOM があれば除去
         document.querySelectorAll(`.plugin-detail-section[data-plugin-section="${id}"]`).forEach(el => el.remove());
     }
+
+    // ===== 新しい長文メモの本文 (属性プロバイダ・イシュー#818) =====
+    // { id, label, build(book) } — コアが「長文メモがまだ無い本」の雛形を作る時にだけ逆問い合わせする。
+    // build は本文の文字列を同期で返す。frontmatter (ADR-024) はコアが持つ。
+    registerBookMemoTemplate({ id, label, build } = {}, pluginId = this._pluginId) {
+        if (!id || typeof build !== 'function') {
+            console.warn('[pluginAPI] registerBookMemoTemplate: id, build(book) are required');
+            return null;
+        }
+        if (this._bookMemoTemplates.find(t => t.id === id)) return null;
+        const entry = { id, label: label || id, build, pluginId };
+        this._bookMemoTemplates.push(entry);
+        return entry;
+    }
+    removeBookMemoTemplate(id) {
+        this._bookMemoTemplates = this._bookMemoTemplates.filter(t => t.id !== id);
+    }
+    /**
+     * コア (新しい長文メモを作る2か所) から呼ばれる。登録を pluginId → id の辞書順に並べ、
+     * build({...book}) が空でない本文を返した最初の1つを返す。全部ダメなら null (コアの雛形を使う)。
+     * プラグインが返した frontmatter は捨てる (frontmatter はコアが持つ・ADR-024)。
+     */
+    getBookMemoTemplateBody(book) {
+        if (!this._bookMemoTemplates.length) return null;
+        const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+        const list = this._bookMemoTemplates.slice().sort((a, b) =>
+            cmp(String(a.pluginId ?? ''), String(b.pluginId ?? '')) || cmp(String(a.id), String(b.id)));
+        for (const t of list) {
+            let out;
+            try {
+                out = t.build({ ...(book || {}) });
+            } catch (e) {
+                console.error(`[pluginAPI] book memo template "${t.id}" (${t.pluginId}) failed:`, e);
+                continue;
+            }
+            if (typeof out !== 'string') {
+                if (out != null) console.warn(`[pluginAPI] book memo template "${t.id}" must return a string synchronously (got ${out && typeof out.then === 'function' ? 'Promise' : typeof out})`);
+                continue;
+            }
+            const body = (typeof BookshelfStorage !== 'undefined' && BookshelfStorage.splitFrontmatter)
+                ? BookshelfStorage.splitFrontmatter(out).body
+                : out;
+            if (typeof body === 'string' && body.trim()) return body.trim();
+        }
+        return null;
+    }
+
     /** bookshelf 側 showBookDetail から呼ばれる: 登録セクションを container に描画。
      *  bookshelf = 本詳細を開いた文脈の本棚 (ADR-043。null=ホーム/検索など本棚文脈なし) */
     _runDetailSections(container, book, bookshelf) {
@@ -692,6 +754,7 @@ class BookshelfPluginAPI {
         if (reg.commandIds && reg.commandIds.size) cats.push('command');
         if (reg.widgetIds && reg.widgetIds.size) cats.push('widget');
         if (reg.detailSectionIds && reg.detailSectionIds.size) cats.push('detail');
+        if (reg.bookMemoTemplateIds && reg.bookMemoTemplateIds.size) cats.push('memo');
         if (reg.uiButtonIds && reg.uiButtonIds.size) cats.push('button');
         if (reg.styleIds && reg.styleIds.size) cats.push('theme');
         if ((reg.bookFilters && reg.bookFilters.length) || (reg.activeFilters && reg.activeFilters.length)) cats.push('filter');

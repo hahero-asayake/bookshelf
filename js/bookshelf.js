@@ -6557,7 +6557,7 @@ class VirtualBookshelf {
         try {
             const exists = await this.storage.bookMemoExists(asin, book.title);
             if (!exists) {
-                const content = this.storage.buildBookMemoTemplate(book);
+                const content = this.storage.buildBookMemoTemplate(book, this.pluginAPI?.getBookMemoTemplateBody?.(book));
                 await this.storage.writeBookMemo(asin, book.title, content);
                 created = true;
             }

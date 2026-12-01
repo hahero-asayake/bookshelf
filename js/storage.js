@@ -729,11 +729,17 @@ class BookshelfStorage {
         writePendingMemoRecords(readPendingMemoRecords().filter(r => !done.has(memoRecordKey(r))));
     }
 
-    buildBookMemoTemplate(book) {
+    /**
+     * 新しい長文メモの中身を組む。frontmatter (ADR-024) は常にコアが持つ。
+     * @param {object} book
+     * @param {string|null} [body] プラグインの雛形の本文 (pluginAPI.getBookMemoTemplateBody・イシュー#818)。
+     *   空でない文字列なら `# 題名` の行の代わりに使う。無ければ今までどおりの雛形。
+     */
+    buildBookMemoTemplate(book, body) {
         const now = new Date().toISOString();
         const title = (book.title || '').replace(/"/g, '\\"');
         const authors = (book.authors || '').replace(/"/g, '\\"');
-        return `---
+        const head = `---
 asin: ${book.asin}
 title: "${title}"
 authors: "${authors}"
@@ -741,7 +747,11 @@ created: ${now}
 updated: ${now}
 ---
 
-# ${book.title || book.asin}
+`;
+        if (typeof body === 'string' && body.trim()) {
+            return head + (body.endsWith('\n') ? body : body + '\n');
+        }
+        return head + `# ${book.title || book.asin}
 
 `;
     }

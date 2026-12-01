@@ -810,7 +810,7 @@ class _BookDetailMethods {
             return;
         }
         if (existing == null) {
-            existing = this.storage.buildBookMemoTemplate(book);
+            existing = this.storage.buildBookMemoTemplate(book, this.pluginAPI?.getBookMemoTemplateBody?.(book));
         }
         // frontmatter はアプリ内では見せない (ADR-024)。保存時に再結合するため保持
         const { frontmatter, body } = BookshelfStorage.splitFrontmatter(existing);
