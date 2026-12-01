@@ -42,5 +42,18 @@
 
 ## 本番（step6・7 で書き足す）
 
-- push する sha・ハブの deploy の版・戻し先・kurokotest の頁を戻すか見本に残すかは、step6・7 で書き足す。
+### step6（2026-12-01）push と hub の deploy
+
+- push：`BOOKSHELF_ISSUE=816 git push origin 76d6c9b7:main`（09:18 JST 頃・`6f0fde5d..76d6c9b7`）。push の直前に origin/main を取り直し、6f0fde5d のまま＝rebase は不要（lint・npm test は step5 差し戻し後の流し直しが最新）。pre-push の lint は 12本中0本失敗。
+- hub：`asayake-hub` を `f2c4ee09-778d-4d55-a28d-47fcf4af04c7`（2026-12-01 09:18:32 JST・HEAD=76d6c9b7・作業ツリー clean）で deploy。直前版は `c9842735-1f72-4e2e-a389-9eb860e637a9`（#814・元 8d549915）。8d549915 から HEAD までの cf-worker の差分は #816 の分だけ（asayake-hub.js の dropOldAvatar と通報の通知の題・report-page.js・HUB-SETUP.md）。
+- 確かめ（curl）：`POST /session`（不正な idToken）=401・`GET /community/sites`=200・`GET /usage`=401。
+- **bookshelf-cdn は deploy していない**：通報の頁の文言（report-page.js の「利用者のページ」「元のページへ戻る」）は bookshelf-cdn が配る（asayake-hub は report-page.js を読み込まない）。本番の通報の頁は、次に bookshelf-cdn を deploy するまで「頁」のまま。動きは変わらない（文言だけ）。hub 側の admin の通知の題（「利用者のページ」）は今回の deploy で出た。
+- Pages：`pages build and deployment` は success（run 46544037801）。本番の `https://asayake.org/bookshelf/index.html` が `js/screens/public-profile.js?v=2026120130` を指す＝76d6c9b7 の版が出ている（09:24 JST に確認）。
+- CI（最大5分で打ち切り・09:24 JST 時点）：CI run https://github.com/hahero-asayake/bookshelf/actions/runs/46544039065 は in_progress。`test (char)`=success。`test (e2e)` は lint・check:version・Unit を過ぎて Smoke tests（Playwright・並列）の途中、`test (audit)`・`test (webkit)` も途中。Visual run https://github.com/hahero-asayake/bookshelf/actions/runs/46544039230 も in_progress。結論は step7 の頭で見る。
+
+### 戻し方
+
+- hub：`wrangler rollback c9842735-1f72-4e2e-a389-9eb860e637a9 -c wrangler.hub.toml -m <理由>`。データ形式は変えていない。戻すと、頁だけの反映でアイコンを替えた時に古い版の avatar が消え、記事の頁の絵が次の記事の公開まで切れる（#814 の時の挙動）。
+- アプリ：`git revert 76d6c9b7 7d3b935d 4bd43322 5ff67e43 21feeaff`（新しい順）。revert の後、触った ?v=（css/bookshelf.css・js/screens/public-profile.js・js/screens/article-editor.js・js/exporter.js・js/bookshelf.js）を今の値（css・public-profile・article-editor は 2026120130・exporter は 2026120116）より大きい値へ上げ、`check:version --range=origin/main..HEAD` を通してから push する（?v= を戻すだけだと端末の古い控えが残る）。
+- アプリだけを止めたい時は、戻さずに切り替えで止められる：`localStorage['bookshelf.flag.pubPageReflect']='0'`（ボタンが消え、今までの「次に公開すると反映」に戻る）。
 - step7 で見る事：反映の後に `https://bookshelf.asayake.org/kurokotest/` の題（「〇〇 の本棚」）に名義が出るか（E2E は送った `profile.displayName` までしか見ていない）、記事の頁が 200 のままか。
