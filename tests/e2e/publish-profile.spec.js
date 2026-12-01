@@ -391,8 +391,11 @@ test('名前・自己紹介・リンク・色を入れて「自分のページ�
     expect(builtBefore.every(([, t]) => t)).toBe(true);
     await page.keyboard.press('Escape');
     await openSettings(page);
-    await expect(page.locator('#publish-settings-modal')).toHaveClass(/pub-look/);
+    // 既定は見た目が切 (pubSettingsLook・#817 が作り直す)＝今の箱の並びのまま、プロフィールの節の末尾にボタンが出る
+    await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/pub-look/);
+    await expect(page.locator('#pub-profile #pub-reflect-bar #pub-reflect-btn')).toBeVisible();
     await expect(page.locator('#pub-reflect-state')).toHaveText('自分のページは最新です');
+    await expect(page.locator('#pub-profile-pending')).toBeHidden();
 
     await page.fill('#setting-public-name', 'ハヘロ816');
     await page.locator('#setting-public-name').blur();
@@ -509,16 +512,49 @@ test('切り替え2つを 0 にすると今の形 (帯が無く・リンクの�
     expect(errors).toEqual([]);
 });
 
-test('見た目だけ 0 (反映は入) でも帯は出ない・反映だけ 0 でも帯は出ない (#816 ⑤)', async ({ page }) => {
+test('見た目が入でも、反映だけ 0 ならボタン (帯) は出ない (#816 ⑤)', async ({ page }) => {
     await boot(page, { look: '1', reflect: '0' });
     await openSettings(page);
     await expect(page.locator('#publish-settings-modal')).toHaveClass(/pub-look/);
     await expect(page.locator('#pub-reflect-bar')).toBeHidden();
 });
 
-test('390px: リンクの行と足す行は 種類・URL・操作 の左右の端が揃い (±1px)、ボタンは 44px・帯は箱の下に見え・はみ出さない (#816 ⑥)', async ({ page }) => {
+test('既定 (見た目は切) は今の箱の並びのまま、プロフィールの節の末尾に「自分のページに反映」が出る・反映を 0 にするとボタンは出ない (#816 ⑦)', async ({ page }) => {
+    const { errors } = await boot(page);
+    await openSettings(page);
+    await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/pub-look/);
+    // 今の形: リンクの欄は縦・ボタンの名前も今のまま
+    await expect(page.locator('#pub-profile-link-addrow')).toHaveCount(0);
+    await expect(page.locator('#pub-profile-link-add')).toHaveText('リンクを足す');
+    // ボタンはプロフィールの節の末尾 (sticky ではない)・旧い「自分のページを開く（今公開されている形）」はボタンの横の物に寄せる
+    const bar = page.locator('#pub-profile > #pub-reflect-bar');
+    await expect(bar).toBeVisible();
+    expect(await bar.evaluate(el => getComputedStyle(el).position)).toBe('static');
+    expect(await page.evaluate(() => document.getElementById('pub-profile').lastElementChild.id)).toBe('pub-reflect-bar');
+    await expect(page.locator('#pub-profile-open')).toBeHidden();
+    await page.fill('#pub-profile-bio', '既定の形816');
+    await page.locator('#pub-profile-bio').blur();
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+    await expect(page.locator('#pub-reflect-state')).toContainText('まだ出ていない変更があります');
+    await expect(page.locator('#pub-profile-pending')).toBeHidden();
+    expect(errors).toEqual([]);
+});
+
+test('既定の見た目のまま、反映を 0 にするとボタンは出ず今の印と文言に戻る (#816 ⑦)', async ({ page }) => {
+    const { errors } = await boot(page, { reflect: '0' });
+    await openSettings(page);
+    await expect(page.locator('#pub-reflect-bar')).toBeHidden();
+    await expect(page.locator('#pub-reflect-btn')).toBeHidden();
+    await page.fill('#pub-profile-bio', '反映なし816');
+    await page.locator('#pub-profile-bio').blur();
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。次に公開すると反映されます。');
+    await expect(page.locator('#pub-profile-pending')).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('pubSettingsLook=1 で L1 の形・390px: リンクの行と足す行は 種類・URL・操作 の左右の端が揃い (±1px)、ボタンは 44px・帯は箱の下に見え・はみ出さない (#816 ⑥)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await boot(page);
+    await boot(page, { look: '1' });
     await page.evaluate(() => { window.bookshelf.userData.settings.publicProfile = { bio: '', links: [{ kind: 'x', url: 'https://x.com/hahero' }, { kind: 'web', url: 'https://example.com/me' }], updatedAt: 1 }; });
     await openSettings(page);
     await page.locator('#pub-profile-link-addrow').scrollIntoViewIfNeeded();
@@ -529,6 +565,8 @@ test('390px: リンクの行と足す行は 種類・URL・操作 の左右の�
         return { rows, add, sw: document.documentElement.scrollWidth, bar: r(document.getElementById('pub-reflect-bar')), btn: r(document.getElementById('pub-reflect-btn')), vh: window.innerHeight };
     });
     expect(m.rows.length).toBe(2);
+    await expect(page.locator('#publish-settings-modal')).toHaveClass(/pub-look/);
+    await expect(page.locator('#pub-reflect-slot-end > #pub-reflect-bar')).toBeVisible();
     for (const row of m.rows) {
         for (let i = 0; i < 3; i++) {
             expect(Math.abs(row[i].l - m.add[i].l), `列${i} の左端`).toBeLessThanOrEqual(1);

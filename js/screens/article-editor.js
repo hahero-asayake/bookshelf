@@ -2626,7 +2626,8 @@ class _ArticleEditorMethods {
                     if (typeof this._pubPageMarkChanged === 'function') this._pubPageMarkChanged('theme');
                     await this._artRenderSiteThemeBlock();
                     const hint = document.getElementById('art-site-theme-hint');
-                    if (hint) { hint.hidden = false; }
+                    // 自分のページに反映のボタンが出ている時は「次に公開すると…反映されます」を言わない (イシュー#816・_pubSavedText の1か所)
+                    if (hint) { if (typeof this._pubSavedText === 'function') hint.textContent = this._pubSavedText(hint.textContent); hint.hidden = false; }
                 } catch (e) {
                     toast('配色の保存に失敗しました。もう一度お試しください。', { type: 'error' });
                 } finally {

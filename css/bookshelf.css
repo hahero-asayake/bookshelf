@@ -4774,9 +4774,13 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pub-avatar-msg.is-bad { color: var(--danger, #c23a3a); }
 .pub-profile-open { align-self: flex-start; margin-top: 0.5rem; min-height: 44px; display: inline-flex; align-items: center; color: var(--accent); }
 .pub-profile-open[hidden] { display: none; }
-/* イシュー#816: 公開の設定の見た目 (切り替え bookshelf.flag.pubSettingsLook・'0' で .pub-look が付かず今の形)。
-   リンクの欄の形 (L1 = 種類｜URL・名前｜操作 の3列 grid) と帯の位置 (箱の下に sticky) は、この節だけで差し替える。 */
+/* イシュー#816: 自分のページに反映のボタン (既定＝プロフィールの節の末尾に素の形・見た目の切り替えに依らない)。
+   ボタンが出ている時 (.pub-reflect-on) は、旧い「自分のページを開く（今公開されている形）」をボタンの横の物に寄せる。 */
 .pub-reflect-bar[hidden] { display: none; }
+.pub-reflect-bar { margin: 0.5rem 0 0; display: flex; flex-direction: column; gap: 8px; }
+.pub-reflect-on #pub-profile-open { display: none; }
+/* イシュー#816: 公開の設定の見た目 (切り替え bookshelf.flag.pubSettingsLook・既定は切・'1' で .pub-look が付く・#817 が作り直す)。
+   リンクの欄の形 (L1 = 種類｜URL・名前｜操作 の3列 grid) と帯の位置 (箱の下に sticky) は、この節だけで差し替える。 */
 .pub-look .publish-config input[type=text] { height: 40px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; font-size: 14px; width: 100%; max-width: 420px; box-sizing: border-box; background: var(--panel); color: inherit; }
 .pub-look .publish-config select, .pub-look .pub-profile textarea { max-width: 420px; box-sizing: border-box; }
 .pub-look .pub-profile-links { max-width: 420px; }
@@ -4788,7 +4792,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pub-look .pub-profile-link-addrow #pub-profile-link-add { width: 100%; margin: 0; align-self: auto; }
 .pub-look .pub-look-hide { display: none; }
 .pub-look #pub-profile-pending, .pub-look #pub-profile-open { display: none; }
-.pub-reflect-bar { position: sticky; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 0; margin: 16px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.pub-look .pub-reflect-bar { position: sticky; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 0; margin: 16px 0 0; }
 .pub-reflect-state { margin: 0; font-size: 12px; color: var(--fg2); }
 .pub-reflect-bar.is-pending .pub-reflect-state { color: var(--warning, #a06800); }
 .pub-reflect-btns { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }

@@ -1,27 +1,36 @@
 # #816 公開の設定：自分のページだけを反映する道と、箱の見た目・文言の直し — 検証の記録
 
 - 作業：issue/816（worktree `issue-816`）。origin/main `6f0fde5d`（#815 まで入った版）へ rebase した後の HEAD で検証した。
-- 案：ハヘロ向けの頁（`_vault-work/816/hahero/公開の設定の直し案20261201/`）のおすすめ ①A（箱の下の帯の［自分のページに反映］）・リンクの欄 L1（1行＝種類｜URL または ID｜追加）・③A（記事の頁は次の記事の公開まで前のまま）。②承認（2026-12-01 08:41）で、ハヘロの返事を待たずにおすすめで進めた。別の案が選ばれたら、css の `.pub-look` と `_pubLookApply` の1か所ずつで差し替える。
+- 案：ハヘロ向けの頁（`_vault-work/816/hahero/公開の設定の直し案20261201/`）のおすすめ ①A・L1・③A で一度作ったが、ハヘロ 2026-12-01 08:47 が見た目の案（①A の帯の形・リンクの欄 L1）を「一般的なUIではどうなっているかを見るべき。ちゃちい」と退けた。②の差し戻し（09:10）で、#816 から出すのは**反映の仕組みとボタンだけ**にした。見た目の切り替え `bookshelf.flag.pubSettingsLook` は既定を切（'1' で入）にし、#817 がこの名前を引き継いで一般的なアプリを調べて作り直す。③A（記事の頁は次の記事の公開まで前のまま）は変わらない。
 - 判断の記録：ADR-192（vault `08_意思決定記録.md`）。
 
 ## 完了の条件ごと
 
 | # | 条件 | 判定 | 根拠 |
 |---|---|---|---|
-| 1 | 記事を公開せずに、プロフィール・配色・名義の変更を自分のページへ出せる（本番で kurokotest で1回） | 手元は満たす／本番は step7 で確かめる | E2E `publish-profile.spec.js`「#816 ①」：記事を公開した後に名前・自己紹介・リンク・色を変えて帯の［自分のページに反映］→ 送った index.html に自己紹介・リンク・`data-color` が入り、`profile.displayName` が新しい名前。記事0本でも出せる（「#816 ③」）。GitHub の公開先も1 commit で出せる（「#816 ④」）。本番の確かめは step7（push とハブの deploy の後）。 |
+| 1 | 記事を公開せずに、プロフィール・配色・名義の変更を自分のページへ出せる（本番で kurokotest で1回） | 手元は満たす／本番は step7 で確かめる | E2E `publish-profile.spec.js`「#816 ①」：記事を公開した後に名前・自己紹介・リンク・色を変えてプロフィールの節の末尾の［自分のページに反映］（既定の形＝見た目が切）→ 送った index.html に自己紹介・リンク・`data-color` が入り、`profile.displayName` が新しい名前。記事0本でも出せる（「#816 ③」）。GitHub の公開先も1 commit で出せる（「#816 ④」）。本番の確かめは step7（push とハブの deploy の後）。 |
 | 2 | 自分のページだけの公開で、既存の記事の頁が消えない（deleteMissing を使わない） | 満たす | E2E「#816 ①②③」：送る files は `['index.html']`（アイコンを新しくした時は `['avatar-<v>.png','index.html']`）・`deleteMissing=false`・index（索引）を送らない・記事の `lastBuiltAt` が変わらない。単体 `exporter-publish-page-816.test.js` 9本（記事が読めない時は何も送らない・GitHub は一覧0回と削除0件・serialWrite 1回）。ハブ側は `hub-profile.test.js` の #816 の2本＝本物のハンドラと模擬の R2・D1 で、頁だけの反映の後も記事の頁・og.png・古いアイコンの版が残り、次の通常の公開（deleteMissing=true）で古い版が消える。 |
-| 3 | 箱の文言と見た目が、ハヘロが頁で選んだ案のとおり（今と後の画像） | おすすめの案のとおりに満たす（ハヘロの選択は②の tp で受ける） | 今：`_vault-work/816/shots/now/now-{1,2}-{390,1280}{,-2}.png`（見本①②・箱の中をスクロールした2枚目つき）。後：`_vault-work/816/shots/impl/impl-{top,links}-{390,1280}.png`（実装の上で撮った物）。案ごとの後の形：`_vault-work/816/hahero/公開の設定の直し案20261201/img/`。390px のリンクの行2本と足す行の3列の端のずれは ±1px 以内（E2E「#816 ⑥」）。 |
-| 4 | 12/20 の手順の頁の当たる手順を直す | 満たす | `_vault-work/808/hahero/触って確かめる手順20261220/index.html`（直す前の写し：`_vault-work/816/backup/触って確かめる手順20261220/`）。B の5・6・8・9・10（「公開する名前」・リンクの［追加］・「保存しました」と帯）、C の11を「帯の［自分のページに反映］」にして、記事の公開（タグを見るため）を12に分けた（以降の番号を1つずつ下げた）。E の19・20・22・24・25（帯の印・［自分のページに反映］・記事の頁は次の記事の公開で替わる・「自分のページを開く」・外した時の文）。F の通報の頁の文言（頁→ページ・#816 step4 の lint:terms の直し）。 |
+| 3 | 箱の文言と見た目が、ハヘロが頁で選んだ案のとおり（今と後の画像） | 満たさない（#817 へ回した） | ハヘロが見た目の案を退けたため、出す形は今の本番の箱の並びのまま、プロフィールの節の末尾に「自分のページに反映」のボタンと状態の1行を足しただけ（凝った形にしない）。見た目の直しは #817。今：`_vault-work/816/shots/now/now-{1,2}-{390,1280}{,-2}.png`。出す形（見た目が切）：`_vault-work/816/shots/ship/ship-{top,links,reflect}-{390,1280}.png`。退けられた試しの形（pubSettingsLook='1'）：`_vault-work/816/shots/impl/impl-{top,links}-{390,1280}.png`。文言の「頁→ページ」（自分のページを開く・通報の頁と admin の題）は見た目の切り替えに依らず出す。 |
+| 4 | 12/20 の手順の頁の当たる手順を直す | 満たす（出す形＝見た目が切に合わせた） | `_vault-work/808/hahero/触って確かめる手順20261220/index.html`（直す前の写し：`_vault-work/816/backup/触って確かめる手順20261220/`）。B の5（節のいちばん下に［自分のページに反映］と状態の1行）・8・9（［リンクを足す］のまま・「URL か ID」）・10（「保存しました。」と状態の1行）。C の11を「節のいちばん下の［自分のページに反映］」にし、記事の公開（/top のタグを見るため）を12に分けた（以降の番号を1つずつ下げた）。E の19・20・22・24・25（状態の1行・［自分のページに反映］・記事の頁は次の記事の公開で替わる・ボタンの下の「自分のページを開く」・外した時の文）。F の通報の頁の文言（頁→ページ）。 |
 
 ## 作った物の要点
 
-- 入口：公開の設定の箱の下に sticky の帯 `#pub-reflect-bar`（状態の1行・［自分のページに反映］・「自分のページを開く」）。進み具合（記事を読んでいます→ページを作っています→送っています）と「反映しました」。
+- 入口：公開の設定のプロフィールの節の末尾（「保存しました」の知らせの下）に `#pub-reflect-bar`（状態の1行・［自分のページに反映］・「自分のページを開く」）。出すのは pubPageReflect と pubProfile が入の時（見た目の切り替えに依らない）。出ている間は保存の知らせ（名義・プロフィール・配色）から「次に公開すると…反映されます。」を外し、節の頭の「まだ公開に反映していません」と旧の「自分のページを開く（今公開されている形）」は出さない。進み具合（記事を読んでいます→ページを作っています→送っています）と「反映しました」。
 - 送る物：`BookshelfExporter.exportPublishPage()`＝`export({pageOnly:true})`。index.html と、アイコンがある時はいつも `avatar-<版>.png`。`ogImage:false`・`lastBuiltAt`/ogHash は書かない。published より読めた記事が少ない・errors がある時は止める。
 - ハブ（`cf-worker/asayake-hub.js`）：古いアイコンの版を消すのは `profileHidden || (新しい版を送った && deleteMissing)` の時だけ（ADR-190 を改めた）。あわせて通報の頁・admin の題の「頁」を「ページ」に（lint:terms）。
 - 未反映の判定は1か所（`_pubPageChangedAt`/`_pubPageIsPending`）。名義と配色の保存でも時刻を控え、GitHub の公開でも成功で控える。別の端末からの公開は数えない（07 に扱いを書いた）。
-- 切り替え（既定は入）：`bookshelf.flag.pubPageReflect`・`bookshelf.flag.pubSettingsLook`。どちらかが '0' なら帯は出ず旧の形（E2E「#816 ⑤」）。
+- 切り替え：`bookshelf.flag.pubPageReflect`（既定は入・'0' でボタンが出ず旧の印と文言・E2E「#816 ⑤⑦」）・`bookshelf.flag.pubSettingsLook`（既定は切・'1' の時だけ試しの形＝リンクの1行・文言・ボタンを箱の下の sticky の帯へ移す・E2E「#816 ⑤⑥」）。
 
-## 検証の数（rebase の後・HEAD は下の push する sha）
+## 差し戻しの後の検証（見た目を既定で切にした後）
+
+- `npm run lint`：12 本中 0 本失敗。`npm test`：Test Files 108 passed・Tests 1726 passed（2 todo）・失敗 0。
+- `publish-profile.spec.js`：chromium・webkit とも 17本＝計 34 passed（#816 は9本：①既定の形で files=['index.html']・deleteMissing=false・ボタンは `#pub-profile` の中、②アイコン、③記事0本、④GitHub、⑤切り替え2つを 0／見た目 1・反映 0、⑥pubSettingsLook='1' で L1 の形と 390px の揃い・帯は `#pub-reflect-slot-end` の中、⑦既定の形はプロフィールの節の末尾で static・pubPageReflect='0' でボタンが出ない）。
+- `publish-article-editor.spec.js`（chromium）：112 passed（配色の知らせ「保存しました」）。
+- `npm run audit -- --grep=publish-settings`：exit 0（巡回 24 passed・a11y axe 0・buttons 2/9・layout clip 0/overflow 0）。
+- `check:version --range=origin/main..HEAD`：OK（css・public-profile.js・article-editor.js を 2026120130 に上げた）。
+- e2e-diff-main は流し直していない：差し戻しで触ったのは公開の設定の箱の中（index.html の帯の置き場所・public-profile.js の出し分け・css の帯の位置・article-editor.js の配色の知らせ1行）と publish-profile.spec.js だけのため（②の指示どおり省いた）。下の数は差し戻しの前の 4bd43322 の物。
+
+## 検証の数（差し戻しの前・rebase の後・HEAD 4bd43322）
 
 - `npm run lint`：12 本中 0 本失敗。
 - `npm test`：Test Files 108 passed・Tests 1726 passed（2 todo）・失敗 0。

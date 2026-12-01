@@ -155,20 +155,23 @@ class _PublicProfileMethods {
     // 「まだ公開に反映していません」の印 (出すか出さないかは _pubPageIsPending だけで決める)
     _pubProfileRenderPending() {
         const pending = document.getElementById('pub-profile-pending');
-        if (pending) pending.hidden = !this._pubPageIsPending();
+        // 反映のボタンが出ている時は、その横の状態の1行が知らせる＝節の頭の旧い印は出さない
+        if (pending) pending.hidden = this._pubReflectBarOn() || !this._pubPageIsPending();
         this._pubReflectBarRender();
     }
 
-    // ===== イシュー#816: 箱の見た目と文言 (切り替え bookshelf.flag.pubSettingsLook・既定は入・'0' で今の形) =====
+    // ===== イシュー#816: 箱の見た目と文言 (切り替え bookshelf.flag.pubSettingsLook・既定は切・'1' で入) =====
+    // ハヘロ 2026-12-01 08:47 で見た目の案 (帯・リンクの1行) は退けられ、#817 が作り直す (この名前を引き継ぐ)。
     // 形の差し替えは css の .pub-look (リンクの欄の grid・帯の位置) と、ここの _pubLookApply の文言の表の2か所だけ。
     _pubLookOn() {
-        try { return window.localStorage.getItem('bookshelf.flag.pubSettingsLook') !== '0'; } catch (_) { return true; }
+        try { return window.localStorage.getItem('bookshelf.flag.pubSettingsLook') === '1'; } catch (_) { return false; }
     }
 
-    // 帯 (自分のページに反映) を出すか: 見た目と反映の切り替えが両方入・プロフィールの欄が出ている時
-    _pubReflectBarOn() { return this._pubLookOn() && this._pubPageReflectOn() && this._pubProfileFlagOn(); }
+    // 反映のボタン (自分のページに反映) を出すか: 反映の切り替えが入・プロフィールの欄が出ている時 (見た目の切り替えに依らない)。
+    // 見た目が切の時はプロフィールの節の末尾、入の時は箱の下の帯 (#pub-reflect-slot-end) に置く。
+    _pubReflectBarOn() { return this._pubPageReflectOn() && this._pubProfileFlagOn(); }
 
-    // 保存の知らせ: 帯が出ている時は「次に公開すると反映されます」を言わない (反映は帯で知らせる)
+    // 保存の知らせ: 反映のボタンが出ている時は「次に公開すると反映されます」を言わない (反映はボタンの横で知らせる)
     _pubSavedText(msg) {
         if (!msg || !this._pubReflectBarOn()) return msg;
         return msg.replace(/\s*次に公開すると(本棚トップに)?反映されます。/, '');
@@ -181,6 +184,10 @@ class _PublicProfileMethods {
         modal.classList.toggle('pub-look', on);
         if (!on || modal.dataset.pubLookApplied === '1') return;
         modal.dataset.pubLookApplied = '1';
+        // 反映のボタンを箱の下の帯へ移す (既定＝見た目が切の時はプロフィールの節の末尾のまま)
+        const bar = document.getElementById('pub-reflect-bar');
+        const slot = document.getElementById('pub-reflect-slot-end');
+        if (bar && slot) slot.appendChild(bar);
         const setText = (el, text) => { if (el) el.textContent = text; };
         const nameLabel = document.querySelector('label[for="setting-public-name"]');
         if (nameLabel && nameLabel.lastChild) nameLabel.lastChild.textContent = '公開する名前';
@@ -219,6 +226,9 @@ class _PublicProfileMethods {
         if (!bar) return;
         const on = this._pubReflectBarOn();
         bar.hidden = !on;
+        // ボタンが出ている時は、旧い「自分のページを開く（今公開されている形）」をボタンの横の物に寄せる (css .pub-reflect-on)
+        const modal = document.getElementById('publish-settings-modal');
+        if (modal) modal.classList.toggle('pub-reflect-on', on);
         if (!on) return;
         const st = document.getElementById('pub-reflect-state');
         const pending = this._pubPageIsPending();
