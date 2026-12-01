@@ -48,6 +48,7 @@ export async function activate(api) {
     api.registerExportTransform((data) => { P.exportTransformed = (P.exportTransformed || 0) + 1; return data; });
     rec('registerArticleLayout', () => typeof api.registerArticleLayout({ id: 'probe-layout', label: '試験の形809' }));
     rec('registerArticleColor', () => typeof api.registerArticleColor({ id: 'probe-color', label: '試験の色809' }));
+    rec('registerBookMemoTemplate', () => typeof api.registerBookMemoTemplate({ id: 'probe-memo', label: '試験の雛形809', build: () => '## 試験809' }));
     api.injectCSS('probe-css', 'body { --probe809: 1; }');
     api.injectCSS('probe-css-gone', 'body { --probe809gone: 1; }');
     api.removeCSS('probe-css-gone');
@@ -94,6 +95,7 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         expect(P.calls.getBookshelf).toBe(true);
         expect(P.calls.getAmazonUrl).toContain('B0PS000001');
         expect(P.calls.effectiveAsin).toBe('B0PS000001');
+        expect(P.calls.registerBookMemoTemplate, 'registerBookMemoTemplate (#818)').toBe('object');
         expect(P.calls.getConfig1).toContain('"k":1');
         expect(P.calls.readBack, 'writePluginFile→readPluginFile').toBe('こんにちは809');
         expect(store.get(`plugins/${PROBE}/data/rt.txt`), '書いた先は plugins/<id>/data/').toBe('こんにちは809');

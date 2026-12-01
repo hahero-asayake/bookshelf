@@ -53,14 +53,12 @@ export function activate(api, manifest) {
     api.registerDetailSection({
         id: 'highlights',
         render(host, book) {
-            if (!book || !book.asin) { host.innerHTML = ''; return; }
-            host.innerHTML = `<h3 class="pds-title">ハイライト</h3><p class="pds-loading">読み込み中…</p>`;
+            // データの無い本では何も描かない (host が空なら .plugin-detail-section:empty で枠ごと消える・イシュー#818)。
+            // 読み込み中の表示も出さない (データ0件の保存先で、全部の本で出ては消えるのを避ける)。
+            host.innerHTML = '';
+            if (!book || !book.asin) return;
             loadHighlights(book.asin).then(list => {
-                if (!list.length) {
-                    host.innerHTML = `<h3 class="pds-title">ハイライト</h3>
-                        <p class="pds-empty">この本のハイライトはありません</p>`;
-                    return;
-                }
+                if (!list.length) { host.innerHTML = ''; return; }
                 const shown = list.slice(0, 3), rest = list.slice(3);
                 host.innerHTML = `
                     <h3 class="pds-title">ハイライト (${list.length})</h3>
@@ -75,8 +73,9 @@ export function activate(api, manifest) {
                     toggle.textContent = open ? `他 ${rest.length} 件を表示` : '一部だけ表示';
                 });
             }).catch(e => {
-                host.innerHTML = `<h3 class="pds-title">ハイライト</h3>
-                    <p class="pds-empty">読み込みに失敗しました: ${escapeHtml(e.message || String(e))}</p>`;
+                // 読めない時もデータの無い本と同じく節を出さない (イシュー#818)
+                console.warn('[highlights-builtin] ハイライトを読めませんでした:', e);
+                host.innerHTML = '';
             });
         }
     });
@@ -88,9 +87,6 @@ export function activate(api, manifest) {
 
     api.injectCSS('highlights', `
         .plugin-detail-section .pds-title { font-size: 0.85rem; margin: 0 0 0.4rem; }
-        .plugin-detail-section .pds-loading, .plugin-detail-section .pds-empty {
-            color: var(--muted, #888); font-size: 0.78rem; margin: 0;
-        }
         .plugin-detail-section .hl-item {
             border-left: 3px solid var(--accent, #3d52ff); padding: 0.25rem 0 0.25rem 0.6rem; margin-bottom: 0.5rem;
         }

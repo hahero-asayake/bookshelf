@@ -4,6 +4,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { openPluginSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
+import { waitForBookMemoEditor, getBookMemoValue } from './helpers/book-memo.js';
 
 const STANDARD_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'memo-templates', 'series-grouping'];
 
@@ -124,7 +125,7 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         expect(await contrastOf(newBtn), '［新規作成］').toBeGreaterThanOrEqual(4.5);
     });
 
-    test('highlights-builtin: data/index.json と HighlightsASCII を置いた本の詳細にハイライトが出て「他 N 件を表示」が開く。data の無い本では件数の見出しが出ず「この本のハイライトはありません」の空の節が出る', async ({ page }) => {
+    test('highlights-builtin: data/index.json と HighlightsASCII を置いた本の詳細にハイライトが出て「他 N 件を表示」が開く。data の無い本では節が出ない (#818)', async ({ page }) => {
         const items = Array.from({ length: 8 }, (_, i) => `ハイライトの文の見本その${i + 1}です。十分な長さ。 — location: [${100 + i}]`);
         const md = `# テスト漫画 1\n\n## Highlights\n${items.join('\n---\n')}\n`;
         await boot(page, {
@@ -143,8 +144,9 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await expect(sec).toContainText('その8');
         await openDetail(page, 'B0PS000004');
         await expect(page.locator('#book-detail-pane .plugin-detail-section', { hasText: 'ハイライト (' })).toHaveCount(0);
-        // 空の節は出る (index.json に無い本でも節ごと消えはしない・#809 step7 で事実に合わせた)
-        await expect(page.locator('#book-detail-pane .plugin-detail-section', { hasText: 'ハイライト' })).toContainText('この本のハイライトはありません');
+        // data の無い本では節を出さない (空の host は .plugin-detail-section:empty で枠ごと消える・#818 で直した)
+        await expect(page.locator('#book-detail-pane .plugin-detail-section[data-plugin-section="highlights"]')).toBeHidden();
+        await expect(page.locator('#book-detail-pane')).not.toContainText('この本のハイライトはありません');
     });
 
     test('series-grouping: ボタンで2巻以降が畳まれ冊数が変わり、検索・並べ替えと一緒でも数が合う', async ({ page }) => {
@@ -176,13 +178,14 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await expect(items).toHaveCount(5);
     });
 
-    test('memo-templates（今の形＝短文メモ欄へ入れる。8/14 の決定「長文メモ限定」は未実装）: ［+ 感想］で短文メモ欄に入り保存される', async ({ page }) => {
-        const { store } = await boot(page);
+    test('memo-templates（#818 で長文メモの既定のテンプレートに作り直した）: 長文メモの無い本で開くと見出し3つが入り、本の詳細にテンプレのボタンは無い', async ({ page }) => {
+        await boot(page);
         await openDetail(page, 'B0PS000004');
-        await page.locator('#book-detail-pane button', { hasText: '+ 感想' }).first().click();
-        const ta = page.locator('#book-detail-pane textarea.bd-textarea[data-scope="all"]');
-        await expect(ta).toHaveValue(/### 感想/);
-        await expect.poll(() => store.get('private/notes.json') || '', { timeout: 15_000 }).toContain('### 感想');
+        await expect(page.locator('#book-detail-pane button', { hasText: '+ 感想' })).toHaveCount(0);
+        await page.locator('#book-detail-pane .memo-file-btn').click();
+        await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
+        await waitForBookMemoEditor(page);
+        expect((await getBookMemoValue(page)).trim()).toBe('## 要点\n\n## 感想\n\n## 引用');
     });
 
     test('reading-goal（標準外・保存先に実ファイルを置く）: 読み込まれ、設定で目標を入れて保存すると進捗が出る', async ({ page }) => {

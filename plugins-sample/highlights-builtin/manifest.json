@@ -1,7 +1,7 @@
 {
     "id": "highlights-builtin",
     "name": "Kindle ハイライト表示",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "description": "本詳細ペインに Kindle ハイライトを表示 (registerDetailSection)。plugins/highlights-builtin/data/ の .txt を ASIN で読み込む (storage adapter 経由)。",
     "icon": "highlighter",
     "publishable": true,

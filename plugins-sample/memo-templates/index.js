@@ -1,69 +1,25 @@
 // memo-templates
 //
-// 本詳細ペインのメモ欄にテンプレ挿入ボタンを足す。
-// 旧版は ui:book-modal-opened + #book-modal の textarea を直接触っていたが、
-// 現行は registerDetailSection でペインにボタン群を差し込み、メモ textarea
-// (.bd-textarea) のカーソル位置に挿入 → input イベントで既存の自動保存に乗せる。
+// 新しく作る長文メモ (private/books/<ASIN>__<title>.md) の本文に、記事に載せやすい見出しのテンプレート (雛形) を入れる。
+// registerBookMemoTemplate (属性プロバイダ・イシュー#818): コアが「長文メモがまだ無い本」の雛形を作る時にだけ build が呼ばれる。
+// frontmatter (asin・title・authors・created・updated) はコアが付ける。ここが返すのは本文だけ。
+//
+// 見出しの並び (イシュー#818・ハヘロ 2026-12-01「長文メモのデフォルトテンプレートを作成するような形で残す」):
+// - 旧版 (短文メモ欄への挿入ボタン5個) の中で公開に向く3つ (感想・要点・引用) を、読む人の順 (要点→感想→引用) にした。
+// - `# 題名` は入れない。記事に載せると本ブロックが題名を出すため重ねない。一番浅い見出しを ## にそろえ、
+//   記事側の見出しシフト (ADR-058 決定5) で記事の階層に合うようにする。
 
-const TEMPLATES = [
-    { label: '感想', text: '\n\n### 感想\n' },
-    { label: '要点', text: '\n\n### 要点\n- ' },
-    { label: '引用', text: '\n\n> ' },
-    { label: 'TODO', text: '\n\n- [ ] ' },
-    { label: '日付', text: () => `\n\n[${ymd(new Date())}] ` }
-];
+const BODY = `## 要点
 
-export function activate(api, manifest) {
-    api.registerDetailSection({
+## 感想
+
+## 引用
+`;
+
+export function activate(api) {
+    api.registerBookMemoTemplate({
         id: 'memo-templates',
-        render(host, book) {
-            host.innerHTML = `<div class="mt-row"></div>`;
-            const row = host.querySelector('.mt-row');
-            TEMPLATES.forEach(t => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'mt-btn';
-                btn.textContent = `+ ${t.label}`;
-                btn.addEventListener('click', () => {
-                    const ta = pickTextarea(book && book.asin);
-                    if (!ta) return;
-                    insertAtCursor(ta, typeof t.text === 'function' ? t.text() : t.text);
-                    ta.dispatchEvent(new Event('input', { bubbles: true }));
-                    ta.focus();
-                });
-                row.appendChild(btn);
-            });
-        }
+        label: '読書メモ（記事向け）',
+        build: () => BODY
     });
-
-    // 直近フォーカスされた bd-textarea を優先。無ければ ALL スコープ。
-    function pickTextarea(asin) {
-        const pane = document.getElementById('book-detail-pane');
-        if (!pane) return null;
-        const active = document.activeElement;
-        if (active && active.classList && active.classList.contains('bd-textarea') && pane.contains(active)) return active;
-        return pane.querySelector('textarea.bd-textarea[data-scope="all"]') || pane.querySelector('textarea.bd-textarea');
-    }
-
-    function insertAtCursor(ta, text) {
-        const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? ta.value.length;
-        ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
-        ta.selectionStart = ta.selectionEnd = s + text.length;
-    }
-
-    api.injectCSS('memo-templates', `
-        .plugin-detail-section .mt-row { display: flex; gap: 4px; flex-wrap: wrap; }
-        .plugin-detail-section .mt-btn {
-            font-size: 0.74rem; padding: 2px 9px; border: 1px solid var(--line, #e5e7eb);
-            border-radius: 6px; background: var(--surface, #fff); color: inherit; cursor: pointer;
-        }
-        .plugin-detail-section .mt-btn:hover { border-color: var(--accent, #3d52ff); color: var(--accent, #3d52ff); }
-    `);
-
-    return {};
-}
-
-function ymd(d) {
-    const m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
-    return `${d.getFullYear()}-${m}-${day}`;
 }

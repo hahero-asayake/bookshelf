@@ -1,11 +1,11 @@
 {
     "id": "memo-templates",
     "name": "メモテンプレート",
-    "version": "0.2.0",
-    "description": "本詳細ペインのメモ欄にテンプレ (感想・要点・引用 …) を1クリック挿入 (registerDetailSection)。",
-    "icon": "list-plus",
+    "version": "0.3.0",
+    "description": "新しく作る長文メモに、記事に載せやすい見出し（要点・感想・引用）のテンプレート（雛形）を入れる (registerBookMemoTemplate)。",
+    "icon": "notebook-pen",
     "publishable": true,
-    "categories": ["detail"],
+    "categories": ["memo"],
     "files": ["index.js"],
     "dependencies": []
 }
