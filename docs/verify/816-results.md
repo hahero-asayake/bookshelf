@@ -57,3 +57,18 @@
 - アプリ：`git revert 76d6c9b7 7d3b935d 4bd43322 5ff67e43 21feeaff`（新しい順）。revert の後、触った ?v=（css/bookshelf.css・js/screens/public-profile.js・js/screens/article-editor.js・js/exporter.js・js/bookshelf.js）を今の値（css・public-profile・article-editor は 2026120130・exporter は 2026120116）より大きい値へ上げ、`check:version --range=origin/main..HEAD` を通してから push する（?v= を戻すだけだと端末の古い控えが残る）。
 - アプリだけを止めたい時は、戻さずに切り替えで止められる：`localStorage['bookshelf.flag.pubPageReflect']='0'`（ボタンが消え、今までの「次に公開すると反映」に戻る）。
 - step7 で見る事：反映の後に `https://bookshelf.asayake.org/kurokotest/` の題（「〇〇 の本棚」）に名義が出るか（E2E は送った `profile.displayName` までしか見ていない）、記事の頁が 200 のままか。
+
+### step7（2026-12-01 09:25〜09:26 JST）本番で kurokotest を使って1回確かめた
+
+- 本番の版：`https://asayake.org/bookshelf/index.html` が `js/screens/public-profile.js?v=2026120130`＝76d6c9b7 の版（09:24 に確認・アプリの中で読んだ src も同じ）。
+- canary：`kuroko-bookshelf-canary.timer` は今は登録されていない（`list-timers --all` に無い・台本 `tools/bookshelf-prod-canary.mjs` も無い）＝重なる回は無い。入り方は canary の鍵ファイル（`bookshelf-canary.json`）の項目をアプリの `bookshelf_sync`（method:'hub'・publish.target:'hub'）へ入れる形にした。鍵の値は出していない。
+- やり方（推奨どおりアプリで入った）：本番のアプリを headless の chromium で開き、ハブの保存先として kurokotest で入った。公開の設定の箱で自己紹介を「816 反映の確かめ 9:25:47」に変え、［自分のページに反映］を1回押した（台本 `_vault-work/816/scripts/prod816.mjs`・記録 `_vault-work/816/prod816-log.json`・画像 `_vault-work/816/shots/prod-after-reflect-1280.png`）。
+- 箱の状態の1行：開いた時「自分のページは最新です」→自己紹介の保存後「自分のページにまだ出ていない変更があります（名前・自己紹介・アイコン・色）」→押した後「反映しました」。保存の知らせは「保存しました。」。「自分のページを開く」は `https://bookshelf.asayake.org/kurokotest/` を指す。端末のエラー 0件。
+- 送った `/publish`（1回・200）：files の path は `['index.html']` だけ・`deleteMissing:false`・index（索引）なし・profile は `{displayName, avatar:null}`・送った index.html に自己紹介の文が入っている。
+- 前と後の curl：
+  - `/kurokotest/`：前 200 → 後 200。自己紹介の文が押してから約6秒で出た（09:26:11）。
+  - 前に並んでいた記事の頁 `/kurokotest/Kt814AvTst/`：前 200 → 後 200。記事の頁が指すアイコン `../avatar-015855d0.png` も 200 のまま（アイコンの古い版は消えていない）。`og.png` は 404 だが、#814 の公開の時も送っていない（前から無い）。
+- 見て分かった事（不具合ではない・kurokotest の作りによる）：
+  - 頁の題が「kurokotest の本棚 — kurokotest」から「マイ本棚 の本棚 — マイ本棚」に変わった。記事の頁への一覧のリンク（`./Kt814AvTst/`）と頭のアイコンも頁から消えた。kurokotest の記事 Kt814AvTst・名義・アイコンは #814 の台本が直接 POST した物で、kurokotest の保存先（アプリの側）には入っていない。頁だけの反映は、アプリの今の中身（記事0本・名義とアイコン無し）から index.html を作り直すため、こうなる（③A のとおり＝記事の頁には触らない）。名義を入れた人の題に名義が出るかは、kurokotest の保存先に名義が無いので本番では見ていない（E2E の送った profile.displayName が根拠）。
+  - kurokotest の自己紹介は「816 反映の確かめ 9:25:47」のまま残した（テスト用の値）。
+- CI：Visual（46544039230）は success。CI（46544039065）は 09:26 の時点でまだ in_progress（`test (char)`=success）。
