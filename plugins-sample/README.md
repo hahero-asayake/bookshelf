@@ -2,7 +2,7 @@
 
 標準同梱の5機能と、ウィジェットパッケージの核となる `reading-goal` の実装（本体コアには組み込まれず、プラグイン機構の上で動く）。
 プラットフォーム化されたプラグインAPI (registerCommand / registerWidget /
-registerDetailSection / injectCSS / registerBookFilter / イベント) の実例でもある。
+registerDetailSection / injectCSS / registerBookFilter / registerBookMemoTemplate / イベント) の実例でもある。
 
 ## 収録プラグイン一覧
 
@@ -10,9 +10,9 @@ registerDetailSection / injectCSS / registerBookFilter / イベント) の実例
 |---|---|---|
 | [author-grouping](author-grouping/) | **registerDetailSection** | 本詳細に「この著者の他の蔵書」 |
 | [dark-theme](dark-theme/) | **injectCSS** + command | CSS 変数を上書きして暗色テーマに |
-| [highlights-builtin](highlights-builtin/) | **registerDetailSection** | 本詳細ペインに Kindle ハイライトを表示 |
+| [highlights-builtin](highlights-builtin/) | **registerDetailSection** | 本詳細ペインに Kindle ハイライトを表示（データの無い本では節を出さない） |
 | [series-grouping](series-grouping/) | **registerBookFilter** + **registerActiveFilter** | シリーズの第2巻以降を折りたたむ。属性プロバイダで「フィルタ中」を申告し、0件時の空状態・解除導線を正す |
-| [memo-templates](memo-templates/) | **registerDetailSection** | メモ欄にテンプレ挿入ボタン |
+| [memo-templates](memo-templates/) | **registerBookMemoTemplate** | 長文メモの既定のテンプレート（要点・感想・引用） |
 | [reading-goal](reading-goal/) | **registerWidget** | 年間読書目標と進捗バー（★4以上・今年取得を読了とみなす） |
 
 > `author-grouping` / `dark-theme` / `highlights-builtin` / `series-grouping` / `memo-templates` の5個は

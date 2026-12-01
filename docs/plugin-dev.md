@@ -127,6 +127,8 @@ manifest.json が JSON として読めない場合、そのプラグインは一
 | `registerExportTransform(fn)` | 書き出しデータの変換。`fn(state) => state`、チェーン適用 |
 | `registerActiveFilter({ isActive, reset? })` | 「いま絞り込み中」をコアに申告する属性プロバイダ。0 件時の空状態文言と「絞り込みを解除」導線が正しくなる。`reset()` は状態クリアのみ行い再描画しない・冪等にする契約 |
 | `removeActiveFilter(entry)` | `registerActiveFilter` の返り値を渡して解除 |
+| `registerBookMemoTemplate({ id, label?, build })` | 新しく作る長文メモ（`private/books/<ASIN>__<title>.md`）の本文（雛形）を返す属性プロバイダ。`build(book)` は**同期で本文の文字列を返す**（`book` は写し。Promise・文字列以外・空白だけ・例外は「返さなかった」扱い）。**呼ばれるのは、その本の長文メモがまだ無い時だけ**（既にある長文メモは書き換えない）。**frontmatter（asin・title・authors・created・updated）はコアが付け、プラグインが書いた frontmatter は捨てる**。返した本文はコアの `# 題名` の代わりに入る。**複数登録された時は、プラグインの id → テンプレートの id の辞書順に並べ、本文を返した最初の1つを使う**（選ぶ UI は無い。使わない物はプラグイン一覧で無効にする）。全部返さなかった時と、プラグインを無効にした時はコアの雛形（`# 題名`）に戻る。登録済みの id は `null` |
+| `removeBookMemoTemplate(id)` | テンプレート解除 |
 | `registerArticleLayout({ id, label, description?, icon?, swatch? })` | 記事エディタの「見た目」のレイアウトの一覧に項目を足す。**今は一覧に出るが選べない**（公開側の描画が未対応のため、押せない項目として並ぶ）。組み込みと同じ id・登録済みの id は `null` |
 | `registerArticleColor({ id, label, description?, icon?, swatch? })` | 同じく「見た目」の色の一覧に項目を足す。**今は一覧に出るが選べない**（同上） |
 | `registerSettings(render)` | プラグイン設定画面。`render(host, api)` が設定モーダルの「プラグイン設定」枠に呼ばれる（有効時のみ） |
@@ -170,6 +172,19 @@ api.registerDetailSection({
             .filter(b => b.author === book.author && b.asin !== book.asin);
         host.textContent = `この著者の他の蔵書: ${others.length} 冊`;
         // ctx.bookshelf で「どの本棚から開いたか」も分かる（null = ホーム・検索）
+    }
+});
+```
+
+長文メモの既定のテンプレート（新しく作る長文メモの本文）:
+
+```js
+api.registerBookMemoTemplate({
+    id: 'reading-log',
+    label: '読書ログ',
+    // 長文メモがまだ無い本を開いた時だけ呼ばれる。frontmatter は書かない（コアが付ける）
+    build(book) {
+        return `## ${book.title} を読んだきっかけ\n\n## 感想\n`;
     }
 });
 ```
