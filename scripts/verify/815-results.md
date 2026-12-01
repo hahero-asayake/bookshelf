@@ -83,3 +83,4 @@
 - 押した回数 5・確かめ 5（.seed が無いので5つとも確かめが出る）。
 - 押した後：標準5個の index.js・manifest.json が plugins-sample と同じ、.seed が5つとも付いた。変わったのは標準5個の manifest.json・index.js・.seed だけ（author-grouping の index.js は元から同じ）。昔のサンプル・reading-goal・private/ への書き込み0。入口の説明は元に戻った。
 - 気づいた事：390幅で、無効のメモテンプレートのカードは「更新あり」「無効」の札が折り返す（img/2b-memo-templates.png）。動きには関係しない。
+- step6 の CI の結論（09:10 に確認）：run 46539224107 は Failure。落ちたのは test (webkit) の1本だけ＝`[gate-webkit] book-card-tap-after-touch-drag.spec.js:274 (f) pop 有りの設定で長押しして離した後、同じカードの余白のタップで詳細が開く [touch]`（:73 blankPoint の hit が inCard:false）。e2e・char・audit は失敗0。直前の main の run（fb88909 46537309405・5024415 46318378151）は Success。手元（6f0fde5d・GATE_WEBKIT=1・PORT=8115）ではこの spec 全体×2回＝18 passed、(f) だけ×5回＝5 passed＝手元では再現しない。プラグインの一覧・設定には触らないテストで、揺れの見込み（直していない・②へ）。
