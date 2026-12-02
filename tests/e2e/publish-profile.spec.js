@@ -420,7 +420,9 @@ test('名前・自己紹介・リンク・色を入れて「自分のページ�
     const other = page.locator('#art-site-theme-list [data-site-theme-color]:not([aria-checked="true"]):not([disabled])').first();
     const picked = await other.getAttribute('data-site-theme-color');
     await other.click();
-    await expect(page.locator('#art-site-theme-hint')).toHaveText('保存しました。');
+    // 案C は保存の知らせを題の下の1行へまとめる (#820)＝色の箱の中には出ない
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+    await expect(page.locator('#art-site-theme-hint')).toBeHidden();
     await expect(page.locator('#pub-reflect-bar')).toHaveClass(/is-pending/);
     await expect(page.locator('#pub-reflect-state')).toContainText('まだ出ていない変更があります');
 
@@ -457,7 +459,9 @@ test('アイコンを新しくして反映すると、送るのは index.html �
     const { errors, hub } = await boot(page);
     await openSettings(page);
     await pickAvatar(page, { name: 'a.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
-    await expect(page.locator('#pub-avatar-msg')).toHaveText('保存しました。');
+    // 案C は保存の知らせを題の下の1行へまとめる (#820)＝アイコンの下は空
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+    await expect(page.locator('#pub-avatar-msg')).toHaveText('');
     await expect(page.locator('#pub-reflect-bar')).toHaveClass(/is-pending/);
     const body = await reflect(page, hub);
     const v = body.profile.avatar;
@@ -602,7 +606,9 @@ test('案C: 部品が出て、名前・アイコン (選ぶ・外す)・自己�
     await expect.poll(() => page.evaluate(() => window.bookshelf.userData.settings.publicProfile.links.length)).toBe(1);
     // アイコン: 円を押して選ぶ→［外す］が円の横に出る→外す→もう一度選ぶ
     await pickAvatar(page, { name: 'a.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
-    await expect(page.locator('#pub-avatar-msg')).toHaveText('保存しました。');
+    // 案C は保存の知らせを題の下の1行へまとめる (#820)＝アイコンの下は空
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+    await expect(page.locator('#pub-avatar-msg')).toHaveText('');
     await expect(page.locator('#pub-avatar-del')).toBeVisible();
     await expect.poll(async () => (await readAvatarJson(page)) && (await readAvatarJson(page)).w).toBe(256);
     await page.click('#pub-avatar-del');
@@ -615,7 +621,9 @@ test('案C: 部品が出て、名前・アイコン (選ぶ・外す)・自己�
     const other = page.locator('#art-site-theme-list [data-site-theme-color]:not([aria-checked="true"]):not([disabled])').first();
     const picked = await other.getAttribute('data-site-theme-color');
     await other.click();
-    await expect(page.locator('#art-site-theme-hint')).toHaveText('保存しました。');
+    // 案C は保存の知らせを題の下の1行へまとめる (#820)＝色の箱の中には出ない
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+    await expect(page.locator('#art-site-theme-hint')).toBeHidden();
     // 反映 (#816 の決まり): index.html と avatar-<版>.png だけ・deleteMissing=false・索引なし
     await expect(page.locator('#pub-reflect-bar')).toHaveClass(/is-pending/);
     const body = await reflect(page, hub);
@@ -717,3 +725,87 @@ for (const vp of [{ width: 390, height: 844, name: '390px' }, { width: 1280, hei
         expect(m.boxR).toBeLessThanOrEqual(m.vw);
     });
 }
+
+// ===== イシュー#820: 案C で「保存しました」「外しました」の知らせは箱の中に1つだけ・題の下の行 (#pub-look-top)。=====
+// 数え方: 箱の下の文字をたどり、知らせの文を含み、親の要素が見えている物を {id, 題の下か} で返す。
+const savedNotices = (page) => page.evaluate(() => {
+    const box = document.getElementById('publish-settings-modal');
+    const out = [];
+    const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (!/保存しました|外しました/.test(n.textContent)) continue;
+        const el = n.parentElement;
+        if (!el || el.getClientRects().length === 0 || getComputedStyle(el).visibility === 'hidden') continue;
+        out.push({ id: el.id || el.className, top: !!el.closest('#pub-look-top') });
+    }
+    return out;
+});
+// 配色の一覧は開いたまま残ることがある＝閉じている時だけ開いてから、選ばれていない色を押す
+async function pickOtherTheme(page) {
+    if (await page.locator('#art-site-theme-toggle').getAttribute('aria-expanded') !== 'true') await page.click('#art-site-theme-toggle');
+    await page.locator('#art-site-theme-list [data-site-theme-color]:not([aria-checked="true"]):not([disabled])').first().click();
+}
+const ONE_AT_TOP = [{ id: 'pub-profile-saved', top: true }];
+// soft＝1つ落ちても最後まで流し、どの変更で幾つ出たかを全部見せる
+const softExpect = expect.configure({ soft: true });
+const expectOneAtTop = (page, message) => softExpect.poll(() => savedNotices(page), { message, timeout: 5000 }).toEqual(ONE_AT_TOP);
+
+for (const vp of [{ name: '1280', width: 1280, height: 800 }, { name: '390', width: 390, height: 844 }]) {
+    test(`案C ${vp.name}: 名前・自己紹介・アイコン (選ぶ・外す)・リンク (足す・外す)・色のどれを変えても、保存の知らせは1つだけ・題の下 (#820 ①)`, async ({ page }) => {
+        test.setTimeout(180_000);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        const { errors } = await boot(page);
+        const changes = [
+            ['名前', async () => { await page.fill('#setting-public-name', 'ハヘロ820'); await page.locator('#setting-public-name').blur(); }],
+            ['自己紹介', async () => { await page.fill('#pub-profile-bio', '知らせは1つ820'); await page.locator('#pub-profile-bio').blur(); }],
+            ['アイコンを選ぶ', async () => {
+                await pickAvatar(page, { name: 'a.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
+                await expect(page.locator('#pub-avatar-del')).toBeVisible();
+            }],
+            ['アイコンを外す', async () => { await page.click('#pub-avatar-del'); await expect(page.locator('#pub-avatar-del')).toBeHidden(); }],
+            ['リンクを足す', async () => {
+                await page.fill('#pub-profile-link-url', 'https://bsky.app/profile/hahero820.bsky.social');
+                await page.click('#pub-profile-link-add');
+                await expect(page.locator('.pub-profile-link-row')).toHaveCount(1);
+            }],
+            ['リンクを外す', async () => { await page.locator('.pub-profile-link-del').first().click(); await expect(page.locator('.pub-profile-link-row')).toHaveCount(0); }],
+            ['色', () => pickOtherTheme(page)],
+        ];
+        for (const [label, run] of changes) {
+            await openSettings(page);
+            softExpect(await savedNotices(page), `${label}: 開いた時は知らせが無い`).toEqual([]);
+            await run();
+            await expectOneAtTop(page, `${label}: 知らせは1つだけ・題の下`);
+            await closeSettings(page);
+        }
+        // 開き直さずに続けて変えても1つのまま (開いた時は前の回の知らせが残っていない)
+        await openSettings(page);
+        softExpect(await savedNotices(page), '続けて変える前: 開いた時は知らせが無い').toEqual([]);
+        await page.fill('#pub-profile-bio', '続けて変える820');
+        await page.locator('#pub-profile-bio').blur();
+        await expectOneAtTop(page, '自己紹介の後');
+        await pickAvatar(page, { name: 'b.png', mimeType: 'image/png', buffer: await makePng(page, 200, 200) });
+        await expect(page.locator('#pub-avatar-del')).toBeVisible();
+        await expectOneAtTop(page, 'アイコンの後');
+        await pickOtherTheme(page);
+        await expectOneAtTop(page, '色の後');
+        await closeSettings(page);
+        expect(errors).toEqual([]);
+    });
+}
+
+test('見た目を 0 (#816 の形) にすると今のまま: アイコンの「保存しました」はアイコンの下・色の「保存しました」は色の箱の中に出る (#820 ②)', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { errors } = await boot(page, { look: '0' });
+    await openSettings(page);
+    await expect(page.locator('#pub-look-top')).toHaveCount(0);
+    await pickAvatar(page, { name: 'a.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
+    await expect(page.locator('#pub-avatar-msg')).toHaveText('保存しました。');
+    await expect(page.locator('#pub-profile-saved')).toBeHidden();
+    await pickOtherTheme(page);
+    await expect(page.locator('#art-site-theme-hint')).toBeVisible();
+    await expect(page.locator('#art-site-theme-hint')).toHaveText('保存しました。');
+    await expect(page.locator('#pub-profile-saved')).toBeHidden();
+    await closeSettings(page);
+    expect(errors).toEqual([]);
+});
