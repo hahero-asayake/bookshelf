@@ -160,21 +160,41 @@ class _PublicProfileMethods {
         this._pubReflectBarRender();
     }
 
-    // ===== イシュー#816: 箱の見た目と文言 (切り替え bookshelf.flag.pubSettingsLook・既定は切・'1' で入) =====
-    // ハヘロ 2026-12-01 08:47 で見た目の案 (帯・リンクの1行) は退けられ、#817 が作り直す (この名前を引き継ぐ)。
-    // 形の差し替えは css の .pub-look (リンクの欄の grid・帯の位置) と、ここの _pubLookApply の文言の表の2か所だけ。
+    // ===== イシュー#817: 公開の設定の見た目 (案C・切り替え bookshelf.flag.pubSettingsLook・既定は入・'0' で #816 の既定の形) =====
+    // ハヘロ決裁 2026-12-02 09:20「おすすめでよい」: 全画面 (PC も中身は 720px で中央)・入力はその場で保存のまま・
+    // 頭の右に［自分のページを開く］［自分のページに反映］(スマホ＝viewport.isNarrow は下端の帯)・円にカメラの印・［外す］は画像がある時だけ円の横・
+    // リンクは URL を貼る (ID だけの時に種類を選ぶ)。#816 の採らなかった見た目 (リンクの1行・箱の下の帯) は消した。
+    // 形は css の .pub-look と、ここの _pubLookApply (部品の置き場と文言) の2か所だけ。部品の ID・配線は今のまま使う。
     _pubLookOn() {
-        try { return window.localStorage.getItem('bookshelf.flag.pubSettingsLook') === '1'; } catch (_) { return false; }
+        try { return window.localStorage.getItem('bookshelf.flag.pubSettingsLook') !== '0'; } catch (_) { return true; }
     }
 
     // 反映のボタン (自分のページに反映) を出すか: 反映の切り替えが入・プロフィールの欄が出ている時 (見た目の切り替えに依らない)。
-    // 見た目が切の時はプロフィールの節の末尾、入の時は箱の下の帯 (#pub-reflect-slot-end) に置く。
     _pubReflectBarOn() { return this._pubPageReflectOn() && this._pubProfileFlagOn(); }
 
     // 保存の知らせ: 反映のボタンが出ている時は「次に公開すると反映されます」を言わない (反映はボタンの横で知らせる)
     _pubSavedText(msg) {
         if (!msg || !this._pubReflectBarOn()) return msg;
         return msg.replace(/\s*次に公開すると(本棚トップに)?反映されます。/, '');
+    }
+
+    // リンクの欄 (案C): URL を貼った時は種類を URL のホストから付け、種類の選びは隠す。ID だけの時だけ種類を選ばせる。
+    // 返り値: 種類の選びを出すか (見た目が切の時は何もしない＝今の形)
+    _pubLinkAutoKind() {
+        if (!this._pubLookOn()) return true;
+        const url = document.getElementById('pub-profile-link-url');
+        const kindSel = document.getElementById('pub-profile-link-kind');
+        const wrap = document.getElementById('pub-look-kindrow');
+        if (!url || !kindSel) return true;
+        const raw = url.value.trim();
+        const isUrl = /^https?:\/\//i.test(raw);
+        if (isUrl) {
+            const k = PublicProfile.kindOfUrl(raw);
+            if (k && kindSel.value !== k) kindSel.value = k;
+        }
+        const show = !!raw && !isUrl;
+        if (wrap) wrap.hidden = !show;
+        return show;
     }
 
     _pubLookApply() {
@@ -184,40 +204,96 @@ class _PublicProfileMethods {
         modal.classList.toggle('pub-look', on);
         if (!on || modal.dataset.pubLookApplied === '1') return;
         modal.dataset.pubLookApplied = '1';
-        // 反映のボタンを箱の下の帯へ移す (既定＝見た目が切の時はプロフィールの節の末尾のまま)
-        const bar = document.getElementById('pub-reflect-bar');
-        const slot = document.getElementById('pub-reflect-slot-end');
-        if (bar && slot) slot.appendChild(bar);
+        const $ = (id) => document.getElementById(id);
+        const content = modal.querySelector('.modal-content');
+        const cfg = modal.querySelector('.publish-config');
         const setText = (el, text) => { if (el) el.textContent = text; };
+        // 頭 (56px): ← 公開の一覧 (閉じるボタンと同じ道＝Surface の exit)・題・右に開く/反映 (PC)
+        const hd = document.createElement('div');
+        hd.className = 'pub-look-hd'; hd.id = 'pub-look-hd';
+        const back = document.createElement('button');
+        back.type = 'button'; back.className = 'pub-look-back'; back.id = 'pub-look-back';
+        back.setAttribute('aria-label', '公開の一覧へ戻る');
+        back.innerHTML = '<span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span><span class="pub-look-back-t">公開の一覧</span>';
+        back.addEventListener('click', () => { const c = $('publish-settings-close'); if (c) c.click(); });
+        const h2 = document.createElement('h2'); h2.textContent = '公開の設定';
+        const right = document.createElement('div'); right.className = 'pub-look-hd-r'; right.id = 'pub-look-hd-r';
+        hd.append(back, h2, right);
+        content.prepend(hd);
+        // 保存の状態と未反映の知らせは題の下の1行 (K5)
+        const top = document.createElement('div'); top.className = 'pub-look-top'; top.id = 'pub-look-top';
+        cfg.prepend(top);
+        const saved = $('pub-profile-saved'); if (saved) top.appendChild(saved);
+        const st = $('pub-reflect-state'); if (st) top.appendChild(st);
+        // 反映のボタンと開くリンク: PC は頭の右・スマホは下端の帯 (幅が変わったら置き直す)
+        const bar = $('pub-reflect-bar');
+        const btns = bar && bar.querySelector('.pub-reflect-btns');
+        const slot = $('pub-reflect-slot-end');
+        if (bar && slot) slot.appendChild(bar);
+        const vp = window.viewport;
+        const place = () => {
+            if (!btns) return;
+            if (vp && vp.isNarrow()) { if (btns.parentNode !== bar) bar.appendChild(btns); }
+            else if (btns.parentNode !== right) right.appendChild(btns);
+        };
+        place();
+        if (vp) vp.onChange(place);
+        // アイコン: 円 (80px) を押すと画像を選ぶ (今の［画像を選ぶ］と同じ道)。右下にカメラの印。［外す］は画像がある時だけ円の横
+        const pv = $('pub-avatar-preview');
+        const pick = $('pub-avatar-pick');
+        if (pv && pick) {
+            const circle = document.createElement('button');
+            circle.type = 'button'; circle.className = 'pub-look-circle'; circle.id = 'pub-look-circle';
+            circle.setAttribute('aria-label', 'アイコンの画像を選ぶ');
+            pv.parentNode.insertBefore(circle, pv);
+            const cam = document.createElement('span');
+            cam.className = 'pub-look-cam'; cam.setAttribute('aria-hidden', 'true');
+            cam.innerHTML = '<span class="h-icon" data-icon="camera" data-icon-size="14"></span>';
+            circle.append(pv, cam);
+            circle.addEventListener('click', () => pick.click());
+            pick.classList.add('pub-look-hide');
+        }
+        // 名前の欄を自己紹介の上 (アイコンの後) へ
         const nameLabel = document.querySelector('label[for="setting-public-name"]');
+        const nameInput = $('setting-public-name');
+        const nameHint = nameInput && nameInput.nextElementSibling;
+        const bioLabel = document.querySelector('label[for="pub-profile-bio"]');
+        if (nameLabel && nameInput && bioLabel) {
+            bioLabel.parentNode.insertBefore(nameLabel, bioLabel);
+            bioLabel.parentNode.insertBefore(nameInput, bioLabel);
+            if (nameHint) bioLabel.parentNode.insertBefore(nameHint, bioLabel);
+        }
         if (nameLabel && nameLabel.lastChild) nameLabel.lastChild.textContent = '公開する名前';
-        const nameInput = document.getElementById('setting-public-name');
-        setText(nameInput && nameInput.nextElementSibling, '自分のページの題と © に出ます。空ならアカウント名を使います。30字まで。');
+        setText(nameHint, '自分のページの題と © に出ます。空ならアカウント名を使います。30字まで。');
         setText(document.querySelector('#pub-profile .pub-profile-hd + .publish-config-hint'), '自分のページの頭に出ます。');
-        const lhd = document.getElementById('pub-profile-links-hd');
+        // リンク: 題の下の行に件数・URL を貼る欄と［追加］を1行・ID だけの時に種類を選ぶ
+        const lhd = $('pub-profile-links-hd');
         if (lhd && lhd.firstChild && lhd.firstChild.nodeType === 3) lhd.firstChild.textContent = 'リンク ';
-        setText(document.querySelector('#art-site-theme-toggle b'), '自分のページの色');
-        setText(document.getElementById('art-site-theme-hint'), '保存しました。');
-        // リンクを足す欄: 種類・URL・追加を1行 (登録済みの行と同じ列) に並べる
-        const kind = document.getElementById('pub-profile-link-kind');
-        const url = document.getElementById('pub-profile-link-url');
-        const add = document.getElementById('pub-profile-link-add');
-        const msg = document.getElementById('pub-profile-link-msg');
+        const kind = $('pub-profile-link-kind');
+        const url = $('pub-profile-link-url');
+        const add = $('pub-profile-link-add');
+        const msg = $('pub-profile-link-msg');
         if (kind && url && add && msg) {
             const row = document.createElement('div');
-            row.className = 'pub-profile-link-addrow'; row.id = 'pub-profile-link-addrow';
+            row.className = 'pub-look-addrow'; row.id = 'pub-look-addrow';
             msg.parentNode.insertBefore(row, msg);
-            row.append(kind, url, add);
-            // 見出し (種類・URL か ID) は行に並べると要らない＝隠し、名前は aria-label で付ける (読み上げの名前は残す)
-            kind.setAttribute('aria-label', 'リンクの種類');
-            url.setAttribute('aria-label', 'URL または ID');
-            for (const f of ['pub-profile-link-kind', 'pub-profile-link-url']) {
-                const l = document.querySelector(`label[for="${f}"]`);
-                if (l) l.classList.add('pub-look-hide');
-            }
-            url.placeholder = 'URL または ID';
+            row.append(url, add);
+            const kr = document.createElement('div');
+            kr.className = 'pub-look-kindrow'; kr.id = 'pub-look-kindrow'; kr.hidden = true;
+            const kl = document.querySelector('label[for="pub-profile-link-kind"]');
+            if (kl) { kl.textContent = '種類（ID だけの時）'; kr.appendChild(kl); }
+            kr.appendChild(kind);
+            row.parentNode.insertBefore(kr, msg);
+            const ul = document.querySelector('label[for="pub-profile-link-url"]');
+            if (ul) ul.classList.add('pub-look-hide');
+            url.setAttribute('aria-label', 'リンクの URL');
+            url.placeholder = 'URL を貼る（例: https://x.com/yourname）';
             add.textContent = '追加';
+            url.addEventListener('input', () => this._pubLinkAutoKind());
         }
+        // 色の題
+        setText(document.querySelector('#art-site-theme-toggle b'), '自分のページの色');
+        if (typeof window.applyIcons === 'function') { try { window.applyIcons(content); } catch (_) {} }
     }
 
     // 帯: 未反映の印・「自分のページに反映」・「自分のページを開く」
@@ -226,6 +302,9 @@ class _PublicProfileMethods {
         if (!bar) return;
         const on = this._pubReflectBarOn();
         bar.hidden = !on;
+        // 案C (#817) で頭の右と題の下へ出した物も、ボタンが出ない時は隠す
+        const hdr = document.getElementById('pub-look-hd-r'); if (hdr) hdr.hidden = !on;
+        const st0 = document.getElementById('pub-reflect-state'); if (st0) st0.hidden = !on;
         // ボタンが出ている時は、旧い「自分のページを開く（今公開されている形）」をボタンの横の物に寄せる (css .pub-reflect-on)
         const modal = document.getElementById('publish-settings-modal');
         if (modal) modal.classList.toggle('pub-reflect-on', on);
@@ -233,6 +312,7 @@ class _PublicProfileMethods {
         const st = document.getElementById('pub-reflect-state');
         const pending = this._pubPageIsPending();
         bar.classList.toggle('is-pending', pending);
+        if (st) st.classList.toggle('is-pending', pending);
         if (st) st.textContent = stateText || (pending ? '自分のページにまだ出ていない変更があります（名前・自己紹介・アイコン・色）' : '自分のページは最新です');
         const open = document.getElementById('pub-reflect-open');
         const src = document.getElementById('pub-profile-open');
@@ -450,6 +530,7 @@ class _PublicProfileMethods {
         const check = () => {
             const raw = url ? url.value : '';
             if (!raw.trim()) { setMsg('', false); return null; }
+            this._pubLinkAutoKind();
             const n = PublicProfile.normalizeLink({ kind: kindSel.value, url: _PublicProfileMethods.toUrl(kindSel.value, raw) });
             if (n) setMsg(`使えます: ${n.url}`, false);
             else setMsg('この種類では使えない URL です。https で始まる、そのサービスのプロフィールの URL を入れてください。', true);

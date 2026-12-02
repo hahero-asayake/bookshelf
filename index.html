@@ -1152,7 +1152,7 @@
                     <p class="pp-site-theme-hint" id="pub-profile-saved" role="status" hidden>保存しました。次に公開すると反映されます。</p>
                     <a class="pub-profile-open" id="pub-profile-open" target="_blank" rel="noopener" hidden>自分のページを開く（今公開されている形）</a>
                     <!-- イシュー#816: 自分のページだけの反映 (切り替え bookshelf.flag.pubPageReflect と pubProfile が入の時だけ出す)。
-                         既定はプロフィールの節の末尾に素の形で置く (見た目は #817 で作り直す)。pubSettingsLook='1' の時は箱の下の帯へ移す。
+                         pubSettingsLook='0' の時はプロフィールの節の末尾に素の形。既定 (#817 案C) はボタンを頭の右 (スマホは下端の帯)・状態の1行を題の下へ移す。
                          動きは js/screens/public-profile.js _pubReflectBar*。 -->
                     <div class="pub-reflect-bar" id="pub-reflect-bar" hidden>
                         <p class="pub-reflect-state" id="pub-reflect-state" role="status"></p>
@@ -1210,8 +1210,8 @@
                     <small class="publish-config-hint" id="affiliate-hint">Amazon アソシエイトに参加している方向けの設定です。</small><!-- 状態別の続き文は _reflectAffiliateField が出す -->
                 </div>
 
-                <!-- イシュー#816: 見た目の切り替え (bookshelf.flag.pubSettingsLook='1') が入の時だけ、
-                     #pub-reflect-bar をここ (箱の下・sticky) へ移す (js/screens/public-profile.js _pubLookApply)。 -->
+                <!-- イシュー#817: 見た目の切り替え (bookshelf.flag.pubSettingsLook・既定は入) が入の時だけ、
+                     #pub-reflect-bar をここ (スマホの下端の帯・sticky) へ移す (js/screens/public-profile.js _pubLookApply)。 -->
                 <div id="pub-reflect-slot-end"></div>
                 </div>
             </div>

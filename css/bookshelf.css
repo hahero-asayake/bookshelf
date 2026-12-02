@@ -4779,20 +4779,52 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pub-reflect-bar[hidden] { display: none; }
 .pub-reflect-bar { margin: 0.5rem 0 0; display: flex; flex-direction: column; gap: 8px; }
 .pub-reflect-on #pub-profile-open { display: none; }
-/* イシュー#816: 公開の設定の見た目 (切り替え bookshelf.flag.pubSettingsLook・既定は切・'1' で .pub-look が付く・#817 が作り直す)。
-   リンクの欄の形 (L1 = 種類｜URL・名前｜操作 の3列 grid) と帯の位置 (箱の下に sticky) は、この節だけで差し替える。 */
-.pub-look .publish-config input[type=text] { height: 40px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; font-size: 14px; width: 100%; max-width: 420px; box-sizing: border-box; background: var(--panel); color: inherit; }
-.pub-look .publish-config select, .pub-look .pub-profile textarea { max-width: 420px; box-sizing: border-box; }
-.pub-look .pub-profile-links { max-width: 420px; }
-.pub-look .pub-profile-link-row, .pub-look .pub-profile-link-addrow { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) 4.5em; gap: 8px; align-items: center; padding: 0; }
-.pub-look .pub-profile-link-kind { min-width: 0; }
-.pub-look .pub-profile-link-del { justify-self: stretch; margin: 0; }
-.pub-look .pub-profile-link-addrow { max-width: 420px; margin-top: 8px; }
-.pub-look .pub-profile-link-addrow select, .pub-look .pub-profile-link-addrow input { width: 100%; min-width: 0; margin: 0; }
-.pub-look .pub-profile-link-addrow #pub-profile-link-add { width: 100%; margin: 0; align-self: auto; }
-.pub-look .pub-look-hide { display: none; }
-.pub-look #pub-profile-pending, .pub-look #pub-profile-open { display: none; }
+/* イシュー#817: 公開の設定の見た目 (案C・切り替え bookshelf.flag.pubSettingsLook・既定は入・'0' で #816 の既定の形)。
+   全画面 (PC も)・中身は 720px で中央・頭 56px (← 公開の一覧｜題｜開く/反映)・欄は 420px×40px・円 80px にカメラの印・
+   スマホ (≤900px・js/ui/viewport.js の境目) は反映のボタンを下端の帯へ。形はこの節と js/screens/public-profile.js _pubLookApply だけ。 */
+.pub-look .modal-content { position: fixed; inset: 0; transform: none; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; border-radius: 0; padding: 0; overflow-y: auto; box-sizing: border-box; }
+.pub-look .modal-content > .modal-close, .pub-look .modal-content > .modal-header { display: none; }
+.pub-look .publish-config { max-width: 720px; margin: 0 auto; padding: 0 16px 32px; border: 0; background: none; box-shadow: none; border-radius: 0; box-sizing: border-box; }
+.pub-look-hd { position: sticky; top: 0; z-index: 6; background: var(--panel); border-bottom: 1px solid var(--line); height: 56px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 16px; box-sizing: border-box; }
+.pub-look-hd h2 { margin: 0; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pub-look-back { background: none; border: 0; padding: 0 4px; height: 44px; display: inline-flex; align-items: center; gap: 4px; color: inherit; font-size: 14px; cursor: pointer; }
+.pub-look-hd-r[hidden] { display: none; }
+.pub-look-hd-r .pub-reflect-btns { flex-direction: row-reverse; align-items: center; gap: 8px; }
+.pub-look-hd-r .pub-reflect-btns .btn { min-height: 36px; height: 36px; margin: 0; white-space: nowrap; }
+.pub-look-hd-r .pub-reflect-open { min-height: 36px; white-space: nowrap; }
+@media (min-width: 901px) { .pub-look .publish-config { padding: 0 32px 32px; } .pub-look-hd { padding: 0 max(32px, calc((100vw - 720px) / 2 + 32px)); } }
+@media (max-width: 900px) { .pub-look-back-t { display: none; } }
+.pub-look-top { margin: 8px 0 0; }
+.pub-look-top > p { margin: 0; }
+.pub-look .publish-config input[type=text], .pub-look .publish-config select { display: block; height: 40px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; font-size: 14px; width: 100%; max-width: 420px; box-sizing: border-box; background: var(--panel); color: inherit; margin: 0; }
+.pub-look .pub-profile textarea { display: block; width: 100%; max-width: 420px; box-sizing: border-box; margin: 0; }
+.pub-look .pub-look-hide, .pub-look #pub-profile-pending, .pub-look #pub-profile-open { display: none; }
+.pub-look .pub-avatar-row { display: flex; align-items: center; gap: 12px; }
+.pub-look-circle { position: relative; width: 80px; height: 80px; border-radius: 50%; flex: none; padding: 0; border: 0; background: var(--line); cursor: pointer; }
+.pub-look-circle .pub-avatar-preview { flex: none; width: 80px; height: 80px; font-size: 28px; }
+.pub-look-circle .pub-avatar-preview img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.pub-look-cam { position: absolute; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; border: 2px solid var(--panel); box-sizing: border-box; left: calc(50% + 28.28px - 14px); top: calc(50% + 28.28px - 14px); }
+.pub-look-cam .h-icon { color: inherit; margin: 0; }
+.pub-look .pub-avatar-row .btn { margin: 0; }
+.pub-look .pub-profile-link-count { display: block; margin: 0 0 8px; font-weight: normal; }
+.pub-look .pub-profile-links { max-width: 420px; border-top: 1px solid var(--line); }
+.pub-look .pub-profile-links:empty { border-top: 0; }
+.pub-look .pub-profile-link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label del" "kind del"; column-gap: 8px; align-items: center; min-height: 52px; padding: 4px 0; border-bottom: 1px solid var(--line); box-sizing: border-box; }
+.pub-look .pub-profile-link-row > span { margin: 0; padding: 0; line-height: 1.4; }
+.pub-look .pub-profile-link-label { grid-area: label; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.pub-look .pub-profile-link-kind { grid-area: kind; font-size: 12px; color: var(--fg2); }
+.pub-look .pub-profile-link-del { grid-area: del; margin: 0; }
+.pub-look-addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 420px; align-items: center; margin-top: 8px; }
+.pub-look-addrow #pub-profile-link-add { margin: 0; height: 40px; }
+.pub-look-kindrow { max-width: 420px; margin-top: 8px; }
+.pub-look-kindrow[hidden] { display: none; }
+.pub-look .art-site-theme, .pub-look #art-site-theme { max-width: 420px; }
+/* sticky は親の中でしか動かない＝置き場の箱は消して、帯の親を箱 (publish-config) にする */
+.pub-look #pub-reflect-slot-end { display: contents; }
 .pub-look .pub-reflect-bar { position: sticky; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 0; margin: 16px 0 0; }
+.pub-look .pub-reflect-bar:not(:has(.pub-reflect-btns)) { display: none; }
+@media (max-width: 900px) { .pub-look .pub-reflect-bar .pub-reflect-btns { flex-direction: row; align-items: center; gap: 16px; } }
+.pub-reflect-state.is-pending { color: var(--warning, #a06800); }
 .pub-reflect-state { margin: 0; font-size: 12px; color: var(--fg2); }
 .pub-reflect-bar.is-pending .pub-reflect-state { color: var(--warning, #a06800); }
 .pub-reflect-btns { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }

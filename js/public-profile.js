@@ -62,6 +62,16 @@ class PublicProfile {
         return PublicProfile._chars(s) > PUBLIC_PROFILE_LIMITS.bio ? null : s;
     }
 
+    // URL のホストから種類を付ける (イシュー#817・リンクは URL を貼るだけ)。種類の表に無いホストは 'web'・URL でなければ ''。
+    static kindOfUrl(raw) {
+        let u;
+        try { u = new URL(String(raw || '').trim()); } catch (_) { return ''; }
+        if (!/^https?:$/.test(u.protocol)) return '';
+        const host = u.hostname.toLowerCase();
+        const def = PP_KINDS.find(k => k.hosts.includes(host));
+        return def ? def.kind : 'web';
+    }
+
     // リンク1件: { kind, url } → { kind, url (作り直した物), label, name } か null。
     static normalizeLink(link) {
         if (!link || typeof link !== 'object') return null;
