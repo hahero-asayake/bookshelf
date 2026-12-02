@@ -809,3 +809,44 @@ test('見た目を 0 (#816 の形) にすると今のまま: アイコンの「�
     await closeSettings(page);
     expect(errors).toEqual([]);
 });
+
+// ===== イシュー#820 ③: 題の下の行 (#pub-look-top) は頭の下に付いて来る＝下の方の欄を変えても「保存しました。」が画面の中に見える =====
+const savedInView = (page) => page.evaluate(() => {
+    const el = document.getElementById('pub-profile-saved');
+    if (!el || el.getClientRects().length === 0) return { shown: false };
+    const r = el.getBoundingClientRect();
+    return { shown: true, inView: r.top >= 0 && r.bottom <= innerHeight, text: el.textContent.trim() };
+});
+for (const vp of [{ name: '1280', width: 1280, height: 800 }, { name: '390', width: 390, height: 844 }]) {
+    test(`案C ${vp.name}: 色を変えた後・リンクを外した後も「保存しました。」が画面の中に見え、欄へ移っても入力が題の下の行に潜らない (#820 ③)`, async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        const { errors } = await boot(page);
+        await openSettings(page);
+        // 色 (箱の下の方): 下の端までスクロールしてから一覧を開いて選ぶ (1280 でも題の下の行が上へ流れる位置)
+        const toBottom = () => page.evaluate(() => { const c = document.querySelector('#publish-settings-modal .modal-content'); c.scrollTop = c.scrollHeight; });
+        await toBottom();
+        await pickOtherTheme(page);
+        await toBottom();
+        await expect.poll(() => savedInView(page), { message: '色の後' }).toEqual({ shown: true, inView: true, text: '保存しました。' });
+        // リンクを足して、外す (外した後の知らせを見る)
+        await page.fill('#pub-profile-link-url', 'https://bsky.app/profile/hahero820c.bsky.social');
+        await page.click('#pub-profile-link-add');
+        await expect(page.locator('.pub-profile-link-row')).toHaveCount(1);
+        await toBottom();
+        await page.locator('.pub-profile-link-del').first().click();
+        await expect(page.locator('.pub-profile-link-row')).toHaveCount(0);
+        // リンクを外した時の文は「外しました。」(#pub-profile-saved の今の文・変えていない)
+        await expect.poll(() => savedInView(page), { message: 'リンクを外した後' }).toEqual({ shown: true, inView: true, text: '外しました。' });
+        // 下の端までスクロールしてから上の欄 (名前) へ移る＝入力の上端が題の下の行の下端より下にある
+        await toBottom();
+        await page.locator('#setting-public-name').focus();
+        await expect.poll(() => page.evaluate(() => {
+            const top = document.getElementById('pub-look-top').getBoundingClientRect();
+            const input = document.getElementById('setting-public-name').getBoundingClientRect();
+            return input.top >= top.bottom - 0.5 && input.bottom <= innerHeight;
+        }), { message: '名前の欄が題の下の行の下に見える' }).toBe(true);
+        await closeSettings(page);
+        expect(errors).toEqual([]);
+    });
+}
