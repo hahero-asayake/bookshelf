@@ -4801,7 +4801,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
    背景は箱の色で、左右の余白まで塗って下を流れる中身を隠す。欄へ移る時のスクロールは頭＋この行の分だけ下げて止める (scroll-padding-top) */
 .pub-look-top { position: sticky; top: 56px; z-index: 5; background: var(--panel); margin: 0 -16px; padding: 8px 16px 6px; }
 .pub-look-top > p { margin: 0; }
-.pub-look .modal-content { scroll-padding-top: 136px; }
+.pub-look .modal-content { scroll-padding-top: 160px; }
 @media (min-width: 901px) { .pub-look-top { margin: 0 -32px; padding: 8px 32px 6px; } }
 .pub-look .publish-config input[type=text], .pub-look .publish-config select { display: block; height: 40px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; font-size: 14px; width: 100%; max-width: 420px; box-sizing: border-box; background: var(--panel); color: inherit; margin: 0; }
 .pub-look .pub-profile textarea { display: block; width: 100%; max-width: 420px; box-sizing: border-box; margin: 0; }
