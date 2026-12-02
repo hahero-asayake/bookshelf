@@ -62,6 +62,17 @@
 
 ## 検証の数（PORT=8120・2026-12-02）
 
+### 区切り線の後（b127d86f・push の直前・origin/main 907a5f70 の上）
+
+| 何 | 結果 | ログ（_vault-work/820/） |
+|---|---|---|
+| publish-profile.spec（chromium） | 28 passed | step4-chromium.log |
+| publish-profile.spec（webkit・`BACKNAV_WEBKIT=1`） | 28 passed | step4-webkit.log |
+| `npm run audit -- --grep=publish-settings` | 巡回 24 passed・layout：clip 0/64・overflow 0/30（上限以内） | step4-audit.log |
+| `npm run lint`（rebase の後） | 12 本中 0 本失敗 | step4-lint.log |
+| `npm test`（rebase の後） | 110 files・1749 passed（2 todo） | step4-unit.log |
+| `check:version --range=origin/main..HEAD` | OK | — |
+
 ### sticky の直しの後（e489390b）
 
 | 何 | 結果 | ログ（_vault-work/820/） |
@@ -87,13 +98,27 @@
 | 他の spec（chromium）：back-nav-matrix・checklist-timing・focus-trap-deeplink・publish-target-demotion・sync-chosen-mark | 186 passed | step3-extra-chromium.log |
 | 他の spec（webkit）：back-nav-matrix・checklist-timing・focus-trap-deeplink | 166 passed・6 skipped（spec 側の webkit 除外） | step3-extra-webkit.log |
 
+## 本番の確かめ（push b127d86f・2026-12-02）
+
+- push：`907a5f70..b127d86f -> main`（10:57 JST）。
+- 本番の `?v=`（`https://asayake.org/bookshelf/index.html`・10:58 に出た）：`css/bookshelf.css?v=2026120240`・`js/screens/public-profile.js?v=2026120220`・`js/screens/article-editor.js?v=2026120220`。Pages の run 46791282919 は success。
+- 撮った台本：`_vault-work/820/scripts/prod-820.spec.js`（#817 の prod-817.spec.js の型。本番のアプリを開き、偽ハブ `https://mockhub.test` を route で受ける＝本物のアカウントには入らない。hub は触っていない）。
+- 数えた結果（`_vault-work/820/shots/prod/C-390.json`・`C-1280.json`）：390・1280 とも、名前・自己紹介・アイコン・リンク・色のどれを変えた後も「保存しました」は1つで、`#pub-profile-saved`（題の下）。色を変えた直後も top=64・bottom=84＝画面の中。
+- 画像：`_vault-work/820/shots/prod/C-390-theme.png`・`C-1280-theme.png`（色を変えた直後）・`C-390-top.png`・`C-1280-top.png`（頭まで戻した）。
+
+## CI（push b127d86f）
+
+- run：https://github.com/hahero-asayake/bookshelf/actions/runs/46791284742
+- 最大待ち時間5分（11:04 JST）の時点：test (char)＝success、test (e2e)・(webkit)・(audit)＝in_progress。Visual（46791284802）＝success。
+- その後の結論は、この節を足した後で見た分を step4 の報告に書く。
+
 ## CI 46784275975（#817 の 7186abed・ついで）
 
 - 結論：success（全ジョブ緑。run は 2026-12-02 01:27Z＝10:27 JST に completed）。赤が無いので原因の調べは無し。
 
 ## 戻し方
 
-1. `git revert <results の直しの sha> b55d5b69 e489390b 92d6a57a ba6c2135 9d3f639d f672e355 d903123d`（新しい順）
+1. `git revert <results の直しの sha> b127d86f ec7a72ac b55d5b69 e489390b 92d6a57a ba6c2135 9d3f639d f672e355 d903123d`（新しい順）
 2. revert で index.html の `css/bookshelf.css`・`screens/article-editor.js`・`screens/public-profile.js` の `?v=` が古い値へ戻る。その時の origin/main の index.html の値より新しい値へ上げ直し、`npm run check:version -- --range=origin/main..HEAD` で確かめる（古い値のままだと端末の控えが前の版を出し続ける）
 
 ## 気づいた事と直し（1回目の tp → ②が案A に決めて差し戻し → 直した）
@@ -109,4 +134,4 @@
 - 後の画像：`_vault-work/820/shots/impl/C-390-theme.png`・`C-1280-theme.png`。題の下の行（保存しました。＋未反映の知らせ）が頭の直下に付いて来ている。`-top` の見た目は直す前と同じ。
 - '0' には `.pub-look-top` が無いので変わらない（#820 ②・#814・#816 ⑤⑦ が緑）。
 
-残る細かい点（直していない）：1280 で行が付いて来ている時、行のすぐ下を流れる欄の説明文（例「自分のページの題と ©…」）が行の続きのように見える事がある。行の下に線は引いていない。気になるなら、付いている時だけ下に線を引く案がある（別件）。
+step3 の tp の後（②の追加指示・b127d86f）：行のすぐ下を流れる欄の説明文（例「自分のページの題と ©…」）が行の続きに見えたので、`.pub-look-top` の下に `border-bottom: 1px solid var(--line)`（頭 `.pub-look-hd` の下の線と同じ色）を常に引いた。付いている時だけ出す判定は入れていない。css の `?v=` を 2026120230 → 2026120240 に上げた（check:version OK）。撮り直した `C-1280-theme.png`・`C-390-theme.png` で、行の下に線があり説明文と分かれている。
