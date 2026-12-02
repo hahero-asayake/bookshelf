@@ -189,6 +189,15 @@ class _PublicProfileMethods {
         return msg.replace(/\s*次に公開すると(本棚トップに)?反映されます。/, '');
     }
 
+    // 保存の成功の知らせの出し先 (イシュー#820・この1か所で決める): 案C で題の下の行 (#pub-look-top) に #pub-profile-saved がある時は、
+    // アイコン・配色の「保存しました。」「外しました。」も欄の横に出さず題の下の1行へまとめる (K5)。'0' (#816 の形) と行が無い時は false＝今のまま欄の横。
+    // 失敗の理由はどの入力が落ちたかを示すため、呼ぶ側で欄の横に残す。
+    _pubSavedToTop() {
+        if (!this._pubLookOn()) return false;
+        const saved = document.getElementById('pub-profile-saved');
+        return !!(saved && saved.closest('#pub-look-top'));
+    }
+
     // リンクの欄 (案C): URL を貼った時は種類を URL のホストから付け、種類の選びは隠す。ID だけの時だけ種類を選ばせる。
     // 返り値: 種類の選びを出すか (見た目が切の時は何もしない＝今の形)
     _pubLinkAutoKind() {
@@ -446,6 +455,8 @@ class _PublicProfileMethods {
     }
 
     _pubAvatarMsg(text, bad) {
+        // 成功の知らせは案C では題の下の1行へ (イシュー#820・_pubSavedToTop)。欄の横は空にする
+        if (text && !bad && this._pubSavedToTop()) { this._pubProfileShowSaved(text); text = ''; }
         const m = document.getElementById('pub-avatar-msg');
         if (!m) return;
         m.textContent = this._pubSavedText(text || '');

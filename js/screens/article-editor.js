@@ -2627,7 +2627,9 @@ class _ArticleEditorMethods {
                     await this._artRenderSiteThemeBlock();
                     const hint = document.getElementById('art-site-theme-hint');
                     // 自分のページに反映のボタンが出ている時は「次に公開すると…反映されます」を言わない (イシュー#816・_pubSavedText の1か所)
-                    if (hint) { if (typeof this._pubSavedText === 'function') hint.textContent = this._pubSavedText(hint.textContent); hint.hidden = false; }
+                    // 案C では保存の知らせを題の下の1行へまとめ、色の箱の中には出さない (イシュー#820・出し先は _pubSavedToTop の1か所)
+                    if (hint && typeof this._pubSavedToTop === 'function' && this._pubSavedToTop()) { hint.hidden = true; this._pubProfileShowSaved(hint.textContent); }
+                    else if (hint) { if (typeof this._pubSavedText === 'function') hint.textContent = this._pubSavedText(hint.textContent); hint.hidden = false; }
                 } catch (e) {
                     toast('配色の保存に失敗しました。もう一度お試しください。', { type: 'error' });
                 } finally {
