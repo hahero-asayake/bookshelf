@@ -1693,7 +1693,9 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
 
         await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
         await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
-        await page.click('#publish-settings-close');
+        // #817 案C (既定・全画面) は × の代わりに頭の「← 公開の一覧」(× と同じ道)。見た目 '0' の時は ×
+        if (await page.locator('#pub-look-back').isVisible()) await page.click('#pub-look-back');
+        else await page.click('#publish-settings-close');
         await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/show/);
         expect(errors).toEqual([]);
     });

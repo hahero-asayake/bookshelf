@@ -91,7 +91,10 @@ async function openSettings(page) {
 }
 
 async function closeSettings(page) {
-    await page.click('#publish-settings-close');
+    // #817 案C (既定) は頭の「← 公開の一覧」が閉じる道 (閉じるボタンと同じ Surface の exit)。'0' の今の形は ×
+    const back = page.locator('#pub-look-back');
+    if (await back.isVisible()) await back.click();
+    else await page.click('#publish-settings-close');
     await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/show/);
 }
 
@@ -248,8 +251,11 @@ async function makePng(page, w, h) {
 }
 
 async function pickAvatar(page, file) {
+    // #817 案C (既定) は円 (カメラの印) を押して選ぶ。'0' の今の形は［画像を選ぶ］
+    const circle = page.locator('#pub-look-circle');
     const chooser = page.waitForEvent('filechooser');
-    await page.click('#pub-avatar-pick');
+    if (await circle.isVisible()) await circle.click();
+    else await page.click('#pub-avatar-pick');
     await (await chooser).setFiles(file);
 }
 
@@ -348,7 +354,8 @@ test('アイコン: 切り替え bookshelf.flag.pubAvatar=0 なら行が出な�
 
 test('390px: アイコンの行は見本とボタンの縦の中心が揃い (±1px)・ボタンは 44px・はみ出さない (#814 ⑤)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await boot(page);
+    // ［画像を選ぶ］のある #814 の形 (見た目 0)。案C の円と［外す］の揃いは #817 ④
+    await boot(page, { look: '0' });
     await openSettings(page);
     await pickAvatar(page, { name: 'sq.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
     await expect(page.locator('#pub-avatar-del')).toBeVisible();
@@ -391,10 +398,10 @@ test('名前・自己紹介・リンク・色を入れて「自分のページ�
     expect(builtBefore.every(([, t]) => t)).toBe(true);
     await page.keyboard.press('Escape');
     await openSettings(page);
-    // 既定は見た目が切 (pubSettingsLook・#817 が作り直す)＝今の箱の並びのまま、プロフィールの節の末尾にボタンが出る
-    await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/pub-look/);
-    await expect(page.locator('#pub-profile #pub-reflect-bar #pub-reflect-btn')).toBeVisible();
-    await expect(page.locator('#pub-reflect-state')).toHaveText('自分のページは最新です');
+    // 既定は #817 の案C (pubSettingsLook)＝PC (1280) は頭の右に「自分のページに反映」・未反映の知らせは題の下の行
+    await expect(page.locator('#publish-settings-modal')).toHaveClass(/pub-look/);
+    await expect(page.locator('#pub-look-hd-r #pub-reflect-btn')).toBeVisible();
+    await expect(page.locator('#pub-look-top #pub-reflect-state')).toHaveText('自分のページは最新です');
     await expect(page.locator('#pub-profile-pending')).toBeHidden();
 
     await page.fill('#setting-public-name', 'ハヘロ816');
@@ -402,8 +409,10 @@ test('名前・自己紹介・リンク・色を入れて「自分のページ�
     await page.fill('#pub-profile-bio', '反映だけの確かめ816');
     await page.locator('#pub-profile-bio').blur();
     await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
-    await page.selectOption('#pub-profile-link-kind', 'x');
+    // 案C: ID だけを入れた時だけ種類を選ぶ行が出る
     await page.fill('#pub-profile-link-url', '@hahero816');
+    await expect(page.locator('#pub-look-kindrow')).toBeVisible();
+    await page.selectOption('#pub-profile-link-kind', 'x');
     await page.click('#pub-profile-link-add');
     await expect(page.locator('.pub-profile-link-row')).toHaveCount(1);
     // 色 (本棚トップの配色) を今と違う物に
@@ -519,8 +528,8 @@ test('見た目が入でも、反映だけ 0 ならボタン (帯) は出ない 
     await expect(page.locator('#pub-reflect-bar')).toBeHidden();
 });
 
-test('既定 (見た目は切) は今の箱の並びのまま、プロフィールの節の末尾に「自分のページに反映」が出る・反映を 0 にするとボタンは出ない (#816 ⑦)', async ({ page }) => {
-    const { errors } = await boot(page);
+test('見た目を 0 (#816 の既定の形) にすると今の箱の並びのまま、プロフィールの節の末尾に「自分のページに反映」が出る (#816 ⑦・#817 で既定が案C になり 0 で戻る形)', async ({ page }) => {
+    const { errors } = await boot(page, { look: '0' });
     await openSettings(page);
     await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/pub-look/);
     // 今の形: リンクの欄は縦・ボタンの名前も今のまま
@@ -552,30 +561,147 @@ test('既定の見た目のまま、反映を 0 にするとボタンは出ず�
     expect(errors).toEqual([]);
 });
 
-test('pubSettingsLook=1 で L1 の形・390px: リンクの行と足す行は 種類・URL・操作 の左右の端が揃い (±1px)、ボタンは 44px・帯は箱の下に見え・はみ出さない (#816 ⑥)', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await boot(page, { look: '1' });
-    await page.evaluate(() => { window.bookshelf.userData.settings.publicProfile = { bio: '', links: [{ kind: 'x', url: 'https://x.com/hahero' }, { kind: 'web', url: 'https://example.com/me' }], updatedAt: 1 }; });
+// ===== イシュー#817: 案C (既定・全画面・頭の右に反映・円にカメラの印・URL を貼るリンク)。切り替え pubSettingsLook ('0' で #816 の既定の形) =====
+
+test('案C: 部品が出て、名前・アイコン (選ぶ・外す)・自己紹介・リンク (貼る・外す)・配色が今どおり保存され、反映は index.html と avatar-<版>.png だけを送る (#817 ①②)', async ({ page }) => {
+    test.setTimeout(150_000);
+    const { errors, hub } = await boot(page);
     await openSettings(page);
-    await page.locator('#pub-profile-link-addrow').scrollIntoViewIfNeeded();
-    const m = await page.evaluate(() => {
-        const r = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, h: b.height }; };
-        const rows = [...document.querySelectorAll('.pub-profile-link-row')].map(row => [...row.children].map(r));
-        const add = [...document.getElementById('pub-profile-link-addrow').children].map(r);
-        return { rows, add, sw: document.documentElement.scrollWidth, bar: r(document.getElementById('pub-reflect-bar')), btn: r(document.getElementById('pub-reflect-btn')), vh: window.innerHeight };
-    });
-    expect(m.rows.length).toBe(2);
     await expect(page.locator('#publish-settings-modal')).toHaveClass(/pub-look/);
-    await expect(page.locator('#pub-reflect-slot-end > #pub-reflect-bar')).toBeVisible();
-    for (const row of m.rows) {
-        for (let i = 0; i < 3; i++) {
-            expect(Math.abs(row[i].l - m.add[i].l), `列${i} の左端`).toBeLessThanOrEqual(1);
-            expect(Math.abs(row[i].r - m.add[i].r), `列${i} の右端`).toBeLessThanOrEqual(1);
-        }
-    }
-    expect(m.add[2].h).toBeGreaterThanOrEqual(40);
-    expect(m.btn.h).toBeGreaterThanOrEqual(44);
-    expect(m.bar.r).toBeLessThanOrEqual(390);
-    expect(m.bar.l).toBeGreaterThanOrEqual(0);
-    expect(m.sw).toBeLessThanOrEqual(390);
+    for (const sel of ['#pub-look-hd', '#pub-look-back', '#pub-look-top', '#pub-look-circle', '#pub-look-addrow']) await expect(page.locator(sel)).toBeVisible();
+    await expect(page.locator('#pub-avatar-pick')).toBeHidden();
+    await expect(page.locator('#pub-avatar-del')).toBeHidden();   // 画像が無い時は［外す］を出さない
+    // 名前・自己紹介
+    await page.fill('#setting-public-name', 'ハヘロ817');
+    await page.locator('#setting-public-name').blur();
+    await page.fill('#pub-profile-bio', '案C の確かめ817');
+    await page.locator('#pub-profile-bio').blur();
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+    await expect(page.locator('#pub-reflect-state')).toContainText('まだ出ていない変更があります');
+    // リンク: URL を貼ると種類はホストから (種類の行は出ない)・ID だけの時だけ種類の行
+    await page.fill('#pub-profile-link-url', 'https://bsky.app/profile/hahero.bsky.social');
+    await expect(page.locator('#pub-look-kindrow')).toBeHidden();
+    await page.click('#pub-profile-link-add');
+    await page.fill('#pub-profile-link-url', 'https://example.com/me');
+    await page.click('#pub-profile-link-add');
+    await expect(page.locator('.pub-profile-link-row')).toHaveCount(2);
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.bookshelf.userData.settings.publicProfile.links)))
+        .toBe(JSON.stringify([{ kind: 'bluesky', url: 'https://bsky.app/profile/hahero.bsky.social' }, { kind: 'web', url: 'https://example.com/me' }]));
+    await page.locator('.pub-profile-link-del').last().click();
+    await expect(page.locator('.pub-profile-link-row')).toHaveCount(1);
+    await expect.poll(() => page.evaluate(() => window.bookshelf.userData.settings.publicProfile.links.length)).toBe(1);
+    // アイコン: 円を押して選ぶ→［外す］が円の横に出る→外す→もう一度選ぶ
+    await pickAvatar(page, { name: 'a.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
+    await expect(page.locator('#pub-avatar-msg')).toHaveText('保存しました。');
+    await expect(page.locator('#pub-avatar-del')).toBeVisible();
+    await expect.poll(async () => (await readAvatarJson(page)) && (await readAvatarJson(page)).w).toBe(256);
+    await page.click('#pub-avatar-del');
+    await expect(page.locator('#pub-avatar-del')).toBeHidden();
+    await expect.poll(() => readAvatarJson(page)).toBe(null);
+    await pickAvatar(page, { name: 'b.png', mimeType: 'image/png', buffer: await makePng(page, 200, 200) });
+    await expect(page.locator('#pub-avatar-del')).toBeVisible();
+    // 配色
+    await page.click('#art-site-theme-toggle');
+    const other = page.locator('#art-site-theme-list [data-site-theme-color]:not([aria-checked="true"]):not([disabled])').first();
+    const picked = await other.getAttribute('data-site-theme-color');
+    await other.click();
+    await expect(page.locator('#art-site-theme-hint')).toHaveText('保存しました。');
+    // 反映 (#816 の決まり): index.html と avatar-<版>.png だけ・deleteMissing=false・索引なし
+    await expect(page.locator('#pub-reflect-bar')).toHaveClass(/is-pending/);
+    const body = await reflect(page, hub);
+    const v = body.profile.avatar;
+    expect(v).toMatch(/^[0-9a-f]{8}$/);
+    expect(body.files.map(f => f.path).sort()).toEqual([`avatar-${v}.png`, 'index.html']);
+    expect(body.deleteMissing).toBe(false);
+    expect('index' in body).toBe(false);
+    expect(body.profile.displayName).toBe('ハヘロ817');
+    const html = body.files.find(f => f.path === 'index.html').content;
+    expect(html).toContain('案C の確かめ817');
+    expect(html).toContain('href="https://bsky.app/profile/hahero.bsky.social"');
+    expect(html).not.toContain('href="https://example.com/me"');
+    expect(html).toContain(`data-color="${picked}"`);
+    await expect(page.locator('#pub-reflect-state')).toHaveText('反映しました');
+    // 閉じる道は「← 公開の一覧」
+    await closeSettings(page);
+    expect(errors).toEqual([]);
 });
+
+for (const look of [null, '0']) for (const refl of [null, '0']) {
+    const name = `見た目=${look == null ? '入(既定)' : '0'}・反映=${refl == null ? '入(既定)' : '0'}`;
+    test(`切り替え4組 ${name}: 箱が開き、自己紹介とリンクが保存される・反映が 0 なら帯もボタンも出ない (#817 ③)`, async ({ page }) => {
+        const { errors } = await boot(page, { look, reflect: refl });
+        await openSettings(page);
+        if (look == null) await expect(page.locator('#publish-settings-modal')).toHaveClass(/pub-look/);
+        else await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/pub-look/);
+        await page.fill('#pub-profile-bio', `4組817 ${name}`);
+        await page.locator('#pub-profile-bio').blur();
+        await expect.poll(() => page.evaluate(() => window.bookshelf.userData.settings.publicProfile.bio)).toBe(`4組817 ${name}`);
+        if (look == null) {
+            await page.fill('#pub-profile-link-url', 'https://x.com/hahero817');
+        } else {
+            await page.selectOption('#pub-profile-link-kind', 'x');
+            await page.fill('#pub-profile-link-url', '@hahero817');
+        }
+        await page.click('#pub-profile-link-add');
+        await expect.poll(() => page.evaluate(() => JSON.stringify(window.bookshelf.userData.settings.publicProfile.links)))
+            .toBe(JSON.stringify([{ kind: 'x', url: 'https://x.com/hahero817' }]));
+        if (refl == null) {
+            await expect(page.locator('#pub-reflect-btn')).toBeVisible();
+            await expect(page.locator('#pub-reflect-state')).toContainText('まだ出ていない変更があります');
+            await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+        } else {
+            await expect(page.locator('#pub-reflect-bar')).toBeHidden();
+            await expect(page.locator('#pub-reflect-btn')).toBeHidden();
+            if (look == null) await expect(page.locator('#pub-look-hd-r')).toBeHidden();
+            await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。次に公開すると反映されます。');
+            await expect(page.locator('#pub-profile-pending')).toBeVisible();
+        }
+        expect(errors).toEqual([]);
+    });
+}
+
+for (const vp of [{ width: 390, height: 844, name: '390px' }, { width: 1280, height: 800, name: 'PC' }]) {
+    test(`案C ${vp.name}: リンクの行の頭は名前の欄と、行の［外す］は［追加］と端が揃い (0px)・欄の左端が揃い・はみ出さない (#817 ④)`, async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await boot(page);
+        await openSettings(page);
+        for (const u of ['https://x.com/hahero817', 'https://example.com/me']) {
+            await page.fill('#pub-profile-link-url', u);
+            await page.click('#pub-profile-link-add');
+        }
+        await expect(page.locator('.pub-profile-link-row')).toHaveCount(2);
+        await pickAvatar(page, { name: 'a.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
+        await expect(page.locator('#pub-avatar-del')).toBeVisible();
+        const m = await page.evaluate(() => {
+            const R = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, cy: b.top + b.height / 2, h: b.height }; };
+            const q = (s) => document.querySelector(s);
+            const content = q('#publish-settings-modal .modal-content');
+            return {
+                name: R(q('#setting-public-name')), bio: R(q('#pub-profile-bio')), url: R(q('#pub-profile-link-url')), addrow: R(q('#pub-look-addrow')),
+                add: R(q('#pub-profile-link-add')),
+                rows: [...document.querySelectorAll('.pub-profile-link-row')].map(row => ({ head: R(row.children[0]), op: R(row.querySelector('.pub-profile-link-del')) })),
+                circle: R(q('#pub-look-circle')), del: R(q('#pub-avatar-del')),
+                reflect: R(q('#pub-reflect-btn')), open: R(q('#pub-reflect-open')),
+                docOver: document.documentElement.scrollWidth - innerWidth, boxOver: content.scrollWidth - content.clientWidth,
+                boxR: content.getBoundingClientRect().right, vw: innerWidth,
+            };
+        });
+        const d0 = (a, b) => Math.round(Math.abs(a - b));
+        // 一覧の行: 頭は名前の欄の左端・［外す］の右端は［追加］の右端
+        for (const [i, row] of m.rows.entries()) {
+            expect(d0(row.head.l, m.name.l), `行${i} の頭の左端`).toBe(0);
+            expect(d0(row.op.r, m.add.r), `行${i} の操作の右端`).toBe(0);
+        }
+        // 欄の左端 (名前・自己紹介・URL の行)
+        for (const k of ['bio', 'addrow', 'url']) expect(d0(m[k].l, m.name.l), `${k} の左端`).toBe(0);
+        expect(d0(m.addrow.r, m.name.r), '足す行の右端').toBe(0);
+        // 円と［外す］の縦の中心・PC は頭の右のボタン2つの縦の中心
+        expect(d0(m.circle.cy, m.del.cy), '円と［外す］の縦の中心').toBe(0);
+        if (vp.width > 900) expect(d0(m.reflect.cy, m.open.cy), '頭の右のボタン2つの縦の中心').toBe(0);
+        // はみ出し0
+        expect(m.docOver).toBeLessThanOrEqual(0);
+        expect(m.boxOver).toBeLessThanOrEqual(0);
+        expect(m.boxR).toBeLessThanOrEqual(m.vw);
+    });
+}
