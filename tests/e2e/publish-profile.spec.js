@@ -587,6 +587,16 @@ test('案C: 部品が出て、名前・アイコン (選ぶ・外す)・自己�
     await expect(page.locator('.pub-profile-link-row')).toHaveCount(2);
     await expect.poll(() => page.evaluate(() => JSON.stringify(window.bookshelf.userData.settings.publicProfile.links)))
         .toBe(JSON.stringify([{ kind: 'bluesky', url: 'https://bsky.app/profile/hahero.bsky.social' }, { kind: 'web', url: 'https://example.com/me' }]));
+    // 各行の頭に種類の絵が1つ (Lucide の svg・専用の絵が無い種類は globe)
+    await page.fill('#pub-profile-link-url', 'https://github.com/hahero817');
+    await page.click('#pub-profile-link-add');
+    await expect(page.locator('.pub-profile-link-row')).toHaveCount(3);
+    const icons = await page.locator('.pub-profile-link-row').evaluateAll(rows => rows.map(r => ({
+        n: r.querySelectorAll(':scope > .pub-profile-link-ic').length, svg: r.querySelectorAll(':scope > .pub-profile-link-ic svg').length,
+        first: r.firstElementChild.className, name: (r.querySelector('[data-icon]') || {}).dataset?.icon || null })));
+    expect(icons.map(i => [i.n, i.svg, i.first])).toEqual([[1, 1, 'pub-profile-link-ic'], [1, 1, 'pub-profile-link-ic'], [1, 1, 'pub-profile-link-ic']]);
+    await page.locator('.pub-profile-link-del').last().click();
+    await expect(page.locator('.pub-profile-link-row')).toHaveCount(2);
     await page.locator('.pub-profile-link-del').last().click();
     await expect(page.locator('.pub-profile-link-row')).toHaveCount(1);
     await expect.poll(() => page.evaluate(() => window.bookshelf.userData.settings.publicProfile.links.length)).toBe(1);
@@ -645,6 +655,8 @@ for (const look of [null, '0']) for (const refl of [null, '0']) {
         await page.click('#pub-profile-link-add');
         await expect.poll(() => page.evaluate(() => JSON.stringify(window.bookshelf.userData.settings.publicProfile.links)))
             .toBe(JSON.stringify([{ kind: 'x', url: 'https://x.com/hahero817' }]));
+        // 種類の絵は案C の時だけ (各行に1つ)。'0' の形には付けない
+        await expect(page.locator('.pub-profile-link-row .pub-profile-link-ic')).toHaveCount(look == null ? 1 : 0);
         if (refl == null) {
             await expect(page.locator('#pub-reflect-btn')).toBeVisible();
             await expect(page.locator('#pub-reflect-state')).toContainText('まだ出ていない変更があります');

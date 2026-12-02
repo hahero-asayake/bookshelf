@@ -24,6 +24,9 @@ const PUB_PROFILE_ID_URL = {
     youtube: (id) => `https://www.youtube.com/@${id}`,
 };
 
+// 案C (#817) のリンクの行の頭の絵。js/icons.js に在る Lucide の名前だけ。無い種類は globe
+const PUB_LINK_ICON = { github: 'github' };
+
 class _PublicProfileMethods {
     static flagOn() {
         try {
@@ -108,9 +111,17 @@ class _PublicProfileMethods {
                 del.type = 'button'; del.className = 'btn btn-secondary pub-profile-link-del';
                 del.dataset.idx = String(i); del.textContent = '外す';
                 del.setAttribute('aria-label', `${l.name} ${l.label} を外す`);
+                // 案C (#817): 行の頭に種類の絵 (Lucide。専用の絵が無い種類は globe)。'0' の形では付けない
+                if (this._pubLookOn()) {
+                    const ic = document.createElement('span');
+                    ic.className = 'pub-profile-link-ic'; ic.setAttribute('aria-hidden', 'true');
+                    ic.innerHTML = `<span class="h-icon" data-icon="${PUB_LINK_ICON[l.kind] || 'globe'}" data-icon-size="20"></span>`;
+                    row.append(ic);
+                }
                 row.append(name, label, del);
                 list.appendChild(row);
             });
+            if (this._pubLookOn() && typeof window.applyIcons === 'function') { try { window.applyIcons(list); } catch (_) {} }
             const full = shown.length >= L.links;
             const add = document.getElementById('pub-profile-link-add');
             const url = document.getElementById('pub-profile-link-url');
@@ -231,10 +242,20 @@ class _PublicProfileMethods {
         const slot = $('pub-reflect-slot-end');
         if (bar && slot) slot.appendChild(bar);
         const vp = window.viewport;
+        // ［自分のページを開く］: 頭の右では副ボタン (外へ出る印つき)・下端の帯では文字のリンク (案C の画像どおり)
+        const openA = $('pub-reflect-open');
+        if (openA && !openA.querySelector('.pub-look-open-ic')) {
+            const oi = document.createElement('span');
+            oi.className = 'pub-look-open-ic'; oi.setAttribute('aria-hidden', 'true');
+            oi.innerHTML = '<span class="h-icon" data-icon="external-link" data-icon-size="14"></span>';
+            openA.prepend(oi);
+        }
         const place = () => {
             if (!btns) return;
-            if (vp && vp.isNarrow()) { if (btns.parentNode !== bar) bar.appendChild(btns); }
+            const narrow = !!(vp && vp.isNarrow());
+            if (narrow) { if (btns.parentNode !== bar) bar.appendChild(btns); }
             else if (btns.parentNode !== right) right.appendChild(btns);
+            if (openA) { openA.classList.toggle('btn', !narrow); openA.classList.toggle('btn-secondary', !narrow); }
         };
         place();
         if (vp) vp.onChange(place);
