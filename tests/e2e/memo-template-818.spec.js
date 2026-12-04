@@ -51,7 +51,7 @@ async function closeMemo(page) {
     await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
 }
 
-test.describe('長文メモの既定のテンプレート (memo-templates v0.3.0・イシュー#818)', () => {
+test.describe('長文メモの既定のテンプレート (memo-templates・イシュー#818。0.4.0 で複数にした分は memo-template-819.spec.js)', () => {
     test('1・4: 長文メモの無い本で開くと見出し3つが入り、1行足して完了すると frontmatter・見出し・足した行が届く。詳細にテンプレのボタンは無い', async ({ page }) => {
         const { store } = await boot(page);
         const value = await openMemoFromDetail(page, 'B0PS000004');

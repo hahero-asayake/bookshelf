@@ -70,6 +70,6 @@ export const EXCLUDED = [
     {
         name: '長文メモのテンプレートの一覧 (book-memo-tpl-modal)',
         surfaces: ['book-memo-tpl-modal'],
-        reason: 'イシュー#819 step2 で足した面。出すにはテンプレートを登録したプラグイン (memo-templates 0.4.0・step3) が要る。step4 で SCREENS・open-dialogs・ui-standards §1・standard-ops.spec.js に移す (仮置き)',
+        reason: 'イシュー#819 で足した面。出すには保存先から読み込んだ memo-templates (0.4.0) が要り、巡回 (保存先なしの起動) では出ない。Esc・枠外で自分だけ閉じる打鍵は tests/e2e/memo-template-819.spec.js の「標準操作」。ui-standards §1 の行は #819 step5 で足す',
     },
 ];

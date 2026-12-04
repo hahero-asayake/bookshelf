@@ -49,6 +49,8 @@ export async function activate(api) {
     rec('registerArticleLayout', () => typeof api.registerArticleLayout({ id: 'probe-layout', label: '試験の形809' }));
     rec('registerArticleColor', () => typeof api.registerArticleColor({ id: 'probe-color', label: '試験の色809' }));
     rec('registerBookMemoTemplate', () => typeof api.registerBookMemoTemplate({ id: 'probe-memo', label: '試験の雛形809', build: () => '## 試験809' }));
+    rec('bookMemoTemplateApi', () => api.bookMemoTemplateApi);
+    rec('registerBookMemoTemplateForNewFalse', () => api.registerBookMemoTemplate({ id: 'probe-memo-pick', label: '試験の選ぶだけ819', forNew: false, build: () => '## 選ぶだけ819' }).forNew);
     api.injectCSS('probe-css', 'body { --probe809: 1; }');
     api.injectCSS('probe-css-gone', 'body { --probe809gone: 1; }');
     api.removeCSS('probe-css-gone');
@@ -96,6 +98,11 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         expect(P.calls.getAmazonUrl).toContain('B0PS000001');
         expect(P.calls.effectiveAsin).toBe('B0PS000001');
         expect(P.calls.registerBookMemoTemplate, 'registerBookMemoTemplate (#818)').toBe('object');
+        expect(P.calls.bookMemoTemplateApi, 'bookMemoTemplateApi (#819 の版の印)').toBe(2);
+        expect(P.calls.registerBookMemoTemplateForNewFalse, 'registerBookMemoTemplate の forNew:false (#819)').toBe(false);
+        // forNew:false は新しいメモには使わず、エディタの一覧にだけ出る (#819)
+        const tplList = await page.evaluate(() => window.bookshelf.pluginAPI.getBookMemoTemplateList().filter((t) => t.pluginId === 'probe-809'));
+        expect(tplList.map((t) => [t.label, t.forNew])).toEqual([['試験の雛形809', true], ['試験の選ぶだけ819', false]]);
         expect(P.calls.getConfig1).toContain('"k":1');
         expect(P.calls.readBack, 'writePluginFile→readPluginFile').toBe('こんにちは809');
         expect(store.get(`plugins/${PROBE}/data/rt.txt`), '書いた先は plugins/<id>/data/').toBe('こんにちは809');

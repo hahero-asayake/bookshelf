@@ -186,6 +186,8 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
         await waitForBookMemoEditor(page);
         expect((await getBookMemoValue(page)).trim()).toBe('## 要点\n\n## 感想\n\n## 引用');
+        // #819 (0.4.0): テンプレートを選んで入れる入口が長文メモのヘッダーに出る
+        await expect(page.locator('#book-memo-tpl-btn')).toBeVisible();
     });
 
     test('reading-goal（標準外・保存先に実ファイルを置く）: 読み込まれ、設定で目標を入れて保存すると進捗が出る', async ({ page }) => {
