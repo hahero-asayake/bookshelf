@@ -786,6 +786,8 @@ class _BookDetailMethods {
             titleEl.setAttribute('title', `長文メモ: ${plain}`);
         }
         window.SaveStatus.set(statusEl, '読み込み中...'); // イシュー#518: SaveStatus経由(長文メモ)
+        this._bookMemoWasNew = false;
+        this._renderBookMemoTplEntry(); // イシュー#819: テンプレートの登録がある時だけ、ヘッダーの右 (完了の左) に入口
 
         // 旧 EasyMDE インスタンスがあれば破棄
         if (this._bookMemoEditor) {
@@ -811,6 +813,7 @@ class _BookDetailMethods {
         }
         if (existing == null) {
             existing = this.storage.buildBookMemoTemplate(book, this.pluginAPI?.getBookMemoTemplateBody?.(book));
+            this._bookMemoWasNew = true; // イシュー#819: 新しく作った (未編集なら一覧で選んだ物と入れ替える)
         }
         // frontmatter はアプリ内では見せない (ADR-024)。保存時に再結合するため保持
         const { frontmatter, body } = BookshelfStorage.splitFrontmatter(existing);
@@ -887,6 +890,7 @@ class _BookDetailMethods {
 
     // 長文メモ: モーダルを閉じて状態をリセットする共通処理 (完了/キャンセルの両方から呼ぶ)
     _bookMemoFsClose({ fromHistory = false } = {}) {
+        this._closeBookMemoTplSheet({ fromHistory }); // イシュー#819: 上にテンプレートの一覧が開いていれば先に閉じる
         this._overlays().close('book-memo-modal', { reason: fromHistory ? 'history' : 'button' });
         this._surface().close('book-memo-modal', { fromHistory });
         if (this._bookMemoEditor) {
@@ -896,7 +900,160 @@ class _BookDetailMethods {
         this._bookMemoEditorContext = null;
         this._bookMemoFrontmatter = null;
         this._bookMemoInitial = null;
+        this._bookMemoWasNew = false;
         return true;
+    }
+
+    // ===== 長文メモのテンプレート (イシュー#819・属性プロバイダの一覧から選ぶ面) =====
+    // コアは特定のプラグインを名指ししない: 一覧は pluginAPI.getBookMemoTemplateList()、管理の行き先は
+    // 「テンプレートを登録したプラグインのうち registerSettings を持つ物」の設定 (plugin-settings-modal)。
+
+    /** 登録が1つ以上ある時だけ、ヘッダーの完了の左に入口を出す。0個なら DOM は #818 と同じ (入口を置かない)。 */
+    _renderBookMemoTplEntry() {
+        const done = document.getElementById('book-memo-fs-done');
+        let btn = document.getElementById('book-memo-tpl-btn');
+        const list = this.pluginAPI?.getBookMemoTemplateList?.() || [];
+        if (!list.length || !done) { if (btn) btn.remove(); return; }
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.id = 'book-memo-tpl-btn';
+            btn.className = 'btn btn-secondary btn-small book-memo-tpl-btn';
+            btn.setAttribute('aria-label', 'テンプレート');
+            btn.title = 'テンプレート';
+            btn.innerHTML = `<span class="h-icon">${window.renderIcon ? window.renderIcon('clipboard', { size: 20 }) : ''}</span><span class="book-memo-tpl-btn-label">テンプレート</span>`;
+            btn.addEventListener('click', () => this._openBookMemoTplSheet());
+        }
+        if (btn.nextElementSibling !== done) done.parentNode.insertBefore(btn, done);
+    }
+
+    /** テンプレートを登録したプラグインのうち、設定の画面 (registerSettings) を持つ物の id (一覧の順・重複なし) */
+    _bookMemoTplManagers(list) {
+        const ids = [];
+        for (const t of list) {
+            if (ids.includes(t.pluginId)) continue;
+            if (this.pluginAPI?.getPluginSettingsRenderer?.(t.pluginId)) ids.push(t.pluginId);
+        }
+        return ids;
+    }
+
+    /** 管理の入口 (「テンプレートを管理」) を host に描く。1つならボタン1つ、2つ以上ならプラグインの名前の行を並べる。 */
+    _renderBookMemoTplManage(host, list, onBeforeOpen) {
+        if (!host) return 0;
+        host.innerHTML = '';
+        const ids = this._bookMemoTplManagers(list);
+        const name = (id) => (this._getPluginManifest?.(id)?.name) || id;
+        for (const id of ids) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-secondary book-memo-tpl-manage-btn';
+            b.dataset.pluginId = id;
+            b.textContent = ids.length > 1 ? `テンプレートを管理（${name(id)}）` : 'テンプレートを管理';
+            b.addEventListener('click', () => { if (onBeforeOpen) onBeforeOpen(); this._openPluginSettings(id); });
+            host.appendChild(b);
+        }
+        host.hidden = ids.length === 0;
+        return ids.length;
+    }
+
+    /** 新しく作って、まだ何も変えていないか (入れ替えてよいか)。既にあった長文メモは必ず false。 */
+    _bookMemoTplWillReplace() {
+        const ed = this._bookMemoEditor;
+        return !!(ed && this._bookMemoWasNew && ed.value() === this._bookMemoInitial);
+    }
+
+    /** 入口を押した: 一覧のシートを開く (重なり管理役 sm・Surface に段を積む) */
+    _openBookMemoTplSheet() {
+        const modal = document.getElementById('book-memo-tpl-modal');
+        const listEl = document.getElementById('book-memo-tpl-list');
+        if (!modal || !listEl || !this._bookMemoEditor) return;
+        const list = this.pluginAPI?.getBookMemoTemplateList?.() || [];
+        const note = document.getElementById('book-memo-tpl-note');
+        if (note) note.textContent = this._bookMemoTplWillReplace()
+            ? 'まだ何も書いていないので、選んだ物と入れ替えます。'
+            : 'カーソルの所に足します。書いた文は消えません。';
+        listEl.innerHTML = '';
+        for (const t of list) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'book-memo-tpl-row';
+            row.dataset.key = t.key;
+            row.innerHTML = `<span class="book-memo-tpl-name">${BookshelfEscape.escapeHtml(t.label)}</span>${t.forNew ? '<span class="book-memo-tpl-def">★ 新しいメモに入る</span>' : ''}`;
+            row.addEventListener('click', () => {
+                this._closeBookMemoTplSheet();
+                this._insertBookMemoTemplate(t.key);
+            });
+            listEl.appendChild(row);
+        }
+        this._renderBookMemoTplManage(document.getElementById('book-memo-tpl-manage'), list, () => this._closeBookMemoTplSheet());
+        if (!this._bookMemoTplWired) {
+            this._bookMemoTplWired = true;
+            const closeBtn = document.getElementById('book-memo-tpl-close');
+            if (closeBtn) closeBtn.addEventListener('click', () => this._closeBookMemoTplSheet());
+            // 枠外 (上の暗い所) を押すと一覧だけを閉じる (エディタは閉じない)
+            modal.addEventListener('click', (e) => { if (window.Surface?.isBackdrop?.(e, modal)) this._closeBookMemoTplSheet(); });
+        }
+        // 390 では中身の高さのシートとして下から出す (#742 の narrow:'fit'・上に暗い所が残り枠外で閉じられる)
+        this._overlays().open(modal, { kind: 'modal', size: 'sm', hist: false, narrow: 'fit' });
+        this._surface().open('book-memo-tpl-modal', { close: (o) => this._closeBookMemoTplSheet(o), extra: { asin: this._bookMemoEditorContext?.asin } });
+    }
+
+    _closeBookMemoTplSheet({ fromHistory = false } = {}) {
+        const modal = document.getElementById('book-memo-tpl-modal');
+        if (!modal || !modal.classList.contains('show')) return;
+        this._overlays().close('book-memo-tpl-modal', { reason: fromHistory ? 'history' : 'button' });
+        this._surface().close('book-memo-tpl-modal', { fromHistory });
+    }
+
+    /**
+     * 一覧で選んだテンプレートを入れる。新しく作って未編集なら本文を入れ替え、それ以外はカーソルの所に
+     * 前後1行空けて足す (書いた文は消さない・ハヘロ 2026-12-05 問2ア)。保存は完了で (今の道のまま)。
+     * @returns {'replace'|'insert'|null}
+     */
+    _insertBookMemoTemplate(key) {
+        const ed = this._bookMemoEditor;
+        const ctx = this._bookMemoEditorContext;
+        if (!ed || !ctx) return null;
+        const book = (this.books || []).find((b) => b.asin === ctx.asin) || { asin: ctx.asin, title: ctx.title };
+        const body = this.pluginAPI?.buildBookMemoTemplateBodyByKey?.(key, book);
+        if (!body) {
+            window.SaveStatus.set(document.getElementById('book-memo-status'), 'テンプレートを作れませんでした');
+            return null;
+        }
+        let mode;
+        if (this._bookMemoTplWillReplace()) {
+            ed.value(`\n${body}\n`); // 新しいメモの形 (storage.buildBookMemoTemplate の本文) と同じ
+            mode = 'replace';
+        } else {
+            const cm = ed.codemirror;
+            if (cm && cm.getDoc) {
+                const doc = cm.getDoc();
+                const cur = doc.getCursor();
+                const all = doc.getValue();
+                const idx = doc.indexFromPos(cur);
+                const piece = this._memoInsertPiece(all.slice(0, idx), all.slice(idx), body);
+                doc.replaceRange(piece, cur);
+                cm.focus();
+            } else {
+                // codemirror が無いエディタ (テストの模擬など) は末尾に足す
+                const all = ed.value();
+                ed.value(all + this._memoInsertPiece(all, '', body));
+            }
+            mode = 'insert';
+        }
+        window.SaveStatus.set(document.getElementById('book-memo-status'), this._bookMemoFsSubText(ed.value()));
+        return mode;
+    }
+
+    /** before と after の間に body を置く時の文字列。前後に空行1つ (文頭・既に空行がある時は足さない)。 */
+    _memoInsertPiece(before, after, body) {
+        let pre = '';
+        if (before.length && !before.endsWith('\n\n')) pre = before.endsWith('\n') ? '\n' : '\n\n';
+        let post;
+        if (!after.length) post = '\n';
+        else if (after.startsWith('\n\n')) post = '';
+        else post = after.startsWith('\n') ? '\n' : '\n\n';
+        return pre + body + post;
     }
 
     // イシュー#291: 「進む」で長文メモを開き直す。state.asin から本を特定する。

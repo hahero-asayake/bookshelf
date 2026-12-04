@@ -67,4 +67,9 @@ export const EXCLUDED = [
         surfaces: ['plugins-modal'],
         reason: 'S.define の登録だけが残っていて、開く対象が無い。index.html に要素が無く、開く処理も js に無い (js/screens/settings.js の「プラグイン管理 UI」のコメント: showPluginsModal・closePluginsModal は削除済み)',
     },
+    {
+        name: '長文メモのテンプレートの一覧 (book-memo-tpl-modal)',
+        surfaces: ['book-memo-tpl-modal'],
+        reason: 'イシュー#819 step2 で足した面。出すにはテンプレートを登録したプラグイン (memo-templates 0.4.0・step3) が要る。step4 で SCREENS・open-dialogs・ui-standards §1・standard-ops.spec.js に移す (仮置き)',
+    },
 ];

@@ -1002,6 +1002,13 @@ class VirtualBookshelf {
             // 見出しメニューは上のハンドラが先に登録されているため通常はここへ来る前に消費されるが、
             // 二重の安全網として明示チェックも残す)。
             if (document.querySelector('.cfm-overlay') || document.querySelector('.mde-heading-menu, .mde-table-menu')) return;
+            // イシュー#819: テンプレートの一覧が上に開いていれば、一覧だけを閉じる (最前面だけ閉じる・ui-standards §1)
+            if (document.querySelector('#book-memo-tpl-modal.show')) {
+                this._closeBookMemoTplSheet();
+                e.stopImmediatePropagation();
+                e.preventDefault();
+                return;
+            }
             this._bookMemoFsDone();
             e.stopImmediatePropagation();
             e.preventDefault();
@@ -5080,7 +5087,7 @@ class VirtualBookshelf {
         { id: 'sync-section',     icon: 'folder-cog',       label: '同期',              desc: '保存先: この端末 / GitHub / ハブ' },
         { id: 'library-section',  icon: 'library',          label: '蔵書',              desc: '取り込み・手動追加・除外一覧' },
         { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',         desc: '開発者向け・導入と管理' },
-        { id: 'longmemo-section', icon: 'notebook-pen',     label: '長文メモ',           desc: 'エディタの選択' },
+        { id: 'longmemo-section', icon: 'notebook-pen',     label: '長文メモ',           desc: 'エディタの選択・テンプレート' },
         { id: 'display-section',  icon: 'layout-dashboard', label: '表示',              desc: '星・メモ・Kindle の開き方' },
         { id: 'about-section',    icon: 'info',             label: 'このアプリについて',  desc: 'バージョン・各種ポリシー' },
         { id: 'admin-section',    icon: 'shield',           label: '管理者',            desc: 'プラン手動切替・通報の審査' },
@@ -7072,7 +7079,7 @@ class VirtualBookshelf {
         S.define('art-fs', Object.assign({}, artFace, { overlay: false }));
         // 段だけ Surface 経由にする面 (overlays へは各画面が今どおり hist:false で載せる・または overlays を使わない面)。
         // 載せ替え前の _modalHistPush/_modalHistPop と同じ判定・同じ呼び順 (イシュー#509 U3 step3)
-        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'bookshelf-form-modal', 'bookshelf-modal', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'publish-pages-modal', 'settings-cat'].forEach((id) => S.define(id, { overlay: false }));
+        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'book-memo-tpl-modal', 'bookshelf-form-modal', 'bookshelf-modal', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'publish-pages-modal', 'settings-cat'].forEach((id) => S.define(id, { overlay: false }));
         // イシュー#513 S6: report-modal だけ reloadReopen:true(リロードでも開き直してよい・
         // nav-state.js boot() の o.canReloadReopen が見る)。sessionStorage の pendingReport から
         // 明示的に開き直す既存の仕組み(_handleReportParam)が元からあり、全幅化で段を積むようになった

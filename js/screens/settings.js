@@ -1664,7 +1664,19 @@ class _SettingsMethods {
             // ハブパネルが表示中ならここで GIS ボタンを実体化する (ブート時は先読みしないため、
             // セレクト変更なしで同期節を開いた場合の受け皿がここになる)
             this._renderHubAuthState();
+        } else if (id === 'longmemo-section') {
+            this._renderLongmemoTplRow(); // イシュー#819
         }
+    }
+
+    // 設定→長文メモの「テンプレート」の行 (イシュー#819)。テンプレートを登録したプラグインが設定の画面を
+    // 持つ時だけ出す。押すとそのプラグインの設定 (plugin-settings-modal) を開く (エディタの一覧の下と同じ行き先)。
+    _renderLongmemoTplRow() {
+        const row = document.getElementById('longmemo-tpl-row');
+        if (!row) return;
+        const list = this.pluginAPI?.getBookMemoTemplateList?.() || [];
+        const n = this._renderBookMemoTplManage(document.getElementById('longmemo-tpl-manage'), list);
+        row.hidden = n === 0;
     }
 
     // カテゴリを有効化 (pane 表示 + レール active + ヘッダー差し替え + 遅延描画)。

@@ -689,6 +689,12 @@
                             </select>
                             <p class="memo-config-hint">GitHub 保存時はアプリ内エディタのみ対応（外部連携不可）。</p>
                         </div>
+                        <!-- イシュー#819: テンプレートを登録したプラグインが設定の画面を持つ時だけ出す (_renderLongmemoTplRow) -->
+                        <div class="memo-config-row longmemo-tpl-row" id="longmemo-tpl-row" hidden>
+                            <span class="longmemo-tpl-title">テンプレート</span>
+                            <p class="memo-config-hint">新しい長文メモに入る型と、エディタの「テンプレート」から選んで入れる型を作る・直す・消す。</p>
+                            <div id="longmemo-tpl-manage" class="book-memo-tpl-manage"></div>
+                        </div>
                     </div>
                 </details>
 
@@ -1439,6 +1445,22 @@
         <div class="modal-content book-memo-modal-content">
             <div class="modal-body book-memo-modal-body">
                 <textarea id="book-memo-textarea"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <!-- 長文メモのテンプレートを選んで入れる (イシュー#819)。入口は長文メモのヘッダーの完了の左 (#book-memo-tpl-btn・
+         登録がある時だけ)。一覧は pluginAPI.getBookMemoTemplateList()、下に「テンプレートを管理」(設定の画面を持つプラグインだけ) -->
+    <div id="book-memo-tpl-modal" class="modal book-memo-tpl-modal">
+        <div class="modal-content">
+            <button class="modal-close" id="book-memo-tpl-close" aria-label="閉じる">×</button>
+            <div class="modal-header">
+                <h2><span class="h-icon" data-icon="clipboard" data-icon-size="20"></span>テンプレートを入れる</h2>
+            </div>
+            <div class="modal-body">
+                <p class="muted-hint" id="book-memo-tpl-note"></p>
+                <div id="book-memo-tpl-list" class="book-memo-tpl-list"></div>
+                <div id="book-memo-tpl-manage" class="book-memo-tpl-manage"></div>
             </div>
         </div>
     </div>

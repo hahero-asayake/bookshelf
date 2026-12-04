@@ -33,9 +33,11 @@
 //   injectCSS(id, css) / removeCSS(id)     スコープ付き <style> 注入 (unload で自動除去)
 //   registerBookFilter(fn) / registerExportTransform(fn)  蔵書フィルタ / エクスポート変換
 //   registerActiveFilter({ isActive, reset? })  「自分は今フィルタ中」をコアに申告 (空状態判定が参照)
-//   registerBookMemoTemplate({ id, label, build })  新しく作る長文メモの本文 (雛形) を返す (属性プロバイダ・イシュー#818)
+//   registerBookMemoTemplate({ id, label, build, forNew? })  長文メモの本文 (雛形) を返す (属性プロバイダ・イシュー#818/#819)
 //       build(book) は本文の文字列を同期で返す。frontmatter はコアが持つ (返りに付いていても捨てる)。
-//       複数あれば pluginId → id の辞書順で、空でない本文を返した最初の1つを使う (選ぶ UI は無い・ADR)
+//       forNew (省略時 true) の物だけを新しい長文メモに使う。pluginId → id の辞書順で、空でない本文を返した最初の1つ。
+//       forNew に関わらず、全部の登録がアプリ内エディタの「テンプレート」の一覧に出て、選んで入れられる (#819)。
+//       版の印 api.bookMemoTemplateApi (2 = forNew と一覧がある。無ければ #818 のコア) で新旧を見分ける。
 //
 // 読み取りヘルパー (コア BookManager への薄いラッパ。ADR-043):
 //   getAmazonUrl(bookOrAsin, affiliateId?)  Amazon 商品 URL (affiliateId 省略でユーザ設定を自動付与)
@@ -185,6 +187,7 @@ class BookshelfPluginAPI {
                 return entry;
             },
             removeDetailSection: (id) => { self.removeDetailSection(id); reg.detailSectionIds.delete(id); },
+            bookMemoTemplateApi: 2, // 版の印 (#819: forNew と一覧から選ぶ面がある。#818 のコアには無い)
             registerBookMemoTemplate: (opts) => {
                 const entry = self.registerBookMemoTemplate(opts, pluginId);
                 if (entry) reg.bookMemoTemplateIds.add(entry.id);
@@ -636,13 +639,14 @@ class BookshelfPluginAPI {
     // ===== 新しい長文メモの本文 (属性プロバイダ・イシュー#818) =====
     // { id, label, build(book) } — コアが「長文メモがまだ無い本」の雛形を作る時にだけ逆問い合わせする。
     // build は本文の文字列を同期で返す。frontmatter (ADR-024) はコアが持つ。
-    registerBookMemoTemplate({ id, label, build } = {}, pluginId = this._pluginId) {
+    // forNew (省略時 true・#819): false なら新しい長文メモには使わず、エディタの一覧から選んだ時だけ使う。
+    registerBookMemoTemplate({ id, label, build, forNew } = {}, pluginId = this._pluginId) {
         if (!id || typeof build !== 'function') {
             console.warn('[pluginAPI] registerBookMemoTemplate: id, build(book) are required');
             return null;
         }
         if (this._bookMemoTemplates.find(t => t.id === id)) return null;
-        const entry = { id, label: label || id, build, pluginId };
+        const entry = { id, label: label || id, build, pluginId, forNew: forNew !== false };
         this._bookMemoTemplates.push(entry);
         return entry;
     }
@@ -656,27 +660,50 @@ class BookshelfPluginAPI {
      */
     getBookMemoTemplateBody(book) {
         if (!this._bookMemoTemplates.length) return null;
-        const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-        const list = this._bookMemoTemplates.slice().sort((a, b) =>
-            cmp(String(a.pluginId ?? ''), String(b.pluginId ?? '')) || cmp(String(a.id), String(b.id)));
-        for (const t of list) {
-            let out;
-            try {
-                out = t.build({ ...(book || {}) });
-            } catch (e) {
-                console.error(`[pluginAPI] book memo template "${t.id}" (${t.pluginId}) failed:`, e);
-                continue;
-            }
-            if (typeof out !== 'string') {
-                if (out != null) console.warn(`[pluginAPI] book memo template "${t.id}" must return a string synchronously (got ${out && typeof out.then === 'function' ? 'Promise' : typeof out})`);
-                continue;
-            }
-            const body = (typeof BookshelfStorage !== 'undefined' && BookshelfStorage.splitFrontmatter)
-                ? BookshelfStorage.splitFrontmatter(out).body
-                : out;
-            if (typeof body === 'string' && body.trim()) return body.trim();
+        for (const t of this._sortedBookMemoTemplates()) {
+            if (t.forNew === false) continue; // #819: 一覧から選ぶ時だけの物は新しいメモに使わない
+            const body = this._buildBookMemoTemplate(t, book);
+            if (body) return body;
         }
         return null;
+    }
+    // 登録を pluginId → id の辞書順に並べる (ADR-193 の順。一覧の並びも同じ)
+    _sortedBookMemoTemplates() {
+        const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+        return this._bookMemoTemplates.slice().sort((a, b) =>
+            cmp(String(a.pluginId ?? ''), String(b.pluginId ?? '')) || cmp(String(a.id), String(b.id)));
+    }
+    // 1つの build を守って呼ぶ: 例外は console.error・Promise と文字列以外は console.warn・frontmatter を捨てる・trim・空なら null
+    _buildBookMemoTemplate(t, book) {
+        let out;
+        try {
+            out = t.build({ ...(book || {}) });
+        } catch (e) {
+            console.error(`[pluginAPI] book memo template "${t.id}" (${t.pluginId}) failed:`, e);
+            return null;
+        }
+        if (typeof out !== 'string') {
+            if (out != null) console.warn(`[pluginAPI] book memo template "${t.id}" must return a string synchronously (got ${out && typeof out.then === 'function' ? 'Promise' : typeof out})`);
+            return null;
+        }
+        const body = (typeof BookshelfStorage !== 'undefined' && BookshelfStorage.splitFrontmatter)
+            ? BookshelfStorage.splitFrontmatter(out).body
+            : out;
+        return (typeof body === 'string' && body.trim()) ? body.trim() : null;
+    }
+    /**
+     * コア (アプリ内エディタの「テンプレート」の一覧) から呼ばれる (#819)。登録を同じ順で返す。build は渡さない。
+     * key = pluginId + '/' + id。
+     */
+    getBookMemoTemplateList() {
+        return this._sortedBookMemoTemplates().map(t => ({
+            key: `${t.pluginId}/${t.id}`, label: t.label || t.id, pluginId: t.pluginId, forNew: t.forNew !== false
+        }));
+    }
+    /** 一覧で選んだ1つの本文を作る (#819)。無い key・失敗は null。 */
+    buildBookMemoTemplateBodyByKey(key, book) {
+        const t = this._bookMemoTemplates.find(x => `${x.pluginId}/${x.id}` === key);
+        return t ? this._buildBookMemoTemplate(t, book) : null;
     }
 
     /** bookshelf 側 showBookDetail から呼ばれる: 登録セクションを container に描画。

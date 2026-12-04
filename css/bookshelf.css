@@ -3188,6 +3188,25 @@ html.bs-likely-has-data #dashboard-welcome {
     padding: 0 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px;
 }
 .book-memo-fs-title-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+/* 長文メモのテンプレート (イシュー#819)。入口はヘッダーの完了の左 (登録がある時だけ)。押す所は 44px 以上。
+   スマホ (≤900px) は絵だけ (題名の欄を残す・step1 の座標で 44×44)、PC は絵と「テンプレート」。 */
+#book-memo-modal .book-memo-tpl-btn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+    gap: 4px; min-width: 44px; min-height: 44px; margin: 0; }
+#book-memo-modal .book-memo-tpl-btn .h-icon { display: inline-flex; }
+@media (max-width: 900px) {
+    #book-memo-modal .book-memo-tpl-btn { padding: 0; }
+    #book-memo-modal .book-memo-tpl-btn-label { display: none; }
+}
+.book-memo-tpl-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); margin-top: 8px; }
+.book-memo-tpl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px;
+    padding: 6px 4px; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; color: var(--fg);
+    text-align: left; cursor: pointer; width: 100%; box-sizing: border-box; }
+.book-memo-tpl-row:hover { background: var(--side); }
+.book-memo-tpl-name { font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-memo-tpl-def { flex: 0 0 auto; font-size: 12px; color: var(--accent); white-space: nowrap; }
+.book-memo-tpl-manage { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
+.book-memo-tpl-manage .btn { min-height: 44px; margin: 0; }
+.longmemo-tpl-title { display: block; font-weight: 600; margin-top: 16px; }
 
 .book-memo-modal-body .EasyMDEContainer {
     flex: 1;
