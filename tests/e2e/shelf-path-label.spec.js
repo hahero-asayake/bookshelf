@@ -92,7 +92,7 @@ async function bulkPopoverBox(page) {
         // イシュー#752: 下のナビ (スマホだけ箱がある) の上端。PC は display:none で null
         const nav = document.getElementById('mobile-bottom-nav');
         const navTop = nav && nav.getClientRects().length ? nav.getBoundingClientRect().top : null;
-        return { navTop, W: window.innerWidth, H: window.innerHeight, left: b.left, right: b.right, top: b.top, bottom: b.bottom, btnBottom: btn.bottom, titleLeft: t.left, titleRight: t.right, rows };
+        return { navTop, W: window.innerWidth, H: window.innerHeight, left: b.left, right: b.right, top: b.top, bottom: b.bottom, btnBottom: btn.bottom, btnTop: btn.top, titleLeft: t.left, titleRight: t.right, rows };
     });
 }
 
@@ -101,8 +101,10 @@ async function expectBulkPopoverInView(page) {
     const x = await bulkPopoverBox(page);
     expect(x.titleLeft).toBeGreaterThanOrEqual(0);
     expect(x.titleRight).toBeLessThanOrEqual(x.W);
-    // 縦：ボタンを覆わずにその下へ出て、画面の下端を越えない
-    expect(x.top).toBeGreaterThanOrEqual(x.btnBottom - 0.5);
+    // 縦：ボタンを覆わずにその下か上へ出て、画面の下端を越えない。イシュー#824 U-2 で一括バーが画面の下に固定になり、
+    // ボタンの下に場所が無い時は _placeAnchoredMenu がボタンの上へ出す
+    expect(x.top >= x.btnBottom - 0.5 || x.bottom <= x.btnTop + 0.5).toBe(true);
+    expect(x.top).toBeGreaterThanOrEqual(-0.5);
     expect(x.bottom).toBeLessThanOrEqual(x.H + 0.5);
     // イシュー#752: 下のナビが見えている時は、その上端より 8px 上で終わる (ナビの下に最後の行が隠れない)
     if (x.navTop !== null) expect(x.bottom).toBeLessThanOrEqual(x.navTop - 8 + 0.5);

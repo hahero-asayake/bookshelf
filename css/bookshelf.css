@@ -4956,7 +4956,8 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-card.is-picked .pp-card-art { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pp-card-unpickable { opacity: 0.45; }
 .pp-card-unpickable .pp-card-art { cursor: not-allowed; }
-.pp-bulk-bar { position: sticky; bottom: 0; z-index: 4; margin: 0.7rem 0 0; background: var(--panel); border-color: var(--line); box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.12); justify-content: space-between; }
+/* イシュー#824 U-2: 本の一覧の一括バー (#bulk-bar) も同じ帯の型＝選んでいる間は画面の下に固定 */
+.pp-bulk-bar, #bulk-bar { position: sticky; bottom: 0; z-index: 4; margin: 0.7rem 0 0; background: var(--panel); border-color: var(--line); box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.12); justify-content: space-between; }
 .pp-bulk-bar .bulk-count { color: var(--fg); }
 .pp-bulk-bar .bulk-actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .pp-bulk-slot:empty { display: none; }

@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026120502">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026120524">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -313,8 +313,12 @@
                         </div>
                     </header>
 
-                    <!-- 複数選択時の一括操作バー (Phase E) -->
-                    <div class="bulk-bar" id="bulk-bar" hidden>
+                    <div class="bookshelf" id="bookshelf">
+                        <!-- Books will be dynamically loaded here -->
+                    </div>
+
+                    <!-- 複数選択時の一括操作バー (Phase E)。イシュー#824 U-2: 記事一覧の帯 (#art-bulk-bar) と同じく本の一覧の後ろに置き、画面の下に固定する (sticky bottom は後ろに置かないと効かない) -->
+                    <div class="bulk-bar" id="bulk-bar" role="region" aria-label="選んだ本の操作" hidden>
                         <span class="bulk-count" id="bulk-count">0 冊選択中</span>
                         <div class="bulk-actions">
                             <span class="popover-host">
@@ -329,10 +333,6 @@
                             <button class="btn btn-small btn-warning" id="bulk-exclude"><span class="h-icon" data-icon="ban" data-icon-size="14"></span>すべての本から除外</button>
                             <button class="btn btn-small btn-secondary" id="bulk-clear">選択解除</button>
                         </div>
-                    </div>
-
-                    <div class="bookshelf" id="bookshelf">
-                        <!-- Books will be dynamically loaded here -->
                     </div>
 
                     <div class="pagination" id="pagination">
