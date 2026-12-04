@@ -12,7 +12,7 @@ registerDetailSection / injectCSS / registerBookFilter / registerBookMemoTemplat
 | [dark-theme](dark-theme/) | **injectCSS** + command | CSS 変数を上書きして暗色テーマに |
 | [highlights-builtin](highlights-builtin/) | **registerDetailSection** | 本詳細ペインに Kindle ハイライトを表示（データの無い本では節を出さない） |
 | [series-grouping](series-grouping/) | **registerBookFilter** + **registerActiveFilter** | シリーズの第2巻以降を折りたたむ。属性プロバイダで「フィルタ中」を申告し、0件時の空状態・解除導線を正す |
-| [memo-templates](memo-templates/) | **registerBookMemoTemplate** | 長文メモの既定のテンプレート（要点・感想・引用） |
+| [memo-templates](memo-templates/) | **registerBookMemoTemplate** + **registerSettings** | 長文メモのテンプレートを作って選ぶ（最初は要点・感想・引用）。一覧は同期する設定（pluginConfig）に置く |
 | [reading-goal](reading-goal/) | **registerWidget** | 年間読書目標と進捗バー（★4以上・今年取得を読了とみなす） |
 
 > `author-grouping` / `dark-theme` / `highlights-builtin` / `series-grouping` / `memo-templates` の5個は

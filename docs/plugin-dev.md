@@ -127,7 +127,7 @@ manifest.json が JSON として読めない場合、そのプラグインは一
 | `registerExportTransform(fn)` | 書き出しデータの変換。`fn(state) => state`、チェーン適用 |
 | `registerActiveFilter({ isActive, reset? })` | 「いま絞り込み中」をコアに申告する属性プロバイダ。0 件時の空状態文言と「絞り込みを解除」導線が正しくなる。`reset()` は状態クリアのみ行い再描画しない・冪等にする契約 |
 | `removeActiveFilter(entry)` | `registerActiveFilter` の返り値を渡して解除 |
-| `registerBookMemoTemplate({ id, label?, build })` | 新しく作る長文メモ（`private/books/<ASIN>__<title>.md`）の本文（雛形）を返す属性プロバイダ。`build(book)` は**同期で本文の文字列を返す**（`book` は写し。Promise・文字列以外・空白だけ・例外は「返さなかった」扱い）。**呼ばれるのは、その本の長文メモがまだ無い時だけ**（既にある長文メモは書き換えない）。**frontmatter（asin・title・authors・created・updated）はコアが付け、プラグインが書いた frontmatter は捨てる**。返した本文はコアの `# 題名` の代わりに入る。**複数登録された時は、プラグインの id → テンプレートの id の辞書順に並べ、本文を返した最初の1つを使う**（選ぶ UI は無い。使わない物はプラグイン一覧で無効にする）。全部返さなかった時と、プラグインを無効にした時はコアの雛形（`# 題名`）に戻る。登録済みの id は `null` |
+| `registerBookMemoTemplate({ id, label?, build, forNew? })` | 長文メモ（`private/books/<ASIN>__<title>.md`）の本文（雛形・テンプレート）を返す属性プロバイダ。`build(book)` は**同期で本文の文字列を返す**（`book` は写し。Promise・文字列以外・空白だけ・例外は「返さなかった」扱い）。**frontmatter（asin・title・authors・created・updated）はコアが付け、プラグインが書いた frontmatter は捨てる**。使われ方は2つ：①**新しく作る長文メモ**＝`forNew`（省略時 `true`）の物だけを、プラグインの id → テンプレートの id の辞書順に並べ、本文を返した最初の1つをコアの `# 題名` の代わりに入れる（その本の長文メモがまだ無い時だけ・既にある長文メモは書き換えない。全部返さなかった時と、プラグインを無効にした時はコアの雛形 `# 題名`）②**書く途中で選ぶ**＝`forNew` に関わらず、登録した全部がアプリ内エディタの「テンプレート」の一覧（コアの面）に `label` で出る。選ぶと、新しく作って未編集なら本文を入れ替え、それ以外はカーソルの所に足す（書いた文は消さない）。新しいメモには入れず一覧からだけ選ばせたい物は `forNew: false`。選ぶ面はコアが持つ＝プラグインは自分のボタンを足さない。テンプレートを管理する画面は `registerSettings` で作る（登録したプラグインが持っていれば、一覧の「テンプレートを管理」と設定→長文メモの「テンプレート」から開ける）。版の印 `api.bookMemoTemplateApi`（`2`＝`forNew` と一覧がある。無ければ #818 のコア＝`forNew` は効かず辞書順の最初の1つだけ）。登録済みの id は `null` |
 | `removeBookMemoTemplate(id)` | テンプレート解除 |
 | `registerArticleLayout({ id, label, description?, icon?, swatch? })` | 記事エディタの「見た目」のレイアウトの一覧に項目を足す。**今は一覧に出るが選べない**（公開側の描画が未対応のため、押せない項目として並ぶ）。組み込みと同じ id・登録済みの id は `null` |
 | `registerArticleColor({ id, label, description?, icon?, swatch? })` | 同じく「見た目」の色の一覧に項目を足す。**今は一覧に出るが選べない**（同上） |
@@ -176,18 +176,31 @@ api.registerDetailSection({
 });
 ```
 
-長文メモの既定のテンプレート（新しく作る長文メモの本文）:
+長文メモのテンプレート（新しく作る長文メモの本文・書く途中で選んで入れる物）:
 
 ```js
+// 既定の1つ（新しいメモに最初から入る）
 api.registerBookMemoTemplate({
     id: 'reading-log',
     label: '読書ログ',
-    // 長文メモがまだ無い本を開いた時だけ呼ばれる。frontmatter は書かない（コアが付ける）
+    // frontmatter は書かない（コアが付ける）
     build(book) {
         return `## ${book.title} を読んだきっかけ\n\n## 感想\n`;
     }
 });
+// 一覧から選んだ時だけ入れる物（新しいメモには入れない）。
+// 古いコア（bookMemoTemplateApi が無い）は forNew を見ず一覧も無いので、既定の1つだけにする
+if (api.bookMemoTemplateApi === 2) {
+    api.registerBookMemoTemplate({
+        id: 'quote-only',
+        label: '引用だけ',
+        forNew: false,
+        build: () => '## 引用\n'
+    });
+}
 ```
+
+テンプレートを利用者が作って選ぶ実例は標準の `plugins-sample/memo-templates/`（0.4.0）：一覧を `getConfig()/setConfig()`（`{ v: 1, templates: [{ id, name, body }], defaultId }`・保存先の `private/settings.json` に乗って端末どうしで同期）に置き、テンプレートごとに `registerBookMemoTemplate` する（`forNew` は既定の1つだけ `true`）。直したら全部を `removeBookMemoTemplate` して付け直す（一覧は開くたびにコアが取り直す）。管理の画面は `registerSettings`。
 
 データファイルを読んで書き戻す（読めなかった時は書かない）:
 
