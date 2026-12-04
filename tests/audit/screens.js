@@ -73,4 +73,10 @@ export const EXCLUDED = [
         std1: ['長文メモのテンプレートの一覧'],
         reason: 'イシュー#819 で足した面。出すには保存先から読み込んだ memo-templates (0.4.0) が要り、巡回 (保存先なしの起動) では出ない。Esc・枠外で自分だけ閉じる打鍵は tests/e2e/memo-template-819.spec.js の「標準操作」',
     },
+    {
+        name: '長文メモのテンプレートの管理 (book-memo-tpl-page)',
+        surfaces: ['book-memo-tpl-page'],
+        std1: ['長文メモのテンプレートの管理'],
+        reason: 'イシュー#819 step6 で足した全画面の面。中身は登録したプラグインの registerSettings で、memo-templates (0.4.0) を保存先から読み込まないと出ない (巡回は保存先なしの起動)。← 戻る・Esc の打鍵は tests/e2e/memo-template-819.spec.js の「管理の面」',
+    },
 ];

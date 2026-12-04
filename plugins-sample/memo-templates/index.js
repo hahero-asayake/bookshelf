@@ -116,7 +116,9 @@ export function activate(api) {
     }
 
     if (typeof api.registerSettings === 'function') {
-        api.registerSettings((host) => renderSettings(host, { state, save, applyRegistrations }));
+        // ctx (第3引数) はコアのテンプレートの管理の面 (#book-memo-tpl-page) から開いた時だけ来る (#819 step6)。
+        // 設定→プラグインの管理者向けの入口では来ないので、今までどおり中に題とキャンセルを描く。
+        api.registerSettings((host, _api, ctx) => renderSettings(host, { state, save, applyRegistrations, ctx }));
     }
 
     if (typeof api.injectCSS === 'function') api.injectCSS('memo-templates', CSS);
@@ -141,7 +143,8 @@ function el(tag, attrs = {}, ...children) {
     return n;
 }
 
-function renderSettings(host, { state, save, applyRegistrations }) {
+function renderSettings(host, { state, save, applyRegistrations, ctx }) {
+    const setHeader = (h) => { if (ctx && typeof ctx.setHeader === 'function') ctx.setHeader(h); };
     applyRegistrations(); // 開くたびに今の設定へそろえる
     host.textContent = '';
     const root = el('div', { class: 'mt-root' });
@@ -157,6 +160,7 @@ function renderSettings(host, { state, save, applyRegistrations }) {
 
     const showList = () => {
         const st = state();
+        setHeader(null); // 面の頭は「長文メモのテンプレート」・← 戻るは面を閉じる
         root.textContent = '';
         root.append(el('p', { class: 'mt-hint' }, '★ の付いたテンプレートが、新しく作る長文メモに最初から入ります。書く途中でも、エディタの「テンプレート」から選んで入れられます。'));
         const list = el('div', { class: 'mt-list', role: 'list' });
@@ -199,6 +203,7 @@ function renderSettings(host, { state, save, applyRegistrations }) {
         const st = state();
         const cur = id ? st.templates.find(t => t.id === id) : null;
         if (id && !cur) { showList(); return; }
+        setHeader({ title: cur ? 'テンプレートを直す' : '新しいテンプレート', back: () => showList() }); // ← 戻るは一覧へ
         root.textContent = '';
         const name = el('input', { type: 'text', class: 'mt-name', autocomplete: 'off', 'aria-label': '名前' });
         name.value = cur ? cur.name : '';
@@ -242,8 +247,8 @@ function renderSettings(host, { state, save, applyRegistrations }) {
             showList();
         });
         actions.append(el('span', { class: 'mt-spacer' }), cancel, ok);
+        if (!ctx) root.append(el('div', { class: 'mt-title' }, cur ? 'テンプレートを直す' : '新しいテンプレート'));
         root.append(
-            el('div', { class: 'mt-title' }, cur ? 'テンプレートを直す' : '新しいテンプレート'),
             el('label', { class: 'mt-field' }, el('span', { class: 'mt-label' }, '名前'), name),
             el('label', { class: 'mt-field' }, el('span', { class: 'mt-label' }, '本文（Markdown）'), body),
             el('label', { class: 'mt-check' }, def, el('span', {}, '既定にする（新しく作る長文メモに最初から入れる）')),

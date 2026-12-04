@@ -27,7 +27,7 @@ function boot(pluginConfig) {
     const host = document.createElement('div');
     document.body.append(host);
     const render = core.getPluginSettingsRenderer(ID);
-    const open = () => { render(host, p); return host; };
+    const open = (ctx) => { render(host, p, ctx); return host; };
     const cfg = () => app.userData.settings.pluginConfig?.[ID];
     const list = () => core.getBookMemoTemplateList().filter(t => t.pluginId === ID);
     return { app, core, p, host, open, cfg, list };
@@ -63,6 +63,23 @@ describe('初めて (設定が無い)', () => {
     it('寄与のバッジに memo と settings が付く', () => {
         const { core } = boot();
         expect(core.getPluginContributions(ID)).toEqual(expect.arrayContaining(['memo', 'settings']));
+    });
+});
+
+describe('コアの管理の面から開いた時 (ctx.setHeader・#819 step6)', () => {
+    it('一覧は頭を既定に戻し、編集は題と「← 戻る」(一覧へ) をコアの頭に渡す。中に題 (.mt-title) は描かない', () => {
+        const { host, open } = boot();
+        const calls = [];
+        open({ surface: 'page', setHeader: (h) => calls.push(h) });
+        expect(calls.at(-1)).toBeNull();
+        host.querySelector('.mt-new').click();
+        expect(calls.at(-1).title).toBe('新しいテンプレート');
+        expect(host.querySelector('.mt-title')).toBeNull();
+        calls.at(-1).back();
+        expect(calls.at(-1)).toBeNull();
+        expect(host.querySelector('.mt-new')).not.toBeNull();
+        host.querySelector('.mt-row').click();
+        expect(calls.at(-1).title).toBe('テンプレートを直す');
     });
 });
 

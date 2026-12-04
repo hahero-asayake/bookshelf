@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026120501">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026120502">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1465,6 +1465,17 @@
         </div>
     </div>
 
+    <!-- イシュー#819 step6: 長文メモのテンプレートの管理 (コアの全画面の面・中身は登録したプラグインの registerSettings) -->
+    <div id="book-memo-tpl-page" class="modal book-memo-tpl-page">
+        <div class="modal-content book-memo-tpl-page-content" role="dialog" aria-modal="true" aria-labelledby="book-memo-tpl-page-title">
+            <div class="book-memo-tpl-page-hd">
+                <button type="button" class="book-memo-tpl-page-back" id="book-memo-tpl-page-back" aria-label="戻る"><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span>戻る</button>
+                <h2 class="book-memo-tpl-page-title" id="book-memo-tpl-page-title">長文メモのテンプレート</h2>
+            </div>
+            <div class="book-memo-tpl-page-body" id="book-memo-tpl-page-body"></div>
+        </div>
+    </div>
+
     <!-- Descendants Pick Modal -->
     <div id="descendants-pick-modal" class="modal">
         <div class="modal-content">
@@ -1706,7 +1717,7 @@
     <script defer src="js/dashboard.js?v=2026112246"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026111886"></script>
-    <script defer src="js/bookshelf.js?v=2026120501"></script>
+    <script defer src="js/bookshelf.js?v=2026120502"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1722,7 +1733,7 @@
     <script defer src="js/screens/settings.js?v=2026120501"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/book-detail.js?v=2026120501"></script>
+    <script defer src="js/screens/book-detail.js?v=2026120502"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->

@@ -3205,6 +3205,16 @@ html.bs-likely-has-data #dashboard-welcome {
 .book-memo-tpl-name { font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book-memo-tpl-def { flex: 0 0 auto; font-size: 12px; color: var(--accent); white-space: nowrap; }
 .book-memo-tpl-manage { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
+/* イシュー#819 step6: テンプレートの管理の全画面の面 (頭「← 戻る／題」・中身は中央 640px まで) */
+.book-memo-tpl-page .book-memo-tpl-page-content { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.book-memo-tpl-page-hd { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 8px;
+    border-bottom: 1px solid var(--line); background: var(--panel); }
+.book-memo-tpl-page-back { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 0.3rem; min-height: 44px; min-width: 44px;
+    padding: 0 0.7rem; border: none; background: transparent; color: var(--fg2); border-radius: 8px; cursor: pointer; font: inherit; font-size: 0.9rem; }
+.book-memo-tpl-page-back:hover { background: var(--side); }
+.book-memo-tpl-page-back .h-icon { color: inherit; display: inline-flex; }
+.book-memo-tpl-page-title { margin: 0; min-width: 0; font-size: 1.05rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-memo-tpl-page-body { flex: 1 1 auto; overflow-y: auto; padding: 16px; width: 100%; max-width: 640px; margin: 0 auto; box-sizing: border-box; }
 .book-memo-tpl-manage .btn { min-height: 44px; margin: 0; }
 .longmemo-tpl-title { display: block; font-weight: 600; margin-top: 16px; }
 

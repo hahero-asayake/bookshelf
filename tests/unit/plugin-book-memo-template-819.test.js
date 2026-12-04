@@ -154,7 +154,7 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
             _openMdEditor: ({ textareaEl }) => ({ value: (v) => { if (v !== undefined) textareaEl.value = v; return textareaEl.value; } }),
             _mdeDestroyEditor() {},
             _getPluginManifest: (id) => ({ name: `名前-${id}` }),
-            _openPluginSettings: vi.fn(),
+            _openBookMemoTplPage: vi.fn(),
             openOrCreateBookMemo(asin) { return this._openBookMemoInAppEditor(asin, this.books.find((b) => b.asin === asin)); },
         });
         return app;
@@ -242,7 +242,7 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
         expect(app._memoInsertPiece('', '', 'T')).toBe('T\n');
     });
 
-    it('「テンプレートを管理」は registerSettings を持つ時だけ・押すとそのプラグインの設定を開いて一覧を閉じる', async () => {
+    it('「テンプレートを管理」は registerSettings を持つ時だけ・押すとテンプレートの管理の面 (中身はそのプラグインの設定) を開いて一覧を閉じる', async () => {
         const api = makeApi();
         twoTemplates(api);
         const app = makeApp({ pluginAPI: api });
@@ -251,7 +251,7 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
         const btns = document.querySelectorAll('#book-memo-tpl-manage .book-memo-tpl-manage-btn');
         expect([...btns].map((b) => b.textContent)).toEqual(['テンプレートを管理']);
         btns[0].click();
-        expect(app._openPluginSettings).toHaveBeenCalledWith('memo-templates');
+        expect(app._openBookMemoTplPage).toHaveBeenCalledWith('memo-templates');
         expect(document.getElementById('book-memo-tpl-modal').classList.contains('show')).toBe(false);
     });
 
@@ -284,7 +284,7 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
         app._renderLongmemoTplRow();
         expect(document.getElementById('longmemo-tpl-row').hidden).toBe(false);
         document.querySelector('#longmemo-tpl-manage .book-memo-tpl-manage-btn').click();
-        expect(app._openPluginSettings).toHaveBeenCalledWith('memo-templates');
+        expect(app._openBookMemoTplPage).toHaveBeenCalledWith('memo-templates');
     });
 
     it('閉じると新しいメモの印も消える', async () => {

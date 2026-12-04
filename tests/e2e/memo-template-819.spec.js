@@ -69,17 +69,18 @@ const sheetRows = (page) => sheet(page).locator('.book-memo-tpl-row');
 const sheetLabels = (page) => sheetRows(page).locator('.book-memo-tpl-name').allTextContents();
 const starredLabels = (page) => sheetRows(page).filter({ has: page.locator('.book-memo-tpl-def') }).locator('.book-memo-tpl-name').allTextContents();
 
-/** シートの「テンプレートを管理」→ プラグインの設定の管理の画面 */
+/** シートの「テンプレートを管理」→ コアの管理の面 #book-memo-tpl-page (中身は memo-templates の registerSettings・#819 step6) */
+const tplPage = (page) => page.locator('#book-memo-tpl-page');
 async function openManage(page) {
     await openSheet(page);
     await sheet(page).locator('.book-memo-tpl-manage-btn').first().click();
-    await expect(page.locator('#plugin-settings-modal')).toHaveClass(/show/);
-    await expect(page.locator('#psm-plugin-custom .mt-root')).toBeVisible();
-    return page.locator('#psm-plugin-custom .mt-root');
+    await expect(tplPage(page)).toHaveClass(/show/);
+    await expect(page.locator('#book-memo-tpl-page-body .mt-root')).toBeVisible();
+    return page.locator('#book-memo-tpl-page-body .mt-root');
 }
 async function closeManage(page) {
-    await page.locator('#plugin-settings-modal .psm-close').click();
-    await expect(page.locator('#plugin-settings-modal')).not.toHaveClass(/show/);
+    await page.locator('#book-memo-tpl-page-back').click();
+    await expect(tplPage(page)).not.toHaveClass(/show/);
 }
 
 /** 管理の画面で新しく作る */
@@ -180,23 +181,26 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         // 1行書いてから → 足され、書いた行が残る
         await openMemo(page);
         await setBookMemoValue(page, '書いた1行');
-        // カーソルを書いた行の末尾へ (人の操作: 行を押して End)
+        // カーソルを書いた行の途中へ (人の操作: 行を押して Home → → )。行は割れず、行の後ろに空行1つで足される (#819 step6)
         await page.locator('#book-memo-modal .CodeMirror-line', { hasText: '書いた1行' }).click();
-        await page.keyboard.press('End');
+        await page.keyboard.press('Home');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('ArrowRight');
         await openSheet(page);
-        await expect(sheet(page).locator('#book-memo-tpl-note')).toHaveText('カーソルの所に足します。書いた文は消えません。');
+        await expect(sheet(page).locator('#book-memo-tpl-note')).toHaveText('カーソルのある行の後ろに足します。書いた文は消えません。');
         await sheetRows(page).filter({ hasText: '問い' }).click();
         const v = await getBookMemoValue(page);
         expect(v).toContain('書いた1行');
         expect(v).toContain('## 問い');
         expect(v.indexOf('書いた1行')).toBeLessThan(v.indexOf('## 問い'));
+        expect(v).toContain('書いた1行\n\n## 問い'); // 行の途中にカーソルがあっても行は割れない
         await closeMemo(page);
 
         // 既存の長文メモ → 足すだけ
         const before = await openMemo(page, 'B0PS000001');
         expect(before.trim()).toBe('自分で書いた長文メモ');
         await openSheet(page);
-        await expect(sheet(page).locator('#book-memo-tpl-note')).toHaveText('カーソルの所に足します。書いた文は消えません。');
+        await expect(sheet(page).locator('#book-memo-tpl-note')).toHaveText('カーソルのある行の後ろに足します。書いた文は消えません。');
         await sheetRows(page).filter({ hasText: '問い' }).click();
         const after = await getBookMemoValue(page);
         expect(after).toContain('自分で書いた長文メモ');
@@ -255,6 +259,42 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         await expect(sheet(page)).not.toHaveClass(/show/);
         await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
         expect((await getBookMemoValue(page)).trim()).toBe(BUILTIN);
+    });
+
+    test('管理の面 (#819 step6・モック m3): 全画面で頭は「← 戻る／長文メモのテンプレート」。トグル・アイコン・版は出さない。編集は「← 戻る」で一覧へ、一覧の「← 戻る」・Esc で元の所へ', async ({ page }) => {
+        await boot(page);
+        await openMemo(page);
+        const root = await openManage(page);
+        const title = page.locator('#book-memo-tpl-page-title');
+        await expect(title).toHaveText('長文メモのテンプレート');
+        await expect(page.locator('#plugin-settings-modal.show')).toHaveCount(0);
+        await expect(tplPage(page).locator('.psm-toggle, .psm-version, .psm-icon-change, input[type=checkbox][role=switch]')).toHaveCount(0);
+        // 編集: 頭が変わり、← 戻るで一覧へ (面は閉じない)
+        await root.locator('.mt-row').first().click();
+        await expect(title).toHaveText('テンプレートを直す');
+        await expect(root.locator('.mt-title')).toHaveCount(0);
+        await page.locator('#book-memo-tpl-page-back').click();
+        await expect(title).toHaveText('長文メモのテンプレート');
+        await expect(tplPage(page)).toHaveClass(/show/);
+        // 新しく作る → Esc で一覧へ → Esc で面を閉じ、エディタが残る
+        await root.locator('.mt-new').click();
+        await expect(title).toHaveText('新しいテンプレート');
+        await page.keyboard.press('Escape');
+        await expect(title).toHaveText('長文メモのテンプレート');
+        await page.keyboard.press('Escape');
+        await expect(tplPage(page)).not.toHaveClass(/show/);
+        await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
+        expect((await getBookMemoValue(page)).trim()).toBe(BUILTIN);
+        await closeMemo(page);
+        // 設定→長文メモ→テンプレートを管理 → 同じ面。← 戻るで設定へ戻る
+        await openSettingsByClick(page, 'longmemo-section');
+        await page.locator('#longmemo-tpl-row .book-memo-tpl-manage-btn').click();
+        await expect(tplPage(page)).toHaveClass(/show/);
+        await expect(page.locator('#book-memo-tpl-page-body .mt-root')).toBeVisible();
+        await page.locator('#book-memo-tpl-page-back').click();
+        await expect(tplPage(page)).not.toHaveClass(/show/);
+        await expect(page.locator('#settings-modal')).toBeVisible();
+        await expect(page.locator('#longmemo-tpl-row')).toBeVisible();
     });
 
     test('7: 無効で起動すると入口が出ず、# 題名に戻る', async ({ page }) => {

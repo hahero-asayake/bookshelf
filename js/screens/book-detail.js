@@ -949,11 +949,70 @@ class _BookDetailMethods {
             b.className = 'btn btn-secondary book-memo-tpl-manage-btn';
             b.dataset.pluginId = id;
             b.textContent = ids.length > 1 ? `テンプレートを管理（${name(id)}）` : 'テンプレートを管理';
-            b.addEventListener('click', () => { if (onBeforeOpen) onBeforeOpen(); this._openPluginSettings(id); });
+            b.addEventListener('click', () => { if (onBeforeOpen) onBeforeOpen(); this._openBookMemoTplPage(id); });
             host.appendChild(b);
         }
         host.hidden = ids.length === 0;
         return ids.length;
+    }
+
+    /**
+     * 「テンプレートを管理」の行き先 (イシュー#819 step6・ハヘロ「1ア」のモック m3)。コアの全画面の面
+     * #book-memo-tpl-page に、登録したプラグインの registerSettings の中身だけを描く (有効のトグル・アイコン・版の札は出さない。
+     * それらは設定→プラグインの管理者向けの入口のまま)。頭は「← 戻る／長文メモのテンプレート」。
+     * render の第3引数 ctx.setHeader({ title, back }) で、プラグインが編集の画面の題と「← 戻る」の行き先 (一覧へ戻る) を変えられる。
+     * ← 戻る・Esc は、プラグインが行き先を決めていればそれを呼び、決めていなければ面を閉じて元の所 (エディタ・設定) へ戻る。
+     */
+    _openBookMemoTplPage(pluginId) {
+        const page = document.getElementById('book-memo-tpl-page');
+        const body = document.getElementById('book-memo-tpl-page-body');
+        const title = document.getElementById('book-memo-tpl-page-title');
+        const render = this.pluginAPI?.getPluginSettingsRenderer?.(pluginId);
+        if (!page || !body || !title || typeof render !== 'function') return false;
+        const setHeader = (h) => {
+            title.textContent = (h && h.title) || '長文メモのテンプレート';
+            this._bookMemoTplPageBack = (h && typeof h.back === 'function') ? h.back : null;
+        };
+        if (!this._bookMemoTplPageWired) {
+            this._bookMemoTplPageWired = true;
+            const back = document.getElementById('book-memo-tpl-page-back');
+            if (back) back.addEventListener('click', () => this._bookMemoTplPageGoBack());
+            // 長文メモの Esc (完了扱い) や全モーダル共通の Esc より先に、この面の「← 戻る」と同じことをする
+            window.Surface.onEsc(document, (e) => {
+                if (!page.classList.contains('show')) return;
+                if (document.querySelector('.cfm-overlay')) return;
+                this._bookMemoTplPageGoBack();
+                e.stopImmediatePropagation();
+                e.preventDefault();
+            }, true);
+        }
+        setHeader(null);
+        body.innerHTML = '';
+        if (!page.classList.contains('show')) {
+            this._overlays().open(page, { kind: 'modal', size: 'full', hist: false });
+            this._surface().open('book-memo-tpl-page', { close: (o) => this._closeBookMemoTplPage(o), extra: { pluginId } });
+        }
+        try { render(body, this.pluginAPI.forPlugin(pluginId), { surface: 'page', setHeader }); }
+        catch (e) {
+            console.error('[book-memo-tpl-page] 描画に失敗:', e);
+            body.innerHTML = `<p class="muted-hint">テンプレートの画面を出せませんでした: ${BookshelfEscape.escapeHtml(e.message || String(e))}</p>`;
+        }
+        if (typeof window.applyIcons === 'function') window.applyIcons(page);
+        return true;
+    }
+
+    _bookMemoTplPageGoBack() {
+        const fn = this._bookMemoTplPageBack;
+        if (fn) { fn(); return; }
+        this._closeBookMemoTplPage();
+    }
+
+    _closeBookMemoTplPage({ fromHistory = false } = {}) {
+        const page = document.getElementById('book-memo-tpl-page');
+        if (!page || !page.classList.contains('show')) return;
+        this._bookMemoTplPageBack = null;
+        this._overlays().close('book-memo-tpl-page', { reason: fromHistory ? 'history' : 'button' });
+        this._surface().close('book-memo-tpl-page', { fromHistory });
     }
 
     /** 新しく作って、まだ何も変えていないか (入れ替えてよいか)。既にあった長文メモは必ず false。 */
@@ -971,7 +1030,7 @@ class _BookDetailMethods {
         const note = document.getElementById('book-memo-tpl-note');
         if (note) note.textContent = this._bookMemoTplWillReplace()
             ? 'まだ何も書いていないので、選んだ物と入れ替えます。'
-            : 'カーソルの所に足します。書いた文は消えません。';
+            : 'カーソルのある行の後ろに足します。書いた文は消えません。';
         listEl.innerHTML = '';
         for (const t of list) {
             const row = document.createElement('button');
@@ -1006,8 +1065,8 @@ class _BookDetailMethods {
     }
 
     /**
-     * 一覧で選んだテンプレートを入れる。新しく作って未編集なら本文を入れ替え、それ以外はカーソルの所に
-     * 前後1行空けて足す (書いた文は消さない・ハヘロ 2026-12-05 問2ア)。保存は完了で (今の道のまま)。
+     * 一覧で選んだテンプレートを入れる。新しく作って未編集なら本文を入れ替え、それ以外はカーソルの行の末尾の後ろに
+     * (行を割らずに) 前後1行空けて足す (書いた文は消さない・ハヘロ 2026-12-05 問2ア)。保存は完了で (今の道のまま)。
      * @returns {'replace'|'insert'|null}
      */
     _insertBookMemoTemplate(key) {
@@ -1028,7 +1087,9 @@ class _BookDetailMethods {
             const cm = ed.codemirror;
             if (cm && cm.getDoc) {
                 const doc = cm.getDoc();
-                const cur = doc.getCursor();
+                // 今の行を割らない: カーソルの行の末尾の後ろ (次の行の頭) に足す (#819 step6 ②の指示)
+                const c0 = doc.getCursor();
+                const cur = { line: c0.line, ch: doc.getLine(c0.line).length };
                 const all = doc.getValue();
                 const idx = doc.indexFromPos(cur);
                 const piece = this._memoInsertPiece(all.slice(0, idx), all.slice(idx), body);
