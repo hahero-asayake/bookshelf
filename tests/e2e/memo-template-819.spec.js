@@ -142,6 +142,10 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         await root.locator('.mt-default').check();
         await root.locator('.mt-save').click();
         await expect(root.locator('.mt-msg')).toHaveText('保存しました。');
+        // 既定の行は塗りつぶしの★と「既定」の字・他の行は › (#819 step7)
+        await expect(root.locator('.mt-row.is-default', { hasText: '短い感想' }).locator('.mt-row-def-label')).toHaveText('既定');
+        await expect(root.locator('.mt-row-def-label')).toHaveCount(1);
+        await expect(root.locator('.mt-row', { hasText: '読書メモ（記事向け）' }).locator('.mt-row-go')).toHaveCount(1);
         await closeManage(page);
         await closeMemo(page);
         expect((await openMemo(page)).trim()).toBe('## ひとこと');

@@ -143,6 +143,11 @@ function el(tag, attrs = {}, ...children) {
     return n;
 }
 
+// 行の右端：既定の行は塗りつぶしの★と「既定」の字・他は › (行を押すと開く) (#819 step7 ②の指摘＝白抜きの☆は既定でないと読める)
+const rowMark = (isDef) => isDef
+    ? el('span', { class: 'mt-row-def' }, el('span', { class: 'mt-row-star', 'aria-hidden': 'true', html: icon('star', '★') }), el('span', { class: 'mt-row-def-label' }, '既定'))
+    : el('span', { class: 'mt-row-go', 'aria-hidden': 'true', html: icon('chevron-right', '›') });
+
 function renderSettings(host, { state, save, applyRegistrations, ctx }) {
     const setHeader = (h) => { if (ctx && typeof ctx.setHeader === 'function') ctx.setHeader(h); };
     applyRegistrations(); // 開くたびに今の設定へそろえる
@@ -170,7 +175,7 @@ function renderSettings(host, { state, save, applyRegistrations, ctx }) {
                 el('span', { class: 'mt-row-main' },
                     el('span', { class: 'mt-row-name' }, t.name),
                     el('span', { class: 'mt-row-first' }, firstLine(t.body))),
-                isDef ? el('span', { class: 'mt-row-star', title: '既定', 'aria-label': '既定', html: icon('star', '★') }) : null);
+                rowMark(isDef));
             row.addEventListener('click', () => showEdit(t.id));
             list.append(row);
         }
@@ -178,7 +183,7 @@ function renderSettings(host, { state, save, applyRegistrations, ctx }) {
             el('span', { class: 'mt-row-main' },
                 el('span', { class: 'mt-row-name' }, '既定なし（題名だけ）'),
                 el('span', { class: 'mt-row-first' }, '新しいメモは「# 題名」だけで始まります')),
-            st.defaultId === null ? el('span', { class: 'mt-row-star', title: '既定', 'aria-label': '既定', html: icon('star', '★') }) : null);
+            rowMark(st.defaultId === null));
         none.addEventListener('click', async () => {
             if (state().defaultId === null) return;
             const cur = state();
@@ -270,7 +275,10 @@ const CSS = `
 .mt-root .mt-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .mt-root .mt-row-name, .mt-root .mt-row-first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mt-root .mt-row-first { font-size: 0.76rem; color: var(--muted); }
-.mt-root .mt-row-star { flex: 0 0 auto; display: inline-flex; color: var(--accent); }
+.mt-root .mt-row-def { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 0.2rem; color: var(--accent); font-size: 0.78rem; font-weight: 600; }
+.mt-root .mt-row-star { display: inline-flex; }
+.mt-root .mt-row-star svg { fill: currentColor; }
+.mt-root .mt-row-go { flex: 0 0 auto; display: inline-flex; color: var(--muted); }
 .mt-root .mt-new { align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; gap: 0.3rem; }
 .mt-root .mt-ico { display: inline-flex; }
 .mt-root .mt-msg { margin: 0; font-size: 0.8rem; color: var(--fg2); min-height: 1em; }
