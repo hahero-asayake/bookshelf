@@ -7780,6 +7780,10 @@ input.art-shelf-select-all.is-mixed::after {
     flex-direction: column;
 }
 .app-status-bar[hidden] { display: none; }
+/* イシュー#824 U-7: ホームのようこそ案内 (#dashboard-welcome) が見えている間は、帯の「保存先が未設定です」の行 (印 data-sync-unset) を
+   出さない＝案内の 1「保存先を選ぶ」と同じことを2か所で言わない。案内を閉じる・本棚の画面へ移る・蔵書ありで案内を隠す時は出る。
+   ハブにログインしていない行は案内と言うことが違うので印を付けない (bookshelf.js _updateStatusBar) */
+html:not(.bs-likely-has-data) body.app-view-main:has(#dashboard-welcome) #app-status-bar .status-row[data-sync-unset] { display: none; }
 /* 保存の失敗・未保存の帯 (イシュー#660): data-sync-failure の行だけを、面 (詳細 940・横のメニューやモーダル 1000+n) より前、
    確認ダイアログ (1800) より下の帯 (--ov-z-notice) に固定する。面を開いたままでも見えて押せる (背後の inert からは
    overlay-manager が data-ov-above で外す)。外枠 (body) と全画面の面は、帯の高さ (--status-urgent-h・_syncStatusUrgent が測る)

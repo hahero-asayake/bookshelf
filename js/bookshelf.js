@@ -5548,7 +5548,10 @@ class VirtualBookshelf {
             const msg = this._syncFallbackFrom === 'hub'
                 ? 'Asayake ハブにログインしていません。設定からログインしてください。'
                 : '保存先が未設定です。今はこの端末の中だけに保存されています。';
-            rows.push(`<div class="status-row status-warn">${ico('alert-triangle')}<span class="status-msg">${msg}</span><button class="status-btn" data-status-action="open-sync" type="button">保存先を選ぶ</button></div>`);
+            // イシュー#824 U-7: 端末の中だけに保存している行には印 data-sync-unset を付ける。ホームのようこそ案内の 1「保存先を選ぶ」と
+            // 同じことを言うので、案内が見えている間は css が隠す (案内を閉じる・本棚へ移ると出る＝描き直しを待たない)
+            const unsetAttr = this._syncFallbackFrom === 'hub' ? '' : ' data-sync-unset';
+            rows.push(`<div class="status-row status-warn"${unsetAttr}>${ico('alert-triangle')}<span class="status-msg">${msg}</span><button class="status-btn" data-status-action="open-sync" type="button">保存先を選ぶ</button></div>`);
         } else if (this._syncError && fail) {
             // 保存の失敗 (イシュー#603): 1回目の自動の再試行を待つ間は出さない
             if (fail.phase !== 'quiet') rows.push(this._syncFailureRow(fail));

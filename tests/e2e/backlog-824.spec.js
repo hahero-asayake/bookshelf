@@ -80,3 +80,34 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
         });
     });
 }
+
+// U-7: 初回 (蔵書0・保存先なし) は、ホームのようこそ案内の 1「保存先を選ぶ」と、上の帯「保存先が未設定です」が同じことを言っていた。
+// 案内が見えている間は帯のその行を出さず、案内を閉じた時・本棚の画面へ移った時は出す。
+for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+    test.describe(`U-7 初回の帯と案内 (${vp.width})`, () => {
+        test.use({ viewport: vp });
+        test('案内が見えている間は帯の「保存先が未設定」を出さず、本棚へ移る・案内を閉じると出る', async ({ page }) => {
+            await page.goto('index.html');
+            await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
+            const welcome = page.locator('#dashboard-welcome');
+            const unsetRow = page.locator('#app-status-bar .status-row[data-sync-unset]');
+            await expect(welcome).toBeVisible();
+            await expect(welcome.locator('button[data-dw="sync"]')).toHaveText('保存先を選ぶ');
+            await expect(unsetRow).toHaveCount(1);
+            await expect(unsetRow).toBeHidden();
+            // 本棚の画面 (すべての本) へ移ると、案内は見えないので帯の行が出る
+            await page.evaluate(() => window.bookshelf.switchBookshelf(window.bookshelf.userData.bookshelves.find((b) => b.isSpecial).id));
+            await expect(unsetRow).toBeVisible();
+            await expect(unsetRow).toContainText('保存先が未設定です');
+            // ホームへ戻ると、また案内だけになる
+            await (vp.width < 900 ? page.locator('[data-mobile-nav="home"]') : page.locator('.sidebar-brand')).click(); // 下のナビ / 左上の名前
+            await expect(welcome).toBeVisible();
+            await expect(unsetRow).toBeHidden();
+            // 案内を閉じると帯の行が出て、［保存先を選ぶ］が押せる
+            await page.locator('#dw-close').click();
+            await expect(welcome).toHaveCount(0);
+            await expect(unsetRow).toBeVisible();
+            await expect(unsetRow.locator('[data-status-action="open-sync"]')).toBeEnabled();
+        });
+    });
+}
