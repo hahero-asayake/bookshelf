@@ -1372,9 +1372,12 @@ class VirtualBookshelf {
             }
         }
 
-        // 2) 本棚
+        // 2) 本棚。イシュー#824 U-3(a): 種類の名前 (「本棚」等) を打った時は名前に関係なく本棚を全部出す
+        //    (名前の部分一致だけだと、名前に「本棚」を含む本棚しか出なかった)。本は「本」1字が題にも入るので種類の名前にしない。
+        //    コマンドは空の時に全部出ているので足さない
+        const shelfCategory = ['本棚', 'ほんだな', 'shelf', 'shelves', 'bookshelf', 'bookshelves'].includes(q);
         for (const bs of (this.userData.bookshelves || [])) {
-            if (matches(bs.name) || matches(bs.id)) {
+            if (shelfCategory || matches(bs.name) || matches(bs.id)) {
                 items.push({
                     group: '本棚', icon: bs.iconName || 'library', iconValue: bs.iconName,
                     title: bs.name || bs.id, sub: bs.isSpecial ? '特殊本棚' : '本棚',

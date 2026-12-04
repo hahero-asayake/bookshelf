@@ -111,3 +111,36 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
         });
     });
 }
+
+// U-3(a): 検索 (⌘K) で「本棚」と打つと、名前に「本棚」を含む本棚だけでなく、本棚を全部出す (種類の名前として読む)。
+test.describe('U-3(a) 検索で「本棚」と打つと本棚を全部出す', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+    test('「本棚」で本棚が全部並び、選ぶとその本棚が開く。名前の部分一致は今のまま', async ({ page }) => {
+        await boot(page);
+        const shelfCount = await page.evaluate(() => window.bookshelf.userData.bookshelves.length);
+        expect(shelfCount).toBeGreaterThan(10);
+        // 本棚の欄に並んだ行の数を、画面の結果の並び (見出し「本棚」の後ろ・次の見出しの前) から数える
+        const shelfRows = () => page.evaluate(() => {
+            let g = null; const out = [];
+            for (const el of document.querySelectorAll('#cmdk-results > *')) {
+                if (el.classList.contains('cmdk-group')) g = el.textContent.trim();
+                else if (el.classList.contains('cmdk-item') && g === '本棚') out.push(el.textContent.replace(/\s+/g, ' ').trim());
+            }
+            return out;
+        });
+        await page.keyboard.press('Control+k');
+        await expect(page.locator('#cmdk-input')).toBeVisible();
+        await page.locator('#cmdk-input').fill('本棚');
+        await expect.poll(async () => (await shelfRows()).length).toBe(shelfCount);
+        // 名前の部分一致は今のまま (「SF」は SF を含む本棚だけ)
+        await page.locator('#cmdk-input').fill('SF');
+        await expect.poll(async () => { const r = await shelfRows(); return r.length > 0 && r.length < shelfCount && r.every((t) => t.includes('SF')); }).toBe(true);
+        // 「本棚」に戻して、並んだ本棚を押すとその本棚が開く
+        await page.locator('#cmdk-input').fill('本棚');
+        await expect.poll(async () => (await shelfRows()).length).toBe(shelfCount);
+        const target = page.locator('#cmdk-results .cmdk-item', { hasText: '漫画' }).first();
+        await target.click();
+        await expect(page.locator('#command-palette')).toBeHidden();
+        await expect(page.locator('body')).toHaveClass(/app-view-bookshelf/);
+    });
+});
