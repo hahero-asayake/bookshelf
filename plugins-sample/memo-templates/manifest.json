@@ -1,8 +1,8 @@
 {
     "id": "memo-templates",
     "name": "メモテンプレート",
-    "version": "0.3.0",
-    "description": "新しく作る長文メモに、記事に載せやすい見出し（要点・感想・引用）のテンプレート（雛形）を入れる (registerBookMemoTemplate)。",
+    "version": "0.4.0",
+    "description": "長文メモのテンプレート（雛形）を作って名前を付け、書く時に選んで入れる。最初は要点・感想・引用の1つ (registerBookMemoTemplate)。",
     "icon": "notebook-pen",
     "publishable": true,
     "categories": ["memo"],
