@@ -347,7 +347,7 @@ class BookshelfDashboard {
             const markerClass = entry.counter ? ' is-counter' : (entry.heading || w.id === 'heading' ? ' is-heading' : '');
             // span-N = PC の列幅 / m-half・m-full = スマホの幅 (CSS のメディアクエリで切替)
             const mSize = this._mobileSizeOf(w, entry);
-            card.className = `dashboard-widget span-${w.span} m-${mSize}${markerClass}${this._picking === w.uid ? ' is-picked' : ''}`;
+            card.className = `dashboard-widget span-${w.span} m-${mSize}${markerClass}${this._picking === w.uid ? ' is-picked' : ''}${(ops && !this.editMode && this._menuOpen === w.uid) ? ' is-menu-open' : ''}`;
             // 案A: 「…」で開いた操作欄 (1つだけ)。右下の角はPCで大きさを2つ以上選べる部品だけ (スマホは「…」の中の選択)
             const menuOpen = ops && !this.editMode && this._menuOpen === w.uid;
             const resizable = ops && !this.editMode && !this._isMobile() && (entry.allowedSizes || []).length > 1;
@@ -713,14 +713,31 @@ class BookshelfDashboard {
             this._resizing = true;
             this._renderAfterResize = false;
             try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+            // 指に付いて動く絵: カード自身は吸い付いた大きさの点線の仮の枠 (離すとこの大きさになる) になり、
+            // その上に今の指の位置までの枠を重ねる (目盛りの間も滑らかに付いてくる)。高さは格子に行の高さが無いので変えない
+            const ghost = document.createElement('div');
+            ghost.className = 'widget-resize-ghost';
+            ghost.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(ghost);
+            const placeGhost = (x) => {
+                const r = card.getBoundingClientRect();
+                const minW = step - gap;
+                ghost.style.left = `${r.left}px`;
+                ghost.style.top = `${r.top}px`;
+                ghost.style.height = `${r.height}px`;
+                ghost.style.width = `${Math.max(minW, Math.min(grid.getBoundingClientRect().right, x) - r.left)}px`;
+            };
+            placeGhost(e.clientX);
             const onMove = (ev) => {
                 const n = window.WidgetHoles.snapCols((ev.clientX - left + gap) / step, allowed);
                 if (n && n !== cur) { cur = n; setSpan(n); }
+                placeGhost(ev.clientX);
             };
             const onEnd = () => {
                 handle.removeEventListener('pointermove', onMove);
                 handle.removeEventListener('pointerup', onEnd);
                 handle.removeEventListener('pointercancel', onEnd);
+                ghost.remove();
                 card.classList.remove('is-resizing');
                 this._resizing = false;
                 if (cur === from && this._renderAfterResize) this.render();

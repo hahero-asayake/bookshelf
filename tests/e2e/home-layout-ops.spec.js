@@ -229,6 +229,23 @@ for (const W of WIDTHS) {
             expect(errors).toEqual([]);
         });
 
+        test(`${W.name}: 「…」の中の大きさ・＋・× はマウスの幅で32px・タッチの幅で44px以上、開いている間カウンターは反転しない`, async ({ page }) => {
+            const errors = await bootApp(page);
+            await openMenu(page, 'counter-total');
+            const card = cardOf(page, 'counter-total').first();
+            const min = W.width <= 900 ? 44 : 32;
+            for (const sel of ['.widget-size-select', '.widget-insert-btn', '.widget-remove-btn']) {
+                const b = await card.locator(sel).boundingBox();
+                expect(Math.min(b.width, b.height), sel).toBeGreaterThanOrEqual(min);
+            }
+            // 「…」に焦点があり、カードの上にポインタがあっても、青い反転 (accent の背景) にならない
+            await card.hover();
+            const bg = await card.evaluate(el => getComputedStyle(el).backgroundColor);
+            const accent = await page.evaluate(() => { const d = document.createElement('div'); d.style.background = 'var(--accent)'; document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; });
+            expect(bg).not.toBe(accent);
+            expect(errors).toEqual([]);
+        });
+
         test(`${W.name}: 今日の一冊の大きさを「…」の中で1段変える (T4)`, async ({ page }) => {
             const errors = await bootApp(page);
             await openMenu(page, 'today-pick');
@@ -302,12 +319,17 @@ test.describe('ホームの置き方 案A 右下の角 (1280・マウス)', () =
         await page.mouse.move(cb.x + gw * 8 / 12, h.y, { steps: 6 });
         await expect(card).toHaveClass(/span-6/);
         await expect(card).toHaveClass(/is-resizing/);
+        // 指の位置までの枠が重なり、カード自身(吸い付いた大きさ＝離した後の大きさ)より広い
+        const ghost = page.locator('.widget-resize-ghost');
+        await expect(ghost).toHaveCount(1);
+        expect((await ghost.boundingBox()).width).toBeGreaterThan((await card.boundingBox()).width);
         await page.mouse.move(cb.x + gw * 2.6 / 12, h.y, { steps: 6 });
         await expect(card).toHaveClass(/span-3/);
         // 引いている間はまだ保存しない
         expect((await savedRows(page)).find(w => w.id === 'today-pick')?.span ?? 6).toBe(6);
         await page.mouse.up();
         await expect(card).not.toHaveClass(/is-resizing/);
+        await expect(page.locator('.widget-resize-ghost')).toHaveCount(0);
         await expect.poll(async () => (await savedRows(page)).find(w => w.id === 'today-pick')?.span).toBe(3);
         expect(errors).toEqual([]);
     });

@@ -2255,21 +2255,21 @@ html.bs-likely-has-data #dashboard-welcome {
 .dashboard-widget.is-counter {
     transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
-.dashboard-widget.is-counter:hover,
-.dashboard-widget.is-counter:focus-within {
+.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):hover,
+.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):focus-within {
     background: var(--accent);
     border-color: var(--accent);
     color: #fff;
 }
-.dashboard-widget.is-counter:hover .widget-header,
-.dashboard-widget.is-counter:focus-within .widget-header {
+.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):hover .widget-header,
+.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):focus-within .widget-header {
     color: rgba(255, 255, 255, 0.85);
     border-bottom-color: rgba(255, 255, 255, 0.15);
 }
-.dashboard-widget.is-counter:hover .bn-value,
-.dashboard-widget.is-counter:focus-within .bn-value { color: #fff; }
-.dashboard-widget.is-counter:hover .bn-sub,
-.dashboard-widget.is-counter:focus-within .bn-sub { color: rgba(255, 255, 255, 0.85); }
+.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):hover .bn-value,
+.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):focus-within .bn-value { color: #fff; }
+.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):hover .bn-sub,
+.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):focus-within .bn-sub { color: rgba(255, 255, 255, 0.85); }
 
 /* 見出しウィジェット (Phase H) */
 .dashboard-widget.is-heading {
@@ -9124,7 +9124,25 @@ body.select-mode .drag-handle { display: none; }
     border-bottom-right-radius: 8px; opacity: 0.5;
 }
 .widget-resize:hover, .dashboard-widget.is-resizing .widget-resize { opacity: 1; border-color: var(--accent); }
-.dashboard-widget.is-resizing { outline: 2px dashed var(--accent); outline-offset: 2px; user-select: none; }
+.dashboard-widget.is-resizing { outline: 2px dashed var(--accent); outline-offset: 2px; user-select: none; background: var(--accent-bg); }
+.dashboard-widget.is-resizing > .widget-header, .dashboard-widget.is-resizing > .widget-body { opacity: 0.35; }
+/* 引いている間、指の位置までを示す枠 (カード自身は吸い付いた大きさの仮の枠) */
+.widget-resize-ghost {
+    position: fixed; z-index: 50; pointer-events: none; box-sizing: border-box;
+    border: 2px solid var(--accent); border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+/* 案A:「…」の中の大きさ・＋・×。押せる大きさはマウスの幅で 32px・タッチの幅 (900px 以下) で 44px */
+.dashboard-grid.is-layout-ops .widget-actions .widget-insert-btn,
+.dashboard-grid.is-layout-ops .widget-actions .widget-remove-btn { width: 32px; height: 32px; }
+.dashboard-grid.is-layout-ops .widget-actions .widget-size-select { height: 32px; min-width: 64px; }
+@media (max-width: 900px) {
+    .dashboard-grid.is-layout-ops .widget-actions .widget-insert-btn,
+    .dashboard-grid.is-layout-ops .widget-actions .widget-remove-btn { width: 44px; height: 44px; }
+    /* 小のカード (390 で約145px) にも入るよう、大きさの選択は1行を使い、＋・× は次の行の右へ */
+    .dashboard-grid.is-layout-ops .widget-actions { flex-wrap: wrap; }
+    .dashboard-grid.is-layout-ops .widget-actions .widget-size-select { height: 44px; flex: 1 1 100%; min-width: 0; }
+}
 .dashboard-grid.is-picking .dashboard-widget { cursor: pointer; }
 .dashboard-grid.is-picking .dashboard-widget:not(.is-picked):hover,
 .dashboard-grid.is-picking .widget-hole { border-color: var(--accent); }
