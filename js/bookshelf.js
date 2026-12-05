@@ -1700,7 +1700,7 @@ class VirtualBookshelf {
         }
         const asins = [...(this.selectedAsins || [])].filter(a => (curShelf.books || []).includes(a));
         if (!asins.length) { toast('この本棚にある本を選択してください'); return; }
-        if (!(await window.confirmDialog({ message: `選択した ${asins.length} 冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しますか？\n\n本自体は削除されません（子の本棚に入っている場合はそこからも外れます）。`, danger: true }))) return;
+        if (!(await window.confirmDialog({ message: `選択した ${asins.length} 冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しますか？\n\n本自体は削除されません（子の本棚に入っている場合はそこからも外れます）。`, danger: true, okLabel: '外す' }))) return;
         for (const asin of asins) {
             this.bookshelfManager.removeBookFromBookshelf(curShelf.internalId, asin);
         }
@@ -3311,7 +3311,7 @@ class VirtualBookshelf {
                 // 載るため、起動中のローディング表示より常に前面に出る (z-index実測・docs/char/boot-flow.md §2)。
                 // 確認を待つ間と初期化の間は、同期欄を「読み込み中...」のままにする。失敗の表示 (reconnect) は
                 // キャンセルした時だけ出す (確認の前に出すと、読込が終わるまで「保存できませんでした」が残る・イシュー#648)
-                const ok = await window.confirmDialog({ message: `${label} には保存データがありません。\n新規データで初期化しますか？\n（別の端末・アカウントのデータがある場合はキャンセルし、ログイン先を確認してください）` });
+                const ok = await window.confirmDialog({ message: `${label} には保存データがありません。\n新規データで初期化しますか？\n（別の端末・アカウントのデータがある場合はキャンセルし、ログイン先を確認してください）`, okLabel: '初期化する' });
                 if (!ok) {
                     this.updateSyncStatus('reconnect', `${label} (空)`);
                     // 初期化せず中断。接続済みのまま放置すると次回 save で手元の古いデータが
@@ -3457,7 +3457,7 @@ class VirtualBookshelf {
                 // イシュー#519: confirmDialog は overlay-manager のダイアログ帯 (--ov-z-dialog) に
                 // 載るため、起動中のローディング表示より常に前面に出る (z-index実測・docs/char/boot-flow.md §2)。
                 // 同期欄の失敗の表示はキャンセルした時だけ (ハブと同じ・イシュー#648)
-                const ok = await window.confirmDialog({ message: `GitHub リポジトリ ${label} は空です。\n新規データで初期化しますか？` });
+                const ok = await window.confirmDialog({ message: `GitHub リポジトリ ${label} は空です。\n新規データで初期化しますか？`, okLabel: '初期化する' });
                 if (!ok) {
                     this.updateSyncStatus('reconnect', `${label} (空)`);
                     return;
@@ -6203,7 +6203,7 @@ class VirtualBookshelf {
             confirmMsg += `\n\n子孫本棚にも含まれているため、自動カスケード削除されます:\n${names}`;
         }
 
-        if (!(await window.confirmDialog({ message: confirmMsg, danger: true }))) return;
+        if (!(await window.confirmDialog({ message: confirmMsg, danger: true, okLabel: '除外する' }))) return;
 
         // BookshelfManager 経由でカスケード削除
         this.bookshelfManager.removeBookFromBookshelf(bookshelf.internalId, asin);
@@ -6612,7 +6612,7 @@ class VirtualBookshelf {
                 const subPath = (settings.obsidianSubPath || '').replace(/^\/+|\/+$/g, '');
                 const filePath = subPath ? `${subPath}/${fullPath}` : fullPath;
                 const obsidianUrl = `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filePath)}`;
-                if (await window.confirmDialog({ message: `${created ? '詳細メモを作成しました' : '詳細メモ'}\n\n${fullPath}\n（パスをクリップボードにコピー済）\n\nObsidian vault "${vaultName}" で開きますか？` })) {
+                if (await window.confirmDialog({ message: `${created ? '詳細メモを作成しました' : '詳細メモ'}\n\n${fullPath}\n（パスをクリップボードにコピー済）\n\nObsidian vault "${vaultName}" で開きますか？`, okLabel: 'Obsidian で開く' })) {
                     window.location.href = obsidianUrl;
                 }
             } else {
@@ -7192,7 +7192,7 @@ class VirtualBookshelf {
 この操作は取り消せません。
 お気に入り、メモ、本棚からも削除されます。`;
 
-        if (!(await window.confirmDialog({ message: confirmMessage, danger: true }))) {
+        if (!(await window.confirmDialog({ message: confirmMessage, danger: true, okLabel: '削除する' }))) {
             return;
         }
 

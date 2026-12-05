@@ -5,7 +5,7 @@
 // ハブと Google のログインは外部なので、前提の区間で模擬する (helpers/gate-hub.js。ログインの応答は本物の
 // cf-worker/asayake-hub.js の handleSession と同じく、記録の無い利用者を無料・空で作る)。
 // 新しい利用者のハブは空なので、開き直した時に「保存データがありません。新規データで初期化しますか？」が出る
-// (js/bookshelf.js の initCloudSync)。利用者はここで OK を押す。書き方の決まりは tests/e2e/gate/README.md。
+// (js/bookshelf.js の initCloudSync)。利用者はここで「初期化する」を押す。書き方の決まりは tests/e2e/gate/README.md。
 import { test, expect } from '../helpers/test-base.js';
 import { bootAppForTest } from '../helpers/gate-setup.js';
 import { createHubStateForTest, resetHubStateForTest, mockHubForTest, mockHubSessionForTest, mockGoogleSignInForTest } from '../helpers/gate-hub.js';
@@ -79,10 +79,10 @@ test('@gate J1-3 J1-4 スマホ幅で、初回の案内からハブを選び、�
         await expect(page.locator('#hub-use-btn')).toBeEnabled();
     });
 
-    await test.step('操作: 「この設定で使う」をタップし (アプリは開き直す)、空のハブを新規データで始める確認で OK を押す', async () => {
+    await test.step('操作: 「この設定で使う」をタップし (アプリは開き直す)、空のハブを新規データで始める確認で「初期化する」を押す', async () => {
         await page.locator('#hub-use-btn').tap();
         await expect(page.locator('.cfm-overlay')).toContainText('Asayake ハブ には保存データがありません');
-        await page.locator('.cfm-overlay button', { hasText: 'OK' }).tap();
+        await page.locator('.cfm-overlay button', { hasText: '初期化する' }).tap();
         await waitHubReady(page);
     });
 

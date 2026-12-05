@@ -36,12 +36,12 @@ async function waitAppReady(page) {
     await expect(page.getByText('フィクスチャの本 1').first()).toBeVisible();
 }
 
-// アカウントの「アカウントを削除」から、確認のダイアログで OK を押し、アプリが再読込して起動し直すまで待つ。
+// アカウントの「アカウントを削除」から、確認のダイアログで「削除する」を押し、アプリが再読込して起動し直すまで待つ。
 // 再読込の前の画面にも書名は出ているので、先にアカウントの欄が「ログイン」に戻る (= 再読込の後の画面) のを待つ
 async function tapDeleteAccount(page) {
     await page.locator('#account-delete-btn').tap();
     await expect(page.locator('.cfm-overlay')).toContainText('アカウントを削除しますか');
-    await page.locator('.cfm-overlay button', { hasText: 'OK' }).tap();
+    await page.locator('.cfm-overlay button', { hasText: '削除する' }).tap();
     await expect(page.locator('#sidebar-account-label')).toHaveText('ログイン');
     await waitAppReady(page);
 }
@@ -64,7 +64,7 @@ test('@gate J7-3 アカウントを削除すると、接続が切れてメール
         await expect(page.locator('#account-email')).toHaveText(EMAIL);
     });
 
-    await test.step('操作: 「アカウントを削除」を押し、確認で OK を押す (アプリは再読込する)', async () => {
+    await test.step('操作: 「アカウントを削除」を押し、確認で「削除する」を押す (アプリは再読込する)', async () => {
         await tapDeleteAccount(page);
     });
 
@@ -100,7 +100,7 @@ test('@gate J7-4 アカウントを削除してから同じ Google アカウン�
         await bootAppForTest(page);
     });
 
-    await test.step('操作: 設定のアカウントで「アカウントを削除」を押し、確認で OK を押す (アプリは再読込する)', async () => {
+    await test.step('操作: 設定のアカウントで「アカウントを削除」を押し、確認で「削除する」を押す (アプリは再読込する)', async () => {
         await tapToAccountSettings(page);
         await expect(page.locator('#account-plan-badge')).toHaveText('Plus');
         await tapDeleteAccount(page);

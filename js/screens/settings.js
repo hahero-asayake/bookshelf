@@ -116,7 +116,7 @@ class _SettingsMethods {
                 // イシュー#518: confirmDialog は Promise のため、確認待ち中にセレクタを
                 // 再操作できないよう disabled にする (棚卸しの「守り方」どおり)。
                 selector.disabled = true;
-                const ok = await window.confirmDialog({ message: '保存先を「この端末のフォルダ」に切り替えますか？\nGitHub の接続情報はそのまま残ります。\nOK を押すとページを再読み込みします。' });
+                const ok = await window.confirmDialog({ message: '保存先を「この端末のフォルダ」に切り替えますか？\nGitHub の接続情報はそのまま残ります。\n切り替えると、ページを再読み込みします。', okLabel: '切り替える' });
                 selector.disabled = false;
                 if (ok) {
                     SyncConfigManager.setMethod('local');
@@ -718,7 +718,7 @@ class _SettingsMethods {
             ? 'GitHub との接続を切断しますか？\n接続情報を削除し、保存先を「この端末のフォルダ」に戻します。'
             : 'GitHub との接続を切断しますか？\n接続情報を削除します。本のデータの保存先は変わりません。';
         if ((before.publish || {}).target === 'github') message += '\n自分の GitHub リポジトリへの公開は、もう一度接続するまでできません。';
-        const ok = await window.confirmDialog({ message, danger: true });
+        const ok = await window.confirmDialog({ message, danger: true, okLabel: '切断する' });
         if (!ok) return;
         const merged = SyncConfigManager.load();
         if (merged.github) {
@@ -950,7 +950,7 @@ class _SettingsMethods {
         if (admReset) admReset.addEventListener('click', async () => {
             const email = (document.getElementById('account-admin-email') || {}).value || '';
             if (!email.trim()) { toast('対象のメールを入力してください。', { type: 'warn' }); return; }
-            if (await window.confirmDialog({ message: `${email.trim()} の Stripe 課金リンク（customer/subscription）を外して無料に戻します。\n（test→live 切替で詰まった時の復旧用。Stripe 側の課金は止めません）\nよろしいですか？` })) this._adminSetPlan('free', true);
+            if (await window.confirmDialog({ message: `${email.trim()} の Stripe 課金リンク（customer/subscription）を外して無料に戻します。\n（test→live 切替で詰まった時の復旧用。Stripe 側の課金は止めません）\nよろしいですか？`, okLabel: '無料に戻す' })) this._adminSetPlan('free', true);
         });
         // 決済・支払い管理からの戻りを処理 (起動時に1回。bfcache から復元した時も同じ入口で受ける・イシュー#604)
         this._handleBillingReturn();
@@ -1231,7 +1231,7 @@ class _SettingsMethods {
     }
 
     async _logoutAccount() {
-        if (!(await window.confirmDialog({ message: 'ログアウトしますか？\nこの端末からハブの接続情報を消します（ハブ上のデータは残ります）。\nOK を押すとページを再読み込みします。', danger: true }))) return;
+        if (!(await window.confirmDialog({ message: 'ログアウトしますか？\nこの端末からハブの接続情報を消します（ハブ上のデータは残ります）。\nログアウトすると、ページを再読み込みします。', danger: true, okLabel: 'ログアウトする' }))) return;
         this._disconnectHub();   // 切断 + 同期=hub なら local に戻す + reload
     }
 
@@ -1243,7 +1243,7 @@ class _SettingsMethods {
         // イシュー#518: confirmDialog は Promise のため、確認待ち中の連打で2回 DELETE が飛ばないよう
         // confirm の前に disabled にする (ネイティブ confirm はブロッキングのため問題化していなかった)。
         if (btn) btn.disabled = true;
-        if (!(await window.confirmDialog({ message: 'アカウントを削除しますか？\n\nハブ上の保存データと、ハブで公開したサイトがすべて削除されます。この操作は取り消せません。\n（GitHub やこの端末に保存したデータは消えません）\n\nOK を押すと削除して再読み込みします。', danger: true }))) {
+        if (!(await window.confirmDialog({ message: 'アカウントを削除しますか？\n\nハブ上の保存データと、ハブで公開したサイトがすべて削除されます。この操作は取り消せません。\n（GitHub やこの端末に保存したデータは消えません）\n\n削除すると、ページを再読み込みします。', danger: true, okLabel: '削除する' }))) {
             if (btn) btn.disabled = false;
             return;
         }
