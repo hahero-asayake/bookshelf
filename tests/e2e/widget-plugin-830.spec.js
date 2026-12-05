@@ -79,3 +79,16 @@ test('切る→別のカードを外す・並べ替える→戻すで、元の�
     await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain(ID);
     await expect.poll(() => titles(page)).toEqual(['最近追加した本', '蔵書数', '試験ウィジェット830']);
 });
+
+test('本体の10個の大きさの選択肢は前と同じ (1280)', async ({ page }) => {
+    const all = ['heading', 'counter-total', 'counter-shelves', 'counter-this-month', 'counter-unrated', 'recent-books', 'today-pick', 'bookshelf-highlights', 'reading-stats', 'pinned-memo'];
+    await boot(page, { widgets: all.map(id => ({ id, span: 12 })) });
+    await page.locator('#dashboard-edit-toggle').click();
+    await expect(page.locator('#dashboard .dashboard-widget')).toHaveCount(10);
+    const got = await page.locator('#dashboard .dashboard-widget').evaluateAll(cs => cs.map(c =>
+        [c.dataset.widgetId.split('#')[0], [...c.querySelectorAll('.widget-size-select option')].map(o => o.textContent).join(',')]));
+    expect(Object.fromEntries(got)).toEqual({
+        heading: '', 'counter-total': '小,中', 'counter-shelves': '小,中', 'counter-this-month': '小,中', 'counter-unrated': '小,中',
+        'recent-books': '中,大,全幅', 'today-pick': '小,中', 'bookshelf-highlights': '中,大,全幅', 'reading-stats': '中,大,全幅', 'pinned-memo': '中,大,全幅',
+    });
+});
