@@ -1,4 +1,77 @@
 {
   "version": 1,
-  "entries": []
+  "entries": [
+    {
+      "rule": "gmail",
+      "path": "cf-worker/suspended-page.js",
+      "digest": "7047ae21e388",
+      "reason": "公開の連絡先 (運営の問い合わせ先として意図して載せている・ハヘロ確認 2026-12-06)"
+    },
+    {
+      "rule": "gmail",
+      "path": "docs/ui-standards.md",
+      "digest": "7047ae21e388",
+      "reason": "公開の連絡先 (運営の問い合わせ先として意図して載せている・ハヘロ確認 2026-12-06)"
+    },
+    {
+      "rule": "gmail",
+      "path": "index.html",
+      "digest": "7047ae21e388",
+      "reason": "公開の連絡先 (運営の問い合わせ先として意図して載せている・ハヘロ確認 2026-12-06)"
+    },
+    {
+      "rule": "gmail",
+      "path": "js/publish-article-generator.js",
+      "digest": "7047ae21e388",
+      "reason": "公開の連絡先 (運営の問い合わせ先として意図して載せている・ハヘロ確認 2026-12-06)"
+    },
+    {
+      "rule": "gmail",
+      "path": "js/screens/settings.js",
+      "digest": "7047ae21e388",
+      "reason": "公開の連絡先 (運営の問い合わせ先として意図して載せている・ハヘロ確認 2026-12-06)"
+    },
+    {
+      "rule": "gmail",
+      "path": "legal/privacy.html",
+      "digest": "7047ae21e388",
+      "reason": "公開の連絡先 (運営の問い合わせ先として意図して載せている・ハヘロ確認 2026-12-06)"
+    },
+    {
+      "rule": "gmail",
+      "path": "legal/tokushoho.html",
+      "digest": "7047ae21e388",
+      "reason": "公開の連絡先 (運営の問い合わせ先として意図して載せている・ハヘロ確認 2026-12-06)"
+    },
+    {
+      "rule": "gmail",
+      "path": "tests/e2e/import-bookmarklet.spec.js",
+      "digest": "7047ae21e388",
+      "reason": "公開の連絡先 (運営の問い合わせ先として意図して載せている・ハヘロ確認 2026-12-06)"
+    },
+    {
+      "rule": "generic-secret-assign",
+      "path": "scripts/verify/test-probe-2.mjs",
+      "digest": "a88d9ffd0122",
+      "reason": "取込の台本を node で試す時の window の差し替えの csrfToken の見本 (作り物)"
+    },
+    {
+      "rule": "generic-secret-assign",
+      "path": "scripts/verify/test-probe.mjs",
+      "digest": "a88d9ffd0122",
+      "reason": "取込の台本を node で試す時の window の差し替えの csrfToken の見本 (作り物)"
+    },
+    {
+      "rule": "generic-secret-assign",
+      "path": "tests/e2e/helpers/gate-amazon.js",
+      "digest": "4b977028b587",
+      "reason": "模擬の Amazon の頁の csrfToken の見本 (テスト用の作り物・本物の token ではない)"
+    },
+    {
+      "rule": "generic-secret-assign",
+      "path": "tests/fixtures/amazon-mock.html",
+      "digest": "29ffa75e87f4",
+      "reason": "模擬の Amazon の頁の csrfToken の見本 (テスト用の作り物・本物の token ではない)"
+    }
+  ]
 }
