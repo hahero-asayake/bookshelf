@@ -40,7 +40,7 @@ class BookshelfDashboard {
      * ウィジェット registry。各 entry は:
      *   label: 表示名 (追加ピッカー / カードヘッダで使用)
      *   defaultSpan: 初期幅 (3/4/6/8/12)
-     *   allowedSpans: ユーザが選べる幅
+     *   allowedSizes: ユーザが選べる大きさ (SIZE_COLS のキー。プラグインは registerWidget が写す・#830)
      *   render(host, app, config): ウィジェット本体を host に描画
      */
     _buildRegistry() {
@@ -175,13 +175,58 @@ class BookshelfDashboard {
         if (!this.app.userData._storage) this.app.userData._storage = {};
         if (!this.app.userData._storage.main) this.app.userData._storage.main = {};
         if (!this.app.userData._storage.main.home) this.app.userData._storage.main.home = {};
-        this.app.userData._storage.main.home.widgets = widgets.map(w => ({
+        const home = this.app.userData._storage.main.home;
+        const rows = widgets.map(w => ({
             id: w.id,
             span: w.span,
             ...(w.spanMobile ? { spanMobile: w.spanMobile } : {}),
             ...(w.config ? { config: w.config } : {})
         }));
+        home.widgets = this._keepHiddenRows(Array.isArray(home.widgets) ? home.widgets : [], rows);
         await this.app.saveUserData();
+    }
+
+    /**
+     * イシュー#830: 今は描けない行 (registry に無く廃止 id でもない＝切っている/消したプラグインの部品) を、
+     * 保存済みの並びで直前に在った描ける行の後ろ (無ければ先頭) へ戻す。プラグインを戻すと元の位置に出る。
+     * 描ける行が1つも無い時 (全部外した) は既定の配置へ戻る今の動きを保つため何も足さない。
+     */
+    _keepHiddenRows(stored, rows) {
+        if (!stored.length || !rows.length) return rows;
+        const D = BookshelfDashboard;
+        const hidden = (w) => w && w.id && !this._registry[w.id] && !D.MIGRATE_WIDGETS[w.id];
+        if (!stored.some(hidden)) return rows;
+        // 保存済みの並びで、隠れた行ごとに直前の描ける行たち (id と、その id の何個目か) を近い順に控える
+        const seen = {};
+        let anchors = [];
+        const groups = []; // { anchors: [{id,nth}...近い順], rows: [...] }
+        for (const w of stored) {
+            if (hidden(w)) {
+                const last = groups[groups.length - 1];
+                if (last && last.anchors === anchors) last.rows.push(w);
+                else groups.push({ anchors, rows: [w] });
+            } else if (w && this._registry[w.id]) {
+                seen[w.id] = (seen[w.id] || 0) + 1;
+                anchors = [{ id: w.id, nth: seen[w.id] }, ...anchors];
+            }
+        }
+        // 新しい並びで「id の nth 個目」の位置を引く
+        const posOf = {};
+        const cnt = {};
+        rows.forEach((w, i) => { cnt[w.id] = (cnt[w.id] || 0) + 1; posOf[`${w.id}#${cnt[w.id]}`] = i; });
+        const after = new Map(); // 新しい並びの位置 (-1 = 先頭) → 戻す行
+        for (const g of groups) {
+            let at = -1;
+            for (const a of g.anchors) {
+                const p = posOf[`${a.id}#${a.nth}`];
+                if (p !== undefined) { at = p; break; }
+            }
+            if (!after.has(at)) after.set(at, []);
+            after.get(at).push(...g.rows);
+        }
+        const out = [...(after.get(-1) || [])];
+        rows.forEach((w, i) => { out.push(w); if (after.has(i)) out.push(...after.get(i)); });
+        return out;
     }
 
     /**

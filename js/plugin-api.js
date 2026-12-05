@@ -26,7 +26,7 @@
 //
 // 拡張レジストリ (forPlugin スコープ API):
 //   registerCommand({ id, title, icon, keywords, run })  ⌘K パレットにコマンド追加
-//   registerWidget({ id, label, icon, defaultSpan, allowedSpans, render })  ダッシュボードに widget 追加
+//   registerWidget({ id, label, icon, defaultSpan, allowedSizes, render })  ダッシュボードに widget 追加 (allowedSpans は互換)
 //   registerDetailSection({ id, render })  本詳細ペインにセクション追加 (render(host, book, ctx))
 //   registerArticleLayout({ id, label, description?, icon? }) / registerArticleColor({ id, label, description?, swatch? })
 //       記事エディタ「見た目」リストに項目を加算 (加算スロット・既存項目の置換/除去は不可。公開側の描画は未対応=07)
@@ -180,7 +180,7 @@ class BookshelfPluginAPI {
                 if (id) reg.widgetIds.add(id);
                 return id;
             },
-            removeWidget: (id) => { self.removeWidget(id); reg.widgetIds.delete(id); },
+            removeWidget: (id) => { self.removeWidget(id, pluginId); reg.widgetIds.delete(id); },
             registerDetailSection: (opts) => {
                 const entry = self.registerDetailSection(opts, pluginId);
                 if (entry) reg.detailSectionIds.add(entry.id);
@@ -239,7 +239,7 @@ class BookshelfPluginAPI {
             for (const id of reg.commandIds) this.removeCommand(id);
         }
         if (reg.widgetIds) {
-            for (const id of reg.widgetIds) this.removeWidget(id);
+            for (const id of reg.widgetIds) this.removeWidget(id, pluginId);
         }
         if (reg.detailSectionIds) {
             for (const id of reg.detailSectionIds) this.removeDetailSection(id);
@@ -557,9 +557,12 @@ class BookshelfPluginAPI {
     }
 
     // ===== ダッシュボード widget 登録 =====
-    // { id, label, icon?, defaultSpan?, allowedSpans?, render(host, app, config) }
+    // { id, label, icon?, defaultSpan?, allowedSizes?, allowedSpans?, render(host, app, config) }
     // dashboard._registry に live で差し込み、ホーム表示中なら再描画する。
-    registerWidget({ id, label, icon, defaultSpan, allowedSpans, render } = {}, pluginId = this._pluginId) {
+    // 大きさ (イシュー#830): allowedSizes = 'sm'|'md'|'lg'|'xl' (dashboard の SIZE_COLS のキー)。
+    // 旧い allowedSpans (列数) だけ渡された時は最寄りのキーへ写す。どちらも無ければ4つ全部。
+    // 本体の id と、別のプラグインが登録済みの id は受け付けない (同じプラグインの登録し直しは通す)。
+    registerWidget({ id, label, icon, defaultSpan, allowedSizes, allowedSpans, render } = {}, pluginId = this._pluginId) {
         if (!id || typeof render !== 'function') {
             console.warn('[pluginAPI] registerWidget: id, render(host, app, config) are required');
             return null;
@@ -569,11 +572,17 @@ class BookshelfPluginAPI {
             console.warn('[pluginAPI] registerWidget: dashboard 未初期化');
             return null;
         }
+        const prev = dash._registry[id];
+        if (prev && (!prev.plugin || prev.pluginId !== pluginId)) {
+            console.warn(`[pluginAPI] registerWidget: id "${id}" は${prev.plugin ? `プラグイン "${prev.pluginId}" が` : '本体で'}使用中のため登録しません`);
+            return null;
+        }
         // プラグイン widget であることを示すフラグ付きで登録
         dash._registry[id] = {
             label: label || id,
             icon: icon || 'puzzle',
             defaultSpan: defaultSpan || 6,
+            allowedSizes: BookshelfPluginAPI.widgetSizesFrom(allowedSizes, allowedSpans),
             allowedSpans: Array.isArray(allowedSpans) ? allowedSpans : [3, 4, 6, 8, 12],
             plugin: true,
             pluginId,
@@ -585,9 +594,23 @@ class BookshelfPluginAPI {
         this._rerenderDashboardIfHome();
         return id;
     }
-    removeWidget(id) {
+    // registerWidget の大きさの引数を allowedSizes (SIZE_COLS のキーの配列・SIZE_COLS の順) に揃える (イシュー#830)。
+    static widgetSizesFrom(allowedSizes, allowedSpans) {
+        const D = (typeof BookshelfDashboard !== 'undefined') ? BookshelfDashboard : null;
+        const order = D ? Object.keys(D.SIZE_COLS) : ['sm', 'md', 'lg', 'xl'];
+        let keys = [];
+        if (Array.isArray(allowedSizes)) keys = allowedSizes.filter(k => order.includes(k));
+        else if (Array.isArray(allowedSpans) && D) {
+            keys = allowedSpans.map(Number).filter(n => Number.isFinite(n) && n > 0).map(n => D.spanToSizeKey(n));
+        }
+        keys = order.filter(k => keys.includes(k));
+        return keys.length ? keys : order.slice();
+    }
+    // 本体の部品と、別のプラグインの部品は消さない (pluginId を渡した時はその持ち主の物だけ・イシュー#830)。
+    removeWidget(id, pluginId) {
         const dash = this._app.dashboard;
-        if (dash && dash._registry && dash._registry[id]) {
+        const cur = dash && dash._registry && dash._registry[id];
+        if (cur && cur.plugin && (pluginId === undefined || cur.pluginId === pluginId)) {
             delete dash._registry[id];
             this._rerenderDashboardIfHome();
         }
