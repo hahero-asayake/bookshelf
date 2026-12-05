@@ -144,3 +144,24 @@ test.describe('U-3(a) 検索で「本棚」と打つと本棚を全部出す', (
         await expect(page.locator('body')).toHaveClass(/app-view-bookshelf/);
     });
 });
+
+// #824 step6（ハヘロ 2026-12-06）: 「本棚一覧」という画面は無い＝コマンドの表示名は「ホームへ」だけ。別名「本棚一覧」で当たるのは残す。
+test.describe('検索のコマンド「ホームへ」', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+    test('表示名は「ホームへ」で、「本棚一覧」と打っても当たり、選ぶとホームへ戻る', async ({ page }) => {
+        await boot(page);
+        await page.evaluate(() => window.bookshelf.switchBookshelf(window.bookshelf.userData.bookshelves.find((b) => b.isSpecial).id));
+        await expect(page.locator('body')).toHaveClass(/app-view-bookshelf/);
+        await page.keyboard.press('Control+k');
+        await expect(page.locator('#cmdk-input')).toBeVisible();
+        await page.locator('#cmdk-input').fill('ホーム');
+        await expect(page.locator('#cmdk-results .cmdk-item', { hasText: 'ホームへ' })).toHaveCount(1);
+        await expect(page.locator('#cmdk-results .cmdk-item', { hasText: '本棚一覧' })).toHaveCount(0);
+        await page.locator('#cmdk-input').fill('本棚一覧');
+        const home = page.locator('#cmdk-results .cmdk-item', { hasText: 'ホームへ' });
+        await expect(home).toHaveCount(1);
+        await home.click();
+        await expect(page.locator('#command-palette')).toBeHidden();
+        await expect(page.locator('body')).not.toHaveClass(/app-view-bookshelf/);
+    });
+});

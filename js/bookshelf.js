@@ -1323,7 +1323,7 @@ class VirtualBookshelf {
         const navMain = () => { if (this.router) this._navigateFromUi('main'); else this._setBodyView('main'); };
         const isMobile = window.viewport.isNarrow(); // 境目はjs/ui/viewport.js(900px)に一本化(イシュー#505)
         const cmds = [
-            { icon: 'home',              title: 'ホーム / 本棚一覧へ',            keywords: 'home ホーム main 戻る top', run: navMain },
+            { icon: 'home',              title: 'ホームへ',                       keywords: 'home ホーム main 戻る top 本棚一覧', run: navMain }, // #824: 「本棚一覧」という画面は無い＝表示名はホームだけ(別名で当たるのは残す)
             { icon: 'image',             title: '表示形式: 表紙',                 keywords: 'view 表示 表紙 cover ひょうじ', run: () => this.setView('covers') },
             { icon: 'images',            title: '表示形式: 画像のみ',             keywords: 'view 表示 画像 表紙ウォール images がぞう', run: () => this.setView('images') },
             { icon: 'list',              title: '表示形式: リスト',               keywords: 'view 表示 リスト list', run: () => this.setView('list') },

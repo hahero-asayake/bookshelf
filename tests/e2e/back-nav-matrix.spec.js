@@ -2049,12 +2049,12 @@ test.describe('戻る: イシュー#760 設定を開いたまま左ナビで移�
         expect(errors).toEqual([]);
     });
 
-    test('X19 PC1280 設定→左ナビ「検索」→「ホーム / 本棚一覧へ」＝設定が閉じてホーム', async ({ page }, ti) => {
+    test('X19 PC1280 設定→左ナビ「検索」→「ホームへ」＝設定が閉じてホーム', async ({ page }, ti) => {
         const errors = await bootPc(page, ti);
         await page.locator('#sidebar-bookshelf-tree .tree-node').first().click({ position: { x: 70, y: 12 } });
         await settle(page, 600);
         await openSettingsPc(page);
-        await paletteGo(page, 'ホーム / 本棚一覧へ', '#sidebar-search');
+        await paletteGo(page, 'ホームへ', '#sidebar-search');
         await expectClosedAt(page, 'view-main');
         expect(errors).toEqual([]);
     });
@@ -2073,7 +2073,7 @@ test.describe('戻る: イシュー#760 設定を開いたまま左ナビで移�
         expect(errors).toEqual([]);
     });
 
-    test('X21 PC1280 公開の設定→⌘K「ホーム / 本棚一覧へ」＝公開の設定と公開の一覧が閉じてホーム', async ({ page }, ti) => {
+    test('X21 PC1280 公開の設定→⌘K「ホームへ」＝公開の設定と公開の一覧が閉じてホーム', async ({ page }, ti) => {
         const errors = await bootPc(page, ti);
         await page.click('#sidebar-publish');
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
@@ -2081,7 +2081,7 @@ test.describe('戻る: イシュー#760 設定を開いたまま左ナビで移�
         await openArtSettingsFromList(page);
         await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
         await settle(page, 500);
-        await paletteGo(page, 'ホーム / 本棚一覧へ');
+        await paletteGo(page, 'ホームへ');
         await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
         await expectClosedAt(page, 'view-main');
         expect(errors).toEqual([]);
