@@ -6,13 +6,14 @@
 
 | 部品 | 役目 |
 |---|---|
-| `scripts/pages/site-files.json` | 出す物の一覧。`mode` (`list` / `all`)・`include` (写す物)・`mustExist` (Jekyll の後に在るべき物)・`mustNotExist` (在ってはいけない物) |
+| `scripts/pages/site-files.json` | 出す物の一覧。`mode` (`list` / `all`)・`include` (写す物)・`mustExist` (Jekyll の後に在るべき物)・`mustContain` (Jekyll が作る html に入っているべき文字列)・`mustNotExist` (在ってはいけない物) |
 | `scripts/pages/build-site.mjs` | `--out <dir>` で一覧の物だけを写す (元は `git ls-files`＝追っている物だけ)。`list` の時は写し先に `_config.yml` (`include: ["_legal.css"]`) を書く。`--check <_site>` で Jekyll の後を検査する。`--list` で写す物を出す |
 | `.github/workflows/pages.yml` | push(main)・手動で流れる。checkout → build-site → `actions/jekyll-build-pages` → `--check` → `upload-pages-artifact` → deploy |
 | `tests/unit/pages-site-files.test.js` | index.html・manifest・js の相対 fetch・legal・公開ページが読む物が一覧で写るか、記録・作業用の物が写らないかを確かめる |
 
 - **Jekyll を残している理由**: 手引きの `docs/plugin-dev.html`・`docs/ios-shortcut-import.html` は木に無く、Jekyll が md から作っている (枝配信の時から同じ)。Jekyll を外すとこの2つが 404 になる。
 - **`_config.yml` を写し先だけに書く理由**: Jekyll は `_` で始まる物を外すので、枝配信では `legal/_legal.css` が 404 で legal の頁の見た目が崩れていた。repo 直下には置かない (枝配信に戻した時の振る舞いを変えないため)。
+- **`mustContain` の理由**: Jekyll (github-metadata) は Pages の設定から本番の URL を読み、手引きの中のリンク (`/bookshelf/plugins-sample/...`・canonical) を作る。token が無い等で読めないと `/pages/<owner>/<repo>/...` になり本番で 404 になる。手元の docker では token が無いのでここが赤になる (CI では GITHUB_TOKEN で読める)。
 - **deploy の番人**: build ジョブが Pages の設定の `build_type` を読み、`workflow` (Source が「GitHub Actions」) の時だけ deploy ジョブが流れる。Source が「ブランチから」の間は build と検査だけが流れて本番は替わらない。読めなかった時は `unknown` になり deploy しない。
 
 ## 2. 一覧の足し方

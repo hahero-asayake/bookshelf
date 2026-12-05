@@ -28,8 +28,13 @@
         "legal/_legal.css",
         "icons/og-image.png",
         "docs/plugin-dev.html",
-        "docs/ios-shortcut-import.html"
+        "docs/ios-shortcut-import.html",
+        "assets/css/style.css"
     ],
+    "mustContain": {
+        "docs/plugin-dev.html": "href=\"/bookshelf/plugins-sample/author-grouping/index.js\"",
+        "docs/ios-shortcut-import.html": "href=\"https://asayake.org/bookshelf/docs/ios-shortcut-import.html\""
+    },
     "mustNotExist": [
         "CLAUDE.md",
         "CLAUDE.html",

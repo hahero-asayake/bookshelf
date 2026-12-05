@@ -114,6 +114,12 @@ export function checkSite({ site, root = REPO_ROOT, cfg = loadSiteFiles() }) {
         if (cfg.mode === 'all' && hidden(p)) continue;
         if (!existsSync(join(siteDir, p))) errors.push(`mustExist が無い: ${p}`);
     }
+    // mustContain: Jekyll が作る html に本番の URL が入っているか。github-metadata が Pages の設定を読めないと
+    // (token が無い等) 手引きのリンクが /pages/<owner>/<repo>/... になり本番で 404 になるので、ここで止める (#843 step2 で実測)。
+    for (const [p, needle] of Object.entries(cfg.mustContain || {})) {
+        const f = join(siteDir, p);
+        if (!existsSync(f) || !readFileSync(f, 'utf8').includes(needle)) errors.push(`mustContain が満たされない: ${p} に ${needle}`);
+    }
     let notExistOk = 0;
     if (cfg.mode === 'list') {
         for (const p of cfg.mustNotExist) {
