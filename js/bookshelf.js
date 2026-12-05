@@ -6460,6 +6460,11 @@ class VirtualBookshelf {
                 ? await this.exporter.exportPublishPage({ onProgress })
                 : await this.exporter.export();
             console.info('公開 URL:', result.siteUrl);
+            // アイコンを読めずにアイコンなしで出した回は知らせる (イシュー#862)。［自分のページに反映］(pageOnly) は題の下の1行で知らせる (public-profile.js)。
+            // 知らせが失敗しても公開の結果は変えない
+            if (!pageOnly && result && result.avatarLoadFailed) {
+                try { toast(PUB_AVATAR_LOAD_FAILED_MSG.publish, { type: 'warn' }); } catch (_) {}
+            }
             // 公開先を記録 (target 切替時に旧公開先の残存を警告するため)
             try {
                 const c = SyncConfigManager.load();

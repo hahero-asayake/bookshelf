@@ -27,6 +27,16 @@ const PUB_PROFILE_ID_URL = {
 // 案C (#817) のリンクの行の頭の絵。js/icons.js に在る Lucide の名前だけ。無い種類は globe
 const PUB_LINK_ICON = { github: 'github' };
 
+// アイコン (avatar.json) を読めずにアイコンなしで出した時の知らせ (イシュー#862)。exporter の result.avatarLoadFailed を見て出す。
+// publish＝記事の公開・更新 (_runPublishExport の warn の toast)。reflect＝［自分のページに反映］(題の下の状態の1行・#820 の作り)。
+const PUB_AVATAR_LOAD_FAILED_MSG = {
+    publish: 'アイコンを読み込めなかったため、アイコンなしで公開しました。もう一度公開すると、アイコンが戻ります。',
+    reflect: '反映しました。アイコンは読み込めなかったため、アイコンなしで出しています。もう一度押すと戻ります。',
+};
+
+// 公開・反映の戻り値 ({ ok, result }) が「アイコンを読めずに出した」回か (イシュー#862)
+function _pubAvatarLoadFailed(r) { return !!(r && r.ok && r.result && r.result.avatarLoadFailed); }
+
 class _PublicProfileMethods {
     static flagOn() {
         try {
@@ -368,7 +378,7 @@ class _PublicProfileMethods {
                     onProgress: (stage) => this._pubReflectBarRender(STAGE[stage] || ''),
                     onDone: ({ url }) => { if (url) this._pubReflectUrl = url; }
                 });
-                this._pubReflectBarRender(r && r.ok ? '反映しました' : '');
+                this._pubReflectBarRender(r && r.ok ? (_pubAvatarLoadFailed(r) ? PUB_AVATAR_LOAD_FAILED_MSG.reflect : '反映しました') : '');
             } finally {
                 btn.disabled = false;
                 btn.textContent = label;
@@ -386,7 +396,7 @@ class _PublicProfileMethods {
             this._pubProfileRenderOpen();
             const url = (r.result && (r.result.publicUrl || r.result.siteUrl)) || '';
             if (typeof onDone === 'function') { try { onDone({ url, result: r.result }); } catch (_) {} }
-            else this._pubProfileShowSaved('反映しました。');
+            else this._pubProfileShowSaved(_pubAvatarLoadFailed(r) ? PUB_AVATAR_LOAD_FAILED_MSG.reflect : '反映しました。');
         }
         return r;
     }

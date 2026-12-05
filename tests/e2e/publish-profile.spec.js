@@ -75,7 +75,11 @@ async function prepare(page) {
         mem.set('private/bookshelves/all.json', { books: library.books.map(b => b.asin) });
         mem.set('private/notes.json', { notes });
         const adapter = window.bookshelf.storage.adapter;
-        adapter.readJSON = async (path) => (mem.has(path) ? JSON.parse(JSON.stringify(mem.get(path))) : null);
+        // イシュー#862: window.__failRead に入れた道は「読めない」(例外) にする＝保存先の読みの失敗を経路のまま起こす
+        adapter.readJSON = async (path) => {
+            if (window.__failRead && window.__failRead.has(path)) throw new Error(`読めない (模擬): ${path}`);
+            return mem.has(path) ? JSON.parse(JSON.stringify(mem.get(path))) : null;
+        };
         adapter.writeJSON = async (path, data) => { mem.set(path, JSON.parse(JSON.stringify(data))); keep(path, data); };
         adapter.deleteFile = async (path) => { mem.delete(path); keep(path, undefined); };
         window.__mem814 = mem;
@@ -469,6 +473,62 @@ test('アイコンを新しくして反映すると、送るのは index.html �
     expect(body.files.map(f => f.path).sort()).toEqual([`avatar-${v}.png`, 'index.html']);
     expect(body.deleteMissing).toBe(false);
     expect('index' in body).toBe(false);
+    expect(errors).toEqual([]);
+});
+
+// ===== イシュー#862: アイコン (avatar.json) を読めずにアイコンなしで出した時の知らせ =====
+const AVATAR_FAILED_PUBLISH = 'アイコンを読み込めなかったため、アイコンなしで公開しました。もう一度公開すると、アイコンが戻ります。';
+const AVATAR_FAILED_REFLECT = '反映しました。アイコンは読み込めなかったため、アイコンなしで出しています。もう一度押すと戻ります。';
+
+async function saveAvatarThenFailRead(page) {
+    await openSettings(page);
+    await pickAvatar(page, { name: 'a.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+    expect(await readAvatarJson(page)).not.toBeNull();
+    // 保存は済んだ。ここから先の avatar.json の読みだけを失敗させる
+    await page.evaluate(() => { window.__failRead = new Set(['private/publish/avatar.json']); });
+}
+
+test('記事の公開でアイコンを読めなかった時は warn の知らせが1本出て、アイコンなし (avatar:null) で公開は成功する (#862 ①)', async ({ page }) => {
+    test.setTimeout(150_000);
+    const { errors, hub } = await boot(page);
+    await saveAvatarThenFailRead(page);
+    await closeSettings(page);
+    const { body, indexHtml } = await publishOne(page, hub);
+    await expect(page.locator('.toast-warn', { hasText: AVATAR_FAILED_PUBLISH })).toBeVisible();
+    await expect(page.locator('.toast-warn', { hasText: AVATAR_FAILED_PUBLISH })).toHaveCount(1);
+    expect(body.profile.avatar).toBeNull();
+    expect((body.files || []).some(f => /^avatar-/.test(f.path))).toBe(false);
+    expect(indexHtml).not.toContain('<img class="pp-avatar"');
+    // 読めるに戻すと、次の公開でアイコンが戻り、知らせは出ない (前の知らせが消えるのを待ってから公開する)
+    await expect(page.locator('.toast-warn', { hasText: AVATAR_FAILED_PUBLISH })).toHaveCount(0, { timeout: 15_000 });
+    await page.evaluate(() => { window.__failRead = new Set(); });
+    await page.keyboard.press('Escape');
+    const again = await publishOne(page, hub);
+    expect(again.body.profile.avatar).toMatch(/^[0-9a-f]{8}$/);
+    await expect(page.locator('.toast-warn', { hasText: AVATAR_FAILED_PUBLISH })).toHaveCount(0);
+    expect(errors).toEqual([]);
+});
+
+test('［自分のページに反映］でアイコンを読めなかった時は題の下の1行で知らせ、toast は出さない (#862 ②)', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { errors, hub } = await boot(page);
+    await saveAvatarThenFailRead(page);
+    const before = hub.publishes.length;
+    await expect(page.locator('#pub-reflect-btn')).toBeVisible();
+    await page.click('#pub-reflect-btn');
+    await expect(page.locator('#pub-look-top #pub-reflect-state', { hasText: AVATAR_FAILED_REFLECT })).toBeVisible();
+    expect(hub.publishes.length).toBe(before + 1);
+    const body = hub.publishes[hub.publishes.length - 1];
+    expect(body.profile.avatar).toBeNull();
+    expect(body.files.map(f => f.path)).toEqual(['index.html']);
+    await expect(page.locator('.toast-warn', { hasText: 'アイコン' })).toHaveCount(0);
+    await expect(page.locator('.toast', { hasText: AVATAR_FAILED_PUBLISH })).toHaveCount(0);
+    // 読めるに戻してもう一度押すと、いつもの「反映しました」に戻る
+    await page.evaluate(() => { window.__failRead = new Set(); });
+    await page.click('#pub-reflect-btn');
+    await expect(page.locator('#pub-reflect-state')).toHaveText('反映しました');
+    expect(hub.publishes[hub.publishes.length - 1].profile.avatar).toMatch(/^[0-9a-f]{8}$/);
     expect(errors).toEqual([]);
 });
 
