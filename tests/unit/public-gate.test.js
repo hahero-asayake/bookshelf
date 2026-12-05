@@ -143,6 +143,25 @@ describe('public-gate', () => {
     expect(gate(['--range', `${newRoot}..HEAD`], BLOCK).out).toContain('新しい根=ok');
   });
 
+  it('(k) 手元のデータ・状態の置き場 (~ / $HOME の .local/share・.local/state の具体のパス) を拾い、.local/bin や他の ~ の道は拾わない', () => {
+    const base = g('rev-parse', 'HEAD');
+    const LOCAL = '.lo' + 'cal';
+    put('src/k.js', [
+      `a('~/${LOCAL}/sh` + `are/someapp/key')`,
+      `b('$HOME/${LOCAL}/st` + `ate/someapp/state.json')`,
+      `c('~/${LOCAL}/bin/tool')`,
+      `d('~/work/notes/a.txt')`,
+    ].join('\n') + '\n');
+    commit('add k');
+    const r = gate(['--range', `${base}..HEAD`], BLOCK);
+    expect(r.code).toBe(10);
+    expect(r.out).toMatch(/\[止める\] xdg-data-path src\/k\.js:1 /);
+    expect(r.out).toMatch(/\[止める\] xdg-data-path src\/k\.js:2 /);
+    expect(r.out).not.toMatch(/src\/k\.js:3 /);
+    expect(r.out).not.toMatch(/src\/k\.js:4 /);
+    expect(r.out).not.toContain('someapp');
+  });
+
   it('(j) 許可のファイルが壊れていれば設定の誤りで exit 20', () => {
     writeFileSync(join(cfg, 'public-gate.allow.json'), '{ broken');
     const r = gate(['--tree', 'HEAD']);

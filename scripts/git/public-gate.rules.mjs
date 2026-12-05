@@ -20,6 +20,8 @@ export const RULES = [
     fix: 'リポジトリの中の相対パスか、~ にする' },
   { id: 'token-location', group: '内部のパス', level: 'block', re: /(?:~|\$HOME|\/home\/[^/\s]+)\/\.[\w./-]*token\b/g,
     fix: 'token の置き場はリポジトリに書かない' },
+  { id: 'xdg-data-path', group: '内部のパス', level: 'block', re: /(?:~|\$HOME|\/home\/[^/\s]+)\/\.local\/(?:share|state)\/[\w.-]+\/[\w./-]*/g,
+    fix: '手元のデータ・状態の置き場はリポジトリに書かない' },
   { id: 'windows-user-path', group: '内部のパス', level: 'block', re: /\b[A-Za-z]:[\\/]Users[\\/]|\/mnt\/c\/Users\//g,
     fix: 'リポジトリの中の相対パスにする' },
   // 内部のホスト
