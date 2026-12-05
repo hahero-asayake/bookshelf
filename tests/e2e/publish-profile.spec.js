@@ -532,6 +532,70 @@ test('［自分のページに反映］でアイコンを読めなかった時�
     expect(errors).toEqual([]);
 });
 
+// ===== イシュー#862: 記事の頁の末尾の「この記事を書いた人」の箱 =====
+test('公開で送った記事の頁の末尾に「この記事を書いた人」の箱 (名前・自己紹介・件数)。390 と 1280 で本文の列の端に揃い・はみ出さず・行は 44px 以上 (#862 ③)', async ({ page }) => {
+    test.setTimeout(150_000);
+    const { errors, hub } = await boot(page);
+    await openSettings(page);
+    await page.fill('#pub-profile-bio', '本と記事の確かめ862。長めの自己紹介を書いて、3行で切れるかも見る。'.repeat(3));
+    await page.locator('#pub-profile-bio').blur();
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+    await pickAvatar(page, { name: 'a.png', mimeType: 'image/png', buffer: await makePng(page, 300, 300) });
+    await expect(page.locator('#pub-profile-saved')).toHaveText('保存しました。');
+    await closeSettings(page);
+    const { body } = await publishOne(page, hub);
+    const art = (body.files || []).find(f => f.path !== 'index.html' && f.path.endsWith('/index.html'));
+    expect(art).toBeTruthy();
+    expect(art.content).toContain('class="pp-author"');
+    // 記事の頁の名義は保存先の settings から作る (この模擬では題の下の書き手の行と同じ名前になるかを見る)
+    const name = (art.content.match(/<span class="pp-byline-name">([^<]*)<\/span>/) || [])[1];
+    expect(name).toBeTruthy();
+    expect(art.content).toContain(`<span class="pp-author-name">${name}</span>`);
+    expect(art.content).toContain('本と記事の確かめ862');
+    expect(art.content).toContain(`${name} の本棚（記事 1件）を見る ›`);
+    expect(art.content).not.toContain('<!--pp-author-count-->');
+    const idx = (body.files || []).find(f => f.path === 'index.html');
+    expect(idx.content).not.toContain('pp-author');
+    expect(errors).toEqual([]);
+
+    // 送った HTML を別の頁で描いて座標を見る (アイコンの ../avatar-*.png はここでは読めない＝枠の大きさで見る)
+    const view = await page.context().newPage();
+    for (const w of [390, 1280]) {
+        await view.setViewportSize({ width: w, height: 900 });
+        await view.setContent(art.content);
+        const box = view.locator('aside.pp-author');
+        await box.scrollIntoViewIfNeeded();
+        await expect(box).toBeVisible();
+        const m = await view.evaluate(() => {
+            const r = (el) => el.getBoundingClientRect();
+            const a = document.querySelector('aside.pp-author');
+            const h1 = document.querySelector('article h1');
+            const av = a.querySelector('.pp-author-av');
+            const txt = a.querySelector('.pp-author-txt');
+            const bio = a.querySelector('.pp-author-bio');
+            const lh = parseFloat(getComputedStyle(bio).lineHeight) || 12 * 1.6;
+            return {
+                box: [r(a).left, r(a).right], col: [r(h1).left, r(h1).right],
+                av: r(av), txt: r(txt), bioH: r(bio).height, lh,
+                rows: [...a.querySelectorAll('a.pp-author-row')].map(e => r(e).height),
+                scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth,
+                last: a.parentElement.lastElementChild === a && a.parentElement.tagName === 'ARTICLE'
+            };
+        });
+        expect(m.last).toBe(true);
+        expect(Math.abs(m.box[0] - m.col[0])).toBeLessThanOrEqual(1);
+        expect(Math.abs(m.box[1] - m.col[1])).toBeLessThanOrEqual(1);
+        expect(Math.round(m.av.width)).toBe(56);
+        expect(Math.abs((m.av.top + m.av.height / 2) - (m.txt.top + m.txt.height / 2))).toBeLessThanOrEqual(1);
+        expect(m.bioH).toBeLessThanOrEqual(m.lh * 3 + 1);
+        expect(m.rows).toHaveLength(2);
+        for (const h of m.rows) expect(h).toBeGreaterThanOrEqual(44);
+        expect(m.scrollW).toBeLessThanOrEqual(m.clientW);
+        if (process.env.PP862_SHOT_DIR) await box.screenshot({ path: `${process.env.PP862_SHOT_DIR}/author-box-${w}.png` });
+    }
+    await view.close();
+});
+
 test('記事が0本の人も、自分のページだけを出せる (#816 ③)', async ({ page }) => {
     test.setTimeout(120_000);
     const { errors, hub } = await boot(page);

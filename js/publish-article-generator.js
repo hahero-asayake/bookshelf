@@ -19,6 +19,8 @@
 
 // 記事の見出し階層 (§11.5): 記事 h1 はタイトルのみ。文章ブロックの見出しは h2 から、
 // 本のタイトルは h3、そこに埋め込む長文メモは h4 から始める (メモ内の相対関係は保ったまま差分シフト)。
+// 「この記事を書いた人」の箱の件数の印 (イシュー#862)。記事を組み終えてから、その回に作れた記事の数に置き換える
+const AUTHOR_BOX_COUNT_MARK = '<!--pp-author-count-->';
 const ARTICLE_HEADING_LEVEL = { textBlock: 2, bookTitle: 3, detailMemo: 4 };
 
 // イシュー#160: メインスレッドが同期占有されている間は、DOM を書き換えてもブラウザは paint できない
@@ -778,7 +780,7 @@ ${placement.show.shortMemo ? h.shortMemo(bookData) : ''}
 ${head}
 <style>${PublishArticleGenerator.colorTokensCss(theme.color)}
 ${ARTICLE_BASE_CSS}
-${PublishArticleGenerator.layoutCss(theme.layout)}${opts.bylineHtml && typeof PublicProfile !== 'undefined' ? `\n${PublicProfile.BYLINE_CSS}` : ''}</style>
+${PublishArticleGenerator.layoutCss(theme.layout)}${opts.bylineHtml && typeof PublicProfile !== 'undefined' ? `\n${PublicProfile.BYLINE_CSS}` : ''}${opts.authorBoxHtml && typeof PublicProfile !== 'undefined' ? `\n${PublicProfile.AUTHOR_BOX_CSS}` : ''}</style>
 </head>
 <body>
 <article class="article">
@@ -786,7 +788,7 @@ ${PublishArticleGenerator.layoutCss(theme.layout)}${opts.bylineHtml && typeof Pu
 ${opts.bylineHtml ? `${opts.bylineHtml}\n` : ''}${tagsHtml}
 ${adNoticeTop}
 ${body}
-</article>
+${opts.authorBoxHtml ? `${opts.authorBoxHtml}\n` : ''}</article>
 <footer class="pub-footer">
 ${affiliateStanding}
 ${pluginFooter}
@@ -1026,6 +1028,12 @@ ${ctaHtml}
             .join('');
 
         const files = [];
+        // 本棚トップ→ハブ/top (イシュー#345 A案)。自前公開(github)はハブ索引に載らないため /top へ誘導しない。
+        // 記事の頁の「この記事を書いた人」の箱の行2 (イシュー#862) も同じ URL を使うので、記事を組む前に決める。
+        let ctaHubTopUrl = '';
+        if (target === 'hub' && siteBaseUrl) {
+            try { ctaHubTopUrl = `${new URL(siteBaseUrl).origin}/top`; } catch (_) { ctaHubTopUrl = ''; }
+        }
         const built = [];
         const errors = [];
         const ogSkipped = [];   // OGP 画像を作れなかった記事 (公開は続行・画像なし)
@@ -1099,10 +1107,15 @@ ${ctaHtml}
             // 書き手の行 (イシュー#814): 公開が opts.publicProfile を渡した時だけ、題の下に名前 (と画像) → 利用者の頁 (../)。
             // opts.publicByline === false (切り替え bookshelf.flag.pubAvatar が切) なら出さない＝#808 の時と同じ出力。
             const bylineHtml = (PPa && opts.publicProfile && opts.publicByline !== false) ? PPa.bylineHtml(publisher, avatarV, PublishArticleGenerator.esc) : '';
+            // 末尾の「この記事を書いた人」の箱 (イシュー#862): 書き手の行と同じ条件＋ opts.publicAuthorBox !== false (切り替え bookshelf.flag.pubAuthorBox)。
+            // 記事の数はまだ決まらない＝印を置き、記事を組み終えてから built.length に置き換える。
+            const authorBoxHtml = (bylineHtml && opts.publicAuthorBox !== false && typeof PPa.authorBoxHtml === 'function')
+                ? PPa.authorBoxHtml({ name: publisher, avatarV, bio: PPa.normalize(opts.publicProfile).bio, hubTopUrl: ctaHubTopUrl, hubTopText: PublishArticleGenerator.CTA_TO_HUB_TOP_TEXT, count: AUTHOR_BOX_COUNT_MARK, esc: PublishArticleGenerator.esc })
+                : '';
             const articleCanonical = siteBaseUrl ? `${siteBaseUrl}/${article.publicId}/` : '';
             const articleUpdatedAt = article.updatedAt || article.lastBuiltAt || 0;
             const html = this._wrapDoc(article, publisher, body, {
-                pageHasAds, siteHasAffiliate, ogImage, bylineHtml,
+                pageHasAds, siteHasAffiliate, ogImage, bylineHtml, authorBoxHtml,
                 ogDescription,
                 canonical: articleCanonical,
                 noindex: !article.published,
@@ -1131,10 +1144,11 @@ ${ctaHtml}
             built.push({ id: article.id, slug: article.slug, publicId: article.publicId, ogHash: ogRender ? ogRender.hash : null, title: article.title, url: `${article.publicId}/`, books: bookCount, updatedAt: article.updatedAt || 0, tags: (article.tags || []).map(t => String(t).trim()).filter(Boolean), description: ogDescription || '', coverUrl: ogImage, publishedAt: article.lastBuiltAt || 0, memoReadFailed, markdownDegraded: this._markdownDegradedInBuild });
         }
 
-        // 本棚トップ→ハブ/top (イシュー#345 A案)。自前公開(github)はハブ索引に載らないため /top へ誘導しない。
-        let ctaHubTopUrl = '';
-        if (target === 'hub' && siteBaseUrl) {
-            try { ctaHubTopUrl = `${new URL(siteBaseUrl).origin}/top`; } catch (_) { ctaHubTopUrl = ''; }
+        // 記事の頁の「この記事を書いた人」の箱の件数 (イシュー#862): 印をこの回に作れた記事の数に置き換える
+        if (built.length) {
+            for (const f of files) {
+                if (!f.encoding && typeof f.content === 'string' && f.content.includes(AUTHOR_BOX_COUNT_MARK)) f.content = f.content.split(AUTHOR_BOX_COUNT_MARK).join(String(built.length));
+            }
         }
         // 本棚トップ自身の通報 (イシュー#408): 対象URLは siteBaseUrl 自身(末尾スラッシュ付き)。
         const indexReportHubUrl = reportHubUrlFor(siteBaseUrl ? `${siteBaseUrl}/` : '');

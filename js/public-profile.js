@@ -175,6 +175,43 @@ class PublicProfile {
 .pp-c0{background:#3d52ff}.pp-c1{background:#c23a3a}.pp-c2{background:#2e7d4f}.pp-c3{background:#a06800}.pp-c4{background:#7a3db8}.pp-c5{background:#2a6f8f}`;
     }
 
+    // 切り替え bookshelf.flag.pubAuthorBox (既定は入・イシュー#862)。'0' で記事の頁の末尾の「この記事を書いた人」の箱を出さない (前と同じ HTML)。
+    static authorBoxFlagOn() {
+        try {
+            const v = globalThis.localStorage && globalThis.localStorage.getItem('bookshelf.flag.pubAuthorBox');
+            if (v === '0') return false;
+        } catch (_) { /* no-op: ストレージ不可時は既定 */ }
+        return true;
+    }
+
+    // 記事の頁の末尾の「この記事を書いた人」の箱 (イシュー#862・#808 のモック m-article)。<article> の中の末尾に置く＝本文の列の幅に揃う。
+    // 名前と自己紹介 → 利用者の頁 (../)。行1「〇〇 の本棚（記事 N件）を見る」→ ../。行2 は hubTopUrl が在る時だけ (公開先がハブの時) → ハブの /top。
+    // count は数か、後で置き換える印 (生成器が記事を組み終えてから件数を入れる)。名前・自己紹介はエスケープ。href と src は固定の相対パスとハブの origin だけ。
+    static authorBoxHtml({ name, avatarV = '', bio = '', hubTopUrl = '', hubTopText = '', count = '', esc }) {
+        const n = String(name || '');
+        const b = String(bio || '').trim();
+        const bioHtml = b ? `<span class="pp-author-bio">${esc(b)}</span>` : '';
+        const hubRow = hubTopUrl && hubTopText ? `\n<a class="pp-author-row" href="${esc(hubTopUrl)}">${esc(hubTopText)} ›</a>` : '';
+        return `<aside class="pp-author" aria-label="この記事を書いた人">
+<p class="pp-author-t">この記事を書いた人</p>
+<a class="pp-author-who" href="../">${PublicProfile._avatarHtml(n, avatarV, '../', 'pp-author-av', 56, esc)}<span class="pp-author-txt"><span class="pp-author-name">${esc(n)}</span>${bioHtml}</span></a>
+<a class="pp-author-row" href="../">${esc(n)} の本棚（記事 ${count}件）を見る ›</a>${hubRow}
+</aside>`;
+    }
+
+    // 箱の CSS。色は記事の頁の変数 (--surface --txt --sub --line --acc) だけ。頭文字の色 (.pp-c*) は BYLINE_CSS に在る (箱は書き手の行と同じ条件でしか出ない)。
+    static get AUTHOR_BOX_CSS() {
+        return `.pp-author{margin:28px 0 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--txt)}
+.pp-author-t{margin:0 0 8px;font-size:12px;color:var(--sub)}
+.pp-author-who{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--txt);min-height:44px}
+.pp-author-av{flex:0 0 56px;width:56px;height:56px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:24px;color:#fff}
+.pp-author-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pp-author-name{font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.pp-author-bio{font-size:12px;color:var(--sub);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+.pp-author-row{display:flex;align-items:center;min-height:44px;font-size:14px;color:var(--acc);text-decoration:none;overflow-wrap:anywhere}
+.pp-author-who+.pp-author-row{margin-top:8px;border-top:1px solid var(--line)}`;
+    }
+
     // 頭文字と色 (アイコンの代わり)。名前から決まる＝どの頁でも同じ色。
     static initial(name) {
         const s = String(name || '').trim();

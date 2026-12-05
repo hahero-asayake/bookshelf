@@ -249,7 +249,9 @@ describe('生成器のアイコンと書き手の行 (build() の出力)', () =>
         expect(fileOf(flagOff, 'index.html').content).toBe(fileOf(off, 'index.html').content);
         expect(off.files.map(f => f.path)).toEqual(none.files.map(f => f.path));
         // 書き手の行と CSS を除けば、プロフィールなしの記事の頁と同じ (他の位置を動かしていない)
-        const strip = (h) => h.replace(/<p class="pp-byline">[\s\S]*?<\/p>\n/, '').replace(/\n\.pp-byline\{[\s\S]*?\.pp-c5\{background:#2a6f8f\}/, '');
+        // 末尾の「この記事を書いた人」の箱 (#862) と CSS も除く
+        const strip = (h) => h.replace(/<p class="pp-byline">[\s\S]*?<\/p>\n/, '').replace(/\n\.pp-byline\{[\s\S]*?\.pp-c5\{background:#2a6f8f\}/, '')
+            .replace(/<aside class="pp-author"[\s\S]*?<\/aside>\n/, '').replace(/\n\.pp-author\{[\s\S]*?border-top:1px solid var\(--line\)\}/, '');
         expect(strip(articleHtml(off))).toBe(articleHtml(none));
         const withAv = await buildWith({ publicProfile: { bio: 'x' }, publicAvatar: AV });
         expect(strip(articleHtml(withAv))).toBe(articleHtml(none));
@@ -308,5 +310,69 @@ describe('保存の口 (PublishArticleStore の avatar.json)', () => {
         await new PublishArticleStore(st).deleteAvatar();
         expect(st.log).toEqual([['queue'], ['delete', 'private/publish/avatar.json']]);
         expect(st.files.size).toBe(0);
+    });
+});
+
+// ===== 記事の頁の末尾の「この記事を書いた人」の箱 (イシュー#862・#808 のモック m-article) =====
+const authorBox = (html) => (html.match(/<aside class="pp-author"[\s\S]*?<\/aside>/) || [''])[0];
+
+describe('記事の頁の「この記事を書いた人」の箱 (build() の出力)', () => {
+    it('本文の後・</article> の前に箱。画像・名前・自己紹介 → ../、行1は件数つき → ../、行2はハブの /top', async () => {
+        const html = articleHtml(await buildWith({ publicProfile: { bio: '本が好き' }, publicAvatar: AV }));
+        const box = authorBox(html);
+        expect(box).toBe(`<aside class="pp-author" aria-label="この記事を書いた人">
+<p class="pp-author-t">この記事を書いた人</p>
+<a class="pp-author-who" href="../"><img class="pp-author-av" src="../avatar-${V}.png" width="56" height="56" alt=""><span class="pp-author-txt"><span class="pp-author-name">アリス</span><span class="pp-author-bio">本が好き</span></span></a>
+<a class="pp-author-row" href="../">アリス の本棚（記事 1件）を見る ›</a>
+<a class="pp-author-row" href="https://bookshelf.asayake.org/top">ハブで他のユーザーの記事も見る ›</a>
+</aside>`);
+        expect(html.indexOf(box) + box.length + 1).toBe(html.indexOf('</article>'));
+        expect(html).toContain('.pp-author{');
+        expect(html).not.toContain('<!--pp-author-count-->');
+    });
+
+    it('画像が無ければ頭文字と色。自己紹介が空なら自己紹介の行を出さない', async () => {
+        const box = authorBox(articleHtml(await buildWith({ publicProfile: { bio: '' } })));
+        expect(box).toMatch(/<a class="pp-author-who" href="\.\.\/"><span class="pp-author-av pp-c\d" aria-hidden="true">ア<\/span><span class="pp-author-txt"><span class="pp-author-name">アリス<\/span><\/span><\/a>/);
+        expect(box).not.toContain('pp-author-bio');
+    });
+
+    it('XSS: 名前と自己紹介に <script> を入れてもタグにならず、href と src は固定の相対パスとハブの origin だけ', async () => {
+        const html = articleHtml(await buildWith({ publicProfile: { bio: XSS[0] + XSS[1] }, publicAvatar: AV }, { publicDisplayName: XSS[0] + XSS[1] }));
+        const box = authorBox(html);
+        expect(box).toContain('&lt;script&gt;');
+        expect(box).not.toContain('<script>');
+        expect(box).not.toContain('<img src=x');
+        expect(hrefsIn(box)).toEqual(['../', '../', 'https://bookshelf.asayake.org/top']);
+        expect([...box.matchAll(/src="([^"]*)"/g)].map(m => m[1])).toEqual([`../avatar-${V}.png`]);
+    });
+
+    it('自前公開 (GitHub) では行2 (ハブへの道) を出さない', async () => {
+        const box = authorBox(articleHtml(await buildWith({ target: 'github', siteBaseUrl: 'https://alice.github.io/shelf', publicProfile: { bio: '' } })));
+        expect(box).toContain('アリス の本棚（記事 1件）を見る ›');
+        expect(box).not.toContain('ハブで');
+        expect(hrefsIn(box)).toEqual(['../', '../']);
+    });
+
+    it('記事2本なら、どちらの頁も「記事 2件」', async () => {
+        const gen = new PublishArticleGenerator(makeApp(state()));
+        const second = { ...article, id: 'a2', slug: 's2', publicId: 'ZyXwVuTsRq', title: '記事2' };
+        const r = await gen.build([article, second], { target: 'hub', siteBaseUrl: 'https://bookshelf.asayake.org/alice', siteId: 'sa', publicProfile: { bio: '' } });
+        for (const p of ['AbCdEfGhIj/index.html', 'ZyXwVuTsRq/index.html']) expect(authorBox(fileOf(r, p).content)).toContain('アリス の本棚（記事 2件）を見る ›');
+    });
+
+    it('切り替えが切 (publicAuthorBox:false) なら箱も CSS も無く、書き手の行だけの #814 の時と同じ HTML', async () => {
+        const off = articleHtml(await buildWith({ publicProfile: { bio: 'x' }, publicAvatar: AV, publicAuthorBox: false }));
+        expect(off).not.toContain('pp-author');
+        const on = articleHtml(await buildWith({ publicProfile: { bio: 'x' }, publicAvatar: AV }));
+        const stripBox = (h) => h.replace(/<aside class="pp-author"[\s\S]*?<\/aside>\n/, '').replace(/\n\.pp-author\{[\s\S]*?border-top:1px solid var\(--line\)\}/, '');
+        expect(stripBox(on)).toBe(off);
+        // 書き手の行が切 (publicByline:false) なら箱も出ない
+        expect(articleHtml(await buildWith({ publicProfile: { bio: 'x' }, publicByline: false }))).not.toContain('pp-author');
+    });
+
+    it('利用者の頁 (index.html) には箱を出さない', async () => {
+        const r = await buildWith({ publicProfile: { bio: 'x' }, publicAvatar: AV });
+        expect(fileOf(r, 'index.html').content).not.toContain('pp-author');
     });
 });

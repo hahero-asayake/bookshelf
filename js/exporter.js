@@ -118,6 +118,7 @@ class BookshelfExporter {
         const pubProfile = (typeof this.app._pubProfileForPublish === 'function') ? this.app._pubProfileForPublish() : null;
         // アイコン (イシュー#814): 切り替え bookshelf.flag.pubAvatar (既定は入・pubProfile が切なら出さない) の時だけ avatar.json を読む。
         // 切の時は記事の頁の書き手の行も出さない (publicByline:false)＝#808 の時と同じ出力。
+        // 記事の頁の末尾の「この記事を書いた人」の箱 (イシュー#862) は切り替え bookshelf.flag.pubAuthorBox が切の時 publicAuthorBox:false (箱なし＝前と同じ HTML)。
         // 無い→アイコンなし。読めない (失敗) →アイコンなしで公開を続け、result.avatarLoadFailed で公開の後に知らせる (配色と同じ扱い)。
         const avatarOn = !!pubProfile && typeof PublicProfile !== 'undefined' && PublicProfile.avatarFlagOn();
         let publicAvatar = null;
@@ -128,7 +129,7 @@ class BookshelfExporter {
         }
         progress('build');
         // pageOnly (イシュー#816): 出すのは index.html だけ＝og.png は描かない (index.html は og を使わない・generator の top)
-        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: !pageOnly, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}), ...(publicAvatar ? { publicAvatar } : {}), ...(pubProfile && !avatarOn ? { publicByline: false } : {}) });
+        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: !pageOnly, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}), ...(publicAvatar ? { publicAvatar } : {}), ...(pubProfile && !avatarOn ? { publicByline: false } : {}), ...(pubProfile && avatarOn && typeof PublicProfile.authorBoxFlagOn === 'function' && !PublicProfile.authorBoxFlagOn() ? { publicAuthorBox: false } : {}) });
         result._publishedCount = articles.length;
         if (pubProfile) result.hubProfile = avatarOn ? { ...pubProfile.profile, avatar: publicAvatar ? publicAvatar.v : null } : pubProfile.profile;
         if (articles.length > 0 && result.articles.length === 0) {

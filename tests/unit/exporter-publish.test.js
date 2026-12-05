@@ -379,11 +379,12 @@ describe('プラグイン公開スナップショット収集 (_collectPluginPub
 describe('公開プロフィールのアイコン (イシュー#814・exporter → build → publishSite)', () => {
     const V = '3fa9c1d2';
     // normalizeAvatar の中身は tests/unit/public-profile.test.js で見る。ここは呼び手の流れだけ (検査は通す形の模擬)
-    let flag;
+    let flag, boxFlag;
     beforeEach(() => {
-        flag = null;
+        flag = null; boxFlag = null;
         globalThis.PublicProfile = {
             avatarFlagOn: () => flag !== '0',
+            authorBoxFlagOn: () => boxFlag !== '0',
             normalizeAvatar: (a) => (a && a.v === V ? { v: a.v, png: a.png } : null)
         };
         mockConfig.publish = { target: 'hub' };
@@ -415,6 +416,15 @@ describe('公開プロフィールのアイコン (イシュー#814・exporter �
             expect('publicAvatar' in buildOpts).toBe(false);
             expect(hubCaptured.profile).toEqual({ displayName: 'アリス', avatar: null });
         }
+    });
+
+    it('切り替え pubAuthorBox が切なら build に publicAuthorBox:false を渡す。入 (既定) なら渡さない (#862)', async () => {
+        const on = await run({ loadAvatar: async () => null });
+        expect('publicAuthorBox' in on.buildOpts).toBe(false);
+        boxFlag = '0';
+        const off = await run({ loadAvatar: async () => null });
+        expect(off.buildOpts.publicAuthorBox).toBe(false);
+        expect('publicByline' in off.buildOpts).toBe(false);
     });
 
     it('読めない (失敗) 時はアイコンなしで公開を続け、avatarLoadFailed で知らせる', async () => {
