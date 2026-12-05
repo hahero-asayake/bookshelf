@@ -337,5 +337,45 @@ for (const kind of ['github', 'hub']) {
         expect(b.saved()).toContain('消された後に直した');
         await expect(page.locator('#art-merge-notice')).toBeVisible({ timeout: 5000 });
         await expect(page.locator('#art-merge-notice')).toContainText('別の端末で削除されていました');
+        await expect(page.locator('#art-merge-open-orig')).toBeHidden();
+        // ［削除する］は今の削除の道 (確認の箱つき) を通り、記事の一覧へ戻る
+        await page.locator('#art-merge-delete').click();
+        await expect(page.locator('.cfm-title')).toHaveText('記事を削除');
+        await page.locator('.cfm-ok').click();
+        await expect(page.locator('#art-list-view')).toBeVisible({ timeout: 15000 });
+        await expect.poll(() => b.savedArticle('art1'), { timeout: 15000 }).toBe(null);
+        await expect(page.locator('#art-merge-notice')).toBeHidden();
+    });
+
+    // 開いている記事が、保存先の読み直しで手元から消えた時 (別の端末で削除された)。
+    // 手元から消える読み直しを模擬で起こせるのはハブ (GitHub の模擬では、読み直しで手元の記事が消えない)
+    if (kind !== 'hub') continue;
+    test(`${label}: 開いている記事が読み直しで消えた後に直して保存すると、同じ記事を未公開で作り直して知らせる`, async ({ page }) => {
+        test.setTimeout(90_000);
+        const b = await boot(page, kind);
+        await openArticle(page, 'art1');
+        b.otherDeviceRemoves('art1');
+        await page.evaluate(() => window.bookshelf.publishArticleStore.load());
+        expect(await page.evaluate(() => !!window.bookshelf.publishArticleStore.get('art1'))).toBe(false);
+        await editTextAndSave(page, '一段落目（読み直しの後に直した）\n\n二段落目\n\n三段落目');
+        await expect.poll(() => (b.savedArticle('art1') || {}).id || null, { timeout: 15000 }).toBe('art1');
+        expect((b.savedArticle('art1') || {}).published || false).toBe(false);
+        expect(b.saved()).toContain('読み直しの後に直した');
+        await expect(page.locator('#art-merge-notice')).toContainText('別の端末で削除されていました');
+        await expect(page.locator('#art-save-status')).not.toContainText('接続を確認');
+    });
+
+    test(`${label}: 開いている記事が読み直しで消え、この端末に直しが無ければ、知らせて記事の一覧へ戻る`, async ({ page }) => {
+        test.setTimeout(90_000);
+        const b = await boot(page, kind);
+        await openArticle(page, 'art1');
+        b.otherDeviceRemoves('art1');
+        await page.evaluate(() => window.bookshelf.publishArticleStore.load());
+        await flushArtSave(page);
+        await expect(page.locator('#art-list-view')).toBeVisible({ timeout: 15000 });
+        await expect(page.locator('.toast', { hasText: 'この記事は別の端末で削除されました' })).toBeVisible();
+        expect(await page.evaluate(() => localStorage.getItem('bookshelf_art_draft_art1'))).toBe(null);
+        await page.waitForTimeout(1000);
+        expect(b.savedArticle('art1')).toBe(null);
     });
 }

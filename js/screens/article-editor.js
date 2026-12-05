@@ -409,6 +409,17 @@ class _ArticleEditorMethods {
         });
         // イシュー#778: ぶつかった時の知らせ (閉じるまで消えない)
         on('art-merge-close', 'click', () => this._artMergeHideNotice());
+        // 別の端末で削除されていた記事を残した時の［削除する］＝今の削除の道 (確認の箱つき)
+        on('art-merge-delete', 'click', async () => {
+            const el = document.getElementById('art-merge-notice');
+            const id = el && el.dataset.origId;
+            if (!id) return;
+            await this._artFlushSave();
+            const did = await this._artDelete(id);
+            if (!did) return;
+            this._artMergeHideNotice();
+            if (this._artEditingId === id) this._artShowList({ skipSave: true });
+        });
         on('art-merge-open-orig', 'click', () => {
             const el = document.getElementById('art-merge-notice');
             const orig = el && el.dataset.origId;
@@ -4454,6 +4465,16 @@ class _ArticleEditorMethods {
             const body = '別の端末でも、同じ段落が直されていました。この端末の文は別の記事として残しています。内容を確かめてから、もう一度公開してください。';
             return { head, body, long: `${head}。${body}` };
         }
+        // 別の端末で削除された記事を、この端末で直していたので残した (ハヘロ決裁 2026-12-06・案A)
+        if (kind === 'deletedKept') {
+            const head = '別の端末で削除されていました';
+            const body = 'この記事は別の端末で削除されていました。この端末で直していたため、残しています。';
+            return { head, body, long: `${head}。この端末で直していたため、${title ? `「${title}」を` : ''}残しています。` };
+        }
+        // 別の端末で削除された記事を開いていて、この端末に直しが無かった (記事の一覧へ戻る)
+        if (kind === 'deletedGone') {
+            return { head: '', body: '', long: 'この記事は別の端末で削除されました。' };
+        }
         return { head: '', body: '', long: '別の端末の直しも取り込みました' };
     }
 
@@ -4561,8 +4582,23 @@ class _ArticleEditorMethods {
             if (id && info.changedIds.includes(id)) this._artResyncFromStore();
             toast(this._artMergeText('auto').long);
         }
+        // 別の端末で削除された記事を、この端末で直していたので残した (合わせの決まり)。開いている記事なら箱、そうでなければ toast
+        for (const n of (info.notes || [])) {
+            if (!n || n.kind !== 'keptLocalEdit' || !n.articleId) continue;
+            this._artShowDeletedKept(n.articleId);
+        }
         const lv = document.getElementById('art-list-view');
         if (lv && !lv.hidden) this._artRenderList();
+    }
+
+    // 別の端末で削除された記事を残した知らせ (［削除する］［閉じる］)。開いていない記事は toast だけ
+    _artShowDeletedKept(articleId) {
+        const a = this.publishArticleStore.get(articleId);
+        if (this._artEditingId === articleId && this._artEditorVisible()) {
+            this._artMergeShowNotice(this._artMergeText('deletedKept'), articleId, { mode: 'deleted' });
+        } else {
+            toast(this._artMergeText('deletedKept', { title: a ? a.title : '' }).long, { type: 'warning' });
+        }
     }
 
     // 公開の途中の印を立てる/下ろす。下ろす時に、その間にできた別の版の id (無ければ null) を返す
@@ -4597,18 +4633,22 @@ class _ArticleEditorMethods {
     }
 
     // イシュー#778: 上部バーの下の知らせ (閉じるまで消えない・［元の記事を開く］［閉じる］)
-    _artMergeShowNotice(text, origId) {
+    //   mode 'deleted' (別の端末で削除されていた記事を残した) の時は［削除する］［閉じる］
+    _artMergeShowNotice(text, origId, { mode = 'copy' } = {}) {
         const el = document.getElementById('art-merge-notice');
         if (!el) return;
         el.querySelector('.art-merge-notice-head').textContent = text.head;
         el.querySelector('.art-merge-notice-body').textContent = text.body;
         el.dataset.origId = origId;
+        el.dataset.mode = mode;
+        const open = document.getElementById('art-merge-open-orig'); if (open) open.hidden = mode === 'deleted';
+        const del = document.getElementById('art-merge-delete'); if (del) del.hidden = mode !== 'deleted';
         el.hidden = false;
     }
 
     _artMergeHideNotice() {
         const el = document.getElementById('art-merge-notice');
-        if (el) { el.hidden = true; delete el.dataset.origId; }
+        if (el) { el.hidden = true; delete el.dataset.origId; delete el.dataset.mode; }
     }
 
     // イシュー#776: 記事エディタ (上部バー) が今見えているか
@@ -4945,6 +4985,11 @@ class _ArticleEditorMethods {
             adTag: draft.adTag || null
         };
         try {
+            // 確定済みの記事なのに手元から消えた (別の端末で削除され、読み直しで消えた)。「接続を確認」の誤った文を出さない
+            if (editingId && !pendingId && !this.publishArticleStore.get(editingId)) {
+                await this._artFlushSaveDeleted(draft, editingId, patch);
+                return;
+            }
             if (editingId && !pendingId) {
                 const store = this.publishArticleStore;
                 if (typeof store.applyEdit === 'function' && PublishArticleStore._mergeOn()) {
@@ -4980,6 +5025,35 @@ class _ArticleEditorMethods {
             );
             console.error('記事のメモリ反映に失敗:', e);
         }
+    }
+
+    // _artFlushSave の中で、開いている記事が手元から消えていた時。直しが有れば同じ id・未公開で作り直して残し
+    // (合わせの決まり「消した端末と直した端末がぶつかったら直した方を残す」と同じ)、無ければ知らせて一覧へ戻る
+    async _artFlushSaveDeleted(draft, id, patch) {
+        const M = globalThis.PublishArticleMerge;
+        // 開いた時に画面が埋める項目 (元の本棚) は、base に無ければ直しに数えない
+        const mine = this._artEditFields(draft);
+        const base = this._artDraftBase || null;
+        if (base && base.sourceShelfId === undefined) delete mine.sourceShelfId;
+        const edited = !(M && base && M.same(mine, base));
+        if (edited) {
+            const created = await this.publishArticleStore.create(patch, { persist: false, id });
+            draft.slug = created.slug;
+            draft.published = false;
+            if (this._artDraft === draft) {
+                this._artDraftBase = this._artEditFields(created);
+                const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = true;
+                this._artRefreshPublishBadge();
+                this._artSaveDraftToLocalStorage();
+            }
+            this._artNewUnsentIds().add(id);
+            this._artShowDeletedKept(id);
+            this._artScheduleRemoteFlush();
+            return;
+        }
+        this._artForgetDeleted([id]);
+        toast(this._artMergeText('deletedGone').long, { type: 'warning' });
+        if (this._artDraft === draft) this._artShowList({ skipSave: true });
     }
 
     _artScheduleRemoteFlush() {
@@ -5577,6 +5651,12 @@ class _ArticleEditorMethods {
             } catch (e) {
                 toast('削除できませんでした。保存先への接続を確認してください。', { type: 'error' });
                 console.error('記事の削除に失敗:', e);
+                return false;
+            }
+            // 送る時の合わせで、別の端末が直していた記事が保存先から戻って来た＝消さずに残した (まとめての削除と同じ知らせ)
+            if (this.publishArticleStore.get(id)) {
+                toast(`「${a ? a.title : ''}」は別の端末で変更されていたため残しました。`, { type: 'warn' });
+                this._artRenderList();
                 return false;
             }
             // イシュー#599・#785: 削除した記事の下書き・新規の印・一覧の絵の控えと URL を消す (まとめての削除と同じ後始末)
