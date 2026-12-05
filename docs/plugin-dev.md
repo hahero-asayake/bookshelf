@@ -317,10 +317,10 @@ if (api.bookMemoTemplateApi === 2) {
 
 ### ホームのウィジェット
 
-`registerWidget` でホームにカードを足せます。今のアプリで効く引数は `id`・`label`・`icon`・`render(host, app, config)` です。カードの大きさは今は選べません。
+`registerWidget` でホームにカードを足せます。引数は `id`・`label`・`icon`・`render(host, app, config)` と、大きさの `defaultSpan`（置いた時の幅・既定 6）・`allowedSizes`（選べる大きさ。`'sm'`・`'md'`・`'lg'`・`'xl'` の配列・書かなければ4つ全部）です。アプリにもとから在るウィジェットや、他のプラグインが使っている id では登録されず `null` が返ります。
 
 ```js
-api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star', render(host) {
+api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star', allowedSizes: ['sm', 'md'], render(host) {
     const notes = api.getNotes();
     host.textContent = `${api.getBooks().filter((b) => !notes[b.asin]?.rating).length} 冊が未評価です`;
 } });
@@ -402,7 +402,7 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 | `removeCSS(id)` | 足した CSS を外す。 |
 | `registerDetailSection({ id, render })` | 本の詳細の末尾に節を足す。 |
 | `removeDetailSection(id)` | 節を外す。 |
-| `registerWidget({ id, label, icon?, render })` | ホームにウィジェットを足す。 |
+| `registerWidget({ id, label, icon?, defaultSpan?, allowedSizes?, render })` | ホームにウィジェットを足す。 |
 | `removeWidget(id)` | ウィジェットを外す。 |
 | `registerBookFilter(fn)` | 蔵書の一覧を絞り込む関数を足す。 |
 | `registerActiveFilter({ isActive, reset? })` | 「いま絞り込み中か」をアプリに伝える。 |
@@ -419,7 +419,7 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 - `addUIButton`: `id`・`label`・`onClick` が要ります。`label` は画面に出ず、`title` が押す前の説明に出ます。`iconName` を書かなければ manifest の `icon` です。同じ id のボタンが在ると、新しく作らずそれを返します。
 - `injectCSS`: プラグインが自分で作った要素にだけ当ててください。無効にすると自動で外れます。
 - `registerDetailSection`: `render(host, book, ctx)`、`ctx = { app, asin, bookshelf }`（`bookshelf` は開いた本棚・ホーム・検索から開くと null）。`host` を空のままにすると節の枠ごと出ません。同じ id は `null`。
-- `registerWidget`: `render(host, app, config)`。ホームがまだ無い時は `null` を返します。カードの大きさは今は選べません。
+- `registerWidget`: `render(host, app, config)`。ホームがまだ無い時と、id が使われている時は `null` を返します。`allowedSizes` は `'sm'`（3列）・`'md'`（6列）・`'lg'`（9列）・`'xl'`（12列）から選びます（古い `allowedSpans` の列数の配列も受け付け、近い大きさに読み替えます）。プラグインを無効にしている間も、ホームに置いた位置は残ります。
 - `registerBookFilter`: `fn(books) => books` を絞り込みの最後に順に当てます。配列以外を返す・例外を投げると、その関数は無視されます。1つずつ外す口は無く、無効にした時にまとめて外れます。
 - `registerActiveFilter`: 絞り込みで0件になった時の文言と「絞り込みを解除」が正しく出ます。`reset()` は状態を戻すだけにし、描き直さず、何度呼ばれても同じ結果にします。
 - `registerExportTransform`: `fn(state) => state` を順に当てます。効くのは設定からのバックアップの書き出しだけで、公開ページには効きません。
@@ -484,6 +484,7 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 | [`highlights-builtin`](../plugins-sample/highlights-builtin/index.js) | `registerDetailSection` で、データの無い本では節を出さない書き方 |
 | [`series-grouping`](../plugins-sample/series-grouping/index.js) | `registerBookFilter` と `registerActiveFilter`（絞り込み） |
 | [`memo-templates`](../plugins-sample/memo-templates/index.js) | `registerBookMemoTemplate` と `registerSettings`（テンプレートと管理の画面） |
+| [`widget-pack`](../plugins-sample/widget-pack/index.js) | `registerWidget`（ホームのウィジェット・大きさごとに出す件数を変える）と、`registerBookFilter`・`registerActiveFilter` で「すべて見る」を開く書き方 |
 
 標準プラグインの更新は、アプリが配布中の物と保存先の物の中身を比べて「更新あり」を出します（自分で作ったプラグインには、この知らせはありません）。
 
