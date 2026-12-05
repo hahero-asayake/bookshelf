@@ -48,8 +48,8 @@ describe('readPluginFile: 無い→null／読めない・未接続→例外', ()
     it('未接続 → 例外 (writePluginFile と同じ文)・保存先は読まない', async () => {
         const adapter = makeAdapter({ 'plugins/p1/data/a.json': 'x' });
         const api = new BookshelfPluginAPI(makeApp({ ready: false, adapter })).forPlugin('p1');
-        await expect(api.readPluginFile('a.json')).rejects.toThrow('同期先が未接続です');
-        await expect(api.writePluginFile('a.json', 'y')).rejects.toThrow('同期先が未接続です');
+        await expect(api.readPluginFile('a.json')).rejects.toThrow('保存先が未接続です');
+        await expect(api.writePluginFile('a.json', 'y')).rejects.toThrow('保存先が未接続です');
         expect(adapter.reads).toEqual([]);
     });
     it('.. を含む相対パスは例外のまま', async () => {

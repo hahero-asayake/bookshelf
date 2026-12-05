@@ -116,7 +116,7 @@ async function boot(page) {
                         const raw = ta.value;
                         if (raw.trim()) next[asin] = raw; else delete next[asin];
                         const ok = await saveShelf(shelf.id, next);
-                        status.textContent = ok ? '保存しました' : '保存に失敗 (同期先が未接続)';
+                        status.textContent = ok ? '保存しました' : '保存に失敗 (保存先が未接続)';
                         if (ok) setTimeout(() => { if (status.textContent === '保存しました') status.textContent = ''; }, 1500);
                     }, 400));
                 });

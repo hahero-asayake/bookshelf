@@ -6587,14 +6587,14 @@ class VirtualBookshelf {
         }
 
         const fullPath = this.storage.bookMemoFullPath(asin, book.title); // private/books/...
-        const folderName = (this.obsidianDirHandle && this.obsidianDirHandle.name) || '(同期先)';
+        const folderName = (this.obsidianDirHandle && this.obsidianDirHandle.name) || '(この端末のフォルダ)';
         try { await navigator.clipboard.writeText(fullPath); } catch (_) {}
 
         if (openWith === 'obsidian') {
             // vault 名未設定なら初回プロンプト
             if (typeof settings.obsidianVaultName === 'undefined') {
                 const vaultInput = prompt(
-                    'Obsidian で開くために vault 名を設定します\n\n同期フォルダが vault 自体: vault 名を入力\n同期フォルダが vault のサブフォルダ: vault 名を入力 (後でサブパスも聞きます)',
+                    'Obsidian で開くために vault 名を設定します\n\nこの端末のフォルダが vault 自体: vault 名を入力\nこの端末のフォルダが vault のサブフォルダ: vault 名を入力 (後でサブパスも聞きます)',
                     folderName
                 );
                 if (vaultInput && vaultInput.trim()) {
@@ -6619,7 +6619,7 @@ class VirtualBookshelf {
                 toast(`${folderName}/${fullPath}\n（パスをクリップボードにコピー済）\n\nvault 名が未設定です。設定 → 長文メモから「アプリ内エディタ」に切り替えるか、再度この操作で設定してください。`);
             }
         } else if (openWith === 'system') {
-            toast(`同期フォルダの ${fullPath} を OS のエクスプローラ等で開いてください。\n（パスはクリップボードにコピー済み）`);
+            toast(`この端末のフォルダの ${fullPath} を OS のエクスプローラ等で開いてください。\n（パスはクリップボードにコピー済み）`);
         }
 
         // PC v2: 右ペインで表示中なら編集モードで開き直す (modal の互換用に旧 #book-modal もチェック)。

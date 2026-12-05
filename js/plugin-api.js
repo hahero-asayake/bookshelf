@@ -869,7 +869,7 @@ class BookshelfPluginAPI {
     async writePluginFile(pluginId, relPath, text) {
         if (!pluginId || !relPath) throw new Error('pluginId と relPath が必要です');
         if (relPath.includes('..')) throw new Error('相対パスに .. は不可');
-        if (!this._isStorageReady()) throw new Error('同期先が未接続です');
+        if (!this._isStorageReady()) throw new Error('保存先が未接続です');
         const path = `plugins/${pluginId}/data/${relPath}`;
         await this._app.storage.syncBatch(
             [{ op: 'put', path, data: String(text == null ? '' : text), kind: 'text' }],
@@ -882,7 +882,7 @@ class BookshelfPluginAPI {
         if (relPath.includes('..')) throw new Error('相対パスに .. は不可');
         // 契約 (イシュー#809・ADR): ファイルが無い→null／読めない (通信・権限)・未接続→例外。
         // null を「無い」と信じて書き戻すプラグインが、読めなかった時に既存データを消さないため。
-        if (!this._isStorageReady()) throw new Error('同期先が未接続です');
+        if (!this._isStorageReady()) throw new Error('保存先が未接続です');
         return await this._app.storage.readText(`plugins/${pluginId}/data/${relPath}`);
     }
 }

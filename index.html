@@ -658,7 +658,7 @@
                                     <input type="url" id="plugin-repo-url" placeholder="https://github.com/owner/repo" />
                                     <button id="install-plugin-btn" class="btn btn-primary btn-small"><span class="h-icon" data-icon="download" data-icon-size="14"></span>インストール</button>
                                 </div>
-                                <small class="plugin-install-hint">プラグインのファイル（manifest.json と index.js）が置かれた GitHub の場所を貼り付けます。例: <code>https://github.com/owner/repo/tree/main/plugins/foo</code><br>プラグインは外部のコードとして実行されます。信頼できる配布元のものだけを導入してください。</small>
+                                <small class="plugin-install-hint">プラグインのファイル（manifest.json と index.js）が置かれた GitHub の場所を貼り付けます。例: <code>https://github.com/owner/repo/tree/main/plugins/foo</code><br>プラグインは外部のコードとして実行されます。信頼できる配布元のものだけをインストールしてください。</small>
                             </div>
 
                             <h4 class="settings-subsection-title">手動でインストール</h4>
@@ -682,10 +682,10 @@
                             <label for="book-memo-open-with">「長文メモを書く」で開くエディタ:</label>
                             <select id="book-memo-open-with">
                                 <option value="app-editor">アプリ内エディタ（おすすめ）</option>
-                                <option value="obsidian">Obsidian で開く（この端末保存のときだけ）</option>
-                                <option value="system">保存フォルダで自分で開く（この端末保存のときだけ）</option>
+                                <option value="obsidian">Obsidian で開く</option>
+                                <option value="system">この端末のフォルダで自分で開く</option>
                             </select>
-                            <p class="memo-config-hint">GitHub 保存時はアプリ内エディタのみ対応（外部連携不可）。</p>
+                            <p class="memo-config-hint">Obsidian で開く・自分で開くは、保存先がこの端末のフォルダのときだけ使えます。</p>
                         </div>
                         <!-- イシュー#819: テンプレートを登録したプラグインが設定の画面を持つ時だけ出す (_renderLongmemoTplRow) -->
                         <div class="memo-config-row longmemo-tpl-row" id="longmemo-tpl-row" hidden>
@@ -1705,17 +1705,17 @@
     <script defer src="js/publish-ogp-image.js?v=2026113003"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
     <script defer src="js/public-profile.js?v=2026120210"></script>
-    <script defer src="js/publish-article-generator.js?v=2026113011"></script>
-    <script defer src="js/exporter.js?v=2026120116"></script>
-    <script defer src="js/plugin-api.js?v=2026120501"></script>
-    <script defer src="js/plugin-loader.js?v=2026120101"></script>
+    <script defer src="js/publish-article-generator.js?v=2026120637"></script>
+    <script defer src="js/exporter.js?v=2026120637"></script>
+    <script defer src="js/plugin-api.js?v=2026120637"></script>
+    <script defer src="js/plugin-loader.js?v=2026120637"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2026110210"></script>
     <script defer src="js/nav-state.js?v=2026113001"></script>
     <script defer src="js/dashboard.js?v=2026112246"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026111886"></script>
-    <script defer src="js/bookshelf.js?v=2026120602"></script>
+    <script defer src="js/bookshelf.js?v=2026120637"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1728,7 +1728,7 @@
     <script defer src="js/screens/article-editor.js?v=2026120220"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026120602"></script>
+    <script defer src="js/screens/settings.js?v=2026120637"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026120502"></script>

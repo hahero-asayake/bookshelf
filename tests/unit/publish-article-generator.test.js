@@ -1033,7 +1033,7 @@ describe('opts.onProgress (長文メモ読込の進捗通知, イシュー#143�
         const calls = [];
         await g.build([article], { state, onProgress: (p) => calls.push({ ...p }) });
         const fetchStart = calls.find(c => c.phase === 'fetch-start');
-        expect(fetchStart.adapterKind).toBe('ローカルフォルダ（fetchなし）');
+        expect(fetchStart.adapterKind).toBe('この端末のフォルダ（fetchなし）');
     });
 
     it('onProgress を渡しても渡さなくても、公開HTML出力は完全一致する (可観測性のための変更が公開物に影響しない)', async () => {

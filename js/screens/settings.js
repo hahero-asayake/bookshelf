@@ -2231,8 +2231,8 @@ class _SettingsMethods {
             const installed = installedIds.has(p.id);
             const catBadges = this._renderPluginCategoryBadges(Array.isArray(p.categories) ? p.categories : []);
             const action = installed
-                ? `<span class="plugin-state muted">${icoBtn('check', 12)}導入済み</span>`
-                : `<button type="button" class="btn btn-small btn-primary market-install-btn" data-market-id="${esc(p.id)}">${icoBtn('download')}導入</button>`;
+                ? `<span class="plugin-state muted">${icoBtn('check', 12)}インストール済み</span>`
+                : `<button type="button" class="btn btn-small btn-primary market-install-btn" data-market-id="${esc(p.id)}">${icoBtn('download')}インストール</button>`;
             return `
                 <div class="plugin-card-v2" data-market-card="${esc(p.id)}">
                     <div class="pcard-head">
@@ -2254,22 +2254,22 @@ class _SettingsMethods {
                 if (!entry) return;
                 if (!this._isSyncReady()) { toast('先に「同期」で保存先を接続してください'); return; }
                 btn.disabled = true;
-                btn.innerHTML = `${icoBtn('loader')}導入中…`;
+                btn.innerHTML = `${icoBtn('loader')}インストール中…`;
                 try {
                     // SHA ピンで取得 (検証コード = 取得コード)。skipConfirm: マーケットの「導入」が確認の代わり
                     const m = await this.pluginLoader.installFromGitHub(entry.repoUrl, { sha: entry.sha, path: entry.path, skipConfirm: true });
                     if (m) {
-                        toast(`「${entry.name || id}」を導入しました`);
+                        toast(`「${entry.name || id}」をインストールしました`);
                         await this._renderPluginListSection();
                         await this._renderMarketSection();
                     } else {
                         btn.disabled = false;
-                        btn.innerHTML = `${icoBtn('download')}導入`;
+                        btn.innerHTML = `${icoBtn('download')}インストール`;
                     }
                 } catch (e) {
-                    toast(`導入に失敗: ${e.message}`);
+                    toast(`インストール失敗: ${e.message}`);
                     btn.disabled = false;
-                    btn.innerHTML = `${icoBtn('download')}導入`;
+                    btn.innerHTML = `${icoBtn('download')}インストール`;
                 }
             });
         });

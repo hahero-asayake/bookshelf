@@ -50,7 +50,7 @@ class BookshelfExporter {
     async export({ dryRun = false, pageOnly = false, onProgress = null } = {}) {
         const progress = (stage) => { if (pageOnly && typeof onProgress === 'function') { try { onProgress(stage); } catch (_) {} } };
         if (!this.app._isSyncReady()) {
-            throw new Error('同期先が未接続です');
+            throw new Error('保存先が未接続です');
         }
         const pub = this._resolvePublishConfig();
 

@@ -35,7 +35,7 @@ function activatePublishCredit(api) {
                 await api.writePluginFile(FILE, JSON.stringify({ footerNote: value }));
                 status.textContent = value ? '保存しました' : '保存しました (フッター非表示)';
             } catch (e) {
-                status.textContent = '保存に失敗 (同期先が未接続)';
+                status.textContent = '保存に失敗 (保存先が未接続)';
             }
         });
     });

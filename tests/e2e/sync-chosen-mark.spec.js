@@ -94,7 +94,7 @@ test.describe('保存先を決めない操作では「決めた」扱いにな�
     test('(c) 決めた印の無い人が公開しても、トークン更新の前で止まり、印は立たず保存先セレクトはハブのまま', async ({ page }) => {
         // 前提: 印の無い既存データ (method=local・フォルダ無し = 決めていない扱い) で、公開先は GitHub、
         // GitHub のトークンは期限切れ (更新用のトークンはある)。公開の書き出し (js/exporter.js export) は、トークン更新
-        // (forPublish・js/bookshelf.js _ensureFreshGitHubToken) より前に「同期先が未接続」で止まる
+        // (forPublish・js/bookshelf.js _ensureFreshGitHubToken) より前に「保存先が未接続」で止まる
         // (_isSyncReady は local ならフォルダが要る)。フォルダがあれば起動時に印が立つ (_recordLocalSyncChoice) ので、
         // 決めていない人のトークン更新は起きない。ここでは、その止まり方と、印が立たないことを確かめる。
         await page.addInitScript((key) => {
@@ -124,7 +124,7 @@ test.describe('保存先を決めない操作では「決めた」扱いにな�
             try { await window.bookshelf.exporter.export(); return null; } catch (e) { return e.message; }
         });
 
-        expect(error).toBe('同期先が未接続です');
+        expect(error).toBe('保存先が未接続です');
         expect(refreshCalls.length, 'トークン更新の通信は起きない').toBe(0);
         const after = await readSync(page);
         expect(after.cfg.github.token).toBe('ghu_old');

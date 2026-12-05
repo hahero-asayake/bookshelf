@@ -275,7 +275,7 @@ class PublishArticleGenerator {
         const name = ctor && ctor.name;
         if (name === 'GitHubAdapter') return 'GitHub（fetch経由）';
         if (name === 'HubStorageAdapter') return 'Asayakeハブ（fetch経由）';
-        if (name === 'LocalFSAdapter') return 'ローカルフォルダ（fetchなし）';
+        if (name === 'LocalFSAdapter') return 'この端末のフォルダ（fetchなし）';
         return name || '不明';
     }
 

@@ -212,7 +212,7 @@ class BookshelfPluginLoader {
 
     // 保存先から1ファイル読む。無い→null／読めない・未接続→例外 (_readPluginFile と違い失敗を飲まない＝読めない物を「更新あり」にしない)
     async _readStoreText(path) {
-        if (!this._isReady()) throw new Error('同期先未接続');
+        if (!this._isReady()) throw new Error('保存先が未接続です');
         return await this.app.storage.readText(path);
     }
 
@@ -271,7 +271,7 @@ class BookshelfPluginLoader {
     // disabledPlugins は変えない (無効の物は書くだけ)。失敗は例外で返す (呼び出し側が保存の失敗の出し方で見せる)。
     async acceptStandardUpdate(id) {
         if (!BookshelfPluginLoader.STANDARD_PLUGIN_IDS.includes(id)) throw new Error(`標準機能ではありません: ${id}`);
-        if (!this._isReady()) throw new Error('同期先未接続');
+        if (!this._isReady()) throw new Error('保存先が未接続です');
         const [manifestText, indexText] = await Promise.all([
             this._fetchSeedFile(id, 'manifest.json'),
             this._fetchSeedFile(id, 'index.js')
@@ -393,7 +393,7 @@ class BookshelfPluginLoader {
 
         const confirmMsg =
             `インストールしますか？\n\n` +
-            `⚠️ プラグインは外部のコードとして実行されます。信頼できる配布元のものだけを導入してください。\n\n` +
+            `⚠️ プラグインは外部のコードとして実行されます。信頼できる配布元のものだけをインストールしてください。\n\n` +
             `id: ${manifest.id}\n` +
             `name: ${manifest.name || '(未指定)'}\n` +
             `version: ${manifest.version || '(未指定)'}\n` +
@@ -401,7 +401,7 @@ class BookshelfPluginLoader {
             `${manifest.description || ''}`;
         if (!opts.skipConfirm && !(await window.confirmDialog({ message: confirmMsg, danger: true }))) return null;
 
-        if (!this._isReady()) throw new Error('同期先が未接続です');
+        if (!this._isReady()) throw new Error('保存先が未接続です');
 
         // GitHub からファイル取得 → entries に集める → batch で 1 commit 書き込み
         const files = ['manifest.json', ...(manifest.files || ['index.js'])];
@@ -458,7 +458,7 @@ class BookshelfPluginLoader {
 
     // ===== アンインストール =====
     async uninstall(pluginId) {
-        if (!this._isReady()) throw new Error('同期先未接続');
+        if (!this._isReady()) throw new Error('保存先が未接続です');
         // 先に即時アンロードして UI / イベントハンドラを解除
         if (this.loaded.has(pluginId)) {
             await this.unloadPlugin(pluginId);
