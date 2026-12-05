@@ -229,6 +229,15 @@ class BookshelfDashboard {
         return out;
     }
 
+    // ===== ホームの置き方 (案A・切り替え bookshelf.flag.homeLayoutOps・既定は入・'0' で前の編集モードだけの形) =====
+    // 入の時: つまみをいつも出し、編集モードに入らずにつまみから動かせる (タッチは長押しを待たず 6px で始まる)。
+    _layoutOpsOn() {
+        try { return window.localStorage.getItem('bookshelf.flag.homeLayoutOps') !== '0'; } catch (_) { return true; }
+    }
+
+    // 並べ替え (つまみ・選んで置く・↑↓) ができる状態か
+    _canMove() { return this.editMode || this._layoutOpsOn(); }
+
     /**
      * ダッシュボードを描画。`#dashboard` を host とする。
      */
@@ -292,8 +301,10 @@ class BookshelfDashboard {
             grid.id = 'dashboard-grid';
             host.appendChild(grid);
         }
-        if (!this.editMode) this._picking = null; // 編集モードを出たら「選んで置く」も解除
-        grid.className = `dashboard-grid${this.editMode ? ' is-edit-mode' : ''}${this._picking ? ' is-picking' : ''}`;
+        const ops = this._layoutOpsOn();
+        const canMove = this.editMode || ops;
+        if (!canMove) this._picking = null; // 編集モードを出たら「選んで置く」も解除
+        grid.className = `dashboard-grid${this.editMode ? ' is-edit-mode' : ''}${ops ? ' is-layout-ops' : ''}${this._picking ? ' is-picking' : ''}`;
         // イシュー#521 X2: 並べ替え・追加・外すの結果を読み上げる場所 (grid の外に1つ。再描画で消さない)
         if (!document.getElementById('dashboard-live')) {
             const live = document.createElement('div');
@@ -312,7 +323,8 @@ class BookshelfDashboard {
         // イシュー#521 X2 (G3): 編集モードの時だけ、流し方で残る穴に「＋ここに追加」の枠を出す。
         // 枠は穴の幅ぴったりなので、差し込んでも他の部品の位置は変わらない。穴の位置は保存しない。
         const holesAt = new Map();
-        if (this.editMode) {
+        // 案A: 空きの枠は、編集モードの外では「選んで置く」の間だけ出す
+        if (this.editMode || (ops && this._picking)) {
             for (const h of this._computeHoles(layout)) {
                 if (!holesAt.has(h.index)) holesAt.set(h.index, []);
                 holesAt.get(h.index).push(h);
@@ -334,7 +346,7 @@ class BookshelfDashboard {
             card.dataset.widgetIndex = String(i);
             card.innerHTML = `
                 <div class="widget-header">
-                    ${this.editMode ? `<button type="button" class="widget-grip" title="押して移動先を選ぶ・ドラッグ・↑↓で並び替え" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」を移動" aria-pressed="${this._picking === w.uid}">${window.renderIcon('grip-vertical', { size: 14 })}</button>` : ''}
+                    ${canMove ? `<button type="button" class="widget-grip" title="押して移動先を選ぶ・ドラッグ・↑↓で並び替え" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」を移動" aria-pressed="${this._picking === w.uid}">${window.renderIcon('grip-vertical', { size: 14 })}</button>` : ''}
                     <span class="widget-title">${BookshelfEscape.escapeHtml(entry.label)}</span>
                     ${this.editMode ? `
                         <span class="widget-actions">
@@ -515,7 +527,8 @@ class BookshelfDashboard {
 
         // イシュー#511 X1 W8: 編集モード中のEscは完了と同じ(他の面が既に処理した時は二重に動かない)
         document.addEventListener('keydown', (e) => {
-            if (!this.editMode || e.defaultPrevented) return;
+            if (e.defaultPrevented) return;
+            if (!this.editMode && !this._picking) return;
             if (!window.Surface.isEsc(e)) return;
             // イシュー#521 X2: 「選んで置く」の途中なら、Esc はその解除だけ (編集モードは終えない)
             if (this._picking) { this._cancelPicking(); e.preventDefault(); return; }
@@ -623,7 +636,10 @@ class BookshelfDashboard {
             // イシュー#521 X2: 穴の枠も落とす先 (U4 の口)。指の下にカードが無い時だけ拾われる
             holeSelector: '.widget-hole',
             onDropHole: (uid, holeEl) => this._moveWidgetToHole(uid, Number(holeEl.dataset.holeIndex), Number(holeEl.dataset.holeWidth)),
-            canDrag: () => this.editMode,
+            // 編集モードではカード全体から。案A の編集モードの外では、つまみから始めた時だけ
+            canDrag: (el, e) => this.editMode || (this._layoutOpsOn() && !!(e && e.target.closest('.widget-grip'))),
+            // 案A: つまみから始めたタッチは長押しを待たない (つまみは CSS で touch-action:none)
+            immediateSelector: () => (this._layoutOpsOn() ? '.widget-grip' : null),
             // Home (#dashboard) はページ自体がスクロールする (本棚一覧の.view-bookshelfのような
             // 専用スクロール容器が無い) ため、window をスクロール対象とする薄いアダプタを渡す。
             scrollContainer: () => ({
@@ -722,7 +738,7 @@ class BookshelfDashboard {
 
     // --- イシュー#521 X2: 「選んで置く」と ↑↓ ---
     _startPicking(uid) {
-        if (!uid || !this.editMode) return;
+        if (!uid || !this._canMove()) return;
         this._picking = uid;
         this.render();
         const label = this._labelOfUid(uid);

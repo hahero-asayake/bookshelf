@@ -9098,6 +9098,10 @@ body.select-mode .drag-handle { display: none; }
     font-family: inherit;
 }
 .widget-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* ホームの置き方 案A (切り替え bookshelf.flag.homeLayoutOps): つまみの上では画面を送らせない (送りが先に
+   取るとドラッグが途中で切れ、先頭では引っぱって更新が働く)。押せる範囲は見た目を変えずに 44px 角へ広げる */
+.dashboard-grid.is-layout-ops .widget-grip { position: relative; touch-action: none; }
+.dashboard-grid.is-layout-ops .widget-grip::after { content: ''; position: absolute; inset: -13px; }
 .widget-grip[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-bg); }
 .dashboard-grid.is-picking .dashboard-widget { cursor: pointer; }
 .dashboard-grid.is-picking .dashboard-widget:not(.is-picked):hover,

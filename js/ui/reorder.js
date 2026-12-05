@@ -34,7 +34,13 @@
 //                        // 何も起きない (u0-findings の lastIndex=null の挙動を保つ)
 //   onDropHole(dragKey, holeEl),  // 穴へドロップ確定時 (holeSelector 指定時のみ呼ばれる。まだ
 //                                 // どこからも使わない。次のX2で使う)
+//   immediateSelector,   // (省略可) 選択子の文字列か、それを返す関数 (null を返せば無効)。押した所が
+//                        // これに一致する時、タッチ・ペンでも長押しを待たず、6px 動いた所でドラッグを
+//                        // 始める (動かさずに離せば今まで通り click)。一致する要素は CSS で
+//                        // touch-action:none にしておくこと (でないとブラウザの送りが先に取って切れる)。
+//                        // 未指定なら今まで通り (長押し)
 // }
+// canDrag は (itemEl, pointerdownEvent) で呼ぶ。第2引数を使わない既存の呼び出しはそのまま。
 //
 // 取り消し (イシュー#517 U4・#499 W7の影残りの穴を塞ぐ): ドラッグ中に Esc・window blur・
 // document visibilitychange(hidden) が起きたら、影・ゾーン印・インジケータ・pending・自動
@@ -266,16 +272,18 @@
             if (opts.handleSelector && !handleEl) return;
             const itemEl = e.target.closest(opts.itemSelector);
             if (!itemEl || !container.contains(itemEl)) return;
-            if (opts.canDrag && !opts.canDrag(itemEl)) return;
+            if (opts.canDrag && !opts.canDrag(itemEl, e)) return;
 
             if (opts.handleSelector) { beginDrag(e, itemEl); return; }
 
             // ハンドルが無い: マウス=移動しきい値／touch・pen=長押しで開始を遅らせる
             const startX = e.clientX, startY = e.clientY;
+            const immSel = typeof opts.immediateSelector === 'function' ? opts.immediateSelector() : opts.immediateSelector;
+            const immediate = !!(immSel && e.target.closest(immSel));
             const onPreMove = (ev) => {
                 const dx = ev.clientX - startX, dy = ev.clientY - startY;
                 if (Math.sqrt(dx * dx + dy * dy) > MOVE_THRESHOLD) {
-                    if (ev.pointerType === 'mouse') { clearPending(); beginDrag(ev, itemEl); }
+                    if (ev.pointerType === 'mouse' || immediate) { clearPending(); beginDrag(ev, itemEl); }
                     else clearPending(); // touch/pen は移動したら長押しキャンセル (スクロール優先)
                 }
             };
