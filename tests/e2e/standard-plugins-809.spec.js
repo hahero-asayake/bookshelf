@@ -3,7 +3,7 @@
 // 保存先はハブの私的データ API の模擬 (helpers/plugin-store.js)。関数の直呼びで activate しない。
 import { test, expect } from './helpers/test-base.js';
 import { openPluginSettingsByClick } from './helpers/settings.js';
-import { bootWithPluginStore, loadedPluginIds, samplePlugin, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
+import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForBookMemoEditor, getBookMemoValue } from './helpers/book-memo.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 
@@ -190,19 +190,19 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await expect(page.locator('#book-memo-tpl-btn')).toBeVisible();
     });
 
-    test('reading-goal（標準外・保存先に実ファイルを置く）: 読み込まれ、設定で目標を入れて保存すると進捗が出る', async ({ page }) => {
-        await boot(page, { plugins: { 'reading-goal': samplePlugin('reading-goal') } });
-        // 設定→プラグイン→reading-goal の設定 (settings.js の口・standard-ops 等と同じ)
-        await openPluginSettingsByClick(page, 'reading-goal');
-        const goal = page.locator('#plugin-settings-modal .rg-set-goal');
+    test('widget-pack の年間読書目標（単体の reading-goal の後継・#853）: 設定で目標を入れて保存すると進捗が出る', async ({ page }) => {
+        await boot(page);
+        // 設定→プラグイン→widget-pack の設定 (settings.js の口・standard-ops 等と同じ)
+        await openPluginSettingsByClick(page, 'widget-pack');
+        const goal = page.locator('#plugin-settings-modal .wp-set-goal');
         await goal.fill('12');
-        await page.locator('.rg-set-save').click();
-        await expect(page.locator('.rg-set-status')).not.toHaveText('');
+        await page.locator('.wp-set-save').click();
+        await expect(page.locator('.wp-set-status')).not.toHaveText('');
         await page.keyboard.press('Escape');
         // ホームのウィジェットの追加から置ける＝追加の一覧に出て、置くと進捗 (n / 12 冊) が出る
         await page.evaluate(() => { location.hash = '#'; });
         await page.evaluate(() => window.bookshelf.dashboard._openWidgetPicker());
         await page.locator('#widget-picker-overlay .widget-picker-item', { hasText: '年間読書目標' }).first().click();
-        await expect(page.locator('.rg-head').first()).toContainText('/ 12 冊');
+        await expect(page.locator('.dashboard-widget .wp-unit', { hasText: '/ 12冊' }).first()).toBeVisible();
     });
 });

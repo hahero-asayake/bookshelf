@@ -1,5 +1,5 @@
 // イシュー#830 step4: ホームのウィジェットのまとめ (plugins-sample/widget-pack) を、保存先に実物を置いて起動から通す。
-// 入っているのは unshelved (本棚に入っていない本) と memo-books (メモを書いた本) の2つ。
+// 入っているのは unshelved (本棚に入っていない本) と memo-books (メモを書いた本)。#853 で year-goal・unread を足した (widget-pack-853.spec.js)。
 // 件数が多い時 (5,000冊) の数の書き方・一覧の上限・描くまでの時間も見る。
 // step5 で標準 (STANDARD_PLUGIN_IDS) に足した＝種まき・切る/消す・更新の道を、起動の読込から通す (下の describe)。
 // GitHub の保存先で種が書かれる事は github-standard-plugins.spec.js が STANDARD_PLUGIN_IDS から読んだ列で見る。
@@ -134,7 +134,12 @@ test('昔の単体 reading-goal が有効で残っていても、エラーが出
     const errors = [];
     page.on('pageerror', e => errors.push(String(e)));
     const books = mkBooks(5);
-    await boot(page, { books, extraPlugins: { 'reading-goal': samplePlugin('reading-goal') },
+    // 単体の reading-goal は #853 で退役した (plugins-sample から外した)。保存先に残った昔の物の形だけを置く
+    const legacy = {
+        'manifest.json': JSON.stringify({ id: 'reading-goal', name: '読書目標', version: '1.0.0', files: ['index.js'] }),
+        'index.js': "export function activate(api) { api.registerWidget({ id: 'reading-goal', label: '年間読書目標', icon: 'target', defaultSpan: 3, render(h) { h.innerHTML = '<div class=\"rg-head\">0 / 50</div>'; } }); }\n",
+    };
+    await boot(page, { books, extraPlugins: { 'reading-goal': legacy },
         widgets: [{ id: 'reading-goal', span: 3 }, { id: 'unshelved', span: 6 }] });
     await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual([...new Set([...STD, 'reading-goal', 'widget-pack'])].sort());
     await expect(page.locator('.dashboard-widget', { has: page.locator('.rg-head') })).toHaveCount(1);

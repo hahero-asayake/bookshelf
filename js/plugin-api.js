@@ -285,7 +285,8 @@ class BookshelfPluginAPI {
     getReadState(bookOrAsin) {
         const asin = typeof bookOrAsin === 'string' ? bookOrAsin : bookOrAsin?.asin;
         if (!asin) return null;
-        const book = this.getBook(asin);
+        // 本を渡されたらその本で決める (全件を回すウィジェットで1冊ごとに蔵書を探さない)
+        const book = (typeof bookOrAsin === 'object') ? bookOrAsin : this.getBook(asin);
         const note = (this._app.userData?.notes || {})[asin] || null;
         if (!book && !note) return null;
         const NF = (typeof window !== 'undefined' && window.NoteFields) || null;

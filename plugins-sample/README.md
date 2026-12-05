@@ -1,6 +1,6 @@
 # bookshelf プラグインサンプル
 
-標準同梱の5機能と、ウィジェットパッケージの核となる `reading-goal` の実装（本体コアには組み込まれず、プラグイン機構の上で動く）。
+標準同梱の機能の実装（本体コアには組み込まれず、プラグイン機構の上で動く）。
 プラグインAPI（registerCommand / registerWidget / registerDetailSection / injectCSS /
 registerBookFilter / registerBookMemoTemplate / イベント）の実例でもある。
 
@@ -13,11 +13,11 @@ registerBookFilter / registerBookMemoTemplate / イベント）の実例でも�
 | [highlights-builtin](highlights-builtin/) | **registerDetailSection** | 本詳細ペインに Kindle ハイライトを表示（データの無い本では節を出さない） |
 | [series-grouping](series-grouping/) | **registerBookFilter** + **registerActiveFilter** | シリーズの第2巻以降を折りたたむ。属性プロバイダで「フィルタ中」を申告し、0件時の空状態・解除導線を正す |
 | [memo-templates](memo-templates/) | **registerBookMemoTemplate** + **registerSettings** | 長文メモのテンプレートを作って選ぶ（最初は要点・感想・引用）。一覧は同期する設定（pluginConfig）に置く |
-| [reading-goal](reading-goal/) | **registerWidget** | 年間読書目標と進捗バー（★4以上・今年取得を読了とみなす） |
+| [widget-pack](widget-pack/) | **registerWidget** + **registerBookFilter** + **registerSettings** | ホームのウィジェット（年間読書目標・まだ読んでいない本・本棚に入っていない本・メモを書いた本）。読み終えたかは `getReadState` で決める |
 
 > `author-grouping` / `dark-theme` / `highlights-builtin` / `series-grouping` / `memo-templates` の5個は
 > 標準機能として同期フォルダ初期化時に自動配置され、消しても次回起動で復元される（無効化は可能）。
-> `reading-goal` はウィジェットパッケージの核として同梱。
+> 単体の `reading-goal` は退役し、年間読書目標は `widget-pack` の `year-goal` に移った（★を付けた日で今年の読了を数える）。
 
 ## 作り方・API・イベント
 

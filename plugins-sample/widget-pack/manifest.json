@@ -1,8 +1,8 @@
 {
     "id": "widget-pack",
     "name": "ホームのウィジェット",
-    "version": "0.1.0",
-    "description": "ホームに置けるウィジェットを足します。本棚に入っていない本・メモを書いた本。",
+    "version": "0.2.0",
+    "description": "ホームに置けるウィジェットを足します。年間読書目標・まだ読んでいない本・本棚に入っていない本・メモを書いた本。",
     "icon": "layout-grid",
     "publishable": false,
     "categories": ["widget", "settings"],

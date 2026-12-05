@@ -1,8 +1,12 @@
 // widget-pack (ホームのウィジェット)
 //
-// ホームに置けるウィジェットを足す。今は2つ:
+// ホームに置けるウィジェットを足す。今は4つ:
 //   unshelved   本棚に入っていない本 (「すべての本」以外のどの本棚にも入っていない本)
-//   memo-books  メモを書いた本 (短文メモが空でない本)
+//   memo-books  メモを書いた本 (短文メモが空でない本・メモを書いた時刻の新しい順)
+//   year-goal   年間読書目標 (今年読み終えた本の数。目標はプラグインの設定で決める・既定は目標なし)
+//   unread      まだ読んでいない本 (読み終えた本でない本)
+// 読み終えたか・読み終えた日は api.getReadState(book) だけで決める (ここに式を書かない)。
+// 読み終えた日の分からない本は今年の数に入れず、その数を注記で出す。
 // 本は api.getBooks() = 除外した本を外した蔵書だけを数える。本棚の books も除外した本を外して数える。
 //
 // 件数が多い時の決まり (設計: 05 のウィジェットの節):
@@ -11,7 +15,8 @@
 //   - 集計は全件 (数千冊でも数 ms)、DOM は上限の件数だけ作る。
 //   - 「すべて見る」は「すべての本」をそのウィジェットの条件で絞って開く (registerBookFilter + registerActiveFilter)。
 //     絞り込み中はツールバーに「解除」のボタンを出す。別の本棚へ移る・解除で外れる。
-// 並びはどちらも取得日の新しい順 (メモに更新日が無いため)。
+// 並び: 本棚に入っていない本・まだ読んでいない本・今年読み終えた本は取得日 / 読み終えた日の新しい順。
+// メモを書いた本はメモを書いた時刻 (notes[asin].memoAt) の新しい順。時刻の無い本は後ろ (その中は取得日の新しい順)。
 
 const LIMIT_BY_SPAN = { 3: 0, 6: 5, 9: 8, 12: 10 };
 const LIMIT_MOBILE = { half: 0, full: 5 };
@@ -33,6 +38,14 @@ export function listLimitFor(card, mobile) {
 }
 
 const byAcquiredDesc = (a, b) => (Number(b.acquiredTime) || 0) - (Number(a.acquiredTime) || 0);
+
+// メモを書いた時刻の新しい順。時刻の無い本は後ろへ、その中は取得日の新しい順 (sort は安定)。
+export function sortByMemoAt(books, notes) {
+    const at = (b) => { const t = Date.parse((notes[b.asin] || {}).memoAt || ''); return Number.isFinite(t) ? t : null; };
+    return books.slice().sort(byAcquiredDesc).map(b => ({ b, t: at(b) }))
+        .sort((x, y) => (x.t === null) - (y.t === null) || (x.t !== null ? y.t - x.t : 0))
+        .map(x => x.b);
+}
 
 export function activate(api) {
     const esc = (s) => (window.BookshelfEscape && window.BookshelfEscape.escapeHtml)
@@ -56,15 +69,46 @@ export function activate(api) {
     const memoBooks = () => {
         const notes = api.getNotes();
         const books = api.getBooks();
-        return { all: books.length, list: books.filter(b => { const n = notes[b.asin]; return n && typeof n.memo === 'string' && n.memo.trim(); }).sort(byAcquiredDesc) };
+        const list = sortByMemoAt(books.filter(b => { const n = notes[b.asin]; return n && typeof n.memo === 'string' && n.memo.trim(); }), notes);
+        const dated = list.some(b => Number.isFinite(Date.parse((notes[b.asin] || {}).memoAt || '')));
+        return { all: books.length, list, dated };
+    };
+    // 読み終えたかは api.getReadState の1か所で決める。年は見る端末の暦で区切る。
+    const readSummary = () => {
+        const year = new Date().getFullYear();
+        const books = api.getBooks();
+        const thisYear = [];
+        const unread = [];
+        let undated = 0;
+        let readAll = 0;
+        for (const b of books) {
+            const st = api.getReadState(b);
+            if (!st || !st.read) { unread.push(b); continue; }
+            readAll++;
+            if (!st.readAt) { undated++; continue; }
+            const t = Date.parse(st.readAt);
+            if (Number.isFinite(t) && new Date(t).getFullYear() === year) thisYear.push({ b, t });
+        }
+        thisYear.sort((x, y) => y.t - x.t);
+        return { year, all: books.length, readAll, undated, thisYear: thisYear.map(x => x.b), unread: unread.sort(byAcquiredDesc) };
+    };
+    const getGoal = () => {
+        const n = Number((api.getConfig() || {}).goal);
+        return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
     };
     const KINDS = {
         unshelved: { label: '本棚に入っていない本' },
-        memo: { label: 'メモを書いた本' }
+        memo: { label: 'メモを書いた本' },
+        'read-this-year': { label: '今年読み終えた本' },
+        unread: { label: 'まだ読んでいない本' }
     };
+    const listOf = (kind) => kind === 'unshelved' ? unshelvedBooks().list
+        : kind === 'memo' ? memoBooks().list
+            : kind === 'unread' ? readSummary().unread
+                : readSummary().thisYear;
 
     // ===== 「すべて見る」の絞り込み =====
-    let mode = null;       // null | 'unshelved' | 'memo'
+    let mode = null;       // null | KINDS のキー
     let pickSet = null;    // 絞り込み中の asin の集合 (開いた時に1回作る)
     const BTN_ID = 'widget-pack-filter-btn';
     const clearMode = () => {
@@ -74,7 +118,7 @@ export function activate(api) {
     };
     // 本棚を開くとコアが絞り込みを解除する (registerActiveFilter の reset) ので、開いた後に絞り込みを入れる
     const openFiltered = async (kind) => {
-        const src = kind === 'unshelved' ? unshelvedBooks().list : memoBooks().list;
+        const src = listOf(kind);
         clearMode();
         await api.openBookshelf('all');
         mode = kind;
@@ -104,6 +148,7 @@ export function activate(api) {
         <div class="wp-big" title="${esc(Number(n).toLocaleString('ja-JP'))}${esc(unit)}">
             <strong class="wp-num">${esc(formatCount(n))}</strong><span class="wp-unit">${esc(unit)}</span>
         </div>${sub ? `<div class="wp-sub">${esc(sub)}</div>` : ''}`;
+    const noteText = (t) => `<div class="wp-note">${esc(t)}</div>`;
     const emptyText = (t) => `<p class="wp-empty">${esc(t)}</p>`;
     const listHtml = (books, limit) => {
         if (limit <= 0 || !books.length) return '';
@@ -134,17 +179,69 @@ export function activate(api) {
         const { all, list } = memoBooks();
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
         if (!all || !list.length) { host.innerHTML = emptyText('本の詳細で短文メモを書くと、ここに出ます'); return; }
-        host.innerHTML = `<div class="wp-body">${bigNumber(list.length, '冊', '並び：手に入れた順')}${listHtml(list, limit)}${moreBtn('memo')}</div>`;
+        // メモを書いた時刻が1冊も無い時だけ、並びが手に入れた順である事を書く
+        host.innerHTML = `<div class="wp-body">${bigNumber(list.length, '冊', memoBooks().dated ? '' : '並び：手に入れた順')}${listHtml(list, limit)}${moreBtn('memo')}</div>`;
         wire(host);
     };
-    const RENDER = { unshelved: renderUnshelved, 'memo-books': renderMemo };
+    const renderYearGoal = (host) => {
+        hosts.set('year-goal', host);
+        const { year, thisYear, undated } = readSummary();
+        const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
+        const goal = getGoal();
+        const n = thisYear.length;
+        const head = `<div class="wp-cap">${esc(year)}年に読み終えた本</div>`;
+        const num = goal
+            ? `<div class="wp-big" title="${esc(n.toLocaleString('ja-JP'))} / ${esc(goal.toLocaleString('ja-JP'))}冊">
+                <strong class="wp-num">${esc(formatCount(n))}</strong><span class="wp-unit">/ ${esc(formatCount(goal))}冊</span></div>
+               <div class="wp-track" role="progressbar" aria-valuemin="0" aria-valuemax="${esc(goal)}" aria-valuenow="${esc(n)}"><div class="wp-fill" style="width:${Math.min(100, (n / goal) * 100).toFixed(1)}%"></div></div>
+               <div class="wp-sub">${n >= goal ? '目標に届きました' : `残り ${esc(formatCount(goal - n))}冊`}</div>`
+            : bigNumber(n, '冊', '目標は設定で決められます');
+        const note = undated > 0 ? noteText(`日付の分からない読了 ${formatCount(undated)}冊は数えていません`) : '';
+        const list = n ? `${listHtml(thisYear, limit)}${moreBtn('read-this-year')}` : '';
+        host.innerHTML = `<div class="wp-body">${head}${num}${note}${list}</div>`;
+        wire(host);
+    };
+    const renderUnread = (host) => {
+        hosts.set('unread', host);
+        const { all, readAll, unread } = readSummary();
+        const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
+        if (!all) { host.innerHTML = emptyText('本を登録すると、まだ読んでいない本がここに出ます'); return; }
+        if (!unread.length) { host.innerHTML = emptyText('すべての本を読み終えています'); return; }
+        const note = readAll === 0 ? noteText('★を付けた本は、読み終えた本として外れます') : '';
+        host.innerHTML = `<div class="wp-body">${bigNumber(unread.length, '冊', '並び：手に入れた順')}${note}${listHtml(unread, limit)}${moreBtn('unread')}</div>`;
+        wire(host);
+    };
+    const RENDER = { unshelved: renderUnshelved, 'memo-books': renderMemo, 'year-goal': renderYearGoal, unread: renderUnread };
 
     api.registerWidget({ id: 'unshelved', label: '本棚に入っていない本', icon: 'inbox', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderUnshelved });
+    api.registerWidget({ id: 'year-goal', label: '年間読書目標', icon: 'target', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderYearGoal });
+    api.registerWidget({ id: 'unread', label: 'まだ読んでいない本', icon: 'book', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderUnread });
     api.registerWidget({ id: 'memo-books', label: 'メモを書いた本', icon: 'notebook-pen', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderMemo });
+
+    // 年間読書目標の目標 (空なら目標なし)。プラグインの設定に入力1つ。
+    api.registerSettings((host) => {
+        const goal = getGoal();
+        host.innerHTML = `
+            <label class="wp-set-label">年間読書目標（冊・空なら目標なし）
+                <input type="number" min="1" max="100000" class="wp-set-goal" value="${goal ? esc(goal) : ''}">
+            </label>
+            <button type="button" class="btn btn-small btn-primary wp-set-save">保存</button>
+            <span class="wp-set-status" role="status"></span>`;
+        const input = host.querySelector('.wp-set-goal');
+        const status = host.querySelector('.wp-set-status');
+        host.querySelector('.wp-set-save').addEventListener('click', async () => {
+            const raw = String(input.value || '').trim();
+            const v = Number(raw);
+            if (raw && (!Number.isFinite(v) || v <= 0)) { status.textContent = '1以上の数を入れてください'; return; }
+            await api.setConfig({ ...(api.getConfig() || {}), goal: raw ? Math.floor(v) : null });
+            status.textContent = '保存しました';
+            redraw();
+        });
+    });
 
     // 本・本棚・メモが変わったら、画面に残っているカードだけ描き直す (間引き 300ms)
     let timer = null;
-    const redraw = () => {
+    function redraw() {
         clearTimeout(timer);
         timer = setTimeout(() => {
             for (const [id, host] of hosts) {
@@ -152,7 +249,7 @@ export function activate(api) {
                 RENDER[id](host);
             }
         }, 300);
-    };
+    }
     const offs = ['books:changed', 'book:added', 'book:removed', 'note:updated', 'bookshelf:created', 'bookshelf:updated', 'bookshelf:removed', 'sync:completed']
         .map(ev => api.on(ev, redraw));
 
@@ -167,6 +264,12 @@ export function activate(api) {
         .wp-book:hover, .wp-book:focus-visible { color: var(--accent); }
         .wp-rest { font-size: 0.75rem; color: var(--muted); }
         .wp-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.3rem; }
+        .wp-cap { font-size: 0.78rem; color: var(--muted); }
+        .wp-note { font-size: 0.72rem; line-height: 1.4; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+        .wp-track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+        .wp-fill { height: 100%; background: var(--accent); }
+        .wp-set-label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; margin-bottom: 0.5rem; }
+        .wp-set-status { margin-left: 0.5rem; font-size: 0.8rem; color: var(--muted); }
         .wp-empty { margin: 0; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
     `);
 

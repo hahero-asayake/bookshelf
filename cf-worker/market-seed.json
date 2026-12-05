@@ -47,17 +47,6 @@
       "capabilities": []
     },
     {
-      "id": "reading-goal",
-      "name": "年間読書目標",
-      "description": "年間読了目標と進捗バーをダッシュボード widget に表示 (registerWidget)。読了=★4以上・今年取得。",
-      "path": "plugins-sample/reading-goal",
-      "categories": [
-        "widget",
-        "settings"
-      ],
-      "capabilities": []
-    },
-    {
       "id": "series-grouping",
       "name": "シリーズまとめ",
       "description": "シリーズを検出し第1巻だけ代表表示に折りたたむ (registerBookFilter)。⌘K/ボタンで ON/OFF。",

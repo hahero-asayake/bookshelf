@@ -22,8 +22,8 @@ const FILES = {
 
 async function boot(page) {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await bootWithPluginStore(page, { files: FILES, plugins: { 'reading-goal': samplePlugin('reading-goal') } });
-    await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual(expect.arrayContaining(['probe', 'reading-goal']));
+    await bootWithPluginStore(page, { files: FILES, plugins: { 'widget-pack': samplePlugin('widget-pack') } });
+    await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual(expect.arrayContaining(['probe', 'widget-pack']));
     await page.waitForFunction(() => {
         const loading = document.getElementById('loading');
         return window.bookshelf && !document.querySelector('.status-row.status-checking') && (!loading || loading.style.display === 'none');
@@ -43,7 +43,7 @@ test('本の詳細を開いたまま開いたプラグインの設定は、Esc �
     await expect.poll(() => faces(page)).toEqual({ pluginSettings: false, settings: false, bookDetail: true });
 
     await openSettingsByClick(page, 'plugins-section');
-    await page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="reading-goal"] [data-settings-plugin]').click();
+    await page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="widget-pack"] [data-settings-plugin]').click();
     await expect(page.locator('#plugin-settings-modal')).toHaveClass(/show/);
     await expect.poll(() => faces(page)).toEqual({ pluginSettings: true, settings: true, bookDetail: true });
 
