@@ -909,26 +909,42 @@ class _ArticleEditorMethods {
         b.busy = true;
         this._artSyncBulkUi();
         this._artBulkPublishNotes = [];
+        this._artBulkStoppedIds = new Set();
         let done = 0;
         let failed = null;
         for (const id of ids) {
             try { await this._artPublishArticle(id, { quiet: true }); } catch (e) { console.error('記事の公開に失敗:', e); }
+            if (this._artBulkStoppedIds.has(String(id))) continue; // 別の版ができて止めた (選んだまま・最後に本数を出す)
             const a = store.get(id);
             if (!a || !a.published) { failed = a || { title: '' }; break; }
             done++;
             b.picked.delete(String(id));
         }
         b.busy = false;
+        const stopped = this._artBulkStoppedLine();
         if (failed) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`${ids.length}件中${done}件公開しました。「${failed.title || '無題の記事'}」で止まりました。残りは選んだままです。`, { type: 'error' });
+            toast(`${ids.length}件中${done}件公開しました。「${failed.title || '無題の記事'}」で止まりました。残りは選んだままです。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
+            return;
+        }
+        const notes = this._artBulkPublishNotes || [];
+        this._artBulkPublishNotes = null;
+        if (stopped) {
+            this._artRenderList();
+            this._artSyncBulkUi();
+            toast(`${done ? `${done}本の記事を公開しました。\n` : ''}${stopped}${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'warning' });
             return;
         }
         this._artExitBulk();
-        const notes = this._artBulkPublishNotes || [];
-        this._artBulkPublishNotes = null;
         toast(`${done}本の記事を公開しました。${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'success' });
+    }
+
+    // まとめて公開で、公開の途中に別の版ができて止めた本数の行 (0本なら空)。止めた記事は選んだまま
+    _artBulkStoppedLine() {
+        const n = this._artBulkStoppedIds ? this._artBulkStoppedIds.size : 0;
+        this._artBulkStoppedIds = null;
+        return n ? `${n}本は別の端末でも同じ段落が直されていたため、公開を止めました。内容を確かめてから、もう一度公開してください。` : '';
     }
 
     // イシュー#795: まとめて公開の内訳の行 (0本の行は出さない)。語はカードの印と ⋯ の語にそろえる (ハヘロ決裁 2026-11-30)
@@ -965,18 +981,21 @@ class _ArticleEditorMethods {
         const orig = btn ? btn.innerHTML : '';
         if (btn) { btn.innerHTML = '<span class="h-icon" data-icon="loader" data-icon-size="14"></span>公開中…'; if (window.applyIcons) window.applyIcons(btn); }
         this._artBulkPublishNotes = [];
+        this._artBulkStoppedIds = new Set();
         let done = 0;
         let failed = null;
         let exportFailed = false;
         try {
             for (const id of fresh) {
                 try { await this._artPublishArticle(id, { quiet: true }); } catch (e) { console.error('記事の公開に失敗:', e); }
+                if (this._artBulkStoppedIds.has(String(id))) continue; // 別の版ができて止めた (選んだまま・最後に本数を出す)
                 const a = store.get(id);
                 if (!a || !a.published) { failed = a || { title: '' }; break; }
                 done++;
                 b.picked.delete(String(id));
             }
-            if (!failed && !fresh.length && pub.length) {
+            // 未公開を1本も書き出せなかった時 (0本・止めた) だけ、公開中の分の書き出しを1回呼ぶ
+            if (!failed && !done && pub.length) {
                 let r = null;
                 try { r = await this._runPublishExport(); } catch (e) { console.error('記事の再公開に失敗:', e); }
                 if (!r || !r.ok) exportFailed = true; // 知らせは _runPublishExport が自分で出す
@@ -995,10 +1014,11 @@ class _ArticleEditorMethods {
         }
         const notes = this._artBulkPublishNotes || [];
         this._artBulkPublishNotes = null;
+        const stopped = this._artBulkStoppedLine();
         if (failed) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`${fresh.length}件中${done}件公開しました。「${failed.title || '無題の記事'}」で止まりました。残りは選んだままです。`, { type: 'error' });
+            toast(`${fresh.length}件中${done}件公開しました。「${failed.title || '無題の記事'}」で止まりました。残りは選んだままです。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
             return;
         }
         if (exportFailed) {
@@ -1009,7 +1029,13 @@ class _ArticleEditorMethods {
         if (missed.length) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`公開中の${missed.length}本を反映できませんでした。残りは選んだままです。\n${this._artBulkTitleLines(missed)}`, { type: 'error' });
+            toast(`公開中の${missed.length}本を反映できませんでした。残りは選んだままです。\n${this._artBulkTitleLines(missed)}${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
+            return;
+        }
+        if (stopped) {
+            this._artRenderList();
+            this._artSyncBulkUi();
+            toast(`${(done || pub.length) ? '公開しました。\n' : ''}${stopped}${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'warning' });
             return;
         }
         this._artExitBulk();
@@ -4422,6 +4448,12 @@ class _ArticleEditorMethods {
             const body = `この端末で書いた文は、別の記事「${title}」として残しました。いま開いているのはこちらです。`;
             return { head, body, long: `${head}。${body}` };
         }
+        // 公開の途中で同じ段落がぶつかり、別の版ができたので公開を止めた (ハヘロ決裁 2026-12-06・案A)
+        if (kind === 'publishStopped') {
+            const head = '公開は止めました';
+            const body = '別の端末でも、同じ段落が直されていました。この端末の文は別の記事として残しています。内容を確かめてから、もう一度公開してください。';
+            return { head, body, long: `${head}。${body}` };
+        }
         return { head: '', body: '', long: '別の端末の直しも取り込みました' };
     }
 
@@ -4481,6 +4513,9 @@ class _ArticleEditorMethods {
     // (この端末の文の方) へ移る。画面の文は変えない・base は移る前のまま持ち越す (次の保存で相手のぶつからなかった直しが入る)
     _artOnStoreMerge(info) {
         if (!info) return;
+        // 公開の途中の印: 公開しようとしている記事を元に別の版ができたら記録する (送信が畳まれて合わせが何回起きても拾う)
+        const watch = this._artPublishWatch;
+        if (watch) for (const c of (info.copies || [])) if (watch.has(c.from) && !watch.get(c.from)) watch.set(c.from, c.to);
         const store = this.publishArticleStore;
         const id = this._artEditingId;
         const copy = id ? (info.copies || []).find((c) => c.from === id) : null;
@@ -4528,6 +4563,37 @@ class _ArticleEditorMethods {
         }
         const lv = document.getElementById('art-list-view');
         if (lv && !lv.hidden) this._artRenderList();
+    }
+
+    // 公開の途中の印を立てる/下ろす。下ろす時に、その間にできた別の版の id (無ければ null) を返す
+    _artPublishWatchStart(id) {
+        if (!this._artPublishWatch) this._artPublishWatch = new Map();
+        if (!this._artPublishWatch.has(id)) this._artPublishWatch.set(id, null);
+    }
+
+    _artPublishWatchEnd(id) {
+        const m = this._artPublishWatch;
+        if (!m || !m.has(id)) return null;
+        const to = m.get(id);
+        m.delete(id);
+        return to;
+    }
+
+    // 公開の途中で別の版ができて公開を止めた時の後始末と知らせ。書き出しは呼ばない・成功の知らせも出さない。
+    // quiet (まとめて公開) の時は1件ごとの知らせを出さず、まとめての側が止めた本数を最後に出す
+    _artPublishStopped(origId, copyTo, { quiet = false } = {}) {
+        if (this._artEditingId === origId || this._artEditingId === copyTo) {
+            if (this._artDraft) this._artDraft.published = this._artEditingId === origId ? !!(this.publishArticleStore.get(origId) || {}).published : false;
+            const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = !(this._artDraft && this._artDraft.published);
+            this._artRefreshPublishBadge();
+        }
+        this._artClosePublishPanel();
+        const lv = document.getElementById('art-list-view');
+        if (lv && !lv.hidden) this._artRenderList();
+        if (quiet) { if (this._artBulkStoppedIds) this._artBulkStoppedIds.add(String(origId)); return; }
+        const text = this._artMergeText('publishStopped');
+        if (this._artEditorVisible() && this._artEditingId === copyTo) this._artMergeShowNotice(text, origId);
+        else toast(text.long, { type: 'warning' });
     }
 
     // イシュー#778: 上部バーの下の知らせ (閉じるまで消えない・［元の記事を開く］［閉じる］)
@@ -5098,8 +5164,23 @@ class _ArticleEditorMethods {
                 catch (e) { toast('公開IDの発行に失敗しました: ' + e.message, { type: 'error' }); return; }
             }
             const wasPublished = !!article.published;   // 元の状態 (更新=true / 新規公開=false)
+            this._artPublishWatchStart(id);
             try { await this.publishArticleStore.update(id, { published: true }); }
-            catch (e) { toast('保存に失敗: ' + e.message, { type: 'error' }); return; }
+            catch (e) { this._artPublishWatchEnd(id); toast('保存に失敗: ' + e.message, { type: 'error' }); return; }
+            // 公開の印を送る間に、同じ段落がぶつかって別の版ができたら公開を止め、元の記事の公開の状態を押す前へ戻す
+            const copyTo = this._artPublishWatchEnd(id);
+            if (copyTo) {
+                const store = this.publishArticleStore;
+                try {
+                    if (store.get(id) && !!store.get(id).published !== wasPublished) await store.update(id, { published: wasPublished });
+                    if (store.get(copyTo) && store.get(copyTo).published) await store.update(copyTo, { published: false });
+                } catch (e) {
+                    console.error('公開の状態の復元に失敗:', e);
+                    toast('公開状態の復元に失敗しました。記事一覧の表示と実際の公開状態が食い違っている可能性があります。', { type: 'error' });
+                }
+                this._artPublishStopped(id, copyTo, { quiet });
+                return;
+            }
             if (this._artEditingId === id) {
                 this._artDraft.published = true;
                 const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = false;
@@ -5151,7 +5232,17 @@ class _ArticleEditorMethods {
         if (!this._artEditingId) { toast('保存に失敗したため公開できません。', { type: 'error' }); return; }
         // 公開前に保留中の下書きを確実にリモートへ反映する (イシュー#142)。silent: true にし、
         // 失敗しても独立したエラー toast は出さず _artPublishArticle の成功表示へ集約する (イシュー#150)。
-        const flushResult = await this._artFlushRemoteNow({ silent: true });
+        // 直前の送信で同じ段落がぶつかり別の版へ移ったら (エディタは別の版を開いている)、どちらも公開しない
+        const origId = this._artEditingId;
+        this._artPublishWatchStart(origId);
+        let flushResult;
+        let copyTo = null;
+        try { flushResult = await this._artFlushRemoteNow({ silent: true }); }
+        finally { copyTo = this._artPublishWatchEnd(origId); }
+        if (copyTo || this._artEditingId !== origId) {
+            this._artPublishStopped(origId, copyTo || this._artEditingId);
+            return;
+        }
         return this._artPublishArticle(this._artEditingId, { draftFlushFailed: !flushResult.ok });
     }
 
