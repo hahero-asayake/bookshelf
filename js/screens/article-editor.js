@@ -4909,6 +4909,18 @@ class _ArticleEditorMethods {
         return this._artFlushRemote(opts);
     }
 
+    // 通信の失敗で止まった記事の送信を、電波が戻った時・タブに戻った時に1回送り直す (_watchSyncRecovery の kick から呼ぶ)。
+    // エディタを閉じた後でも動く。送信は store の列で同時に1本＝続けて呼ばれても二重には送らない
+    _artRecoverRemoteSave() {
+        if (!this._artRemoteRetryable) return;
+        if (window.OnlineWatcher && !window.OnlineWatcher.isOnline()) return;
+        // 別の経路 (本体のまとめ保存等) で既に届いていれば送らない。一覧の帯だけ今の状態で描き直す
+        if (!this.publishArticleStore || !this.publishArticleStore.hasUnsavedChanges()) { this._artRemoteRetryable = false; this._artRenderStoreNotice(); return; }
+        if (this._artRemoteRecovering) return;
+        this._artRemoteRecovering = true;
+        this._artFlushRemoteNow({ silent: !this._artEditorVisible() }).catch(() => {}).finally(() => { this._artRemoteRecovering = false; });
+    }
+
     // silent: true の場合、失敗してもエラー toast は出さずステータス欄のみ更新し、呼び出し元に
     // { ok:false, error } を返す。公開フロー (_artPublish) 内から呼ぶときに使う (イシュー#150) ——
     // 公開自体が成功した後に付随する下書き反映の失敗は、公開成功 toast と別の「保存できませんでした」
@@ -4921,6 +4933,8 @@ class _ArticleEditorMethods {
             const sentAt = Date.now();
             const sentIds = this.publishArticleStore.articles().map((a) => a.id);
             await this.publishArticleStore.retryPersist();
+            this._artRemoteRetryable = false;
+            this._artRenderStoreNotice(); // 一覧の「保存できていない変更があります」の帯を今の状態で描き直す (自動の送り直しで届いた時も)
             this._artSetSaveStatus(this._artSavedStampOn() ? this._artSavedStampText() : '保存しました');
             this._artRefreshPublishBadge(); // U1: 公開中・未反映のままなら「保存しました」をこの表示で上書きする
             this._artSettleDeliveredDrafts(sentIds, sentAt);
@@ -4949,6 +4963,10 @@ class _ArticleEditorMethods {
             const isAuthErr = e && e.name === 'HubAuthError';
             const isRemoteChanged = StorageAdapter.isRemoteChanged(e); // 判定は1か所 (イシュー#616)
             const kind = isRemoteChanged ? 'remoteChanged' : (isAuthErr ? 'auth' : 'network');
+            // 通信の失敗の時だけ、電波が戻った時・タブに戻った時に自動で送り直す (見張りは _watchSyncRecovery の1か所)。
+            // 他の場所で更新されています・認証切れは自動で送らない (押した時だけ)
+            this._artRemoteRetryable = kind === 'network';
+            if (this._artRemoteRetryable && typeof this._watchSyncRecovery === 'function') this._watchSyncRecovery();
             const { short, long } = this._artSaveFailText(kind);
             if (!this._artStatusFitOn()) {
                 // 前の形 (切り替え '0'): 上部バーに長い文・toast も常に出す

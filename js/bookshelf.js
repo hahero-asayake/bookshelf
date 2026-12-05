@@ -5434,6 +5434,8 @@ class VirtualBookshelf {
                 this._retryInitLoad();
                 return;
             }
+            // 記事の送信が通信で止まっていれば送り直す (本体の保存中でも落とさない＝下の return より前)
+            if (typeof this._artRecoverRemoteSave === 'function') this._artRecoverRemoteSave();
             // 保存中に来た分は捨てず、その保存が終わった時に拾う (_runPendingSync の finally・イシュー#617)
             if (this._syncInProgress) { this._recoveryKickQueued = true; return; }
             if (this._syncFail && this._syncFail.retryable) this._retrySyncNow();
