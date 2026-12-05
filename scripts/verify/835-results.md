@@ -107,3 +107,10 @@ rebase：03:18 の fetch で origin/main は 56f4022d のまま（#829 の後に
 - #831（index.html の `.plugin-dev-link` L671）：未着。こちらの L666 とは別の行
 - #834（index.html の記事まわりの `?v=`）：未着。`settings.js?v=` の行と隣り合うなら、後から入る側が自分の行だけ上げ直す
 - #815：コードは main に入り済み（50222cba 等）。こちらはその後の版の上で作った
+
+## 10. 本番の確かめ（2026-12-06 03:31〜）
+
+- push：`56f4022d..1e6f3a68`（main）。本番 https://asayake.org/bookshelf/ の index.html は push から約1分で `settings.js?v=2026120602` になった。
+- (1) 配信された `js/screens/settings.js?v=2026120602` を curl で取った：`okLabel: '削除する'`・「保存先にあるこのプラグインのファイル」・`title="削除">` がそれぞれ1件。「同期フォルダ」「アンインストール」はコメント以外に0件。配信された index.html の「手動でインストール」の説明は「保存先（この端末のフォルダ・GitHub）の <code>…」になっている。
+- (2) 本番の頁へ向けて `tests/e2e/plugin-uninstall-829.spec.js`（新しい文の期待値を含む）と一時の撮影台本を流した（`PLAYWRIGHT_BASE_URL=https://asayake.org/bookshelf/`・保存先は helpers/plugin-store.js の模擬＝本物の保存先・プラグインには触れていない）＝5 passed。本番の確認の箱は、題「プラグイン「CSV エクスポート」を削除しますか？」・本文「保存先にあるこのプラグインのファイル（plugins/csv-export/）も削除されます。」・ボタン「削除する」。
+- 画像：`_vault-work/835/shots/prod/prod-confirm-390.png`（本番の 390 幅の確認の箱）。
