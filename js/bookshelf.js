@@ -932,11 +932,7 @@ class VirtualBookshelf {
 
         const publishBtn = document.getElementById('sidebar-publish');
         if (publishBtn) {
-            publishBtn.addEventListener('click', () => {
-                // イシュー#760: 左ナビで移るのは同じ挙動＝設定を閉じてから開く (上に重ねると、公開を閉じた時に裏の設定がまた出る)
-                this._closePageFacesForNav();
-                this.openPublishPagesModal();
-            });
+            publishBtn.addEventListener('click', () => this._openPublishFromNav());
         }
 
         // 左ペイン「プラグイン」ボタン (ADR-047 P1)。当面は設定のプラグイン節を開く
@@ -1301,7 +1297,10 @@ class VirtualBookshelf {
         input.value = '';
         this._renderPaletteResults('');
         this._surface().open('command-palette', { close: (o) => this._closePalette(o) });
-        setTimeout(() => { input.focus(); input.select(); }, 0);
+        // その場で入れる (開いた直後に打った字を落とさない)。後から別の口が取った時のために次の番でも入れ直す。
+        // 欄は空にしてあるので select() はしない (次の番で select すると、その間に打った字が次の字で消える)
+        input.focus();
+        setTimeout(() => { if (document.activeElement !== input && !pal.hidden) input.focus(); }, 0);
     }
 
     _closePalette({ fromHistory = false, silent = false } = {}) {
@@ -1325,6 +1324,95 @@ class VirtualBookshelf {
         this._surface().close('command-palette', { fromHistory });
     }
 
+    // 公開の記事一覧を開く (左ナビの「公開」と ⌘K の共通の入口)。
+    // イシュー#760: 左ナビで移るのは同じ挙動＝設定を閉じてから開く (上に重ねると、公開を閉じた時に裏の設定がまた出る)
+    _openPublishFromNav() {
+        this._closePageFacesForNav();
+        return this.openPublishPagesModal();
+    }
+
+    // 人が本を開いた・本棚を移った・⌘K で選んだ時に「最近使ったもの」へ控える (この端末だけ・js/ui/palette-recent.js)。
+    // 起動の復元・直リンク・戻る/進む・描き直しからは呼ばない
+    // 書く時に、今は無い本・本棚の行を落とす (コマンド・プラグインは幅や読み込みの途中で一時的に引けないことがあるので残す)
+    _noteRecent(k, id) {
+        if (!window.PaletteRecent) return;
+        const exists = (rk, rid) => {
+            if (rk === 'book') return (this.books || []).some((b) => b.asin === rid);
+            if (rk === 'shelf') return (this.userData.bookshelves || []).some((bs) => bs.id === rid);
+            return true;
+        };
+        window.PaletteRecent.record(k, id, { exists });
+    }
+
+    // 「最近使ったもの」の行を今の本・本棚・コマンドへ引き直す (引けない物は出さない)
+    _paletteRecentItems(cmds) {
+        if (!window.PaletteRecent) return [];
+        const excludedSet = new Set((this.userData._storage && this.userData._storage.exclusions) || []);
+        const plugCmds = (this.pluginAPI && typeof this.pluginAPI.getPluginCommands === 'function') ? this.pluginAPI.getPluginCommands() : [];
+        const group = '最近使ったもの';
+        return window.PaletteRecent.resolve((k, id) => {
+            if (k === 'book') {
+                if (excludedSet.has(id)) return null;
+                const b = (this.books || []).find((x) => x.asin === id);
+                return b ? { ...this._paletteBookItem(b), group } : null;
+            }
+            if (k === 'shelf') {
+                const bs = (this.userData.bookshelves || []).find((x) => x.id === id);
+                return bs ? { ...this._paletteShelfItem(bs), group } : null;
+            }
+            if (k === 'cmd') {
+                const c = cmds.find((x) => x.id === id);
+                return c ? { ...this._paletteCmdItem(c), group } : null;
+            }
+            if (k === 'plugin') {
+                const c = plugCmds.find((x) => x.id === id);
+                return c ? { ...this._palettePluginItem(c), group } : null;
+            }
+            return null;
+        });
+    }
+
+    // ⌘K を閉じた時の履歴の戻り (popstate) が着いてから fn を呼ぶ。
+    // 長文メモ・公開の一覧は読み込みを待ってから段を積むので、先に積むと後から着いた戻りがその段ごと閉じてしまう
+    _afterPaletteHistory(fn) {
+        let done = false;
+        const go = () => {
+            if (done) return;
+            done = true;
+            window.removeEventListener('popstate', go);
+            clearTimeout(timer);
+            fn();
+        };
+        window.addEventListener('popstate', go);
+        const timer = setTimeout(go, 400);
+    }
+
+    _paletteCmdItem(cmd) {
+        return { kind: 'cmd', recentId: cmd.id, group: 'コマンド', icon: cmd.icon, title: cmd.title, sub: '', run: cmd.run };
+    }
+
+    _palettePluginItem(cmd) {
+        return {
+            kind: 'plugin', recentId: cmd.id, group: 'プラグイン', icon: cmd.icon || 'puzzle', iconValue: cmd.icon,
+            title: cmd.title, sub: '',
+            run: () => { this._closePalette(); try { cmd.run(); } catch (e) { console.error(`[plugin command "${cmd.id}"]`, e); } }
+        };
+    }
+
+    _paletteShelfItem(bs) {
+        return {
+            kind: 'shelf', recentId: bs.id, group: '本棚', icon: bs.iconName || 'library', iconValue: bs.iconName,
+            title: bs.name || bs.id, sub: bs.isSpecial ? '特殊本棚' : '本棚',
+            // イシュー#746: 当たり方は name と id のまま。出す文字だけ親からのパス (T1)
+            titleHtml: (!bs.isSpecial && window.BookshelfUI && window.BookshelfUI.shelfPathHtml) ? window.BookshelfUI.shelfPathHtml(this.bookshelfManager, bs) : null,
+            run: () => this.switchBookshelf(bs.id)
+        };
+    }
+
+    _paletteBookItem(b) {
+        return { ...BookList.cmdkEntry(b), kind: 'book', recentId: b.asin, run: () => { this._closePalette(); this.showBookDetail(b); } };
+    }
+
     /**
      * パレットで実行できるコマンド一覧 (ヘッダーから移設した操作を含む)。
      */
@@ -1332,22 +1420,29 @@ class VirtualBookshelf {
         const navMain = () => { if (this.router) this._navigateFromUi('main'); else this._setBodyView('main'); };
         const isMobile = window.viewport.isNarrow(); // 境目はjs/ui/viewport.js(900px)に一本化(イシュー#505)
         const cmds = [
-            { icon: 'home',              title: 'ホームへ',                       keywords: 'home ホーム main 戻る top 本棚一覧', run: navMain }, // #824: 「本棚一覧」という画面は無い＝表示名はホームだけ(別名で当たるのは残す)
-            { icon: 'image',             title: '表示形式: 表紙',                 keywords: 'view 表示 表紙 cover ひょうじ', run: () => this.setView('covers') },
-            { icon: 'images',            title: '表示形式: 画像のみ',             keywords: 'view 表示 画像 表紙ウォール images がぞう', run: () => this.setView('images') },
-            { icon: 'list',              title: '表示形式: リスト',               keywords: 'view 表示 リスト list', run: () => this.setView('list') },
-            { icon: 'pen-line',          title: '本棚を管理',                     keywords: '本棚 管理 manage bookshelf へんしゅう', run: () => this.showBookshelfManager() },
-            { icon: 'plus',              title: '本棚を新規作成',                 keywords: '本棚 新規 作成 add new create', run: () => this.showBookshelfForm() },
-            { icon: 'download',          title: 'Kindleの本を取り込む',           keywords: 'import kindle 取込 取り込み インポート', run: () => this.showImportModal() },
-            { icon: 'plus',              title: '本を手動追加',                   keywords: '手動 追加 add book マニュアル', run: () => this.showAddBookModal() },
-            { icon: 'ban',               title: '除外一覧を開く',                 keywords: '除外 exclusion じょがい', run: () => this.showExclusionsModal() },
-            { icon: 'settings',          title: '設定を開く',                     keywords: 'settings 設定 config せってい', run: () => this._openSettingsModal() },
+            { id: 'home', icon: 'home',              title: 'ホームへ',                       keywords: 'home ホーム main 戻る top 本棚一覧', run: navMain }, // #824: 「本棚一覧」という画面は無い＝表示名はホームだけ(別名で当たるのは残す)
+            { id: 'view-covers', icon: 'image',             title: '表示形式: 表紙',                 keywords: 'view 表示 表紙 cover ひょうじ', run: () => this.setView('covers') },
+            { id: 'view-images', icon: 'images',            title: '表示形式: 画像のみ',             keywords: 'view 表示 画像 表紙ウォール images がぞう', run: () => this.setView('images') },
+            { id: 'view-list', icon: 'list',              title: '表示形式: リスト',               keywords: 'view 表示 リスト list', run: () => this.setView('list') },
+            { id: 'shelf-manage', icon: 'pen-line',          title: '本棚を管理',                     keywords: '本棚 管理 manage bookshelf へんしゅう', run: () => this.showBookshelfManager() },
+            { id: 'shelf-new', icon: 'plus',              title: '本棚を新規作成',                 keywords: '本棚 新規 作成 add new create', run: () => this.showBookshelfForm() },
+            { id: 'import-kindle', icon: 'download',          title: 'Kindleの本を取り込む',           keywords: 'import kindle 取込 取り込み インポート', run: () => this.showImportModal() },
+            { id: 'book-add', icon: 'plus',              title: '本を手動追加',                   keywords: '手動 追加 add book マニュアル', run: () => this.showAddBookModal() },
+            { id: 'exclusions', icon: 'ban',               title: '除外一覧を開く',                 keywords: '除外 exclusion じょがい', run: () => this.showExclusionsModal() },
+            { id: 'settings', icon: 'settings',          title: '設定を開く',                     keywords: 'settings 設定 config せってい', run: () => this._openSettingsModal() },
+            { id: 'publish-list', icon: 'globe', title: '公開の記事一覧を開く',           keywords: 'publish 公開 記事 一覧 article こうかい', run: () => this._afterPaletteHistory(() => this._openPublishFromNav()) },
         ];
+        // 本の詳細が開いている時だけ: その本の長文メモ (詳細の「長文メモ」ボタンと同じ関数)
+        const memoBtn = document.querySelector('#app-detail .memo-file-btn');
+        if (memoBtn && memoBtn.dataset.asin && memoBtn.getClientRects().length > 0) {
+            const asin = memoBtn.dataset.asin;
+            cmds.push({ id: 'book-memo', icon: 'file-text', title: 'この本の長文メモを開く', keywords: 'memo メモ 長文 note ちょうぶん', run: () => this._afterPaletteHistory(() => this.openOrCreateBookMemo(asin)) });
+        }
         // ペイン開閉は PC のみ (モバイルはドロワー/フルシートで概念が異なり矛盾するため出さない)
         if (!isMobile) {
             cmds.push(
-                { icon: 'panel-left',  title: '左サイドバーを開閉',     keywords: 'sidebar pane left ペイン 折りたたみ', run: () => this._togglePane('left') },
-                { icon: 'panel-right', title: '右の本詳細ペインを開閉', keywords: 'detail pane right ペイン 折りたたみ', run: () => this._togglePane('right') }
+                { id: 'pane-left', icon: 'panel-left',  title: '左サイドバーを開閉',     keywords: 'sidebar pane left ペイン 折りたたみ', run: () => this._togglePane('left') },
+                { id: 'pane-right', icon: 'panel-right', title: '右の本詳細ペインを開閉', keywords: 'detail pane right ペイン 折りたたみ', run: () => this._togglePane('right') }
             );
         }
         return cmds;
@@ -1361,23 +1456,19 @@ class VirtualBookshelf {
 
         const matches = (text) => !q || (text || '').toLowerCase().includes(q);
 
+        // 0) 最近使ったもの (何も打っていない時だけ・一番上)。下の群からは消さない
+        const cmds = this._paletteCommands();
+        if (!q) items.push(...this._paletteRecentItems(cmds));
+
         // 1) コマンド (組み込み)
-        for (const cmd of this._paletteCommands()) {
-            if (matches(cmd.title) || matches(cmd.keywords)) {
-                items.push({ kind: 'cmd', group: 'コマンド', icon: cmd.icon, title: cmd.title, sub: '', run: cmd.run });
-            }
+        for (const cmd of cmds) {
+            if (matches(cmd.title) || matches(cmd.keywords)) items.push(this._paletteCmdItem(cmd));
         }
 
         // 1b) プラグイン登録コマンド
         if (this.pluginAPI && typeof this.pluginAPI.getPluginCommands === 'function') {
             for (const cmd of this.pluginAPI.getPluginCommands()) {
-                if (matches(cmd.title) || matches(cmd.keywords)) {
-                    items.push({
-                        kind: 'plugin', group: 'プラグイン', icon: cmd.icon || 'puzzle', iconValue: cmd.icon,
-                        title: cmd.title, sub: '',
-                        run: () => { this._closePalette(); try { cmd.run(); } catch (e) { console.error(`[plugin command "${cmd.id}"]`, e); } }
-                    });
-                }
+                if (matches(cmd.title) || matches(cmd.keywords)) items.push(this._palettePluginItem(cmd));
             }
         }
 
@@ -1386,15 +1477,7 @@ class VirtualBookshelf {
         //    コマンドは空の時に全部出ているので足さない
         const shelfCategory = ['本棚', 'ほんだな', 'shelf', 'shelves', 'bookshelf', 'bookshelves'].includes(q);
         for (const bs of (this.userData.bookshelves || [])) {
-            if (shelfCategory || matches(bs.name) || matches(bs.id)) {
-                items.push({
-                    kind: 'shelf', group: '本棚', icon: bs.iconName || 'library', iconValue: bs.iconName,
-                    title: bs.name || bs.id, sub: bs.isSpecial ? '特殊本棚' : '本棚',
-                    // イシュー#746: 当たり方は name と id のまま。出す文字だけ親からのパス (T1)
-                    titleHtml: (!bs.isSpecial && window.BookshelfUI && window.BookshelfUI.shelfPathHtml) ? window.BookshelfUI.shelfPathHtml(this.bookshelfManager, bs) : null,
-                    run: () => this.switchBookshelf(bs.id)
-                });
-            }
+            if (shelfCategory || matches(bs.name) || matches(bs.id)) items.push(this._paletteShelfItem(bs));
         }
 
         // 3) 本 (query があるときのみ、上位 30 件)。除外済みの本は出さない。
@@ -1405,8 +1488,7 @@ class VirtualBookshelf {
                 if (count >= 30) break;
                 if (excludedSet.has(book.asin)) continue;
                 if (matches(book.title) || matches(book.authors) || matches(book.asin)) {
-                    const b = book;
-                    items.push({ ...BookList.cmdkEntry(b), kind: 'book', run: () => { this._closePalette(); this.showBookDetail(b); } });
+                    items.push(this._paletteBookItem(book));
                     count++;
                 }
             }
@@ -1473,6 +1555,7 @@ class VirtualBookshelf {
         // 「パレットがまだ開いている」ことを検知させ、silent クローズ+replaceState で処理させる。
         // 閉じ方は行の種類で決める (群の名前では見ない＝「最近使ったもの」の群にも本・本棚が入るため)
         const closesInRun = it.kind === 'book' || it.kind === 'shelf';
+        if (it.recentId) this._noteRecent(it.kind, it.recentId);
         if (!closesInRun) this._closePalette();
         try { it.run(); } catch (err) { console.warn('palette command failed', err); }
         this._focusAfterPalette(it.kind);
@@ -2532,6 +2615,7 @@ class VirtualBookshelf {
             const book = (this.books || []).find((b) => b.asin === item.dataset.asin);
             if (!book) return;
             if (this.selectMode) { this._toggleBookSelected(book.asin, item); return; }
+            this._noteRecent('book', book.asin);
             this.showBookDetail(book);
             this._focusAfterPalette('book');
         };
@@ -2627,6 +2711,7 @@ class VirtualBookshelf {
             // 本のどこをクリックしても詳細モーダル
             e.preventDefault();
             e.stopPropagation();
+            this._noteRecent('book', book.asin);
             this.showBookDetail(book);
         });
         

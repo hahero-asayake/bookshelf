@@ -73,9 +73,10 @@ class _BookshelfListMethods {
             `;
             // 本棚選択。Tab で止まり Enter/Space で選べる (js/ui/key-nav.js・中の ⋯ と開閉のボタンのキーは横取りしない)
             // キーで選んだ時の行き先は ⌘K で本棚を選んだ時と同じ＝本の一覧 (_focusAfterPalette の1か所で決める)
-            if (window.KeyNav) window.KeyNav.pressable(node, { label: bs.name || bs.id, onActivate: () => { this.switchBookshelf(bs.id); this._focusAfterPalette('shelf'); } });
+            if (window.KeyNav) window.KeyNav.pressable(node, { label: bs.name || bs.id, onActivate: () => { this._noteRecent('shelf', bs.id); this.switchBookshelf(bs.id); this._focusAfterPalette('shelf'); } });
             node.addEventListener('click', (e) => {
                 if (e.target.closest('.tree-toggle') || e.target.closest('.tree-more')) return;
+                this._noteRecent('shelf', bs.id);
                 this.switchBookshelf(bs.id);
             });
             // 本棚操作メニュー (Phase G: ツリーから直接編集)

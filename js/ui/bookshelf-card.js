@@ -67,11 +67,12 @@ class _BookshelfCardMethods {
         grid._bookshelfClickBound = true;
         // 本棚の見本は Tab で止まり Enter/Space で本棚へ移る (js/ui/key-nav.js)。キーで選んだ時は本の一覧へ移る (左ナビの本棚の行と同じ)
         if (window.KeyNav) window.KeyNav.pressableWithin(grid, '.bookshelf-preview', {
-            onActivate: (el) => { this.switchBookshelf(el.dataset.bookshelfId); this._focusAfterPalette('shelf'); },
+            onActivate: (el) => { this._noteRecent('shelf', el.dataset.bookshelfId); this.switchBookshelf(el.dataset.bookshelfId); this._focusAfterPalette('shelf'); },
         });
         grid.addEventListener('click', (e) => {
             if (e.target.classList.contains('select-bookshelf')) {
                 const bookshelfId = e.target.dataset.bookshelfId;
+                this._noteRecent('shelf', bookshelfId);
                 this.switchBookshelf(bookshelfId);
                 setTimeout(() => {
                     const bs = document.getElementById('bookshelf');
@@ -81,6 +82,7 @@ class _BookshelfCardMethods {
                 const bookshelfPreview = e.target.closest('.bookshelf-preview');
                 if (bookshelfPreview && !e.target.closest('.bookshelf-preview-actions')) {
                     const bookshelfId = bookshelfPreview.dataset.bookshelfId;
+                    this._noteRecent('shelf', bookshelfId);
                     this.switchBookshelf(bookshelfId);
                     setTimeout(() => {
                         const bs = document.getElementById('bookshelf');

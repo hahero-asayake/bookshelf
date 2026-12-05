@@ -91,6 +91,7 @@ async function logUa(page) {
 async function paletteRun(page, q, want = q) {
     await page.keyboard.press('Control+k');
     await expect(page.locator('#command-palette')).toBeVisible();
+    await expect(page.locator('#cmdk-input')).toBeFocused();
     if (q) await page.keyboard.type(q);
     await expect(page.locator('#cmdk-results .cmdk-item').first()).toContainText(want);
     await page.keyboard.press('Enter');
@@ -225,17 +226,18 @@ test('⌘K の最近使ったもの: 空で開くと一番上に新しい順で�
         });
         return out;
     });
-    const checkRecent = async () => {
+    // 新しい順に並ぶ。使い直した物は先頭へ移る (同じ物は1行)
+    const checkRecent = async (order) => {
         await page.keyboard.press('Control+k');
         await expect(page.locator('#command-palette')).toBeVisible();
+        await expect(page.locator('#cmdk-input')).toBeFocused();
         const groups = await readPalette();
         expect(groups.map((g) => g.name).slice(0, 3)).toEqual(['最近使ったもの', 'コマンド', '本棚']);
         const recent = groups[0].items;
-        expect(recent[0]).toContain('設定を開く');
-        expect(recent[1]).toContain(shelf.name);
-        expect(recent[2]).toContain(book.title.slice(0, 6));
+        expect(recent.length).toBe(order.length);
+        order.forEach((want, i) => expect(recent[i]).toContain(want));
     };
-    await checkRecent();
+    await checkRecent(['設定を開く', shelf.name, book.title.slice(0, 6)]);
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
@@ -245,5 +247,28 @@ test('⌘K の最近使ったもの: 空で開くと一番上に新しい順で�
     await page.reload();
     await expect.poll(() => page.evaluate(() => !!(window.bookshelf && window.bookshelf.userData))).toBe(true);
     await prepareStore(page);
-    await checkRecent();
+    await checkRecent([book.title.slice(0, 6), '設定を開く', shelf.name]);
+});
+
+test('⌘K のコマンド: 「この本の長文メモを開く」は詳細が開いている時だけ出て、「公開の記事一覧を開く」は左ナビの「公開」と同じ一覧を開く', async ({ page }) => {
+    await boot(page);
+    const book = await page.evaluate(() => ({ title: window.bookshelf.books[0].title }));
+    // 詳細が開いていない時は出ない
+    await page.keyboard.press('Control+k');
+    await expect(page.locator('#cmdk-input')).toBeFocused();
+    await page.keyboard.type('長文メモ');
+    await expect(page.locator('#cmdk-results')).not.toContainText('この本の長文メモを開く');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#command-palette')).toBeHidden();
+
+    await paletteRun(page, book.title.slice(0, 6));
+    await expect(page.locator('body')).toHaveClass(/book-detail-pinned/);
+    await paletteRun(page, '長文メモ', 'この本の長文メモを開く');
+    await expect(page.locator('#book-memo-modal')).toBeVisible();
+    await expect(page.locator('#book-memo-modal')).toContainText(book.title.slice(0, 6));
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#book-memo-modal')).toBeHidden();
+
+    await paletteRun(page, '公開の記事一覧', '公開の記事一覧を開く');
+    await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
 });

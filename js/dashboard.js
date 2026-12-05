@@ -1168,7 +1168,9 @@ class BookshelfDashboard {
         host.querySelectorAll('[data-asin]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const book = app.books.find(b => b.asin === btn.dataset.asin);
-                if (book) app.showBookDetail(book, false);
+                if (!book) return;
+                if (window.PaletteRecent) window.PaletteRecent.record('book', book.asin);
+                app.showBookDetail(book, false);
             });
         });
     }
@@ -1193,7 +1195,10 @@ class BookshelfDashboard {
             </button>
         `;
         const btn = host.querySelector('[data-asin]');
-        btn?.addEventListener('click', () => app.showBookDetail(pick, false));
+        btn?.addEventListener('click', () => {
+            if (window.PaletteRecent) window.PaletteRecent.record('book', pick.asin);
+            app.showBookDetail(pick, false);
+        });
     }
 
     _renderBookshelfHighlights(host, app) {
