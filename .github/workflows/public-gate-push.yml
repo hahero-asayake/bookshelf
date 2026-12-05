@@ -1,0 +1,32 @@
+name: public-gate-push
+
+# 公開の門 (イシュー#845) の push 側。全部の枝への push で、送られた増えた分を commit ごとに見る。
+# main と dev への push では、木の全体も見る。知らせるための job (必須の検査には public-gate の方を登録する
+# ＝同じ名前の検査が2か所から立たないように job 名を分けている)。
+# 既定・切り替え・固有の語・出力の決まりは public-gate.yml と同じ。
+
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  public-gate-push:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: public-gate (送られた分)
+        env:
+          BOOKSHELF_PUBLIC_GATE: ${{ vars.PUBLIC_GATE_MODE }}
+          BOOKSHELF_PUBLIC_GATE_TERMS_TEXT: ${{ secrets.PUBLIC_GATE_TERMS }}
+          WITH_TREE: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && 'tree' || '' }}
+        # 新しい枝の最初の push では before が 0 で来る＝本体が origin/main との分かれ目から見る
+        run: sh scripts/git/public-gate-ci.sh "${{ github.event.before }}" "${{ github.sha }}" "$WITH_TREE"

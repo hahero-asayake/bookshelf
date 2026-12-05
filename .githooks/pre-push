@@ -4,7 +4,8 @@
 # 有効化するには: git config core.hooksPath .githooks
 # （未設定の間はgitから呼ばれない＝このファイルを置くだけでは何も変わらない）
 #
-# origin/main への push だけを検査する。各pushごとに3段で検査する:
+# 公開の門 (4段目・イシュー#845) だけは全部の ref への push で流す (下の run_public_gate)。
+# 以下の3段は origin/main への push だけを検査する:
 #   1. scripts/git/push-gate.mjs : 各commitのIssue trailerを判定し、他イシューの
 #      commitが混ざっていれば止める。
 #   2. scripts/check-version-bump.mjs --range=<remote_sha>..<local_sha> : push対象の
@@ -68,9 +69,56 @@ run_lint() {
   return 1
 }
 
+# 4段目 (イシュー#845): 公開の門 scripts/git/public-gate.mjs。全部の ref への push が対象
+# (上の3段は main だけ)。範囲は remote_sha..local_sha、新しい枝 (remote_sha が zero) は
+# origin/main との分かれ目から先 (本体が決める)。終了コード 10 だけを「止める」と読む。
+# それ以外の非0 (node が起動しない・台本の例外・設定の誤り) は、mode が warn の間は警告を出して通す
+# (他のイシューの push を巻き込んで止めない)。mode が block の時は止める (壊れた門で通さない)。
+# mode の正本は public-gate.rules.mjs の MODE。環境変数 BOOKSHELF_PUBLIC_GATE=block と
+# git config bookshelf.publicGate block は強める方向だけ効く。
+public_gate_mode() {
+  if [ "${BOOKSHELF_PUBLIC_GATE:-}" = "block" ] \
+    || [ "$(git config --get bookshelf.publicGate 2>/dev/null)" = "block" ] \
+    || grep -q "^export const MODE = 'block'" scripts/git/public-gate.rules.mjs 2>/dev/null; then
+    echo block
+  else
+    echo warn
+  fi
+}
+
+run_public_gate() {
+  if [ ! -f scripts/git/public-gate.mjs ]; then
+    echo "[pre-push] public-gate: 作業ツリーに scripts/git/public-gate.mjs が無いため飛ばす。"
+    return 0
+  fi
+  pg_base="$2"
+  # 相手の sha が手元に無い (fetch していない) 時は、新しい枝と同じく origin/main との分かれ目から見る
+  if [ "$pg_base" != "$zero" ] && ! git cat-file -e "${pg_base}^{commit}" 2>/dev/null; then
+    pg_base="$zero"
+  fi
+  "$NODE_BIN" scripts/git/public-gate.mjs --range "${pg_base}..$1"
+  pg_rc=$?
+  case "$pg_rc" in
+    0) return 0 ;;
+    10)
+      echo "[pre-push] public-gate: 止める側の型に当たったため push を止めた ($3)。上の行の場所を直す。誤検出なら scripts/git/public-gate.allow.json に足す。"
+      return 1 ;;
+  esac
+  if [ "$(public_gate_mode)" = "block" ]; then
+    echo "[pre-push] public-gate: 門の台本が落ちた (終了コード $pg_rc) ため push を止めた ($3)。"
+    return 1
+  fi
+  echo "[pre-push] public-gate: 門の台本が落ちた (終了コード $pg_rc)。警告だけ (mode=warn) なので通す ($3)。"
+  return 0
+}
+
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ -z "$local_sha" ] && continue
   [ "$local_sha" = "$zero" ] && continue  # ブランチ削除push（検査対象外）
+
+  if ! run_public_gate "$local_sha" "$remote_sha" "$remote_ref"; then
+    blocked=1
+  fi
 
   case "$remote_ref" in
     refs/heads/main) ;;

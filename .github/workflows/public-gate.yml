@@ -1,0 +1,34 @@
+name: public-gate
+
+# 公開の門 (イシュー#845)。PR の増えた分を commit ごとに見る (中身・場所・commit の文面)。
+# job 名 public-gate は、main の保護 (ruleset) で「必須の検査」に登録する名前＝変えない。
+# 全部の PR で必ず走らせる (paths を付けない＝付けると走らなかった PR が Pending で詰まる)。
+# 既定 (public-gate.rules.mjs の MODE='warn') では注記を出して緑。止める側にする切り替えは
+# MODE を 'block' にするか、リポジトリの変数 PUBLIC_GATE_MODE=block (強める方向だけ効く)。
+# 固有の語は secret PUBLIC_GATE_TERMS (1行1語・[id] level の見出し)。fork からの PR と
+# secret を入れる前は空で渡る＝一般の型だけで見て、要約に「固有の語は見ていない」と出す (止めない)。
+# 一致した字はログにも要約にも出さない (公開リポジトリの Actions のログは誰でも読める)。
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  public-gate:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: public-gate (増えた分)
+        env:
+          BOOKSHELF_PUBLIC_GATE: ${{ vars.PUBLIC_GATE_MODE }}
+          BOOKSHELF_PUBLIC_GATE_TERMS_TEXT: ${{ secrets.PUBLIC_GATE_TERMS }}
+        run: sh scripts/git/public-gate-ci.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
