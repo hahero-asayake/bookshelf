@@ -103,9 +103,30 @@ export function lastMigration(cfDir) {
     return files[files.length - 1] || null;
 }
 
-// 出す時の一言。「#<issue> <HEAD の先頭7桁> <note>」を100字で切る。issue が番号でない時 (Actions の release) は # を付けない。
-export function buildMessage(issue, head, note) {
-    const s = `${/^\d+$/.test(String(issue)) ? '#' : ''}${issue} ${head.slice(0, 7)}${note ? ' ' + note : ''}`.replace(/\s+/g, ' ').trim();
+// アプリの版の名前 (v左.中.右)。scripts/release/lib.mjs (イシュー#875) の VERSION_RE と同じ名前・同じ字 (揃いは単体テストが見る)。
+export const VERSION_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
+
+// sha に当たる版の名前の tag (イシュー#881)。{ version: 'v1.1.0' } か { version: null, why }。止めない (Message は記録で、出す中身の検査ではない)。
+// ① describe は --tags が要る (v1.0.0 は軽い tag) ② 字が VERSION_RE ③ origin の同じ名前の tag が同じ commit を指す (手元だけの tag は付けない)。
+export function versionTagAt(io, sha) {
+    const d = git(io, ['describe', '--tags', '--exact-match', '--match', 'v*', sha]);
+    if (d.status !== 0) return { version: null, why: 'tag の無い commit' };
+    const name = String(d.stdout || '').trim();
+    if (!VERSION_RE.test(name)) return { version: null, why: `tag ${name} は版の名前の形 (v左.中.右) でない` };
+    const r = git(io, ['ls-remote', '--tags', 'origin', `refs/tags/${name}`, `refs/tags/${name}^{}`]);
+    if (r.status !== 0) return { version: null, why: `origin の tag を読めない (git ls-remote exit ${r.status})` };
+    const refs = new Map(String(r.stdout || '').split('\n').map((l) => l.trim().split(/\s+/)).filter((a) => a.length === 2).map(([s, ref]) => [ref, s]));
+    // 注釈つきは ^{} の行が commit・軽い tag は本体の行が commit。
+    const at = refs.get(`refs/tags/${name}^{}`) || refs.get(`refs/tags/${name}`);
+    if (!at) return { version: null, why: `tag ${name} は手元だけ (origin に無い)` };
+    if (at !== sha) return { version: null, why: `origin の tag ${name} は別の commit (${at.slice(0, 7)}) を指す` };
+    return { version: name };
+}
+
+// 出す時の一言。「[<版の名前> ]#<issue> <HEAD の先頭7桁> <note>」を頭から100字で切る (版の名前と7桁は切れない)。
+// issue が番号でない時 (Actions の release) は # を付けない。版の名前は HEAD に版の tag が在る時だけ (versionTagAt)。
+export function buildMessage(issue, head, note, version) {
+    const s = `${version ? version + ' ' : ''}${/^\d+$/.test(String(issue)) ? '#' : ''}${issue} ${head.slice(0, 7)}${note ? ' ' + note : ''}`.replace(/\s+/g, ' ').trim();
     return [...s].slice(0, 100).join('');
 }
 

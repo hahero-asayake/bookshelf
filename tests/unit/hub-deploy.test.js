@@ -3,12 +3,20 @@
 // git・wrangler・diff・tar の起動 (io.run) と Cloudflare API・確かめ (io.fetch) を差し替えて、本体 runDeploy を通す。
 // 本番を叩かない・外へ接続しない。cf-worker の toml と migrations は本物を読む。
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { runDeploy } from '../../scripts/hub/deploy.mjs';
 import { runRollback } from '../../scripts/hub/rollback.mjs';
-import { TARGETS, REPO, lastMigration, parseDeployments, currentAndPrevious, buildMessage } from '../../scripts/hub/lib.mjs';
+import { TARGETS, REPO, lastMigration, parseDeployments, currentAndPrevious, buildMessage, VERSION_RE } from '../../scripts/hub/lib.mjs';
+
+// 版の名前の節で使う本物の git (利用者の設定を読まない・署名しない・外へ接続しない)。
+const GIT_ENV = {
+    ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid'
+};
 
 const HEAD = 'a'.repeat(40);
 const LAST = lastMigration(join(REPO, 'cf-worker'));
@@ -28,10 +36,17 @@ function makeIo(o = {}) {
     const calls = { deploy: [], fetch: [] };
     const scriptOfToml = (toml) => Object.values(TARGETS).find((t) => t.toml === toml).script;
     const run = (cmd, args) => {
+        if (cmd === 'git' && s.gitRepo) {
+            // 版の名前の節: git だけを一時フォルダの本物の repo へ流す (wrangler・fetch は偽のまま)
+            calls.git = [...(calls.git || []), args];
+            return spawnSync('git', args, { cwd: s.gitRepo, encoding: 'utf8', env: GIT_ENV });
+        }
         if (cmd === 'git') {
             if (args[0] === 'fetch') return { status: s.fetchFails ? 128 : 0, stdout: '' };
             if (args[0] === 'rev-parse') return { status: 0, stdout: (args[1] === 'HEAD' ? s.head : s.main) + '\n' };
             if (args[0] === 'status') return { status: 0, stdout: args.includes('--ignored') ? s.ignored : s.dirty };
+            if (args[0] === 'describe') return { status: 128, stdout: '' }; // 既定は tag の無い commit
+            if (args[0] === 'ls-remote') return { status: 0, stdout: '' };
             throw new Error(`想定外の git ${args.join(' ')}`);
         }
         if (cmd === 'diff') return { status: 1, stdout: '--- a\n+++ b\n-x\n+y\n' };
@@ -149,6 +164,113 @@ describe('部品', () => {
     });
     it('Message は100字で切る', () => {
         expect([...buildMessage('1', HEAD, 'あ'.repeat(200))]).toHaveLength(100);
+    });
+});
+
+describe('版の名前 (イシュー#881・本物の git の repo と bare の origin で runDeploy を通す)', () => {
+    let tmp; let work; let origin;
+    const g = (cwd, ...args) => {
+        const r = spawnSync('git', ['-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args], { cwd, encoding: 'utf8', env: GIT_ENV });
+        if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+        return r.stdout.trim();
+    };
+    const commit = (msg) => {
+        writeFileSync(join(work, 'f.txt'), msg);
+        g(work, 'add', 'f.txt');
+        g(work, 'commit', '-q', '-m', msg);
+        return g(work, 'rev-parse', 'HEAD');
+    };
+    let h7;
+    beforeEach(() => {
+        tmp = mkdtempSync(join(tmpdir(), 'hub881-'));
+        origin = join(tmp, 'origin.git');
+        work = join(tmp, 'work');
+        g(tmp, 'init', '-q', '--bare', '-b', 'main', origin);
+        g(tmp, 'init', '-q', '-b', 'main', work);
+        g(work, 'remote', 'add', 'origin', origin);
+        h7 = commit('はじめ').slice(0, 7);
+        g(work, 'push', '-q', 'origin', 'main');
+    });
+    afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
+    const deploy = async (issue, note) => {
+        const { io, calls, logs } = makeIo({ gitRepo: work });
+        const code = await runDeploy(['--target', 'hub', '--issue', issue, '--d1-applied', LAST, '--execute', ...(note ? ['--note', note] : [])], io);
+        const a = calls.deploy[0]?.args || [];
+        const rec = JSON.parse(readFileSync(join(out, readdirSync(out).find((f) => f.endsWith('.json'))), 'utf8'));
+        return { code, message: a[a.indexOf('--message') + 1], tag: a[a.indexOf('--tag') + 1], log: logs.join('\n'), rec, git: calls.git };
+    };
+
+    it('(a) 注釈つきの v1.1.0 が origin に在る (別の写しで打って push)・release＝頭に版の名前。tag は deploy の fetch で手元に来る', async () => {
+        const other = join(tmp, 'other');
+        g(tmp, 'clone', '-q', origin, other);
+        g(other, 'tag', '-a', 'v1.1.0', '-m', 'v1.1.0');
+        g(other, 'push', '-q', 'origin', 'v1.1.0');
+        expect(g(work, 'tag', '-l')).toBe('');
+        const r = await deploy('release', 'actions run 12');
+        expect(r.code).toBe(0);
+        expect(r.message).toBe(`v1.1.0 release ${h7} actions run 12`);
+        expect(r.tag).toBe(h7); // Cloudflare の --tag は HEAD の7桁のまま
+        expect(r.rec.version).toBe('v1.1.0');
+        expect(r.rec.message).toBe(r.message);
+        expect(r.log).toContain('版の名前: v1.1.0 (HEAD の tag・origin と同じ commit)');
+        expect(g(work, 'tag', '-l')).toBe('v1.1.0');
+    });
+    it('(b) 軽い tag の v1.0.0＋イシュー番号＝`v1.0.0 #890 <7桁> …`。describe は --tags が無いと当たらない', async () => {
+        g(work, 'tag', 'v1.0.0');
+        g(work, 'push', '-q', 'origin', 'v1.0.0');
+        const r = await deploy('890', '一言');
+        expect(r.message).toBe(`v1.0.0 #890 ${h7} 一言`);
+        expect(r.rec.version).toBe('v1.0.0');
+        const describe = r.git.find((a) => a[0] === 'describe');
+        expect(describe).toContain('--tags');
+        const noTags = spawnSync('git', describe.filter((a) => a !== '--tags'), { cwd: work, encoding: 'utf8', env: GIT_ENV });
+        expect(noTags.status).not.toBe(0);
+    });
+    it('(c) tag の無い commit＝今の形', async () => {
+        const r = await deploy('890', '一言');
+        expect(r.code).toBe(0);
+        expect(r.message).toBe(`#890 ${h7} 一言`);
+        expect(r.rec.version).toBeNull();
+        expect(r.log).toContain('版の名前: 無し (tag の無い commit)＝Message は今の形');
+    });
+    it('(d) 手元だけの tag (push していない v1.2.0)＝今の形・log に「手元だけ」', async () => {
+        g(work, 'tag', 'v1.2.0');
+        const r = await deploy('890');
+        expect(r.code).toBe(0);
+        expect(r.message).toBe(`#890 ${h7}`);
+        expect(r.rec.version).toBeNull();
+        expect(r.log).toContain('tag v1.2.0 は手元だけ');
+    });
+    it('(e) 形の違う tag (v1.2.0-rc1・origin に在る)＝今の形', async () => {
+        g(work, 'tag', 'v1.2.0-rc1');
+        g(work, 'push', '-q', 'origin', 'v1.2.0-rc1');
+        const r = await deploy('release');
+        expect(r.message).toBe(`release ${h7}`);
+        expect(r.rec.version).toBeNull();
+        expect(r.log).toContain('v1.2.0-rc1 は版の名前の形');
+    });
+    it('origin の同じ名前の tag が別の commit を指す＝今の形', async () => {
+        g(work, 'tag', 'v1.3.0');
+        g(work, 'push', '-q', 'origin', 'v1.3.0');
+        const h = commit('つぎ').slice(0, 7);
+        g(work, 'push', '-q', 'origin', 'main');
+        g(work, 'tag', '-f', 'v1.3.0');
+        const r = await deploy('890');
+        expect(r.message).toBe(`#890 ${h}`);
+        expect(r.log).toContain(`origin の tag v1.3.0 は別の commit (${h7})`);
+    });
+    it('版つきでも頭から100字で切る (版の名前と7桁は残る)', async () => {
+        g(work, 'tag', '-a', 'v1.1.0', '-m', 'v1.1.0');
+        g(work, 'push', '-q', 'origin', 'v1.1.0');
+        const r = await deploy('release', 'あ'.repeat(200));
+        expect([...r.message]).toHaveLength(100);
+        expect(r.message.startsWith(`v1.1.0 release ${h7} あ`)).toBe(true);
+    });
+    const RELEASE_LIB = join(REPO, 'scripts/release/lib.mjs');
+    it.skipIf(!existsSync(RELEASE_LIB))('VERSION_RE は scripts/release/lib.mjs (#875) と同じ字', async () => {
+        const m = await import(/* @vite-ignore */ pathToFileURL(RELEASE_LIB).href);
+        expect(VERSION_RE.source).toBe(m.VERSION_RE.source);
+        expect(VERSION_RE.flags).toBe(m.VERSION_RE.flags);
     });
 });
 

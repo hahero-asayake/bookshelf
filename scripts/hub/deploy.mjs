@@ -8,6 +8,7 @@
 //   ③ 作業ツリーが clean (未追跡も含む)・cf-worker/ に無視されたファイルも無い
 //   ④ --d1-applied が cf-worker/migrations の辞書順で最後のファイル名と同じ (台本は D1 に触らない。出す人が申告する)
 //   ⑤ 今動いている版を読む (--expect-* が在れば一致を見る) ⑥ 本番の中身と HEAD の dry-run が同じ Worker は出さない
+// Message は「[<版の名前> ]#<issue> <HEAD の7桁> <note>」。版の名前は HEAD に origin と同じ v左.中.右 の tag が在る時だけ (イシュー#881・無ければ今の形)。--tag は HEAD の7桁のまま。
 // 出した後: 新しい版と Message を読み、本番の中身と HEAD の dry-run の sha256 を比べる (30秒おき・2分まで)。
 //   一致しなければ exit 1 と戻す命令を出す (自動では戻さない)。続けて確かめ (PROBES)。
 // トークンは環境変数 CLOUDFLARE_API_TOKEN から読み、出力・記録しない。
@@ -16,7 +17,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { outPath } from '../verify/_env.mjs';
 import {
-    TARGETS, targetsOf, parseArgs, defaultIo, gitState, gitProblems, lastMigration, buildMessage,
+    TARGETS, targetsOf, parseArgs, defaultIo, gitState, gitProblems, lastMigration, buildMessage, versionTagAt,
     readDeployments, compareOne, fetchProdModule, bundle, sha256, wrangler, accountIdOf, probe
 } from './lib.mjs';
 
@@ -55,7 +56,12 @@ export async function runDeploy(argv, io = defaultIo()) {
     }
     record.checks.push(`d1: ${last} まで当て済み (申告)`);
 
-    const message = buildMessage(args.issue, st.head, args.note);
+    // 版の名前 (HEAD に origin と同じ版の tag が在る時だけ Message の頭に付ける・無くても止めない)
+    const ver = versionTagAt(io, st.head);
+    record.version = ver.version;
+    log(ver.version ? `版の名前: ${ver.version} (HEAD の tag・origin と同じ commit)` : `版の名前: 無し (${ver.why})＝Message は今の形`);
+
+    const message = buildMessage(args.issue, st.head, args.note, ver.version);
     record.message = message;
     const tag = st.head.slice(0, 7);
 
