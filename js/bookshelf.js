@@ -3875,6 +3875,8 @@ class VirtualBookshelf {
                 // ★・短文メモの日付も往復に載せる (イシュー#853)
                 ...(this.userData.notes?.[book.asin]?.ratedAt && { ratedAt: this.userData.notes[book.asin].ratedAt }),
                 ...(this.userData.notes?.[book.asin]?.memoAt && { memoAt: this.userData.notes[book.asin].memoAt }),
+                // 手で入れた読了の日も往復に載せる (公開の出力には出さない・イシュー#866)
+                ...(this.userData.notes?.[book.asin]?.readDate && { readDate: this.userData.notes[book.asin].readDate }),
                 ...(book.updatedAsin?.trim() && { updatedAsin: book.updatedAsin })
             };
         });
@@ -7755,6 +7757,12 @@ class VirtualBookshelf {
 
             // 表示を更新
             this.books = this.bookManager.getAllBooks();
+            // 「読み終えた日」は読了の日にも入れる (READ・acquiredTime は今のまま・イシュー#866)。検査は saveReadDate と同じ。
+            // 保存はこの後の saveUserData の1回にまとめる (通らない日は入れない＝読了の日は不明)
+            if (dateInput) {
+                if (!this.userData.notes) this.userData.notes = {};
+                NoteFields.applyReadDate(this.userData.notes, newBook.asin, newBook, dateInput);
+            }
             this.saveUserData();
             if (this.pluginAPI) this.pluginAPI._emit('book:added', { book: { ...newBook } });
             this.applyFilters();
@@ -7903,7 +7911,8 @@ class VirtualBookshelf {
         }
         const prev = { ...this.userData.notes[asin] };
         this.userData.notes[asin].rating = rating;
-        NoteFields.stamp(asin, prev, this.userData.notes[asin], opt); // ★を付けた時刻 (イシュー#853)
+        // ★を付けた時刻 (イシュー#853)・READ でない本の★を外すと手で入れた読了の日も消える (イシュー#866)
+        NoteFields.stamp(asin, prev, this.userData.notes[asin], { ...opt, ...this._kindleReadOpt(asin) });
         const saved = this.saveUserData();
         // 評価の更新もプラグインへ note:updated で知らせる (短文メモの保存と同じく、保存できた時だけ)。
         // 失敗の側は付けない＝保存に失敗した時の扱いは今までどおり保存の側に任せる
@@ -7911,6 +7920,32 @@ class VirtualBookshelf {
             if (this.pluginAPI) this.pluginAPI._emit('note:updated', { asin, note: this.userData.notes?.[asin] || { memo: '', rating } });
         });
         return saved;
+    }
+
+    /** stamp に渡す「その本が Kindle の READ か」。蔵書に無い本は渡さない (readDate に触らせない) */
+    _kindleReadOpt(asin) {
+        const book = (this.books || []).find(b => b.asin === asin);
+        return book ? { kindleRead: book.readStatus === 'READ' } : {};
+    }
+
+    /**
+     * 手で入れる読了の日を入れる・直す・消す口 (イシュー#866・書く所はここだけ)。
+     * 値は 'YYYY-MM-DD' (端末の暦の日)。null・'' で欄ごと消す＝読了の日は★を付けた日 → 不明へ戻る。
+     * 検査 (読了の本だけ・形・暦・1900-01-01〜今日) に通らなければ書かずに { ok:false, reason } を返す。
+     * 保存できた時だけ note:updated を出す (saveRating と同じ形)。
+     * @returns {Promise<{ok: boolean, reason?: string, readDate?: string|null}>}
+     */
+    saveReadDate(asin, value, opt = {}) {
+        if (!this.userData.notes) this.userData.notes = {};
+        const book = (this.books || []).find(b => b.asin === asin) || null;
+        const r = NoteFields.applyReadDate(this.userData.notes, asin, book, value, opt);
+        if (!r.ok) return Promise.resolve({ ok: false, reason: r.reason });
+        if (!r.changed) return Promise.resolve({ ok: true, readDate: r.readDate });
+        const saved = this.saveUserData();
+        return Promise.resolve(saved).then(() => {
+            if (this.pluginAPI) this.pluginAPI._emit('note:updated', { asin, note: this.userData.notes?.[asin] || { memo: '', rating: 0 } });
+            return { ok: true, readDate: r.readDate };
+        });
     }
     
     /**

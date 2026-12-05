@@ -9,11 +9,26 @@
 //   短文メモは本文が変わった時に付け直し、空にすると消す。プラグインは日付の欄を書けない (stripDates)。
 // - 他の端末の中身を受ける時 (読み直し・合わせの反映) は keepLocalDates()、ハブの3方向の合わせは
 //   日付を外して合わせてから attachMergedDates() で付け直す。日付だけが違う時は ratedAt は早い方・memoAt は遅い方。
+// - readDate (利用者が手で入れた読了の日・イシュー#866) は暦の日 'YYYY-MM-DD'。合わせでは短文メモと同じ「利用者が入れた値」
+//   (DATE_KEYS に入れない＝2台で別の日なら3択)。書く口は checkReadDate で検査し、★を外す・付ける時の扱いは stamp で決める。
+//   readState は見る端末のその日の正午の時刻で返す (UTC より西の端末で前の日・前の年に数わらない)。プラグインは書けない。
 (function () {
     const DATE_KEYS = ['ratedAt', 'memoAt'];
+    // プラグインの updateNote が書けない欄 (合わせで付け直す DATE_KEYS とは別の並び)
+    const PLUGIN_READONLY_KEYS = ['ratedAt', 'memoAt', 'readDate'];
+    const READ_DATE_MIN = '1900-01-01';
     const OWNER = { ratedAt: 'rating', memoAt: 'memo' };
     // ★を外した時刻を同じ起動の間だけ覚える (asin → ratedAt)。保存しない
     const removedRatedAt = new Map();
+    // READ でない本の★を外した時の readDate を同じ起動の間だけ覚える (asin → readDate)。保存しない
+    const removedReadDate = new Map();
+    // 暦の日の欄と値の行き来は BookManager の2つが唯一の正 (イシュー#631)。呼ぶ時に引く (読み込みの順に依らない)
+    const bm = () => (typeof window !== 'undefined' && window.BookManager) ? window.BookManager.prototype : null;
+    /** 'YYYY-MM-DD' の形で暦に在る日なら、その日の端末の0時 (ミリ秒)。違えば null */
+    const dayMs = (v) => {
+        if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || !bm()) return null;
+        return bm().dateInputToAcquiredTime(v);
+    };
 
     const has = (n, k) => !!n && Object.prototype.hasOwnProperty.call(n, k);
     const ownerSet = (n, dk) => {
@@ -59,8 +74,59 @@
         /** プラグインから来た部分の更新から日付の欄を外す (本体だけが付ける) */
         stripDates(partial) {
             const p = { ...(partial || {}) };
-            DATE_KEYS.forEach((k) => delete p[k]);
+            PLUGIN_READONLY_KEYS.forEach((k) => delete p[k]);
             return p;
+        },
+
+        /** readDate として読める値 ('YYYY-MM-DD' の形で暦に在る日) ならその字、違えば null。今日より後かは見ない */
+        calendarDay(v) {
+            return dayMs(v) !== null ? v : null;
+        },
+
+        /** 端末の暦の今日 'YYYY-MM-DD' (opt.now で固定できる) */
+        today(opt = {}) {
+            const b = bm();
+            return b ? b.acquiredTimeToDateInput(opt.now !== undefined ? new Date(opt.now).getTime() : Date.now()) : '';
+        },
+
+        /**
+         * 手で入れる読了の日を書く前の検査 (書く口はアプリの saveReadDate の1か所)。
+         * null・'' は「消す」(読了の日は★を付けた日 → 不明の決まりへ戻る)。
+         * @param {*} value 'YYYY-MM-DD' か null・''
+         * @param {{read: boolean, now?: *}} opt read＝その本が読了か (readState で決める)
+         * @returns {{ok: true, value: string|null} | {ok: false, reason: 'notRead'|'format'|'range'}}
+         */
+        checkReadDate(value, opt = {}) {
+            if (value === null || value === undefined || value === '') return { ok: true, value: null };
+            if (!opt.read) return { ok: false, reason: 'notRead' };
+            if (NoteFields.calendarDay(value) === null) return { ok: false, reason: 'format' };
+            if (value < READ_DATE_MIN || value > NoteFields.today(opt)) return { ok: false, reason: 'range' };
+            return { ok: true, value };
+        },
+
+        /**
+         * 手で入れる読了の日を notes に書く (検査つき・アプリの口 saveReadDate はこれを呼んで保存するだけ)。
+         * 通らなければ notes を変えずに { ok:false, reason }。null・'' は欄ごと消す。消す物が無ければ note を作らない。
+         * @param {object} notes userData.notes (書き換える)
+         * @param {string} asin
+         * @param {object|null} book 蔵書の1冊 (無ければ読了でない扱い＝書けない)
+         * @param {*} value 'YYYY-MM-DD' か null・''
+         * @param {{now?: *}} [opt]
+         * @returns {{ok: true, readDate: string|null, changed: boolean} | {ok: false, reason: string}}
+         */
+        applyReadDate(notes, asin, book, value, opt = {}) {
+            const note = (notes && notes[asin]) || null;
+            const read = !!book && NoteFields.readState(book, note).read;
+            const r = NoteFields.checkReadDate(value, { read, now: opt.now });
+            if (!r.ok) return r;
+            if (!note) {
+                if (r.value === null) return { ok: true, readDate: null, changed: false };
+                notes[asin] = { memo: '', rating: 0 };
+            }
+            const n = notes[asin];
+            const before = n.readDate;
+            if (r.value === null) delete n.readDate; else n.readDate = r.value;
+            return { ok: true, readDate: r.value, changed: before !== n.readDate };
         },
 
         /**
@@ -87,6 +153,17 @@
             } else {
                 if (pr > 0 && p.ratedAt) removedRatedAt.set(asin, p.ratedAt);
                 delete next.ratedAt;
+            }
+            // 手で入れた読了の日 (イシュー#866)。READ の本は★を外しても読了のまま＝触らない。★の付け直しでも触らない
+            if (opt.kindleRead === false) {
+                if (pr > 0 && nr === 0) {
+                    if (typeof p.readDate === 'string' && p.readDate !== '') removedReadDate.set(asin, p.readDate);
+                    delete next.readDate;
+                } else if (pr === 0 && nr > 0) {
+                    const back = removedReadDate.get(asin);
+                    removedReadDate.delete(asin);
+                    if (back) next.readDate = back; else delete next.readDate; // 読了でない間に残っていた日は持ち越さない
+                }
             }
             // 短文メモ
             const pm = typeof p.memo === 'string' ? p.memo : '';
@@ -152,12 +229,13 @@
 
         /**
          * 「読了」の決まり (1か所だけ)。読了＝★が1以上 または Kindle の readStatus が 'READ'。
-         * 読了の日の優先: readDate (欄が在れば読むだけ・note→book の順) → ratedAt (★を初めて付けた時刻) → 不明。
+         * 読了の日の優先: notes の readDate (手で入れた暦の日・形の合わない値は無い物) → ratedAt (★を初めて付けた時刻) → 不明。
          * Kindle の取込の acquiredTime (手に入れた日) は読了の日に使わない。読了でない本の日付は常に不明。
          * @param {object|null} book 蔵書の1冊 (readStatus を見る)
          * @param {object|null} note notes[asin]
          * @returns {{read: boolean, readAt: string|null, source: 'readDate'|'ratedAt'|null}}
-         *   readAt は ISO 8601 の文字列 (無い＝不明)。source は readAt の出どころ (不明なら null)
+         *   readAt は ISO 8601 の文字列 (無い＝不明)。readDate は見る端末のその日の正午の時刻で返す
+         *   (new Date(readAt) の年・月・日が入れた日と合う)。source は readAt の出どころ (不明なら null)
          */
         readState(book, note) {
             const n = (note && typeof note === 'object') ? note : {};
@@ -165,14 +243,18 @@
             const read = (Number(n.rating) || 0) > 0 || b.readStatus === 'READ';
             if (!read) return { read: false, readAt: null, source: null };
             const valid = (v) => typeof v === 'string' && v !== '' && !Number.isNaN(Date.parse(v));
-            const rd = valid(n.readDate) ? n.readDate : (valid(b.readDate) ? b.readDate : null);
-            if (rd) return { read: true, readAt: rd, source: 'readDate' };
+            const ms = dayMs(n.readDate);
+            if (ms !== null) {
+                const noon = new Date(ms);
+                noon.setHours(12, 0, 0, 0);
+                return { read: true, readAt: noon.toISOString(), source: 'readDate' };
+            }
             if ((Number(n.rating) || 0) > 0 && valid(n.ratedAt)) return { read: true, readAt: n.ratedAt, source: 'ratedAt' };
             return { read: true, readAt: null, source: null };
         },
 
         /** 試験用: 同じ起動の間の覚えを消す */
-        _resetSession() { removedRatedAt.clear(); }
+        _resetSession() { removedRatedAt.clear(); removedReadDate.clear(); }
     };
 
     if (typeof window !== 'undefined') window.NoteFields = NoteFields;

@@ -540,9 +540,12 @@ class BookshelfManager {
         this.app.userData.notes[asin].memo = memo;
         // 短文メモを書いた時刻 (イシュー#853・付ける所は NoteFields.stamp の1か所)
         if (window.NoteFields) window.NoteFields.stamp(asin, prev, this.app.userData.notes[asin], opt);
-        // memo が空かつ他フィールドも空ならエントリ自体削除
+        // 保存する物が1つも残らない時だけエントリ自体削除 (保存の整形と同じ決まり＝readDate・知らない欄が在れば残す・イシュー#866)
         const n = this.app.userData.notes[asin];
-        if (!n.memo && !n.rating && !n.hasDetailMemo && !n.hideMemo && !n.hideDetailMemo) {
+        const empty = window.NoteFields
+            ? !window.NoteFields.toStored(n)
+            : (!n.memo && !n.rating && !n.hasDetailMemo && !n.hideMemo && !n.hideDetailMemo);
+        if (empty) {
             delete this.app.userData.notes[asin];
         }
     }

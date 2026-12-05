@@ -383,9 +383,9 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 | `memo` | string | 短文メモ。 |
 | `ratedAt` | string | ★を初めて付けた時刻（ISO 8601・UTC）。★の付け直しでは変わらず、★を外すと消えます。**無い＝日付不明**（この欄ができる前に付けた★など）。 |
 | `memoAt` | string | 短文メモを最後に書いた時刻（ISO 8601・UTC）。メモを空にすると消えます。**無い＝日付不明**。 |
-| `readDate` | string | 読み終えた日（ISO 8601）。今のアプリは書きませんが、在れば `getReadState` が読了の日に使います。**無い＝日付不明**。 |
+| `readDate` | string | 利用者が手で入れた読み終えた日（暦の日 `'YYYY-MM-DD'`）。読了の本にだけ在ります。Kindle で読み終えた本でない時は、★を外すと消えます。**無い＝手で入れていない**。 |
 
-- 日付の欄はアプリだけが付けます。`updateNote` に渡しても無視されます。
+- 日付の欄（`ratedAt`・`memoAt`・`readDate`）はアプリだけが書きます。`updateNote` に渡しても無視されます。
 - 知らない欄も、そのまま保存先に残ります。
 
 **ReadState**（`getReadState` の返り値）
@@ -393,7 +393,7 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 | 欄 | 型 | 説明 |
 |---|---|---|
 | `read` | boolean | 読了か。★が1つ以上、または Kindle で読み終えた本（`readStatus` が `'READ'`）なら true。 |
-| `readAt` | string \| null | 読了の日。`readDate` → `ratedAt` の順で採り、どちらも無ければ null（日付不明）。手に入れた日（`acquiredTime`）は使いません。読了でない本は null。 |
+| `readAt` | string \| null | 読了の日（ISO 8601）。`readDate` → `ratedAt` の順で採り、どちらも無ければ null（日付不明）。`readDate` は、見る端末のその日の正午の時刻で返します（`new Date(readAt)` の年・月・日が入れた日と合います）。手に入れた日（`acquiredTime`）は使いません。読了でない本は null。 |
 | `source` | string \| null | `readAt` の出どころ（`'readDate'`・`'ratedAt'`）。日付不明なら null。 |
 
 <!-- example: read-this-year/activate -->

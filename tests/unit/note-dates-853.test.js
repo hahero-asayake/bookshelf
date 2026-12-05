@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 
 await import('../../js/note-fields.js');
+await import('../../js/book-manager.js'); // readDate の暦の日の検査は BookManager の変換を通す (イシュー#866)
 await import('../../js/storage-adapter.js');
 await import('../../js/bookshelf-manager.js');
 await import('../../js/plugin-api.js');
@@ -196,8 +197,9 @@ describe('読了の決まり (NoteFields.readState) とプラグインの口 (ge
     });
     it('読了の日は readDate → ratedAt → 不明。acquiredTime は使わず、★の無い READ の本の ratedAt (残骸) も使わない', () => {
         expect(NF.readState({ readStatus: 'READ', acquiredTime: 1700000000000 }, null).readAt).toBe(null);
-        expect(NF.readState({}, { rating: 2, ratedAt: T1, readDate: RD })).toEqual({ read: true, readAt: RD, source: 'readDate' });
-        expect(NF.readState({ readStatus: 'READ', readDate: RD }, null)).toEqual({ read: true, readAt: RD, source: 'readDate' });
+        // readDate は見る端末のその日の正午の時刻で返る・book の側の readDate は読まない (イシュー#866)
+        expect(NF.readState({}, { rating: 2, ratedAt: T1, readDate: RD })).toEqual({ read: true, readAt: new Date(2026, 2, 4, 12).toISOString(), source: 'readDate' });
+        expect(NF.readState({ readStatus: 'READ', readDate: RD }, null)).toEqual({ read: true, readAt: null, source: null });
         expect(NF.readState({ readStatus: 'READ' }, { rating: 0, ratedAt: T1 }).readAt).toBe(null);
         expect(NF.readState({}, { rating: 4 })).toEqual({ read: true, readAt: null, source: null }); // 日付の無い既にある★
         expect(NF.readState({}, { rating: 4, ratedAt: 'not-a-date' }).readAt).toBe(null);
