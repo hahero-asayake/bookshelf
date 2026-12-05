@@ -362,6 +362,7 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 | `getBook(asin)` | Book \| null | ASIN で1冊を返す（書き換えない）。 |
 | `getNotes()` | { asin: Note } | 短文メモ・評価の辞書の写し。 |
 | `getNote(asin)` | Note \| null | 1冊分の Note（`rating`・`memo`）の写し。 |
+| `getReadState(bookOrAsin)` | ReadState \| null | 読了か・読了の日・日の出どころ。蔵書にもメモにも無い本は null。 |
 | `getBookshelves()` | Bookshelf[] | 全本棚の写しで、`books` は除外していない本だけ。 |
 | `getBookshelf(internalId)` | Bookshelf \| null | internalId（無ければ slug）で本棚を返す。 |
 | `getBookshelfBySlug(slug)` | Bookshelf \| null | slug で本棚を返す。 |
@@ -373,6 +374,53 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 - `bookOrAsin` は Book でも ASIN の文字列でもかまいません（持っていない本の ASIN も渡せます）。
 - `getAmazonUrl` は `affiliateId` を省くと利用者の設定のタグを付け、`null` を渡すとタグを付けません。
 - `getBookshelf`・`getBookshelfBySlug`・`getCurrentBookshelf` の `books` も、除外していない本だけです。
+
+**Note の欄**（`getNote`・`getNotes` が返す1冊分。無い欄は「無い」で、空の値は入りません）
+
+| 欄 | 型 | 説明 |
+|---|---|---|
+| `rating` | number | ★の数（0 は★なし）。 |
+| `memo` | string | 短文メモ。 |
+| `ratedAt` | string | ★を初めて付けた時刻（ISO 8601・UTC）。★の付け直しでは変わらず、★を外すと消えます。**無い＝日付不明**（この欄ができる前に付けた★など）。 |
+| `memoAt` | string | 短文メモを最後に書いた時刻（ISO 8601・UTC）。メモを空にすると消えます。**無い＝日付不明**。 |
+| `readDate` | string | 読み終えた日（ISO 8601）。今のアプリは書きませんが、在れば `getReadState` が読了の日に使います。**無い＝日付不明**。 |
+
+- 日付の欄はアプリだけが付けます。`updateNote` に渡しても無視されます。
+- 知らない欄も、そのまま保存先に残ります。
+
+**ReadState**（`getReadState` の返り値）
+
+| 欄 | 型 | 説明 |
+|---|---|---|
+| `read` | boolean | 読了か。★が1つ以上、または Kindle で読み終えた本（`readStatus` が `'READ'`）なら true。 |
+| `readAt` | string \| null | 読了の日。`readDate` → `ratedAt` の順で採り、どちらも無ければ null（日付不明）。手に入れた日（`acquiredTime`）は使いません。読了でない本は null。 |
+| `source` | string \| null | `readAt` の出どころ（`'readDate'`・`'ratedAt'`）。日付不明なら null。 |
+
+<!-- example: read-this-year/activate -->
+```js
+// 今年読み終えた本を数える。日付の分からない読了 (readAt が null) は数えず、別に数えて見せる
+function countRead() {
+    const year = new Date().getFullYear();
+    let thisYear = 0;
+    let unknown = 0;
+    for (const b of api.getBooks()) {
+        const s = api.getReadState(b);
+        if (!s || !s.read) continue;
+        if (!s.readAt) unknown += 1;
+        else if (new Date(s.readAt).getFullYear() === year) thisYear += 1;
+    }
+    return { thisYear, unknown };
+}
+
+api.registerCommand({
+    id: 'read-this-year',
+    title: '今年読んだ本を数える',
+    run: () => {
+        const { thisYear, unknown } = countRead();
+        alert(`今年 ${thisYear} 冊（日付の分からない読了 ${unknown} 冊は数えていません）`);
+    }
+});
+```
 
 ### 書き込み・画面の移動
 

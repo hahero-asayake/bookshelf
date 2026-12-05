@@ -185,3 +185,42 @@ describe('年の境目 (TZ は Asia/Tokyo に固定して読む)', () => {
         expect(roundTrip({ A1: n }).back.A1.ratedAt).toBe('2026-12-31T15:30:00.000Z');
     });
 });
+
+describe('読了の決まり (NoteFields.readState) とプラグインの口 (getReadState)', () => {
+    const RD = '2026-03-04';
+    it('読了＝★が1以上 または readStatus が READ。どちらも無ければ読了でなく日付も不明', () => {
+        expect(NF.readState({ readStatus: 'UNKNOWN' }, null)).toEqual({ read: false, readAt: null, source: null });
+        expect(NF.readState({ readStatus: 'UNKNOWN' }, { rating: 0, memo: 'x', memoAt: T1 })).toEqual({ read: false, readAt: null, source: null });
+        expect(NF.readState(null, { rating: 3, ratedAt: T1 })).toEqual({ read: true, readAt: T1, source: 'ratedAt' });
+        expect(NF.readState({ readStatus: 'READ' }, null)).toEqual({ read: true, readAt: null, source: null });
+    });
+    it('読了の日は readDate → ratedAt → 不明。acquiredTime は使わず、★の無い READ の本の ratedAt (残骸) も使わない', () => {
+        expect(NF.readState({ readStatus: 'READ', acquiredTime: 1700000000000 }, null).readAt).toBe(null);
+        expect(NF.readState({}, { rating: 2, ratedAt: T1, readDate: RD })).toEqual({ read: true, readAt: RD, source: 'readDate' });
+        expect(NF.readState({ readStatus: 'READ', readDate: RD }, null)).toEqual({ read: true, readAt: RD, source: 'readDate' });
+        expect(NF.readState({ readStatus: 'READ' }, { rating: 0, ratedAt: T1 }).readAt).toBe(null);
+        expect(NF.readState({}, { rating: 4 })).toEqual({ read: true, readAt: null, source: null }); // 日付の無い既にある★
+        expect(NF.readState({}, { rating: 4, ratedAt: 'not-a-date' }).readAt).toBe(null);
+        expect(NF.readState({ readStatus: 'UNKNOWN', readDate: RD }, null).read).toBe(false); // readDate だけでは読了にしない
+    });
+    it('★を外すと読了でなくなり、同じ起動の間に付け直すと読了の日は元の時刻に戻る (stamp を通す)', () => {
+        const n1 = NF.stamp('A', null, { rating: 3, memo: '' }, { now: T1 });
+        expect(NF.readState({}, n1).readAt).toBe(T1);
+        const n2 = NF.stamp('A', n1, { ...n1, rating: 0 }, { now: T2 });
+        expect(NF.readState({}, n2)).toEqual({ read: false, readAt: null, source: null });
+        const n3 = NF.stamp('A', n2, { ...n2, rating: 5 }, { now: T3 });
+        expect(NF.readState({}, n3)).toEqual({ read: true, readAt: T1, source: 'ratedAt' });
+    });
+    it('プラグインの getReadState は ASIN でも Book でも引け、蔵書にもメモにも無い本は null。写しを返す', () => {
+        const app = makeApp({ A: { rating: 2, memo: '', ratedAt: T1 } });
+        app.books = [{ asin: 'A', readStatus: 'UNKNOWN' }, { asin: 'B', readStatus: 'READ' }, { asin: 'C', readStatus: 'UNKNOWN' }];
+        const api = new window.BookshelfPluginAPI(app).forPlugin('p');
+        expect(api.getReadState('A')).toEqual({ read: true, readAt: T1, source: 'ratedAt' });
+        expect(api.getReadState(app.books[1])).toEqual({ read: true, readAt: null, source: null });
+        expect(api.getReadState('C')).toEqual({ read: false, readAt: null, source: null });
+        expect(api.getReadState('Z')).toBe(null);
+        expect(api.getReadState(null)).toBe(null);
+        api.getReadState('A').readAt = 'x';
+        expect(app.userData.notes.A.ratedAt).toBe(T1);
+    });
+});

@@ -126,6 +126,7 @@ class BookshelfPluginAPI {
             getBook: (asin) => self.getBook(asin),
             getNotes: () => self.getNotes(),
             getNote: (asin) => self.getNote(asin),
+            getReadState: (bookOrAsin) => self.getReadState(bookOrAsin),
             getBookshelves: () => self.getBookshelves(),
             getBookshelf: (id) => self.getBookshelf(id),
             getBookshelfBySlug: (slug) => self.getBookshelfBySlug(slug),
@@ -279,6 +280,16 @@ class BookshelfPluginAPI {
     getNote(asin) {
         const n = (this._app.userData?.notes || {})[asin];
         return n ? { ...n } : null;
+    }
+    // 読了か・読了の日 (読むだけ)。決まりは本体の NoteFields.readState の1か所 (ウィジェットごとに式を書かせない)
+    getReadState(bookOrAsin) {
+        const asin = typeof bookOrAsin === 'string' ? bookOrAsin : bookOrAsin?.asin;
+        if (!asin) return null;
+        const book = this.getBook(asin);
+        const note = (this._app.userData?.notes || {})[asin] || null;
+        if (!book && !note) return null;
+        const NF = (typeof window !== 'undefined' && window.NoteFields) || null;
+        return NF ? NF.readState(book, note) : null;
     }
 
     // ===== 本棚アクセス（読み取り） =====

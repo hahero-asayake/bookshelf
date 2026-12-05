@@ -150,6 +150,27 @@
             return merged;
         },
 
+        /**
+         * 「読了」の決まり (1か所だけ)。読了＝★が1以上 または Kindle の readStatus が 'READ'。
+         * 読了の日の優先: readDate (欄が在れば読むだけ・note→book の順) → ratedAt (★を初めて付けた時刻) → 不明。
+         * Kindle の取込の acquiredTime (手に入れた日) は読了の日に使わない。読了でない本の日付は常に不明。
+         * @param {object|null} book 蔵書の1冊 (readStatus を見る)
+         * @param {object|null} note notes[asin]
+         * @returns {{read: boolean, readAt: string|null, source: 'readDate'|'ratedAt'|null}}
+         *   readAt は ISO 8601 の文字列 (無い＝不明)。source は readAt の出どころ (不明なら null)
+         */
+        readState(book, note) {
+            const n = (note && typeof note === 'object') ? note : {};
+            const b = (book && typeof book === 'object') ? book : {};
+            const read = (Number(n.rating) || 0) > 0 || b.readStatus === 'READ';
+            if (!read) return { read: false, readAt: null, source: null };
+            const valid = (v) => typeof v === 'string' && v !== '' && !Number.isNaN(Date.parse(v));
+            const rd = valid(n.readDate) ? n.readDate : (valid(b.readDate) ? b.readDate : null);
+            if (rd) return { read: true, readAt: rd, source: 'readDate' };
+            if ((Number(n.rating) || 0) > 0 && valid(n.ratedAt)) return { read: true, readAt: n.ratedAt, source: 'ratedAt' };
+            return { read: true, readAt: null, source: null };
+        },
+
         /** 試験用: 同じ起動の間の覚えを消す */
         _resetSession() { removedRatedAt.clear(); }
     };
