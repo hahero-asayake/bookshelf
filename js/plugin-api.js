@@ -11,7 +11,7 @@
 //   book:added       { book }
 //   book:updated     { book, prev }       予約・今は発火しない (購読しても呼ばれない・イシュー#809)
 //   book:removed     { asin, reason }         reason: 'deleted' | 'excluded' (除外は1冊ずつ・一括とも1冊ごと)。除外した本は
-//                                             getBookshelves の books からも消える (所属は残り、解除の book:added で戻る・#670)
+//                                             getBookshelves・getBookshelf・getBookshelfBySlug・getCurrentBookshelf の books からも消える (所属は残り、解除の book:added で戻る・#670)
 //   books:changed    {}                       同期完了などで蔵書配列が差し替わった
 //   bookshelf:created { meta }
 //   bookshelf:updated { meta, prev }
@@ -304,13 +304,14 @@ class BookshelfPluginAPI {
         const b = this._app.bookshelfManager.getBySlug(slug);
         return b ? this._shelfCopy(b) : null;
     }
-    // 現在表示中の本棚 (live state の純加算 READ。ADR-043。slug は返り値の .id)
+    // 現在表示中の本棚 (live state の純加算 READ。ADR-043。slug は返り値の .id)。
+    // 他の本棚の API と同じく写しを返す (books は見える本だけ・配列は本体と別なので書き換えても本棚は変わらない)
     getCurrentBookshelf() {
         if (!this._app.bookshelfManager || typeof this._app._currentBookshelfInternalId !== 'function') return null;
         const internalId = this._app._currentBookshelfInternalId();
         if (!internalId) return null;
         const b = this._app.bookshelfManager.getById(internalId);
-        return b ? { ...b } : null;
+        return b ? this._shelfCopy(b) : null;
     }
 
     // ===== Amazon / 画像 URL（コア BookManager への薄いラッパ。ADR-043） =====
