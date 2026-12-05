@@ -129,8 +129,7 @@ for (const kind of ['github', 'hub']) {
         await expectRecovered(page, b, '一段落目（電波なしで直した）');
     });
 
-    // ハブは届いた後も一覧の帯の行が残る (調べ中＝今は GitHub だけ)
-    if (kind === 'github') test(`${label}: 失敗の後にエディタを閉じて一覧にいても、電波が戻ると届き、一覧の失敗の帯が消える`, async ({ page, context }) => {
+    test(`${label}: 失敗の後にエディタを閉じて一覧にいても、電波が戻ると届き、一覧の失敗の帯が消える`, async ({ page, context }) => {
         test.setTimeout(90_000);
         const b = await boot(page, kind);
         await openArticle(page, 'art1');
@@ -147,8 +146,13 @@ for (const kind of ['github', 'hub']) {
         b.st.cut = '';
         await context.setOffline(false);
         await expect.poll(b.saved, { timeout: 15000 }).toContain('一段落目（閉じた後に届く）');
-        // 記事の帯の行が消える (本体の同期の知らせの行は別の仕組みで描く＝ここでは見ない)
-        await expect(page.locator('#art-store-notice-text')).not.toContainText('保存できていない変更があります', { timeout: 15000 });
+        // 記事の帯の行が消える (帯ごと隠れるか、本体の同期の知らせの行だけが残る＝その行は別の仕組みで描くのでここでは見ない。
+        // 帯を隠す時は中の文を書き換えないので、隠れているかと文の両方で見る)
+        await expect.poll(() => page.evaluate(() => {
+            const el = document.getElementById('art-store-notice');
+            const t = document.getElementById('art-store-notice-text');
+            return !!el && (el.hidden || !(t && t.textContent.includes('保存できていない変更があります')));
+        }), { timeout: 15000 }).toBe(true);
     });
 
     test(`${label}: 電波の切り替えが短く2回続いても、送り直しは1回`, async ({ page, context }) => {
@@ -178,6 +182,25 @@ for (const kind of ['github', 'hub']) {
         b.st.cut = '';
         await backToTab(page);
         await expectRecovered(page, b, '一段落目（タブに戻った）');
+    });
+}
+
+for (const flag of ['artMerge', 'ownWriteMatch']) {
+    test(`GitHub: 切り替え ${flag}='0' の時は、通信の失敗の後に電波が戻っても自動で送らない (前の形)`, async ({ page, context }) => {
+        test.setTimeout(90_000);
+        const b = await boot(page, 'github', { flags: { [flag]: '0' } });
+        await openArticle(page, 'art1');
+        b.st.cut = 'abort';
+        await context.setOffline(true);
+        await editTextAndSave(page, '一段落目（前の形）\n\n二段落目\n\n三段落目');
+        await expect(status(page)).toHaveText(FAILED, { timeout: 15000 });
+        b.st.cut = '';
+        await context.setOffline(false);
+        await backToTab(page);
+        await page.waitForTimeout(3000);
+        expect(b.st.puts).toBe(0);
+        expect(b.saved()).not.toContain('一段落目（前の形）');
+        await expect(page.locator('#art-save-retry')).toBeVisible();
     });
 }
 

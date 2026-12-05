@@ -4913,6 +4913,8 @@ class _ArticleEditorMethods {
     // エディタを閉じた後でも動く。送信は store の列で同時に1本＝続けて呼ばれても二重には送らない
     _artRecoverRemoteSave() {
         if (!this._artRemoteRetryable) return;
+        // 前の形に戻す切り替え (ownWriteMatch='0'・artMerge='0') の時は自動で送らない＝前の形のまま (押した時だけ送る)
+        if (!StorageAdapter.ownWriteMatchOn() || !StorageAdapter.artMergeOn()) return;
         if (window.OnlineWatcher && !window.OnlineWatcher.isOnline()) return;
         // 別の経路 (本体のまとめ保存等) で既に届いていれば送らない。一覧の帯だけ今の状態で描き直す
         if (!this.publishArticleStore || !this.publishArticleStore.hasUnsavedChanges()) { this._artRemoteRetryable = false; this._artRenderStoreNotice(); return; }
