@@ -1,0 +1,67 @@
+name: Pages
+
+# 本番 (asayake.org/bookshelf/) に「アプリとして出す物」だけを配信する (イシュー#843)。
+# 一覧は scripts/pages/site-files.json。仕組み・一覧の足し方・戻し方は docs/ops/pages-delivery.md。
+#
+# 流れ: checkout → 一覧の物だけを写す (build-site) → Jekyll (今までの枝配信と同じ道具・md の手引きを html にする)
+#       → 写した物を検査 (build-site --check) → artifact → deploy。
+# deploy の番人: Pages の Source が「GitHub Actions」(build_type=workflow) の時だけ deploy する。
+#   Source が「ブランチから」の間は build と検査だけが流れ、本番は替わらない。Source を戻せば自動で止まる (設定1つで戻せる)。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # OS は ci.yml と同じ版に固定する (#713)。
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      build_type: ${{ steps.source.outputs.build_type }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pages の Source を読む (deploy の番人)
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bt=$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq .build_type 2>/dev/null || echo unknown)
+          echo "Pages build_type=${bt}"
+          echo "build_type=${bt}" >> "$GITHUB_OUTPUT"
+      - name: 一覧の物だけを写す
+        run: node scripts/pages/build-site.mjs --out _pages_src
+      - name: Jekyll
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./_pages_src
+          destination: ./_site
+      - name: 写した物を検査する
+        run: node scripts/pages/build-site.mjs --check _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./_site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.build_type == 'workflow'
+    runs-on: ubuntu-26.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

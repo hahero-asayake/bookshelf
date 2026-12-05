@@ -1,0 +1,49 @@
+{
+    "//": "本番 (GitHub Pages) に出す物の一覧。.github/workflows/pages.yml が scripts/pages/build-site.mjs でこの一覧の物だけを写して配信する (イシュー#843)。仕組み・足し方・戻し方は docs/ops/pages-delivery.md。mode=all にすると木を丸ごと出す (今までの枝配信と同じ物＝戻し口)。",
+    "mode": "list",
+    "include": [
+        "index.html",
+        "manifest.webmanifest",
+        "sw.js",
+        "LICENSE",
+        "css/**",
+        "js/**",
+        "icons/**",
+        "data/config.json",
+        "legal/**",
+        "plugins-sample/**",
+        "assets/**",
+        "docs/plugin-dev.md",
+        "docs/ios-shortcut-import.md"
+    ],
+    "mustExist": [
+        "index.html",
+        "manifest.webmanifest",
+        "sw.js",
+        "data/config.json",
+        "legal/index.html",
+        "legal/terms.html",
+        "legal/privacy.html",
+        "legal/tokushoho.html",
+        "legal/_legal.css",
+        "icons/og-image.png",
+        "docs/plugin-dev.html",
+        "docs/ios-shortcut-import.html"
+    ],
+    "mustNotExist": [
+        "CLAUDE.md",
+        "CLAUDE.html",
+        "README.md",
+        "README.html",
+        "package.json",
+        "package-lock.json",
+        "scripts",
+        "tests",
+        "cf-worker",
+        "mockups",
+        "archive",
+        "docs/verify",
+        "docs/ops",
+        "_trash"
+    ]
+}

@@ -230,6 +230,12 @@ bookshelf は **同期先フォルダを 1 つだけ指定** する。中身は 
 - ファイル削除は直接削除せず `_trash/` に退避 (project ルートで管理)
 - データファイル命名: ASIN ベース
 
+## 本番に出る物 (イシュー#843)
+
+- 本番 (asayake.org/bookshelf/) に出るのは `scripts/pages/site-files.json` の一覧の物だけ (`.github/workflows/pages.yml` が組んで配信)。CLAUDE.md・docs/verify 等の記録・scripts・tests は出ない。
+- アプリ・手引き・legal が読むファイルを**新しい置き場**に足したら、一覧の `include` にも足す (漏れると本番で 404。`tests/unit/pages-site-files.test.js` が落とす)。
+- 仕組み・足し方・戻し方は [docs/ops/pages-delivery.md](docs/ops/pages-delivery.md)。
+
 ## コミットの粒度
 
 - 1コミット = 1論理的変更
