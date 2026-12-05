@@ -196,7 +196,7 @@ export function activate(api) {
                <div class="wp-track" role="progressbar" aria-valuemin="0" aria-valuemax="${esc(goal)}" aria-valuenow="${esc(n)}"><div class="wp-fill" style="width:${Math.min(100, (n / goal) * 100).toFixed(1)}%"></div></div>
                <div class="wp-sub">${n >= goal ? '目標に届きました' : `残り ${esc(formatCount(goal - n))}冊`}</div>`
             : bigNumber(n, '冊', '目標は設定で決められます');
-        const note = undated > 0 ? noteText(`日付の分からない読了 ${formatCount(undated)}冊は数えていません`) : '';
+        const note = undated > 0 ? noteText(`日付の分からない読了 ${formatCount(undated)}冊は数えていません（★を付けた日から数えます）`) : '';
         const list = n ? `${listHtml(thisYear, limit)}${moreBtn('read-this-year')}` : '';
         host.innerHTML = `<div class="wp-body">${head}${num}${note}${list}</div>`;
         wire(host);
@@ -265,7 +265,7 @@ export function activate(api) {
         .wp-rest { font-size: 0.75rem; color: var(--muted); }
         .wp-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.3rem; }
         .wp-cap { font-size: 0.78rem; color: var(--muted); }
-        .wp-note { font-size: 0.72rem; line-height: 1.4; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+        .wp-note { font-size: 0.72rem; line-height: 1.4; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
         .wp-track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
         .wp-fill { height: 100%; background: var(--accent); }
         .wp-set-label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; margin-bottom: 0.5rem; }
