@@ -20,6 +20,11 @@
         const v = n ? n[OWNER[dk]] : undefined;
         return dk === 'ratedAt' ? (Number(v) || 0) > 0 : (typeof v === 'string' && v !== '');
     };
+    // 日付を引き継げるか: ratedAt は「★を初めて付けた時刻」なので両方に★が在れば (付け直しでも) 引き継ぐ。
+    // memoAt は「その本文を書いた時刻」なので本文が同じ時だけ引き継ぐ
+    const sameOwner = (dk, a, b) => (dk === 'ratedAt'
+        ? ownerSet(a, dk) && ownerSet(b, dk)
+        : JSON.stringify(a ? a.memo : undefined) === JSON.stringify(b ? b.memo : undefined));
     const pickDate = (dk, a, b) => {
         if (!a) return b;
         if (!b) return a;
@@ -95,15 +100,14 @@
 
         /**
          * 他の端末の中身 (incoming) を受ける時に、手元 (local) の日付を残す。
-         * 相手に日付が無く持ち主の値が手元と同じなら手元の日付を残す。両方に在れば ratedAt は早い方・memoAt は遅い方。
-         * 持ち主の値が違えば相手の日付 (無ければ不明) のまま。incoming を書き換えて返す。
+         * 相手に日付が無く、両方に★が在る (ratedAt)・短文メモが同じ (memoAt) なら手元の日付を残す。
+         * 両方に在れば ratedAt は早い方・memoAt は遅い方。当たらなければ相手の日付 (無ければ不明) のまま。incoming を書き換えて返す。
          */
         keepLocalDates(local, incoming) {
             if (!incoming || !local) return incoming;
             DATE_KEYS.forEach((dk) => {
-                const ok = OWNER[dk];
                 if (!ownerSet(incoming, dk)) { delete incoming[dk]; return; }
-                if (JSON.stringify(local[ok]) !== JSON.stringify(incoming[ok])) return;
+                if (!sameOwner(dk, local, incoming)) return;
                 const d = pickDate(dk, incoming[dk], local[dk]);
                 if (d) incoming[dk] = d;
             });
@@ -138,8 +142,7 @@
                 if (!m || typeof m !== 'object') return;
                 DATE_KEYS.forEach((dk) => {
                     if (!ownerSet(m, dk)) return;
-                    const ok = OWNER[dk];
-                    const from = (n) => (n && has(n, dk) && JSON.stringify(n[ok]) === JSON.stringify(m[ok])) ? n[dk] : undefined;
+                    const from = (n) => (n && has(n, dk) && sameOwner(dk, n, m)) ? n[dk] : undefined;
                     const d = pickDate(dk, from(ln[asin]), from(rn[asin]));
                     if (d) m[dk] = d;
                 });

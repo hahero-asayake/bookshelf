@@ -121,9 +121,13 @@ describe('読み直し・合わせの反映で手元の日付を残す (keepLoca
         const { back } = roundTrip({ A1: { memo: 'm', rating: 4 } }, local);
         expect(back.A1).toEqual({ memo: 'm', rating: 4, ratedAt: T1, memoAt: T2 });
     });
-    it('相手が★を変えた → ★は相手の値・日付は相手の物 (無ければ不明)', () => {
+    it('古い版の相手が★を付け直した (★あり同士) → ★は相手の値・初めて付けた時刻は手元の物を残す', () => {
         const { back } = roundTrip({ A1: { memo: '', rating: 2 } }, { A1: { rating: 4, ratedAt: T1 } });
-        expect(back.A1.ratedAt).toBeUndefined();
+        expect(back.A1).toEqual({ memo: '', rating: 2, ratedAt: T1 });
+    });
+    it('古い版の相手が短文メモを書き換えた → 本文は相手の物・日付は不明', () => {
+        const { back } = roundTrip({ A1: { memo: '新しい', rating: 0 } }, { A1: { memo: '古い', memoAt: T1 } });
+        expect(back.A1.memoAt).toBeUndefined();
     });
     it('相手が★を外した → 日付も残らない', () => {
         const { back } = roundTrip({ A1: { memo: 'm' } }, { A1: { memo: 'm', rating: 4, ratedAt: T1, memoAt: T2 } });
@@ -153,6 +157,11 @@ describe('ハブの3方向の合わせ (StorageAdapter.mergeRemoteChange)', () =
         expect(m.A1.ratedAt).toBe(T1);
         expect(m.A3.ratedAt).toBe(T3);
         expect(m.A2).toEqual({ rating: 5 });
+    });
+    it('古い版の相手が★を付け直した (日付なし) → ★は相手の値・手元の初めの時刻を残す', () => {
+        const base = J({ A1: { rating: 4, ratedAt: T1 } });
+        const m = JSON.parse(SA.mergeRemoteChange(P, base, base, J({ A1: { rating: 2 } }))).notes;
+        expect(m.A1).toEqual({ rating: 2, ratedAt: T1 });
     });
     it('相手が★を外した (手元は変えていない) → エントリも日付も無い', () => {
         const base = J({ A1: { rating: 4, ratedAt: T1 } });
