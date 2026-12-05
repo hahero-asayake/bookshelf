@@ -133,3 +133,39 @@ test('本の詳細の「公開に出さない」の切り替えでは note:updat
     expect((await events(page)).map((e) => e.asin)).toEqual(['B0PS000003']);
 });
 
+test('同じ URL から入れ直すと、古い版を止めてから新しい版が動く', async ({ page }) => {
+    await boot(page);
+    const H = { 'access-control-allow-origin': '*' };
+    await page.route('https://raw.githubusercontent.com/**', (route) => {
+        const u = route.request().url();
+        if (u.endsWith('manifest.json')) return route.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify({ id: 'probe', name: 'Probe', version: '0.2.0', files: ['index.js'] }) });
+        if (u.endsWith('index.js')) return route.fulfill({ status: 200, contentType: 'text/plain', headers: H, body: PROBE_JS });
+        return route.fulfill({ status: 404, headers: H, body: '' });
+    });
+    await openSettingsByClick(page, 'plugins-section');
+    await page.locator('#plugin-add-advanced summary').click();
+    await page.locator('#plugin-repo-url').fill('https://github.com/example/probe');
+    await page.locator('#install-plugin-btn').click();
+    await page.locator('.cfm-overlay .cfm-ok').click({ timeout: 10_000 });
+    await expect.poll(async () => (await probe(page)).act).toEqual(['0.1.0', '0.2.0']);
+
+    const after = await probe(page);
+    expect(after.deact).toEqual(['0.1.0']);
+    expect(after.cmd).toEqual(['object', 'object']);
+    expect(await page.evaluate(() => window.bookshelf.pluginLoader.loaded.get('probe').manifest.version)).toBe('0.2.0');
+
+    // ⌘K のコマンドは新しい版
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
+    await openCommandPalette(page);
+    await page.locator('#cmdk-input').fill('Probe');
+    await expect(page.locator('#cmdk-results')).toContainText('Probe 0.2.0');
+    await expect(page.locator('#cmdk-results')).not.toContainText('Probe 0.1.0');
+    await page.keyboard.press('Escape');
+
+    // 短文メモを1回保存すると、受けるのは新しい版だけ
+    await page.evaluate(() => { window.__probe.ev.length = 0; });
+    await page.evaluate(() => window.bookshelf.saveNote('B0PS000001', '入れ直しの後'));
+    await expect.poll(async () => (await events(page)).length).toBeGreaterThan(0);
+    expect((await events(page)).map((e) => e.v)).toEqual(['0.2.0']);
+});

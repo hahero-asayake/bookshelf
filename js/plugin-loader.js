@@ -303,6 +303,9 @@ class BookshelfPluginLoader {
 
     // 単体読み込み (installFromGitHub から使用)。読み込み + activate。
     async _loadPlugin({ id, manifest }) {
+        // 同じ id が動いていれば先に止める。止めずに読むと古い版の deactivate が失われ、
+        // コマンド等の登録が古い版のまま残り、イベントも二つの版が受けてしまう
+        if (this.loaded.has(id)) await this.unloadPlugin(id);
         const indexJs = await this._readPluginFile(id, 'index.js');
         await this._activatePlugin({ id, manifest }, indexJs);
     }
