@@ -37,7 +37,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           bt=$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq .build_type 2>/dev/null || echo unknown)
-          echo "Pages build_type=${bt}"
+          # run の記録 (log) は管理者でないと読めないので、注記 (annotation) にも出す (未認証の API で読める)。
+          echo "::notice title=Pages build_type::Pages build_type=${bt}"
           echo "build_type=${bt}" >> "$GITHUB_OUTPUT"
       - name: 一覧の物だけを写す
         run: node scripts/pages/build-site.mjs --out _pages_src
@@ -47,7 +48,14 @@ jobs:
           source: ./_pages_src
           destination: ./_site
       - name: 写した物を検査する
-        run: node scripts/pages/build-site.mjs --check _site
+        run: |
+          rc=0
+          node scripts/pages/build-site.mjs --check _site > check.log 2>&1 || rc=$?
+          cat check.log
+          # 数と誤りを注記にも出す (log は管理者でないと読めないため)。
+          echo "::notice title=check-site::$(grep '^check-site:' check.log || echo 'check-site の行が無い')"
+          grep '^✗' check.log | head -20 | sed 's/^/::error title=check-site::/' || true
+          exit $rc
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ./_site

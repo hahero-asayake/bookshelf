@@ -15,6 +15,7 @@
 - **`_config.yml` を写し先だけに書く理由**: Jekyll は `_` で始まる物を外すので、枝配信では `legal/_legal.css` が 404 で legal の頁の見た目が崩れていた。repo 直下には置かない (枝配信に戻した時の振る舞いを変えないため)。
 - **`mustContain` の理由**: Jekyll (github-metadata) は Pages の設定から本番の URL を読み、手引きの中のリンク (`/bookshelf/plugins-sample/...`・canonical) を作る。token が無い等で読めないと `/pages/<owner>/<repo>/...` になり本番で 404 になる。手元の docker では token が無いのでここが赤になる (CI では GITHUB_TOKEN で読める)。
 - **deploy の番人**: build ジョブが Pages の設定の `build_type` を読み、`workflow` (Source が「GitHub Actions」) の時だけ deploy ジョブが流れる。Source が「ブランチから」の間は build と検査だけが流れて本番は替わらない。読めなかった時は `unknown` になり deploy しない。
+- **run の確かめ方**: run の記録 (log) は管理者でないと読めないので、build ジョブは `Pages build_type=…` と検査の数 (`check-site: …`)・誤りを注記 (annotation) にも出す。注記は未認証の API (`/repos/<owner>/<repo>/check-runs/<job id>/annotations`) か run の画面で読める。
 
 ## 2. 一覧の足し方
 
