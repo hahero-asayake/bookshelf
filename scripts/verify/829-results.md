@@ -94,3 +94,10 @@ vault の設計書は書き換えない（04・05・21 にプラグインの削�
 - #824：2026-12-06 02:35 に 803fdfd3 で main に入り済み。settings.js は触っていない（index.html・css は別の行）＝この作業の土台に含まれている。
 - #815：コードは origin/main に入り済み。worktree の未 push は 815-results の docs の 2 commit（959cdfed・385199c6）だけ＝こちらとは重ならない。
 - #830（後で settings.js を触る）：撤去したのは origin/main 803fdfd3 の settings.js L2698-2772（_renderPluginsList・_refreshPluginCardStatus）と L2818-2819（togglePlugin の末尾）。直した後の位置＝節の説明 L2686-2690・installPluginFromInput L2692・togglePlugin L2717・uninstallPluginById L2740・委譲のクリック L2606 付近。
+
+## 本番の確かめ（2026-12-06 03:05〜）
+
+- push：`803fdfd3..06a18859`（main）。本番 https://asayake.org/bookshelf/ の index.html は push から約1分で `settings.js?v=2026120601`・`bookshelf.css?v=2026120601` になった。
+- (1) 配信された `js/screens/settings.js?v=2026120601` は作業ツリーの HEAD と同一（cmp）。委譲のクリックの中の confirmDialog は0個、uninstallPluginById の中は1個、`_renderPluginsList` は定義が無い（コメントの3か所だけ）。
+- (2) 本番の頁へ向けて `tests/e2e/plugin-uninstall-829.spec.js` の (a)(b) を流した（`PLAYWRIGHT_BASE_URL=https://asayake.org/bookshelf/`・保存先は helpers/plugin-store.js の模擬＝hub.example 宛ての通信を差し替え。本物の保存先・プラグインには触れていない）＝2 passed。画像の台本でも、確認は1つで OK 1回でカードが消えた。
+- 画像：`~/kuroko/_vault-work/829/img/prod-confirm-390.png`（確認の箱が1つだけ出ている本番の画面）・prod-390.png・prod-1280.png。
