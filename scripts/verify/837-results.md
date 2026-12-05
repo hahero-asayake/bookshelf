@@ -111,3 +111,11 @@
 - `npm run audit`：a11y・buttons・layout とも上限以内（clip 64/64・overflow 30/30・pageX 0/0・overlap 0/0・variants 9/9）。inputPlaceholderOnly は 11/12（上限は下げていない）。
 - 全件の比べ（e2e-diff-main・base は origin/main b46dac05）：E2E は base・work とも 1522 passed／0 failed／0 flaky（592 skipped）。vitest は base 1798・work 1803 passed／0 failed（+5 は check-confirm-label の単体）。新しく落ちた 0・新しく通った 0・両方で落ちた 0・判定不能 0。画像比較は 54件中 0件が差分。
 - 重なり：#836（ホームの並べ替え）が 05/06 の基準画像を更新していたら、push の直前の rebase の後に「設定の一覧」「設定の1節」を撮り直す（今の origin/main には未着）。#830・#834 は `?v=` の行が重なる見込み＝衝突したら origin/main より大きい値に上げ直す。
+
+## 9. push と本番の確かめ（step6）
+
+- push の直前に origin/main を取り直した＝b46dac05 のまま（rebase 無し）。`BOOKSHELF_ISSUE=837 git push origin 4f9000a5:main` で b46dac05..4f9000a5 を送った（pre-push の lint は 12 本中 0 本失敗）。
+- 本番（asayake.org/bookshelf/）：push の約1分半後に配信が切り替わった。index.html の版は bookshelf.js 2026120639・screens/settings.js 2026120638・plugin-loader.js 2026120638・plugin-api.js/exporter.js/publish-article-generator.js 2026120637。
+  - 在った字：「この端末のフォルダ」（index.html に5か所）・「保存先が未接続です」（js に7か所）・`okLabel: '初期化する'`（2か所）。
+  - 無かった字：「保存フォルダ」（index.html）・「同期先が未接続です」・「OK を押すと」がどれも 0件。
+- 前後の画像の「設定の一覧」は、初めの撮り方では設定の一覧が写らず（アカウントの節と初期化の知らせが写った）、push の後に撮り直した（知らせが消えてから一覧を開き、プラグインの行を画面の中に入れて撮る）。
