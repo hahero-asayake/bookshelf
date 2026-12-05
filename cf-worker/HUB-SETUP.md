@@ -30,7 +30,7 @@
 ### A-2. R2 バケット
 1. R2 を有効化 (**無料枠内でも支払い方法の登録が必要**)。
 2. バケット作成: **名前 `asayake-hub`**。
-3. (durability) R2 に S3 的版管理は無い (原文での再確認は未実施)。私的データ (平文) の誤削除/障害対策の**バックアップ方針は 2026-09-28 に方針転換 (イシュー#235・ADR-100 追補)＝Cloudflare 内で完結する Cron Worker が専用の別バケットへ全量コピー**。個人 PC・GitHub は経由しない・残らない → Phase G-5。当初 (#226) の homelab 経由＋GitHub オフサイトの案は、ハヘロの指摘 (ユーザーデータを個人 PC に置くのは想定していなかった) により置き換えた。
+3. (durability) R2 に S3 的版管理は無い (原文での再確認は未実施)。私的データ (平文) の誤削除/障害対策の**バックアップ方針は 2026-09-28 に方針転換 (イシュー#235・ADR-100 追補)＝Cloudflare 内で完結する Cron Worker が専用の別バケットへ全量コピー**。個人 PC・GitHub は経由しない・残らない → Phase G-5。当初 (#226) の個人 PC 経由＋GitHub オフサイトの案は、ハヘロの指摘 (ユーザーデータを個人 PC に置くのは想定していなかった) により置き換えた。
 
 ### A-3. KV 名前空間
 1. Workers & Pages → KV → Create: **`asayake-hub-kv`**。📝控える: **namespace ID**。
@@ -63,14 +63,14 @@ wrangler deploy -c wrangler.hub.toml
 ### デプロイ運用 (2026-09-24 ハヘロ決裁・#210 で実施)
 **本番 deploy は ②レビューの承認後に kuroko が範囲を絞った API トークンで行う** (8/16 の「本人手動・トークンを置かない」方針を変更)。`wrangler login` の OAuth は不要。
 
-- **トークン**: `/home/kuroko/.local/share/kuroko/cloudflare-token` (600・kuroko 所有)。**値はリポジトリ・ログ・報告・スクショに出さない**。
-- **渡し方**: 環境変数 `CLOUDFLARE_API_TOKEN` (上のファイルから読む) と `CLOUDFLARE_ACCOUNT_ID` (toml の `account_id`) で wrangler に渡す。**kuroko の HOME で実行し、sei の wrangler 設定 (`/home/sei/.config/.wrangler/`) は参照も更新もしない**。`PATH` に node が無い環境では nvm の node の bin (`/home/sei/.nvm/versions/node/v24.18.0/bin`) を PATH 先頭に入れる。Bash に `$` を含むコマンドを渡せない場合は node スクリプト (child_process) 経由で渡す。
+- **トークン**: 運用者の手元の秘密の置き場 (リポジトリ外・600・運用者だけが読める) に置く。**値はリポジトリ・ログ・報告・スクショに出さない**。
+- **渡し方**: 環境変数 `CLOUDFLARE_API_TOKEN` (上の置き場から読む) と `CLOUDFLARE_ACCOUNT_ID` (toml の `account_id`) で wrangler に渡す。**運用者 (kuroko) の専用の HOME で実行し、人間用の wrangler のログイン設定は参照も更新もしない**。`PATH` に node が無い環境では node の bin を PATH 先頭に入れる。Bash に `$` を含むコマンドを渡せない場合は node スクリプト (child_process) 経由で渡す。
 - **型 (この順)**: ① `wrangler secret list -c wrangler.hub.toml` で `TOMBSTONE_SALT` の有無を確認 (**既設なら上書きしない**) ・本番 KV の件数を **読むだけ**で数える (手順書 `ハブ退会修正_本番反映手順` §3。キー文字列・メールは出力しない) → ② `wrangler deployments list -c …` で**直前のバージョン ID を控える** → ③ hub (`wrangler.hub.toml`) → bookshelf-cdn (`wrangler.bookshelf.toml`) の順に `wrangler deploy` (hub が失敗したら cdn へ進まない・`ishanten` には触らない) → ④ curl で 3 点 (不正 idToken の `POST /session`=401・キー無し `GET /usage`=401・`bookshelf.asayake.org/<既存username>/`=200) → ⑤ 実機再検証 (Phase C step 7 の退会)。
 - **rollback**: `wrangler rollback <version-id> -c <toml> -m <理由>`。戻し先は ② で控えた直前版。`wrangler secret put` も新しいバージョン (Source: Secret Change) を作るので、secret 込みの版を選ぶ。⚠️ **新版で退会 (墓標化) が走った後に旧版へ戻すと、旧コードは墓標に対して 409 を返し続ける**＝退会後の rollback は ② に判断を返す。
 - **実績 (#210・2026-09-25)**: hub `0da945c5-ab86-4111-9ad5-f904043a09d7`・bookshelf-cdn `99a0805b-0cef-40e6-be65-5ee0498578ed` (どちらも HEAD=ee88451)。直前版は hub `02481685-d717-4bf9-a55a-ac71177c5ef9`・bookshelf-cdn `f9a8f011-23a8-4d34-a05d-6469d3c67d36`。
 - **実績 (#213・2026-09-25・OGP 画像 `og.png` の base64 公開経路)**: hub `c29766d0-0fc5-4938-9974-6a224983ffbf` (HEAD=e08772c・**hub のみ deploy。bookshelf-cdn は未変更**)。直前版は hub `0da945c5-ab86-4111-9ad5-f904043a09d7` (#210 の版)。rollback は `wrangler rollback 0da945c5-ab86-4111-9ad5-f904043a09d7 -c wrangler.hub.toml -m <理由>`。⚠️ worker だけ戻すとアプリ (main) が送る base64 PNG を旧 worker が文字列として計量し公開が壊れる＝戻す時は main の revert/公開停止とセットにする。疎通確認は本番で `POST /publish` を 従来の文字列のみ / base64 PNG / `.png` 以外への base64 (400) / PNG でないバイト列 (400) の 4 通りで確認済み (quota は復号後バイト長で計量: 本番 `usedBytes` 121040 = 記事 HTML 8769 + トップ 6896 + og.png 105375 の一致を実測)。
 - **実績 (#220・2026-09-26・索引屋 = 索引登録/削除連動/通報・ADR-099)**: hub `ae537d89-aca0-4375-9616-02d455d4d547` (HEAD=96bacb4・**hub のみ deploy。bookshelf-cdn は未変更**)。順序は ①`d1 export` を bookshelf/tmp へ退避 (`asayake-community-before-2026-09-25.sql`・gitignore 済み) → ②D1 マイグレーション `0001_index_articles.sql` を適用 (適用前 = sites 0 件・reports 1 件・旧列のみ。0002 は sites の `public_id=''` が 0 件のため不要) → ③専用 Discord webhook を #📚bookshelf に作成しテスト投稿 1 回 (届くことを確認) → ④`secret put REPORT_WEBHOOK_URL` (これで **Worker の版が 1 つ増える**: `cfa76361-38de-4a2e-8d91-28e7386c0293` = 旧コード＋secret 込みの中間版) → ⑤hub deploy → ⑥curl → ⑦bookshelf を push。直前版は hub `c29766d0-0fc5-4938-9974-6a224983ffbf` (#213 の版・secret 無し)。rollback は `wrangler rollback c29766d0-0fc5-4938-9974-6a224983ffbf -c wrangler.hub.toml -m <理由>` (通知を残したいなら secret 込みの `cfa76361-…`)。**D1 は追加型なので旧 Worker のまま動く** (マイグレーション後・deploy 前に旧コードの `GET /community/sites`=200 を確認済み)。ただし deploy 後に退会 (墓標化) が走った後の rollback は旧コードが墓標に 409 を返すため自分で戻さず判断する。
-- **実績 (#584・2026-11-14・端末エラーの受け口 /client-error・一覧に出さない印 unlisted)**: hub `92039c90-0e42-42f0-9e2c-5377ed653b74`・bookshelf-cdn `3edb7418-c8dd-40b8-9888-cb4f6c0fbcbe` (どちらも HEAD=7766e12)。直前版は hub `8c2c255f-d9aa-4c10-8935-837672c16ec9` (10-28)・cdn `7b03c705-8a4f-4bfd-bed9-806395dfc7d0` (11-01)。順序は ①D1 の Time Travel の目印を控える (export はしない＝利用者のデータを PC に置かない) → `migrations/0004_client_errors.sql` を適用 (表 1 つ追加・0 行) → ②hub → cdn の順に deploy → 確認 5 点 (`POST /session`=401・`GET /usage`=401・`/hahero/`=200・`POST /client-error` に壊れた本文=400・`/sitemap.xml`=200) → ③KV `uname:kurokotest` に `unlisted:true`。台本は `~/kuroko/discord/core/tmp/wr584-ops.mjs` (既定は空回し・`--execute` で実行・ログは作業ツリーの `tmp/584-ops-log.jsonl`)。一緒に出た別件は通報ページの予約名 (`reserved-usernames.js` +4 −1)。**`/sitemap.xml` は確認で読むとその中身が配信のキャッシュに最長 4 時間 (max-age 14400) 残る**＝印や公開の変化は sitemap には最長 4 時間遅れて出る。
+- **実績 (#584・2026-11-14・端末エラーの受け口 /client-error・一覧に出さない印 unlisted)**: hub `92039c90-0e42-42f0-9e2c-5377ed653b74`・bookshelf-cdn `3edb7418-c8dd-40b8-9888-cb4f6c0fbcbe` (どちらも HEAD=7766e12)。直前版は hub `8c2c255f-d9aa-4c10-8935-837672c16ec9` (10-28)・cdn `7b03c705-8a4f-4bfd-bed9-806395dfc7d0` (11-01)。順序は ①D1 の Time Travel の目印を控える (export はしない＝利用者のデータを PC に置かない) → `migrations/0004_client_errors.sql` を適用 (表 1 つ追加・0 行) → ②hub → cdn の順に deploy → 確認 5 点 (`POST /session`=401・`GET /usage`=401・`/hahero/`=200・`POST /client-error` に壊れた本文=400・`/sitemap.xml`=200) → ③KV `uname:kurokotest` に `unlisted:true`。台本は運用者の手元 (リポジトリ外) に在る (既定は空回し・`--execute` で実行・ログも運用者の手元に残る)。一緒に出た別件は通報ページの予約名 (`reserved-usernames.js` +4 −1)。**`/sitemap.xml` は確認で読むとその中身が配信のキャッシュに最長 4 時間 (max-age 14400) 残る**＝印や公開の変化は sitemap には最長 4 時間遅れて出る。
 - **実績 (#600・2026-11-14・一括書き込み /data/batch の並列化・使用量の書き込みを1回に・ctx.waitUntil で書き切る)**: hub `43cb2663-9b96-4031-a5dc-396b5eb90bc9` (HEAD=fa90108 = origin/main 7368e1b＋修正。main へは rebase 後の 5858b6d として入った (記録は 3a81087・?v= の上げ直しは af7933e)。ハブのコードは同じ (差分0行)。**hub のみ deploy。bookshelf-cdn は未変更**)。直前版は hub `92039c90-0e42-42f0-9e2c-5377ed653b74` (#584 の版)。deploy 前に「7766e12 (#584 の版の元) とのハブのコードの差分0行」と「有効な版=92039c90」を確かめた。経緯: 05:18:33 JST に deploy → 計測中に「同じ ifMatch の同時2件で両方200」が出たため止める条件どおり 05:20:45 に 92039c90 へ rollback → 原因は計測の組み方 (R2 の ETag は中身のハッシュ＝今と同じ中身の書き直しは ETag を変えないので、もう片方の ifMatch も成り立つ。旧版 92039c90 でも同じく両方200を実測) と分かり、②承認で 05:27:40 に `wrangler rollback 43cb2663…` で戻し直した。確認5点 (/session=401・/usage=401・/hahero/=200・/client-error=400・sitemap=200) OK・deploy 後の 5xx 0件・canceled 0件。実測 (ハブ側の中央値): 7件 19.5→3.57秒・20件 54.6→7.32秒 (`scripts/verify/600-results.md`)。rollback は `wrangler rollback 92039c90-0e42-42f0-9e2c-5377ed653b74 -c wrangler.hub.toml -m <理由>` (データ形式は変えていないので、戻してもアプリはそのまま動く。遅さが戻るだけ)。**同時2件の確かめは「両方とも今の中身と違う中身」で流す** (片方が今と同じ中身なら両方200は正しい挙動)。
 - **実績 (#612・2026-11-14・一括書き込み /data/batch の成功応答で、書いた後の ETag `{etags:{パス:ETag}}` を返す・ADR-163)**: hub `22d0417c-83eb-4b61-bbbd-b03e6259a0ec` (15:36:35 JST・HEAD=712a5af の作業ツリー・**hub のみ deploy。bookshelf-cdn は未変更**)。直前版は hub `43cb2663-9b96-4031-a5dc-396b5eb90bc9` (#600 の版)。deploy 前に「有効な版=43cb2663 (100%)」と「5858b6d (#600 の版の元) とのハブのコードの差分が #612 の分だけ (`cf-worker/asayake-hub.js` の12行。ほかは HUB-SETUP.md の記録のみ)」を確かめた。確認5点 (/session=401・/usage=401・/hahero/=200・/client-error=400・sitemap=200) OK。変えたのは成功応答の本文だけ (状態コード・失敗の応答・並列化・使用量は同じ) で、古いアプリは本文を読まない。rollback は `wrangler rollback 43cb2663-9b96-4031-a5dc-396b5eb90bc9 -c wrangler.hub.toml -m <理由>` (戻しても新しいアプリは動く。応答に ETag が無い時は、今までどおり覚えた ETag を捨てて次の保存の前に HEAD で取り直す)。
 - **実績 (#808・2026-11-30・公開ハブの検索欄 ?q=・札の書き手・プロフィールの帯 profiles 表)**: hub `043fe1e6-5bfb-46f3-9bb3-3104bb4594db` (06:25:09 JST)・bookshelf-cdn `9fb9e3d1-6a24-4090-aecc-027a489f1d74`。直前版は hub `22d0417c-83eb-4b61-bbbd-b03e6259a0ec`・cdn `ae515fab-d072-431e-b745-efe42a274c49`。D1 に 0005_profiles.sql を先に適用。push は 5765b359。**この行は #813 が #808 の結果 (DB の result) から写した** (#808 が書き忘れたため・②指示)。
@@ -87,7 +87,7 @@ wrangler deploy -c wrangler.hub.toml
 
 > Worker 再デプロイ後、**ハブ機能を本番投入する前に必ずここを通す**。Google ログインは自動化できないので手動。
 > アプリ (`asayake.org/bookshelf`。旧 `hahero-asayake.github.io/bookshelf` は 301 で移行済み) を開き、設定→同期/アカウントから操作する。
-> 2026-09-24 に kuroko アカウントで本番の実機検証を実施済み (イシュー#199)。結果と既知の課題は obsidian `60_🐙claude/63_🐙project/bookshelf/ハブ実機検証_20260924.md` を参照。
+> 2026-09-24 に kuroko アカウントで本番の実機検証を実施済み (イシュー#199)。結果と既知の課題は運用者の手元の非公開の記録に在る。
 
 1. **配信**: R2 に `sites/test/index.html` を置き、`https://<HUB_DOMAIN>/public/test/` が表示。レスポンスに **CSP (`script-src` 無し＝`default-src 'none'`)**・`Set-Cookie` 無しを確認。
 2. **認証**: Google サインイン → ID トークンを `POST /session` → `{key, siteId, publicBase}`。改ざん/別 aud は **401**。
@@ -219,7 +219,7 @@ wrangler deploy -c wrangler.hub.toml
 ```
 - コード上は未設定でも動く (塩は `GOOGLE_CLIENT_ID`、それも無ければ固定文字列で代替・退会時に `console.warn` の警告ログが出る＝`wrangler tail` で見える (#208)。墓標化は続行) が、それは開発・テスト用の挙動。本番では設定済みであることを deploy 前に確認する (`wrangler secret list -c wrangler.hub.toml` に `TOMBSTONE_SALT` が出ること)。**本番は 2026-09-25 に設定済み** (kuroko が乱数を生成して `secret put` の stdin へ直接流した＝値はどこにも残していない)。
 - ⚠️ **一度設定したら変えない**: 変更すると既存の墓標は本人でも取り戻せなくなる (ハッシュが一致しなくなる)。toml には書かない。
-- **2026-09-26 (#226) に作り直した**: 墓標は kuroko の検証アカウント (kurokotest) の 1 件だけだったため実害なし (その墓標は取り戻せなくなった)。新しい塩は**平文を残さず**バックアップ用 gpg 公開鍵で暗号化した `~/.local/share/kuroko/bookshelf-backup/tombstone-salt.gpg` にだけ保存し、毎日の暗号化バックアップに同梱している (secret を失ったら復号して `secret put` し直す＝ADR-097 追補)。
+- **2026-09-26 (#226) に作り直した**: 墓標は kuroko の検証アカウント (kurokotest) の 1 件だけだったため実害なし (その墓標は取り戻せなくなった)。新しい塩は**平文を残さず**バックアップ用 gpg 公開鍵で暗号化したファイル (運用者の手元の秘密の置き場・リポジトリ外) にだけ保存し、毎日の暗号化バックアップに同梱している (secret を失ったら復号して `secret put` し直す＝ADR-097 追補)。
 
 ### E-6. 管理者プラン切替 (ADR-038, 任意)
 運営/招待アカウントを Stripe 非経由で 無料↔Plus に切替えたいとき設定する。
@@ -302,7 +302,7 @@ wrangler deploy -c wrangler.hub.toml
 - モニタ: HTTP(s)・間隔 5 分 (無料枠)・名前 `bookshelf hub (hahero)`。
 - 通知先: Discord **#📚bookshelf** (UptimeRobot の Discord 連携。専用に作った webhook を登録済み・webhook URL は公開しない)。
   UptimeRobot の「Test Notification」が送る `Monitor is DOWN … Connection Timeout` は**テスト送信の定型文**で実障害ではない。
-- API キー: Main API key (読み書き) を kuroko の実行環境の `~/.local/share/kuroko/uptimerobot-key` (パーミッション 600) に保存。**値はリポジトリに書かない**。
+- API キー: Main API key (読み書き) を 運用者の手元の秘密の置き場 (リポジトリ外・パーミッション 600) に保存。**値はリポジトリに書かない**。
   監視の追加・変更・一時停止は kuroko が UptimeRobot API v2 (`https://api.uptimerobot.com/v2/` の `getMonitors` / `newMonitor` / `editMonitor`) で行う (ダッシュボードの手作業は不要)。
 - 検証済み (2026-09-24): status up・テスト通知が Discord に到達・保存キーの `getMonitors` で該当モニタが返る (§1-#7)。
 
@@ -334,9 +334,9 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 
 ### G-5. バックアップ (KV / R2 / D1・外-11・イシュー#226→#235 で方針転換)
 
-**方針 (2026-09-28 決定・ADR-100 追補)**: **Cloudflare の中だけで完結させる**。`asayake-hub` Worker に `scheduled` (Cron Trigger) を足し (実装は [backup.js](backup.js))、KV・R2・D1・`TOMBSTONE_SALT` を**同じ Cloudflare アカウント内の非公開バケット `asayake-hub-backup`** へ全量コピーする。個人 PC (homelab) にもGitHub にも一切置かない。理由: 2026-09-26 11:34 のハヘロの指摘「ユーザーのデータを個人 PC に置くのは想定していなかった」。暗号化はしない (E0)。元データも同じ Cloudflare アカウントに平文で置かれているため、同一アカウント内の平文コピーで漏洩の面は増えないと判断 (②承認・2026-09-26)。費用は追加 0 円のまま。**「Cloudflare のアカウントごと失うと一緒に消える」ことは受け入れる** (決裁B)。
+**方針 (2026-09-28 決定・ADR-100 追補)**: **Cloudflare の中だけで完結させる**。`asayake-hub` Worker に `scheduled` (Cron Trigger) を足し (実装は [backup.js](backup.js))、KV・R2・D1・`TOMBSTONE_SALT` を**同じ Cloudflare アカウント内の非公開バケット `asayake-hub-backup`** へ全量コピーする。個人 PC にもGitHub にも一切置かない。理由: 2026-09-26 11:34 のハヘロの指摘「ユーザーのデータを個人 PC に置くのは想定していなかった」。暗号化はしない (E0)。元データも同じ Cloudflare アカウントに平文で置かれているため、同一アカウント内の平文コピーで漏洩の面は増えないと判断 (②承認・2026-09-26)。費用は追加 0 円のまま。**「Cloudflare のアカウントごと失うと一緒に消える」ことは受け入れる** (決裁B)。
 
-旧方式 (#226・homelab 経由＋GitHub private repo `kuroko-db-backup` の `bookshelf-hub` ブランチ) は 2026-09-28 に廃止した。旧 timer/unit・homelab の世代ファイル・鍵ディレクトリ (`~/.local/share/kuroko/bookshelf-backup/`) は `~/kuroko/_trash/issue235-old-backup/` へ退避済み。GitHub 側の `bookshelf-hub` ブランチは削除済み (`main`・`HEAD` は無傷)。`tools/bookshelf-backup.mjs` は停止済み (ファイル先頭に注記・鍵ディレクトリが無いため実行しても動かない)。
+旧方式 (#226・個人 PC 経由＋GitHub の非公開リポジトリの専用ブランチ) は 2026-09-28 に廃止した。旧 timer/unit・個人 PC の世代ファイル・鍵ディレクトリは退避済み。GitHub 側の専用ブランチは削除済み (`main`・`HEAD` は無傷)。旧方式の台本は停止済み (ファイル先頭に注記・鍵ディレクトリが無いため実行しても動かない)。
 
 | データ | 消えたら | Cloudflare 側の保護 | バックアップ |
 |---|---|---|---|
@@ -353,7 +353,7 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 - 保存前ガード: KV・R2 の件数突合、R2 のサイズ・etag 突合に失敗したら例外を投げて世代を作らない (manifest を最後に書くため、manifest が無い世代は不完全)。1 起動の操作数が Free の内部サービス宛上限 (1,000) の手前 (既定 900) を超えそうなら何も書かずに中断する (`BACKUP_OPS_LIMIT` で調整可)。
 - **世代**: 日付ごとの最新 1 世代を直近 7 日分＋日曜の最新 1 世代を直近 4 週分 (最長約 28 日・旧方式と同じ)。古い世代は**新世代の書き込みが成功した後にだけ** Worker が間引く (lifecycle rule は使わない＝失敗し続けた時に最後の良い世代まで消えるのを避ける)。件数が前回成功の 50% 未満に縮小した回は、間引かずに警告だけ通知する。
 - **失敗通知**: 毎回 `LATEST.json` に結果 (ok・時刻・世代 id・件数・エラー種別) を書く。失敗時と縮小警告時だけ既存の `REPORT_WEBHOOK_URL` へ 1 行通知 (種別と最後の成功時刻のみ・email・ユーザー名・キー名・salt は入れない)。
-- **暗号化しない (E0)**。鍵の管理コスト・「復元に homelab の秘密鍵が要る＝結局 PC 依存に戻る」という問題を避けるため。バケットへの読み取りアクセスは Worker の binding と kuroko の Cloudflare トークンに限られ、本番の R2 (`asayake-hub`) と同じ強さのアクセス制御で守られる。
+- **暗号化しない (E0)**。鍵の管理コスト・「復元に個人 PC の秘密鍵が要る＝結局 PC 依存に戻る」という問題を避けるため。バケットへの読み取りアクセスは Worker の binding と kuroko の Cloudflare トークンに限られ、本番の R2 (`asayake-hub`) と同じ強さのアクセス制御で守られる。
 
 **状態の確認**
 ```bash
@@ -365,7 +365,7 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 ```
 
 **鮮度監視 (`GET /backup-status`・イシュー#236)**: 上の内部確認 (トークン必須) とは別に、認証なしで叩ける外形監視用の窓。`curl https://hub.asayake.org/backup-status` → `{"status":"ok"|"stale","lastSuccess":"<ISO8601>"|null}` の2項目だけ (キー名・件数・email は出ない)。Cron が止まる・未登録のまま気づかない、という「無音の障害」を UptimeRobot のキーワード監視 (G-2 に追記) から検知するための窓。閾値は既定 176400 秒 (49h)・`wrangler.hub.toml` の `[vars] BACKUP_STALE_SECONDS` で一時的に上書きできる (stale 検証用。本番データは変えない)。仕様は [06_データ仕様書] 「ハブのバックアップ」。
-復元リハーサル (本番へ書かない・件数/sha256/値の一致表だけを出す): `node ~/kuroko/discord/tools/bookshelf-restore-rehearsal-cf.mjs` (2026-09-28: 最新世代で25項目一致・不一致 0・salt の非空確認込み)。
+復元リハーサル (本番へ書かない・件数/sha256/値の一致表だけを出す): 運用者の手元の台本 (リポジトリ外) で流す (2026-09-28: 最新世代で25項目一致・不一致 0・salt の非空確認込み)。
 
 **復元手順** (⚠️ **本番への書き込み `d1 execute --remote`・`kv bulk put`・`r2 object put` は人間の承認を経てから行う**)
 1. 取得 (平文の私的データを含むので tmpfs で): `wrangler r2 object get asayake-hub-backup/gen/<世代>/manifest.json` ほか各ファイルを `/run/user/$(id -u)/` へ。中身は `manifest.json`・`d1.sql`・`kv.json`・`r2/<key>`・(あれば) `secrets.json`。
@@ -381,7 +381,7 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 | secret | 再設定 | 失うと |
 |---|---|---|
 | `ADMIN_EMAILS` | `wrangler secret put ADMIN_EMAILS -c wrangler.hub.toml` (管理者メール・複数はカンマ区切り) | 管理 API が 403 |
-| `REPORT_WEBHOOK_URL` | 「通報の通知」節の手順で専用 webhook を作り直して `secret put REPORT_WEBHOOK_URL` (kuroko の `~/.local/share/kuroko/bookshelf-report-webhook` に URL の控えあり) | 通報通知が止まる (通報は記録される)。バックアップ失敗の通知も止まる |
+| `REPORT_WEBHOOK_URL` | 「通報の通知」節の手順で専用 webhook を作り直して `secret put REPORT_WEBHOOK_URL` (URL の控えは運用者の手元の秘密の置き場に在る) | 通報通知が止まる (通報は記録される)。バックアップ失敗の通知も止まる |
 | `STRIPE_SECRET_KEY` | Stripe ダッシュボード → 開発者 → API キーで再発行 → `secret put STRIPE_SECRET_KEY` | 課金 API が動かない |
 | `STRIPE_WEBHOOK_SECRET` | Stripe → Webhook エンドポイントの署名シークレットを再表示 → `secret put STRIPE_WEBHOOK_SECRET` | webhook 検証が失敗する |
 | `TOMBSTONE_SALT` | 最新世代の `secrets.json` の値をそのまま `wrangler secret put TOMBSTONE_SALT -c wrangler.hub.toml` に渡す (値は平文でバックアップに同梱済み・S1) | 退会済み username の本人取り戻しが永久にできなくなる (値は変更しない) |
@@ -404,21 +404,21 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 ### G-7. 本番の常時テスト (イシュー#584・ADR-153)
 
 - **何を確かめるか**: テスト専用アカウント `kurokotest` で、1 時間ごとに (1) 保存→別のブラウザで読める (ハブ・GitHub) (2) 公開→公開 URL が 200→非公開→404 を流す。保存は、決まった目印の本 1 冊の短文メモを上書きして確かめる (本棚の追加・削除は使わない。ハブでは本棚を消しても本棚ごとのファイルが残るため)。
-- **どこで動くか**: homelab の systemd user timer `kuroko-bookshelf-canary.timer` (kuroko ユーザー)。実行役は `~/kuroko/discord/tools/bookshelf-prod-canary.mjs`。結果は `~/.local/state/kuroko/bookshelf-canary-state.json` (最後に成功した時刻・連続失敗数・最後に落ちた流れと段)。
-- **資格** (値はどこにも書かない・すべて 600): ハブ鍵 `~/.local/share/kuroko/bookshelf-canary.json`／GitHub `~/.local/share/kuroko/bookshelf-canary-github.json`／通知先 `~/.local/share/kuroko/bookshelf-report-webhook`。
+- **どこで動くか**: 運用者の PC の systemd user timer (常時テスト用・運用者のユーザーで動く)。実行役の台本と状態ファイルは運用者の手元 (リポジトリ外) に在る。状態ファイルには最後に成功した時刻・連続失敗数・最後に落ちた流れと段が入る。
+- **資格** (値はどこにも書かない・すべて 600): ハブ鍵／GitHub／通知先の3つ。運用者の手元の秘密の置き場 (リポジトリ外) に在る。
 - **一覧に出さない印**: テストの記事が /top・sitemap・検索に出ないよう、KV の `uname:kurokotest` に `unlisted: true` を付けてある。`wrangler kv key put` は値を丸ごと上書きするので、既存の項目 (`uid`・`siteId`) を保ったまま足す。退会→再登録をしたら印は消えるので付け直す。印が本番に入るまで、公開の流れは流さない (`CANARY_ALLOW_PUBLISH=1` を付けない)。
 - **通知**: 「成功→失敗」に変わった最初の回と、「失敗→成功」に戻った回だけ、Discord #📚bookshelf に 1 行届く。
-- **失敗の通知が来たら**: (1) 状態ファイルの `lastFailure` を見る (2) `journalctl --user -u kuroko-bookshelf-canary -n 50` を見る (3) 手で 1 回流す (`systemctl --user start kuroko-bookshelf-canary.service`) (4) 2 回続けて落ちるなら本番の不具合として調べる。401 なら鍵が切れている (他の検証で退会・再登録をした時など)＝ハブへログインし直して鍵を置き直す。
-- **止める・再開**: `systemctl --user disable --now kuroko-bookshelf-canary.timer`／`systemctl --user enable --now kuroko-bookshelf-canary.timer`。
+- **失敗の通知が来たら**: (1) 状態ファイルの `lastFailure` を見る (2) `journalctl --user -u <常時テストの unit> -n 50` を見る (3) 手で 1 回流す (`systemctl --user start <常時テストの unit>.service`) (4) 2 回続けて落ちるなら本番の不具合として調べる。401 なら鍵が切れている (他の検証で退会・再登録をした時など)＝ハブへログインし直して鍵を置き直す。
+- **止める・再開**: `systemctl --user disable --now <常時テストの unit>.timer`／`systemctl --user enable --now <常時テストの unit>.timer`。
 - **書込の量**: ハブはファイルを 1 つ書くたびに KV を 1 回書く (`addUsage`)。Free の KV 書込は 1 日 1,000 回まで。60 分ごとで始め、1 回あたりの書込数を実測してから間隔を詰める。
 
 ### G-8. 戻し方と復元の練習 (イシュー#584)
 
 | 対象 | 戻し方 | 練習の記録 |
 |---|---|---|
-| Worker | deploy の前に `wrangler deployments list -c <toml>` で直前の版 ID を控える → `wrangler rollback <版ID> -c <toml> -m <理由> --yes`。D1 は戻らない (追加型のマイグレーションだけを使う)。台本 `~/kuroko/discord/core/tmp/wr584-ops.mjs hub-rollback / cdn-rollback` | 2026-11-14 に 2 回。(1) 練習用 Worker `asayake-drill-584` を版A→版B と deploy → 版A へ rollback (**2.2 秒**) → workers.dev が版A の応答を返すことを確認 → 削除。全体 12.5 秒。(2) 本番 hub を直前版 `8c2c255f` へ実際に戻した (**2.4 秒**・保存の不具合が deploy 由来か切り分けるため)。新しい版 `92039c90` へ戻し直し (約 3 秒) → 確認 5 点が通った |
+| Worker | deploy の前に `wrangler deployments list -c <toml>` で直前の版 ID を控える → `wrangler rollback <版ID> -c <toml> -m <理由> --yes`。D1 は戻らない (追加型のマイグレーションだけを使う)。台本は運用者の手元 (リポジトリ外・`hub-rollback` / `cdn-rollback`) | 2026-11-14 に 2 回。(1) 練習用 Worker `asayake-drill-584` を版A→版B と deploy → 版A へ rollback (**2.2 秒**) → workers.dev が版A の応答を返すことを確認 → 削除。全体 12.5 秒。(2) 本番 hub を直前版 `8c2c255f` へ実際に戻した (**2.4 秒**・保存の不具合が deploy 由来か切り分けるため)。新しい版 `92039c90` へ戻し直し (約 3 秒) → 確認 5 点が通った |
 | アプリ | `git revert --no-commit <sha>` → 戻したファイルを読む index.html の `?v=` を、origin/main の今の値より新しい値に上げる (revert は `?v=` も古い値に戻し、検査はそれを見逃す) → `Issue: #N` を付けて 1 つの commit にする → `node scripts/check-version-bump.mjs --range=origin/main..HEAD` → push → `curl` で新しい `?v=` が配信されたことを確かめる | 練習ブランチで 1 回 (2026-11-14・約 2 分・push と配信の切替は含まない)。[docs/ops/drill-app-rollback.md](../docs/ops/drill-app-rollback.md) |
-| データ | G-5 の「復元手順」。本番へ書く前に人の承認を得る。練習の台本は `~/kuroko/discord/core/tmp/wr584-restore-drill.mjs` (既定は空回し・`--execute` で練習用の資源 `asayake-drill-584` を作って戻し、照合して必ず消す。本番の名前・id には書けない作り) | 2026-11-14 に 1 回。最新世代 (KV 43 キー・D1 sites 2 件・R2 50 件) を練習用の KV・D1・R2 へ戻し、照合 19 項目すべて一致。全体約 4 分 10 秒 (R2 が 198 秒＝1 件約 4 秒)。片付けの後に練習用の資源と作業フォルダが消えたことを確認 |
+| データ | G-5 の「復元手順」。本番へ書く前に人の承認を得る。練習の台本は運用者の手元 (リポジトリ外) に在る (既定は空回し・`--execute` で練習用の資源 `asayake-drill-584` を作って戻し、照合して必ず消す。本番の名前・id には書けない作り) | 2026-11-14 に 1 回。最新世代 (KV 43 キー・D1 sites 2 件・R2 50 件) を練習用の KV・D1・R2 へ戻し、照合 19 項目すべて一致。全体約 4 分 10 秒 (R2 が 198 秒＝1 件約 4 秒)。片付けの後に練習用の資源と作業フォルダが消えたことを確認 |
 
 ### G-9. サーバの 5xx の率の見方 (閾値 1%・イシュー#584)
 
@@ -426,7 +426,7 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 - **閾値**: 1% を超えたら調べる。総数が 100 未満の日は 1〜2 件で 1% を超えるので、件数と中身で判断する。
 - **調べ方**: Logs で 5xx のパスと例外を見る → 直近の deploy が原因なら rollback (G-8) → 外部 (Stripe・Google・GitHub) の障害なら様子を見る。
 - **頻度**: 最初の 7 日間は毎日。その後は週 1 回と、deploy の直後。
-- **手段** (kuroko のトークンで読める・読むだけ): Workers Observability の telemetry/query API で、Worker ごとに総数と状態コード 500 以上の数を数える。`node ~/kuroko/discord/core/tmp/wr584-ops.mjs obs-5xx --execute` が Worker 名・総数・5xx・率だけを出す。予備は GraphQL Analytics API の `workersInvocationsAdaptive`。ダッシュボードでは Workers & Pages → 対象の Worker → Metrics の Errors と、Logs の状態コードの絞り込みで見る。
+- **手段** (kuroko のトークンで読める・読むだけ): Workers Observability の telemetry/query API で、Worker ごとに総数と状態コード 500 以上の数を数える。運用者の手元の台本 (リポジトリ外) の `obs-5xx --execute` が Worker 名・総数・5xx・率だけを出す。予備は GraphQL Analytics API の `workersInvocationsAdaptive`。ダッシュボードでは Workers & Pages → 対象の Worker → Metrics の Errors と、Logs の状態コードの絞り込みで見る。
 - **実測** (2026-11-14 03:15 JST・直近 24 時間): `asayake-hub` 285 件中 5xx 0／`bookshelf-cdn` 581 件中 5xx 0／`bookshelf-oauth-proxy` 0 件。絞り込みが効いていることは、400 以上で cdn 8 件・hub 1 件が出ることで確かめた。
 
 ---
@@ -543,7 +543,7 @@ URL を変える必要が出たときの手順:
 3. 旧 `POST /community/sites` 由来の行 (`public_id=''`) が残っていれば (`SELECT COUNT(*) FROM sites WHERE public_id=''`)、export 済みを確認して `migrations/0002_purge_legacy_sites.sql` を実行する (0 件なら不要)。
 4. hub Worker を deploy (D1 適用の**後**。先に deploy すると `public_id`/`status` 列が無く索引の更新が失敗する = 公開自体は成功するが索引は空のまま)。
 
-※ kuroko の Cloudflare トークンの D1 権限について: 2026-09-25 時点で `wrangler d1 list` は Authentication error 10000 だったが、これは「データベース一覧」専用の制限で、**既知のDB名を指定した `d1 execute`/`d1 export` (読取・書込とも) には別権限が効いている**。2026-10-01 (イシュー#269 step5) に `migrations/0003_site_tags.sql` (CREATE TABLE + INSERT) の本番適用で実際に書込/DDLが成功した (projects/detail/bookshelf.md #220 の 2026-09-26 追記のとおり)。D1 操作自体に技術的な制約は無い。
+※ kuroko の Cloudflare トークンの D1 権限について: 2026-09-25 時点で `wrangler d1 list` は Authentication error 10000 だったが、これは「データベース一覧」専用の制限で、**既知のDB名を指定した `d1 execute`/`d1 export` (読取・書込とも) には別権限が効いている**。2026-10-01 (イシュー#269 step5) に `migrations/0003_site_tags.sql` (CREATE TABLE + INSERT) の本番適用で実際に書込/DDLが成功した (運用者の手元の非公開の記録のとおり)。D1 操作自体に技術的な制約は無い。
 
 ## Phase I. S7 本体 (`/top`・ページング・タグ横断検索: イシュー#269)
 
