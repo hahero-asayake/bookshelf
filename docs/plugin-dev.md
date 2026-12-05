@@ -63,7 +63,7 @@ export function activate(api, manifest) {
         }
     });
 
-    // 任意: deactivate を返すと、無効にした時に呼ばれる。
+    // 任意: deactivate を返すと、無効にした時と、入れ直した時（古い版を止める時）に呼ばれる。
     // api で登録した物（コマンド・ボタン・CSS・イベント等）は自動で外れるので、
     // api の外で作った物の後始末だけを書く。
     return { deactivate() {} };
@@ -90,7 +90,7 @@ export function activate(api, manifest) {
 - 起動時（保存先の接続の後）に `plugins/` の下を全部読み、無効にされていない物をすべて有効にします（入れた物は最初から有効）。
 - `activate` はプラグインを並べた順に1つずつ呼ばれます。同期関数でも `async` でもかまいません。
 - `export function activate` の代わりに default export でも動きます。
-- `deactivate` は戻り値の `{ deactivate }` でも、`export function deactivate()` でも登録されます。
+- `deactivate` は戻り値の `{ deactivate }` でも、`export function deactivate()` でも登録されます。無効にした時と、同じプラグインを入れ直した時（古い版を止める時）に呼ばれます。
 
 ## 3. 入れる・配る・版を上げる
 
@@ -122,7 +122,7 @@ https://github.com/<owner>/<repo>/tree/<枝>/<フォルダ>   # リポジトリ�
 ### 版を上げた時の届き方
 
 - 自分で作ったプラグインには、更新を知らせる仕組みがありません。`version` は一覧に出るだけです。
-- 新しい版を使ってもらうには、利用者に同じ URL でもう一度インストールしてもらい、**その後にページを再読み込みしてもらってください**。入れ直した直後は古い版が止まらずに残るため、コマンド等の登録が重なることがあります。再読み込みすると新しい版だけになります。
+- 新しい版を使ってもらうには、利用者に同じ URL でもう一度インストールしてもらいます。入れ直すと古い版は止まり（`deactivate` が呼ばれ、登録した物は外れます）、新しい版がその場で動きます。再読み込みは要りません。
 - 手動で置いた場合は、ファイルを置き換えて再読み込みします。
 
 ## 4. 一通りの見本（コマンド・ボタン・CSS・イベント）
@@ -365,14 +365,14 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 | `getBookshelves()` | Bookshelf[] | 全本棚の写しで、`books` は除外していない本だけ。 |
 | `getBookshelf(internalId)` | Bookshelf \| null | internalId（無ければ slug）で本棚を返す。 |
 | `getBookshelfBySlug(slug)` | Bookshelf \| null | slug で本棚を返す。 |
-| `getCurrentBookshelf()` | Bookshelf \| null | いま開いている本棚で、ホーム・検索では null。 |
+| `getCurrentBookshelf()` | Bookshelf \| null | いま開いている本棚の写しで、`books` は除外していない本だけ。ホーム・検索・「すべての本」では null。 |
 | `getAmazonUrl(bookOrAsin, affiliateId?)` | string \| null | Amazon の商品の URL。 |
 | `getProductImageUrl(bookOrAsin)` | string \| null | 表紙の画像の URL。 |
 | `effectiveAsin(bookOrAsin)` | string \| null | 表示・リンクに使う ASIN（`updatedAsin` を優先）。 |
 
 - `bookOrAsin` は Book でも ASIN の文字列でもかまいません（持っていない本の ASIN も渡せます）。
 - `getAmazonUrl` は `affiliateId` を省くと利用者の設定のタグを付け、`null` を渡すとタグを付けません。
-- `getBookshelf`・`getBookshelfBySlug` の `books` も、除外していない本だけです。
+- `getBookshelf`・`getBookshelfBySlug`・`getCurrentBookshelf` の `books` も、除外していない本だけです。
 
 ### 書き込み・画面の移動
 
@@ -457,7 +457,7 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 | `bookshelf:created` | `{ meta }` | 本棚を作って保存した時。 |
 | `bookshelf:updated` | `{ meta, prev }` | 本棚を直した時。 |
 | `bookshelf:removed` | `{ internalId, meta }` | 本棚を消した時。 |
-| `note:updated` | `{ asin, note }` | 短文メモを保存した時と、`updateNote` の時。 |
+| `note:updated` | `{ asin, note }` | 短文メモを保存した時、★（評価）を付けた・外した時、`updateNote` の時。 |
 | `export:before` | `{ state }` | バックアップの書き出しで変換を当てる直前。 |
 | `export:after` | `{ result }` | 同じく変換を当てた後。 |
 | `sync:completed` | `{}` | 保存先への書き込みが成功した時。 |
@@ -470,7 +470,7 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 - `book:added`: 除外の解除の時は `reason: 'unexcluded'` が付きます。`book` は写しです。
 - `book:removed`: まとめて除外した時も1冊ごとに出ます。除外した本は本棚の `books` からも見えなくなります（所属は残り、解除すると戻ります。`bookshelf:updated` は出ません）。
 - `bookshelf:removed`: 下の本棚もまとめて消えた時は、1つずつ出ます。
-- `note:updated`: 利用者が画面で★（評価）を付けた時は出ません。評価の変化を知りたい時は `getNote` で読み直してください。
+- `note:updated`: メモを公開に出すかどうかの切り替えでは出ません。
 - `ui:books-rendered`: `changed` は描き直した本の数で、付かない時もあります。
 
 ## 9. 標準プラグインを実例として読む
@@ -495,7 +495,7 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 - **有効・無効**: 設定 → プラグインのスイッチで切り替えます。無効にすると登録した物（コマンド・ボタン・CSS・イベント等）がまとめて外れます。「無効 → 有効」で登録と解除が対で動くかも確かめてください。
 - **コンソールで試す**: `window.bookshelfAPI.getBooks().length` のように、読み取りの API をその場で試せます。
 - **`writePluginFile` が失敗する**: 保存先が未接続だと例外になります。先に設定で保存先（ハブ / GitHub / この端末のフォルダ）を選んでください。
-- **後始末**: `injectCSS` で足した CSS は無効にした時に自動で外れます。`<style>` を自分で `document.head` に足した時や、MutationObserver・タイマーを使った時は、`deactivate` で自分で外してください。
+- **後始末**: `injectCSS` で足した CSS は無効にした時と入れ直した時に自動で外れます。`<style>` を自分で `document.head` に足した時や、MutationObserver・タイマーを使った時は、`deactivate` で自分で外してください。
 
 ## 11. より詳しい仕様
 
