@@ -9160,3 +9160,8 @@ body.select-mode .drag-handle { display: none; }
     clip: rect(0 0 0 0);
     white-space: nowrap;
 }
+
+/* キーで動かした時の輪 (本の一覧・左ナビの本棚の行・左ナビの頭)。docs/ui-standards.md「一覧のキー」 */
+.book-item:focus-visible,
+.tree-node:focus-visible,
+.sidebar-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

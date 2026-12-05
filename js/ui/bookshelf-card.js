@@ -65,6 +65,10 @@ class _BookshelfCardMethods {
         if (!grid) return;
         if (grid._bookshelfClickBound) return;
         grid._bookshelfClickBound = true;
+        // 本棚の見本は Tab で止まり Enter/Space で本棚へ移る (js/ui/key-nav.js)。キーで選んだ時は本の一覧へ移る (左ナビの本棚の行と同じ)
+        if (window.KeyNav) window.KeyNav.pressableWithin(grid, '.bookshelf-preview', {
+            onActivate: (el) => { this.switchBookshelf(el.dataset.bookshelfId); this._focusAfterPalette('shelf'); },
+        });
         grid.addEventListener('click', (e) => {
             if (e.target.classList.contains('select-bookshelf')) {
                 const bookshelfId = e.target.dataset.bookshelfId;
@@ -152,7 +156,7 @@ class _BookshelfCardMethods {
         }).join('');
 
         return `
-            <div class="bookshelf-preview ${textOnlyClass}" data-bookshelf-id="${bookshelf.id}">
+            <div class="bookshelf-preview ${textOnlyClass}" data-bookshelf-id="${bookshelf.id}" tabindex="0" role="button" aria-label="${BookshelfEscape.escapeHtml(name)}">
                 <div class="bookshelf-preview-header">
                     <h3><span class="bs-card-icon" data-icon-value="${cardEffectiveIcon.replace(/"/g,'&quot;')}">${iconSvg}</span>${(!isSpecial && window.BookshelfUI && window.BookshelfUI.shelfPathHtml && this.bookshelfManager) ? window.BookshelfUI.shelfPathHtml(this.bookshelfManager, bookshelf) : BookshelfEscape.escapeHtml(name)}</h3>
                 </div>

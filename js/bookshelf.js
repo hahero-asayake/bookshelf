@@ -1486,7 +1486,9 @@ class VirtualBookshelf {
         if (kind !== 'book' && kind !== 'shelf') return;
         const pick = () => {
             if (kind === 'book') return document.querySelector('#app-detail .bd-title');
-            return document.querySelector('#bookshelf .book-item') || document.getElementById('bookshelf');
+            const list = document.getElementById('bookshelf');
+            const r = list && list._kbRove;
+            return (r && r.current()) || document.querySelector('#bookshelf .book-item') || list;
         };
         const go = (tries) => {
             const t = pick();
@@ -2518,6 +2520,33 @@ class VirtualBookshelf {
         for (const g of this.bookManager.findDuplicateAsinGroups()) map.set(g.asin, g);
         this._dupAsinCache = { rev, map };
         return map;
+    }
+
+    // 本の一覧のキー (js/ui/key-nav.js の rove)。Tab では一覧に1回だけ止まり、中は ←→↑↓・Home/End で動く。
+    // Enter = 詳細 (フォーカスは詳細の題へ)・Space = 選択モードでは選ぶ/外す、そうでない時は Enter と同じ。
+    // 入れ物 #bookshelf は描き直しても同じ要素＝ここで1回だけ付ける
+    _bindBookListKeys() {
+        const container = document.getElementById('bookshelf');
+        if (!container || container._kbRove || !window.KeyNav) return;
+        const open = (item) => {
+            const book = (this.books || []).find((b) => b.asin === item.dataset.asin);
+            if (!book) return;
+            if (this.selectMode) { this._toggleBookSelected(book.asin, item); return; }
+            this.showBookDetail(book);
+            this._focusAfterPalette('book');
+        };
+        window.KeyNav.rove(container, {
+            item: '.book-item',
+            key: (el) => el.dataset.asin,
+            find: (asin) => container.querySelector(`.book-item[data-asin="${CSS.escape(asin)}"]`),
+            onActivate: (item) => { if (this.selectMode) return; open(item); }, // 選択モードの Enter は何もしない (Space で選ぶ)
+            onSpace: (item) => open(item),
+            beforeMove: () => this._flushListTail(), // 段階描画の残りを置いてから移る (End・↓で末尾へ届く)
+            label: (el) => {
+                const book = (this.books || []).find((b) => b.asin === el.dataset.asin);
+                return book ? [book.title, book.authors].filter(Boolean).join(' ・ ') : '';
+            },
+        });
     }
 
     createBookElement(book, displayType) {
@@ -4622,13 +4651,12 @@ class VirtualBookshelf {
         if (brand && !brand._bound) {
             brand._bound = true;
             brand.style.cursor = 'pointer';
-            brand.setAttribute('role', 'button');
-            brand.setAttribute('tabindex', '0');
             brand.setAttribute('title', 'ホーム');
             const goHome = () => { if (this.router) this._navigateFromUi('main'); else this._setBodyView('main'); };
             brand.addEventListener('click', goHome);
-            brand.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); } });
+            window.KeyNav.pressable(brand, { label: 'ホーム' }); // Enter/Space は click と同じ (js/ui/key-nav.js)
         }
+        this._bindBookListKeys();
 
         // モバイル UI (ドロワー / 下部ナビ / 詳細シート) の初期化
         this._initMobileNav();

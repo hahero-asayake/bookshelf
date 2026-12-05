@@ -71,7 +71,9 @@ class _BookshelfListMethods {
                     ? `<button class="tree-toggle" type="button" title="${isExpanded ? '折りたたむ' : '展開'}">${window.renderIcon(toggleIconName, { size: 12 })}</button>`
                     : '<span class="tree-toggle-placeholder"></span>'}
             `;
-            // 本棚選択
+            // 本棚選択。Tab で止まり Enter/Space で選べる (js/ui/key-nav.js・中の ⋯ と開閉のボタンのキーは横取りしない)
+            // キーで選んだ時の行き先は ⌘K で本棚を選んだ時と同じ＝本の一覧 (_focusAfterPalette の1か所で決める)
+            if (window.KeyNav) window.KeyNav.pressable(node, { label: bs.name || bs.id, onActivate: () => { this.switchBookshelf(bs.id); this._focusAfterPalette('shelf'); } });
             node.addEventListener('click', (e) => {
                 if (e.target.closest('.tree-toggle') || e.target.closest('.tree-more')) return;
                 this.switchBookshelf(bs.id);
@@ -89,6 +91,8 @@ class _BookshelfListMethods {
             if (toggleBtn) {
                 toggleBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
+                    // 描き直しで押したボタンが消える＝描き直した同じ本棚の開閉ボタンへ移す (キーで続けて辿れるように)
+                    this._overlays().handoffFocus(toggleBtn, () => container.querySelector(`.tree-node[data-internal-id="${CSS.escape(String(bs.internalId))}"] .tree-toggle`));
                     if (expanded.has(nodeKey)) expanded.delete(nodeKey);
                     else expanded.add(nodeKey);
                     try { localStorage.setItem(expandedKey, JSON.stringify([...expanded])); } catch {}

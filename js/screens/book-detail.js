@@ -780,6 +780,15 @@ class _BookDetailMethods {
         
         // 星評価 (クリックで編集 / hover プレビュー)。SVG 子要素クリックにも closest で対応。
         const starRating = modalBody.querySelector('.star-rating');
+        if (starRating && window.KeyNav) {
+            // キーでは矢印で数を変える (APG の slider の型・js/ui/key-nav.js)。一覧のカードの星は Tab で止めない (一覧に1回だけ止まる決まり)
+            window.KeyNav.slider(starRating, {
+                min: 0, max: 5, label: '評価',
+                get: () => parseInt(starRating.dataset.currentRating) || 0,
+                set: (n) => { this.saveRating(book.asin, n); this._applyRatingEverywhere(book.asin, n); },
+                text: (n) => (n ? `星${n}つ` : '評価なし'),
+            });
+        }
         if (starRating) {
             const previewFill = (n) => {
                 starRating.querySelectorAll('.star').forEach((star, index) => {
@@ -894,6 +903,11 @@ class _BookDetailMethods {
         const modal = document.getElementById('book-modal');
         if (modal) modal.classList.remove('show');
         const pane = document.getElementById('book-detail-pane');
+        // 詳細の中にフォーカスがあった時は、閉じた後に一覧の元の本へ戻す (キーだけで続けられるように)
+        const ae = document.activeElement;
+        const hadFocus = !!(pane && ae && pane.contains(ae));
+        const backAsin = this._lastDetailBook && this._lastDetailBook.asin;
+        if (hadFocus && typeof ae.blur === 'function') ae.blur(); // 消す前に外す (WebKit で次の Tab が止まらないように)
         if (pane) {
             pane.innerHTML = `
                 <div class="detail-placeholder">
@@ -907,6 +921,10 @@ class _BookDetailMethods {
         // 旧 modal-body も互換のためクリア
         const oldBody = document.getElementById('modal-body');
         if (oldBody) oldBody.innerHTML = '';
+        if (hadFocus && backAsin) {
+            const list = document.getElementById('bookshelf');
+            if (list && list._kbRove) list._kbRove.focusKey(backAsin);
+        }
     }
 
     // 長文メモのボタンの中身 (アイコン＋文言・イシュー#611)。詳細を描く時 (showBookDetail) と、

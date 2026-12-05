@@ -110,7 +110,12 @@
                 content: null, handle: null,
                 // イシュー#565: 開いた元 (フォーカスの戻し先)。閉じた時にここへ戻す
                 opener: (document.activeElement && document.activeElement !== document.body) ? document.activeElement : null,
+                openerRove: null, openerKey: null,
             };
+            // 開いた元が矢印で動く一覧 (KeyNav.rove) の項目なら、識別子も控える (面の中の操作で一覧が描き直され、元の要素が消えても同じ項目へ戻す)
+            for (let p = face.opener && face.opener.parentElement; p; p = p.parentElement) {
+                if (p._kbRove) { face.openerRove = p._kbRove; face.openerKey = p._kbRove.keyOf(face.opener); break; }
+            }
             const target = typeof s.sizeTarget === 'string' ? el.querySelector(s.sizeTarget)
                 : (s.sizeTarget || el.querySelector('.modal-content, .cfm-box') || el);
             face.content = target;
@@ -224,7 +229,9 @@
                 if (t.tabIndex < 0 && !t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
                 try { t.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
             };
-            setTimeout(() => tryFocus(10), 0);
+            // 入れ替えは同じ処理の中で済むことが多い＝その処理が終わった直後 (microtask) に先ず試す。
+            // setTimeout まで待つと、その間に BODY を見た別の口 (下の面の先頭へ入れる等) が先に入れてしまう
+            queueMicrotask(() => tryFocus(10));
         }
 
         _blurInside(el) {
@@ -237,6 +244,7 @@
             if (ae && ae !== document.body && !face.el.contains(ae) && _visible(ae)) return; // 既に別の場所へ移っている
             // 開いた元が消えている・隠れている時は、下の面の中の見えている最初の操作要素へ (無ければ何もしない＝blur 済み)
             let t = face.opener && face.opener.isConnected && _visible(face.opener) ? face.opener : null;
+            if (!t && face.openerRove && face.openerKey != null && face.openerRove.focusKey(face.openerKey)) return;
             if (!t) {
                 const under = this.stack[this.stack.length - 1];
                 t = under ? _firstVisible(under.el) : null;
