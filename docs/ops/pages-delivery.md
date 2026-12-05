@@ -28,4 +28,5 @@
 ## 3. 戻し方
 
 - **正の戻し方 (ハヘロ・設定1つ)**: GitHub の repo の Settings → Pages → Build and deployment の Source を「Deploy from a branch」(main・/ (root)) に戻す。枝配信 (木を丸ごと) に戻り、pages.yml の deploy は番人で自動で止まる (workflow を消さなくてよい)。
+- **同じ設定を gh で戻す (repo の管理者の権限を持つ gh)**: `gh api -X PUT repos/<owner>/<repo>/pages -f build_type=legacy -f 'source[branch]=main' -f 'source[path]=/'`。戻した後に `gh api repos/<owner>/<repo>/pages` で `build_type` が `legacy` になったかを読み戻す。Actions へ入れ直す時は `-f build_type=workflow` だけで足りる。
 - **クロコだけで戻せる口**: `site-files.json` の `mode` を `all` にして push する。木を丸ごと写す (今までの枝配信と同じ物・`_config.yml` も書かない)。単体の「mode は list」が落ちるので、そのテストも同じ commit で直す。
