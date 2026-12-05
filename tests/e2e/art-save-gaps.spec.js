@@ -9,7 +9,7 @@ import { devices } from '@playwright/test';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { waitForHubStartupForTest, createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest } from './helpers/gate-github.js';
-import { getArtDraft, setArtDraftField, flushArtSaveAndRemote } from './helpers/art-editor.js';
+import { getArtDraft, setArtDraftField, flushArtSave, flushArtSaveAndRemote } from './helpers/art-editor.js';
 
 const { defaultBrowserType: _b, ...iphone } = devices['iPhone 13'];
 test.use(iphone);
@@ -35,7 +35,7 @@ const ghCur = (state, path) => state.trees.get(state.commits.get(state.head).tre
 // st.cut='abort' で articles.json への書き込みを通信の失敗にする・st.cut='auth' はハブの認証切れ (401)。
 // st.puts は保存先まで届いた articles.json への書き込みの数
 async function boot(page, kind, { flags = {} } = {}) {
-    const st = { cut: '', puts: 0 };
+    const st = { cut: '', puts: 0, publishes: [] };
     let read; let write;
     if (kind === 'github') {
         const gh = createMockGitHubForTest();
@@ -64,6 +64,11 @@ async function boot(page, kind, { flags = {} } = {}) {
             const path = decodeURIComponent(new URL(req.url()).pathname);
             const isArtWrite = req.method() !== 'GET' && req.method() !== 'HEAD'
                 && (path.endsWith(ART) || (path === '/data/batch' && String(req.postData() || '').includes('publish/articles.json')));
+            // 公開の書き出し (POST /publish) を数え、書き出した記事の題を控える
+            if (path === '/publish' && req.method() === 'POST') {
+                const files = (JSON.parse(req.postData() || '{}').files || []);
+                st.publishes.push(files.map((f) => String(f.path || '')).filter((p) => /\.html$/.test(p)));
+            }
             if (isArtWrite) {
                 if (st.cut === 'auth') return route.fulfill({ status: 401, json: { error: 'unauthorized' } });
                 if (st.cut) return route.abort('internetdisconnected');
@@ -84,7 +89,14 @@ async function boot(page, kind, { flags = {} } = {}) {
         for (const a of cur.articles) fn(a);
         write(cur);
     };
-    return { st, saved: read, otherDeviceSaves };
+    // 別の端末が記事を消す (読む→その記事を除く→書く)
+    const otherDeviceRemoves = (id) => {
+        const cur = JSON.parse(read());
+        cur.articles = cur.articles.filter((a) => a.id !== id);
+        write(cur);
+    };
+    const savedArticle = (id) => (JSON.parse(read() || '{"articles":[]}').articles || []).find((a) => a.id === id) || null;
+    return { st, saved: read, otherDeviceSaves, otherDeviceRemoves, savedArticle };
 }
 
 async function openArticle(page, id) {
@@ -280,5 +292,49 @@ for (const kind of ['github', 'hub']) {
         await expect.poll(b.saved, { timeout: 15000 }).toContain('一段落目（この端末）');
         expect(b.saved()).not.toContain('一段落目（別の端末）');
         await expect(status(page)).not.toHaveClass(/is-error/);
+    });
+}
+
+// 公開の途中で、別の端末の直しと同じ段落がぶつかった時: 公開を止めて知らせる (別の版も元の記事も公開しない)
+test('ハブ: 公開を押した時の保存で別の端末の直しと同じ段落がぶつかったら、公開を止めて知らせる', async ({ page }) => {
+    test.setTimeout(90_000);
+    const b = await boot(page, 'hub');
+    // 公開には本が1冊以上要る＝この記事に蔵書の見本の本を置いておく
+    b.otherDeviceSaves((a) => { if (a.id === 'art1') a.blocks.push({ id: 'art1b2', type: 'book', asin: 'B000000001' }); });
+    await openArticle(page, 'art1');
+    b.otherDeviceSaves((a) => { if (a.id === 'art1') { a.blocks[0].markdown = '一段落目（別の端末）\n\n二段落目\n\n三段落目'; a.updatedAt = '2026-11-02T00:00:00.000Z'; } });
+    const blocks = (await getArtDraft(page)).blocks;
+    blocks[0].markdown = '一段落目（この端末）\n\n二段落目\n\n三段落目';
+    await setArtDraftField(page, 'blocks', blocks);
+    await flushArtSave(page);
+    // 下の「記事の操作」の「公開」から公開パネルを開いて公開する (390幅の編集中の入口)
+    await page.locator('#art-mode-edit').click();
+    await page.getByRole('toolbar', { name: '記事の操作' }).getByRole('button', { name: '公開' }).click();
+    await expect(page.locator('#art-publish-modal')).toBeVisible();
+    await page.locator('#art-pub-go').click();
+    // 無料プランでは、初めての公開の前に運営のアフィリエイト ID が付くことの確認が出る
+    await page.getByRole('button', { name: '同意して公開' }).click();
+    await expect(page.locator('#art-merge-notice')).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1500);
+    expect(b.st.publishes).toEqual([]);
+    expect((b.savedArticle('art1') || {}).published || false).toBe(false);
+    expect((JSON.parse(b.saved()).articles || []).filter((a) => a.published).map((a) => a.id)).toEqual([]);
+    await expect(page.locator('#art-merge-notice')).toContainText('公開は止めました');
+});
+
+// 別の端末で消された記事を、この端末で直して保存した時: 直した方を残し (合わせの決まり)、そのことを知らせる
+for (const kind of ['github', 'hub']) {
+    const label = kind === 'github' ? 'GitHub' : 'ハブ';
+    test(`${label}: 別の端末で消された記事をこの端末で直して保存すると、記事を残して知らせる`, async ({ page }) => {
+        test.setTimeout(90_000);
+        const b = await boot(page, kind);
+        await openArticle(page, 'art1');
+        b.otherDeviceRemoves('art1');
+        expect(b.savedArticle('art1')).toBe(null);
+        await editTextAndSave(page, '一段落目（消された後に直した）\n\n二段落目\n\n三段落目');
+        await expect.poll(() => (b.savedArticle('art1') || {}).id || null, { timeout: 15000 }).toBe('art1');
+        expect(b.saved()).toContain('消された後に直した');
+        await expect(page.locator('#art-merge-notice')).toBeVisible({ timeout: 5000 });
+        await expect(page.locator('#art-merge-notice')).toContainText('別の端末で削除されていました');
     });
 }
