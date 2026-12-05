@@ -7889,7 +7889,13 @@ class VirtualBookshelf {
             this.userData.notes[asin] = { memo: '', rating: 0 };
         }
         this.userData.notes[asin].rating = rating;
-        this.saveUserData();
+        const saved = this.saveUserData();
+        // 評価の更新もプラグインへ note:updated で知らせる (短文メモの保存と同じく、保存できた時だけ)。
+        // 失敗の側は付けない＝保存に失敗した時の扱いは今までどおり保存の側に任せる
+        Promise.resolve(saved).then(() => {
+            if (this.pluginAPI) this.pluginAPI._emit('note:updated', { asin, note: this.userData.notes?.[asin] || { memo: '', rating } });
+        });
+        return saved;
     }
     
     /**

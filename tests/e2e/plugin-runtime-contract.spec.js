@@ -89,3 +89,47 @@ test('getCurrentBookshelf の books は除外した本を含まず、コアの�
     expect(v2.cur).toEqual(v2.byId);
 });
 
+test('画面の★で note:updated が1回ずつ出て、公開の切り替えでは出ない', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__probeApi.openBookshelf('all'));
+    const listStar = page.locator('.star-rating[data-asin="B0PS000001"] .star[data-rating="4"]').first();
+    await expect(listStar).toBeVisible();
+
+    // 一覧の★4
+    await listStar.click();
+    await expect.poll(() => page.evaluate(() => (window.__probeApi.getNote('B0PS000001') || {}).rating)).toBe(4);
+    await expect.poll(() => events(page)).toEqual([{ v: '0.1.0', asin: 'B0PS000001', rating: 4 }]);
+
+    // 同じ★をもう一度 = 解除
+    await listStar.click();
+    await expect.poll(() => events(page)).toEqual([
+        { v: '0.1.0', asin: 'B0PS000001', rating: 4 },
+        { v: '0.1.0', asin: 'B0PS000001', rating: 0 },
+    ]);
+
+    // 本の詳細の★3
+    await page.evaluate(() => { location.hash = '#book/B0PS000003'; });
+    const dStar = page.locator('#book-detail-pane .star-rating .star[data-rating="3"]').first();
+    await expect(dStar).toBeVisible({ timeout: 10_000 });
+    await dStar.click();
+    await expect.poll(() => events(page)).toHaveLength(3);
+    expect((await events(page))[2]).toEqual({ v: '0.1.0', asin: 'B0PS000003', rating: 3 });
+});
+
+test('本の詳細の「公開に出さない」の切り替えでは note:updated を出さない', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => { location.hash = '#book/B0PS000003'; });
+    // 切り替えは本の詳細の編集モードに出る
+    const editBtn = page.locator('#book-detail-pane .edit-mode-btn').first();
+    await expect(editBtn).toBeVisible({ timeout: 10_000 });
+    await editBtn.click();
+    const hideMemo = page.locator('#book-detail-pane .hide-memo-check').first();
+    await expect(hideMemo).toBeVisible();
+    await hideMemo.check();
+    await expect.poll(() => page.evaluate(() => !!(window.__probeApi.getNote('B0PS000003') || {}).hideMemo)).toBe(true);
+    // 次に短文メモを保存して、その間に何も出ていない事を確かめる (切り替えで出ていれば2件になる)
+    await page.evaluate(() => window.bookshelf.saveNote('B0PS000003', '切り替えの後'));
+    await expect.poll(async () => (await events(page)).length).toBeGreaterThan(0);
+    expect((await events(page)).map((e) => e.asin)).toEqual(['B0PS000003']);
+});
+
