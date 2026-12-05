@@ -299,7 +299,7 @@ wrangler deploy -c wrangler.hub.toml
 ### G-1. Workers Logs (observability)
 
 - `wrangler.hub.toml` の `[observability] enabled = true` を deploy に同乗させる (WP-A1)。
-- 確認: Cloudflare ダッシュボード → Workers & Pages → `asayake-hub` → **Logs** タブにリクエストログ/例外が流れていること。sampling はデフォルト 1.0 (全件)。
+- 確認: Cloudflare ダッシュボード → Workers & Pages → `asayake-hub` → **Observability** タブにリクエストログ/例外が流れていること。sampling はデフォルト 1.0 (全件)。
 
 ### G-2. 外形監視 (UptimeRobot・無料枠)
 
@@ -368,7 +368,7 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 #   GET /workers/scripts/asayake-hub/schedules              → ["50 18 * * *"] だけになっているか
 #   GET /r2/buckets/asayake-hub-backup/objects/LATEST.json  → {ok, gen, at, counts, ops, pruned, error, lastSuccess}
 #   GET /r2/buckets/asayake-hub-backup/objects?prefix=gen/&delimiter=/  → 保持中の世代一覧
-# scheduled の cpuTimeMs・outcome は Workers Logs (Observability) に出る。telemetry/query API は Observability の Write しか受けず、読むだけの鍵では読めない＝画面の Logs で見る (G-9)。
+# scheduled の cpuTimeMs・outcome は Workers Logs (Observability) に出る。telemetry/query API は Observability の Write しか受けず、読むだけの鍵では読めない＝画面の Observability で見る (G-9)。
 ```
 
 **鮮度監視 (`GET /backup-status`・イシュー#236)**: 上の内部確認 (トークン必須) とは別に、認証なしで叩ける外形監視用の窓。`curl https://hub.asayake.org/backup-status` → `{"status":"ok"|"stale","lastSuccess":"<ISO8601>"|null}` の2項目だけ (キー名・件数・email は出ない)。Cron が止まる・未登録のまま気づかない、という「無音の障害」を UptimeRobot のキーワード監視 (G-2 に追記) から検知するための窓。閾値は既定 176400 秒 (49h)・`wrangler.hub.toml` の `[vars] BACKUP_STALE_SECONDS` で一時的に上書きできる (stale 検証用。本番データは変えない)。仕様は [06_データ仕様書] 「ハブのバックアップ」。
@@ -436,9 +436,9 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 
 - **見る物**: Worker 3 本 (`asayake-hub`・`bookshelf-cdn`・`bookshelf-oauth-proxy`) の、直近 24 時間のリクエストの総数と、状態コード 500 以上の数。率＝5xx ÷ 総数。
 - **閾値**: 1% を超えたら調べる。総数が 100 未満の日は 1〜2 件で 1% を超えるので、件数と中身で判断する。
-- **調べ方**: Logs で 5xx のパスと例外を見る → 直近の deploy が原因なら rollback (G-8) → 外部 (Stripe・Google・GitHub) の障害なら様子を見る。
+- **調べ方**: Observability (下の手段の (3)) で 5xx のパスと例外を見る → 直近の deploy が原因なら rollback (G-8) → 外部 (Stripe・Google・GitHub) の障害なら様子を見る。
 - **頻度**: 最初の 7 日間は毎日。その後は週 1 回と、deploy の直後。
-- **手段** (リリースの後・イシュー#886): ハヘロが Cloudflare の画面で見る。(1) Workers & Pages → 対象の Worker (見る物の3本) → Metrics の Requests と Errors。Errors は呼び出しの失敗 (例外・資源の超過・内部エラー) の数で、Worker が返した 5xx の応答は入らない (公式文書「Invocation statuses differ from HTTP status codes」)。(2) 状態コード別は、ゾーンの Workers の分析の Status codes のグラフ (ゾーンの Worker の合計で、Worker ごとには分かれない)。(3) 5xx のパスと中身は Logs で見る。(2)(3) の画面の字と、Logs を状態コードで絞れるかは未確認。率は (1)〜(3) から見立てる (5xx の正確な数は今は数えていない)。
+- **手段** (リリースの後・イシュー#886・#889): ハヘロが Cloudflare の画面で見る。(1) Workers & Pages → 対象の Worker (見る物の3本) → Metrics の Requests と Errors。Errors は呼び出しの失敗 (例外・資源の超過・内部エラー) の数で、Worker が返した 5xx の応答は入らない (公式文書「Invocation statuses differ from HTTP status codes」)。(2) 状態コード別は、ゾーンの Workers Analytics の Status codes のグラフ (ゾーンの Worker の合計で、Worker ごとには分かれない)。公式文書はこの集計を「ゾーンの routes に割り当てた Worker」の物と書き、Custom Domain が入るかは書いていない＝Custom Domain で動く `asayake-hub`・`bookshelf-cdn` が入るかは未確認。`bookshelf-oauth-proxy` は routes が無く workers.dev で動くので、入らない見込み。(3) 5xx のパスと中身は、Workers & Pages → 対象の Worker → Observability で見る。5xx に絞る欄は `$workers.event.response.status` で、比べ方は Greater or equals・値は 500 (公式文書の例の「greater than 500」は 500 を含まない)。(1)〜(3) の字は公式文書の字で、画面ではまだ通していない。率は (1)〜(3) から見立てる (5xx の正確な数は今は数えていない)。
 - **運用者の手元の鍵では数えない**: 手元の鍵は読むだけ (docs/ops/hub-deploy.md の ⑦)。Workers Observability の telemetry/query API は Observability の Write しか受けないので使わない (前に使っていた手元の台本も退けた)。GraphQL の `workersInvocationsAdaptive` の status も呼び出しの結果で、HTTP の状態コードではない。ゾーンの GraphQL (`httpRequestsAdaptiveGroups` の `edgeResponseStatus`) で数える案は、文書で確かめられなかった＝未確認 (確かめるなら別のイシュー)。
 - **実測** (2026-11-14 03:15 JST・直近 24 時間・前の手段の telemetry/query で): `asayake-hub` 285 件中 5xx 0／`bookshelf-cdn` 581 件中 5xx 0／`bookshelf-oauth-proxy` 0 件。絞り込みが効いていることは、400 以上で cdn 8 件・hub 1 件が出ることで確かめた。
 
