@@ -3,22 +3,22 @@
 // 失敗の知らせ (#666 の前は toast) が出てから約6秒、#loading の覆いが残る (677-results.md §1)。後半は全部失敗するので、有効になるプラグインは0個で、
 // 通信が戻っても読み直されない (開き直すまで0個のまま)。
 // 決まり (②承認の案 (iii)): 起動の後半は、読込が通った後に1回だけ流す。失敗した起動では流さず、後で読込が通った時に1回流す。
-// 基準: 読込の失敗の行が出てから2秒のうちに覆い・確認中の行が消える (#672 と同じ LEAVE_MS)。通信を戻してから5秒のうちに標準機能5個が有効になる。
+// 基準: 読込の失敗の行が出てから2秒のうちに覆い・確認中の行が消える (#672 と同じ LEAVE_MS)。通信を戻してから5秒のうちに標準機能が有効になる。
 // 守り: 失敗させない起動では、後半 (ensureStandardPlugins・loadEnabledPlugins) が1回ずつだけ流れる (プラグインの一覧の要求が2本)。
-// プラグインの数はハブの模擬で見る (GitHub で標準機能5個が有効になることは github-standard-plugins.spec.js が見る・イシュー#683)。
+// プラグインの数はハブの模擬で見る (GitHub で標準機能が有効になることは github-standard-plugins.spec.js が見る・イシュー#683)。
 // 作り方は boot-load-checking-row.spec.js (#672) と同じ: 模擬より手前の route で通信を落とす。失敗の文は #666 で変わりうるので、
 // 文ではなく出る場所 (状態バーの読込の失敗の行 [data-load-failure]) で見る。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { HUB_BASE, createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest } from './helpers/gate-github.js';
+import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 const CHECKING = '最新のデータを確認しています…';
 const LEAVE_MS = 2000;
 const PLUGINS_AFTER_ONLINE_MS = 5000;
-const STANDARD_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'series-grouping', 'memo-templates'].sort();
 
 const loading = (page) => page.locator('#loading');
 const checkingRow = (page) => page.locator('#app-status-bar .status-row', { hasText: CHECKING });
@@ -89,8 +89,8 @@ test('GitHub: 端末にデータがある起動で読込が通信で失敗した
     await expect(checkingRow(page), '読込の失敗の行が出た後も「確認しています」が残っている').toHaveCount(0, { timeout: LEAVE_MS });
 });
 
-// 守り: 失敗させない起動では、#loading が消えた時に標準機能5個が有効で、読込も済んでいる
-test('ハブ: 読込が成功する起動 (端末にデータ無し) では、#loading が消えた時に標準機能5個が有効になっている', async ({ page, context }) => {
+// 守り: 失敗させない起動では、#loading が消えた時に標準機能が有効で、読込も済んでいる
+test('ハブ: 読込が成功する起動 (端末にデータ無し) では、#loading が消えた時に標準機能が有効になっている', async ({ page, context }) => {
     await setupHub(page, context);
     await page.goto('index.html');
     await expect(loading(page)).toBeHidden({ timeout: 20_000 });
@@ -122,7 +122,7 @@ test('GitHub: 読込が成功する起動では、プラグインの一覧を読
 });
 
 // 案 (iii) の挙動: 失敗した起動では後半を流さず、通信が戻って読込が通った時に1回流す
-test('ハブ: 読込が通信で失敗した起動の後に通信が戻ると、5秒のうちに標準機能5個が有効になる', async ({ page, context }) => {
+test('ハブ: 読込が通信で失敗した起動の後に通信が戻ると、5秒のうちに標準機能が有効になる', async ({ page, context }) => {
     const { cut } = await setupHub(page, context);
     const hubNet = { last: Date.now() };
     page.on('request', (req) => { if (req.url().startsWith(HUB_BASE)) hubNet.last = Date.now(); });

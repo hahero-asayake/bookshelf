@@ -5,8 +5,8 @@ import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { openCommandPalette } from './helpers/nav.js';
 import { addBlock, openArtSheet, closeArtSheet } from './helpers/art-editor.js';
+import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 
-const STANDARD_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'memo-templates', 'series-grouping'];
 const PROBE = 'probe-809';
 const EVENTS = ['book:added', 'book:updated', 'book:removed', 'books:changed', 'bookshelf:created', 'bookshelf:updated', 'bookshelf:removed',
     'note:updated', 'export:before', 'export:after', 'sync:completed', 'ui:books-rendered', 'ui:book-detail-rendered', 'ui:book-modal-opened'];
@@ -72,7 +72,7 @@ const SHELVES = {
 
 async function boot(page, opts = {}) {
     const mock = await bootWithPluginStore(page, opts);
-    const want = [...STANDARD_IDS, ...Object.keys(opts.plugins || {})].filter((id) => !(opts.expectMissing || []).includes(id)).sort();
+    const want = [...new Set([...STANDARD_IDS, ...Object.keys(opts.plugins || {})])].filter((id) => !(opts.expectMissing || []).includes(id)).sort();
     if (!opts.skipLoadedCheck) await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual(want);
     await page.waitForFunction(() => {
         const loading = document.getElementById('loading');

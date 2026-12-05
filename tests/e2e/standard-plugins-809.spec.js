@@ -1,16 +1,16 @@
-// 標準5個 (js/plugin-loader.js:20) と reading-goal の本物 (plugins-sample/<id>/index.js) を、
+// 標準機能 (js/plugin-loader.js:20) と reading-goal の本物 (plugins-sample/<id>/index.js) を、
 // 「起動→種→同じ起動で読込」の経路から通して、1個につき主な動きを1つずつ見る (イシュー#809 step1)。
 // 保存先はハブの私的データ API の模擬 (helpers/plugin-store.js)。関数の直呼びで activate しない。
 import { test, expect } from './helpers/test-base.js';
 import { openPluginSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForBookMemoEditor, getBookMemoValue } from './helpers/book-memo.js';
+import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 
-const STANDARD_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'memo-templates', 'series-grouping'];
 
 async function boot(page, opts = {}) {
     const mock = await bootWithPluginStore(page, opts);
-    const want = [...STANDARD_IDS, ...Object.keys(opts.plugins || {})].sort();
+    const want = [...new Set([...STANDARD_IDS, ...Object.keys(opts.plugins || {})])].sort();
     await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual(want);
     await page.waitForFunction(() => {
         const loading = document.getElementById('loading');

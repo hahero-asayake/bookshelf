@@ -2,7 +2,7 @@
 // の場合に出て、OKを押すと initEmpty() で初期化され、起動が完了して本棚が使える状態になることを、
 // 起動経路を通して確認する (関数の直呼びではない)。
 // クラウド同期(hub)側の同じ経路は tests/e2e/plugin-seed.spec.js の bootWithHub が既に検証済み
-// (「新規ユーザー: 起動すると標準5個が...」のテストで、起動時confirmDialogにOKを押し、初期化後の
+// (「新規ユーザー: 起動すると標準機能が...」のテストで、起動時confirmDialogにOKを押し、初期化後の
 // ensureStandardPlugins が同じ起動サイクルで走ることまで確認している)。
 import { test, expect } from './helpers/test-base.js';
 

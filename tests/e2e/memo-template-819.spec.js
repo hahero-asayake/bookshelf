@@ -12,9 +12,9 @@ import { openSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForBookMemoEditor, getBookMemoValue, setBookMemoValue } from './helpers/book-memo.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest, seedLocalLibraryOnceForTest } from './helpers/gate-local.js';
+import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const STANDARD_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'memo-templates', 'series-grouping'];
 const BUILTIN = '## 要点\n\n## 感想\n\n## 引用';
 const NEW_ASIN = 'B0PS000004'; // 題名「別の本」・長文メモ無し
 const OLD_PATH = 'private/books/B0PS000001__テスト漫画_1.md';

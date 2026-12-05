@@ -3,8 +3,8 @@
 // 大きさは旧い形 allowedSpans [4, 8] で渡す＝写し (sm・lg) が効くかも見る。
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
+import { SORTED_STANDARD_IDS as STD } from './helpers/standard-plugins.js';
 
-const STD = ['author-grouping', 'dark-theme', 'highlights-builtin', 'memo-templates', 'series-grouping'];
 const ID = 'w830';
 const plugin = () => ({
     [ID]: {

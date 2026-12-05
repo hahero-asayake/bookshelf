@@ -15,9 +15,10 @@
 //   userData._storage.main.appliedPlugins → 全本棚共通で適用（無効化されていれば除外）
 
 class BookshelfPluginLoader {
-    // 標準機能5個 (2026-08-14 ハヘロ確定・ADR-059)。初回シード + 起動時の欠損復元で
-    // 「削除不可」を「消しても戻る」で達成する。UI からの削除操作は出さず、無効化 (disabledPlugins) のみ許す。
-    static STANDARD_PLUGIN_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'series-grouping', 'memo-templates'];
+    // 標準機能 (ADR-059・2026-08-14 ハヘロ確定の5個に、イシュー#830 でホームのウィジェットのまとめを足した)。
+    // 初回シード + 起動時の欠損復元で「削除不可」を「消しても戻る」で達成する。UI からの削除操作は出さず、
+    // 無効化 (disabledPlugins) のみ許す。標準を足す時はこの配列に id を足すだけ (テストもここから読む)。
+    static STANDARD_PLUGIN_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'series-grouping', 'memo-templates', 'widget-pack'];
 
     constructor(app) {
         this.app = app;
@@ -136,7 +137,7 @@ class BookshelfPluginLoader {
         return ok;
     }
 
-    // ===== 標準機能5個の初回シード・欠損復元 (ADR-059) =====
+    // ===== 標準機能 (STANDARD_PLUGIN_IDS) の初回シード・欠損復元 (ADR-059) =====
     // plugins-sample/<id>/ (リポジトリ同梱・本番配信にもそのまま含まれる静的ファイル) から
     // 同期先 plugins/<id>/ へ「欠けていれば書く」。初回起動 (plugins/ が空) も
     // 2回目以降の起動 (一部欠損) も同じ処理で扱う＝別実装は持たない。

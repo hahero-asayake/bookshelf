@@ -1,10 +1,14 @@
 // イシュー#830 step4: ホームのウィジェットのまとめ (plugins-sample/widget-pack) を、保存先に実物を置いて起動から通す。
 // 入っているのは unshelved (本棚に入っていない本) と memo-books (メモを書いた本) の2つ。
-// 件数が多い時 (5,000冊) の数の書き方・一覧の上限・描くまでの時間も見る。標準にはまだ足していない (step5)。
+// 件数が多い時 (5,000冊) の数の書き方・一覧の上限・描くまでの時間も見る。
+// step5 で標準 (STANDARD_PLUGIN_IDS) に足した＝種まき・切る/消す・更新の道を、起動の読込から通す (下の describe)。
+// GitHub の保存先で種が書かれる事は github-standard-plugins.spec.js が STANDARD_PLUGIN_IDS から読んだ列で見る。
 import { test, expect } from './helpers/test-base.js';
+import { createHash } from 'node:crypto';
+import { openSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
+import { SORTED_STANDARD_IDS as STD } from './helpers/standard-plugins.js';
 
-const STD = ['author-grouping', 'dark-theme', 'highlights-builtin', 'memo-templates', 'series-grouping'];
 const SHOTS = process.env.WIDGET_PACK_SHOTS || '';
 
 const mkBooks = (n) => Array.from({ length: n }, (_, i) => ({
@@ -132,8 +136,88 @@ test('昔の単体 reading-goal が有効で残っていても、エラーが出
     const books = mkBooks(5);
     await boot(page, { books, extraPlugins: { 'reading-goal': samplePlugin('reading-goal') },
         widgets: [{ id: 'reading-goal', span: 3 }, { id: 'unshelved', span: 6 }] });
-    await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual([...STD, 'reading-goal', 'widget-pack'].sort());
+    await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual([...new Set([...STD, 'reading-goal', 'widget-pack'])].sort());
     await expect(page.locator('.dashboard-widget', { has: page.locator('.rg-head') })).toHaveCount(1);
     await expect(card(page, UNSHELVED).locator('.wp-num')).toHaveText('5');
     expect(errors).toEqual([]);
+});
+
+
+// ===== step5: 標準に足した後の道 (種まき・最初のホーム・切る/消す・更新あり) =====
+const sha = (t) => 'sha256:' + createHash('sha256').update(t, 'utf8').digest('hex');
+const pluginCard = (page, id) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${id}"]`);
+const DEFAULT_HOME_COUNT = 8; // js/dashboard.js の DEFAULT_LAYOUT (プラグインのウィジェットは置かない＝ハヘロの返事)
+
+test.describe('標準に足した widget-pack (#830 step5)', () => {
+    test('新しい利用者: 起動だけで保存先に manifest・index.js・.seed が書かれ、有効になり、追加の一覧に出る。最初のホームは既定の8個のまま', async ({ page }) => {
+        const mock = await bootWithPluginStore(page, { books: mkBooks(5) });
+        await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual(STD);
+        const d = samplePlugin('widget-pack');
+        expect(mock.store.get('plugins/widget-pack/manifest.json')).toBe(d['manifest.json']);
+        expect(mock.store.get('plugins/widget-pack/index.js')).toBe(d['index.js']);
+        expect(JSON.parse(mock.store.get('plugins/widget-pack/.seed')).files)
+            .toEqual({ 'manifest.json': sha(d['manifest.json']), 'index.js': sha(d['index.js']) });
+
+        await page.evaluate(() => { location.hash = '#'; });
+        await expect(page.locator('#dashboard')).toBeVisible();
+        await expect(page.locator('#dashboard .dashboard-widget')).toHaveCount(DEFAULT_HOME_COUNT);
+        await expect(card(page, UNSHELVED)).toHaveCount(0);
+        await expect(card(page, MEMO)).toHaveCount(0);
+        await page.locator('#dashboard-edit-toggle').click();
+        await page.locator('#add-widget-card').click();
+        for (const wid of ['unshelved', 'memo-books']) {
+            await expect(page.locator(`#widget-picker-overlay .widget-picker-item[data-wid="${wid}"]`)).toBeVisible();
+        }
+    });
+
+    test('保存先から消しても次の起動で戻る。設定で切ると次の起動でも切れたまま (切った物は種で戻さない)', async ({ page }) => {
+        const mock = await bootWithPluginStore(page, { books: mkBooks(5) });
+        await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual(STD);
+        const startupDone = () => expect.poll(() => page.evaluate(() => Array.isArray(window.bookshelf?.pluginLoader?.standardUpdates)), { timeout: 30_000 }).toBe(true);
+
+        // 保存先から消す (別の端末で消した形) → 次の起動の種で戻り、有効になる
+        for (const k of [...mock.store.keys()]) if (k.startsWith('plugins/widget-pack/')) mock.store.delete(k);
+        await page.reload();
+        await expect.poll(() => mock.store.get('plugins/widget-pack/index.js'), { timeout: 30_000 }).toBe(samplePlugin('widget-pack')['index.js']);
+        expect(mock.store.has('plugins/widget-pack/.seed')).toBe(true);
+        await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual(STD);
+
+        // 設定で切る → 保存先の settings.json に残り、次の起動でも切れたまま (ファイルは残る)
+        await openSettingsByClick(page, 'plugins-section');
+        const pc = pluginCard(page, 'widget-pack');
+        await expect(pc).toBeVisible();
+        await expect(pc.locator('.plugin-card-uninstall'), '標準は削除を出さない').toHaveCount(0);
+        await pc.locator('.toggle-switch').click();
+        await expect(pc.locator('.plugin-toggle-input')).not.toBeChecked();
+        await expect.poll(() => JSON.parse(mock.store.get('private/settings.json') || '{}').disabledPlugins || [], { timeout: 15_000 })
+            .toContain('widget-pack');
+        await page.reload();
+        await startupDone();
+        await expect.poll(() => loadedPluginIds(page)).toEqual(STD.filter(id => id !== 'widget-pack'));
+        expect(mock.store.has('plugins/widget-pack/index.js'), '切っても保存先には残る').toBe(true);
+    });
+
+    test('保存先に .seed 付きの古い版が在る → 設定に「更新あり」→ 押すと配布と同じになる', async ({ page }) => {
+        const d = samplePlugin('widget-pack');
+        const oldIndex = d['index.js'] + '\n// 古い版 (イシュー#830 の見本)\n';
+        const mock = await bootWithPluginStore(page, { books: mkBooks(5), plugins: { 'widget-pack': {
+            'manifest.json': d['manifest.json'], 'index.js': oldIndex,
+            '.seed': JSON.stringify({ version: '0.1.0', files: { 'manifest.json': sha(d['manifest.json']), 'index.js': sha(oldIndex) } }, null, 2),
+        } } });
+        await expect.poll(() => page.evaluate(() => Array.isArray(window.bookshelf?.pluginLoader?.standardUpdates)), { timeout: 30_000 }).toBe(true);
+        expect(mock.store.get('plugins/widget-pack/index.js'), '在る物は起動の種で書き換えない').toBe(oldIndex);
+        await openSettingsByClick(page, 'plugins-section');
+        const pc = pluginCard(page, 'widget-pack');
+        await expect(pc.locator('.plugin-update-badge')).toHaveText('更新あり');
+        await pc.locator('.plugin-card-update').click();
+        // 種のまま (書き換えていない) なので確かめは出さずに入る (#815 の (b) と同じ)
+        await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();
+        await expect(page.locator('.cfm-overlay')).toHaveCount(0);
+        await expect.poll(() => mock.store.get('plugins/widget-pack/index.js')).toBe(d['index.js']);
+        expect(mock.store.get('plugins/widget-pack/manifest.json')).toBe(d['manifest.json']);
+        expect(JSON.parse(mock.store.get('plugins/widget-pack/.seed')).files)
+            .toEqual({ 'manifest.json': sha(d['manifest.json']), 'index.js': sha(d['index.js']) });
+        await expect(pc.locator('.plugin-update-badge')).toHaveCount(0);
+        await expect.poll(() => loadedPluginIds(page)).toContain('widget-pack');
+    });
 });

@@ -5,8 +5,8 @@
 // 直す前 (syncBatch 1回) は5個15件が全部入らず0個になった (#809 F16 の事象)。案B (storage.syncGroups) で4個が入る。
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
+import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 
-const STANDARD_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'memo-templates', 'series-grouping'];
 const FAIL_ID = 'dark-theme';
 const FAIL_PATH = `plugins/${FAIL_ID}/index.js`;
 const SEED_FILES = ['manifest.json', 'index.js', '.seed'];

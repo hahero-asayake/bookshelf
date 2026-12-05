@@ -53,7 +53,7 @@ function makeLoader(store, disabledPlugins = []) {
     });
 }
 
-// 保存先の見本: 標準5個 + 標準でない2個 (reading-goal・昔のサンプル)
+// 保存先の見本: 標準機能 + 標準でない2個 (reading-goal・昔のサンプル)
 function baseFiles() {
     const f = {};
     const put = (id, manifest, index, seed) => {
@@ -76,6 +76,11 @@ function baseFiles() {
     put('series-grouping', '{"id":"series-grouping","version":"0.2.0"}\n', '// 6/07 series\n', null);
     // 無効の標準・.seed 無し・中身は配布と同じ
     put('memo-templates', dist('memo-templates', 'manifest.json'), dist('memo-templates', 'index.js'), null);
+    // 標準のうち上で置いていない物 (#830 の widget-pack 等) は「同じ」で置く＝標準を足しても下の判定は変わらない
+    for (const id of STD) {
+        if (f[`plugins/${id}/manifest.json`] != null) continue;
+        put(id, dist(id, 'manifest.json'), dist(id, 'index.js'), seedOf(dist(id, 'manifest.json'), dist(id, 'index.js')));
+    }
     // 標準でない物
     put('reading-goal', '{"id":"reading-goal","version":"0.1.0"}', '// rg\n', null);
     put('csv-export', '{"id":"csv-export","version":"0.1.0"}', '// csv\n', null);

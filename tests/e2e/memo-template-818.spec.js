@@ -9,9 +9,9 @@ import { test, expect } from './helpers/test-base.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForBookMemoEditor, getBookMemoValue, setBookMemoValue } from './helpers/book-memo.js';
+import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const STANDARD_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'memo-templates', 'series-grouping'];
 const TEMPLATE = '## 要点\n\n## 感想\n\n## 引用\n';
 const NEW_PATH = 'private/books/B0PS000004__別の本.md';
 const OLD_PATH = 'private/books/B0PS000001__テスト漫画_1.md'; // 題名の空白は _ になる (storage.sanitizeFileName)

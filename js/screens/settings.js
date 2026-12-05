@@ -2138,7 +2138,7 @@ class _SettingsMethods {
                 <span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span>
             </label>`;
             const settingsBtn = `<button type="button" class="btn btn-small plugin-card-settings" data-settings-plugin="${id}" title="このプラグインの設定（アイコン変更等）">${icoBtn('settings')}設定</button>`;
-            // 標準機能5個 (ADR-059) は削除操作を出さない。トグルでの無効化のみ許す
+            // 標準機能 (STANDARD_PLUGIN_IDS・ADR-059) は削除操作を出さない。トグルでの無効化のみ許す
             const isStandard = BookshelfPluginLoader.STANDARD_PLUGIN_IDS.includes(id);
             const upd = isStandard ? updMap.get(id) : null;
             const updateBadge = upd && upd.hasUpdate

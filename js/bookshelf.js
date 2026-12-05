@@ -5472,7 +5472,7 @@ class VirtualBookshelf {
         if (this.pluginLoader) {
             try {
                 this._setLoadingSub('プラグインを読み込み中…');
-                // 標準機能5個の初回シード・欠損復元 (ADR-059)。読み込み前に済ませ、同じ起動サイクルで反映する
+                // 標準機能 (STANDARD_PLUGIN_IDS) の初回シード・欠損復元 (ADR-059)。読み込み前に済ませ、同じ起動サイクルで反映する
                 if (this._isSyncReady()) {
                     await this.pluginLoader.ensureStandardPlugins();
                 }

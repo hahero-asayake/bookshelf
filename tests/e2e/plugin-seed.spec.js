@@ -1,4 +1,4 @@
-// 標準機能5個の初回シード・欠損復元 (ADR-059) の E2E: ensureStandardPlugins() を「アプリ起動」経由で通す。
+// 標準機能の初回シード・欠損復元 (ADR-059) の E2E: ensureStandardPlugins() を「アプリ起動」経由で通す。
 //
 // 全新規ユーザーが必ず通る経路 (起動 → 同期先接続済み → ensureStandardPlugins → loadEnabledPlugins) なので、
 // ここが壊れると新規ユーザー全員の標準機能 (作者/シリーズ分類・ダークテーマ・ハイライト・メモひな形) が消える。
@@ -12,11 +12,10 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { STANDARD_IDS, SORTED_STANDARD_IDS } from './helpers/standard-plugins.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const HUB = 'https://hub.example/api';
-const STANDARD_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'series-grouping', 'memo-templates'];
-const SORTED_STANDARD_IDS = [...STANDARD_IDS].sort();
 
 const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 // 配布元 (リポジトリ同梱・本番でも静的配信される plugins-sample/) の実ファイル
@@ -115,7 +114,7 @@ const loadedPluginIds = (page) => page.evaluate(() => {
 const seededIds = (store) => [...new Set([...store.keys()].filter((k) => k.startsWith('plugins/')).map((k) => k.split('/')[1]))].sort();
 
 test.describe('標準プラグインの初回シード・欠損復元 (起動経路・ADR-059)', () => {
-    test('新規ユーザー: 起動すると標準5個が plugins/ へ書き込まれ、.seed に配布時ハッシュが記録され、同じ起動で読み込まれる', async ({ page }) => {
+    test('新規ユーザー: 起動すると標準機能が plugins/ へ書き込まれ、.seed に配布時ハッシュが記録され、同じ起動で読み込まれる', async ({ page }) => {
         const { store, dialogs } = await bootWithHub(page);
 
         // 同じ起動サイクルで読み込まれる (ensureStandardPlugins が loadEnabledPlugins より先に走る)
@@ -123,7 +122,7 @@ test.describe('標準プラグインの初回シード・欠損復元 (起動経
         expect(dialogs.length, '空のハブでは初期化の確認が1回だけ出る').toBe(1);
         expect(dialogs[0]).toContain('新規データで初期化');
 
-        // (a) 標準5個だけが書き戻る (標準外の plugins-sample/reading-goal 等は入らない)
+        // (a) 標準機能だけが書き戻る (標準外の plugins-sample/reading-goal 等は入らない)
         expect(seededIds(store)).toEqual(SORTED_STANDARD_IDS);
         for (const id of STANDARD_IDS) {
             const manifestText = sampleFile(id, 'manifest.json');
