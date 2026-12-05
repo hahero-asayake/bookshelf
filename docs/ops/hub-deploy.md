@@ -46,6 +46,7 @@ node scripts/hub/deploy.mjs --target all --issue <番号> --d1-applied <ファ�
 - **守りの本体は environment**: personal account のリポジトリでは、environment の設定 (出せる枝・承認者) と environment の secret は**持ち主だけ**が作れる・変えられる。出せる枝を main に絞ると、ほかの枝・PR で workflow を書き換えても鍵に届かない (GITHUB_REF が main でないため)。リポジトリの secret は共同作業者も変えられるので、鍵はリポジトリの secret に置かない。
 - 鍵をよその action に渡さない (`cloudflare/wrangler-action` は使わない)。secret を env に渡すのは自前の run の step だけ。wrangler は手元と同じ版 (4.114.0) に固定する (版が違うと bundle の sha256 が合わない恐れ)。
 - **引き金は有効にした後も手動のまま** (#881): 版の tag を打った後に流す。順は merge → `node scripts/release/tag-release.mjs --pr <番号> --apply` → `gh workflow run hub-deploy.yml --ref main`。理由: (1) push の引き金だと merge の直後、tag より前に走り、版の名前が載らない (流し直しても同じ中身の Worker は出さない＝検査6 なので載せ直せない) (2) tag の push や Release を引き金にすると、workflow は tag の commit の物で走り、出せる枝に tag の型を足す事になる＝main 以外の commit に tag を打てる人が鍵に届き、「承認した main からだけ出る」が崩れる (3) 手動の起動は main の workflow で走るので、今の守り (gate・出せる枝は main) のまま。
+- main に入るのはリリースの PR だけ (急ぎの直しも急ぎのリリースの PR)。どれも merge の後に tag→hub-deploy の起動を必ず行う。起動しないとアプリもハブも出ない。
 - GITHUB_TOKEN で起動した `workflow_dispatch` は run を作る (docs.github.com「Events that trigger workflows」) ので、アプリ (pages.yml) を後ろに流せる。
 
 ## 3. 有効にする日の順
