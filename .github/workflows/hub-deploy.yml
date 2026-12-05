@@ -1,6 +1,7 @@
 # ハブ (cf-worker の asayake-hub・bookshelf-cdn) を main から本番へ出す (イシュー#864・2026-12-06 ハヘロ決裁 問1＝A)。
 # 今は有効にしていない (3重): 引き金は手動 (workflow_dispatch) だけ・変数 HUB_DEPLOY が on でなければ gate で終わる・
 # environment hub-production (出せる枝は main・secret CLOUDFLARE_API_TOKEN) を作っていない。有効にする手順は docs/ops/hub-deploy.md。
+# 有効にした後も引き金は手動のまま＝版の tag を打った後に流す (docs/ops/hub-deploy.md §2・イシュー#881)。
 # 順: D1 (migrations apply) → hub → cdn (scripts/hub/deploy.mjs・同じ中身の Worker は出さない) → 確かめ (compare.mjs) → アプリ (pages.yml を起動)。
 # 鍵はよその action に渡さない (cloudflare/wrangler-action は使わない)。secret を env に渡すのは自前の run の step だけ。
 name: hub-deploy
@@ -39,6 +40,7 @@ jobs:
     runs-on: ubuntu-26.04
     environment: hub-production
     steps:
+      # 全枝と全 tag を取る＝deploy.mjs が HEAD の版の tag を読む。浅くすると Message に版の名前が載らない (イシュー#881)
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

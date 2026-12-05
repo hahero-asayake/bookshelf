@@ -366,6 +366,13 @@ describe('workflow (未有効)', () => {
             expect(t).toMatch(/if: needs\.gate\.outputs\.enabled == 'true'/);
         });
     }
+    it('hub-deploy.yml: deploy の job の checkout は fetch-depth: 0 (全 tag を取る＝Message に版の名前が載る・イシュー#881)', () => {
+        const t = wf('hub-deploy.yml');
+        const job = t.slice(t.search(/\n {2}deploy:/));
+        const checkout = steps(job).find((s) => /uses: actions\/checkout@/.test(s));
+        expect(checkout).toBeTruthy();
+        expect(checkout).toMatch(/\n\s+fetch-depth: 0\s*(\n|$)/);
+    });
     it('hub-rollback.yml: 入力は choice の target 1つだけ (hub・cdn)・値は env 経由', () => {
         const t = wf('hub-rollback.yml');
         expect(topKeysUnder(t, 'inputs', 6)).toEqual(['target']);
