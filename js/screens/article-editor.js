@@ -212,7 +212,8 @@ class _ArticleEditorMethods {
         // go(-1) が microtask で飛び、push→replace の引き継ぎが効かない＝#259 型)。開いていなければ何もしない
         this._closeDrawer();
         // 重なり管理役 (イシュー#367): 一覧は大 (lg)・編集に入ると全画面 (full・_artOpenEditor で setSize)。履歴は従来どおり _modalHistPush/Pop (hist:false)
-        this._overlays().open(modal, { kind: 'modal', size: this._artMode === 'edit' || this._artMode === 'form' ? 'full' : this._artListSize(), hist: false });
+        // 最初の行き先: 一覧なら最初の記事の行・記事が無ければ「新規作成」 (編集の段で開いた時は管理役の既定)
+        this._overlays().open(modal, { kind: 'modal', size: this._artMode === 'edit' || this._artMode === 'form' ? 'full' : this._artListSize(), hist: false, focus: (root) => this._artListFocusTarget(root) });
         if (typeof window.applyIcons === 'function') window.applyIcons(modal);
         // イシュー#468: #/publish を持たせる。閉じた時に戻す route (開く前にいた画面) を控える
         this._artPublishReturnRoute = (this.router && this.router.current) || { view: 'main' };
@@ -666,6 +667,7 @@ class _ArticleEditorMethods {
         for (const id of openArtSubFaces) this._overlays().close(id, { reason: 'program' }); // 重なり(見た目)を先に外す
         if (this.nav && openArtSubFaces.length) this.nav.closeArtSubStates();
         this._artMode = 'view'; // 次に記事を開いた時の _artSetMode 判定のため状態を正規化
+        this._overlays().handoffFocus('#art-edit-view', () => this._artListFocusTarget()); // 押したボタンが消える＝一覧の最初の行へ
         document.getElementById('art-list-view').hidden = false;
         document.getElementById('art-edit-view').hidden = true;
         const content = document.querySelector('.art-modal-content');
@@ -785,7 +787,20 @@ class _ArticleEditorMethods {
 
     // イシュー#279 (②承認4段構造の3): 個別記事 (閲覧/編集) を履歴の1段にする。戻る=一覧に戻る
     // (_artShowList が保存・段の後始末まで一括で行う)。
+    // 一覧の最初の行き先 (開いた時・エディタから一覧へ戻った時)。一覧が出ていない時は null (管理役の既定に任せる)
+    _artListFocusTarget(root) {
+        const r = root || document.getElementById('publish-pages-modal');
+        const lv = document.getElementById('art-list-view');
+        if (!r || !lv || lv.hidden) return null;
+        return r.querySelector('#art-list .pp-card-art') || r.querySelector('#art-list .pp-row [data-act="edit"]') || r.querySelector('#art-new:not([disabled])');
+    }
+
     _artShowEditor() {
+        // 押した一覧の行が消える＝エディタの頭 (閲覧なら「編集」) へ移す
+        this._overlays().handoffFocus('#art-list-view', () => {
+            const v = document.getElementById('art-edit-view');
+            return v && [...v.querySelectorAll('#art-mode-edit, #art-mode-done, button, [href], input, select, textarea')].find((el) => el.offsetParent !== null);
+        });
         document.getElementById('art-list-view').hidden = true;
         document.getElementById('art-edit-view').hidden = false;
         const content = document.querySelector('.art-modal-content');
@@ -1874,6 +1889,12 @@ class _ArticleEditorMethods {
     _artSetMode(mode) {
         const newMode = (mode === 'edit' || mode === 'form') ? mode : 'view';
         const prevMode = this._artMode;
+        // 「編集」⇄「完了」は同じ場所の相手へ (押したボタンが消えるため)
+        if (prevMode !== newMode) {
+            const ae = document.activeElement;
+            const pressed = ae && (ae.id === 'art-mode-edit' || ae.id === 'art-mode-done' || ae.id === 'art-bar-done');
+            if (pressed) this._overlays().handoffFocus(ae, newMode === 'view' ? '#art-mode-edit' : '#art-mode-done');
+        }
         if (prevMode === 'view' && newMode === 'edit') {
             this._surface().open('art-edit-mode', { close: (o) => this._artOnEditFaceBack(o, (x) => this._artCompleteEdit(x)), extra: { articleId: this._artEditingId } });
         } else if (prevMode === 'edit' && newMode === 'view') {

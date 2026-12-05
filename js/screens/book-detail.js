@@ -1006,7 +1006,7 @@ class _BookDetailMethods {
         // showStatus:false (EasyMDE内蔵の行数/単語数バーは使わない) + onChange で行数・文字数を
         // ヘッダー2行目(#book-memo-status)へ出す (イシュー#282)。
         const updateSub = (md) => { window.SaveStatus.set(statusEl, this._bookMemoFsSubText(md)); };
-        this._bookMemoEditor = this._openMdEditor({ textareaEl, compact: false, showStatus: false, autoFocusIfWide: false, onChange: updateSub });
+        this._bookMemoEditor = this._openMdEditor({ textareaEl, compact: false, showStatus: false, autoFocusIfWide: true, onChange: updateSub }); // PC 幅は開いたら本文へ (打った字が本文に入る)。狭い幅は今のまま (キーボードが急に出ない)
         this._bookMemoEditorContext = { asin, title: book.title };
         this._bookMemoInitial = body;   // 閉じる時の破棄確認用 (未保存の変更検出)
         updateSub(body);

@@ -172,7 +172,9 @@ test('公開: 左ナビの「公開」→記事の行→エディタ→公開パ
     await expect(page.locator('#art-mode-edit')).toBeVisible();
     await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
     await page.keyboard.press('Enter');
-    await tabTo(page, '#art-publish-header', { max: 20, exact: true, label: '「公開」' });
+    // 押した「編集」は消える＝同じ場所の「完了」へ移る。「公開」は頭の行でその左＝Shift+Tab で戻る
+    await expectFocusIn(page, '#art-mode-done', '「完了」(押した「編集」の同じ場所)');
+    await tabTo(page, '#art-publish-header', { max: 5, key: 'Shift+Tab', exact: true, label: '「公開」' });
     await page.keyboard.press('Enter');
     await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
     await expectFocusIn(page, '#art-publish-modal', '公開パネル');

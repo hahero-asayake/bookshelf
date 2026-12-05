@@ -30,6 +30,14 @@
     const TRANSIENT = ['popover', 'menu'];
     // 操作要素 (フォーカスの移し先・イシュー#565)
     const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    // 見えているか (hidden・display:none の祖先が無い)。position:fixed の要素は offsetParent が null なので矩形でも見る
+    const _visible = (el) => !!(el && el.isConnected && (el.offsetParent !== null || el.getClientRects().length > 0) && !el.closest('[hidden],[inert]'));
+    // 中の見えている最初の操作要素 (先頭が隠れていても諦めず、見えている先頭へ)
+    const _firstVisible = (root) => {
+        if (!root) return null;
+        for (const el of root.querySelectorAll(FOCUSABLE)) { if (_visible(el)) return el; }
+        return null;
+    };
 
     class OverlayManager {
         constructor() {
@@ -96,6 +104,9 @@
                 // イシュー#568: 開いている間、背後を inert にする面か (Tab が背後へ漏れない)。既定 = modal/dialog。
                 // sheet (引き出し・記事エディタの引き出し/メニュー) と popover/menu は対象外 = 背後のスクリムのタップで閉じる今の操作を変えない
                 trap: typeof s.trap === 'boolean' ? s.trap : (kind === 'modal' || kind === 'dialog'),
+                // 開いた時の最初の行き先 (セレクタか、要素を返す関数)。無ければ中の見えている最初の操作要素。
+                // 中身を後から描く面は、描いた後に overlays.focusInto(id) を呼ぶ (同じ決め方でもう一度入れる)
+                focus: s.focus || null,
                 content: null, handle: null,
                 // イシュー#565: 開いた元 (フォーカスの戻し先)。閉じた時にここへ戻す
                 opener: (document.activeElement && document.activeElement !== document.body) ? document.activeElement : null,
@@ -143,6 +154,9 @@
             if (i === -1) return false;
             const face = this.stack[i];
             this.stack.splice(i, 1);
+            // 隠す前に、面の中のフォーカスを外す。フォーカスを持ったまま要素が隠れると、
+            // WebKit は Tab の起点を失い、次の Tab が動かなくなる (戻し先は _restoreFocus が決める)
+            this._blurInside(face.el);
             if (face.showClass) face.el.classList.remove(face.showClass);
             delete face.el.dataset.layer;
             delete face.el.dataset.ovBelowNotice;
@@ -166,19 +180,66 @@
                 if (!this.stack.includes(face)) return;
                 const ae = document.activeElement;
                 if (ae && ae !== document.body && face.el.contains(ae)) return;
-                if (ae && ae !== document.body && ae !== face.opener) return; // 面が別の場所へ入れた
-                const t = face.el.querySelector(FOCUSABLE);
-                if (t && t.offsetParent !== null) { try { t.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+                if (ae && ae !== document.body && ae !== face.opener && _visible(ae)) return; // 面が別の場所へ入れた
+                const t = this._firstTarget(face);
+                if (t) { try { t.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
             }, 0);
+        }
+
+        /** 中身を後から描いた面が、描き終えた後に呼ぶ。開いた時と同じ決め方で、面の中へフォーカスを入れ直す */
+        focusInto(id) {
+            const face = this.stack.find((f) => f.id === id);
+            if (face) this._focusInto(face);
+        }
+
+        // 最初の行き先: 面が宣言した物 (見えていれば) → 中の見えている最初の操作要素
+        _firstTarget(face) {
+            let t = null;
+            if (typeof face.focus === 'function') { try { t = face.focus(face.el); } catch (e) { t = null; } }
+            else if (typeof face.focus === 'string') t = face.el.querySelector(face.focus);
+            if (t && _visible(t)) {
+                if (t.tabIndex < 0 && !t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+                return t;
+            }
+            return _firstVisible(face.el);
+        }
+
+        /**
+         * 押したボタンが消える時 (一覧⇄エディタ・編集⇄完了 等、面の中で見せる物を入れ替える時) の行き先。
+         * 入れ替える「前」に呼ぶ: フォーカスが hideRoot の中にあれば外し (WebKit で Tab が止まらないように)、
+         * 入れ替えの後に to (要素・セレクタ・要素を返す関数) が見えていればそこへ移す。
+         * フォーカスが hideRoot の外にある時は何もしない (人が別の所へ移した)
+         */
+        handoffFocus(hideRoot, to) {
+            const root = typeof hideRoot === 'string' ? document.querySelector(hideRoot) : hideRoot;
+            const ae = document.activeElement;
+            if (!root || !ae || ae === document.body || !root.contains(ae)) return;
+            this._blurInside(root);
+            // 入れ替えが描画の後になる面もあるので、行き先が見えるまで少しだけ待つ (約0.5秒で諦める)
+            const tryFocus = (left) => {
+                const cur = document.activeElement;
+                if (cur && cur !== document.body && _visible(cur)) return; // 入れ替えの中で別の所へ入った
+                const t = typeof to === 'function' ? to() : (typeof to === 'string' ? document.querySelector(to) : to);
+                if (!t || !_visible(t)) { if (left > 0) setTimeout(() => tryFocus(left - 1), 50); return; }
+                if (t.tabIndex < 0 && !t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+                try { t.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+            };
+            setTimeout(() => tryFocus(10), 0);
+        }
+
+        _blurInside(el) {
+            const ae = document.activeElement;
+            if (ae && ae !== document.body && el.contains(ae) && typeof ae.blur === 'function') { try { ae.blur(); } catch (e) { /* ignore */ } }
         }
 
         _restoreFocus(face) {
             const ae = document.activeElement;
-            if (ae && ae !== document.body && !face.el.contains(ae)) return; // 既に別の場所へ移っている
-            let t = face.opener && face.opener.isConnected && face.opener.offsetParent !== null ? face.opener : null;
+            if (ae && ae !== document.body && !face.el.contains(ae) && _visible(ae)) return; // 既に別の場所へ移っている
+            // 開いた元が消えている・隠れている時は、下の面の中の見えている最初の操作要素へ (無ければ何もしない＝blur 済み)
+            let t = face.opener && face.opener.isConnected && _visible(face.opener) ? face.opener : null;
             if (!t) {
                 const under = this.stack[this.stack.length - 1];
-                t = under ? under.el.querySelector(FOCUSABLE) : null;
+                t = under ? _firstVisible(under.el) : null;
             }
             if (t) { try { t.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
         }

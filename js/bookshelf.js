@@ -1307,6 +1307,10 @@ class VirtualBookshelf {
     _closePalette({ fromHistory = false, silent = false } = {}) {
         const pal = document.getElementById('command-palette');
         if (!pal) return;
+        // 隠す前に入力欄のフォーカスを外す (持ったまま隠すと WebKit で次の Tab が動かない)。
+        // 戻し先は重なり管理役の close が開く前の所へ戻す。本・本棚の行き先は _runPaletteIndex が決める
+        const ae = document.activeElement;
+        if (ae && pal.contains(ae) && typeof ae.blur === 'function') ae.blur();
         pal.hidden = true;
         this._overlays().close('command-palette', { reason: fromHistory ? 'history' : 'button' });
         document.body.classList.remove('cmdk-open');
@@ -1360,7 +1364,7 @@ class VirtualBookshelf {
         // 1) コマンド (組み込み)
         for (const cmd of this._paletteCommands()) {
             if (matches(cmd.title) || matches(cmd.keywords)) {
-                items.push({ group: 'コマンド', icon: cmd.icon, title: cmd.title, sub: '', run: cmd.run });
+                items.push({ kind: 'cmd', group: 'コマンド', icon: cmd.icon, title: cmd.title, sub: '', run: cmd.run });
             }
         }
 
@@ -1369,7 +1373,7 @@ class VirtualBookshelf {
             for (const cmd of this.pluginAPI.getPluginCommands()) {
                 if (matches(cmd.title) || matches(cmd.keywords)) {
                     items.push({
-                        group: 'プラグイン', icon: cmd.icon || 'puzzle', iconValue: cmd.icon,
+                        kind: 'plugin', group: 'プラグイン', icon: cmd.icon || 'puzzle', iconValue: cmd.icon,
                         title: cmd.title, sub: '',
                         run: () => { this._closePalette(); try { cmd.run(); } catch (e) { console.error(`[plugin command "${cmd.id}"]`, e); } }
                     });
@@ -1384,7 +1388,7 @@ class VirtualBookshelf {
         for (const bs of (this.userData.bookshelves || [])) {
             if (shelfCategory || matches(bs.name) || matches(bs.id)) {
                 items.push({
-                    group: '本棚', icon: bs.iconName || 'library', iconValue: bs.iconName,
+                    kind: 'shelf', group: '本棚', icon: bs.iconName || 'library', iconValue: bs.iconName,
                     title: bs.name || bs.id, sub: bs.isSpecial ? '特殊本棚' : '本棚',
                     // イシュー#746: 当たり方は name と id のまま。出す文字だけ親からのパス (T1)
                     titleHtml: (!bs.isSpecial && window.BookshelfUI && window.BookshelfUI.shelfPathHtml) ? window.BookshelfUI.shelfPathHtml(this.bookshelfManager, bs) : null,
@@ -1402,7 +1406,7 @@ class VirtualBookshelf {
                 if (excludedSet.has(book.asin)) continue;
                 if (matches(book.title) || matches(book.authors) || matches(book.asin)) {
                     const b = book;
-                    items.push({ ...BookList.cmdkEntry(b), run: () => { this._closePalette(); this.showBookDetail(b); } });
+                    items.push({ ...BookList.cmdkEntry(b), kind: 'book', run: () => { this._closePalette(); this.showBookDetail(b); } });
                     count++;
                 }
             }
@@ -1467,9 +1471,31 @@ class VirtualBookshelf {
         // 本棚はイシュー#259: ここで先に _closePalette() を呼ぶと history.back() が予約され、
         // switchBookshelf() が積む新しい履歴と非同期に競合するため、switchBookshelf 側に
         // 「パレットがまだ開いている」ことを検知させ、silent クローズ+replaceState で処理させる。
-        const closesInRun = it.group === '本' || it.group === '本棚';
+        // 閉じ方は行の種類で決める (群の名前では見ない＝「最近使ったもの」の群にも本・本棚が入るため)
+        const closesInRun = it.kind === 'book' || it.kind === 'shelf';
         if (!closesInRun) this._closePalette();
         try { it.run(); } catch (err) { console.warn('palette command failed', err); }
+        this._focusAfterPalette(it.kind);
+    }
+
+    // ⌘K を閉じた後の行き先 (1か所で決める)。
+    //   本 → 本の詳細の題 (次の Tab が詳細の中の最初のボタン)
+    //   本棚 → 本の一覧 (一覧の中へ入れる口が無い間は一覧の入れ物)
+    //   コマンド・プラグイン → 決めない: 面が開けば重なり管理役がその中へ入れ、何も開かなければ _closePalette が開く前の所へ戻す
+    _focusAfterPalette(kind) {
+        if (kind !== 'book' && kind !== 'shelf') return;
+        const pick = () => {
+            if (kind === 'book') return document.querySelector('#app-detail .bd-title');
+            return document.querySelector('#bookshelf .book-item') || document.getElementById('bookshelf');
+        };
+        const go = (tries) => {
+            const t = pick();
+            const ok = t && (t.offsetParent !== null || t.getClientRects().length > 0);
+            if (!ok) { if (tries > 0) setTimeout(() => go(tries - 1), 50); return; }
+            if (t.tabIndex < 0 && !t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+            try { t.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+        };
+        setTimeout(() => go(20), 0);
     }
 
     // ===== 複数選択モード + 一括操作 (Phase E) =====
