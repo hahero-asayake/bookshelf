@@ -459,6 +459,10 @@ class BookshelfPluginAPI {
         if (node && node.parentNode) {
             node.parentNode.removeChild(node);
         }
+        // 頭に並べた写しは _applyHeaderLayout が pool から作る＝描き直さないと消えたボタンが頭に残る (イシュー#830)
+        if (window.bookshelf && typeof window.bookshelf._applyHeaderLayout === 'function') {
+            window.bookshelf._applyHeaderLayout();
+        }
     }
 
     /**
