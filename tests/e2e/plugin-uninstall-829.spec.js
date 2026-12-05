@@ -42,10 +42,16 @@ test.describe('#829 プラグインの削除の確認は1回', () => {
         const { store, deletes } = await setup(page);
         const card = cardOf(page);
         await expect(card).toBeVisible();
+        // #835: ボタンの名前・確認の題・本文・OK の字は「削除」にそろえ、保存先を問わない言い方にする
+        await expect(card.locator('.plugin-card-uninstall')).toHaveAttribute('title', '削除');
         await card.locator('.plugin-card-uninstall').click();
         const cfm = page.locator('.cfm-overlay');
         await expect(cfm).toHaveCount(1);
-        await expect(cfm.locator('.cfm-message')).toContainText(`プラグイン "${PID}" を削除しますか？`);
+        await expect(cfm.locator('.cfm-title')).toHaveText('プラグイン「CSV エクスポート」を削除しますか？');
+        await expect(cfm.locator('.cfm-message')).toHaveText(`保存先にあるこのプラグインのファイル（plugins/${PID}/）も削除されます。`);
+        await expect(cfm.locator('.cfm-ok')).toHaveText('削除する');
+        await expect(cfm).not.toContainText('同期フォルダ');
+        await expect(cfm).not.toContainText('アンインストール');
         await cfm.locator('.cfm-ok').click();
         await expect(card).toHaveCount(0);
         await expect(cfm).toHaveCount(0);

@@ -2149,7 +2149,7 @@ class _SettingsMethods {
                 : '';
             const uninstallBtn = isStandard
                 ? ''
-                : `<button type="button" class="btn btn-small btn-icon-only btn-danger plugin-card-uninstall" data-uninstall-plugin="${id}" title="アンインストール">${icoBtn('trash-2')}</button>`;
+                : `<button type="button" class="btn btn-small btn-icon-only btn-danger plugin-card-uninstall" data-uninstall-plugin="${id}" title="削除">${icoBtn('trash-2')}</button>`;
             // 状態ラベル: 読み込み失敗 / 無効のみ表示。有効はトグル ON で自明なので出さない (情報量を減らす)
             let stateLabel = '';
             if (enabled && !loaded)  stateLabel = `<span class="plugin-state warn">${icoBtn('alert-triangle', 12)}読み込み失敗</span>`;
@@ -2738,7 +2738,17 @@ class _SettingsMethods {
     // 確認はここで1回だけ出す・呼ぶ側では出さない（イシュー#829）。
     // 成功でも失敗でも、その後にヘッダーと一覧（#plugin-list-section）を描き直す。
     async uninstallPluginById(id) {
-        if (!(await window.confirmDialog({ message: `プラグイン "${id}" を削除しますか？\n同期フォルダの plugins/${id}/ も削除されます。`, danger: true }))) return;
+        // 確認の形は「更新する」（#815）にそろえる＝題が問い・本文が起きる事・ボタンが動詞。
+        // 保存先（ハブ・GitHub・この端末のフォルダ）で文を分けない（イシュー#835）。
+        const rec = (await this.pluginLoader.listInstalledPlugins()).find(p => p.id === id);
+        const name = (rec && rec.manifest && rec.manifest.name) || id;
+        const ok = await window.confirmDialog({
+            title: `プラグイン「${name}」を削除しますか？`,
+            message: `保存先にあるこのプラグインのファイル（plugins/${id}/）も削除されます。`,
+            okLabel: '削除する',
+            danger: true
+        });
+        if (!ok) return;
         try {
             await this.pluginLoader.uninstall(id);
         } catch (e) {
@@ -2748,7 +2758,7 @@ class _SettingsMethods {
             this._applyHeaderLayout();
             await this._renderPluginListSection();
         } catch (err) {
-            toast('アンインストール失敗: ' + err.message);
+            toast('一覧の更新失敗: ' + err.message);
         }
     }
 
