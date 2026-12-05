@@ -2607,20 +2607,11 @@ class _SettingsMethods {
             const uninstall = e.target.closest('[data-uninstall-plugin]');
             if (uninstall) {
                 e.stopPropagation();
-                const id = uninstall.dataset.uninstallPlugin;
-                // イシュー#518: 確認待ち中の連打で二重アンインストールにならないよう disabled にする。
+                // イシュー#518: 確認待ち中・削除中の連打で二重アンインストールにならないよう disabled にする。
+                // 確認は uninstallPluginById の中で1回だけ出す（イシュー#829: ここでも出していて2回になっていた）。
                 uninstall.disabled = true;
-                const ok = await window.confirmDialog({ message: `プラグイン "${id}" を削除しますか？同期フォルダから plugins/${id}/ も削除されます。`, danger: true });
-                if (!ok) { uninstall.disabled = false; return; }
-                (async () => {
-                    try {
-                        await this.uninstallPluginById(id);
-                        this._applyHeaderLayout();
-                        await this._renderPluginListSection();
-                    } catch (err) {
-                        toast('アンインストール失敗: ' + err.message);
-                    }
-                })();
+                await this.uninstallPluginById(uninstall.dataset.uninstallPlugin);
+                uninstall.disabled = false;
                 return;
             }
             const updateBtn = e.target.closest('[data-update-plugin]');
@@ -2819,13 +2810,20 @@ class _SettingsMethods {
         this._refreshPluginCardStatus(id);
     }
 
+    // 確認はここで1回だけ出す・呼ぶ側では出さない（イシュー#829）。
+    // 成功でも失敗でも、その後にヘッダーと一覧（#plugin-list-section）を描き直す。
     async uninstallPluginById(id) {
         if (!(await window.confirmDialog({ message: `プラグイン "${id}" を削除しますか？\n同期フォルダの plugins/${id}/ も削除されます。`, danger: true }))) return;
         try {
             await this.pluginLoader.uninstall(id);
-            await this._renderPluginsList();
         } catch (e) {
             toast(`削除失敗: ${e.message}`);
+        }
+        try {
+            this._applyHeaderLayout();
+            await this._renderPluginListSection();
+        } catch (err) {
+            toast('アンインストール失敗: ' + err.message);
         }
     }
 
