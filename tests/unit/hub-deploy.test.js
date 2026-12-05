@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runDeploy } from '../../scripts/hub/deploy.mjs';
+import { runRollback } from '../../scripts/hub/rollback.mjs';
 import { TARGETS, REPO, lastMigration, parseDeployments, currentAndPrevious, buildMessage } from '../../scripts/hub/lib.mjs';
 
 const HEAD = 'a'.repeat(40);
@@ -148,5 +149,107 @@ describe('部品', () => {
     });
     it('Message は100字で切る', () => {
         expect([...buildMessage('1', HEAD, 'あ'.repeat(200))]).toHaveLength(100);
+    });
+});
+
+describe('戻しの台本 rollback.mjs (戻し先は直前の版に固定)', () => {
+    it('直前の版 (末尾から2番目) へ戻し、戻した後の版と確かめを見る', async () => {
+        const { io, s } = makeIo();
+        const runs = [];
+        const orig = io.run;
+        io.run = (cmd, args, opts) => {
+            const w = args.slice(1);
+            if (w[0] === 'rollback') {
+                runs.push(w);
+                const toml = w[w.indexOf('-c') + 1];
+                s.versions[toml] = [...s.versions[toml], w[1]];
+                return { status: 0, stdout: '' };
+            }
+            return orig(cmd, args, opts);
+        };
+        expect(await runRollback(['--target', 'hub', '--reason', '壊れた', '--execute'], io)).toBe(0);
+        expect(runs).toHaveLength(1);
+        expect(runs[0].slice(0, 2)).toEqual(['rollback', V(1)]);
+        expect(runs[0]).toContain('-y');
+        expect(runs[0][runs[0].indexOf('-m') + 1]).toBe('壊れた');
+    });
+    it('版 ID を渡す引数は受けない', async () => {
+        const { io, calls } = makeIo();
+        expect(await runRollback(['--target', 'hub', '--reason', 'x', '--version', V(1), '--execute'], io)).toBe(2);
+        expect(calls.deploy).toHaveLength(0);
+    });
+    it('100% でない版が在れば戻さない', async () => {
+        const { io } = makeIo();
+        let called = 0;
+        const orig = io.run;
+        io.run = (cmd, args, opts) => {
+            const w = args.slice(1);
+            if (w[0] === 'deployments') return { status: 0, stdout: depText([V(1)]) + `\nCreated:     x\nMessage:     -\nVersion(s):  (50%) ${V(2)}\n             (50%) ${V(3)}\n` };
+            if (w[0] === 'rollback') called++;
+            return orig(cmd, args, opts);
+        };
+        expect(await runRollback(['--target', 'hub', '--reason', 'x', '--execute'], io)).toBe(2);
+        expect(called).toBe(0);
+    });
+    it('--execute が無ければ rollback を呼ばない・all は受けない・理由が要る', async () => {
+        for (const [argv, code] of [[['--target', 'cdn', '--reason', 'x'], 0], [['--target', 'all', '--reason', 'x', '--execute'], 2], [['--target', 'hub', '--execute'], 2]]) {
+            const { io } = makeIo();
+            let called = 0;
+            const orig = io.run;
+            io.run = (cmd, args, opts) => { if (args[1] === 'rollback') called++; return orig(cmd, args, opts); };
+            expect(await runRollback(argv, io)).toBe(code);
+            expect(called).toBe(0);
+        }
+    });
+});
+
+// workflow を行で読む (yaml の部品に頼らない)。
+const wf = (name) => readFileSync(join(REPO, '.github/workflows', name), 'utf8');
+const topKeysUnder = (text, key, indent) => {
+    const lines = text.split('\n');
+    const i = lines.findIndex((l) => l === `${' '.repeat(indent - 2)}${key}:` || l.startsWith(`${' '.repeat(indent - 2)}${key}:`));
+    const keys = [];
+    for (const l of lines.slice(i + 1)) {
+        if (l.trim() === '' || l.trim().startsWith('#')) continue;
+        const ind = l.length - l.trimStart().length;
+        if (ind < indent) break;
+        if (ind === indent) keys.push(l.trim().replace(/:.*$/, ''));
+    }
+    return keys;
+};
+const steps = (text) => text.split(/\n(?=\s{6}- )/).slice(1);
+
+describe('workflow (未有効)', () => {
+    for (const name of ['hub-deploy.yml', 'hub-rollback.yml']) {
+        it(`${name}: 引き金は workflow_dispatch だけ・environment は hub-production・secret は自前の run の step だけ`, () => {
+            const t = wf(name);
+            expect(topKeysUnder(t, 'on', 2)).toEqual(['workflow_dispatch']);
+            expect(t).not.toMatch(/^\s*(push|pull_request|pull_request_target|schedule|workflow_run):/m);
+            const envs = [...t.matchAll(/^\s*environment:\s*(\S+)/gm)].map((m) => m[1]);
+            expect(envs.length).toBeGreaterThan(0);
+            expect(new Set(envs)).toEqual(new Set(['hub-production']));
+            const withSecret = steps(t).filter((s) => s.includes('secrets.'));
+            expect(withSecret.length).toBeGreaterThan(0);
+            for (const s of withSecret) {
+                expect(s).toMatch(/\n\s+run:/);
+                expect(s).not.toMatch(/uses:/);
+            }
+            const code = t.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+            expect(code).not.toMatch(/wrangler-action/);
+            expect(t).not.toMatch(/[0-9a-f]{32}/);
+            // gate は environment を名指ししない・後ろの job は gate の結果で止まる
+            const gate = t.slice(t.indexOf('\n  gate:'), t.search(/\n {2}(deploy|rollback):/));
+            expect(gate).not.toMatch(/environment:/);
+            expect(gate).toMatch(/vars\.HUB_DEPLOY/);
+            expect(t).toMatch(/if: needs\.gate\.outputs\.enabled == 'true'/);
+        });
+    }
+    it('hub-rollback.yml: 入力は choice の target 1つだけ (hub・cdn)・値は env 経由', () => {
+        const t = wf('hub-rollback.yml');
+        expect(topKeysUnder(t, 'inputs', 6)).toEqual(['target']);
+        expect(t).toMatch(/type: choice/);
+        expect(topKeysUnder(t, 'options', 10)).toEqual(['- hub', '- cdn']);
+        const runs = [...t.matchAll(/run: (.*)/g)].map((m) => m[1]);
+        for (const r of runs) expect(r).not.toMatch(/\$\{\{/);
     });
 });

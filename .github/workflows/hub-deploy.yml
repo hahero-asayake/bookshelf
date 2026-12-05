@@ -1,0 +1,82 @@
+# ハブ (cf-worker の asayake-hub・bookshelf-cdn) を main から本番へ出す (イシュー#864・2026-12-06 ハヘロ決裁 問1＝A)。
+# 今は有効にしていない (3重): 引き金は手動 (workflow_dispatch) だけ・変数 HUB_DEPLOY が on でなければ gate で終わる・
+# environment hub-production (出せる枝は main・secret CLOUDFLARE_API_TOKEN) を作っていない。有効にする手順は docs/ops/hub-deploy.md。
+# 順: D1 (migrations apply) → hub → cdn (scripts/hub/deploy.mjs・同じ中身の Worker は出さない) → 確かめ (compare.mjs) → アプリ (pages.yml を起動)。
+# 鍵はよその action に渡さない (cloudflare/wrangler-action は使わない)。secret を env に渡すのは自前の run の step だけ。
+name: hub-deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-deploy
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-26.04
+    outputs:
+      enabled: ${{ steps.g.outputs.enabled }}
+    steps:
+      - id: g
+        env:
+          HUB_DEPLOY: ${{ vars.HUB_DEPLOY }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$HUB_DEPLOY" = "on" ] && [ "$REF" = "refs/heads/main" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::ハブの deploy は未有効 (変数 HUB_DEPLOY が on でないか、main でない)。何もしない"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true'
+    runs-on: ubuntu-26.04
+    environment: hub-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # 手元と同じ版に固定する (版が違うと bundle の sha256 が合わない恐れ)
+      - run: npm install -g wrangler@4.114.0
+      # 写しの上で流す (wrangler が作る .wrangler/ で作業ツリーを汚すと、次の deploy.mjs の検査で止まる)
+      - name: D1 の migrations を当てる
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          cp -r cf-worker "$RUNNER_TEMP/cf-d1"
+          cd "$RUNNER_TEMP/cf-d1"
+          wrangler d1 migrations apply asayake-community --remote -c wrangler.hub.toml
+      - name: hub → cdn を出す
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BOOKSHELF_VERIFY_OUT: ${{ runner.temp }}/hub-deploy
+        run: |
+          last="$(ls cf-worker/migrations/*.sql | sort | tail -n 1 | xargs basename)"
+          node scripts/hub/deploy.mjs --target all --issue release --d1-applied "$last" --note "actions run $GITHUB_RUN_NUMBER" --execute
+      - name: 確かめ (本番 = HEAD の dry-run)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BOOKSHELF_VERIFY_OUT: ${{ runner.temp }}/hub-compare
+        run: node scripts/hub/compare.mjs --target all --ref HEAD
+
+  app:
+    needs: deploy
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write
+    steps:
+      # GITHUB_TOKEN で起動した workflow_dispatch は run を作る (docs.github.com「Events that trigger workflows」)
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml --ref main --repo "$REPO"

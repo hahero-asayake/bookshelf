@@ -1,6 +1,6 @@
 // ハブ (cf-worker) を本番へ出す台本 (イシュー#864)。本番を変えるのはこの1本だけ。
 // 使い方:
-//   node scripts/hub/deploy.mjs --target hub|cdn|all --issue <番号> --d1-applied <本番の D1 に当て済みの最後の migrations のファイル名>
+//   node scripts/hub/deploy.mjs --target hub|cdn|all --issue <番号 (Actions からは release)> --d1-applied <本番の D1 に当て済みの最後の migrations のファイル名>
 //        [--note <一言>] [--execute] [--out <記録のフォルダ>] [--expect-hub <版ID>] [--expect-cdn <版ID>]
 // --execute が無ければ空回し (検査と照合まで・本番は読むだけ)。--out が無ければ環境変数 BOOKSHELF_VERIFY_OUT。
 // 検査 (1つでも違えば exit 2 で出さない):
@@ -28,14 +28,14 @@ export async function runDeploy(argv, io = defaultIo()) {
     } catch (e) { log(e.message); return 2; }
     let targets;
     try { targets = targetsOf(args.target); } catch (e) { log(e.message); return 2; }
-    if (!/^\d+$/.test(args.issue || '')) { log('--issue <イシュー番号> が要る'); return 2; }
+    if (!/^(\d+|release)$/.test(args.issue || '')) { log('--issue <イシュー番号> (Actions からは release) が要る'); return 2; }
     if (!args['d1-applied']) { log('--d1-applied <本番の D1 に当て済みの最後の migrations のファイル名> が要る'); return 2; }
     let out;
     try { out = outPath(args.out, io.env); } catch (e) { log(e.message); return 2; }
     mkdirSync(out, { recursive: true });
     const cfDir = join(io.repo, 'cf-worker');
     const execute = !!args.execute;
-    const record = { mode: execute ? 'execute' : 'dry', issue: Number(args.issue), targets: {}, checks: [] };
+    const record = { mode: execute ? 'execute' : 'dry', issue: args.issue, targets: {}, checks: [] };
     const save = () => writeFileSync(join(out, `hub-deploy-${Date.now()}.json`), JSON.stringify(record, null, 2));
     const stop = (msg, code = 2) => { log(msg); record.stopped = msg; save(); return code; };
 

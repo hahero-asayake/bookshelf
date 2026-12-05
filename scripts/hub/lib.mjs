@@ -76,7 +76,7 @@ export function wrangler(io, args, cwd, { withToken = true, account } = {}) {
 
 // git の状態。fetch 後の HEAD と origin/main、作業ツリーの汚れ (未追跡含む)、cf-worker 配下の無視されたファイル。
 export function gitState(io) {
-    const f = git(io, ['fetch', 'origin', 'main']);
+    const f = git(io, ['fetch', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
     if (f.status !== 0) return { fetched: false, reason: `git fetch origin main が失敗 (exit ${f.status})` };
     const head = git(io, ['rev-parse', 'HEAD']).stdout.trim();
     const main = git(io, ['rev-parse', 'origin/main']).stdout.trim();
@@ -103,9 +103,9 @@ export function lastMigration(cfDir) {
     return files[files.length - 1] || null;
 }
 
-// 出す時の一言。「#<issue> <HEAD の先頭7桁> <note>」を100字で切る。
+// 出す時の一言。「#<issue> <HEAD の先頭7桁> <note>」を100字で切る。issue が番号でない時 (Actions の release) は # を付けない。
 export function buildMessage(issue, head, note) {
-    const s = `#${issue} ${head.slice(0, 7)}${note ? ' ' + note : ''}`.replace(/\s+/g, ' ').trim();
+    const s = `${/^\d+$/.test(String(issue)) ? '#' : ''}${issue} ${head.slice(0, 7)}${note ? ' ' + note : ''}`.replace(/\s+/g, ' ').trim();
     return [...s].slice(0, 100).join('');
 }
 
