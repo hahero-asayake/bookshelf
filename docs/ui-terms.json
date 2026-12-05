@@ -45,6 +45,24 @@
       "table": { "preferred": "ページ（自分のページ・公開ページ）", "avoid": "頁" },
       "preferred": ["ページ"],
       "avoid": [{ "pattern": "頁" }]
+    },
+    {
+      "id": "local-folder",
+      "table": { "preferred": "この端末のフォルダ", "avoid": "同期フォルダ・保存フォルダ・この端末保存" },
+      "preferred": ["この端末のフォルダ"],
+      "avoid": [{ "pattern": "同期フォルダ" }, { "pattern": "保存フォルダ" }, { "pattern": "この端末保存" }]
+    },
+    {
+      "id": "storage",
+      "table": { "preferred": "保存先", "avoid": "同期先" },
+      "preferred": ["保存先"],
+      "avoid": [{ "pattern": "同期先" }]
+    },
+    {
+      "id": "install",
+      "table": { "preferred": "インストール", "avoid": "導入" },
+      "preferred": ["インストール"],
+      "avoid": [{ "pattern": "導入" }]
     }
   ],
   "jargon": [

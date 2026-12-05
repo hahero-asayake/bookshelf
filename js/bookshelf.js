@@ -5091,7 +5091,7 @@ class VirtualBookshelf {
         { id: 'account-section',  icon: 'user-circle',      label: 'アカウント',        desc: 'ログイン・プラン・使用量' },
         { id: 'sync-section',     icon: 'folder-cog',       label: '同期',              desc: '保存先: この端末 / GitHub / ハブ' },
         { id: 'library-section',  icon: 'library',          label: '蔵書',              desc: '取り込み・手動追加・除外一覧' },
-        { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',         desc: '開発者向け・導入と管理' },
+        { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',         desc: '開発者向け・インストールと管理' },
         { id: 'longmemo-section', icon: 'notebook-pen',     label: '長文メモ',           desc: 'エディタの選択・テンプレート' },
         { id: 'display-section',  icon: 'layout-dashboard', label: '表示',              desc: '星・メモ・Kindle の開き方' },
         { id: 'about-section',    icon: 'info',             label: 'このアプリについて',  desc: 'バージョン・各種ポリシー' },

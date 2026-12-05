@@ -18,7 +18,7 @@ const STD = ['author-grouping', 'dark-theme', 'highlights-builtin', 'series-grou
 const sha = (t) => 'sha256:' + createHash('sha256').update(t, 'utf8').digest('hex');
 const seedOf = (m, i) => JSON.stringify({ version: '0.2.0', files: { 'manifest.json': sha(m), 'index.js': sha(i) } }, null, 2);
 const OLD_LINE = '\n// 古い版 (イシュー#815 の見本)\n';
-const DEFAULT_DESC = '開発者向け・導入と管理';
+const DEFAULT_DESC = '開発者向け・インストールと管理';
 
 // 標準5個を配布と同じ形で置き、over で id ごとに差し替える。標準でない物 (reading-goal・昔のサンプル) も置く
 function storeFiles(over = {}) {
