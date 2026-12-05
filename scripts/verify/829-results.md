@@ -71,3 +71,26 @@
 ## 設計書
 
 vault の設計書は書き換えない（04・05・21 にプラグインの削除の確認の記述なし・07 に該当の行なし＝計画runで grep 済み）。
+
+## commit・検証・戻し方
+
+| sha | 題 |
+|---|---|
+| a102cae1 | fix(plugin): プラグインの削除の確認を1回にする（#829） |
+| 7ee2af78 | refactor(plugin): 見えない旧プラグイン一覧（#plugins-list）を撤去する（#829） |
+| （この文書の commit） | docs(verify): #829 の結果 |
+
+- 土台：origin/main 803fdfd3（2026-12-06 02:52 に fetch して rebase＝差分なし）。`?v=` は settings.js・bookshelf.css とも 2026120601（origin/main は 2026120501・2026120525）。`check:version --range=origin/main..HEAD` OK。
+- `npm run lint`：12 本中 0 本失敗。`npm test`：112 ファイル・1791 passed（2 todo）。
+- `scripts/verify/e2e-diff-main.mjs`（origin/main と作業ツリーの全件の比べ・PORT=8129）：E2E base 1516 通過／work 1520 通過（増えた4本＝plugin-uninstall-829）・新しく落ちた 0・新しく通った 0・両方で落ちた 0。vitest は新しく落ちた 0（新しく通った1件＝article-list-779 の時間の比の揺れ）。画像比較（visual）は 0 件 / 54 件が差分あり。
+- 前後の画像（設定 → プラグインの一覧・保存先は模擬のハブ）：390 幅は直す前と後で1バイトも違わない。1280 幅は一覧の側（x≥220）が完全に同じで、左ナビの帯に最大3階調の描画の揺れだけ。確認の箱は直した後は1つで、OK 1回でカードが消える（直す前は OK の後にもう1つ出てカードが残る）。
+
+戻し方：
+- 撤去だけ戻す：`git revert 7ee2af78`（確認を1回にする直しは残る。index.html の `?v=` は戻した後で上げ直す）。
+- 直しごと戻す：`git revert 7ee2af78 a102cae1`（新しい順に）。spec `tests/e2e/plugin-uninstall-829.spec.js` も a102cae1 と一緒に消える。
+
+## 重なりの扱い
+
+- #824：2026-12-06 02:35 に 803fdfd3 で main に入り済み。settings.js は触っていない（index.html・css は別の行）＝この作業の土台に含まれている。
+- #815：コードは origin/main に入り済み。worktree の未 push は 815-results の docs の 2 commit（959cdfed・385199c6）だけ＝こちらとは重ならない。
+- #830（後で settings.js を触る）：撤去したのは origin/main 803fdfd3 の settings.js L2698-2772（_renderPluginsList・_refreshPluginCardStatus）と L2818-2819（togglePlugin の末尾）。直した後の位置＝節の説明 L2686-2690・installPluginFromInput L2692・togglePlugin L2717・uninstallPluginById L2740・委譲のクリック L2606 付近。
