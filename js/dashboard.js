@@ -242,6 +242,8 @@ class BookshelfDashboard {
      * ダッシュボードを描画。`#dashboard` を host とする。
      */
     render() {
+        // 角を引いている間は描き直さない (カードが作り直されると引いている物が消える)。離した時に描く
+        if (this._resizing) { this._renderAfterResize = true; return; }
         const host = document.getElementById('dashboard');
         if (!host) return;
         const layout = this.getLayout();
@@ -251,7 +253,11 @@ class BookshelfDashboard {
         // ===== toolbar: 既存ノードがあればアクションボタンだけ差し替え、無ければ作る =====
         // (イシュー#265: index.html 側に「蔵書0・同期未設定」前提の静的初期HTMLを置いてあるため、
         //  初回描画では要素を作り直さず再利用する＝LCP要素が消えて再生成されるのを避ける)
-        const actionsHtml = this.editMode
+        // 案A (切り替えが入): 編集モードは無い。上の行は「最初の並びに戻す」と「ウィジェット追加」
+        const actionsHtml = (this._layoutOpsOn() && !this.editMode)
+            ? `<button class="btn btn-secondary btn-small" id="dashboard-reset-layout" type="button">${ico('rotate-ccw')}最初の並びに戻す</button>
+               <button class="btn btn-secondary btn-small" id="dashboard-add-widget" type="button">${ico('plus')}ウィジェット追加</button>`
+            : this.editMode
             ? `<button class="btn btn-secondary btn-small" id="dashboard-add-widget" type="button">${ico('plus')}ウィジェット追加</button>
                <button class="btn btn-primary btn-small" id="dashboard-edit-done" type="button">${ico('check')}完了</button>`
             : `<button class="btn btn-secondary btn-small" id="dashboard-edit-toggle" type="button">${ico('pencil')}レイアウト編集</button>`;
@@ -342,21 +348,26 @@ class BookshelfDashboard {
             // span-N = PC の列幅 / m-half・m-full = スマホの幅 (CSS のメディアクエリで切替)
             const mSize = this._mobileSizeOf(w, entry);
             card.className = `dashboard-widget span-${w.span} m-${mSize}${markerClass}${this._picking === w.uid ? ' is-picked' : ''}`;
+            // 案A: 「…」で開いた操作欄 (1つだけ)。右下の角はPCで大きさを2つ以上選べる部品だけ (スマホは「…」の中の選択)
+            const menuOpen = ops && !this.editMode && this._menuOpen === w.uid;
+            const resizable = ops && !this.editMode && !this._isMobile() && (entry.allowedSizes || []).length > 1;
             card.dataset.widgetId = w.uid;          // インスタンス一意キー (同一ウィジェット複数配置に対応)
             card.dataset.widgetIndex = String(i);
             card.innerHTML = `
                 <div class="widget-header">
                     ${canMove ? `<button type="button" class="widget-grip" title="押して移動先を選ぶ・ドラッグ・↑↓で並び替え" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」を移動" aria-pressed="${this._picking === w.uid}">${window.renderIcon('grip-vertical', { size: 14 })}</button>` : ''}
                     <span class="widget-title">${BookshelfEscape.escapeHtml(entry.label)}</span>
-                    ${this.editMode ? `
+                    ${(ops && !this.editMode) ? `<button type="button" class="widget-menu-btn" title="大きさ・追加・外す" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」の操作" aria-expanded="${menuOpen}">${window.renderIcon('more-horizontal', { size: 14 })}</button>` : ''}
+                    ${(this.editMode || menuOpen) ? `
                         <span class="widget-actions">
                             ${this._sizeSelectHtml(w, entry)}
                             <button class="widget-insert-btn" type="button" title="この後ろに追加" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」の後ろに追加">${window.renderIcon('plus', { size: 14 })}</button>
-                            <button class="widget-remove-btn" type="button" title="外す">${window.renderIcon('x', { size: 14 })}</button>
+                            <button class="widget-remove-btn" type="button" title="外す" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」を外す">${window.renderIcon('x', { size: 14 })}</button>
                         </span>
                     ` : ''}
                 </div>
                 <div class="widget-body"></div>
+                ${resizable ? `<span class="widget-resize" title="角を引いて大きさを変える" aria-hidden="true"></span>` : ''}
             `;
             grid.appendChild(card);
             const body = card.querySelector('.widget-body');
@@ -522,14 +533,18 @@ class BookshelfDashboard {
                 this._exitEditMode();
             } else if (e.target.closest('#dashboard-add-widget')) {
                 this._openWidgetPicker();
+            } else if (e.target.closest('#dashboard-reset-layout')) {
+                this._resetLayout();
             }
         }, { signal });
 
         // イシュー#511 X1 W8: 編集モード中のEscは完了と同じ(他の面が既に処理した時は二重に動かない)
         document.addEventListener('keydown', (e) => {
             if (e.defaultPrevented) return;
-            if (!this.editMode && !this._picking) return;
+            if (!this.editMode && !this._picking && !this._menuOpen) return;
             if (!window.Surface.isEsc(e)) return;
+            // 案A: 「…」で開いた操作欄は Esc で閉じる (選んで置くの途中ならそちらが先)
+            if (this._menuOpen && !this._picking) { this._closeWidgetMenu(); e.preventDefault(); return; }
             // イシュー#521 X2: 「選んで置く」の途中なら、Esc はその解除だけ (編集モードは終えない)
             if (this._picking) { this._cancelPicking(); e.preventDefault(); return; }
             this._exitEditMode();
@@ -550,6 +565,11 @@ class BookshelfDashboard {
                 return;
             }
             if (!this._picking) return;
+            // 選んでいる間でも、「…」・操作欄 (大きさ・＋・×) の押しは置き先にしない＝選ぶのをやめて、その操作へ通す
+            if (e.target.closest('.widget-menu-btn, .widget-actions, .widget-resize')) {
+                this._picking = null;
+                return;
+            }
             e.preventDefault(); e.stopPropagation();
             const uid = this._picking;
             this._picking = null;
@@ -567,6 +587,10 @@ class BookshelfDashboard {
         }, { signal, capture: true });
         // つまみにフォーカスがある時の ↑↓ (記事のブロックに合わせて Alt+↑↓ も同じ)
         grid.addEventListener('keydown', (e) => {
+            // 案A: 「…」で開いた操作欄の中で Esc → 閉じて「…」へフォーカスを戻す
+            if (this._menuOpen && !this._picking && window.Surface.isEsc(e) && !e.defaultPrevented) {
+                this._closeWidgetMenu(); e.preventDefault(); return;
+            }
             const grip = e.target.closest('.widget-grip');
             if (!grip || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
             e.preventDefault();
@@ -575,6 +599,15 @@ class BookshelfDashboard {
             this._moveWidgetBy(card?.dataset.widgetId, from, e.key === 'ArrowUp' ? -1 : 1);
         }, { signal });
         grid.addEventListener('click', (e) => {
+            const menuBtn = e.target.closest('.widget-menu-btn');
+            if (menuBtn) {
+                e.stopPropagation();
+                const uid = menuBtn.closest('.dashboard-widget')?.dataset.widgetId;
+                this._menuOpen = (this._menuOpen === uid) ? null : uid;
+                this.render();
+                document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(uid)}"] .widget-menu-btn`)?.focus();
+                return;
+            }
             const removeBtn = e.target.closest('.widget-remove-btn');
             if (removeBtn) {
                 e.stopPropagation();
@@ -626,7 +659,7 @@ class BookshelfDashboard {
         this.app._bindPointerReorder(grid, {
             itemSelector: '.dashboard-widget',
             // つまみ (button) からはドラッグを始められるようにする (#521 X2・つまみを button にしたため)
-            excludeSelector: '.widget-actions, button:not(.widget-grip), select',
+            excludeSelector: '.widget-actions, button:not(.widget-grip), select, .widget-resize',
             dragClass: 'is-dragging',
             zoneMode: 'index',
             indicatorClass: 'widget-drop-indicator',
@@ -648,6 +681,94 @@ class BookshelfDashboard {
                 set scrollTop(v) { window.scrollTo(0, v); },
             }),
         });
+        this._bindResize(grid);
+    }
+
+    // 案A: 右下の角を引いて大きさを変える (PC だけ)。引いている間は、部品が選べる列数 (allowedSizes) に
+    // 吸い付いた幅でカードをその場で描き (仮の枠＝点線)、格子の流し方で他の部品がその場で並び直る。
+    // 離した時に幅が変わっていれば保存する。grid は再描画をまたいで使い回すので bind は1回だけ。
+    _bindResize(grid) {
+        if (grid._widgetResizeBound) return;
+        grid._widgetResizeBound = true;
+        grid.addEventListener('pointerdown', (e) => {
+            const handle = e.target.closest('.widget-resize');
+            if (!handle || e.button > 0) return;
+            const card = handle.closest('.dashboard-widget');
+            const uid = card?.dataset.widgetId;
+            const w = this.getLayout().find(x => x.uid === uid);
+            const entry = w && this._registry[w.id];
+            if (!entry) return;
+            e.preventDefault(); e.stopPropagation();
+            const allowed = (entry.allowedSizes || []).map(k => BookshelfDashboard.SIZE_COLS[k]);
+            const gs = getComputedStyle(grid);
+            const gap = parseFloat(gs.columnGap) || 0;
+            const step = (grid.clientWidth + gap) / 12;
+            const left = card.getBoundingClientRect().left;
+            const from = Number(w.span) || entry.defaultSpan;
+            let cur = from;
+            const setSpan = (n) => {
+                card.className = card.className.replace(/\bspan-\d+\b/, `span-${n}`);
+            };
+            card.classList.add('is-resizing');
+            this._resizing = true;
+            this._renderAfterResize = false;
+            try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+            const onMove = (ev) => {
+                const n = window.WidgetHoles.snapCols((ev.clientX - left + gap) / step, allowed);
+                if (n && n !== cur) { cur = n; setSpan(n); }
+            };
+            const onEnd = () => {
+                handle.removeEventListener('pointermove', onMove);
+                handle.removeEventListener('pointerup', onEnd);
+                handle.removeEventListener('pointercancel', onEnd);
+                card.classList.remove('is-resizing');
+                this._resizing = false;
+                if (cur === from && this._renderAfterResize) this.render();
+                if (cur !== from) {
+                    this._changeSpan(uid, cur).then(() => {
+                        this._announce(`「${entry.label}」の大きさを${BookshelfDashboard.SIZE_LABEL[BookshelfDashboard.spanToSizeKey(cur)]}にしました。`);
+                    });
+                }
+            };
+            handle.addEventListener('pointermove', onMove);
+            handle.addEventListener('pointerup', onEnd);
+            handle.addEventListener('pointercancel', onEnd);
+        });
+    }
+
+    _closeWidgetMenu() {
+        const uid = this._menuOpen;
+        this._menuOpen = null;
+        this.render();
+        if (uid) document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(uid)}"] .widget-menu-btn`)?.focus();
+    }
+
+    // 案A: 「最初の並びに戻す」。確認を1回出し、既定の並びへ。UndoToast で1段戻せる (保存の行をそのまま戻す)。
+    // 切っているプラグインの部品の行は saveLayout (#830 の _keepHiddenRows) が残す＝プラグインを戻すと出る。
+    async _resetLayout() {
+        const ok = await window.confirmDialog({
+            title: 'ホームを最初の並びに戻しますか？',
+            message: 'ウィジェットの並びと大きさが最初の形に戻ります。足したウィジェットは外れます。切っているプラグインのウィジェットの場所は残ります。',
+            okLabel: '戻す',
+        });
+        if (!ok) return;
+        const home = this.app.userData?._storage?.main?.home;
+        const before = (home && Array.isArray(home.widgets)) ? home.widgets.map(w => ({ ...w })) : [];
+        this._picking = null;
+        this._menuOpen = null;
+        await this.saveLayout(BookshelfDashboard.DEFAULT_LAYOUT.map(w => ({ ...w })));
+        this.render();
+        this._announce('最初の並びに戻しました。');
+        if (window.UndoToast) {
+            window.UndoToast.show('最初の並びに戻しました。', {
+                onUndo: async () => {
+                    this.app.userData._storage.main.home.widgets = before;
+                    await this.app.saveUserData();
+                    this.render();
+                    this._announce('前の並びに戻しました。');
+                },
+            });
+        }
     }
 
     // grid (12列CSS grid) 上のドラッグ位置から挿入先インデックスを決める。単純な縦1列ではなく

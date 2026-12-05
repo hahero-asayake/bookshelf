@@ -45,3 +45,21 @@ describe('WidgetHoles.compute', () => {
         expect(WidgetHoles.compute([], 12)).toEqual([]);
     });
 });
+
+describe('WidgetHoles.snapCols (角を引いた幅を選べる列数へ吸い付ける)', () => {
+    it('一番近い列数へ', () => {
+        expect(WidgetHoles.snapCols(4.2, [3, 6])).toBe(3);
+        expect(WidgetHoles.snapCols(5.1, [3, 6])).toBe(6);
+        expect(WidgetHoles.snapCols(11, [6, 9, 12])).toBe(12);
+    });
+    it('同じ近さなら小さい方・選べる外へは広げない', () => {
+        expect(WidgetHoles.snapCols(4.5, [3, 6])).toBe(3);
+        expect(WidgetHoles.snapCols(20, [3, 6])).toBe(6);
+        expect(WidgetHoles.snapCols(-5, [6, 9, 12])).toBe(6);
+    });
+    it('並びが順不同でも・空なら null・数でなければ最小', () => {
+        expect(WidgetHoles.snapCols(8, [12, 6, 9])).toBe(9);
+        expect(WidgetHoles.snapCols(5, [])).toBeNull();
+        expect(WidgetHoles.snapCols(NaN, [6, 9])).toBe(6);
+    });
+});

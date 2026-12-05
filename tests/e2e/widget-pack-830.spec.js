@@ -52,16 +52,15 @@ test('追加の一覧に2つが並び、置いて大きさを変えると再読�
     const books = mkBooks(30);
     const mock = await boot(page, { books, shelfAsins: books.slice(0, 10).map(b => b.asin), memoAsins: books.slice(0, 3).map(b => b.asin),
         widgets: [{ id: 'counter-total', span: 3 }] });
-    await page.locator('#dashboard-edit-toggle').click();
-    await page.locator('#add-widget-card').click();
+    await page.locator('#dashboard-add-widget').click();
     for (const wid of ['unshelved', 'memo-books']) {
         await expect(page.locator(`#widget-picker-overlay .widget-picker-item[data-wid="${wid}"]`)).toBeVisible();
     }
     await page.locator('#widget-picker-overlay .widget-picker-item[data-wid="unshelved"]').click();
     const c = card(page, UNSHELVED);
     await expect(c).toBeVisible();
+    await c.locator('.widget-menu-btn').click();
     await c.locator('.widget-size-select').selectOption('12');
-    await page.locator('#dashboard-edit-done').click();
     await expect.poll(() => (JSON.parse(mock.store.get('private/main.json')).home.widgets.find(w => w.id === 'unshelved') || {}).span).toBe(12);
     // xl = 10件・残りは「ほか N冊」(30冊のうち本棚に10冊 → 20冊)
     await expect(card(page, UNSHELVED).locator('.wp-num')).toHaveText('20');
@@ -168,8 +167,7 @@ test.describe('標準に足した widget-pack (#830 step5)', () => {
         await expect(page.locator('#dashboard .dashboard-widget')).toHaveCount(DEFAULT_HOME_COUNT);
         await expect(card(page, UNSHELVED)).toHaveCount(0);
         await expect(card(page, MEMO)).toHaveCount(0);
-        await page.locator('#dashboard-edit-toggle').click();
-        await page.locator('#add-widget-card').click();
+        await page.locator('#dashboard-add-widget').click();
         for (const wid of ['unshelved', 'memo-books']) {
             await expect(page.locator(`#widget-picker-overlay .widget-picker-item[data-wid="${wid}"]`)).toBeVisible();
         }
@@ -225,4 +223,25 @@ test.describe('標準に足した widget-pack (#830 step5)', () => {
         await expect(pc.locator('.plugin-update-badge')).toHaveCount(0);
         await expect.poll(() => loadedPluginIds(page)).toContain('widget-pack');
     });
+});
+
+test('プラグインのウィジェットも、編集モードに入らずに角で大きさを変え・「…」から外せる (ホームの置き方 案A)', async ({ page }) => {
+    const books = mkBooks(5);
+    const mock = await boot(page, { books, widgets: [{ id: 'counter-total', span: 3 }, { id: 'unshelved', span: 6 }] });
+    const c = card(page, UNSHELVED);
+    await expect(c).toBeVisible();
+    await expect(page.locator('#dashboard-edit-toggle')).toHaveCount(0);
+    await c.scrollIntoViewIfNeeded();
+    const gw = (await page.locator('#dashboard-grid').boundingBox()).width;
+    const h = await c.locator('.widget-resize').boundingBox();
+    const cb = await c.boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(cb.x + gw * 11.5 / 12, h.y, { steps: 8 });
+    await expect(c).toHaveClass(/span-12/);
+    await page.mouse.up();
+    await expect.poll(() => (JSON.parse(mock.store.get('private/main.json')).home.widgets.find(w => w.id === 'unshelved') || {}).span).toBe(12);
+    await c.locator('.widget-menu-btn').click();
+    await c.locator('.widget-remove-btn').click();
+    await expect(card(page, UNSHELVED)).toHaveCount(0);
 });

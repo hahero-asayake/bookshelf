@@ -9103,6 +9103,28 @@ body.select-mode .drag-handle { display: none; }
 .dashboard-grid.is-layout-ops .widget-grip { position: relative; touch-action: none; }
 .dashboard-grid.is-layout-ops .widget-grip::after { content: ''; position: absolute; inset: -13px; }
 .widget-grip[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-bg); }
+/* 案A: 見出しの右の「…」(大きさ・この後ろに追加・外す を開く)。押せる範囲はつまみと同じく 44px 角へ */
+.widget-menu-btn {
+    background: none; border: none; padding: 2px; border-radius: 4px; margin-left: auto;
+    display: inline-flex; align-items: center; color: var(--muted); cursor: pointer;
+    position: relative; min-height: 0; box-shadow: none;
+}
+.widget-menu-btn::after { content: ''; position: absolute; inset: -13px; }
+.widget-menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.widget-menu-btn[aria-expanded="true"] { color: var(--accent-text); background: var(--accent-bg); }
+.dashboard-grid.is-layout-ops .widget-header { flex-wrap: wrap; }
+.dashboard-grid.is-layout-ops .widget-title { flex: 1 1 2.5em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-grid.is-layout-ops .widget-actions { flex-basis: 100%; justify-content: flex-end; }
+/* 案A: 右下の角 (PC)。引いている間のカードは点線の仮の枠になり、他の部品は格子の流し方でその場で並び直る */
+.dashboard-widget { position: relative; }
+.widget-resize {
+    position: absolute; right: 0; bottom: 0; width: 16px; height: 16px;
+    cursor: nwse-resize; touch-action: none;
+    border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+    border-bottom-right-radius: 8px; opacity: 0.5;
+}
+.widget-resize:hover, .dashboard-widget.is-resizing .widget-resize { opacity: 1; border-color: var(--accent); }
+.dashboard-widget.is-resizing { outline: 2px dashed var(--accent); outline-offset: 2px; user-select: none; }
 .dashboard-grid.is-picking .dashboard-widget { cursor: pointer; }
 .dashboard-grid.is-picking .dashboard-widget:not(.is-picked):hover,
 .dashboard-grid.is-picking .widget-hole { border-color: var(--accent); }

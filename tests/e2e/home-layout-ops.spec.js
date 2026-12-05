@@ -191,3 +191,124 @@ test.describe('ホームの置き方 切り替え', () => {
         expect(errors).toEqual([]);
     });
 });
+
+// ===== 足す・大きさ・外す・残る・最初の並びに戻す (T3〜T6)。編集モードに入らず、「…」と右下の角から =====
+const cardOf = (page, wid) => page.locator(`#dashboard-grid .dashboard-widget[data-widget-id^="${wid}#"]`);
+const savedRows = (page) => page.evaluate(() => (window.bookshelf.userData._storage?.main?.home?.widgets || []).map(w => ({ ...w })));
+async function openMenu(page, wid) {
+    await cardOf(page, wid).first().locator('.widget-menu-btn').click();
+    await expect(cardOf(page, wid).first().locator('.widget-actions')).toBeVisible();
+}
+
+for (const W of WIDTHS) {
+    test.describe(`ホームの置き方 案A 足す・大きさ・外す ${W.name}`, () => {
+        test.use({ viewport: { width: W.width, height: W.height }, ...(W.touch ? { hasTouch: true } : {}) });
+
+        test(`${W.name}: 上の行は「最初の並びに戻す」「ウィジェット追加」だけ (レイアウト編集・完了は無い)`, async ({ page }) => {
+            const errors = await bootApp(page);
+            await expect(page.locator('#dashboard-reset-layout')).toBeVisible();
+            await expect(page.locator('#dashboard-add-widget')).toBeVisible();
+            await expect(page.locator('#dashboard-edit-toggle')).toHaveCount(0);
+            await expect(page.locator('#dashboard-edit-done')).toHaveCount(0);
+            // 操作欄は「…」で開くまで出ない・Esc で閉じる
+            await expect(page.locator('#dashboard-grid .widget-actions')).toHaveCount(0);
+            await openMenu(page, 'counter-total');
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#dashboard-grid .widget-actions')).toHaveCount(0);
+            expect(errors).toEqual([]);
+        });
+
+        test(`${W.name}: 蔵書数の「…」→この後ろに追加 で、小の隣に小を足せる (T3)`, async ({ page }) => {
+            const errors = await bootApp(page);
+            await openMenu(page, 'counter-total');
+            await cardOf(page, 'counter-total').first().locator('.widget-insert-btn').click();
+            await page.locator('#widget-picker-overlay .widget-picker-item[data-wid="counter-unrated"]').click();
+            await expect.poll(async () => (await ids(page)).slice(0, 2)).toEqual(['counter-total', 'counter-unrated']);
+            await expect.poll(async () => (await savedIds(page)).slice(0, 2)).toEqual(['counter-total', 'counter-unrated']);
+            await expect(page.locator('#dashboard-grid')).not.toHaveClass(/is-edit-mode/);
+            expect(errors).toEqual([]);
+        });
+
+        test(`${W.name}: 今日の一冊の大きさを「…」の中で1段変える (T4)`, async ({ page }) => {
+            const errors = await bootApp(page);
+            await openMenu(page, 'today-pick');
+            const sel = cardOf(page, 'today-pick').first().locator('.widget-size-select');
+            const want = W.width <= 900 ? 'full' : '3';
+            await sel.selectOption(want);
+            const rows = () => savedRows(page).then(r => r.find(w => w.id === 'today-pick'));
+            if (W.width <= 900) await expect.poll(async () => (await rows())?.spanMobile).toBe('full');
+            else await expect.poll(async () => (await rows())?.span).toBe(3);
+            expect(errors).toEqual([]);
+        });
+
+        test(`${W.name}: 外して「元に戻す」で元の位置へ・並べ替えは保存の行に入る (T5・T6)`, async ({ page }) => {
+            const errors = await bootApp(page);
+            const before = await ids(page);
+            await openMenu(page, 'today-pick');
+            await cardOf(page, 'today-pick').first().locator('.widget-remove-btn').click();
+            await expect(cardOf(page, 'today-pick')).toHaveCount(0);
+            await page.locator('.toast-action', { hasText: '元に戻す' }).last().click();
+            await expect.poll(() => ids(page)).toEqual(before);
+            // T6: 動かして再読込しても並びが残る
+            await page.locator('#dashboard-grid .dashboard-widget').nth(2).locator('.widget-grip').click();
+            await expect(page.locator('#dashboard-grid')).toHaveClass(/is-picking/);
+            await page.locator('#dashboard-grid .dashboard-widget').nth(0).locator('.widget-body').click();
+            const want = [before[2], ...before.filter((_, i) => i !== 2)];
+            await expect.poll(() => savedIds(page)).toEqual(want);
+            await expect.poll(() => ids(page)).toEqual(want);
+            // 保存先へ書いた物が再読込で戻る事は、保存先を模擬する widget-pack-830.spec.js の再読込の行で見る
+            expect(errors).toEqual([]);
+        });
+
+        test(`${W.name}: 「最初の並びに戻す」は確認を1回出し、戻した後に「元に戻す」で1段戻せる`, async ({ page }) => {
+            const errors = await bootApp(page);
+            await openMenu(page, 'counter-total');
+            await cardOf(page, 'counter-total').first().locator('.widget-remove-btn').click();
+            await expect(cardOf(page, 'counter-total')).toHaveCount(0);
+            const moved = await savedRows(page);
+            // 取り消すと何も変わらない
+            await page.locator('#dashboard-reset-layout').click();
+            await expect(page.locator('.cfm-title')).toHaveText('ホームを最初の並びに戻しますか？');
+            await page.locator('.cfm-cancel').click();
+            expect(await savedRows(page)).toEqual(moved);
+            // 戻す
+            await page.locator('#dashboard-reset-layout').click();
+            await expect(page.locator('.cfm-ok')).toHaveText('戻す');
+            await page.locator('.cfm-ok').click();
+            await expect.poll(async () => (await ids(page))[0]).toBe('counter-total');
+            await page.locator('.toast-action', { hasText: '元に戻す' }).last().click();
+            await expect.poll(() => savedRows(page)).toEqual(moved);
+            await expect(cardOf(page, 'counter-total')).toHaveCount(0);
+            expect(errors).toEqual([]);
+        });
+    });
+}
+
+test.describe('ホームの置き方 案A 右下の角 (1280・マウス)', () => {
+    test.use({ viewport: { width: 1280, height: 900 } });
+
+    test('今日の一冊の角を右へ引くと、引いている間に選べる幅へ吸い付き、隣が並び直り、離すと保存される', async ({ page }) => {
+        const errors = await bootApp(page);
+        const card = cardOf(page, 'today-pick').first();
+        await card.scrollIntoViewIfNeeded();
+        const grid = page.locator('#dashboard-grid');
+        const gw = (await grid.boundingBox()).width;
+        const h = await card.locator('.widget-resize').boundingBox();
+        const cb = await card.boundingBox();
+        await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+        await page.mouse.down();
+        // 12列の幅の 8 列分あたりまで引く → 選べるのは 6 (md)・9 (lg)・12 (xl) の… today-pick は sm/md だけ＝6 のまま
+        // (選べる外へは広げない)。次に左へ 2 列分あたりまで縮める → 3 (sm) に吸い付く
+        await page.mouse.move(cb.x + gw * 8 / 12, h.y, { steps: 6 });
+        await expect(card).toHaveClass(/span-6/);
+        await expect(card).toHaveClass(/is-resizing/);
+        await page.mouse.move(cb.x + gw * 2.6 / 12, h.y, { steps: 6 });
+        await expect(card).toHaveClass(/span-3/);
+        // 引いている間はまだ保存しない
+        expect((await savedRows(page)).find(w => w.id === 'today-pick')?.span ?? 6).toBe(6);
+        await page.mouse.up();
+        await expect(card).not.toHaveClass(/is-resizing/);
+        await expect.poll(async () => (await savedRows(page)).find(w => w.id === 'today-pick')?.span).toBe(3);
+        expect(errors).toEqual([]);
+    });
+});

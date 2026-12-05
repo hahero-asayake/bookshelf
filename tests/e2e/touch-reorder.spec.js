@@ -235,7 +235,10 @@ test.describe('touch-reorder (イシュー#337)', () => {
 
     // イシュー#398: ホームのウィジェット並べ替え (dashboard.js) も HTML5 Drag API から
     // _bindPointerReorder に置き換えた。編集モードに入ってからの経路は他の一覧と同じ。
+    // ここは前の形 (編集モードに入ってカード全体を長押し) を固定する。今の既定 (案A・切り替え
+    // bookshelf.flag.homeLayoutOps) の動きは home-layout-ops.spec.js が見る
     async function enterDashboardEditMode(page) {
+        await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
         await page.waitForSelector('#dashboard-edit-toggle');
         await page.click('#dashboard-edit-toggle');
         await page.waitForSelector('.dashboard-grid.is-edit-mode .dashboard-widget');

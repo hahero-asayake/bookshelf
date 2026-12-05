@@ -30,7 +30,19 @@
         return holes;
     }
 
-    const api = { compute };
+    // 角を引いた幅 (列数・小数) を、部品が選べる列数 (allowedCols) のうち一番近い物へ吸い付ける。
+    // 同じ近さなら小さい方。allowedCols が空なら null。
+    function snapCols(rawCols, allowedCols) {
+        const list = (allowedCols || []).map(Number).filter(n => n > 0).sort((a, b) => a - b);
+        if (!list.length) return null;
+        const raw = Number(rawCols);
+        if (!Number.isFinite(raw)) return list[0];
+        let best = list[0];
+        for (const c of list) if (Math.abs(c - raw) < Math.abs(best - raw)) best = c;
+        return best;
+    }
+
+    const api = { compute, snapCols };
     if (typeof window !== 'undefined') window.WidgetHoles = api;
     if (typeof globalThis !== 'undefined') globalThis.WidgetHoles = api;
 })();
