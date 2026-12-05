@@ -24,7 +24,8 @@ import { isReservedTopLevel } from './reserved-usernames.js';
 import { suspendedResponse } from './suspended-page.js';
 import { buildRobotsTxt, buildSitemapXml } from './seo.js';
 import { renderTopPage } from './top-page.js';
-import { renderReportPage, renderReportScript, reportPageCsp } from './report-page.js';
+import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo } from './report-page.js';
+import { lookupReportTarget } from './report-target.js';
 
 export default {
     async fetch(request, env, ctx) {
@@ -67,7 +68,9 @@ export default {
         // URL が読めてもログインボタンが描画されず、フォームへ進めない=誤って緩い CSP だけが出ることはない)。
         if (username === 'report' && !sub) {
             const target = url.searchParams.get('target') || '';
-            const html = renderReportPage({ target, googleClientId: env.GOOGLE_CLIENT_ID || '' });
+            // 対象の名前 (イシュー#862): 記事か利用者の頁の形の時だけ KV/D1 を読む。引けない・例外は null＝名前の行なし
+            const targetName = target.length <= 500 ? await lookupReportTarget(env, target, reportTargetInfo(target).kind) : null;
+            const html = renderReportPage({ target, googleClientId: env.GOOGLE_CLIENT_ID || '', targetName });
             // serveHeaders()/noindexHeaders() は ADR-032 の script 無し CSP を既定で持つため、ここでは使わず
             // 個別に組む (script-src 無しの既定で上書きされ、専用 CSP が効かなくなる事故を避けるため)。
             return new Response(html, {

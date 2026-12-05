@@ -20,6 +20,10 @@
 //
 // 頭と色 (イシュー#814・P08): /top と同じ共通の頭と色の名前 (hub-chrome.js) を使う。CSP は変えない。
 
+// 通報の種類の表 (イシュー#862: 対象ごとに出し分ける・表はこの1か所)。
+//   記事・形の分からない対象 = REPORT_CATEGORIES (今までの5つ・値も文も変えない)
+//   利用者の頁              = REPORT_CATEGORIES_PROFILE (モック808 m-report の4つ)
+// ハブ (asayake-hub.js の REPORT_CATEGORIES) は全部の値を受ける＝対象と種類の組は検査しない。
 export const REPORT_CATEGORIES = [
     ['spam', 'スパム・宣伝'],
     ['abuse', '誹謗中傷・嫌がらせ'],
@@ -27,6 +31,17 @@ export const REPORT_CATEGORIES = [
     ['discrimination', '差別・侮辱'],
     ['other', 'その他']
 ];
+export const REPORT_CATEGORIES_PROFILE = [
+    ['profile_content', '不適切なアイコン・自己紹介'],
+    ['spam', '宣伝・詐欺のリンク'],
+    ['impersonation', '他人になりすましている'],
+    ['other', 'その他']
+];
+export function reportCategoriesFor(kind) {
+    return kind === 'profile' ? REPORT_CATEGORIES_PROFILE : REPORT_CATEGORIES;
+}
+// /report.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
+export const REPORT_SCRIPT_VERSION = 3;
 
 // このページ専用の CSP。/public (記事・本棚トップ) の CSP (ADR-032: default-src 'none'; script-src 無し)
 // には一切手を入れず、この1ページだけ GIS と通報 API への通信を許可する。
@@ -75,10 +90,20 @@ const TARGET_LABELS = { article: '通報する対象：記事', profile: '通報
 
 // GET /report?target=<対象URL> のHTML本体。target が無い/不正なら「対象を読み取れません」の案内のみ表示する
 // (直接 /report を踏んだ・リンクが壊れていた場合に、フォームを出して誤送信させないため)。
-export function renderReportPage({ target, googleClientId }) {
+// targetName (イシュー#862): report-target.js の lookupReportTarget の結果 ({title?, owner?} か null)。
+//   利用者の頁 = 太字「{owner} の本棚」／記事 = 太字で題＋小さく「{owner} の本棚の記事」／null・other = 名前の行なし。
+export function renderReportPage({ target, googleClientId, targetName = null }) {
     const validTarget = /^https:\/\/[^\s]+$/i.test(String(target || '')) && String(target).length <= 500;
     const info = validTarget ? reportTargetInfo(target) : { kind: 'other', link: false };
-    const categoryOptions = REPORT_CATEGORIES.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');
+    const categoryRadios = reportCategoriesFor(info.kind).map(([v, label]) =>
+        `<label class="radio-row"><input type="radio" name="report-category" value="${esc(v)}" required><span>${esc(label)}</span></label>`).join('');
+    let targetNameHtml = '';
+    if (validTarget && targetName && info.kind === 'profile' && targetName.owner) {
+        targetNameHtml = `<span class="target-name">${esc(targetName.owner)} の本棚</span>`;
+    } else if (validTarget && targetName && info.kind === 'article' && (targetName.title || targetName.owner)) {
+        targetNameHtml = (targetName.title ? `<span class="target-name">${esc(targetName.title)}</span>` : '')
+            + (targetName.owner ? `<span class="target-owner">${esc(targetName.owner)} の本棚の記事</span>` : '');
+    }
     const targetUrlHtml = info.link
         ? `<a class="target-url" href="${esc(target)}">${esc(target)}</a>`
         : `<span class="target-url">${esc(target)}</span>`;
@@ -102,9 +127,17 @@ export function renderReportPage({ target, googleClientId }) {
   .target{font-size:12px;color:var(--sub);word-break:break-all;background:var(--hub-surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0 0 20px}
   .target-kind{display:block;font-weight:600;color:var(--ink);margin-bottom:2px}
   .target a{color:var(--acc)}
+  .target-name{display:block;font-size:15px;font-weight:700;color:var(--ink);margin:2px 0 0;word-break:break-word}
+  .target-owner{display:block;font-size:12px;color:var(--sub);margin:0 0 2px}
+  fieldset.field{border:0;padding:0;margin:0 0 14px;min-width:0}
+  fieldset.field legend{font-size:13px;font-weight:600;padding:0;margin-bottom:5px}
+  .radio-list{background:var(--hub-surface);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .field label.radio-row{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;padding:6px 12px;font-size:14px;font-weight:400;border-top:1px solid var(--line);cursor:pointer}
+  .field label.radio-row:first-child{border-top:0}
+  .radio-row input{margin:0;width:18px;height:18px;flex:0 0 auto;accent-color:var(--acc)}
   .field{margin-bottom:14px}
   .field label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
-  select,textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:14px;font-family:inherit;background:#fff}
+  textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:14px;font-family:inherit;background:#fff}
   textarea{resize:vertical;min-height:70px}
   .hint{font-size:12px;color:var(--sub);margin:0 0 16px}
   #report-error{font-size:13px;color:var(--danger);margin:0 0 12px}
@@ -128,7 +161,7 @@ ${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
 <main id="report-root" class="hub-main report-main" data-target="${esc(target)}" data-kind="${info.kind}" data-google-client-id="${esc(googleClientId)}">
   <h1>${TITLES[info.kind]}</h1>
   ${validTarget
-    ? `<p class="target"><span class="target-kind">${TARGET_LABELS[info.kind]}</span>${targetUrlHtml}</p>`
+    ? `<p class="target"><span class="target-kind">${TARGET_LABELS[info.kind]}</span>${targetNameHtml}${targetUrlHtml}</p>`
     : `<p id="report-error" role="alert">通報の対象を読み取れませんでした。記事・本棚トップのページから、もう一度「通報」リンクを開いてください。</p>`}
   ${validTarget ? `
   <section id="login-gate">
@@ -138,13 +171,10 @@ ${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
   </section>
   <form id="report-form" hidden aria-labelledby="report-form-title">
     <h2 id="report-form-title" style="font-size:14px;margin:0 0 10px">通報の内容</h2>
-    <div class="field">
-      <label for="report-category">通報の種類 <span style="color:var(--danger)">必須</span></label>
-      <select id="report-category" required>
-        <option value="">選んでください</option>
-        ${categoryOptions}
-      </select>
-    </div>
+    <fieldset class="field" id="report-category">
+      <legend>通報の種類 <span style="color:var(--danger)">必須</span></legend>
+      <div class="radio-list">${categoryRadios}</div>
+    </fieldset>
     <div class="field">
       <label for="report-reason">詳しい内容（任意）</label>
       <textarea id="report-reason" maxlength="500" placeholder="どこが問題かを書いてください"></textarea>
@@ -153,13 +183,13 @@ ${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
     <p id="report-error" role="alert"></p>
     <div class="actions">
       ${backBefore}
-      <button type="submit" id="report-submit" class="primary">送信</button>
+      <button type="submit" id="report-submit" class="primary">通報を送る</button>
     </div>
   </form>
   <div id="report-done" role="status" aria-live="polite">✓ 通報を受け付けました</div>
   ${backAfter}
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="/report.js?v=2"></script>
+  <script src="/report.js?v=${REPORT_SCRIPT_VERSION}"></script>
   ` : ''}
 </main>
 </body>
@@ -235,7 +265,8 @@ export function renderReportScript(hubApiOrigin) {
     ev.preventDefault();
     var key = getKey();
     if (!key) { setError('ログインが切れています。もう一度ログインしてください。'); return; }
-    var category = ($('report-category') || {}).value || '';
+    var picked = document.querySelector('input[name="report-category"]:checked');
+    var category = picked ? picked.value : '';
     if (!category) { setError('通報の種類を選んでください。'); return; }
     var reason = (($('report-reason') || {}).value || '').trim();
     var btn = $('report-submit');

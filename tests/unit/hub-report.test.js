@@ -85,6 +85,16 @@ describe('POST /community/report (索引の記事の通報)', () => {
         expect(reports()).toHaveLength(0);
     });
 
+    it('利用者の頁の種類 profile_content・impersonation も受ける。対象と種類の組は検査しない (イシュー#862)', async () => {
+        const r1 = await report({ category: 'impersonation' });
+        expect(r1.status).toBe(200);
+        expect(reports()[0]).toMatchObject({ category: 'impersonation' });
+        const r2 = await report({ category: 'profile_content' }, 'hk_cccccc');
+        expect(r2.status).toBe(200);
+        expect(reports().map((r) => r.category)).toEqual(['impersonation', 'profile_content']);
+        expect((await report({ category: 'profile' }, 'hk_dddddd')).status).toBe(400);
+    });
+
     it('未ログインは 401', async () => {
         expect((await call('/community/report', 'POST', { articleUrl: URL_A, category: 'spam' }, null)).status).toBe(401);
     });

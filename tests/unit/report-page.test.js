@@ -47,7 +47,7 @@ describe('renderReportPage', () => {
         expect(html).toContain('https://bookshelf.asayake.org/taro/pub-test01/');
         expect(html).toContain('id="gsi-btn-wrap"');
         expect(html).toMatch(/<form id="report-form" hidden/);
-        expect(html).toContain('/report.js?v=2');
+        expect(html).toContain('/report.js?v=3');
         REPORT_CATEGORIES.forEach(([v]) => expect(html).toContain(`value="${v}"`));
     });
 
@@ -205,5 +205,116 @@ describe('通報の頁: 頭・対象の種類・戻る道 (イシュー#814)', (
         const { html } = await get(ARTICLE);
         const formEnd = html.indexOf('</form>');
         expect(html.indexOf('id="report-done"')).toBeGreaterThan(formEnd);
+    });
+});
+
+// イシュー#862: 通報の種類を対象ごとに出し分ける (radio)・対象の名前の行。bookshelf-cdn の fetch を通して見る。
+describe('通報の頁: 種類の出し分けと対象の名前 (イシュー#862)', () => {
+    const ARTICLE = 'https://bookshelf.asayake.org/taro/6h8aVAy0YP/';
+    const PROFILE = 'https://bookshelf.asayake.org/taro/';
+    // D1 の見本: prepare(sql).bind(...).first() の形だけ。sql の頭で行を返し分ける
+    const makeDB = ({ profile = null, site = null, throws = false } = {}) => ({
+        prepare(sql) {
+            return { bind() { return { async first() {
+                if (throws) throw new Error('d1 down');
+                if (/FROM profiles/.test(sql) && !/FROM sites/.test(sql)) return profile;
+                if (/FROM sites/.test(sql)) return site;
+                return null;
+            } }; } };
+        }
+    });
+    const get = async (target, extra = {}) => {
+        const res = await worker.fetch(new Request(`https://bookshelf.asayake.org/report?target=${encodeURIComponent(target)}`), env(extra), ctx);
+        expect(res.status).toBe(200);
+        return { html: await res.text(), headers: Object.fromEntries(res.headers) };
+    };
+    const radios = (html) => [...html.matchAll(/<label class="radio-row"><input type="radio" name="report-category" value="([^"]*)" required><span>([^<]*)<\/span><\/label>/g)].map((m) => [m[1], m[2]]);
+
+    it('利用者の頁は4つ (モックの文)・記事と形の分からない対象は今までの5つ。select は出さない', async () => {
+        expect(radios((await get(PROFILE)).html)).toEqual([
+            ['profile_content', '不適切なアイコン・自己紹介'], ['spam', '宣伝・詐欺のリンク'],
+            ['impersonation', '他人になりすましている'], ['other', 'その他']
+        ]);
+        const before = [['spam', 'スパム・宣伝'], ['abuse', '誹謗中傷・嫌がらせ'], ['illegal', '違法・犯罪予告'], ['discrimination', '差別・侮辱'], ['other', 'その他']];
+        expect(radios((await get(ARTICLE)).html)).toEqual(before);
+        expect(radios((await get('https://example.com/x')).html)).toEqual(before);
+        expect(REPORT_CATEGORIES).toEqual(before);
+        for (const t of [PROFILE, ARTICLE]) {
+            const { html } = await get(t);
+            expect(html).not.toContain('<select');
+            expect(html).toMatch(/<fieldset class="field" id="report-category">\s*<legend>通報の種類 <span[^>]*>必須<\/span><\/legend>/);
+            expect(html).toContain('<button type="submit" id="report-submit" class="primary">通報を送る</button>');
+            expect(html).toContain('/report.js?v=3');
+            expect(html).not.toContain('/report.js?v=2');
+        }
+    });
+
+    it('/report.js は選ばれた radio を name で読む (select の値は読まない)', () => {
+        const js = renderReportScript('https://hub.asayake.org');
+        expect(js).toContain(`document.querySelector('input[name="report-category"]:checked')`);
+        expect(js).not.toContain(`$('report-category') || {}).value`);
+    });
+
+    it('利用者の頁: 札→太字「{表示名} の本棚」→URL の順。uid は出さない', async () => {
+        const KV = makeKV({ 'uname:taro': { uid: 'u-secret-1', siteId: 's1' } });
+        const { html } = await get(PROFILE, { KV, DB: makeDB({ profile: { display_name: 'ハヘロ' } }) });
+        expect(html).toContain(`<span class="target-kind">通報する対象：利用者のページ（プロフィール）</span><span class="target-name">ハヘロ の本棚</span><a class="target-url" href="${PROFILE}">`);
+        expect(html).not.toContain('u-secret-1');
+    });
+
+    it('利用者の頁: 表示名が無い・隠した人 (行なし) は URL の名前・KV に無い/墓標は名前の行なし', async () => {
+        const KV = makeKV({ 'uname:taro': { uid: 'u1' } });
+        expect((await get(PROFILE, { KV, DB: makeDB({ profile: null }) })).html).toContain('<span class="target-name">taro の本棚</span>');
+        expect((await get(PROFILE, { KV, DB: makeDB({ profile: { display_name: '  ' } }) })).html).toContain('<span class="target-name">taro の本棚</span>');
+        expect((await get(PROFILE, { DB: makeDB({ profile: { display_name: 'X' } }) })).html).not.toContain('class="target-name"');
+        const KVt = makeKV({ 'uname:taro': { tombstone: true } });
+        expect((await get(PROFILE, { KV: KVt, DB: makeDB({ profile: { display_name: 'X' } }) })).html).not.toContain('class="target-name"');
+    });
+
+    it('記事: 太字で題＋小さく「{表示名} の本棚の記事」・索引に無ければ名前の行なし・D1 の例外でも頁は出る', async () => {
+        const { html } = await get(ARTICLE, { DB: makeDB({ site: { title: '冬に読む本', author_name: 'ハヘロ' } }) });
+        expect(html).toContain(`<span class="target-kind">通報する対象：記事</span><span class="target-name">冬に読む本</span><span class="target-owner">ハヘロ の本棚の記事</span><a class="target-url" href="${ARTICLE}">`);
+        expect((await get(ARTICLE, { DB: makeDB({ site: { title: 'T', author_name: null } }) })).html).toContain('<span class="target-owner">taro の本棚の記事</span>');
+        expect((await get(ARTICLE, { DB: makeDB({ site: null }) })).html).not.toContain('class="target-name"');
+        const r = await get(ARTICLE, { DB: makeDB({ throws: true }) });
+        expect(r.html).not.toContain('class="target-name"');
+        expect(r.html).toContain('<h1>この記事を通報</h1>');
+    });
+
+    it('<script> 入りの名前と題はタグにならない (esc を通す・href には使わない)', async () => {
+        const { html } = await get(ARTICLE, { DB: makeDB({ site: { title: '<script>alert(1)</script>', author_name: '<img src=x onerror=1>' } }) });
+        expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+        expect(html).toContain('&lt;img src=x onerror=1&gt; の本棚の記事');
+        expect(html).not.toContain('<script>alert');
+        expect(html).not.toContain('<img src=x');
+        const KV = makeKV({ 'uname:taro': { uid: 'u1' } });
+        const p = (await get(PROFILE, { KV, DB: makeDB({ profile: { display_name: '"><script>x</script>' } }) })).html;
+        expect(p).toContain('&quot;&gt;&lt;script&gt;x&lt;/script&gt; の本棚');
+    });
+
+    it('renderReportPage: targetName が null・形の分からない対象では名前の行なし', () => {
+        expect(renderReportPage({ target: PROFILE, googleClientId: 'c', targetName: null })).not.toContain('class="target-name"');
+        expect(renderReportPage({ target: 'https://example.com/x', googleClientId: 'c', targetName: { owner: 'A', title: 'B' } })).not.toContain('class="target-name"');
+    });
+
+    it('CSP・Cache-Control: no-store・noindex は名前の有無で変わらない', async () => {
+        const KV = makeKV({ 'uname:taro': { uid: 'u1' } });
+        const a = (await get(PROFILE)).headers;
+        const b = (await get(PROFILE, { KV, DB: makeDB({ profile: { display_name: 'ハヘロ' } }) })).headers;
+        expect(b).toEqual(a);
+        expect(b['content-security-policy']).toBe(reportPageCsp('https://hub.asayake.org'));
+        expect(b['cache-control']).toBe('no-store');
+        expect(b['x-robots-tag']).toBe('noindex');
+    });
+
+    it('記事の持ち主の行の字の色 (#596f80) は白い箱 (#fff) の上で濃さの比 4.5:1 以上', () => {
+        const lum = (hex) => {
+            const c = hex.match(/[0-9a-f]{2}/gi).map((h) => parseInt(h, 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        };
+        const html = renderReportPage({ target: ARTICLE, googleClientId: 'c' });
+        const sub = html.match(/--sub:(#[0-9a-f]{6})/i)[1];
+        const ratio = (lum('#ffffff') + 0.05) / (lum(sub) + 0.05);
+        expect(ratio).toBeGreaterThanOrEqual(4.5);
     });
 });

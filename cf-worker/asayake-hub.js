@@ -1703,8 +1703,10 @@ async function handleCommunityInstall(request, env) {
 }
 
 // 通報 (Phase C: モデレーションキュー)。非表示化は hahero の審査で別途行う。
-const REPORT_CATEGORIES = ['spam', 'abuse', 'illegal', 'discrimination', 'dead', 'other'];
-const REPORT_CATEGORY_LABEL = { spam: 'スパム', abuse: '誹謗中傷・嫌がらせ', illegal: '違法・犯罪予告', discrimination: '差別・侮辱', dead: 'リンク切れ', other: 'その他' };
+// profile_content・impersonation は利用者の頁の通報の種類 (イシュー#862)。対象と種類の組は検査しない
+// (古い通報の頁からの送信を落とさないため)。
+const REPORT_CATEGORIES = ['spam', 'abuse', 'illegal', 'discrimination', 'dead', 'profile_content', 'impersonation', 'other'];
+const REPORT_CATEGORY_LABEL = { spam: 'スパム', abuse: '誹謗中傷・嫌がらせ', illegal: '違法・犯罪予告', discrimination: '差別・侮辱', dead: 'リンク切れ', profile_content: '不適切なアイコン・自己紹介', impersonation: 'なりすまし', other: 'その他' };
 const REPORT_DAILY_LIMIT = 20;   // 1 uid あたり 1 日 (UTC) の通報試行の上限 (重複の再送も数える)
 
 // 通報 (ADR-099・全件手動審査): Google ログイン済みなら誰でも。索引の記事 (target=site) は articleUrl か targetId (=sites.id) で指す。

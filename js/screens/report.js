@@ -151,7 +151,7 @@ class _ReportMethods {
     _renderReportReview(data) {
         const list = document.getElementById('report-review-list');
         if (!list) return;
-        const LABEL = { spam: 'スパム', abuse: '誹謗中傷', illegal: '違法', discrimination: '差別', dead: 'リンク切れ', other: 'その他' };
+        const LABEL = { spam: 'スパム', abuse: '誹謗中傷', illegal: '違法', discrimination: '差別', dead: 'リンク切れ', profile_content: '不適切なアイコン・自己紹介', impersonation: 'なりすまし', other: 'その他' };
         list.textContent = '';
         const mk = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; };
         const item = (a, hiddenItem) => {

@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS reports (
   uid         TEXT NOT NULL,
   reason      TEXT NOT NULL DEFAULT '',
   created_at  INTEGER NOT NULL,
-  category    TEXT NOT NULL DEFAULT 'other',   -- spam | abuse | illegal | discrimination | dead | other
+  category    TEXT NOT NULL DEFAULT 'other',   -- spam | abuse | illegal | discrimination | dead | profile_content | impersonation | other
   status      TEXT NOT NULL DEFAULT 'open',    -- open | actioned | dismissed
   handled_at  INTEGER NOT NULL DEFAULT 0,
   weight      INTEGER NOT NULL DEFAULT 1       -- 自動仮非表示 B 用の予約 (ローンチは常に 1)
