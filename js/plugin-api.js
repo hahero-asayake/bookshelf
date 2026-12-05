@@ -350,7 +350,8 @@ class BookshelfPluginAPI {
     async updateNote(asin, partial) {
         if (!this._app.userData.notes) this._app.userData.notes = {};
         const prev = this._app.userData.notes[asin] || {};
-        const merged = { ...prev, ...partial };
+        // 日付の欄 (ratedAt・memoAt) はプラグインから書けない。★・短文メモが変われば本体が付ける (イシュー#853)
+        const merged = window.NoteFields.stamp(asin, prev, { ...prev, ...window.NoteFields.stripDates(partial) });
         this._app.userData.notes[asin] = merged;
         await this._app.saveUserData();
         this._emit('note:updated', { asin, note: merged });

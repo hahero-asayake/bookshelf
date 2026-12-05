@@ -187,7 +187,10 @@ class BookshelfStorage {
                 allNotes[asin] = {
                     memo: b.memo || '',
                     rating: b.rating || 0,
-                    hasDetailMemo: false
+                    hasDetailMemo: false,
+                    // 書き出しに載せた★・短文メモの日付を戻す (イシュー#853)
+                    ...(b.rating && b.ratedAt ? { ratedAt: b.ratedAt } : {}),
+                    ...(b.memo && b.memoAt ? { memoAt: b.memoAt } : {})
                 };
             }
         });

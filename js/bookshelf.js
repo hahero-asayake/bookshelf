@@ -2831,8 +2831,8 @@ class VirtualBookshelf {
     }
 
     // saveNote(asin, memo) — 短文メモは ALL 1段 (2026-06-20: 本棚 override 廃止)。余分な scope 引数は無視。
-    async saveNote(asin, memo) {
-        this.bookshelfManager.setMemo(asin, memo);
+    async saveNote(asin, memo, opt = {}) {
+        this.bookshelfManager.setMemo(asin, memo, opt);
         await this.saveUserData();
         if (this.pluginAPI) this.pluginAPI._emit('note:updated', { asin, note: this.userData.notes?.[asin] || { memo } });
     }
@@ -3699,13 +3699,11 @@ class VirtualBookshelf {
         this.books = this.bookManager.getAllBooks();
 
         // global notes（notes.json 由来、全本の rating/memo/hasDetailMemo の正本）
+        // 欄はすべて通す (知らない欄を落とさない)。相手に日付が無く★・メモが手元と同じなら手元の日付を残す (イシュー#853)
         const notes = {};
+        const localNotes = (this.userData && this.userData.notes) || {};
         Object.entries(state.notes || {}).forEach(([asin, n]) => {
-            notes[asin] = {
-                memo: n.memo || '',
-                rating: n.rating || 0,
-                ...(n.hasDetailMemo ? { hasDetailMemo: true } : {})
-            };
+            notes[asin] = NoteFields.keepLocalDates(localNotes[asin], NoteFields.fromStored(n));
         });
 
         // 本棚配列: bookshelves.json のエントリ全部
@@ -3874,6 +3872,9 @@ class VirtualBookshelf {
                 addedDate: book.addedDate || Date.now(),
                 memo: this.userData.notes?.[book.asin]?.memo || '',
                 rating: this.userData.notes?.[book.asin]?.rating || 0,
+                // ★・短文メモの日付も往復に載せる (イシュー#853)
+                ...(this.userData.notes?.[book.asin]?.ratedAt && { ratedAt: this.userData.notes[book.asin].ratedAt }),
+                ...(this.userData.notes?.[book.asin]?.memoAt && { memoAt: this.userData.notes[book.asin].memoAt }),
                 ...(book.updatedAsin?.trim() && { updatedAsin: book.updatedAsin })
             };
         });
@@ -3998,12 +3999,8 @@ class VirtualBookshelf {
             // notes.json: 全本の rating/memo/hasDetailMemo（all.json には持たせない）
             const notesPayload = {};
             Object.entries(this.userData.notes || {}).forEach(([asin, n]) => {
-                if (!n) return;
-                const e = {};
-                if (n.memo) e.memo = n.memo;
-                if (n.rating) e.rating = n.rating;
-                if (n.hasDetailMemo) e.hasDetailMemo = true;
-                if (Object.keys(e).length > 0) notesPayload[asin] = e;
+                const e = NoteFields.toStored(n); // 空の値を書かず、他の欄はそのまま通す (イシュー#853)
+                if (e) notesPayload[asin] = e;
             });
             entries.push({ op: 'put', path: 'private/notes.json', data: { notes: notesPayload } });
 
@@ -4210,10 +4207,10 @@ class VirtualBookshelf {
             if (!this.userData.notes) this.userData.notes = {};
             changedKeys(nm.notes, nl.notes).forEach((asin) => {
                 const v = (nm.notes || {})[asin];
-                const next = { ...(this.userData.notes[asin] || {}) };
-                // notes.json に書く項目だけを相手の値にする (書かない項目は手元のまま)
-                ['memo', 'rating', 'hasDetailMemo'].forEach((f) => { if (v && v[f] !== undefined) next[f] = v[f]; else delete next[f]; });
-                this.userData.notes[asin] = next;
+                const local = this.userData.notes[asin];
+                if (!v) { delete this.userData.notes[asin]; return; }
+                // 合わせた中身を正にする (欄はすべて通す)。相手に日付が無く★・メモが手元と同じなら手元の日付を残す (イシュー#853)
+                this.userData.notes[asin] = NoteFields.keepLocalDates(local, NoteFields.fromStored(v));
             });
             this._refreshOpenDetailMemo();
         }
@@ -6586,7 +6583,9 @@ class VirtualBookshelf {
                 created = true;
             }
             if (!this.userData.notes[asin]) this.userData.notes[asin] = { memo: '', rating: 0 };
+            const prevNote = { ...this.userData.notes[asin] };
             this.userData.notes[asin].hasDetailMemo = true;
+            NoteFields.stamp(asin, prevNote, this.userData.notes[asin]); // 長文メモの日付は写さない (イシュー#853・ADR)
             this.saveUserData();
             this._applyDetailMemoEverywhere(asin); // イシュー#611: 詳細のボタンを「長文メモを開く」へ
         } catch (e) {
@@ -7893,11 +7892,13 @@ class VirtualBookshelf {
         this._onLibraryChanged();
     }
     
-    saveRating(asin, rating) {
+    saveRating(asin, rating, opt = {}) {
         if (!this.userData.notes[asin]) {
             this.userData.notes[asin] = { memo: '', rating: 0 };
         }
+        const prev = { ...this.userData.notes[asin] };
         this.userData.notes[asin].rating = rating;
+        NoteFields.stamp(asin, prev, this.userData.notes[asin], opt); // ★を付けた時刻 (イシュー#853)
         const saved = this.saveUserData();
         // 評価の更新もプラグインへ note:updated で知らせる (短文メモの保存と同じく、保存できた時だけ)。
         // 失敗の側は付けない＝保存に失敗した時の扱いは今までどおり保存の側に任せる

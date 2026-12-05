@@ -533,10 +533,13 @@ class BookshelfManager {
 
     // ===== 短文メモ・評価の編集 =====
     // setMemo(asin, memo) — ALL.notes に保存 (2026-06-20: 本棚 override 廃止、scope 引数を撤去)
-    setMemo(asin, memo) {
+    setMemo(asin, memo, opt = {}) {
         if (!this.app.userData.notes) this.app.userData.notes = {};
         if (!this.app.userData.notes[asin]) this.app.userData.notes[asin] = {};
+        const prev = { ...this.app.userData.notes[asin] };
         this.app.userData.notes[asin].memo = memo;
+        // 短文メモを書いた時刻 (イシュー#853・付ける所は NoteFields.stamp の1か所)
+        if (window.NoteFields) window.NoteFields.stamp(asin, prev, this.app.userData.notes[asin], opt);
         // memo が空かつ他フィールドも空ならエントリ自体削除
         const n = this.app.userData.notes[asin];
         if (!n.memo && !n.rating && !n.hasDetailMemo && !n.hideMemo && !n.hideDetailMemo) {

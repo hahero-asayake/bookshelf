@@ -858,7 +858,9 @@ class _BookDetailMethods {
             const content = BookshelfStorage.joinFrontmatter(this._bookMemoFrontmatter, editor.value());
             await this.storage.writeBookMemo(ctx.asin, ctx.title, content);
             if (!this.userData.notes[ctx.asin]) this.userData.notes[ctx.asin] = { memo: '', rating: 0 };
+            const prevNote = { ...this.userData.notes[ctx.asin] };
             this.userData.notes[ctx.asin].hasDetailMemo = true;
+            NoteFields.stamp(ctx.asin, prevNote, this.userData.notes[ctx.asin]); // 長文メモの日付は写さない (イシュー#853・ADR)
             await this.saveUserData();
             this._bookMemoInitial = editor.value();
             const closed = this._bookMemoFsClose({ fromHistory });

@@ -241,8 +241,14 @@ class StorageAdapter {
         if (typeof base !== 'string' || typeof local !== 'string' || typeof remote !== 'string') return null;
         let b, l, r;
         try { b = JSON.parse(base); l = JSON.parse(local); r = JSON.parse(remote); } catch (_) { return null; }
-        const m = StorageAdapter._merge3(b, l, r);
-        return m.ok ? JSON.stringify(m.value, null, 2) : null;
+        // notes.json は日付の欄 (ratedAt・memoAt) を外して合わせ、合わせた後に付け直す
+        // (日付だけを理由にぶつけない・古い版が落とした日付を手元から戻す。イシュー#853)
+        const NF = (path === 'private/notes.json' && typeof window !== 'undefined') ? window.NoteFields : null;
+        const m = NF
+            ? StorageAdapter._merge3(NF.withoutDates(b), NF.withoutDates(l), NF.withoutDates(r))
+            : StorageAdapter._merge3(b, l, r);
+        if (!m.ok) return null;
+        return JSON.stringify(NF ? NF.attachMergedDates(m.value, l, r) : m.value, null, 2);
     }
 
     static _merge3(b, l, r) {

@@ -10,6 +10,7 @@ const book = { asin: ASIN, title: 'テストの本', authors: '著者', acquired
 
 beforeAll(async () => {
     globalThis.VirtualBookshelf = class VirtualBookshelf {};
+    await import('../../js/note-fields.js');
     await import('../../js/ui/escape.js');
     await import('../../js/icons.js');
     await import('../../js/ui-feedback.js');
