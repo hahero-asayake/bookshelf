@@ -236,3 +236,49 @@ test('ハブ: 失敗が認証切れの時は、電波が戻っても自動で送
     expect(b.st.puts).toBe(0);
     expect(b.saved()).not.toContain('一段落目（認証切れ）');
 });
+
+// 前の形 (切り替え '0') で保存先とぶつかって止めた後: 次の入力の自動の送信では送らない (相手の文を黙って上書きしない)。
+// 「もう一度保存」は上書きしてよいかを確かめてから送る (やめる＝送らない／上書きして保存＝この端末の文で置き換える)
+const OTHER = '一段落目（別の端末）\n\n二段落目\n\n三段落目';
+async function conflictThenStop(page, b) {
+    await openArticle(page, 'art1');
+    b.otherDeviceSaves((a) => { if (a.id === 'art1') { a.blocks[0].markdown = OTHER; a.updatedAt = '2026-11-02T00:00:00.000Z'; } });
+    await editTextAndSave(page, '一段落目（この端末）\n\n二段落目\n\n三段落目');
+    await expect(status(page)).toContainText(CONFLICT, { timeout: 15000 });
+    expect(b.saved()).toContain('一段落目（別の端末）');
+}
+for (const kind of ['github', 'hub']) {
+    const label = kind === 'github' ? 'GitHub' : 'ハブ';
+    for (const flag of ['artMerge', 'saveQueue']) {
+        test(`${label}: 切り替え ${flag}='0' でぶつかって止めた後は、続けて入力して保存しても別の端末の文を上書きしない`, async ({ page }) => {
+            test.setTimeout(90_000);
+            const b = await boot(page, kind, { flags: { [flag]: '0' } });
+            await conflictThenStop(page, b);
+            await editTextAndSave(page, '一段落目（この端末・続けて入力）\n\n二段落目\n\n三段落目');
+            await page.waitForTimeout(1500);
+            expect(b.saved()).toContain('一段落目（別の端末）');
+            expect(b.saved()).not.toContain('この端末');
+            await expect(status(page)).toContainText(CONFLICT);
+        });
+    }
+
+    test(`${label}: 切り替え artMerge='0' でぶつかって止めた後の「もう一度保存」は確認を出し、やめると送らず、上書きを選ぶとこの端末の文になる`, async ({ page }) => {
+        test.setTimeout(90_000);
+        const b = await boot(page, kind, { flags: { artMerge: '0' } });
+        await conflictThenStop(page, b);
+        const box = page.locator('.cfm-title', { hasText: '別の端末の変更を上書きします' });
+        await page.locator('#art-save-retry').click();
+        await expect(box).toBeVisible({ timeout: 15000 });
+        await page.locator('.cfm-cancel').click();
+        await expect(box).toBeHidden();
+        await page.waitForTimeout(1500);
+        expect(b.saved()).toContain('一段落目（別の端末）');
+        expect(b.saved()).not.toContain('この端末');
+        await page.locator('#art-save-retry').click();
+        await expect(box).toBeVisible({ timeout: 15000 });
+        await page.locator('.cfm-ok').click();
+        await expect.poll(b.saved, { timeout: 15000 }).toContain('一段落目（この端末）');
+        expect(b.saved()).not.toContain('一段落目（別の端末）');
+        await expect(status(page)).not.toHaveClass(/is-error/);
+    });
+}

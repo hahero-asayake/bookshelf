@@ -104,6 +104,9 @@ class PublishArticleStore {
         this._sendAgain = false;
         // true＝保存先とぶつかって止めた＝次の送信の前に保存先を読んで合わせる (イシュー#778)
         this._mergeBeforeSend = false;
+        // 前の形 (合わせが off) で保存先とぶつかって止めた時のエラー。立っている間は送らない＝相手の変更を黙って上書きしない。
+        // 下ろすのは、上書きを選んだ送り直し (retryPersist({overwrite:true}))・送信の成功・読み直しで手元を置き換えた時
+        this._overwriteHold = null;
     }
 
     static slugify(s) {
@@ -244,6 +247,7 @@ class PublishArticleStore {
         }
         this._articles = next;
         this._deliveredSnap = readSnap;
+        this._overwriteHold = null;
         return this._articles;
     }
 
@@ -387,6 +391,12 @@ class PublishArticleStore {
                 this._dirty = false;
                 return;
             }
+            // 前の形でぶつかって止めた後は送らない (アダプタの照合の控えは止めた時の取り直しで最新へ進んでいる＝送ると通ってしまう)
+            if (!mergeOn && this._overwriteHold) {
+                this.lastPersistError = this._overwriteHold;
+                this._dirty = true;
+                throw this._overwriteHold;
+            }
             try {
                 // 列で待つ間に手元が変わっても「送った中身＝届いたと控える中身」になるよう、写しを渡す
                 await this.storage.writeJSON(PUBLISH_ARTICLES_PATH, queueOn ? JSON.parse(snap) : { articles: this._articles });
@@ -396,11 +406,13 @@ class PublishArticleStore {
                     this._mergeBeforeSend = true;
                     if (merges < MERGE_MAX) { await this._readAndMerge(); continue; }
                 }
+                if (!mergeOn && SA && SA.isRemoteConflict(e)) this._overwriteHold = e;
                 this.lastPersistError = e;
                 this._dirty = true;
                 throw e;
             }
             this.lastPersistError = null;
+            this._overwriteHold = null;
             if (!queueOn) { this._dirty = false; return; }
             this._deliveredSnap = snap;
             // 送っている間に手元が変わっていたら、まだ未送信 (畳んだ依頼か、次の送信が送る)
@@ -428,8 +440,14 @@ class PublishArticleStore {
     // 直近の persist が失敗し、メモリ上の変更が同期先へ未反映か
     hasUnsavedChanges() { return this._dirty; }
 
-    // 直近の失敗を、メモリ上の状態 (変更済み) のまま保存し直す
-    async retryPersist() { return this._persist(); }
+    // 前の形でぶつかって止めている＝送ると保存先の別の端末の変更を上書きする (呼び手は確認を出してから overwrite で送る)
+    overwriteHeld() { return !!this._overwriteHold; }
+
+    // 直近の失敗を、メモリ上の状態 (変更済み) のまま保存し直す。overwrite＝止めた印を下ろして送る (上書きを選んだ時だけ)
+    async retryPersist({ overwrite = false } = {}) {
+        if (overwrite) this._overwriteHold = null;
+        return this._persist();
+    }
 
     _uniqueSlug(base, exceptId) {
         const slug = PublishArticleStore.slugify(base);

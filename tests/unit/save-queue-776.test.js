@@ -326,3 +326,65 @@ describe('#776 A4 未送信の変更がある間の読み直しは手元を置�
         expect(store.articles()).toEqual([]);
     });
 });
+
+// 前の形 (合わせが off＝この単体は合わせの関数を読まない) で保存先とぶつかって止めた後は、次の送信を保存先へ出さない。
+// 止めた時の取り直しで照合の控えが最新へ進んでいる＝そのまま送ると他の端末の変更を黙って上書きする。上書きを選んだ時だけ送る
+describe('前の形でぶつかって止めた後の送信', () => {
+    let adapter, store;
+    const puts = (gh) => gh.log.filter((l) => l.startsWith('PUT')).length;
+    beforeEach(() => {
+        try { localStorage.clear(); } catch (_) { /* noop */ }
+        adapter = new GitHubAdapter({ owner: 'o', repo: 'r', token: 't' });
+        store = new PublishArticleStore(adapter);
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    const stopOnConflict = async () => {
+        const gh = fakeGitHub({ [ART]: text(doc('前日')) });
+        await store.load();
+        gh.files.set(ART, text(doc('他の端末')));               // 他の端末が書いた
+        const a = store.articles()[0];
+        await expect(store.update(a.id, { title: 'この端末' })).rejects.toBeInstanceOf(GitHubRemoteChangedError);
+        return gh;
+    };
+
+    for (const sq of ['1', '0']) {
+        it(`止めた印が立ち、次の送信は保存先へ出さず同じエラーを返す (saveQueue='${sq}')`, async () => {
+            localStorage.setItem('bookshelf.flag.saveQueue', sq);
+            const gh = await stopOnConflict();
+            expect(store.overwriteHeld()).toBe(true);
+            const n = puts(gh);
+            await store.update(store.articles()[0].id, { title: 'この端末・続けて' }, { persist: false });
+            await expect(store.retryPersist()).rejects.toBeInstanceOf(GitHubRemoteChangedError);
+            expect(puts(gh)).toBe(n);
+            expect(JSON.parse(gh.files.get(ART))).toEqual(doc('他の端末'));
+            expect(store.hasUnsavedChanges()).toBe(true);
+        });
+
+        it(`上書きを選んだ送り直しだけが送り、成功で印が下りる (saveQueue='${sq}')`, async () => {
+            localStorage.setItem('bookshelf.flag.saveQueue', sq);
+            const gh = await stopOnConflict();
+            await store.retryPersist({ overwrite: true });
+            expect(JSON.parse(gh.files.get(ART)).articles.map((a) => a.title)).toEqual(['この端末']);
+            expect(store.overwriteHeld()).toBe(false);
+            expect(store.hasUnsavedChanges()).toBe(false);
+        });
+    }
+
+    it('読み直しで手元を保存先の中身に置き換えたら印が下りる (前の形の読み直し)', async () => {
+        localStorage.setItem('bookshelf.flag.saveQueue', '0');
+        await stopOnConflict();
+        adapter.forgetRemoteListing();
+        await store.load();
+        expect(store.articles().map((a) => a.title)).toEqual(['他の端末']);
+        expect(store.overwriteHeld()).toBe(false);
+    });
+
+    it('通信の失敗では印は立たない (電波が戻れば今までどおり送れる)', async () => {
+        const gh = fakeGitHub({ [ART]: text(doc('前日')) });
+        await store.load();
+        gh.st.dropNextPutResponse = true;
+        await expect(store.update(store.articles()[0].id, { title: '届いたが応答が消えた' })).rejects.toThrow('Load failed');
+        expect(store.overwriteHeld()).toBe(false);
+    });
+});

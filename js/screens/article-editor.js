@@ -400,7 +400,13 @@ class _ArticleEditorMethods {
             e.stopImmediatePropagation();
             e.preventDefault();
         }, true);
-        on('art-save-retry', 'click', () => this._artFlushSave().then(() => this._artFlushRemoteNow()));
+        on('art-save-retry', 'click', async () => {
+            // 前の形 (切り替え '0') でぶつかって止めている時は、上書きしてよいか確かめてから送る
+            const overwrite = await this._artConfirmOverwrite();
+            if (overwrite === null) return;
+            await this._artFlushSave();
+            await this._artFlushRemoteNow({ overwrite });
+        });
         // イシュー#778: ぶつかった時の知らせ (閉じるまで消えない)
         on('art-merge-close', 'click', () => this._artMergeHideNotice());
         on('art-merge-open-orig', 'click', () => {
@@ -1553,13 +1559,28 @@ class _ArticleEditorMethods {
     // 一覧側の「もう一度保存」: どの記事の persist が失敗したか (編集中の記事とは限らない) を
     // 気にせず、ストアがメモリ上に保持している未反映の変更をそのまま書き直す。
     async _artRetryStorePersist() {
+        const overwrite = await this._artConfirmOverwrite();
+        if (overwrite === null) return;
         try {
-            await this.publishArticleStore.retryPersist();
+            await this.publishArticleStore.retryPersist({ overwrite });
             toast('保存しました。', { type: 'success' });
         } catch (e) {
             toast('保存できませんでした: ' + (e && e.message ? e.message : ''), { type: 'error' });
         }
         this._artRenderList();
+    }
+
+    // 「もう一度保存」の前の確認。前の形 (切り替え '0') で保存先とぶつかって止めている時だけ出す (既定の形は合わせるので出ない)。
+    // 返す値: false＝止めていない (確認なしで送る)／true＝上書きを選んだ／null＝やめた (送らない)
+    async _artConfirmOverwrite() {
+        const store = this.publishArticleStore;
+        if (!store || typeof store.overwriteHeld !== 'function' || !store.overwriteHeld()) return false;
+        const ok = await confirmDialog({
+            title: '別の端末の変更を上書きします',
+            message: '保存先には、別の端末で保存した新しい内容があります。このまま保存すると、この端末の内容で置き換わります。\n\n別の端末の内容を残したい時は、やめてからページを読み込み直してください。',
+            okLabel: '上書きして保存', cancelLabel: 'やめる', danger: true
+        });
+        return ok ? true : null;
     }
 
     // 公開先の公開ベース URL (target=hub なら bookshelfBase(新)優先/publicBase(旧)、github なら Pages URL)。
@@ -4927,14 +4948,14 @@ class _ArticleEditorMethods {
     // { ok:false, error } を返す。公開フロー (_artPublish) 内から呼ぶときに使う (イシュー#150) ——
     // 公開自体が成功した後に付随する下書き反映の失敗は、公開成功 toast と別の「保存できませんでした」
     // エラー toast を独立に出さず、呼び出し元 (_artPublishArticle) の成功表示へ 1 本化して伝える。
-    async _artFlushRemote({ silent = false } = {}) {
+    async _artFlushRemote({ silent = false, overwrite = false } = {}) {
         if (this._artRemoteFlushTimer) { clearTimeout(this._artRemoteFlushTimer); this._artRemoteFlushTimer = null; }
         try {
             // イシュー#599: この送信に含まれる記事と、送り始めた時刻を控える (届いたら、その記事の下書きを片付ける。
             // 今開いている記事だけを消すと、別の記事へ移った後に届いた時、前の記事の下書きが残る)
             const sentAt = Date.now();
             const sentIds = this.publishArticleStore.articles().map((a) => a.id);
-            await this.publishArticleStore.retryPersist();
+            await this.publishArticleStore.retryPersist({ overwrite });
             this._artRemoteRetryable = false;
             this._artRenderStoreNotice(); // 一覧の「保存できていない変更があります」の帯を今の状態で描き直す (自動の送り直しで届いた時も)
             this._artSetSaveStatus(this._artSavedStampOn() ? this._artSavedStampText() : '保存しました');
