@@ -49,6 +49,8 @@ const BASE = {
         after: 'home',
         root: '#dashboard-grid',
         open: async (page) => {
+            // 前の形(編集モード)の面＝切り替えを0にして描き直してから入る
+            await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
             await page.locator('#dashboard-edit-toggle').click();
             await expect(page.locator('#dashboard-grid')).toHaveClass(/is-edit-mode/);
         },

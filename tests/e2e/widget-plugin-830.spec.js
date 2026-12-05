@@ -35,6 +35,8 @@ async function boot(page, { widgets, disabled = [] }) {
 
 test('大きさの選択が出て変えられ、再読込で残る', async ({ page }) => {
     const mock = await boot(page, { widgets: [{ id: ID, span: 4 }, { id: 'counter-total', span: 3 }] });
+    // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+    await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
     await page.locator('#dashboard-edit-toggle').click();
     const card = page.locator('.dashboard-widget', { has: page.locator('.w830-body') });
     const sel = card.locator('.widget-size-select');
@@ -45,12 +47,16 @@ test('大きさの選択が出て変えられ、再読込で残る', async ({ pa
     await expect.poll(() => JSON.parse(mock.store.get('private/main.json')).home.widgets[0].span).toBe(9);
     await page.reload();
     await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain(ID);
+    // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+    await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
     await page.locator('#dashboard-edit-toggle').click();
     await expect(page.locator('.dashboard-widget', { has: page.locator('.w830-body') }).locator('.widget-size-select')).toHaveValue('9');
 });
 
 test('空きの「ここに追加」の一覧に出て、置ける', async ({ page }) => {
     await boot(page, { widgets: [{ id: 'recent-books', span: 9 }, { id: 'today-pick', span: 6 }, { id: 'bookshelf-highlights', span: 12 }] });
+    // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+    await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
     await page.locator('#dashboard-edit-toggle').click();
     const hole = page.locator('.widget-hole').first();
     await expect(hole).toBeVisible();
@@ -65,6 +71,8 @@ test('切る→別のカードを外す・並べ替える→戻すで、元の�
     const widgets = [{ id: 'counter-total', span: 3 }, { id: ID, span: 4 }, { id: 'counter-shelves', span: 3 }, { id: 'recent-books', span: 9 }];
     const mock = await boot(page, { widgets, disabled: [ID] });
     await expect.poll(() => titles(page)).toEqual(['蔵書数', '本棚数', '最近追加した本']);
+    // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+    await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
     await page.locator('#dashboard-edit-toggle').click();
     await page.locator('.dashboard-widget', { hasText: '本棚数' }).locator('.widget-remove-btn').click();
     await expect.poll(() => homeWidgets(mock)).toEqual(['counter-total', ID, 'recent-books']);
@@ -83,6 +91,8 @@ test('切る→別のカードを外す・並べ替える→戻すで、元の�
 test('本体の10個の大きさの選択肢は前と同じ (1280)', async ({ page }) => {
     const all = ['heading', 'counter-total', 'counter-shelves', 'counter-this-month', 'counter-unrated', 'recent-books', 'today-pick', 'bookshelf-highlights', 'reading-stats', 'pinned-memo'];
     await boot(page, { widgets: all.map(id => ({ id, span: 12 })) });
+    // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+    await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
     await page.locator('#dashboard-edit-toggle').click();
     await expect(page.locator('#dashboard .dashboard-widget')).toHaveCount(10);
     const got = await page.locator('#dashboard .dashboard-widget').evaluateAll(cs => cs.map(c =>

@@ -65,6 +65,8 @@ const FACES = [
         id: 'dashboard-edit', label: 'ホームの編集',
         open: async (p) => {
             await p.locator('[data-mobile-nav="home"]').click();
+            // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+            await p.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
             await p.locator('#dashboard-edit-toggle').click();
             await expect(p.locator('#dashboard-edit-done')).toBeVisible();
         },
@@ -408,6 +410,8 @@ test.describe('(e) ホームのウィジェット選択 (390×664・イシュー
             const hub = await setupSaveFailure(page);
             // ホームの編集から、利用者と同じ入口 (「ここにウィジェットを追加」) で開く
             await page.locator('[data-mobile-nav="home"]').click();
+            // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+            await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
             await page.locator('#dashboard-edit-toggle').click();
             await expect(page.locator('#dashboard-edit-done')).toBeVisible();
             await page.locator('#add-widget-card').click();

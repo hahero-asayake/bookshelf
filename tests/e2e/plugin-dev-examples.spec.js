@@ -105,6 +105,8 @@ test.describe('プラグイン開発者向けガイドの見本', () => {
         await test.step('5章 ウィジェット: ホームの「レイアウト編集」から足すと描かれる', async () => {
             await page.keyboard.press('Escape');
             await page.evaluate(() => { location.hash = '#'; });
+            // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+            await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
             await page.locator('#dashboard-edit-toggle').click();
             await page.locator('#add-widget-card').click();
             await page.locator('#widget-picker-overlay .widget-picker-item', { hasText: '未評価の本' }).first().click();

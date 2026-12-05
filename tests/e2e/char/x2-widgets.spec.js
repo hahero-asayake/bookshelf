@@ -23,6 +23,8 @@ async function bootApp(page, userDataJson = fixtureUserData) {
 }
 
 async function enterEditMode(page) {
+    // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+    await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
     await page.click('#dashboard-edit-toggle');
     await expect(page.locator('#dashboard-grid.is-edit-mode')).toBeVisible();
 }

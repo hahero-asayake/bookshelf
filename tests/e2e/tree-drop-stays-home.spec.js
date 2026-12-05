@@ -195,6 +195,8 @@ test.describe('ツリーで本棚を落とした後もホームのまま (イシ
 
     test('9. ホームの部品をつまみから運んでも、「選んで置く」にならない (同じ部品の見張り)', async ({ page }) => {
         await bootApp(page);
+        // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+        await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
         await page.click('#dashboard-edit-toggle');
         const grip = page.locator('#dashboard-grid .dashboard-widget').first().locator('.widget-grip');
         await expect(grip).toBeVisible();

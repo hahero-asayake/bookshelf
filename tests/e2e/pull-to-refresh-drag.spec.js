@@ -170,6 +170,8 @@ test.describe('引っぱって更新: 本のつまみをタッチで下へ運ぶ
         await seed(page);
         await bootAppForTest(page);
         await stubStorageForTest(page);
+        // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+        await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
         await page.locator('#dashboard-edit-toggle').tap();
         const widget = page.locator('#view-main .dashboard-widget').first();
         await expect(widget).toBeVisible();

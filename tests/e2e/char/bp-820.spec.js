@@ -54,6 +54,8 @@ test('820px: 境目を900pxに統一=下部モバイルナビが表示される(
 test('820px: 境目を900pxに統一=設定の大きさセレクトはスマホの2択(半分/全幅)になる', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'char-820', 'この検証は820px専用');
     await bootApp(page);
+    // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+    await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
     await page.click('#dashboard-edit-toggle');
     const select = page.locator('#dashboard-grid .dashboard-widget').first().locator('.widget-size-select');
     const optionLabels = await select.locator('option').allTextContents();
@@ -72,6 +74,8 @@ test('820px(BP-820): dashboardウィジェットの重なりが解消し、カ�
     // サイズ変更の反映で確かめる。
     test.skip(testInfo.project.name !== 'char-820', 'この検証は820px専用');
     await bootApp(page);
+    // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る
+    await page.evaluate(() => { localStorage.setItem('bookshelf.flag.homeLayoutOps', '0'); window.bookshelf.dashboard.render(); });
     await page.click('#dashboard-edit-toggle');
     const cards = page.locator('#dashboard-grid .dashboard-widget');
     const cardCount = await cards.count();

@@ -131,7 +131,7 @@ test.describe('U-4: --line/--line2 文字色流用の再発防止 (実測)', () 
 
     test('widget-grip: ダッシュボード編集モードのグリップが UI部品基準(3.0)を満たす (ライト/ダーク)', async ({ page }) => {
         await bootApp(page);
-        await page.locator('#dashboard-edit-toggle').click();
+        // 新しい形(既定)は編集モードに入らずにつまみが出ている
         const grip = page.locator('.widget-grip').first();
         await expect(grip).toBeVisible();
 
