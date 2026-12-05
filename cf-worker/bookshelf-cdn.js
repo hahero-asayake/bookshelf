@@ -19,7 +19,10 @@
 //
 // 予約語・除外パスは reserved-usernames.js を hub 側 (POST /username) と共有する。
 
-import { serveHeaders, contentType, noindexHeaders } from './serve-headers.js';
+import { serveHeaders, contentType, noindexHeaders, cachedResponse, PAGE_CACHE_CONTROL } from './serve-headers.js';
+
+// robots.txt / sitemap.xml の Cache-Control (入れる時と HIT で付け直す時に共有・イシュー#882)
+const SEO_CACHE_CONTROL = 'public, max-age=3600';
 import { isReservedTopLevel } from './reserved-usernames.js';
 import { suspendedResponse } from './suspended-page.js';
 import { buildRobotsTxt, buildSitemapXml } from './seo.js';
@@ -44,11 +47,11 @@ export default {
             const cache = caches.default;
             const cacheKey = new Request(url.origin + pathname, { method: 'GET' });
             const cachedSeo = await cache.match(cacheKey);
-            if (cachedSeo) return cachedSeo;
+            if (cachedSeo) return cachedResponse(cachedSeo, request.method, SEO_CACHE_CONTROL);
 
             const res = pathname === '/robots.txt'
-                ? new Response(buildRobotsTxt(url.origin), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } })
-                : new Response(await buildSitemapXml(env, url.origin), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+                ? new Response(buildRobotsTxt(url.origin), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': SEO_CACHE_CONTROL } })
+                : new Response(await buildSitemapXml(env, url.origin), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': SEO_CACHE_CONTROL } });
             if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(cacheKey, res.clone()));
             return res;
         }
@@ -126,11 +129,7 @@ export default {
         const cache = caches.default;
         const cacheKey = new Request(url.origin + pathname, { method: 'GET' });
         const cached = await cache.match(cacheKey);
-        if (cached) {
-            return request.method === 'HEAD'
-                ? new Response(null, { status: cached.status, headers: cached.headers })
-                : cached;
-        }
+        if (cached) return cachedResponse(cached, request.method, PAGE_CACHE_CONTROL);
 
         const rec = await env.KV.get(`uname:${username}`, 'json');
         if (!rec) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });

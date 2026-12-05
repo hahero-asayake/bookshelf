@@ -55,7 +55,7 @@
 //   ① Class A 書込暴走 → WRITE_LIMITER で書込系を Bearer キー単位にレート制限 (KV/R2 参照前に弾く)。
 //   ② 公開 Class B 読取テール → /public を Cache API (caches.default) でキャッシュし R2 読取を間引く。
 
-import { serveHeaders, contentType, noindexHeaders } from './serve-headers.js';
+import { serveHeaders, contentType, noindexHeaders, cachedResponse, PAGE_CACHE_CONTROL } from './serve-headers.js';
 import { isValidUsername, isReservedTopLevel } from './reserved-usernames.js';
 import { scheduledBackup } from './backup.js';
 import { handleClientError, pruneClientErrors } from './client-errors.js';
@@ -151,11 +151,7 @@ async function serveSite(request, env, pathname, ctx) {
     // HEAD も GET としてキャッシュ照合 (本文は呼び出し側で捨てる)。クエリ無し URL をキーに正規化
     const cacheKey = new Request(new URL(request.url).origin + pathname, { method: 'GET' });
     const cached = await cache.match(cacheKey);
-    if (cached) {
-        return request.method === 'HEAD'
-            ? new Response(null, { status: cached.status, headers: cached.headers })
-            : cached;
-    }
+    if (cached) return cachedResponse(cached, request.method, PAGE_CACHE_CONTROL);
 
     const rest = decodeURIComponent(pathname.slice('/public/'.length));
     const slash = rest.indexOf('/');

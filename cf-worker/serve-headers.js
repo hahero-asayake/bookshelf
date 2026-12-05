@@ -1,13 +1,16 @@
 // 公開配信の安全ヘッダ (script 無し CSP・nosniff・no-cookie)。
 // hub Worker (旧 /public/<siteId>/) と bookshelf-cdn Worker (新 /<username>/<publicId>/) の
 // 両方が同じ安全根拠 (09 §10.7 の4不変条件) で配信するため、実体をここに集約して共有する。
+// 公開ページ・記事・画像の Cache-Control。エッジ (Cache API) の写しの寿命もこの max-age で決まる。
+export const PAGE_CACHE_CONTROL = 'public, max-age=60';
+
 export function serveHeaders(ct, etag) {
     const h = {
         'Content-Type': ct,
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         'Referrer-Policy': 'no-referrer',
-        'Cache-Control': 'public, max-age=60'
+        'Cache-Control': PAGE_CACHE_CONTROL
     };
     if (etag) h['ETag'] = etag;
     return h;
@@ -27,4 +30,19 @@ export function contentType(path) {
     if (path.endsWith('.png')) return 'image/png';
     if (path.endsWith('.jpg') || path.endsWith('.jpeg')) return 'image/jpeg';
     return 'application/octet-stream';
+}
+
+// Cache API (caches.default.match) の写し (HIT) を返す応答に組み直す (イシュー#882)。
+// zone の Browser Cache TTL (既定4時間=14400) が cache.match の写しの max-age を書き換えるため、
+// そのまま返すとブラウザが最長4時間問い合わせなくなる。入れた時の値 (cacheControl) に付け直す。
+// ETag・Age・CF-Cache-Status 等の他の頭はそのまま残す。HEAD なら本文は null。
+// cf-worker の cache.match( は全部ここを通す (tests/unit/cache-hit-headers-882.test.js の走査が数を突き合わせる)。
+export function cachedResponse(cached, method, cacheControl) {
+    const headers = new Headers(cached.headers);
+    headers.set('Cache-Control', cacheControl);
+    return new Response(method === 'HEAD' ? null : cached.body, {
+        status: cached.status,
+        statusText: cached.statusText,
+        headers
+    });
 }
