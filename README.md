@@ -71,27 +71,7 @@
 
 ## プラグイン開発
 
-`plugins-sample/` にサンプル実装があります。最小スキーマ:
-
-```json
-{
-  "id": "your-plugin-id",
-  "name": "表示名",
-  "version": "0.1.0",
-  "publishable": false,
-  "files": ["index.js"]
-}
-```
-
-```js
-// index.js
-export function activate(api, manifest) {
-    api.addUIButton({ id: 'hello', where: 'library-management', label: 'Hello', onClick: () => alert('hi') });
-    api.on('note:updated', ({ asin, note }) => console.log('memo updated', asin, note));
-}
-```
-
-API 詳細は [js/plugin-api.js](js/plugin-api.js) と [plugins-sample/README.md](plugins-sample/README.md) を参照してください。
+プラグインの作り方・API・イベント・配り方は [docs/plugin-dev.md](docs/plugin-dev.md)（プラグイン開発者向けガイド）にまとめています。標準プラグインのソースは [plugins-sample/](plugins-sample/) にあります。
 
 ## アーキテクチャ（開発者向け）
 

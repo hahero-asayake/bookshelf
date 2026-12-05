@@ -1,23 +1,45 @@
 # プラグイン開発者向けガイド
 
-bookshelf はプラグインで機能を追加できます。コマンドパレット（⌘K）のコマンド、ホーム画面のウィジェット、本詳細パネルのセクション、CSS テーマ、蔵書の絞り込みや書き出しの変換などを、コア本体に手を入れずに足せます。
+bookshelf はプラグインで機能を足せます。⌘K（検索）のコマンド、左ナビのボタン、本の詳細の節、CSS、蔵書の絞り込み、長文メモのテンプレートなどを、アプリ本体に手を入れずに追加できます。
 
-**実行モデル**: プラグインは同期フォルダの `plugins/<id>/` に置いた `index.js` を、起動時にアプリが ES Module として dynamic import し、そのままユーザーのブラウザ内で実行します。サンドボックスはありません。
+このガイドは上から順に読めば、1本作って自分のアプリに入れ、人に配るところまで進めるように並べています。
 
-> **セキュリティ上の注意**: プラグインは外部のコードとしてアプリと同じページ内で実行され、DOM・localStorage・同期データのすべてに触れられます。利用者には「信頼できる配布元のものだけを導入する」よう案内されます。開発者もこの前提でコードを公開してください。
+- [1. 仕組みと注意](#1-仕組みと注意)
+- [2. 最小のプラグインを1本作る](#2-最小のプラグインを1本作る)
+- [3. 入れる・配る・版を上げる](#3-入れる配る版を上げる)
+- [4. 一通りの見本（コマンド・ボタン・CSS・イベント）](#4-一通りの見本コマンドボタンcssイベント)
+- [5. 差し込み口ごとの見本](#5-差し込み口ごとの見本)
+- [6. manifest.json リファレンス](#6-manifestjson-リファレンス)
+- [7. API リファレンス](#7-api-リファレンス)
+- [8. イベント一覧](#8-イベント一覧)
+- [9. 標準プラグインを実例として読む](#9-標準プラグインを実例として読む)
+- [10. デバッグのコツ](#10-デバッグのコツ)
+- [11. より詳しい仕様](#11-より詳しい仕様)
 
-## 最小プラグイン
+## 1. 仕組みと注意
 
-`manifest.json` と `index.js` の 2 ファイルだけで動きます。
+- プラグインは保存先（アプリの設定で選んだハブ・GitHub・この端末のフォルダ）の `plugins/<id>/` に置いた `manifest.json` と `index.js` です。
+- アプリは起動時に `index.js` を ES Module として読み込み、`activate(api, manifest)` を呼びます。
+- 読み込むのは `index.js` の1ファイルだけです。`import './util.js'` のような相対の import は解決できないので、コードは1ファイルにまとめてください。
+- プラグインはアプリと同じページの中で動きます（サンドボックスはありません）。
+
+> **セキュリティ上の注意**: プラグインは DOM・localStorage・保存先のデータのすべてに触れられます。利用者には「信頼できる配布元のものだけを入れる」よう案内されています。公開するコードもこの前提で書いてください。
+
+プラグインからは、`activate` に渡される `api` だけを使ってください。アプリ本体の内部の変数や、本体の画面の要素（クラス名・id）は予告なく変わります。
+
+## 2. 最小のプラグインを1本作る
+
+⌘K に「蔵書の冊数を出す」コマンドを1つ足すプラグインです。2ファイルだけで動きます。
 
 **manifest.json**
 
+<!-- example: my-first-plugin/manifest.json -->
 ```json
 {
     "id": "my-first-plugin",
     "name": "My First Plugin",
     "version": "0.1.0",
-    "description": "はじめてのプラグイン。⌘K に蔵書サマリコマンドを足します。",
+    "description": "はじめてのプラグイン。⌘K に蔵書の冊数を出すコマンドを足します。",
     "icon": "hand",
     "files": ["index.js"],
     "dependencies": []
@@ -26,170 +48,244 @@ bookshelf はプラグインで機能を追加できます。コマンドパレ�
 
 **index.js**
 
+<!-- example: my-first-plugin/index.js -->
 ```js
 // activate(api, manifest) を export する ES Module。
-// api = window.bookshelfAPI.forPlugin(id) が渡される（スコープ付き API）。
+// api はこのプラグイン専用の API（登録した物は無効にした時に自動で外れる）。
 export function activate(api, manifest) {
     api.registerCommand({
         id: 'my-first-summary',
-        title: 'My First: 蔵書サマリを表示',
+        title: 'My First: 蔵書の冊数を出す',
         icon: 'hand',
-        keywords: 'summary サマリ',
+        keywords: 'summary 冊数',
         run: () => {
             alert(`蔵書 ${api.getBooks().length} 冊 / 本棚 ${api.getBookshelves().length} 個`);
         }
     });
 
-    // 任意: deactivate を返すと無効化時に呼ばれる。
-    // scoped API 経由の登録物（コマンド・ボタン・CSS 等）は自動解除されるため、
-    // API 外で作った副作用の後始末だけを書く。
+    // 任意: deactivate を返すと、無効にした時に呼ばれる。
+    // api で登録した物（コマンド・ボタン・CSS・イベント等）は自動で外れるので、
+    // api の外で作った物の後始末だけを書く。
     return { deactivate() {} };
 }
 ```
 
-**設置場所**: 同期フォルダ（アプリの設定で接続した保存先）の `plugins/my-first-plugin/` に 2 ファイルを置きます。
+### 置いて確かめる
+
+1. 保存先の `plugins/my-first-plugin/` に2ファイルを置きます（置き方は [3. 入れる・配る・版を上げる](#3-入れる配る版を上げる)）。
+
+   ```
+   <保存先>/plugins/my-first-plugin/
+   ├── manifest.json
+   ├── index.js
+   └── data/          # 任意: writePluginFile で作られる
+   ```
+
+2. ページを再読み込みします。
+3. ⌘K（スマホは検索）で「My First」と打ち、コマンドを選ぶと冊数が出ます。
+4. 設定 → プラグインの一覧に「My First Plugin」が出ます。スイッチで無効にするとコマンドが消えます。
+
+### 読み込まれ方
+
+- 起動時（保存先の接続の後）に `plugins/` の下を全部読み、無効にされていない物をすべて有効にします（入れた物は最初から有効）。
+- `activate` はプラグインを並べた順に1つずつ呼ばれます。同期関数でも `async` でもかまいません。
+- `export function activate` の代わりに default export でも動きます。
+- `deactivate` は戻り値の `{ deactivate }` でも、`export function deactivate()` でも登録されます。
+
+## 3. 入れる・配る・版を上げる
+
+### 手動で置く（開発中はこちら）
+
+保存先の `plugins/<id>/` に `manifest.json` と `index.js` を直接置き、ページを再読み込みします。編集 → 再読み込みを繰り返して作ります。
+
+- この端末のフォルダ（PC の Chrome / Edge）なら、エクスプローラー等でそのまま置けます。
+- GitHub を保存先にしているなら、そのリポジトリの `<保存先のフォルダ>/plugins/<id>/` に commit します。
+
+### GitHub に置いて URL を案内する（人に配る）
+
+`manifest.json` と `index.js` を GitHub の公開リポジトリに置き、その場所の URL を利用者に案内します。利用者はアプリの **設定 → プラグイン →「新しいプラグインを追加」→「リポジトリURLからインストール」** に URL を貼ります。
+
+受け付ける URL の形:
 
 ```
-<同期フォルダ>/plugins/my-first-plugin/
-├── manifest.json
-├── index.js
-└── data/          # 任意: プラグイン固有データ（writePluginFile で生成される）
+https://github.com/<owner>/<repo>                        # main 枝のルート
+https://github.com/<owner>/<repo>/tree/<枝>              # 指定した枝のルート
+https://github.com/<owner>/<repo>/tree/<枝>/<フォルダ>   # リポジトリの中のフォルダ
 ```
 
-**読み込まれるタイミング**: アプリ起動時（同期先の接続後）に `plugins/` 配下を走査し、`settings.disabledPlugins` に載っていないプラグインをすべて読み込みます（オプトアウト方式）。manifest と index.js の取得は並列、`activate` は列挙順に逐次実行され、起動画面に「プラグインを読み込み中… (n/total)」と進捗が出ます。手動で設置した場合はページを再読み込みすると認識されます。
+- 枝を書かない時は、リポジトリの既定の枝ではなく常に `main` を読みます。`main` 以外に置いた時は `/tree/<枝>` まで書いてもらってください。
+- 流れ: `manifest.json` を取得 → 確認の画面（id・name・version・publishable と警告文）→ `files` のファイルを取得 → 保存先の `plugins/<id>/` へ保存 → その場で有効になる（再読み込みは不要）。
+- 例: 2章のプラグインを `https://github.com/<you>/my-plugins` の `my-first-plugin/` に置いたなら、案内する URL は `https://github.com/<you>/my-plugins/tree/main/my-first-plugin` です。
 
-`activate` は同期関数でも `async` でもかまいません。`export function activate` の代わりに default export でも動きます。`deactivate` は戻り値 `{ deactivate }` か、named export `export function deactivate()` のどちらでも登録されます。
+プラグインを一覧から探して入れる場所（マーケット）は、今のアプリにはありません。配る道は上の2つです。
 
-## manifest.json リファレンス
+### 版を上げた時の届き方
 
-| フィールド | 型 | 必須 | 説明 |
-|---|---|---|---|
-| `id` | string | ✓ | 一意な識別子（kebab-case 推奨）。フォルダ名と一致させる。GitHub URL からのインストールは `id` が無いとエラーになる |
-| `name` | string | | 表示名。プラグイン管理画面とインストール確認ダイアログに出る |
-| `version` | string | | バージョン（semver 推奨）。表示用 |
-| `description` | string | | 説明文。管理画面の一覧に表示され、絞り込み検索の対象になる |
-| `files` | string[] | | インストール時に取得するファイル一覧（既定: `["index.js"]`）。`manifest.json` は常に取得されるので書かなくてよい |
-| `dependencies` | string[] | | 依存する他プラグインの id 配列。すべて有効でないと読み込みがスキップされる（自動取得はしない） |
-| `publishable` | boolean | | 公開エクスポートにデータを反映するか（既定: false）。`data/publish.json` の純データのみが対象で、コードは公開側で実行されない |
-| `icon` | string | | ボタン等に使う [Lucide](https://lucide.dev/icons/) アイコン名（例: `"hand"`, `"target"`）。`addUIButton` で `iconName` を指定しなければこれが使われる |
-| `categories` | string[] | | このプラグインが使う拡張点の種別。管理画面にバッジ表示される（無効時でも分かる）。値: `command` / `widget` / `detail` / `view` / `theme` / `button` / `filter` / `export` / `settings`。未指定でも有効化時の登録内容から自動推定される |
+- 自分で作ったプラグインには、更新を知らせる仕組みがありません。`version` は一覧に出るだけです。
+- 新しい版を使ってもらうには、利用者に同じ URL でもう一度インストールしてもらい、**その後にページを再読み込みしてもらってください**。入れ直した直後は古い版が止まらずに残るため、コマンド等の登録が重なることがあります。再読み込みすると新しい版だけになります。
+- 手動で置いた場合は、ファイルを置き換えて再読み込みします。
 
-manifest.json が JSON として読めない場合、そのプラグインは一覧に載らず読み込まれません。
+## 4. 一通りの見本（コマンド・ボタン・CSS・イベント）
 
-## API リファレンス
+主な差し込み口を1本で使う見本です。⌘K のコマンド、左ナビの下のボタン、CSS、イベントの購読を使います。
 
-`activate(api, manifest)` に渡される `api` は `window.bookshelfAPI.forPlugin(id)` が返すスコープ付き API です。ここで登録したものはプラグイン無効化時に**すべて自動解除**されます。
+**manifest.json**
 
-### 読み取り
+<!-- example: hello-bookshelf/manifest.json -->
+```json
+{
+    "id": "hello-bookshelf",
+    "name": "Hello Bookshelf",
+    "version": "0.3.0",
+    "description": "コマンド・ボタン・CSS・イベントを一通り使う見本。",
+    "icon": "hand",
+    "publishable": false,
+    "categories": ["command", "button", "theme"],
+    "files": ["index.js"],
+    "dependencies": []
+}
+```
 
-| メソッド | 返り値 | 説明 |
-|---|---|---|
-| `getBooks()` | Book[] | 全蔵書のコピー |
-| `getBook(asin)` | Book \| null | ASIN で 1 冊取得 |
-| `getNotes()` | { asin: Note } | 短文メモ・評価（notes）のコピー |
-| `getNote(asin)` | Note \| null | 1 冊分の Note（`rating` / `memo`） |
-| `getBookshelves()` | Bookshelf[] | 全本棚（浅コピー）。`books` は見える本だけ（除外した本を含まない。所属は本体に残り、除外を解除すると戻る） |
-| `getBookshelf(internalId)` | Bookshelf \| null | internalId で取得（slug フォールバックあり）。`books` は `getBookshelves()` と同じく見える本だけ |
-| `getBookshelfBySlug(slug)` | Bookshelf \| null | slug で取得 |
-| `getCurrentBookshelf()` | Bookshelf \| null | 現在表示中の本棚。ホーム・検索時は null |
-| `getAmazonUrl(bookOrAsin, affiliateId?)` | string \| null | Amazon 商品 URL。`affiliateId` 省略時はユーザー設定を自動付与、`null` 明示で無タグ |
-| `getProductImageUrl(bookOrAsin)` | string \| null | 表紙画像 URL |
-| `effectiveAsin(bookOrAsin)` | string \| null | 表示・リンク用の有効 ASIN（`updatedAsin` 優先） |
+**index.js**
 
-`bookOrAsin` は book オブジェクトでも ASIN 文字列でもかまいません（未所蔵の ASIN も渡せます）。
-
-### 書き込み・ナビゲーション
-
-| メソッド | 説明 |
-|---|---|
-| `updateNote(asin, partial)` | Note をマージ保存（Promise）。保存・`note:updated` 発火・再描画まで行う |
-| `openBook(asin)` | 本詳細パネルを開く |
-| `openBookshelf(slug)` | 本棚を開く |
-| `openOverlay({ title?, content?, size?, onRequestClose? })` | プラグインの重なる画面（モーダル）を開く。コアのモーダルと同じ骨・同じ閉じ方（× / 枠外 / Esc）。`content` は Node か文字列、`size` は `'sm'`/`'md'`（既定 `'md'`）。`onRequestClose(reason)` が `false`（または false で解決する Promise）を返すと閉じない（破棄確認の置き場）。`reason` は × と Esc が `'button'`（Esc は × を押すのと同じ扱い）、枠外が `'backdrop'`、返り値の `close()` が `'program'`。返り値は `{ element, close }`（`element` は本文の枠）。同じプラグインで2つ目を開くと前の画面は消える |
-| `refreshUI()` | フィルタ再適用 → 再ソート → 再描画。フィルタ系プラグインのトグル後に呼ぶ |
-
-### 拡張点の登録
-
-| メソッド | 説明 |
-|---|---|
-| `registerCommand({ id, title, icon?, keywords?, run })` | ⌘K パレットにコマンド追加。`run()` はパレットを閉じてから呼ばれる |
-| `removeCommand(id)` | コマンド解除 |
-| `registerWidget({ id, label, icon?, defaultSpan?, allowedSpans?, render })` | ホームのウィジェット追加。`render(host, app, config)`。`defaultSpan` 既定 6、`allowedSpans` 既定 `[3,4,6,8,12]` |
-| `removeWidget(id)` | ウィジェット解除 |
-| `registerDetailSection({ id, render })` | 本詳細パネル末尾にセクション追加。`render(host, book, ctx)`、`ctx = { app, asin, bookshelf }`（`bookshelf` は開いた文脈の本棚、ホーム・検索から開くと null） |
-| `removeDetailSection(id)` | セクション解除 |
-| `addUIButton({ id, label, title?, iconName?, emoji?, onClick })` | サイドバーにアイコンボタン追加。`iconName` 未指定なら manifest の `icon` |
-| `removeUIButton(id)` | ボタン解除 |
-| `setUIButtonActive(id, isActive)` | ON/OFF 型ボタンの点灯状態を設定 |
-| `injectCSS(id, css)` | `<style id="plugin-style-<pluginId>-<id>">` を注入・更新。無効化時に自動除去 |
-| `removeCSS(id)` | 注入 CSS を除去 |
-| `registerBookFilter(fn)` | 蔵書一覧のフィルタ。`fn(books) => books`、フィルタ処理の末尾でチェーン適用 |
-| `registerExportTransform(fn)` | 書き出しデータの変換。`fn(state) => state`、チェーン適用 |
-| `registerActiveFilter({ isActive, reset? })` | 「いま絞り込み中」をコアに申告する属性プロバイダ。0 件時の空状態文言と「絞り込みを解除」導線が正しくなる。`reset()` は状態クリアのみ行い再描画しない・冪等にする契約 |
-| `removeActiveFilter(entry)` | `registerActiveFilter` の返り値を渡して解除 |
-| `registerBookMemoTemplate({ id, label?, build, forNew? })` | 長文メモ（`private/books/<ASIN>__<title>.md`）の本文（雛形・テンプレート）を返す属性プロバイダ。`build(book)` は**同期で本文の文字列を返す**（`book` は写し。Promise・文字列以外・空白だけ・例外は「返さなかった」扱い）。**frontmatter（asin・title・authors・created・updated）はコアが付け、プラグインが書いた frontmatter は捨てる**。使われ方は2つ：①**新しく作る長文メモ**＝`forNew`（省略時 `true`）の物だけを、プラグインの id → テンプレートの id の辞書順に並べ、本文を返した最初の1つをコアの `# 題名` の代わりに入れる（その本の長文メモがまだ無い時だけ・既にある長文メモは書き換えない。全部返さなかった時と、プラグインを無効にした時はコアの雛形 `# 題名`）②**書く途中で選ぶ**＝`forNew` に関わらず、登録した全部がアプリ内エディタの「テンプレート」の一覧（コアの面）に `label` で出る。選ぶと、新しく作って未編集なら本文を入れ替え、それ以外はカーソルの行の末尾の後ろに足す（行を割らない・書いた文は消さない）。新しいメモには入れず一覧からだけ選ばせたい物は `forNew: false`。選ぶ面はコアが持つ＝プラグインは自分のボタンを足さない。テンプレートを管理する画面は `registerSettings` で作る（登録したプラグインが持っていれば、一覧の「テンプレートを管理」と設定→長文メモの「テンプレートを管理」から、コアの全画面の面「← 戻る／長文メモのテンプレート」の中に描かれる。プラグインの有効のトグル・アイコン・版の札は出ない。この時だけ render の第3引数に `ctx = { surface: 'page', setHeader({ title, back }) }` が来るので、編集の画面では `ctx.setHeader({ title: 'テンプレートを直す', back: 一覧へ戻す関数 })`、一覧では `ctx.setHeader(null)` を呼ぶ）。版の印 `api.bookMemoTemplateApi`（`2`＝`forNew` と一覧がある。無ければ #818 のコア＝`forNew` は効かず辞書順の最初の1つだけ）。登録済みの id は `null` |
-| `removeBookMemoTemplate(id)` | テンプレート解除 |
-| `registerArticleLayout({ id, label, description?, icon?, swatch? })` | 記事エディタの「見た目」のレイアウトの一覧に項目を足す。**今は一覧に出るが選べない**（公開側の描画が未対応のため、押せない項目として並ぶ）。組み込みと同じ id・登録済みの id は `null` |
-| `registerArticleColor({ id, label, description?, icon?, swatch? })` | 同じく「見た目」の色の一覧に項目を足す。**今は一覧に出るが選べない**（同上） |
-| `registerSettings(render)` | プラグイン設定画面。`render(host, api)` が設定モーダルの「プラグイン設定」枠に呼ばれる（有効時のみ）。長文メモのテンプレートを登録したプラグインは、コアのテンプレートの管理の面からも `render(host, api, ctx)` で呼ばれる（`ctx.setHeader({ title, back })` で面の頭の題と「← 戻る」の行き先を変える・#819） |
-
-### 設定・ストレージ・イベント
-
-| メソッド | 説明 |
-|---|---|
-| `getConfig()` | このプラグインの永続設定のコピー（`userData.settings.pluginConfig[<id>]`） |
-| `setConfig(partial)` | 設定をマージ保存（Promise）。同期先にも保存される |
-| `writePluginFile(rel, text)` | `plugins/<id>/data/<rel>` へ書き込み（Promise）。同期先未接続だと例外。パスに `..` は不可 |
-| `readPluginFile(rel)` | 同パスから読み込み（Promise\<string \| null>）。**ファイルが無い時だけ `null`**。読めない時（通信・権限）と同期先が未接続の時は例外。ローカルフォルダでも GitHub・ハブでも同じ |
-| `on(event, handler)` | イベント購読。解除関数を返す。無効化時に自動解除 |
-| `off(event, handler)` | 手動解除 |
-
-### 使い方の例
-
-ウィジェット（ホームのカード）:
-
+<!-- example: hello-bookshelf/index.js -->
 ```js
-api.registerWidget({
-    id: 'unrated-count',
-    label: '未評価の本',
-    icon: 'star',
-    defaultSpan: 4,
-    render(host) {
-        const notes = api.getNotes();
-        const n = api.getBooks().filter(b => !notes[b.asin]?.rating).length;
-        host.innerHTML = `<strong>${n}</strong> 冊が未評価です`;
-    }
-});
+// hello-bookshelf — 一通りの差し込み口を使う見本
+//   - registerCommand : ⌘K にコマンドを足す
+//   - addUIButton     : 左ナビの下にアイコンのボタンを足す
+//   - openOverlay     : アプリと同じ閉じ方の画面を開く
+//   - injectCSS       : CSS を足す（無効にすると自動で外れる）
+//   - api.on          : イベントを購読する
+export function activate(api, manifest) {
+    console.log(`[${manifest.id}] v${manifest.version} activated`);
+
+    // 自分で作った要素にだけ CSS を当てる（アプリ本体の要素のクラス名には依らない）
+    api.injectCSS('card', `
+        .hello-card { padding: 8px 0; line-height: 1.8; }
+        .hello-card strong { font-size: 1.4em; }
+    `);
+
+    const showSummary = () => {
+        const card = document.createElement('div');
+        card.className = 'hello-card';
+        card.innerHTML = `蔵書 <strong>${api.getBooks().length}</strong> 冊 / 本棚 <strong>${api.getBookshelves().length}</strong> 個`;
+        api.openOverlay({ title: manifest.name, content: card, size: 'sm' });
+    };
+
+    // 1) ⌘K のコマンド
+    api.registerCommand({
+        id: 'hello-summary',
+        title: 'Hello: 蔵書の数を見る',
+        icon: 'hand',
+        keywords: 'hello サマリ',
+        run: showSummary
+    });
+
+    // 2) 左ナビの下のボタン（title は押す前に出る説明）
+    api.addUIButton({
+        id: 'hello-greet',
+        label: 'Hello',
+        title: '蔵書の数を見る',
+        iconName: 'hand',
+        onClick: showSummary
+    });
+
+    // 3) イベント（返り値の関数でも外せるが、無効にした時は自動で外れる）
+    api.on('note:updated', ({ asin, note }) => {
+        console.log(`[${manifest.id}] note:updated`, asin, note.memo);
+    });
+    api.on('book:added', ({ book, reason }) => {
+        console.log(`[${manifest.id}] book:added`, book.asin, reason || '');
+    });
+
+    return { deactivate() { console.log(`[${manifest.id}] deactivated`); } };
+}
 ```
 
-本詳細セクション（同じ著者の本を並べる）:
+## 5. 差し込み口ごとの見本
 
+この章の見本は `activate` の中身だけです。2章の `index.js` の `activate` の中に貼れば動きます。
+
+### 本の詳細の節と、プラグインの設定
+
+本の詳細の末尾に「同じ著者の他の蔵書」の節を出し、表示の上限を設定の画面で変えられるようにします。
+
+<!-- example: same-author/activate -->
 ```js
+// 著者は「,」「、」で区切った文字列のことがある
+const authorsOf = (book) => String(book.authors || '').split(/[,、]/).map((s) => s.trim()).filter(Boolean);
+
 api.registerDetailSection({
     id: 'same-author',
     render(host, book, ctx) {
-        const others = api.getBooks()
-            .filter(b => b.author === book.author && b.asin !== book.asin);
-        host.textContent = `この著者の他の蔵書: ${others.length} 冊`;
-        // ctx.bookshelf で「どの本棚から開いたか」も分かる（null = ホーム・検索）
+        const mine = authorsOf(book);
+        const others = api.getBooks().filter((b) =>
+            b.asin !== book.asin && authorsOf(b).some((a) => mine.includes(a)));
+        // host を空のままにすると、節の枠ごと出ない
+        if (!others.length) return;
+        const limit = api.getConfig().limit || 5;
+        host.textContent = `この著者の他の蔵書: ${others.length} 冊（${others.slice(0, limit).map((b) => b.title).join(' / ')}）`;
+        // ctx.bookshelf で「どの本棚から開いたか」も分かる（ホーム・検索から開くと null）
+    }
+});
+
+// 設定 → プラグイン → このプラグインの「設定」に出る
+api.registerSettings((host) => {
+    host.innerHTML = `<label>表示する冊数 <input type="number" class="limit" min="1" value="${api.getConfig().limit || 5}"></label>
+        <button type="button" class="btn btn-small btn-primary save">保存</button>`;
+    host.querySelector('.save').addEventListener('click', async () => {
+        await api.setConfig({ limit: Number(host.querySelector('.limit').value) || 5 });
+    });
+});
+```
+
+### データファイルを読んで書き戻す
+
+`plugins/<id>/data/` の下にファイルを置けます。読めなかった時は書き戻さないのが大事です（空から書くと、在るデータを消してしまいます）。
+
+<!-- example: open-count/activate -->
+```js
+async function countUp() {
+    let text;
+    try {
+        text = await api.readPluginFile('counts.json'); // 無い時だけ null
+    } catch (e) {
+        // 読めない（通信・権限・保存先が未接続）。null と同じに扱わない
+        console.warn('counts.json を読めないので今回は書かない', e);
+        return null;
+    }
+    const counts = text ? JSON.parse(text) : {};
+    counts.opened = (counts.opened || 0) + 1;
+    await api.writePluginFile('counts.json', JSON.stringify(counts));
+    return counts.opened;
+}
+
+api.registerCommand({
+    id: 'open-count',
+    title: '押した回数を数える',
+    run: async () => {
+        const n = await countUp();
+        if (n !== null) alert(`${n} 回目です`);
     }
 });
 ```
 
-長文メモのテンプレート（新しく作る長文メモの本文・書く途中で選んで入れる物）:
+### 長文メモのテンプレート
 
+長文メモ（本ごとの Markdown）の本文の雛形を足します。新しく作るメモに最初から入る物と、書く途中で一覧から選んで入れる物の2通りがあります。
+
+<!-- example: memo-template/activate -->
 ```js
-// 既定の1つ（新しいメモに最初から入る）
+// 新しいメモに最初から入る物（frontmatter は書かない＝アプリが付ける）
 api.registerBookMemoTemplate({
     id: 'reading-log',
     label: '読書ログ',
-    // frontmatter は書かない（コアが付ける）
     build(book) {
         return `## ${book.title} を読んだきっかけ\n\n## 感想\n`;
     }
 });
-// 一覧から選んだ時だけ入れる物（新しいメモには入れない）。
-// 古いコア（bookMemoTemplateApi が無い）は forNew を見ず一覧も無いので、既定の1つだけにする
+
+// 一覧から選んだ時だけ入れる物。forNew と一覧は bookMemoTemplateApi が 2 のアプリだけにある
 if (api.bookMemoTemplateApi === 2) {
     api.registerBookMemoTemplate({
         id: 'quote-only',
@@ -200,163 +296,207 @@ if (api.bookMemoTemplateApi === 2) {
 }
 ```
 
-テンプレートを利用者が作って選ぶ実例は標準の `plugins-sample/memo-templates/`（0.4.0）：一覧を `getConfig()/setConfig()`（`{ v: 1, templates: [{ id, name, body }], defaultId }`・保存先の `private/settings.json` に乗って端末どうしで同期）に置き、テンプレートごとに `registerBookMemoTemplate` する（`forNew` は既定の1つだけ `true`）。直したら全部を `removeBookMemoTemplate` して付け直す（一覧は開くたびにコアが取り直す）。管理の画面は `registerSettings`。
+決まり:
 
-データファイルを読んで書き戻す（読めなかった時は書かない）:
+- `build(book)` は**同期で本文の文字列を返します**。Promise・文字列以外・空白だけ・例外は「返さなかった」扱いです。
+- frontmatter（asin・title・authors・created・updated）はアプリが付けます。プラグインが書いた frontmatter は捨てられます。
+- **新しく作る長文メモ**: `forNew`（省略時 `true`）の物を、プラグインの id → テンプレートの id の辞書順に並べ、本文を返した最初の1つを入れます。その本の長文メモがまだ無い時だけです。全部が返さなかった時は、アプリの雛形（`# 題名`）になります。
+- **書く途中で選ぶ**: `forNew` に関わらず、登録した全部がエディタの「テンプレート」の一覧に `label` で出ます。選ぶと、新しく作って未編集なら本文を入れ替え、それ以外はカーソルの行の後ろに足します（書いた文は消しません）。
+- 一覧の面はアプリが持ちます。プラグインは自分でボタンを足しません。
+- `api.bookMemoTemplateApi` が無いアプリでは `forNew` が効かず、辞書順の最初の1つだけが使われ、一覧もありません。
+
+#### テンプレートを管理する画面
+
+テンプレートを登録したプラグインが `registerSettings` を持っていると、テンプレートの一覧の「テンプレートを管理」と、設定 → 長文メモの「テンプレートを管理」から、その画面がアプリの全画面の面の中に描かれます。
+
+- この時だけ `render` の第3引数に `ctx = { surface: 'page', setHeader({ title, back }) }` が来ます。
+- 編集の画面では `ctx.setHeader({ title: 'テンプレートを直す', back: 一覧へ戻す関数 })`、一覧に戻ったら `ctx.setHeader(null)` を呼びます。
+- 一覧を直したら、全部を `removeBookMemoTemplate` してから付け直します（一覧はアプリが開くたびに取り直します）。
+
+利用者が作ったテンプレートを `getConfig()` / `setConfig()` に置いて選ばせる実例は、標準の `memo-templates` です（[9章](#9-標準プラグインを実例として読む)）。
+
+### ホームのウィジェット
+
+`registerWidget` でホームにカードを足せます。今のアプリで効く引数は `id`・`label`・`icon`・`render(host, app, config)` です。カードの大きさは今は選べません。
 
 ```js
-async function addCount() {
-    let text;
-    try {
-        text = await api.readPluginFile('counts.json'); // 無い時だけ null
-    } catch (e) {
-        // 読めない（通信・権限・未接続）。null と同じに扱って空から書き戻すと、在るデータを消してしまう
-        console.warn('counts.json を読めないので今回は書かない', e);
-        return;
-    }
-    const counts = text ? JSON.parse(text) : {};
-    counts.opened = (counts.opened || 0) + 1;
-    await api.writePluginFile('counts.json', JSON.stringify(counts));
-}
+api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star', render(host) {
+    const notes = api.getNotes();
+    host.textContent = `${api.getBooks().filter((b) => !notes[b.asin]?.rating).length} 冊が未評価です`;
+} });
 ```
 
-プラグイン設定の永続化:
+## 6. manifest.json リファレンス
 
-```js
-api.registerSettings((host) => {
-    host.innerHTML = `<input type="number" class="goal" value="${api.getConfig().goal || 50}">
-        <button type="button" class="btn btn-small btn-primary save">保存</button>`;
-    host.querySelector('.save').addEventListener('click', async () => {
-        await api.setConfig({ goal: Number(host.querySelector('.goal').value) });
-        api.refreshUI();
-    });
-});
-```
+| 項目 | 型 | 必須 | 説明 |
+|---|---|---|---|
+| `id` | string | ✓ | 一意な名前（kebab-case 推奨）で、フォルダ名と同じにする。 |
+| `name` | string | | 一覧とインストールの確認の画面に出る表示名。 |
+| `version` | string | | 一覧に出る版（semver 推奨）。 |
+| `description` | string | | 一覧に出る説明で、一覧の絞り込みの対象になる。 |
+| `icon` | string | | [Lucide](https://lucide.dev/icons/) のアイコン名（例 `"hand"`）。 |
+| `files` | string[] | | URL からのインストールで取得するファイル（既定 `["index.js"]`）。 |
+| `dependencies` | string[] | | 依存する他のプラグインの id で、どれかが無効なら読み込まない。 |
+| `publishable` | boolean | | 公開ページに `data/publish.json` の中身を出すか（既定 false）。 |
+| `categories` | string[] | | 一覧に出す差し込み口の種類の札。 |
 
-## イベント一覧
+補足:
 
-`api.on(event, handler)` で購読します。ハンドラ内の例外はコアが捕捉するのでアプリは止まりません。
+- `id`: URL からのインストールは `id` が無いとエラーになります。手動で置いた時はフォルダ名が id として使われるので、食い違うと無効にできなくなります。
+- `icon`: `addUIButton` で `iconName` を書かなければこれが使われます。利用者は一覧でアイコンを差し替えられます。
+- `files`: `manifest.json` は常に取得されるので書かなくてかまいません。読み込まれるのは `index.js` だけです（他のファイルは保存先に写るだけ）。
+- `dependencies`: 依存先を自動では入れません。依存先が先に `activate` される保証もありません。
+- `publishable`: `data/publish.json` に `{ "footerNote": "文字列" }` を置くと、公開ページの各頁の足元にその文が出ます（文字はアプリがエスケープします）。読むのは `footerNote` だけで、公開ページでプラグインのコードは動きません。
+- `categories`: 値は `command` / `widget` / `detail` / `view` / `theme` / `button` / `filter` / `export` / `settings` / `memo`。書かなくても、有効にした時の登録内容から推定されます（`view` だけは推定されません）。
+- `manifest.json` が JSON として読めない時、そのプラグインは一覧に出ず、読み込まれません。
 
-| イベント | payload | 発火タイミング |
+## 7. API リファレンス
+
+`activate(api, manifest)` の `api` はプラグインごとの API です。ここで登録した物は、プラグインを無効にした時に**すべて自動で外れます**。
+
+### 読み取り
+
+| メソッド | 返り値 | 説明 |
 |---|---|---|
-| `book:added` | `{ book, reason? }` | 手動追加（reason なし）/ 除外解除（`reason: 'unexcluded'`） |
-| `book:removed` | `{ asin, reason }` | 削除（`'deleted'`）/ 除外（`'excluded'`・1冊ずつ・一括とも1冊ごとに出る）。除外した本は本棚の `books` からも見えなくなる（所属は残り、解除の `book:added {reason:'unexcluded'}` で戻る。`bookshelf:updated` は出ない） |
-| `book:updated` | `{ book, prev }` | 予約済み。現在は発火しない（評価・メモは `note:updated` を使う） |
-| `books:changed` | `{}` | 同期完了などで蔵書配列が差し替わったとき |
-| `bookshelf:created` | `{ meta }` | 本棚の作成（保存確定後） |
-| `bookshelf:updated` | `{ meta, prev }` | 本棚の編集 |
-| `bookshelf:removed` | `{ internalId, meta }` | 本棚の削除（カスケード削除分も個別に発火） |
-| `note:updated` | `{ asin, note }` | 短文メモ・評価の更新 |
-| `export:before` | `{ state }` | 全データ書き出しで変換を適用する直前 |
-| `export:after` | `{ result }` | 同・適用後 |
-| `sync:completed` | `{}` | 同期先への書き込み成功時 |
-| `ui:books-rendered` | `{ view }` | 本一覧の描画完了（ビュー系プラグイン向け） |
-| `ui:book-detail-rendered` | `{ asin, book, container }` | 本詳細パネルの描画完了（推奨） |
-| `ui:book-modal-opened` | `{ asin }` | 非推奨。`ui:book-detail-rendered` の直後に発火する旧名エイリアス |
+| `getBooks()` | Book[] | 全蔵書の配列の写し（中の Book は書き換えない）。 |
+| `getBook(asin)` | Book \| null | ASIN で1冊を返す（書き換えない）。 |
+| `getNotes()` | { asin: Note } | 短文メモ・評価の辞書の写し。 |
+| `getNote(asin)` | Note \| null | 1冊分の Note（`rating`・`memo`）の写し。 |
+| `getBookshelves()` | Bookshelf[] | 全本棚の写しで、`books` は除外していない本だけ。 |
+| `getBookshelf(internalId)` | Bookshelf \| null | internalId（無ければ slug）で本棚を返す。 |
+| `getBookshelfBySlug(slug)` | Bookshelf \| null | slug で本棚を返す。 |
+| `getCurrentBookshelf()` | Bookshelf \| null | いま開いている本棚で、ホーム・検索では null。 |
+| `getAmazonUrl(bookOrAsin, affiliateId?)` | string \| null | Amazon の商品の URL。 |
+| `getProductImageUrl(bookOrAsin)` | string \| null | 表紙の画像の URL。 |
+| `effectiveAsin(bookOrAsin)` | string \| null | 表示・リンクに使う ASIN（`updatedAsin` を優先）。 |
 
-## 配布とインストール
+- `bookOrAsin` は Book でも ASIN の文字列でもかまいません（持っていない本の ASIN も渡せます）。
+- `getAmazonUrl` は `affiliateId` を省くと利用者の設定のタグを付け、`null` を渡すとタグを付けません。
+- `getBookshelf`・`getBookshelfBySlug` の `books` も、除外していない本だけです。
 
-利用者に使ってもらう経路は 2 つです。
+### 書き込み・画面の移動
 
-### 1. GitHub リポジトリに置いて URL でインストール
+| メソッド | 説明 |
+|---|---|
+| `updateNote(asin, partial)` | Note に重ねて保存する（Promise）。 |
+| `openBook(asin)` | 本の詳細を開く（持っていない本では何もしない）。 |
+| `openBookshelf(slug)` | 本棚を開く。 |
+| `openOverlay({ title?, content?, size?, onRequestClose? })` | アプリと同じ閉じ方の画面を開く。 |
+| `refreshUI()` | 絞り込み・並べ替え・描画をやり直す。 |
 
-`manifest.json` と `index.js` を GitHub の公開リポジトリに置き、その場所の URL を利用者に案内します。利用者はアプリの **設定 → プラグイン → 「新しいプラグインを追加」→ リポジトリURLからインストール** に URL を貼り付けます。
+- `updateNote`: 保存できたら `note:updated` を出して描き直します。保存に失敗すると reject され、イベントは出ません。
+- `openOverlay`: `content` は Node か文字列、`size` は `'sm'` か `'md'`（既定）。返り値は `{ element, close }`（`element` は本文の枠）。同じプラグインで2つ目を開くと前の画面は消えます。
+- `openOverlay` の `onRequestClose(reason)` が `false`（か false になる Promise）を返すと閉じません（破棄の確認に使う）。`reason` は × と Esc が `'button'`、枠外が `'backdrop'`、`close()` が `'program'` です。
+- `refreshUI`: 絞り込みのプラグインで、切り替えた後に呼びます。
 
-受け付ける URL の形式:
+### 差し込み口の登録
 
-```
-https://github.com/owner/repo                        # main ブランチのルート
-https://github.com/owner/repo/tree/branch            # 指定ブランチのルート
-https://github.com/owner/repo/tree/branch/sub/path   # リポジトリ内のサブフォルダ
-```
+| メソッド | 説明 |
+|---|---|
+| `registerCommand({ id, title, icon?, keywords?, run })` | ⌘K にコマンドを足す。 |
+| `removeCommand(id)` | コマンドを外す。 |
+| `addUIButton({ id, label, title?, iconName?, onClick })` | 左ナビの下にアイコンのボタンを足す。 |
+| `removeUIButton(id)` | ボタンを外す。 |
+| `setUIButtonActive(id, isActive)` | ON/OFF のボタンの点灯を切り替える。 |
+| `injectCSS(id, css)` | CSS を足す（同じ id なら置き換える）。 |
+| `removeCSS(id)` | 足した CSS を外す。 |
+| `registerDetailSection({ id, render })` | 本の詳細の末尾に節を足す。 |
+| `removeDetailSection(id)` | 節を外す。 |
+| `registerWidget({ id, label, icon?, render })` | ホームにウィジェットを足す。 |
+| `removeWidget(id)` | ウィジェットを外す。 |
+| `registerBookFilter(fn)` | 蔵書の一覧を絞り込む関数を足す。 |
+| `registerActiveFilter({ isActive, reset? })` | 「いま絞り込み中か」をアプリに伝える。 |
+| `removeActiveFilter(entry)` | `registerActiveFilter` の返り値を渡して外す。 |
+| `registerExportTransform(fn)` | バックアップの書き出しのデータを変える関数を足す。 |
+| `registerBookMemoTemplate({ id, label?, build, forNew? })` | 長文メモのテンプレートを足す。 |
+| `removeBookMemoTemplate(id)` | テンプレートを外す。 |
+| `bookMemoTemplateApi` | テンプレートの版の印（関数でなく数）。 |
+| `registerArticleLayout({ id, label, description?, icon?, swatch? })` | 記事エディタの「見た目」のレイアウトの一覧に項目を足す。 |
+| `registerArticleColor({ id, label, description?, icon?, swatch? })` | 記事エディタの「見た目」の色の一覧に項目を足す。 |
+| `registerSettings(render)` | このプラグインの設定の画面を描く関数を登録する。 |
 
-インストールの流れ: `manifest.json` を取得 → 確認ダイアログ（id / name / version / publishable と警告文を表示）→ `files` のファイルを取得 → 同期フォルダの `plugins/<id>/` へ保存 → 即時有効化（再読み込み不要）。
+- `registerCommand`: `run()` は ⌘K を閉じてから呼ばれます。同じ id のコマンドが（他のプラグインの物でも）在ると登録されず `null` が返ります。`icon` の既定は `puzzle`。
+- `addUIButton`: `id`・`label`・`onClick` が要ります。`label` は画面に出ず、`title` が押す前の説明に出ます。`iconName` を書かなければ manifest の `icon` です。同じ id のボタンが在ると、新しく作らずそれを返します。
+- `injectCSS`: プラグインが自分で作った要素にだけ当ててください。無効にすると自動で外れます。
+- `registerDetailSection`: `render(host, book, ctx)`、`ctx = { app, asin, bookshelf }`（`bookshelf` は開いた本棚・ホーム・検索から開くと null）。`host` を空のままにすると節の枠ごと出ません。同じ id は `null`。
+- `registerWidget`: `render(host, app, config)`。ホームがまだ無い時は `null` を返します。カードの大きさは今は選べません。
+- `registerBookFilter`: `fn(books) => books` を絞り込みの最後に順に当てます。配列以外を返す・例外を投げると、その関数は無視されます。1つずつ外す口は無く、無効にした時にまとめて外れます。
+- `registerActiveFilter`: 絞り込みで0件になった時の文言と「絞り込みを解除」が正しく出ます。`reset()` は状態を戻すだけにし、描き直さず、何度呼ばれても同じ結果にします。
+- `registerExportTransform`: `fn(state) => state` を順に当てます。効くのは設定からのバックアップの書き出しだけで、公開ページには効きません。
+- `registerBookMemoTemplate`: 決まりは [5章の長文メモのテンプレート](#長文メモのテンプレート)。登録済みの id は `null`。
+- `bookMemoTemplateApi`: 今は `2`（`forNew` と一覧がある）。
+- `registerArticleLayout`・`registerArticleColor`: 今は一覧に出ますが選べません（公開ページの側の描画がまだのため、押せない項目として並びます）。組み込みと同じ id・登録済みの id は `null`。
+- `registerSettings`: `render(host, api)` が、設定 → プラグイン → そのプラグインの「設定」の画面で呼ばれます（有効な時だけ）。テンプレートの管理の画面からも呼ばれます（[5章](#テンプレートを管理する画面)）。
 
-このリポジトリの `plugins-sample/` （標準同梱の5機能＋`reading-goal`）も同じ方法でインストールできます。例: `https://github.com/hahero-asayake/bookshelf/tree/main/plugins-sample/author-grouping`
+### 設定・ファイル・イベント
 
-一通りの拡張点（コマンド・ボタン・CSS 注入・イベント購読）を最小コードで使う例:
+| メソッド | 説明 |
+|---|---|
+| `getConfig()` | このプラグインの設定の写しを返す。 |
+| `setConfig(partial)` | 設定に重ねて保存する（Promise）。 |
+| `writePluginFile(rel, text)` | `plugins/<id>/data/<rel>` に書く（Promise）。 |
+| `readPluginFile(rel)` | 同じ場所から読む（Promise\<string \| null>）。 |
+| `on(event, handler)` | イベントを購読し、外す関数を返す。 |
+| `off(event, handler)` | 購読を外す。 |
 
-**manifest.json**
+- `setConfig`: 保存先にも保存され、端末どうしで同期します。
+- `writePluginFile`: 保存先が未接続だと例外です。`rel` に `..` は使えません。
+- `readPluginFile`: **ファイルが無い時だけ `null`** です。読めない時（通信・権限）と保存先が未接続の時は例外になります。保存先の種類に関わらず同じです。
+- `on`: 無効にした時は自動で外れます。
 
-```json
-{
-    "id": "hello-bookshelf",
-    "name": "Hello Bookshelf",
-    "version": "0.2.0",
-    "description": "新プラグインAPIの最小サンプル。registerCommand / addUIButton / injectCSS / イベント購読を一通り使う。",
-    "icon": "hand",
-    "publishable": false,
-    "categories": ["command", "button"],
-    "files": ["index.js"],
-    "dependencies": []
-}
-```
+## 8. イベント一覧
 
-**index.js**
+`api.on(event, handler)` で購読します。ハンドラの中の例外はアプリが受け止めるので、アプリは止まりません。
 
-```js
-// hello-bookshelf — API 入門サンプル
-//
-// 新プラグインAPI (プラットフォーム化版) の最小例。
-//   - registerCommand : ⌘K コマンドパレットに項目を足す
-//   - addUIButton     : ヘッダーにアイコンボタンを足す
-//   - injectCSS       : スコープ付き <style> を注入 (unload で自動除去)
-//   - api.on          : イベント購読
-//
-// activate(api, manifest) を export する ES Module。api = window.bookshelfAPI。
+| イベント | payload | 出る時 |
+|---|---|---|
+| `book:added` | `{ book, reason? }` | 本を手で足した時と、除外を解除した時。 |
+| `book:removed` | `{ asin, reason }` | 本を削除した時（`'deleted'`）と除外した時（`'excluded'`）。 |
+| `book:updated` | `{ book, prev }` | 予約済みで、今は出ない。 |
+| `books:changed` | `{}` | 保存先から読み直す等で、蔵書がまとめて入れ替わった時。 |
+| `bookshelf:created` | `{ meta }` | 本棚を作って保存した時。 |
+| `bookshelf:updated` | `{ meta, prev }` | 本棚を直した時。 |
+| `bookshelf:removed` | `{ internalId, meta }` | 本棚を消した時。 |
+| `note:updated` | `{ asin, note }` | 短文メモを保存した時と、`updateNote` の時。 |
+| `export:before` | `{ state }` | バックアップの書き出しで変換を当てる直前。 |
+| `export:after` | `{ result }` | 同じく変換を当てた後。 |
+| `sync:completed` | `{}` | 保存先への書き込みが成功した時。 |
+| `ui:books-rendered` | `{ view, changed? }` | 本の一覧を描き終えた時。 |
+| `ui:book-detail-rendered` | `{ asin, book, container }` | 本の詳細を描き終えた時。 |
+| `ui:book-modal-opened` | `{ asin }` | 非推奨で、`ui:book-detail-rendered` の直後に出る古い名前。 |
 
-export function activate(api, manifest) {
-    console.log(`[${manifest.id}] v${manifest.version} activated — books:${api.getBooks().length} shelves:${api.getBookshelves().length}`);
+補足:
 
-    // 1) ⌘K パレットにコマンド
-    api.registerCommand({
-        id: 'hello-summary',
-        title: 'Hello: 蔵書サマリを表示',
-        icon: 'hand',
-        keywords: 'hello greet サマリ さまり あいさつ',
-        run: () => {
-            const books = api.getBooks();
-            const shelves = api.getBookshelves();
-            alert(`蔵書 ${books.length} 冊 / 本棚 ${shelves.length} 個\n\n（${manifest.name} プラグインより）`);
-        }
-    });
+- `book:added`: 除外の解除の時は `reason: 'unexcluded'` が付きます。`book` は写しです。
+- `book:removed`: まとめて除外した時も1冊ごとに出ます。除外した本は本棚の `books` からも見えなくなります（所属は残り、解除すると戻ります。`bookshelf:updated` は出ません）。
+- `bookshelf:removed`: 下の本棚もまとめて消えた時は、1つずつ出ます。
+- `note:updated`: 利用者が画面で★（評価）を付けた時は出ません。評価の変化を知りたい時は `getNote` で読み直してください。
+- `ui:books-rendered`: `changed` は描き直した本の数で、付かない時もあります。
 
-    // 2) ヘッダーにアイコンボタン
-    api.addUIButton({
-        id: 'hello-greet',
-        label: 'Hello',
-        title: 'プラグインからの挨拶',
-        iconName: 'hand',
-        onClick: () => alert('👋 Hello from a plugin!')
-    });
+## 9. 標準プラグインを実例として読む
 
-    // 3) ちょっとした見た目変更 (injectCSS のデモ; unload で自動的に剥がれる)
-    api.injectCSS('accent-demo', `
-        .plugin-button-item [data-icon-value="hand"] { transition: transform .15s; }
-        .plugin-button-item:hover [data-icon-value="hand"] { transform: rotate(-15deg); }
-    `);
+アプリに最初から入っている標準プラグインも、このガイドと同じ API だけで書かれています。ソースは [`plugins-sample/`](../plugins-sample/) にあります。
 
-    // 4) イベント購読 (戻り値の off で解除できるが、unregister でも自動解除される)
-    api.on('note:updated', ({ asin, note }) => {
-        console.log(`[${manifest.id}] note:updated`, asin, note);
-    });
-    api.on('book:added', ({ book }) => console.log(`[${manifest.id}] book:added`, book && book.asin));
+| id | 何の実例か |
+|---|---|
+| [`author-grouping`](../plugins-sample/author-grouping/index.js) | `registerDetailSection`（本の詳細の節） |
+| [`dark-theme`](../plugins-sample/dark-theme/index.js) | `injectCSS` と `registerCommand`（CSS とコマンド） |
+| [`highlights-builtin`](../plugins-sample/highlights-builtin/index.js) | `registerDetailSection` で、データの無い本では節を出さない書き方 |
+| [`series-grouping`](../plugins-sample/series-grouping/index.js) | `registerBookFilter` と `registerActiveFilter`（絞り込み） |
+| [`memo-templates`](../plugins-sample/memo-templates/index.js) | `registerBookMemoTemplate` と `registerSettings`（テンプレートと管理の画面） |
 
-    // deactivate を返すと無効化時に呼ばれる (任意)。
-    return { deactivate() { console.log(`[${manifest.id}] deactivated`); } };
-}
-```
+標準プラグインの更新は、アプリが配布中の物と保存先の物の中身を比べて「更新あり」を出します（自分で作ったプラグインには、この知らせはありません）。
 
-### 2. 同期フォルダへ手動設置
+## 10. デバッグのコツ
 
-同期フォルダの `plugins/<id>/` に `manifest.json` と `index.js` を直接置き、ページを再読み込みします。開発中はこちらが手軽です（編集 → リロードの繰り返し）。
+- **ブラウザの DevTools のコンソールが基本です**。読み込みの成否は `[pluginLoader] <id> v<version> 読み込み完了` / `読み込み失敗:` のログで分かります。イベントのハンドラ・ウィジェット・節の `render` の中の例外も、アプリが受け止めて `console.error` に出します。
+- **読み込みに失敗した時**: そのプラグインは飛ばされ、他のプラグインとアプリは動き続けます。理由は設定 → プラグインの、そのプラグインのカードに「読み込み失敗」として出ます。依存先が無い時は「依存プラグイン不足: <id>」です。
+- **`activate` が見つからない**: `index.js` に `activate` の named export も default export も無いと、警告が出て何も登録されません。ES Module として書けているか（`export function activate` があるか）を見てください。
+- **有効・無効**: 設定 → プラグインのスイッチで切り替えます。無効にすると登録した物（コマンド・ボタン・CSS・イベント等）がまとめて外れます。「無効 → 有効」で登録と解除が対で動くかも確かめてください。
+- **コンソールで試す**: `window.bookshelfAPI.getBooks().length` のように、読み取りの API をその場で試せます。
+- **`writePluginFile` が失敗する**: 保存先が未接続だと例外になります。先に設定で保存先（ハブ / GitHub / この端末のフォルダ）を選んでください。
+- **後始末**: `injectCSS` で足した CSS は無効にした時に自動で外れます。`<style>` を自分で `document.head` に足した時や、MutationObserver・タイマーを使った時は、`deactivate` で自分で外してください。
 
-## デバッグのコツ
+## 11. より詳しい仕様
 
-- **DevTools のコンソールが基本**。読み込みの成否は `[pluginLoader] <id> v<version> 読み込み完了` / `読み込み失敗:` のログで分かります。イベントハンドラ・ウィジェット・セクションの `render` 内の例外もコアが捕捉して `console.error` に出します（アプリ本体は落ちません）。
-- **読み込み失敗時の挙動**: 失敗したプラグインはスキップされ、他のプラグインとアプリ本体は動き続けます。失敗理由は設定 → プラグインの該当カードに「読み込み失敗」として表示されるほか、コンソールから `window.bookshelf.pluginLoader.failedToLoad` でも確認できます（`id → エラーメッセージ` の Map）。依存不足の場合は「依存プラグイン不足: <id>」になります。
-- **`activate` が見つからない**: `index.js` に `activate` の named export も default export も無い場合は警告が出て何も登録されません。ES Module として書けているか（`export function activate` があるか）を確認してください。
-- **disabledPlugins**: 有効・無効は `settings.disabledPlugins`（載っている id だけ無効）で管理されます。設定 → プラグインのトグルで切り替えると、無効化時に登録物（コマンド・ボタン・CSS・イベント等）が一括解除されます。動作検証では「無効化 → 有効化」で登録・解除が対で動くかも確認してください。
-- **コンソールからの動作確認**: `window.bookshelfAPI` がグローバルにあるので、`window.bookshelfAPI.getBooks().length` のように読み取り API をその場で試せます。
-- **`writePluginFile` が失敗する**: 同期先が未接続だと例外になります。先に設定で保存先（ローカルフォルダ / GitHub / ハブ）を接続してください。
-- **CSS の後始末**: `injectCSS` を使っていれば無効化時に自動で剥がれます。`<style>` を自前で `document.head` に足した場合や MutationObserver を使った場合は、`deactivate` で自分で除去・`disconnect()` してください。
+このガイドは、プラグインを作るための入口です。差し込み口の設計の考え方などの詳しい仕様は、アプリの設計書が公開されたら、ここから案内します。
