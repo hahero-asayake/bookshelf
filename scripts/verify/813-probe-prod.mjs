@@ -5,8 +5,9 @@
 // 413 そのものは本番で出さない（上限 100MB を超える本文が要る）。
 // 出すのは 時刻・段・状態コード・ms・usedBytes の数値だけ（鍵・中身は出さない）。
 // 使い方: node scripts/verify/813-probe-prod.mjs <結果の json の置き場>
-import { readFileSync, writeFileSync } from 'node:fs';
-const h = JSON.parse(readFileSync('/home/kuroko/.local/share/kuroko/bookshelf-canary.json', 'utf8'));
+import { writeFileSync } from 'node:fs';
+import { readCanary } from './_env.mjs';
+const h = readCanary();
 const API = h.apiBase, AUTH = { Authorization: `Bearer ${h.hubKey}` };
 const OUT = process.argv[2] || '/tmp/813-probe-prod.json';
 const DIR = '_probe813';

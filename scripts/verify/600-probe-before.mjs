@@ -1,9 +1,10 @@
 // #600 step1: POST /data/batch の遅さの切り分け (修正前の本番 hub)。kurokotest の鍵を使い、
 // data/<uid>/_probe600/ の下だけを読み書きする (既存ファイルには触れない・②申し送り5)。
 // 出すのは 時刻・段・件数・状態コード・ms・usedBytes の数値だけ (鍵・中身は出さない)。
-// 使い方: node wr600-step1-probe.mjs  (結果は同じ場所の wr600-step1-result.json にも逐次書く)
-import { readFileSync, writeFileSync } from 'node:fs';
-const h = JSON.parse(readFileSync('/home/kuroko/.local/share/kuroko/bookshelf-canary.json', 'utf8'));
+// 使い方: BOOKSHELF_CANARY_FILE=<見張りの設定> node scripts/verify/600-probe-before.mjs  (結果は同じ場所の wr600-step1-result.json にも逐次書く)
+import { writeFileSync } from 'node:fs';
+import { readCanary } from './_env.mjs';
+const h = readCanary();
 const API = h.apiBase, AUTH = { Authorization: `Bearer ${h.hubKey}` };
 const OUT = new URL('./wr600-step1-result.json', import.meta.url);
 const DIR = '_probe600';

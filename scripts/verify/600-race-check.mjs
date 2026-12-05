@@ -1,9 +1,10 @@
 // #600 step3 (やり直し): 新しい版で、同じ ifMatch の同時2件を「両方とも今の中身と違う中身」で3回 (毎回直前に中身と ETag を読み直す)。
 // 1回でも 200+200 なら 92039c90 へ戻して止める。そのあと _probe600/ を全部消し、usedBytes が 26270 に戻るかを最大2分見る。
 // 出すのは 状態コード・件数・usedBytes だけ (ETag の値・中身・鍵は出さない)。
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
+import { readCanary, NODE_BIN, wranglerJs, cfToken } from './_env.mjs';
 import { spawnSync } from 'node:child_process';
-const h = JSON.parse(readFileSync('/home/kuroko/.local/share/kuroko/bookshelf-canary.json', 'utf8'));
+const h = readCanary();
 const API = h.apiBase, AUTH = { Authorization: `Bearer ${h.hubKey}` };
 const P = '_probe600/p19.json', BASE = 26270;
 const out = [];
@@ -27,10 +28,9 @@ async function post(entries) {
   } catch (e) { return { status: `ERR ${e.name}`, ms: Date.now() - t0 }; }
 }
 function rollbackPrev(reason) {
-  const NODE_BIN = '/home/sei/.nvm/versions/node/v24.18.0/bin';
-  const token = readFileSync('/home/kuroko/.local/share/kuroko/cloudflare-token', 'utf8').trim();
+  const token = cfToken();
   const env = { ...process.env, PATH: `${NODE_BIN}:${process.env.PATH}`, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: '7b1c63e99dcd20999d3d0d5de0183873', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' };
-  const r = spawnSync(`${NODE_BIN}/node`, ['/home/sei/.nvm/versions/node/v24.18.0/lib/node_modules/wrangler/bin/wrangler.js', 'rollback', '92039c90-0e42-42f0-9e2c-5377ed653b74', '-c', 'cf-worker/wrangler.hub.toml', '-m', reason, '--yes'], { cwd: '/home/kuroko/worktrees/bookshelf/issue-600', env, encoding: 'utf8', timeout: 120000 });
+  const r = spawnSync(`${NODE_BIN}/node`, [wranglerJs(), 'rollback', '92039c90-0e42-42f0-9e2c-5377ed653b74', '-c', 'cf-worker/wrangler.hub.toml', '-m', reason, '--yes'], { cwd: new URL('../../', import.meta.url).pathname, env, encoding: 'utf8', timeout: 120000 });
   log(`ROLLBACK to 92039c90 exit=${r.status}`);
 }
 

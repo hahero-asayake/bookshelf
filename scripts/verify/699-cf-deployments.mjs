@@ -1,18 +1,17 @@
 // イシュー#699: bookshelf-cdn の deploy の履歴を読むだけ (wrangler deployments list)。戻し先 (今動いている版) を控えるのに使う。
 // 一覧は古い順で、末尾が今動いている版 (プロジェクトノート detail 2026-09-28)。出力は日時・種類・版 ID だけ
-// (Author のメールアドレスは出さない)。トークンは実行時にファイルから読み、出力・記録しない。
+// (Author のメールアドレスは出さない)。トークンは実行時に環境変数 CLOUDFLARE_API_TOKEN から読み、出力・記録しない。
 // 使い方: node scripts/verify/699-cf-deployments.mjs [件数 (既定 3)]
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { NODE_BIN, wranglerJs, cfToken } from './_env.mjs';
 
 const N = Number(process.argv[2] || 3);
-const NODE_BIN = '/home/sei/.nvm/versions/node/v24.18.0/bin';
-const WRANGLER = '/home/sei/.nvm/versions/node/v24.18.0/lib/node_modules/wrangler/bin/wrangler.js';
+const WRANGLER = wranglerJs();
 const r = spawnSync(`${NODE_BIN}/node`, [WRANGLER, 'deployments', 'list', '-c', 'wrangler.bookshelf.toml'], {
     cwd: new URL('../../cf-worker/', import.meta.url).pathname, encoding: 'utf8',
     env: {
         ...process.env, PATH: `${NODE_BIN}:${process.env.PATH}`, WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1',
-        CLOUDFLARE_API_TOKEN: readFileSync('/home/kuroko/.local/share/kuroko/cloudflare-token', 'utf8').trim(),
+        CLOUDFLARE_API_TOKEN: cfToken(),
         CLOUDFLARE_ACCOUNT_ID: '7b1c63e99dcd20999d3d0d5de0183873'
     }
 });

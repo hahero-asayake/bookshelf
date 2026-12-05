@@ -2,8 +2,9 @@
 // 出すのは 時刻・段・件数・状態コード・ms・usedBytes の数値だけ (鍵・中身は出さない)。
 // 段: R=書き直し(ifMatch・同じ内容) 1/5/7/20件×3 / C1=ifNoneMatch 同士の同時2件×3 / C2=同じ ifMatch 同士の同時2件×3 /
 //     X=_probe600 を全部消す / U=usedBytes が 26270 に戻るか (最大2分読み直す)。5xx か 両方200 が出たら FAIL を出して止める。
-import { readFileSync, writeFileSync } from 'node:fs';
-const h = JSON.parse(readFileSync('/home/kuroko/.local/share/kuroko/bookshelf-canary.json', 'utf8'));
+import { writeFileSync } from 'node:fs';
+import { readCanary } from './_env.mjs';
+const h = readCanary();
 const API = h.apiBase, AUTH = { Authorization: `Bearer ${h.hubKey}` };
 const OUT = new URL('./wr600-step3-result.json', import.meta.url);
 const DIR = '_probe600', BASE_USAGE = 26270;

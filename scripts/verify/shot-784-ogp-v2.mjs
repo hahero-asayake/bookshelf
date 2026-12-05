@@ -1,6 +1,6 @@
 // イシュー#784 step2: OGP の絵 版2 (題 68px・タグ 25px で必ず1行) を chromium と webkit の実フォントで描き、
 // 見本ごとにタグの右端・使った字の大きさ・落ちたタグの数・PNG の大きさを表にする。本物の PublishOgpImage.render を呼ぶ。
-// 実行: /home/sei/.nvm/versions/node/v24.18.0/bin/node scripts/verify/shot-784-ogp-v2.mjs [出力先]
+// 実行: node scripts/verify/shot-784-ogp-v2.mjs [出力先]
 import { chromium, webkit } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

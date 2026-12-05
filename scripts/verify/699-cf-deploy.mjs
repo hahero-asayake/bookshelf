@@ -3,18 +3,17 @@
 //   - 今動いている版 (wrangler deployments list の末尾) が、引数で渡した版 (戻し先として控えた版) と同じ
 //   - 作業ツリーに commit していない変更が無い
 //   - HEAD が origin/main と同じ (push した物を deploy する)
-// トークンは実行時にファイルから読み、出力・記録しない。wrangler の出力は版 ID・大きさ・エラーの行だけ出す。
+// トークンは実行時に環境変数 CLOUDFLARE_API_TOKEN から読み、出力・記録しない。wrangler の出力は版 ID・大きさ・エラーの行だけ出す。
 // 使い方: node scripts/verify/699-cf-deploy.mjs <今動いているはずの版 ID>
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { NODE_BIN, wranglerJs, cfToken } from './_env.mjs';
 
 const EXPECTED = process.argv[2];
-const NODE_BIN = '/home/sei/.nvm/versions/node/v24.18.0/bin';
-const WRANGLER = '/home/sei/.nvm/versions/node/v24.18.0/lib/node_modules/wrangler/bin/wrangler.js';
+const WRANGLER = wranglerJs();
 const CF_DIR = new URL('../../cf-worker/', import.meta.url).pathname;
 const env = {
     ...process.env, PATH: `${NODE_BIN}:${process.env.PATH}`, WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1',
-    CLOUDFLARE_API_TOKEN: readFileSync('/home/kuroko/.local/share/kuroko/cloudflare-token', 'utf8').trim(),
+    CLOUDFLARE_API_TOKEN: cfToken(),
     CLOUDFLARE_ACCOUNT_ID: '7b1c63e99dcd20999d3d0d5de0183873'
 };
 const wr = (args) => spawnSync(`${NODE_BIN}/node`, [WRANGLER, ...args], { cwd: CF_DIR, env, encoding: 'utf8' });

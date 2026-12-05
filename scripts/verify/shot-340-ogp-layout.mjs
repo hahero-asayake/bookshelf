@@ -1,7 +1,7 @@
 // イシュー#340 (OGP画像 layout() のテンプレ3型対応) 決裁用: 現状の og.png を3テンプレ分生成する。
 // 現行の PublishOgpImage.layout() は theme.layout を見ていない (js/publish-ogp-image.js:6-7 のコメント・:25-71) ので、
 // 3枚とも同じ絵になるはず＝それ自体の確認が目的。
-// 実行: /home/sei/.nvm/versions/node/v24.18.0/bin/node scripts/verify/shot-340-ogp-layout.mjs
+// 実行: node scripts/verify/shot-340-ogp-layout.mjs
 import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

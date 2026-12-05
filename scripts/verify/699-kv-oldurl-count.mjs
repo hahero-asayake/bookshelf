@@ -2,9 +2,11 @@
 // 読み取りだけで数える。出力は件数だけ (uid・メール・siteId は出さない)。
 // - KV の site:<siteId> → uid → uid:<uid> の username の有無を見る
 // - username の無い siteId は、旧URLのトップへ HEAD を打って公開ページ (200) があるかを見る
-// Cloudflare のトークンは補助スクリプト (kuroko 側の wr210-lib.mjs) が実行時にファイルから読む。値は出力しない。
-// 使い方: node scripts/verify/699-kv-oldurl-count.mjs
-import { wr, KV } from '/home/kuroko/kuroko/discord/core/tmp/wr210-lib.mjs';
+// wrangler を呼ぶ補助モジュール (wr と KV を export する物・このリポジトリの外) の置き場を環境変数 BOOKSHELF_WR_LIB で渡す。
+// Cloudflare のトークンはその補助モジュールが扱う。値は出力しない。
+// 使い方: BOOKSHELF_WR_LIB=<補助モジュール> node scripts/verify/699-kv-oldurl-count.mjs
+import { importFromEnv } from './_env.mjs';
+const { wr, KV } = await importFromEnv('BOOKSHELF_WR_LIB', 'wr と KV を export する補助モジュールの置き場');
 
 function list(prefix) {
     const r = wr(['kv', 'key', 'list', '--namespace-id', KV, '--prefix', prefix, '--remote']);

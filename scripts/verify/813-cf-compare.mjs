@@ -4,17 +4,17 @@
 //   ローカルの `wrangler deploy -c <toml> --dry-run --outdir <tmp>` の出力を sha256 で比べる。deploy はしない。
 // 比べる相手は2つ: (a) origin/main の cf-worker (今回の直しの前) と (b) HEAD の cf-worker (今回出すもの)。
 // 本番 = (a) なら、今回の deploy で一緒に出るのは (a)→(b) の差 (=この直し) だけ。
-// トークンは実行時にファイルから読み、出力・記録しない。出力は sha256・バイト数・差分の行だけ。
+// トークンは実行時に環境変数 CLOUDFLARE_API_TOKEN から読み、出力・記録しない。出力は sha256・バイト数・差分の行だけ。
 // 使い方: node scripts/verify/699-cf-compare.mjs <base の ref (既定 origin/main)> <出力フォルダ>
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { NODE_BIN, wranglerJs, cfToken } from './_env.mjs';
 
 const BASE_REF = process.argv[2] || 'origin/main';
 const OUT = process.argv[3] || '/tmp/813-cf';
-const NODE_BIN = '/home/sei/.nvm/versions/node/v24.18.0/bin';
-const WRANGLER = '/home/sei/.nvm/versions/node/v24.18.0/lib/node_modules/wrangler/bin/wrangler.js';
+const WRANGLER = wranglerJs();
 const ACCOUNT = '7b1c63e99dcd20999d3d0d5de0183873';
 const SCRIPT = 'asayake-hub';
 const REPO = process.cwd();
@@ -22,7 +22,7 @@ const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 mkdirSync(OUT, { recursive: true });
 
 // 本番の中身 (読むだけ)
-const token = readFileSync('/home/kuroko/.local/share/kuroko/cloudflare-token', 'utf8').trim();
+const token = cfToken();
 const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/${SCRIPT}/content/v2`, {
     headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000)
 });

@@ -6,11 +6,12 @@
 //   N7  = 直した形: 変更1 (p00・ifMatch) ＋ 版の印 (照合なし) → R2 の put 2回
 //   O27 = 直す前の形 27件: 変更2 (p00・p01) ＋ 同じ中身の書き直し25 → R2 の put 27回
 //   N27 = 直した形: 変更2 ＋ 版の印 → R2 の put 3回
-// 使い方: node scripts/verify/612-probe-prod.mjs  (結果は /home/kuroko/worktrees/bookshelf/_artifacts/612-probe-prod.json)
-import { readFileSync, writeFileSync } from 'node:fs';
-const h = JSON.parse(readFileSync('/home/kuroko/.local/share/kuroko/bookshelf-canary.json', 'utf8'));
+// 使い方: node scripts/verify/612-probe-prod.mjs <結果の json の置き場>  (引数が無ければ環境変数 BOOKSHELF_VERIFY_OUT)
+import { writeFileSync } from 'node:fs';
+import { readCanary, outPath } from './_env.mjs';
+const h = readCanary();
 const API = h.apiBase, AUTH = { Authorization: `Bearer ${h.hubKey}` };
-const OUT = '/home/kuroko/worktrees/bookshelf/_artifacts/612-probe-prod.json';
+const OUT = outPath(process.argv[2]);
 const DIR = '_probe612';
 const results = [];
 const now = () => new Date().toISOString().slice(11, 23);
