@@ -61,8 +61,8 @@ GitHub の設定は持ち主のアカウントの `gh` (scope repo) で入れら
 | ④ | D1 の適用済みの記録を揃える: 本番の D1 の表 `d1_migrations` に、既に当てた migrations のファイル名が在るかを見て、無い物を入れる (無いと workflow の `migrations apply` が当て直そうとする) | 運用者・リリースの日に②の承認の後 (本番の D1 への書き込み) |
 | ⑤ | 有効にする変更の PR: `hub-deploy.yml` の引き金は手動のまま (§2)・`pages.yml` の push の引き金を外す (アプリは hub-deploy の後ろで流す)・変数 `HUB_DEPLOY=on` | PR は運用者。変数は持ち主の `gh variable set HUB_DEPLOY --body on` |
 | ⑥ | workflow で1回出して、compare が全部一致する事を見る | 運用者 (`gh workflow run hub-deploy.yml` と run の注記) |
-| ⑦ | 運用者の手元の鍵を読むだけに替える (Workers Scripts: Read・D1: Read) | **ハヘロ・Cloudflare の画面** (新しく作り、古い書ける鍵は無効にする) |
-| ⑧ | 読むだけの鍵で `compare.mjs` と `deployments list` が通る事、`deploy` と `rollback` が拒否される事を試す | 運用者 |
+| ⑦ | 運用者の手元の鍵を読むだけに替える (Workers Scripts・D1・Workers R2 Storage・Workers KV Storage の Read の4つ。Edit と Workers Observability は選ばない＝5xx はこの鍵で数えない・HUB-SETUP の G-9) | **ハヘロ・Cloudflare の画面** (新しく作り、古い書ける鍵は無効にする) |
+| ⑧ | 読むだけの鍵で `compare.mjs` と `deployments list` が通る事、復元の練習の台本 (リポジトリ外) の R2・KV・D1 の読みが通る事、`deploy` と `rollback` が拒否される事を試す | 運用者 |
 
 ## 4. 戻すだけの権限の扱い
 
