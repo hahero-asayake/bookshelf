@@ -5747,13 +5747,8 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
     font-size: 0.9em;
 }
 
-.plugins-list-host {
-    margin-bottom: 0.5rem;
-}
-
 /* プラグイン UI ボタンの受け皿 (旧 pool)。V6 ではカスタマイザに集約したので非表示。 */
-.plugin-buttons-host,
-.plugins-list-host {
+.plugin-buttons-host {
     display: none !important;
 }
 

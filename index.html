@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026120525">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026120601">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -672,8 +672,6 @@
 
                     <!-- 内部用 hidden プラグイン UI ボタン受け皿 -->
                     <div id="plugin-buttons" class="plugin-buttons-host" hidden></div>
-                    <!-- 旧プラグイン管理 UI コンテナ (互換: 一部 legacy 呼び出しが #plugins-list を参照) -->
-                    <div id="plugins-list" class="plugins-list-host" hidden></div>
                     </div>
                 </details>
 
@@ -1730,7 +1728,7 @@
     <script defer src="js/screens/article-editor.js?v=2026120220"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026120501"></script>
+    <script defer src="js/screens/settings.js?v=2026120601"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026120502"></script>

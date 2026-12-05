@@ -7,7 +7,8 @@
 // イシュー#544 (U8a補完): U8aの棚卸しが見落としていたプラグイン管理5件
 // (_renderPluginsList/_refreshPluginCardStatus/installPluginFromInput/togglePlugin/
 // uninstallPluginById。範囲の確定は docs/char/u8a2-step1-scope.md) を追加で移した
-// (移動のみ・本文は1行も書き換えていない)。同じ7件のうちshowPluginsModal/closePluginsModalは
+// (移動のみ・本文は1行も書き換えていない)。うち _renderPluginsList/_refreshPluginCardStatus は
+// 見えない旧一覧 #plugins-list を描くだけだったため、イシュー#829 で削除した。同じ7件のうちshowPluginsModal/closePluginsModalは
 // 呼び出し元0件・対応モーダルDOMも無いデッドコードのため、bookshelf.jsから削除した(移していない)。
 //
 // 取り付け方 (Plan A・U7(article-editor.js)と同じ形・docs/char/u7-step1-scope.md §7参照):
@@ -2684,83 +2685,9 @@ class _SettingsMethods {
 
     // ===== プラグイン管理 UI (U8a補完・イシュー#544。U8a(#537)の棚卸し漏れ。
     // showPluginsModal/closePluginsModalは呼び出し元0件・対応モーダルDOMも無い
-    // デッドコードだったため削除。詳細はdocs/char/u8a2-step1-scope.md) =====
-
-    async _renderPluginsList() {
-        const container = document.getElementById('plugins-list');
-        if (!container || !this.pluginLoader) {
-            container.innerHTML = '<p style="color:var(--muted)">プラグインローダ未初期化</p>';
-            return;
-        }
-        container.innerHTML = '<p style="color:var(--muted);">読み込み中...</p>';
-
-        if (!this._isSyncReady()) {
-            container.innerHTML = '<p style="color:var(--muted);">同期先 (ローカルフォルダ or GitHub) を先に接続してください。</p>';
-            return;
-        }
-
-        let installed;
-        try {
-            installed = await this.pluginLoader.listInstalledPlugins({ refresh: true });
-        } catch (e) {
-            container.innerHTML = `<p style="color:var(--danger);">読み込み失敗: ${e.message}</p>`;
-            return;
-        }
-
-        if (installed.length === 0) {
-            container.innerHTML = '<p style="color:var(--muted);">インストール済みのプラグインはありません。</p>';
-            return;
-        }
-
-        const disabledSet = new Set(this.userData?.settings?.disabledPlugins || []);
-        const loadedSet = new Set(this.pluginLoader.loaded.keys());
-
-        container.innerHTML = installed.map(({ id, manifest }) => {
-            const enabled = !disabledSet.has(id);
-            return `
-                <div class="plugin-card" data-plugin-card="${id}" style="border:1px solid #ddd; border-radius:6px; padding:0.8rem; margin-bottom:0.6rem; display:flex; justify-content:space-between; align-items:center; gap:0.8rem; flex-wrap:wrap;">
-                    <div style="flex:1 1 200px; min-width:0;">
-                        <div style="font-weight:600;">${manifest.name || id} <span style="color:var(--muted); font-weight:normal; font-size:0.85rem;">v${manifest.version || '?'} ${manifest.publishable ? '' : ''}</span></div>
-                        <div style="font-size:0.85rem; color:var(--muted);">${manifest.description || ''}</div>
-                        <div class="plugin-status"></div>
-                    </div>
-                    <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
-                        <label style="display:flex; gap:0.3rem; align-items:center; font-size:0.85rem;">
-                            <input type="checkbox" data-toggle-plugin="${id}" ${enabled ? 'checked' : ''}> 有効
-                        </label>
-                        <button class="btn btn-secondary btn-small" data-uninstall-plugin="${id}">削除</button>
-                    </div>
-                </div>
-            `;
-        }).join('');
-
-        container.querySelectorAll('[data-toggle-plugin]').forEach(cb => {
-            cb.addEventListener('change', (e) => this.togglePlugin(e.target.dataset.togglePlugin, e.target.checked));
-        });
-        container.querySelectorAll('[data-uninstall-plugin]').forEach(btn => {
-            btn.addEventListener('click', (e) => this.uninstallPluginById(e.target.dataset.uninstallPlugin));
-        });
-
-        // 各カードの status 部分のみ部分更新
-        installed.forEach(({ id }) => this._refreshPluginCardStatus(id));
-    }
-
-    /**
-     * トグル時に DOM 全体を再描画せず、該当カードの status 部分だけ更新
-     * （checkbox 含む再生成を避けて UI チラつき/フォーカス喪失を防ぐ）
-     */
-    _refreshPluginCardStatus(id) {
-        const container = document.getElementById('plugins-list');
-        if (!container) return;
-        const statusEl = container.querySelector(`[data-plugin-card="${CSS.escape(id)}"] .plugin-status`);
-        if (!statusEl) return;
-        const loaded = this.pluginLoader && this.pluginLoader.loaded.has(id);
-        const failure = this.pluginLoader && this.pluginLoader.failedToLoad.get(id);
-        let html = '';
-        if (failure) html += `<div style="font-size:0.8rem; color:var(--danger);">${failure}</div>`;
-        if (loaded) html += '<div style="font-size:0.8rem; color:var(--success, #3aa657);">✓ 読み込み済み（リロード不要で有効）</div>';
-        statusEl.innerHTML = html;
-    }
+    // デッドコードだったため削除。詳細はdocs/char/u8a2-step1-scope.md。
+    // 見えない旧一覧 #plugins-list を描く _renderPluginsList/_refreshPluginCardStatus も
+    // 人が押せない古い入れ物だったため削除した＝イシュー#829。一覧は _renderPluginListSection) =====
 
     async installPluginFromInput() {
         const input = document.getElementById('plugin-repo-url');
@@ -2806,8 +2733,6 @@ class _SettingsMethods {
         } else if (!enabled && this.pluginLoader.loaded.has(id)) {
             await this.pluginLoader.unloadPlugin(id);
         }
-        // モーダル全体は再描画せず、該当カードの status 部分だけ更新
-        this._refreshPluginCardStatus(id);
     }
 
     // 確認はここで1回だけ出す・呼ぶ側では出さない（イシュー#829）。
