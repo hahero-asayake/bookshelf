@@ -49,16 +49,12 @@ test.describe('プラグイン開発者向けガイドの見本', () => {
             await runCommand(page, 'Hello', 'Hello: 蔵書の数を見る');
             await expect(page.locator('.hello-card')).toContainText('蔵書 5 冊 / 本棚 1 個');
             await expect(page.locator('.hello-card')).toHaveCSS('padding-top', '8px');
-            // ⌘K から開いた直後の Esc が拾われない時がある（11回に2回・原因は未調査）。
-            // 見本の誤りではないので、閉じるまで Esc を押し直して待つ。
-            const escUntilClosed = () => expect(async () => {
-                await page.keyboard.press('Escape');
-                await expect(page.locator('.hello-card')).toHaveCount(0, { timeout: 1_000 });
-            }).toPass({ timeout: 10_000 });
-            await escUntilClosed();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.hello-card')).toHaveCount(0);
             await helloButton(page).click();
             await expect(page.locator('.hello-card')).toBeVisible();
-            await escUntilClosed();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.hello-card')).toHaveCount(0);
         });
 
         await test.step('5章 データファイル: コマンドで counts.json を書く', async () => {

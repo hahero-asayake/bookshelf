@@ -1444,6 +1444,10 @@ class VirtualBookshelf {
     }
 
     _onPaletteKeydown(e) {
+        // パレットを閉じても入力欄にフォーカスが残ることがある。閉じている間は欄のキー処理をしない
+        // (しないと、パレットから開いた面への最初の Esc をここが取ってしまう)
+        const pal = document.getElementById('command-palette');
+        if (!pal || pal.hidden) return;
         if (window.Surface.isEsc(e)) { e.preventDefault(); this._closePalette(); return; }
         if (!this._paletteItems || !this._paletteItems.length) return;
         if (e.key === 'ArrowDown') { e.preventDefault(); this._setPaletteActive((this._paletteActive ?? 0) + 1); }
@@ -4682,6 +4686,9 @@ class VirtualBookshelf {
             window.Surface.onEsc(document, (e) => {
                 if (e.defaultPrevented) return;
                 if (this._isHistMobile()) return; // スマホは既存の履歴統合(戻る/端スワイプ)が担う
+                // 本の詳細は面の下の層。上に面が1枚でも在れば、その面が先に閉じるよう取らない
+                // (この聞き手は起動時に付くため、後から付く面の Esc より先に走る)
+                if (((this._overlays() && this._overlays().stack) || []).length) return;
                 if (!document.body.classList.contains('book-detail-pinned')) return;
                 this._exitBookDetail();
                 e.preventDefault();
