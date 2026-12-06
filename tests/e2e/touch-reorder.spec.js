@@ -98,7 +98,8 @@ test.describe('touch-reorder (イシュー#337)', () => {
     // context が touch 非対応だと無視されることがあるため明示的に有効化する。
     // viewport 未指定だとデフォルト(1280x720)のままになり、本詳細パネル下部の bd-section が
     // 画面外に出て elementFromPoint が null を返す(イシュー#337 bd-section 原因切り分けで実測)。
-    test.use({ hasTouch: true, viewport: { width: 1280, height: 900 } });
+    test.use({ hasTouch: true, viewport: { width: 1280, height: 1000 } });
+    // 本の詳細に読了日の行 (約34px・イシュー#866) が足され、900 だと bd-section のドロップ先の下端 (約940) が画面外に出た＝1000 にした
 
     test('サイドバーツリー: 長押しで並べ替え、順序が保存される', async ({ page, context, browserName }) => {
         await context.grantPermissions?.([]).catch(() => {});
