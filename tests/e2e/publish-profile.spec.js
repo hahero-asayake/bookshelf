@@ -980,3 +980,49 @@ for (const vp of [{ name: '1280', width: 1280, height: 800 }, { name: '390', wid
         expect(errors).toEqual([]);
     });
 }
+
+// ===== イシュー#896: 記事ごとの道 (切り替え pubPerArticle '1'・既定) でも #862 のアイコンを読めない時の知らせが出る =====
+// (この spec の他のテストは冒頭の beforeEach で '0' に固定。ここは後から '1' を入れ直す＝後に足した addInitScript が勝つ)
+test.describe('記事ごとの道 (#896)', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pubPerArticle', '1'); } catch (_) { /* noop */ } });
+    });
+
+    test('記事の公開でアイコンを読めなかった時は warn の知らせが1本出て、アイコンなしで公開は成功する (#862 ① の新しい道)', async ({ page }) => {
+        test.setTimeout(150_000);
+        const { errors, hub } = await boot(page);
+        await saveAvatarThenFailRead(page);
+        await closeSettings(page);
+        const { body } = await publishOne(page, hub);
+        await expect(page.locator('.toast-warn', { hasText: AVATAR_FAILED_PUBLISH })).toBeVisible();
+        await expect(page.locator('.toast-warn', { hasText: AVATAR_FAILED_PUBLISH })).toHaveCount(1);
+        expect(body.profile.avatar).toBeNull();
+        expect(body.deleteMissing).toBe(false);
+        expect((body.files || []).some(f => /^avatar-/.test(f.path))).toBe(false);
+        const part = JSON.parse((body.files.find(f => f.path === 'profile.json') || {}).content || '{}');
+        expect(JSON.stringify(part.parts || {})).not.toContain('pp-avatar');
+        expect(errors).toEqual([]);
+    });
+
+    test('［自分のページに反映］でアイコンを読めなかった時は題の下の1行で知らせ、toast は出さない・送るのは一覧と部品だけ (#862 ② の新しい道)', async ({ page }) => {
+        test.setTimeout(120_000);
+        const { errors, hub } = await boot(page);
+        await saveAvatarThenFailRead(page);
+        const before = hub.publishes.length;
+        await expect(page.locator('#pub-reflect-btn')).toBeVisible();
+        await page.click('#pub-reflect-btn');
+        await expect(page.locator('#pub-look-top #pub-reflect-state', { hasText: AVATAR_FAILED_REFLECT })).toBeVisible();
+        expect(hub.publishes.length).toBe(before + 1);
+        const body = hub.publishes[hub.publishes.length - 1];
+        expect(body.profile.avatar).toBeNull();
+        expect(body.files.map(f => f.path).sort()).toEqual(['index.html', 'profile.json']);
+        await expect(page.locator('.toast-warn', { hasText: 'アイコン' })).toHaveCount(0);
+        await page.evaluate(() => { window.__failRead = new Set(); });
+        await page.click('#pub-reflect-btn');
+        await expect(page.locator('#pub-reflect-state')).toHaveText('反映しました');
+        const again = hub.publishes[hub.publishes.length - 1];
+        expect(again.profile.avatar).toMatch(/^[0-9a-f]{8}$/);
+        expect(again.files.map(f => f.path)).toContain(`avatar-${again.profile.avatar}.png`);
+        expect(errors).toEqual([]);
+    });
+});
