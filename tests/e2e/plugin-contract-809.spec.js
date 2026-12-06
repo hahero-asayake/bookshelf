@@ -11,6 +11,8 @@ const PROBE = 'probe-809';
 const EVENTS = ['book:added', 'book:updated', 'book:removed', 'books:changed', 'bookshelf:created', 'bookshelf:updated', 'bookshelf:removed',
     'note:updated', 'export:before', 'export:after', 'sync:completed', 'ui:books-rendered', 'ui:book-detail-rendered', 'ui:book-modal-opened'];
 
+// 公開名義 (イシュー#904: 名前が空だと公開が止まる＝公開する試験は保存先の settings に入れておく)
+const PUB_NAME = 'テスト太郎';
 const manifest = (extra = {}) => JSON.stringify({ id: PROBE, name: '試験 809', version: '0.0.1', publishable: true, files: ['index.js'], dependencies: [], ...extra });
 
 // 試験用プラグイン本体 (plugins-sample には足さない)
@@ -264,7 +266,9 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
     test('公開の差し込み: publish.json の footerNote が、公開した記事とトップの HTML に esc されて出る', async ({ page }) => {
         const note = '試験の注記 <b>809</b> & "引用"';
         const { published } = await boot(page, {
-            plugins: { [PROBE]: { 'manifest.json': manifest(), 'index.js': PROBE_JS, 'data/publish.json': JSON.stringify({ footerNote: note }) } }
+            plugins: { [PROBE]: { 'manifest.json': manifest(), 'index.js': PROBE_JS, 'data/publish.json': JSON.stringify({ footerNote: note }) } },
+            // 公開名義 (イシュー#904: 名前が空だと公開が止まる)
+            files: { 'private/settings.json': JSON.stringify({ publicDisplayName: PUB_NAME }) }
         });
         await publishOne(page, published);
         const files = published[published.length - 1].files || [];
@@ -280,7 +284,7 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
     test('公開の差し込み: disabledPlugins に入れたプラグインの footerNote は出ない', async ({ page }) => {
         const { published, store } = await boot(page, {
             plugins: { [PROBE]: { 'manifest.json': manifest(), 'index.js': PROBE_JS, 'data/publish.json': JSON.stringify({ footerNote: '無効の注記809' }) } },
-            files: { 'private/settings.json': JSON.stringify({ disabledPlugins: [PROBE] }) },
+            files: { 'private/settings.json': JSON.stringify({ disabledPlugins: [PROBE], publicDisplayName: PUB_NAME }) },
             expectMissing: [PROBE]
         });
         expect(store.has(`plugins/${PROBE}/index.js`)).toBe(true);

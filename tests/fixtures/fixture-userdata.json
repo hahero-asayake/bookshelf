@@ -33,7 +33,8 @@
     "defaultView": "covers",
     "coverSize": "medium",
     "sortOrder": "custom",
-    "disabledPlugins": []
+    "disabledPlugins": [],
+    "publicDisplayName": "テスト太郎"
   },
   "bookOrder": {
     "all": ["B000000001", "B000000002", "B000000003", "B000000004", "B000000005"],

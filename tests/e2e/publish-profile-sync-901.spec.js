@@ -64,6 +64,8 @@ function stored(hub) {
 async function setup(browser, viewportA) {
     const hub = createHubStateForTest();
     seedHubDataForTest(hub);
+    // 見本の公開名義 (イシュー#904 で seedHubDataForTest が入れる) は外す＝A は名前なしから始める (この spec の前提)
+    hub.files.delete(SETTINGS);
     const A = await device(browser, hub, viewportA);
     await openSettings(A.page);
     await saveBio(A.page, hub, BIO_A);

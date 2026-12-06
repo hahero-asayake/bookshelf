@@ -61,6 +61,8 @@ export function seedGitHubDataForTest(state, { exportDate } = {}) {
     commitFile(state, 'private/bookshelves.json', JSON.stringify({ bookshelves: [{ internalId: 'fixall001', slug: 'all', name: 'すべて', isSpecial: true }] }, null, 2));
     commitFile(state, 'private/bookshelves/all.json', JSON.stringify({ books: library.books.map((b) => b.asin) }, null, 2));
     commitFile(state, 'private/notes.json', JSON.stringify({ notes: userData.notes || {} }, null, 2));
+    // 公開名義 (イシュー#904: 名前が空だと公開が止まる)。gate-hub.js の seedHubDataForTest と同じ
+    commitFile(state, 'private/settings.json', JSON.stringify({ publicDisplayName: userData.settings.publicDisplayName }, null, 2));
 }
 
 /** GitHub に接続済み (保存先 = このリポジトリ) の接続情報を、そのタブで最初の1回だけ localStorage に入れる。

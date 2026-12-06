@@ -130,6 +130,8 @@ export function seedHubDataForTest(state, { exportDate } = {}) {
     put('private/bookshelves.json', { bookshelves: [{ internalId: 'fixall001', slug: 'all', name: 'すべて', isSpecial: true }] });
     put('private/bookshelves/all.json', { books: library.books.map((b) => b.asin) });
     put('private/notes.json', { notes: userData.notes || {} });
+    // 公開名義 (イシュー#904: 名前が空だと公開が止まる)。公開する spec が保存先から読む見本にも同じ名前を入れる
+    put('private/settings.json', { publicDisplayName: userData.settings.publicDisplayName });
 }
 
 /** ログイン済みの接続情報 (公開先はハブ) と、既定では端末内の蔵書の見本を、アプリを開く前に localStorage へ入れる。
