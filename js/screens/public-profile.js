@@ -259,8 +259,12 @@ class _PublicProfileMethods {
         // 自己紹介は字数の行の下、名前は欄の下 (案C で欄が動いても欄の隣に置き直す)
         const after = kind === 'bio' ? (document.getElementById('pub-profile-bio-count') || el) : el;
         if (after.nextElementSibling !== note) after.insertAdjacentElement('afterend', note);
+        const wasShown = note.isConnected && !note.hidden && note.textContent !== '';
         note.textContent = '別の端末で変わりました。このまま確定すると、今の入力で置き換えます。';
         note.hidden = false;
+        // 出した時だけ、一言が見える所まで寄せる (スマホで下の固定の帯に隠れない・余白は css の scroll-margin-bottom)。
+        // scrollIntoView は focus も打った値も動かさない
+        if (!wasShown && typeof note.scrollIntoView === 'function') note.scrollIntoView({ block: 'nearest' });
     }
 
     // 読み直しで届いた値を欄に合わせる (同期の1か所・_pubPageWatchReload の口から)。打っている欄は残して一言を出す

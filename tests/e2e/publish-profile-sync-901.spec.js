@@ -17,8 +17,8 @@ const TYPED = '追記901';
 test.use({ viewport: { width: 1280, height: 800 } });
 
 // 端末を1台作る (ハブにログイン済み・保存先はハブ)
-async function device(browser, hub) {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+async function device(browser, hub, viewport = { width: 1280, height: 800 }) {
+    const context = await browser.newContext({ viewport });
     await blockExternalForTest(context);   // browser.newContext() には fixture の遮断が掛からない (#637)
     const page = await context.newPage();
     const errors = [];
@@ -61,10 +61,10 @@ function stored(hub) {
 }
 
 // A で自己紹介を保存 → B (A の値を読んで起動) で名前と自己紹介を保存。A の端末の控えは BIO_A・名前なしのまま
-async function setup(browser) {
+async function setup(browser, viewportA) {
     const hub = createHubStateForTest();
     seedHubDataForTest(hub);
-    const A = await device(browser, hub);
+    const A = await device(browser, hub, viewportA);
     await openSettings(A.page);
     await saveBio(A.page, hub, BIO_A);
     const B = await device(browser, hub);
@@ -137,6 +137,36 @@ test.describe('公開の設定を開いている間に届いた別の端末の�
         await expect(t.A.page.locator('#pub-profile-bio')).toBeFocused();
         await expect(t.A.page.locator('#pub-profile-bio-note')).toBeVisible();
         await expect(t.A.page.locator('#pub-profile-bio-note')).toContainText('別の端末');
+        await done(t);
+    });
+
+    test('②b 390幅: 欄が画面の下端にあっても、出した一言は下の固定の帯に隠れない (focus と打った値は動かない)', async ({ browser }) => {
+        const t = await setup(browser, { width: 390, height: 664 });
+        const release = await openGated(t.A);
+        // 自己紹介の欄の下端を、下の固定の帯 (.pub-reflect-bar) のすぐ上まで送る＝欄の下の行は帯の後ろになる
+        await t.A.page.evaluate(() => {
+            const bio = document.getElementById('pub-profile-bio');
+            bio.scrollIntoView({ block: 'end' });
+            const bar = document.querySelector('#publish-settings-modal .pub-reflect-bar');
+            let sc = bio.parentElement;
+            while (sc && !(sc.scrollHeight > sc.clientHeight && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+            const gap = bio.getBoundingClientRect().bottom - (bar ? bar.getBoundingClientRect().top : window.innerHeight) + 4;
+            if (sc && gap > 0) sc.scrollTop += gap;
+        });
+        await typeBio(t.A.page);
+        await release();
+        const note = t.A.page.locator('#pub-profile-bio-note');
+        await expect(note).toBeVisible({ timeout: 15_000 });
+        await expect(t.A.page.locator('#pub-profile-bio')).toHaveValue(BIO_A + TYPED);
+        await expect(t.A.page.locator('#pub-profile-bio')).toBeFocused();
+        // 一言の中心の点に在る要素が、一言そのもの (またはその中) であること
+        await expect.poll(() => t.A.page.evaluate(() => {
+            const n = document.getElementById('pub-profile-bio-note');
+            const r = n.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            if (hit && (hit === n || n.contains(hit))) return 'note';
+            return hit ? `${hit.tagName.toLowerCase()}#${hit.id}.${String(hit.className).split(' ').join('.')}` : 'null';
+        }), { timeout: 5_000 }).toBe('note');
         await done(t);
     });
 

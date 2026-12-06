@@ -4882,6 +4882,8 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pub-look #pub-reflect-slot-end { display: contents; }
 .pub-look .pub-reflect-bar { position: sticky; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 0; margin: 16px 0 0; }
 .pub-look .pub-reflect-bar:not(:has(.pub-reflect-btns)) { display: none; }
+/* 欄の下の一言 (#901 N2) を寄せる時、下の固定の帯 (.pub-reflect-bar・約72px) の後ろに隠さない */
+.pub-field-note { scroll-margin-bottom: 96px; }
 @media (max-width: 900px) { .pub-look .pub-reflect-bar .pub-reflect-btns { flex-direction: row; align-items: center; gap: 16px; } }
 .pub-reflect-state.is-pending { color: var(--warning, #a06800); }
 .pub-reflect-state { margin: 0; font-size: 12px; color: var(--fg2); }
