@@ -50,7 +50,9 @@ export function globToRe(glob) {
 
 function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
-// 固有の語：`[id] level` の行で区切り、その下の各行が語 (# と空行は読まない)
+// 固有の語：`[id] level` の行で区切り、その下の各行が語 (# と空行は読まない)。
+// 語の前後は「英数字かどうか」だけで区切る＝隣が英数字なら語の一部として外し、_・-・日本語・行の端なら当てる。
+// \b は _ を語の字とみなすため、前後に _ が付いた語 (例 41_<語>・<語>_old) を取りこぼしていた (イシュー#894)。
 export function parseTerms(text) {
   const rules = [];
   let cur = null;
@@ -64,7 +66,7 @@ export function parseTerms(text) {
   }
   return rules.filter((r) => r.words.length).map((r) => ({
     id: r.id, group: r.group, level: r.level,
-    re: new RegExp(r.words.map((w) => `${/^\w/.test(w) ? '\\b' : ''}${escRe(w)}${/\w$/.test(w) ? '\\b' : ''}`).join('|'), 'gi'),
+    re: new RegExp(r.words.map((w) => `${/^[A-Za-z0-9]/.test(w) ? '(?<![A-Za-z0-9])' : ''}${escRe(w)}${/[A-Za-z0-9]$/.test(w) ? '(?![A-Za-z0-9])' : ''}`).join('|'), 'gi'),
   }));
 }
 

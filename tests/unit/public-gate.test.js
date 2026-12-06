@@ -168,4 +168,28 @@ describe('public-gate', () => {
     expect(r.code).toBe(20);
     expect(r.out).toContain('設定の誤り');
   });
+
+  it('(l) 固有の語は前後が英数字の時だけ外す＝_・-・日本語・行の端が隣なら当たる (イシュー#894)', () => {
+    const lines = [
+      `dir 41_${MACHINE}/notes`, // 1 前が _ (#894 の前は \b のため漏れていた)
+      `${MACHINE}_old`, // 2 後ろが _
+      `__${MACHINE}__`, // 3 前後とも _
+      `a-${MACHINE}-b`, // 4 前後とも -
+      `日本${MACHINE}語`, // 5 前後とも英数字でない字
+      MACHINE.toUpperCase(), // 6 大文字 (行の端)
+      `x${MACHINE}`, // 7 前が英字＝語の一部なので当たらない
+      `${MACHINE}2`, // 8 後ろが数字＝当たらない
+      `9${MACHINE}x`, // 9 前後とも英数字＝当たらない
+    ];
+    put('notes/u.txt', `${lines.join('\n')}\n`);
+    commit('add u');
+    const terms = join(cfg, 'terms.txt');
+    writeFileSync(terms, `[machine-name] block\n${MACHINE}\n`);
+    const r = gate(['--tree', 'HEAD'], { ...BLOCK, BOOKSHELF_PUBLIC_GATE_TERMS: terms });
+    expect(r.code).toBe(10);
+    const got = [...r.out.matchAll(/\[止める\] machine-name notes\/u\.txt:(\d+) /g)].map((m) => Number(m[1]));
+    expect(got).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(r.out).not.toContain(MACHINE);
+    expect(r.out).not.toContain(MACHINE.toUpperCase());
+  });
 });
