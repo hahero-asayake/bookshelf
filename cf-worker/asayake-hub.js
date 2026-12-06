@@ -58,6 +58,7 @@
 import { serveHeaders, contentType, noindexHeaders, cachedResponse, PAGE_CACHE_CONTROL } from './serve-headers.js';
 import { isValidUsername, isReservedTopLevel } from './reserved-usernames.js';
 import { scheduledBackup } from './backup.js';
+import { isArticlePage, articleWithPart } from './author-part.js';
 import { handleClientError, pruneClientErrors } from './client-errors.js';
 import { suspendedResponse } from './suspended-page.js';
 import { queryActiveSitesPage, clampLimit, decodeSitesCursor, encodeSitesCursor } from './community-sites-query.js';
@@ -104,6 +105,7 @@ export default {
             if (path === '/username' && request.method === 'POST') return cors(await handleUsername(request, env), env, request);
             if (path === '/usage' && request.method === 'GET') return cors(await handleUsage(request, env), env, request);
             if (path === '/publish' && request.method === 'POST') return cors(await handlePublish(request, env), env, request);
+            if (path === '/publish/file' && request.method === 'GET') return cors(await handlePublishFile(request, env), env, request);
             if (path === '/data/batch' && request.method === 'POST') return cors(await handleBatch(request, env, ctx), env, request);
             if (path === '/account' && request.method === 'DELETE') return cors(await handleAccountDelete(request, env), env, request);
             if (path === '/admin/plan' && request.method === 'POST') return cors(await handleAdminSetPlan(request, env), env, request);
@@ -180,7 +182,9 @@ async function serveSite(request, env, pathname, ctx) {
 
     const obj = await env.BUCKET.get(`sites/${siteId}/${sub}`);
     if (!obj) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
-    const res = new Response(obj.body, { headers: serveHeaders(contentType(sub), obj.httpEtag) });
+    // 記事のページは書いた人の部品 (profile.json) を差し込んで配る (イシュー#896)。ETag は記事の版.部品の版
+    const part = isArticlePage(sub) ? await articleWithPart(env.BUCKET, siteId, obj) : null;
+    const res = new Response(part ? part.body : obj.body, { headers: serveHeaders(contentType(sub), part ? part.etag : obj.httpEtag) });
     // 200 のみキャッシュ (404/451 はしない)。waitUntil でレスポンスを遅らせない
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(cacheKey, res.clone()));
     return request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res;
@@ -796,9 +800,15 @@ async function settleAll(items, fn, sequential) {
 async function handlePublish(request, env) {
     await enforceWriteLimit(request, env);
     const sess = await requireAuth(request, env);
-    const { files, deleteMissing, affiliateTag, index, profile } = await request.json().catch(() => ({}));
+    const { files, deleteMissing, affiliateTag, index, profile, deletes: deleteIds } = await request.json().catch(() => ({}));
     if (!Array.isArray(files)) throw httpError(400, 'files required');
     const base = `sites/${sess.siteId}/`;
+    // 記事ごとの取り消し (イシュー#896): 消す記事の publicId を名指しする。自分のサイトの <publicId>/ の下だけを消す
+    // (index.html・profile.json・アイコン等のサイト直下は名指しできない＝形が publicId に合わない物は 400)。
+    const removeIds = deleteIds === undefined || deleteIds === null ? [] : deleteIds;
+    if (!Array.isArray(removeIds) || removeIds.length > INDEX_MAX_PER_UID || removeIds.some(id => typeof id !== 'string' || !PUBLIC_ID.test(id))) {
+        throw httpError(400, 'bad deletes');
+    }
 
     // 既存オブジェクトのサイズ把握 (quota 差分計算 + 削除同期に使う)
     const existing = new Map();
@@ -818,9 +828,12 @@ async function handlePublish(request, env) {
     const keep = new Set();
     let delta = 0;
     let avatarKey = null;   // 今回置くアイコン (サイト直下の avatar-<8桁>.png・1回に1枚まで)
+    let partPut = false;    // 今回 profile.json (書いた人の部品・イシュー#896) を置くか
+    const removeSet = new Set(removeIds);
     for (const f of files) {
         const rel = safeRel(f.path);
         const key = base + rel;
+        if (removeSet.has(rel.split('/')[0])) throw httpError(400, `put and delete the same article: ${rel}`);
         const isAvatar = AVATAR_FILE.test(rel);
         if (isAvatar) {
             if (avatarKey !== null) throw httpError(400, 'only one avatar per publish');
@@ -833,6 +846,15 @@ async function handlePublish(request, env) {
         let content, size;
         if (f.encoding === undefined || f.encoding === null || f.encoding === '') {
             content = f.content || '';
+            if (rel === PROFILE_PART_FILE) {
+                // 書いた人の部品: JSON の物だけ。隠されている間は hidden を付けて置く (配る時に自己紹介とアイコンを抜く・author-part.js)
+                let part;
+                try { part = JSON.parse(content); } catch (e) { throw httpError(400, 'bad profile.json'); }
+                if (!part || typeof part !== 'object' || Array.isArray(part)) throw httpError(400, 'bad profile.json');
+                if (profileHidden) part.hidden = true; else delete part.hidden;
+                content = JSON.stringify(part);
+                partPut = true;
+            }
             size = enc.encode(content).length;
         } else if (f.encoding === 'base64') {
             content = decodePublishPng(rel, f.content);
@@ -845,14 +867,39 @@ async function handlePublish(request, env) {
         puts.push({ key, content });
     }
     if (profileHidden) avatarKey = null;
+    // 置く順 (イシュー#896・#874 の実測): アイコン → 記事 → サイト直下 (一覧の index.html 等) → profile.json。
+    // 途中で落ちても、置けた物が指す絵は在る (新しい部品が新しいアイコンを指すのは、アイコンと記事を置き終えた後)。
+    const putRank = (key) => {
+        const rel = key.slice(base.length);
+        if (AVATAR_FILE.test(rel)) return 0;
+        if (rel.includes('/')) return 1;
+        if (rel === PROFILE_PART_FILE) return 3;
+        return 2;
+    };
+    puts.sort((a, b) => putRank(a.key) - putRank(b.key));
+    // アイコンの古い版 (イシュー#896): 部品 (profile.json) と一緒に新しいアイコンを置く時は、今回の版と1つ前の版
+    // (今 R2 に在る profile.json が指す版) を残し、それより古い版を消す (配信の控えの間は1つ前を指すページが残るため)。
+    let prevAvatarV = null;
+    if (avatarKey !== null && partPut && !deleteMissing) {
+        const cur = await env.BUCKET.get(base + PROFILE_PART_FILE);
+        if (cur && typeof cur.text === 'function') {
+            try { const v = JSON.parse(await cur.text()).avatarV; if (typeof v === 'string' && AVATAR_VERSION.test(v)) prevAvatarV = v; } catch (e) { /* 読めない時は消さない */ }
+        }
+    }
     // アイコンは1人1枚: 隠されている時は全部、deleteMissing に依らず消す。置いた時の別の版は deleteMissing の時だけ消す
     // (イシュー#816: 自分のページだけの反映 (deleteMissing:false) では記事の頁がまだ古い版 ../avatar-<旧>.png を指すため、
     // 消すと記事の頁の絵が切れる。古い版は次の記事の公開 (deleteMissing:true) で消える)。
-    const dropOldAvatar = (key) => AVATAR_FILE.test(key.slice(base.length)) && (profileHidden || (avatarKey !== null && deleteMissing));
+    const dropOldAvatar = (key) => {
+        const m = AVATAR_FILE.exec(key.slice(base.length));
+        if (!m) return false;
+        if (profileHidden || (avatarKey !== null && deleteMissing)) return true;
+        return prevAvatarV !== null && m[1] !== prevAvatarV;   // 今回の版は keep に在る
+    };
+    const inRemoved = (key) => removeSet.has(key.slice(base.length).split('/')[0]) && key.slice(base.length).includes('/');
     const deletes = [];
     for (const [key, size] of existing) {
         if (keep.has(key)) continue;
-        if (deleteMissing || dropOldAvatar(key)) { deletes.push(key); delta -= size; }
+        if (deleteMissing || dropOldAvatar(key) || inRemoved(key)) { deletes.push(key); delta -= size; }
     }
     // 公開の後に R2 に残るアイコンの版 (今ある物＋今回置く物−消す物。R2 を読み足さない＝C-3 の8)
     const dropped = new Set(deletes);
@@ -893,7 +940,7 @@ async function handlePublish(request, env) {
     const unameRec = rec && rec.username ? await env.KV.get(`uname:${rec.username}`, 'json') : null;
     const unlisted = !!(unameRec && unameRec.uid === sess.uid && unameRec.unlisted === true);
     // 索引 (ADR-099): ハブ公開の記事だけを D1 に載せる。R2 反映が済んだ後に行い、失敗しても公開自体は成功させる。
-    const idx = await syncArticleIndex(env, sess.uid, { files, index, deleteMissing: !!deleteMissing, siteUrl, unlisted });
+    const idx = await syncArticleIndex(env, sess.uid, { files, index, deleteMissing: !!deleteMissing, siteUrl, unlisted, removeIds });
     // プロフィールの写し (イシュー#808): 行の持ち主はセッションの uid だけで決める (body の uid/username/siteId は読まない)。
     // 検査に落ちても公開は成功させ、profileSkipped に理由を返す (indexSkipped と同じ型)。profile の無い公開 (古いアプリ) は null。
     const prof = await syncProfile(env, sess.uid, profile, unlisted, { avatarVersions, hidden: profileHidden });
@@ -969,6 +1016,22 @@ async function syncProfile(env, uid, profile, unlisted, { avatarVersions = new S
 // 正本は「今回 R2 に置いた記事」= files の <publicId>/index.html。アプリが同送する index はタイトル・タグ等のメタだけで、
 // files に無い publicId の要素は無視する (他人の URL・未公開記事は索引に入らない)。自前公開 (GitHub) は /publish を通らない＝索引されない。
 const PUBLIC_ID_PATH = /^([0-9A-Za-z]{10})\/index\.html$/;
+const PUBLIC_ID = /^[0-9A-Za-z]{10}$/;
+// 書いた人の部品 (イシュー#896)。サイト直下に1つ。配る時に記事のページへ差し込む (author-part.js)
+const PROFILE_PART_FILE = 'profile.json';
+
+// ===== 公開したファイルを読む (イシュー#896): GET /publish/file?path=<相対> =====
+// 端末が「公開した版の控え」を初めて作る時に、今公開中の一覧 index.html を読むための口 (配るページに CORS の許可は無い)。
+// ログイン必須・自分の sites/<siteId>/ の下だけ・文字のファイルだけ・控えない (no-store)。
+const PUBLISH_FILE_TEXT = /\.(html|json|txt|xml)$/;
+async function handlePublishFile(request, env) {
+    const sess = await requireAuth(request, env);
+    const rel = safeRel(new URL(request.url).searchParams.get('path') || '');
+    if (!PUBLISH_FILE_TEXT.test(rel)) throw httpError(400, 'text files only');
+    const obj = await env.BUCKET.get(`sites/${sess.siteId}/${rel}`);
+    if (!obj) return json({ error: 'not found' }, 404);
+    return new Response(await obj.text(), { headers: { 'Content-Type': contentType(rel), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+}
 const INDEX_MAX_PER_UID = 200;
 const SQL_CHUNK = 50;   // D1 は 1 文あたり bind 100 個まで
 
@@ -1017,7 +1080,7 @@ async function syncSiteTagsForUid(env, uid, pids) {
     await d1Batch(env, stmts);
 }
 
-async function syncArticleIndex(env, uid, { files, index, deleteMissing, siteUrl, unlisted }) {
+async function syncArticleIndex(env, uid, { files, index, deleteMissing, siteUrl, unlisted, removeIds = [] }) {
     if (!hasD1(env)) return { indexed: false, reason: 'no-d1' };
     try {
         if (unlisted) {
@@ -1058,6 +1121,18 @@ async function syncArticleIndex(env, uid, { files, index, deleteMissing, siteUrl
             ).bind(crypto.randomUUID(), uid, `${base}${pid}/`, title, description, coverUrl, tags, now, pid, pub, mod));
         }
         let removed = 0;
+        if (!deleteMissing && removeIds.length) {
+            // 記事ごとの取り消し (イシュー#896): 名指しされた記事の行と、紐づく通報・スター・コメント・集計を消す
+            const gone = [];
+            for (let i = 0; i < removeIds.length; i += SQL_CHUNK) {
+                const chunk = removeIds.slice(i, i + SQL_CHUNK);
+                const ph = chunk.map((_, k) => `?${k + 2}`).join(',');
+                const cur = await env.DB.prepare(`SELECT id FROM sites WHERE uid = ?1 AND public_id IN (${ph})`).bind(uid, ...chunk).all();
+                gone.push(...(cur.results || []).map(r => r.id));
+            }
+            removed = gone.length;
+            stmts.push(...siteCascadeStmts(env, gone));
+        }
         if (deleteMissing) {
             // 今回置いた記事に無い自分の行 = 公開取り消し/削除された記事。索引の在庫は R2 と常に一致させる。
             const cur = await env.DB.prepare(`SELECT id, public_id FROM sites WHERE uid = ?1 AND public_id != ''`).bind(uid).all();
@@ -1904,13 +1979,33 @@ async function handleAdminProfileModerate(request, env, siteId, action) {
             env.DB.prepare(`UPDATE reports SET status = 'actioned', handled_at = ?2 WHERE target_type = 'profile' AND target_id = ?1 AND status = 'open'`).bind(uid, now)
         ]);
         const avatarRemoved = await removeAvatarFiles(env, uid, siteId);
-        return json({ ok: true, status: 'hidden', avatarRemoved });
+        const partHidden = await hideProfilePart(env, siteId);
+        return json({ ok: true, status: 'hidden', avatarRemoved, partHidden });
     }
     await d1Batch(env, [
         env.DB.prepare(`UPDATE profiles SET status = 'active', report_count = 0, updated_at = ?2 WHERE uid = ?1`).bind(uid, now),
         env.DB.prepare(`UPDATE reports SET status = 'dismissed', handled_at = ?2 WHERE target_type = 'profile' AND target_id = ?1 AND status IN ('open','actioned')`).bind(uid, now)
     ]);
     return json({ ok: true, status: 'active' });
+}
+
+// 書いた人の部品 (profile.json・イシュー#896) に hidden を付ける＝配る記事のページから自己紹介とアイコンが消える (author-part.js)。
+// 戻す (restore) 時は付けたままにする (アイコンの実体はもう消してある)。利用者の次の反映・公開で hidden の無い部品に置き換わる。
+// 部品が無い時は何もしない (true)。読めない・書けない時は false (呼び手は 200 のまま返す)。
+async function hideProfilePart(env, siteId) {
+    try {
+        const key = `sites/${siteId}/${PROFILE_PART_FILE}`;
+        const cur = await env.BUCKET.get(key);
+        if (!cur) return true;
+        const part = JSON.parse(await cur.text());
+        if (!part || typeof part !== 'object' || Array.isArray(part)) return false;
+        part.hidden = true;
+        await env.BUCKET.put(key, JSON.stringify(part));
+        return true;
+    } catch (e) {
+        console.warn('[admin] 書いた人の部品を隠せない (もう一度押せば隠れる):', e && e.message);
+        return false;
+    }
 }
 
 // 利用者のサイト直下のアイコン (avatar-<8桁>.png) を R2 から消し、使用量を減らす。失敗したら false (呼び手は 200 のまま返す)。

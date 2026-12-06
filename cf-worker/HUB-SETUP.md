@@ -103,6 +103,10 @@ wrangler deploy -c wrangler.hub.toml
    - 別キーで他人の `/data/` が読めないこと。`?list=1` / `DELETE` / `POST /data/batch` 往復。quota 超過で **413**。
 4. **パストラバーサル**: `..` 入り path が **400**。
 5. **公開**: `POST /publish` (キー付) → `sites/<siteId>/` に書かれ `/public/<siteId>/` で見える。削除同期 (`deleteMissing`) で消える。
+   - **記事ごとの取り消し (#896)**: body の `deletes: ["<publicId>", …]` で、名指しした記事の `<publicId>/` の下 (index.html・og.png) と D1 の索引の行 (紐づく通報・スター・コメント・集計も) だけを消す。publicId の形 (英数字10字) でない物・サイト直下 (index.html・profile.json・アイコン) は **400**。同じ記事を置きながら消すのも **400**。
+   - **書いた人の部品 `profile.json` (#896)**: サイト直下に1つ。`{ version, name, avatarV, parts: { byline, authorBox } }` (parts は端末が `js/public-profile.js` で作った HTML)。配信 (bookshelf-cdn と旧道 `/public/`) が記事のページ (`<publicId>/index.html`) を配る時に、書き手の行・この記事を書いた人の箱・`og:site_name`・`<title>` の名前・©の行・JSON-LD の author を部品の物に差し替える (`cf-worker/author-part.js`)。記事のページの ETag は `W/"<記事の版>.<部品の版>"`。一覧の index.html・og.png・アイコンには通さない。形の合わないページ・部品の無いサイトは素通し。プロフィールが隠されている間に置いた部品と、運営が隠した時の部品には `hidden: true` が付き、自己紹介とアイコンが出なくなる (戻しても付けたまま＝利用者の次の反映で外れる)。
+   - **置く順 (#896)**: アイコン → 記事 → サイト直下 (一覧) → `profile.json`。途中で落ちても置けた物が指すアイコンは在る。部品と一緒に新しいアイコンを置く時は、今回の版と1つ前の版 (今の `profile.json` が指す版) を残し、それより古い版を消す。
+   - **`GET /publish/file?path=<相対>` (#896)**: ログイン必須。自分の `sites/<siteId>/` の下の文字のファイル (.html/.json/.txt/.xml) だけを `no-store` で返す (画像は 400・無い物は 404)。端末が「公開した版の控え」を初めて作る時に、今公開中の一覧を読むのに使う。
 6. **アフィリンク /go (ADR-034追補・ADR-178)**: 公開ページの Amazon リンクは `/go/<siteId>/<asin>` (先頭が `/` の相対パス) で、配信元のオリジンで解決される。新URLの記事 (`bookshelf.asayake.org/<username>/…`) では `curl -sI https://bookshelf.asayake.org/go/<siteId>/<asin>` が **302** で `https://<HUB_DOMAIN>/go/<siteId>/<asin>` を指し、そこが **302** で Amazon を指すこと (旧URLの記事は hub の `/go` に直接届く)。リダイレクトは追わず Location で確かめる (Amazon へ要求を出さない)。まとめて見るのは `node scripts/verify/699-prod-codes.mjs <出力>`。
    - **Free** のとき → `?tag=<OPERATOR_AFFILIATE_TAG>` 付き (vars の値) に飛ぶ。
    - **Plus** のとき → 公開時に送った本人タグ付きに飛ぶ。

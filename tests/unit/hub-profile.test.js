@@ -266,7 +266,7 @@ describe('運営の口 (利用者の頁)', () => {
     });
 
     it('T22 隠す → status=hidden・通報が対応済み・一覧の hiddenProfiles に出る。戻す → active・件数0・却下扱い', async () => {
-        expect(await (await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd')).json()).toEqual({ ok: true, status: 'hidden', avatarRemoved: true });
+        expect(await (await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd')).json()).toEqual({ ok: true, status: 'hidden', avatarRemoved: true, partHidden: true });
         expect(prof('ualice').status).toBe('hidden');
         expect(reports()[0].status).toBe('actioned');
         const j = await (await call('/admin/reports', 'GET', null, 'hk_dddddd')).json();
@@ -503,7 +503,7 @@ describe('運営の「隠す」とアイコン (G-3)', () => {
         expect(topRow()).toMatchObject({ display_name: 'アリス', avatar_v: V1 });
         const usedBefore = used();
         const j = await (await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd')).json();
-        expect(j).toEqual({ ok: true, status: 'hidden', avatarRemoved: true });
+        expect(j).toEqual({ ok: true, status: 'hidden', avatarRemoved: true, partHidden: true });
         expect(prof('ualice')).toMatchObject({ status: 'hidden', avatar_v: '' });
         expect(topRow()).toBeUndefined();
         expect(avatarKeys()).toEqual([]);
@@ -522,11 +522,11 @@ describe('運営の「隠す」とアイコン (G-3)', () => {
         env.BUCKET.delete = async () => { throw new Error('r2 down'); };
         const res = await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd');
         expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ ok: true, status: 'hidden', avatarRemoved: false });
+        expect(await res.json()).toEqual({ ok: true, status: 'hidden', avatarRemoved: false, partHidden: true });
         expect(prof('ualice')).toMatchObject({ status: 'hidden', avatar_v: '' });
         expect(avatarKeys()).toEqual([`sites/sa/avatar-${V1}.png`]);
         env.BUCKET.delete = del;
-        expect(await (await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd')).json()).toEqual({ ok: true, status: 'hidden', avatarRemoved: true });
+        expect(await (await call('/admin/profiles/sa/hide', 'POST', {}, 'hk_dddddd')).json()).toEqual({ ok: true, status: 'hidden', avatarRemoved: true, partHidden: true });
         expect(avatarKeys()).toEqual([]);
     });
 
