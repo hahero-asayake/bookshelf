@@ -10,6 +10,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+// イシュー#896: この spec は今の道 (切り替え pubPerArticle '0'＝公開中の全記事を出し直す) の期待を守る。
+// 記事ごとの道 ('1'・既定) の期待は tests/e2e/publish-independent-896.spec.js 側で見る。
+test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pubPerArticle', '0'); } catch (_) { /* noop */ } });
+});
+
 // イシュー#230: 「公開する」は公開パネルを開くだけになった。公開はパネルの「公開する」(#art-pub-go) で実行する。
 // 公開前チェックの必須 (本1冊以上) を満たさない記事は、パネルを閉じて本ブロックを1つ実操作で置いてから公開する。
 // 公開成功後もパネルは開いたまま (公開URLの表示とコピーのため)。続けてエディタを操作する前に閉じる
@@ -765,7 +771,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const hubCaptured = { files: null, deleteMissing: null, index: null };
         await page.route(`${HUB}/**`, async (route) => {
             const url = route.request().url();
-            if (url.includes('/publish')) {
+            if (url.includes('/publish') && route.request().method() === 'POST') {
                 const body = route.request().postDataJSON();
                 hubCaptured.files = body.files;
                 hubCaptured.deleteMissing = body.deleteMissing;
@@ -1160,7 +1166,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await closePublishPanelIfOpen(page);
         await page.route(`${HUB}/**`, async (route) => {
             const url = route.request().url();
-            if (url.includes('/publish')) {
+            if (url.includes('/publish') && route.request().method() === 'POST') {
                 const body = route.request().postDataJSON();
                 hubCaptured.files = body.files;
                 hubCaptured.deleteMissing = body.deleteMissing;

@@ -12,6 +12,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+// イシュー#896: この spec は今の道 (切り替え pubPerArticle '0'＝公開中の全記事を出し直す) の期待を守る。
+// 記事ごとの道 ('1'・既定) の期待は tests/e2e/publish-independent-896.spec.js 側で見る。
+test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pubPerArticle', '0'); } catch (_) { /* noop */ } });
+});
+
 // イシュー#268: 見たまま編集UI。ブロック追加はキャンバス(iframe)の＋→#art-add-sheet (publish-article-editor.spec.js の手本と同じ)。
 // 文章ブロックの全画面(EasyMDE)へmarkdownを書き込み、完了で編集状態へ戻す (イシュー#276 step3)
 async function fillTextBlock(page, markdown) {
@@ -68,7 +74,7 @@ async function bootAppForPublish(page, { username = null } = {}) {
     const hubCaptured = { files: null, deleteMissing: null };
     await page.route(`${HUB}/**`, async (route) => {
         const url = route.request().url();
-        if (url.includes('/publish')) {
+        if (url.includes('/publish') && route.request().method() === 'POST') {
             const body = route.request().postDataJSON();
             hubCaptured.files = body.files;
             hubCaptured.deleteMissing = body.deleteMissing;

@@ -11,6 +11,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+// イシュー#896: この spec は今の道 (切り替え pubPerArticle '0'＝公開中の全記事を出し直す) の期待を守る。
+// 記事ごとの道 ('1'・既定) の期待は tests/e2e/publish-independent-896.spec.js 側で見る。
+test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pubPerArticle', '0'); } catch (_) { /* noop */ } });
+});
+
 const here = dirname(fileURLToPath(import.meta.url));
 const UD = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
 const LIB = readFileSync(join(here, '../fixtures/fixture-library.json'), 'utf-8');
