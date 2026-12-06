@@ -94,6 +94,35 @@ test.describe('公開の設定の状態の1行は保存先の内容で決まる 
         await A.context.close(); await B.context.close();
     });
 
+    test("②' 起動の読み直しの前に開いた A でも、届いた後に「まだ出ていない」に変わる (開いている間に判定を取り直す)", async ({ browser }) => {
+        const hub = createHubStateForTest();
+        seedHubDataForTest(hub);
+        const A = await device(browser, hub);
+        await openSettings(A.page);
+        await saveBio(A.page, hub, "②'の前900");
+        await reflect(A.page);
+        const B = await device(browser, hub);
+        await openSettings(B.page);
+        await saveBio(B.page, hub, "②'のBで書いた900");
+        // A の起動の読み直しの settings.json だけを止め、端末の控えのまま公開の設定を開かせる
+        let release;
+        const gate = new Promise((r) => { release = r; });
+        await A.page.route('https://mockhub.test/**', async (route) => {
+            const req = route.request();
+            if (req.method() === 'GET' && decodeURIComponent(new URL(req.url()).pathname).includes('private/settings.json')) await gate;
+            return route.fallback();
+        });
+        await A.page.reload();
+        await A.page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
+        await openSettings(A.page);
+        await expect(A.page.locator('#pub-reflect-state')).toHaveText(LATEST);
+        release();
+        await waitForHubStartupForTest(A.page);
+        await expect(A.page.locator('#pub-reflect-state')).toContainText(PENDING, { timeout: 15_000 });
+        expect([...A.errors, ...B.errors]).toEqual([]);
+        await A.context.close(); await B.context.close();
+    });
+
     test('③ A で名義と配色を変えて保存だけ → B で開き直すと「まだ出ていない」', async ({ browser }) => {
         const hub = createHubStateForTest();
         seedHubDataForTest(hub);

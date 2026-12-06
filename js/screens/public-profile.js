@@ -188,6 +188,17 @@ class _PublicProfileMethods {
         this._pubProfileRenderPending();
     }
 
+    // 開いている間に保存先の読み直し (_applyLoadedState の末尾の books:changed) で settings が変わったら、状態の1行の判定を取り直す。
+    // 再読込の直後は端末の控えの settings で開くため、後から届いた別端末の変更を拾う (イシュー#900 step5)。欄は描き直さない。
+    _pubPageWatchReload() {
+        if (this._pubPageReloadOff || !this.pluginAPI || typeof this.pluginAPI.on !== 'function') return;
+        this._pubPageReloadOff = this.pluginAPI.on('books:changed', () => {
+            const modal = document.getElementById('publish-settings-modal');
+            if (!modal || !modal.classList.contains('show')) return;
+            try { this._pubProfileRenderPending(); } catch (e) { console.warn('公開の設定の状態を取り直せませんでした:', e); }
+        });
+    }
+
     // 'time'＝今の時刻の判定／'loading'＝読んでいる途中／'key'＝指紋で比べる
     _pubPageKeyState() {
         if (!this._pubPageKeyOn() || this._pubPageRec === null) return 'time';
@@ -713,6 +724,7 @@ Object.defineProperties(VirtualBookshelf.prototype, _pubProfileDescriptors);
             if (saved) saved.hidden = true;
             this._pubAvatarMsg('', false);
             this._pubPageLoad();
+            this._pubPageWatchReload();
         } catch (e) { console.error('公開プロフィールの欄を描けませんでした:', e); }
         return r;
     };
