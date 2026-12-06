@@ -145,8 +145,10 @@ class BookshelfExporter {
         const articles = prep.allArticles.filter(a => a.published);
         await this._ensurePublicIds(store, articles);
         progress('build');
+        // 一覧の並び (イシュー#909): 控え (published.json) の「初めて公開した時刻」を優先する。読めなければ lastBuiltAt で並ぶ。
+        const publishedAtById = await BookshelfExporter._publishedAtByIdQuiet(store);
         // pageOnly (イシュー#816): 出すのは index.html だけ＝og.png は描かない (index.html は og を使わない・generator の top)
-        const result = await generator.build(articles, { ...prep.buildOpts, ogImage: !pageOnly });
+        const result = await generator.build(articles, { ...prep.buildOpts, ogImage: !pageOnly, publishedAtById });
         result._publishedCount = articles.length;
         if (pubProfile) result.hubProfile = prep.hubProfile;
         if (articles.length > 0 && result.articles.length === 0) {
@@ -342,14 +344,28 @@ class BookshelfExporter {
         return { data: { v: 1, items }, seeded: true, seedSource: titles ? 'index' : 'store', seedStale: titles ? 0 : stale };
     }
 
-    /** 一覧に並べる物: store の記事の順で、控えに在る記事だけ ({ publicId, title, updatedAt }) */
+    /**
+     * 一覧に並べる物: store の記事の順で、控えに在る記事だけ ({ publicId, title, updatedAt, publishedAt })。
+     * 並べ替えは generator._indexHtml (sortIndexItems・イシュー#909) がする＝ここは store の順 (同じ時刻の時の決め手) のまま渡す。
+     */
     static indexItemsFrom(allArticles, items) {
         const out = [];
         for (const a of allArticles) {
             const it = items[a.id];
-            if (it) out.push({ publicId: it.publicId, title: it.title, updatedAt: it.builtAt || 0 });
+            if (it) out.push({ publicId: it.publicId, title: it.title, updatedAt: it.builtAt || 0, publishedAt: it.publishedAt || 0 });
         }
         return out;
+    }
+
+    /** 控え (published.json) から { <記事id>: publishedAt }。無い・読めない時は null (全記事の出し直しを止めない・イシュー#909) */
+    static async _publishedAtByIdQuiet(store) {
+        try {
+            const data = store && typeof store.loadPublished === 'function' ? await store.loadPublished() : null;
+            if (!data || !data.items) return null;
+            const out = {};
+            for (const [id, it] of Object.entries(data.items)) if (it && it.publishedAt > 0) out[id] = it.publishedAt;
+            return out;
+        } catch (e) { console.warn('[publish] 公開した記事の控えを読めない (一覧は最後に組んだ時刻で並ぶ):', e); return null; }
     }
 
     /** 公開先ごとの送り口 (hub / github)。readIndex・send({ files, deletes, index, profile, message }) */

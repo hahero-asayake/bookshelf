@@ -802,8 +802,24 @@ ${ctaHtml}
 </html>`;
     }
 
-    _indexHtml(publisher, articleLinks, opts = {}) {
+    /**
+     * 自分のページ (一覧) の並べ方 (イシュー#909): ハブの /top (created_at DESC) と同じ決まりに揃える。
+     * 初めて公開した時刻 publishedAt が新しい順。同じ時刻 (まとめて公開) の記事は、渡された順 (記事の控え＝
+     * アプリで作った順) の逆＝後に作った記事が先。publishedAt が無い (0) 記事は末尾 (その中も後に作った記事が先)。
+     * 入力の配列も要素も書き換えない (新しい配列を返す)。
+     */
+    static sortIndexItems(items) {
+        if (!Array.isArray(items)) return [];
+        const at = (a) => { const n = Number(a && a.publishedAt); return Number.isFinite(n) && n > 0 ? n : 0; };
+        return items.map((a, i) => ({ a, i, t: at(a) }))
+            .sort((x, y) => (y.t - x.t) || (y.i - x.i))
+            .map(x => x.a);
+    }
+
+    _indexHtml(publisher, links, opts = {}) {
         const esc = PublishArticleGenerator.esc;
+        // 並べるのはここ1か所 (イシュー#909): 記事ごとの公開・取り消し・反映・全記事の出し直しの全部の道が通る
+        const articleLinks = PublishArticleGenerator.sortIndexItems(links);
         const items = articleLinks.map(a =>
             `<li><a href="./${esc(a.publicId)}/">${esc(a.title)}</a></li>`
         ).join('\n');
@@ -986,6 +1002,9 @@ ${ctaHtml}
         const PPa = (typeof PublicProfile !== 'undefined') ? PublicProfile : null;
         const avatar = (PPa && opts.publicAvatar) ? PPa.normalizeAvatar(opts.publicAvatar) : null;
         const avatarV = avatar ? avatar.v : '';
+        // 初めて公開した時刻の控え (イシュー#909): { <記事id>: publishedAt }。全記事の出し直しの道で、一覧を
+        // 記事ごとの公開と同じ時刻で並べるために渡される。無い記事は lastBuiltAt (今までと同じ)。
+        const pubAtById = (opts.publishedAtById && typeof opts.publishedAtById === 'object') ? opts.publishedAtById : null;
         const raw = (opts.state) || (await this.app.storage.loadAll()) || {};
         const state = {
             library: raw.library || { books: [] },
@@ -1151,7 +1170,7 @@ ${ctaHtml}
             // og.png はバイナリ (base64)。ogUnchanged = 入力が前回公開と同じ (GitHub は blob 書込を省ける。パスは出力集合に残す)
             if (ogRender) files.push({ path: `${article.publicId}/og.png`, content: ogRender.base64, encoding: 'base64', ogHash: ogRender.hash, ogUnchanged: article.ogHash === ogRender.hash });
             // tags/description/coverUrl/publishedAt は共有ハブの索引 (POST /publish の index 同送・ADR-099) 用。GitHub 公開では使わない。
-            built.push({ id: article.id, slug: article.slug, publicId: article.publicId, ogHash: ogRender ? ogRender.hash : null, title: article.title, url: `${article.publicId}/`, books: bookCount, updatedAt: article.updatedAt || 0, tags: (article.tags || []).map(t => String(t).trim()).filter(Boolean), description: ogDescription || '', coverUrl: ogImage, publishedAt: article.lastBuiltAt || 0, memoReadFailed, markdownDegraded: this._markdownDegradedInBuild });
+            built.push({ id: article.id, slug: article.slug, publicId: article.publicId, ogHash: ogRender ? ogRender.hash : null, title: article.title, url: `${article.publicId}/`, books: bookCount, updatedAt: article.updatedAt || 0, tags: (article.tags || []).map(t => String(t).trim()).filter(Boolean), description: ogDescription || '', coverUrl: ogImage, publishedAt: (pubAtById && Number(pubAtById[article.id]) > 0 ? Number(pubAtById[article.id]) : (article.lastBuiltAt || 0)), memoReadFailed, markdownDegraded: this._markdownDegradedInBuild });
         }
 
         // 一覧に並べる記事 (イシュー#896): 記事ごとの公開では opts.indexItems (公開した版の控え published.json から組んだ
