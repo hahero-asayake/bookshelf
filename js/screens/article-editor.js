@@ -5355,6 +5355,8 @@ class _ArticleEditorMethods {
         const noCover = pubAsins.filter(a => { const bk = this._artBookState(a).book; return !(bk && bk.productImage); }).length;
         const rows = [
             { key: 'title', label: 'タイトル', required: true, ok: !!String(d.title || '').trim(), ng: 'タイトルを入れてください' },
+            // 公開名義が空なら公開できない (イシュー#904・判定は PublicProfile.publishName の1か所)
+            { key: 'name', label: '公開名義', required: true, ok: !!PublicProfile.publishName((this.userData && this.userData.settings) || {}), ng: '公開の設定で入れてください' },
             { key: 'books', label: '本', required: true, ok: pubAsins.length > 0, ng: `本を1冊以上置いてください${exNote}`, okText: `${pubAsins.length}冊${exNote}` },
             { key: 'cover', label: '書影', required: false, ok: noCover === 0, ng: `書影の無い本が${noCover}冊あります` },
             { key: 'tags', label: 'タグ', required: false, ok: (d.tags || []).length > 0, ng: 'タグを付けると見つけてもらいやすくなります' },
@@ -5372,7 +5374,7 @@ class _ArticleEditorMethods {
             plan: hub.plan === 'plus' ? 'plus' : 'free',
             githubLinked: !!(cfg.github && cfg.github.token),
             ownTag: String(settings.affiliateId || '').trim(),
-            name: String(settings.publicDisplayName || hub.username || '').trim(),
+            name: PublicProfile.publishName(settings),
         };
     }
 
@@ -5424,7 +5426,7 @@ class _ArticleEditorMethods {
                 ${hubTopUrl ? `<p class="art-pub-note"><a href="${esc(hubTopUrl)}" target="_blank" rel="noopener" title="${esc(hubTopUrl)}" class="art-pub-link art-pub-hub-link"><span class="h-icon" data-icon="external-link" data-icon-size="12"></span>${esc(ART_PP_HUB_LINK_TEXT)}</a></p>` : ''}
                 ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、ハブの索引（タグ検索・/top・マイページ）には載りません。</p>' : ''}
                 ${(!ctx.githubLinked && ctx.target === 'hub') ? '<p class="art-pub-note"><a href="#" class="art-pub-link" data-settings="sync-section">GitHub に公開するには設定で連携</a></p>' : ''}
-                <p class="art-pub-note">${ctx.name ? `${esc(ctx.name)} として公開します（名義は設定で変更）。` : '名義が未設定です（設定の「公開」で決められます）。'}</p>`;
+                <p class="art-pub-note">${ctx.name ? `${esc(ctx.name)} として公開します（公開名義は設定で変更）。` : '公開名義が未設定です。<a href="#" class="art-pub-link" data-settings="publish-name">公開の設定を開く</a>'}</p>`;
         }
         const ad = document.getElementById('art-pub-ad');
         if (ad) {
@@ -5457,6 +5459,8 @@ class _ArticleEditorMethods {
             const id = a.dataset.settings;
             // イシュー#442: 公開先・発行者名・アフィリエイトは「公開の設定」モーダルへ移設済み
             if (id === 'publish-section') { this.openPublishSettingsModal(); return; }
+            // イシュー#904: 公開名義が空の時の行から＝公開の設定を開いて名前の欄へ
+            if (id === 'publish-name') { this.openPublishSettingsModal(); if (typeof this._pubNameFocus === 'function') this._pubNameFocus(); return; }
             // パネルを閉じる処理は _openSettingsModal 側で段の引き継ぎと一緒に行う (D05)
             this._openSettingsModal(id);
         }));

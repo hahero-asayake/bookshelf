@@ -50,6 +50,14 @@ class PublicProfile {
         return PublicProfile._chars(s) > PUBLIC_PROFILE_LIMITS.name ? null : s;
     }
 
+    // 公開に使う名前 (イシュー#904)。公開名義を整えて空でなければそれ、空・30字超 (null) なら ''。
+    // 公開の門 (_runPublishExport)・記事の公開パネル・生成器 (publisherName) はこの1か所だけを通す。
+    // ハブのメール等、ほかの物から名前を作らない (空なら公開を止める)。
+    static publishName(settings) {
+        const n = PublicProfile.normalizeName((settings || {}).publicDisplayName);
+        return typeof n === 'string' ? n : '';
+    }
+
     // 自己紹介: 改行は残す (5行まで)。160字を超えたら null。
     static normalizeBio(v) {
         if (v == null) return '';

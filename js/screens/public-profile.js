@@ -29,6 +29,11 @@ const PUB_LINK_ICON = { github: 'github' };
 // 競り合い (別の端末の変更を打った方で置き換えた) の時の題の下の知らせ (イシュー#901)
 const PUB_FIELD_OVERWRITE_MSG = '別の端末での変更を、この入力で置き換えました。次に公開すると反映されます。';
 
+// 公開名義が空で公開を止めた時の案内 (イシュー#904・_guidePublicName)
+const PUB_NAME_NEED_TITLE = '公開名義を入れてください';
+const PUB_NAME_NEED_BODY = '公開ページに出す名前（公開名義）が空です。公開の設定で入れてから、もう一度公開してください。';
+const PUB_NAME_NEED_NOTE = '公開するには公開名義を入れてください。';
+
 // アイコン (avatar.json) を読めずにアイコンなしで出した時の知らせ (イシュー#862)。exporter の result.avatarLoadFailed を見て出す。
 // publish＝記事の公開・更新 (_runPublishExport の warn の toast)。reflect＝［自分のページに反映］(題の下の状態の1行・#820 の作り)。
 const PUB_AVATAR_LOAD_FAILED_MSG = {
@@ -811,6 +816,56 @@ class _PublicProfileMethods {
             if (f) await this._pubAvatarPick(f);
         });
         if (delA) delA.addEventListener('click', () => this._pubAvatarRemove());
+    }
+
+    // 公開名義が空で公開を止めた時の案内 (イシュー#904・_runPublishExport の門から呼ぶ)。
+    // 公開の設定がもう開いている時 (［自分のページに反映］) は確認を出さず、名前の欄へ寄せて欄の下に一言。
+    // それ以外は確認を出し、「公開の設定を開く」で今の面の上に公開の設定を積む (記事の公開パネルの「設定で変更」と同じ・下の面は閉じない)。
+    async _guidePublicName() {
+        const modal = document.getElementById('publish-settings-modal');
+        if (!(modal && modal.classList.contains('show'))) {
+            const ok = await window.confirmDialog({
+                title: PUB_NAME_NEED_TITLE, message: PUB_NAME_NEED_BODY,
+                okLabel: '公開の設定を開く', cancelLabel: '閉じる'
+            });
+            if (!ok) return false;
+            this.openPublishSettingsModal();
+        }
+        this._pubNameNeedShow(true);
+        return true;
+    }
+
+    // 名前の欄へ focus する (記事の公開パネルの「公開の設定を開く」と案内から)。開いた直後の focus の移りの後にもう一度当てる
+    _pubNameFocus() {
+        const el = document.getElementById('setting-public-name');
+        if (!el) return;
+        const go = () => { try { el.focus({ preventScroll: false }); } catch (_) {} };
+        go();
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go);
+    }
+
+    // 名前の欄の下の一言「公開するには公開名義を入れてください。」(#setting-public-name-need)。
+    // 形は欄の下の文 (#901 の pub-field-note) と同じ。名前を入れて確定 (change) したら隠す
+    _pubNameNeedShow(on) {
+        const el = document.getElementById('setting-public-name');
+        let note = document.getElementById('setting-public-name-need');
+        if (!on) { if (note) { note.hidden = true; note.textContent = ''; } return; }
+        if (!el) return;
+        if (!note) {
+            note = document.createElement('small');
+            note.id = 'setting-public-name-need'; note.className = 'publish-config-hint pub-field-note'; note.setAttribute('role', 'status');
+        }
+        if (el.nextElementSibling !== note) el.insertAdjacentElement('afterend', note);
+        note.textContent = PUB_NAME_NEED_NOTE;
+        note.hidden = false;
+        if (!this._pubNameNeedWired) {
+            this._pubNameNeedWired = true;
+            el.addEventListener('change', () => {
+                if (PublicProfile.publishName({ publicDisplayName: el.value })) this._pubNameNeedShow(false);
+            });
+        }
+        this._pubNameFocus();
+        if (typeof note.scrollIntoView === 'function') note.scrollIntoView({ block: 'nearest' });
     }
 
     // 公開で使う: 切り替えが入っている時だけ { publicProfile, profile } を返す。切ってあれば null (今と同じ出力)。

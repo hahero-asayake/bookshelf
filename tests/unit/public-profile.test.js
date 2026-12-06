@@ -223,7 +223,8 @@ describe('生成器のアイコンと書き手の行 (build() の出力)', () =>
     });
 
     it('書き手の行の XSS: 名義に <script> を入れても生のタグが出ず、href と src は固定の相対パスだけ', async () => {
-        const html = articleHtml(await buildWith({ publicProfile: { bio: '' }, publicAvatar: AV }, { publicDisplayName: XSS[0] + XSS[1] }));
+        // 名義は30字まで (#904 から生成器も PublicProfile.publishName を通す＝31字以上は使わない)。30字に収まる形で同じ2つを入れる
+        const html = articleHtml(await buildWith({ publicProfile: { bio: '' }, publicAvatar: AV }, { publicDisplayName: '<script>1</script><img src=x>' }));
         const line = byline(html);
         expect(line).toContain('&lt;script&gt;');
         expect(line).not.toContain('<script>');

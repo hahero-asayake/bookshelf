@@ -6450,6 +6450,13 @@ class VirtualBookshelf {
             toast(window.SyncFailure.HOLD_PUBLISH_MESSAGE, { type: 'warn' });
             return { ok: false, reason: 'hold' };
         }
+        // 公開名義が空なら公開を止めて名前の欄へ案内する (イシュー#904・公開先は問わない)。
+        // 取り消しだけ (中身を消す) は名前が無くても通す。判定は PublicProfile.publishName の1か所
+        const unpublishOnly = !pageOnly && !(Array.isArray(publishIds) && publishIds.length) && Array.isArray(unpublishIds) && unpublishIds.length > 0;
+        if (!unpublishOnly && !PublicProfile.publishName((this.userData && this.userData.settings) || {})) {
+            if (typeof this._guidePublicName === 'function') await this._guidePublicName();
+            return { ok: false, reason: 'name' };
+        }
         // 未保存編集が保存先に書けているかを公開後に判定するため、flush 前に pending 有無を記録
         let hadPending = this._pendingSync || this._syncInProgress;
         try { hadPending = hadPending || localStorage.getItem('virtualBookshelf_pendingSync') === '1'; } catch (_) {}

@@ -938,19 +938,15 @@ ${ctaHtml}
 
     // ===== 発行者名・OGP の絵の引数 =====
 
-    // 発行者名 (ページの見出し・og.png の「〇〇 の本棚」)。表示名 → ハブのメールの @ の前 → 'マイ本棚'。
+    // 発行者名 (ページの <title>・©・見出し等)。公開名義 (PublicProfile.publishName) → 'マイ本棚'。
+    // 公開名義が空なら公開の門 (_runPublishExport) で止まる (イシュー#904)＝'マイ本棚' になるのは取り消しの道と OGP の下見だけ。
+    // ハブのアカウント等から名前を作らない (本人の知らないうちに出さない)。
     static publisherName(privateSettings) {
         const ps = privateSettings || {};
-        let publisher = ps.publicDisplayName || '';
-        if (!publisher) {
-            try {
-                if (typeof SyncConfigManager !== 'undefined') {
-                    const email = (SyncConfigManager.load().hub || {}).email || '';
-                    publisher = email ? email.split('@')[0] : '';
-                }
-            } catch (_) {}
-        }
-        return publisher || 'マイ本棚';
+        const name = (typeof PublicProfile !== 'undefined')
+            ? PublicProfile.publishName(ps)
+            : String(ps.publicDisplayName || '').trim();
+        return name || 'マイ本棚';
     }
 
     // OGP の絵 (PublishOgpImage.layout / render) へ渡す引数を組む唯一の口 (#785)。

@@ -861,7 +861,7 @@ class _SettingsMethods {
         }
     }
 
-    // 公開名義フィールドの値と placeholder を最新化 (placeholder はアカウント名由来)
+    // 公開名義フィールドの値を最新化 (placeholder は固定・アカウントから名前を作らない＝イシュー#904)
     _reflectPublicNameField() {
         const el = document.getElementById('setting-public-name');
         if (!el) return;
@@ -869,12 +869,7 @@ class _SettingsMethods {
         // イシュー#901: 切り替えが入なら focus でなく「打っている途中か」で決め、入れた値を控える (_pubFieldPut)
         if (typeof this._pubFieldSyncOn === 'function' && this._pubFieldSyncOn()) { if (!this._pubFieldEdited('name')) this._pubFieldPut('name', s.publicDisplayName || ''); }
         else if (document.activeElement !== el) el.value = s.publicDisplayName || '';
-        let derived = '';
-        try {
-            const email = (SyncConfigManager.load().hub || {}).email || '';
-            derived = email ? email.split('@')[0] : '';
-        } catch (_) {}
-        el.placeholder = derived ? `例: ${derived}（未入力ならこの名前を使用）` : '例: あなたの名前 / ハンドル';
+        el.placeholder = '例: あなたの名前 / ハンドル';
     }
 
     _formatBytes(n) {
