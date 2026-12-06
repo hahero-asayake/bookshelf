@@ -407,8 +407,10 @@
             // 旧 _modalHistStack 互換 (読み取りビュー): [{id, close}]
             get facesCompat() { return this.state.faces.map((f) => ({ id: f.id, close: this.closers[f.id] || null })); },
             url(route) { return `${L.pathname}${L.search}${formatRoute(route)}`; },
-            _write(op) {
-                const snap = snapshot(this.state, ++this.seq);
+            _write(op, st) {
+                // イシュー#892: 自分の go が着地する前の書き込みを控える (push が1つでもあれば push)。着地の popstate で見分ける
+                if (this._goInFlight) this._goInFlight.wrote = (op === 'push' || this._goInFlight.wrote === 'push') ? 'push' : 'replace';
+                const snap = snapshot(st || this.state, ++this.seq);
                 // 段の無いエントリ (ホーム/本棚/PC の本詳細) は旧と同じく state=null (旧 router._setHash の replaceState(null) /
                 // location.hash 代入と同じ。E2E は「行き先の無い段が残らない」を history.state===null で見る)。着地時は hash から復元する
                 const hs = snap.faces.length ? historyState(snap) : null;
@@ -422,7 +424,9 @@
                 if (this._goScheduled) return;
                 this._goScheduled = true;
                 const micro = (typeof queueMicrotask === 'function') ? queueMicrotask : ((fn) => Promise.resolve().then(fn));
-                micro(() => { this._goScheduled = false; const n = this._pendingGo; this._pendingGo = 0; if (n < 0) { try { H.go(n); } catch (_) {} } });
+                // イシュー#892: go の行き先はブラウザが出した時点で決める (WebKit・Chromium で実測)。着地の popstate は後から届くので、
+                // 着地待ちの印に「出した時の写し」を控える (_write が着地前の書き込みを wrote に記す・onPopstate が1回で消す)
+                micro(() => { this._goScheduled = false; const n = this._pendingGo; this._pendingGo = 0; if (n < 0) { this._goInFlight = { wrote: null, expect: this.state, rag: !!this._replaceAfterGo }; try { H.go(n); } catch (_) { this._goInFlight = null; } } });
             },
             // UI 入力の唯一の入口: reduce3 → historyOp → pushState / replaceState / go。履歴の操作が無くても写しが変わったら
             // (編集モード・extra 等) 現在のエントリを replace = エントリは常に「今」を映す (進む/戻るで開き直しても値が保たれる・R08i)
@@ -519,6 +523,28 @@
             // 唯一の聞き手。着地したエントリの写しに画面を合わせ、その写しをそのまま採用する (数え合わせ無し)
             async onPopstate(ev) {
                 const snapIn = ev && ev.state && ev.state.nav;
+                // イシュー#892: 自分の go(-k) の着地が、その後の書き込み (閉じてすぐ開いた面の push 等) より遅れて届いた。
+                // 着地したのは go を出した時点の行き先 (開き直した面の無いエントリ) = 画面は触らない (閉じ手も開き手も呼ばない)。
+                // 今の写しを着地点に積み直す (push があれば push・replace だけなら replace) = 戻る1回で今の面が閉じ、進むで開き直す。
+                // 着地点が go を出した時の写しと違えば自分の go ではない (go が端で空振りした後の利用者の戻る等) = 今までどおり扱う
+                const inflight = this._goInFlight;
+                this._goInFlight = null;
+                if (inflight && inflight.wrote) {
+                    const exp = inflight.expect;
+                    const landedRoute = canonRoute(snapIn ? snapIn.route : parse(L.hash));
+                    const ids = (faces) => (faces || []).map((f) => f.id).join('+');
+                    // #568 の go (rag) の着地点は着地の面のエントリ (閉じた後の写しとは違う) = 印だけで自分の go と見なす
+                    if (inflight.rag || (ids(snapIn && snapIn.faces) === ids(exp.faces) && sameRoute(landedRoute, canonRoute(exp.route)))) {
+                        // #568 の着地の面を閉じた go (_replaceAfterGo) なら、着地点はまず閉じた後の写しで上書きする (戻るで着地の面が
+                        // 開き直らない)。'back' の続けての go(-1) は出さない (もう新しい段を積むので、下に同じ画面のエントリが1つ残るだけ)
+                        const rag = this._replaceAfterGo;
+                        this._replaceAfterGo = false;
+                        if (rag) this._write('replace', exp);
+                        this._write(inflight.wrote === 'push' ? 'push' : 'replace');
+                        if (this.log.length < 400) this.log.push({ type: 'popstate', id: null, op: 'stale-go' });
+                        return { landed: true, same: true, staleGo: true };
+                    }
+                }
                 // イシュー#568: 着地の面の上に積まれた段を go で外した着地点 = 今の写し (閉じた後) でそのエントリを上書きする
                 if (this._replaceAfterGo) {
                     const back = this._replaceAfterGo === 'back';

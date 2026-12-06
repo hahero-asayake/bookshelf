@@ -166,3 +166,102 @@ describe('createNav: boot と再読込 (D06 互換)', () => {
         expect(nav.boot()).toEqual({ op: 'go', n: -1 });
     });
 });
+
+// イシュー#892: go の行き先を出した時点で決め、着地の popstate は後から届く history (WebKit・Chromium で実測した形)。
+// land() で着地させ、届いた state で nav.onPopstate を呼ぶ = 経路は apply → _scheduleGo → H.go → onPopstate
+function lateEnv(hash = '') {
+    const L = { pathname: '/index.html', search: '', hash };
+    const H = { entries: [{ state: null, hash }], idx: 0, pending: null, calls: [],
+        get state() { return this.entries[this.idx].state; },
+        pushState(s, _t, u) { this.calls.push(['push', s, u]); this.entries.splice(this.idx + 1); this.entries.push({ state: s, hash: u.includes('#') ? '#' + u.split('#')[1] : '' }); this.idx++; L.hash = this.entries[this.idx].hash; },
+        replaceState(s, _t, u) { this.calls.push(['replace', s, u]); this.entries[this.idx] = { state: s, hash: u.includes('#') ? '#' + u.split('#')[1] : '' }; L.hash = this.entries[this.idx].hash; },
+        go(n) { this.calls.push(['go', n]); this.pending = this.idx + n; },
+        back() { this.go(-1); }, forward() { this.go(1); },
+        land() { this.idx = this.pending; this.pending = null; L.hash = this.entries[this.idx].hash; return { state: this.entries[this.idx].state }; } };
+    const D = { querySelector: () => null, body: { classList: { contains: () => false } } };
+    return { H, L, D };
+}
+const parse892 = (h) => (h === '#/publish' ? { view: 'publish' } : parse(h));
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe('createNav: 遅れて届く自分の go の着地 (イシュー#892)', () => {
+    function setup(hash = '') {
+        const { H, L, D } = lateEnv(hash);
+        const closed = [], reopened = [];
+        const nav = N.createNav(null, { history: H, location: L, document: D, parse: parse892, reopeners: { 'publish-pages-modal': () => { reopened.push(1); nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' }, { source: 'history' }); } } });
+        const closer = (o) => { closed.push(o); return true; };
+        nav.boot();
+        return { H, L, nav, closed, reopened, closer };
+    }
+    it('(i) 閉じる→go→(着地の前に) 開き直す push→着地: 面を閉じず、今の写しを着地点に積み直す', async () => {
+        const { H, L, nav, closed, closer } = setup();
+        nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' });
+        expect(H.idx).toBe(1);
+        expect(nav.closePublish({ view: 'main' }).op).toBe('go');
+        await tick(); // go は microtask で出る (行き先 = ホームの idx 0 はここで決まる)
+        expect(nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' }).op).toBe('push');
+        expect(H.idx).toBe(2);
+        const r = await nav.onPopstate(H.land()); // ホーム (state null) へ遅れて着地
+        expect(r).toMatchObject({ landed: true, staleGo: true });
+        expect(closed).toEqual([]);
+        expect(nav.state.faces.map((f) => f.id)).toEqual(['publish-pages-modal']);
+        expect(H.idx).toBe(1); expect(H.entries.length).toBe(2); // ホームの上に今の一覧の段が1つだけ (二重にならない)
+        expect(H.state.nav.faces.map((f) => f.id)).toEqual(['publish-pages-modal']); expect(L.hash).toBe('#/publish');
+        expect(nav.log[nav.log.length - 1]).toMatchObject({ type: 'popstate', op: 'stale-go' });
+    });
+    it('(ii) 着地が push より前 (今の普通の順) は今までどおり: 着地は何もしない・開き直しは push', async () => {
+        const { H, nav, closed, closer } = setup();
+        nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' });
+        nav.closePublish({ view: 'main' });
+        await tick();
+        const r = await nav.onPopstate(H.land());
+        expect(r.staleGo).toBeUndefined(); expect(r.same).toBe(true);
+        expect(closed).toEqual([]);
+        expect(nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' }).op).toBe('push');
+        expect(H.idx).toBe(1); expect(nav._goInFlight).toBeNull();
+    });
+    it('(iii) 印は1回で消える: 積み直した後の利用者の戻るは普通に面を閉じ、進むで開き直す', async () => {
+        const { H, L, nav, closed, reopened, closer } = setup();
+        nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' });
+        nav.closePublish({ view: 'main' });
+        await tick();
+        nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' });
+        await nav.onPopstate(H.land());
+        expect(nav._goInFlight).toBeNull();
+        H.back();
+        const r = await nav.onPopstate(H.land());
+        expect(r.staleGo).toBeUndefined();
+        expect(closed).toEqual([{ fromHistory: true }]); expect(nav.state.faces).toEqual([]); expect(L.hash).toBe('');
+        H.forward();
+        await nav.onPopstate(H.land());
+        expect(reopened).toEqual([1]); expect(nav.state.faces.map((f) => f.id)).toEqual(['publish-pages-modal']);
+    });
+    it('(iv) #568 の着地の面を閉じた go (_replaceAfterGo) に開き直しが割り込んだ: 着地点を閉じた後の写しで上書きしてから積む', async () => {
+        const { H, L, nav, closed, closer } = setup('#/publish'); // 直リンクの着地 (#/publish・段なし)
+        expect(nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' }).op).toBe('replace'); // 着地エントリを面の段にする
+        nav.open('publish-settings-modal', null, closer, { mobile: true }); // その上に1段
+        expect(H.idx).toBe(1);
+        expect(nav.closePublish({ view: 'publish' }).op).toBe('go');
+        expect(nav._replaceAfterGo).toBe(true);
+        await tick();
+        nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' });
+        const r = await nav.onPopstate(H.land()); // 着地の面のエントリ (idx 0) へ遅れて着地
+        expect(r).toMatchObject({ staleGo: true });
+        expect(closed).toEqual([]); expect(nav._replaceAfterGo).toBe(false);
+        expect(H.entries[0].state).toBeNull(); expect(H.entries[0].hash).toBe(''); // 閉じた後の写し (ret = ホーム) で上書き = 戻るで着地の面が開き直らない
+        expect(H.idx).toBe(1); expect(H.entries.length).toBe(2);
+        expect(H.state.nav.faces.map((f) => f.id)).toEqual(['publish-pages-modal']); expect(L.hash).toBe('#/publish');
+        expect(H.calls.filter((c) => c[0] === 'go').length).toBe(1); // 'back' の続けての go(-1) は出さない
+    });
+    it('着地点が go を出した時の写しと違えば自分の go ではない = 今までどおり差分で閉じる', async () => {
+        const { H, nav, closed, closer } = setup();
+        nav.open('settings-modal', null, closer, { mobile: true });
+        nav.open('settings-cat', { cat: 'x' }, closer, { mobile: true });
+        nav.close('settings-cat');
+        await tick();
+        nav.open('icon-picker-modal', null, closer, { mobile: true });
+        H.pending = 0; // 行き先が別のエントリ (ホーム) だった
+        await nav.onPopstate(H.land());
+        expect(closed.length).toBe(2); expect(nav.state.faces).toEqual([]);
+    });
+});
