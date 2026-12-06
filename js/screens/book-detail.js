@@ -721,7 +721,7 @@ class _BookDetailMethods {
 
                 <div class="bd-actions">
                     <a class="amazon-link" href="${esc(amazonUrl)}" target="_blank" rel="noopener">${ico('external-link')}Amazon</a>
-                    ${(typeof this._artWriteEntryOn === 'function' && this._artWriteEntryOn()) ? `<a href="#" class="amazon-link bd-write-article" data-asin="${esc(book.asin)}">${ico('pencil')}この本で記事を書く</a>` : ''}
+                    ${(typeof this._artWriteEntryOn === 'function' && this._artWriteEntryOn()) ? `<a href="#" class="amazon-link bd-write-article" data-asin="${esc(book.asin)}">${ico('pencil')}<span class="bd-write-lbl">この本で記事を書く</span></a>` : ''}
                     ${isEditMode ? `<button class="btn btn-warning exclude-btn" data-asin="${esc(book.asin)}" type="button" title="「全ての本」から除外">${ico('ban')}除外</button>` : ''}
                 </div>
             </div>
@@ -760,6 +760,8 @@ class _BookDetailMethods {
                 e.preventDefault();
                 this._artStartFromBook(writeBtn.dataset.asin);
             });
+            // イシュー#908: 記事を開く途中に描き直された詳細にも押せない見た目を当てる
+            if (typeof this._artApplyStartBusy === 'function') this._artApplyStartBusy();
         }
 
         const excludeBtn = modalBody.querySelector('.exclude-btn');

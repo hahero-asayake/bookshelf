@@ -39,6 +39,10 @@ const ART_LIST_SORT_KEY = 'bookshelf_art_list_sort';
 // イシュー#906: 記事の操作の途中の知らせと押せない見た目の理由の文
 const ART_OP_NAMES = { publish: '公開', unpublish: '公開の取り消し', delete: '削除' };
 const ART_BUSY_TITLE = '前の操作が終わるまで押せません';
+// イシュー#908: 記事を書く入口の開く途中の字 (本の詳細のリンクの字・本棚の角の title)
+const ART_START_BUSY_LABEL = '記事を開いています…';
+// イシュー#908: まとめ操作の種類の字 (途中に届いたカードの押下の知らせ)。tag は #784 のまとめてタグを付ける
+const ART_BULK_OP_NAMES = Object.assign({ tag: 'タグ付け' }, ART_OP_NAMES);
 
 class _ArticleEditorMethods {
     /**
@@ -873,11 +877,44 @@ class _ArticleEditorMethods {
     _artBulkToggle(id) {
         const b = this._artBulkState();
         const a = this.publishArticleStore.get(id);
-        if (!b.on || b.busy || !a) return;
+        if (!b.on || !a) return;
+        if (b.busy) {
+            // イシュー#908 (ADR-210 案C): まとめ操作の途中に届いた押下は捨てずに知らせる (選択は変えない)
+            toast(`まとめての${ART_BULK_OP_NAMES[b.busyKind] || '操作'}が終わっていません。終わってから、もう一度押してください。`, { type: 'warn' });
+            return;
+        }
         const key = String(id);
         if (b.picked.has(key)) b.picked.delete(key); else b.picked.add(key);
         this._artBulkMarkCards(new Set([key]));
         this._artSyncBulkUi();
+    }
+
+    // イシュー#908: まとめ操作の途中の印の上げ下げはここだけ (kind＝'publish'|'unpublish'|'delete'|'tag'、終わりは null)。
+    // カードの押せない見た目もここで当てる (描き直しはしない＝各所の描き直しの順は変えない)
+    _artBulkSetBusy(kind) {
+        const b = this._artBulkState();
+        b.busy = !!kind;
+        b.busyKind = kind || null;
+        this._artApplyBulkBusyCards();
+    }
+
+    // イシュー#908 (ADR-210 案A): まとめ操作の途中は、一覧のカードの選ぶボタンを押せない見た目にする (aria-disabled＋理由の title)。
+    // 押下は届ける (_artBulkToggle が知らせる)。戻すのは data-bulk-busy の付いた物だけ (公開中のため選べないカードの aria-disabled は触らない)
+    _artApplyBulkBusyCards() {
+        const b = this._artBulkState();
+        const busy = !!(b.on && b.busy);
+        document.querySelectorAll('#art-list .pp-row [data-act="edit"]').forEach(el => {
+            if (busy) {
+                if (el.hasAttribute('data-bulk-busy') || el.getAttribute('aria-disabled') === 'true') return;
+                el.setAttribute('data-bulk-busy', '');
+                el.setAttribute('aria-disabled', 'true');
+                el.title = ART_BUSY_TITLE;
+            } else if (el.hasAttribute('data-bulk-busy')) {
+                el.removeAttribute('data-bulk-busy');
+                el.removeAttribute('aria-disabled');
+                el.removeAttribute('title');
+            }
+        });
     }
 
     // カードの選んだ印を picked に合わせる (keys の記事だけ・同じ記事のカードが2枚ある段では全部)。描き直さない
@@ -942,6 +979,7 @@ class _ArticleEditorMethods {
         const exitBtn = document.getElementById('art-bulk-exit');
         if (exitBtn) exitBtn.hidden = allOn;
         this._artSyncBulkAllBtn();
+        this._artApplyBulkBusyCards();
         if (!b.on) return;
         const n = this._artBulkIds().length;
         const nUnpub = this._artBulkIds('unpublished').length;
@@ -983,7 +1021,7 @@ class _ArticleEditorMethods {
         const skip = this._artBulkIds('published').length;
         const ok = await confirmDialog({ title: '記事を公開', message: `${ids.length}本の記事を公開します。${skip ? `（公開中の${skip}本はそのままです）` : ''}\n${this._artBulkTitleLines(ids)}`, okLabel: '公開' });
         if (!ok || !b.on) return;
-        b.busy = true;
+        this._artBulkSetBusy('publish');
         this._artSyncBulkUi();
         this._artBulkPublishNotes = [];
         this._artBulkStoppedIds = new Set();
@@ -997,7 +1035,7 @@ class _ArticleEditorMethods {
             done++;
             b.picked.delete(String(id));
         }
-        b.busy = false;
+        this._artBulkSetBusy(null);
         const stopped = this._artBulkStoppedLine();
         if (failed) {
             this._artRenderList();
@@ -1052,7 +1090,7 @@ class _ArticleEditorMethods {
         const ok = await confirmDialog({ title: '記事を公開', message: `選んだ${all.length}本を公開します。\n${lines.join('\n')}\n\n${this._artBulkTitleLines(all)}`, okLabel: '公開' });
         if (!ok || !b.on || b.busy) return;
         const t0 = Date.now();
-        b.busy = true;
+        this._artBulkSetBusy('publish');
         this._artSyncBulkUi();
         // 1秒以上かかる操作の合図 (ui-standards §2-5・_artRepublishAll の「更新中…」と同じ型)
         const btn = document.getElementById('art-bulk-publish');
@@ -1082,7 +1120,7 @@ class _ArticleEditorMethods {
                 else if (r.result && Array.isArray(r.result.errors) && r.result.errors.length) this._artBulkPublishNotes.push(`(注意 ${r.result.errors.length} 件)`);
             }
         } finally {
-            b.busy = false;
+            this._artBulkSetBusy(null);
             if (btn && btn.isConnected) { btn.innerHTML = orig; if (window.applyIcons) window.applyIcons(btn); }
         }
         // 公開中の記事は lastBuiltAt が押した時より後なら反映済み
@@ -1131,7 +1169,7 @@ class _ArticleEditorMethods {
         const skip = this._artBulkIds('unpublished').length;
         const ok = await confirmDialog({ title: '公開を取り消す', message: `${ids.length}本の記事を公開サイトから削除します。${skip ? `（未公開の${skip}本はそのままです）` : ''}\n${this._artBulkTitleLines(ids)}`, okLabel: '公開を取り消す', danger: true });
         if (!ok || !b.on) return;
-        b.busy = true;
+        this._artBulkSetBusy('unpublish');
         this._artSyncBulkUi();
         let done = 0;
         let failed = null;
@@ -1142,7 +1180,7 @@ class _ArticleEditorMethods {
             done++;
             b.picked.delete(String(id));
         }
-        b.busy = false;
+        this._artBulkSetBusy(null);
         if (failed) {
             this._artRenderList();
             this._artSyncBulkUi();
@@ -1161,20 +1199,20 @@ class _ArticleEditorMethods {
         const skip = this._artBulkIds('published').length;
         const ok = await confirmDialog({ title: '記事を削除', message: `${ids.length}本の記事を削除します。${skip ? `（公開中の${skip}本はそのままです）` : ''}\n${this._artBulkTitleLines(ids)}`, okLabel: '削除', danger: true });
         if (!ok || !b.on) return;
-        b.busy = true;
+        this._artBulkSetBusy('delete');
         this._artSyncBulkUi();
         let r;
         try {
             // 保存先への書き込みは1回。失敗したら store が手元を戻す (何も消えない)
             r = await store.removeMany(ids);
         } catch (e) {
-            b.busy = false;
+            this._artBulkSetBusy(null);
             toast('削除できませんでした。保存先への接続を確認してください。', { type: 'error' });
             console.error('記事の削除に失敗:', e);
             this._artRenderList(); // 選んだまま残す
             return;
         }
-        b.busy = false;
+        this._artBulkSetBusy(null);
         this._artForgetDeleted(r.removed);
         this._artExitBulk();
         this._artRenderList();
@@ -1515,6 +1553,7 @@ class _ArticleEditorMethods {
             bind('more', (e) => { e.stopPropagation(); this._artToggleRowMenu(id, e.currentTarget); });
             if (notConnected) row.querySelectorAll('button').forEach(b => { b.disabled = true; });
         });
+        this._artApplyBulkBusyCards(); // イシュー#908: まとめ操作の途中に描き直されたカードにも押せない見た目を当てる
         if (typeof window.applyIcons === 'function') window.applyIcons(ul);
         this._artObserveCards(ul, articles);
     }
@@ -3165,18 +3204,18 @@ class _ArticleEditorMethods {
         if (!st || !st.bulk || st.busy || !st.pick.length || !store) return;
         const arts = st.bulk.map(id => store.get(id)).filter(Boolean);
         const plan = PublishOgpImage.tagBulkPlan(arts, st.pick, (t) => this._artTagKey(t));
-        st.busy = true; b.busy = true;
+        st.busy = true; this._artBulkSetBusy('tag');
         this._artRenderTagSheet(); this._artSyncBulkUi();
         try {
             if (plan.add.length) await store.updateTagsMany(plan.add);
         } catch (e) {
-            st.busy = false; b.busy = false;
+            st.busy = false; this._artBulkSetBusy(null);
             this._artRenderTagSheet(); this._artSyncBulkUi();
             toast('タグを付けられませんでした。保存先への接続を確認してください。', { type: 'error' });
             console.error('まとめてタグを付けるのに失敗:', e);
             return;
         }
-        b.busy = false;
+        this._artBulkSetBusy(null);
         this._artCloseTagSheet();
         this._artExitBulk();
         this._artRenderList();
@@ -4768,11 +4807,40 @@ class _ArticleEditorMethods {
         return s && !s.isSpecial ? (s.internalId || s.id) : null;
     }
 
+    // イシュー#908 (ADR-210 案A＋C): 記事を書く入口 (本の詳細「この本で記事を書く」・本棚の角「この本棚で記事を書く」) の開く途中。
+    // 上げ下げはここだけ。見た目は _artApplyStartBusy の1か所で当てる (描き直された入口にも当たるよう、描く所からも呼ぶ)
+    _artSetStartBusy(on) {
+        this._artStartBusy = !!on;
+        this._artApplyStartBusy();
+    }
+    // 開く途中は押せない見た目 (aria-disabled＋aria-busy・本の詳細は字、本棚の角は title)。終わったら元に戻す。
+    // disabled にしない (<a href="#"> に効かない・押下を届けて知らせを出す・フォーカスを落とさない)
+    _artApplyStartBusy() {
+        const busy = !!this._artStartBusy;
+        const set = (el) => {
+            if (busy) { el.setAttribute('aria-disabled', 'true'); el.setAttribute('aria-busy', 'true'); }
+            else { el.removeAttribute('aria-disabled'); el.removeAttribute('aria-busy'); }
+        };
+        document.querySelectorAll('.bd-write-article').forEach(a => {
+            set(a);
+            const lbl = a.querySelector('.bd-write-lbl');
+            if (lbl) lbl.textContent = busy ? ART_START_BUSY_LABEL : 'この本で記事を書く';
+        });
+        const btn = document.getElementById('shelf-write-article');
+        if (btn) { set(btn); btn.title = busy ? ART_START_BUSY_LABEL : 'この本棚で記事を書く'; }
+    }
+    // 開く途中に届いた押下は捨てずに知らせる (「もう一度押して」と書かない＝1回目の記事がこのあと開くので、押し直すと2本になる)
+    _artStartRefuse() {
+        if (!this._artStartBusy) return false;
+        toast('記事を開いています。開き終わるまでお待ちください。', { type: 'warn' });
+        return true;
+    }
     // ⑤ 本の詳細「この本で記事を書く」(#758・entry.js と同じ結果): 本ブロック1つ (show は全部 false) の新しい記事。
     // 本棚の画面から開いた詳細なら、その本棚を記事の元の本棚にする
     async _artStartFromBook(asin) {
-        if (!asin || this._artStartBusy) return;
-        this._artStartBusy = true;
+        if (!asin) return;
+        if (this._artStartRefuse()) return;
+        this._artSetStartBusy(true);
         try {
             const srcKey = this._artShelfViewKey();
             if (!(await this._artStartNewArticle(srcKey))) return;
@@ -4782,14 +4850,15 @@ class _ArticleEditorMethods {
             this._artRenderBlocks();
             this._artRenderDrawer();
             this._artScheduleSave();
-        } finally { this._artStartBusy = false; }
+        } finally { this._artSetStartBusy(false); }
     }
 
     // ⑤ 本棚の画面の角ボタン「この本棚で記事を書く」(#768 の 9・shelf754 と同じ結果): その本棚の本を全部入れた本棚ブロック1つ。
     // 51冊以上の確認は出さない (モックのまま・②承認)。引き出しがシートなら閉じる
     async _artStartFromShelf(key) {
-        if (!key || this._artStartBusy) return;
-        this._artStartBusy = true;
+        if (!key) return;
+        if (this._artStartRefuse()) return;
+        this._artSetStartBusy(true);
         try {
             if (!(await this._artStartNewArticle(key))) return;
             const shelf = this.bookshelfManager.getById(key);
@@ -4801,7 +4870,7 @@ class _ArticleEditorMethods {
             const asins = this._artDrawerFilteredAsins();
             if (asins.length) this._artAddBooksToShelf(asins);
             if (this._artDrawerAsSheet()) this._artCloseSheet();
-        } finally { this._artStartBusy = false; }
+        } finally { this._artSetStartBusy(false); }
     }
 
     // 切り替えの class を編集画面に付ける (CSS はこの class の時だけ効く)。モードを替える所から呼ぶ。

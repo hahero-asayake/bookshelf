@@ -8658,6 +8658,9 @@ body.select-mode .drag-handle { display: none; }
 /* イシュー#906 案A: 記事の操作の途中は ⋯ の項目を押せない見た目 */
 .art-more-item:disabled { opacity: 0.45; cursor: not-allowed; }
 .art-more-item:disabled:hover { background: none; }
+/* イシュー#908 案A: 記事を開く途中の入口・まとめ操作の途中のカードを押せない見た目 (#906 の ⋯ と同じ値・押下は届けて知らせる) */
+.bd-write-article[aria-disabled="true"], #shelf-write-article[aria-disabled="true"], #art-list [data-bulk-busy] { opacity: 0.45; cursor: not-allowed; }
+.bd-actions .bd-write-article[aria-disabled="true"]:hover, #shelf-write-article[aria-disabled="true"]:hover { background: var(--panel); color: var(--fg2); border-color: var(--line); }
 .art-more-item.is-danger:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 @media (max-width: 760px) {
     .art-hd-title { flex: 1 1 100%; order: -1; }

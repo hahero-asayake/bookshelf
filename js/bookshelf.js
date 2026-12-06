@@ -5226,6 +5226,8 @@ class VirtualBookshelf {
         if (writeBtn) {
             writeBtn.hidden = !(bs && !bs.isSpecial && typeof this._artWriteEntryOn === 'function' && this._artWriteEntryOn());
             writeBtn.dataset.shelfKey = writeBtn.hidden ? '' : (bs.internalId || bs.id);
+            // イシュー#908: 記事を開く途中なら押せない見た目を当て直す
+            if (typeof this._artApplyStartBusy === 'function') this._artApplyStartBusy();
         }
     }
 
