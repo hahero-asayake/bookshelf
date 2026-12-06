@@ -101,6 +101,10 @@ class _ArticleEditorMethods {
     // 編集の ⋯ (#art-unpublish・#art-del) を、開いている記事が操作の途中なら押せない見た目にする (別の記事を開いた時も戻す)
     _artApplyBusyItems() {
         const busy = !!this._artEditingId && this._artIsBusy(this._artEditingId);
+        // 操作の途中の記事を開いた時も状態の行に進行を出す (開いた時の保存の状態の上に重ねる)
+        const st = document.getElementById('art-save-status');
+        if (busy) { this._artSetSaveStatus(this._artBusyText.get(this._artEditingId)); if (st) st.classList.add('is-busy'); }
+        else if (st) st.classList.remove('is-busy');
         for (const bid of ['art-unpublish', 'art-del']) {
             const b = document.getElementById(bid);
             if (!b) continue;

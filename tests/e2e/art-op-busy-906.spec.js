@@ -287,3 +287,24 @@ test('③ 取り消しが失敗しても、押せない見た目が解けて状�
     await expect(page.locator('#art-del')).toBeEnabled();
     void errors; // 失敗の console.error は意図どおり
 });
+
+test('④ 公開の途中に記事を開くと「公開しています…」と押せない見た目→終わると保存の状態へ戻る', async ({ page }) => {
+    test.setTimeout(120000);
+    const { errors } = await bootApp(page);
+    const id = await createArticleWithBook(page, '公開の途中906');
+    M.holdPath = PUBLISHED_PATH;
+    await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
+    await expect.poll(() => M.held, { timeout: 30000 }).toBe(true);
+    await openArtEditor(page, id);
+    await expect(page.locator('#art-save-status')).toHaveText('公開しています…');
+    await openEditMore(page);
+    await expect(page.locator('#art-del')).toBeDisabled();
+    await expect(page.locator('#art-del')).toHaveAttribute('title', BUSY_TITLE);
+    await page.keyboard.press('Escape');
+    M.holdPath = null; M.release();
+    await expect(page.locator('.toast-success', { hasText: '公開しました' })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#art-save-status')).toHaveText(STATUS_RESTORED);
+    await openEditMore(page);
+    await expect(page.locator('#art-del')).toBeEnabled();
+    expect(errors).toEqual([]);
+});
