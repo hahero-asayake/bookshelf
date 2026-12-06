@@ -340,8 +340,10 @@ class _BookDetailMethods {
     }
 
     // ===== 読了日の行 (イシュー#866・題の下の1行) =====
-    // 見る: どの本にも出す。読了でない本は「読了日 なし［日付を入れる］」(イシュー#899＝読了日を入れたら読了に数える)。
-    // 直す: 「直す」/「日付を入れる」でその場に日付の欄 (type=date・端末の暦 #631) と 決定・消す・キャンセル を出す。
+    // 見る: どの本にも出す。値は 日付／不明／なし、出どころは（手で入れた日）（★を付けた日）（手で選んだ）か無し。
+    // ボタンはどの状態でも「直す」(イシュー#903)。
+    // 直す: その場に fieldset (読了日) で 日付 (type=date・端末の暦 #631)／不明／なし の3択と キャンセル・消す・決定 を出す。
+    // 消すは手で入れた日か手で選んだ印 (readMark) が在る時だけ＝★・Kindle の記録から決める自動へ戻す。
     // 書くのは saveReadDate の1か所 (画面から notes を直に書かない)。描き直しは _applyRatingEverywhere と同じ型で
     // この行だけを同じ関数で書き換える (showBookDetail は同じ本・同じモードでは描き直さない #330)。
     _readDateView(book) {
@@ -349,11 +351,15 @@ class _BookDetailMethods {
         if (!NF) return { read: false, hide: true }; // note-fields.js を読まない環境 (単体の一部) では行を出さない
         const note = ((this.userData && this.userData.notes) || {})[book.asin] || {};
         const st = NF.readState(book, note);
-        if (!st.read) return { read: false, ymd: '', source: null, manual: false };
+        const day = NF.calendarDay(note.readDate);
+        // 手で選んだ印は、日付が無い時だけ効く (readState と同じ＝日付が先)
+        const mark = day ? null : NF.readMarkValue(note.readMark);
+        const manual = !!day || !!mark;
+        if (!st.read) return { read: false, ymd: '', source: null, manual, mark };
         let ymd = '';
-        if (st.source === 'readDate') ymd = NF.calendarDay(note.readDate) || '';
+        if (st.source === 'readDate') ymd = day || '';
         else if (st.source === 'ratedAt') ymd = this.bookManager.acquiredTimeToDateInput(Date.parse(st.readAt));
-        return { read: true, ymd, source: st.source, manual: !!NF.calendarDay(note.readDate) };
+        return { read: true, ymd, source: st.source, manual, mark };
     }
 
     _readDateLabel(ymd) {
@@ -371,25 +377,51 @@ class _BookDetailMethods {
         const editing = this._readDateEditingAsin === book.asin;
         const err = opt.error ? `<p class="bd-readdate-err" role="alert">${esc(opt.error)}</p>` : '';
         if (editing) {
+            // 初めに選ぶのは今の表示の種類 (日付あり→日付・読了で日付無し→不明・読了でない→なし)。打ち直しの時は選んだ物を保つ
+            const kind = opt.kind || (v.ymd ? 'date' : (v.read ? 'unknown' : 'none'));
+            const ymd = opt.ymd !== undefined ? opt.ymd : v.ymd;
+            const name = `bd-readdate-kind-${esc(book.asin)}`;
+            const radio = (val, label, extra = '') => `<label class="bd-readdate-opt">
+                        <input type="radio" class="bd-readdate-radio" name="${name}" value="${val}"${kind === val ? ' checked' : ''}>
+                        <span>${label}</span>${extra}
+                    </label>`;
+            const dateInput = `<input type="date" id="bd-readdate-input" class="bd-readdate-input" value="${esc(ymd)}" max="${esc(window.NoteFields.today())}" min="1900-01-01" aria-label="読了日の日付">`;
             return `<div class="bd-readdate is-editing" data-asin="${esc(book.asin)}">
-                <label class="bd-readdate-k" for="bd-readdate-input">読了日</label>
-                <input type="date" id="bd-readdate-input" class="bd-readdate-input" value="${esc(v.ymd)}" max="${esc(window.NoteFields.today())}" min="1900-01-01">
+                <fieldset class="bd-readdate-set">
+                    <legend class="bd-readdate-k">読了日</legend>
+                    <div class="bd-readdate-line">${radio('date', '日付')}${dateInput}</div>
+                    ${radio('unknown', '不明（読んだが日は分からない）')}
+                    ${radio('none', 'なし（読んでいない）')}
+                </fieldset>
                 <div class="bd-readdate-actions">
                     <button type="button" class="btn btn-secondary bd-readdate-cancel">キャンセル</button>
                     ${v.manual ? '<button type="button" class="btn btn-danger bd-readdate-clear">消す</button>' : ''}
                     <button type="button" class="btn btn-primary bd-readdate-save">決定</button>
                 </div>
+                ${v.manual ? '<p class="bd-readdate-note">消すと、★や Kindle の読了の記録から決めます。</p>' : ''}
                 ${err}
             </div>`;
         }
-        const src = v.source === 'readDate' ? '手で入れた日' : (v.source === 'ratedAt' ? '★を付けた日' : '');
+        const src = v.mark ? '手で選んだ' : (v.source === 'readDate' ? '手で入れた日' : (v.source === 'ratedAt' ? '★を付けた日' : ''));
         return `<div class="bd-readdate" data-asin="${esc(book.asin)}">
                 <span class="bd-readdate-k">読了日</span>
                 <span class="bd-readdate-v">${!v.read ? 'なし' : (v.ymd ? esc(this._readDateLabel(v.ymd)) : '不明')}</span>
                 ${src ? `<span class="bd-readdate-src">（${src}）</span>` : ''}
-                <button type="button" class="btn btn-secondary bd-readdate-edit">${v.ymd ? '直す' : '日付を入れる'}</button>
+                <button type="button" class="btn btn-secondary bd-readdate-edit">直す</button>
                 ${err}
             </div>`;
+    }
+
+    /** 直す中身の今の選び (radio) と日付の欄の値 */
+    _readDateChoice(row) {
+        const r = row.querySelector('.bd-readdate-radio:checked');
+        const input = row.querySelector('.bd-readdate-input');
+        return { kind: r ? r.value : 'date', ymd: input ? input.value : '' };
+    }
+
+    /** 開いた時・描き直した時の focus 先: 日付を選んでいれば日付の欄、ほかは選んだ radio */
+    _readDateEditFocus(kind) {
+        return kind === 'date' ? '.bd-readdate-input' : `.bd-readdate-radio[value="${kind}"]`;
     }
 
     _bindDetailReadDate(root) {
@@ -398,13 +430,27 @@ class _BookDetailMethods {
         row.dataset.bound = '1';
         const asin = row.dataset.asin;
         const save = async () => {
-            const input = row.querySelector('.bd-readdate-input');
-            await this._saveReadDateFromUi(asin, input ? input.value : '');
+            const c = this._readDateChoice(row);
+            if (c.kind === 'date' && !c.ymd) {
+                // 日付を選んで空のまま決定 → 書かずに知らせる
+                this._applyReadDateEverywhere(asin, { error: '日付を入れてください。', kind: 'date', ymd: '', focus: '.bd-readdate-input' });
+                return;
+            }
+            await this._saveReadDateFromUi(asin, c.kind === 'date' ? c.ymd : c.kind, c);
         };
+        // 日付の欄に触れたら「日付」を選んだ状態にする (欄はいつでも使える)
+        const pickDate = (e) => {
+            if (!e.target.closest('.bd-readdate-input')) return;
+            const r = row.querySelector('.bd-readdate-radio[value="date"]');
+            if (r && !r.checked) r.checked = true;
+        };
+        row.addEventListener('focusin', pickDate);
+        row.addEventListener('input', pickDate);
         row.addEventListener('click', async (e) => {
             if (e.target.closest('.bd-readdate-edit')) {
                 this._readDateEditingAsin = asin;
-                this._applyReadDateEverywhere(asin, { focus: '.bd-readdate-input' });
+                const v = this._readDateView(this._lastDetailBook && this._lastDetailBook.asin === asin ? this._lastDetailBook : { asin });
+                this._applyReadDateEverywhere(asin, { focus: this._readDateEditFocus(v.ymd ? 'date' : (v.read ? 'unknown' : 'none')) });
             } else if (e.target.closest('.bd-readdate-cancel')) {
                 this._readDateEditingAsin = null;
                 this._applyReadDateEverywhere(asin, { focus: '.bd-readdate-edit' });
@@ -415,9 +461,9 @@ class _BookDetailMethods {
             }
         });
         row.addEventListener('keydown', async (e) => {
-            if (!e.target.closest('.bd-readdate-input')) return;
+            if (!e.target.closest('.bd-readdate-input, .bd-readdate-radio')) return;
             if (Surface.isEsc(e)) {
-                // 本の詳細を閉じずに、直すのだけをやめる
+                // 本の詳細を閉じずに、直すのだけをやめる (radio・日付の欄のどちらにいても)
                 e.preventDefault(); e.stopPropagation();
                 this._readDateEditingAsin = null;
                 this._applyReadDateEverywhere(asin, { focus: '.bd-readdate-edit' });
@@ -428,12 +474,13 @@ class _BookDetailMethods {
         });
     }
 
-    async _saveReadDateFromUi(asin, value) {
+    async _saveReadDateFromUi(asin, value, choice = null) {
         const r = await this.saveReadDate(asin, value === '' ? null : value);
         if (!r.ok) {
             const msg = r.reason === 'range' ? '1900年1月1日から今日までの日付を入れてください。'
                 : (r.reason === 'noBook' ? 'この本は蔵書に無いため、読了日を入れられません。' : '日付の形が正しくありません。');
-            this._applyReadDateEverywhere(asin, { error: msg, focus: '.bd-readdate-input' });
+            const kind = choice ? choice.kind : 'date';
+            this._applyReadDateEverywhere(asin, { error: msg, kind, ymd: choice ? choice.ymd : undefined, focus: this._readDateEditFocus(kind) });
             return r;
         }
         this._readDateEditingAsin = null;
@@ -443,7 +490,6 @@ class _BookDetailMethods {
         return r;
     }
 
-    // 開いている本の詳細の読了日の行だけを書き換える。★が変わった時 (_applyRatingEverywhere) からも呼ぶ。
     _applyReadDateEverywhere(asin, opt = {}) {
         const book = this._lastDetailBook;
         if (!book || book.asin !== asin) return;

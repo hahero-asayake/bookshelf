@@ -1118,6 +1118,13 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 .bd-readdate-input { flex: 1 1 9rem; min-width: 0; font: inherit; font-size: 0.9rem; padding: 0.25rem 0.4rem; }
 .bd-readdate-actions { display: flex; gap: 0.4rem; margin-left: auto; }
 .bd-readdate-err { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 0.78rem; }
+/* 直す中身: 読了日の3択 (日付・不明・なし) を1行に1つ、左を揃えて縦に並べる (イシュー#903・.art-pub-radio と同じ並び) */
+.bd-readdate-set { flex-basis: 100%; display: grid; gap: 0.35rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.bd-readdate-set > legend { padding: 0; margin-bottom: 0.35rem; }
+.bd-readdate-line { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.bd-readdate-opt { display: flex; align-items: center; gap: 0.5rem; color: var(--fg); cursor: pointer; flex: none; }
+.bd-readdate-line .bd-readdate-input { flex: 1 1 9rem; }
+.bd-readdate-note { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 0.75rem; }
 
 /* ===== セクションカード ===== */
 .bd-sections { display: block; }
