@@ -1025,4 +1025,18 @@ test.describe('記事ごとの道 (#896)', () => {
         expect(again.files.map(f => f.path)).toContain(`avatar-${again.profile.avatar}.png`);
         expect(errors).toEqual([]);
     });
+
+    test('記事が0本の人も、自分のページだけを出せる・送るのは一覧と部品だけ (#816 ③ の新しい道)', async ({ page }) => {
+        test.setTimeout(120_000);
+        const { errors, hub } = await boot(page);
+        expect(await page.evaluate(async () => (await window.bookshelf.publishArticleStore.load()).length)).toBe(0);
+        await openSettings(page);
+        await page.fill('#pub-profile-bio', 'まだ記事はありません896');
+        await page.locator('#pub-profile-bio').blur();
+        const body = await reflect(page, hub);
+        expect(body.files.map(f => f.path).sort()).toEqual(['index.html', 'profile.json']);
+        expect(body.files.find(f => f.path === 'index.html').content).toContain('まだ記事はありません896');
+        expect(body.deleteMissing).toBe(false);
+        expect(errors).toEqual([]);
+    });
 });
