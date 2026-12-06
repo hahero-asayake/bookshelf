@@ -479,7 +479,7 @@ class _PublicProfileMethods {
             if (nameHint) bioLabel.parentNode.insertBefore(nameHint, bioLabel);
         }
         if (nameLabel && nameLabel.lastChild) nameLabel.lastChild.textContent = '公開する名前';
-        setText(nameHint, '自分のページの題と © に出ます。空ならアカウント名を使います。30字まで。');
+        setText(nameHint, '自分のページの題と © に出ます。公開するには入力が必要です。30字まで。');
         setText(document.querySelector('#pub-profile .pub-profile-hd + .publish-config-hint'), '自分のページの頭に出ます。');
         // リンク: 題の下の行に件数・URL を貼る欄と［追加］を1行・ID だけの時に種類を選ぶ
         const lhd = $('pub-profile-links-hd');
