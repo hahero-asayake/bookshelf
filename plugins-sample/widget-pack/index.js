@@ -258,7 +258,7 @@ export function activate(api) {
         .wp-big { display: flex; align-items: baseline; gap: 0.25rem; min-width: 0; white-space: nowrap; overflow: hidden; }
         .wp-num { font-size: clamp(1.2rem, 4vw, 1.6rem); line-height: 1.1; }
         .wp-unit { font-size: 0.85rem; color: var(--muted); }
-        .wp-sub { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wp-sub { font-size: 0.72rem; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
         .wp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
         .wp-book { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0.2rem 0; font: inherit; font-size: 0.85rem; color: var(--fg); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .wp-book:hover, .wp-book:focus-visible { color: var(--accent); }
