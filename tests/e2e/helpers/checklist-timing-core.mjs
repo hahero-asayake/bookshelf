@@ -9,7 +9,7 @@
 // 3つの実行先すべてから import して使う:
 //   - tests/e2e/checklist-timing.spec.js (ローカル chromium/webkit・test runner)
 //   - scripts/verify/checklist295.mjs (本番・素の Playwright)
-//   - /home/kuroko/kuroko/work/225-mobile/check295.mjs (Android エミュ実Chrome・CDP接続)
+//   - Android エミュの実 Chrome で測る台本 (リポジトリ外・CDP接続)
 // このファイル自体は playwright 等の外部パッケージに依存しない (page 引数だけで動く) ため、
 // どこからでも相対/絶対パスで素の import ができる。
 

@@ -1,6 +1,6 @@
 // イシュー#501 U0a: ホームのウィジェット (W1〜W6) の今の振る舞いを固定する (キャラクタリゼーション)。
-// 出典: /home/sei/GitHub/bookshelf/tmp/499/recovered/499-step1-inventory.md §6「W：ホームのウィジェット」
-//       /home/sei/GitHub/bookshelf/tmp/499/recovered/499-step2-ux.md §1-3 (実測の結論)
+// 出典: イシュー#499 の記録 (リポジトリ外) の step1 の棚卸し §6「W：ホームのウィジェット」
+//       同 step2 の UX の記録 §1-3 (実測の結論)
 // 操作はドラッグ(pointer/mouseイベント)・クリック・キーだけで書く。_bindPointerReorder 等の内部
 // メソッドは呼ばない (tests/e2e/touch-reorder.spec.js と同じ「pointer イベントを dispatch する」
 // 経路に統一。タッチ端末は PointerEvent(pointerType:'touch') を直接 dispatch、マウス端末は

@@ -13,7 +13,7 @@ const BOOK_1 = 'フィクスチャの本 1';
 const PUBLIC_URL_RE = /^https:\/\/bookshelf\.asayake\.org\/hahero\/[^/]+\/$/;
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
-// PC 幅 1280×800 の公開パネルの高さは書体で変わる (イシュー#748): 手元 (homelab・Takao Pゴシック) 548.44 /
+// PC 幅 1280×800 の公開パネルの高さは書体で変わる (イシュー#748): 手元の機械 (Takao Pゴシック) 548.44 /
 // CI と公式コンテナ (WenQuanYi Zen Hei) 547.52。前の版 (b9d95ec) も今も、同じ環境なら同じ値 (scripts/verify/748-results.md §1)。
 // そのため PC 幅の件は手元で測った絶対値と比べず、同じ実行の中で前の形 (切り替え '0') と比べる。
 

@@ -6,7 +6,12 @@
 
 NODE_BIN="node"
 if ! command -v node >/dev/null 2>&1; then
-  NODE_BIN="/home/sei/.nvm/versions/node/v24.18.0/bin/node"
+  # PATH に node が無い時だけ、BOOKSHELF_NODE_BIN（環境変数）→ git config bookshelf.nodeBin の順に探す（イシュー#891）。
+  NODE_BIN="${BOOKSHELF_NODE_BIN:-$(git config --get bookshelf.nodeBin 2>/dev/null)}"
+  if [ -z "$NODE_BIN" ]; then
+    echo "node が見つからない：PATH に入れるか git config bookshelf.nodeBin を置く" >&2
+    exit 0
+  fi
 fi
 
 "$NODE_BIN" scripts/git/amend-warn.mjs "$1"

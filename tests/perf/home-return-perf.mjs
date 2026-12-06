@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // イシュー#530 step3: 本棚画面→ホーム遷移の実測(直す前の値)。
-// 使い方: node tests/perf/home-return-perf.mjs --port 8530 --out /home/sei/GitHub/bookshelf/tmp/530
+// 使い方: node tests/perf/home-return-perf.mjs --port 8530 --out <dir>（省略時はリポジトリの tmp/530）
 //
 // 指標:
 //   - navMs: 遷移操作(click/goBack)の発火 〜 dashboard.render()がRAF後に完了するまでのms
@@ -13,13 +13,15 @@ import { chromium } from 'playwright-core';
 import { genLibraryAndUserData } from './fixtures/gen-780.mjs';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => {
     if (a.startsWith('--')) acc.push([a.slice(2), arr[i + 1]]);
     return acc;
 }, []));
 const PORT = args.port || '8530';
-const OUT = args.out || '/home/sei/GitHub/bookshelf/tmp/530';
+// 既定の出力先＝この台本から組んだリポジトリの tmp/530（tmp/ は .gitignore・イシュー#891）。
+const OUT = args.out || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../tmp/530');
 const REPEAT = Number(args.repeat || 3);
 const SIZES = [
     { w: 390, h: 844, label: '390' },

@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core';
 import { genLibraryAndUserData } from './fixtures/gen-780.mjs';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => {
     if (a.startsWith('--')) acc.push([a.slice(2), arr[i + 1]]);
@@ -15,7 +16,8 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) =>
 }, []));
 const PORT = args.port || '8530';
 const N = Number(args.n || 5000);
-const OUT = args.out || '/home/sei/GitHub/bookshelf/tmp/530';
+// 既定の出力先＝この台本から組んだリポジトリの tmp/530（tmp/ は .gitignore・イシュー#891）。
+const OUT = args.out || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../tmp/530');
 
 mkdirSync(OUT, { recursive: true });
 const { library, userData } = genLibraryAndUserData(N);
