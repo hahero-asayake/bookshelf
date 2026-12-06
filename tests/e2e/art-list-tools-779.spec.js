@@ -303,11 +303,12 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
 
     test('⑦b まとめて消す：確認は1回 (件数・題の先頭5件・ほか N件)。書き込みは1回で、保存先・絵の控えから消え、開き直しても戻らない', async ({ page }) => {
         await boot(page, { articles: few() });
-        // 絵の控えが出来るのを待つ (画面に入ったカードの分)
-        await expect.poll(() => page.evaluate(async () => (await window.PublishOgpCache.shared().keys()).length), { timeout: 15000 }).toBeGreaterThan(0);
+        const ids = ['a01', 'a02', 'a03', 'a04', 'a06', 'a07'];
+        // 絵の控えは画面に入ったカードを上から1枚ずつ作る (既定の並びは更新の新しい順＝先頭は消さない a08)。
+        // 「控えが1件でもできた」で待つと a08 だけの時に読み、下の cachedBefore の確かめが揺れる (#895)＝消す記事の控えができるまで待つ
+        await expect.poll(() => page.evaluate(async (ids) => (await window.PublishOgpCache.shared().keys()).filter((k) => ids.includes(k)), ids), { timeout: 15000 }).not.toEqual([]);
         const cachedBefore = await page.evaluate(async () => window.PublishOgpCache.shared().keys());
         await page.click('#art-list-select');
-        const ids = ['a01', 'a02', 'a03', 'a04', 'a06', 'a07'];
         await pick(page, ids);
         await expect(bulkCount(page)).toHaveText('6本を選択中');
         const before = await page.evaluate(() => window.writes779);
