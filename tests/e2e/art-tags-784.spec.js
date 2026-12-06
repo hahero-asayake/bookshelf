@@ -213,10 +213,10 @@ test('⑤ 上限を超えている今までの記事: 開いて閉じても消�
     await expect.poll(() => getArtDraft(page).then((d) => d && d.tags)).toEqual(['一', '二', '三', '四', '五']);
 });
 
-test('⑧ 絵: 上限いっぱいの記事は版2・タグ5個が1行、まとめて付けた記事の絵は作り直る', async ({ page }) => {
+test('⑧ 絵: 上限いっぱいの記事は版3・タグ5個が1行、まとめて付けた記事の絵は作り直る', async ({ page }) => {
     await boot(page);
     const full = await layoutOf(page, 'a06');
-    expect(full.version).toBe(2);
+    expect(full.version).toBe(3); // #896 で名前を外して LAYOUT_VERSION 3
     expect(full.tags).toEqual(FULL);
     expect(full.tagPx).toBe(25);
     expect(full.dropped).toBe(0);

@@ -32,7 +32,8 @@ async function bootApp(page) {
     const hubCaptured = { files: null, deleteMissing: null, index: null };
     await page.route(`${HUB}/**`, async (route) => {
         const url = route.request().url();
-        if (url.includes('/publish')) {
+        // POST /publish だけを受ける (#896 で足した GET /publish/file は下の 404 へ落とす＝端末は保存内容から控えを作る)
+        if (url.includes('/publish') && route.request().method() === 'POST') {
             const body = route.request().postDataJSON();
             hubCaptured.files = body.files;
             hubCaptured.deleteMissing = body.deleteMissing;

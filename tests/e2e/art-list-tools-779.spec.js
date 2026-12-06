@@ -387,7 +387,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(page.locator('.toast', { hasText: '公開中の1本を反映できませんでした。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(true);
-        expect(await page.evaluate(() => window.publishExports)).toBe(2); // 1件ずつ出す (公開中の分の足しは無い)
+        expect(await page.evaluate(() => window.publishExports)).toBe(3); // 記事ごとの道 (#896): 未公開の2件は1件ずつ・公開中の1件も1回 (選んだ記事だけを出す)
         await expect(bulkCount(page)).toHaveText('1本を選択中'); // 反映できなかった a05 だけ残る
     });
 
