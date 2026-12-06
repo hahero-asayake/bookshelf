@@ -28,22 +28,23 @@ const cardStar = (page, asin, n) => page.locator(`.star-rating[data-asin="${asin
 const stored = (mock, a) => notesOf(mock.store)[a] || {};
 const pick = (n) => ({ rating: n.rating || 0, ratedAt: n.ratedAt ?? null, readDate: n.readDate ?? null });
 
-test('一覧のカード: READ でない本の★を外す → 読了日も消えたと知らせる → 元に戻すで★・★を付けた日・手で入れた日が戻り保存先にも戻る', async ({ page }) => {
+test('一覧のカード: ★を付けた日しか無い READ でない本の★を外す → 読了日も消えたと知らせる → 元に戻すで★と★を付けた日が戻り保存先にも戻る', async ({ page }) => {
     const mock = await boot(page);
     await page.evaluate(() => window.bookshelf.switchBookshelf('all'));
     const star = cardStar(page, UNREAD_A, 4);
     await expect(star).toBeVisible({ timeout: 15000 });
     await star.click(); // ★を付ける＝知らせない
     await expect.poll(() => stored(mock, UNREAD_A).ratedAt || '', { timeout: 15000 }).toMatch(ISO);
-    const r = await page.evaluate((a) => window.bookshelf.saveReadDate(a, '2025-06-15'), UNREAD_A);
-    expect(r.ok).toBe(true);
-    await expect.poll(() => stored(mock, UNREAD_A).readDate || '', { timeout: 15000 }).toBe('2025-06-15');
     const before = pick(stored(mock, UNREAD_A));
+    const label = await page.evaluate((a) => {
+        const d = new Date(window.bookshelf.userData.notes[a].ratedAt);
+        return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+    }, UNREAD_A);
     await expect(notice(page)).toHaveCount(0);
 
     await star.click(); // ★を外す
     await expect(notice(page)).toBeVisible();
-    await expect(notice(page)).toContainText('★を外しました。読了日（2025年6月15日）も消えました。');
+    await expect(notice(page)).toContainText(`★を外しました。読了日（${label}）も消えました。`);
     await expect.poll(() => JSON.stringify(pick(stored(mock, UNREAD_A))), { timeout: 15000 })
         .toBe(JSON.stringify({ rating: 0, ratedAt: null, readDate: null }));
 
@@ -75,7 +76,7 @@ test('本の詳細: READ の本で★を付けた日しか無い★を外す →
     await expect(page.locator('#book-detail-pane .bd-readdate .bd-readdate-v')).toHaveText(label);
 });
 
-test('出さない: ★の付け直し・READ で手で入れた日が在る本の★を外す・日付不明の★を外す', async ({ page }) => {
+test('出さない: ★の付け直し・READ で手で入れた日が在る本の★を外す・READ でない本で手で入れた日が在る★を外す・日付不明の★を外す', async ({ page }) => {
     const mock = await boot(page);
     // 付け直し (★3→★5)：読了日は動かない
     await openDetail(page, UNREAD_B);
@@ -96,6 +97,15 @@ test('出さない: ★の付け直し・READ で手で入れた日が在る本�
     await expect.poll(() => stored(mock, READ_B).rating || 0, { timeout: 15000 }).toBe(0);
     expect(stored(mock, READ_B).readDate).toBe('2024-02-03');
     await expect(page.locator('#book-detail-pane .bd-readdate .bd-readdate-v')).toHaveText('2024年2月3日');
+    expect(await notice(page).count()).toBe(0);
+
+    // READ でない本で手で入れた日が在る：★を外しても読了日はそのまま (イシュー#899＝読了のまま)
+    await openDetail(page, UNREAD_B);
+    expect((await page.evaluate((a) => window.bookshelf.saveReadDate(a, '2025-06-15'), UNREAD_B)).ok).toBe(true);
+    await detailStar(page, 5).click(); // ★5 (付け直しで付いている) を外す
+    await expect.poll(() => stored(mock, UNREAD_B).rating || 0, { timeout: 15000 }).toBe(0);
+    expect(stored(mock, UNREAD_B).readDate).toBe('2025-06-15');
+    await expect(page.locator('#book-detail-pane .bd-readdate .bd-readdate-v')).toHaveText('2025年6月15日');
     expect(await notice(page).count()).toBe(0);
 
     // 日付不明の★ (前から付いていた★＝ratedAt が無い) を一覧のカードで外す

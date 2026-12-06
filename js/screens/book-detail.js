@@ -340,16 +340,16 @@ class _BookDetailMethods {
     }
 
     // ===== 読了日の行 (イシュー#866・題の下の1行) =====
-    // 見る: 読了の本だけに出す (読了でない本は空の枠だけ＝★を付けたら同じ枠を書き換える)。
+    // 見る: どの本にも出す。読了でない本は「読了日 なし［日付を入れる］」(イシュー#899＝読了日を入れたら読了に数える)。
     // 直す: 「直す」/「日付を入れる」でその場に日付の欄 (type=date・端末の暦 #631) と 決定・消す・キャンセル を出す。
     // 書くのは saveReadDate の1か所 (画面から notes を直に書かない)。描き直しは _applyRatingEverywhere と同じ型で
     // この行だけを同じ関数で書き換える (showBookDetail は同じ本・同じモードでは描き直さない #330)。
     _readDateView(book) {
         const NF = (typeof window !== 'undefined') ? window.NoteFields : null;
-        if (!NF) return { read: false }; // note-fields.js を読まない環境 (単体の一部) では行を出さない
+        if (!NF) return { read: false, hide: true }; // note-fields.js を読まない環境 (単体の一部) では行を出さない
         const note = ((this.userData && this.userData.notes) || {})[book.asin] || {};
         const st = NF.readState(book, note);
-        if (!st.read) return { read: false };
+        if (!st.read) return { read: false, ymd: '', source: null, manual: false };
         let ymd = '';
         if (st.source === 'readDate') ymd = NF.calendarDay(note.readDate) || '';
         else if (st.source === 'ratedAt') ymd = this.bookManager.acquiredTimeToDateInput(Date.parse(st.readAt));
@@ -364,7 +364,7 @@ class _BookDetailMethods {
     _detailReadDateHtml(book, opt = {}) {
         const esc = (s) => BookshelfEscape.escapeHtml(String(s ?? ''));
         const v = this._readDateView(book);
-        if (!v.read) {
+        if (v.hide) {
             if (this._readDateEditingAsin === book.asin) this._readDateEditingAsin = null;
             return `<div class="bd-readdate" data-asin="${esc(book.asin)}" hidden></div>`;
         }
@@ -385,7 +385,7 @@ class _BookDetailMethods {
         const src = v.source === 'readDate' ? '手で入れた日' : (v.source === 'ratedAt' ? '★を付けた日' : '');
         return `<div class="bd-readdate" data-asin="${esc(book.asin)}">
                 <span class="bd-readdate-k">読了日</span>
-                <span class="bd-readdate-v">${v.ymd ? esc(this._readDateLabel(v.ymd)) : '不明'}</span>
+                <span class="bd-readdate-v">${!v.read ? 'なし' : (v.ymd ? esc(this._readDateLabel(v.ymd)) : '不明')}</span>
                 ${src ? `<span class="bd-readdate-src">（${src}）</span>` : ''}
                 <button type="button" class="btn btn-secondary bd-readdate-edit">${v.ymd ? '直す' : '日付を入れる'}</button>
                 ${err}
