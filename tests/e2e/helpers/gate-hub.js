@@ -31,6 +31,7 @@
 //    別の掛け方が要る。
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { applyAuthorPart, isArticlePage } from '../../../cf-worker/author-part.js';
 
 const fixture = (name) => readFileSync(fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url)), 'utf-8');
 const MB = 1024 * 1024;
@@ -468,6 +469,10 @@ function runPublish(state, body) {
         state.site.set(path, { body: buf, contentType: contentTypeOf(path) });
     }
     if (body.deleteMissing) for (const path of [...state.site.keys()]) if (!keep.has(path)) state.site.delete(path);
+    // 記事ごとの取り消し (イシュー#896・cf-worker/asayake-hub.js handlePublish の deletes と同じ約束): <publicId>/ の下を消す
+    const deletes = Array.isArray(body.deletes) ? body.deletes.map(String).filter((d) => /^[A-Za-z0-9_-]+$/.test(d)) : [];
+    for (const pid of deletes) for (const path of [...state.site.keys()]) if (path.startsWith(`${pid}/`)) state.site.delete(path);
+    state.publishes = (state.publishes || []).concat([{ files: files.map((f) => String(f.path || '')), deletes, deleteMissing: !!body.deleteMissing }]);
     // 本人のタグは uid のレコードに残す (cf-worker/asayake-hub.js:821-824 と同じ: 前後の空白を落とし32字まで・英数字と _ - だけ)
     if (typeof body.affiliateTag === 'string') {
         const t = body.affiliateTag.trim().slice(0, 32);
@@ -516,6 +521,13 @@ function fulfillSite(route, state, sub) {
     if (path === '' || path.endsWith('/')) path += 'index.html';
     const entry = state.site.get(path);
     if (!entry) return route.fulfill({ status: 404, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>404</title><h1>404 Not Found</h1>' });
+    // 記事のページは配る時に書いた人の部品 profile.json を差し込む (イシュー#896・本物と同じ applyAuthorPart を通す)
+    const prof = state.site.get('profile.json');
+    if (prof && isArticlePage(path)) {
+        let part = null;
+        try { part = JSON.parse(prof.body.toString('utf-8')); } catch (_) { part = null; }
+        if (part) return route.fulfill({ status: 200, contentType: entry.contentType, body: applyAuthorPart(entry.body.toString('utf-8'), part) });
+    }
     return route.fulfill({ status: 200, contentType: entry.contentType, body: entry.body });
 }
 
@@ -567,6 +579,13 @@ export async function mockHubForTest(page, state) {
             state.deleted = true;
             state.files.clear();
             return route.fulfill({ json: { ok: true, deleted: true } });
+        }
+        // 公開したファイルを読む口 (イシュー#896・GET /publish/file?path=…・本物は文字のファイルだけ・no-store)
+        if (path === '/publish/file' && method === 'GET') {
+            const fp = String(url.searchParams.get('path') || '').replace(/^\/+/, '');
+            const entry = state.site.get(fp);
+            if (!entry) return route.fulfill({ status: 404, json: { error: 'not found' } });
+            return route.fulfill({ status: 200, contentType: entry.contentType, body: entry.body });
         }
         if (path === '/publish' && method === 'POST') {
             if (shouldFailWrite(state)) return writeFailure(route, state);
