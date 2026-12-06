@@ -4222,6 +4222,7 @@ class VirtualBookshelf {
             });
             this._refreshOpenDetailMemo();
         }
+        let settingsChanged = false;
         const settings = merged['private/settings.json'];
         const sm = settings && parse(settings.merged);
         const sl = settings && parse(settings.local);
@@ -4231,6 +4232,7 @@ class VirtualBookshelf {
             keys.forEach((k) => { if (sm[k] === undefined) delete this.userData.settings[k]; else this.userData.settings[k] = sm[k]; });
             // 相手の値は「自分の変更」ではないので、更新時刻の控え (ADR-137) にも入れる (次の保存で自分の時刻を付けない)
             if (this._syncedSnap) keys.filter((k) => k !== '_updatedAt').forEach((k) => { this._syncedSnap[k] = JSON.stringify(sm[k]); });
+            settingsChanged = keys.length > 0;
         }
         // 端末内の控えにも入れる (saveUserData と同じ形。全書誌の写し libraryBooks は端末内に持たず、除外した本の書誌だけ
         // 残す・イシュー#675。「すべての本」はイシュー#662)
@@ -4238,6 +4240,8 @@ class VirtualBookshelf {
         const persisted = { ...this.userData };
         if (persisted._storage) persisted._storage = this._storageForDevice(persisted._storage);
         try { localStorage.setItem('virtualBookshelf_userData', JSON.stringify(persisted)); } catch (e) {}
+        // 公開の設定を開いている間に届いた値を、欄と状態の1行へ (イシュー#904・books:changed は出さない＝07/#901 の決まり)
+        if (settingsChanged && typeof this._pubSettingsResync === 'function') this._pubSettingsResync();
     }
 
     /** 読み直した短文メモを、開いたままの本の詳細の欄へ反映する (入力中の欄は触らない・イシュー#616)。

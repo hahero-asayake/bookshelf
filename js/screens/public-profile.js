@@ -200,12 +200,16 @@ class _PublicProfileMethods {
     // 再読込の直後は端末の控えの settings で開くため、後から届いた別端末の変更を拾う (イシュー#900 step5)。欄は描き直さない。
     _pubPageWatchReload() {
         if (this._pubPageReloadOff || !this.pluginAPI || typeof this.pluginAPI.on !== 'function') return;
-        this._pubPageReloadOff = this.pluginAPI.on('books:changed', () => {
-            const modal = document.getElementById('publish-settings-modal');
-            if (!modal || !modal.classList.contains('show')) return;
-            try { this._pubFieldsSync(); } catch (e) { console.warn('公開の設定の欄を合わせられませんでした:', e); }
-            try { this._pubProfileRenderPending(); } catch (e) { console.warn('公開の設定の状態を取り直せませんでした:', e); }
-        });
+        this._pubPageReloadOff = this.pluginAPI.on('books:changed', () => this._pubSettingsResync());
+    }
+
+    // 公開の設定が開いていれば、届いた settings に欄と状態の1行を合わせる (1か所)。
+    // 呼ぶ所: 読み直し (books:changed) と、書き込み時の衝突の項目ごとの合わせ (_applyMergedRemote・イシュー#904)
+    _pubSettingsResync() {
+        const modal = document.getElementById('publish-settings-modal');
+        if (!modal || !modal.classList.contains('show')) return;
+        try { this._pubFieldsSync(); } catch (e) { console.warn('公開の設定の欄を合わせられませんでした:', e); }
+        try { this._pubProfileRenderPending(); } catch (e) { console.warn('公開の設定の状態を取り直せませんでした:', e); }
     }
 
     // ===== イシュー#901: 名前・自己紹介の欄と、開いている間に届いた別の端末の変更 (切り替え bookshelf.flag.pubFieldSync) =====
