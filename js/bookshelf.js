@@ -6399,9 +6399,11 @@ class VirtualBookshelf {
      * 公開はページ単位 (published フラグ) で制御し、サイトは「公開中ページの集合」。
      * publish/unpublish の両方からこれを呼ぶ。戻り値 { ok, result?, reason? }。
      * opts.pageOnly (イシュー#816): 自分のページだけを出す (exporter.exportPublishPage)。前の確かめと flush は同じ。
+     * opts.publishIds / opts.unpublishIds (イシュー#896): 記事ごとの公開・取り消し。切り替え bookshelf.flag.pubPerArticle が入 (既定) なら
+     * その記事だけを出す/消す (exporter.publishArticles / unpublishArticles)。'0' なら今の道 (export＝公開中の全記事を出し直し)。
      */
 
-    async _runPublishExport({ pageOnly = false, onProgress = null } = {}) {
+    async _runPublishExport({ pageOnly = false, onProgress = null, publishIds = null, unpublishIds = null } = {}) {
         // 多重実行ガード: 公開処理は await を多数挟むため、連打/並行起動を防ぐ
         if (this._publishInFlight) {
             toast('公開処理を実行中です。完了までお待ちください。', { type: 'warn' });
@@ -6457,9 +6459,14 @@ class VirtualBookshelf {
                 toast('保存できていない変更があるため、公開を止めました。保存できてから、もう一度公開してください。', { type: 'warn' });
                 return { ok: false, reason: 'flush' };
             }
+            const perArticle = BookshelfExporter.perArticleFlagOn();
             const result = pageOnly
                 ? await this.exporter.exportPublishPage({ onProgress })
-                : await this.exporter.export();
+                : (perArticle && Array.isArray(publishIds) && publishIds.length)
+                    ? await this.exporter.publishArticles(publishIds)
+                    : (perArticle && Array.isArray(unpublishIds) && unpublishIds.length)
+                        ? await this.exporter.unpublishArticles(unpublishIds)
+                        : await this.exporter.export();
             console.info('公開 URL:', result.siteUrl);
             // アイコンを読めずにアイコンなしで出した回は知らせる (イシュー#862)。［自分のページに反映］(pageOnly) は題の下の1行で知らせる (public-profile.js)。
             // 知らせが失敗しても公開の結果は変えない

@@ -57,10 +57,12 @@ class _ArticleEditorMethods {
      * 設計書20番ノート§3制約・ADR-041/042＝コアの挙動は変えない)。
      * @param {string} id
      * @param {boolean} wasPublished ロールバック先の状態 (呼び出し元が変更前の値を渡す)
+     * @param {object} [opts] { op: 'publish'|'unpublish' } (イシュー#896): 公開はこの記事だけを出し、取り消しはこの記事だけを消す。
+     *   切り替え bookshelf.flag.pubPerArticle が '0' の時は今の道 (公開中の全記事を出し直し) になる (_runPublishExport)。
      * @returns {Promise<{ok:true, result:object} | {ok:false, reason:string, error?:Error, rollbackFailed?:boolean}>}
      */
-    async _artExportOrRollback(id, wasPublished) {
-        const r = await this._runPublishExport();
+    async _artExportOrRollback(id, wasPublished, { op = null } = {}) {
+        const r = await this._runPublishExport(op === 'publish' ? { publishIds: [id] } : op === 'unpublish' ? { unpublishIds: [id] } : {});
         if (r.ok) return { ok: true, result: r.result };
         let rollbackFailed = false;
         try {
@@ -968,8 +970,9 @@ class _ArticleEditorMethods {
     }
 
     // イシュー#795: まとめて公開 (新しい形)。選んだ未公開・公開中で変更あり・公開中で変更なしの全部が対象。
-    // 書き出しの回数を最小にする: 1回の書き出しは公開中の全記事を出し直し、その全部の lastBuiltAt を今にする (exporter の「各記事の lastBuiltAt を更新」)。
-    // ＝未公開を1件ずつ _artPublishArticle (今と同じ道) で出せば公開中の記事も同じ書き出しで反映される。未公開が0本の時だけ書き出しを1回呼ぶ。
+    // イシュー#896 (切り替え pubPerArticle が入・既定): 1回の書き出しは「出すと決めた記事だけ」を出す (他の公開中の記事は前の版のまま)。
+    //   未公開は1件ずつ _artPublishArticle (確かめ・同意・別の版の検出が1件ごと) で出し、選んだ公開中の分は1回の /publish でまとめて出す。
+    // 切り替えが '0' の時は今の道: 1回の書き出しが公開中の全記事を出し直すので、未公開を1件でも出せば公開中の分も反映される。未公開が0本の時だけ書き出しを1回呼ぶ。
     // 公開中の記事が反映できたかは lastBuiltAt が押した時より後かで見る。できた分は選択から外し、残りは選んだまま
     async _artBulkPublishAll() {
         const b = this._artBulkState();
@@ -1005,10 +1008,12 @@ class _ArticleEditorMethods {
                 done++;
                 b.picked.delete(String(id));
             }
-            // 未公開を1本も書き出せなかった時 (0本・止めた) だけ、公開中の分の書き出しを1回呼ぶ
-            if (!failed && !done && pub.length) {
+            // 今の道 ('0'): 未公開を1本も書き出せなかった時 (0本・止めた) だけ、公開中の分の書き出しを1回呼ぶ
+            // 記事ごとの道 (#896): 選んだ公開中の分を1回の /publish で出す (未公開の公開ではそれらは出ない)
+            const perArticle = window.BookshelfExporter && window.BookshelfExporter.perArticleFlagOn();
+            if (!failed && pub.length && (perArticle || !done)) {
                 let r = null;
-                try { r = await this._runPublishExport(); } catch (e) { console.error('記事の再公開に失敗:', e); }
+                try { r = await this._runPublishExport(perArticle ? { publishIds: pub } : {}); } catch (e) { console.error('記事の再公開に失敗:', e); }
                 if (!r || !r.ok) exportFailed = true; // 知らせは _runPublishExport が自分で出す
                 else if (r.result && Array.isArray(r.result.errors) && r.result.errors.length) this._artBulkPublishNotes.push(`(注意 ${r.result.errors.length} 件)`);
             }
@@ -5260,7 +5265,7 @@ class _ArticleEditorMethods {
                 const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = false;
             }
             // export→失敗時ロールバックの共通実体 (_artUnpublish/_artDelete と共通化・イシュー#374案D)
-            const r = await this._artExportOrRollback(id, wasPublished);
+            const r = await this._artExportOrRollback(id, wasPublished, { op: 'publish' });
             if (!r.ok) {
                 // 失敗時は「元の状態」へ戻す (更新の取り消しで実サイトからの誤消去を防ぐ)
                 if (r.rollbackFailed) {
@@ -5273,8 +5278,8 @@ class _ArticleEditorMethods {
                 this._artRenderList();
                 return;
             }
-            // lastBuiltAt 更新は _runPublishExport → _exportToGitHub/_exportToHub 内で対象記事も含め
-            // 全公開記事分まとめて1回だけ行う (イシュー#150: ここで再度 update() していたのは exporter 側
+            // lastBuiltAt 更新は _runPublishExport → exporter 内で1回だけ行う (記事ごとの道 #896 は出した記事だけ・'0' は全公開記事分)
+            // (イシュー#150: ここで再度 update() していたのは exporter 側
             // と同じ書き込みの二重実行=公開1回でarticles.jsonへの書込が連続することが409の発生確率を
             // 上げていたため一本化して削除。#104 の console.error は exporter.js 側に残っている)。
             const lastBuiltAtFailed = !!r.result.lastBuiltAtFailed;
@@ -5604,7 +5609,7 @@ class _ArticleEditorMethods {
             try { await this.publishArticleStore.update(id, { published: false }); }
             catch (e) { toast('保存に失敗: ' + e.message, { type: 'error' }); return; }
             // export→失敗時ロールバックの共通実体 (_artPublishArticle/_artDelete と共通化・イシュー#374案D)
-            const r = await this._artExportOrRollback(id, true);
+            const r = await this._artExportOrRollback(id, true, { op: 'unpublish' });
             if (!r.ok) {
                 if (r.rollbackFailed) {
                     toast('公開状態の復元に失敗しました。記事一覧の表示と実際の公開状態が食い違っている可能性があります。', { type: 'error' });
@@ -5637,7 +5642,7 @@ class _ArticleEditorMethods {
                 try { await this.publishArticleStore.update(id, { published: false }); }
                 catch (e) { toast('保存に失敗: ' + e.message, { type: 'error' }); return false; }
                 // export→失敗時ロールバックの共通実体 (_artPublishArticle/_artUnpublish と共通化・イシュー#374案D)
-                const r = await this._artExportOrRollback(id, true);
+                const r = await this._artExportOrRollback(id, true, { op: 'unpublish' });
                 if (!r.ok) {
                     if (r.rollbackFailed) {
                         toast('公開状態の復元に失敗しました。記事一覧の表示と実際の公開状態が食い違っている可能性があります。', { type: 'error' });
@@ -5685,7 +5690,8 @@ class _ArticleEditorMethods {
         const orig = btn ? btn.innerHTML : '';
         if (btn) { btn.disabled = true; btn.innerHTML = `<span class="h-icon" data-icon="loader" data-icon-size="13"></span>更新中…`; if (window.applyIcons) window.applyIcons(btn); }
         try {
-            const r = await this._runPublishExport();
+            // イシュー#896: 一括更新は公開中の全記事を出す＝記事ごとの道でも対象は公開中の全部 (切り替え '0' は今の export)
+            const r = await this._runPublishExport({ publishIds: published.map(a => a.id) });
             if (!r.ok) return;
             const errSummary = r.result.errors.length > 0 ? `\n(注意 ${r.result.errors.length} 件)` : '';
             // 更新記事が1件ならその記事の URL、複数ならどれか1つに決められないためサイトのトップ
