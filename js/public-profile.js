@@ -134,6 +134,23 @@ class PublicProfile {
     }
 
     // 切り替え bookshelf.flag.pubPageKey (イシュー#900・既定は入)。'0' で指紋を使わず今の時刻の判定だけ (page.json も書かない)。読む所はここだけ。
+    // 欄の確定の決め方 (イシュー#901): base＝アプリが最後に欄へ入れた値・mine＝今の欄・theirs＝userData の今の値。
+    // norm で比べる前にそろえる (既定は文字列化だけ)。
+    //   'none'＝同じ (書かない)／'skip'＝欄は変えていない＝書かずに欄を theirs にする／'save'＝書く／'overwrite'＝両方が変わった＝打った方を書いて知らせる
+    static fieldCommit({ base, mine, theirs }, norm) {
+        const n = typeof norm === 'function' ? norm : (v) => String(v == null ? '' : v);
+        const b = n(base), m = n(mine), t = n(theirs);
+        if (m === t) return 'none';
+        if (m === b) return 'skip';
+        if (t === b) return 'save';
+        return 'overwrite';
+    }
+
+    // 切り替え bookshelf.flag.pubFieldSync (イシュー#901・既定は入)。'0' で今の形 (focus 中は書かない守りだけ)
+    static fieldSyncFlagOn() {
+        try { return !(globalThis.localStorage && globalThis.localStorage.getItem('bookshelf.flag.pubFieldSync') === '0'); } catch (_) { return true; }
+    }
+
     static pageKeyFlagOn() {
         try { return !(globalThis.localStorage && globalThis.localStorage.getItem('bookshelf.flag.pubPageKey') === '0'); } catch (_) { return true; }
     }

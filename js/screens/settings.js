@@ -866,7 +866,9 @@ class _SettingsMethods {
         const el = document.getElementById('setting-public-name');
         if (!el) return;
         const s = (this.userData && this.userData.settings) || {};
-        if (document.activeElement !== el) el.value = s.publicDisplayName || '';
+        // イシュー#901: 切り替えが入なら focus でなく「打っている途中か」で決め、入れた値を控える (_pubFieldPut)
+        if (typeof this._pubFieldSyncOn === 'function' && this._pubFieldSyncOn()) { if (!this._pubFieldEdited('name')) this._pubFieldPut('name', s.publicDisplayName || ''); }
+        else if (document.activeElement !== el) el.value = s.publicDisplayName || '';
         let derived = '';
         try {
             const email = (SyncConfigManager.load().hub || {}).email || '';

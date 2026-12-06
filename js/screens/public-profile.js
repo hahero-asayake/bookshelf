@@ -26,6 +26,8 @@ const PUB_PROFILE_ID_URL = {
 
 // 案C (#817) のリンクの行の頭の絵。js/icons.js に在る Lucide の名前だけ。無い種類は globe
 const PUB_LINK_ICON = { github: 'github' };
+// 競り合い (別の端末の変更を打った方で置き換えた) の時の題の下の知らせ (イシュー#901)
+const PUB_FIELD_OVERWRITE_MSG = '別の端末での変更を、この入力で置き換えました。次に公開すると反映されます。';
 
 // アイコン (avatar.json) を読めずにアイコンなしで出した時の知らせ (イシュー#862)。exporter の result.avatarLoadFailed を見て出す。
 // publish＝記事の公開・更新 (_runPublishExport の warn の toast)。reflect＝［自分のページに反映］(題の下の状態の1行・#820 の作り)。
@@ -93,7 +95,8 @@ class _PublicProfileMethods {
         const p = this._pubProfileGet();
         const L = PublicProfile.LIMITS;
         const bio = document.getElementById('pub-profile-bio');
-        if (bio && document.activeElement !== bio) bio.value = p.bio;
+        if (this._pubFieldSyncOn()) { if (bio && !this._pubFieldEdited('bio')) this._pubFieldPut('bio', p.bio); }
+        else if (bio && document.activeElement !== bio) bio.value = p.bio;
         this._pubProfileBioCount();
         this._pubAvatarRender();
         this._pubProfileRenderPending();
@@ -195,8 +198,103 @@ class _PublicProfileMethods {
         this._pubPageReloadOff = this.pluginAPI.on('books:changed', () => {
             const modal = document.getElementById('publish-settings-modal');
             if (!modal || !modal.classList.contains('show')) return;
+            try { this._pubFieldsSync(); } catch (e) { console.warn('公開の設定の欄を合わせられませんでした:', e); }
             try { this._pubProfileRenderPending(); } catch (e) { console.warn('公開の設定の状態を取り直せませんでした:', e); }
         });
+    }
+
+    // ===== イシュー#901: 名前・自己紹介の欄と、開いている間に届いた別の端末の変更 (切り替え bookshelf.flag.pubFieldSync) =====
+    // アプリが欄へ値を入れる所は _pubFieldPut の1か所で、入れた値を this._pubFieldBase に控える。
+    // 打っている途中＝そろえた今の欄 !== 控え (focus では決めない)。確定は PublicProfile.fieldCommit で欄ごとに決める。
+    _pubFieldSyncOn() {
+        return typeof PublicProfile !== 'undefined' && typeof PublicProfile.fieldCommit === 'function' && PublicProfile.fieldSyncFlagOn();
+    }
+
+    _pubFieldEl(kind) {
+        return document.getElementById(kind === 'name' ? 'setting-public-name' : 'pub-profile-bio');
+    }
+
+    // 比べる前にそろえる。名前は保存と同じ trim、自己紹介は normalizeBio (上限超えで null の時は打った文のまま比べる)
+    _pubFieldNorm(kind, v) {
+        const s = String(v == null ? '' : v);
+        if (kind === 'name') return s.trim();
+        const n = PublicProfile.normalizeBio(s);
+        return n == null ? s : n;
+    }
+
+    _pubFieldTheirs(kind) {
+        if (kind === 'name') return String(((this.userData && this.userData.settings) || {}).publicDisplayName || '');
+        return this._pubProfileGet().bio || '';
+    }
+
+    _pubFieldPut(kind, value) {
+        const el = this._pubFieldEl(kind);
+        if (!el) return;
+        const v = String(value == null ? '' : value);
+        if (el.value !== v) el.value = v;
+        if (!this._pubFieldBase) this._pubFieldBase = {};
+        this._pubFieldBase[kind] = this._pubFieldNorm(kind, v);
+        this._pubFieldNote(kind, false);
+        if (kind === 'bio') this._pubProfileBioCount();
+    }
+
+    _pubFieldEdited(kind) {
+        const el = this._pubFieldEl(kind);
+        const base = this._pubFieldBase && this._pubFieldBase[kind];
+        if (!el || base === undefined) return false;
+        return this._pubFieldNorm(kind, el.value) !== base;
+    }
+
+    // 欄のすぐ下の一言 (案N2)。形は欄の下の文 (リンクの #pub-profile-link-msg) と同じ publish-config-hint
+    _pubFieldNote(kind, on) {
+        const el = this._pubFieldEl(kind);
+        if (!el) return;
+        const id = `${el.id}-note`;
+        let note = document.getElementById(id);
+        if (!on) { if (note) { note.hidden = true; note.textContent = ''; } return; }
+        if (!note) {
+            note = document.createElement('small');
+            note.id = id; note.className = 'publish-config-hint pub-field-note'; note.setAttribute('role', 'status');
+        }
+        // 自己紹介は字数の行の下、名前は欄の下 (案C で欄が動いても欄の隣に置き直す)
+        const after = kind === 'bio' ? (document.getElementById('pub-profile-bio-count') || el) : el;
+        if (after.nextElementSibling !== note) after.insertAdjacentElement('afterend', note);
+        note.textContent = '別の端末で変わりました。このまま確定すると、今の入力で置き換えます。';
+        note.hidden = false;
+    }
+
+    // 読み直しで届いた値を欄に合わせる (同期の1か所・_pubPageWatchReload の口から)。打っている欄は残して一言を出す
+    _pubFieldsSync() {
+        if (!this._pubFieldSyncOn()) return;
+        if (typeof this._reflectPublicNameField === 'function') this._reflectPublicNameField();
+        this._pubProfileRender();   // 自己紹介 (打っていなければ) とリンクの一覧
+        for (const kind of ['name', 'bio']) this._pubFieldCheck(kind);
+    }
+
+    // 1つの欄の判定: 打っていなければ届いた値に、打っていて届いた値が控えと違えば一言
+    _pubFieldCheck(kind) {
+        if (!this._pubFieldEl(kind)) return;
+        const theirs = this._pubFieldTheirs(kind);
+        if (!this._pubFieldEdited(kind)) { this._pubFieldPut(kind, theirs); return; }
+        this._pubFieldNote(kind, this._pubFieldNorm(kind, theirs) !== this._pubFieldBase[kind]);
+    }
+
+    // 確定 (change) の決め方。返り値 'none' | 'skip' | 'save' | 'overwrite'。'skip' はここで欄を届いた値にする。
+    // 書くのは呼ぶ側 (名前＝js/bookshelf.js・自己紹介＝_pubProfileSetup)。書いた後は _pubFieldCommitted で控えを書いた値にする
+    _pubFieldDecide(kind) {
+        const el = this._pubFieldEl(kind);
+        const theirs = this._pubFieldTheirs(kind);
+        const base = this._pubFieldBase && this._pubFieldBase[kind] !== undefined ? this._pubFieldBase[kind] : this._pubFieldNorm(kind, theirs);
+        const r = PublicProfile.fieldCommit({ base, mine: el ? el.value : '', theirs }, (v) => this._pubFieldNorm(kind, v));
+        if (r === 'skip') this._pubFieldPut(kind, theirs);
+        else if (r === 'none') { if (!this._pubFieldBase) this._pubFieldBase = {}; this._pubFieldBase[kind] = this._pubFieldNorm(kind, theirs); this._pubFieldNote(kind, false); }
+        return r;
+    }
+
+    _pubFieldCommitted(kind, written) {
+        if (!this._pubFieldBase) this._pubFieldBase = {};
+        this._pubFieldBase[kind] = this._pubFieldNorm(kind, written);
+        this._pubFieldNote(kind, false);
     }
 
     // 'time'＝今の時刻の判定／'loading'＝読んでいる途中／'key'＝指紋で比べる
@@ -630,10 +728,21 @@ class _PublicProfileMethods {
                 const v = PublicProfile.normalizeBio(bio.value);
                 if (v == null) { this._pubProfileBioCount(); return; }   // 上限を超えた間は保存しない (字数の行が理由を出す)
                 const p = this._pubProfileGet();
+                if (this._pubFieldSyncOn()) {
+                    // 欄ごとの確かめ (イシュー#901): 変えていない欄で届いた値を潰さない・両方が変わったら打った方を書いて知らせる
+                    const r = this._pubFieldDecide('bio');
+                    if (r === 'none' || r === 'skip') return;
+                    p.bio = v;
+                    this._pubFieldCommitted('bio', v);
+                    this._pubProfileSave(p, r === 'overwrite' ? PUB_FIELD_OVERWRITE_MSG : undefined);
+                    return;
+                }
                 if (v === p.bio) return;
                 p.bio = v;
                 this._pubProfileSave(p);
             });
+            // 欄を離れた時もその欄だけ判定する (打って元に戻した欄を届いた値にする・イシュー#901)
+            bio.addEventListener('blur', () => { if (this._pubFieldSyncOn()) this._pubFieldCheck('bio'); });
         }
         const url = document.getElementById('pub-profile-link-url');
         const kindSel = document.getElementById('pub-profile-link-kind');
@@ -678,7 +787,15 @@ class _PublicProfileMethods {
         });
         // 公開名義の保存 (bookshelf.js の change) にも、反映の時期を出す (02_設計 H-1・P14)
         const name = document.getElementById('setting-public-name');
-        if (name) name.addEventListener('change', () => { if (this._pubProfileFlagOn()) { this._pubProfileShowSaved(); this._pubAvatarRender(); } });
+        // 欄ごとの確かめ (イシュー#901) で書かなかった時は知らせない・置き換えた時はその文 (決めるのは js/bookshelf.js の change が先)
+        if (name) name.addEventListener('change', () => {
+            if (!this._pubProfileFlagOn()) return;
+            const r = this._pubFieldSyncOn() ? this._pubNameCommitResult : 'save';
+            if (r === 'none' || r === 'skip') return;
+            this._pubProfileShowSaved(r === 'overwrite' ? PUB_FIELD_OVERWRITE_MSG : undefined);
+            this._pubAvatarRender();
+        });
+        if (name) name.addEventListener('blur', () => { if (this._pubFieldSyncOn()) this._pubFieldCheck('name'); });
         // アイコン: ボタンから隠した file を開く・選んだらその場で切って保存 (切り抜きの画面は挟まない)
         const pick = document.getElementById('pub-avatar-pick');
         const file = document.getElementById('pub-avatar-file');

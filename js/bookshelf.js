@@ -1104,6 +1104,11 @@ class VirtualBookshelf {
         if (pubNameInput) {
             pubNameInput.addEventListener('change', () => {
                 if (!this.userData.settings) this.userData.settings = {};
+                // 欄ごとの確かめ (イシュー#901・js/screens/public-profile.js _pubFieldDecide): 変えていない欄で届いた値を潰さない
+                const fieldSync = typeof this._pubFieldSyncOn === 'function' && this._pubFieldSyncOn();
+                this._pubNameCommitResult = fieldSync ? this._pubFieldDecide('name') : 'save';
+                if (this._pubNameCommitResult === 'none' || this._pubNameCommitResult === 'skip') return;
+                if (fieldSync) this._pubFieldCommitted('name', pubNameInput.value.trim());
                 this.userData.settings.publicDisplayName = pubNameInput.value.trim();
                 this.saveUserData();
                 // 未反映の印に名義の変更も数える (イシュー#816・js/screens/public-profile.js _pubPagePendingAt)

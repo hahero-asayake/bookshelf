@@ -379,3 +379,36 @@ describe('記事の頁の「この記事を書いた人」の箱 (build() の出
         expect(fileOf(r, 'index.html').content).not.toContain('pp-author');
     });
 });
+
+// イシュー#901: 欄の確定の決め方 (base＝アプリが最後に欄へ入れた値・mine＝今の欄・theirs＝userData の今の値)
+describe('PublicProfile.fieldCommit (イシュー#901)', () => {
+    it('今の欄と届いた値が同じなら書かない (none)', () => {
+        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'B', theirs: 'B' })).toBe('none');
+        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'A', theirs: 'A' })).toBe('none');
+    });
+    it('欄を変えていない時に別の端末の値が届いていたら書かない (skip)', () => {
+        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'A', theirs: 'B' })).toBe('skip');
+    });
+    it('欄だけを変えたなら書く (save)', () => {
+        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'A2', theirs: 'A' })).toBe('save');
+    });
+    it('欄も届いた値も変わったら打った方を書く (overwrite)', () => {
+        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'A2', theirs: 'B' })).toBe('overwrite');
+    });
+    it('そろえる関数を通して比べる (前後の空白だけの違いは同じ)', () => {
+        const norm = (v) => String(v == null ? '' : v).trim();
+        expect(PublicProfile.fieldCommit({ base: 'A', mine: ' A ', theirs: 'B' }, norm)).toBe('skip');
+        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'B ', theirs: 'B' }, norm)).toBe('none');
+        expect(PublicProfile.fieldCommit({ base: undefined, mine: '', theirs: null })).toBe('none');
+        const bio = (v) => PublicProfile.normalizeBio(String(v == null ? '' : v));
+        expect(PublicProfile.fieldCommit({ base: 'x\ny', mine: 'x\n\ny\n\n', theirs: 'z' }, bio)).toBe('overwrite');
+        expect(PublicProfile.fieldCommit({ base: 'x', mine: '  x  ', theirs: 'z' }, bio)).toBe('skip');
+    });
+    it('切り替え bookshelf.flag.pubFieldSync は既定で入・"0" で切', () => {
+        localStorage.removeItem('bookshelf.flag.pubFieldSync');
+        expect(PublicProfile.fieldSyncFlagOn()).toBe(true);
+        localStorage.setItem('bookshelf.flag.pubFieldSync', '0');
+        expect(PublicProfile.fieldSyncFlagOn()).toBe(false);
+        localStorage.removeItem('bookshelf.flag.pubFieldSync');
+    });
+});
