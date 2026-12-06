@@ -158,13 +158,13 @@ class BookshelfExporter {
         if (result.leak.length > 0) {
             throw new Error(`公開記事に個人情報が混入している可能性があります: ${result.leak.join(', ')}`);
         }
-        if (pageOnly) return this._exportPageOnly(result, { pub, dryRun, avatarLoadFailed, progress });
+        if (pageOnly) return this._exportPageOnly(result, { pub, dryRun, avatarLoadFailed, progress, prep });
 
         // 公開先で分岐: 共有ハブ (/publish) か、自分の GitHub repo か
         if (pub.target === 'hub') {
             const out = await this._exportToHub(result, { dryRun });
             // 公開プロフィールの「まだ公開に反映していません」を消す目安 (イシュー#808・js/screens/public-profile.js)
-            if (!dryRun && result.hubProfile) BookshelfExporter._markPagePublished();
+            if (!dryRun && result.hubProfile) { const pageKey = await this._recordPagePublished(store, prep); if (pageKey && out) out.pageKey = pageKey; }
             if (avatarLoadFailed) out.avatarLoadFailed = true;
             return out;
         }
@@ -250,7 +250,7 @@ class BookshelfExporter {
         }
 
         // 公開プロフィールの「まだ反映していません」を消す目安 (GitHub でも・イシュー#816 P4)。切り替え pubPageReflect='0' は今の形 (ハブだけ)
-        if (result.hubProfile && BookshelfExporter.pageReflectFlagOn()) BookshelfExporter._markPagePublished();
+        const pageKey = (result.hubProfile && BookshelfExporter.pageReflectFlagOn()) ? await this._recordPagePublished(store, prep) : null;
 
         // 各記事の lastBuiltAt を更新
         const now = Date.now();
@@ -272,7 +272,8 @@ class BookshelfExporter {
             publicUrl: siteUrl,
             errors: result.errors,
             lastBuiltAtFailed,
-            ...(avatarLoadFailed ? { avatarLoadFailed: true } : {})
+            ...(avatarLoadFailed ? { avatarLoadFailed: true } : {}),
+            ...(pageKey ? { pageKey } : {})
         };
     }
 
@@ -463,7 +464,7 @@ class BookshelfExporter {
         }));
         if (dryRun) return { dryRun: true, target: to.target, articles: result.articles, writeEntries: result.files.map(f => f.path), deleteEntries: [], leak: result.leak, siteUrl: to.siteUrl, errors: result.errors, seed };
         const url = await to.send({ files: result.files, deletes: [], index, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): publish ${result.articles.length} article(s)` });
-        if (prep.hubProfile) BookshelfExporter._markPagePublished();
+        const pageKey = prep.hubProfile ? await this._recordPagePublished(store, prep) : null;
         let lastBuiltAtFailed = false;
         for (const a of result.articles) {
             try { await store.update(a.id, { lastBuiltAt: now, ogHash: a.ogHash || null }); } catch (e) { console.error('記事のlastBuiltAt更新に失敗 (公開自体は成功):', a.id, e); lastBuiltAtFailed = true; }
@@ -473,7 +474,8 @@ class BookshelfExporter {
             articles: result.articles, published: result.articles.length, deletes: 0, siteUrl: url, publicUrl: url, errors: result.errors,
             lastBuiltAtFailed, publishedSaved, files: result.files.map(f => f.path),
             ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {}),
-            ...(prep.avatarLoadFailed ? { avatarLoadFailed: true } : {})
+            ...(prep.avatarLoadFailed ? { avatarLoadFailed: true } : {}),
+            ...(pageKey ? { pageKey } : {})
         };
     }
 
@@ -504,8 +506,10 @@ class BookshelfExporter {
         deletePaths = deletePaths.filter(p => p !== 'README.md');
         if (dryRun) return { dryRun: true, target: to.target, writeEntries: files.map(f => f.path), deleteEntries: to.listUnder ? deletePaths : removed, siteUrl: to.siteUrl, seed };
         const url = await to.send({ files, deletes: removed, deletePaths, index: null, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): unpublish ${removed.length} article(s)` });
+        // 一覧と profile.json を今のプロフィールで送った＝自分のページへの反映と同じ (イシュー#900)
+        const pageKey = prep.hubProfile ? await this._recordPagePublished(store, prep) : null;
         const publishedSaved = await this._savePublishedQuiet(store, { v: 1, items });
-        return { unpublished: removed.length, removed, siteUrl: url, publicUrl: url, publishedSaved, files: files.map(f => f.path), ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {}) };
+        return { unpublished: removed.length, removed, siteUrl: url, publicUrl: url, publishedSaved, files: files.map(f => f.path), ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {}), ...(pageKey ? { pageKey } : {}) };
     }
 
     /**
@@ -526,10 +530,10 @@ class BookshelfExporter {
         progress('send');
         if (dryRun) return { dryRun: true, pageOnly: true, target: to.target, writeEntries: files.map(f => f.path), deleteEntries: [], siteUrl: to.siteUrl };
         const url = await to.send({ files, deletes: [], index: null, profile: prep.hubProfile, ownTag: result.ownTag, message: 'chore(bookshelf): publish my page' });
-        BookshelfExporter._markPagePublished();
+        const pageKey = await this._recordPagePublished(store, prep);
         // 初めて作った控えは、出せた後に書く (次から一覧を読みに行かない)
         const publishedSaved = seed.seeded ? await this._savePublishedQuiet(store, seed.data) : true;
-        return { pageOnly: true, files: files.map(f => f.path), siteUrl: url, publicUrl: url, publishedSaved, ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {}), ...(prep.avatarLoadFailed ? { avatarLoadFailed: true } : {}) };
+        return { pageOnly: true, files: files.map(f => f.path), siteUrl: url, publicUrl: url, publishedSaved, ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {}), ...(prep.avatarLoadFailed ? { avatarLoadFailed: true } : {}), ...(pageKey ? { pageKey } : {}) };
     }
 
     /** 切り替え bookshelf.flag.pubPageReflect (イシュー#816・既定は入)。'0' で今の形＝頁だけの反映も未反映の1本化も出さない */
@@ -540,6 +544,36 @@ class BookshelfExporter {
     /** 自分のページへ反映できた時刻を端末に控える (未反映の印の目安・js/screens/public-profile.js _pubPagePendingAt) */
     static _markPagePublished() {
         try { localStorage.setItem('bookshelf.pubProfile.lastPublishedAt', String(Date.now())); } catch (_) {}
+    }
+
+    /**
+     * 自分のページへ出せた後の控え (イシュー#900)。端末の時刻 (_markPagePublished・今まで通り) に加えて、保存先の
+     * private/publish/page.json に出した中身の指紋 { v:1, key, at } を書く。key は送った build の入力 (prep) から作る
+     * (送った後に読み直さない＝送る間の編集を混ぜない)。書けなくても公開は成功のまま (warn だけ)。衝突は1回だけ読み直して書き直す。
+     * 切り替え bookshelf.flag.pubPageKey='0' では書かない。返り値は key (書かなかった時は null)。
+     */
+    async _recordPagePublished(store, prep) {
+        BookshelfExporter._markPagePublished();
+        if (typeof PublicProfile === 'undefined' || typeof PublicProfile.pageKey !== 'function' || !PublicProfile.pageKeyFlagOn()) return null;
+        const bo = (prep && prep.buildOpts) || {};
+        let key;
+        try { key = PublicProfile.pageKey({ pubProfile: (prep && prep.pubProfile) || null, avatar: bo.publicAvatar || null, themeColor: bo.siteThemeColor || '' }); }
+        catch (e) { console.warn('自分のページの指紋を作れませんでした (公開自体は成功):', e); return null; }
+        if (!store || typeof store.savePagePublished !== 'function') return key;
+        const rec = { v: 1, key, at: Date.now() };
+        try {
+            await store.savePagePublished(rec);
+        } catch (e) {
+            const conflict = window.StorageAdapter ? StorageAdapter.isRemoteConflict(e) : false;
+            try {
+                if (!conflict) throw e;
+                await store.loadPagePublished();
+                await store.savePagePublished(rec);
+            } catch (e2) {
+                console.warn('自分のページの控え (page.json) を書けませんでした (公開自体は成功):', e2);
+            }
+        }
+        return key;
     }
 
     /** 自分のページ (index.html) に入る物の path か: index.html と avatar-<8桁>.png だけ (記事の頁・og.png は入れない) */
@@ -562,7 +596,7 @@ class BookshelfExporter {
         return this.export({ dryRun, pageOnly: true, onProgress });
     }
 
-    async _exportPageOnly(result, { pub, dryRun, avatarLoadFailed, progress }) {
+    async _exportPageOnly(result, { pub, dryRun, avatarLoadFailed, progress, prep }) {
         const published = result._publishedCount;
         if ((typeof published === 'number' && result.articles.length < published) || (result.errors && result.errors.length > 0)) {
             const detail = (result.errors && result.errors.length > 0) ? result.errors.join(' / ') : '記事を読み込めませんでした。';
@@ -583,9 +617,9 @@ class BookshelfExporter {
             // deleteMissing=false (記事の頁を残す)・index=null (索引を変えない)・profile は送る (名義・アイコンの版)
             const resp = await adapter.publishSite(files, false, result.ownTag || '', null, result.hubProfile || null);
             if (typeof HubAuth !== 'undefined') { try { await HubAuth.refreshUsage(); } catch (_) {} }
-            BookshelfExporter._markPagePublished();
+            const pageKey = await this._recordPagePublished(prep && prep.store, prep);
             const url = (resp && resp.siteUrl) || siteUrl;
-            return { pageOnly: true, files: files.map(f => f.path), siteUrl: url, publicUrl: url, ...(avatarLoadFailed ? { avatarLoadFailed: true } : {}) };
+            return { pageOnly: true, files: files.map(f => f.path), siteUrl: url, publicUrl: url, ...(avatarLoadFailed ? { avatarLoadFailed: true } : {}), ...(pageKey ? { pageKey } : {}) };
         }
         if (!pub.token) throw new Error('公開には GitHub 接続が必要です。設定の「同期 / 公開」で GitHub に接続してください。');
         if (!pub.owner) throw new Error('公開先のアカウントが特定できません。GitHub に接続し直してください。');
@@ -612,8 +646,8 @@ class BookshelfExporter {
             }
             throw err;
         }
-        BookshelfExporter._markPagePublished();
-        return { pageOnly: true, files: files.map(f => f.path), siteUrl, publicUrl: siteUrl, ...(avatarLoadFailed ? { avatarLoadFailed: true } : {}) };
+        const pageKey = await this._recordPagePublished(prep && prep.store, prep);
+        return { pageOnly: true, files: files.map(f => f.path), siteUrl, publicUrl: siteUrl, ...(avatarLoadFailed ? { avatarLoadFailed: true } : {}), ...(pageKey ? { pageKey } : {}) };
     }
 
     /**

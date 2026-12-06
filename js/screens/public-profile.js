@@ -151,6 +151,56 @@ class _PublicProfileMethods {
     _pubPageMarkChanged(kind) {
         try { window.localStorage.setItem(`bookshelf.pubPage.changedAt.${kind}`, String(Date.now())); } catch (_) {}
         if (typeof this._pubProfileRenderPending === 'function') this._pubProfileRenderPending();
+        // 指紋の判定 (イシュー#900) は配色の今の値が要る＝保存の後に呼ばれるので読み直して描き直す
+        if (kind === 'theme' && this._pubPageTheme !== undefined) this._pubPageThemeLoad().then(() => this._pubProfileRenderPending());
+    }
+
+    // ===== イシュー#900: 未反映の判定を保存先 private/publish/page.json の指紋で決める (切り替え bookshelf.flag.pubPageKey) =====
+    // _pubPageRec: undefined=読んでいる途中／null=無い・読めない (時刻の判定に落ちる)／{ key }=最後に出した中身の指紋。
+    // _pubPageTheme: 配色の今の値 (undefined=読んでいる途中)。開く時に _pubPageLoad で読み、反映に成功したら結果の pageKey を入れる。
+    _pubPageKeyOn() {
+        return typeof PublicProfile !== 'undefined' && typeof PublicProfile.pageKey === 'function' && typeof PublishOgpImage !== 'undefined' && PublicProfile.pageKeyFlagOn() && this._pubPageReflectOn();
+    }
+
+    async _pubPageThemeLoad() {
+        try { this._pubPageTheme = await this.publishArticleStore.loadSiteTheme(); } catch (_) { this._pubPageTheme = ''; }
+    }
+
+    // 開く時に page.json・配色・アイコンを読む。読み終える前は状態の1行を空にする (_pubPageKeyState='loading')
+    async _pubPageLoad() {
+        const keyOn = this._pubPageKeyOn() && this.publishArticleStore && typeof this.publishArticleStore.loadPagePublished === 'function';
+        this._pubPageRec = keyOn ? undefined : null;
+        this._pubPageTheme = keyOn ? undefined : '';
+        this._pubAvatarLoading = true;
+        this._pubProfileRenderPending();
+        const readRec = async () => {
+            if (!keyOn) return;
+            let rec = null;
+            try { rec = await this.publishArticleStore.loadPagePublished(); } catch (e) { console.warn('page.json を読めませんでした (時刻の判定に落とす):', e); rec = null; }
+            // 読んでいる間に反映が済んでいたら、そちらの値を残す
+            if (this._pubPageRec === undefined) this._pubPageRec = rec;
+        };
+        await Promise.all([
+            this._pubAvatarLoad().finally(() => { this._pubAvatarLoading = false; }),
+            readRec(),
+            keyOn ? this._pubPageThemeLoad() : Promise.resolve()
+        ]);
+        this._pubProfileRenderPending();
+    }
+
+    // 'time'＝今の時刻の判定／'loading'＝読んでいる途中／'key'＝指紋で比べる
+    _pubPageKeyState() {
+        if (!this._pubPageKeyOn() || this._pubPageRec === null) return 'time';
+        if (this._pubPageRec === undefined || this._pubPageTheme === undefined || this._pubAvatarLoading) return 'loading';
+        return 'key';
+    }
+
+    // 今の入力の指紋 (exporter の _prepare と同じ入力・PublicProfile.pageKey)
+    _pubPageCurrentKey() {
+        const pubProfile = this._pubProfileForPublish();
+        const avatarOn = !!pubProfile && PublicProfile.avatarFlagOn();
+        const a = avatarOn ? this._pubAvatar : null;
+        return PublicProfile.pageKey({ pubProfile, avatar: a && a.v ? { v: a.v } : null, themeColor: this._pubPageTheme || '' });
     }
 
     // 自分のページに出る物を最後に変えた時刻 (未反映の判定の1か所・イシュー#816)。
@@ -169,6 +219,9 @@ class _PublicProfileMethods {
 
     // まだ自分のページへ反映していない変更があるか (最後に反映・公開できた時刻より後に変えたか)
     _pubPageIsPending() {
+        const st = this._pubPageKeyState();
+        if (st === 'key') return this._pubPageCurrentKey() !== this._pubPageRec.key;
+        if (st === 'loading') return false;
         const t = this._pubPageChangedAt();
         return !!(t && t > this._pubProfileLastPublishedAt());
     }
@@ -353,7 +406,9 @@ class _PublicProfileMethods {
         const pending = this._pubPageIsPending();
         bar.classList.toggle('is-pending', pending);
         if (st) st.classList.toggle('is-pending', pending);
-        if (st) st.textContent = stateText || (pending ? '自分のページにまだ出ていない変更があります（名前・自己紹介・アイコン・色）' : '自分のページは最新です');
+        // 読んでいる途中 (イシュー#900) は空にする (新しい文は足さない)
+        const loading = !stateText && this._pubPageKeyState() === 'loading';
+        if (st) st.textContent = stateText || (loading ? '' : (pending ? '自分のページにまだ出ていない変更があります（名前・自己紹介・アイコン・色）' : '自分のページは最新です'));
         const open = document.getElementById('pub-reflect-open');
         const src = document.getElementById('pub-profile-open');
         if (open) {
@@ -392,6 +447,8 @@ class _PublicProfileMethods {
         if (!this._pubPageReflectOn() || typeof this._runPublishExport !== 'function') return { ok: false, reason: 'flag' };
         const r = await this._runPublishExport({ pageOnly: true, onProgress });
         if (r && r.ok) {
+            // 出した中身の指紋を控えに入れる＝読み直さずに「最新」にする (イシュー#900)
+            if (r.result && r.result.pageKey) this._pubPageRec = { v: 1, key: r.result.pageKey };
             this._pubProfileRenderPending();
             this._pubProfileRenderOpen();
             const url = (r.result && (r.result.publicUrl || r.result.siteUrl)) || '';
@@ -655,7 +712,7 @@ Object.defineProperties(VirtualBookshelf.prototype, _pubProfileDescriptors);
             const saved = document.getElementById('pub-profile-saved');
             if (saved) saved.hidden = true;
             this._pubAvatarMsg('', false);
-            this._pubAvatarLoad();
+            this._pubPageLoad();
         } catch (e) { console.error('公開プロフィールの欄を描けませんでした:', e); }
         return r;
     };

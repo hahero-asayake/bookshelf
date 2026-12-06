@@ -48,6 +48,7 @@ const PUBLISH_PAGES_LEGACY_PATH = 'private/publish/pages.json';
 const PUBLISH_SITE_PATH = 'private/publish/site.json';
 const PUBLISH_AVATAR_PATH = 'private/publish/avatar.json';   // プロフィールのアイコン (イシュー#814)
 const PUBLISH_PUBLISHED_PATH = 'private/publish/published.json';   // 公開した版の控え (イシュー#896)
+const PUBLISH_PAGE_PATH = 'private/publish/page.json';   // 自分のページに最後に出した中身の指紋 (イシュー#900)
 // イシュー#251: #249で確定した3テンプレ(本A×棚A・本C×棚C・本C×棚D)に総入れ替え。旧 wall/count/card は
 // 廃止するが、未公開アプリのため移行コードは書かない(ADR-006)。旧データに旧値が残っていても
 // normalizeTheme() が読み込み時に見た目の近い新値へ読み替える(下記 _LEGACY_LAYOUT_MAP)。
@@ -344,6 +345,27 @@ class PublishArticleStore {
         const data = { v: a.v, size: 256, png: a.png, updatedAt: Date.now() };
         await this.storage.writeJSON(PUBLISH_AVATAR_PATH, data);
         return data;
+    }
+
+    // ===== 自分のページに最後に出した中身の指紋 (イシュー#900): private/publish/page.json = { v:1, key, at } =====
+    // key は PublicProfile.pageKey の値 (自己紹介の平文は入らない)。公開の設定の「まだ出ていない変更」を端末に依らず決める。
+    // 読むは avatar.json と同じ「無い→null／読めない→例外」。形の合わない物は null (＝時刻の判定に落ちる)。
+    async loadPagePublished() {
+        const data = await this.storage.readJSON(PUBLISH_PAGE_PATH);
+        return PublishArticleStore.normalizePagePublished(data);
+    }
+
+    // 書くのは公開先へ出せた後だけ (呼び手の約束・js/exporter.js _recordPagePublished)。storage の行列 (writeJSON→serialWrite) を通る。
+    async savePagePublished(rec) {
+        const data = PublishArticleStore.normalizePagePublished(rec);
+        if (!data) throw new Error('page.json の形が違います');
+        await this.storage.writeJSON(PUBLISH_PAGE_PATH, data);
+        return data;
+    }
+
+    static normalizePagePublished(raw) {
+        if (!raw || typeof raw !== 'object' || raw.v !== 1 || typeof raw.key !== 'string' || !raw.key) return null;
+        return { v: 1, key: raw.key, at: Number.isFinite(raw.at) ? raw.at : 0 };
     }
 
     // ===== 公開した版の控え (イシュー#896): private/publish/published.json = { v:1, items: { <記事id>: { publicId, title, builtAt, publishedAt } } } =====

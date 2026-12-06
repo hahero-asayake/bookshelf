@@ -119,6 +119,25 @@ class PublicProfile {
         return { bio: bio == null ? '' : bio, links: PublicProfile.normalizeLinks(p.links).links };
     }
 
+    // 自分のページの中身の指紋 (イシュー#900)。反映・公開の時に保存先 private/publish/page.json へ置き、公開の設定を開いた時の
+    // 今の値と比べて「まだ出ていない変更」を決める (端末の時刻に頼らない)。入力は exporter の _prepare と同じ物:
+    //   pubProfile = _pubProfileForPublish() ({ publicProfile:{bio,links}, profile:{displayName} } か null)・
+    //   avatar = アイコン ({ v } か版の文字列か null。切り替えで出さない時は null)・themeColor = loadSiteTheme の値。
+    // 人が変えていない値 (updatedAt・記事の件数) と、リンクの kind/url 以外の欄は入れない。自己紹介の平文は外へ出さない (ハッシュだけ)。
+    static pageKey({ pubProfile = null, avatar = null, themeColor = '' } = {}) {
+        const pp = (pubProfile && pubProfile.publicProfile) || {};
+        const name = (pubProfile && pubProfile.profile && pubProfile.profile.displayName) || '';
+        const links = Array.isArray(pp.links) ? pp.links.map(l => [String((l && l.kind) || ''), String((l && l.url) || '')]) : [];
+        const v = avatar ? (typeof avatar === 'string' ? avatar : (avatar.v || '')) : '';
+        const body = JSON.stringify({ v: 1, name: String(name), bio: String(pp.bio || ''), links, avatar: String(v || ''), color: String(themeColor || '') });
+        return 'pk1-' + PublishOgpImage._cyrb53(body).toString(36);
+    }
+
+    // 切り替え bookshelf.flag.pubPageKey (イシュー#900・既定は入)。'0' で指紋を使わず今の時刻の判定だけ (page.json も書かない)。読む所はここだけ。
+    static pageKeyFlagOn() {
+        try { return !(globalThis.localStorage && globalThis.localStorage.getItem('bookshelf.flag.pubPageKey') === '0'); } catch (_) { return true; }
+    }
+
     // 切り替え bookshelf.flag.pubAvatar (既定は入)。pubProfile が切の時は呼び手が帯ごと出さない＝こちらも出ない。
     static avatarFlagOn() {
         try {
