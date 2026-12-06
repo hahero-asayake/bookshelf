@@ -785,10 +785,10 @@ ${PublishArticleGenerator.layoutCss(theme.layout)}${opts.bylineHtml && typeof Pu
 <body>
 <article class="article">
 <h1>${esc(article.title)}</h1>
-${opts.bylineHtml ? `${opts.bylineHtml}\n` : ''}${tagsHtml}
+${opts.bylineHtml ? `<!--pp:byline-->${opts.bylineHtml}<!--/pp:byline-->\n` : ''}${tagsHtml}
 ${adNoticeTop}
 ${body}
-${opts.authorBoxHtml ? `${opts.authorBoxHtml}\n` : ''}</article>
+${opts.authorBoxHtml ? `<!--pp:authorBox-->${opts.authorBoxHtml}<!--/pp:authorBox-->\n` : ''}</article>
 <footer class="pub-footer">
 ${affiliateStanding}
 ${pluginFooter}
@@ -967,6 +967,20 @@ ${ctaHtml}
 
     // ===== ビルド =====
 
+    // 書いた人の部品 profile.json の中身 (イシュー#896)。記事の頁 (../ の形) の書き手の行と箱を、build と同じ関数で作る。
+    // 公開プロフィールが無い (切り替え pubProfile が切) 時は null＝部品を送らない (ハブは記事の頁を素通しで配る)。
+    profilePart({ publisher, publicProfile, avatarV = '', count = 0, hubTopUrl = '', byline = true, authorBox = true } = {}) {
+        const PPa = (typeof PublicProfile !== 'undefined') ? PublicProfile : null;
+        if (!PPa || !publicProfile) return null;
+        const esc = PublishArticleGenerator.esc;
+        const name = String(publisher || 'マイ本棚');
+        const bylineHtml = byline ? PPa.bylineHtml(name, avatarV, esc) : '';
+        const authorBoxHtml = (bylineHtml && authorBox && typeof PPa.authorBoxHtml === 'function')
+            ? PPa.authorBoxHtml({ name, avatarV, bio: PPa.normalize(publicProfile).bio, hubTopUrl, hubTopText: PublishArticleGenerator.CTA_TO_HUB_TOP_TEXT, count: String(count), esc })
+            : '';
+        return { version: 1, name, avatarV: avatarV || '', parts: { byline: bylineHtml, authorBox: authorBoxHtml } };
+    }
+
     async build(articles, opts = {}) {
         // イシュー#268: エディタの閲覧/編集キャンバス用。各ブロックの <section> に元の並び順 (data-art-idx) を付ける。
         // 属性を足すだけ＝レイアウトは変わらない。公開経路 (markBlocks 無し) の出力は従来と同じ。
@@ -1144,17 +1158,28 @@ ${ctaHtml}
             built.push({ id: article.id, slug: article.slug, publicId: article.publicId, ogHash: ogRender ? ogRender.hash : null, title: article.title, url: `${article.publicId}/`, books: bookCount, updatedAt: article.updatedAt || 0, tags: (article.tags || []).map(t => String(t).trim()).filter(Boolean), description: ogDescription || '', coverUrl: ogImage, publishedAt: article.lastBuiltAt || 0, memoReadFailed, markdownDegraded: this._markdownDegradedInBuild });
         }
 
-        // 記事の頁の「この記事を書いた人」の箱の件数 (イシュー#862): 印をこの回に作れた記事の数に置き換える
+        // 一覧に並べる記事 (イシュー#896): 記事ごとの公開では opts.indexItems (公開した版の控え published.json から組んだ
+        // { publicId, title, updatedAt } の並び) を使う＝今回組まなかった記事も公開した時の題のまま並ぶ。無ければ今回組んだ記事。
+        const indexLinks = Array.isArray(opts.indexItems) ? opts.indexItems : built;
+        // 箱の件数: opts.authorCount (公開中の記事の数) が在ればそれ、無ければこの回に作れた記事の数
+        const authorCount = Number.isInteger(opts.authorCount) && opts.authorCount >= 0 ? opts.authorCount : built.length;
+        // 記事の頁の「この記事を書いた人」の箱の件数 (イシュー#862): 印を件数に置き換える
         if (built.length) {
             for (const f of files) {
-                if (!f.encoding && typeof f.content === 'string' && f.content.includes(AUTHOR_BOX_COUNT_MARK)) f.content = f.content.split(AUTHOR_BOX_COUNT_MARK).join(String(built.length));
+                if (!f.encoding && typeof f.content === 'string' && f.content.includes(AUTHOR_BOX_COUNT_MARK)) f.content = f.content.split(AUTHOR_BOX_COUNT_MARK).join(String(authorCount));
             }
         }
         // 本棚トップ自身の通報 (イシュー#408): 対象URLは siteBaseUrl 自身(末尾スラッシュ付き)。
         const indexReportHubUrl = reportHubUrlFor(siteBaseUrl ? `${siteBaseUrl}/` : '');
-        files.push({ path: 'index.html', content: this._indexHtml(publisher, built, { siteHasAffiliate, siteBaseUrl, reportRef, pluginFooter, ctaHubTopUrl, reportHubUrl: indexReportHubUrl, siteThemeColor: opts.siteThemeColor || '', publicProfile: opts.publicProfile || null, publicAvatarV: avatarV }) });
+        files.push({ path: 'index.html', content: this._indexHtml(publisher, indexLinks, { siteHasAffiliate, siteBaseUrl, reportRef, pluginFooter, ctaHubTopUrl, reportHubUrl: indexReportHubUrl, siteThemeColor: opts.siteThemeColor || '', publicProfile: opts.publicProfile || null, publicAvatarV: avatarV }) });
         // アイコンの実体 (イシュー#814): 渡された時だけサイト直下に1件 (base64・_detectLeak は encoding 付きを見ない)
         if (avatar) files.push({ path: PPa.avatarFile(avatar.v), content: avatar.png, encoding: 'base64' });
+        // 書いた人の部品 (イシュー#896): opts.profilePart の時だけ profile.json を1件。ハブが記事の頁を配る時に印の中へ差し込む
+        // (cf-worker/author-part.js)。部品は記事の頁と同じ関数・同じ条件で作る (書き手の行が出ない設定なら部品も空)。
+        if (opts.profilePart) {
+            const part = this.profilePart({ publisher, publicProfile: opts.publicProfile, avatarV, count: authorCount, hubTopUrl: ctaHubTopUrl, byline: opts.publicByline !== false, authorBox: opts.publicAuthorBox !== false });
+            if (part) files.push({ path: 'profile.json', content: JSON.stringify(part) });
+        }
 
         const leak = this._detectLeak(files, state);
         return { files, articles: built, leak, errors, ownTag, ogSkipped };

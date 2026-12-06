@@ -90,8 +90,7 @@ describe('PublishOgpCache.ensure', () => {
     it.each([
         ['題', (a) => ({ ...a, title: '別の題' }), OPTS],
         ['タグ', (a) => ({ ...a, tags: ['小説'] }), OPTS],
-        ['色', (a) => ({ ...a, theme: { layout: 'card', color: 'night' } }), { ...OPTS, tokens: { night: { bg: '#000000', txt: '#ffffff', sub: '#cccccc', acc: '#ff0000' } } }],
-        ['発行者名', (a) => a, { publisher: '別の人' }]
+        ['色', (a) => ({ ...a, theme: { layout: 'card', color: 'night' } }), { ...OPTS, tokens: { night: { bg: '#000000', txt: '#ffffff', sub: '#cccccc', acc: '#ff0000' } } }]
     ])('%s を変えると作り直す', async (_n, change, opts2) => {
         const a = art();
         await cache.ensure(a, a.theme, OPTS);
@@ -100,6 +99,14 @@ describe('PublishOgpCache.ensure', () => {
         expect(r.made).toBe(true);
         expect(image.render).toHaveBeenCalledTimes(2);
         expect((await cache.get('a1')).hash).toBe(r.hash);
+    });
+
+    it('発行者名を変えても作り直さない (イシュー#896: 名前は絵に描かない)', async () => {
+        const a = art();
+        await cache.ensure(a, a.theme, OPTS);
+        const r = await cache.ensure(a, a.theme, { ...OPTS, publisher: '別の人' });
+        expect(r.made).toBe(false);
+        expect(image.render).toHaveBeenCalledTimes(1);
     });
 
     it('render が失敗しても控えは前のまま (ok:false と理由を返す)', async () => {
@@ -273,7 +280,7 @@ describe('絵の版2 と控え (#784)', () => {
         const a = art({ tags: ['漫画', '小説', 'エッセイ', 'SF', '児童書', '六個目'] });
         const r = await cache.ensure(a, a.theme, OPTS);
         const plan = PublishOgpImage.layout(a, a.theme, OPTS);
-        expect(JSON.parse(plan.inputKey)[0]).toBe(2);
+        expect(JSON.parse(plan.inputKey)[0]).toBe(PublishOgpImage.LAYOUT_VERSION);
         expect(r.hash).toBe(PublishOgpImage.hash(plan));
         expect((await cache.get('a1')).hash).toBe(r.hash);
         // 上限を超えた後ろのタグを変えても控えは使われる (描き直さない)

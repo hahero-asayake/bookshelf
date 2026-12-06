@@ -182,8 +182,8 @@ describe('引数を書き換えない', () => {
 });
 
 describe('layout の入力キーは tagFit を通したタグ (版2・step2)', () => {
-    it('LAYOUT_VERSION は 2・入力キーのタグは先頭から上限の内の5個', () => {
-        expect(P.LAYOUT_VERSION).toBe(2);
+    it('LAYOUT_VERSION は 3 (#896 で名前を外した)・入力キーのタグは先頭から上限の内の5個', () => {
+        expect(P.LAYOUT_VERSION).toBe(3);
         const plan = P.layout({ title: 't', tags: ['a', 'b', 'c', 'd', 'e', 'f'] }, {}, { tokens: {} });
         expect(JSON.parse(plan.inputKey)[2]).toEqual(['a', 'b', 'c', 'd', 'e']);
     });

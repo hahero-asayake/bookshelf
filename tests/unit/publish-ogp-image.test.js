@@ -77,7 +77,8 @@ describe('layout: 2色構成・最小要素・型に依存しない', () => {
         for (const t of texts.filter(t => t.font.startsWith('bold 68px'))) expect(t.x).toBe(96);
         expect(pills[0].x).toBe(96);
         expect(plan.items.some(i => i.kind === 'rect' && i.x === 96 && i.w === 1024 && i.h === 2)).toBe(true);
-        expect(texts.find(t => t.text === 'hahero の本棚').x).toBe(96);
+        // 名前は描かない (イシュー#896 Q2=外す)
+        expect(texts.some(t => String(t.text).includes('hahero'))).toBe(false);
         // 右揃え: サイト名の右端 = 区切り線の右端 = 1120
         expect(texts.find(t => t.align === 'right').x).toBe(96 + 1024);
         // タグ: 同じ y/h (25px で y=379・h=48)・間隔 15・文字は中央 (baseline=middle・y=ピル中心)・枠の左右 21
@@ -86,20 +87,20 @@ describe('layout: 2色構成・最小要素・型に依存しない', () => {
         const tagTexts = texts.filter(t => t.font.startsWith('25px'));
         expect(tagTexts).toHaveLength(3);
         tagTexts.forEach((t, i) => { expect(t.baseline).toBe('middle'); expect(t.y).toBe(pills[i].y + pills[i].h / 2); expect(t.x).toBe(pills[i].x + 21); });
-        // フッター: 大きさの違う 2 つの文字が同じ基線
+        // フッター: サイト名だけ (名前は描かない・イシュー#896)
         const foot = texts.filter(t => t.baseline === 'alphabetic');
-        expect(foot).toHaveLength(2);
-        expect(foot[0].y).toBe(foot[1].y);
+        expect(foot).toHaveLength(1);
+        expect(foot[0].y).toBe(572);
     });
 
-    it('入力ハッシュ: 同じ入力なら同じ・タイトル/タグ/配色/発行者が変われば変わる・measure の差には影響されない', () => {
+    it('入力ハッシュ: 同じ入力なら同じ・タイトル/タグ/配色が変われば変わる・発行者 (#896 で絵から外した) と measure の差には影響されない', () => {
         const h = (a, theme, o) => PublishOgpImage.hash(PublishOgpImage.layout(a, theme, o));
         const base = h(article(), { color: 'aqua-white' }, { publisher: 'hahero' });
         expect(h(article(), { color: 'aqua-white' }, { publisher: 'hahero' })).toBe(base);
         expect(h(article({ title: '別題' }), { color: 'aqua-white' }, { publisher: 'hahero' })).not.toBe(base);
         expect(h(article({ tags: ['x'] }), { color: 'aqua-white' }, { publisher: 'hahero' })).not.toBe(base);
         expect(h(article(), { color: 'rose-white' }, { publisher: 'hahero' })).not.toBe(base);
-        expect(h(article(), { color: 'aqua-white' }, { publisher: 'other' })).not.toBe(base);
+        expect(h(article(), { color: 'aqua-white' }, { publisher: 'other' })).toBe(base);
         expect(h(article(), { color: 'aqua-white' }, { publisher: 'hahero', measure: () => 1 })).toBe(base);
     });
 });

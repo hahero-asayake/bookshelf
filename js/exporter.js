@@ -40,15 +40,10 @@ class BookshelfExporter {
     }
 
     /**
-     * 公開: 公開記事 (PublishArticleStore) から静的ページを生成し、公開 repo へ push する。
-     * @param {object} [opts]
-     * @param {boolean} [opts.dryRun] true なら push せず、書き込む/削除するエントリ一覧を返す
-     * @param {boolean} [opts.pageOnly] true なら自分のページ (index.html とアイコン) だけを出す (イシュー#816・exportPublishPage)
-     * @param {Function} [opts.onProgress] 進み具合 ('load'|'build'|'send') を受ける (pageOnly の時だけ呼ぶ)
-     * @returns {Promise<object>}
+     * 公開の組み立ての前準備 (export と記事ごとの公開・取り消し・反映で共通・イシュー#896 で export から切り出し)。
+     * 返す buildOpts は generator.build へ渡す opts (ogImage は呼び手が足す)。
      */
-    async export({ dryRun = false, pageOnly = false, onProgress = null } = {}) {
-        const progress = (stage) => { if (pageOnly && typeof onProgress === 'function') { try { onProgress(stage); } catch (_) {} } };
+    async _prepare(progress = () => {}) {
         if (!this.app._isSyncReady()) {
             throw new Error('保存先が未接続です');
         }
@@ -72,16 +67,6 @@ class BookshelfExporter {
         // 公開を中止する (握り潰すと、読めなかっただけの記事が削除同期で公開サイトから消える)。
         progress('load');
         const allArticles = await store.load();
-        const articles = allArticles.filter(a => a.published);
-
-        // publicId は公開の入口 (_artPublishArticle) で発番するのが基本経路だが、移行データ等で
-        // published のまま publicId 未発番の記事が残っていた場合の安全網としてビルド前にも発番する
-        // (S6・ADR-076: 既存記事にも publicId が発番されることの担保)。
-        for (const a of articles) {
-            if (a.publicId) continue;
-            try { await store.ensurePublicId(a.id); }
-            catch (e) { console.error('公開ID (publicId) の発番に失敗:', a.id, e); }
-        }
 
         // 公開先の絶対 URL (canonical / og:url 用)。hub=bookshelfBase(新)/publicBase(旧)、GitHub=Pages URL。
         // hub のときは siteId も渡す (generator が /go/<siteId>/ アフィリンクを組むのに使う, ADR-034追補)。
@@ -127,11 +112,43 @@ class BookshelfExporter {
             try { const a = await store.loadAvatar(); publicAvatar = a ? PublicProfile.normalizeAvatar(a) : null; }
             catch (e) { console.warn('アイコンを読めない (アイコンなしで公開を続ける):', e); avatarLoadFailed = true; publicAvatar = null; }
         }
+        const buildOpts = { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}), ...(publicAvatar ? { publicAvatar } : {}), ...(pubProfile && !avatarOn ? { publicByline: false } : {}), ...(pubProfile && avatarOn && typeof PublicProfile.authorBoxFlagOn === 'function' && !PublicProfile.authorBoxFlagOn() ? { publicAuthorBox: false } : {}) };
+        const hubProfile = pubProfile ? (avatarOn ? { ...pubProfile.profile, avatar: publicAvatar ? publicAvatar.v : null } : pubProfile.profile) : null;
+        return { pub, store, generator, allArticles, buildOpts, pubProfile, hubProfile, avatarLoadFailed, siteBaseUrl };
+    }
+
+    // publicId は公開の入口 (_artPublishArticle) で発番するのが基本経路だが、移行データ等で
+    // published のまま publicId 未発番の記事が残っていた場合の安全網としてビルド前にも発番する
+    // (S6・ADR-076: 既存記事にも publicId が発番されることの担保)。
+    async _ensurePublicIds(store, articles) {
+        for (const a of articles) {
+            if (a.publicId) continue;
+            try { await store.ensurePublicId(a.id); }
+            catch (e) { console.error('公開ID (publicId) の発番に失敗:', a.id, e); }
+        }
+    }
+
+    /**
+     * 公開: 公開記事 (PublishArticleStore) から静的ページを生成し、公開 repo へ push する。
+     * @param {object} [opts]
+     * @param {boolean} [opts.dryRun] true なら push せず、書き込む/削除するエントリ一覧を返す
+     * @param {boolean} [opts.pageOnly] true なら自分のページ (index.html とアイコン) だけを出す (イシュー#816・exportPublishPage)
+     * @param {Function} [opts.onProgress] 進み具合 ('load'|'build'|'send') を受ける (pageOnly の時だけ呼ぶ)
+     * @returns {Promise<object>}
+     */
+    async export({ dryRun = false, pageOnly = false, onProgress = null } = {}) {
+        // 記事ごとの公開 (イシュー#896・切り替え bookshelf.flag.pubPerArticle): 自分のページだけの反映は reflectProfile へ
+        if (pageOnly && BookshelfExporter.perArticleFlagOn()) return this.reflectProfile({ dryRun, onProgress });
+        const progress = (stage) => { if (pageOnly && typeof onProgress === 'function') { try { onProgress(stage); } catch (_) {} } };
+        const prep = await this._prepare(progress);
+        const { pub, store, generator, avatarLoadFailed, pubProfile } = prep;
+        const articles = prep.allArticles.filter(a => a.published);
+        await this._ensurePublicIds(store, articles);
         progress('build');
         // pageOnly (イシュー#816): 出すのは index.html だけ＝og.png は描かない (index.html は og を使わない・generator の top)
-        const result = await generator.build(articles, { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, ogImage: !pageOnly, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}), ...(publicAvatar ? { publicAvatar } : {}), ...(pubProfile && !avatarOn ? { publicByline: false } : {}), ...(pubProfile && avatarOn && typeof PublicProfile.authorBoxFlagOn === 'function' && !PublicProfile.authorBoxFlagOn() ? { publicAuthorBox: false } : {}) });
+        const result = await generator.build(articles, { ...prep.buildOpts, ogImage: !pageOnly });
         result._publishedCount = articles.length;
-        if (pubProfile) result.hubProfile = avatarOn ? { ...pubProfile.profile, avatar: publicAvatar ? publicAvatar.v : null } : pubProfile.profile;
+        if (pubProfile) result.hubProfile = prep.hubProfile;
         if (articles.length > 0 && result.articles.length === 0) {
             // result.errors には具体的な理由 (公開ID未発番・長文メモ読み込み失敗等) が入っている
             // ため、あれば優先して見せる (イシュー#134: 汎用文言だと原因不明のまま再試行させてしまう)。
@@ -246,6 +263,7 @@ class BookshelfExporter {
             try { await store.update(a.id, { lastBuiltAt: now, ogHash: a.ogHash || null }); } catch (e) { console.error('記事のlastBuiltAt更新に失敗 (公開自体は成功):', a.id, e); lastBuiltAtFailed = true; }
         }
 
+        await this._recordPublishedAll(result.articles, now);
         return {
             articles: result.articles,
             published: result.articles.length,
@@ -256,6 +274,262 @@ class BookshelfExporter {
             lastBuiltAtFailed,
             ...(avatarLoadFailed ? { avatarLoadFailed: true } : {})
         };
+    }
+
+    // ===== 記事ごとの公開 (イシュー#896) =====
+    // 記事は1本ずつ独立して公開する: 記事 A の公開で、公開中の記事 B のページは送らない (B は前に公開した内容のまま)。
+    // 一覧 (index.html) は公開した版の控え private/publish/published.json から組む＝B は公開した時の題で並ぶ。
+    // 書いた人の部分は profile.json (部品) で送り、ハブが記事のページを配る時に差し込む (cf-worker/author-part.js)。
+    // GitHub へ出す道は差し込めないので、記事のページは公開した時の値のまま (反映は一覧だけ)。
+
+    /** 切り替え bookshelf.flag.pubPerArticle (イシュー#896・既定は入)。'0' で今の全記事の出し直し */
+    static perArticleFlagOn() {
+        try { return window.localStorage.getItem('bookshelf.flag.pubPerArticle') !== '0'; } catch (_) { return true; }
+    }
+
+    /** 一覧 (generator._indexHtml の出力) から { publicId: 題 } を読む。形が合わなければ null */
+    static parseIndexTitles(html) {
+        if (typeof html !== 'string' || !html.includes('index-list')) return null;
+        const out = {};
+        if (typeof DOMParser !== 'undefined') {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const list = doc.querySelector('ul.index-list');
+            if (!list) return null;
+            for (const a of list.querySelectorAll('li > a')) {
+                const m = /^\.\/([^/]+)\/$/.exec(a.getAttribute('href') || '');
+                if (m) out[m[1]] = a.textContent || '';
+            }
+            return out;
+        }
+        const ul = /<ul class="index-list">([\s\S]*?)<\/ul>/.exec(html);
+        if (!ul) return null;
+        const unesc = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+        for (const m of ul[1].matchAll(/<li><a href="\.\/([^"/]+)\/">([\s\S]*?)<\/a><\/li>/g)) out[unesc(m[1])] = unesc(m[2]);
+        return out;
+    }
+
+    /**
+     * 公開した版の控えを読む。無ければ今公開中の一覧から作る (初めての時・書くのは公開先へ出せた後)。
+     * 読めない (例外) 時は止める＝控えを空と取り違えて一覧から記事を落とさない。
+     * @returns {Promise<{data, seeded:boolean, seedSource?:'index'|'store', seedStale?:number}>}
+     */
+    async _loadOrSeedPublished(prep, ctx) {
+        const { store, allArticles } = prep;
+        let data;
+        try { data = await store.loadPublished(); }
+        catch (e) { throw new Error(`公開した記事の控えを読めませんでした。時間をおいて、もう一度試してください。（${(e && e.message) || e}）`); }
+        if (data) return { data, seeded: false };
+        let titles = null;
+        try {
+            const html = await ctx.readIndex();
+            titles = html ? BookshelfExporter.parseIndexTitles(html) : null;
+        } catch (e) { console.warn('[publish] 公開中の一覧を読めない (控えは今の保存内容から作る):', e); titles = null; }
+        const items = {};
+        let stale = 0;
+        for (const a of allArticles) {
+            if (!a.published || !a.publicId) continue;
+            if (titles) {
+                if (!Object.prototype.hasOwnProperty.call(titles, a.publicId)) continue;   // 一覧に無い＝公開先に出ていない
+                items[a.id] = { publicId: a.publicId, title: titles[a.publicId], builtAt: a.lastBuiltAt || 0, publishedAt: a.lastBuiltAt || 0 };
+            } else {
+                if (!a.lastBuiltAt) continue;   // 一度も出していない
+                if ((a.updatedAt || 0) > a.lastBuiltAt) stale++;
+                items[a.id] = { publicId: a.publicId, title: a.title || '', builtAt: a.lastBuiltAt, publishedAt: a.lastBuiltAt };
+            }
+        }
+        if (!titles) console.warn(`[publish] 公開した記事の控えを今の保存内容から作った (未反映の変更があった記事 ${stale}件は今の題で一覧に並ぶ)`);
+        return { data: { v: 1, items }, seeded: true, seedSource: titles ? 'index' : 'store', seedStale: titles ? 0 : stale };
+    }
+
+    /** 一覧に並べる物: store の記事の順で、控えに在る記事だけ ({ publicId, title, updatedAt }) */
+    static indexItemsFrom(allArticles, items) {
+        const out = [];
+        for (const a of allArticles) {
+            const it = items[a.id];
+            if (it) out.push({ publicId: it.publicId, title: it.title, updatedAt: it.builtAt || 0 });
+        }
+        return out;
+    }
+
+    /** 公開先ごとの送り口 (hub / github)。readIndex・send({ files, deletes, index, profile, message }) */
+    async _perArticleTarget(prep) {
+        const { pub } = prep;
+        if (pub.target === 'hub') {
+            const hub = SyncConfigManager.load().hub || {};
+            if (!hub.key || !hub.apiBase) throw new Error('共有（ハブ）に公開するには、設定の「同期」で Asayake ハブにログインしてください。');
+            const siteUrl = hub.bookshelfBase || hub.publicBase || '';
+            const adapter = new HubStorageAdapter({ apiBase: hub.apiBase, getKey: () => (SyncConfigManager.load().hub || {}).key || '' });
+            return {
+                target: 'hub', siteUrl,
+                readIndex: () => adapter.readPublishFile('index.html'),
+                send: async ({ files, deletes, index, profile, ownTag }) => {
+                    // deleteMissing=false: 送らない記事のページは公開先に残す。消すのは deletes で名指しした記事だけ
+                    const resp = await adapter.publishSite(files, false, ownTag || '', index, profile || null, { deletes });
+                    if (typeof HubAuth !== 'undefined') { try { await HubAuth.refreshUsage(); } catch (_) {} }
+                    return (resp && resp.siteUrl) || siteUrl;
+                }
+            };
+        }
+        if (!pub.token) throw new Error('公開には GitHub 接続が必要です。設定の「同期 / 公開」で GitHub に接続してください。');
+        if (!pub.owner) throw new Error('公開先のアカウントが特定できません。GitHub に接続し直してください。');
+        if (!pub.repo) throw new Error('公開先リポジトリが未設定です。設定の「同期 / 公開」で、公開用の GitHub リポジトリ（必ず public リポジトリ）を選んでください。');
+        if (typeof this.app._ensureFreshGitHubToken === 'function') {
+            try { await this.app._ensureFreshGitHubToken({ forPublish: true }); } catch (_) {}
+            pub.token = (SyncConfigManager.load().github || {}).token || pub.token;
+        }
+        const siteUrl = this._pagesSiteUrl(pub.owner, pub.repo);
+        const publishAdapter = new GitHubAdapter({ owner: pub.owner, repo: pub.repo, branch: pub.branch, basePath: '', token: pub.token });
+        return {
+            target: `${pub.owner}/${pub.repo}@${pub.branch}`, siteUrl,
+            readIndex: () => publishAdapter.readText('index.html'),
+            send: async ({ files, deletes, deletePaths, message }) => {
+                // GitHub は差し込めない＝profile.json は置かない (記事のページは公開した時の値のまま)。1 commit
+                publishAdapter.beginBatch();
+                for (const f of files) {
+                    if (f.path === 'profile.json') continue;
+                    publishAdapter.addBatchEntry(f.path, f.content, f.encoding);
+                }
+                for (const p of (deletePaths || [])) publishAdapter.addBatchDelete(p);
+                try {
+                    const commitPublish = () => publishAdapter.commitBatch(message);
+                    await (this.app.storage ? this.app.storage.serialWrite(commitPublish) : commitPublish());
+                } catch (err) {
+                    if (window.StorageAdapter ? StorageAdapter.isRemoteConflict(err) : (err && err.name === 'GitHubConflictError')) {
+                        throw new Error('公開中に公開 repo が更新されました。リロードしてやり直してください。');
+                    }
+                    if (err && /get ref|404/i.test(String(err.message || ''))) {
+                        throw new Error('公開先リポジトリが空（初期コミットなし）です。GitHub で「Add a README file」にチェックして初期化してから、もう一度公開してください。');
+                    }
+                    throw err;
+                }
+                return siteUrl;
+            },
+            // 取り消す記事の下のファイル (GitHub は名指しで消す)
+            listUnder: async (publicId) => {
+                try { return await this._listAllFiles(publishAdapter, publicId); } catch (_) { return [`${publicId}/index.html`, `${publicId}/og.png`]; }
+            }
+        };
+    }
+
+    // 全記事の出し直し (切り替え pubPerArticle='0' の道) の後も控えを今回の集合に揃える (切り替えを戻した時に一覧が食い違わない)
+    async _recordPublishedAll(builtArticles, now) {
+        const store = this.app.publishArticleStore;
+        if (!store || typeof store.savePublished !== 'function') return;
+        let prev = null;
+        try { prev = await store.loadPublished(); } catch (_) { prev = null; }
+        const items = {};
+        for (const a of builtArticles) {
+            const p = prev && prev.items[a.id];
+            items[a.id] = { publicId: a.publicId, title: a.title || '', builtAt: now, publishedAt: (p && p.publishedAt) || a.publishedAt || now };
+        }
+        await this._savePublishedQuiet(store, { v: 1, items });
+    }
+
+    async _savePublishedQuiet(store, data) {
+        try { await store.savePublished(data); return true; }
+        catch (e) { console.warn('[publish] 公開した記事の控えを書けない (公開自体は成功):', e); return false; }
+    }
+
+    /**
+     * 記事の公開 (イシュー#896)。ids の記事だけを組んで送る。他の公開中の記事のページは送らない。
+     * 送る物: 対象の記事の <publicId>/index.html・og.png、一覧 index.html、profile.json (部品)、アイコン。
+     * @param {string[]} ids 記事 id
+     */
+    async publishArticles(ids, { dryRun = false } = {}) {
+        const want = new Set((ids || []).map(String));
+        const prep = await this._prepare();
+        const { store, generator } = prep;
+        const targets = prep.allArticles.filter(a => want.has(String(a.id)) && a.published);
+        if (!targets.length) throw new Error('公開する記事がありません。');
+        await this._ensurePublicIds(store, targets);
+        const to = await this._perArticleTarget(prep);
+        const seed = await this._loadOrSeedPublished(prep, to);
+        const now = Date.now();
+        const items = { ...seed.data.items };
+        for (const a of targets) {
+            const prev = items[a.id];
+            items[a.id] = { publicId: a.publicId, title: a.title || '', builtAt: now, publishedAt: (prev && prev.publishedAt) || a.lastBuiltAt || now };
+        }
+        const indexItems = BookshelfExporter.indexItemsFrom(prep.allArticles, items);
+        const result = await generator.build(targets, { ...prep.buildOpts, ogImage: true, indexItems, authorCount: indexItems.length, profilePart: !!prep.pubProfile });
+        if (result.articles.length < targets.length) {
+            const detail = result.errors.length > 0 ? result.errors.join(' / ') : '各記事のブロック内容を確認してください。';
+            throw new Error(`公開できない記事があります。${detail}`);
+        }
+        if (result.leak.length > 0) throw new Error(`公開記事に個人情報が混入している可能性があります: ${result.leak.join(', ')}`);
+        const index = result.articles.map(a => ({
+            publicId: a.publicId, title: a.title, description: a.description || '', tags: a.tags || [],
+            coverUrl: a.coverUrl || '', publishedAt: (items[a.id] && items[a.id].publishedAt) || now, modifiedAt: a.updatedAt || now
+        }));
+        if (dryRun) return { dryRun: true, target: to.target, articles: result.articles, writeEntries: result.files.map(f => f.path), deleteEntries: [], leak: result.leak, siteUrl: to.siteUrl, errors: result.errors, seed };
+        const url = await to.send({ files: result.files, deletes: [], index, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): publish ${result.articles.length} article(s)` });
+        if (prep.hubProfile) BookshelfExporter._markPagePublished();
+        let lastBuiltAtFailed = false;
+        for (const a of result.articles) {
+            try { await store.update(a.id, { lastBuiltAt: now, ogHash: a.ogHash || null }); } catch (e) { console.error('記事のlastBuiltAt更新に失敗 (公開自体は成功):', a.id, e); lastBuiltAtFailed = true; }
+        }
+        const publishedSaved = await this._savePublishedQuiet(store, { v: 1, items });
+        return {
+            articles: result.articles, published: result.articles.length, deletes: 0, siteUrl: url, publicUrl: url, errors: result.errors,
+            lastBuiltAtFailed, publishedSaved, files: result.files.map(f => f.path),
+            ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {}),
+            ...(prep.avatarLoadFailed ? { avatarLoadFailed: true } : {})
+        };
+    }
+
+    /**
+     * 記事の公開の取り消し (イシュー#896)。ids の記事を公開先から消し、一覧と profile.json (件数) を出し直す。
+     * 呼び手は先に記事の published を false にしておく (store の印は変えない)。
+     */
+    async unpublishArticles(ids, { dryRun = false } = {}) {
+        const want = new Set((ids || []).map(String));
+        const prep = await this._prepare();
+        const { store, generator } = prep;
+        const to = await this._perArticleTarget(prep);
+        const seed = await this._loadOrSeedPublished(prep, to);
+        const items = { ...seed.data.items };
+        const removed = [];
+        for (const id of want) {
+            const it = items[id];
+            const a = prep.allArticles.find(x => String(x.id) === id);
+            const pid = (it && it.publicId) || (a && a.publicId) || '';
+            if (pid) removed.push(pid);
+            delete items[id];
+        }
+        const indexItems = BookshelfExporter.indexItemsFrom(prep.allArticles, items);
+        const result = await generator.build([], { ...prep.buildOpts, ogImage: false, indexItems, authorCount: indexItems.length, profilePart: !!prep.pubProfile });
+        const files = result.files.filter(f => !/^[^/]+\//.test(f.path));   // 一覧・profile.json・アイコンだけ
+        let deletePaths = [];
+        if (to.listUnder) for (const pid of removed) deletePaths.push(...await to.listUnder(pid));
+        deletePaths = deletePaths.filter(p => p !== 'README.md');
+        if (dryRun) return { dryRun: true, target: to.target, writeEntries: files.map(f => f.path), deleteEntries: to.listUnder ? deletePaths : removed, siteUrl: to.siteUrl, seed };
+        const url = await to.send({ files, deletes: removed, deletePaths, index: null, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): unpublish ${removed.length} article(s)` });
+        const publishedSaved = await this._savePublishedQuiet(store, { v: 1, items });
+        return { unpublished: removed.length, removed, siteUrl: url, publicUrl: url, publishedSaved, files: files.map(f => f.path), ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {}) };
+    }
+
+    /**
+     * 自分のページへの反映 (イシュー#896・今の _exportPageOnly の置き換え)。一覧＋profile.json＋アイコンだけを送る。
+     * 記事のページは送らない (ハブは配る時に新しい部品を差し込む。GitHub は一覧だけ新しくなる)。
+     */
+    async reflectProfile({ dryRun = false, onProgress = null } = {}) {
+        const progress = (stage) => { if (typeof onProgress === 'function') { try { onProgress(stage); } catch (_) {} } };
+        const prep = await this._prepare(progress);
+        const { store, generator } = prep;
+        const to = await this._perArticleTarget(prep);
+        const seed = await this._loadOrSeedPublished(prep, to);
+        const indexItems = BookshelfExporter.indexItemsFrom(prep.allArticles, seed.data.items);
+        progress('build');
+        const result = await generator.build([], { ...prep.buildOpts, ogImage: false, indexItems, authorCount: indexItems.length, profilePart: !!prep.pubProfile });
+        const files = result.files.filter(f => !/^[^/]+\//.test(f.path));
+        if (!files.some(f => f.path === 'index.html')) throw new Error('自分のページを作れませんでした。');
+        progress('send');
+        if (dryRun) return { dryRun: true, pageOnly: true, target: to.target, writeEntries: files.map(f => f.path), deleteEntries: [], siteUrl: to.siteUrl };
+        const url = await to.send({ files, deletes: [], index: null, profile: prep.hubProfile, ownTag: result.ownTag, message: 'chore(bookshelf): publish my page' });
+        BookshelfExporter._markPagePublished();
+        // 初めて作った控えは、出せた後に書く (次から一覧を読みに行かない)
+        const publishedSaved = seed.seeded ? await this._savePublishedQuiet(store, seed.data) : true;
+        return { pageOnly: true, files: files.map(f => f.path), siteUrl: url, publicUrl: url, publishedSaved, ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {}), ...(prep.avatarLoadFailed ? { avatarLoadFailed: true } : {}) };
     }
 
     /** 切り替え bookshelf.flag.pubPageReflect (イシュー#816・既定は入)。'0' で今の形＝頁だけの反映も未反映の1本化も出さない */
@@ -390,6 +664,7 @@ class BookshelfExporter {
             // 付記に使う (イシュー#150: 付随的な記録失敗を「公開失敗」のエラー表示にしない)。
             try { await this.app.publishArticleStore.update(a.id, { lastBuiltAt: now, ogHash: a.ogHash || null }); } catch (e) { console.error('記事のlastBuiltAt更新に失敗 (公開自体は成功):', a.id, e); lastBuiltAtFailed = true; }
         }
+        await this._recordPublishedAll(result.articles, now);
         const url = (resp && resp.siteUrl) || siteUrl;
         return {
             articles: result.articles,

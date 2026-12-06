@@ -19,7 +19,7 @@ class PublishOgpImage {
     // store (create・update・2台の合わせ) では弾かない＝上限を超えた今までの記事のタグを消さない。
     static get TAG_LIMITS() { return Object.freeze({ count: 5, each: 10, total: 30 }); }
     static get MAX_TAGS() { return PublishOgpImage.TAG_LIMITS.count; }
-    static get LAYOUT_VERSION() { return 2; }        // layout を変えたら上げる (入力ハッシュが変わり再生成される)
+    static get LAYOUT_VERSION() { return 3; }        // layout を変えたら上げる (入力ハッシュが変わり再生成される)
     // 端末ごとに入っている日本語フォントが違う。存在するものが先に当たり、無ければ sans-serif (ブラウザの字形フォールバック)。
     static get FONT_STACK() {
         return '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif';
@@ -31,7 +31,7 @@ class PublishOgpImage {
         const stack = PublishOgpImage.FONT_STACK;
         const colors = PublishOgpImage._colors(theme, opts.tokens);
         const measure = typeof opts.measure === 'function' ? opts.measure : PublishOgpImage._estimateWidth;
-        const publisher = String(opts.publisher || 'マイ本棚');
+        // opts.publisher は受けるが絵には使わない (イシュー#896)
         const siteName = String(opts.siteName || 'AsayakeBookshelf');
         const title = PublishOgpImage._oneLine(article && article.title) || '（無題）';
         const rawTags = ((article && article.tags) || []).map(t => PublishOgpImage._oneLine(t)).filter(Boolean);
@@ -77,14 +77,14 @@ class PublishOgpImage {
             });
         }
 
-        // フッター: 区切り線 (acc) + 発行者名 / サイト名 (sub)
+        // フッター: 区切り線 (acc) + サイト名 (sub)
         items.push({ kind: 'rect', x: padL, y: 500, w: textW, h: 2, fill: colors.acc });
         // 大きさの違う 2 つの文字は同じ基線 (alphabetic) に揃える。左は左端 96・右は右端 1120 (=W-padR) に揃う
-        items.push({ kind: 'text', text: `${publisher} の本棚`, x: padL, y: 572, font: `bold 30px ${stack}`, fill: colors.sub, baseline: 'alphabetic' });
+        // 名前は描かない (イシュー#896 Q2=外す: 名前は記事と別の部品＝反映で変わるため、絵に焼き込まない)
         items.push({ kind: 'text', text: siteName, x: padL + textW, y: 572, font: `26px ${stack}`, fill: colors.sub, align: 'right', baseline: 'alphabetic' });
 
         // 入力キー = 見た目を決める入力だけ (measure の結果は含めない＝端末が変わっても同じキー)
-        const inputKey = JSON.stringify([PublishOgpImage.LAYOUT_VERSION, title, fitTags, publisher, siteName, colors.bg, colors.txt, colors.sub, colors.acc]);
+        const inputKey = JSON.stringify([PublishOgpImage.LAYOUT_VERSION, title, fitTags, siteName, colors.bg, colors.txt, colors.sub, colors.acc]);
         return { version: PublishOgpImage.LAYOUT_VERSION, width: W, height: H, colors, items, title: titleLines, tags, tagPx, tagsDropped: fitTags.length - tags.length, inputKey };
     }
 

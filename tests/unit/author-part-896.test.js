@@ -42,6 +42,8 @@ async function page({ name, bio = '', v = null, title = '記事', blocks = [], a
     return r.files.find(f => f.path === 'AbCdEfGhIj/index.html').content;
 }
 const pick = (html, re) => (html.match(re) || [''])[0];
+// 印の無い形 (#896 より前の生成器が出したページ) を作る: 今の生成器の出力から印 <!--pp:名--> を外す
+const unmark = (html) => html.replace(/<!--\/?pp:(byline|authorBox)-->/g, '');
 // 名前 B で作ったページから部品を取る (端末が js/public-profile.js で作る物と同じ)
 function partsOf(html, name, extra = {}) {
     return {
@@ -54,7 +56,7 @@ function partsOf(html, name, extra = {}) {
     };
 }
 
-describe('applyAuthorPart: 印の無い今のページ (#862 以後の生成器の出力) に差し込む', () => {
+describe('applyAuthorPart: #862 以後の生成器の出力 (印の在る今の形と印の無い前の形) に差し込む', () => {
     it('名前・アイコン・自己紹介を変えた部品を差し込むと、新しい名前で作り直したページと同じ字になる', async () => {
         const before = await page({ name: 'アリス', bio: '本が好き', v: V1 });
         const after = await page({ name: 'ボブ', bio: 'SFを読む', v: V2 });
@@ -66,6 +68,18 @@ describe('applyAuthorPart: 印の無い今のページ (#862 以後の生成器�
         expect(out).toContain('"author":{"@type":"Person","name":"ボブ"}');
         expect(out).toContain(`../avatar-${V2}.png`);
         expect(out).not.toContain('アリス');
+    });
+
+    it('印の無い形 (#896 より前の生成器の出力) でも、作り直したページと同じ字になる', async () => {
+        const before = unmark(await page({ name: 'アリス', bio: '本が好き', v: V1 }));
+        const after = await page({ name: 'ボブ', bio: 'SFを読む', v: V2 });
+        expect(before).not.toContain('<!--pp:');
+        const out = applyAuthorPart(before, partsOf(after, 'ボブ'));
+        expect(out).toBe(unmark(after));
+        const t = 'A&B <C> "D"';
+        const b2 = unmark(await page({ name: 'x&y<z>', title: t }));
+        const a2 = await page({ name: '"q" & \'r\'', title: t });
+        expect(applyAuthorPart(b2, partsOf(a2, '"q" & \'r\''))).toBe(unmark(a2));
     });
 
     it('題と名前にエスケープの要る字 (& < > " \') があっても、作り直したページと同じ字', async () => {
@@ -111,13 +125,13 @@ describe('applyAuthorPart: 隠された・無い・合わない時', () => {
     });
 
     it('#862 より前の箱の無いページには足さない (素通し)', async () => {
-        const old = await page({ name: 'アリス', authorBox: false });
+        const old = unmark(await page({ name: 'アリス', authorBox: false }));
         expect(old).not.toContain('pp-author');
         expect(applyAuthorPart(old, partsOf(await page({ name: 'ボブ' }), 'ボブ'))).toBe(old);
     });
 
     it('手で変えたページ (箱が2つ・og:site_name が無い・記事のページでない) は素通し', async () => {
-        const before = await page({ name: 'アリス' });
+        const before = unmark(await page({ name: 'アリス' }));
         const parts = partsOf(await page({ name: 'ボブ' }), 'ボブ');
         const box = pick(before, /<aside class="pp-author"[\s\S]*?<\/aside>/);
         const twoBoxes = before.replace(box, box + '\n' + box);

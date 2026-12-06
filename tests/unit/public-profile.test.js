@@ -250,7 +250,8 @@ describe('生成器のアイコンと書き手の行 (build() の出力)', () =>
         expect(off.files.map(f => f.path)).toEqual(none.files.map(f => f.path));
         // 書き手の行と CSS を除けば、プロフィールなしの記事の頁と同じ (他の位置を動かしていない)
         // 末尾の「この記事を書いた人」の箱 (#862) と CSS も除く
-        const strip = (h) => h.replace(/<p class="pp-byline">[\s\S]*?<\/p>\n/, '').replace(/\n\.pp-byline\{[\s\S]*?\.pp-c5\{background:#2a6f8f\}/, '')
+        // 書いた人の部分を囲む印 <!--pp:名--> (イシュー#896) ごと除く
+        const strip = (h) => h.replace(/<!--\/?pp:(byline|authorBox)-->/g, '').replace(/<p class="pp-byline">[\s\S]*?<\/p>\n/, '').replace(/\n\.pp-byline\{[\s\S]*?\.pp-c5\{background:#2a6f8f\}/, '')
             .replace(/<aside class="pp-author"[\s\S]*?<\/aside>\n/, '').replace(/\n\.pp-author\{[\s\S]*?border-top:1px solid var\(--line\)\}/, '');
         expect(strip(articleHtml(off))).toBe(articleHtml(none));
         const withAv = await buildWith({ publicProfile: { bio: 'x' }, publicAvatar: AV });
@@ -326,7 +327,9 @@ describe('記事の頁の「この記事を書いた人」の箱 (build() の出
 <a class="pp-author-row" href="../">アリス の本棚（記事 1件）を見る ›</a>
 <a class="pp-author-row" href="https://bookshelf.asayake.org/top">ハブで他のユーザーの記事も見る ›</a>
 </aside>`);
-        expect(html.indexOf(box) + box.length + 1).toBe(html.indexOf('</article>'));
+        // 箱は印 <!--pp:authorBox--> で囲む (イシュー#896)
+        expect(html).toContain(`<!--pp:authorBox-->${box}<!--/pp:authorBox-->`);
+        expect(html.indexOf(box) + box.length + '<!--/pp:authorBox-->'.length + 1).toBe(html.indexOf('</article>'));
         expect(html).toContain('.pp-author{');
         expect(html).not.toContain('<!--pp-author-count-->');
     });
@@ -365,7 +368,7 @@ describe('記事の頁の「この記事を書いた人」の箱 (build() の出
         const off = articleHtml(await buildWith({ publicProfile: { bio: 'x' }, publicAvatar: AV, publicAuthorBox: false }));
         expect(off).not.toContain('pp-author');
         const on = articleHtml(await buildWith({ publicProfile: { bio: 'x' }, publicAvatar: AV }));
-        const stripBox = (h) => h.replace(/<aside class="pp-author"[\s\S]*?<\/aside>\n/, '').replace(/\n\.pp-author\{[\s\S]*?border-top:1px solid var\(--line\)\}/, '');
+        const stripBox = (h) => h.replace(/<!--pp:authorBox--><aside class="pp-author"[\s\S]*?<\/aside><!--\/pp:authorBox-->\n/, '').replace(/\n\.pp-author\{[\s\S]*?border-top:1px solid var\(--line\)\}/, '');
         expect(stripBox(on)).toBe(off);
         // 書き手の行が切 (publicByline:false) なら箱も出ない
         expect(articleHtml(await buildWith({ publicProfile: { bio: 'x' }, publicByline: false }))).not.toContain('pp-author');

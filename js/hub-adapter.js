@@ -460,7 +460,8 @@ class HubStorageAdapter extends StorageAdapter {
     // @returns {Promise<{ok, siteId, siteUrl, published, indexed}>}
     // profile: 公開プロフィール (イシュー#808) { displayName, avatar? }。null なら送らない (サーバは行を触らない)。
     //   avatar (イシュー#814): 16進小文字8桁 = 同じ公開で置く avatar-<v>.png の版・null = アイコンなし。
-    async publishSite(files, deleteMissing = true, affiliateTag = '', index = null, profile = null) {
+    // opts.deletes (イシュー#896): 記事ごとの取り消し＝消す記事の publicId の並び (deleteMissing:false の時に使う)
+    async publishSite(files, deleteMissing = true, affiliateTag = '', index = null, profile = null, opts = {}) {
         const payload = {
             // encoding='base64' (og.png 等のバイナリ) は Worker がデコードして R2 に置く。未指定は従来どおり文字列。
             files: (files || []).map(f => f.encoding
@@ -470,6 +471,7 @@ class HubStorageAdapter extends StorageAdapter {
         };
         if (affiliateTag) payload.affiliateTag = String(affiliateTag);
         if (Array.isArray(index)) payload.index = index;
+        if (opts && Array.isArray(opts.deletes) && opts.deletes.length) payload.deletes = opts.deletes.map(String);
         if (profile && typeof profile === 'object') {
             payload.profile = { displayName: String(profile.displayName || '') };
             // アイコンの版 (イシュー#814): profile が avatar を持つ時だけ送る (16進小文字8桁か null)。
@@ -488,6 +490,17 @@ class HubStorageAdapter extends StorageAdapter {
         if (res.status >= 500) throw new Error('ハブ側で一時的なエラーが発生しました。時間をおいて再試行してください。');
         if (!res.ok) throw this._err(res, 'POST publish');
         return res.json;
+    }
+
+    /**
+     * 公開したファイルを1件読む (イシュー#896・GET /publish/file?path=)。自分のサイトの文字のファイルだけ。
+     * 無い→null／読めない→例外。公開した版の控え (published.json) を初めて作る時に一覧 (index.html) を読むのに使う。
+     */
+    async readPublishFile(path) {
+        const res = await this._fetch('GET', `${this.apiBase}/publish/file?path=${encodeURIComponent(this._normalize(path))}`);
+        if (res.status === 404) return null;
+        if (!res.ok) throw this._err(res, `GET publish/file ${path}`);
+        return typeof res.body === 'string' ? res.body : '';
     }
 
     // ===== 内部 =====

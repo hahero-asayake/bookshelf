@@ -67,13 +67,16 @@ beforeEach(() => {
     hub.calls = [];
     localStorage.removeItem('bookshelf.pubProfile.lastPublishedAt');
     localStorage.removeItem('bookshelf.flag.pubPageReflect');
+    // このファイルは切り替え bookshelf.flag.pubPerArticle='0' (今の全記事の出し直しの道・#816 の反映) を固定する。
+    // 入 (既定) の反映 reflectProfile は tests/unit/exporter-per-article-896.test.js
+    localStorage.setItem('bookshelf.flag.pubPerArticle', '0');
     globalThis.PublicProfile = {
         avatarFlagOn: () => true,
         normalizeAvatar: (a) => (a && a.v === V ? { v: a.v, png: a.png } : null)
     };
     mockConfig = { publish: { target: 'hub' }, hub: { key: 'hk_x', apiBase: 'https://hub.example', bookshelfBase: 'https://bookshelf.example/alice/' } };
 });
-afterEach(() => { delete globalThis.PublicProfile; });
+afterEach(() => { delete globalThis.PublicProfile; localStorage.removeItem('bookshelf.flag.pubPerArticle'); });
 
 describe('ハブ: 自分のページだけの反映', () => {
     it('アイコンが無い時、送る files は index.html だけ・deleteMissing=false・index なし・profile あり・lastBuiltAt を触らない', async () => {

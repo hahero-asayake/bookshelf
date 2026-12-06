@@ -47,6 +47,7 @@ const PUBLISH_PAGES_LEGACY_PATH = 'private/publish/pages.json';
 // (記事ごとのtheme=articles.json、サイト単位の設定=site.json、で責務を分ける)。
 const PUBLISH_SITE_PATH = 'private/publish/site.json';
 const PUBLISH_AVATAR_PATH = 'private/publish/avatar.json';   // プロフィールのアイコン (イシュー#814)
+const PUBLISH_PUBLISHED_PATH = 'private/publish/published.json';   // 公開した版の控え (イシュー#896)
 // イシュー#251: #249で確定した3テンプレ(本A×棚A・本C×棚C・本C×棚D)に総入れ替え。旧 wall/count/card は
 // 廃止するが、未公開アプリのため移行コードは書かない(ADR-006)。旧データに旧値が残っていても
 // normalizeTheme() が読み込み時に見た目の近い新値へ読み替える(下記 _LEGACY_LAYOUT_MAP)。
@@ -343,6 +344,37 @@ class PublishArticleStore {
         const data = { v: a.v, size: 256, png: a.png, updatedAt: Date.now() };
         await this.storage.writeJSON(PUBLISH_AVATAR_PATH, data);
         return data;
+    }
+
+    // ===== 公開した版の控え (イシュー#896): private/publish/published.json = { v:1, items: { <記事id>: { publicId, title, builtAt, publishedAt } } } =====
+    // 一覧 (自分のページの index.html) を、今回公開しない記事も「公開した時の題」で組むために持つ。
+    // 読むは avatar.json と同じ「無い→null／読めない→例外」。形の合わない項目は捨てる。
+    async loadPublished() {
+        const data = await this.storage.readJSON(PUBLISH_PUBLISHED_PATH);
+        if (!data || typeof data !== 'object') return null;
+        return PublishArticleStore.normalizePublished(data);
+    }
+
+    // 書くのは公開先へ出せた後だけ (呼び手の約束)。書き込みは storage の行列 (writeJSON→serialWrite) を通る。
+    async savePublished(published) {
+        const data = PublishArticleStore.normalizePublished(published);
+        await this.storage.writeJSON(PUBLISH_PUBLISHED_PATH, data);
+        return data;
+    }
+
+    static normalizePublished(raw) {
+        const items = {};
+        const src = raw && typeof raw === 'object' && raw.items && typeof raw.items === 'object' ? raw.items : {};
+        for (const [id, it] of Object.entries(src)) {
+            if (!it || typeof it !== 'object' || typeof it.publicId !== 'string' || !it.publicId) continue;
+            items[id] = {
+                publicId: it.publicId,
+                title: typeof it.title === 'string' ? it.title : '',
+                builtAt: Number.isFinite(it.builtAt) ? it.builtAt : 0,
+                publishedAt: Number.isFinite(it.publishedAt) ? it.publishedAt : 0
+            };
+        }
+        return { v: 1, items };
     }
 
     // 消す: storage の待ち行列 serialWrite を通して adapter の deleteFile を呼ぶ (イシュー#667・行列の外から直接消さない)。
