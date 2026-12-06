@@ -9132,13 +9132,17 @@ body.select-mode .drag-handle { display: none; }
     border: 2px solid var(--accent); border-radius: 8px;
     background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
-/* 案A:「…」の中の大きさ・＋・×。押せる大きさはマウスの幅で 32px・タッチの幅 (900px 以下) で 44px */
+/* 案A:「…」の中は「後ろに追加」「外す」の2行 (大きさは右下の角)。押せる大きさはマウスの幅で 32px・タッチの幅 (900px 以下) で 44px */
+.dashboard-grid.is-layout-ops .widget-actions { flex-direction: column; align-items: stretch; gap: 4px; }
 .dashboard-grid.is-layout-ops .widget-actions .widget-insert-btn,
-.dashboard-grid.is-layout-ops .widget-actions .widget-remove-btn { width: 32px; height: 32px; }
+.dashboard-grid.is-layout-ops .widget-actions .widget-remove-btn { width: auto; height: 32px; padding: 0 10px; gap: 6px; justify-content: flex-start; display: inline-flex; align-items: center; font-size: 0.85rem; }
+.widget-action-label { white-space: nowrap; }
 .dashboard-grid.is-layout-ops .widget-actions .widget-size-select { height: 32px; min-width: 64px; }
 @media (max-width: 900px) {
     .dashboard-grid.is-layout-ops .widget-actions .widget-insert-btn,
-    .dashboard-grid.is-layout-ops .widget-actions .widget-remove-btn { width: 44px; height: 44px; }
+    .dashboard-grid.is-layout-ops .widget-actions .widget-remove-btn { width: auto; height: 44px; }
+    /* スマホの角：見た目は同じ・押せる範囲は 44px 角 */
+    .widget-resize::after { content: ''; position: absolute; right: -6px; bottom: -6px; width: 44px; height: 44px; }
     /* 小のカード (390 で約145px) にも入るよう、大きさの選択は1行を使い、＋・× は次の行の右へ */
     .dashboard-grid.is-layout-ops .widget-actions { flex-wrap: wrap; }
     .dashboard-grid.is-layout-ops .widget-actions .widget-size-select { height: 44px; flex: 1 1 100%; min-width: 0; }

@@ -59,8 +59,11 @@ test('追加の一覧に2つが並び、置いて大きさを変えると再読�
     await page.locator('#widget-picker-overlay .widget-picker-item[data-wid="unshelved"]').click();
     const c = card(page, UNSHELVED);
     await expect(c).toBeVisible();
-    await c.locator('.widget-menu-btn').click();
-    await c.locator('.widget-size-select').selectOption('12');
+    // 右下の角を格子の右端まで引いて全幅 (12列) にする
+    const h = await c.locator('.widget-resize').boundingBox();
+    const gb = await page.locator('#dashboard-grid').boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await page.mouse.down();
+    await page.mouse.move(gb.x + gb.width - 2, h.y + h.height / 2, { steps: 8 }); await page.mouse.up();
     await expect.poll(() => (JSON.parse(mock.store.get('private/main.json')).home.widgets.find(w => w.id === 'unshelved') || {}).span).toBe(12);
     // xl = 10件・残りは「ほか N冊」(30冊のうち本棚に10冊 → 20冊)
     await expect(card(page, UNSHELVED).locator('.wp-num')).toHaveText('20');

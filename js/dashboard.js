@@ -350,7 +350,8 @@ class BookshelfDashboard {
             card.className = `dashboard-widget span-${w.span} m-${mSize}${markerClass}${this._picking === w.uid ? ' is-picked' : ''}${(ops && !this.editMode && this._menuOpen === w.uid) ? ' is-menu-open' : ''}`;
             // 案A: 「…」で開いた操作欄 (1つだけ)。右下の角はPCで大きさを2つ以上選べる部品だけ (スマホは「…」の中の選択)
             const menuOpen = ops && !this.editMode && this._menuOpen === w.uid;
-            const resizable = ops && !this.editMode && !this._isMobile() && (entry.allowedSizes || []).length > 1;
+            // 大きさは角を引いて変える (AWS のホームと同じ・プルダウンは前の形だけ)。スマホは 半分/全幅 の2段
+            const resizable = ops && !this.editMode && !entry.heading && (entry.allowedSizes || []).length > 1;
             card.dataset.widgetId = w.uid;          // インスタンス一意キー (同一ウィジェット複数配置に対応)
             card.dataset.widgetIndex = String(i);
             card.innerHTML = `
@@ -360,9 +361,9 @@ class BookshelfDashboard {
                     ${(ops && !this.editMode) ? `<button type="button" class="widget-menu-btn" title="大きさ・追加・外す" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」の操作" aria-expanded="${menuOpen}">${window.renderIcon('more-horizontal', { size: 14 })}</button>` : ''}
                     ${(this.editMode || menuOpen) ? `
                         <span class="widget-actions">
-                            ${this._sizeSelectHtml(w, entry)}
-                            <button class="widget-insert-btn" type="button" title="この後ろに追加" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」の後ろに追加">${window.renderIcon('plus', { size: 14 })}</button>
-                            <button class="widget-remove-btn" type="button" title="外す" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」を外す">${window.renderIcon('x', { size: 14 })}</button>
+                            ${this.editMode ? this._sizeSelectHtml(w, entry) : ''}
+                            <button class="widget-insert-btn" type="button" title="この後ろに追加" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」の後ろに追加">${window.renderIcon('plus', { size: 14 })}${this.editMode ? '' : '<span class="widget-action-label">後ろに追加</span>'}</button>
+                            <button class="widget-remove-btn" type="button" title="外す" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」を外す">${window.renderIcon('x', { size: 14 })}${this.editMode ? '' : '<span class="widget-action-label">外す</span>'}</button>
                         </span>
                     ` : ''}
                 </div>
@@ -699,15 +700,19 @@ class BookshelfDashboard {
             const entry = w && this._registry[w.id];
             if (!entry) return;
             e.preventDefault(); e.stopPropagation();
-            const allowed = (entry.allowedSizes || []).map(k => BookshelfDashboard.SIZE_COLS[k]);
+            // スマホは2列の格子 (1=半分・2=全幅)。PC は12列で allowedSizes の列数へ吸い付く
+            const mobile = this._isMobile();
+            const allowed = mobile ? [1, 2] : (entry.allowedSizes || []).map(k => BookshelfDashboard.SIZE_COLS[k]);
+            const cols = mobile ? 2 : 12;
             const gs = getComputedStyle(grid);
             const gap = parseFloat(gs.columnGap) || 0;
-            const step = (grid.clientWidth + gap) / 12;
+            const step = (grid.clientWidth + gap) / cols;
             const left = card.getBoundingClientRect().left;
-            const from = Number(w.span) || entry.defaultSpan;
+            const from = mobile ? (this._mobileSizeOf(w, entry) === 'full' ? 2 : 1) : (Number(w.span) || entry.defaultSpan);
             let cur = from;
             const setSpan = (n) => {
-                card.className = card.className.replace(/\bspan-\d+\b/, `span-${n}`);
+                if (mobile) card.className = card.className.replace(/\bm-(half|full)\b/, n === 2 ? 'm-full' : 'm-half');
+                else card.className = card.className.replace(/\bspan-\d+\b/, `span-${n}`);
             };
             card.classList.add('is-resizing');
             this._resizing = true;
@@ -729,7 +734,9 @@ class BookshelfDashboard {
             };
             placeGhost(e.clientX);
             const onMove = (ev) => {
-                const n = window.WidgetHoles.snapCols((ev.clientX - left + gap) / step, allowed);
+                // 格子の右端まで引いたら、行の途中のカードでも一番大きい大きさにする (入らなければ次の行へ回る)
+                const atEdge = ev.clientX >= grid.getBoundingClientRect().right - step / 2;
+                const n = atEdge ? Math.max(...allowed) : window.WidgetHoles.snapCols((ev.clientX - left + gap) / step, allowed);
                 if (n && n !== cur) { cur = n; setSpan(n); }
                 placeGhost(ev.clientX);
             };
@@ -741,7 +748,11 @@ class BookshelfDashboard {
                 card.classList.remove('is-resizing');
                 this._resizing = false;
                 if (cur === from && this._renderAfterResize) this.render();
-                if (cur !== from) {
+                if (cur !== from && mobile) {
+                    this._changeMobileSize(uid, cur === 2 ? 'full' : 'half').then(() => {
+                        this._announce(`「${entry.label}」の大きさを${BookshelfDashboard.MOBILE_SIZE_LABEL[cur === 2 ? 'full' : 'half']}にしました。`);
+                    });
+                } else if (cur !== from) {
                     this._changeSpan(uid, cur).then(() => {
                         this._announce(`「${entry.label}」の大きさを${BookshelfDashboard.SIZE_LABEL[BookshelfDashboard.spanToSizeKey(cur)]}にしました。`);
                     });

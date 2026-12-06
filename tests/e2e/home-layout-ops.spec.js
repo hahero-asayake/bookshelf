@@ -229,15 +229,18 @@ for (const W of WIDTHS) {
             expect(errors).toEqual([]);
         });
 
-        test(`${W.name}: 「…」の中の大きさ・＋・× はマウスの幅で32px・タッチの幅で44px以上、開いている間カウンターは反転しない`, async ({ page }) => {
+        test(`${W.name}: 「…」の中は「後ろに追加」「外す」だけ (大きさのプルダウンは無い)・マウスの幅で32px・タッチの幅で44px以上、開いている間カウンターは反転しない`, async ({ page }) => {
             const errors = await bootApp(page);
             await openMenu(page, 'counter-total');
             const card = cardOf(page, 'counter-total').first();
+            await expect(card.locator('.widget-size-select')).toHaveCount(0);
             const min = W.width <= 900 ? 44 : 32;
-            for (const sel of ['.widget-size-select', '.widget-insert-btn', '.widget-remove-btn']) {
+            for (const sel of ['.widget-insert-btn', '.widget-remove-btn']) {
                 const b = await card.locator(sel).boundingBox();
                 expect(Math.min(b.width, b.height), sel).toBeGreaterThanOrEqual(min);
             }
+            await expect(card.locator('.widget-insert-btn')).toContainText('後ろに追加');
+            await expect(card.locator('.widget-remove-btn')).toContainText('外す');
             // 「…」に焦点があり、カードの上にポインタがあっても、青い反転 (accent の背景) にならない
             await card.hover();
             const bg = await card.evaluate(el => getComputedStyle(el).backgroundColor);
@@ -246,15 +249,31 @@ for (const W of WIDTHS) {
             expect(errors).toEqual([]);
         });
 
-        test(`${W.name}: 今日の一冊の大きさを「…」の中で1段変える (T4)`, async ({ page }) => {
+        test(`${W.name}: 今日の一冊の大きさを右下の角を引いて1段変える (T4)`, async ({ page }) => {
             const errors = await bootApp(page);
-            await openMenu(page, 'today-pick');
-            const sel = cardOf(page, 'today-pick').first().locator('.widget-size-select');
-            const want = W.width <= 900 ? 'full' : '3';
-            await sel.selectOption(want);
+            const card = cardOf(page, 'today-pick').first();
+            await card.scrollIntoViewIfNeeded();
+            const h = await card.locator('.widget-resize').boundingBox();
+            const from = { x: h.x + h.width / 2, y: h.y + h.height / 2 };
+            const gb = await page.locator('#dashboard-grid').boundingBox();
+            const cb = await card.boundingBox();
+            // スマホ (2列) は右端まで引いて全幅へ。PC (12列) は左へ縮めて小 (3列) へ
+            const to = W.width <= 900 ? { x: gb.x + gb.width - 4, y: from.y } : { x: cb.x + gb.width * 2.6 / 12, y: from.y };
+            if (W.touch) {
+                const cdp = await page.context().newCDPSession(page);
+                const pt = (p) => [{ x: Math.round(p.x), y: Math.round(p.y), id: 1 }];
+                await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(from) });
+                for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt({ x: from.x + (to.x - from.x) * i / 10, y: from.y }) }); await page.waitForTimeout(16); }
+                await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                await cdp.detach();
+            } else {
+                await page.mouse.move(from.x, from.y); await page.mouse.down();
+                await page.mouse.move(to.x, to.y, { steps: 8 }); await page.mouse.up();
+            }
             const rows = () => savedRows(page).then(r => r.find(w => w.id === 'today-pick'));
             if (W.width <= 900) await expect.poll(async () => (await rows())?.spanMobile).toBe('full');
             else await expect.poll(async () => (await rows())?.span).toBe(3);
+            expect(await page.evaluate(() => window.__hloCancels)).toBe(0);
             expect(errors).toEqual([]);
         });
 

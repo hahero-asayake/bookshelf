@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026120709">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026120736">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1676,9 +1676,9 @@
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
     <script defer src="js/ui/surface.js?v=2026110400"></script>
     <!-- イシュー#517: 並べ替えの部品 (ドラッグでの並べ替え)。dashboard.js・bookshelf.jsより前に読む -->
-    <script defer src="js/ui/reorder.js?v=2026111701"></script>
+    <script defer src="js/ui/reorder.js?v=2026120736"></script>
     <!-- イシュー#521 X2: ホームの格子の穴の計算 (「＋ここに追加」枠)。dashboard.jsより前に読む -->
-    <script defer src="js/ui/widget-holes.js?v=2026110400"></script>
+    <script defer src="js/ui/widget-holes.js?v=2026120736"></script>
     <script defer src="js/ui-feedback.js?v=2026113001"></script>
     <!-- イシュー#518: 保存の表示・確認・元に戻す・空/失敗・オフラインの部品 (U5)。
          足すだけの段ではまだどの画面からも呼ばない。confirm-guard/undo-toast は
@@ -1714,7 +1714,7 @@
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2026110210"></script>
     <script defer src="js/nav-state.js?v=2026120692"></script>
-    <script defer src="js/dashboard.js?v=2026120652"></script>
+    <script defer src="js/dashboard.js?v=2026120736"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026111886"></script>
     <script defer src="js/bookshelf.js?v=2026120709"></script>
