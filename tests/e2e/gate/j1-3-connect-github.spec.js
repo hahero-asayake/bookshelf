@@ -8,7 +8,7 @@ import { bootAppForTest } from '../helpers/gate-setup.js';
 import { mockGitHubDeviceFlowForTest } from '../helpers/gate-github.js';
 
 const LOGIN = 'gate-user';
-const REPO = 'bookshelf-data';
+const REPO = 'my-book-backup';
 const CODE = 'GATE-0001';
 const methodSelect = (page) => page.locator('#sync-method-select');
 

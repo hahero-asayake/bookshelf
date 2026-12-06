@@ -13,7 +13,7 @@ import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest, mock
 const BOOK = 'フィクスチャの本 1';
 const CODE = 'GATE-0002';
 const LOGIN = 'taro';
-const REPO = 'taro/bookshelf-data';
+const REPO = 'taro/my-book-backup';
 const methodSelect = (page) => page.locator('#sync-method-select');
 const repoSelect = (page) => page.locator('#github-repo-select');
 

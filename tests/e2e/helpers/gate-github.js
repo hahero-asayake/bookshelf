@@ -21,7 +21,7 @@ const fixture = (name) => readFileSync(fileURLToPath(new URL(`../../fixtures/${n
  * @param {object} [overrides] */
 export function createMockGitHubForTest(overrides = {}) {
     const state = {
-        kind: 'github', owner: 'taro', repo: 'bookshelf-data', branch: 'main', token: 'gho_gate_test', login: 'taro',
+        kind: 'github', owner: 'taro', repo: 'my-book-backup', branch: 'main', token: 'gho_gate_test', login: 'taro',
         blobs: new Map(),      // blob sha → 中身 (文字列)
         trees: new Map(),      // tree sha → Map(path → blob sha)
         commits: new Map(),    // commit sha → { tree, parents }
@@ -232,7 +232,7 @@ function fulfillDeviceFlowJson(route, status, body) {
  * アプリを開く前に呼ぶ (再読込の後も同じ模擬が効く)。
  * @param {import('@playwright/test').Page} page
  * @param {{ login?: string, repo?: string, userCode?: string }} [opts] */
-export async function mockGitHubDeviceFlowForTest(page, { login = 'gate-user', repo = 'bookshelf-data', userCode = 'GATE-0001' } = {}) {
+export async function mockGitHubDeviceFlowForTest(page, { login = 'gate-user', repo = 'my-book-backup', userCode = 'GATE-0001' } = {}) {
     const fullName = `${login}/${repo}`;
     const oauth = async (route) => {
         const req = route.request();

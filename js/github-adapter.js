@@ -59,7 +59,7 @@ class GitHubAdapter extends StorageAdapter {
     /**
      * @param {object} config
      * @param {string} config.owner       リポジトリオーナー (例: "hahero-asayake")
-     * @param {string} config.repo        リポジトリ名 (例: "bookshelf-data")
+     * @param {string} config.repo        リポジトリ名 (例: "my-book-backup")
      * @param {string} [config.branch]    対象 branch (default: "main")
      * @param {string} [config.basePath]  repo 内のサブディレクトリ (default: "")
      * @param {string} config.token       PAT

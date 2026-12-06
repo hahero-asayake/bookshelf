@@ -12,7 +12,7 @@
 //   (b) ファイル名(basename)に token/credential/secret を含むが、
 //       コード/文書拡張子(.mjs/.js/.ts/.py/.sh/.md/.mdx/.html/.css/.yml/.yaml)
 //       は「トークン使用量レポート」等の通常コードであることが多いため対象外。
-//       実測: bookshelf に docs/tasks/T01_token-refresh.md、kuroko-discordに
+//       実測: bookshelf に docs/tasks/T01_token-refresh.md、別の作業用リポジトリに
 //       tools/token-usage-*.mjs が既存で追跡されており、素朴な *token* 一致だと
 //       これらを誤検知する（2026-11-01 イシュー#418 step2で実測）。
 //

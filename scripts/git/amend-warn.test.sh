@@ -95,7 +95,7 @@ check_output "$out" "\[amend-warn\] 警告" "not_contains" "(c) 比較基準が�
 echo
 
 # =======================================================================
-echo "### (d) KUROKO_ISSUE(kuroko-discord想定の環境変数名)でも同様に警告が出る ###"
+echo "### (d) KUROKO_ISSUE(別の作業用リポジトリ想定の環境変数名)でも同様に警告が出る ###"
 work=$(new_case_repo "d")
 out=$(cd "$work" && unset BOOKSHELF_ISSUE; KUROKO_ISSUE=999 git commit -q --amend --no-edit 2>&1); code=$?
 echo "$out"

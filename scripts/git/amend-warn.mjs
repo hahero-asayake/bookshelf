@@ -15,7 +15,7 @@
 // 「旧SHA 新SHA [extra]」が1行以上渡る（amendは通常1行）。
 //
 // 比較対象のイシュー番号は環境変数 BOOKSHELF_ISSUE（bookshelf）または
-// KUROKO_ISSUE（kuroko-discord）から取る。どちらも無ければ比較基準が無い
+// KUROKO_ISSUE（別の作業用リポジトリ）から取る。どちらも無ければ比較基準が無い
 // ため何もしない（警告を出さない）。
 //
 // 呼び出し元: .githooks/post-rewrite "$1" < stdin のまま渡す。

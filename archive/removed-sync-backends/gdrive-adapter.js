@@ -1,7 +1,7 @@
 // GoogleDriveAdapter - Google Drive REST v3 ベースの StorageAdapter 実装 (T07)
 //
 // 認証は GIS token model (gdrive-auth.js)。scope は drive.file のみ → アプリが作った
-// ファイルしか見えないため、ルートは bookshelf-data フォルダ (rootFolderId)。
+// ファイルしか見えないため、ルートは my-book-backup フォルダ (rootFolderId)。
 //
 // path 表現は StorageAdapter 規約 (スラッシュ区切り)。Drive には階層 path の概念が無いので
 // path を 1 セグメントずつ files.list で辿り fileId に解決する (Map キャッシュ)。
@@ -16,7 +16,7 @@ const GDRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 class GoogleDriveAdapter extends StorageAdapter {
     /**
      * @param {object} config
-     * @param {string} config.rootFolderId  bookshelf-data フォルダの fileId
+     * @param {string} config.rootFolderId  my-book-backup フォルダの fileId
      * @param {(opts?:{force?:boolean})=>Promise<string>} config.getToken  access token プロバイダ
      */
     constructor({ rootFolderId, getToken }) {

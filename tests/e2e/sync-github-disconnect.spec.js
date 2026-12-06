@@ -10,7 +10,7 @@ import { createMockGitHubForTest, mockGitHubForTest, seedGitHubDataForTest, seed
 
 const SYNC_KEY = 'bookshelf_sync';
 const LOGIN = 'gate-user';
-const REPO = 'bookshelf-data';
+const REPO = 'my-book-backup';
 const FOLDER = 'issue630-folder';
 const MSG_KEEP = 'GitHub との接続を切断しますか？\n接続情報を削除します。本のデータの保存先は変わりません。';
 const MSG_RESET = 'GitHub との接続を切断しますか？\n接続情報を削除し、保存先を「この端末のフォルダ」に戻します。';

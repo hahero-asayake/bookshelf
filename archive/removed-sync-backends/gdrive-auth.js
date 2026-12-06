@@ -4,13 +4,13 @@
 // access token は約 1 時間。期限切れは requestAccessToken({prompt:''}) でサイレント再取得。
 // client_secret 不要 (token model は public client)。Client ID は定数 (公開情報)。
 //
-// トークンと expiry、bookshelf-data フォルダの fileId は bookshelf_sync.googleDrive に保存。
+// トークンと expiry、my-book-backup フォルダの fileId は bookshelf_sync.googleDrive に保存。
 
 // 全ユーザ共用の OAuth Client ID (ホスト型マルチユーザ、ADR-028)。公開情報。
 const GDRIVE_CLIENT_ID = '71180460551-i3tltloc3sl2oej2avi748ns2qmm6cvd.apps.googleusercontent.com';
 const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
-const GDRIVE_ROOT_FOLDER_NAME = 'bookshelf-data';
+const GDRIVE_ROOT_FOLDER_NAME = 'my-book-backup';
 
 class GoogleDriveAuth {
     static isClientIdConfigured() {
@@ -63,7 +63,7 @@ class GoogleDriveAuth {
     }
 
     /**
-     * 初回接続: 同意ポップアップ → token 取得 → bookshelf-data フォルダを用意 → 設定保存。
+     * 初回接続: 同意ポップアップ → token 取得 → my-book-backup フォルダを用意 → 設定保存。
      * @returns {Promise<{rootFolderId, email}>}
      */
     static async connect() {
@@ -82,7 +82,7 @@ class GoogleDriveAuth {
         return { rootFolderId, email };
     }
 
-    // bookshelf-data フォルダの fileId を取得 (無ければ作成)
+    // my-book-backup フォルダの fileId を取得 (無ければ作成)
     static async _ensureRootFolder(token) {
         const headers = { 'Authorization': `Bearer ${token}` };
         const q = `name='${GDRIVE_ROOT_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
@@ -97,7 +97,7 @@ class GoogleDriveAuth {
             headers: { ...headers, 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: GDRIVE_ROOT_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
         });
-        if (!createRes.ok) throw new Error('bookshelf-data フォルダの作成に失敗しました');
+        if (!createRes.ok) throw new Error('my-book-backup フォルダの作成に失敗しました');
         return (await createRes.json()).id;
     }
 

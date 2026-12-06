@@ -31,7 +31,7 @@ const CORS = {
 // "Returns an error if you try to delete a file that does not exist." とある。返る状態コードは
 // 同ページに個別の記載が無く、一覧にある 422 (Validation failed) をここでは返す (コードは未確認の仮置き)。
 
-export const FAKE_GITHUB = { owner: 'fake-owner', repo: 'fake-bookshelf-data', branch: 'main' };
+export const FAKE_GITHUB = { owner: 'fake-owner', repo: 'fake-my-book-backup', branch: 'main' };
 
 /**
  * GitHub API の模擬を page に取り付ける。返り値の読み口はハブの模擬 (gate-hub.js の hubStoreForTest) と同じ

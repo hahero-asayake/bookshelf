@@ -1,7 +1,7 @@
 // イシュー#397 step1: iPhone実機の「並び替えが遅い・固まる」を、本番と同じ版(HEAD)・
 // ハヘロの実データを種にした913冊・WebKit/chromium低速条件で再現し、内訳つきで測る。
 // 387-sort-perf.mjs(800冊・合成データ)の構造を流用し、次を追加する:
-//   - データ: tmp/397/userdata.json・library.json (実データ=bookshelf-dataを種に913冊へpadding。tmp/のみ・commitしない)
+//   - データ: tmp/397/userdata.json・library.json (実データ（ハヘロの保存先の写し）を種に913冊へpadding。tmp/のみ・commitしない)
 //   - 表紙: 実データのproductImage(m.media-amazon.com)はそのまま使い、ctx.routeで実物サイズのJPEG(tmp/397/covers/*.jpg、
 //     実際にAmazonから取得した11枚・16-60KB)をcross-origin(app=localhost:8000, 表紙=m.media-amazon.com)で返す。
 //     これはsw.jsのCOVER_HOSTS判定に一致する実ホスト名なので、本物同様にSWのcache-first経路(cache.put含む)が走る。

@@ -36,7 +36,7 @@ async function primeLocalData(page, n = 5) {
     await page.addInitScript(([u, l]) => {
         localStorage.setItem('virtualBookshelf_userData', u);
         localStorage.setItem('virtualBookshelf_library', l);
-        localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'github', owner: 'hahero-asayake', repo: 'bookshelf-data', branch: 'main' }));
+        localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'github', owner: 'hahero-asayake', repo: 'my-book-backup', branch: 'main' }));
     }, [userDataStr, libraryStr]);
 }
 
@@ -77,7 +77,7 @@ test.describe('GitHub読み込みの耐性 (遅延・失敗時も手元データ
         const toastInfo = await page.evaluate(async () => {
             const bs = window.bookshelf;
             if (!(bs.storage.adapter instanceof GitHubAdapter)) {
-                bs.storage.adapter = new GitHubAdapter({ owner: 'hahero-asayake', repo: 'bookshelf-data', token: 'dummy-token-for-e2e' });
+                bs.storage.adapter = new GitHubAdapter({ owner: 'hahero-asayake', repo: 'my-book-backup', token: 'dummy-token-for-e2e' });
             }
             const before = document.querySelectorAll('.book-item').length;
             await bs.initGitHubSync();
