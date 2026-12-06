@@ -339,6 +339,124 @@ class _BookDetailMethods {
         });
     }
 
+    // ===== 読了日の行 (イシュー#866・題の下の1行) =====
+    // 見る: 読了の本だけに出す (読了でない本は空の枠だけ＝★を付けたら同じ枠を書き換える)。
+    // 直す: 「直す」/「日付を入れる」でその場に日付の欄 (type=date・端末の暦 #631) と 決定・消す・キャンセル を出す。
+    // 書くのは saveReadDate の1か所 (画面から notes を直に書かない)。描き直しは _applyRatingEverywhere と同じ型で
+    // この行だけを同じ関数で書き換える (showBookDetail は同じ本・同じモードでは描き直さない #330)。
+    _readDateView(book) {
+        const NF = (typeof window !== 'undefined') ? window.NoteFields : null;
+        if (!NF) return { read: false }; // note-fields.js を読まない環境 (単体の一部) では行を出さない
+        const note = ((this.userData && this.userData.notes) || {})[book.asin] || {};
+        const st = NF.readState(book, note);
+        if (!st.read) return { read: false };
+        let ymd = '';
+        if (st.source === 'readDate') ymd = NF.calendarDay(note.readDate) || '';
+        else if (st.source === 'ratedAt') ymd = this.bookManager.acquiredTimeToDateInput(Date.parse(st.readAt));
+        return { read: true, ymd, source: st.source, manual: !!NF.calendarDay(note.readDate) };
+    }
+
+    _readDateLabel(ymd) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || '');
+        return m ? `${Number(m[1])}年${Number(m[2])}月${Number(m[3])}日` : '';
+    }
+
+    _detailReadDateHtml(book, opt = {}) {
+        const esc = (s) => BookshelfEscape.escapeHtml(String(s ?? ''));
+        const v = this._readDateView(book);
+        if (!v.read) {
+            if (this._readDateEditingAsin === book.asin) this._readDateEditingAsin = null;
+            return `<div class="bd-readdate" data-asin="${esc(book.asin)}" hidden></div>`;
+        }
+        const editing = this._readDateEditingAsin === book.asin;
+        const err = opt.error ? `<p class="bd-readdate-err" role="alert">${esc(opt.error)}</p>` : '';
+        if (editing) {
+            return `<div class="bd-readdate is-editing" data-asin="${esc(book.asin)}">
+                <label class="bd-readdate-k" for="bd-readdate-input">読了日</label>
+                <input type="date" id="bd-readdate-input" class="bd-readdate-input" value="${esc(v.ymd)}" max="${esc(window.NoteFields.today())}" min="1900-01-01">
+                <div class="bd-readdate-actions">
+                    <button type="button" class="btn btn-secondary bd-readdate-cancel">キャンセル</button>
+                    ${v.manual ? '<button type="button" class="btn btn-danger bd-readdate-clear">消す</button>' : ''}
+                    <button type="button" class="btn btn-primary bd-readdate-save">決定</button>
+                </div>
+                ${err}
+            </div>`;
+        }
+        const src = v.source === 'readDate' ? '手で入れた日' : (v.source === 'ratedAt' ? '★を付けた日' : '');
+        return `<div class="bd-readdate" data-asin="${esc(book.asin)}">
+                <span class="bd-readdate-k">読了日</span>
+                <span class="bd-readdate-v">${v.ymd ? esc(this._readDateLabel(v.ymd)) : '不明'}</span>
+                ${src ? `<span class="bd-readdate-src">（${src}）</span>` : ''}
+                <button type="button" class="btn btn-secondary bd-readdate-edit">${v.ymd ? '直す' : '日付を入れる'}</button>
+                ${err}
+            </div>`;
+    }
+
+    _bindDetailReadDate(root) {
+        const row = root && root.querySelector('.bd-readdate');
+        if (!row || row.dataset.bound === '1') return;
+        row.dataset.bound = '1';
+        const asin = row.dataset.asin;
+        const save = async () => {
+            const input = row.querySelector('.bd-readdate-input');
+            await this._saveReadDateFromUi(asin, input ? input.value : '');
+        };
+        row.addEventListener('click', async (e) => {
+            if (e.target.closest('.bd-readdate-edit')) {
+                this._readDateEditingAsin = asin;
+                this._applyReadDateEverywhere(asin, { focus: '.bd-readdate-input' });
+            } else if (e.target.closest('.bd-readdate-cancel')) {
+                this._readDateEditingAsin = null;
+                this._applyReadDateEverywhere(asin, { focus: '.bd-readdate-edit' });
+            } else if (e.target.closest('.bd-readdate-clear')) {
+                await this._saveReadDateFromUi(asin, null);
+            } else if (e.target.closest('.bd-readdate-save')) {
+                await save();
+            }
+        });
+        row.addEventListener('keydown', async (e) => {
+            if (!e.target.closest('.bd-readdate-input')) return;
+            if (Surface.isEsc(e)) {
+                // 本の詳細を閉じずに、直すのだけをやめる
+                e.preventDefault(); e.stopPropagation();
+                this._readDateEditingAsin = null;
+                this._applyReadDateEverywhere(asin, { focus: '.bd-readdate-edit' });
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                await save();
+            }
+        });
+    }
+
+    async _saveReadDateFromUi(asin, value) {
+        const r = await this.saveReadDate(asin, value === '' ? null : value);
+        if (!r.ok) {
+            const msg = r.reason === 'range' ? '1900年1月1日から今日までの日付を入れてください。'
+                : (r.reason === 'notRead' ? 'この本は読了ではないため、読了日を入れられません。' : '日付の形が正しくありません。');
+            this._applyReadDateEverywhere(asin, { error: msg, focus: '.bd-readdate-input' });
+            return r;
+        }
+        this._readDateEditingAsin = null;
+        this._applyReadDateEverywhere(asin, { focus: '.bd-readdate-edit' });
+        // ホームの年間読書目標などの集計を描き直す (★を変えた時と同じ入口・#615)
+        this._onLibraryChanged();
+        return r;
+    }
+
+    // 開いている本の詳細の読了日の行だけを書き換える。★が変わった時 (_applyRatingEverywhere) からも呼ぶ。
+    _applyReadDateEverywhere(asin, opt = {}) {
+        const book = this._lastDetailBook;
+        if (!book || book.asin !== asin) return;
+        const row = document.querySelector('#book-detail-pane .bd-readdate');
+        if (!row || row.dataset.asin !== asin) return;
+        const tmp = document.createElement('div');
+        tmp.innerHTML = this._detailReadDateHtml(book, opt);
+        const next = tmp.firstElementChild;
+        row.replaceWith(next);
+        this._bindDetailReadDate(next.parentElement);
+        if (opt.focus) { const f = next.querySelector(opt.focus); if (f) f.focus(); }
+    }
+
     // 本の所属本棚 (bookshelves[].books) の変化を、開いている本の詳細の本棚セクションへ即時反映する (イシュー#620)。
     // showBookDetail は同じ本・同じモードなら描き直さない (#330 の冪等化ガード) ため、_applyRatingEverywhere と
     // 同じ型で本棚セクションの本体だけを描画と同じ関数で書き換える (詳細全体を描き直すと、編集モードの未保存の入力が
@@ -549,6 +667,8 @@ class _BookDetailMethods {
 
                 ${showBelow ? `<div class="bd-stars">${starWidget}</div>` : ''}
 
+                ${this._detailReadDateHtml(book)}
+
                 <div class="bd-sections" id="bd-sections">
                     ${sectionsHtml}
                 </div>
@@ -641,6 +761,7 @@ class _BookDetailMethods {
                 this._applyRatingEverywhere(asin, rating);
             });
         }
+        this._bindDetailReadDate(modalBody);
         
         // modal は使わず右ペインに表示する (PC v2)
         // プラグインの本詳細セクションを描画 + イベント発火

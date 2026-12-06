@@ -7897,6 +7897,8 @@ class VirtualBookshelf {
             const size = parseInt(w.dataset.starSize) || 18;
             w.innerHTML = this.generateStarRating(rating, size);
         });
+        // ★が変わると読了日も変わる (★を付けた日・READ でない本の読了日が消える・イシュー#866)
+        if (typeof this._applyReadDateEverywhere === 'function') this._applyReadDateEverywhere(asin);
         this.updateStats();
         // 評価フィルタ適用中に評価を変えたら、絞り込み条件と表示の食い違いを防ぐため再フィルタする
         // (一覧カード・本詳細の両方の星がこの共通メソッドを通るため一箇所で両経路に効く)
