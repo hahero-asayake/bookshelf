@@ -2561,8 +2561,7 @@ class VirtualBookshelf {
                 const clicked = parseInt(starEl.dataset.rating) || 0;
                 const cur = this.userData.notes[book.asin]?.rating || 0;
                 const next = (clicked === cur) ? 0 : clicked;
-                this.saveRating(book.asin, next);
-                this._applyRatingEverywhere(book.asin, next);
+                this.rateFromUi(book.asin, next);
                 return;
             }
             // 本のどこをクリックしても詳細モーダル
@@ -7907,6 +7906,36 @@ class VirtualBookshelf {
         this._onLibraryChanged();
     }
     
+    /**
+     * 人が★を押した時の口 (一覧のカード・本の詳細の★はここを通す・イシュー#866)。
+     * 保存 (saveRating) と画面の書き換え (_applyRatingEverywhere) をして、★の操作で読了日が無くなった時だけ
+     * 「元に戻す」付きで知らせる (NoteFields.ratingChangeNotice)。元に戻すは前の★の数で saveRating を呼ぶ＝
+     * ★・★を付けた日・手で入れた日が同じ起動の間の覚えから戻る。プラグインの updateNote はここを通らない (知らせない)。
+     */
+    rateFromUi(asin, rating) {
+        const book = (this.books || []).find(b => b.asin === asin) || null;
+        const prevNote = this.userData.notes?.[asin] ? { ...this.userData.notes[asin] } : null;
+        const prevRating = Number(prevNote?.rating) || 0;
+        const saved = this.saveRating(asin, rating);
+        this._applyRatingEverywhere(asin, rating);
+        const n = (typeof NoteFields !== 'undefined' && NoteFields.ratingChangeNotice)
+            ? NoteFields.ratingChangeNotice(book, prevNote, this.userData.notes?.[asin] || null) : null;
+        if (n && window.UndoToast) {
+            const msg = n.kind === 'removed'
+                ? `★を外しました。読了日（${n.label}）も消えました。`
+                : `★を外しました。読了日（${n.label}）は不明に戻りました。`;
+            window.UndoToast.show(msg, {
+                onUndo: () => {
+                    // 知らせの後に★を付け直していたら、その操作を優先する (戻さない)
+                    if ((Number(this.userData.notes?.[asin]?.rating) || 0) !== (Number(rating) || 0)) return;
+                    this.saveRating(asin, prevRating);
+                    this._applyRatingEverywhere(asin, prevRating);
+                },
+            });
+        }
+        return saved;
+    }
+
     saveRating(asin, rating, opt = {}) {
         if (!this.userData.notes[asin]) {
             this.userData.notes[asin] = { memo: '', rating: 0 };

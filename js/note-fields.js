@@ -253,6 +253,29 @@
             return { read: true, readAt: null, source: null };
         },
 
+        /**
+         * ★を変えた時に「読了日も変わった」と知らせるか (イシュー#866・ハヘロ決裁 W2＝外した後に元に戻す付きで知らせる)。
+         * 出すのは★の操作で読了日が無くなる時だけ:
+         *   (a) 読了でなくなる (READ でない本の★を外す) → kind 'removed' (読了日も消えた)
+         *   (b) 読了のまま日付が不明に戻る (READ の本で★を付けた日しか無い) → kind 'unknown'
+         * 付け直し (★3→★5)・READ で手で入れた日が在る・日付不明の★を外す は読了日が変わらないので null。
+         * @param {object|null} book 蔵書の1冊
+         * @param {object|null} prevNote 書き換える前の note
+         * @param {object|null} nextNote 書き換えた後の note
+         * @returns {{kind: 'removed'|'unknown', day: string, label: string}|null}
+         *   day は消えた読了日の端末の暦の日 'YYYY-MM-DD'、label は「2026年12月6日」
+         */
+        ratingChangeNotice(book, prevNote, nextNote) {
+            const before = NoteFields.readState(book, prevNote);
+            if (!before.readAt) return null;
+            const after = NoteFields.readState(book, nextNote);
+            if (after.read && after.readAt) return null;
+            const d = new Date(before.readAt);
+            const y = d.getFullYear(), m = d.getMonth() + 1, dd = d.getDate();
+            const day = `${y}-${String(m).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+            return { kind: after.read ? 'unknown' : 'removed', day, label: `${y}年${m}月${dd}日` };
+        },
+
         /** 試験用: 同じ起動の間の覚えを消す */
         _resetSession() { removedRatedAt.clear(); removedReadDate.clear(); }
     };

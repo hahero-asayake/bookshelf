@@ -757,8 +757,7 @@ class _BookDetailMethods {
                 let rating = parseInt(st.dataset.rating) || 0;
                 const cur = parseInt(starRating.dataset.currentRating) || 0;
                 if (rating === cur) rating = 0; // 同じ星を再クリックで解除
-                this.saveRating(asin, rating);
-                this._applyRatingEverywhere(asin, rating);
+                this.rateFromUi(asin, rating);
             });
         }
         this._bindDetailReadDate(modalBody);

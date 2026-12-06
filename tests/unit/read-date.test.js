@@ -211,3 +211,36 @@ describe('旧形式の取り込み (BookshelfStorage.migrateFromLegacy)', () => 
         expect(notes.D).toBeUndefined();
     });
 });
+
+describe('★を変えた時の知らせ (NoteFields.ratingChangeNotice・出すのは読了日が無くなる時だけ)', () => {
+    const unread = { asin: 'U', readStatus: 'UNREAD' };
+    const read = { asin: 'R', readStatus: 'READ' };
+    const at = '2026-03-04T01:00:00.000Z';
+    it('(a) READ でない本の★を外す (★を付けた日) → removed', () => {
+        const n = NF.ratingChangeNotice(unread, { rating: 3, ratedAt: at }, { rating: 0 });
+        expect(n && n.kind).toBe('removed');
+        const d = new Date(at);
+        expect(n.label).toBe(`${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`);
+    });
+    it('(a) READ でない本の★を外す (手で入れた日) → removed・日はその暦の日', () => {
+        const n = NF.ratingChangeNotice(unread, { rating: 3, ratedAt: at, readDate: '2025-12-31' }, { rating: 0 });
+        expect(n).toEqual({ kind: 'removed', day: '2025-12-31', label: '2025年12月31日' });
+    });
+    it('(b) READ の本で★を付けた日しか無い★を外す → unknown', () => {
+        expect(NF.ratingChangeNotice(read, { rating: 2, ratedAt: at }, { rating: 0 })?.kind).toBe('unknown');
+    });
+    it('付け直し (★3→★5) は出さない', () => {
+        expect(NF.ratingChangeNotice(unread, { rating: 3, ratedAt: at }, { rating: 5, ratedAt: at })).toBeNull();
+    });
+    it('READ で手で入れた日が在る本の★を外す は出さない', () => {
+        expect(NF.ratingChangeNotice(read, { rating: 3, ratedAt: at, readDate: '2025-01-02' }, { rating: 0, readDate: '2025-01-02' })).toBeNull();
+    });
+    it('日付不明の★を外す は出さない (READ でも READ でなくても)', () => {
+        expect(NF.ratingChangeNotice(unread, { rating: 3 }, { rating: 0 })).toBeNull();
+        expect(NF.ratingChangeNotice(read, { rating: 3 }, { rating: 0 })).toBeNull();
+    });
+    it('★を付ける (0→3) は出さない', () => {
+        expect(NF.ratingChangeNotice(unread, { rating: 0 }, { rating: 3, ratedAt: at })).toBeNull();
+        expect(NF.ratingChangeNotice(unread, null, { rating: 3, ratedAt: at })).toBeNull();
+    });
+});
