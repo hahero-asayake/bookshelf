@@ -183,9 +183,8 @@ class BookshelfStorage {
                 ...(b.lendingStatus ? { lendingStatus: b.lendingStatus } : {})
             });
             allBooks.push(asin);
-            // 手で入れた読了の日は、読了の本 (★か READ) で形の合う時だけ戻す (イシュー#866)
-            const readDate = (window.NoteFields && (b.rating || b.readStatus === 'READ'))
-                ? window.NoteFields.calendarDay(b.readDate) : null;
+            // 手で入れた読了の日は、形の合う時だけ戻す (★・READ に依らない・イシュー#899)
+            const readDate = window.NoteFields ? window.NoteFields.calendarDay(b.readDate) : null;
             if (b.memo || b.rating || readDate) {
                 allNotes[asin] = {
                     memo: b.memo || '',

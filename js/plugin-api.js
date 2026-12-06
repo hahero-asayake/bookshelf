@@ -281,7 +281,8 @@ class BookshelfPluginAPI {
         const n = (this._app.userData?.notes || {})[asin];
         return n ? { ...n } : null;
     }
-    // 読了か・読了の日 (読むだけ)。決まりは本体の NoteFields.readState の1か所 (ウィジェットごとに式を書かせない)
+    // 読了か・読了の日 (読むだけ)。読了＝★・Kindle の READ・手で入れた読了日のどれか (イシュー#899)。
+    // 決まりは本体の NoteFields.readState の1か所 (ウィジェットごとに式を書かせない)
     getReadState(bookOrAsin) {
         const asin = typeof bookOrAsin === 'string' ? bookOrAsin : bookOrAsin?.asin;
         if (!asin) return null;
@@ -363,10 +364,8 @@ class BookshelfPluginAPI {
         if (!this._app.userData.notes) this._app.userData.notes = {};
         const prev = this._app.userData.notes[asin] || {};
         // 日付の欄 (ratedAt・memoAt) はプラグインから書けない。★・短文メモが変われば本体が付ける (イシュー#853)
-        // 手で入れた読了の日 (readDate) も書けない。READ でない本の★を外すと消える (イシュー#866)
-        const book = (this._app.books || []).find(b => b.asin === asin);
-        const merged = window.NoteFields.stamp(asin, prev, { ...prev, ...window.NoteFields.stripDates(partial) },
-            book ? { kindleRead: book.readStatus === 'READ' } : {});
+        // 手で入れた読了の日 (readDate) も書けない。★を変えても readDate は残る (イシュー#899)
+        const merged = window.NoteFields.stamp(asin, prev, { ...prev, ...window.NoteFields.stripDates(partial) });
         this._app.userData.notes[asin] = merged;
         await this._app.saveUserData();
         this._emit('note:updated', { asin, note: merged });

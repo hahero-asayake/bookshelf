@@ -432,7 +432,7 @@ class _BookDetailMethods {
         const r = await this.saveReadDate(asin, value === '' ? null : value);
         if (!r.ok) {
             const msg = r.reason === 'range' ? '1900年1月1日から今日までの日付を入れてください。'
-                : (r.reason === 'notRead' ? 'この本は読了ではないため、読了日を入れられません。' : '日付の形が正しくありません。');
+                : (r.reason === 'noBook' ? 'この本は蔵書に無いため、読了日を入れられません。' : '日付の形が正しくありません。');
             this._applyReadDateEverywhere(asin, { error: msg, focus: '.bd-readdate-input' });
             return r;
         }

@@ -7896,7 +7896,7 @@ class VirtualBookshelf {
             const size = parseInt(w.dataset.starSize) || 18;
             w.innerHTML = this.generateStarRating(rating, size);
         });
-        // ★が変わると読了日も変わる (★を付けた日・READ でない本の読了日が消える・イシュー#866)
+        // ★が変わると読了日も変わる (★を付けた日・★を付けた日しか無い READ でない本は読了でなくなる・イシュー#866/#899)
         if (typeof this._applyReadDateEverywhere === 'function') this._applyReadDateEverywhere(asin);
         this.updateStats();
         // 評価フィルタ適用中に評価を変えたら、絞り込み条件と表示の食い違いを防ぐため再フィルタする
@@ -7942,8 +7942,8 @@ class VirtualBookshelf {
         }
         const prev = { ...this.userData.notes[asin] };
         this.userData.notes[asin].rating = rating;
-        // ★を付けた時刻 (イシュー#853)・READ でない本の★を外すと手で入れた読了の日も消える (イシュー#866)
-        NoteFields.stamp(asin, prev, this.userData.notes[asin], { ...opt, ...this._kindleReadOpt(asin) });
+        // ★を付けた時刻 (イシュー#853)。手で入れた読了の日 (readDate) は★の操作で触らない (イシュー#899)
+        NoteFields.stamp(asin, prev, this.userData.notes[asin], opt);
         const saved = this.saveUserData();
         // 評価の更新もプラグインへ note:updated で知らせる (短文メモの保存と同じく、保存できた時だけ)。
         // 失敗の側は付けない＝保存に失敗した時の扱いは今までどおり保存の側に任せる
@@ -7953,16 +7953,11 @@ class VirtualBookshelf {
         return saved;
     }
 
-    /** stamp に渡す「その本が Kindle の READ か」。蔵書に無い本は渡さない (readDate に触らせない) */
-    _kindleReadOpt(asin) {
-        const book = (this.books || []).find(b => b.asin === asin);
-        return book ? { kindleRead: book.readStatus === 'READ' } : {};
-    }
-
     /**
      * 手で入れる読了の日を入れる・直す・消す口 (イシュー#866・書く所はここだけ)。
-     * 値は 'YYYY-MM-DD' (端末の暦の日)。null・'' で欄ごと消す＝読了の日は★を付けた日 → 不明へ戻る。
-     * 検査 (読了の本だけ・形・暦・1900-01-01〜今日) に通らなければ書かずに { ok:false, reason } を返す。
+     * 値は 'YYYY-MM-DD' (端末の暦の日)。null・'' で欄ごと消す＝読了の日は★を付けた日 → 不明へ戻る
+     * (★も READ も無い本は読了でなくなる)。★が無い本にも書ける (読了日を入れた本は読了・イシュー#899)。
+     * 検査 (蔵書に在る本だけ・形・暦・1900-01-01〜今日) に通らなければ書かずに { ok:false, reason } を返す。
      * 保存できた時だけ note:updated を出す (saveRating と同じ形)。
      * @returns {Promise<{ok: boolean, reason?: string, readDate?: string|null}>}
      */
