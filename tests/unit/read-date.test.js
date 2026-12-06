@@ -3,7 +3,11 @@
 // ★の操作では readDate に触らない (NoteFields.stamp・イシュー#899)。口を通して見る: プラグインの updateNote・短文メモの setMemo・
 // ハブの合わせ StorageAdapter.mergeRemoteChange・保存の整形 toStored → JSON → 読み込みの整形 fromStored・
 // 旧形式の取り込み BookshelfStorage.migrateFromLegacy。年の境目は端末の時差 (process.env.TZ) を Intl で確かめて固定する。
+// 手で選ぶ読了の印 (notes[asin].readMark・'none'＝なし／'unknown'＝不明・イシュー#903) も同じ口を通して見る。
+// アプリの口 saveReadDate と書き出し buildExportData は js/bookshelf.js から本文を切り出して最小の stub に付けて呼ぶ。
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 
 await import('../../js/note-fields.js');
 await import('../../js/book-manager.js');
@@ -47,13 +51,13 @@ describe('書く口の検査 (NoteFields.applyReadDate)', () => {
     const books = { R: { asin: 'R', readStatus: 'READ' }, U: { asin: 'U', readStatus: 'UNKNOWN' } };
     it('蔵書に在る本なら★・READ に依らず書ける。蔵書に無い本は noBook で書かない (イシュー#899)', () => {
         const notes = { S: { rating: 3, memo: '' } };
-        expect(NF.applyReadDate(notes, 'R', books.R, '2026-03-04', { now: NOW })).toEqual({ ok: true, readDate: '2026-03-04', changed: true });
+        expect(NF.applyReadDate(notes, 'R', books.R, '2026-03-04', { now: NOW })).toEqual({ ok: true, readDate: '2026-03-04', readMark: null, changed: true });
         expect(notes.R).toEqual({ memo: '', rating: 0, readDate: '2026-03-04' });
         expect(roundTripText(notes)).toContain('"R": {\n      "readDate": "2026-03-04"\n    }');
         expect(NF.applyReadDate(notes, 'S', { asin: 'S', readStatus: 'UNKNOWN' }, '2026-03-04', { now: NOW }).ok).toBe(true);
         // ★無し・READ でない本にも書ける → 読了になる
         expect(NF.readState(books.U, notes.U).read).toBe(false);
-        expect(NF.applyReadDate(notes, 'U', books.U, '2026-03-04', { now: NOW })).toEqual({ ok: true, readDate: '2026-03-04', changed: true });
+        expect(NF.applyReadDate(notes, 'U', books.U, '2026-03-04', { now: NOW })).toEqual({ ok: true, readDate: '2026-03-04', readMark: null, changed: true });
         expect(notes.U).toEqual({ memo: '', rating: 0, readDate: '2026-03-04' });
         expect(NF.readState(books.U, notes.U)).toMatchObject({ read: true, source: 'readDate' });
         expect(NF.applyReadDate(notes, 'Z', null, '2026-03-04', { now: NOW })).toEqual({ ok: false, reason: 'noBook' });
@@ -64,7 +68,7 @@ describe('書く口の検査 (NoteFields.applyReadDate)', () => {
         const notes = {};
         expect(NF.applyReadDate(notes, 'U', books.U, '2025-06-15', { now: NOW }).ok).toBe(true);
         expect(NF.readState(books.U, notes.U).read).toBe(true);
-        expect(NF.applyReadDate(notes, 'U', books.U, null)).toEqual({ ok: true, readDate: null, changed: true });
+        expect(NF.applyReadDate(notes, 'U', books.U, null)).toEqual({ ok: true, readDate: null, readMark: null, changed: true });
         expect(NF.readState(books.U, notes.U)).toEqual({ read: false, readAt: null, source: null });
     });
     it.each(['2026-02-30', 'March 4', '2026', '2026-3-4', '2026-03-04T00:00:00Z', 'ばなな', 20260304, '26-03-04'])(
@@ -86,11 +90,11 @@ describe('書く口の検査 (NoteFields.applyReadDate)', () => {
         const notes = { S: { rating: 3, memo: '', ratedAt: T1, readDate: '2020-01-02' } };
         const book = { asin: 'S', readStatus: 'UNKNOWN' };
         expect(NF.readState(book, notes.S).source).toBe('readDate');
-        expect(NF.applyReadDate(notes, 'S', book, null)).toEqual({ ok: true, readDate: null, changed: true });
+        expect(NF.applyReadDate(notes, 'S', book, null)).toEqual({ ok: true, readDate: null, readMark: null, changed: true });
         expect(notes.S.readDate).toBeUndefined();
         expect(NF.readState(book, notes.S)).toEqual({ read: true, readAt: T1, source: 'ratedAt' });
         const empty = {};
-        expect(NF.applyReadDate(empty, 'R', books.R, '')).toEqual({ ok: true, readDate: null, changed: false });
+        expect(NF.applyReadDate(empty, 'R', books.R, '')).toEqual({ ok: true, readDate: null, readMark: null, changed: false });
         expect(empty).toEqual({});
     });
 });
@@ -278,5 +282,211 @@ describe('★を変えた時の知らせ (NoteFields.ratingChangeNotice・出す
     it('★を付ける (0→3) は出さない', () => {
         expect(NF.ratingChangeNotice(unread, { rating: 0 }, { rating: 3, ratedAt: at })).toBeNull();
         expect(NF.ratingChangeNotice(unread, null, { rating: 3, ratedAt: at })).toBeNull();
+    });
+});
+
+/** class の中のメソッドの本文 (4字下げの「name(」の行から、次の4字下げの「}」の行まで・decide-loaded-state.test.js と同じ切り出し) */
+function appMethods(names) {
+    const lines = fs.readFileSync(path.resolve(process.cwd(), 'js/bookshelf.js'), 'utf8').split(/\r?\n/);
+    const body = names.map((name) => {
+        const start = lines.findIndex((l) => l.startsWith(`    ${name}(`));
+        if (start < 0) throw new Error(`${name} が js/bookshelf.js に見つからない`);
+        const end = lines.findIndex((l, i) => i > start && l === '    }');
+        return lines.slice(start, end + 1).join('\n');
+    }).join('\n');
+    return new Function('NoteFields', `return class { ${body} }`)(NF);
+}
+
+describe('手で選ぶ読了の印 (notes[asin].readMark・イシュー#903)', () => {
+    const at = '2026-03-04T01:00:00.000Z';
+    const read = { asin: 'R', readStatus: 'READ' };
+    const unread = { asin: 'U', readStatus: 'UNKNOWN' };
+
+    it('readState の優先: 暦の日の readDate → なし → 不明 → ★・READ', () => {
+        // 日付＋なし → 日付で読了 (日付が先)
+        expect(NF.readState(unread, { readDate: '2026-03-04', readMark: 'none' })).toMatchObject({ read: true, source: 'readDate' });
+        expect(NF.readState(read, { rating: 4, ratedAt: at, readDate: '2026-03-04', readMark: 'unknown' })).toMatchObject({ read: true, source: 'readDate' });
+        // なし＋★＋READ → 読了でない
+        expect(NF.readState(read, { rating: 5, ratedAt: at, readMark: 'none' })).toEqual({ read: false, readAt: null, source: null });
+        // 不明＋★ (★を付けた日) → 読了で日付不明 (年に数えない)
+        expect(NF.readState(unread, { rating: 3, ratedAt: at, readMark: 'unknown' })).toEqual({ read: true, readAt: null, source: null });
+        // 不明だけ (★も READ も無い) → 読了
+        expect(NF.readState(unread, { readMark: 'unknown' })).toEqual({ read: true, readAt: null, source: null });
+        expect(NF.readState(null, { readMark: 'unknown' }).read).toBe(true);
+        // ほかの値は無い物 (★・READ から決める)
+        ['foo', 'NONE', '', 1, true, null].forEach((v) => {
+            expect(NF.readState(unread, { rating: 3, ratedAt: at, readMark: v })).toEqual({ read: true, readAt: at, source: 'ratedAt' });
+            expect(NF.readState(unread, { readMark: v })).toEqual({ read: false, readAt: null, source: null });
+            expect(NF.readState(read, { readMark: v })).toEqual({ read: true, readAt: null, source: null });
+        });
+        // 形の合わない readDate は無い物＝印へ進む。book 側の readMark は読まない
+        expect(NF.readState(read, { readDate: '2026-02-30', readMark: 'none' })).toEqual({ read: false, readAt: null, source: null });
+        expect(NF.readState({ ...read, readMark: 'none' }, {})).toEqual({ read: true, readAt: null, source: null });
+    });
+
+    it('readMarkValue は none・unknown だけを通す', () => {
+        expect(NF.readMarkValue('none')).toBe('none');
+        expect(NF.readMarkValue('unknown')).toBe('unknown');
+        ['foo', 'None', '', null, undefined, 0, {}].forEach((v) => expect(NF.readMarkValue(v)).toBeNull());
+    });
+
+    it('applyReadDate: 日付と印は片方だけ・null で両方消す・changed は組で決める・蔵書に無い本は noBook', () => {
+        const book = { asin: 'A', readStatus: 'READ' };
+        const notes = {};
+        expect(NF.applyReadDate(notes, 'A', book, 'none', { now: NOW })).toEqual({ ok: true, readDate: null, readMark: 'none', changed: true });
+        expect(notes.A).toEqual({ memo: '', rating: 0, readMark: 'none' });
+        expect(NF.readState(book, notes.A).read).toBe(false);
+        // 同じ印をもう一度 → 変わらない
+        expect(NF.applyReadDate(notes, 'A', book, 'none', { now: NOW })).toEqual({ ok: true, readDate: null, readMark: 'none', changed: false });
+        // 日付を書く → 印が消える
+        expect(NF.applyReadDate(notes, 'A', book, '2026-03-04', { now: NOW })).toEqual({ ok: true, readDate: '2026-03-04', readMark: null, changed: true });
+        expect(notes.A).toEqual({ memo: '', rating: 0, readDate: '2026-03-04' });
+        // 印を書く → 日付が消える
+        expect(NF.applyReadDate(notes, 'A', book, 'unknown', { now: NOW })).toEqual({ ok: true, readDate: null, readMark: 'unknown', changed: true });
+        expect(notes.A).toEqual({ memo: '', rating: 0, readMark: 'unknown' });
+        // 印から別の印
+        expect(NF.applyReadDate(notes, 'A', book, 'none').changed).toBe(true);
+        expect(notes.A.readMark).toBe('none');
+        // null・'' で両方消える (2台の合わせで両方残った形も)
+        notes.A.readDate = '2020-01-01';
+        expect(NF.applyReadDate(notes, 'A', book, null)).toEqual({ ok: true, readDate: null, readMark: null, changed: true });
+        expect(notes.A).toEqual({ memo: '', rating: 0 });
+        expect(NF.readState(book, notes.A)).toEqual({ read: true, readAt: null, source: null });
+        expect(NF.applyReadDate(notes, 'A', book, '')).toEqual({ ok: true, readDate: null, readMark: null, changed: false });
+        // note の無い本に印を書くと note を作る
+        expect(NF.applyReadDate(notes, 'B', unread, 'unknown').ok).toBe(true);
+        expect(notes.B).toEqual({ memo: '', rating: 0, readMark: 'unknown' });
+        // 蔵書に無い本には書かない
+        expect(NF.applyReadDate(notes, 'Z', null, 'none')).toEqual({ ok: false, reason: 'noBook' });
+        expect(NF.applyReadDate(notes, 'Z', null, 'unknown')).toEqual({ ok: false, reason: 'noBook' });
+        expect(notes.Z).toBeUndefined();
+        // 印でも日付でもない値・範囲の外の日は書かない (今の印を変えない)
+        notes.A.readMark = 'unknown';
+        expect(NF.applyReadDate(notes, 'A', book, 'foo')).toEqual({ ok: false, reason: 'format' });
+        expect(NF.applyReadDate(notes, 'A', book, 'NONE')).toEqual({ ok: false, reason: 'format' });
+        expect(NF.applyReadDate(notes, 'A', book, '2026-12-07', { now: NOW })).toEqual({ ok: false, reason: 'range' });
+        expect(notes.A).toEqual({ memo: '', rating: 0, readMark: 'unknown' });
+    });
+
+    it('アプリの口 saveReadDate: 印を書いて保存し note:updated を出す。変わらなければ保存しない', async () => {
+        const App = appMethods(['saveReadDate']);
+        const app = new App();
+        const saved = [];
+        const emitted = [];
+        app.userData = { notes: { R: { memo: '', rating: 3, ratedAt: at, readDate: '2025-01-02' } } };
+        app.books = [read];
+        app.saveUserData = async () => { saved.push(JSON.stringify(app.userData.notes)); };
+        app.pluginAPI = { _emit: (ev, p) => emitted.push([ev, p.asin, { ...p.note }]) };
+        expect(await app.saveReadDate('R', 'none')).toEqual({ ok: true, readDate: null, readMark: 'none' });
+        expect(app.userData.notes.R).toEqual({ memo: '', rating: 3, ratedAt: at, readMark: 'none' });
+        expect(saved).toHaveLength(1);
+        expect(emitted).toEqual([['note:updated', 'R', { memo: '', rating: 3, ratedAt: at, readMark: 'none' }]]);
+        expect(await app.saveReadDate('R', 'none')).toEqual({ ok: true, readDate: null, readMark: 'none' });
+        expect(saved).toHaveLength(1);
+        expect(await app.saveReadDate('R', null)).toEqual({ ok: true, readDate: null, readMark: null });
+        expect(app.userData.notes.R).toEqual({ memo: '', rating: 3, ratedAt: at });
+        expect(await app.saveReadDate('X', 'unknown')).toEqual({ ok: false, reason: 'noBook' });
+        expect(saved).toHaveLength(2);
+    });
+
+    it('★の操作 (stamp)・プラグインの updateNote は readMark に触らない。プラグインは readMark を書けない', async () => {
+        const n = { rating: 3, ratedAt: at, readMark: 'none' };
+        NF.stamp('X', { ...n }, Object.assign(n, { rating: 0 }));
+        expect(n.readMark).toBe('none');
+        NF.stamp('X', { ...n }, Object.assign(n, { rating: 4 }));
+        expect(n.readMark).toBe('none');
+        const app = makeApp({ A: { rating: 3, memo: '', ratedAt: at, readMark: 'unknown' } }, [{ asin: 'A', readStatus: 'UNKNOWN' }]);
+        const api = plugin(app);
+        await api.updateNote('A', { rating: 0 });
+        expect(app.userData.notes.A.readMark).toBe('unknown');
+        expect(api.getReadState('A')).toEqual({ read: true, readAt: null, source: null });
+        await api.updateNote('A', { readMark: 'none', memo: 'x' });
+        expect(app.userData.notes.A).toMatchObject({ readMark: 'unknown', memo: 'x' });
+        await api.updateNote('B', { readMark: 'none' });
+        expect(app.userData.notes.B?.readMark).toBeUndefined();
+    });
+
+    it('stripDates が readMark を外す', () => {
+        expect(NF.stripDates({ readMark: 'none', readDate: '2026-01-01', ratedAt: at, memoAt: at, memo: 'm', rating: 2 })).toEqual({ memo: 'm', rating: 2 });
+    });
+
+    it('★を変えた時の知らせ: 手で選んだ印のある本は出さない (stamp を通した後の note で)', () => {
+        const run = (book, prev, rating) => { const next = NF.stamp(book.asin, { ...prev }, { ...prev, rating }); return NF.ratingChangeNotice(book, prev, next); };
+        [read, unread].forEach((book) => ['none', 'unknown'].forEach((mark) => {
+            expect(run(book, { rating: 3, ratedAt: at, readMark: mark }, 0)).toBeNull();
+            expect(run(book, { rating: 0, readMark: mark }, 4)).toBeNull();
+        }));
+    });
+
+    it('保存の整形 → JSON → 読み込みの整形で readMark が1字も変わらない (知らない値も通す)', () => {
+        const text = JSON.stringify({ notes: {
+            A: { readMark: 'none' },
+            B: { rating: 3, ratedAt: at, readMark: 'unknown' },
+            C: { readMark: 'someday' }
+        } }, null, 2);
+        const loaded = {};
+        Object.entries(JSON.parse(text).notes).forEach(([a, n]) => { loaded[a] = NF.fromStored(n); });
+        expect(roundTripText(loaded)).toBe(text);
+        expect(NF.readState(read, loaded.C)).toEqual({ read: true, readAt: null, source: null });
+    });
+
+    it('短文メモを空にしても readMark の note は消えない (BookshelfManager.setMemo)', () => {
+        const app = { userData: { notes: { R: { memo: 'a', rating: 0, readMark: 'none' } }, bookshelves: [] } };
+        new window.BookshelfManager(app).setMemo('R', '');
+        expect(app.userData.notes.R).toMatchObject({ readMark: 'none' });
+    });
+
+    describe('ハブの合わせ (StorageAdapter.mergeRemoteChange)', () => {
+        const P = 'private/notes.json';
+        const J = (notes) => JSON.stringify({ notes }, null, 2);
+        it('片方だけが印を入れた・変えた・消した → その値になる', () => {
+            const base = J({ A: { rating: 3, ratedAt: T1 }, B: { readMark: 'none' }, C: { readMark: 'unknown' } });
+            const local = J({ A: { rating: 3, ratedAt: T1, readMark: 'none' }, B: { readMark: 'none' }, C: {} });
+            const remote = J({ A: { rating: 3, ratedAt: T1 }, B: { readMark: 'unknown' }, C: { readMark: 'unknown' } });
+            const m = JSON.parse(SA.mergeRemoteChange(P, base, local, remote)).notes;
+            expect(m.A.readMark).toBe('none');
+            expect(m.B.readMark).toBe('unknown');
+            expect(m.C?.readMark).toBeUndefined();
+        });
+        it('2台が同じ本に別の印を入れた・片方が変えて片方が消した → 合わせられない (3択へ)', () => {
+            expect(SA.mergeRemoteChange(P, J({ A: { rating: 3 } }), J({ A: { rating: 3, readMark: 'none' } }), J({ A: { rating: 3, readMark: 'unknown' } }))).toBeNull();
+            expect(SA.mergeRemoteChange(P, J({ A: { readMark: 'none' } }), J({ A: { readMark: 'unknown' } }), J({ A: {} }))).toBeNull();
+        });
+        it('片方が日付・片方が印を入れた → 両方残り、読了の決まりは日付が先', () => {
+            const out = SA.mergeRemoteChange(P, J({ A: { rating: 3 } }), J({ A: { rating: 3, readDate: '2026-03-04' } }), J({ A: { rating: 3, readMark: 'none' } }));
+            const m = JSON.parse(out).notes;
+            expect(m.A).toMatchObject({ readDate: '2026-03-04', readMark: 'none' });
+            expect(NF.readState(read, m.A)).toMatchObject({ read: true, source: 'readDate' });
+        });
+    });
+
+    it('往復: 書き出し (buildExportData) → 旧形式の取り込み (migrateFromLegacy) で readMark が戻る。ほかの値は戻さない', async () => {
+        const App = appMethods(['buildExportData']);
+        const app = new App();
+        app.userData = { settings: {}, bookshelves: [], bookOrder: {}, notes: {
+            N: { memo: '', rating: 4, ratedAt: at, readMark: 'none' },
+            K: { memo: '', rating: 0, readMark: 'unknown' },
+            D: { memo: '', rating: 0, readDate: '2025-05-05', readMark: 'none' },
+            F: { memo: '', rating: 0, readMark: 'foo' },
+            P: { memo: '', rating: 2 }
+        } };
+        app.books = ['N', 'K', 'D', 'F', 'P'].map((asin) => ({ asin, title: asin, readStatus: asin === 'N' ? 'READ' : 'UNKNOWN' }));
+        const exported = app.buildExportData();
+        expect(exported.books.N.readMark).toBe('none');
+        expect(exported.books.K.readMark).toBe('unknown');
+        expect(exported.books.P.readMark).toBeUndefined();
+        const written = {};
+        const adapter = new Proxy({
+            readJSON: async (p) => (p === 'library.json' ? JSON.parse(JSON.stringify(exported)) : null),
+            writeJSON: async (p, d) => { written[p] = JSON.parse(JSON.stringify(d)); }
+        }, { get: (t, k) => (k in t ? t[k] : async () => null) });
+        await new window.BookshelfStorage(adapter).migrateFromLegacy();
+        const notes = written['private/notes.json'].notes;
+        expect(notes.N).toEqual({ memo: '', rating: 4, hasDetailMemo: false, ratedAt: at, readMark: 'none' });
+        expect(notes.K).toEqual({ memo: '', rating: 0, hasDetailMemo: false, readMark: 'unknown' });
+        expect(notes.D).toEqual({ memo: '', rating: 0, hasDetailMemo: false, readDate: '2025-05-05', readMark: 'none' });
+        expect(notes.F).toBeUndefined();
+        expect(NF.readState({ readStatus: 'READ' }, notes.N).read).toBe(false);
+        expect(NF.readState({ readStatus: 'UNKNOWN' }, notes.K).read).toBe(true);
     });
 });

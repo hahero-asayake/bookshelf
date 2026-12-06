@@ -13,10 +13,18 @@
 //   (DATE_KEYS に入れない＝2台で別の日なら3択)。書く口は checkReadDate で検査する。★が無くても書ける (イシュー#899)。
 //   ★の操作では readDate に触らない (★は評価・readDate は読んだ日の別の物。★を外しても読了日は残る＝読了のまま)。
 //   readState は見る端末のその日の正午の時刻で返す (UTC より西の端末で前の日・前の年に数わらない)。プラグインは書けない。
+// - readMark (利用者が手で選んだ読了の印・イシュー#903) は 'none' (なし＝読んでいない) か 'unknown' (不明＝読んだが日は
+//   分からない)。無い＝手で選んでいない (★・READ から決める)。ほかの値は無い物として読む (保存・読み込みでは知らない値も通す)。
+//   readDate とは別の欄 (readDate は暦の日だけと約束している＝古い版の端末は知らない欄として通す)。読了の決まりでは
+//   readDate (暦の日) → readMark → ★・READ の順 (日付と印が両方残った時は日付が先)。書く口は readDate と同じ applyReadDate の
+//   1か所で、日付と印は片方だけを残す。★の操作・取込では触らない。合わせでは readDate と同じ「利用者が入れた値」
+//   (DATE_KEYS に入れない＝欄ごとに合わせ、2台で別の印なら3択)。プラグインは書けない。
 (function () {
     const DATE_KEYS = ['ratedAt', 'memoAt'];
     // プラグインの updateNote が書けない欄 (合わせで付け直す DATE_KEYS とは別の並び)
-    const PLUGIN_READONLY_KEYS = ['ratedAt', 'memoAt', 'readDate'];
+    const PLUGIN_READONLY_KEYS = ['ratedAt', 'memoAt', 'readDate', 'readMark'];
+    // 手で選ぶ読了の印 (notes[asin].readMark の値・イシュー#903)
+    const READ_MARKS = ['none', 'unknown'];
     const READ_DATE_MIN = '1900-01-01';
     const OWNER = { ratedAt: 'rating', memoAt: 'memo' };
     // ★を外した時刻を同じ起動の間だけ覚える (asin → ratedAt)。保存しない
@@ -82,6 +90,11 @@
             return dayMs(v) !== null ? v : null;
         },
 
+        /** readMark として読める値 ('none'＝なし・'unknown'＝不明) ならその字、違えば null (手で選んでいない) */
+        readMarkValue(v) {
+            return READ_MARKS.includes(v) ? v : null;
+        },
+
         /** 端末の暦の今日 'YYYY-MM-DD' (opt.now で固定できる) */
         today(opt = {}) {
             const b = bm();
@@ -104,29 +117,38 @@
         },
 
         /**
-         * 手で入れる読了の日を notes に書く (検査つき・アプリの口 saveReadDate はこれを呼んで保存するだけ)。
-         * 通らなければ notes を変えずに { ok:false, reason }。null・'' は欄ごと消す。消す物が無ければ note を作らない。
-         * 蔵書に無い本 (book が null) には書かない (reason 'noBook')。
+         * 手で入れる読了の日・手で選ぶ読了の印を notes に書く (検査つき・アプリの口 saveReadDate はこれを呼んで保存するだけ)。
+         * 値は 'YYYY-MM-DD' (readDate に入れ readMark を消す)・'none'／'unknown' (readMark に入れ readDate を消す・イシュー#903)・
+         * null／'' (両方消す＝★・READ から決める自動へ戻る)。日付は checkReadDate で検査し、通らなければ notes を変えずに
+         * { ok:false, reason }。消す物が無ければ note を作らない。蔵書に無い本 (book が null) には書かない (reason 'noBook')。
          * @param {object} notes userData.notes (書き換える)
          * @param {string} asin
          * @param {object|null} book 蔵書の1冊 (無ければ書けない＝'noBook')
-         * @param {*} value 'YYYY-MM-DD' か null・''
+         * @param {*} value 'YYYY-MM-DD'・'none'・'unknown' か null・''
          * @param {{now?: *}} [opt]
-         * @returns {{ok: true, readDate: string|null, changed: boolean} | {ok: false, reason: 'noBook'|'format'|'range'}}
+         * @returns {{ok: true, readDate: string|null, readMark: string|null, changed: boolean} | {ok: false, reason: 'noBook'|'format'|'range'}}
+         *   changed は (readDate, readMark) の組が変わったか
          */
         applyReadDate(notes, asin, book, value, opt = {}) {
             const note = (notes && notes[asin]) || null;
             if (!book) return { ok: false, reason: 'noBook' };
-            const r = NoteFields.checkReadDate(value, { now: opt.now });
-            if (!r.ok) return r;
+            const mark = NoteFields.readMarkValue(value);
+            let day = null;
+            if (mark === null) {
+                const r = NoteFields.checkReadDate(value, { now: opt.now });
+                if (!r.ok) return r;
+                day = r.value;
+            }
             if (!note) {
-                if (r.value === null) return { ok: true, readDate: null, changed: false };
+                if (day === null && mark === null) return { ok: true, readDate: null, readMark: null, changed: false };
                 notes[asin] = { memo: '', rating: 0 };
             }
             const n = notes[asin];
-            const before = n.readDate;
-            if (r.value === null) delete n.readDate; else n.readDate = r.value;
-            return { ok: true, readDate: r.value, changed: before !== n.readDate };
+            const beforeDay = n.readDate;
+            const beforeMark = n.readMark;
+            if (day === null) delete n.readDate; else n.readDate = day;
+            if (mark === null) delete n.readMark; else n.readMark = mark;
+            return { ok: true, readDate: day, readMark: mark, changed: beforeDay !== n.readDate || beforeMark !== n.readMark };
         },
 
         /**
@@ -155,7 +177,8 @@
                 if (pr > 0 && p.ratedAt) removedRatedAt.set(asin, p.ratedAt);
                 delete next.ratedAt;
             }
-            // 手で入れた読了の日 (readDate) は★の操作で触らない (イシュー#899＝★を外しても読了日は残る・付けても動かない)
+            // 手で入れた読了の日 (readDate) は★の操作で触らない (イシュー#899＝★を外しても読了日は残る・付けても動かない)。
+            // 手で選んだ読了の印 (readMark) も同じく触らない (イシュー#903)
             // 短文メモ
             const pm = typeof p.memo === 'string' ? p.memo : '';
             const nm = typeof next.memo === 'string' ? next.memo : '';
@@ -219,10 +242,15 @@
         },
 
         /**
-         * 「読了」の決まり (1か所だけ)。読了＝★が1以上 または Kindle の readStatus が 'READ'
-         * または notes の readDate が暦の日として読める (手で入れた読了日・イシュー#899)。book 側の readDate は読まない。
-         * 読了の日の優先: notes の readDate (手で入れた暦の日・形の合わない値は無い物) → ratedAt (★を初めて付けた時刻) → 不明。
+         * 「読了」の決まり (1か所だけ)。上から順に当たった物で決める:
+         *   ① notes の readDate が暦の日として読める (手で入れた読了日・イシュー#899) → 読了・その日
+         *      (readMark と両方残った時も日付が先＝古い版の端末が後から日付を入れた・2台の合わせで両方残った)
+         *   ② notes の readMark が 'none' (手で選んだ「なし」・イシュー#903) → 読了でない (★・READ が在っても)
+         *   ③ notes の readMark が 'unknown' (手で選んだ「不明」) → 読了・日付不明 (★を付けた日を使わない＝年に数えない)
+         *   ④ ★が1以上 または Kindle の readStatus が 'READ' → 読了。日付は ratedAt (★を初めて付けた時刻) → 不明
+         * 形の合わない readDate・readMark は無い物として次へ進む。book 側の readDate・readMark は読まない。
          * Kindle の取込の acquiredTime (手に入れた日) は読了の日に使わない。読了でない本の日付は常に不明。
+         * 手で選んだかどうかは返さない (画面は note の readDate・readMark を読む)。
          * @param {object|null} book 蔵書の1冊 (readStatus を見る)
          * @param {object|null} note notes[asin]
          * @returns {{read: boolean, readAt: string|null, source: 'readDate'|'ratedAt'|null}}
@@ -233,14 +261,17 @@
             const n = (note && typeof note === 'object') ? note : {};
             const b = (book && typeof book === 'object') ? book : {};
             const ms = dayMs(n.readDate);
-            const read = (Number(n.rating) || 0) > 0 || b.readStatus === 'READ' || ms !== null;
-            if (!read) return { read: false, readAt: null, source: null };
-            const valid = (v) => typeof v === 'string' && v !== '' && !Number.isNaN(Date.parse(v));
             if (ms !== null) {
                 const noon = new Date(ms);
                 noon.setHours(12, 0, 0, 0);
                 return { read: true, readAt: noon.toISOString(), source: 'readDate' };
             }
+            const mark = NoteFields.readMarkValue(n.readMark);
+            if (mark === 'none') return { read: false, readAt: null, source: null };
+            if (mark === 'unknown') return { read: true, readAt: null, source: null };
+            const read = (Number(n.rating) || 0) > 0 || b.readStatus === 'READ';
+            if (!read) return { read: false, readAt: null, source: null };
+            const valid = (v) => typeof v === 'string' && v !== '' && !Number.isNaN(Date.parse(v));
             if ((Number(n.rating) || 0) > 0 && valid(n.ratedAt)) return { read: true, readAt: n.ratedAt, source: 'ratedAt' };
             return { read: true, readAt: null, source: null };
         },
@@ -251,7 +282,8 @@
          *   (a) 読了でなくなる (READ でなく手で入れた日も無い本の★を外す＝★を付けた日しか無い) → kind 'removed'
          *   (b) 読了のまま日付が不明に戻る (READ の本で★を付けた日しか無い) → kind 'unknown'
          * 付け直し (★3→★5)・手で入れた日が在る (READ かに依らず読了のまま・イシュー#899)・日付不明の★を外す は
-         * 読了日が変わらないので null。
+         * 読了日が変わらないので null。手で選んだ「なし」「不明」の本 (readMark・イシュー#903) も、★に依らず読了日が
+         * 無いので null (式は変えない＝変える前の readAt が null)。
          * @param {object|null} book 蔵書の1冊
          * @param {object|null} prevNote 書き換える前の note
          * @param {object|null} nextNote 書き換えた後の note

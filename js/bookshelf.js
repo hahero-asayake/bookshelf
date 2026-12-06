@@ -3881,6 +3881,8 @@ class VirtualBookshelf {
                 ...(this.userData.notes?.[book.asin]?.memoAt && { memoAt: this.userData.notes[book.asin].memoAt }),
                 // 手で入れた読了の日も往復に載せる (公開の出力には出さない・イシュー#866)
                 ...(this.userData.notes?.[book.asin]?.readDate && { readDate: this.userData.notes[book.asin].readDate }),
+                // 手で選んだ読了の印 (なし・不明) も往復に載せる (公開の出力には出さない・イシュー#903)
+                ...(this.userData.notes?.[book.asin]?.readMark && { readMark: this.userData.notes[book.asin].readMark }),
                 ...(book.updatedAsin?.trim() && { updatedAsin: book.updatedAsin })
             };
         });
@@ -7969,20 +7971,22 @@ class VirtualBookshelf {
      * 手で入れる読了の日を入れる・直す・消す口 (イシュー#866・書く所はここだけ)。
      * 値は 'YYYY-MM-DD' (端末の暦の日)。null・'' で欄ごと消す＝読了の日は★を付けた日 → 不明へ戻る
      * (★も READ も無い本は読了でなくなる)。★が無い本にも書ける (読了日を入れた本は読了・イシュー#899)。
+     * 'none' (なし＝読んでいない)・'unknown' (不明＝読んだが日は分からない) は手で選ぶ読了の印 (notes の readMark・
+     * イシュー#903)。日付を書くと印を消し、印を書くと日付を消す。null・'' は両方消す (★・READ から決める自動へ戻る)。
      * 検査 (蔵書に在る本だけ・形・暦・1900-01-01〜今日) に通らなければ書かずに { ok:false, reason } を返す。
      * 保存できた時だけ note:updated を出す (saveRating と同じ形)。
-     * @returns {Promise<{ok: boolean, reason?: string, readDate?: string|null}>}
+     * @returns {Promise<{ok: boolean, reason?: string, readDate?: string|null, readMark?: string|null}>}
      */
     saveReadDate(asin, value, opt = {}) {
         if (!this.userData.notes) this.userData.notes = {};
         const book = (this.books || []).find(b => b.asin === asin) || null;
         const r = NoteFields.applyReadDate(this.userData.notes, asin, book, value, opt);
         if (!r.ok) return Promise.resolve({ ok: false, reason: r.reason });
-        if (!r.changed) return Promise.resolve({ ok: true, readDate: r.readDate });
+        if (!r.changed) return Promise.resolve({ ok: true, readDate: r.readDate, readMark: r.readMark });
         const saved = this.saveUserData();
         return Promise.resolve(saved).then(() => {
             if (this.pluginAPI) this.pluginAPI._emit('note:updated', { asin, note: this.userData.notes?.[asin] || { memo: '', rating: 0 } });
-            return { ok: true, readDate: r.readDate };
+            return { ok: true, readDate: r.readDate, readMark: r.readMark };
         });
     }
     

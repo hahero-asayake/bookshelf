@@ -185,7 +185,9 @@ class BookshelfStorage {
             allBooks.push(asin);
             // 手で入れた読了の日は、形の合う時だけ戻す (★・READ に依らない・イシュー#899)
             const readDate = window.NoteFields ? window.NoteFields.calendarDay(b.readDate) : null;
-            if (b.memo || b.rating || readDate) {
+            // 手で選んだ読了の印も、'none'・'unknown' の時だけ戻す (イシュー#903)
+            const readMark = window.NoteFields ? window.NoteFields.readMarkValue(b.readMark) : null;
+            if (b.memo || b.rating || readDate || readMark) {
                 allNotes[asin] = {
                     memo: b.memo || '',
                     rating: b.rating || 0,
@@ -193,7 +195,8 @@ class BookshelfStorage {
                     // 書き出しに載せた★・短文メモの日付を戻す (イシュー#853)
                     ...(b.rating && b.ratedAt ? { ratedAt: b.ratedAt } : {}),
                     ...(b.memo && b.memoAt ? { memoAt: b.memoAt } : {}),
-                    ...(readDate ? { readDate } : {})
+                    ...(readDate ? { readDate } : {}),
+                    ...(readMark ? { readMark } : {})
                 };
             }
         });
