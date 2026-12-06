@@ -33,7 +33,7 @@
 - 呼び出しごとに都度 `this.library.books.find(book => book.asin === asin)` で現在の状態を確認し、既存なら `throw` する。
 - 単発呼び出しでは重複を防げる。並行して2回呼ばれた場合（race condition）に限り理論上は重複の余地が残るが、UI上は取込とは別のモーダルで単発操作であり、本データの重複2組がこの経路から来たと推測する根拠は無い（`source` が両方 `kindle_import` のため、下記の実データ確認でこの経路は否定できる）。
 
-### tmp/401 実データでの裏付け（`/home/kuroko/GitHub/bookshelf/tmp/401/library.json`）
+### tmp/401 実データでの裏付け（`tmp/401/library.json`）
 `jq` で重複2組の全フィールドを確認:
 
 ```

@@ -62,7 +62,7 @@
 
 ### #587 の着地の確認
 
-- 1回目（04:14）: `git log origin/main --grep="Issue: #587"` は0件＝未着地。その時点で、#587 の作業場所（`/home/kuroko/worktrees/bookshelf/issue-587`）の修正 commit **a1e88b9**（04:05・テストの commit bb39989 を1本にまとめ直したもの）を読んで、設計を書いた。
+- 1回目（04:14）: `git log origin/main --grep="Issue: #587"` は0件＝未着地。その時点で、#587 の作業場所（`issue-587 の作業ツリー`）の修正 commit **a1e88b9**（04:05・テストの commit bb39989 を1本にまとめ直したもの）を読んで、設計を書いた。
 - 2回目（04:17）: **a1e88b9 が origin/main に着地していた**（origin/main = a1e88b9）。読んだ実装がそのまま main に入ったので、設計はそのまま有効。
 - 着地に合わせて、こちらの branch を `git rebase --onto origin/main ef39baf` で載せ直した。cherry-pick した ef39baf（=bb39989）は外し、storage-fakes.js・shelf-file-delete.spec.js・587-results.md は #587 側（main）を正とした＝②の申し送りどおり。
 - 以下の行番号は、断りが無ければ origin/main a1e88b9 のもの。

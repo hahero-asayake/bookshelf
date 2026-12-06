@@ -17,8 +17,8 @@
 すべて chromium、`PORT=8116 PLAYWRIGHT_BASE_URL=http://localhost:8116`。
 
 1. 赤の再現（`git checkout gate-red-588 -- tests/e2e/gate/j6-4-sync-conflict.spec.js`）
-   - `playwright test tests/e2e/gate/j6-4-sync-conflict.spec.js --project=chromium --repeat-each=3` → **3 failed（3/3 赤）**。3回とも同じ所（spec:63）で止まった。`expect(conflictDialog(other)).toBeVisible({ timeout: 20000 })` が20秒待っても出ない。ログ: `/home/kuroko/worktrees/bookshelf/_artifacts/616/j6-4-red.log`
-2. 実測用の spec（`/home/kuroko/worktrees/bookshelf/_artifacts/616/zz-probe-616.spec.js`）。j6-4 と同じ筋でハブ/GitHub を流し、Bの保存の15秒後に状態を読んだ。2 passed（記録用）。ログ: `/home/kuroko/worktrees/bookshelf/_artifacts/616/probe.log`
+   - `playwright test tests/e2e/gate/j6-4-sync-conflict.spec.js --project=chromium --repeat-each=3` → **3 failed（3/3 赤）**。3回とも同じ所（spec:63）で止まった。`expect(conflictDialog(other)).toBeVisible({ timeout: 20000 })` が20秒待っても出ない。ログ: `<作業ツリーの外の記録>/616/j6-4-red.log`
+2. 実測用の spec（`<作業ツリーの外の記録>/616/zz-probe-616.spec.js`）。j6-4 と同じ筋でハブ/GitHub を流し、Bの保存の15秒後に状態を読んだ。2 passed（記録用）。ログ: `<作業ツリーの外の記録>/616/probe.log`
 
 | | 3択 | Bの短文メモが保存先に入った | Aの短文メモが保存先に残った | Bの pendingSync | Bの同期欄 |
 |---|---|---|---|---|---|
@@ -93,13 +93,13 @@ GitHub では衝突にかかわる console は1行も出なかった（404 の�
 
 ## step2 への申し送り
 
-- node は PATH に無い。`env PATH=/home/sei/.nvm/versions/node/v24.18.0/bin:/usr/local/bin:/usr/bin:/bin` を付けて `node_modules/.bin/playwright` を呼ぶ。
-- 実測用の spec は `/home/kuroko/worktrees/bookshelf/_artifacts/616/zz-probe-616.spec.js`（tests/ からは外した）。GitHub の門のE2E の下書きに使える。
+- node は PATH に無い。`env PATH=~/.nvm/versions/node/v24.18.0/bin:/usr/local/bin:/usr/bin:/bin` を付けて `node_modules/.bin/playwright` を呼ぶ。
+- 実測用の spec は `<作業ツリーの外の記録>/616/zz-probe-616.spec.js`（tests/ からは外した）。GitHub の門のE2E の下書きに使える。
 - 赤の spec `tests/e2e/gate/j6-4-sync-conflict.spec.js` は worktree に stage 済み（未 commit）。
 
 ## step3 の実測: 2台が別々の本の短文メモを交互に保存した時（②の依頼・2026-11-14）
 
-実測用の spec `/home/kuroko/worktrees/bookshelf/_artifacts/616/zz-probe-616c.spec.js` を chromium で流した（ログは同じ場所の `probe-c.log`）。
+実測用の spec `<作業ツリーの外の記録>/616/zz-probe-616c.spec.js` を chromium で流した（ログは同じ場所の `probe-c.log`）。
 手順は3つ。端末Bを先に開いておき、Aが本1に書いて保存先に届ける。Bは読み直さずに本2に書く。そのあとAがもう一度本1に書く。
 
 | 保存先 | Bが本2に書いた時（Aが先に保存していた） | Aがもう一度本1に書いた時 |

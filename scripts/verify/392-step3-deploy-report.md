@@ -15,7 +15,7 @@
 
 rollback コマンド(異常時):
 ```
-# /home/kuroko/kuroko/discord/core/tmp/wr210-lib.mjs の wr() 経由(トークンはファイルから読む・出力は画面に生出力しない)
+# <リポジトリ外の道具>/wr210-lib.mjs の wr() 経由(トークンはファイルから読む・出力は画面に生出力しない)
 wr(['rollback', '05c13b61-600f-46cf-8b63-b157e58f8d09', '-c', 'cf-worker/wrangler.hub.toml', '-m', '<理由>'])
 ```
 

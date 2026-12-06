@@ -165,7 +165,7 @@
 
 ### 全件比較（e2e-diff-main・base=origin/main 98de66d・work=f6bf371・PORT=8143・visual 込み・16:15〜16:28）
 
-- 結果一式：`/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261114-161547-2700843`（報告は `tmp/643/e2e-diff-2.txt`）。exit 0
+- 結果一式：`<作業ツリーの外の記録>/e2e-diff-20261114-161547-2700843`（報告は `tmp/643/e2e-diff-2.txt`）。exit 0
 - base 側の E2E：1019 passed・2 failed（list-staged-render・reimport-diff「手動追加は枚数・並びが正しい」）・594 skipped
 
 | 表 | 件数 | 中身 |

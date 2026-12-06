@@ -14,7 +14,7 @@
 - **新しく落ちたテスト：E2E 0件・vitest 0件**。新しく通ったテスト：0件。両方で落ちたテスト：0件。判定不能：0件。
 - work の通過が32件多いのは、新しく足した `tests/e2e/char/x2-widgets.spec.js`（char の6端末で計32件が通過。W6 のキーボードはタッチの4端末で skip＝skip が4件増えた）による。
 - 書き換えた CHAR の4件（W1・W2・W5・W6）は、テスト名が変わったため base 側には同じ名前のテストが無く、どちらの表にも出ない。work 側では全端末で通過している（一覧は docs/char/x2-char-changes.md）。
-- 結果一式：`/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261103-235941-590630/report.md`
+- 結果一式：`<作業ツリーの外の記録>/e2e-diff-20261103-235941-590630/report.md`
 
 ## rebase 後の流し直し（push 前・②指示 2026-11-04）
 
@@ -29,4 +29,4 @@
 | work | 766 | 515 | 0 | 0 |
 
 - **新しく落ちたテスト：E2E 0件・vitest 0件**。新しく通ったテスト：0件。両方で落ちたテスト：0件。判定不能：0件。
-- 結果一式：`/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261104-001116-763219/report.md`
+- 結果一式：`<作業ツリーの外の記録>/e2e-diff-20261104-001116-763219/report.md`

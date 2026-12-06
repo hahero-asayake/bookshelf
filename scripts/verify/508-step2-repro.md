@@ -5,7 +5,7 @@
 
 ## 環境の前提修正(重要・再現作業中に発覚)
 
-worktree(`issue-508`)に`node_modules`が無かったため、`/home/kuroko/worktrees/bookshelf/node_modules`への
+worktree(`issue-508`)に`node_modules`が無かったため、`<作業ツリー>/node_modules`への
 symlinkで補った(過去イシュー#435/#480と同じ対処・詳細はprojects/detail/bookshelf.md参照)。
 
 **`taskset -c 0-3`だけでは、PlaywrightのCPU数依存の既定値は変わらない**ことが実測で判明した。

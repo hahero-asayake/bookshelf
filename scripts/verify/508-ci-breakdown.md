@@ -19,7 +19,7 @@ API呼び出し: 計15回使用（内5回はnode未検出で出力を読めず�
 
 workers数: 未認証ではジョブのログ本文（"Running N tests using M workers"）を取れないため、**設定からの導出**で確定させた（API呼び出しはしていない）:
 - `playwright.config.js` に `workers`/`retries` の指定は無い（全コミットで同じ、`git log -p -- playwright.config.js` で履歴確認済み）。
-- 共有 node_modules (`/home/kuroko/worktrees/bookshelf/node_modules/playwright/lib/common/index.js:587`) を直接読んだ。`workers` 未指定時の既定値は `"50%"`（`resolveWorkers("50%")` → `Math.max(1, Math.floor(cpus/2))`）。
+- 共有 node_modules (`<作業ツリー>/node_modules/playwright/lib/common/index.js:587`) を直接読んだ。`workers` 未指定時の既定値は `"50%"`（`resolveWorkers("50%")` → `Math.max(1, Math.floor(cpus/2))`）。
 - CI ランナーのCPU数は `hardwareConcurrency=4`（各annotationの `[sort-perf-gpu]` 行で実測済み・5コミット共通）。
 - → **workers=2（floor(4/2)）が既定で全5コミット共通**。ci.yml:60 のコメント「8 worker」は現行の設定・実機CPU数と食い違う（過去の値が残っているか誤記）。
 

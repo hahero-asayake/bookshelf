@@ -119,7 +119,7 @@ commit：ec3bdf4（package.json の1行と package-lock.json だけ。設定と�
 
 **③ ハヘロの保存先が新形式か**
 
-- `/home/sei/GitHub/bookshelf-data`（remote は hahero-asayake/bookshelf-data）を、ファイルの有無と履歴だけで見た（中身は表示していない）。
+- `~/GitHub/<非公開のリポジトリ>`（remote は hahero-asayake/<非公開のリポジトリ>）を、ファイルの有無と履歴だけで見た（中身は表示していない）。
   - 在る：`private/bookshelves/all.json`・`private/library.json`・`private/bookshelves.json`・`private/notes.json`
   - 無い：直下の `library.json`・`bookshelves/all.json`・`notes.json`
   - 履歴189 commit（2026-05-31〜2026-06-07）の中で、直下の3ファイルに触れた commit は0件。最初の commit から `private/` 配下。
@@ -514,7 +514,7 @@ commit：a4b6849
 
 ### 共有の node_modules（②の申し送りの「Vitest 2.1.9 でも通るか」）
 
-- 共有の /home/sei/GitHub/bookshelf/node_modules は、もう Vitest 5.1.1 だった（node_modules/vitest/package.json と .package-lock.json の時刻は 2026-11-22 05:53）。#714 の照合（pretest）が入った時期と同じで、共有の側は lock に揃えられている。
+- 共有の <本体の clone>/node_modules は、もう Vitest 5.1.1 だった（node_modules/vitest/package.json と .package-lock.json の時刻は 2026-11-22 05:53）。#714 の照合（pretest）が入った時期と同じで、共有の側は lock に揃えられている。
 - そのため「2.1.9 でも通るか」は確かめられない（2.1.9 の node_modules が手元に無い）。代わりに、node_modules を持たない一時の worktree（親フォルダの node_modules＝共有への symlink を使う）で単体テストを流した：84ファイル・1,260本のうち 1,256 passed・2 failed。
 - 落ちた2本は tests/unit/audit-ui-copy.test.js（lint:copy の件数の上限）で、理由は「textlint の出力を読めない」＝一時の worktree に node_modules が無く、テストが起動する textlint を見つけられないため。作業ツリー（node_modules あり）では通る。このイシューのテストとは関係しない。
 - 一時の worktree は `_trash/tmp-701-vitest2` へ移し、`git worktree prune` で片付けた。

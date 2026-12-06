@@ -4,7 +4,7 @@
 
 ### 流し方
 
-- worktree `/home/kuroko/worktrees/bookshelf/issue-674`（origin/main 9713381 へ ff-only で進めてから）。
+- worktree `issue-674 の作業ツリー`（origin/main 9713381 へ ff-only で進めてから）。
 - `tmp/674/bisect-run.sh`（tmp/ は .gitignore 済み＝commit しない・bisect の checkout で消えない）：
   `npx playwright test tests/e2e/duplicate-asin-notice.spec.js:111 --project=chromium --reporter=line --retries=0`（PORT=8174）。
   終了コードは 緑=0／赤=1／流せなかった=125。

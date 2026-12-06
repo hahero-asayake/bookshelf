@@ -111,8 +111,8 @@
 
 ## §3 回帰の確認：e2e-diff-main（step3・2026-11-14）
 
-- 流し方：`node scripts/verify/e2e-diff-main.mjs --base=95d6f9d --port=8182 --workers=8 --out=/home/kuroko/kuroko/work/682-e2e-diff`。base は作業の分かれ目 95d6f9d に固定した。origin/main はその後 #675・#679 の分だけ進んでいて、比べると本件と関係のない差が混ざるため。work は HEAD 830d178。20:27〜20:37（約10分）で最後まで終わった（未完ではない）。
-- 結果一式：`/home/kuroko/kuroko/work/682-e2e-diff/report.md`（json と log も同じ場所）。
+- 流し方：`node scripts/verify/e2e-diff-main.mjs --base=95d6f9d --port=8182 --workers=8 --out=<リポジトリ外の記録>/682-e2e-diff`。base は作業の分かれ目 95d6f9d に固定した。origin/main はその後 #675・#679 の分だけ進んでいて、比べると本件と関係のない差が混ざるため。work は HEAD 830d178。20:27〜20:37（約10分）で最後まで終わった（未完ではない）。
+- 結果一式：`<リポジトリ外の記録>/682-e2e-diff/report.md`（json と log も同じ場所）。
 
 | 区分 | E2E (playwright) | Unit (vitest) |
 |---|---|---|

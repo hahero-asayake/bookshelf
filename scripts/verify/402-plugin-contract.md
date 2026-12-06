@@ -4,7 +4,7 @@
 - 読んだもの:
   - `js/plugin-api.js`
   - `plugins-sample/*`（標準5個＋同梱の reading-goal）
-  - 同期先の写し `~/GitHub/bookshelf-data`（2026-06-07）の `plugins/view-spines`
+  - 同期先の写し `~/GitHub/<非公開のリポジトリ>`（2026-06-07）の `plugins/view-spines`
   - `_trash/plugins-removed-2026-06-03/view-{compact,coverflow,mosaic,timeline}`
   - obsidian `08_意思決定記録.md` の ADR-041/042/139
 - **本番に別の版があるか**: 確かめられなかった（同期先は private・kuroko に認証が無い）。→ 写しを正として扱う（step1 と同じ限界）。

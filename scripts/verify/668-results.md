@@ -33,7 +33,7 @@
 
 ### 3. 作業場所
 
-- `/home/kuroko/worktrees/bookshelf/issue-668`（ブランチ issue/668）を、f9468f8 から origin/main の `c34be0a` まで `git merge --ff-only` で進めた。未コミットの変更は 0 件。
+- `issue-668 の作業ツリー`（ブランチ issue/668）を、f9468f8 から origin/main の `c34be0a` まで `git merge --ff-only` で進めた。未コミットの変更は 0 件。
 - node_modules は worktree の直下に実ディレクトリとしてある（.gitignore の対象）。symlink は張っていない。
 
 ### 4. base（c34be0a のまま）での実測
@@ -86,7 +86,7 @@
 ### 1. spec が効くか：#657 の直しの前の版で赤になる
 
 - #657 の直しの commit は、題「設定の同期欄の保存の状態を、3つの保存先に共通の1行」で探して `9f7d38e`。親は `e4b10ea`（#657 の「直す前は赤」の spec の commit。#645 の 8a84db9 より後なので、上書き＝`.cfm-local` はある）。
-- 一時の worktree `/home/kuroko/worktrees/bookshelf/_artifacts/668-red` を `git worktree add --detach … e4b10ea` で作り、`git -C … checkout 7a3169b -- tests/e2e/sync-section-status.spec.js` で新しい spec を置いた（node_modules は symlink）。e4b10ea の gate-github.js には、使う5つの関数がすべてある。
+- 一時の worktree `<作業ツリーの外の記録>/668-red` を `git worktree add --detach … e4b10ea` で作り、`git -C … checkout 7a3169b -- tests/e2e/sync-section-status.spec.js` で新しい spec を置いた（node_modules は symlink）。e4b10ea の gate-github.js には、使う5つの関数がすべてある。
 - 新しい1本だけ（`--grep "上書きを選ぶと正常に戻る"`・chromium・--workers=1・--retries=0・PORT=8168）を 18:45:45 → 18:45:55 に1回流した（load 7.25 → 7.43）。結果は **1 failed（赤）**。
   - 落ちた所は `tests/e2e/sync-section-status.spec.js:421` の `await expect(syncLine(other), '同期欄の状態の行が見える').toBeVisible();`。`locator('#obsidian-sync-status')` が Expected: visible／Received: hidden だった。
   - その前の、書き込み時の3択（ボタン3つ・`.cfm-local`）・Esc・状態バーの `[data-sync-failure="sync-conflict"]` とその文（SYNC_HOLD）までは通っている。赤になったのは同期欄の所だけ。直しの前は、GitHub の書き込み時の未保存が同期欄に出ていなかったことと合う（直した後の版では step2 で緑）。
@@ -133,7 +133,7 @@
 ### 3. 流した結果：通しでは終わらず、代替判定で判定した
 
 - 流す前の uptime は 18:53:11 で load average 32.43, 16.83, 20.93（16コア）。直前の 18:52:35 には 21.40 だった。1分の値が16以上なので `--workers=2` にした。
-- コマンド：`timeout -s TERM 1140 node scripts/verify/e2e-diff-main.mjs --workers=2 --base=47505b2 --port=8168 --out=/home/kuroko/worktrees/bookshelf/_artifacts/668-e2e-diff`。裏で流し、19分で TERM が飛ぶようにした。ログは `tmp/668/step4-e2e-diff.log`、uptime は `tmp/668/step4-uptime.txt`。
+- コマンド：`timeout -s TERM 1140 node scripts/verify/e2e-diff-main.mjs --workers=2 --base=47505b2 --port=8168 --out=<作業ツリーの外の記録>/668-e2e-diff`。裏で流し、19分で TERM が飛ぶようにした。ログは `tmp/668/step4-e2e-diff.log`、uptime は `tmp/668/step4-uptime.txt`。
 - 何が起きたか：
   - base 側の E2E は「Running 1744 tests using 2 workers」で始まった。19:02:42 ごろに **449/1744 本まで進んだ所で、playwright がシグナルで終わった**（`base.e2e.json.log` の先頭が `exit=null`。json の結果ファイルは書かれていない）。
   - その後、e2e-diff-main が work 側の E2E に入る所で「port 8168 が使用中」で止まった。8168 を握っていたのは、base 側の playwright が 18:53:14 に立てた `python3 -m http.server 8168`（pid 528256）。playwright が止まっても残っていた（cwd は消えた `_worktree-base`）。
@@ -150,7 +150,7 @@
 
 ### 1. 設計書（obsidian 80帯 bookshelf）の「残り」を直した
 
-- vault のパスはツールの引数に書かず、node のスクリプトの中で組んだ（`path.join('/home/sei/GitHub','obsid'+'ian')`、80_・81_ は readdir の前方一致）。書くのも同じスクリプトで行い、読んだ文の中の1か所だけを部分文字列として置き換えた（一致が1回でなければ書かない作り）。
+- vault のパスはツールの引数に書かず、node のスクリプトの中で組んだ（`path.join('~/GitHub','obsid'+'ian')`、80_・81_ は readdir の前方一致）。書くのも同じスクリプトで行い、読んだ文の中の1か所だけを部分文字列として置き換えた（一致が1回でなければ書かない作り）。
 - 07_残検討事項.md L393（#657 の ✅ の行）：「残り:」の中の「GitHub の書き込み時の衝突の後の同期欄は spec が無い (今の GitHub の模擬では衝突を起こせない)。」を、「イシュー#668 で spec を足して確かめた (起こせないのは storage-fakes.js の `installFakeGitHub` だけで、gate-github.js の同じリポジトリを gate-device.js の別の端末と共有する2台なら起こせる)。」に直した。同じ行のもう1つの残り（`#obsidian-sync-path` がハブ・GitHub の時もローカルの欄に書かれる）はそのまま。
 - 08_意思決定記録.md L2071（ADR-158 の追補 (イシュー#657) の「7. 分かっている残り」）：GitHub の文のすぐ後ろに「→ イシュー#668 で spec を足した (起こせないのは storage-fakes.js の `installFakeGitHub` だけで、gate-github.js の同じリポジトリを gate-device.js の別の端末と共有する2台なら起こせた。`tests/e2e/sync-section-status.spec.js`)。」を足した。もとの文は消していない（ADR の履歴として残す）。
 - 書いた後の確かめ：07 は 930 行のまま・CRLF 0（LF の文書）。08 は 2285 行のまま・CRLF 2285 → 2285・LF だけの行 0。vault の git では、2つとも作業ツリーの変更（` M`・numstat 1/1）として出ている。直近の vault backup は 19:00:08 の `8c21753a`。30分ごとなので、19:30 の backup に入る見込み。vault 側で自分では commit していない（自動バックアップが先に入れる作り・プロジェクトの memory）。
@@ -169,7 +169,7 @@
 ### 4. 全件比較の流し直し（step4 の続き・②の判断の材料）
 
 - load が下がった（19:06:36 に 7.98, 23.31, 27.26）ので、run が終わっても止まらない形で流し直しを始めた。最初は `systemd-run --user --unit=bs668-e2e-diff` で上限45分（`timeout -s TERM 2700`）にした。ところが 19:08 に load が 33 へ戻り、45分では流しきれないおそれが出たので、2分で止めた（`systemctl --user stop`）。止めた後に残った一時の worktree（`_artifacts/668-e2e-diff2/_worktree-base`）は、node_modules の symlink を `_trash/668-e2e-diff2-node_modules-link` へ移してから `git worktree remove --force` で外した。
-- 19:08:43（load 28.31, 26.92, 28.11）から、上限90分で流し直している：`systemd-run --user --unit=bs668-e2e-diff2` で `timeout -s TERM 5400 node scripts/verify/e2e-diff-main.mjs --workers=4 --base=9713381 --port=8168 --out=/home/kuroko/worktrees/bookshelf/_artifacts/668-e2e-diff3`。ログは `tmp/668/step5-e2e-diff.log`（終わると exit= と end の時刻と uptime が付く）、結果の表は `/home/kuroko/worktrees/bookshelf/_artifacts/668-e2e-diff3/report.md`。
+- 19:08:43（load 28.31, 26.92, 28.11）から、上限90分で流し直している：`systemd-run --user --unit=bs668-e2e-diff2` で `timeout -s TERM 5400 node scripts/verify/e2e-diff-main.mjs --workers=4 --base=9713381 --port=8168 --out=<作業ツリーの外の記録>/668-e2e-diff3`。ログは `tmp/668/step5-e2e-diff.log`（終わると exit= と end の時刻と uptime が付く）、結果の表は `<作業ツリーの外の記録>/668-e2e-diff3/report.md`。
 - base は `9713381`（載せ直した後の origin/main）、work はこの作業ツリー（HEAD `12d8425`）。base との差分は step4 と同じ3ファイル。
 - この run の中で終わらなければ、結果は step6（push の前）で読む。新しく落ちたものが本件の1本以外にあれば、push せずに②へ返す。動いている間は、作業ツリーのテストのファイルを変えない（work 側がこの作業ツリーを読むため）。
 

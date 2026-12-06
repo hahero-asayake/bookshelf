@@ -28,7 +28,7 @@
 | view-timeline | なし（同上） | - | 読み込まれない |
 
 - 根拠: `js/plugin-loader.js:79-90`。ローダは**オプトアウト方式**＝`plugins/<id>/manifest.json` があって `disabledPlugins` に無いものを起動する。`settings.enabledPlugins`（5つとも列挙されている欄）はローダから参照されていない（401-results.md(c) と同じ結論を一次確認した）。
-- データは `~/GitHub/bookshelf-data`（最終 commit 2026-06-07）の `private/settings.json:15-40`。
+- データは `~/GitHub/<非公開のリポジトリ>`（最終 commit 2026-06-07）の `private/settings.json:15-40`。
 - **未確認**: ハヘロの今の実環境（ハブ/GitHub 同期先）。remote は private で、kuroko には認証が無い。本番でロードされたプラグインの読み取り確認はできていない。
 - 申し送りに沿って書くと、「**有効と設定されている（enabledPlugins）が、実体が無い4つ**」と「**実体はあるが無効化されている view-spines**」になる。実際に動いている view 系は**写しで見るかぎり 0 個**。
 

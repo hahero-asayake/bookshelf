@@ -173,7 +173,7 @@ E2E の内訳 (緑の本数):
 
 **取込し直しでは戻らない**: `js/book-manager.js:65-110` の importSelectedBooks は、同じ ASIN の本では 4つの項目 (`:76` の STATUS_FIELDS) だけを更新する。取得日時は上書きしない。
 
-**実データで数えた結果**: 読めたのは `bookshelf-data/private/library.json` (GitHub 直下・2026-08-15 11:16 更新の控え)。
+**実データで数えた結果**: 読めたのは `<非公開のリポジトリ>/private/library.json` (GitHub 直下・2026-08-15 11:16 更新の控え)。
 
 | 見たもの | 数 |
 |---|---|

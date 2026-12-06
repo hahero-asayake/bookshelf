@@ -118,7 +118,7 @@
 
 ### e2e-diff
 
-- 流し方：`systemd-run --user --unit=e2e-diff-752 --working-directory=/home/kuroko/worktrees/bookshelf/issue-752 --setenv=PATH=<node の bin>:/usr/bin:/bin <node> scripts/verify/e2e-diff-main.mjs --port=8752 --out=_vault-work/752/e2e-diff/out`（--init-storage なし）。
+- 流し方：`systemd-run --user --unit=e2e-diff-752 --working-directory=issue-752 の作業ツリー --setenv=PATH=<node の bin>:/usr/bin:/bin <node> scripts/verify/e2e-diff-main.mjs --port=8752 --out=_vault-work/752/e2e-diff/out`（--init-storage なし）。
   - 19:34 に始めて 19:42 に終わった（約8分）。
   - 作業ツリーはきれい（未 commit の差分なし・tests/ に一時ファイルなし）。
 - 比べた版：base＝origin/main 57a59d2、work＝4d2c078。

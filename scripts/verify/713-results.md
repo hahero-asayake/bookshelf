@@ -62,7 +62,7 @@ GitHub API（未認証）で読んだ。同じ IP の残りは 05:52 の時点�
 | 1 | 今の E2E では効き目が見えない（全件の時間は B/A＝1.07。直るのは「すぐ通る形」だけで、それは #640 の lint がもう禁じている） | **状況が変わった**。上げる理由が別にできた。ubuntu-latest（26.04）では 1.60.0 のブラウザが入らない。26.04 に対応したのは 1.61.0 から。#651 の「上げ直す条件2（新しい Playwright にしか無い直しや機能が要る）」に当たる | 公式の release-notes-js.md L613「Version 1.61 › Other improvements: Playwright now supports Ubuntu 26.04.」（05:50 に raw.githubusercontent.com から取得）／dd0ccd9 の本文／actions/runner-images #14748「[Ubuntu] `ubuntu-latest` label will use Ubuntu 26.04 in November 2026」（open・2026-10-19 から順に切り替え・11-19 までに終える） |
 | 2a | webkit 27.2 は、この機械に無い libavif16・libgav1・libyuv を要る。入れるにはシステムの変更（sudo apt）が要る | **手元では未解消**。CI は `npx playwright install --with-deps`（ci.yml:117-121）で入るので、CI では問題ない | `/etc/os-release` は Ubuntu 24.04.5 LTS。`/sbin/ldconfig -p` に libavif.so.16・libgav1.so.1・libyuv.so.0 は0件。`apt-cache policy libavif16` は「インストールされているバージョン: (なし)・候補 1.0.4-1ubuntu3」 |
 | 2b | 手元で webkit の新しい版を確かめていない（#651 では起動できなかった） | **未解消**。CI の test (webkit) が、全件を確かめる初めての場になる（24.04＋1.60.0 の run 420 では緑）。step3 で、#651 の未検証の手（3つの .so を私用のブラウザ置き場の lib/ に写す）を試す | 651-results.md L213-215 |
-| 2c | 共有の node_modules を切り替えると、走っている③の画像比較がずれる | **前提が変わった**。11/14 以降の worktree は共有の node_modules を使っていない。core の worktree.mjs（L92-162・#428）は、worktree の lock が共有ツリーの lock とバイト一致の時だけ共有へ symlink し、違えば worktree の中で `npm ci` する。共有ツリーは 27f90ec のままで lock が違う。このイシューの worktree も、05:46 に core が npm ci した実体の node_modules（1.60.0）を持つ。このイシューは共有には触れない。**ただし別の形の影響が残る**（1-6 に書く）：push1 の後に npm ci した worktree は、既定のブラウザ置き場に新しい版のブラウザが無いと E2E が全部落ちる | /home/kuroko/kuroko/discord/core/worktree.mjs L92-162／#714 の計画 note（DB issues.plan・05:50）／`ls -ld node_modules`（実ディレクトリ・05:46） |
+| 2c | 共有の node_modules を切り替えると、走っている③の画像比較がずれる | **前提が変わった**。11/14 以降の worktree は共有の node_modules を使っていない。core の worktree.mjs（L92-162・#428）は、worktree の lock が共有ツリーの lock とバイト一致の時だけ共有へ symlink し、違えば worktree の中で `npm ci` する。共有ツリーは 27f90ec のままで lock が違う。このイシューの worktree も、05:46 に core が npm ci した実体の node_modules（1.60.0）を持つ。このイシューは共有には触れない。**ただし別の形の影響が残る**（1-6 に書く）：push1 の後に npm ci した worktree は、既定のブラウザ置き場に新しい版のブラウザが無いと E2E が全部落ちる | <リポジトリ外の道具>/worktree.mjs L92-162／#714 の計画 note（DB issues.plan・05:50）／`ls -ld node_modules`（実ディレクトリ・05:46） |
 | 3 | 優先度は低い | **状況が変わった**。今は ubuntu-latest へ戻すのを塞いでいる。24.04 の image もいずれ廃止される | 依頼文 |
 
 → 2a・2b は手元に限って未解消。依頼文の注意どおり、上げる前のこの tp で②の判断を仰ぐ。
@@ -83,7 +83,7 @@ GitHub API（未認証）で読んだ。同じ IP の残りは 05:52 の時点�
 
 - libavif16 について：playwright-core の native deps の一覧（coreBundle.js の ubuntu24.04-x64 の webkit。npm pack で取った 1.61.1・1.65.1 と、worktree の 1.60.0 を読んだ）には、3つの版のどれにも libavif16 が入っている。つまり一覧では区別できない。#651 の ldd では、26.4（1.60.0）は不要で、27.2（1.65.1）は要った。26.5（1.61.1）が要るかは**未確認**。B を選んでも 2a を避けられるかは分からない。
 - 推奨は A。理由は3つ。
-  - #651 で測った結果があり、手順と道具（/home/kuroko/kuroko/work/651-tools/）がそのまま使える。
+  - #651 で測った結果があり、手順と道具（<リポジトリ外の記録>/651-tools/）がそのまま使える。
   - 最新なので、次に上げ直すまでの間が長い。
   - B でも libavif16 を避けられるかは分からない。
 
@@ -136,7 +136,7 @@ GitHub API（未認証）で読んだ。同じ IP の残りは 05:52 の時点�
 
 1. **ブラウザの置き場**
    - core の worktree.mjs は `npm ci` だけで、`playwright install` をしない。
-   - 既定の置き場 /home/kuroko/.cache/ms-playwright には、1.60.0 のブラウザ（chromium-1223・chromium_headless_shell-1223・webkit-2287・ffmpeg-1011）しか無い。`.links` は1件で、指す先は /home/sei/GitHub/bookshelf/node_modules/playwright-core。
+   - 既定の置き場 ~/.cache/ms-playwright には、1.60.0 のブラウザ（chromium-1223・chromium_headless_shell-1223・webkit-2287・ffmpeg-1011）しか無い。`.links` は1件で、指す先は <本体の clone>/node_modules/playwright-core。
    - push1 の後に lock が 1.65.1 になった worktree（新しく作るもの、#714 の照合で npm ci し直したもの）は、chromium-1255・webkit-2388 が無いので、E2E が「Executable doesn't exist」で全部落ちる。
 2. **古い版のブラウザの掃除**
    - `playwright install` は、`.links` に自分を書いた後に `_validateInstallationCache` を呼ぶ（1.65.1 の coreBundle.js。`PLAYWRIGHT_SKIP_BROWSER_GC` で止められる）。そこで、生きている link から参照されないブラウザを消す。
@@ -146,7 +146,7 @@ GitHub API（未認証）で読んだ。同じ IP の残りは 05:52 の時点�
    - 1.65.1 に上がった worktree が手元で gate-webkit を流すと、システムに libavif16 が無い限り起動しない（2a）。CI は関係ない。
 
 **案**（step3 の tp で②に決めてもらう）：
-- (a) ブラウザ：push1 の直後に、worktree の外の消さない場所に 1.65.1 を入れた「錨」のディレクトリを作る（例：/home/kuroko/kuroko/work/playwright-anchor/1.65.1）。そこから `npx playwright install chromium webkit` を打って、既定の置き場に入れる（--with-deps なし）。`.links` に2件目の消えない link ができ、1.60.0 と 1.65.1 の両方が残る。1.60.0 の worktree が無くなったら、共有側を揃えるか、1.60.0 の link を外す。
+- (a) ブラウザ：push1 の直後に、worktree の外の消さない場所に 1.65.1 を入れた「錨」のディレクトリを作る（例：<リポジトリ外の記録>/playwright-anchor/1.65.1）。そこから `npx playwright install chromium webkit` を打って、既定の置き場に入れる（--with-deps なし）。`.links` に2件目の消えない link ができ、1.60.0 と 1.65.1 の両方が残る。1.60.0 の worktree が無くなったら、共有側を揃えるか、1.60.0 の link を外す。
 - (b) libavif16：②が `sudo apt install libavif16`（libgav1-1・libyuv0 も付いて入る。1.60.0 の webkit 26.4 には影響しない＝#651）を認めるなら、push1 の前に入れる。認めないなら、「1.65.1 では手元の webkit は起動しない。webkit は CI で見る」をプロジェクトノートに書く。
 - (c) #714 には、照合で npm ci を促す時に「新しい版のブラウザは (a) の置き場にある」と伝える（②から一言）。
 
@@ -176,10 +176,10 @@ GitHub API（未認証）で読んだ。同じ IP の残りは 05:52 の時点�
 
 ### 2-1 版上げ
 
-- worktree の node_modules は、core が npm ci した実ディレクトリだった（symlink ではない）。共有の node_modules（/home/sei/GitHub/bookshelf/node_modules）の中では npm を打っていない。
+- worktree の node_modules は、core が npm ci した実ディレクトリだった（symlink ではない）。共有の node_modules（<本体の clone>/node_modules）の中では npm を打っていない。
 - `npm install -D @playwright/test@1.65.1`。package.json の差分は `"@playwright/test": "^1.49.0"` → `"^1.65.1"` の1行だけ。
 - lock の差分は、@playwright/test・playwright・playwright-core の 1.60.0 → 1.65.1（engines は node>=18 → >=20）と、playwright 1.65.1 が持たなくなった optional の fsevents 2.3.2（darwin 専用）の削除だけ（+16・−34 行）。その後の `npm ci` は通った（474 packages）。vitest は 5.1.1 のまま。
-- ブラウザは `PLAYWRIGHT_BROWSERS_PATH=/home/kuroko/.cache/ms-playwright-713` に入れた（--with-deps なし）。browsers.json では chromium 159.0.8154.6（r1255）・chromium-headless-shell r1255・webkit 27.2（r2388）・ffmpeg r1013。install の最後に「libavif16 が無い」という依存の検査の警告が出た（webkit 用・予想どおり）。既定の置き場 ~/.cache/ms-playwright は chromium-1223・chromium_headless_shell-1223・ffmpeg-1011・webkit-2287 のまま（06:10 に ls で確認）。
+- ブラウザは `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright-713` に入れた（--with-deps なし）。browsers.json では chromium 159.0.8154.6（r1255）・chromium-headless-shell r1255・webkit 27.2（r2388）・ffmpeg r1013。install の最後に「libavif16 が無い」という依存の検査の警告が出た（webkit 用・予想どおり）。既定の置き場 ~/.cache/ms-playwright は chromium-1223・chromium_headless_shell-1223・ffmpeg-1011・webkit-2287 のまま（06:10 に ls で確認）。
 
 ### 2-2 lint・単体
 
@@ -249,7 +249,7 @@ A（1.60.0）は、worktree の node_modules を付け替えずに行った。HE
 
 - システムの libavif16 などは無いまま（sudo apt はしていない）。
 - `apt-get download libavif16 libgav1-1 libyuv0` で .deb を取った（Ubuntu 24.04 の 1.0.4-1ubuntu3・0.18.0-1build3・0.0~git202401110.af6ac82-1）。`dpkg-deb -x` で `_local/713/avif/root/` に展開した。
-- 3つの .so（libavif.so.16・libgav1.so.1・libyuv.so.0）を、私用のブラウザ置き場の `/home/kuroko/.cache/ms-playwright-713/webkit-2388/minibrowser-wpe/lib/` に写した。これで MiniBrowser が起動し、gate-webkit が全件通った。
+- 3つの .so（libavif.so.16・libgav1.so.1・libyuv.so.0）を、私用のブラウザ置き場の `~/.cache/ms-playwright-713/webkit-2388/minibrowser-wpe/lib/` に写した。これで MiniBrowser が起動し、gate-webkit が全件通った。
 - #651 で効かなかった LD_LIBRARY_PATH と違い、ラッパー（pw_run.sh）が自分で読む lib/ に置けば読まれる。
 - ldd では、この lib/ だけを見ると libbacktrace.so.0・libjxl.so.0.8 も「not found」と出た。ただし起動と全件の通過には差し支えなかった（ラッパーが他の場所も足すため、と考えられる。確かめていない）。
 - **他の③への意味**：push1 の後、新しい版のブラウザを既定の置き場（錨）に入れる時も、同じ3つの .so を `webkit-2388/minibrowser-wpe/lib/` に写せば、システムを変えずに手元の webkit が動く見込み。
@@ -265,8 +265,8 @@ A（1.60.0）は、worktree の node_modules を付け替えずに行った。HE
 
 - B1 と B2 の実際の画像は、sha256 で4枚とも同じ。画素数は #651 の測定（11/14）とも同じ。揺れは0件。
 - 比較の画像（左から期待＝1.60.0 の基準画像・実際＝1.65.1・差分）：
-  - 1件ずつ：`/home/kuroko/kuroko/work/713-visual/01-06-settings-section-char-390-linux.png`〜`04-06-settings-section-char-1024-linux.png`
-  - 縦につないだ1枚：`/home/kuroko/kuroko/work/713-visual/all.png`
+  - 1件ずつ：`<リポジトリ外の記録>/713-visual/01-06-settings-section-char-390-linux.png`〜`04-06-settings-section-char-1024-linux.png`
+  - 縦につないだ1枚：`<リポジトリ外の記録>/713-visual/all.png`
 - 違いの中身：
   1. **4幅とも、保存先の `<select>` のフォーカスの枠**。1.60.0 は橙の枠（フォーカスが当たったまま）、1.65.1 は通常の枠。
   2. **820 の見出し**。1.60.0 は「← ［同期］ … ×」、1.65.1 は「← 設定 ［同期］」で、× が無い。1.65.1 の形は、同じ狭い画面の 390・768 と同じ。
@@ -303,7 +303,7 @@ A（1.60.0）は、worktree の node_modules を付け替えずに行った。HE
 | test (webkit) | 76 件通過・12 skip・失敗0（5.6分。webkit 27.2 は --with-deps で入った） | 成功 |
 
 - 版による赤は CI でも0件。e2e の sort-perf の絶対値（CI記録のみ）は、direction の tFrame 中央値 110.9ms・inputDelay 中央値 160ms だった。run 420（1.60.0）は 162.6ms・353.1ms。
-- 錨：/home/kuroko/kuroko/work/playwright-anchor/1.65.1 を作った。既定の置き場に、1.65.1 のブラウザ（chromium-1255 等・webkit-2388 には3つの .so）を足した。1.60 の chromium-1223・webkit-2287 は残っている（06:27・06:41 に ls で確認）。プロジェクトノートに場所と .so の出所を書いた。
+- 錨：<リポジトリ外の記録>/playwright-anchor/1.65.1 を作った。既定の置き場に、1.65.1 のブラウザ（chromium-1255 等・webkit-2388 には3つの .so）を足した。1.60 の chromium-1223・webkit-2287 は残っている（06:27・06:41 に ls で確認）。プロジェクトノートに場所と .so の出所を書いた。
 
 ## §5 step5：runs-on を ubuntu-26.04 にする commit（push していない）
 

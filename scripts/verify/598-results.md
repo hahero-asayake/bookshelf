@@ -233,7 +233,7 @@ GATE_WEBKIT=1 PORT=8198 PLAYWRIGHT_BASE_URL=http://localhost:8198 npx playwright
 
 新しく落ちたテスト（regression）は、chromium・gate-webkit とも0件。push してよいかは②の判断を待つ。
 
-- 結果の置き場: `/home/kuroko/worktrees/bookshelf/_artifacts/598/e2e-diff/`（base.e2e.json・work.e2e.json・base/work.vitest.json・work.visual.json）と、流し直しの記録 `_artifacts/598/j25-work-{1,2,3}.log`（どれもリポジトリの外）。
+- 結果の置き場: `<作業ツリーの外の記録>/598/e2e-diff/`（base.e2e.json・work.e2e.json・base/work.vitest.json・work.visual.json）と、流し直しの記録 `_artifacts/598/j25-work-{1,2,3}.log`（どれもリポジトリの外）。
 - 止められた時の残り: `_artifacts/598/e2e-diff/_worktree-base` のフォルダ（base 側の一時 worktree の残り。git の worktree の登録は残っていない）。同じ `--out` で流し直す時は邪魔になるので、別の `--out` を使う。
 
 ## step5 push の前の確認（2026-11-14・土台 origin/main 762e41b）

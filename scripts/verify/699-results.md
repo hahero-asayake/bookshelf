@@ -30,7 +30,7 @@
 - 版：本番アプリの `publish-article-generator.js?v=2026111796` は origin/main と同じ（計画時に確認）。版が古いせいではない。
 - 中継の実体：`curl -sI https://hub.asayake.org/go/31b0fe39-…/B087JKL1JH` → **302**・`Location: https://www.amazon.co.jp/dp/B087JKL1JH?tag=…`（追っていない）。
 
-画像（`/home/kuroko/kuroko/_vault-work/699/`）：`before-webkit-iphone390-6h8aVAy0YP-article.png`（記事）・`before-webkit-iphone390-6h8aVAy0YP-cover-opened.png`（押して開いたタブ＝Not found）ほか、ブラウザ×記事×表紙/題名の分。生の記録は `before-prod-check.json`・`before-prod-check.log`。
+画像（`<リポジトリ外の記録>/699/`）：`before-webkit-iphone390-6h8aVAy0YP-article.png`（記事）・`before-webkit-iphone390-6h8aVAy0YP-cover-opened.png`（押して開いたタブ＝Not found）ほか、ブラウザ×記事×表紙/題名の分。生の記録は `before-prod-check.json`・`before-prod-check.log`。
 
 ### 1-3 プレビュー（記事エディタの「表示幅を切り替えて見る」）
 
@@ -119,7 +119,7 @@
 | プレビューの記録 | `scripts/verify/699-preview-probe.spec.js` |
 | Referer と回数の実測 | `scripts/verify/699-referer-probe.mjs` |
 | 旧URLの利用者の件数 | `scripts/verify/699-kv-oldurl-count.mjs` |
-| 画像・ログ・JSON | `/home/kuroko/kuroko/_vault-work/699/`（`before-*.png`・`before-prod-check.{json,log}`・`preview-probe.log`・`referer-probe.log`・`kv-oldurl-count.log`） |
+| 画像・ログ・JSON | `<リポジトリ外の記録>/699/`（`before-*.png`・`before-prod-check.{json,log}`・`preview-probe.log`・`referer-probe.log`・`kv-oldurl-count.log`） |
 
 ## §2 落ちるテストを先に足して直した（step2・2026-11-22 05:05〜05:20 JST・push していない）
 
@@ -135,7 +135,7 @@
 | 単体 `tests/unit/bookshelf-cdn.test.js` の `/go` の6本 | **4本が赤**（302 のはずが 404・Location が null）。形が違う `/go` の 404 と、他の予約語の 404・POST の 405 の2本は緑 | 6本とも緑 |
 | 単体 `tests/unit/publish-go-route.test.js`（生成器 → 配信元の Worker → ハブを順に通す） | 新URLの1本が**赤**（`{ url: "https://bookshelf.asayake.org/go/site1/B000000001", status: 404, hops: 0 }`）。href の形と旧URLの2本は緑 | 3本とも緑（新URLは2回、旧URLは1回たどって `https://www.amazon.co.jp/dp/B000000001?tag=operator-tag-01`） |
 
-赤の出力は `/home/kuroko/kuroko/_vault-work/699/j5-7-red.log`・`unit-red.log`、緑は `j5-7-green.log`・`unit-green.log`。
+赤の出力は `<リポジトリ外の記録>/699/j5-7-red.log`・`unit-red.log`、緑は `j5-7-green.log`・`unit-green.log`。
 
 ### 2-3 直した内容
 
@@ -195,10 +195,10 @@ origin/main が cf0655e に進んでいた（#701 の2 commit：Vitest を 2.1.9
 | `npm test`（共有の node_modules＝Vitest 2.1.9） | 81 ファイル・1210 件 0 失敗（todo 2） |
 | `npm test` を Vitest 5.1.1 で（CI と同じ版。#701 の worktree の node_modules を一時の worktree から借りて流した・読むだけ） | 81 ファイル・1210 件 0 失敗（todo 2） |
 | `npm run lint`（載せ直した後） | 「12 本中 0 本失敗」（`lint:e2e-gate` は「@gate 42本・違反0件・観測点の網羅 38/38」。textlint の警告は触っていないファイルの既存の分だけ） |
-| e2e-diff-main（base＝origin/main cf0655e・work＝HEAD 87b7b82・E2E 全件＋vitest＋画像比較・PORT 8199・05:21〜05:30） | **新しく落ちた 0件**・新しく通った 0件・両方で落ちた 0件（E2E と Unit とも）。E2E は base 1212 件通過・0 失敗／work 1213 件通過・0 失敗（増えた1件は J5-7 の chromium）。vitest は base 1201／work 1210 件通過・0 失敗（増えた9件は bookshelf-cdn の /go の6件と publish-go-route の3件）。画像の差分 0件／54件。除外は既定の sort-perf-budget の1件だけ。結果一式は `/home/kuroko/kuroko/_vault-work/699/e2e-diff2/`（report.md） |
+| e2e-diff-main（base＝origin/main cf0655e・work＝HEAD 87b7b82・E2E 全件＋vitest＋画像比較・PORT 8199・05:21〜05:30） | **新しく落ちた 0件**・新しく通った 0件・両方で落ちた 0件（E2E と Unit とも）。E2E は base 1212 件通過・0 失敗／work 1213 件通過・0 失敗（増えた1件は J5-7 の chromium）。vitest は base 1201／work 1210 件通過・0 失敗（増えた9件は bookshelf-cdn の /go の6件と publish-go-route の3件）。画像の差分 0件／54件。除外は既定の sort-perf-budget の1件だけ。結果一式は `<リポジトリ外の記録>/699/e2e-diff2/`（report.md） |
 | 門のE2E を gate-webkit で（`GATE_WEBKIT=1 --project=gate-webkit --workers=1`・iPhone 13 相当・05:30〜05:35） | 88 件中 76 件通過・**0 失敗**・12 件は飛ばされた（門ではない `art-canvas-tap-edit`・`book-card-tap-after-touch-drag` の中の、spec 自身が条件で飛ばすもの。@gate は0件）。J5-7 も通過。chromium の門のE2E は e2e-diff の work 側（E2E 全件）に含まれ、全部通過 |
 
-- 共有の node_modules（`/home/sei/GitHub/bookshelf/node_modules`）はまだ Vitest 2.1.9 のまま。package.json は 5.1.1 なので、CI（`npm ci`）は 5.1.1 で流れる。両方の版で通ることを確かめた。
+- 共有の node_modules（`<本体の clone>/node_modules`）はまだ Vitest 2.1.9 のまま。package.json は 5.1.1 なので、CI（`npm ci`）は 5.1.1 で流れる。両方の版で通ることを確かめた。
 
 ### 3-3 本番へ出す範囲（読み取りだけ・`scripts/verify/699-cf-compare.mjs`）
 
@@ -214,7 +214,7 @@ origin/main が cf0655e に進んでいた（#701 の2 commit：Vitest を 2.1.9
 - 本番 → HEAD の差は、`/go` の分岐の15行（`if (username === "go") { … 302 … }`）だけ。
 - `wrangler deploy --dry-run -c wrangler.bookshelf.toml` は origin/main・HEAD とも exit 0（Total Upload 45.09 KiB → 45.65 KiB）。
 - 今動いている版（`scripts/verify/699-cf-deployments.mjs`・一覧の末尾）：`3edb7418-c8dd-40b8-9888-cb4f6c0fbcbe`（2026-11-13T18:54:43Z＝#584 の deploy。HUB-SETUP.md の実績行と同じ）。これが戻し先。
-- 生の記録：`/home/kuroko/kuroko/_vault-work/699/cf-compare.log`・`cf-deployments-before.log`（トークンの値・Author のメールアドレスは出していない）。
+- 生の記録：`<リポジトリ外の記録>/699/cf-compare.log`・`cf-deployments-before.log`（トークンの値・Author のメールアドレスは出していない）。
 
 ### 3-4 push する物
 
@@ -229,7 +229,7 @@ origin/main cf0655e の上に、自分の commit を積んだ HEAD（このス�
    2. 作業ツリーが clean で、HEAD が push した sha であることを確かめる。`699-cf-compare.mjs` をもう一度流し、本番＝origin/main の旧版のままであることを確かめる。
    3. cf-worker で `wrangler deploy -c wrangler.bookshelf.toml`（トークンは実行時にファイルから環境変数へ。値は出さない）。
    4. `699-cf-compare.mjs` を流し、本番＝HEAD の dry-run（`cfc8cc6e…`）になったことを確かめる。
-4. 本番の確認（読むだけ）：`curl -sI https://bookshelf.asayake.org/go/31b0fe39-…/B087JKL1JH` が 302・Location `https://hub.asayake.org/go/31b0fe39-…/B087JKL1JH`、hub の側が 302 で Amazon を指す（追わない）。記事2本・`/hahero/`・`/top`・`/report`・`/robots.txt`・無い username・形が違う `/go` が deploy の前と同じ応答コード。`node scripts/verify/699-prod-check.mjs /home/kuroko/kuroko/_vault-work/699 after` で、WebKit 390 と Chromium の表紙・題名の8回とも「/go の先」が Amazon の商品ページの URL で止まること。
+4. 本番の確認（読むだけ）：`curl -sI https://bookshelf.asayake.org/go/31b0fe39-…/B087JKL1JH` が 302・Location `https://hub.asayake.org/go/31b0fe39-…/B087JKL1JH`、hub の側が 302 で Amazon を指す（追わない）。記事2本・`/hahero/`・`/top`・`/report`・`/robots.txt`・無い username・形が違う `/go` が deploy の前と同じ応答コード。`node scripts/verify/699-prod-check.mjs <リポジトリ外の記録>/699 after` で、WebKit 390 と Chromium の表紙・題名の8回とも「/go の先」が Amazon の商品ページの URL で止まること。
 5. 戻し方：`wrangler rollback 3edb7418-c8dd-40b8-9888-cb4f6c0fbcbe -c wrangler.bookshelf.toml -m "<理由>" --yes`（cf-worker で・トークンは同じ渡し方）。公開ページの配信（deploy の前に 200 だった URL）が悪くなった時だけ戻す。`/go` だけが期待と違う時は戻さず、応答と版 ID を書いて②へ返す（deploy の前も 404 なので悪くはなっていない）。
 
 ## §4 push・deploy・本番での確認（step4・2026-11-22 05:37〜05:41 JST）
@@ -279,7 +279,7 @@ origin/main cf0655e の上に、自分の commit を積んだ HEAD（このス�
 
 - 8回とも、新しいタブの行き先は Amazon の商品ページの URL になった（step1 の前は8回とも 404）。Amazon への要求は0件（止めた）。
 - このやり方では Amazon へ渡る Referer は測れない（§2-5）。
-- 画像（`/home/kuroko/kuroko/_vault-work/699/`）：前＝`before-webkit-iphone390-6h8aVAy0YP-cover-opened.png`（Not found）、後＝`after-webkit-iphone390-6h8aVAy0YP-cover-opened.png`（/go の行き先の一覧）。記事の画像は前後とも `*-article.png`。
+- 画像（`<リポジトリ外の記録>/699/`）：前＝`before-webkit-iphone390-6h8aVAy0YP-cover-opened.png`（Not found）、後＝`after-webkit-iphone390-6h8aVAy0YP-cover-opened.png`（/go の行き先の一覧）。記事の画像は前後とも `*-article.png`。
 
 ### 4-5 設計書の反映（obsidian・Edit・commit は自動バックアップ）
 
@@ -315,7 +315,7 @@ origin/main cf0655e の上に、自分の commit を積んだ HEAD（このス�
 | 422 | 8604cf1（#699 の記録） | 実行中（Smoke tests）・**Unit tests (Vitest) は通った** | 実行中 | 実行中 | 実行中 |
 
 - 単体テストの失敗は 420（#699 の前）で始まっていて、同じ中身のテストの 422 では通った＝揺れる単体テストがある見込み（#701 で Vitest を 5.1.1 に上げた後から）。#699 で入ったものではない。
-- CI と同じ条件に寄せて手元で流した（Vitest 5.1.1・`TZ=UTC CI=true GITHUB_ACTIONS=true`・HEAD 8604cf1）：81 ファイル・1210 件・0 失敗（`/home/kuroko/kuroko/_vault-work/699/vitest5-ci-env.log`）。手元では再現しない。
+- CI と同じ条件に寄せて手元で流した（Vitest 5.1.1・`TZ=UTC CI=true GITHUB_ACTIONS=true`・HEAD 8604cf1）：81 ファイル・1210 件・0 失敗（`<リポジトリ外の記録>/699/vitest5-ci-env.log`）。手元では再現しない。
 - 落ちたテストの名前は読めていない（ジョブのログは未認証では 403・注記はジョブが終わるまで0件）。#701 の側（Vitest の版上げ）か別イシューで、CI の run 420・421 の Unit tests のログを読んで調べる必要がある。
 
 ### 5-3 obsidian の設計書

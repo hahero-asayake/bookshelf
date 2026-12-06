@@ -8,7 +8,7 @@
 
 | # | 条件 | 判定 | 根拠 |
 |---|---|---|---|
-| 1 | 調べた画面が7本以上、画像と出どころつきで頁に載っている | 満たす | 8本（X・Bluesky・GitHub・note・Threads・YouTube Studio・Discord・Substack）。画像に URL・見た日 2026-12-01 を付けた。頁：`https://homelab.tail83cfaa.ts.net:8444/bookshelf/8/4/プロフィール編集の作り直し案20261201/`（本体 `_vault-work/817/hahero/プロフィール編集の作り直し案20261201/index.html`）。調べ物の本文 `_vault-work/817/research/research.md`。共通の型の表は `_vault-work/817/design.md`。 |
+| 1 | 調べた画面が7本以上、画像と出どころつきで頁に載っている | 満たす | 8本（X・Bluesky・GitHub・note・Threads・YouTube Studio・Discord・Substack）。画像に URL・見た日 2026-12-01 を付けた。頁：`https://<tailnet のホスト>:8444/bookshelf/8/4/プロフィール編集の作り直し案20261201/`（本体 `_vault-work/817/hahero/プロフィール編集の作り直し案20261201/index.html`）。調べ物の本文 `_vault-work/817/research/research.md`。共通の型の表は `_vault-work/817/design.md`。 |
 | 2 | 本番の公開の設定が、選んだ案の画像のとおり（今と後の画像） | 満たす（本番で確かめた） | 今（#816 の入った形）：`_vault-work/816/shots/ship/ship-{top,links,reflect}-{390,1280}.png`。後（本番・案C）：`_vault-work/817/shots/prod/C-{full,zero}-{390,1280}.png` と頭まで戻した `-top.png`（'0' に戻した形は `off-*`）。手元の後 `_vault-work/817/shots/impl/`、案の画像 `_vault-work/817/hahero/プロフィール編集の作り直し案20261201/img/an-c/`。本番の測り値は手元（impl）の値と全項目で同じ。下の「本番の確かめ」。 |
 | 3 | 揃いを座標で測り、はみ出し0 | 満たす | 下の「揃い」。E2E `publish-profile.spec.js` の「#817 ④」が 390・1280 で同じ項目を毎回測る（chromium・webkit）。 |
 | 4 | 12/20 に触る手順の頁の、当たる所を直す | 満たす | `_vault-work/808/hahero/触って確かめる手順20261220/index.html` の B・C・E の11か所（部品の名前と場所だけ。#816 の反映の手順の文言は変えていない）。直す前の写し `_vault-work/817/backup/触って確かめる手順20261220-index.html`。 |

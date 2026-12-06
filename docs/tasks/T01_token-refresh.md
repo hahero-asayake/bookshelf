@@ -13,7 +13,7 @@ GitHub の仕様上、refresh には `client_secret` が必要 → **secret は 
 1. ✅ GitHub App `bookshelf-sync` の client secret 生成済み
 2. ✅ Cloudflare Worker `bookshelf-oauth-proxy` に Secret `GITHUB_CLIENT_SECRET` 設定済み
 3. **Worker のデプロイは実装 AI が wrangler で行う** (下記。手動貼り付け不要):
-   - `_local/cloudflare-token.txt` に Cloudflare API トークン (Workers 編集権限) がある前提 (COMMON の `_local` 規約参照)
+   - `<token の置き場（リポジトリ外）>` に Cloudflare API トークン (Workers 編集権限) がある前提 (COMMON の `_local` 規約参照)
    - `cf-worker/wrangler.toml` を新規作成: `name = "bookshelf-oauth-proxy"` / `main = "oauth-proxy.js"` / `compatibility_date` は当日
    - デプロイ: 環境変数 `CLOUDFLARE_API_TOKEN` にファイル内容を渡して `npx wrangler deploy` (cf-worker ディレクトリで)。**トークンを echo・ログ出力しない**
    - ダッシュボードで設定済みの Secret (`GITHUB_CLIENT_SECRET`) はコードデプロイ後も**保持される** (wrangler.toml に vars を書かないこと)

@@ -205,7 +205,7 @@
 
 ### e2e の main との差 (`scripts/verify/e2e-diff-main.mjs`)
 
-- コマンド: `node scripts/verify/e2e-diff-main.mjs --port=8130 --out=/home/kuroko/worktrees/bookshelf/_artifacts/630-e2e-diff`
+- コマンド: `node scripts/verify/e2e-diff-main.mjs --port=8130 --out=<作業ツリーの外の記録>/630-e2e-diff`
   (base = origin/main 88f02ba・work = 作業ツリー 06ae3c1。E2E 全件・vitest・画像比較。14:51:48〜15:00:44・約9分)
 - E2E: 新しく落ちた 0件・新しく通った 0件・両方で落ちた 0件・判定不能 0件。
   - base: 975 passed・0 failed・0 flaky・594 skipped (211秒)。
@@ -213,7 +213,7 @@
   - 除外は既定の sort-perf-budget の1件だけ (CI でも別に流す物)。
 - vitest (両側): 1088 passed・0 failed・2 todo。新しく落ちた・通った・両方で落ちた とも 0件。
 - 画像比較 (work 側): 54件中 0件が差分。
-- 報告: `/home/kuroko/worktrees/bookshelf/_artifacts/630-e2e-diff/report.md`
+- 報告: `<作業ツリーの外の記録>/630-e2e-diff/report.md`
 
 ### 単体 (`npm test`)
 
@@ -264,7 +264,7 @@
 - origin/main が 88f02ba → 6dc2c04 に進んでいた (5 commit。#615・#623 の js/bookshelf.js・js/dashboard.js・index.html の ?v= 等)。衝突なしで載せ直した。
 - ?v=: sync-config.js・screens/settings.js とも 2026111630。origin/main 6dc2c04 の index.html の最大は 2026111603 で、2026111630 は origin/main に無い。
 - js/bookshelf.js に他イシューの変更が入ったので、e2e の差を流し直した:
-  `node scripts/verify/e2e-diff-main.mjs --port=8130 --out=/home/kuroko/worktrees/bookshelf/_artifacts/630-e2e-diff-2` (15:03〜15:11)
+  `node scripts/verify/e2e-diff-main.mjs --port=8130 --out=<作業ツリーの外の記録>/630-e2e-diff-2` (15:03〜15:11)
   - E2E: 新しく落ちた 0件・新しく通った 0件・両方で落ちた 0件・判定不能 0件。base 993 passed / work 999 passed。どちらも 0 failed・0 flaky・594 skipped。
   - vitest (両側): 1088 passed・0 failed・2 todo。差 0件。画像比較 (work 側): 54件中 0件が差分。
 - `npm test`: 73 ファイル・1088 passed・2 todo。

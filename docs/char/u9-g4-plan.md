@@ -5,7 +5,7 @@
 ## 0. 計画§5の正本（②補足で確認）
 
 `docs/char/u9-classification.md` の lint コメントが参照する「計画」は
-`/home/sei/GitHub/bookshelf/tmp/499/recovered/499-step4-plan.md`（**repo の外・`tmp/` は `.gitignore` 対象**）。
+`tmp/499/recovered/499-step4-plan.md`（**repo の外・`tmp/` は `.gitignore` 対象**）。
 §5「委譲（古い呼び口）を外す計画」311-326行の要旨：
 
 > U9で「テストの内部への参照を0にし、委譲を撤去する。残すのは、plugin-api.js が依存している窓口（d）だけ」

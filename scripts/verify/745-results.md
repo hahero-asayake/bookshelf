@@ -6,7 +6,7 @@
 - 比べ方：NFKC → 前後の空白除去 → 小文字化。比べる時だけ使い、保存する名前は変えない。
 - 既存の同名：読み込みでは検査しない。名前を変えない編集は通す。
 - U4（名前に「 / 」）：入れない。
-- 案の比較：`/home/kuroko/kuroko/_vault-work/745/options.md`
+- 案の比較：`<リポジトリ外の記録>/745/options.md`
 
 ## 2 変えた箇所（commit b485daa）
 
@@ -36,11 +36,11 @@
 
 ## 4 画像（スマホ 390 幅・PC 1280 幅）
 
-- 置き場：`/home/kuroko/kuroko/_vault-work/745/hahero/同名の本棚を止める20261122/img/{phone,pc}/`
+- 置き場：`<リポジトリ外の記録>/745/hahero/同名の本棚を止める20261122/img/{phone,pc}/`
   - `1-create-stopped`・`2-rename-stopped`・`2-rename-ok`・`3-move-dnd-stopped`・`3-move-form-stopped`・`3-move-tree-stopped`（PC だけ）・`4-existing-dup`・`4-existing-dup-edit-ok`
   - 前の状態は `before-create`。文言のモック（step1）は `after-create`・`after-move`。
-- 頁：https://homelab.tail83cfaa.ts.net:8444/bookshelf/5/2/同名の本棚を止める20261122/
-- 撮り方：`/home/kuroko/kuroko/_vault-work/745/harness/shots3.mjs`
+- 頁：https://<tailnet のホスト>:8444/bookshelf/5/2/同名の本棚を止める20261122/
+- 撮り方：`<リポジトリ外の記録>/745/harness/shots3.mjs`
   - 見本は #743 の shelves-fixture.json。
   - 本棚管理の D&D の場面は、一覧を5つの本棚に絞った見本で撮った。遠い行へはつまみを運べないため（#638 の落とし穴）。
 

@@ -2,7 +2,7 @@
 
 ## 前提: #480の現在の状態（②への報告事項）
 
-- `/home/kuroko/worktrees/bookshelf/issue-480` のHEADは `d610519`（"docs: #480 step2対処方針の比較・決定"）。
+- `issue-480 の作業ツリー` のHEADは `d610519`（"docs: #480 step2対処方針の比較・決定"）。
   **step3(実装)はまだ行われていない**＝#480は**doneではない**。
 - `origin/main`（`efac02d`時点）には#480関連のcommitは1件も入っていない（`git log origin/main`に"#480"を含むcommitなし）。
 - #480自身のstep2決定メモ（`480-step2-decision.md`）によれば、#406（#480の前提条件）もまだ`origin/main`に

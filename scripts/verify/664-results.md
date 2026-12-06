@@ -279,7 +279,7 @@ if (ex.size && ud.bookOrder.all.some(a => ex.has(a))) {
 |---|---|
 | lint（`scripts/run-lint.mjs`＝npm run lint） | **12 本中 0 本失敗**（18:47） |
 | vitest（npm test・e2e-diff の中で両側） | base・work とも **1192 passed・失敗0**（1194件・2 todo）。新しく落ちた0件 |
-| e2e-diff-main（`--port=8164`・18:46〜18:58・結果一式は `/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261114-184644-299055/`） | E2E：base は expected 1148・skipped 593・unexpected 2。work は expected 1152・skipped 592・unexpected 5。増えた7件＝#664 の spec の6件＋#662 の I 行（skipped が1減った）。**新しく落ちた3件は、3件とも流し直しで通った（判定 flake）**。両方で落ちた既存の2件は duplicate-asin-notice・list-staged-render。画像の差分は 54件中0件。exit 0（「新しく落ちたテストは0件（またはフレーク判定のみ）」） |
+| e2e-diff-main（`--port=8164`・18:46〜18:58・結果一式は `<作業ツリーの外の記録>/e2e-diff-20261114-184644-299055/`） | E2E：base は expected 1148・skipped 593・unexpected 2。work は expected 1152・skipped 592・unexpected 5。増えた7件＝#664 の spec の6件＋#662 の I 行（skipped が1減った）。**新しく落ちた3件は、3件とも流し直しで通った（判定 flake）**。両方で落ちた既存の2件は duplicate-asin-notice・list-staged-render。画像の差分は 54件中0件。exit 0（「新しく落ちたテストは0件（またはフレーク判定のみ）」） |
 | 揺れた3ファイルを work で流し直し（`--repeat-each=3`・18:59〜19:01） | **92 passed・1 failed**。sync-offline-reconnect・sync-section-status は全部通った。reimport-diff の「direction: moved は wouldMove に一致し連鎖しない (#406)」が3回中1回落ちた |
 
 - 揺れた行が #664 の差分由来か：

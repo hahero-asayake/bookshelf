@@ -205,7 +205,7 @@ Received: 1
 
 ### main との全件比較（e2e-diff-main）
 
-- 流し方：`node scripts/verify/e2e-diff-main.mjs --port=8172`。19:09 に始め、19:23 に終わった（14分。負荷平均は約55で、ほかのイシューの E2E と重なっていた）。出力は `tmp/672/step4-e2e-diff.txt`、結果一式は `/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261114-190939-1269863`。
+- 流し方：`node scripts/verify/e2e-diff-main.mjs --port=8172`。19:09 に始め、19:23 に終わった（14分。負荷平均は約55で、ほかのイシューの E2E と重なっていた）。出力は `tmp/672/step4-e2e-diff.txt`、結果一式は `<作業ツリーの外の記録>/e2e-diff-20261114-190939-1269863`。
 - **土台が食い違っている**：base は、スクリプトが取った時点の origin/main **02772ca**。work は、585f13a に載せた作業ツリー（HEAD 7e14e96）。02772ca には、585f13a の後に入った #663 の fix と test（605825f・775750f。js/bookshelf.js の読み直しの後に「すべての本」へ切り替える所と ?v=2026111798）があり、work には無い。#663 の test は work 側に無いので、「新しく落ちた」には出ない。
 - 本数：work は expected 1158・unexpected 6、base は expected 1160・unexpected 2（どちらも skipped 592）。work の unexpected 6 は、下の「新しく落ちた」4（流し直しで通った）と「両方で落ちた」2。
 

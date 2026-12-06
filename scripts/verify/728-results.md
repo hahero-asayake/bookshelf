@@ -4,7 +4,7 @@
 
 ### 結論
 
-- **原因は日本語の書体の違い。** CI のランナーでは日本語が WenQuanYi Zen Hei（中国語の書体）で描かれる。基準画像を撮った手元（homelab・Ubuntu 24.04.5）では Takao Pゴシックで描かれる。
+- **原因は日本語の書体の違い。** CI のランナーでは日本語が WenQuanYi Zen Hei（中国語の書体）で描かれる。基準画像を撮った手元（手元の機械・Ubuntu 24.04.5）では Takao Pゴシックで描かれる。
 - アプリの書体は `css/bookshelf.css:206` の `font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif`。Linux ではどれも無いので、日本語の字は OS の既定の書体（fontconfig の `sans-serif:lang=ja`）になる。
 - **Playwright 公式コンテナで、CI の差分を手元で再現できた。** 54 件のうち 42 件は、差分の画素数が CI（run 4）と1画素まで同じだった。残りの 12 件も差は 0.2〜10.9%。
 - 差分は全 54 件で「字の形が違う」。そのうち 14 件は、字の幅が変わって折り返しが変わり、下の部分が縦にずれている。アンチエイリアスだけの差、画像の大きさの差は 0 件。
@@ -26,7 +26,7 @@
 |---|---|---|
 | CI run 4（26.04・fonts-noto-cjk を入れる前） | WenQuanYi Zen Hei | run 4 の annotation「フォント確認(導入前)」 |
 | CI run 4（fonts-noto-cjk を入れた後） | WenQuanYi Zen Hei（変わらない） | 同「フォント確認(導入後)」 |
-| 手元 homelab（24.04.5） | Takao Pゴシック（fonts-japanese-gothic.ttf） | `fc-match` |
+| 手元 手元の機械（24.04.5） | Takao Pゴシック（fonts-japanese-gothic.ttf） | `fc-match` |
 | 公式コンテナ v1.65.1-resolute | WenQuanYi Zen Hei | run.log の1行目 |
 | 公式コンテナ v1.65.1-resolute ＋ fonts-noto-cjk 1:20240730 | WenQuanYi Zen Hei（変わらない） | 同 |
 | 公式コンテナ v1.65.1-noble | WenQuanYi Zen Hei | 同 |
@@ -64,7 +64,7 @@
 
 縦にずれた 14 件：ホーム（1024）、ホームの編集（390・1024）、引き出し（390・768・820・1024）、本の詳細（390・768・820）、記事の一覧（390・768・1024）、記事の編集（390）。−3〜8px の小さなずれは、行の高さの違いと見ている。
 
-- 見た画像と表：`/home/kuroko/kuroko/work/728-visual/`（4テスト × expected/actual/diff と compare.tsv・shift.tsv）。
+- 見た画像と表：`<リポジトリ外の記録>/728-visual/`（4テスト × expected/actual/diff と compare.tsv・shift.tsv）。
 - 生の結果：`_local/728/{resolute-cur,resolute-cur2,resolute-noto,noble-cur}/`（visual-results.json・compare.tsv）。
 
 ### 1-5 step2 への申し送り

@@ -13,7 +13,7 @@
   - `drive.file` は**非センシティブ scope** → Google の審査なしで本番公開でき、テストモードの 7 日失効も回避できる。**consent 画面は必ず Production に publish する** (runbook 参照)
   - access token は約 1 時間。期限切れ時は `requestAccessToken({ prompt: '' })` でサイレント再取得 → 失敗したらステータスバーで再接続誘導 (T01 と同じ UX パターン)
 - **client_secret 不要** (token model は public client)。Client ID は定数としてコードに埋め込み
-- **フォルダ**: `drive.file` はアプリが作ったファイルしか見えないため、初回接続時にアプリが Drive ルートへ **`bookshelf-data` フォルダを作成**し、その fileId を `bookshelf_sync.googleDrive.rootFolderId` に保存。ユーザによる任意フォルダ選択はしない
+- **フォルダ**: `drive.file` はアプリが作ったファイルしか見えないため、初回接続時にアプリが Drive ルートへ **`<非公開のリポジトリ>` フォルダを作成**し、その fileId を `bookshelf_sync.googleDrive.rootFolderId` に保存。ユーザによる任意フォルダ選択はしない
 - **バッチなし**: Drive に Trees API 相当はない。`syncBatch` はアダプタがバッチ未対応の場合の**逐次書きフォールバック** (storage.js 実装済み) に乗る
 
 ## 事前手作業 (ユーザ) — ✅ 完了 (2026-06-12)
@@ -35,13 +35,13 @@ GCP プロジェクト作成・Drive API 有効化・同意画面 Production 化
    - レート制限 (403 userRateLimitExceeded / 429) → 指数バックオフで最大 3 回
 2. **`js/gdrive-auth.js` (新規)**: GIS スクリプトの遅延ロード (Drive 選択時のみ)、`connect()` (同意ポップアップ)、`ensureToken()` (サイレント再取得 + 同時実行ガード)、token と expiry を `bookshelf_sync.googleDrive` に保存
 3. **`js/sync-config.js`**: `googleDrive: { token, tokenExpiresAt, rootFolderId }` スキーマ + `buildAdapter` に分岐追加
-4. **設定 UI** (`js/bookshelf.js` + `index.html`): 同期方式セレクタの Google Drive を有効化 (「対応予定」表示を撤去)。接続ボタン → 同意 → `bookshelf-data` フォルダ作成 → 接続済み表示 (アカウント名は `drive/v3/about?fields=user` で取得)。切断でトークン破棄
+4. **設定 UI** (`js/bookshelf.js` + `index.html`): 同期方式セレクタの Google Drive を有効化 (「対応予定」表示を撤去)。接続ボタン → 同意 → `<非公開のリポジトリ>` フォルダ作成 → 接続済み表示 (アカウント名は `drive/v3/about?fields=user` で取得)。切断でトークン破棄
 5. 起動分岐: `initSync()` に `google-drive` を追加 (GitHub と同型: loadAll → 適用、空なら initEmpty)
 6. script タグ追加 + `?v=` バンプ
 
 ## 受け入れ基準
 
-1. 接続フロー: 同意 → `bookshelf-data` フォルダが Drive に作成され、接続済み表示になる
+1. 接続フロー: 同意 → `<非公開のリポジトリ>` フォルダが Drive に作成され、接続済み表示になる
 2. アダプタ単体 (console から): `writeText('_test/ping.json', …)` → Drive 上に `_test/ping.json` が出現 → `readText` 一致 → `listFiles('_test')` に出る → `deleteFile` で消える
 3. 空フォルダで初回起動 → `initEmpty` が new 構造を生成し、アプリが起動する
 4. メモ編集 → 保存 → Drive 上の該当 JSON が更新される。リロードで反映が残る

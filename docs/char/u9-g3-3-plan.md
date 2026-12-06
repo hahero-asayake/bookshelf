@@ -135,7 +135,7 @@ origin/mainのtestsに残る`_artDraft`(7)・`_artTextFsEditor`(3)・`_artFlushS
 - E2E(playwright)：新しく落ちた0件／新しく通った0件／両方で落ちた0件。
 - Unit(vitest)：新しく落ちた0件／新しく通った0件／両方で落ちた0件。
 - 画像の差分(visual)：**0件/54件**。
-- 結果一式：`/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261113-135811-1724674`。
+- 結果一式：`<作業ツリーの外の記録>/e2e-diff-20261113-135811-1724674`。
 
 完了条件（新しく落ちたテスト0件・画像差分0件）を満たした。
 
@@ -181,6 +181,6 @@ PORT=8153・PLAYWRIGHT_BASE_URL=http://localhost:8153（base=origin/main@42c87e3
 - E2E(playwright)：新しく落ちた0件／新しく通った0件／両方で落ちた0件。
 - Unit(vitest)：新しく落ちた0件／新しく通った0件／両方で落ちた0件。
 - 画像の差分(visual)：**0件/54件**。
-- 結果一式：`/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261113-141525-1874179`。
+- 結果一式：`<作業ツリーの外の記録>/e2e-diff-20261113-141525-1874179`。
 
 完了条件（新しく落ちたテスト0件・画像差分0件）を満たした。

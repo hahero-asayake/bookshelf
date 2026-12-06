@@ -2,7 +2,7 @@
 
 ## 前提の再確認: #406の最新状態（重要・②への報告事項）
 
-- #406は**実装済み**: メイン作業ツリー(`/home/sei/GitHub/bookshelf`)の `main` ブランチに `c5a466d`
+- #406は**実装済み**: メイン作業ツリー(`<本体の clone>`)の `main` ブランチに `c5a466d`
   としてcommit済み（"perf: 再取込のinsertBefore連鎖をLISで解消、重複asinによるカード孤立も防ぐ(#406)"）。
 - しかし **origin/main にはまだpushされていない**。さらに、**ローカル main と origin/main が diverged している**:
   - 共通祖先: `18bebfc`

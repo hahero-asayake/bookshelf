@@ -75,7 +75,7 @@
 
 ## §3 e2e-diff と前後の画像（step3）
 
-- 流し方：`systemd-run --user --unit=e2e-diff-749 --working-directory=/home/kuroko/worktrees/bookshelf/issue-749 --setenv=PATH=<node の bin>:/usr/bin:/bin <node> scripts/verify/e2e-diff-main.mjs --port=8749 --out=_vault-work/749/e2e-diff/out`（--init-storage なし）。18:59 に始めて 19:07 に終わった（約8分）。
+- 流し方：`systemd-run --user --unit=e2e-diff-749 --working-directory=issue-749 の作業ツリー --setenv=PATH=<node の bin>:/usr/bin:/bin <node> scripts/verify/e2e-diff-main.mjs --port=8749 --out=_vault-work/749/e2e-diff/out`（--init-storage なし）。18:59 に始めて 19:07 に終わった（約8分）。
 - base＝origin/main e2c920b・work＝9246d98。
   - E2E：base 1245 緑・work 1247 緑（足した2件の分）・どちらも赤0・skip 592。新しく落ちた0・新しく通った0・両方で落ちた0（除外 sort-perf-budget 1件は CI と同じ）。
   - Unit：base・work とも 1289 緑・赤0。

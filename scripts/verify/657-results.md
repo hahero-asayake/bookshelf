@@ -4,7 +4,7 @@
 
 - 着手時の origin/main: `36eba5e`（#648 の step5 の記録まで入っている。#639 は `985e770` で入っている）
 - 関係するイシューの state（kuroko.db を読み取り専用で 16:59 に読んだ）: #639 running（step5・CI と本番の確認）／#648 running（step6・push 済みで CI の確認）／#653 await_approve（#648 の着地待ち）／#645 await_approve（未着手）
-- 作業ツリー: `/home/kuroko/worktrees/bookshelf/issue-657` を `36eba5e` へ早送りした
+- 作業ツリー: `issue-657 の作業ツリー` を `36eba5e` へ早送りした
 
 ### 1. 同期欄に書く呼び出し（`updateSyncStatus` の全部・23か所＋本体）
 

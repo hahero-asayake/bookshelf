@@ -13,7 +13,7 @@ tmp/401の重複2組（B0F2TC5B79・B00I8AT186）を調べた結果、**侵入�
   も重複排除なしでそのままセットする）→ `renderBookList`（重複候補も別チェックボックス行として表示、
   「全て選択」でまとめて選択される）→ `importSelectedBooks` の `selectedBooks` フィルタ（「ライブラリに
   既存」の asin だけを弾き、**バッチ内部の重複は弾かない**）という経路で、上記バグに到達する。
-- tmp/401実データ(`/home/kuroko/GitHub/bookshelf/tmp/401/library.json`)の重複4件は全て
+- tmp/401実データ(`tmp/401/library.json`)の重複4件は全て
   `source: "kindle_import"`・`addedDate` が1ms刻みの連番で、同一の `importSelectedBooks` 呼び出し内
   で発生したことと一致する。
   - `B0F2TC5B79`（同じ本の二重登録）: 取込元データ(Amazon側)に、ごく近い時刻の2エントリが存在していた。

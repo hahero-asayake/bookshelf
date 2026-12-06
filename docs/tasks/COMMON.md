@@ -2,9 +2,9 @@
 
 ## 環境
 
-- コード: `c:/Users/magur/Documents/GitHub/bookshelf` (このリポジトリ)
-- 設計書: `c:/Users/magur/Documents/GitHub/obsidian/80_🚀project/81_🚀development/bookshelf/` (00〜08。書き方ルールは 00_概要)
-- 実データ (ユーザの本物の蔵書): `obsidian/40_📖reading/41_📖bookshelf-data/` — **読み取り専用として扱う。テストで書き換えない**
+- コード: `%USERPROFILE%/Documents/GitHub/bookshelf` (このリポジトリ)
+- 設計書: `%USERPROFILE%/Documents/GitHub/obsidian/80_🚀project/81_🚀development/bookshelf/` (00〜08。書き方ルールは 00_概要)
+- 実データ (ユーザの本物の蔵書): `obsidian/40_📖reading/41_📖<非公開のリポジトリ>/` — **読み取り専用として扱う。テストで書き換えない**
 - 開発サーバー: `python -m http.server 8000` をリポジトリ直下で起動 → `http://localhost:8000/index.html`
 - ブラウザ検証: Playwright MCP を使用。スクリーンショットの保存先は許可されたルート配下の絶対パスを指定 (相対パスは失敗する)
 
@@ -14,7 +14,7 @@
 
 | ファイル | 内容 | 用途 |
 |---|---|---|
-| `_local/cloudflare-token.txt` | Cloudflare API トークン | T01 の wrangler デプロイ (`CLOUDFLARE_API_TOKEN` 環境変数として渡す) |
+| `<token の置き場（リポジトリ外）>` | Cloudflare API トークン | T01 の wrangler デプロイ (`CLOUDFLARE_API_TOKEN` 環境変数として渡す) |
 | `_local/bookshelf_sync.json` | ユーザ実セッションの localStorage `bookshelf_sync` 値 | T01/T09 の実トークン E2E 検証 (Playwright の localStorage に注入) |
 
 **規約**: 中身を echo・console.log・コミット・チャット出力に**絶対に載せない** (存在確認は `Test-Path` / `ls` のみ)。token を含むレスポンスもログに残さない。作業ラウンド終了後にユーザがトークンを失効・削除する前提で扱う。

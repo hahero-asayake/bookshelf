@@ -145,7 +145,7 @@
 
 ### ハヘロ向けの頁
 
-https://homelab.tail83cfaa.ts.net:8444/bookshelf/6/4/引き出しの検索の戻り先/
+https://<tailnet のホスト>:8444/bookshelf/6/4/引き出しの検索の戻り先/
 （変わる所1行・直した不具合1行・「PC 幅では変わらない」1行・前後の画像（webkit iPhone 13）・iPhone で試す手順）
 
 ### 17表

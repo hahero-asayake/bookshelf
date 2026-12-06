@@ -11,7 +11,7 @@ A＝1.60.0（今の lock）、B＝1.65.1（npm の latest・2026-11-13 公開）
 
 ### 計画との違い（2つ）
 
-- **worktree の node_modules は symlink ではなかった**。この worktree 専用の実ディレクトリ（btrfs・179M・playwright-core 1.60.0）。そのため、版の付け替えは symlink の `ln -sfn` ではなく、#640 の ab.sh と同じく `mv` で行った（`_local/651/ab.sh`。trap EXIT で必ず A に戻す）。共有の `/home/sei/GitHub/bookshelf/node_modules` には触れていない。
+- **worktree の node_modules は symlink ではなかった**。この worktree 専用の実ディレクトリ（btrfs・179M・playwright-core 1.60.0）。そのため、版の付け替えは symlink の `ln -sfn` ではなく、#640 の ab.sh と同じく `mv` で行った（`_local/651/ab.sh`。trap EXIT で必ず A に戻す）。共有の `<本体の clone>/node_modules` には触れていない。
 - port は、実行時の指示（このイシュー専用 8151）に従い、計画の 8651 ではなく 8151 を使った。
 
 ### B（1.65.1）の用意
@@ -20,7 +20,7 @@ A＝1.60.0（今の lock）、B＝1.65.1（npm の latest・2026-11-13 公開）
 - package.json の差分は devDependencies の1行だけ：`"@playwright/test": "^1.49.0"` → `"^1.65.1"`。
 - lock の差分は、パッケージの版が変わったものが3つだけ：`@playwright/test`・`playwright`・`playwright-core`（1.60.0 → 1.65.1）。`@axe-core/playwright` の peer は動いていない。
 - 注意：今の npm は esbuild の postinstall を `allow-scripts` で止めた（警告のみ）。Playwright の回には関係しないが、step5 で vitest を B で流す時に効くかもしれない。
-- ブラウザは `PLAYWRIGHT_BROWSERS_PATH=/home/kuroko/.cache/ms-playwright-651` に入れた（既定の `~/.cache/ms-playwright` には触れていない）。
+- ブラウザは `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright-651` に入れた（既定の `~/.cache/ms-playwright` には触れていない）。
 
 | | 1.60.0 | 1.65.1 |
 |---|---|---|
@@ -61,7 +61,7 @@ B の差分は4件とも「設定の1節」の全体画像 `06-settings-section`
 
 ### #640 の再現の A/B
 
-流し方：#640 の再現 spec（`/home/kuroko/kuroko/work/651-from-640/zz-640-repro.spec.js.txt`・sha256 の先頭 81a1befc6f0b53d6）を、流す間だけ `tests/e2e/zz-651-repro.spec.js` に置いた（commit しない。終わった後に `_local/651/` へ mv した）。中身は変えていない。chromium・workers=1・913冊・390×844・CPU 6倍。並び順を「タイトル」に切り替えた直後に、印 `#m640` を待つ。
+流し方：#640 の再現 spec（`<リポジトリ外の記録>/651-from-640/zz-640-repro.spec.js.txt`・sha256 の先頭 81a1befc6f0b53d6）を、流す間だけ `tests/e2e/zz-651-repro.spec.js` に置いた（commit しない。終わった後に `_local/651/` へ mv した）。中身は変えていない。chromium・workers=1・913冊・390×844・CPU 6倍。並び順を「タイトル」に切り替えた直後に、印 `#m640` を待つ。
 
 - 順番：A1（3巡）→ B1（3巡）→ B2（2巡）→ A2（2巡）。どの組も版ごとに5回。
 - 各巡で、7組（`R640_SET` なし。`prof` は除外）と3組（`R640_SET=2`）を流した。
@@ -130,7 +130,7 @@ B の差分は4件とも「設定の1節」の全体画像 `06-settings-section`
 
 - worktree の node_modules は A（1.60.0）に戻っている（`_local/651/nmA` は残っていない）。
 - B は `_local/651/nmB/node_modules`（1.65.1）に残してある。step2・3 で使う。
-- B のブラウザは `/home/kuroko/.cache/ms-playwright-651`（chromium-1255・chromium_headless_shell-1255・webkit-2388・ffmpeg-1013）。
+- B のブラウザは `~/.cache/ms-playwright-651`（chromium-1255・chromium_headless_shell-1255・webkit-2388・ffmpeg-1013）。
 
 ## step2: E2E 全件（chromium）の A/B（2026-11-14 17:35〜）
 
@@ -211,7 +211,7 @@ step1 で、webkit 27.2 はこの機械に無い `libavif.so.16` を要ると分
 - **char**：両方赤0・A だけ赤0・B だけ赤0。通過と skip の数も同じ（char は端末の幅で skip する test が多い）。時間は同時に流したものと負荷が違うので比べない。
 - **audit**：B は timeout の 300 秒までに 666 件が通り、赤は0件。届かなかったのは 78 件。B に赤が無いので、計画どおり A は流していない。CI の audit レグには timeout が無いので、全件は CI で見ることになる。
 - **webkit の B は未実施（起動できなかった）**。50 件とも `browserType.launch: Target page, context or browser has been closed` で、ブラウザの出力は `minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libavif.so.16: cannot open shared object file`。私用に展開したライブラリの場所を `LD_LIBRARY_PATH` に足して流したが、MiniBrowser まで届かなかった。`pw_run.sh` には「zip の bundle のラッパーが自分で環境変数を設定する」と書かれている。Playwright の本体（coreBundle.js）にも LD_LIBRARY_PATH を扱う所が5か所ある。どちらかで外の値が使われていない、と考えられる（どちらかは確かめていない）。
-  - 次に試す手（システムは変えない）：私用のブラウザ置き場 `/home/kuroko/.cache/ms-playwright-651/webkit-2388/minibrowser-wpe/lib/` に、3つの .so（`_local/651/avif/usr/lib/x86_64-linux-gnu/` の libavif.so.16・libgav1.so.1・libyuv.so.0）を写してから流す。ラッパーが自分の lib を探すなら、これで読める見込み（未検証）。
+  - 次に試す手（システムは変えない）：私用のブラウザ置き場 `~/.cache/ms-playwright-651/webkit-2388/minibrowser-wpe/lib/` に、3つの .so（`_local/651/avif/usr/lib/x86_64-linux-gnu/` の libavif.so.16・libgav1.so.1・libyuv.so.0）を写してから流す。ラッパーが自分の lib を探すなら、これで読める見込み（未検証）。
   - または、`sudo apt install libavif16` を入れる（②の判断）か、webkit の B は CI だけで見る。
 - webkit の A は、60 件のうち 48 件が通り、赤0（skip 12 は iPhone で外す決まりの分）。
 
@@ -251,7 +251,7 @@ step1 で、webkit 27.2 はこの機械に無い `libavif.so.16` を要ると分
 
 ### (4) 画像比較の差分（版によるもの・4件）
 
-- 1枚にまとめた画像：`/home/kuroko/kuroko/work/651-visual/visual-diff-1.65.1-all.png`。1件ずつの画像は同じ場所の `01.png`〜`04.png`。worktree の写しは `_local/651/visual-B-sheet/`。どの画像も、左から期待（1.60.0 の基準画像）・実際（1.65.1）・差分の順。
+- 1枚にまとめた画像：`<リポジトリ外の記録>/651-visual/visual-diff-1.65.1-all.png`。1件ずつの画像は同じ場所の `01.png`〜`04.png`。worktree の写しは `_local/651/visual-B-sheet/`。どの画像も、左から期待（1.60.0 の基準画像）・実際（1.65.1）・差分の順。
 - 対象：`tests/visual/__screenshots__/06-settings-section-char-{390,768,820,1024}-linux.png` の4枚。差分の画素は 1368・2880・4021・1892。
 - 中身は2種類。
   - 保存先の `<select>` のフォーカスの枠：1.60.0 は橙の枠、1.65.1 は通常の枠。タッチの端末の4幅すべて。
@@ -286,14 +286,14 @@ step1 で、webkit 27.2 はこの機械に無い `libavif.so.16` を要ると分
 - 新しい Playwright にしか無い直しや機能が要るようになった。
 - 上流が待つ形の写しを直した（#41117 のように「最後の失敗の時だけ写す」）。その版なら (1) の効き目が大きくなる。
 
-「上げない」は勧めない。いずれ上げる必要があり、ここまでの測り方と手順（`/home/kuroko/kuroko/work/651-tools/` に script を残した）がそのまま使えるため。
+「上げない」は勧めない。いずれ上げる必要があり、ここまでの測り方と手順（`<リポジトリ外の記録>/651-tools/` に script を残した）がそのまま使えるため。
 
 ### ②が「上げる」と決めた場合の案
 
 - **基準画像を更新する範囲**：(4) の4枚だけ（`06-settings-section-char-{390,768,820,1024}-linux.png`）。B の2回で毎回同じに出て、A では出なかった＝版によるものと確かめた分。ほかの 50 件は B でも通ったので触らない。
-- **共有 node_modules（/home/sei/GitHub/bookshelf/node_modules・1.60.0）の切り替え**：
+- **共有 node_modules（<本体の clone>/node_modules・1.60.0）の切り替え**：
   1. 先に libavif16 を入れる（`sudo apt install libavif16`。②の判断）。1.60 の webkit 26.4 には影響しない。
-  2. bookshelf の③が E2E を流していない時間を選ぶ。`ps` で `/home/kuroko/worktrees/bookshelf/*` の playwright が無いことを確かめる。
+  2. bookshelf の③が E2E を流していない時間を選ぶ。`ps` で `<作業ツリー>/*` の playwright が無いことを確かめる。
   3. 同じ時間のうちに、lock と4枚の push（step6）と共有 node_modules の切り替えを続けて行う。切り替えの手順：origin/main の package.json と lock から一時ディレクトリで `npm ci` → 共有の node_modules を `node_modules.prev-1.60.0` へ mv（消さない）→ 新しいものを mv で置く → 既定のキャッシュへ `npx playwright install chromium webkit`。
   4. 走っている各 worktree の node_modules は、その worktree の実ディレクトリ（#651 では btrfs・179M。作られ方は未確認）なので、切り替えだけでは変わらない。各③は、rebase の後に 1.65.1 の node_modules に入れ替えるまで、(4) の4枚が版のせいで差分に出る。これをプロジェクトノートに書いて知らせる。
   5. 戻し方：共有は `node_modules.prev-1.60.0` を mv で戻す。main は lock と4枚の commit を revert する。

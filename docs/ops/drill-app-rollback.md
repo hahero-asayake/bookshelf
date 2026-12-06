@@ -18,18 +18,18 @@ origin/main の直近の commit を `git revert` で戻し、index.html の `?v=
 ## 手順と所要時間
 
 時刻は `date '+%H:%M:%S'` で控えた。コマンドは cwd (issue-584 の作業ツリー) から打った。
-一時作業ツリーの中では `env -C tmp/drill-app-rollback ...` で実行した (node は PATH に無いので `PATH=/home/sei/.nvm/versions/node/v24.18.0/bin:/usr/bin:/bin` を付けた)。
+一時作業ツリーの中では `env -C tmp/drill-app-rollback ...` で実行した (node は PATH に無いので `PATH=~/.nvm/versions/node/v24.18.0/bin:/usr/bin:/bin` を付けた)。
 
 | 手順 | 開始 | 終了 | 秒 | コマンド |
 |---|---|---|---|---|
 | 1. fetch | 03:08:35 | 03:08:38 | 3 | `git fetch origin` |
-| 2. 一時作業ツリー作成 | 03:08:41 | 03:08:41 | 1未満 | `git worktree add -b drill/app-rollback-584 tmp/drill-app-rollback origin/main` と `ln -s /home/sei/GitHub/bookshelf/node_modules node_modules` |
+| 2. 一時作業ツリー作成 | 03:08:41 | 03:08:41 | 1未満 | `git worktree add -b drill/app-rollback-584 tmp/drill-app-rollback origin/main` と `ln -s <本体の clone>/node_modules node_modules` |
 | 2'. 上流を外す (追加) | 03:08:47 | 03:08:47 | 1未満 | `git branch --unset-upstream drill/app-rollback-584` |
 | 3. commit 選び + revert | 03:08:47 | 03:09:08 | 21 | `git log origin/main -n 8 --stat -- js css` で候補を見て、`git revert --no-edit 126ca98` (revert 自体は1秒未満) |
 | 4. `?v=` を上げて commit | 03:09:12 | 03:09:35 | 23 | index.html の `article-editor.js?v=2026111401` を `2026111403` に変更 → `git add index.html` → `git diff --cached --stat` で確認 → `git commit` (本文の最後に `Issue: #584` と `Co-Authored-By: Claude <noreply@anthropic.com>` を続けて置く) |
 | 5. 版の検査 | 03:09:38 | 03:09:44 | 6 | `node scripts/check-version-bump.mjs --range=origin/main..HEAD` (1回目は終了コードの取り方を誤りやり直し。検査そのものは1秒未満) |
 | 6a. 単体テスト | 03:09:53 | 03:10:04 | 11 | `npm test` |
-| 6b. E2E 1ファイル | 03:10:10 | 03:10:19 | 9 | `PORT=8184 PLAYWRIGHT_BROWSERS_PATH=/home/sei/.cache/ms-playwright npx playwright test tests/e2e/art-canvas-tap-edit.spec.js --project=chromium --reporter=line` |
+| 6b. E2E 1ファイル | 03:10:10 | 03:10:19 | 9 | `PORT=8184 PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright npx playwright test tests/e2e/art-canvas-tap-edit.spec.js --project=chromium --reporter=line` |
 | 8. 片付け | 03:10:27 | 03:10:37 | 10 | node_modules のリンク・`test-results/`・自分が出したログを `_trash/drill-app-rollback-584/` へ `mv` → `git worktree remove tmp/drill-app-rollback` (`--force` 不要) |
 | 確認 | 03:10:41 | 03:10:43 | 2 | `git ls-remote origin drill/app-rollback-584` / `git log origin/main..drill/app-rollback-584 --oneline` / `git status --short` |
 | 追加確認: push 前ゲートの空打ち | 03:11:40 | 03:11:40 | 1未満 | `BOOKSHELF_ISSUE=584 node scripts/git/push-gate.mjs <練習の先頭sha> <origin/mainのsha>` (push はしない。判定だけ) |

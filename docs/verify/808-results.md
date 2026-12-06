@@ -2,7 +2,7 @@
 
 - 対象：issue/808 の HEAD（origin/main 62211629＝#809 step4 の上に rebase。#808 の commit は step4・step5・step6 の3本）。
 - rebase の衝突は index.html の ?v= の1か所だけ（#809 が plugin-api.js・plugin-loader.js を 2026113091 に上げた分を採った）。#809 は js/publish-article-generator.js（pluginFooter）に触れていない（題と差分で確かめた）。
-- 2026-11-30 06:12〜 手元（homelab）で流した。
+- 2026-11-30 06:12〜 手元（手元の機械）で流した。
 
 ## 1. 機械の検査
 

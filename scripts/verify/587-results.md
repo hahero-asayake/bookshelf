@@ -198,7 +198,7 @@
 |---|---|
 | 上部の状態バー `#app-status-bar` | **出ない**（hidden・文言なし） |
 | トースト | 出ない |
-| 設定の同期欄 `#obsidian-sync-path` | 「Asayake ハブ（要再接続）」／「fake-owner/fake-bookshelf-data@main（要再接続）」 |
+| 設定の同期欄 `#obsidian-sync-path` | 「Asayake ハブ（要再接続）」／「fake-owner/fake-<見本のリポジトリ>@main（要再接続）」 |
 | 同欄の説明 `#obsidian-sync-status` | 「『フォルダを選ぶ』を押してフォルダを選び直してください」（ハブ・GitHub でもフォルダの文言） |
 
 - 利用者が気づけるのは、設定を開いた時の同期欄だけ。step2 のコード読みのとおり。削除に限らず保存の失敗全般の見え方なので、このイシューでは直さない（②指示）。

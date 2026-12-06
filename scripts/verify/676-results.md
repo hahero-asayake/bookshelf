@@ -4,7 +4,7 @@
 
 ### 流し方
 
-- worktree `/home/kuroko/worktrees/bookshelf/issue-676`（issue/676 = origin/main 9713381）。chromium・workers=1・PORT=8176。
+- worktree `issue-676 の作業ツリー`（issue/676 = origin/main 9713381）。chromium・workers=1・PORT=8176。
 - `playwright test tests/e2e/list-staged-render.spec.js:109 --project=chromium --workers=1 --repeat-each=3`
 - 負荷：load average 43.7（19:02）〜 25.6（19:03）・16 CPU。
 

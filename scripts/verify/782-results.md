@@ -57,7 +57,7 @@
 
 ### 公式コンテナ（mcr.microsoft.com/playwright:v1.65.1-resolute・GATE_WEBKIT=1）で :154
 
-台本：`/home/kuroko/kuroko/_vault-work/782/e2e-docker.mjs`（#748 の写しに env `GATE_WEBKIT: '1'` を足した）。`PORT=8182 node <写し> --project=gate-webkit --workers=1 tests/e2e/art-editor-six.spec.js -g "下からのシート"`。
+台本：`<リポジトリ外の記録>/782/e2e-docker.mjs`（#748 の写しに env `GATE_WEBKIT: '1'` を足した）。`PORT=8182 node <写し> --project=gate-webkit --workers=1 tests/e2e/art-editor-six.spec.js -g "下からのシート"`。
 
 | 回数 | 結果 | 赤の注記 |
 |---|---|---|
@@ -78,7 +78,7 @@
 （下に追記）
 - run 46246802443（036f3a51・18:19 push）は 18:29:59〜18:34:02 に 60 秒おき 5 回読んで、5 回とも Status「In progress」（2/4 jobs completed＝char・audit は成功、e2e・webkit は走行中）＝**未了**。URL：https://github.com/hahero-asayake/bookshelf/actions/runs/46246802443 。step4 で CI を見る時にこの run の webkit の結論も合わせて読む。
 - 赤の実例は前の2つ（run 46235394627・46242109862。後者の注記 `{"bottom":1277,"H":844,"w":390,"W":390}`・Received 433）＋公式コンテナでの再現（上）で足りると判定した。
-- 読み取りの写し：`/home/kuroko/kuroko/_vault-work/782/ci/`（run.html・poll.log・poll.sh）。
+- 読み取りの写し：`<リポジトリ外の記録>/782/ci/`（run.html・poll.log・poll.sh）。
 
 ## 直し（step2）
 

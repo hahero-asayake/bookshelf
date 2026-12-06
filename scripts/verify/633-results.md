@@ -40,7 +40,7 @@
 4. 開き直さずに、公開 → 記事を新規作成 → 引き出しに足した本が出るかを見る（canary の pick-book の段）。
 5. 1回目だけを見る（やり直しはしない）。
 
-流し方：`PLAYWRIGHT_BROWSERS_PATH=/home/sei/.cache/ms-playwright node tmp/633/run-all.mjs <回の名前,…>`（回ごとに別ポート 28750〜28783・別の模擬・別のブラウザ）。probe は写した canary に観測だけを足したもの（`tmp/633/gen-probe.mjs` が `probe-helpers.js.txt` を差し込んで `probe-canary.mjs` を作る）。初期化の確認を待つ長さだけ 5秒→30秒に延ばしてある（読取の遅延を入れた回で、確認が出る前に先へ進まないため）。
+流し方：`PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright node tmp/633/run-all.mjs <回の名前,…>`（回ごとに別ポート 28750〜28783・別の模擬・別のブラウザ）。probe は写した canary に観測だけを足したもの（`tmp/633/gen-probe.mjs` が `probe-helpers.js.txt` を差し込んで `probe-canary.mjs` を作る）。初期化の確認を待つ長さだけ 5秒→30秒に延ばしてある（読取の遅延を入れた回で、確認が出る前に先へ進まないため）。
 
 ### 表1：#602 の直しが入る前のアプリ（f6dd65a）
 

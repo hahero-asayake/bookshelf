@@ -9,7 +9,7 @@
   - `480e18b` PAR(loadAllの並列化・同時数上限4)を実装
   - `1132b65` 正式なE2E2本を追加(GitHub読み込みの耐性・SW画像キャッシュの要求0件)
   - `dcd17a0` index.htmlの?v=バンプとE2Eの一時ディレクトリ片付け(local HEAD = origin/main = `dcd17a0`)
-- 台帳(`/home/kuroko/kuroko/ledger/events/2026-10.jsonl`): seq617(05:27:12)で②が「step4の5項目を承認する…step5に進むこと」「#392の3本(25d55de・f75f4e6・8c5e5d8)は含めてpushしてよい」と裁定し、push済み。
+- 台帳(`<リポジトリ外の台帳>/2026-10.jsonl`): seq617(05:27:12)で②が「step4の5項目を承認する…step5に進むこと」「#392の3本(25d55de・f75f4e6・8c5e5d8)は含めてpushしてよい」と裁定し、push済み。
 - → **#391は完了(done)。origin/mainに入っている。**
 
 ## 2. 基準値の再測定(#391後・#392クライアント側はまだ未着手)

@@ -1,4 +1,4 @@
-[e2e-diff-main] REPO_ROOT=/home/kuroko/worktrees/bookshelf/issue-513
+[e2e-diff-main] REPO_ROOT=issue-513 の作業ツリー
 [e2e-diff-main] OUT=/tmp/e2ediff-new3
 [e2e-diff-main] BASE_REF=origin/main SELF=false PORT=8114 GREP=(none)
 [e2e-diff-main] INIT_STORAGE: (none)
@@ -7,13 +7,13 @@
 [e2e-diff-main] base: origin/main @ a67501b872e320bce739813681e1629f94d8f95d
 [e2e-diff-main] work: 作業ツリー(HEAD=955119a476270b880f2042cc300c833b3e3d466e・未コミット差分含む可能性あり)
 [e2e-diff-main] [E2E] cwd=/tmp/e2ediff-new3/_worktree-base args=test --reporter=json --grep-invert sort-perf-budget
-[e2e-diff-main] [E2E] cwd=/home/kuroko/worktrees/bookshelf/issue-513 args=test --reporter=json --grep-invert sort-perf-budget
+[e2e-diff-main] [E2E] cwd=issue-513 の作業ツリー args=test --reporter=json --grep-invert sort-perf-budget
 [e2e-diff-main] [vitest] cwd=/tmp/e2ediff-new3/_worktree-base args=run --reporter=json --outputFile=/tmp/e2ediff-new3/base.vitest.json
-[e2e-diff-main] [vitest] cwd=/home/kuroko/worktrees/bookshelf/issue-513 args=run --reporter=json --outputFile=/tmp/e2ediff-new3/work.vitest.json
+[e2e-diff-main] [vitest] cwd=issue-513 の作業ツリー args=run --reporter=json --outputFile=/tmp/e2ediff-new3/work.vitest.json
 [e2e-diff-main] 新しく落ちたテスト 1件 を work側で3回流し直す
-[e2e-diff-main] [E2E] cwd=/home/kuroko/worktrees/bookshelf/issue-513 args=test --reporter=json publish-article-editor.spec.js:988 --project chromium --grep-invert sort-perf-budget
-[e2e-diff-main] [E2E] cwd=/home/kuroko/worktrees/bookshelf/issue-513 args=test --reporter=json publish-article-editor.spec.js:988 --project chromium --grep-invert sort-perf-budget
-[e2e-diff-main] [E2E] cwd=/home/kuroko/worktrees/bookshelf/issue-513 args=test --reporter=json publish-article-editor.spec.js:988 --project chromium --grep-invert sort-perf-budget
+[e2e-diff-main] [E2E] cwd=issue-513 の作業ツリー args=test --reporter=json publish-article-editor.spec.js:988 --project chromium --grep-invert sort-perf-budget
+[e2e-diff-main] [E2E] cwd=issue-513 の作業ツリー args=test --reporter=json publish-article-editor.spec.js:988 --project chromium --grep-invert sort-perf-budget
+[e2e-diff-main] [E2E] cwd=issue-513 の作業ツリー args=test --reporter=json publish-article-editor.spec.js:988 --project chromium --grep-invert sort-perf-budget
 
 # e2e-diff-main 結果
 

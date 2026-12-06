@@ -2,8 +2,8 @@
 
 ## 0. 実データでの重複asin件数（②申し送り(1)）
 
-`/home/kuroko/GitHub/bookshelf/tmp/401/library.json`（913冊、#480調査で使われた実データと同じ固定パス）を
-`/home/sei/.nvm/versions/node/v24.18.0/bin/node` で集計:
+`tmp/401/library.json`（913冊、#480調査で使われた実データと同じ固定パス）を
+`node` で集計:
 
 | asin | 件数 | タイトルが同じか | 型 |
 |---|---|---|---|
@@ -57,7 +57,7 @@ tmp/401配下にnotes.json・exclusions.json等は無く（library.jsonのみ）
 
 - `scripts/verify/480-step1-investigation.md`（issue-480のworktree）の「(4) asinをキーにしているデータ構造」節（58-66行）は、今回の洗い出しと一致する（notes/bookOrder/exclusions/libraryBooks/bookshelves/`_bibCache`/`_renderListDiff`）。同メモも「描画キーだけを別IDに変える案(b)は…notes/bookOrder/exclusions側の整合は保てる（これらは正しい運用なら『本1冊=1asin』を前提にしているため…問題が既にそこにある）」と結論しており、本イシューの前提（#480では解決しない）と矛盾しない。
 - ②申し送りの訂正どおり、#480の決定は「保存するuidの新設を見送り、描画の中だけで`${asin}#${n}`をキーにする」であり、保存データ側（notes/bookOrder/exclusions等）には触れていない。本イシューの対処範囲と#480は非重複。
-- `tmp/401`は#480調査時点では存在した一時データ（gitignore対象）だが、本ステップ実行時点で`/home/kuroko/worktrees/bookshelf/issue-480/tmp/401`は消失していた（worktree再作成のため）。代わりに固定パス`/home/kuroko/GitHub/bookshelf/tmp/401/library.json`が残っており、こちらを使用した。
+- `tmp/401`は#480調査時点では存在した一時データ（gitignore対象）だが、本ステップ実行時点で`tmp/401`は消失していた（worktree再作成のため）。代わりに固定パス`tmp/401/library.json`が残っており、こちらを使用した。
 
 ## 4. 未確認・申し送り
 

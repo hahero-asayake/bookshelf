@@ -5,7 +5,7 @@
 - 失敗の注入:
   - ハブ・GitHub は `tests/e2e/helpers/storage-fakes.js` の `failNextWrites(n)`。書き込みの要求を 500 にする。
   - ローカルは今回足した `installLocalWriteFailures(page)`。`createWritable` と `removeEntry` が `NoModificationAllowedError` で失敗する。`installFakeLocalFolder` の既定の動きは変えず、別の export として足した。
-- 生の記録（場面ごとの JSON）: `/home/kuroko/worktrees/bookshelf/_artifacts/603-step1/603-snap-{hub,github,local}.json`
+- 生の記録（場面ごとの JSON）: `<作業ツリーの外の記録>/603-step1/603-snap-{hub,github,local}.json`
 - 状態バーの「30秒ごとの見直し」の扱い: setInterval（30秒）と window の `focus` は、同じ `_updateStatusBar()` を呼ぶ（`js/bookshelf.js` の `_initStatusBar`）。そのため30秒は待たず、`focus` を送って見直させた。
 
 ## 1. 表（保存先 × 操作 × 表示の場所）
@@ -71,8 +71,8 @@
 ## 4. 回し方
 
 ```bash
-cd /home/kuroko/worktrees/bookshelf/issue-603
-PATH=/home/sei/.nvm/versions/node/v24.18.0/bin:$PATH PORT=8103 PLAYWRIGHT_BASE_URL=http://localhost:8103 \
+cd issue-603 の作業ツリー
+PATH=~/.nvm/versions/node/v24.18.0/bin:$PATH PORT=8103 PLAYWRIGHT_BASE_URL=http://localhost:8103 \
   npx playwright test tests/e2e/save-failure-visible.spec.js --project=chromium --workers=3 --reporter=line
 # 場面ごとの記録は /tmp/603-snap-{hub,github,local}.json に書かれ、テスト結果にも添付される
 ```

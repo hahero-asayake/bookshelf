@@ -49,7 +49,7 @@ scrollイベントで範囲が変わるたびに `replaceChildren` で差し替�
 - `settings.enabledPlugins` は、ローダからは**参照されていない**（grep: storage.js の初期値と bookshelf.js:5678 のコピーだけ）。→ 計画時に「有効一覧に5つ入っている」と書いたのは、使われていない古い欄を見ていた。
 - 自動で配置されるのは標準5個（`STANDARD_PLUGIN_IDS`＝author-grouping/dark-theme/highlights-builtin/series-grouping/memo-templates・plugin-loader.js:20）だけ。view系は含まれない。
 
-ローカルの実データ（`~/GitHub/bookshelf-data`・最終commit 7f5046b 2026-06-07）での判定:
+ローカルの実データ（`~/GitHub/<非公開のリポジトリ>`・最終commit 7f5046b 2026-06-07）での判定:
 
 | プラグイン | plugins/ に実体 | disabledPlugins | 読み込まれるか | ui:books-rendered を使うか |
 |---|---|---|---|---|
@@ -61,7 +61,7 @@ scrollイベントで範囲が変わるたびに `replaceChildren` で差し替�
 
 → **ローカルの写しで見るかぎり、5つとも今は読み込まれない（契約の対象は実質0件）**。リポジトリ側（plugins-sample/README.md:23-27）でも、4つは退避済み、view-spines は削除済み。
 
-**未確認**: ハヘロの今の実環境（ハブまたはGitHubアダプタの同期先）の `plugins/` の中身と `disabledPlugins`。ローカルの写しは2026-06-07で止まっている（bookshelf-data の remote は private・kurokoに認証が無く、`git ls-remote` が失敗）。実環境と写しが違えば結論も変わる。
+**未確認**: ハヘロの今の実環境（ハブまたはGitHubアダプタの同期先）の `plugins/` の中身と `disabledPlugins`。ローカルの写しは2026-06-07で止まっている（<非公開のリポジトリ> の remote は private・kurokoに認証が無く、`git ls-remote` が失敗）。実環境と写しが違えば結論も変わる。
 
 ## step3（ADR・tp）へ持ち越す分岐（②が決める）
 

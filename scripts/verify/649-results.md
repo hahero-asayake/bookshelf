@@ -152,7 +152,7 @@ pointerup から click までの時間（click が出た場面）: chromium 0〜
 ## §4 全体の回帰（step5・e2e-diff-main・2026-11-14 16:46〜17:04）
 
 - 先に最新の origin/main（4aada0f・#619）へ載せ直した（ぶつかり無し）。HEAD は abef5d2。reorder.js の `?v=` 2026111683 は origin/main の最大 2026111682 より新しいまま。
-- `node scripts/verify/e2e-diff-main.mjs --out=/home/kuroko/worktrees/bookshelf/_artifacts/649-diff --port=8149` を単独で流した（16:46〜17:00・約14分・exit 0）。base は origin/main @ 4aada0f、work は作業ツリー（abef5d2）。最後の行は「新しく落ちたテストは0件(またはフレーク判定/判定不能のみ)」。
+- `node scripts/verify/e2e-diff-main.mjs --out=<作業ツリーの外の記録>/649-diff --port=8149` を単独で流した（16:46〜17:00・約14分・exit 0）。base は origin/main @ 4aada0f、work は作業ツリー（abef5d2）。最後の行は「新しく落ちたテストは0件(またはフレーク判定/判定不能のみ)」。
   - E2E 新しく落ちた: 6件（すべて流し直し3回で flake 判定）。gate/j2-2-import-paste（J2-2 J2-6）・gate/j2-5-import-no-duplicate（J2-5）・reimport-diff（手動追加 #480）・sort-persist（#387 hub）・sync-offline-reconnect（#602 の2本）。どれも取込・同期・本のカードの並び順で、並べ替えの部品（Reorder）を使う画面ではない。
   - E2E 新しく通った: 2件（book-memo-file-lifecycle #594・reimport-diff #406）。両方で落ちた: 0件。判定不能: 0件。
   - vitest: 新しく落ちた 0件・新しく通った 0件・両方で落ちた 0件。

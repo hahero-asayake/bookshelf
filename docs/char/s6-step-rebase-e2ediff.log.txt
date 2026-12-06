@@ -1,15 +1,15 @@
-[e2e-diff-main] REPO_ROOT=/home/kuroko/worktrees/bookshelf/issue-514
-[e2e-diff-main] OUT=/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261103-111628-2972878
+[e2e-diff-main] REPO_ROOT=issue-514 の作業ツリー
+[e2e-diff-main] OUT=<作業ツリーの外の記録>/e2e-diff-20261103-111628-2972878
 [e2e-diff-main] BASE_REF=origin/main SELF=false PORT=8114 GREP=(none)
 [e2e-diff-main] INIT_STORAGE: (none)
 [e2e-diff-main] 除外(E2E): sort-perf-budget (1件・出どころと理由はreport参照)
-[e2e-diff-main] git worktree add --detach /home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261103-111628-2972878/_worktree-base origin/main
+[e2e-diff-main] git worktree add --detach <作業ツリーの外の記録>/e2e-diff-20261103-111628-2972878/_worktree-base origin/main
 [e2e-diff-main] base: origin/main @ a67501b872e320bce739813681e1629f94d8f95d
 [e2e-diff-main] work: 作業ツリー(HEAD=0f3fa0fc36c1ea3e34b4ef0bbd2b9654db4eafd6・未コミット差分含む可能性あり)
-[e2e-diff-main] [E2E] cwd=/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261103-111628-2972878/_worktree-base args=test --reporter=json --grep-invert sort-perf-budget
-[e2e-diff-main] [E2E] cwd=/home/kuroko/worktrees/bookshelf/issue-514 args=test --reporter=json --grep-invert sort-perf-budget
-[e2e-diff-main] [vitest] cwd=/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261103-111628-2972878/_worktree-base args=run --reporter=json --outputFile=/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261103-111628-2972878/base.vitest.json
-[e2e-diff-main] [vitest] cwd=/home/kuroko/worktrees/bookshelf/issue-514 args=run --reporter=json --outputFile=/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261103-111628-2972878/work.vitest.json
+[e2e-diff-main] [E2E] cwd=<作業ツリーの外の記録>/e2e-diff-20261103-111628-2972878/_worktree-base args=test --reporter=json --grep-invert sort-perf-budget
+[e2e-diff-main] [E2E] cwd=issue-514 の作業ツリー args=test --reporter=json --grep-invert sort-perf-budget
+[e2e-diff-main] [vitest] cwd=<作業ツリーの外の記録>/e2e-diff-20261103-111628-2972878/_worktree-base args=run --reporter=json --outputFile=<作業ツリーの外の記録>/e2e-diff-20261103-111628-2972878/base.vitest.json
+[e2e-diff-main] [vitest] cwd=issue-514 の作業ツリー args=run --reporter=json --outputFile=<作業ツリーの外の記録>/e2e-diff-20261103-111628-2972878/work.vitest.json
 
 # e2e-diff-main 結果
 
@@ -60,5 +60,5 @@ _(0件)_
 
 (skip)
 
-[e2e-diff-main] 結果一式: /home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261103-111628-2972878
+[e2e-diff-main] 結果一式: <作業ツリーの外の記録>/e2e-diff-20261103-111628-2972878
 [e2e-diff-main] 新しく落ちたテストは0件(またはフレーク判定/判定不能のみ)

@@ -10,7 +10,7 @@
 
 ## 1. 件数の実測根拠
 
-`/home/sei/.nvm/versions/node/v24.18.0/bin/node scripts/check-test-internal-refs.mjs`（lint本体・現在値216=MAX、ちょうど上限値）の対象範囲（`tests/e2e/`+`tests/visual/`）で
+`node scripts/check-test-internal-refs.mjs`（lint本体・現在値216=MAX、ちょうど上限値）の対象範囲（`tests/e2e/`+`tests/visual/`）で
 `grep -rnoE "\b(bookshelf|app)\._art[A-Za-z]+" tests/e2e tests/visual` を実測（②承認note指示どおり、helpers内と非helpers側を分けて集計）：
 
 | 名前 | 件数(合計) | うち`tests/e2e/helpers/`内 | うちspec側 |
@@ -127,7 +127,7 @@ MAX見込み：216 → **約157**（lintの実測値で確定、step2で定数�
 - E2E(playwright)：新しく落ちた0件／新しく通った0件／両方で落ちた0件。判定不能0件。work側統計：expected 788・skipped 589・unexpected(fail) 0・flaky 0。
 - Unit(vitest)：新しく落ちた0件／新しく通った0件／両方で落ちた0件。
 - 画像の差分(visual)：0件/54件。
-- 結果一式：`/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261113-122857-1420282`（生成2026-11-13T03:36:00.977Z）。
+- 結果一式：`<作業ツリーの外の記録>/e2e-diff-20261113-122857-1420282`（生成2026-11-13T03:36:00.977Z）。
 
 完了条件（新しく落ちたテスト0件・画像差分0件）を満たした。新しく落ちたテストが無いため、flake再確認（`--grep`括弧なし）は不要だった。
 

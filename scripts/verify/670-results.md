@@ -5,7 +5,7 @@
 - `git fetch` の後の origin/main は ab34c16（題「docs: 659-results.md §5 に push の直前の載せ直し…」）。
 - `git log origin/main --oneline --grep='#669'` は 0 件、`--grep='#664'` も 0 件。どちらもまだ入っていない（#664 は tp_review、#669 は running。計画時点と同じ）。
 - step1 で足したのは新しいファイル（`tests/e2e/exclude-custom-shelf.spec.js` とこのファイル）だけ。2つと重ならないので、未着のまま進めた。
-- worktree は `/home/kuroko/worktrees/bookshelf/issue-670`（HEAD = origin/main ab34c16）。node_modules は最初からあった。
+- worktree は `issue-670 の作業ツリー`（HEAD = origin/main ab34c16）。node_modules は最初からあった。
 
 ## §1 実測①：ローカル保存（フォルダ未接続＝端末の控えだけ）・chromium・1280 幅
 

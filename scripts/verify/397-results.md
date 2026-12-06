@@ -2,7 +2,7 @@
 
 ## 条件
 - 配信: working tree をそのまま `python3 -m http.server 8097` で配信（git status確認済み・js/bookshelf.js・css/bookshelf.css・index.htmlに未コミット差分なし＝working tree = HEAD。index.htmlの`js/bookshelf.js?v=2026102901`を確認＝本番と同じ版）。
-- データ: ハヘロの実データ（`~/GitHub/bookshelf-data` ローカルclone、private/library.json・notes.json・settings.json・bookshelves.json、読み取りのみ）を種に913冊へpadding（実データは2026-06-07時点で783冊・不足分130冊は実データのレコードをasinだけ変えて複製。title/authors/メモ/評価の実分布はそのまま）。生成スクリプト: `tmp/397/build-data.mjs`。settings.sortOrder='custom'・sortDirection='desc'は実データの値そのまま。出力は`tmp/397/`配下のみ・commitしない・トークンは元データに含まれない（本棚データのみでsync認証情報は別キー）。
+- データ: ハヘロの実データ（`~/GitHub/<非公開のリポジトリ>` ローカルclone、private/library.json・notes.json・settings.json・bookshelves.json、読み取りのみ）を種に913冊へpadding（実データは2026-06-07時点で783冊・不足分130冊は実データのレコードをasinだけ変えて複製。title/authors/メモ/評価の実分布はそのまま）。生成スクリプト: `tmp/397/build-data.mjs`。settings.sortOrder='custom'・sortDirection='desc'は実データの値そのまま。出力は`tmp/397/`配下のみ・commitしない・トークンは元データに含まれない（本棚データのみでsync認証情報は別キー）。
 - 表紙画像: 実データのproductImage URL（m.media-amazon.com、SWのCOVER_HOSTSと一致）をそのまま使い、Playwrightの`ctx.route`で実際にAmazonから取得した11枚の実画像（16KB〜60KB、`tmp/397/covers/`）を返す。アプリ(localhost:8097)とは別オリジン・SWのcache-first経路（cache.put含む）が実物同様に発火する。実ネットワークには出ない。
 - viewport: 390×844、touch有効。
 - CPU: chromium は CDP `Emulation.setCPUThrottlingRate` で x4・x6。WebKit は制限手段が無い（Playwrightに相当APIが無い）＝素の速さを記録し、x4/x6との比較で間接的に読む（注意に明記）。

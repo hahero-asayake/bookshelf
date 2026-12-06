@@ -2,7 +2,7 @@
 
 ## §0 着手条件（2026-11-14 19:05・step1）
 
-- `git fetch` の後の origin/main は 9713381（題「docs: 669-results.md §4 に載せ直し…」）。worktree `/home/kuroko/worktrees/bookshelf/issue-675` の HEAD も 9713381。node_modules は最初からあった。
+- `git fetch` の後の origin/main は 9713381（題「docs: 669-results.md §4 に載せ直し…」）。worktree `issue-675 の作業ツリー` の HEAD も 9713381。node_modules は最初からあった。
 - 題で確かめた land：`--grep='#669'` は 9713381・47505b2・6a5a208…（0a75394 fix を含む）＝入っている。`--grep='#670'`・`--grep='#664'` は 0 件＝まだ入っていない（どちらも running）。
 - step1 で足したのは新しいファイル（spec・このファイル・JSONL の記録）だけ。#670・#664 と重ならないので、未着のまま進めた（②の承認どおり）。
 

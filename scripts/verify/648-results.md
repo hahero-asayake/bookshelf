@@ -39,7 +39,7 @@
 | ハブ | -259 / -266 / -386 | `('loading', 'Asayake ハブ')` → 「読み込み中...」（灰） | initCloudSync js/bookshelf.js:3146 |
 | ハブ | -194 / -206 / -214 | `('reconnect', 'Asayake ハブ (空)')` → **「保存できませんでした」（赤）・path「Asayake ハブ (空)（要再接続）」** | initCloudSync js/bookshelf.js:3154（空と分かって確認を出す直前） |
 | ハブ | +13,400 / +13,745 / +13,542 | `('synced', 'Asayake ハブ')` → 「HH:MM:SS 保存済み」（緑） | initCloudSync js/bookshelf.js:3182（loadAll と反映の後） |
-| GitHub | -229 / -303 | `('loading', 'fake-owner/fake-bookshelf-data@main')` | initGitHubSync js/bookshelf.js:3275 |
+| GitHub | -229 / -303 | `('loading', 'fake-owner/fake-<見本のリポジトリ>@main')` | initGitHubSync js/bookshelf.js:3275 |
 | GitHub | -177 / -181 | `('reconnect', '… (空)')` → **「保存できませんでした」（赤）** | initGitHubSync js/bookshelf.js:3281 |
 | GitHub | +7,293 / +7,223 | `('synced', …)` | initGitHubSync js/bookshelf.js:3302 |
 | ローカル | +11 | `('loading', 'probe-648')` → 「読み込み中...」 | selectObsidianFolder js/bookshelf.js:3414 |
@@ -167,7 +167,7 @@ updateSyncStatus 以外で見つけたもの：
 | 1 | ハブ：初期化の間 | 確認の待ち・初期化中が「読み込み中...」、並びに「保存できませんでした」0回、「読み込み中...」→「保存済み」 | **赤** |
 | 2 | ハブ：キャンセルの後 | 今までどおり「保存できませんでした」・「Asayake ハブ (空)（要再接続）」・状態バー「Asayake ハブ は空です。初期化していません。」 | 緑（今の表示を保つ確かめ） |
 | 3 | GitHub：初期化の間 | 1 と同じ | **赤** |
-| 4 | GitHub：キャンセルの後 | 今までどおり「保存できませんでした」・「fake-owner/fake-bookshelf-data@main (空)（要再接続）」（状態バーは模擬の不足で別の文が出るので見ない＝step1 注1） | 緑 |
+| 4 | GitHub：キャンセルの後 | 今までどおり「保存できませんでした」・「fake-owner/fake-<見本のリポジトリ>@main (空)（要再接続）」（状態バーは模擬の不足で別の文が出るので見ない＝step1 注1） | 緑 |
 | 5 | ハブ：(c) 初期化の途中で保存先を「この端末のフォルダ」に切り替える | 切替の確認の幕の後ろに見えている状態の欄（`toBeVisible`）に「保存できませんでした」が無く、「読み込み中...」 | **赤** |
 | 6 | ローカルのフォルダ：初めての人の流れ | 初期化中が「読み込み中...」、並びに「保存できませんでした」0回、「読み込み中...」→「同期済み」 | 緑（守り） |
 

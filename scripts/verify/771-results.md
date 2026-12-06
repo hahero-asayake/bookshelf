@@ -35,7 +35,7 @@ chromium・webkit（BACKNAV_WEBKIT=1・iPhone 13）とも：46 passed・0 skippe
 - 結果：**リグレ2件（exit 1）**。画像比較：54件中0件差分。vitest 差分なし。
 - リグレ：first-run-drawer-before-first-save.spec.js の2件（chromium・空のハブ／空のフォルダ）。手で流し直しても再現（`#publish-pages-modal` が show にならない・:43）。順番は「公開→新規作成」。#771 の何で落ちたかはまだ見ていない（時間切れ）。
 - 判定不能6件：流している途中に書き換えた art-entry-leave の旧版（×・一覧Esc）と、_trash へ移した art-exit-matrix-771（step2 の計測用）。regression には数えていない。
-- 報告：/home/kuroko/kuroko/_vault-work/771/e2e-diff/report.md
+- 報告：<リポジトリ外の記録>/771/e2e-diff/report.md
 
 ### リグレの原因と直し（b174112d）
 
@@ -46,7 +46,7 @@ chromium・webkit（BACKNAV_WEBKIT=1・iPhone 13）とも：46 passed・0 skippe
 ### 2回目（直した後・work b174112d）
 
 - 結果：**リグレ0件（exit 0）**。E2E の新しく落ちた0件・判定不能0件。vitest の差分0件。画像比較は54件中0件。
-- 報告：/home/kuroko/kuroko/_vault-work/771/e2e-diff2/report.md（01:11〜01:20）
+- 報告：<リポジトリ外の記録>/771/e2e-diff2/report.md（01:11〜01:20）
 
 ## 4. ほか
 

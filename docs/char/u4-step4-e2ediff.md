@@ -20,7 +20,7 @@ work=作業ツリー(HEAD=1e9e06f・commit1 5ef58f6 + commit2 1e9e06f)。
 - **画像の差分 (playwright.visual.config.js・work側のみ)**：0件 / 54件。
 - 判定不能（流し直しで実行0件）：0件。流し直し自体も発生しなかった（新規落ちが無かったため）。
 
-結果一式（report.md・各JSON）: `/home/kuroko/worktrees/bookshelf/_artifacts/e2e-diff-20261103-204419-23915/`
+結果一式（report.md・各JSON）: `<作業ツリーの外の記録>/e2e-diff-20261103-204419-23915/`
 （恒久的な置き場・このworktree外）。
 
 ## テスト期待の変更（git diff origin/main..HEAD -- tests）
