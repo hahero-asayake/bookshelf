@@ -25,21 +25,46 @@ async function createArticle(page, title, text) {
     }, [title, text]);
 }
 
-// TODO(#896 step4 の続き): 下の3つの口 (_artPublishArticle・_artUnpublish・_pubPageReflect) は lint:internal-refs の上限を3件越える。
-// 人の操作 (一覧の行の公開・⋯の取り消し・#pub-reflect-btn) へ置き換える (一覧の行の [data-act=publish] は今の一覧に出ない＝要調査)。
+// 公開・取り消しは公開の一覧の格子のカードの ⋯ (#art-row-menu) から押す (人の操作と同じ道・#785)。同意などの確かめの箱が出たら押す
+async function openList(page) {
+    const m = page.locator('#publish-pages-modal');
+    if (!(await m.evaluate((el) => el.classList.contains('show')))) await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+    await expect(m).toHaveClass(/show/);
+}
+
+async function rowMenu(page, id, act) {
+    await openList(page);
+    await page.locator(`#art-list [data-id="${id}"] [data-act="more"]`).click();
+    const item = page.locator(`#art-row-menu [data-row-act="${act}"]`);
+    await expect(item).toBeVisible();
+    await item.click();
+}
+
 async function publish(page, hub, id) {
     const before = (hub.publishes || []).length;
-    const p = page.evaluate((id) => window.bookshelf._artPublishArticle(id), id);
+    await rowMenu(page, id, 'publish');
     await expect.poll(async () => {
         if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
         return (hub.publishes || []).length;
     }).toBeGreaterThan(before);
-    await p;
+    await expect(page.locator('.toast', { hasText: '公開しました' })).toBeVisible();
+    await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
     return hub.publishes[hub.publishes.length - 1];
 }
 
 async function unpublish(page, id) {
-    await page.evaluate((id) => window.bookshelf._artUnpublish(id, { confirmed: true, quiet: true }), id);
+    await rowMenu(page, id, 'unpublish');
+    await page.click('.cfm-ok');
+}
+
+async function makePng(page, w, h) {
+    const b64 = await page.evaluate(([w, h]) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d');
+        x.fillStyle = '#00aa00'; x.fillRect(0, 0, w, h);
+        return c.toDataURL('image/png').split(',')[1];
+    }, [w, h]);
+    return Buffer.from(b64, 'base64');
 }
 
 const pidOf = (page, id) => page.evaluate((id) => window.bookshelf.publishArticleStore.get(id).publicId, id);
@@ -71,20 +96,32 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         expect(st).toEqual({ pub: true, stale: true });
     });
 
-    test('② 自己紹介を変えて反映: 記事のファイルを送らず、記事のページは前とバイト一致・配った A のページに新しい自己紹介', async ({ page }) => {
+    test('② 名前・自己紹介・アイコンを変えて反映: 記事のファイルを送らず、記事のページは前とバイト一致・配った A/B のページに新しい名前・自己紹介・アイコン・件数', async ({ page }) => {
         const hub = await setup(page);
         const a = await createArticle(page, '記事A896r', '本文A');
+        const b = await createArticle(page, '記事B896r', '本文B');
         await publish(page, hub, a);
+        await publish(page, hub, b);
         const pa = await pidOf(page, a);
+        const pb = await pidOf(page, b);
+        const bBefore = siteText(hub, `${pb}/index.html`);
         const aBefore = siteText(hub, `${pa}/index.html`);
-        await page.evaluate(async () => {
-            const s = window.bookshelf.userData.settings;
-            s.publicProfile = { ...(s.publicProfile || {}), bio: '新しい自己紹介896' };
-            await window.bookshelf.saveUserData();
-        });
         const before = hub.publishes.length;
-        const r = await page.evaluate(() => window.bookshelf._pubPageReflect());
-        expect(r && r.ok).toBe(true);
+        // 名前・自己紹介・アイコンを公開の設定で変える (人の操作)
+        await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
+        await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
+        await page.fill('#setting-public-name', '新しい名前896');
+        await page.locator('#setting-public-name').blur();
+        await page.fill('#pub-profile-bio', '新しい自己紹介896');
+        await page.locator('#pub-profile-bio').blur();
+        const chooser = page.waitForEvent('filechooser');
+        const circle = page.locator('#pub-look-circle');
+        if (await circle.isVisible()) await circle.click(); else await page.click('#pub-avatar-pick');
+        await (await chooser).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: await makePng(page, 256, 256) });
+        await expect.poll(() => hub.files.has('private/publish/avatar.json')).toBe(true);
+        await expect(page.locator('#pub-reflect-btn')).toBeVisible();
+        await page.click('#pub-reflect-btn');
+        await expect(page.locator('#pub-reflect-state')).toHaveText('反映しました');
         expect(hub.publishes.length).toBe(before + 1);
         const last = hub.publishes[hub.publishes.length - 1];
         expect(last.files.filter((f) => /^[^/]+\//.test(f))).toEqual([]);
@@ -93,7 +130,13 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         // 配る時に部品が差し込まれる
         const served = await page.evaluate(async (u) => (await fetch(u)).text(), `${HUB_BASE}/public/${hub.siteId}/${pa}/index.html`);
         expect(served).toContain('新しい自己紹介896');
+        expect(served).toContain('新しい名前896 の本棚（記事 2件）を見る');
+        expect(served).toMatch(/src="\.\.\/avatar-[0-9a-f]{8}\.png"/);
         expect(served).not.toBe(aBefore);
+        // B のページも同じ部品で配られる (件数は2件)
+        const servedB = await page.evaluate(async (u) => (await fetch(u)).text(), `${HUB_BASE}/public/${hub.siteId}/${pb}/index.html`);
+        expect(servedB).toContain('新しい名前896 の本棚（記事 2件）を見る');
+        expect(siteText(hub, `${pb}/index.html`)).toBe(bBefore);
     });
 
     test('③ A を取り消す: A のファイルが消え B は一致', async ({ page }) => {
