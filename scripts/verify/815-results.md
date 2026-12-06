@@ -5,7 +5,7 @@
 ## 原因（根拠つき）
 
 1. **仕組みは控えを残すまでで、比べて更新する所が無かった**。`.seed` を書くのは `ensureStandardPlugins` が欠けている標準を種から書く時だけ（`js/plugin-loader.js` のコメント「今回は記録のみ」）。修正前の `git grep "\.seed" -- js` は4行で、読んで比べる所は0。07 の「この更新 UI は別イシュー」が起票されないまま。
-2. **ハヘロの保存先は仕組みより前の物**。保存先（hahero-asayake/bookshelf-data）で `plugins/` を触った commit は4つ（最後は 2026-06-07 20:39 の 7f5046b）。`.seed` の導入は bookshelf 331eee90（2026-08-17）。標準5個は「在る」ので起動の種は何も書かず、`.seed` も付かない（11個とも `.seed` 無し）。
+2. **ハヘロの保存先は仕組みより前の物**。保存先（ハヘロの保存先のリポジトリ）で `plugins/` を触った commit は4つ（最後は 2026-06-07 20:39 の 7f5046b）。`.seed` の導入は bookshelf 331eee90（2026-08-17）。標準5個は「在る」ので起動の種は何も書かず、`.seed` も付かない（11個とも `.seed` 無し）。
 3. **配布の方が新しい**。保存先の22本（11個×manifest.json・index.js）は全部、bookshelf の履歴の blob と完全一致＝本人の書き換えは0。
    - dark-theme：未着 d9d0d733（9/29 主色）・b72efe7c（9/29 危険/警告色）・f4cdabb2（9/30 hover）・48d0b21f（11/13 文字のコントラスト）
    - highlights-builtin・memo-templates：未着 d9d0d733（9/29 主色）
@@ -76,7 +76,7 @@
 - CI：Visual run 46539224136 は Success（08:50 に確認）。CI run 46539224107（test (e2e)・test (char)）は 09:04 の時点で In progress（20分の上限で打ち切り・結論は step7 の頭で見る）。
 - 本番（https://asayake.org/bookshelf/・GitHub Pages・08:44:55 に反映）：index.html の ?v= は plugin-loader.js・bookshelf.js・screens/settings.js とも 2026120101。配信の plugin-loader.js・settings.js・bookshelf.js の sha256 は origin/main と一致（plugin-loader.js に getStandardUpdateStatus・acceptStandardUpdate 等が8か所）。plugins-sample の標準5個の index.js・manifest.json 10本は全部 origin/main と同じ sha256。
 
-## step7 予行（2026-12-01 09:05・保存先の写し bookshelf-data 93bd2e8〔2026-12-01 08:18〕・アプリは main 6f0fde5d）
+## step7 予行（2026-12-01 09:05・保存先の写し 93bd2e8〔2026-12-01 08:18〕・アプリは main 6f0fde5d）
 
 - 写しの plugins/ 11個（.seed 0個）と private/settings.json の disabledPlugins を模擬の保存先（ハブの模擬）に置いて起動した。一時の spec は commit していない（_vault-work/815/_trash/_rehearsal815.spec.js）。
 - 判定：標準5個とも hasUpdate=true・edited='unknown'。設定の入口に「更新が5件あります」、一覧に「更新する」5つ（同じ著者の本・ダークテーマ・Kindle ハイライト表示・メモテンプレート〔無効〕・シリーズまとめ）。
@@ -84,3 +84,20 @@
 - 押した後：標準5個の index.js・manifest.json が plugins-sample と同じ、.seed が5つとも付いた。変わったのは標準5個の manifest.json・index.js・.seed だけ（author-grouping の index.js は元から同じ）。昔のサンプル・reading-goal・private/ への書き込み0。入口の説明は元に戻った。
 - 気づいた事：390幅で、無効のメモテンプレートのカードは「更新あり」「無効」の札が折り返す（img/2b-memo-templates.png）。動きには関係しない。
 - step6 の CI の結論（09:10 に確認）：run 46539224107 は Failure。落ちたのは test (webkit) の1本だけ＝`[gate-webkit] book-card-tap-after-touch-drag.spec.js:274 (f) pop 有りの設定で長押しして離した後、同じカードの余白のタップで詳細が開く [touch]`（:73 blankPoint の hit が inCard:false）。e2e・char・audit は失敗0。直前の main の run（fb88909 46537309405・5024415 46318378151）は Success。手元（6f0fde5d・GATE_WEBKIT=1・PORT=8115）ではこの spec 全体×2回＝18 passed、(f) だけ×5回＝5 passed＝手元では再現しない。プラグインの一覧・設定には触らないテストで、揺れの見込み（直していない・②へ）。
+
+## step8 照合と締め（2026-12-07 02:42・保存先の写し 88f91de〔2026-12-07 01:42〕・配布は origin/main a6ce1992）
+
+- ハヘロの返事：2026-12-07 02:42「815は終わっている」（step7 の5手を保存先で済ませた）。
+- 照合の対象：その時点の標準6個（`STANDARD_PLUGIN_IDS`・#830 で widget-pack を足した後）。`_vault-work/815/match815.cjs` と sha256 の直比べの両方で見た。
+
+| id | index.js | manifest.json | .seed |
+|---|---|---|---|
+| author-grouping | 配布と同じ | 配布と同じ | 在り・現物と同じハッシュ |
+| dark-theme | 配布と同じ（48d0b21f 11/13 の版） | 配布と同じ | 在り・同じ |
+| highlights-builtin | 配布と同じ（385c92cb 12/01 の版） | 配布と同じ | 在り・同じ |
+| memo-templates | 配布と同じ（ff4c17d2 12/05 の版） | 配布と同じ | 在り・同じ |
+| series-grouping | 配布と同じ（46b4987b 6/22 の版） | 配布と同じ | 在り・同じ |
+| widget-pack | 配布と同じ | 配布と同じ | 在り・同じ |
+
+- 昔のサンプル5個（csv-export・export-markdown・hello-bookshelf・random-pick・view-spines）：`plugins/` に無い＝返事「3消す」のとおり。reading-goal も無い（#809・#830 の扱い）。`plugins/` は標準6個だけ。
+- 完了の条件：①原因と根拠＝上の「原因」／②方針はハヘロが決め（「2イ」「3消す」）、実装と試験（単体9本・E2E 6本・e2e-diff の3表0）が緑／③保存先の標準6個が配布と同じ・`.seed` 付き。
