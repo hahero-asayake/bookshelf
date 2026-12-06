@@ -90,7 +90,8 @@ function makeApp({ published = PUBLISHED, arts = articles() } = {}) {
 
 // 一覧の li の順 (publicId) と JSON-LD の ItemList の順を読む
 function orderOf(html) {
-    const li = [...html.matchAll(/<li><a href="\.\/([^/]+)\/">/g)].map(m => m[1]);
+    // カードの題 (h2 > a・イシュー#909 B)
+    const li = [...html.matchAll(/<h2><a href="\.\/([^/]+)\/">/g)].map(m => m[1]);
     const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
     const ldIds = ld.mainEntity.itemListElement.map(e => e.url ? e.url.replace(/\/$/, '').split('/').pop() : e.name);
     return { li, ld: ldIds };
@@ -171,5 +172,83 @@ describe('一覧 (index.html) の順: 全部の道で同じ決まり', () => {
         app.publishArticleStore.loadPublished = async () => { throw new Error('read 503'); };
         await new BookshelfExporter(app).export();
         expect(orderOf(topOf(hub.calls[hub.calls.length - 1])).li).toEqual(['pidS', 'pidR', 'pidQ', 'pidP']);
+    });
+});
+
+// 見た目を /top のカードに揃える (イシュー#909 B): 絵・題・説明・タグ・書いた人の行なし
+describe('一覧のカード (indexCardHtml・_indexHtml)', () => {
+    const { indexCardHtml } = PublishArticleGenerator;
+    it('/top の cardHtml と同じ並び (絵→題→説明→タグ)・書いた人の行は無い', () => {
+        const h = indexCardHtml({ publicId: 'p1', title: '題', description: '説明', tags: ['小説', 'SF'], ogHash: 'abc' }, { hubTopUrl: 'https://hub.example/top' });
+        expect(h.startsWith('<li class="card">')).toBe(true);
+        const pos = ['<img class="cover" src="./p1/og.png?v=abc"', '<h2><a href="./p1/">題</a></h2>', '<p class="desc">説明</p>', '<p class="tags">'].map(x => h.indexOf(x));
+        expect(pos.every(i => i >= 0)).toBe(true);
+        expect([...pos].sort((a, b) => a - b)).toEqual(pos);
+        expect(h).toContain('<a class="tag" href="https://hub.example/top?tag=%E5%B0%8F%E8%AA%AC">#小説</a>');
+        expect(h).not.toContain('class="author"');
+    });
+    it('ハブの /top が無い (GitHub) 時はタグを字だけにする', () => {
+        const h = indexCardHtml({ publicId: 'p1', title: '題', tags: ['SF'] });
+        expect(h).toContain('<span class="tag">#SF</span>');
+        expect(h).not.toContain('?tag=');
+    });
+    it('欄が無い項目は題だけのカード (絵は ?v= なし・説明とタグの行は出さない)', () => {
+        const h = indexCardHtml({ publicId: 'p1', title: '題' });
+        expect(h).toContain('src="./p1/og.png"');
+        expect(h).not.toContain('class="desc"');
+        expect(h).not.toContain('class="tags"');
+    });
+    it('題・説明・タグ・絵の版をエスケープする', () => {
+        const h = indexCardHtml({ publicId: 'p1', title: '<b>"x"', description: '<script>&', tags: ['<i>'], ogHash: 'a"b' }, { hubTopUrl: 'https://hub.example/top' });
+        expect(h).not.toMatch(/<b>|<script>|<i>/);
+        expect(h).toContain('&lt;b&gt;&quot;x&quot;');
+        expect(h).toContain('og.png?v=a%22b');
+    });
+    it('parseIndexTitles は新しいカードの形と古い形の両方を読む (正規表現の道)', () => {
+        const cards = new PublishArticleGenerator()._indexHtml('alice', [
+            { publicId: 'pA', title: 'A & B', publishedAt: 2, description: 'd', tags: ['t'] },
+            { publicId: 'pB', title: 'B', publishedAt: 1 }
+        ], {});
+        const DP = globalThis.DOMParser;
+        try {
+            for (const useDom of [true, false]) {
+                if (!useDom) delete globalThis.DOMParser;
+                expect(BookshelfExporter.parseIndexTitles(cards)).toEqual({ pA: 'A & B', pB: 'B' });
+                expect(BookshelfExporter.parseIndexTitles('<ul class="index-list"><li><a href="./old/">古い &amp; 題</a></li></ul>')).toEqual({ old: '古い & 題' });
+            }
+        } finally { if (DP) globalThis.DOMParser = DP; }
+    });
+    it('記事ごとの公開: 今回の記事はこの回の説明・タグ・絵の版、他の記事は控えの欄でカードを組み、控えに残す', async () => {
+        const items = JSON.parse(JSON.stringify(PUBLISHED.items));
+        items.P = { ...items.P, description: '前の説明P', tags: ['前'], ogHash: 'hP' };
+        const arts = articles();
+        arts.find(a => a.id === 'Q').tags = ['今のタグ'];
+        const app = makeApp({ published: { v: 1, items }, arts });
+        let saved = null;
+        app.publishArticleStore.savePublished = async (d) => { saved = PublishArticleStore.normalizePublished(d); };
+        await new BookshelfExporter(app).publishArticles(['Q']);
+        const html = topOf(hub.calls[hub.calls.length - 1]);
+        expect(html).toContain('src="./pidP/og.png?v=hP"');
+        expect(html).toContain('<p class="desc">前の説明P</p>');
+        expect(html).toContain('src="./pidQ/og.png');   // 単体では絵を描かない (ogHash なし)＝版は E2E で見る
+        expect(html).toContain('#今のタグ');
+        expect(html).toContain('src="./pidR/og.png"');   // 欄の無い控え＝題だけのカード
+        expect(saved.items.Q.tags).toEqual(['今のタグ']);
+        expect(saved.items.P.description).toBe('前の説明P');
+    });
+});
+
+describe('控え published.json のカードの欄 (normalizePublished)', () => {
+    it('任意の欄を残す (説明は1000字・タグは文字列10件まで)・無い項目は欄なし', () => {
+        const n = PublishArticleStore.normalizePublished({ v: 1, items: {
+            a: { publicId: 'x', title: 't', description: 'あ'.repeat(1200), tags: ['1', 2, '', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'], ogHash: 'h' },
+            b: { publicId: 'y', title: 'u', ogHash: null },
+            c: { publicId: 'z', title: 'v' }
+        } });
+        expect(n.items.a.description.length).toBe(1000);
+        expect(n.items.a.tags).toEqual(['1', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
+        expect(n.items.a.ogHash).toBe('h');
+        expect(n.items.b.ogHash).toBe(null);
+        expect(n.items.c).toEqual({ publicId: 'z', title: 'v', builtAt: 0, publishedAt: 0 });
     });
 });

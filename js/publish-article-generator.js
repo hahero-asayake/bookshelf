@@ -808,6 +808,23 @@ ${ctaHtml}
      * アプリで作った順) の逆＝後に作った記事が先。publishedAt が無い (0) 記事は末尾 (その中も後に作った記事が先)。
      * 入力の配列も要素も書き換えない (新しい配列を返す)。
      */
+    // カードの見た目 (イシュー#909 B): /top のカード (cf-worker/top-page.js の .card) と同じ値。色は自分のページの色の名前。
+    // 幅 390 では1列 (minmax 280px)。記事のページの .tags .tag (丸い枠) はカードの中では打ち消す。
+    static get INDEX_CARD_CSS() {
+        return `.index-list{list-style:none;padding:0;margin:32px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.index-list>li:not(.card){padding:16px 0;color:var(--sub)}
+.index-list .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.index-list .card .cover{display:block;width:100%;height:auto;aspect-ratio:1200/630;object-fit:contain;background:var(--bg)}
+.index-list .card-body{padding:12px 14px 14px;display:flex;flex-direction:column;flex:1 1 auto}
+.index-list .card h2{font-size:16px;font-weight:700;margin:0 0 6px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.index-list .card h2 a{color:var(--txt);text-decoration:none;font-weight:700}
+.index-list .card h2 a:hover{text-decoration:underline}
+.index-list .card .desc{font-size:14px;color:var(--sub);margin:0 0 8px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.index-list .card .tags{display:block;margin:0;font-size:13px}
+.index-list .card .tags .tag{display:inline;padding:0;border:0;background:none;border-radius:0;color:var(--acc);text-decoration:none;margin-right:8px;font-weight:400;font-size:13px}
+.index-list .card .tags a.tag:hover{text-decoration:underline}`;
+    }
+
     static sortIndexItems(items) {
         if (!Array.isArray(items)) return [];
         const at = (a) => { const n = Number(a && a.publishedAt); return Number.isFinite(n) && n > 0 ? n : 0; };
@@ -816,22 +833,40 @@ ${ctaHtml}
             .map(x => x.a);
     }
 
+    /**
+     * 自分のページ (一覧) の記事のカード (イシュー#909 B): ハブの /top の cardHtml (cf-worker/top-page.js) と同じ並び
+     * ＝絵・題 (h2>a)・説明・タグ。書いた人の行は出さない (自分のページなので)。
+     * 絵は記事の og.png (./<publicId>/og.png?v=<ogHash>・ogHash が無ければ ?v= なし)。説明・タグは在る時だけ。
+     * タグはハブの /top (hubTopUrl) が在る時だけ /top?tag= へのリンク、無い (GitHub) 時は字だけ。
+     */
+    static indexCardHtml(a, { esc = PublishArticleGenerator.esc, hubTopUrl = '' } = {}) {
+        const pid = esc(a.publicId);
+        const v = typeof a.ogHash === 'string' && a.ogHash ? `?v=${encodeURIComponent(a.ogHash)}` : '';
+        const desc = String(a.description || '').trim();
+        const tags = (Array.isArray(a.tags) ? a.tags : []).map(t => String(t).trim()).filter(Boolean);
+        const tagHtml = tags.map(t => hubTopUrl
+            ? `<a class="tag" href="${esc(`${hubTopUrl}?tag=${encodeURIComponent(t)}`)}">#${esc(t)}</a>`
+            : `<span class="tag">#${esc(t)}</span>`).join(' ');
+        return `<li class="card">
+<img class="cover" src="./${pid}/og.png${v}" alt="" loading="lazy" width="1200" height="630">
+<div class="card-body">
+<h2><a href="./${pid}/">${esc(a.title)}</a></h2>
+${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">${tagHtml}</p>\n` : ''}</div>
+</li>`;
+    }
+
     _indexHtml(publisher, links, opts = {}) {
         const esc = PublishArticleGenerator.esc;
         // 並べるのはここ1か所 (イシュー#909): 記事ごとの公開・取り消し・反映・全記事の出し直しの全部の道が通る
         const articleLinks = PublishArticleGenerator.sortIndexItems(links);
-        const items = articleLinks.map(a =>
-            `<li><a href="./${esc(a.publicId)}/">${esc(a.title)}</a></li>`
-        ).join('\n');
+        const items = articleLinks.map(a => PublishArticleGenerator.indexCardHtml(a, { esc, hubTopUrl: opts.ctaHubTopUrl || '' })).join('\n');
         // プロフィールの帯 (イシュー#808): 呼び手 (公開) が opts.publicProfile を渡した時だけ出す
         // (切り替え bookshelf.flag.pubProfile を切ると渡さない＝今と同じ出力)。規則は js/public-profile.js。
         const PP = (typeof PublicProfile !== 'undefined') ? PublicProfile : null;
         // アイコン (イシュー#814): opts.publicAvatarV (公開で置く avatar-<v>.png の版) が在る時だけ画像を出す。
         const band = (PP && opts.publicProfile) ? PP.bandHtml(publisher, opts.publicProfile, esc, opts.publicAvatarV || '') : '';
         const body = `${band}<ul class="index-list">${items || '<li>公開記事がありません</li>'}</ul>`;
-        const css = `${band ? PP.BAND_CSS + '\n' : ''}.index-list{list-style:none;padding:0;margin:32px 0}
-.index-list li{padding:16px 0;border-bottom:1px solid var(--line)}
-.index-list a{font-size:1.05rem;font-weight:600;text-decoration:none}`;
+        const css = `${band ? PP.BAND_CSS + '\n' : ''}${PublishArticleGenerator.INDEX_CARD_CSS}`;
         const updatedAt = articleLinks.reduce((m, a) => Math.max(m, a.updatedAt || 0), 0);
         // 本棚トップの配色 (ADR-144・イシュー#408 案A): layoutは一覧ページのため対象外(常に既定)、
         // colorだけ opts.siteThemeColor (PublishArticleStore.saveSiteTheme で保存したサイト設定) を使う。
@@ -1175,7 +1210,14 @@ ${ctaHtml}
 
         // 一覧に並べる記事 (イシュー#896): 記事ごとの公開では opts.indexItems (公開した版の控え published.json から組んだ
         // { publicId, title, updatedAt } の並び) を使う＝今回組まなかった記事も公開した時の題のまま並ぶ。無ければ今回組んだ記事。
-        const indexLinks = Array.isArray(opts.indexItems) ? opts.indexItems : built;
+        // 今回組んだ記事は、カードの説明・タグ・絵の版をこの回の値にする (イシュー#909 B)。
+        const builtByPid = new Map(built.map(b => [b.publicId, b]));
+        const indexLinks = Array.isArray(opts.indexItems)
+            ? opts.indexItems.map(it => {
+                const b = builtByPid.get(it.publicId);
+                return b ? { ...it, description: b.description || '', tags: b.tags || [], ogHash: b.ogHash || it.ogHash || null } : it;
+            })
+            : built;
         // 箱の件数: opts.authorCount (公開中の記事の数) が在ればそれ、無ければこの回に作れた記事の数
         const authorCount = Number.isInteger(opts.authorCount) && opts.authorCount >= 0 ? opts.authorCount : built.length;
         // 記事の頁の「この記事を書いた人」の箱の件数 (イシュー#862): 印を件数に置き換える

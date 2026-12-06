@@ -368,7 +368,8 @@ class PublishArticleStore {
         return { v: 1, key: raw.key, at: Number.isFinite(raw.at) ? raw.at : 0 };
     }
 
-    // ===== 公開した版の控え (イシュー#896): private/publish/published.json = { v:1, items: { <記事id>: { publicId, title, builtAt, publishedAt } } } =====
+    // ===== 公開した版の控え (イシュー#896): private/publish/published.json = { v:1, items: { <記事id>: { publicId, title, builtAt, publishedAt, description?, tags?, ogHash? } } } =====
+    // description・tags・ogHash は一覧のカード用の任意の欄 (イシュー#909 B・公開した時の値)。
     // 一覧 (自分のページの index.html) を、今回公開しない記事も「公開した時の題」で組むために持つ。
     // 読むは avatar.json と同じ「無い→null／読めない→例外」。形の合わない項目は捨てる。
     async loadPublished() {
@@ -389,12 +390,18 @@ class PublishArticleStore {
         const src = raw && typeof raw === 'object' && raw.items && typeof raw.items === 'object' ? raw.items : {};
         for (const [id, it] of Object.entries(src)) {
             if (!it || typeof it !== 'object' || typeof it.publicId !== 'string' || !it.publicId) continue;
-            items[id] = {
+            const out = {
                 publicId: it.publicId,
                 title: typeof it.title === 'string' ? it.title : '',
                 builtAt: Number.isFinite(it.builtAt) ? it.builtAt : 0,
                 publishedAt: Number.isFinite(it.publishedAt) ? it.publishedAt : 0
             };
+            // 一覧のカード用の任意の欄 (イシュー#909 B)。無い項目は欄なしのまま (題だけのカード)。
+            if (typeof it.description === 'string') out.description = it.description.slice(0, 1000);
+            if (Array.isArray(it.tags)) out.tags = it.tags.filter(t => typeof t === 'string' && t).slice(0, 10);
+            if (typeof it.ogHash === 'string' && it.ogHash) out.ogHash = it.ogHash;
+            else if (it.ogHash === null) out.ogHash = null;
+            items[id] = out;
         }
         return { v: 1, items };
     }

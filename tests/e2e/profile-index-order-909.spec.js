@@ -44,7 +44,23 @@ async function publish(page, hub, id) {
 function indexTitles(hub) {
     const e = hub.site.get('index.html');
     const html = e ? e.body.toString('utf-8') : '';
-    return [...html.matchAll(/<li><a href="\.\/[^/]+\/">([^<]*)<\/a><\/li>/g)].map((m) => m[1]);
+    return [...html.matchAll(/<h2><a href="\.\/[^/]+\/">([^<]*)<\/a><\/h2>/g)].map((m) => m[1]);
+}
+
+// 模擬の公開先の index.html のカード (イシュー#909 B): { publicId, title, cover, tags }
+function indexCards(hub) {
+    const e = hub.site.get('index.html');
+    const html = e ? e.body.toString('utf-8') : '';
+    return [...html.matchAll(/<li class="card">([\s\S]*?)<\/li>/g)].map((m) => {
+        const c = m[1];
+        return {
+            publicId: (c.match(/<h2><a href="\.\/([^/]+)\/">/) || [])[1],
+            title: (c.match(/<h2><a [^>]*>([^<]*)<\/a>/) || [])[1],
+            cover: (c.match(/<img class="cover" src="([^"]+)"/) || [])[1],
+            tags: [...c.matchAll(/<a class="tag" href="([^"]+)">#([^<]*)<\/a>/g)].map((t) => ({ href: t[1], text: t[2] })),
+            author: c.includes('class="author"')
+        };
+    });
 }
 
 test.describe('自分のページの記事の並び (イシュー#909)', () => {
@@ -53,13 +69,28 @@ test.describe('自分のページの記事の並び (イシュー#909)', () => {
         const x1 = await createArticle(page, '並び909の1');
         const x2 = await createArticle(page, '並び909の2');
         const x3 = await createArticle(page, '並び909の3');
+        await page.evaluate((id) => window.bookshelf.publishArticleStore.update(id, { tags: ['小説909'] }), x3);
         await publish(page, hub, x1);
         await publish(page, hub, x2);
         await publish(page, hub, x3);
         expect(indexTitles(hub)).toEqual(['並び909の3', '並び909の2', '並び909の1']);
+        // 見た目は /top のカード (絵・題・説明・タグ・書いた人の行なし)。絵は記事の og.png の版つき＝公開先に在る絵
+        const cards = indexCards(hub);
+        expect(cards.map((c) => c.title)).toEqual(['並び909の3', '並び909の2', '並び909の1']);
+        for (const c of cards) {
+            expect(c.cover).toMatch(new RegExp(`^\\./${c.publicId}/og\\.png\\?v=[0-9a-z]+$`));
+            expect(hub.site.has(`${c.publicId}/og.png`)).toBe(true);
+            expect(c.author).toBe(false);
+        }
+        expect(cards[0].tags).toEqual([{ href: expect.stringMatching(/\/top\?tag=%E5%B0%8F%E8%AA%AC909$/), text: '小説909' }]);
+        // 他の記事を公開した後も、前に公開した記事のカードは控えの値 (タグ・絵の版) のまま
+        const before = cards[0];
         // 一番古い記事を書き直して公開し直す: 初めて公開した時刻は変わらない＝並びも変わらない (/top の created_at と同じ)
         await page.evaluate((id) => window.bookshelf.publishArticleStore.update(id, { blocks: [{ type: 'text', markdown: '書き直した本文' }] }), x1);
         await publish(page, hub, x1);
         expect(indexTitles(hub)).toEqual(['並び909の3', '並び909の2', '並び909の1']);
+        const after = indexCards(hub)[0];
+        expect(after.cover).toBe(before.cover);
+        expect(after.tags).toEqual(before.tags);
     });
 });

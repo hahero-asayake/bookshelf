@@ -298,7 +298,8 @@ class BookshelfExporter {
             const doc = new DOMParser().parseFromString(html, 'text/html');
             const list = doc.querySelector('ul.index-list');
             if (!list) return null;
-            for (const a of list.querySelectorAll('li > a')) {
+            // 古い形 (li > a) と新しいカードの形 (li.card h2 > a・イシュー#909 B) の両方を読む
+            for (const a of list.querySelectorAll('li > a, li.card h2 > a')) {
                 const m = /^\.\/([^/]+)\/$/.exec(a.getAttribute('href') || '');
                 if (m) out[m[1]] = a.textContent || '';
             }
@@ -308,6 +309,7 @@ class BookshelfExporter {
         if (!ul) return null;
         const unesc = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
         for (const m of ul[1].matchAll(/<li><a href="\.\/([^"/]+)\/">([\s\S]*?)<\/a><\/li>/g)) out[unesc(m[1])] = unesc(m[2]);
+        for (const m of ul[1].matchAll(/<h2><a href="\.\/([^"/]+)\/">([\s\S]*?)<\/a><\/h2>/g)) out[unesc(m[1])] = unesc(m[2]);
         return out;
     }
 
@@ -333,11 +335,11 @@ class BookshelfExporter {
             if (!a.published || !a.publicId) continue;
             if (titles) {
                 if (!Object.prototype.hasOwnProperty.call(titles, a.publicId)) continue;   // 一覧に無い＝公開先に出ていない
-                items[a.id] = { publicId: a.publicId, title: titles[a.publicId], builtAt: a.lastBuiltAt || 0, publishedAt: a.lastBuiltAt || 0 };
+                items[a.id] = { publicId: a.publicId, title: titles[a.publicId], builtAt: a.lastBuiltAt || 0, publishedAt: a.lastBuiltAt || 0, ...BookshelfExporter._seedCardFields(a) };
             } else {
                 if (!a.lastBuiltAt) continue;   // 一度も出していない
                 if ((a.updatedAt || 0) > a.lastBuiltAt) stale++;
-                items[a.id] = { publicId: a.publicId, title: a.title || '', builtAt: a.lastBuiltAt, publishedAt: a.lastBuiltAt };
+                items[a.id] = { publicId: a.publicId, title: a.title || '', builtAt: a.lastBuiltAt, publishedAt: a.lastBuiltAt, ...BookshelfExporter._seedCardFields(a) };
             }
         }
         if (!titles) console.warn(`[publish] 公開した記事の控えを今の保存内容から作った (未反映の変更があった記事 ${stale}件は今の題で一覧に並ぶ)`);
@@ -352,8 +354,29 @@ class BookshelfExporter {
         const out = [];
         for (const a of allArticles) {
             const it = items[a.id];
-            if (it) out.push({ publicId: it.publicId, title: it.title, updatedAt: it.builtAt || 0, publishedAt: it.publishedAt || 0 });
+            if (!it) continue;
+            const row = { publicId: it.publicId, title: it.title, updatedAt: it.builtAt || 0, publishedAt: it.publishedAt || 0 };
+            // カードの欄 (イシュー#909 B): 控えに在る時だけ (無ければ題だけのカード)
+            if (typeof it.description === 'string') row.description = it.description;
+            if (Array.isArray(it.tags)) row.tags = it.tags;
+            if (it.ogHash) row.ogHash = it.ogHash;
+            out.push(row);
         }
+        return out;
+    }
+
+    /** 控えを作り直す時 (seed) のカードの欄: 絵の版 ogHash だけ記事から入れる。説明・タグは入れない＝未公開の編集を混ぜない (イシュー#909 B) */
+    static _seedCardFields(a) {
+        return (a && typeof a.ogHash === 'string' && a.ogHash) ? { ogHash: a.ogHash } : {};
+    }
+
+    /** 公開した記事 (generator の built) から控えに残すカードの欄 (イシュー#909 B) */
+    static _cardFieldsFromBuilt(b) {
+        const out = {
+            description: String((b && b.description) || '').slice(0, 1000),
+            tags: (Array.isArray(b && b.tags) ? b.tags : []).filter(t => typeof t === 'string' && t).slice(0, 10)
+        };
+        if (b && typeof b.ogHash === 'string' && b.ogHash) out.ogHash = b.ogHash;
         return out;
     }
 
@@ -437,7 +460,7 @@ class BookshelfExporter {
         const items = {};
         for (const a of builtArticles) {
             const p = prev && prev.items[a.id];
-            items[a.id] = { publicId: a.publicId, title: a.title || '', builtAt: now, publishedAt: (p && p.publishedAt) || a.publishedAt || now };
+            items[a.id] = { publicId: a.publicId, title: a.title || '', builtAt: now, publishedAt: (p && p.publishedAt) || a.publishedAt || now, ...BookshelfExporter._cardFieldsFromBuilt(a) };
         }
         await this._savePublishedQuiet(store, { v: 1, items });
     }
@@ -478,6 +501,8 @@ class BookshelfExporter {
             publicId: a.publicId, title: a.title, description: a.description || '', tags: a.tags || [],
             coverUrl: a.coverUrl || '', publishedAt: (items[a.id] && items[a.id].publishedAt) || now, modifiedAt: a.updatedAt || now
         }));
+        // 控えに一覧のカードの欄を残す (イシュー#909 B・公開した時の説明・タグ・絵の版)
+        for (const a of result.articles) if (items[a.id]) items[a.id] = { ...items[a.id], ...BookshelfExporter._cardFieldsFromBuilt(a) };
         if (dryRun) return { dryRun: true, target: to.target, articles: result.articles, writeEntries: result.files.map(f => f.path), deleteEntries: [], leak: result.leak, siteUrl: to.siteUrl, errors: result.errors, seed };
         const url = await to.send({ files: result.files, deletes: [], index, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): publish ${result.articles.length} article(s)` });
         const pageKey = prep.hubProfile ? await this._recordPagePublished(store, prep) : null;
