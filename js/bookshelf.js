@@ -6507,15 +6507,7 @@ class VirtualBookshelf {
         }
     }
 
-    /**
-     * 記事単位の公開系操作 (公開/公開取消/削除) を直列化するガード (イシュー#374・案D)。
-     * 同じ記事に対して2回目の呼び出しが来ても何もしない (何も起きないだけで toast も出さない。
-     * 一覧の公開ボタンは呼び出し側で disabled にするのが一次防御・これは連打やダブルクリックに
-     * 対する最後の防波堤)。_runPublishExport の _publishInFlight (処理全体で1本) とは独立に、
-     * 記事ごとの多重実行を防ぐ。
-     * @param {string} id
-     * @param {function():Promise<*>} task
-     */
+    // 記事単位の公開系操作のガード _artRunExclusive は js/screens/article-editor.js に在る (説明もそちら・#906)。
 
     // アンカー要素の直下にメニューを position:fixed (ビューポート基準の絶対座標) で配置する。
     // menuEl は祖先の position/DOM構造を問わず fixed なので、祖先が overflow:auto の

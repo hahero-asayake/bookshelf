@@ -65,8 +65,9 @@
 //   呼び出し記録を取るスパイ実装(publish-article-editor.spec.js、`_artPublishCalled`と
 //   同一箇所)。公開操作の再現ではないため(c)。
 // - unpublishArticleTwice(page, id) / deleteArticleTwice(page, id): 記事単位in-flightガード
-//   (`_artRunExclusive`)の検証用。`Promise.all`で同時に2回呼び、2回目が無視されることを
-//   確認する決定性テスト(publish-conflict-hub.spec.js)。実クリックの二度押しは正確な同時
+//   (`_artRunExclusive`)の検証用。`Promise.all`で同時に2回呼び、2回目は実行されず(confirm も
+//   出ない)、warn の知らせ「〜が終わっていません」が出ることを確かめる決定性テスト
+//   (publish-conflict-hub.spec.js・#906 で黙って捨てるのをやめた)。実クリックの二度押しは正確な同時
 //   実行を保証できずフレークになるため(c)のまま集約する。
 // - editArtBlockForSetup(page, blockId): `_artEditBlock(blockId)`をテストの前提構築
 //   (全画面編集に入って#art-blocksを見えるようにするだけ)として使う箇所専用(c)。ブロックの

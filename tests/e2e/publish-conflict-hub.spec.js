@@ -241,8 +241,11 @@ test.describe('ハブ経由の保存衝突・連打防止 (イシュー#374案D 
         expect(getPublishCount()).toBe(1);
 
         // 公開取消を2回同時に呼ぶ: 1回目が confirmDialog 表示で止まっている間に2回目が来るが
-        // _artRunExclusive が記事単位でガードしているため2回目は何もしない (confirmDialog も出ない)。
+        // _artRunExclusive が記事単位でガードしているため2回目は実行しない (confirmDialog も出ない)。
+        // #906: 黙って捨てず「〜が終わっていません」の warn の知らせを出す。
         const unpubEval = unpublishArticleTwice(page, id);
+        await expect(page.locator('.toast-warn', { hasText: '公開の取り消しが終わっていません' })).toBeVisible();
+        await expect(page.locator('.cfm-box')).toHaveCount(1);
         await expect(page.locator('.cfm-box')).toBeVisible();
         await page.click('.cfm-ok'); // 公開を取り消す
         await unpubEval;
@@ -254,6 +257,7 @@ test.describe('ハブ経由の保存衝突・連打防止 (イシュー#374案D 
 
         // 削除も同様に2回同時に呼ぶ (非公開記事なので export は走らず remove() のみ)
         const delEval = deleteArticleTwice(page, id);
+        await expect(page.locator('.toast-warn', { hasText: '削除が終わっていません' })).toBeVisible();
         await expect(page.locator('.cfm-box')).toBeVisible();
         await page.click('.cfm-ok'); // 削除
         const delResults = await delEval;

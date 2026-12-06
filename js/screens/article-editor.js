@@ -36,16 +36,76 @@
 
 // イシュー#779: 一覧の並び順を端末が覚える鍵 (端末の下書き bookshelf_art_draft_* と同じ並び・同期しない)
 const ART_LIST_SORT_KEY = 'bookshelf_art_list_sort';
+// イシュー#906: 記事の操作の途中の知らせと押せない見た目の理由の文
+const ART_OP_NAMES = { publish: '公開', unpublish: '公開の取り消し', delete: '削除' };
+const ART_BUSY_TITLE = '前の操作が終わるまで押せません';
 
 class _ArticleEditorMethods {
-    async _artRunExclusive(id, task) {
+    /**
+     * 記事単位の公開系操作 (公開/公開の取り消し/削除) を直列化するガード (イシュー#374・案D、#906 で知らせを足した)。
+     * 同じ記事の操作が実行中に2回目が来たら実行せず falsy を返す。黙って捨てずに「〜が終わっていません」の
+     * warn の知らせを出す (#906 案C)。quiet (まとめての公開・取り消しの途中) の時は1本ごとに知らせを出さない
+     * (まとめての側は帯のボタンが押せない間に走り、当たるのは単発の操作の途中だけ＝console に残す)。
+     * 確認OKの後は _artBeginBusy で ⋯ の3項目を押せない見た目にし、状態の行に進行を出す (#906 案A)。
+     * 終わり (成功・失敗・途中の return のどれでも) は finally の _artEndBusy で押せる見た目と状態の行を戻す。
+     * _artOpInFlight (Set) は常時テストが .size を読む＝名前と形を変えない。種類は _artOpKind (Map) に持つ。
+     * @param {string} id
+     * @param {function():Promise<*>} task
+     * @param {{kind?: 'publish'|'unpublish'|'delete', quiet?: boolean}} [opts]
+     */
+    async _artRunExclusive(id, task, { kind = '', quiet = false } = {}) {
         if (!this._artOpInFlight) this._artOpInFlight = new Set();
-        if (this._artOpInFlight.has(id)) return;
+        if (!this._artOpKind) this._artOpKind = new Map();
+        if (this._artOpInFlight.has(id)) {
+            const a = this.publishArticleStore.get(id);
+            const running = ART_OP_NAMES[this._artOpKind.get(id)] || '操作';
+            const msg = `「${a ? a.title : ''}」の${running}が終わっていません。終わってから、もう一度押してください。`;
+            if (quiet) console.warn('[art] 実行中のため飛ばしました:', id, running);
+            else toast(msg, { type: 'warn' });
+            return;
+        }
         this._artOpInFlight.add(id);
+        this._artOpKind.set(id, kind);
         try {
             return await task();
         } finally {
             this._artOpInFlight.delete(id);
+            this._artOpKind.delete(id);
+            this._artEndBusy(id);
+        }
+    }
+
+    // イシュー#906 案A: 確認OKの後、その記事の操作が終わるまで ⋯ の公開・取り消し・削除を押せなくし、状態の行に進行を出す
+    _artBeginBusy(id, text) {
+        if (!this._artBusyText) this._artBusyText = new Map();
+        this._artBusyText.set(id, text);
+        if (this._artEditingId === id) {
+            this._artSetSaveStatus(text);
+            const st = document.getElementById('art-save-status'); if (st) st.classList.add('is-busy');
+            this._artApplyBusyItems();
+        }
+    }
+    _artEndBusy(id) {
+        if (!this._artBusyText || !this._artBusyText.has(id)) return;
+        this._artBusyText.delete(id);
+        this._artApplyBusyItems();
+        if (this._artEditingId !== id) return;
+        const st = document.getElementById('art-save-status'); if (st) st.classList.remove('is-busy');
+        // 状態の行を今の保存の状態へ戻す (#771 ④(b) の保存済みの時刻／公開中・未反映の変更あり)
+        if (!this._artRefreshPublishBadge()) {
+            const a = this.publishArticleStore.get(id);
+            this._artSetSaveStatus(a && a.updatedAt && this._artSavedStampOn() ? this._artSavedStampText(a.updatedAt) : '');
+        }
+    }
+    _artIsBusy(id) { return !!(this._artBusyText && this._artBusyText.has(id)); }
+    // 編集の ⋯ (#art-unpublish・#art-del) を、開いている記事が操作の途中なら押せない見た目にする (別の記事を開いた時も戻す)
+    _artApplyBusyItems() {
+        const busy = !!this._artEditingId && this._artIsBusy(this._artEditingId);
+        for (const bid of ['art-unpublish', 'art-del']) {
+            const b = document.getElementById(bid);
+            if (!b) continue;
+            b.disabled = busy;
+            if (busy) b.title = ART_BUSY_TITLE; else b.removeAttribute('title');
         }
     }
 
@@ -2432,6 +2492,7 @@ class _ArticleEditorMethods {
         // イシュー#771 ④: 既存の記事を開いた時は、最後に保存した時刻を出しておく (新規は空)
         const openedArt = id && this._artSavedStampOn() && this.publishArticleStore ? this.publishArticleStore.get(id) : null;
         this._artSetSaveStatus(openedArt && openedArt.updatedAt && !restoredFromDraft ? this._artSavedStampText(openedArt.updatedAt) : '');
+        this._artApplyBusyItems(); // イシュー#906: 前に開いた記事の押せない見た目を持ち越さない
         this._artRefreshPublishBadge(); // U1 (イシュー#276): 公開中・未反映の変更ありなら開いた直後から出す
         this._artSetMode('view'); // イシュー#268: 開いた直後は閲覧状態 (公開ページと同じ見た目)
         this._artShowEditor();
@@ -5238,6 +5299,7 @@ class _ArticleEditorMethods {
                 }
             }
             // 公開 URL の publicId は初回公開時に1回だけ発番し以後不変 (S6・ADR-076)
+            this._artBeginBusy(id, '公開しています…'); // イシュー#906 案A: 同意・名前の確認を通った後から
             if (!article.publicId) {
                 try { await this.publishArticleStore.ensurePublicId(id); }
                 catch (e) { toast('公開IDの発行に失敗しました: ' + e.message, { type: 'error' }); return; }
@@ -5302,7 +5364,7 @@ class _ArticleEditorMethods {
             this._artRenderList();
             if (this._artEditingId === id) this._artRefreshPublishBadge(); // U1: lastBuiltAt 更新を受けて「未反映の変更あり」を消す
             return publishUrl;
-        });
+        }, { kind: 'publish', quiet });
     }
 
     async _artPublish() {
@@ -5543,6 +5605,9 @@ class _ArticleEditorMethods {
         this._artRowMenuBtn = btn;
         const unpub = menu.querySelector('[data-row-act="unpublish"]');
         if (unpub) unpub.hidden = !a.published; // 公開の取消は公開中の記事だけ
+        // イシュー#906 案A: 操作の途中の記事は公開・取り消し・削除を押せない見た目＋理由 (title)
+        { const busy = this._artIsBusy(id);
+          for (const act of ['publish', 'unpublish', 'del']) { const it = menu.querySelector(`[data-row-act="${act}"]`); if (it) { it.disabled = busy; if (busy) it.title = ART_BUSY_TITLE; else it.removeAttribute('title'); } } }
         // イシュー#785: 格子のカードでは公開と公開ページを開くも ⋯ へ (前の形の行は行のボタンのまま)
         const cards = !!btn.closest('.pp-card');
         const pubItem = menu.querySelector('[data-row-act="publish"]');
@@ -5610,6 +5675,7 @@ class _ArticleEditorMethods {
                 okLabel: '公開を取り消す', danger: true
             });
             if (!ok) return;
+            this._artBeginBusy(id, '公開を取り消しています…');
             try { await this.publishArticleStore.update(id, { published: false }); }
             catch (e) { toast('保存に失敗: ' + e.message, { type: 'error' }); return; }
             // export→失敗時ロールバックの共通実体 (_artPublishArticle/_artDelete と共通化・イシュー#374案D)
@@ -5627,7 +5693,7 @@ class _ArticleEditorMethods {
             }
             if (!quiet) toast(`「${article.title}」の公開を取り消しました。`, { type: 'success' });
             this._artRenderList();
-        });
+        }, { kind: 'unpublish', quiet });
     }
 
     async _artDelete(id) {
@@ -5641,6 +5707,7 @@ class _ArticleEditorMethods {
                 : (wasPublished ? '\n公開先のページは次回公開まで残ります。' : '');
             const ok = await confirmDialog({ title: '記事を削除', message: `「${a ? a.title : ''}」を削除します。${note}`, okLabel: '削除', danger: true });
             if (!ok) return false;
+            this._artBeginBusy(id, '削除しています…');
             if (viaHub) {
                 // _artUnpublish と同じ順序: published=false にして再 push。失敗したら公開状態を戻し、記事は削除しない。
                 try { await this.publishArticleStore.update(id, { published: false }); }
@@ -5671,7 +5738,7 @@ class _ArticleEditorMethods {
             // イシュー#599・#785: 削除した記事の下書き・新規の印・一覧の絵の控えと URL を消す (まとめての削除と同じ後始末)
             this._artForgetDeleted([id]);
             return true;
-        });
+        }, { kind: 'delete' });
     }
 
     async _artDuplicate(id) {

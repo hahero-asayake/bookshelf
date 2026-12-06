@@ -8655,6 +8655,9 @@ body.select-mode .drag-handle { display: none; }
 .art-more-item[hidden] { display: none; }
 .art-more-item:hover { background: var(--accent-bg); }
 .art-more-item.is-danger { color: var(--danger); }
+/* イシュー#906 案A: 記事の操作の途中は ⋯ の項目を押せない見た目 */
+.art-more-item:disabled { opacity: 0.45; cursor: not-allowed; }
+.art-more-item:disabled:hover { background: none; }
 .art-more-item.is-danger:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 @media (max-width: 760px) {
     .art-hd-title { flex: 1 1 100%; order: -1; }
@@ -8917,6 +8920,9 @@ body.select-mode .drag-handle { display: none; }
     #art-edit-view[data-art-mode="edit"] .art-hd .art-title-input { border-color: transparent; background: none; text-overflow: ellipsis;
         pointer-events: none; padding-left: 0; }
     #art-edit-view[data-art-mode="view"] .art-hd .art-save-status { display: none; }
+    /* イシュー#906 案A: 操作の途中 (.is-busy) だけ見る状態でも2段目に進行を出す (普段は出さない) */
+    #art-edit-view[data-art-mode="view"] .art-hd .art-hd-title:has(.art-save-status.is-busy) { flex-direction: column; align-items: flex-start; gap: 1px; }
+    #art-edit-view[data-art-mode="view"] .art-hd .art-save-status.is-busy { display: block; }
     /* ②決裁(2026-10-12): 編集状態はモックどおりタイトル(1行目)+状態表示(2行目)の2段にする */
     #art-edit-view[data-art-mode="edit"] .art-hd .art-hd-title { flex-direction: column; align-items: flex-start; gap: 1px; }
     #art-edit-view[data-art-mode="edit"] .art-hd .art-title-input { font-weight: 700; font-size: 0.95rem; width: 100%; }
