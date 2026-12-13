@@ -58,10 +58,14 @@ function cardHtml(s) {
     const cover = s.cover_url
         ? `<img class="cover" src="${escapeHtml(s.cover_url)}" alt="" loading="lazy" width="1200" height="630">`
         : '<div class="cover-none" aria-hidden="true">表紙なし</div>';
+    // 絵を押しても記事へ移る (イシュー#912)。行き先は題のリンクと同じ。Tab と読み上げは題のリンクだけ
+    // (絵は飾りで題が同じ札に在る) ＝絵のリンクは tabindex=-1・aria-hidden。札全体を1つのリンクにはしない
+    // (札の中に書いた人・タグのリンクが在り、a を入れ子にできない)。
+    const href = escapeHtml(s.url);
     return `<li class="card">
-  ${cover}
+  <a class="cover-link" href="${href}" tabindex="-1" aria-hidden="true">${cover}</a>
   <div class="card-body">
-  <h2><a href="${escapeHtml(s.url)}">${title}</a></h2>
+  <h2><a href="${href}">${title}</a></h2>
   ${authorHtml(authorOf(s))}
   ${desc ? `<p class="desc">${escapeHtml(desc)}</p>` : ''}
   ${tagLinks ? `<p class="tags">${tagLinks}</p>` : ''}
@@ -151,6 +155,7 @@ ${q ? '<meta name="robots" content="noindex">' : ''}
   .card { background: var(--hub-surface); border: 1px solid var(--hub-line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
   .card .cover, .card .cover-none { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: contain; background: var(--hub-bg); }
   .card .cover-none { display: flex; align-items: center; justify-content: center; font-size: 14px; color: #666; }
+  .card .cover-link { display: block; color: inherit; text-decoration: none; }
   .card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1 1 auto; }
   .card h2 { font-size: 16px; margin: 0 0 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .card h2 a { color: var(--hub-fg); text-decoration: none; }

@@ -228,3 +228,54 @@ describe('/top の共通の頭と札の形 (#814)', () => {
         expect(html.split('<li class="card">').length - 1).toBe(XSS.length);
     });
 });
+
+describe('札の絵のリンク (#912)', () => {
+    // 札ごとに、絵のリンク (a.cover-link) と題のリンク (h2>a) の href・tabindex の無い a の数を読む
+    const cardsOf = (html) => html.split('<li class="card">').slice(1).map((c) => c.split('</li>')[0]);
+    const coverLinkOf = (card) => card.match(/<a class="cover-link" href="([^"]*)" tabindex="-1" aria-hidden="true">([\s\S]*?)<\/a>/);
+    const titleHrefOf = (card) => card.match(/<h2><a href="([^"]*)">/)[1];
+    const focusableLinks = (card) => [...card.matchAll(/<a\b([^>]*)>/g)].filter((m) => !/tabindex=/.test(m[1])).length;
+
+    beforeEach(() => {
+        addSite('c1', { title: '絵あり', tags: ['SF', '小説'], at: 2 });
+        addSite('c2', { title: '絵なし', tags: [], at: 1 });
+        DB._db.prepare(`UPDATE sites SET cover_url = ? WHERE id = 'c1'`).run('https://bookshelf.asayake.org/alice/c1xxxxxxxx/og.png');
+    });
+
+    it('絵ありの札も絵なしの札も、絵 (.cover・.cover-none) を題と同じ行き先の a で包み、tabindex=-1・aria-hidden を付ける', async () => {
+        const { html } = await top();
+        const cards = cardsOf(html);
+        expect(cards).toHaveLength(2);
+        const [withCover, noCover] = cards.map(coverLinkOf);
+        expect(withCover).not.toBeNull();
+        expect(noCover).not.toBeNull();
+        expect(withCover[1]).toBe(titleHrefOf(cards[0]));
+        expect(noCover[1]).toBe(titleHrefOf(cards[1]));
+        expect(withCover[1]).toBe('https://bookshelf.asayake.org/alice/c1xxxxxxxx/');
+        // 中の絵・面の字は前のまま
+        expect(withCover[2]).toBe('<img class="cover" src="https://bookshelf.asayake.org/alice/c1xxxxxxxx/og.png" alt="" loading="lazy" width="1200" height="630">');
+        expect(noCover[2]).toBe('<div class="cover-none" aria-hidden="true">表紙なし</div>');
+        expect(html).toMatch(/\.card \.cover-link \{ display: block; color: inherit; text-decoration: none; \}/);
+    });
+
+    it('札の中で Tab の止まる a は 題1＋書いた人1＋タグの数 のまま (絵のリンクは数えない)', async () => {
+        const { html } = await top();
+        const cards = cardsOf(html);
+        expect(focusableLinks(cards[0])).toBe(1 + 1 + 2);
+        expect(focusableLinks(cards[1])).toBe(1 + 1 + 0);
+    });
+
+    it('記事の題に XSS の文字列があっても、絵のリンクの href は記事の URL (javascript:・data: で始まらない)', async () => {
+        XSS.forEach((t, i) => addSite('x' + i, { title: t, at: 10 + i }));
+        const { html } = await top();
+        const cards = cardsOf(html);
+        expect(cards).toHaveLength(XSS.length + 2);
+        for (const card of cards) {
+            const m = coverLinkOf(card);
+            expect(m).not.toBeNull();
+            expect(m[1]).toBe(titleHrefOf(card));
+            expect(m[1]).not.toMatch(/^\s*(javascript|data):/i);
+            expect(m[1]).toMatch(/^https:\/\/bookshelf\.asayake\.org\//);
+        }
+    });
+});

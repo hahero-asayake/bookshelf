@@ -218,6 +218,26 @@ describe('一覧のカード (indexCardHtml・_indexHtml)', () => {
             }
         } finally { if (DP) globalThis.DOMParser = DP; }
     });
+    it('絵を題と同じ行き先の a で包み、Tab と読み上げに出さない (#912)', () => {
+        const h = indexCardHtml({ publicId: 'p1', title: '題', ogHash: 'abc' });
+        expect(h).toContain('<a class="cover-link" href="./p1/" tabindex="-1" aria-hidden="true"><img class="cover" src="./p1/og.png?v=abc" alt="" loading="lazy" width="1200" height="630"></a>');
+        expect(h).toContain('<h2><a href="./p1/">題</a></h2>');
+        expect(PublishArticleGenerator.INDEX_CARD_CSS).toContain('.index-list .card .cover-link{display:block}');
+    });
+    it('parseIndexTitles は絵のリンクを題として読まない (DOM の道・札の中の順が変わっても) (#912)', () => {
+        const DP = globalThis.DOMParser;
+        expect(typeof DP).toBe('function');
+        const cover = (p) => `<a class="cover-link" href="./${p}/" tabindex="-1" aria-hidden="true"><img class="cover" src="./${p}/og.png" alt=""></a>`;
+        const titleFirst = `<ul class="index-list"><li class="card"><div class="card-body"><h2><a href="./p1/">題</a></h2></div>${cover('p1')}</li></ul>`;
+        const coverFirst = `<ul class="index-list"><li class="card">${cover('p1')}<div class="card-body"><h2><a href="./p1/">題</a></h2></div></li></ul>`;
+        try {
+            for (const useDom of [true, false]) {
+                if (!useDom) delete globalThis.DOMParser;
+                expect(BookshelfExporter.parseIndexTitles(titleFirst)).toEqual({ p1: '題' });
+                expect(BookshelfExporter.parseIndexTitles(coverFirst)).toEqual({ p1: '題' });
+            }
+        } finally { if (DP) globalThis.DOMParser = DP; }
+    });
     it('記事ごとの公開: 今回の記事はこの回の説明・タグ・絵の版、他の記事は控えの欄でカードを組み、控えに残す', async () => {
         const items = JSON.parse(JSON.stringify(PUBLISHED.items));
         items.P = { ...items.P, description: '前の説明P', tags: ['前'], ogHash: 'hP' };

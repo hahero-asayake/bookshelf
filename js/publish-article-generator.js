@@ -815,6 +815,7 @@ ${ctaHtml}
 .index-list>li:not(.card){padding:16px 0;color:var(--sub)}
 .index-list .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
 .index-list .card .cover{display:block;width:100%;height:auto;aspect-ratio:1200/630;object-fit:contain;background:var(--bg)}
+.index-list .card .cover-link{display:block}
 .index-list .card-body{padding:12px 14px 14px;display:flex;flex-direction:column;flex:1 1 auto}
 .index-list .card h2{font-size:16px;font-weight:700;margin:0 0 6px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .index-list .card h2 a{color:var(--txt);text-decoration:none;font-weight:700}
@@ -838,6 +839,7 @@ ${ctaHtml}
      * ＝絵・題 (h2>a)・説明・タグ。書いた人の行は出さない (自分のページなので)。
      * 絵は記事の og.png (./<publicId>/og.png?v=<ogHash>・ogHash が無ければ ?v= なし)。説明・タグは在る時だけ。
      * タグはハブの /top (hubTopUrl) が在る時だけ /top?tag= へのリンク、無い (GitHub) 時は字だけ。
+     * 絵は題と同じ行き先の a.cover-link で包む (イシュー#912・/top と同じ)。Tab と読み上げには出さない (tabindex=-1・aria-hidden)。
      */
     static indexCardHtml(a, { esc = PublishArticleGenerator.esc, hubTopUrl = '' } = {}) {
         const pid = esc(a.publicId);
@@ -848,7 +850,7 @@ ${ctaHtml}
             ? `<a class="tag" href="${esc(`${hubTopUrl}?tag=${encodeURIComponent(t)}`)}">#${esc(t)}</a>`
             : `<span class="tag">#${esc(t)}</span>`).join(' ');
         return `<li class="card">
-<img class="cover" src="./${pid}/og.png${v}" alt="" loading="lazy" width="1200" height="630">
+<a class="cover-link" href="./${pid}/" tabindex="-1" aria-hidden="true"><img class="cover" src="./${pid}/og.png${v}" alt="" loading="lazy" width="1200" height="630"></a>
 <div class="card-body">
 <h2><a href="./${pid}/">${esc(a.title)}</a></h2>
 ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">${tagHtml}</p>\n` : ''}</div>

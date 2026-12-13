@@ -298,8 +298,10 @@ class BookshelfExporter {
             const doc = new DOMParser().parseFromString(html, 'text/html');
             const list = doc.querySelector('ul.index-list');
             if (!list) return null;
-            // 古い形 (li > a) と新しいカードの形 (li.card h2 > a・イシュー#909 B) の両方を読む
-            for (const a of list.querySelectorAll('li > a, li.card h2 > a')) {
+            // 古い形 (li > a) と新しいカードの形 (li.card h2 > a・イシュー#909 B) の両方を読む。
+            // カードの li の直下の a は絵のリンク (a.cover-link・イシュー#912) なので題として読まない
+            // (札の中の順が変わって絵のリンクが題より後になると、題が空で上書きされるため)。
+            for (const a of list.querySelectorAll('li:not(.card) > a, li.card h2 > a')) {
                 const m = /^\.\/([^/]+)\/$/.exec(a.getAttribute('href') || '');
                 if (m) out[m[1]] = a.textContent || '';
             }
