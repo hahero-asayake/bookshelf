@@ -8136,6 +8136,29 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
 .shortcut-context { color: var(--muted, #8a90a0); font-size: 0.85em; }
 .shortcut-touch-hint { margin: 0 0 0.75rem; }
 
+/* 押している間だけ出す一覧: 暗幕なし・一覧も少し透ける (後ろの画面が見える)。押す操作を邪魔しないよう pointer-events は通す */
+.shortcut-peek {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: var(--ov-z-peek);
+    width: min(640px, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    overflow: hidden;
+    padding: 1rem 1.5rem 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--panel) 85%, transparent);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+    pointer-events: none;
+}
+.shortcut-peek[hidden] { display: none; }
+.shortcut-peek-title { display: flex; align-items: center; gap: 0.5rem; font-size: 1rem; margin: 0 0 0.75rem; }
+.shortcut-peek .shortcut-row { border-top-color: color-mix(in srgb, var(--line) 70%, transparent); }
+
 /* ===== 本棚ツールバー + 複数選択 (Phase E) ===== */
 .bookshelf-toolbar {
     display: inline-flex;
@@ -9082,6 +9105,7 @@ body.select-mode .drag-handle { display: none; }
     --ov-z-notice: 1700;    /* 保存の失敗・未保存の帯 (#app-status-bar .status-urgent・イシュー#660): 面より上・確認ダイアログより下 */
     --ov-z-dialog: 1800;    /* 確認ダイアログ・同期衝突 (履歴に積まない・常に面より上): 1800 + data-layer */
     --ov-z-toast: 1900;     /* toast・バナー */
+    --ov-z-peek: 1950;      /* 押している間だけ出すキーの一覧 (#shortcut-peek): どの面・確認・toast よりも上。面のスタックには載せない */
 }
 [data-layer] { z-index: calc(var(--ov-z-base) + var(--layer, 0)); }
 [data-layer][data-ov-kind="dialog"] { z-index: calc(var(--ov-z-dialog) + var(--layer, 0)); }

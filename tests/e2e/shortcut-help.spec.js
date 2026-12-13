@@ -1,4 +1,6 @@
-// キーの一覧 (#shortcut-help-modal): どの画面でもキー1つで開き、その画面のキーが出る。文字の欄で打っている時は開かない。
+// キーの一覧: どの画面でも「?」か Mod+/ を押している間だけ一覧 (#shortcut-peek) が出て、離すと消える。その画面のキーが出る。
+// 押し続けのくり返し (repeat) で点滅しない。短い押しは出しっぱなし (もう一度押す・Esc で消す)。文字の欄で打っている時は「?」では出ない。
+// キーボードの無い時は ⌘K のコマンドから #shortcut-help-modal を開く (✕・枠外で閉じる)。
 //
 // - 幅と入力の形は PC (1280×800・マウス)。webkit の project は iPhone 相当なので、webkit の時だけ UA を Mac の Safari・
 //   navigator.platform を MacIntel にする (Mod は ⌘＝Meta で押す)。chromium は Ctrl。
@@ -57,21 +59,32 @@ async function boot(page, browserName) {
 }
 
 const modal = (page) => page.locator('#shortcut-help-modal');
-const ids = (page, group) => page.locator(`#shortcut-help-modal [data-shortcut-group="${group}"] [data-shortcut-id]`)
+const peek = (page) => page.locator('#shortcut-peek');
+const ids = (page, group, root = '#shortcut-peek') => page.locator(`${root} [data-shortcut-group="${group}"] [data-shortcut-id]`)
     .evaluateAll((els) => els.map((e) => e.dataset.shortcutId));
 
-// 開く→この画面の行・どの画面でもの行を見る→Esc で閉じてフォーカスが戻る
+// 押す→この画面の行・どの画面でもの行を見る→押し続け (repeat) でも出たまま→離すと消える・フォーカスは動かない
 async function expectHelp(page, key, screenIds, label) {
     const before = await focusDesc(page);
-    await page.keyboard.press(key);
-    await expect(modal(page), `${label}: ${key} で一覧が開かない`).toHaveClass(/show/);
+    const keys = key === '?' ? ['?'] : key.split('+');
+    for (const k of keys) await page.keyboard.down(k);
+    await expect(peek(page), `${label}: ${key} を押している間に一覧が出ない`).toBeVisible();
     const local = await ids(page, 'screen');
     for (const id of screenIds) expect(local, `${label}: この画面の群に ${id} が無い`).toContain(id);
     const global = await ids(page, 'global');
     for (const id of GLOBAL_IDS) expect(global, `${label}: どの画面でもの群に ${id} が無い`).toContain(id);
-    await page.keyboard.press('Escape');
+    // 押し続けのくり返し (repeat) で点滅しない
+    const last = keys[keys.length - 1];
+    for (let i = 0; i < 3; i++) {
+        await page.keyboard.down(last);
+        await expect(peek(page), `${label}: 押し続けで一覧が消えた`).toBeVisible();
+    }
+    expect(await focusDesc(page), `${label}: 押している間にフォーカスが動いた`).toBe(before);
+    await page.waitForTimeout(450); // 短い押し (出しっぱなし) にならない長さ
+    for (const k of [...keys].reverse()) await page.keyboard.up(k);
+    await expect(peek(page), `${label}: 離しても一覧が消えない`).toBeHidden();
     await expect(modal(page)).not.toHaveClass(/show/);
-    await expect.poll(() => focusDesc(page), { message: `${label}: Esc の後にフォーカスが元へ戻らない` }).toBe(before);
+    expect(await focusDesc(page), `${label}: 離した後にフォーカスが元と違う`).toBe(before);
 }
 
 async function openShelf(page) {
@@ -85,7 +98,7 @@ async function openShelf(page) {
     await expectFocusIn(page, '#bookshelf .book-item', '本の一覧の本');
 }
 
-test('8つの画面でキー1つで開き、その画面のキーが出る・Esc で閉じてフォーカスが戻る', async ({ page, browserName }) => {
+test('8つの画面で押している間だけ一覧が出て、その画面のキーが出る・離すと消える', async ({ page, browserName }) => {
     test.setTimeout(120_000);
     const mod = await boot(page, browserName);
     page.__mod = mod;
@@ -157,7 +170,7 @@ test('公開と記事エディタで開く (記事エディタはキャンバス
         await page.keyboard.press('End');
         await page.keyboard.type('?');
         await expect(title).toHaveValue(/\?$/);
-        await expect(modal(page)).not.toHaveClass(/show/);
+        await expect(peek(page)).toBeHidden();
     }
 });
 
@@ -170,7 +183,7 @@ test('入力中は「?」で開かない: ⌘K の検索欄・長文メモの本
     await expect(page.locator('#cmdk-input')).toBeFocused();
     await page.keyboard.type('?');
     await expect(page.locator('#cmdk-input')).toHaveValue('?');
-    await expect(modal(page)).not.toHaveClass(/show/);
+    await expect(peek(page)).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(page.locator('#command-palette')).toBeHidden();
 
@@ -181,7 +194,7 @@ test('入力中は「?」で開かない: ⌘K の検索欄・長文メモの本
     await expectFocusIn(page, '#book-memo-modal .CodeMirror', '長文メモの本文');
     await page.keyboard.type('q?');
     await expect.poll(() => page.evaluate(() => document.querySelector('#book-memo-modal .CodeMirror').CodeMirror.getValue())).toContain('q?');
-    await expect(modal(page)).not.toHaveClass(/show/);
+    await expect(peek(page)).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(page.locator('#book-memo-modal')).toBeHidden();
 
@@ -199,7 +212,7 @@ test('入力中は「?」で開かない: ⌘K の検索欄・長文メモの本
     await field.focus();
     await page.keyboard.type('?');
     await expect(field).toHaveValue(/\?/);
-    await expect(modal(page)).not.toHaveClass(/show/);
+    await expect(peek(page)).toBeHidden();
 
     // 変換中 (isComposing・keyCode 229) の keydown では開かない
     await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
@@ -209,7 +222,43 @@ test('入力中は「?」で開かない: ⌘K の検索欄・長文メモの本
         Object.defineProperty(e, 'keyCode', { get: () => 229 });
         document.body.dispatchEvent(e);
     });
-    await expect(modal(page)).not.toHaveClass(/show/);
+    await expect(peek(page)).toBeHidden();
+});
+
+test('短い押しは出しっぱなし: もう一度押すか Esc で消え、Esc は下の面を閉じない・Mod+/ で入力欄の字は変わらない', async ({ page, browserName }) => {
+    test.setTimeout(60_000);
+    const mod = await boot(page, browserName);
+    await page.keyboard.press('?');
+    await page.waitForTimeout(500);
+    await expect(peek(page), '短い押しで一覧が一瞬で消えた').toBeVisible();
+    await page.keyboard.press('?');
+    await expect(peek(page)).toBeHidden();
+
+    // 設定の上で短い押し→Esc は一覧だけを消す
+    await openSettingsByClick(page);
+    await expect(page.locator('#settings-modal')).toHaveClass(/show/);
+    await page.evaluate(() => { if (document.activeElement && document.activeElement.matches('input,textarea,select')) document.activeElement.blur(); });
+    await page.keyboard.press('?');
+    await expect(peek(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(peek(page)).toBeHidden();
+    await expect(page.locator('#settings-modal')).toHaveClass(/show/);
+    await page.keyboard.press('Escape');
+
+    // ⌘K の検索欄で Mod+/ を押している間: 出る・欄の字は変わらない・フォーカスは欄のまま
+    await page.keyboard.press(mod + '+k');
+    await expect(page.locator('#cmdk-input')).toBeFocused();
+    await page.keyboard.type('ab');
+    await page.keyboard.down(mod);
+    await page.keyboard.down('/');
+    await expect(peek(page)).toBeVisible();
+    await page.keyboard.down('/');
+    await page.waitForTimeout(450);
+    await page.keyboard.up('/');
+    await page.keyboard.up(mod);
+    await expect(peek(page)).toBeHidden();
+    await expect(page.locator('#cmdk-input')).toHaveValue('ab');
+    await expect(page.locator('#cmdk-input')).toBeFocused();
 });
 
 test('390px: ⌘K のコマンド「キーボードショートカット」から一覧が開く', async ({ page, browserName }) => {
@@ -222,7 +271,7 @@ test('390px: ⌘K のコマンド「キーボードショートカット」か�
     await expect(page.locator('#cmdk-results .cmdk-item').first()).toContainText('キーボードショートカット');
     await page.locator('#cmdk-results .cmdk-item').first().click();
     await expect(modal(page)).toHaveClass(/show/);
-    expect(await ids(page, 'global')).toContain('help.open');
+    expect(await ids(page, 'global', '#shortcut-help-modal')).toContain('help.open');
     await page.locator('#shortcut-help-close').click();
     await expect(modal(page)).not.toHaveClass(/show/);
 });

@@ -1249,10 +1249,38 @@ class VirtualBookshelf {
             else this._openPaletteFromUi();
         });
 
-        // ? / ⌘/ でキーの一覧を開く・閉じる (キーは js/ui/shortcuts.js の表)
-        const toggleHelp = () => { if (this._overlays().has('shortcut-help-modal')) this.closeShortcutHelp(); else this.showShortcutHelp(); };
-        window.Shortcuts.on('help.open', toggleHelp);
-        window.Shortcuts.on('help.openMod', toggleHelp);
+        // ? / ⌘/ を押している間だけ、キーの一覧を半透明で出す (キーは js/ui/shortcuts.js の表)。
+        // - 押し続けのくり返し (repeat) では何もしない＝点滅しない。フォーカス・入力欄の字は変えない (面のスタックに載せない)
+        // - 短い押し (PEEK_HOLD_MS 未満で離した) は出しっぱなしにする＝一瞬で消えない。もう一度押す・Esc・どこかを押すで消す
+        // - ⌘K のコマンドから開いた一覧 (#shortcut-help-modal) が開いている時は、キーで閉じる
+        const PEEK_HOLD_MS = 400;
+        let peek = null; // { code, mod, at, sticky }
+        const hidePeek = () => { peek = null; this._hideShortcutPeek(); };
+        const peekDown = (e) => {
+            if (e.repeat) return;
+            if (this._overlays().has('shortcut-help-modal')) { this.closeShortcutHelp(); return; }
+            if (peek) { if (peek.sticky) hidePeek(); return; }
+            peek = { code: e.code, mod: e.metaKey ? 'Meta' : (e.ctrlKey ? 'Control' : ''), at: Date.now(), sticky: false };
+            this._showShortcutPeek();
+        };
+        window.Shortcuts.on('help.open', peekDown);
+        window.Shortcuts.on('help.openMod', peekDown);
+        window.Shortcuts.onKeyUp((e) => {
+            if (!peek || peek.sticky) return;
+            if (e.type === 'blur') { hidePeek(); return; }
+            // Mac は ⌘ を押している間ほかのキーの keyup が来ない＝⌘ を離した時も離したとみなす
+            const released = (e.code && e.code === peek.code) || (peek.mod && e.key === peek.mod);
+            if (!released) return;
+            if (Date.now() - peek.at < PEEK_HOLD_MS) { peek.sticky = true; return; }
+            hidePeek();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (!peek || !peek.sticky || !window.Surface.isEsc(e)) return;
+            e.preventDefault();
+            e.stopImmediatePropagation(); // 出しっぱなしの一覧だけを消す (下の面は閉じない)
+            hidePeek();
+        }, true);
+        document.addEventListener('pointerdown', () => { if (peek && peek.sticky) hidePeek(); }, true);
         const helpClose = document.getElementById('shortcut-help-close');
         if (helpClose) helpClose.addEventListener('click', () => this.closeShortcutHelp());
         const helpModal = document.getElementById('shortcut-help-modal');
@@ -7315,13 +7343,9 @@ class VirtualBookshelf {
         this.nav.boot(); // 起動時の写し・再読込の段の畳み方 (D06) は台帳が行う
     }
 
-    // キーの一覧 (js/ui/shortcuts.js の表から作る)。「この画面」は開く前の画面 (開いた後は一覧の面が一番上になるため先に取る)
-    showShortcutHelp() {
-        const modal = document.getElementById('shortcut-help-modal');
-        const body = document.getElementById('shortcut-help-body');
-        if (!modal || !body || !window.Shortcuts) return;
+    // キーの一覧の中身 (js/ui/shortcuts.js の表から作る)。押している間の一覧 (#shortcut-peek) と ⌘K のコマンドの一覧 (#shortcut-help-modal) で同じ物
+    _shortcutHelpHtml(screens) {
         const S = window.Shortcuts;
-        const screens = S.currentScreens();
         const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
         const row = (d) => '<li class="shortcut-row" data-shortcut-id="' + esc(d.id) + '">'
             + '<span class="shortcut-keys">' + S.keyText(d.keys).map((k) => '<kbd>' + esc(k) + '</kbd>').join(' ') + '</span>'
@@ -7331,9 +7355,34 @@ class VirtualBookshelf {
         const local = S.list(screens.filter((s) => s !== 'other'));
         const name = screens.map((s) => S.SCREEN_NAMES[s] || S.SCREEN_NAMES.other).join('・');
         const touch = window.matchMedia && window.matchMedia('(hover: none)').matches;
-        body.innerHTML = (touch ? '<p class="muted-hint shortcut-touch-hint">キーボードをつないだ時に使えるキーです。</p>' : '')
+        return (touch ? '<p class="muted-hint shortcut-touch-hint">キーボードをつないだ時に使えるキーです。</p>' : '')
             + group('screen', 'この画面：' + name, local, 'この画面だけのキーはありません。')
             + group('global', 'どの画面でも', S.list(['global']), '');
+    }
+
+    // 押している間だけ出す一覧。面のスタックに載せない＝フォーカス・下の面・戻るの段は変えない
+    _showShortcutPeek() {
+        const el = document.getElementById('shortcut-peek');
+        const body = document.getElementById('shortcut-peek-body');
+        if (!el || !body || !window.Shortcuts) return;
+        const screens = window.Shortcuts.currentScreens();
+        body.innerHTML = this._shortcutHelpHtml(screens);
+        el.dataset.screens = screens.join(' ');
+        el.hidden = false;
+    }
+
+    _hideShortcutPeek() {
+        const el = document.getElementById('shortcut-peek');
+        if (el) el.hidden = true;
+    }
+
+    // キーボードの無い時の一覧 (⌘K のコマンドから開く・✕・枠外・Esc・戻るで閉じる)。「この画面」は開く前の画面 (開いた後は一覧の面が一番上になるため先に取る)
+    showShortcutHelp() {
+        const modal = document.getElementById('shortcut-help-modal');
+        const body = document.getElementById('shortcut-help-body');
+        if (!modal || !body || !window.Shortcuts) return;
+        const screens = window.Shortcuts.currentScreens();
+        body.innerHTML = this._shortcutHelpHtml(screens);
         modal.dataset.screens = screens.join(' ');
         this._overlays().open(modal, { kind: 'modal', size: 'md', hist: false, narrow: 'fit' }); // 枠外は上の click (Surface.isBackdrop) で閉じる
         this._surface().open('shortcut-help-modal', { close: (o) => this.closeShortcutHelp(o) });

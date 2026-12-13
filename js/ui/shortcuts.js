@@ -12,7 +12,8 @@
 // 口:
 //   Shortcuts.match(id, e)      … e がその行のキーか
 //   Shortcuts.on(id, fn)        … どの画面でも効くキーの動きを登録する (document の keydown 1つで動かす)
-//   Shortcuts.attach(doc)       … 別の文書 (記事エディタの iframe) にも同じ keydown を付ける
+//   Shortcuts.onKeyUp(fn)       … 離した時 (keyup・窓から外れた時) に呼ぶ。押している間だけ出す物 (キーの一覧) が使う
+//   Shortcuts.attach(doc)       … 別の文書 (記事エディタの iframe) にも同じ keydown・keyup を付ける
 //   Shortcuts.list(screens)     … その画面の行 (どの画面でもの行は別に 'global' で引く)
 //   Shortcuts.currentScreens()  … 今の画面 (一番上の面→無ければ本文の画面)
 //   Shortcuts.keyText(keys)     … 表示の字 (Mac は ⌘・ほかは Ctrl)
@@ -28,8 +29,8 @@
         { id: 'pane.right', keys: ['Mod+]'], screens: ['global'], label: '右の列を開く・畳む', inInput: true, src: 'js/ui/shortcuts.js' },
         { id: 'pane.both', keys: ['Mod+\\'], screens: ['global'], label: '左右の列を開く・畳む', inInput: true, src: 'js/ui/shortcuts.js' },
         { id: 'surface.close', keys: ['Escape'], screens: ['global'], label: '一番上の画面・窓を閉じる', inInput: true, src: 'js/ui/surface.js' },
-        { id: 'help.open', keys: ['?'], screens: ['global'], label: 'キーボードショートカットの一覧を開く・閉じる', inInput: false, src: 'js/ui/shortcuts.js' },
-        { id: 'help.openMod', keys: ['Mod+/'], screens: ['global'], label: 'キーボードショートカットの一覧を開く・閉じる（文字の欄の中でも）', inInput: true, src: 'js/ui/shortcuts.js' },
+        { id: 'help.open', keys: ['?'], screens: ['global'], label: '押している間、キーの一覧を出す', inInput: false, src: 'js/ui/shortcuts.js' },
+        { id: 'help.openMod', keys: ['Mod+/'], screens: ['global'], label: '押している間、キーの一覧を出す（文字の欄の中でも）', inInput: true, src: 'js/ui/shortcuts.js' },
         { id: 'focus.next', keys: ['Tab', 'Shift+Tab'], screens: ['global'], label: '次・前の操作へ移る', inInput: true, src: null },
 
         // ⌘K
@@ -163,11 +164,22 @@
         }
     }
 
+    // 離した時 (押している間だけ出す物・キーの一覧) の受け手。keyup と、窓から外れた時 (blur) に呼ぶ
+    const upHandlers = new Set();
+    function dispatchUp(e) { for (const fn of upHandlers) fn(e); }
+    function onKeyUp(fn) {
+        upHandlers.add(fn);
+        if (typeof document !== 'undefined') attach(document);
+    }
+
     const attached = new WeakSet();
     function attach(doc) {
         if (!doc || attached.has(doc)) return;
         attached.add(doc);
         doc.addEventListener('keydown', dispatch);
+        doc.addEventListener('keyup', dispatchUp);
+        const win = doc.defaultView;
+        if (win) win.addEventListener('blur', () => dispatchUp({ type: 'blur' }));
     }
 
     function on(id, fn) {
@@ -225,7 +237,7 @@
         return out;
     }
 
-    const Shortcuts = { DEFS, SURFACE_SCREENS, SCREEN_NAMES, isMac, match, on, attach, list, currentScreens, keyText, easymdeShortcuts, isTyping };
+    const Shortcuts = { DEFS, SURFACE_SCREENS, SCREEN_NAMES, isMac, match, on, onKeyUp, attach, list, currentScreens, keyText, easymdeShortcuts, isTyping };
     if (typeof window !== 'undefined') window.Shortcuts = Shortcuts;
     if (typeof module !== 'undefined' && module.exports) module.exports = Shortcuts;
 })();
