@@ -128,6 +128,33 @@ class HubAuth {
     }
 
     /**
+     * 自分の記事の閲覧数 (イシュー#914・書いた人だけに見せる)。GET /community/me/article-stats。
+     * 未接続・口が無い (404)・失敗・認証切れは全部 null (一覧には何も出さない＝エラーの知らせも出さない)。
+     * @returns {Promise<Map<string,{views:number,today:number,last7:number}>|null>} publicId → 数
+     */
+    static async fetchArticleStats() {
+        try {
+            const hub = (SyncConfigManager.load().hub) || {};
+            if (!hub.key || !hub.apiBase) return null;
+            const res = await fetch(`${hub.apiBase}/community/me/article-stats`, {
+                headers: { 'Authorization': `Bearer ${hub.key}` }
+            });
+            if (!res.ok) return null;
+            const data = await res.json();
+            if (!data || !Array.isArray(data.articles)) return null;
+            const map = new Map();
+            for (const a of data.articles) {
+                if (a && typeof a.publicId === 'string') {
+                    map.set(a.publicId, { views: Number(a.views) || 0, today: Number(a.today) || 0, last7: Number(a.last7) || 0 });
+                }
+            }
+            return map;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    /**
      * 使用量を再取得し設定に反映 (使用量バー更新用)。未接続なら null。
      * @returns {Promise<object|null>} 更新後の hub 設定
      */

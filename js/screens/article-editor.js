@@ -644,6 +644,7 @@ class _ArticleEditorMethods {
     // 編集中の変更はここで保存してから一覧へ戻す (②指示「編集中に一覧へ戻る時は保存してから戻る」)。
     // skipSave: 削除直後 (_artEditingId が既に削除済みの記事を指す) は保存するとエラーになるため呼び出し元が true を渡す。
     _artShowList({ skipSave = false } = {}) {
+        this._artViewStats = undefined; // イシュー#914: 閲覧数は一覧を開くたびに1回読み直す
         this._artEntryRoute = null; // イシュー#771 ②: 一覧に出たら入口の控えは消す (以後は一覧から開いた記事と同じ)
         this._artCloseSheet(); // ビュー切替でボトムシートも畳む (開いていなければ no-op)
         // イシュー#595: 戻る操作など await できない経路でも、保留中の保存を確定してから一覧を描き直す
@@ -1465,7 +1466,7 @@ class _ArticleEditorMethods {
                     <span class="pp-row-title">${esc(a.title)}</span>
                     <div class="pp-row-status-line">
                       ${badge}${verBadge}
-                      <span class="pp-row-meta">本 ${bookCount} 冊${tagsMeta}</span>
+                      <span class="pp-row-meta">本 ${bookCount} 冊${tagsMeta}</span>${this._artViewsSlot(a)}
                     </div>
                     ${urlRow}
                   </div>
@@ -1505,12 +1506,52 @@ class _ArticleEditorMethods {
         }
         // イシュー#795: 検索・絞り込み・段を変えた後も［すべて選択］のラベルを表示中の記事に合わせる
         this._artSyncBulkAllBtn();
+        // イシュー#914: 公開中の記事に閲覧数を入れる (届くまで・届かなければ何も出さない)
+        if (!notConnected && !this._artLoadError) this._artApplyViews(ul);
     }
 
     // イシュー#785: 一覧の格子のカード。li は .pp-row と data-id を残す (既存の取り方を保つ)。
     // 上＝絵のボタン (data-act=edit・押すと開く)。絵は OGP の og.png と同じ PNG (PublishOgpCache・引数は ogpArgs の1か所)。
     // 題の文字 .pp-row-title は常に DOM に置き、絵が出ている間は読み上げだけ (.pp-card-has-img)。絵が無い間・作れない端末は枠に題を出す。
     // 下＝状態 (アイコン＋短いラベル) と「別の版あり」・右に ⋯。本 N 冊・タグ・URL・公開/編集のボタンは一覧に出さない。
+    // ===== 閲覧数 (イシュー#914・書いた人だけに見せる) =====
+    // 公開中で publicId のある記事に入れ物だけ置き、数が届いたら入れ物の中だけ書く (一覧は描き直さない)。
+    // 口が無い (404)・失敗・未接続の間は入れ物は hidden のまま＝何も出さない。
+    _artViewsSlot(a) {
+        if (!a || !a.published || !a.publicId) return '';
+        const esc = BookshelfEscape.escapeHtml;
+        return `<span class="pp-views" data-views-pid="${esc(a.publicId)}" hidden></span>`;
+    }
+
+    _artApplyViews(root) {
+        const box = root || document.getElementById('art-list');
+        if (!box) return;
+        const stats = this._artViewStats;
+        if (stats === undefined) { this._artLoadViews(); return; }
+        if (!stats) return;
+        box.querySelectorAll('[data-views-pid]').forEach(el => {
+            const n = stats.get(el.getAttribute('data-views-pid'));
+            const views = n ? n.views : 0;
+            el.textContent = `閲覧 ${views.toLocaleString('ja-JP')}`;
+            el.title = n ? `この記事が開かれた回数（今日 ${n.today}・7日 ${n.last7}）` : 'この記事が開かれた回数';
+            el.hidden = false;
+        });
+    }
+
+    _artLoadViews() {
+        if (this._artViewStatsLoading) return;
+        const H = window.HubAuth;
+        if (!H || typeof H.fetchArticleStats !== 'function') { this._artViewStats = null; return; }
+        this._artViewStatsLoading = true;
+        H.fetchArticleStats().then((m) => {
+            this._artViewStats = m || null;
+        }).catch(() => { this._artViewStats = null; }).finally(() => {
+            this._artViewStatsLoading = false;
+            const lv = document.getElementById('art-list-view');
+            if (lv && !lv.hidden) this._artApplyViews();
+        });
+    }
+
     _artRenderCards(ul, articles, notConnected) {
         const esc = BookshelfEscape.escapeHtml;
         ul.classList.add('pp-grid');
@@ -1548,7 +1589,7 @@ class _ArticleEditorMethods {
                 ${pickable ? '<span class="pp-card-check" aria-hidden="true"><span class="h-icon" data-icon="check" data-icon-size="16"></span></span>' : ''}
               </button>
               <div class="pp-card-foot">
-                <span class="pp-card-status">${badge}${verBadge}</span>
+                <span class="pp-card-status">${badge}${verBadge}${this._artViewsSlot(a)}</span>
                 ${more}
               </div>
             </li>`;

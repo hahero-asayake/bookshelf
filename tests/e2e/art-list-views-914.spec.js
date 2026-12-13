@@ -1,0 +1,82 @@
+// イシュー#914: 公開の記事一覧に、書いた人だけに見せる閲覧数。
+// 経路を通す＝ハブの口 GET /community/me/article-stats を page.route で模擬し、一覧を開いて数が出るか／出ないかを見る。
+// 保存先は adapter の readJSON/writeJSON を手元の入れ物に差し替える (art-list-grid-785 と同じ作り)。
+import { test, expect } from './helpers/test-base.js';
+import { mockSyncReady } from './helpers/sync.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const UD = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
+const LIB = readFileSync(join(here, '../fixtures/fixture-library.json'), 'utf-8');
+const ARTICLES_PATH = 'private/publish/articles.json';
+const HUB = 'https://hub.test914';
+const BASE = Date.UTC(2026, 10, 1, 0, 0, 0);
+
+function articles() {
+    const mk = (id, extra) => ({
+        id, slug: id, publicId: null, title: '記事' + id, tags: [], blocks: [{ id: 'b' + id, type: 'text', markdown: '本文' }],
+        theme: { layout: 'book-a-shelf-a', color: 'gold-white' }, sourceShelfId: null,
+        published: false, createdAt: BASE, updatedAt: BASE + 1000, lastBuiltAt: null, ...extra
+    });
+    return [
+        mk('v1', { published: true, publicId: 'Pub914aaaa', lastBuiltAt: BASE + 2000 }),
+        mk('v2', { published: true, publicId: 'Pub914bbbb', lastBuiltAt: BASE + 2000 }),
+        mk('v3', {})
+    ];
+}
+
+async function boot(page, { stats }) {
+    const calls = [];
+    await page.route(`${HUB}/**`, async (route) => {
+        const u = new URL(route.request().url());
+        calls.push({ path: u.pathname, auth: route.request().headers()['authorization'] || '' });
+        if (u.pathname === '/community/me/article-stats' && stats) {
+            return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(stats) });
+        }
+        return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not found"}' });
+    });
+    await page.addInitScript(([u, l, hub]) => {
+        localStorage.setItem('virtualBookshelf_userData', u);
+        localStorage.setItem('virtualBookshelf_library', l);
+        localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', hub: { key: 'hk_test914', apiBase: hub } }));
+    }, [UD, LIB, HUB]);
+    await page.goto('index.html');
+    await expect.poll(() => page.evaluate(() => !!(window.bookshelf && window.bookshelf.userData))).toBe(true);
+    await page.evaluate(([arts, path]) => {
+        window.bookshelf.saveUserData = async () => {};
+        if (window.HubAuth) window.HubAuth.renderSignInButton = () => {};
+        const mem = new Map([[path, { articles: arts }]]);
+        const ad = window.bookshelf.storage.adapter;
+        ad.readJSON = async (p) => (mem.has(p) ? JSON.parse(JSON.stringify(mem.get(p))) : null);
+        ad.writeJSON = async (p, d) => { mem.set(p, JSON.parse(JSON.stringify(d))); };
+    }, [articles(), ARTICLES_PATH]);
+    await mockSyncReady(page, true);
+    await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+    await expect(page.locator('#art-list .pp-row[data-id="v1"]')).toBeVisible();
+    return calls;
+}
+const views = (page, id) => page.locator(`#art-list .pp-row[data-id="${id}"] .pp-views`);
+
+test.describe('公開の記事一覧の閲覧数 (イシュー#914)', () => {
+    test('① ハブが数を返す → 公開中の記事に「閲覧 N」が出る (届いていない記事は 0)。未公開の記事には出ない。鍵を付けて読む', async ({ page }) => {
+        const calls = await boot(page, { stats: { articles: [{ publicId: 'Pub914aaaa', views: 1280, today: 3, last7: 12 }] } });
+        await expect(views(page, 'v1')).toBeVisible();
+        await expect(views(page, 'v1')).toHaveText('閲覧 1,280');
+        await expect(views(page, 'v1')).toHaveAttribute('title', /今日 3・7日 12/);
+        await expect(views(page, 'v2')).toHaveText('閲覧 0');
+        await expect(views(page, 'v3')).toHaveCount(0);
+        const statCalls = calls.filter((c) => c.path === '/community/me/article-stats');
+        expect(statCalls.length).toBe(1);
+        expect(statCalls[0].auth).toBe('Bearer hk_test914');
+    });
+
+    test('② 口が 404 → 何も出さない (エラーの知らせも出さない)', async ({ page }) => {
+        const calls = await boot(page, { stats: null });
+        await expect.poll(() => calls.filter((c) => c.path === '/community/me/article-stats').length).toBe(1);
+        await expect(views(page, 'v1')).toBeHidden();
+        await expect(views(page, 'v2')).toBeHidden();
+        await expect(page.locator('#art-list .pp-error')).toHaveCount(0);
+    });
+});

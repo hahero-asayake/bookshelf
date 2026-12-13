@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026121418">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026121419">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1700,7 +1700,7 @@
     <script defer src="js/github-auth.js?v=2026061201"></script>
     <script defer src="js/hub-adapter.js?v=2026120696"></script>
     <script defer src="js/sync-config.js?v=2026111641"></script>
-    <script defer src="js/hub-auth.js?v=2026093001"></script>
+    <script defer src="js/hub-auth.js?v=2026121401"></script>
     <script defer src="js/storage.js?v=2026120704"></script>
     <script defer src="js/book-manager.js?v=2026111631"></script>
     <script defer src="js/bookshelf-manager.js?v=2026120694"></script>
@@ -1731,7 +1731,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026121412"></script>
+    <script defer src="js/screens/article-editor.js?v=2026121413"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026120707"></script>

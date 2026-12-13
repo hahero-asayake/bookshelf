@@ -5093,6 +5093,9 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .pp-card.pp-card-has-img .pp-row-title { width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; inset: auto; }
 .pp-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; min-width: 0; }
 .pp-card-status { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+/* 閲覧数 (イシュー#914・書いた人だけ)。数が届くまで hidden */
+.pp-views { font-size: 0.78rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pp-row-status-line .pp-views { margin-left: 4px; }
 .pp-card .pp-status { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; font-size: 0.8rem; }
 .pp-card .pp-status-ver { margin-left: 0; padding: 0.05rem 0.45rem; }
 .pp-card .pp-row-more { flex-shrink: 0; padding-left: 0.45rem; padding-right: 0.45rem; }
