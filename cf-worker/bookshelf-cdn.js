@@ -15,7 +15,8 @@
 // env バインディング (wrangler.bookshelf.toml, read-only 運用):
 //   BUCKET   R2 bucket (asayake-hub と同一。sites/ のみ参照)
 //   KV       KV namespace (asayake-hub と同一。uname:/uid:/site:/report: のみ参照、書込は行わない)
-//   DB       D1 (asayake-hub と同一。/top の一覧表示のみ参照、書込は行わない。S7・イシュー#269で追加)
+//   DB       D1 (asayake-hub と同一。/top の一覧表示を参照。書込は記事の閲覧数の加算だけ (view-count.js・イシュー#914)。
+//            ADR-076 の「読むだけ」の唯一の例外で、ほかの書き込みが無い事を tests/unit/view-count-914.test.js が走査する)
 //
 // 予約語・除外パスは reserved-usernames.js を hub 側 (POST /username) と共有する。
 
@@ -30,6 +31,7 @@ import { buildRobotsTxt, buildSitemapXml } from './seo.js';
 import { renderTopPage } from './top-page.js';
 import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo } from './report-page.js';
 import { lookupReportTarget } from './report-target.js';
+import { countArticleView } from './view-count.js';
 
 export default {
     async fetch(request, env, ctx) {
@@ -130,7 +132,10 @@ export default {
         const cache = caches.default;
         const cacheKey = new Request(url.origin + pathname, { method: 'GET' });
         const cached = await cache.match(cacheKey);
-        if (cached) return cachedResponse(cached, request.method, PAGE_CACHE_CONTROL);
+        if (cached) {
+            countArticleView(request, env, ctx, { pathname }); // 閲覧数 (HIT の道・イシュー#914)
+            return cachedResponse(cached, request.method, PAGE_CACHE_CONTROL);
+        }
 
         const rec = await env.KV.get(`uname:${username}`, 'json');
         if (!rec) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
@@ -166,6 +171,7 @@ export default {
         if (rec.unlisted === true) headers['X-Robots-Tag'] = 'noindex';
         const res = new Response(part ? part.body : obj.body, { headers });
         if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(cacheKey, res.clone()));
+        countArticleView(request, env, ctx, { pathname, siteId }); // 閲覧数 (MISS の道・KV は読み直さない・イシュー#914)
         return request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res;
     }
 };

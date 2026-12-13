@@ -119,3 +119,25 @@ CREATE TABLE IF NOT EXISTS profiles (
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL
 );
+
+
+-- イシュー#914: 記事の閲覧数。migrations/0006_article_views.sql と同じ文 (持つのは数だけ・IP/UA/Cookie は持たない)。
+-- 通算。記事1つに1行。鍵は持ち主のサイトと記事 (改名・取り消しと再公開で変わらない)。
+CREATE TABLE IF NOT EXISTS article_views (
+  site_id   TEXT NOT NULL,               -- 持ち主のサイト (KV uid:<uid>.siteId)
+  public_id TEXT NOT NULL,               -- 記事の publicId (10 文字・不変)
+  views     INTEGER NOT NULL DEFAULT 0,  -- 通算の閲覧数
+  first_at  INTEGER NOT NULL,            -- 最初に数えた時刻 (epoch ms)
+  last_at   INTEGER NOT NULL,            -- 最後に数えた時刻 (epoch ms)
+  PRIMARY KEY (site_id, public_id)
+);
+
+-- 日ごと。閲覧の在った日だけ行ができる。
+-- その日の全体の数は、予約の行 (site_id='*', public_id='*') に持つ (1日に数える上限の判定に使う)。
+CREATE TABLE IF NOT EXISTS article_views_daily (
+  site_id   TEXT NOT NULL,
+  public_id TEXT NOT NULL,
+  day       TEXT NOT NULL,               -- JST の 'YYYY-MM-DD' (client_errors.day と同じ形)
+  views     INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (site_id, public_id, day)
+);

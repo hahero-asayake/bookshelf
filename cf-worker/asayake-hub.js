@@ -62,6 +62,7 @@ import { isArticlePage, articleWithPart } from './author-part.js';
 import { handleClientError, pruneClientErrors } from './client-errors.js';
 import { suspendedResponse } from './suspended-page.js';
 import { queryActiveSitesPage, clampLimit, decodeSitesCursor, encodeSitesCursor } from './community-sites-query.js';
+import { jstDay } from './view-count.js';
 
 const DEFAULT_QUOTA = 100 * 1024 * 1024;  // Free プラン = 100MB (収益化設計 ADR-033)
 const GOOGLE_CERTS = 'https://www.googleapis.com/oauth2/v3/certs';
@@ -120,6 +121,7 @@ export default {
             if (path.startsWith('/community/sites/') && request.method === 'DELETE') return cors(await handleCommunitySiteDelete(request, env, path), env, request);
             if (path === '/community/stars' && request.method === 'POST') return cors(await handleCommunityStar(request, env), env, request);
             if (path === '/community/me/stars' && request.method === 'GET') return cors(await handleCommunityMyStars(request, env), env, request);
+            if (path === '/community/me/article-stats' && request.method === 'GET') return cors(await handleMyArticleStats(request, env), env, request);
             if (path === '/community/comments' && request.method === 'GET') return cors(await handleCommunityCommentsList(request, env, url), env, request);
             if (path === '/community/comments' && request.method === 'POST') return cors(await handleCommunityCommentAdd(request, env), env, request);
             if (path === '/community/install' && request.method === 'POST') return cors(await handleCommunityInstall(request, env), env, request);
@@ -1152,7 +1154,7 @@ async function syncArticleIndex(env, uid, { files, index, deleteMissing, siteUrl
 
 // 退会: この uid の社会データ (公開した記事・記事への通報/スター/コメント/集計・本人が付けたスター/コメント/通報) を消す。
 // stats の集計は「本人が他人の対象に付けた分」だけ減算する (自分の記事の行は丸ごと消える)。
-async function deleteCommunityData(env, uid) {
+async function deleteCommunityData(env, uid, siteId = null) {
     if (!hasD1(env)) return;
     const q = (sql) => env.DB.prepare(sql).bind(uid);
     const own = `(SELECT id FROM sites WHERE uid = ?1)`;
@@ -1171,6 +1173,11 @@ async function deleteCommunityData(env, uid) {
         q(`DELETE FROM reports WHERE target_type = 'profile' AND target_id = ?1`),   // この利用者の頁への通報 (イシュー#808)
         q(`DELETE FROM profiles WHERE uid = ?1`),
     ];
+    // 記事の閲覧数 (イシュー#914)。鍵は site_id。取り消し・削除では消さず (再公開で数が続く)、退会でだけ消す
+    if (siteId) {
+        stmts.push(env.DB.prepare(`DELETE FROM article_views WHERE site_id = ?1`).bind(siteId));
+        stmts.push(env.DB.prepare(`DELETE FROM article_views_daily WHERE site_id = ?1`).bind(siteId));
+    }
     await d1Batch(env, stmts);
 }
 
@@ -1214,7 +1221,7 @@ async function handleAccountDelete(request, env) {
     try {
         await deletePrefix(env, `data/${sess.uid}/`);
         if (sess.siteId) await deletePrefix(env, `sites/${sess.siteId}/`);
-        await deleteCommunityData(env, sess.uid);   // 索引・通報・スター・コメント (ADR-099・旧穴④)
+        await deleteCommunityData(env, sess.uid, sess.siteId);   // 索引・通報・スター・コメント (ADR-099・旧穴④)・閲覧数 (#914)
     } catch (e) {
         if (uidRec) await env.KV.put(`uid:${sess.uid}`, JSON.stringify(uidRec));
         throw e;
@@ -1702,6 +1709,29 @@ async function handleCommunityMyStars(request, env) {
     requireD1(env);
     const rs = await env.DB.prepare(`SELECT target_type, target_id FROM stars WHERE uid = ?1`).bind(sess.uid).all();
     return json({ stars: rs.results || [] });
+}
+
+// 自分の記事の閲覧数 (イシュー#914・書いた人だけに見せる)。自分の site_id の行だけ。uid・site_id は返さない。
+// today＝今日 (JST)・last7＝今日を含む7日。読むだけなので enforceWriteLimit は通さない。
+async function handleMyArticleStats(request, env) {
+    const sess = await requireAuth(request, env);
+    requireD1(env);
+    if (!sess.siteId) return json({ articles: [] });
+    const now = Date.now();
+    const today = jstDay(now);
+    const from = jstDay(now - 6 * 86400000);
+    const [tot, week, day] = await Promise.all([
+        env.DB.prepare(`SELECT public_id, views, first_at, last_at FROM article_views WHERE site_id = ?1`).bind(sess.siteId).all(),
+        env.DB.prepare(`SELECT public_id, SUM(views) AS v FROM article_views_daily WHERE site_id = ?1 AND day >= ?2 GROUP BY public_id`).bind(sess.siteId, from).all(),
+        env.DB.prepare(`SELECT public_id, views FROM article_views_daily WHERE site_id = ?1 AND day = ?2`).bind(sess.siteId, today).all(),
+    ]);
+    const wk = new Map((week.results || []).map(r => [r.public_id, Number(r.v) || 0]));
+    const td = new Map((day.results || []).map(r => [r.public_id, Number(r.views) || 0]));
+    const articles = (tot.results || []).map(r => ({
+        publicId: r.public_id, views: Number(r.views) || 0, today: td.get(r.public_id) || 0, last7: wk.get(r.public_id) || 0,
+        firstAt: r.first_at, lastAt: r.last_at,
+    }));
+    return json({ articles });
 }
 
 // コメント閲覧 (公開)。uid は晒さず author_name のみ返す。
