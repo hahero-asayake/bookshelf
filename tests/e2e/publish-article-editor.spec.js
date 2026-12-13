@@ -781,6 +781,10 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
             if (url.includes('/usage')) {
                 return route.fulfill({ json: { plan: 'free', usedBytes: 0, quotaBytes: 100 * 1048576 } });
             }
+            // 閲覧数の口 (イシュー#914・公開の記事一覧を開くと読む)。本物の hub には在る＝空の数を返す
+            if (url.includes('/community/me/article-stats')) {
+                return route.fulfill({ json: { articles: [] } });
+            }
             return route.fulfill({ status: 404, json: {} });
         });
 

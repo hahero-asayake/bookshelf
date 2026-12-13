@@ -71,6 +71,8 @@ test('クリティカルパス: 初回→取込→公開→課金→退会 が�
         if (url.includes('/account') && method === 'DELETE') {
             return route.fulfill({ json: { ok: true, deleted: true } });
         }
+        // 閲覧数の口 (イシュー#914・公開の記事一覧を開くと読む)。本物の hub には在る＝空の数を返す
+        if (url.includes('/community/me/article-stats')) return route.fulfill({ json: { articles: [] } });
         return route.fulfill({ status: 404, json: {} });
     });
 

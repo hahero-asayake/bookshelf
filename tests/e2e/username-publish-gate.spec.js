@@ -84,6 +84,8 @@ async function bootAppForPublish(page, { username = null } = {}) {
         if (url.includes('/usage')) {
             return route.fulfill({ json: { plan: 'free', usedBytes: 0, quotaBytes: 100 * 1048576, username, bookshelfBase: username ? `https://bookshelf.asayake.org/${username}/` : null } });
         }
+        // 閲覧数の口 (イシュー#914・公開の記事一覧を開くと読む)。本物の hub には在る＝空の数を返す
+        if (url.includes('/community/me/article-stats')) return route.fulfill({ json: { articles: [] } });
         // /username は各テストが必要に応じて上書きする (未指定なら 404)
         return route.fulfill({ status: 404, json: {} });
     });
