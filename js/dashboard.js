@@ -1371,13 +1371,27 @@ class BookshelfDashboard {
         });
     }
 
-    _renderBookshelfHighlights(host, app) {
+    _renderBookshelfHighlights(host, app, config) {
         // 並び順は左ペインツリーと同じ (ALL 先頭 → ルート配列順 → 子孫を深さ優先)。
         // 旧実装はフラット配列順だったため、親子のある本棚でツリーと順序が食い違っていた。
         const ordered = (typeof app._bookshelvesInTreeOrder === 'function')
             ? app._bookshelvesInTreeOrder()
             : (app.userData?.bookshelves || []).slice();
-        const hasAll = ordered.some(b => b.isSpecial);
+        // イシュー#911: 設定で選んだ本棚だけを木の順で出す (無い・空は全部＝今までの動き)。
+        // 選んだ本棚が1つも残っていない時は、黙って全部に戻さず案内と「設定」を出す
+        const selected = Array.isArray(config && config.shelves) ? config.shelves : [];
+        const picked = window.WidgetSettings ? window.WidgetSettings.pickShelves(selected, ordered) : { list: ordered, missing: false };
+        if (picked.missing) {
+            host.innerHTML = `<div class="widget-hl-missing"><p class="widget-empty-text">選んだ本棚が見つかりません。消したか、別の端末で変えた可能性があります。</p>
+                <button type="button" class="btn btn-small btn-secondary widget-hl-settings">出す本棚を選ぶ</button></div>`;
+            host.querySelector('.widget-hl-settings').addEventListener('click', (e) => {
+                e.stopPropagation();
+                this._openWidgetSettings(host.closest('.dashboard-widget')?.dataset.widgetId);
+            });
+            return;
+        }
+        const filtered = selected.length > 0;
+        const hasAll = filtered || ordered.some(b => b.isSpecial);
         const showImages = !!app.showImagesInOverview;
         const textOnlyClass = showImages ? '' : 'text-only';
         // イシュー#575: 表紙の本引き用 asin→本 の Map を描画1回につき1回だけ作る (キャッシュしない=
@@ -1394,7 +1408,7 @@ class BookshelfDashboard {
             host.innerHTML = '<p style="color:var(--muted);">本棚がありません。本棚管理から作成してください。</p>';
             return;
         }
-        for (const bs of ordered) cards.push(app._renderBookshelfCard(bs, textOnlyClass, bookByAsin));
+        for (const bs of picked.list) cards.push(app._renderBookshelfCard(bs, textOnlyClass, bookByAsin));
         host.innerHTML = `<div class="widget-bookshelves-grid" id="widget-bookshelves-grid-host"></div>`;
         const gridHost = host.querySelector('#widget-bookshelves-grid-host');
         gridHost.innerHTML = cards.join('');

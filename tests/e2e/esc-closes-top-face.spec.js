@@ -13,6 +13,8 @@ export function activate(api) {
     const d = document.createElement('p'); d.className = 'probe-ov'; d.textContent = 'probe';
     api.openOverlay({ title: 'Probe', content: d });
   } });
+  // プラグインの設定の面 (Esc の順の場面で開く。#911 で widget-pack は設定のページの欄を持たなくなった)
+  api.registerSettings((host) => { host.textContent = 'probe settings'; });
 }
 `;
 const FILES = {
@@ -43,7 +45,7 @@ test('本の詳細を開いたまま開いたプラグインの設定は、Esc �
     await expect.poll(() => faces(page)).toEqual({ pluginSettings: false, settings: false, bookDetail: true });
 
     await openSettingsByClick(page, 'plugins-section');
-    await page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="widget-pack"] [data-settings-plugin]').click();
+    await page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="probe"] [data-settings-plugin]').click();
     await expect(page.locator('#plugin-settings-modal')).toHaveClass(/show/);
     await expect.poll(() => faces(page)).toEqual({ pluginSettings: true, settings: true, bookDetail: true });
 

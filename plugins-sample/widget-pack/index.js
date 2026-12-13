@@ -3,7 +3,7 @@
 // ホームに置けるウィジェットを足す。今は4つ:
 //   unshelved   本棚に入っていない本 (「すべての本」以外のどの本棚にも入っていない本)
 //   memo-books  メモを書いた本 (短文メモが空でない本・メモを書いた時刻の新しい順)
-//   year-goal   年間読書目標 (今年読み終えた本の数。目標はプラグインの設定で決める・既定は目標なし)
+//   year-goal   年間読書目標 (今年読み終えた本の数。目標は置いたウィジェットごとの設定 (「…」→「設定」) で決める・既定は目標なし)
 //   unread      まだ読んでいない本 (読み終えた本でない本)
 // 読み終えたか・読み終えた日は api.getReadState(book) だけで決める (ここに式を書かない)。
 // 読み終えた日の分からない本は今年の数に入れず、その数を注記で出す。
@@ -92,8 +92,9 @@ export function activate(api) {
         thisYear.sort((x, y) => y.t - x.t);
         return { year, all: books.length, readAll, undated, thisYear: thisYear.map(x => x.b), unread: unread.sort(byAcquiredDesc) };
     };
-    const getGoal = () => {
-        const n = Number((api.getConfig() || {}).goal);
+    // 目標は置いたウィジェットごとの config.goal (イシュー#911・ハヘロの決裁 Q2=案ア)。空・無い＝目標なし
+    const getGoal = (config) => {
+        const n = Number((config || {}).goal);
         return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
     };
     const KINDS = {
@@ -143,7 +144,7 @@ export function activate(api) {
     api.registerActiveFilter({ isActive: () => !!mode, reset: () => clearMode() });
 
     // ===== 描画 =====
-    const hosts = new Map(); // widget id -> 最後に描いた host (イベントで描き直す)
+    const hosts = new Map(); // 描いた host -> { id, config } (イベントで描き直す。同じウィジェットを2つ置いても別々に持つ)
     const bigNumber = (n, unit, sub) => `
         <div class="wp-big" title="${esc(Number(n).toLocaleString('ja-JP'))}${esc(unit)}">
             <strong class="wp-num">${esc(formatCount(n))}</strong><span class="wp-unit">${esc(unit)}</span>
@@ -165,7 +166,7 @@ export function activate(api) {
     };
 
     const renderUnshelved = (host) => {
-        hosts.set('unshelved', host);
+        hosts.set(host, { id: 'unshelved' });
         const { all, userShelves, list } = unshelvedBooks();
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
         if (!all) { host.innerHTML = emptyText('本を登録すると、本棚に入れていない本がここに出ます'); return; }
@@ -175,7 +176,7 @@ export function activate(api) {
         wire(host);
     };
     const renderMemo = (host) => {
-        hosts.set('memo-books', host);
+        hosts.set(host, { id: 'memo-books' });
         const { all, list } = memoBooks();
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
         if (!all || !list.length) { host.innerHTML = emptyText('本の詳細で短文メモを書くと、ここに出ます'); return; }
@@ -183,11 +184,11 @@ export function activate(api) {
         host.innerHTML = `<div class="wp-body">${bigNumber(list.length, '冊', memoBooks().dated ? '' : '並び：手に入れた順')}${listHtml(list, limit)}${moreBtn('memo')}</div>`;
         wire(host);
     };
-    const renderYearGoal = (host) => {
-        hosts.set('year-goal', host);
+    const renderYearGoal = (host, app, config) => {
+        hosts.set(host, { id: 'year-goal', config });
         const { year, thisYear, undated } = readSummary();
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
-        const goal = getGoal();
+        const goal = getGoal(config);
         const n = thisYear.length;
         const head = `<div class="wp-cap">${esc(year)}年に読み終えた本</div>`;
         const num = goal
@@ -195,14 +196,15 @@ export function activate(api) {
                 <strong class="wp-num">${esc(formatCount(n))}</strong><span class="wp-unit">/ ${esc(formatCount(goal))}冊</span></div>
                <div class="wp-track" role="progressbar" aria-valuemin="0" aria-valuemax="${esc(goal)}" aria-valuenow="${esc(n)}"><div class="wp-fill" style="width:${Math.min(100, (n / goal) * 100).toFixed(1)}%"></div></div>
                <div class="wp-sub">${n >= goal ? '目標に届きました' : `残り ${esc(formatCount(goal - n))}冊`}</div>`
-            : bigNumber(n, '冊', '目標は設定で決められます');
+            : bigNumber(n, '冊', '') + (api.openWidgetSettings ? `<button type="button" class="btn btn-small btn-secondary wp-set-goal-btn">目標を決める</button>` : '');
         const note = undated > 0 ? noteText(`日付の分からない読了 ${formatCount(undated)}冊は数えていません（★を付けた日から数えます）`) : '';
         const list = n ? `${listHtml(thisYear, limit)}${moreBtn('read-this-year')}` : '';
         host.innerHTML = `<div class="wp-body">${head}${num}${note}${list}</div>`;
+        host.querySelector('.wp-set-goal-btn')?.addEventListener('click', (e) => { e.stopPropagation(); api.openWidgetSettings(host); });
         wire(host);
     };
     const renderUnread = (host) => {
-        hosts.set('unread', host);
+        hosts.set(host, { id: 'unread' });
         const { all, readAll, unread } = readSummary();
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
         if (!all) { host.innerHTML = emptyText('本を登録すると、まだ読んでいない本がここに出ます'); return; }
@@ -214,39 +216,24 @@ export function activate(api) {
     const RENDER = { unshelved: renderUnshelved, 'memo-books': renderMemo, 'year-goal': renderYearGoal, unread: renderUnread };
 
     api.registerWidget({ id: 'unshelved', label: '本棚に入っていない本', icon: 'inbox', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderUnshelved });
-    api.registerWidget({ id: 'year-goal', label: '年間読書目標', icon: 'target', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderYearGoal });
+    api.registerWidget({
+        id: 'year-goal', label: '年間読書目標', icon: 'target', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderYearGoal,
+        // 「…」→「設定」で出す欄 (面・検め・保存は本体が持つ)。空＝目標なし
+        settings: { fields: [{ key: 'goal', type: 'number', label: '目標の冊数', min: 1, max: 100000, allowEmpty: true, unit: '冊', help: '空にすると目標なしになります。' }] },
+    });
     api.registerWidget({ id: 'unread', label: 'まだ読んでいない本', icon: 'book', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderUnread });
     api.registerWidget({ id: 'memo-books', label: 'メモを書いた本', icon: 'notebook-pen', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderMemo });
 
-    // 年間読書目標の目標 (空なら目標なし)。プラグインの設定に入力1つ。
-    api.registerSettings((host) => {
-        const goal = getGoal();
-        host.innerHTML = `
-            <label class="wp-set-label">年間読書目標（冊・空なら目標なし）
-                <input type="number" min="1" max="100000" class="wp-set-goal" value="${goal ? esc(goal) : ''}">
-            </label>
-            <button type="button" class="btn btn-small btn-primary wp-set-save">保存</button>
-            <span class="wp-set-status" role="status"></span>`;
-        const input = host.querySelector('.wp-set-goal');
-        const status = host.querySelector('.wp-set-status');
-        host.querySelector('.wp-set-save').addEventListener('click', async () => {
-            const raw = String(input.value || '').trim();
-            const v = Number(raw);
-            if (raw && (!Number.isFinite(v) || v <= 0)) { status.textContent = '1以上の数を入れてください'; return; }
-            await api.setConfig({ ...(api.getConfig() || {}), goal: raw ? Math.floor(v) : null });
-            status.textContent = '保存しました';
-            redraw();
-        });
-    });
+    // 年間読書目標の目標はプラグインの設定のページには出さない (イシュー#911・Q3=案3＝ウィジェットの「設定」だけ)
 
     // 本・本棚・メモが変わったら、画面に残っているカードだけ描き直す (間引き 300ms)
     let timer = null;
     function redraw() {
         clearTimeout(timer);
         timer = setTimeout(() => {
-            for (const [id, host] of hosts) {
-                if (!host.isConnected) { hosts.delete(id); continue; }
-                RENDER[id](host);
+            for (const [host, h] of hosts) {
+                if (!host.isConnected) { hosts.delete(host); continue; }
+                RENDER[h.id](host, null, h.config);
             }
         }, 300);
     }
@@ -268,8 +255,7 @@ export function activate(api) {
         .wp-note { font-size: 0.72rem; line-height: 1.4; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
         .wp-track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
         .wp-fill { height: 100%; background: var(--accent); }
-        .wp-set-label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; margin-bottom: 0.5rem; }
-        .wp-set-status { margin-left: 0.5rem; font-size: 0.8rem; color: var(--muted); }
+        .wp-set-goal-btn { align-self: flex-start; }
         .wp-empty { margin: 0; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
     `);
 

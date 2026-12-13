@@ -4,7 +4,6 @@
 // 描くまでの時間 (5,000冊) は WIDGET_PACK_853_OUT が在ればそこへ書く (記録はリポジトリの外)。
 import { test, expect } from './helpers/test-base.js';
 import { writeFileSync } from 'node:fs';
-import { openPluginSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
 
 test.use({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
@@ -51,7 +50,8 @@ async function overflowIn(page, label) {
 test('本0冊: 年間読書目標は0冊・注記なし、まだ読んでいない本は案内の文', async ({ page }) => {
     await boot(page, { books: [], widgets: W2 });
     await expect(card(page, GOAL).locator('.wp-num')).toHaveText('0');
-    await expect(card(page, GOAL).locator('.wp-sub')).toHaveText('目標は設定で決められます');
+    // イシュー#911: 目標が無い時は「目標を決める」(置いたウィジェットの設定を開く)
+    await expect(card(page, GOAL).getByRole('button', { name: '目標を決める' })).toBeVisible();
     await expect(card(page, GOAL).locator('.wp-note')).toHaveCount(0);
     await expect(card(page, UNREAD).locator('.wp-empty')).toHaveText('本を登録すると、まだ読んでいない本がここに出ます');
 });
@@ -118,16 +118,17 @@ test('年の変わり目 (Asia/Tokyo): 12/31 23:50 に付けた★は前の年�
     await expect(card(page, GOAL).locator('.wp-book')).toHaveText(['見本の本 2']);
 });
 
-test('目標を超えた後: 設定で目標2を入れると「3 / 2冊」・棒は満ちたまま・「目標に届きました」', async ({ page }) => {
+test('目標を超えた後: 「目標を決める」で目標2を入れると「3 / 2冊」・棒は満ちたまま・「目標に届きました」', async ({ page }) => {
     const books = mkBooks(4);
     const notes = Object.fromEntries(books.slice(0, 3).map((b, i) => [b.asin, { rating: 4, ratedAt: `2026-0${i + 1}-10T00:00:00.000Z` }]));
     await boot(page, { books, notes, widgets: W2 });
-    await openPluginSettingsByClick(page, 'widget-pack');
-    await page.locator('#plugin-settings-modal .wp-set-goal').fill('2');
-    await page.locator('#plugin-settings-modal .wp-set-save').click();
-    await expect(page.locator('#plugin-settings-modal .wp-set-status')).toHaveText('保存しました');
+    // イシュー#911: 目標はカードの「目標を決める」(＝「…」→「設定」と同じ面) で入れる。プラグインの設定のページには出ない
+    await card(page, GOAL).getByRole('button', { name: '目標を決める' }).click();
+    const dlg = page.getByRole('dialog', { name: '年間読書目標の設定' });
+    await dlg.getByLabel('目標の冊数').fill('2');
+    await dlg.getByLabel('目標の冊数').press('Tab');
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
+    await expect(dlg).toBeHidden();
     await expect(card(page, GOAL).locator('.wp-unit')).toHaveText('/ 2冊');
     await expect(card(page, GOAL).locator('.wp-num')).toHaveText('3');
     await expect(card(page, GOAL).locator('.wp-sub')).toHaveText('目標に届きました');

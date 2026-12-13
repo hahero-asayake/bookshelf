@@ -2,7 +2,6 @@
 // 「起動→種→同じ起動で読込」の経路から通して、1個につき主な動きを1つずつ見る (イシュー#809 step1)。
 // 保存先はハブの私的データ API の模擬 (helpers/plugin-store.js)。関数の直呼びで activate しない。
 import { test, expect } from './helpers/test-base.js';
-import { openPluginSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForBookMemoEditor, getBookMemoValue } from './helpers/book-memo.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
@@ -190,19 +189,18 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await expect(page.locator('#book-memo-tpl-btn')).toBeVisible();
     });
 
-    test('widget-pack の年間読書目標（単体の reading-goal の後継・#853）: 設定で目標を入れて保存すると進捗が出る', async ({ page }) => {
+    test('widget-pack の年間読書目標（単体の reading-goal の後継・#853）: 置いたウィジェットの「目標を決める」で目標を入れると進捗が出る (#911)', async ({ page }) => {
         await boot(page);
-        // 設定→プラグイン→widget-pack の設定 (settings.js の口・standard-ops 等と同じ)
-        await openPluginSettingsByClick(page, 'widget-pack');
-        const goal = page.locator('#plugin-settings-modal .wp-set-goal');
-        await goal.fill('12');
-        await page.locator('.wp-set-save').click();
-        await expect(page.locator('.wp-set-status')).not.toHaveText('');
-        await page.keyboard.press('Escape');
-        // ホームのウィジェットの追加から置ける＝追加の一覧に出て、置くと進捗 (n / 12 冊) が出る
+        // ホームのウィジェットの追加から置ける＝追加の一覧に出て、置くと「目標を決める」が出る
         await page.evaluate(() => { location.hash = '#'; });
         await page.evaluate(() => window.bookshelf.dashboard._openWidgetPicker());
         await page.locator('#widget-picker-overlay .widget-picker-item', { hasText: '年間読書目標' }).first().click();
+        // イシュー#911: 目標は置いたウィジェットごとの設定 (プラグインの設定のページには出さない)
+        await page.locator('.dashboard-widget').getByRole('button', { name: '目標を決める' }).first().click();
+        const dlg = page.getByRole('dialog', { name: '年間読書目標の設定' });
+        await dlg.getByLabel('目標の冊数').fill('12');
+        await dlg.getByLabel('目標の冊数').press('Tab');
+        await page.keyboard.press('Escape');
         await expect(page.locator('.dashboard-widget .wp-unit', { hasText: '/ 12冊' }).first()).toBeVisible();
     });
 });

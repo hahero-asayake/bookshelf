@@ -2281,7 +2281,7 @@ html.bs-likely-has-data #dashboard-welcome {
 }
 /* イシュー#911 (Q1=案A): 見出しも「…」をいつも出す (設定で文を変える)。前の編集モードの外で切り替えが切の時だけ隠す */
 .dashboard-grid:not(.is-edit-mode):not(.is-layout-ops) .dashboard-widget.is-heading .widget-header { display: none; }
-.dashboard-grid.is-layout-ops:not(.is-edit-mode) .dashboard-widget.is-heading { display: flex; align-items: center; gap: 0.4rem; }
+.dashboard-grid.is-layout-ops:not(.is-edit-mode) .dashboard-widget.is-heading { flex-direction: row; align-items: center; gap: 0.4rem; }
 .dashboard-grid.is-layout-ops:not(.is-edit-mode) .dashboard-widget.is-heading .widget-body { flex: 1 1 auto; min-width: 0; order: 1; }
 .dashboard-grid.is-layout-ops:not(.is-edit-mode) .dashboard-widget.is-heading .widget-header { order: 2; margin: 0; }
 .dashboard-grid.is-layout-ops:not(.is-edit-mode) .dashboard-widget.is-heading .widget-title { display: none; }
@@ -2304,6 +2304,9 @@ html.bs-likely-has-data #dashboard-welcome {
 }
 
 /* ウィジェット追加モーダル (Phase H) */
+/* イシュー#911: 本棚ハイライトで選んだ本棚が1つも残っていない時の案内 */
+.widget-hl-missing { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+.widget-empty-text { margin: 0; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
 /* イシュー#911: ウィジェットの設定の面 (Q1=案A)。PC はカードの左端にそろえた小さな面、狭い幅は下から出る面 */
 .widget-settings-overlay { position: fixed; inset: 0; }
 .widget-settings-backdrop { position: absolute; inset: 0; }
