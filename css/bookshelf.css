@@ -8149,7 +8149,7 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
     padding: 1rem 1.5rem 1.25rem;
     border: 1px solid var(--line);
     border-radius: 12px;
-    background: color-mix(in srgb, var(--panel) 85%, transparent);
+    background: color-mix(in srgb, var(--panel) 88%, transparent); /* 88%: 後ろが黒でも --muted の字が 4.5 以上 (85% は 4.33) */
     -webkit-backdrop-filter: blur(3px);
     backdrop-filter: blur(3px);
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
