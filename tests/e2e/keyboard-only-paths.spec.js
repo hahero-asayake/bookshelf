@@ -29,6 +29,8 @@ async function boot(page, { keepStorage = false } = {}) {
     const hub = { publishes: [] };
     await page.route(`${HUB}/**`, async (route) => {
         const url = route.request().url();
+        // 公開したファイルを読む口 (GET /publish/file) は、まだ何も公開していない＝無い
+        if (url.includes('/publish/file')) return route.fulfill({ status: 404, json: { error: 'not found' } });
         if (url.includes('/publish')) {
             hub.publishes.push(url);
             return route.fulfill({ json: { ok: true, siteUrl: `${HUB}/public/sid/` } });
