@@ -103,6 +103,9 @@ jobs:
       - name: 既知の赤の一覧の検査 (docs/gate/known-red.json・イシュー#589)
         if: ${{ !cancelled() && matrix.suite == 'e2e' && steps.npm_ci.outcome == 'success' }}
         run: npm run lint:known-red
+      - name: アプリの版の字と tag の検査 (index.html の data-app-release・イシュー#875)
+        if: ${{ !cancelled() && matrix.suite == 'e2e' && steps.npm_ci.outcome == 'success' }}
+        run: npm run lint:app-release
       - name: Unit tests (Vitest)
         if: ${{ !cancelled() && matrix.suite == 'e2e' && steps.npm_ci.outcome == 'success' }}
         run: npm test

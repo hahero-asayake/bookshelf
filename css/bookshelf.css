@@ -4114,7 +4114,8 @@ html.bs-likely-has-data #dashboard-welcome {
 
 /* About section (footer 内容を移動) */
 .about-credit,
-.about-links {
+.about-links,
+.about-version {
     margin: 0.4rem 0;
     color: #4a4a4a;
     font-size: 0.9rem;

@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026121413">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026121418">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -742,6 +742,7 @@
                     <summary class="settings-section-title"><span class="h-icon" data-icon="info" data-icon-size="16"></span>このアプリについて</summary>
                     <div class="settings-section-body">
                     <p class="about-credit"><span class="h-icon" data-icon="library" data-icon-size="14"></span><strong>AsayakeBookshelf</strong> — by <a href="https://github.com/hahero-asayake" target="_blank" rel="noopener">hahero</a></p>
+                    <p class="about-version">バージョン <span data-app-release>v1.0.0</span></p>
                     <p class="about-affiliate">
                         <span class="h-icon" data-icon="info" data-icon-size="14"></span><strong>アフィリエイト開示:</strong> AsayakeBookshelf（運営: hahero）は Amazon.co.jp アソシエイトとして適格販売により収入を得ています。無料プランで公開したページの商品リンクには運営のアフィリエイト ID が付きます。
                     </p>
@@ -771,7 +772,7 @@
                             <input type="checkbox" id="setting-err-report-off">
                             <span>エラー情報を送らない</span>
                         </label>
-                        <p class="memo-config-hint">予期しないエラーが起きたとき、アプリの版・画面の種類・エラーの1行目だけを運営へ送ります。蔵書やメモの内容は送りません。</p>
+                        <p class="memo-config-hint">予期しないエラーが起きたとき、アプリの更新の番号・画面の種類・エラーの1行目だけを運営へ送ります。蔵書やメモの内容は送りません。</p>
                     </div>
                     </div>
                 </details>

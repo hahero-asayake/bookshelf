@@ -29,6 +29,7 @@
     "lint:internal-refs": "node scripts/check-test-internal-refs.mjs",
     "lint:e2e-gate": "node scripts/check-e2e-gate.mjs --strict-coverage",
     "lint:known-red": "node scripts/check-known-red.mjs",
+    "lint:app-release": "node scripts/check-app-release.mjs",
     "gate:report": "node scripts/gate-report.mjs"
   },
   "devDependencies": {

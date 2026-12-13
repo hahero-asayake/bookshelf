@@ -63,6 +63,12 @@
       "table": { "preferred": "インストール", "avoid": "導入" },
       "preferred": ["インストール"],
       "avoid": [{ "pattern": "導入" }]
+    },
+    {
+      "id": "app-release",
+      "table": { "preferred": "バージョン", "avoid": "アプリの版" },
+      "preferred": ["バージョン"],
+      "avoid": [{ "pattern": "アプリの版" }]
     }
   ],
   "jargon": [
