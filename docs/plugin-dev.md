@@ -326,6 +326,21 @@ api.registerWidget({ id: 'unrated-count', label: '未評価の本', icon: 'star'
 } });
 ```
 
+ウィジェットに設定を持たせる時は `settings: { fields: [...] }` を渡します。宣言したウィジェットだけ、カードの「…」に「設定」が出て、アプリが設定の面を描きます（保存ボタンは無く、欄の値を確定した時点で保存）。値は置いたウィジェットごとに別々で、`render` の第3引数 `config` に `key` の名前で届きます。同じウィジェットを2つ置けば、それぞれ別の値を持てます。項目の `type` は3つだけです。
+
+- `'number'`：`min`・`max`・`allowEmpty`（空を許すと値は `null`）・`unit`。整数だけ受け付けます。
+- `'text'`：`maxLength`。
+- `'shelves'`：本棚を選ぶ。値は本棚のキーの配列（「すべての本」は `'all'`）。今ある本棚に絞って保存します。
+
+知らない `type`・`key` や `label` の無い項目は、警告を出して落とします。カードの中のボタンから設定の面を開く時は `api.openWidgetSettings(host)` を呼びます（自分のウィジェットだけ開けます）。
+
+```js
+api.registerWidget({ id: 'unread-goal', label: '積読を減らす', icon: 'target',
+    settings: { fields: [{ key: 'limit', type: 'number', label: '目標の冊数', min: 1, max: 1000, allowEmpty: true, unit: '冊' }] },
+    render(host, app, config) { host.textContent = config?.limit == null ? '目標なし' : `目標 ${config.limit} 冊`; } });
+// カードの中のボタンから開く時: button.addEventListener('click', () => api.openWidgetSettings(host));
+```
+
 ## 6. manifest.json リファレンス
 
 | 項目 | 型 | 必須 | 説明 |
@@ -534,7 +549,7 @@ api.registerCommand({
 | [`highlights-builtin`](../plugins-sample/highlights-builtin/index.js) | `registerDetailSection` で、データの無い本では節を出さない書き方 |
 | [`series-grouping`](../plugins-sample/series-grouping/index.js) | `registerBookFilter` と `registerActiveFilter`（絞り込み） |
 | [`memo-templates`](../plugins-sample/memo-templates/index.js) | `registerBookMemoTemplate` と `registerSettings`（テンプレートと管理の画面） |
-| [`widget-pack`](../plugins-sample/widget-pack/index.js) | `registerWidget`（ホームのウィジェット・大きさごとに出す件数を変える）と、`registerBookFilter`・`registerActiveFilter` で「すべて見る」を開く書き方。年間読書目標・まだ読んでいない本は `getReadState` で読了を決め（式を書かない）、目標は `registerSettings` の入力1つ |
+| [`widget-pack`](../plugins-sample/widget-pack/index.js) | `registerWidget`（ホームのウィジェット・大きさごとに出す件数を変える）と、`registerBookFilter`・`registerActiveFilter` で「すべて見る」を開く書き方。年間読書目標・まだ読んでいない本は `getReadState` で読了を決め（式を書かない）、目標の冊数は `registerWidget` の `settings`（置いたウィジェットごと・「…」の「設定」で変える） |
 
 標準プラグインの更新は、アプリが配布中の物と保存先の物の中身を比べて「更新あり」を出します（自分で作ったプラグインには、この知らせはありません）。
 
