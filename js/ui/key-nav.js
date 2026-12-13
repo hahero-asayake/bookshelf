@@ -2,7 +2,7 @@
 // 決まりの正本は docs/ui-standards.md の「フォーカスの行き先」「一覧のキー」。
 //   KeyNav.pressable(el, opts) … クリックで動く div/span を、Tab で止まり Enter/Space で押せる要素にする
 //   KeyNav.rove(container, opts) … 一覧の中を矢印で動く (Tab では一覧に1回だけ止まる＝今の1個だけ tabindex=0)
-// キーの割り当ては W3C APG の型 (Button・Grid/Listbox の roving tabindex) に合わせる。新しいショートカットは足さない。
+// キーの割り当ては W3C APG の型 (Button・Grid/Listbox の roving tabindex) に合わせる。キーを足す・変える時は先に js/ui/shortcuts.js の表に行を足す。
 (function () {
     'use strict';
 

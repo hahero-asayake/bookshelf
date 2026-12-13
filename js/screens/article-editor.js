@@ -2068,6 +2068,7 @@ class _ArticleEditorMethods {
                 // 左の記事をクリックした後 (フォーカスが iframe 内) でも Esc=完了 が効くよう親へ中継する (スマホ全画面と同じ規則)
                 if (!doc.body.dataset.artFsEscBound) {
                     doc.body.dataset.artFsEscBound = '1';
+                    window.Shortcuts.attach(doc); // どの画面でも効くキー (⌘K 等) も iframe の中で効かせる (js/ui/shortcuts.js)
                     doc.addEventListener('keydown', (e) => {
                         if (window.Surface.isEsc(e) && this._artMode === 'form') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
                     });
@@ -2193,6 +2194,7 @@ class _ArticleEditorMethods {
             }
             if (!doc.body.dataset.artCvBound) {
                 doc.body.dataset.artCvBound = '1';
+                window.Shortcuts.attach(doc); // どの画面でも効くキー (⌘K 等) も iframe の中で効かせる (js/ui/shortcuts.js)
                 // iframe 内にフォーカスがある時の Esc は親文書へ届かない。シート/メニューを閉じる処理へ中継する
                 window.Surface.onEsc(doc, (e) => {
                     // 開いている面がある時だけ中継する (何も開いていない時に中継すると記事エディタごと閉じてしまう)

@@ -1242,14 +1242,11 @@ class VirtualBookshelf {
         const trigger = document.getElementById('palette-trigger');
         if (trigger) trigger.addEventListener('click', () => this._openPaletteFromUi());
 
-        // ⌘K / Ctrl+K でトグル
-        document.addEventListener('keydown', (e) => {
-            if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
-                e.preventDefault();
-                const pal = document.getElementById('command-palette');
-                if (pal && !pal.hidden) this._closePalette();
-                else this._openPaletteFromUi();
-            }
+        // ⌘K / Ctrl+K でトグル (キーは js/ui/shortcuts.js の表)
+        window.Shortcuts.on('palette.toggle', () => {
+            const pal = document.getElementById('command-palette');
+            if (pal && !pal.hidden) this._closePalette();
+            else this._openPaletteFromUi();
         });
 
         const backdrop = document.getElementById('cmdk-backdrop');
@@ -4710,15 +4707,12 @@ class VirtualBookshelf {
             detailRestore.addEventListener('click', () => this._togglePane('right'));
         }
 
-        // キーバインド: ⌘[ / ⌘] / ⌘\ (mac は metaKey, win/linux は ctrlKey)
+        // キーバインド: ⌘[ / ⌘] / ⌘\ (mac は metaKey, win/linux は ctrlKey・キーは js/ui/shortcuts.js の表)
         if (!this._paneKeysBound) {
             this._paneKeysBound = true;
-            document.addEventListener('keydown', (e) => {
-                if (!(e.metaKey || e.ctrlKey)) return;
-                if (e.key === '[') { e.preventDefault(); this._togglePane('left'); }
-                else if (e.key === ']') { e.preventDefault(); this._togglePane('right'); }
-                else if (e.key === '\\') { e.preventDefault(); this._togglePane('both'); }
-            });
+            window.Shortcuts.on('pane.left', () => this._togglePane('left'));
+            window.Shortcuts.on('pane.right', () => this._togglePane('right'));
+            window.Shortcuts.on('pane.both', () => this._togglePane('both'));
         }
 
         // ホームナビボタン
@@ -6821,6 +6815,7 @@ class VirtualBookshelf {
             autosave: { enabled: false },
             status: showStatus ? ['lines', 'words'] : false,
             toolbar: this._mdeToolbarConfig({ compact }),
+            shortcuts: window.Shortcuts.easymdeShortcuts(), // キーは js/ui/shortcuts.js の表 (Mod+K はリンクでなく検索)
         });
         this._mdeApplyToolbarLabels(editor);
         if (autoFocusIfWide && window.viewport.isWide()) editor.codemirror.focus(); // 境目はjs/ui/viewport.js(900px)に一本化(イシュー#505)
