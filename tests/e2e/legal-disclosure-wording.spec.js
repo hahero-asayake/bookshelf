@@ -51,3 +51,20 @@ for (const [file, title] of [
         await expect(page.locator('h2:text("改定履歴")')).toHaveCount(1);
     });
 }
+
+// イシュー#915: エラー情報で送る中身の語は、設定の説明 (index.html #err-report-row) と
+// プライバシーポリシー (legal/privacy.html「エラー情報」の行) で同じにする。?v= の番号は
+// 「アプリの更新の番号」と書き、「アプリの版」(=バージョン v1.0.0 の方・docs/ui-terms.json app-release) とは書かない。
+const ERR_REPORT_WORDS = ['アプリの更新の番号', '画面の種類', 'エラーの1行目'];
+test('エラー情報で送る中身の語が、設定の説明とプライバシーポリシーで同じ (イシュー#915)', async ({ page }) => {
+    await bootApp(page);
+    await openSettingsByClick(page, 'about-section');
+    const hint = page.locator('#err-report-row .memo-config-hint');
+    for (const w of ERR_REPORT_WORDS) await expect(hint).toContainText(w);
+    await expect(hint).not.toContainText('アプリの版');
+    await page.goto('legal/privacy.html');
+    const cell = page.locator('tr', { has: page.locator('th', { hasText: /^エラー情報$/ }) }).locator('td');
+    await expect(cell).toHaveCount(1);
+    for (const w of ERR_REPORT_WORDS) await expect(cell).toContainText(w);
+    await expect(cell).not.toContainText('アプリの版');
+});
