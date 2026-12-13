@@ -27,7 +27,7 @@ function articles() {
     ];
 }
 
-async function boot(page, { stats }) {
+async function boot(page, { stats, hub = true }) {
     const calls = [];
     await page.route(`${HUB}/**`, async (route) => {
         const u = new URL(route.request().url());
@@ -40,8 +40,8 @@ async function boot(page, { stats }) {
     await page.addInitScript(([u, l, hub]) => {
         localStorage.setItem('virtualBookshelf_userData', u);
         localStorage.setItem('virtualBookshelf_library', l);
-        localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', hub: { key: 'hk_test914', apiBase: hub } }));
-    }, [UD, LIB, HUB]);
+        localStorage.setItem('bookshelf_sync', JSON.stringify(hub ? { method: 'local', hub: { key: 'hk_test914', apiBase: hub } } : { method: 'local' }));
+    }, [UD, LIB, hub ? HUB : null]);
     await page.goto('index.html');
     await expect.poll(() => page.evaluate(() => !!(window.bookshelf && window.bookshelf.userData))).toBe(true);
     await page.evaluate(([arts, path]) => {
@@ -78,5 +78,18 @@ test.describe('公開の記事一覧の閲覧数 (イシュー#914)', () => {
         await expect(views(page, 'v1')).toBeHidden();
         await expect(views(page, 'v2')).toBeHidden();
         await expect(page.locator('#art-list .pp-error')).toHaveCount(0);
+    });
+
+    test('③ ハブにログインしていない (鍵が無い) → 口を読みに行かない・コンソールに 404 も出ない', async ({ page }) => {
+        const errors = [];
+        page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+        const requested = [];
+        page.on('request', (r) => { if (r.url().includes('/community/me/article-stats')) requested.push(r.url()); });
+        const calls = await boot(page, { stats: { articles: [{ publicId: 'Pub914aaaa', views: 5, today: 0, last7: 0 }] }, hub: false });
+        await expect(views(page, 'v1')).toBeHidden();
+        await page.evaluate(() => new Promise((r) => setTimeout(r, 500)));
+        expect(calls.length).toBe(0);
+        expect(requested).toEqual([]);
+        expect(errors.filter((e) => /404|Failed to load resource/.test(e))).toEqual([]);
     });
 });
