@@ -149,6 +149,10 @@ const BASE = {
         root: '#exclusions-modal',
         open: async (page) => { await page.evaluate(() => window.bookshelf.showExclusionsModal()); },
     },
+    'shortcut-help': {
+        root: '#shortcut-help-modal',
+        open: async (page) => { await page.evaluate(() => window.bookshelf.showShortcutHelp()); },
+    },
     'shelves-manage': {
         root: '#bookshelf-modal',
         open: async (page) => { await page.evaluate(() => window.bookshelf.showBookshelfManager()); },

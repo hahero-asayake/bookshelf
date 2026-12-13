@@ -1249,6 +1249,15 @@ class VirtualBookshelf {
             else this._openPaletteFromUi();
         });
 
+        // ? / ⌘/ でキーの一覧を開く・閉じる (キーは js/ui/shortcuts.js の表)
+        const toggleHelp = () => { if (this._overlays().has('shortcut-help-modal')) this.closeShortcutHelp(); else this.showShortcutHelp(); };
+        window.Shortcuts.on('help.open', toggleHelp);
+        window.Shortcuts.on('help.openMod', toggleHelp);
+        const helpClose = document.getElementById('shortcut-help-close');
+        if (helpClose) helpClose.addEventListener('click', () => this.closeShortcutHelp());
+        const helpModal = document.getElementById('shortcut-help-modal');
+        if (helpModal) helpModal.addEventListener('click', (e) => { if (window.Surface.isBackdrop(e, helpModal)) this.closeShortcutHelp(); });
+
         const backdrop = document.getElementById('cmdk-backdrop');
         if (backdrop) backdrop.addEventListener('click', () => this._closePalette());
 
@@ -1425,6 +1434,7 @@ class VirtualBookshelf {
             { id: 'shelf-new', icon: 'plus',              title: '本棚を新規作成',                 keywords: '本棚 新規 作成 add new create', run: () => this.showBookshelfForm() },
             { id: 'import-kindle', icon: 'download',          title: 'Kindleの本を取り込む',           keywords: 'import kindle 取込 取り込み インポート', run: () => this.showImportModal() },
             { id: 'book-add', icon: 'plus',              title: '本を手動追加',                   keywords: '手動 追加 add book マニュアル', run: () => this.showAddBookModal() },
+            { id: 'shortcut-help', icon: 'keyboard',       title: 'キーボードショートカット',       keywords: 'ショートカット キー ヘルプ ? shortcut key help keyboard', run: () => this._afterPaletteHistory(() => this.showShortcutHelp()) },
             { id: 'exclusions', icon: 'ban',               title: '除外一覧を開く',                 keywords: '除外 exclusion じょがい', run: () => this.showExclusionsModal() },
             { id: 'settings', icon: 'settings',          title: '設定を開く',                     keywords: 'settings 設定 config せってい', run: () => this._openSettingsModal() },
             { id: 'publish-list', icon: 'globe', title: '公開の記事一覧を開く',           keywords: 'publish 公開 記事 一覧 article こうかい', run: () => this._afterPaletteHistory(() => this._openPublishFromNav()) },
@@ -7172,6 +7182,7 @@ class VirtualBookshelf {
             'command-palette': () => this._openPalette(),
             'bookshelf-modal': () => this.showBookshelfManager(),
             'exclusions-modal': () => this.showExclusionsModal(),
+            'shortcut-help-modal': () => this.showShortcutHelp(),
             'import-modal': () => this.showImportModal(),
             'add-book-modal': () => this.showAddBookModal(),
             'report-modal': () => this.openReportModal(st.url),
@@ -7254,7 +7265,7 @@ class VirtualBookshelf {
         S.define('art-fs', Object.assign({}, artFace, { overlay: false }));
         // 段だけ Surface 経由にする面 (overlays へは各画面が今どおり hist:false で載せる・または overlays を使わない面)。
         // 載せ替え前の _modalHistPush/_modalHistPop と同じ判定・同じ呼び順 (イシュー#509 U3 step3)
-        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'bookshelf-form-modal', 'bookshelf-modal', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'publish-pages-modal', 'settings-cat'].forEach((id) => S.define(id, { overlay: false }));
+        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'bookshelf-form-modal', 'bookshelf-modal', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'publish-pages-modal', 'settings-cat', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
         // イシュー#513 S6: report-modal だけ reloadReopen:true(リロードでも開き直してよい・
         // nav-state.js boot() の o.canReloadReopen が見る)。sessionStorage の pendingReport から
         // 明示的に開き直す既存の仕組み(_handleReportParam)が元からあり、全幅化で段を積むようになった
@@ -7302,6 +7313,35 @@ class VirtualBookshelf {
     // 起動時: 再読込前に積んだ段が残っていれば、開いている面は無いので段を畳んで元の位置へ戻す (イシュー#284 K4・D06)
     _modalHistNormalizeOnBoot() {
         this.nav.boot(); // 起動時の写し・再読込の段の畳み方 (D06) は台帳が行う
+    }
+
+    // キーの一覧 (js/ui/shortcuts.js の表から作る)。「この画面」は開く前の画面 (開いた後は一覧の面が一番上になるため先に取る)
+    showShortcutHelp() {
+        const modal = document.getElementById('shortcut-help-modal');
+        const body = document.getElementById('shortcut-help-body');
+        if (!modal || !body || !window.Shortcuts) return;
+        const S = window.Shortcuts;
+        const screens = S.currentScreens();
+        const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const row = (d) => '<li class="shortcut-row" data-shortcut-id="' + esc(d.id) + '">'
+            + '<span class="shortcut-keys">' + S.keyText(d.keys).map((k) => '<kbd>' + esc(k) + '</kbd>').join(' ') + '</span>'
+            + '<span class="shortcut-label">' + esc(d.label) + (d.context ? '<span class="shortcut-context">（' + esc(d.context) + '）</span>' : '') + '</span></li>';
+        const group = (key, title, defs, empty) => '<section class="shortcut-group" data-shortcut-group="' + key + '"><h3>' + esc(title) + '</h3>'
+            + (defs.length ? '<ul class="shortcut-list">' + defs.map(row).join('') + '</ul>' : '<p class="muted-hint">' + esc(empty) + '</p>') + '</section>';
+        const local = S.list(screens.filter((s) => s !== 'other'));
+        const name = screens.map((s) => S.SCREEN_NAMES[s] || S.SCREEN_NAMES.other).join('・');
+        const touch = window.matchMedia && window.matchMedia('(hover: none)').matches;
+        body.innerHTML = (touch ? '<p class="muted-hint shortcut-touch-hint">キーボードをつないだ時に使えるキーです。</p>' : '')
+            + group('screen', 'この画面：' + name, local, 'この画面だけのキーはありません。')
+            + group('global', 'どの画面でも', S.list(['global']), '');
+        modal.dataset.screens = screens.join(' ');
+        this._overlays().open(modal, { kind: 'modal', size: 'md', hist: false, narrow: 'fit' }); // 枠外は上の click (Surface.isBackdrop) で閉じる
+        this._surface().open('shortcut-help-modal', { close: (o) => this.closeShortcutHelp(o) });
+    }
+
+    closeShortcutHelp({ fromHistory = false } = {}) {
+        this._overlays().close('shortcut-help-modal', { reason: fromHistory ? 'history' : 'button' });
+        this._surface().close('shortcut-help-modal', { fromHistory });
     }
 
     showExclusionsModal() {

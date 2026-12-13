@@ -305,6 +305,25 @@ test.describe('スマホ戻る (履歴統合)', () => {
         expect(errors).toEqual([]);
     });
 
+    test('キーボードショートカットの一覧: 戻る・×・枠外で閉じてアプリに留まる', async ({ page }) => {
+        const errors = await bootApp(page);
+        const m = page.locator('#shortcut-help-modal');
+        await page.evaluate(() => window.bookshelf.showShortcutHelp());
+        await expect(m).toHaveClass(/show/);
+        await page.goBack();
+        await expect(m).not.toHaveClass(/show/);
+        expect(page.url()).toContain('index.html');
+        await page.evaluate(() => window.bookshelf.showShortcutHelp());
+        await expect(m).toHaveClass(/show/);
+        await page.locator('#shortcut-help-close').click();
+        await expect(m).not.toHaveClass(/show/);
+        await page.evaluate(() => window.bookshelf.showShortcutHelp());
+        await expect(m).toHaveClass(/show/);
+        await page.mouse.click(5, 5);
+        await expect(m).not.toHaveClass(/show/);
+        expect(errors).toEqual([]);
+    });
+
     test('設定→除外一覧: 戻るは除外一覧だけ閉じ、設定は残る (C-281)', async ({ page }) => {
         const errors = await bootApp(page);
         await openSettingsByClick(page, 'library-section');

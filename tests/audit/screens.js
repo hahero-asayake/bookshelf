@@ -29,6 +29,7 @@ export const SCREENS = [
     { id: 'import', title: '取込', group: 'manage', surfaces: ['import-modal'], std1: ['取込モーダル'] },
     { id: 'add-book', title: '本の手動追加', group: 'manage', surfaces: ['add-book-modal'], std1: ['手動追加モーダル'] },
     { id: 'exclusions', title: '除外一覧', group: 'manage', surfaces: ['exclusions-modal'], std1: ['除外一覧モーダル'] },
+    { id: 'shortcut-help', title: 'キーボードショートカットの一覧', group: 'manage', surfaces: ['shortcut-help-modal'], std1: ['キーボードショートカットの一覧'] },
     { id: 'shelves-manage', title: '本棚管理', group: 'shelves', surfaces: ['bookshelf-modal'], std1: ['本棚管理モーダル'] },
     { id: 'shelf-form', title: '本棚フォーム', group: 'shelves', surfaces: ['bookshelf-form-modal'], std1: ['本棚フォームモーダル'] },
     { id: 'icon-picker', title: 'アイコンピッカー', group: 'shelves', surfaces: ['icon-picker-modal'], std1: ['アイコンピッカー'] },

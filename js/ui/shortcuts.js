@@ -16,6 +16,7 @@
 //   Shortcuts.list(screens)     … その画面の行 (どの画面でもの行は別に 'global' で引く)
 //   Shortcuts.currentScreens()  … 今の画面 (一番上の面→無ければ本文の画面)
 //   Shortcuts.keyText(keys)     … 表示の字 (Mac は ⌘・ほかは Ctrl)
+//   Shortcuts.SCREEN_NAMES       … 画面の名前 (一覧の見出し)
 //   Shortcuts.easymdeShortcuts() … EasyMDE の shortcuts に渡す値
 (function () {
     'use strict';
@@ -27,6 +28,8 @@
         { id: 'pane.right', keys: ['Mod+]'], screens: ['global'], label: '右の列を開く・畳む', inInput: true, src: 'js/ui/shortcuts.js' },
         { id: 'pane.both', keys: ['Mod+\\'], screens: ['global'], label: '左右の列を開く・畳む', inInput: true, src: 'js/ui/shortcuts.js' },
         { id: 'surface.close', keys: ['Escape'], screens: ['global'], label: '一番上の画面・窓を閉じる', inInput: true, src: 'js/ui/surface.js' },
+        { id: 'help.open', keys: ['?'], screens: ['global'], label: 'キーボードショートカットの一覧を開く・閉じる', inInput: false, src: 'js/ui/shortcuts.js' },
+        { id: 'help.openMod', keys: ['Mod+/'], screens: ['global'], label: 'キーボードショートカットの一覧を開く・閉じる（文字の欄の中でも）', inInput: true, src: 'js/ui/shortcuts.js' },
         { id: 'focus.next', keys: ['Tab', 'Shift+Tab'], screens: ['global'], label: '次・前の操作へ移る', inInput: true, src: null },
 
         // ⌘K
@@ -91,6 +94,13 @@
         'plugins-modal': 'settings',
     };
 
+    // 画面の名前 (一覧の「この画面」の見出し)
+    const SCREEN_NAMES = {
+        'home': 'ホーム', 'book-list': '本の一覧', 'book-detail': '本の詳細', 'memo': '長文メモ',
+        'article-editor': '記事エディタ', 'publish': '公開', 'settings': '設定', 'palette': '検索（⌘K）',
+        'confirm': '確認', 'other': 'この画面',
+    };
+
     const isMac = () => /Mac/.test((typeof navigator !== 'undefined' && navigator.platform) || '');
 
     // 'Shift+Mod+H' → { mod, shift, alt, key }。'+' のキー自体は無い (表に足す時はここを直す)
@@ -142,6 +152,7 @@
 
     const handlers = new Map(); // id → fn
     function dispatch(e) {
+        if (e.isComposing || e.keyCode === 229) return; // IME の変換中は何もしない
         for (const [id, fn] of handlers) {
             const d = byId.get(id);
             if (!d.inInput && isTyping(e)) continue;
@@ -214,7 +225,7 @@
         return out;
     }
 
-    const Shortcuts = { DEFS, SURFACE_SCREENS, isMac, match, on, attach, list, currentScreens, keyText, easymdeShortcuts, isTyping };
+    const Shortcuts = { DEFS, SURFACE_SCREENS, SCREEN_NAMES, isMac, match, on, attach, list, currentScreens, keyText, easymdeShortcuts, isTyping };
     if (typeof window !== 'undefined') window.Shortcuts = Shortcuts;
     if (typeof module !== 'undefined' && module.exports) module.exports = Shortcuts;
 })();
