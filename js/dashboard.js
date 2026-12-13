@@ -43,18 +43,25 @@ class BookshelfDashboard {
      *   allowedSizes: ユーザが選べる大きさ (SIZE_COLS のキー。プラグインは registerWidget が写す・#830)
      *   render(host, app, config): ウィジェット本体を host に描画
      */
+    // イシュー#911: ウィジェットの設定の宣言を整える (js/ui/widget-settings.js)。部品が無い時は設定なし
+    _fields(settings, where) {
+        return window.WidgetSettings ? window.WidgetSettings.normalizeFields(settings, undefined, `widget "${where}"`) : [];
+    }
+
     _buildRegistry() {
         // 大きさは T シャツサイズ (allowedSizes のキー)。PC では列数 (SIZE_COLS) に、
         // モバイルでは半分/全幅に自動マッピング (CSS 側)。defaultSpan は列数 (= サイズの実体)。
         return {
-            'heading':             { label: '見出し',     icon: 'heading',          defaultSpan: 12, allowedSizes: ['xl'], heading: true, render: this._renderHeading },
+            'heading':             { label: '見出し',     icon: 'heading',          defaultSpan: 12, allowedSizes: ['xl'], heading: true, render: this._renderHeading,
+                settingsFields: this._fields({ fields: [{ key: 'text', type: 'text', label: '見出しの文', maxLength: 40 }] }, 'heading') },
             'counter-total':       { label: '蔵書数',     icon: 'book-open',        defaultSpan: 3, allowedSizes: ['sm', 'md'], counter: true, render: this._renderCounterTotal },
             'counter-shelves':     { label: '本棚数',     icon: 'library',          defaultSpan: 3, allowedSizes: ['sm', 'md'], counter: true, render: this._renderCounterShelves },
             'counter-this-month':  { label: '今月追加',   icon: 'calendar',         defaultSpan: 3, allowedSizes: ['sm', 'md'], counter: true, render: this._renderCounterThisMonth },
             'counter-unrated':     { label: '未評価',     icon: 'star',             defaultSpan: 3, allowedSizes: ['sm', 'md'], counter: true, render: this._renderCounterUnrated },
             'recent-books':        { label: '最近追加した本', icon: 'clock',         defaultSpan: 9, allowedSizes: ['md', 'lg', 'xl'], render: this._renderRecentBooks },
             'today-pick':          { label: '今日の一冊', icon: 'sparkles',         defaultSpan: 6, allowedSizes: ['sm', 'md'], render: this._renderTodayPick },
-            'bookshelf-highlights':{ label: '本棚ハイライト', icon: 'layout-dashboard', defaultSpan: 12, allowedSizes: ['md', 'lg', 'xl'], render: this._renderBookshelfHighlights },
+            'bookshelf-highlights':{ label: '本棚ハイライト', icon: 'layout-dashboard', defaultSpan: 12, allowedSizes: ['md', 'lg', 'xl'], render: this._renderBookshelfHighlights,
+                settingsFields: this._fields({ fields: [{ key: 'shelves', type: 'shelves', label: '出す本棚', help: '選ばない時は全部の本棚を出します。' }] }, 'bookshelf-highlights') },
             'reading-stats':       { label: '読書統計',   icon: 'bar-chart-3',      defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], render: this._renderReadingStats },
             'pinned-memo':         { label: 'ピン留めメモ', icon: 'pin',            defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], render: this._renderPinnedMemo }
         };
@@ -362,6 +369,7 @@ class BookshelfDashboard {
                     ${(this.editMode || menuOpen) ? `
                         <span class="widget-actions">
                             ${this.editMode ? this._sizeSelectHtml(w, entry) : ''}
+                            ${(entry.settingsFields || []).length ? `<button class="widget-settings-btn" type="button" title="設定" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」の設定" aria-haspopup="dialog">${window.renderIcon('settings', { size: 14 })}${this.editMode ? '' : '<span class="widget-action-label">設定</span>'}</button>` : ''}
                             <button class="widget-insert-btn" type="button" title="この後ろに追加" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」の後ろに追加">${window.renderIcon('plus', { size: 14 })}${this.editMode ? '' : '<span class="widget-action-label">後ろに追加</span>'}</button>
                             <button class="widget-remove-btn" type="button" title="外す" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」を外す">${window.renderIcon('x', { size: 14 })}${this.editMode ? '' : '<span class="widget-action-label">外す</span>'}</button>
                         </span>
@@ -607,6 +615,12 @@ class BookshelfDashboard {
                 this._menuOpen = (this._menuOpen === uid) ? null : uid;
                 this.render();
                 document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(uid)}"] .widget-menu-btn`)?.focus();
+                return;
+            }
+            const settingsBtn = e.target.closest('.widget-settings-btn');
+            if (settingsBtn) {
+                e.stopPropagation();
+                this._openWidgetSettings(settingsBtn.closest('.dashboard-widget')?.dataset.widgetId);
                 return;
             }
             const removeBtn = e.target.closest('.widget-remove-btn');
@@ -1077,6 +1091,161 @@ class BookshelfDashboard {
         });
     }
 
+    /** プラグインの api.openWidgetSettings(el) から呼ばれる口 (イシュー#911)。開けたら true */
+    openWidgetSettings(uid) {
+        return this._openWidgetSettings(uid);
+    }
+
+    /**
+     * イシュー#911 (ハヘロの決裁 Q1=案A): 置いたウィジェット1つの設定の面。開く処理はここだけ
+     * (「…」の「設定」・前の編集モードの「設定」・プラグインの api.openWidgetSettings の3つの入口が呼ぶ)。
+     * PC はカードの左端にそろえた小さな面、スマホ (狭い幅) は下から出る面。保存ボタンは無く、欄の値が確定した
+     * 時点 (change) で置いたウィジェットの config に書く (Q2=案ア)。開閉は重なり管理役 (Esc・枠外・フォーカスの戻り)。
+     */
+    _openWidgetSettings(uid) {
+        const id = String(uid || '').split('#')[0];
+        const entry = this._registry[id];
+        const fields = entry ? (entry.settingsFields || []) : [];
+        if (!fields.length) return false;
+        const row = this.getLayout().find(w => w.uid === uid);
+        if (!row) return false;
+        // 「…」の操作欄は閉じる (Esc が操作欄の閉じと二重に効かないように)。カードは描き直しで変わるので後で引き直す
+        if (this._menuOpen) { this._menuOpen = null; this.render(); }
+        const cardOf = () => document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(uid)}"]`);
+        const card = cardOf();
+        if (!card) return false;
+        document.getElementById('widget-settings-overlay')?.remove();
+
+        const esc = BookshelfEscape.escapeHtml;
+        const config = row.config || {};
+        const mobile = this._isMobile();
+        const title = `${entry.label}の設定`;
+        const fieldHtml = (f, i) => {
+            const fid = `wst-f${i}`;
+            const help = f.help ? `<p class="wst-help" id="${fid}-help">${esc(f.help)}</p>` : '';
+            const err = `<p class="wst-error" id="${fid}-err" role="alert" hidden></p>`;
+            const desc = `${f.help ? `${fid}-help ` : ''}${fid}-err`;
+            if (f.type === 'shelves') {
+                const chosen = new Set(Array.isArray(config[f.key]) ? config[f.key] : []);
+                const items = this._settingsShelves().map(bs => {
+                    const k = window.WidgetSettings.shelfKey(bs);
+                    const name = bs.isSpecial ? (bs.name || 'すべての本') : this._shelfName(bs);
+                    return `<label class="wst-check"><input type="checkbox" data-shelf-key="${esc(k)}"${chosen.has(k) ? ' checked' : ''}><span>${esc(name)}</span></label>`;
+                }).join('');
+                return `<fieldset class="wst-field" data-key="${esc(f.key)}" aria-describedby="${desc}"><legend class="wst-label">${esc(f.label)}</legend>${help}<div class="wst-checks">${items}</div>${err}</fieldset>`;
+            }
+            const val = config[f.key];
+            const attrs = f.type === 'number'
+                ? `type="number" inputmode="numeric" step="1"${f.min !== undefined ? ` min="${f.min}"` : ''}${f.max !== undefined ? ` max="${f.max}"` : ''}`
+                : `type="text" maxlength="${f.maxLength}"`;
+            return `<div class="wst-field" data-key="${esc(f.key)}"><label class="wst-label" for="${fid}">${esc(f.label)}</label>${help}
+                <div class="wst-input-row"><input id="${fid}" class="wst-input" ${attrs} value="${val === undefined || val === null ? '' : esc(String(val))}" aria-describedby="${desc}">${f.unit ? `<span class="wst-unit">${esc(f.unit)}</span>` : ''}</div>${err}</div>`;
+        };
+        const overlay = document.createElement('div');
+        overlay.id = 'widget-settings-overlay';
+        overlay.className = `widget-settings-overlay${mobile ? ' is-sheet' : ' is-anchored'}`;
+        overlay.innerHTML = `
+            <div class="widget-settings-backdrop"></div>
+            <div class="widget-settings-panel" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+                <div class="widget-settings-head">
+                    <span class="wst-title">${esc(title)}</span>
+                    <button type="button" class="widget-settings-close" title="閉じる" aria-label="閉じる">${window.renderIcon('x', { size: 16 })}</button>
+                </div>
+                <div class="widget-settings-body">${fields.map(fieldHtml).join('')}</div>
+            </div>`;
+        document.body.appendChild(overlay);
+        const panel = overlay.querySelector('.widget-settings-panel');
+        if (!mobile) this._placeSettingsPanel(card, panel);
+
+        const close = () => {
+            if (!overlay.isConnected) return;
+            overlay.remove();
+            document.removeEventListener('keydown', onKey, true);
+            if (window.overlays) window.overlays.close('widget-settings-overlay', { reason: 'button' });
+            // フォーカスは開いた元へ (描き直しでカードが変わるので uid で引き直す)。「…」が無い前の編集モードは「設定」へ
+            const c = cardOf();
+            (c?.querySelector('.widget-menu-btn') || c?.querySelector('.widget-settings-btn'))?.focus();
+        };
+        if (window.overlays) window.overlays.open(overlay, { kind: 'popover', hist: false, showClass: null, size: 'none', belowNotice: true, onClose: () => close() });
+        // capture で先に取る: 下の層 (操作欄・前の編集モード) の Esc に届かせない
+        const onKey = (e) => {
+            if (!window.Surface.isEsc(e)) return;
+            e.preventDefault(); e.stopPropagation();
+            close();
+        };
+        document.addEventListener('keydown', onKey, true);
+        overlay.querySelector('.widget-settings-backdrop').addEventListener('click', close);
+        overlay.querySelector('.widget-settings-close').addEventListener('click', close);
+
+        const shelfKeys = () => this._settingsShelves().map(bs => window.WidgetSettings.shelfKey(bs));
+        overlay.querySelectorAll('.wst-field').forEach(el => {
+            const f = fields.find(x => x.key === el.dataset.key);
+            const errEl = el.querySelector('.wst-error');
+            const commit = (raw) => {
+                const r = window.WidgetSettings.checkValue(f, raw, { shelfKeys: shelfKeys() });
+                errEl.hidden = r.ok; errEl.textContent = r.ok ? '' : r.error;
+                if (!r.ok) return;
+                this._saveWidgetConfig(uid, { [f.key]: r.value }).then(ok => {
+                    if (ok) this._announce(`${title}を変えました。`);
+                });
+            };
+            if (f.type === 'shelves') {
+                el.addEventListener('change', () => commit([...el.querySelectorAll('input[type=checkbox]:checked')].map(c => c.dataset.shelfKey)));
+            } else {
+                el.querySelector('input').addEventListener('change', (e) => commit(e.target.value));
+            }
+        });
+        panel.querySelector('input')?.focus();
+        return true;
+    }
+
+    // 設定の面の PC の置き場: カードの見出しの下、左端をカードにそろえる。画面の外へ出る時は内側へ寄せる
+    _placeSettingsPanel(card, panel) {
+        const r = (card.querySelector('.widget-header') || card).getBoundingClientRect();
+        const cr = card.getBoundingClientRect();
+        const vw = document.documentElement.clientWidth, vh = window.innerHeight, m = 8;
+        const w = Math.min(panel.offsetWidth, vw - m * 2);
+        const left = Math.max(m, Math.min(cr.left, vw - w - m));
+        let top = r.bottom + 4;
+        const h = panel.offsetHeight;
+        if (top + h > vh - m) top = Math.max(m, vh - m - h);
+        panel.style.left = `${Math.round(left)}px`;
+        panel.style.top = `${Math.round(top)}px`;
+    }
+
+    // 設定の面で選べる本棚 (左の木と同じ順)
+    _settingsShelves() {
+        const app = this.app;
+        return (typeof app._bookshelvesInTreeOrder === 'function') ? app._bookshelvesInTreeOrder() : (app.userData?.bookshelves || []).slice();
+    }
+
+    _shelfName(bs) {
+        const bm = this.app.bookshelfManager;
+        if (bm && typeof bm.getShelfLabel === 'function') {
+            const label = bm.getShelfLabel(bs);
+            if (label) return label;
+        }
+        return bs.name || '';
+    }
+
+    /**
+     * イシュー#911: 置いたウィジェット1つの config に書いて保存し、描き直す。uid (id#番号) は並びの派生値なので、
+     * 書く直前に今の並びでその番号の行が同じ id かを確かめる (並べ替え・外すで行が変わっていたら書かない)。
+     */
+    async _saveWidgetConfig(uid, partial) {
+        const [id, n] = String(uid || '').split('#');
+        const layout = this.getLayout();
+        const row = layout[Number(n)];
+        if (!row || row.id !== id) {
+            console.warn(`[dashboard] widget "${uid}" の行が変わったので設定を書きません`);
+            return false;
+        }
+        row.config = { ...(row.config || {}), ...partial };
+        await this.saveLayout(layout);
+        this.render();
+        return true;
+    }
+
     // ==================== ウィジェット実装 ====================
 
 
@@ -1114,10 +1283,11 @@ class BookshelfDashboard {
      */
     _setWidgetConfig(card, partial) {
         if (!card) return;
-        const idx = Number(card.dataset.widgetIndex);
+        const uid = card.dataset.widgetId;
+        const [id, n] = String(uid || '').split('#');
         const layout = this.getLayout();
-        if (!layout[idx]) return;
-        layout[idx].config = { ...(layout[idx].config || {}), ...partial };
+        if (!layout[Number(n)] || layout[Number(n)].id !== id) return;
+        layout[Number(n)].config = { ...(layout[Number(n)].config || {}), ...partial };
         this.saveLayout(layout);
     }
 

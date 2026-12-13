@@ -2279,7 +2279,12 @@ html.bs-likely-has-data #dashboard-welcome {
     min-height: 0;
     padding: 0.3rem 0.2rem;
 }
-.dashboard-grid:not(.is-edit-mode) .dashboard-widget.is-heading .widget-header { display: none; }
+/* イシュー#911 (Q1=案A): 見出しも「…」をいつも出す (設定で文を変える)。前の編集モードの外で切り替えが切の時だけ隠す */
+.dashboard-grid:not(.is-edit-mode):not(.is-layout-ops) .dashboard-widget.is-heading .widget-header { display: none; }
+.dashboard-grid.is-layout-ops:not(.is-edit-mode) .dashboard-widget.is-heading { display: flex; align-items: center; gap: 0.4rem; }
+.dashboard-grid.is-layout-ops:not(.is-edit-mode) .dashboard-widget.is-heading .widget-body { flex: 1 1 auto; min-width: 0; order: 1; }
+.dashboard-grid.is-layout-ops:not(.is-edit-mode) .dashboard-widget.is-heading .widget-header { order: 2; margin: 0; }
+.dashboard-grid.is-layout-ops:not(.is-edit-mode) .dashboard-widget.is-heading .widget-title { display: none; }
 .widget-heading-text {
     font-size: 1.05rem;
     font-weight: 700;
@@ -2299,6 +2304,42 @@ html.bs-likely-has-data #dashboard-welcome {
 }
 
 /* ウィジェット追加モーダル (Phase H) */
+/* イシュー#911: ウィジェットの設定の面 (Q1=案A)。PC はカードの左端にそろえた小さな面、狭い幅は下から出る面 */
+.widget-settings-overlay { position: fixed; inset: 0; }
+.widget-settings-backdrop { position: absolute; inset: 0; }
+.widget-settings-overlay.is-sheet .widget-settings-backdrop { background: rgba(15, 17, 24, 0.45); }
+.widget-settings-panel {
+    position: absolute;
+    width: min(340px, calc(100vw - 16px));
+    max-height: min(70vh, 520px);
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+}
+.widget-settings-overlay.is-sheet .widget-settings-panel {
+    left: 0; right: 0; bottom: 0;
+    width: auto;
+    max-height: 80vh;
+    border-radius: 14px 14px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+}
+.widget-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--line); }
+.wst-title { font-weight: 700; }
+.widget-settings-close { background: none; border: none; padding: 0.3rem; cursor: pointer; color: var(--fg); min-width: 44px; min-height: 44px; }
+.widget-settings-body { overflow-y: auto; padding: 0.7rem 0.8rem 0.9rem; display: flex; flex-direction: column; gap: 0.9rem; }
+.wst-field { border: none; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.wst-label { font-weight: 600; font-size: 0.9rem; padding: 0; }
+.wst-help { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.wst-input-row { display: flex; align-items: center; gap: 0.4rem; }
+.wst-input { flex: 1 1 auto; min-width: 0; font-size: 1rem; padding: 0.45rem 0.55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.wst-checks { display: flex; flex-direction: column; max-height: 40vh; overflow-y: auto; }
+.wst-check { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.wst-error { margin: 0; font-size: 0.8rem; color: var(--danger); }
+.wst-error[hidden] { display: none; }
+
 .widget-picker-overlay {
     position: fixed;
     inset: 0;

@@ -130,3 +130,49 @@ test('設定の宣言の無いウィジェットには「設定」が出ない',
     await expect(card.locator('.widget-actions').getByRole('button', { name: '外す' })).toBeVisible();
     await expect(card.locator('.widget-actions').getByRole('button', { name: '設定' })).toHaveCount(0);
 });
+
+// 面の開閉 (本体の部品で・プラグインに依らない)。PC はカードの左端にそろえ、狭い幅は下から出る面
+for (const width of [1280, 390]) {
+    test(`面の開閉: キーで開き、Esc で閉じて「…」へ戻る・置き場がそろう (${width})`, async ({ page }) => {
+        await boot(page, { width, widgets: [{ id: 'heading', span: 12, config: { text: '読書の記録' } }, { id: 'bookshelf-highlights', span: 12 }] });
+        const card = cards(page, HL).first();
+        await card.locator('.widget-menu-btn').focus();
+        await page.keyboard.press('Enter');
+        await card.locator('.widget-actions').getByRole('button', { name: '設定' }).focus();
+        await page.keyboard.press('Enter');
+        await expect(dialog(page)).toBeVisible();
+        await expect(dialog(page)).toHaveAccessibleName('本棚ハイライトの設定');
+        await expect(dialog(page).getByRole('checkbox', { name: 'すべて' })).toBeFocused(); // 木の順の先頭＝「すべての本」
+        const box = await dialog(page).boundingBox();
+        const cbox = await cards(page, HL).first().boundingBox();
+        const vp = page.viewportSize();
+        if (width > 900) {
+            expect(Math.abs(box.x - cbox.x)).toBeLessThanOrEqual(1);
+            expect(box.y).toBeGreaterThan(cbox.y);
+        } else {
+            expect(Math.abs(box.y + box.height - vp.height)).toBeLessThanOrEqual(1);
+            expect(box.x).toBeLessThanOrEqual(0.5);
+            expect(Math.abs(box.width - vp.width)).toBeLessThanOrEqual(1);
+        }
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toBeHidden();
+        await expect(cards(page, HL).first().locator('.widget-menu-btn')).toBeFocused();
+        // 枠外を押しても閉じる
+        await openSettings(page, cards(page, HL).first());
+        await page.mouse.click(vp.width - 4, vp.height / 2 > 300 ? 300 : 10);
+        await expect(dialog(page)).toBeHidden();
+    });
+}
+
+test('面の開閉: 前の編集モード (homeLayoutOps=0) の「設定」から開き、Esc で面だけ閉じる', async ({ page }) => {
+    await boot(page, { flag: '0', widgets: [{ id: 'heading', span: 12, config: { text: '読書の記録' } }] });
+    await page.locator('#dashboard-edit-toggle').click();
+    const head = page.locator('#dashboard-grid .dashboard-widget.is-heading');
+    await head.locator('.widget-actions').getByRole('button', { name: '設定' }).click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page).getByLabel('見出しの文')).toHaveValue('読書の記録');
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    // 面の Esc は編集モードを終えない (下の層に届かせない)
+    await expect(page.locator('#dashboard-grid')).toHaveClass(/is-edit-mode/);
+});
