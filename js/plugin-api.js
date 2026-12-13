@@ -207,6 +207,8 @@ class BookshelfPluginAPI {
                 if (styleId) reg.styleIds.delete(styleId);
             },
             registerSettings: (render) => { self.registerSettings(render, pluginId); reg.settingsRegistered = true; },
+            // イシュー#911: 自分のウィジェットの設定の面を開く (el = render に渡した host かその中の要素)
+            openWidgetSettings: (el) => self.openWidgetSettings(el, pluginId),
             getConfig: () => self.getPluginConfig(pluginId),
             setConfig: (partial) => self.setPluginConfig(pluginId, partial),
             writePluginFile: (rel, text) => self.writePluginFile(pluginId, rel, text),
@@ -577,12 +579,14 @@ class BookshelfPluginAPI {
     }
 
     // ===== ダッシュボード widget 登録 =====
-    // { id, label, icon?, defaultSpan?, allowedSizes?, allowedSpans?, render(host, app, config) }
+    // { id, label, icon?, defaultSpan?, allowedSizes?, allowedSpans?, settings?, render(host, app, config) }
+    // settings (イシュー#911): { fields: [{ key, type: 'number'|'text'|'shelves', label, ... }] }。
+    // 整え方は WidgetSettings.normalizeFields (js/ui/widget-settings.js)。値は置いたウィジェットごとの config に入る。
     // dashboard._registry に live で差し込み、ホーム表示中なら再描画する。
     // 大きさ (イシュー#830): allowedSizes = 'sm'|'md'|'lg'|'xl' (dashboard の SIZE_COLS のキー)。
     // 旧い allowedSpans (列数) だけ渡された時は最寄りのキーへ写す。どちらも無ければ4つ全部。
     // 本体の id と、別のプラグインが登録済みの id は受け付けない (同じプラグインの登録し直しは通す)。
-    registerWidget({ id, label, icon, defaultSpan, allowedSizes, allowedSpans, render } = {}, pluginId = this._pluginId) {
+    registerWidget({ id, label, icon, defaultSpan, allowedSizes, allowedSpans, settings, render } = {}, pluginId = this._pluginId) {
         if (!id || typeof render !== 'function') {
             console.warn('[pluginAPI] registerWidget: id, render(host, app, config) are required');
             return null;
@@ -606,6 +610,7 @@ class BookshelfPluginAPI {
             allowedSpans: Array.isArray(allowedSpans) ? allowedSpans : [3, 4, 6, 8, 12],
             plugin: true,
             pluginId,
+            settingsFields: (typeof WidgetSettings !== 'undefined') ? WidgetSettings.normalizeFields(settings, undefined, `plugin "${pluginId}" widget "${id}"`) : [],
             render(host, app, config) {
                 try { render(host, app, config); }
                 catch (e) { console.error(`[plugin widget "${id}"]`, e); host.textContent = 'widget エラー'; }
@@ -613,6 +618,22 @@ class BookshelfPluginAPI {
         };
         this._rerenderDashboardIfHome();
         return id;
+    }
+    // プラグインが自分のウィジェットの設定の面を開く (イシュー#911)。面の中身と保存は dashboard が1か所で持つ。
+    // 自分のプラグインのウィジェットでない・設定の宣言が無い・dashboard の口がまだ無い → false
+    openWidgetSettings(el, pluginId = this._pluginId) {
+        const dash = this._app.dashboard;
+        const card = el && typeof el.closest === 'function' ? el.closest('.dashboard-widget') : null;
+        if (!dash || !card) return false;
+        const uid = card.dataset.widgetId || '';
+        const id = uid.split('#')[0];
+        const entry = dash._registry && dash._registry[id];
+        if (!entry || !entry.plugin || entry.pluginId !== pluginId) {
+            console.warn(`[pluginAPI] openWidgetSettings: "${id}" は "${pluginId}" のウィジェットではありません`);
+            return false;
+        }
+        if (!(entry.settingsFields || []).length || typeof dash.openWidgetSettings !== 'function') return false;
+        return dash.openWidgetSettings(uid, card) !== false;
     }
     // registerWidget の大きさの引数を allowedSizes (SIZE_COLS のキーの配列・SIZE_COLS の順) に揃える (イシュー#830)。
     static widgetSizesFrom(allowedSizes, allowedSpans) {

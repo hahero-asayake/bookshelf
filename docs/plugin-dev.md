@@ -451,7 +451,8 @@ api.registerCommand({
 | `removeCSS(id)` | 足した CSS を外す。 |
 | `registerDetailSection({ id, render })` | 本の詳細の末尾に節を足す。 |
 | `removeDetailSection(id)` | 節を外す。 |
-| `registerWidget({ id, label, icon?, defaultSpan?, allowedSizes?, render })` | ホームにウィジェットを足す。 |
+| `registerWidget({ id, label, icon?, defaultSpan?, allowedSizes?, settings?, render })` | ホームにウィジェットを足す。 |
+| `openWidgetSettings(el)` | 自分のウィジェットの設定の面を開く（`el` は `render` に渡された `host` かその中の要素）。 |
 | `removeWidget(id)` | ウィジェットを外す。 |
 | `registerBookFilter(fn)` | 蔵書の一覧を絞り込む関数を足す。 |
 | `registerActiveFilter({ isActive, reset? })` | 「いま絞り込み中か」をアプリに伝える。 |
