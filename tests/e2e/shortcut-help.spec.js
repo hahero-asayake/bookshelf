@@ -261,17 +261,58 @@ test('短い押しは出しっぱなし: もう一度押すか Esc で消え、E
     await expect(page.locator('#cmdk-input')).toBeFocused();
 });
 
-test('390px: ⌘K のコマンド「キーボードショートカット」から一覧が開く', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', '390px は chromium だけで見る');
-    await page.setViewportSize({ width: 390, height: 844 });
-    await boot(page, browserName);
-    await page.locator('[data-mobile-nav="search"]').click();
-    await expect(page.locator('#cmdk-input')).toBeVisible();
+test.describe('390px・タッチ有り (スマホにキーボードをつないだ時)', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test('「?」を押している間に一覧が出て、画面からはみ出さない・離すと消える・⌘K にコマンドは出ない', async ({ page, browserName }) => {
+        test.skip(browserName !== 'chromium', '390px は chromium だけで見る');
+        await boot(page, browserName);
+        expect(await page.evaluate(() => window.matchMedia('(hover: none) and (pointer: coarse)').matches), 'タッチだけの端末の条件が効いていない').toBe(true);
+        await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+        await page.keyboard.down('?');
+        await expect(peek(page)).toBeVisible();
+        expect(await ids(page, 'screen')).toContain('card.open');
+        const box = await peek(page).boundingBox();
+        expect(box.x, '左にはみ出した').toBeGreaterThanOrEqual(0);
+        expect(box.y, '上にはみ出した').toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, '右にはみ出した').toBeLessThanOrEqual(390);
+        expect(box.y + box.height, '下にはみ出した').toBeLessThanOrEqual(844);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), '横にスクロールが出た').toBeLessThanOrEqual(390);
+        await page.waitForTimeout(450);
+        await page.keyboard.up('?');
+        await expect(peek(page)).toBeHidden();
+
+        // タッチだけの端末では ⌘K のコマンド「キーボードショートカット」を出さない
+        await page.locator('[data-mobile-nav="search"]').click();
+        await expect(page.locator('#cmdk-input')).toBeVisible();
+        await page.locator('#cmdk-input').fill('ショートカット');
+        await expect(page.locator('#cmdk-results')).not.toContainText('キーボードショートカット');
+    });
+});
+
+test('PC では ⌘K のコマンド「キーボードショートカット」から一覧が開き、✕で閉じる', async ({ page, browserName }) => {
+    const mod = await boot(page, browserName);
+    await page.keyboard.press(mod + '+k');
+    await expect(page.locator('#cmdk-input')).toBeFocused();
     await page.locator('#cmdk-input').fill('ショートカット');
     await expect(page.locator('#cmdk-results .cmdk-item').first()).toContainText('キーボードショートカット');
-    await page.locator('#cmdk-results .cmdk-item').first().click();
+    await page.keyboard.press('Enter');
     await expect(modal(page)).toHaveClass(/show/);
     expect(await ids(page, 'global', '#shortcut-help-modal')).toContain('help.open');
     await page.locator('#shortcut-help-close').click();
     await expect(modal(page)).not.toHaveClass(/show/);
+});
+
+// 面の上で押した時も一覧は inert の外 (読み上げに乗る)
+test('面 (設定) の上で押している間の一覧は inert にならない', async ({ page, browserName }) => {
+    await boot(page, browserName);
+    await openSettingsByClick(page);
+    await expect(page.locator('#settings-modal')).toHaveClass(/show/);
+    await page.evaluate(() => { if (document.activeElement && document.activeElement.matches('input,textarea,select')) document.activeElement.blur(); });
+    await page.keyboard.down('?');
+    await expect(peek(page)).toBeVisible();
+    expect(await page.evaluate(() => !!document.getElementById('shortcut-peek').closest('[inert]')), '一覧が inert の中にある').toBe(false);
+    await page.waitForTimeout(450);
+    await page.keyboard.up('?');
+    await expect(peek(page)).toBeHidden();
 });

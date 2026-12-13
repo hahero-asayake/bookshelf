@@ -8134,7 +8134,6 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
     font-size: 0.8rem;
 }
 .shortcut-context { color: var(--muted, #8a90a0); font-size: 0.85em; }
-.shortcut-touch-hint { margin: 0 0 0.75rem; }
 
 /* 押している間だけ出す一覧: 暗幕なし・一覧も少し透ける (後ろの画面が見える)。押す操作を邪魔しないよう pointer-events は通す */
 .shortcut-peek {

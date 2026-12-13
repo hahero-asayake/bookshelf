@@ -1462,7 +1462,6 @@ class VirtualBookshelf {
             { id: 'shelf-new', icon: 'plus',              title: '本棚を新規作成',                 keywords: '本棚 新規 作成 add new create', run: () => this.showBookshelfForm() },
             { id: 'import-kindle', icon: 'download',          title: 'Kindleの本を取り込む',           keywords: 'import kindle 取込 取り込み インポート', run: () => this.showImportModal() },
             { id: 'book-add', icon: 'plus',              title: '本を手動追加',                   keywords: '手動 追加 add book マニュアル', run: () => this.showAddBookModal() },
-            { id: 'shortcut-help', icon: 'keyboard',       title: 'キーボードショートカット',       keywords: 'ショートカット キー ヘルプ ? shortcut key help keyboard', run: () => this._afterPaletteHistory(() => this.showShortcutHelp()) },
             { id: 'exclusions', icon: 'ban',               title: '除外一覧を開く',                 keywords: '除外 exclusion じょがい', run: () => this.showExclusionsModal() },
             { id: 'settings', icon: 'settings',          title: '設定を開く',                     keywords: 'settings 設定 config せってい', run: () => this._openSettingsModal() },
             { id: 'publish-list', icon: 'globe', title: '公開の記事一覧を開く',           keywords: 'publish 公開 記事 一覧 article こうかい', run: () => this._afterPaletteHistory(() => this._openPublishFromNav()) },
@@ -1473,6 +1472,10 @@ class VirtualBookshelf {
             const asin = memoBtn.dataset.asin;
             cmds.push({ id: 'book-memo', icon: 'file-text', title: 'この本の長文メモを開く', keywords: 'memo メモ 長文 note ちょうぶん', run: () => this._afterPaletteHistory(() => this.openOrCreateBookMemo(asin)) });
         }
+        // キーの一覧: キーボードの無いタッチだけの端末 (hover: none かつ pointer: coarse) では出さない。
+        // スマホにキーボードをつないだ時は「?」・⌘/ を押している間に出る (幅や端末では止めない)
+        const touchOnly = window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+        if (!touchOnly) cmds.splice(cmds.findIndex((c) => c.id === 'exclusions'), 0, { id: 'shortcut-help', icon: 'keyboard', title: 'キーボードショートカット', keywords: 'ショートカット キー ヘルプ ? shortcut key help keyboard', run: () => this._afterPaletteHistory(() => this.showShortcutHelp()) });
         // ペイン開閉は PC のみ (モバイルはドロワー/フルシートで概念が異なり矛盾するため出さない)
         if (!isMobile) {
             cmds.push(
@@ -7354,9 +7357,7 @@ class VirtualBookshelf {
             + (defs.length ? '<ul class="shortcut-list">' + defs.map(row).join('') + '</ul>' : '<p class="muted-hint">' + esc(empty) + '</p>') + '</section>';
         const local = S.list(screens.filter((s) => s !== 'other'));
         const name = screens.map((s) => S.SCREEN_NAMES[s] || S.SCREEN_NAMES.other).join('・');
-        const touch = window.matchMedia && window.matchMedia('(hover: none)').matches;
-        return (touch ? '<p class="muted-hint shortcut-touch-hint">キーボードをつないだ時に使えるキーです。</p>' : '')
-            + group('screen', 'この画面：' + name, local, 'この画面だけのキーはありません。')
+        return group('screen', 'この画面：' + name, local, 'この画面だけのキーはありません。')
             + group('global', 'どの画面でも', S.list(['global']), '');
     }
 
@@ -7376,7 +7377,7 @@ class VirtualBookshelf {
         if (el) el.hidden = true;
     }
 
-    // キーボードの無い時の一覧 (⌘K のコマンドから開く・✕・枠外・Esc・戻るで閉じる)。「この画面」は開く前の画面 (開いた後は一覧の面が一番上になるため先に取る)
+    // ⌘K のコマンドから開く一覧 (✕・枠外・Esc・戻るで閉じる。タッチだけの端末ではコマンドを出さない)。「この画面」は開く前の画面 (開いた後は一覧の面が一番上になるため先に取る)
     showShortcutHelp() {
         const modal = document.getElementById('shortcut-help-modal');
         const body = document.getElementById('shortcut-help-body');

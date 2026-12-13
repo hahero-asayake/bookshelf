@@ -319,7 +319,7 @@
             if (ti === -1) return;
             const top = this.stack[ti];
             if (!top.el || !top.el.isConnected) return;
-            const keep = [top.el, document.getElementById('toast-container')];
+            const keep = [top.el, document.getElementById('toast-container'), document.getElementById('shortcut-peek')]; // shortcut-peek: 押している間のキーの一覧 (面の上でも読み上げに乗せる)
             // 面より前に出す帯 ([data-ov-above]・保存の失敗/未保存の行・イシュー#660) も残す。最前面が確認ダイアログの時は残さない
             // (ダイアログの背後は全部押せない = ダイアログで選ぶのが先)
             if (top.kind !== 'dialog') document.querySelectorAll('[data-ov-above]').forEach((el) => keep.push(el));
