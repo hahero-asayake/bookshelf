@@ -1529,11 +1529,15 @@ class _ArticleEditorMethods {
         const stats = this._artViewStats;
         if (stats === undefined) { this._artLoadViews(); return; }
         if (!stats) return;
+        // ブックマークされた数 (#914 step6): 口が bookmarks の欄を返す時だけ出す (古い口の間は閲覧数だけ)
+        const hasBm = [...stats.values()].some(x => x && typeof x.bookmarks === 'number');
         box.querySelectorAll('[data-views-pid]').forEach(el => {
             const n = stats.get(el.getAttribute('data-views-pid'));
             const views = n ? n.views : 0;
-            el.textContent = `閲覧 ${views.toLocaleString('ja-JP')}`;
-            el.title = n ? `この記事が開かれた回数（今日 ${n.today}・7日 ${n.last7}）` : 'この記事が開かれた回数';
+            const bm = n && typeof n.bookmarks === 'number' ? n.bookmarks : 0;
+            el.textContent = `閲覧 ${views.toLocaleString('ja-JP')}` + (hasBm ? `・ブックマーク ${bm.toLocaleString('ja-JP')}` : '');
+            el.title = (n ? `この記事が開かれた回数（今日 ${n.today}・7日 ${n.last7}）` : 'この記事が開かれた回数')
+                + (hasBm ? '・ブックマークされた数（自分で付けた分は数えません）' : '');
             el.hidden = false;
         });
     }

@@ -72,6 +72,13 @@ test.describe('公開の記事一覧の閲覧数 (イシュー#914)', () => {
         expect(statCalls[0].auth).toBe('Bearer hk_test914');
     });
 
+    test('①b 口が bookmarks の欄を返す → 「閲覧 N・ブックマーク M」(欄の無い記事は 0)', async ({ page }) => {
+        await boot(page, { stats: { articles: [{ publicId: 'Pub914aaaa', views: 1280, today: 3, last7: 12, bookmarks: 2 }] } });
+        await expect(views(page, 'v1')).toHaveText('閲覧 1,280・ブックマーク 2');
+        await expect(views(page, 'v1')).toHaveAttribute('title', /ブックマークされた数/);
+        await expect(views(page, 'v2')).toHaveText('閲覧 0・ブックマーク 0');
+    });
+
     test('② 口が 404 → 何も出さない (エラーの知らせも出さない)', async ({ page }) => {
         const calls = await boot(page, { stats: null });
         await expect.poll(() => calls.filter((c) => c.path === '/community/me/article-stats').length).toBe(1);

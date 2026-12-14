@@ -145,7 +145,7 @@ class HubAuth {
             const map = new Map();
             for (const a of data.articles) {
                 if (a && typeof a.publicId === 'string') {
-                    map.set(a.publicId, { views: Number(a.views) || 0, today: Number(a.today) || 0, last7: Number(a.last7) || 0 });
+                    map.set(a.publicId, { views: Number(a.views) || 0, today: Number(a.today) || 0, last7: Number(a.last7) || 0, ...(a.bookmarks != null ? { bookmarks: Number(a.bookmarks) || 0 } : {}) });   // bookmarks は口が返す時だけ (#914 step6)
                 }
             }
             return map;
