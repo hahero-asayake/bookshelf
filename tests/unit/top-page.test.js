@@ -194,17 +194,18 @@ describe('/top の共通の頭と札の形 (#814)', () => {
         expect(head[0]).not.toContain('hub-desc');
         // 頭の後に本体の箱 (最大幅) があり、バナー (#913) と見出しはその中
         expect(html).toMatch(/<\/header>\s*<main class="hub-main">\s*<section class="banner"[\s\S]*?<\/section>\s*<h1>/);
-        expect(html).toContain('--hub-max: 1080px');
-        // 色の名前は今の値のまま
-        for (const v of ['--hub-bg: #f6f6f8', '--hub-surface: #fff', '--hub-fg: #1a1a1a', '--hub-line: #e3e3e6', '--hub-accent: #3d52ff']) expect(html).toContain(v);
+        expect(html).toContain('--hub-max: 1040px');
+        // 色の名前は入口の形 (#913 案J・白い地・墨・濃い緑) の値
+        for (const v of ['--hub-bg: #fff', '--hub-fg: #1c1c1a', '--hub-line: #e4e2dc', '--hub-accent: #0b5c47']) expect(html).toContain(v);
     });
 
-    it('格子は auto-fill・minmax(280px, 1fr)、表紙は 1200:630 の箱で切らない。表紙なしの札にも同じ面 (「表紙なし」)', async () => {
+    it('札は1列で字が主・絵は右に小さく (#913 案J)。絵は 1200:630 の箱。表紙なしの札は面を出さない (markup は残す)', async () => {
         addSite('c1', { title: '表紙あり', at: 2 });
         addSite('c2', { title: '表紙なし', at: 1 });
         DB._db.prepare(`UPDATE sites SET cover_url = ? WHERE id = 'c1'`).run('https://bookshelf.asayake.org/alice/c1xxxxxxxx/og.png');
         const { html } = await top();
-        expect(html).toContain('grid-template-columns: repeat(auto-fill, minmax(280px, 1fr))');
+        expect(html).toContain('.card { display: grid; grid-template-columns: minmax(0, 1fr) 104px;');
+        expect(html).toContain('.card .cover-link:has(> .cover-none) { display: none; }');
         expect(html).toContain('aspect-ratio: 1200 / 630');
         expect(html).not.toContain('max-height: 160px');
         expect(html).toContain('<img class="cover" src="https://bookshelf.asayake.org/alice/c1xxxxxxxx/og.png" alt="" loading="lazy" width="1200" height="630">');
@@ -255,7 +256,7 @@ describe('札の絵のリンク (#912)', () => {
         // 中の絵・面の字は前のまま
         expect(withCover[2]).toBe('<img class="cover" src="https://bookshelf.asayake.org/alice/c1xxxxxxxx/og.png" alt="" loading="lazy" width="1200" height="630">');
         expect(noCover[2]).toBe('<div class="cover-none" aria-hidden="true">表紙なし</div>');
-        expect(html).toMatch(/\.card \.cover-link \{ display: block; color: inherit; text-decoration: none; \}/);
+        expect(html).toMatch(/\.card \.cover-link \{[^}]*display: block;[^}]*color: inherit; text-decoration: none; \}/);
     });
 
     it('札の中で Tab の止まる a は 題1＋書いた人1＋タグの数 のまま (絵のリンクは数えない)', async () => {

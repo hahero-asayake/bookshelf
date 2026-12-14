@@ -18,7 +18,7 @@
 // POST /community/report に articleUrl として渡し、サーバーが sites.url 一致で記事/利用者の頁を解決する。
 // 頁の題・対象の行・「すでに通報済み」の文は、target の URL の形で出し分ける (reportTargetInfo)。
 //
-// 頭と色 (イシュー#814・P08): /top と同じ共通の頭と色の名前 (hub-chrome.js) を使う。CSP は変えない。
+// 頭と色 (イシュー#814・P08・#913): /top と同じ入口の形の頭と色の名前 (hub-chrome.js の HUB_ENTRY_CSS) を使う。右のボタンは「記事の一覧へ」のまま。CSP は変えない。
 
 // 通報の種類の表 (イシュー#862: 対象ごとに出し分ける・表はこの1か所)。
 //   記事・形の分からない対象 = REPORT_CATEGORIES (今までの5つ・値も文も変えない)
@@ -62,7 +62,7 @@ export function reportPageCsp(hubApiOrigin) {
     ].join('; ');
 }
 
-import { HUB_CHROME_CSS, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, hubHeaderHtml } from './hub-chrome.js';
 
 // 頭の右のボタン (通報の頁から記事の一覧へ)
 export const REPORT_HEAD_ACTION = Object.freeze({ label: '記事の一覧へ', href: '/top' });
@@ -118,7 +118,7 @@ export function renderReportPage({ target, googleClientId, targetName = null }) 
 <meta name="robots" content="noindex,nofollow">
 <title>通報 — AsayakeBookshelf</title>
 <style>
-  ${HUB_CHROME_CSS}
+  ${HUB_ENTRY_CSS}
   :root{--bg:var(--hub-bg);--ink:var(--hub-fg);--sub:#596f80;--line:var(--hub-line);--acc:var(--hub-accent);--danger:#c23a3a;--ok:#1f8a4c}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}

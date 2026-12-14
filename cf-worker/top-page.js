@@ -5,7 +5,7 @@
 
 import { queryActiveSitesPage, encodeSitesCursor, queryPopularTags, normalizeSearchQuery } from './community-sites-query.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
-import { HUB_CHROME_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
 import { renderTopPageV1 } from './top-page-v1.js';
 
 // 全ページ共通のブランドOGP画像 (T11・イシュー#335決裁B案)。GitHub Pages配信の
@@ -77,11 +77,11 @@ function cardHtml(s) {
 // ---- 入口の形 (イシュー#913・ハヘロ決裁 2026-12-14 案J) ----
 // 文言とバナーの一覧はここだけにまとめる (仮の文言・#344 で決まったら差し替える。管理画面での編集はしない)。
 // バナー1枚 = 題・説明・行き先・色・絵 (img: 描いた絵の URL と幅高さ。無い間は題を大きく載せた仮の板を HTML で描く)・
-// 出す期間 (from/until: 'YYYY-MM-DD'・UTC の日付で比べる・省略は無期限)。公式イベントは中身ができるまで載せない。
+// 色は地 (color) と字 (fg)・ページの色 (墨・濃い緑・生成り) に合わせる。出す期間 (from/until: 'YYYY-MM-DD'・UTC の日付で比べる・省略は無期限)。公式イベントは中身ができるまで載せない。
 export const TOP_BANNERS = Object.freeze([
-    { id: 'about', title: 'アプリの使い方', text: 'AsayakeBookshelf でできること・始め方', href: '/about', color: '#3d52ff' },
-    { id: 'writing', title: '記事の書き方', text: '本棚と本を並べて、記事にするまで', href: '/about/writing', color: '#2e7d4f' },
-    { id: 'hahero', title: 'hahero のホームページ', text: 'このアプリを作っている人のサイト', href: 'https://asayake.org/', color: '#7a3db8' }
+    { id: 'about', title: 'アプリの使い方', text: 'AsayakeBookshelf でできること・始め方', href: '/about', color: '#0b5c47', fg: '#ffffff' },
+    { id: 'writing', title: '記事の書き方', text: '本棚と本を並べて、記事にするまで', href: '/about/writing', color: '#efece4', fg: '#1c1c1a' },
+    { id: 'hahero', title: 'hahero のホームページ', text: 'このアプリを作っている人のサイト', href: 'https://asayake.org/', color: '#1c1c1a', fg: '#ffffff' }
 ]);
 // 自動で次へ送る間隔 (仮の値)。マウスを乗せている間・中にフォーカスがある間・タブが裏の間・動きを減らす設定の時は送らない。
 export const BANNER_INTERVAL_MS = 6000;
@@ -97,7 +97,7 @@ function bannerHtml(list) {
     const slides = list.map((b, i) => {
         const art = b.img
             ? `<img class="banner-img" src="${escapeHtml(b.img.src)}" width="${b.img.width}" height="${b.img.height}" alt="${escapeHtml(b.title)}"${i ? ' loading="lazy"' : ''}>`
-            : `<span class="banner-art" style="background:${escapeHtml(b.color)}"><span class="banner-title">${escapeHtml(b.title)}</span><span class="banner-text">${escapeHtml(b.text)}</span></span>`;
+            : `<span class="banner-art" style="background:${escapeHtml(b.color)};color:${escapeHtml(b.fg || '#ffffff')}"><span class="banner-title">${escapeHtml(b.title)}</span><span class="banner-text">${escapeHtml(b.text)}</span></span>`;
         return `<a class="banner-slide" href="${escapeHtml(b.href)}" aria-label="${escapeHtml(`${b.title}（${i + 1}/${list.length}）`)}">${art}</a>`;
     }).join('');
     const dots = list.map(() => '<span></span>').join('');
@@ -158,7 +158,7 @@ export async function renderTopPage(env, url) {
         try { popular = await queryPopularTags(env, 20); } catch (_) { popular = []; }
     }
     const nextCursor = hasMore && rows.length ? encodeSitesCursor(rows[rows.length - 1]) : null;
-    const heading = tag ? `「#${escapeHtml(tag)}」の記事` : q ? `「${escapeHtml(q)}」を含むタグの記事` : '公開された記事';
+    const heading = tag ? `「#${escapeHtml(tag)}」の記事` : q ? `「${escapeHtml(q)}」を含むタグの記事` : '新着の記事';
     const items = rows.map(cardHtml).join('\n');
     const tagQS = tag ? `tag=${encodeURIComponent(tag)}&` : q ? `q=${encodeURIComponent(q)}&` : '';
     const nextLink = nextCursor
@@ -216,60 +216,63 @@ ${q ? '<meta name="robots" content="noindex">' : ''}
 <meta name="twitter:image" content="${OG_IMAGE_URL}">
 <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 <style>
-  ${HUB_CHROME_CSS}
+  ${HUB_ENTRY_CSS}
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; background: var(--hub-bg); color: var(--hub-fg); font-size: 16px; line-height: 1.7; }
-  h1 { font-size: 20px; margin: 0 0 14px; }
-  .list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-  .card { background: var(--hub-surface); border: 1px solid var(--hub-line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
-  .card .cover, .card .cover-none { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: contain; background: var(--hub-bg); }
-  .card .cover-none { display: flex; align-items: center; justify-content: center; font-size: 14px; color: #666; }
-  .card .cover-link { display: block; color: inherit; text-decoration: none; }
-  .card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1 1 auto; }
-  .card h2 { font-size: 16px; margin: 0 0 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--hub-bg); color: var(--hub-fg); font-size: 16px; line-height: 1.7; }
+  h1 { font-size: 14px; font-weight: 700; color: var(--hub-sub); margin: 0 0 8px; letter-spacing: .04em; }
+  .list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hub-line); }
+  .card { display: grid; grid-template-columns: minmax(0, 1fr) 104px; column-gap: 16px; align-items: start; padding: 12px 0 8px; border-bottom: 1px solid var(--hub-line); }
+  .card-body { grid-column: 1; grid-row: 1; min-width: 0; }
+  .card .cover-link { grid-column: 2; grid-row: 1; display: block; margin-top: 8px; border: 1px solid var(--hub-line); border-radius: 6px; overflow: hidden; color: inherit; text-decoration: none; }
+  .card .cover-link:has(> .cover-none) { display: none; }
+  .card .cover { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: cover; background: var(--hub-soft); }
+  .card .cover-none { display: none; }
+  .card h2 { font-family: var(--hub-serif); font-size: 18px; font-weight: 700; line-height: 1.5; margin: 0 0 2px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .card h2 a { color: var(--hub-fg); text-decoration: none; }
   .card h2 a:hover { text-decoration: underline; }
-  .desc { font-size: 14px; color: #444; margin: 0 0 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-  .tags { margin: 0; font-size: 13px; }
-  .tag { color: var(--hub-accent); text-decoration: none; margin-right: 8px; }
+  .desc { font-size: 14px; color: var(--hub-sub); margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .tags { margin: 0; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; }
+  .tag { display: inline-flex; align-items: center; min-height: 44px; color: var(--hub-accent); text-decoration: none; }
   .tag:hover { text-decoration: underline; }
-  .empty { background: var(--hub-surface); border-radius: 10px; padding: 24px; text-align: center; color: #666; }
-  .pager { display: flex; justify-content: center; margin-top: 20px; }
-  .next { display: inline-block; padding: 10px 18px; background: var(--hub-accent); color: #fff; border-radius: 8px; text-decoration: none; font-size: 15px; }
-  .clear-tag { display: inline-block; margin-bottom: 14px; font-size: 14px; color: var(--hub-accent); }
-  .search { margin: 0 0 12px; max-width: 560px; }
-  .search-label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .empty { padding: 32px 0; color: var(--hub-sub); }
+  .pager { display: flex; justify-content: center; margin-top: 24px; }
+  .next { display: inline-flex; align-items: center; min-height: 44px; padding: 0 24px; border: 1px solid var(--hub-fg); border-radius: 22px; color: var(--hub-fg); text-decoration: none; font-size: 14px; font-weight: 600; }
+  .clear-tag { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; color: var(--hub-accent); }
+  .search { margin: 0 0 16px; max-width: 560px; }
+  .search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .search-row { display: flex; gap: 8px; }
-  .search-row input { flex: 1 1 auto; min-width: 0; font-size: 16px; padding: 8px 10px; border: 1px solid #c9c9cf; border-radius: 8px; background: var(--hub-surface); }
-  .search-row button { flex: 0 0 auto; font-size: 15px; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--hub-accent); color: #fff; }
-  .popular { margin: 0 0 16px; }
-  .popular-title { font-size: 13px; color: #555; margin: 0 0 2px; }
-  .author { margin: 0 0 8px; font-size: 14px; }
-  .author a { display: inline-flex; align-items: center; gap: 6px; color: #333; text-decoration: none; }
-  .author a:hover .author-name { text-decoration: underline; }
-  .av { width: 24px; height: 24px; border-radius: 50%; flex: 0 0 24px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #fff; object-fit: cover; }
-  .av-c0 { background: #3d52ff; } .av-c1 { background: #c23a3a; } .av-c2 { background: #2e7d4f; } .av-c3 { background: #a06800; } .av-c4 { background: #7a3db8; } .av-c5 { background: #2a6f8f; }
-  .site-footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--hub-line); font-size: 13px; color: #555; display: flex; flex-wrap: wrap; gap: 0 16px; }
-  .site-footer a { color: var(--hub-accent); min-height: 44px; display: inline-flex; align-items: center; }
+  .search-row input { flex: 1 1 auto; min-width: 0; min-height: 44px; font-size: 16px; padding: 8px 14px; border: 1px solid #c8c6bf; border-radius: 22px; background: var(--hub-bg); color: var(--hub-fg); }
+  .search-row button { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--hub-fg); border-radius: 22px; background: var(--hub-bg); color: var(--hub-fg); font-size: 14px; font-weight: 600; }
   .popular { margin: 24px 0 0; }
-  .banner { position: relative; margin: 0 0 20px; }
-  .banner-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 10px; }
+  .popular-title { font-size: 14px; font-weight: 700; color: var(--hub-sub); margin: 0; letter-spacing: .04em; }
+  .author { margin: 0; font-size: 13px; }
+  .author a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--hub-fg); text-decoration: none; }
+  .author a:hover .author-name { text-decoration: underline; }
+  .av { width: 24px; height: 24px; border-radius: 50%; flex: 0 0 24px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--hub-sub); background: var(--hub-soft); border: 1px solid var(--hub-line); object-fit: cover; }
+  .site-footer { margin-top: 48px; padding-top: 8px; border-top: 1px solid var(--hub-line); font-size: 14px; color: var(--hub-sub); display: flex; flex-wrap: wrap; gap: 0 24px; }
+  .site-footer a { color: var(--hub-sub); min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+  .site-footer a:hover { text-decoration: underline; }
+  .banner { position: relative; margin: 0 0 24px; }
+  .banner-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 8px; }
   .banner.js .banner-track { scrollbar-width: none; }
   .banner.js .banner-track::-webkit-scrollbar { display: none; }
-  .banner-slide { flex: 0 0 100%; scroll-snap-align: start; display: block; text-decoration: none; color: #fff; }
+  .banner-slide { flex: 0 0 100%; scroll-snap-align: start; display: block; text-decoration: none; }
   .banner-art, .banner-img { display: flex; flex-direction: column; justify-content: center; width: 100%; height: auto; aspect-ratio: 3 / 2; padding: 0 60px; }  /* 左右は矢印 (44+8) の分を空ける */
   .banner-img { padding: 0; object-fit: cover; }
-  .banner-title { font-size: 24px; font-weight: 700; line-height: 1.4; }
-  .banner-text { font-size: 15px; margin-top: 8px; }
-  .banner-prev, .banner-next { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255,255,255,.6); color: #1a1a1a; font-size: 28px; line-height: 1; cursor: pointer; }
+  .banner-title { font-family: var(--hub-serif); font-size: 26px; font-weight: 700; line-height: 1.4; }
+  .banner-text { font-size: 15px; margin-top: 8px; opacity: .85; }
+  .banner-prev, .banner-next { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255,255,255,.6); color: var(--hub-fg); font-size: 28px; line-height: 1; cursor: pointer; }
   .banner-prev { left: 8px; } .banner-next { right: 8px; }
   .banner-prev:hover, .banner-next:hover, .banner-prev:focus-visible, .banner-next:focus-visible { background: rgba(255,255,255,.9); }
   .banner-dots { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
-  .banner-dots span { width: 8px; height: 8px; border-radius: 50%; background: #c9c9cf; }
-  .banner-dots span.on { background: var(--hub-accent); }
+  .banner-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--hub-line); }
+  .banner-dots span.on { background: var(--hub-fg); }
   @media (min-width: 900px) {
     .banner-art, .banner-img { aspect-ratio: 8 / 3; padding: 0 64px; }
     .banner-title { font-size: 32px; }
+    .card { grid-template-columns: minmax(0, 1fr) 184px; column-gap: 32px; padding: 16px 0 12px; }
+    .card h2 { font-size: 22px; }
+    .desc { font-size: 15px; }
   }
 </style>
 </head>

@@ -142,7 +142,7 @@ describe('通報の頁: 頭・対象の種類・戻る道 (イシュー#814)', (
         for (const t of [ARTICLE, PROFILE, null]) {
             const { html, csp } = await get(t);
             expect(html).toMatch(/<header class="hub-head">[\s\S]*<a class="hub-brand" href="\/top">AsayakeBookshelf<\/a><a class="hub-action" href="\/top">記事の一覧へ<\/a>/);
-            expect(html).toContain('--hub-accent: #3d52ff');
+            expect(html).toContain('--hub-accent: #0b5c47');
             expect(html).toContain('class="hub-main report-main"');
             expect(csp).toBe(reportPageCsp('https://hub.asayake.org'));
         }

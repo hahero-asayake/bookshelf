@@ -1,8 +1,8 @@
 // 紹介ページ /about (イシュー#913): アプリ AsayakeBookshelf とこのサイト (公開ハブ) の紹介。
 // D1 も KV も読まない (毎回同じ頁)。クエリは描かない (?x= を付けても出力は同じ)。
-// 頭と色は hub-chrome.js の共通の物。共有の絵 (og:image) は top-page.js の OG_IMAGE_URL を読む (値を2か所に書かない)。
+// 頭と色は hub-chrome.js の入口の形 (HUB_ENTRY_CSS・/top と同じ・#913 案J)。共有の絵 (og:image) は top-page.js の OG_IMAGE_URL を読む (値を2か所に書かない)。
 // スクリプトは JSON-LD だけ (動く script は置かない)。
-import { HUB_CHROME_CSS, HUB_ACTION_WRITE, HUB_BRAND, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, HUB_BRAND, hubHeaderHtml } from './hub-chrome.js';
 import { OG_IMAGE_URL } from './top-page.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
 
@@ -67,27 +67,28 @@ function esc(s) {
 }
 const img = (s, cls) => `<img class="${cls}" src="${esc(s.src)}" width="${s.width}" height="${s.height}" alt="${esc(s.alt)}" loading="lazy">`;
 
-const CSS = `${HUB_CHROME_CSS}
+const CSS = `${HUB_ENTRY_CSS}
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; background: var(--hub-bg); color: var(--hub-fg); font-size: 16px; line-height: 1.7; }
   .about { max-width: 720px; }
-  h1 { font-size: 24px; line-height: 1.5; margin: 8px 0 12px; }
+  h1 { font-family: var(--hub-serif); font-size: 24px; line-height: 1.5; margin: 8px 0 12px; }
   .lead { margin: 0 0 24px; }
   .sec { padding: 24px 0; border-top: 1px solid var(--hub-line); }
-  .sec h2 { font-size: 18px; margin: 0 0 8px; }
+  .sec h2 { font-family: var(--hub-serif); font-size: 18px; margin: 0 0 8px; }
   .sec p { margin: 0 0 12px; }
   .sec ul, .sec ol { margin: 0 0 16px; padding-left: 24px; }
   .sec li { margin: 0 0 4px; }
   .shot { display: block; max-width: 100%; height: auto; border: 1px solid var(--hub-line); border-radius: 8px; background: var(--hub-surface); margin: 0 0 16px; }
   .shot.mobile { max-width: 240px; }
-  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 8px; background: var(--hub-accent); color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
+  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--hub-fg); color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
   .flow { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
   .sec .flow { padding: 0; }
-  .flow li { margin: 0; padding: 12px; background: var(--hub-surface); border: 1px solid var(--hub-line); border-radius: 8px; }
+  .flow li { margin: 0; padding: 12px; background: var(--hub-soft); border: 1px solid var(--hub-line); border-radius: 8px; }
   .flow b { display: block; font-size: 15px; }
-  .flow span { display: block; font-size: 13px; color: #555; }
-  .site-footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--hub-line); font-size: 13px; color: #555; display: flex; flex-wrap: wrap; gap: 0 16px; }
-  .site-footer a { color: var(--hub-accent); min-height: 44px; display: inline-flex; align-items: center; }
+  .flow span { display: block; font-size: 13px; color: var(--hub-sub); }
+  .site-footer { margin-top: 48px; padding-top: 8px; border-top: 1px solid var(--hub-line); font-size: 14px; color: var(--hub-sub); display: flex; flex-wrap: wrap; gap: 0 24px; }
+  .site-footer a { color: var(--hub-sub); min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+  .sec a:not(.btn) { color: var(--hub-accent); }
   @media (min-width: 900px) {
     h1 { font-size: 28px; }
     .flow { flex-direction: row; }
