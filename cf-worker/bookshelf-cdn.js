@@ -35,7 +35,8 @@ import { renderTopPage, TOP_SCRIPT } from './top-page.js';
 import { renderAboutPage, renderWritingPage } from './about-page.js';
 import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo } from './report-page.js';
 import { lookupReportTarget } from './report-target.js';
-import { renderBookmarksPage, renderBookmarksScript, bookmarksPageCsp, withBookmarkLink, bookmarkEtag } from './bookmarks-page.js';
+import { renderBookmarksPage, renderBookmarksScript, bookmarksPageCsp, withBookmarkLink, bookmarkEtag, BOOKMARK_PARA_HEAD } from './bookmarks-page.js';
+import { readLikeCount, withLikeLink, likeEtag } from './like-page.js';
 import { countArticleView } from './view-count.js';
 
 export default {
@@ -210,9 +211,16 @@ export default {
         if (isArticlePage(sub)) {
             const html = part ? part.body : (typeof obj.text === 'function' ? await obj.text() : null);
             if (typeof html === 'string') {
-                const withLink = withBookmarkLink(html, username, sub.slice(0, sub.indexOf('/')));
+                const publicId = sub.slice(0, sub.indexOf('/'));
+                const withLink = withBookmarkLink(html, username, publicId);
                 body = withLink;
                 if (withLink !== html) etag = bookmarkEtag(etag);
+                // 「スキ」のリンクと数 (イシュー#925・D1 を1回読むだけ・読めなければ数なし・HIT の道は写しのまま)
+                if (withLink.includes(BOOKMARK_PARA_HEAD) && !withLink.includes('class="pp-like"')) {
+                    const count = await readLikeCount(env, siteId, publicId);
+                    const withLike = withLikeLink(withLink, username, publicId, count);
+                    if (withLike !== withLink) { body = withLike; etag = likeEtag(etag, count); }
+                }
             }
         }
         const headers = serveHeaders(contentType(sub), etag);

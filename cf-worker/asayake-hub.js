@@ -120,6 +120,8 @@ export default {
             if (path === '/community/sites' && request.method === 'POST') return cors(await handleCommunitySiteUpsert(request, env), env, request);
             if (path.startsWith('/community/sites/') && request.method === 'DELETE') return cors(await handleCommunitySiteDelete(request, env, path), env, request);
             if (path === '/community/stars' && request.method === 'POST') return cors(await handleCommunityStar(request, env), env, request);
+            if (path === '/community/stars' && request.method === 'PUT') return cors(await handleArticleStarPut(request, env), env, request);
+            if (path === '/community/stars' && request.method === 'GET') return cors(await handleArticleStarGet(request, env, url), env, request);
             if (path === '/community/me/stars' && request.method === 'GET') return cors(await handleCommunityMyStars(request, env), env, request);
             if (path === '/community/me/article-stats' && request.method === 'GET') return cors(await handleMyArticleStats(request, env), env, request);
             if (path === '/community/bookmarks' && request.method === 'PUT') return cors(await handleBookmarkPut(request, env), env, request);
@@ -1180,8 +1182,13 @@ async function deleteCommunityData(env, uid, siteId = null) {
         stmts.push(env.DB.prepare(`DELETE FROM article_views WHERE site_id = ?1`).bind(siteId));
         stmts.push(env.DB.prepare(`DELETE FROM article_views_daily WHERE site_id = ?1`).bind(siteId));
         stmts.push(env.DB.prepare(`DELETE FROM bookmarks WHERE site_id = ?1`).bind(siteId));   // 自分の記事に付いたブックマーク (#914)
+        // 自分の記事に付いたスキ (#925)。鍵は '<siteId>/<publicId>'＝「<siteId>/ で始まる」を範囲で取る ('/' の次の字が '0')
+        stmts.push(env.DB.prepare(`DELETE FROM stars WHERE target_type = 'article' AND target_id >= ?1 AND target_id < ?2`).bind(`${siteId}/`, `${siteId}0`));
+        stmts.push(env.DB.prepare(`DELETE FROM stats WHERE target_type = 'article' AND target_id >= ?1 AND target_id < ?2`).bind(`${siteId}/`, `${siteId}0`));
     }
     stmts.push(q(`DELETE FROM bookmarks WHERE uid = ?1`));   // 自分が付けたブックマーク (#914)
+    // 上の減算で 0 になった記事のスキの集計の行は残さない (#925)
+    stmts.push(env.DB.prepare(`DELETE FROM stats WHERE target_type = 'article' AND star_count = 0 AND install_count = 0 AND view_count = 0 AND comment_count = 0`));
     await d1Batch(env, stmts);
 }
 
@@ -1752,7 +1759,7 @@ const BOOKMARK_MAX_PER_UID = 500;
 const BOOKMARK_LIST_MAX = 200;
 const BOOKMARK_URL_RE = /^https:\/\/bookshelf\.asayake\.org\/([a-z0-9-]{3,30})\/([0-9A-Za-z]{10})\/$/;
 
-async function resolveBookmarkTarget(env, rawUrl) {
+async function resolveArticleTarget(env, rawUrl) {
     const m = typeof rawUrl === 'string' ? rawUrl.match(BOOKMARK_URL_RE) : null;
     if (!m || !PUBLIC_ID.test(m[2])) return null;
     let rec = await env.KV.get(`uname:${m[1]}`, 'json');
@@ -1769,7 +1776,7 @@ async function handleBookmarkPut(request, env) {
     requireD1(env);
     const body = await request.json().catch(() => ({}));
     if (typeof body.on !== 'boolean') throw httpError(400, 'bad on');
-    const t = await resolveBookmarkTarget(env, body.articleUrl);
+    const t = await resolveArticleTarget(env, body.articleUrl);
     if (!t) throw httpError(404, 'article not found');
     if (!body.on) {
         await env.DB.prepare(`DELETE FROM bookmarks WHERE uid = ?1 AND site_id = ?2 AND public_id = ?3`).bind(sess.uid, t.siteId, t.publicId).run();
@@ -1784,6 +1791,56 @@ async function handleBookmarkPut(request, env) {
     await env.DB.prepare(`INSERT INTO bookmarks (uid, site_id, public_id, owner_uid, url, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(uid, site_id, public_id) DO NOTHING`)
         .bind(sess.uid, t.siteId, t.publicId, t.ownerUid, t.url, Date.now()).run();
     return json({ ok: true, on: true });
+}
+
+// --- 記事のスキ (イシュー#925)。stars・stats に target_type='article'・target_id='<siteId>/<publicId>' で載せる
+// (表は足さない)。鍵は取り消し・再公開で変わらない (sites.id と結ばない)。数は足し引きせず行から数え直す
+// (二重押し・同時押しでも stars の行数と同じ)。0 になった集計の行は残さない。POST /community/stars の toggle は別。
+function articleStarKey(t) {
+    if (!t || typeof t.siteId !== 'string' || t.siteId.includes('/')) return null;   // 退会の範囲の文の前提
+    return `${t.siteId}/${t.publicId}`;
+}
+
+async function readArticleStarCount(env, key) {
+    const r = await env.DB.prepare(`SELECT star_count FROM stats WHERE target_type = 'article' AND target_id = ?1`).bind(key).first();
+    return r ? Math.max(0, Number(r.star_count) || 0) : 0;
+}
+
+// PUT /community/stars { articleUrl, on } → 付ける (on:true) / 外す (on:false) を名指しする (冪等)。応答は { ok, on, count }。
+async function handleArticleStarPut(request, env) {
+    await enforceWriteLimit(request, env);
+    const sess = await requireAuth(request, env);
+    requireD1(env);
+    const body = await request.json().catch(() => ({}));
+    if (typeof body.on !== 'boolean') throw httpError(400, 'bad on');
+    const t = await resolveArticleTarget(env, body.articleUrl);
+    const key = articleStarKey(t);
+    if (!key) throw httpError(404, 'article not found');
+    if (body.on && env.BUCKET && typeof env.BUCKET.head === 'function' && !(await env.BUCKET.head(`sites/${t.siteId}/${t.publicId}/index.html`))) {
+        throw httpError(404, 'article not found');
+    }
+    const cnt = `(SELECT COUNT(*) FROM stars WHERE target_type = 'article' AND target_id = ?1)`;
+    await env.DB.batch([
+        body.on
+            ? env.DB.prepare(`INSERT INTO stars (target_type, target_id, uid, created_at) VALUES ('article', ?1, ?2, ?3) ON CONFLICT(target_type, target_id, uid) DO NOTHING`).bind(key, sess.uid, Date.now())
+            : env.DB.prepare(`DELETE FROM stars WHERE target_type = 'article' AND target_id = ?1 AND uid = ?2`).bind(key, sess.uid),
+        env.DB.prepare(`INSERT INTO stats (target_type, target_id, star_count, install_count, view_count, comment_count) VALUES ('article', ?1, ${cnt}, 0, 0, 0) ON CONFLICT(target_type, target_id) DO UPDATE SET star_count = ${cnt}`).bind(key),
+        env.DB.prepare(`DELETE FROM stats WHERE target_type = 'article' AND target_id = ?1 AND star_count = 0 AND install_count = 0 AND view_count = 0 AND comment_count = 0`).bind(key),
+    ]);
+    return json({ ok: true, on: body.on, count: await readArticleStarCount(env, key) });
+}
+
+// GET /community/stars?articleUrl= → { count, on }。鍵なしで読める (on は Bearer が解決できた時だけ true になりうる)。
+async function handleArticleStarGet(request, env, url) {
+    requireD1(env);
+    const t = await resolveArticleTarget(env, url.searchParams.get('articleUrl'));
+    const key = articleStarKey(t);
+    if (!key) throw httpError(404, 'article not found');
+    const count = await readArticleStarCount(env, key);
+    const uid = await optionalUid(request, env);
+    let on = false;
+    if (uid) on = !!(await env.DB.prepare(`SELECT 1 AS x FROM stars WHERE target_type = 'article' AND target_id = ?1 AND uid = ?2`).bind(key, uid).first());
+    return json({ count, on });
 }
 
 // GET /community/me/bookmarks → 自分の一覧 (新しい順・200件まで)。隠された記事 (sites.status != 'active') は出さない。

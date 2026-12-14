@@ -238,13 +238,15 @@ export function renderBookmarksScript(hubApiOrigin) {
 // 数は出さない (ハヘロ決裁 4A＝ブックマークされた数は書いた人だけに見せる)。
 const ARTICLE_END_RE = /<\/article>(\s*)<footer class="pub-footer">/g;
 export const BOOKMARK_LINK_LABEL = 'ブックマークする';
+// 「ブックマークする」の段落の頭。スキのリンク (like-page.js・#925) はこの直後に入る＝出す HTML は前と同じ
+export const BOOKMARK_PARA_HEAD = '<p class="pp-bookmark" style="margin:28px 0 0">';
 export function withBookmarkLink(html, username, publicId) {
     if (typeof html !== 'string' || !html) return html;
     if (!/^[a-z0-9-]{3,30}$/.test(String(username || '')) || !/^[0-9A-Za-z]{10}$/.test(String(publicId || ''))) return html;
     const hits = html.match(ARTICLE_END_RE);
     if (!hits || hits.length !== 1) return html;
     if (html.includes('class="pp-bookmark"')) return html;
-    const link = `<p class="pp-bookmark" style="margin:28px 0 0"><a href="/bookmarks?add=${username}/${publicId}" rel="nofollow" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid currentColor;border-radius:22px;font-weight:600;text-decoration:none">${BOOKMARK_LINK_LABEL}</a></p>\n`;
+    const link = `${BOOKMARK_PARA_HEAD}<a href="/bookmarks?add=${username}/${publicId}" rel="nofollow" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid currentColor;border-radius:22px;font-weight:600;text-decoration:none">${BOOKMARK_LINK_LABEL}</a></p>\n`;
     return html.replace(ARTICLE_END_RE, (m, sp) => `${link}</article>${sp}<footer class="pub-footer">`);
 }
 

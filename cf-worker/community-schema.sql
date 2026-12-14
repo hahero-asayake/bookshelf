@@ -42,7 +42,7 @@ CREATE INDEX IF NOT EXISTS idx_site_tags_tag ON site_tags(tag);
 
 -- 集計 (ランキング読取の高速化。star/comment/install は書込時に増減する)。
 CREATE TABLE IF NOT EXISTS stats (
-  target_type   TEXT NOT NULL,             -- 'plugin' | 'site'
+  target_type   TEXT NOT NULL,             -- 'plugin' | 'site' | 'article' (記事のスキ・#925。target_id は '<siteId>/<publicId>')
   target_id     TEXT NOT NULL,
   star_count    INTEGER NOT NULL DEFAULT 0,
   install_count INTEGER NOT NULL DEFAULT 0,
@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS stats (
 
 -- スター (ログイン無料・1 uid 1 票で重複防止)。
 CREATE TABLE IF NOT EXISTS stars (
-  target_type TEXT NOT NULL,
+  target_type TEXT NOT NULL,              -- 'plugin' | 'site' | 'article' (記事のスキ・#925。取り消しでは消さず退会で消す)
   target_id   TEXT NOT NULL,
   uid         TEXT NOT NULL,
   created_at  INTEGER NOT NULL,
