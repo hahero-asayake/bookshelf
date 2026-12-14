@@ -66,9 +66,9 @@ describe('bookshelf-cdn Worker', () => {
         expect(await res.text()).not.toContain('siteX');
     });
 
-    it('①予約語 (/about 等) は username 解決を試みず 404 (/top だけ S7 で専用ページになった)', async () => {
+    it('①予約語 (/help 等) は username 解決を試みず 404 (専用ページを持つのは /top・/about (#913)・/report だけ)', async () => {
         const KV = makeKV({});
-        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/about/'), env(KV, makeBucket()), ctx);
+        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/help/'), env(KV, makeBucket()), ctx);
         expect(res.status).toBe(404);
     });
 
@@ -271,6 +271,13 @@ describe('/top (全ユーザー横断の公開記事一覧・S7・イシュー#2
         const res = await worker.fetch(new Request('https://bookshelf.asayake.org/sitemap.xml'), env(KV, makeBucket()), ctx);
         const body = await res.text();
         expect(body).toContain('<loc>https://bookshelf.asayake.org/top</loc>');
+    });
+
+    it('/sitemap.xml に /about (紹介ページ・#913) を含む', async () => {
+        const KV = makeKV({});
+        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/sitemap.xml'), env(KV, makeBucket()), ctx);
+        const body = await res.text();
+        expect(body).toContain('<loc>https://bookshelf.asayake.org/about</loc>');
     });
 
     it('問い合わせ窓口の mailto フッターを含む (suspended-page.js の OPERATOR_EMAIL と共用・#339)', async () => {

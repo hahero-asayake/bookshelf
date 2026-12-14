@@ -308,7 +308,7 @@
 | app | `index.html` の body | 表示される文字と、placeholder・title・aria-label・alt |
 | app | `js/` の下の JS（`js/vendor` は除く） | 日本語を含む文字列リテラルの全部（toast・confirm・alert の文字列、title・message・okLabel・cancelLabel の値を含む）。HTML を組み立てる文字列は、上の4属性とタグの間の文字に分ける |
 | error | 上と同じ JS と `cf-worker/*.js` | `…Error(…)` の文字列と、キー `error` の値。`cf-worker` の JS（公開ページの生成元を除く）の文字列は全部 |
-| public | `js/publish-article-generator.js`、`cf-worker/top-page.js`・`report-page.js`・`suspended-page.js` | 公開ページに出る固定の文言 |
+| public | `js/publish-article-generator.js`、`cf-worker/top-page.js`・`about-page.js`・`report-page.js`・`suspended-page.js` | 公開ページに出る固定の文言 |
 | ogp | `index.html` の head、上の公開ページの生成元、`manifest.webmanifest` | title・description・`og:*`・`twitter:*`・name・short_name |
 | legal | `legal/*.html` | 本文と title |
 

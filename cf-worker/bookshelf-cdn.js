@@ -10,6 +10,7 @@
 //   GET https://bookshelf.asayake.org/<username>/              → R2 sites/<siteId>/index.html (プロフィール/一覧)
 //
 //   GET https://bookshelf.asayake.org/top                       → 全ユーザー横断の公開記事一覧 (SSR・S7・イシュー#269)
+//   GET https://bookshelf.asayake.org/about                     → 紹介ページ (固定の頁・D1/KV を読まない・イシュー#913)
 //   GET https://bookshelf.asayake.org/go/<siteId>/<asin>        → hub の同じ道へ 302 (記事の中の本のリンク・イシュー#699)
 //
 // env バインディング (wrangler.bookshelf.toml, read-only 運用):
@@ -29,6 +30,7 @@ import { suspendedResponse } from './suspended-page.js';
 import { isArticlePage, articleWithPart } from './author-part.js';
 import { buildRobotsTxt, buildSitemapXml } from './seo.js';
 import { renderTopPage } from './top-page.js';
+import { renderAboutPage } from './about-page.js';
 import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo } from './report-page.js';
 import { lookupReportTarget } from './report-target.js';
 import { countArticleView } from './view-count.js';
@@ -64,9 +66,11 @@ export default {
         const username = slash < 0 ? rest : rest.slice(0, slash);
         let sub = slash < 0 ? '' : rest.slice(slash + 1);
 
-        // /top (全ユーザー横断の公開記事一覧) は S7 で実装済み。予約語チェックより前で捌く (他の予約語は
-        // まだ専用ページを持たない・/about 等は引き続き 404)。クエリ (?tag=/?cursor=) 付きも同じ扱い。
+        // /top (全ユーザー横断の公開記事一覧) は S7 で実装済み。予約語チェックより前で捌く (専用ページを持つ
+        // 予約語は /top・/about・/report だけ。他は下の 404)。クエリ (?tag=/?cursor=) 付きも同じ扱い。
         if (username === 'top') return renderTopPage(env, url);
+        // /about (紹介ページ・イシュー#913): D1 も KV も読まない固定の頁。/about/ も同じ頁。/about/x は下の予約語の 404。
+        if (username === 'about' && !sub) return renderAboutPage(url);
 
         // /report (通報専用ページ・イシュー#408): ハブのオリジン上でログイン〜送信まで完結させる。
         // /public (ユーザー公開ページ) の CSP (ADR-032) には手を入れず、この1ページだけ専用 CSP を被せる。
@@ -122,7 +126,7 @@ export default {
 
         if (!username) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
         if (isReservedTopLevel(username)) {
-            // ①②いずれの予約語も専用ページを持たない (/top は上で処理済み・/about 等は別イシュー)
+            // ①②いずれの予約語も専用ページを持たない (/top・/about・/report は上で処理済み)
             return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
         }
         if (username.split('/').some(s => s === '..') || sub.split('/').some(s => s === '..')) {

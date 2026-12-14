@@ -11,7 +11,7 @@ import { HUB_CHROME_CSS, HUB_ACTION_MAKE, hubHeaderHtml } from './hub-chrome.js'
 // js/publish-article-generator.js `SHARED_OG_IMAGE` と同一アセット・同一URLを指す
 // (cf-worker からは別ファイルのため定数を共有できず、ここは値を直書きで同期する)。
 // ?v= は画像を差し替えるたびに上げる (2026-10-24: キャッチ文言・バッジを外しロゴのみに変更)。
-const OG_IMAGE_URL = 'https://asayake.org/bookshelf/icons/og-image.png?v=2026102402';
+export const OG_IMAGE_URL = 'https://asayake.org/bookshelf/icons/og-image.png?v=2026102402';
 
 // 仮の説明文 (T11・イシュー#335・2026-10-24 ②判断)。ハヘロ決裁「共有画像のデザインは概ね良いが文言に
 // 課題あり。コンセプトを明確にして宣伝用記事作成などをしながら文言を固める」を受け、固まるまでは

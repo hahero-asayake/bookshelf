@@ -2,7 +2,7 @@
 // ユーザーページの掲載対象は KV `uname:<username>` を列挙して決める (username→siteId 解決に既に
 // 使っている索引をそのまま使い回す。新しい索引は増やさない)。件数上限は KV.list() の1呼び出し上限
 // (1000件) をそのまま採用する(ローンチ前の登録者数はこれで十分足りる規模。超えたらページング対応が要る)。
-// /top (S7・イシュー#269で追加) は常設の公開ページなので無条件で載せる (D1 問い合わせ不要)。
+// /top (S7・イシュー#269で追加) と /about (紹介ページ・イシュー#913) は常設の公開ページなので無条件で載せる (D1 問い合わせ不要)。
 
 export function buildRobotsTxt(origin) {
     return `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`;
@@ -34,7 +34,7 @@ async function listArticlePublicIds(env, siteId) {
 
 export async function buildSitemapXml(env, origin) {
     const list = await env.KV.list({ prefix: 'uname:', limit: 1000 });
-    const urls = [`${origin}/top`];
+    const urls = [`${origin}/top`, `${origin}/about`];
     for (const key of list.keys) {
         const username = key.name.slice('uname:'.length);
         const rec = await env.KV.get(key.name, 'json');
