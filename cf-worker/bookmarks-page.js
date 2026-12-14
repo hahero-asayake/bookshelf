@@ -150,7 +150,7 @@ export function renderBookmarksScript(hubApiOrigin) {
       body.appendChild(meta);
       li.appendChild(body);
       var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'bm-remove'; btn.textContent = '外す';
-      btn.setAttribute('aria-label', '「' + (it.title || '題なし') + '」のブックマークを外す');
+      btn.setAttribute('aria-label', 'ブックマークを外す：' + (it.title || '題なし'));
       btn.addEventListener('click', function(){
         btn.disabled = true; setError(''); setStatus('');
         put(it.url, false).then(function(res){

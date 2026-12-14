@@ -135,7 +135,7 @@ for (const width of [390, 1280]) {
         expect(s.DB._db.prepare('SELECT COUNT(*) AS n FROM bookmarks').get().n).toBe(1);
 
         // 外す (Tab で届くボタン)
-        const rm = page.getByRole('button', { name: /のブックマークを外す$/ });
+        const rm = page.getByRole('button', { name: /^ブックマークを外す：/ });
         await rm.focus();
         await page.keyboard.press('Enter');
         await expect(page.locator('#bm-status')).toHaveText('ブックマークを外しました。');
