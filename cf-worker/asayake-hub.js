@@ -122,6 +122,8 @@ export default {
             if (path === '/community/stars' && request.method === 'POST') return cors(await handleCommunityStar(request, env), env, request);
             if (path === '/community/me/stars' && request.method === 'GET') return cors(await handleCommunityMyStars(request, env), env, request);
             if (path === '/community/me/article-stats' && request.method === 'GET') return cors(await handleMyArticleStats(request, env), env, request);
+            if (path === '/community/bookmarks' && request.method === 'PUT') return cors(await handleBookmarkPut(request, env), env, request);
+            if (path === '/community/me/bookmarks' && request.method === 'GET') return cors(await handleMyBookmarks(request, env), env, request);
             if (path === '/community/comments' && request.method === 'GET') return cors(await handleCommunityCommentsList(request, env, url), env, request);
             if (path === '/community/comments' && request.method === 'POST') return cors(await handleCommunityCommentAdd(request, env), env, request);
             if (path === '/community/install' && request.method === 'POST') return cors(await handleCommunityInstall(request, env), env, request);
@@ -1177,7 +1179,9 @@ async function deleteCommunityData(env, uid, siteId = null) {
     if (siteId) {
         stmts.push(env.DB.prepare(`DELETE FROM article_views WHERE site_id = ?1`).bind(siteId));
         stmts.push(env.DB.prepare(`DELETE FROM article_views_daily WHERE site_id = ?1`).bind(siteId));
+        stmts.push(env.DB.prepare(`DELETE FROM bookmarks WHERE site_id = ?1`).bind(siteId));   // 自分の記事に付いたブックマーク (#914)
     }
+    stmts.push(q(`DELETE FROM bookmarks WHERE uid = ?1`));   // 自分が付けたブックマーク (#914)
     await d1Batch(env, stmts);
 }
 
@@ -1727,11 +1731,75 @@ async function handleMyArticleStats(request, env) {
     ]);
     const wk = new Map((week.results || []).map(r => [r.public_id, Number(r.v) || 0]));
     const td = new Map((day.results || []).map(r => [r.public_id, Number(r.views) || 0]));
+    // ブックマークされた数 (自分で付けた分は数えない・誰が付けたかは返さない)
+    const bm = await env.DB.prepare(`SELECT public_id, COUNT(*) AS n FROM bookmarks WHERE site_id = ?1 AND uid != owner_uid GROUP BY public_id`).bind(sess.siteId).all();
+    const bmMap = new Map((bm.results || []).map(r => [r.public_id, Number(r.n) || 0]));
     const articles = (tot.results || []).map(r => ({
         publicId: r.public_id, views: Number(r.views) || 0, today: td.get(r.public_id) || 0, last7: wk.get(r.public_id) || 0,
-        firstAt: r.first_at, lastAt: r.last_at,
+        bookmarks: bmMap.get(r.public_id) || 0, firstAt: r.first_at, lastAt: r.last_at,
     }));
+    const seen = new Set(articles.map(a => a.publicId));
+    for (const [publicId, n] of bmMap) {
+        if (!seen.has(publicId)) articles.push({ publicId, views: 0, today: 0, last7: 0, bookmarks: n, firstAt: null, lastAt: null });
+    }
     return json({ articles });
+}
+
+// ===== ブックマーク (イシュー#914・ログインした人が記事を後で読むために保存する) =====
+// 記事の URL は https://bookshelf.asayake.org/<名前>/<publicId>/ だけ。KV uname:<名前> で持ち主を引く
+// (改名前の名前は movedTo を1回辿る・墓標と無い名前は対象にしない)。uid・siteId は呼び手の中だけで使い、応答に出さない。
+const BOOKMARK_MAX_PER_UID = 500;
+const BOOKMARK_LIST_MAX = 200;
+const BOOKMARK_URL_RE = /^https:\/\/bookshelf\.asayake\.org\/([a-z0-9-]{3,30})\/([0-9A-Za-z]{10})\/$/;
+
+async function resolveBookmarkTarget(env, rawUrl) {
+    const m = typeof rawUrl === 'string' ? rawUrl.match(BOOKMARK_URL_RE) : null;
+    if (!m || !PUBLIC_ID.test(m[2])) return null;
+    let rec = await env.KV.get(`uname:${m[1]}`, 'json');
+    let name = m[1];
+    if (rec && rec.movedTo) { name = rec.movedTo; rec = await env.KV.get(`uname:${name}`, 'json'); }
+    if (!rec || rec.tombstone || rec.movedTo || !rec.uid || !rec.siteId) return null;
+    return { ownerUid: rec.uid, siteId: rec.siteId, publicId: m[2], url: `https://bookshelf.asayake.org/${name}/${m[2]}/` };
+}
+
+// PUT /community/bookmarks { articleUrl, on } → 付ける (on:true) / 外す (on:false) を名指しする。押し直しで反転しない (冪等)。
+async function handleBookmarkPut(request, env) {
+    await enforceWriteLimit(request, env);
+    const sess = await requireAuth(request, env);
+    requireD1(env);
+    const body = await request.json().catch(() => ({}));
+    if (typeof body.on !== 'boolean') throw httpError(400, 'bad on');
+    const t = await resolveBookmarkTarget(env, body.articleUrl);
+    if (!t) throw httpError(404, 'article not found');
+    if (!body.on) {
+        await env.DB.prepare(`DELETE FROM bookmarks WHERE uid = ?1 AND site_id = ?2 AND public_id = ?3`).bind(sess.uid, t.siteId, t.publicId).run();
+        return json({ ok: true, on: false });
+    }
+    if (env.BUCKET && typeof env.BUCKET.head === 'function' && !(await env.BUCKET.head(`sites/${t.siteId}/${t.publicId}/index.html`))) {
+        throw httpError(404, 'article not found');
+    }
+    const cnt = await env.DB.prepare(`SELECT COUNT(*) AS n FROM bookmarks WHERE uid = ?1`).bind(sess.uid).first();
+    const has = await env.DB.prepare(`SELECT 1 AS x FROM bookmarks WHERE uid = ?1 AND site_id = ?2 AND public_id = ?3`).bind(sess.uid, t.siteId, t.publicId).first();
+    if (!has && cnt && Number(cnt.n) >= BOOKMARK_MAX_PER_UID) throw httpError(400, 'too many bookmarks');
+    await env.DB.prepare(`INSERT INTO bookmarks (uid, site_id, public_id, owner_uid, url, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(uid, site_id, public_id) DO NOTHING`)
+        .bind(sess.uid, t.siteId, t.publicId, t.ownerUid, t.url, Date.now()).run();
+    return json({ ok: true, on: true });
+}
+
+// GET /community/me/bookmarks → 自分の一覧 (新しい順・200件まで)。隠された記事 (sites.status != 'active') は出さない。
+// sites に行が無い記事 (取り消し中) も出さない。uid・owner_uid・site_id は返さない。
+async function handleMyBookmarks(request, env) {
+    const sess = await requireAuth(request, env);
+    requireD1(env);
+    const rs = await env.DB.prepare(`SELECT s.url, s.title, s.cover_url, p.display_name, b.created_at
+        FROM bookmarks b
+        JOIN sites s ON s.uid = b.owner_uid AND s.public_id = b.public_id AND s.status = 'active'
+        LEFT JOIN profiles p ON p.uid = b.owner_uid AND p.status = 'active'
+        WHERE b.uid = ?1 ORDER BY b.created_at DESC LIMIT ${BOOKMARK_LIST_MAX}`).bind(sess.uid).all();
+    const bookmarks = (rs.results || []).map(r => ({
+        url: r.url, title: r.title || '', coverUrl: r.cover_url || '', author: r.display_name || '', createdAt: r.created_at,
+    }));
+    return json({ bookmarks });
 }
 
 // コメント閲覧 (公開)。uid は晒さず author_name のみ返す。

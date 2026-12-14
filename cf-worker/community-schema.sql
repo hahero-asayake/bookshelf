@@ -141,3 +141,18 @@ CREATE TABLE IF NOT EXISTS article_views_daily (
   views     INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (site_id, public_id, day)
 );
+
+
+-- イシュー#914: ブックマーク。migrations/0007_bookmarks.sql と同じ文。
+-- ブックマーク (ログインした人が、後で読む記事を保存する)。スター (stars) とは別の物。
+-- 鍵は付けた人と記事 (持ち主のサイト・publicId)。記事の取り消しでは消さない (再公開で戻る)。
+CREATE TABLE IF NOT EXISTS bookmarks (
+  uid        TEXT NOT NULL,              -- 付けた人 (Google sub)。外へ出さない
+  site_id    TEXT NOT NULL,              -- 記事の持ち主のサイト
+  public_id  TEXT NOT NULL,              -- 記事の publicId (10 文字・不変)
+  owner_uid  TEXT NOT NULL,              -- 記事の持ち主 (sites との突き合わせに使う)。外へ出さない
+  url        TEXT NOT NULL,              -- 付けた時の記事の URL の写し (sites に行が無い記事の表示用)
+  created_at INTEGER NOT NULL,           -- epoch ms
+  PRIMARY KEY (uid, site_id, public_id)
+);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_article ON bookmarks(site_id, public_id);
