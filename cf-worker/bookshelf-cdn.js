@@ -35,6 +35,7 @@ import { renderTopPage, TOP_SCRIPT } from './top-page.js';
 import { renderAboutPage, renderWritingPage } from './about-page.js';
 import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo } from './report-page.js';
 import { lookupReportTarget } from './report-target.js';
+import { renderBookmarksPage, renderBookmarksScript, bookmarksPageCsp, withBookmarkLink, bookmarkEtag } from './bookmarks-page.js';
 import { countArticleView } from './view-count.js';
 
 export default {
@@ -69,7 +70,7 @@ export default {
         let sub = slash < 0 ? '' : rest.slice(slash + 1);
 
         // /top (全ユーザー横断の公開記事一覧) は S7 で実装済み。予約語チェックより前で捌く (専用ページを持つ
-        // 予約語は /top・/about・/report だけ。他は下の 404)。クエリ (?tag=/?cursor=) 付きも同じ扱い。
+        // 予約語は /top・/about・/report・/bookmarks だけ。他は下の 404)。クエリ (?tag=/?cursor=) 付きも同じ扱い。
         if (username === 'top') return renderTopPage(env, url);
         // /about (紹介ページ・イシュー#913): D1 も KV も読まない固定の頁。/about/ も同じ頁。/about/x は下の予約語の 404。
         if (username === 'about' && !sub) return renderAboutPage(url);
@@ -114,6 +115,31 @@ export default {
             });
         }
 
+        // /bookmarks (ブックマークのページ・イシュー#914): 通報の頁と同じ形 (専用の CSP・no-store・noindex)。
+        // KV も D1 も読まない (付ける・一覧はページの script が hub へ送る)。?add=<名前>/<publicId> は形を見るだけ。
+        if (username === 'bookmarks' && !sub) {
+            const html = renderBookmarksPage({ add: url.searchParams.get('add') || '', googleClientId: env.GOOGLE_CLIENT_ID || '' });
+            return new Response(html, {
+                headers: {
+                    'Content-Type': 'text/html; charset=utf-8',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Referrer-Policy': 'no-referrer',
+                    'Content-Security-Policy': bookmarksPageCsp(env.HUB_API_ORIGIN || 'https://hub.asayake.org'),
+                    'Cache-Control': 'no-store',
+                    'X-Robots-Tag': 'noindex'
+                }
+            });
+        }
+        if (username === 'bookmarks.js') {
+            return new Response(renderBookmarksScript(env.HUB_API_ORIGIN || 'https://hub.asayake.org'), {
+                headers: {
+                    'Content-Type': 'application/javascript; charset=utf-8',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Cache-Control': 'public, max-age=3600'
+                }
+            });
+        }
+
         // /go/<siteId>/<asin> (公開ページの本のリンク・イシュー#699): 記事はこの Worker が配信するので、記事の中の
         // 本のリンク (先頭が / の相対パス) はこのオリジンに届く。行き先 (プランとタグ) を決めるのは hub の /go
         // (asayake-hub.js handleGo) だけにして、ここは同じ道へ 302 で送るだけにする = KV を読まない・タグを持たない
@@ -136,7 +162,7 @@ export default {
 
         if (!username) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
         if (isReservedTopLevel(username)) {
-            // ①②いずれの予約語も専用ページを持たない (/top・/about・/report は上で処理済み)
+            // ①②いずれの予約語も専用ページを持たない (/top・/about・/report・/bookmarks は上で処理済み)
             return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
         }
         if (username.split('/').some(s => s === '..') || sub.split('/').some(s => s === '..')) {
@@ -178,12 +204,23 @@ export default {
 
         // 記事のページは書いた人の部品 (profile.json) を差し込んで配る (イシュー#896)。ETag は記事の版.部品の版
         const part = isArticlePage(sub) ? await articleWithPart(env.BUCKET, siteId, obj) : null;
-        const headers = serveHeaders(contentType(sub), part ? part.etag : obj.httpEtag);
+        let body = part ? part.body : obj.body;
+        let etag = part ? part.etag : obj.httpEtag;
+        // 記事のページに「ブックマークする」のリンクを足す (イシュー#914・当てる所が1か所の時だけ・当たらなければ素通し)
+        if (isArticlePage(sub)) {
+            const html = part ? part.body : (typeof obj.text === 'function' ? await obj.text() : null);
+            if (typeof html === 'string') {
+                const withLink = withBookmarkLink(html, username, sub.slice(0, sub.indexOf('/')));
+                body = withLink;
+                if (withLink !== html) etag = bookmarkEtag(etag);
+            }
+        }
+        const headers = serveHeaders(contentType(sub), etag);
         // 一覧に出さない印 (uname:<username>.unlisted === true。運営のテスト専用アカウント用に運営が KV を直接書く) の
         // アカウントは、配信は続けたまま検索に出さない (sitemap から外す seo.js・ハブの索引に載せない handlePublish と同じ印)。
         // ヘッダはキャッシュにも一緒に入る。印を付け外しした直後はキャッシュの max-age (60秒) だけ反映が遅れる。
         if (rec.unlisted === true) headers['X-Robots-Tag'] = 'noindex';
-        const res = new Response(part ? part.body : obj.body, { headers });
+        const res = new Response(body, { headers });
         if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(cacheKey, res.clone()));
         countArticleView(request, env, ctx, { pathname, siteId }); // 閲覧数 (MISS の道・KV は読み直さない・イシュー#914)
         return request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res;
