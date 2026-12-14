@@ -55,6 +55,11 @@ export const OPENERS_MAIN = {
         root: '#dashboard-home-menu',
         open: async (page) => { await page.locator('#dashboard-home-menu-btn').click(); },
     },
+    // イシュー#926 Q3=案Y: カードの「…」(設定／後ろに追加／外す)
+    'widget-op-menu': {
+        root: '#widget-op-menu',
+        open: async (page) => { await page.locator('#dashboard-grid .dashboard-widget .widget-menu-btn').first().click(); },
+    },
     'widget-picker': {
         after: 'home-edit',
         root: '#widget-picker-overlay',
