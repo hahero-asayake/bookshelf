@@ -316,3 +316,61 @@ test('面 (設定) の上で押している間の一覧は inert にならない
     await page.keyboard.up('?');
     await expect(peek(page)).toBeHidden();
 });
+
+// 行が画面に収まらない時: 一覧の中が動き、最後の行まで見られる・下の画面は動かない
+for (const vp of [{ width: 1280, height: 600, touch: false }, { width: 390, height: 844, touch: true }]) {
+    test.describe(`行が多い時 ${vp.width}×${vp.height}`, () => {
+        test.use({ viewport: { width: vp.width, height: vp.height }, hasTouch: vp.touch });
+
+        test('押している間はホイールで中が動き、出したままの時は PageDown・↓で動く・中を押しても消えない・下の画面は動かない', async ({ page, browserName }) => {
+            test.skip(browserName !== 'chromium', 'chromium で見る');
+            test.setTimeout(90_000);
+            await boot(page, browserName);
+            // 行を増やす (どの画面でも に 30 行)
+            await page.evaluate(() => {
+                for (let i = 0; i < 30; i++) window.Shortcuts.DEFS.push({ id: `test.extra${i}`, keys: [`F${(i % 12) + 1}`], screens: ['global'], label: `足した行 ${i}`, inInput: false, src: 'js/ui/shortcuts.js' });
+            });
+            const scrolls = () => page.evaluate(() => [window.scrollY, ...[...document.querySelectorAll('*')].filter((e) => e.scrollTop > 0 && e.id !== 'shortcut-peek-body').map((e) => e.id || e.className)]);
+            const before = await scrolls();
+            const body = page.locator('#shortcut-peek-body');
+            const lastRow = page.locator('#shortcut-peek-body .shortcut-row').last();
+            const lastVisible = async () => {
+                const b = await body.boundingBox();
+                const r = await lastRow.boundingBox();
+                return r.y + r.height <= b.y + b.height + 1;
+            };
+            await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+
+            // 押している間: 下の端に続きの印・ホイールで最後の行まで動く
+            await page.keyboard.down('?');
+            await expect(peek(page)).toBeVisible();
+            expect(await body.evaluate((e) => e.scrollHeight > e.clientHeight), '行が収まってしまい、動かす場面にならない').toBe(true);
+            await expect(peek(page)).toHaveAttribute('data-more', '');
+            const pb = await peek(page).boundingBox();
+            expect(pb.y + pb.height, '一覧が画面の下にはみ出した').toBeLessThanOrEqual(vp.height);
+            await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2);
+            for (let i = 0; i < 20 && !(await lastVisible()); i++) await page.mouse.wheel(0, 400);
+            expect(await lastVisible(), 'ホイールで最後の行まで動かない').toBe(true);
+            await expect(peek(page)).not.toHaveAttribute('data-more', '');
+            expect(await scrolls(), '下の画面が動いた').toEqual(before);
+            await page.waitForTimeout(450);
+            await page.keyboard.up('?');
+            await expect(peek(page)).toBeHidden();
+
+            // 短い押しで出したまま: PageDown・↓で動く・中を押しても消えない・外を押すと消える
+            await page.keyboard.press('?');
+            await expect(peek(page)).toBeVisible();
+            expect(await body.evaluate((e) => e.scrollTop)).toBe(0);
+            for (let i = 0; i < 20 && !(await lastVisible()); i++) await page.keyboard.press('PageDown');
+            expect(await lastVisible(), 'PageDown で最後の行まで動かない').toBe(true);
+            await page.keyboard.press('ArrowUp');
+            expect(await lastVisible(), '↑で上へ動かない').toBe(false);
+            expect(await scrolls(), '下の画面が動いた').toEqual(before);
+            const pb2 = await peek(page).boundingBox();
+            await page.mouse.click(pb2.x + pb2.width / 2, pb2.y + pb2.height / 2);
+            await expect(peek(page), '一覧の中を押したら消えた').toBeVisible();
+            await page.mouse.click(2, vp.height - 2);
+            await expect(peek(page)).toBeHidden();
+        });
+    });
+}

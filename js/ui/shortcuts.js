@@ -31,6 +31,7 @@
         { id: 'surface.close', keys: ['Escape'], screens: ['global'], label: '一番上の画面・窓を閉じる', inInput: true, src: 'js/ui/surface.js' },
         { id: 'help.open', keys: ['?'], screens: ['global'], label: '押している間、キーの一覧を出す', inInput: false, src: 'js/ui/shortcuts.js' },
         { id: 'help.openMod', keys: ['Mod+/'], screens: ['global'], label: '押している間、キーの一覧を出す（文字の欄の中でも）', inInput: true, src: 'js/ui/shortcuts.js' },
+        { id: 'help.scroll', keys: ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'], screens: ['global'], label: 'キーの一覧の中を動かす', context: 'キーの一覧を出したまま', inInput: true, src: 'js/bookshelf.js' },
         { id: 'focus.next', keys: ['Tab', 'Shift+Tab'], screens: ['global'], label: '次・前の操作へ移る', inInput: true, src: null },
 
         // ⌘K

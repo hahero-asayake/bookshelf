@@ -1275,12 +1275,37 @@ class VirtualBookshelf {
             hidePeek();
         });
         document.addEventListener('keydown', (e) => {
-            if (!peek || !peek.sticky || !window.Surface.isEsc(e)) return;
+            if (!peek || !peek.sticky) return;
+            if (window.Surface.isEsc(e)) {
+                e.preventDefault();
+                e.stopImmediatePropagation(); // 出しっぱなしの一覧だけを消す (下の面は閉じない)
+                hidePeek();
+                return;
+            }
+            // 出したままの時は ↑↓・PageUp/PageDown で一覧の中を動かす (下の画面には渡さない)
+            if (!window.Shortcuts.match('help.scroll', e)) return;
+            const body = document.getElementById('shortcut-peek-body');
+            if (!body) return;
+            const page = Math.max(40, body.clientHeight * 0.9);
+            const dy = e.key === 'ArrowUp' ? -40 : e.key === 'ArrowDown' ? 40 : e.key === 'PageUp' ? -page : e.key === 'PageDown' ? page : 0;
             e.preventDefault();
-            e.stopImmediatePropagation(); // 出しっぱなしの一覧だけを消す (下の面は閉じない)
+            e.stopImmediatePropagation();
+            body.scrollTop += dy;
+        }, true);
+        // 一覧の外を押すと消す (一覧の中を押しても消えない＝指で中を動かせる)
+        document.addEventListener('pointerdown', (e) => {
+            if (!peek || !peek.sticky) return;
+            const el = document.getElementById('shortcut-peek');
+            if (el && e.target && el.contains(e.target)) return;
             hidePeek();
         }, true);
-        document.addEventListener('pointerdown', () => { if (peek && peek.sticky) hidePeek(); }, true);
+        // ホイール・トラックパッドは一覧の中だけを動かす (下の画面へ伝えない)
+        const peekEl = document.getElementById('shortcut-peek');
+        const peekBody = document.getElementById('shortcut-peek-body');
+        if (peekEl && peekBody) {
+            peekEl.addEventListener('wheel', (e) => { e.preventDefault(); peekBody.scrollTop += e.deltaY; }, { passive: false });
+            peekBody.addEventListener('scroll', () => this._markShortcutPeekMore());
+        }
         const helpClose = document.getElementById('shortcut-help-close');
         if (helpClose) helpClose.addEventListener('click', () => this.closeShortcutHelp());
         const helpModal = document.getElementById('shortcut-help-modal');
@@ -7370,6 +7395,16 @@ class VirtualBookshelf {
         body.innerHTML = this._shortcutHelpHtml(screens);
         el.dataset.screens = screens.join(' ');
         el.hidden = false;
+        body.scrollTop = 0;
+        this._markShortcutPeekMore();
+    }
+
+    // 下に続きがある時は印 (下の影) を出す
+    _markShortcutPeekMore() {
+        const el = document.getElementById('shortcut-peek');
+        const body = document.getElementById('shortcut-peek-body');
+        if (!el || !body) return;
+        el.toggleAttribute('data-more', body.scrollTop + body.clientHeight < body.scrollHeight - 1);
     }
 
     _hideShortcutPeek() {

@@ -8135,15 +8135,20 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
 }
 .shortcut-context { color: var(--muted, #8a90a0); font-size: 0.85em; }
 
-/* 押している間だけ出す一覧: 暗幕なし・一覧も少し透ける (後ろの画面が見える)。押す操作を邪魔しないよう pointer-events は通す */
+/* 押している間だけ出す一覧: 暗幕なし・一覧も少し透ける (後ろの画面が見える)。
+   行が画面に収まらない時は中 (#shortcut-peek-body) が動く。pointer-events は一覧の中だけ有効 (ホイール・指で動かす)。
+   広い画面では「この画面」と「どの画面でも」を2段に組む */
 .shortcut-peek {
     position: fixed;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
     z-index: var(--ov-z-peek);
+    display: flex;
+    flex-direction: column;
     width: min(640px, calc(100vw - 2rem));
     max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
     overflow: hidden;
     padding: 1rem 1.5rem 1.25rem;
     border: 1px solid var(--line);
@@ -8152,10 +8157,27 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
     -webkit-backdrop-filter: blur(3px);
     backdrop-filter: blur(3px);
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
-    pointer-events: none;
 }
 .shortcut-peek[hidden] { display: none; }
-.shortcut-peek-title { display: flex; align-items: center; gap: 0.5rem; font-size: 1rem; margin: 0 0 0.75rem; }
+.shortcut-peek-title { display: flex; align-items: center; gap: 0.5rem; font-size: 1rem; margin: 0 0 0.75rem; flex: none; }
+#shortcut-peek-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+/* 下に続きがある印: 下の端の影 */
+.shortcut-peek[data-more]::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2.5rem;
+    border-radius: 0 0 12px 12px;
+    background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.16));
+    pointer-events: none;
+}
+@media (min-width: 900px) {
+    .shortcut-peek { width: min(1040px, calc(100vw - 2rem)); }
+    #shortcut-peek-body { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2rem; align-items: start; }
+    #shortcut-peek-body .shortcut-group + .shortcut-group { margin-top: 0; }
+}
 .shortcut-peek .shortcut-row { border-top-color: color-mix(in srgb, var(--line) 70%, transparent); }
 
 /* ===== 本棚ツールバー + 複数選択 (Phase E) ===== */
