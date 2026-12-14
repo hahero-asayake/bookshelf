@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import worker from '../../cf-worker/asayake-hub.js';
 import { makeSqliteD1 } from './helpers/sqlite-d1.js';
+import { readFileSync } from 'node:fs';
 
 function makeKV(initial = {}) {
     const store = new Map(Object.entries(initial).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
@@ -128,5 +129,16 @@ describe('ブックマークの口', () => {
         const res = await call('/account', 'DELETE', 'hk_aaaaaa');
         expect(res.status).toBeLessThan(300);
         expect(rows().map(r => r.uid)).toEqual(['ucarol']);
+    });
+});
+
+describe('0007_bookmarks.sql と community-schema.sql', () => {
+    it('表と索引の文が同じ (単体の D1 は schema から作るため、本番に当てる文とずれない)', () => {
+        const mig = readFileSync(new URL('../../cf-worker/migrations/0007_bookmarks.sql', import.meta.url), 'utf8');
+        const schema = readFileSync(new URL('../../cf-worker/community-schema.sql', import.meta.url), 'utf8');
+        const stmts = mig.split('\n').filter(l => !l.startsWith('--')).join('\n').split(';').map(x => x.trim()).filter(Boolean);
+        expect(stmts).toHaveLength(2);
+        for (const st of stmts) expect(schema).toContain(st);
+        for (const st of stmts) expect(st).toMatch(/IF NOT EXISTS/);
     });
 });
