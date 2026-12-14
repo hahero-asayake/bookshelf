@@ -121,6 +121,8 @@ async function checkPage(page, path, html, { touch }) {
         const card = page.locator('li.card').nth(i);
         const want = await card.locator('h2 > a').evaluate((a) => a.href);
         const cover = card.locator('.cover, .cover-none');
+        // /top は絵の無い記事に絵の面を出さない (#913 案J)＝押す物が無い。面が出ない事だけ見る
+        if (path === '/top' && await card.locator('.cover-none').count()) { await expect(cover).toBeHidden(); continue; }
         await expect(cover).toBeVisible();
         if (touch) await cover.tap(); else await cover.click();
         await expect(page).toHaveURL(want);

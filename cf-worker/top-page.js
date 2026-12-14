@@ -223,9 +223,11 @@ ${q ? '<meta name="robots" content="noindex">' : ''}
   .list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hub-line); }
   .card { display: grid; grid-template-columns: minmax(0, 1fr) 104px; column-gap: 16px; align-items: start; padding: 12px 0 8px; border-bottom: 1px solid var(--hub-line); }
   .card-body { grid-column: 1; grid-row: 1; min-width: 0; }
-  .card .cover-link { grid-column: 2; grid-row: 1; display: block; margin-top: 8px; border: 1px solid var(--hub-line); border-radius: 6px; overflow: hidden; color: inherit; text-decoration: none; }
+  /* 枠は絵そのものに付ける＝絵のリンク (#912) の有無で絵の位置と大きさが変わらない */
+  .card > .cover-link, .card > .cover { grid-column: 2; grid-row: 1; margin-top: 8px; }
+  .card .cover-link { display: block; color: inherit; text-decoration: none; }
   .card .cover-link:has(> .cover-none) { display: none; }
-  .card .cover { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: cover; background: var(--hub-soft); }
+  .card .cover { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: cover; background: var(--hub-soft); border: 1px solid var(--hub-line); border-radius: 6px; }
   .card .cover-none { display: none; }
   .card h2 { font-family: var(--hub-serif); font-size: 18px; font-weight: 700; line-height: 1.5; margin: 0 0 2px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .card h2 a { color: var(--hub-fg); text-decoration: none; }
