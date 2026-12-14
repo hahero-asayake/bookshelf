@@ -11,6 +11,8 @@
 //
 //   GET https://bookshelf.asayake.org/top                       → 全ユーザー横断の公開記事一覧 (SSR・S7・イシュー#269)
 //   GET https://bookshelf.asayake.org/about                     → 紹介ページ (固定の頁・D1/KV を読まない・イシュー#913)
+//   GET https://bookshelf.asayake.org/about/writing             → 記事の書き方 (枠だけ・noindex・中身は #924)
+//   GET https://bookshelf.asayake.org/top.js                    → /top のバナーを送る script (イシュー#913)
 //   GET https://bookshelf.asayake.org/go/<siteId>/<asin>        → hub の同じ道へ 302 (記事の中の本のリンク・イシュー#699)
 //
 // env バインディング (wrangler.bookshelf.toml, read-only 運用):
@@ -29,8 +31,8 @@ import { isReservedTopLevel } from './reserved-usernames.js';
 import { suspendedResponse } from './suspended-page.js';
 import { isArticlePage, articleWithPart } from './author-part.js';
 import { buildRobotsTxt, buildSitemapXml } from './seo.js';
-import { renderTopPage } from './top-page.js';
-import { renderAboutPage } from './about-page.js';
+import { renderTopPage, TOP_SCRIPT } from './top-page.js';
+import { renderAboutPage, renderWritingPage } from './about-page.js';
 import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo } from './report-page.js';
 import { lookupReportTarget } from './report-target.js';
 import { countArticleView } from './view-count.js';
@@ -71,6 +73,14 @@ export default {
         if (username === 'top') return renderTopPage(env, url);
         // /about (紹介ページ・イシュー#913): D1 も KV も読まない固定の頁。/about/ も同じ頁。/about/x は下の予約語の 404。
         if (username === 'about' && !sub) return renderAboutPage(url);
+        // /about/writing (記事の書き方・#913 で枠と道だけ作る。中身は #924)。それ以外の /about/x は下の予約語の 404。
+        if (username === 'about' && (sub === 'writing' || sub === 'writing/')) return renderWritingPage(url);
+        // /top.js (/top のバナーを送る script・#913)。/top の CSP は自前の script だけ許す
+        if (username === 'top.js') {
+            return new Response(TOP_SCRIPT, {
+                headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=3600' }
+            });
+        }
 
         // /report (通報専用ページ・イシュー#408): ハブのオリジン上でログイン〜送信まで完結させる。
         // /public (ユーザー公開ページ) の CSP (ADR-032) には手を入れず、この1ページだけ専用 CSP を被せる。

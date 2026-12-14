@@ -172,17 +172,17 @@ describe('/top の札の書き手', () => {
         expect(html).toContain('<span class="author-name">alice</span>');
     });
 
-    it('応答のヘッダは今のまま (Content-Type と Cache-Control)', async () => {
+    it('応答のヘッダは今のまま (Content-Type と Cache-Control)。CSP は #913 で自前の script だけ許す形を足した', async () => {
         const { res } = await top('?q=SF');
         expect(res.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
         expect(res.headers.get('Cache-Control')).toBe('public, max-age=30');
-        expect(res.headers.get('Content-Security-Policy')).toBeNull();
+        expect(res.headers.get('Content-Security-Policy')).toBe("script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'");
     });
 });
 
 // イシュー#814 step4: 共通の頭 (P05・cf-worker/hub-chrome.js)・表紙なしの札の面 (P07)・格子と表紙の箱 (P04)
 describe('/top の共通の頭と札の形 (#814)', () => {
-    it('頭にサービス名 (→ /top) と「自分の本棚を作る」(→ アプリ) が出る。頭の href は決めた2つだけ・説明の行は出さない', async () => {
+    it('頭にサービス名 (→ /top) と「記事を書く」(→ アプリ・#913 で「自分の本棚を作る」から替えた) が出る。頭の href は決めた2つだけ・説明の行は出さない', async () => {
         addSite('b1', { tags: ['SF'], at: 2 });
         const { res, html } = await top();
         expect(res.status).toBe(200);
@@ -190,10 +190,10 @@ describe('/top の共通の頭と札の形 (#814)', () => {
         expect(head).not.toBeNull();
         expect(hrefs(head[0])).toEqual(['/top', 'https://asayake.org/bookshelf/']);
         expect(head[0]).toContain('>AsayakeBookshelf</a>');
-        expect(head[0]).toContain('>自分の本棚を作る</a>');
+        expect(head[0]).toContain('>記事を書く</a>');
         expect(head[0]).not.toContain('hub-desc');
-        // 頭の後に本体の箱 (最大幅) があり、見出しはその中
-        expect(html).toMatch(/<\/header>\s*<main class="hub-main">\s*<h1>/);
+        // 頭の後に本体の箱 (最大幅) があり、バナー (#913) と見出しはその中
+        expect(html).toMatch(/<\/header>\s*<main class="hub-main">\s*<section class="banner"[\s\S]*?<\/section>\s*<h1>/);
         expect(html).toContain('--hub-max: 1080px');
         // 色の名前は今の値のまま
         for (const v of ['--hub-bg: #f6f6f8', '--hub-surface: #fff', '--hub-fg: #1a1a1a', '--hub-line: #e3e3e6', '--hub-accent: #3d52ff']) expect(html).toContain(v);
@@ -277,5 +277,68 @@ describe('札の絵のリンク (#912)', () => {
             expect(m[1]).not.toMatch(/^\s*(javascript|data):/i);
             expect(m[1]).toMatch(/^https:\/\/bookshelf\.asayake\.org\//);
         }
+    });
+});
+
+// イシュー#913 step4: /top を入口の形 (案J) にする。頭の右上は「記事を書く」、絞り込み無しの1ページ目だけにバナー、
+// 足元に紹介ページ (/about)。動かす script は /top.js の1本だけ (CSP は自前の script だけ許す)。
+// env.TOP_LOOK === 'v1' の時だけ前の形 (top-page-v1.js) を出す。
+describe('/top の入口の形 (#913)', () => {
+    const banner = (html) => (html.match(/<section class="banner"[\s\S]*?<\/section>/) || [null])[0];
+    it('絞り込み無しの1ページ目だけにバナーが出る (?tag・?q・?cursor では出ない)', async () => {
+        for (let i = 0; i < 3; i++) addSite('n' + i, { tags: ['SF'], at: i + 1 });
+        expect(banner((await top()).html)).not.toBeNull();
+        for (const qs of ['?tag=SF', '?q=SF', '?cursor=abc']) expect(banner((await top(qs)).html), qs).toBeNull();
+    });
+
+    it('バナーは「案内」の中に3枚のリンク (紹介ページ・書き方・hahero のホームページ)。公式イベントは出さない', async () => {
+        const b = banner((await top()).html);
+        expect(b).toMatch(/aria-label="案内"/);
+        expect(hrefs(b).filter(h => !h.startsWith('#'))).toEqual(['/about', '/about/writing', 'https://asayake.org/']);
+        expect(b).not.toContain('イベント');
+        // 前後の矢印は script が動く時だけ出す (既定は hidden)・押せる大きさの CSS は 44
+        expect(b).toMatch(/<button[^>]*class="banner-prev"[^>]*hidden/);
+        expect(b).toMatch(/<button[^>]*class="banner-next"[^>]*hidden/);
+    });
+
+    it('頭の右上は「記事を書く」(→ アプリ)。紹介ページは足元にも在る。上のタグの列は無い', async () => {
+        addSite('h1', { tags: ['SF'], at: 1 });
+        const { html } = await top();
+        const head = html.match(/<header class="hub-head">[\s\S]*?<\/header>/)[0];
+        expect(hrefs(head)).toEqual(['/top', 'https://asayake.org/bookshelf/']);
+        expect(head).toContain('>記事を書く</a>');
+        const footer = html.match(/<footer class="site-footer">[\s\S]*?<\/footer>/)[0];
+        expect(hrefs(footer)).toContain('/about');
+        // よく使われているタグは一覧の下 (上には出さない)
+        expect(html.indexOf('<nav class="popular"')).toBeGreaterThan(html.indexOf('<ul class="list">'));
+    });
+
+    it('script は JSON-LD と /top.js の1本だけ。CSP は自前の script だけ許す', async () => {
+        const { res, html } = await top();
+        const scripts = [...html.matchAll(/<script([^>]*)>/g)].map(m => m[1].trim());
+        expect(scripts).toEqual(['type="application/ld+json"', 'src="/top.js" defer']);
+        expect(res.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
+        const js = await worker.fetch(new Request('https://bookshelf.asayake.org/top.js'), env, { waitUntil() {} });
+        expect(js.status).toBe(200);
+        expect(js.headers.get('Content-Type')).toBe('application/javascript; charset=utf-8');
+        expect(await js.text()).toContain('prefers-reduced-motion');
+    });
+
+    it('title・description・JSON-LD は今のまま在る', async () => {
+        const { html } = await top();
+        expect(html).toMatch(/<title>[^<]+<\/title>/);
+        expect(html).toMatch(/<meta name="description" content="[^"]+">/);
+        expect(html).toContain('"@type":"CollectionPage"');
+    });
+
+    it('TOP_LOOK=v1 の時だけ前の形 (バナー無し・「自分の本棚を作る」・上によく使われているタグ) が出る', async () => {
+        addSite('v1', { tags: ['SF'], at: 1 });
+        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/top'), { ...env, TOP_LOOK: 'v1' }, { waitUntil() {} });
+        const html = await res.text();
+        expect(res.status).toBe(200);
+        expect(html).not.toContain('class="banner"');
+        expect(html).toContain('>自分の本棚を作る</a>');
+        expect(html.indexOf('<nav class="popular"')).toBeLessThan(html.indexOf('<ul class="list">'));
+        expect(html).not.toContain('<script src=');
     });
 });

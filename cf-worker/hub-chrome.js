@@ -17,6 +17,8 @@ export const HUB_BRAND = 'AsayakeBookshelf';
 
 // /top の頭の右のボタン (アプリへ)
 export const HUB_ACTION_MAKE = Object.freeze({ label: '自分の本棚を作る', href: 'https://asayake.org/bookshelf/' });
+// /top・紹介ページの頭の右のボタン (イシュー#913・行き先は同じアプリ)。HUB_ACTION_MAKE は前の形 (top-page-v1.js) が使う
+export const HUB_ACTION_WRITE = Object.freeze({ label: '記事を書く', href: 'https://asayake.org/bookshelf/' });
 
 function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

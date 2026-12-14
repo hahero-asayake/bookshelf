@@ -5,7 +5,8 @@
 
 import { queryActiveSitesPage, encodeSitesCursor, queryPopularTags, normalizeSearchQuery } from './community-sites-query.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
-import { HUB_CHROME_CSS, HUB_ACTION_MAKE, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_CHROME_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
+import { renderTopPageV1 } from './top-page-v1.js';
 
 // 全ページ共通のブランドOGP画像 (T11・イシュー#335決裁B案)。GitHub Pages配信の
 // js/publish-article-generator.js `SHARED_OG_IMAGE` と同一アセット・同一URLを指す
@@ -73,10 +74,76 @@ function cardHtml(s) {
 </li>`;
 }
 
+// ---- 入口の形 (イシュー#913・ハヘロ決裁 2026-12-14 案J) ----
+// 文言とバナーの一覧はここだけにまとめる (仮の文言・#344 で決まったら差し替える。管理画面での編集はしない)。
+// バナー1枚 = 題・説明・行き先・色・絵 (img: 描いた絵の URL と幅高さ。無い間は題を大きく載せた仮の板を HTML で描く)・
+// 出す期間 (from/until: 'YYYY-MM-DD'・UTC の日付で比べる・省略は無期限)。公式イベントは中身ができるまで載せない。
+export const TOP_BANNERS = Object.freeze([
+    { id: 'about', title: 'アプリの使い方', text: 'AsayakeBookshelf でできること・始め方', href: '/about', color: '#3d52ff' },
+    { id: 'writing', title: '記事の書き方', text: '本棚と本を並べて、記事にするまで', href: '/about/writing', color: '#2e7d4f' },
+    { id: 'hahero', title: 'hahero のホームページ', text: 'このアプリを作っている人のサイト', href: 'https://asayake.org/', color: '#7a3db8' }
+]);
+// 自動で次へ送る間隔 (仮の値)。マウスを乗せている間・中にフォーカスがある間・タブが裏の間・動きを減らす設定の時は送らない。
+export const BANNER_INTERVAL_MS = 6000;
+// /top だけの CSP (動く script は自前の /top.js だけ。JSON-LD はデータなので走らない)。
+export const TOP_CSP = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'";
+
+function activeBanners(now = new Date()) {
+    const day = now.toISOString().slice(0, 10);
+    return TOP_BANNERS.filter((b) => (!b.from || b.from <= day) && (!b.until || day <= b.until));
+}
+function bannerHtml(list) {
+    if (!list.length) return '';
+    const slides = list.map((b, i) => {
+        const art = b.img
+            ? `<img class="banner-img" src="${escapeHtml(b.img.src)}" width="${b.img.width}" height="${b.img.height}" alt="${escapeHtml(b.title)}"${i ? ' loading="lazy"' : ''}>`
+            : `<span class="banner-art" style="background:${escapeHtml(b.color)}"><span class="banner-title">${escapeHtml(b.title)}</span><span class="banner-text">${escapeHtml(b.text)}</span></span>`;
+        return `<a class="banner-slide" href="${escapeHtml(b.href)}" aria-label="${escapeHtml(`${b.title}（${i + 1}/${list.length}）`)}">${art}</a>`;
+    }).join('');
+    const dots = list.map(() => '<span></span>').join('');
+    return `<section class="banner" aria-roledescription="carousel" aria-label="案内">
+<div class="banner-track">${slides}</div>
+<button type="button" class="banner-prev" aria-label="前へ" hidden>‹</button>
+<button type="button" class="banner-next" aria-label="次へ" hidden>›</button>
+<div class="banner-dots" aria-hidden="true" hidden>${dots}</div>
+</section>`;
+}
+
+// /top.js (bookshelf-cdn が配る)。script が動かない時も、バナーは横に送れる (scroll-snap)。
+export const TOP_SCRIPT = `(function () {
+  var b = document.querySelector('.banner'); if (!b) return;
+  var t = b.querySelector('.banner-track'), n = t.children.length; if (n < 2) return;
+  var prev = b.querySelector('.banner-prev'), next = b.querySelector('.banner-next'), dots = b.querySelector('.banner-dots');
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var hover = false, focus = false;
+  b.classList.add('js'); prev.hidden = next.hidden = dots.hidden = false;
+  function cur() { return Math.round(t.scrollLeft / Math.max(1, t.clientWidth)); }
+  function go(i) { i = (i + n) % n; t.scrollTo({ left: i * t.clientWidth, behavior: reduce ? 'auto' : 'smooth' }); }
+  function mark() { var c = cur(); for (var k = 0; k < dots.children.length; k++) dots.children[k].className = k === c ? 'on' : ''; }
+  prev.addEventListener('click', function () { go(cur() - 1); });
+  next.addEventListener('click', function () { go(cur() + 1); });
+  t.addEventListener('scroll', mark, { passive: true });
+  b.addEventListener('mouseenter', function () { hover = true; });
+  b.addEventListener('mouseleave', function () { hover = false; });
+  b.addEventListener('focusin', function () { focus = true; });
+  b.addEventListener('focusout', function (e) { focus = b.contains(e.relatedTarget); });
+  mark();
+  if (!reduce) setInterval(function () { if (hover || focus || document.hidden) return; go(cur() + 1); }, ${BANNER_INTERVAL_MS});
+})();
+`;
+
+const FOOTER_LINKS = Object.freeze([
+    ['このサイトについて', '/about'],
+    ['利用規約', 'https://asayake.org/bookshelf/legal/terms.html'],
+    ['プライバシーポリシー', 'https://asayake.org/bookshelf/legal/privacy.html']
+]);
+
 // GET /top・/top?tag=<tag>・/top?q=<語>・/top?cursor=<opaque>。env.DB 未設定 (ローカル検証・移行直後) でも
 // 真っ白な500にせず、0件のページとして返す。q (イシュー#808) はタグ名の部分一致 (30字)・tag と両方ある時は tag を取る。
 // profiles 表 (migrations/0005) が無い D1 でも落とさない: 書き手なしで引き直す。
 export async function renderTopPage(env, url) {
+    // 前の形へ戻す切り替え (イシュー#913・21_UIUX方針)。既定は新しい形
+    if (env && env.TOP_LOOK === 'v1') return renderTopPageV1(env, url);
     const tag = (url.searchParams.get('tag') || '').trim().slice(0, 50);
     const q = tag ? '' : normalizeSearchQuery(url.searchParams.get('q'));
     const cursor = url.searchParams.get('cursor');
@@ -112,6 +179,8 @@ export async function renderTopPage(env, url) {
         : '';
     const emptyText = tag ? `「#${escapeHtml(tag)}」の付いた記事はありません。`
         : q ? `「${escapeHtml(q)}」を含むタグの付いた記事はありません。` : 'まだ公開された記事がありません。';
+    // バナーは絞り込み無しの1ページ目だけ。script もバナーが在る時だけ読む
+    const bannerBlock = (tag || q || cursor) ? '' : bannerHtml(activeBanners());
     const jsonLd = {
         '@context': 'https://schema.org',
         '@type': 'CollectionPage',
@@ -180,24 +249,45 @@ ${q ? '<meta name="robots" content="noindex">' : ''}
   .author a:hover .author-name { text-decoration: underline; }
   .av { width: 24px; height: 24px; border-radius: 50%; flex: 0 0 24px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #fff; object-fit: cover; }
   .av-c0 { background: #3d52ff; } .av-c1 { background: #c23a3a; } .av-c2 { background: #2e7d4f; } .av-c3 { background: #a06800; } .av-c4 { background: #7a3db8; } .av-c5 { background: #2a6f8f; }
-  .site-footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--hub-line); font-size: 13px; color: #666; }
-  .site-footer a { color: var(--hub-accent); }
+  .site-footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--hub-line); font-size: 13px; color: #555; display: flex; flex-wrap: wrap; gap: 0 16px; }
+  .site-footer a { color: var(--hub-accent); min-height: 44px; display: inline-flex; align-items: center; }
+  .popular { margin: 24px 0 0; }
+  .banner { position: relative; margin: 0 0 20px; }
+  .banner-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 10px; }
+  .banner.js .banner-track { scrollbar-width: none; }
+  .banner.js .banner-track::-webkit-scrollbar { display: none; }
+  .banner-slide { flex: 0 0 100%; scroll-snap-align: start; display: block; text-decoration: none; color: #fff; }
+  .banner-art, .banner-img { display: flex; flex-direction: column; justify-content: center; width: 100%; height: auto; aspect-ratio: 3 / 2; padding: 0 60px; }  /* 左右は矢印 (44+8) の分を空ける */
+  .banner-img { padding: 0; object-fit: cover; }
+  .banner-title { font-size: 24px; font-weight: 700; line-height: 1.4; }
+  .banner-text { font-size: 15px; margin-top: 8px; }
+  .banner-prev, .banner-next { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255,255,255,.6); color: #1a1a1a; font-size: 28px; line-height: 1; cursor: pointer; }
+  .banner-prev { left: 8px; } .banner-next { right: 8px; }
+  .banner-prev:hover, .banner-next:hover, .banner-prev:focus-visible, .banner-next:focus-visible { background: rgba(255,255,255,.9); }
+  .banner-dots { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+  .banner-dots span { width: 8px; height: 8px; border-radius: 50%; background: #c9c9cf; }
+  .banner-dots span.on { background: var(--hub-accent); }
+  @media (min-width: 900px) {
+    .banner-art, .banner-img { aspect-ratio: 8 / 3; padding: 0 64px; }
+    .banner-title { font-size: 32px; }
+  }
 </style>
 </head>
 <body>
-${hubHeaderHtml({ action: HUB_ACTION_MAKE })}
+${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
 <main class="hub-main">
+${bannerBlock}
 <h1>${heading}</h1>
 ${searchForm}
-${popularHtml}
 ${clearTag}
 ${rows.length ? `<ul class="list">\n${items}\n</ul>` : `<div class="empty">${emptyText}</div>`}
 <div class="pager">${nextLink}</div>
-<footer class="site-footer">お問い合わせ: <a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a></footer>
+${popularHtml}
+<footer class="site-footer">${FOOTER_LINKS.map(([t, h]) => `<a href="${h}">${t}</a>`).join('')}<span>お問い合わせ: <a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a></span></footer>
 </main>
-</body>
+${bannerBlock ? '<script src="/top.js" defer></script>\n' : ''}</body>
 </html>`;
     return new Response(html, {
-        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=30' }
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=30', 'Content-Security-Policy': TOP_CSP }
     });
 }

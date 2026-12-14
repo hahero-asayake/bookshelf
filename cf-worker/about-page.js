@@ -2,7 +2,7 @@
 // D1 も KV も読まない (毎回同じ頁)。クエリは描かない (?x= を付けても出力は同じ)。
 // 頭と色は hub-chrome.js の共通の物。共有の絵 (og:image) は top-page.js の OG_IMAGE_URL を読む (値を2か所に書かない)。
 // スクリプトは JSON-LD だけ (動く script は置かない)。
-import { HUB_CHROME_CSS, HUB_ACTION_MAKE, HUB_BRAND, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_CHROME_CSS, HUB_ACTION_WRITE, HUB_BRAND, hubHeaderHtml } from './hub-chrome.js';
 import { OG_IMAGE_URL } from './top-page.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
 
@@ -133,7 +133,7 @@ ${CSS}
 </style>
 </head>
 <body>
-${hubHeaderHtml({ action: HUB_ACTION_MAKE })}
+${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
 <main class="hub-main"><div class="about">
 <h1>${esc(ABOUT_TITLE)}</h1>
 <p class="lead">${esc(ABOUT_LEAD)}</p>
@@ -172,5 +172,39 @@ ${img(SHOTS.mobile, 'shot mobile')}
 </html>`;
     return new Response(html, {
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=30' }
+    });
+}
+
+// 記事の書き方 /about/writing (イシュー#913 で枠と道だけ作る・中身は #924)。中身ができるまで noindex・sitemap に載せない。
+const WRITING_TITLE = '記事の書き方';
+const WRITING_LEAD = 'このページは準備中です。アプリでできることと始め方は「このサイトについて」にまとめています。';
+export function renderWritingPage(url) {
+    const canonical = `${url.origin}/about/writing`;
+    const title = `${WRITING_TITLE} | ${HUB_BRAND}`;
+    const html = `<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="${esc(canonical)}">
+<style>
+${CSS}
+</style>
+</head>
+<body>
+${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
+<main class="hub-main"><div class="about">
+<h1>${esc(WRITING_TITLE)}</h1>
+<p class="lead">${esc(WRITING_LEAD)}</p>
+<a class="btn" href="/about">${esc(ABOUT_TITLE)}</a>
+</div>
+<footer class="site-footer">${FOOTER_LINKS.map(([t, h]) => `<a href="${esc(h)}">${esc(t)}</a>`).join('')}<span>お問い合わせ: <a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a></span></footer>
+</main>
+</body>
+</html>`;
+    return new Response(html, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=30', 'X-Robots-Tag': 'noindex' }
     });
 }
