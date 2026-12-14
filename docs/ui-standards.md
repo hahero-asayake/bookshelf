@@ -42,6 +42,7 @@
 | 容量アラートバナー | ✅ | — | — | 該当なし (履歴統合なし) | — | 閉じたら同レベルで再表示しない・深刻化で再表示 |
 | ヘッダーのポップオーバー 3 種 (フィルター `#filter-popover`・表示 `#display-popover`・検索 `#search-popover`) | — | ✅ | — (履歴に積まない) | 該当なし | ✅ (外側クリック) | `_setupPopovers`。**管理役経由 (kind:popover・onOpen:closeOthers＝別の面を開く前に自動で閉じる・size:none)**（イシュー#367 step5・棚卸しの漏れを補完） |
 | 本棚ツリーの「…」メニュー (`#tree-node-menu`) | — | ✅ | — | 該当なし | ✅ (外側クリック) | `_openTreeNodeMenu`。クリックのたびに生成し閉じたら DOM ごと消す。**管理役経由 (kind:menu・closeOthers・旧 z-index 1200 は撤去)**（イシュー#367 step5） |
+| ウィジェットの設定の面 (カードの「…」の「設定」・設定を宣言した部品だけ) | ✅ | ✅ (capture で取り、下の層＝操作欄・前の編集モードには届かせない) | — (履歴に積まない hist:false) | — | ✅ | `js/dashboard.js _openWidgetSettings`・イシュー#911。**管理役経由 (popover・belowNotice)**。PC はカードの左端にそろえた小さな面、狭い幅は下から。保存ボタンは無く欄の確定で保存。閉じるとフォーカスはそのカードの「…」へ。打鍵 (ESC・枠外・キーで開く) は `widget-settings-911.spec.js` |
 | ウィジェットピッカー (`#widget-picker-overlay`・ホーム編集) | ✅ | ✅ (独自 keydown) | — | 該当なし | ✅ backdrop | `js/dashboard.js _openWidgetPicker`。**管理役経由 (kind:popover・旧 z-index 1100 は撤去)**（イシュー#367 step5） |
 | プラグインの面 (`api.ui.openOverlay`・`#plugin-overlay-<id>`) | ✅ | ✅ | — (履歴に積まない) | 該当なし | ✅ | ADR-041/042 の加算スロット。コアと同じ骨 (.modal > .modal-content)・sm/md のみ・owner=plugin:<id>・onRequestClose で破棄確認（イシュー#367 step5） |
 
@@ -275,6 +276,8 @@
 | 1440〜 | 左の名前つき列（幅240） | 右に並べる（1440で400・1920で440） | 中央の窓 |
 
 書くページ（記事・長文メモ）では、1024以上でも行き先をアイコン列に畳み、本文に幅を譲る。行き先は消さない。
+
+例外：ホームのウィジェットの設定の面は、中央の窓でなく、そのカードの左端にそろえて見出しの下に出す（狭い幅は下からのシート）。どのカードの設定かを見失わないため（イシュー#911・ハヘロの決裁 Q1 案A）。
 
 ### 6. 最大幅と余白
 
