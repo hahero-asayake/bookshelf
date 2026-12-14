@@ -37,6 +37,14 @@ class BookshelfDashboard {
     }
 
     /**
+     * 履歴に段を積む面 (hist: true) を開く時の重なり管理役 (イシュー#911)。管理役と履歴 (NavState) を結ぶフックは
+     * アプリの _overlays() が最初に呼ばれた時に結ばれる＝window.overlays を直に使うと、まだ結ばれていない時に段が積まれない
+     */
+    _histOverlays() {
+        return (this.app && typeof this.app._overlays === 'function') ? this.app._overlays() : window.overlays;
+    }
+
+    /**
      * ウィジェット registry。各 entry は:
      *   label: 表示名 (追加ピッカー / カードヘッダで使用)
      *   defaultSpan: 初期幅 (3/4/6/8/12)
@@ -1039,14 +1047,15 @@ class BookshelfDashboard {
             </div>`;
         document.body.appendChild(overlay);
 
-        // 重なり管理役 (イシュー#367 step5): 一時的な面として載せる (閉じると DOM ごと消す・履歴に積まない・旧 z-index 1100 は撤去)。
-        // 全画面の重ね (inset 0) なので、保存の失敗・未保存の帯が出ている間は帯の下から始める (belowNotice・イシュー#671)
+        // 重なり管理役 (イシュー#367 step5): 一時的な面として載せる (閉じると DOM ごと消す・旧 z-index 1100 は撤去)。
+        // 全画面の重ね (inset 0) なので、保存の失敗・未保存の帯が出ている間は帯の下から始める (belowNotice・イシュー#671)。
+        // 狭い幅だけ履歴に段を積む (hist: mobile・イシュー#911)＝戻るで面だけ閉じる。×・枠外・Esc は管理役の close が段も外す。PC は積まない
         const close = () => {
             if (!overlay.isConnected) return; // 管理役の onClose 経由と二重に呼ばれても 1 回だけ
             overlay.remove(); document.removeEventListener('keydown', onKey);
             if (window.overlays) window.overlays.close('widget-picker-overlay', { reason: 'button' });
         };
-        if (window.overlays) window.overlays.open(overlay, { kind: 'popover', hist: false, showClass: null, size: 'none', belowNotice: true, onClose: () => close() });
+        if (window.overlays) this._histOverlays().open(overlay, { kind: 'popover', hist: mobile, showClass: null, size: 'none', belowNotice: true, onClose: () => close() });
         const onKey = (e) => { if (window.Surface.isEsc(e)) close(); };
         document.addEventListener('keydown', onKey);
         overlay.querySelector('.widget-picker-backdrop').addEventListener('click', close);
@@ -1166,7 +1175,8 @@ class BookshelfDashboard {
             const c = cardOf();
             (c?.querySelector('.widget-menu-btn') || c?.querySelector('.widget-settings-btn'))?.focus();
         };
-        if (window.overlays) window.overlays.open(overlay, { kind: 'popover', hist: false, showClass: null, size: 'none', belowNotice: true, onClose: () => close() });
+        // 狭い幅だけ履歴に段を積む (「ウィジェットを追加」の面と同じ形・イシュー#911)＝戻るで面だけ閉じ、URL と下の画面は残る
+        if (window.overlays) this._histOverlays().open(overlay, { kind: 'popover', hist: mobile, showClass: null, size: 'none', belowNotice: true, onClose: () => close() });
         // capture で先に取る: 下の層 (操作欄・前の編集モード) の Esc に届かせない
         const onKey = (e) => {
             if (!window.Surface.isEsc(e)) return;

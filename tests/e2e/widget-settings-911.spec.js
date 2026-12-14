@@ -164,6 +164,76 @@ for (const width of [1280, 390]) {
     });
 }
 
+// 戻る操作 (狭い幅・イシュー#911 step7): 設定の面と「ウィジェットを追加」の面は、狭い幅だけ履歴に段を積む。
+// 戻るで面だけが閉じ、URL と下の画面 (ホーム) は残る。×で閉じた時は段も外れる (もう一度戻ると本当に前の画面へ)
+const FACES = [
+    { name: '設定の面', dlg: (page) => dialog(page), open: (page) => openSettings(page, cards(page, HL).first()), x: '.widget-settings-close' },
+    {
+        name: 'ウィジェットを追加の面',
+        dlg: (page) => page.getByRole('dialog', { name: 'ウィジェットを追加' }),
+        open: async (page) => {
+            const card = cards(page, HL).first();
+            await card.locator('.widget-menu-btn').click();
+            await card.locator('.widget-insert-btn').click();
+            await expect(page.getByRole('dialog', { name: 'ウィジェットを追加' })).toBeVisible();
+        },
+        x: '.widget-picker-close',
+    },
+];
+/** アプリの中に1つ前の段を作る (本棚 → ホーム) */
+async function shelfThenHome(page) {
+    await page.evaluate(() => { location.hash = '#/bookshelf/novel'; });
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/bookshelf/novel');
+    await page.evaluate(() => { location.hash = '#'; });
+    await expect(page.locator('#dashboard')).toBeVisible();
+}
+for (const f of FACES) {
+    test(`戻る (390): ${f.name}は、1つ前の段がある時に戻ると面だけが閉じ、URL はホームのまま`, async ({ page }) => {
+        await boot(page, { width: 390, widgets: [{ id: 'bookshelf-highlights', span: 12 }] });
+        await shelfThenHome(page);
+        const before = page.url();
+        await f.open(page);
+        await page.goBack();
+        await expect(f.dlg(page)).toBeHidden();
+        await expect(page.locator('#dashboard')).toBeVisible();
+        expect(page.url()).toBe(before);
+    });
+
+    test(`戻る (390): ${f.name}を起動直後のホームで開いて戻ると、面だけが閉じてアプリを離れない`, async ({ page }) => {
+        await boot(page, { width: 390, widgets: [{ id: 'bookshelf-highlights', span: 12 }] });
+        const before = page.url();
+        await f.open(page);
+        await page.goBack();
+        await expect(f.dlg(page)).toBeHidden();
+        await expect(page.locator('#dashboard')).toBeVisible();
+        expect(page.url()).toBe(before);
+    });
+
+    for (const how of ['×', 'Esc', '枠外']) {
+        test(`戻る (390): ${f.name}を${how}で閉じた後に戻ると、本棚へ戻る (段が残らない)`, async ({ page }) => {
+            await boot(page, { width: 390, widgets: [{ id: 'bookshelf-highlights', span: 12 }] });
+            await shelfThenHome(page);
+            await f.open(page);
+            if (how === '×') await f.dlg(page).locator(f.x).click();
+            else if (how === 'Esc') await page.keyboard.press('Escape');
+            else await page.mouse.click(page.viewportSize().width - 4, 10);
+            await expect(f.dlg(page)).toBeHidden();
+            await expect(page.locator('#dashboard')).toBeVisible();
+            await page.goBack();
+            await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/bookshelf/novel');
+        });
+    }
+}
+
+test('戻る (1280): PC 幅は段を積まない (今のまま)', async ({ page }) => {
+    await boot(page, { width: 1280, widgets: [{ id: 'bookshelf-highlights', span: 12 }] });
+    const len = await page.evaluate(() => history.length);
+    await openSettings(page, cards(page, HL).first());
+    expect(await page.evaluate(() => history.length)).toBe(len);
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+});
+
 test('面の開閉: 前の編集モード (homeLayoutOps=0) の「設定」から開き、Esc で面だけ閉じる', async ({ page }) => {
     await boot(page, { flag: '0', widgets: [{ id: 'heading', span: 12, config: { text: '読書の記録' } }] });
     await page.locator('#dashboard-edit-toggle').click();
