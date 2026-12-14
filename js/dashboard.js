@@ -268,10 +268,10 @@ class BookshelfDashboard {
         // ===== toolbar: 既存ノードがあればアクションボタンだけ差し替え、無ければ作る =====
         // (イシュー#265: index.html 側に「蔵書0・同期未設定」前提の静的初期HTMLを置いてあるため、
         //  初回描画では要素を作り直さず再利用する＝LCP要素が消えて再生成されるのを避ける)
-        // 案A (切り替えが入): 編集モードは無い。上の行は「最初の並びに戻す」と「ウィジェット追加」
+        // 案A (切り替えが入): 編集モードは無い。イシュー#926 Q2=案ア: 上の行は「…」1つ。中に「ウィジェットを追加」「最初の並びに戻す」
+        // (index.html の静的な行もこの形。'0' の時はここで前の形へ差し替わる)
         const actionsHtml = (this._layoutOpsOn() && !this.editMode)
-            ? `<button class="btn btn-secondary btn-small" id="dashboard-reset-layout" type="button">${ico('rotate-ccw')}最初の並びに戻す</button>
-               <button class="btn btn-secondary btn-small" id="dashboard-add-widget" type="button">${ico('plus')}ウィジェット追加</button>`
+            ? `<button class="btn btn-secondary btn-small dashboard-home-menu-btn" id="dashboard-home-menu-btn" type="button" title="ホームの操作" aria-label="ホームの操作" aria-haspopup="menu" aria-expanded="${!!this._homeMenuOpen}">${ico('more-horizontal', 16)}</button>`
             : this.editMode
             ? `<button class="btn btn-secondary btn-small" id="dashboard-add-widget" type="button">${ico('plus')}ウィジェット追加</button>
                <button class="btn btn-primary btn-small" id="dashboard-edit-done" type="button">${ico('check')}完了</button>`
@@ -549,6 +549,9 @@ class BookshelfDashboard {
                 this.app._surface().open('dashboard-edit', { close: (o) => this._exitEditMode(o) });
             } else if (e.target.closest('#dashboard-edit-done')) {
                 this._exitEditMode();
+            } else if (e.target.closest('#dashboard-home-menu-btn')) {
+                if (this._homeMenuOpen) this._closeHomeMenu();
+                else this._openHomeMenu();
             } else if (e.target.closest('#dashboard-add-widget')) {
                 this._openWidgetPicker();
             } else if (e.target.closest('#dashboard-reset-layout')) {
@@ -559,8 +562,10 @@ class BookshelfDashboard {
         // イシュー#511 X1 W8: 編集モード中のEscは完了と同じ(他の面が既に処理した時は二重に動かない)
         document.addEventListener('keydown', (e) => {
             if (e.defaultPrevented) return;
-            if (!this.editMode && !this._picking && !this._menuOpen) return;
+            if (!this.editMode && !this._picking && !this._menuOpen && !this._homeMenuOpen) return;
             if (!window.Surface.isEsc(e)) return;
+            // イシュー#926 Q2: 見出し横の「…」のメニューは Esc で閉じて「…」へフォーカスを戻す
+            if (this._homeMenuOpen) { this._closeHomeMenu(); e.preventDefault(); return; }
             // 案A: 「…」で開いた操作欄は Esc で閉じる (選んで置くの途中ならそちらが先)
             if (this._menuOpen && !this._picking) { this._closeWidgetMenu(); e.preventDefault(); return; }
             // イシュー#521 X2: 「選んで置く」の途中なら、Esc はその解除だけ (編集モードは終えない)
@@ -793,6 +798,7 @@ class BookshelfDashboard {
      */
     _openWidgetMenu(uid) {
         this._removeWidgetMenu();
+        if (this._homeMenuOpen) this._closeHomeMenu({ focus: false });
         const row = this.getLayout().find(w => w.uid === uid);
         const entry = row && this._registry[row.id];
         if (!entry) return;
@@ -856,6 +862,70 @@ class BookshelfDashboard {
         this._removeWidgetMenu();
         this.render();
         if (uid && focus) document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(uid)}"] .widget-menu-btn`)?.focus();
+    }
+
+    /**
+     * イシュー#926 Q2=案ア: 見出し横の「…」のメニュー (ウィジェットを追加／区切り／最初の並びに戻す)。
+     * 作りはカードの「…」(_openWidgetMenu) と同じ＝見た目は .tree-node-menu・開閉は重なり管理役 (kind:'menu')・
+     * 置き場は _placeAnchoredMenu・枠外は同期で付ける capture の click。body 直下に出るので、行の押下はメニュー側で受ける。
+     */
+    _openHomeMenu() {
+        this._removeHomeMenu();
+        const btn = document.getElementById('dashboard-home-menu-btn');
+        if (!btn) return;
+        // カードの「…」が開いていれば先に閉じる (浮くメニューは同時に1つ)
+        if (this._menuOpen) { this._menuOpen = null; this._removeWidgetMenu(); this.render(); }
+        const ico = (n) => window.renderIcon(n, { size: 14 });
+        const menu = document.createElement('div');
+        menu.id = 'dashboard-home-menu';
+        menu.className = 'tree-node-menu dashboard-home-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', 'ホームの操作');
+        menu.innerHTML = `
+            <button type="button" role="menuitem" id="dashboard-menu-add" aria-haspopup="dialog">${ico('plus')}<span>ウィジェットを追加</span></button>
+            <div class="tree-node-menu-sep" role="separator"></div>
+            <button type="button" role="menuitem" id="dashboard-menu-reset" aria-haspopup="dialog">${ico('rotate-ccw')}<span>最初の並びに戻す</span></button>`;
+        document.body.appendChild(menu);
+        this._homeMenuOpen = true;
+        btn.setAttribute('aria-expanded', 'true');
+        if (window.overlays) window.overlays.open(menu, { kind: 'menu', hist: false, showClass: null, size: 'none', onClose: () => { if (this._homeMenuOpen) this._closeHomeMenu(); } });
+        if (typeof this.app?._placeAnchoredMenu === 'function') this.app._placeAnchoredMenu(btn, menu);
+        menu.addEventListener('click', (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            e.stopPropagation();
+            // 面を開く前にメニューを閉じる (面を閉じた後のフォーカスは面の側が決める)
+            this._closeHomeMenu({ focus: false });
+            if (b.id === 'dashboard-menu-add') this._openWidgetPicker();
+            else if (b.id === 'dashboard-menu-reset') this._resetLayout();
+        });
+        const onOutside = (e) => {
+            if (!menu.isConnected) { document.removeEventListener('click', onOutside, true); return; }
+            if (!window.Surface.isOutside(e, menu)) return;
+            // 同じ「…」の押しは toolbar の click が閉じる
+            if (e.target.closest?.('#dashboard-home-menu-btn')) return;
+            this._closeHomeMenu({ focus: false });
+        };
+        // 開いた押しは document の capture を過ぎている＝同期で付けても自分では閉じない (#926 step4 と同じ)
+        this._homeMenuOutside = onOutside;
+        document.addEventListener('click', onOutside, true);
+        menu.querySelector('button')?.focus();
+    }
+
+    _removeHomeMenu() {
+        if (this._homeMenuOutside) { document.removeEventListener('click', this._homeMenuOutside, true); this._homeMenuOutside = null; }
+        const menu = document.getElementById('dashboard-home-menu');
+        if (!menu) return;
+        menu.remove();
+        if (window.overlays) window.overlays.close('dashboard-home-menu', { reason: 'button' });
+    }
+
+    _closeHomeMenu({ focus = true } = {}) {
+        this._homeMenuOpen = false;
+        this._removeHomeMenu();
+        const btn = document.getElementById('dashboard-home-menu-btn');
+        btn?.setAttribute('aria-expanded', 'false');
+        if (focus) btn?.focus();
     }
 
     // 案A: 「最初の並びに戻す」。確認を1回出し、既定の並びへ。UndoToast で1段戻せる (保存の行をそのまま戻す)。

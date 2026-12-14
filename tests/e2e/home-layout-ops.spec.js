@@ -205,10 +205,17 @@ for (const W of WIDTHS) {
     test.describe(`ホームの置き方 案A 足す・大きさ・外す ${W.name}`, () => {
         test.use({ viewport: { width: W.width, height: W.height }, ...(W.touch ? { hasTouch: true } : {}) });
 
-        test(`${W.name}: 上の行は「最初の並びに戻す」「ウィジェット追加」だけ (レイアウト編集・完了は無い)`, async ({ page }) => {
+        test(`${W.name}: 上の行は「…」1つだけ (中に「ウィジェットを追加」「最初の並びに戻す」・レイアウト編集・完了は無い)`, async ({ page }) => {
             const errors = await bootApp(page);
-            await expect(page.locator('#dashboard-reset-layout')).toBeVisible();
-            await expect(page.locator('#dashboard-add-widget')).toBeVisible();
+            // イシュー#926 Q2=案ア: 見出し横の入口は「…」1つ
+            await expect(page.locator('.dashboard-toolbar-actions button')).toHaveCount(1);
+            await expect(page.locator('#dashboard-home-menu-btn')).toBeVisible();
+            await expect(page.locator('#dashboard-reset-layout')).toHaveCount(0);
+            await expect(page.locator('#dashboard-add-widget')).toHaveCount(0);
+            await page.locator('#dashboard-home-menu-btn').click();
+            await expect(page.locator('#dashboard-home-menu [role="menuitem"]')).toHaveText(['ウィジェットを追加', '最初の並びに戻す']);
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#dashboard-home-menu')).toHaveCount(0);
             await expect(page.locator('#dashboard-edit-toggle')).toHaveCount(0);
             await expect(page.locator('#dashboard-edit-done')).toHaveCount(0);
             // 操作欄は「…」で開くまで出ない・Esc で閉じる
@@ -307,12 +314,14 @@ for (const W of WIDTHS) {
             await expect(cardOf(page, 'counter-total')).toHaveCount(0);
             const moved = await savedRows(page);
             // 取り消すと何も変わらない
-            await page.locator('#dashboard-reset-layout').click();
+            await page.locator('#dashboard-home-menu-btn').click();
+            await page.locator('#dashboard-menu-reset').click();
             await expect(page.locator('.cfm-title')).toHaveText('ホームを最初の並びに戻しますか？');
             await page.locator('.cfm-cancel').click();
             expect(await savedRows(page)).toEqual(moved);
             // 戻す
-            await page.locator('#dashboard-reset-layout').click();
+            await page.locator('#dashboard-home-menu-btn').click();
+            await page.locator('#dashboard-menu-reset').click();
             await expect(page.locator('.cfm-ok')).toHaveText('戻す');
             await page.locator('.cfm-ok').click();
             await expect.poll(async () => (await ids(page))[0]).toBe('counter-total');

@@ -50,6 +50,11 @@ export const OPENERS_MAIN = {
     'popover-filter': headerPopover('toggle-filter', 'filter-popover'),
     'popover-display': headerPopover('toggle-display', 'display-popover'),
     'popover-search': headerPopover('toggle-search', 'search-popover'),
+    // イシュー#926 Q2=案ア: ホームの見出し横の「…」(中に「ウィジェットを追加」「最初の並びに戻す」)
+    'home-menu': {
+        root: '#dashboard-home-menu',
+        open: async (page) => { await page.locator('#dashboard-home-menu-btn').click(); },
+    },
     'widget-picker': {
         after: 'home-edit',
         root: '#widget-picker-overlay',

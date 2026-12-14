@@ -9,6 +9,7 @@ export const SCREENS = [
     { id: 'home', title: 'ホーム', group: 'main' },
     { id: 'home-empty', title: '蔵書0のホーム（初回の案内）', group: 'empty' },
     { id: 'home-edit', title: 'ホームの編集', group: 'main', surfaces: ['dashboard-edit'] },
+    { id: 'home-menu', scope: true, title: 'ホームの見出し横の「…」メニュー', group: 'main' },
     { id: 'widget-picker', scope: true, title: 'ウィジェットピッカー', group: 'main', std1: ['ウィジェットピッカー'] },
     { id: 'shelf', title: '本棚の一覧', group: 'main' },
     { id: 'shelf-empty', title: '空の本棚', group: 'empty' },

@@ -185,6 +185,18 @@ const FACES = [
         },
         x: '.widget-picker-close',
     },
+    {
+        // イシュー#926 Q2=案ア: 見出し横の「…」から開いた「ウィジェットを追加」の面も同じ (メニューは開く前に閉じる)
+        name: 'ウィジェットを追加の面 (見出し横の「…」から)',
+        dlg: (page) => page.getByRole('dialog', { name: 'ウィジェットを追加' }),
+        open: async (page) => {
+            await page.locator('#dashboard-home-menu-btn').click();
+            await page.locator('#dashboard-menu-add').click();
+            await expect(page.locator('#dashboard-home-menu')).toHaveCount(0);
+            await expect(page.getByRole('dialog', { name: 'ウィジェットを追加' })).toBeVisible();
+        },
+        x: '.widget-picker-close',
+    },
 ];
 /** アプリの中に1つ前の段を作る (本棚 → ホーム) */
 async function shelfThenHome(page) {

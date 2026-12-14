@@ -52,7 +52,8 @@ test('追加の一覧に2つが並び、置いて大きさを変えると再読�
     const books = mkBooks(30);
     const mock = await boot(page, { books, shelfAsins: books.slice(0, 10).map(b => b.asin), memoAsins: books.slice(0, 3).map(b => b.asin),
         widgets: [{ id: 'counter-total', span: 3 }] });
-    await page.locator('#dashboard-add-widget').click();
+    await page.locator('#dashboard-home-menu-btn').click();
+    await page.locator('#dashboard-menu-add').click();
     for (const wid of ['unshelved', 'memo-books']) {
         await expect(page.locator(`#widget-picker-overlay .widget-picker-item[data-wid="${wid}"]`)).toBeVisible();
     }
@@ -170,7 +171,8 @@ test.describe('標準に足した widget-pack (#830 step5)', () => {
         await expect(page.locator('#dashboard .dashboard-widget')).toHaveCount(DEFAULT_HOME_COUNT);
         await expect(card(page, UNSHELVED)).toHaveCount(0);
         await expect(card(page, MEMO)).toHaveCount(0);
-        await page.locator('#dashboard-add-widget').click();
+        await page.locator('#dashboard-home-menu-btn').click();
+    await page.locator('#dashboard-menu-add').click();
         for (const wid of ['unshelved', 'memo-books']) {
             await expect(page.locator(`#widget-picker-overlay .widget-picker-item[data-wid="${wid}"]`)).toBeVisible();
         }

@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026121501">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026121502">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -190,7 +190,7 @@
                         <div class="dashboard-toolbar">
                             <h2 class="dashboard-title"><span class="h-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg></span>ホーム</h2>
                             <div class="dashboard-toolbar-actions">
-                                <button class="btn btn-secondary btn-small" id="dashboard-edit-toggle" type="button"><span class="h-icon"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></span>レイアウト編集</button>
+                                <button class="btn btn-secondary btn-small dashboard-home-menu-btn" id="dashboard-home-menu-btn" type="button" title="ホームの操作" aria-label="ホームの操作" aria-haspopup="menu" aria-expanded="false"><span class="h-icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></span></button>
                             </div>
                         </div>
                         <div class="dashboard-welcome" id="dashboard-welcome">
@@ -1735,7 +1735,7 @@
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2026110210"></script>
     <script defer src="js/nav-state.js?v=2026120692"></script>
-    <script defer src="js/dashboard.js?v=2026121501"></script>
+    <script defer src="js/dashboard.js?v=2026121502"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026111886"></script>
     <script defer src="js/bookshelf.js?v=2026121497"></script>
