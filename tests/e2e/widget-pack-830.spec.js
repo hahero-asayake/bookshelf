@@ -245,6 +245,6 @@ test('プラグインのウィジェットも、編集モードに入らずに�
     await page.mouse.up();
     await expect.poll(() => (JSON.parse(mock.store.get('private/main.json')).home.widgets.find(w => w.id === 'unshelved') || {}).span).toBe(12);
     await c.locator('.widget-menu-btn').click();
-    await c.locator('.widget-remove-btn').click();
+    await page.locator('#widget-op-menu .widget-remove-btn').click();
     await expect(card(page, UNSHELVED)).toHaveCount(0);
 });

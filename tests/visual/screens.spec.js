@@ -89,7 +89,7 @@ test('ホームの編集', async ({ page }) => {
     await bootApp(page);
     // 編集モードは無い(既定の形)。部品の「…」を開いた所を撮る
     await page.locator('#dashboard-grid .dashboard-widget .widget-menu-btn').first().click();
-    await expect(page.locator('#dashboard-grid .dashboard-widget .widget-actions').first()).toBeVisible();
+    await expect(page.locator('#widget-op-menu')).toBeVisible();
     await shot(page, '02-home-edit');
 });
 

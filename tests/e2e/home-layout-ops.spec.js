@@ -197,7 +197,8 @@ const cardOf = (page, wid) => page.locator(`#dashboard-grid .dashboard-widget[da
 const savedRows = (page) => page.evaluate(() => (window.bookshelf.userData._storage?.main?.home?.widgets || []).map(w => ({ ...w })));
 async function openMenu(page, wid) {
     await cardOf(page, wid).first().locator('.widget-menu-btn').click();
-    await expect(cardOf(page, wid).first().locator('.widget-actions')).toBeVisible();
+    // イシュー#926 Q3=案Y: カードの中の欄ではなく、本棚の木の「…」と同じ浮くメニュー
+    await expect(page.locator('#widget-op-menu')).toBeVisible();
 }
 
 for (const W of WIDTHS) {
@@ -211,17 +212,17 @@ for (const W of WIDTHS) {
             await expect(page.locator('#dashboard-edit-toggle')).toHaveCount(0);
             await expect(page.locator('#dashboard-edit-done')).toHaveCount(0);
             // 操作欄は「…」で開くまで出ない・Esc で閉じる
-            await expect(page.locator('#dashboard-grid .widget-actions')).toHaveCount(0);
+            await expect(page.locator('#widget-op-menu')).toHaveCount(0);
             await openMenu(page, 'counter-total');
             await page.keyboard.press('Escape');
-            await expect(page.locator('#dashboard-grid .widget-actions')).toHaveCount(0);
+            await expect(page.locator('#widget-op-menu')).toHaveCount(0);
             expect(errors).toEqual([]);
         });
 
         test(`${W.name}: 蔵書数の「…」→この後ろに追加 で、小の隣に小を足せる (T3)`, async ({ page }) => {
             const errors = await bootApp(page);
             await openMenu(page, 'counter-total');
-            await cardOf(page, 'counter-total').first().locator('.widget-insert-btn').click();
+            await page.locator('#widget-op-menu .widget-insert-btn').click();
             await page.locator('#widget-picker-overlay .widget-picker-item[data-wid="counter-unrated"]').click();
             await expect.poll(async () => (await ids(page)).slice(0, 2)).toEqual(['counter-total', 'counter-unrated']);
             await expect.poll(async () => (await savedIds(page)).slice(0, 2)).toEqual(['counter-total', 'counter-unrated']);
@@ -229,18 +230,21 @@ for (const W of WIDTHS) {
             expect(errors).toEqual([]);
         });
 
-        test(`${W.name}: 「…」の中は「後ろに追加」「外す」だけ (大きさのプルダウンは無い)・マウスの幅で32px・タッチの幅で44px以上、開いている間カウンターは反転しない`, async ({ page }) => {
+        test(`${W.name}: 「…」の中は「後ろに追加」「外す」だけ (大きさのプルダウンは無い)・マウスの幅は本棚の木の「…」と同じ高さ・タッチの幅で44px以上、開いている間カウンターは反転しない`, async ({ page }) => {
             const errors = await bootApp(page);
             await openMenu(page, 'counter-total');
             const card = cardOf(page, 'counter-total').first();
-            await expect(card.locator('.widget-size-select')).toHaveCount(0);
-            const min = W.width <= 900 ? 44 : 32;
+            const menu = page.locator('#widget-op-menu');
+            await expect(menu.locator('.widget-size-select')).toHaveCount(0);
+            // マウスの幅は本棚の木の「…」と同じ高さ (同じ定義・同じ実行の中で比べる)・タッチの幅で44px以上
+            const treeRowH = await page.evaluate(() => { const m = document.createElement('div'); m.className = 'tree-node-menu'; m.innerHTML = '<button type="button">外す</button>'; document.body.appendChild(m); const h = m.querySelector('button').getBoundingClientRect().height; m.remove(); return h; });
             for (const sel of ['.widget-insert-btn', '.widget-remove-btn']) {
-                const b = await card.locator(sel).boundingBox();
-                expect(Math.min(b.width, b.height), sel).toBeGreaterThanOrEqual(min);
+                const b = await menu.locator(sel).boundingBox();
+                if (W.width <= 900) expect(Math.min(b.width, b.height), sel).toBeGreaterThanOrEqual(44);
+                else expect(Math.abs(b.height - treeRowH), sel).toBeLessThanOrEqual(1);
             }
-            await expect(card.locator('.widget-insert-btn')).toContainText('後ろに追加');
-            await expect(card.locator('.widget-remove-btn')).toContainText('外す');
+            await expect(menu.locator('.widget-insert-btn')).toContainText('後ろに追加');
+            await expect(menu.locator('.widget-remove-btn')).toContainText('外す');
             // 「…」に焦点があり、カードの上にポインタがあっても、青い反転 (accent の背景) にならない
             await card.hover();
             const bg = await card.evaluate(el => getComputedStyle(el).backgroundColor);
@@ -281,7 +285,7 @@ for (const W of WIDTHS) {
             const errors = await bootApp(page);
             const before = await ids(page);
             await openMenu(page, 'today-pick');
-            await cardOf(page, 'today-pick').first().locator('.widget-remove-btn').click();
+            await page.locator('#widget-op-menu .widget-remove-btn').click();
             await expect(cardOf(page, 'today-pick')).toHaveCount(0);
             await page.locator('.toast-action', { hasText: '元に戻す' }).last().click();
             await expect.poll(() => ids(page)).toEqual(before);
@@ -299,7 +303,7 @@ for (const W of WIDTHS) {
         test(`${W.name}: 「最初の並びに戻す」は確認を1回出し、戻した後に「元に戻す」で1段戻せる`, async ({ page }) => {
             const errors = await bootApp(page);
             await openMenu(page, 'counter-total');
-            await cardOf(page, 'counter-total').first().locator('.widget-remove-btn').click();
+            await page.locator('#widget-op-menu .widget-remove-btn').click();
             await expect(cardOf(page, 'counter-total')).toHaveCount(0);
             const moved = await savedRows(page);
             // 取り消すと何も変わらない

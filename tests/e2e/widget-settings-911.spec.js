@@ -42,11 +42,13 @@ async function boot(page, { width = 1280, widgets, flag } = {}) {
 const cards = (page, label) => page.locator('#dashboard-grid .dashboard-widget', { has: page.locator(`.widget-title:text-is("${label}")`) });
 const savedWidgets = (store) => JSON.parse(store.get('private/main.json') || '{}')?.home?.widgets || [];
 const dialog = (page) => page.getByRole('dialog', { name: /の設定/ });
+// イシュー#926 Q3=案Y: カードの「…」は本棚の木の「…」と同じ浮くメニュー (body の直下)
+const opMenu = (page) => page.locator('#widget-op-menu');
 
 /** 「…」→「設定」で設定の面を開く (切り替えが入の形) */
 async function openSettings(page, card) {
     await card.locator('.widget-menu-btn').click();
-    await card.locator('.widget-actions').getByRole('button', { name: '設定' }).click();
+    await opMenu(page).getByRole('menuitem', { name: '設定' }).click();
     await expect(dialog(page)).toBeVisible();
 }
 
@@ -105,9 +107,11 @@ test('④ キーだけで開いて閉じ、Esc の後はフォーカスが「…
     const card = cards(page, GOAL).first();
     await card.locator('.widget-menu-btn').focus();
     await page.keyboard.press('Enter');
-    await card.locator('.widget-actions').getByRole('button', { name: '設定' }).focus();
+    // メニューを開くとフォーカスは先頭の項目 (設定) へ
+    await expect(opMenu(page).getByRole('menuitem', { name: '設定' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(dialog(page)).toBeVisible();
+    await expect(opMenu(page)).toHaveCount(0);
     await expect(dialog(page).getByLabel('目標の冊数')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toBeHidden();
@@ -127,8 +131,8 @@ test('設定の宣言の無いウィジェットには「設定」が出ない',
     await boot(page, { widgets: [{ id: 'counter-total', span: 3 }] });
     const card = page.locator('#dashboard-grid .dashboard-widget').first();
     await card.locator('.widget-menu-btn').click();
-    await expect(card.locator('.widget-actions').getByRole('button', { name: '外す' })).toBeVisible();
-    await expect(card.locator('.widget-actions').getByRole('button', { name: '設定' })).toHaveCount(0);
+    await expect(opMenu(page).getByRole('menuitem', { name: '外す' })).toBeVisible();
+    await expect(opMenu(page).getByRole('menuitem', { name: '設定' })).toHaveCount(0);
 });
 
 // 面の開閉 (本体の部品で・プラグインに依らない)。PC はカードの左端にそろえ、狭い幅は下から出る面
@@ -138,7 +142,7 @@ for (const width of [1280, 390]) {
         const card = cards(page, HL).first();
         await card.locator('.widget-menu-btn').focus();
         await page.keyboard.press('Enter');
-        await card.locator('.widget-actions').getByRole('button', { name: '設定' }).focus();
+        await opMenu(page).getByRole('menuitem', { name: '設定' }).focus();
         await page.keyboard.press('Enter');
         await expect(dialog(page)).toBeVisible();
         await expect(dialog(page)).toHaveAccessibleName('本棚ハイライトの設定');
@@ -147,8 +151,10 @@ for (const width of [1280, 390]) {
         const cbox = await cards(page, HL).first().boundingBox();
         const vp = page.viewportSize();
         if (width > 900) {
-            expect(Math.abs(box.x - cbox.x)).toBeLessThanOrEqual(1);
-            expect(box.y).toBeGreaterThan(cbox.y);
+            // 案A (#926): カードの下に入れば左端をカードにそろえる。入らなければ横 (カードと重ならない側)
+            const below = box.y >= cbox.y + cbox.height;
+            if (below) expect(Math.abs(box.x - cbox.x)).toBeLessThanOrEqual(1);
+            else expect(box.x >= cbox.x + cbox.width || box.x + box.width <= cbox.x).toBe(true);
         } else {
             expect(Math.abs(box.y + box.height - vp.height)).toBeLessThanOrEqual(1);
             expect(box.x).toBeLessThanOrEqual(0.5);
@@ -174,7 +180,7 @@ const FACES = [
         open: async (page) => {
             const card = cards(page, HL).first();
             await card.locator('.widget-menu-btn').click();
-            await card.locator('.widget-insert-btn').click();
+            await opMenu(page).locator('.widget-insert-btn').click();
             await expect(page.getByRole('dialog', { name: 'ウィジェットを追加' })).toBeVisible();
         },
         x: '.widget-picker-close',
@@ -246,3 +252,94 @@ test('面の開閉: 前の編集モード (homeLayoutOps=0) の「設定」か�
     // 面の Esc は編集モードを終えない (下の層に届かせない)
     await expect(page.locator('#dashboard-grid')).toHaveClass(/is-edit-mode/);
 });
+
+// イシュー#926 (ハヘロの選択 Q1=案A・Q3=案Y): 面の見た目を他の面とそろえ、カードの「…」は浮くメニューにする。
+// 揃いは同じ実行の中の相手と比べる (字の高さに依る絶対値は持たない・#748/#890)
+for (const width of [1280, 390]) {
+    test(`#926 面の中の左端がそろい、チェックは共通の形 (.checkbox-label)・2行に折れても行は重ならない (${width})`, async ({ page }) => {
+        await boot(page, { width, widgets: [{ id: 'year-goal', span: 6 }, { id: 'bookshelf-highlights', span: 12 }] });
+        await openSettings(page, cards(page, GOAL).first());
+        const goal = await dialog(page).evaluate((p) => {
+            const x = (s) => p.querySelector(s).getBoundingClientRect().x;
+            const inp = p.querySelector('.wst-input').getBoundingClientRect(); const unit = p.querySelector('.wst-unit').getBoundingClientRect();
+            return { title: x('.wst-title'), label: x('.wst-label'), input: inp.x, unitGap: unit.x - inp.right };
+        });
+        expect(Math.abs(goal.label - goal.title)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(goal.input - goal.title)).toBeLessThanOrEqual(0.5);
+        expect(goal.unitGap).toBeGreaterThanOrEqual(0); // 単位「冊」は欄のすぐ右 (欄の外の端へ離れない)
+        expect(goal.unitGap).toBeLessThanOrEqual(12);
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toBeHidden();
+        // 本棚の名前を長くして2行に折る
+        await page.evaluate(() => { const bs = window.bookshelf.userData.bookshelves.find(b => b.internalId === 'biz00001'); bs.name = 'ビジネスと経営と会計と数字の読み方とマーケティングの本をまとめた本棚'; });
+        await openSettings(page, cards(page, HL).first());
+        const r = await dialog(page).evaluate((p) => {
+            const rows = [...p.querySelectorAll('.wst-check')];
+            const R = (e) => e.getBoundingClientRect();
+            return {
+                allCommon: rows.every(l => l.classList.contains('checkbox-label')),
+                boxSize: [R(rows[0].querySelector('input')).width, R(rows[0].querySelector('input')).height],
+                commonSize: (() => { const l = document.createElement('label'); l.className = 'checkbox-label'; l.innerHTML = '<input type="checkbox">'; document.body.appendChild(l); const b = l.querySelector('input').getBoundingClientRect(); l.remove(); return [b.width, b.height]; })(),
+                overlap: rows.some((e, i) => i > 0 && R(e).top < R(rows[i - 1]).bottom - 0.5),
+                minH: Math.min(...rows.map(e => R(e).height)),
+                checkX: rows.map(e => R(e.querySelector('input')).x),
+            };
+        });
+        expect(r.allCommon).toBe(true);
+        expect(r.boxSize).toEqual(r.commonSize); // 設定画面のチェックと同じ大きさ
+        expect(r.overlap).toBe(false);
+        expect(r.minH).toBeGreaterThanOrEqual(44);
+        expect(Math.max(...r.checkX) - Math.min(...r.checkX)).toBeLessThanOrEqual(0.5);
+    });
+}
+
+test('#926 案A (1280): 面はカードの中身を隠さず、開いている間はカードに印が付く', async ({ page }) => {
+    await boot(page, { widgets: [{ id: 'year-goal', span: 6 }, { id: 'year-goal', span: 6 }, { id: 'bookshelf-highlights', span: 12 }] });
+    for (const label of [GOAL, HL]) {
+        const card = cards(page, label).first();
+        await openSettings(page, card);
+        await expect(card).toHaveClass(/is-settings-open/);
+        const ov = await page.evaluate((uid) => {
+            const p = document.querySelector('.widget-settings-panel').getBoundingClientRect();
+            const b = document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(uid)}"] .widget-body`).getBoundingClientRect();
+            const w = Math.min(p.right, b.right) - Math.max(p.left, b.left); const h = Math.min(p.bottom, b.bottom) - Math.max(p.top, b.top);
+            return { overlap: w > 0 && h > 0 ? w * h : 0, inside: p.left >= 0 && p.right <= innerWidth && p.top >= 0 && p.bottom <= innerHeight };
+        }, await card.getAttribute('data-widget-id'));
+        expect(ov.overlap).toBe(0);
+        expect(ov.inside).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toBeHidden();
+        await expect(card).not.toHaveClass(/is-settings-open/);
+    }
+});
+
+for (const width of [1280, 390]) {
+    test(`#926 案Y: カードの「…」は浮くメニュー・カードの高さは変わらない・枠外と Esc で閉じる (${width})`, async ({ page }) => {
+        await boot(page, { width, widgets: [{ id: 'year-goal', span: 6 }, { id: 'counter-total', span: 3 }] });
+        const card = cards(page, GOAL).first();
+        const h0 = (await card.boundingBox()).height;
+        await card.locator('.widget-menu-btn').click();
+        await expect(opMenu(page)).toBeVisible();
+        await expect(card.locator('.widget-menu-btn')).toHaveAttribute('aria-expanded', 'true');
+        expect((await card.boundingBox()).height).toBe(h0);
+        // 本棚の木の「…」と同じ定義 (.tree-node-menu)・右端は「…」の近く・画面の内
+        await expect(opMenu(page)).toHaveClass(/tree-node-menu/);
+        const m = await opMenu(page).boundingBox(); const vp = page.viewportSize();
+        expect(m.x).toBeGreaterThanOrEqual(0); expect(m.x + m.width).toBeLessThanOrEqual(vp.width);
+        await expect(opMenu(page).getByRole('menuitem')).toHaveText(['設定', '後ろに追加', '外す']);
+        if (width <= 900) for (const b of await opMenu(page).getByRole('menuitem').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        await page.keyboard.press('Escape');
+        await expect(opMenu(page)).toHaveCount(0);
+        await expect(card.locator('.widget-menu-btn')).toBeFocused();
+        await expect(card.locator('.widget-menu-btn')).toHaveAttribute('aria-expanded', 'false');
+        // 枠外を押すと閉じる・同じ「…」をもう一度押すと閉じる
+        await card.locator('.widget-menu-btn').click();
+        await expect(opMenu(page)).toBeVisible();
+        await page.mouse.click(4, vp.height - 4);
+        await expect(opMenu(page)).toHaveCount(0);
+        await card.locator('.widget-menu-btn').click();
+        await expect(opMenu(page)).toBeVisible();
+        await card.locator('.widget-menu-btn').click();
+        await expect(opMenu(page)).toHaveCount(0);
+    });
+}
