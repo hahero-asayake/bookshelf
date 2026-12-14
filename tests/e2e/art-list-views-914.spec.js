@@ -79,6 +79,20 @@ test.describe('公開の記事一覧の閲覧数 (イシュー#914)', () => {
         await expect(views(page, 'v2')).toHaveText('閲覧 0・ブックマーク 0');
     });
 
+    test('①c 幅390でも「閲覧 N・ブックマーク M」がカードの枠に収まる', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await boot(page, { stats: { articles: [{ publicId: 'Pub914aaaa', views: 1234567, today: 3, last7: 12, bookmarks: 12345 }] } });
+        await expect(views(page, 'v1')).toHaveText('閲覧 1,234,567・ブックマーク 12,345');
+        const r = await page.evaluate(() => {
+            const el = document.querySelector('#art-list .pp-row[data-id="v1"] .pp-views');
+            const card = el.closest('.pp-row').getBoundingClientRect();
+            const v = el.getBoundingClientRect();
+            return { right: v.right, cardRight: card.right, left: v.left, cardLeft: card.left };
+        });
+        expect(r.right).toBeLessThanOrEqual(r.cardRight + 0.5);
+        expect(r.left).toBeGreaterThanOrEqual(r.cardLeft - 0.5);
+    });
+
     test('② 口が 404 → 何も出さない (エラーの知らせも出さない)', async ({ page }) => {
         const calls = await boot(page, { stats: null });
         await expect.poll(() => calls.filter((c) => c.path === '/community/me/article-stats').length).toBe(1);
