@@ -36,7 +36,7 @@ import { renderAboutPage, renderWritingPage } from './about-page.js';
 import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo } from './report-page.js';
 import { lookupReportTarget } from './report-target.js';
 import { renderBookmarksPage, renderBookmarksScript, bookmarksPageCsp, withBookmarkLink, bookmarkEtag, BOOKMARK_PARA_HEAD } from './bookmarks-page.js';
-import { readLikeCount, withLikeLink, likeEtag } from './like-page.js';
+import { readLikeCount, withLikeLink, likeEtag, renderLikePage, renderLikeScript, likePageCsp } from './like-page.js';
 import { countArticleView } from './view-count.js';
 
 export default {
@@ -71,7 +71,7 @@ export default {
         let sub = slash < 0 ? '' : rest.slice(slash + 1);
 
         // /top (全ユーザー横断の公開記事一覧) は S7 で実装済み。予約語チェックより前で捌く (専用ページを持つ
-        // 予約語は /top・/about・/report・/bookmarks だけ。他は下の 404)。クエリ (?tag=/?cursor=) 付きも同じ扱い。
+        // 予約語は /top・/about・/report・/bookmarks・/like だけ。他は下の 404)。クエリ (?tag=/?cursor=) 付きも同じ扱い。
         if (username === 'top') return renderTopPage(env, url);
         // /about (紹介ページ・イシュー#913): D1 も KV も読まない固定の頁。/about/ も同じ頁。/about/x は下の予約語の 404。
         if (username === 'about' && !sub) return renderAboutPage(url);
@@ -141,6 +141,31 @@ export default {
             });
         }
 
+        // /like (スキのページ・イシュー#925): /bookmarks と同じ形 (専用の CSP・no-store・noindex)。KV も D1 も読まない
+        // (数を読む・付ける・外すはページの script が hub へ送る)。?add= / ?a= は形を見るだけ。
+        if (username === 'like' && !sub) {
+            const html = renderLikePage({ add: url.searchParams.get('add') || '', a: url.searchParams.get('a') || '', googleClientId: env.GOOGLE_CLIENT_ID || '' });
+            return new Response(html, {
+                headers: {
+                    'Content-Type': 'text/html; charset=utf-8',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Referrer-Policy': 'no-referrer',
+                    'Content-Security-Policy': likePageCsp(env.HUB_API_ORIGIN || 'https://hub.asayake.org'),
+                    'Cache-Control': 'no-store',
+                    'X-Robots-Tag': 'noindex'
+                }
+            });
+        }
+        if (username === 'like.js') {
+            return new Response(renderLikeScript(env.HUB_API_ORIGIN || 'https://hub.asayake.org'), {
+                headers: {
+                    'Content-Type': 'application/javascript; charset=utf-8',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Cache-Control': 'public, max-age=3600'
+                }
+            });
+        }
+
         // /go/<siteId>/<asin> (公開ページの本のリンク・イシュー#699): 記事はこの Worker が配信するので、記事の中の
         // 本のリンク (先頭が / の相対パス) はこのオリジンに届く。行き先 (プランとタグ) を決めるのは hub の /go
         // (asayake-hub.js handleGo) だけにして、ここは同じ道へ 302 で送るだけにする = KV を読まない・タグを持たない
@@ -163,7 +188,7 @@ export default {
 
         if (!username) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
         if (isReservedTopLevel(username)) {
-            // ①②いずれの予約語も専用ページを持たない (/top・/about・/report・/bookmarks は上で処理済み)
+            // ①②いずれの予約語も専用ページを持たない (/top・/about・/report・/bookmarks・/like は上で処理済み)
             return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
         }
         if (username.split('/').some(s => s === '..') || sub.split('/').some(s => s === '..')) {

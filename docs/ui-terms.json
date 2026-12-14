@@ -69,6 +69,12 @@
       "table": { "preferred": "バージョン", "avoid": "アプリの版" },
       "preferred": ["バージョン"],
       "avoid": [{ "pattern": "アプリの版" }]
+    },
+    {
+      "id": "like",
+      "table": { "preferred": "スキ（記事に付ける印）", "avoid": "いいね" },
+      "preferred": ["スキ"],
+      "avoid": [{ "pattern": "いいね" }]
     }
   ],
   "jargon": [
