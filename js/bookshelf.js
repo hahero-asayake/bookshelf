@@ -3245,12 +3245,28 @@ class VirtualBookshelf {
         return (v.exportDate || null) === remoteDate && (v.stamp || null) === (state.syncStamp || null);
     }
 
-    /** @returns {'remote'|'local'|'ask'|'held'} */
-    _decideLoadedState(state) {
+    // 読み始めの控え (イシュー#940)。保存先を読む入口 (ハブ・GitHub・ローカル) は loadAll の直前にこれを取り、
+    // _applyLoadedState(state, { ticket }) で当てる時に今と比べる (_decideLoadedState)。
+    // okSeq: 保存の成功の通し番号 / target: 保存先 / readSeq: 読みの通し番号 (後から始めた読みが先に当たったか)
+    _beginLoadRead() {
+        this._loadReadSeq = (this._loadReadSeq || 0) + 1;
+        return { okSeq: this._syncOkSeq || 0, target: this._syncBaseTarget(), readSeq: this._loadReadSeq };
+    }
+
+    /** @returns {'remote'|'local'|'ask'|'held'|'stale'} */
+    _decideLoadedState(state, ticket) {
         const prior = this.userData;
         if (!prior) return 'remote';
         // 書き込みで衝突し、3択でまだ選んでいない (イシュー#616): 手元のまま、送らずに3択を出し直す
         if (SyncConfigManager.conflict()) return 'held';
+        if (ticket) {
+            // 読みの途中で保存先が替わった・後から始めた読みが先に当たった: 前の読みは当てない (イシュー#940 F3)
+            if (ticket.target !== this._syncBaseTarget()) return 'stale';
+            if (ticket.readSeq != null && ticket.readSeq < (this._loadAppliedSeq || 0)) return 'stale';
+            // 読みの途中に保存が届いた: 読んだ中身は今の保存先より古い。未反映の印は保存の成功で消えているが、
+            // 手元はその保存で保存先と揃っているので手元を採る (イシュー#940 F2)
+            if ((this._syncOkSeq || 0) > (ticket.okSeq || 0)) return 'local';
+        }
         let pending = false;
         try { pending = localStorage.getItem('virtualBookshelf_pendingSync') === '1'; } catch (e) {}
         const base = this._readSyncBase();
@@ -3556,9 +3572,12 @@ class VirtualBookshelf {
             } else if (format === 'legacy') {
                 await this.storage.migrateFromLegacy();
             }
+            const ticket = this._beginLoadRead();
             const state = await this.storage.loadAll();
             const fpBefore = this._renderFingerprint();
-            const loaded = this._applyLoadedState(state);
+            const loaded = this._applyLoadedState(state, { ticket });
+            // 前の保存先の読み・追い越された読み (イシュー#940): 当てていない。表示と同期欄は今の読みに任せる
+            if (loaded === 'stale') return;
             // イシュー#359 段階①: 同期先の内容が手元と同じなら一覧を作り直さない (800冊で約350ms・裏で走ると
             // スクロール位置や操作中の状態が飛ぶ)。変わった時は従来どおり全件 (差分描画は段階④)。
             if (loaded && fpBefore !== this._renderFingerprint()) {
@@ -3697,9 +3716,12 @@ class VirtualBookshelf {
             } else if (format === 'legacy') {
                 await this.storage.migrateFromLegacy();
             }
+            const ticket = this._beginLoadRead();
             const state = await this.storage.loadAll();
             const fpBefore = this._renderFingerprint();
-            const loaded = this._applyLoadedState(state);
+            const loaded = this._applyLoadedState(state, { ticket });
+            // 前の保存先の読み・追い越された読み (イシュー#940): 当てていない。表示と同期欄は今の読みに任せる
+            if (loaded === 'stale') return;
             // イシュー#359 段階①: 同期先の内容が手元と同じなら一覧を作り直さない (800冊で約350ms・裏で走ると
             // スクロール位置や操作中の状態が飛ぶ)。変わった時は従来どおり全件 (差分描画は段階④)。
             if (loaded && fpBefore !== this._renderFingerprint()) {
@@ -3796,6 +3818,8 @@ class VirtualBookshelf {
                 this.storage.setDirHandle(handle);
                 this.updateSyncStatus('loading', handle.name);
                 const loaded = await this.loadFromObsidianFile();
+                // 前のフォルダの読み・追い越された読み (イシュー#940): 当てていない。表示と同期欄は今の読みに任せる
+                if (loaded === 'stale') return;
                 this.updateSyncStatus('synced', handle.name);
                 if (loaded) {
                     this.updateDisplay();
@@ -3834,6 +3858,8 @@ class VirtualBookshelf {
             }
 
             const loaded = await this.loadFromObsidianFile();
+            // 追い越された読み (イシュー#940): 当てていない。表示と同期欄は今の読みに任せる (finally で印は下ろす)
+            if (loaded === 'stale') return;
             if (loaded) {
                 this.updateDisplay();
                 this.updateStats();
@@ -3882,8 +3908,9 @@ class VirtualBookshelf {
                 return false;
             }
 
+            const ticket = this._beginLoadRead();
             const state = await this.storage.loadAll();
-            return this._applyLoadedState(state);
+            return this._applyLoadedState(state, { ticket });
         } catch (e) {
             console.error('ファイル読み込みエラー:', e);
             return false;
@@ -3891,13 +3918,17 @@ class VirtualBookshelf {
     }
 
     // opts.adoptRemote: 利用者が「保存先の内容を読み込む」を選んだ時 (決め方を通さずに保存先を採る)
+    // opts.ticket: 読み始めの控え (_beginLoadRead)。前の保存先の読み・追い越された読みは当てずに 'stale' を返す
+    //   (真の値＝呼び手は「読めなかった」の知らせを出さない。呼び手は 'stale' なら表示も同期欄も触らずに戻る・イシュー#940)
     _applyLoadedState(state, opts = {}) {
         if (!state.allBookshelf) return false;
         // 手元に未反映の編集がある時は、ここで保存先の内容を採らない (イシュー#602)。
         // 以前は未反映の印がある時だけ本棚の並び/所属とメモを手元優先にしていたが、本の追加・本棚の作成/削除・
         // 除外は保存先に戻っていた。手元を丸ごと採るか、利用者に選ばせる
         if (!opts.adoptRemote) {
-            const decision = this._decideLoadedState(state);
+            const decision = this._decideLoadedState(state, opts.ticket);
+            if (decision === 'stale') return 'stale';
+            if (opts.ticket) this._loadAppliedSeq = Math.max(this._loadAppliedSeq || 0, opts.ticket.readSeq || 0);
             this._lastLoadDecision = decision;
             if (decision === 'local' || decision === 'held') return this._keepLocalOverLoaded(state);
             if (decision === 'ask') { this._holdForLoadConflict(state); return true; }
@@ -4357,6 +4388,8 @@ class VirtualBookshelf {
             // 相手の変更と項目ごとに合わせて書いた時は、相手の分を手元の状態にも入れる (イシュー#612・ADR-163)
             this._applyMergedRemote(mergedRemote);
             this._lastSyncOk = true;
+            // 保存の成功の通し番号: 読みの途中に保存が届いたかを当てる時に見る (_decideLoadedState・イシュー#940)
+            this._syncOkSeq = (this._syncOkSeq || 0) + 1;
             // 印は「保存先に今ある印」を控える (送る物が無かった保存では印を書かないので、前の印のまま)
             this._writeSyncBase(libraryExportDate, this.storage.syncStamp);
             this.updateSyncStatus('synced', this._syncLabel());
