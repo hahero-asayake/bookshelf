@@ -27,6 +27,7 @@ export const SCREENS = [
     { id: 'command-palette', title: 'コマンドパレット', group: 'main', surfaces: ['command-palette'], std1: ['コマンドパレット'] },
     { id: 'settings', title: '設定の一覧', group: 'settings', surfaces: ['settings-modal'], std1: ['設定モーダル'] },
     { id: 'settings-cat', title: '設定の各節', group: 'settings', surfaces: ['settings-cat'], std1: ['設定モーダル'] },
+    { id: 'plugins-page', title: 'プラグインの専用ページ', group: 'settings', surfaces: ['plugins-page'], std1: ['プラグインの専用ページ'] },
     { id: 'plugin-settings', title: 'プラグイン設定', group: 'settings', surfaces: ['plugin-settings-modal'], std1: ['プラグイン設定モーダル'] },
     { id: 'import', title: '取込', group: 'manage', surfaces: ['import-modal'], std1: ['取込モーダル'] },
     { id: 'add-book', title: '本の手動追加', group: 'manage', surfaces: ['add-book-modal'], std1: ['手動追加モーダル'] },
@@ -62,7 +63,6 @@ export const SCREENS = [
 
 // 巡回の対象外 (理由つき)
 export const EXCLUDED = [
-    { name: 'プラグインの専用ページ', surfaces: ['plugins-page'], reason: 'イシュー#943 の途中 (骨組みの段)。巡回で開く道 (open.js) と一緒に SCREENS へ移す (#943 step5・#791 の教訓＝行だけ足すと巡回が落ちる)' },
     { name: 'プラグインの面', std1: ['プラグインの面'], reason: '中身はプラグインごとに違う。標準プラグインがこの面を使う場合は SCREENS へ移す' },
     { name: '読込時の衝突ダイアログ (3択)', reason: '書き込み時 (sync-conflict) と同じ定義 (js/bookshelf.js CONFLICT_DIALOG) から出る (イシュー#635・ui-standards §1 は「衝突の選択ダイアログ」の1行)。保存先とこの端末の両方が変わった時だけ出る。再現に保存先の模擬と未接続が要るため、巡回には未投入。動きと既定のボタンは tests/e2e/sync-offline-reconnect.spec.js で見る (イシュー#602)' },
     {

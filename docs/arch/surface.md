@@ -62,6 +62,7 @@ Surface.isOpen(id) / Surface.top()
 | A 記事 | 9459 art-viewing(route) / 9782 art-edit-mode / 10088 art-add-sheet* / 10133 art-blk-menu* / 10184 art-fs* / 10745 art-look-sheet* / 11757 art-sheet* / 12188 art-more-menu* / 12321 art-publish-modal / 12716 pp-preview-modal / 12927 mde-heading-menu |
 | B 公開 | 9218 publish-pages-modal(route) / 9253 publish-settings-modal(route) / 5192 report-modal |
 | C 設定・プラグイン | 7148 settings-cat / 7940 plugin-settings-modal /（plugins-modal 14211 は段なし） |
+| C 設定・プラグイン（#943 で追加） | plugins-page（`#/plugins`・`exit:'page'`・親＝設定の一覧 `parent:{view:'settings'}`・reloadReopen は立てず URL の着地で開き直す） |
 | D 本棚・取込・追加 | 8484 bookshelf-modal / 8645 bookshelf-form-modal / 8897 descendants-pick-modal / 13424 exclusions-modal / 14023 import-modal / 14754 add-book-modal |
 | E 共通・その他 | 1233 command-palette / 6278 drawer / 7032 icon-picker-modal / 13084・13098 book-memo-modal |
 

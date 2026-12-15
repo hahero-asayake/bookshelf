@@ -62,6 +62,16 @@ test('ESC: 設定・取込モーダルが閉じる (PC)', async ({ page }) => {
     expect(errors).toEqual([]);
 });
 
+test('ESC: プラグインの専用ページはページだけ閉じ、設定の一覧に戻る (PC・イシュー#943)', async ({ page }) => {
+    const errors = await bootApp(page);
+    await openSettingsByClick(page, 'plugins-section');
+    await expect(page.locator('#plugins-page')).toHaveClass(/show/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#plugins-page')).not.toHaveClass(/show/);
+    await expect(page.locator('#settings-modal')).toHaveClass(/show/);
+    expect(errors).toEqual([]);
+});
+
 test('ESC/枠外クリック: 衝突ダイアログは選ばずに閉じる (破壊選択を既定にしない)', async ({ page }) => {
     const errors = await bootApp(page);
     await triggerSyncConflict(page, 'GitHub');
@@ -332,6 +342,16 @@ test.describe('スマホ戻る (履歴統合)', () => {
         await expect(page.locator('#exclusions-modal')).toHaveClass(/show/);
         await page.goBack();
         await expect(page.locator('#exclusions-modal')).not.toHaveClass(/show/);
+        await expect(page.locator('#settings-modal')).toHaveClass(/show/);
+        expect(errors).toEqual([]);
+    });
+
+    test('設定→プラグインの専用ページ: 戻るはページだけ閉じ、設定の一覧は残る (イシュー#943)', async ({ page }) => {
+        const errors = await bootApp(page);
+        await openSettingsByClick(page, 'plugins-section');
+        await expect(page.locator('#plugins-page')).toHaveClass(/show/);
+        await page.goBack();
+        await expect(page.locator('#plugins-page')).not.toHaveClass(/show/);
         await expect(page.locator('#settings-modal')).toHaveClass(/show/);
         expect(errors).toEqual([]);
     });
