@@ -252,6 +252,14 @@ class VirtualBookshelf {
             window.bookshelfAPI = new BookshelfPluginAPI(this);
             this.pluginAPI = window.bookshelfAPI;
         }
+        // イシュー#934: Kindle のハイライト (private/highlights.json)。要る時に読む・変わったら highlights:updated
+        if (window.HighlightsStore) {
+            this.highlights = new HighlightsStore({
+                getStorage: () => this.storage,
+                isReady: () => this._isSyncReady(),
+                onUpdated: (data) => { if (this.pluginAPI) this.pluginAPI._emit('highlights:updated', data); }
+            });
+        }
         if (window.BookshelfPluginLoader) {
             this.pluginLoader = new BookshelfPluginLoader(this);
         }
@@ -4025,6 +4033,8 @@ class VirtualBookshelf {
 
         if (this.pluginAPI) this.pluginAPI._emit('books:changed', {});
         if (this.bookshelfManager) this.bookshelfManager.rebuildReverseIndex();
+        // ハイライトの控えを捨てる＝次に読む時に保存先から取り直す (イシュー#934・別の端末で取り込んだ分が入る)
+        if (this.highlights) this.highlights.invalidate();
         // 保存先で消えていた本棚 (他の端末で削除) を開いていたら「すべての本」へ (イシュー#663)。消えたかの判定は削除と同じ
         // _leaveRemovedShelf (イシュー#634) に任せ、ここでは読み込む前の手元にあって読み込んだ後に無い本棚を _keyOf で突き合わせて渡すだけ。
         // この関数は同期のまま (戻り値を呼び出し元が使う) なので待たない。ドロワーが閉じていれば切り替えはこの中で済み、

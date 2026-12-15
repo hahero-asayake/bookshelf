@@ -20,6 +20,7 @@
 //   export:before    { state }
 //   export:after     { result }
 //   sync:completed   {}
+//   highlights:updated { importedAt?, stats?, reason }  Kindle のハイライトが変わった (reason: 'import' 取り込んだ | 'reload' 保存先から読み直した・イシュー#934)
 //   ui:books-rendered      { view }           本一覧の描画完了 (view 系プラグイン用)
 //   ui:book-detail-rendered { asin, book, container }  本詳細ペイン描画完了 (推奨)
 //   ui:book-modal-opened   { asin }           [非推奨] ui:book-detail-rendered の別名
@@ -38,6 +39,11 @@
 //       forNew (省略時 true) の物だけを新しい長文メモに使う。pluginId → id の辞書順で、空でない本文を返した最初の1つ。
 //       forNew に関わらず、全部の登録がアプリ内エディタの「テンプレート」の一覧に出て、選んで入れられる (#819)。
 //       版の印 api.bookMemoTemplateApi (2 = forNew と一覧がある。無ければ #818 のコア) で新旧を見分ける。
+//
+// ハイライト (イシュー#934・コアのデータ private/highlights.json の読み取り):
+//   getHighlights(asin)   Promise<{ title, author, items:[{text, note?, location?, page?, color?}], declared, limited, limitedNote, importedAt } | null>
+//                         取り込んでいない・その本が無い→null／読めない・未接続→例外 (readPluginFile と同じ契約)
+//   getHighlightsInfo()   Promise<{ importedAt, stats:{books,items,limitedBooks} } | null>
 //
 // 読み取りヘルパー (コア BookManager への薄いラッパ。ADR-043):
 //   getAmazonUrl(bookOrAsin, affiliateId?)  Amazon 商品 URL (affiliateId 省略でユーザ設定を自動付与)
@@ -214,6 +220,9 @@ class BookshelfPluginAPI {
             setConfig: (partial) => self.setPluginConfig(pluginId, partial),
             writePluginFile: (rel, text) => self.writePluginFile(pluginId, rel, text),
             readPluginFile: (rel) => self.readPluginFile(pluginId, rel),
+            // イシュー#934: Kindle のハイライト (コアのデータ・読むだけ)
+            getHighlights: (asin) => self.getHighlights(asin),
+            getHighlightsInfo: () => self.getHighlightsInfo(),
             // イシュー#932: 保存の予約 (道具の口)。本体の PendingSave に plugin:<id>:<name> で載せる。
             // 本体の予約や他のプラグインの予約には触れない (flushAll は出さない)。
             schedulePendingSave: (name, fn, ms) => self._schedulePluginPendingSave(pluginId, reg, name, fn, ms),
@@ -996,6 +1005,17 @@ class BookshelfPluginAPI {
             { message: `chore(plugin): ${pluginId} data write` }
         );
     }
+
+    // ===== ハイライト (イシュー#934) =====
+    // 契約: 取り込んでいない・その本が無い→null／読めない・未接続→例外 (readPluginFile と同じ)
+    _highlightsStore() {
+        if (!this._isStorageReady()) throw new Error('保存先が未接続です');
+        const s = this._app.highlights;
+        if (!s) throw new Error('ハイライトの保存の口がありません');
+        return s;
+    }
+    async getHighlights(asin) { return this._highlightsStore().get(asin); }
+    async getHighlightsInfo() { return this._highlightsStore().info(); }
 
     async readPluginFile(pluginId, relPath) {
         if (!pluginId || !relPath) throw new Error('pluginId と relPath が必要です');

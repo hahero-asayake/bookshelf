@@ -475,10 +475,20 @@ class VersionCache {
 
     remember(fullPath, version, text) {
         const local = this._load();
+        // 大きな本文は控えない (イシュー#934): localStorage (約5MB) を埋めて他の保存を壊さないため。
+        // 前の版の控えは消す＝次に読む時は取り直すだけで、古い本文を返さない。
+        if (typeof text === 'string' && text.length > VersionCache.MAX_TEXT_CHARS) {
+            if (!(fullPath in local)) return;
+            delete local[fullPath];
+            this._save();
+            return;
+        }
         local[fullPath] = { version, text };
         this._save();
     }
 }
+// 控えに入れる本文の上限 (字数・イシュー#934)。localStorage は UTF-16 で約5MB＝その1/20 未満に抑える
+VersionCache.MAX_TEXT_CHARS = 256 * 1024;
 
 // 項目ごとに合わせてよいファイル (イシュー#612・ADR-163)。短文メモ・評価 (本ごと) と、共通の設定 (キーごと・更新時刻の表)
 StorageAdapter.MERGEABLE_PATHS = ['private/notes.json', 'private/settings.json'];

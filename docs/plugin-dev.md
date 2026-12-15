@@ -543,12 +543,15 @@ api.registerCommand({
 | `schedulePendingSave(name, fn, ms)` | `ms` ミリ秒後に `fn` を1回実行する予約を置く（同じ `name` は前の予約を置き換える）。置けたら `true`。 |
 | `flushPendingSave(name)` | その予約を今すぐ実行する。実行したら `true`、予約が無ければ `false`。 |
 | `hasPendingSave(name)` | その予約が残っているか。 |
+| `getHighlights(asin)` | その本の Kindle のハイライトを返す（Promise\<object \| null>）。`{ title, author, items, declared, limited, limitedNote, importedAt }`。`items` は `{ text, note?, location?, page?, color? }` の配列。 |
+| `getHighlightsInfo()` | ハイライトの取り込みの概要を返す（Promise\<object \| null>）。`{ importedAt, stats: { books, items, limitedBooks } }`。 |
 | `on(event, handler)` | イベントを購読し、外す関数を返す。 |
 | `off(event, handler)` | 購読を外す。 |
 
 - `setConfig`: 保存先にも保存され、端末どうしで同期します。
 - `writePluginFile`: 保存先が未接続だと例外です。`rel` に `..` は使えません。
 - `readPluginFile`: **ファイルが無い時だけ `null`** です。読めない時（通信・権限）と保存先が未接続の時は例外になります。保存先の種類に関わらず同じです。
+- `getHighlights`・`getHighlightsInfo`: アプリが取り込んだ Kindle のハイライト（読むだけ）。取り込んでいない時とその本が無い時は `null` です。読めない時と保存先が未接続の時は例外になります（`readPluginFile` と同じ）。`limited` が `true` の本は、Amazon 側の上限で取り切れていないかもしれない本です。変わった時は `highlights:updated` が出ます。
 - `on`: 無効にした時は自動で外れます。
 - `schedulePendingSave`: `name` は英数字と `_` `.` `-` の1〜64字、`ms` は 0〜60000（書かない・数でない時は 400）。合わない引数は警告を出して `false` を返します。予約はプラグインごとに別で、他のプラグインやアプリの予約には触れません。`fn` には `{ reason }` が届きます。`reason` は、時間が来た時 `'timer'`・`flushPendingSave` から `'flush'`・ページを離れる時 `'leave'`・プラグインを止める時（無効にした・入れ直した）`'unload'` です。
 - ページを離れる時（`'leave'`）に確実に終わるのは同期で終わる処理だけです。保存先への書き込み（`setConfig`・`writePluginFile`）は待たずに閉じられることがあるので、端末に控えを書き、次に開いた時に送ります（[5章](#入力のあと少し待ってまとめて保存する)）。
@@ -570,6 +573,7 @@ api.registerCommand({
 | `export:before` | `{ state }` | バックアップの書き出しで変換を当てる直前。 |
 | `export:after` | `{ result }` | 同じく変換を当てた後。 |
 | `sync:completed` | `{}` | 本・本棚・メモ・設定の変更が保存先に届いた時。続けた変更はまとめて1回。 |
+| `highlights:updated` | `{ importedAt?, stats?, reason }` | Kindle のハイライトを取り込んだ時（`reason: 'import'`）と、保存先から読み直した時（`'reload'`）。 |
 | `ui:books-rendered` | `{ view, changed? }` | 本の一覧を描き終えた時。 |
 | `ui:book-detail-rendered` | `{ asin, book, container }` | 本の詳細を描き終えた時。 |
 | `ui:book-modal-opened` | `{ asin }` | 非推奨で、`ui:book-detail-rendered` の直後に出る古い名前。 |
@@ -591,7 +595,7 @@ api.registerCommand({
 |---|---|
 | [`author-grouping`](../plugins-sample/author-grouping/index.js) | `registerDetailSection`（本の詳細の節） |
 | [`dark-theme`](../plugins-sample/dark-theme/index.js) | `injectCSS` と `registerCommand`（CSS とコマンド） |
-| [`highlights-builtin`](../plugins-sample/highlights-builtin/index.js) | `registerDetailSection` で、データの無い本では節を出さない書き方 |
+| [`highlights-builtin`](../plugins-sample/highlights-builtin/index.js) | `registerDetailSection` で、データの無い本では節を出さない書き方。`getHighlights` で読み、`highlights:updated` で開いている節を描き直す書き方 |
 | [`series-grouping`](../plugins-sample/series-grouping/index.js) | `registerBookFilter` と `registerActiveFilter`（絞り込み） |
 | [`memo-templates`](../plugins-sample/memo-templates/index.js) | `registerBookMemoTemplate` と `registerSettings`（テンプレートと管理の画面） |
 | [`widget-pack`](../plugins-sample/widget-pack/index.js) | `registerWidget`（ホームのウィジェット・大きさごとに出す件数を変える）と、`registerBookFilter`・`registerActiveFilter` で「すべて見る」を開く書き方。年間読書目標・まだ読んでいない本は `getReadState` で読了を決め（式を書かない）、目標の冊数は `registerWidget` の `settings`（置いたウィジェットごと・「…」の「設定」で変える）。ピン留めメモは `schedulePendingSave` と `readPluginFile`・`writePluginFile` で、本文を端末と保存先の両方に置き、別の端末の本文と突き合わせる書き方（`reconcilePinnedMemo`） |

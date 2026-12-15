@@ -606,6 +606,21 @@ class GitHubAdapter extends StorageAdapter {
         if (!ok) {
             throw new Error(`GitHub API error: ${status} ${statusText} on GET ${path}`);
         }
+        // 1MB を超えるファイル (イシュー#934): Contents API の JSON は 1MB〜100MB で content を空・encoding 'none' で返す
+        // (GitHub の仕様)。その時だけ git/blobs/{sha} (100MB まで base64 で返る) で取り直し、content を埋めて返す。
+        // 1MB 以下 (encoding 'base64') はここを通らない＝今までと同じ。
+        if (json && json.type === 'file' && json.encoding === 'none' && json.sha) {
+            const blobUrl = `https://api.github.com/repos/${this.owner}/${this.repo}/git/blobs/${json.sha}`;
+            const br = await StorageAdapter.withRetry(
+                () => StorageAdapter.fetchJSON(blobUrl, { headers: this._headers(), cache: 'no-store' }, 15000, hooks),
+                { retries: 1, delayMs: 2000 }
+            );
+            if (br.status === 401) throw new GitHubAuthError('GitHub authentication failed');
+            if (!br.ok || !br.json || typeof br.json.content !== 'string') {
+                throw new Error(`GitHub API error: ${br.status} ${br.statusText} on GET blob ${path}`);
+            }
+            return { ...json, content: br.json.content, encoding: 'base64' };
+        }
         return json;
     }
 
