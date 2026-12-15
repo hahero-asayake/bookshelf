@@ -169,3 +169,139 @@ test('左ナビの本棚の「…」: role=menu を名乗り、先頭の項目�
     await expect.poll(() => menuOpen(page, 'tree-node-menu')).toBe(false);
     await expectFocusIn(page, more, 'Tab で閉じた後の「…」');
 });
+
+// ---- 長文メモのテンプレート (#935 step3) ----
+// 本文の Tab は字下げ (変えない) なので、ヘッダーの「テンプレート」へは ⌘K のコマンド「長文メモにテンプレートを入れる」で行く。
+// 起動は memo-template-819 と同じハブの模擬 (memo-templates が入る)。本の詳細→長文メモを開くまでは用意 (click)。その後はキーだけ。
+test.describe('長文メモのテンプレートにキーで届く (#935)', () => {
+    const NEW_ASIN = 'B0PS000004';
+    async function bootMemo(page) {
+        const { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } = await import('./helpers/plugin-store.js');
+        const { SORTED_STANDARD_IDS } = await import('./helpers/standard-plugins.js');
+        const { waitForBookMemoEditor } = await import('./helpers/book-memo.js');
+        await bootWithPluginStore(page, {});
+        await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual([...SORTED_STANDARD_IDS].sort());
+        await page.waitForFunction(() => {
+            const loading = document.getElementById('loading');
+            return window.bookshelf && !document.querySelector('.status-row.status-checking') && (!loading || loading.style.display === 'none');
+        });
+        await page.evaluate((a) => { location.hash = `#book/${a}`; }, NEW_ASIN);
+        await expect(page.locator('#book-detail-pane')).toContainText(PLUGIN_STORE_BOOKS.find((b) => b.asin === NEW_ASIN).title);
+        await page.locator('#book-detail-pane .memo-file-btn').click();
+        await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
+        await waitForBookMemoEditor(page);
+        await expectFocusIn(page, '#book-memo-modal .CodeMirror', '開いた直後の本文');
+    }
+    const bodyValue = async (page) => (await import('./helpers/book-memo.js')).getBookMemoValue(page);
+    async function paletteTpl(page) {
+        await page.keyboard.press('Control+k');
+        await expect(page.locator('#cmdk-input')).toBeFocused();
+        await page.keyboard.type('テンプレート');
+        await expect(page.locator('#cmdk-results .cmdk-item').first()).toContainText('長文メモにテンプレートを入れる');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#book-memo-tpl-modal')).toHaveClass(/show/);
+        await expectFocusIn(page, '#book-memo-tpl-modal .book-memo-tpl-row', 'シートを開いた直後の最初の行');
+    }
+
+    test('本文の中で ⌘K→「長文メモにテンプレートを入れる」→最初の行→Enter で入って本文へ', async ({ page }) => {
+        await bootMemo(page);
+        await page.keyboard.type('あ');
+        const before = await bodyValue(page);
+        await paletteTpl(page);
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#book-memo-tpl-modal')).not.toHaveClass(/show/);
+        await expectFocusIn(page, '#book-memo-modal .CodeMirror', 'Enter の後の本文');
+        await expect.poll(() => bodyValue(page)).not.toBe(before);
+        await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
+    });
+
+    test('シートは Esc で自分だけ閉じ、長文メモは残って本文へ戻る', async ({ page }) => {
+        await bootMemo(page);
+        const before = await bodyValue(page);
+        await paletteTpl(page);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#book-memo-tpl-modal')).not.toHaveClass(/show/);
+        await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
+        await expectFocusIn(page, '#book-memo-modal', 'Esc の後の長文メモ');
+        expect(await bodyValue(page)).toBe(before);
+    });
+
+    test('長文メモが開いていない時はコマンドが出ない', async ({ page }) => {
+        await bootMemo(page);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
+        await page.keyboard.press('Control+k');
+        await expect(page.locator('#cmdk-input')).toBeFocused();
+        await page.keyboard.type('テンプレート');
+        await expect(page.locator('#cmdk-results')).toBeVisible();
+        await expect(page.locator('#cmdk-results .cmdk-item', { hasText: '長文メモにテンプレートを入れる' })).toHaveCount(0);
+    });
+});
+
+// ---- 記事エディタのブロック (#935 step3) ----
+// 文章の編集を Esc で閉じた後・⋯メニューの「上へ」の後は、描き直したキャンバス (iframe) の中の同じブロックの「◯◯ブロックの操作」へ戻る。
+// 記事は用意 (publishArticleStore.create)。その後はキーだけ。iframe の中のフォーカスは contentDocument.activeElement で読む。
+const frameFocus = (page) => page.evaluate(() => {
+    const fr = document.getElementById('art-canvas-frame');
+    if (!fr || document.activeElement !== fr) return 'top:' + (document.activeElement ? document.activeElement.tagName + '#' + (document.activeElement.id || '') + '.' + String(document.activeElement.className || '').slice(0, 30) : '');
+    const a = fr.contentDocument.activeElement;
+    if (!a || a === fr.contentDocument.body) return 'frame:BODY';
+    return 'frame:' + (a.getAttribute('aria-label') || a.textContent.trim().slice(0, 20)) + '|' + (a.dataset.blkIdx ?? a.dataset.insIndex ?? '');
+});
+async function frameTabTo(page, prefix, { max = 30 } = {}) {
+    const seen = [];
+    for (let i = 0; i <= max; i++) {
+        const f = await frameFocus(page);
+        seen.push(f);
+        if (f.startsWith(prefix)) return i;
+        await page.keyboard.press('Tab');
+    }
+    expect(false, `${prefix} に Tab ${max} 回で届かない:\n  ${seen.join('\n  ')}`).toBe(true);
+}
+
+test('記事エディタ: ここに追加→文章→打つ→Esc でそのブロックの「操作」へ戻り、次の Tab が続きから動く。「上へ」の後も動いたブロックへ', async ({ page }) => {
+    test.setTimeout(90_000);
+    await boot(page);
+    await page.evaluate(async () => {
+        const all = window.bookshelf.userData.bookshelves.find((b) => b.id === 'all' || b.isSpecial);
+        const sid = all ? (all.internalId || all.id) : 'fixall001';
+        await window.bookshelf.publishArticleStore.create({ title: 'キーで書く記事', sourceShelfId: sid, blocks: [{ type: 'text', markdown: '本文1' }] });
+    });
+    await tabTo(page, '#sidebar-publish', { max: 20, exact: true, label: '左ナビの「公開」' });
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-list .pp-card').first()).toBeVisible();
+    await expectFocusIn(page, '#art-list .pp-card', '記事の一覧の最初の行');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-mode-edit')).toBeVisible();
+    await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
+    await page.keyboard.press('Enter');
+    await expectFocusIn(page, '#art-mode-done', '「完了」');
+    const fr = page.frameLocator('#art-canvas-frame');
+    await expect(fr.locator('.art-cv-ins-btn').first()).toBeVisible();
+    // 先頭の「ここに追加」(位置0) → 文章
+    await expect.poll(async () => { await page.keyboard.press('Tab'); return frameFocus(page); }, { timeout: 15_000 }).toMatch(/^frame:.*\|0$/);
+    expect(await frameFocus(page)).not.toContain('ブロックの操作');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-add-sheet')).toBeVisible();
+    await tabTo(page, '#art-add-sheet [data-block-type="text"]', { max: 6, exact: true, label: '「文章」' });
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-edit-view .CodeMirror').first()).toBeVisible();
+    await expectFocusIn(page, '#art-edit-view .CodeMirror', '文章の本文');
+    await page.keyboard.type('キーで書いた');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => frameFocus(page), { timeout: 5000 }).toBe('frame:文章ブロックの操作|0');
+    await expect(fr.locator('section.art-cv-blk').first()).toContainText('キーで書いた');
+    // 次の Tab は続き (BODY や頭へ飛ばない)
+    await page.keyboard.press('Tab');
+    expect(await frameFocus(page)).toMatch(/^frame:/);
+    expect(await frameFocus(page)).not.toBe('frame:BODY');
+    // 2つ目のブロック (元の「本文1」) の⋯→「上へ」→ 動いた先 (位置0) の「操作」へ
+    await frameTabTo(page, 'frame:文章ブロックの操作|1');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-blk-menu')).toBeVisible();
+    await tabTo(page, '#art-blk-menu [data-blk-act="up"]', { max: 4, exact: true, label: '「上へ」' });
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-blk-menu')).toBeHidden();
+    await expect(fr.locator('section.art-cv-blk').first()).toContainText('本文1');
+    await expect.poll(() => frameFocus(page), { timeout: 5000 }).toBe('frame:文章ブロックの操作|0');
+});

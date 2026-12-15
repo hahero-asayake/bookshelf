@@ -1243,7 +1243,8 @@ class _BookDetailMethods {
             modal.addEventListener('click', (e) => { if (window.Surface?.isBackdrop?.(e, modal)) this._closeBookMemoTplSheet(); });
         }
         // 390 では中身の高さのシートとして下から出す (#742 の narrow:'fit'・上に暗い所が残り枠外で閉じられる)
-        this._overlays().open(modal, { kind: 'modal', size: 'sm', hist: false, narrow: 'fit' });
+        // 開いた直後の行き先は「×」でなく最初の行 (#935・キーだけでも ↓/Tab なしで Enter で選べる)
+        this._overlays().open(modal, { kind: 'modal', size: 'sm', hist: false, narrow: 'fit', focus: '.book-memo-tpl-row' });
         this._surface().open('book-memo-tpl-modal', { close: (o) => this._closeBookMemoTplSheet(o), extra: { asin: this._bookMemoEditorContext?.asin } });
     }
 

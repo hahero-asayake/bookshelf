@@ -219,19 +219,25 @@
          * 入れ替える「前」に呼ぶ: フォーカスが hideRoot の中にあれば外し (WebKit で Tab が止まらないように)、
          * 入れ替えの後に to (要素・セレクタ・要素を返す関数) が見えていればそこへ移す。
          * フォーカスが hideRoot の外にある時は何もしない (人が別の所へ移した)
+         * opts.after: 入れ替えが済んだ後 (描き直しの後) に呼ぶ形。押した元は既に消えている＝フォーカスの今の場所は問わずに to へ入れる (#935)。
+         * to が iframe の中の要素なら、先に枠 (frameElement) へ入ってから中の要素へ入れる (WebKit は枠を経ないと中へ入らない)
          */
-        handoffFocus(hideRoot, to) {
-            const root = typeof hideRoot === 'string' ? document.querySelector(hideRoot) : hideRoot;
-            const ae = document.activeElement;
-            if (!root || !ae || ae === document.body || !root.contains(ae)) return;
-            this._blurInside(root);
+        handoffFocus(hideRoot, to, { after = false } = {}) {
+            if (!after) {
+                const root = typeof hideRoot === 'string' ? document.querySelector(hideRoot) : hideRoot;
+                const ae = document.activeElement;
+                if (!root || !ae || ae === document.body || !root.contains(ae)) return;
+                this._blurInside(root);
+            }
             // 入れ替えが描画の後になる面もあるので、行き先が見えるまで少しだけ待つ (約0.5秒で諦める)
             const tryFocus = (left) => {
                 const cur = document.activeElement;
-                if (cur && cur !== document.body && _visible(cur)) return; // 入れ替えの中で別の所へ入った
+                if (!after && cur && cur !== document.body && _visible(cur)) return; // 入れ替えの中で別の所へ入った
                 const t = typeof to === 'function' ? to() : (typeof to === 'string' ? document.querySelector(to) : to);
                 if (!t || !_visible(t)) { if (left > 0) setTimeout(() => tryFocus(left - 1), 50); return; }
                 if (t.tabIndex < 0 && !t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+                const fr = t.ownerDocument !== document ? t.ownerDocument.defaultView?.frameElement : null;
+                if (fr && document.activeElement !== fr) { try { fr.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
                 try { t.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
             };
             // 入れ替えは同じ処理の中で済むことが多い＝その処理が終わった直後 (microtask) に先ず試す。

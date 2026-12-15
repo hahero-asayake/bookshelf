@@ -2192,6 +2192,16 @@ class _ArticleEditorMethods {
                 this._artGripFocusIdx = null;
                 if (g) g.focus();
             }
+            // #935: 文章の編集を閉じた後・⋯メニューの上へ/下へ/削除の後は、描き直したキャンバスの中の同じブロックの「◯◯ブロックの操作」へ戻す
+            // (押した元・編集の面が消えて BODY や頭へ落ちないように)。ブロックが無ければ、その位置の「ここに追加」
+            if (this._artCanvasFocus) {
+                const want = this._artCanvasFocus;
+                this._artCanvasFocus = null;
+                const bi = want.blockId ? blocks.findIndex((x) => x.id === want.blockId) : -1;
+                const t = (bi >= 0 && doc.querySelector(`.art-cv-more[data-blk-idx="${bi}"]`))
+                    || doc.querySelector(`.art-cv-ins-btn[data-ins-index="${Math.min(want.insIndex || 0, blocks.length)}"]`);
+                if (t) this._overlays().handoffFocus(null, t, { after: true });
+            }
             if (!doc.body.dataset.artCvBound) {
                 doc.body.dataset.artCvBound = '1';
                 window.Shortcuts.attach(doc); // どの画面でも効くキー (⌘K 等) も iframe の中で効かせる (js/ui/shortcuts.js)
@@ -2362,6 +2372,9 @@ class _ArticleEditorMethods {
         const toFs = act === 'edit' && b && b.type !== 'text';
         this._artCloseBlkMenu({ keepHistory: toFs });
         if (!b) return;
+        // #935: 動かした・消した後の行き先 (描き直しの後に _artRenderCanvas が入れる)。消した時は直前のブロック、無ければその位置の「ここに追加」
+        if (act === 'up' || act === 'down') this._artCanvasFocus = { blockId: b.id };
+        else if (act === 'delete') this._artCanvasFocus = { blockId: idx > 0 ? blocks[idx - 1].id : null, insIndex: idx };
         if (act === 'up' || act === 'down') {
             this._artMoveBlock(idx, act === 'up' ? idx - 1 : idx + 1);
         } else if (act === 'delete') {
@@ -2506,6 +2519,8 @@ class _ArticleEditorMethods {
             blocks[i] = JSON.parse(this._artFsSnapshot);
             this._artScheduleSave();
         }
+        // #935: 閉じた後は、編集していたブロックの「◯◯ブロックの操作」へ戻す (無くなっていればその位置の「ここに追加」)
+        if (id) this._artCanvasFocus = { blockId: id, insIndex: Math.max(0, i) };
         this._artFsBlockId = null;
         this._artFsSnapshot = null;
         this._artFsScrollPending = false;

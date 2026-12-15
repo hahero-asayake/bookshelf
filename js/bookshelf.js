@@ -1510,6 +1510,11 @@ class VirtualBookshelf {
             const asin = memoBtn.dataset.asin;
             cmds.push({ id: 'book-memo', icon: 'file-text', title: 'この本の長文メモを開く', keywords: 'memo メモ 長文 note ちょうぶん', run: () => this._afterPaletteHistory(() => this.openOrCreateBookMemo(asin)) });
         }
+        // 長文メモが開いていてテンプレートの入口が出ている時だけ (#935): 本文の Tab は字下げなので、ヘッダーの「テンプレート」へキーで行く道
+        const tplBtn = document.getElementById('book-memo-tpl-btn');
+        if (tplBtn && tplBtn.getClientRects().length > 0) {
+            cmds.push({ id: 'book-memo-tpl', icon: 'clipboard', title: '長文メモにテンプレートを入れる', keywords: 'template テンプレート ひな形 雛形 memo メモ 長文', run: () => this._afterPaletteHistory(() => tplBtn.click()) });
+        }
         // キーの一覧: キーボードの無いタッチだけの端末 (hover: none かつ pointer: coarse) では出さない。
         // スマホにキーボードをつないだ時は「?」・⌘/ を押している間に出る (幅や端末では止めない)
         const touchOnly = window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
