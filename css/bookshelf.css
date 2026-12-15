@@ -4109,6 +4109,8 @@ html.bs-likely-has-data #dashboard-welcome {
     .settings-cat.cat-active .settings-cat-ic .h-icon { color: var(--accent-text); }
     .settings-detail { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
     .settings-md-back { display: none !important; }
+    /* イシュー#943: プラグインの専用ページは親 (設定の一覧) へ戻る ← を PC でも出す (設定そのものは行き先の1つなので出さない) */
+    #plugins-page .settings-md-back { display: inline-flex !important; }
 }
 
 /* スマホ (<=900px): 一覧 or 詳細 を data-settings-view で全画面切替。境目はjs/ui/viewport.js(900px)と揃える(イシュー#505)。 */
