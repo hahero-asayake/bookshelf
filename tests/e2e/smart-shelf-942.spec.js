@@ -5,6 +5,7 @@ import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import { openDrawer } from './helpers/nav.js';
+import { openSettingsByClick } from './helpers/settings.js';
 
 const PLUGIN = {
     'manifest.json': JSON.stringify({ id: 'fav-test', name: '見本の自動の本棚', version: '0.1.0', files: ['index.js'], dependencies: [] }),
@@ -141,6 +142,36 @@ for (const mobile of [false, true]) {
             await expect(chips).not.toContainText('お気に入り');
         });
 
+        test('自動の本棚の一括バーに「先頭に移動」「本棚から外す」は出ず、追加先・本の詳細の「本棚を追加」に自動の本棚は無い', async ({ page }) => {
+            await boot(page);
+            const tree = await showTree(page, mobile);
+            await tree.locator('.tree-node[data-smart="1"]').click();
+            await expect(page).toHaveURL(/#\/bookshelf\/~favorites$/);
+            await expect.poll(() => listedAsins(page)).toEqual(['B0PS000004', 'B0PS000001']);
+            // 一括 (既定のカスタム順のまま)
+            await page.locator('#toggle-select-mode').click();
+            await page.locator('#bookshelf .book-item[data-asin="B0PS000004"]').first().click();
+            await expect(page.locator('#bulk-bar')).toBeVisible();
+            await expect(page.locator('#bulk-move-front')).toBeHidden();
+            await expect(page.locator('#bulk-remove-shelf')).toBeHidden();
+            await page.locator('#bulk-add-shelf').click();
+            await expect(page.locator('#bulk-shelf-list')).toBeVisible();
+            await expect(page.locator('#bulk-shelf-list [data-bs-internal="~favorites"]')).toHaveCount(0);
+            await expect(page.locator('#bulk-shelf-list')).not.toContainText('お気に入り');
+            await page.keyboard.press('Escape');
+            await page.locator('#toggle-select-mode').click();
+            await expect(page.locator('body')).not.toHaveClass(/select-mode/);
+            // 本の詳細の「本棚を追加...」の候補に自動の本棚は無い。この見本の手の本棚は「すべての本」だけ＝
+            // 候補が0で欄そのものが出ない (自動の本棚が候補に入っていれば欄が出る)
+            await page.locator('#bookshelf .book-item[data-asin="B0PS000004"]').first().click();
+            await expect(page.locator('#book-detail-pane .bd-title')).toBeVisible();
+            await page.click('#book-detail-pane .edit-mode-btn');
+            await expect(page.locator('#book-detail-pane')).toContainText('所属本棚');
+            await expect(page.locator('#book-detail-pane .cancel-edit-btn')).toBeVisible();
+            await expect(page.locator('#book-detail-pane .bd-add-bookshelf')).toHaveCount(0);
+            await expect(page.locator('#book-detail-pane [data-bookshelf-id="~favorites"]')).toHaveCount(0);
+        });
+
         test('0冊の時は入れ方の文を出し、「追加できます」は出さない', async ({ page }) => {
             await bootWithPluginStore(page, { plugins: { 'fav-test': PLUGIN } });
             await waitForAppLoaded(page, { books: 5 });
@@ -165,6 +196,28 @@ for (const mobile of [false, true]) {
             await expect(tree.locator('.tree-node[data-smart="1"]')).toHaveCount(0);
             await page.evaluate(() => { location.hash = '#/bookshelf/~favorites'; });
             await expect.poll(() => page.evaluate(() => document.body.classList.contains('app-view-main'))).toBe(true);
+            expect(errors).toEqual([]);
+        });
+
+        test('設定でプラグインを切ると左ナビから消え、戻すと元どおり出る (ホームから)', async ({ page }) => {
+            const errors = [];
+            page.on('pageerror', (e) => errors.push(String(e)));
+            await boot(page);
+            const row = page.locator('#sidebar-bookshelf-tree .tree-node[data-smart="1"]');
+            await expect(row).toHaveCount(1);
+            await openSettingsByClick(page, 'plugins-section');
+            const card = page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="fav-test"]');
+            await expect(card.locator('.plugin-toggle-input')).toBeChecked();
+            await card.locator('.toggle-switch').click();
+            await expect(card.locator('.plugin-toggle-input')).not.toBeChecked();
+            await expect.poll(() => loadedPluginIds(page)).not.toContain('fav-test');
+            await expect(row).toHaveCount(0);
+            // 戻す
+            await card.locator('.toggle-switch').click();
+            await expect(card.locator('.plugin-toggle-input')).toBeChecked();
+            await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain('fav-test');
+            await expect(row).toHaveCount(1);
+            await expect(row.locator('.bsr-count')).toHaveText('2');
             expect(errors).toEqual([]);
         });
 
