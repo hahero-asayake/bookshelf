@@ -88,7 +88,9 @@ test('切る→別のカードを外す・並べ替える→戻すで、元の�
     await expect.poll(() => titles(page)).toEqual(['最近追加した本', '蔵書数', '試験ウィジェット830']);
 });
 
-test('本体の10個の大きさの選択肢は前と同じ (1280)', async ({ page }) => {
+// ピン留めメモ (pinned-memo) は #932 で本体から標準機能 widget-pack へ移した。この起動では widget-pack が読まれるので
+// 10個とも出る。移した後もピン留めメモの選択肢が前と同じ (中,大,全幅) ことも合わせて見る
+test('本体の9個と widget-pack のピン留めメモの大きさの選択肢は前と同じ (1280)', async ({ page }) => {
     const all = ['heading', 'counter-total', 'counter-shelves', 'counter-this-month', 'counter-unrated', 'recent-books', 'today-pick', 'bookshelf-highlights', 'reading-stats', 'pinned-memo'];
     await boot(page, { widgets: all.map(id => ({ id, span: 12 })) });
     // 前の形(編集モード)を見る＝切り替えを0にして描き直してから入る

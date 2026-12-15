@@ -132,13 +132,14 @@ test.describe('X2: 保存データの形は変わらない', () => {
         ud._storage = ud._storage || {};
         ud._storage.main = { ...(ud._storage.main || {}), home: { widgets: savedLayout.widgets } };
         await bootApp(page, JSON.stringify(ud));
+        // ピン留めメモ (pinned-memo) は #932 で標準機能 widget-pack へ移った。この起動は保存先が無い＝プラグインが読まれないので
+        // カードは出ないが、並びの行は下の保存し直しでも同じ位置・同じ形で残る (戻れば同じ位置で出る)
         expect(await widgetIds(page)).toEqual([
             'counter-total', 'counter-shelves', 'counter-unrated', 'heading', 'recent-books',
-            'today-pick', 'pinned-memo', 'reading-stats', 'reading-stats',
+            'today-pick', 'reading-stats', 'reading-stats',
         ]);
         const cls = await page.locator('#dashboard-grid .dashboard-widget').evaluateAll((els) => els.map((e) => e.className));
         expect(cls[5]).toContain('span-4');
-        expect(cls[6]).toMatch(/span-8 m-half/);
         expect(cls[1]).toContain('m-full');
         // 編集モードで動かして戻す (↓→↑) と保存が走る。保存の形は {id, span, spanMobile?, config?} のまま
         await enterEditMode(page);
@@ -155,7 +156,7 @@ test.describe('X2: 保存データの形は変わらない', () => {
             { id: 'heading', span: 12, config: { text: '読書' } },
             { id: 'recent-books', span: 9, config: { limit: 12 } },
             { id: 'today-pick', span: 4 },
-            { id: 'pinned-memo', span: 8, spanMobile: 'half', config: { limit: 80 } },
+            { id: 'pinned-memo', span: 8, spanMobile: 'half', config: { limit: 80 } }, // 出ていない行もそのまま残る (#932)
             { id: 'reading-stats', span: 6 }, // 廃止 id (heatmap) は読み込み時に読書統計へ寄せる (今までどおり)
             { id: 'reading-stats', span: 6 },
         ]);
