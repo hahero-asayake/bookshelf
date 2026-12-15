@@ -1125,6 +1125,12 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 .bd-readdate-opt { display: flex; align-items: center; gap: 0.5rem; color: var(--fg); cursor: pointer; flex: none; }
 .bd-readdate-line .bd-readdate-input { flex: 1 1 9rem; }
 .bd-readdate-note { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 0.75rem; }
+/* 手で足す本の「読み終えた日」(イシュー#929): 本の詳細と同じ3択の並び。.form-group の label/input の決まりは当てない
+   (label が block・input が幅100%になり radio と日付の欄が1行に並ばないため)。題と日付の欄の見た目だけ .form-group に合わせる */
+.manual-readdate { margin-bottom: 1rem; }
+.manual-readdate .bd-readdate-set > legend { margin-bottom: 0.5rem; font-weight: bold; color: var(--fg); }
+.manual-readdate .bd-readdate-input { padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text-color); }
+.manual-readdate .memo-config-hint { margin-top: 0.4rem; }
 
 /* ===== セクションカード ===== */
 .bd-sections { display: block; }

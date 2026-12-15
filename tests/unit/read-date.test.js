@@ -490,3 +490,27 @@ describe('手で選ぶ読了の印 (notes[asin].readMark・イシュー#903)', (
         expect(NF.readState({ readStatus: 'UNKNOWN' }, notes.K).read).toBe(true);
     });
 });
+
+// イシュー#929: 読了日の3択の値と字は NoteFields.READ_CHOICES の1か所。手で足す本の入口 (index.html の静的な radio) が同じか突き合わせる
+describe('READ_CHOICES と手で足す本の「読み終えた日」の radio', () => {
+    const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
+    const start = html.indexOf('<div class="manual-readdate">');
+    const block = html.slice(start, html.indexOf('</fieldset>', start));
+    it('値と字と順が同じ・初めの選びは「なし」・日付の欄は「日付」と同じ行', () => {
+        expect(start).toBeGreaterThan(0);
+        const opts = [...block.matchAll(/<input type="radio"[^>]*name="manual-read-kind" value="([a-z]+)"( checked)?><span>([^<]+)<\/span>/g)]
+            .map((m) => ({ value: m[1], label: m[3], checked: !!m[2] }));
+        expect(opts.map(({ value, label }) => ({ value, label }))).toEqual(NF.READ_CHOICES.map(({ value, label }) => ({ value, label })));
+        expect(opts.filter((o) => o.checked).map((o) => o.value)).toEqual(['none']);
+        const line = block.slice(block.indexOf('<div class="bd-readdate-line">'), block.indexOf('</div>', block.indexOf('<div class="bd-readdate-line">')));
+        expect(line).toContain('value="date"');
+        expect(line).toContain('id="manual-acquired-date"');
+        expect(block).toMatch(/<legend>読み終えた日（任意）<\/legend>/);
+    });
+    it('値は readMark の印と日付の3つ (unknown・none は readMarkValue が読める)', () => {
+        expect(NF.READ_CHOICES.map((c) => c.value)).toEqual(['date', 'unknown', 'none']);
+        expect(NF.readMarkValue('unknown')).toBe('unknown');
+        expect(NF.readMarkValue('none')).toBe('none');
+        expect(Object.isFrozen(NF.READ_CHOICES)).toBe(true);
+    });
+});

@@ -880,6 +880,7 @@ class VirtualBookshelf {
         const addManuallyBtn = document.getElementById('add-manually');
         if (addManuallyBtn) {
             addManuallyBtn.addEventListener('click', () => this.addBookManually());
+            this._bindManualReadKind();
         }
 
         // ASIN自動取得ボタン
@@ -7848,8 +7849,7 @@ class VirtualBookshelf {
         const manualImageUrl = document.getElementById('manual-image-url');
         if (manualImageUrl) manualImageUrl.value = '';
 
-        const manualAcquiredDate = document.getElementById('manual-acquired-date');
-        if (manualAcquiredDate) manualAcquiredDate.value = '';
+        this._resetManualReadKind();
 
         // ASINステータスをリセット
         const asinStatus = document.getElementById('asin-status');
@@ -7982,12 +7982,38 @@ class VirtualBookshelf {
     /**
      * 手動入力で書籍を追加
      */
+    /** 手で足す本の「読み終えた日」の3択を初めの「なし」へ戻し、日付の欄を空にする (イシュー#929) */
+    _resetManualReadKind() {
+        const d = document.getElementById('manual-acquired-date');
+        if (d) d.value = '';
+        const none = document.querySelector('#add-book-modal input[name="manual-read-kind"][value="none"]');
+        if (none) none.checked = true;
+    }
+
+    /** 日付の欄に触れたら「日付」を選ぶ (本の詳細の pickDate と同じ・イシュー#929) */
+    _bindManualReadKind() {
+        const d = document.getElementById('manual-acquired-date');
+        if (!d || d.dataset.bound === '1') return;
+        d.dataset.bound = '1';
+        const pick = () => {
+            const r = document.querySelector('#add-book-modal input[name="manual-read-kind"][value="date"]');
+            if (r && !r.checked) r.checked = true;
+        };
+        d.addEventListener('focusin', pick);
+        d.addEventListener('input', pick);
+    }
+
     async addBookManually() {
         const asin = document.getElementById('manual-asin').value.trim();
         const title = document.getElementById('manual-title').value.trim();
         const authors = document.getElementById('manual-authors').value.trim();
         const imageUrl = document.getElementById('manual-image-url')?.value.trim() || '';
-        const dateInput = document.getElementById('manual-acquired-date')?.value;
+        // 「読み終えた日」の3択 (イシュー#929)。radio が正＝「不明」「なし」の時は日付の欄に値が残っていても使わない。
+        // radio が無い時 (古い画面) は日付の欄の有無で決める
+        const kindEl = document.querySelector('#add-book-modal input[name="manual-read-kind"]:checked');
+        const rawDate = document.getElementById('manual-acquired-date')?.value || '';
+        const readKind = kindEl ? kindEl.value : (rawDate ? 'date' : 'none');
+        const dateInput = readKind === 'date' ? rawDate : '';
 
         if (!asin) {
             toast('ASINを入力してください');
@@ -7996,6 +8022,11 @@ class VirtualBookshelf {
 
         if (!title) {
             toast('タイトルを入力してください');
+            return;
+        }
+
+        if (readKind === 'date' && !dateInput) {
+            toast('日付を入れてください。');
             return;
         }
 
@@ -8036,10 +8067,14 @@ class VirtualBookshelf {
             this.books = this.bookManager.getAllBooks();
             // 「読み終えた日」は読了の日にも入れる (READ・acquiredTime は今のまま・イシュー#866)。検査は saveReadDate と同じ。
             // 保存はこの後の saveUserData の1回にまとめる (通らない日は入れない＝読了の日は不明)
-            if (dateInput) {
+            // 「不明」は印 readMark 'unknown' を同じ口で書く。「なし」は何も書かない (印 'none' を書くと後で★を付けても
+            // 読了にならない＝★を付けたら読了 (ADR-198) とずれる。新しい本は書かなくても読了でない・イシュー#929)
+            const readValue = dateInput || (readKind === 'unknown' ? 'unknown' : '');
+            if (readValue) {
                 if (!this.userData.notes) this.userData.notes = {};
-                NoteFields.applyReadDate(this.userData.notes, newBook.asin, newBook, dateInput);
+                NoteFields.applyReadDate(this.userData.notes, newBook.asin, newBook, readValue);
             }
+            this._resetManualReadKind();
             this.saveUserData();
             if (this.pluginAPI) this.pluginAPI._emit('book:added', { book: { ...newBook } });
             this.applyFilters();

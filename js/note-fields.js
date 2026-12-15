@@ -57,6 +57,17 @@
     const NoteFields = {
         DATE_KEYS,
 
+        /**
+         * 読了日の3択 (イシュー#903・#929)。本の詳細の読了日の行と、手で足す本の「読み終えた日」が同じ値と字を使う。
+         * value: 'date' は日付の欄の値を書く・'unknown'/'none' は readMark の値。index.html の radio は静的に書く
+         * (単体テスト read-date.test.js が字と値の一致を見る)
+         */
+        READ_CHOICES: Object.freeze([
+            Object.freeze({ value: 'date', label: '日付' }),
+            Object.freeze({ value: 'unknown', label: '不明（読んだが日は分からない）' }),
+            Object.freeze({ value: 'none', label: 'なし（読んでいない）' }),
+        ]),
+
         /** 読み込みの整形: 欄はすべて通し、memo・rating だけ既定値を入れる (hasDetailMemo は真の時だけ) */
         fromStored(n) {
             const src = (n && typeof n === 'object') ? n : {};

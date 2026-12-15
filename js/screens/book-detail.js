@@ -386,12 +386,14 @@ class _BookDetailMethods {
                         <span>${label}</span>${extra}
                     </label>`;
             const dateInput = `<input type="date" id="bd-readdate-input" class="bd-readdate-input" value="${esc(ymd)}" max="${esc(window.NoteFields.today())}" min="1900-01-01" aria-label="読了日の日付">`;
+            // 3択の値と字は NoteFields.READ_CHOICES の1か所 (手で足す本の入口と同じ・イシュー#929)
+            const [cDate, ...cRest] = window.NoteFields.READ_CHOICES;
             return `<div class="bd-readdate is-editing" data-asin="${esc(book.asin)}">
                 <fieldset class="bd-readdate-set">
                     <legend class="bd-readdate-k">読了日</legend>
-                    <div class="bd-readdate-line">${radio('date', '日付')}${dateInput}</div>
-                    ${radio('unknown', '不明（読んだが日は分からない）')}
-                    ${radio('none', 'なし（読んでいない）')}
+                    <div class="bd-readdate-line">${radio(cDate.value, cDate.label)}${dateInput}</div>
+                    ${cRest.map((c) => radio(c.value, c.label)).join(`
+                    `)}
                 </fieldset>
                 <div class="bd-readdate-actions">
                     <button type="button" class="btn btn-secondary bd-readdate-cancel">キャンセル</button>
