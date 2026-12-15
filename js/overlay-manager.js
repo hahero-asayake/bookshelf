@@ -107,6 +107,9 @@
                 // 開いた時の最初の行き先 (セレクタか、要素を返す関数)。無ければ中の見えている最初の操作要素。
                 // 中身を後から描く面は、描いた後に overlays.focusInto(id) を呼ぶ (同じ決め方でもう一度入れる)
                 focus: s.focus || null,
+                // イシュー#935: kind:'menu' の面のキー (APG の menu)。true なら中の [role=menuitem] を ↑↓・Home/End で移り (KeyNav.rove)、
+                // 開いた時は先頭の項目へ入り、Tab・Shift+Tab はメニューを閉じて開いた元へ戻す (メニューごとに keydown を書かない)
+                menuKeys: kind === 'menu' && s.menuKeys === true,
                 content: null, handle: null,
                 // イシュー#565: 開いた元 (フォーカスの戻し先)。閉じた時にここへ戻す
                 opener: (document.activeElement && document.activeElement !== document.body) ? document.activeElement : null,
@@ -130,6 +133,7 @@
 
             this.stack.push(face);
             this._applyLayers();
+            if (face.menuKeys) this._wireMenu(face);
             this._focusInto(face);
 
             face.handle = {
@@ -180,7 +184,8 @@
         //   開いた時: 面の中にフォーカスが無ければ、中の最初の操作要素へ移す (面が自前で入れる場合は邪魔しない=次のtickで確認)
         //   閉じた時: フォーカスが面の中か body に落ちていれば、開いた元へ戻す (元が消えていれば下の面の中・無ければ何もしない)
         _focusInto(face) {
-            if (TRANSIENT.includes(face.kind)) return;
+            // popover/menu は既定では入れない (浮く吹き出し等)。メニューのキー (menuKeys)・背後を止める面 (trap)・行き先の宣言 (focus) があれば入れる (#935)
+            if (TRANSIENT.includes(face.kind) && !face.menuKeys && !face.trap && !face.focus) return;
             setTimeout(() => {
                 if (!this.stack.includes(face)) return;
                 const ae = document.activeElement;
@@ -232,6 +237,21 @@
             // 入れ替えは同じ処理の中で済むことが多い＝その処理が終わった直後 (microtask) に先ず試す。
             // setTimeout まで待つと、その間に BODY を見た別の口 (下の面の先頭へ入れる等) が先に入れてしまう
             queueMicrotask(() => tryFocus(10));
+        }
+
+        // イシュー#935: メニューのキー。項目は [role=menuitem] (見えている物)。Tab で外へ出る代わりに閉じて開いた元へ戻す
+        _wireMenu(face) {
+            const el = face.el;
+            if (window.KeyNav && !el._kbRove) {
+                window.KeyNav.rove(el, { item: '[role="menuitem"]', key: (it) => it.id || it.getAttribute('aria-label') || it.textContent.trim() });
+            }
+            if (el._ovMenuTab) return;
+            el._ovMenuTab = true;
+            el.addEventListener('keydown', (e) => {
+                if (e.key !== 'Tab' || e.defaultPrevented || !this.stack.includes(face)) return;
+                e.preventDefault();
+                this.requestClose(face.id, 'tab');
+            });
         }
 
         _blurInside(el) {

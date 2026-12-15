@@ -213,13 +213,15 @@ class _BookshelfListMethods {
         const menu = document.createElement('div');
         menu.id = 'tree-node-menu';
         menu.className = 'tree-node-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', `「${bs.name || ''}」の操作`);
         // 特殊本棚(ALL)は編集のみ (slug/親はフォーム側でロック、削除・子追加は不可)
         menu.innerHTML = bs.isSpecial
-            ? `<button type="button" data-act="edit">${ico('pencil')}<span>編集</span></button>`
+            ? `<button type="button" role="menuitem" data-act="edit">${ico('pencil')}<span>編集</span></button>`
             : `
-            <button type="button" data-act="edit">${ico('pencil')}<span>編集</span></button>
-            <button type="button" data-act="add-child">${ico('plus')}<span>子本棚を追加</span></button>
-            <button type="button" data-act="delete" class="is-danger">${ico('trash-2')}<span>削除</span></button>
+            <button type="button" role="menuitem" data-act="edit">${ico('pencil')}<span>編集</span></button>
+            <button type="button" role="menuitem" data-act="add-child">${ico('plus')}<span>子本棚を追加</span></button>
+            <button type="button" role="menuitem" data-act="delete" class="is-danger">${ico('trash-2')}<span>削除</span></button>
         `;
         document.body.appendChild(menu);
         const r = anchorEl.getBoundingClientRect();
@@ -235,7 +237,7 @@ class _BookshelfListMethods {
             this._overlays().close('tree-node-menu', { reason: 'button' });
         };
         // 重なり管理役 (イシュー#367 step5): メニューは「移る前に閉じる」側 (kind:'menu'・closeOthers・履歴に積まない・旧 z-index 1200 は撤去)
-        this._overlays().open(menu, { kind: 'menu', hist: false, showClass: null, size: 'none', onClose: () => cleanup() });
+        this._overlays().open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => cleanup() });
         const onOutside = (e) => { if (window.Surface.isOutside(e, menu)) cleanup(); };
         const onKey = (e) => { if (window.Surface.isEsc(e)) cleanup(); };
         menu.querySelector('[data-act="edit"]')?.addEventListener('click', () => { cleanup(); this.editBookshelf(bs.id); });

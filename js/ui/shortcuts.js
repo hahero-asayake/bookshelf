@@ -34,6 +34,11 @@
         { id: 'help.scroll', keys: ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'], screens: ['global'], label: 'キーの一覧の中を動かす', context: 'キーの一覧を出したまま', inInput: true, src: 'js/bookshelf.js' },
         { id: 'focus.next', keys: ['Tab', 'Shift+Tab'], screens: ['global'], label: '次・前の操作へ移る', inInput: true, src: null },
 
+        // メニュー (role=menu・重なり管理役の menuKeys・イシュー#935。APG の menu の型)
+        { id: 'menu.move', keys: ['ArrowUp', 'ArrowDown'], screens: ['global'], context: 'メニュー', label: 'メニューの項目を移る', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'menu.ends', keys: ['Home', 'End'], screens: ['global'], context: 'メニュー', label: 'メニューの先頭・末尾の項目へ', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'menu.leave', keys: ['Tab', 'Shift+Tab'], screens: ['global'], context: 'メニュー', label: 'メニューを閉じて開いたボタンへ戻る', inInput: false, src: 'js/overlay-manager.js' },
+
         // ⌘K
         { id: 'palette.move', keys: ['ArrowUp', 'ArrowDown'], screens: ['palette'], label: '行を移る', inInput: true, src: 'js/bookshelf.js' },
         { id: 'palette.run', keys: ['Enter'], screens: ['palette'], label: '選んだ行を実行する', inInput: true, src: 'js/bookshelf.js' },

@@ -824,7 +824,7 @@ class BookshelfDashboard {
             <button type="button" role="menuitem" class="widget-insert-btn" aria-label="「${label}」の後ろに追加">${ico('plus')}<span>後ろに追加</span></button>
             <button type="button" role="menuitem" class="widget-remove-btn is-danger" aria-label="「${label}」を外す">${ico('x')}<span>外す</span></button>`;
         document.body.appendChild(menu);
-        if (window.overlays) window.overlays.open(menu, { kind: 'menu', hist: false, showClass: null, size: 'none', onClose: () => { if (this._menuOpen === uid) this._closeWidgetMenu(); } });
+        if (window.overlays) window.overlays.open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => { if (this._menuOpen === uid) this._closeWidgetMenu(); } });
         if (typeof this.app?._placeAnchoredMenu === 'function') this.app._placeAnchoredMenu(btn, menu);
         menu.addEventListener('click', (e) => {
             const b = e.target.closest('button');
@@ -832,8 +832,10 @@ class BookshelfDashboard {
             e.stopPropagation();
             const index = Number(document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(uid)}"]`)?.dataset.widgetIndex);
             if (b.classList.contains('widget-settings-btn')) { this._openWidgetSettings(uid); return; }
-            this._closeWidgetMenu({ focus: false });
-            if (b.classList.contains('widget-insert-btn')) this._openWidgetPicker({ insertAt: index + 1 });
+            // 追加の面は開いた元 (このカードの「…」) へ戻すので、先にフォーカスを「…」へ戻してから開く (#935)
+            const insert = b.classList.contains('widget-insert-btn');
+            this._closeWidgetMenu({ focus: insert });
+            if (insert) this._openWidgetPicker({ insertAt: index + 1 });
             else if (b.classList.contains('widget-remove-btn')) this._removeWidget(uid);
         });
         // 枠の外を押したら閉じる (同じ「…」の押しは grid の click が閉じるので、ここでは見ない)
@@ -891,7 +893,7 @@ class BookshelfDashboard {
         document.body.appendChild(menu);
         this._homeMenuOpen = true;
         btn.setAttribute('aria-expanded', 'true');
-        if (window.overlays) window.overlays.open(menu, { kind: 'menu', hist: false, showClass: null, size: 'none', onClose: () => { if (this._homeMenuOpen) this._closeHomeMenu(); } });
+        if (window.overlays) window.overlays.open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => { if (this._homeMenuOpen) this._closeHomeMenu(); } });
         if (typeof this.app?._placeAnchoredMenu === 'function') this.app._placeAnchoredMenu(btn, menu);
         menu.addEventListener('click', (e) => {
             const b = e.target.closest('button');
@@ -1194,7 +1196,13 @@ class BookshelfDashboard {
             overlay.remove(); document.removeEventListener('keydown', onKey);
             if (window.overlays) window.overlays.close('widget-picker-overlay', { reason: 'button' });
         };
-        if (window.overlays) this._histOverlays().open(overlay, { kind: 'popover', hist: mobile, showClass: null, size: 'none', belowNotice: true, onClose: () => close() });
+        // role=dialog aria-modal=true の面＝開いている間は背後を止め (trap)、最初の行き先は見えている最初の部品 (#935)。
+        // 枠外は面の中の背幕が受けるので inert の影響を受けない
+        if (window.overlays) this._histOverlays().open(overlay, {
+            kind: 'popover', hist: mobile, showClass: null, size: 'none', belowNotice: true, trap: true,
+            focus: (el) => [...el.querySelectorAll('.widget-picker-item')].find(b => !b.classList.contains('is-unfit') && b.getClientRects().length) || null,
+            onClose: () => close(),
+        });
         const onKey = (e) => { if (window.Surface.isEsc(e)) close(); };
         document.addEventListener('keydown', onKey);
         overlay.querySelector('.widget-picker-backdrop').addEventListener('click', close);
@@ -1234,7 +1242,12 @@ class BookshelfDashboard {
                 if (insertAt === null) layout.push(item);
                 else layout.splice(Math.max(0, Math.min(insertAt, layout.length)), 0, item);
                 close();
-                this.saveLayout(layout).then(() => this.render());
+                // 置いたカードの「…」へ入れる (#935: 面を閉じた後に BODY へ落とさない)
+                const at = insertAt === null ? layout.length - 1 : Math.max(0, Math.min(insertAt, layout.length - 1));
+                this.saveLayout(layout).then(() => {
+                    this.render();
+                    document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-index="${at}"] .widget-menu-btn`)?.focus();
+                });
             });
         });
     }
@@ -1336,7 +1349,8 @@ class BookshelfDashboard {
             (c?.querySelector('.widget-menu-btn') || c?.querySelector('.widget-settings-btn'))?.focus();
         };
         // 狭い幅だけ履歴に段を積む (「ウィジェットを追加」の面と同じ形・イシュー#911)＝戻るで面だけ閉じ、URL と下の画面は残る
-        if (window.overlays) this._histOverlays().open(overlay, { kind: 'popover', hist: mobile, showClass: null, size: 'none', belowNotice: true, onClose: () => close() });
+        // role=dialog aria-modal=true の面＝開いている間は背後を止める (trap・#935)。最初の行き先は今のまま (最初の欄)
+        if (window.overlays) this._histOverlays().open(overlay, { kind: 'popover', hist: mobile, showClass: null, size: 'none', belowNotice: true, trap: true, onClose: () => close() });
         // capture で先に取る: 下の層 (操作欄・前の編集モード) の Esc に届かせない
         const onKey = (e) => {
             if (!window.Surface.isEsc(e)) return;
