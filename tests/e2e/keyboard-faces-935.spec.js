@@ -12,6 +12,7 @@
 import { test as base, expect } from './helpers/test-base.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
 import { focusDesc, focusIn, tabTo, expectFocusIn } from './helpers/keys.js';
+import { openArtPreview } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -304,4 +305,45 @@ test('記事エディタ: ここに追加→文章→打つ→Esc でそのブ�
     await expect(page.locator('#art-blk-menu')).toBeHidden();
     await expect(fr.locator('section.art-cv-blk').first()).toContainText('本文1');
     await expect.poll(() => frameFocus(page), { timeout: 5000 }).toBe('frame:文章ブロックの操作|0');
+});
+
+// step4 の差し戻し: 文章の編集を閉じた後の戻し先 (描き直しの後に入れる) が、後から開いた面 (プレビュー等) の下の
+// キャンバスへフォーカスを奪うと、Esc が上の面へ届かない (exclude-article-publish #669 が落ちた)。
+// 戻し先は一番上の面の外なら移さない＝記事エディタから開く面は、文章を書いた後でも Esc で閉じる。
+test('記事エディタ: 文章を書いて Esc で戻った後も、「その他の操作」とプレビューは Esc で閉じ、フォーカスは面の中にある', async ({ page }) => {
+    test.setTimeout(90_000);
+    await boot(page);
+    await page.evaluate(async () => {
+        const all = window.bookshelf.userData.bookshelves.find((b) => b.id === 'all' || b.isSpecial);
+        const sid = all ? (all.internalId || all.id) : 'fixall001';
+        await window.bookshelf.publishArticleStore.create({ title: '面を重ねる記事', sourceShelfId: sid, blocks: [{ type: 'text', markdown: '本文1' }] });
+    });
+    await tabTo(page, '#sidebar-publish', { max: 20, exact: true, label: '左ナビの「公開」' });
+    await page.keyboard.press('Enter');
+    await expectFocusIn(page, '#art-list .pp-card', '記事の一覧の最初の行');
+    await page.keyboard.press('Enter');
+    await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
+    await page.keyboard.press('Enter');
+    await expectFocusIn(page, '#art-mode-done', '「完了」');
+    await expect(page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').first()).toBeVisible();
+    await expect.poll(async () => { await page.keyboard.press('Tab'); return frameFocus(page); }, { timeout: 15_000 }).toMatch(/^frame:.*\|0$/);
+    await page.keyboard.press('Enter');
+    await tabTo(page, '#art-add-sheet [data-block-type="text"]', { max: 6, exact: true, label: '「文章」' });
+    await page.keyboard.press('Enter');
+    await expectFocusIn(page, '#art-edit-view .CodeMirror', '文章の本文');
+    await page.keyboard.type('重ねる前に書いた');
+    await page.keyboard.press('Escape');
+    // 戻し先が入る (キャンバスの描き直し) のを待たずにプレビューを開く＝描き直しは面を開いた後に来る
+    await openArtPreview(page);
+    await expect(page.locator('#pp-preview-modal')).toHaveClass(/show/);
+    await expect.poll(() => page.evaluate(() => document.getElementById('pp-preview-progress')?.hidden ?? true)).toBe(true);
+    await expectFocusIn(page, '#pp-preview-modal', 'プレビューの面');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#pp-preview-modal')).not.toHaveClass(/show/);
+    // その他の操作 (art-more-menu)
+    await page.click('#art-more-btn');
+    await expect(page.locator('#art-more-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#art-more-menu')).toBeHidden();
+    await expect(page.locator('#art-mode-done')).toBeVisible();
 });
