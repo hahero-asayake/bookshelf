@@ -2314,7 +2314,7 @@ html.bs-likely-has-data #dashboard-welcome {
 /* イシュー#911: 本棚ハイライトで選んだ本棚が1つも残っていない時の案内 */
 .widget-hl-missing { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
 .widget-empty-text { margin: 0; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
-/* イシュー#911: ウィジェットの設定の面 (Q1=案A)。PC はカードのすぐ下 (入らなければ右・左・上) の小さな面、狭い幅は下から出る面。
+/* イシュー#911: ウィジェットの設定の面 (Q1=案A)。PC はいつもカードのすぐ下の小さな面 (#931: 入らなければホームを動かす・左右はホームの箱の内)、狭い幅は下から出る面。
    イシュー#926: 枠・帯・× は「ウィジェットを追加」の面 (.widget-picker-*) と同じ定義を共有 (下の .widget-picker-panel 等にセレクタを並べる)。
    チェックは共通の .checkbox-label、欄は白地・角丸 4 */
 .widget-settings-overlay { position: fixed; inset: 0; }

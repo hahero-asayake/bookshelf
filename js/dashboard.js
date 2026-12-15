@@ -418,6 +418,8 @@ class BookshelfDashboard {
         });
 
         this._bindEvents();
+        // イシュー#931: 設定の面が開いている間はカードが作り直されても面を置き直す (高さが変わるとすぐ下がずれる)
+        this._settingsReplace?.();
     }
 
     // 部品1つの、今の格子での幅 (列数)。PC は span (12列)、スマホは half=1 / full=2 (2列)。
@@ -1301,16 +1303,30 @@ class BookshelfDashboard {
             </div>`;
         document.body.appendChild(overlay);
         const panel = overlay.querySelector('.widget-settings-panel');
+        let ro = null;
         if (!mobile) {
             this._placeSettingsPanel(card, panel);
             // 案A (イシュー#926): どのカードの設定かの印 (選んで置く時の枠と同じ outline)。描き直しでも残るよう render が読む
             this._settingsOpen = uid;
             card.classList.add('is-settings-open');
+            // イシュー#931 ⑤: 開いている間、カードの描き直し (render の末尾)・カードの高さの変化・window の resize で置き直す
+            let raf = 0;
+            this._settingsReplace = () => {
+                if (raf) return;
+                raf = requestAnimationFrame(() => { raf = 0; const c = cardOf(); if (c && overlay.isConnected) this._placeSettingsPanel(c, panel); });
+            };
+            window.addEventListener('resize', this._settingsReplace);
+            const grid = document.getElementById('dashboard-grid');
+            if (grid && typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => this._settingsReplace?.()); ro.observe(grid); }
         }
 
         const close = () => {
             if (!overlay.isConnected) return;
             overlay.remove();
+            // イシュー#931 ⑥: 置き直しの口と、面のために足した余白を外す (位置はブラウザが詰める)
+            if (this._settingsReplace) { window.removeEventListener('resize', this._settingsReplace); this._settingsReplace = null; }
+            ro?.disconnect();
+            this._removeSettingsSpacer();
             this._settingsOpen = null;
             document.querySelectorAll('#dashboard-grid .dashboard-widget.is-settings-open').forEach(c => c.classList.remove('is-settings-open'));
             document.removeEventListener('keydown', onKey, true);
@@ -1353,23 +1369,54 @@ class BookshelfDashboard {
         return true;
     }
 
-    // 設定の面の PC の置き場 (イシュー#926 Q1=案A): カードの中身を隠さない所へ。カードの下 → 右 → 左 → 上の順に入る所を探し、
-    // どこにも入らない時だけ画面の内側に挟む (中身に重なる)。下・上は左端をカードにそろえる
+    // 設定の面の PC の置き場 (イシュー#926 Q1=案A・#931 で1つの決まりにした): 面はいつもカードのすぐ下 (間 8px・左端をカードにそろえる)。
+    // 左右の範囲はカードの上にある縦に動く箱 (ホームの #view-main) の内側 8px＝右の詳細の欄・左ナビへ出ない。はみ出す時だけ左へ寄せる。
+    // 下に入らない時は足りない分だけその箱を動かして空きを作る。動かせる残りが足りない (ホームの末尾のカード) 時は、
+    // 開いている間だけ箱の末尾に余白 (aria-hidden) を足してから動かす。横・上へは出さない＝カードの中身にも詳細の欄にも重ならない
     _placeSettingsPanel(card, panel) {
-        const c = card.getBoundingClientRect();
-        const vw = document.documentElement.clientWidth, vh = window.innerHeight, m = 8;
-        const w = Math.min(panel.offsetWidth, vw - m * 2);
+        const m = 8;
+        const box = this._scrollBoxOf(card);
+        const vh = window.innerHeight;
         const h = panel.offsetHeight;
-        let left, top;
-        if (c.bottom + m + h <= vh - m) { left = c.left; top = c.bottom + m; }
-        else if (c.right + m + w <= vw - m) { left = c.right + m; top = Math.min(c.top, vh - m - h); }
-        else if (c.left - m - w >= m) { left = c.left - m - w; top = Math.min(c.top, vh - m - h); }
-        else if (c.top - m - h >= m) { left = c.left; top = c.top - m - h; }
-        else { left = c.left; top = vh - m - h; }
-        left = Math.max(m, Math.min(left, vw - w - m));
-        top = Math.max(m, top);
+        let c = card.getBoundingClientRect();
+        if (box) {
+            // 余白は箱の末尾に1つだけ置き、毎回、要る分の高さに付け替える (外して足し直すと scrollTop が古いまま読めて二重に足す)
+            let sp = box.querySelector(':scope > .widget-settings-spacer');
+            if (!sp) {
+                sp = document.createElement('div');
+                sp.className = 'widget-settings-spacer';
+                sp.setAttribute('aria-hidden', 'true');
+                sp.style.cssText = 'flex: 0 0 auto; height: 0px';
+            }
+            box.appendChild(sp); // 末尾へ (描き直しで後ろに物が足されても末尾に保つ)
+            const br = box.getBoundingClientRect();
+            const need = c.bottom + m + h - (vh - m);
+            const top = need > 0 ? box.scrollTop + need : box.scrollTop;
+            // 余白の無い中身の末尾 (箱の中の座標)。足りない分だけ余白にする
+            const end = sp.getBoundingClientRect().top - br.top + box.scrollTop + (parseFloat(getComputedStyle(box).paddingBottom) || 0);
+            sp.style.height = `${Math.max(0, Math.ceil(top + box.clientHeight - end))}px`;
+            if (need > 0) box.scrollTo({ top, behavior: 'instant' });
+            c = card.getBoundingClientRect();
+        }
+        const r = box ? box.getBoundingClientRect() : { left: 0, right: document.documentElement.clientWidth };
+        const lo = Math.max(r.left, 0) + m, hi = Math.min(r.right, document.documentElement.clientWidth) - m;
+        const w = Math.min(panel.offsetWidth, hi - lo);
+        const left = Math.max(lo, Math.min(c.left, hi - w));
         panel.style.left = `${Math.round(left)}px`;
-        panel.style.top = `${Math.round(top)}px`;
+        panel.style.top = `${Math.round(c.bottom + m)}px`;
+    }
+
+    // カードから上へたどって最初の縦に動く箱 (今は #view-main)。無ければ null
+    _scrollBoxOf(el) {
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+            const oy = getComputedStyle(p).overflowY;
+            if (oy === 'auto' || oy === 'scroll') return p;
+        }
+        return null;
+    }
+
+    _removeSettingsSpacer() {
+        document.querySelectorAll('.widget-settings-spacer').forEach(e => e.remove());
     }
 
     // 設定の面で選べる本棚 (左の木と同じ順)

@@ -19,15 +19,15 @@ const SHELVES = [
 const GOAL = '年間読書目標';
 const HL = '本棚ハイライト';
 
-async function boot(page, { width = 1280, widgets, flag } = {}) {
+async function boot(page, { width = 1280, widgets, flag, shelves = SHELVES } = {}) {
     await page.clock.setFixedTime(new Date('2026-07-01T12:00:00+09:00'));
     await page.setViewportSize({ width, height: 900 });
     if (flag !== undefined) await page.addInitScript((f) => localStorage.setItem('bookshelf.flag.homeLayoutOps', f), flag);
     const files = {
         'private/main.json': JSON.stringify({ home: { widgets } }),
-        'private/bookshelves.json': JSON.stringify({ bookshelves: SHELVES }),
+        'private/bookshelves.json': JSON.stringify({ bookshelves: shelves }),
     };
-    for (const s of SHELVES) files[`private/bookshelves/${s.slug}.json`] = JSON.stringify({ books: s.isSpecial ? BOOKS.map(b => b.asin) : [BOOKS[0].asin] });
+    for (const s of shelves) files[`private/bookshelves/${s.slug}.json`] = JSON.stringify({ books: s.isSpecial ? BOOKS.map(b => b.asin) : [BOOKS[0].asin] });
     const mock = await bootWithPluginStore(page, { books: BOOKS, plugins: { 'widget-pack': samplePlugin('widget-pack') }, files });
     await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain('widget-pack');
     await page.evaluate(() => { location.hash = '#'; });
@@ -151,10 +151,9 @@ for (const width of [1280, 390]) {
         const cbox = await cards(page, HL).first().boundingBox();
         const vp = page.viewportSize();
         if (width > 900) {
-            // 案A (#926): カードの下に入れば左端をカードにそろえる。入らなければ横 (カードと重ならない側)
-            const below = box.y >= cbox.y + cbox.height;
-            if (below) expect(Math.abs(box.x - cbox.x)).toBeLessThanOrEqual(1);
-            else expect(box.x >= cbox.x + cbox.width || box.x + box.width <= cbox.x).toBe(true);
+            // 案A (#926・#931): いつもカードのすぐ下・左端をカードにそろえる (横・上には出さない)
+            expect(box.y).toBeGreaterThanOrEqual(cbox.y + cbox.height);
+            expect(Math.abs(box.x - cbox.x)).toBeLessThanOrEqual(1);
         } else {
             expect(Math.abs(box.y + box.height - vp.height)).toBeLessThanOrEqual(1);
             expect(box.x).toBeLessThanOrEqual(0.5);
@@ -355,3 +354,98 @@ for (const width of [1280, 390]) {
         await expect(opMenu(page)).toHaveCount(0);
     });
 }
+
+// イシュー#931: PC の設定の面の置き場は1つの決まり＝いつもカードのすぐ下。左右はホームの動く箱 (#view-main) の内側
+// (右の詳細の欄・左ナビへ出ない)。下に入らない時はホームを動かし、末尾のカードは開いている間だけ余白を足す。
+// px は絶対値でなく、同じ実行のカード・欄・箱の矩形と比べる (#748)
+const SHELVES30 = [SHELVES[0], ...Array.from({ length: 29 }, (_, i) => ({ internalId: `sh${String(i).padStart(6, '0')}`, slug: `s${i}`, name: `本棚 ${i + 1}` }))];
+const W931 = [{ id: 'heading', span: 12, config: { text: '読書の記録' } }, { id: 'year-goal', span: 6 }, { id: 'year-goal', span: 6 }, { id: 'bookshelf-highlights', span: 12 }];
+/** 面・カード・箱・詳細の欄・左ナビの矩形と、面との重なり (幅×高さ) */
+const placement = (page, uid) => page.evaluate((uid) => {
+    const R = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+    const ov = (a, b) => { // 重なる所の幅×高さ。どちらかが 0 なら重なっていない＝[0, 0]
+        if (!a || !b) return [0, 0];
+        const w = Math.min(a.r, b.r) - Math.max(a.x, b.x), h = Math.min(a.b, b.b) - Math.max(a.y, b.y);
+        return w > 0 && h > 0 ? [w, h] : [0, 0];
+    };
+    const card = document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(uid)}"]`);
+    const p = R(document.querySelector('.widget-settings-panel')); const c = R(card);
+    const detail = document.querySelector('#app-detail'); const dr = R(detail);
+    const d = dr && dr.w > 0 && getComputedStyle(detail).visibility !== 'hidden' ? dr : null;
+    return { p, c, vm: R(document.querySelector('#view-main')), vh: innerHeight,
+        ovDetail: ov(p, d), ovNav: ov(p, R(document.querySelector('#app-sidebar'))), ovCard: ov(p, c), spacers: document.querySelectorAll('.widget-settings-spacer').length, spacerH: document.querySelector('.widget-settings-spacer')?.getBoundingClientRect().height || 0 };
+}, uid);
+function expectBelow(g) {
+    expect(g.p.y).toBeGreaterThanOrEqual(g.c.b - 0.5);                 // 面の上端 ≧ カードの下端
+    expect(g.ovDetail).toEqual([0, 0]);                                 // 右の詳細の欄と重ならない
+    expect(g.ovNav).toEqual([0, 0]);                                    // 左ナビと重ならない
+    expect(g.ovCard).toEqual([0, 0]);                                   // 自分のカードと重ならない
+    expect(g.p.x).toBeGreaterThanOrEqual(g.vm.x);                       // ホームの箱の内
+    expect(g.p.r).toBeLessThanOrEqual(g.vm.r);
+    expect(g.p.y).toBeGreaterThanOrEqual(0);                            // 画面の内
+    expect(g.p.b).toBeLessThanOrEqual(g.vh);
+}
+async function open931(page, card) {
+    await openSettings(page, card);
+    await page.waitForTimeout(100); // 置き直しは次のフレーム
+    return placement(page, await card.getAttribute('data-widget-id'));
+}
+const scrollCardBottomToEdge = (page, card) => card.evaluate((c) => {
+    const vm = document.querySelector('#view-main'); const cr = c.getBoundingClientRect(); const vr = vm.getBoundingClientRect();
+    vm.scrollTop = Math.max(0, cr.bottom - vr.top + vm.scrollTop - vm.clientHeight);
+});
+
+test('#931 (a)(b)(g) 全幅の本棚ハイライト (ホームの末尾) の下端が画面の下端: 面はカードのすぐ下に出て詳細の欄に重ならず、閉じると余白が消える (1280)', async ({ page }) => {
+    await boot(page, { widgets: W931 });
+    const card = cards(page, HL).first();
+    await scrollCardBottomToEdge(page, card);
+    const g = await open931(page, card);
+    expectBelow(g);
+    expect(Math.abs(g.p.x - g.c.x)).toBeLessThanOrEqual(1);
+    expect(g.spacers).toBe(1); // 末尾のカード＝余白を足して空きを作った
+    expect(g.spacerH).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.locator('.widget-settings-spacer')).toHaveCount(0);
+    await expect(card.locator('.widget-menu-btn')).toBeFocused();
+});
+
+test('#931 (c) 本棚30個の高いカード: 面はカードの下端に出て、詳細の欄・カードに重ならない (1280)', async ({ page }) => {
+    await boot(page, { widgets: W931, shelves: SHELVES30 });
+    const card = cards(page, HL).first();
+    const g = await open931(page, card);
+    expectBelow(g);
+    expect(Math.abs(g.p.x - g.c.x)).toBeLessThanOrEqual(1);
+});
+
+for (const width of [901, 1024, 1280]) {
+    test(`#931 (d) 右の列の年間読書目標: 面は下に出て、カードより広い時は箱の内へ寄せる＝詳細の欄に重ならない (${width})`, async ({ page }) => {
+        await boot(page, { width, widgets: W931 });
+        const card = cards(page, GOAL).nth(1);
+        const g = await open931(page, card);
+        expectBelow(g);
+        if (g.p.x !== g.c.x) expect(g.p.r).toBeLessThanOrEqual(g.vm.r - 8 + 0.5); // 寄せた時は箱の内側 8px
+    });
+}
+
+test('#931 (e) 右の詳細の欄を閉じた時も、本棚ハイライトの面はカードの下で中身に重ならない (1280)', async ({ page }) => {
+    await boot(page, { widgets: W931 });
+    await page.locator('#detail-toggle-btn').click(); // 右の欄の「閉じる」を押す経路
+    await expect(page.locator('body')).toHaveClass(/right-collapsed/);
+    const card = cards(page, HL).first();
+    await scrollCardBottomToEdge(page, card);
+    const g = await open931(page, card);
+    expectBelow(g);
+});
+
+test('#931 (f) 設定を変えてカードの高さが変わると、面は新しい下端のすぐ下へ置き直す (1280)', async ({ page }) => {
+    await boot(page, { widgets: W931 });
+    const card = cards(page, HL).first();
+    const g0 = await open931(page, card);
+    await dialog(page).getByRole('checkbox', { name: '小説' }).check();
+    await expect(card.locator('.bookshelf-preview')).toHaveCount(1);
+    await expect.poll(async () => { const g = await placement(page, await card.getAttribute('data-widget-id')); return Math.round(g.p.y - g.c.b); }).toBe(8);
+    const g1 = await placement(page, await card.getAttribute('data-widget-id'));
+    expect(g1.c.h).toBeLessThan(g0.c.h);
+    expectBelow(g1);
+});
