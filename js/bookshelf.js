@@ -7979,9 +7979,6 @@ class VirtualBookshelf {
         }
     }
 
-    /**
-     * 手動入力で書籍を追加
-     */
     /** 手で足す本の「読み終えた日」の3択を初めの「なし」へ戻し、日付の欄を空にする (イシュー#929) */
     _resetManualReadKind() {
         const d = document.getElementById('manual-acquired-date');
@@ -8003,6 +8000,9 @@ class VirtualBookshelf {
         d.addEventListener('input', pick);
     }
 
+    /**
+     * 手動入力で書籍を追加
+     */
     async addBookManually() {
         const asin = document.getElementById('manual-asin').value.trim();
         const title = document.getElementById('manual-title').value.trim();
