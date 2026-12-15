@@ -162,7 +162,67 @@ test('R3 保存先へ届かないまま新規記事を2本作って再読込し�
     });
 });
 
-test('R4 戻った記事は、もう一度再読込しても1つのまま (二重に作らない)・保存先にも1件だけ', async ({ page }) => {
+// #939: R3 が CI で時々赤 (1本目の行が0) だったのは、再読込の後に記事のファイルの読みが2本並び (公開の画面を開き直す読みと、
+// 起動の後半の移行の読み)、遅れて返った古い読み (空) が、届いた後の手元を置き換えて保存先へ空を書き戻していたため。
+// 保存先の読みの応答を遅らせて、その並びを毎回作る (直す前は 5ms 以上の遅れでほぼ毎回赤。ここでは 1200ms)。
+const ARTICLES_READ_DELAY_MS = 1200;
+
+test('R3b 保存先の読みが遅くても、届く前の新規記事2本が再読込の後に一覧へ戻り、保存先にも届く', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0'));
+    const TITLE_A = '939 R3b 1本目の記事';
+    const TITLE_B = '939 R3b 2本目の記事';
+
+    await test.step('前提: 次に再読込するまで、記事のファイルへの書き込みを宙づりにする (保存先へ届かない)', async () => {
+        holdHubArticleWritesUntilReloadForTest(page, hub);
+    });
+
+    await test.step('操作: 新規作成で1本目の題名を入れ、端末の戻るで一覧へ戻り、新規作成で2本目の題名を入れる', async () => {
+        await tapToArticleList(page);
+        await tapNewArticleAndType(page, TITLE_A);
+        await page.waitForTimeout(1000);
+        await page.goBack();
+        await expect(listView(page)).toBeVisible();
+        await tapNewArticleAndType(page, TITLE_B);
+    });
+
+    await test.step('前提: 再読込の後に来た記事のファイルの読みだけを遅らせる (応答は下のハブの模擬がそのまま返す)', async () => {
+        let reloaded = false;
+        page.once('domcontentloaded', () => { reloaded = true; });
+        await page.route(/\/data\/private\/publish\/articles\.json(\?|$)/, async (route) => {
+            const method = route.request().method();
+            if (reloaded && (method === 'GET' || method === 'HEAD')) {
+                await new Promise((resolve) => setTimeout(resolve, ARTICLES_READ_DELAY_MS));
+            }
+            await route.fallback();
+        });
+    });
+
+    await test.step('操作: 再読込する', async () => {
+        await page.reload();
+        await waitForHubStartupForTest(page);
+    });
+
+    await test.step('確認: 再読込の前に開いていた2本目が開き直り、題名欄に2本目の題名が入っている', async () => {
+        await expect(editView(page)).toBeVisible({ timeout: 10000 });
+        await expect(titleInput(page)).toHaveValue(TITLE_B);
+    });
+
+    await test.step('操作: 「記事の一覧」で一覧へ戻る', async () => {
+        await tapBackToList(page);
+    });
+
+    await test.step('確認: 一覧に2本とも1つずつある', async () => {
+        await expect(articleRow(page, TITLE_A)).toHaveCount(1);
+        await expect(articleRow(page, TITLE_B)).toHaveCount(1);
+    });
+
+    await test.step('確認: 保存先の記事のファイルにも2本とも1件ずつ届いている', async () => {
+        await expect.poll(() => hubArticleCount(hub, TITLE_A), { timeout: 15000 }).toBe(1);
+        await expect.poll(() => hubArticleCount(hub, TITLE_B), { timeout: 15000 }).toBe(1);
+    });
+});
+
+test('R4戻った記事は、もう一度再読込しても1つのまま (二重に作らない)・保存先にも1件だけ', async ({ page }) => {
     const TITLE = '599 R4 二重にならない記事';
 
     await test.step('前提: 次に再読込するまで、記事のファイルへの書き込みを宙づりにする (保存先へ届かない)', async () => {
