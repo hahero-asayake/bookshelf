@@ -14,7 +14,8 @@ const PLUGIN = {
         id: 'favorites', label: 'お気に入り', icon: 'heart',
         match: (book, note) => !!note && note.rating === 5,
         sort: (a, b) => String((b.note && b.note.ratedAt) || '').localeCompare(String((a.note && a.note.ratedAt) || '')),
-        emptyText: '★5 を付けた本が、ここに自動で入ります。'
+        emptyText: '★5 を付けた本が、ここに自動で入ります。',
+        description: '★5 を付けた本が自動で入ります'
     });
 }
 `
@@ -62,20 +63,31 @@ for (const mobile of [false, true]) {
             await row.click();
             await expect(page).toHaveURL(/#\/bookshelf\/~favorites$/);
             await expect(page.locator('#current-bookshelf-title')).toHaveText('お気に入り');
+            // 題の下の説明はプラグインが渡した description (なぜこの本が入ったか)
+            await expect(page.locator('#current-bookshelf-desc')).toHaveText('★5 を付けた本が自動で入ります');
             await expect.poll(() => listedAsins(page)).toEqual(['B0PS000004', 'B0PS000001']);
             // 記事を書く入口 (鉛筆) は出さない
             await expect(page.locator('#shelf-write-article')).toBeHidden();
             // カスタム順に切り替えても、ドラッグのつまみ (is-custom-order) は出さず、並びは自動の並び
-            await page.evaluate(() => { window.bookshelf.sortOrder = 'custom'; window.bookshelf.updateDisplay(); });
+            // (並び順の選びを UI で押す。既定がカスタム順なので、一度タイトル順にしてからカスタム順へ戻す)
+            await page.click('#toggle-display');
+            await expect(page.locator('#display-popover')).toBeVisible();
+            await page.selectOption('#sort-order', 'title');
+            await page.selectOption('#sort-order', 'custom');
+            await expect.poll(() => page.evaluate(() => window.bookshelf.sortOrder)).toBe('custom');
+            await page.keyboard.press('Escape');
             await expect(page.locator('#bookshelf')).not.toHaveClass(/is-custom-order/);
             await expect.poll(() => listedAsins(page)).toEqual(['B0PS000004', 'B0PS000001']);
 
             // ★を4にする→外れる (本の一覧の星を押す)
             await page.locator('#bookshelf .star-rating[data-asin="B0PS000001"] .star[data-rating="4"]').first().click();
             await expect.poll(() => listedAsins(page)).toEqual(['B0PS000004']);
+            // 左ナビの冊数も描き直される
+            await expect(row.locator('.bsr-count')).toHaveText('1');
             // ★を5に戻す→入る (★を外していない＝ratedAt は最初に付けた時のまま＝並びも元の位置)
             await page.evaluate(() => window.bookshelf.rateFromUi('B0PS000001', 5));
             await expect.poll(() => listedAsins(page)).toEqual(['B0PS000004', 'B0PS000001']);
+            await expect(row.locator('.bsr-count')).toHaveText('2');
 
             // 保存先に自動の本棚が書かれていない (bookshelves.json・all.json＝bookOrder.all)
             await expect.poll(() => JSON.parse(store.get('private/notes.json')).notes.B0PS000001.rating, { timeout: 15_000 }).toBe(5);
@@ -95,6 +107,38 @@ for (const mobile of [false, true]) {
             // 戻る＝元の画面 (再読込の前の段＝ホーム)
             await page.goBack();
             await expect(page).not.toHaveURL(/~favorites/);
+            await expect(page.locator('body')).toHaveClass(/app-view-main/);
+        });
+
+        test('⌘K の本棚に出て開ける・プラグインの getBookshelves() と本の詳細の所属本棚には出ない', async ({ page }) => {
+            await boot(page);
+            await page.keyboard.press('Control+k');
+            await expect(page.locator('#cmdk-input')).toBeVisible();
+            await page.locator('#cmdk-input').fill('お気に');
+            const item = page.locator('#cmdk-results .cmdk-item', { hasText: 'お気に入り' });
+            await expect(item).toHaveCount(1);
+            await expect(item).toContainText('自動の本棚');
+            await item.click();
+            await expect(page.locator('#command-palette')).toBeHidden();
+            await expect(page).toHaveURL(/#\/bookshelf\/~favorites$/);
+            await expect(page.locator('#current-bookshelf-title')).toHaveText('お気に入り');
+            // 「本棚」で全部出す時にも入る
+            await page.keyboard.press('Control+k');
+            await page.locator('#cmdk-input').fill('本棚');
+            await expect(page.locator('#cmdk-results .cmdk-item', { hasText: 'お気に入り' })).toHaveCount(1);
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#command-palette')).toBeHidden();
+
+            // プラグインへ渡す手の本棚の一覧には入らない (K2)
+            const ids = await page.evaluate(() => window.bookshelfAPI.forPlugin('probe-942').getBookshelves().map((b) => b.id));
+            expect(ids.some((id) => String(id).startsWith('~'))).toBe(false);
+
+            // 自動の本棚から本を開いても、本の詳細の所属本棚に「お気に入り」は出ない
+            await page.locator('#bookshelf .book-item[data-asin="B0PS000004"]').first().click();
+            const chips = page.locator('#current-bookshelves-B0PS000004');
+            await expect(chips).toBeAttached();
+            await expect(chips.locator('[data-bookshelf-id="~favorites"]')).toHaveCount(0);
+            await expect(chips).not.toContainText('お気に入り');
         });
 
         test('0冊の時は入れ方の文を出し、「追加できます」は出さない', async ({ page }) => {
@@ -109,6 +153,19 @@ for (const mobile of [false, true]) {
             await expect(empty).toContainText('「お気に入り」にはまだ本がありません');
             await expect(empty).toContainText('★5 を付けた本が、ここに自動で入ります。');
             await expect(empty).not.toContainText('追加できます');
+        });
+
+        test('保存先なし (プラグインが読まれない) では左ナビに出ず、エラーも出ない', async ({ page }) => {
+            const errors = [];
+            page.on('pageerror', (e) => errors.push(String(e)));
+            await page.goto('./');
+            await waitForAppLoaded(page);
+            const tree = await showTree(page, mobile);
+            await expect(tree.locator('.tree-node').first()).toBeAttached();
+            await expect(tree.locator('.tree-node[data-smart="1"]')).toHaveCount(0);
+            await page.evaluate(() => { location.hash = '#/bookshelf/~favorites'; });
+            await expect.poll(() => page.evaluate(() => document.body.classList.contains('app-view-main'))).toBe(true);
+            expect(errors).toEqual([]);
         });
 
         test('プラグインを切った後の URL はホームへ', async ({ page }) => {

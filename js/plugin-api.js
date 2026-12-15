@@ -39,7 +39,7 @@
 //       forNew (省略時 true) の物だけを新しい長文メモに使う。pluginId → id の辞書順で、空でない本文を返した最初の1つ。
 //       forNew に関わらず、全部の登録がアプリ内エディタの「テンプレート」の一覧に出て、選んで入れられる (#819)。
 //       版の印 api.bookMemoTemplateApi (2 = forNew と一覧がある。無ければ #818 のコア) で新旧を見分ける。
-//   registerSmartShelf({ id, label, icon?, match(book, note), sort?(a, b), emptyText? }) / removeSmartShelf(id)
+//   registerSmartShelf({ id, label, icon?, match(book, note), sort?(a, b), emptyText?, description? }) / removeSmartShelf(id)
 //       自動の本棚 (条件で中身が決まる本棚) を足す (加算スロット・match/sort は属性プロバイダの形・イシュー#942)。
 //       返り { id, key:'~'+id } か null。本体のデータ (bookshelves.json) には書かない。手で足す・外す・並べ替える口は無い。
 //       match は除外していない蔵書の1冊ずつに凍った写しで当たり、true の時だけ入れる (例外・真以外は入れない)。

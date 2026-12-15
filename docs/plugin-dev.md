@@ -514,7 +514,7 @@ api.registerCommand({
 | `registerExportTransform(fn)` | バックアップの書き出しのデータを変える関数を足す。 |
 | `registerBookMemoTemplate({ id, label?, build, forNew? })` | 長文メモのテンプレートを足す。 |
 | `removeBookMemoTemplate(id)` | テンプレートを外す。 |
-| `registerSmartShelf({ id, label, icon?, match, sort?, emptyText? })` | 自動の本棚（条件で中身が決まる本棚）を足す。`match(book, note)` が `true` の本だけが入る。返りは `{ id, key }` か `null`。本棚のデータには書かれず、手で本を足す・外すことはできない。 |
+| `registerSmartShelf({ id, label, icon?, match, sort?, emptyText?, description? })` | 自動の本棚（条件で中身が決まる本棚）を足す。`match(book, note)` が `true` の本だけが入る。`description` は本棚の画面の題の下に出す説明（なぜこの本が入ったか。例「★5 を付けた本が自動で入ります」。無い時は本体の決まった字）。返りは `{ id, key }` か `null`。本棚のデータには書かれず、手で本を足す・外すことはできない。 |
 | `removeSmartShelf(id)` | 自動の本棚を外す。 |
 | `bookMemoTemplateApi` | テンプレートの版の印（関数でなく数）。 |
 | `registerArticleLayout({ id, label, description?, icon?, swatch? })` | 記事エディタの「見た目」のレイアウトの一覧に項目を足す。 |

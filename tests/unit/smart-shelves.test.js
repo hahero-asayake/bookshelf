@@ -54,6 +54,13 @@ describe('register', () => {
         const e = reg.register({ id: 'x', label: 'X', match: fiveStar }, 'p');
         expect(e.icon).toBe('sparkles');
         expect(e.emptyText).toBe('条件に合う本が、ここに自動で入ります。');
+        expect(e.description).toBeNull();
+    });
+    it('description は渡された字 (前後の空白を除き80字まで)・空や文字でない時は null', () => {
+        expect(reg.register({ id: 'd1', label: 'D', match: fiveStar, description: ' ★5 を付けた本が自動で入ります ' }, 'p').description).toBe('★5 を付けた本が自動で入ります');
+        expect(reg.register({ id: 'd2', label: 'D', match: fiveStar, description: 'あ'.repeat(100) }, 'p').description).toHaveLength(80);
+        expect(reg.register({ id: 'd3', label: 'D', match: fiveStar, description: '  ' }, 'p').description).toBeNull();
+        expect(reg.register({ id: 'd4', label: 'D', match: fiveStar, description: 5 }, 'p').description).toBeNull();
     });
     it('unregister と unregisterPlugin で消える', () => {
         reg.register({ id: 'a', label: 'A', match: fiveStar }, 'p1');

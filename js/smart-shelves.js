@@ -1,6 +1,6 @@
 // SmartShelves — 自動の本棚 (条件で中身が決まる本棚) の登録簿 (イシュー#942・ADR-227)
 //
-// プラグインが registerSmartShelf({ id, label, icon, match(book, note), sort?(a, b), emptyText? }) で足す本棚を持つ。
+// プラグインが registerSmartShelf({ id, label, icon, match(book, note), sort?(a, b), emptyText?, description? }) で足す本棚を持つ。
 // - 本体のデータ (userData.bookshelves・bookshelves.json・bookOrder) には何も書かない。保存・書き出し・公開に乗らない (K1)。
 // - getBookshelves() 等の「手の本棚」の読み口は変えない。出すと決めた所だけが list()/get() から足す (K2)。
 // - 鍵は '~' + id (URL #/bookshelf/~<id>・currentBookshelf)。頭の '~' は本体の予約 (K5)。
@@ -42,7 +42,7 @@
             for (const fn of this._listeners) { try { fn(); } catch (e) { console.warn('[SmartShelves] onChange', e); } }
         }
 
-        register({ id, label, icon, match, sort, emptyText } = {}, pluginId = null) {
+        register({ id, label, icon, match, sort, emptyText, description } = {}, pluginId = null) {
             if (typeof id !== 'string' || !ID_RE.test(id)) {
                 console.warn('[SmartShelves] registerSmartShelf: id は英小文字・数字・- の40字まで', id);
                 return null;
@@ -64,6 +64,8 @@
                 match,
                 sort: typeof sort === 'function' ? sort : null,
                 emptyText: (typeof emptyText === 'string' && emptyText.trim()) ? emptyText.trim().slice(0, 80) : DEFAULT_EMPTY,
+                // 本棚の画面の題の下に出す説明 (なぜこの本が入ったか)。渡されない時は null＝本体の決まった字を出す
+                description: (typeof description === 'string' && description.trim()) ? description.trim().slice(0, 80) : null,
             });
             this._list.push(entry);
             this._changed();

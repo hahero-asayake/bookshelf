@@ -1430,7 +1430,10 @@ class VirtualBookshelf {
             }
             if (k === 'shelf') {
                 const bs = (this.userData.bookshelves || []).find((x) => x.id === id);
-                return bs ? { ...this._paletteShelfItem(bs), group } : null;
+                if (bs) return { ...this._paletteShelfItem(bs), group };
+                // イシュー#942: 自動の本棚は登録が今ある時だけ (プラグインを切ったら出さない)
+                const smart = this._smartShelfOf(id);
+                return smart ? { ...this._paletteSmartItem(smart), group } : null;
             }
             if (k === 'cmd') {
                 const c = cmds.find((x) => x.id === id);
@@ -1478,6 +1481,15 @@ class VirtualBookshelf {
             // イシュー#746: 当たり方は name と id のまま。出す文字だけ親からのパス (T1)
             titleHtml: (!bs.isSpecial && window.BookshelfUI && window.BookshelfUI.shelfPathHtml) ? window.BookshelfUI.shelfPathHtml(this.bookshelfManager, bs) : null,
             run: () => this.switchBookshelf(bs.id)
+        };
+    }
+
+    // イシュー#942 (表・⌘K): 自動の本棚の行。名前は label 1つ (親が無い＝パスにしない)。行き先は本棚の画面
+    _paletteSmartItem(entry) {
+        return {
+            kind: 'shelf', recentId: entry.key, group: '本棚', icon: entry.icon || 'sparkles', iconValue: entry.icon,
+            title: entry.label, sub: '自動の本棚', titleHtml: null,
+            run: () => this.switchBookshelf(entry.key)
         };
     }
 
@@ -1559,6 +1571,10 @@ class VirtualBookshelf {
         const shelfCategory = ['本棚', 'ほんだな', 'shelf', 'shelves', 'bookshelf', 'bookshelves'].includes(q);
         for (const bs of (this.userData.bookshelves || [])) {
             if (shelfCategory || matches(bs.name) || matches(bs.id)) items.push(this._paletteShelfItem(bs));
+        }
+        // イシュー#942: 自動の本棚 (登録簿) も本棚として出す。当たり方は label と id
+        for (const entry of (this._smartShelves()?.list?.() || [])) {
+            if (shelfCategory || matches(entry.label) || matches(entry.id)) items.push(this._paletteSmartItem(entry));
         }
 
         // 3) 本 (query があるときのみ、上位 30 件)。除外済みの本は出さない。
@@ -5463,7 +5479,8 @@ class VirtualBookshelf {
         if (smartEntry) {
             // イシュー#942 (表 #5): 題＝label・アイコン＝icon・説明は本体の決まった字 (パスは出さない・記事を書く入口は bs が無いので出ない)
             title = smartEntry.label;
-            desc = '条件に合う本が自動で入る本棚';
+            // 説明はプラグインが渡した description (なぜこの本が入ったか)。無い時だけ決まった字
+            desc = smartEntry.description || '条件に合う本が自動で入る本棚';
         } else if (bs) {
             title = bs.name || '';
             desc = this._bookshelfDescription(bs);
