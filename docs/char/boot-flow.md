@@ -40,6 +40,8 @@
 
 この読込の間 (confirmが出ている間も含む) は `_beginBootLoad()` で印を立て、保存 (`syncToObsidianFolder()`) は入口の `_waitBootLoads()` で読込が終わるまで待つ (ローカルの`selectObsidianFolder`も同じ)。初期化の途中に本を足しても、保存が保存先を「空」と見て2回目の `initEmpty()` を呼ばない (イシュー#643)。
 
+この印は「印が立つ前に門を通った保存」は止めない。また、ローカルの起動の読み (`initObsidianSync`→`loadFromObsidianFile`) と読み直し (`_retryInitLoad`) は、印が立つ前に始まった保存と並ぶことがある。そのため読みの3入口 (ハブ・GitHub・ローカル) は `loadAll()` の直前に `_beginLoadRead()` で控え (保存の成功の通し番号 `_syncOkSeq`・保存先・読みの通し番号) を取り、当てる時の `_decideLoadedState(state, ticket)` で今と比べる。読みの途中に保存が成功していたら手元を採る (`'local'`)。保存先が替わっていた・後から始めた読みが先に当たっていたら当てない (`'stale'`。呼び手は表示も同期欄も触らずに戻る)。未反映の印 (`virtualBookshelf_pendingSync`) は保存の成功で消えるので、印だけでは「読んだ中身が自分の保存より古い」に気づけない (イシュー#940・`tests/e2e/load-stale-response.spec.js`)。
+
 同期欄（`#obsidian-sync-status`）は、confirmを待つ間と`initEmpty()`→`loadAll()`の間も`'loading'`（「読み込み中...」）のままで、読込の後に`'synced'`（「HH:MM:SS 保存済み」）になる。失敗の表示（`'reconnect'`＝「保存できませんでした」・「… (空)（要再接続）」）はconfirmでキャンセルした時だけ出す。confirmの前に出すと、読込が終わるまで「保存できませんでした」が残っていた（イシュー#648・`tests/e2e/first-run-init-status.spec.js`）。
 
 起動の読込が失敗した時（catch）、同期欄には保存の失敗の既定の文（「保存できませんでした」）ではなく、同じ失敗で状態バー（ハブ）・toast（GitHub）に出す読込の失敗の文を渡す（ハブ「Asayake ハブ からの読み込みに失敗しました。」／「Asayake ハブ の認証が切れました。設定から再接続してください。」、GitHub「GitHub からの読み込みに失敗しました。」／「GitHub との接続に失敗しました。「切断」してから、もう一度「GitHub に接続」をお試しください。」）。path の「（要再接続）」は認証切れの時だけ（`'reconnect'`）付け、通信の失敗は`'failed'`にする。通信の失敗は電波が戻れば`_markInitLoadFailed`の印で読み直すので、つなぎ直しは要らない（イシュー#653・`tests/e2e/boot-load-failure-status.spec.js`）。
