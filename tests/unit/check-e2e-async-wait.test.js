@@ -1,5 +1,6 @@
 // lint:e2e-wait (scripts/check-e2e-async-wait.mjs・イシュー#607) 自身のテスト。
 // waitForFunction に async 関数を渡す書き方(Promise が真とみなされ待たずに通る)を拾い、同期の述語・expect.poll は拾わないこと。
+// findWeakLoadWaits (イシュー#937) は、読み込みの後に本の数だけを待ってアプリを直に触る形 (#936 の穴) を拾うこと。
 // 末尾の describe は、npm run lint:e2e-wait と同じ入口(node でスクリプトを起動)を通して、今の tests/e2e が0件であることを確かめる。
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
@@ -8,7 +9,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findAsyncWaits, findHeavyAriaWaits, lintAsyncWaits } from '../../scripts/check-e2e-async-wait.mjs';
+import { findAsyncWaits, findHeavyAriaWaits, findWeakLoadWaits, lintAsyncWaits } from '../../scripts/check-e2e-async-wait.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(here, '../../scripts/check-e2e-async-wait.mjs');
@@ -149,11 +150,174 @@ describe('陰性対照: 門のE2E J3-5 (913冊) を lint の入口に通す (#64
     });
 });
 
+// 読み込みの後の弱い待ち (イシュー#936・#937)。同じファイルの読み込み・直に触る関数
+const OPEN_DETAIL = `async function openDetail(page, asin) {
+    await page.evaluate((a) => window.bookshelf.showBookDetail(a), asin);
+}
+`;
+const WEAK = 'await page.waitForFunction(() => window.bookshelf && (window.bookshelf.books || []).length > 0);';
+
+describe('findWeakLoadWaits: 拾うもの (#937)', () => {
+    it('(i) goto → 本の数だけの waitForFunction → evaluate で window.bookshelf の関数を呼ぶ。行は弱い待ちの行', () => {
+        const code = `test('a', async ({ page }) => {
+    await page.goto('/');
+    ${WEAK}
+    await page.evaluate(() => window.bookshelf.switchBookshelf('x'));
+});`;
+        const found = findWeakLoadWaits(code);
+        expect(found).toHaveLength(1);
+        expect(found[0].line).toBe(3);
+        expect(found[0].text).toContain('L4 で window.bookshelf.switchBookshelf(…) を呼ぶ');
+        expect(found[0].text).toContain('waitForAppLoaded');
+    });
+    it('(ii) reload → expect.poll(本の数) → 同じファイルの openDetail (read-date-manual-add L92-93 の #936 の前の形)', () => {
+        const code = `${OPEN_DETAIL}test('a', async ({ page }) => {
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => (window.bookshelf?.books || []).length), { timeout: 30_000 }).toBe(3);
+    await openDetail(page, 'B0MA929001');
+});`;
+        const found = findWeakLoadWaits(code);
+        expect(found.map((v) => v.line)).toEqual([6]);
+        expect(found[0].text).toContain('L7 で openDetail(…) の中で window.bookshelf.showBookDetail(…) を呼ぶ');
+    });
+    it('(iii) 弱い待ちで終わる reloadApp を2か所から呼び、どちらもすぐ openDetail → 1件・行は reloadApp の中の弱い待ち', () => {
+        const code = `${OPEN_DETAIL}async function reloadApp(page) {
+    await page.reload();
+    ${WEAK}
+}
+test('a', async ({ page }) => {
+    await reloadApp(page);
+    await openDetail(page, 'A1');
+});
+test('b', async ({ page }) => {
+    await reloadApp(page);
+    await openDetail(page, 'A2');
+});`;
+        expect(findWeakLoadWaits(code).map((v) => v.line)).toEqual([6]);
+    });
+    it('(iv) 弱い待ち → expect.poll の中で userData.<欄> を直に読む', () => {
+        const code = `test('a', async ({ page }) => {
+    await page.goto('/');
+    ${WEAK}
+    await expect.poll(() => page.evaluate((a) => window.bookshelf.userData.notes[a], 'A1')).toBeTruthy();
+});`;
+        const found = findWeakLoadWaits(code);
+        expect(found.map((v) => v.line)).toEqual([3]);
+        expect(found[0].text).toContain('window.bookshelf.userData.notes');
+    });
+    it('(v) 別名 const b = window.bookshelf で関数を呼ぶ', () => {
+        const code = `test('a', async ({ page }) => {
+    await page.goto('/');
+    ${WEAK}
+    await page.evaluate(() => { const b = window.bookshelf; b.saveRating('A1', 5); });
+});`;
+        const found = findWeakLoadWaits(code);
+        expect(found.map((v) => v.line)).toEqual([3]);
+        expect(found[0].text).toContain('b.saveRating(…) を呼ぶ');
+    });
+    it('(vi) goto → 弱い待ちで終わる bootApp の後にキーを押す (esc-focus の #936 の前の形)', () => {
+        const code = `async function bootApp(page) {
+    await page.goto('/');
+    ${WEAK}
+}
+test('a', async ({ page }) => {
+    await bootApp(page);
+    await page.keyboard.press('Control+k');
+});`;
+        const found = findWeakLoadWaits(code);
+        expect(found.map((v) => v.line)).toEqual([3]);
+        expect(found[0].text).toContain("page.keyboard.press('Control+k') でキーを押す");
+    });
+});
+
+describe('findWeakLoadWaits: 拾わないもの (#937)', () => {
+    const after = (body) => `test('a', async ({ page }) => {
+    await page.goto('/');
+    ${WEAK}
+${body}
+});`;
+    it('弱い待ちの後に、代入だけ・本の数を読むだけ・userData?.・click だけ', () => {
+        expect(findWeakLoadWaits(after(`    await page.evaluate(() => { window.bookshelf.saveUserData = async () => {}; });
+    await page.evaluate(() => window.bookshelf.books.length);
+    await page.evaluate(() => window.bookshelf.books.filter((x) => x.asin === 'A1'));
+    await page.evaluate(() => window.bookshelf.userData?.notes);
+    await page.locator('#x').click();`))).toEqual([]);
+    });
+    it('弱い待ち → 共通の待ち (waitForAppLoaded) → 直呼び', () => {
+        expect(findWeakLoadWaits(after(`    await waitForAppLoaded(page, { minBooks: 1 });
+    await page.evaluate(() => window.bookshelf.switchBookshelf('x'));`))).toEqual([]);
+    });
+    it('弱い待ちを共通の待ちに替えた形 (#936 の後の read-date-manual-add)', () => {
+        const code = `${OPEN_DETAIL}test('a', async ({ page }) => {
+    await page.reload();
+    await waitForAppLoaded(page, { books: 3 });
+    await openDetail(page, 'B0MA929001');
+});`;
+        expect(findWeakLoadWaits(code)).toEqual([]);
+    });
+    it('述語に userData がある待ち (waitForFunction・expect.poll)', () => {
+        const code = `test('a', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData && window.bookshelf.books.length > 0);
+    await page.evaluate(() => window.bookshelf.switchBookshelf('x'));
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => !!window.bookshelf?.userData && window.bookshelf.books.length)).toBe(3);
+    await page.evaluate(() => window.bookshelf.switchBookshelf('y'));
+});`;
+        expect(findWeakLoadWaits(code)).toEqual([]);
+    });
+    it('同じ関数に読み込みが見えない弱い待ち (操作の後に本の数が変わるのを待つ形) → 直呼び', () => {
+        const code = `test('a', async ({ page }) => {
+    await page.locator('#add').click();
+    await expect.poll(() => page.evaluate(() => window.bookshelf.books.length)).toBe(4);
+    await page.evaluate(() => window.bookshelf.switchBookshelf('x'));
+});`;
+        expect(findWeakLoadWaits(code)).toEqual([]);
+    });
+    it('bootAppForTest (gate-setup の userData を待つ起動) の後の直呼び', () => {
+        const code = `test('a', async ({ page }) => {
+    await bootAppForTest(page);
+    await page.evaluate(() => window.bookshelf.switchBookshelf('x'));
+});`;
+        expect(findWeakLoadWaits(code)).toEqual([]);
+    });
+    it('books 以外を待つ待ち (画面の要素) の後の直呼び (見分けられない形・作法として守る)', () => {
+        const code = `test('a', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => document.querySelector('#bookshelf'));
+    await page.evaluate(() => window.bookshelf.switchBookshelf('x'));
+});`;
+        expect(findWeakLoadWaits(code)).toEqual([]);
+    });
+});
+
+describe('陰性対照: read-date-manual-add を lint の入口に通す (#936・#937)', () => {
+    const SPEC = readFileSync(join(here, '../e2e/read-date-manual-add.spec.js'), 'utf-8');
+    const lintCopy = (code) => {
+        const dir = mkdtempSync(join(tmpdir(), 'lint-e2e-wait-'));
+        writeFileSync(join(dir, 'read-date-manual-add.spec.js'), code);
+        return lintAsyncWaits({ dir });
+    };
+    const fixed = 'await waitForAppLoaded(page, { books: PLUGIN_STORE_BOOKS.length + 1 });';
+    it('今の spec (#936 で waitForAppLoaded に替えた) は0件', () => {
+        expect(SPEC).toContain(fixed);
+        expect(lintCopy(SPEC).violations).toEqual([]);
+    });
+    it('その待ちを #936 の前の「本の数だけの expect.poll」に戻すと、その行で落ちる', () => {
+        const at = SPEC.slice(0, SPEC.indexOf(fixed)).split('\n').length;
+        const broken = SPEC.replace(fixed, 'await expect.poll(() => page.evaluate(() => (window.bookshelf?.books || []).length), { timeout: 30_000 }).toBe(PLUGIN_STORE_BOOKS.length + 1);');
+        const { violations } = lintCopy(broken);
+        expect(violations).toHaveLength(1);
+        expect(violations[0].line).toBe(at);
+        expect(violations[0].text).toContain('openDetail(…) の中で');
+    });
+});
+
 describe('npm run lint:e2e-wait と同じ入口', () => {
     it('今の tests/e2e (spec と helpers) は0件で、終了コード0', () => {
         const r = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf-8' });
         expect(r.stderr).toBe('');
         expect(r.status).toBe(0);
-        expect(r.stdout).toMatch(/^OK: tests\/e2e 配下 \d+ ファイルに、waitForFunction へ async 関数を渡す所は0件・ページ全体を写す待ち \(#640\) も0件/);
+        expect(r.stdout).toMatch(/^OK: tests\/e2e 配下 \d+ ファイルに、waitForFunction へ async 関数を渡す所は0件・ページ全体を写す待ち \(#640\) も0件・読み込みの後に本の数だけを待ってアプリを直に触る所 \(#937\) も0件/);
     });
 });
