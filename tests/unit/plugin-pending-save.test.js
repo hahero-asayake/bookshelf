@@ -1,6 +1,6 @@
 // プラグインの保存の予約 (schedulePendingSave / flushPendingSave / hasPendingSave) の契約。
 // forPlugin(id) が返す口を通して、本体の PendingSave (js/ui/pending-save.js) に載る動きを見る。
-// 本体の予約 (dashboard:* 等) と他のプラグインの予約には触れない・止める時は 'unload' で実行してから外す。
+// 本体の予約 (book-note:* 等) と他のプラグインの予約には触れない・止める時は 'unload' で実行してから外す。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 await import('../../js/ui/pending-save.js');
@@ -97,15 +97,15 @@ describe('プラグインの保存の予約', () => {
         expect(p1.hasPendingSave('memo')).toBe(false);
     });
 
-    it('本体の予約 (dashboard:*) は口から実行・確認できない', () => {
+    it('本体の予約 (book-note:* 等) は口から実行・確認できない', () => {
         const coreFn = vi.fn();
-        PendingSave.schedule('dashboard:pinned-memo', coreFn, 400);
+        PendingSave.schedule('book-note:B000000001::all', coreFn, 400);
         const api = core.forPlugin('p1');
-        expect(api.flushPendingSave('dashboard:pinned-memo')).toBe(false); // ':' は name に使えない
-        expect(api.hasPendingSave('dashboard:pinned-memo')).toBe(false);
+        expect(api.flushPendingSave('book-note:B000000001::all')).toBe(false); // ':' は name に使えない
+        expect(api.hasPendingSave('book-note:B000000001::all')).toBe(false);
         core.unregisterPlugin('p1');
         expect(coreFn).not.toHaveBeenCalled();
-        expect(PendingSave.has('dashboard:pinned-memo')).toBe(true);
+        expect(PendingSave.has('book-note:B000000001::all')).toBe(true);
         expect(Object.keys(api)).not.toContain('flushAllPendingSave');
     });
 

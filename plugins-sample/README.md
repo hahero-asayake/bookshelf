@@ -13,7 +13,7 @@ registerBookFilter / registerBookMemoTemplate / イベント）の実例でも�
 | [highlights-builtin](highlights-builtin/) | **registerDetailSection** | 本詳細ペインに Kindle ハイライトを表示（データの無い本では節を出さない） |
 | [series-grouping](series-grouping/) | **registerBookFilter** + **registerActiveFilter** | シリーズの第2巻以降を折りたたむ。属性プロバイダで「フィルタ中」を申告し、0件時の空状態・解除導線を正す |
 | [memo-templates](memo-templates/) | **registerBookMemoTemplate** + **registerSettings** | 長文メモのテンプレートを作って選ぶ（最初は要点・感想・引用）。一覧は同期する設定（pluginConfig）に置く |
-| [widget-pack](widget-pack/) | **registerWidget** + **registerBookFilter** + **registerSettings** | ホームのウィジェット（年間読書目標・まだ読んでいない本・本棚に入っていない本・メモを書いた本）。読み終えたかは `getReadState` で決める |
+| [widget-pack](widget-pack/) | **registerWidget** + **registerBookFilter** + **schedulePendingSave** + **readPluginFile / writePluginFile** | ホームのウィジェット（ピン留めメモ・年間読書目標・まだ読んでいない本・本棚に入っていない本・メモを書いた本）。読み終えたかは `getReadState` で決める。ピン留めメモは本文を端末と保存先の両方に置き、端末をまたいで同じ本文にする |
 
 > `author-grouping` / `dark-theme` / `highlights-builtin` / `series-grouping` / `memo-templates` の5個は
 > 標準機能として同期フォルダ初期化時に自動配置され、消しても次回起動で復元される（無効化は可能）。

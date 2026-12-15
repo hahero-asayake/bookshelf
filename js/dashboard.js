@@ -11,7 +11,9 @@
  *
  * ウィジェット:
  *   heading, counter-total, counter-shelves, counter-this-month, counter-unrated,
- *   recent-books, today-pick, bookshelf-highlights, reading-stats, pinned-memo
+ *   recent-books, today-pick, bookshelf-highlights, reading-stats
+ *   (ピン留めメモ pinned-memo は標準機能 widget-pack が足す・イシュー#932。切っている間も配置の行は
+ *    saveLayout の _keepHiddenRows が残す＝MIGRATE_WIDGETS には入れない)
  *   (reading-stats は旧プラグインを既定機能化。heatmap/monthly-additions/rating-dist は
  *    reading-stats に集約して廃止 — MIGRATE_WIDGETS で旧レイアウトを移行)
  */
@@ -70,8 +72,7 @@ class BookshelfDashboard {
             'today-pick':          { label: '今日の一冊', icon: 'sparkles',         defaultSpan: 6, allowedSizes: ['sm', 'md'], render: this._renderTodayPick },
             'bookshelf-highlights':{ label: '本棚ハイライト', icon: 'layout-dashboard', defaultSpan: 12, allowedSizes: ['md', 'lg', 'xl'], render: this._renderBookshelfHighlights,
                 settingsFields: this._fields({ fields: [{ key: 'shelves', type: 'shelves', label: '出す本棚', help: '選ばない時は全部の本棚を出します。' }] }, 'bookshelf-highlights') },
-            'reading-stats':       { label: '読書統計',   icon: 'bar-chart-3',      defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], render: this._renderReadingStats },
-            'pinned-memo':         { label: 'ピン留めメモ', icon: 'pin',            defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], render: this._renderPinnedMemo }
+            'reading-stats':       { label: '読書統計',   icon: 'bar-chart-3',      defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], render: this._renderReadingStats }
         };
     }
 
@@ -1634,22 +1635,6 @@ class BookshelfDashboard {
             </div>
         `;
         requestAnimationFrame(() => { if (window.BookshelfUI && window.BookshelfUI.fitShelfPaths) window.BookshelfUI.fitShelfPaths(host); }); // イシュー#746 (T1)
-    }
-
-    _renderPinnedMemo(host, app, config) {
-        const memoKey = 'bookshelf_pinnedMemo_v1';
-        const current = localStorage.getItem(memoKey) || '';
-        host.innerHTML = `
-            <textarea class="widget-pinned-memo" placeholder="自由メモ (localStorage に保存)...">${BookshelfEscape.escapeHtml(current)}</textarea>
-        `;
-        const ta = host.querySelector('textarea');
-        // イシュー#618: 予約は PendingSave (js/ui/pending-save.js) に置く。保存待ちの間にページを離れたら、その場で
-        // 書き切る (localStorage.setItem は同期)。描き直しで textarea が替わっても、同じ key の予約が置き換わるだけ
-        ta.addEventListener('input', () => {
-            window.PendingSave.schedule('dashboard:pinned-memo', () => {
-                try { localStorage.setItem(memoKey, ta.value); } catch (_) {}
-            }, 400);
-        });
     }
 }
 

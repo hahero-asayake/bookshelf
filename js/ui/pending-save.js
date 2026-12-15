@@ -6,7 +6,8 @@
 // 予約が無い時は何もしない (無変更で保存しない)。
 //
 // 使っているもの: 本の詳細の短文メモ (js/screens/book-detail.js _scheduleNoteAutoSave)・
-// ホームの自由メモ (js/dashboard.js _renderPinnedMemo)。
+// プラグインの保存の予約 (js/plugin-api.js schedulePendingSave。key は plugin:<id>:<name>。
+// ホームのピン留めメモは標準機能 widget-pack がこの口で使う・イシュー#932)。
 // 記事エディタの予約 (記事の _artSaveTimer・本のメモの _artMemoTimers) は、ここに乗せていない
 // (js/screens/article-editor.js の _artSettleOnLeave が受け持つ・イシュー#595/#609・ADR-165)。理由は2つ:
 // (1) ここのリスナーは読み込み時に登録されるので、乗せると js/bookshelf.js の離れる時の処理より先に走るよう

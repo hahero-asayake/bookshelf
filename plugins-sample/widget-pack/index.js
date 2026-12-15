@@ -1,6 +1,7 @@
 // widget-pack (ホームのウィジェット)
 //
-// ホームに置けるウィジェットを足す。今は4つ:
+// ホームに置けるウィジェットを足す。今は5つ:
+//   pinned-memo ピン留めメモ (自由に書けるメモ。端末をまたいで同じ本文にする。決まりは下の「ピン留めメモ」)
 //   unshelved   本棚に入っていない本 (「すべての本」以外のどの本棚にも入っていない本)
 //   memo-books  メモを書いた本 (短文メモが空でない本・メモを書いた時刻の新しい順)
 //   year-goal   年間読書目標 (今年読み終えた本の数。目標は置いたウィジェットごとの設定 (「…」→「設定」) で決める・既定は目標なし)
@@ -45,6 +46,72 @@ export function sortByMemoAt(books, notes) {
     return books.slice().sort(byAcquiredDesc).map(b => ({ b, t: at(b) }))
         .sort((x, y) => (x.t === null) - (y.t === null) || (x.t !== null ? y.t - x.t : 0))
         .map(x => x.b);
+}
+
+// ===== ピン留めメモ (イシュー#932・設計: 05 のウィジェットの節 / ADR) =====
+// 置き場:
+//   保存先  plugins/widget-pack/data/pinned-memo.json = { v: 1, text, at }  (at は書いた時刻。参考で、突き合わせには使わない)
+//   端末    bookshelf_pinnedMemo_v1      本文 (素の文字列。本体に在った頃の鍵のまま＝前の本文をそのまま読む)
+//           bookshelf_pinnedMemo_sync_v1 印 { v: 1, base }  (base = この端末が最後に突き合わせた保存先の本文)
+// 「端末に送っていない本文があるか」は 本文 !== base で決める (別の印を持たない＝2つの値が食い違わない)。
+// 突き合わせは本文そのものを比べる (時刻を比べない＝端末の時計のずれに左右されない)。
+export const PINNED_MEMO_FILE = 'pinned-memo.json';
+export const PINNED_MEMO_KEY = 'bookshelf_pinnedMemo_v1';
+export const PINNED_MEMO_BASE_KEY = 'bookshelf_pinnedMemo_sync_v1';
+export const PINNED_MEMO_SEPARATOR = '---- 別の端末で書いた分 ----';
+// 保存先へ送るまでの間 (最後の入力から)。GitHub は1回の保存が1 commit になるので、打つたびには送らない
+export const PINNED_MEMO_SEND_MS = 5000;
+// 画面に戻った時に保存先を読み直す間隔の下限 (送っていない本文がある時は間隔に関わらず送る)
+export const PINNED_MEMO_RECHECK_MS = 60000;
+
+// 保存先のファイルの中身を読む。無い・空 = none / 読める = ok / 知らない形 (壊れている・新しい版) = unknown。
+// unknown の時は書かない (読めない物を上書きして消さない)。
+export function parsePinnedMemoFile(raw) {
+    if (raw == null || String(raw).trim() === '') return { kind: 'none' };
+    let j;
+    try { j = JSON.parse(raw); } catch (_) { return { kind: 'unknown' }; }
+    if (!j || typeof j !== 'object' || j.v !== 1 || typeof j.text !== 'string') return { kind: 'unknown' };
+    return { kind: 'ok', text: j.text, at: typeof j.at === 'string' ? j.at : null };
+}
+
+export function buildPinnedMemoFile(text, now = new Date()) {
+    return JSON.stringify({ v: 1, text: String(text ?? ''), at: now.toISOString() }, null, 2);
+}
+
+// 端末の印を読む。無い・壊れている = null (まだ保存先と突き合わせていない端末)
+export function parsePinnedMemoBase(raw) {
+    if (raw == null) return null;
+    try {
+        const j = JSON.parse(raw);
+        return j && j.v === 1 && typeof j.base === 'string' ? j.base : null;
+    } catch (_) { return null; }
+}
+
+// 端末の本文 (local)・端末の印 (base)・保存先の本文 (remote・ファイルが無ければ null) を突き合わせる。
+// 戻り値 { action, local, base, send }: local = 端末に置く本文 / base = 今すぐ端末に控える印 / send = local を保存先へ送るか。
+// 送れたら、呼ぶ側が base を local にする。
+//   保存先に無い          端末の本文を送る (空なら何もしない)                       push / none
+//   端末 = 保存先         何もしない (印だけそろえる)                               none
+//   端末が base のまま    保存先の本文を取る                                        pull
+//   保存先が base のまま  端末の本文を送る                                          push
+//   両方変わった          両方残す = 端末の本文・区切りの行・保存先の本文 を送る    merge
+//     (印が無い端末で本文が違う時も同じ。片方が空なら、もう片方だけにする)
+// merge の後の base は保存先の本文 = 送る前に落ちても、次は「保存先が base のまま」になり同じ本文を2回足さない。
+export function reconcilePinnedMemo({ local, base, remote }) {
+    const L = typeof local === 'string' ? local : '';
+    const B = typeof base === 'string' ? base : null;
+    const R = typeof remote === 'string' ? remote : null;
+    if (R === null) {
+        return L === '' ? { action: 'none', local: L, base: B, send: false } : { action: 'push', local: L, base: B, send: true };
+    }
+    if (L === R) return { action: 'none', local: L, base: R, send: false };
+    if (B !== null && L === B) return { action: 'pull', local: R, base: R, send: false };
+    if (B !== null && R === B) return { action: 'push', local: L, base: B, send: true };
+    if (L === '') return { action: 'pull', local: R, base: R, send: false };
+    if (R === '') return { action: 'push', local: L, base: R, send: true };
+    const tail = `\n\n${PINNED_MEMO_SEPARATOR}\n${R}`;
+    if (L.endsWith(tail)) return { action: 'push', local: L, base: R, send: true }; // もう足してある
+    return { action: 'merge', local: L + tail, base: R, send: true };
 }
 
 export function activate(api) {
@@ -215,6 +282,115 @@ export function activate(api) {
     };
     const RENDER = { unshelved: renderUnshelved, 'memo-books': renderMemo, 'year-goal': renderYearGoal, unread: renderUnread };
 
+    // ===== ピン留めメモ =====
+    // 入力 → 400ms で端末へ (離れる時・止める時はその場で書き切る＝同期で終わる) → 少し間を空けて保存先へ。
+    // 保存先へ送る前に必ず読んで突き合わせる (reconcilePinnedMemo)。入力中は欄を差し替えない。
+    const PM_LOCAL = 'pinned-memo-local';
+    const PM_REMOTE = 'pinned-memo-remote';
+    const ls = {
+        get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+        set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* 容量・無効。画面の本文は残る */ } }
+    };
+    const pmReadLocal = () => ls.get(PINNED_MEMO_KEY) || '';
+    const pmReadBase = () => parsePinnedMemoBase(ls.get(PINNED_MEMO_BASE_KEY));
+    const pmWriteBase = (base) => { if (typeof base === 'string' && base !== pmReadBase()) ls.set(PINNED_MEMO_BASE_KEY, JSON.stringify({ v: 1, base })); };
+    const pmAreas = new Set(); // 画面に出した欄 (同じウィジェットを2つ置いた時は2つ)
+    let pmTyped = null;        // 打った本文 (端末へ書くまでの間だけ持つ)
+    let pmStarted = false;     // 起動してから保存先と突き合わせ始めたか (置いていない人は読みも書きもしない)
+    let pmLastSync = 0;
+    let pmRunning = null;
+    let pmAgain = false;
+    let pmWarned = false;
+    const pmTyping = () => pmTyped !== null || api.hasPendingSave(PM_LOCAL);
+    const pmPrune = () => { for (const ta of pmAreas) if (!ta.isConnected) pmAreas.delete(ta); };
+    const pmShow = (text) => {
+        pmPrune();
+        for (const ta of pmAreas) {
+            if (ta.value === text) continue;
+            const focused = document.activeElement === ta;
+            const s = ta.selectionStart;
+            const e = ta.selectionEnd;
+            ta.value = text;
+            // 打っている場所を保つ (両方残す時は端末の本文が頭に残るので、同じ位置に戻る)
+            if (focused) { try { ta.setSelectionRange(Math.min(s, text.length), Math.min(e, text.length)); } catch (_) { /* 選べない状態 */ } }
+        }
+    };
+    // 1回分: 読む → 突き合わせる → (要れば) 端末を直す・保存先へ送る
+    const pmSyncOnce = async () => {
+        pmLastSync = Date.now();
+        if (pmTyping()) return 'typing'; // 端末へ書いた後の予約でもう一度来る
+        const local = pmReadLocal();
+        let raw;
+        try { raw = await api.readPluginFile(PINNED_MEMO_FILE); } catch (_) { return 'unreadable'; } // 読めない時は何も書かない
+        const file = parsePinnedMemoFile(raw);
+        if (file.kind === 'unknown') {
+            if (!pmWarned) { pmWarned = true; console.warn('[widget-pack] pinned-memo.json を読めない形なので、保存先とは合わせません'); }
+            return 'unknown';
+        }
+        if (pmTyping() || pmReadLocal() !== local) return 'typing'; // 読んでいる間に打った＝欄を差し替えない
+        const r = reconcilePinnedMemo({ local, base: pmReadBase(), remote: file.kind === 'ok' ? file.text : null });
+        if (r.local !== local) { ls.set(PINNED_MEMO_KEY, r.local); pmShow(r.local); }
+        pmWriteBase(r.base);
+        if (!r.send) return r.action;
+        try {
+            await api.writePluginFile(PINNED_MEMO_FILE, buildPinnedMemoFile(r.local));
+        } catch (_) {
+            return 'retry'; // 別の端末が先に書いていた等。読み直して1回だけやり直す
+        }
+        pmWriteBase(r.local);
+        return r.action;
+    };
+    // 同時に走るのは1本。走っている間に頼まれたら、終わった後にもう1回だけ回す
+    const pmSync = () => {
+        if (pmRunning) { pmAgain = true; return pmRunning; }
+        pmRunning = (async () => {
+            try {
+                let retry = 1;
+                do {
+                    pmAgain = false;
+                    const result = await pmSyncOnce();
+                    if (result === 'retry' && retry-- > 0) pmAgain = true;
+                } while (pmAgain);
+            } finally { pmRunning = null; }
+        })();
+        return pmRunning;
+    };
+    const pmSendLater = ({ reason } = {}) => {
+        // 離れる時・止める時は送らない (待たずに閉じられうる)。本文は端末に在り、次に開いた時に送る
+        if (reason === 'leave' || reason === 'unload') return undefined;
+        return pmSync();
+    };
+    const pmSaveLocal = ({ reason } = {}) => {
+        if (pmTyped !== null) { ls.set(PINNED_MEMO_KEY, pmTyped); pmTyped = null; }
+        if (reason === 'leave' || reason === 'unload') return;
+        api.schedulePendingSave(PM_REMOTE, pmSendLater, PINNED_MEMO_SEND_MS);
+    };
+    const renderPinnedMemo = (host) => {
+        host.innerHTML = '<textarea class="widget-pinned-memo" placeholder="自由メモ（ほかの端末にも同じ内容が出ます）"></textarea>';
+        const ta = host.querySelector('textarea');
+        ta.value = pmTyped !== null ? pmTyped : pmReadLocal();
+        pmAreas.add(ta);
+        ta.addEventListener('input', () => {
+            pmTyped = ta.value;
+            api.schedulePendingSave(PM_LOCAL, pmSaveLocal, 400);
+        });
+        // 起動してから最初に出した時に1回、保存先と突き合わせる (前からの本文を送る・別の端末の本文を取る)
+        if (!pmStarted) { pmStarted = true; pmSync(); }
+    };
+    // 画面に戻った時: 送っていない本文があれば送る。無ければ、間隔を空けて保存先を読み直す
+    const pmOnVisible = () => {
+        if (!pmStarted || document.visibilityState !== 'visible') return;
+        pmPrune();
+        if (!pmAreas.size) return;
+        const unsent = pmReadLocal() !== (pmReadBase() ?? '');
+        if (unsent || Date.now() - pmLastSync >= PINNED_MEMO_RECHECK_MS) pmSync();
+    };
+
+    // 保存の予約の口が無い本体 (古い版) では足さない (本体が自分で持っている)
+    if (typeof api.schedulePendingSave === 'function') {
+        api.registerWidget({ id: 'pinned-memo', label: 'ピン留めメモ', icon: 'pin', defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], render: renderPinnedMemo });
+        document.addEventListener('visibilitychange', pmOnVisible);
+    }
     api.registerWidget({ id: 'unshelved', label: '本棚に入っていない本', icon: 'inbox', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderUnshelved });
     api.registerWidget({
         id: 'year-goal', label: '年間読書目標', icon: 'target', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderYearGoal,
@@ -231,6 +407,7 @@ export function activate(api) {
     function redraw() {
         clearTimeout(timer);
         timer = setTimeout(() => {
+            pmPrune();
             for (const [host, h] of hosts) {
                 if (!host.isConnected) { hosts.delete(host); continue; }
                 RENDER[h.id](host, null, h.config);
@@ -257,6 +434,8 @@ export function activate(api) {
         .wp-fill { height: 100%; background: var(--accent); }
         .wp-set-goal-btn { align-self: flex-start; }
         .wp-empty { margin: 0; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
+        .widget-pinned-memo { width: 100%; height: 100%; min-height: 80px; border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem; font-family: inherit; font-size: 0.85rem; resize: vertical; }
+        .widget-pinned-memo:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
     `);
 
     return {
@@ -264,6 +443,8 @@ export function activate(api) {
             clearTimeout(timer);
             offs.forEach(off => { try { if (typeof off === 'function') off(); } catch (_) { /* 外し済み */ } });
             hosts.clear();
+            document.removeEventListener('visibilitychange', pmOnVisible);
+            pmAreas.clear();
             clearMode();
         }
     };

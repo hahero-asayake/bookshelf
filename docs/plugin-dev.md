@@ -594,7 +594,7 @@ api.registerCommand({
 | [`highlights-builtin`](../plugins-sample/highlights-builtin/index.js) | `registerDetailSection` で、データの無い本では節を出さない書き方 |
 | [`series-grouping`](../plugins-sample/series-grouping/index.js) | `registerBookFilter` と `registerActiveFilter`（絞り込み） |
 | [`memo-templates`](../plugins-sample/memo-templates/index.js) | `registerBookMemoTemplate` と `registerSettings`（テンプレートと管理の画面） |
-| [`widget-pack`](../plugins-sample/widget-pack/index.js) | `registerWidget`（ホームのウィジェット・大きさごとに出す件数を変える）と、`registerBookFilter`・`registerActiveFilter` で「すべて見る」を開く書き方。年間読書目標・まだ読んでいない本は `getReadState` で読了を決め（式を書かない）、目標の冊数は `registerWidget` の `settings`（置いたウィジェットごと・「…」の「設定」で変える） |
+| [`widget-pack`](../plugins-sample/widget-pack/index.js) | `registerWidget`（ホームのウィジェット・大きさごとに出す件数を変える）と、`registerBookFilter`・`registerActiveFilter` で「すべて見る」を開く書き方。年間読書目標・まだ読んでいない本は `getReadState` で読了を決め（式を書かない）、目標の冊数は `registerWidget` の `settings`（置いたウィジェットごと・「…」の「設定」で変える）。ピン留めメモは `schedulePendingSave` と `readPluginFile`・`writePluginFile` で、本文を端末と保存先の両方に置き、別の端末の本文と突き合わせる書き方（`reconcilePinnedMemo`） |
 
 標準プラグインの更新は、アプリが配布中の物と保存先の物の中身を比べて「更新あり」を出します（自分で作ったプラグインには、この知らせはありません）。
 

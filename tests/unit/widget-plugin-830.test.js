@@ -47,14 +47,14 @@ describe('registerWidget の大きさ (allowedSpans → allowedSizes)', () => {
         api.forPlugin('p1').registerWidget({ id: 'w', render: noop, defaultSpan: 4, allowedSpans: [4] });
         expect(dash._registry.w.defaultSpan).toBe(4);
     });
-    it('大きさの選択が出る (2つ以上) ・本体の10個の選択肢は前と同じ', () => {
+    it('大きさの選択が出る (2つ以上) ・本体の9個の選択肢は前と同じ (ピン留めメモは widget-pack へ移した・イシュー#932)', () => {
         const { dash, api } = makeApp();
         api.forPlugin('p1').registerWidget({ id: 'w', render: noop, allowedSpans: [4, 8] });
         expect(dash._sizeSelectHtml({ id: 'w', span: 4 }, dash._registry.w)).toContain('<option value="9">大</option>');
         const sizes = Object.fromEntries(Object.entries(dash._registry).filter(([, e]) => !e.plugin).map(([k, e]) => [k, e.allowedSizes.join(',')]));
         expect(sizes).toEqual({
             heading: 'xl', 'counter-total': 'sm,md', 'counter-shelves': 'sm,md', 'counter-this-month': 'sm,md', 'counter-unrated': 'sm,md',
-            'recent-books': 'md,lg,xl', 'today-pick': 'sm,md', 'bookshelf-highlights': 'md,lg,xl', 'reading-stats': 'md,lg,xl', 'pinned-memo': 'md,lg,xl',
+            'recent-books': 'md,lg,xl', 'today-pick': 'sm,md', 'bookshelf-highlights': 'md,lg,xl', 'reading-stats': 'md,lg,xl',
         });
     });
 });
