@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026121599-931">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026121599-934">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1409,17 +1409,17 @@
                                 <div class="import-step-head"><span class="import-step-num">3</span><span class="import-step-title">開いたページで、登録した「ハイライト取込」を押す</span></div>
                                 <div class="import-step-body">
                                     <p class="pp-hint">ハイライトが自動でこの画面に届きます。取り込む前に冊数と件数を確かめられます。</p>
+                                    <div class="import-hl-confirm" id="hl-import-confirm" hidden>
+                                        <div id="hl-import-confirm-text"></div>
+                                        <div class="import-option-actions">
+                                            <button type="button" id="hl-import-apply" class="btn btn-primary" data-import-action="hl-apply">取り込む</button>
+                                            <button type="button" id="hl-import-cancel" class="btn btn-secondary" data-import-action="hl-cancel">キャンセル</button>
+                                        </div>
+                                    </div>
+                                    <div class="import-hl-result" id="hl-import-result" hidden></div>
                                 </div>
                             </li>
                         </ol>
-                        <div class="import-hl-confirm" id="hl-import-confirm" hidden>
-                            <div id="hl-import-confirm-text"></div>
-                            <div class="import-option-actions">
-                                <button type="button" id="hl-import-apply" class="btn btn-primary" data-import-action="hl-apply">取り込む</button>
-                                <button type="button" id="hl-import-cancel" class="btn btn-secondary" data-import-action="hl-cancel">キャンセル</button>
-                            </div>
-                        </div>
-                        <div class="import-hl-result" id="hl-import-result" hidden></div>
                     </section>
 
                     <hr class="settings-divider">

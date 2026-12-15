@@ -6978,7 +6978,8 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
     justify-content: center;
 }
 .import-step-title { min-width: 0; }
-.import-step-details > summary .pp-advanced-note { margin-left: 0.1rem; }
+.import-step-details > summary .pp-advanced-note,
+.import-step-head .pp-advanced-note { margin-left: 0.1rem; }
 .import-step-details > summary .pp-advanced-caret { margin-left: auto; transition: transform 0.15s ease; }
 .import-step-details[open] > summary .pp-advanced-caret { transform: rotate(180deg); }
 .import-step-body {
