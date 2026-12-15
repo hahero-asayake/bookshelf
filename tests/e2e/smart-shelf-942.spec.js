@@ -172,6 +172,24 @@ for (const mobile of [false, true]) {
             await expect(page.locator('#book-detail-pane [data-bookshelf-id="~favorites"]')).toHaveCount(0);
         });
 
+        test('本棚の管理の一覧と、新しい本棚の親の選びに自動の本棚は出ない', async ({ page }) => {
+            await boot(page);
+            await page.keyboard.press('Control+k');
+            await page.locator('#cmdk-input').fill('本棚を管理');
+            await page.locator('#cmdk-results .cmdk-item', { hasText: '本棚を管理' }).first().click();
+            const list = page.locator('#bookshelves-list');
+            await expect(list).toBeVisible();
+            await expect(list).toContainText('すべて');
+            await expect(list).not.toContainText('お気に入り');
+            await expect(list.locator('[data-bookshelf-id="~favorites"]')).toHaveCount(0);
+            await page.locator('#add-bookshelf').click();
+            const parent = page.locator('#bookshelf-parent');
+            await expect(parent).toBeAttached();
+            const opts = await parent.locator('option').evaluateAll((os) => os.map((o) => `${o.value}|${o.textContent}`).join(' '));
+            expect(opts).not.toContain('~favorites');
+            expect(opts).not.toContain('お気に入り');
+        });
+
         test('0冊の時は入れ方の文を出し、「追加できます」は出さない', async ({ page }) => {
             await bootWithPluginStore(page, { plugins: { 'fav-test': PLUGIN } });
             await waitForAppLoaded(page, { books: 5 });
