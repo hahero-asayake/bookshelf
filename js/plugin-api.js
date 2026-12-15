@@ -39,6 +39,10 @@
 //       forNew (省略時 true) の物だけを新しい長文メモに使う。pluginId → id の辞書順で、空でない本文を返した最初の1つ。
 //       forNew に関わらず、全部の登録がアプリ内エディタの「テンプレート」の一覧に出て、選んで入れられる (#819)。
 //       版の印 api.bookMemoTemplateApi (2 = forNew と一覧がある。無ければ #818 のコア) で新旧を見分ける。
+//   registerSmartShelf({ id, label, icon?, match(book, note), sort?(a, b), emptyText? }) / removeSmartShelf(id)
+//       自動の本棚 (条件で中身が決まる本棚) を足す (加算スロット・match/sort は属性プロバイダの形・イシュー#942)。
+//       返り { id, key:'~'+id } か null。本体のデータ (bookshelves.json) には書かない。手で足す・外す・並べ替える口は無い。
+//       match は除外していない蔵書の1冊ずつに凍った写しで当たり、true の時だけ入れる (例外・真以外は入れない)。
 //
 // ハイライト (イシュー#934・コアのデータ private/highlights.json の読み取り):
 //   getHighlights(asin)   Promise<{ title, author, items:[{text, note?, location?, page?, color?}], declared, limited, limitedNote, importedAt } | null>
@@ -100,6 +104,27 @@ class BookshelfPluginAPI {
         this._pluginSettings = new Map(); // pluginId → render(host, api) プラグインごとの設定画面
         // pluginId → 登録トラッキング (unregister で一括解除)
         this._pluginRegistrations = new Map();
+        // 自動の本棚の登録簿 (加算スロット・イシュー#942)。本体のデータ (userData.bookshelves) には書かない。
+        // 中身は除外していない蔵書 (app.books) から出す。蔵書か notes が変わったら控えを捨てる。
+        const SS = (typeof window !== 'undefined' && window.SmartShelves) || null;
+        this.smartShelves = SS ? new SS(() => {
+            const a = this._app || {};
+            let ex = null;
+            return {
+                books: a.books || [],
+                notes: (a.userData && a.userData.notes) || {},
+                isExcluded: (asin) => {
+                    if (!ex) ex = new Set((a.userData && a.userData._storage && a.userData._storage.exclusions) || []);
+                    return ex.has(asin);
+                },
+            };
+        }) : null;
+        if (this.smartShelves) {
+            this.smartShelves.onChange(() => { try { this._app?._onSmartShelvesChanged?.(); } catch (e) { console.warn('[pluginAPI] smartShelves redraw', e); } });
+            for (const ev of ['note:updated', 'books:changed', 'book:added', 'book:removed', 'sync:completed']) {
+                this._bus.on(ev, () => this.smartShelves.invalidate());
+            }
+        }
     }
 
     /**
@@ -208,6 +233,12 @@ class BookshelfPluginAPI {
                 return entry;
             },
             removeBookMemoTemplate: (id) => { self.removeBookMemoTemplate(id); reg.bookMemoTemplateIds.delete(id); },
+            // 自動の本棚 (加算スロット・イシュー#942)。返りは { id, key } か null (id・label・match が無い／重なった id)
+            registerSmartShelf: (opts) => {
+                const entry = self.smartShelves ? self.smartShelves.register(opts, pluginId) : null;
+                return entry ? { id: entry.id, key: entry.key } : null;
+            },
+            removeSmartShelf: (id) => { if (self.smartShelves) self.smartShelves.unregister(id, pluginId); },
             registerArticleLayout: (opts) => self._registerArticleTheme('layout', opts, pluginId),
             registerArticleColor: (opts) => self._registerArticleTheme('color', opts, pluginId),
             injectCSS: (id, css) => {
@@ -321,6 +352,7 @@ class BookshelfPluginAPI {
             for (const id of reg.bookMemoTemplateIds) this.removeBookMemoTemplate(id);
             reg.bookMemoTemplateIds.clear();
         }
+        if (this.smartShelves) this.smartShelves.unregisterPlugin(pluginId);
         for (const kind of ['layout', 'color']) {
             this._articleThemes[kind] = this._articleThemes[kind].filter(e => e.pluginId !== pluginId);
         }
