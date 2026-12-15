@@ -64,6 +64,16 @@ const peek = (page) => page.locator('#shortcut-peek');
 const ids = (page, group, root = '#shortcut-peek') => page.locator(`${root} [data-shortcut-group="${group}"] [data-shortcut-id]`)
     .evaluateAll((els) => els.map((e) => e.dataset.shortcutId));
 
+// 設定を開き、フォーカスが設定の面の中へ入るまで待つ。面の印 (show) は開く処理の中ですぐ付くが、面の中へ
+// フォーカスを入れるのは次の tick (js/overlay-manager.js の _focusInto)。show だけを待ってキーを押す・フォーカスの
+// 在りかを控えると、その後でフォーカスが動く (#938)
+async function openSettingsFocused(page) {
+    await openSettingsByClick(page);
+    await expect(page.locator('#settings-modal')).toHaveClass(/show/);
+    await expectFocusIn(page, '#settings-modal', '設定の面の中');
+    await page.evaluate(() => { if (document.activeElement && document.activeElement.matches('input,textarea,select')) document.activeElement.blur(); });
+}
+
 // 押す→この画面の行・どの画面でもの行を見る→押し続け (repeat) でも出たまま→離すと消える・フォーカスは動かない
 async function expectHelp(page, key, screenIds, label) {
     const before = await focusDesc(page);
@@ -134,9 +144,7 @@ test('8つの画面で押している間だけ一覧が出て、その画面の�
     await expect(page.locator('#command-palette')).toBeHidden();
 
     // 設定
-    await openSettingsByClick(page);
-    await expect(page.locator('#settings-modal')).toHaveClass(/show/);
-    await page.evaluate(() => { if (document.activeElement && document.activeElement.matches('input,textarea,select')) document.activeElement.blur(); });
+    await openSettingsFocused(page);
     await expectHelp(page, '?', ['settings.username'], '設定');
 });
 
@@ -236,9 +244,7 @@ test('短い押しは出しっぱなし: もう一度押すか Esc で消え、E
     await expect(peek(page)).toBeHidden();
 
     // 設定の上で短い押し→Esc は一覧だけを消す
-    await openSettingsByClick(page);
-    await expect(page.locator('#settings-modal')).toHaveClass(/show/);
-    await page.evaluate(() => { if (document.activeElement && document.activeElement.matches('input,textarea,select')) document.activeElement.blur(); });
+    await openSettingsFocused(page);
     await page.keyboard.press('?');
     await expect(peek(page)).toBeVisible();
     await page.keyboard.press('Escape');
@@ -307,9 +313,7 @@ test('PC では ⌘K のコマンド「キーボードショートカット」�
 // 面の上で押した時も一覧は inert の外 (読み上げに乗る)
 test('面 (設定) の上で押している間の一覧は inert にならない', async ({ page, browserName }) => {
     await boot(page, browserName);
-    await openSettingsByClick(page);
-    await expect(page.locator('#settings-modal')).toHaveClass(/show/);
-    await page.evaluate(() => { if (document.activeElement && document.activeElement.matches('input,textarea,select')) document.activeElement.blur(); });
+    await openSettingsFocused(page);
     await page.keyboard.down('?');
     await expect(peek(page)).toBeVisible();
     expect(await page.evaluate(() => !!document.getElementById('shortcut-peek').closest('[inert]')), '一覧が inert の中にある').toBe(false);
