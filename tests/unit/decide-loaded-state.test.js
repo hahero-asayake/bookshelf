@@ -127,3 +127,40 @@ describe('_decideLoadedState: 版の控えが無い時 (初めての読込・イ
         expect(decideNoBase({ books: [BOOK], remoteNotes: { B0X: { memo: 'm' } }, pending: true })).toBe('ask');
     });
 });
+
+// イシュー#940: 読みが始まった後に保存が届いた・読みの途中で保存先が替わった時の決め方。
+// 読みを始める時に控え (ticket = _beginLoadRead() の戻り: { okSeq: 保存の成功の通し番号, target: 保存先 }) を取り、
+// 当てる時 (_decideLoadedState(state, ticket)) に今と比べる。
+// - 保存の成功の通し番号 (_syncOkSeq) が進んでいた = 読んだ中身は自分の保存より古い。未反映の印は保存の成功で消えているが、
+//   保存先を採ると届けたばかりの編集が消えるので 'local' (F2)。
+// - 保存先 (_syncBaseTarget()) が替わっていた = 前の保存先の読み。当てない 'stale' (F3)。
+describe('_decideLoadedState: 読みの途中に保存が届いた・保存先が替わった (イシュー#940)', () => {
+    function decideTicket({ okSeqNow, ticket, targetNow = 'hub|t' }) {
+        localStorage.clear(); // 未反映の印は無い (保存の成功で消えた)
+        const app = new App();
+        app.userData = { notes: { B0MEMO5941: { memo: '読みの途中に届けたメモ' } }, bookshelves: [], settings: {} };
+        app.books = [{ asin: 'B0MEMO5941', title: '本' }];
+        app._syncOkSeq = okSeqNow;
+        app._syncBaseTarget = () => targetNow;
+        app._readSyncBase = () => ({ target: targetNow, exportDate: OLD.exportDate, stamp: OLD.stamp });
+        // 保存先は控えより新しい版 (他の端末が書いたのと同じ見え方)
+        return app._decideLoadedState({
+            library: { exportDate: OTHER.exportDate, books: [{ asin: 'B0MEMO5941', title: '本' }] },
+            syncStamp: OTHER.stamp
+        }, ticket);
+    }
+
+    it('読みの途中に保存が届いた (通し番号が進んだ) 時は、未反映の印が無くても保存先を採らない (local)', () => {
+        expect(decideTicket({ okSeqNow: 3, ticket: { okSeq: 2, target: 'hub|t' } })).toBe('local');
+    });
+
+    it('読みの途中に保存が届いていない時は、今までどおり保存先を採る (remote) = 他の端末の変更を採る道は変えない', () => {
+        expect(decideTicket({ okSeqNow: 2, ticket: { okSeq: 2, target: 'hub|t' } })).toBe('remote');
+        // 控えを渡さない呼び手 (読込時の3択の「読み込む」等) も今までどおり
+        expect(decideTicket({ okSeqNow: 2, ticket: undefined })).toBe('remote');
+    });
+
+    it('読みの途中で保存先が替わった時は、前の保存先の読みを当てない (stale)', () => {
+        expect(decideTicket({ okSeqNow: 2, ticket: { okSeq: 2, target: 'local:gate-local' }, targetNow: 'local:gate-local-b' })).toBe('stale');
+    });
+});
