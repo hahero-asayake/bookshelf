@@ -14,6 +14,8 @@ import { test, expect, blockExternalForTest } from './helpers/test-base.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { bootAppForTest } from './helpers/gate-setup.js';
+import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, putGitHubFilesForTest, readGitHubFileForTest } from './helpers/gate-github.js';
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 const OLD = {
@@ -81,6 +83,46 @@ test('M1 (ハブ) 保存先の widget-pack が古い版の間は出ないが行�
     expect(await cards(page)).toEqual([['counter-total', 'span-3'], ['pinned-memo', 'span-6'], ['today-pick', 'span-3']]);
     await expect.poll(() => remoteText(mock), { timeout: 20_000 }).toBe('前からの本文');
     expect(storedRows(mock).map((w) => w.id)).toEqual(['counter-total', 'pinned-memo', 'today-pick']);
+    expect(errors).toEqual([]);
+});
+
+test('M1 (GitHub) 保存先の widget-pack が古い版の間は出ないが行と本文は残り、「更新する」で同じ位置・大きさ・本文で出て保存先にも入る', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const gh = createMockGitHubForTest();
+    seedGitHubDataForTest(gh);
+    putGitHubFilesForTest(gh, {
+        ...Object.fromEntries(Object.entries(OLD_PACK).map(([k, v]) => [`plugins/widget-pack/${k}`, v])),
+        ...layoutFiles(),
+    });
+    await seedLocalOnce(page, { text: '前からの本文 (GitHub)' });
+    await seedGitHubLoginForTest(page, gh);
+    await mockGitHubForTest(page, gh);
+    await bootAppForTest(page);
+    await waitForHubStartupForTest(page);
+    await startupDone(page);
+    await expect.poll(() => loadedPluginIds(page)).toContain('widget-pack');
+    const rows = () => (JSON.parse(readGitHubFileForTest(gh, 'private/main.json') || '{}').home || {}).widgets || [];
+    const remote = () => { const t = readGitHubFileForTest(gh, REMOTE); return t ? JSON.parse(t).text : null; };
+
+    await expect(memoBox(page)).toHaveCount(0);
+    expect(rows().map((w) => w.id)).toEqual(['counter-total', 'pinned-memo', 'today-pick']);
+    expect(await readLocal(page, MEMO_KEY)).toBe('前からの本文 (GitHub)');
+    expect(remote()).toBe(null);
+
+    await openSettingsByClick(page, 'plugins-section');
+    const pc = pluginCard(page, 'widget-pack');
+    await expect(pc.locator('.plugin-update-badge')).toHaveText('更新あり');
+    await pc.locator('.plugin-card-update').click();
+    await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();
+    await expect.poll(() => readGitHubFileForTest(gh, 'plugins/widget-pack/index.js'), { timeout: 20_000 }).toBe(samplePlugin('widget-pack')['index.js']);
+    await page.keyboard.press('Escape');
+
+    await expect(memoBox(page)).toBeVisible({ timeout: 20_000 });
+    await expect(memoBox(page)).toHaveValue('前からの本文 (GitHub)');
+    expect(await cards(page)).toEqual([['counter-total', 'span-3'], ['pinned-memo', 'span-6'], ['today-pick', 'span-3']]);
+    await expect.poll(remote, { timeout: 20_000 }).toBe('前からの本文 (GitHub)');
+    expect(rows().map((w) => w.id)).toEqual(['counter-total', 'pinned-memo', 'today-pick']);
     expect(errors).toEqual([]);
 });
 

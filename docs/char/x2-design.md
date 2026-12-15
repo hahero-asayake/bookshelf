@@ -12,7 +12,7 @@
 - 読み込みの時の変換：廃止した id（heatmap など）は reading-stats に寄せ、知らない id は捨てる（:152-165）。`uid = id#index` は保存しない派生値（:167）。
 - 保存の時（`saveLayout` :173-185）：`id, span` と、ある時だけ `spanMobile`・`config` を書く。
 - **X2 で変えるのは並びの順と、新しい要素の追加だけ**。新しいキーは足さない。穴の位置は保存しない（毎回の描画で並びから計算し直す）。
-- 見本：`tests/fixtures/x2-saved-layout.json`（古い span 4/8、spanMobile、config、廃止 id の heatmap を含む）。読み込んだ時の期待値＝id の順は `counter-total, counter-shelves, counter-unrated, heading, recent-books, today-pick, pinned-memo, reading-stats(heatmap から), reading-stats`。today-pick は `span-4`、pinned-memo は `span-8 m-half`。
+- 見本：`tests/fixtures/x2-saved-layout.json`（古い span 4/8、spanMobile、config、廃止 id の heatmap を含む）。読み込んだ時の期待値＝id の順は `counter-total, counter-shelves, counter-unrated, heading, recent-books, today-pick, reading-stats(heatmap から), reading-stats`。today-pick は `span-4`。pinned-memo は #932 で標準機能 widget-pack へ移った＝保存先の無いこの起動ではカードは出ないが、行は保存し直しても同じ位置・同じ形（`span-8 m-half`・config）で残る。
 
 ## 2. 格子と穴（実測）
 
