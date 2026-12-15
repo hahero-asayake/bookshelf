@@ -1749,7 +1749,8 @@ class VirtualBookshelf {
         // 文脈に応じて表示するボタンを切り替え
         const curShelf = (this.userData.bookshelves || []).find(b => b.id === this.currentBookshelf);
         const isUserShelf = !!curShelf && !curShelf.isSpecial;     // ALL/ホーム以外
-        const isCustom = this.sortOrder === 'custom';
+        // イシュー#942: 自動の本棚は手で並べ替えない＝「先頭に移動」も出さない
+        const isCustom = this.sortOrder === 'custom' && !this._smartShelfOf(this.currentBookshelf);
         const moveFrontBtn = document.getElementById('bulk-move-front');
         const removeShelfBtn = document.getElementById('bulk-remove-shelf');
         // 先頭に移動: カスタム順のときだけ
@@ -2320,7 +2321,8 @@ class VirtualBookshelf {
         // Apply view and cover size classes
         const coverSize = this.userData.settings?.coverSize || 'medium';
         // is-custom-order: カスタム順のときだけ本をドラッグ並べ替えできる (grab カーソルで示す)
-        const customCls = (this.sortOrder === 'custom') ? ' is-custom-order' : '';
+        // イシュー#942: 自動の本棚はカスタム順でもドラッグのつまみを出さない (並びは登録簿の sort)
+        const customCls = (this.sortOrder === 'custom' && !this._smartShelfOf(this.currentBookshelf)) ? ' is-custom-order' : '';
         const baseCls = `bookshelf view-${this.currentView} size-${coverSize}`;
         const cls = baseCls + customCls;
         // イシュー#359 段階④ (R1): 一覧の全件作り直しをやめ、asin ごとの要素を差分 (追加・削除・並び替え・内容変更) で更新する。
@@ -2818,6 +2820,7 @@ class VirtualBookshelf {
 
     _onBookPointerDown(e, bookElement) {
         if (this.sortOrder !== 'custom') return;
+        if (this._smartShelfOf(this.currentBookshelf)) return; // イシュー#942: 自動の本棚はドラッグで並べ替えない
         this._flushListTail(); // 段階描画の途中なら残りを置き切ってからドラッグを始める (#401)
         e.preventDefault();
         e.stopPropagation();

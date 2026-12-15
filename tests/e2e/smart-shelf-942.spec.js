@@ -65,6 +65,10 @@ for (const mobile of [false, true]) {
             await expect.poll(() => listedAsins(page)).toEqual(['B0PS000004', 'B0PS000001']);
             // 記事を書く入口 (鉛筆) は出さない
             await expect(page.locator('#shelf-write-article')).toBeHidden();
+            // カスタム順に切り替えても、ドラッグのつまみ (is-custom-order) は出さず、並びは自動の並び
+            await page.evaluate(() => { window.bookshelf.sortOrder = 'custom'; window.bookshelf.updateDisplay(); });
+            await expect(page.locator('#bookshelf')).not.toHaveClass(/is-custom-order/);
+            await expect.poll(() => listedAsins(page)).toEqual(['B0PS000004', 'B0PS000001']);
 
             // ★を4にする→外れる (本の一覧の星を押す)
             await page.locator('#bookshelf .star-rating[data-asin="B0PS000001"] .star[data-rating="4"]').first().click();
