@@ -237,6 +237,10 @@
                 if (!t || !_visible(t)) { if (left > 0) setTimeout(() => tryFocus(left - 1), 50); return; }
                 if (t.tabIndex < 0 && !t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
                 const fr = t.ownerDocument !== document ? t.ownerDocument.defaultView?.frameElement : null;
+                // 行き先が一番上の面の外 (後から開いた面＝プレビュー等の下) なら移さない。描き直しが面を開いた後に来ても、
+                // 上の面からフォーカスを奪わない (奪うと Esc が上の面へ届かない・#935 step4)。閉じかけの面なら少し待つ
+                const top = this.top();
+                if (top && top.el && !top.el.contains(fr || t)) { if (left > 0) setTimeout(() => tryFocus(left - 1), 50); return; }
                 if (fr && document.activeElement !== fr) { try { fr.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
                 try { t.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
             };
