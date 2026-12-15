@@ -797,6 +797,8 @@ class VirtualBookshelf {
         if (installPluginBtn) {
             installPluginBtn.addEventListener('click', () => this.installPluginFromInput());
         }
+        // イシュー#943: 専用ページの頭の1行「プラグインを入れる」
+        document.getElementById('plugin-install-jump')?.addEventListener('click', () => this._jumpToPluginInstall());
 
         // Kindle 取込 (PC 専用・C-248)。主経路は取込ブックマーク (ADR-054)。
         // モバイル導線 (ショートカット/リレー) の UI は撤去、リレー機構のコアは温存 (UI から到達しないだけ)
@@ -5397,6 +5399,12 @@ class VirtualBookshelf {
 
     // 設定 master-detail のカテゴリ定義 (順序 = 一覧/レールの並び)。ADR-047 P2。
     // イシュー#442: 公開は「公開の設定」モーダル(一覧から開く1か所)へ移設済み。この一覧には置かない(二重入口防止)
+    // イシュー#943: プラグインの専用ページの出どころの呼び名 (見出し・0個の文)。語は step4 でここだけ差し替える
+    static PLUGIN_ORIGIN_LABELS = {
+        official: '標準機能',
+        own: 'インストール済みプラグイン',
+        ownEmpty: 'インストールしたプラグインはまだありません。',
+    };
     static SETTINGS_CATEGORIES = [
         { id: 'account-section',  icon: 'user-circle',      label: 'アカウント',        desc: 'ログイン・プラン・使用量' },
         { id: 'sync-section',     icon: 'folder-cog',       label: '同期',              desc: '保存先: この端末 / GitHub / ハブ' },

@@ -1542,10 +1542,12 @@ class _SettingsMethods {
             btn.type = 'button';
             btn.className = 'settings-cat';
             btn.dataset.cat = cat.id;
+            // イシュー#943: 専用ページへ移る行 (プラグイン) は印を ↗ にする (節を開くのでなく別のページへ行く)
+            const chev = (cat.id === 'plugins-section' && this._pluginsPageOn()) ? 'arrow-up-right' : 'chevron-right';
             btn.innerHTML =
                 `<span class="settings-cat-ic"><span class="h-icon" data-icon="${cat.icon}" data-icon-size="17"></span></span>` +
                 `<span class="settings-cat-tx"><span class="settings-cat-tt"></span><span class="settings-cat-ds"></span></span>` +
-                `<span class="settings-cat-chev"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span>`;
+                `<span class="settings-cat-chev"><span class="h-icon" data-icon="${chev}" data-icon-size="16"></span></span>`;
             btn.querySelector('.settings-cat-tt').textContent = cat.label;
             btn.querySelector('.settings-cat-ds').textContent = cat.desc;
             btn.addEventListener('click', () => this._activateSettingsCategory(cat.id, { push: true }));
@@ -1593,6 +1595,32 @@ class _SettingsMethods {
         while (body.firstChild) host.appendChild(body.firstChild);
         host.dataset.mounted = '1';
         return true;
+    }
+
+    // イシュー#943: 専用ページへ付け替え済みか (中身の描き方を分ける印)
+    _pluginsPageMounted() {
+        const host = document.getElementById('plugins-page-body');
+        return !!(host && host.dataset.mounted === '1');
+    }
+
+    // イシュー#943: 説明の末尾などの「(registerDetailSection)」型の括弧 (英字の名前だけ) を説明から外して返す
+    _splitPluginDescApis(text) {
+        const apis = [];
+        const re = /\s*[(（]\s*([A-Za-z_$][\w.$]*(?:\s*[,、/]\s*[A-Za-z_$][\w.$]*)*)\s*[)）]/g;
+        const out = String(text).replace(re, (_, names) => {
+            names.split(/\s*[,、/]\s*/).forEach(n => { if (n && !apis.includes(n)) apis.push(n); });
+            return '';
+        });
+        return { text: out, apis };
+    }
+
+    // イシュー#943: 専用ページの頭の1行「プラグインを入れる」。畳んだ入れる道を開いてそこへ送る
+    _jumpToPluginInstall() {
+        const adv = document.getElementById('plugin-add-advanced');
+        if (!adv) return;
+        adv.open = true;
+        adv.scrollIntoView({ block: 'start' });
+        document.getElementById('plugin-repo-url')?.focus({ preventScroll: true });
     }
 
     // イシュー#943: プラグインの専用ページを開く入口 (設定の行・#/plugins の着地・進むで開き直す)。
@@ -2125,6 +2153,15 @@ class _SettingsMethods {
             ? this.pluginLoader.getStandardUpdateCount() : 0;
         ds.textContent = n > 0 ? `更新が${n}件あります` : (cat ? cat.desc : ds.textContent);
         ds.classList.toggle('has-plugin-update', n > 0);
+        // イシュー#943: PC は行の説明を出さない (css .settings-cat-ds) ので、行の右に札も出す。0件なら出さない
+        const row = ds.closest('.settings-cat');
+        let badge = row && row.querySelector('.settings-cat-badge');
+        if (row && n > 0 && !badge) {
+            badge = document.createElement('span');
+            badge.className = 'settings-cat-badge';
+            row.insertBefore(badge, row.querySelector('.settings-cat-chev'));
+        }
+        if (badge) { badge.textContent = n > 0 ? `更新${n}件` : ''; badge.hidden = !(n > 0); }
     }
 
     // 「更新する」を押した時。書き換えたか分からない・書き換えた物は確かめを出す。見送りでは何も書かない
@@ -2181,7 +2218,10 @@ class _SettingsMethods {
         // 標準機能の更新の判定 (イシュー#815)。読めない物は結果に無い＝印を出さない
         const updMap = new Map((await this._ensureStandardUpdates()).map(r => [r.id, r]));
 
-        host.innerHTML = installedPlugins.map(({ id, manifest }) => {
+        // イシュー#943: 専用ページ (付け替え済み) の時だけ、公式の物と自分で入れた物の2つの群に分けて描く
+        const inPage = this._pluginsPageMounted();
+        const officialIds = new Set(BookshelfPluginLoader.STANDARD_PLUGIN_IDS);
+        const cardHtml = ({ id, manifest }) => {
             const m = manifest || {};
             const enabled = !disabledSet.has(id);
             const loaded = loadedSet.has(id);
@@ -2222,8 +2262,15 @@ class _SettingsMethods {
             const publishableBadge = m.publishable
                 ? `<span class="plugin-publishable-badge" title="公開エクスポート対象">${window.renderIcon('globe', { size: 12 })}</span>`
                 : '';
-            const standardBadge = isStandard
+            // イシュー#943: 専用ページでは群の見出しが出どころを言うので、カードの錠の札は出さない (同じ事を2回言わない)
+            const standardBadge = isStandard && !inPage
                 ? `<span class="plugin-standard-badge" title="標準機能: トグルで無効化できます">${window.renderIcon('lock', { size: 12 })}</span>`
+                : '';
+            // イシュー#943: 専用ページでは説明の中の API の名前と「公開に載るか」を「詳しく」へ畳む
+            const desc = inPage ? this._splitPluginDescApis(m.description || '') : { text: m.description || '', apis: [] };
+            const moreLines = inPage
+                ? `<div class="pcard-more-line">公開に載る: ${m.publishable ? 'はい' : 'いいえ'}</div>` +
+                  (desc.apis.length ? `<div class="pcard-more-line">使う API: <code>${desc.apis.map(a => BookshelfEscape.escapeHtml(a)).join('</code> <code>')}</code></div>` : '')
                 : '';
             // 縦型カード: 1行目=アイコン+名前+メタ+トグル / 分類バッジ / 説明(2行省略) / 設定・削除
             // イシュー#453・②決裁2026-11-02: ui-standards §7 原則7(1行1内容)。名前行にバッジが
@@ -2239,12 +2286,51 @@ class _SettingsMethods {
                         </div>
                         <div class="pcard-toggle">${toggle}</div>
                     </div>
-                    ${catBadges}
-                    ${m.description ? `<div class="plugin-card-desc">${m.description}</div>` : ''}
-                    <div class="plugin-card-actions">${updateBtn}${settingsBtn}${uninstallBtn}</div>
+                    ${inPage ? '' : catBadges}
+                    ${desc.text ? `<div class="plugin-card-desc">${desc.text}</div>` : ''}
+                    <div class="plugin-card-actions">${inPage ? `<details class="pcard-more"><summary>詳しく</summary>${catBadges}${moreLines}</details>` : ''}${updateBtn}${settingsBtn}${uninstallBtn}</div>
                 </div>
             `;
-        }).join('');
+        };
+
+        if (!inPage) {
+            host.innerHTML = installedPlugins.map(cardHtml).join('');
+        } else {
+            // 分類マークの意味・絞り込みは「自分で入れた物」の群へ置く (innerHTML で消さないよう先に外す)
+            const keep = [document.querySelector('.plugin-cat-help'), document.querySelector('.plugin-search-row')].filter(Boolean);
+            keep.forEach(n => n.remove());
+            const official = installedPlugins.filter(p => officialIds.has(p.id));
+            const own = installedPlugins.filter(p => !officialIds.has(p.id));
+            const L = VirtualBookshelf.PLUGIN_ORIGIN_LABELS;
+            const nUpd = official.filter(p => (updMap.get(p.id) || {}).hasUpdate).length;
+            const updLink = nUpd > 0
+                ? `<button type="button" class="plugin-group-update" data-jump-update="1">更新が${nUpd}件あります</button>`
+                : '';
+            host.innerHTML = `
+                <section class="plugin-group" data-plugin-group="official">
+                    <div class="plugin-group-head"><h4 class="settings-subsection-title">${L.official}</h4>${updLink}</div>
+                    <div class="plugin-group-grid">${official.map(cardHtml).join('')}</div>
+                </section>
+                <section class="plugin-group" data-plugin-group="own">
+                    <div class="plugin-group-head"><h4 class="settings-subsection-title">${L.own}</h4></div>
+                    ${own.length
+                        ? `<div class="plugin-group-tools"></div><div class="plugin-group-grid">${own.map(cardHtml).join('')}</div>`
+                        : `<p class="plugin-group-empty">${L.ownEmpty}</p>`}
+                </section>`;
+            // 自分で入れた物が0個の時は、見出しと文1行だけ (分類マーク・絞り込みは隠して一覧の前に戻す)
+            const tools = host.querySelector('.plugin-group-tools');
+            keep.forEach(n => {
+                if (tools) tools.appendChild(n); else host.parentNode.insertBefore(n, host);
+                n.hidden = !tools;
+            });
+            host.querySelector('[data-jump-update]')?.addEventListener('click', () => {
+                const target = Array.from(host.querySelectorAll('.plugin-card-update'))[0];
+                const card = target && target.closest('.plugin-card-v2');
+                if (!card) return;
+                card.scrollIntoView({ block: 'center' });
+                target.focus({ preventScroll: true });
+            });
+        }
 
         this._bindPluginListEvents();
         this._applyPluginSearchFilter();
@@ -2588,7 +2674,9 @@ class _SettingsMethods {
         const q = (input.value || '').toLowerCase().trim();
         const host = document.getElementById('plugin-list-section');
         if (!host) return;
-        host.querySelectorAll('.plugin-card-v2').forEach(card => {
+        // イシュー#943: 専用ページでは絞り込みは「自分で入れた物」の群の中だけ (欄もその群に在る)
+        const sel = this._pluginsPageMounted() ? '[data-plugin-group="own"] .plugin-card-v2' : '.plugin-card-v2';
+        host.querySelectorAll(sel).forEach(card => {
             if (!q) { card.style.display = ''; return; }
             // 検索範囲はカード textContent ではなく data-search-text (= タイトル+説明、各々文字数制限) のみ
             const text = card.dataset.searchText || '';

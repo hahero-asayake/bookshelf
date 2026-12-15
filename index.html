@@ -636,8 +636,10 @@
 
                     <!-- マーケット (公式カタログ) は C-251 (2026-07-27) で撤去。hub カタログ API・seed・_renderMarketSection は温存 (再追加時に戻す) -->
                     <!-- 導入済み一覧が主役。導入手段 (URL/手動) は上級者向けに畳む (2026-07-28・使うときの気持ち改修) -->
-                    <p class="pp-hint">プラグインは開発者向けの機能です。通常の利用に設定は不要です。</p>
-                    <h4 class="settings-subsection-title">インストール済みプラグイン</h4>
+                    <p class="pp-hint plugin-dev-hint">プラグインは開発者向けの機能です。通常の利用に設定は不要です。</p>
+                    <!-- イシュー#943: 専用ページの頭の1行。押すと下の畳んだ「入れる道」を開いてそこへ送る (専用ページの時だけ出す) -->
+                    <button type="button" class="plugin-install-jump" id="plugin-install-jump"><span class="h-icon" data-icon="download" data-icon-size="14"></span><span>プラグインを入れる</span><span class="pp-advanced-note">開発者向け</span><span class="h-icon" data-icon="chevron-down" data-icon-size="14"></span></button>
+                    <h4 class="settings-subsection-title plugin-installed-title">インストール済みプラグイン</h4>
                     <details class="plugin-cat-help">
                         <summary><span class="h-icon" data-icon="help-circle" data-icon-size="13"></span>各プラグインの「分類」マークの意味</summary>
                         <div id="plugin-cat-legend" class="plugin-cat-legend"></div>
@@ -1746,7 +1748,7 @@
     <!-- イシュー#505: 画面の切り替わる幅(スマホ/PC)の境目を1か所で定義する部品。
          dashboard.js・bookshelf.jsが使うため、両方より前に読む。 -->
     <script defer src="js/ui/viewport.js?v=2026121601-941"></script>
-    <script defer src="js/icons.js?v=2026121497"></script>
+    <script defer src="js/icons.js?v=2026121621"></script>
     <script defer src="js/overlay-manager.js?v=2026121603"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
     <script defer src="js/ui/surface.js?v=2026121620"></script>

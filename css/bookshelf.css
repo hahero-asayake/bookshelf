@@ -9234,6 +9234,44 @@ body.select-mode .drag-handle { display: none; }
     #plugins-page.settings-fullpage { left: 0; width: 100%; }
     #plugins-page .plugins-page-body { padding: 1rem 1rem 3rem; }
 }
+/* イシュー#943 案A の中身: 頭の1行 → 公式の物 → 自分で入れた物 → 入れる道 (畳む) → 開発ガイド。
+   設定の節 (切り替えオフ) では頭の1行と群を出さず、今の並びのまま */
+.plugin-install-jump { display: none; }
+#plugins-page-body .plugin-dev-hint,
+#plugins-page-body .plugin-installed-title { display: none; }
+#plugins-page-body .plugin-install-jump {
+    display: flex; align-items: center; gap: 0.5rem; width: 100%; box-sizing: border-box;
+    padding: 0.7rem 1.05rem; margin: 0 0 1rem; font: inherit; font-size: 0.9rem; font-weight: 700;
+    color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    cursor: pointer; text-align: left;
+}
+#plugins-page-body .plugin-install-jump:hover { color: var(--accent-strong); }
+#plugins-page-body .plugin-grid { display: block; }
+.plugin-group + .plugin-group { margin-top: 1.25rem; }
+.plugin-group-head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.plugin-group-head .settings-subsection-title { margin-right: auto; }
+.plugin-group-update {
+    font: inherit; font-size: 0.8rem; color: var(--accent-text); background: none; border: none;
+    padding: 0.25rem 0; cursor: pointer; text-decoration: underline;
+}
+.plugin-group-grid { display: grid; grid-template-columns: 1fr; gap: 0.4rem; }
+.plugin-group-grid .plugin-card-actions { margin-top: auto; }
+.plugin-group-tools .plugin-search-row { margin-bottom: 0.5rem; }
+.plugin-group-empty { color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0 0; }
+#plugins-page-body .plugin-card-actions { flex-wrap: wrap; }
+.pcard-more { font-size: 0.8rem; color: var(--muted); margin-right: auto; align-self: center; }
+.pcard-more[open] { flex-basis: 100%; }
+.pcard-more > summary { cursor: pointer; width: max-content; padding: 0.35rem 0; }
+.pcard-more .plugin-card-cats { margin-top: 0.4rem; }
+.pcard-more-line { margin-top: 0.3rem; overflow-wrap: anywhere; }
+@media (min-width: 901px) {
+    .plugin-group-grid { grid-template-columns: 1fr 1fr; }
+}
+/* 設定の一覧のプラグインの行: 更新の札 (PC は説明を出さないので札で知らせる・0件は hidden) */
+.settings-cat-badge {
+    flex: 0 0 auto; font-size: 0.72rem; font-weight: 700; color: var(--accent-text);
+    background: var(--accent-bg); border-radius: 999px; padding: 0.1rem 0.5rem; white-space: nowrap;
+}
 
 /* イシュー#521 X2: 「選んで置く」。つまみは button (フォーカスが当たる＝W6)。選んだ部品は枠を強調し、
    他の部品と穴の枠は「ここへ置ける」ことが分かるよう枠線をアクセントにする */

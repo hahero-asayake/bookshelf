@@ -395,13 +395,15 @@ class BookshelfPluginLoader {
         }
         if (!manifest.id) throw new Error('manifest.json に "id" が必要です');
 
+        const pagesOn = !!(this.app && typeof this.app._pluginsPageOn === 'function' && this.app._pluginsPageOn());
         const confirmMsg =
             `インストールしますか？\n\n` +
             `⚠️ プラグインは外部のコードとして実行されます。信頼できる配布元のものだけをインストールしてください。\n\n` +
             `id: ${manifest.id}\n` +
             `name: ${manifest.name || '(未指定)'}\n` +
             `version: ${manifest.version || '(未指定)'}\n` +
-            `publishable: ${manifest.publishable ? 'yes' : 'no'}\n\n` +
+            // イシュー#943: 専用ページでは publishable はカードの「詳しく」に出す (確認の箱からは外す)
+            (pagesOn ? '\n' : `publishable: ${manifest.publishable ? 'yes' : 'no'}\n\n`) +
             `${manifest.description || ''}`;
         if (!opts.skipConfirm && !(await window.confirmDialog({ message: confirmMsg, danger: true, okLabel: 'インストールする' }))) return null;
 
