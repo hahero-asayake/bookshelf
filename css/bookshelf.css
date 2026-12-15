@@ -2332,6 +2332,15 @@ html.bs-likely-has-data #dashboard-welcome {
     border-radius: 14px 14px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
 }
+/* イシュー#941: キーボードが出ている間は面をキーボードの上に載せ、高さは見える範囲から上の余白
+   (48px と帯の下端の大きい方) を引いた分まで。変数は viewport.watchKeyboard を購読する dashboard.js が書く。
+   キーボードが無い時は変数が bottom 0・高さの上限 80vh に戻る＝今の見た目のまま */
+.widget-settings-overlay.is-sheet[data-kb-aware] .widget-settings-panel {
+    bottom: var(--kb-inset, 0px);
+    max-height: min(80vh, var(--kb-max-h, 80vh));
+}
+.widget-settings-overlay.is-sheet[data-kb-open] .widget-settings-body { min-height: 0; }
+.widget-settings-overlay.is-sheet[data-kb-open] .widget-settings-panel { padding-bottom: 0; }
 /* 印: どのカードの設定か (選んで置く時の枠と同じ outline) */
 .dashboard-widget.is-settings-open { outline: 2px solid var(--accent); outline-offset: 2px; }
 .widget-settings-close { width: 44px; height: 44px; margin: -10px -10px -10px 0; padding: 0; align-items: center; justify-content: center; }

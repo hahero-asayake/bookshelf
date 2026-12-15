@@ -1332,9 +1332,28 @@ class BookshelfDashboard {
             const grid = document.getElementById('dashboard-grid');
             if (grid && typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => this._settingsReplace?.()); ro.observe(grid); }
         }
+        // イシュー#941: 狭い幅の下から出る面は、キーボードが出ている間はキーボードの上に載せる (共通の口 viewport.watchKeyboard)。
+        // 上の余白は 48px と帯 (保存の失敗・未保存の帯で面の上端が下がった分) の下端の大きい方。入れている欄は面の中で送って見せる
+        let kbOff = null;
+        if (mobile && window.viewport?.watchKeyboard) {
+            overlay.setAttribute('data-kb-aware', '');
+            kbOff = window.viewport.watchKeyboard((kb) => {
+                if (!overlay.isConnected) return;
+                const topLimit = Math.max(kb.visTop + 48, overlay.getBoundingClientRect().top);
+                overlay.style.setProperty('--kb-inset', `${kb.inset}px`);
+                overlay.style.setProperty('--kb-max-h', `${Math.max(120, Math.round(kb.visBottom - topLimit))}px`);
+                overlay.toggleAttribute('data-kb-open', kb.open);
+                const el = document.activeElement;
+                if (kb.open && el && panel.contains(el) && el.matches('input, textarea')) el.scrollIntoView({ block: 'nearest' });
+            });
+        }
+        // イシュー#941 論点ロ: 打ったまま閉じた欄 (change がまだ来ていない) を、閉じる前に確定して保存する。どの道 (Esc・戻る・×・枠外) でも close を通る
+        const flushers = [];
 
         const close = () => {
             if (!overlay.isConnected) return;
+            flushers.forEach((f) => f());
+            kbOff?.(); kbOff = null;
             overlay.remove();
             // イシュー#931 ⑥: 置き直しの口と、面のために足した余白を外す (位置はブラウザが詰める)
             if (this._settingsReplace) { window.removeEventListener('resize', this._settingsReplace); this._settingsReplace = null; }
@@ -1376,7 +1395,10 @@ class BookshelfDashboard {
             if (f.type === 'shelves') {
                 el.addEventListener('change', () => commit([...el.querySelectorAll('input[type=checkbox]:checked')].map(c => c.dataset.shelfKey)));
             } else {
-                el.querySelector('input').addEventListener('change', (e) => commit(e.target.value));
+                const inp = el.querySelector('input');
+                let last = inp.value; // 最後に確定した値 (同じ値を二度保存しない)
+                inp.addEventListener('change', (e) => { if (e.target.value === last) return; last = e.target.value; commit(last); });
+                flushers.push(() => { if (inp.value !== last) { last = inp.value; commit(last); } });
             }
         });
         panel.querySelector('input')?.focus();

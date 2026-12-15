@@ -47,5 +47,43 @@
         else if (typeof mql.addListener === 'function') mql.addListener(handler);
     }
 
-    window.viewport = { NARROW_MAX, isNarrow, isWide, onChange };
+    // イシュー#941: スマホのキーボードが出ている間の「見える範囲」を知らせる共通の口。
+    // 狭い幅の下から出る面で文字・数の欄を持つ物は、開いている間だけこれを購読し、閉じる時に戻り値で外す。
+    // cb({ inset, visTop, visBottom, visH, open }) を、購読した時・visualViewport の resize/scroll・window の resize・
+    // フォーカスが移った後 (50ms/250ms・ブラウザが寄せ終わるのを待つ) に呼ぶ。
+    //   inset = 画面の下端からキーボードの上端まで (配置の画面が縮まない iOS の形で > 0。縮む Android の形では 0)
+    //   open  = 見える範囲が 150px より多く縮んだ (キーボードが出ている見込み)
+    // visualViewport が無い環境では、キーボードは無いものとして1回だけ呼ぶ。
+    const KB_MIN = 150;
+    function readKeyboard() {
+        const vv = window.visualViewport;
+        const ih = window.innerHeight;
+        if (!vv) return { inset: 0, visTop: 0, visBottom: ih, visH: ih, open: false };
+        const visTop = vv.offsetTop || 0;
+        const visBottom = visTop + vv.height;
+        return { inset: Math.max(0, Math.round(ih - visBottom)), visTop, visBottom, visH: vv.height, open: ih - vv.height > KB_MIN };
+    }
+    function watchKeyboard(cb) {
+        if (typeof cb !== 'function') return () => {};
+        let alive = true;
+        const timers = new Set();
+        const fire = () => { if (alive) { try { cb(readKeyboard()); } catch (_) { /* 呼ぶ側の失敗で止めない */ } } };
+        const later = () => {
+            [50, 250].forEach((ms) => { const t = setTimeout(() => { timers.delete(t); fire(); }, ms); timers.add(t); });
+        };
+        const vv = window.visualViewport;
+        if (vv) { vv.addEventListener('resize', fire); vv.addEventListener('scroll', fire); }
+        window.addEventListener('resize', fire);
+        document.addEventListener('focusin', later);
+        fire();
+        return () => {
+            alive = false;
+            timers.forEach((t) => clearTimeout(t)); timers.clear();
+            if (vv) { vv.removeEventListener('resize', fire); vv.removeEventListener('scroll', fire); }
+            window.removeEventListener('resize', fire);
+            document.removeEventListener('focusin', later);
+        };
+    }
+
+    window.viewport = { NARROW_MAX, isNarrow, isWide, onChange, readKeyboard, watchKeyboard };
 })();
