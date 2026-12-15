@@ -45,6 +45,8 @@ async function runFromApp(page, context) {
     const popup = await popupP;
     await popup.waitForLoadState('domcontentloaded');
     expect(new URL(popup.url()).hostname).toBe('read.amazon.co.jp');
+    // 受信待ちの文はハイライト向け (蔵書の「本の一覧が出ます」ではない)
+    await expect(page.locator('#import-relay-status [data-relay-wait-text]')).toContainText('取り込む前の確認が出ます');
     // 利用者がブックマークバーへドラッグする物 (欄のリンクの href) をそのまま使う
     const href = await page.locator('#kindle-hl-bookmarklet-link').getAttribute('href');
     const code = decodeURIComponent(href.slice('javascript:'.length));

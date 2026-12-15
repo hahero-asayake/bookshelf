@@ -724,6 +724,7 @@ class _ImportMethods {
         if (mobile) {
             // スマホ向け: window.open は試みず「リンクをコピー + 画面に表示」で受け渡す
             const statusEl = document.getElementById('import-relay-status');
+            this._setRelayWaitText('books');
             const showStatus = (waiting) => {
                 if (!statusEl) return;
                 statusEl.hidden = false;
@@ -759,6 +760,7 @@ class _ImportMethods {
         if (relayId) this._startKindleRelayPoll(relayId, apiBase);
 
         // PC 側でも「受信待ち」を可視化する (リンク行は不要なので隠す)
+        this._setRelayWaitText('books');
         const statusEl = document.getElementById('import-relay-status');
         if (statusEl) {
             statusEl.hidden = false;
@@ -898,6 +900,7 @@ class _ImportMethods {
         const onItems = (items) => this._showHighlightsConfirm(items);
         if (relayId) this._startKindleRelayPoll(relayId, apiBase, onItems);
 
+        this._setRelayWaitText('highlights');
         const statusEl = document.getElementById('import-relay-status');
         if (statusEl) {
             statusEl.hidden = false;
@@ -1008,6 +1011,16 @@ class _ImportMethods {
             if (apply) apply.disabled = false;
             toast(`ハイライトを取り込めませんでした: ${e.message}`, { type: 'error' });
         }
+    }
+
+    /** 受信待ちの文を、待っている物 (蔵書の一覧 'books' / ハイライト 'highlights') に合わせる (イシュー#934) */
+    _setRelayWaitText(kind) {
+        const t = document.querySelector('#import-relay-status [data-relay-wait-text]');
+        if (!t) return;
+        if (t.dataset.booksText === undefined) t.dataset.booksText = t.textContent;
+        t.textContent = kind === 'highlights'
+            ? '実行を待っています…（最長15分。届いたら自動でこの画面に取り込む前の確認が出ます）'
+            : t.dataset.booksText;
     }
 
     _startKindleRelayPoll(relayId, apiBase, onItems = null) {
