@@ -24,7 +24,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
 const fixtureLibrary = readFileSync(join(here, '../fixtures/fixture-library.json'), 'utf-8');
 
-const GLOBAL_IDS = ['palette.toggle', 'help.open', 'surface.close'];
+// menu.* はメニュー (role=menu) の中のキー＝どの画面でもの群に出る (#935)
+const GLOBAL_IDS = ['palette.toggle', 'help.open', 'surface.close', 'menu.move', 'menu.ends', 'menu.leave'];
 
 async function boot(page, browserName) {
     if (browserName === 'webkit') {
