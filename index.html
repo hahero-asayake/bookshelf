@@ -1382,6 +1382,46 @@
                         <button type="button" id="cancel-relay-wait" class="btn btn-secondary btn-small" data-relay-waiting hidden>待機をやめる</button>
                     </div>
 
+                    <!-- Kindle のハイライトの取込 (イシュー#934・PC 専用)。蔵書の欄と同じ形の手順にする -->
+                    <section class="import-lane import-hl-lane" id="import-hl-lane">
+                        <hr class="settings-divider">
+                        <h4 class="import-method-block-title">Kindle のハイライトを取り込む</h4>
+                        <p class="pp-hint" id="hl-import-last">まだ取り込んでいません</p>
+                        <p class="pp-hint" id="hl-import-notice" hidden></p>
+                        <ol class="import-steps">
+                            <li class="import-step">
+                                <div class="import-step-head"><span class="import-step-num">1</span><span class="import-step-title">「ハイライト取込」ボタンをブックマークバーに登録する</span><span class="pp-advanced-note">最初の1回だけ</span></div>
+                                <div class="import-step-body">
+                                    <div class="import-option-actions">
+                                        <a id="kindle-hl-bookmarklet-link" class="bml-chip" href="#" draggable="true"><span class="h-icon" data-icon="bookmark" data-icon-size="14"></span>ハイライト取込<span class="bml-chip-note">←これをドラッグ</span></a>
+                                    </div>
+                                </div>
+                            </li>
+                            <li class="import-step">
+                                <div class="import-step-head"><span class="import-step-num">2</span><span class="import-step-title">Amazon のノートブックを開く</span></div>
+                                <div class="import-step-body">
+                                    <div class="import-option-actions">
+                                        <button type="button" id="open-notebook-for-highlights" class="btn btn-primary" data-import-action="open-notebook"><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>Amazon のノートブックを開く</button>
+                                    </div>
+                                </div>
+                            </li>
+                            <li class="import-step">
+                                <div class="import-step-head"><span class="import-step-num">3</span><span class="import-step-title">開いたページで、登録した「ハイライト取込」を押す</span></div>
+                                <div class="import-step-body">
+                                    <p class="pp-hint">ハイライトが自動でこの画面に届きます。取り込む前に冊数と件数を確かめられます。</p>
+                                </div>
+                            </li>
+                        </ol>
+                        <div class="import-hl-confirm" id="hl-import-confirm" hidden>
+                            <div id="hl-import-confirm-text"></div>
+                            <div class="import-option-actions">
+                                <button type="button" id="hl-import-apply" class="btn btn-primary" data-import-action="hl-apply">取り込む</button>
+                                <button type="button" id="hl-import-cancel" class="btn btn-secondary" data-import-action="hl-cancel">キャンセル</button>
+                            </div>
+                        </div>
+                        <div class="import-hl-result" id="hl-import-result" hidden></div>
+                    </section>
+
                     <hr class="settings-divider">
 
                     <!-- 方式④ 取込データを直接渡す（貼り付け＋ファイル統合） -->

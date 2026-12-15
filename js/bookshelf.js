@@ -819,10 +819,14 @@ class VirtualBookshelf {
                         if (ta) { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); ta.focus(); }
                     }
                     if (kind === 'copy-bookmarklet') this.copyKindleBookmarklet();
+                    // Kindle のハイライトの取込 (イシュー#934)
+                    if (kind === 'open-notebook') this.openNotebookForHighlights();
+                    if (kind === 'hl-apply') this.applyHighlightsImport();
+                    if (kind === 'hl-cancel') this.cancelHighlightsImport();
                     return;
                 }
                 // 取込ブックマークはドラッグ登録用 (クリックで実行するとこのページ上で動いてしまう)
-                const bml = e.target.closest('#kindle-bookmarklet-link');
+                const bml = e.target.closest('#kindle-bookmarklet-link, #kindle-hl-bookmarklet-link');
                 if (bml) {
                     e.preventDefault();
                     toast('このボタンは押すのではなく、ブックマークバーへドラッグして登録してください。', { type: 'warn' });

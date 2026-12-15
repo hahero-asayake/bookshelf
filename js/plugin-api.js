@@ -66,6 +66,12 @@ class PluginEventBus {
         if (set) set.delete(handler);
     }
 
+    /** 聞いている数 (イシュー#934: 聞く物が0なら取込の結果に案内を出す) */
+    listenerCount(event) {
+        const set = this._handlers.get(event);
+        return set ? set.size : 0;
+    }
+
     emit(event, data) {
         const set = this._handlers.get(event);
         if (!set) return;
@@ -331,6 +337,7 @@ class BookshelfPluginAPI {
     // ===== イベントバス =====
     on(event, handler) { return this._bus.on(event, handler); }
     off(event, handler) { this._bus.off(event, handler); }
+    listenerCount(event) { return this._bus.listenerCount(event); }
     _emit(event, data) { this._bus.emit(event, data); }
 
     // ===== 蔵書アクセス（読み取り） =====
