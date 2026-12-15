@@ -56,6 +56,16 @@
         "command"
       ],
       "capabilities": []
+    },
+    {
+      "id": "smart-shelves",
+      "name": "自動の本棚",
+      "description": "★5 を付けた本が自動で入る本棚「お気に入り」を左ナビに足します (registerSmartShelf)。中身は★で決まり、手で足し外しはしません。",
+      "path": "plugins-sample/smart-shelves",
+      "categories": [
+        "shelf"
+      ],
+      "capabilities": []
     }
   ]
 }

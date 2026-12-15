@@ -380,6 +380,22 @@ api.registerWidget({ id: 'unread-goal', label: '積読を減らす', icon: 'targ
 // カードの中のボタンから開く時: button.addEventListener('click', () => api.openWidgetSettings(host));
 ```
 
+### 自動の本棚
+
+`registerSmartShelf` で、条件で中身が決まる本棚を左ナビの「すべての本」の下に足せます。引数は `id`（英小文字・数字・`-` の40字まで）・`label`・`icon`・`match(book, note)` と、任意の `sort(a, b)`・`description`・`emptyText` です。`match` が `true` を返した本だけが入ります（除外した本は渡されません）。`sort` の `a`・`b` は `{ book, note }` で、書かなければ取得日の新しい順です。`description` は本棚の画面の題の下に出す説明（なぜこの本が入ったか）、`emptyText` は0冊の時の文です。
+
+本棚のデータには書かれず、手で本を足す・外す・並べ替えることはできません。★やメモが変わると中身は自動で入れ替わります。URL は `#/bookshelf/~<id>` で、プラグインを無効にすると左ナビから消えます。同じ `id` が既に在る時は登録されず `null` が返ります。標準の「自動の本棚」（`plugins-sample/smart-shelves`）が「お気に入り」（★5 の本）を足しています。
+
+<!-- example: unrated-shelf/activate -->
+```js
+if (typeof api.registerSmartShelf !== 'function') return; // 口の無い古い版のアプリでは何もしない
+api.registerSmartShelf({
+    id: 'unrated', label: 'まだ★を付けていない本', icon: 'star-off',
+    description: '★を付けていない本が自動で入ります',
+    match: (book, note) => !note || !note.rating,
+});
+```
+
 ## 6. manifest.json リファレンス
 
 | 項目 | 型 | 必須 | 説明 |
@@ -401,7 +417,7 @@ api.registerWidget({ id: 'unread-goal', label: '積読を減らす', icon: 'targ
 - `files`: `manifest.json` は常に取得されるので書かなくてかまいません。読み込まれるのは `index.js` だけです（他のファイルは保存先に写るだけ）。
 - `dependencies`: 依存先を自動では入れません。依存先が先に `activate` される保証もありません。
 - `publishable`: `data/publish.json` に `{ "footerNote": "文字列" }` を置くと、公開ページの各頁の足元にその文が出ます（文字はアプリがエスケープします）。読むのは `footerNote` だけで、公開ページでプラグインのコードは動きません。
-- `categories`: 値は `command` / `widget` / `detail` / `view` / `theme` / `button` / `filter` / `export` / `settings` / `memo`。書かなくても、有効にした時の登録内容から推定されます（`view` だけは推定されません）。
+- `categories`: 値は `command` / `widget` / `detail` / `view` / `theme` / `button` / `filter` / `export` / `settings` / `memo` / `shelf`。書かなくても、有効にした時の登録内容から推定されます（`view` だけは推定されません）。
 - `manifest.json` が JSON として読めない時、そのプラグインは一覧に出ず、読み込まれません。
 
 ## 7. API リファレンス

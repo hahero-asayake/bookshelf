@@ -7,20 +7,9 @@ import { waitForAppLoaded } from './helpers/app-misc.js';
 import { openDrawer } from './helpers/nav.js';
 import { openSettingsByClick } from './helpers/settings.js';
 
-const PLUGIN = {
-    'manifest.json': JSON.stringify({ id: 'fav-test', name: '見本の自動の本棚', version: '0.1.0', files: ['index.js'], dependencies: [] }),
-    'index.js': `export function activate(api) {
-    if (typeof api.registerSmartShelf !== 'function') return;
-    api.registerSmartShelf({
-        id: 'favorites', label: 'お気に入り', icon: 'heart',
-        match: (book, note) => !!note && note.rating === 5,
-        sort: (a, b) => String((b.note && b.note.ratedAt) || '').localeCompare(String((a.note && a.note.ratedAt) || '')),
-        emptyText: '★5 を付けた本が、ここに自動で入ります。',
-        description: '★5 を付けた本が自動で入ります'
-    });
-}
-`
-};
+// 自動の本棚は標準のプラグイン smart-shelves (plugins-sample/smart-shelves) が足す「お気に入り」(★5)。
+// 保存先に無い標準は起動の時に種まきされる＝既にある保存先にも入って左ナビに出る。
+const STD_ID = 'smart-shelves';
 
 // ★5 は 1 と 4 (4 の方が新しく付けた)。2 は★3
 const NOTES = {
@@ -34,9 +23,9 @@ const NOTES = {
 const listedAsins = (page) => page.evaluate(() => [...document.querySelectorAll('#bookshelf .book-item[data-asin], #bookshelf [data-asin].book-item')].map((e) => e.dataset.asin));
 
 async function boot(page) {
-    const mock = await bootWithPluginStore(page, { plugins: { 'fav-test': PLUGIN }, files: { 'private/notes.json': JSON.stringify(NOTES) } });
+    const mock = await bootWithPluginStore(page, { files: { 'private/notes.json': JSON.stringify(NOTES) } });
     await waitForAppLoaded(page, { books: 5 });
-    await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain('fav-test');
+    await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain(STD_ID);
     return mock;
 }
 
@@ -51,6 +40,8 @@ for (const mobile of [false, true]) {
 
         test('左ナビの行で開く→★5 だけ並ぶ→★を4にすると外れ、5に戻すと入る→再読込で同じ URL→戻る。保存先に書かれない', async ({ page }) => {
             const { store } = await boot(page);
+            // 既にある保存先にも、標準の smart-shelves が種まきされる
+            expect(JSON.parse(store.get(`plugins/${STD_ID}/manifest.json`)).id).toBe(STD_ID);
             const tree = await showTree(page, mobile);
             const row = tree.locator('.tree-node[data-smart="1"]');
             await expect(row).toHaveCount(1);
@@ -191,16 +182,16 @@ for (const mobile of [false, true]) {
         });
 
         test('0冊の時は入れ方の文を出し、「追加できます」は出さない', async ({ page }) => {
-            await bootWithPluginStore(page, { plugins: { 'fav-test': PLUGIN } });
+            await bootWithPluginStore(page);
             await waitForAppLoaded(page, { books: 5 });
-            await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain('fav-test');
+            await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain(STD_ID);
             const tree = await showTree(page, mobile);
             const row = tree.locator('.tree-node[data-smart="1"]');
             await expect(row.locator('.bsr-count')).toHaveText('0');
             await row.click();
             const empty = page.locator('.bookshelf-empty');
             await expect(empty).toContainText('「お気に入り」にはまだ本がありません');
-            await expect(empty).toContainText('★5 を付けた本が、ここに自動で入ります。');
+            await expect(empty).toContainText('本に★5 を付けると、ここに自動で入ります。');
             await expect(empty).not.toContainText('追加できます');
         });
 
@@ -224,23 +215,23 @@ for (const mobile of [false, true]) {
             const row = page.locator('#sidebar-bookshelf-tree .tree-node[data-smart="1"]');
             await expect(row).toHaveCount(1);
             await openSettingsByClick(page, 'plugins-section');
-            const card = page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="fav-test"]');
+            const card = page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${STD_ID}"]`);
             await expect(card.locator('.plugin-toggle-input')).toBeChecked();
             await card.locator('.toggle-switch').click();
             await expect(card.locator('.plugin-toggle-input')).not.toBeChecked();
-            await expect.poll(() => loadedPluginIds(page)).not.toContain('fav-test');
+            await expect.poll(() => loadedPluginIds(page)).not.toContain(STD_ID);
             await expect(row).toHaveCount(0);
             // 戻す
             await card.locator('.toggle-switch').click();
             await expect(card.locator('.plugin-toggle-input')).toBeChecked();
-            await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain('fav-test');
+            await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain(STD_ID);
             await expect(row).toHaveCount(1);
             await expect(row.locator('.bsr-count')).toHaveText('2');
             expect(errors).toEqual([]);
         });
 
         test('プラグインを切った後の URL はホームへ', async ({ page }) => {
-            await bootWithPluginStore(page, { plugins: { 'fav-test': PLUGIN }, files: { 'private/settings.json': JSON.stringify({ disabledPlugins: ['fav-test'] }), 'private/notes.json': JSON.stringify(NOTES) } });
+            await bootWithPluginStore(page, { files: { 'private/settings.json': JSON.stringify({ disabledPlugins: [STD_ID] }), 'private/notes.json': JSON.stringify(NOTES) } });
             await waitForAppLoaded(page, { books: 5 });
             await page.evaluate(() => { location.hash = '#/bookshelf/~favorites'; });
             await expect.poll(() => page.evaluate(() => document.body.classList.contains('app-view-main'))).toBe(true);

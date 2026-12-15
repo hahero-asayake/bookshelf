@@ -953,6 +953,7 @@ class BookshelfPluginAPI {
         if (reg.uiButtonIds && reg.uiButtonIds.size) cats.push('button');
         if (reg.styleIds && reg.styleIds.size) cats.push('theme');
         if ((reg.bookFilters && reg.bookFilters.length) || (reg.activeFilters && reg.activeFilters.length)) cats.push('filter');
+        if (this.smartShelves && this.smartShelves.list().some(e => e.pluginId === pluginId)) cats.push('shelf');
         if (reg.exportTransforms && reg.exportTransforms.length) cats.push('export');
         if (reg.settingsRegistered) cats.push('settings');
         return cats;

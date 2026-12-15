@@ -2283,6 +2283,7 @@ class _SettingsMethods {
             theme:    { label: '見た目',       icon: 'palette',           desc: 'アプリ全体の配色やデザイン（テーマ）を変えます。' },
             button:   { label: 'ボタン',       icon: 'mouse-pointer-click', desc: 'サイドバーにワンタッチで使えるボタンを追加します。' },
             filter:   { label: '絞り込み',     icon: 'filter',            desc: '本の並び替え・絞り込みの条件を追加します。' },
+            shelf:    { label: '本棚',         icon: 'library',           desc: '条件で中身が決まる本棚（自動の本棚）を左ナビに追加します。' },
             export:   { label: '書き出し',     icon: 'download',          desc: '蔵書データを別の形式で書き出します。' },
             settings: { label: '設定',         icon: 'sliders-horizontal', desc: 'このプラグイン専用の設定項目を持ちます。' }
         };

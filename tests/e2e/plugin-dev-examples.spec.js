@@ -31,7 +31,7 @@ const helloButton = (page) => page.locator('#header-controls [title="蔵書の�
 
 test.describe('プラグイン開発者向けガイドの見本', () => {
     test('印つきの見本が全部読み込まれ、コマンド・ボタン・節・データファイル・テンプレート・設定・ウィジェットが画面で動き、無効にすると消える', async ({ page }) => {
-        expect(EXAMPLES.map((p) => p.id)).toEqual(expect.arrayContaining(['my-first-plugin', 'hello-bookshelf', 'same-author', 'open-count', 'draft-save', 'memo-template']));
+        expect(EXAMPLES.map((p) => p.id)).toEqual(expect.arrayContaining(['my-first-plugin', 'hello-bookshelf', 'same-author', 'open-count', 'draft-save', 'memo-template', 'unrated-shelf']));
         await page.setViewportSize({ width: 1280, height: 900 });
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
@@ -119,6 +119,17 @@ test.describe('プラグイン開発者向けガイドの見本', () => {
             await page.locator('#widget-picker-overlay .widget-picker-item', { hasText: '未評価の本' }).first().click();
             await page.locator('#dashboard-edit-done').click();
             await expect(page.locator('[data-widget-id]', { hasText: '5 冊が未評価です' })).toHaveCount(1);
+        });
+
+        await test.step('5章 自動の本棚: 左ナビの「すべての本」の下に出て、開くと条件の本だけが並ぶ', async () => {
+            const row = page.locator('#sidebar-bookshelf-tree .tree-node[data-bookshelf-id="~unrated"]');
+            await expect(row).toHaveCount(1);
+            await expect(row).toContainText('まだ★を付けていない本');
+            await expect(row.locator('.bsr-count')).toHaveText('5');
+            await row.click();
+            await expect(page).toHaveURL(/#\/bookshelf\/~unrated$/);
+            await expect(page.locator('#current-bookshelf-desc')).toHaveText('★を付けていない本が自動で入ります');
+            await expect(page.locator('#bookshelf .book-item[data-asin]')).toHaveCount(5);
         });
 
         await test.step('無効にすると: hello のコマンド・ボタン・CSS が消える', async () => {

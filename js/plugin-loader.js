@@ -18,7 +18,7 @@ class BookshelfPluginLoader {
     // 標準機能 (ADR-059・2026-08-14 ハヘロ確定の5個に、イシュー#830 でホームのウィジェットのまとめを足した)。
     // 初回シード + 起動時の欠損復元で「削除不可」を「消しても戻る」で達成する。UI からの削除操作は出さず、
     // 無効化 (disabledPlugins) のみ許す。標準を足す時はこの配列に id を足すだけ (テストもここから読む)。
-    static STANDARD_PLUGIN_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'series-grouping', 'memo-templates', 'widget-pack'];
+    static STANDARD_PLUGIN_IDS = ['author-grouping', 'dark-theme', 'highlights-builtin', 'series-grouping', 'memo-templates', 'widget-pack', 'smart-shelves'];
 
     constructor(app) {
         this.app = app;

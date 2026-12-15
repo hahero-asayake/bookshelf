@@ -14,8 +14,9 @@ registerBookFilter / registerBookMemoTemplate / イベント）の実例でも�
 | [series-grouping](series-grouping/) | **registerBookFilter** + **registerActiveFilter** | シリーズの第2巻以降を折りたたむ。属性プロバイダで「フィルタ中」を申告し、0件時の空状態・解除導線を正す |
 | [memo-templates](memo-templates/) | **registerBookMemoTemplate** + **registerSettings** | 長文メモのテンプレートを作って選ぶ（最初は要点・感想・引用）。一覧は同期する設定（pluginConfig）に置く |
 | [widget-pack](widget-pack/) | **registerWidget** + **registerBookFilter** + **schedulePendingSave** + **readPluginFile / writePluginFile** | ホームのウィジェット（ピン留めメモ・年間読書目標・まだ読んでいない本・本棚に入っていない本・メモを書いた本）。読み終えたかは `getReadState` で決める。ピン留めメモは本文を端末と保存先の両方に置き、端末をまたいで同じ本文にする |
+| [smart-shelves](smart-shelves/) | **registerSmartShelf** | 自動の本棚「お気に入り」（★5 を付けた本が自動で入る）。並びは★を付けた日の新しい順で、その日が無い本は取得日の新しい順で後ろ |
 
-> `author-grouping` / `dark-theme` / `highlights-builtin` / `series-grouping` / `memo-templates` の5個は
+> `author-grouping` / `dark-theme` / `highlights-builtin` / `series-grouping` / `memo-templates` / `widget-pack` / `smart-shelves` の7個は
 > 標準機能として同期フォルダ初期化時に自動配置され、消しても次回起動で復元される（無効化は可能）。
 > 単体の `reading-goal` は退役し、年間読書目標は `widget-pack` の `year-goal` に移った（★を付けた日で今年の読了を数える）。
 
