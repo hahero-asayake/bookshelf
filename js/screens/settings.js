@@ -2172,8 +2172,8 @@ class _SettingsMethods {
         const name = (rec && rec.manifest && rec.manifest.name) || id;
         if (!row || row.edited !== false) {
             const ok = await window.confirmDialog({
-                title: `標準機能「${name}」を更新しますか？`,
-                message: '配布している新しい版に置き換えます。この標準機能を自分で書き換えていた場合、その書き換えは消えます。',
+                title: `公式のプラグイン「${name}」を更新しますか？`,
+                message: '配布している新しい版に置き換えます。このプラグインを自分で書き換えていた場合、その書き換えは消えます。',
                 okLabel: '更新する'
             });
             if (!ok) return;
@@ -2181,7 +2181,7 @@ class _SettingsMethods {
         try {
             await L.acceptStandardUpdate(id);
             this._applyHeaderLayout();
-            toast(`標準機能「${name}」を更新しました`);
+            toast(`公式のプラグイン「${name}」を更新しました`);
         } catch (err) {
             toast('更新失敗: ' + err.message);
         }
@@ -2264,7 +2264,7 @@ class _SettingsMethods {
                 : '';
             // イシュー#943: 専用ページでは群の見出しが出どころを言うので、カードの錠の札は出さない (同じ事を2回言わない)
             const standardBadge = isStandard && !inPage
-                ? `<span class="plugin-standard-badge" title="標準機能: トグルで無効化できます">${window.renderIcon('lock', { size: 12 })}</span>`
+                ? `<span class="plugin-standard-badge" title="公式: スイッチで切れます（削除はできません）">${window.renderIcon('lock', { size: 12 })}</span>`
                 : '';
             // イシュー#943: 専用ページでは説明の中の API の名前と「公開に載るか」を「詳しく」へ畳む
             const desc = inPage ? this._splitPluginDescApis(m.description || '') : { text: m.description || '', apis: [] };

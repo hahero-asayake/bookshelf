@@ -120,7 +120,7 @@
                     <!-- 左ペインは PC/モバイル 共通構成 (ADR-047 P5)。上段=機能ページ (公開)、
                          その下に区切りを挟んでユーティリティ (検索 / 設定)。PC のフッターは廃止し、ここへ集約。
                          モバイルのみ下部フッターを別途残す。
-                         プラグインは設定内のみ (ADR-051 で導入経路が上級者向けに絞られたため一等地から降格・2026-07-28)。 -->
+                         プラグインは左ペインに置かない。専用ページ (#/plugins)・入口は設定の行から (#933・#943)。 -->
                     <div class="sidebar-section">
                         <button class="sidebar-nav-item" id="sidebar-publish" type="button" title="公開ページを管理・公開する">
                             <span class="nav-icon" data-icon="globe" data-icon-size="16"></span>
@@ -652,7 +652,7 @@
                     </div>
 
                     <details class="pp-advanced" id="plugin-add-advanced">
-                        <summary><span class="h-icon" data-icon="download" data-icon-size="14"></span>新しいプラグインを追加<span class="pp-advanced-note">上級者向け</span><span class="h-icon pp-advanced-caret" data-icon="chevron-down" data-icon-size="14"></span></summary>
+                        <summary><span class="h-icon" data-icon="download" data-icon-size="14"></span>新しいプラグインを追加<span class="pp-advanced-note">開発者向け</span><span class="h-icon pp-advanced-caret" data-icon="chevron-down" data-icon-size="14"></span></summary>
                         <div class="pp-advanced-body">
                             <h4 class="settings-subsection-title">リポジトリURLからインストール</h4>
                             <div class="plugin-install-card">
@@ -1824,7 +1824,7 @@
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/import.js?v=2026121602"></script>
+    <script defer src="js/screens/import.js?v=2026121621"></script>
     <!-- イシュー#545 (U8d): 本棚の一覧とツリー(サイドバーツリー・本棚一覧モーダル・作成編集フォームの
          画面部分)。article-editor.js/settings.js/book-detail.js/import.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->

@@ -80,6 +80,7 @@ function findingsOf(entry) {
     const text = strip(entry.text);
     for (const t of terms.terms) {
         for (const a of t.avoid) {
+            if ((a.allowExact || []).includes(entry.text.trim())) continue;   // 文言がこの字ちょうどの時だけ許す (イシュー#943)
             if (hits(text, a.pattern, a.notInside)) out.push({ type: 'table', pattern: a.pattern, preferred: t.preferred.join(' / ') });
         }
     }

@@ -951,8 +951,6 @@ class VirtualBookshelf {
             publishBtn.addEventListener('click', () => this._openPublishFromNav());
         }
 
-        // 左ペイン「プラグイン」ボタン (ADR-047 P1)。当面は設定のプラグイン節を開く
-        // (P3 で #/plugins 専用ページへ差し替え予定)。
 
         // 左ペイン「検索」ボタン → ⌘K パレット
         const searchSideBtn = document.getElementById('sidebar-search');
@@ -5399,17 +5397,18 @@ class VirtualBookshelf {
 
     // 設定 master-detail のカテゴリ定義 (順序 = 一覧/レールの並び)。ADR-047 P2。
     // イシュー#442: 公開は「公開の設定」モーダル(一覧から開く1か所)へ移設済み。この一覧には置かない(二重入口防止)
-    // イシュー#943: プラグインの専用ページの出どころの呼び名 (見出し・0個の文)。語は step4 でここだけ差し替える
+    // イシュー#943: プラグインの専用ページの出どころの呼び名 (見出し・0個の文)。ハヘロ決裁 2026-12-16 06:53「公式、拡張くらいでよい」。
+    // 用語表 (docs/ui-terms.json の plugin-origin 行) と揃える。語を変える時はここと用語表の2か所
     static PLUGIN_ORIGIN_LABELS = {
-        official: '標準機能',
-        own: 'インストール済みプラグイン',
-        ownEmpty: 'インストールしたプラグインはまだありません。',
+        official: '公式',
+        own: '拡張',
+        ownEmpty: '入れた拡張はまだありません。',
     };
     static SETTINGS_CATEGORIES = [
         { id: 'account-section',  icon: 'user-circle',      label: 'アカウント',        desc: 'ログイン・プラン・使用量' },
         { id: 'sync-section',     icon: 'folder-cog',       label: '同期',              desc: '保存先: この端末 / GitHub / ハブ' },
         { id: 'library-section',  icon: 'library',          label: '蔵書',              desc: '取り込み・手動追加・除外一覧' },
-        { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',         desc: '開発者向け・インストールと管理' },
+        { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',         desc: '公式と拡張の管理' },
         { id: 'longmemo-section', icon: 'notebook-pen',     label: '長文メモ',           desc: 'エディタの選択・テンプレート' },
         { id: 'display-section',  icon: 'layout-dashboard', label: '表示',              desc: '星・メモ・Kindle の開き方' },
         { id: 'about-section',    icon: 'info',             label: 'このアプリについて',  desc: 'バージョン・各種ポリシー' },

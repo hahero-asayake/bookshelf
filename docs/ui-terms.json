@@ -26,7 +26,13 @@
       "id": "plugin",
       "table": { "preferred": "プラグイン", "avoid": "拡張（※ブラウザ拡張機能と衝突するため）" },
       "preferred": ["プラグイン"],
-      "avoid": [{ "pattern": "拡張", "notInside": ["拡張子"] }]
+      "avoid": [{ "pattern": "拡張", "notInside": ["拡張子"], "allowExact": ["拡張", "入れた拡張はまだありません。", "公式と拡張の管理"] }]
+    },
+    {
+      "id": "plugin-origin",
+      "table": { "preferred": "公式 / 拡張（プラグインの出どころ）", "avoid": "標準機能" },
+      "preferred": ["公式", "拡張"],
+      "avoid": [{ "pattern": "標準機能" }]
     },
     {
       "id": "import-bookmark",

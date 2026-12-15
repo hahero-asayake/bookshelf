@@ -1002,7 +1002,7 @@ class _ImportMethods {
             this._setLines(res, [
                 `${this._fmtHighlightsDate(r.importedAt)} 時点のハイライトを取り込みました（${r.stats.books}冊・${r.stats.items}件）。`,
                 r.stats.limitedBooks > 0 ? this._highlightsLimitedLine(r.stats) : '',
-                listeners === 0 ? 'ハイライトを表示する標準機能が入っていないか、古い版です。設定のプラグインで確かめてください。' : ''
+                listeners === 0 ? 'ハイライトを表示する公式のプラグインが入っていないか、古い版です。設定のプラグインで確かめてください。' : ''
             ]);
             if (res) res.hidden = false;
             toast(`ハイライトを取り込みました（${r.stats.books}冊・${r.stats.items}件）。`, { type: 'success' });

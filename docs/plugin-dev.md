@@ -83,7 +83,7 @@ export function activate(api, manifest) {
 
 2. ページを再読み込みします。
 3. ⌘K（スマホは検索）で「My First」と打ち、コマンドを選ぶと冊数が出ます。
-4. 設定 → プラグインの一覧に「My First Plugin」が出ます。スイッチで無効にするとコマンドが消えます。
+4. 設定 → プラグインのページの「拡張」に「My First Plugin」が出ます。スイッチで無効にするとコマンドが消えます。
 
 ### 読み込まれ方
 
@@ -103,7 +103,7 @@ export function activate(api, manifest) {
 
 ### GitHub に置いて URL を案内する（人に配る）
 
-`manifest.json` と `index.js` を GitHub の公開リポジトリに置き、その場所の URL を利用者に案内します。利用者はアプリの **設定 → プラグイン →「新しいプラグインを追加」→「リポジトリURLからインストール」** に URL を貼ります。
+`manifest.json` と `index.js` を GitHub の公開リポジトリに置き、その場所の URL を利用者に案内します。利用者はアプリの **設定 → プラグイン（専用のページ）→ 頭の「プラグインを入れる」→「リポジトリURLからインストール」** に URL を貼ります。
 
 受け付ける URL の形:
 

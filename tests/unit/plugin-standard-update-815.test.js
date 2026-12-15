@@ -214,7 +214,7 @@ describe('acceptStandardUpdate (受け入れ) → もう一度判定', () => {
     it('標準でない id・書き込みの失敗は例外で返す', async () => {
         const store = makeStore(baseFiles());
         const ld = makeLoader(store);
-        await expect(ld.acceptStandardUpdate('reading-goal')).rejects.toThrow(/標準機能ではありません/);
+        await expect(ld.acceptStandardUpdate('reading-goal')).rejects.toThrow(/公式のプラグインではありません/);
         await expect(ld.acceptStandardUpdate('csv-export')).rejects.toThrow();
         store.syncBatch = async () => { throw new Error('write failed'); };
         await expect(ld.acceptStandardUpdate('dark-theme')).rejects.toThrow('write failed');

@@ -17,7 +17,7 @@ registerBookFilter / registerBookMemoTemplate / イベント）の実例でも�
 | [smart-shelves](smart-shelves/) | **registerSmartShelf** | 自動の本棚「お気に入り」（★5 を付けた本が自動で入る）。並びは★を付けた日の新しい順で、その日が無い本は取得日の新しい順で後ろ |
 
 > `author-grouping` / `dark-theme` / `highlights-builtin` / `series-grouping` / `memo-templates` / `widget-pack` / `smart-shelves` の7個は
-> 標準機能として同期フォルダ初期化時に自動配置され、消しても次回起動で復元される（無効化は可能）。
+> 公式のプラグイン（アプリの画面では「公式」の群）として同期フォルダ初期化時に自動配置され、消しても次回起動で復元される（無効化は可能）。
 > 単体の `reading-goal` は退役し、年間読書目標は `widget-pack` の `year-goal` に移った（★を付けた日で今年の読了を数える）。
 
 ## 作り方・API・イベント

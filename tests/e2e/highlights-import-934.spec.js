@@ -127,7 +127,7 @@ test.describe('Kindle のハイライトの取込 (イシュー#934)', () => {
         await page.evaluate(() => window.bookshelfAPI._bus._handlers.delete('highlights:updated'));
         await page.locator('#hl-import-apply').click();
         await expect(page.locator('#hl-import-result')).toContainText('（1冊・1件）');
-        await expect(page.locator('#hl-import-result')).toContainText('ハイライトを表示する標準機能が入っていないか、古い版です。');
+        await expect(page.locator('#hl-import-result')).toContainText('ハイライトを表示する公式のプラグインが入っていないか、古い版です。');
     });
 
     test('保存先が未設定なら、ハイライトの欄に保存先の案内を出し「Amazon のノートブックを開く」を押せない', async ({ page }) => {

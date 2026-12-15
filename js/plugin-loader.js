@@ -271,7 +271,7 @@ class BookshelfPluginLoader {
     // 動いている版は、有効・無効の切り替え (settings.js togglePlugin) と同じ道 (unloadPlugin → listInstalledPlugins → _loadPlugin) で差し替える。
     // disabledPlugins は変えない (無効の物は書くだけ)。失敗は例外で返す (呼び出し側が保存の失敗の出し方で見せる)。
     async acceptStandardUpdate(id) {
-        if (!BookshelfPluginLoader.STANDARD_PLUGIN_IDS.includes(id)) throw new Error(`標準機能ではありません: ${id}`);
+        if (!BookshelfPluginLoader.STANDARD_PLUGIN_IDS.includes(id)) throw new Error(`公式のプラグインではありません: ${id}`);
         if (!this._isReady()) throw new Error('保存先が未接続です');
         const [manifestText, indexText] = await Promise.all([
             this._fetchSeedFile(id, 'manifest.json'),
