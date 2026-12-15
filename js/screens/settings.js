@@ -2268,8 +2268,11 @@ class _SettingsMethods {
                 : '';
             // イシュー#943: 専用ページでは説明の中の API の名前と「公開に載るか」を「詳しく」へ畳む
             const desc = inPage ? this._splitPluginDescApis(m.description || '') : { text: m.description || '', apis: [] };
+            // イシュー#943 (ハヘロ 2026-12-16 07:59「説明のところもおりたためば？」): 専用ページでは説明の文も「詳しく」の中へ畳む。
+            // カードに出すのは名前・入/切・設定・「詳しく」だけ
             const moreLines = inPage
-                ? `<div class="pcard-more-line">公開に載る: ${m.publishable ? 'はい' : 'いいえ'}</div>` +
+                ? (desc.text ? `<div class="pcard-more-line pcard-more-desc">${desc.text}</div>` : '') +
+                  `<div class="pcard-more-line">公開に載る: ${m.publishable ? 'はい' : 'いいえ'}</div>` +
                   (desc.apis.length ? `<div class="pcard-more-line">使う API: <code>${desc.apis.map(a => BookshelfEscape.escapeHtml(a)).join('</code> <code>')}</code></div>` : '')
                 : '';
             // 縦型カード: 1行目=アイコン+名前+メタ+トグル / 分類バッジ / 説明(2行省略) / 設定・削除
@@ -2287,7 +2290,7 @@ class _SettingsMethods {
                         <div class="pcard-toggle">${toggle}</div>
                     </div>
                     ${inPage ? '' : catBadges}
-                    ${desc.text ? `<div class="plugin-card-desc">${desc.text}</div>` : ''}
+                    ${(desc.text && !inPage) ? `<div class="plugin-card-desc">${desc.text}</div>` : ''}
                     <div class="plugin-card-actions">${inPage ? `<details class="pcard-more"><summary>詳しく</summary>${catBadges}${moreLines}</details>` : ''}${updateBtn}${settingsBtn}${uninstallBtn}</div>
                 </div>
             `;

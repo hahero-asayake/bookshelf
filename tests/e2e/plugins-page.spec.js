@@ -13,6 +13,9 @@ import { STANDARD_IDS } from './helpers/standard-plugins.js';
 const sha = (t) => 'sha256:' + createHash('sha256').update(t, 'utf8').digest('hex');
 const seedOf = (m, i) => JSON.stringify({ version: '0.2.0', files: { 'manifest.json': sha(m), 'index.js': sha(i) } }, null, 2);
 
+// 説明の長いプラグイン (畳んだ説明を開いた時に崩れないか)。csv-export は説明が空
+const LONG_DESC = '年の目標を立てて、読み終えた冊数を数えます。'.repeat(8) + 'とても長い英字の続きAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
 // 保存先の模擬: 公式の物を全部置き、末尾の1つだけ中身を古くする (＝更新が1件)。own=true で自分で入れた物を2つ足す
 function storeFiles({ own, update = true }) {
     const files = {};
@@ -24,7 +27,7 @@ function storeFiles({ own, update = true }) {
         files[`plugins/${id}/.seed`] = seedOf(d['manifest.json'], idx);
     });
     if (own) {
-        files['plugins/reading-goal/manifest.json'] = JSON.stringify({ id: 'reading-goal', name: '読書目標', version: '0.1.0', description: '年の目標' });
+        files['plugins/reading-goal/manifest.json'] = JSON.stringify({ id: 'reading-goal', name: '読書目標', version: '0.1.0', description: LONG_DESC });
         files['plugins/reading-goal/index.js'] = 'export function activate() {}\n';
         files['plugins/csv-export/manifest.json'] = JSON.stringify({ id: 'csv-export', name: 'CSV エクスポート', version: '0.1.0' });
         files['plugins/csv-export/index.js'] = 'export function activate() {}\n';
@@ -199,3 +202,42 @@ test('切り替え bookshelf.flag.pluginsPage=0 の時は、行を押すと今�
     await expect(page.locator('#plugins-page')).not.toHaveClass(/show/);
     expect(errors).toEqual([]);
 });
+
+// イシュー#943 (ハヘロ 2026-12-16 07:59): 説明の文はカードに出さず「詳しく」の中へ畳む。説明が空・長い物でも崩れない
+for (const width of [390, 1280]) {
+    test(`説明は「詳しく」の中へ畳まれ、空・長い説明でもカードからはみ出さない (${width})`, async ({ page }) => {
+        const errors = await boot(page, { width });
+        await openPageFromRow(page);
+        // 畳んだ形: カードに説明の文は無い
+        await expect(page.locator('#plugins-page-body .plugin-card-v2 .plugin-card-desc')).toHaveCount(0);
+        const geo = async () => page.evaluate(() => {
+            const r = (e) => e.getBoundingClientRect();
+            return Array.from(document.querySelectorAll('#plugins-page-body .plugin-card-v2')).map((c) => {
+                const cb = r(c);
+                const kids = Array.from(c.querySelectorAll('.pcard-head, .plugin-card-actions, .plugin-card-actions > *, .pcard-more-line'))
+                    .filter((e) => e.getClientRects().length > 0)
+                    .map((e) => { const b = r(e); return { l: Math.round(b.left - cb.left), rgt: Math.round(cb.right - b.right) }; });
+                return { id: c.dataset.pluginId, x: Math.round(cb.left), w: Math.round(cb.width), sw: c.scrollWidth - c.clientWidth, minL: Math.min(...kids.map((k) => k.l)), minR: Math.min(...kids.map((k) => k.rgt)) };
+            });
+        });
+        const closed = await geo();
+        for (const g of closed) { expect(g.sw, g.id).toBe(0); expect(g.minL, g.id).toBeGreaterThanOrEqual(0); expect(g.minR, g.id).toBeGreaterThanOrEqual(0); }
+        // 空の説明 (csv-export) の「詳しく」に説明の行は無い・長い説明 (reading-goal) は開くと全文が中に出る
+        const empty = page.locator('.plugin-card-v2[data-plugin-id="csv-export"] .pcard-more');
+        await empty.locator('summary').click();
+        await expect(empty.locator('.pcard-more-desc')).toHaveCount(0);
+        const long = page.locator('.plugin-card-v2[data-plugin-id="reading-goal"] .pcard-more');
+        await long.locator('summary').click();
+        await expect(long.locator('.pcard-more-desc')).toBeVisible();
+        await expect(long.locator('.pcard-more-desc')).toContainText('とても長い英字の続き');
+        const opened = await geo();
+        for (const g of opened) { expect(g.sw, g.id).toBe(0); expect(g.minL, g.id).toBeGreaterThanOrEqual(0); expect(g.minR, g.id).toBeGreaterThanOrEqual(0); }
+        // カードの左端と幅は、開く前と同じ (開いても隣のカードの列がずれない)
+        for (const g of opened) {
+            const c = closed.find((x) => x.id === g.id);
+            expect([g.x, g.w], g.id).toEqual([c.x, c.w]);
+        }
+        expect(await page.evaluate(() => { const b = document.getElementById('plugins-page-body'); return b.scrollWidth - b.clientWidth; })).toBe(0);
+        expect(errors).toEqual([]);
+    });
+}

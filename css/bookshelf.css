@@ -9264,6 +9264,8 @@ body.select-mode .drag-handle { display: none; }
 .pcard-more > summary { cursor: pointer; width: max-content; padding: 0.35rem 0; }
 .pcard-more .plugin-card-cats { margin-top: 0.4rem; }
 .pcard-more-line { margin-top: 0.3rem; overflow-wrap: anywhere; }
+/* 説明の文 (#943: カードから「詳しく」へ畳んだ)。ほかの行より読みやすい字で、折り返して全文を出す */
+.pcard-more-desc { font-size: 0.82rem; line-height: 1.45; color: var(--fg2, #4b5460); }
 @media (min-width: 901px) {
     .plugin-group-grid { grid-template-columns: 1fr 1fr; }
 }
