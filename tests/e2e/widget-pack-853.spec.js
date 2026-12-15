@@ -47,6 +47,13 @@ async function overflowIn(page, label) {
     });
 }
 
+/** 年間読書目標・まだ読んでいない本の大きさを替える (描き直しは呼ぶ側) */
+const setSpans = (page, span) => page.evaluate((sp) => {
+    window.bookshelf.userData._storage.main.home.widgets = [{ id: 'year-goal', span: sp }, { id: 'unread', span: sp }];
+}, span);
+/** 注記の字が横にはみ出していないか (scrollWidth が clientWidth 以下)・縦も4行の中に収まっているか */
+const noteFits = (page, label) => card(page, label).locator('.wp-note').evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1);
+
 test('本0冊: 年間読書目標は0冊・注記なし、まだ読んでいない本は案内の文', async ({ page }) => {
     await boot(page, { books: [], widgets: W2 });
     await expect(card(page, GOAL).locator('.wp-num')).toHaveText('0');
@@ -77,18 +84,56 @@ test('★だけ (READ 0): ★を付けた日が今年の本だけ数え、まだ
     await expect(card(page, UNREAD).locator('.wp-num')).toHaveText('7');
 });
 
-test('読了0冊: まだ読んでいない本に「★を付けた本は、読み終えた本として外れます」を出す', async ({ page }) => {
+test('読了0冊: まだ読んでいない本に「読了日を入れた本・★を付けた本は、読み終えた本として外れます」を出す', async ({ page }) => {
     await boot(page, { books: mkBooks(3), widgets: W2 });
     await expect(card(page, UNREAD).locator('.wp-num')).toHaveText('3');
-    await expect(card(page, UNREAD).locator('.wp-note')).toHaveText('★を付けた本は、読み終えた本として外れます');
+    await expect(card(page, UNREAD).locator('.wp-note')).toHaveText('読了日を入れた本・★を付けた本は、読み終えた本として外れます');
+    // イシュー#929: 一番小さい大きさ (3列) で、1280幅・390幅とも注記が枠からはみ出さない (px の値は比べない＝#890)
+    await setSpans(page, 3);
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(() => window.bookshelf.dashboard.render());
+        await expect(card(page, UNREAD).locator('.wp-note')).toBeVisible();
+        expect(await noteFits(page, UNREAD), `幅${width}`).toBe(true);
+        expect(await overflowIn(page, UNREAD), `幅${width}`).toEqual([]);
+    }
 });
+
+// イシュー#929: 注記は今の読了の決まり (NoteFields.readState＝①読了日 ②手で選んだ不明・なし ③★・Kindle の READ) で数える
+for (const width of [1280, 390]) {
+    test(`手で選んだ不明・なしと読了日だけの本 (幅${width}): 読了日は今年に数え、不明は注記の冊数に入り、なしは★や READ が在っても読んでいない本`, async ({ page }) => {
+        const books = mkBooks(5, (i) => ({ readStatus: i === 3 ? 'READ' : 'UNKNOWN' }));
+        const notes = {
+            [books[0].asin]: { readDate: '2026-05-10' },                                        // ★なし・読了日だけ＝今年
+            [books[1].asin]: { readMark: 'unknown' },                                           // 手で選んだ不明＝読了・日付なし
+            [books[2].asin]: { readMark: 'none', rating: 4, ratedAt: '2026-03-01T00:00:00.000Z' }, // ★と今年の★の日が在っても「なし」
+            [books[3].asin]: { readMark: 'none' },                                              // Kindle の READ でも「なし」
+        };
+        await boot(page, { width, books, notes, widgets: W2 });
+        await expect(card(page, GOAL).locator('.wp-num')).toHaveText('1');
+        await expect(card(page, GOAL).locator('.wp-note')).toHaveText('日付の分からない読了 1冊は数えていません（読了日か★を付けた日から数えます）');
+        await expect(card(page, UNREAD).locator('.wp-num')).toHaveText('3');
+        await expect(card(page, UNREAD).locator('.wp-note')).toHaveCount(0); // 読了が在る (2冊) ので出さない
+        if (width > 900) {
+            await expect(card(page, GOAL).locator('.wp-book')).toHaveText(['見本の本 1']);
+            await expect(card(page, UNREAD).locator('.wp-book')).toHaveText(['見本の本 3', '見本の本 4', '見本の本 5']);
+        }
+        // 一番小さい大きさ (3列) でも注記が枠からはみ出さない
+        await setSpans(page, 3);
+        await page.evaluate(() => window.bookshelf.dashboard.render());
+        await expect(card(page, GOAL).locator('.wp-note')).toBeVisible();
+        expect(await noteFits(page, GOAL)).toBe(true);
+        expect(await overflowIn(page, GOAL)).toEqual([]);
+        expect(await overflowIn(page, UNREAD)).toEqual([]);
+    });
+}
 
 test('全部日付不明 (Kindle の READ と日付の無い★): 今年は0冊、注記に数えていない冊数を出す。全部読了なら未読は案内の文', async ({ page }) => {
     const books = mkBooks(6, (i) => ({ readStatus: i < 4 ? 'READ' : 'UNKNOWN' }));
     const notes = { [books[4].asin]: { rating: 5 }, [books[5].asin]: { rating: 3, memo: 'm' } };
     await boot(page, { books, notes, widgets: [...W2, { id: 'memo-books', span: 6 }] });
     await expect(card(page, GOAL).locator('.wp-num')).toHaveText('0');
-    await expect(card(page, GOAL).locator('.wp-note')).toHaveText('日付の分からない読了 6冊は数えていません（★を付けた日から数えます）');
+    await expect(card(page, GOAL).locator('.wp-note')).toHaveText('日付の分からない読了 6冊は数えていません（読了日か★を付けた日から数えます）');
     await expect(card(page, UNREAD).locator('.wp-empty')).toHaveText('すべての本を読み終えています');
     await expect(card(page, MEMO).locator('.wp-sub')).toHaveText('並び：手に入れた順'); // メモの時刻が1冊も無い時だけ
 });
@@ -143,7 +188,7 @@ for (const width of [1280, 390]) {
         const notes = Object.fromEntries(books.slice(1766, 2266).map((b, i) => [b.asin, { rating: 3, ratedAt: new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString() }]));
         await boot(page, { width, books, notes, widgets: [{ id: 'year-goal', span: 3 }, { id: 'unread', span: 6 }] });
         await expect(card(page, GOAL).locator('.wp-num')).toHaveText('500');
-        await expect(card(page, GOAL).locator('.wp-note')).toHaveText('日付の分からない読了 1,766冊は数えていません（★を付けた日から数えます）');
+        await expect(card(page, GOAL).locator('.wp-note')).toHaveText('日付の分からない読了 1,766冊は数えていません（読了日か★を付けた日から数えます）');
         await expect(card(page, UNREAD).locator('.wp-num')).toHaveText('2,734');
         // 大きさ4つ: 年間目標・未読を sm/md/lg/xl に替えて、一覧の件数と収まりを見る
         const res = [];

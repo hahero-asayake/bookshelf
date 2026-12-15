@@ -197,7 +197,7 @@ export function activate(api) {
                <div class="wp-track" role="progressbar" aria-valuemin="0" aria-valuemax="${esc(goal)}" aria-valuenow="${esc(n)}"><div class="wp-fill" style="width:${Math.min(100, (n / goal) * 100).toFixed(1)}%"></div></div>
                <div class="wp-sub">${n >= goal ? '目標に届きました' : `残り ${esc(formatCount(goal - n))}冊`}</div>`
             : bigNumber(n, '冊', '') + (api.openWidgetSettings ? `<button type="button" class="btn btn-small btn-secondary wp-set-goal-btn">目標を決める</button>` : '');
-        const note = undated > 0 ? noteText(`日付の分からない読了 ${formatCount(undated)}冊は数えていません（★を付けた日から数えます）`) : '';
+        const note = undated > 0 ? noteText(`日付の分からない読了 ${formatCount(undated)}冊は数えていません（読了日か★を付けた日から数えます）`) : '';
         const list = n ? `${listHtml(thisYear, limit)}${moreBtn('read-this-year')}` : '';
         host.innerHTML = `<div class="wp-body">${head}${num}${note}${list}</div>`;
         host.querySelector('.wp-set-goal-btn')?.addEventListener('click', (e) => { e.stopPropagation(); api.openWidgetSettings(host); });
@@ -209,7 +209,7 @@ export function activate(api) {
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
         if (!all) { host.innerHTML = emptyText('本を登録すると、まだ読んでいない本がここに出ます'); return; }
         if (!unread.length) { host.innerHTML = emptyText('すべての本を読み終えています'); return; }
-        const note = readAll === 0 ? noteText('★を付けた本は、読み終えた本として外れます') : '';
+        const note = readAll === 0 ? noteText('読了日を入れた本・★を付けた本は、読み終えた本として外れます') : '';
         host.innerHTML = `<div class="wp-body">${bigNumber(unread.length, '冊', '並び：手に入れた順')}${note}${listHtml(unread, limit)}${moreBtn('unread')}</div>`;
         wire(host);
     };
