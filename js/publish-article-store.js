@@ -109,6 +109,8 @@ class PublishArticleStore {
         // 前の形 (合わせが off) で保存先とぶつかって止めた時のエラー。立っている間は送らない＝相手の変更を黙って上書きしない。
         // 下ろすのは、上書きを選んだ送り直し (retryPersist({overwrite:true}))・送信の成功・読み直しで手元を置き換えた時
         this._overwriteHold = null;
+        // まだ読めていない間の読み (イシュー#939)。済んだら null
+        this._firstLoad = null;
     }
 
     static slugify(s) {
@@ -217,9 +219,24 @@ class PublishArticleStore {
     // storage.readJSON の規約 (StorageAdapter): 「ファイルが無い」は null を返し、通信/認証/権限等の
     // 実失敗は例外を投げる。ここではその区別をそのまま保つ ("まだ articles.json が無い" = null → [] /
     // "読めなかった" = 例外 → 握り潰さず rethrow、this._articles は前の状態のまま更新しない)。
-    async load() {
+    //
+    // イシュー#939: まだ読めていない (this._articles が null の) 間の読みは1本にする＝2本目以降の呼び出しは同じ Promise を
+    // 受け取る (成功でも失敗でも済んだら控えを捨てる＝失敗の後は次の呼び出しで読み直す)。再読込の直後に一覧を開いた時の読みと
+    // 起動の後半 (_runStartupTail → migrateFromLegacyIfNeeded → _ensure) の読みが並び、保存先の応答が数 ms 遅いと、後から
+    // 返った読み (届く前の空の中身) が、その間に端末の下書きから作り直して送った記事を手元から消し、空の一覧が送られて
+    // 保存先からも消えていた。既に読めている時の道 (下の _loadOnce の guard) は変えない
+    load() {
+        if (this._articles) return this._loadOnce();
+        if (this._firstLoad) return this._firstLoad;
+        const p = this._loadOnce().finally(() => { if (this._firstLoad === p) this._firstLoad = null; });
+        this._firstLoad = p;
+        return p;
+    }
+
+    async _loadOnce() {
         // 読み直しが手元を置き換えるのは、送信が空の時だけ (イシュー#776 A4)
         const guard = PublishArticleStore._saveQueueOn() && !!this._articles;
+        const wasUnloaded = !this._articles;
         if (guard) {
             // 送っている途中なら終わるのを待ってから読む
             while (this._sendLoop) { try { await this._sendLoop; } catch (_) { break; } }
@@ -237,6 +254,10 @@ class PublishArticleStore {
         this.lastLoadError = null;
         const next = (data && Array.isArray(data.articles)) ? data.articles : [];
         const readSnap = JSON.stringify({ articles: next });
+        // イシュー#939 (保険): 呼んだ時は未読込だったのに、読んでいる間に別の読みが済んで手元が埋まった (上の1本にまとめる道を
+        // 通らない並行)。この応答は手元を埋めた読みや、その後に送って届いた中身より古いことがある＝置き換えも合わせもしない
+        // (古い中身は「他の端末で消した」に見え、合わせても記事が落ちる)。最新は次の読み直しで取る
+        if (wasUnloaded && this._articles) return this._articles;
         // 読んでいる間に送信が始まった (その送信が手元を運ぶ)、または読んでいる間に手元が変わり、保存先は前に届いた中身のまま
         // ＝手元の方が新しい。読んだ中身で置き換えると、まだ送っていない変更が手元から消える。
         // 保存先が他の端末の変更で変わっていた時は、今までどおり読んだ中身で置き換える (その上へ黙って上書きしない)

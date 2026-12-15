@@ -1,6 +1,6 @@
 // PublishArticleStore の CRUD / ブロック正規化 / 配置単位レコード / タグ正規化 / テーマ2軸 / 旧pages.json移行
 // (S1 記事モデル, ADR-058・09_公開システム設計 §11)
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 await import('../../js/publish-article-store.js');
 const PublishArticleStore = globalThis.PublishArticleStore;
@@ -646,5 +646,96 @@ describe('サイト設定(本棚トップの配色) loadSiteTheme/saveSiteTheme 
     it('readJSON失敗(通信/権限エラー)はthrowし、既定へ握り潰さない(他APIと同じ契約)', async () => {
         storage.readJSON = async () => { throw new Error('network'); };
         await expect(as.loadSiteTheme()).rejects.toThrow('network');
+    });
+});
+
+// イシュー#939: まだ読めていない間の読みが並行した時、後から返った読みの応答 (届く前の空の中身) が、
+// その間に足した記事を手元から消し、空の一覧が送られて保存先からも消えた (再読込の直後・孤児の下書きの作り直し)
+describe('初回の読みの並行 (イシュー#939)', () => {
+    // 読みを手で返す storage。reads＝呼ばれた readJSON の数、release(i, data)＝i 本目の読みを data で返す
+    function makeGatedStorage() {
+        const store = new Map();
+        const pending = [];
+        return {
+            pending,
+            reads: () => pending.length,
+            release(i, data) { pending[i](data); },
+            readJSON(path) { return new Promise((resolve) => { pending.push((d) => resolve(d === undefined ? (store.has(path) ? store.get(path) : null) : d)); }); },
+            async writeJSON(path, data) { store.set(path, JSON.parse(JSON.stringify(data))); },
+            _dump: () => Object.fromEntries(store)
+        };
+    }
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    let savedSA;
+    beforeEach(() => { savedSA = globalThis.StorageAdapter; globalThis.StorageAdapter = { saveQueueOn: () => true, artMergeOn: () => false }; });
+    afterEach(() => { if (savedSA === undefined) delete globalThis.StorageAdapter; else globalThis.StorageAdapter = savedSA; });
+
+    it('読めていない間に load() を2回呼ぶと、保存先の読みは1回だけで、2つとも同じ中身を返す', async () => {
+        const st = makeGatedStorage();
+        const s = new PublishArticleStore(st);
+        const p1 = s.load();
+        const p2 = s.load();
+        await tick();
+        expect(st.reads()).toBe(1);
+        st.release(0, { articles: [{ id: 'a1', title: 'x' }] });
+        const [r1, r2] = await Promise.all([p1, p2]);
+        expect(r1.map((a) => a.id)).toEqual(['a1']);
+        expect(r2.map((a) => a.id)).toEqual(['a1']);
+    });
+
+    it('1本目の応答の後に記事を足して送っても、2本目の呼び出し (_ensure) が済んだ後に手元と保存先から消えない', async () => {
+        const st = makeGatedStorage();
+        const s = new PublishArticleStore(st);
+        const p1 = s.load(); // 一覧を開いた時の読み (openPublishPagesModal)
+        const p2 = s.migrateFromLegacyIfNeeded(() => []); // 起動の後半の読み (_runStartupTail → _ensure)
+        await tick();
+        st.release(0, null); // 保存先はまだ空
+        await p1;
+        // 孤児の下書きから作り直して送る (_artRecoverOrphanDrafts → _artFlushRemoteNow)
+        await s.create({ title: '1本目' }, { persist: false, id: 'art_a' });
+        await s.create({ title: '2本目' }, { persist: false, id: 'art_b' });
+        const send = s.retryPersist();
+        // 直す前はここで2本目の読み (保存先が空の時の中身) が返り、手元を [] に置き換えていた
+        for (let i = 1; i < st.pending.length; i++) st.release(i, null);
+        await tick();
+        for (let i = 1; i < st.pending.length; i++) st.release(i, null);
+        await p2;
+        await send;
+        await s.retryPersist();
+        expect(s.articles().map((a) => a.id).sort()).toEqual(['art_a', 'art_b']);
+        expect((st._dump()['private/publish/articles.json'].articles || []).map((a) => a.id).sort()).toEqual(['art_a', 'art_b']);
+    });
+
+    it('F1 を通らずに並行した読み (呼んだ時は未読込・返った時は手元が埋まっていた) は、手元を置き換えない', async () => {
+        const st = makeGatedStorage();
+        const s = new PublishArticleStore(st);
+        const late = s.load();
+        await tick();
+        // 1本目の読みの控えを捨てて、別の読みが先に済んだ状態を作る (F1 を通らない並行)
+        s._firstLoad = null;
+        const other = s.load();
+        await tick();
+        expect(st.reads()).toBe(2);
+        st.release(1, null);
+        await other;
+        await s.create({ title: '足した記事' }, { persist: false, id: 'art_c' });
+        await s.retryPersist(); // 届いた (保存先に art_c)
+        st.release(0, null); // 遅れていた読み (届く前の空の中身) が返る
+        await late;
+        expect(s.articles().map((a) => a.id)).toEqual(['art_c']);
+    });
+
+    it('初回の読みが失敗した後、もう一度 load() を呼ぶと読み直す', async () => {
+        let n = 0;
+        const st = { async readJSON() { n += 1; if (n === 1) throw new Error('network error'); return { articles: [{ id: 'a9' }] }; }, async writeJSON() {} };
+        const s = new PublishArticleStore(st);
+        const p1 = s.load();
+        const p2 = s.load();
+        await expect(p1).rejects.toThrow('network error');
+        await expect(p2).rejects.toThrow('network error');
+        expect(n).toBe(1);
+        expect(s.articles()).toEqual([]);
+        await expect(s.load()).resolves.toEqual([{ id: 'a9' }]);
+        expect(n).toBe(2);
     });
 });
