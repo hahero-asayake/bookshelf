@@ -1,0 +1,103 @@
+// イシュー#931 案ア: 記事の「⋯」(.art-more-item) の行の高さと字は本棚の木の「…」(.tree-node-menu button) と同じ。
+// 比べる相手は同じ実行の木のメニューの行 (字の高さに依る px を絶対値で比べない・#748)。
+import { test, expect } from './helpers/test-base.js';
+import { mockSyncReady } from './helpers/sync.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+test.use({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+const here = dirname(fileURLToPath(import.meta.url));
+const UD = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
+const LIB = readFileSync(join(here, '../fixtures/fixture-library.json'), 'utf-8');
+const ARTICLES_PATH = 'private/publish/articles.json';
+
+const BASE = Date.UTC(2026, 10, 1, 0, 0, 0);
+const pad = (i) => String(i).padStart(2, '0');
+// 60件の見本 (article-list-779 と同じ形)
+function sampleArticles() {
+    const out = [];
+    for (let i = 1; i <= 60; i++) {
+        const a = {
+            id: 'a' + pad(i), slug: 'a' + pad(i), publicId: null, title: '記事' + pad(i), tags: [],
+            blocks: [{ id: 'b' + pad(i), type: 'text', markdown: '本文' }],
+            theme: { layout: 'book-a-shelf-a', color: 'gold-white' }, sourceShelfId: null,
+            published: false, createdAt: BASE + i * 60000, updatedAt: BASE + 10000000 + ((i * 37) % 60) * 60000, lastBuiltAt: null,
+        };
+        if (i % 5 === 0) { a.published = true; a.publicId = 'pub' + pad(i) + 'xxxxx'; a.lastBuiltAt = a.updatedAt + 1; }
+        out.push(a);
+    }
+    const at = (i) => out[i - 1];
+    at(7).title = '雨の日の読書';
+    at(13).blocks[0].markdown = '湖のほとりで読む';
+    at(21).blocks = [{ id: 'bk21', type: 'book', asin: 'B000000003', show: { memo: true } }];
+    at(33).blocks = [{ id: 'sh33', type: 'shelf', shelfId: 'fixshelf', items: [{ asin: 'B000000001' }] }];
+    // 中身が空: 一覧の新規作成の既定の題でブロック無し／本の入口が入れた形 (題＝本の題名・show が全部 false)
+    Object.assign(at(39), { title: '無題の記事', blocks: [] });
+    Object.assign(at(41), { title: 'フィクスチャの本 2', blocks: [{ id: 'bk41', type: 'book', asin: 'B000000002', show: { memo: false } }] });
+    // 別の版 (#778 の印)
+    at(50).mergeNote = { role: 'original', pair: 'a51', at: BASE };
+    at(51).mergeNote = { role: 'variant', pair: 'a50', at: BASE };
+    return out;
+}
+
+async function boot(page, { articles = sampleArticles() } = {}) {
+    await page.addInitScript(([u, l]) => {
+        localStorage.setItem('virtualBookshelf_userData', u);
+        localStorage.setItem('virtualBookshelf_library', l);
+        localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
+    }, [UD, LIB]);
+    await page.goto('index.html');
+    await expect.poll(() => page.evaluate(() => !!(window.bookshelf && window.bookshelf.userData))).toBe(true);
+    await page.evaluate(([arts, path]) => {
+        window.bookshelf.saveUserData = async () => {};
+        if (window.HubAuth) window.HubAuth.renderSignInButton = () => {};
+        const mem = new Map([[path, { articles: arts }]]);
+        window.mem779 = mem;
+        const ad = window.bookshelf.storage.adapter;
+        ad.readJSON = async (p) => (mem.has(p) ? JSON.parse(JSON.stringify(mem.get(p))) : null);
+        // writes779＝articles.json に届いた回数。failWrite779 を立てると書き込みが落ちる (⑦)
+        window.writes779 = 0;
+        ad.writeJSON = async (p, d) => {
+            if (window.failWrite779) throw new Error('offline');
+            if (p === path) window.writes779++;
+            mem.set(p, JSON.parse(JSON.stringify(d)));
+        };
+    }, [articles, ARTICLES_PATH]);
+    await mockSyncReady(page, true);
+    await openList(page);
+}
+const openList = (page) => page.evaluate(() => window.bookshelf.openPublishPagesModal());
+const rows = (page, sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)]
+    .filter(e => e.getClientRects().length && e.getBoundingClientRect().height > 0)
+    .map(e => ({ h: e.getBoundingClientRect().height, font: parseFloat(getComputedStyle(e).fontSize) })), sel);
+// 相手: 本棚の木の「…」の行 (同じ作りの物を置いて測る。home-layout-ops の型)
+const treeRow = (page) => page.evaluate(() => {
+    const m = document.createElement('div'); m.className = 'tree-node-menu'; m.innerHTML = '<button type="button">名前を変更</button>';
+    document.body.appendChild(m); const b = m.querySelector('button');
+    const r = { h: b.getBoundingClientRect().height, font: parseFloat(getComputedStyle(b).fontSize) }; m.remove(); return r;
+});
+
+for (const width of [1280, 390]) {
+    test(`#931 記事の「⋯」の行は本棚の木の「…」と同じ高さと字 (${width})`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await boot(page);
+        const tree = await treeRow(page);
+        const check = (list, name) => {
+            expect(list.length, name).toBeGreaterThan(0);
+            for (const r of list) {
+                expect(Math.abs(r.font - tree.font), `${name} の字`).toBeLessThanOrEqual(0.5);
+                if (width > 900) expect(Math.abs(r.h - tree.h), `${name} の行の高さ`).toBeLessThanOrEqual(1);
+                else expect(r.h, `${name} の行の高さ (900px 以下は 44px 以上)`).toBeGreaterThanOrEqual(44);
+            }
+        };
+        await expect(page.locator('#art-head-more')).toBeVisible({ timeout: 15000 });
+        await page.locator('#art-head-more').click();
+        await expect(page.locator('#art-head-menu')).toBeVisible();
+        check(await rows(page, '#art-head-menu .art-more-item'), '一覧の頭の⋯');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#art-head-menu')).toBeHidden();
+        await page.locator('.pp-row-more').first().click();
+        await expect(page.locator('#art-row-menu')).toBeVisible();
+        check(await rows(page, '#art-row-menu .art-more-item'), '一覧の行の⋯');
+    });
+}
