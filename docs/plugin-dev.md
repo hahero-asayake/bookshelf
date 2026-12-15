@@ -525,7 +525,7 @@ api.registerCommand({
 | `note:updated` | `{ asin, note }` | 短文メモを保存した時、★（評価）を付けた・外した時、`updateNote` の時。 |
 | `export:before` | `{ state }` | バックアップの書き出しで変換を当てる直前。 |
 | `export:after` | `{ result }` | 同じく変換を当てた後。 |
-| `sync:completed` | `{}` | 保存先への書き込みが成功した時。 |
+| `sync:completed` | `{}` | 本・本棚・メモ・設定の変更が保存先に届いた時。続けた変更はまとめて1回。 |
 | `ui:books-rendered` | `{ view, changed? }` | 本の一覧を描き終えた時。 |
 | `ui:book-detail-rendered` | `{ asin, book, container }` | 本の詳細を描き終えた時。 |
 | `ui:book-modal-opened` | `{ asin }` | 非推奨で、`ui:book-detail-rendered` の直後に出る古い名前。 |
@@ -536,6 +536,7 @@ api.registerCommand({
 - `book:removed`: まとめて除外した時も1冊ごとに出ます。除外した本は本棚の `books` からも見えなくなります（所属は残り、解除すると戻ります。`bookshelf:updated` は出ません）。
 - `bookshelf:removed`: 下の本棚もまとめて消えた時は、1つずつ出ます。
 - `note:updated`: メモを公開に出すかどうかの切り替えでは出ません。
+- `sync:completed`: アプリが本・本棚・メモ・設定の変更を保存先へ送り終えた時に出ます。変更の少し後にまとめて送るので、続けて変更した時は1回だけ出ます。保存に失敗した時と、保存先につないでいない時は出ません（次に送り終えた時に出ます）。変更が無くても出ることがあるので、ハンドラは何度呼ばれてもよい作りにしてください。`writePluginFile` で書いたファイルは、返した Promise が解決した時点で保存先に届いています（このイベントを待つ必要はありません）。
 - `ui:books-rendered`: `changed` は描き直した本の数で、付かない時もあります。
 
 ## 9. 標準プラグインを実例として読む
