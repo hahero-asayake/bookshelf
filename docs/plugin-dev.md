@@ -270,6 +270,45 @@ api.registerCommand({
 });
 ```
 
+### 入力のあと少し待ってまとめて保存する
+
+打つたび・押すたびに保存すると、保存先への書き込みが増えます。`schedulePendingSave` で「最後の操作から少し待って1回だけ保存する」予約を置けます。予約が残ったままページを離れる時・プラグインを止める時は、アプリがその場で実行するので、入力は捨てられません。
+
+ただし、ページを離れる時（`reason` が `'leave'`）に確実に終わるのは、同期で終わる処理だけです。保存先への書き込みは、終わるのを待たずにページが閉じられることがあります。そこで、端末に控えを書いておき、次に開いた時に送ります。
+
+<!-- example: draft-save/activate -->
+```js
+const KEPT = 'draft-save:count';
+let count = 0;
+
+async function send() {
+    await api.writePluginFile('count.json', JSON.stringify({ count }));
+    localStorage.removeItem(KEPT); // 送れたら控えを消す
+}
+
+function save({ reason }) {
+    localStorage.setItem(KEPT, String(count)); // 同期で終わる＝離れる時も残る
+    if (reason === 'leave') return; // 保存先へは次に開いた時に送る
+    return send();
+}
+
+// 前に離れた時の控えがあれば送る
+const kept = localStorage.getItem(KEPT);
+if (kept !== null) {
+    count = Number(kept) || 0;
+    send().catch((e) => console.warn('控えを送れなかったので次に開いた時にもう一度送る', e));
+}
+
+api.registerCommand({
+    id: 'draft-save',
+    title: '押した数をあとでまとめて保存する',
+    run: () => {
+        count += 1;
+        api.schedulePendingSave('count', save, 1000); // 1秒の間に何度押しても保存は1回
+    }
+});
+```
+
 ### 長文メモのテンプレート
 
 長文メモ（本ごとの Markdown）の本文の雛形を足します。新しく作るメモに最初から入る物と、書く途中で一覧から選んで入れる物の2通りがあります。
@@ -501,6 +540,9 @@ api.registerCommand({
 | `setConfig(partial)` | 設定に重ねて保存する（Promise）。 |
 | `writePluginFile(rel, text)` | `plugins/<id>/data/<rel>` に書く（Promise）。 |
 | `readPluginFile(rel)` | 同じ場所から読む（Promise\<string \| null>）。 |
+| `schedulePendingSave(name, fn, ms)` | `ms` ミリ秒後に `fn` を1回実行する予約を置く（同じ `name` は前の予約を置き換える）。置けたら `true`。 |
+| `flushPendingSave(name)` | その予約を今すぐ実行する。実行したら `true`、予約が無ければ `false`。 |
+| `hasPendingSave(name)` | その予約が残っているか。 |
 | `on(event, handler)` | イベントを購読し、外す関数を返す。 |
 | `off(event, handler)` | 購読を外す。 |
 
@@ -508,6 +550,8 @@ api.registerCommand({
 - `writePluginFile`: 保存先が未接続だと例外です。`rel` に `..` は使えません。
 - `readPluginFile`: **ファイルが無い時だけ `null`** です。読めない時（通信・権限）と保存先が未接続の時は例外になります。保存先の種類に関わらず同じです。
 - `on`: 無効にした時は自動で外れます。
+- `schedulePendingSave`: `name` は英数字と `_` `.` `-` の1〜64字、`ms` は 0〜60000（書かない・数でない時は 400）。合わない引数は警告を出して `false` を返します。予約はプラグインごとに別で、他のプラグインやアプリの予約には触れません。`fn` には `{ reason }` が届きます。`reason` は、時間が来た時 `'timer'`・`flushPendingSave` から `'flush'`・ページを離れる時 `'leave'`・プラグインを止める時（無効にした・入れ直した）`'unload'` です。
+- ページを離れる時（`'leave'`）に確実に終わるのは同期で終わる処理だけです。保存先への書き込み（`setConfig`・`writePluginFile`）は待たずに閉じられることがあるので、端末に控えを書き、次に開いた時に送ります（[5章](#入力のあと少し待ってまとめて保存する)）。
 
 ## 8. イベント一覧
 

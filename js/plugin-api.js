@@ -109,6 +109,7 @@ class BookshelfPluginAPI {
                 detailSectionIds: new Set(),
                 bookMemoTemplateIds: new Set(),
                 styleIds: new Set(),
+                pendingSaveNames: new Set(), // イシュー#932: schedulePendingSave で使った name (止める時に 'unload' で実行する)
                 settingsRegistered: false
             });
         }
@@ -212,8 +213,56 @@ class BookshelfPluginAPI {
             getConfig: () => self.getPluginConfig(pluginId),
             setConfig: (partial) => self.setPluginConfig(pluginId, partial),
             writePluginFile: (rel, text) => self.writePluginFile(pluginId, rel, text),
-            readPluginFile: (rel) => self.readPluginFile(pluginId, rel)
+            readPluginFile: (rel) => self.readPluginFile(pluginId, rel),
+            // イシュー#932: 保存の予約 (道具の口)。本体の PendingSave に plugin:<id>:<name> で載せる。
+            // 本体の予約や他のプラグインの予約には触れない (flushAll は出さない)。
+            schedulePendingSave: (name, fn, ms) => self._schedulePluginPendingSave(pluginId, reg, name, fn, ms),
+            flushPendingSave: (name) => self._flushPluginPendingSave(pluginId, name),
+            hasPendingSave: (name) => self._hasPluginPendingSave(pluginId, name)
         };
+    }
+
+    // ===== 保存の予約 (イシュー#932・道具の口) =====
+    // name は英数字と _ . - の 1〜64 字。合わなければ console.warn して false。
+    static PENDING_SAVE_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+    _pluginPendingSaveKey(pluginId, name, method) {
+        if (typeof name !== 'string' || !BookshelfPluginAPI.PENDING_SAVE_NAME_RE.test(name)) {
+            console.warn(`[plugin:${pluginId}] ${method}: name は英数字と _ . - の1〜64字にしてください`, name);
+            return null;
+        }
+        if (typeof window === 'undefined' || !window.PendingSave) {
+            console.warn(`[plugin:${pluginId}] ${method}: 保存の予約が使えません`);
+            return null;
+        }
+        return `plugin:${pluginId}:${name}`;
+    }
+
+    _schedulePluginPendingSave(pluginId, reg, name, fn, ms) {
+        const key = this._pluginPendingSaveKey(pluginId, name, 'schedulePendingSave');
+        if (!key) return false;
+        if (typeof fn !== 'function') {
+            console.warn(`[plugin:${pluginId}] schedulePendingSave: fn は関数にしてください`);
+            return false;
+        }
+        // ms は 0〜60000 に丸める (数でなければ 400)
+        let wait = (typeof ms === 'number' && Number.isFinite(ms)) ? ms : 400;
+        wait = Math.min(60000, Math.max(0, wait));
+        window.PendingSave.schedule(key, fn, wait);
+        reg.pendingSaveNames.add(name);
+        return true;
+    }
+
+    _flushPluginPendingSave(pluginId, name) {
+        const key = this._pluginPendingSaveKey(pluginId, name, 'flushPendingSave');
+        if (!key) return false;
+        return window.PendingSave.flush(key, 'flush');
+    }
+
+    _hasPluginPendingSave(pluginId, name) {
+        const key = this._pluginPendingSaveKey(pluginId, name, 'hasPendingSave');
+        if (!key) return false;
+        return window.PendingSave.has(key);
     }
 
     /**
@@ -222,6 +271,12 @@ class BookshelfPluginAPI {
     unregisterPlugin(pluginId) {
         const reg = this._pluginRegistrations.get(pluginId);
         if (!reg) return;
+        // イシュー#932: 残っている保存の予約は捨てずに 'unload' で実行してから外す
+        // (入力を捨てない・古い版の予約を残さない＝#839)。外す前に走らせるので fn はまだ口を使える。
+        if (reg.pendingSaveNames && reg.pendingSaveNames.size && typeof window !== 'undefined' && window.PendingSave) {
+            for (const name of reg.pendingSaveNames) window.PendingSave.flush(`plugin:${pluginId}:${name}`, 'unload');
+            reg.pendingSaveNames.clear();
+        }
         for (const { off } of reg.eventHandlers) {
             try { off(); } catch (_) {}
         }

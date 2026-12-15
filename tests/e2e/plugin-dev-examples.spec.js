@@ -31,7 +31,7 @@ const helloButton = (page) => page.locator('#header-controls [title="蔵書の�
 
 test.describe('プラグイン開発者向けガイドの見本', () => {
     test('印つきの見本が全部読み込まれ、コマンド・ボタン・節・データファイル・テンプレート・設定・ウィジェットが画面で動き、無効にすると消える', async ({ page }) => {
-        expect(EXAMPLES.map((p) => p.id)).toEqual(expect.arrayContaining(['my-first-plugin', 'hello-bookshelf', 'same-author', 'open-count', 'memo-template']));
+        expect(EXAMPLES.map((p) => p.id)).toEqual(expect.arrayContaining(['my-first-plugin', 'hello-bookshelf', 'same-author', 'open-count', 'draft-save', 'memo-template']));
         await page.setViewportSize({ width: 1280, height: 900 });
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
@@ -62,6 +62,13 @@ test.describe('プラグイン開発者向けガイドの見本', () => {
             await runCommand(page, '押した回数', '押した回数を数える');
             expect(await d).toBe('1 回目です');
             await expect.poll(() => store.get('plugins/open-count/data/counts.json') || '').toContain('"opened":1'); // writePluginFile は渡した字のまま
+        });
+
+        await test.step('5章 まとめて保存: 1秒の間に2回押すと、保存は1回で count.json に 2 が載り、送れたら端末の控えが消える', async () => {
+            await runCommand(page, 'まとめて保存', '押した数をあとでまとめて保存する');
+            await runCommand(page, 'まとめて保存', '押した数をあとでまとめて保存する');
+            await expect.poll(() => store.get('plugins/draft-save/data/count.json') || '').toBe('{"count":2}');
+            await expect.poll(() => page.evaluate(() => localStorage.getItem('draft-save:count'))).toBeNull();
         });
 
         await test.step('5章 本の詳細の節: 同じ著者の本だけを数え、他に無い本では節を出さない', async () => {
