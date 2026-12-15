@@ -86,7 +86,9 @@ test.describe('S: 設定', () => {
             });
             await openSettings(page);
             await page.locator('.settings-cat[data-cat="plugins-section"]').click();
-            await expect(page.locator('#plugins-section')).toHaveJSProperty('open', true);
+            // イシュー#943: 設定の行からプラグインの専用ページへ移る (一覧の入れ物がページの中に出る)
+            await expect(page.locator('#plugins-page')).toHaveClass(/show/);
+            await expect(page.locator('#plugins-page #plugin-list-section')).toBeVisible();
         });
     }
 

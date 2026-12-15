@@ -1568,6 +1568,61 @@ class _SettingsMethods {
         return SETTINGS_JUMP_CLOSE_DEFAULT;
     }
 
+    // イシュー#943: プラグインの画面を専用ページ (#/plugins・面 plugins-page・親は設定の一覧) に置くかの切り替え
+    // (#933 の決裁＝案A)。端末ごと: localStorage 'bookshelf.flag.pluginsPage' が '0' = 今の設定の節・'1' = 専用ページ・
+    // それ以外 = 既定 (PLUGINS_PAGE_DEFAULT)。撤去の時は設定の節の中身・この関数・helper の分岐を消す
+    _pluginsPageOn() {
+        const PLUGINS_PAGE_DEFAULT = true;
+        try {
+            const v = window.localStorage.getItem('bookshelf.flag.pluginsPage');
+            if (v === '0') return false;
+            if (v === '1') return true;
+        } catch (_) { /* no-op: ストレージ不可時は既定 */ }
+        return PLUGINS_PAGE_DEFAULT;
+    }
+
+    // イシュー#943: 設定の #plugins-section の中身を専用ページへ付け替える (中身の DOM は1組だけ・同じノードなので
+    // id と結び付けたイベントを保つ)。切り替えがオフなら付け替えない。1回だけ
+    _mountPluginsPage() {
+        if (!this._pluginsPageOn()) return false;
+        const host = document.getElementById('plugins-page-body');
+        if (!host) return false;
+        if (host.dataset.mounted === '1') return true;
+        const body = document.querySelector('#plugins-section > .settings-section-body');
+        if (!body) return false;
+        while (body.firstChild) host.appendChild(body.firstChild);
+        host.dataset.mounted = '1';
+        return true;
+    }
+
+    // イシュー#943: プラグインの専用ページを開く入口 (設定の行・#/plugins の着地・進むで開き直す)。
+    // 親 (設定の一覧) が開いていなければ先に開く (直に開いた時も←・ESC・戻るの行き先を設定の一覧にそろえる)
+    async _openPluginsPage() {
+        if (!this._pluginsPageOn()) { await this._openSettingsModal('plugins-section'); return; }
+        const modal = document.getElementById('plugins-page');
+        if (!modal || !this._mountPluginsPage()) return;
+        const settings = document.getElementById('settings-modal');
+        if (!(settings && settings.classList.contains('show'))) await this._openSettingsModal();
+        if (this._overlays().has('plugins-page')) return;
+        modal.classList.add('settings-fullpage');
+        this._overlays().open(modal, { kind: 'modal', size: 'lg', hist: false });
+        if (typeof window.applyIcons === 'function') window.applyIcons(modal);
+        this._surface().open('plugins-page', { close: (o) => this._closePluginsPage(o), route: { view: 'plugins' } });
+        if (!modal.dataset.bound) {
+            modal.dataset.bound = '1';
+            const back = document.getElementById('plugins-page-back');
+            if (back) back.addEventListener('click', () => this._closePluginsPage());
+        }
+        this._renderPluginListSection().catch(e => console.warn('plugin list render failed', e));
+    }
+
+    // イシュー#943: ←・ESC・戻るで閉じる。行き先は Surface の define の親 (設定の一覧)
+    _closePluginsPage({ fromHistory = false } = {}) {
+        this._overlays().close('plugins-page', { reason: fromHistory ? 'history' : 'button' });
+        if (fromHistory) return;
+        this._surface().close('plugins-page', { route: this._surface().parent('plugins-page') || { view: 'settings' } });
+    }
+
     async _openSettingsModal(targetId, { switchFrom, reopen } = {}) {
         const modal = document.getElementById('settings-modal');
         if (!modal) return;
@@ -1680,6 +1735,8 @@ class _SettingsMethods {
     // カテゴリを有効化 (pane 表示 + レール active + ヘッダー差し替え + 遅延描画)。
     // スマホでは一覧→詳細で履歴を 1 段積む (戻る/スワイプで一覧へ)。
     _activateSettingsCategory(id, { push = true } = {}) {
+        // イシュー#943: プラグインは専用ページ #/plugins へ移る (切り替えオフの時は今の設定の節)
+        if (id === 'plugins-section' && this._pluginsPageOn()) { this._openPluginsPage(); return; }
         const content = document.querySelector('.settings-modal-content');
         const detail = document.getElementById('settings-detail');
         const target = document.getElementById(id);

@@ -18,6 +18,12 @@ const SUB_TARGET_CATEGORY = {
     'sync-method-select': 'sync-section',
 };
 
+// イシュー#943: プラグインの専用ページの切り替えがオンか (状態検査)。オンの時だけ起動の時に設定の節の中身を
+// ページへ付け替える (#plugins-page-body に data-mounted="1") ので、その印を読む (アプリの内部メソッドを呼ばない)
+export async function pluginsPageOn(page) {
+    return (await page.locator('#plugins-page-body[data-mounted="1"]').count()) > 0;
+}
+
 // 設定モーダルを実際のクリックで開く。targetId を渡すとそのカテゴリ(または親カテゴリ)まで進める。
 export async function openSettingsByClick(page, targetId) {
     // PC用(#sidebar-settings)とモバイル用([data-mobile-nav="settings"])はDOM上に両方常在し、
@@ -31,6 +37,12 @@ export async function openSettingsByClick(page, targetId) {
     if (!targetId) return;
     const cat = SUB_TARGET_CATEGORY[targetId] || targetId;
     await page.locator(`#settings-master .settings-cat[data-cat="${cat}"]`).click();
+    // イシュー#943: プラグインの行は専用ページ #/plugins へ移る (切り替え bookshelf.flag.pluginsPage がオンの時)。
+    // ページが見えるまで進める (オフの時は今の設定の節が開くだけ)
+    if (cat === 'plugins-section' && await pluginsPageOn(page)) {
+        await page.locator('#plugins-page').waitFor({ state: 'visible' });
+        return;
+    }
     if (cat === targetId) return;
     // サブ要素(カテゴリ内の特定入力)まで指定された場合は、_scrollSettingsTo と同じ見た目
     // (scrollIntoView+focus)を実際のDOM要素に対して再現する(visual回帰#548 step4で実測・
@@ -78,4 +90,14 @@ export async function confirmOpenSettingsForTest(page, message, targetId) {
 // 確かめるテスト専用。実クリックでは対象のnavボタン自体が非表示で押せない=利用者操作で再現不可)。
 export async function openSettingsForTest(page, targetId) {
     await page.evaluate((id) => window.bookshelf._openSettingsModal(id), targetId);
+}
+
+// イシュー#943: ESC で設定の外まで出る (利用者操作)。プラグインの専用ページが上に開いていれば、
+// 1回目の ESC はページを閉じて設定の一覧へ戻る (親＝設定の一覧) ので、もう1回押す
+export async function escapeOutOfSettings(page) {
+    if (await page.locator('#plugins-page.show').count()) {
+        await page.keyboard.press('Escape');
+        await page.locator('#plugins-page').waitFor({ state: 'hidden' });
+    }
+    await page.keyboard.press('Escape');
 }

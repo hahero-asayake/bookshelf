@@ -79,6 +79,7 @@
         if (c.view === 'publish') return c.id ? `#/publish/${encodeURIComponent(c.id)}` : '#/publish';
         if (c.view === 'publish-settings') return '#/publish/settings';
         if (c.view === 'settings') return '#/settings'; // イシュー#494: 本体設定モーダル
+        if (c.view === 'plugins') return '#/plugins'; // イシュー#943: プラグインの専用ページ
         return '';
     }
 
@@ -346,7 +347,8 @@
             // settings-modal の close+route復元 (closeFace3・routeChanged あり→replace・即時) を同じ操作内で
             // 2回 individually apply すると実行タイミングが噛み合わず段が余る (#494 step2 で実測)。1回に統合する
             case 'closeSettings3': {
-                const faces = s.faces.filter((f) => f.id !== 'settings-cat' && f.id !== 'settings-modal');
+                // イシュー#943: 上に積んだプラグインのページ (plugins-page) も親の設定と一緒に畳む
+                const faces = s.faces.filter((f) => f.id !== 'settings-cat' && f.id !== 'settings-modal' && f.id !== 'plugins-page');
                 const route = input.route ? canonRoute(input.route) : { view: 'main' };
                 return { ...s, faces, route, source: 'ui' };
             }

@@ -11,6 +11,7 @@
 //   #/publish/settings              → { view: 'publish-settings' }
 //   #/publish/<id>                  → { view: 'publish', id }
 //   #/settings                      → { view: 'settings' }        (本体設定・イシュー#494)
+//   #/plugins                       → { view: 'plugins' }         (プラグインの専用ページ・イシュー#943)
 //
 // 旧形式互換（既存リンクが壊れない範囲）:
 //   #book-<asin>                    → { view: 'book', asin } として扱う
@@ -27,7 +28,7 @@
 //   router.navigateSettings();        // イシュー#494
 //
 // route オブジェクトのプロパティ:
-//   view: 'main' | 'bookshelf' | 'book' | 'publish' | 'publish-settings' | 'settings'
+//   view: 'main' | 'bookshelf' | 'book' | 'publish' | 'publish-settings' | 'settings' | 'plugins'
 //   slug?: string         (bookshelf)
 //   asin?: string         (book)
 //   from?: string         (book — どの本棚から開いたか)
@@ -84,6 +85,11 @@ class BookshelfRouter {
         this._setHash('#/settings', replace);
     }
 
+    // イシュー#943: プラグインの専用ページ (親は設定の一覧)
+    navigatePlugins({ replace = false } = {}) {
+        this._setHash('#/plugins', replace);
+    }
+
     // ===== パース =====
     parse(hash) {
         if (!hash || hash === '#' || hash === '#/') {
@@ -114,6 +120,10 @@ class BookshelfRouter {
         // #/settings (イシュー#494: 本体設定モーダル)
         if (/^\/settings\/?$/.test(stripped)) {
             return { view: 'settings' };
+        }
+        // #/plugins (イシュー#943: プラグインの専用ページ)
+        if (/^\/plugins\/?$/.test(stripped)) {
+            return { view: 'plugins' };
         }
 
         // #book/<asin>?from=<id>

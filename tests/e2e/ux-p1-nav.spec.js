@@ -129,7 +129,22 @@ test('P1: プラグインは設定の一覧から開ける (左ペイン降格�
     await page.locator('#sidebar-settings').click();
     await expect(page.locator('#settings-modal')).toHaveClass(/show/);
     await page.locator('.settings-cat[data-cat="plugins-section"]').click();
+    // イシュー#943: 設定の行からプラグインの専用ページ #/plugins へ移る
+    await expect(page.locator('#plugins-page')).toHaveClass(/show/);
+    await expect(page.locator('#plugins-page #plugin-list-section')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/plugins');
+    expect(errors).toEqual([]);
+});
+
+test('P1: 切り替え bookshelf.flag.pluginsPage=0 の時は、今の設定の節が開く (イシュー#943・戻せる道)', async ({ page }) => {
+    await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pluginsPage', '0'); } catch (_) { /* no-op */ } });
+    const errors = await bootApp(page);
+    await page.locator('#sidebar-settings').click();
+    await expect(page.locator('#settings-modal')).toHaveClass(/show/);
+    await page.locator('.settings-cat[data-cat="plugins-section"]').click();
     await expect(page.locator('#plugins-section')).toHaveJSProperty('open', true);
+    await expect(page.locator('#plugins-section #plugin-list-section')).toBeVisible();
+    await expect(page.locator('#plugins-page')).not.toHaveClass(/show/);
     expect(errors).toEqual([]);
 });
 

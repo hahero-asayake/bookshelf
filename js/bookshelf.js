@@ -699,6 +699,7 @@ class VirtualBookshelf {
         // フッターの「閉じる」(#settings-modal-done) は ADR-047 P2 で廃止 (× と同機能の二重を解消)。
 
         this._modalHistNormalizeOnBoot();
+        this._mountPluginsPage(); // イシュー#943: プラグインの画面を専用ページへ付け替える (切り替えオフなら何もしない)
         // 全モーダル共通: Esc で最前面の開いているモーダルを閉じる (各モーダルの × と同じ処理を呼ぶ)
         if (!this._globalModalEscBound) {
             this._globalModalEscBound = true;
@@ -6135,6 +6136,9 @@ class VirtualBookshelf {
                 const modal = document.getElementById('settings-modal');
                 const already = modal && modal.classList.contains('show');
                 if (!already) this._openSettingsModal();
+            } else if (route.view === 'plugins') {
+                // イシュー#943: #/plugins への直リンク・起動時の着地・リロード (親の設定の一覧を先に開く)
+                this._openPluginsPage().catch(() => {});
             }
         } finally {
             this._suppressRouterUpdate = false;
@@ -6155,7 +6159,7 @@ class VirtualBookshelf {
         };
         // イシュー#760: 直前に別の面 (パレット等) を閉じた戻るの予約 (go) が着地する前に面を閉じて移ると、2つの go が
         // 重なって設定が残った (X19・パレットの「ホーム」)。面が開いている時だけ、予約の着地を待ってから移る
-        const pageOpen = this._overlays().has('settings-modal') || this._overlays().has('publish-settings-modal');
+        const pageOpen = this._overlays().has('settings-modal') || this._overlays().has('publish-settings-modal') || this._overlays().has('plugins-page');
         if (pageOpen && this.nav && this.nav._pendingGo) {
             let done = false;
             const once = () => { if (done) return; done = true; window.removeEventListener('popstate', onPop); setTimeout(go, 0); };
@@ -6180,6 +6184,8 @@ class VirtualBookshelf {
             if (ov.has('publish-pages-modal')) this.closePublishPagesModal();
             closed = true;
         }
+        // イシュー#943: プラグインのページは親の設定ごと閉じる (見た目だけ先に外し、段は設定の閉じ方で畳む)
+        if (ov.has('plugins-page')) { ov.close('plugins-page', { reason: 'program' }); this._surface().close('plugins-page', { hist: false }); closed = true; }
         if (ov.has('settings-modal')) { this._closeSettingsModal(); closed = true; }
         return closed;
     }
@@ -7381,6 +7387,7 @@ class VirtualBookshelf {
         const t = {
             'settings-modal': () => this._openSettingsModal(),
             'settings-cat': () => this._openSettingsModal(st.cat, { reopen: true }), // イシュー#762: 進むは今の積み方のまま
+            'plugins-page': () => this._openPluginsPage(), // イシュー#943
             'drawer': () => { this._histNoAnimOnce(document.getElementById('app-sidebar')); this._histNoAnimOnce(document.querySelector('.mobile-scrim')); this._openDrawer(); },
             'publish-pages-modal': () => this.openPublishPagesModal(),
             'publish-settings-modal': () => this.openPublishSettingsModal(),
@@ -7487,6 +7494,9 @@ class VirtualBookshelf {
         // ×の代わりに←を出す/PCでは←も置かない、の見た目は各画面側 (index.html・CSS)。親は1か所 (ここ) で決める
         S.define('settings-modal', { overlay: false, exit: 'page', parent: { view: 'main' } }); // 行き先の1つ (PCは←無し・§4-2)
         S.define('publish-settings-modal', { overlay: false, exit: 'page', parent: { view: 'publish' } }); // 親は常に公開の一覧 (開いた場所には戻さない・§4-3)
+        // イシュー#943: プラグインの専用ページ。親は設定の一覧 (直に開いた時も同じ)。再読み込みは URL の着地で開き直す。
+        // close は ESC (.modal-close を持たない面) と戻るの閉じ方
+        S.define('plugins-page', { overlay: false, exit: 'page', parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });
         // ホームの編集モード (イシュー#511 X1 W8): overlay(DOM)を持たない状態トグル。exit:'edit'=Esc/戻るは
         // 完了と同じ(_exitEditMode)。hist既定(mobile)のまま=スマホは段を積み戻るで抜けられる・PCは積まない
         // (P9と同じ非対称だが、ここは新設の面なのでS6を待たず既存のhist:'mobile'に素直に従うだけ)

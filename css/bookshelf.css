@@ -9215,6 +9215,24 @@ body.select-mode .drag-handle { display: none; }
     }
 }
 
+/* イシュー#943: プラグインの専用ページ (#/plugins)。設定と同じ全画面の大きさ (.settings-fullpage)・中身は設定の節の中身を付け替えた物 */
+#plugins-page.settings-fullpage {
+    left: var(--left-col, 220px);
+    width: calc(100% - var(--left-col, 220px));
+    background: var(--bg);
+    padding: 0;
+}
+#plugins-page.settings-fullpage .plugins-page-content {
+    max-width: none; width: 100%; height: 100%; max-height: none; border-radius: 0; margin: 0;
+    display: flex; flex-direction: column;
+}
+#plugins-page.settings-fullpage .modal-header { box-shadow: none; display: flex; align-items: center; gap: .5rem; }
+#plugins-page .plugins-page-body { flex: 1; overflow-y: auto; max-width: 760px; width: 100%; margin: 0 auto; padding: 1.5rem 2rem 6rem; box-sizing: border-box; }
+@media (max-width: 900px) {
+    #plugins-page.settings-fullpage { left: 0; width: 100%; }
+    #plugins-page .plugins-page-body { padding: 1rem 1rem 3rem; }
+}
+
 /* イシュー#521 X2: 「選んで置く」。つまみは button (フォーカスが当たる＝W6)。選んだ部品は枠を強調し、
    他の部品と穴の枠は「ここへ置ける」ことが分かるよう枠線をアクセントにする */
 .widget-grip {

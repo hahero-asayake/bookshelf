@@ -4,7 +4,7 @@
 // c. 同じ URL から入れ直すと、古い版を止めてから新しい版を動かす
 // 試験用のプラグインは保存先に置き、起動の読込から動かす (関数の直呼びで activate しない)。
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { openCommandPalette } from './helpers/nav.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 
@@ -155,7 +155,7 @@ test('同じ URL から入れ直すと、古い版を止めてから新しい版
     expect(await page.evaluate(() => window.bookshelf.pluginLoader.loaded.get('probe').manifest.version)).toBe('0.2.0');
 
     // ⌘K のコマンドは新しい版
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
     await openCommandPalette(page);
     await page.locator('#cmdk-input').fill('Probe');

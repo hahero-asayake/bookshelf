@@ -4,7 +4,7 @@
 // files が複数の時に全部が同じ中身で保存先に残る・保存先が GitHub の時も同じに動く、の穴。
 // 外のネットには出ない: raw.githubusercontent.com は page.route で模擬する (保存先はハブの模擬と GitHub の模擬)。
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
@@ -91,7 +91,7 @@ test('URL から入れる → 同じ起動で動く → 保存先に残る → �
     expect([...new Set(reqs)].sort()).toEqual([base + 'data/extra.txt', base + 'index.js', base + 'manifest.json']);
 
     // 再読込: GitHub へは取りに行かず、保存先から起動の読込で動く
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
     const n = reqs.length;
     await page.reload();
@@ -181,7 +181,7 @@ test('GitHub の保存先: URL から入れる → 同じ起動で動く → リ
     expect(readGitHubFileForTest(gh, `plugins/${ID}/index.js`)).toBe(INDEX_JS);
     expect(readGitHubFileForTest(gh, `plugins/${ID}/data/extra.txt`)).toBe(EXTRA);
 
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
     const n = reqs.length;
     await page.reload();

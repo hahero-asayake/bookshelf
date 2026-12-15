@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026121601-941">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026121603-943">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1114,6 +1114,18 @@
     </div>
 
     <!-- 公開の設定モーダル (イシュー#442・ADR-145: #publish-section を撤去し統合。IDと保存処理は変更しない) -->
+    <!-- イシュー#943: プラグインの専用ページ (#/plugins・親は設定の一覧)。中身は設定の #plugins-section の中身を
+         起動の時に付け替える (同じノード＝id と結び付けを保つ)。切り替え bookshelf.flag.pluginsPage='0' で付け替えず今の設定の節のまま -->
+    <div id="plugins-page" class="modal">
+        <div class="modal-content plugins-page-content">
+            <div class="modal-header plugins-page-header">
+                <button class="settings-md-back" id="plugins-page-back" type="button" aria-label="← 設定"><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span>設定</button>
+                <h2><span class="h-icon" data-icon="puzzle" data-icon-size="20"></span>プラグイン</h2>
+            </div>
+            <div class="plugins-page-body settings-section-body" id="plugins-page-body"></div>
+        </div>
+    </div>
+
     <div id="publish-settings-modal" class="modal">
         <div class="modal-content art-modal-content">
             <button class="modal-close" id="publish-settings-close">×</button>
@@ -1737,7 +1749,7 @@
     <script defer src="js/icons.js?v=2026121497"></script>
     <script defer src="js/overlay-manager.js?v=2026121603"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
-    <script defer src="js/ui/surface.js?v=2026110400"></script>
+    <script defer src="js/ui/surface.js?v=2026121620"></script>
     <script defer src="js/ui/shortcuts.js?v=2026121603"></script>
     <script defer src="js/ui/key-nav.js?v=2026121497"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
@@ -1785,8 +1797,8 @@
     <script defer src="js/plugin-api.js?v=2026121604"></script>
     <script defer src="js/plugin-loader.js?v=2026121601"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
-    <script defer src="js/router.js?v=2026110210"></script>
-    <script defer src="js/nav-state.js?v=2026120692"></script>
+    <script defer src="js/router.js?v=2026121620"></script>
+    <script defer src="js/nav-state.js?v=2026121620"></script>
     <script defer src="js/dashboard.js?v=2026121604-941"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026111886"></script>
