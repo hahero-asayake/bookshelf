@@ -1343,8 +1343,9 @@ class BookshelfDashboard {
                 overlay.style.setProperty('--kb-inset', `${kb.inset}px`);
                 overlay.style.setProperty('--kb-max-h', `${Math.max(120, Math.round(kb.visBottom - topLimit))}px`);
                 overlay.toggleAttribute('data-kb-open', kb.open);
+                // 送るのはキーボードの有無を問わない: Android は配置の画面ごと縮む (open にならない) ので、窓の resize で送る
                 const el = document.activeElement;
-                if (kb.open && el && panel.contains(el) && el.matches('input, textarea')) el.scrollIntoView({ block: 'nearest' });
+                if (el && panel.contains(el) && el.matches('input, textarea')) el.scrollIntoView({ block: 'nearest' });
             });
         }
         // イシュー#941 論点ロ: 打ったまま閉じた欄 (change がまだ来ていない) を、閉じる前に確定して保存する。どの道 (Esc・戻る・×・枠外) でも close を通る

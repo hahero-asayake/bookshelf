@@ -134,6 +134,15 @@ test.use({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo', hasTouch: true, userAgent:
             await expect.poll(async () => { const g = await geo(page, '#wst-f7'); return [g.panelIn, g.head, g.close, g.field]; }).toEqual([true, true, true, true]);
         });
 
+        test('K3c: 窓ごと縮む形 (Android) でも、最後の欄は面の中で送られて見える', async ({ page }) => {
+            await boot(page);
+            await openSettings(page, 'probe8');
+            await dialog(page).locator('#wst-f7').focus();
+            await page.setViewportSize({ width: 390, height: 508 });
+            await page.evaluate(() => { const vv = window.visualViewport; vv.height = window.innerHeight; vv.offsetTop = 0; vv.dispatchEvent(new Event('resize')); });
+            await expect.poll(async () => { const g = await geo(page, '#wst-f7'); return [g.panelIn, g.head, g.close, g.field]; }).toEqual([true, true, true, true]);
+        });
+
         test('K3b: 保存の失敗・未保存の帯が出ている時も、題は帯の下に残る', async ({ page }) => {
             await boot(page);
             // 帯の高さは _syncStatusUrgent が書く変数と印を、ここでは直に置く (帯そのものの出し方は #660 の spec が見る)
