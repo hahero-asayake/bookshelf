@@ -6,6 +6,7 @@
 //   2. is-custom-order が付く/外れる
 //   3. 置き終えた DOM の並びが、カスタム順 (bookOrder) / 書名順どおり・全件・重複なし
 import { test, expect } from './helpers/test-base.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 const N = 913;
 const books = Array.from({ length: N }, (_, i) => {
@@ -35,7 +36,7 @@ async function setup(page) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
     }, [JSON.stringify(userData), JSON.stringify(library)]);
     await page.goto('index.html');
-    await page.waitForFunction(() => window.bookshelf && window.bookshelf.books && window.bookshelf.books.length > 0, null, { timeout: 60000 });
+    await waitForAppLoaded(page, { minBooks: 1, timeout: 60_000 });
     await page.evaluate(() => {
         window.bookshelf.saveUserData = async () => {};
         window.bookshelf.switchBookshelf('all');

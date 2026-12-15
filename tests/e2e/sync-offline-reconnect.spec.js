@@ -12,6 +12,7 @@ import {
 import { createHubStateForTest, mockHubForTest, hubStoreForTest, HUB_BASE } from './helpers/gate-hub.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { waitForBookMemoEditor, setBookMemoValue } from './helpers/book-memo.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 // 画面の操作が詰まった時に、テスト全体の制限時間 (60秒) まで待たずに落とす
 test.use({ actionTimeout: 10_000 });
@@ -173,6 +174,7 @@ async function bootLocalWithPrompt(page) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', methodChosen: true })); // 保存先を「この端末のフォルダ」に決めた人 (イシュー#596 の印)
     });
     await page.goto('index.html');
+    await waitForAppLoaded(page);
     await pickFolder(page);
     await expect.poll(() => local.has(shelfFile('all')), { message: '選んだフォルダが初期化される' }).toBe(true);
     return { local, perm };
@@ -388,6 +390,7 @@ test.describe('ローカルフォルダ: 初めてつなぐ時 (イシュー#602
             localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', methodChosen: true })); // 保存先を「この端末のフォルダ」に決めた人 (イシュー#596 の印)
         });
         await page.goto('index.html');
+        await waitForAppLoaded(page);
         await addBook(page, ASIN_B, '初めてつなぐ前に足した本');
         await pickFolder(page);
         await expect.poll(() => remoteAsins(local), { message: 'フォルダに手元の本が書かれる' }).toContain(ASIN_B);
@@ -503,6 +506,7 @@ for (const { name, install, cfgOf, loggedOut } of [
             const remote = await install(page);
             const cfg = cfgOf(remote);
             await page.goto('index.html');
+            await waitForAppLoaded(page);
             await addBook(page, ASIN_B, '初めてつなぐ前に足した本');
             await setSyncConfig(page, cfg);
             await page.reload();

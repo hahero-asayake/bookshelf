@@ -13,6 +13,7 @@ import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreFor
 import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder } from './helpers/storage-fakes.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { waitForBookMemoEditor, setBookMemoValue, getBookMemoValue } from './helpers/book-memo.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 // 画面の操作が詰まった時に、テスト全体の制限時間 (60秒) まで待たずに落とす
 test.use({ actionTimeout: 10_000 });
@@ -81,6 +82,7 @@ async function bootWithLocalFolder(page) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', methodChosen: true }));
     });
     await page.goto('index.html');
+    await waitForAppLoaded(page);
     await openSettingsByClick(page, 'sync-section');
     await page.locator('#obsidian-sync-btn').click();
     await expect.poll(() => local.has('private/bookshelves/all.json'), { message: '選んだフォルダが初期化される' }).toBe(true);

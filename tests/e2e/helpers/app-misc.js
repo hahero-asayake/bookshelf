@@ -66,6 +66,20 @@ export async function waitForListStaged(page) {
     await page.waitForFunction(() => !window.bookshelf._listTail);
 }
 
+/** 蔵書の読み込み (loadData) が終わるまで待つ。page.goto / page.reload の後に、window.bookshelf の関数を page.evaluate で
+ * 直に呼ぶ・キーを押す前に使う。loadData は books を先に入れ (端末の蔵書)、data/config.json を待ってから userData を入れる
+ * ので、本の数だけを待つと userData が null の間に通ることがある (イシュー#936)。
+ * @param {import('@playwright/test').Page} page
+ * @param {{ books?: number, minBooks?: number, timeout?: number }} [want] books=ちょうどその数 / minBooks=その数以上 */
+export async function waitForAppLoaded(page, { books, minBooks, timeout = 30_000 } = {}) {
+    await page.waitForFunction(({ books, minBooks }) => {
+        const b = window.bookshelf;
+        if (!b || !b.userData) return false;
+        const n = (b.books || []).length;
+        return (books === undefined || n === books) && (minBooks === undefined || n >= minBooks);
+    }, { books, minBooks }, { timeout });
+}
+
 /** 描画されるべき並び順(_orderedBooksToRender)のasin配列を返す。
  * @param {import('@playwright/test').Page} page @returns {Promise<string[]>} */
 export async function getOrderedBooksToRender(page) {

@@ -14,6 +14,7 @@ import { prepareOtherDeviceForTest, closeOtherDeviceForTest } from './helpers/ga
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, waitForGitHubFileContainsForTest } from './helpers/gate-github.js';
 import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder, installLocalWriteFailures, installReloadPermissionPrompt } from './helpers/storage-fakes.js';
 import { openSettingsByClick } from './helpers/settings.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 test.use({ actionTimeout: 10_000 });
 
@@ -85,6 +86,7 @@ async function bootWithLocalFolder(page) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', methodChosen: true }));
     });
     await page.goto('index.html');
+    await waitForAppLoaded(page);
     await openSync(page);
     await page.locator('#obsidian-sync-btn').click();
     await expect.poll(() => local.has(shelfFile('all'))).toBe(true);
@@ -468,6 +470,7 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
             localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', methodChosen: true }));
         });
         await page.goto('index.html');
+        await waitForAppLoaded(page);
         await openSync(page);
         await page.locator('#obsidian-sync-btn').click();
         await expect(syncLine(page)).toContainText('同期済み');

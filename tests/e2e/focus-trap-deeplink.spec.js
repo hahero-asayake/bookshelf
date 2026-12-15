@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick } from './helpers/settings.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -23,7 +24,7 @@ async function seed(page) {
 async function bootApp(page, hash) {
     await seed(page);
     await page.goto('index.html' + (hash || ''));
-    await page.waitForFunction(() => window.bookshelf && (window.bookshelf.books || []).length > 0);
+    await waitForAppLoaded(page, { minBooks: 1 });
 }
 
 // ホームで起動し、本棚へ hash で移る = 着地の前にアプリ内のエントリが2つある (閉じた後の戻る1回がアプリの外へ出ないことを見るため)
@@ -112,7 +113,7 @@ test.describe('直リンク着地した面を閉じた時の URL と戻る', () 
     test('起動時に #/publish へ着地して閉じると URL が着地のまま残らず 再読込で開き直らない', async ({ page }) => {
         await seed(page);
         await page.goto('index.html#/publish');
-        await page.waitForFunction(() => window.bookshelf && (window.bookshelf.books || []).length > 0);
+        await waitForAppLoaded(page, { minBooks: 1 });
         await expect.poll(() => isShown(page, 'publish-pages-modal')).toBe(true);
         await page.evaluate(() => document.getElementById('publish-pages-close').click());
         await expect.poll(() => isShown(page, 'publish-pages-modal')).toBe(false);
@@ -120,7 +121,7 @@ test.describe('直リンク着地した面を閉じた時の URL と戻る', () 
         expect(await page.evaluate(() => location.hash)).not.toBe('#/publish');
         expect(await page.evaluate(() => history.state && history.state.nav && history.state.nav.faces.length), '段が残っていない').toBeFalsy();
         await page.reload();
-        await page.waitForFunction(() => window.bookshelf && (window.bookshelf.books || []).length > 0);
+        await waitForAppLoaded(page, { minBooks: 1 });
         await page.waitForTimeout(800);
         expect(await isShown(page, 'publish-pages-modal')).toBe(false);
     });

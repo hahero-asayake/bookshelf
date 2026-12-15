@@ -4,7 +4,7 @@
 // 画面の並び・保存される並び (bookOrder)・並び順の設定も変わらない (js/bookshelf.js の _onBookPointerDown の先頭のガード)。
 import { test, expect } from './helpers/test-base.js';
 import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
-import { waitForListStaged } from './helpers/app-misc.js';
+import { waitForListStaged, waitForAppLoaded } from './helpers/app-misc.js';
 
 const N = 60;
 const books = Array.from({ length: N }, (_, i) => {
@@ -39,7 +39,7 @@ async function setup(page, shelfId) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
     }, [JSON.stringify(userData), JSON.stringify(library)]);
     await page.goto('index.html');
-    await page.waitForFunction(() => window.bookshelf && window.bookshelf.books && window.bookshelf.books.length > 0, null, { timeout: 60000 });
+    await waitForAppLoaded(page, { minBooks: 1, timeout: 60_000 });
     await page.evaluate((id) => window.bookshelf.switchBookshelf(id), shelfId);
     const want = shelfId === 'all' ? N : MINE.length;
     await page.waitForFunction((n) => document.querySelectorAll('#bookshelf > .book-item').length === n, want);

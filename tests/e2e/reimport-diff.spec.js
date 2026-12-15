@@ -12,6 +12,7 @@
 //   3. カードの枚数が books.length と一致する(asin重複によってカードが消えたり二重に出たりしない)
 //   4. (#480) 内容・並び順を変えない2回目の描画で、重複カードの2枚目が作り直されない(同じ要素)
 import { test, expect } from './helpers/test-base.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 const N = 60;
 const books = Array.from({ length: N }, (_, i) => {
@@ -54,7 +55,7 @@ async function setup(page) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
     }, [JSON.stringify(userData), JSON.stringify(library)]);
     await page.goto('index.html');
-    await page.waitForFunction(() => window.bookshelf && window.bookshelf.books && window.bookshelf.books.length > 0, null, { timeout: 60000 });
+    await waitForAppLoaded(page, { minBooks: 1, timeout: 60_000 });
     await page.evaluate(() => { window.bookshelf.saveUserData = async () => {}; window.bookshelf.switchBookshelf('all'); });
     await page.waitForFunction((n) => document.querySelectorAll('#bookshelf > .book-item').length === n, N);
     return errors;

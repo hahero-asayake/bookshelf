@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openDrawer } from './helpers/nav.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -19,7 +20,7 @@ async function bootApp(page) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
     }, [fixtureUserData, fixtureLibrary]);
     await page.goto('index.html');
-    await page.waitForFunction(() => window.bookshelf && (window.bookshelf.books || []).length > 0);
+    await waitForAppLoaded(page, { minBooks: 1 });
 }
 
 const palette = (page) => page.locator('#command-palette');

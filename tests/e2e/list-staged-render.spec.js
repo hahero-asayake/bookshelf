@@ -4,7 +4,7 @@
 //   2. ui:books-rendered は全件を置き終えてから1回だけ出る（途中の段階では出ない）
 //   3. 途中の状態で並べ替え・1冊移動・クリックが来ても壊れない（重複・欠け・順序ずれ・例外が無い）
 import { test, expect } from './helpers/test-base.js';
-import { waitForListStaged, getOrderedBooksToRender } from './helpers/app-misc.js';
+import { waitForListStaged, getOrderedBooksToRender, waitForAppLoaded } from './helpers/app-misc.js';
 import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
 
 const N = 913;
@@ -35,7 +35,7 @@ async function setup(page) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
     }, [JSON.stringify(userData), JSON.stringify(library)]);
     await page.goto('index.html');
-    await page.waitForFunction(() => window.bookshelf && window.bookshelf.books && window.bookshelf.books.length > 0, null, { timeout: 60000 });
+    await waitForAppLoaded(page, { minBooks: 1, timeout: 60_000 });
     await page.evaluate(() => {
         window.bookshelf.saveUserData = async () => {};
         window.bookshelf.switchBookshelf('all');

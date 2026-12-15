@@ -3,6 +3,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, putGitHubFilesForTest, readGitHubFileForTest } from './helpers/gate-github.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 const seedNote = { memo: 'm1', rating: 5, hasDetailMemo: true, ratedAt: '2026-01-02T03:04:05.000Z', memoAt: '2026-02-03T04:05:06.000Z', hideMemo: true, hideDetailMemo: true, zzFuture: 1 };
 
@@ -36,7 +37,7 @@ test('notes の欄は保存→再読み込みで落ちず、★を付けた本�
     expect(stored[a2].ratedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 
     await page.reload();
-    await expect.poll(() => page.evaluate(() => window.bookshelf && (window.bookshelf.books || []).length), { timeout: 30000 }).toBe(lib.books.length);
+    await waitForAppLoaded(page, { books: lib.books.length });
     await expect.poll(() => page.evaluate((a) => window.bookshelf.userData.notes[a], a1)).toEqual(seedNote);
     const n2 = await page.evaluate((a) => window.bookshelf.userData.notes[a], a2);
     expect(n2.hideMemo).toBe(true);

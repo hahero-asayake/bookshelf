@@ -6,6 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 test.use({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
 
@@ -89,7 +90,7 @@ test('① 「不明」で足す → readMark unknown・UNKNOWN のまま・本�
     await expect(page.locator('#book-detail-pane .bd-readdate-src')).toHaveText('（手で選んだ）');
 
     await page.reload();
-    await expect.poll(() => page.evaluate(() => (window.bookshelf?.books || []).length), { timeout: 30_000 }).toBe(PLUGIN_STORE_BOOKS.length + 1);
+    await waitForAppLoaded(page, { books: PLUGIN_STORE_BOOKS.length + 1 });
     await openDetail(page, 'B0MA929001');
     await expect(page.locator('#book-detail-pane .bd-readdate-v')).toHaveText('不明');
     await expect(page.locator('#book-detail-pane .bd-readdate-src')).toHaveText('（手で選んだ）');

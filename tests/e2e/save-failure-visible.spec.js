@@ -14,6 +14,7 @@ import {
     installFakeLocalFolder, installLocalWriteFailures
 } from './helpers/storage-fakes.js';
 import { openSettingsByClick } from './helpers/settings.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 test.use({ actionTimeout: 10_000 });
 
@@ -68,6 +69,7 @@ async function bootWithLocalFolder(page) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', methodChosen: true }));
     });
     await page.goto('index.html');
+    await waitForAppLoaded(page);
     await openSettingsByClick(page, 'sync-section');
     await page.locator('#obsidian-sync-btn').click();
     await expect.poll(() => local.has(shelfFile('all'))).toBe(true);

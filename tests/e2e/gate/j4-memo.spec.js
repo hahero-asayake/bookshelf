@@ -74,6 +74,8 @@ test('@gate J4-1 J4-2 J4-3 本の詳細で短文メモと長文メモを書い�
         await page.locator('#book-memo-fs-done').click();
         await expect(memoModal(page)).toBeHidden();
         await page.reload();
+        // 「本棚を準備中…」が消える＝読み込みが終わり押す口が付いた後 (消える前の押下は届かない・イシュー#936)
+        await expect(page.locator('#loading')).toBeHidden();
         await expect(page.locator('#sidebar-search')).toBeVisible();
         await page.locator('#sidebar-search').click();
         await page.locator('#cmdk-input').fill(BOOK);

@@ -8,6 +8,7 @@ import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -26,7 +27,7 @@ async function bootApp(page, external) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
     }, [fixtureUserData, fixtureLibrary]);
     await page.goto('index.html');
-    await page.waitForFunction(() => window.bookshelf && (window.bookshelf.books || []).length > 0);
+    await waitForAppLoaded(page, { minBooks: 1 });
     await page.evaluate(() => { window.bookshelf.saveUserData = async () => {}; });
 }
 

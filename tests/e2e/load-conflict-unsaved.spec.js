@@ -10,6 +10,7 @@ import { createHubStateForTest, mockHubForTest, hubStoreForTest, publicBaseOf, s
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { prepareOtherDeviceForTest, closeOtherDeviceForTest } from './helpers/gate-device.js';
 import { openSettingsByClick } from './helpers/settings.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 import {
     addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue,
     showArtList, openArtSheet, closeArtSheet
@@ -152,6 +153,7 @@ async function bootLocalWithPrompt(page) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', methodChosen: true })); // 保存先を「この端末のフォルダ」に決めた人 (イシュー#596 の印)
     });
     await page.goto('index.html');
+    await waitForAppLoaded(page);
     await pickFolder(page);
     await expect.poll(() => local.has(shelfFile('all')), { message: '選んだフォルダが初期化される' }).toBe(true);
     return { local, perm };

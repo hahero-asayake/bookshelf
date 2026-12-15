@@ -3,6 +3,7 @@
 // 保存先はハブの模擬。日付は端末の暦 (timezoneId を固定)。
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 
 test.use({ timezoneId: 'Asia/Tokyo' });
 
@@ -27,7 +28,7 @@ const src = (page) => row(page).locator('.bd-readdate-src');
 const val = (page) => row(page).locator('.bd-readdate-v');
 const reloadApp = async (page) => {
     await page.reload();
-    await page.waitForFunction(() => window.bookshelf && (window.bookshelf.books || []).length === 5);
+    await waitForAppLoaded(page, { books: 5 });
 };
 /** 年間読書目標・まだ読んでいない本と同じ読み方 (getReadState の1か所) */
 const counts = (page, y) => page.evaluate((yy) => {
@@ -70,7 +71,7 @@ test('日付不明の読了に日付を入れる → 保存先に入る → 読�
     await expect.poll(() => (notesOf(mock.store)[READ_NO_STAR] || {}).readDate, { timeout: 15000 }).toBe('2025-06-15');
 
     await page.reload();
-    await page.waitForFunction(() => window.bookshelf && (window.bookshelf.books || []).length === 5);
+    await waitForAppLoaded(page, { books: 5 });
     await openDetail(page, READ_NO_STAR);
     await expect(row(page).locator('.bd-readdate-v')).toHaveText('2025年6月15日');
     expect(await readYear(page, READ_NO_STAR)).toBe(2025);
@@ -116,7 +117,7 @@ test('★無し・READ でない本に「なし」の行 → 日付を入れる�
     expect(await counts()).toEqual({ year: before.year + 1, unread: before.unread - 1 });
 
     await page.reload();
-    await page.waitForFunction(() => window.bookshelf && (window.bookshelf.books || []).length === 5);
+    await waitForAppLoaded(page, { books: 5 });
     await openDetail(page, UNREAD);
     await expect(row(page).locator('.bd-readdate-v')).toHaveText(label(day));
     expect(await readYear(page, UNREAD)).toBe(thisYear);
