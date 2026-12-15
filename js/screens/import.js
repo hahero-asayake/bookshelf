@@ -504,6 +504,24 @@ class _ImportMethods {
         return 'javascript:' + encodeURIComponent(code);
     }
 
+    /**
+     * ハイライト用の取込ブックマーク (イシュー#934)。Amazon のノートブック (read.amazon.co.jp/notebook) で押す。
+     * 読み方は js/kindle-notebook-scraper.js の factory をそのまま埋め込む (中身を二重に持たない)。
+     * 本の一覧を下へ送って揃え → 1冊ずつ (同時3本・本ごとに2回やり直し) 読む → 1冊でも駄目なら何も送らない。
+     * 送る順は蔵書の取込ブックマークと同じ: bs_relay が在ればハブの /kindle/relay (items = 本ごとの配列)
+     * → opener へ postMessage {type:'kindleHighlightsExport', ok, items} → クリップボード
+     * (クリップボードは {type:'kindleHighlightsExport', items} の JSON = 貼り付けの側で蔵書と見分ける)。
+     */
+    _buildKindleHighlightsBookmarkletCode() {
+        const S = (typeof window !== 'undefined' && window.KindleNotebookScraper) || globalThis.KindleNotebookScraper;
+        if (!S || typeof S.factory !== 'function') throw new Error('KindleNotebookScraper が読み込まれていません');
+        const panelSrc = this._buildKindleBookmarkletPanelCode();
+        const factorySrc = S.factory.toString();
+        const sendSrc = `var u=new URLSearchParams(location.search);var rid=u.get('bs_relay');var hub=u.get('bs_hub');var sum=st.books+'冊・'+st.items+'件';if(rid&&hub){try{var rr=await fetch(hub+'/kindle/relay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:rid,items:pl})});if(!rr.ok)throw new Error('HTTP '+rr.status);bp('ハイライト（'+sum+'）を bookshelf に送信しました。bookshelf タブに戻ってください。',false,true);return;}catch(re){console.warn('relay failed:',re);}}if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'kindleHighlightsExport',ok:true,items:pl},'*');bp('ハイライト（'+sum+'）を bookshelf に送信しました。',false,false);try{window.close();}catch(_){}setTimeout(function(){bp('ハイライト（'+sum+'）を bookshelf に送信しました。このタブは閉じてください。',false,true);},1000);return;}await navigator.clipboard.writeText(JSON.stringify({type:'kindleHighlightsExport',items:pl}));bp('ハイライト（'+sum+'）を取得し、クリップボードにコピーしました。bookshelf の取り込みの画面で貼り付けてください。',false,true);`;
+        const code = `(async()=>{${panelSrc}var K=(${factorySrc})();if(!K.isNotebookPage(location,document)){bp('Amazon のノートブックのページで実行してください（read.amazon.co.jp/notebook）',true,true);return;}var m=bp('bookshelf: 本の一覧を読んでいます…',false,false);try{var lib=document.getElementById('kp-notebook-library');var books=await K.collectBookList(document,{scroll:function(){var el=lib||document.scrollingElement;if(el)el.scrollTop=el.scrollHeight;},wait:function(ms){return new Promise(function(r){setTimeout(r,ms);});},onProgress:function(n){bu(m,'bookshelf: 本の一覧を読んでいます…（'+n+'冊）');}});if(books.length===0)throw new Error('ハイライトのある本が見つかりませんでした（段: 本の一覧・形: '+K.summarizeShape(document)+'）');bu(m,'bookshelf: ハイライトを読んでいます…（0/'+books.length+'冊）');var pl=await K.scrapeAll(books,{base:location.origin+'/notebook',fetchHtml:async function(url){var r=await fetch(url,{credentials:'include'});if(!r.ok)throw new Error('HTTP '+r.status);return r.text();},parseHtml:function(h){return new DOMParser().parseFromString(h,'text/html');},onProgress:function(d,t){bu(m,'bookshelf: ハイライトを読んでいます…（'+d+'/'+t+'冊）');}});var st=K.countItems(pl);bu(m,'bookshelf: '+st.books+'冊・'+st.items+'件を送信しています…');${sendSrc}}catch(e){console.error(e);var msg=(e&&e.message)||String(e);if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'kindleHighlightsExport',ok:false,error:msg},'*');}bp('失敗: '+msg,true,true);}})();`;
+        return 'javascript:' + encodeURIComponent(code);
+    }
+
     async copyKindleBookmarklet() {
         const bm = this._buildKindleBookmarkletCode();
         try {

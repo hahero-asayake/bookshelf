@@ -39,7 +39,7 @@ class HighlightsStore {
             const text = await this._storage().readText(HighlightsStore.PATH);
             if (text == null || text === '') return null;
             let data;
-            try { data = JSON.parse(text); } catch (e) { throw new Error('ハイライトのデータを読めません (JSON の形が壊れています)'); }
+            try { data = JSON.parse(text); } catch (e) { throw new Error('ハイライトのデータを読めません（ファイルの形が壊れています）'); }
             HighlightsStore.validate(data);
             return data;
         })();
