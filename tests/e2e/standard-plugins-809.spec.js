@@ -124,28 +124,88 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         expect(await contrastOf(newBtn), '［新規作成］').toBeGreaterThanOrEqual(4.5);
     });
 
-    test('highlights-builtin: data/index.json と HighlightsASCII を置いた本の詳細にハイライトが出て「他 N 件を表示」が開く。data の無い本では節が出ない (#818)', async ({ page }) => {
-        const items = Array.from({ length: 8 }, (_, i) => `ハイライトの文の見本その${i + 1}です。十分な長さ。 — location: [${100 + i}]`);
-        const md = `# テスト漫画 1\n\n## Highlights\n${items.join('\n---\n')}\n`;
+    // イシュー#934: 0.3.0 はアプリが取り込んだ private/highlights.json (api.getHighlights) だけで描く
+    const hlFile = (books, importedAt = '2026-12-15T12:00:00.000Z') => JSON.stringify({
+        version: 1, source: 'kindle-notebook', importedAt,
+        stats: { books: Object.keys(books).length, items: Object.values(books).reduce((a, b) => a + b.items.length, 0), limitedBooks: Object.values(books).filter((b) => b.limited).length },
+        books
+    });
+
+    test('highlights-builtin: private/highlights.json の本の詳細にハイライト・取込日時・メモ・位置が出て「他 N 件を表示」が開く。上限の本に注記。data の無い本では節が出ない (#818・#934)', async ({ page }) => {
+        const items = Array.from({ length: 8 }, (_, i) => ({ text: `ハイライトの文の見本その${i + 1}です。`, location: String(100 + i), ...(i === 0 ? { note: '見本のメモ', page: '12' } : {}) }));
         await boot(page, {
             files: {
-                'plugins/highlights-builtin/data/index.json': JSON.stringify({ B0PS000001: 'test1.md' }),
-                'plugins/highlights-builtin/data/HighlightsASCII/test1.md': md
+                'private/highlights.json': hlFile({
+                    B0PS000001: { title: 't1', author: 'a', items },
+                    B0PS000002: { title: 't2', author: 'a', items: [{ text: '上限の本の一文' }], declared: { highlights: 10, notes: 0 }, limited: true }
+                })
             }
         });
         await openDetail(page, 'B0PS000001');
         const sec = page.locator('#book-detail-pane .plugin-detail-section', { hasText: 'ハイライト' });
         await expect(sec).toContainText('ハイライト (8)');
+        await expect(sec.locator('.hl-imported')).toContainText('時点の取り込み');
+        await expect(sec).toContainText('メモ: 見本のメモ');
+        await expect(sec).toContainText('位置: 100・ページ: 12');
+        await expect(sec.locator('.hl-limited')).toHaveCount(0);
         const toggle = sec.locator('.hl-toggle');
         await expect(toggle).toBeVisible();
         await toggle.click();
         await expect(sec.locator('.hl-rest')).toBeVisible();
         await expect(sec).toContainText('その8');
+        await openDetail(page, 'B0PS000002');
+        const sec2 = page.locator('#book-detail-pane .plugin-detail-section', { hasText: 'ハイライト (1)' });
+        await expect(sec2.locator('.hl-limited')).toContainText('Amazon の表示は 10 件');
         await openDetail(page, 'B0PS000004');
         await expect(page.locator('#book-detail-pane .plugin-detail-section', { hasText: 'ハイライト (' })).toHaveCount(0);
         // data の無い本では節を出さない (空の host は .plugin-detail-section:empty で枠ごと消える・#818 で直した)
         await expect(page.locator('#book-detail-pane .plugin-detail-section[data-plugin-section="highlights"]')).toBeHidden();
         await expect(page.locator('#book-detail-pane')).not.toContainText('この本のハイライトはありません');
+    });
+
+    test('highlights-builtin: 旧形式 (data/index.json) だけが在る本には「取り込み直すと出ます」の1行だけを出す。旧形式は読まない (#934)', async ({ page }) => {
+        await boot(page, {
+            files: {
+                'plugins/highlights-builtin/data/index.json': JSON.stringify({ B0PS000001: 'test1.md' }),
+                'plugins/highlights-builtin/data/HighlightsASCII/test1.md': '# t\n\n## Highlights\n旧形式の本文はもう出ない。十分な長さ。 — location: [100]\n'
+            }
+        });
+        await openDetail(page, 'B0PS000001');
+        const sec = page.locator('#book-detail-pane .plugin-detail-section[data-plugin-section="highlights"]');
+        await expect(sec).toContainText('取り込み直すと出ます');
+        await expect(sec).not.toContainText('旧形式の本文');
+        await openDetail(page, 'B0PS000004');
+        await expect(page.locator('#book-detail-pane .plugin-detail-section[data-plugin-section="highlights"]')).toBeHidden();
+    });
+
+    test('highlights-builtin: 取り込み (約3MB・1万件) を保存先へ書くと、開いている本の詳細が再読み込みなしで描き直り、読み直しても同じ物が出る (#934)', async ({ page }) => {
+        const mock = await boot(page, {
+            files: { 'private/highlights.json': hlFile({ B0PS000003: { title: 't3', author: 'a', items: [{ text: '前回の一文' }] } }, '2026-12-01T00:00:00.000Z') }
+        });
+        await openDetail(page, 'B0PS000003');
+        const sec = page.locator('#book-detail-pane .plugin-detail-section[data-plugin-section="highlights"]');
+        await expect(sec).toContainText('ハイライト (1)');
+        const loadsBefore = await page.evaluate(() => performance.getEntriesByType('navigation').length);
+        // 取り込みの画面は step4 で足す。ここでは保存の口 (syncBatch→ハブの /data/batch) を通す
+        const r = await page.evaluate(async () => {
+            const t = 'あ漢字カナabc、。'.repeat(10);
+            const books = { B0PS000003: { title: 't3', author: 'a', items: Array.from({ length: 12 }, (_, i) => ({ text: `新しい一文${i + 1}`, location: String(i) })) } };
+            for (let b = 0; b < 300; b++) {
+                books['B0X' + String(b).padStart(7, '0')] = { title: '本の題', author: '著者', items: Array.from({ length: 33 }, (_, i) => ({ text: t, location: String(i), color: 'yellow' })) };
+            }
+            return window.bookshelf.highlights.replaceAll({ books });
+        });
+        expect(r.stats.items).toBe(12 + 300 * 33);
+        await expect(sec).toContainText('ハイライト (12)');
+        await expect(sec).not.toContainText('前回の一文');
+        expect(await page.evaluate(() => performance.getEntriesByType('navigation').length)).toBe(loadsBefore);
+        const saved = mock.store.get('private/highlights.json');
+        expect(saved.length).toBeGreaterThan(1_500_000); // UTF-16 の字数＝約3MB (UTF-8)
+        expect(JSON.parse(saved).stats.items).toBe(12 + 300 * 33);
+        // 控えを捨てて保存先から読み直しても同じ物が出る (3MB をハブの模擬から読む)
+        await page.evaluate(() => window.bookshelf.highlights.invalidate());
+        await expect(sec).toContainText('ハイライト (12)');
+        expect(await page.evaluate(async () => (await window.bookshelf.highlights.info()).stats.items)).toBe(12 + 300 * 33);
     });
 
     test('series-grouping: ボタンで2巻以降が畳まれ冊数が変わり、検索・並べ替えと一緒でも数が合う', async ({ page }) => {

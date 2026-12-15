@@ -152,7 +152,14 @@ async function routeGitHub(route, state) {
                 if (seen.size === 0) return route.fulfill({ status: 404, json: { message: 'Not Found' } });
                 return route.fulfill({ json: [...seen.values()] });
             }
-            return route.fulfill({ json: { type: 'file', path: p, name: p.split('/').pop(), sha: cur, encoding: 'base64', content: b64(state.blobs.get(cur)) } });
+            // 本物の GitHub と同じく 1MB を超える物は content を空・encoding 'none' で返す (git/blobs/{sha} で取る・イシュー#934)
+            const text = state.blobs.get(cur);
+            const size = Buffer.byteLength(text, 'utf8');
+            if (size > 1024 * 1024) {
+                state.largeReads = (state.largeReads || 0) + 1;
+                return route.fulfill({ json: { type: 'file', path: p, name: p.split('/').pop(), sha: cur, size, encoding: 'none', content: '' } });
+            }
+            return route.fulfill({ json: { type: 'file', path: p, name: p.split('/').pop(), sha: cur, size, encoding: 'base64', content: b64(text) } });
         }
         if (method === 'PUT' || method === 'DELETE') {
             const b = body();
@@ -201,6 +208,11 @@ async function routeGitHub(route, state) {
             }
             return route.fulfill({ status: 201, json: { sha: newTree(state, map) } });
         }
+    }
+    if (rest.startsWith('/git/blobs/') && method === 'GET') {
+        const sha = rest.slice('/git/blobs/'.length);
+        if (!state.blobs.has(sha)) return route.fulfill({ status: 404, json: { message: 'Not Found' } });
+        return route.fulfill({ json: { sha, size: Buffer.byteLength(state.blobs.get(sha), 'utf8'), encoding: 'base64', content: b64(state.blobs.get(sha)) } });
     }
     if (rest === '/git/blobs' && method === 'POST') {
         const b = body();

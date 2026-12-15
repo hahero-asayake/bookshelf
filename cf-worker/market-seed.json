@@ -29,7 +29,7 @@
     {
       "id": "highlights-builtin",
       "name": "Kindle ハイライト表示",
-      "description": "本詳細ペインに Kindle ハイライトを表示 (registerDetailSection)。plugins/highlights-builtin/data/ の .txt を ASIN で読み込む (storage adapter 経由)。",
+      "description": "本詳細ペインに Kindle ハイライトを表示 (registerDetailSection)。アプリで取り込んだハイライトを api.getHighlights で読み、取り込み直すと再読み込みなしで描き直す。",
       "path": "plugins-sample/highlights-builtin",
       "categories": [
         "detail"

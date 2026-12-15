@@ -1,53 +1,73 @@
 // highlights-builtin
 //
-// 本詳細ペインに Kindle ハイライトを表示する。
-// 旧版は ui:book-modal-opened + #book-modal.modal-body を直接いじっていたが、
-// 現行は registerDetailSection で本詳細ペインに差し込む。
-// データ取得は api.readPluginFile (storage adapter 経由なので GitHub 同期でも動く)。
+// 本詳細ペインに Kindle のハイライトを表示する (registerDetailSection)。
+// データはアプリが取り込んだコアのデータ (private/highlights.json) を api.getHighlights(asin) で読む (イシュー#934)。
+// 自前の控えは持たない。取り込んだ時・保存先から読み直した時は highlights:updated が出るので、開いている節を描き直す。
+// api.getHighlights が無い古い本体では何も描かない。
 //
-// データ配置:
-//   plugins/highlights-builtin/data/
-//     index.json                  { "B0XXXXX": "ファイル名.txt", ... }
-//     HighlightsASCII/<file>.txt   Obsidian Kindle Plugin 形式のハイライト
+// 旧版 (0.2.x) は plugins/highlights-builtin/data/ の index.json と Obsidian Kindle Plugin 形式のテキストを読んでいた。
+// その形式はもう読まない (ファイルは消さない)。旧 index.json にその本が在り、新しいデータがまだ無い時だけ、
+// 「取り込み直すと出ます」の1行を出す (黙って消えたように見せない)。
 
-export function activate(api, manifest) {
-    const cache = new Map();
-    let indexPromise = null;
+export function activate(api) {
+    if (typeof api.getHighlights !== 'function') return { deactivate() {} };
 
-    function loadIndex() {
-        if (!indexPromise) {
-            indexPromise = api.readPluginFile('index.json')
-                .then(text => { try { return text ? JSON.parse(text) : {}; } catch { return {}; } })
-                .catch(() => ({}));
+    const shown = new Map(); // host -> book (描き直す相手)
+    const turns = new WeakMap(); // host -> 最後に始めた描画の印 (古い描画が後から上書きしないため)
+    let legacyIndex = null;   // 旧 index.json の有無 (Promise<object|null>)
+
+    function loadLegacyIndex() {
+        if (!legacyIndex) {
+            legacyIndex = api.readPluginFile('index.json')
+                .then(text => { try { return text ? JSON.parse(text) : null; } catch { return null; } })
+                .catch(() => null);
         }
-        return indexPromise;
+        return legacyIndex;
     }
 
-    async function loadHighlights(asin) {
-        if (cache.has(asin)) return cache.get(asin);
-        const index = await loadIndex();
-        const fileName = index[asin];
-        if (!fileName) { cache.set(asin, []); return []; }
-        const text = await api.readPluginFile(`HighlightsASCII/${fileName}`).catch(() => null);
-        const list = text ? parseHighlights(text) : [];
-        cache.set(asin, list);
-        return list;
-    }
-
-    function parseHighlights(md) {
-        const out = [];
-        const m = md.match(/## Highlights\s*\n([\s\S]*)/);
-        if (!m) return out;
-        for (const raw of m[1].split(/\n---\n/)) {
-            const s = raw.trim();
-            if (!s.includes('— location:')) continue;
-            const loc = s.match(/(.+?)\s*—\s*location:\s*\[(\d+)\]/s);
-            if (!loc) continue;
-            const text = loc[1].trim();
-            if (text.length <= 10) continue;
-            out.push({ text, location: `位置: ${loc[2]}` });
+    async function draw(host, book) {
+        const turn = {};
+        turns.set(host, turn);
+        const stale = () => turns.get(host) !== turn;
+        host.innerHTML = '';
+        if (!book || !book.asin) return;
+        let h;
+        try { h = await api.getHighlights(book.asin); }
+        catch (e) {
+            // 読めない時もデータの無い本と同じく節を出さない (イシュー#818)
+            console.warn('[highlights-builtin] ハイライトを読めませんでした:', e);
+            return;
         }
-        return out;
+        if (stale()) return;
+        if (!h || !h.items.length) {
+            if (h) return;
+            // 新しいデータが無い時だけ、旧形式に在る本へ1行の案内を出す
+            const info = await api.getHighlightsInfo().catch(() => null);
+            if (info || stale()) return;
+            const idx = await loadLegacyIndex();
+            if (stale()) return;
+            if (idx && typeof idx === 'object' && idx[book.asin]) {
+                host.innerHTML = `<h3 class="pds-title">ハイライト</h3>
+                    <p class="hl-meta hl-legacy">取り込みの画面で Kindle のハイライトを取り込み直すと出ます。</p>`;
+            }
+            return;
+        }
+        const list = h.items;
+        const first = list.slice(0, 3), rest = list.slice(3);
+        host.innerHTML = `
+            <h3 class="pds-title">ハイライト (${list.length})</h3>
+            <p class="hl-meta hl-imported">${escapeHtml(formatDate(h.importedAt))} 時点の取り込み</p>
+            ${h.limited ? `<p class="hl-meta hl-limited">${escapeHtml(limitedText(h))}</p>` : ''}
+            <div class="hl-list">${first.map(item).join('')}</div>
+            ${rest.length ? `<div class="hl-list hl-rest" hidden>${rest.map(item).join('')}</div>
+                <button type="button" class="hl-toggle">他 ${rest.length} 件を表示</button>` : ''}
+        `;
+        const toggle = host.querySelector('.hl-toggle');
+        if (toggle) toggle.addEventListener('click', () => {
+            const r = host.querySelector('.hl-rest');
+            const open = !r.hidden; r.hidden = open;
+            toggle.textContent = open ? `他 ${rest.length} 件を表示` : '一部だけ表示';
+        });
     }
 
     api.registerDetailSection({
@@ -55,42 +75,40 @@ export function activate(api, manifest) {
         render(host, book) {
             // データの無い本では何も描かない (host が空なら .plugin-detail-section:empty で枠ごと消える・イシュー#818)。
             // 読み込み中の表示も出さない (データ0件の保存先で、全部の本で出ては消えるのを避ける)。
-            host.innerHTML = '';
-            if (!book || !book.asin) return;
-            loadHighlights(book.asin).then(list => {
-                if (!list.length) { host.innerHTML = ''; return; }
-                const shown = list.slice(0, 3), rest = list.slice(3);
-                host.innerHTML = `
-                    <h3 class="pds-title">ハイライト (${list.length})</h3>
-                    <div class="hl-list">${shown.map(item).join('')}</div>
-                    ${rest.length ? `<div class="hl-list hl-rest" hidden>${rest.map(item).join('')}</div>
-                        <button type="button" class="hl-toggle">他 ${rest.length} 件を表示</button>` : ''}
-                `;
-                const toggle = host.querySelector('.hl-toggle');
-                if (toggle) toggle.addEventListener('click', () => {
-                    const r = host.querySelector('.hl-rest');
-                    const open = !r.hidden; r.hidden = open;
-                    toggle.textContent = open ? `他 ${rest.length} 件を表示` : '一部だけ表示';
-                });
-            }).catch(e => {
-                // 読めない時もデータの無い本と同じく節を出さない (イシュー#818)
-                console.warn('[highlights-builtin] ハイライトを読めませんでした:', e);
-                host.innerHTML = '';
-            });
+            shown.set(host, book);
+            draw(host, book);
         }
     });
 
-    function item(h) {
-        return `<div class="hl-item"><div class="hl-text">${escapeHtml(h.text)}</div>
-            <div class="hl-loc">${escapeHtml(h.location)}</div></div>`;
+    api.on('highlights:updated', () => {
+        legacyIndex = null;
+        for (const [host, book] of shown) {
+            if (!host.isConnected) { shown.delete(host); continue; }
+            draw(host, book);
+        }
+    });
+
+    function limitedText(h) {
+        const d = h.declared && Number(h.declared.highlights);
+        const base = 'Amazon 側の上限で、一部を取り込めていないかもしれません';
+        return d && d > h.items.length ? `${base}（Amazon の表示は ${d} 件）。` : `${base}。${h.limitedNote ? ' ' + h.limitedNote : ''}`;
+    }
+
+    function item(it) {
+        const where = [it.location ? `位置: ${it.location}` : '', it.page ? `ページ: ${it.page}` : ''].filter(Boolean).join('・');
+        return `<div class="hl-item"><div class="hl-text">${escapeHtml(it.text)}</div>
+            ${it.note ? `<div class="hl-note">メモ: ${escapeHtml(it.note)}</div>` : ''}
+            ${where ? `<div class="hl-loc">${escapeHtml(where)}</div>` : ''}</div>`;
     }
 
     api.injectCSS('highlights', `
         .plugin-detail-section .pds-title { font-size: 0.85rem; margin: 0 0 0.4rem; }
+        .plugin-detail-section .hl-meta { font-size: 0.72rem; color: var(--muted, #888); margin: 0 0 0.4rem; }
         .plugin-detail-section .hl-item {
             border-left: 3px solid var(--accent, #3d52ff); padding: 0.25rem 0 0.25rem 0.6rem; margin-bottom: 0.5rem;
         }
         .plugin-detail-section .hl-text { font-size: 0.82rem; line-height: 1.5; }
+        .plugin-detail-section .hl-note { font-size: 0.76rem; line-height: 1.5; margin-top: 2px; }
         .plugin-detail-section .hl-loc { font-size: 0.68rem; color: var(--muted, #888); margin-top: 2px; }
         .plugin-detail-section .hl-toggle {
             font-size: 0.72rem; background: none; border: none; color: var(--accent, #3d52ff);
@@ -98,7 +116,14 @@ export function activate(api, manifest) {
         }
     `);
 
-    return { deactivate() { cache.clear(); } };
+    return { deactivate() { shown.clear(); legacyIndex = null; } };
+}
+
+function formatDate(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; }
