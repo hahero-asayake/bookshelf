@@ -118,7 +118,11 @@ class _BookshelfListMethods {
             if (!a.isSpecial && b.isSpecial) return 1;
             return 0;
         });
-        roots.forEach(bs => renderNode(bs, 0));
+        roots.forEach(bs => {
+            renderNode(bs, 0);
+            if (bs.isSpecial) this._renderSmartShelfRows(container);
+        });
+        if (!roots.some(bs => bs.isSpecial)) this._renderSmartShelfRows(container, true);
 
         this._bindPointerReorder(container, {
             itemSelector: '.tree-node',
@@ -247,6 +251,34 @@ class _BookshelfListMethods {
             document.addEventListener('click', onOutside, true);
             document.addEventListener('keydown', onKey, true);
         }, 0);
+    }
+
+    // イシュー#942 (ADR-227・表 #1): 登録簿の自動の本棚を「すべての本」のすぐ下に足す。手の本棚の木の外＝⋯・ドラッグ・開閉なし。
+    // 冊数は登録簿の中身の数。data-special="1" で並べ替えのつまみ (canDrag) から外す。atTop は「すべての本」が無い時の置き場
+    _renderSmartShelfRows(container, atTop = false) {
+        const reg = typeof this._smartShelves === 'function' ? this._smartShelves() : null;
+        const list = reg && typeof reg.list === 'function' ? reg.list() : [];
+        if (!list.length) return;
+        const first = container.firstChild;
+        list.forEach(entry => {
+            const isActive = this.currentBookshelf === entry.key && !document.body.classList.contains('app-view-main');
+            const node = document.createElement('div');
+            node.className = `tree-node lv0 tree-node-smart${isActive ? ' is-active' : ''}`;
+            node.dataset.bookshelfId = entry.key;
+            node.dataset.internalId = entry.key;
+            node.dataset.special = '1';
+            node.dataset.smart = '1';
+            node.innerHTML = `
+                <span class="tree-indent"></span>
+                ${window.BookshelfUI.rowCore({ name: entry.label, iconName: entry.icon }, { count: reg.asinsOf(entry.key).length })}
+                <span class="tree-toggle-placeholder"></span>
+            `;
+            const open = () => { this._noteRecent('shelf', entry.key); this.switchBookshelf(entry.key); };
+            if (window.KeyNav) window.KeyNav.pressable(node, { label: entry.label, onActivate: () => { open(); this._focusAfterPalette('shelf'); } });
+            node.addEventListener('click', open);
+            if (atTop && first) container.insertBefore(node, first);
+            else container.appendChild(node);
+        });
     }
 
     _updateSidebarActive() {

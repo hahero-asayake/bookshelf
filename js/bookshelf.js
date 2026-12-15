@@ -1976,9 +1976,13 @@ class VirtualBookshelf {
             this.filteredBooks = [];
             return;
         }
+        // イシュー#942 (ADR-227 K3): 自動の本棚なら、登録簿の中身 (asinsOf) の集合で絞る。手の本棚の絞りはこの下のまま
+        const smartEntry = this._smartShelfOf(this.currentBookshelf);
+        const smartSet = smartEntry ? new Set(this._smartShelves().asinsOf(smartEntry.key)) : null;
         this.filteredBooks = this.books.filter(book => {
+            if (smartSet && !smartSet.has(book.asin)) return false;
             // Bookshelf filter: 特殊本棚 (all) は全件、それ以外は books 配列で絞り込み
-            if (this.currentBookshelf) {
+            if (this.currentBookshelf && !smartSet) {
                 const bookshelf = this.userData.bookshelves?.find(b => b.id === this.currentBookshelf);
                 if (bookshelf && !bookshelf.isSpecial && bookshelf.books && !bookshelf.books.includes(book.asin)) {
                     return false;
@@ -2344,7 +2348,13 @@ class VirtualBookshelf {
     _orderedBooksToRender() {
         const currentBookshelfId = this.currentBookshelf || 'all';
         const booksToRender = [...this.filteredBooks];
-        if (this.sortOrder === 'custom' && this.userData.bookOrder && this.userData.bookOrder[currentBookshelfId]) {
+        // イシュー#942: 自動の本棚の「カスタム順」は登録簿の並び (sort の順)。bookOrder には鍵を持たない
+        const smartEntry = this.sortOrder === 'custom' ? this._smartShelfOf(currentBookshelfId) : null;
+        if (smartEntry) {
+            const rank = new Map();
+            this._smartShelves().asinsOf(smartEntry.key).forEach((asin, i) => { if (!rank.has(asin)) rank.set(asin, i); });
+            booksToRender.sort((a, b) => (rank.has(a.asin) ? rank.get(a.asin) : Infinity) - (rank.has(b.asin) ? rank.get(b.asin) : Infinity));
+        } else if (this.sortOrder === 'custom' && this.userData.bookOrder && this.userData.bookOrder[currentBookshelfId]) {
             const customOrder = this.userData.bookOrder[currentBookshelfId];
             // イシュー#402: 比較のたびの indexOf (冊数の2乗×log) をやめ、位置を1回だけ Map に引く。
             // 重複 asin は indexOf と同じく最初の位置を採る
@@ -2644,7 +2654,8 @@ class VirtualBookshelf {
             && !!(this.pluginAPI && typeof this.pluginAPI.isAnyFilterActive === 'function' && this.pluginAPI.isAnyFilterActive());
         const filterActive = !!this.searchQuery || (this.ratingFilter && this.ratingFilter.size > 0) || (this.kindleFilter && this.kindleFilter.size > 0) || pluginFilterActive;
         const shelf = this.userData.bookshelves?.find(b => b.id === this.currentBookshelf);
-        const isAll = !this.currentBookshelf || (shelf && shelf.isSpecial);
+        const smartEntry = this._smartShelfOf(this.currentBookshelf);
+        const isAll = !smartEntry && (!this.currentBookshelf || (shelf && shelf.isSpecial));
 
         const head = (iconName, title, sub) => {
             const i = document.createElement('div'); i.className = 'bse-icon'; i.innerHTML = icon(iconName);
@@ -2664,7 +2675,10 @@ class VirtualBookshelf {
                 this._resetFilters();
                 this.applyFilters();
             });
-        } else if (isAll) {
+        } else if (smartEntry && (this.books || []).length > 0) {
+            // イシュー#942 (表 #7): 自動の本棚の空は、プラグインが渡す入れ方の文 (emptyText)。「追加できます」は出さない
+            head(smartEntry.icon || 'sparkles', `「${smartEntry.label}」にはまだ本がありません`, smartEntry.emptyText);
+        } else if (isAll || smartEntry) {
             head('book-plus', 'まだ本がありません', 'Kindle から取り込むか、ASIN を手動で追加すると、ここに本が並びます。');
             action('本を取り込む', true, () => this.showImportModal());
         } else {
@@ -2975,6 +2989,8 @@ class VirtualBookshelf {
 
     reorderBooks(draggedASIN, targetASIN) {
         const currentBookshelfId = this.currentBookshelf || 'all';
+        // イシュー#942: 自動の本棚は手で並べ替えない (bookOrder に '~' の鍵を書かない)
+        if (this._smartShelfOf(currentBookshelfId)) return;
         if (!this.userData.bookOrder) this.userData.bookOrder = {};
 
         // 二重管理の解消 (Phase H2-8 再): 並び順の「正本」を 1 つに統一する。
@@ -4681,7 +4697,11 @@ class VirtualBookshelf {
     // (2) 左ツリーと、ホーム表示中ならダッシュボード (蔵書 N 冊・蔵書数・蔵書0の案内) を描き直す。
     _onLibraryChanged() {
         this._ensureAllShelf();
+        // イシュー#942 (K3): 蔵書・★が変わったら自動の本棚の控えを捨て、開いていれば一覧を描き直す (★を5から外すと即座に外れる・§5)
+        const reg = this._smartShelves();
+        if (reg && typeof reg.invalidate === 'function') reg.invalidate();
         this.updateBookshelfSelector();
+        if (this._smartShelfOf(this.currentBookshelf) && document.body.classList.contains('app-view-bookshelf')) this.applyFilters();
     }
 
     // 「すべての本」(isSpecial の本棚) を、メモリの userData に必ず1つ置く (イシュー#636)。
@@ -4734,6 +4754,8 @@ class VirtualBookshelf {
 
     // replace: URL を新しく積まず今の段を置き換える (消えた本棚から移る時・イシュー#634)
     switchBookshelf(bookshelfId, { replace = false } = {}) {
+        // イシュー#942 (K5): 頭が '~' の鍵は自動の本棚の予約。登録簿に無ければ開かない (題が空のまま全蔵書が出るのを防ぐ)
+        if (this._isSmartKey(bookshelfId) && !this._smartShelfOf(bookshelfId) && !this.bookshelfManager?.getById?.(bookshelfId)) return;
         // 別の本棚へ移るときは前の本棚の絞り込みを持ち越さない
         // (見えない検索/評価フィルタが効き続けて「この本棚は空?」に見える事故の防止)
         if (bookshelfId !== this.currentBookshelf) this._resetFilters();
@@ -5434,7 +5456,12 @@ class VirtualBookshelf {
             : null;
         let title = '';
         let desc = '';
-        if (bs) {
+        const smartEntry = bs ? null : this._smartShelfOf(id);
+        if (smartEntry) {
+            // イシュー#942 (表 #5): 題＝label・アイコン＝icon・説明は本体の決まった字 (パスは出さない・記事を書く入口は bs が無いので出ない)
+            title = smartEntry.label;
+            desc = '条件に合う本が自動で入る本棚';
+        } else if (bs) {
             title = bs.name || '';
             desc = this._bookshelfDescription(bs);
         } else if (id === 'all') {
@@ -5442,7 +5469,7 @@ class VirtualBookshelf {
             desc = '除外していない全ての蔵書';
         }
         // アイコンは名前(上)＋説明(下)の左に立ててヘッダー高さに渡す (icon 左 / text 右の縦積み)
-        const effectiveTitleIcon = (bs && bs.iconName) || 'library';
+        const effectiveTitleIcon = (bs && bs.iconName) || (smartEntry && smartEntry.icon) || 'library';
         if (iconEl) {
             iconEl.dataset.iconValue = effectiveTitleIcon;
             iconEl.innerHTML = window.renderIcon(effectiveTitleIcon, { size: 26 });
@@ -5757,6 +5784,50 @@ class VirtualBookshelf {
             // プラグインの一覧が読めなかった時は、次に読込が通った時にもう1回だけ流す (読込が通るたびに1回まで・自分では繰り返さない)
             if (this.pluginLoader.lastListFailed) this._startupTailPending = true;
         }
+        // イシュー#942 (§4): プラグインの読込が済んだ印。控えた自動の本棚の URL をもう1回決める
+        this._pluginsLoadedOnce = true;
+        this._retryPendingSmartRoute();
+    }
+
+    // ===== 自動の本棚 (イシュー#942・ADR-227) =====
+    // 登録簿は window.bookshelfAPI.smartShelves (js/smart-shelves.js)。userData には何も書かない (K1)。
+    _smartShelves() {
+        return (window.bookshelfAPI && window.bookshelfAPI.smartShelves) || this.pluginAPI?.smartShelves || null;
+    }
+
+    _isSmartKey(key) {
+        return typeof key === 'string' && key.startsWith('~');
+    }
+
+    // 鍵が自動の本棚で、いま登録されていれば entry を返す。手の本棚・引けない鍵は null
+    _smartShelfOf(key) {
+        if (!this._isSmartKey(key)) return null;
+        const reg = this._smartShelves();
+        return (reg && typeof reg.get === 'function' && reg.get(key)) || null;
+    }
+
+    _retryPendingSmartRoute() {
+        const slug = this._pendingSmartRoute;
+        if (!slug) return;
+        this._pendingSmartRoute = null;
+        const cur = this.router && typeof this.router.parse === 'function' ? this.router.parse(window.location.hash) : null;
+        if (!cur || cur.view !== 'bookshelf' || cur.slug !== slug) return; // 待つ間に人が別の所へ移った
+        this._applyRoute(cur);
+    }
+
+    // plugin-api.js が登録・解除の後に呼ぶ。左ナビを描き直し、開いている自動の本棚が消えたら「すべての本」へ (K6)
+    _onSmartShelvesChanged() {
+        if (typeof this._renderSidebarTree === 'function') this._renderSidebarTree();
+        if (this._pendingSmartRoute && this._smartShelfOf(this._pendingSmartRoute)) this._retryPendingSmartRoute();
+        const cur = this.currentBookshelf;
+        if (this._isSmartKey(cur) && !this._smartShelfOf(cur) && !this.bookshelfManager?.getById?.(cur)) {
+            if (typeof this._leaveRemovedShelf === 'function') {
+                this._leaveRemovedShelf([{ id: cur, internalId: cur }]).catch((e) => console.error('_leaveRemovedShelf (自動の本棚):', e));
+            }
+        } else if (this._smartShelfOf(cur) && document.body.classList.contains('app-view-bookshelf')) {
+            this.applyFilters();
+            this._updateBookshelfViewTitle();
+        }
     }
 
     // 起動で後半を飛ばした印 (_startupTailPending) が立っている時だけ、読込の成功の終わりから1回流して印を下ろす。
@@ -5980,9 +6051,16 @@ class VirtualBookshelf {
                 } else {
                     const bs = this.bookshelfManager?.getBySlug?.(route.slug);
                     targetId = bs ? (bs.id || bs.internalId) : null;
+                    // イシュー#942 (K5): 手の本棚を先に引く。無ければ登録簿の自動の本棚
+                    if (!targetId && this._smartShelfOf(route.slug)) targetId = route.slug;
                 }
+                this._pendingSmartRoute = null;
                 if (targetId) {
                     this.switchBookshelf(targetId);
+                } else if (this._isSmartKey(route.slug) && !this._pluginsLoadedOnce) {
+                    // イシュー#942 (§4): 再読込ではプラグインの読込より先に router が走る＝登録がまだ無い。
+                    // URL を書き換えずに控え、_runStartupTail の末尾でもう1回決める
+                    this._pendingSmartRoute = route.slug;
                 } else {
                     // slug 解決できなければメインに戻す
                     this.router.navigateMain({ replace: true });
