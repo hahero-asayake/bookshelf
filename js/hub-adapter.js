@@ -512,6 +512,29 @@ class HubStorageAdapter extends StorageAdapter {
         return typeof res.body === 'string' ? res.body : '';
     }
 
+    /**
+     * 自分の記事の公開の状態を読む (イシュー#966・GET /publish/articles・#958 の口)。
+     * ハブは切り替え PUSH_SPLIT (＋UIDS) の裏だけ 200 を返し、切りなら 404 ＝これを push の道の判定に使う (js/publish-mode.js)。
+     * 例外を投げず、3つに分けて返す:
+     *   { status: 'ok', data }  … 200 (data = { autoPublish, gate, articles })
+     *   { status: 'off' }       … 404 (切り替えが切・古いハブ)
+     *   { status: 'error', error } … それ以外 (401・5xx・電波なし・時間切れ・本文が読めない)
+     */
+    async readPublishArticles() {
+        try {
+            const res = await this._fetch('GET', `${this.apiBase}/publish/articles`);
+            if (res.status === 404) return { status: 'off' };
+            if (!res.ok) return { status: 'error', error: this._err(res, 'GET publish/articles') };
+            const data = res.json;
+            if (!data || typeof data !== 'object' || !Array.isArray(data.articles)) {
+                return { status: 'error', error: new Error('公開の状態が読めません') };
+            }
+            return { status: 'ok', data };
+        } catch (error) {
+            return { status: 'error', error };
+        }
+    }
+
     // ===== 内部 =====
 
     async _read(path, hooks) {
