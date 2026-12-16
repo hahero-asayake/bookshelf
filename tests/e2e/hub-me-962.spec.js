@@ -367,3 +367,14 @@ test('切り替え on の人は /top のメニューの先頭に「管理画面�
     await expect(page).toHaveURL(`${HOST}/me`);
     await expect(page.locator('#me-posts')).toBeVisible();
 });
+
+test('開いた時に公開待ちの行が在れば、門の1文と「設定を開く」を出す (GET /publish/articles の gate の形)', async ({ page }) => {
+    const s = setup({ named: false });
+    s.DB._db.prepare(`UPDATE article_pub SET state = 'pending' WHERE public_id = ?`).run(P2);
+    await wire(page, s, []);
+    await loggedIn(page);
+    await page.goto(`${HOST}/me`);
+    await expect(row(page, '下書きの話').locator('.badge')).toHaveText('公開待ち');
+    await expect(row(page, '下書きの話').locator('.row-note')).toContainText('公開するには名前の設定が要ります。');
+    await expect(row(page, '下書きの話').getByRole('link', { name: '設定を開く' })).toHaveAttribute('href', '/me?tab=settings');
+});

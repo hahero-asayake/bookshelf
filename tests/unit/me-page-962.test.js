@@ -106,7 +106,7 @@ async function boot({ key = 'hk_test', tab = '', server }) {
     return { w, $, calls, rows, row, menu, settle };
 }
 
-const listServer = (arts, gate = []) => (u) => u === `${HUB}/publish/articles` ? [200, { articles: arts.map((a) => ({ ...a })), autoPublish: false, gate }] : [500, {}];
+const listServer = (arts, gate = []) => (u) => u === `${HUB}/publish/articles` ? [200, { articles: arts.map((a) => ({ ...a })), autoPublish: false, gate: { name: !gate.includes('name'), username: !gate.includes('username'), missing: gate } }] : [500, {}];
 
 describe('/me.js の記事タブ', () => {
     it('鍵が無ければログインの案内だけ。hub へは何も送らない', async () => {
