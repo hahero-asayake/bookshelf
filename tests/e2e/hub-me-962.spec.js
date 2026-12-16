@@ -274,15 +274,21 @@ test('設定：自動で公開・名前・自己紹介の字数・リンクの�
     expect((await s.KV.get(`uid:${UID}`, 'json')).username).toBe('alice-new');
     expect(s.sent.filter((x) => x === 'POST /username')).toHaveLength(1);
     await expect(page.locator('#me-open-page')).toHaveAttribute('href', `${HOST}/alice-new/`);
-    // 名前が変わらない保存は /username を送らない
-    await page.locator('#me-save').click();
-    await expect(page.locator('#me-status')).toHaveText('保存しました。');
-    expect(s.sent.filter((x) => x === 'POST /username')).toHaveLength(1);
+    // 保存の後は変わっていない＝押せない (送らない)。戻すと押せなくなる
+    await expect(page.locator('#me-save')).toBeDisabled();
+    await page.locator('#me-bio').fill('本を読みますか');
+    await expect(page.locator('#me-save')).toBeEnabled();
+    await page.locator('#me-bio').fill('本を読みます');
+    await expect(page.locator('#me-save')).toBeDisabled();
+    const puts = s.sent.filter((x) => x === 'PUT /profile').length;
+    expect(puts).toBe(1);
     // 使われている名前は 409 の2文
     await s.KV.put('uname:taken', JSON.stringify({ uid: 'uother', siteId: 'so' }));
     await page.locator('#me-uname').fill('taken');
     await page.locator('#me-save').click();
     await expect(page.locator('#me-error')).toHaveText('この URL の名前は使われています。別の名前を入れてください。');
+    // URL の名前だけを変えた保存は PUT /profile を送らない
+    expect(s.sent.filter((x) => x === 'PUT /profile')).toHaveLength(puts);
 });
 
 test('設定：アイコンを替えると 256×256 の PNG が届き、絵が替わる', async ({ page }) => {
@@ -290,7 +296,10 @@ test('設定：アイコンを替えると 256×256 の PNG が届き、絵が�
     await wire(page, s, []);
     await loggedIn(page);
     await page.goto(`${HOST}/me?tab=settings`);
-    await expect(page.locator('#me-avatar-empty')).toBeVisible();
+    // アイコンが無い時は名前の頭の1字 (/top の頭のアイコンと同じ)。名前を消すと URL の名前の頭の1字
+    await expect(page.locator('#me-avatar-empty')).toHaveText('ア');
+    await page.locator('#me-name').fill('');
+    await expect(page.locator('#me-avatar-empty')).toHaveText('A');
     // 300×200 の PNG を作って選ぶ (中央を切って 256×256 にする)
     const png = await page.evaluate(async () => {
         const c = document.createElement('canvas'); c.width = 300; c.height = 200;
@@ -377,4 +386,39 @@ test('開いた時に公開待ちの行が在れば、門の1文と「設定を�
     await expect(row(page, '下書きの話').locator('.badge')).toHaveText('公開待ち');
     await expect(row(page, '下書きの話').locator('.row-note')).toContainText('公開するには名前の設定が要ります。');
     await expect(row(page, '下書きの話').getByRole('link', { name: '設定を開く' })).toHaveAttribute('href', '/me?tab=settings');
+});
+
+test('/me の頭に /top と同じアイコンとメニュー。頭でログアウトするとページもログインの前に戻る。ページの中でログインすると頭もアイコンになる', async ({ page }) => {
+    const s = setup();
+    const outside = [], errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await wire(page, s, outside);
+    await loggedIn(page);
+    await page.goto(`${HOST}/me`);
+    await expect(page.locator('#me-posts')).toBeVisible();
+    const av = page.getByRole('button', { name: '自分のメニュー' });
+    await expect(av).toHaveText('A');   // /usage の username (alice) の頭の1字
+    await av.click();
+    await expect(page.locator('#hub-menu li > a, #hub-menu li > button')).toHaveText(['管理画面', '自分のページ', 'ブックマークした記事', 'ログアウト']);
+    await page.locator('#hub-menu').getByRole('button', { name: 'ログアウト' }).click();
+    await expect(page.locator('#me-login')).toBeVisible();
+    await expect(page.locator('#me-posts')).toBeHidden();
+    await expect(page.locator('#hub-login')).toBeVisible();
+    expect(await page.evaluate((k) => sessionStorage.getItem(k), KEY)).toBe(null);
+    // ページの中の「ログイン」で入る→頭もアイコンになる
+    await page.locator('#me-login-btn').click();
+    await page.locator('#me-gsi #fake-gsi').click();
+    await expect(page.locator('#me-posts')).toBeVisible();
+    await expect(page.getByRole('button', { name: '自分のメニュー' })).toBeVisible();
+    await expect(page.locator('#hub-login')).toHaveCount(0);
+    // 頭の「ログイン」で入る道も、ページの中身を読む
+    await page.getByRole('button', { name: '自分のメニュー' }).click();
+    await page.locator('#hub-menu').getByRole('button', { name: 'ログアウト' }).click();
+    await expect(page.locator('#me-login')).toBeVisible();
+    await page.locator('#hub-login').click();
+    await page.locator('#hub-menu #fake-gsi').click();
+    await expect(page.locator('#me-posts')).toBeVisible();
+    await expect(page.locator('#me-login')).toBeHidden();
+    expect(errors).toEqual([]);
+    expect(outside).toEqual([]);
 });

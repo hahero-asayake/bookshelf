@@ -6,6 +6,7 @@ import { JSDOM } from 'jsdom';
 import worker from '../../cf-worker/bookshelf-cdn.js';
 import { ME_SCRIPT_VERSION, ME_OFF_TEXT, APP_EDIT_BASE, appEditUrl, ME_RENAME_NOTE } from '../../cf-worker/me-page.js';
 import { isReservedTopLevel, isValidUsername } from '../../cf-worker/reserved-usernames.js';
+import { HUB_LOGIN_SCRIPT } from '../../cf-worker/top-page.js';
 import { makeSqliteD1 } from './helpers/sqlite-d1.js';
 
 const ORIGIN = 'https://bookshelf.asayake.org';
@@ -32,7 +33,9 @@ describe('/me のページ (配信)', () => {
         // GIS の script は押した時に読む (#954) ＝ページには置かない
         expect(html).not.toContain('<script src="https://accounts.google.com/gsi/client"');
         expect(html).toContain('data-google-client-id="cid"');
-        expect(head(html)).toBe(head(await (await fetchCdn('/about')).text()));
+        // 頭は /top と同じ (ログインの入口とアイコンのメニューも /top の部品・#962 step6 差し戻し)
+        expect(head(html)).toBe(head(await (await fetchCdn('/top')).text()));
+        expect(head(html)).toContain('id="hub-login"');
     });
 
     it('タブは ?tab= で開き直せる。知らない値は記事', async () => {
@@ -55,7 +58,9 @@ describe('/me のページ (配信)', () => {
         expect(js).toContain("'bookshelf.hub.me'");
         expect(js).toContain(`var HUB = "${HUB}"`);
         expect(js).not.toContain('localStorage');
-        expect(js).not.toContain('innerHTML');
+        // 頭のログインとメニューは /top の script をそのまま前に連ねる。管理画面の部分は innerHTML を使わない
+        expect(js.startsWith(HUB_LOGIN_SCRIPT)).toBe(true);
+        expect(js.slice(HUB_LOGIN_SCRIPT.length)).not.toContain('innerHTML');
         expect(() => new Function(js)).not.toThrow();
     });
 
@@ -92,6 +97,8 @@ async function boot({ key = 'hk_test', tab = '', server }) {
     const calls = [];
     if (key) w.sessionStorage.setItem('bookshelf.hub.bookmarksKey', key);
     w.fetch = async (u, opt = {}) => {
+        // 頭のアイコンのメニュー (/top の部品) が読む /usage は数えない
+        if (u === `${HUB}/usage`) return { status: 200, ok: true, json: async () => ({ username: 'alice' }) };
         calls.push({ url: u, method: opt.method || 'GET', auth: opt.headers && opt.headers.Authorization, body: typeof opt.body === 'string' ? JSON.parse(opt.body) : (opt.body || null) });
         const [status, body] = server(u, opt);
         return { status, ok: status >= 200 && status < 300, json: async () => body };
@@ -311,14 +318,20 @@ describe('/me.js の設定タブ', () => {
         expect(t.calls.at(-1)).toMatchObject({ url: `${HUB}/publish/settings`, method: 'POST', body: { autoPublish: false } });
         expect(t.$('#me-status').textContent).toBe('push 時の自動の公開を止めました。');
         t.$('#me-link-add').click();
-        t.w.document.querySelectorAll('#me-links input')[1].value = 'https://example.com/blog';
+        const inp = t.w.document.querySelectorAll('#me-links input')[1];
+        inp.value = 'https://example.com/blog';
+        inp.dispatchEvent(new t.w.Event('input', { bubbles: true }));
         t.$('#me-save').click();
         await t.settle();
         const put = t.calls.find((c) => c.url === `${HUB}/profile`);
         expect(put).toMatchObject({ method: 'PUT', body: { displayName: '本の虫', bio: '週に1冊。', links: [{ kind: 'x', url: 'https://x.com/honnomushi' }, { kind: 'web', url: 'https://example.com/blog' }] } });
         expect(t.calls.some((c) => c.url === `${HUB}/username`)).toBe(false);
         expect(t.$('#me-status').textContent).toBe('保存しました。');
+        // 保存の後は変わっていない＝押せない
+        expect(t.$('#me-save').disabled).toBe(true);
         t.$('#me-uname').value = 'taken';
+        t.$('#me-uname').dispatchEvent(new t.w.Event('input', { bubbles: true }));
+        expect(t.$('#me-save').disabled).toBe(false);
         t.$('#me-save').click();
         await t.settle();
         expect(t.calls.at(-1)).toMatchObject({ url: `${HUB}/username`, method: 'POST', body: { username: 'taken' } });

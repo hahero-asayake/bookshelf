@@ -7,14 +7,16 @@
 //
 // ログインの鍵は /bookmarks・/like・/top と同じ sessionStorage の bookshelf.hub.bookmarksKey と bookshelf.hub.me (同じタブで共有)。
 // GIS の script は「ログイン」を押した時に初めて読む (#954 の作り)。タブは /me?tab=posts|stats|settings で開き直せる。
-// 頭と色は hub-chrome.js の入口の形 (HUB_ENTRY_CSS・/top と同じ)。
+// 頭と色は hub-chrome.js の入口の形 (HUB_ENTRY_CSS・/top と同じ)。頭の右のログインの入口とアイコンのメニューは /top の部品
+// (top-page.js の HUB_LOGIN_CSS・hubLoginLead・HUB_LOGIN_SCRIPT) をそのまま使う。ページの中の「ログイン」とは hub:session・hub:logout の知らせで合わせる。
 
 import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
 import { LINK_KIND_BY_HOST } from './profile-part.js';
+import { HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
 
 // /me.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const ME_SCRIPT_VERSION = 3;
+export const ME_SCRIPT_VERSION = 4;
 
 // タブ (並び順もこの順)。?tab= が無い・知らない値は記事
 export const ME_TABS = Object.freeze([['posts', '記事'], ['stats', '数字'], ['settings', '設定']]);
@@ -47,7 +49,8 @@ const esc = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-export function renderMePage({ tab = '', googleClientId = '' } = {}) {
+export function renderMePage({ tab = '', googleClientId = '', hubApiOrigin = '' } = {}) {
+    const lead = hubLoginLead(hubLoginConf({ GOOGLE_CLIENT_ID: googleClientId, HUB_API_ORIGIN: hubApiOrigin }));
     const cur = meTab(tab);
     const tabs = ME_TABS.map(([id, label]) => `<a class="me-tab" href="/me?tab=${id}"${id === cur ? ' aria-current="page"' : ''}>${label}</a>`).join('');
     return `<!doctype html>
@@ -58,10 +61,10 @@ export function renderMePage({ tab = '', googleClientId = '' } = {}) {
 <meta name="robots" content="noindex,nofollow">
 <title>管理画面 — AsayakeBookshelf</title>
 <style>
-  :root{--me-edge:#c8c6bf;--me-white:#fff;--me-shadow:rgba(0,0,0,.12);--me-wait-bg:#fdf3e1;--me-mod-bg:#fbe9e9;--me-mod-line:#efc6c6;--me-wait-line:#ead7ae;--me-pub-bg:#e6f1ec;--me-danger:#c23a3a;--me-pub-line:#b9d6c9;--me-mod-fg:#a02f2f;--me-wait-fg:#7a5200;--me-danger-line:#e3b4b4}
+  :root{--me-av:#9fb4a6;--me-edge:#c8c6bf;--me-white:#fff;--me-shadow:rgba(0,0,0,.12);--me-wait-bg:#fdf3e1;--me-mod-bg:#fbe9e9;--me-mod-line:#efc6c6;--me-wait-line:#ead7ae;--me-pub-bg:#e6f1ec;--me-danger:#c23a3a;--me-pub-line:#b9d6c9;--me-mod-fg:#a02f2f;--me-wait-fg:#7a5200;--me-danger-line:#e3b4b4}
 
   ${HUB_ENTRY_CSS}
-  *{box-sizing:border-box}
+${HUB_LOGIN_CSS}  *{box-sizing:border-box}
   body{margin:0;background:var(--hub-bg);color:var(--hub-fg);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:16px;line-height:1.6}
   [hidden]{display:none !important}
   .me-main{max-width:880px}
@@ -136,7 +139,7 @@ export function renderMePage({ tab = '', googleClientId = '' } = {}) {
   .count{font-size:12px;color:var(--hub-sub);text-align:right;margin:4px 0 0}
   .set-avatar{display:flex;align-items:center;gap:12px}
   .set-avatar img,.avatar-empty{width:64px;height:64px;border-radius:50%;border:1px solid var(--hub-line);object-fit:cover}
-  .avatar-empty{display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:var(--hub-sub)}
+  .avatar-empty{display:inline-flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:var(--me-white);background:var(--me-av);border-color:var(--me-av)}
   .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .links{list-style:none;margin:0;padding:0;display:grid;gap:8px}
   .links li{display:flex;gap:8px}
@@ -149,7 +152,7 @@ export function renderMePage({ tab = '', googleClientId = '' } = {}) {
 </style>
 </head>
 <body>
-${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
+${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead })}
 <main id="me-root" class="hub-main me-main" data-tab="${esc(cur)}" data-google-client-id="${esc(googleClientId)}">
   <h1>管理画面</h1>
   <nav class="me-tabs" aria-label="管理画面のタブ">${tabs}</nav>
@@ -219,7 +222,7 @@ ${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
     <div id="me-prof">
       <div class="set-avatar">
         <img id="me-avatar" alt="" width="64" height="64" hidden>
-        <span class="avatar-empty" id="me-avatar-empty">なし</span>
+        <span class="avatar-empty" id="me-avatar-empty" aria-hidden="true"></span>
         <label class="btn" for="me-avatar-file">アイコンを替える</label>
         <input type="file" id="me-avatar-file" accept="image/png,image/jpeg,image/webp" class="vh">
       </div>
@@ -261,7 +264,7 @@ ${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
 // 一覧の字は textContent で入れる。記事を開くリンクは公開中 (運営が隠していない) の記事の URL の形に合う時だけ出す
 // (公開中でない記事は配信されず 404 のため)。
 export function renderMeScript(hubApiOrigin) {
-    return `(function(){
+    return HUB_LOGIN_SCRIPT + `(function(){
   'use strict';
   var HUB = ${JSON.stringify(String(hubApiOrigin || ''))};
   var APP_EDIT = ${JSON.stringify(APP_EDIT_BASE + '#/publish?pid=')};
@@ -289,7 +292,10 @@ export function renderMeScript(hubApiOrigin) {
     $('me-login').hidden = false; ['me-posts', 'me-stats', 'me-settings'].forEach(function(id){ $(id).hidden = true; });
     setError(msg || '');
   }
-  function showOff(){ $('me-off').hidden = false; ['me-posts', 'me-stats', 'me-settings'].forEach(function(id){ $(id).hidden = true; }); }
+  // 読む口が 200 なら切り替えが効いている人＝頭のメニューに「管理画面」の行を出す印 (bookshelf.hub.me の pushSplit) を合わせる。
+  // /bookmarks 等で入って /session の pushSplit を持たないまま /me を開いた時のため
+  function markSplit(on){ var m = {}; try { m = JSON.parse(sessionStorage.getItem(ME) || 'null') || {}; } catch(_) {} m.pushSplit = on; put(ME, JSON.stringify(m)); }
+  function showOff(){ markSplit(false); $('me-off').hidden = false; ['me-posts', 'me-stats', 'me-settings'].forEach(function(id){ $(id).hidden = true; }); }
 
   // ---- ログイン (GIS は押した時に読む・#954) ----
   function gsiReady(){ return !!(window.google && google.accounts && google.accounts.id); }
@@ -303,8 +309,13 @@ export function renderMeScript(hubApiOrigin) {
         put(ME, JSON.stringify({ username: d.username || '', bookshelfBase: d.bookshelfBase || '', pushSplit: d.pushSplit === true }));
         $('me-login').hidden = true; setError('');
         start();
+        // 頭のアイコンのメニュー (top-page.js の HUB_LOGIN_SCRIPT) へ鍵を置いた事を知らせる
+        try { document.dispatchEvent(new CustomEvent('hub:session')); } catch(_) {}
       }).catch(loginFail);
   }
+  // 頭の「ログイン」で入った時は中身を読む。頭のメニューでログアウトした時は、ページの中もログインの前に戻す
+  document.addEventListener('hub:session', function(){ if (getKey() && !$('me-login').hidden) { $('me-login').hidden = true; setError(''); start(); } });
+  document.addEventListener('hub:logout', function(){ location.reload(); });
   function drawGsi(){
     google.accounts.id.initialize({ client_id: GID, callback: onCred });
     google.accounts.id.renderButton($('me-gsi'), { theme: 'outline', size: 'large', text: 'signin_with' });
@@ -489,6 +500,7 @@ export function renderMeScript(hubApiOrigin) {
       if (r.status === 404) { showOff(); return; }
       if (!r.ok) { setError('一覧を読めませんでした。時間をおいて、再読み込みしてください。'); return; }
       return r.json().then(function(d){
+        markSplit(true);
         all = (d && d.articles) || []; gate = gateMissing(d && d.gate);
         $('me-posts').hidden = false;
         drawFilter(); drawBulk(); drawList();
@@ -545,7 +557,7 @@ export function renderMeScript(hubApiOrigin) {
     return api('/me/stats?period=' + period).then(function(r){
       if (gone(r)) return;
       if (!r.ok) { setError('数字を読めませんでした。時間をおいて、再読み込みしてください。'); return; }
-      return r.json().then(function(d){ $('me-stats').hidden = false; drawStats(d || {}); });
+      return r.json().then(function(d){ markSplit(true); $('me-stats').hidden = false; drawStats(d || {}); });
     }).catch(fail);
   }
   Array.prototype.forEach.call(document.querySelectorAll('#me-period .chip'), function(b){
@@ -559,14 +571,35 @@ export function renderMeScript(hubApiOrigin) {
     var li = document.createElement('li');
     var inp = document.createElement('input'); inp.type = 'url'; inp.value = url || ''; inp.placeholder = 'https://'; inp.setAttribute('aria-label', 'リンクの URL');
     var x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = '外す';
-    x.addEventListener('click', function(){ li.parentNode.removeChild(li); drawLinkAdd(); });
+    x.addEventListener('click', function(){ li.parentNode.removeChild(li); drawLinkAdd(); drawDirty(); });
     li.appendChild(inp); li.appendChild(x); $('me-links').appendChild(li);
     drawLinkAdd();
     return inp;
   }
   function drawLinkAdd(){ $('me-link-add').hidden = !cfg || $('me-links').children.length >= (cfg.limits && cfg.limits.links || 5); }
   function drawBioCount(){ var n = Array.from($('me-bio').value).length; $('me-bio-count').textContent = n + '／' + ((cfg && cfg.limits && cfg.limits.bio) || 160); }
-  function drawAvatar(u){ var img = $('me-avatar'); if (u) { img.src = u; img.hidden = false; $('me-avatar-empty').hidden = true; } else { img.hidden = true; $('me-avatar-empty').hidden = false; } }
+  // アイコンが無い時は /top の頭のアイコンと同じく頭の1字 (ここは名前・無ければ URL の名前)、どちらも無ければ人の印
+  function person(){
+    var NS = 'http://www.w3.org/2000/svg', v = document.createElementNS(NS, 'svg');
+    [['width', '28'], ['height', '28'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']].forEach(function(a){ v.setAttribute(a[0], a[1]); });
+    var p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'); v.appendChild(p);
+    var c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', '12'); c.setAttribute('cy', '7'); c.setAttribute('r', '4'); v.appendChild(c);
+    return v;
+  }
+  function drawInitial(){
+    var t = ($('me-name').value || '').trim() || (cfg && cfg.username) || '', e = $('me-avatar-empty');
+    e.textContent = '';
+    if (t) e.textContent = Array.from(t)[0].toUpperCase(); else e.appendChild(person());
+  }
+  function drawAvatar(u){ var img = $('me-avatar'); if (u) { img.src = u; img.hidden = false; $('me-avatar-empty').hidden = true; } else { img.hidden = true; $('me-avatar-empty').hidden = false; drawInitial(); } }
+  // 保存は変わった時だけ送る＝変わっていなければ「保存」を押せない (②差し戻し 2026-12-17)
+  var base = null;
+  function linksNow(){ return Array.prototype.map.call($('me-links').querySelectorAll('input'), function(i){ return i.value.trim(); }).filter(Boolean); }
+  function profNow(){ return JSON.stringify([$('me-name').value, $('me-bio').value, linksNow()]); }
+  function unameNow(){ return $('me-uname').value.trim(); }
+  function profDirty(){ return !!base && !cfg.unlisted && !cfg.hidden && profNow() !== base.prof; }
+  function unameDirty(){ return !!base && !!unameNow() && unameNow() !== base.uname; }
+  function drawDirty(){ $('me-save').disabled = !(profDirty() || unameDirty()); }
   function drawSettings(d){
     cfg = d;
     var lim = d.limits || {};
@@ -586,12 +619,17 @@ export function renderMeScript(hubApiOrigin) {
     Array.prototype.forEach.call($('me-prof').querySelectorAll('input,textarea,button,label.btn'), function(el){ if (el.tagName === 'LABEL') el.hidden = !!d.hidden; else el.disabled = !!d.hidden; });
     $('me-open-page').href = d.username ? 'https://bookshelf.asayake.org/' + d.username + '/' : '/top';
     $('me-open-page').hidden = !d.username;
+    base = { prof: profNow(), uname: d.username || '' };
+    drawDirty();
   }
+  ['me-name', 'me-bio', 'me-uname'].forEach(function(id){ $(id).addEventListener('input', drawDirty); });
+  $('me-links').addEventListener('input', drawDirty);
+  $('me-name').addEventListener('input', function(){ if ($('me-avatar').hidden) drawInitial(); });
   function loadSettings(){
     return api('/me/settings').then(function(r){
       if (gone(r)) return;
       if (!r.ok) { setError('設定を読めませんでした。時間をおいて、再読み込みしてください。'); return; }
-      return r.json().then(function(d){ $('me-settings').hidden = false; drawSettings(d || {}); });
+      return r.json().then(function(d){ markSplit(true); $('me-settings').hidden = false; drawSettings(d || {}); });
     }).catch(fail);
   }
   var PROFILE_ERR = { unlisted: 'このアカウントは一覧に出さない設定です。プロフィールはここでは変えられません。', hidden: '運営がプロフィールを非表示にしています。運営が戻すまで変えられません。' };
@@ -631,7 +669,7 @@ export function renderMeScript(hubApiOrigin) {
       .then(function(){ input.value = ''; });
   });
   function saveProfile(){
-    if (!cfg || cfg.unlisted || cfg.hidden) return Promise.resolve(true);
+    if (!cfg || !profDirty()) return Promise.resolve(true);
     var links = Array.prototype.map.call($('me-links').querySelectorAll('input'), function(i){ return i.value.trim(); })
       .filter(Boolean).map(function(u){ return { kind: linkKind(u), url: u }; });
     return api('/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName: $('me-name').value, bio: $('me-bio').value, links: links }) })
@@ -657,9 +695,10 @@ export function renderMeScript(hubApiOrigin) {
   }
   $('me-save').addEventListener('click', function(){
     var b = this; b.disabled = true; setError(''); setStatus('');
-    saveProfile().then(function(ok){ return ok ? saveUsername() : false; })
+    // 名前が通って URL の名前で止まった時に、次の「保存」で名前を送り直さないよう、通った所で控えを進める
+    saveProfile().then(function(ok){ if (ok && base) base.prof = profNow(); return ok ? saveUsername() : false; })
       .then(function(ok){ if (ok) { setStatus('保存しました。'); return loadSettings(); } })
-      .catch(fail).then(function(){ b.disabled = false; });
+      .catch(fail).then(function(){ drawDirty(); });
   });
   $('me-logout').addEventListener('click', function(){ put(KEY, null); put(ME, null); location.href = '/top'; });
   $('me-leave').addEventListener('click', function(){ $('me-leave-box').hidden = false; $('me-leave-cancel').focus(); });

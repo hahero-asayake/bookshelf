@@ -90,7 +90,7 @@ export const BANNER_INTERVAL_MS = 6000;
 // /top だけの CSP (動く script は自前の /top.js だけ。JSON-LD はデータなので走らない)。
 export const TOP_CSP = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'";
 // /top.js の版 (配る口は max-age=3600 で版が無い＝読み方を変えたら必ず上げる)
-export const TOP_SCRIPT_VERSION = 3;
+export const TOP_SCRIPT_VERSION = 4;
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 const LOGIN_ICON = '<svg class="hub-login-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
 // ログインの入口 (イシュー#954) は GOOGLE_CLIENT_ID と HUB_API_ORIGIN の両方が在る時だけ出す (通報の頁と同じ安全側)。
@@ -129,9 +129,36 @@ function bannerHtml(list) {
 </section>`;
 }
 
+// 頭のログインの入口とアイコンのメニューの CSS (イシュー#954)。/top と管理画面 /me (イシュー#962) が同じ物を使う＝2か所に書かない
+export const HUB_LOGIN_CSS = `  .hub-head-in { position: relative; }
+  .add-grp { display: inline-flex; align-items: center; gap: 4px; }
+  .hub-login { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--hub-fg); text-decoration: none; }
+  .av-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0; background: #9fb4a6; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .hub-menu { position: absolute; right: 16px; top: 56px; z-index: 5; background: var(--hub-bg); border: 1px solid #c8c6bf; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 200px; padding: 4px 0; list-style: none; margin: 0; }
+  .hub-menu a, .hub-menu button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 16px; font: inherit; font-size: 14px; color: var(--hub-fg); text-decoration: none; background: none; border: 0; text-align: left; cursor: pointer; }
+  .hub-menu-login { padding: 12px 16px; }
+  .hub-login-ic { display: none; }
+  /* 頭に「ログイン」の字が入らない幅 (#954 step2 実測): 390 未満は人の印、359 以下は入口もアイコンも出さない (ログインは /bookmarks から) */
+  @media (max-width: 389.98px) {
+    .hub-login { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; border: 1px solid #c8c6bf; border-radius: 50%; }
+    .hub-login-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .hub-login-ic { display: block; }
+  }
+  @media (max-width: 359.98px) {
+    .add-grp > .hub-login, .add-grp > .av-btn { display: none; }
+  }
+  .hub-login-err { margin: 8px 0 0; font-size: 14px; color: var(--hub-fg); }
+`;
+// 頭のログインの入口 (a#hub-login)。script が動かない時は /bookmarks のログインへ行く。conf は hubLoginConf の戻り値
+export function hubLoginLead(conf) {
+    if (!conf) return '';
+    return `<a class="hub-login" id="hub-login" href="/bookmarks" aria-label="ログイン" data-hub="${escapeHtml(conf.hub)}" data-gid="${escapeHtml(conf.gid)}"><span class="hub-login-tx">ログイン</span>${LOGIN_ICON}</a>`;
+}
+export { topLoginConf as hubLoginConf };
+
 // ログインの入口とログイン後のメニュー (イシュー#954)。鍵は /bookmarks・/like と同じ sessionStorage の
 // bookshelf.hub.bookmarksKey (同じタブで共有)。GIS の script は「ログイン」を押した時に初めて読む。One Tap は使わない。
-const TOP_LOGIN_SCRIPT = `(function () {
+export const HUB_LOGIN_SCRIPT = `(function () {
   var login = document.getElementById('hub-login'); if (!login) return;
   var HUB = login.getAttribute('data-hub'), GID = login.getAttribute('data-gid');
   var KEY = 'bookshelf.hub.bookmarksKey', ME = 'bookshelf.hub.me';
@@ -196,6 +223,7 @@ const TOP_LOGIN_SCRIPT = `(function () {
         if (d.username !== undefined) keepMe(d); else put(ME, null);
         close(false); showAvatar(true);
         if (d.username === undefined) loadMe();
+        tell('hub:session');
       })
       .catch(fail);
   }
@@ -245,7 +273,12 @@ const TOP_LOGIN_SCRIPT = `(function () {
     close(false);
     if (trg !== login) { grp.replaceChild(login, trg); trg = login; }
     if (focus) login.focus();
+    tell('hub:logout');
   }
+  // 同じページの他の入口 (管理画面のページの中の「ログイン」・イシュー#962) とログインの状態を合わせる。
+  // hub:session＝鍵を置いた・hub:logout＝鍵を消した (document への CustomEvent)
+  function tell(name) { try { document.dispatchEvent(new CustomEvent(name)); } catch (_) {} }
+  document.addEventListener('hub:session', function () { if (get(KEY) && trg !== av) { showAvatar(false); loadMe(); } });
   if (get(KEY)) { showAvatar(false); loadMe(); }
 })();
 `;
@@ -271,7 +304,7 @@ export const TOP_SCRIPT = `(function () {
   mark();
   if (!reduce) setInterval(function () { if (hover || focus || document.hidden) return; go(cur() + 1); }, ${BANNER_INTERVAL_MS});
 })();
-${TOP_LOGIN_SCRIPT}`;
+${HUB_LOGIN_SCRIPT}`;
 
 // 足のリンク (/top・利用者のページ #963 で共用。about-page.js にも同じ並びが在る)
 export const FOOTER_LINKS = Object.freeze([
@@ -359,7 +392,7 @@ ${sort === 'likes' ? '<input type="hidden" name="sort" value="likes">\n' : ''}</
     // ログインの入口 (イシュー#954)。script が動かない時は /bookmarks のログインへ行く
     const lc = topLoginConf(env);
     // 390 未満は字を隠して人の印 (lucide user)、359 以下は出さない (CSS・②判断 2026-12-17＝今の部品の見た目を変えない)
-    const loginLead = lc ? `<a class="hub-login" id="hub-login" href="/bookmarks" aria-label="ログイン" data-hub="${escapeHtml(lc.hub)}" data-gid="${escapeHtml(lc.gid)}"><span class="hub-login-tx">ログイン</span>${LOGIN_ICON}</a>` : '';
+    const loginLead = hubLoginLead(lc);
     // バナーは絞り込み無しの1ページ目だけ。/top.js はいつも読む (ログインの部分が在るため・#954)
     const bannerBlock = (tag || q || cursor) ? '' : bannerHtml(activeBanners());
     const jsonLd = {
@@ -411,25 +444,7 @@ ${(q || sort === 'likes') ? '<meta name="robots" content="noindex">' : ''}
   .search-row { display: flex; gap: 8px; }
   .search-row input { flex: 1 1 auto; min-width: 0; min-height: 44px; font-size: 16px; padding: 8px 14px; border: 1px solid #c8c6bf; border-radius: 22px; background: var(--hub-bg); color: var(--hub-fg); }
   .search-row button { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--hub-fg); border-radius: 22px; background: var(--hub-bg); color: var(--hub-fg); font-size: 14px; font-weight: 600; }
-  .hub-head-in { position: relative; }
-  .add-grp { display: inline-flex; align-items: center; gap: 4px; }
-  .hub-login { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--hub-fg); text-decoration: none; }
-  .av-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0; background: #9fb4a6; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; cursor: pointer; }
-  .hub-menu { position: absolute; right: 16px; top: 56px; z-index: 5; background: var(--hub-bg); border: 1px solid #c8c6bf; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 200px; padding: 4px 0; list-style: none; margin: 0; }
-  .hub-menu a, .hub-menu button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 16px; font: inherit; font-size: 14px; color: var(--hub-fg); text-decoration: none; background: none; border: 0; text-align: left; cursor: pointer; }
-  .hub-menu-login { padding: 12px 16px; }
-  .hub-login-ic { display: none; }
-  /* 頭に「ログイン」の字が入らない幅 (#954 step2 実測): 390 未満は人の印、359 以下は入口もアイコンも出さない (ログインは /bookmarks から) */
-  @media (max-width: 389.98px) {
-    .hub-login { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; border: 1px solid #c8c6bf; border-radius: 50%; }
-    .hub-login-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .hub-login-ic { display: block; }
-  }
-  @media (max-width: 359.98px) {
-    .add-grp > .hub-login, .add-grp > .av-btn { display: none; }
-  }
-  .hub-login-err { margin: 8px 0 0; font-size: 14px; color: var(--hub-fg); }
-  .sort-row { display: flex; gap: 8px; margin: 12px 0 0; }
+${HUB_LOGIN_CSS}  .sort-row { display: flex; gap: 8px; margin: 12px 0 0; }
   .sort-row a { min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid #c8c6bf; border-radius: 18px; font-size: 14px; font-weight: 600; color: var(--hub-fg); text-decoration: none; background: var(--hub-bg); }
   .sort-row a[aria-current] { background: var(--hub-fg); border-color: var(--hub-fg); color: #fff; }
   .popular { margin: 24px 0 0; }

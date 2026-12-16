@@ -170,7 +170,7 @@ export default {
         // /me (管理画面・イシュー#962): /bookmarks と同じ形 (専用の CSP・no-store・noindex)。KV も D1 も読まない
         // (データはページの script が hub の切り替え PUSH_SPLIT の裏の口へ送る)。?tab= は形を見るだけ。/me/x は下の予約語の 404。
         if (username === 'me' && !sub) {
-            const html = renderMePage({ tab: url.searchParams.get('tab') || '', googleClientId: env.GOOGLE_CLIENT_ID || '' });
+            const html = renderMePage({ tab: url.searchParams.get('tab') || '', googleClientId: env.GOOGLE_CLIENT_ID || '', hubApiOrigin: env.HUB_API_ORIGIN || 'https://hub.asayake.org' });
             return new Response(html, {
                 headers: {
                     'Content-Type': 'text/html; charset=utf-8',
