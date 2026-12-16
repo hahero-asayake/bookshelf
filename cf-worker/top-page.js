@@ -42,11 +42,19 @@ function colorIndex(name) {
     for (const c of String(name || '')) h = (h * 31 + c.codePointAt(0)) >>> 0;
     return h % 6;
 }
+// 丸の中の頭の1字 (イシュー#962・②承認 2026-12-17)＝名前の頭の1字 → 無ければ URL の名前の頭の1字 → 無ければ '' (呼び手が人の印を出す)。
+// /top の札の書き手・頭のアイコン (/top.js) と、管理画面 /me の頭と設定の丸 (/me.js) がこの1つを使う。
+// 頁の script へは HUB_INITIAL_JS (この関数の字) で差し込む＝ES5 の形で書く。
+export function hubInitial(name, username) {
+  var t = String(name == null ? '' : name).trim() || String(username == null ? '' : username).trim();
+  return t ? Array.from(t)[0].toUpperCase() : '';
+}
+export const HUB_INITIAL_JS = hubInitial.toString();
 function authorHtml(a) {
     if (!a) return '';
     const icon = a.avatar
         ? `<img class="av" src="${escapeHtml(a.avatar)}" alt="" width="24" height="24" loading="lazy">`
-        : `<span class="av av-c${colorIndex(a.name)}" aria-hidden="true">${escapeHtml(Array.from(a.name)[0].toUpperCase())}</span>`;
+        : `<span class="av av-c${colorIndex(a.name)}" aria-hidden="true">${escapeHtml(hubInitial(a.name))}</span>`;
     return `<p class="author"><a href="${escapeHtml(a.page)}">${icon}<span class="author-name">${escapeHtml(a.name)}</span></a></p>`;
 }
 
@@ -90,7 +98,7 @@ export const BANNER_INTERVAL_MS = 6000;
 // /top だけの CSP (動く script は自前の /top.js だけ。JSON-LD はデータなので走らない)。
 export const TOP_CSP = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'";
 // /top.js の版 (配る口は max-age=3600 で版が無い＝読み方を変えたら必ず上げる)
-export const TOP_SCRIPT_VERSION = 4;
+export const TOP_SCRIPT_VERSION = 5;
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 const LOGIN_ICON = '<svg class="hub-login-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
 // ログインの入口 (イシュー#954) は GOOGLE_CLIENT_ID と HUB_API_ORIGIN の両方が在る時だけ出す (通報の頁と同じ安全側)。
@@ -168,7 +176,9 @@ export const HUB_LOGIN_SCRIPT = `(function () {
   function put(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (_) {} }
   function me() { try { return JSON.parse(get(ME) || 'null') || {}; } catch (_) { return {}; } }
   // pushSplit (イシュー#962) は /session だけが返す。/usage の読み直しでは前の値を保つ
-  function keepMe(d) { put(ME, JSON.stringify({ username: d.username || '', bookshelfBase: d.bookshelfBase || '', pushSplit: d.pushSplit === undefined ? me().pushSplit === true : d.pushSplit === true })); }
+  // displayName (イシュー#962) は /session と /usage が返す。無い応答では前の値を保つ
+  function keepMe(d) { var m = me(); put(ME, JSON.stringify({ username: d.username || '', displayName: d.displayName === undefined ? (m.displayName || '') : (d.displayName || ''), bookshelfBase: d.bookshelfBase || '', pushSplit: d.pushSplit === undefined ? m.pushSplit === true : d.pushSplit === true })); }
+  ${HUB_INITIAL_JS}
   function close(back) {
     if (!box) return;
     box.parentNode.removeChild(box); box = null;
@@ -238,8 +248,8 @@ export const HUB_LOGIN_SCRIPT = `(function () {
       .catch(function () {});
   }
   function face(b) {
-    var u = me().username;
-    if (u) { b.textContent = Array.from(String(u))[0].toUpperCase(); return; }
+    var m = me(), t = hubInitial(m.displayName, m.username);
+    if (t) { b.textContent = t; return; }
     b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
   }
   function showAvatar(focus) {

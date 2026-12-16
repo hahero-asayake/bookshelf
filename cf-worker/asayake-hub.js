@@ -294,8 +294,19 @@ async function handleSession(request, env) {
         username: rec.username || null,
         bookshelfBase: rec.username ? `https://bookshelf.asayake.org/${rec.username}/` : null,
         // イシュー#962: 管理画面 (/me) の口が開いている人か (切り替え PUSH_SPLIT の値)。/top のメニューの行の出し分けに使う
-        pushSplit: isPushSplit(env, uid)
+        pushSplit: isPushSplit(env, uid),
+        // イシュー#962: ハブの頭のアイコンの頭の1字 (名前 → 無ければ URL の名前) に使う。D1 profiles の名前
+        displayName: await ownDisplayName(env, uid)
     });
+}
+
+// 自分の名前 (D1 profiles.display_name)。行が無い・読めない時は ''。ハブの頭のアイコンの字だけに使う (イシュー#962)
+async function ownDisplayName(env, uid) {
+    try {
+        if (!env.DB) return '';
+        const row = await env.DB.prepare(`SELECT display_name FROM profiles WHERE uid = ?1`).bind(uid).first();
+        return row && row.display_name ? String(row.display_name) : '';
+    } catch (_) { return ''; }
 }
 
 // ===== username 予約 (S6・ADR-076・09 §10.3-v2) =====
@@ -423,7 +434,8 @@ async function handleUsage(request, env) {
         publicBase: `https://${env.HUB_DOMAIN}/public/${rec.siteId}/`,
         // S6 (ADR-076): handleSession と同じフィールドを返し、使用量再取得時にも username 状態が追従する
         username: rec.username || null,
-        bookshelfBase: rec.username ? `https://bookshelf.asayake.org/${rec.username}/` : null
+        bookshelfBase: rec.username ? `https://bookshelf.asayake.org/${rec.username}/` : null,
+        displayName: await ownDisplayName(env, sess.uid)
     });
 }
 

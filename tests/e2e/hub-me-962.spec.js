@@ -397,7 +397,7 @@ test('/me の頭に /top と同じアイコンとメニュー。頭でログア�
     await page.goto(`${HOST}/me`);
     await expect(page.locator('#me-posts')).toBeVisible();
     const av = page.getByRole('button', { name: '自分のメニュー' });
-    await expect(av).toHaveText('A');   // /usage の username (alice) の頭の1字
+    await expect(av).toHaveText('ア');   // 名前 (アリス) の頭の1字＝設定の丸と同じ hubInitial (②承認 2026-12-17)
     await av.click();
     await expect(page.locator('#hub-menu li > a, #hub-menu li > button')).toHaveText(['管理画面', '自分のページ', 'ブックマークした記事', 'ログアウト']);
     await page.locator('#hub-menu').getByRole('button', { name: 'ログアウト' }).click();

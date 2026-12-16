@@ -13,10 +13,10 @@
 import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
 import { LINK_KIND_BY_HOST } from './profile-part.js';
-import { HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
+import { HUB_INITIAL_JS, HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
 
 // /me.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const ME_SCRIPT_VERSION = 4;
+export const ME_SCRIPT_VERSION = 5;
 
 // タブ (並び順もこの順)。?tab= が無い・知らない値は記事
 export const ME_TABS = Object.freeze([['posts', '記事'], ['stats', '数字'], ['settings', '設定']]);
@@ -269,6 +269,7 @@ export function renderMeScript(hubApiOrigin) {
   var HUB = ${JSON.stringify(String(hubApiOrigin || ''))};
   var APP_EDIT = ${JSON.stringify(APP_EDIT_BASE + '#/publish?pid=')};
   var LINK_KIND = ${JSON.stringify(LINK_KIND_BY_HOST)};
+  ${HUB_INITIAL_JS}
   var root = document.getElementById('me-root'); if (!root) return;
   var TAB = root.dataset.tab || 'posts', GID = root.dataset.googleClientId || '';
   var KEY = 'bookshelf.hub.bookmarksKey', ME = 'bookshelf.hub.me';
@@ -578,7 +579,7 @@ export function renderMeScript(hubApiOrigin) {
   }
   function drawLinkAdd(){ $('me-link-add').hidden = !cfg || $('me-links').children.length >= (cfg.limits && cfg.limits.links || 5); }
   function drawBioCount(){ var n = Array.from($('me-bio').value).length; $('me-bio-count').textContent = n + '／' + ((cfg && cfg.limits && cfg.limits.bio) || 160); }
-  // アイコンが無い時は /top の頭のアイコンと同じく頭の1字 (ここは名前・無ければ URL の名前)、どちらも無ければ人の印
+  // アイコンが無い時は頭の1字 (top-page.js の hubInitial＝/top と頭のアイコンと同じ1つ)、無ければ人の印
   function person(){
     var NS = 'http://www.w3.org/2000/svg', v = document.createElementNS(NS, 'svg');
     [['width', '28'], ['height', '28'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']].forEach(function(a){ v.setAttribute(a[0], a[1]); });
@@ -587,9 +588,9 @@ export function renderMeScript(hubApiOrigin) {
     return v;
   }
   function drawInitial(){
-    var t = ($('me-name').value || '').trim() || (cfg && cfg.username) || '', e = $('me-avatar-empty');
+    var t = hubInitial($('me-name').value, cfg && cfg.username), e = $('me-avatar-empty');
     e.textContent = '';
-    if (t) e.textContent = Array.from(t)[0].toUpperCase(); else e.appendChild(person());
+    if (t) e.textContent = t; else e.appendChild(person());
   }
   function drawAvatar(u){ var img = $('me-avatar'); if (u) { img.src = u; img.hidden = false; $('me-avatar-empty').hidden = true; } else { img.hidden = true; $('me-avatar-empty').hidden = false; drawInitial(); } }
   // 保存は変わった時だけ送る＝変わっていなければ「保存」を押せない (②差し戻し 2026-12-17)
