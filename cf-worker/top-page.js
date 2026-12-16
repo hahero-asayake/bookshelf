@@ -50,7 +50,9 @@ function authorHtml(a) {
     return `<p class="author"><a href="${escapeHtml(a.page)}">${icon}<span class="author-name">${escapeHtml(a.name)}</span></a></p>`;
 }
 
-function cardHtml(s) {
+// 札1枚 (/top と利用者のページ #963 で共用)。opts.author=false で書いた人の行を出さない (利用者のページ＝prof-D)、
+// opts.dateText で公開日の行 (.date・CSS は使う側) を足す。既定は /top の今の札そのまま。
+export function cardHtml(s, { author = true, dateText = '' } = {}) {
     const title = escapeHtml(s.title);
     const desc = String(s.description || '').trim();
     const tags = s.tags ? String(s.tags).split(',').filter(Boolean) : [];
@@ -67,7 +69,7 @@ function cardHtml(s) {
   <a class="cover-link" href="${href}" tabindex="-1" aria-hidden="true">${cover}</a>
   <div class="card-body">
   <h2><a href="${href}">${title}</a></h2>
-  ${authorHtml(authorOf(s))}
+  ${author ? authorHtml(authorOf(s)) : ''}${dateText ? `<p class="date">${escapeHtml(dateText)}</p>` : ''}
   ${desc ? `<p class="desc">${escapeHtml(desc)}</p>` : ''}
   ${tagLinks ? `<p class="tags">${tagLinks}</p>` : ''}
   </div>
@@ -270,11 +272,36 @@ export const TOP_SCRIPT = `(function () {
 })();
 ${TOP_LOGIN_SCRIPT}`;
 
-const FOOTER_LINKS = Object.freeze([
+// 足のリンク (/top・利用者のページ #963 で共用。about-page.js にも同じ並びが在る)
+export const FOOTER_LINKS = Object.freeze([
     ['このサイトについて', '/about'],
     ['利用規約', 'https://asayake.org/bookshelf/legal/terms.html'],
     ['プライバシーポリシー', 'https://asayake.org/bookshelf/legal/privacy.html']
 ]);
+
+// 札の CSS (/top と利用者のページ #963 で共用)。TOP_CARD_CSS は .list と札、TOP_CARD_WIDE_CSS は 900px 以上の札。
+// 色は HUB_ENTRY_CSS の --hub-* を使う。行の間は /top の <style> の字下げ (2つ・4つ) に合わせてある。
+export const TOP_CARD_CSS = [".list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hub-line); }",
+    ".card { display: grid; grid-template-columns: minmax(0, 1fr) 104px; column-gap: 16px; align-items: start; padding: 12px 0 8px; border-bottom: 1px solid var(--hub-line); }",
+    ".card-body { grid-column: 1; grid-row: 1; min-width: 0; }",
+    "/* 枠は絵そのものに付ける＝絵のリンク (#912) の有無で絵の位置と大きさが変わらない */",
+    ".card > .cover-link, .card > .cover { grid-column: 2; grid-row: 1; margin-top: 8px; }",
+    ".card .cover-link { display: block; color: inherit; text-decoration: none; }",
+    ".card .cover-link:has(> .cover-none) { display: none; }",
+    ".card .cover { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: cover; background: var(--hub-soft); border: 1px solid var(--hub-line); border-radius: 6px; }",
+    ".card .cover-none { display: none; }",
+    ".card h2 { font-family: var(--hub-serif); font-size: 18px; font-weight: 700; line-height: 1.5; margin: 0 0 2px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }",
+    ".card h2 a { color: var(--hub-fg); text-decoration: none; }",
+    ".card h2 a:hover { text-decoration: underline; }",
+    ".desc { font-size: 14px; color: var(--hub-sub); margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }",
+    ".tags { margin: 0; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; }",
+    ".tag { display: inline-flex; align-items: center; min-height: 44px; color: var(--hub-accent); text-decoration: none; }",
+    ".tag:hover { text-decoration: underline; }"
+].join("\n  ");
+export const TOP_CARD_WIDE_CSS = [".card { grid-template-columns: minmax(0, 1fr) 184px; column-gap: 32px; padding: 16px 0 12px; }",
+    ".card h2 { font-size: 22px; }",
+    ".desc { font-size: 15px; }"
+].join("\n    ");
 
 // GET /top・/top?tag=<tag>・/top?q=<語>・/top?cursor=<opaque>。env.DB 未設定 (ローカル検証・移行直後) でも
 // 真っ白な500にせず、0件のページとして返す。q (イシュー#808) はタグ名の部分一致 (30字)・tag と両方ある時は tag を取る。
@@ -299,7 +326,7 @@ export async function renderTopPage(env, url) {
     }
     const nextCursor = hasMore && rows.length ? encodeSitesCursor(rows[rows.length - 1], sort) : null;
     const heading = tag ? `「#${escapeHtml(tag)}」の記事` : q ? `「${escapeHtml(q)}」を含むタグの記事` : sort === 'likes' ? 'スキが多い記事' : '新着の記事';
-    const items = rows.map(cardHtml).join('\n');
+    const items = rows.map((s) => cardHtml(s)).join('\n');
     const tagQS = tag ? `tag=${encodeURIComponent(tag)}&` : q ? `q=${encodeURIComponent(q)}&` : '';
     const sortQS = sort === 'likes' ? 'sort=likes&' : '';
     const nextLink = nextCursor
@@ -373,22 +400,7 @@ ${(q || sort === 'likes') ? '<meta name="robots" content="noindex">' : ''}
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--hub-bg); color: var(--hub-fg); font-size: 16px; line-height: 1.7; }
   h1 { font-size: 14px; font-weight: 700; color: var(--hub-sub); margin: 0 0 8px; letter-spacing: .04em; }
-  .list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hub-line); }
-  .card { display: grid; grid-template-columns: minmax(0, 1fr) 104px; column-gap: 16px; align-items: start; padding: 12px 0 8px; border-bottom: 1px solid var(--hub-line); }
-  .card-body { grid-column: 1; grid-row: 1; min-width: 0; }
-  /* 枠は絵そのものに付ける＝絵のリンク (#912) の有無で絵の位置と大きさが変わらない */
-  .card > .cover-link, .card > .cover { grid-column: 2; grid-row: 1; margin-top: 8px; }
-  .card .cover-link { display: block; color: inherit; text-decoration: none; }
-  .card .cover-link:has(> .cover-none) { display: none; }
-  .card .cover { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: cover; background: var(--hub-soft); border: 1px solid var(--hub-line); border-radius: 6px; }
-  .card .cover-none { display: none; }
-  .card h2 { font-family: var(--hub-serif); font-size: 18px; font-weight: 700; line-height: 1.5; margin: 0 0 2px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-  .card h2 a { color: var(--hub-fg); text-decoration: none; }
-  .card h2 a:hover { text-decoration: underline; }
-  .desc { font-size: 14px; color: var(--hub-sub); margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-  .tags { margin: 0; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; }
-  .tag { display: inline-flex; align-items: center; min-height: 44px; color: var(--hub-accent); text-decoration: none; }
-  .tag:hover { text-decoration: underline; }
+  ${TOP_CARD_CSS}
   .empty { padding: 32px 0; color: var(--hub-sub); }
   .pager { display: flex; justify-content: center; margin-top: 24px; }
   .next { display: inline-flex; align-items: center; min-height: 44px; padding: 0 24px; border: 1px solid var(--hub-fg); border-radius: 22px; color: var(--hub-fg); text-decoration: none; font-size: 14px; font-weight: 600; }
@@ -446,9 +458,7 @@ ${(q || sort === 'likes') ? '<meta name="robots" content="noindex">' : ''}
   @media (min-width: 900px) {
     .banner-art, .banner-img { aspect-ratio: 8 / 3; padding: 0 64px; }
     .banner-title { font-size: 32px; }
-    .card { grid-template-columns: minmax(0, 1fr) 184px; column-gap: 32px; padding: 16px 0 12px; }
-    .card h2 { font-size: 22px; }
-    .desc { font-size: 15px; }
+    ${TOP_CARD_WIDE_CSS}
   }
 </style>
 </head>

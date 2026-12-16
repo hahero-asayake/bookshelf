@@ -121,16 +121,16 @@ const AVATAR_V = /^[0-9a-f]{8}$/;
 export function escPart(s) {
     return s == null ? '' : String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-function initialOf(name) {
+export function initialOf(name) {
     const s = String(name || '').trim();
     return s ? Array.from(s)[0].toUpperCase() : '?';
 }
-function colorIndexOf(name) {
+export function colorIndexOf(name) {
     let h = 0;
     for (const c of String(name || '')) h = (h * 31 + c.codePointAt(0)) >>> 0;
     return h % 6;
 }
-function avatarHtml(name, avatarV, cls, px) {
+export function avatarHtml(name, avatarV, cls, px) {
     if (AVATAR_V.test(String(avatarV || ''))) return `<img class="${cls}" src="../avatar-${avatarV}.png" width="${px}" height="${px}" alt="">`;
     return `<span class="${cls} pp-c${colorIndexOf(name)}" aria-hidden="true">${escPart(initialOf(name))}</span>`;
 }
