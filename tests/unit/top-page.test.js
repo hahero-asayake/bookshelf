@@ -231,6 +231,48 @@ describe('/top の共通の頭と札の形 (#814)', () => {
     });
 });
 
+// 共通の頭をデザイン標準の段に合わせた (#967)。配る HTML の <style> を規則ごとに切り、頭の部品の規則だけを見る
+// (検査 project-dashboard-design-check の C6・C7 と同じ段と色の見分け)。
+describe('共通の頭の余白・字・色は段と名前だけ (#967)', () => {
+    const SPACE = [0, 4, 8, 12, 16, 24, 32, 48];
+    const FONT = [12, 14, 16, 18, 20, 24];
+    const RAW_COLOR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/;
+    const HEAD = ['.hub-head', '.hub-head-in', '.hub-brand', '.hub-action', '.hub-main', '.add-grp', '.hub-login', '.av-btn', '.hub-menu', '.hub-menu-login', '.hub-login-err'];
+    const rulesOf = (html) => {
+        const style = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+        return style.split('}').map((r) => r.split('{')).filter((p) => p.length >= 2)
+            .map((p) => ({ sel: p[p.length - 2].trim(), body: p[p.length - 1] }));
+    };
+    const headRules = (html) => rulesOf(html).filter((r) => HEAD.some((c) => new RegExp(c.replace('.', '\\.') + '(?![\\w-])').test(r.sel)));
+    const pxOf = (body, re) => [...body.matchAll(re)].flatMap((m) => [...m[1].matchAll(/(-?\d+(?:\.\d+)?)px/g)].map((x) => Math.abs(Number(x[1]))));
+
+    for (const [name, path] of [['/top', '/top'], ['/me', '/me']]) {
+        it(`${name} の頭の規則の margin・padding・gap は段の中・字は段の中・色は var() だけ`, async () => {
+            addSite('h1', { at: 1 });
+            const res = await worker.fetch(new Request('https://bookshelf.asayake.org' + path), env, { waitUntil() {} });
+            expect(res.status).toBe(200);
+            const rules = headRules(await res.text());
+            expect(rules.map((r) => r.sel)).toEqual(expect.arrayContaining(['.hub-head-in', '.hub-action', '.hub-main', '.av-btn', '.hub-menu']));
+            for (const r of rules) {
+                for (const v of pxOf(r.body, /(?:^|[;\s])(?:margin|padding|gap|row-gap|column-gap)(?:-[a-z]+)?\s*:\s*([^;]+)/g)) expect(SPACE, `${r.sel} の余白 ${v}px`).toContain(v);
+                for (const v of pxOf(r.body, /(?:^|[;\s])font-size\s*:\s*([^;]+)/g)) expect(FONT, `${r.sel} の字 ${v}px`).toContain(v);
+                expect(r.body.replace(/--[\w-]+\s*:[^;]*/g, ''), `${r.sel} の色`).not.toMatch(RAW_COLOR);
+            }
+            // メニューは頭の高さに付いて行く (頭の高さの直書きをしない)
+            expect(rules.find((r) => r.sel === '.hub-menu').body).toMatch(/top:\s*100%/);
+        });
+    }
+
+    it('/me のタブは下の線に負の margin で重ねない (線は .me-tabs の内側の影)', async () => {
+        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/me'), env, { waitUntil() {} });
+        const rules = rulesOf(await res.text());
+        const tab = rules.find((r) => r.sel === '.me-tab');
+        const tabs = rules.find((r) => r.sel === '.me-tabs');
+        expect(tab.body).not.toMatch(/margin[^;]*-\d/);
+        expect(tabs.body).toMatch(/box-shadow:\s*inset 0 -1px 0 var\(--hub-line\)/);
+    });
+});
+
 describe('札の絵のリンク (#912)', () => {
     // 札ごとに、絵のリンク (a.cover-link) と題のリンク (h2>a) の href・tabindex の無い a の数を読む
     const cardsOf = (html) => html.split('<li class="card">').slice(1).map((c) => c.split('</li>')[0]);

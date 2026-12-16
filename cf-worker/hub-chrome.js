@@ -44,16 +44,21 @@ export const HUB_ENTRY_COLORS = Object.freeze({
     sub: '#5c5c57',
     line: '#e4e2dc',
     soft: '#f6f5f1',
-    accent: '#0b5c47'
+    accent: '#0b5c47',
+    // 頭の部品の色 (イシュー#967・値は前の直書きのまま＝見た目は同じ): 墨のボタンの上の字・アイコンの丸の地・枠・メニューの影
+    onFg: '#fff',
+    avatar: '#9fb4a6',
+    edge: '#c8c6bf',
+    shadow: 'rgba(0,0,0,.12)'
 });
 export const HUB_ENTRY_MAX_WIDTH = 1040;
-export const HUB_ENTRY_CSS = `:root { color-scheme: light; --hub-bg: ${HUB_ENTRY_COLORS.bg}; --hub-surface: ${HUB_ENTRY_COLORS.surface}; --hub-fg: ${HUB_ENTRY_COLORS.fg}; --hub-sub: ${HUB_ENTRY_COLORS.sub}; --hub-line: ${HUB_ENTRY_COLORS.line}; --hub-soft: ${HUB_ENTRY_COLORS.soft}; --hub-accent: ${HUB_ENTRY_COLORS.accent}; --hub-max: ${HUB_ENTRY_MAX_WIDTH}px; --hub-serif: "Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", serif; }
+export const HUB_ENTRY_CSS = `:root { color-scheme: light; --hub-bg: ${HUB_ENTRY_COLORS.bg}; --hub-surface: ${HUB_ENTRY_COLORS.surface}; --hub-fg: ${HUB_ENTRY_COLORS.fg}; --hub-sub: ${HUB_ENTRY_COLORS.sub}; --hub-line: ${HUB_ENTRY_COLORS.line}; --hub-soft: ${HUB_ENTRY_COLORS.soft}; --hub-accent: ${HUB_ENTRY_COLORS.accent}; --hub-on-fg: ${HUB_ENTRY_COLORS.onFg}; --hub-avatar: ${HUB_ENTRY_COLORS.avatar}; --hub-edge: ${HUB_ENTRY_COLORS.edge}; --hub-shadow: ${HUB_ENTRY_COLORS.shadow}; --hub-max: ${HUB_ENTRY_MAX_WIDTH}px; --hub-serif: "Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", serif; }
   .hub-head { background: var(--hub-bg); border-bottom: 1px solid var(--hub-line); }
-  .hub-head-in { max-width: var(--hub-max); margin: 0 auto; padding: 6px 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .hub-head-in { max-width: var(--hub-max); margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .hub-brand { font-family: var(--hub-serif); font-size: 18px; font-weight: 700; color: var(--hub-fg); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
-  .hub-action { flex: 0 0 auto; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 22px; background: var(--hub-fg); color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
+  .hub-action { flex: 0 0 auto; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 22px; background: var(--hub-fg); color: var(--hub-on-fg); font-size: 14px; font-weight: 600; text-decoration: none; }
   .hub-desc { max-width: var(--hub-max); margin: 0 auto; padding: 0 16px 8px; font-size: 14px; color: var(--hub-sub); }
-  .hub-main { max-width: var(--hub-max); margin: 0 auto; padding: 24px 16px 40px; }`;
+  .hub-main { max-width: var(--hub-max); margin: 0 auto; padding: 24px 16px 48px; }`;
 
 // 頭: 左にサービス名 (→ /top)、右にボタン 1つ。description は渡された時だけ、頭の下の別の行に出す。
 // action の href は呼び手が決めた固定の値だけを渡す (利用者の入力を通さない)。

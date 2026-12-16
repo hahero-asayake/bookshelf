@@ -141,14 +141,14 @@ function bannerHtml(list) {
 export const HUB_LOGIN_CSS = `  .hub-head-in { position: relative; }
   .add-grp { display: inline-flex; align-items: center; gap: 4px; }
   .hub-login { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--hub-fg); text-decoration: none; }
-  .av-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0; background: #9fb4a6; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; cursor: pointer; }
-  .hub-menu { position: absolute; right: 16px; top: 56px; z-index: 5; background: var(--hub-bg); border: 1px solid #c8c6bf; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 200px; padding: 4px 0; list-style: none; margin: 0; }
+  .av-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0; background: var(--hub-avatar); color: var(--hub-on-fg); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .hub-menu { position: absolute; right: 16px; top: 100%; z-index: 5; background: var(--hub-bg); border: 1px solid var(--hub-edge); border-radius: 12px; box-shadow: 0 4px 16px var(--hub-shadow); min-width: 200px; padding: 4px 0; list-style: none; margin: 0; }
   .hub-menu a, .hub-menu button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 16px; font: inherit; font-size: 14px; color: var(--hub-fg); text-decoration: none; background: none; border: 0; text-align: left; cursor: pointer; }
   .hub-menu-login { padding: 12px 16px; }
   .hub-login-ic { display: none; }
-  /* 頭に「ログイン」の字が入らない幅 (#954 step2 実測): 390 未満は人の印、359 以下は入口もアイコンも出さない (ログインは /bookmarks から) */
+  /* 頭に「ログイン」の字が入らない幅 (イシュー954 の step2 で実測): 390 未満は人の印、359 以下は入口もアイコンも出さない (ログインは /bookmarks から) */
   @media (max-width: 389.98px) {
-    .hub-login { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; border: 1px solid #c8c6bf; border-radius: 50%; }
+    .hub-login { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; border: 1px solid var(--hub-edge); border-radius: 50%; }
     .hub-login-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .hub-login-ic { display: block; }
   }
