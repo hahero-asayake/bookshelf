@@ -129,11 +129,56 @@ function applyName(html, old, p) {
     return out;
 }
 
+// ===== v2: 名前を焼かない記事 (イシュー#959・⑦のアプリが出す形) =====
+// 契約 (アプリが置く物 → ハブが入れる物):
+//  - 頭に `<!--pp:v2-->` (この印が在れば v2 の道。v1・印なしの道は通らない)
+//  - `<!--pp:head--><!--/pp:head-->` → 中に `<meta property="og:site_name" content="名前 の本棚">`
+//  - `<title>題</title>` (1つ) → `<title>題 — 名前</title>`
+//  - JSON-LD の Article は author を持たない → author {"@type":"Person", name, url: 利用者のページ} を足す (< は \u003c)
+//    url は opts.userUrl、無ければ JSON-LD の url (記事の URL) の1つ上。どちらも https でなければ付けない。
+//  - ©の行 `© 年 <!--pp:name--><!--/pp:name-->　｜…` → 印の中に名前 (esc)
+//  - 書き手の行・箱は空の印 `<!--pp:byline--><!--/pp:byline-->`・`<!--pp:authorBox--><!--/pp:authorBox-->` → 印の中に部品 (CSS はアプリが置く)
+//  - 説明の無い記事は description を出さない (名前に依る既定を持たない＝ここで触る description は無い)
+// 部品が無い (D1 が読めない・名前が空) 時は何も入れない＝印は空のまま配る (崩れない)。
+export const V2_MARK = '<!--pp:v2-->';
+export function isV2Page(html) { return typeof html === 'string' && html.includes(V2_MARK); }
+
+function httpsUrl(u) {
+    try { const x = new URL(String(u)); return x.protocol === 'https:' ? x.href : ''; } catch (_) { return ''; }
+}
+function fillMark(html, k, inner) {
+    return html.replace(new RegExp(`<!--pp:${k}-->[\\s\\S]*?<!--/pp:${k}-->`, 'g'), () => `<!--pp:${k}-->${inner}<!--/pp:${k}-->`);
+}
+
+function applyV2(html, p, opts = {}) {
+    const body = applyMarked(html, p);
+    if (body === null) return html;
+    const nameEsc = escHtml(p.name);
+    let out = fillMark(body, 'head', `<meta property="og:site_name" content="${nameEsc} の本棚">`);
+    out = fillMark(out, 'name', nameEsc);
+    const reTitle = /<title>([^<]*)<\/title>/;
+    if (countOf(out, reTitle) === 1) out = out.replace(reTitle, (m, t) => `<title>${t} — ${nameEsc}</title>`);
+    out = out.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/, (m, json) => {
+        try {
+            const data = JSON.parse(json);
+            if (!data || typeof data !== 'object' || data['@type'] !== 'Article' || data.author) return m;
+            const own = httpsUrl(opts.userUrl);
+            let url = own;
+            if (!url && data.url) { try { url = httpsUrl(new URL('../', httpsUrl(data.url)).href); } catch (_) { url = ''; } }
+            data.author = { '@type': 'Person', name: p.name, ...(url ? { url } : {}) };
+            return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+        } catch (e) { return m; }
+    });
+    return out;
+}
+
 // 記事のページに部品を差し込む。差し込めない時は html をそのまま返す。
-export function applyAuthorPart(html, profile) {
+// opts.userUrl (v2 の JSON-LD の author.url に使う利用者のページ・https のみ)。
+export function applyAuthorPart(html, profile, opts = {}) {
     if (typeof html !== 'string' || !html) return html;
     const p = normalizeProfilePart(profile);
     if (!p) return html;
+    if (isV2Page(html)) return applyV2(html, p, opts);
     const old = bakedName(html);
     if (old === null) return html;   // 記事のページの形でない＝素通し
     const marked = html.includes('<!--pp:');

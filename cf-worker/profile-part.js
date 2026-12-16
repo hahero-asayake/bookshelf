@@ -109,3 +109,54 @@ export function parseProfileTexts(profile) {
     if (n.rejected > 0) return { present: true, error: 'bad-link' };
     return { present: true, bio, links: n.links.map(l => ({ kind: l.kind, url: l.url })) };
 }
+
+// ===== ハブが D1 の行から書いた人の部品を組む (イシュー#959 step3) =====
+// js/public-profile.js の bylineHtml・authorBoxHtml・_avatarHtml・initial・colorIndex の写し (同じ形・同じクラス名＝記事に焼かれた
+// BYLINE_CSS・AUTHOR_BOX_CSS がそのまま効く)。同じ入力で端末と同じ字になることを tests/unit/profile-part-build-959.test.js が突き合わせる。
+// href・src は固定の相対パス (../・../avatar-<16進8桁>.png) とハブの origin (/top) だけ。名前・自己紹介はエスケープ。
+// status='hidden' (運営が隠した) は自己紹介とアイコンを出さない (author-part.js の hideParts と同じ結果)。
+export const HUB_TOP_TEXT = 'ハブで他のユーザーの記事も見る';   // PublishArticleGenerator.CTA_TO_HUB_TOP_TEXT と同じ字
+const AVATAR_V = /^[0-9a-f]{8}$/;
+
+export function escPart(s) {
+    return s == null ? '' : String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function initialOf(name) {
+    const s = String(name || '').trim();
+    return s ? Array.from(s)[0].toUpperCase() : '?';
+}
+function colorIndexOf(name) {
+    let h = 0;
+    for (const c of String(name || '')) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    return h % 6;
+}
+function avatarHtml(name, avatarV, cls, px) {
+    if (AVATAR_V.test(String(avatarV || ''))) return `<img class="${cls}" src="../avatar-${avatarV}.png" width="${px}" height="${px}" alt="">`;
+    return `<span class="${cls} pp-c${colorIndexOf(name)}" aria-hidden="true">${escPart(initialOf(name))}</span>`;
+}
+// ハブのトップ: https の URL の origin + /top だけ (それ以外は行を出さない)
+function hubTopOf(url) {
+    try { const u = new URL(String(url || '')); return u.protocol === 'https:' ? `${u.origin}/top` : ''; } catch (_) { return ''; }
+}
+
+// row = D1 profiles の行 {display_name, avatar_v, status, bio}。opts = {count (記事の数), hubTopUrl}。
+// 名前が空の行は null (部品を出さない＝記事は印のまま配る)。返す形は author-part.js の applyAuthorPart が受ける profile と同じ。
+export function buildProfilePart(row, { count = 0, hubTopUrl = '' } = {}) {
+    if (!row || typeof row !== 'object') return null;
+    const name = typeof row.display_name === 'string' ? row.display_name : '';
+    if (!name) return null;
+    const hidden = row.status === 'hidden';
+    const avatarV = !hidden && AVATAR_V.test(String(row.avatar_v || '')) ? row.avatar_v : '';
+    const bio = hidden ? '' : String(normalizeBio(typeof row.bio === 'string' ? row.bio : '') || '').trim();
+    const n = Math.max(0, Math.floor(Number(count) || 0));
+    const top = hubTopOf(hubTopUrl);
+    const byline = `<p class="pp-byline"><a href="../">${avatarHtml(name, avatarV, 'pp-byline-av', 28)}<span class="pp-byline-name">${escPart(name)}</span></a></p>`;
+    const bioHtml = bio ? `<span class="pp-author-bio">${escPart(bio)}</span>` : '';
+    const hubRow = top ? `\n<a class="pp-author-row" href="${escPart(top)}">${escPart(HUB_TOP_TEXT)} ›</a>` : '';
+    const authorBox = `<aside class="pp-author" aria-label="この記事を書いた人">
+<p class="pp-author-t">この記事を書いた人</p>
+<a class="pp-author-who" href="../">${avatarHtml(name, avatarV, 'pp-author-av', 56)}<span class="pp-author-txt"><span class="pp-author-name">${escPart(name)}</span>${bioHtml}</span></a>
+<a class="pp-author-row" href="../">${escPart(name)} の本棚（記事 ${n}件）を見る ›</a>${hubRow}
+</aside>`;
+    return { version: 1, name, avatarV, hidden, parts: { byline, authorBox } };
+}
