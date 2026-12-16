@@ -197,16 +197,16 @@ class HubAuth {
      */
     static async setUsername(username) {
         const hub = (SyncConfigManager.load().hub) || {};
-        if (!hub.key || !hub.apiBase) throw new HubAuthError('ハブに接続されていません');
+        if (!hub.key || !hub.apiBase) throw new HubAuthError('Asayake ハブのログインが要ります');
         const res = await fetch(`${hub.apiBase}/username`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${hub.key}` },
             body: JSON.stringify({ username })
         });
-        if (res.status === 401) throw new HubAuthError('ハブの認証が失効しました。再接続してください');
-        if (res.status === 400) throw new Error('このユーザー名は使えません (3〜30文字の半角英数字とハイフン、予約語不可)');
+        if (res.status === 401) throw new HubAuthError('Asayake ハブのログインが切れました。ログインし直してください');
+        if (res.status === 400) throw new Error('このユーザー名は使えません（半角英数字とハイフンで3〜30字）');
         if (res.status === 409) throw new Error('このユーザー名は既に使われています');
-        if (!res.ok) throw new Error(`ユーザー名の設定に失敗しました (${res.status})`);
+        if (!res.ok) throw new Error(`ユーザー名を設定できませんでした（${res.status}）`);
         const data = await res.json();
         const cfg = SyncConfigManager.load();
         cfg.hub = { ...(cfg.hub || {}), username: data.username, bookshelfBase: data.bookshelfBase };

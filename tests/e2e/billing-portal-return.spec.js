@@ -1,4 +1,4 @@
-// 支払い管理 (Stripe Billing Portal) から戻った時に、プランを取り直して「解約予約済み」が出る (イシュー#604・J7-PORTAL-1)。
+// 支払い管理 (Stripe Billing Portal) から戻った時に、プランを取り直して「解約予約済」が出る (イシュー#604・J7-PORTAL-1)。
 // 門の J7-2 (tests/e2e/gate/j7-billing.spec.js) は「ローカル保存のまま、アカウントにだけログイン」で戻る基本の形。
 // ここでは、保存先がハブの時・Webhook が遅れた時・bfcache から戻った時を確かめる。
 // chromium に加えて gate-webkit (iPhone 相当) でも流す (playwright.config.js の gateWebkitProjects に足してある)。
@@ -72,7 +72,7 @@ async function cancelInPortalAndReturn(page, beforeReturn = () => {}) {
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-test('保存先がハブでも、支払い管理で解約して戻ると、解約予約済みと表示される', async ({ page }) => {
+test('保存先がハブでも、支払い管理で解約して戻ると、解約予約済と表示される', async ({ page }) => {
     const hub = createHubStateForTest();
     await startPlus(page, hub, 'hub');
     await bootAppForTest(page);
@@ -82,13 +82,13 @@ test('保存先がハブでも、支払い管理で解約して戻ると、解�
     await cancelInPortalAndReturn(page);
     await waitForHubStartupForTest(page);
     await tapToAccountSettings(page);
-    await expect(page.locator('#account-plan-period')).toContainText('解約予約済み');
+    await expect(page.locator('#account-plan-period')).toContainText('解約予約済');
     await expect(page.locator('#account-plan-cancel')).toContainText('無料プランに戻ります');
 });
 
 for (const [method, stale] of [['local', 2], ['hub', 3]]) {
     // 戻った直後の取り直し (起動時の1回と、印を見た1回目。ハブ保存は読み込み後の1回も) が、まだ解約前の中身を受け取る形
-    test(`Webhook が遅れても、支払い管理から戻った後に取り直して解約予約済みと表示される (保存先 ${method})`, async ({ page }) => {
+    test(`Webhook が遅れても、支払い管理から戻った後に取り直して解約予約済と表示される (保存先 ${method})`, async ({ page }) => {
         const hub = createHubStateForTest();
         await startPlus(page, hub, method);
         const delay = await delayWebhookForTest(page, hub, stale);
@@ -100,7 +100,7 @@ for (const [method, stale] of [['local', 2], ['hub', 3]]) {
         if (method === 'hub') await waitForHubStartupForTest(page);
         await tapToAccountSettings(page);
         // 間隔を空けた取り直し (0・2・4・8・16 秒) のどれかで Webhook の後の中身が届く
-        await expect(page.locator('#account-plan-period')).toContainText('解約予約済み', { timeout: 20000 });
+        await expect(page.locator('#account-plan-period')).toContainText('解約予約済', { timeout: 20000 });
         expect(delay.n).toBe(stale);
     });
 }
@@ -121,5 +121,5 @@ test('bfcache から戻った時 (pageshow persisted) も、支払い管理の�
     await page.waitForTimeout(500);
     await expect(page.locator('#account-plan-period')).toContainText('月額 ・ 次回更新');
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-    await expect(page.locator('#account-plan-period')).toContainText('解約予約済み');
+    await expect(page.locator('#account-plan-period')).toContainText('解約予約済');
 });

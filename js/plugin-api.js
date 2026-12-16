@@ -716,7 +716,7 @@ class BookshelfPluginAPI {
             settingsFields: (typeof WidgetSettings !== 'undefined') ? WidgetSettings.normalizeFields(settings, undefined, `plugin "${pluginId}" widget "${id}"`) : [],
             render(host, app, config) {
                 try { render(host, app, config); }
-                catch (e) { console.error(`[plugin widget "${id}"]`, e); host.textContent = 'widget エラー'; }
+                catch (e) { console.error(`[plugin widget "${id}"]`, e); host.textContent = 'ウィジェットを出せませんでした'; }
             }
         };
         this._rerenderDashboardIfHome();

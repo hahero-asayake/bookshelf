@@ -99,7 +99,7 @@ test.describe('#829 プラグインの削除の確認は1回', () => {
         expect(deletes).toHaveLength(1);
     });
 
-    test('(d) 削除の送信が失敗すると「削除失敗」が出て、カードは残りボタンは押せる', async ({ page }) => {
+    test('(d) 削除の送信が失敗すると「削除できませんでした」が出て、カードは残りボタンは押せる', async ({ page }) => {
         const { store } = await setup(page);
         // 削除の送信を1回だけ落とす（後から足した route が先に当たる）
         let failed = 0;
@@ -118,7 +118,7 @@ test.describe('#829 プラグインの削除の確認は1回', () => {
         const cfm = page.locator('.cfm-overlay');
         await expect(cfm).toHaveCount(1);
         await cfm.locator('.cfm-ok').click();
-        await expect(page.locator('.toast', { hasText: '削除失敗:' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '削除できませんでした（' })).toBeVisible();
         await expect(cfm).toHaveCount(0);
         expect(failed).toBe(1);
         expect(await confirmCount(page)).toBe(1);

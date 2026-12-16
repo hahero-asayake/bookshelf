@@ -3814,8 +3814,8 @@ class VirtualBookshelf {
             // 自分自身を切替えた場合は表示も更新
             if (email.toLowerCase() === String(hub.email || '').toLowerCase()) this._refreshHubUsage({ notify: false });
         } catch (e) {
-            if (result) { result.textContent = `切替に失敗: ${e.message}`; result.hidden = false; }
-            toast(`プラン切替に失敗しました: ${e.message}`, { type: 'error' });
+            if (result) { result.textContent = `切り替えられませんでした（${e.message}）。`; result.hidden = false; }
+            toast(`プランを切り替えられませんでした（${e.message}）。`, { type: 'error' });
         } finally {
             btns.forEach(b => { if (b) b.disabled = false; });
         }
@@ -5409,7 +5409,7 @@ class VirtualBookshelf {
         entry: 'プラグインを入れる',
         url: 'GitHub の URL から',
         manual: '自分で置く',
-        empty: 'プラグインはまだありません。上の「プラグインを入れる」から入れられます。',
+        empty: 'プラグインはまだありません。',
     };
     static SETTINGS_CATEGORIES = [
         { id: 'account-section',  icon: 'user-circle',      label: 'アカウント',        desc: 'ログイン・プラン・使用量' },

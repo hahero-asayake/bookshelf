@@ -137,21 +137,21 @@ test('入らない時は理由を知らせ、保存先に何も書かない', as
 
     await mockRaw(page, base);
     await submitUrl(page, 'https://gitlab.com/example/plugin-repo');
-    await toast('インストール失敗: GitHub の repo URL を指定してください');
+    await toast('インストールできませんでした（GitHub の repo の URL ではありません）');
 
     await mockRaw(page, base, { manifest: null });
     await submitUrl(page, REPO);
-    await toast('インストール失敗: manifest.json 取得失敗: HTTP 404');
+    await toast('インストールできませんでした（manifest.json を読めませんでした（HTTP 404');
 
     await mockRaw(page, base, { manifest: { name: 'id が無い', version: '1.0.0' } });
     await submitUrl(page, REPO);
-    await toast('manifest.json に "id" が必要です');
+    await toast('manifest.json に "id" がありません');
 
     // files の1つが取れない: 確認の後で止まり、途中まで書かない
     await mockRaw(page, base, { files: { 'index.js': INDEX_JS } });
     await submitUrl(page, REPO);
     await page.locator('.cfm-overlay .cfm-ok').click();
-    await toast('インストール失敗: data/extra.txt 取得失敗: HTTP 404');
+    await toast('インストールできませんでした（data/extra.txt を読めませんでした（HTTP 404））');
 
     expect(storedPluginPaths(mock)).toEqual([]);
     expect(await loadedPluginIds(page)).toEqual(STANDARD_IDS);

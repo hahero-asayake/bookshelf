@@ -298,7 +298,7 @@ class BookshelfPluginLoader {
 
     async _fetchSeedFile(id, filename) {
         const r = await fetch(`plugins-sample/${id}/${filename}`);
-        if (!r.ok) throw new Error(`plugins-sample/${id}/${filename} 取得失敗: HTTP ${r.status}`);
+        if (!r.ok) throw new Error(`plugins-sample/${id}/${filename} を読めませんでした（HTTP ${r.status}）`);
         return await r.text();
     }
 
@@ -383,7 +383,7 @@ class BookshelfPluginLoader {
     // opts.skipConfirm: マーケット UI が自前で確認済みのとき confirm を省く (ワンタップ導入)。
     async installFromGitHub(repoUrl, opts = {}) {
         const raw = this._toRawGitHubBase(repoUrl, opts);
-        if (!raw) throw new Error('GitHub の repo URL を指定してください (https://github.com/owner/repo[/tree/branch/path])');
+        if (!raw) throw new Error('GitHub の repo の URL ではありません');
 
         let manifest;
         try {
@@ -391,14 +391,14 @@ class BookshelfPluginLoader {
             if (!r.ok) throw new Error(`HTTP ${r.status} ${r.statusText}`);
             manifest = await r.json();
         } catch (e) {
-            throw new Error(`manifest.json 取得失敗: ${e.message}`);
+            throw new Error(`manifest.json を読めませんでした（${e.message}）`);
         }
-        if (!manifest.id) throw new Error('manifest.json に "id" が必要です');
+        if (!manifest.id) throw new Error('manifest.json に "id" がありません');
 
         const pagesOn = !!(this.app && typeof this.app._pluginsPageOn === 'function' && this.app._pluginsPageOn());
         const confirmMsg =
             `インストールしますか？\n\n` +
-            `⚠️ プラグインは外部のコードとして実行されます。信頼できる配布元のものだけをインストールしてください。\n\n` +
+            `外部のコードが動くため、信頼できる配布元の物だけを入れます。\n\n` +
             `id: ${manifest.id}\n` +
             `name: ${manifest.name || '(未指定)'}\n` +
             `version: ${manifest.version || '(未指定)'}\n` +
@@ -414,7 +414,7 @@ class BookshelfPluginLoader {
         const entries = [];
         for (const f of files) {
             const r = await fetch(raw + f);
-            if (!r.ok) throw new Error(`${f} 取得失敗: HTTP ${r.status}`);
+            if (!r.ok) throw new Error(`${f} を読めませんでした（HTTP ${r.status}）`);
             const text = await r.text();
             entries.push({ op: 'put', path: `plugins/${manifest.id}/${f}`, data: text, kind: 'text' });
         }

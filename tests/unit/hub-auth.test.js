@@ -97,7 +97,7 @@ describe('setUsername (/username, S6・ADR-076)', () => {
     });
 
     it('未接続なら fetch せず例外', async () => {
-        await expect(HubAuth.setUsername('taro')).rejects.toThrow(/接続されていません/);
+        await expect(HubAuth.setUsername('taro')).rejects.toThrow(/ログインが要ります/);
         expect(globalThis.fetch).not.toHaveBeenCalled();
     });
 

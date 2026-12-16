@@ -71,7 +71,7 @@ test.describe('アカウント画面: プラン変更・支払い・解約ボタ
         await openSettingsByClick(page, 'account-section');
         expect(await getDisplay(page, 'account-manage-billing')).toBe('none');
         expect(await getDisplay(page, 'account-comp-notice')).not.toBe('none');
-        await expect(page.locator('#account-comp-notice')).toContainText('管理者付与');
+        await expect(page.locator('#account-comp-notice')).toContainText('運営が付けた Plus');
         expect(await getDisplay(page, 'account-stale-notice')).toBe('none');
         expect(await getDisplay(page, 'account-past-due-notice')).toBe('none');
         expect(errors).toEqual([]);

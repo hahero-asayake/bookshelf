@@ -947,7 +947,7 @@ class _SettingsMethods {
         if (admReset) admReset.addEventListener('click', async () => {
             const email = (document.getElementById('account-admin-email') || {}).value || '';
             if (!email.trim()) { toast('対象のメールを入力してください。', { type: 'warn' }); return; }
-            if (await window.confirmDialog({ message: `${email.trim()} の Stripe 課金リンク（customer/subscription）を外して無料に戻します。\n（test→live 切替で詰まった時の復旧用。Stripe 側の課金は止めません）\nよろしいですか？`, okLabel: '無料に戻す' })) this._adminSetPlan('free', true);
+            if (await window.confirmDialog({ message: `${email.trim()} の Stripe の課金リンクを外し、無料に戻します。\nStripe 側の課金は止まりません。`, okLabel: '無料に戻す' })) this._adminSetPlan('free', true);
         });
         // 決済・支払い管理からの戻りを処理 (起動時に1回。bfcache から復元した時も同じ入口で受ける・イシュー#604)
         this._handleBillingReturn();
@@ -1000,7 +1000,7 @@ class _SettingsMethods {
                 this._renderHubAuthState();
                 toast(`Asayake アカウントにログインしました${session && session.email ? ` (${session.email})` : ''}。`, { type: 'success' });
             },
-            onError: (e) => toast(`ログインに失敗しました: ${e.message}`, { type: 'error' })
+            onError: (e) => toast(`ログインできませんでした（${e.message}）。`, { type: 'error' })
         });
     }
 
@@ -1015,7 +1015,7 @@ class _SettingsMethods {
             conn.hidden = !connected;
             if (connected) {
                 const emailEl = document.getElementById('account-email');
-                if (emailEl) emailEl.textContent = hub.email || '(ログイン済み)';
+                if (emailEl) emailEl.textContent = hub.email || '（ログイン済）';
                 this._renderAccountUsageBar(hub);
                 this._renderAccountUsername(hub);
             } else {
@@ -1144,8 +1144,8 @@ class _SettingsMethods {
         const dateStr = this._formatDate(end * 1000);
         if (hub.cancelAtPeriodEnd) {
             // 解約予約済み: 期間末まで Plus、その後 Free
-            periodEl.textContent = `${cycle}（解約予約済み）`;
-            cancelEl.textContent = `${dateStr} まで利用可能 ・ その後 無料プランに戻ります`;
+            periodEl.textContent = `${cycle}（解約予約済）`;
+            cancelEl.textContent = `${dateStr}まで Plus、その後は無料プランに戻ります。`;
             cancelEl.hidden = false;
             wrap.classList.add('is-canceling');
         } else {
@@ -1235,12 +1235,12 @@ class _SettingsMethods {
     // アカウント削除 (E): ハブ上の保存データと公開サイトを消す。Worker の DELETE /account が前提。
     async _deleteAccount() {
         const hub = (SyncConfigManager.load().hub) || {};
-        if (!(hub.key && hub.apiBase)) { toast('ログインしていません。', { type: 'warn' }); return; }
+        if (!(hub.key && hub.apiBase)) { toast('未ログインのため、削除できません。', { type: 'warn' }); return; }
         const btn = document.getElementById('account-delete-btn');
         // イシュー#518: confirmDialog は Promise のため、確認待ち中の連打で2回 DELETE が飛ばないよう
         // confirm の前に disabled にする (ネイティブ confirm はブロッキングのため問題化していなかった)。
         if (btn) btn.disabled = true;
-        if (!(await window.confirmDialog({ message: 'アカウントを削除しますか？\n\nハブ上の保存データと、ハブで公開したサイトがすべて削除されます。この操作は取り消せません。\n（GitHub やこの端末に保存したデータは消えません）\n\n削除すると、ページを再読み込みします。', danger: true, okLabel: '削除する' }))) {
+        if (!(await window.confirmDialog({ message: 'アカウントを削除しますか？\n\nハブの保存データと公開したサイトを全部消します。取り消せません。\nGitHub とこの端末のデータは残ります。\n\n削除すると、ページを再読み込みします。', danger: true, okLabel: '削除する' }))) {
             if (btn) btn.disabled = false;
             return;
         }
@@ -1257,7 +1257,7 @@ class _SettingsMethods {
             this._disconnectHub(); // ローカル接続情報も消去して再読み込み
         } catch (e) {
             if (btn) btn.disabled = false;
-            toast(`アカウント削除に失敗しました: ${e.message}`, { type: 'error' });
+            toast(`アカウントを削除できませんでした（${e.message}）。`, { type: 'error' });
         }
     }
 
@@ -1294,13 +1294,13 @@ class _SettingsMethods {
                 headers: { 'Authorization': `Bearer ${hub.key}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ plan, returnUrl: location.href.split('?')[0].split('#')[0] })
             });
-            if (res.status === 503) { toast('Plus の決済は現在準備中です。もう少しお待ちください。', { type: 'warn' }); return; }
+            if (res.status === 503) { toast('Plus の決済は準備中です。', { type: 'warn' }); return; }
             if (!res.ok) { let d = ''; try { d = (await res.text()).slice(0, 200); } catch (_) {} throw new Error(`${res.status}${d ? ': ' + d : ''}`); }
             const data = await res.json();
             if (data.url) { location.href = data.url; return; }   // Stripe Checkout へ遷移
             throw new Error('セッション URL が取得できませんでした');
         } catch (e) {
-            toast(`アップグレードを開始できませんでした: ${e.message}`, { type: 'error' });
+            toast(`アップグレードを開始できませんでした（${e.message}）。`, { type: 'error' });
         } finally {
             btns.forEach(b => { if (b) b.disabled = false; });
         }
@@ -1329,7 +1329,7 @@ class _SettingsMethods {
             }
             throw new Error('管理ページの URL が取得できませんでした');
         } catch (e) {
-            toast(`支払い管理を開けませんでした: ${e.message}`, { type: 'error' });
+            toast(`支払い管理を開けませんでした（${e.message}）。`, { type: 'error' });
         } finally {
             if (btn) btn.disabled = false;
         }
@@ -1341,7 +1341,7 @@ class _SettingsMethods {
             toast('Plus が有効になりました。', { type: 'success' });
             return;
         }
-        toast('Plus の反映を確認できませんでした。数分後にページを再読み込みしてください。それでも反映されない場合は asayake.hahero@gmail.com へご連絡ください。', { type: 'warn' });
+        toast('Plus の反映を確かめられませんでした（数分後に読み直してください）。', { type: 'warn' });
     }
 
     // 外の決済のページから戻った後の取り直し (決済・支払い管理で共用・イシュー#604)。delays の間隔で
@@ -1396,7 +1396,7 @@ class _SettingsMethods {
             history.replaceState(this.nav ? history.state : null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
         } catch (_) {}
         if (billing === 'success') {
-            toast('お支払いが完了しました。Plus を反映しています…', { type: 'success' });
+            toast('お支払いが完了しました（Plus を反映中）。', { type: 'success' });
             // Webhook 反映の遅れを指数バックオフで最大 ~60 秒待つ (WP-B4)
             this._pollPlusActivation();
         } else if (billing === 'cancel') {
@@ -2187,7 +2187,7 @@ class _SettingsMethods {
         if (!row || row.edited !== false) {
             const ok = await window.confirmDialog({
                 title: `公式のプラグイン「${name}」を更新しますか？`,
-                message: '配布している新しい版に置き換えます。このプラグインを自分で書き換えていた場合、その書き換えは消えます。',
+                message: '配布中の新しい版に置き換えます。\n自分で書き換えた所は消えます。',
                 okLabel: '更新する'
             });
             if (!ok) return;
@@ -2195,9 +2195,9 @@ class _SettingsMethods {
         try {
             await L.acceptStandardUpdate(id);
             this._applyHeaderLayout();
-            toast(`公式のプラグイン「${name}」を更新しました`);
+            toast(`公式のプラグイン「${name}」を更新しました。`);
         } catch (err) {
-            toast('更新失敗: ' + err.message);
+            toast(`更新できませんでした（${err.message}）。`);
         }
         await this._renderPluginListSection();
         await this._refreshPluginUpdateHint();
@@ -2222,14 +2222,14 @@ class _SettingsMethods {
         const inPageEarly = this._pluginsPageMounted();
         if (!this._isSyncReady()) {
             if (inPageEarly) this._hidePluginListTools(host);
-            host.innerHTML = '<p style="color:var(--muted);">保存先が未設定です。「同期」で保存先を選んでください。</p>';
+            host.innerHTML = '<p style="color:var(--muted);">保存先が未設定です（「同期」で選びます）。</p>';
             return;
         }
         if (installedPlugins.length === 0) {
             if (inPageEarly) this._hidePluginListTools(host);
             host.innerHTML = inPageEarly
                 ? `<p style="color:var(--muted);">${VirtualBookshelf.PLUGIN_INSTALL_LABELS.empty}</p>`
-                : '<p style="color:var(--muted);">インストール済みのプラグインはありません。上の「GitHub からインストール」で追加できます。</p>';
+                : '<p style="color:var(--muted);">インストール済のプラグインはありません。</p>';
             return;
         }
 
@@ -2369,7 +2369,7 @@ class _SettingsMethods {
         if (!host) return;
         const apiBase = (SyncConfigManager.load().hub?.apiBase) || 'https://hub.asayake.org';
         const icoBtn = (n, s = 14) => `<span class="h-icon">${window.renderIcon(n, { size: s })}</span>`;
-        host.innerHTML = '<p style="color:var(--muted);">マーケットを読み込み中…</p>';
+        host.innerHTML = '<p style="color:var(--muted);">マーケットを読み込み中</p>';
         let plugins = [];
         try {
             const res = await fetch(`${apiBase}/plugins`, { method: 'GET' });
@@ -2394,7 +2394,7 @@ class _SettingsMethods {
             const installed = installedIds.has(p.id);
             const catBadges = this._renderPluginCategoryBadges(Array.isArray(p.categories) ? p.categories : []);
             const action = installed
-                ? `<span class="plugin-state muted">${icoBtn('check', 12)}インストール済み</span>`
+                ? `<span class="plugin-state muted">${icoBtn('check', 12)}インストール済</span>`
                 : `<button type="button" class="btn btn-small btn-primary market-install-btn" data-market-id="${esc(p.id)}">${icoBtn('download')}インストール</button>`;
             return `
                 <div class="plugin-card-v2" data-market-card="${esc(p.id)}">
@@ -2415,14 +2415,14 @@ class _SettingsMethods {
                 const id = btn.dataset.marketId;
                 const entry = plugins.find(p => p.id === id);
                 if (!entry) return;
-                if (!this._isSyncReady()) { toast('先に「同期」で保存先を接続してください'); return; }
+                if (!this._isSyncReady()) { toast('先に「同期」で保存先を接続してください。'); return; }
                 btn.disabled = true;
-                btn.innerHTML = `${icoBtn('loader')}インストール中…`;
+                btn.innerHTML = `${icoBtn('loader')}インストール中`;
                 try {
                     // SHA ピンで取得 (検証コード = 取得コード)。skipConfirm: マーケットの「導入」が確認の代わり
                     const m = await this.pluginLoader.installFromGitHub(entry.repoUrl, { sha: entry.sha, path: entry.path, skipConfirm: true });
                     if (m) {
-                        toast(`「${entry.name || id}」をインストールしました`);
+                        toast(`「${entry.name || id}」をインストールしました。`);
                         await this._renderPluginListSection();
                         await this._renderMarketSection();
                     } else {
@@ -2430,7 +2430,7 @@ class _SettingsMethods {
                         btn.innerHTML = `${icoBtn('download')}インストール`;
                     }
                 } catch (e) {
-                    toast(`インストール失敗: ${e.message}`);
+                    toast(`インストールできませんでした（${e.message}）。`);
                     btn.disabled = false;
                     btn.innerHTML = `${icoBtn('download')}インストール`;
                 }
@@ -2450,7 +2450,7 @@ class _SettingsMethods {
             button:   { label: 'ボタン',       icon: 'mouse-pointer-click', desc: 'サイドバーにワンタッチで使えるボタンを追加します。' },
             filter:   { label: '絞り込み',     icon: 'filter',            desc: '本の並び替え・絞り込みの条件を追加します。' },
             shelf:    { label: '本棚',         icon: 'library',           desc: '条件で中身が決まる本棚（自動の本棚）を左ナビに追加します。' },
-            export:   { label: '書き出し',     icon: 'download',          desc: '蔵書データを別の形式で書き出します。' },
+            export:   { label: '書き出し',     icon: 'download',          desc: '蔵書を CSV などで書き出します。' },
             settings: { label: '設定',         icon: 'sliders-horizontal', desc: 'このプラグイン専用の設定項目を持ちます。' }
         };
     }
@@ -2461,7 +2461,7 @@ class _SettingsMethods {
         if (!host) return;
         const meta = this._pluginCategoryMeta();
         host.innerHTML = `
-            <p class="plugin-cat-legend-intro">プラグインは下のような「分類」マークでどんな機能を足すか示します。1 つのプラグインが複数の分類を持つこともあります。</p>
+            <p class="plugin-cat-legend-intro">マークは、プラグインが足す機能の分類です（複数持つ物もあります）。</p>
             <ul class="plugin-cat-legend-list">
             ${Object.values(meta).map(m => `
                 <li>
@@ -2610,7 +2610,7 @@ class _SettingsMethods {
                 <div class="psm-field">
                     <div class="psm-field-main">
                         <span class="psm-field-label">アイコン</span>
-                        <span class="psm-field-hint">ヘッダーボタン・一覧で使われます</span>
+                        <span class="psm-field-hint">ヘッダーのボタンと一覧に出ます。</span>
                     </div>
                     <span class="psm-icon-preview ${currentIcon ? '' : 'psm-icon-none'}" ${currentIcon ? `data-icon-value="${currentIcon.replace(/"/g, '&quot;')}"` : ''}>${window.renderIcon(currentIcon || 'puzzle', { size: 20 })}</span>
                     <button type="button" class="btn btn-small psm-icon-change">${ico('palette')}変更</button>
@@ -2620,7 +2620,7 @@ class _SettingsMethods {
                 <div class="psm-field">
                     <div class="psm-field-main">
                         <span class="psm-field-label">サイドバーにアイコンを表示</span>
-                        <span class="psm-field-hint">OFF にしてもプラグインの機能は有効のままです</span>
+                        <span class="psm-field-hint">OFF でも、プラグインの機能は動きます。</span>
                     </div>
                     <label class="toggle-switch" title="${iconShown ? 'クリックで非表示' : 'クリックで表示'}">
                         <input type="checkbox" class="psm-show-icon-input" ${iconShown ? 'checked' : ''}>
@@ -2671,7 +2671,7 @@ class _SettingsMethods {
                 this._applyHeaderLayout();
                 this._openPluginSettings(id);        // 状態を反映して再描画
             } catch (err) {
-                toast((next ? '有効化' : '無効化') + '失敗: ' + err.message);
+                toast(`${next ? '有効に' : '無効に'}できませんでした（${err.message}）。`);
                 this._openPluginSettings(id);
             }
         });
@@ -2681,7 +2681,7 @@ class _SettingsMethods {
         const renderer = loaded ? this.pluginAPI.getPluginSettingsRenderer(id) : null;
         if (renderer) {
             try { renderer(host, this.pluginAPI.forPlugin(id)); }
-            catch (e) { host.innerHTML = `<p class="psm-muted">設定の描画に失敗: ${BookshelfEscape.escapeHtml(e.message || String(e))}</p>`; }
+            catch (e) { host.innerHTML = `<p class="psm-muted">設定を出せませんでした（${BookshelfEscape.escapeHtml(e.message || String(e))}）。</p>`; }
         } else {
             host.innerHTML = `<p class="psm-muted">このプラグイン固有の設定はありません${enabled ? '' : '（有効化すると表示される場合があります）'}。</p>`;
         }
@@ -2764,7 +2764,7 @@ class _SettingsMethods {
                     this._applyHeaderLayout();
                     await this._renderPluginListSection();
                 } catch (err) {
-                    toast((next ? '有効化' : '無効化') + '失敗: ' + err.message);
+                    toast(`${next ? '有効に' : '無効に'}できませんでした（${err.message}）。`);
                     await this._renderPluginListSection();
                 }
             })();
@@ -2859,24 +2859,24 @@ class _SettingsMethods {
         const input = document.getElementById('plugin-repo-url');
         const url = (input.value || '').trim();
         if (!url) {
-            toast('プラグインがある GitHub の場所（URL）を入力してください');
+            toast('プラグインがある GitHub の場所（URL）を入力してください。');
             return;
         }
         if (!this._isSyncReady()) {
-            toast('先に「同期」で保存先（Asayake ハブ・この端末のフォルダ・GitHub のどれか）を設定してください');
+            toast('先に「同期」で保存先を選んでください。');
             return;
         }
         try {
             const manifest = await this.pluginLoader.installFromGitHub(url);
             if (manifest) {
-                toast(`${manifest.name || manifest.id} v${manifest.version || '?'} をインストールしました`);
+                toast(`${manifest.name || manifest.id} v${manifest.version || '?'} をインストールしました。`);
                 // 新規プラグインをサイドバー(ボタン)と一覧に反映
                 this._applyHeaderLayout();
                 await this._renderPluginListSection();
                 input.value = '';
             }
         } catch (e) {
-            toast(`インストール失敗: ${e.message}`);
+            toast(`インストールできませんでした（${e.message}）。`);
         }
     }
 
@@ -2918,13 +2918,13 @@ class _SettingsMethods {
         try {
             await this.pluginLoader.uninstall(id);
         } catch (e) {
-            toast(`削除失敗: ${e.message}`);
+            toast(`削除できませんでした（${e.message}）。`);
         }
         try {
             this._applyHeaderLayout();
             await this._renderPluginListSection();
         } catch (err) {
-            toast('一覧の更新失敗: ' + err.message);
+            toast(`一覧を読み直せませんでした（${err.message}）。`);
         }
     }
 

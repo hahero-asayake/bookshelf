@@ -70,7 +70,7 @@ test('@gate J7-1 無料のアカウントから、アップグレードして支
     });
 });
 
-test('@gate J7-2 Plus のアカウントから、「プラン変更・支払い・解約」で解約すると、解約予約済みと表示される', async ({ page }) => {
+test('@gate J7-2 Plus のアカウントから、「プラン変更・支払い・解約」で解約すると、解約予約済と表示される', async ({ page }) => {
     await test.step('前提: 月額の Plus (決済あり) でハブにログインした状態で、アプリを開いておく (ハブと決済は模擬)', async () => {
         resetHubStateForTest(hub, plusStateForTest('monthly'));
         await seedHubLoginForTest(page, hub);
@@ -103,8 +103,8 @@ test('@gate J7-2 Plus のアカウントから、「プラン変更・支払い�
         await tapToAccountSettings(page);
     });
 
-    await test.step('確認: 「解約予約済み」と、期間の終わりまで使えることが表示される', async () => {
-        await expect(page.locator('#account-plan-period')).toContainText('解約予約済み');
+    await test.step('確認: 「解約予約済」と、期間の終わりまで使えることが表示される', async () => {
+        await expect(page.locator('#account-plan-period')).toContainText('解約予約済');
         await expect(page.locator('#account-plan-cancel')).toContainText('無料プランに戻ります');
     });
 });

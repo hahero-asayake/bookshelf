@@ -80,7 +80,7 @@ test('(a)(f)(h) .seed 無し・古い版: 入口に件数→一覧に印→押�
     const cfm = page.locator('.cfm-overlay');
     await expect(cfm).toBeVisible();
     await expect(cfm.locator('.cfm-title')).toContainText('を更新しますか？');
-    await expect(cfm).toContainText('その書き換えは消えます');
+    await expect(cfm).toContainText('書き換えた所は消えます');
     await cfm.locator('.cfm-ok').click();
     await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();
 
