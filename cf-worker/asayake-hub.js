@@ -69,6 +69,7 @@ import { suspendedResponse } from './suspended-page.js';
 import { queryActiveSitesPage, clampLimit, decodeSitesCursor, encodeSitesCursor } from './community-sites-query.js';
 import { liveArticleCond, readArticleState, isPublishedState, isPushSplit } from './article-pub.js';
 import { jstDay } from './view-count.js';
+import { listPublishedArticleIds } from './seo.js';
 
 const DEFAULT_QUOTA = 100 * 1024 * 1024;  // Free プラン = 100MB (収益化設計 ADR-033)
 const GOOGLE_CERTS = 'https://www.googleapis.com/oauth2/v3/certs';
@@ -117,6 +118,7 @@ export default {
             if (path === '/publish/articles' && request.method === 'GET') return cors(await handlePublishArticles(request, env), env, request);
             if (path === '/publish/visibility' && request.method === 'POST') return cors(await handlePublishVisibility(request, env), env, request);
             if (path === '/publish/settings' && request.method === 'POST') return cors(await handlePublishSettings(request, env), env, request);
+            if (path === '/me/stats' && request.method === 'GET') return cors(await handleMeStats(request, env, url), env, request);
             if (path === '/data/batch' && request.method === 'POST') return cors(await handleBatch(request, env, ctx), env, request);
             if (path === '/account' && request.method === 'DELETE') return cors(await handleAccountDelete(request, env), env, request);
             if (path === '/admin/plan' && request.method === 'POST') return cors(await handleAdminSetPlan(request, env), env, request);
@@ -288,7 +290,9 @@ async function handleSession(request, env) {
         publicBase: `https://${env.HUB_DOMAIN}/public/${rec.siteId}/`,
         // S6 (ADR-076): username 未設定 (=旧siteIdのまま) なら null。アプリはこれを見て設定を促す
         username: rec.username || null,
-        bookshelfBase: rec.username ? `https://bookshelf.asayake.org/${rec.username}/` : null
+        bookshelfBase: rec.username ? `https://bookshelf.asayake.org/${rec.username}/` : null,
+        // イシュー#962: 管理画面 (/me) の口が開いている人か (切り替え PUSH_SPLIT の値)。/top のメニューの行の出し分けに使う
+        pushSplit: isPushSplit(env, uid)
     });
 }
 
@@ -1104,11 +1108,137 @@ async function handlePublishArticles(request, env) {
     const ids = await ownArticleIds(env, sess.siteId);
     const st = new Map(((await env.DB.prepare(`SELECT public_id, state FROM article_pub WHERE uid = ?1`).bind(sess.uid).all()).results || []).map(r => [r.public_id, r.state]));
     const hid = new Set(((await env.DB.prepare(`SELECT public_id FROM sites WHERE uid = ?1 AND hidden = 1`).bind(sess.uid).all()).results || []).map(r => r.public_id));
+    const sorted = [...ids].sort();
+    const [meta, nums] = await Promise.all([ownArticleMeta(env, sess, sorted), ownArticleNumbers(env, sess.siteId, 0)]);
     return json({
         autoPublish: !set || Number(set.auto_publish) !== 0,
         // gate の各欄は「満たしているか」。missing は足りない物の名前の列
         gate: { name: !missing.includes('name'), username: !missing.includes('username'), missing },
-        articles: [...ids].sort().map(id => ({ publicId: id, state: st.get(id) || 'published', moderated: hid.has(id) }))
+        // publicId・state・moderated は #958 の欄。title 以降は管理画面 (イシュー#962) のために足した欄
+        articles: sorted.map(id => ({
+            publicId: id, state: st.get(id) || 'published', moderated: hid.has(id),
+            ...meta.get(id), ...numsOf(nums, id)
+        }))
+    });
+}
+
+// ===== 管理画面 (/me) の口 (イシュー#962・切り替え isPushSplit の裏) =====
+const ME_DAY_MS = 86400000;
+const ME_ALL_MAX_DAYS = 365;
+
+function decodeHtmlText(s) {
+    return String(s).replace(/&(amp|lt|gt|quot|#39|#x27);/g, (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'" })[e]);
+}
+// 記事の HTML から題を読む (og:title → <title>)。生成器は <title>題 — 名前</title> なので og:title を先に読む
+function titleFromArticleHtml(html) {
+    const og = String(html || '').match(/<meta property="og:title" content="([^"]*)">/);
+    if (og && og[1].trim()) return decodeHtmlText(og[1]).trim();
+    const t = String(html || '').match(/<title>([^<]*)<\/title>/);
+    return t && t[1].trim() ? decodeHtmlText(t[1]).trim() : '';
+}
+
+// 自分の記事の題・タグ・URL・日付。D1 sites に行が在ればそこから、無ければ (unlisted の人・非公開だけの記事)
+// R2 の記事の HTML (pushed/ → sites/) の題を読む。読めなければ publicId。URL は今の URL の名前で組む (改名の後も今の URL)。
+async function ownArticleMeta(env, sess, ids) {
+    const out = new Map();
+    if (!ids.length) return out;
+    const rec = await env.KV.get(`uid:${sess.uid}`, 'json');
+    const uname = rec && rec.username ? rec.username : '';
+    const rows = new Map(((await env.DB.prepare(
+        `SELECT public_id, title, tags, url, published_at, modified_at FROM sites WHERE uid = ?1 AND public_id != ''`
+    ).bind(sess.uid).all()).results || []).map(r => [r.public_id, r]));
+    for (const id of ids) {
+        const r = rows.get(id);
+        const url = uname ? `https://bookshelf.asayake.org/${uname}/${id}/` : (r && r.url) || null;
+        if (r) {
+            out.set(id, {
+                title: r.title || id, tags: r.tags ? String(r.tags).split(',').filter(Boolean) : [], url,
+                publishedAt: r.published_at == null ? null : Number(r.published_at), modifiedAt: r.modified_at == null ? null : Number(r.modified_at)
+            });
+            continue;
+        }
+        let title = '';
+        for (const base of [`pushed/${sess.siteId}/`, `sites/${sess.siteId}/`]) {
+            const o = await env.BUCKET.get(`${base}${id}/index.html`);
+            if (o) { title = titleFromArticleHtml(await o.text()); if (title) break; }
+        }
+        out.set(id, { title: title || id, tags: [], url, publishedAt: null, modifiedAt: null });
+    }
+    return out;
+}
+
+// 自分の記事ごとの数 (閲覧・スキ・ブックマーク)。since (epoch ms) より後に付いたスキ・ブックマークだけを数える (0 = 全部)。
+// 閲覧は通算 (article_views)。期間で切る閲覧は呼ぶ側が article_views_daily で数える。
+// ブックマークは自分で付けた分を数えない (handleMyArticleStats と同じ)。スキの鍵は '<siteId>/<publicId>' (#925)。
+async function ownArticleNumbers(env, siteId, since) {
+    const [v, l, b] = await Promise.all([
+        env.DB.prepare(`SELECT public_id, views FROM article_views WHERE site_id = ?1`).bind(siteId).all(),
+        env.DB.prepare(`SELECT target_id, COUNT(*) AS n FROM stars WHERE target_type = 'article' AND target_id >= ?1 AND target_id < ?2 AND created_at >= ?3 GROUP BY target_id`)
+            .bind(`${siteId}/`, `${siteId}0`, since).all(),
+        env.DB.prepare(`SELECT public_id, COUNT(*) AS n FROM bookmarks WHERE site_id = ?1 AND uid != owner_uid AND created_at >= ?2 GROUP BY public_id`).bind(siteId, since).all(),
+    ]);
+    const pre = `${siteId}/`.length;
+    return {
+        views: new Map((v.results || []).map(r => [r.public_id, Number(r.views) || 0])),
+        likes: new Map((l.results || []).map(r => [String(r.target_id).slice(pre), Number(r.n) || 0])),
+        bookmarks: new Map((b.results || []).map(r => [r.public_id, Number(r.n) || 0])),
+    };
+}
+function numsOf(nums, id) {
+    return { views: nums.views.get(id) || 0, likes: nums.likes.get(id) || 0, bookmarks: nums.bookmarks.get(id) || 0 };
+}
+
+// GET /me/stats?period=7|28|all (本人のセッションだけ・切り替えの裏だけ)。
+// 合計と記事ごとの行は「公開中」の記事だけ＝listPublishedArticleIds (配信・sitemap・箱の件数と同じ判定) を通す。
+// 日ごとの閲覧は JST の日。7/28 は今日を含む N 日、all は記録の在る最初の日から (最大 365 日)。
+// スキ・ブックマークは付いた時刻 (created_at) で期間を切る。all の閲覧は通算 (article_views)。
+async function handleMeStats(request, env, url) {
+    const sess = await requireAuth(request, env);
+    if (!isPushSplit(env, sess.uid)) return json({ error: 'not found' }, 404);
+    if (!hasD1(env)) throw httpError(503, 'd1 unavailable');
+    const period = url.searchParams.get('period') || '7';
+    if (!['7', '28', 'all'].includes(period)) throw httpError(400, 'period must be 7, 28 or all');
+    const now = Date.now();
+    const to = jstDay(now);
+    let from;
+    if (period === 'all') {
+        const first = await env.DB.prepare(`SELECT MIN(day) AS d FROM article_views_daily WHERE site_id = ?1`).bind(sess.siteId).first();
+        const floor = jstDay(now - (ME_ALL_MAX_DAYS - 1) * ME_DAY_MS);
+        from = first && first.d ? (first.d > floor ? first.d : floor) : to;
+    } else {
+        from = jstDay(now - (Number(period) - 1) * ME_DAY_MS);
+    }
+    const since = period === 'all' ? 0 : Date.parse(`${from}T00:00:00+09:00`);
+    const live = (await listPublishedArticleIds(env.BUCKET, sess.siteId)).sort();
+    const liveSet = new Set(live);
+    const [nums, dailyRs, meta] = await Promise.all([
+        ownArticleNumbers(env, sess.siteId, since),
+        env.DB.prepare(`SELECT public_id, day, views FROM article_views_daily WHERE site_id = ?1 AND day >= ?2 AND day <= ?3`).bind(sess.siteId, from, to).all(),
+        ownArticleMeta(env, sess, live),
+    ]);
+    const byDay = new Map();
+    const periodViews = new Map();
+    for (const r of dailyRs.results || []) {
+        if (!liveSet.has(r.public_id)) continue;
+        const n = Number(r.views) || 0;
+        byDay.set(r.day, (byDay.get(r.day) || 0) + n);
+        periodViews.set(r.public_id, (periodViews.get(r.public_id) || 0) + n);
+    }
+    const daily = [];
+    for (let t = Date.parse(`${from}T12:00:00+09:00`), end = Date.parse(`${to}T12:00:00+09:00`); t <= end; t += ME_DAY_MS) {
+        const day = jstDay(t);
+        daily.push({ day, views: byDay.get(day) || 0 });
+    }
+    const articles = live.map(id => {
+        const n = numsOf(nums, id);
+        const m = meta.get(id) || {};
+        return { publicId: id, title: m.title || id, url: m.url || null, views: period === 'all' ? n.views : (periodViews.get(id) || 0), likes: n.likes, bookmarks: n.bookmarks };
+    }).sort((a, b) => b.views - a.views || a.publicId.localeCompare(b.publicId));
+    const sum = (k) => articles.reduce((s, a) => s + a[k], 0);
+    return json({
+        period, from, to,
+        totals: { views: sum('views'), likes: sum('likes'), bookmarks: sum('bookmarks'), articles: articles.length },
+        daily, articles
     });
 }
 

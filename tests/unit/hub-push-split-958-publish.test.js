@@ -336,7 +336,8 @@ describe('POST /publish/visibility と GET /publish/articles', () => {
         expect(await (await serve(s, NEWID)).text()).toContain(`${NEWID} v1`);
         const list = await (await call(s.env, '/publish/articles')).json();
         expect(list.gate).toEqual({ name: true, username: true, missing: [] });
-        expect(list.articles).toEqual([{ publicId: A1, state: 'published', moderated: false }, { publicId: NEWID, state: 'published', moderated: false }]);
+        // #958 の欄だけを見る (イシュー#962 で題・数などの欄を足した＝この3欄の値は変えていない)
+        expect(list.articles.map(({ publicId, state, moderated }) => ({ publicId, state, moderated }))).toEqual([{ publicId: A1, state: 'published', moderated: false }, { publicId: NEWID, state: 'published', moderated: false }]);
     });
     it('公開で門が足りなければ公開待ちに留める', async () => {
         const s = await setup({ auto: false, name: '' });
