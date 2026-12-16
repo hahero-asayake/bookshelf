@@ -88,7 +88,7 @@ test('@gate J6-4 ハブ：2台で同じ本の短文メモを書いて衝突す�
         await conflictDialog(other).getByRole('button', { name: '保存先の内容を読み込む' }).click();
         await reloaded;
         await expect(other.locator('#loading')).toBeHidden({ timeout: 15000 });
-        await expect(other.getByText('最新のデータを確認しています…')).toHaveCount(0, { timeout: 15000 });
+        await expect(other.getByText('最新のデータを確認中')).toHaveCount(0, { timeout: 15000 });
         // 再読込の前に開いていた本の詳細は、読み込み後もそのまま開いている (PC は右の欄・iPhone は全面で一覧を覆う)。
         // 開いていない時だけ一覧から本を開く (イシュー#616 で webkit を流して分かった)
         await expect(memoBox(other).or(bookButton(other)).first()).toBeVisible();
@@ -173,7 +173,7 @@ test('@gate J6-4 GitHub：2台で同じ本の短文メモを書いて衝突す�
         await conflictDialog(other).getByRole('button', { name: '保存先の内容を読み込む' }).click();
         await reloaded;
         await expect(other.locator('#loading')).toBeHidden({ timeout: 15000 });
-        await expect(other.getByText('最新のデータを確認しています…')).toHaveCount(0, { timeout: 15000 });
+        await expect(other.getByText('最新のデータを確認中')).toHaveCount(0, { timeout: 15000 });
         // 再読込の前に開いていた本の詳細は、読み込み後もそのまま開いている。開いていない時だけ一覧から本を開く
         await expect(memoBox(other).or(bookButton(other)).first()).toBeVisible();
         if (!(await memoBox(other).isVisible())) await bookButton(other).click();

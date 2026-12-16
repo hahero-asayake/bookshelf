@@ -16,7 +16,7 @@ import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-const CHECKING = '最新のデータを確認しています…';
+const CHECKING = '最新のデータを確認中';
 const LEAVE_MS = 2000;
 const PLUGINS_AFTER_ONLINE_MS = 5000;
 
@@ -77,7 +77,7 @@ test('ハブ: 端末にデータが無い起動で読込が通信で失敗した
     await expect(loading(page), '読込の失敗の行が出た後も読み込み中の覆いが残っている').toBeHidden({ timeout: LEAVE_MS });
 });
 
-test('GitHub: 端末にデータがある起動で読込が通信で失敗したら、読込の失敗の行が出てから2秒のうちに「最新のデータを確認しています…」が消える', async ({ page, context }) => {
+test('GitHub: 端末にデータがある起動で読込が通信で失敗したら、読込の失敗の行が出てから2秒のうちに「最新のデータを確認中」が消える', async ({ page, context }) => {
     const { cut } = await setupGitHub(page, context);
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);

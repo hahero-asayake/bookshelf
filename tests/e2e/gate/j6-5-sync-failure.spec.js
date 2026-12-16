@@ -15,8 +15,8 @@ import { shortenSyncRetryForTest } from '../helpers/gate-sync-retry.js';
 
 const BOOK = 'フィクスチャの本 1';
 const MEMO = '門のE2E J6-5 保存に失敗する短文メモ';
-const RETRYING = '保存できていない変更があります。自動で再試行しています。';
-const FAILED = 'Asayake ハブに保存できませんでした。通信が戻ったら「再試行」を押してください。';
+const RETRYING = '保存できていない変更を、自動で保存し直しています。';
+const FAILED = 'Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。';
 
 const bookButton = (page) => page.getByRole('button', { name: BOOK, exact: true }).first();
 const memoBox = (page) => page.locator('.note-textarea[data-scope="all"]:visible').first();
@@ -43,7 +43,7 @@ test('@gate J6-5 ハブへの保存に失敗すると、自動の再試行の間
         await memoBox(page).fill(MEMO);
     });
 
-    await test.step('確認: 状態バーに「保存できていない変更があります。自動で再試行しています。」が出る', async () => {
+    await test.step('確認: 状態バーに「保存できていない変更を、自動で保存し直しています。」が出る', async () => {
         // 1回目の失敗の5秒後の再試行も失敗してから出る (2026-11-14 #632 の実測でメモを書いて +6.1〜6.2秒)。余裕を持たせて15秒待つ
         await expect(statusBar(page).getByText(RETRYING)).toBeVisible({ timeout: 15000 });
     });

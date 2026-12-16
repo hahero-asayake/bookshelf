@@ -40,7 +40,7 @@ test('英語表記の消滅: Choose File / No file chosen が可視テキスト�
     await bootApp(page);
     const section = page.locator('#import-method-data');
     await expect(section).toContainText('ファイルを選択');
-    await expect(section).toContainText('選択されていません');
+    await expect(section).toContainText('未選択');
     const visibleText = await section.innerText();
     expect(visibleText).not.toContain('Choose File');
     expect(visibleText).not.toContain('No file chosen');

@@ -84,7 +84,7 @@ for (const [name, makeStore] of [['GitHub', githubStore], ['Asayake ハブ', hub
         await expect(dlg.getByRole('button', { name: '保存先の内容を読み込む' })).toBeVisible();
         await expect(dlg.getByRole('button', { name: OVERWRITE })).toBeVisible();
         await expect(dlg.getByRole('button', { name: 'この端末の内容を書き出す' })).toBeFocused();
-        await expect(dlg).toContainText('どちらの内容を使うか選んでください。');
+        await expect(dlg).toContainText('選ばなかった方の変更は消えます。');
 
         await dlg.getByRole('button', { name: OVERWRITE }).click();
         await expect(dlg).toHaveCount(0);
@@ -103,7 +103,7 @@ for (const [name, makeStore] of [['GitHub', githubStore], ['Asayake ハブ', hub
         // 端末Bを開き直しても、端末の内容 (続けて書いた短文メモ) が入る
         await other.reload();
         await expect(other.locator('#loading')).toBeHidden({ timeout: 15000 });
-        await expect(other.getByText('最新のデータを確認しています…')).toHaveCount(0, { timeout: 15000 });
+        await expect(other.getByText('最新のデータを確認中')).toHaveCount(0, { timeout: 15000 });
         await expect(memoBox(other).or(bookButton(other)).first()).toBeVisible();
         if (!(await memoBox(other).isVisible())) await bookButton(other).click();
         await expect(memoBox(other)).toHaveValue(MEMO_B2);
@@ -141,7 +141,7 @@ test('GitHub: 上書きを選んだ時に保存先を読み直せないと、何
     await other.context().route('https://api.github.com/**', offline);
 
     await dlg.getByRole('button', { name: OVERWRITE }).click();
-    await expect(other.getByText('保存先を読み込めなかったので、上書きしていません。')).toBeVisible();
+    await expect(other.getByText('保存先を読み込めず、上書きを止めました。')).toBeVisible();
     // 選び直せる (同じ選択がもう一度出る)。印は残り、保存先は端末Aのまま・書き込みは0
     await expect(dlg).toBeVisible();
     await expect(dlg.getByRole('button', { name: OVERWRITE })).toBeVisible();

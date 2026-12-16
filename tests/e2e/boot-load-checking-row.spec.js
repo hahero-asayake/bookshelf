@@ -1,4 +1,4 @@
-// イシュー#672: 起動の読込が失敗した後、状態バーの「最新のデータを確認しています…」を残さない。
+// イシュー#672: 起動の読込が失敗した後、状態バーの「最新のデータを確認中」を残さない。
 // この行は起動の後半 (finishStartup) が全部終わるまで出る作り。GitHub・通信の失敗では、読込が失敗した後も、公開記事の
 // 移行とプラグインの列挙が同じ通信の失敗を2秒ずつ待って読み直すので、toast が出てから約6秒残っていた (672-results.md step1)。
 // 基準: 失敗の表示 (ハブ=状態バーの失敗の行・GitHub=toast) が出てから2秒のうちに行が消える。成功の起動でも
@@ -12,7 +12,7 @@ import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest,
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-const CHECKING = '最新のデータを確認しています…';
+const CHECKING = '最新のデータを確認中';
 const LEAVE_MS = 2000;
 
 const checkingRow = (page) => page.locator('#app-status-bar .status-row', { hasText: CHECKING });
@@ -73,7 +73,7 @@ async function bootGitHub(page, context) {
     return { gh, cut };
 }
 
-test('GitHub: 起動の読込が通信で失敗したら、状態バーの読込の失敗の行が出てから2秒のうちに「最新のデータを確認しています…」が消える', async ({ page, context }) => {
+test('GitHub: 起動の読込が通信で失敗したら、状態バーの読込の失敗の行が出てから2秒のうちに「最新のデータを確認中」が消える', async ({ page, context }) => {
     const { cut } = await bootGitHub(page, context);
     cut.mode = 'net';
     await page.reload();
@@ -82,7 +82,7 @@ test('GitHub: 起動の読込が通信で失敗したら、状態バーの読込
     await expect(checkingRow(page), '読込の失敗の行が出た後も「確認しています」が残っている').toHaveCount(0, { timeout: LEAVE_MS });
 });
 
-test('ハブ: 起動の読込が通信で失敗したら、状態バーの失敗の行が出てから2秒のうちに「最新のデータを確認しています…」が消える', async ({ page, context }) => {
+test('ハブ: 起動の読込が通信で失敗したら、状態バーの失敗の行が出てから2秒のうちに「最新のデータを確認中」が消える', async ({ page, context }) => {
     const { cut } = await bootHub(page, context);
     cut.mode = 'net';
     await page.reload();
@@ -91,7 +91,7 @@ test('ハブ: 起動の読込が通信で失敗したら、状態バーの失敗
     await expect(checkingRow(page), '失敗の行が出た後も「確認しています」が残っている').toHaveCount(0, { timeout: LEAVE_MS });
 });
 
-test('ハブ: 起動の読込が認証切れで失敗したら、状態バーの失敗の行が出てから2秒のうちに「最新のデータを確認しています…」が消える', async ({ page, context }) => {
+test('ハブ: 起動の読込が認証切れで失敗したら、状態バーの失敗の行が出てから2秒のうちに「最新のデータを確認中」が消える', async ({ page, context }) => {
     const { hub } = await bootHub(page, context);
     // 古い接続キーが使えない形 (gate-hub.js の模擬が 401 'invalid key' を返す)
     hub.deleted = true;
@@ -101,7 +101,7 @@ test('ハブ: 起動の読込が認証切れで失敗したら、状態バーの
     await expect(checkingRow(page), '失敗の行が出た後も「確認しています」が残っている').toHaveCount(0, { timeout: LEAVE_MS });
 });
 
-test('GitHub: 起動の読込が認証切れで失敗したら、toast が出てから2秒のうちに「最新のデータを確認しています…」が消える', async ({ page, context }) => {
+test('GitHub: 起動の読込が認証切れで失敗したら、toast が出てから2秒のうちに「最新のデータを確認中」が消える', async ({ page, context }) => {
     const { cut } = await bootGitHub(page, context);
     cut.mode = 'auth';
     await page.reload();
@@ -111,7 +111,7 @@ test('GitHub: 起動の読込が認証切れで失敗したら、toast が出て
 });
 
 // 守り: 失敗させない起動では、今までどおり行が出て、読込が終わった後に消える (直しで行が出なくならない)
-test('GitHub: 読込が成功する起動では「最新のデータを確認しています…」が出て、「保存済み」の後に消える', async ({ page, context }) => {
+test('GitHub: 読込が成功する起動では「最新のデータを確認中」が出て、「保存済み」の後に消える', async ({ page, context }) => {
     await bootGitHub(page, context);
     await page.reload();
     await expectCheckingRowSeen(page);
@@ -119,7 +119,7 @@ test('GitHub: 読込が成功する起動では「最新のデータを確認し
     await expect(checkingRow(page)).toHaveCount(0);
 });
 
-test('ハブ: 読込が成功する起動では「最新のデータを確認しています…」が出て、「保存済み」の後に消える', async ({ page, context }) => {
+test('ハブ: 読込が成功する起動では「最新のデータを確認中」が出て、「保存済み」の後に消える', async ({ page, context }) => {
     await bootHub(page, context);
     await page.reload();
     await expectCheckingRowSeen(page);

@@ -114,7 +114,7 @@ test.describe('保存先がハブの時', () => {
         const box = page.locator('.note-textarea[data-scope="all"]:visible').first();
         const hub = createHubStateForTest();
         seedHubDataForTest(hub);
-        // exportDate が無いと、再読込で読込の決め方が 'ask' (3択「別の端末などで更新されています」) の分岐に入るので足している
+        // exportDate が無いと、再読込で読込の決め方が 'ask' (3択「保存先とこの端末の両方が変わっています」) の分岐に入るので足している
         // (見本の蔵書には版の印が無く、控えが空になる。アプリが書く保存先と同じく、版の印を付けておく)
         const lib = hub.files.get('private/library.json');
         hub.files.set('private/library.json', { ...lib, content: JSON.stringify({ ...JSON.parse(lib.content), exportDate: '2026-11-01T00:00:00.000Z' }) });

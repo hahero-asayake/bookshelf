@@ -41,7 +41,7 @@ test('ローカルデータあり: ハブ同期が終わる前に loading が消
     // …でもローディングは消えて本棚が出ている (同期完了を待たない)
     await expect(page.locator('#loading')).toBeHidden();
     await expect(page.locator('#view-main')).toBeVisible();
-    // 全画面スピナーの代わりに、細い帯で「最新のデータを確認しています…」
+    // 全画面スピナーの代わりに、細い帯で「最新のデータを確認中」
     await expect(page.locator('#app-status-bar .status-checking')).toBeVisible();
 
     // 同期を出し切ると帯は消える (404 → ハブ空 → confirmDialog が出る → キャンセル → エラー帯へ遷移してよい)。

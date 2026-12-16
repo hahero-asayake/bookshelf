@@ -113,7 +113,7 @@ describe('まとめ保存 (syncBatch) と容量の上限 (イシュー#813)', ()
         const f = SyncFailure.classify(err, 'hub');
         expect(f.kind).toBe('quota');
         expect(f.retryable).toBe(false);
-        expect(f.message).toContain('Asayake ハブの保存容量がいっぱいのため、保存できませんでした。');
+        expect(f.message).toContain('Asayake ハブの保存容量がいっぱいです。');
     });
 
     it('上限内の syncBatch は今までどおり通る', async () => {

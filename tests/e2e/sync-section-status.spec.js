@@ -21,8 +21,8 @@ test.use({ actionTimeout: 10_000 });
 const ASIN_A = 'B065700001';
 const ASIN_B = 'B065700002';
 const ASIN_C = 'B065700003';
-const LOAD_HOLD = '保存先とこの端末の両方が変わっているため、保存先へ保存していません。';
-const SYNC_HOLD = '別の端末で保存先が更新されたため、保存先へ保存していません。';
+const LOAD_HOLD = '保存先とこの端末の両方が変わり、保存を止めました。';
+const SYNC_HOLD = '別の端末で保存先が更新され、保存を止めました。';
 
 const shelfFile = (slug) => `private/bookshelves/${slug}.json`;
 const remoteAsins = async (remote) => {
@@ -112,9 +112,9 @@ async function addBook(page, asin, title) {
 
 const CLOUD = [
     { name: 'Asayake ハブ', boot: bootWithHub,
-        message: 'Asayake ハブに保存できませんでした。通信が戻ったら「再試行」を押してください。' },
+        message: 'Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。' },
     { name: 'GitHub', boot: bootWithGitHub,
-        message: 'GitHub に保存できませんでした。通信が戻ったら「再試行」を押してください。' }
+        message: 'GitHub に保存できません。通信が戻ったら「再試行」を押してください。' }
 ];
 
 for (const { name, boot, message } of CLOUD) {
@@ -301,7 +301,7 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
         const { remote, inject } = await bootWithLocalFolder(page);
         await addBook(page, ASIN_A, '保存できる間に足した本');
         await expect.poll(() => remoteAsins(remote), { timeout: 15_000 }).toContain(ASIN_A);
-        const message = 'フォルダに保存できませんでした。「再試行」で直らないときは、設定からフォルダを選び直してください。';
+        const message = 'フォルダに保存できませんでした。続くときは設定からフォルダを選び直してください。';
         await inject.failNextWrites(4);
         await addBook(page, ASIN_B, '保存できない間に足した本');
         await expect(warnRow(page)).toBeVisible({ timeout: 15_000 });

@@ -66,7 +66,7 @@ async function expectSyncField(page, { status, path }) {
 }
 
 // 自動の再試行の間隔を短くして使い切らせる (E2E 用の口・js/sync-failure.js)。同期欄は、再試行の間は
-// 「保存できていない変更があります。自動で再試行しています。」で、尽きた後に失敗の種類の文になる (#657)
+// 「保存できていない変更を、自動で保存し直しています。」で、尽きた後に失敗の種類の文になる (#657)
 const useShortRetries = (page) => page.addInitScript(() => localStorage.setItem('bookshelf.flag.syncRetryDelaysMs', '[300,300,300]'));
 
 async function writeMemo(page, memo) {
@@ -80,8 +80,8 @@ test('ハブ: 起動の読込が通信で失敗した時、同期欄は状態バ
     cut.mode = 'net';
     await page.reload();
     // 文は js/sync-failure.js の loadFailure で決める (イシュー#666)
-    await expect(statusBar(page)).toContainText('Asayake ハブから読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', { timeout: 20_000 });
-    await expectSyncField(page, { status: 'Asayake ハブから読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', path: HUB_LABEL });
+    await expect(statusBar(page)).toContainText('Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', { timeout: 20_000 });
+    await expectSyncField(page, { status: 'Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', path: HUB_LABEL });
 });
 
 test('ハブ: 起動の読込が認証切れで失敗した時、同期欄は状態バーと同じ認証切れの文を出し、path に「（要再接続）」を付ける', async ({ page, context }) => {
@@ -98,8 +98,8 @@ test('GitHub: 起動の読込が通信で失敗した時、同期欄は状態バ
     cut.mode = 'net';
     await page.reload();
     // GitHub も toast をやめ、状態バーに同じ文を出す (イシュー#666)
-    await expect(statusBar(page)).toContainText('GitHub から読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', { timeout: 20_000 });
-    await expectSyncField(page, { status: 'GitHub から読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', path: ghLabel(gh) });
+    await expect(statusBar(page)).toContainText('GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', { timeout: 20_000 });
+    await expectSyncField(page, { status: 'GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', path: ghLabel(gh) });
 });
 
 test('GitHub: 起動の読込が認証切れで失敗した時、同期欄は toast と同じ認証切れの文を出し、path に「（要再接続）」を付ける', async ({ page, context }) => {
@@ -119,7 +119,7 @@ test('守り ハブ: 保存の書き込みが通信で失敗した時は、今�
     cut.mode = 'net';
     cut.onlyWrites = true;
     await writeMemo(page, 'ハブへの保存が通信で失敗する短文メモ');
-    await expect(syncStatus(page)).toHaveText('Asayake ハブに保存できませんでした。通信が戻ったら「再試行」を押してください。', { timeout: 15_000 });
+    await expect(syncStatus(page)).toHaveText('Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。', { timeout: 15_000 });
     await expect(syncPath(page)).toHaveText(HUB_LABEL);
 });
 
@@ -129,6 +129,6 @@ test('守り GitHub: 保存の書き込みが通信で失敗した時は、今�
     cut.mode = 'net';
     cut.onlyWrites = true;
     await writeMemo(page, 'GitHub への保存が通信で失敗する短文メモ');
-    await expect(syncStatus(page)).toHaveText('GitHub に保存できませんでした。通信が戻ったら「再試行」を押してください。', { timeout: 15_000 });
+    await expect(syncStatus(page)).toHaveText('GitHub に保存できません。通信が戻ったら「再試行」を押してください。', { timeout: 15_000 });
     await expect(syncPath(page)).toHaveText(ghLabel(gh));
 });

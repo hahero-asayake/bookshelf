@@ -29,13 +29,13 @@ async function bootApp(page) {
     return errors;
 }
 
-test('衝突ダイアログに3つの選び方が出て、同期元名が入る (ハブ)', async ({ page }) => {
+test('衝突ダイアログに3つの選び方と、消える物を言う本文が出る (ハブ)', async ({ page }) => {
     const errors = await bootApp(page);
     await triggerSyncConflict(page, 'Asayake ハブ');
     const dlg = page.locator('#sync-conflict-dialog');
     await expect(dlg).toBeVisible();
     await expect(dlg.locator('.cfm-title')).toHaveText('保存先とこの端末の両方が変わっています');
-    await expect(dlg.locator('.cfm-message')).toContainText('保存先（Asayake ハブ）の内容が');
+    await expect(dlg.locator('.cfm-message')).toHaveText('選ばなかった方の変更は消えます。');
     await expect(dlg.locator('.cfm-remote')).toHaveText('保存先の内容を読み込む');
     await expect(dlg.locator('.cfm-remote')).toHaveClass(/btn-danger/);
     await expect(dlg.locator('.cfm-local')).toHaveText('この端末の内容で保存先を上書き');

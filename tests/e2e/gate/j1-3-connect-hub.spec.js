@@ -23,7 +23,7 @@ async function tapToSyncSettings(page) {
     await expect(methodSelect(page)).toBeVisible();
 }
 
-// 再読込の後、ハブからの読み込みが済むまで待つ (読み込み中の覆いと「最新のデータを確認しています…」の行が消える)。
+// 再読込の後、ハブからの読み込みが済むまで待つ (読み込み中の覆いと「最新のデータを確認中」の行が消える)。
 // 下のナビは起動の前から見えているので、済む前に押すと何も起きない
 async function waitHubReady(page) {
     await expect(page.locator('#loading')).toBeHidden();

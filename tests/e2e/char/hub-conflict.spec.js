@@ -79,7 +79,7 @@ test.describe('E4: ハブの412(同期の衝突)でO27(衝突ダイアログ)が
 
             const dlg = page.locator('#sync-conflict-dialog');
             await expect(dlg).toBeVisible({ timeout: 10_000 });
-            await expect(dlg.locator('.cfm-message')).toContainText('Asayake ハブ');
+            await expect(dlg.locator('.cfm-message')).toHaveText('選ばなかった方の変更は消えます。');
             await expect(dlg.locator('.cfm-title')).toHaveText('保存先とこの端末の両方が変わっています');
             await expect(dlg.locator('.cfm-remote')).toHaveText('保存先の内容を読み込む');
             await expect(dlg.locator('.cfm-export')).toHaveText('この端末の内容を書き出す');

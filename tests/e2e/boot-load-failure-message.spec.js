@@ -1,6 +1,6 @@
 // イシュー#666: ハブ・GitHub の起動の読込が通信で失敗した時の文に「次にどうすればよいか」を入れ、出す場所を揃える
 // (ui-standards §2-11「何が起きたか＋次にどうすればよいか」)。決めたこと (step1 の tp・案A＋(b)):
-//   - 文は「〈保存先〉から読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。」
+//   - 文は「〈保存先〉から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。」
 //   - 状態バーと設定の同期欄の2か所に同じ文と「再試行」を出す。GitHub の toast はやめる (ハブは今も出していない)
 //   - 「再試行」を押すと読み直し、読めたら状態バーの行が消えて同期欄が「保存済み」になる。素早く2回押しても読み直しは1回
 // 認証切れの文は対象外 (#653 で決めた文のまま)。作り方は boot-load-failure-status.spec.js (#653)・online-resync.spec.js (#617) と同じ:
@@ -14,8 +14,8 @@ import { openSettingsByClick } from './helpers/settings.js';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-const HUB_MSG = 'Asayake ハブから読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。';
-const GH_MSG = 'GitHub から読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。';
+const HUB_MSG = 'Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。';
+const GH_MSG = 'GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。';
 const HUB_LABEL = 'Asayake ハブ';
 // 認証切れの文 (#653 で決めた文・このイシューでは変えない)
 const HUB_AUTH = 'Asayake ハブ の認証が切れました。設定から再接続してください。';
@@ -29,7 +29,7 @@ const barMessages = (page) => page.locator('#app-status-bar .status-row .status-
 const barRow = (page, msg) => page.locator('#app-status-bar .status-row', { has: page.locator('.status-msg', { hasText: msg }) });
 const syncRetry = (page) => page.locator('#sync-state-actions button', { hasText: '再試行' });
 // 読込の失敗の toast (直す前の文・決めた文のどちらでも当たる)
-const loadFailToast = (page) => page.locator('.toast-message', { hasText: /から読み込めませんでした|からの読み込みに失敗しました/ });
+const loadFailToast = (page) => page.locator('.toast-message', { hasText: /から読み込めず|からの読み込みに失敗しました/ });
 const ghLabel = (gh) => `${gh.owner}/${gh.repo}@${gh.branch}`;
 
 // 模擬より手前に置く口。cut.mode が null の間は模擬へ回す (cut.counting の間は読み込みの GET を数える)。

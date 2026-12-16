@@ -90,7 +90,7 @@ test.describe('GitHub読み込みの耐性 (遅延・失敗時も手元データ
             return { before, after, barText: msgEl ? msgEl.textContent : null, toastText: toastEl ? toastEl.textContent : null, hasRetry: !!retryBtn };
         });
         expect(toastInfo.before).toBe(toastInfo.after); // 手元データが維持されている
-        expect(toastInfo.barText).toBe('GitHub から読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。');
+        expect(toastInfo.barText).toBe('GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。');
         expect(toastInfo.hasRetry).toBe(true);
         expect(toastInfo.toastText, '読込の失敗の toast は出さない').toBeNull();
     });

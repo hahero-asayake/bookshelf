@@ -22,10 +22,8 @@ const ART_LOCAL_DRAFT_PREFIX = 'bookshelf_art_draft_';
 // Esc・枠外クリックは選ばずに閉じる。読込時・書き込み時とも同じ3つを出す (書き込み時の上書きはイシュー#645 から)
 const CONFLICT_DIALOG = Object.freeze({
     title: '保存先とこの端末の両方が変わっています',
-    message: (source) =>
-        `${source ? `保存先（${source}）` : '保存先'}の内容が、別の端末などで更新されています。この端末にも、まだ保存先に入っていない編集があります。` +
-        'どちらの内容を使うか選んでください。選ばなかった方の変更は消えます。' +
-        '迷う時は、先にこの端末の内容を書き出してください。',
+    // 起きた事は題が言い、「書き出す」は最初のボタン＝本文は消える物だけを言う (イシュー#956・docs/ui-standards.md §3)
+    message: () => '選ばなかった方の変更は消えます。',
     choices: Object.freeze([
         { value: 'remote', cls: 'cfm-remote', variant: 'btn-danger', label: '保存先の内容を読み込む' },
         { value: 'local', cls: 'cfm-local', variant: 'btn-danger', label: 'この端末の内容で保存先を上書き' },
@@ -34,7 +32,7 @@ const CONFLICT_DIALOG = Object.freeze({
     first: 'export',
     exported: 'この端末の内容を書き出しました。',
     // 書き込み時に上書きを選んだが、保存先を読み直せなかった時 (何も書いていない・選び直せる)
-    overwriteFailed: '保存先を読み込めなかったので、上書きしていません。通信が戻ったら、もう一度選んでください。'
+    overwriteFailed: '保存先を読み込めず、上書きを止めました。通信が戻ったら選び直してください。'
 });
 
 // 本の引き出し (900px超) をユーザーが畳んだかどうかの記憶キー (イシュー#168)。
@@ -342,7 +340,7 @@ class VirtualBookshelf {
             // 案内する内容を組み立てる。両方とも満たされていれば何も出さない。
             const lines = [];
             if (!synced) {
-                lines.push('この端末ではブラウザのフォルダ保存が使えません。<strong>GitHub</strong> か <strong>Asayake ハブ</strong>（Google ログインだけ）での保存に切り替えてください。');
+                lines.push('この端末では、保存先に <strong>GitHub</strong> か <strong>Asayake ハブ</strong>を使います。');
             }
             if (isIOS && !standalone) {
                 lines.push('Safari の共有メニューから <strong>「ホーム画面に追加」</strong> でアプリのように使えます。');
@@ -444,7 +442,7 @@ class VirtualBookshelf {
             const finishStartup = async () => {
                 try {
                     await this.initSync();
-                    // 起動の読込が通信で失敗した時 (_initLoadFailed・イシュー#617) は、ここで「最新のデータを確認しています…」を下ろす。
+                    // 起動の読込が通信で失敗した時 (_initLoadFailed・イシュー#617) は、ここで「最新のデータを確認中」を下ろす。
                     // この後の公開記事の移行とプラグインの読み込みは、同じ通信の失敗をそれぞれ2秒待って読み直すので、下の finally まで
                     // 待つと、失敗を知らせた後も約6秒「確認中」が残る (GitHub・イシュー#672)。成功の起動は今までどおり finally で下ろす
                     if (this._initLoadFailed && this._syncChecking) { this._syncChecking = false; this._updateStatusBar(); }
@@ -780,7 +778,7 @@ class VirtualBookshelf {
             kindleFileInput.addEventListener('change', () => {
                 const nameEl = document.getElementById('kindle-file-name');
                 const hasFile = !!(kindleFileInput.files && kindleFileInput.files.length > 0);
-                if (nameEl) nameEl.textContent = hasFile ? kindleFileInput.files[0].name : '選択されていません';
+                if (nameEl) nameEl.textContent = hasFile ? kindleFileInput.files[0].name : '未選択';
                 const importBtn = document.getElementById('import-from-file');
                 if (importBtn) importBtn.disabled = !hasFile;
             });
@@ -1805,7 +1803,7 @@ class VirtualBookshelf {
 
     async _bulkAddToShelf(internalId) {
         const asins = [...(this.selectedAsins || [])];
-        if (!asins.length) { toast('本を選択してください'); return; }
+        if (!asins.length) { toast('本が選ばれていません。'); return; }
         const shelf = this.bookshelfManager.getById(internalId);
         if (!shelf) return;
         const ancestors = this.bookshelfManager.getAncestors(internalId) || [];
@@ -1830,7 +1828,7 @@ class VirtualBookshelf {
 
     async _bulkExclude() {
         const asins = [...(this.selectedAsins || [])];
-        if (!asins.length) { toast('本を選択してください'); return; }
+        if (!asins.length) { toast('本が選ばれていません。'); return; }
         // 公開中の記事に入っている本なら件数を足す (記事からは消さず、次の更新で公開から消える・イシュー#669)
         const pubNote = this._artPublishedNoteFor ? await this._artPublishedNoteFor(asins) : '';
         const okBulkExclude = await confirmDialog({
@@ -1891,11 +1889,11 @@ class VirtualBookshelf {
     /** 選択した本を現在の本棚の先頭へ移動 (カスタム順のときのみ) */
     async _bulkMoveToFront() {
         if (this.sortOrder !== 'custom') {
-            toast('「並び替え」を「カスタム順」にすると、先頭に移動できます。');
+            toast('先頭への移動は「並び替え」が「カスタム順」の時だけです。');
             return;
         }
         const asins = [...(this.selectedAsins || [])];
-        if (!asins.length) { toast('本を選択してください'); return; }
+        if (!asins.length) { toast('本が選ばれていません。'); return; }
         const key = this.currentBookshelf || 'all';
         const ordered = this._shelfOrderedAsins(key);
         const selSet = new Set(asins.filter(a => ordered.includes(a)));
@@ -1906,7 +1904,7 @@ class VirtualBookshelf {
         await this.saveUserData();
         this.applyFilters();
         this.updateDisplay();
-        toast(`${selSet.size} 冊を先頭に移動しました`);
+        toast(`${selSet.size} 冊を先頭に移動しました。`);
     }
 
     /** 選択した本を現在の (ユーザー) 本棚から外す。本自体は削除しない。子孫からもカスケード。 */
@@ -5133,7 +5131,7 @@ class VirtualBookshelf {
     async _applyReparentWithConfirm(internalId, newParentId) {
         const bm = this.bookshelfManager;
         const prev = bm.previewReparent(internalId, newParentId);
-        if (!prev.valid) { toast('' + (prev.reason || '移動できません')); return false; }
+        if (!prev.valid) { toast('' + (prev.reason || '移動できません。')); return false; }
         const bs = bm.getById(internalId);
         const parent = bm.getById(newParentId);
         const parentName = parent ? bm.getShelfTextLabel(parent) : '(ルート)';
@@ -5243,7 +5241,7 @@ class VirtualBookshelf {
                 const candList = candidates.filter(filterFn).filter(v => !recents.includes(v));
                 let html = '';
                 if (recentList.length > 0) {
-                    html += `<div class="icon-picker-section-label">🕐 履歴</div>`;
+                    html += `<div class="icon-picker-section-label">履歴</div>`;
                     html += `<div class="icon-picker-section">${recentList.map(v => cellHtml(v, v === current)).join('')}</div>`;
                 }
                 if (candList.length > 0) {
@@ -5300,10 +5298,10 @@ class VirtualBookshelf {
                 const recents = (window.getIconRecents ? window.getIconRecents() : [])
                     .filter(v => !/^[a-z][a-z0-9-]*$/.test(v)); // Lucide 以外
                 if (recents.length === 0) {
-                    textGrid.innerHTML = '<p style="color:var(--muted);padding:0.5rem;font-size:0.85rem;">履歴はまだありません。上の入力欄から文字を指定してください。</p>';
+                    textGrid.innerHTML = '<p style="color:var(--muted);padding:0.5rem;font-size:0.85rem;">履歴はまだありません。</p>';
                     return;
                 }
-                let html = '<div class="icon-picker-section-label">🕐 履歴</div>';
+                let html = '<div class="icon-picker-section-label">履歴</div>';
                 html += `<div class="icon-picker-section">${recents.map(v => cellHtml(v, v === current)).join('')}</div>`;
                 textGrid.innerHTML = html;
             };
@@ -5914,7 +5912,7 @@ class VirtualBookshelf {
             rows.push(`<div class="status-row status-update">${ico('refresh-cw')}<span class="status-msg">新しいバージョンがあります</span><button class="status-btn" data-status-action="update" type="button">更新</button></div>`);
         }
         if (this._syncChecking) {
-            rows.push(`<div class="status-row status-checking">${ico('refresh-cw')}<span class="status-msg">最新のデータを確認しています…</span></div>`);
+            rows.push(`<div class="status-row status-checking">${ico('refresh-cw')}<span class="status-msg">最新のデータを確認中</span></div>`);
         }
         // 起動の読込が通信で失敗したまま (イシュー#666)。文は SyncFailure.loadFailure の1か所から。保存の失敗の行とは別の行
         const loadFail = this._initLoadFailed;
@@ -5928,7 +5926,7 @@ class VirtualBookshelf {
         } else if (!this._isSyncReady()) {
             const msg = this._syncFallbackFrom === 'hub'
                 ? 'Asayake ハブにログインしていません。設定からログインしてください。'
-                : '保存先が未設定です。今はこの端末の中だけに保存されています。';
+                : '保存先が未設定のため、この端末の中だけに保存しています。';
             // イシュー#824 U-7: 端末の中だけに保存している行には印 data-sync-unset を付ける。ホームのようこそ案内の 1「保存先を選ぶ」と
             // 同じことを言うので、案内が見えている間は css が隠す (案内を閉じる・本棚へ移ると出る＝描き直しを待たない)
             const unsetAttr = this._syncFallbackFrom === 'hub' ? '' : ' data-sync-unset';
@@ -5937,7 +5935,7 @@ class VirtualBookshelf {
             // 保存の失敗 (イシュー#603): 1回目の自動の再試行を待つ間は出さない
             if (fail.phase !== 'quiet') rows.push(this._syncFailureRow(fail));
         } else if (this._syncError) {
-            const msg = this._syncErrorMsg || '同期でエラーが発生しました。変更が保存できていない可能性があります。';
+            const msg = this._syncErrorMsg || '保存中にエラーが起きました。「確認」から保存先を確かめてください。';
             rows.push(`<div class="status-row status-warn">${ico('alert-triangle')}<span class="status-msg">${BookshelfEscape.escapeHtml(msg)}</span><button class="status-btn" data-status-action="open-sync" type="button">確認</button></div>`);
         }
         const html = rows.join('');
@@ -8078,7 +8076,7 @@ class VirtualBookshelf {
         document.getElementById('manual-asin').value = asin;
         document.getElementById('manual-asin').readOnly = true;
         
-        toast(`書籍情報の自動取得に失敗しました。\nASIN: ${asin}\n\n手動でタイトルと著者を入力してください。`);
+        toast('書籍情報を取得できませんでした。タイトルと著者を入力してください。');
     }
 
     /**
@@ -8550,7 +8548,7 @@ class LazyLoader {
 function copyToClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => {
-            toast('URLをクリップボードにコピーしました！');
+            toast('URLをコピーしました。');
         }).catch(() => {
             fallbackCopyToClipboard(text);
         });
@@ -8570,10 +8568,10 @@ function fallbackCopyToClipboard(text) {
     textArea.select();
     try {
         document.execCommand('copy');
-        toast('URLをクリップボードにコピーしました！');
+        toast('URLをコピーしました。');
     } catch (err) {
         console.error('Failed to copy: ', err);
-        toast('コピーに失敗しました。手動でURLを選択してコピーしてください。');
+        toast('コピーできませんでした。URLを選んでコピーしてください。');
     }
     document.body.removeChild(textArea);
 }

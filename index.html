@@ -1455,7 +1455,7 @@
                                 <div class="import-file-row">
                                     <input type="file" id="kindle-file-input" accept=".json" hidden>
                                     <label for="kindle-file-input" class="btn btn-secondary">ファイルを選択</label>
-                                    <span id="kindle-file-name" class="import-file-name">選択されていません</span>
+                                    <span id="kindle-file-name" class="import-file-name">未選択</span>
                                     <button id="import-from-file" class="btn btn-primary" disabled>ファイルから取り込む</button>
                                 </div>
                             </div>
@@ -1569,7 +1569,7 @@
                 <h2><span class="h-icon" data-icon="ban" data-icon-size="20"></span>除外した本</h2>
             </div>
             <div class="modal-body">
-                <p class="muted-hint">本棚に置かないことにした本の一覧です。Kindle 取込のときも、ここにある本は追加されません。</p>
+                <p class="muted-hint">ここにある本は、Kindle 取込でも本棚に追加しません。</p>
                 <div id="exclusions-list">
                     <!-- 除外中の本がここに -->
                 </div>
@@ -1802,8 +1802,8 @@
     <script defer src="js/nav-state.js?v=2026121650"></script>
     <script defer src="js/dashboard.js?v=2026121604-941"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
-    <script defer src="js/sync-failure.js?v=2026111886"></script>
-    <script defer src="js/bookshelf.js?v=2026121651"></script>
+    <script defer src="js/sync-failure.js?v=2026121702"></script>
+    <script defer src="js/bookshelf.js?v=2026121702"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成

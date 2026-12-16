@@ -80,11 +80,11 @@ async function bootWithLocalFolder(page) {
 
 const BACKENDS = [
     { name: 'Asayake ハブ', boot: bootWithHub, kind: 'network',
-        message: 'Asayake ハブに保存できませんでした。通信が戻ったら「再試行」を押してください。' },
+        message: 'Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。' },
     { name: 'GitHub', boot: bootWithGitHub, kind: 'network',
-        message: 'GitHub に保存できませんでした。通信が戻ったら「再試行」を押してください。' },
+        message: 'GitHub に保存できません。通信が戻ったら「再試行」を押してください。' },
     { name: 'ローカルフォルダ', boot: bootWithLocalFolder, kind: 'write',
-        message: 'フォルダに保存できませんでした。「再試行」で直らないときは、設定からフォルダを選び直してください。' }
+        message: 'フォルダに保存できませんでした。続くときは設定からフォルダを選び直してください。' }
 ];
 
 async function openTreeMenu(page, slug) {
@@ -188,7 +188,7 @@ test('直らない種類の失敗 (ローカルのフォルダが見つからな
     await renameShelf(page, keep, '改名1');
     await expect(warnRow(page)).toBeVisible({ timeout: 10_000 });
     await expect(warnRow(page)).toHaveAttribute('data-sync-failure', 'folder-missing');
-    await expect(warnRow(page)).toContainText('保存先のフォルダが見つからないため、保存できませんでした。');
+    await expect(warnRow(page)).toContainText('保存先のフォルダが見つかりません。');
     await expect(warnRow(page).locator('[data-status-action="retry-sync"]'), '直らない種類に「再試行」は出さない').toHaveCount(0);
     await expect(page.locator('#obsidian-sync-path')).toContainText('（要再接続）');
 });
@@ -202,7 +202,7 @@ test('ハブのまとめ保存が容量の上限 (413) で断られたら、再�
     await renameShelf(page, keep, '改名1');
     await expect(warnRow(page)).toBeVisible({ timeout: 10_000 });
     await expect(warnRow(page)).toHaveAttribute('data-sync-failure', 'quota');
-    await expect(warnRow(page)).toContainText('Asayake ハブの保存容量がいっぱいのため、保存できませんでした。');
+    await expect(warnRow(page)).toContainText('Asayake ハブの保存容量がいっぱいです。');
     await expect(warnRow(page).locator('[data-status-action="retry-sync"]'), '容量の上限に「再試行」は出さない').toHaveCount(0);
     await expect.poll(() => remoteName(remote, keep)).toBe('残す本棚');
 });
@@ -278,7 +278,7 @@ test('GitHub: トークンを更新しても 401 なら、再試行を待たず�
     await renameShelf(page, keep, '改名1');
     await expect(warnRow(page)).toBeVisible({ timeout: 10_000 });
     await expect(warnRow(page)).toHaveAttribute('data-sync-failure', 'auth');
-    await expect(warnRow(page)).toContainText('GitHub の接続が切れたため、保存できませんでした。設定から接続し直してください。');
+    await expect(warnRow(page)).toContainText('GitHub の接続が切れ、保存できませんでした。設定から接続し直してください。');
     await expect(warnRow(page).locator('[data-status-action="open-sync"]')).toHaveText('接続し直す');
     await expect(warnRow(page).locator('[data-status-action="retry-sync"]'), 'ログイン切れに「再試行」は出さない').toHaveCount(0);
     expect(refreshCalls.length, 'トークンの更新は1回だけ').toBe(1);
@@ -312,8 +312,8 @@ test.describe('日本語のブラウザでの表示 (イシュー#603)', () => {
         await test.info().attach('ja-JP の表示', { body, contentType: 'application/json' });
 
         expect(okText, '時刻は日本語の表記 (24時間・AM/PM なし)').toMatch(/^\d{1,2}:\d{2}:\d{2} 保存済み$/);
-        expect(barText).toContain('Asayake ハブに保存できませんでした。通信が戻ったら「再試行」を押してください。');
-        expect(ngText).toBe('Asayake ハブに保存できませんでした。通信が戻ったら「再試行」を押してください。');
+        expect(barText).toContain('Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。');
+        expect(ngText).toBe('Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。');
         expect(box.scrollWidth, '状態バーの行が横にはみ出さない').toBeLessThanOrEqual(box.clientWidth + 1);
     });
 });

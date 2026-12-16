@@ -14,7 +14,7 @@
 
     // 自動の再試行の間隔 (1回目の失敗の5秒後・その15秒後・その45秒後の3回)。実測前の仮の値。
     const RETRY_DELAYS_MS = [5000, 15000, 45000];
-    const RETRYING_MESSAGE = '保存できていない変更があります。自動で再試行しています。';
+    const RETRYING_MESSAGE = '保存できていない変更を、自動で保存し直しています。';
     const HOLD_PUBLISH_MESSAGE = '保存先とこの端末の両方が変わっているため、公開を止めました。状態バーの「選ぶ」で使う内容を選んでから、もう一度公開してください。';
 
     // 保存先へ書くのを止めている間 (利用者が3択で選ぶまで書かない) の印。失敗とは別の名前1つにまとめ、
@@ -32,40 +32,40 @@
         if (name === 'SyncHoldError') {
             if (error.reason === 'sync-conflict') {
                 return { kind: 'sync-conflict', retryable: false, reconnect: false, hold: true, actionLabel: '選ぶ',
-                    message: '別の端末で保存先が更新されたため、保存先へ保存していません。「選ぶ」から、どちらの内容を使うか選んでください。' };
+                    message: '別の端末で保存先が更新され、保存を止めました。「選ぶ」から選んでください。' };
             }
             return { kind: 'load-conflict', retryable: false, reconnect: false, hold: true, actionLabel: '選ぶ',
-                message: '保存先とこの端末の両方が変わっているため、保存先へ保存していません。「選ぶ」から、どちらの内容を使うか選んでください。' };
+                message: '保存先とこの端末の両方が変わり、保存を止めました。「選ぶ」から選んでください。' };
         }
         if (method === 'hub' && name === 'HubAuthError') {
             return { kind: 'auth', retryable: false, reconnect: true, actionLabel: 'ログインし直す',
-                message: 'Asayake ハブのログインが切れたため、保存できませんでした。設定からログインし直してください。' };
+                message: 'Asayake ハブのログインが切れました。設定からログインし直してください。' };
         }
         if (method === 'github' && name === 'GitHubAuthError') {
             return { kind: 'auth', retryable: false, reconnect: true, actionLabel: '接続し直す',
-                message: 'GitHub の接続が切れたため、保存できませんでした。設定から接続し直してください。' };
+                message: 'GitHub の接続が切れ、保存できませんでした。設定から接続し直してください。' };
         }
         if (method === 'hub' && name === 'HubQuotaError') {
             return { kind: 'quota', retryable: false, reconnect: false, actionLabel: '確認',
-                message: 'Asayake ハブの保存容量がいっぱいのため、保存できませんでした。不要なデータを減らすか、Plus に切り替えてください。' };
+                message: 'Asayake ハブの保存容量がいっぱいです。不要なデータを消してください。' };
         }
         if (method !== 'hub' && method !== 'github') {
             if (name === 'NotFoundError' || name === 'InvalidStateError') {
                 return { kind: 'folder-missing', retryable: false, reconnect: true, actionLabel: '確認',
-                    message: '保存先のフォルダが見つからないため、保存できませんでした。設定からフォルダを選び直してください。' };
+                    message: '保存先のフォルダが見つかりません。設定からフォルダを選び直してください。' };
             }
             if (name === 'NotAllowedError' || name === 'SecurityError') {
                 return { kind: 'permission', retryable: false, reconnect: true, actionLabel: '確認',
-                    message: 'フォルダへの書き込みが許可されていないため、保存できませんでした。設定の「フォルダを選ぶ」から許可してください。' };
+                    message: 'フォルダに書き込めません。設定の「フォルダを選ぶ」から許可してください。' };
             }
             return { kind: 'write', retryable: true, reconnect: false, actionLabel: '確認',
-                message: 'フォルダに保存できませんでした。「再試行」で直らないときは、設定からフォルダを選び直してください。' };
+                message: 'フォルダに保存できませんでした。続くときは設定からフォルダを選び直してください。' };
         }
         // 通信の失敗・時間切れ (js/storage-adapter.js の「通信がタイムアウトしました」)・サーバの失敗
         return { kind: 'network', retryable: true, reconnect: false, actionLabel: '確認',
             message: method === 'github'
-                ? 'GitHub に保存できませんでした。通信が戻ったら「再試行」を押してください。'
-                : 'Asayake ハブに保存できませんでした。通信が戻ったら「再試行」を押してください。' };
+                ? 'GitHub に保存できません。通信が戻ったら「再試行」を押してください。'
+                : 'Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。' };
     }
 
     // 起動時の保存先からの読み込みが、ログイン切れ以外 (通信の失敗・時間切れ・サーバの失敗) で失敗した時 (イシュー#666)。
@@ -73,8 +73,8 @@
     function loadFailure(method) {
         return { kind: 'load-network', retryable: true, actionLabel: '再試行',
             message: method === 'github'
-                ? 'GitHub から読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。'
-                : 'Asayake ハブから読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' };
+                ? 'GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。'
+                : 'Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' };
     }
 
     // E2E だけが待ち時間を短く差し替える (localStorage 'bookshelf.flag.syncRetryDelaysMs' = JSON の数値配列)

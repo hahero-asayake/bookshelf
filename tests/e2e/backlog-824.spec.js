@@ -98,7 +98,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
             // 本棚の画面 (すべての本) へ移ると、案内は見えないので帯の行が出る
             await page.evaluate(() => window.bookshelf.switchBookshelf(window.bookshelf.userData.bookshelves.find((b) => b.isSpecial).id));
             await expect(unsetRow).toBeVisible();
-            await expect(unsetRow).toContainText('保存先が未設定です');
+            await expect(unsetRow).toContainText('保存先が未設定のため');
             // ホームへ戻ると、また案内だけになる
             await (vp.width < 900 ? page.locator('[data-mobile-nav="home"]') : page.locator('.sidebar-brand')).click(); // 下のナビ / 左上の名前
             await expect(welcome).toBeVisible();

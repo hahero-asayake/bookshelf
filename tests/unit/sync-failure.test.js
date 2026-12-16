@@ -9,9 +9,9 @@ describe('SyncFailure.classify', () => {
     it('通信・時間切れ・サーバの失敗は自動で再試行する (ハブ・GitHub)', () => {
         const hub = SyncFailure.classify(new Error('通信がタイムアウトしました (10000ms): https://hub'), 'hub');
         expect(hub).toMatchObject({ kind: 'network', retryable: true, reconnect: false });
-        expect(hub.message).toBe('Asayake ハブに保存できませんでした。通信が戻ったら「再試行」を押してください。');
+        expect(hub.message).toBe('Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。');
         const gh = SyncFailure.classify(new Error('update ref main: 500'), 'github');
-        expect(gh.message).toBe('GitHub に保存できませんでした。通信が戻ったら「再試行」を押してください。');
+        expect(gh.message).toBe('GitHub に保存できません。通信が戻ったら「再試行」を押してください。');
         expect(gh.retryable).toBe(true);
     });
 
@@ -28,7 +28,7 @@ describe('SyncFailure.classify', () => {
         expect(SyncFailure.classify(err('NoModificationAllowedError'), 'local')).toMatchObject({ kind: 'write', retryable: true });
     });
 
-    it('どの文言も「何が起きたか＋次にどうすればよいか」の2文 (docs/ui-standards.md §2-11)', () => {
+    it('どの文言も「何が起きたか＋次にどうすればよいか」の2文・40字まで (docs/ui-standards.md §2-11・§3)', () => {
         const cases = [
             [new Error('x'), 'hub'], [new Error('x'), 'github'], [err('NoModificationAllowedError'), 'local'],
             [err('HubAuthError'), 'hub'], [err('GitHubAuthError'), 'github'], [err('HubQuotaError'), 'hub'],
@@ -37,7 +37,8 @@ describe('SyncFailure.classify', () => {
         for (const [e, m] of cases) {
             const { message } = SyncFailure.classify(e, m);
             expect(message.split('。').filter(Boolean)).toHaveLength(2);
-            expect(message).toContain('保存できませんでした');
+            expect([...message].length).toBeLessThanOrEqual(40);
+            expect(message.split('。')[1]).toMatch(/ください$/); // 次の手だけに「ください」(規則4)
         }
     });
 });
@@ -71,14 +72,14 @@ describe('SyncFailure.holdError と、止めている間の種類', () => {
         for (const method of ['local', 'hub', 'github']) {
             const f = SyncFailure.classify(SyncFailure.holdError('load-conflict'), method);
             expect(f).toMatchObject({ kind: 'load-conflict', retryable: false, reconnect: false, hold: true, actionLabel: '選ぶ' });
-            expect(f.message).toBe('保存先とこの端末の両方が変わっているため、保存先へ保存していません。「選ぶ」から、どちらの内容を使うか選んでください。');
+            expect(f.message).toBe('保存先とこの端末の両方が変わり、保存を止めました。「選ぶ」から選んでください。');
         }
     });
 
     it('書き込み時の3択 (sync-conflict): 再試行せず、「選ぶ」で3択を開き直す', () => {
         const f = SyncFailure.classify(SyncFailure.holdError('sync-conflict'), 'hub');
         expect(f).toMatchObject({ kind: 'sync-conflict', retryable: false, reconnect: false, hold: true, actionLabel: '選ぶ' });
-        expect(f.message).toContain('保存先へ保存していません');
+        expect(f.message).toContain('保存を止めました');
     });
 
     it('ふつうの失敗には hold が付かない (状態バーのボタンは設定を開く)', () => {
@@ -95,9 +96,9 @@ describe('SyncFailure.holdError と、止めている間の種類', () => {
 describe('SyncFailure.loadFailure (起動の読込が通信で失敗した時・イシュー#666)', () => {
     it('ハブと GitHub で文を分け、どちらも「何が起きたか＋この端末の内容＋次にどうすればよいか」', () => {
         expect(SyncFailure.loadFailure('hub')).toEqual({ kind: 'load-network', retryable: true, actionLabel: '再試行',
-            message: 'Asayake ハブから読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' });
+            message: 'Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' });
         expect(SyncFailure.loadFailure('github')).toEqual({ kind: 'load-network', retryable: true, actionLabel: '再試行',
-            message: 'GitHub から読み込めませんでした。この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' });
+            message: 'GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' });
     });
 
     it('文に出す手 (「再試行」) とボタンの名前が同じ・呼ぶたびに別の物を返す (呼んだ側が書き換えても次に響かない)', () => {

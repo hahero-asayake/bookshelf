@@ -590,7 +590,7 @@ describe('batch: 412 (衝突) の回復 — 単発 _recoverFromConflictAndRetry 
         const f = globalThis.SyncFailure.classify(err, 'hub');
         expect(f.kind).toBe('quota');
         expect(f.retryable).toBe(false);
-        expect(f.message).toContain('Asayake ハブの保存容量がいっぱいのため、保存できませんでした。');
+        expect(f.message).toContain('Asayake ハブの保存容量がいっぱいです。');
     });
 
     it('412 の回復の後の再送が 413 でも HubQuotaError (イシュー#813)', async () => {

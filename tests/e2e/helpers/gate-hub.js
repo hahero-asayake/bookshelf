@@ -162,11 +162,11 @@ export async function seedHubLoginForTest(page, state, opts = {}) {
 
 /** ハブからの読み込み (起動の後半・js/bookshelf.js:462-479) が終わるまで待つ。bootAppForTest の後に呼ぶ。
  * 端末に蔵書が無い時は、ハブから読み終わるまで読み込み中の表示 (#loading) が画面を覆う。蔵書がある時は
- * 「最新のデータを確認しています…」の間に裏で読み直す。どちらも終わる前に押すと、押した画面が描き直しで閉じる。
+ * 「最新のデータを確認中」の間に裏で読み直す。どちらも終わる前に押すと、押した画面が描き直しで閉じる。
  * @param {import('@playwright/test').Page} page */
 export async function waitForHubStartupForTest(page) {
     // アプリの内部 (bookshelf._*) は読まない (lint:internal-refs の上限)。画面の2つの表示で判定する:
-    // 読み込み中の覆い (#loading) と、上部の「最新のデータを確認しています…」の行 (js/bookshelf.js _updateStatusBar)
+    // 読み込み中の覆い (#loading) と、上部の「最新のデータを確認中」の行 (js/bookshelf.js _updateStatusBar)
     await page.waitForFunction(() => {
         const loading = document.getElementById('loading');
         const checking = document.querySelector('.status-row.status-checking');
