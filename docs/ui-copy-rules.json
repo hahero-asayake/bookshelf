@@ -1,0 +1,16 @@
+{
+  "$comment": "画面の文言の型の規則 (イシュー#948・docs/ui-standards.md §3「AIっぽい言い方を避ける」)。scripts/check-ui-style.mjs が _local/ui-strings.json (legal を除き、同じ字は1件) に当て、規則ごとの件数が tests/audit/baseline.json の copy.style.<id> を超えたら落とす。直したら上限を下げる。",
+  "rules": [
+    { "id": "status-sumi", "rule": 1, "label": "状態の「済み」(送り仮名なしの「済」にそろえる)", "pattern": "済み" },
+    { "id": "status-sentence", "rule": 1, "label": "状態を動詞の文で言う (〜されていません・〜していません)", "pattern": "(されて|して)いません。?$" },
+    { "id": "toast-two-sentences", "rule": 2, "label": "知らせの2文目 (言い足し)", "via": ["toast"], "pattern": "。.+" },
+    { "id": "long", "rule": 3, "label": "40字を超える字", "minLength": 41 },
+    { "id": "dekimasu", "rule": 3, "label": "できる事の宣伝 (〜できます・することができ)", "pattern": "できます|することができ" },
+    { "id": "no-katachi", "rule": 3, "label": "回りくどい言い方 (〜の形・〜となります)", "pattern": "の形|となります" },
+    { "id": "kudasai-placeholder", "rule": 4, "label": "入力の案内の「ください」", "via": ["attr:placeholder", "placeholder"], "pattern": "ください" },
+    { "id": "kudasai", "rule": 4, "label": "「ください」(エラーの次の手の外)", "notKind": ["error"], "notVia": ["error"], "pattern": "ください" },
+    { "id": "dots", "rule": 5, "label": "三点の「...」(「…」にそろえる)", "pattern": "\\.\\.\\." },
+    { "id": "bang", "rule": 5, "label": "「！」", "pattern": "！" },
+    { "id": "emoji", "rule": 5, "label": "絵文字", "pattern": "\\p{Extended_Pictographic}", "flags": "u", "allow": ["©", "®", "™", "★", "☆", "↔", "↩", "↪", "▶", "◀", "⌘", "✓", "✔", "✕", "✖", "↑", "↓", "←", "→", "⇄", "‼", "⁉"] }
+  ]
+}

@@ -224,6 +224,7 @@ function walkJs(dir, files = []) {
 // --- 対象のソース (docs/audit/machine-checks.md §7 の表) ---
 if (existsSync(join(ROOT, 'index.html'))) extractHtmlFile('index.html', 'app');
 for (const rel of walkJs('js').sort()) extractJsFile(rel);
+for (const rel of walkJs('plugins-sample').sort()) extractJsFile(rel);   // 標準プラグイン (画面に出る字・イシュー#948)
 if (existsSync(join(ROOT, 'cf-worker'))) {
     for (const name of readdirSync(join(ROOT, 'cf-worker')).filter((f) => f.endsWith('.js')).sort()) {
         const rel = `cf-worker/${name}`;
