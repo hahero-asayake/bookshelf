@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026121650-943">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026121651">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -637,8 +637,6 @@
                     <!-- マーケット (公式カタログ) は C-251 (2026-07-27) で撤去。hub カタログ API・seed・_renderMarketSection は温存 (再追加時に戻す) -->
                     <!-- 導入済み一覧が主役。導入手段 (URL/手動) は上級者向けに畳む (2026-07-28・使うときの気持ち改修) -->
                     <p class="pp-hint plugin-dev-hint">プラグインは開発者向けの機能です。通常の利用に設定は不要です。</p>
-                    <!-- イシュー#943: 専用ページの頭の1行。押すと下の畳んだ「入れる道」を開いてそこへ送る (専用ページの時だけ出す) -->
-                    <button type="button" class="plugin-install-jump" id="plugin-install-jump"><span class="h-icon" data-icon="download" data-icon-size="14"></span><span>プラグインを入れる</span><span class="pp-advanced-note">開発者向け</span><span class="h-icon" data-icon="chevron-down" data-icon-size="14"></span></button>
                     <h4 class="settings-subsection-title plugin-installed-title">インストール済みプラグイン</h4>
                     <details class="plugin-cat-help">
                         <summary><span class="h-icon" data-icon="help-circle" data-icon-size="13"></span>各プラグインの「分類」マークの意味</summary>
@@ -651,10 +649,11 @@
                         <p style="color:#888;">設定を開くと一覧が表示されます…</p>
                     </div>
 
+                    <!-- イシュー#950: 専用ページでは、この畳みをページの頭へ移して入れる入口を1つにする (字は data-page-label のキーで JS の定数から差し替える・_mountPluginsPage) -->
                     <details class="pp-advanced" id="plugin-add-advanced">
-                        <summary><span class="h-icon" data-icon="download" data-icon-size="14"></span>新しいプラグインを追加<span class="pp-advanced-note">開発者向け</span><span class="h-icon pp-advanced-caret" data-icon="chevron-down" data-icon-size="14"></span></summary>
+                        <summary><span class="h-icon" data-icon="download" data-icon-size="14"></span><span data-page-label="entry">新しいプラグインを追加</span><span class="pp-advanced-note">開発者向け</span><span class="h-icon pp-advanced-caret" data-icon="chevron-down" data-icon-size="14"></span></summary>
                         <div class="pp-advanced-body">
-                            <h4 class="settings-subsection-title">リポジトリURLからインストール</h4>
+                            <h4 class="settings-subsection-title" data-page-label="url">リポジトリURLからインストール</h4>
                             <div class="plugin-install-card">
                                 <div class="plugin-install-input-group">
                                     <input type="url" id="plugin-repo-url" placeholder="https://github.com/owner/repo" />
@@ -663,7 +662,7 @@
                                 <small class="plugin-install-hint">プラグインのファイル（manifest.json と index.js）が置かれた GitHub の場所を貼り付けます。例: <code>https://github.com/owner/repo/tree/main/plugins/foo</code><br>プラグインは外部のコードとして実行されます。信頼できる配布元のものだけをインストールしてください。</small>
                             </div>
 
-                            <h4 class="settings-subsection-title">手動でインストール</h4>
+                            <h4 class="settings-subsection-title" data-page-label="manual">手動でインストール</h4>
                             <div class="plugin-install-card">
                                 <small class="plugin-install-hint">保存先（この端末のフォルダ・GitHub）の <code>plugins/&lt;プラグインid&gt;/</code> に <code>manifest.json</code> と <code>index.js</code> を置くと、次回読み込み時に自動で認識されます。</small>
                             </div>
@@ -1804,7 +1803,7 @@
     <script defer src="js/dashboard.js?v=2026121604-941"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026111886"></script>
-    <script defer src="js/bookshelf.js?v=2026121650"></script>
+    <script defer src="js/bookshelf.js?v=2026121651"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1817,7 +1816,7 @@
     <script defer src="js/screens/article-editor.js?v=2026121603"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026121650"></script>
+    <script defer src="js/screens/settings.js?v=2026121651"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026121603"></script>

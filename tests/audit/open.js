@@ -100,8 +100,8 @@ const BASE = {
         open: async (page) => {
             await page.locator('#settings-master .settings-cat[data-cat="plugins-section"]').click();
             await expect(page.locator('#plugins-page')).toHaveClass(/show/);
-            // 監査の見本は保存先が無く、プラグインのカードは0枚のことがある＝常に出る頭の1行で着いたことを見る
-            await expect(page.locator('#plugin-install-jump')).toBeVisible();
+            // 監査の見本は保存先が無く、プラグインのカードは0枚のことがある＝常に出る頭の畳み「プラグインを入れる」で着いたことを見る
+            await expect(page.locator('#plugin-add-advanced > summary')).toBeVisible();
         },
     },
     'publish-list': {

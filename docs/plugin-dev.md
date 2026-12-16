@@ -103,7 +103,7 @@ export function activate(api, manifest) {
 
 ### GitHub に置いて URL を案内する（人に配る）
 
-`manifest.json` と `index.js` を GitHub の公開リポジトリに置き、その場所の URL を利用者に案内します。利用者はアプリの **設定 → プラグイン（専用のページ）→ 頭の「プラグインを入れる」→「リポジトリURLからインストール」** に URL を貼ります。
+`manifest.json` と `index.js` を GitHub の公開リポジトリに置き、その場所の URL を利用者に案内します。利用者はアプリの **設定 → プラグイン（専用のページ）→ 頭の「プラグインを入れる」→「GitHub の URL から」** に URL を貼ります。
 
 受け付ける URL の形:
 

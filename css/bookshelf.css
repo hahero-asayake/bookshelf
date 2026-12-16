@@ -9234,18 +9234,13 @@ body.select-mode .drag-handle { display: none; }
     #plugins-page.settings-fullpage { left: 0; width: 100%; }
     #plugins-page .plugins-page-body { padding: 1rem 1rem 3rem; }
 }
-/* イシュー#943 案A の中身: 頭の1行 → 公式の物 → 自分で入れた物 → 入れる道 (畳む) → 開発ガイド。
-   設定の節 (切り替えオフ) では頭の1行と群を出さず、今の並びのまま */
-.plugin-install-jump { display: none; }
+/* イシュー#943 案A の中身: 頭の畳み「プラグインを入れる」(入れる道と開発ガイド) → 公式の物 → 自分で入れた物。
+   イシュー#950: 入れる入口は頭の畳み1つ (#plugin-add-advanced をページの先頭へ移す・_mountPluginsPage)。
+   設定の節 (切り替えオフ) では群を出さず、今の並びのまま */
 #plugins-page-body .plugin-dev-hint,
 #plugins-page-body .plugin-installed-title { display: none; }
-#plugins-page-body .plugin-install-jump {
-    display: flex; align-items: center; gap: 0.5rem; width: 100%; box-sizing: border-box;
-    padding: 0.7rem 1.05rem; margin: 0 0 1rem; font: inherit; font-size: 0.9rem; font-weight: 700;
-    color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    cursor: pointer; text-align: left;
-}
-#plugins-page-body .plugin-install-jump:hover { color: var(--accent-strong); }
+#plugins-page-body #plugin-add-advanced { background: var(--panel); border-radius: 10px; margin: 0 0 1rem; }
+#plugins-page-body #plugin-add-advanced > summary { padding: 0.7rem 1.05rem; }
 #plugins-page-body .plugin-grid { display: block; }
 .plugin-group + .plugin-group { margin-top: 1.25rem; }
 .plugin-group-head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }

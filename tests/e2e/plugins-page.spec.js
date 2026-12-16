@@ -150,11 +150,15 @@ test('390: 公式の物が全部並び、「更新する」と「URL から入�
     expect(upd).not.toBeNull();
     expect(upd).toBeLessThanOrEqual(402 + 260);
     expect(await sendTo(page, '[data-jump-update]')).toBe(0);
-    // 「URL から入れる」: 頭の1行は送らずに見え、押すと畳みが開いて URL の欄まで送る
-    expect(await sendTo(page, '#plugin-install-jump')).toBe(0);
-    await page.locator('#plugin-install-jump').click();
+    // 「URL から入れる」: 頭の畳みは送らずに見え、押すとその場で開く (送らない) で URL の欄が画面の中
+    const summary = page.locator('#plugin-add-advanced > summary');
+    expect(await sendTo(page, '#plugin-add-advanced > summary')).toBe(0);
+    const top0 = await page.evaluate(() => document.getElementById('plugins-page-body').scrollTop);
+    await summary.click();
     await expect(page.locator('#plugin-add-advanced')).toHaveAttribute('open', '');
     await expect(page.locator('#plugin-repo-url')).toBeInViewport();
+    const top1 = await page.evaluate(() => document.getElementById('plugins-page-body').scrollTop);
+    expect(Math.abs(top1 - top0)).toBeLessThanOrEqual(1);
     // 横のはみ出し 0
     expect(await page.evaluate(() => { const b = document.getElementById('plugins-page-body'); return b.scrollWidth - b.clientWidth; })).toBe(0);
     expect(errors).toEqual([]);
@@ -200,6 +204,63 @@ test('切り替え bookshelf.flag.pluginsPage=0 の時は、行を押すと今�
     await expect(page.locator('#plugins-section')).toHaveJSProperty('open', true);
     await expect(page.locator('#plugins-section #plugin-list-section')).toBeVisible();
     await expect(page.locator('#plugins-page')).not.toHaveClass(/show/);
+    // イシュー#950: 設定の節は今のまま (入れる道の畳みは一覧の後ろ・今の字・開発ガイドの行は節の末尾)
+    const order = await page.evaluate(() => {
+        const adv = document.getElementById('plugin-add-advanced');
+        const list = document.getElementById('plugin-list-section');
+        return !!(list.compareDocumentPosition(adv) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    expect(order).toBe(true);
+    await expect(page.locator('#plugins-section #plugin-add-advanced > summary')).toContainText('新しいプラグインを追加');
+    await expect(page.locator('#plugins-section > .settings-section-body > .plugin-dev-link')).toHaveCount(1);
+    await expect(page.locator('#plugin-add-advanced .plugin-dev-link')).toHaveCount(0);
+    expect(errors).toEqual([]);
+});
+
+// イシュー#950 (ハヘロ 2026-12-16 09:14「拡張の項目2ヶ所ない？」): 専用ページの入れる入口は頭の畳み1つ
+for (const width of [390, 1280]) {
+    test(`入れる入口はページの頭の畳み1つで、開発ガイドと入れる道はその中だけ (${width})`, async ({ page }) => {
+        const errors = await boot(page, { width });
+        await openPageFromRow(page);
+        const body = page.locator('#plugins-page-body');
+        const adv = page.locator('#plugin-add-advanced');
+        // ① 入口は1つ: 頭の畳みだけ・古い字「新しいプラグインを追加」は見えない・畳みは一覧より前
+        await expect(page.locator('#plugin-install-jump')).toHaveCount(0);
+        await expect(body.locator('details#plugin-add-advanced')).toHaveCount(1);
+        await expect(body.getByText('新しいプラグインを追加')).toHaveCount(0);
+        await expect(adv.locator('> summary')).toContainText('プラグインを入れる');
+        const before = await page.evaluate(() => {
+            const a = document.getElementById('plugin-add-advanced');
+            const list = document.getElementById('plugin-list-section');
+            return !!(a.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)
+                && document.getElementById('plugins-page-body').firstElementChild === a;
+        });
+        expect(before).toBe(true);
+        // ② 開発ガイドの行は畳みの中だけ: 閉じている時は見えず、開くと見える
+        await expect(page.locator('#plugins-page-body > .plugin-dev-link')).toHaveCount(0);
+        await expect(adv.locator('.plugin-dev-link')).toHaveCount(1);
+        await expect(adv.locator('.plugin-dev-link')).toBeHidden();
+        await adv.locator('> summary').click();
+        await expect(adv).toHaveAttribute('open', '');
+        await expect(adv.locator('.plugin-dev-link')).toBeVisible();
+        // ③ 中の見出しは入れる道の語
+        await expect(adv.locator('h4.settings-subsection-title')).toHaveText(['GitHub の URL から', '自分で置く']);
+        expect(errors).toEqual([]);
+    });
+}
+
+test('保存先なしで専用ページを開くと、分類マークの意味と絞り込みは出ない (390)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto('index.html#/plugins');
+    await waitForAppLoaded(page);
+    await expect(page.locator('#plugins-page')).toHaveClass(/show/, { timeout: 15_000 });
+    await expect(page.locator('#plugin-list-section')).toContainText('保存先', { timeout: 15_000 });
+    await expect(page.locator('#plugins-page-body .plugin-cat-help')).toBeHidden();
+    await expect(page.locator('#plugins-page-body .plugin-search-row')).toBeHidden();
+    // 入れる入口 (頭の畳み) は出る
+    await expect(page.locator('#plugin-add-advanced > summary')).toBeVisible();
     expect(errors).toEqual([]);
 });
 

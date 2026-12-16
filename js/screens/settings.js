@@ -1593,8 +1593,31 @@ class _SettingsMethods {
         const body = document.querySelector('#plugins-section > .settings-section-body');
         if (!body) return false;
         while (body.firstChild) host.appendChild(body.firstChild);
+        // イシュー#950: 入れる入口は頭の畳み1つ。畳みをページの先頭へ移し (見た目の順＝Tab の順)、
+        // 開発ガイドの行は畳みの中の末尾へ入れ、字をページの語へ差し替える
+        const adv = host.querySelector('#plugin-add-advanced');
+        if (adv) {
+            host.insertBefore(adv, host.firstChild);
+            const advBody = adv.querySelector(':scope > .pp-advanced-body');
+            const devLink = host.querySelector(':scope > .plugin-dev-link');
+            if (advBody && devLink) advBody.appendChild(devLink);
+            const L = VirtualBookshelf.PLUGIN_INSTALL_LABELS;
+            adv.querySelectorAll('[data-page-label]').forEach(el => {
+                const t = L[el.dataset.pageLabel];
+                if (t) el.textContent = t;
+            });
+        }
         host.dataset.mounted = '1';
         return true;
+    }
+
+    // イシュー#950: 専用ページで一覧を出さない時 (保存先なし・0個) は、分類マークの意味と絞り込みを隠す。
+    // 群の中 (.plugin-group-tools) に入っていたら一覧の前へ戻す (一覧の innerHTML で消さないため)
+    _hidePluginListTools(host) {
+        [document.querySelector('.plugin-cat-help'), document.querySelector('.plugin-search-row')].filter(Boolean).forEach(n => {
+            if (host.contains(n)) host.parentNode.insertBefore(n, host);
+            n.hidden = true;
+        });
     }
 
     // イシュー#943: 専用ページへ付け替え済みか (中身の描き方を分ける印)
@@ -1612,15 +1635,6 @@ class _SettingsMethods {
             return '';
         });
         return { text: out, apis };
-    }
-
-    // イシュー#943: 専用ページの頭の1行「プラグインを入れる」。畳んだ入れる道を開いてそこへ送る
-    _jumpToPluginInstall() {
-        const adv = document.getElementById('plugin-add-advanced');
-        if (!adv) return;
-        adv.open = true;
-        adv.scrollIntoView({ block: 'start' });
-        document.getElementById('plugin-repo-url')?.focus({ preventScroll: true });
     }
 
     // イシュー#943: プラグインの専用ページを開く入口 (設定の行・#/plugins の着地・進むで開き直す)。
@@ -2204,12 +2218,18 @@ class _SettingsMethods {
         const disabledSet = new Set(this.userData?.settings?.disabledPlugins || []);
         const loadedSet = new Set(this.pluginLoader?.loaded?.keys?.() || []);
 
+        // イシュー#950: 専用ページの時は、一覧を出さない2つの場合に分類マークの意味・絞り込みを隠し、0個の文は頭の入口の名前を指す
+        const inPageEarly = this._pluginsPageMounted();
         if (!this._isSyncReady()) {
+            if (inPageEarly) this._hidePluginListTools(host);
             host.innerHTML = '<p style="color:var(--muted);">先に「同期」で保存先（Asayake ハブ・この端末のフォルダ・GitHub のどれか）を設定してください。</p>';
             return;
         }
         if (installedPlugins.length === 0) {
-            host.innerHTML = '<p style="color:var(--muted);">インストール済みのプラグインはありません。上の「GitHub からインストール」で追加できます。</p>';
+            if (inPageEarly) this._hidePluginListTools(host);
+            host.innerHTML = inPageEarly
+                ? `<p style="color:var(--muted);">${VirtualBookshelf.PLUGIN_INSTALL_LABELS.empty}</p>`
+                : '<p style="color:var(--muted);">インストール済みのプラグインはありません。上の「GitHub からインストール」で追加できます。</p>';
             return;
         }
 
