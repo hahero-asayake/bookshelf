@@ -69,12 +69,12 @@ class _ReportMethods {
     async openReportModal(articleUrl) {
         const hub = (SyncConfigManager.load().hub) || {};
         if (!(hub.key && hub.apiBase)) {
-            await this._confirmOpenSettings('通報には Asayake アカウントへのログインが必要です。設定の「アカウント」でログインしてから、もう一度通報のリンクを開いてください。', 'account-section');
+            await this._confirmOpenSettings('通報にはログインが必要です。ログイン後にリンクを開き直してください。', 'account-section');
             this._pendingReportClear();   // 案内が解決するまでは残す (案内表示中のリロードで再表示するため)
             return;
         }
         const url = String(articleUrl || '').trim();
-        if (!/^https:\/\/[^\s]+$/i.test(url) || url.length > 500) { this._pendingReportClear(); toast('通報の対象を読み取れませんでした。記事のページから、もう一度リンクを開いてください。', { type: 'error' }); return; }
+        if (!/^https:\/\/[^\s]+$/i.test(url) || url.length > 500) { this._pendingReportClear(); toast('通報の対象を読み取れませんでした。記事のページからリンクを開き直してください。', { type: 'error' }); return; }
         const modal = document.getElementById('report-modal');
         if (!modal) { this._pendingReportClear(); return; }
         this._reportTarget = url;
@@ -123,7 +123,7 @@ class _ReportMethods {
             if (!res.ok) { this._setReportError('通報を送れませんでした。時間をおいて、もう一度お試しください。'); return; }
             const data = await res.json().catch(() => ({}));
             this.closeReportModal();
-            toast(data.duplicate ? 'この記事はすでに通報済みです。' : '通報を受け付けました。返信はしませんが、内容を確認します。', { type: 'success' });
+            toast(data.duplicate ? 'この記事は通報済' : '通報を受け付けました。', { type: 'success' });
         } catch (e) {
             console.error('通報の送信に失敗:', e);
             this._setReportError('通報を送れませんでした。通信状況を確認して、もう一度お試しください。');

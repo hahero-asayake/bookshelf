@@ -1589,7 +1589,7 @@
                 <div class="form-group">
                     <label for="report-category">通報の種類</label>
                     <select id="report-category">
-                        <option value="">選んでください</option>
+                        <option value="">種類を選ぶ</option>
                         <option value="spam">スパム・宣伝</option>
                         <option value="abuse">誹謗中傷・嫌がらせ</option>
                         <option value="illegal">違法・犯罪予告</option>
@@ -1599,9 +1599,9 @@
                 </div>
                 <div class="form-group">
                     <label for="report-reason">詳しい内容（任意）</label>
-                    <textarea id="report-reason" rows="3" maxlength="500" placeholder="どこが問題かを書いてください"></textarea>
+                    <textarea id="report-reason" rows="3" maxlength="500" placeholder="どこが問題か"></textarea>
                 </div>
-                <p class="muted-hint">通報への返信はしません。内容を確認し、必要な場合は記事を一覧から外します。</p>
+                <p class="muted-hint">内容を確認し、必要なら一覧から外す（返信はしない）</p>
                 <p id="report-error" class="report-error" role="alert" hidden></p>
                 <div class="form-actions report-actions">
                     <button id="report-cancel" class="btn btn-secondary" type="button">キャンセル</button>
@@ -1831,7 +1831,7 @@
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/report.js?v=2026120682"></script>
+    <script defer src="js/screens/report.js?v=2026121701"></script>
     <!-- イシュー#808: 公開プロフィールの欄 (report.js と同じ Plan A・openPublishSettingsModal を包む) -->
     <script defer src="js/screens/public-profile.js?v=2026120707"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->

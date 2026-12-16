@@ -99,7 +99,7 @@ test.describe('通報ダイアログ (?report=<記事URL>)', () => {
         expect(captured.reports).toHaveLength(1);
         expect(captured.reports[0].auth).toBe('Bearer hk_test');
         expect(captured.reports[0].body).toEqual({ articleUrl: ARTICLE, category: 'spam', reason: '広告ばかりです' });
-        await expect(page.locator('.toast').filter({ hasText: '返信はしません' })).toBeVisible();
+        await expect(page.locator('.toast').filter({ hasText: '通報を受け付けました。' })).toBeVisible();
         expect(errors).toEqual([]);
     });
 
