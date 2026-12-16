@@ -63,7 +63,7 @@ import { serveHeaders, contentType, noindexHeaders, cachedResponse, PAGE_CACHE_C
 import { isValidUsername, isReservedTopLevel } from './reserved-usernames.js';
 import { scheduledBackup } from './backup.js';
 import { isArticlePage, servedArticlePart } from './author-part.js';
-import { parseProfileTexts } from './profile-part.js';
+import { parseProfileTexts, PROFILE_LIMITS } from './profile-part.js';
 import { handleClientError, pruneClientErrors } from './client-errors.js';
 import { suspendedResponse } from './suspended-page.js';
 import { queryActiveSitesPage, clampLimit, decodeSitesCursor, encodeSitesCursor } from './community-sites-query.js';
@@ -119,6 +119,8 @@ export default {
             if (path === '/publish/visibility' && request.method === 'POST') return cors(await handlePublishVisibility(request, env), env, request);
             if (path === '/publish/settings' && request.method === 'POST') return cors(await handlePublishSettings(request, env), env, request);
             if (path === '/me/stats' && request.method === 'GET') return cors(await handleMeStats(request, env, url), env, request);
+            if (path === '/me/settings' && request.method === 'GET') return cors(await handleMeSettings(request, env), env, request);
+            if (path === '/profile/avatar' && request.method === 'PUT') return cors(await handleAvatarPut(request, env), env, request);
             if (path === '/data/batch' && request.method === 'POST') return cors(await handleBatch(request, env, ctx), env, request);
             if (path === '/account' && request.method === 'DELETE') return cors(await handleAccountDelete(request, env), env, request);
             if (path === '/admin/plan' && request.method === 'POST') return cors(await handleAdminSetPlan(request, env), env, request);
@@ -1672,6 +1674,96 @@ async function handleProfilePut(request, env) {
     return json({ ok: true, profile: { displayName: row.display_name || '', bio: row.bio || '', links, avatar: row.avatar_v || null, hidden: row.status === 'hidden' } });
 }
 
+// ===== 管理画面の設定の口 (イシュー#962・切り替え isPushSplit の裏) =====
+// GET /me/settings: 設定タブが読む値。名前・自己紹介・リンク・アイコンは D1 profiles (PUT /profile と同じ欄)。
+// 一覧に出さない印の人は PUT /profile が 409 'unlisted' (行を持たない作り)＝ここでは unlisted:true を返し、プロフィールの欄は空で返す
+// (自動公開・URL の名前・タグは読めるように 200 にする)。affiliateTag は表示だけ (変えるのはアプリの設定・#953)。
+async function handleMeSettings(request, env) {
+    const sess = await requireAuth(request, env);
+    if (!isPushSplit(env, sess.uid)) return json({ error: 'not found' }, 404);
+    requireD1(env);
+    const rec = (await env.KV.get(`uid:${sess.uid}`, 'json')) || {};
+    const username = rec.username || null;
+    const unlisted = await readUnlisted(env, sess.uid, rec);
+    const set = await env.DB.prepare(`SELECT auto_publish FROM publish_settings WHERE uid = ?1`).bind(sess.uid).first();
+    const missing = await gateReasons(env, sess.uid);
+    let profile = { name: '', bio: '', links: [], avatarUrl: null, hidden: false };
+    if (!unlisted) {
+        const row = await env.DB.prepare(`SELECT display_name, avatar_v, status, bio, links FROM profiles WHERE uid = ?1`).bind(sess.uid).first();
+        if (row) {
+            let links = [];
+            try { const a = JSON.parse(row.links || '[]'); if (Array.isArray(a)) links = a.map(l => ({ kind: String(l.kind), url: String(l.url) })); } catch (_) { /* 空で返す */ }
+            const hidden = row.status === 'hidden';
+            const v = !hidden && AVATAR_VERSION.test(String(row.avatar_v || '')) ? row.avatar_v : '';
+            profile = {
+                name: row.display_name || '', bio: row.bio || '', links, hidden,
+                avatarUrl: v && username ? `https://bookshelf.asayake.org/${username}/avatar-${v}.png` : null,
+            };
+        }
+    }
+    return json({
+        autoPublish: !set || Number(set.auto_publish) !== 0,
+        affiliateTag: rec.affiliateTag || '',
+        username, unlisted,
+        ...profile,
+        limits: { name: PROFILE_NAME_MAX, bio: PROFILE_LIMITS.bio, bioLines: PROFILE_LIMITS.bioLines, links: PROFILE_LIMITS.links },
+        gate: { name: !missing.includes('name'), username: !missing.includes('username'), missing },
+    });
+}
+
+// PUT /profile/avatar (本文＝256×256 の PNG のバイト列・画面の側で縮める)。本人だけ・切り替えの裏だけ。
+// 置き場は公開と同じ sites/<siteId>/avatar-<16進8桁>.png (#814)。版は中身の SHA-256 の先頭8桁。
+// D1 profiles.avatar_v を新しい版にして updated_at を進める (#959 の部品と ETag が読む)。
+// 古い版は「今回の版」と「1つ前の版 (D1 が指していた版・profile.json が指す版)」を残して消す (#896 と同じ＝配信の控えや
+// アプリが焼いたページの間は1つ前を指すページが残るため)。使用量は置いた分と消した分を足し引きする。
+// 一覧に出さない印の人は 409 'unlisted'・運営が隠した人は 409 'hidden' (隠されている間は置かない・公開の道と同じ)。
+async function handleAvatarPut(request, env) {
+    await enforceWriteLimit(request, env);
+    const sess = await requireAuth(request, env);
+    if (!isPushSplit(env, sess.uid)) return json({ error: 'not found' }, 404);
+    requireD1(env);
+    const rec = await env.KV.get(`uid:${sess.uid}`, 'json');
+    if (await readUnlisted(env, sess.uid, rec)) throw httpError(409, 'unlisted');
+    const cur = await env.DB.prepare(`SELECT avatar_v, status FROM profiles WHERE uid = ?1`).bind(sess.uid).first();
+    if (cur && cur.status === 'hidden') throw httpError(409, 'hidden');
+    const len = Number(request.headers.get('Content-Length') || 0);
+    if (len > AVATAR_MAX_BYTES) throw httpError(413, 'binary too large: avatar');
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    checkAvatarPng(bytes, 'avatar');
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const v = [...hash.slice(0, 4)].map(b => b.toString(16).padStart(2, '0')).join('');
+    const base = `sites/${sess.siteId}/`;
+    const key = `${base}avatar-${v}.png`;
+    const existing = new Map();
+    let cursor;
+    do {
+        const res = await env.BUCKET.list({ prefix: `${base}avatar-`, cursor });
+        for (const o of res.objects || []) if (AVATAR_FILE.test(o.key.slice(base.length))) existing.set(o.key, o.size || 0);
+        cursor = res.truncated ? res.cursor : undefined;
+    } while (cursor);
+    const keepV = new Set([v]);
+    if (cur && AVATAR_VERSION.test(String(cur.avatar_v || ''))) keepV.add(cur.avatar_v);
+    const part = await env.BUCKET.get(base + PROFILE_PART_FILE);
+    if (part && typeof part.text === 'function') {
+        try { const pv = JSON.parse(await part.text()).avatarV; if (typeof pv === 'string' && AVATAR_VERSION.test(pv)) keepV.add(pv); } catch (_) { /* 読めない時は足さない */ }
+    }
+    const deletes = [...existing.keys()].filter(k => !keepV.has(AVATAR_FILE.exec(k.slice(base.length))[1]));
+    const added = existing.has(key) ? 0 : bytes.length;
+    const delta = added - deletes.reduce((sum, k) => sum + existing.get(k), 0);
+    if (rec && delta > 0 && (await getUsed(env, sess.uid)) + delta > (await getPlan(env, sess.uid)).quotaBytes) throw httpError(413, 'quota exceeded');
+    if (added) await env.BUCKET.put(key, bytes, { httpMetadata: { contentType: 'image/png' } });
+    const now = Date.now();
+    // 先に新しい版を置いてから D1 を指し替え、最後に古い版を消す (不変条件2＝avatar_v は在る file だけを指す)
+    await env.DB.prepare(
+        `INSERT INTO profiles (uid, display_name, avatar_v, status, report_count, created_at, updated_at) VALUES (?1, '', ?2, 'active', 0, ?3, ?3)
+         ON CONFLICT(uid) DO UPDATE SET avatar_v = excluded.avatar_v, updated_at = excluded.updated_at`
+    ).bind(sess.uid, v, now).run();
+    for (const k of deletes) await env.BUCKET.delete(k);
+    if (delta) await addUsage(env, sess.uid, delta);
+    const username = rec && rec.username ? rec.username : null;
+    return json({ ok: true, avatar: v, avatarUrl: username ? `https://bookshelf.asayake.org/${username}/avatar-${v}.png` : null, removed: deletes.length });
+}
+
 // ===== 索引 (ADR-099): ハブ公開の記事だけを D1 sites に記事単位で載せる =====
 // 正本は「今回 R2 に置いた記事」= files の <publicId>/index.html。アプリが同送する index はタイトル・タグ等のメタだけで、
 // files に無い publicId の要素は無視する (他人の URL・未公開記事は索引に入らない)。自前公開 (GitHub) は /publish を通らない＝索引されない。
@@ -2973,18 +3065,22 @@ function decodePublishPng(path, b64) {
     if (bin.length > max) throw httpError(413, `binary too large: ${path}`);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    if (bytes.length <= PNG_SIG.length || !PNG_SIG.every((b, i) => bytes[i] === b)) throw httpError(400, `not a png: ${path}`);
-    if (isAvatar) {
-        // 署名の直後が IHDR (長さ13) で、幅と高さが 256×256
-        const u32 = (o) => ((bytes[o] << 24) >>> 0) + (bytes[o + 1] << 16) + (bytes[o + 2] << 8) + bytes[o + 3];
-        const isIhdr = bytes.length >= 33 && u32(8) === 13
-            && bytes[12] === 0x49 && bytes[13] === 0x48 && bytes[14] === 0x44 && bytes[15] === 0x52;
-        if (!isIhdr) throw httpError(400, `avatar png has no IHDR: ${path}`);
-        if (u32(16) !== AVATAR_SIZE_PX || u32(20) !== AVATAR_SIZE_PX) throw httpError(400, `avatar must be ${AVATAR_SIZE_PX}x${AVATAR_SIZE_PX}: ${path}`);
-        const tail = bytes.length - PNG_IEND.length;
-        if (tail < 33 || !PNG_IEND.every((b, i) => bytes[tail + i] === b)) throw httpError(400, `avatar png must end with IEND: ${path}`);
-    }
+    if (isAvatar) checkAvatarPng(bytes, path);
+    else if (bytes.length <= PNG_SIG.length || !PNG_SIG.every((b, i) => bytes[i] === b)) throw httpError(400, `not a png: ${path}`);
     return bytes;
+}
+// アイコンの PNG の検査の1か所 (#814。公開 POST /publish の avatar-<8桁>.png と PUT /profile/avatar (イシュー#962) が呼ぶ)。
+// 300KB 以下 (413)・PNG の署名・署名の直後が IHDR (長さ13) で 256×256・末尾が IEND。
+function checkAvatarPng(bytes, path) {
+    if (bytes.length > AVATAR_MAX_BYTES) throw httpError(413, `binary too large: ${path}`);
+    if (bytes.length <= PNG_SIG.length || !PNG_SIG.every((b, i) => bytes[i] === b)) throw httpError(400, `not a png: ${path}`);
+    const u32 = (o) => ((bytes[o] << 24) >>> 0) + (bytes[o + 1] << 16) + (bytes[o + 2] << 8) + bytes[o + 3];
+    const isIhdr = bytes.length >= 33 && u32(8) === 13
+        && bytes[12] === 0x49 && bytes[13] === 0x48 && bytes[14] === 0x44 && bytes[15] === 0x52;
+    if (!isIhdr) throw httpError(400, `avatar png has no IHDR: ${path}`);
+    if (u32(16) !== AVATAR_SIZE_PX || u32(20) !== AVATAR_SIZE_PX) throw httpError(400, `avatar must be ${AVATAR_SIZE_PX}x${AVATAR_SIZE_PX}: ${path}`);
+    const tail = bytes.length - PNG_IEND.length;
+    if (tail < 33 || !PNG_IEND.every((b, i) => bytes[tail + i] === b)) throw httpError(400, `avatar png must end with IEND: ${path}`);
 }
 function safeRel(path) {
     const p = String(path || '').replace(/^\/+/, '');
