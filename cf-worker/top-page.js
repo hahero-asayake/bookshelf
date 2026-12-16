@@ -90,6 +90,7 @@ export const TOP_CSP = "script-src 'self'; object-src 'none'; base-uri 'none'; f
 // /top.js の版 (配る口は max-age=3600 で版が無い＝読み方を変えたら必ず上げる)
 export const TOP_SCRIPT_VERSION = 2;
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
+const LOGIN_ICON = '<svg class="hub-login-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
 // ログインの入口 (イシュー#954) は GOOGLE_CLIENT_ID と HUB_API_ORIGIN の両方が在る時だけ出す (通報の頁と同じ安全側)。
 // HUB_API_ORIGIN は CSP に入るので https のオリジンの形の時だけ使う。
 function topLoginConf(env) {
@@ -329,7 +330,8 @@ ${sort === 'likes' ? '<input type="hidden" name="sort" value="likes">\n' : ''}</
         : q ? `「${escapeHtml(q)}」を含むタグの付いた記事はありません。` : 'まだ公開された記事がありません。';
     // ログインの入口 (イシュー#954)。script が動かない時は /bookmarks のログインへ行く
     const lc = topLoginConf(env);
-    const loginLead = lc ? `<a class="hub-login" id="hub-login" href="/bookmarks" data-hub="${escapeHtml(lc.hub)}" data-gid="${escapeHtml(lc.gid)}">ログイン</a>` : '';
+    // 390 未満は字を隠して人の印 (lucide user)、359 以下は出さない (CSS・②判断 2026-12-17＝今の部品の見た目を変えない)
+    const loginLead = lc ? `<a class="hub-login" id="hub-login" href="/bookmarks" aria-label="ログイン" data-hub="${escapeHtml(lc.hub)}" data-gid="${escapeHtml(lc.gid)}"><span class="hub-login-tx">ログイン</span>${LOGIN_ICON}</a>` : '';
     // バナーは絞り込み無しの1ページ目だけ。/top.js はいつも読む (ログインの部分が在るため・#954)
     const bannerBlock = (tag || q || cursor) ? '' : bannerHtml(activeBanners());
     const jsonLd = {
@@ -403,6 +405,16 @@ ${(q || sort === 'likes') ? '<meta name="robots" content="noindex">' : ''}
   .hub-menu { position: absolute; right: 16px; top: 56px; z-index: 5; background: var(--hub-bg); border: 1px solid #c8c6bf; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 200px; padding: 4px 0; list-style: none; margin: 0; }
   .hub-menu a, .hub-menu button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 16px; font: inherit; font-size: 14px; color: var(--hub-fg); text-decoration: none; background: none; border: 0; text-align: left; cursor: pointer; }
   .hub-menu-login { padding: 12px 16px; }
+  .hub-login-ic { display: none; }
+  /* 頭に「ログイン」の字が入らない幅 (#954 step2 実測): 390 未満は人の印、359 以下は入口もアイコンも出さない (ログインは /bookmarks から) */
+  @media (max-width: 389.98px) {
+    .hub-login { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; border: 1px solid #c8c6bf; border-radius: 50%; }
+    .hub-login-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .hub-login-ic { display: block; }
+  }
+  @media (max-width: 359.98px) {
+    .add-grp > .hub-login, .add-grp > .av-btn { display: none; }
+  }
   .hub-login-err { margin: 8px 0 0; font-size: 14px; color: var(--hub-fg); }
   .sort-row { display: flex; gap: 8px; margin: 12px 0 0; }
   .sort-row a { min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid #c8c6bf; border-radius: 18px; font-size: 14px; font-weight: 600; color: var(--hub-fg); text-decoration: none; background: var(--hub-bg); }

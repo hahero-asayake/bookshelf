@@ -181,11 +181,10 @@ test('鍵が古い (401) 時は鍵を捨てて「ログイン」を出す', asyn
     await expect.poll(() => page.evaluate((k) => sessionStorage.getItem(k), KEY)).toBe(null);
 });
 
-// 320・360 は今の頭 (サービス名 166px・間 16px・記事を書く 95px) の空きが 10px・50px しかなく、「ログイン」(字だけで約48px)
-// は左右の余白を0にしても入らない (#954 step2 で実測)。入れ方は②の判断待ち＝それまで fixme
+// 頭に「ログイン」の字が入らない幅 (#954 step2 実測: 空きは 390=75px・360=50px・320=10px)。②判断で
+// 390 未満は人の印 (36px)、359 以下は入口もアイコンも出さない。どの幅でもサービス名と「記事を書く」の矩形は入口が無い時と同じ
 for (const width of [320, 360, 390, 1280]) {
     test(`頭が1行で、「記事を書く」の矩形はログインの入口が無い時と同じ (幅${width})`, async ({ page }) => {
-        test.fixme(width < 390, '狭い幅の入れ方は②の判断待ち (#954 step2)');
         await page.setViewportSize({ width, height: 800 });
         await wire(page, setup({ login: false }), []);
         await page.goto(`${HOST}/top`);
@@ -194,11 +193,43 @@ for (const width of [320, 360, 390, 1280]) {
         await wire(page, setup(), []);
         await page.goto(`${HOST}/top`);
         const after = await headBoxes(page);
-        expect(after.login).not.toBeNull();
         expect(after.action).toEqual(before.action);
         expect(after.brand).toEqual(before.brand);
+        expect(after.sw).toBeLessThanOrEqual(after.vw);
+        const login = page.locator('#hub-login');
+        if (width < 360) {
+            await expect(login).toBeHidden();
+            return;
+        }
+        await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
         expect(Math.abs((after.login.y + after.login.h / 2) - (after.action.y + after.action.h / 2))).toBeLessThan(2);
         expect(after.login.x).toBeGreaterThanOrEqual(after.brand.x + after.brand.w);
-        expect(after.sw).toBeLessThanOrEqual(after.vw);
+        expect(after.login.x + after.login.w).toBeLessThanOrEqual(after.action.x);
+        if (width < 390) {
+            expect([after.login.w, after.login.h]).toEqual([36, 36]);
+            await expect(page.locator('.hub-login-ic')).toBeVisible();
+        } else {
+            await expect(page.locator('.hub-login-ic')).toBeHidden();
+        }
     });
 }
+
+test('幅360: 人の印の「ログイン」→ Google のボタン→アイコン。幅320: 鍵が在ってもアイコンを出さない', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const s = setup();
+    const outside = [];
+    await wire(page, s, outside);
+    await page.goto(`${HOST}/top`);
+    await page.getByRole('button', { name: 'ログイン', exact: true }).click();
+    await page.locator('#hub-menu #fake-gsi').click();
+    const av = page.getByRole('button', { name: '自分のメニュー' });
+    await expect(av).toHaveText('B');
+    const b = await headBoxes(page);
+    expect(Math.abs((b.login.y + b.login.h / 2) - (b.action.y + b.action.h / 2))).toBeLessThan(2);
+    expect(b.sw).toBeLessThanOrEqual(b.vw);
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.reload();
+    await expect(page.locator('.av-btn')).toHaveCount(1);
+    await expect(page.locator('.av-btn')).toBeHidden();
+    expect(outside).toEqual([]);
+});

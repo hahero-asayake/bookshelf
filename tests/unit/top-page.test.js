@@ -433,7 +433,8 @@ describe('/top のログインの入口 (#954)', () => {
         withLogin();
         const { html } = await top();
         expect(head(html)).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a>'
-            + `<span class="add-grp"><a class="hub-login" id="hub-login" href="/bookmarks" data-hub="${HUB}" data-gid="cid.apps">ログイン</a>`
+            + `<span class="add-grp"><a class="hub-login" id="hub-login" href="/bookmarks" aria-label="ログイン" data-hub="${HUB}" data-gid="cid.apps"><span class="hub-login-tx">ログイン</span>`
+            + '<svg class="hub-login-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></a>'
             + '<a class="hub-action" href="https://asayake.org/bookshelf/">記事を書く</a></span></div></header>');
     });
 
