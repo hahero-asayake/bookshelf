@@ -178,7 +178,7 @@ test.describe('A1: 新規作成→本棚ブロック→本を3冊→公開(77件
 
 test.describe('A7: 公開記事の一覧で開く・削除・非公開にする(77件表・今の振る舞い)', () => {
     for (const name of TOUCH_3) {
-        test(`A7@${name}: 一覧操作(開く/非公開にする/削除)が反映される`, async ({ page }, testInfo) => {
+        test(`[今の道] A7@${name}: 一覧操作(開く/非公開にする/削除)が反映される`, async ({ page }, testInfo) => {
             test.skip(testInfo.project.name !== name, `この端末専用のA7テスト`);
             const { hubCaptured } = await bootApp(page);
             await openPublishPagesModal(page);

@@ -81,6 +81,24 @@
       "table": { "preferred": "スキ（記事に付ける印）", "avoid": "いいね" },
       "preferred": ["スキ"],
       "avoid": [{ "pattern": "いいね" }]
+    },
+    {
+      "id": "push",
+      "table": { "preferred": "push（記事を送り先へ送る）/ 未push / push済 / push後に変更あり", "avoid": "プッシュ" },
+      "preferred": ["push", "未push", "push済", "push後に変更あり"],
+      "avoid": [{ "pattern": "プッシュ" }]
+    },
+    {
+      "id": "push-dest",
+      "table": { "preferred": "送り先（push の送り先：ハブ / GitHub）", "avoid": "送信先・push先" },
+      "preferred": ["送り先"],
+      "avoid": [{ "pattern": "送信先" }, { "pattern": "push先" }]
+    },
+    {
+      "id": "hub-admin",
+      "table": { "preferred": "管理画面（ハブの /me）", "avoid": "管理ページ" },
+      "preferred": ["管理画面"],
+      "avoid": [{ "pattern": "管理ページ", "allowExact": ["管理ページの URL が取得できませんでした"] }]
     }
   ],
   "jargon": [

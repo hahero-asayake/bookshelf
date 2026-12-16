@@ -305,7 +305,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         expect(await picked(page)).not.toContain('a01');
     });
 
-    test('D すべて選択の後でも、削除は未公開だけ・公開の取消は公開中だけを数える', async ({ page }) => {
+    test('[今の道] D すべて選択の後でも、削除は未公開だけ・公開の取消は公開中だけを数える', async ({ page }) => {
         await boot(page, { articles: sampleArticles(12) });
         await sel(page).click();
         await allBtn(page).click();

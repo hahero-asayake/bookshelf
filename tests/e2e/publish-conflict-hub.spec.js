@@ -233,7 +233,7 @@ test.describe('ハブ経由の保存衝突・連打防止 (イシュー#374案D 
         expect(errors).toEqual([]);
     });
 
-    test('(c) 公開取消・削除をそれぞれ連打しても1回だけ実行される (記事単位in-flightガード)', async ({ page }) => {
+    test('[今の道] (c) 公開取消・削除をそれぞれ連打しても1回だけ実行される (記事単位in-flightガード)', async ({ page }) => {
         const { errors, getPublishCount } = await bootApp(page);
         const id = await createArticleWithBook(page, '取消削除検証記事');
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');

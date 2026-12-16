@@ -211,7 +211,7 @@ const articleOf = (page, id) => page.evaluate((id) => window.bookshelf.publishAr
 
 test.beforeEach(() => { Object.assign(M, { slow: false, log: [], holdPath: null, held: false, release: null, failPublish: false }); });
 
-test('① 編集の⋯: 取り消しの途中は［削除］が押せない見た目と理由・状態の行に進行→終わると戻り、削除できる', async ({ page }) => {
+test('[今の道] ① 編集の⋯: 取り消しの途中は［削除］が押せない見た目と理由・状態の行に進行→終わると戻り、削除できる', async ({ page }) => {
     test.setTimeout(120000);
     const { errors } = await bootApp(page);
     const id = await createArticleWithBook(page, '途中の削除906');
@@ -242,7 +242,7 @@ test('① 編集の⋯: 取り消しの途中は［削除］が押せない見�
     expect(errors).toEqual([]);
 });
 
-test('② 一覧の⋯・書込4秒: 取り消しの /publish の直後に⋯を開くと［削除］が押せない見た目と理由で見える→終わると削除できる', async ({ page }) => {
+test('[今の道] ② 一覧の⋯・書込4秒: 取り消しの /publish の直後に⋯を開くと［削除］が押せない見た目と理由で見える→終わると削除できる', async ({ page }) => {
     test.setTimeout(120000);
     const { errors, getPublishCount } = await bootApp(page);
     const id = await createArticleWithBook(page, '一覧の途中の削除906');
@@ -269,7 +269,7 @@ test('② 一覧の⋯・書込4秒: 取り消しの /publish の直後に⋯を
     expect(errors.filter((e) => !/公開/.test(e))).toEqual([]);
 });
 
-test('③ 取り消しが失敗しても、押せない見た目が解けて状態の行が戻る', async ({ page }) => {
+test('[今の道] ③ 取り消しが失敗しても、押せない見た目が解けて状態の行が戻る', async ({ page }) => {
     test.setTimeout(120000);
     const { errors } = await bootApp(page);
     const id = await createArticleWithBook(page, '失敗の後906');

@@ -97,7 +97,7 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         expect(st).toEqual({ pub: true, stale: true });
     });
 
-    test('② 名前・自己紹介・アイコンを変えて反映: 記事のファイルを送らず、記事のページは前とバイト一致・配った A/B のページに新しい名前・自己紹介・アイコン・件数', async ({ page }) => {
+    test('[今の道] ② 名前・自己紹介・アイコンを変えて反映: 記事のファイルを送らず、記事のページは前とバイト一致・配った A/B のページに新しい名前・自己紹介・アイコン・件数', async ({ page }) => {
         const hub = await setup(page);
         const a = await createArticle(page, '記事A896r', '本文A');
         const b = await createArticle(page, '記事B896r', '本文B');
@@ -140,7 +140,7 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         expect(siteText(hub, `${pb}/index.html`)).toBe(bBefore);
     });
 
-    test('③ A を取り消す: A のファイルが消え B は一致', async ({ page }) => {
+    test('[今の道] ③ A を取り消す: A のファイルが消え B は一致', async ({ page }) => {
         const hub = await setup(page);
         const a = await createArticle(page, '記事A896u', '本文A');
         const b = await createArticle(page, '記事B896u', '本文B');

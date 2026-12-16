@@ -2,7 +2,7 @@
 // GitHub は gate-github.js の模擬 (公開先のリポジトリは保存先と同じ模擬のリポジトリ・publish-independent-896 ④ と同じ作り)。
 // 本物のアプリの道を通す (公開は一覧の行の ⋯・着地はアプリをその URL で開く)。
 import { test, expect } from './helpers/test-base.js';
-import { getArtEditingId } from './helpers/art-editor.js';
+import { getArtEditingId, openArtPublishPanelReopen, runArtRenderPublishPanel } from './helpers/art-editor.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, readGitHubFileForTest, putGitHubFilesForTest, waitForGitHubFileContainsForTest } from './helpers/gate-github.js';
 
 const OLD_TOP = '<!doctype html><html><head><title>山田の本棚</title></head><body>前の一覧</body></html>';
@@ -101,6 +101,26 @@ test.describe('自前 GitHub の push の道 (イシュー#966)', () => {
         await expect.poll(() => readGitHubFileForTest(gh, 'index.html')).toBeNull();
         expect(await notices()).toBe(1);
     });
+
+    test('①b 1本の push の公開パネルにも「そのまま公開されます」の1行 (step6)・今の道では出ない', async ({ page }) => {
+        await setupGitHub(page);
+        await boot(page);
+        const a = await createArticle(page, '記事D966g', '本文D');
+        await openList(page);
+        await page.locator(`#art-list [data-id="${a}"] [data-act="edit"]`).click();
+        await expect(page.locator('#art-edit-view')).toBeVisible();
+        // 公開パネルを開く (ヘッダーの［push］・下の帯の［push］と同じ入口 _artOpenPublishPanel。どちらのボタンが見えるかは幅と状態で変わる)
+        await openArtPublishPanelReopen(page);
+        await expect(page.locator('#art-publish-modal')).toHaveClass(/show/, { timeout: 5000 });
+        await expect(page.locator('#art-pub-go-label')).toHaveText('pushする');
+        await expect(page.locator('#art-pub-push-note')).toHaveText('GitHub では、pushした記事がそのまま公開されます。');
+        await expect(page.locator('#art-pub-push-note')).toBeVisible();
+        // 切り替えを切ると今の道＝1行は出ない
+        await page.evaluate(() => localStorage.setItem('bookshelf.flag.pushGithub', '0'));
+        await runArtRenderPublishPanel(page);
+        await expect(page.locator('#art-pub-push-note')).toBeHidden();
+    });
+
 
     test('② 切り替えが切 (今の道) なら一覧を置き・前のアイコンも消さない', async ({ page }) => {
         const gh = await setupGitHub(page, { pushGithub: false });

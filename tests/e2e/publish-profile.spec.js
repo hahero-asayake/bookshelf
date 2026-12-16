@@ -399,7 +399,7 @@ async function reflect(page, hub) {
 
 const articleBuiltAt = (page) => page.evaluate(async () => (await window.bookshelf.publishArticleStore.load()).map(a => [a.id, a.lastBuiltAt]));
 
-test('名前・自己紹介・リンク・色を入れて「自分のページに反映」→送るのは index.html だけ・deleteMissing=false・索引なし・記事の lastBuiltAt は変わらない。後の記事の公開は今どおり全部を送る (#816 ①)', async ({ page }) => {
+test('[今の道] 名前・自己紹介・リンク・色を入れて「自分のページに反映」→送るのは index.html だけ・deleteMissing=false・索引なし・記事の lastBuiltAt は変わらない。後の記事の公開は今どおり全部を送る (#816 ①)', async ({ page }) => {
     test.setTimeout(150_000);
     const { errors, hub } = await boot(page);
     // 先に記事を1本公開しておく (記事の頁が既にある状態)
@@ -465,7 +465,7 @@ test('名前・自己紹介・リンク・色を入れて「自分のページ�
     expect(errors).toEqual([]);
 });
 
-test('アイコンを新しくして反映すると、送るのは index.html と avatar-<版>.png だけ (#816 ②)', async ({ page }) => {
+test('[今の道] アイコンを新しくして反映すると、送るのは index.html と avatar-<版>.png だけ (#816 ②)', async ({ page }) => {
     test.setTimeout(120_000);
     const { errors, hub } = await boot(page);
     await openSettings(page);
@@ -517,7 +517,7 @@ test('記事の公開でアイコンを読めなかった時は warn の知ら�
     expect(errors).toEqual([]);
 });
 
-test('［自分のページに反映］でアイコンを読めなかった時は題の下の1行で知らせ、toast は出さない (#862 ②)', async ({ page }) => {
+test('[今の道] ［自分のページに反映］でアイコンを読めなかった時は題の下の1行で知らせ、toast は出さない (#862 ②)', async ({ page }) => {
     test.setTimeout(120_000);
     const { errors, hub } = await boot(page);
     await saveAvatarThenFailRead(page);
@@ -603,7 +603,7 @@ test('公開で送った記事の頁の末尾に「この記事を書いた人�
     await view.close();
 });
 
-test('記事が0本の人も、自分のページだけを出せる (#816 ③)', async ({ page }) => {
+test('[今の道] 記事が0本の人も、自分のページだけを出せる (#816 ③)', async ({ page }) => {
     test.setTimeout(120_000);
     const { errors, hub } = await boot(page);
     expect(await page.evaluate(async () => (await window.bookshelf.publishArticleStore.load()).length)).toBe(0);
@@ -641,7 +641,7 @@ test('公開先が GitHub の時は、一覧を取らず削除なしで index.ht
     expect(errors).toEqual([]);
 });
 
-test('切り替え2つを 0 にすると今の形 (帯が無く・リンクの欄は縦・文言も今のまま) (#816 ⑤)', async ({ page }) => {
+test('[今の道] 切り替え2つを 0 にすると今の形 (帯が無く・リンクの欄は縦・文言も今のまま) (#816 ⑤)', async ({ page }) => {
     const { errors } = await boot(page, { look: '0', reflect: '0' });
     await openSettings(page);
     await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/pub-look/);
@@ -656,14 +656,14 @@ test('切り替え2つを 0 にすると今の形 (帯が無く・リンクの�
     expect(errors).toEqual([]);
 });
 
-test('見た目が入でも、反映だけ 0 ならボタン (帯) は出ない (#816 ⑤)', async ({ page }) => {
+test('[今の道] 見た目が入でも、反映だけ 0 ならボタン (帯) は出ない (#816 ⑤)', async ({ page }) => {
     await boot(page, { look: '1', reflect: '0' });
     await openSettings(page);
     await expect(page.locator('#publish-settings-modal')).toHaveClass(/pub-look/);
     await expect(page.locator('#pub-reflect-bar')).toBeHidden();
 });
 
-test('見た目を 0 (#816 の既定の形) にすると今の箱の並びのまま、プロフィールの節の末尾に「自分のページに反映」が出る (#816 ⑦・#817 で既定が案C になり 0 で戻る形)', async ({ page }) => {
+test('[今の道] 見た目を 0 (#816 の既定の形) にすると今の箱の並びのまま、プロフィールの節の末尾に「自分のページに反映」が出る (#816 ⑦・#817 で既定が案C になり 0 で戻る形)', async ({ page }) => {
     const { errors } = await boot(page, { look: '0' });
     await openSettings(page);
     await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/pub-look/);
@@ -684,7 +684,7 @@ test('見た目を 0 (#816 の既定の形) にすると今の箱の並びのま
     expect(errors).toEqual([]);
 });
 
-test('既定の見た目のまま、反映を 0 にするとボタンは出ず今の印と文言に戻る (#816 ⑦)', async ({ page }) => {
+test('[今の道] 既定の見た目のまま、反映を 0 にするとボタンは出ず今の印と文言に戻る (#816 ⑦)', async ({ page }) => {
     const { errors } = await boot(page, { reflect: '0' });
     await openSettings(page);
     await expect(page.locator('#pub-reflect-bar')).toBeHidden();
@@ -698,7 +698,7 @@ test('既定の見た目のまま、反映を 0 にするとボタンは出ず�
 
 // ===== イシュー#817: 案C (既定・全画面・頭の右に反映・円にカメラの印・URL を貼るリンク)。切り替え pubSettingsLook ('0' で #816 の既定の形) =====
 
-test('案C: 部品が出て、名前・アイコン (選ぶ・外す)・自己紹介・リンク (貼る・外す)・配色が今どおり保存され、反映は index.html と avatar-<版>.png だけを送る (#817 ①②)', async ({ page }) => {
+test('[今の道] 案C: 部品が出て、名前・アイコン (選ぶ・外す)・自己紹介・リンク (貼る・外す)・配色が今どおり保存され、反映は index.html と avatar-<版>.png だけを送る (#817 ①②)', async ({ page }) => {
     test.setTimeout(150_000);
     const { errors, hub } = await boot(page);
     await openSettings(page);
@@ -777,7 +777,7 @@ test('案C: 部品が出て、名前・アイコン (選ぶ・外す)・自己�
 
 for (const look of [null, '0']) for (const refl of [null, '0']) {
     const name = `見た目=${look == null ? '入(既定)' : '0'}・反映=${refl == null ? '入(既定)' : '0'}`;
-    test(`切り替え4組 ${name}: 箱が開き、自己紹介とリンクが保存される・反映が 0 なら帯もボタンも出ない (#817 ③)`, async ({ page }) => {
+    test(`[今の道] 切り替え4組 ${name}: 箱が開き、自己紹介とリンクが保存される・反映が 0 なら帯もボタンも出ない (#817 ③)`, async ({ page }) => {
         const { errors } = await boot(page, { look, reflect: refl });
         await openSettings(page);
         if (look == null) await expect(page.locator('#publish-settings-modal')).toHaveClass(/pub-look/);
@@ -812,7 +812,7 @@ for (const look of [null, '0']) for (const refl of [null, '0']) {
 }
 
 for (const vp of [{ width: 390, height: 844, name: '390px' }, { width: 1280, height: 800, name: 'PC' }]) {
-    test(`案C ${vp.name}: リンクの行の頭は名前の欄と、行の［外す］は［追加］と端が揃い (0px)・欄の左端が揃い・はみ出さない (#817 ④)`, async ({ page }) => {
+    test(`[今の道] 案C ${vp.name}: リンクの行の頭は名前の欄と、行の［外す］は［追加］と端が揃い (0px)・欄の左端が揃い・はみ出さない (#817 ④)`, async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await boot(page);
@@ -882,7 +882,7 @@ const softExpect = expect.configure({ soft: true });
 const expectOneAtTop = (page, message) => softExpect.poll(() => savedNotices(page), { message, timeout: 5000 }).toEqual(ONE_AT_TOP);
 
 for (const vp of [{ name: '1280', width: 1280, height: 800 }, { name: '390', width: 390, height: 844 }]) {
-    test(`案C ${vp.name}: 名前・自己紹介・アイコン (選ぶ・外す)・リンク (足す・外す)・色のどれを変えても、保存の知らせは1つだけ・題の下 (#820 ①)`, async ({ page }) => {
+    test(`[今の道] 案C ${vp.name}: 名前・自己紹介・アイコン (選ぶ・外す)・リンク (足す・外す)・色のどれを変えても、保存の知らせは1つだけ・題の下 (#820 ①)`, async ({ page }) => {
         test.setTimeout(180_000);
         await page.setViewportSize({ width: vp.width, height: vp.height });
         const { errors } = await boot(page);
@@ -925,7 +925,7 @@ for (const vp of [{ name: '1280', width: 1280, height: 800 }, { name: '390', wid
     });
 }
 
-test('見た目を 0 (#816 の形) にすると今のまま: アイコンの「保存しました」はアイコンの下・色の「保存しました」は色の箱の中に出る (#820 ②)', async ({ page }) => {
+test('[今の道] 見た目を 0 (#816 の形) にすると今のまま: アイコンの「保存しました」はアイコンの下・色の「保存しました」は色の箱の中に出る (#820 ②)', async ({ page }) => {
     test.setTimeout(120_000);
     const { errors } = await boot(page, { look: '0' });
     await openSettings(page);
@@ -949,7 +949,7 @@ const savedInView = (page) => page.evaluate(() => {
     return { shown: true, inView: r.top >= 0 && r.bottom <= innerHeight, text: el.textContent.trim() };
 });
 for (const vp of [{ name: '1280', width: 1280, height: 800 }, { name: '390', width: 390, height: 844 }]) {
-    test(`案C ${vp.name}: 色を変えた後・リンクを外した後も「保存しました。」が画面の中に見え、欄へ移っても入力が題の下の行に潜らない (#820 ③)`, async ({ page }) => {
+    test(`[今の道] 案C ${vp.name}: 色を変えた後・リンクを外した後も「保存しました。」が画面の中に見え、欄へ移っても入力が題の下の行に潜らない (#820 ③)`, async ({ page }) => {
         test.setTimeout(120_000);
         await page.setViewportSize({ width: vp.width, height: vp.height });
         const { errors } = await boot(page);
@@ -1005,7 +1005,7 @@ test.describe('記事ごとの道 (#896)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('［自分のページに反映］でアイコンを読めなかった時は題の下の1行で知らせ、toast は出さない・送るのは一覧と部品だけ (#862 ② の新しい道)', async ({ page }) => {
+    test('[今の道] ［自分のページに反映］でアイコンを読めなかった時は題の下の1行で知らせ、toast は出さない・送るのは一覧と部品だけ (#862 ② の新しい道)', async ({ page }) => {
         test.setTimeout(120_000);
         const { errors, hub } = await boot(page);
         await saveAvatarThenFailRead(page);
@@ -1027,7 +1027,7 @@ test.describe('記事ごとの道 (#896)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('記事が0本の人も、自分のページだけを出せる・送るのは一覧と部品だけ (#816 ③ の新しい道)', async ({ page }) => {
+    test('[今の道] 記事が0本の人も、自分のページだけを出せる・送るのは一覧と部品だけ (#816 ③ の新しい道)', async ({ page }) => {
         test.setTimeout(120_000);
         const { errors, hub } = await boot(page);
         expect(await page.evaluate(async () => (await window.bookshelf.publishArticleStore.load()).length)).toBe(0);

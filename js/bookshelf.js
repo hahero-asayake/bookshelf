@@ -6811,7 +6811,7 @@ class VirtualBookshelf {
 
     // イシュー#966: ハブの管理画面の［編集］の着地 (#/publish?pid=<publicId>)。publicId 欄で記事を引いて記事エディタを開く。
     // 保存先に未接続＝pid を sessionStorage に持ち、知らせと［保存先に接続］(接続して読み直した起動で開く・開いたら消す)。
-    // 記事が無い＝知らせて公開の一覧へ。字は step6 で確定
+    // 記事が無い＝知らせて公開の一覧へ。字は #966 step6 で確定
     _artLandByPid(pid) {
         const key = ART_LAND_PID_KEY;
         if (!SyncConfigManager.isConfigured()) {
@@ -6879,7 +6879,9 @@ class VirtualBookshelf {
         // 公開名義が空なら公開を止めて名前の欄へ案内する (イシュー#904・公開先は問わない)。
         // 取り消しだけ (中身を消す) は名前が無くても通す。判定は PublicProfile.publishName の1か所
         const unpublishOnly = !pageOnly && !(Array.isArray(publishIds) && publishIds.length) && Array.isArray(unpublishIds) && unpublishIds.length > 0;
-        if (!unpublishOnly && !PublicProfile.publishName((this.userData && this.userData.settings) || {})) {
+        // push の道 (イシュー#966 step6) は名前を問わない＝ハブは管理画面 (D1) が正本で門はハブが見る・自前 GitHub は名前を入れない
+        const pushPath = typeof this._artPushOn === 'function' && this._artPushOn();
+        if (!unpublishOnly && !pushPath && !PublicProfile.publishName((this.userData && this.userData.settings) || {})) {
             if (typeof this._guidePublicName === 'function') await this._guidePublicName();
             return { ok: false, reason: 'name' };
         }
@@ -6913,7 +6915,7 @@ class VirtualBookshelf {
             if (!pageOnly && result && result.avatarLoadFailed) {
                 try { toast(PUB_AVATAR_LOAD_FAILED_MSG.publish, { type: 'warn' }); } catch (_) {}
             }
-            // 自前 GitHub の push の道で、前に置いた一覧とアイコンを消した最初の回だけ知らせる (イシュー#966・字は step6 で確定)
+            // 自前 GitHub の push の道で、前に置いた一覧とアイコンを消した最初の回だけ知らせる (イシュー#966・字は #966 step6 で確定)
             if (!pageOnly && result && result.topPageRemoved) {
                 try { toast('前に置いた記事の一覧とアイコンを、公開先から消しました。', { type: 'info' }); } catch (_) {}
             }

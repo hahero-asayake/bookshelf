@@ -186,7 +186,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(rows(page)).toHaveCount(61);
     });
 
-    test('⑥ 行の ⋯ の複製・公開の取消・削除は、記事を開いた時の ⋯ と同じ結果になる (articles.json で見る)', async ({ page }) => {
+    test('[今の道] ⑥ 行の ⋯ の複製・公開の取消・削除は、記事を開いた時の ⋯ と同じ結果になる (articles.json で見る)', async ({ page }) => {
         await boot(page);
         await mockRunPublishExport(page);
         const menu = page.locator('#art-row-menu');

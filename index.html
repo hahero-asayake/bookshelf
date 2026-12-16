@@ -1137,8 +1137,8 @@
                 <h2><span class="h-icon" data-icon="settings" data-icon-size="20"></span>公開の設定</h2>
             </div>
             <div class="publish-config">
-                <!-- イシュー#966: push の道では名前・自己紹介・アイコン・配色・反映を出さず、管理画面へのこの1行だけ (字は step6 で確定)。動きは js/screens/public-profile.js _pubPushApply -->
-                <p class="publish-config-hint pub-push-admin" id="pub-push-admin" hidden>名前・自己紹介・アイコンは、ハブの管理画面で変えます。<a id="pub-push-admin-link" target="_blank" rel="noopener">管理画面を開く</a></p>
+                <!-- イシュー#966: push の道では名前・自己紹介・アイコン・配色・反映を出さず、管理画面へのこの1行だけ (字は #966 step6 で確定・モック 927 app-settings の「ハブの管理画面を開く」)。動きは js/screens/public-profile.js _pubPushApply -->
+                <p class="publish-config-hint pub-push-admin" id="pub-push-admin" hidden>名前・自己紹介・アイコンは、管理画面で変えます。<a id="pub-push-admin-link" target="_blank" rel="noopener">ハブの管理画面を開く</a></p>
                 <label class="form-label" for="setting-public-name"><span class="h-icon" data-icon="user" data-icon-size="14"></span>公開名義（発行者名）</label>
                 <input id="setting-public-name" type="text" placeholder="例: あなたの名前 / ハンドル" autocomplete="off" maxlength="30">
                 <small class="publish-config-hint">公開ページに「○○ の本棚」「© ○○」として表示されます。公開するには入力が必要です。30字まで。</small>
@@ -1292,6 +1292,7 @@
                     <summary id="art-pub-check-sum"></summary>
                     <ul id="art-pub-check-list" class="art-pub-check-list"></ul>
                 </details>
+                <p class="pp-hint art-pub-push-note" id="art-pub-push-note" hidden></p><!-- イシュー#966: 自前 GitHub の push の道だけ「pushした記事がそのまま公開されます」の1行 (_artPushConfirmLine と同じ字) -->
                 <section class="art-pub-sec" id="art-pub-target-sec">
                     <h3>公開先</h3>
                     <div id="art-pub-target"></div>
@@ -1820,7 +1821,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026121766"></script>
+    <script defer src="js/screens/article-editor.js?v=2026121768"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026121772"></script>

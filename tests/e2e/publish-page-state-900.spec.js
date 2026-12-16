@@ -61,7 +61,7 @@ async function reflect(page) {
 
 const clearMarks = (page) => page.evaluate((keys) => { for (const k of keys) localStorage.removeItem(k); }, MARKS);
 
-test.describe('公開の設定の状態の1行は保存先の内容で決まる (イシュー#900)', () => {
+test.describe('[今の道] 公開の設定の状態の1行は保存先の内容で決まる (イシュー#900)', () => {
     test.setTimeout(150_000);
 
     test('① A で自己紹介を保存して反映 → 端末の印の無い B で開くと「最新」', async ({ browser }) => {

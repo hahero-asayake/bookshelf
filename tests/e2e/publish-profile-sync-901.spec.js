@@ -116,7 +116,7 @@ async function done({ A, B }) {
     await A.context.close(); await B.context.close();
 }
 
-test.describe('公開の設定を開いている間に届いた別の端末の変更と、名前・自己紹介の欄 (イシュー#901)', () => {
+test.describe('[今の道] 公開の設定を開いている間に届いた別の端末の変更と、名前・自己紹介の欄 (イシュー#901)', () => {
     test.setTimeout(150_000);
 
     test('① 触っていない欄は届いた値に変わる', async ({ browser }) => {

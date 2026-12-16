@@ -59,6 +59,7 @@ async function openInNewTab(page, url) {
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
+// [今の道] イシュー#966: 取り消しは今の道だけの操作 (push の道には無い)。今の道の門として残し、⑧で切り替えた後に入れ替えを決める
 test('@gate J5-6 公開を取り消すと、公開URLで読めなくなり、一覧が未公開になる', async ({ page }) => {
     const TITLE = '門のE2E J5-6 取り消す記事';
     let hub = null;

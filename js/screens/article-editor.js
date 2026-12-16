@@ -1105,7 +1105,7 @@ class _ArticleEditorMethods {
         const all = fresh.concat(pub);
         if (!all.length) return;
         const lines = this._artBulkPlanLines(plan);
-        const pushOn = this._artPushOn(); // イシュー#966: push の道の字 (字は step6 で確定)
+        const pushOn = this._artPushOn(); // イシュー#966: push の道の字 (字は #966 step6 で確定)
         const ok = pushOn
             ? await confirmDialog({ title: '記事をpush', message: `選んだ${all.length}本をpushします。${this._artPushConfirmLine()}\n\n${this._artBulkTitleLines(all)}`, okLabel: 'push' })
             : await confirmDialog({ title: '記事を公開', message: `選んだ${all.length}本を公開します。\n${lines.join('\n')}\n\n${this._artBulkTitleLines(all)}`, okLabel: '公開' });
@@ -1377,7 +1377,7 @@ class _ArticleEditorMethods {
         if (k === 'changed') return '<span class="pp-status pp-status-stale"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>push後に変更あり</span>';
         return '<span class="pp-status pp-status-on"><span class="h-icon" data-icon="check" data-icon-size="14"></span>push済</span>';
     }
-    // push の確認に足す1行 (送り先が自前 GitHub の時だけ・字は step6 で確定)
+    // push の確認に足す1行 (送り先が自前 GitHub の時だけ・字は #966 step6 で確定)
     _artPushConfirmLine() {
         return this._artPushOn() && this._artPushTarget() === 'github' ? '\nGitHub では、pushした記事がそのまま公開されます。' : '';
     }
@@ -5688,10 +5688,12 @@ class _ArticleEditorMethods {
         // U1 (イシュー#276): 公開中・updatedAt > lastBuiltAt のときだけ見出し/ボタンを更新表記にする
         const stale = this._artRefreshPublishBadge();
         const titleText = document.getElementById('art-pub-title-text');
-        const pushOn = this._artPushOn(); // イシュー#966: push の道は「push」の字 (字は step6 で確定)
+        const pushOn = this._artPushOn(); // イシュー#966: push の道は「push」の字 (字は #966 step6 で確定)
         if (titleText) titleText.textContent = pushOn ? 'push' : (stale ? '公開中の記事を更新' : '公開');
         const goLabel = document.getElementById('art-pub-go-label');
         if (goLabel) goLabel.textContent = pushOn ? 'pushする' : (stale ? '更新する' : '公開する');
+        const pushNote = document.getElementById('art-pub-push-note'); // イシュー#966: 1本の push にも、自前 GitHub ならそのまま公開される旨の1行
+        if (pushNote) { const line = this._artPushConfirmLine().trim(); pushNote.textContent = line; pushNote.hidden = !line; }
         const check = this._artPublishCheck();
         const det = document.getElementById('art-pub-check');
         const sum = document.getElementById('art-pub-check-sum');
@@ -5949,7 +5951,7 @@ class _ArticleEditorMethods {
             // 自前公開 (GitHub) は従来どおり記事だけ削除し、公開先のページは次回公開まで残る (ハブは自前公開を管理しない)。
             const wasPublished = !!(a && a.published);
             const viaHub = wasPublished && this.exporter._resolvePublishConfig().target === 'hub';
-            const note = viaHub ? (this._artPushOn() ? '\nハブからも消えます。' : '\n公開中のページも公開サイトから取り下げます。') // イシュー#966: push の道の字 (字は step6 で確定)
+            const note = viaHub ? (this._artPushOn() ? '\nハブからも消えます。' : '\n公開中のページも公開サイトから取り下げます。') // イシュー#966: push の道の字 (字は #966 step6 で確定)
                 : (wasPublished ? '\n公開先のページは次回公開まで残ります。' : '');
             const ok = await confirmDialog({ title: '記事を削除', message: `「${a ? a.title : ''}」を削除します。${note}`, okLabel: '削除', danger: true });
             if (!ok) return false;

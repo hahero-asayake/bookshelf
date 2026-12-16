@@ -42,7 +42,7 @@ async function saveName(page, hub, text) {
     await waitForHubFileContainsForTest(hub, SETTINGS, text);
 }
 
-test.describe('衝突の合わせで届いた settings を開いている公開の設定へ入れる (イシュー#904)', () => {
+test.describe('[今の道] 衝突の合わせで届いた settings を開いている公開の設定へ入れる (イシュー#904)', () => {
     test.setTimeout(150_000);
 
     test('A が読み直さずに別の項目を保存→項目ごとの合わせ→名前の欄が B の値・状態の1行が「まだ出ていない」・3択は出ない', async ({ browser }) => {

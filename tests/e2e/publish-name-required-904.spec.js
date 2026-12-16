@@ -109,7 +109,7 @@ test.describe('公開名義が空なら公開できない (イシュー#904)', (
         expect((hub.publishes || []).length).toBe(before);
     });
 
-    test('②〜④ 名前が空: 一覧の⋯の公開・［自分のページに反映］が止まり、名前の欄へ案内・送信0回', async ({ page }) => {
+    test('[今の道] ②〜④ 名前が空: 一覧の⋯の公開・［自分のページに反映］が止まり、名前の欄へ案内・送信0回', async ({ page }) => {
         const hub = await setup(page);
         const before = (hub.publishes || []).length;
         // ② 一覧の行の⋯の［公開］: 案内の確認→［公開の設定を開く］で公開の設定が上に開く・記事は未公開のまま
@@ -137,7 +137,7 @@ test.describe('公開名義が空なら公開できない (イシュー#904)', (
         await expect(page.locator('#setting-public-name-need')).toBeHidden();
     });
 
-    test('⑤⑥ 取り消しは名前が空でも通る・名前を入れたら公開と反映が通り、送った中身に名前があり taro が無い', async ({ page }) => {
+    test('[今の道] ⑤⑥ 取り消しは名前が空でも通る・名前を入れたら公開と反映が通り、送った中身に名前があり taro が無い', async ({ page }) => {
         const hub = await setup(page);
         await setName(page, NAME);
         const id = await createArticle(page, '記事904b');
