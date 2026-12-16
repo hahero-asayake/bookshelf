@@ -181,6 +181,19 @@ describe('POST /publish の profile の自己紹介・リンク → D1 (イシ�
         expect(prof('utest')).toBeUndefined();
     });
 
+    it('D1 が落ちていても公開は成功する。検査落ちの理由はそのまま・通る物は error', async () => {
+        env.DB = { prepare() { throw new Error('D1 down'); } };
+        const bad = await call('/publish', 'POST', { files: [top], deleteMissing: true, profile: { displayName: 'アリス', bio: 'x', links: [{ kind: 'web', url: 'javascript:alert(1)' }] } }, 'hk_aaaaaa');
+        expect(bad.status).toBe(200);
+        expect(await bad.json()).toMatchObject({ ok: true, profile: 'skipped', profileSkipped: 'bad-link' });
+        const good = await call('/publish', 'POST', { files: [top], deleteMissing: true, profile: { displayName: 'アリス', bio: 'x', links: [] } }, 'hk_aaaaaa');
+        expect(good.status).toBe(200);
+        expect(await good.json()).toMatchObject({ ok: true, profile: 'skipped', profileSkipped: 'error' });
+        const old = await call('/publish', 'POST', { files: [top], deleteMissing: true }, 'hk_aaaaaa');
+        expect(old.status).toBe(200);
+        expect((await old.json()).profile).toBeUndefined();
+    });
+
     it('hidden の行も自己紹介・リンクは保存する (status は hidden のまま・伏せるのは出す時)', async () => {
         await publish({ profile: { displayName: 'アリス', bio: '前', links: [] } });
         DB._db.exec(`UPDATE profiles SET status='hidden', report_count=3 WHERE uid='ualice'`);

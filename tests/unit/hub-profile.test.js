@@ -470,6 +470,24 @@ describe('アイコンの受け口 (POST /publish)', () => {
         expect(prof('ualice')).toEqual({ ...before, avatar_v: '' });
     });
 
+    it('検査に落ちた profile の公開 (名前・自己紹介・リンク) でも、削除同期でアイコンが消えたら avatar_v だけ空になる (イシュー#959)', async () => {
+        const bad = [
+            [{ displayName: 'い'.repeat(31), avatar: V1 }, 'display-name-too-long'],
+            [{ displayName: 'アリス', avatar: V1, bio: 'x', links: [{ kind: 'web', url: 'javascript:alert(1)' }] }, 'bad-link'],
+            [{ displayName: 'アリス', avatar: V1, bio: 'あ'.repeat(161), links: [] }, 'bio-too-long'],
+            [['x'], 'bad-profile'],
+        ];
+        for (const [profile, reason] of bad) {
+            await pubAvatar(V1);
+            const before = prof('ualice');
+            expect(before.avatar_v).toBe(V1);
+            const j = await (await call('/publish', 'POST', { files: [top], deleteMissing: true, profile }, 'hk_aaaaaa')).json();
+            expect(j).toMatchObject({ ok: true, profile: 'skipped', profileSkipped: reason });
+            expect(avatarKeys()).toEqual([]);
+            expect(prof('ualice')).toEqual({ ...before, avatar_v: '' });
+        }
+    });
+
     it('T6 hidden の間はアイコンを置かず、R2 に在る物も消す (名前は保存・status は hidden のまま・使用量も減る)', async () => {
         await pubAvatar(V1);
         DB._db.exec(`UPDATE profiles SET status='hidden' WHERE uid='ualice'`);

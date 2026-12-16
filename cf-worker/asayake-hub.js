@@ -1441,19 +1441,25 @@ async function syncProfile(env, uid, profile, unlisted, { avatarVersions = new S
             await env.DB.prepare(`DELETE FROM profiles WHERE uid = ?1`).bind(uid).run();
             return profile == null ? null : { state: 'skipped', reason: 'unlisted' };
         }
-        if (profile == null) {
-            // 古いアプリ: 行を触らない。ただし avatar_v の指す file が無くなった時だけ '' に直す (不変条件2)
-            const cur = await env.DB.prepare(`SELECT avatar_v FROM profiles WHERE uid = ?1`).bind(uid).first();
-            if (cur && cur.avatar_v && !avatarVersions.has(cur.avatar_v)) {
-                await env.DB.prepare(`UPDATE profiles SET avatar_v = '' WHERE uid = ?1`).bind(uid).run();
+        // profile を保存しない公開 (古いアプリ・検査落ち) は行を触らない。ただし avatar_v の指す file が無くなった時だけ '' に直す (不変条件2)。
+        // 直しが D1 の失敗で通らなくても、返すのは検査の理由のまま (公開は成功扱い)。
+        const keepRow = async (out) => {
+            try {
+                const cur = await env.DB.prepare(`SELECT avatar_v FROM profiles WHERE uid = ?1`).bind(uid).first();
+                if (cur && cur.avatar_v && !avatarVersions.has(cur.avatar_v)) {
+                    await env.DB.prepare(`UPDATE profiles SET avatar_v = '' WHERE uid = ?1`).bind(uid).run();
+                }
+            } catch (e) {
+                console.warn('[profile] avatar_v を直せない (公開は成功扱い):', e && e.message);
             }
-            return null;
-        }
-        if (typeof profile !== 'object' || Array.isArray(profile)) return { state: 'skipped', reason: 'bad-profile' };
+            return out;
+        };
+        if (profile == null) return await keepRow(null);
+        if (typeof profile !== 'object' || Array.isArray(profile)) return await keepRow({ state: 'skipped', reason: 'bad-profile' });
         const n = normalizeProfileName(profile.displayName);
-        if (n.error) return { state: 'skipped', reason: n.error };
+        if (n.error) return await keepRow({ state: 'skipped', reason: n.error });
         const t = parseProfileTexts(profile);
-        if (t.error) return { state: 'skipped', reason: t.error };
+        if (t.error) return await keepRow({ state: 'skipped', reason: t.error });
         const av = typeof profile.avatar === 'string' && AVATAR_VERSION.test(profile.avatar) && avatarVersions.has(profile.avatar) && !hidden
             ? profile.avatar : '';
         const now = Date.now();
