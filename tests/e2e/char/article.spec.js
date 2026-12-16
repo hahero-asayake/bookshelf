@@ -183,7 +183,7 @@ test.describe('A-b: 入れた冊数と、記事全体で使われている本の
         await addBlock(page, 'shelf', 'last');
         const first = page.locator('#art-drawer-list .art-drawer-item').first();
         const firstAsin = await first.getAttribute('data-asin');
-        await first.click(); // 1冊目のブロックに入れる(「追加済み」になる)
+        await first.click(); // 1冊目のブロックに入れる(「追加済」になる)
         await leaveForm(page);
 
         await addBlock(page, 'shelf', 'last'); // 2つ目のブロック(入れ先が切り替わる)

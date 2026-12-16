@@ -3220,10 +3220,10 @@ test.describe('記事エディタ: 本棚・本の全画面キャンセルの確
     });
 });
 
-test.describe('記事エディタ: 本の追加ピッカーで追加済みに印 (K・イシュー#276)', () => {
+test.describe('記事エディタ: 本の追加ピッカーで追加済の本に印 (K・イシュー#276)', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-    test('対象の棚ブロックに既に入っている本には「追加済み」が出る。クリックすれば従来どおり多重配置もできる (ADR-058 §11.1)', async ({ page }) => {
+    test('対象の棚ブロックに既に入っている本には「追加済」が出る。クリックすれば従来どおり多重配置もできる (ADR-058 §11.1)', async ({ page }) => {
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -3234,7 +3234,7 @@ test.describe('記事エディタ: 本の追加ピッカーで追加済みに印
         await firstItem.click(); // 1冊追加 (シェルフ追加は自動クローズしない)
         const addedRow = page.locator(`#art-drawer-list .art-drawer-item[data-asin="${asin}"]`);
         await expect(addedRow).toHaveClass(/is-added/);
-        await expect(addedRow.locator('.art-drawer-item-added')).toHaveText(/追加済み/);
+        await expect(addedRow.locator('.art-drawer-item-added')).toHaveText('追加済');
         // 他の本 (未追加) には印が付かない
         const otherRow = page.locator('#art-drawer-list .art-drawer-item').nth(1);
         await expect(otherRow).not.toHaveClass(/is-added/);
