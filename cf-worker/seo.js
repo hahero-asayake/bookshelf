@@ -10,17 +10,27 @@ export function buildRobotsTxt(origin) {
 
 // 1件のuname:レコードを、Sitemapに載せてよいか判定する。
 // 除外: 退会(tombstone)・改名済み(movedTo、新username側だけ載せる)・停止(report:suspended)・
-//       siteId未設定・R2にindex.htmlが無い(=公開記事が1件も無い「非公開」相当、ADR-104前提の
-//       article.published単位の公開判定と整合: 何も公開していなければsites/配下に何も出力されない)・
+//       siteId未設定・公開していない (hasPublicSite が偽＝一覧 index.html も公開中の記事も無い。
+//       何も公開していなければ sites/ 配下に何も無い)・
 //       一覧に出さない印 (unlisted: true。運営のテスト専用アカウント用に運営が KV を直接書く。公開URLでの
 //       配信は続けるが、トップも記事も載せない。ハブの索引登録・bookshelf-cdn の noindex と同じ印)。
 async function isSitemapEligible(env, rec) {
     if (!rec || rec.tombstone || rec.movedTo || !rec.siteId || rec.unlisted === true) return false;
     const reportRec = await env.KV.get(`report:${rec.siteId}`, 'json');
     if (reportRec && reportRec.status === 'suspended') return false;
-    const obj = await env.BUCKET.head(`sites/${rec.siteId}/index.html`);
-    if (!obj) return false;
-    return true;
+    return hasPublicSite(env.BUCKET, rec.siteId);
+}
+
+// 利用者のサイトが「公開している」か (イシュー#966)。sitemap と通報の対象 (asayake-hub.js resolveProfileTarget) が
+// この1か所を呼ぶ。今の道で書き出した一覧 sites/<siteId>/index.html が在る、または公開中の記事
+// (listPublishedArticleIds＝sites/<siteId>/<publicId>/index.html) が1本以上。push の道 (#958) ではアプリが一覧を置かず
+// トップはハブが組む (#963) ので、index.html の無い人も公開中の記事があれば載る。今の人の判定は変わらない
+// (一覧の在る人は従来どおり先の head で決まる)。bucket に list が無い (古い模擬) 時は head だけで決める。
+export async function hasPublicSite(bucket, siteId) {
+    if (!bucket || !siteId) return false;
+    if (await bucket.head(`sites/${siteId}/index.html`)) return true;
+    if (typeof bucket.list !== 'function') return false;
+    return (await listPublishedArticleIds(bucket, siteId)).length > 0;
 }
 
 // siteId配下の「公開中」の記事 (publicId) 一覧 (イシュー#959 step4)。sitemap と、記事のページの箱の「記事 N件」が

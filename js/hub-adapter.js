@@ -535,6 +535,20 @@ class HubStorageAdapter extends StorageAdapter {
         }
     }
 
+    /**
+     * 公開の設定を送る (イシュー#966・POST /publish/settings・#958 の口)。今はアソシエイトのタグだけを送る。
+     * ハブは切り替え (PUSH_SPLIT) に依らずタグを受け、空も保存する。失敗は例外。
+     */
+    async savePublishSettings(settings) {
+        const body = {};
+        if (settings && typeof settings.affiliateTag === 'string') body.affiliateTag = settings.affiliateTag;
+        const res = await this._fetch('POST', `${this.apiBase}/publish/settings`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        });
+        if (!res.ok) throw this._err(res, 'POST publish/settings');
+        return res.json;
+    }
+
     // ===== 内部 =====
 
     async _read(path, hooks) {

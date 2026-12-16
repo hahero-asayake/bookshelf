@@ -1101,6 +1101,7 @@ class VirtualBookshelf {
                 if (affInput.value !== cleaned) affInput.value = cleaned;
                 this.userData.settings.affiliateId = cleaned;
                 this.saveUserData();
+                this._sendAffiliateTagToHub(cleaned);
             });
         }
         this._reflectAffiliateField();
@@ -8317,6 +8318,22 @@ class VirtualBookshelf {
         bookshelves.sort((a, b) => (b.isSpecial ? 1 : 0) - (a.isSpecial ? 1 : 0));
         grid.innerHTML = bookshelves.map(bs => this._renderBookshelfCard(bs, textOnlyClass)).join('');
         this._bindBookshelfOverviewEvents(grid);
+    }
+
+    // アソシエイトのタグをハブへ送る (イシュー#966・07「タグがハブへ届かない」)。公開 (POST /publish) は空のタグを
+    // 送らない (hub-adapter publishSite の if) ので、空にした時にハブの記録が残っていた。設定の保存の口から
+    // POST /publish/settings で空も送る。送り先がハブの時だけ。起動の読込が失敗している間 (_initLoadFailed) は、
+    // 保存先の設定を読めていない＝欄の値で上書きしないよう送らない。失敗は読み込みの失敗と同じく showError で出す。
+    async _sendAffiliateTagToHub(tag) {
+        const adapter = this.storage && this.storage.adapter;
+        if (this.syncMethod !== 'hub' || typeof HubStorageAdapter === 'undefined' || !(adapter instanceof HubStorageAdapter)) return;
+        if (this._initLoadFailed) return;
+        try {
+            await adapter.savePublishSettings({ affiliateTag: String(tag || '') });
+        } catch (e) {
+            console.warn('[affiliate] タグをハブへ送れません:', e && e.message);
+            this.showError('タグをハブに保存できませんでした。');
+        }
     }
 
     showError(message) {

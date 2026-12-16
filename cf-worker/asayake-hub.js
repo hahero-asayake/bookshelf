@@ -69,7 +69,7 @@ import { suspendedResponse } from './suspended-page.js';
 import { queryActiveSitesPage, clampLimit, decodeSitesCursor, encodeSitesCursor } from './community-sites-query.js';
 import { liveArticleCond, readArticleState, isPublishedState, isPushSplit } from './article-pub.js';
 import { jstDay } from './view-count.js';
-import { listPublishedArticleIds } from './seo.js';
+import { listPublishedArticleIds, hasPublicSite } from './seo.js';
 
 const DEFAULT_QUOTA = 100 * 1024 * 1024;  // Free プラン = 100MB (収益化設計 ADR-033)
 const GOOGLE_CERTS = 'https://www.googleapis.com/oauth2/v3/certs';
@@ -2775,7 +2775,7 @@ async function handleCommunityReport(request, env, ctx) {
 // 利用者の頁の URL → 持ち主 (イシュー#808)。形は2つだけ:
 //   https://bookshelf.asayake.org/<名前>/ (KV uname:<名前>。改名前の名前も uid を持つので今の持ち主に付く・墓標は不可)
 //   https://<HUB_DOMAIN>/public/<siteId>/ (利用者名が未設定の人。KV site:<siteId> で uid を引く)
-// R2 に sites/<siteId>/index.html が無い (公開していない) なら対象にしない。uid は呼び手の中だけで使い、応答に出さない。
+// 公開していない (seo.js hasPublicSite＝一覧 index.html も公開中の記事も無い・イシュー#966) なら対象にしない。uid は呼び手の中だけで使い、応答に出さない。
 async function resolveProfileTarget(env, rawUrl) {
     let u;
     try { u = new URL(rawUrl); } catch (_) { return null; }
@@ -2793,7 +2793,7 @@ async function resolveProfileTarget(env, rawUrl) {
     } else return null;
     const uidRec = await env.KV.get(`uid:${uid}`, 'json');
     if (!uidRec || !uidRec.siteId) return null;
-    if (env.BUCKET && typeof env.BUCKET.head === 'function' && !(await env.BUCKET.head(`sites/${uidRec.siteId}/index.html`))) return null;
+    if (env.BUCKET && typeof env.BUCKET.head === 'function' && !(await hasPublicSite(env.BUCKET, uidRec.siteId))) return null;
     const url = uidRec.username ? `https://bookshelf.asayake.org/${uidRec.username}/` : `https://${env.HUB_DOMAIN}/public/${uidRec.siteId}/`;
     return { uid, siteId: uidRec.siteId, url, label: uidRec.username || label };
 }
