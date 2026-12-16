@@ -123,7 +123,7 @@ class _ReportMethods {
             if (!res.ok) { this._setReportError('通報を送れませんでした。時間をおいて、もう一度お試しください。'); return; }
             const data = await res.json().catch(() => ({}));
             this.closeReportModal();
-            toast(data.duplicate ? 'この記事は通報済' : '通報を受け付けました。', { type: 'success' });
+            toast(data.duplicate ? 'この記事はすでに通報しています。' : '通報を受け付けました。', { type: 'success' });
         } catch (e) {
             console.error('通報の送信に失敗:', e);
             this._setReportError('通報を送れませんでした。通信状況を確認して、もう一度お試しください。');

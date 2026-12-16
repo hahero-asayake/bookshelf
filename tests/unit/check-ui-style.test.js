@@ -30,7 +30,7 @@ const CASES = [
     ['status-sentence', 'どの本棚にも追加されていません', '本棚なし'],
     ['toast-two-sentences', '保存しました。次に公開すると反映されます。', '保存しました', { via: 'toast' }],
     ['long', 'あ'.repeat(41), 'あ'.repeat(40)],
-    ['dekimasu', 'ドラッグして並べ替えできます。', 'ドラッグで並べ替え'],
+    ['dekimasu', 'ドラッグして並べ替えできます。', 'ドラッグで並べ替えます。'],
     ['no-katachi', '最初の形に戻ります', '最初に戻す'],
     ['kudasai-placeholder', '本棚の名前を入力してください', '本棚の名前', { via: 'attr:placeholder' }],
     ['kudasai', '本を選択してください', '本が未選択'],
