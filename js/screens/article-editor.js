@@ -2354,7 +2354,7 @@ class _ArticleEditorMethods {
         // ⋯は iframe 内のボタン＝押した直後のフォーカスは iframe の中。Esc/キーボード操作が親へ届くよう項目へ移す
         const first = menu.querySelector('.art-more-item:not([disabled])');
         if (first) first.focus();
-        this._surface().open('art-blk-menu', { close: (o) => this._artCloseBlkMenu(o), extra: { articleId: this._artEditingId } });
+        this._surface().open('art-blk-menu', { close: (o) => this._artCloseBlkMenu(o), opener: btnInFrame, extra: { articleId: this._artEditingId } }); // 閉じたら同じブロックの⋯へ戻す (#952)
     }
 
     _artCloseBlkMenu({ fromHistory = false, keepHistory = false } = {}) {
@@ -5786,12 +5786,16 @@ class _ArticleEditorMethods {
         btn.setAttribute('aria-expanded', 'true');
         if (typeof window.applyIcons === 'function') window.applyIcons(menu);
         this._placeAnchoredMenu(btn, menu);
+        // イシュー#952: メニューのキー (↑↓・Home/End・Tab で閉じて⋯へ) は overlays の menuKeys に載せる (ホームの「…」と同じ型)。
+        // Esc と枠外は今の口 (Surface.onEsc / isOutside) のまま = esc:false・backdrop:'ignore'
+        if (window.overlays) window.overlays.open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', esc: false, backdrop: 'ignore', opener: btn, onClose: () => this._artCloseRowMenu() });
     }
 
     _artCloseRowMenu() {
         const menu = document.getElementById('art-row-menu');
         if (!menu || menu.hidden) return;
-        menu.hidden = true;
+        menu.hidden = true; // 先に隠す = overlays の onClose から戻って来ても二重に閉じない
+        if (window.overlays) window.overlays.close('art-row-menu');
         if (this._artRowMenuBtn && this._artRowMenuBtn.isConnected) this._artRowMenuBtn.setAttribute('aria-expanded', 'false');
         this._artRowMenuBtn = null;
     }

@@ -109,10 +109,12 @@
                 focus: s.focus || null,
                 // イシュー#935: kind:'menu' の面のキー (APG の menu)。true なら中の [role=menuitem] を ↑↓・Home/End で移り (KeyNav.rove)、
                 // 開いた時は先頭の項目へ入り、Tab・Shift+Tab はメニューを閉じて開いた元へ戻す (メニューごとに keydown を書かない)
-                menuKeys: kind === 'menu' && s.menuKeys === true,
+                // イシュー#952: kind を問わず、宣言した面だけ (記事のブロックの⋯ = kind:'sheet' も載せられる)
+                menuKeys: s.menuKeys === true,
                 content: null, handle: null,
                 // イシュー#565: 開いた元 (フォーカスの戻し先)。閉じた時にここへ戻す
-                opener: (document.activeElement && document.activeElement !== document.body) ? document.activeElement : null,
+                // イシュー#952: 面が宣言すればそれ (iframe の中の⋯ 等・開く前に項目へ入れた面)。無ければ開いた時の activeElement
+                opener: s.opener || ((document.activeElement && document.activeElement !== document.body) ? document.activeElement : null),
                 openerRove: null, openerKey: null,
             };
             // 開いた元が矢印で動く一覧 (KeyNav.rove) の項目なら、識別子も控える (面の中の操作で一覧が描き直され、元の要素が消えても同じ項目へ戻す)
@@ -253,7 +255,8 @@
         _wireMenu(face) {
             const el = face.el;
             if (window.KeyNav && !el._kbRove) {
-                window.KeyNav.rove(el, { item: '[role="menuitem"]', key: (it) => it.id || it.getAttribute('aria-label') || it.textContent.trim() });
+                // イシュー#952: 押せない項目 (disabled) は飛ばす (フォーカスが入らず止まるため)。隠れた項目は rove が飛ばす
+                window.KeyNav.rove(el, { item: '[role="menuitem"]:not([disabled])', key: (it) => it.id || it.getAttribute('aria-label') || it.textContent.trim() });
             }
             if (el._ovMenuTab) return;
             el._ovMenuTab = true;

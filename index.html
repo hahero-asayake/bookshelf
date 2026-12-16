@@ -1748,9 +1748,9 @@
          dashboard.js・bookshelf.jsが使うため、両方より前に読む。 -->
     <script defer src="js/ui/viewport.js?v=2026121601-941"></script>
     <script defer src="js/icons.js?v=2026121650"></script>
-    <script defer src="js/overlay-manager.js?v=2026121603"></script>
+    <script defer src="js/overlay-manager.js?v=2026121752"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
-    <script defer src="js/ui/surface.js?v=2026121650"></script>
+    <script defer src="js/ui/surface.js?v=2026121752"></script>
     <script defer src="js/ui/shortcuts.js?v=2026121603"></script>
     <script defer src="js/ui/key-nav.js?v=2026121497"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
@@ -1803,7 +1803,7 @@
     <script defer src="js/dashboard.js?v=2026121604-941"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026121702"></script>
-    <script defer src="js/bookshelf.js?v=2026121702"></script>
+    <script defer src="js/bookshelf.js?v=2026121752"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1813,7 +1813,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026121603"></script>
+    <script defer src="js/screens/article-editor.js?v=2026121752"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026121651"></script>

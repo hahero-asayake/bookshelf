@@ -73,6 +73,10 @@
                         esc: def.esc, backdrop: def.backdrop, showClass: def.showClass, onOpen: def.onOpen,
                         layer: def.layer, sizeTarget: def.sizeTarget,
                         onClose: def.onClose,
+                        // イシュー#952: メニューのキー (↑↓・Home/End・Tab で閉じる) を宣言した面。開いた元は呼び手が渡せる
+                        menuKeys: def.menuKeys === true, opener: o.opener || null,
+                        // Tab の閉じる要求は面の閉じる関数へ回す (overlays だけ外れて hidden と段が残らないように)
+                        onRequestClose: def.menuKeys === true ? () => { const c = o.close || def.close; if (c) { c({}); return false; } return true; } : undefined,
                     });
                 }
             }

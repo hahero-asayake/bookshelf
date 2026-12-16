@@ -300,7 +300,8 @@ test('記事エディタ: ここに追加→文章→打つ→Esc でそのブ�
     await frameTabTo(page, 'frame:文章ブロックの操作|1');
     await page.keyboard.press('Enter');
     await expect(page.locator('#art-blk-menu')).toBeVisible();
-    await tabTo(page, '#art-blk-menu [data-blk-act="up"]', { max: 4, exact: true, label: '「上へ」' });
+    // イシュー#952: メニューの中は ↑↓ で移る (Tab はメニューを閉じて⋯へ戻る)
+    await tabTo(page, '#art-blk-menu [data-blk-act="up"]', { max: 4, key: 'ArrowDown', exact: true, label: '「上へ」' });
     await page.keyboard.press('Enter');
     await expect(page.locator('#art-blk-menu')).toBeHidden();
     await expect(fr.locator('section.art-cv-blk').first()).toContainText('本文1');

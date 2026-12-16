@@ -7480,7 +7480,7 @@ class VirtualBookshelf {
         // (開閉は今どおり hidden / is-open)・kind:'sheet'+onOpen:'stack' (popover/menu の closeOthers に巻き込まない)
         const artFace = { kind: 'sheet', size: 'none', layer: false, esc: false, backdrop: 'ignore', showClass: null, onOpen: 'stack' };
         S.define('art-add-sheet', Object.assign({}, artFace));
-        S.define('art-blk-menu', Object.assign({}, artFace));
+        S.define('art-blk-menu', Object.assign({ menuKeys: true }, artFace)); // イシュー#952: メニューのキー (↑↓・Home/End・Tab で閉じて⋯へ)
         S.define('art-look-sheet', Object.assign({}, artFace));
         S.define('art-tag-sheet', Object.assign({}, artFace)); // イシュー#784: タグを選ぶ画面 (見た目のシートと同じ型)
         S.define('art-list-sheet', Object.assign({}, artFace)); // イシュー#785 step5: 一覧の並び順と絞り込み (見た目のシートと同じ型)
