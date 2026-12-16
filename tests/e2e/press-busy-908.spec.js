@@ -1,7 +1,7 @@
 // 押下を黙って捨てる残り2か所を #906 と同じ決まり (ADR-210・案A＋C) で直す (イシュー#908)
 //  (a)(b) 記事を書く入口 (本の詳細「この本で記事を書く」・本棚の画面の角「この本棚で記事を書く」):
 //      記事を開く途中は押せない見た目 (aria-disabled＋字/title「記事を開いています…」)。それでも届いた押下は
-//      warn の知らせ「記事を開いています。開き終わるまでお待ちください。」。新しい記事は1本だけ。終わると (失敗でも) 元に戻る。
+//      warn の知らせ「記事を開いています。」。新しい記事は1本だけ。終わると (失敗でも) 元に戻る。
 //  (c)(d) まとめ操作 (公開・削除) の途中のカード: aria-disabled＋title「前の操作が終わるまで押せません」。
 //      届いた押下は「まとめての{公開|削除}が終わっていません。終わってから、もう一度押してください。」・選択は変わらない。
 //  - 模擬は art-op-busy-906.spec.js の mockHubData・bootApp を写し、読み (GET) を止める口 holdGetPath と見本の seed を足した。
@@ -169,7 +169,7 @@ async function bootApp(page, { conflictOnce, onPut, onPublish, seed } = {}) {
 const ARTICLES_PATH = 'private/publish/articles.json';
 const SHELF_NAME = 'テスト本棚';
 const OPENING = '記事を開いています…';
-const OPENING_MSG = '記事を開いています。開き終わるまでお待ちください。';
+const OPENING_MSG = '記事を開いています。';
 const BUSY_TITLE = '前の操作が終わるまで押せません';
 const bulkMsg = (op) => `まとめての${op}が終わっていません。終わってから、もう一度押してください。`;
 const articleCount = (page) => page.evaluate(() => window.bookshelf.publishArticleStore.articles().length);

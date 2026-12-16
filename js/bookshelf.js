@@ -6839,7 +6839,7 @@ class VirtualBookshelf {
     async _runPublishExport({ pageOnly = false, onProgress = null, publishIds = null, unpublishIds = null } = {}) {
         // 多重実行ガード: 公開処理は await を多数挟むため、連打/並行起動を防ぐ
         if (this._publishInFlight) {
-            toast('公開処理を実行中です。完了までお待ちください。', { type: 'warn' });
+            toast('公開している途中です。', { type: 'warn' });
             return { ok: false, reason: 'inflight' };
         }
         if (!this._isSyncReady()) {

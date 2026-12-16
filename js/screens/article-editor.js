@@ -1511,7 +1511,7 @@ class _ArticleEditorMethods {
                 const badge = this._artPushOn() ? this._artPushBadge(a) : pub
                     ? (stale
                         ? '<span class="pp-status pp-status-stale">● 未公開の変更あり</span>'
-                        : '<span class="pp-status pp-status-on">● 公開済み</span>')
+                        : '<span class="pp-status pp-status-on">● 公開中</span>')
                     : '<span class="pp-status pp-status-off">○ 未公開</span>';
                 // イシュー#778: 2台で同じ段落がぶつかって残した2つの記事 (元の記事・別の版) の印
                 const verBadge = a.mergeNote ? '<span class="pp-status pp-status-ver">別の版あり</span>' : '';
@@ -2560,7 +2560,7 @@ class _ArticleEditorMethods {
             if (changed) {
                 const type = blocks[i].type;
                 const message = type === 'shelf'
-                    ? 'この本棚で行った変更（並び替え・追加・削除）を取り消します。\n短文メモは本ごとに保存済みのため残ります。'
+                    ? 'この本棚で行った変更（並び替え・追加・削除）を取り消します。\n短文メモは本ごとに保存済のため残ります。'
                     : type === 'book'
                         ? 'この本で行った変更を取り消します。'
                         : 'この文章で行った変更を取り消します。'; // イシュー#276 step3: 文章ブロック (EasyMDE) も同じ確認に揃える
@@ -2956,7 +2956,7 @@ class _ArticleEditorMethods {
                     if (hint && typeof this._pubSavedToTop === 'function' && this._pubSavedToTop()) { hint.hidden = true; this._pubProfileShowSaved(hint.textContent); }
                     else if (hint) { if (typeof this._pubSavedText === 'function') hint.textContent = this._pubSavedText(hint.textContent); hint.hidden = false; }
                 } catch (e) {
-                    toast('配色の保存に失敗しました。もう一度お試しください。', { type: 'error' });
+                    toast('配色を保存できませんでした。', { type: 'error' });
                 } finally {
                     btn.disabled = false;
                 }
@@ -3816,7 +3816,7 @@ class _ArticleEditorMethods {
         const shelf = this.bookshelfManager.getById(b.shelfId);
         // イシュー#155: shelfId が最初から無い (未選択のまま保存された旧データ) 場合と、
         // 一度は設定されたが本棚が削除された場合とで文言を分ける (前者を「削除済み」と言うのは誤り)。
-        const shelfLabel = shelf ? (shelf.isSpecial ? shelf.name : this.bookshelfManager.getPathLabel(b.shelfId)) : (b.shelfId ? '削除済みの本棚' : '未選択の本棚');
+        const shelfLabel = shelf ? (shelf.isSpecial ? shelf.name : this.bookshelfManager.getPathLabel(b.shelfId)) : (b.shelfId ? '削除済の本棚' : '未選択の本棚');
         // イシュー#168で本棚名のテキスト表示を撤去(ハヘロ「名前出るのいらなくない？」)、
         // イシュー#170でアイコンも撤去(ハヘロ「本棚アイコンを持つ必要あるだろうか」)。対象ブロックの
         // 明示は .is-add-target ハイライト (下) と引き出し側ヒント _artRenderDrawerTargetHint が
@@ -4562,7 +4562,7 @@ class _ArticleEditorMethods {
         const orderIndex = shelfBlocks.findIndex(b => b.id === block.id);
         const shelf = this.bookshelfManager.getById(block.shelfId);
         const iconName = shelf ? (shelf.iconName || 'library') : null;
-        const label = shelf ? (shelf.isSpecial ? shelf.name : this.bookshelfManager.getPathLabel(block.shelfId)) : (block.shelfId ? '削除済みの本棚' : '未選択の本棚');
+        const label = shelf ? (shelf.isSpecial ? shelf.name : this.bookshelfManager.getPathLabel(block.shelfId)) : (block.shelfId ? '削除済の本棚' : '未選択の本棚');
         hintEl.innerHTML = `<span class="art-drawer-target-label">追加先:</span>
             ${iconName ? `<span class="art-drawer-target-icon" data-icon-value="${esc(iconName)}">${window.renderIcon(iconName, { size: 12 })}</span>` : ''}
             <span class="art-drawer-target-name">${esc(label)}（本棚ブロック${orderIndex + 1}）</span>
@@ -4991,7 +4991,7 @@ class _ArticleEditorMethods {
     // 開く途中に届いた押下は捨てずに知らせる (「もう一度押して」と書かない＝1回目の記事がこのあと開くので、押し直すと2本になる)
     _artStartRefuse() {
         if (!this._artStartBusy) return false;
-        toast('記事を開いています。開き終わるまでお待ちください。', { type: 'warn' });
+        toast('記事を開いています。', { type: 'warn' });
         return true;
     }
     // ⑤ 本の詳細「この本で記事を書く」(#758・entry.js と同じ結果): 本ブロック1つ (show は全部 false) の新しい記事。
@@ -5549,7 +5549,7 @@ class _ArticleEditorMethods {
                     if (store.get(copyTo) && store.get(copyTo).published) await store.update(copyTo, { published: false });
                 } catch (e) {
                     console.error('公開の状態の復元に失敗:', e);
-                    toast('公開状態の復元に失敗しました。記事一覧の表示と実際の公開状態が食い違っている可能性があります。', { type: 'error' });
+                    toast('公開の状態を戻せず、一覧の表示が実際と違う事があります。', { type: 'error' });
                 }
                 this._artPublishStopped(id, copyTo, { quiet });
                 return;
@@ -5563,7 +5563,7 @@ class _ArticleEditorMethods {
             if (!r.ok) {
                 // 失敗時は「元の状態」へ戻す (更新の取り消しで実サイトからの誤消去を防ぐ)
                 if (r.rollbackFailed) {
-                    toast('公開状態の復元に失敗しました。記事一覧の表示と実際の公開状態が食い違っている可能性があります。', { type: 'error' });
+                    toast('公開の状態を戻せず、一覧の表示が実際と違う事があります。', { type: 'error' });
                 }
                 if (this._artEditingId === id) {
                     this._artDraft.published = wasPublished;
@@ -5930,7 +5930,7 @@ class _ArticleEditorMethods {
             const r = await this._artExportOrRollback(id, true, { op: 'unpublish' });
             if (!r.ok) {
                 if (r.rollbackFailed) {
-                    toast('公開状態の復元に失敗しました。記事一覧の表示と実際の公開状態が食い違っている可能性があります。', { type: 'error' });
+                    toast('公開の状態を戻せず、一覧の表示が実際と違う事があります。', { type: 'error' });
                 }
                 this._artRenderList();
                 return;
@@ -5964,7 +5964,7 @@ class _ArticleEditorMethods {
                 const r = await this._artExportOrRollback(id, true, { op: 'unpublish' });
                 if (!r.ok) {
                     if (r.rollbackFailed) {
-                        toast('公開状態の復元に失敗しました。記事一覧の表示と実際の公開状態が食い違っている可能性があります。', { type: 'error' });
+                        toast('公開の状態を戻せず、一覧の表示が実際と違う事があります。', { type: 'error' });
                     }
                     this._artRenderList();
                     return false;
@@ -6003,7 +6003,7 @@ class _ArticleEditorMethods {
     // 一括更新: 公開中記事をまとめて再 push (公開状態は変えない・一括「公開」ではない)
     async _artRepublishAll() {
         const published = this.publishArticleStore.articles().filter(a => a.published);
-        if (!published.length) { toast('公開中の記事がありません。各記事の「公開」で公開してください。', { type: 'warn' }); return; }
+        if (!published.length) { toast('公開中の記事がありません。', { type: 'warn' }); return; }
         // 進行表示 (ui-standards §2-5: 1秒以上かかる操作は必ず合図を出す)
         const btn = document.getElementById('art-republish-all');
         const orig = btn ? btn.innerHTML : '';
@@ -6191,13 +6191,13 @@ class _ArticleEditorMethods {
                 // 長文メモの読み込みに失敗があっても生成は続行する (haltOnReadFailure を渡していない)。
                 // 公開HTMLの中身は変えず、アプリ側の通知だけで気づけるようにする (イシュー#134)。
                 if (result.articles[0] && result.articles[0].memoReadFailed) {
-                    toast('一部の長文メモを読み込めませんでした（通信が不安定な可能性があります）。プレビューにはその本のメモが空欄で表示されています。', { type: 'warn' });
+                    toast('一部の長文メモを読み込めず、空欄で表示しています。', { type: 'warn' });
                 }
                 // 強調記号の解析が上限を超えた場合、一部が装飾なしで表示される (イシュー#153)。
                 // console.warnだけでは本人が気づけないため、memoReadFailedと同じ作法でtoastも出す
                 // (公開HTMLの中身は変えず通知だけ)。
                 if (result.articles[0] && result.articles[0].markdownDegraded) {
-                    toast('長文の一部で強調・コード記号が特殊なパターンだったため、装飾なしで表示されています。内容は失われていません。', { type: 'warn' });
+                    toast('長文の一部を、装飾なしで表示しています。', { type: 'warn' });
                 }
             } else {
                 // ui-standards §2-11: 何が起きたか (errors 全件、無ければその事実自体) ＋ 次の一手を必ず出す。
