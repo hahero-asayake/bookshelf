@@ -353,7 +353,7 @@
                 <div class="detail-body" id="book-detail-pane">
                     <div class="detail-placeholder">
                         <p class="detail-placeholder-icon" data-icon="book-open" data-icon-size="36"></p>
-                        <p>本を選択すると詳細が表示されます</p>
+                        <p>本を選ぶと、ここに詳細が出ます。</p>
                     </div>
                 </div>
             </aside>
@@ -835,7 +835,7 @@
                     <input type="text" id="bookshelf-name" placeholder="本棚の名前" required>
                 </div>
                 <div class="form-group">
-                    <label for="bookshelf-parent">親本棚</label>
+                    <label for="bookshelf-parent">親の本棚</label>
                     <select id="bookshelf-parent"></select>
                     <small style="color: #888;">子は親のサブセットになります（親に無い本は追加できません）</small>
                 </div>
@@ -1534,7 +1534,7 @@
         <div class="modal-content">
             <button class="modal-close" id="descendants-pick-modal-close">×</button>
             <div class="modal-header">
-                <h2><span class="h-icon" data-icon="corner-down-right" data-icon-size="20"></span>子孫本棚にも追加</h2>
+                <h2><span class="h-icon" data-icon="corner-down-right" data-icon-size="20"></span>子の本棚にも追加</h2>
             </div>
             <div class="modal-body">
                 <p class="muted-hint">下で選んだ子の本棚にも、同じ本を追加します。</p>
@@ -1803,7 +1803,7 @@
     <script defer src="js/dashboard.js?v=2026121761"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026121702"></script>
-    <script defer src="js/bookshelf.js?v=2026121761"></script>
+    <script defer src="js/bookshelf.js?v=2026121762"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1816,10 +1816,10 @@
     <script defer src="js/screens/article-editor.js?v=2026121753"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026121651"></script>
+    <script defer src="js/screens/settings.js?v=2026121762"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/book-detail.js?v=2026121761"></script>
+    <script defer src="js/screens/book-detail.js?v=2026121762"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
@@ -1827,7 +1827,7 @@
     <!-- イシュー#545 (U8d): 本棚の一覧とツリー(サイドバーツリー・本棚一覧モーダル・作成編集フォームの
          画面部分)。article-editor.js/settings.js/book-detail.js/import.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/bookshelf-list.js?v=2026121761"></script>
+    <script defer src="js/screens/bookshelf-list.js?v=2026121762"></script>
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->

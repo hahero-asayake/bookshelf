@@ -163,7 +163,7 @@ test('左ナビの本棚の「…」: role=menu を名乗り、先頭の項目�
     await expect(page.locator('#tree-node-menu[role="menu"]')).toBeVisible();
     await expectFocusIn(page, '#tree-node-menu [data-act="edit"]', '先頭の「編集」');
     await page.keyboard.press('ArrowDown');
-    await expectFocusIn(page, '#tree-node-menu [data-act="add-child"]', '↓ で「子本棚を追加」');
+    await expectFocusIn(page, '#tree-node-menu [data-act="add-child"]', '↓ で「子の本棚を追加」');
     await page.keyboard.press('End');
     await expectFocusIn(page, '#tree-node-menu [data-act="delete"]', 'End で「削除」');
     await page.keyboard.press('Tab');

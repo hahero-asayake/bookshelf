@@ -2222,7 +2222,7 @@ class _SettingsMethods {
         const inPageEarly = this._pluginsPageMounted();
         if (!this._isSyncReady()) {
             if (inPageEarly) this._hidePluginListTools(host);
-            host.innerHTML = '<p style="color:var(--muted);">先に「同期」で保存先（Asayake ハブ・この端末のフォルダ・GitHub のどれか）を設定してください。</p>';
+            host.innerHTML = '<p style="color:var(--muted);">保存先が未設定です。「同期」で保存先を選んでください。</p>';
             return;
         }
         if (installedPlugins.length === 0) {

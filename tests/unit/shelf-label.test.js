@@ -1,6 +1,6 @@
 // イシュー#746: 本棚を単独で示す所の表示の文字 (案A・T1) を作る BookshelfManager の
 // shelfPathOn / getShelfPath / getShelfLabel / getShelfTextLabel と、その文字が
-// 本の詳細の「本棚を追加...」の選択肢 (H1・js/screens/book-detail.js) に出るまでを確かめる。
+// 本の詳細の「本棚を追加」の選択肢 (H1・js/screens/book-detail.js) に出るまでを確かめる。
 // 見本は #743 の harness/shelves-fixture.json と同じ形 (同名「小説 / SF」「漫画 / SF」・3階層・長いパス)。
 // 通知・確認の文 (bookshelf.js 側の H3〜H7・M7) は VirtualBookshelf の class が window に出ていないため
 // 単体では通せない＝画面の操作で通す E2E (tests/e2e/shelf-path-label.spec.js) で確かめる。
@@ -143,7 +143,7 @@ describe('previewReparent の補充先に key が付く (M7 の確認の文を�
     });
 });
 
-describe('H1: 本の詳細の「本棚を追加...」の選択肢に、描画の関数を通してパスが出る', () => {
+describe('H1: 本の詳細の「本棚を追加」の選択肢に、描画の関数を通してパスが出る', () => {
     function makeApp() {
         const app = Object.create(globalThis.VirtualBookshelf.prototype);
         const userData = { notes: {}, bookshelves: makeShelves(), settings: {}, hiddenBooks: [], _storage: { allInternalId: 'allx' } };

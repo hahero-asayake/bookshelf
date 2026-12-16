@@ -266,7 +266,7 @@ class _BookDetailMethods {
         if (btn) btn.focus();
     }
 
-    // 本棚セクションの本体 (所属のチップの行と、編集モードの「本棚を追加...」の欄) の HTML (イシュー#620)。
+    // 本棚セクションの本体 (所属のチップの行と、編集モードの「本棚を追加」の欄) の HTML (イシュー#620)。
     // 詳細を描く時 (showBookDetail) と、所属が変わった時の書き換え (_applyDetailShelvesEverywhere) の両方がここを通る。
     _detailShelvesBodyHtml(book, isEditMode) {
         const ico = (n, s = 14) => `<span class="h-icon">${window.renderIcon(n, { size: s })}</span>`;
@@ -287,7 +287,7 @@ class _BookDetailMethods {
         const addBookshelfHtml = (isEditMode && candidateBookshelves.length > 0) ? `
             <div class="bd-add-bookshelf">
                 <select class="bookshelf-select" data-asin="${esc(book.asin)}">
-                    <option value="">本棚を追加...</option>
+                    <option value="">本棚を追加</option>
                     ${candidateBookshelves.map(bs => `<option value="${esc(bs.id)}">${esc(typeof this.bookshelfManager?.getShelfLabel === 'function' ? this.bookshelfManager.getShelfLabel(bs) : bs.name)}</option>`).join('')}
                 </select>
                 <button class="btn btn-secondary btn-small add-to-bookshelf" data-asin="${esc(book.asin)}" type="button">${ico('plus')}追加</button>
@@ -296,7 +296,7 @@ class _BookDetailMethods {
 
         return `
             <div class="bd-chips-row${treeOn ? ' is-tree' : ''}" id="current-bookshelves-${esc(book.asin)}">
-                ${chipsHtml || '<span class="bd-empty-note">どの本棚にも追加されていません</span>'}
+                ${chipsHtml || '<span class="bd-empty-note">どの本棚にも入っていません。</span>'}
             </div>
             ${addBookshelfHtml}
         `;
@@ -307,7 +307,7 @@ class _BookDetailMethods {
         const addToBookshelfBtn = root.querySelector('.add-to-bookshelf');
         if (addToBookshelfBtn) {
             addToBookshelfBtn.addEventListener('click', (e) => {
-                // イシュー#757: 選んだ本棚の祖先とその本棚自身を開いておく (追加した行と「子孫にも追加」で入った子が見える)
+                // イシュー#757: 選んだ本棚の祖先とその本棚自身を開いておく (追加した行と「子の本棚にも追加」で入った子が見える)
                 const asin = e.currentTarget.dataset.asin;
                 const sel = root.querySelector('.bookshelf-select');
                 const picked = sel && sel.value ? this.bookshelfManager.getBySlug(sel.value) : null;
@@ -479,8 +479,8 @@ class _BookDetailMethods {
     async _saveReadDateFromUi(asin, value, choice = null) {
         const r = await this.saveReadDate(asin, value === '' ? null : value);
         if (!r.ok) {
-            const msg = r.reason === 'range' ? '1900年1月1日から今日までの日付を入れてください。'
-                : (r.reason === 'noBook' ? 'この本は蔵書に無いため、読了日を入れられません。' : '日付の形が正しくありません。');
+            const msg = r.reason === 'range' ? '読了日は1900年1月1日から今日までです。'
+                : (r.reason === 'noBook' ? 'この本は蔵書に無いため、読了日を入れられません。' : '読了日を日付として読めません。');
             const kind = choice ? choice.kind : 'date';
             this._applyReadDateEverywhere(asin, { error: msg, kind, ymd: choice ? choice.ymd : undefined, focus: this._readDateEditFocus(kind) });
             return r;
@@ -582,7 +582,7 @@ class _BookDetailMethods {
         // 紙書籍 (ISBN ASIN) では出さない。app スキームは別タブ不要 (現タブのまま外部アプリ起動)。
         const kindleMethod = (this.userData?.settings?.kindleOpenWith === 'app') ? 'app' : 'web';
         const kindleReadHtml = this.bookManager.isKindleBook(book)
-            ? `<div class="bd-read"><a class="kindle-link" href="${esc(this.bookManager.getKindleReadUrl(book, kindleMethod))}"${kindleMethod === 'web' ? ' target="_blank" rel="noopener"' : ''} title="${kindleMethod === 'app' ? 'Kindle アプリで開く（PC/Mac はその本が開く／スマホはアプリ起動のみ）' : 'Kindle Cloud Reader で開く（所有していればその本が開きます）'}">${ico('book-open')}Kindleで読む</a></div>`
+            ? `<div class="bd-read"><a class="kindle-link" href="${esc(this.bookManager.getKindleReadUrl(book, kindleMethod))}"${kindleMethod === 'web' ? ' target="_blank" rel="noopener"' : ''} title="${kindleMethod === 'app' ? 'Kindle アプリで開きます。スマホはアプリが開くだけです。' : 'Kindle Cloud Reader で開く（所有していればその本が開きます）'}">${ico('book-open')}Kindleで読む</a></div>`
             : '';
 
         // 短文メモ section (2026-06-20: 本棚 override 廃止 → ALL 1段のみ。閲覧/編集どちらでも直接編集可)
@@ -637,7 +637,7 @@ class _BookDetailMethods {
         const dupGroup = this._dupAsinInfo().get(book.asin);
         const dupNoticeHtml = dupGroup ? (dupGroup.sameTitle
             ? `<div class="bd-dup-asin-notice">${ico('info')}<span>同じ本が複数登録されています(ASIN: ${esc(dupGroup.asin)})。統合・削除は必要ありません。</span></div>`
-            : `<div class="bd-dup-asin-notice">${ico('alert-triangle')}<span>このASINは他の本と共有されています。メモ・並び順・除外設定が共有される可能性があります。「編集」の「オリジナル ASIN」欄で正しいASINに付け直すことをお勧めします。付け直した直後はメモなどが両方の本に残ります。不要な方は削除してください。</span></div>`
+            : `<div class="bd-dup-asin-notice">${ico('alert-triangle')}<span>この ASIN は他の本と共有されています。「編集」で正しい ASIN に付け直せます。</span></div>`
         ) : '';
         const basicInfoBody = `
             <div class="bd-meta">
@@ -655,7 +655,7 @@ class _BookDetailMethods {
                         <input type="date" class="edit-acquired-time" data-asin="${esc(book.asin)}" value="${this.bookManager.acquiredTimeToDateInput(book.acquiredTime)}"></div>
                     <div class="edit-field"><label>オリジナル ASIN</label>
                         <input type="text" class="edit-original-asin" data-asin="${esc(book.asin)}" value="${esc(book.asin)}" maxlength="10" pattern="[A-Z0-9]{10}"></div>
-                    <div class="edit-field"><label>変更後 ASIN (オプション)</label>
+                    <div class="edit-field"><label>変更後の ASIN（任意）</label>
                         <input type="text" class="edit-updated-asin" data-asin="${esc(book.asin)}" value="${esc(book.updatedAsin || '')}" placeholder="新しい ASIN" maxlength="10" pattern="[A-Z0-9]{10}"></div>
                 </div>
             ` : ''}
@@ -875,7 +875,7 @@ class _BookDetailMethods {
      */
     _scheduleNoteAutoSave(asin, value, modalRoot, scope = 'all') {
         const statusEl = (modalRoot || document).querySelector(`.save-note-status[data-asin="${asin}"][data-scope="${scope}"]`);
-        window.SaveStatus.set(statusEl, '入力中…'); // イシュー#518: SaveStatus経由(短文メモ)
+        window.SaveStatus.set(statusEl, '入力中'); // イシュー#518: SaveStatus経由(短文メモ)
         window.PendingSave.schedule(`book-note:${asin}::${scope}`, async ({ reason }) => {
             const saving = this.saveNote(asin, value);
             if (reason === 'leave') this.flushSync().catch(() => {});
@@ -914,7 +914,7 @@ class _BookDetailMethods {
             pane.innerHTML = `
                 <div class="detail-placeholder">
                     <p></p>
-                    <p>本を選択すると詳細が表示されます</p>
+                    <p>本を選ぶと、ここに詳細が出ます。</p>
                 </div>
             `;
         }
@@ -973,7 +973,7 @@ class _BookDetailMethods {
             titleEl.setAttribute('aria-label', `長文メモ: ${plain}`);
             titleEl.setAttribute('title', `長文メモ: ${plain}`);
         }
-        window.SaveStatus.set(statusEl, '読み込み中...'); // イシュー#518: SaveStatus経由(長文メモ)
+        window.SaveStatus.set(statusEl, '読み込み中'); // イシュー#518: SaveStatus経由(長文メモ)
         this._bookMemoWasNew = false;
         this._renderBookMemoTplEntry(); // イシュー#819: テンプレートの登録がある時だけ、ヘッダーの右 (完了の左) に入口
 
@@ -1016,7 +1016,7 @@ class _BookDetailMethods {
             await this._ensureEasyMDELoaded();
         } catch (e) {
             console.error('EasyMDE読み込みに失敗:', e);
-            window.SaveStatus.set(statusEl, 'エディタライブラリの読み込みに失敗しました');
+            window.SaveStatus.set(statusEl, '読み込めませんでした。接続を確認して開き直してください。');
             return;
         }
         // モーダルを開いた後の非同期読み込みなので、待っている間にモーダルが閉じられている
@@ -1040,7 +1040,7 @@ class _BookDetailMethods {
         const editor = this._bookMemoEditor;
         if (!ctx || !editor) return this._bookMemoFsClose({ fromHistory });
         const statusEl = document.getElementById('book-memo-status');
-        window.SaveStatus.set(statusEl, '保存中...'); // イシュー#518: SaveStatus経由(長文メモ)
+        window.SaveStatus.set(statusEl, '保存中'); // イシュー#518: SaveStatus経由(長文メモ)
         try {
             // body のみ編集させ、保持していた frontmatter (updated を自動更新) と再結合 (ADR-024)
             const content = BookshelfStorage.joinFrontmatter(this._bookMemoFrontmatter, editor.value());
@@ -1185,7 +1185,7 @@ class _BookDetailMethods {
         try { render(body, this.pluginAPI.forPlugin(pluginId), { surface: 'page', setHeader }); }
         catch (e) {
             console.error('[book-memo-tpl-page] 描画に失敗:', e);
-            body.innerHTML = `<p class="muted-hint">テンプレートの画面を出せませんでした: ${BookshelfEscape.escapeHtml(e.message || String(e))}</p>`;
+            body.innerHTML = `<p class="muted-hint">テンプレートの画面を出せませんでした（${BookshelfEscape.escapeHtml(e.message || String(e))}）。</p>`;
         }
         if (typeof window.applyIcons === 'function') window.applyIcons(page);
         return true;
@@ -1267,7 +1267,7 @@ class _BookDetailMethods {
         const book = (this.books || []).find((b) => b.asin === ctx.asin) || { asin: ctx.asin, title: ctx.title };
         const body = this.pluginAPI?.buildBookMemoTemplateBodyByKey?.(key, book);
         if (!body) {
-            window.SaveStatus.set(document.getElementById('book-memo-status'), 'テンプレートを作れませんでした');
+            window.SaveStatus.set(document.getElementById('book-memo-status'), 'テンプレートを作れませんでした。');
             return null;
         }
         let mode;

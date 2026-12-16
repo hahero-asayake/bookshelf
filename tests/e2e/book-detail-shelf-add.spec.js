@@ -1,4 +1,4 @@
-// イシュー#620: 本の詳細を開いたまま本棚に追加・一括で追加/外すと、詳細の本棚のチップと「本棚を追加...」の
+// イシュー#620: 本の詳細を開いたまま本棚に追加・一括で追加/外すと、詳細の本棚のチップと「本棚を追加」の
 // 選択肢が、その場で今の所属に合う (詳細の全体は描き直さず、未保存の入力を消さない)。
 // 起動は tests/e2e/char/bookdetail.spec.js と同じ型 (fixture を localStorage に入れ、本はクリックで開く)。
 // 保存 (saveUserData) だけを差し替える。本棚の親子は、この spec の addInitScript の中だけで足す。
@@ -170,7 +170,7 @@ test.describe('PC 幅', () => {
         await page.locator('.cfm-overlay .cfm-ok').click();
 
         await expect(chips(page)).toHaveCount(0);
-        await expect(page.locator(`#current-bookshelves-${ASIN}`)).toContainText('どの本棚にも追加されていません');
+        await expect(page.locator(`#current-bookshelves-${ASIN}`)).toContainText('どの本棚にも入っていません。');
         expect(await memberOf(page, 'fixshelf')).toBe(false);
     });
 });

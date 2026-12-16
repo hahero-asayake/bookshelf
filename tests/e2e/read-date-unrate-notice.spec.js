@@ -44,7 +44,7 @@ test('一覧のカード: ★を付けた日しか無い READ でない本の★
 
     await star.click(); // ★を外す
     await expect(notice(page)).toBeVisible();
-    await expect(notice(page)).toContainText(`★を外しました。読了日（${label}）も消えました。`);
+    await expect(notice(page)).toContainText(`★と読了日（${label}）を外しました。`);
     await expect.poll(() => JSON.stringify(pick(stored(mock, UNREAD_A))), { timeout: 15000 })
         .toBe(JSON.stringify({ rating: 0, ratedAt: null, readDate: null }));
 
@@ -67,7 +67,7 @@ test('本の詳細: READ の本で★を付けた日しか無い★を外す →
     await expect(notice(page)).toHaveCount(0);
 
     await detailStar(page, 3).click(); // ★を外す
-    await expect(notice(page)).toContainText(`★を外しました。読了日（${label}）は不明に戻りました。`);
+    await expect(notice(page)).toContainText(`★を外し、読了日（${label}）を不明に戻しました。`);
     await expect(page.locator('#book-detail-pane .bd-readdate .bd-readdate-v')).toHaveText('不明');
     await expect.poll(() => stored(mock, READ_A).ratedAt ?? null, { timeout: 15000 }).toBe(null);
 

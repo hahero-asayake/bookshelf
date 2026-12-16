@@ -1,4 +1,4 @@
-// イシュー#620: 本の詳細の本棚のチップと「本棚を追加...」の選択肢を、所属が変わった時に、描画と同じ関数で
+// イシュー#620: 本の詳細の本棚のチップと「本棚を追加」の選択肢を、所属が変わった時に、描画と同じ関数で
 // 本棚セクションだけ書き換える (_applyDetailShelvesEverywhere)。DOM の断片で確かめる。
 // 本の詳細 (js/screens/book-detail.js) を jsdom で実際に描き (showBookDetail)、所属のデータを変えてから書き換える。
 // 取り付け先は #611 の tests/unit/book-detail-memo-button.test.js と同じ型の最小の stub クラス
@@ -107,13 +107,13 @@ describe('本の詳細の本棚のチップと選択肢の書き換え (イシ�
         expect(section().querySelector('.bd-add-bookshelf')).toBeNull();
     });
 
-    it('閲覧モード: 所属が無くなると「どの本棚にも追加されていません」になり、追加欄は出ない', () => {
+    it('閲覧モード: 所属が無くなると「どの本棚にも入っていません。」になり、追加欄は出ない', () => {
         const app = makeApp();
         app.showBookDetail(book, false);
         shelf(app, 'shelf-a').books = [ASIN2];
         app._applyDetailShelvesEverywhere([ASIN]);
         expect(chipNames()).toEqual([]);
-        expect(section().textContent).toContain('どの本棚にも追加されていません');
+        expect(section().textContent).toContain('どの本棚にも入っていません。');
         expect(section().querySelector('.bookshelf-select')).toBeNull();
     });
 

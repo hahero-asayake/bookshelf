@@ -107,7 +107,7 @@ async function boot(page) {
                 const ta = host.querySelector('.psm-textarea');
                 const status = host.querySelector('.psm-status');
                 ta.addEventListener('input', () => {
-                    status.textContent = '入力中…';
+                    status.textContent = '入力中';
                     const key = `${shelf.id}::${asin}`;
                     if (timers.has(key)) clearTimeout(timers.get(key));
                     timers.set(key, setTimeout(async () => {

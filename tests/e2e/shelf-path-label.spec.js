@@ -142,17 +142,20 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
             // H3: 「漫画 / SF」に追加 → 通知
             await page.locator('.bookshelf-select').filter({ visible: true }).first().selectOption('s09');
             await page.locator('.add-to-bookshelf').filter({ visible: true }).first().click();
-            await expect(toastText(page, '「漫画 / SF」に追加しました')).toBeVisible();
+            await expect(toastText(page, '「漫画 / SF」と親の本棚（')).toBeVisible();
             // (c) 長いパス s18 への追加の通知は根の側が省かれ、自身が残る
             await page.locator('.bookshelf-select').filter({ visible: true }).first().selectOption('s18');
             await page.locator('.add-to-bookshelf').filter({ visible: true }).first().click();
-            await expect(toastText(page, `「… / ${LONG_SELF}」に追加しました`)).toBeVisible();
-            // 本文の1文 (改行の前まで) が2行までに収まる (SHELF_LABEL_TEXT_MAX の確かめ・イシュー#746 step1 の申し送り)
+            await expect(toastText(page, `「… / ${LONG_SELF}」と親の本棚（`)).toBeVisible();
+            // 本棚の名前 (「…」の閉じ括弧まで) が2行までに収まる (SHELF_LABEL_TEXT_MAX の確かめ・イシュー#746 step1 の申し送り。
+            // イシュー#964 で親の本棚を改行の2行目から同じ1文に入れた＝測る範囲は名前の閉じ括弧まで)
             const mainLines = await page.evaluate((self) => {
-                const msg = Array.from(document.querySelectorAll('#toast-container .toast-message')).find((e) => e.textContent.includes(`「… / ${self}」に追加しました`));
+                const msg = Array.from(document.querySelectorAll('#toast-container .toast-message')).find((e) => e.textContent.includes(`「… / ${self}」と親の本棚`));
                 const walker = document.createTreeWalker(msg, NodeFilter.SHOW_TEXT);
                 const node = walker.nextNode();
-                const end = node.textContent.indexOf('\n');
+                const label = `「… / ${self}」`;
+                const at = node.textContent.indexOf(label);
+                const end = at < 0 ? -1 : at + label.length;
                 const r = document.createRange();
                 r.setStart(node, 0); r.setEnd(node, end < 0 ? node.textContent.length : end);
                 return new Set(Array.from(r.getClientRects()).map((x) => Math.round(x.top))).size;
@@ -193,7 +196,7 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
             await page.locator('#bulk-shelf-list .bookshelf-popover-item').last().click({ trial: true, timeout: 5000 });
             // H4: 「漫画 / SF」へ追加 → 通知
             await page.locator('#bulk-shelf-list [data-bs-internal="s09x"]').click();
-            await expect(toastText(page, '2 冊を「漫画 / SF」に追加しました')).toBeVisible();
+            await expect(toastText(page, '2 冊を「漫画 / SF」と親の本棚（')).toBeVisible();
             // H7: 「本棚から外す」→ 確認の文
             await page.locator('#bulk-remove-shelf').click();
             await expect.poll(() => page.evaluate(() => window.__confirms.join('\n'))).toContain('冊を「漫画 / SF」から外しますか？');
@@ -295,7 +298,7 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
             await openDetailEdit(page, asinOf(150));
             await page.locator('.bookshelf-select').filter({ visible: true }).first().selectOption('s09');
             await page.locator('.add-to-bookshelf').filter({ visible: true }).first().click();
-            await expect(toastText(page, '「SF」に追加しました')).toBeVisible();
+            await expect(toastText(page, '「SF」と親の本棚（')).toBeVisible();
             await page.evaluate(() => window.bookshelf.switchBookshelf('s09'));
             await expect(page.locator('#current-bookshelf-title')).toHaveText('SF');
             await expect(page.locator('#current-bookshelf-path')).toBeHidden();

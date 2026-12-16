@@ -209,7 +209,7 @@ class _BookshelfListMethods {
     }
 
     /**
-     * ツリーノードの操作メニュー (Phase G): 編集 / 子本棚を追加 / 削除。
+     * ツリーノードの操作メニュー (Phase G): 編集 / 子の本棚を追加 / 削除。
      */
     _openTreeNodeMenu(bs, anchorEl) {
         document.getElementById('tree-node-menu')?.remove();
@@ -224,7 +224,7 @@ class _BookshelfListMethods {
             ? `<button type="button" role="menuitem" data-act="edit">${ico('pencil')}<span>編集</span></button>`
             : `
             <button type="button" role="menuitem" data-act="edit">${ico('pencil')}<span>編集</span></button>
-            <button type="button" role="menuitem" data-act="add-child">${ico('plus')}<span>子本棚を追加</span></button>
+            <button type="button" role="menuitem" data-act="add-child">${ico('plus')}<span>子の本棚を追加</span></button>
             <button type="button" role="menuitem" data-act="delete" class="is-danger">${ico('trash-2')}<span>削除</span></button>
         `;
         document.body.appendChild(menu);
@@ -443,7 +443,7 @@ class _BookshelfListMethods {
             title.innerHTML = `${titleIcon}新しい本棚`;
             if (typeof window.applyIcons === 'function') window.applyIcons(title);
             nameInput.value = '';
-            // Phase G: ツリーから「子本棚を追加」した場合は親を事前選択
+            // Phase G: ツリーから「子の本棚を追加」した場合は親を事前選択
             parentSelect.value = presetParentInternalId || '';
             setIcon('library');
             descriptionInput.value = '';

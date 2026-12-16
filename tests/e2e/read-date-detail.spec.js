@@ -185,7 +185,7 @@ test('Esc は直すのだけをやめて本の詳細は閉じない・今日よ�
     const input = row(page).locator('input[type="date"]');
     await input.fill('2999-01-01');
     await input.press('Enter');
-    await expect(row(page).getByRole('alert')).toHaveText('1900年1月1日から今日までの日付を入れてください。');
+    await expect(row(page).getByRole('alert')).toHaveText('読了日は1900年1月1日から今日までです。');
     expect((notesOf(mock.store)[READ_NO_STAR] || {}).readDate).toBeUndefined();
     await expect(input).toBeFocused();
     await input.press('Escape');
@@ -276,7 +276,7 @@ test('⑩ ★を付けた本で「なし」を選ぶ → ★と★を付けた�
     // ★を外す (rateFromUi) → 読了日は元から無いので知らせない
     await star(2).click();
     await expect.poll(() => (notesOf(mock.store)[UNREAD] || {}).rating || 0, { timeout: 15000 }).toBe(0);
-    await expect(page.getByText(/★を外しました。読了日/)).toHaveCount(0);
+    await expect(page.getByText(/★.*読了日/)).toHaveCount(0);
     await expect(val(page)).toHaveText('なし');
     expect(notesOf(mock.store)[UNREAD].readMark).toBe('none');
     expect(await read()).toBe(false);

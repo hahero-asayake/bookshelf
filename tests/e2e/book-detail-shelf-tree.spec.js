@@ -240,7 +240,7 @@ for (const [label, mobile, use] of [
             expect(await rows(page)).toEqual(['0:s01(2)', '0:s02(1)']);
             await sec(page).locator('.bookshelf-select').selectOption('s20');
             await press(page, sec(page).locator('.add-to-bookshelf'), mobile);
-            await expect(page.locator('.toast', { hasText: '祖先にも自動追加: 小説 / ミステリー' })).toBeVisible({ timeout: 5000 });
+            await expect(page.locator('.toast', { hasText: 'と親の本棚（小説 / ミステリー' })).toBeVisible({ timeout: 5000 });
             await expect(row(page, 's20')).toBeVisible();
             expect(await rows(page)).toEqual(['0:s01(4v)', '1:s07(1)', '1:s08(1v)', '2:s20', '0:s02(1)']);
         });

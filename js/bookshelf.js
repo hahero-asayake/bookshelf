@@ -1822,8 +1822,10 @@ class VirtualBookshelf {
         if (pop) pop.hidden = true;
         if (typeof this.renderBookshelfList === 'function') this.renderBookshelfList();
         if (typeof this._renderSidebarTree === 'function') this._renderSidebarTree();
-        const ancMsg = ancestors.length ? `\n（祖先にも自動追加: ${ancestors.map(a => this.bookshelfManager.getShelfTextLabel(a)).join('、')}）` : '';
-        toast(`${added} 冊を「${this.bookshelfManager.getShelfTextLabel(shelf)}」に追加しました${ancMsg}。`);
+        // 知らせに出す親の本棚は「すべての本」等の特殊な本棚を除く (どの本も入っている＝言う意味が無い・イシュー#964)
+        const ancShown = ancestors.filter(a => !a.isSpecial);
+        const ancMsg = ancShown.length ? `と親の本棚（${ancShown.map(a => this.bookshelfManager.getShelfTextLabel(a)).join('、')}）` : '';
+        toast(`${added} 冊を「${this.bookshelfManager.getShelfTextLabel(shelf)}」${ancMsg}に追加しました。`);
     }
 
     async _bulkExclude() {
@@ -3587,7 +3589,7 @@ class VirtualBookshelf {
                 // (GitHub と対称。誤って既存アカウントを空データで上書きする事故を防ぐ)。
                 // イシュー#519: confirmDialog は overlay-manager のダイアログ帯 (--ov-z-dialog) に
                 // 載るため、起動中のローディング表示より常に前面に出る (z-index実測・docs/char/boot-flow.md §2)。
-                // 確認を待つ間と初期化の間は、同期欄を「読み込み中...」のままにする。失敗の表示 (reconnect) は
+                // 確認を待つ間と初期化の間は、同期欄を「読み込み中」のままにする。失敗の表示 (reconnect) は
                 // キャンセルした時だけ出す (確認の前に出すと、読込が終わるまで「保存できませんでした」が残る・イシュー#648)
                 const ok = await window.confirmDialog({ message: `${label} には保存データがありません。\n新規データで初期化しますか？\n（別の端末・アカウントのデータがある場合はキャンセルし、ログイン先を確認してください）`, okLabel: '初期化する' });
                 if (!ok) {
@@ -4622,7 +4624,7 @@ class VirtualBookshelf {
             pathEl.textContent = folderName;
             pathEl.title = folderName;
             pathEl.style.color = '';
-            status.textContent = '読み込み中...';
+            status.textContent = '読み込み中';
             status.style.color = 'var(--muted)';
         } else if (state === 'reconnect') {
             pathEl.textContent = `${folderName || ''}（要再接続）`;
@@ -5140,7 +5142,7 @@ class VirtualBookshelf {
         if (prev.targetShelves && prev.targetShelves.length > 0) {
             const lines = prev.targetShelves.map(t => `　・${t.key ? bm.getShelfTextLabel(t.key) : t.name}: +${t.addCount} 冊`).join('\n');
             msg += `\n「子は親の本の中から持つ」制約を保つため、` +
-                   `「${bsLabel}」と子本棚の本が移動先の親本棚にも追加されます:\n${lines}`;
+                   `「${bsLabel}」と子の本棚の本が、移動先の親の本棚にも入ります。\n${lines}`;
         }
         const ok = await confirmDialog({ title: '本棚を移動', message: msg, okLabel: '移動する' });
         if (!ok) return false;
@@ -6359,7 +6361,7 @@ class VirtualBookshelf {
 
     // 本棚そのものの変更 (名前・アイコンの変更・作成・親の付け替え・削除) を、開いている本の詳細の本棚セクションへ反映する
     // (イシュー#623)。渡す本は、変わった本棚に入っている本と、開いている詳細の本。所属ではなく本棚そのものが変わるので、
-    // 開いている本がその本棚に入っていなくても書き換える (編集モードの「本棚を追加...」の選択肢には、入っていない本棚が並ぶ)。
+    // 開いている本がその本棚に入っていなくても書き換える (編集モードの「本棚を追加」の選択肢には、入っていない本棚が並ぶ)。
     _applyShelfChangeToDetail(shelves) {
         const asins = [];
         for (const bs of shelves) {
@@ -6472,7 +6474,7 @@ class VirtualBookshelf {
         const ancestors = this.bookshelfManager.getAncestors(bookshelf.internalId);
         const ancestorsToAdd = ancestors.filter(a => !(a.books || []).includes(asin));
 
-        // 子孫がいれば「子孫にも追加するか」プロンプト（Phase 2 では prompt 簡易UI）
+        // 子孫がいれば「子の本棚にも追加するか」プロンプト（Phase 2 では prompt 簡易UI）
         const descendants = this.bookshelfManager.getDescendants(bookshelf.internalId);
         const propagateTo = await this._chooseDescendantsToAddTo(descendants);
 
@@ -6492,12 +6494,12 @@ class VirtualBookshelf {
         this._onLibraryChanged();
 
         const ancestorMsg = ancestorsToAdd.length > 0
-            ? `\n（祖先にも自動追加: ${ancestorsToAdd.map(a => this.bookshelfManager.getShelfTextLabel(a)).join('、')}）`
+            ? `と親の本棚（${ancestorsToAdd.map(a => this.bookshelfManager.getShelfTextLabel(a)).join('、')}）`
             : '';
         const descendantMsg = propagateTo.length > 0
-            ? `\n（子孫にも追加: ${propagateTo.length}個の本棚）`
+            ? `${ancestorsToAdd.length > 0 ? '・' : 'と'}子の本棚（${propagateTo.length} 個）`
             : '';
-        toast(`「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」に追加しました${ancestorMsg}${descendantMsg}。`);
+        toast(`「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」${ancestorMsg}${descendantMsg}に追加しました。`);
         bookshelfSelect.value = '';
     }
 
@@ -6944,7 +6946,7 @@ class VirtualBookshelf {
      */
     async openOrCreateBookMemo(asin) {
         if (!this._isSyncReady()) {
-            toast('先に「同期」で保存先（Asayake ハブ・この端末のフォルダ・GitHub のどれか）を設定してください。');
+            toast('保存先が未設定のため、「同期」で保存先を選んでください。');
             return;
         }
         const book = this.books.find(b => b.asin === asin);
@@ -6983,7 +6985,7 @@ class VirtualBookshelf {
             this._applyDetailMemoEverywhere(asin); // イシュー#611: 詳細のボタンを「長文メモを開く」へ
         } catch (e) {
             console.error('長文メモ作成エラー:', e);
-            toast(`ファイル操作に失敗しました: ${e.message}`);
+            toast(`長文メモを作れませんでした（${e.message}）。`);
             return;
         }
 
@@ -6995,12 +6997,12 @@ class VirtualBookshelf {
             // vault 名未設定なら初回プロンプト
             if (typeof settings.obsidianVaultName === 'undefined') {
                 const vaultInput = prompt(
-                    'Obsidian で開くために vault 名を設定します\n\nこの端末のフォルダが vault 自体: vault 名を入力\nこの端末のフォルダが vault のサブフォルダ: vault 名を入力 (後でサブパスも聞きます)',
+                    'Obsidian で開くための vault 名を入れます。\n\nこの端末のフォルダが vault のサブフォルダなら、次にサブパスを聞きます。',
                     folderName
                 );
                 if (vaultInput && vaultInput.trim()) {
                     settings.obsidianVaultName = vaultInput.trim();
-                    const subInput = prompt('vault 内のサブパス (例: 40_reading)\n空欄で vault 直下', '');
+                    const subInput = prompt('vault の中のサブパス（例: 40_reading）。空欄なら vault の直下です。', '');
                     settings.obsidianSubPath = (subInput || '').trim();
                 } else {
                     settings.obsidianVaultName = '';
@@ -7013,14 +7015,14 @@ class VirtualBookshelf {
                 const subPath = (settings.obsidianSubPath || '').replace(/^\/+|\/+$/g, '');
                 const filePath = subPath ? `${subPath}/${fullPath}` : fullPath;
                 const obsidianUrl = `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filePath)}`;
-                if (await window.confirmDialog({ message: `${created ? '詳細メモを作成しました' : '詳細メモ'}\n\n${fullPath}\n（パスをクリップボードにコピー済）\n\nObsidian vault "${vaultName}" で開きますか？`, okLabel: 'Obsidian で開く' })) {
+                if (await window.confirmDialog({ message: `${created ? '長文メモを作りました。' : '長文メモ'}\n\n${fullPath}\nパスをコピーしました。\n\nObsidian の vault「${vaultName}」で開きますか？`, okLabel: 'Obsidian で開く' })) {
                     window.location.href = obsidianUrl;
                 }
             } else {
-                toast(`${folderName}/${fullPath}\n（パスをクリップボードにコピー済）\n\nvault 名が未設定です。設定 → 長文メモから「アプリ内エディタ」に切り替えるか、再度この操作で設定してください。`);
+                toast('vault 名が未設定です。もう一度開いて vault 名を入れてください。');
             }
         } else if (openWith === 'system') {
-            toast(`この端末のフォルダの ${fullPath} を OS のエクスプローラ等で開いてください。\n（パスはクリップボードにコピー済み）`);
+            toast(`パスをコピーしました（${fullPath}）。`);
         }
 
         // PC v2: 右ペインで表示中なら編集モードで開き直す (modal の互換用に旧 #book-modal もチェック)。
@@ -8407,8 +8409,8 @@ class VirtualBookshelf {
             ? NoteFields.ratingChangeNotice(book, prevNote, this.userData.notes?.[asin] || null) : null;
         if (n && window.UndoToast) {
             const msg = n.kind === 'removed'
-                ? `★を外しました。読了日（${n.label}）も消えました。`
-                : `★を外しました。読了日（${n.label}）は不明に戻りました。`;
+                ? `★と読了日（${n.label}）を外しました。`
+                : `★を外し、読了日（${n.label}）を不明に戻しました。`;
             window.UndoToast.show(msg, {
                 onUndo: () => {
                     // 知らせの後に★を付け直していたら、その操作を優先する (戻さない)

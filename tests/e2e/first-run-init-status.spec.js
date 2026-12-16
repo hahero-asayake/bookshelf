@@ -5,7 +5,7 @@
 // (js/bookshelf.js initCloudSync/initGitHubSync の updateSyncStatus('reconnect', '… (空)'))。読込が終わって
 // 「保存済み」になるまで「保存できませんでした」が残る。ふだんは欄ごと隠れているが、保存先セレクトを
 // 「この端末のフォルダ」に切り替えた時の確認の幕の後ろで見える (scripts/verify/648-results.md step1)。
-// 直した後は、確認の待ち・初期化中は「読み込み中...」、読込の後は「保存済み」。確認でキャンセルした時だけ、
+// 直した後は、確認の待ち・初期化中は「読み込み中」、読込の後は「保存済み」。確認でキャンセルした時だけ、
 // 今までどおり「保存できませんでした」と「(空)（要再接続）」を出す。
 //
 // 状態の欄の文字は MutationObserver で全部集める (一定の間隔の読み取りだと、短い間の表示を落とす)。
@@ -21,7 +21,7 @@ import { openSettingsByClick } from './helpers/settings.js';
 test.use({ viewport: { width: 1280, height: 800 } });
 
 const SAVE_FAILED = '保存できませんでした';
-const LOADING = '読み込み中...';
+const LOADING = '読み込み中';
 const GITHUB_LABEL = `${FAKE_GITHUB.owner}/${FAKE_GITHUB.repo}@${FAKE_GITHUB.branch}`;
 
 const syncStatus = (page) => page.locator('#obsidian-sync-status');
@@ -69,7 +69,7 @@ async function holdWritesForTest(page, url) {
     return { held, release };
 }
 
-/** 集めた文字の並びに「保存できませんでした」が無く、「読み込み中...」の後に done が出たこと */
+/** 集めた文字の並びに「保存できませんでした」が無く、「読み込み中」の後に done が出たこと */
 function expectLoadingThenDone(texts, done, label) {
     const seq = JSON.stringify(texts);
     expect(texts.filter((t) => t.includes(SAVE_FAILED)), `${label}: 状態の欄の文字の並び ${seq}`).toEqual([]);
@@ -102,7 +102,7 @@ for (const target of [
     { name: 'ハブ', boot: bootEmptyHub, writes: 'https://mockhub.test/data/**' },
     { name: 'GitHub', boot: bootEmptyGitHub, writes: 'https://api.github.com/**' }
 ]) {
-    test(`${target.name}: 空の保存先を初期化する間、状態の欄は「読み込み中...」で、読込の後に「保存済み」になり、「保存できませんでした」は出ない`, async ({ page }) => {
+    test(`${target.name}: 空の保存先を初期化する間、状態の欄は「読み込み中」で、読込の後に「保存済み」になり、「保存できませんでした」は出ない`, async ({ page }) => {
         test.setTimeout(90_000);
         await recordSyncStatusForTest(page);
         await target.boot(page);
@@ -175,7 +175,7 @@ test('ハブ: 初期化の途中で保存先を「この端末のフォルダ」
     expectLoadingThenDone(await syncStatusTexts(page), '保存済み', 'ハブ・切替');
 });
 
-test('ローカルのフォルダ: 空のフォルダを選んで初期化する間、状態の欄は「読み込み中...」で、読込の後に「同期済み」になり、「保存できませんでした」は出ない', async ({ page }) => {
+test('ローカルのフォルダ: 空のフォルダを選んで初期化する間、状態の欄は「読み込み中」で、読込の後に「同期済み」になり、「保存できませんでした」は出ない', async ({ page }) => {
     test.setTimeout(90_000);
     await recordSyncStatusForTest(page);
     await installFakeLocalFolder(page, { dirName: 'first-run-init-status' });

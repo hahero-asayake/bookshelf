@@ -1,5 +1,5 @@
 // イシュー#623: 本の詳細を開いたまま、本棚の名前・アイコンを変える・本棚を削除する・本棚を作る・親を付け替えると、
-// 詳細の本棚のチップと「本棚を追加...」の選択肢が、その場で今の本棚に合う (詳細は閉じず、未保存の入力は残る)。
+// 詳細の本棚のチップと「本棚を追加」の選択肢が、その場で今の本棚に合う (詳細は閉じず、未保存の入力は残る)。
 // 起動は tests/e2e/char/bookdetail.spec.js と同じ型 (fixture を localStorage に入れ、本はクリックで開く)。
 // 保存 (saveUserData) だけを差し替える。本棚の操作はすべて画面から行う
 // (ツリーの「…」→ 本棚フォーム・アイコン選択・確認ダイアログ。作法は shelf-file-delete.spec.js と同じ)。
@@ -122,7 +122,7 @@ async function deleteShelf(page, slug) {
     await expect.poll(() => shelfExists(page, slug)).toBe(false);
 }
 
-// parentSlug を渡すと、その本棚の「…」→「子本棚を追加」から作る (子の本棚は、親の本を初めから持つ)
+// parentSlug を渡すと、その本棚の「…」→「子の本棚を追加」から作る (子の本棚は、親の本を初めから持つ)
 async function createShelf(page, name, { parentSlug } = {}) {
     if (parentSlug) {
         await openTreeMenu(page, parentSlug);

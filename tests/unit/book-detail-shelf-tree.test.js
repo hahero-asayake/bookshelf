@@ -211,11 +211,11 @@ describe('本の詳細の所属本棚の字下げの木 (イシュー#757)', () 
         expect(section().querySelector('.bd-chips-row.is-tree .bd-tree')).not.toBeNull();
     });
 
-    it('所属が無い時は木を出さず「どの本棚にも追加されていません」', () => {
+    it('所属が無い時は木を出さず「どの本棚にも入っていません。」', () => {
         const app = makeApp();
         for (const s of app.userData.bookshelves) if (!s.isSpecial) s.books = s.books.filter((a) => a !== ASIN);
         app.showBookDetail(book, false);
         expect(section().querySelector('.bd-tree')).toBeNull();
-        expect(section().textContent).toContain('どの本棚にも追加されていません');
+        expect(section().textContent).toContain('どの本棚にも入っていません。');
     });
 });

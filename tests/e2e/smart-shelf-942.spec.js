@@ -152,7 +152,7 @@ for (const mobile of [false, true]) {
             await page.keyboard.press('Escape');
             await page.locator('#toggle-select-mode').click();
             await expect(page.locator('body')).not.toHaveClass(/select-mode/);
-            // 本の詳細の「本棚を追加...」の候補に自動の本棚は無い。この見本の手の本棚は「すべての本」だけ＝
+            // 本の詳細の「本棚を追加」の候補に自動の本棚は無い。この見本の手の本棚は「すべての本」だけ＝
             // 候補が0で欄そのものが出ない (自動の本棚が候補に入っていれば欄が出る)
             await page.locator('#bookshelf .book-item[data-asin="B0PS000004"]').first().click();
             await expect(page.locator('#book-detail-pane .bd-title')).toBeVisible();
