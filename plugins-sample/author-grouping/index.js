@@ -21,7 +21,7 @@ export function activate(api, manifest) {
 
             if (related.length === 0) {
                 host.innerHTML = `<h3 class="pds-title">この著者の他の蔵書</h3>
-                    <p class="pds-empty">同じ著者の他の本は蔵書にありません</p>`;
+                    <p class="pds-empty">同じ著者の他の本は蔵書にありません。</p>`;
                 return;
             }
 

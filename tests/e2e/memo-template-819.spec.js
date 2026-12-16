@@ -354,7 +354,7 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         if (await cfm.isVisible().catch(() => false)) await cfm.locator('.cfm-ok').click();
         await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();
         await expect(card.locator('.plugin-update-badge')).toHaveCount(0);
-        await expect.poll(() => store.get('plugins/memo-templates/manifest.json') || '').toContain('"0.4.0"');
+        await expect.poll(() => store.get('plugins/memo-templates/manifest.json') || '').toContain(`"${JSON.parse(readFileSync(join(here, '../../plugins-sample/memo-templates/manifest.json'), 'utf8')).version}"`);
         await page.keyboard.press('Escape');
 
         const v = await openMemo(page);

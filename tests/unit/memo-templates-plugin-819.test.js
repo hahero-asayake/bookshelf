@@ -212,10 +212,10 @@ describe('作る・直す・消す・既定を変える (管理の画面から)'
 
 describe('上限 (超える時は保存を止めて理由を出す)', () => {
     const cases = [
-        ['名前が空', { name: '   ', body: 'x' }, '名前を入れてください。'],
+        ['名前が空', { name: '   ', body: 'x' }, '名前が空です。'],
         ['名前が41字', { name: 'あ'.repeat(41), body: 'x' }, '名前は40字までです（いま41字）。'],
-        ['同じ名前', { name: '読書メモ（記事向け）', body: 'x' }, '同じ名前のテンプレートがあります。別の名前にしてください。'],
-        ['本文が空', { name: 'N', body: ' \n ' }, '本文を入れてください。'],
+        ['同じ名前', { name: '読書メモ（記事向け）', body: 'x' }, '同じ名前のテンプレートがあります。'],
+        ['本文が空', { name: 'N', body: ' \n ' }, '本文が空です。'],
         ['本文が10001字', { name: 'N', body: 'あ'.repeat(10001) }, '本文は10000字までです（いま10001字）。'],
     ];
     for (const [title, draft, msg] of cases) {
@@ -252,7 +252,7 @@ describe('上限 (超える時は保存を止めて理由を出す)', () => {
         const host = open();
         host.querySelector('.mt-new').click();
         expect(host.querySelector('.mt-name')).toBeNull();
-        expect(host.querySelector('.mt-msg').textContent).toBe('テンプレートは30個までです。使わない物を消してから作ってください。');
+        expect(host.querySelector('.mt-msg').textContent).toBe('テンプレートは30個までです。使わない物を消すと作れます。');
         expect(mod.validateTemplate(thirty, { name: 'new', body: 'x' }, null)).toMatch(/30個まで/);
         rows(host)[0].click();
         await fillAndSave(host, { name: 'T0改' });

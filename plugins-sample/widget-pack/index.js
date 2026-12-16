@@ -236,8 +236,8 @@ export function activate(api) {
         hosts.set(host, { id: 'unshelved' });
         const { all, userShelves, list } = unshelvedBooks();
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
-        if (!all) { host.innerHTML = emptyText('本を登録すると、本棚に入れていない本がここに出ます'); return; }
-        if (!list.length) { host.innerHTML = emptyText('すべての本が本棚に入っています'); return; }
+        if (!all) { host.innerHTML = emptyText('本を登録すると、本棚に入れていない本がここに出ます。'); return; }
+        if (!list.length) { host.innerHTML = emptyText('すべての本が本棚に入っています。'); return; }
         const sub = userShelves ? '並び：手に入れた順' : 'まだ本棚がありません';
         host.innerHTML = `<div class="wp-body">${bigNumber(list.length, '冊', sub)}${listHtml(list, limit)}${moreBtn('unshelved')}</div>`;
         wire(host);
@@ -246,7 +246,7 @@ export function activate(api) {
         hosts.set(host, { id: 'memo-books' });
         const { all, list } = memoBooks();
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
-        if (!all || !list.length) { host.innerHTML = emptyText('本の詳細で短文メモを書くと、ここに出ます'); return; }
+        if (!all || !list.length) { host.innerHTML = emptyText('本の詳細で短文メモを書くと、ここに出ます。'); return; }
         // メモを書いた時刻が1冊も無い時だけ、並びが手に入れた順である事を書く
         host.innerHTML = `<div class="wp-body">${bigNumber(list.length, '冊', memoBooks().dated ? '' : '並び：手に入れた順')}${listHtml(list, limit)}${moreBtn('memo')}</div>`;
         wire(host);
@@ -264,7 +264,7 @@ export function activate(api) {
                <div class="wp-track" role="progressbar" aria-valuemin="0" aria-valuemax="${esc(goal)}" aria-valuenow="${esc(n)}"><div class="wp-fill" style="width:${Math.min(100, (n / goal) * 100).toFixed(1)}%"></div></div>
                <div class="wp-sub">${n >= goal ? '目標に届きました' : `残り ${esc(formatCount(goal - n))}冊`}</div>`
             : bigNumber(n, '冊', '') + (api.openWidgetSettings ? `<button type="button" class="btn btn-small btn-secondary wp-set-goal-btn">目標を決める</button>` : '');
-        const note = undated > 0 ? noteText(`日付の分からない読了 ${formatCount(undated)}冊は数えていません（読了日か★を付けた日から数えます）`) : '';
+        const note = undated > 0 ? noteText(`読了日か★の日が無い ${formatCount(undated)}冊は数えていません。`) : '';
         const list = n ? `${listHtml(thisYear, limit)}${moreBtn('read-this-year')}` : '';
         host.innerHTML = `<div class="wp-body">${head}${num}${note}${list}</div>`;
         host.querySelector('.wp-set-goal-btn')?.addEventListener('click', (e) => { e.stopPropagation(); api.openWidgetSettings(host); });
@@ -274,9 +274,9 @@ export function activate(api) {
         hosts.set(host, { id: 'unread' });
         const { all, readAll, unread } = readSummary();
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
-        if (!all) { host.innerHTML = emptyText('本を登録すると、まだ読んでいない本がここに出ます'); return; }
-        if (!unread.length) { host.innerHTML = emptyText('すべての本を読み終えています'); return; }
-        const note = readAll === 0 ? noteText('読了日を入れた本・★を付けた本は、読み終えた本として外れます') : '';
+        if (!all) { host.innerHTML = emptyText('本を登録すると、まだ読んでいない本がここに出ます。'); return; }
+        if (!unread.length) { host.innerHTML = emptyText('すべての本を読み終えています。'); return; }
+        const note = readAll === 0 ? noteText('読了日を入れた本・★を付けた本は、読み終えた本として外れます。') : '';
         host.innerHTML = `<div class="wp-body">${bigNumber(unread.length, '冊', '並び：手に入れた順')}${note}${listHtml(unread, limit)}${moreBtn('unread')}</div>`;
         wire(host);
     };

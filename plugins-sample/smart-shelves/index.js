@@ -31,7 +31,7 @@ export function activate(api) {
         id: 'favorites',
         label: 'お気に入り',
         icon: 'heart',
-        description: '★5 を付けた本が自動で入ります',
+        description: '★5 を付けた本が自動で入ります。',
         emptyText: '本に★5 を付けると、ここに自動で入ります。',
         match: isFavorite,
         sort: byRatedAtDesc

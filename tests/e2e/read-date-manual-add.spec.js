@@ -58,7 +58,7 @@ async function openDetail(page, asin) {
 const undatedInNote = async (page) => {
     const n = goalCard(page).locator('.wp-note');
     if (await n.count() === 0) return 0;
-    const m = /日付の分からない読了 ([\d,]+)冊/.exec(await n.textContent());
+    const m = /読了日か★の日が無い ([\d,]+)冊/.exec(await n.textContent());
     return m ? Number(m[1].replace(/,/g, '')) : 0;
 };
 

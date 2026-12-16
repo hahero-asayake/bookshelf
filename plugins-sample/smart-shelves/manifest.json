@@ -1,8 +1,8 @@
 {
     "id": "smart-shelves",
     "name": "自動の本棚",
-    "version": "0.1.0",
-    "description": "★5 を付けた本が自動で入る本棚「お気に入り」を左ナビに足します。中身は★で決まり、手で足し外しはしません。",
+    "version": "0.1.1",
+    "description": "★5 の本が自動で入る本棚「お気に入り」を足します。手では出し入れしません。",
     "icon": "heart",
     "publishable": false,
     "categories": ["shelf"],

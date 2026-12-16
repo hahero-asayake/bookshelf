@@ -1,8 +1,8 @@
 {
     "id": "dark-theme",
     "name": "ダークテーマ",
-    "version": "0.2.0",
-    "description": "アプリの CSS 変数を上書きして暗色テーマに切替 (injectCSS)。⌘K コマンド/ヘッダーボタンでトグル。",
+    "version": "0.2.1",
+    "description": "アプリの色を暗くするテーマです (injectCSS)。⌘K かヘッダーのボタンで切り替えます。",
     "icon": "moon",
     "publishable": true,
     "categories": ["theme", "command"],

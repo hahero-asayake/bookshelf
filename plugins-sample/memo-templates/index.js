@@ -54,11 +54,11 @@ export function readState(cfg) {
 export function validateTemplate(templates, draft, editingId) {
     const name = String(draft?.name ?? '').trim();
     const body = normBody(draft?.body);
-    if (!editingId && templates.length >= LIMITS.count) return `テンプレートは${LIMITS.count}個までです。使わない物を消してから作ってください。`;
-    if (!name) return '名前を入れてください。';
+    if (!editingId && templates.length >= LIMITS.count) return `テンプレートは${LIMITS.count}個までです。使わない物を消すと作れます。`;
+    if (!name) return '名前が空です。';
     if (len(name) > LIMITS.name) return `名前は${LIMITS.name}字までです（いま${len(name)}字）。`;
-    if (templates.some(t => t.id !== editingId && t.name.trim() === name)) return '同じ名前のテンプレートがあります。別の名前にしてください。';
-    if (!body.trim()) return '本文を入れてください。';
+    if (templates.some(t => t.id !== editingId && t.name.trim() === name)) return '同じ名前のテンプレートがあります。';
+    if (!body.trim()) return '本文が空です。';
     if (len(body) > LIMITS.body) return `本文は${LIMITS.body}字までです（いま${len(body)}字）。`;
     return null;
 }
@@ -167,7 +167,7 @@ function renderSettings(host, { state, save, applyRegistrations, ctx }) {
         const st = state();
         setHeader(null); // 面の頭は「長文メモのテンプレート」・← 戻るは面を閉じる
         root.textContent = '';
-        root.append(el('p', { class: 'mt-hint' }, '★ の付いたテンプレートが、新しく作る長文メモに最初から入ります。書く途中でも、エディタの「テンプレート」から選んで入れられます。'));
+        root.append(el('p', { class: 'mt-hint' }, '★ のテンプレートが新しい長文メモに入ります。書く途中でも選べます。'));
         const list = el('div', { class: 'mt-list', role: 'list' });
         for (const t of st.templates) {
             const isDef = t.id === st.defaultId;
@@ -182,7 +182,7 @@ function renderSettings(host, { state, save, applyRegistrations, ctx }) {
         const none = el('button', { type: 'button', class: `mt-row mt-none${st.defaultId === null ? ' is-default' : ''}`, role: 'listitem' },
             el('span', { class: 'mt-row-main' },
                 el('span', { class: 'mt-row-name' }, '既定なし（題名だけ）'),
-                el('span', { class: 'mt-row-first' }, '新しいメモは「# 題名」だけで始まります')),
+                el('span', { class: 'mt-row-first' }, '新しいメモは「# 題名」だけで始まります。')),
             rowMark(st.defaultId === null));
         none.addEventListener('click', async () => {
             if (state().defaultId === null) return;
@@ -194,7 +194,7 @@ function renderSettings(host, { state, save, applyRegistrations, ctx }) {
             el('span', { class: 'mt-ico', html: icon('plus', '＋') }), '新しいテンプレート');
         add.addEventListener('click', () => {
             if (state().templates.length >= LIMITS.count) {
-                msg = `テンプレートは${LIMITS.count}個までです。使わない物を消してから作ってください。`;
+                msg = `テンプレートは${LIMITS.count}個までです。使わない物を消すと作れます。`;
                 showList();
                 return;
             }

@@ -1,8 +1,8 @@
 {
     "id": "highlights-builtin",
     "name": "Kindle ハイライト表示",
-    "version": "0.3.0",
-    "description": "本詳細ペインに Kindle ハイライトを表示 (registerDetailSection)。アプリで取り込んだハイライトを api.getHighlights で読み、取り込み直すと再読み込みなしで描き直す。",
+    "version": "0.3.1",
+    "description": "本の詳細に Kindle のハイライトを出します (registerDetailSection, api.getHighlights)。取り込み直すとすぐ反映します。",
     "icon": "highlighter",
     "publishable": true,
     "categories": ["detail"],

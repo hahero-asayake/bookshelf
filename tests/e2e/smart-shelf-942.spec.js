@@ -56,7 +56,7 @@ for (const mobile of [false, true]) {
             await expect(page).toHaveURL(/#\/bookshelf\/~favorites$/);
             await expect(page.locator('#current-bookshelf-title')).toHaveText('お気に入り');
             // 題の下の説明はプラグインが渡した description (なぜこの本が入ったか)
-            await expect(page.locator('#current-bookshelf-desc')).toHaveText('★5 を付けた本が自動で入ります');
+            await expect(page.locator('#current-bookshelf-desc')).toHaveText('★5 を付けた本が自動で入ります。');
             await expect.poll(() => listedAsins(page)).toEqual(['B0PS000004', 'B0PS000001']);
             // 記事を書く入口 (鉛筆) は出さない
             await expect(page.locator('#shelf-write-article')).toBeHidden();

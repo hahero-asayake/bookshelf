@@ -26,7 +26,7 @@ describe('smart-shelves の見本', () => {
         const reg = vi.fn();
         activate({ registerSmartShelf: reg });
         expect(reg).toHaveBeenCalledTimes(1);
-        expect(reg.mock.calls[0][0]).toMatchObject({ id: 'favorites', label: 'お気に入り', icon: 'heart', description: '★5 を付けた本が自動で入ります' });
+        expect(reg.mock.calls[0][0]).toMatchObject({ id: 'favorites', label: 'お気に入り', icon: 'heart', description: '★5 を付けた本が自動で入ります。' });
         expect(() => activate({})).not.toThrow();
     });
 });

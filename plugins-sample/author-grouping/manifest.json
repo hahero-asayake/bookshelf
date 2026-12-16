@@ -1,8 +1,8 @@
 {
     "id": "author-grouping",
     "name": "同じ著者の本",
-    "version": "0.2.0",
-    "description": "本詳細ペインに「この著者の他の蔵書」セクションを追加 (registerDetailSection)。クリックでその本へ遷移。",
+    "version": "0.2.1",
+    "description": "本の詳細に「この著者の他の蔵書」を出します (registerDetailSection)。押すとその本へ移ります。",
     "icon": "users",
     "publishable": true,
     "categories": ["detail"],

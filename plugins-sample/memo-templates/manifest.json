@@ -1,8 +1,8 @@
 {
     "id": "memo-templates",
     "name": "メモテンプレート",
-    "version": "0.4.0",
-    "description": "長文メモのテンプレート（雛形）を作って名前を付け、書く時に選んで入れる。最初は要点・感想・引用の1つ。",
+    "version": "0.4.1",
+    "description": "長文メモのテンプレートを作り、書く時に選んで入れます。最初は1つ入っています。",
     "icon": "notebook-pen",
     "publishable": true,
     "categories": ["memo"],
