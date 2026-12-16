@@ -6,6 +6,7 @@ import hub from '../../cf-worker/asayake-hub.js';
 import cdn from '../../cf-worker/bookshelf-cdn.js';
 import { makeSqliteD1 } from './helpers/sqlite-d1.js';
 
+const KEY2 = 'hk_def456', UID2 = 'u2', SITE2 = 'site2';
 const KEY = 'hk_abc123', UID = 'u1', SITE = 'site1', B = `sites/${SITE}/`, P = `pushed/${SITE}/`;
 const A1 = 'AbCdEfGhI1', A2 = 'AbCdEfGhI2', NEWID = 'ZyXwVuTsR9';
 // 256×256 の PNG (ハブの decodePublishPng の検査に通る最小の形)
@@ -38,7 +39,7 @@ function makeR2() {
         store, failAt: 0, putCount: 0, putLog: [],
         async get(k) {
             const o = store.get(k);
-            return o ? { body: o.body, size: o.size, httpEtag: `"${o.etag}"`, text: async () => (typeof o.body === 'string' ? o.body : new TextDecoder().decode(o.body)) } : null;
+            return o ? { body: o.body, size: o.size, httpEtag: `"${o.etag}"`, arrayBuffer: async () => (typeof o.body === 'string' ? new TextEncoder().encode(o.body) : new Uint8Array(o.body)).buffer, text: async () => (typeof o.body === 'string' ? o.body : new TextDecoder().decode(o.body)) } : null;
         },
         async head(k) { const o = store.get(k); return o ? { size: o.size } : null; },
         async put(k, body) {
@@ -56,7 +57,7 @@ function makeR2() {
 
 const art = (id, v) => `<!doctype html><html><head><title>${id} ${v}</title></head><body><h1>${id} ${v}</h1></body></html>`;
 
-async function setup({ split = true, d1 = true, auto } = {}) {
+async function setup({ split = true, d1 = true, auto, name = 'アリス', username = 'alice', unlisted = false } = {}) {
     const R2 = makeR2();
     await R2.put(B + 'index.html', '<html>top</html>');
     await R2.put(B + `${A1}/index.html`, art(A1, 'v0'));
@@ -65,18 +66,22 @@ async function setup({ split = true, d1 = true, auto } = {}) {
     const used0 = [...R2.store.values()].reduce((s, o) => s + o.size, 0);
     const KV = makeKV({
         [`key:${KEY}`]: { uid: UID, siteId: SITE, created: 1 },
-        [`uid:${UID}`]: { uid: UID, siteId: SITE, createdAt: 0, username: 'alice' },
-        [`uname:alice`]: { uid: UID, siteId: SITE },
+        [`uid:${UID}`]: { uid: UID, siteId: SITE, createdAt: 0, ...(username ? { username } : {}) },
+        [`uname:alice`]: { uid: UID, siteId: SITE, ...(unlisted ? { unlisted: true } : {}) },
+        [`key:${KEY2}`]: { uid: UID2, siteId: SITE2, created: 1 },
+        [`uid:${UID2}`]: { uid: UID2, siteId: SITE2, createdAt: 0, username: 'bob' },
+        [`uname:bob`]: { uid: UID2, siteId: SITE2 },
         [`usage:${UID}`]: String(used0)
     });
     const env = { KV, BUCKET: R2, GOOGLE_CLIENT_ID: 'c', HUB_DOMAIN: 'hub.test', ...(split ? { PUSH_SPLIT_UIDS: `other,${UID}` } : {}) };
     if (d1) {
         env.DB = makeSqliteD1();
+        if (name) env.DB._db.prepare("INSERT INTO profiles (uid, display_name, created_at, updated_at) VALUES (?, ?, 1, 1)").run(UID, name);
         if (auto !== undefined) env.DB._db.prepare('INSERT INTO publish_settings (uid, auto_publish, updated_at) VALUES (?, ?, 1)').run(UID, auto ? 1 : 0);
     }
     return { R2, KV, env, used0 };
 }
-const call = (env, path, init = {}) => hub.fetch(new Request('https://hub.test' + path, { ...init, headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...(init.headers || {}) } }), env, {});
+const call = (env, path, init = {}, key = KEY) => hub.fetch(new Request('https://hub.test' + path, { ...init, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(init.headers || {}) } }), env, {});
 const publish = (env, body) => call(env, '/publish', { method: 'POST', body: JSON.stringify({ affiliateTag: '', deleteMissing: false, ...body }) });
 const serve = (s, id) => cdn.fetch(new Request(`https://bookshelf.asayake.org/alice/${id}/`), { ...s.env }, { waitUntil() {} });
 const has = (s, key) => s.R2.store.has(key);
@@ -256,5 +261,146 @@ describe('切り替え OFF は今の道', () => {
         expect(body.states).toBeUndefined();
         expect(has(s, B + `${NEWID}/index.html`)).toBe(true);
         expect([...s.R2.store.keys()].some(k => k.startsWith('pushed/'))).toBe(false);
+    });
+});
+
+const post = (env, path, body, key) => call(env, path, { method: 'POST', body: JSON.stringify(body) }, key);
+const r2Snap = (s) => JSON.stringify([...s.R2.store.keys()].sort());
+const d1Snap = (s) => JSON.stringify(s.env.DB._db.prepare('SELECT * FROM article_pub ORDER BY uid, public_id').all());
+
+describe('門 (gateReasons) と自動公開 (step3)', () => {
+    it('URL の名前が無いと公開待ち (gate に username)・配信で出ない', async () => {
+        const s = await setup({ username: null });
+        const body = await (await publish(s.env, { files: artFiles(NEWID, 'v1') })).json();
+        expect(body.states[NEWID]).toBe('pending');
+        expect(body.gate).toEqual(['username']);
+        expect(has(s, B + `${NEWID}/index.html`)).toBe(false);
+    });
+    it('名前が無い (profile も D1 も空) と公開待ち (gate に name)。この push の profile に名前があれば通る', async () => {
+        const s = await setup({ name: '' });
+        const b1 = await (await publish(s.env, { files: artFiles(NEWID, 'v1') })).json();
+        expect(b1.states[NEWID]).toBe('pending');
+        expect(b1.gate).toEqual(['name']);
+        const s2 = await setup({ name: '' });
+        const b2 = await (await publish(s2.env, { files: artFiles(NEWID, 'v1'), profile: { displayName: 'アリス' } })).json();
+        expect(b2.states[NEWID]).toBe('published');
+        expect((await serve(s2, NEWID)).status).toBe(200);
+    });
+    it('unlisted の人には名前の門を当てない (URL の名前の門は当てる)', async () => {
+        const s = await setup({ name: '', unlisted: true });
+        const body = await (await publish(s.env, { files: artFiles(NEWID, 'v1') })).json();
+        expect(body.gate).toEqual([]);
+        expect(body.states[NEWID]).toBe('published');
+    });
+    it('POST /publish/settings で自動公開を OFF/ON にすると、初めての push の状態が変わる', async () => {
+        const s = await setup();
+        expect((await post(s.env, '/publish/settings', { autoPublish: false })).status).toBe(200);
+        expect((await (await publish(s.env, { files: artFiles(NEWID, 'v1') })).json()).states[NEWID]).toBe('private');
+        expect((await (await call(s.env, '/publish/articles')).json()).autoPublish).toBe(false);
+        await post(s.env, '/publish/settings', { autoPublish: true });
+        expect((await (await publish(s.env, { files: artFiles(A2, 'v1') })).json()).states[A2]).toBe('published');
+    });
+});
+
+describe('公開待ちの繰り上げ (promotePending)', () => {
+    it('URL の名前を付けると、公開待ちが配信で 200 になる', async () => {
+        const s = await setup({ username: null });
+        s.KV.store.delete('uname:alice');
+        await publish(s.env, { files: artFiles(NEWID, 'v1') });
+        expect(stateOf(s, NEWID)).toBe('pending');
+        expect((await post(s.env, '/username', { username: 'alice' })).status).toBe(200);
+        expect(stateOf(s, NEWID)).toBe('published');
+        expect((await serve(s, NEWID)).status).toBe(200);
+    });
+    it('名前が入った (syncProfile) 後に公開待ちが繰り上がる', async () => {
+        const s = await setup({ name: '' });
+        await publish(s.env, { files: artFiles(NEWID, 'v1') });
+        expect(stateOf(s, NEWID)).toBe('pending');
+        await publish(s.env, { files: [{ path: 'index.html', content: 'x' }], profile: { displayName: 'アリス' } });
+        expect(stateOf(s, NEWID)).toBe('published');
+        expect((await serve(s, NEWID)).status).toBe(200);
+    });
+});
+
+describe('POST /publish/visibility と GET /publish/articles', () => {
+    it('非公開で 404・公開で 200 (index.html を最後に写す)', async () => {
+        const s = await setup();
+        await publish(s.env, { files: artFiles(NEWID, 'v1') });
+        const r1 = await (await post(s.env, '/publish/visibility', { ids: [NEWID], publish: false })).json();
+        expect(r1.results).toEqual([{ publicId: NEWID, state: 'private' }]);
+        expect((await serve(s, NEWID)).status).toBe(404);
+        s.R2.putLog = [];
+        const r2 = await (await post(s.env, '/publish/visibility', { ids: [NEWID], publish: true })).json();
+        expect(r2.results[0].state).toBe('published');
+        expect(s.R2.putLog.slice(-2)).toEqual([`${NEWID}/og.png`, `${NEWID}/index.html`]);
+        expect(await (await serve(s, NEWID)).text()).toContain(`${NEWID} v1`);
+        const list = await (await call(s.env, '/publish/articles')).json();
+        expect(list.gate).toEqual({ name: true, username: true, missing: [] });
+        expect(list.articles).toEqual([{ publicId: A1, state: 'published', moderated: false }, { publicId: NEWID, state: 'published', moderated: false }]);
+    });
+    it('公開で門が足りなければ公開待ちに留める', async () => {
+        const s = await setup({ auto: false, name: '' });
+        await publish(s.env, { files: artFiles(NEWID, 'v1') });
+        const r = await (await post(s.env, '/publish/visibility', { ids: [NEWID], publish: true })).json();
+        expect(r.results[0]).toMatchObject({ state: 'pending', gate: ['name'] });
+        expect((await serve(s, NEWID)).status).toBe(404);
+    });
+    it('今の記事 (pushed/ に無い) を非公開にすると、消す前に pushed/ へ写る', async () => {
+        const s = await setup();
+        await post(s.env, '/publish/visibility', { ids: [A1], publish: false });
+        expect(has(s, P + `${A1}/index.html`)).toBe(true);
+        expect(has(s, P + `${A1}/og.png`)).toBe(true);
+        expect(has(s, B + `${A1}/index.html`)).toBe(false);
+        expect((await serve(s, A1)).status).toBe(404);
+        await post(s.env, '/publish/visibility', { ids: [A1], publish: true });
+        expect(await (await serve(s, A1)).text()).toContain(`${A1} v0`);
+    });
+    it('他人の記事は別のセッションから公開も非公開もできない (R2 も D1 も変わらない)', async () => {
+        const s = await setup({ auto: false });
+        s.env.PUSH_SPLIT_UIDS = `${UID},${UID2}`;
+        await publish(s.env, { files: artFiles(NEWID, 'v1') });
+        const r0 = r2Snap(s), d0 = d1Snap(s);
+        for (const pub of [true, false]) {
+            const r = await (await post(s.env, '/publish/visibility', { ids: [NEWID, A1], publish: pub, uid: UID, siteId: SITE }, KEY2)).json();
+            expect(r.results.every(x => x.error === 'not found')).toBe(true);
+        }
+        expect(r2Snap(s)).toBe(r0);
+        expect(d1Snap(s)).toBe(d0);
+        expect((await serve(s, NEWID)).status).toBe(404);
+    });
+    it('ids の検査 (空・形・数) は 400。切り替えが off の uid には articles と visibility は 404', async () => {
+        const s = await setup();
+        for (const ids of [[], ['x'], 'x', Array(201).fill(A1)]) expect((await post(s.env, '/publish/visibility', { ids, publish: true })).status).toBe(400);
+        const off = await setup({ split: false });
+        expect((await call(off.env, '/publish/articles')).status).toBe(404);
+        expect((await post(off.env, '/publish/visibility', { ids: [A1], publish: false })).status).toBe(404);
+        expect(has(off, B + `${A1}/index.html`)).toBe(true);
+    });
+});
+
+describe('POST /publish/settings のタグ (切り替えが off でも効く)', () => {
+    it('空のタグが届く・形の合わないタグは 400', async () => {
+        const s = await setup({ split: false });
+        s.KV.store.set(`uid:${UID}`, JSON.stringify({ uid: UID, siteId: SITE, username: 'alice', affiliateTag: 'old-22' }));
+        const r = await post(s.env, '/publish/settings', { affiliateTag: '' });
+        expect(r.status).toBe(200);
+        expect(JSON.parse(s.KV.store.get(`uid:${UID}`)).affiliateTag).toBe('');
+        expect((await post(s.env, '/publish/settings', { affiliateTag: 'new-22' })).status).toBe(200);
+        expect(JSON.parse(s.KV.store.get(`uid:${UID}`)).affiliateTag).toBe('new-22');
+        expect((await post(s.env, '/publish/settings', { affiliateTag: 'a b' })).status).toBe(400);
+        expect(JSON.parse(s.KV.store.get(`uid:${UID}`)).affiliateTag).toBe('new-22');
+    });
+});
+
+describe('退会 (R06)', () => {
+    it('pushed/ と article_pub・publish_settings の行も消える', async () => {
+        const s = await setup({ auto: true });
+        await publish(s.env, { files: artFiles(NEWID, 'v1') });
+        expect(has(s, P + `${NEWID}/index.html`)).toBe(true);
+        const res = await call(s.env, '/account', { method: 'DELETE' });
+        expect(res.status).toBe(200);
+        expect([...s.R2.store.keys()].some(k => k.startsWith(P) || k.startsWith(B))).toBe(false);
+        expect(s.env.DB._db.prepare('SELECT COUNT(*) c FROM article_pub WHERE uid = ?').get(UID).c).toBe(0);
+        expect(s.env.DB._db.prepare('SELECT COUNT(*) c FROM publish_settings WHERE uid = ?').get(UID).c).toBe(0);
     });
 });

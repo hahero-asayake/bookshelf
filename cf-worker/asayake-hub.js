@@ -112,6 +112,9 @@ export default {
             if (path === '/usage' && request.method === 'GET') return cors(await handleUsage(request, env), env, request);
             if (path === '/publish' && request.method === 'POST') return cors(await handlePublish(request, env), env, request);
             if (path === '/publish/file' && request.method === 'GET') return cors(await handlePublishFile(request, env), env, request);
+            if (path === '/publish/articles' && request.method === 'GET') return cors(await handlePublishArticles(request, env), env, request);
+            if (path === '/publish/visibility' && request.method === 'POST') return cors(await handlePublishVisibility(request, env), env, request);
+            if (path === '/publish/settings' && request.method === 'POST') return cors(await handlePublishSettings(request, env), env, request);
             if (path === '/data/batch' && request.method === 'POST') return cors(await handleBatch(request, env, ctx), env, request);
             if (path === '/account' && request.method === 'DELETE') return cors(await handleAccountDelete(request, env), env, request);
             if (path === '/admin/plan' && request.method === 'POST') return cors(await handleAdminSetPlan(request, env), env, request);
@@ -333,6 +336,7 @@ async function handleUsername(request, env) {
                 .bind(`https://bookshelf.asayake.org/${username}/`, sess.uid).run();
         } catch (e) { console.warn('[username] 索引の url 更新に失敗:', e && e.message); }
     }
+    await promotePending(env, sess.uid);   // イシュー#958: URL の名前が付いたら公開待ちを繰り上げる (失敗しても成功させる)
 
     return json({ username, bookshelfBase: `https://bookshelf.asayake.org/${username}/` });
 }
@@ -928,13 +932,7 @@ async function handlePublish(request, env) {
     // 本人の Amazon アフィタグを記録 (/go が Plus 時に解決して使う)。文字種を制限。
     // affiliateTag は uid レコードに書く。課金 (setPlan) は plan:<uid>、使用量 (addUsage) は usage:<uid> を
     // 書くのでキーを共有せず、これらの並行書込が互いをクロバーしない (ADR-035 競合対策)。
-    if (rec && typeof affiliateTag === 'string') {
-        const t = affiliateTag.trim().slice(0, 32);
-        if (/^[A-Za-z0-9_-]*$/.test(t) && (rec.affiliateTag || '') !== t) {
-            rec.affiliateTag = t;
-            await env.KV.put(`uid:${sess.uid}`, JSON.stringify(rec));
-        }
-    }
+    if (rec && typeof affiliateTag === 'string') await applyAffiliateTag(env, sess.uid, rec, affiliateTag);
 
     // 全 put を先に (失敗時はここで throw → delete に進まず旧ファイルを消さない)、最後に削除
     for (const p of puts) await env.BUCKET.put(p.key, p.content);
@@ -968,8 +966,186 @@ async function handlePublish(request, env) {
 const ARTICLE_REL = /^([0-9A-Za-z]{10})\/(.+)$/;
 function articleIdOf(rel) { const m = ARTICLE_REL.exec(rel); return m ? m[1] : null; }
 
-// 門 (イシュー#958 step3 で中身を作る)。足りない物の名前の列を返す (空＝満たす)。今は仮の門＝常に満たす。
-async function pushGate(env, uid) { return []; }
+// Amazon アフィタグの検査と記録の1か所 (POST /publish と POST /publish/settings)。空も受ける (タグを外す)。
+// 返り値: 'bad' (文字種が合わない＝記録しない) | 'same' | 'saved'
+async function applyAffiliateTag(env, uid, rec, affiliateTag) {
+    const t = String(affiliateTag).trim().slice(0, 32);
+    if (!/^[A-Za-z0-9_-]*$/.test(t)) return 'bad';
+    if ((rec.affiliateTag || '') === t) return 'same';
+    rec.affiliateTag = t;
+    await env.KV.put(`uid:${uid}`, JSON.stringify(rec));
+    return 'saved';
+}
+
+// 一覧に出さない印 (unlisted) の人か。印の正本は uname:<username> (handlePublish と同じ読み方)
+async function readUnlisted(env, uid, rec) {
+    if (!rec || !rec.username) return false;
+    const u = await env.KV.get(`uname:${rec.username}`, 'json');
+    return !!(u && u.uid === uid && u.unlisted === true);
+}
+
+// 公開の門の1か所 (イシュー#958)。足りない物の名前の列を返す (空＝満たす)。
+//   'username' = URL の名前 (KV uid:<uid>.username) が無い
+//   'name'     = 名前が空 (この push の profile の名前と D1 profiles.display_name のどちらも空)。
+//                unlisted の人 (運営のテスト用・profiles の行を持たない作り) には当てない
+// D1 が読めない時は throw する (呼ぶ側で「決めない」へ倒す)。
+async function gateReasons(env, uid, { profile } = {}) {
+    const out = [];
+    const rec = await env.KV.get(`uid:${uid}`, 'json');
+    if (!rec || !rec.username) out.push('username');
+    if (!(await readUnlisted(env, uid, rec))) {
+        let name = '';
+        if (profile && typeof profile === 'object' && !Array.isArray(profile)) {
+            const n = normalizeProfileName(profile.displayName);
+            if (!n.error) name = n.name;
+        }
+        if (!name && hasD1(env)) {
+            const row = await env.DB.prepare(`SELECT display_name FROM profiles WHERE uid = ?1`).bind(uid).first();
+            name = row && row.display_name ? String(row.display_name) : '';
+        }
+        if (!name) out.push('name');
+    }
+    return out;
+}
+
+// pushed/ の1記事を sites/ へ写す (get → put・index.html を最後)。運営の非表示 (sites.hidden=1) の時は写さない
+async function copyArticleToSites(env, uid, siteId, id) {
+    if (hasD1(env)) {
+        const h = await env.DB.prepare(`SELECT hidden FROM sites WHERE uid = ?1 AND public_id = ?2`).bind(uid, id).first();
+        if (h && Number(h.hidden)) return false;
+    }
+    const pre = `pushed/${siteId}/${id}/`;
+    const keys = [...(await listSizes(env, pre)).keys()];
+    keys.sort((a, b) => (a === pre + 'index.html') - (b === pre + 'index.html'));
+    for (const k of keys) {
+        const o = await env.BUCKET.get(k);
+        if (!o) continue;
+        await env.BUCKET.put(`sites/${siteId}/${k.slice(`pushed/${siteId}/`.length)}`, await o.arrayBuffer());
+    }
+    return keys.length > 0;
+}
+
+// sites/ から1記事を外す。pushed/ に無い今の記事は、先に sites/ → pushed/ へ写す (手元に何も残らなくなるのを防ぐ)
+async function removeArticleFromSites(env, siteId, id) {
+    const sPre = `sites/${siteId}/${id}/`, pPre = `pushed/${siteId}/${id}/`;
+    const sKeys = [...(await listSizes(env, sPre)).keys()];
+    const pKeys = await listSizes(env, pPre);
+    if (!pKeys.size) {
+        for (const k of sKeys) {
+            const o = await env.BUCKET.get(k);
+            if (o) await env.BUCKET.put(pPre + k.slice(sPre.length), await o.arrayBuffer());
+        }
+    }
+    await unpublishFromSites(env, `sites/${siteId}/`, id, sKeys.map(k => k.slice(`sites/${siteId}/`.length)));
+}
+
+async function writeArticleState(env, uid, id, state) {
+    await env.DB.prepare(`INSERT INTO article_pub (uid, public_id, state, updated_at) VALUES (?1, ?2, ?3, ?4)
+        ON CONFLICT(uid, public_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at`).bind(uid, id, state, Date.now()).run();
+}
+
+// 公開待ちの繰り上げ (URL の名前を付けた後・名前が入った後)。門を満たせば pending を published にして sites/ へ写す。
+// 失敗しても呼んだ側は成功させる (次の push で揃う)。
+async function promotePending(env, uid) {
+    try {
+        if (!hasD1(env) || !isPushSplit(env, uid)) return 0;
+        const rs = await env.DB.prepare(`SELECT public_id FROM article_pub WHERE uid = ?1 AND state = 'pending'`).bind(uid).all();
+        const ids = (rs.results || []).map(r => r.public_id);
+        if (!ids.length) return 0;
+        if ((await gateReasons(env, uid)).length) return 0;
+        const rec = await env.KV.get(`uid:${uid}`, 'json');
+        if (!rec || !rec.siteId) return 0;
+        for (const id of ids) {
+            await writeArticleState(env, uid, id, 'published');
+            await copyArticleToSites(env, uid, rec.siteId, id);
+        }
+        return ids.length;
+    } catch (e) {
+        console.warn('[promotePending] 公開待ちの繰り上げが失敗 (次の push で揃う):', e && e.message);
+        return 0;
+    }
+}
+
+// 自分の記事の id の集合 (pushed/ と sites/ の <publicId>/)
+async function ownArticleIds(env, siteId) {
+    const ids = new Set();
+    for (const base of [`pushed/${siteId}/`, `sites/${siteId}/`]) {
+        for (const key of (await listSizes(env, base)).keys()) { const id = articleIdOf(key.slice(base.length)); if (id) ids.add(id); }
+    }
+    return ids;
+}
+
+// GET /publish/articles (本人のセッションだけ・切り替えの裏だけ)
+async function handlePublishArticles(request, env) {
+    const sess = await requireAuth(request, env);
+    if (!isPushSplit(env, sess.uid)) return json({ error: 'not found' }, 404);
+    if (!hasD1(env)) throw httpError(503, 'd1 unavailable');
+    const set = await env.DB.prepare(`SELECT auto_publish FROM publish_settings WHERE uid = ?1`).bind(sess.uid).first();
+    const missing = await gateReasons(env, sess.uid);
+    const ids = await ownArticleIds(env, sess.siteId);
+    const st = new Map(((await env.DB.prepare(`SELECT public_id, state FROM article_pub WHERE uid = ?1`).bind(sess.uid).all()).results || []).map(r => [r.public_id, r.state]));
+    const hid = new Set(((await env.DB.prepare(`SELECT public_id FROM sites WHERE uid = ?1 AND hidden = 1`).bind(sess.uid).all()).results || []).map(r => r.public_id));
+    return json({
+        autoPublish: !set || Number(set.auto_publish) !== 0,
+        // gate の各欄は「満たしているか」。missing は足りない物の名前の列
+        gate: { name: !missing.includes('name'), username: !missing.includes('username'), missing },
+        articles: [...ids].sort().map(id => ({ publicId: id, state: st.get(id) || 'published', moderated: hid.has(id) }))
+    });
+}
+
+// POST /publish/visibility {ids, publish} (本人のセッションだけ・切り替えの裏だけ)。行と R2 は sess だけで決める
+async function handlePublishVisibility(request, env) {
+    await enforceWriteLimit(request, env);
+    const sess = await requireAuth(request, env);
+    if (!isPushSplit(env, sess.uid)) return json({ error: 'not found' }, 404);
+    const { ids, publish } = await request.json().catch(() => ({}));
+    if (!Array.isArray(ids) || !ids.length || ids.length > INDEX_MAX_PER_UID || ids.some(id => typeof id !== 'string' || !PUBLIC_ID.test(id))) throw httpError(400, 'bad ids');
+    if (typeof publish !== 'boolean') throw httpError(400, 'publish must be boolean');
+    if (!hasD1(env)) throw httpError(503, 'd1 unavailable');
+    const own = await ownArticleIds(env, sess.siteId);
+    const missing = publish ? await gateReasons(env, sess.uid) : [];
+    const results = [];
+    for (const id of new Set(ids)) {
+        if (!own.has(id)) { results.push({ publicId: id, error: 'not found' }); continue; }
+        if (!publish) {
+            await writeArticleState(env, sess.uid, id, 'private');   // 先に印 (重なった push の読み直しが見る)
+            await removeArticleFromSites(env, sess.siteId, id);
+            results.push({ publicId: id, state: 'private' });
+        } else if (missing.length) {
+            await writeArticleState(env, sess.uid, id, 'pending');
+            results.push({ publicId: id, state: 'pending', gate: missing });
+        } else {
+            await writeArticleState(env, sess.uid, id, 'published');
+            const copied = await copyArticleToSites(env, sess.uid, sess.siteId, id);
+            results.push({ publicId: id, state: 'published', ...(copied ? {} : { moderated: true }) });
+        }
+    }
+    return json({ ok: true, results, gate: missing });
+}
+
+// POST /publish/settings {autoPublish?, affiliateTag?} (本人のセッションだけ・切り替えが off でも効く)
+async function handlePublishSettings(request, env) {
+    await enforceWriteLimit(request, env);
+    const sess = await requireAuth(request, env);
+    const { autoPublish, affiliateTag } = await request.json().catch(() => ({}));
+    if (autoPublish !== undefined && typeof autoPublish !== 'boolean') throw httpError(400, 'autoPublish must be boolean');
+    if (affiliateTag !== undefined && typeof affiliateTag !== 'string') throw httpError(400, 'affiliateTag must be string');
+    const out = { ok: true };
+    if (affiliateTag !== undefined) {
+        const rec = await env.KV.get(`uid:${sess.uid}`, 'json');
+        if (!rec) throw httpError(401, 'unknown session');
+        const r = await applyAffiliateTag(env, sess.uid, rec, affiliateTag);
+        if (r === 'bad') throw httpError(400, 'bad affiliateTag');
+        out.affiliateTag = rec.affiliateTag || '';
+    }
+    if (autoPublish !== undefined) {
+        if (!hasD1(env)) throw httpError(503, 'd1 unavailable');
+        await env.DB.prepare(`INSERT INTO publish_settings (uid, auto_publish, updated_at) VALUES (?1, ?2, ?3)
+            ON CONFLICT(uid) DO UPDATE SET auto_publish = excluded.auto_publish, updated_at = excluded.updated_at`).bind(sess.uid, autoPublish ? 1 : 0, Date.now()).run();
+        out.autoPublish = autoPublish;
+    }
+    return json(out);
+}
 
 // quota の数え方の1か所 (R21): 記事ごとに pushed/ に在ればその大きさ、無ければ (今の記事) sites/ の大きさ。
 // 加えて記事でない sites/ の物。sites/ の記事の写しは pushed/ に在る間は数えない。
@@ -1101,7 +1277,7 @@ async function handlePublishSplit(request, env, sess) {
             const rowState = new Map((rs.results || []).map(r => [r.public_id, r.state]));
             const setRow = await env.DB.prepare(`SELECT auto_publish FROM publish_settings WHERE uid = ?1`).bind(sess.uid).first();
             const auto = !setRow || Number(setRow.auto_publish) !== 0;
-            gate = await pushGate(env, sess.uid);
+            gate = await gateReasons(env, sess.uid, { profile });
             for (const id of ids) {
                 const has = (m, b) => [...m.keys()].some(k => k.startsWith(`${b}${id}/`));
                 if (rowState.has(id)) {
@@ -1135,13 +1311,7 @@ async function handlePublishSplit(request, env, sess) {
         - countedBytes(sitesEx, pushedEx, sBase, pBase);
     const rec = await env.KV.get(`uid:${sess.uid}`, 'json');
     if (rec && (await getUsed(env, sess.uid)) + delta > (await getPlan(env, sess.uid)).quotaBytes) throw httpError(413, 'quota exceeded');
-    if (rec && typeof affiliateTag === 'string') {
-        const t = affiliateTag.trim().slice(0, 32);
-        if (/^[A-Za-z0-9_-]*$/.test(t) && (rec.affiliateTag || '') !== t) {
-            rec.affiliateTag = t;
-            await env.KV.put(`uid:${sess.uid}`, JSON.stringify(rec));
-        }
-    }
+    if (rec && typeof affiliateTag === 'string') await applyAffiliateTag(env, sess.uid, rec, affiliateTag);
 
     // 置く順: アイコン → 記事 (pushed/) → 一覧等 → profile.json
     const ordered = [...sitePuts.filter(p => putRank(p.key) === 0), ...artPutList, ...sitePuts.filter(p => putRank(p.key) !== 0)];
@@ -1272,6 +1442,7 @@ async function syncProfile(env, uid, profile, unlisted, { avatarVersions = new S
                 avatar_v = CASE WHEN profiles.status = 'hidden' THEN '' ELSE excluded.avatar_v END`
         ).bind(uid, n.name, now, av).run();
         const row = await env.DB.prepare(`SELECT status FROM profiles WHERE uid = ?1`).bind(uid).first();
+        if (n.name) await promotePending(env, uid);   // イシュー#958: 名前が入ったら公開待ちを繰り上げる (失敗しても成功させる)
         return { state: row && row.status === 'hidden' ? 'hidden' : 'saved' };
     } catch (e) {
         console.warn('[profile] D1 への書き込みが失敗 (公開は成功扱い):', e && e.message);
@@ -1440,6 +1611,8 @@ async function deleteCommunityData(env, uid, siteId = null) {
         q(`DELETE FROM comments WHERE uid = ?1`),
         q(`DELETE FROM reports WHERE target_type = 'profile' AND target_id = ?1`),   // この利用者の頁への通報 (イシュー#808)
         q(`DELETE FROM profiles WHERE uid = ?1`),
+        q(`DELETE FROM article_pub WHERE uid = ?1`),        // 記事の公開の状態 (イシュー#958)
+        q(`DELETE FROM publish_settings WHERE uid = ?1`),   // 自動公開の設定 (イシュー#958)
     ];
     // 記事の閲覧数 (イシュー#914)。鍵は site_id。取り消し・削除では消さず (再公開で数が続く)、退会でだけ消す
     if (siteId) {
@@ -1496,6 +1669,7 @@ async function handleAccountDelete(request, env) {
     try {
         await deletePrefix(env, `data/${sess.uid}/`);
         if (sess.siteId) await deletePrefix(env, `sites/${sess.siteId}/`);
+        if (sess.siteId) await deletePrefix(env, `pushed/${sess.siteId}/`);   // push 済みの記事 (イシュー#958)
         await deleteCommunityData(env, sess.uid, sess.siteId);   // 索引・通報・スター・コメント (ADR-099・旧穴④)・閲覧数 (#914)
     } catch (e) {
         if (uidRec) await env.KV.put(`uid:${sess.uid}`, JSON.stringify(uidRec));
