@@ -27,6 +27,8 @@ const KINDS = [
         path: /^\/(@[^/?#\s]{3,30}|channel\/UC[A-Za-z0-9_-]{22})$/, reserved: [], label: (id) => id.startsWith('@') ? id : id.replace(/^channel\//, '') },
 ];
 const KIND_MAP = new Map(KINDS.map(k => [k.kind, k]));
+// ホスト → 種類 (管理画面の /me.js がリンクを送る前に kind を決める・イシュー#962。表は KINDS の1か所)
+export const LINK_KIND_BY_HOST = Object.freeze(Object.fromEntries(KINDS.flatMap(k => k.hosts.map(h => [h, k.kind]))));
 
 const chars = (s) => Array.from(s).length;
 

@@ -19,7 +19,7 @@ const OUT = resolve(arg('out', join(ROOT, '_local')));
 const JP = /[ぁ-んァ-ヶ一-龥]/;
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
 // 公開ページを組み立てるファイル (kind=public。head のメタは ogp)
-const PUBLIC_JS = new Set(['js/publish-article-generator.js', 'cf-worker/top-page.js', 'cf-worker/top-page-v1.js', 'cf-worker/about-page.js', 'cf-worker/report-page.js', 'cf-worker/suspended-page.js', 'cf-worker/user-page.js']);
+const PUBLIC_JS = new Set(['js/publish-article-generator.js', 'cf-worker/top-page.js', 'cf-worker/top-page-v1.js', 'cf-worker/about-page.js', 'cf-worker/report-page.js', 'cf-worker/suspended-page.js', 'cf-worker/user-page.js', 'cf-worker/me-page.js']);
 // 利用者が読む文ではないもの (robots.txt・sitemap と、ユーザー名の禁止語の一覧)
 const SKIP_JS = new Set(['cf-worker/seo.js', 'cf-worker/username-blocklist-data.js', 'cf-worker/reserved-usernames.js']);
 const TAG_SEP = '\u0001';   // タグの跡 (文言を分けるが行は進めない)

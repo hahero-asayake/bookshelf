@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { JSDOM } from 'jsdom';
 import worker from '../../cf-worker/bookshelf-cdn.js';
-import { ME_SCRIPT_VERSION, ME_OFF_TEXT, APP_EDIT_BASE } from '../../cf-worker/me-page.js';
+import { ME_SCRIPT_VERSION, ME_OFF_TEXT, APP_EDIT_BASE, appEditUrl, ME_RENAME_NOTE } from '../../cf-worker/me-page.js';
 import { isReservedTopLevel, isValidUsername } from '../../cf-worker/reserved-usernames.js';
 import { makeSqliteD1 } from './helpers/sqlite-d1.js';
 
@@ -92,7 +92,7 @@ async function boot({ key = 'hk_test', tab = '', server }) {
     const calls = [];
     if (key) w.sessionStorage.setItem('bookshelf.hub.bookmarksKey', key);
     w.fetch = async (u, opt = {}) => {
-        calls.push({ url: u, method: opt.method || 'GET', auth: opt.headers && opt.headers.Authorization, body: opt.body ? JSON.parse(opt.body) : null });
+        calls.push({ url: u, method: opt.method || 'GET', auth: opt.headers && opt.headers.Authorization, body: typeof opt.body === 'string' ? JSON.parse(opt.body) : (opt.body || null) });
         const [status, body] = server(u, opt);
         return { status, ok: status >= 200 && status < 300, json: async () => body };
     };
@@ -129,7 +129,7 @@ describe('/me.js の記事タブ', () => {
     it('数字・設定のタブでも off の人は同じ知らせ', async () => {
         for (const tab of ['stats', 'settings']) {
             const t = await boot({ tab, server: () => [404, {}] });
-            expect(t.calls[0].url).toBe(`${HUB}/me/settings`);
+            expect(t.calls[0].url).toBe(tab === 'stats' ? `${HUB}/me/stats?period=28` : `${HUB}/me/settings`);
             expect(t.$('#me-off').hidden).toBe(false);
         }
     });
@@ -151,7 +151,7 @@ describe('/me.js の記事タブ', () => {
         expect(meta).toContain('ブックマーク 1');
         expect(t.menu('AAAAAAAAA1')).toEqual(['非公開にする', 'アプリで編集', '記事を開く', 'URL をコピー']);
         expect(t.menu('AAAAAAAAA3')).toEqual(['公開する', 'アプリで編集', 'URL をコピー']);
-        expect(t.row('AAAAAAAAA1').querySelector('.row-menu-box a').getAttribute('href')).toBe(APP_EDIT_BASE);
+        expect(t.row('AAAAAAAAA1').querySelector('.row-menu-box a').getAttribute('href')).toBe(appEditUrl('AAAAAAAAA1'));
         expect(t.row('AAAAAAAAA3').querySelector('.badge').textContent).toBe('非公開');
         const note = t.row('AAAAAAAAA4').querySelector('.row-note');
         expect(t.row('AAAAAAAAA4').querySelector('.badge').textContent).toBe('公開待ち');
@@ -243,5 +243,119 @@ describe('/me.js の記事タブ', () => {
         await t.settle();
         expect(t.$('#me-status').textContent).toBe('1件を公開待ちにしました。');
         expect(t.row('AAAAAAAAA1').querySelector('.row-note').textContent).toBe('公開するには名前の設定が要ります。設定を開く');
+    });
+});
+
+// ---- #962 step4: 数字タブ・設定タブ・「アプリで編集」のリンクの形 ----
+const STATS = {
+    period: '28', from: '2026-11-20', to: '2026-12-17',
+    totals: { views: 165, likes: 4, bookmarks: 2, articles: 2 },
+    daily: [{ day: '2026-12-15', views: 10 }, { day: '2026-12-16', views: 0 }, { day: '2026-12-17', views: 5 }],
+    articles: [
+        { publicId: 'AAAAAAAAA1', title: '三体を読み終えて', url: `${ORIGIN}/alice/AAAAAAAAA1/`, views: 128, likes: 3, bookmarks: 1 },
+        { publicId: 'AAAAAAAAA2', title: '新書から5冊', url: `${ORIGIN}/alice/AAAAAAAAA2/`, views: 37, likes: 1, bookmarks: 1 }
+    ]
+};
+const SETTINGS = {
+    autoPublish: true, affiliateTag: '', username: 'alice', unlisted: false,
+    name: '本の虫', bio: '週に1冊。', links: [{ kind: 'x', url: 'https://x.com/honnomushi' }], avatarUrl: null, hidden: false,
+    limits: { name: 30, bio: 160, bioLines: 5, links: 5 }, gate: { name: true, username: true, missing: [] }
+};
+
+describe('/me.js の数字タブ', () => {
+    it('合計4つ・日ごとの棒・記事ごとの表 (ブックマークの列あり)。期間の札で読み直す', async () => {
+        const t = await boot({ tab: 'stats', server: (u) => u.startsWith(`${HUB}/me/stats?period=`) ? [200, STATS] : [500, {}] });
+        expect(t.$('#me-stats').hidden).toBe(false);
+        expect([...t.w.document.querySelectorAll('#me-totals .tile')].map((e) => e.textContent)).toEqual(['閲覧165', 'スキ4', 'ブックマーク2', '公開中の記事2']);
+        const bars = [...t.w.document.querySelectorAll('#me-graph span')];
+        expect(bars.map((b) => b.style.height)).toEqual(['100%', '2%', '50%']);
+        expect(t.$('#me-graph-from').textContent).toBe('12月15日');
+        expect([...t.w.document.querySelectorAll('.tbl thead th')].map((e) => e.textContent)).toEqual(['記事', '閲覧', 'スキ', 'ブックマーク']);
+        const rows = [...t.w.document.querySelectorAll('#me-stats-rows tr')].map((r) => [...r.children].map((c) => c.textContent));
+        expect(rows).toEqual([['三体を読み終えて', '128', '3', '1'], ['新書から5冊', '37', '1', '1']]);
+        expect(t.w.document.body.textContent).not.toMatch(/流入元|読了率/);
+        t.$('#me-period .chip[data-p="7"]').click();
+        await t.settle();
+        expect(t.calls.map((c) => c.url)).toEqual([`${HUB}/me/stats?period=28`, `${HUB}/me/stats?period=7`]);
+        expect(t.$('#me-period .chip[data-p="7"]').getAttribute('aria-pressed')).toBe('true');
+    });
+});
+
+describe('/me.js の設定タブ', () => {
+    const server = (extra = {}) => (u, opt = {}) => {
+        if (u === `${HUB}/me/settings`) return [200, { ...SETTINGS, ...extra }];
+        if (u === `${HUB}/publish/settings`) return [200, { ok: true }];
+        if (u === `${HUB}/profile`) return [200, { ok: true }];
+        if (u === `${HUB}/username`) return opt.body && JSON.parse(opt.body).username === 'taken' ? [409, { error: 'username taken' }] : [200, { username: 'bob' }];
+        if (u === `${HUB}/account`) return [200, { ok: true }];
+        return [500, {}];
+    };
+    it('値を描く。タグは表示だけ (欄が無い)・字数の上限は口の limits・転送の注記', async () => {
+        const t = await boot({ tab: 'settings', server: server() });
+        expect(t.$('#me-auto').checked).toBe(true);
+        expect(t.$('#me-tag').textContent).toBe('未設定');
+        expect(t.w.document.querySelector('#me-settings input[id*=tag]')).toBe(null);
+        expect(t.$('#me-name').value).toBe('本の虫');
+        expect(t.$('#me-name-max').textContent).toBe('30');
+        expect(t.$('#me-bio-count').textContent).toBe('5／160');
+        expect([...t.w.document.querySelectorAll('#me-links input')].map((i) => i.value)).toEqual(['https://x.com/honnomushi']);
+        expect(t.$('#me-uname').value).toBe('alice');
+        expect(t.$('#me-settings').textContent).toContain(ME_RENAME_NOTE);
+        expect(t.$('#me-open-page').getAttribute('href')).toBe(`${ORIGIN}/alice/`);
+    });
+    it('自動で公開の切り替えは POST /publish/settings。保存は PUT /profile (リンクの種類をホストで決める) → 名前を変えた時だけ POST /username', async () => {
+        const t = await boot({ tab: 'settings', server: server() });
+        t.$('#me-auto').checked = false;
+        t.$('#me-auto').dispatchEvent(new t.w.Event('change'));
+        await t.settle();
+        expect(t.calls.at(-1)).toMatchObject({ url: `${HUB}/publish/settings`, method: 'POST', body: { autoPublish: false } });
+        expect(t.$('#me-status').textContent).toBe('push 時の自動の公開を止めました。');
+        t.$('#me-link-add').click();
+        t.w.document.querySelectorAll('#me-links input')[1].value = 'https://example.com/blog';
+        t.$('#me-save').click();
+        await t.settle();
+        const put = t.calls.find((c) => c.url === `${HUB}/profile`);
+        expect(put).toMatchObject({ method: 'PUT', body: { displayName: '本の虫', bio: '週に1冊。', links: [{ kind: 'x', url: 'https://x.com/honnomushi' }, { kind: 'web', url: 'https://example.com/blog' }] } });
+        expect(t.calls.some((c) => c.url === `${HUB}/username`)).toBe(false);
+        expect(t.$('#me-status').textContent).toBe('保存しました。');
+        t.$('#me-uname').value = 'taken';
+        t.$('#me-save').click();
+        await t.settle();
+        expect(t.calls.at(-1)).toMatchObject({ url: `${HUB}/username`, method: 'POST', body: { username: 'taken' } });
+        expect(t.$('#me-error').textContent).toBe('この URL の名前は使われています。別の名前を入れてください。');
+    });
+    it('一覧に出さない印の人はプロフィールの欄を出さない', async () => {
+        const t = await boot({ tab: 'settings', server: server({ unlisted: true, name: '', links: [] }) });
+        expect(t.$('#me-prof').hidden).toBe(true);
+        expect(t.$('#me-prof-note').hidden).toBe(false);
+    });
+    it('退会は確かめの面を挟んで DELETE /account・鍵を消す。ログアウトも鍵を消す', async () => {
+        const t = await boot({ tab: 'settings', server: server() });
+        t.$('#me-leave').click();
+        expect(t.$('#me-leave-box').hidden).toBe(false);
+        expect(t.calls.some((c) => c.url === `${HUB}/account`)).toBe(false);
+        t.$('#me-leave-cancel').click();
+        expect(t.$('#me-leave-box').hidden).toBe(true);
+        t.$('#me-leave').click();
+        t.$('#me-leave-go').click();
+        await t.settle();
+        expect(t.calls.at(-1)).toMatchObject({ url: `${HUB}/account`, method: 'DELETE' });
+        expect(t.w.sessionStorage.getItem('bookshelf.hub.bookmarksKey')).toBe(null);
+        const t2 = await boot({ tab: 'settings', server: server() });
+        t2.$('#me-logout').click();
+        expect(t2.w.sessionStorage.getItem('bookshelf.hub.bookmarksKey')).toBe(null);
+    });
+});
+
+describe('「アプリで編集」のリンクの形', () => {
+    it('アプリの入口 + #/publish?pid=<publicId>。今のアプリの router はどの route にも当てずホームに着く (#/publish/<id> と取り違えない)', async () => {
+        const { readFileSync } = await import('node:fs');
+        const win = {};
+        new Function('window', readFileSync(new URL('../../js/router.js', import.meta.url), 'utf8'))(win);
+        const r = Object.create(win.BookshelfRouter.prototype);
+        const url = appEditUrl('AbC0123xyZ');
+        expect(url).toBe(`${APP_EDIT_BASE}#/publish?pid=AbC0123xyZ`);
+        expect(r.parse(url.slice(url.indexOf('#')))).toEqual({ view: 'main' });
+        expect(r.parse('#/publish/AbC0123xyZ')).toEqual({ view: 'publish', id: 'AbC0123xyZ' });
     });
 });

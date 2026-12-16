@@ -11,9 +11,10 @@
 
 import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
+import { LINK_KIND_BY_HOST } from './profile-part.js';
 
 // /me.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const ME_SCRIPT_VERSION = 1;
+export const ME_SCRIPT_VERSION = 2;
 
 // タブ (並び順もこの順)。?tab= が無い・知らない値は記事
 export const ME_TABS = Object.freeze([['posts', '記事'], ['stats', '数字'], ['settings', '設定']]);
@@ -22,11 +23,20 @@ export function meTab(raw) {
     return ME_TABS.some(([id]) => id === t) ? t : 'posts';
 }
 
-// 「アプリで編集」の行き先。アプリに publicId で記事を開く道はまだ無い (続きの⑦・#962 step4 で形を決める)＝今はアプリの入口
-export const APP_EDIT_BASE = 'https://asayake.org/bookshelf/';
+// 「アプリで編集」の行き先 (#962 step4 で決めた形)＝アプリの入口 (hub-chrome.js の HUB_ACTION_WRITE・同じアプリ) + '#/publish?pid=<publicId>'。
+// 今のアプリ (js/router.js) はこの hash をどの route にも当てず main (ホーム) に着く (#/publish/<id> はアプリの記事の id で別物＝
+// '/publish/' の後に '?' が来るので当たらない)。publicId で記事を開く道は続きの⑦で router に足す (07_残検討事項)。
+export const APP_EDIT_BASE = HUB_ACTION_WRITE.href;
+export function appEditUrl(publicId) {
+    return `${APP_EDIT_BASE}#/publish?pid=${encodeURIComponent(String(publicId || ''))}`;
+}
+
+// URL の名前を変えた時の注記。配信 (bookshelf-cdn.js) は旧い名前のレコードに movedTo を持つ時、同じ道のまま新しい名前へ 301 で送る。
+// 旧い名前は解放されず他の人は取れない (asayake-hub.js handleUsername)。
+export const ME_RENAME_NOTE = '前の URL は新しい URL へ転送されます。前の名前は人に渡りません。';
 
 // 切り替えが off の人 (データの口が 404) に出す知らせ (2文・#948)
-export const ME_OFF_TEXT = '管理画面はまだ使えません。記事の公開はアプリの公開の画面で行ってください。';
+export const ME_OFF_TEXT = '管理画面はまだ使えません。記事の公開は、アプリの公開の画面で行います。';
 
 // 許す通信は /bookmarks と同じ (自ホストの script・GIS・hub)。同じ関数を使い、字を2か所に持たない。
 export function mePageCsp(hubApiOrigin) {
@@ -94,7 +104,37 @@ export function renderMePage({ tab = '', googleClientId = '' } = {}) {
   .row-menu-box{position:absolute;right:0;top:44px;z-index:5;min-width:200px;padding:4px 0;margin:0;list-style:none;background:var(--hub-bg);border:1px solid #c8c6bf;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.12)}
   .row-menu-box a,.row-menu-box button{display:flex;align-items:center;width:100%;min-height:44px;padding:0 16px;font:inherit;font-size:14px;color:var(--hub-fg);text-decoration:none;background:none;border:0;text-align:left;cursor:pointer}
   #me-empty{font-size:14px;color:var(--hub-sub);padding:16px 0}
-  @media (min-width:900px){.flt{grid-template-columns:1fr auto}}
+  h2{font-size:16px;margin:24px 0 8px}
+  .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .tile{border:1px solid var(--hub-line);border-radius:8px;padding:10px 12px}
+  .tile-k{font-size:13px;color:var(--hub-sub);margin:0}
+  .tile-v{font-size:22px;font-weight:700;margin:0}
+  .graph{display:flex;align-items:flex-end;gap:1px;height:120px;border-bottom:1px solid var(--hub-line)}
+  .graph span{flex:1 1 0;min-width:1px;background:var(--hub-accent);border-radius:2px 2px 0 0}
+  .graph-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--hub-sub);margin:4px 0 0}
+  .tbl-wrap{overflow-x:auto}
+  .tbl{width:100%;border-collapse:collapse;font-size:14px}
+  .tbl th,.tbl td{padding:8px 6px;border-bottom:1px solid var(--hub-line);text-align:right;white-space:nowrap}
+  .tbl th:first-child,.tbl td:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}
+  .tbl th{font-size:13px;color:var(--hub-sub);font-weight:600}
+  .set-row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;border-bottom:1px solid var(--hub-line)}
+  .set-val{color:var(--hub-sub);font-size:14px}
+  .sw{width:22px;height:22px}
+  .fld{display:grid;gap:4px;margin:12px 0 0;font-size:14px;font-weight:600}
+  .fld input[type=text],.fld input[type=url],.fld textarea{font:inherit;font-size:16px;font-weight:400;padding:8px 12px;border:1px solid #c8c6bf;border-radius:8px;background:var(--hub-bg);color:var(--hub-fg);width:100%}
+  .count{font-size:12px;color:var(--hub-sub);text-align:right;margin:2px 0 0}
+  .set-avatar{display:flex;align-items:center;gap:12px}
+  .set-avatar img,.avatar-empty{width:64px;height:64px;border-radius:50%;border:1px solid var(--hub-line);object-fit:cover}
+  .avatar-empty{display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:var(--hub-sub)}
+  .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .links{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .links li{display:flex;gap:8px}
+  #me-save{margin:16px 0 0}
+  .set-acts{display:flex;flex-wrap:wrap;gap:8px}
+  .btn-danger{color:#c23a3a;border-color:#e3b4b4}
+  .leave{margin:12px 0 0;padding:12px;border:1px solid #e3b4b4;border-radius:8px;font-size:14px}
+  .leave p{margin:0 0 8px}
+  @media (min-width:900px){.flt{grid-template-columns:1fr auto}.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -103,7 +143,7 @@ ${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
   <h1>管理画面</h1>
   <nav class="me-tabs" aria-label="管理画面のタブ">${tabs}</nav>
   <section id="me-login" hidden>
-    <p class="hint">管理画面を使うには、Google でログインしてください。</p>
+    <p class="hint">管理画面は、Google でログインすると使えます。</p>
     <button type="button" class="btn btn-primary" id="me-login-btn">ログイン</button>
     <div id="me-gsi"></div>
   </section>
@@ -133,8 +173,73 @@ ${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
     <ul id="me-list" class="me-list"></ul>
     <p id="me-empty" hidden></p>
   </section>
-  <section id="me-stats" aria-label="数字" hidden></section>
-  <section id="me-settings" aria-label="設定" hidden></section>
+  <section id="me-stats" aria-label="数字" hidden>
+    <div class="chips" id="me-period" role="group" aria-label="期間" style="margin:0 0 8px">
+      <button type="button" class="chip" data-p="28" aria-pressed="true">過去28日</button>
+      <button type="button" class="chip" data-p="7" aria-pressed="false">過去7日</button>
+      <button type="button" class="chip" data-p="all" aria-pressed="false">すべて</button>
+    </div>
+    <p class="hint" id="me-range"></p>
+    <div class="tiles" id="me-totals"></div>
+    <h2>日ごとの閲覧</h2>
+    <div class="graph" id="me-graph" role="img" aria-label="日ごとの閲覧"></div>
+    <p class="graph-ends"><span id="me-graph-from"></span><span id="me-graph-to"></span></p>
+    <h2>記事ごとの数字</h2>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th scope="col">記事</th><th scope="col">閲覧</th><th scope="col">スキ</th><th scope="col">ブックマーク</th></tr></thead>
+      <tbody id="me-stats-rows"></tbody>
+    </table></div>
+    <p class="hint" id="me-stats-empty" hidden>この期間に数えた記事はありません。</p>
+    <p class="hint">公開中の記事だけを数えます。</p>
+  </section>
+  <section id="me-settings" aria-label="設定" hidden>
+    <h2>公開</h2>
+    <div class="set-row">
+      <label for="me-auto">push 時に自動で公開</label>
+      <input type="checkbox" id="me-auto" class="sw">
+    </div>
+    <div class="set-row">
+      <span>Amazon アソシエイト タグ</span>
+      <span class="set-val" id="me-tag"></span>
+    </div>
+    <p class="hint">タグはアプリの設定で変えます。</p>
+    <h2>プロフィール</h2>
+    <p class="hint" id="me-prof-note" hidden></p>
+    <div id="me-prof">
+      <div class="set-avatar">
+        <img id="me-avatar" alt="" width="64" height="64" hidden>
+        <span class="avatar-empty" id="me-avatar-empty">なし</span>
+        <label class="btn" for="me-avatar-file">アイコンを替える</label>
+        <input type="file" id="me-avatar-file" accept="image/png,image/jpeg,image/webp" class="vh">
+      </div>
+      <label class="fld" for="me-name"><span>名前（<span id="me-name-max"></span>字まで）</span>
+        <input type="text" id="me-name" autocomplete="off"></label>
+      <label class="fld" for="me-bio"><span>自己紹介（<span id="me-bio-max"></span>字まで）</span>
+        <textarea id="me-bio" rows="4"></textarea></label>
+      <p class="count" id="me-bio-count"></p>
+      <div class="fld"><span>リンク</span>
+        <ul id="me-links" class="links"></ul>
+        <button type="button" class="btn" id="me-link-add">＋ リンクを追加</button>
+      </div>
+    </div>
+    <label class="fld" for="me-uname"><span>URL の名前</span>
+      <input type="text" id="me-uname" autocomplete="off" spellcheck="false" maxlength="30"></label>
+    <p class="hint">${ME_RENAME_NOTE}</p>
+    <button type="button" class="btn btn-primary" id="me-save">保存</button>
+    <h2>アカウント</h2>
+    <div class="set-acts">
+      <a class="btn" id="me-open-page" href="/top">自分のページを開く</a>
+      <button type="button" class="btn" id="me-logout">ログアウト</button>
+      <button type="button" class="btn btn-danger" id="me-leave">退会</button>
+    </div>
+    <div class="leave" id="me-leave-box" role="group" aria-label="退会の確かめ" hidden>
+      <p>退会すると、公開した記事と自分のページは消え、元に戻せません。</p>
+      <div class="set-acts">
+        <button type="button" class="btn btn-danger" id="me-leave-go">退会する</button>
+        <button type="button" class="btn" id="me-leave-cancel">キャンセル</button>
+      </div>
+    </div>
+  </section>
   <script src="/me.js?v=${ME_SCRIPT_VERSION}"></script>
 </main>
 </body>
@@ -148,7 +253,8 @@ export function renderMeScript(hubApiOrigin) {
     return `(function(){
   'use strict';
   var HUB = ${JSON.stringify(String(hubApiOrigin || ''))};
-  var APP_EDIT = ${JSON.stringify(APP_EDIT_BASE)};
+  var APP_EDIT = ${JSON.stringify(APP_EDIT_BASE + '#/publish?pid=')};
+  var LINK_KIND = ${JSON.stringify(LINK_KIND_BY_HOST)};
   var root = document.getElementById('me-root'); if (!root) return;
   var TAB = root.dataset.tab || 'posts', GID = root.dataset.googleClientId || '';
   var KEY = 'bookshelf.hub.bookmarksKey', ME = 'bookshelf.hub.me';
@@ -167,12 +273,12 @@ export function renderMeScript(hubApiOrigin) {
     opt.headers.Authorization = 'Bearer ' + getKey();
     return fetch(HUB + path, opt);
   }
-  function showLogin(msg){
+  function showLoginError(msg){
     put(KEY, null); put(ME, null);
-    $('me-login').hidden = false; $('me-posts').hidden = true;
+    $('me-login').hidden = false; ['me-posts', 'me-stats', 'me-settings'].forEach(function(id){ $(id).hidden = true; });
     setError(msg || '');
   }
-  function showOff(){ $('me-off').hidden = false; $('me-posts').hidden = true; }
+  function showOff(){ $('me-off').hidden = false; ['me-posts', 'me-stats', 'me-settings'].forEach(function(id){ $(id).hidden = true; }); }
 
   // ---- ログイン (GIS は押した時に読む・#954) ----
   function gsiReady(){ return !!(window.google && google.accounts && google.accounts.id); }
@@ -288,7 +394,7 @@ export function renderMeScript(hubApiOrigin) {
     var ul = document.createElement('ul'); ul.className = 'row-menu-box';
     if (a.state === 'published') menuItem(ul, '非公開にする', function(){ setVisibility([a.publicId], false); });
     else menuItem(ul, '公開する', function(){ setVisibility([a.publicId], true); });
-    menuItem(ul, 'アプリで編集', null, APP_EDIT);
+    menuItem(ul, 'アプリで編集', null, APP_EDIT + encodeURIComponent(a.publicId));
     var live = a.state === 'published' && !a.moderated && ARTICLE_RE.test(String(a.url || ''));
     if (live) menuItem(ul, '記事を開く', null, a.url);
     if (ARTICLE_RE.test(String(a.url || ''))) menuItem(ul, 'URL をコピー', function(){ copyUrl(a.url); });
@@ -322,7 +428,7 @@ export function renderMeScript(hubApiOrigin) {
     var btns = [$('me-bulk-pub'), $('me-bulk-priv')]; btns.forEach(function(b){ b.disabled = true; });
     api('/publish/visibility', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids, publish: publish }) })
       .then(function(r){
-        if (r.status === 401) { showLogin('ログインが切れています。もう一度ログインしてください。'); return; }
+        if (r.status === 401) { showLoginError('ログインが切れています。もう一度ログインしてください。'); return; }
         if (r.status === 404) { showOff(); return; }
         if (r.status === 429) { setError('操作が多すぎます。時間をおいて、もう一度お試しください。'); return; }
         if (!r.ok) { setError('変更できませんでした。時間をおいて、もう一度お試しください。'); return; }
@@ -339,7 +445,7 @@ export function renderMeScript(hubApiOrigin) {
             : wait ? wait + '件を公開待ちにしました。'
             : ok + '件を公開しました。';
           if (held) msg += held + '件は運営が戻すまで配信されません。';
-          if (ok < res.length) setError((res.length - ok) + '件は変更できませんでした。読み直してから、もう一度お試しください。');
+          if (ok < res.length) setError('〈n〉件は変更できませんでした。読み直してから、もう一度お試しください。'.replace('〈n〉', String(res.length - ok)));
           setStatus(msg);
           drawFilter(); drawList();
         });
@@ -366,7 +472,7 @@ export function renderMeScript(hubApiOrigin) {
 
   function loadPosts(){
     return api('/publish/articles').then(function(r){
-      if (r.status === 401) { showLogin('ログインが切れています。もう一度ログインしてください。'); return; }
+      if (r.status === 401) { showLoginError('ログインが切れています。もう一度ログインしてください。'); return; }
       if (r.status === 404) { showOff(); return; }
       if (!r.ok) { setError('一覧を読めませんでした。時間をおいて、再読み込みしてください。'); return; }
       return r.json().then(function(d){
@@ -376,14 +482,188 @@ export function renderMeScript(hubApiOrigin) {
       });
     }).catch(function(){ setError('通信に失敗しました。時間をおいて、再読み込みしてください。'); });
   }
-  // 数字・設定のタブは #962 step4 で足す (それまでは記事のタブと同じ口で切り替えの on/off だけを見る)
-  function start(){
-    if (TAB === 'posts') return loadPosts();
+  // 共通: 401・404 の時は true を返して呼び手を止める
+  function gone(r){
+    if (r.status === 401) { showLoginError('ログインが切れています。もう一度ログインしてください。'); return true; }
+    if (r.status === 404) { showOff(); return true; }
+    return false;
+  }
+  function fail(){ setError('通信に失敗しました。時間をおいて、もう一度お試しください。'); }
+
+  // ---- 数字タブ ----
+  var period = '28';
+  function num(n){ return Number(n || 0).toLocaleString('ja-JP'); }
+  function mdOf(day){ var m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(day || '')); return m ? Number(m[2]) + '月' + Number(m[3]) + '日' : ''; }
+  function drawStats(d){
+    var t = d.totals || {};
+    $('me-range').textContent = d.from && d.to ? mdOf(d.from) + '〜' + mdOf(d.to) : '';
+    var tiles = $('me-totals'); tiles.textContent = '';
+    [['閲覧', t.views], ['スキ', t.likes], ['ブックマーク', t.bookmarks], ['公開中の記事', t.articles]].forEach(function(x){
+      var box = document.createElement('div'); box.className = 'tile';
+      var k = document.createElement('p'); k.className = 'tile-k'; k.textContent = x[0];
+      var v = document.createElement('p'); v.className = 'tile-v'; v.textContent = num(x[1]);
+      box.appendChild(k); box.appendChild(v); tiles.appendChild(box);
+    });
+    var g = $('me-graph'); g.textContent = '';
+    var days = d.daily || [], max = 0;
+    days.forEach(function(x){ if ((x.views || 0) > max) max = x.views || 0; });
+    days.forEach(function(x){
+      var b = document.createElement('span');
+      b.style.height = (max ? Math.max(2, Math.round((x.views || 0) / max * 100)) : 2) + '%';
+      b.title = mdOf(x.day) + ' ' + num(x.views);
+      g.appendChild(b);
+    });
+    g.setAttribute('aria-label', '日ごとの閲覧（' + days.length + '日・いちばん多い日は' + num(max) + '）');
+    $('me-graph-from').textContent = days.length ? mdOf(days[0].day) : '';
+    $('me-graph-to').textContent = days.length ? mdOf(days[days.length - 1].day) : '';
+    var tb = $('me-stats-rows'); tb.textContent = '';
+    (d.articles || []).forEach(function(a){
+      var tr = document.createElement('tr'), td = document.createElement('td');
+      if (ARTICLE_RE.test(String(a.url || ''))) { var link = document.createElement('a'); link.href = a.url; link.rel = 'noopener'; link.textContent = a.title || a.publicId; td.appendChild(link); }
+      else td.textContent = a.title || a.publicId;
+      tr.appendChild(td);
+      [a.views, a.likes, a.bookmarks].forEach(function(n){ var c = document.createElement('td'); c.textContent = num(n); tr.appendChild(c); });
+      tb.appendChild(tr);
+    });
+    $('me-stats-empty').hidden = (d.articles || []).length > 0;
+  }
+  function loadStats(){
+    Array.prototype.forEach.call(document.querySelectorAll('#me-period .chip'), function(b){ b.setAttribute('aria-pressed', b.dataset.p === period ? 'true' : 'false'); });
+    return api('/me/stats?period=' + period).then(function(r){
+      if (gone(r)) return;
+      if (!r.ok) { setError('数字を読めませんでした。時間をおいて、再読み込みしてください。'); return; }
+      return r.json().then(function(d){ $('me-stats').hidden = false; drawStats(d || {}); });
+    }).catch(fail);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#me-period .chip'), function(b){
+    b.addEventListener('click', function(){ period = b.dataset.p; setError(''); loadStats(); });
+  });
+
+  // ---- 設定タブ ----
+  var cfg = null;
+  function linkKind(u){ try { var h = new URL(u).hostname.toLowerCase(); return LINK_KIND[h] || 'web'; } catch(_) { return 'web'; } }
+  function addLinkRow(url){
+    var li = document.createElement('li');
+    var inp = document.createElement('input'); inp.type = 'url'; inp.value = url || ''; inp.placeholder = 'https://'; inp.setAttribute('aria-label', 'リンクの URL');
+    var x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = '外す';
+    x.addEventListener('click', function(){ li.parentNode.removeChild(li); drawLinkAdd(); });
+    li.appendChild(inp); li.appendChild(x); $('me-links').appendChild(li);
+    drawLinkAdd();
+    return inp;
+  }
+  function drawLinkAdd(){ $('me-link-add').hidden = !cfg || $('me-links').children.length >= (cfg.limits && cfg.limits.links || 5); }
+  function drawBioCount(){ var n = Array.from($('me-bio').value).length; $('me-bio-count').textContent = n + '／' + ((cfg && cfg.limits && cfg.limits.bio) || 160); }
+  function drawAvatar(u){ var img = $('me-avatar'); if (u) { img.src = u; img.hidden = false; $('me-avatar-empty').hidden = true; } else { img.hidden = true; $('me-avatar-empty').hidden = false; } }
+  function drawSettings(d){
+    cfg = d;
+    var lim = d.limits || {};
+    $('me-auto').checked = d.autoPublish !== false;
+    $('me-tag').textContent = d.affiliateTag || '未設定';
+    $('me-name-max').textContent = lim.name || 30; $('me-name').maxLength = lim.name || 30;
+    $('me-bio-max').textContent = lim.bio || 160;
+    $('me-name').value = d.name || ''; $('me-bio').value = d.bio || ''; drawBioCount();
+    $('me-links').textContent = ''; (d.links || []).forEach(function(l){ addLinkRow(l.url); }); drawLinkAdd();
+    drawAvatar(d.avatarUrl);
+    $('me-uname').value = d.username || '';
+    var note = $('me-prof-note');
+    if (d.unlisted) { note.hidden = false; note.textContent = 'このアカウントは一覧に出さない設定のため、プロフィールはここでは変えられません。'; }
+    else if (d.hidden) { note.hidden = false; note.textContent = '運営がプロフィールを非表示にしています。運営が戻すまで変えられません。'; }
+    else note.hidden = true;
+    $('me-prof').hidden = !!d.unlisted;
+    Array.prototype.forEach.call($('me-prof').querySelectorAll('input,textarea,button,label.btn'), function(el){ if (el.tagName === 'LABEL') el.hidden = !!d.hidden; else el.disabled = !!d.hidden; });
+    $('me-open-page').href = d.username ? 'https://bookshelf.asayake.org/' + d.username + '/' : '/top';
+    $('me-open-page').hidden = !d.username;
+  }
+  function loadSettings(){
     return api('/me/settings').then(function(r){
-      if (r.status === 401) showLogin('ログインが切れています。もう一度ログインしてください。');
-      else if (r.status === 404) showOff();
-      else $('me-' + TAB).hidden = false;
-    }).catch(function(){ setError('通信に失敗しました。時間をおいて、再読み込みしてください。'); });
+      if (gone(r)) return;
+      if (!r.ok) { setError('設定を読めませんでした。時間をおいて、再読み込みしてください。'); return; }
+      return r.json().then(function(d){ $('me-settings').hidden = false; drawSettings(d || {}); });
+    }).catch(fail);
+  }
+  var PROFILE_ERR = { unlisted: 'このアカウントは一覧に出さない設定です。プロフィールはここでは変えられません。', hidden: '運営がプロフィールを非表示にしています。運営が戻すまで変えられません。' };
+  function errOf(r, fallback){
+    return r.json().catch(function(){ return {}; }).then(function(d){ var e = d && d.error; return PROFILE_ERR[e] || fallback; });
+  }
+  $('me-auto').addEventListener('change', function(){
+    var on = this.checked, box = this; box.disabled = true; setError(''); setStatus('');
+    api('/publish/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ autoPublish: on }) })
+      .then(function(r){
+        if (gone(r)) return;
+        if (!r.ok) { box.checked = !on; setError('変更できませんでした。時間をおいて、もう一度お試しください。'); return; }
+        setStatus(on ? 'push 時に自動で公開にしました。' : 'push 時の自動の公開を止めました。');
+      }).catch(function(){ box.checked = !on; fail(); }).then(function(){ box.disabled = false; });
+  });
+  $('me-bio').addEventListener('input', drawBioCount);
+  $('me-link-add').addEventListener('click', function(){ addLinkRow('').focus(); });
+  $('me-avatar-file').addEventListener('change', function(){
+    var f = this.files && this.files[0], input = this; if (!f) return;
+    setError(''); setStatus('');
+    if (!window.createImageBitmap) { setError('この端末では画像を縮められませんでした。別のブラウザでお試しください。'); return; }
+    createImageBitmap(f).then(function(bmp){
+      var c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      var s = Math.min(bmp.width, bmp.height), sx = (bmp.width - s) / 2, sy = (bmp.height - s) / 2;
+      c.getContext('2d').drawImage(bmp, sx, sy, s, s, 0, 0, 256, 256);
+      return new Promise(function(ok){ c.toBlob(ok, 'image/png'); });
+    }).then(function(blob){
+      if (!blob) throw new Error('blob');
+      return api('/profile/avatar', { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: blob });
+    }).then(function(r){
+      if (gone(r)) return;
+      if (r.status === 409) return errOf(r, '').then(setError);
+      if (r.status === 413) { setError('画像が大きすぎます。小さい画像を選んでください。'); return; }
+      if (!r.ok) { setError('アイコンを替えられませんでした。別の画像でお試しください。'); return; }
+      return r.json().then(function(d){ drawAvatar(d && d.avatarUrl); setStatus('アイコンを替えました。'); });
+    }).catch(function(){ setError('画像を読めませんでした。別の画像でお試しください。'); })
+      .then(function(){ input.value = ''; });
+  });
+  function saveProfile(){
+    if (!cfg || cfg.unlisted || cfg.hidden) return Promise.resolve(true);
+    var links = Array.prototype.map.call($('me-links').querySelectorAll('input'), function(i){ return i.value.trim(); })
+      .filter(Boolean).map(function(u){ return { kind: linkKind(u), url: u }; });
+    return api('/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName: $('me-name').value, bio: $('me-bio').value, links: links }) })
+      .then(function(r){
+        if (gone(r)) return false;
+        if (r.status === 400) { setError('保存できませんでした。名前・自己紹介・リンクの書き方を確かめてください。'); return false; }
+        if (r.status === 409) return errOf(r, '').then(function(t){ setError(t); return false; });
+        if (!r.ok) { setError('保存できませんでした。時間をおいて、もう一度お試しください。'); return false; }
+        return true;
+      });
+  }
+  function saveUsername(){
+    var u = $('me-uname').value.trim();
+    if (!cfg || !u || u === (cfg.username || '')) return Promise.resolve(true);
+    return api('/username', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u }) })
+      .then(function(r){
+        if (gone(r)) return false;
+        if (r.status === 400) { setError('この名前は使えません。英小文字・数字・- の3〜30字で入れてください。'); return false; }
+        if (r.status === 409) { setError('この URL の名前は使われています。別の名前を入れてください。'); return false; }
+        if (!r.ok) { setError('URL の名前を変えられませんでした。時間をおいて、もう一度お試しください。'); return false; }
+        return true;
+      });
+  }
+  $('me-save').addEventListener('click', function(){
+    var b = this; b.disabled = true; setError(''); setStatus('');
+    saveProfile().then(function(ok){ return ok ? saveUsername() : false; })
+      .then(function(ok){ if (ok) { setStatus('保存しました。'); return loadSettings(); } })
+      .catch(fail).then(function(){ b.disabled = false; });
+  });
+  $('me-logout').addEventListener('click', function(){ put(KEY, null); put(ME, null); location.href = '/top'; });
+  $('me-leave').addEventListener('click', function(){ $('me-leave-box').hidden = false; $('me-leave-cancel').focus(); });
+  $('me-leave-cancel').addEventListener('click', function(){ $('me-leave-box').hidden = true; $('me-leave').focus(); });
+  $('me-leave-go').addEventListener('click', function(){
+    var b = this; b.disabled = true; setError('');
+    api('/account', { method: 'DELETE' }).then(function(r){
+      if (r.status === 401) { showLoginError('ログインが切れています。もう一度ログインしてください。'); return; }
+      if (!r.ok) { setError('退会できませんでした。時間をおいて、もう一度お試しください。'); return; }
+      put(KEY, null); put(ME, null); location.href = '/top';
+    }).catch(fail).then(function(){ b.disabled = false; });
+  });
+
+  function start(){
+    if (TAB === 'stats') return loadStats();
+    if (TAB === 'settings') return loadSettings();
+    return loadPosts();
   }
   if (getKey()) start(); else $('me-login').hidden = false;
 })();`;
