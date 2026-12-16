@@ -1,0 +1,260 @@
+// @vitest-environment node
+// push の受け口 (イシュー#958 step2): 切り替え (PUSH_SPLIT_UIDS) の裏の POST /publish を本物の fetch ハンドラで叩き、
+// 配信は bookshelf-cdn の道で見る (経路を通す)。R2/KV は模擬・D1 は sqlite。
+import { describe, it, expect, beforeEach } from 'vitest';
+import hub from '../../cf-worker/asayake-hub.js';
+import cdn from '../../cf-worker/bookshelf-cdn.js';
+import { makeSqliteD1 } from './helpers/sqlite-d1.js';
+
+const KEY = 'hk_abc123', UID = 'u1', SITE = 'site1', B = `sites/${SITE}/`, P = `pushed/${SITE}/`;
+const A1 = 'AbCdEfGhI1', A2 = 'AbCdEfGhI2', NEWID = 'ZyXwVuTsR9';
+// 256×256 の PNG (ハブの decodePublishPng の検査に通る最小の形)
+function png() {
+    const chunk = (type, data) => {
+        const b = Buffer.alloc(12 + data.length);
+        b.writeUInt32BE(data.length, 0); b.write(type, 4, 'latin1'); data.copy(b, 8);
+        if (type === 'IEND') Buffer.from([0xae, 0x42, 0x60, 0x82]).copy(b, 8 + data.length);
+        return b;
+    };
+    const hd = Buffer.alloc(13); hd.writeUInt32BE(256, 0); hd.writeUInt32BE(256, 4); hd[8] = 8; hd[9] = 6;
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', hd), chunk('IDAT', Buffer.alloc(100, 7)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+}
+const PNG = png();
+
+function makeKV(initial = {}) {
+    const store = new Map(Object.entries(initial).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
+    return {
+        store,
+        async get(k, t) { const v = store.get(k); if (v == null) return null; return t === 'json' ? JSON.parse(v) : v; },
+        async put(k, v) { store.set(k, v); },
+        async delete(k) { store.delete(k); },
+        async list({ prefix = '' } = {}) { return { keys: [...store.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }; }
+    };
+}
+function makeR2() {
+    const store = new Map();
+    let n = 0;
+    const r2 = {
+        store, failAt: 0, putCount: 0, putLog: [],
+        async get(k) {
+            const o = store.get(k);
+            return o ? { body: o.body, size: o.size, httpEtag: `"${o.etag}"`, text: async () => (typeof o.body === 'string' ? o.body : new TextDecoder().decode(o.body)) } : null;
+        },
+        async head(k) { const o = store.get(k); return o ? { size: o.size } : null; },
+        async put(k, body) {
+            r2.putCount++;
+            if (r2.failAt && r2.putCount === r2.failAt) throw new Error(`simulated put failure ${k}`);
+            const size = typeof body === 'string' ? new TextEncoder().encode(body).length : (body.byteLength || 0);
+            store.set(k, { body, size, etag: `e${++n}` }); r2.putLog.push(k.slice(B.length)); return { size };
+        },
+        async delete(k) { store.delete(k); },
+        async list({ prefix = '' } = {}) { return { objects: [...store.entries()].filter(([k]) => k.startsWith(prefix)).map(([key, v]) => ({ key, size: v.size })), truncated: false }; }
+    };
+    return r2;
+}
+
+
+const art = (id, v) => `<!doctype html><html><head><title>${id} ${v}</title></head><body><h1>${id} ${v}</h1></body></html>`;
+
+async function setup({ split = true, d1 = true, auto } = {}) {
+    const R2 = makeR2();
+    await R2.put(B + 'index.html', '<html>top</html>');
+    await R2.put(B + `${A1}/index.html`, art(A1, 'v0'));
+    await R2.put(B + `${A1}/og.png`, Buffer.from(PNG, 'base64'));
+    R2.putLog = []; R2.putCount = 0;
+    const used0 = [...R2.store.values()].reduce((s, o) => s + o.size, 0);
+    const KV = makeKV({
+        [`key:${KEY}`]: { uid: UID, siteId: SITE, created: 1 },
+        [`uid:${UID}`]: { uid: UID, siteId: SITE, createdAt: 0, username: 'alice' },
+        [`uname:alice`]: { uid: UID, siteId: SITE },
+        [`usage:${UID}`]: String(used0)
+    });
+    const env = { KV, BUCKET: R2, GOOGLE_CLIENT_ID: 'c', HUB_DOMAIN: 'hub.test', ...(split ? { PUSH_SPLIT_UIDS: `other,${UID}` } : {}) };
+    if (d1) {
+        env.DB = makeSqliteD1();
+        if (auto !== undefined) env.DB._db.prepare('INSERT INTO publish_settings (uid, auto_publish, updated_at) VALUES (?, ?, 1)').run(UID, auto ? 1 : 0);
+    }
+    return { R2, KV, env, used0 };
+}
+const call = (env, path, init = {}) => hub.fetch(new Request('https://hub.test' + path, { ...init, headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...(init.headers || {}) } }), env, {});
+const publish = (env, body) => call(env, '/publish', { method: 'POST', body: JSON.stringify({ affiliateTag: '', deleteMissing: false, ...body }) });
+const serve = (s, id) => cdn.fetch(new Request(`https://bookshelf.asayake.org/alice/${id}/`), { ...s.env }, { waitUntil() {} });
+const has = (s, key) => s.R2.store.has(key);
+const used = (s) => Number(s.KV.store.get(`usage:${UID}`));
+const artFiles = (id, v) => [{ path: `${id}/og.png`, content: PNG, encoding: 'base64' }, { path: `${id}/index.html`, content: art(id, v) }];
+const stateOf = (s, id) => (s.env.DB._db.prepare('SELECT state FROM article_pub WHERE uid = ? AND public_id = ?').get(UID, id) || {}).state;
+
+beforeEach(() => { globalThis.caches = { default: { async match() { return null; }, async put() {} } }; });
+
+describe('POST /publish (切り替え ON): 置き場と状態', () => {
+    it('自動公開 OFF の初めての push は pushed/ にだけ置き、配信で 404・状態は private', async () => {
+        const s = await setup({ auto: false });
+        const res = await publish(s.env, { files: artFiles(NEWID, 'v1') });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.states).toEqual({ [NEWID]: 'private' });
+        expect(body.gate).toEqual([]);
+        expect(has(s, P + `${NEWID}/index.html`)).toBe(true);
+        expect(has(s, B + `${NEWID}/index.html`)).toBe(false);
+        expect(has(s, B + `${NEWID}/og.png`)).toBe(false);
+        expect(stateOf(s, NEWID)).toBe('private');
+        expect(s.R2.putLog).not.toContain(`${NEWID}/index.html`);   // sites/ へ一度も書かない
+        expect((await serve(s, NEWID)).status).toBe(404);
+    });
+
+    it('自動公開 ON (行が無い既定も ON) は sites/ へも写し、配信で 200。写す順は og.png → index.html', async () => {
+        const s = await setup();
+        const body = await (await publish(s.env, { files: artFiles(NEWID, 'v1') })).json();
+        expect(body.states).toEqual({ [NEWID]: 'published' });
+        expect(stateOf(s, NEWID)).toBe('published');
+        const siteLog = s.R2.putLog.filter(k => k.startsWith(NEWID));
+        expect(siteLog).toEqual([`${NEWID}/og.png`, `${NEWID}/index.html`]);
+        const r = await serve(s, NEWID);
+        expect(r.status).toBe(200);
+        expect(await r.text()).toContain(`${NEWID} v1`);
+    });
+
+    it('今の記事 (行が無く sites/ にだけ在る) を push し直すと公開中のまま新しい版が出る', async () => {
+        const s = await setup({ auto: false });
+        const body = await (await publish(s.env, { files: artFiles(A1, 'v2') })).json();
+        expect(body.states).toEqual({ [A1]: 'published' });
+        expect(has(s, P + `${A1}/index.html`)).toBe(true);
+        expect(await (await serve(s, A1)).text()).toContain(`${A1} v2`);
+    });
+
+    it('行の在る記事は本人の選びを上書きしない (private は push し直しても出ない)', async () => {
+        const s = await setup();
+        s.env.DB._db.prepare("INSERT INTO article_pub VALUES (?, ?, 'private', 1)").run(UID, NEWID);
+        const body = await (await publish(s.env, { files: artFiles(NEWID, 'v1') })).json();
+        expect(body.states[NEWID]).toBe('private');
+        expect((await serve(s, NEWID)).status).toBe(404);
+    });
+
+    it('公開待ち (pending) は門を今は満たすので published に上がる', async () => {
+        const s = await setup();
+        s.env.DB._db.prepare("INSERT INTO article_pub VALUES (?, ?, 'pending', 1)").run(UID, NEWID);
+        const body = await (await publish(s.env, { files: artFiles(NEWID, 'v1') })).json();
+        expect(body.states[NEWID]).toBe('published');
+        expect(stateOf(s, NEWID)).toBe('published');
+        expect((await serve(s, NEWID)).status).toBe(200);
+    });
+
+    it('push の途中 (sites/ へ写した直後) に非公開が来ると、読み直しで sites/ から消える (index.html を先に)', async () => {
+        const s = await setup();
+        const origPut = s.R2.put.bind(s.R2);
+        const dels = [];
+        const origDel = s.R2.delete.bind(s.R2);
+        s.R2.delete = async (k) => { dels.push(k); return origDel(k); };
+        s.R2.put = async (k, b) => {
+            const r = await origPut(k, b);
+            if (k === B + `${NEWID}/index.html`) s.env.DB._db.prepare("UPDATE article_pub SET state = 'private' WHERE uid = ? AND public_id = ?").run(UID, NEWID);
+            return r;
+        };
+        const body = await (await publish(s.env, { files: artFiles(NEWID, 'v1') })).json();
+        expect(body.states[NEWID]).toBe('private');
+        expect(has(s, B + `${NEWID}/index.html`)).toBe(false);
+        expect(has(s, B + `${NEWID}/og.png`)).toBe(false);
+        expect(has(s, P + `${NEWID}/index.html`)).toBe(true);
+        expect(dels.filter(k => k.startsWith(B))).toEqual([B + `${NEWID}/index.html`, B + `${NEWID}/og.png`]);
+        expect((await serve(s, NEWID)).status).toBe(404);
+    });
+
+    it('D1 が読めない時は pushed/ にだけ置き、sites/ には書かない (出ている版は古いまま)・stateSkipped=d1', async () => {
+        const s = await setup({ d1: false });
+        const body = await (await publish(s.env, { files: [...artFiles(NEWID, 'v1'), ...artFiles(A1, 'v2')] })).json();
+        expect(body.stateSkipped).toBe('d1');
+        expect(body.states).toEqual({});
+        expect(has(s, P + `${NEWID}/index.html`)).toBe(true);
+        expect(has(s, B + `${NEWID}/index.html`)).toBe(false);
+        expect(await (await serve(s, A1)).text()).toContain(`${A1} v0`);
+    });
+
+    it('D1 の問い合わせが落ちた時も同じ (sites/ に書かない)', async () => {
+        const s = await setup();
+        const prep = s.env.DB.prepare.bind(s.env.DB);
+        s.env.DB.prepare = (sql) => { if (/article_pub/.test(sql)) throw new Error('down'); return prep(sql); };
+        const body = await (await publish(s.env, { files: artFiles(NEWID, 'v1') })).json();
+        expect(body.stateSkipped).toBe('d1');
+        expect(has(s, B + `${NEWID}/index.html`)).toBe(false);
+    });
+
+    it('記事でない物 (一覧・profile.json) は sites/ 直下に置く', async () => {
+        const s = await setup();
+        await publish(s.env, { files: [{ path: 'index.html', content: '<html>new top</html>' }, { path: 'profile.json', content: '{"version":1}' }] });
+        expect(String(s.R2.store.get(B + 'index.html').body)).toContain('new top');
+        expect(has(s, B + 'profile.json')).toBe(true);
+        expect(has(s, P + 'index.html')).toBe(false);
+    });
+
+    it('記事を消す (deletes) は sites/ の index.html → og.png → pushed/ の順で、article_pub の行も消す', async () => {
+        const s = await setup();
+        await publish(s.env, { files: artFiles(NEWID, 'v1') });
+        const dels = [];
+        const origDel = s.R2.delete.bind(s.R2);
+        s.R2.delete = async (k) => { dels.push(k); return origDel(k); };
+        expect((await publish(s.env, { files: [], deletes: [NEWID] })).status).toBe(200);
+        expect(dels).toEqual([B + `${NEWID}/index.html`, B + `${NEWID}/og.png`, P + `${NEWID}/og.png`, P + `${NEWID}/index.html`].filter((k, i, a) => a.indexOf(k) === i).sort((a, b) => dels.indexOf(a) - dels.indexOf(b)));
+        expect(dels.slice(0, 2)).toEqual([B + `${NEWID}/index.html`, B + `${NEWID}/og.png`]);
+        expect(dels.slice(2).every(k => k.startsWith(P))).toBe(true);
+        expect(stateOf(s, NEWID)).toBeUndefined();
+        expect((await serve(s, NEWID)).status).toBe(404);
+    });
+
+    it('deleteMissing は送らなかった記事 (今の記事も) を sites/ と pushed/ から消す', async () => {
+        const s = await setup();
+        await publish(s.env, { deleteMissing: true, files: [...artFiles(NEWID, 'v1'), { path: 'index.html', content: 'x' }] });
+        expect(has(s, B + `${A1}/index.html`)).toBe(false);
+        expect(has(s, B + `${NEWID}/index.html`)).toBe(true);
+    });
+});
+
+describe('quota (R21): 数えるのは pushed/ と、記事でない sites/ の物と、pushed/ に無い今の記事', () => {
+    const real = (s) => {
+        let t = 0;
+        const pushedIds = new Set([...s.R2.store.keys()].filter(k => k.startsWith(P)).map(k => k.slice(P.length).split('/')[0]));
+        for (const [k, o] of s.R2.store) {
+            if (k.startsWith(P)) t += o.size;
+            else if (k.startsWith(B)) { const rel = k.slice(B.length); const id = rel.includes('/') ? rel.split('/')[0] : null; if (!id || !pushedIds.has(id)) t += o.size; }
+        }
+        return t;
+    };
+    it('公開 (sites/ への写し) は数えず、使用量は数え方の合計と合う', async () => {
+        const s = await setup();
+        expect(used(s)).toBe(real(s));
+        await publish(s.env, { files: artFiles(NEWID, 'v1') });
+        const sz = [...s.R2.store.entries()].filter(([k]) => k.startsWith(P + NEWID)).reduce((a, [, o]) => a + o.size, 0);
+        expect(used(s)).toBe(s.used0 + sz);
+        expect(used(s)).toBe(real(s));
+        await publish(s.env, { files: artFiles(A1, 'v22') });
+        expect(used(s)).toBe(real(s));
+        await publish(s.env, { files: [], deletes: [NEWID, A1] });
+        expect(used(s)).toBe(real(s));
+    });
+});
+
+describe('GET /publish/file (R05) の読み先', () => {
+    it('切り替え ON: 記事は pushed/ を読み、無ければ sites/。記事でない物は sites/', async () => {
+        const s = await setup({ auto: false });
+        await publish(s.env, { files: artFiles(NEWID, 'v1') });
+        const get = (rel) => call(s.env, `/publish/file?path=${encodeURIComponent(rel)}`);
+        expect(await (await get(`${NEWID}/index.html`)).text()).toContain(`${NEWID} v1`);
+        expect(await (await get(`${A1}/index.html`)).text()).toContain(`${A1} v0`);
+        expect(await (await get('index.html')).text()).toContain('top');
+    });
+    it('切り替え OFF: pushed/ は読まない', async () => {
+        const s = await setup({ split: false });
+        await s.R2.put(P + `${NEWID}/index.html`, art(NEWID, 'p'));
+        expect((await call(s.env, `/publish/file?path=${NEWID}/index.html`)).status).toBe(404);
+    });
+});
+
+describe('切り替え OFF は今の道', () => {
+    it('他人の uid だけ名指しでは今の道 (記事を sites/ に直に置き、pushed/ を使わない・states を返さない)', async () => {
+        const s = await setup({ split: false });
+        s.env.PUSH_SPLIT_UIDS = 'other';
+        const body = await (await publish(s.env, { files: artFiles(NEWID, 'v1') })).json();
+        expect(body.states).toBeUndefined();
+        expect(has(s, B + `${NEWID}/index.html`)).toBe(true);
+        expect([...s.R2.store.keys()].some(k => k.startsWith('pushed/'))).toBe(false);
+    });
+});

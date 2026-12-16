@@ -66,7 +66,7 @@ import { isArticlePage, articleWithPart } from './author-part.js';
 import { handleClientError, pruneClientErrors } from './client-errors.js';
 import { suspendedResponse } from './suspended-page.js';
 import { queryActiveSitesPage, clampLimit, decodeSitesCursor, encodeSitesCursor } from './community-sites-query.js';
-import { liveArticleCond, readArticleState, isPublishedState } from './article-pub.js';
+import { liveArticleCond, readArticleState, isPublishedState, isPushSplit } from './article-pub.js';
 import { jstDay } from './view-count.js';
 
 const DEFAULT_QUOTA = 100 * 1024 * 1024;  // Free プラン = 100MB (収益化設計 ADR-033)
@@ -811,6 +811,7 @@ async function settleAll(items, fn, sequential) {
 async function handlePublish(request, env) {
     await enforceWriteLimit(request, env);
     const sess = await requireAuth(request, env);
+    if (isPushSplit(env, sess.uid)) return handlePublishSplit(request, env, sess);   // イシュー#958: 切り替えの裏の新しい道
     const { files, deleteMissing, affiliateTag, index, profile, deletes: deleteIds } = await request.json().catch(() => ({}));
     if (!Array.isArray(files)) throw httpError(400, 'files required');
     const base = `sites/${sess.siteId}/`;
@@ -961,6 +962,261 @@ async function handlePublish(request, env) {
     });
 }
 
+// ===== push の受け口 (イシュー#958・切り替え isPushSplit の裏・案A') =====
+// 記事のファイル (<publicId>/…) は pushed/<siteId>/ に置き、公開中 (published) の記事だけを sites/<siteId>/ へも写す。
+// 記事でない物 (一覧 index.html・profile.json・avatar-*) は今どおり sites/<siteId>/ 直下。
+const ARTICLE_REL = /^([0-9A-Za-z]{10})\/(.+)$/;
+function articleIdOf(rel) { const m = ARTICLE_REL.exec(rel); return m ? m[1] : null; }
+
+// 門 (イシュー#958 step3 で中身を作る)。足りない物の名前の列を返す (空＝満たす)。今は仮の門＝常に満たす。
+async function pushGate(env, uid) { return []; }
+
+// quota の数え方の1か所 (R21): 記事ごとに pushed/ に在ればその大きさ、無ければ (今の記事) sites/ の大きさ。
+// 加えて記事でない sites/ の物。sites/ の記事の写しは pushed/ に在る間は数えない。
+function countedBytes(sitesMap, pushedMap, sBase, pBase) {
+    const pushedById = new Map(), sitesById = new Map();
+    let total = 0;
+    for (const [key, size] of pushedMap) {
+        const id = articleIdOf(key.slice(pBase.length));
+        if (id) pushedById.set(id, (pushedById.get(id) || 0) + size); else total += size;
+    }
+    for (const [key, size] of sitesMap) {
+        const id = articleIdOf(key.slice(sBase.length));
+        if (id) sitesById.set(id, (sitesById.get(id) || 0) + size); else total += size;
+    }
+    for (const [id, size] of pushedById) total += size;
+    for (const [id, size] of sitesById) if (!pushedById.has(id)) total += size;
+    return total;
+}
+
+async function listSizes(env, prefix) {
+    const out = new Map();
+    let cursor;
+    do {
+        const res = await env.BUCKET.list({ prefix, cursor });
+        for (const o of res.objects) out.set(o.key, o.size);
+        cursor = res.truncated ? res.cursor : undefined;
+    } while (cursor);
+    return out;
+}
+
+async function handlePublishSplit(request, env, sess) {
+    const { files, deleteMissing, affiliateTag, index, profile, deletes: deleteIds } = await request.json().catch(() => ({}));
+    if (!Array.isArray(files)) throw httpError(400, 'files required');
+    const sBase = `sites/${sess.siteId}/`, pBase = `pushed/${sess.siteId}/`;
+    const removeIds = deleteIds === undefined || deleteIds === null ? [] : deleteIds;
+    if (!Array.isArray(removeIds) || removeIds.length > INDEX_MAX_PER_UID || removeIds.some(id => typeof id !== 'string' || !PUBLIC_ID.test(id))) {
+        throw httpError(400, 'bad deletes');
+    }
+    const sitesEx = await listSizes(env, sBase);
+    const pushedEx = await listSizes(env, pBase);
+    const profileHidden = await readProfileHidden(env, sess.uid);
+
+    const enc = new TextEncoder();
+    const sitePuts = [];                 // 記事でない物 (sites/ 直下)
+    const artPuts = new Map();           // publicId → [{ rel, content }]
+    const keep = new Set();              // 今回置く key (sites/ と pushed/)
+    let avatarKey = null, partPut = false;
+    const removeSet = new Set(removeIds);
+    for (const f of files) {
+        const rel = safeRel(f.path);
+        if (removeSet.has(rel.split('/')[0])) throw httpError(400, `put and delete the same article: ${rel}`);
+        const aid = articleIdOf(rel);
+        const key = (aid ? pBase : sBase) + rel;
+        const isAvatar = AVATAR_FILE.test(rel);
+        if (isAvatar) {
+            if (avatarKey !== null) throw httpError(400, 'only one avatar per publish');
+            if (f.encoding !== 'base64') throw httpError(400, `avatar must be base64 png: ${rel}`);
+            avatarKey = key;
+            if (profileHidden) continue;
+        }
+        let content;
+        if (f.encoding === undefined || f.encoding === null || f.encoding === '') {
+            content = f.content || '';
+            if (rel === PROFILE_PART_FILE) {
+                let part;
+                try { part = JSON.parse(content); } catch (e) { throw httpError(400, 'bad profile.json'); }
+                if (!part || typeof part !== 'object' || Array.isArray(part)) throw httpError(400, 'bad profile.json');
+                if (profileHidden) part.hidden = true; else delete part.hidden;
+                content = JSON.stringify(part);
+                partPut = true;
+            }
+        } else if (f.encoding === 'base64') {
+            content = decodePublishPng(rel, f.content);
+        } else {
+            throw httpError(400, `unsupported encoding: ${f.encoding}`);
+        }
+        keep.add(key);
+        if (aid) { if (!artPuts.has(aid)) artPuts.set(aid, []); artPuts.get(aid).push({ rel, key, content }); }
+        else sitePuts.push({ key, content });
+    }
+    if (profileHidden) avatarKey = null;
+    const putRank = (key) => {
+        const rel = key.slice(sBase.length);
+        if (AVATAR_FILE.test(rel)) return 0;
+        if (rel === PROFILE_PART_FILE) return 3;
+        return 2;
+    };
+    sitePuts.sort((a, b) => putRank(a.key) - putRank(b.key));
+    let prevAvatarV = null;
+    if (avatarKey !== null && partPut && !deleteMissing) {
+        const cur = await env.BUCKET.get(sBase + PROFILE_PART_FILE);
+        if (cur && typeof cur.text === 'function') {
+            try { const v = JSON.parse(await cur.text()).avatarV; if (typeof v === 'string' && AVATAR_VERSION.test(v)) prevAvatarV = v; } catch (e) { /* 読めない時は消さない */ }
+        }
+    }
+    const dropOldAvatar = (rel) => {
+        const m = AVATAR_FILE.exec(rel);
+        if (!m) return false;
+        if (profileHidden || (avatarKey !== null && deleteMissing)) return true;
+        return prevAvatarV !== null && m[1] !== prevAvatarV;
+    };
+
+    // 消す記事 (removeIds と、deleteMissing の時に今回送らなかった記事)
+    const knownIds = new Set();
+    for (const key of sitesEx.keys()) { const id = articleIdOf(key.slice(sBase.length)); if (id) knownIds.add(id); }
+    for (const key of pushedEx.keys()) { const id = articleIdOf(key.slice(pBase.length)); if (id) knownIds.add(id); }
+    const dropIds = new Set([...knownIds].filter(id => removeSet.has(id) || (deleteMissing && !artPuts.has(id))));
+    // 記事でない物の消し (今の道と同じ決まり)
+    const siteDeletes = [];
+    for (const key of sitesEx.keys()) {
+        const rel = key.slice(sBase.length);
+        if (keep.has(key) || articleIdOf(rel)) continue;
+        if (deleteMissing || dropOldAvatar(rel)) siteDeletes.push(key);
+    }
+    // 送った記事で今回送らなかったファイル (deleteMissing の時だけ pushed/ から消す)
+    const staleArt = [];
+    if (deleteMissing) for (const key of pushedEx.keys()) { const id = articleIdOf(key.slice(pBase.length)); if (id && artPuts.has(id) && !keep.has(key)) staleArt.push(key); }
+
+    // 記事ごとの状態を決める (D1 が読めない時は決めない＝sites/ に書かない)
+    const states = {};
+    let stateSkipped = null, gate = [];
+    const firstPush = new Set();
+    if (artPuts.size) {
+        try {
+            if (!hasD1(env)) throw new Error('no-d1');
+            const ids = [...artPuts.keys()];
+            const ph = ids.map((_, i) => `?${i + 2}`).join(',');
+            const rs = await env.DB.prepare(`SELECT public_id, state FROM article_pub WHERE uid = ?1 AND public_id IN (${ph})`).bind(sess.uid, ...ids).all();
+            const rowState = new Map((rs.results || []).map(r => [r.public_id, r.state]));
+            const setRow = await env.DB.prepare(`SELECT auto_publish FROM publish_settings WHERE uid = ?1`).bind(sess.uid).first();
+            const auto = !setRow || Number(setRow.auto_publish) !== 0;
+            gate = await pushGate(env, sess.uid);
+            for (const id of ids) {
+                const has = (m, b) => [...m.keys()].some(k => k.startsWith(`${b}${id}/`));
+                if (rowState.has(id)) {
+                    const st = rowState.get(id);
+                    states[id] = st === 'pending' && !gate.length ? 'published' : st;
+                } else if (has(pushedEx, pBase) || has(sitesEx, sBase)) {
+                    states[id] = 'published';   // 行が無い今の記事＝公開中
+                } else {
+                    firstPush.add(id);
+                    states[id] = !auto ? 'private' : (gate.length ? 'pending' : 'published');
+                }
+            }
+        } catch (e) {
+            console.warn('[publish-split] 公開の状態を読めない (pushed/ にだけ置く):', e && e.message);
+            stateSkipped = 'd1';
+            for (const k of Object.keys(states)) delete states[k];
+        }
+    }
+
+    // quota (R21): 数え方は countedBytes の1か所。sites/ への写しと消しは数えない
+    const after = (ex, base, puts, dels) => {
+        const m = new Map(ex);
+        for (const key of dels) m.delete(key);
+        for (const p of puts) m.set(p.key, typeof p.content === 'string' ? enc.encode(p.content).length : p.content.byteLength);
+        return m;
+    };
+    const artPutList = [...artPuts.values()].flat();
+    const pushedDel = [...pushedEx.keys()].filter(k => dropIds.has(articleIdOf(k.slice(pBase.length)))).concat(staleArt);
+    const sitesDelArt = [...sitesEx.keys()].filter(k => dropIds.has(articleIdOf(k.slice(sBase.length))));
+    const delta = countedBytes(after(sitesEx, sBase, sitePuts, [...siteDeletes, ...sitesDelArt]), after(pushedEx, pBase, artPutList, pushedDel), sBase, pBase)
+        - countedBytes(sitesEx, pushedEx, sBase, pBase);
+    const rec = await env.KV.get(`uid:${sess.uid}`, 'json');
+    if (rec && (await getUsed(env, sess.uid)) + delta > (await getPlan(env, sess.uid)).quotaBytes) throw httpError(413, 'quota exceeded');
+    if (rec && typeof affiliateTag === 'string') {
+        const t = affiliateTag.trim().slice(0, 32);
+        if (/^[A-Za-z0-9_-]*$/.test(t) && (rec.affiliateTag || '') !== t) {
+            rec.affiliateTag = t;
+            await env.KV.put(`uid:${sess.uid}`, JSON.stringify(rec));
+        }
+    }
+
+    // 置く順: アイコン → 記事 (pushed/) → 一覧等 → profile.json
+    const ordered = [...sitePuts.filter(p => putRank(p.key) === 0), ...artPutList, ...sitePuts.filter(p => putRank(p.key) !== 0)];
+    for (const p of ordered) await env.BUCKET.put(p.key, p.content);
+    // 状態の行 (初めての push の記事だけ書く。行の在る記事は本人の選びを上書きしない・pending→published の繰り上げは書く)
+    if (!stateSkipped && artPuts.size) {
+        const now = Date.now();
+        const stmts = [];
+        for (const [id, st] of Object.entries(states)) {
+            if (firstPush.has(id) || st === 'published') {
+                stmts.push(env.DB.prepare(`INSERT INTO article_pub (uid, public_id, state, updated_at) VALUES (?1, ?2, ?3, ?4)
+                    ON CONFLICT(uid, public_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at
+                    WHERE article_pub.state = 'pending'`).bind(sess.uid, id, st, now));
+            }
+        }
+        // 行が無い今の記事 (published) は INSERT されるが、状態は同じ＝意味は変わらない
+        try { await d1Batch(env, stmts); } catch (e) { console.warn('[publish-split] 状態の行を書けない:', e && e.message); stateSkipped = 'd1'; }
+    }
+    // 公開中の記事を sites/ へ写す (index.html を最後)。書いた後に状態を読み直し、公開中でなくなっていたら消す
+    const copied = [];
+    if (!stateSkipped) {
+        for (const [id, list] of artPuts) {
+            if (states[id] !== 'published') continue;
+            const sorted = list.slice().sort((a, b) => (a.rel === `${id}/index.html`) - (b.rel === `${id}/index.html`));
+            for (const p of sorted) await env.BUCKET.put(sBase + p.rel, p.content);
+            copied.push(id);
+        }
+        for (const id of copied) {
+            let st;
+            try { st = await readArticleState(env, sess.uid, id); } catch (e) { st = null; }
+            if (st !== null && isPublishedState(st)) continue;
+            await unpublishFromSites(env, sBase, id, artPuts.get(id).map(p => p.rel));
+            states[id] = st || states[id];
+        }
+    }
+    // 消す: 記事でない物 → 記事 (sites/ の index.html → sites/ の他 → pushed/)
+    for (const key of siteDeletes) await env.BUCKET.delete(key);
+    for (const id of dropIds) {
+        const rels = [...sitesEx.keys()].filter(k => articleIdOf(k.slice(sBase.length)) === id).map(k => k.slice(sBase.length));
+        await unpublishFromSites(env, sBase, id, rels);
+    }
+    for (const key of pushedDel) await env.BUCKET.delete(key);
+    if (dropIds.size && hasD1(env)) {
+        try {
+            const ids = [...dropIds];
+            for (let i = 0; i < ids.length; i += SQL_CHUNK) {
+                const chunk = ids.slice(i, i + SQL_CHUNK);
+                await env.DB.prepare(`DELETE FROM article_pub WHERE uid = ?1 AND public_id IN (${chunk.map((_, k) => `?${k + 2}`).join(',')})`).bind(sess.uid, ...chunk).run();
+            }
+        } catch (e) { console.warn('[publish-split] 状態の行を消せない:', e && e.message); }
+    }
+    await addUsage(env, sess.uid, delta);
+
+    const siteUrl = rec && rec.username ? `https://bookshelf.asayake.org/${rec.username}/` : `https://${env.HUB_DOMAIN}/public/${sess.siteId}/`;
+    const unameRec = rec && rec.username ? await env.KV.get(`uname:${rec.username}`, 'json') : null;
+    const unlisted = !!(unameRec && unameRec.uid === sess.uid && unameRec.unlisted === true);
+    const idx = await syncArticleIndex(env, sess.uid, { files, index, deleteMissing: !!deleteMissing, siteUrl, unlisted, removeIds });
+    const avatarVersions = new Set();
+    const finalSites = after(sitesEx, sBase, sitePuts, siteDeletes);
+    for (const key of finalSites.keys()) { const m = AVATAR_FILE.exec(key.slice(sBase.length)); if (m) avatarVersions.add(m[1]); }
+    const prof = await syncProfile(env, sess.uid, profile, unlisted, { avatarVersions, hidden: profileHidden });
+    return json({
+        ok: true, siteId: sess.siteId, siteUrl, published: files.length, indexed: idx.indexed, ...(idx.reason ? { indexSkipped: idx.reason } : {}),
+        ...(prof ? { profile: prof.state, ...(prof.reason ? { profileSkipped: prof.reason } : {}) } : {}),
+        states, gate, ...(stateSkipped ? { stateSkipped } : {})
+    });
+}
+
+// sites/ から1記事を外す (index.html を先に、残りを後に)。rels は消す候補の相対パス
+async function unpublishFromSites(env, sBase, id, rels) {
+    const idxRel = `${id}/index.html`;
+    await env.BUCKET.delete(sBase + idxRel);
+    for (const rel of new Set(rels)) if (rel !== idxRel) await env.BUCKET.delete(sBase + rel);
+}
+
 // ===== プロフィールの写し (イシュー#808・D1 profiles) =====
 // 持つのは公開名義 (30字) と状態だけ。自己紹介・リンクは端末が作る静的 HTML にだけ載り、ここでは受け取っても保存しない。
 // アイコン (イシュー#814): 実体はサイト直下の avatar-<16進小文字8桁>.png (256×256・300KB 以下・1人1枚)。
@@ -1039,7 +1295,10 @@ async function handlePublishFile(request, env) {
     const sess = await requireAuth(request, env);
     const rel = safeRel(new URL(request.url).searchParams.get('path') || '');
     if (!PUBLISH_FILE_TEXT.test(rel)) throw httpError(400, 'text files only');
-    const obj = await env.BUCKET.get(`sites/${sess.siteId}/${rel}`);
+    // イシュー#958: 切り替えの裏では記事のファイルは pushed/ を読み、無ければ sites/ (今の記事)。記事でない物は sites/
+    let obj = null;
+    if (isPushSplit(env, sess.uid) && articleIdOf(rel)) obj = await env.BUCKET.get(`pushed/${sess.siteId}/${rel}`);
+    if (!obj) obj = await env.BUCKET.get(`sites/${sess.siteId}/${rel}`);
     if (!obj) return json({ error: 'not found' }, 404);
     return new Response(await obj.text(), { headers: { 'Content-Type': contentType(rel), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
