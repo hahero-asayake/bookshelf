@@ -29,7 +29,7 @@ test('@gate J6-1 ローカル：フォルダを選んで短文メモを書き、
         await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
         await page.getByRole('button', { name: 'フォルダを選ぶ' }).click();
         await expect(page.getByText(`「${FOLDER}」から 5 冊を読み込みました。`)).toBeVisible();
-        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済み');
+        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
         await page.keyboard.press('Escape');
         await expect(page.locator('#settings-modal')).toBeHidden();
     });
@@ -62,8 +62,8 @@ test('@gate J6-1 ローカル：フォルダを選んで短文メモを書き、
         await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
     });
 
-    await test.step('確認: 保存先が同じフォルダのまま、同期済みと出る', async () => {
+    await test.step('確認: 保存先が同じフォルダのまま、同期済と出る', async () => {
         await expect(page.locator('#obsidian-sync-path')).toContainText(FOLDER);
-        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済み');
+        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
     });
 });

@@ -26,9 +26,9 @@ test('@gate J1-3 J1-4 PC で保存先を「この端末のフォルダ」にし�
         await page.locator('#obsidian-sync-btn').click();
     });
 
-    await test.step('確認: 選んだフォルダの名前と「同期済み」が見え、初期化したと知らせが出る', async () => {
+    await test.step('確認: 選んだフォルダの名前と「同期済」が見え、初期化したと知らせが出る', async () => {
         await expect(page.locator('#obsidian-sync-path')).toHaveText(FOLDER);
-        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済み');
+        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
         await expect(page.locator('.toast', { hasText: `「${FOLDER}」に新ファイル構造で初期化しました。` })).toBeVisible();
     });
 
@@ -50,7 +50,7 @@ test('@gate J1-3 J1-4 PC で保存先を「この端末のフォルダ」にし�
 
     await test.step('確認: 保存先は「この端末のフォルダ」のままで、同じフォルダにつながっている', async () => {
         await expect(page.locator('#obsidian-sync-path')).toHaveText(FOLDER);
-        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済み');
+        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
         await expect(methodSelect(page)).toHaveValue('local');
     });
 });

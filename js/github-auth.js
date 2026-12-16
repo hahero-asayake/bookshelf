@@ -66,10 +66,10 @@ class GitHubDeviceAuth {
      */
     static async requestDeviceCode() {
         if (!GitHubDeviceAuth.isClientIdConfigured()) {
-            throw new Error('GitHub OAuth Client ID が未設定です。js/github-auth.js の GITHUB_OAUTH_CLIENT_ID を OAuth App の Client ID に置き換えてください。');
+            throw new Error('GitHub の接続の設定（Client ID）がありません');
         }
         if (!GitHubDeviceAuth.isProxyConfigured()) {
-            throw new Error('OAuth proxy URL が未設定です。Cloudflare Worker をデプロイし、js/github-auth.js の GITHUB_OAUTH_PROXY_BASE を Worker URL に置き換えてください。');
+            throw new Error('GitHub の接続の設定（proxy）がありません');
         }
         // GitHub App では scope は使わない (permission は App 側で固定)。
         // OAuth App の場合のみ scope を付ける (互換性のため、scope が空でなければ載せる)。
@@ -153,7 +153,7 @@ class GitHubDeviceAuth {
                 case 'incorrect_client_credentials':
                 case 'incorrect_device_code':
                 case 'device_flow_disabled':
-                    throw new Error(`OAuth App 設定エラー: ${data.error_description || data.error}`);
+                    throw new Error(`GitHub の接続の設定が違います（${data.error_description || data.error}）`);
                 default:
                     throw new Error(`Device flow error: ${data.error_description || data.error || 'unknown'}`);
             }
@@ -216,7 +216,7 @@ class GitHubDeviceAuth {
                 'X-GitHub-Api-Version': '2022-11-28'
             }
         });
-        if (res.status === 401) throw new Error('OAuth token が無効です');
+        if (res.status === 401) throw new Error('GitHub のトークンが無効です');
         if (!res.ok) throw new Error(`GitHub /user failed: ${res.status}`);
         return await res.json();
     }

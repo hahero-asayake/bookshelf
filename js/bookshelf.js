@@ -3366,7 +3366,7 @@ class VirtualBookshelf {
         finally { this._loadConflictAsking = false; }
         if (choice === 'export') {
             try { this.exportUnifiedData(); toast(CONFLICT_DIALOG.exported, { type: 'success' }); }
-            catch (e) { toast(`書き出しに失敗しました: ${e.message}`, { type: 'error' }); }
+            catch (e) { toast(`書き出せませんでした（${e.message}）。`, { type: 'error' }); }
             return this._askLoadConflict();
         }
         if (choice === 'remote') {
@@ -3591,13 +3591,13 @@ class VirtualBookshelf {
                 // 載るため、起動中のローディング表示より常に前面に出る (z-index実測・docs/char/boot-flow.md §2)。
                 // 確認を待つ間と初期化の間は、同期欄を「読み込み中」のままにする。失敗の表示 (reconnect) は
                 // キャンセルした時だけ出す (確認の前に出すと、読込が終わるまで「保存できませんでした」が残る・イシュー#648)
-                const ok = await window.confirmDialog({ message: `${label} には保存データがありません。\n新規データで初期化しますか？\n（別の端末・アカウントのデータがある場合はキャンセルし、ログイン先を確認してください）`, okLabel: '初期化する' });
+                const ok = await window.confirmDialog({ message: `${label} には保存データがありません。\n新規データで初期化しますか？\n別のアカウントにデータがあるなら、キャンセルします。`, okLabel: '初期化する' });
                 if (!ok) {
                     this.updateSyncStatus('reconnect', `${label} (空)`);
                     // 初期化せず中断。接続済みのまま放置すると次回 save で手元の古いデータが
                     // 空ハブへ上書きされる恐れがあるため、目立つ警告を出して状態を error にする。
                     this._syncError = true;
-                    this._syncErrorMsg = `${svc} は空です。初期化していません。設定でログイン先を確認してください（このまま編集すると空のハブに上書きされる恐れがあります）。`;
+                    this._syncErrorMsg = `${svc} は空のため、初期化していません。ログイン先を確かめてください。`;
                     this._updateStatusBar();
                     return;
                 }
@@ -3775,7 +3775,7 @@ class VirtualBookshelf {
             // 「（要再接続）」は認証切れの時だけ。通信の失敗は電波が戻れば読み直す (下の _markInitLoadFailed・イシュー#653)
             const authErr = e instanceof GitHubAuthError;
             if (authErr) {
-                const authMsg = 'GitHub との接続に失敗しました。\n「切断」してから、もう一度「GitHub に接続」をお試しください。';
+                const authMsg = 'GitHub に接続できませんでした。\n「切断」してから、もう一度「GitHub に接続」を押してください。';
                 this.updateSyncStatus('reconnect', label, authMsg.replace('\n', ''));
                 toast(authMsg);
                 return;
@@ -3872,7 +3872,7 @@ class VirtualBookshelf {
 
     async selectObsidianFolder() {
         if (!('showDirectoryPicker' in window)) {
-            toast('このブラウザはフォルダ選択に対応していません。\nChrome または Edge をご利用ください。');
+            toast('フォルダを選ぶには Chrome か Edge が要ります。');
             return;
         }
         let endBootLoad = null;
@@ -3907,20 +3907,20 @@ class VirtualBookshelf {
                     toast(`「${handle.name}」から ${this.books.length} 冊を読み込みました。`);
                 } else if (this._lastLoadDecision === 'local') {
                     // この端末の未保存の編集を残してつないだ (フォルダの内容は読み込んでいない・イシュー#602)
-                    toast(`「${handle.name}」につなぎました。この端末の編集をフォルダに保存します。`);
+                    toast(`「${handle.name}」につなぎました。`);
                 }
             } else {
                 // load 失敗時は同期フォルダの既存データを上書きしないため、ここでは何もしない
                 this.updateSyncStatus('reconnect', handle.name);
-                toast(`「${handle.name}」のデータ読み込みに失敗しました。\nlibrary.json / bookshelves/all.json の存在を確認してください。\n（既存ファイルを保護するため、自動初期化は行いませんでした）`);
+                toast(`「${handle.name}」に library.json が無いか、読めませんでした。`);
             }
         } catch (e) {
             if (e.name === 'AbortError') return;
             console.error('フォルダ選択エラー:', e);
             if (e.name === 'SecurityError') {
-                toast('フォルダへのアクセスが拒否されました。\nHTTPS環境（GitHub Pages）またはlocalhost上で実行してください。');
+                toast('フォルダへのアクセスを拒否されました。');
             } else {
-                toast(`フォルダ選択エラー: ${e.message}`);
+                toast(`フォルダを選べませんでした（${e.message}）。`);
             }
         } finally {
             if (endBootLoad) endBootLoad();
@@ -4450,7 +4450,7 @@ class VirtualBookshelf {
         if (choice === 'export') {
             // リロード前のローカル状態を JSON で退避 (データ破壊防止・WP-B2)。退避後は改めて選び直せる
             try { this.exportUnifiedData(); toast(CONFLICT_DIALOG.exported, { type: 'success' }); }
-            catch (e) { toast(`書き出しに失敗しました: ${e.message}`, { type: 'error' }); }
+            catch (e) { toast(`書き出せませんでした（${e.message}）。`, { type: 'error' }); }
             this._conflictNotified = false;
             return this._handleSyncConflict(source);
         }
@@ -4601,7 +4601,7 @@ class VirtualBookshelf {
             pathEl.textContent = state === 'reconnect' ? `${folderName || ''}（要再接続）` : folderName;
             pathEl.title = folderName || '';
             pathEl.style.color = state === 'reconnect' ? 'var(--danger)' : '';
-            status.textContent = failed ? (detail || '保存できませんでした') : `${new Date().toLocaleTimeString()} 保存済み`;
+            status.textContent = failed ? (detail || '保存できませんでした') : `${new Date().toLocaleTimeString()} 保存済`;
             status.style.color = failed ? 'var(--danger)' : 'var(--success, #3aa657)';
             return;
         }
@@ -4618,7 +4618,7 @@ class VirtualBookshelf {
             pathEl.textContent = folderName;
             pathEl.title = folderName;
             pathEl.style.color = '';
-            status.textContent = `${new Date().toLocaleTimeString()} 同期済み（「フォルダを選ぶ」で再読み込み）`;
+            status.textContent = `${new Date().toLocaleTimeString()} 同期済（「フォルダを選ぶ」で読み直し）`;
             status.style.color = 'var(--success, #3aa657)';
         } else if (state === 'loading') {
             pathEl.textContent = folderName;
@@ -4630,7 +4630,7 @@ class VirtualBookshelf {
             pathEl.textContent = `${folderName || ''}（要再接続）`;
             pathEl.title = folderName || '';
             pathEl.style.color = 'var(--danger)';
-            status.textContent = '「フォルダを選ぶ」を押してフォルダを選び直してください';
+            status.textContent = '保存を続けるには「フォルダを選ぶ」で選び直します。';
             status.style.color = 'var(--danger)';
         } else {
             pathEl.textContent = '（未接続）';
@@ -7282,7 +7282,7 @@ class VirtualBookshelf {
             const script = document.createElement('script');
             script.src = `js/vendor/easymde.min.js?v=${VER}`;
             script.onload = () => resolve();
-            script.onerror = () => { this._easyMDELoadPromise = null; reject(new Error('EasyMDE読み込み失敗')); };
+            script.onerror = () => { this._easyMDELoadPromise = null; reject(new Error('エディタ（EasyMDE）を読み込めませんでした')); };
             document.head.appendChild(script);
         });
         return this._easyMDELoadPromise;

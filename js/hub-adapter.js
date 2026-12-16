@@ -658,7 +658,7 @@ class HubStorageAdapter extends StorageAdapter {
 
     async _key() {
         const key = await this._getKey();
-        if (!key) throw new HubAuthError('Asayake ハブに接続していません (キー無し)');
+        if (!key) throw new HubAuthError('Asayake ハブのログインが要ります');
         return key;
     }
 
@@ -671,7 +671,7 @@ class HubStorageAdapter extends StorageAdapter {
         // よい (非 GET はそもそもキャッシュされないため実害は無い・1か所にまとめる)。
         // init.timeoutMs は一括書き込みだけが渡す (無ければ fetchJSON の既定10秒)
         const res = await StorageAdapter.fetchJSON(url, { method: init.method || method, headers, body: init.body, cache: 'no-store' }, init.timeoutMs, hooks);
-        if (res.status === 401) throw new HubAuthError('Asayake ハブの認証が失効しました。再接続してください');
+        if (res.status === 401) throw new HubAuthError('Asayake ハブのログインが切れました。ログインし直してください');
         return res;
     }
 

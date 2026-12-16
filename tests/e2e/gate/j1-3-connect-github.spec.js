@@ -29,7 +29,7 @@ test('@gate J1-3 PC で保存先を GitHub にして「GitHub に接続」を押
 
     await test.step('確認: GitHub で入れるコードと、承認を待っていることが見える', async () => {
         await expect(page.locator('#github-user-code')).toHaveText(CODE);
-        await expect(page.locator('#github-auth-pending-status')).toContainText('GitHub で承認されるのを待っています');
+        await expect(page.locator('#github-auth-pending-status')).toContainText('GitHub での承認を待っています');
     });
 
     await test.step('確認: 承認されると、つながったアカウント名・知らせ・選べるリポジトリが見える', async () => {

@@ -48,7 +48,7 @@ test('@gate J1-3 J1-4 スマホ幅で、初回の案内からハブを選び、�
     });
 
     await test.step('確認: まだログインしていないので、アカウントでログインするよう案内される', async () => {
-        await expect(page.locator('#hub-disc-msg')).toContainText('まず「アカウント」で Google ログイン');
+        await expect(page.locator('#hub-disc-msg')).toContainText('先に「アカウント」で Google ログイン');
         await expect(page.locator('#hub-goto-account')).toBeVisible();
     });
 
@@ -74,7 +74,7 @@ test('@gate J1-3 J1-4 スマホ幅で、初回の案内からハブを選び、�
         await expect(page.locator('#hub-auth-connected')).toBeVisible();
         await expect(page.locator('#hub-connected-email')).toHaveText(EMAIL);
         await expect(page.locator('#hub-auth-connected')).toContainText('でログイン中');
-        await expect(page.locator('#hub-active-state')).toContainText('まだ本のデータの保存先になっていません');
+        await expect(page.locator('#hub-active-state')).toContainText('まだ保存先ではありません');
         await expect(page.locator('#hub-use-btn')).toHaveText('この設定で使う');
         await expect(page.locator('#hub-use-btn')).toBeEnabled();
     });

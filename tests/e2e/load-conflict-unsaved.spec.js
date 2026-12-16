@@ -132,8 +132,8 @@ async function takeShots(page, label) {
 function expectUnsavedShown(where, got) {
     expect.soft(got.barVisible, `${where}: 状態バーが出る`).toBe(true);
     expect.soft(got.failureKinds, `${where}: 状態バーに「保存先へ未保存」の行がある`).toContain('load-conflict');
-    expect.soft(got.syncStatus, `${where}: 同期欄が「同期済み」と言わない`).not.toContain('同期済み');
-    expect.soft(got.syncStatus, `${where}: 同期欄が「保存済み」と言わない`).not.toContain('保存済み');
+    expect.soft(got.syncStatus, `${where}: 同期欄が「同期済」と言わない`).not.toContain('同期済');
+    expect.soft(got.syncStatus, `${where}: 同期欄が「保存済」と言わない`).not.toContain('保存済');
 }
 
 // ===== ローカルフォルダ: 権限待ちの間の編集と、他の端末の更新 → 「フォルダを選ぶ」で繋ぎ直す =====
@@ -141,7 +141,7 @@ function expectUnsavedShown(where, got) {
 async function pickFolder(page) {
     await openSettingsByClick(page, 'sync-section');
     await page.locator('#obsidian-sync-btn').click();
-    await expect(page.locator('#obsidian-sync-status')).toContainText('同期済み');
+    await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
     await page.keyboard.press('Escape');
     await expect(page.locator('#settings-modal')).toBeHidden();
 }
@@ -241,7 +241,7 @@ test.describe('ローカルフォルダ: 読込時の3択を選ばずに閉じ�
         const afterChoose = await observe(page);
         await test.info().attach('記録 (ローカルフォルダ・上書きを選んだ後)', { body: JSON.stringify(afterChoose, null, 2), contentType: 'application/json' });
         expect.soft(afterChoose.failureKinds, '選んだ後は「未保存」の行が無い').not.toContain('load-conflict');
-        expect.soft(afterChoose.syncStatus, '選んだ後の同期欄は「同期済み」').toContain('同期済み');
+        expect.soft(afterChoose.syncStatus, '選んだ後の同期欄は「同期済」').toContain('同期済');
     });
 });
 
@@ -415,7 +415,7 @@ test.describe('Asayake ハブ: 読込時の3択を選ばずに閉じた後 (イ�
         const hasC = await page.evaluate((c) => (window.bookshelf.books || []).some((b) => b.asin === c), ASIN_C);
         await test.info().attach('記録 (ハブ・読み込むを選んだ後)', { body: JSON.stringify({ afterChoose, hasC }, null, 2), contentType: 'application/json' });
         expect.soft(afterChoose.failureKinds, '選んだ後は「未保存」の行が無い').not.toContain('load-conflict');
-        expect.soft(afterChoose.syncStatus, '選んだ後の同期欄は「保存済み」').toContain('保存済み');
+        expect.soft(afterChoose.syncStatus, '選んだ後の同期欄は「保存済」').toContain('保存済');
         expect.soft(hasC, '保存先の内容 (他の端末の本C) になる').toBe(true);
     });
 });

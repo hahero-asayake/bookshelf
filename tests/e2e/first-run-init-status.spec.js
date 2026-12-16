@@ -3,9 +3,9 @@
 //
 // 直す前 (98de66d) は、ハブ・GitHub で保存先が空と分かると、確認を出す前に失敗の扱いで状態の欄を書いていた
 // (js/bookshelf.js initCloudSync/initGitHubSync の updateSyncStatus('reconnect', '… (空)'))。読込が終わって
-// 「保存済み」になるまで「保存できませんでした」が残る。ふだんは欄ごと隠れているが、保存先セレクトを
+// 「保存済」になるまで「保存できませんでした」が残る。ふだんは欄ごと隠れているが、保存先セレクトを
 // 「この端末のフォルダ」に切り替えた時の確認の幕の後ろで見える (scripts/verify/648-results.md step1)。
-// 直した後は、確認の待ち・初期化中は「読み込み中」、読込の後は「保存済み」。確認でキャンセルした時だけ、
+// 直した後は、確認の待ち・初期化中は「読み込み中」、読込の後は「保存済」。確認でキャンセルした時だけ、
 // 今までどおり「保存できませんでした」と「(空)（要再接続）」を出す。
 //
 // 状態の欄の文字は MutationObserver で全部集める (一定の間隔の読み取りだと、短い間の表示を落とす)。
@@ -102,7 +102,7 @@ for (const target of [
     { name: 'ハブ', boot: bootEmptyHub, writes: 'https://mockhub.test/data/**' },
     { name: 'GitHub', boot: bootEmptyGitHub, writes: 'https://api.github.com/**' }
 ]) {
-    test(`${target.name}: 空の保存先を初期化する間、状態の欄は「読み込み中」で、読込の後に「保存済み」になり、「保存できませんでした」は出ない`, async ({ page }) => {
+    test(`${target.name}: 空の保存先を初期化する間、状態の欄は「読み込み中」で、読込の後に「保存済」になり、「保存できませんでした」は出ない`, async ({ page }) => {
         test.setTimeout(90_000);
         await recordSyncStatusForTest(page);
         await target.boot(page);
@@ -119,10 +119,10 @@ for (const target of [
         await expect.soft(syncStatus(page), '初期化中').toHaveText(LOADING);
         writes.release();
 
-        // 読込が終わる (読み込み中の覆いが消える) と「保存済み」
+        // 読込が終わる (読み込み中の覆いが消える) と「保存済」
         await waitForHubStartupForTest(page);
-        await expect(syncStatus(page)).toContainText('保存済み');
-        expectLoadingThenDone(await syncStatusTexts(page), '保存済み', target.name);
+        await expect(syncStatus(page)).toContainText('保存済');
+        expectLoadingThenDone(await syncStatusTexts(page), '保存済', target.name);
     });
 
     test(`${target.name}: 初期化の確認でキャンセルした後は、今までどおり「保存できませんでした」と「(空)（要再接続）」を出す`, async ({ page }) => {
@@ -137,7 +137,7 @@ for (const target of [
         await expect(syncPath(page)).toHaveText(`${target.name === 'ハブ' ? 'Asayake ハブ' : GITHUB_LABEL} (空)（要再接続）`);
         if (target.name === 'ハブ') {
             // ハブは状態バーにも、初期化していないことを出す (今までどおり)
-            await expect(page.locator('#app-status-bar')).toContainText('Asayake ハブ は空です。初期化していません。');
+            await expect(page.locator('#app-status-bar')).toContainText('Asayake ハブ は空のため、初期化していません。');
         }
     });
 }
@@ -171,11 +171,11 @@ test('ハブ: 初期化の途中で保存先を「この端末のフォルダ」
     }
 
     await waitForHubStartupForTest(page);
-    await expect(syncStatus(page)).toContainText('保存済み');
-    expectLoadingThenDone(await syncStatusTexts(page), '保存済み', 'ハブ・切替');
+    await expect(syncStatus(page)).toContainText('保存済');
+    expectLoadingThenDone(await syncStatusTexts(page), '保存済', 'ハブ・切替');
 });
 
-test('ローカルのフォルダ: 空のフォルダを選んで初期化する間、状態の欄は「読み込み中」で、読込の後に「同期済み」になり、「保存できませんでした」は出ない', async ({ page }) => {
+test('ローカルのフォルダ: 空のフォルダを選んで初期化する間、状態の欄は「読み込み中」で、読込の後に「同期済」になり、「保存できませんでした」は出ない', async ({ page }) => {
     test.setTimeout(90_000);
     await recordSyncStatusForTest(page);
     await installFakeLocalFolder(page, { dirName: 'first-run-init-status' });
@@ -202,6 +202,6 @@ test('ローカルのフォルダ: 空のフォルダを選んで初期化する
     await expect.soft(syncStatus(page), '初期化中').toHaveText(LOADING);
     await page.evaluate(() => window.__releaseLocalWrites());
 
-    await expect(syncStatus(page)).toContainText('同期済み', { timeout: 30_000 });
-    expectLoadingThenDone(await syncStatusTexts(page), '同期済み', 'ローカルのフォルダ');
+    await expect(syncStatus(page)).toContainText('同期済', { timeout: 30_000 });
+    expectLoadingThenDone(await syncStatusTexts(page), '同期済', 'ローカルのフォルダ');
 });

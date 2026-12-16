@@ -75,7 +75,7 @@ npm run gate:report -- --collect
 
 - 模擬の route はページではなくコンテキストに、ホストごとに1本だけ掛ける。同じコンテキストに同じ模擬を2回掛けない（取り合いになる）。
 - `seedLibraryForTest`（gate-setup.js）は再読込のたびに入れ直す。再読込・再起動をまたいで確かめるテストでは、1回だけ入れる `seedHubLoginForTest`・`seedGitHubLoginForTest`・`seedLocalLibraryOnceForTest` を使う。
-- ハブと GitHub の保存では「同期済み」の文字が画面に出ない。保存が届いたことは、前提の `wait…FileContainsForTest` で待つ。
+- ハブと GitHub の保存では「同期済」の文字が画面に出ない。保存が届いたことは、前提の `wait…FileContainsForTest` で待つ。
 - 公開URLは本番と同じ形（`https://bookshelf.asayake.org/<username>/<publicId>/`）。新しいタブで開いても同じ模擬が答える。
 
 ### J5・J6 の網羅（イシュー#588・#632 時点）

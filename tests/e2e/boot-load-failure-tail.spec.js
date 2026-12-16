@@ -81,7 +81,7 @@ test('GitHub: 端末にデータがある起動で読込が通信で失敗した
     const { cut } = await setupGitHub(page, context);
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
     cut.mode = 'net';
     await page.reload();
     await expect(loadFailureRow(page)).toBeVisible({ timeout: 20_000 });
@@ -95,7 +95,7 @@ test('ハブ: 読込が成功する起動 (端末にデータ無し) では、#l
     await page.goto('index.html');
     await expect(loading(page)).toBeHidden({ timeout: 20_000 });
     expect(await loadedPluginIds(page), '#loading が消えた時に標準機能が有効になっていない').toEqual(STANDARD_IDS);
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
 });
 
 // 守り (②の指示 2): 初めから成功する起動では、起動の後半が1回だけ流れる (読込の成功の側に置く口で2回流さない)
@@ -115,7 +115,7 @@ test('GitHub: 読込が成功する起動では、プラグインの一覧を読
     await setupGitHub(page, context);
     await page.goto('index.html');
     await expect(loading(page)).toBeHidden({ timeout: 20_000 });
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
     await expect.poll(() => listing.n).toBeGreaterThanOrEqual(2);
     await page.waitForTimeout(1500);
     expect(listing.n, 'プラグインの一覧の要求の本数 (起動の後半が2回流れると4本になる)').toBe(2);
@@ -140,7 +140,7 @@ test('ハブ: 読込が通信で失敗した起動の後に通信が戻ると、
     cut.mode = null;
     await context.setOffline(true);
     await context.setOffline(false);
-    await expect(syncStatus(page)).toContainText('保存済み', { timeout: 10_000 });
+    await expect(syncStatus(page)).toContainText('保存済', { timeout: 10_000 });
     await expect.poll(() => loadedPluginIds(page), {
         timeout: PLUGINS_AFTER_ONLINE_MS,
         message: '通信が戻って読込が通った後も、標準機能が有効にならない'

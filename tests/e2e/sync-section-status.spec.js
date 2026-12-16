@@ -119,13 +119,13 @@ const CLOUD = [
 
 for (const { name, boot, message } of CLOUD) {
     test.describe(`同期欄に保存の状態が見える: ${name} (イシュー#657)`, () => {
-        test('正常: 保存の後、同期欄に「保存済み」が見える', async ({ page }) => {
+        test('正常: 保存の後、同期欄に「保存済」が見える', async ({ page }) => {
             const { remote } = await boot(page);
             await addBook(page, ASIN_A, '保存できる間に足した本');
             await expect.poll(() => remoteAsins(remote), { timeout: 15_000 }).toContain(ASIN_A);
             await openSync(page);
             await expect(syncLine(page), '同期欄の状態の行が見える').toBeVisible();
-            await expect(syncLine(page)).toContainText('保存済み');
+            await expect(syncLine(page)).toContainText('保存済');
             await expect(syncButton(page, 'retry-sync'), '正常の時は「再試行」を出さない').toHaveCount(0);
             if (name === 'Asayake ハブ') await expect(hubBand(page), '正常の時は「この保存先を使用中です。」が見える').toBeVisible();
         });
@@ -144,14 +144,14 @@ for (const { name, boot, message } of CLOUD) {
             await openSync(page);
             await expect(syncLine(page), '同期欄の状態の行が見える').toBeVisible();
             await expect(syncLine(page), '状態バーと同じ文').toContainText(message);
-            await expect(syncLine(page)).not.toContainText('保存済み');
+            await expect(syncLine(page)).not.toContainText('保存済');
             if (name === 'Asayake ハブ') await expect(hubBand(page), '保存できていない間は「この保存先を使用中です。」を出さない').toBeHidden();
             const retry = syncButton(page, 'retry-sync');
             await expect(retry, '同期欄に「再試行」が見える').toBeVisible();
             await retry.click();
             // 状態バーの「再試行」と同じ結果: 保存されて、失敗の表示が消え、同期欄は正常の文に戻る
             await expect.poll(() => remoteAsins(remote), { timeout: 15_000 }).toContain(ASIN_B);
-            await expect(syncLine(page)).toContainText('保存済み');
+            await expect(syncLine(page)).toContainText('保存済');
             await expect(syncButton(page, 'retry-sync')).toHaveCount(0);
             await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
             if (name === 'Asayake ハブ') await expect(hubBand(page), '保存できた後は帯が見える').toBeVisible();
@@ -221,7 +221,7 @@ test.describe('同期欄に保存の状態が見える: Asayake ハブの未保�
         await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
         if (!(await page.locator('#settings-modal').isVisible())) await openSync(page);
         await expect(syncLine(page)).toBeVisible();
-        await expect(syncLine(page), '選んだ後は正常の文に戻る').toContainText('保存済み');
+        await expect(syncLine(page), '選んだ後は正常の文に戻る').toContainText('保存済');
         await expect(syncButton(page, 'resolve-hold')).toHaveCount(0);
         await expect(hubBand(page), '選んだ後は帯が見える').toBeVisible();
     });
@@ -273,7 +273,7 @@ test.describe('同期欄に保存の状態が見える: Asayake ハブの未保�
             await expect(other.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
             await openSync(other);
             await expect(syncLine(other)).toBeVisible();
-            await expect(syncLine(other), '選んだ後は正常の文に戻る').toContainText('保存済み');
+            await expect(syncLine(other), '選んだ後は正常の文に戻る').toContainText('保存済');
             await expect(hubBand(other), '選んだ後は帯が見える').toBeVisible();
         } finally {
             await closeOtherDeviceForTest(other);
@@ -286,13 +286,13 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
     // ローカルフォルダは PC の Chrome/Edge だけで選べる (ADR-046)。iPhone 相当 (webkit) では流さない
     test.skip(({ browserName }) => browserName === 'webkit', 'ローカルフォルダは PC の Chrome/Edge だけ (ADR-046)');
 
-    test('正常: 保存の後、同期欄に「同期済み」が見える', async ({ page }) => {
+    test('正常: 保存の後、同期欄に「同期済」が見える', async ({ page }) => {
         const { remote } = await bootWithLocalFolder(page);
         await addBook(page, ASIN_A, '保存できる間に足した本');
         await expect.poll(() => remoteAsins(remote), { timeout: 15_000 }).toContain(ASIN_A);
         await openSync(page);
         await expect(syncLine(page)).toBeVisible();
-        await expect(syncLine(page)).toContainText('同期済み');
+        await expect(syncLine(page)).toContainText('同期済');
         await expect(syncButton(page, 'retry-sync')).toHaveCount(0);
     });
 
@@ -314,7 +314,7 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
         await expect(retry, '同期欄に「再試行」が見える').toBeVisible();
         await retry.click();
         await expect.poll(() => remoteAsins(remote), { timeout: 15_000 }).toContain(ASIN_B);
-        await expect(syncLine(page)).toContainText('同期済み');
+        await expect(syncLine(page)).toContainText('同期済');
         await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
     });
 });
@@ -368,7 +368,7 @@ test.describe('同期欄に保存の状態が見える: GitHub の未保存 (イ
         await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
         if (!(await page.locator('#settings-modal').isVisible())) await openSync(page);
         await expect(syncLine(page)).toBeVisible();
-        await expect(syncLine(page), '選んだ後は正常の文に戻る').toContainText('保存済み');
+        await expect(syncLine(page), '選んだ後は正常の文に戻る').toContainText('保存済');
         await expect(syncButton(page, 'resolve-hold')).toHaveCount(0);
     });
 
@@ -435,7 +435,7 @@ test.describe('同期欄に保存の状態が見える: GitHub の未保存 (イ
             await expect(other.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
             if (!(await other.locator('#settings-modal').isVisible())) await openSync(other);
             await expect(syncLine(other)).toBeVisible();
-            await expect(syncLine(other), '上書きの後は正常の文に戻る').toContainText('保存済み');
+            await expect(syncLine(other), '上書きの後は正常の文に戻る').toContainText('保存済');
             await expect(syncButton(other, 'resolve-hold')).toHaveCount(0);
         } finally {
             await closeOtherDeviceForTest(other);
@@ -473,7 +473,7 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
         await waitForAppLoaded(page);
         await openSync(page);
         await page.locator('#obsidian-sync-btn').click();
-        await expect(syncLine(page)).toContainText('同期済み');
+        await expect(syncLine(page)).toContainText('同期済');
         await closeSettings(page);
         await expect.poll(() => local.has(shelfFile('all'))).toBe(true);
         await addBook(page, ASIN_A, '繋いでいる間に足した本');

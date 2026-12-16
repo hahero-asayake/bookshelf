@@ -292,7 +292,7 @@ test.describe('本棚ファイルの削除待ち: ローカルフォルダ (イ�
         await page.evaluate(() => localStorage.removeItem('__e2e_perm_prompt'));
         await openSettingsByClick(page, 'sync-section');
         await page.locator('#obsidian-sync-btn').click();
-        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済み');
+        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
         await page.keyboard.press('Escape');
         await page.waitForTimeout(2500); // 繋ぎ直した後の保存を待つ
 

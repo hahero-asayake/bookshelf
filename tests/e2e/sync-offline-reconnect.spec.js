@@ -162,7 +162,7 @@ function expectEditsKept(where, got, memo) {
 async function pickFolder(page) {
     await openSettingsByClick(page, 'sync-section');
     await page.locator('#obsidian-sync-btn').click();
-    await expect(page.locator('#obsidian-sync-status')).toContainText('同期済み');
+    await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
     await page.keyboard.press('Escape');
     await expect(page.locator('#settings-modal')).toBeHidden();
 }

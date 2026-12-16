@@ -491,12 +491,12 @@
                             </div>
 
                             <div id="github-auth-disconnected" class="path-card-body">
-                                <p class="github-auth-msg">GitHub アカウントと接続します。<br>「接続」を押すと github.com で 8 桁コードを入力する画面が開きます。</p>
+                                <p class="github-auth-msg">GitHub アカウントと接続します。<br>「接続」を押すと、github.com でコードを入れる画面が開きます。</p>
                                 <button id="github-connect-btn" class="btn btn-primary"><span class="h-icon" data-icon="plug" data-icon-size="14"></span>GitHub に接続</button>
                             </div>
 
                             <div id="github-auth-pending" class="path-card-body" hidden>
-                                <p class="github-auth-msg">下のコードを GitHub の認証ページで入力してください:</p>
+                                <p class="github-auth-msg">下のコードを、GitHub の認証ページに入れます。</p>
                                 <div class="github-device-code-box">
                                     <code id="github-user-code">────────</code>
                                     <button id="github-copy-code-btn" class="btn btn-secondary btn-small" type="button"><span class="h-icon" data-icon="clipboard" data-icon-size="14"></span>コピー</button>
@@ -515,11 +515,11 @@
                                 </p>
 
                                 <div id="github-install-prompt" class="github-install-prompt" hidden>
-                                    <span class="h-icon" data-icon="alert-triangle" data-icon-size="14" style="color: var(--warning);"></span>bookshelf 用の GitHub アプリ（bookshelf-sync）がまだインストールされていないか、保存先が選ばれていません。<br>
+                                    <span class="h-icon" data-icon="alert-triangle" data-icon-size="14" style="color: var(--warning);"></span>保存先のリポジトリが選ばれていません。<br>
                                     <a id="github-install-link" href="#" target="_blank" rel="noopener noreferrer"><span class="h-icon" data-icon="package" data-icon-size="14"></span>GitHub でアプリをインストール / 設定</a>
-                                    し、保存先を選んでから
+                                    で保存先を選び、
                                     <button id="github-reload-after-install-btn" class="btn btn-secondary btn-small" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="14"></span>もう一度読み込む</button>
-                                    を押してください。
+                                    を押します。
                                     <br>
                                     <span class="github-install-hint"><span class="h-icon" data-icon="clock" data-icon-size="14"></span>反映に数十秒〜数分かかる場合あり。うまくいかなければ切断→再接続。</span>
                                 </div>
@@ -569,7 +569,7 @@
                             <div class="path-card-header">
                                 <span class="path-card-icon" data-icon="cloud" data-icon-size="16"></span>
                                 <span class="path-card-label">Asayake ハブに保存</span>
-                                <span class="path-card-hint">Google でログインするだけ（パスワードやトークンの入力は不要）。hahero 運営のクラウドに保存します</span>
+                                <span class="path-card-hint">Google でログインし、hahero 運営のクラウドに保存します。</span>
                             </div>
 
                             <div id="hub-auth-disconnected" class="path-card-body">
@@ -624,7 +624,7 @@
                         </div>
                         <div class="action-stack-item">
                             <button id="show-exclusions" class="btn btn-secondary"><span class="h-icon" data-icon="ban" data-icon-size="14"></span>除外した本</button>
-                            <p class="action-stack-desc">本棚に置かないことにした本の確認と、元に戻す操作ができます。</p>
+                            <p class="action-stack-desc">本棚に置かないことにした本を見て、元に戻します。</p>
                         </div>
                     </div>
                     </div>
@@ -686,12 +686,12 @@
                                 <option value="obsidian">Obsidian で開く</option>
                                 <option value="system">この端末のフォルダで自分で開く</option>
                             </select>
-                            <p class="memo-config-hint">Obsidian で開く・自分で開くは、保存先がこの端末のフォルダのときだけ使えます。</p>
+                            <p class="memo-config-hint">Obsidian・自分で開くは、保存先がこの端末のフォルダの時だけです。</p>
                         </div>
                         <!-- イシュー#819: テンプレートを登録したプラグインが設定の画面を持つ時だけ出す (_renderLongmemoTplRow) -->
                         <div class="memo-config-row longmemo-tpl-row" id="longmemo-tpl-row" hidden>
                             <span class="longmemo-tpl-title">テンプレート</span>
-                            <p class="memo-config-hint">新しい長文メモに入る型と、エディタの「テンプレート」から選んで入れる型を作る・直す・消す。</p>
+                            <p class="memo-config-hint">新しい長文メモの型と、エディタの「テンプレート」で選ぶ型を作ります。</p>
                             <div id="longmemo-tpl-manage" class="book-memo-tpl-manage"></div>
                         </div>
                     </div>
@@ -734,7 +734,7 @@
                                 <option value="web">ブラウザ（その本が開く・おすすめ）</option>
                                 <option value="app">アプリ（Kindle アプリで開く）</option>
                             </select>
-                            <p class="memo-config-hint">スマホの Kindle アプリでは本を直接開けず、ライブラリまでしか開きません（Amazon の仕様）。スマホでは「ブラウザ」がおすすめです。</p>
+                            <p class="memo-config-hint">スマホの Kindle アプリでは本まで開けません。「ブラウザ」がおすすめです。</p>
                         </div>
                     </div>
                 </details>
@@ -764,7 +764,7 @@
                             <input type="checkbox" id="setting-hist-all-widths" checked>
                             <span>PC・タブレットでも戻るを1段ずつにする（新しい動き）</span>
                         </label>
-                        <p class="memo-config-hint">外すと、以前の動き（PC・タブレットでは戻るでアプリの外へ出る／1024幅の手動追加で未保存の確認が出ない）に戻ります。イシュー#513・2026-11-17に確認のうえ撤去予定の切り替えです。</p>
+                        <p class="memo-config-hint">外すと、戻るの動きを以前のものに戻します。</p>
                     </div>
                     <!-- イシュー#584: 匿名のエラー報告を止める。端末ごと (localStorage bookshelf_errReportOff='1')・押したらすぐ効く。
                          送ってよいかの判定は js/ui-feedback.js errorReportEnabled()、切り替えは js/screens/settings.js _setupErrReportSwitch()。 -->
@@ -773,7 +773,7 @@
                             <input type="checkbox" id="setting-err-report-off">
                             <span>エラー情報を送らない</span>
                         </label>
-                        <p class="memo-config-hint">予期しないエラーが起きたとき、アプリの更新の番号・画面の種類・エラーの1行目だけを運営へ送ります。蔵書やメモの内容は送りません。</p>
+                        <p class="memo-config-hint">エラーの時、版・画面・エラーの1行目だけを運営へ送ります。蔵書やメモは送りません。</p>
                     </div>
                     </div>
                 </details>
@@ -1704,7 +1704,7 @@
                         <button class="btn btn-primary btn-small" id="icon-picker-text-use" type="button" disabled>使う</button>
                     </div>
                     <p class="icon-picker-direct-hint">
-                        絵文字 / 漢字 / 任意 1〜4 文字。フォントサイズは文字数に応じて自動調整されます。
+                        絵文字・漢字など1〜4文字。字の大きさは文字数で決まります。
                     </p>
                     <div class="icon-picker-grid" id="icon-picker-text-grid">
                         <!-- 文字履歴 (任意文字のみ) は JS で描画 -->
@@ -1775,10 +1775,10 @@
     <script defer src="js/storage-adapter.js?v=2026121601"></script>
     <script defer src="js/local-fs-adapter.js?v=2026090617"></script>
     <script defer src="js/github-adapter.js?v=2026121601"></script>
-    <script defer src="js/github-auth.js?v=2026061201"></script>
-    <script defer src="js/hub-adapter.js?v=2026121759"></script>
+    <script defer src="js/github-auth.js?v=2026121771"></script>
+    <script defer src="js/hub-adapter.js?v=2026121771"></script>
     <script defer src="js/sync-config.js?v=2026111641"></script>
-    <script defer src="js/hub-auth.js?v=2026121492"></script>
+    <script defer src="js/hub-auth.js?v=2026121771"></script>
     <script defer src="js/storage.js?v=2026120704"></script>
     <script defer src="js/book-manager.js?v=2026121761"></script>
     <script defer src="js/bookshelf-manager.js?v=2026121761"></script>
@@ -1803,7 +1803,7 @@
     <script defer src="js/dashboard.js?v=2026121761"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026121702"></script>
-    <script defer src="js/bookshelf.js?v=2026121762"></script>
+    <script defer src="js/bookshelf.js?v=2026121771"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1816,7 +1816,7 @@
     <script defer src="js/screens/article-editor.js?v=2026121753"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026121762"></script>
+    <script defer src="js/screens/settings.js?v=2026121771"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026121762"></script>

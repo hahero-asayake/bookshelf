@@ -49,7 +49,7 @@ async function connectFolderFromWelcome(page) {
     await methodSelect(page).selectOption('local');
     await page.locator('#obsidian-sync-btn').click();
     await expect(syncPath(page)).toHaveText(FOLDER);
-    await expect(syncStatus(page)).toContainText('同期済み');
+    await expect(syncStatus(page)).toContainText('同期済');
 }
 
 /** 案内の手順1のボタンから設定を開き、つないだフォルダが「この端末のフォルダ」として見えることを確かめる。 */
@@ -57,7 +57,7 @@ async function expectSettingsShowConnectedFolder(page) {
     await welcomeSyncBtn(page).click();
     await expect(methodSelect(page)).toBeVisible();
     await expect(syncPath(page)).toHaveText(FOLDER);
-    await expect(syncStatus(page)).toContainText('同期済み');
+    await expect(syncStatus(page)).toContainText('同期済');
     await expect.soft(methodSelect(page)).toHaveValue('local');
 }
 
@@ -88,7 +88,7 @@ test('修正前にフォルダをつないだ人 (フォルダは残り、保存
     // 修正前につないだ人の状態を作る: フォルダのハンドルは IndexedDB に残り、保存先の設定だけが無い
     await page.evaluate((key) => localStorage.removeItem(key), SYNC_KEY);
     await reloadApp(page);
-    await expect(syncStatus(page)).toContainText('同期済み');
+    await expect(syncStatus(page)).toContainText('同期済');
 
     expect.soft((await readSyncConfig(page))?.method ?? null, '再読込後の保存先の設定 (bookshelf_sync) の method').toBe('local');
     await expect.soft(welcomeSyncBtn(page)).toHaveText('設定済');
@@ -106,7 +106,7 @@ for (const method of ['hub', 'github']) {
         // フォルダのハンドルは IndexedDB に残したまま、保存先を ${method} (接続情報なし = 起動時はローカルへ一時的に寄せる) にする
         await page.evaluate(([key, m]) => localStorage.setItem(key, JSON.stringify({ method: m })), [SYNC_KEY, method]);
         await reloadApp(page);
-        await expect(syncStatus(page)).toContainText('同期済み');
+        await expect(syncStatus(page)).toContainText('同期済');
 
         expect((await readSyncConfig(page))?.method ?? null).toBe(method);
     });

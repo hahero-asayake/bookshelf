@@ -2,7 +2,7 @@
 // 利用者と同じ操作だけで、端末Aで本の短文メモを書き、別の端末 (2つ目のブラウザコンテキスト＝localStorage を共有しない)
 // で同じハブにログインしてアプリを開くと、その短文メモが読めることを確かめる。
 // ハブは tests/e2e/helpers/gate-hub.js の模擬 (2台で同じ中身を読み書きする)。保存先の読み書きは差し替えない。
-// ハブの保存では「同期済み」の文字が画面に出ない (設定の #obsidian-sync-status はローカルのフォルダの欄の中)。
+// ハブの保存では「同期済」の文字が画面に出ない (設定の #obsidian-sync-status はローカルのフォルダの欄の中)。
 // そのため、別の端末で開き直して届くのを待つ (最大30秒)。
 // 書き方の決まりは tests/e2e/gate/README.md。npm run lint:e2e-gate が確かめる。
 import { test, expect } from '../helpers/test-base.js';

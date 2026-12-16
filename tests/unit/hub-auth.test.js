@@ -79,7 +79,7 @@ describe('_exchange (/session)', () => {
 
     it('非 2xx は例外', async () => {
         globalThis.fetch.mockResolvedValueOnce(new Response('aud mismatch', { status: 401 }));
-        await expect(HubAuth._exchange('bad')).rejects.toThrow(/ハブ認証に失敗/);
+        await expect(HubAuth._exchange('bad')).rejects.toThrow(/ハブにログインできませんでした/);
     });
 });
 

@@ -194,7 +194,7 @@ class _SettingsMethods {
             installLink.addEventListener('click', () => {
                 this._pendingInstallReloadAt = Date.now();
                 const status = document.getElementById('github-status');
-                if (status) status.textContent = 'インストール完了後、このタブに戻ると自動で再取得します';
+                if (status) status.textContent = 'インストールしてこのタブに戻ると、自動で読み直します。';
             });
         }
 
@@ -212,9 +212,9 @@ class _SettingsMethods {
                 if (!settingsModal || !settingsModal.classList.contains('show')) return;
                 this._pendingInstallReloadAt = 0;
                 const status = document.getElementById('github-status');
-                if (status) status.textContent = '戻りました、3秒後に再取得します...';
+                if (status) status.textContent = '3秒後に読み直します…';
                 setTimeout(() => {
-                    if (status) status.textContent = '再取得中...';
+                    if (status) status.textContent = '読み直し中';
                     this._loadGitHubRepos();
                 }, 3000);
             });
@@ -236,14 +236,14 @@ class _SettingsMethods {
         const listEl = document.getElementById('basepath-browser-list');
         if (curEl) curEl.textContent = '/' + (this._basepathCurrentPath || '');
         if (!listEl) return;
-        listEl.innerHTML = '<li>(取得中...)</li>';
+        listEl.innerHTML = '<li>（読み込み中）</li>';
 
         const config = SyncConfigManager.load();
         const token = config.github && config.github.token;
         const fullSel = document.getElementById('github-repo-select');
         const fullName = fullSel ? fullSel.value : '';
         if (!fullName || !token) {
-            listEl.innerHTML = '<li>(まず repo を選択してください)</li>';
+            listEl.innerHTML = '<li>（repo を選ぶと出ます）</li>';
             return;
         }
         const [owner, repo] = fullName.split('/');
@@ -267,7 +267,7 @@ class _SettingsMethods {
             if (!res.ok) throw new Error(await this._ghErrorDetail(res));
             const items = await res.json();
             if (!Array.isArray(items)) {
-                listEl.innerHTML = '<li>(これはディレクトリではなくファイルです)</li>';
+                listEl.innerHTML = '<li>（フォルダでなくファイルです）</li>';
                 return;
             }
             items.sort((a, b) => {
@@ -300,7 +300,7 @@ class _SettingsMethods {
                 listEl.appendChild(li);
             }
         } catch (e) {
-            listEl.innerHTML = `<li>(取得失敗: ${BookshelfEscape.escapeHtml(e.message)})</li>`;
+            listEl.innerHTML = `<li>（読み込めませんでした：${BookshelfEscape.escapeHtml(e.message)}）</li>`;
         }
     }
 
@@ -340,7 +340,7 @@ class _SettingsMethods {
         await this._ensureFreshGitHubToken();
         const token = (SyncConfigManager.load().github || {}).token;
         if (!token) return;
-        sel.innerHTML = '<option value="">(取得中...)</option>';
+        sel.innerHTML = '<option value="">（読み込み中）</option>';
         if (branchSel) branchSel.innerHTML = '<option value="">(repo 選択後に取得)</option>';
         try {
             const { installations, repos } = await this._fetchAccessibleRepos(token);
@@ -349,7 +349,7 @@ class _SettingsMethods {
                 if (installPrompt) installPrompt.hidden = false;
                 if (this.syncMethod === 'github') {   // GitHub が現在の同期先のときだけ上部バーに反映
                     this._syncError = true;
-                    this._syncErrorMsg = 'GitHub App が未インストールです。アプリをインストールしてください。';
+                    this._syncErrorMsg = 'GitHub アプリ（bookshelf-sync）が未インストールです。';
                     this._updateStatusBar();
                 }
                 return;
@@ -362,7 +362,7 @@ class _SettingsMethods {
             const placeholder = document.createElement('option');
             placeholder.value = '';
             placeholder.textContent = repos.length === 0
-                ? '— インストール済みだが、選択可能な repo がありません —'
+                ? '— 選べる repo がありません —'
                 : '— リポジトリを選択 —';
             sel.appendChild(placeholder);
             for (const r of repos) {
@@ -387,7 +387,7 @@ class _SettingsMethods {
             }
         } catch (e) {
             const msg = e.message || String(e);
-            sel.innerHTML = `<option value="">(取得失敗: ${msg})</option>`;
+            sel.innerHTML = `<option value="">（読み込めませんでした：${msg}）</option>`;
             // 権限系エラーは GitHub の反映ラグの可能性が高い
             if (/not accessible|forbidden|permission/i.test(msg) && installPrompt) {
                 installPrompt.hidden = false;
@@ -533,7 +533,7 @@ class _SettingsMethods {
         if (!branchSel) return;
         const token = (SyncConfigManager.load().github || {}).token;
         if (!token) return;
-        branchSel.innerHTML = '<option value="">(取得中...)</option>';
+        branchSel.innerHTML = '<option value="">（読み込み中）</option>';
         try {
             const [owner, repo] = fullName.split('/');
             const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches?per_page=100`, {
@@ -563,7 +563,7 @@ class _SettingsMethods {
             }
             if (!preferBranch && defaultBranch) branchSel.value = defaultBranch;
         } catch (e) {
-            branchSel.innerHTML = `<option value="">(取得失敗: ${e.message})</option>`;
+            branchSel.innerHTML = `<option value="">（読み込めませんでした：${e.message}）</option>`;
         }
     }
 
@@ -616,7 +616,7 @@ class _SettingsMethods {
         const statusEl = document.getElementById('github-auth-pending-status');
 
         if (!GitHubDeviceAuth.isClientIdConfigured()) {
-            toast('GitHub OAuth Client ID が未設定です。\nbookshelf 管理者に問い合わせるか、fork 時は自分の OAuth App を作成して js/github-auth.js の GITHUB_OAUTH_CLIENT_ID を置き換えてください。');
+            toast('GitHub の接続の設定がありません。');
             return;
         }
 
@@ -628,7 +628,7 @@ class _SettingsMethods {
             if (pend) pend.hidden = false;
             if (codeEl) codeEl.textContent = device.user_code;
             if (linkEl) linkEl.href = device.verification_uri;
-            if (statusEl) statusEl.textContent = 'GitHub で承認されるのを待っています...';
+            if (statusEl) statusEl.textContent = 'GitHub での承認を待っています…';
 
             const startedAt = Date.now();
             const token = await GitHubDeviceAuth.pollAccessToken(device, {
@@ -637,8 +637,8 @@ class _SettingsMethods {
                     if (!statusEl) return;
                     const elapsedSec = Math.floor((Date.now() - startedAt) / 1000);
                     const base = state === 'slow'
-                        ? 'GitHub が混雑中、間隔を伸ばします'
-                        : 'GitHub で承認されるのを待っています';
+                        ? 'GitHub が混んでいるため、間隔を空けて待ちます…'
+                        : 'GitHub での承認を待っています…';
                     statusEl.textContent = `${base}（${elapsedSec}秒経過）`;
                 }
             });
@@ -677,9 +677,9 @@ class _SettingsMethods {
             if (e.message === 'AUTH_DENIED') {
                 toast('GitHub での承認が拒否されました。');
             } else if (e.message === 'AUTH_EXPIRED') {
-                toast('コードの有効期限が切れました。もう一度「接続」を押してください。');
+                toast('コードの期限が切れました。');
             } else {
-                toast(`GitHub 接続エラー:\n${e.message}`);
+                toast(`GitHub に接続できませんでした（${e.message}）。`);
             }
             this._renderGitHubAuthState();
         }
@@ -754,7 +754,7 @@ class _SettingsMethods {
         conn.hidden = !connected;
         if (connected) {
             const emailEl = document.getElementById('hub-connected-email');
-            if (emailEl) emailEl.textContent = hub.email || '(接続済み)';
+            if (emailEl) emailEl.textContent = hub.email || '（接続済）';
             this._renderHubUsageBar(hub);
             // 「ログイン済み」と「保存先として使用中」は別物。未適用なら 1 クリック確定を促す。
             const active = cfg.method === 'hub';
@@ -766,7 +766,7 @@ class _SettingsMethods {
                 stateEl.classList.toggle('is-active', active);
                 stateEl.innerHTML = active
                     ? '<span class="h-icon" data-icon="check-circle" data-icon-size="14"></span>この保存先を使用中です。'
-                    : '<span class="h-icon" data-icon="alert-triangle" data-icon-size="14"></span>ログイン済みですが、まだ本のデータの保存先になっていません。下の<strong>「この設定で使う」</strong>を押すと切り替わります。';
+                    : '<span class="h-icon" data-icon="alert-triangle" data-icon-size="14"></span>ログイン済ですが、まだ保存先ではありません。下の<strong>「この設定で使う」</strong>で切り替えます。';
                 if (typeof window.applyIcons === 'function') window.applyIcons(stateEl);
             }
             const useBtn = document.getElementById('hub-use-btn');
@@ -807,7 +807,7 @@ class _SettingsMethods {
         } else {
             if (host) host.hidden = true;
             if (gotoBtn) gotoBtn.hidden = false;
-            if (msg) msg.textContent = 'ハブを使うには、まず「アカウント」で Google ログイン（規約への同意）が必要です。';
+            if (msg) msg.textContent = '先に「アカウント」で Google ログインします（規約への同意）。';
         }
     }
 
@@ -907,9 +907,9 @@ class _SettingsMethods {
                 this._renderHubAuthState();
                 this._renderAccountSection();
                 // ハブ節からのログイン = ハブを使う意図。未適用ラベルで「この設定で使う」を強調済み。
-                toast(`Asayake ハブにログインしました${session && session.email ? ` (${session.email})` : ''}。「この設定で使う」で保存先に設定できます。`, { type: 'success' });
+                toast(`Asayake ハブにログインしました${session && session.email ? ` (${session.email})` : ''}。`, { type: 'success' });
             },
-            onError: (e) => toast(`ハブへの接続に失敗しました: ${e.message}`, { type: 'error' })
+            onError: (e) => toast(`ハブに接続できませんでした（${e.message}）。`, { type: 'error' })
         });
     }
 
@@ -1215,9 +1215,9 @@ class _SettingsMethods {
         const exp = document.getElementById('usage-alert-export');
         const pct = quota > 0 ? Math.round((used / quota) * 100) : 0;
         if (level === 'over') {
-            if (msg) msg.textContent = `ハブの容量を超過しています（${this._formatBytes(used)} / 上限 ${this._formatBytes(quota)}）。新しい保存はできません。データを削減するか、全データを書き出して退避するか、再アップグレードしてください。`;
+            if (msg) msg.textContent = `ハブの容量を超えました（${this._formatBytes(used)}／上限 ${this._formatBytes(quota)}）。減らすまで保存できません。`;
         } else if (level === 'strong') {
-            if (msg) msg.textContent = `ハブ容量の残りがわずかです（${pct}% 使用）。このままでは保存に失敗します。空きを作るか Plus へのアップグレードを検討してください。`;
+            if (msg) msg.textContent = `ハブの容量が残りわずかです（${pct}% 使用）。いっぱいになると保存できません。`;
         } else {
             if (msg) msg.textContent = `ハブ容量の 80% を使用中です（${this._formatBytes(used)} / ${this._formatBytes(quota)}・残り ${this._formatBytes(Math.max(0, quota - used))}）。`;
         }
@@ -1275,7 +1275,7 @@ class _SettingsMethods {
             }
         } catch (e) {
             console.warn('ハブ使用量の取得に失敗:', e);
-            if (notify) toast(`使用量を取得できませんでした: ${e.message}`, { type: 'warn' });
+            if (notify) toast(`使用量を読めませんでした（${e.message}）。`, { type: 'warn' });
         }
     }
 
@@ -1450,19 +1450,19 @@ class _SettingsMethods {
         const config = SyncConfigManager.load();
         const token = config.github && config.github.token;
         if (!token) {
-            if (status) status.textContent = '先に「GitHub に接続」を押してください';
+            if (status) status.textContent = '先に「GitHub に接続」を押してください。';
             return;
         }
         if (!repo.owner || !repo.repo) {
-            if (status) status.textContent = 'owner / repo は必須';
+            if (status) status.textContent = 'repo が未選択です。';
             return;
         }
-        if (status) status.textContent = '接続確認中...';
+        if (status) status.textContent = '接続を確認中';
         try {
             const adapter = new GitHubAdapter({ ...repo, token });
             await adapter.testConnection();
         } catch (e) {
-            if (status) status.textContent = `接続失敗: ${e.message}`;
+            if (status) status.textContent = `接続できませんでした（${e.message}）。`;
             return;
         }
         const merged = SyncConfigManager.load();
@@ -1475,7 +1475,7 @@ class _SettingsMethods {
         };
         // 「この設定で使う」= 保存先を GitHub に決めた (決めた印も一緒に立てる・イシュー#596)
         SyncConfigManager.setMethod('github', merged);
-        if (status) status.textContent = '保存しました。ページをリロードします...';
+        if (status) status.textContent = '保存しました。ページを読み直します…';
         setTimeout(() => location.reload(), 800);
     }
 

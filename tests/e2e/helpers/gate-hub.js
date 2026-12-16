@@ -175,7 +175,7 @@ export async function waitForHubStartupForTest(page) {
 }
 
 /** ハブの中のファイル (例: private/notes.json) に text が入るまで待つ (最大 timeoutMs)。端末の書き込みがハブに
- * 届いたことを、次の操作の前提にする時に使う (ハブの保存は「同期済み」の文字が画面に出ないため)。
+ * 届いたことを、次の操作の前提にする時に使う (ハブの保存は「同期済」の文字が画面に出ないため)。
  * @param {ReturnType<typeof createHubStateForTest>} state @param {string} path @param {string} text @param {number} [timeoutMs] */
 export async function waitForHubFileContainsForTest(state, path, text, timeoutMs = 20000) {
     const end = Date.now() + timeoutMs;

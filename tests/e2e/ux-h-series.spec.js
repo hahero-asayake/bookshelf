@@ -99,7 +99,7 @@ test('H-3: ログイン済みでも保存先未適用なら「この設定で使
     const state = page.locator('#hub-active-state');
     await expect(state).toBeVisible();
     await expect(state).not.toHaveClass(/is-active/);
-    await expect(state).toContainText('まだ本のデータの保存先になっていません');
+    await expect(state).toContainText('まだ保存先ではありません');
     const useBtn = page.locator('#hub-use-btn');
     await expect(useBtn).toBeEnabled();
     await expect(useBtn).toContainText('この設定で使う');

@@ -62,13 +62,13 @@ async function connectAndImport(page, dirName) {
 /** 保存がフォルダに届いて落ち着くまで待つ (取込の後に別の操作をする筋書きの前提) */
 async function waitFolderSettled(page, dirName, asins) {
     await expect.poll(() => folderAsins(page, dirName), { timeout: 10000 }).toEqual([...asins].sort());
-    await expect(syncStatus(page)).toContainText('同期済み');
+    await expect(syncStatus(page)).toContainText('同期済');
 }
 
 /** 再読込 (またはタブを閉じて開き直した) 後: 3択が出ず、読込が終わり、フォルダに want の本が入っている */
 async function expectLocalKept(page, dirName, want) {
     await expect(allShelf(page)).toBeVisible({ timeout: 20000 });
-    await expect(syncStatus(page)).toContainText('同期済み', { timeout: 15000 });
+    await expect(syncStatus(page)).toContainText('同期済', { timeout: 15000 });
     await expect.poll(() => folderAsins(page, dirName), { timeout: 10000 }).toEqual([...want].sort());
     await expect(conflictDialogs(page)).toHaveCount(0);
 }
@@ -132,7 +132,7 @@ test('ローカル: 本を除外した直後に再読込しても、除外が残
     await expect(allShelf(page).locator('.bsr-count')).toHaveText('2');
     await page.reload();
     await expect(allShelf(page)).toBeVisible({ timeout: 20000 });
-    await expect(syncStatus(page)).toContainText('同期済み', { timeout: 15000 });
+    await expect(syncStatus(page)).toContainText('同期済', { timeout: 15000 });
     await expect.poll(async () => ((await readFolderJSON(page, dirName, 'private/exclusions.json')) || {}).excludedASINs || [], { timeout: 10000 }).toContain(asin);
     await expect(conflictDialogs(page)).toHaveCount(0);
     // 冊数はホームの「蔵書数」で見る。「すべての本」の冊数は、除外の直後の再読込で3冊のまま残る (手動追加と同じ R2・#662)

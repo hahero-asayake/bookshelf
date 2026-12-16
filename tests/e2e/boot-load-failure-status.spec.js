@@ -41,7 +41,7 @@ async function bootHub(page, context) {
     await cutBefore(context, `${HUB_BASE}/**`, cut);
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
     return { hub, cut };
 }
 
@@ -54,7 +54,7 @@ async function bootGitHub(page, context) {
     await cutBefore(context, 'https://api.github.com/**', cut);
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
     return { gh, cut };
 }
 
@@ -106,9 +106,9 @@ test('GitHub: 起動の読込が認証切れで失敗した時、同期欄は to
     const { gh, cut } = await bootGitHub(page, context);
     cut.mode = 'auth';
     await page.reload();
-    await expect(page.locator('.toast-message', { hasText: 'GitHub との接続に失敗しました。' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.toast-message', { hasText: 'GitHub に接続できませんでした。' })).toBeVisible({ timeout: 20_000 });
     await expectSyncField(page, {
-        status: 'GitHub との接続に失敗しました。「切断」してから、もう一度「GitHub に接続」をお試しください。',
+        status: 'GitHub に接続できませんでした。「切断」してから、もう一度「GitHub に接続」を押してください。',
         path: `${ghLabel(gh)}（要再接続）`
     });
 });

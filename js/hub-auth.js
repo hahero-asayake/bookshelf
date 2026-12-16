@@ -38,7 +38,7 @@ class HubAuth {
                 s.async = true;
                 s.defer = true;
                 s.onload = () => resolve();
-                s.onerror = () => reject(new Error('Google ログインの読み込みに失敗しました'));
+                s.onerror = () => reject(new Error('Google ログインを読み込めませんでした'));
                 document.head.appendChild(s);
             });
         }
@@ -60,7 +60,7 @@ class HubAuth {
         try {
             await HubAuth._loadGis();
         } catch (e) {
-            container.textContent = 'Google ログインを読み込めませんでした。通信環境をご確認ください。';
+            container.textContent = 'Google ログインを読み込めませんでした。通信を確かめてください。';
             if (onError) onError(e);
             return;
         }
@@ -96,7 +96,7 @@ class HubAuth {
         if (!res.ok) {
             let detail = '';
             try { detail = (await res.text()).slice(0, 200); } catch (_) {}
-            throw new Error(`ハブ認証に失敗しました (${res.status})${detail ? ': ' + detail : ''}`);
+            throw new Error(`ハブにログインできませんでした（${res.status}）${detail ? ': ' + detail : ''}`);
         }
         const data = await res.json();
         const cfg = SyncConfigManager.load();
@@ -164,8 +164,8 @@ class HubAuth {
         const res = await fetch(`${hub.apiBase}/usage`, {
             headers: { 'Authorization': `Bearer ${hub.key}` }
         });
-        if (res.status === 401) throw new HubAuthError('ハブの認証が失効しました。再接続してください');
-        if (!res.ok) throw new Error(`使用量の取得に失敗しました (${res.status})`);
+        if (res.status === 401) throw new HubAuthError('Asayake ハブのログインが切れました。ログインし直してください');
+        if (!res.ok) throw new Error(`使用量を読めませんでした（${res.status}）`);
         const data = await res.json();
         const cfg = SyncConfigManager.load();
         cfg.hub = {

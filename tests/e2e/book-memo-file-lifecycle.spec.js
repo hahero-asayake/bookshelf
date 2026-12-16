@@ -486,7 +486,7 @@ test.describe('長文メモ: フォルダ未接続の間の変更 ローカル�
         await page.evaluate(() => localStorage.removeItem('__e2e_perm_prompt'));
         await openSettingsByClick(page, 'sync-section');
         await page.locator('#obsidian-sync-btn').click();
-        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済み');
+        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
         await page.keyboard.press('Escape');
 
         try {

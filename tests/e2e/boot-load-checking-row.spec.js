@@ -2,7 +2,7 @@
 // この行は起動の後半 (finishStartup) が全部終わるまで出る作り。GitHub・通信の失敗では、読込が失敗した後も、公開記事の
 // 移行とプラグインの列挙が同じ通信の失敗を2秒ずつ待って読み直すので、toast が出てから約6秒残っていた (672-results.md step1)。
 // 基準: 失敗の表示 (ハブ=状態バーの失敗の行・GitHub=toast) が出てから2秒のうちに行が消える。成功の起動でも
-// 「保存済み」の後に最大1.11秒残るので、CI の負荷を見込んで2秒にする。守り: 失敗させない起動でも行が出て、読込の後に消える。
+// 「保存済」の後に最大1.11秒残るので、CI の負荷を見込んで2秒にする。守り: 失敗させない起動でも行が出て、読込の後に消える。
 // 作り方は boot-load-failure-status.spec.js (#653) と同じ: 1回ふつうに起動してから、模擬より手前の route で通信を落として
 // (または 401 を返して) 開き直す。失敗の文は #666 で変わりうるので、文ではなく出る場所 (失敗の行・toast) で見る。
 import { test, expect } from './helpers/test-base.js';
@@ -55,7 +55,7 @@ async function bootHub(page, context) {
     await recordCheckingRow(page);
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
     return { hub, cut };
 }
 
@@ -69,7 +69,7 @@ async function bootGitHub(page, context) {
     await recordCheckingRow(page);
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
     return { gh, cut };
 }
 
@@ -111,18 +111,18 @@ test('GitHub: 起動の読込が認証切れで失敗したら、toast が出て
 });
 
 // 守り: 失敗させない起動では、今までどおり行が出て、読込が終わった後に消える (直しで行が出なくならない)
-test('GitHub: 読込が成功する起動では「最新のデータを確認中」が出て、「保存済み」の後に消える', async ({ page, context }) => {
+test('GitHub: 読込が成功する起動では「最新のデータを確認中」が出て、「保存済」の後に消える', async ({ page, context }) => {
     await bootGitHub(page, context);
     await page.reload();
     await expectCheckingRowSeen(page);
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
     await expect(checkingRow(page)).toHaveCount(0);
 });
 
-test('ハブ: 読込が成功する起動では「最新のデータを確認中」が出て、「保存済み」の後に消える', async ({ page, context }) => {
+test('ハブ: 読込が成功する起動では「最新のデータを確認中」が出て、「保存済」の後に消える', async ({ page, context }) => {
     await bootHub(page, context);
     await page.reload();
     await expectCheckingRowSeen(page);
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
     await expect(checkingRow(page)).toHaveCount(0);
 });

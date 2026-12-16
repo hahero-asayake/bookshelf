@@ -2,7 +2,7 @@
 // (ui-standards §2-11「何が起きたか＋次にどうすればよいか」)。決めたこと (step1 の tp・案A＋(b)):
 //   - 文は「〈保存先〉から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。」
 //   - 状態バーと設定の同期欄の2か所に同じ文と「再試行」を出す。GitHub の toast はやめる (ハブは今も出していない)
-//   - 「再試行」を押すと読み直し、読めたら状態バーの行が消えて同期欄が「保存済み」になる。素早く2回押しても読み直しは1回
+//   - 「再試行」を押すと読み直し、読めたら状態バーの行が消えて同期欄が「保存済」になる。素早く2回押しても読み直しは1回
 // 認証切れの文は対象外 (#653 で決めた文のまま)。作り方は boot-load-failure-status.spec.js (#653)・online-resync.spec.js (#617) と同じ:
 // 1回ふつうに起動してから、模擬より手前の route で起動の読込を落として開き直す。
 // 同期欄は設定の中にあり、設定を開いていない間は見えない。文字は textContent で見て、見えるかどうかは問わない。
@@ -19,8 +19,8 @@ const GH_MSG = 'GitHub から読み込めず、この端末の内容を表示し
 const HUB_LABEL = 'Asayake ハブ';
 // 認証切れの文 (#653 で決めた文・このイシューでは変えない)
 const HUB_AUTH = 'Asayake ハブ の認証が切れました。設定から再接続してください。';
-const GH_AUTH_TOAST = 'GitHub との接続に失敗しました。';
-const GH_AUTH_FIELD = 'GitHub との接続に失敗しました。「切断」してから、もう一度「GitHub に接続」をお試しください。';
+const GH_AUTH_TOAST = 'GitHub に接続できませんでした。';
+const GH_AUTH_FIELD = 'GitHub に接続できませんでした。「切断」してから、もう一度「GitHub に接続」を押してください。';
 
 const syncStatus = (page) => page.locator('#obsidian-sync-status');
 const syncPath = (page) => page.locator('#obsidian-sync-path');
@@ -54,7 +54,7 @@ async function bootHub(page, context) {
     await cutBefore(context, `${HUB_BASE}/**`, cut);
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
     return { hub, cut };
 }
 
@@ -67,13 +67,13 @@ async function bootGitHub(page, context) {
     await cutBefore(context, 'https://api.github.com/**', cut);
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
-    await expect(syncStatus(page)).toContainText('保存済み');
+    await expect(syncStatus(page)).toContainText('保存済');
     return { gh, cut };
 }
 
-// 起動の読込の catch まで届いた (同期欄が、空・読み込み中・保存済みのどれでもない文になった) のを待つ。文そのものは後で見る
+// 起動の読込の catch まで届いた (同期欄が、空・読み込み中・保存済のどれでもない文になった) のを待つ。文そのものは後で見る
 async function waitLoadSettled(page) {
-    await expect(syncStatus(page)).not.toHaveText(/^$|読み込み中|保存済み/, { timeout: 20_000 });
+    await expect(syncStatus(page)).not.toHaveText(/^$|読み込み中|保存済/, { timeout: 20_000 });
 }
 
 // 決めた2か所に同じ文と「再試行」があり、toast は出ていない (どれが違うかを1回で全部見るため soft にする)
@@ -114,7 +114,7 @@ test('GitHub: 起動の読込が通信で失敗した時、状態バーと同期
     await expectLoadFailure(page, { msg: GH_MSG, path: ghLabel(gh) });
 });
 
-test('ハブ: 通信が戻ってから状態バーの「再試行」を押すと読み直し、行が消えて同期欄が「保存済み」になる', async ({ page, context }) => {
+test('ハブ: 通信が戻ってから状態バーの「再試行」を押すと読み直し、行が消えて同期欄が「保存済」になる', async ({ page, context }) => {
     const { cut } = await bootHub(page, context);
     cut.mode = 'net';
     await page.reload();
@@ -122,12 +122,12 @@ test('ハブ: 通信が戻ってから状態バーの「再試行」を押すと
     await expect(retry, '状態バーの読込の失敗の行に「再試行」').toBeVisible({ timeout: 20_000 });
     cut.mode = null;
     await retry.click();
-    await expect(syncStatus(page)).toContainText('保存済み', { timeout: 15_000 });
+    await expect(syncStatus(page)).toContainText('保存済', { timeout: 15_000 });
     await expect(barRow(page, HUB_MSG), '読めたら状態バーの行は消える').toHaveCount(0);
     await expect(syncRetry(page), '読めたら同期欄の「再試行」も消える').toHaveCount(0);
 });
 
-test('GitHub: 通信が戻ってから設定の同期欄の「再試行」を押すと読み直し、同期欄が「保存済み」になり状態バーの行も消える', async ({ page, context }) => {
+test('GitHub: 通信が戻ってから設定の同期欄の「再試行」を押すと読み直し、同期欄が「保存済」になり状態バーの行も消える', async ({ page, context }) => {
     const { cut } = await bootGitHub(page, context);
     cut.mode = 'net';
     await page.reload();
@@ -138,7 +138,7 @@ test('GitHub: 通信が戻ってから設定の同期欄の「再試行」を押
     const retry = page.locator('#sync-state-actions').getByRole('button', { name: '再試行' });
     await expect(retry, '同期欄に「再試行」が見える').toBeVisible();
     await retry.click();
-    await expect(syncStatus(page)).toContainText('保存済み', { timeout: 15_000 });
+    await expect(syncStatus(page)).toContainText('保存済', { timeout: 15_000 });
     await expect(syncRetry(page), '読めたら同期欄の「再試行」は消える').toHaveCount(0);
     await expect(barRow(page, GH_MSG), '読めたら状態バーの行も消える').toHaveCount(0);
 });
@@ -154,7 +154,7 @@ test('ハブ: 「再試行」を素早く2回押しても、読み直しの GET 
     cut.counting = true;
     cut.gets = 0;
     await retry.click();
-    await expect(syncStatus(page)).toContainText('保存済み', { timeout: 15_000 });
+    await expect(syncStatus(page)).toContainText('保存済', { timeout: 15_000 });
     const once = await settledGets(cut);
     expect(once, '1回押しで読み直しの GET が出ている').toBeGreaterThan(0);
     // もう一度落として、今度は素早く2回押す
@@ -166,7 +166,7 @@ test('ハブ: 「再試行」を素早く2回押しても、読み直しの GET 
     cut.counting = true;
     cut.gets = 0;
     await retry.dblclick();
-    await expect(syncStatus(page)).toContainText('保存済み', { timeout: 15_000 });
+    await expect(syncStatus(page)).toContainText('保存済', { timeout: 15_000 });
     const twice = await settledGets(cut);
     expect(twice, `素早く2回押した時の GET の数 (1回押しは ${once})`).toBe(once);
 });

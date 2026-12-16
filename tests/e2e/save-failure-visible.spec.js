@@ -294,7 +294,7 @@ test.describe('日本語のブラウザでの表示 (イシュー#603)', () => {
         const { remote, inject } = await bootWithHub(page);
         const keep = await createShelf(page, remote, '残す本棚');
         const status = page.locator('#obsidian-sync-status');
-        await expect(status).toContainText('保存済み');
+        await expect(status).toContainText('保存済');
         const okText = ((await status.textContent()) || '').trim();
 
         await inject.failNextWrites(4);
@@ -311,7 +311,7 @@ test.describe('日本語のブラウザでの表示 (イシュー#603)', () => {
         fs.writeFileSync('/tmp/603-ja.json', body);
         await test.info().attach('ja-JP の表示', { body, contentType: 'application/json' });
 
-        expect(okText, '時刻は日本語の表記 (24時間・AM/PM なし)').toMatch(/^\d{1,2}:\d{2}:\d{2} 保存済み$/);
+        expect(okText, '時刻は日本語の表記 (24時間・AM/PM なし)').toMatch(/^\d{1,2}:\d{2}:\d{2} 保存済$/);
         expect(barText).toContain('Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。');
         expect(ngText).toBe('Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。');
         expect(box.scrollWidth, '状態バーの行が横にはみ出さない').toBeLessThanOrEqual(box.clientWidth + 1);
