@@ -460,6 +460,7 @@ class HubStorageAdapter extends StorageAdapter {
     // @returns {Promise<{ok, siteId, siteUrl, published, indexed}>}
     // profile: 公開プロフィール (イシュー#808) { displayName, avatar? }。null なら送らない (サーバは行を触らない)。
     //   avatar (イシュー#814): 16進小文字8桁 = 同じ公開で置く avatar-<v>.png の版・null = アイコンなし。
+    //   bio・links (イシュー#959): 自己紹介・リンク。在れば両方そろえて送り、ハブが D1 profiles に持つ (無ければ送らない＝行の欄を触らない)。
     // opts.deletes (イシュー#896): 記事ごとの取り消し＝消す記事の publicId の並び (deleteMissing:false の時に使う)
     async publishSite(files, deleteMissing = true, affiliateTag = '', index = null, profile = null, opts = {}) {
         const payload = {
@@ -478,6 +479,14 @@ class HubStorageAdapter extends StorageAdapter {
             // 持たない (切り替え bookshelf.flag.pubAvatar が切) 時は #808 の時と同じ中身。
             if (Object.prototype.hasOwnProperty.call(profile, 'avatar')) {
                 payload.profile.avatar = /^[0-9a-f]{8}$/.test(String(profile.avatar || '')) ? String(profile.avatar) : null;
+            }
+            // 自己紹介・リンク (イシュー#959): profile が bio か links を持つ時だけ、両方をそろえて送る (ハブは片方だけを断る)。
+            // 呼ぶ側 (exporter._prepare) は PublicProfile.normalize の後の値を渡す。リンクは kind・url だけ (label/name は送らない)。
+            const has = (k) => Object.prototype.hasOwnProperty.call(profile, k);
+            if (has('bio') || has('links')) {
+                payload.profile.bio = typeof profile.bio === 'string' ? profile.bio : '';
+                payload.profile.links = (Array.isArray(profile.links) ? profile.links : [])
+                    .map(l => ({ kind: String((l && l.kind) || ''), url: String((l && l.url) || '') }));
             }
         }
         const res = await this._fetch('POST', `${this.apiBase}/publish`, {

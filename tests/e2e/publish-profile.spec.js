@@ -196,7 +196,8 @@ test('自己紹介とリンクを入れて保存→公開すると、送った i
     // 公開: index.html に帯が入る (生のタグは出ない)・profile が送られる
     const { body, indexHtml } = await publishOne(page, hub);
     // #814: アイコンの切り替えが入っている時は、アイコンが無ければ avatar:null を送る (ハブが avatar_v を空にする)
-    expect(body.profile).toEqual({ displayName: 'ハヘロ808', avatar: null });
+    // #959: 自己紹介・リンクもハブへ送る (PublicProfile.normalize の後の値・リンクは kind と url だけ)
+    expect(body.profile).toEqual({ displayName: 'ハヘロ808', avatar: null, bio: '読んだ本の記録<script>x</script>', links: [{ kind: 'x', url: 'https://x.com/hahero_x' }, { kind: 'web', url: 'https://example.com/me' }] });
     expect(indexHtml).toContain('class="pp-band"');
     expect(indexHtml).toContain('href="https://x.com/hahero_x"');
     expect(indexHtml).toContain('href="https://example.com/me"');
@@ -440,7 +441,7 @@ test('名前・自己紹介・リンク・色を入れて「自分のページ�
     expect(body.files.map(f => f.path)).toEqual(['index.html']);
     expect(body.deleteMissing).toBe(false);
     expect('index' in body).toBe(false);
-    expect(body.profile).toEqual({ displayName: 'ハヘロ816', avatar: null });
+    expect(body.profile).toEqual({ displayName: 'ハヘロ816', avatar: null, bio: '反映だけの確かめ816', links: [{ kind: 'x', url: 'https://x.com/hahero816' }] });
     const html = body.files[0].content;
     expect(html).toContain('反映だけの確かめ816');
     expect(html).toContain('href="https://x.com/hahero816"');

@@ -668,6 +668,23 @@ describe('publishSite (共有ハブ公開)', () => {
         expect(bodies[3].profile).toEqual({ displayName: 'アリス' });
     });
 
+    it('profile.bio・links (イシュー#959): 片方でも持てば両方そろえて送る・リンクは kind と url だけ・profile が null なら送らない', async () => {
+        const bodies = [];
+        mockFetch({ 'POST /publish': ({ init }) => { bodies.push(JSON.parse(init.body)); return res(JSON.stringify({ ok: true }), 200); } });
+        const f = [{ path: 'i.html', content: 'x' }];
+        const x = { kind: 'x', url: 'https://x.com/alice/', label: '@alice', name: 'X' };
+        await adapter.publishSite(f, true, '', null, { displayName: 'アリス', bio: '本が好き', links: [x], avatar: null });
+        await adapter.publishSite(f, true, '', null, { displayName: 'アリス', bio: '本が好き' });
+        await adapter.publishSite(f, true, '', null, { displayName: 'アリス', links: [x] });
+        await adapter.publishSite(f, true, '', null, { displayName: 'アリス' });
+        await adapter.publishSite(f, true, '', null, null);
+        expect(bodies[0].profile).toEqual({ displayName: 'アリス', avatar: null, bio: '本が好き', links: [{ kind: 'x', url: 'https://x.com/alice/' }] });
+        expect(bodies[1].profile).toEqual({ displayName: 'アリス', bio: '本が好き', links: [] });
+        expect(bodies[2].profile).toEqual({ displayName: 'アリス', bio: '', links: [{ kind: 'x', url: 'https://x.com/alice/' }] });
+        expect(bodies[3].profile).toEqual({ displayName: 'アリス' });
+        expect('profile' in bodies[4]).toBe(false);
+    });
+
     it('413 は HubQuotaError', async () => {
         mockFetch({ 'POST /publish': () => res('too big', 413) });
         await expect(adapter.publishSite([{ path: 'i.html', content: 'x' }])).rejects.toBeInstanceOf(HubQuotaError);

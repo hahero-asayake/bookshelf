@@ -192,7 +192,8 @@ describe('ハブ: 取り消し unpublishArticles と 反映 reflectProfile', () 
         expect(call.files.map(f => f.path).sort()).toEqual(['index.html', 'profile.json']);
         expect(call.deleteMissing).toBe(false);
         expect(call.deletes).toEqual([]);
-        expect(call.profile).toEqual({ displayName: 'アリス', avatar: null });
+        // 自己紹介・リンクもハブへ送る (イシュー#959・PublicProfile.normalize の後の値)
+        expect(call.profile).toEqual({ displayName: 'アリス', bio: '本が好き', links: [], avatar: null });
         const top = fileOf(call.files, 'index.html').content;
         expect(top).toContain('<a href="./pidA/">A の前の題</a>');
         expect(top).toContain('<a href="./pidB/">B の公開した題</a>');

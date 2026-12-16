@@ -113,7 +113,12 @@ class BookshelfExporter {
             catch (e) { console.warn('アイコンを読めない (アイコンなしで公開を続ける):', e); avatarLoadFailed = true; publicAvatar = null; }
         }
         const buildOpts = { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}), ...(publicAvatar ? { publicAvatar } : {}), ...(pubProfile && !avatarOn ? { publicByline: false } : {}), ...(pubProfile && avatarOn && typeof PublicProfile.authorBoxFlagOn === 'function' && !PublicProfile.authorBoxFlagOn() ? { publicAuthorBox: false } : {}) };
-        const hubProfile = pubProfile ? (avatarOn ? { ...pubProfile.profile, avatar: publicAvatar ? publicAvatar.v : null } : pubProfile.profile) : null;
+        // 自己紹介・リンク (イシュー#959): ハブへも送り D1 profiles に持たせる (正本を D1 へ移す口・見た目と道は変えない)。
+        // 送るのは帯に出すのと同じ PublicProfile.normalize の後の値。GitHub の送り口は profile を読まない (ハブだけに届く)。
+        const hubTexts = (pubProfile && typeof PublicProfile !== 'undefined' && typeof PublicProfile.normalize === 'function')
+            ? PublicProfile.normalize(pubProfile.publicProfile) : null;
+        const hubBase = pubProfile ? { ...pubProfile.profile, ...(hubTexts ? { bio: hubTexts.bio, links: hubTexts.links.map(l => ({ kind: l.kind, url: l.url })) } : {}) } : null;
+        const hubProfile = pubProfile ? (avatarOn ? { ...hubBase, avatar: publicAvatar ? publicAvatar.v : null } : hubBase) : null;
         return { pub, store, generator, allArticles, buildOpts, pubProfile, hubProfile, avatarLoadFailed, siteBaseUrl };
     }
 

@@ -112,6 +112,7 @@ export default {
             if (path === '/username' && request.method === 'POST') return cors(await handleUsername(request, env), env, request);
             if (path === '/usage' && request.method === 'GET') return cors(await handleUsage(request, env), env, request);
             if (path === '/publish' && request.method === 'POST') return cors(await handlePublish(request, env), env, request);
+            if (path === '/profile' && request.method === 'PUT') return cors(await handleProfilePut(request, env), env, request);
             if (path === '/publish/file' && request.method === 'GET') return cors(await handlePublishFile(request, env), env, request);
             if (path === '/publish/articles' && request.method === 'GET') return cors(await handlePublishArticles(request, env), env, request);
             if (path === '/publish/visibility' && request.method === 'POST') return cors(await handlePublishVisibility(request, env), env, request);
@@ -1481,6 +1482,59 @@ async function syncProfile(env, uid, profile, unlisted, { avatarVersions = new S
         console.warn('[profile] D1 への書き込みが失敗 (公開は成功扱い):', e && e.message);
         return profile == null ? null : { state: 'skipped', reason: 'error' };
     }
+}
+
+// ===== プロフィールを直す口 (イシュー#959・管理画面④の土台): PUT /profile {displayName?, bio?, links?} =====
+// 本人のセッションだけ。行はセッションの uid だけで決める (body の uid/username/siteId は読まない)。部分更新:
+//   displayName は在れば normalizeProfileName。bio・links は片方だけでも、無い方を今の行の値で補ってから parseProfileTexts で両方を検査する
+//   (公開 POST /publish と同じ検査・同じ欄)。1つでも落ちたら何も保存せず 400 {error:<理由>}。
+//   一覧に出さない印の人は行を持たない作り＝409 'unlisted'。status・avatar_v・report_count は触らない (hidden は本人では戻らない)。
+// 応答は保存後の値 { ok, profile:{displayName, bio, links:[{kind,url}], avatar, hidden} } (uid は出さない)。
+// ⑦までは後勝ち: 公開 (POST /publish) のアプリの値もここで書いた値も、後から届いた方が D1 に残る。
+async function handleProfilePut(request, env) {
+    await enforceWriteLimit(request, env);
+    const sess = await requireAuth(request, env);
+    requireD1(env);
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(400, 'bad-body');
+    const hasName = body.displayName !== undefined;
+    const hasTexts = body.bio !== undefined || body.links !== undefined;
+    if (!hasName && !hasTexts) throw httpError(400, 'empty');
+    const rec = await env.KV.get(`uid:${sess.uid}`, 'json');
+    const unameRec = rec && rec.username ? await env.KV.get(`uname:${rec.username}`, 'json') : null;
+    if (unameRec && unameRec.uid === sess.uid && unameRec.unlisted === true) throw httpError(409, 'unlisted');
+    let name = null;
+    if (hasName) {
+        const n = normalizeProfileName(body.displayName);
+        if (n.error) throw httpError(400, n.error);
+        name = n.name;
+    }
+    const cur = await env.DB.prepare(`SELECT display_name, bio, links FROM profiles WHERE uid = ?1`).bind(sess.uid).first();
+    let t = { present: false };
+    if (hasTexts) {
+        let curLinks = [];
+        try { const a = JSON.parse((cur && cur.links) || '[]'); if (Array.isArray(a)) curLinks = a; } catch (_) { /* 壊れた行は空として補う */ }
+        t = parseProfileTexts({
+            bio: body.bio !== undefined ? body.bio : ((cur && cur.bio) || ''),
+            links: body.links !== undefined ? body.links : curLinks
+        });
+        if (t.error) throw httpError(400, t.error);
+    }
+    const now = Date.now();
+    // 行が無ければ作る (名前を送らなければ '')。在れば送った欄だけ替える。
+    await env.DB.prepare(
+        `INSERT INTO profiles (uid, display_name, avatar_v, status, report_count, created_at, updated_at, bio, links, texts_at)
+         VALUES (?1, ?2, '', 'active', 0, ?3, ?3, ?4, ?5, ?6)
+         ON CONFLICT(uid) DO UPDATE SET updated_at = excluded.updated_at,
+            display_name = CASE WHEN ?7 = 1 THEN excluded.display_name ELSE profiles.display_name END,
+            bio = CASE WHEN excluded.texts_at > 0 THEN excluded.bio ELSE profiles.bio END,
+            links = CASE WHEN excluded.texts_at > 0 THEN excluded.links ELSE profiles.links END,
+            texts_at = CASE WHEN excluded.texts_at > 0 THEN excluded.texts_at ELSE profiles.texts_at END`
+    ).bind(sess.uid, name == null ? '' : name, now, t.present ? t.bio : '', t.present ? JSON.stringify(t.links) : '[]', t.present ? now : 0, hasName ? 1 : 0).run();
+    const row = await env.DB.prepare(`SELECT display_name, avatar_v, status, bio, links FROM profiles WHERE uid = ?1`).bind(sess.uid).first();
+    let links = [];
+    try { const a = JSON.parse(row.links || '[]'); if (Array.isArray(a)) links = a.map(l => ({ kind: String(l.kind), url: String(l.url) })); } catch (_) { /* 空で返す */ }
+    return json({ ok: true, profile: { displayName: row.display_name || '', bio: row.bio || '', links, avatar: row.avatar_v || null, hidden: row.status === 'hidden' } });
 }
 
 // ===== 索引 (ADR-099): ハブ公開の記事だけを D1 sites に記事単位で載せる =====

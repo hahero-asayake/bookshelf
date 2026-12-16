@@ -267,3 +267,114 @@ describe('0009_profile_texts.sql と community-schema.sql', () => {
         expect(stmts.every(s => /^ALTER TABLE profiles ADD COLUMN /.test(s))).toBe(true);
     });
 });
+
+describe('PUT /profile (イシュー#959 step2・管理画面④の土台)', () => {
+    const put = (body, key) => call('/profile', 'PUT', body, key);
+
+    it('未ログインは 401・キーが違えば 401・行は作らない', async () => {
+        expect((await put({ displayName: 'A' })).status).toBe(401);
+        expect((await put({ displayName: 'A' }, 'hk_ffffff')).status).toBe(401);
+        expect(DB.rows('SELECT * FROM profiles')).toHaveLength(0);
+    });
+
+    it('本人の行だけを作る・直す (body の uid/username/siteId は読まない)・応答は保存後の値で uid を出さない', async () => {
+        const r = await put({ uid: 'ubob', username: 'bob', siteId: 'sb', displayName: ' アリス ', bio: '本が好き', links: [X] }, 'hk_aaaaaa');
+        expect(r.status).toBe(200);
+        const j = await r.json();
+        expect(j).toEqual({ ok: true, profile: { displayName: 'アリス', bio: '本が好き', links: [{ kind: 'x', url: PP.normalizeLink(X).url }], avatar: null, hidden: false } });
+        expect(JSON.stringify(j)).not.toContain('ualice');
+        expect(prof('ualice').display_name).toBe('アリス');
+        expect(texts('ualice').texts_at).toBe(clock);
+        expect(prof('ubob')).toBeUndefined();
+    });
+
+    it('他人の行に届かない: bob の PUT は alice の行を変えない', async () => {
+        await publish({ profile: { displayName: 'アリス', bio: 'a', links: [] } });
+        await put({ displayName: 'ボブ', bio: 'b', links: [] }, 'hk_bbbbbb');
+        expect(prof('ualice').display_name).toBe('アリス');
+        expect(texts('ualice').bio).toBe('a');
+        expect(prof('ubob').display_name).toBe('ボブ');
+    });
+
+    it('部分更新: 送った欄だけ替える・bio だけなら links は今の値で補う・avatar_v と status は触らない', async () => {
+        await publish({ profile: { displayName: 'アリス', bio: 'a', links: [X] } });
+        DB.exec(`UPDATE profiles SET avatar_v = '3fa9c1d2' WHERE uid = 'ualice'`);
+        clock += 1000;
+        const j = await (await put({ bio: 'b' }, 'hk_aaaaaa')).json();
+        expect(j.profile.displayName).toBe('アリス');
+        expect(j.profile.bio).toBe('b');
+        expect(j.profile.links).toHaveLength(1);
+        expect(j.profile.avatar).toBe('3fa9c1d2');
+        clock += 1000;
+        const before = texts('ualice').texts_at;
+        await put({ displayName: '新しい名前' }, 'hk_aaaaaa');
+        expect(prof('ualice').display_name).toBe('新しい名前');
+        expect(texts('ualice').texts_at).toBe(before);   // 名前だけでは texts_at は進まない
+        expect(texts('ualice').bio).toBe('b');
+        expect(prof('ualice').status).toBe('active');
+    });
+
+    it('hidden の行は hidden のまま (本人では戻らない)', async () => {
+        await publish({ profile: { displayName: 'アリス', bio: 'a', links: [] } });
+        DB.exec(`UPDATE profiles SET status = 'hidden' WHERE uid = 'ualice'`);
+        const j = await (await put({ bio: 'c' }, 'hk_aaaaaa')).json();
+        expect(j.profile.hidden).toBe(true);
+        expect(prof('ualice').status).toBe('hidden');
+    });
+
+    it.each([
+        [{ displayName: 'あ'.repeat(31) }, 'display-name-too-long'],
+        [{ displayName: 3 }, 'bad-display-name'],
+        [{ bio: 5 }, 'bad-bio'],
+        [{ bio: 'あ'.repeat(161) }, 'bio-too-long'],
+        [{ links: 'x' }, 'bad-links'],
+        [{ links: [X, X] }, 'bad-link'],
+        [{ links: [{ kind: 'web', url: 'javascript:alert(1)' }] }, 'bad-link'],
+        [{ links: Array.from({ length: 6 }, (_, i) => ({ kind: 'web', url: `https://a${i}.example.com/` })) }, 'too-many-links'],
+        [{}, 'empty'],
+        [[1], 'bad-body']
+    ])('検査の拒否は 400 で何も保存しない: %j → %s', async (body, reason) => {
+        await publish({ profile: { displayName: 'アリス', bio: 'a', links: [] } });
+        const r = await put(body, 'hk_aaaaaa');
+        expect(r.status).toBe(400);
+        expect((await r.json()).error).toBe(reason);
+        expect(prof('ualice').display_name).toBe('アリス');
+        expect(texts('ualice').bio).toBe('a');
+    });
+
+    it('名前が通っても自己紹介が落ちれば名前も保存しない', async () => {
+        await publish({ profile: { displayName: 'アリス', bio: 'a', links: [] } });
+        const r = await put({ displayName: '別名', bio: 'あ'.repeat(161) }, 'hk_aaaaaa');
+        expect(r.status).toBe(400);
+        expect(prof('ualice').display_name).toBe('アリス');
+    });
+
+    it('一覧に出さない印の人は 409 unlisted・行を作らない', async () => {
+        const r = await put({ displayName: 'テスト', bio: '', links: [] }, 'hk_eeeeee');
+        expect(r.status).toBe(409);
+        expect((await r.json()).error).toBe('unlisted');
+        expect(prof('utest')).toBeUndefined();
+    });
+
+    it('後勝ち: PUT の後の公開はアプリの値で上書きする (⑦まで)', async () => {
+        await put({ displayName: 'アリス', bio: 'PUT の値', links: [] }, 'hk_aaaaaa');
+        clock += 1000;
+        await publish({ profile: { displayName: 'アリス', bio: 'アプリの値', links: [] } });
+        expect(texts('ualice').bio).toBe('アプリの値');
+    });
+
+    it('CORS: 応答に Allow-Origin と PUT を含む', async () => {
+        env.APP_ORIGIN = 'https://app.example';
+        const res = await worker.fetch(new Request('https://hub.example/profile', {
+            method: 'PUT', headers: { 'Content-Type': 'application/json', Origin: 'https://app.example', Authorization: 'Bearer hk_aaaaaa' }, body: JSON.stringify({ bio: 'x', links: [] })
+        }), env, { waitUntil() {} });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://app.example');
+        expect(res.headers.get('Access-Control-Allow-Methods')).toContain('PUT');
+    });
+
+    it('D1 が無ければ 503', async () => {
+        delete env.DB;
+        expect((await put({ bio: 'x', links: [] }, 'hk_aaaaaa')).status).toBe(503);
+    });
+});
