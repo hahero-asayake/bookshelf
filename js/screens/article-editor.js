@@ -3904,7 +3904,8 @@ class _ArticleEditorMethods {
                 this._artActiveShelfBlockId = blockId;
                 this._artRenderBlocks();
                 this._artRenderDrawer();
-                this._artOpenSheet();
+                // イシュー#952: 描き直しで押したボタンが入れ替わる＝閉じた時の戻し先は、閉じる時に同じブロックのボタンを引く
+                this._artOpenSheet({ opener: () => document.querySelector(`#art-blocks [data-block-id="${CSS.escape(blockId)}"] .art-shelf-add`) });
             });
 
             const sortSel = el.querySelector('.art-shelf-sort-sel');
@@ -4521,7 +4522,7 @@ class _ArticleEditorMethods {
     // (art-shelf-add/art-book-pick) から共通で呼べるよう、ここで「開く」意味に幅で分岐させる。
     // _artCloseSheet() 側は分岐させない (ビュー切替時の自動クローズ等・900px以下専用の複数箇所から
     // 呼ばれており、900px超に広げるとユーザーが畳んだ状態を意図せず上書きしてしまうため)。
-    _artOpenSheet() {
+    _artOpenSheet({ opener = null } = {}) {
         if (!this._artDrawerAsSheet()) { this._artSetDrawerUserCollapsed(false); return; }
         const side = document.getElementById('art-drawer');
         const scrim = document.getElementById('art-sheet-scrim');
@@ -4530,7 +4531,7 @@ class _ArticleEditorMethods {
         if (side.classList.contains('is-open')) return;
         side.classList.add('is-open');
         if (scrim) scrim.classList.add('is-open');
-        this._surface().open('art-sheet', { close: (o) => this._artCloseSheet(o), isMobile: () => this._artDrawerAsSheet(), extra: { articleId: this._artEditingId, menuBlockId: this._artActiveShelfBlockId } });
+        this._surface().open('art-sheet', { close: (o) => this._artCloseSheet(o), opener, isMobile: () => this._artDrawerAsSheet(), extra: { articleId: this._artEditingId, menuBlockId: this._artActiveShelfBlockId } });
     }
 
     _artCloseSheet({ fromHistory = false } = {}) {

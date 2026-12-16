@@ -28,7 +28,7 @@ const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.js
 const fixtureLibrary = readFileSync(join(here, '../fixtures/fixture-library.json'), 'utf-8');
 
 // 保存先はメモリ上の Map (keyboard-faces-935.spec.js の boot と同じ作り)
-async function boot(page) {
+async function boot(page, blocks = [{ type: 'text', markdown: '本文1' }, { type: 'text', markdown: '本文2' }]) {
     await page.addInitScript(([userData, library]) => {
         if (sessionStorage.getItem('kam-booted')) return;
         sessionStorage.setItem('kam-booted', '1');
@@ -54,11 +54,12 @@ async function boot(page) {
     await mockSyncReady(page, true);
     await stubScheduleSync(page);
     await expect(page.locator('#dashboard-grid .dashboard-widget').first()).toBeVisible();
-    await page.evaluate(async () => {
+    await page.evaluate(async (bl) => {
         const all = window.bookshelf.userData.bookshelves.find((b) => b.id === 'all' || b.isSpecial);
         const sid = all ? (all.internalId || all.id) : 'fixall001';
-        await window.bookshelf.publishArticleStore.create({ title: 'キーで開く記事', sourceShelfId: sid, blocks: [{ type: 'text', markdown: '本文1' }, { type: 'text', markdown: '本文2' }] });
-    });
+        const blocks = bl.map((b) => (b.type === 'shelf' ? Object.assign({ shelfId: sid }, b) : b));
+        await window.bookshelf.publishArticleStore.create({ title: 'キーで開く記事', sourceShelfId: sid, blocks });
+    }, blocks);
 }
 
 // 左ナビの「公開」→ 記事の一覧 (キーだけ)
@@ -204,4 +205,65 @@ test('記事の一覧の行の⋯: Enter で先頭の項目へ入り、↑↓・
     await expect(page.locator('#art-row-menu')).toBeHidden();
     await expect.poll(() => leftovers(page, 'art-row-menu')).toEqual(CLOSED);
     await expect(page.locator('#art-list .pp-card').first()).toBeVisible();
+});
+
+// ---- U-6a②: 本の引き出し (#art-drawer・Surface 'art-sheet') は Esc で自分だけ閉じ、開いたボタンへ戻る ----
+async function openEditor(page) {
+    await openList(page);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-mode-edit')).toBeVisible();
+    await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
+    await page.keyboard.press('Enter');
+    await expectFocusIn(page, '#art-mode-done', '「完了」');
+}
+
+test('本の引き出し: 本棚ブロックの「このブロックに追加」から開き、Esc で引き出しだけ閉じて、そのボタンへ戻る', async ({ page }) => {
+    test.setTimeout(90_000);
+    await boot(page, [{ type: 'shelf', items: [] }]);
+    await openEditor(page);
+    await expect(page.frameLocator('#art-canvas-frame').locator('.art-cv-more').first()).toBeVisible();
+    await frameTabTo(page, 'frame:本棚ブロックの操作|0');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-blk-menu')).toBeVisible();
+    await expect.poll(() => blkAct(page)).toBe('edit');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'form');
+    const add = '#art-blocks .art-shelf-add';
+    await tabTo(page, add, { max: 30, exact: true, label: '「このブロックに追加」' });
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-drawer')).toHaveClass(/is-open/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
+    await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'form');
+    await expect.poll(() => leftovers(page, 'art-sheet').then((x) => x.overlay)).toBe(false);
+    await expectFocusIn(page, add, '「このブロックに追加」');
+});
+
+// ---- U-6a③: ブロックの⋯→削除の後の行き先 ----
+test('ブロックの⋯→削除: 真ん中のブロックを消すと直前のブロックの「操作」へ、先頭を消すとその位置の「ここに追加」へ', async ({ page }) => {
+    test.setTimeout(90_000);
+    await boot(page, [{ type: 'text', markdown: '本文A' }, { type: 'text', markdown: '本文B' }, { type: 'text', markdown: '本文C' }]);
+    await openEditor(page);
+    const fr = page.frameLocator('#art-canvas-frame');
+    await expect(fr.locator('section.art-cv-blk')).toHaveCount(3);
+    // 真ん中 (位置1) を消す → 直前 (位置0) の操作へ
+    await frameTabTo(page, 'frame:文章ブロックの操作|1');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-blk-menu')).toBeVisible();
+    await page.keyboard.press('End');
+    await expect.poll(() => blkAct(page)).toBe('delete');
+    await page.keyboard.press('Enter');
+    await expect(fr.locator('section.art-cv-blk')).toHaveCount(2);
+    await expect(fr.locator('section.art-cv-blk').nth(1)).toContainText('本文C');
+    await expect.poll(() => frameFocus(page), { timeout: 5000 }).toBe('frame:文章ブロックの操作|0');
+    // 先頭 (位置0) を消す → その位置 (0) の「ここに追加」へ
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#art-blk-menu')).toBeVisible();
+    await page.keyboard.press('End');
+    await expect.poll(() => blkAct(page)).toBe('delete');
+    await page.keyboard.press('Enter');
+    await expect(fr.locator('section.art-cv-blk')).toHaveCount(1);
+    await expect(fr.locator('section.art-cv-blk').first()).toContainText('本文C');
+    await expect.poll(() => frameFocus(page), { timeout: 5000 }).toMatch(/^frame:(?!文章ブロックの操作).*\|0$/);
+    expect(await page.evaluate(() => document.getElementById('art-canvas-frame').contentDocument.activeElement.classList.contains('art-cv-ins-btn'))).toBe(true);
 });

@@ -114,7 +114,9 @@
                 content: null, handle: null,
                 // イシュー#565: 開いた元 (フォーカスの戻し先)。閉じた時にここへ戻す
                 // イシュー#952: 面が宣言すればそれ (iframe の中の⋯ 等・開く前に項目へ入れた面)。無ければ開いた時の activeElement
-                opener: s.opener || ((document.activeElement && document.activeElement !== document.body) ? document.activeElement : null),
+                // 関数なら閉じる時に引く (開く途中で描き直して元のボタンが入れ替わる面・本の引き出し等)
+                opener: typeof s.opener === 'function' ? null : (s.opener || ((document.activeElement && document.activeElement !== document.body) ? document.activeElement : null)),
+                openerFn: typeof s.opener === 'function' ? s.opener : null,
                 openerRove: null, openerKey: null,
             };
             // 開いた元が矢印で動く一覧 (KeyNav.rove) の項目なら、識別子も控える (面の中の操作で一覧が描き直され、元の要素が消えても同じ項目へ戻す)
@@ -277,6 +279,7 @@
             if (ae && ae !== document.body && !face.el.contains(ae) && _visible(ae)) return; // 既に別の場所へ移っている
             // 開いた元が消えている・隠れている時は、下の面の中の見えている最初の操作要素へ (無ければ何もしない＝blur 済み)
             let t = face.opener && face.opener.isConnected && _visible(face.opener) ? face.opener : null;
+            if (!t && face.openerFn) { let x = null; try { x = face.openerFn(); } catch (e) { x = null; } if (x && x.isConnected && _visible(x)) t = x; }
             if (!t && face.openerRove && face.openerKey != null && face.openerRove.focusKey(face.openerKey)) return;
             if (!t) {
                 const under = this.stack[this.stack.length - 1];

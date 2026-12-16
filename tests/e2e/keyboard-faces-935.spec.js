@@ -333,12 +333,28 @@ test('記事エディタ: 文章を書いて Esc で戻った後も、「その�
     await page.keyboard.press('Enter');
     await expectFocusIn(page, '#art-edit-view .CodeMirror', '文章の本文');
     await page.keyboard.type('重ねる前に書いた');
+    // イシュー#952 (U-6a④): 描き直しの後に入れる戻し先 (overlays.handoffFocus の after) を、プレビューの面が開くまで止めておく
+    // ＝「描き直しが面を開いた後に来る」形を毎回決まって作る (止めないと速い時は面を開く前に済み、直しを外しても通っていた)。
+    // ここだけは順番を作るために evaluate で差し込む (操作はキーのまま)
+    await page.evaluate(() => {
+        const ov = window.overlays;
+        const orig = ov.handoffFocus.bind(ov);
+        window.__heldHandoffs = [];
+        ov.handoffFocus = (root, to, opts) => {
+            if (opts && opts.after && !window.__releaseHandoffs) { window.__heldHandoffs.push(() => orig(root, to, opts)); return; }
+            return orig(root, to, opts);
+        };
+    });
     await page.keyboard.press('Escape');
-    // 戻し先が入る (キャンバスの描き直し) のを待たずにプレビューを開く＝描き直しは面を開いた後に来る
+    await expect.poll(() => page.evaluate(() => window.__heldHandoffs.length), { message: '描き直しの戻し先が止まっている' }).toBeGreaterThan(0);
     await openArtPreview(page);
     await expect(page.locator('#pp-preview-modal')).toHaveClass(/show/);
     await expect.poll(() => page.evaluate(() => document.getElementById('pp-preview-progress')?.hidden ?? true)).toBe(true);
     await expectFocusIn(page, '#pp-preview-modal', 'プレビューの面');
+    // 面が開いた後に、止めていた戻し先を流す。一番上の面 (プレビュー) の外なので移さない
+    await page.evaluate(() => { window.__releaseHandoffs = true; window.__heldHandoffs.splice(0).forEach((f) => f()); });
+    await page.waitForTimeout(700); // handoffFocus が見える行き先を待つ上限 (50ms×10) を超えるまで
+    await expectFocusIn(page, '#pp-preview-modal', 'プレビューの面 (戻し先を流した後)');
     await page.keyboard.press('Escape');
     await expect(page.locator('#pp-preview-modal')).not.toHaveClass(/show/);
     // その他の操作 (art-more-menu)
