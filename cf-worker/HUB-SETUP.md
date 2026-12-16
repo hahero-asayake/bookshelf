@@ -568,6 +568,13 @@ URL を変える必要が出たときの手順:
 3. 旧 `POST /community/sites` 由来の行 (`public_id=''`) が残っていれば (`SELECT COUNT(*) FROM sites WHERE public_id=''`)、export 済みを確認して `migrations/0002_purge_legacy_sites.sql` を実行する (0 件なら不要)。
 4. hub Worker を deploy (D1 適用の**後**。先に deploy すると `public_id`/`status` 列が無く索引の更新が失敗する = 公開自体は成功するが索引は空のまま)。
 
+### プロフィールの自己紹介・リンク (`migrations/0009_profile_texts.sql`・イシュー#959・ADR-234)
+
+- **当て方**: 上の 1 の export の後に `wrangler d1 execute asayake-community --remote -c wrangler.hub.toml --file=migrations/0009_profile_texts.sql` → hub を deploy (順は D1 → hub → cdn)。`profiles` に `bio`・`links`・`texts_at` が足される (既存の行は '' / '[]' / 0＝未移行)。
+- **2回目は止まる**: `ALTER TABLE ADD COLUMN` は再実行で duplicate column。途中で止まったら `PRAGMA table_info(profiles);` で在る欄を見て、無い欄の文だけを流す。
+- **戻し方**: hub・cdn を戻す (`scripts/hub/rollback.mjs`) だけで足りる (欄が在っても古い Worker は読まない)。欄ごと消す時は `ALTER TABLE profiles DROP COLUMN texts_at;`・`links`・`bio` の順 (D1 の自己紹介・リンクは消えるが、端末の設定に残る＝次の公開で入り直す)。
+- **配る時に D1 から組む切り替え** `PROFILE_FROM_D1` (`wrangler.bookshelf.toml` の [vars]・既定 `"0"`): 入れる時は `"1"` にして cdn を出し直す (②の承認の後・⑦のアプリの切り替えと同じ日)。入でも `texts_at>0` の人だけが D1 の道 (他は今の `profile.json`)。戻す時は `"0"` にして cdn を出し直すか、cdn を rollback。反映は記事の写しの max-age (60秒) 以内。
+
 ※ kuroko の Cloudflare トークンの D1 権限について: 2026-09-25 時点で `wrangler d1 list` は Authentication error 10000 だったが、これは「データベース一覧」専用の制限で、**既知のDB名を指定した `d1 execute`/`d1 export` (読取・書込とも) には別権限が効いている**。2026-10-01 (イシュー#269 step5) に `migrations/0003_site_tags.sql` (CREATE TABLE + INSERT) の本番適用で実際に書込/DDLが成功した (運用者の手元の非公開の記録のとおり)。D1 操作自体に技術的な制約は無い。
 
 ## Phase I. S7 本体 (`/top`・ページング・タグ横断検索: イシュー#269)

@@ -5,7 +5,8 @@
 //
 // 決まり:
 //  - 純粋な関数。HTMLRewriter は使わない (node の単体テストで通すため・ページは数十KBなので文字列で足りる)。
-//  - Worker は部品の HTML の雛形を持たない。部品 (parts.byline・parts.authorBox) は端末が js/public-profile.js で作った物。
+//  - profile.json の道では、部品 (parts.byline・parts.authorBox) は端末が js/public-profile.js で作った物。
+//    D1 の道 (servedArticlePart・切り替え PROFILE_FROM_D1・イシュー#959) では profile-part.js の buildProfilePart が同じ形で組む。
 //    Worker が組むのは、名前1つから決まる字 (og:site_name・title の後ろ・©の行・JSON-LD の author.name) だけ。
 //  - 印 `<!--pp:<名>-->…<!--/pp:<名>-->` の在るページは印の中を置き換える。
 //  - 印の無いページ (#862 以後の今の生成器の出力) は、今の形に当てて置き換える。当たらない所が1つでもあれば何もしない (素通し)。
