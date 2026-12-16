@@ -10,8 +10,24 @@
 export const COMMUNITY_PAGE_SIZE_DEFAULT = 24;
 export const COMMUNITY_PAGE_SIZE_MAX = 50;
 
-export function encodeSitesCursor(row) {
+// order='likes' (イシュー#954・/top だけが渡す) の cursor は 'L:' で始まる別の形＝新着の cursor と取り違えたら1ページ目。
+export function encodeSitesCursor(row, order = 'new') {
+    if (order === 'likes') return btoa(`L:${Number(row.likes) || 0}:${row.created_at}:${row.id}`);
     return btoa(`${row.created_at}:${row.id}`);
+}
+
+export function decodeLikesCursor(s) {
+    if (!s) return null;
+    try {
+        const raw = atob(String(s));
+        const m = /^L:(\d+):(-?\d+):(.+)$/.exec(raw);
+        if (!m) return null;
+        const likes = Number(m[1]), createdAt = Number(m[2]);
+        if (!Number.isFinite(likes) || !Number.isFinite(createdAt)) return null;
+        return { likes, createdAt, id: m[3] };
+    } catch (_) {
+        return null;
+    }
 }
 
 export function decodeSitesCursor(s) {
@@ -50,34 +66,51 @@ export function normalizeSearchQuery(v) {
 export function likePattern(q) {
     return `%${String(q).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
-export async function queryActiveSitesPage(env, { tag = '', q = '', cursor = null, limit, withAuthor = false } = {}) {
+// order (イシュー#954): 'new' (既定・新着) | 'likes' (スキが多い順)。記事のスキは stats の target_type='article'・
+// target_id='<siteId>/<publicId>' にある。sites に siteId の列が無いので '/' の後ろの publicId と sites.public_id で結ぶ
+// (publicId は base62 10字の乱数＝別人と重なる見込みはほぼ無い・本番で重なり0を確かめた)。同じ数は新しい順。
+// hub の GET /community/sites は order を渡さない＝今と同じ文のまま。
+export async function queryActiveSitesPage(env, { tag = '', q = '', cursor = null, limit, withAuthor = false, order = 'new' } = {}) {
     const lim = clampLimit(limit);
-    const cur = decodeSitesCursor(cursor);
+    const likes = order === 'likes';
+    const cur = likes ? decodeLikesCursor(cursor) : decodeSitesCursor(cursor);
     const t = String(tag || '').trim().slice(0, 50);
     const qq = t ? '' : normalizeSearchQuery(q);
-    // q も書き手も無い時 (hub の GET /community/sites) は今までと同じ文で引く＝hub の応答と問い合わせを変えない
-    if (!qq && !withAuthor) return legacySitesPage(env, { t, cur, lim });
+    // q も書き手も並び順も無い時 (hub の GET /community/sites) は今までと同じ文で引く＝hub の応答と問い合わせを変えない
+    if (!qq && !withAuthor && !likes) return legacySitesPage(env, { t, cur, lim });
+    const likesExpr = `COALESCE(lk.likes, 0)`;
     const cols = `s.id, s.uid, s.url, s.title, s.description, s.cover_url, s.tags, s.created_at, s.updated_at, s.published_at, s.modified_at`
-        + (withAuthor ? `, p.display_name AS author_name, p.avatar_v AS author_avatar` : '');
+        + (withAuthor ? `, p.display_name AS author_name, p.avatar_v AS author_avatar` : '')
+        + (likes ? `, ${likesExpr} AS likes` : '');
     let sql = `SELECT ${cols} FROM sites s`;
     const binds = [];
     if (t) sql += ` JOIN site_tags st ON st.site_id = s.id`;
     if (withAuthor) sql += ` LEFT JOIN profiles p ON p.uid = s.uid AND p.status = 'active'`;
+    if (likes) {
+        sql += ` LEFT JOIN (SELECT substr(target_id, instr(target_id, '/') + 1) AS pid, SUM(star_count) AS likes FROM stats`
+            + ` WHERE target_type = 'article' AND instr(target_id, '/') > 0 GROUP BY pid) lk ON s.public_id != '' AND lk.pid = s.public_id`;
+    }
     sql += ` WHERE s.status = 'active' AND s.hidden = 0`;
     if (t) { binds.push(t); sql += ` AND st.tag = ?${binds.length}`; }
     if (qq) { binds.push(likePattern(qq)); sql += ` AND EXISTS (SELECT 1 FROM site_tags sq WHERE sq.site_id = s.id AND sq.tag LIKE ?${binds.length} ESCAPE '\\')`; }
-    if (cur) {
+    if (cur && likes) {
+        binds.push(cur.likes, cur.createdAt, cur.id);
+        const l = binds.length - 2, a = binds.length - 1, b = binds.length;
+        sql += ` AND (${likesExpr} < ?${l} OR (${likesExpr} = ?${l} AND (s.created_at < ?${a} OR (s.created_at = ?${a} AND s.id < ?${b}))))`;
+    } else if (cur) {
         binds.push(cur.createdAt, cur.id);
         const a = binds.length - 1, b = binds.length;
         sql += ` AND (s.created_at < ?${a} OR (s.created_at = ?${a} AND s.id < ?${b}))`;
     }
     binds.push(lim + 1);
-    sql += ` ORDER BY s.created_at DESC, s.id DESC LIMIT ?${binds.length}`;
+    sql += likes
+        ? ` ORDER BY ${likesExpr} DESC, s.created_at DESC, s.id DESC LIMIT ?${binds.length}`
+        : ` ORDER BY s.created_at DESC, s.id DESC LIMIT ?${binds.length}`;
     const rs = await env.DB.prepare(sql).bind(...binds).all();
     let rows = rs.results || [];
     const hasMore = rows.length > lim;
     rows = rows.slice(0, lim);
-    return { rows, hasMore, limit: lim, tag: t, q: qq };
+    return { rows, hasMore, limit: lim, tag: t, q: qq, order: likes ? 'likes' : 'new' };
 }
 
 async function legacySitesPage(env, { t, cur, lim }) {

@@ -147,9 +147,11 @@ export async function renderTopPage(env, url) {
     const tag = (url.searchParams.get('tag') || '').trim().slice(0, 50);
     const q = tag ? '' : normalizeSearchQuery(url.searchParams.get('q'));
     const cursor = url.searchParams.get('cursor');
+    // 並び順 (イシュー#954): ?sort=likes だけがスキが多い順。他の値は新着
+    const sort = url.searchParams.get('sort') === 'likes' ? 'likes' : 'new';
     let rows = [], hasMore = false, popular = [];
     if (env.DB && typeof env.DB.prepare === 'function') {
-        const args = { tag, q, cursor, limit: url.searchParams.get('limit') };
+        const args = { tag, q, cursor, limit: url.searchParams.get('limit'), order: sort };
         let page;
         try { page = await queryActiveSitesPage(env, { ...args, withAuthor: true }); }
         catch (e) { console.warn('[top] 書き手つきの問い合わせが失敗 (profiles 未適用?)・書き手なしで引き直す:', e && e.message); page = await queryActiveSitesPage(env, args); }
@@ -157,23 +159,32 @@ export async function renderTopPage(env, url) {
         hasMore = page.hasMore;
         try { popular = await queryPopularTags(env, 20); } catch (_) { popular = []; }
     }
-    const nextCursor = hasMore && rows.length ? encodeSitesCursor(rows[rows.length - 1]) : null;
-    const heading = tag ? `「#${escapeHtml(tag)}」の記事` : q ? `「${escapeHtml(q)}」を含むタグの記事` : '新着の記事';
+    const nextCursor = hasMore && rows.length ? encodeSitesCursor(rows[rows.length - 1], sort) : null;
+    const heading = tag ? `「#${escapeHtml(tag)}」の記事` : q ? `「${escapeHtml(q)}」を含むタグの記事` : sort === 'likes' ? 'スキが多い記事' : '新着の記事';
     const items = rows.map(cardHtml).join('\n');
     const tagQS = tag ? `tag=${encodeURIComponent(tag)}&` : q ? `q=${encodeURIComponent(q)}&` : '';
+    const sortQS = sort === 'likes' ? 'sort=likes&' : '';
     const nextLink = nextCursor
-        ? `<a class="next" href="/top?${tagQS}cursor=${encodeURIComponent(nextCursor)}">次へ →</a>`
+        ? `<a class="next" href="/top?${tagQS}${sortQS}cursor=${encodeURIComponent(nextCursor)}">次へ →</a>`
         : '';
+    // 並び順の行 (イシュー#954)。tag・q を保ち cursor を落とす。末尾の #top-list で押した後も一覧の見出しへ着く
+    const sortHref = (o) => {
+        const qs = (tagQS + (o === 'likes' ? 'sort=likes&' : '')).replace(/&$/, '');
+        return `/top${qs ? `?${qs}` : ''}#top-list`;
+    };
+    const sortRow = `<nav class="sort-row" aria-label="並び順">${[['new', '新着'], ['likes', 'スキが多い順']]
+        .map(([o, t]) => `<a href="${escapeHtml(sortHref(o))}"${o === sort ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
     const clearTag = (tag || q) ? `<a class="clear-tag" href="/top">すべての記事に戻る</a>` : '';
     const description = tag
         ? `「#${tag}」タグの公開記事一覧です。`
         : q ? `「${q}」を含むタグの公開記事一覧です。` : PROVISIONAL_DESCRIPTION;
-    const canonical = `${url.origin}/top${tag ? `?tag=${encodeURIComponent(tag)}` : q ? `?q=${encodeURIComponent(q)}` : ''}`;
+    const canonicalQS = (tagQS + sortQS).replace(/&$/, '');
+    const canonical = `${url.origin}/top${canonicalQS ? `?${canonicalQS}` : ''}`;
     // 検索欄 (イシュー#808・GET の form・スクリプトなし)。値は全部エスケープする。
     const searchForm = `<form class="search" method="get" action="/top" role="search">
 <label class="search-label" for="top-q">タグで探す</label>
 <div class="search-row"><input id="top-q" type="search" name="q" maxlength="30" value="${escapeHtml(q)}" placeholder="例: SF" autocomplete="off"><button type="submit">検索</button></div>
-</form>`;
+${sort === 'likes' ? '<input type="hidden" name="sort" value="likes">\n' : ''}</form>`;
     const popularHtml = popular.length
         ? `<nav class="popular" aria-label="よく使われているタグ"><p class="popular-title">よく使われているタグ</p><p class="tags">${popular.map(p => `<a class="tag" href="/top?tag=${encodeURIComponent(p.tag)}">#${escapeHtml(p.tag)}</a>`).join(' ')}</p></nav>`
         : '';
@@ -199,7 +210,7 @@ export async function renderTopPage(env, url) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${heading} | bookshelf.asayake.org</title>
 <meta name="description" content="${escapeHtml(description)}">
-${q ? '<meta name="robots" content="noindex">' : ''}
+${(q || sort === 'likes') ? '<meta name="robots" content="noindex">' : ''}
 <link rel="canonical" href="${escapeHtml(canonical)}">
 <meta property="og:title" content="${escapeHtml(heading)}">
 <meta property="og:description" content="${escapeHtml(description)}">
@@ -245,6 +256,9 @@ ${q ? '<meta name="robots" content="noindex">' : ''}
   .search-row { display: flex; gap: 8px; }
   .search-row input { flex: 1 1 auto; min-width: 0; min-height: 44px; font-size: 16px; padding: 8px 14px; border: 1px solid #c8c6bf; border-radius: 22px; background: var(--hub-bg); color: var(--hub-fg); }
   .search-row button { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--hub-fg); border-radius: 22px; background: var(--hub-bg); color: var(--hub-fg); font-size: 14px; font-weight: 600; }
+  .sort-row { display: flex; gap: 8px; margin: 12px 0 0; }
+  .sort-row a { min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid #c8c6bf; border-radius: 18px; font-size: 14px; font-weight: 600; color: var(--hub-fg); text-decoration: none; background: var(--hub-bg); }
+  .sort-row a[aria-current] { background: var(--hub-fg); border-color: var(--hub-fg); color: #fff; }
   .popular { margin: 24px 0 0; }
   .popular-title { font-size: 14px; font-weight: 700; color: var(--hub-sub); margin: 0; letter-spacing: .04em; }
   .author { margin: 0; font-size: 13px; }
@@ -282,8 +296,9 @@ ${q ? '<meta name="robots" content="noindex">' : ''}
 ${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
 <main class="hub-main">
 ${bannerBlock}
-<h1>${heading}</h1>
+<h1 id="top-list">${heading}</h1>
 ${searchForm}
+${sortRow}
 ${clearTag}
 ${rows.length ? `<ul class="list">\n${items}\n</ul>` : `<div class="empty">${emptyText}</div>`}
 <div class="pager">${nextLink}</div>

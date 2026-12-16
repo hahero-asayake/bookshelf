@@ -193,7 +193,7 @@ describe('/top の共通の頭と札の形 (#814)', () => {
         expect(head[0]).toContain('>記事を書く</a>');
         expect(head[0]).not.toContain('hub-desc');
         // 頭の後に本体の箱 (最大幅) があり、バナー (#913) と見出しはその中
-        expect(html).toMatch(/<\/header>\s*<main class="hub-main">\s*<section class="banner"[\s\S]*?<\/section>\s*<h1>/);
+        expect(html).toMatch(/<\/header>\s*<main class="hub-main">\s*<section class="banner"[\s\S]*?<\/section>\s*<h1[ >]/);
         expect(html).toContain('--hub-max: 1040px');
         // 色の名前は入口の形 (#913 案J・白い地・墨・濃い緑) の値
         for (const v of ['--hub-bg: #fff', '--hub-fg: #1c1c1a', '--hub-line: #e4e2dc', '--hub-accent: #0b5c47']) expect(html).toContain(v);
@@ -341,5 +341,84 @@ describe('/top の入口の形 (#913)', () => {
         expect(html).toContain('>自分の本棚を作る</a>');
         expect(html.indexOf('<nav class="popular"')).toBeLessThan(html.indexOf('<ul class="list">'));
         expect(html).not.toContain('<script src=');
+    });
+});
+
+describe('/top の並び順 (新着・スキが多い順・#954)', () => {
+    const like = (siteId, pid, n) => DB._db.prepare(`INSERT INTO stats (target_type, target_id, star_count) VALUES ('article', ?, ?)`).run(`${siteId}/${pid}`, n);
+    const sortRow = (html) => (html.match(/<nav class="sort-row" aria-label="並び順">([\s\S]*?)<\/nav>/) || [])[1] || '';
+    const current = (html) => (sortRow(html).match(/<a href="[^"]*" aria-current="page">([^<]*)<\/a>/) || [])[1];
+    beforeEach(() => {
+        addSite('b1', { pid: 'pidAAAAAA1', tags: ['SF'], at: 1 });
+        addSite('b2', { pid: 'pidAAAAAA2', tags: ['SF'], at: 2 });
+        addSite('b3', { pid: 'pidAAAAAA3', tags: ['料理'], at: 3 });
+        addSite('b4', { pid: 'pidAAAAAA4', tags: ['SF'], at: 4 });
+        like('sx', 'pidAAAAAA1', 5);
+        like('sx', 'pidAAAAAA3', 2);
+        like('sx', 'pidAAAAAA2', 2);
+    });
+
+    it('sort 無しは今の新着の並びと見出し・「新着」が今の側で、索引から外さない', async () => {
+        const { html } = await top();
+        expect(cardTitles(html)).toEqual(['記事b4', '記事b3', '記事b2', '記事b1']);
+        expect(html).toContain('<h1 id="top-list">新着の記事</h1>');
+        expect(current(html)).toBe('新着');
+        expect(sortRow(html)).toContain('<a href="/top#top-list" aria-current="page">新着</a><a href="/top?sort=likes#top-list">スキが多い順</a>');
+        expect(html).not.toContain('noindex');
+        expect(html).toContain('<link rel="canonical" href="https://bookshelf.asayake.org/top">');
+    });
+
+    it('?sort=likes はスキの多い順・同じ数は新しい順・スキ0の記事は後ろ。見出しは「スキが多い記事」・noindex・canonical に sort', async () => {
+        const { html } = await top('?sort=likes');
+        expect(cardTitles(html)).toEqual(['記事b1', '記事b3', '記事b2', '記事b4']);
+        expect(html).toContain('<h1 id="top-list">スキが多い記事</h1>');
+        expect(current(html)).toBe('スキが多い順');
+        expect(html).toContain('<meta name="robots" content="noindex">');
+        expect(html).toContain('<link rel="canonical" href="https://bookshelf.asayake.org/top?sort=likes">');
+        // カードにスキの数は出さない (決定)＝札の中身は新着の時と同じ
+        const card = (h) => h.split('<li class="card">').map(c => c.split('</li>')[0]).find(c => c.includes('>記事b1<'));
+        expect(card(html)).toBeTruthy();
+        expect(card(html)).toBe(card((await top()).html));
+        expect(html).toContain('<input type="hidden" name="sort" value="likes">');
+    });
+
+    it('public_id が空の行・形の違う target_id は数に入らない (スキ0扱い)', async () => {
+        DB._db.prepare(`INSERT INTO sites (id, uid, url, title, tags, created_at, updated_at, public_id) VALUES ('b5','ubob','https://bookshelf.asayake.org/bob/x/','記事b5','',0,0,'')`).run();
+        DB._db.prepare(`INSERT INTO stats (target_type, target_id, star_count) VALUES ('article', 'noslash', 99), ('article', 'sy/', 99), ('site', 'sz/pidAAAAAA4', 99)`).run();
+        const { html } = await top('?sort=likes');
+        expect(cardTitles(html)).toEqual(['記事b1', '記事b3', '記事b2', '記事b4', '記事b5']);
+    });
+
+    it('次へ に sort=likes を足し、2ページ目が続きになる。新着の cursor と取り違えたら1ページ目', async () => {
+        const p1 = await top('?sort=likes&limit=2');
+        expect(cardTitles(p1.html)).toEqual(['記事b1', '記事b3']);
+        const next = hrefs(p1.html).find(h => h.includes('cursor='));
+        expect(next).toMatch(/^\/top\?sort=likes&cursor=/);
+        const p2 = await top(next.replace('/top', '').replace(/&amp;/g, '&') + '&limit=2');
+        expect(cardTitles(p2.html)).toEqual(['記事b2', '記事b4']);
+        // 新着の cursor を sort=likes に渡す／likes の cursor を新着に渡す → どちらも1ページ目
+        const n1 = await top('?limit=2');
+        const newCur = hrefs(n1.html).find(h => h.includes('cursor=')).split('cursor=')[1];
+        expect(cardTitles((await top(`?sort=likes&limit=2&cursor=${newCur}`)).html)).toEqual(['記事b1', '記事b3']);
+        const likesCur = next.split('cursor=')[1];
+        expect(cardTitles((await top(`?limit=2&cursor=${likesCur}`)).html)).toEqual(['記事b4', '記事b3']);
+    });
+
+    it('tag・q と併用できる。並び順のリンクは tag/q を保ち cursor を落とす・見出しは今のまま', async () => {
+        const t = await top('?tag=SF&sort=likes&cursor=zzz');
+        expect(cardTitles(t.html)).toEqual(['記事b1', '記事b2', '記事b4']);
+        expect(t.html).toContain('<h1 id="top-list">「#SF」の記事</h1>');
+        expect(sortRow(t.html)).toContain('<a href="/top?tag=SF#top-list">新着</a><a href="/top?tag=SF&amp;sort=likes#top-list" aria-current="page">スキが多い順</a>');
+        const q = await top('?q=S&sort=likes');
+        expect(cardTitles(q.html)).toEqual(['記事b1', '記事b2', '記事b4']);
+        expect(sortRow(q.html)).toContain('<a href="/top?q=S#top-list">新着</a>');
+        expect(q.html).toContain('<link rel="canonical" href="https://bookshelf.asayake.org/top?q=S&amp;sort=likes">');
+    });
+
+    it('?sort= の他の値は新着。バナーは絞り込み無しの1ページ目なら sort=likes でも出る (今の出し方のまま)', async () => {
+        const o = await top('?sort=xxx');
+        expect(current(o.html)).toBe('新着');
+        expect(cardTitles(o.html)).toEqual(['記事b4', '記事b3', '記事b2', '記事b1']);
+        expect((await top('?sort=likes')).html).toContain('class="banner"');
     });
 });
