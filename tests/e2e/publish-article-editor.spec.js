@@ -2386,7 +2386,7 @@ test.describe('保存/読込の失敗が画面に出る (イシュー#35)', () =
         });
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
 
-        await expect(page.locator('#art-list .pp-error')).toContainText('認証が切れました');
+        await expect(page.locator('#art-list .pp-error')).toContainText('ログインが切れています');
         await page.click('#art-list [data-act="open-settings"]');
         await expect(page.locator('#settings-modal')).toHaveClass(/show/);
     });
@@ -3035,11 +3035,11 @@ test.describe('記事エディタ: 新規記事のタイトル入口 (イシュ�
             await addBlock(page, 'text', 'last');
             await fillTextBlock(page, '本文です。');
 
-            // (5) 公開パネルを開くと、公開前チェックのタイトル行が ok で「タイトルを入れてください」は出ない
+            // (5) 公開パネルを開くと、公開前チェックのタイトル行が ok で「タイトルがありません」は出ない
             await openPublishPanel(page);
             const titleRow = page.locator('#art-pub-check-list [data-check="title"]');
             await expect(titleRow).toHaveClass(/is-ok/);
-            await expect(titleRow).not.toContainText('タイトルを入れてください');
+            await expect(titleRow).not.toContainText('タイトルがありません');
 
             expect(errors).toEqual([]);
         });

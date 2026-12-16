@@ -208,7 +208,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await expect(count(page)).toHaveText('0本を選択中');
     });
 
-    test('C1 3種混ざり：確認の箱に内訳3行と題、書き出しは未公開の分だけ。押す間は「公開中…」、終わると全部公開中になり選ぶ状態をやめる', async ({ page }) => {
+    test('C1 3種混ざり：確認の箱に内訳3行と題、書き出しは未公開の分だけ。押す間は「公開しています…」、終わると全部公開中になり選ぶ状態をやめる', async ({ page }) => {
         await boot(page, { articles: sampleArticles(12) });
         await sel(page).click();
         await pick(page, ['a01', 'a10', 'a05']);
@@ -223,7 +223,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         for (const t of ['記事01', '記事10', '記事05']) await expect(dlg).toContainText('・' + t);
         const t0 = await page.evaluate(() => { window.holdExport795 = new Promise((r) => { window.releaseExport795 = r; }); return Date.now(); });
         await page.click('.cfm-ok');
-        await expect(page.locator('#art-bulk-publish')).toContainText('公開中…');
+        await expect(page.locator('#art-bulk-publish')).toContainText('公開しています…');
         await expect(page.locator('#art-bulk-publish')).toBeDisabled();
         await page.evaluate(() => window.releaseExport795());
         await expect(page.locator('.toast', { hasText: '公開しました。' })).toBeVisible();

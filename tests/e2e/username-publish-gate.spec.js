@@ -232,7 +232,7 @@ test('username 設定済みならブロックされず公開が通る (ゲート
     await publishViaPanel(page);
     // 設定済みなのでブロックダイアログではなく、無料プラン同意ダイアログが最初に出る
     await expect(page.locator('.cfm-box')).toBeVisible();
-    await expect(page.locator('.cfm-message')).not.toContainText('ユーザー名を設定');
+    await expect(page.locator('.cfm-message')).not.toContainText('ユーザー名が要ります');
     await page.click('.cfm-ok');
 
     await expect.poll(() => hubCaptured.files).not.toBeNull();

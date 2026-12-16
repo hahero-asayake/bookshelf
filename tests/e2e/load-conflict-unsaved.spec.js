@@ -309,7 +309,7 @@ test.describe('Asayake ハブ: 読込時の3択を選ばずに閉じた後 (イ�
         const store = hubStoreForTest(state);
         const cfg = {
             method: 'hub', methodChosen: true,
-            // 公開の名義 (username) まで入れる (無いと公開の入口が「ユーザー名を設定してください」で先に止まる)
+            // 公開の名義 (username) まで入れる (無いと公開の入口が「ユーザー名が要ります」で先に止まる)
             hub: {
                 apiBase: HUB_BASE, key: state.key, uid: state.uid, siteId: state.siteId, email: state.email, plan: state.plan,
                 publicBase: `${HUB_BASE}/public/${state.siteId}/`, username: state.username, bookshelfBase: publicBaseOf(state)

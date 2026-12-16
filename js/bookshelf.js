@@ -6843,7 +6843,7 @@ class VirtualBookshelf {
             return { ok: false, reason: 'inflight' };
         }
         if (!this._isSyncReady()) {
-            await this._confirmOpenSettings('本のデータの保存先がまだ設定されていません。設定の「同期」で保存先を選んでください。', 'sync-method-select');
+            await this._confirmOpenSettings('保存先が未設定です。設定の「同期」で選びます。', 'sync-method-select');
             return { ok: false, reason: 'sync' };
         }
         if (this.syncMethod !== 'github' && this.obsidianDirHandle) {
@@ -6854,18 +6854,18 @@ class VirtualBookshelf {
             // 共有ハブ公開: GitHub repo は不要。ハブへのログインだけ確認
             const hub = (SyncConfigManager.load().hub) || {};
             if (!(hub.key && hub.apiBase)) {
-                await this._confirmOpenSettings('共有（ハブ）公開には Asayake アカウントへのログインが必要です。設定の「アカウント」でログインしてください。', 'account-section');
+                await this._confirmOpenSettings('ハブへの公開には、設定の「アカウント」でのログインが要ります。', 'account-section');
                 return { ok: false, reason: 'hub' };
             }
         } else {
             // 自分の GitHub repo 公開: GitHub 接続と公開先 repo が必要
             const gh = (SyncConfigManager.load().github) || {};
             if (!gh.token) {
-                await this._confirmOpenSettings('公開には GitHub 接続が必要です。設定の「同期」で GitHub に接続してください。', 'sync-method-select');
+                await this._confirmOpenSettings('GitHub への公開には、設定の「同期」での接続が要ります。', 'sync-method-select');
                 return { ok: false, reason: 'github' };
             }
             if (!pub.repo) {
-                await this._confirmOpenSettings('公開先リポジトリが未設定です。設定の「公開」で公開用 GitHub リポジトリ（public）を選んでください。', 'publish-target-select');
+                await this._confirmOpenSettings('公開先のリポジトリが未設定です。設定の「公開」で選びます。', 'publish-target-select');
                 return { ok: false, reason: 'repo' };
             }
         }
@@ -6898,7 +6898,7 @@ class VirtualBookshelf {
             // (#666 で知らせを _initLoadFailed に分けた後も同じに止める。GitHub は前から読込の失敗では止めていないので変えない)
             const hubLoadFailed = !!this._initLoadFailed && this.syncMethod === 'hub';
             if (hadPending && (this._syncError || hubLoadFailed)) {
-                toast('保存できていない変更があるため、公開を止めました。保存できてから、もう一度公開してください。', { type: 'warn' });
+                toast('保存できていない変更があるため、公開を止めました。', { type: 'warn' });
                 return { ok: false, reason: 'flush' };
             }
             const perArticle = BookshelfExporter.perArticleFlagOn();

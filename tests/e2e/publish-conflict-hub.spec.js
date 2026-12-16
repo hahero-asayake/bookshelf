@@ -376,7 +376,7 @@ test.describe('保存できていない変更があると公開を止める (イ
 
         const id = await createArticleWithBook(page, '公開前の確認の記事');
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
-        await expect(page.locator('.toast', { hasText: '保存できていない変更があるため、公開を止めました。保存できてから、もう一度公開してください。' })).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('.toast', { hasText: '保存できていない変更があるため、公開を止めました。' })).toBeVisible({ timeout: 10_000 });
         expect(getPublishCount(), '公開の書き込みは0件').toBe(0);
 
         // 保存先が直り、ネットにつながった時の再試行で保存が届いた後は、公開できる
@@ -426,7 +426,7 @@ test.describe('ハブの起動の読込が失敗している間は公開を止�
         });
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
-        await expect(page.locator('.toast', { hasText: '保存できていない変更があるため、公開を止めました。保存できてから、もう一度公開してください。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '保存できていない変更があるため、公開を止めました。' })).toBeVisible();
         expect(getPublishCount(), '公開の書き込みは0件').toBe(0);
     });
 });

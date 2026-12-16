@@ -313,7 +313,7 @@ test('(c) まとめての公開の途中に別のカードを押す: 押せな�
     await expect(other).toHaveAttribute('aria-disabled', 'true');
     await expect(other).toHaveAttribute('title', BUSY_TITLE);
     M.holdPublish = false; M.release();
-    await expect(page.locator('#art-bulk-publish')).not.toContainText('公開中…', { timeout: 30000 });
+    await expect(page.locator('#art-bulk-publish')).not.toContainText('公開しています…', { timeout: 30000 });
     await expect.poll(() => page.evaluate(() => (window.bookshelf.publishArticleStore.get('b908a1') || {}).published), { timeout: 15000 }).toBe(true);
     // 戻しは途中の印 (data-bulk-busy) の付いた物だけ＝終わった後に印は1つも残らない
     await expect(page.locator('#art-list .pp-card-art[data-bulk-busy]')).toHaveCount(0);

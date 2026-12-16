@@ -122,7 +122,7 @@ async function publish(page, hub) {
     if (await headerBtn.isVisible()) await headerBtn.click();
     else await page.click('#art-bar-publish');
     await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
-    // 公開前チェックの行は畳まれている (見出しは「公開できます（確認N件）」) ＝畳まれた中身も読む
+    // 公開前チェックの行は畳まれている (見出しは「確認がN件」) ＝畳まれた中身も読む
     const panelText = await page.locator('#art-publish-modal').textContent();
     const go = page.locator('#art-pub-go');
     await expect(go).toBeEnabled();

@@ -1116,7 +1116,7 @@ class _ArticleEditorMethods {
         // 1秒以上かかる操作の合図 (ui-standards §2-5・_artRepublishAll の「更新中…」と同じ型)
         const btn = document.getElementById('art-bulk-publish');
         const orig = btn ? btn.innerHTML : '';
-        if (btn) { btn.innerHTML = '<span class="h-icon" data-icon="loader" data-icon-size="14"></span>公開中…'; if (window.applyIcons) window.applyIcons(btn); }
+        if (btn) { btn.innerHTML = '<span class="h-icon" data-icon="loader" data-icon-size="14"></span>' + (this._artPushOn() ? 'pushしています…' : '公開しています…'); if (window.applyIcons) window.applyIcons(btn); }
         this._artBulkPublishNotes = [];
         this._artBulkStoppedIds = new Set();
         let done = 0;
@@ -1450,7 +1450,7 @@ class _ArticleEditorMethods {
         if (!notConnected && this._artLoadError) {
             const isAuthErr = this._artLoadError.name === 'HubAuthError';
             const msg = isAuthErr
-                ? 'Asayake ハブの認証が切れました。設定から再ログインしてください。'
+                ? 'Asayake ハブのログインが切れています。'
                 : '保存先から記事を読み込めませんでした。接続を確認して開き直してください。';
             const actionBtn = isAuthErr
                 ? `<button class="btn btn-secondary btn-small" data-act="open-settings" type="button">設定を開く</button>`
@@ -1510,7 +1510,7 @@ class _ArticleEditorMethods {
                 const stale = pub && (a.updatedAt || 0) > (a.lastBuiltAt || 0);
                 const badge = this._artPushOn() ? this._artPushBadge(a) : pub
                     ? (stale
-                        ? '<span class="pp-status pp-status-stale">● 未公開の変更あり</span>'
+                        ? '<span class="pp-status pp-status-stale">● 公開後に変更あり</span>'
                         : '<span class="pp-status pp-status-on">● 公開中</span>')
                     : '<span class="pp-status pp-status-off">○ 未公開</span>';
                 // イシュー#778: 2台で同じ段落がぶつかって残した2つの記事 (元の記事・別の版) の印
@@ -2379,7 +2379,7 @@ class _ArticleEditorMethods {
         const shelfItem = sheet.querySelector('[data-block-type="shelf"]');
         if (shelfItem) {
             shelfItem.disabled = !hasAnyShelf;
-            shelfItem.title = hasAnyShelf ? '' : '本棚がまだ1つもありません。先に本棚を作成してから追加できます。';
+            shelfItem.title = hasAnyShelf ? '' : '本棚がまだありません。先に本棚を作ります。';
         }
         sheet.hidden = false;
         const first = sheet.querySelector('.art-add-sheet-item:not([disabled])');
@@ -2517,7 +2517,7 @@ class _ArticleEditorMethods {
         } catch (e) {
             console.error('EasyMDE読み込みに失敗:', e);
             const host = document.querySelector('.art-fs-text-editor');
-            if (host) host.insertAdjacentHTML('afterbegin', '<p class="art-fs-note">エディタの読み込みに失敗しました。接続を確認してもう一度開いてください。</p>');
+            if (host) host.insertAdjacentHTML('afterbegin', '<p class="art-fs-note">エディタを読み込めませんでした。接続を確かめて開き直します。</p>');
             return;
         }
         // 読込中に閉じられた/別ブロックへ切り替わっていたら何もしない
@@ -3896,7 +3896,7 @@ class _ArticleEditorMethods {
             ? `<div class="art-shelf-list">${itemsHtml}${addTileHtml}</div>`
             : `<button type="button" class="art-shelf-add art-shelf-add-empty pp-empty pp-empty-btn" title="このブロックに本を追加">
                 <span class="h-icon" data-icon="book-plus" data-icon-size="20"></span>
-                <span>このボタンから本を追加してください</span>
+                <span>このボタンから本を追加します</span>
             </button>`;
         return `<div class="art-block${collapsed ? ' is-collapsed' : ''}${isAddTarget ? ' is-add-target' : ''}" data-block-id="${esc(b.id)}" data-index="${index}">
             ${this._artBlockBar({ id: b.id, kind: '本棚', summary: this._artBlockSummary(b), extra: shelf ? '' : shelfHtml })}
@@ -4156,7 +4156,7 @@ class _ArticleEditorMethods {
             menu.querySelectorAll('.art-add-menu-item').forEach(item => {
                 if (item.dataset.blockType === 'shelf' && !hasAnyShelf) {
                     item.disabled = true;
-                    item.title = '本棚がまだ1つもありません。先に本棚を作成してから追加できます。';
+                    item.title = '本棚がまだありません。先に本棚を作ります。';
                     return;
                 }
                 item.addEventListener('click', () => {
@@ -5526,7 +5526,7 @@ class _ArticleEditorMethods {
             if (pub.target === 'hub') {
                 const hub = (SyncConfigManager.load().hub) || {};
                 if (!hub.username) {
-                    await this._confirmOpenSettings('本棚を公開するには、まずユーザー名を設定してください（公開URLに使われます）。設定の「アカウント」で設定できます。', 'account-section');
+                    await this._confirmOpenSettings('公開には、URLに使うユーザー名が要ります。設定の「アカウント」で決めます。', 'account-section');
                     return;
                 }
             }
@@ -5581,7 +5581,7 @@ class _ArticleEditorMethods {
             // せず、成功 toast に「何が起きたか」を付記して 1 本化する (イシュー#150。公開成功なのに
             // 「保存できませんでした」エラー toast が後から出て上書きし、公開失敗と誤認させていた再発)。
             const notes = [];
-            if (draftFlushFailed) notes.push('直前の編集内容の保存に失敗しました。もう一度保存し直してください。');
+            if (draftFlushFailed) notes.push('直前の編集を保存できませんでした。');
             if (lastBuiltAtFailed) notes.push('公開日時の記録に失敗しました（表示には影響ありません。しばらくしてからもう一度保存すると解消します）。');
             const noteSummary = notes.length > 0 ? `\n（${notes.join(' ')}）` : '';
             const errSummary = r.result.errors.length > 0 ? `\n(注意 ${r.result.errors.length} 件)` : '';
@@ -5648,11 +5648,11 @@ class _ArticleEditorMethods {
         const exNote = excludedN ? `（除外した本 ${excludedN} 冊は公開に出ません）` : '';
         const noCover = pubAsins.filter(a => { const bk = this._artBookState(a).book; return !(bk && bk.productImage); }).length;
         const rows = [
-            { key: 'title', label: 'タイトル', required: true, ok: !!String(d.title || '').trim(), ng: 'タイトルを入れてください' },
+            { key: 'title', label: 'タイトル', required: true, ok: !!String(d.title || '').trim(), ng: 'タイトルがありません' },
             // 公開名義が空なら公開できない (イシュー#904・判定は PublicProfile.publishName の1か所)
             // push の道 (イシュー#966) では名前はハブの管理画面が正本 (D1)＝アプリでは問わない (ハブの門が見る)
-            ...(this._artPushOn() ? [] : [{ key: 'name', label: '公開名義', required: true, ok: !!PublicProfile.publishName((this.userData && this.userData.settings) || {}), ng: '公開の設定で入れてください' }]),
-            { key: 'books', label: '本', required: true, ok: pubAsins.length > 0, ng: `本を1冊以上置いてください${exNote}`, okText: `${pubAsins.length}冊${exNote}` },
+            ...(this._artPushOn() ? [] : [{ key: 'name', label: '公開名義', required: true, ok: !!PublicProfile.publishName((this.userData && this.userData.settings) || {}), ng: '未入力（公開の設定で入れます）' }]),
+            { key: 'books', label: '本', required: true, ok: pubAsins.length > 0, ng: `本がありません${exNote}`, okText: `${pubAsins.length}冊${exNote}` },
             { key: 'cover', label: '書影', required: false, ok: noCover === 0, ng: `書影の無い本が${noCover}冊あります` },
             { key: 'tags', label: 'タグ', required: false, ok: (d.tags || []).length > 0, ng: 'タグを付けると見つけてもらいやすくなります' },
         ];
@@ -5700,7 +5700,7 @@ class _ArticleEditorMethods {
         const list = document.getElementById('art-pub-check-list');
         if (det && sum && list) {
             const reqNg = check.rows.filter(r => r.required && !r.ok).length;
-            sum.innerHTML = `<span class="h-icon" data-icon="${reqNg ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>公開前チェック：${reqNg ? `公開できません（${reqNg}件）` : (check.warns ? `公開できます（確認${check.warns}件）` : '問題ありません')}`;
+            sum.innerHTML = `<span class="h-icon" data-icon="${reqNg ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>公開前チェック：${reqNg ? `公開できません（${reqNg}件）` : (check.warns ? `確認が${check.warns}件` : '問題ありません')}`;
             det.classList.toggle('is-ng', reqNg > 0);
             // NG (必須の欠け) の時だけ自動で開く
             det.open = reqNg > 0;
@@ -6063,7 +6063,7 @@ class _ArticleEditorMethods {
 
     async _artPreview() {
         if (!this._artDraft || !(this._artDraft.blocks || []).length) {
-            toast('ブロックを1つ以上追加してください。', { type: 'warn' });
+            toast('ブロックがありません。', { type: 'warn' });
             return;
         }
         this._artHidePreviewStall();
