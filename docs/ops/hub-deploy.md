@@ -32,6 +32,7 @@ node scripts/hub/deploy.mjs --target all --issue <番号> --d1-applied <ファ�
 - **照合だけ**: `node scripts/hub/compare.mjs --target all [--ref <ref>]` (読むだけ・全部一致で exit 0)。
 - **D1**: migrations は出す前に手で当て (②の承認の後)、当てた最後のファイル名を `--d1-applied` で渡す。`wrangler d1 migrations list` も表を作る書き込みを流すので、読むだけのつもりで使わない。
 - **secret・KV の書き込み**は台本の外 (②の承認の後に手で)。`wrangler secret put` も新しい版を作る。
+- **push の受け口の切り替え (#958)**: `PUSH_SPLIT` (vars・`all`＝全員) と `PUSH_SPLIT_UIDS` (secret・uid のカンマ区切り・値は書かない)。既定はどちらも空＝全員が今の道。出す前に `migrations/0008_article_pub.sql` を当てる (表2つの追加型・戻すのは `DROP TABLE article_pub; DROP TABLE publish_settings;`)。切り替えの戻し方は secret を消す (`wrangler secret delete PUSH_SPLIT_UIDS -c wrangler.hub.toml`)。仕組みは HUB-SETUP の G-6b。
 - **戻し方**: `node scripts/hub/rollback.mjs --target hub|cdn --reason "<理由>" [--execute]`。戻し先は「直前に本番だった版」(deployments list の末尾から2番目) に固定で、版 ID は渡せない。段階の配信中 (100% でない版が在る) は戻さない。戻した後は版と確かめを見る。戻したらすぐ報告する。
 
 ## 2. リリースの後の形 (今は未有効)

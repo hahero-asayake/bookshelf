@@ -837,6 +837,12 @@ async function handlePublish(request, env) {
 
     // プロフィールが運営に隠されているか (イシュー#814)。R2 に書く前に1回だけ読む。読めない時は隠されていない扱い (公開を止めない)。
     const profileHidden = await readProfileHidden(env, sess.uid);
+    // 運営に非表示にされた記事 (sites.hidden=1・イシュー#958): その記事のファイルは sites/ でなく pushed/ へ置き、
+    // sites/ に残る物は消す (再公開で配信の穴が開き直さないように)。off の道の変更はこれだけ。読めない時は空 (今の動き)。
+    const hiddenIds = await readHiddenArticleIds(env, sess.uid);
+    const hiddenPushedSizes = new Map();
+    for (const id of hiddenIds) for (const [k, s] of await listSizes(env, `pushed/${sess.siteId}/${id}/`)) hiddenPushedSizes.set(k, s);
+    const hiddenArticleOf = (rel) => (rel.includes('/') && hiddenIds.has(rel.split('/')[0])) ? rel.split('/')[0] : null;
 
     // 今回の集合と差分サイズ (新規/置換/削除) を算出
     const enc = new TextEncoder();
@@ -878,6 +884,12 @@ async function handlePublish(request, env) {
         } else {
             throw httpError(400, `unsupported encoding: ${f.encoding}`);
         }
+        if (hiddenArticleOf(rel)) {
+            const pKey = `pushed/${sess.siteId}/${rel}`;
+            delta += size - (hiddenPushedSizes.get(pKey) || 0);
+            puts.push({ key: pKey, content });
+            continue;   // keep に入れない＝sites/ に残る同じ物は下で消す
+        }
         keep.add(key);
         delta += size - (existing.get(key) || 0);
         puts.push({ key, content });
@@ -915,8 +927,10 @@ async function handlePublish(request, env) {
     const deletes = [];
     for (const [key, size] of existing) {
         if (keep.has(key)) continue;
-        if (deleteMissing || dropOldAvatar(key) || inRemoved(key)) { deletes.push(key); delta -= size; }
+        if (deleteMissing || dropOldAvatar(key) || inRemoved(key) || hiddenArticleOf(key.slice(base.length))) { deletes.push(key); delta -= size; }
     }
+    // 非表示の記事の sites/ の残りは index.html を先に消す (配信の入口を先に断つ)
+    deletes.sort((a, b) => (hiddenArticleOf(b.slice(base.length)) !== null && b.endsWith('/index.html')) - (hiddenArticleOf(a.slice(base.length)) !== null && a.endsWith('/index.html')));
     // 公開の後に R2 に残るアイコンの版 (今ある物＋今回置く物−消す物。R2 を読み足さない＝C-3 の8)
     const dropped = new Set(deletes);
     const avatarVersions = new Set();
@@ -1333,16 +1347,19 @@ async function handlePublishSplit(request, env, sess) {
     // 公開中の記事を sites/ へ写す (index.html を最後)。書いた後に状態を読み直し、公開中でなくなっていたら消す
     const copied = [];
     if (!stateSkipped) {
+        // 運営に非表示にされた記事 (sites.hidden=1) は写さない (公開中のままでも配信は止めておく・step4)
+        const hiddenNow = await readHiddenArticleIds(env, sess.uid);
         for (const [id, list] of artPuts) {
-            if (states[id] !== 'published') continue;
+            if (states[id] !== 'published' || hiddenNow.has(id)) continue;
             const sorted = list.slice().sort((a, b) => (a.rel === `${id}/index.html`) - (b.rel === `${id}/index.html`));
             for (const p of sorted) await env.BUCKET.put(sBase + p.rel, p.content);
             copied.push(id);
         }
+        const hiddenAfter = copied.length ? await readHiddenArticleIds(env, sess.uid) : new Set();
         for (const id of copied) {
             let st;
             try { st = await readArticleState(env, sess.uid, id); } catch (e) { st = null; }
-            if (st !== null && isPublishedState(st)) continue;
+            if (st !== null && isPublishedState(st) && !hiddenAfter.has(id)) continue;
             await unpublishFromSites(env, sBase, id, artPuts.get(id).map(p => p.rel));
             states[id] = st || states[id];
         }
@@ -2630,21 +2647,38 @@ async function removeAvatarFiles(env, uid, siteId) {
 async function handleAdminArticleModerate(request, env, id, action) {
     await requireAdmin(request, env);
     requireD1(env);
-    const row = await env.DB.prepare(`SELECT id FROM sites WHERE id = ?1`).bind(id).first();
+    const row = await env.DB.prepare(`SELECT id, uid, public_id FROM sites WHERE id = ?1`).bind(id).first();
     if (!row) throw httpError(404, 'article not found');
     const now = Date.now();
+    // 配信の置き場 (イシュー#958・07 の穴): siteId は KV uid:<uid> から引く。切り替えの on/off に依らず全員に効かせる。
+    const rec = row.uid ? await env.KV.get(`uid:${row.uid}`, 'json') : null;
+    const siteId = env.BUCKET && rec && rec.siteId;   // R2 の無い環境 (D1 だけの単体) では配信に触らない
+    const pid = row.public_id && PUBLIC_ID.test(row.public_id) ? row.public_id : null;
     if (action === 'hide') {
+        // 先に印 (D1) → 配信を外す (index.html → 他)。印が先なので、間に来た push・公開も sites/ へ写さない
         await d1Batch(env, [
             env.DB.prepare(`UPDATE sites SET status = 'hidden', hidden = 1 WHERE id = ?1`).bind(id),
             env.DB.prepare(`UPDATE reports SET status = 'actioned', handled_at = ?2 WHERE target_type = 'site' AND target_id = ?1 AND status = 'open'`).bind(id, now)
         ]);
+        if (siteId && pid) await removeArticleFromSites(env, siteId, pid);
         return json({ ok: true, status: 'hidden' });
     }
     await d1Batch(env, [
         env.DB.prepare(`UPDATE sites SET status = 'active', hidden = 0, report_count = 0 WHERE id = ?1`).bind(id),
         env.DB.prepare(`UPDATE reports SET status = 'dismissed', handled_at = ?2 WHERE target_type = 'site' AND target_id = ?1 AND status IN ('open','actioned')`).bind(id, now)
     ]);
+    // 戻す: 公開の状態が published (行が無い今の記事を含む) の時だけ pushed/ から写し直す
+    if (siteId && pid && isPublishedState(await readArticleState(env, row.uid, pid))) await copyArticleToSites(env, row.uid, siteId, pid);
     return json({ ok: true, status: 'active' });
+}
+
+// 運営に非表示にされた本人の記事の publicId の集合 (off の道の handlePublish が使う)。D1 が無い・読めない時は空
+async function readHiddenArticleIds(env, uid) {
+    if (!hasD1(env)) return new Set();
+    try {
+        const rs = await env.DB.prepare(`SELECT public_id FROM sites WHERE uid = ?1 AND hidden = 1`).bind(uid).all();
+        return new Set((rs.results || []).map(r => r.public_id).filter(Boolean));
+    } catch (_) { return new Set(); }
 }
 
 // POST /admin/reports/:id/dismiss: 通報 1 件を却下 (記事の状態は変えない・件数は減らす)。

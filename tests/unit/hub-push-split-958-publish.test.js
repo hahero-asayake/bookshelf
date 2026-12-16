@@ -404,3 +404,85 @@ describe('退会 (R06)', () => {
         expect(s.env.DB._db.prepare('SELECT COUNT(*) c FROM publish_settings WHERE uid = ?').get(UID).c).toBe(0);
     });
 });
+
+// 運営の非表示 (R14・step4): 配信を止め、戻すと写し直す。切り替えの on/off に依らず全員に効く。
+describe('運営の非表示 (POST /admin/articles/:id/hide|restore)', () => {
+    const ROW = 'row-a1';
+    async function withRow(opts) {
+        const s = await setup(opts);
+        s.env.ADMIN_EMAILS = 'admin@example.com';
+        await s.KV.put(`uid:${UID2}`, JSON.stringify({ uid: UID2, siteId: SITE2, createdAt: 0, username: 'bob', email: 'admin@example.com' }));
+        s.env.DB._db.prepare("INSERT INTO sites (id, uid, url, title, created_at, updated_at, public_id) VALUES (?, ?, ?, 't', 1, 1, ?)").run(ROW, UID, `https://bookshelf.asayake.org/alice/${A1}/`, A1);
+        return s;
+    }
+    const moderate = (s, action) => post(s.env, `/admin/articles/${ROW}/${action}`, {}, KEY2);
+    const hiddenOf = (s) => s.env.DB._db.prepare('SELECT hidden FROM sites WHERE id = ?').get(ROW).hidden;
+
+    for (const split of [true, false]) {
+        const tag = split ? '切り替え ON' : '切り替え OFF';
+        it(`${tag}: 隠すと配信が 404 (index.html を先に消し、pushed/ へ控える)・戻すと 200`, async () => {
+            const s = await withRow({ split });
+            const dels = []; const del = s.R2.delete.bind(s.R2); s.R2.delete = async (k) => { dels.push(k); return del(k); };
+            expect((await serve(s, A1)).status).toBe(200);
+            expect((await moderate(s, 'hide')).status).toBe(200);
+            expect(hiddenOf(s)).toBe(1);
+            expect((await serve(s, A1)).status).toBe(404);
+            expect(has(s, B + `${A1}/og.png`)).toBe(false);
+            expect(dels.filter(k => k.startsWith(B))).toEqual([B + `${A1}/index.html`, B + `${A1}/og.png`]);
+            expect(has(s, P + `${A1}/index.html`)).toBe(true);
+            expect((await moderate(s, 'restore')).status).toBe(200);
+            const r = await serve(s, A1);
+            expect(r.status).toBe(200);
+            expect(await r.text()).toContain(`${A1} v0`);
+        });
+
+        it(`${tag}: 非表示の間に push しても sites/ に出ない (戻すと新しい版が出る)`, async () => {
+            const s = await withRow({ split });
+            await moderate(s, 'hide');
+            s.R2.putLog = [];
+            const res = await publish(s.env, { files: artFiles(A1, 'v2'), deleteMissing: false });
+            expect(s.R2.putLog).not.toContain(`${A1}/index.html`);   // sites/ へ一度も書かない (読み直しで消すのでなく、初めから写さない)
+            expect(res.status).toBe(200);
+            expect(has(s, B + `${A1}/index.html`)).toBe(false);
+            expect(has(s, B + `${A1}/og.png`)).toBe(false);
+            expect((await serve(s, A1)).status).toBe(404);
+            await moderate(s, 'restore');
+            expect(await (await serve(s, A1)).text()).toContain(`${A1} v2`);
+        });
+    }
+
+    it('切り替え OFF: 前から sites/ に残る非表示の記事は、push し直すと sites/ から消え pushed/ へ置かれる', async () => {
+        const s = await withRow({ split: false });
+        s.env.DB._db.prepare('UPDATE sites SET hidden = 1, status = ? WHERE id = ?').run('hidden', ROW);   // 直す前に隠された記事 (配信が残っている)
+        expect((await serve(s, A1)).status).toBe(200);
+        await publish(s.env, { files: artFiles(A1, 'v3') });
+        expect((await serve(s, A1)).status).toBe(404);
+        expect(has(s, P + `${A1}/index.html`)).toBe(true);
+    });
+
+    it('切り替え ON: 非表示の間に本人が公開しても sites/ に出ない', async () => {
+        const s = await withRow({ split: true });
+        await moderate(s, 'hide');
+        await post(s.env, '/publish/visibility', { ids: [A1], publish: false });
+        const r = await (await post(s.env, '/publish/visibility', { ids: [A1], publish: true })).json();
+        expect(r.results[0].publicId).toBe(A1);
+        expect(has(s, B + `${A1}/index.html`)).toBe(false);
+        expect((await serve(s, A1)).status).toBe(404);
+    });
+
+    it('戻す時、本人が非公開にしていた記事は写し直さない', async () => {
+        const s = await withRow({ split: true });
+        await moderate(s, 'hide');
+        await post(s.env, '/publish/visibility', { ids: [A1], publish: false });
+        await moderate(s, 'restore');
+        expect(hiddenOf(s)).toBe(0);
+        expect((await serve(s, A1)).status).toBe(404);
+    });
+
+    it('管理者でない人は隠せない (403・配信も変わらない)', async () => {
+        const s = await withRow({ split: false });
+        const res = await post(s.env, `/admin/articles/${ROW}/hide`, {}, KEY);
+        expect(res.status).toBe(403);
+        expect((await serve(s, A1)).status).toBe(200);
+    });
+});

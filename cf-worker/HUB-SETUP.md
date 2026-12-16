@@ -412,6 +412,14 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 - **乱用対策**: IP ごとのレート制限 (`WRITE_LIMITER`・保存はしない)・本文 1KB まで・1 日の新しい指紋は 500 まで。
 - **初回の反映**: マイグレーション `migrations/0004_client_errors.sql` を流してから hub を deploy する。戻し方は hub の rollback と `DROP TABLE client_errors` (追加型なので他の表には触れない)。
 
+### G-6b. push の受け口と記事の公開の状態 (イシュー#958・切り替え PUSH_SPLIT)
+
+- **仕組み**: 切り替えが on の人の `POST /publish` は、記事のファイル (`<publicId>/index.html`・`og.png`) を `pushed/<siteId>/` に置き、公開中の記事だけを `sites/<siteId>/` へ写す (index.html を最後)。公開の状態は D1 の `article_pub` (published / private / pending)、自動公開の設定は `publish_settings`。行が無い記事は公開中とみなす (今の記事のデータは動かさない)。「公開中」の条件は [article-pub.js](article-pub.js) の1か所。
+- **切り替え**: `PUSH_SPLIT` (`[vars]`・`all` で全員) と `PUSH_SPLIT_UIDS` (**secret**・カンマ区切りの uid。uid は公開リポジトリに書けないため secret に置く。値はここに書かない)。どちらも空なら全員が今の道。入れる・外すは `wrangler secret put PUSH_SPLIT_UIDS -c wrangler.hub.toml` / `wrangler secret delete …` (②の承認の後に手で。secret の書き込みも新しい版を作る)。
+- **運営の非表示** (通報の審査の hide / restore): 切り替えの on/off に依らず、隠すと `sites/` から index.html → 他の順に消し (pushed/ に無ければ先に写す)、戻すと公開の状態が published の時だけ pushed/ から写し直す。off の道の `POST /publish` も、非表示の記事のファイルは `sites/` でなく `pushed/` に置く。
+- **初回の反映**: マイグレーション `migrations/0008_article_pub.sql` を流してから hub と bookshelf-cdn を deploy する (表が無いと `/community/sites`・`/top` の一覧が落ちる)。
+- **戻し方**: 切り替えを外す (`PUSH_SPLIT_UIDS` を消す・`PUSH_SPLIT` を空に) → それで足りなければ hub・cdn の rollback。表は追加型なので、Worker を戻した後に `DROP TABLE article_pub; DROP TABLE publish_settings;` で消せる (他の表には触れない)。切り替えの裏で pushed/ にだけ在る記事 (非公開・公開待ち) は、Worker を戻すと配信されないまま残る。
+
 ### G-7. 本番の常時テスト (イシュー#584・ADR-153)
 
 - **何を確かめるか**: テスト専用アカウント `kurokotest` で次の 2 つを流す。
