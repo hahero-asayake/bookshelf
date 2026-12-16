@@ -33,6 +33,10 @@
 //                    し、Class A 書込暴走による課金事故を防ぐ (ADR-033)。未設定なら制限なし (本番では必須)。
 //   OPERATOR_AFFILIATE_TAG (任意) ハブ公開ページの Amazon アフィタグ (Free / 解決不能時)。/go が解決して使う。
 //                    空なら Free 公開は無印リンク (誤ったタグへの送客を防ぐ)。タグ正本はここで一元管理 (ADR-034追補)。
+//   PUSH_SPLIT       (任意・var) 'all' で全員に push の受け口と公開の新しい道を通す (イシュー#958・article-pub.js の isPushSplit)。
+//                    空 (既定) は今の動き。
+//   PUSH_SPLIT_UIDS  (任意・secret) カンマ区切りの uid。在る人だけ新しい道を通す (試しに一部の人だけ ON にする用)。
+//                    uid は公開リポジトリに書けないため secret に置く (toml に書かない)。
 //   --- 課金 (Stripe, ADR-035。未設定なら課金系は 503 を返し無効化) ---
 //   STRIPE_SECRET_KEY      (secret) Stripe シークレットキー (sk_…)。Checkout / Portal セッション作成に使う。
 //   STRIPE_WEBHOOK_SECRET  (secret) Webhook 署名シークレット (whsec_…)。/billing/webhook の署名検証。
@@ -62,6 +66,7 @@ import { isArticlePage, articleWithPart } from './author-part.js';
 import { handleClientError, pruneClientErrors } from './client-errors.js';
 import { suspendedResponse } from './suspended-page.js';
 import { queryActiveSitesPage, clampLimit, decodeSitesCursor, encodeSitesCursor } from './community-sites-query.js';
+import { liveArticleCond, readArticleState, isPublishedState } from './article-pub.js';
 import { jstDay } from './view-count.js';
 
 const DEFAULT_QUOTA = 100 * 1024 * 1024;  // Free プラン = 100MB (収益化設計 ADR-033)
@@ -1644,9 +1649,9 @@ async function handleCommunitySitesList(request, env, url) {
     if (sort === 'stars') {
         const base = tag
             ? `SELECT s.id, s.uid, s.url, s.title, s.description, s.cover_url, s.tags, s.created_at, s.updated_at, s.published_at, s.modified_at
-               FROM sites s JOIN site_tags st ON st.site_id = s.id WHERE s.status='active' AND s.hidden=0 AND st.tag = ?1`
+               FROM sites s JOIN site_tags st ON st.site_id = s.id WHERE ${liveArticleCond('s')} AND st.tag = ?1`
             : `SELECT id, uid, url, title, description, cover_url, tags, created_at, updated_at, published_at, modified_at
-               FROM sites WHERE status='active' AND hidden=0`;
+               FROM sites WHERE ${liveArticleCond('sites')}`;
         const rs = tag ? await env.DB.prepare(base).bind(tag).all() : await env.DB.prepare(base).all();
         const all = rs.results || [];
         await annotateSites(env, all, viewer);
@@ -1766,6 +1771,8 @@ async function resolveArticleTarget(env, rawUrl) {
     let name = m[1];
     if (rec && rec.movedTo) { name = rec.movedTo; rec = await env.KV.get(`uname:${name}`, 'json'); }
     if (!rec || rec.tombstone || rec.movedTo || !rec.uid || !rec.siteId) return null;
+    // 非公開・公開待ちの記事は対象にしない (イシュー#958)。状態は article_pub にだけ在る (unlisted の人は sites に行が無い)
+    if (!isPublishedState(await readArticleState(env, rec.uid, m[2]))) return null;
     return { ownerUid: rec.uid, siteId: rec.siteId, publicId: m[2], url: `https://bookshelf.asayake.org/${name}/${m[2]}/` };
 }
 
@@ -1843,14 +1850,14 @@ async function handleArticleStarGet(request, env, url) {
     return json({ count, on });
 }
 
-// GET /community/me/bookmarks → 自分の一覧 (新しい順・200件まで)。隠された記事 (sites.status != 'active') は出さない。
+// GET /community/me/bookmarks → 自分の一覧 (新しい順・200件まで)。公開中 (liveArticleCond) でない記事 (隠された・非公開・公開待ち) は出さない。
 // sites に行が無い記事 (取り消し中) も出さない。uid・owner_uid・site_id は返さない。
 async function handleMyBookmarks(request, env) {
     const sess = await requireAuth(request, env);
     requireD1(env);
     const rs = await env.DB.prepare(`SELECT s.url, s.title, s.cover_url, p.display_name, b.created_at
         FROM bookmarks b
-        JOIN sites s ON s.uid = b.owner_uid AND s.public_id = b.public_id AND s.status = 'active'
+        JOIN sites s ON s.uid = b.owner_uid AND s.public_id = b.public_id AND ${liveArticleCond('s')}
         LEFT JOIN profiles p ON p.uid = b.owner_uid AND p.status = 'active'
         WHERE b.uid = ?1 ORDER BY b.created_at DESC LIMIT ${BOOKMARK_LIST_MAX}`).bind(sess.uid).all();
     const bookmarks = (rs.results || []).map(r => ({
@@ -1952,8 +1959,8 @@ async function handleCommunityReport(request, env, ctx) {
     let site = null;   // 通報対象の索引行 (記事の通報のとき)
     let owner = null;  // 通報対象の利用者 (利用者の頁の通報のとき・イシュー#808)
     if (articleUrl) {
-        // 索引に載っている記事だけが対象 (自前公開・非公開・退会済みの URL は 404)
-        site = await env.DB.prepare(`SELECT id, uid, title, url, report_count FROM sites WHERE url = ?1 AND status = 'active'`).bind(articleUrl).first();
+        // 索引に載っている公開中の記事だけが対象 (自前公開・非公開・公開待ち・退会済みの URL は 404)
+        site = await env.DB.prepare(`SELECT s.id, s.uid, s.title, s.url, s.report_count FROM sites s WHERE s.url = ?1 AND ${liveArticleCond('s')}`).bind(articleUrl).first();
         if (site) { type = 'site'; id = site.id; }
         else {
             // 記事でなければ利用者の頁 (本棚トップ) として解く (イシュー#808・今までは 404 で通らなかった)
@@ -1964,7 +1971,7 @@ async function handleCommunityReport(request, env, ctx) {
     } else if (!ttOk(type) || !id) {
         throw httpError(400, 'bad target');
     } else if (type === 'site' && !commentId) {
-        site = await env.DB.prepare(`SELECT id, uid, title, url, report_count FROM sites WHERE id = ?1 AND status = 'active'`).bind(id).first();
+        site = await env.DB.prepare(`SELECT s.id, s.uid, s.title, s.url, s.report_count FROM sites s WHERE s.id = ?1 AND ${liveArticleCond('s')}`).bind(id).first();
         if (!site) throw httpError(404, 'article not found in index');
     }
     if (site && site.uid === sess.uid) throw httpError(400, 'cannot report your own article');

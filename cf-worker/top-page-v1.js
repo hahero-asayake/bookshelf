@@ -4,7 +4,7 @@
 // /top (全ユーザー横断の公開記事一覧) の SSR HTML。bookshelf-cdn.js から呼ばれる (S7・イシュー#269)。
 // community-sites-query.js の cursor ページング・タグ横断検索をそのまま使う (hub の GET /community/sites
 // と同じクエリロジック)。D1 は bookshelf-cdn.js 側にも read-only で bind する (wrangler.bookshelf.toml)。
-// status='active' AND hidden=0 のみを対象にするため、通報で隠した記事 (hidden/quarantined) は出ない。
+// 公開中 (article-pub.js の liveArticleCond・#958) のみを対象にするため、通報で隠した記事 (hidden/quarantined)・非公開・公開待ちは出ない。
 
 import { queryActiveSitesPage, encodeSitesCursor, queryPopularTags, normalizeSearchQuery } from './community-sites-query.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
