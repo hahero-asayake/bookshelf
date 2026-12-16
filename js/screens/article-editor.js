@@ -5650,7 +5650,8 @@ class _ArticleEditorMethods {
         const rows = [
             { key: 'title', label: 'タイトル', required: true, ok: !!String(d.title || '').trim(), ng: 'タイトルを入れてください' },
             // 公開名義が空なら公開できない (イシュー#904・判定は PublicProfile.publishName の1か所)
-            { key: 'name', label: '公開名義', required: true, ok: !!PublicProfile.publishName((this.userData && this.userData.settings) || {}), ng: '公開の設定で入れてください' },
+            // push の道 (イシュー#966) では名前はハブの管理画面が正本 (D1)＝アプリでは問わない (ハブの門が見る)
+            ...(this._artPushOn() ? [] : [{ key: 'name', label: '公開名義', required: true, ok: !!PublicProfile.publishName((this.userData && this.userData.settings) || {}), ng: '公開の設定で入れてください' }]),
             { key: 'books', label: '本', required: true, ok: pubAsins.length > 0, ng: `本を1冊以上置いてください${exNote}`, okText: `${pubAsins.length}冊${exNote}` },
             { key: 'cover', label: '書影', required: false, ok: noCover === 0, ng: `書影の無い本が${noCover}冊あります` },
             { key: 'tags', label: 'タグ', required: false, ok: (d.tags || []).length > 0, ng: 'タグを付けると見つけてもらいやすくなります' },

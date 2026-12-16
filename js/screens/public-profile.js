@@ -885,6 +885,32 @@ class _PublicProfileMethods {
     }
 }
 
+// イシュー#966: push の道では、名前・自己紹介・アイコンはハブの管理画面 (/me?tab=settings・#962) が正本。
+// 印 html[data-art-push] は記事一覧と同じ1か所 (_artApplyPushMode) で付け、隠すのは css の1か所。
+// 管理画面への1行は送り先がハブの時だけ出す (自前 GitHub には管理画面が無い)。
+_PublicProfileMethods.prototype._pubPushApply = function () {
+    const on = typeof this._artApplyPushMode === 'function' ? this._artApplyPushMode() : false;
+    const row = document.getElementById('pub-push-admin');
+    const link = document.getElementById('pub-push-admin-link');
+    const hub = typeof this._artPushTarget === 'function' && this._artPushTarget() === 'hub';
+    let href = '';
+    if (on && hub) {
+        try { const b = (SyncConfigManager.load().hub || {}).apiBase; href = b ? `${new URL(b).origin}/me?tab=settings` : ''; } catch (_) { href = ''; }
+    }
+    if (link) { if (href) link.href = href; else link.removeAttribute('href'); link.hidden = !href; }
+    if (row) row.hidden = !(on && hub);
+    // ハブの公開の状態を読み直す (一覧を開かずに来た時)。変わったら隠す物を合わせ直す
+    if (typeof this._artRefreshPushMode === 'function' && !this._pubPushRefreshing) {
+        this._pubPushRefreshing = true;
+        const adapter = this.storage && this.storage.adapter;
+        if (window.PublishMode && hub && typeof HubStorageAdapter !== 'undefined' && adapter instanceof HubStorageAdapter) {
+            window.PublishMode.refreshHub(adapter).then((now) => { if (now !== on) this._pubPushApply(); })
+                .catch(() => {}).finally(() => { this._pubPushRefreshing = false; });
+        } else this._pubPushRefreshing = false;
+    }
+    return on;
+};
+
 const _pubProfileDescriptors = Object.getOwnPropertyDescriptors(_PublicProfileMethods.prototype);
 delete _pubProfileDescriptors.constructor;
 Object.defineProperties(VirtualBookshelf.prototype, _pubProfileDescriptors);
@@ -896,6 +922,8 @@ Object.defineProperties(VirtualBookshelf.prototype, _pubProfileDescriptors);
     VirtualBookshelf.prototype.openPublishSettingsModal = function (...args) {
         const r = orig.apply(this, args);
         try {
+            // イシュー#966: push の道 (PublishMode) なら名前・プロフィール・配色・反映を隠し、管理画面への1行を出す
+            if (typeof this._pubPushApply === 'function') this._pubPushApply();
             this._pubProfileSetup();
             this._pubLookApply();
             this._pubReflectBarSetup();

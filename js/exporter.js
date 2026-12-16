@@ -100,7 +100,10 @@ class BookshelfExporter {
         const ogCache = (typeof PublishOgpCache !== 'undefined') ? PublishOgpCache.shared() : undefined;
         // 公開プロフィール (イシュー#808): 切り替え bookshelf.flag.pubProfile が入っている時だけ帯を作り、ハブへ名義を送る。
         // 切ってあれば null＝今と同じ出力 (js/screens/public-profile.js _pubProfileForPublish)。
-        const pubProfile = (typeof this.app._pubProfileForPublish === 'function') ? this.app._pubProfileForPublish() : null;
+        // push の道 (イシュー#966・送り先がハブで PublishMode が push): 記事の頁は v2 の印の形 (名前を焼かない)。
+        // 名前・自己紹介・アイコンはハブの管理画面が正本 (D1・#959)＝帯もアイコンも profile も作らず送らない。
+        const pushV2 = pub.target === 'hub' && typeof PublishMode !== 'undefined' && PublishMode.isPush('hub');
+        const pubProfile = (!pushV2 && typeof this.app._pubProfileForPublish === 'function') ? this.app._pubProfileForPublish() : null;
         // アイコン (イシュー#814): 切り替え bookshelf.flag.pubAvatar (既定は入・pubProfile が切なら出さない) の時だけ avatar.json を読む。
         // 切の時は記事の頁の書き手の行も出さない (publicByline:false)＝#808 の時と同じ出力。
         // 記事の頁の末尾の「この記事を書いた人」の箱 (イシュー#862) は切り替え bookshelf.flag.pubAuthorBox が切の時 publicAuthorBox:false (箱なし＝前と同じ HTML)。
@@ -112,7 +115,7 @@ class BookshelfExporter {
             try { const a = await store.loadAvatar(); publicAvatar = a ? PublicProfile.normalizeAvatar(a) : null; }
             catch (e) { console.warn('アイコンを読めない (アイコンなしで公開を続ける):', e); avatarLoadFailed = true; publicAvatar = null; }
         }
-        const buildOpts = { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, allowAdTagNone, siteThemeColor, ogCache, ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}), ...(publicAvatar ? { publicAvatar } : {}), ...(pubProfile && !avatarOn ? { publicByline: false } : {}), ...(pubProfile && avatarOn && typeof PublicProfile.authorBoxFlagOn === 'function' && !PublicProfile.authorBoxFlagOn() ? { publicAuthorBox: false } : {}) };
+        const buildOpts = { siteBaseUrl, target: pub.target, siteId, publishData, haltOnReadFailure: true, allowAdTagNone, siteThemeColor, ogCache, ...(pushV2 ? { v2: true } : {}), ...(pubProfile ? { publicProfile: pubProfile.publicProfile } : {}), ...(publicAvatar ? { publicAvatar } : {}), ...(pubProfile && !avatarOn ? { publicByline: false } : {}), ...(pubProfile && avatarOn && typeof PublicProfile.authorBoxFlagOn === 'function' && !PublicProfile.authorBoxFlagOn() ? { publicAuthorBox: false } : {}) };
         // 自己紹介・リンク (イシュー#959): ハブへも送り D1 profiles に持たせる (正本を D1 へ移す口・見た目と道は変えない)。
         // 送るのは帯に出すのと同じ PublicProfile.normalize の後の値。GitHub の送り口は profile を読まない (ハブだけに届く)。
         const hubTexts = (pubProfile && typeof PublicProfile !== 'undefined' && typeof PublicProfile.normalize === 'function')

@@ -708,6 +708,9 @@ ${placement.show.shortMemo ? h.shortMemo(bookData) : ''}
         const ogType = opts.ogType || 'article';   // 記事=article(既定)。一覧ページ(_indexHtml)はwebsiteを渡す(T11・イシュー#335)
         const jsonLd = opts.jsonLd || null;   // 構造化データ(T11)。呼び出し側が型(Article/CollectionPage等)ごとに組み立てたオブジェクトをそのまま埋め込む
         const canonical = opts.canonical || '';
+        // v2 の印の形 (イシュー#966・#959 の契約＝cf-worker/author-part.js): push の道の記事だけ。名前を焼かない＝
+        // 頭に印・<title> は題だけ・og:site_name は印 pp:head・©の名前は印 pp:name・書き手の行と箱は空の印 (CSS は置く)。
+        const v2 = !!opts.v2;
         const updated = PublishArticleGenerator._fmtDate(opts.updatedAt);
         const year = PublishArticleGenerator._year(opts.updatedAt);
         const reportSubject = encodeURIComponent(`[通報] AsayakeBookshelf 公開記事 ${opts.reportRef || ''}`.trim());
@@ -751,14 +754,14 @@ ${placement.show.shortMemo ? h.shortMemo(bookData) : ''}
             // 公開ページは「JS が動かない」前提で安全性が成立する (ADR-032・09 §10.7)。GitHub Pages はヘッダを
             // 付けられないため、出力自体に CSP meta を埋めてどの公開先でも script を無効化する。
             `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src https: data:; base-uri 'none'; form-action 'none'">`,
-            `<title>${esc(article.title)} — ${esc(publisher)}</title>`,
+            v2 ? `<title>${esc(article.title)}</title>` : `<title>${esc(article.title)} — ${esc(publisher)}</title>`,
             `<meta name="robots" content="${opts.noindex ? 'noindex,nofollow' : 'index,follow'}">`,
             `<link rel="icon" href="${PublishArticleGenerator.FAVICON}">`,
             canonical ? `<link rel="canonical" href="${esc(canonical)}">` : '',
             ogDescription ? `<meta name="description" content="${esc(ogDescription)}">` : '',
             `<meta property="og:title" content="${esc(article.title)}">`,
             `<meta property="og:type" content="${esc(ogType)}">`,
-            `<meta property="og:site_name" content="${esc(publisher)} の本棚">`,
+            v2 ? '<!--pp:head--><!--/pp:head-->' : `<meta property="og:site_name" content="${esc(publisher)} の本棚">`,
             canonical ? `<meta property="og:url" content="${esc(canonical)}">` : '',
             ogDescription ? `<meta property="og:description" content="${esc(ogDescription)}">` : '',
             ogImage ? `<meta property="og:image" content="${esc(ogImage)}">` : '',
@@ -774,25 +777,30 @@ ${placement.show.shortMemo ? h.shortMemo(bookData) : ''}
             jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>` : ''
         ].filter(Boolean).join('\n');
 
-        return `<!doctype html>
+        const ppCss = typeof PublicProfile !== 'undefined'
+            ? `${(v2 || opts.bylineHtml) ? `\n${PublicProfile.BYLINE_CSS}` : ''}${(v2 || opts.authorBoxHtml) ? `\n${PublicProfile.AUTHOR_BOX_CSS}` : ''}` : '';
+        const bylineMark = v2 ? '<!--pp:byline--><!--/pp:byline-->\n' : (opts.bylineHtml ? `<!--pp:byline-->${opts.bylineHtml}<!--/pp:byline-->\n` : '');
+        const authorBoxMark = v2 ? '<!--pp:authorBox--><!--/pp:authorBox-->\n' : (opts.authorBoxHtml ? `<!--pp:authorBox-->${opts.authorBoxHtml}<!--/pp:authorBox-->\n` : '');
+        const rightsName = v2 ? '<!--pp:name--><!--/pp:name-->' : esc(publisher);
+        return `<!doctype html>${v2 ? '\n<!--pp:v2-->' : ''}
 <html lang="ja" data-layout="${esc(theme.layout)}" data-color="${esc(theme.color)}">
 <head>
 ${head}
 <style>${PublishArticleGenerator.colorTokensCss(theme.color)}
 ${ARTICLE_BASE_CSS}
-${PublishArticleGenerator.layoutCss(theme.layout)}${opts.bylineHtml && typeof PublicProfile !== 'undefined' ? `\n${PublicProfile.BYLINE_CSS}` : ''}${opts.authorBoxHtml && typeof PublicProfile !== 'undefined' ? `\n${PublicProfile.AUTHOR_BOX_CSS}` : ''}</style>
+${PublishArticleGenerator.layoutCss(theme.layout)}${ppCss}</style>
 </head>
 <body>
 <article class="article">
 <h1>${esc(article.title)}</h1>
-${opts.bylineHtml ? `<!--pp:byline-->${opts.bylineHtml}<!--/pp:byline-->\n` : ''}${tagsHtml}
+${bylineMark}${tagsHtml}
 ${adNoticeTop}
 ${body}
-${opts.authorBoxHtml ? `<!--pp:authorBox-->${opts.authorBoxHtml}<!--/pp:authorBox-->\n` : ''}</article>
+${authorBoxMark}</article>
 <footer class="pub-footer">
 ${affiliateStanding}
 ${pluginFooter}
-<p class="pub-rights">© ${year} ${esc(publisher)}　｜　書影・書誌情報は Amazon / Google 提供。掲載の感想・評価は発行者個人のものです。</p>
+<p class="pub-rights">© ${year} ${rightsName}　｜　書影・書誌情報は Amazon / Google 提供。掲載の感想・評価は発行者個人のものです。</p>
 ${updated ? `<p class="pub-updated">最終更新 ${esc(updated)}</p>` : ''}
 ${ctaHtml}
 <p class="pub-powered">Powered by <a href="${PublishArticleGenerator.APP_URL}" target="_blank" rel="noopener">AsayakeBookshelf</a></p>
@@ -961,7 +969,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
     static get PROVISIONAL_DESCRIPTION() { return 'Kindle の蔵書を本棚ごとに整理し、メモや評価を付けて、読書記録を公開できるアプリ。'; }
 
     // og:description: 本文先頭のテキストブロックから約120字 (Markdown 記号は除く)。無ければタグ列、それも無ければ発行者名。
-    _ogDescription(article, resolvedBlocks, publisher) {
+    _ogDescription(article, resolvedBlocks, publisher, { noNameFallback = false } = {}) {
         for (const r of resolvedBlocks || []) {
             if (r.type !== 'text') continue;
             const t = PublishArticleGenerator._plainText(r.block && r.block.markdown);
@@ -969,7 +977,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
         }
         const tags = (article.tags || []).map(t => String(t).trim()).filter(Boolean);
         if (tags.length) return PublishArticleGenerator._clip(tags.map(t => `#${t}`).join(' '), 120);
-        return `${publisher} の本棚`;
+        return noNameFallback ? '' : `${publisher} の本棚`;
     }
 
     static _plainText(md) {
@@ -1039,6 +1047,8 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
         const PPa = (typeof PublicProfile !== 'undefined') ? PublicProfile : null;
         const avatar = (PPa && opts.publicAvatar) ? PPa.normalizeAvatar(opts.publicAvatar) : null;
         const avatarV = avatar ? avatar.v : '';
+        // push の道 (イシュー#966): 記事の頁を v2 の印の形で作る (名前を焼かない)。一覧・アイコン・profile.json は出さない。
+        const v2 = !!opts.v2;
         // 初めて公開した時刻の控え (イシュー#909): { <記事id>: publishedAt }。全記事の出し直しの道で、一覧を
         // 記事ごとの公開と同じ時刻で並べるために渡される。無い記事は lastBuiltAt (今までと同じ)。
         const pubAtById = (opts.publishedAtById && typeof opts.publishedAtById === 'object') ? opts.publishedAtById : null;
@@ -1169,10 +1179,10 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
                 } catch (e) { ogSkipped.push({ title: article.title, reason: 'error' }); }
             }
 
-            const ogDescription = this._ogDescription(article, resolvedBlocks, publisher);
+            const ogDescription = this._ogDescription(article, resolvedBlocks, publisher, { noNameFallback: v2 });
             // 書き手の行 (イシュー#814): 公開が opts.publicProfile を渡した時だけ、題の下に名前 (と画像) → 利用者の頁 (../)。
             // opts.publicByline === false (切り替え bookshelf.flag.pubAvatar が切) なら出さない＝#808 の時と同じ出力。
-            const bylineHtml = (PPa && opts.publicProfile && opts.publicByline !== false) ? PPa.bylineHtml(publisher, avatarV, PublishArticleGenerator.esc) : '';
+            const bylineHtml = (!v2 && PPa && opts.publicProfile && opts.publicByline !== false) ? PPa.bylineHtml(publisher, avatarV, PublishArticleGenerator.esc) : '';
             // 末尾の「この記事を書いた人」の箱 (イシュー#862): 書き手の行と同じ条件＋ opts.publicAuthorBox !== false (切り替え bookshelf.flag.pubAuthorBox)。
             // 記事の数はまだ決まらない＝印を置き、記事を組み終えてから built.length に置き換える。
             const authorBoxHtml = (bylineHtml && opts.publicAuthorBox !== false && typeof PPa.authorBoxHtml === 'function')
@@ -1181,7 +1191,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
             const articleCanonical = siteBaseUrl ? `${siteBaseUrl}/${article.publicId}/` : '';
             const articleUpdatedAt = article.updatedAt || article.lastBuiltAt || 0;
             const html = this._wrapDoc(article, publisher, body, {
-                pageHasAds, siteHasAffiliate, ogImage, bylineHtml, authorBoxHtml,
+                pageHasAds, siteHasAffiliate, ogImage, bylineHtml, authorBoxHtml, v2,
                 ogDescription,
                 canonical: articleCanonical,
                 noindex: !article.published,
@@ -1200,7 +1210,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
                     url: articleCanonical || undefined,
                     datePublished: articleUpdatedAt ? new Date(articleUpdatedAt).toISOString() : undefined,
                     dateModified: articleUpdatedAt ? new Date(articleUpdatedAt).toISOString() : undefined,
-                    author: { '@type': 'Person', name: publisher }
+                    ...(v2 ? {} : { author: { '@type': 'Person', name: publisher } })
                 }
             });
             files.push({ path: `${article.publicId}/index.html`, content: html });
@@ -1230,6 +1240,12 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
         }
         // 本棚トップ自身の通報 (イシュー#408): 対象URLは siteBaseUrl 自身(末尾スラッシュ付き)。
         const indexReportHubUrl = reportHubUrlFor(siteBaseUrl ? `${siteBaseUrl}/` : '');
+        // push の道 (opts.v2・イシュー#966): 送るのは記事の頁と og.png だけ。一覧 index.html・アイコン・profile.json は
+        // ハブが組む (#963・名前は D1＝#959) ので出さない。
+        if (v2) {
+            const leak2 = this._detectLeak(files, state);
+            return { files, articles: built, leak: leak2, errors, ownTag, ogSkipped };
+        }
         files.push({ path: 'index.html', content: this._indexHtml(publisher, indexLinks, { siteHasAffiliate, siteBaseUrl, reportRef, pluginFooter, ctaHubTopUrl, reportHubUrl: indexReportHubUrl, siteThemeColor: opts.siteThemeColor || '', publicProfile: opts.publicProfile || null, publicAvatarV: avatarV }) });
         // アイコンの実体 (イシュー#814): 渡された時だけサイト直下に1件 (base64・_detectLeak は encoding 付きを見ない)
         if (avatar) files.push({ path: PPa.avatarFile(avatar.v), content: avatar.png, encoding: 'base64' });

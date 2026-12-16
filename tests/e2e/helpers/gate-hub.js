@@ -474,7 +474,7 @@ function runPublish(state, body) {
     // 記事ごとの取り消し (イシュー#896・cf-worker/asayake-hub.js handlePublish の deletes と同じ約束): <publicId>/ の下を消す
     const deletes = Array.isArray(body.deletes) ? body.deletes.map(String).filter((d) => /^[A-Za-z0-9_-]+$/.test(d)) : [];
     for (const pid of deletes) for (const path of [...state.site.keys()]) if (path.startsWith(`${pid}/`)) state.site.delete(path);
-    state.publishes = (state.publishes || []).concat([{ files: files.map((f) => String(f.path || '')), deletes, deleteMissing: !!body.deleteMissing }]);
+    state.publishes = (state.publishes || []).concat([{ files: files.map((f) => String(f.path || '')), deletes, deleteMissing: !!body.deleteMissing, hasProfile: !!body.profile }]);
     // 本人のタグは uid のレコードに残す (cf-worker/asayake-hub.js:821-824 と同じ: 前後の空白を落とし32字まで・英数字と _ - だけ)
     if (typeof body.affiliateTag === 'string') {
         const t = body.affiliateTag.trim().slice(0, 32);

@@ -9351,3 +9351,15 @@ html[data-art-push] #art-row-menu [data-row-act="unpublish"],
 html[data-art-push] #art-bulk-unpublish { display: none !important; }
 /* 一覧の行の ⋯ は push・削除・管理画面で開く (モック app-push.html)。複製は記事を開いた時の ⋯ に残る */
 html[data-art-push] #art-row-menu [data-row-act="dup"] { display: none !important; }
+/* 公開の設定: push の道では名前・自己紹介・リンク・アイコン・本棚トップの配色・反映と未反映の印を出さない
+   (正本はハブの管理画面・#959/#962)。アソシエイトのタグ (#publish-affiliate) は残す。代わりに #pub-push-admin の1行 */
+html[data-art-push] #publish-settings-modal label[for="setting-public-name"],
+html[data-art-push] #publish-settings-modal #setting-public-name,
+html[data-art-push] #publish-settings-modal #setting-public-name + .publish-config-hint,
+html[data-art-push] #publish-settings-modal #pub-profile,
+html[data-art-push] #publish-settings-modal #pub-reflect-bar,
+html[data-art-push] #publish-settings-modal #pub-look-hd-r,
+html[data-art-push] #publish-settings-modal #pub-reflect-state,
+html[data-art-push] #publish-settings-modal #pub-profile-pending,
+html[data-art-push] #publish-settings-modal #pub-profile-open,
+html[data-art-push] #publish-settings-modal #art-site-theme { display: none !important; }

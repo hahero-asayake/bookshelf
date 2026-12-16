@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026121765">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026121766">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1137,6 +1137,8 @@
                 <h2><span class="h-icon" data-icon="settings" data-icon-size="20"></span>公開の設定</h2>
             </div>
             <div class="publish-config">
+                <!-- イシュー#966: push の道では名前・自己紹介・アイコン・配色・反映を出さず、管理画面へのこの1行だけ (字は step6 で確定)。動きは js/screens/public-profile.js _pubPushApply -->
+                <p class="publish-config-hint pub-push-admin" id="pub-push-admin" hidden>名前・自己紹介・アイコンは、ハブの管理画面で変えます。<a id="pub-push-admin-link" target="_blank" rel="noopener">管理画面を開く</a></p>
                 <label class="form-label" for="setting-public-name"><span class="h-icon" data-icon="user" data-icon-size="14"></span>公開名義（発行者名）</label>
                 <input id="setting-public-name" type="text" placeholder="例: あなたの名前 / ハンドル" autocomplete="off" maxlength="30">
                 <small class="publish-config-hint">公開ページに「○○ の本棚」「© ○○」として表示されます。公開するには入力が必要です。30字まで。</small>
@@ -1794,8 +1796,8 @@
     <script defer src="js/publish-ogp-image.js?v=2026120696"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
     <script defer src="js/public-profile.js?v=2026120707"></script>
-    <script defer src="js/publish-article-generator.js?v=2026121491"></script>
-    <script defer src="js/exporter.js?v=2026121759"></script>
+    <script defer src="js/publish-article-generator.js?v=2026121766"></script>
+    <script defer src="js/exporter.js?v=2026121766"></script>
     <script defer src="js/highlights-store.js?v=2026121768"></script>
     <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
@@ -1818,7 +1820,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026121765"></script>
+    <script defer src="js/screens/article-editor.js?v=2026121766"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026121772"></script>
@@ -1838,7 +1840,7 @@
          インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/report.js?v=2026121701"></script>
     <!-- イシュー#808: 公開プロフィールの欄 (report.js と同じ Plan A・openPublishSettingsModal を包む) -->
-    <script defer src="js/screens/public-profile.js?v=2026120707"></script>
+    <script defer src="js/screens/public-profile.js?v=2026121766"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->
     <script>
         if ('serviceWorker' in navigator) {
