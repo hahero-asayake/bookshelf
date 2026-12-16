@@ -299,10 +299,11 @@ describe('一覧に出さない印 (uname:<username>.unlisted)', () => {
         'uname:listed-user': { uid: 'u1', siteId: 'site1' },
         'uname:test-account': { uid: 'u9', siteId: 'site9', unlisted: true }
     });
-    // sitemap の記事 URL 列挙 (seo.js の listArticlePublicIds) 用に delimiter 付き list を足した bucket
+    // sitemap の記事 URL 列挙 (seo.js の listPublishedArticleIds・#959 からは delimiter 無しで鍵を拾う) 用に list を足した bucket
     function makeListingBucket() {
         const b = makeBucket(files);
         b.list = async ({ prefix, delimiter }) => {
+            if (!delimiter) return { objects: Object.keys(files).filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false };
             const subs = new Set();
             for (const k of Object.keys(files)) {
                 if (!k.startsWith(prefix)) continue;

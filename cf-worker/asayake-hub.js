@@ -62,7 +62,7 @@
 import { serveHeaders, contentType, noindexHeaders, cachedResponse, PAGE_CACHE_CONTROL } from './serve-headers.js';
 import { isValidUsername, isReservedTopLevel } from './reserved-usernames.js';
 import { scheduledBackup } from './backup.js';
-import { isArticlePage, articleWithPart } from './author-part.js';
+import { isArticlePage, servedArticlePart } from './author-part.js';
 import { parseProfileTexts } from './profile-part.js';
 import { handleClientError, pruneClientErrors } from './client-errors.js';
 import { suspendedResponse } from './suspended-page.js';
@@ -199,7 +199,8 @@ async function serveSite(request, env, pathname, ctx) {
     const obj = await env.BUCKET.get(`sites/${siteId}/${sub}`);
     if (!obj) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
     // 記事のページは書いた人の部品 (profile.json) を差し込んで配る (イシュー#896)。ETag は記事の版.部品の版
-    const part = isArticlePage(sub) ? await articleWithPart(env.BUCKET, siteId, obj) : null;
+    // 旧道は uid を持たない (username の在る人は上で 301 済み)＝servedArticlePart は常に profile.json の道 (イシュー#959 step4)
+    const part = isArticlePage(sub) ? await servedArticlePart(env, siteId, obj) : null;
     const res = new Response(part ? part.body : obj.body, { headers: serveHeaders(contentType(sub), part ? part.etag : obj.httpEtag) });
     // 200 のみキャッシュ (404/451 はしない)。waitUntil でレスポンスを遅らせない
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(cacheKey, res.clone()));
@@ -1448,7 +1449,8 @@ async function syncProfile(env, uid, profile, unlisted, { avatarVersions = new S
             try {
                 const cur = await env.DB.prepare(`SELECT avatar_v FROM profiles WHERE uid = ?1`).bind(uid).first();
                 if (cur && cur.avatar_v && !avatarVersions.has(cur.avatar_v)) {
-                    await env.DB.prepare(`UPDATE profiles SET avatar_v = '' WHERE uid = ?1`).bind(uid).run();
+                    // updated_at も進める (配る時に D1 から組む道の ETag がこの値で替わる・#959 step4)
+                    await env.DB.prepare(`UPDATE profiles SET avatar_v = '', updated_at = ?2 WHERE uid = ?1`).bind(uid, Date.now()).run();
                 }
             } catch (e) {
                 console.warn('[profile] avatar_v を直せない (公開は成功扱い):', e && e.message);

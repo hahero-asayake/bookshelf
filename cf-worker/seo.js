@@ -23,13 +23,26 @@ async function isSitemapEligible(env, rec) {
     return true;
 }
 
-// siteId配下の公開記事(publicId)一覧。sites/<siteId>/直下のサブディレクトリ名を
-// delimiter付きlistで取る(asayake-hub.jsのlistDir()と同じR2の使い方)。本棚トップ用の
-// index.html自体はこの階層に無い(sites/<siteId>/index.htmlとして別に存在)ので混ざらない。
-async function listArticlePublicIds(env, siteId) {
+// siteId配下の「公開中」の記事 (publicId) 一覧 (イシュー#959 step4)。sitemap と、記事のページの箱の「記事 N件」が
+// 同じこの判定を使う＝配信と同じ判定: sites/<siteId>/<publicId>/index.html が在る物だけ。
+// og.png だけ残った記事 (公開の途中・取り消しの途中) は載せない。案A' (#953) では公開していない記事 (pushed/ だけの物) は
+// sites/ に無いので、D1 を読まずに R2 だけで決まる。本棚トップの sites/<siteId>/index.html・profile.json・アイコンは2段でないので混ざらない。
+// delimiter 無しの list で鍵を拾う (1ページ 1000 件・cursor で続きを読む・上限 MAX_LIST_PAGES ページ)。
+const MAX_LIST_PAGES = 10;
+export async function listPublishedArticleIds(bucket, siteId) {
     const prefix = `sites/${siteId}/`;
-    const res = await env.BUCKET.list({ prefix, delimiter: '/' });
-    return (res.delimitedPrefixes || []).map((p) => p.slice(prefix.length).replace(/\/$/, '')).filter(Boolean);
+    const ids = [];
+    let cursor;
+    for (let i = 0; i < MAX_LIST_PAGES; i++) {
+        const res = await bucket.list({ prefix, ...(cursor ? { cursor } : {}) });
+        for (const o of (res && res.objects) || []) {
+            const m = /^([^/]+)\/index\.html$/.exec(String(o.key || '').slice(prefix.length));
+            if (m) ids.push(m[1]);
+        }
+        if (!res || !res.truncated || !res.cursor) break;
+        cursor = res.cursor;
+    }
+    return ids;
 }
 
 export async function buildSitemapXml(env, origin) {
@@ -43,7 +56,7 @@ export async function buildSitemapXml(env, origin) {
         urls.push(`${origin}/${encodedUser}/`);
         // 記事URL (T11・イシュー#335決裁) も載せる。一覧取得に失敗しても本棚トップ分は出す(1記事の読み取り失敗で全体を落とさない)。
         try {
-            const publicIds = await listArticlePublicIds(env, rec.siteId);
+            const publicIds = await listPublishedArticleIds(env.BUCKET, rec.siteId);
             for (const publicId of publicIds) urls.push(`${origin}/${encodedUser}/${encodeURIComponent(publicId)}/`);
         } catch (_) { /* 記事一覧の取得失敗時は本棚トップURLのみ載せる */ }
     }

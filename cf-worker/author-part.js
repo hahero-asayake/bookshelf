@@ -13,6 +13,9 @@
 //  - profile が無い・形が違う時はページをそのまま返す。
 //  - profile.hidden (運営がプロフィールを隠した) の時は、自己紹介とアイコンを出さない。
 
+import { buildProfilePart } from './profile-part.js';
+import { listPublishedArticleIds } from './seo.js';
+
 const PART_NAMES = ['byline', 'authorBox'];
 
 export function escHtml(s) {
@@ -208,4 +211,37 @@ export async function articleWithPart(bucket, siteId, obj) {
     try { profile = JSON.parse(await prof.text()); } catch (e) { return null; }
     const html = await obj.text();
     return { body: applyAuthorPart(html, profile), etag: combinedEtag(obj.httpEtag, prof.httpEtag) };
+}
+
+// 配る時に D1 から部品を組む道 (イシュー#959 step4・ADR-205 の改め)。
+// 切り替え env.PROFILE_FROM_D1 === '1' かつ profiles の行の texts_at > 0 (自己紹介・リンクがハブに届いた人) の時だけ、
+// D1 の行から buildProfilePart で部品を組んで差し込む。件数 (箱の「記事 N件」) は listPublishedArticleIds (sitemap と同じ判定)。
+// それ以外 (切り替えが切・uid が分からない・行が無い・texts_at=0・名前が空・D1/R2 の例外) は今の profile.json の道 (articleWithPart)。
+// ETag = 記事の版 . d<updated_at>-<件数>＝名前・アイコン・自己紹介・運営の非表示 (どれも updated_at を進める)・件数が替われば替わる。
+// 写し (Cache API) は今の max-age=60 のまま＝名前を替えてから 60 秒以内に新しい名前で配られる。
+// opts = { uid, username, origin }。origin は利用者のページ (author.url) とハブの /top の元 (https のみ)。
+export async function servedArticlePart(env, siteId, obj, { uid = '', username = '', origin = '' } = {}) {
+    if (env && env.PROFILE_FROM_D1 === '1' && env.DB && uid && typeof obj.text === 'function') {
+        let built = null;
+        try {
+            const row = await env.DB.prepare(
+                `SELECT display_name, avatar_v, status, bio, texts_at, updated_at FROM profiles WHERE uid = ?1`
+            ).bind(uid).first();
+            if (row && Number(row.texts_at) > 0) {
+                const ids = await listPublishedArticleIds(env.BUCKET, siteId);
+                const part = buildProfilePart(row, { count: ids.length, hubTopUrl: origin });
+                if (part) built = { part, tag: `d${Number(row.updated_at) || 0}-${ids.length}` };
+            }
+        } catch (e) {
+            console.warn('[author-part] D1 から組めない (profile.json の道で配る):', e && e.message);
+            built = null;
+        }
+        if (built) {
+            let userUrl = '';
+            try { userUrl = username && origin ? new URL(`/${encodeURIComponent(username)}/`, origin).href : ''; } catch (_) { userUrl = ''; }
+            const html = await obj.text();
+            return { body: applyAuthorPart(html, built.part, { userUrl }), etag: combinedEtag(obj.httpEtag, built.tag) };
+        }
+    }
+    return articleWithPart(env.BUCKET, siteId, obj);
 }

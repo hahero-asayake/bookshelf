@@ -467,7 +467,9 @@ describe('アイコンの受け口 (POST /publish)', () => {
         expect(prof('ualice')).toEqual(before);
         await call('/publish', 'POST', { files: [top], deleteMissing: true }, 'hk_aaaaaa');
         expect(avatarKeys()).toEqual([]);
-        expect(prof('ualice')).toEqual({ ...before, avatar_v: '' });
+        // updated_at は進む (配る時に D1 から組む道の ETag が替わる・#959 step4)
+        expect(prof('ualice')).toEqual({ ...before, avatar_v: '', updated_at: expect.any(Number) });
+        expect(prof('ualice').updated_at).toBeGreaterThanOrEqual(before.updated_at);
     });
 
     it('検査に落ちた profile の公開 (名前・自己紹介・リンク) でも、削除同期でアイコンが消えたら avatar_v だけ空になる (イシュー#959)', async () => {
@@ -484,7 +486,7 @@ describe('アイコンの受け口 (POST /publish)', () => {
             const j = await (await call('/publish', 'POST', { files: [top], deleteMissing: true, profile }, 'hk_aaaaaa')).json();
             expect(j).toMatchObject({ ok: true, profile: 'skipped', profileSkipped: reason });
             expect(avatarKeys()).toEqual([]);
-            expect(prof('ualice')).toEqual({ ...before, avatar_v: '' });
+            expect(prof('ualice')).toEqual({ ...before, avatar_v: '', updated_at: expect.any(Number) });
         }
     });
 

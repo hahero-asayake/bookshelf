@@ -29,7 +29,7 @@ import { serveHeaders, contentType, noindexHeaders, cachedResponse, PAGE_CACHE_C
 const SEO_CACHE_CONTROL = 'public, max-age=3600';
 import { isReservedTopLevel } from './reserved-usernames.js';
 import { suspendedResponse } from './suspended-page.js';
-import { isArticlePage, articleWithPart } from './author-part.js';
+import { isArticlePage, servedArticlePart } from './author-part.js';
 import { buildRobotsTxt, buildSitemapXml } from './seo.js';
 import { renderTopPage, TOP_SCRIPT } from './top-page.js';
 import { renderAboutPage, renderWritingPage } from './about-page.js';
@@ -228,8 +228,9 @@ export default {
         const obj = await env.BUCKET.get(`sites/${siteId}/${sub}`);
         if (!obj) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
 
-        // 記事のページは書いた人の部品 (profile.json) を差し込んで配る (イシュー#896)。ETag は記事の版.部品の版
-        const part = isArticlePage(sub) ? await articleWithPart(env.BUCKET, siteId, obj) : null;
+        // 記事のページは書いた人の部品を差し込んで配る (イシュー#896)。ETag は記事の版.部品の版
+        // 切り替え PROFILE_FROM_D1 が入で D1 の行が移行済みなら D1 から組む・それ以外は profile.json (イシュー#959 step4)
+        const part = isArticlePage(sub) ? await servedArticlePart(env, siteId, obj, { uid: rec.uid, username, origin: url.origin }) : null;
         let body = part ? part.body : obj.body;
         let etag = part ? part.etag : obj.httpEtag;
         // 記事のページに「ブックマークする」のリンクを足す (イシュー#914・当てる所が1か所の時だけ・当たらなければ素通し)
