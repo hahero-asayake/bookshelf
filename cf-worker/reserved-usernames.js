@@ -32,7 +32,8 @@ export const EXCLUDED_PATHS = [
     'favicon.ico', 'robots.txt', 'sitemap.xml', 'ads.txt', '.well-known',
     'report.js',  // 通報専用ページ(/report)のロジック (イシュー#408)
     'bookmarks.js', // ブックマークのページ(/bookmarks)のロジック (イシュー#914)
-    'like.js'       // スキのページ(/like)のロジック (イシュー#925)
+    'like.js',      // スキのページ(/like)のロジック (イシュー#925)
+    'me.js'         // 管理画面(/me)のロジック (イシュー#962)
 ];
 
 // 配信 Worker のルーティング判定用: ①②をまとめた「第1階層で予約済みのセグメント」全体

@@ -72,6 +72,18 @@ describe('bookshelf-cdn Worker', () => {
         expect(res.status).toBe(404);
     });
 
+    it('/me・/me.js (管理画面・#962) は専用ページで捌き、/me/x のような下の道は予約語の 404 (uname:me を読まない)', async () => {
+        const KV = makeKV({ 'uname:me': { uid: 'someone', siteId: 'siteX' }, 'uname:me.js': { uid: 'someone', siteId: 'siteX' } });
+        const BUCKET = makeBucket({ 'sites/siteX/index.html': '<p>siteX</p>' });
+        const get = (p) => worker.fetch(new Request('https://bookshelf.asayake.org' + p), env(KV, BUCKET), ctx);
+        const page = await get('/me');
+        expect(page.status).toBe(200);
+        expect(page.headers.get('X-Robots-Tag')).toBe('noindex');
+        expect(await page.text()).not.toContain('siteX');
+        expect((await get('/me.js')).headers.get('Content-Type')).toContain('application/javascript');
+        for (const p of ['/me/x', '/me/settings']) expect((await get(p)).status).toBe(404);
+    });
+
     it('②除外パス (favicon.ico) は username 解決を試みず 404', async () => {
         const KV = makeKV({});
         const res = await worker.fetch(new Request('https://bookshelf.asayake.org/favicon.ico'), env(KV, makeBucket()), ctx);

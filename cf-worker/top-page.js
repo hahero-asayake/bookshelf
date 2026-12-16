@@ -90,7 +90,7 @@ export const BANNER_INTERVAL_MS = 6000;
 // /top だけの CSP (動く script は自前の /top.js だけ。JSON-LD はデータなので走らない)。
 export const TOP_CSP = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'";
 // /top.js の版 (配る口は max-age=3600 で版が無い＝読み方を変えたら必ず上げる)
-export const TOP_SCRIPT_VERSION = 2;
+export const TOP_SCRIPT_VERSION = 3;
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 const LOGIN_ICON = '<svg class="hub-login-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
 // ログインの入口 (イシュー#954) は GOOGLE_CLIENT_ID と HUB_API_ORIGIN の両方が在る時だけ出す (通報の頁と同じ安全側)。
@@ -140,7 +140,8 @@ const TOP_LOGIN_SCRIPT = `(function () {
   function get(k) { try { return sessionStorage.getItem(k); } catch (_) { return null; } }
   function put(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (_) {} }
   function me() { try { return JSON.parse(get(ME) || 'null') || {}; } catch (_) { return {}; } }
-  function keepMe(d) { put(ME, JSON.stringify({ username: d.username || '', bookshelfBase: d.bookshelfBase || '' })); }
+  // pushSplit (イシュー#962) は /session だけが返す。/usage の読み直しでは前の値を保つ
+  function keepMe(d) { put(ME, JSON.stringify({ username: d.username || '', bookshelfBase: d.bookshelfBase || '', pushSplit: d.pushSplit === undefined ? me().pushSplit === true : d.pushSplit === true })); }
   function close(back) {
     if (!box) return;
     box.parentNode.removeChild(box); box = null;
@@ -226,8 +227,8 @@ const TOP_LOGIN_SCRIPT = `(function () {
   }
   function menuBox() {
     var m = me(), base = /^https:[/][/]/.test(m.bookshelfBase || '') ? m.bookshelfBase : '';
-    // 行は1つの配列に置く。管理画面の行は続きの4番 (管理画面) が出来たらここに足す
-    var rows = [base ? ['自分のページ', base] : null, ['ブックマークした記事', '/bookmarks'], ['ログアウト', null]];
+    // 行は1つの配列に置く。管理画面 (イシュー#962) の行は /session の pushSplit が true の人だけ (切り替え PUSH_SPLIT の裏)
+    var rows = [m.pushSplit === true ? ['管理画面', '/me'] : null, base ? ['自分のページ', base] : null, ['ブックマークした記事', '/bookmarks'], ['ログアウト', null]];
     var ul = document.createElement('ul');
     rows.forEach(function (r) {
       if (!r) return;

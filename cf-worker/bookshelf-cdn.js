@@ -39,6 +39,7 @@ import { renderBookmarksPage, renderBookmarksScript, bookmarksPageCsp, withBookm
 import { readLikeCount, withLikeLink, likeEtag, renderLikePage, renderLikeScript, likePageCsp } from './like-page.js';
 import { countArticleView } from './view-count.js';
 import { buildUserPageData, renderUserPage, userPageEtag } from './user-page.js';
+import { renderMePage, renderMeScript, mePageCsp } from './me-page.js';
 
 // 利用者のページをハブが組んで配る (イシュー#963)。null を返したら呼び手は今の道 (R2 の index.html) へ進む。
 async function serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId, username, slash, cache, cacheKey }) {
@@ -158,6 +159,31 @@ export default {
         }
         if (username === 'bookmarks.js') {
             return new Response(renderBookmarksScript(env.HUB_API_ORIGIN || 'https://hub.asayake.org'), {
+                headers: {
+                    'Content-Type': 'application/javascript; charset=utf-8',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Cache-Control': 'public, max-age=3600'
+                }
+            });
+        }
+
+        // /me (管理画面・イシュー#962): /bookmarks と同じ形 (専用の CSP・no-store・noindex)。KV も D1 も読まない
+        // (データはページの script が hub の切り替え PUSH_SPLIT の裏の口へ送る)。?tab= は形を見るだけ。/me/x は下の予約語の 404。
+        if (username === 'me' && !sub) {
+            const html = renderMePage({ tab: url.searchParams.get('tab') || '', googleClientId: env.GOOGLE_CLIENT_ID || '' });
+            return new Response(html, {
+                headers: {
+                    'Content-Type': 'text/html; charset=utf-8',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Referrer-Policy': 'no-referrer',
+                    'Content-Security-Policy': mePageCsp(env.HUB_API_ORIGIN || 'https://hub.asayake.org'),
+                    'Cache-Control': 'no-store',
+                    'X-Robots-Tag': 'noindex'
+                }
+            });
+        }
+        if (username === 'me.js') {
+            return new Response(renderMeScript(env.HUB_API_ORIGIN || 'https://hub.asayake.org'), {
                 headers: {
                     'Content-Type': 'application/javascript; charset=utf-8',
                     'X-Content-Type-Options': 'nosniff',
