@@ -55,9 +55,10 @@ export async function buildUserPageData(env, { uid, siteId, username } = {}) {
         avatarV: AVATAR_V.test(String(row.avatar_v || '')) ? row.avatar_v : '',
         hidden: row.status === 'hidden',
         bio: String(normalizeBio(typeof row.bio === 'string' ? row.bio : '') || ''),
-        links
+        links,
+        updatedAt: Number(row.updated_at) || 0
     };
-    const ids = (await listPublishedArticleIds(env.BUCKET, siteId)).filter((id) => PUBLIC_ID.test(id));
+    const ids =(await listPublishedArticleIds(env.BUCKET, siteId)).filter((id) => PUBLIC_ID.test(id));
     if (!ids.length) return { profile, articles: [] };
     const rs = await env.DB.prepare(
         `SELECT public_id, title, description, cover_url, tags, published_at, modified_at FROM sites WHERE uid = ?1 AND public_id != ''`
@@ -84,6 +85,19 @@ export async function buildUserPageData(env, { uid, siteId, username } = {}) {
     }));
     for (const r of read) if (r) articles.push(r);
     return { profile, articles };
+}
+
+// 配る時の ETag (イシュー#963 step3): "u<profiles.updated_at>-<短い hash>"。hash は記事の publicId・published_at・modified_at と、
+// 組んだ HTML そのもの (題・説明・タグ・絵・非表示・ページの形の変更も拾う) から作る (FNV-1a 32bit・16進)。
+export function userPageEtag({ profile, articles = [] } = {}, html = '') {
+    const keys = sortUserArticles(articles).map((a) => `${a.public_id}:${Number(a.published_at) || 0}:${Number(a.modified_at) || 0}`).join(',');
+    const src = `${keys}\n${html}`;
+    let h = 0x811c9dc5;
+    for (let i = 0; i < src.length; i++) {
+        h ^= src.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return `"u${Number(profile && profile.updatedAt) || 0}-${h.toString(16).padStart(8, '0')}"`;
 }
 
 // 公開日の字 (日本の時刻): 2026年12月14日

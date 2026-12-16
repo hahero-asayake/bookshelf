@@ -38,6 +38,9 @@ HUB_API_ORIGIN = "https://hub.asayake.org"
 # 記事のページの書いた人の部品を D1 profiles から組む切り替え (イシュー#959・ADR-205 の改め)。"1" で入 (texts_at>0 の人だけ)。
 # 既定 "0" = 今の profile.json の道。戻す時は "0" にして出し直す。
 PROFILE_FROM_D1 = "0"
+# 利用者のページ (/<名前>/) をハブが D1 と R2 から組む切り替え (イシュー#963)。"1" で入 (texts_at>0 の人だけ・記事0本は404)。
+# 既定 "0" = 端末が作った sites/<siteId>/index.html の道。PROFILE_FROM_D1 と分けて片方だけ戻せる。戻す時は "0" にして出し直す。
+USER_PAGE_FROM_HUB = "0"
 
 # --- 運用監視 ---
 [observability]

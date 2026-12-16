@@ -38,6 +38,31 @@ import { lookupReportTarget } from './report-target.js';
 import { renderBookmarksPage, renderBookmarksScript, bookmarksPageCsp, withBookmarkLink, bookmarkEtag, BOOKMARK_PARA_HEAD } from './bookmarks-page.js';
 import { readLikeCount, withLikeLink, likeEtag, renderLikePage, renderLikeScript, likePageCsp } from './like-page.js';
 import { countArticleView } from './view-count.js';
+import { buildUserPageData, renderUserPage, userPageEtag } from './user-page.js';
+
+// 利用者のページをハブが組んで配る (イシュー#963)。null を返したら呼び手は今の道 (R2 の index.html) へ進む。
+async function serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId, username, slash, cache, cacheKey }) {
+    let data;
+    try {
+        data = await buildUserPageData(env, { uid: rec.uid, siteId, username });
+    } catch (e) {
+        console.warn('[user-page] 組めないので今の道へ:', e && e.message);
+        return null;
+    }
+    if (!data) return null;
+    if (!data.articles.length) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+    // 札・アイコンのリンクは相対 (./<publicId>/)＝末尾 / の無い /<名前> は /<名前>/ へ送る
+    if (slash < 0) {
+        return new Response(null, { status: 301, headers: { 'Location': `${url.origin}/${encodeURIComponent(username)}/`, 'Cache-Control': 'no-store' } });
+    }
+    const html = renderUserPage({ username, origin: url.origin, ...data });
+    const headers = serveHeaders('text/html; charset=utf-8', userPageEtag(data, html));
+    if (rec.unlisted === true) headers['X-Robots-Tag'] = 'noindex';
+    const res = new Response(html, { headers });
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(cacheKey, res.clone()));
+    countArticleView(request, env, ctx, { pathname, siteId });
+    return request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res;
+}
 
 export default {
     async fetch(request, env, ctx) {
@@ -222,6 +247,13 @@ export default {
         const reportRec = await env.KV.get(`report:${siteId}`, 'json');
         if (reportRec && reportRec.status === 'suspended') {
             return suspendedResponse();
+        }
+
+        // 利用者のページをハブが組む (イシュー#963・切り替え USER_PAGE_FROM_HUB・既定 "0")。門は #959 と同じ (texts_at>0)。
+        // 組めない (行無し・texts_at=0・例外) 時は下の今の道 (端末の index.html) のまま。記事0本の人は出さない (404)。
+        if ((sub === '' || sub === 'index.html') && env.USER_PAGE_FROM_HUB === '1' && env.DB && rec.uid) {
+            const hubPage = await serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId, username, slash, cache, cacheKey });
+            if (hubPage) return hubPage;
         }
 
         if (sub === '' || sub.endsWith('/')) sub += 'index.html';
