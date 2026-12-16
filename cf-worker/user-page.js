@@ -134,8 +134,9 @@ const USER_PAGE_CSS = `
   body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--hub-bg); color: var(--hub-fg); font-size: 16px; line-height: 1.7; }
   .hub-login { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--hub-fg); text-decoration: none; }
   .add-grp { display: inline-flex; align-items: center; gap: 4px; }
-  .up-band { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 16px; align-items: start; padding: 8px 0 24px; }
-  .up-av { width: 72px; height: 72px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; color: #fff; object-fit: cover; border: 1px solid var(--hub-line); background: var(--hub-soft); }
+  .up-band { padding: 8px 0 24px; }
+  .up-head { display: flex; align-items: center; gap: 12px; }
+  .up-av { flex: none; width: 56px; height: 56px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; color: #fff; object-fit: cover; border: 1px solid var(--hub-line); background: var(--hub-soft); }
   .up-c0 { background: #6b8f71; } .up-c1 { background: #8a6d9e; } .up-c2 { background: #b07a4f; } .up-c3 { background: #4f7fa8; } .up-c4 { background: #a8574f; } .up-c5 { background: #6f7a86; }
   .up-name { font-family: var(--hub-serif); font-size: 24px; font-weight: 700; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
   .up-bio { margin: 8px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
@@ -153,8 +154,8 @@ const USER_PAGE_CSS = `
   .site-footer a:hover { text-decoration: underline; }
   @media (min-width: 900px) {
     ${TOP_CARD_WIDE_CSS}
-    .up-band { grid-template-columns: 96px minmax(0, 1fr); column-gap: 24px; }
-    .up-av { width: 96px; height: 96px; font-size: 36px; }
+    .up-head { gap: 16px; }
+    .up-av { width: 64px; height: 64px; font-size: 26px; }
     .up-name { font-size: 28px; }
   }`;
 
@@ -169,16 +170,16 @@ export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, arti
     const canonical = `${String(origin).replace(/\/$/, '')}/${encodeURIComponent(username)}/`;
     const title = `${name} の本棚`;
     const icon = hidden ? ''
-        : p.avatarV ? `<img class="up-av" src="./avatar-${esc(p.avatarV)}.png" alt="" width="72" height="72">`
+        : p.avatarV ? `<img class="up-av" src="./avatar-${esc(p.avatarV)}.png" alt="" width="64" height="64">`
             : `<span class="up-av up-c${colorIndexOf(name)}" aria-hidden="true">${esc(initialOf(name))}</span>`;
     const bio = !hidden && p.bio ? `<p class="up-bio">${esc(p.bio)}</p>` : '';
     const links = !hidden && Array.isArray(p.links) && p.links.length
         ? `<ul class="up-links">${p.links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="nofollow ugc noopener noreferrer"><span class="up-kind">${esc(l.name)}</span> ${esc(l.label)}</a></li>`).join('')}</ul>`
         : '';
     const hiddenHtml = hidden ? `<p class="up-badge">${USER_PAGE_HIDDEN_BADGE}</p><p class="up-hidden-text">${USER_PAGE_HIDDEN_TEXT}</p>` : '';
+    // 並び (927 のモック): アイコンと名前を1行・その下に札と文・自己紹介・リンク (左の端は見出し・札と同じ)
     const band = `<section class="up-band" aria-label="プロフィール">
-<div>${icon}</div>
-<div><h1 class="up-name">${esc(name)}</h1>${hiddenHtml}${bio}${links}</div>
+<div class="up-head">${icon}<h1 class="up-name">${esc(name)}</h1></div>${hiddenHtml}${bio}${links}
 </section>`;
     const cards = list.map((a) => cardHtml({
         url: `./${a.public_id}/`,
