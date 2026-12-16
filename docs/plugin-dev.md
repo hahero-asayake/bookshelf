@@ -417,7 +417,7 @@ api.registerSmartShelf({
 - `files`: `manifest.json` は常に取得されるので書かなくてかまいません。読み込まれるのは `index.js` だけです（他のファイルは保存先に写るだけ）。
 - `dependencies`: 依存先を自動では入れません。依存先が先に `activate` される保証もありません。
 - `publishable`: `data/publish.json` に `{ "footerNote": "文字列" }` を置くと、公開ページの各頁の足元にその文が出ます（文字はアプリがエスケープします）。読むのは `footerNote` だけで、公開ページでプラグインのコードは動きません。
-- `categories`: 値は `command` / `widget` / `detail` / `view` / `theme` / `button` / `filter` / `export` / `settings` / `memo` / `shelf`。書かなくても、有効にした時の登録内容から推定されます（`view` だけは推定されません）。
+- `categories`: 値は `command` / `widget` / `detail` / `view` / `theme` / `button` / `filter` / `export` / `settings` / `memo` / `shelf`。書かなくても、有効にした時の登録内容から推定されます（`view` と `theme` は推定されません。見た目を変えるプラグインは `theme` を書きます）。
 - `manifest.json` が JSON として読めない時、そのプラグインは一覧に出ず、読み込まれません。
 
 ## 7. API リファレンス

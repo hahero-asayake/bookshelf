@@ -951,7 +951,7 @@ class BookshelfPluginAPI {
         if (reg.detailSectionIds && reg.detailSectionIds.size) cats.push('detail');
         if (reg.bookMemoTemplateIds && reg.bookMemoTemplateIds.size) cats.push('memo');
         if (reg.uiButtonIds && reg.uiButtonIds.size) cats.push('button');
-        if (reg.styleIds && reg.styleIds.size) cats.push('theme');
+        // theme は推定しない (イシュー#951): injectCSS は自分の部品に当てる物で、見た目を変えたかは登録からは分からない。見た目を変えるプラグインは manifest の categories に theme を書く
         if ((reg.bookFilters && reg.bookFilters.length) || (reg.activeFilters && reg.activeFilters.length)) cats.push('filter');
         if (this.smartShelves && this.smartShelves.list().some(e => e.pluginId === pluginId)) cats.push('shelf');
         if (reg.exportTransforms && reg.exportTransforms.length) cats.push('export');
