@@ -472,12 +472,16 @@ class VirtualBookshelf {
 
                     this.router.onChange((route) => this._applyRoute(route));
                     this.router.start();
-                    // イシュー#966: ハブの［編集］の着地。pid は NavState が hash を置き換える前に sessionStorage へ控えてある
-                    // (未接続で着いた時は、保存先に接続して読み直した後の起動でここから開く)
-                    let held = null;
-                    try { held = sessionStorage.getItem(ART_LAND_PID_KEY); } catch (_) {}
-                    if (held) this._artLandByPid(held);
                 }
+            };
+            // イシュー#966: ハブの［編集］の着地。pid は NavState が hash を置き換える前に sessionStorage へ控えてある。
+            // 起動の読込 (initSync) が済んでから引く (この端末の控えに無い記事を「見つかりません」にしない)。読込が失敗した回は
+            // 控えたまま (次の起動で開く)。未接続で着いた時は、保存先に接続して読み直した後の起動でここから開く
+            const landHeldPid = () => {
+                if (this._initLoadFailed) return;
+                let held = null;
+                try { held = sessionStorage.getItem(ART_LAND_PID_KEY); } catch (_) {}
+                if (held) this._artLandByPid(held);
             };
 
             // ===== 起動の2段化 (C-277) =====
@@ -492,11 +496,13 @@ class VirtualBookshelf {
                 if (checking) { this._syncChecking = true; this._updateStatusBar(); }
                 finishStartup().finally(() => {
                     if (checking) { this._syncChecking = false; this._updateStatusBar(); }
+                    landHeldPid();
                 });
             } else {
                 await finishStartup();
                 startRouter();
                 this.hideLoading();
+                landHeldPid();
             }
         } catch (error) {
             console.error('初期化エラー:', error);
