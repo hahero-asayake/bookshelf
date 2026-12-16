@@ -490,7 +490,7 @@ class BookshelfDashboard {
         const num = step1.querySelector('.dw-num');
         if (num) num.innerHTML = syncDone ? window.renderIcon('check', { size: 14 }) : '1';
         const btn = step1.querySelector('button[data-dw="sync"]');
-        if (btn) btn.textContent = syncDone ? '設定済み' : '保存先を選ぶ';
+        if (btn) btn.textContent = syncDone ? '設定済' : '保存先を選ぶ';
     }
 
     _welcomeHtml() {
@@ -509,8 +509,8 @@ class BookshelfDashboard {
             <h3 class="dw-title">${ico('sparkles', 18)}AsayakeBookshelf へようこそ</h3>
             <p class="dw-sub">3 ステップで本棚を作って公開できます。</p>
             <ol class="dw-steps">
-                ${step(1, syncDone, '保存先を選ぶ', '本のデータの保存場所（Asayake ハブ／この端末／GitHub）', syncDone ? '設定済み' : '保存先を選ぶ', false, 'sync')}
-                ${step(2, false, '本を取り込む', 'Kindle から取り込むか、ASIN を手動で追加', '本を追加・取り込み', true, 'import')}
+                ${step(1, syncDone, '保存先を選ぶ', '本のデータの保存場所（Asayake ハブ／この端末／GitHub）', syncDone ? '設定済' : '保存先を選ぶ', false, 'sync')}
+                ${step(2, false, '本を取り込む', 'Kindle から取り込むか、ASIN を入れて追加します。', '本を追加・取り込み', true, 'import')}
                 ${step(3, false, '公開ページを作る', '本を取り込むと公開できるようになります', '公開を開く', false, 'publish', true)}
             </ol>
         </div>`;
@@ -938,7 +938,7 @@ class BookshelfDashboard {
     async _resetLayout() {
         const ok = await window.confirmDialog({
             title: 'ホームを最初の並びに戻しますか？',
-            message: 'ウィジェットの並びと大きさが最初の形に戻ります。足したウィジェットは外れます。切っているプラグインのウィジェットの場所は残ります。',
+            message: '並びと大きさを最初に戻し、足したウィジェットを外します。',
             okLabel: '戻す',
         });
         if (!ok) return;
@@ -1054,7 +1054,7 @@ class BookshelfDashboard {
         this._picking = uid;
         this.render();
         const label = this._labelOfUid(uid);
-        this._announce(`「${label}」を選びました。置きたい部品か「ここに追加」の枠を押してください。Esc で取り消します。`);
+        this._announce(`「${label}」を選びました。置きたい所を押すと移ります（Esc で取り消し）。`);
         this._focusGripOf(uid);
     }
 
@@ -1566,7 +1566,7 @@ class BookshelfDashboard {
             .sort((a, b) => (b.acquiredTime || 0) - (a.acquiredTime || 0))
             .slice(0, limit);
         if (sorted.length === 0) {
-            host.innerHTML = '<p style="color:var(--muted);">最近追加された本はありません</p>';
+            host.innerHTML = '<p style="color:var(--muted);">最近追加された本はありません。</p>';
             return;
         }
         const cellOpts = {
@@ -1591,7 +1591,7 @@ class BookshelfDashboard {
     _renderTodayPick(host, app) {
         const books = app.books || [];
         if (books.length === 0) {
-            host.innerHTML = '<p style="color:var(--muted);">蔵書がありません</p>';
+            host.innerHTML = '<p style="color:var(--muted);">蔵書がありません。</p>';
             return;
         }
         // 日付ベースの決定論的ランダム (1日同じ本)
@@ -1648,7 +1648,7 @@ class BookshelfDashboard {
             cards.push(app._renderBookshelfCard(synthAll, textOnlyClass, bookByAsin));
         }
         if (ordered.length === 0 && cards.length === 0) {
-            host.innerHTML = '<p style="color:var(--muted);">本棚がありません。本棚管理から作成してください。</p>';
+            host.innerHTML = '<p style="color:var(--muted);">本棚管理で本棚を作ると、ここに並びます。</p>';
             return;
         }
         for (const bs of picked.list) cards.push(app._renderBookshelfCard(bs, textOnlyClass, bookByAsin));

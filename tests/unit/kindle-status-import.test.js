@@ -138,14 +138,14 @@ describe('addBookManually: 新フィールドは既定で未設定のまま (イ
 describe('addBookManually: 不正な番号と重複を断る (イシュー#701)', () => {
     it('ASIN が無い・10桁の英大文字と数字でない時は断り、蔵書に入れない', async () => {
         for (const asin of [undefined, '', 'B00000000', 'B0000000001', 'b000000001', 'B00000000-', 'B00000000 ']) {
-            await expect(bm.addBookManually({ asin, title: '本' })).rejects.toThrow('有効なASINが必要です');
+            await expect(bm.addBookManually({ asin, title: '本' })).rejects.toThrow('ASIN が正しくありません');
         }
         expect(bm.library.books).toHaveLength(0);
     });
 
     it('同じ ASIN が既にあれば断り、蔵書は1冊のまま', async () => {
         await bm.addBookManually({ asin: 'B000000009', title: '最初' });
-        await expect(bm.addBookManually({ asin: 'B000000009', title: '二度目' })).rejects.toThrow('既に蔵書に追加されています');
+        await expect(bm.addBookManually({ asin: 'B000000009', title: '二度目' })).rejects.toThrow('すでに蔵書にあります');
         expect(bm.library.books.map((b) => b.title)).toEqual(['最初']);
     });
 

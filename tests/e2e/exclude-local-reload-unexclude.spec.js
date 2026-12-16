@@ -315,7 +315,7 @@ test.describe('#675 保存先なしで除外した本の書誌と、再読込の
         await expect(row).toBeVisible();
         const staleTitle = ((await row.locator('.exclusion-title').textContent()) || '').trim();
         await row.locator('.unexclude-btn').click();
-        await expect(page.locator('.toast', { hasText: '書誌が端末に残っていない' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '書誌が端末に無いため' })).toBeVisible();
         await expect(row).toHaveCount(1);
         const blocked = await snap(page, TARGET);
         const addedBlocked = await addedCount(page, TARGET);

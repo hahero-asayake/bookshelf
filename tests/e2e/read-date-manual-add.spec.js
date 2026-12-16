@@ -130,7 +130,7 @@ test('③ 日付で足す → 今と同じ (READ・readDate・acquiredTime そ�
     await openAdd(page);
     // ④ 「日付」を選んで欄は空のまま
     await fillAndAdd(page, 'B0MA929004', '日付が空の本', { kind: 'date' });
-    await expect(page.getByText('日付を入れてください。')).toBeVisible();
+    await expect(page.getByText('読了日が空です。')).toBeVisible();
     expect(await added(page, 'B0MA929004')).toBeNull();
 
     // ③ 日付を入れて足す

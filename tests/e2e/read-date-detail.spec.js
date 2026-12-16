@@ -304,7 +304,7 @@ test('⑪ 日付→不明→なし→日付と替えても readDate と readMark
     await expect(input).toBeFocused();
     await input.fill('');
     await row(page).getByRole('button', { name: '決定' }).click();
-    await expect(row(page).getByRole('alert')).toHaveText('日付を入れてください。');
+    await expect(row(page).getByRole('alert')).toHaveText('読了日が空です。');
     await expect(radio(page, '日付')).toBeChecked();
     await expect(row(page).locator('input[type="date"]')).toBeFocused();
     expect(both()).toEqual(['2023-03-03', null]);

@@ -34,8 +34,8 @@
         if (!dupGroup) return null;
         const label = dupGroup.sameTitle ? '重複登録' : 'ASIN共有';
         const title = dupGroup.sameTitle
-            ? '同じ本が複数登録されています(統合・削除の必要はありません)'
-            : 'このASINは他の本と共有されています。本の詳細から付け直しをご検討ください';
+            ? '同じ本が複数登録されています（そのままで構いません）。'
+            : 'このASINはほかの本と共有されています。本の詳細で付け直せます。';
         return `<span class="book-badge book-badge-warn" title="${esc(title)}">${label}</span>`;
     }
 
@@ -177,7 +177,7 @@
         const title = book.title;
         const cover = book.productImage ? `<img src="${esc(book.productImage)}" alt="">` : esc(title);
         const badge = opts.inTarget
-            ? `<span class="art-drawer-item-added"><span class="h-icon" data-icon="check" data-icon-size="12"></span>追加済み</span>`
+            ? `<span class="art-drawer-item-added"><span class="h-icon" data-icon="check" data-icon-size="12"></span>追加済</span>`
             : opts.inArticle
                 ? `<span class="art-drawer-item-used"><span class="h-icon" data-icon="check" data-icon-size="12"></span>✓入れた</span>`
                 : '<span></span>';

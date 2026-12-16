@@ -65,7 +65,7 @@ test('welcome: ×で閉じてもセッション限り (localStorage に恒久フ
     expect(errors).toEqual([]);
 });
 
-test('welcome step1: 未設定なら「保存先を選ぶ」(嘘の「設定済み」を出さない)', async ({ page }) => {
+test('welcome step1: 未設定なら「保存先を選ぶ」(嘘の「設定済」を出さない)', async ({ page }) => {
     const errors = await bootEmpty(page, null);
     const step1 = page.locator('#dashboard-welcome .dw-step').first();
     await expect(step1).not.toHaveClass(/is-done/);
@@ -73,20 +73,20 @@ test('welcome step1: 未設定なら「保存先を選ぶ」(嘘の「設定済�
     expect(errors).toEqual([]);
 });
 
-test('welcome step1: hub 保存済みでも未認証 (key なし) なら「設定済み」にしない', async ({ page }) => {
+test('welcome step1: hub 保存済みでも未認証 (key なし) なら「設定済」にしない', async ({ page }) => {
     const errors = await bootEmpty(page, { method: 'hub', hub: {} });
     const step1 = page.locator('#dashboard-welcome .dw-step').first();
     await expect(step1).not.toHaveClass(/is-done/);
     expect(errors).toEqual([]);
 });
 
-test('welcome step1: hub 認証済み (key あり) なら「設定済み」', async ({ page }) => {
+test('welcome step1: hub 認証済み (key あり) なら「設定済」', async ({ page }) => {
     // 実在しないハブへの裏同期は失敗してよい (welcome の表示検証が目的)。fetch は 404 で即答させる
     await page.route('https://hub.example/**', (route) => route.fulfill({ status: 404, body: '' }));
     await bootEmpty(page, { method: 'hub', hub: { key: 'hk_test', apiBase: 'https://hub.example' } });
     const step1 = page.locator('#dashboard-welcome .dw-step').first();
     await expect(step1).toHaveClass(/is-done/);
-    await expect(step1.locator('button')).toHaveText('設定済み');
+    await expect(step1.locator('button')).toHaveText('設定済');
 });
 
 test('welcome step3: 蔵書0では公開ボタンが無効 (奥まで進ませてから弾かない)', async ({ page }) => {

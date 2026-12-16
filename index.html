@@ -205,7 +205,7 @@
                                 </li>
                                 <li class="dw-step">
                                     <span class="dw-num">2</span>
-                                    <div class="dw-body"><strong>本を取り込む</strong><span>Kindle から取り込むか、ASIN を手動で追加</span></div>
+                                    <div class="dw-body"><strong>本を取り込む</strong><span>Kindle から取り込むか、ASIN を入れて追加します。</span></div>
                                     <button class="btn btn-primary btn-small" data-dw="import" type="button">本を追加・取り込み</button>
                                 </li>
                                 <li class="dw-step">
@@ -293,7 +293,7 @@
                                                 </select>
                                                 <button id="sort-direction" class="fp-dir-btn" type="button"></button>
                                             </div>
-                                            <p class="fp-hint" id="fp-custom-hint">本をドラッグして好きな順番に並べ替えできます。</p>
+                                            <p class="fp-hint" id="fp-custom-hint">ドラッグで並べ替えます。</p>
                                         </div>
                                         <div class="fp-section">
                                             <div class="fp-section-title">表紙の大きさ</div>
@@ -832,7 +832,7 @@
             <div class="modal-body">
                 <div class="form-group">
                     <label for="bookshelf-name">本棚の名前 *</label>
-                    <input type="text" id="bookshelf-name" placeholder="本棚の名前を入力してください" required>
+                    <input type="text" id="bookshelf-name" placeholder="本棚の名前" required>
                 </div>
                 <div class="form-group">
                     <label for="bookshelf-parent">親本棚</label>
@@ -852,7 +852,7 @@
                 </div>
                 <div class="form-group">
                     <label for="bookshelf-description">説明</label>
-                    <textarea id="bookshelf-description" placeholder="本棚の説明を入力してください（任意）" rows="3"></textarea>
+                    <textarea id="bookshelf-description" placeholder="本棚の説明（任意）" rows="3"></textarea>
                 </div>
                 <div class="form-actions" style="margin-top: 2rem; display: flex; gap: 1rem; justify-content: flex-end;">
                     <button id="cancel-bookshelf-form" class="btn btn-secondary">キャンセル</button>
@@ -1537,7 +1537,7 @@
                 <h2><span class="h-icon" data-icon="corner-down-right" data-icon-size="20"></span>子孫本棚にも追加</h2>
             </div>
             <div class="modal-body">
-                <p class="muted-hint">親本棚への追加と同時に、以下の子孫本棚にも追加できます。</p>
+                <p class="muted-hint">下で選んだ子の本棚にも、同じ本を追加します。</p>
                 <div id="descendants-pick-list" class="descendants-pick-list"></div>
                 <div class="form-actions">
                     <button id="descendants-pick-skip" class="btn btn-secondary">親のみに追加</button>
@@ -1626,7 +1626,7 @@
                         <input type="text" id="manual-asin" placeholder="B0XXXXXXXX" maxlength="10" />
                         <button type="button" id="fetch-book-info" class="btn btn-small btn-secondary"><span class="h-icon" data-icon="download" data-icon-size="14"></span>自動取得</button>
                     </div>
-                    <p class="memo-config-hint">Amazon の商品ページの URL に入っている 10 桁の英数字です。入力して「自動取得」を押すと、タイトルなどが自動で埋まります。</p>
+                    <p class="memo-config-hint">商品 URL にある10桁の英数字です。「自動取得」で題名などが埋まります。</p>
                     <div class="asin-status" id="asin-status" style="display: none;"></div>
                 </div>
                 <div class="form-group">
@@ -1652,7 +1652,7 @@
                         <label class="bd-readdate-opt"><input type="radio" class="bd-readdate-radio" name="manual-read-kind" value="unknown"><span>不明（読んだが日は分からない）</span></label>
                         <label class="bd-readdate-opt"><input type="radio" class="bd-readdate-radio" name="manual-read-kind" value="none" checked><span>なし（読んでいない）</span></label>
                     </fieldset>
-                    <p class="memo-config-hint">日付か「不明」を選ぶと読了として登録します。日付を入れない時は「追加した日」で並びます。</p>
+                    <p class="memo-config-hint">日付か「不明」で読了になります。日付が無い時は追加した日で並びます。</p>
                 </div>
                 <div class="modal-footer-actions">
                     <button id="add-manually" class="btn btn-primary"><span class="h-icon" data-icon="plus" data-icon-size="14"></span>追加する</button>
@@ -1743,7 +1743,7 @@
     <!-- イシュー#523 U6: HTMLエスケープの単一実装。icons.js以下すべてが使うため最初に読む。 -->
     <script defer src="js/ui/escape.js?v=2026110405"></script>
     <!-- イシュー#523 U6: 本のカード・行の描画の単一実装。dashboard.js・bookshelf.jsより前に読む。 -->
-    <script defer src="js/ui/book-list.js?v=2026110418"></script>
+    <script defer src="js/ui/book-list.js?v=2026121761"></script>
     <!-- イシュー#505: 画面の切り替わる幅(スマホ/PC)の境目を1か所で定義する部品。
          dashboard.js・bookshelf.jsが使うため、両方より前に読む。 -->
     <script defer src="js/ui/viewport.js?v=2026121601-941"></script>
@@ -1760,7 +1760,7 @@
     <!-- イシュー#521 X2: ホームの格子の穴の計算 (「＋ここに追加」枠)。dashboard.jsより前に読む -->
     <script defer src="js/ui/widget-holes.js?v=2026120736"></script>
     <!-- イシュー#911: ウィジェットの設定の宣言を整え値を検める部品。plugin-api.js・dashboard.jsより前に読む -->
-    <script defer src="js/ui/widget-settings.js?v=2026121492"></script>
+    <script defer src="js/ui/widget-settings.js?v=2026121761"></script>
     <script defer src="js/ui-feedback.js?v=2026113001"></script>
     <!-- イシュー#518: 保存の表示・確認・元に戻す・空/失敗・オフラインの部品 (U5)。
          足すだけの段ではまだどの画面からも呼ばない。confirm-guard/undo-toast は
@@ -1780,8 +1780,8 @@
     <script defer src="js/sync-config.js?v=2026111641"></script>
     <script defer src="js/hub-auth.js?v=2026121492"></script>
     <script defer src="js/storage.js?v=2026120704"></script>
-    <script defer src="js/book-manager.js?v=2026111631"></script>
-    <script defer src="js/bookshelf-manager.js?v=2026120694"></script>
+    <script defer src="js/book-manager.js?v=2026121761"></script>
+    <script defer src="js/bookshelf-manager.js?v=2026121761"></script>
     <script defer src="js/publish-article-merge.js?v=2026112902"></script>
     <script defer src="js/publish-article-list.js?v=2026113005"></script>
     <script defer src="js/publish-article-store.js?v=2026121604"></script>
@@ -1800,10 +1800,10 @@
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2026121650"></script>
     <script defer src="js/nav-state.js?v=2026121650"></script>
-    <script defer src="js/dashboard.js?v=2026121604-941"></script>
+    <script defer src="js/dashboard.js?v=2026121761"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026121702"></script>
-    <script defer src="js/bookshelf.js?v=2026121752"></script>
+    <script defer src="js/bookshelf.js?v=2026121761"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1819,7 +1819,7 @@
     <script defer src="js/screens/settings.js?v=2026121651"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/book-detail.js?v=2026121603"></script>
+    <script defer src="js/screens/book-detail.js?v=2026121761"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
@@ -1827,7 +1827,7 @@
     <!-- イシュー#545 (U8d): 本棚の一覧とツリー(サイドバーツリー・本棚一覧モーダル・作成編集フォームの
          画面部分)。article-editor.js/settings.js/book-detail.js/import.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/bookshelf-list.js?v=2026121604"></script>
+    <script defer src="js/screens/bookshelf-list.js?v=2026121761"></script>
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->

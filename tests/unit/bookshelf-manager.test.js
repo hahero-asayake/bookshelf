@@ -183,7 +183,7 @@ describe('同じ親の下の同名を止める (イシュー#745: 一意なの�
         let err;
         try { mgr.create({ name: '子', slug: 'dup', parent: 'p1' }); } catch (e) { err = e; }
         expect(err && err.code).toBe('name-conflict');
-        expect(err.message).toBe('「親」の下に「子」という本棚がすでにあります。別の名前にしてください');
+        expect(err.message).toBe('「親」の下に「子」という本棚がすでにあります。別の名前にしてください。');
         expect(app.userData.bookshelves.length).toBe(before);
         expect(app.userData.bookOrder.dup).toBeUndefined();
     });
@@ -194,7 +194,7 @@ describe('同じ親の下の同名を止める (イシュー#745: 一意なの�
     });
     it('作る: トップ階層同士は parent 未指定・allId・"all"・ALL の slug を同じに数える', () => {
         for (const parent of [undefined, 'allid', 'all']) {
-            expect(() => mgr.create({ name: '親', slug: `top-${parent}`, parent }), String(parent)).toThrow('トップ階層に「親」という本棚がすでにあります。別の名前にしてください');
+            expect(() => mgr.create({ name: '親', slug: `top-${parent}`, parent }), String(parent)).toThrow('トップ階層に「親」という本棚がすでにあります。別の名前にしてください。');
         }
         // 既存の parent が null (旧データ) でもトップ階層として数える
         app.userData.bookshelves.find(b => b.id === 'other').parent = null;
@@ -203,12 +203,12 @@ describe('同じ親の下の同名を止める (イシュー#745: 一意なの�
     it('作る: 親を slug で参照する子と internalId で参照する子を同じ親として数える', () => {
         app.userData.bookshelves.push({ id: 'slugchild', name: 'スラッグ参照の子', parent: 'parent', books: [], notes: {} });
         expect(() => mgr.create({ name: 'スラッグ参照の子', slug: 'x1', parent: 'p1' })).toThrow(/name-conflict|すでにあります/);
-        expect(() => mgr.create({ name: '子', slug: 'x2', parent: 'parent' })).toThrow('「親」の下に「子」という本棚がすでにあります。別の名前にしてください');
+        expect(() => mgr.create({ name: '子', slug: 'x2', parent: 'parent' })).toThrow('「親」の下に「子」という本棚がすでにあります。別の名前にしてください。');
     });
     it('比べ方: 全角・前後の空白・大文字小文字の違いは同じと見る (保存する名前は変えない)', () => {
         app.userData.bookshelves.push({ id: 'sf', internalId: 'sf1', name: 'SF', parent: 'p1', books: [], notes: {} });
         for (const n of ['ＳＦ', ' SF ', 'sf', 'Sf']) {
-            expect(() => mgr.create({ name: n, slug: `sf-${encodeURIComponent(n)}`, parent: 'p1' }), n).toThrow('「親」の下に「SF」という本棚がすでにあります。別の名前にしてください');
+            expect(() => mgr.create({ name: n, slug: `sf-${encodeURIComponent(n)}`, parent: 'p1' }), n).toThrow('「親」の下に「SF」という本棚がすでにあります。別の名前にしてください。');
         }
         expect(BookshelfManager.normalizeShelfName('　ＳＦ　')).toBe('sf');
         const ok = mgr.create({ name: 'SF2', slug: 'sf2', parent: 'p1' });
@@ -216,7 +216,7 @@ describe('同じ親の下の同名を止める (イシュー#745: 一意なの�
     });
     it('名前を変える: 兄弟の名前にすると throw し、名前もアイコンも変わらない。自分自身は数えない', () => {
         app.userData.bookshelves.push({ id: 'sib', internalId: 's1', name: '兄弟', parent: 'p1', books: [], notes: {}, iconName: 'library' });
-        expect(() => mgr.update('s1', { name: '子', iconName: 'star' })).toThrow('「親」の下に「子」という本棚がすでにあります。別の名前にしてください');
+        expect(() => mgr.update('s1', { name: '子', iconName: 'star' })).toThrow('「親」の下に「子」という本棚がすでにあります。別の名前にしてください。');
         const s = mgr.getById('s1');
         expect(s.name).toBe('兄弟');
         expect(s.iconName).toBe('library');
@@ -235,14 +235,14 @@ describe('同じ親の下の同名を止める (イシュー#745: 一意なの�
     });
     it('update(parent): 移す先に同名があれば throw し親は変わらない。別の名前と一緒なら通る', () => {
         app.userData.bookshelves.push({ id: 'oc', internalId: 'oc1', name: '子', parent: 'o1', books: [], notes: {} });
-        expect(() => mgr.update('oc1', { parent: 'p1' })).toThrow('「親」の下に「子」という本棚がすでにあるため移動できません。先にどちらかの名前を変えてください');
+        expect(() => mgr.update('oc1', { parent: 'p1' })).toThrow('「親」の下に「子」という本棚がすでにあり、移せません。先にどちらかの名前を変えてください。');
         expect(mgr.getById('oc1').parent).toBe('o1');
         expect(mgr.update('oc1', { name: '別の子', parent: 'p1' }).parent).toBe('p1');
     });
     it('previewReparent は valid:false と文言・reparent は throw し、親も本も変わらない', () => {
         app.userData.bookshelves.push({ id: 'oc', internalId: 'oc1', name: '子', parent: 'o1', books: ['A3'], notes: {} });
         mgr.rebuildReverseIndex();
-        const msg = '「親」の下に「子」という本棚がすでにあるため移動できません。先にどちらかの名前を変えてください';
+        const msg = '「親」の下に「子」という本棚がすでにあり、移せません。先にどちらかの名前を変えてください。';
         expect(mgr.previewReparent('oc1', 'p1')).toEqual({ valid: false, code: 'name-conflict', reason: msg });
         const parentBooks = [...mgr.getById('p1').books];
         let err;
@@ -253,7 +253,7 @@ describe('同じ親の下の同名を止める (イシュー#745: 一意なの�
         expect(mgr.getById('p1').books).toEqual(parentBooks);
         // トップ階層へ移す時も数える (トップに「親」がある)
         app.userData.bookshelves.push({ id: 'p-dup', internalId: 'pd1', name: '親', parent: 'o1', books: [], notes: {} });
-        expect(mgr.previewReparent('pd1', null)).toMatchObject({ valid: false, reason: 'トップ階層に「親」という本棚がすでにあるため移動できません。先にどちらかの名前を変えてください' });
+        expect(mgr.previewReparent('pd1', null)).toMatchObject({ valid: false, reason: 'トップ階層に「親」という本棚がすでにあり、移せません。先にどちらかの名前を変えてください。' });
         // 衝突しなければ今までどおり移せる (移す先は slug 参照の本棚)
         expect(mgr.previewReparent('c1', 'noiid').valid).toBe(true);
         mgr.reparent('c1', 'noiid');

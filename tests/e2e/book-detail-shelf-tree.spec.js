@@ -226,7 +226,7 @@ for (const [label, mobile, use] of [
             await expect(page.locator('.toast', { hasText: '「小説」から除外しました' })).toBeVisible({ timeout: 5000 });
             const c2 = (await page.evaluate(() => window.__confirms))[1];
             expect(c2).toContain('「見本の本 008」を「小説」から除外しますか？');
-            expect(c2).toContain('子孫本棚にも含まれているため、自動カスケード削除されます:');
+            expect(c2).toContain('子の本棚からもまとめて外れます:');
             await openDetail(page, B008, { edit: true, mobile });
             await expandAll(page, mobile);
             const r2 = await rows(page);

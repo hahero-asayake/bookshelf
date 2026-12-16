@@ -48,22 +48,22 @@
     // 値を検める。返り値 { ok, value, error }。ok=false の時は保存しない (error は画面に出す文)。
     // ctx.shelfKeys: 今ある本棚のキーの配列 (shelves の時だけ使う)
     function checkValue(field, raw, ctx = {}) {
-        if (!field) return { ok: false, error: '項目がありません' };
+        if (!field) return { ok: false, error: '項目がありません。' };
         if (field.type === 'number') {
             const s = (raw === null || raw === undefined) ? '' : String(raw).trim();
             if (s === '') {
-                return field.allowEmpty ? { ok: true, value: null } : { ok: false, error: '数を入れてください' };
+                return field.allowEmpty ? { ok: true, value: null } : { ok: false, error: '数を入れてください。' };
             }
-            if (!/^-?\d+$/.test(s)) return { ok: false, error: '整数で入れてください' };
+            if (!/^-?\d+$/.test(s)) return { ok: false, error: '整数で入れてください。' };
             const v = Number(s);
-            if (field.min !== undefined && v < field.min) return { ok: false, error: `${field.min}以上で入れてください` };
-            if (field.max !== undefined && v > field.max) return { ok: false, error: `${field.max}以下で入れてください` };
+            if (field.min !== undefined && v < field.min) return { ok: false, error: `${field.min}以上で入れてください。` };
+            if (field.max !== undefined && v > field.max) return { ok: false, error: `${field.max}以下で入れてください。` };
             return { ok: true, value: v };
         }
         if (field.type === 'text') {
             const s = (raw === null || raw === undefined) ? '' : String(raw).trim();
             const max = field.maxLength || TEXT_MAX_DEFAULT;
-            if ([...s].length > max) return { ok: false, error: `${max}字までにしてください` };
+            if ([...s].length > max) return { ok: false, error: `${max}字までにしてください。` };
             return { ok: true, value: s };
         }
         if (field.type === 'shelves') {
@@ -77,7 +77,7 @@
             }
             return { ok: true, value: out };
         }
-        return { ok: false, error: '知らない種類の項目です' };
+        return { ok: false, error: '知らない種類の項目です。' };
     }
 
     // 本棚の安定キー。「すべての本」は固定の 'all'、他は internalId (無ければ id)

@@ -30,7 +30,7 @@ class _BookshelfListMethods {
         if (!container) return;
         const bookshelves = this.bookshelfManager?.getBookshelves?.() || [];
         if (bookshelves.length === 0) {
-            container.innerHTML = '<p class="tree-empty">本棚がありません</p>';
+            container.innerHTML = '<p class="tree-empty">本棚がありません。</p>';
             return;
         }
         // 展開状態を localStorage から復元
@@ -171,7 +171,7 @@ class _BookshelfListMethods {
         if (!newParent) newParent = allId;
 
         if (!bm.canSetParent(draggedId, newParent)) {
-            toast('循環参照になるため移動できません');
+            toast('本棚を自分の中の本棚へは移せません。');
             return;
         }
 

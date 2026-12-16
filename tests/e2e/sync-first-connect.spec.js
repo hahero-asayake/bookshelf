@@ -71,7 +71,7 @@ test('初回に設定画面からフォルダをつなぐと、保存先の設�
 
     await page.keyboard.press('Escape');
     await expect(methodSelect(page)).toBeHidden();
-    await expect.soft(welcomeSyncBtn(page)).toHaveText('設定済み');
+    await expect.soft(welcomeSyncBtn(page)).toHaveText('設定済');
 
     await reloadApp(page);
     await expect(welcomeSyncBtn(page)).toBeVisible();
@@ -91,7 +91,7 @@ test('修正前にフォルダをつないだ人 (フォルダは残り、保存
     await expect(syncStatus(page)).toContainText('同期済み');
 
     expect.soft((await readSyncConfig(page))?.method ?? null, '再読込後の保存先の設定 (bookshelf_sync) の method').toBe('local');
-    await expect.soft(welcomeSyncBtn(page)).toHaveText('設定済み');
+    await expect.soft(welcomeSyncBtn(page)).toHaveText('設定済');
     await expectSettingsShowConnectedFolder(page);
 });
 

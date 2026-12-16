@@ -37,8 +37,8 @@ test('@gate J1-3 J1-4 PC で保存先を「この端末のフォルダ」にし�
         await expect(methodSelect(page)).toBeHidden();
     });
 
-    await test.step('確認: ホームの案内の1つめの手順が「設定済み」になっている', async () => {
-        await expect(welcomeSyncBtn(page)).toHaveText('設定済み');
+    await test.step('確認: ホームの案内の1つめの手順が「設定済」になっている', async () => {
+        await expect(welcomeSyncBtn(page)).toHaveText('設定済');
     });
 
     await test.step('操作: 再読込して、案内の1つめの手順のボタンを押して設定を開く', async () => {

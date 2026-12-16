@@ -435,7 +435,7 @@ class _BookDetailMethods {
             const c = this._readDateChoice(row);
             if (c.kind === 'date' && !c.ymd) {
                 // 日付を選んで空のまま決定 → 書かずに知らせる
-                this._applyReadDateEverywhere(asin, { error: '日付を入れてください。', kind: 'date', ymd: '', focus: '.bd-readdate-input' });
+                this._applyReadDateEverywhere(asin, { error: '読了日が空です。', kind: 'date', ymd: '', focus: '.bd-readdate-input' });
                 return;
             }
             await this._saveReadDateFromUi(asin, c.kind === 'date' ? c.ymd : c.kind, c);

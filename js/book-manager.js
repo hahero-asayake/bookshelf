@@ -374,12 +374,12 @@ class BookManager {
         const asin = bookData.asin;
 
         if (!asin || !this.isValidASIN(asin)) {
-            throw new Error('有効なASINが必要です');
+            throw new Error('ASIN が正しくありません');
         }
 
         // 重複チェック
         if (this.library.books.find(book => book.asin === asin)) {
-            throw new Error('この本は既に蔵書に追加されています');
+            throw new Error('この本はすでに蔵書にあります');
         }
 
         const newBook = {

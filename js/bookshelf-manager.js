@@ -178,8 +178,8 @@ class BookshelfManager {
     nameConflictMessage(name, parentRef, kind = 'name') {
         const parentKey = this._parentKeyOf(parentRef);
         const where = parentKey == null ? 'トップ階層に' : `「${this.getPathLabel(parentKey) || parentKey}」の下に`;
-        if (kind === 'move') return `${where}「${name}」という本棚がすでにあるため移動できません。先にどちらかの名前を変えてください`;
-        return `${where}「${name}」という本棚がすでにあります。別の名前にしてください`;
+        if (kind === 'move') return `${where}「${name}」という本棚がすでにあり、移せません。先にどちらかの名前を変えてください。`;
+        return `${where}「${name}」という本棚がすでにあります。別の名前にしてください。`;
     }
 
     _nameConflictError(conflict, parentRef, kind) {
@@ -247,7 +247,7 @@ class BookshelfManager {
         const internalId = generateInternalId();
         const slug = meta.slug || meta.id || `bookshelf_${Date.now()}`;
         if (this.getBySlug(slug)) {
-            throw new Error(`slug "${slug}" は既に存在します`);
+            throw new Error(`同じ名前の本棚がすでにあります（${slug}）。別の名前にしてください。`);
         }
         const parentId = meta.parent || this.getAllInternalId();
         const allId = this.getAllInternalId();
@@ -290,7 +290,7 @@ class BookshelfManager {
 
     update(internalId, meta) {
         const bs = this.getById(internalId);
-        if (!bs) throw new Error('本棚が見つかりません');
+        if (!bs) throw new Error('本棚が見つかりません。');
         // 同じ親の下の同名を、どの欄を書く前にも止める (イシュー#745)。名前を変えない編集 (アイコン・説明) は
         // 既存の同名でも通す。名前が比べ方で今と同じなら、変えていないと見る。
         if (!bs.isSpecial) {
@@ -313,7 +313,7 @@ class BookshelfManager {
                 // all 等の特殊本棚は親を持てない
             } else {
                 if (!this.canSetParent(internalId, meta.parent)) {
-                    throw new Error('循環参照になるため親に設定できません');
+                    throw new Error('本棚を自分の中の本棚の下へは移せません。');
                 }
                 bs.parent = meta.parent;
             }
@@ -347,11 +347,11 @@ class BookshelfManager {
     // { valid, reason, addedToNewParent, targetShelves:[{name, key, addCount}] }
     previewReparent(internalId, newParentId) {
         const bs = this.getById(internalId);
-        if (!bs) return { valid: false, reason: '本棚が見つかりません' };
-        if (bs.isSpecial) return { valid: false, reason: '特殊本棚は移動できません' };
+        if (!bs) return { valid: false, reason: '本棚が見つかりません。' };
+        if (bs.isSpecial) return { valid: false, reason: '「すべての本」は移せません。' };
         const targetParent = newParentId || this.getAllInternalId();
         if (!this.canSetParent(internalId, targetParent)) {
-            return { valid: false, reason: '循環参照になるため移動できません' };
+            return { valid: false, reason: '本棚を自分の中の本棚へは移せません。' };
         }
         const conflict = this._moveConflict(bs, targetParent);
         if (conflict) {
@@ -374,11 +374,11 @@ class BookshelfManager {
     // reparent 適用。親を差し替え、部分木の本を新親チェーンへ補充。
     reparent(internalId, newParentId) {
         const bs = this.getById(internalId);
-        if (!bs) throw new Error('本棚が見つかりません');
-        if (bs.isSpecial) throw new Error('特殊本棚は移動できません');
+        if (!bs) throw new Error('本棚が見つかりません。');
+        if (bs.isSpecial) throw new Error('「すべての本」は移せません。');
         const targetParent = newParentId || this.getAllInternalId();
         if (!this.canSetParent(internalId, targetParent)) {
-            throw new Error('循環参照になるため移動できません');
+            throw new Error('本棚を自分の中の本棚へは移せません。');
         }
         const conflict = this._moveConflict(bs, targetParent);
         if (conflict) throw this._nameConflictError(conflict, targetParent, 'move');
@@ -419,11 +419,11 @@ class BookshelfManager {
     // slug リネーム: ファイル名変更（旧ファイル削除 + 新ファイル書込）。internalId は不変。
     async rename(internalId, newSlug) {
         const bs = this.getById(internalId);
-        if (!bs) throw new Error('本棚が見つかりません');
-        if (bs.isSpecial) throw new Error('特殊本棚（all 等）は slug を変更できません');
+        if (!bs) throw new Error('本棚が見つかりません。');
+        if (bs.isSpecial) throw new Error('「すべての本」の名前は変えられません。');
         if (bs.id === newSlug) return bs;
         if (this.getBySlug(newSlug)) {
-            throw new Error(`slug "${newSlug}" は既に存在します`);
+            throw new Error(`同じ名前の本棚がすでにあります（${newSlug}）。別の名前にしてください。`);
         }
         const oldSlug = bs.id;
         bs.id = newSlug;
@@ -448,7 +448,7 @@ class BookshelfManager {
     async remove(internalId, { confirmCallback } = {}) {
         const bs = this.getById(internalId);
         if (!bs) return false;
-        if (bs.isSpecial) throw new Error('特殊本棚（all 等）は削除できません');
+        if (bs.isSpecial) throw new Error('「すべての本」は削除できません。');
         const descendants = this.getDescendants(internalId);
         const allTargets = [bs, ...descendants];
 

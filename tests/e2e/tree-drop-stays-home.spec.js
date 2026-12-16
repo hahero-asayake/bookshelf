@@ -142,7 +142,7 @@ test.describe('ツリーで本棚を落とした後もホームのまま (イシ
     test('5. 親を自分の子の真ん中へ落とす → 循環の知らせが出て、ホームのまま', async ({ page }) => {
         await bootApp(page);
         await mouseDrag(page, await box(page, 'p649'), at(await box(page, 'c649'), 0.5));
-        await expect(page.locator('.toast', { hasText: '循環参照になるため移動できません' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '本棚を自分の中の本棚へは移せません。' })).toBeVisible();
         await settleAfterDrop(page);
         await expectHome(page);
         expect(await parentOf(page, 'p649')).toBe('fixall001');

@@ -17,8 +17,8 @@ const fixtureLibrary = readFileSync(join(here, '../fixtures/fixture-library.json
 const ASIN = 'B000000001';
 const ALL = 'fixall001';
 
-const MSG_CREATE = '「小説」の下に「SF」という本棚がすでにあります。別の名前にしてください';
-const MSG_MOVE = '「小説」の下に「SF」という本棚がすでにあるため移動できません。先にどちらかの名前を変えてください';
+const MSG_CREATE = '「小説」の下に「SF」という本棚がすでにあります。別の名前にしてください。';
+const MSG_MOVE = '「小説」の下に「SF」という本棚がすでにあり、移せません。先にどちらかの名前を変えてください。';
 
 // 小説 > SF > 海外 (3階層)・小説 > ミステリー・漫画 > SF。dup: true で 小説 の下に2つ目の「SF」を足す (既存の同名)
 async function bootApp(page, { dup = false, stubSave = true } = {}) {

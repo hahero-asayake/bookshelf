@@ -1777,7 +1777,7 @@ class VirtualBookshelf {
         const host = document.getElementById('bulk-shelf-list');
         if (!host) return;
         const shelves = (this.userData.bookshelves || []).filter(b => !b.isSpecial);
-        if (!shelves.length) { host.innerHTML = `<div class="cmdk-empty">本棚がありません</div>`; return; }
+        if (!shelves.length) { host.innerHTML = `<div class="cmdk-empty">本棚がありません。</div>`; return; }
         host.innerHTML = shelves.map(bs => `
             <button type="button" class="bookshelf-popover-item" data-bs-internal="${bs.internalId || bs.id}">
                 <span class="bs-popover-icon" data-icon-value="${(bs.iconName || '').replace(/"/g, '&quot;')}">${window.renderIcon(bs.iconName || 'library', { size: 16 })}</span>
@@ -1823,7 +1823,7 @@ class VirtualBookshelf {
         if (typeof this.renderBookshelfList === 'function') this.renderBookshelfList();
         if (typeof this._renderSidebarTree === 'function') this._renderSidebarTree();
         const ancMsg = ancestors.length ? `\n（祖先にも自動追加: ${ancestors.map(a => this.bookshelfManager.getShelfTextLabel(a)).join('、')}）` : '';
-        toast(`${added} 冊を「${this.bookshelfManager.getShelfTextLabel(shelf)}」に追加しました${ancMsg}`);
+        toast(`${added} 冊を「${this.bookshelfManager.getShelfTextLabel(shelf)}」に追加しました${ancMsg}。`);
     }
 
     async _bulkExclude() {
@@ -1833,7 +1833,7 @@ class VirtualBookshelf {
         const pubNote = this._artPublishedNoteFor ? await this._artPublishedNoteFor(asins) : '';
         const okBulkExclude = await confirmDialog({
             title: 'すべての本から除外',
-            message: `選択した ${asins.length} 冊を all から除外しますか？\n\n再Kindle取込でも復活しません。除外一覧から解除できます。${pubNote}`,
+            message: `選択した ${asins.length} 冊を all から除外しますか？\n\n取り込み直しても戻りません。除外一覧で解除すると戻ります。${pubNote}`,
             okLabel: '除外する',
             danger: true
         });
@@ -1849,7 +1849,7 @@ class VirtualBookshelf {
         this.updateDisplay();
         this.updateStats();
         this._onLibraryChanged();
-        toast(`${asins.length} 冊を除外しました`);
+        toast(`${asins.length} 冊を除外しました。`);
     }
 
     /**
@@ -1911,11 +1911,11 @@ class VirtualBookshelf {
     async _bulkRemoveFromShelf() {
         const curShelf = (this.userData.bookshelves || []).find(b => b.id === this.currentBookshelf);
         if (!curShelf || curShelf.isSpecial) {
-            toast('「すべての本」では使えません。蔵書から外すには「すべての本から除外」を使ってください。');
+            toast('「すべての本」から外す時は「すべての本から除外」を使います。');
             return;
         }
         const asins = [...(this.selectedAsins || [])].filter(a => (curShelf.books || []).includes(a));
-        if (!asins.length) { toast('この本棚にある本を選択してください'); return; }
+        if (!asins.length) { toast('この本棚の本が選ばれていません。'); return; }
         if (!(await window.confirmDialog({ message: `選択した ${asins.length} 冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しますか？\n\n本自体は削除されません（子の本棚に入っている場合はそこからも外れます）。`, danger: true, okLabel: '外す' }))) return;
         for (const asin of asins) {
             this.bookshelfManager.removeBookFromBookshelf(curShelf.internalId, asin);
@@ -1926,7 +1926,7 @@ class VirtualBookshelf {
         this.applyFilters();
         this.updateDisplay();
         if (typeof this._renderSidebarTree === 'function') this._renderSidebarTree();
-        toast(`${asins.length} 冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しました`);
+        toast(`${asins.length} 冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しました。`);
     }
 
     search(query) {
@@ -2698,7 +2698,7 @@ class VirtualBookshelf {
             head('book-plus', 'まだ本がありません', 'Kindle から取り込むか、ASIN を手動で追加すると、ここに本が並びます。');
             action('本を取り込む', true, () => this.showImportModal());
         } else {
-            head('book-plus', `「${shelf ? shelf.name : 'この本棚'}」にはまだ本がありません`, '「すべての本」から本を選んで、この本棚に追加できます。');
+            head('book-plus', `「${shelf ? shelf.name : 'この本棚'}」にはまだ本がありません`, '「すべての本」で本を選び、この本棚に追加します。');
             action('すべての本を見る', false, () => this.switchBookshelf('all'));
         }
         return wrap;
@@ -6251,7 +6251,7 @@ class VirtualBookshelf {
 
         const name = nameInput.value.trim();
         if (!name) {
-            toast('本棚の名前を入力してください');
+            toast('本棚の名前が空です。');
             nameInput.focus();
             return;
         }
@@ -6385,7 +6385,7 @@ class VirtualBookshelf {
             confirmCallback: async (targets) => {
                 _removedTargets = targets.slice();
                 const cascade = targets.length > 1
-                    ? `\n\n子孫本棚もカスケード削除されます:\n${targets.map(t => `・${this.bookshelfManager.getShelfTextLabel(t)}`).join('\n')}`
+                    ? `\n\n下の子の本棚もまとめて削除されます:\n${targets.map(t => `・${this.bookshelfManager.getShelfTextLabel(t)}`).join('\n')}`
                     : '';
                 return await confirmDialog({
                     title: '本棚を削除',
@@ -6447,24 +6447,24 @@ class VirtualBookshelf {
         // select は id ではなく class + data-asin で描画される (showBookDetail の addBookshelfHtml 参照)
         const bookshelfSelect = document.querySelector(`.bookshelf-select[data-asin="${CSS.escape(asin)}"]`);
         if (!bookshelfSelect) {
-            toast('本棚を選択してください');
+            toast('本棚が選ばれていません。');
             return;
         }
         const bookshelfId = bookshelfSelect.value;
 
         if (!bookshelfId) {
-            toast('本棚を選択してください');
+            toast('本棚が選ばれていません。');
             return;
         }
 
         const bookshelf = this.bookshelfManager.getBySlug(bookshelfId);
         if (!bookshelf) {
-            toast('本棚が見つかりません');
+            toast('本棚が見つかりません。');
             return;
         }
 
         if ((bookshelf.books || []).includes(asin)) {
-            toast(`この本は既に「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」に追加済みです`);
+            toast(`この本は「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」に入っています。`);
             return;
         }
 
@@ -6497,7 +6497,7 @@ class VirtualBookshelf {
         const descendantMsg = propagateTo.length > 0
             ? `\n（子孫にも追加: ${propagateTo.length}個の本棚）`
             : '';
-        toast(`「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」に追加しました${ancestorMsg}${descendantMsg}`);
+        toast(`「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」に追加しました${ancestorMsg}${descendantMsg}。`);
         bookshelfSelect.value = '';
     }
 
@@ -6565,12 +6565,12 @@ class VirtualBookshelf {
     async removeFromBookshelf(asin, bookshelfId) {
         const bookshelf = this.bookshelfManager.getBySlug(bookshelfId);
         if (!bookshelf || !bookshelf.books) {
-            toast('本棚が見つかりません');
+            toast('本棚が見つかりません。');
             return;
         }
         // 特殊本棚（all）からの削除は permanent でないため excludeBook を案内
         if (bookshelf.isSpecial) {
-            toast('「全ての本」から本を外すには「all から除外」ボタンを使ってください');
+            toast('「すべての本」から外す時は「すべての本から除外」を使います。');
             return;
         }
 
@@ -6578,7 +6578,7 @@ class VirtualBookshelf {
         const bookTitle = book ? book.title : 'この本';
 
         if (!bookshelf.books.includes(asin)) {
-            toast(`この本は「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」にありません`);
+            toast(`この本は「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」にありません。`);
             return;
         }
 
@@ -6588,7 +6588,7 @@ class VirtualBookshelf {
         let confirmMsg = `「${bookTitle}」を「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」から除外しますか？\n\n本自体は削除されず、この本棚からのみ削除されます。`;
         if (descendantsWithBook.length > 0) {
             const names = descendantsWithBook.map(d => `・${this.bookshelfManager.getShelfTextLabel(d)}`).join('\n');
-            confirmMsg += `\n\n子孫本棚にも含まれているため、自動カスケード削除されます:\n${names}`;
+            confirmMsg += `\n\n子の本棚からもまとめて外れます:\n${names}`;
         }
 
         if (!(await window.confirmDialog({ message: confirmMsg, danger: true, okLabel: '除外する' }))) return;
@@ -6606,7 +6606,7 @@ class VirtualBookshelf {
         // 左ツリーの本棚の冊数と、ホームの本棚別 Top5 を描き直す (イシュー#615)
         this._onLibraryChanged();
 
-        toast(`「${bookTitle}」を「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」から除外しました`);
+        toast(`「${bookTitle}」を「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」から除外しました。`);
         this.closeModal();
     }
 
@@ -6706,14 +6706,14 @@ class VirtualBookshelf {
     async excludeBook(asin) {
         const book = this.books.find(b => b.asin === asin);
         if (!book) {
-            toast('指定された書籍が見つかりません');
+            toast('本が見つかりません。');
             return;
         }
         // 公開中の記事に入っている本なら件数を足す (記事からは消さず、次の更新で公開から消える・イシュー#669)
         const pubNote = this._artPublishedNoteFor ? await this._artPublishedNoteFor([asin]) : '';
         const okExclude = await confirmDialog({
             title: 'すべての本から除外',
-            message: `「${book.title}」を all から除外しますか？\n\n再Kindle取込でも復活しません。\n除外一覧から解除できます。${pubNote}`,
+            message: `「${book.title}」を all から除外しますか？\n\n取り込み直しても戻りません。\n除外一覧で解除すると戻ります。${pubNote}`,
             okLabel: '除外する',
             danger: true
         });
@@ -6731,7 +6731,7 @@ class VirtualBookshelf {
         this.updateStats();
         this._onLibraryChanged();
         this.closeModal();
-        toast(`「${book.title}」を除外しました`);
+        toast(`「${book.title}」を除外しました。`);
     }
 
     /**
@@ -6747,7 +6747,7 @@ class VirtualBookshelf {
         if (!book) {
             // 書誌が端末に無い時 (この決まりより前に、保存先なしで除外して再読込した控え) は、除外を外さずに知らせる。
             // 外すと除外一覧にも蔵書にも出ない本になる (イシュー#675)。取込で書誌を補うと戻せる (_fillExcludedBooksFrom)
-            toast('この本の書誌が端末に残っていないため、元に戻せません。Kindle の取込で同じ本を読み込むと、元に戻せるようになります。', { type: 'warning' });
+            toast('書誌が端末に無いため、Kindle から取り込み直すまで戻せません。', { type: 'warning' });
             return;
         }
 
@@ -7648,7 +7648,7 @@ class VirtualBookshelf {
     async deleteBook(asin) {
         const book = this.books.find(b => b.asin === asin);
         if (!book) {
-            toast('指定された書籍が見つかりません');
+            toast('本が見つかりません。');
             return;
         }
 
@@ -7707,10 +7707,10 @@ class VirtualBookshelf {
             // モーダルを閉じる
             this.closeModal();
 
-            toast(`「${book.title}」を削除しました`);
+            toast(`「${book.title}」を削除しました。`);
         } catch (error) {
             console.error('削除エラー:', error);
-            toast(`削除に失敗しました: ${error.message}`);
+            toast(`本を削除できませんでした（${error.message}）。`);
         }
     }
 
@@ -7728,19 +7728,19 @@ class VirtualBookshelf {
         const newUpdatedAsin = updatedAsinInput.value.trim();
 
         if (!newTitle) {
-            toast('タイトルは必須です');
+            toast('タイトルが空です。');
             return;
         }
 
         // オリジナルASINの妥当性チェック
         if (!newOriginalAsin || !this.bookManager.isValidASIN(newOriginalAsin)) {
-            toast('🔖 オリジナルASINは10桁の英数字で入力してください（例: B07ABC1234）');
+            toast('オリジナルASINは10桁の英数字です（例: B07ABC1234）。');
             return;
         }
 
         // 変更後ASINの妥当性チェック
         if (newUpdatedAsin && !this.bookManager.isValidASIN(newUpdatedAsin)) {
-            toast('変更後ASINは10桁の英数字で入力してください（例: B07ABC1234）');
+            toast('変更後ASINは10桁の英数字です（例: B07ABC1234）。');
             return;
         }
 
@@ -7748,7 +7748,7 @@ class VirtualBookshelf {
         if (newOriginalAsin !== asin) {
             const existingBook = this.books.find(book => book.asin === newOriginalAsin);
             if (existingBook) {
-                toast('🔖 このオリジナルASINは既に使用されています');
+                toast('このオリジナルASINはほかの本が使っています。');
                 return;
             }
         }
@@ -7816,7 +7816,7 @@ class VirtualBookshelf {
                 this.applyFilters();
                 this.updateStats();
 
-                toast('本の情報を更新しました');
+                toast('本の情報を更新しました。');
 
                 // 編集モードから表示モードに戻る
                 if (newOriginalAsin !== asin) {
@@ -7833,7 +7833,7 @@ class VirtualBookshelf {
 
         } catch (error) {
             console.error('本の更新エラー:', error);
-            toast(`更新に失敗しました: ${error.message}`);
+            toast(`本の情報を更新できませんでした（${error.message}）。`);
         }
     }
 
@@ -8047,7 +8047,7 @@ class VirtualBookshelf {
             // まず既存の蔵書データから同じASINがないかチェック
             const existingBook = this.books.find(book => book.asin === asin);
             if (existingBook) {
-                throw new Error('この本は既に蔵書に追加されています');
+                throw new Error('この本はすでに蔵書にあります');
             }
             
             // Amazon画像URLから表紙画像の存在確認
@@ -8092,19 +8092,19 @@ class VirtualBookshelf {
         const asin = asinInput.value.trim();
 
         if (!asin) {
-            this.showASINStatus('error', 'ASINを入力してください');
+            this.showASINStatus('error', 'ASIN が空です。');
             return;
         }
 
         if (!this.bookManager.isValidASIN(asin)) {
-            this.showASINStatus('error', '有効なASINフォーマットではありません（例: B012345678）');
+            this.showASINStatus('error', 'ASIN は10桁の英数字です（例: B012345678）。');
             return;
         }
 
         // ローディング状態を表示
-        this.showASINStatus('loading', '書籍情報を取得中...');
+        this.showASINStatus('loading', '書籍情報を取得中');
         fetchBtn.disabled = true;
-        fetchBtn.textContent = '取得中...';
+        fetchBtn.textContent = '取得中';
 
         try {
             const bookData = await this.bookManager.fetchBookDataFromAmazon(asin);
@@ -8119,14 +8119,14 @@ class VirtualBookshelf {
             if (bookData.title && bookData.title !== 'タイトル未取得' && bookData.title !== '') {
                 this.showASINStatus('success', `自動取得成功: ${bookData.title}`);
             } else {
-                this.showASINStatus('error', '情報取得できませんでした。手動で入力してください。');
+                this.showASINStatus('error', '書籍情報を取得できませんでした。手動で入力してください。');
                 // 自動取得失敗の場合、タイトルフィールドにフォーカス
                 titleInput.focus();
             }
 
         } catch (error) {
             console.error('書籍情報取得エラー:', error);
-            this.showASINStatus('error', '取得に失敗しました。手動で入力してください。');
+            this.showASINStatus('error', '書籍情報を取得できませんでした。手動で入力してください。');
         } finally {
             // ボタンを元に戻す
             fetchBtn.disabled = false;
@@ -8188,17 +8188,17 @@ class VirtualBookshelf {
         const dateInput = readKind === 'date' ? rawDate : '';
 
         if (!asin) {
-            toast('ASINを入力してください');
+            toast('ASIN が空です。');
             return;
         }
 
         if (!title) {
-            toast('タイトルを入力してください');
+            toast('タイトルが空です。');
             return;
         }
 
         if (readKind === 'date' && !dateInput) {
-            toast('日付を入れてください。');
+            toast('読了日が空です。');
             return;
         }
 
@@ -8257,7 +8257,7 @@ class VirtualBookshelf {
 
         } catch (error) {
             console.error('追加エラー:', error);
-            toast(`追加に失敗しました: ${error.message}`);
+            toast(`本を追加できませんでした（${error.message}）。`);
         }
     }
 
