@@ -1013,8 +1013,10 @@ async function gateReasons(env, uid, { profile } = {}) {
     if (!(await readUnlisted(env, uid, rec))) {
         let name = '';
         if (profile && typeof profile === 'object' && !Array.isArray(profile)) {
+            // push の名前を採るのは syncProfile が保存する時と同じ条件 (名前も自己紹介・リンクも検査を通る) だけ (イシュー#959 step6)。
+            // 自己紹介・リンクが落ちた公開は名前も保存されない＝門だけ通ると D1 の名前が空のまま記事が出る
             const n = normalizeProfileName(profile.displayName);
-            if (!n.error) name = n.name;
+            if (!n.error && !parseProfileTexts(profile).error) name = n.name;
         }
         if (!name && hasD1(env)) {
             const row = await env.DB.prepare(`SELECT display_name FROM profiles WHERE uid = ?1`).bind(uid).first();
@@ -1533,6 +1535,7 @@ async function handleProfilePut(request, env) {
             links = CASE WHEN excluded.texts_at > 0 THEN excluded.links ELSE profiles.links END,
             texts_at = CASE WHEN excluded.texts_at > 0 THEN excluded.texts_at ELSE profiles.texts_at END`
     ).bind(sess.uid, name == null ? '' : name, now, t.present ? t.bio : '', t.present ? JSON.stringify(t.links) : '[]', t.present ? now : 0, hasName ? 1 : 0).run();
+    if (hasName && name) await promotePending(env, sess.uid);   // 名前が入ったら公開待ちを繰り上げる (公開の口と同じ・#958。失敗しても成功させる)
     const row = await env.DB.prepare(`SELECT display_name, avatar_v, status, bio, links FROM profiles WHERE uid = ?1`).bind(sess.uid).first();
     let links = [];
     try { const a = JSON.parse(row.links || '[]'); if (Array.isArray(a)) links = a.map(l => ({ kind: String(l.kind), url: String(l.url) })); } catch (_) { /* 空で返す */ }
