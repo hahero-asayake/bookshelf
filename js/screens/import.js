@@ -107,7 +107,7 @@ class _ImportMethods {
 
             visibleCount++;
             const stateClass = isExisting ? 'existing-book' : (isExcluded ? 'excluded-book' : '');
-            const stateLabel = isExisting ? '(取り込み済み)' : (isExcluded ? '(除外済み・取り込みません)' : '');
+            const stateLabel = isExisting ? '(取込済)' : (isExcluded ? '(除外済・取り込みません)' : '');
             const bookItem = document.createElement('div');
             bookItem.className = `book-selection-item ${stateClass}`;
             bookItem.dataset.bookIndex = index;
@@ -130,10 +130,10 @@ class _ImportMethods {
         }
 
         const newBooks = totalBooks - existingBooks - excludedBooks;
-        const excludedPart = excludedBooks > 0 ? ` ／ 除外済み: ${excludedBooks}冊` : '';
+        const excludedPart = excludedBooks > 0 ? ` ／ 除外済: ${excludedBooks}冊` : '';
         const kindleStatusPart = (revokedBooks > 0 || kuPrimeBooks > 0)
             ? ` ／ うち利用終了: ${revokedBooks}冊・KU/Prime: ${kuPrimeBooks}冊` : '';
-        statsElement.textContent = `全体: ${totalBooks}冊 ／ 新規: ${newBooks}冊 ／ 取り込み済み: ${existingBooks}冊（自動更新対象）${excludedPart} ／ 表示中: ${visibleBooks}冊${kindleStatusPart}`;
+        statsElement.textContent = `全体: ${totalBooks}冊 ／ 新規: ${newBooks}冊 ／ 取込済: ${existingBooks}冊（自動更新対象）${excludedPart} ／ 表示中: ${visibleBooks}冊${kindleStatusPart}`;
     }
     
     setupBookSelectionListeners() {
@@ -222,11 +222,11 @@ class _ImportMethods {
         for (const b of selectedBooks) selectedAsinCounts.set(b.asin, (selectedAsinCounts.get(b.asin) || 0) + 1);
         const dupAsinCount = [...selectedAsinCounts.values()].filter((c) => c > 1).length;
         if (dupAsinCount > 0) {
-            toast(`取込データに同じASINの本が複数含まれています(${dupAsinCount}件)。重複したまま取り込まれます。`, { type: 'warn' });
+            toast(`同じ ASIN の本が ${dupAsinCount} 件重なっていますが、そのまま取り込みます。`, { type: 'warn' });
         }
 
         if (selectedBooks.length === 0 && existingStatusUpdates.length === 0) {
-            toast('取り込む本を選んでください');
+            toast('取り込む本を選んでください。');
             return;
         }
 
@@ -267,7 +267,7 @@ class _ImportMethods {
 
         } catch (error) {
             console.error('選択インポートエラー:', error);
-            toast(`取り込みに失敗しました: ${error.message}`);
+            toast(`取り込めませんでした（${error.message}）。`);
         }
     }
     
@@ -356,7 +356,7 @@ class _ImportMethods {
             setupEl.open = !done;
             // 手順1の注記: 未登録=「最初の1回だけ」/ 登録済み (実取込成功で自動記録)=「登録済み」
             const state = setupEl.querySelector('.import-setup-state');
-            if (state) state.textContent = done ? '登録済み' : '最初の1回だけ';
+            if (state) state.textContent = done ? '登録済' : '最初の1回だけ';
         }
         // 方式② (直接貼付): 初回準備が済んでいれば畳む (ブックマーク不具合時のフォールバック位置づけ)。
         // スマホでは常に畳み、見出し注記も「PCで保存したデータがあるとき」向けに差し替える
@@ -410,7 +410,7 @@ class _ImportMethods {
     async importFromFile() {
         const fileInput = document.getElementById('kindle-file-input');
         if (!fileInput.files || fileInput.files.length === 0) {
-            toast('ファイルを選択してください');
+            toast('ファイルを選択してください。');
             return;
         }
 
@@ -425,7 +425,7 @@ class _ImportMethods {
             
         } catch (error) {
             console.error('ファイル読み込みエラー:', error);
-            toast(`ファイルの読み込みに失敗しました: ${error.message}`);
+            toast(`ファイルを読み込めませんでした（${error.message}）。`);
         }
     }
 
@@ -435,12 +435,12 @@ class _ImportMethods {
      */
     importFromPastedText(text) {
         const raw = String(text || '').trim();
-        if (!raw) { toast('取込データを貼り付けてください'); return; }
+        if (!raw) { toast('取込データを貼り付けてください。'); return; }
         let parsed;
         try {
             parsed = JSON.parse(raw);
         } catch (e) {
-            toast('取込データとして読み取れませんでした。「コピーしました」と出た内容を、そのまま全部貼り付けてください。', { type: 'error' });
+            toast('取込データではありません。「コピーしました」と出た内容を全部貼ってください。', { type: 'error' });
             return;
         }
         // ハイライト用の取込ブックマークがコピーした物 (イシュー#934) は type で見分ける
@@ -467,7 +467,7 @@ class _ImportMethods {
             if (ta) ta.value = text;
             this.importFromPastedText(text);
         } catch (e) {
-            toast('クリップボードを読み取れませんでした。「取込データを直接渡す」の欄に手で貼り付けてください。', { type: 'warn' });
+            toast('クリップボードを読めませんでした。欄に手で貼り付けてください。', { type: 'warn' });
             // 方式④を自動で開いて貼り付け先へフォーカス
             const d = document.getElementById('import-method-data');
             if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); }
@@ -504,7 +504,7 @@ class _ImportMethods {
         // 安全弁: Active のみの件数(ao)を基準に、全件取得(items)がそれを下回ったら失敗させる。
         const panelSrc = this._buildKindleBookmarkletPanelCode();
         const fetchSrc = `var fp=async function(st,isl){var body={contentType:"Ebook",contentCategoryReference:"booksAll",showSharedContent:true,fetchCriteria:{sortOrder:"DESCENDING",sortIndex:"DATE",startIndex:st,batchSize:100,totalContentCount:-1},surfaceType:"Desktop"};if(isl)body.itemStatusList=isl;var p=JSON.stringify(body);var r=await fetch("https://www.amazon.co.jp/hz/mycd/digital-console/ajax",{headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({activity:"GetContentOwnershipData",activityInput:p,csrfToken:c}),method:"POST",credentials:"include"});var j=await r.json();if(j.success===false)throw new Error(JSON.stringify(j.error));return j.GetContentOwnershipData;};`;
-        const code = `(async()=>{${panelSrc}var m=bp('bookshelf: 蔵書を取得しています…',false,false);try{var c=window.csrfToken;if(!c){for(var si=0;si<document.scripts.length;si++){var mm=(document.scripts[si].textContent||"").match(/csrfToken['"]?\\s*[:=]\\s*['"]([^'"]{8,})['"]/);if(mm){c=mm[1];break;}}}if(!c){var te=document.querySelector('input[name="csrfToken"], meta[name="csrfToken"]');c=te?(te.value||te.content||null):null;}if(!c){bp('Amazonの蔵書一覧ページ（digital-console/contentlist/booksAll）で実行してください',true,true);return;}${fetchSrc}var ao=await fp(0,["Active"]);var aoc=ao.numberOfItems||0;var f0=await fp(0);var t=f0.numberOfItems||0;var fc=f0.items.length;bu(m,'bookshelf: 蔵書を取得しています…（'+fc+'/'+t+'件）');var ss=[];for(var s2=100;s2<t;s2+=100)ss.push(s2);var rest=await Promise.all(ss.map(function(s3){return fp(s3).then(function(d){fc+=d.items.length;bu(m,'bookshelf: 蔵書を取得しています…（'+fc+'/'+t+'件）');return d;});}));var items=f0.items;for(var ri=0;ri<rest.length;ri++)items=items.concat(rest[ri].items);if(items.length===0)throw new Error('取得件数が0件でした。Amazon側の仕様が変わった可能性があります。');if(items.length<aoc)throw new Error('取得件数('+items.length+'件)が「Active」のみの件数('+aoc+'件)を下回りました。');var pl=items.map(function(i){return{title:i.title,authors:i.authors,acquiredTime:i.acquiredTime,readStatus:i.readStatus,asin:i.asin,productImage:i.productImage,originType:i.originType,statusFromPlatformSearch:i.statusFromPlatformSearch,lendingType:i.lendingType,lendingStatus:i.lendingStatus};});bu(m,'bookshelf: '+pl.length+'件を送信しています…');var u=new URLSearchParams(location.search);var rid=u.get('bs_relay');var hub=u.get('bs_hub');if(rid&&hub){try{await fetch(hub+'/kindle/relay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:rid,items:pl})});bp(pl.length+'冊を bookshelf に送信しました。bookshelf タブに戻ってください。',false,true);return;}catch(re){console.warn('relay failed:',re);}}if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'kindleBookshelfExport',ok:true,items:pl},'*');bp(pl.length+'冊を bookshelf に送信しました。',false,false);try{window.close();}catch(_){}setTimeout(function(){bp(pl.length+'冊を bookshelf に送信しました。このタブは閉じてください。',false,true);},1000);return;}await navigator.clipboard.writeText(JSON.stringify(pl));bp(pl.length+'冊取得。クリップボードにコピーしました。bookshelf の「取込データを直接渡す」に貼り付けてください。',false,true);}catch(e){console.error(e);var msg=e.message||String(e);if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'kindleBookshelfExport',ok:false,error:msg},'*');}bp('失敗: '+msg,true,true);}})();`;
+        const code = `(async()=>{${panelSrc}var m=bp('bookshelf: 蔵書を取得しています…',false,false);try{var c=window.csrfToken;if(!c){for(var si=0;si<document.scripts.length;si++){var mm=(document.scripts[si].textContent||"").match(/csrfToken['"]?\\s*[:=]\\s*['"]([^'"]{8,})['"]/);if(mm){c=mm[1];break;}}}if(!c){var te=document.querySelector('input[name="csrfToken"], meta[name="csrfToken"]');c=te?(te.value||te.content||null):null;}if(!c){bp('Amazon の蔵書一覧のページで押してください。URL: digital-console/contentlist/booksAll',true,true);return;}${fetchSrc}var ao=await fp(0,["Active"]);var aoc=ao.numberOfItems||0;var f0=await fp(0);var t=f0.numberOfItems||0;var fc=f0.items.length;bu(m,'bookshelf: 蔵書を取得しています…（'+fc+'/'+t+'件）');var ss=[];for(var s2=100;s2<t;s2+=100)ss.push(s2);var rest=await Promise.all(ss.map(function(s3){return fp(s3).then(function(d){fc+=d.items.length;bu(m,'bookshelf: 蔵書を取得しています…（'+fc+'/'+t+'件）');return d;});}));var items=f0.items;for(var ri=0;ri<rest.length;ri++)items=items.concat(rest[ri].items);if(items.length===0)throw new Error('本が0冊でした。Amazon のページの作りが変わったかもしれません。');if(items.length<aoc)throw new Error('取得件数('+items.length+'件)が「Active」のみの件数('+aoc+'件)を下回りました。');var pl=items.map(function(i){return{title:i.title,authors:i.authors,acquiredTime:i.acquiredTime,readStatus:i.readStatus,asin:i.asin,productImage:i.productImage,originType:i.originType,statusFromPlatformSearch:i.statusFromPlatformSearch,lendingType:i.lendingType,lendingStatus:i.lendingStatus};});bu(m,'bookshelf: '+pl.length+'件を送信しています…');var u=new URLSearchParams(location.search);var rid=u.get('bs_relay');var hub=u.get('bs_hub');if(rid&&hub){try{await fetch(hub+'/kindle/relay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:rid,items:pl})});bp(pl.length+'冊をアプリに送りました。アプリのタブに戻ってください。',false,true);return;}catch(re){console.warn('relay failed:',re);}}if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'kindleBookshelfExport',ok:true,items:pl},'*');bp(pl.length+'冊をアプリに送りました。',false,false);try{window.close();}catch(_){}setTimeout(function(){bp(pl.length+'冊をアプリに送りました。このタブを閉じてください。',false,true);},1000);return;}await navigator.clipboard.writeText(JSON.stringify(pl));bp(pl.length+'冊をコピーしました。アプリの取込の画面に貼り付けてください。',false,true);}catch(e){console.error(e);var msg=e.message||String(e);if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'kindleBookshelfExport',ok:false,error:msg},'*');}bp('失敗: '+msg,true,true);}})();`;
         return 'javascript:' + encodeURIComponent(code);
     }
 
@@ -521,8 +521,8 @@ class _ImportMethods {
         if (!S || typeof S.factory !== 'function') throw new Error('KindleNotebookScraper が読み込まれていません');
         const panelSrc = this._buildKindleBookmarkletPanelCode();
         const factorySrc = S.factory.toString();
-        const sendSrc = `var u=new URLSearchParams(location.search);var rid=u.get('bs_relay');var hub=u.get('bs_hub');var sum=st.books+'冊・'+st.items+'件';if(rid&&hub){try{var rr=await fetch(hub+'/kindle/relay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:rid,items:pl})});if(!rr.ok)throw new Error('HTTP '+rr.status);bp('ハイライト（'+sum+'）を bookshelf に送信しました。bookshelf タブに戻ってください。',false,true);return;}catch(re){console.warn('relay failed:',re);}}if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'kindleHighlightsExport',ok:true,items:pl},'*');bp('ハイライト（'+sum+'）を bookshelf に送信しました。',false,false);try{window.close();}catch(_){}setTimeout(function(){bp('ハイライト（'+sum+'）を bookshelf に送信しました。このタブは閉じてください。',false,true);},1000);return;}await navigator.clipboard.writeText(JSON.stringify({type:'kindleHighlightsExport',items:pl}));bp('ハイライト（'+sum+'）を取得し、クリップボードにコピーしました。bookshelf の取り込みの画面で貼り付けてください。',false,true);`;
-        const code = `(async()=>{${panelSrc}var K=(${factorySrc})();if(!K.isNotebookPage(location,document)){bp('Amazon のノートブックのページで実行してください（read.amazon.co.jp/notebook）',true,true);return;}var m=bp('bookshelf: 本の一覧を読んでいます…',false,false);try{var lib=document.getElementById('kp-notebook-library');var books=await K.collectBookList(document,{scroll:function(){var el=lib||document.scrollingElement;if(el)el.scrollTop=el.scrollHeight;},wait:function(ms){return new Promise(function(r){setTimeout(r,ms);});},onProgress:function(n){bu(m,'bookshelf: 本の一覧を読んでいます…（'+n+'冊）');}});if(books.length===0)throw new Error('ハイライトのある本が見つかりませんでした（段: 本の一覧・形: '+K.summarizeShape(document)+'）');bu(m,'bookshelf: ハイライトを読んでいます…（0/'+books.length+'冊）');var pl=await K.scrapeAll(books,{base:location.origin+'/notebook',fetchHtml:async function(url){var r=await fetch(url,{credentials:'include'});if(!r.ok)throw new Error('HTTP '+r.status);return r.text();},parseHtml:function(h){return new DOMParser().parseFromString(h,'text/html');},onProgress:function(d,t){bu(m,'bookshelf: ハイライトを読んでいます…（'+d+'/'+t+'冊）');}});var st=K.countItems(pl);bu(m,'bookshelf: '+st.books+'冊・'+st.items+'件を送信しています…');${sendSrc}}catch(e){console.error(e);var msg=(e&&e.message)||String(e);if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'kindleHighlightsExport',ok:false,error:msg},'*');}bp('失敗: '+msg,true,true);}})();`;
+        const sendSrc = `var u=new URLSearchParams(location.search);var rid=u.get('bs_relay');var hub=u.get('bs_hub');var sum=st.books+'冊・'+st.items+'件';if(rid&&hub){try{var rr=await fetch(hub+'/kindle/relay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:rid,items:pl})});if(!rr.ok)throw new Error('HTTP '+rr.status);bp('ハイライト（'+sum+'）をアプリに送りました。アプリのタブに戻ってください。',false,true);return;}catch(re){console.warn('relay failed:',re);}}if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'kindleHighlightsExport',ok:true,items:pl},'*');bp('ハイライト（'+sum+'）をアプリに送りました。',false,false);try{window.close();}catch(_){}setTimeout(function(){bp('ハイライト（'+sum+'）をアプリに送りました。このタブを閉じてください。',false,true);},1000);return;}await navigator.clipboard.writeText(JSON.stringify({type:'kindleHighlightsExport',items:pl}));bp('ハイライト（'+sum+'）をコピーしました。アプリの取込の画面に貼り付けてください。',false,true);`;
+        const code = `(async()=>{${panelSrc}var K=(${factorySrc})();if(!K.isNotebookPage(location,document)){bp('Amazon のノートブックのページで押してください。URL: read.amazon.co.jp/notebook',true,true);return;}var m=bp('bookshelf: 本の一覧を読んでいます…',false,false);try{var lib=document.getElementById('kp-notebook-library');var books=await K.collectBookList(document,{scroll:function(){var el=lib||document.scrollingElement;if(el)el.scrollTop=el.scrollHeight;},wait:function(ms){return new Promise(function(r){setTimeout(r,ms);});},onProgress:function(n){bu(m,'bookshelf: 本の一覧を読んでいます…（'+n+'冊）');}});if(books.length===0)throw new Error('ハイライトのある本が見つかりませんでした（段: 本の一覧・形: '+K.summarizeShape(document)+'）');bu(m,'bookshelf: ハイライトを読んでいます…（0/'+books.length+'冊）');var pl=await K.scrapeAll(books,{base:location.origin+'/notebook',fetchHtml:async function(url){var r=await fetch(url,{credentials:'include'});if(!r.ok)throw new Error('HTTP '+r.status);return r.text();},parseHtml:function(h){return new DOMParser().parseFromString(h,'text/html');},onProgress:function(d,t){bu(m,'bookshelf: ハイライトを読んでいます…（'+d+'/'+t+'冊）');}});var st=K.countItems(pl);bu(m,'bookshelf: '+st.books+'冊・'+st.items+'件を送信しています…');${sendSrc}}catch(e){console.error(e);var msg=(e&&e.message)||String(e);if(window.opener&&!window.opener.closed){window.opener.postMessage({type:'kindleHighlightsExport',ok:false,error:msg},'*');}bp('失敗: '+msg,true,true);}})();`;
         return 'javascript:' + encodeURIComponent(code);
     }
 
@@ -530,10 +530,10 @@ class _ImportMethods {
         const bm = this._buildKindleBookmarkletCode();
         try {
             await navigator.clipboard.writeText(bm);
-            toast('取込ブックマークのコードをコピーしました。ブックマークを新規作成して、URL欄に貼り付けてください。', { type: 'success' });
+            toast('取込ブックマークのコードをコピーしました。', { type: 'success' });
         } catch (e) {
             // clipboard 失敗時は prompt で表示
-            prompt('自動コピーできませんでした。以下を全選択してコピーし、ブックマークのURL欄に貼り付けてください:', bm);
+            prompt('コピーできませんでした。下の字を全部コピーして、URL 欄に貼ってください。', bm);
         }
     }
 
@@ -698,7 +698,7 @@ class _ImportMethods {
 
     openAmazonForBookmarklet({ mobile = false } = {}) {
         if (this._kindleImportInFlight) {
-            toast('すでに取込の受信待ちです。「待機をやめる」で中断できます。', { type: 'warn' });
+            toast('すでに受信を待っています。', { type: 'warn' });
             return;
         }
 
@@ -752,7 +752,7 @@ class _ImportMethods {
         const win = window.open(url, '_blank');
         if (!win) {
             this._kindleImportInFlight = false;
-            toast('ポップアップがブロックされました。\nブラウザのポップアップを許可してから再試行してください。');
+            toast('ポップアップが止められました。ポップアップを許可して、もう一度押してください。');
             return;
         }
 
@@ -790,7 +790,7 @@ class _ImportMethods {
             const data = event.data;
             if (!data || data.type !== 'kindleBookshelfExport') return;
             cleanup();
-            if (!data.ok) { toast(`Kindle 取込に失敗しました: ${data.error || '不明なエラー'}`); return; }
+            if (!data.ok) { toast(`Kindle の本を取り込めませんでした（${data.error || '不明なエラー'}）。`); return; }
             const items = Array.isArray(data.items) ? data.items : [];
             if (items.length === 0) { toast('取込対象の本がありませんでした。'); return; }
             this.showImportModal();
@@ -800,7 +800,7 @@ class _ImportMethods {
         window.addEventListener('message', handler);
         timer = setTimeout(() => {
             cleanup();
-            toast('受信待ちを終了しました（15分経過）。Amazonタブで取込が完了しなかった可能性があります。もう一度「Amazonから取り込む」からやり直してください。', { type: 'warn' });
+            toast('15分たっても届きませんでした。「Amazonから取り込む」をもう一度押してください。', { type: 'warn' });
         }, 15 * 60 * 1000);
     }
 
@@ -850,7 +850,7 @@ class _ImportMethods {
         const notice = document.getElementById('hl-import-notice');
         if (notice) {
             notice.hidden = ready;
-            notice.textContent = ready ? '' : 'ハイライトの取り込みには保存先が要ります。設定の「保存先」で選んでから取り込んでください。';
+            notice.textContent = ready ? '' : 'ハイライトの取り込みには保存先が要ります。設定の「保存先」で選んでください。';
         }
         const openBtn = document.getElementById('open-notebook-for-highlights');
         if (openBtn) openBtn.disabled = !ready;
@@ -860,12 +860,12 @@ class _ImportMethods {
         }
         const last = document.getElementById('hl-import-last');
         if (!last) return;
-        if (!ready) { last.textContent = 'まだ取り込んでいません'; return; }
+        if (!ready) { last.textContent = 'まだ取り込んでいません。'; return; }
         try {
             const info = await this.highlights.info();
             last.textContent = info
                 ? `前回の取り込み：${this._fmtHighlightsDate(info.importedAt)}（${info.stats.books}冊・${info.stats.items}件）`
-                : 'まだ取り込んでいません';
+                : 'まだ取り込んでいません。';
         } catch (e) {
             last.textContent = `前回の取り込みを読めませんでした（${e.message}）`;
         }
@@ -879,7 +879,7 @@ class _ImportMethods {
             return;
         }
         if (this._kindleImportInFlight) {
-            toast('すでに取込の受信待ちです。「待機をやめる」で中断できます。', { type: 'warn' });
+            toast('すでに受信を待っています。', { type: 'warn' });
             return;
         }
         const hub = SyncConfigManager.load().hub || {};
@@ -894,7 +894,7 @@ class _ImportMethods {
         const win = window.open(url, '_blank');
         if (!win) {
             this._kindleImportInFlight = false;
-            toast('ポップアップがブロックされました。\nブラウザのポップアップを許可してから再試行してください。');
+            toast('ポップアップが止められました。ポップアップを許可して、もう一度押してください。');
             return;
         }
         const onItems = (items) => this._showHighlightsConfirm(items);
@@ -927,13 +927,13 @@ class _ImportMethods {
             const data = event.data;
             if (!data || data.type !== 'kindleHighlightsExport') return;
             cleanup();
-            if (!data.ok) { toast(`ハイライトの取込に失敗しました: ${data.error || '不明なエラー'}`, { type: 'error' }); return; }
+            if (!data.ok) { toast(`ハイライトを取り込めませんでした（${data.error || '不明なエラー'}）。`, { type: 'error' }); return; }
             onItems(Array.isArray(data.items) ? data.items : []);
         };
         window.addEventListener('message', handler);
         timer = setTimeout(() => {
             cleanup();
-            toast('受信待ちを終了しました（15分経過）。もう一度「Amazon のノートブックを開く」からやり直してください。', { type: 'warn' });
+            toast('15分たっても届きませんでした。ノートブックを開き直してください。', { type: 'warn' });
         }, 15 * 60 * 1000);
     }
 
@@ -1002,14 +1002,14 @@ class _ImportMethods {
             this._setLines(res, [
                 `${this._fmtHighlightsDate(r.importedAt)} 時点のハイライトを取り込みました（${r.stats.books}冊・${r.stats.items}件）。`,
                 r.stats.limitedBooks > 0 ? this._highlightsLimitedLine(r.stats) : '',
-                listeners === 0 ? 'ハイライトを表示する公式のプラグインが入っていないか、古い版です。設定のプラグインで確かめてください。' : ''
+                listeners === 0 ? 'ハイライトのプラグインが無いか古い版です。プラグインの画面で更新してください。' : ''
             ]);
             if (res) res.hidden = false;
             toast(`ハイライトを取り込みました（${r.stats.books}冊・${r.stats.items}件）。`, { type: 'success' });
             this._renderHighlightsLane();
         } catch (e) {
             if (apply) apply.disabled = false;
-            toast(`ハイライトを取り込めませんでした: ${e.message}`, { type: 'error' });
+            toast(`ハイライトを取り込めませんでした（${e.message}）。`, { type: 'error' });
         }
     }
 
@@ -1019,7 +1019,7 @@ class _ImportMethods {
         if (!t) return;
         if (t.dataset.booksText === undefined) t.dataset.booksText = t.textContent;
         t.textContent = kind === 'highlights'
-            ? '実行を待っています…（最長15分。届いたら自動でこの画面に取り込む前の確認が出ます）'
+            ? 'Amazon のページで押すのを待っています（15分まで）。届くと取り込む前の確認が出ます。'
             : t.dataset.booksText;
     }
 
@@ -1044,7 +1044,7 @@ class _ImportMethods {
                 if (this._kindleImportCleanup) { this._kindleImportCleanup(); }
                 else { this._stopKindleRelayPoll(); this._kindleImportInFlight = false; }
                 // ポーリングタイムアウトは必ず通知する (旧: 無通知で停止していた)
-                toast('15分たっても届かなかったため、受信待ちを終了しました。スマホ側で「コピーしました」と出ていた場合は「取込データを直接渡す」から取り込めます。', { type: 'warn' });
+                toast('15分たっても届きませんでした。「取込データを直接渡す」から取り込んでください。', { type: 'warn' });
                 return;
             }
             try {
@@ -1059,7 +1059,7 @@ class _ImportMethods {
                 // ハイライトの取込 (イシュー#934) は受け取り手を渡す。蔵書の流れは変えない
                 if (onItems) { onItems(d.items); return; }
                 if (d.items.length === 0) { toast('取込対象の本がありませんでした。', { type: 'warn' }); return; }
-                toast(`${d.items.length}冊の一覧を受信しました。取り込む本を選んでください。`, { type: 'success' });
+                toast(`${d.items.length}冊の一覧が届きました。`, { type: 'success' });
                 this.showImportModal();
                 this.showBookSelectionForImport(d.items, 'relay');
             } catch (_) { /* ネットワークエラーは無視してリトライ */ }
@@ -1105,7 +1105,7 @@ class _ImportMethods {
                     </div>
                 </div>
                 <p class="import-note">
-                    取り込みが完了しました。新規追加: ${results.added}冊、更新: ${results.updated}冊
+                    取り込みました（新規 ${results.added}冊・更新 ${results.updated}冊）。
                 </p>
             </div>
         `;

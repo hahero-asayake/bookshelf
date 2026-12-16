@@ -20,7 +20,7 @@
         function toInt(s) { var m = String(s || '').replace(/[,，]/g, '').match(/\d+/); return m ? parseInt(m[0], 10) : null; }
 
         function shapeError(stage, summary) {
-            var e = new Error('ノートブックの形が想定と違います（段: ' + stage + '・形: ' + summary + '）');
+            var e = new Error('ノートブックのページが想定と違います（段: ' + stage + '・形: ' + summary + '）');
             e.stage = stage; e.shape = summary; e.isShape = true;
             return e;
         }

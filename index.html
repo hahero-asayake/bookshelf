@@ -1335,8 +1335,8 @@
             </div>
             <div class="modal-body">
                 <div class="import-options"><!-- クラス名維持必須: showBookSelectionForImport / cancelImport が querySelector('.import-options') 参照 -->
-                    <p class="pp-hint" id="import-pc-lead">Amazonで買った本を、3つの手順でまとめて取り込みます（PC の Chrome / Edge 専用）。</p>
-                    <p class="pp-hint" id="import-mobile-note" hidden>取込は PC 専用です。PC のブラウザでこのアプリを開いて取り込んでください。取り込んだ本はこのスマホでも見られます。</p>
+                    <p class="pp-hint" id="import-pc-lead">Amazon で買った本を、3つの手順で取り込みます。<br>PC の Chrome・Edge 専用です。</p>
+                    <p class="pp-hint" id="import-mobile-note" hidden>取込は PC のブラウザ専用です。</p>
 
                     <!-- 取込 = 取込ブックマーク (主・ADR-054。拡張機能は配布しない) ＋ 直接貼付 (ブックマーク不具合時のフォールバック)。C-248/C-251 でモバイル導線 (iOSショートカット/Android用UI) は撤去。リレー機構のコードは温存。
                          見せ方 = 1・2・3 の番号つき手順 (C-281「わかりにくい」)。手順1だけ details (登録済みなら畳む・「準備完了にする」ボタンは廃止=実取込成功で自動記録) -->
@@ -1353,7 +1353,7 @@
                                         <details class="pp-advanced">
                                             <summary><span class="h-icon" data-icon="help-circle" data-icon-size="13"></span>ドラッグできない・ブックマークバーが見えないとき<span class="h-icon pp-advanced-caret" data-icon="chevron-down" data-icon-size="14"></span></summary>
                                             <div class="pp-advanced-body">
-                                                <p class="pp-hint">ブックマークバーは Ctrl+Shift+B で表示できます。ドラッグできないときは下のボタンでコードをコピーし、ブックマークを新規作成して URL 欄に貼り付けてください（名前は「Kindle取込」がおすすめ）。</p>
+                                                <p class="pp-hint">ブックマークバーは Ctrl+Shift+B で出ます。<br>ドラッグできないときは、下のボタンでコードをコピーします。<br>ブックマークを新規作成し、URL 欄に貼り付けます。<br>名前は「Kindle取込」がおすすめです。</p>
                                                 <button type="button" class="btn btn-secondary btn-small" data-import-action="copy-bookmarklet"><span class="h-icon" data-icon="clipboard" data-icon-size="14"></span>コードをコピー</button>
                                             </div>
                                         </details>
@@ -1374,7 +1374,7 @@
                                 <div class="import-step-body">
                                     <p class="pp-hint">本の一覧が自動でこの画面に届き、取り込む本を選べます。</p>
                                     <div class="import-fallback-note">
-                                        <p>反応がないとき: ポップアップの許可を確認してください。</p>
+                                        <p>反応がないときは、ブラウザのポップアップを許可します。</p>
                                         <button type="button" class="btn btn-secondary btn-small" data-import-action="open-paste"><span class="h-icon" data-icon="clipboard" data-icon-size="14"></span>取込データを貼り付ける</button>
                                     </div>
                                 </div>
@@ -1386,7 +1386,7 @@
                     <div id="import-relay-status" class="import-relay-status" hidden>
                         <div class="import-relay-waiting" data-relay-waiting hidden>
                             <span class="h-icon" data-icon="loader" data-icon-size="14"></span>
-                            <span data-relay-wait-text>実行を待っています…（最長15分。届いたら自動でこの画面に本の一覧が出ます）</span>
+                            <span data-relay-wait-text>Amazon のページで押すのを待っています（15分まで）。届くと本の一覧が出ます。</span>
                         </div>
                         <div class="relay-url-row">
                             <span class="relay-url-label">取込リンク（コピー済み。タップでも開けます）:</span>
@@ -1399,7 +1399,7 @@
                     <section class="import-lane import-hl-lane" id="import-hl-lane">
                         <hr class="settings-divider">
                         <h4 class="import-method-block-title">Kindle のハイライトを取り込む</h4>
-                        <p class="pp-hint" id="hl-import-last">まだ取り込んでいません</p>
+                        <p class="pp-hint" id="hl-import-last">まだ取り込んでいません。</p>
                         <p class="pp-hint" id="hl-import-notice" hidden></p>
                         <ol class="import-steps">
                             <li class="import-step">
@@ -1441,7 +1441,7 @@
                     <details class="pp-advanced" id="import-method-data" open><!-- 静的HTMLはopen固定。閉じるのはJS（アクティブレーンの準備完了フラグが立っている時だけ）。E2E互換の要 -->
                         <summary><span class="h-icon" data-icon="clipboard" data-icon-size="14"></span>取込データを直接渡す（貼り付け・ファイル）<span class="pp-advanced-note">ブックマークが使えないときはこちら</span><span class="h-icon pp-advanced-caret" data-icon="chevron-down" data-icon-size="14"></span></summary>
                         <div class="pp-advanced-body">
-                            <p class="pp-hint">取込ブックマークがうまく動かないときの代替手段です。「コピーしました」と出た取込データを貼り付けるか、保存してある取込データファイルから取り込めます。</p>
+                            <p class="pp-hint">取込ブックマークが動かないときに使います。<br>「コピーしました」と出た取込データを貼るか、ファイルで渡します。</p>
                             <div class="import-method-block">
                                 <h4 class="import-method-block-title">貼り付けて取り込む</h4>
                                 <textarea id="kindle-paste-input" class="kindle-paste-input" rows="4" placeholder="ここに取込データを貼り付け"></textarea>
@@ -1468,7 +1468,7 @@
                         <div class="filter-options">
                             <label class="inline-check-label">
                                 <input type="checkbox" id="hide-existing-books" checked>
-                                <span><span class="h-icon" data-icon="eye-off" data-icon-size="14"></span>取り込み済みの本を非表示にする</span>
+                                <span><span class="h-icon" data-icon="eye-off" data-icon-size="14"></span>取込済の本を非表示にする</span>
                             </label>
                         </div>
                         <button id="select-all-books" class="btn btn-secondary btn-small">全て選択</button>
@@ -1791,8 +1791,8 @@
     <script defer src="js/public-profile.js?v=2026120707"></script>
     <script defer src="js/publish-article-generator.js?v=2026121491"></script>
     <script defer src="js/exporter.js?v=2026121759"></script>
-    <script defer src="js/highlights-store.js?v=2026121601"></script>
-    <script defer src="js/kindle-notebook-scraper.js?v=2026121601"></script>
+    <script defer src="js/highlights-store.js?v=2026121768"></script>
+    <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
     <script defer src="js/smart-shelves.js?v=2026121602"></script>
     <script defer src="js/plugin-api.js?v=2026121701"></script>
@@ -1823,7 +1823,7 @@
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/import.js?v=2026121650"></script>
+    <script defer src="js/screens/import.js?v=2026121768"></script>
     <!-- イシュー#545 (U8d): 本棚の一覧とツリー(サイドバーツリー・本棚一覧モーダル・作成編集フォームの
          画面部分)。article-editor.js/settings.js/book-detail.js/import.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->

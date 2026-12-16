@@ -1,5 +1,5 @@
 {
-  "copy": { "textlint": 117, "style": { "status-sumi": 28, "status-sentence": 4, "toast-two-sentences": 42, "long": 142, "dekimasu": 12, "no-katachi": 5, "kudasai-placeholder": 1, "kudasai": 155, "dots": 6, "bang": 0, "emoji": 2 } },
+  "copy": { "textlint": 117, "style": { "status-sumi": 22, "status-sentence": 4, "toast-two-sentences": 39, "long": 126, "dekimasu": 10, "no-katachi": 2, "kudasai-placeholder": 1, "kudasai": 150, "dots": 6, "bang": 0, "emoji": 2 } },
   "terms": { "table": 1, "jargon": 0 },
   "buttons": { "variants": 9 },
   "a11y": { "axe": 6, "button": 0, "link": 0, "image": 0, "input": 2, "inputPlaceholderOnly": 12, "select": 2, "other": 0 },

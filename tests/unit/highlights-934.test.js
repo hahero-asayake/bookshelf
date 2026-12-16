@@ -60,9 +60,9 @@ describe('HighlightsStore', () => {
     it('壊れた JSON・形の違う物は例外', async () => {
         const { store, adapter } = makeStore();
         adapter.files.set('private/highlights.json', '{');
-        await expect(store.load()).rejects.toThrow('ファイルの形が壊れています');
+        await expect(store.load()).rejects.toThrow('ハイライトのデータが壊れています');
         adapter.files.set('private/highlights.json', JSON.stringify({ version: 2 }));
-        await expect(store.load()).rejects.toThrow('形が違います');
+        await expect(store.load()).rejects.toThrow('中身が違います');
     });
 
     it('replaceAll はファイルごと置き換え、stats を数え、highlights:updated を出す', async () => {

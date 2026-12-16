@@ -110,7 +110,7 @@ test('hub relay 経由: 中間表示(n<total)→完了パネル、relay に POST
     await waitForMidProgress(mockPage);
     await mockPage.waitForFunction(() => {
         const el = document.getElementById('bs-import-progress');
-        return !!el && el.textContent.includes('bookshelf タブに戻ってください');
+        return !!el && el.textContent.includes('アプリのタブに戻ってください');
     }, null, { timeout: 30000 });
 
     expect(relayPayloads.length).toBe(1);
@@ -155,14 +155,14 @@ test('postMessage(opener)経由: window.close() 前に完了表示が出て、op
     await popup.waitForFunction(() => window.__bsCloseCalled === true, null, { timeout: 30000 });
 
     const panelTextAtClose = await popup.evaluate(() => window.__bsPanelTextAtClose);
-    expect(panelTextAtClose).toContain('冊を bookshelf に送信しました');
+    expect(panelTextAtClose).toContain('冊をアプリに送りました');
 
     // close が (テストのフックにより) 無視され続ける状況で、1秒後にパネルが閉じるボタン付きの
     // 全画面パネルへ自動的に切り替わることを確認する。切り替わらなければ、閉じるボタンの無い
     // 暗幕がリロードするまで残り続ける旧実装のバグが再発している。
     await popup.waitForFunction(() => {
         const el = document.getElementById('bs-import-progress');
-        return !!el && !!el.querySelector('button') && el.textContent.includes('このタブは閉じてください');
+        return !!el && !!el.querySelector('button') && el.textContent.includes('このタブを閉じてください');
     }, null, { timeout: 3000 });
 
     await page.waitForFunction(() => window.__received && window.__received.ok === true, null, { timeout: 5000 });
@@ -186,7 +186,7 @@ test('clipboard経由: 完了パネルが自動で消えず、閉じるボタン
     await waitForMidProgress(mockPage);
     await mockPage.waitForFunction(() => {
         const el = document.getElementById('bs-import-progress');
-        return !!el && el.textContent.includes('クリップボードにコピーしました');
+        return !!el && el.textContent.includes('冊をコピーしました');
     }, null, { timeout: 30000 });
 
     // 自動で消えないこと
@@ -210,7 +210,7 @@ test('csrfToken 不在: 失敗パネルが閉じるボタン付きで出る', as
 
     await mockPage.waitForFunction(() => {
         const el = document.getElementById('bs-import-progress');
-        return !!el && el.textContent.includes('Amazonの蔵書一覧ページ');
+        return !!el && el.textContent.includes('Amazon の蔵書一覧のページ');
     }, null, { timeout: 5000 });
 
     await expect(mockPage.locator('#bs-import-progress button')).toBeVisible();

@@ -95,7 +95,7 @@ test.describe('Kindle のハイライトの取込・ハブの中継の道 (イ�
         await expect(confirm).toBeVisible({ timeout: 20_000 });
         await expect(confirm).toContainText('2冊・3件のハイライトを取り込みます。');
         // 蔵書の流れ (本の選択) へは行かない
-        await expect(page.locator('.toast', { hasText: '冊の一覧を受信しました' })).toHaveCount(0);
+        await expect(page.locator('.toast', { hasText: '冊の一覧が届きました' })).toHaveCount(0);
         await page.locator('#hl-import-apply').click();
         await expect(page.locator('.toast', { hasText: 'ハイライトを取り込みました（2冊・3件）' })).toBeVisible();
         expect(JSON.parse(mock.store.get('private/highlights.json')).stats).toEqual({ books: 2, items: 3, limitedBooks: 0 });

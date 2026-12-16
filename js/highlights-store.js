@@ -39,7 +39,7 @@ class HighlightsStore {
             const text = await this._storage().readText(HighlightsStore.PATH);
             if (text == null || text === '') return null;
             let data;
-            try { data = JSON.parse(text); } catch (e) { throw new Error('ハイライトのデータを読めません（ファイルの形が壊れています）'); }
+            try { data = JSON.parse(text); } catch (e) { throw new Error('ハイライトのデータが壊れています'); }
             HighlightsStore.validate(data);
             return data;
         })();
@@ -74,7 +74,7 @@ class HighlightsStore {
 
     /** 形を検める (合わなければ例外)。stats は books から数え直す */
     static validate(data) {
-        const fail = (m) => { throw new Error(`ハイライトのデータの形が違います: ${m}`); };
+        const fail = (m) => { throw new Error(`ハイライトのデータの中身が違います: ${m}`); };
         if (!data || typeof data !== 'object' || Array.isArray(data)) fail('全体');
         if (data.version !== 1) fail('version');
         if (typeof data.importedAt !== 'string' || Number.isNaN(Date.parse(data.importedAt))) fail('importedAt');
