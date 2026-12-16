@@ -57,8 +57,11 @@ export const HUB_ENTRY_CSS = `:root { color-scheme: light; --hub-bg: ${HUB_ENTRY
 
 // 頭: 左にサービス名 (→ /top)、右にボタン 1つ。description は渡された時だけ、頭の下の別の行に出す。
 // action の href は呼び手が決めた固定の値だけを渡す (利用者の入力を通さない)。
-export function hubHeaderHtml({ action = null, description = '' } = {}) {
+// lead (イシュー#954・/top のログインの入口): 呼び手が組んだ固定の HTML。渡された時だけ［lead］［ボタン］を .add-grp で包む
+// (.add-grp の CSS は渡す呼び手が持つ)。渡さない呼び手の出力は今のまま。
+export function hubHeaderHtml({ action = null, description = '', lead = '' } = {}) {
     const btn = action ? `<a class="hub-action" href="${esc(action.href)}">${esc(action.label)}</a>` : '';
+    const right = lead ? `<span class="add-grp">${lead}${btn}</span>` : btn;
     const desc = String(description || '').trim();
-    return `<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">${HUB_BRAND}</a>${btn}</div>${desc ? `<p class="hub-desc">${esc(desc)}</p>` : ''}</header>`;
+    return `<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">${HUB_BRAND}</a>${right}</div>${desc ? `<p class="hub-desc">${esc(desc)}</p>` : ''}</header>`;
 }

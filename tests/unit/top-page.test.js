@@ -44,7 +44,8 @@ describe('/top の検索欄 (?q=・タグの部分一致)', () => {
         expect(res.status).toBe(200);
         expect(html).toMatch(/<form class="search" method="get" action="\/top" role="search">/);
         expect(html).toContain('name="q" maxlength="30" value="SF"');
-        expect(html).not.toMatch(/<script(?! type="application\/ld\+json")/);
+        // 検索は form だけで動く。script は JSON-LD と /top.js (バナー・ログイン #954) だけ
+        expect(html).not.toMatch(/<script(?! type="application\/ld\+json"| src="\/top\.js\?v=\d+" defer>)/);
         expect(cardTitles(html)).toEqual(['記事a1', '記事a2']);
         expect(html).toContain('「SF」を含むタグの記事');
         expect(html).toContain('<meta name="robots" content="noindex">');
@@ -317,7 +318,7 @@ describe('/top の入口の形 (#913)', () => {
     it('script は JSON-LD と /top.js の1本だけ。CSP は自前の script だけ許す', async () => {
         const { res, html } = await top();
         const scripts = [...html.matchAll(/<script([^>]*)>/g)].map(m => m[1].trim());
-        expect(scripts).toEqual(['type="application/ld+json"', 'src="/top.js" defer']);
+        expect(scripts).toEqual(['type="application/ld+json"', 'src="/top.js?v=2" defer']);
         expect(res.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
         const js = await worker.fetch(new Request('https://bookshelf.asayake.org/top.js'), env, { waitUntil() {} });
         expect(js.status).toBe(200);
@@ -420,5 +421,75 @@ describe('/top の並び順 (新着・スキが多い順・#954)', () => {
         expect(current(o.html)).toBe('新着');
         expect(cardTitles(o.html)).toEqual(['記事b4', '記事b3', '記事b2', '記事b1']);
         expect((await top('?sort=likes')).html).toContain('class="banner"');
+    });
+});
+
+describe('/top のログインの入口 (#954)', () => {
+    const HUB = 'https://hub.asayake.org';
+    const withLogin = () => { env.GOOGLE_CLIENT_ID = 'cid.apps'; env.HUB_API_ORIGIN = HUB; };
+    const head = (html) => html.match(/<header class="hub-head">[\s\S]*?<\/header>/)[0];
+
+    it('頭は［サービス名］［.add-grp＝ログイン・記事を書く］。ログインは /bookmarks へのリンクで data に hub と client id', async () => {
+        withLogin();
+        const { html } = await top();
+        expect(head(html)).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a>'
+            + `<span class="add-grp"><a class="hub-login" id="hub-login" href="/bookmarks" data-hub="${HUB}" data-gid="cid.apps">ログイン</a>`
+            + '<a class="hub-action" href="https://asayake.org/bookshelf/">記事を書く</a></span></div></header>');
+    });
+
+    it('GOOGLE_CLIENT_ID か HUB_API_ORIGIN が空 (または https のオリジンでない) なら入口を出さず、頭と CSP は今のまま', async () => {
+        for (const e of [{}, { GOOGLE_CLIENT_ID: 'cid' }, { HUB_API_ORIGIN: HUB }, { GOOGLE_CLIENT_ID: 'cid', HUB_API_ORIGIN: 'http://hub.asayake.org' }, { GOOGLE_CLIENT_ID: 'cid', HUB_API_ORIGIN: "https://x; script-src *" }]) {
+            delete env.GOOGLE_CLIENT_ID; delete env.HUB_API_ORIGIN; Object.assign(env, e);
+            const { res, html } = await top();
+            expect(head(html)).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a><a class="hub-action" href="https://asayake.org/bookshelf/">記事を書く</a></div></header>');
+            expect(res.headers.get('Content-Security-Policy')).toBe("script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'");
+        }
+    });
+
+    it('CSP は GIS の script・枠と hub への通信だけを足す。/top.js は版つきでいつも読み、ログインの部分を含む', async () => {
+        withLogin();
+        const { res, html } = await top('?tag=x');
+        expect(res.headers.get('Content-Security-Policy')).toBe(`script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com ${HUB}; object-src 'none'; base-uri 'none'; form-action 'self'`);
+        expect(html).toContain('<script src="/top.js?v=2" defer></script>');
+        expect(html).not.toContain('accounts.google.com/gsi/client');
+        const js = await (await worker.fetch(new Request('https://bookshelf.asayake.org/top.js?v=2'), env, { waitUntil() {} })).text();
+        expect(js).toContain('bookshelf.hub.bookmarksKey');
+        expect(js).toContain("'自分のページ'");
+        expect(js).toContain("'ブックマークした記事'");
+        expect(js).toContain("'ログアウト'");
+        expect(js).not.toContain("'管理画面'");
+        expect(js).not.toContain('.prompt(');
+        expect(js).toContain('prefers-reduced-motion');
+    });
+
+    it('カードにスキの数は出さない (sort=likes でも)', async () => {
+        withLogin();
+        addSite('c1', { pid: 'pidCCCCCC1', at: 1 });
+        DB._db.prepare(`INSERT INTO stats (target_type, target_id, star_count) VALUES ('article', 'sx/pidCCCCCC1', 7)`).run();
+        const { html } = await top('?sort=likes');
+        const list = html.match(/<ul class="list">[\s\S]*?<\/ul>/)[0];
+        expect(list).not.toMatch(/7|スキ/);
+    });
+});
+
+describe('頭の差し込み (lead) を渡さない呼び手は今のまま (#954)', () => {
+    it('hubHeaderHtml の出力が前と同じ字', async () => {
+        const { hubHeaderHtml } = await import('../../cf-worker/hub-chrome.js');
+        expect(hubHeaderHtml({ action: { label: '記事の一覧へ', href: '/top' } }))
+            .toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a><a class="hub-action" href="/top">記事の一覧へ</a></div></header>');
+        expect(hubHeaderHtml({ action: { label: 'a', href: '/x' }, description: '説明' }))
+            .toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a><a class="hub-action" href="/x">a</a></div><p class="hub-desc">説明</p></header>');
+        expect(hubHeaderHtml()).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a></div></header>');
+    });
+
+    it('/about・/about/writing・/bookmarks・/like・/report の頭に .add-grp もログインも無い', async () => {
+        env.GOOGLE_CLIENT_ID = 'cid'; env.HUB_API_ORIGIN = 'https://hub.asayake.org';
+        for (const p of ['/about', '/about/writing', '/bookmarks', '/like', '/report']) {
+            const res = await worker.fetch(new Request('https://bookshelf.asayake.org' + p), env, { waitUntil() {} });
+            const h = (await res.text()).match(/<header class="hub-head">[\s\S]*?<\/header>/);
+            if (!h) continue;
+            expect(h[0], p).not.toContain('add-grp');
+            expect(h[0], p).not.toContain('hub-login');
+        }
     });
 });

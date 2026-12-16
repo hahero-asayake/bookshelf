@@ -87,6 +87,23 @@ export const TOP_BANNERS = Object.freeze([
 export const BANNER_INTERVAL_MS = 6000;
 // /top だけの CSP (動く script は自前の /top.js だけ。JSON-LD はデータなので走らない)。
 export const TOP_CSP = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'";
+// /top.js の版 (配る口は max-age=3600 で版が無い＝読み方を変えたら必ず上げる)
+export const TOP_SCRIPT_VERSION = 2;
+const GIS_SRC = 'https://accounts.google.com/gsi/client';
+// ログインの入口 (イシュー#954) は GOOGLE_CLIENT_ID と HUB_API_ORIGIN の両方が在る時だけ出す (通報の頁と同じ安全側)。
+// HUB_API_ORIGIN は CSP に入るので https のオリジンの形の時だけ使う。
+function topLoginConf(env) {
+    const gid = String((env && env.GOOGLE_CLIENT_ID) || '').trim();
+    const hub = String((env && env.HUB_API_ORIGIN) || '').trim();
+    if (!gid || !/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(hub)) return null;
+    return { gid, hub };
+}
+// ログインの入口がある時だけ、GIS の script・枠と hub への通信を足す (他の指示は TOP_CSP のまま)。
+export function topCsp(env) {
+    const c = topLoginConf(env);
+    if (!c) return TOP_CSP;
+    return `script-src 'self' ${GIS_SRC}; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com ${c.hub}; object-src 'none'; base-uri 'none'; form-action 'self'`;
+}
 
 function activeBanners(now = new Date()) {
     const day = now.toISOString().slice(0, 10);
@@ -109,6 +126,126 @@ function bannerHtml(list) {
 </section>`;
 }
 
+// ログインの入口とログイン後のメニュー (イシュー#954)。鍵は /bookmarks・/like と同じ sessionStorage の
+// bookshelf.hub.bookmarksKey (同じタブで共有)。GIS の script は「ログイン」を押した時に初めて読む。One Tap は使わない。
+const TOP_LOGIN_SCRIPT = `(function () {
+  var login = document.getElementById('hub-login'); if (!login) return;
+  var HUB = login.getAttribute('data-hub'), GID = login.getAttribute('data-gid');
+  var KEY = 'bookshelf.hub.bookmarksKey', ME = 'bookshelf.hub.me';
+  var grp = login.parentNode, head = grp.parentNode;
+  var trg = login, box = null, av = null, inited = false;
+  function get(k) { try { return sessionStorage.getItem(k); } catch (_) { return null; } }
+  function put(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (_) {} }
+  function me() { try { return JSON.parse(get(ME) || 'null') || {}; } catch (_) { return {}; } }
+  function keepMe(d) { put(ME, JSON.stringify({ username: d.username || '', bookshelfBase: d.bookshelfBase || '' })); }
+  function close(back) {
+    if (!box) return;
+    box.parentNode.removeChild(box); box = null;
+    trg.setAttribute('aria-expanded', 'false');
+    if (back) trg.focus();
+  }
+  function open(el) {
+    close(false);
+    box = el; box.id = 'hub-menu'; box.className = 'hub-menu' + (el.className ? ' ' + el.className : '');
+    head.appendChild(box);
+    trg.setAttribute('aria-expanded', 'true');
+  }
+  function toggle(make) { if (box) close(true); else open(make()); }
+  login.setAttribute('role', 'button');
+  login.setAttribute('aria-expanded', 'false');
+  login.setAttribute('aria-controls', 'hub-menu');
+  login.addEventListener('click', function (e) { e.preventDefault(); toggle(loginBox); });
+  login.addEventListener('keydown', function (e) { if (e.key === ' ') { e.preventDefault(); toggle(loginBox); } });
+  document.addEventListener('keydown', function (e) { if (box && e.key === 'Escape') close(true); });
+  document.addEventListener('click', function (e) { if (box && !box.contains(e.target) && !trg.contains(e.target)) close(true); });
+  function loginBox() {
+    var d = document.createElement('div'); d.className = 'hub-menu-login';
+    var g = document.createElement('div'); g.className = 'hub-gsi'; d.appendChild(g);
+    setTimeout(function () { gsi(g); }, 0);
+    return d;
+  }
+  function showError(t) {
+    if (!box || box.querySelector('.hub-login-err')) return;
+    var p = document.createElement('p'); p.className = 'hub-login-err'; p.setAttribute('role', 'alert');
+    p.textContent = t;
+    box.appendChild(p);
+  }
+  function fail() { showError('ログインできませんでした。もう一度ログインしてください'); }
+  function ready() { return !!(window.google && google.accounts && google.accounts.id); }
+  function gsi(el) {
+    if (ready()) return draw(el);
+    var s = document.createElement('script'); s.src = '${GIS_SRC}'; s.async = true;
+    s.onload = function () { if (ready()) draw(el); else fail(); };
+    s.onerror = fail;
+    document.head.appendChild(s);
+  }
+  function draw(el) {
+    if (!inited) { google.accounts.id.initialize({ client_id: GID, callback: onCred }); inited = true; }
+    if (box && box.contains(el)) google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'signin_with' });
+  }
+  function onCred(resp) {
+    fetch(HUB + '/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: resp.credential }) })
+      .then(function (r) { if (!r.ok) throw new Error('login'); return r.json(); })
+      .then(function (d) {
+        if (!d || !d.key) throw new Error('login');
+        put(KEY, d.key);
+        if (d.username !== undefined) keepMe(d); else put(ME, null);
+        close(false); showAvatar(true);
+        if (d.username === undefined) loadMe();
+      })
+      .catch(fail);
+  }
+  function loadMe() {
+    var k = get(KEY); if (!k) return;
+    fetch(HUB + '/usage', { headers: { Authorization: 'Bearer ' + k } })
+      .then(function (r) {
+        if (r.status === 401) { logout(false); return null; }
+        return r.ok ? r.json() : null;
+      })
+      .then(function (d) { if (d && get(KEY) === k) { keepMe(d); showAvatar(false); } })
+      .catch(function () {});
+  }
+  function face(b) {
+    var u = me().username;
+    if (u) { b.textContent = Array.from(String(u))[0].toUpperCase(); return; }
+    b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+  }
+  function showAvatar(focus) {
+    close(false);
+    if (!av) {
+      av = document.createElement('button'); av.type = 'button'; av.className = 'av-btn';
+      av.setAttribute('aria-label', '自分のメニュー'); av.setAttribute('aria-expanded', 'false'); av.setAttribute('aria-controls', 'hub-menu');
+      av.addEventListener('click', function () { toggle(menuBox); });
+    }
+    face(av);
+    if (trg !== av) { grp.replaceChild(av, trg); trg = av; }
+    if (focus) av.focus();
+  }
+  function menuBox() {
+    var m = me(), base = /^https:[/][/]/.test(m.bookshelfBase || '') ? m.bookshelfBase : '';
+    // 行は1つの配列に置く。管理画面の行は続きの4番 (管理画面) が出来たらここに足す
+    var rows = [base ? ['自分のページ', base] : null, ['ブックマークした記事', '/bookmarks'], ['ログアウト', null]];
+    var ul = document.createElement('ul');
+    rows.forEach(function (r) {
+      if (!r) return;
+      var li = document.createElement('li'), el;
+      if (r[1]) { el = document.createElement('a'); el.href = r[1]; }
+      else { el = document.createElement('button'); el.type = 'button'; el.addEventListener('click', function () { logout(true); }); }
+      el.textContent = r[0]; li.appendChild(el); ul.appendChild(li);
+    });
+    return ul;
+  }
+  function logout(focus) {
+    put(KEY, null); put(ME, null);
+    try { if (ready()) google.accounts.id.disableAutoSelect(); } catch (_) {}
+    close(false);
+    if (trg !== login) { grp.replaceChild(login, trg); trg = login; }
+    if (focus) login.focus();
+  }
+  if (get(KEY)) { showAvatar(false); loadMe(); }
+})();
+`;
+
 // /top.js (bookshelf-cdn が配る)。script が動かない時も、バナーは横に送れる (scroll-snap)。
 export const TOP_SCRIPT = `(function () {
   var b = document.querySelector('.banner'); if (!b) return;
@@ -130,7 +267,7 @@ export const TOP_SCRIPT = `(function () {
   mark();
   if (!reduce) setInterval(function () { if (hover || focus || document.hidden) return; go(cur() + 1); }, ${BANNER_INTERVAL_MS});
 })();
-`;
+${TOP_LOGIN_SCRIPT}`;
 
 const FOOTER_LINKS = Object.freeze([
     ['このサイトについて', '/about'],
@@ -190,7 +327,10 @@ ${sort === 'likes' ? '<input type="hidden" name="sort" value="likes">\n' : ''}</
         : '';
     const emptyText = tag ? `「#${escapeHtml(tag)}」の付いた記事はありません。`
         : q ? `「${escapeHtml(q)}」を含むタグの付いた記事はありません。` : 'まだ公開された記事がありません。';
-    // バナーは絞り込み無しの1ページ目だけ。script もバナーが在る時だけ読む
+    // ログインの入口 (イシュー#954)。script が動かない時は /bookmarks のログインへ行く
+    const lc = topLoginConf(env);
+    const loginLead = lc ? `<a class="hub-login" id="hub-login" href="/bookmarks" data-hub="${escapeHtml(lc.hub)}" data-gid="${escapeHtml(lc.gid)}">ログイン</a>` : '';
+    // バナーは絞り込み無しの1ページ目だけ。/top.js はいつも読む (ログインの部分が在るため・#954)
     const bannerBlock = (tag || q || cursor) ? '' : bannerHtml(activeBanners());
     const jsonLd = {
         '@context': 'https://schema.org',
@@ -256,6 +396,14 @@ ${(q || sort === 'likes') ? '<meta name="robots" content="noindex">' : ''}
   .search-row { display: flex; gap: 8px; }
   .search-row input { flex: 1 1 auto; min-width: 0; min-height: 44px; font-size: 16px; padding: 8px 14px; border: 1px solid #c8c6bf; border-radius: 22px; background: var(--hub-bg); color: var(--hub-fg); }
   .search-row button { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--hub-fg); border-radius: 22px; background: var(--hub-bg); color: var(--hub-fg); font-size: 14px; font-weight: 600; }
+  .hub-head-in { position: relative; }
+  .add-grp { display: inline-flex; align-items: center; gap: 4px; }
+  .hub-login { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--hub-fg); text-decoration: none; }
+  .av-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0; background: #9fb4a6; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .hub-menu { position: absolute; right: 16px; top: 56px; z-index: 5; background: var(--hub-bg); border: 1px solid #c8c6bf; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 200px; padding: 4px 0; list-style: none; margin: 0; }
+  .hub-menu a, .hub-menu button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 16px; font: inherit; font-size: 14px; color: var(--hub-fg); text-decoration: none; background: none; border: 0; text-align: left; cursor: pointer; }
+  .hub-menu-login { padding: 12px 16px; }
+  .hub-login-err { margin: 8px 0 0; font-size: 14px; color: var(--hub-fg); }
   .sort-row { display: flex; gap: 8px; margin: 12px 0 0; }
   .sort-row a { min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid #c8c6bf; border-radius: 18px; font-size: 14px; font-weight: 600; color: var(--hub-fg); text-decoration: none; background: var(--hub-bg); }
   .sort-row a[aria-current] { background: var(--hub-fg); border-color: var(--hub-fg); color: #fff; }
@@ -293,7 +441,7 @@ ${(q || sort === 'likes') ? '<meta name="robots" content="noindex">' : ''}
 </style>
 </head>
 <body>
-${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
+${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead: loginLead })}
 <main class="hub-main">
 ${bannerBlock}
 <h1 id="top-list">${heading}</h1>
@@ -305,9 +453,10 @@ ${rows.length ? `<ul class="list">\n${items}\n</ul>` : `<div class="empty">${emp
 ${popularHtml}
 <footer class="site-footer">${FOOTER_LINKS.map(([t, h]) => `<a href="${h}">${t}</a>`).join('')}<span>お問い合わせ: <a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a></span></footer>
 </main>
-${bannerBlock ? '<script src="/top.js" defer></script>\n' : ''}</body>
+<script src="/top.js?v=${TOP_SCRIPT_VERSION}" defer></script>
+</body>
 </html>`;
     return new Response(html, {
-        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=30', 'Content-Security-Policy': TOP_CSP }
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=30', 'Content-Security-Policy': topCsp(env) }
     });
 }

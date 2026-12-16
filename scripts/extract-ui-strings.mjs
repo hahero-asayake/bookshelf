@@ -182,7 +182,10 @@ function addLiteral(rel, kind, via, baseLine, rawValue) {
     const value = rawValue.replace(/\/\*[\s\S]*?\*\//g, (s) => s.replace(/[^\n]/g, ''));   // CSS・JS のコメント (改行は残す)
     if (looksLikeCode(value)) {
         for (const inner of scanJs(value)) {
-            if (JP.test(inner.raw)) addLiteral(rel, kind, 'literal', baseLine + newlinesBefore(value, inner.start), unescapeJs(inner.raw));
+            if (!JP.test(inner.raw)) continue;
+            // 中の script でも xxxError( に渡す字はエラーの文 (外の JS と同じ見分け・#954)
+            const isErr = /[A-Za-z]*Error\(\s*$/.test(value.slice(Math.max(0, inner.start - 160), inner.start));
+            addLiteral(rel, isErr ? 'error' : kind, isErr ? 'error' : 'literal', baseLine + newlinesBefore(value, inner.start), unescapeJs(inner.raw));
         }
         return;
     }
