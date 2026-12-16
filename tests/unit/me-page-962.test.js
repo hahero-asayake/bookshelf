@@ -361,14 +361,14 @@ describe('/me.js の設定タブ', () => {
 });
 
 describe('「アプリで編集」のリンクの形', () => {
-    it('アプリの入口 + #/publish?pid=<publicId>。今のアプリの router はどの route にも当てずホームに着く (#/publish/<id> と取り違えない)', async () => {
+    it('アプリの入口 + #/publish?pid=<publicId>。router は pid の着地に当てる (#966・#/publish/<id> と取り違えない)', async () => {
         const { readFileSync } = await import('node:fs');
         const win = {};
         new Function('window', readFileSync(new URL('../../js/router.js', import.meta.url), 'utf8'))(win);
         const r = Object.create(win.BookshelfRouter.prototype);
         const url = appEditUrl('AbC0123xyZ');
         expect(url).toBe(`${APP_EDIT_BASE}#/publish?pid=AbC0123xyZ`);
-        expect(r.parse(url.slice(url.indexOf('#')))).toEqual({ view: 'main' });
+        expect(r.parse(url.slice(url.indexOf('#')))).toEqual({ view: 'publish', pid: 'AbC0123xyZ' });
         expect(r.parse('#/publish/AbC0123xyZ')).toEqual({ view: 'publish', id: 'AbC0123xyZ' });
     });
 });

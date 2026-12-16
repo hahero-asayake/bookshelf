@@ -102,7 +102,8 @@ class BookshelfExporter {
         // 切ってあれば null＝今と同じ出力 (js/screens/public-profile.js _pubProfileForPublish)。
         // push の道 (イシュー#966・送り先がハブで PublishMode が push): 記事の頁は v2 の印の形 (名前を焼かない)。
         // 名前・自己紹介・アイコンはハブの管理画面が正本 (D1・#959)＝帯もアイコンも profile も作らず送らない。
-        const pushV2 = pub.target === 'hub' && typeof PublishMode !== 'undefined' && PublishMode.isPush('hub');
+        // 自前 GitHub の push の道 (bookshelf.flag.pushGithub) も v2 の印の形＝名前は入れない (印は空のまま・差し込む者がいない)。
+        const pushV2 = typeof PublishMode !== 'undefined' && PublishMode.isPush(pub.target === 'hub' ? 'hub' : 'github');
         const pubProfile = (!pushV2 && typeof this.app._pubProfileForPublish === 'function') ? this.app._pubProfileForPublish() : null;
         // アイコン (イシュー#814): 切り替え bookshelf.flag.pubAvatar (既定は入・pubProfile が切なら出さない) の時だけ avatar.json を読む。
         // 切の時は記事の頁の書き手の行も出さない (publicByline:false)＝#808 の時と同じ出力。
@@ -432,6 +433,10 @@ class BookshelfExporter {
         return {
             target: `${pub.owner}/${pub.repo}@${pub.branch}`, siteUrl,
             readIndex: () => publishAdapter.readText('index.html'),
+            // 公開先の直下の一覧 index.html とアイコン (avatar-<8桁>.png)。push の道で前に置いた物を消すため (イシュー#966)。読めない時は [] (消さずに続ける)
+            listTopPage: async () => {
+                try { return (await publishAdapter.listFiles('')).filter(p => BookshelfExporter._isTopPagePath(p)); } catch (_) { return []; }
+            },
             send: async ({ files, deletes, deletePaths, message }) => {
                 // GitHub は差し込めない＝profile.json は置かない (記事のページは公開した時の値のまま)。1 commit
                 publishAdapter.beginBatch();
@@ -513,17 +518,30 @@ class BookshelfExporter {
         }));
         // 控えに一覧のカードの欄を残す (イシュー#909 B・公開した時の説明・タグ・絵の版)
         for (const a of result.articles) if (items[a.id]) items[a.id] = { ...items[a.id], ...BookshelfExporter._cardFieldsFromBuilt(a) };
-        if (dryRun) return { dryRun: true, target: to.target, articles: result.articles, writeEntries: result.files.map(f => f.path), deleteEntries: [], leak: result.leak, siteUrl: to.siteUrl, errors: result.errors, seed };
-        const url = await to.send({ files: result.files, deletes: [], index, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): publish ${result.articles.length} article(s)` });
+        // 自前 GitHub の push の道 (イシュー#966): 一覧 index.html とアイコンを置かない (記事の頁と og.png だけ)。
+        // 前に置いた一覧とアイコンは同じ 1 commit で消す。知らせは控えの印 ghTopRemovedAt が無い時の1回だけ (result.topPageRemoved)
+        const ghPush = prep.pub.target !== 'hub' && prep.buildOpts.v2 === true;
+        let files = result.files;
+        let deletePaths = [];
+        let topPageRemoved = false;
+        const marks = seed.data.ghTopRemovedAt ? { ghTopRemovedAt: seed.data.ghTopRemovedAt } : {};
+        if (ghPush) {
+            files = files.filter(f => /^[^/]+\//.test(f.path));
+            deletePaths = to.listTopPage ? await to.listTopPage() : [];
+            if (deletePaths.length && !marks.ghTopRemovedAt) { topPageRemoved = true; marks.ghTopRemovedAt = now; }
+        }
+        if (dryRun) return { dryRun: true, target: to.target, articles: result.articles, writeEntries: files.map(f => f.path), deleteEntries: deletePaths, leak: result.leak, siteUrl: to.siteUrl, errors: result.errors, seed };
+        const url = await to.send({ files, deletes: [], deletePaths, index, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): publish ${result.articles.length} article(s)` });
         const pageKey = prep.hubProfile ? await this._recordPagePublished(store, prep) : null;
         let lastBuiltAtFailed = false;
         for (const a of result.articles) {
             try { await store.update(a.id, { lastBuiltAt: now, ogHash: a.ogHash || null }); } catch (e) { console.error('記事のlastBuiltAt更新に失敗 (公開自体は成功):', a.id, e); lastBuiltAtFailed = true; }
         }
-        const publishedSaved = await this._savePublishedQuiet(store, { v: 1, items });
+        const publishedSaved = await this._savePublishedQuiet(store, { v: 1, items, ...marks });
         return {
             articles: result.articles, published: result.articles.length, deletes: 0, siteUrl: url, publicUrl: url, errors: result.errors,
-            lastBuiltAtFailed, publishedSaved, files: result.files.map(f => f.path),
+            lastBuiltAtFailed, publishedSaved, files: files.map(f => f.path),
+            ...(topPageRemoved ? { topPageRemoved: true } : {}),
             ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {}),
             ...(prep.avatarLoadFailed ? { avatarLoadFailed: true } : {}),
             ...(pageKey ? { pageKey } : {})
@@ -625,6 +643,11 @@ class BookshelfExporter {
             }
         }
         return key;
+    }
+
+    /** 公開先の直下の一覧 index.html とアイコン avatar-<8桁>.png か (イシュー#966・自前 GitHub の push の道で消す物) */
+    static _isTopPagePath(path) {
+        return path === 'index.html' || /^avatar-[0-9a-f]{8}\.png$/.test(String(path || ''));
     }
 
     /** 自分のページ (index.html) に入る物の path か: index.html と avatar-<8桁>.png だけ (記事の頁・og.png は入れない) */

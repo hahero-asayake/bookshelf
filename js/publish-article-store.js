@@ -424,7 +424,9 @@ class PublishArticleStore {
             else if (it.ogHash === null) out.ogHash = null;
             items[id] = out;
         }
-        return { v: 1, items };
+        // 自前 GitHub の push の道で前の一覧 index.html とアイコンを消した時刻 (イシュー#966・知らせを1回だけ出す印。保存先に持つ＝別の端末で2回出さない)
+        const ghTop = raw && Number.isFinite(raw.ghTopRemovedAt) && raw.ghTopRemovedAt > 0 ? { ghTopRemovedAt: raw.ghTopRemovedAt } : {};
+        return { v: 1, items, ...ghTop };
     }
 
     // 消す: storage の待ち行列 serialWrite を通して adapter の deleteFile を呼ぶ (イシュー#667・行列の外から直接消さない)。

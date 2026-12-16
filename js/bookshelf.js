@@ -38,6 +38,8 @@ const CONFLICT_DIALOG = Object.freeze({
 // 本の引き出し (900px超) をユーザーが畳んだかどうかの記憶キー (イシュー#168)。
 // 900px以下は毎回閉じたボトムシートから始まる設計のため対象外 (_artIsDrawerNarrow 参照)。
 const ART_DRAWER_COLLAPSE_KEY = 'bookshelf_art_drawer_collapsed';
+// ハブの管理画面の［編集］で着いた記事の publicId を、保存先に接続するまで持つ (イシュー#966・開いたら消す)
+const ART_LAND_PID_KEY = 'bookshelf_land_pid';
 
 // 公開パネルの記事行から自分のハブ本棚トップへの導線 (イシュー#345 C案)。宣伝文言は並行中の
 // コンセプト整理イシュー(#344)が未決のため仮置き。確定後はここ1箇所を差し替える
@@ -293,6 +295,11 @@ class VirtualBookshelf {
         // E2E (navigator.webdriver) か localStorage.navShadow==='1' の時だけ有効。
         // 影の popstate リスナーを nav より先に登録する (着地の URL を先に影へ入れないと、nav が段を閉じた瞬間の突合で route が古く見える)
         if (window.NavState) window.NavState.install(this);
+        // イシュー#966: #/publish?pid=<publicId> (ハブの［編集］) の pid は、NavState が hash を正規の形に置き換える前に読んで控える
+        try {
+            const r0 = this.router ? this.router.parse(window.location.hash) : null;
+            if (r0 && r0.pid) sessionStorage.setItem(ART_LAND_PID_KEY, r0.pid);
+        } catch (_) {}
         if (this.nav) {
             this.nav.start(window); // 唯一の聞き手 (popstate)
             // イシュー#359 段階⑤ (H8): bfcache から復帰した時 (pageshow persisted) は JS の台帳がそのまま、履歴エントリの写しは
@@ -462,8 +469,14 @@ class VirtualBookshelf {
             };
             const startRouter = () => {
                 if (this.router) {
+
                     this.router.onChange((route) => this._applyRoute(route));
                     this.router.start();
+                    // イシュー#966: ハブの［編集］の着地。pid は NavState が hash を置き換える前に sessionStorage へ控えてある
+                    // (未接続で着いた時は、保存先に接続して読み直した後の起動でここから開く)
+                    let held = null;
+                    try { held = sessionStorage.getItem(ART_LAND_PID_KEY); } catch (_) {}
+                    if (held) this._artLandByPid(held);
                 }
             };
 
@@ -6126,6 +6139,9 @@ class VirtualBookshelf {
                 // 同型)。別の本への遷移・deep link・再読込では常に閲覧モード (従来どおり)。
                 const keepEditMode = !!(this._lastDetailBook && this._lastDetailBook.asin === book.asin && this._lastDetailEditMode);
                 this.showBookDetail(book, keepEditMode);
+            } else if (route.view === 'publish' && route.pid) {
+                // イシュー#966: ハブの管理画面の［編集］から来た (#/publish?pid=<publicId>)
+                this._artLandByPid(route.pid);
             } else if (route.view === 'publish') {
                 // イシュー#468: #/publish・#/publish/<id> への直リンク・起動時の着地。一覧を開き、
                 // idがあればその記事を開く(進むボタンでの再構築は _reopenArtContext が別途担当)
@@ -6787,6 +6803,33 @@ class VirtualBookshelf {
      * その記事だけを出す/消す (exporter.publishArticles / unpublishArticles)。'0' なら今の道 (export＝公開中の全記事を出し直し)。
      */
 
+    // イシュー#966: ハブの管理画面の［編集］の着地 (#/publish?pid=<publicId>)。publicId 欄で記事を引いて記事エディタを開く。
+    // 保存先に未接続＝pid を sessionStorage に持ち、知らせと［保存先に接続］(接続して読み直した起動で開く・開いたら消す)。
+    // 記事が無い＝知らせて公開の一覧へ。字は step6 で確定
+    _artLandByPid(pid) {
+        const key = ART_LAND_PID_KEY;
+        if (!SyncConfigManager.isConfigured()) {
+            try { sessionStorage.setItem(key, pid); } catch (_) {}
+            const m = document.getElementById('publish-pages-modal');
+            if (m && m.classList.contains('show') && typeof this.closePublishPagesModal === 'function') { try { this.closePublishPagesModal(); } catch (_) {} }
+            if (this.router) this.router.navigateMain({ replace: true });
+            toast('保存先に接続すると、この記事を開きます。', {
+                type: 'info', duration: 15000,
+                action: { label: '保存先に接続', onClick: () => this._openSettingsModal('sync-method-select') }
+            });
+            return;
+        }
+        try { sessionStorage.removeItem(key); } catch (_) {}
+        const modal = document.getElementById('publish-pages-modal');
+        const ready = (modal && modal.classList.contains('show')) ? Promise.resolve() : this.openPublishPagesModal();
+        Promise.resolve(ready).then(() => {
+            const a = (this.publishArticleStore.articles() || []).find(x => x && x.publicId === pid);
+            if (a) { this.router.navigatePublish(a.id, { replace: true }); return; }
+            this.router.navigatePublish(null, { replace: true });
+            toast('記事が見つかりません。', { type: 'error' });
+        }).catch(() => {});
+    }
+
     async _runPublishExport({ pageOnly = false, onProgress = null, publishIds = null, unpublishIds = null } = {}) {
         // 多重実行ガード: 公開処理は await を多数挟むため、連打/並行起動を防ぐ
         if (this._publishInFlight) {
@@ -6863,6 +6906,10 @@ class VirtualBookshelf {
             // 知らせが失敗しても公開の結果は変えない
             if (!pageOnly && result && result.avatarLoadFailed) {
                 try { toast(PUB_AVATAR_LOAD_FAILED_MSG.publish, { type: 'warn' }); } catch (_) {}
+            }
+            // 自前 GitHub の push の道で、前に置いた一覧とアイコンを消した最初の回だけ知らせる (イシュー#966・字は step6 で確定)
+            if (!pageOnly && result && result.topPageRemoved) {
+                try { toast('前に置いた記事の一覧とアイコンを、公開先から消しました。', { type: 'info' }); } catch (_) {}
             }
             // 公開先を記録 (target 切替時に旧公開先の残存を警告するため)
             try {

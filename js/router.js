@@ -10,6 +10,7 @@
 //   #/publish                       → { view: 'publish' }
 //   #/publish/settings              → { view: 'publish-settings' }
 //   #/publish/<id>                  → { view: 'publish', id }
+//   #/publish?pid=<publicId>        → { view: 'publish', pid }  (ハブの［編集］の着地・イシュー#966)
 //   #/settings                      → { view: 'settings' }        (本体設定・イシュー#494)
 //   #/plugins                       → { view: 'plugins' }         (プラグインの専用ページ・イシュー#943)
 //
@@ -106,6 +107,11 @@ class BookshelfRouter {
         // #/publish/settings (イシュー#468・<id> より先に判定し "settings" という id と誤判定しない)
         if (/^\/publish\/settings\/?$/.test(stripped)) {
             return { view: 'publish-settings' };
+        }
+        // #/publish?pid=<publicId> (イシュー#966・ハブの管理画面の［編集］の着地。#/publish/<id> より先に判定する)
+        const pidMatch = stripped.match(/^\/publish\/?\?(?:[^#]*&)?pid=([^&#]+)/);
+        if (pidMatch) {
+            return { view: 'publish', pid: decodeURIComponent(pidMatch[1]) };
         }
         // #/publish/<id>
         const pubIdMatch = stripped.match(/^\/publish\/([^/?#]+)/);

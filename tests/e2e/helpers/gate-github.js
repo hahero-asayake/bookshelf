@@ -140,7 +140,7 @@ async function routeGitHub(route, state) {
         if (method === 'GET') {
             if (!cur) {
                 // フォルダ: その下の一覧 (tests/e2e/helpers/storage-fakes.js の installFakeGitHub と同じ形・イシュー#683)
-                const prefix = `${p.replace(/\/+$/, '')}/`;
+                const prefix = p ? `${p.replace(/\/+$/, '')}/` : ''; // 根 (contents/) は直下の一覧 (本物の API と同じ・イシュー#966)
                 const seen = new Map();
                 for (const [fp, sha] of headTree(state)) {
                     if (!fp.startsWith(prefix)) continue;
