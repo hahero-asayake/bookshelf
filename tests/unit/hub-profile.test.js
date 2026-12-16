@@ -1,7 +1,7 @@
 // @vitest-environment node
 // 利用者のプロフィールの写し (D1 profiles) と、利用者の頁の通報・運営の口 (イシュー#808 step4・02_設計 C/G-2/G-3)。
 //  - POST /publish の profile: 行の持ち主はセッションの uid だけ。検査に落ちても公開は成功し profileSkipped に理由。
-//  - 自己紹介・リンク・アイコンの版は D1 に保存しない (①では avatar_v は常に '')。
+//  - アイコンの版は在る file だけを指す。自己紹介・リンクの保存は hub-profile-texts-959.test.js (イシュー#959)。
 //  - 通報: 利用者の頁の URL (bookshelf.asayake.org/<名前>/・<HUB>/public/<siteId>/) を target_type='profile' で受ける。
 //  - 運営: /admin/reports に profiles・hiddenProfiles。/admin/profiles/:siteId/hide|restore。uid は応答に出さない。
 // 経路を通す形: default export の fetch。D1 は実 SQLite (node:sqlite)。
@@ -164,14 +164,13 @@ describe('POST /publish の profile (持ち主はセッションの uid だけ)'
         expect(k).toMatchObject({ profile: 'skipped', profileSkipped: 'bad-profile' });
     });
 
-    it('T9 自己紹介・リンク・アイコンの版は受け取っても D1 に保存しない (許さない URL も含めて列が無い)', async () => {
-        await publish({ profile: {
+    it('T9 許さない URL (javascript:・http:) を含む profile は名前も含めて保存しない (イシュー#959 で自己紹介・リンクは D1 に入る)', async () => {
+        const j = await (await publish({ profile: {
             displayName: 'アリス', avatar: '3fa9c1d2', bio: '<script>alert(1)</script>',
             links: [{ kind: 'x', url: 'javascript:alert(1)' }, { kind: 'web', url: 'http://evil.example/' }]
-        } });
-        const row = prof('ualice');
-        expect(row.avatar_v).toBe('');
-        expect(Object.keys(row).sort()).toEqual(['avatar_v', 'created_at', 'display_name', 'report_count', 'status', 'uid', 'updated_at']);
+        } })).json();
+        expect(j).toMatchObject({ ok: true, profile: 'skipped', profileSkipped: 'bad-link' });
+        expect(prof('ualice')).toBeUndefined();
         expect(JSON.stringify(DB.rows('SELECT * FROM profiles'))).not.toMatch(/javascript|evil|script/);
     });
 

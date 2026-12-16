@@ -63,6 +63,7 @@ import { serveHeaders, contentType, noindexHeaders, cachedResponse, PAGE_CACHE_C
 import { isValidUsername, isReservedTopLevel } from './reserved-usernames.js';
 import { scheduledBackup } from './backup.js';
 import { isArticlePage, articleWithPart } from './author-part.js';
+import { parseProfileTexts } from './profile-part.js';
 import { handleClientError, pruneClientErrors } from './client-errors.js';
 import { suspendedResponse } from './suspended-page.js';
 import { queryActiveSitesPage, clampLimit, decodeSitesCursor, encodeSitesCursor } from './community-sites-query.js';
@@ -1405,7 +1406,9 @@ async function unpublishFromSites(env, sBase, id, rels) {
 }
 
 // ===== プロフィールの写し (イシュー#808・D1 profiles) =====
-// 持つのは公開名義 (30字) と状態だけ。自己紹介・リンクは端末が作る静的 HTML にだけ載り、ここでは受け取っても保存しない。
+// 公開名義 (30字)・状態・アイコンの版。自己紹介・リンク (イシュー#959) は profile に bio・links が在る時だけ検査して保存し、
+// texts_at を進める (cf-worker/profile-part.js parseProfileTexts)。無い公開 (古いアプリ) は bio・links・texts_at を触らない。
+// 1つでも検査に落ちたら名前も含めて何も保存せず profileSkipped に理由を返す。hidden の行も bio・links は保存する (伏せるのは出す時)。
 // アイコン (イシュー#814): 実体はサイト直下の avatar-<16進小文字8桁>.png (256×256・300KB 以下・1人1枚)。
 // avatar_v に入れるのは「profile.avatar が形に合い・公開の後にその file が在り・隠されていない」時だけ (不変条件2＝avatar_v は在る file だけを指す)。
 const PROFILE_NAME_MAX = 30;
@@ -1449,15 +1452,22 @@ async function syncProfile(env, uid, profile, unlisted, { avatarVersions = new S
         if (typeof profile !== 'object' || Array.isArray(profile)) return { state: 'skipped', reason: 'bad-profile' };
         const n = normalizeProfileName(profile.displayName);
         if (n.error) return { state: 'skipped', reason: n.error };
+        const t = parseProfileTexts(profile);
+        if (t.error) return { state: 'skipped', reason: t.error };
         const av = typeof profile.avatar === 'string' && AVATAR_VERSION.test(profile.avatar) && avatarVersions.has(profile.avatar) && !hidden
             ? profile.avatar : '';
         const now = Date.now();
         // status・report_count・created_at は触らない (hidden は本人の公開では戻らない)。hidden の行の avatar_v は常に ''。
+        // bio・links・texts_at は自己紹介・リンクを受けた時だけ替える (excluded.texts_at が 0 = 受けていない＝今の値のまま)。
         await env.DB.prepare(
-            `INSERT INTO profiles (uid, display_name, avatar_v, status, report_count, created_at, updated_at) VALUES (?1, ?2, ?4, 'active', 0, ?3, ?3)
+            `INSERT INTO profiles (uid, display_name, avatar_v, status, report_count, created_at, updated_at, bio, links, texts_at)
+             VALUES (?1, ?2, ?4, 'active', 0, ?3, ?3, ?5, ?6, ?7)
              ON CONFLICT(uid) DO UPDATE SET display_name = excluded.display_name, updated_at = excluded.updated_at,
-                avatar_v = CASE WHEN profiles.status = 'hidden' THEN '' ELSE excluded.avatar_v END`
-        ).bind(uid, n.name, now, av).run();
+                avatar_v = CASE WHEN profiles.status = 'hidden' THEN '' ELSE excluded.avatar_v END,
+                bio = CASE WHEN excluded.texts_at > 0 THEN excluded.bio ELSE profiles.bio END,
+                links = CASE WHEN excluded.texts_at > 0 THEN excluded.links ELSE profiles.links END,
+                texts_at = CASE WHEN excluded.texts_at > 0 THEN excluded.texts_at ELSE profiles.texts_at END`
+        ).bind(uid, n.name, now, av, t.present ? t.bio : '', t.present ? JSON.stringify(t.links) : '[]', t.present ? now : 0).run();
         const row = await env.DB.prepare(`SELECT status FROM profiles WHERE uid = ?1`).bind(uid).first();
         if (n.name) await promotePending(env, uid);   // イシュー#958: 名前が入ったら公開待ちを繰り上げる (失敗しても成功させる)
         return { state: row && row.status === 'hidden' ? 'hidden' : 'saved' };

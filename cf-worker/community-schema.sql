@@ -108,16 +108,20 @@ CREATE TABLE IF NOT EXISTS client_errors (
   PRIMARY KEY (day, fp)
 );
 
--- 利用者のプロフィールの写し (イシュー#808・migrations/0005_profiles.sql と同じ文)。/top の札に書き手を出すための最小限。
--- 自己紹介・リンク・利用者名は持たない (頁は端末が作る静的 HTML・利用者名は記事の URL から取る)。uid は外へ出さない。
+-- 利用者のプロフィールの写し (イシュー#808・migrations/0005_profiles.sql＋0009_profile_texts.sql と同じ欄)。
+-- 利用者名は持たない (利用者名は記事の URL から取る)。uid は外へ出さない。
+-- 自己紹介・リンク (イシュー#959): texts_at > 0 の行だけ D1 が正本 (0 = 未移行＝端末の settings.publicProfile と profile.json の道のまま)。
 CREATE TABLE IF NOT EXISTS profiles (
   uid          TEXT PRIMARY KEY,                -- 持ち主 (Google sub)。外へ出さない
   display_name TEXT NOT NULL DEFAULT '',        -- 公開名義の写し (30字)
-  avatar_v     TEXT NOT NULL DEFAULT '',        -- アイコンの版 (16進8桁)。'' = 無し (①では常に '')
+  avatar_v     TEXT NOT NULL DEFAULT '',        -- アイコンの版 (16進8桁)。'' = 無し
   status       TEXT NOT NULL DEFAULT 'active',  -- active | hidden
   report_count INTEGER NOT NULL DEFAULT 0,
   created_at   INTEGER NOT NULL,
-  updated_at   INTEGER NOT NULL
+  updated_at   INTEGER NOT NULL,
+  bio          TEXT NOT NULL DEFAULT '',        -- 自己紹介 (160字・5行・整えた後の平文。HTML にする時にエスケープする)
+  links        TEXT NOT NULL DEFAULT '[]',      -- リンクの JSON 配列 [{kind,url}] (5本・web は1本・url は作り直した https だけ)
+  texts_at     INTEGER NOT NULL DEFAULT 0       -- bio・links を最後に受けた時刻 (epoch ms)。0 = 未移行
 );
 
 
