@@ -584,6 +584,12 @@ export async function mockHubForTest(page, state) {
         }
         // 閲覧数の口 (イシュー#914・GET /community/me/article-stats)。模擬では誰も読まない＝空の数
         if (path === '/community/me/article-stats' && method === 'GET') return route.fulfill({ json: { articles: [] } });
+        // 公開の状態 (イシュー#958・GET /publish/articles)。本物は切り替え PUSH_SPLIT が切なら 404＝アプリは今の道 (#966 PublishMode)。
+        // 模擬は state.pushSplit が true の時だけ 200 (公開の状態は本物の形の空の一覧)
+        if (path === '/publish/articles' && method === 'GET') {
+            if (!state.pushSplit) return route.fulfill({ status: 404, json: { error: 'not found' } });
+            return route.fulfill({ json: { autoPublish: false, gate: { ok: true }, articles: [] } });
+        }
         // 公開したファイルを読む口 (イシュー#896・GET /publish/file?path=…・本物は文字のファイルだけ・no-store)
         if (path === '/publish/file' && method === 'GET') {
             const fp = String(url.searchParams.get('path') || '').replace(/^\/+/, '');

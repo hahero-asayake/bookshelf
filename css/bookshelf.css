@@ -9344,3 +9344,10 @@ body.select-mode .drag-handle { display: none; }
 .book-item:focus-visible,
 .tree-node:focus-visible,
 .sidebar-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* イシュー#966: push の道 (html[data-art-push]・PublishMode が決める) では取り消しを出さない。id は残す (常時テストが読む) */
+html[data-art-push] #art-unpublish,
+html[data-art-push] #art-row-menu [data-row-act="unpublish"],
+html[data-art-push] #art-bulk-unpublish { display: none !important; }
+/* 一覧の行の ⋯ は push・削除・管理画面で開く (モック app-push.html)。複製は記事を開いた時の ⋯ に残る */
+html[data-art-push] #art-row-menu [data-row-act="dup"] { display: none !important; }
