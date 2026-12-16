@@ -135,3 +135,22 @@ describe('通報の対象 (asayake-hub POST /community/report の利用者の頁
         expect(rows()).toEqual([]);
     });
 });
+
+// 旧 /public/<siteId>/ (asayake-hub.js handlePublic)。名前の在る人は index.html を読む前に 301＝直しは要らない。
+// 名前の無い人は push の道では公開できない (#958 の門 gateReasons が username を要る) が、記事だけ置かれた形でも
+// トップは 404・記事は配る (今と同じ) ことを確かめる。
+describe('旧 /public/<siteId>/ (一覧 index.html の無い人)', () => {
+    const get = (path, kv) => hub.fetch(new Request('https://hub.example' + path), {
+        HUB_DOMAIN: 'hub.example', BUCKET: makeBucket(FILES), KV: makeKV(kv)
+    }, { waitUntil() {} });
+    it('名前の在る人は index.html を読まずに 301', async () => {
+        const res = await get('/public/s-push/', { 'site:s-push': 'u2', 'uid:u2': { siteId: 's-push', username: 'push-user' } });
+        expect(res.status).toBe(301);
+        expect(res.headers.get('Location')).toBe('https://bookshelf.asayake.org/push-user/');
+    });
+    it('名前の無い人: トップは 404・公開中の記事は配る', async () => {
+        const kv = { 'site:s-push': 'u2', 'uid:u2': { siteId: 's-push' } };
+        expect((await get('/public/s-push/', kv)).status).toBe(404);
+        expect((await get(`/public/s-push/${PID}/`, kv)).status).toBe(200);
+    });
+});
