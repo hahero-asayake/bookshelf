@@ -16,7 +16,7 @@
 // サーバー側の判定 (sess.uid 必須・自分の記事は400・日次上限・WRITE_LIMITER・D1 の重複排除) は変更しない。
 // 対象は記事 (/<名前>/<10桁>/) と利用者の頁 (/<名前>/・プロフィールと本棚) の2種類。どちらも既存の
 // POST /community/report に articleUrl として渡し、サーバーが sites.url 一致で記事/利用者の頁を解決する。
-// 頁の題・対象の行・「すでに通報済み」の文は、target の URL の形で出し分ける (reportTargetInfo)。
+// 頁の題・対象の行・「すでに通報しています」の文は、target の URL の形で出し分ける (reportTargetInfo)。
 //
 // 頭と色 (イシュー#814・P08・#913): /top と同じ入口の形の頭と色の名前 (hub-chrome.js の HUB_ENTRY_CSS) を使う。右のボタンは「記事の一覧へ」のまま。CSP は変えない。
 
