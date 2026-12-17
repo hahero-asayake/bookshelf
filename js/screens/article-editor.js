@@ -1058,7 +1058,7 @@ class _ArticleEditorMethods {
         if (failed) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`${ids.length}件中${done}件公開しました。「${failed.title || '無題の記事'}」で止まりました。残りは選んだままです。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
+            toast(`${ids.length}件中${done}件を公開し、「${failed.title || '無題の記事'}」で止まりました（残りは選んだまま）。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
             return;
         }
         const notes = this._artBulkPublishNotes || [];
@@ -1077,7 +1077,7 @@ class _ArticleEditorMethods {
     _artBulkStoppedLine() {
         const n = this._artBulkStoppedIds ? this._artBulkStoppedIds.size : 0;
         this._artBulkStoppedIds = null;
-        return n ? `${n}本は別の端末でも同じ段落が直されていたため、公開を止めました。内容を確かめてから、もう一度公開してください。` : '';
+        return n ? `${n}本は別の端末でも同じ段落が直されていたため、公開を止めました。` : '';
     }
 
     // イシュー#795: まとめて公開の内訳の行 (0本の行は出さない)。語はカードの印と ⋯ の語にそろえる (ハヘロ決裁 2026-11-30)
@@ -1157,7 +1157,7 @@ class _ArticleEditorMethods {
         if (failed) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`${fresh.length}件中${done}件公開しました。「${failed.title || '無題の記事'}」で止まりました。残りは選んだままです。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
+            toast(`${fresh.length}件中${done}件を${pushOn ? 'push' : '公開'}し、「${failed.title || '無題の記事'}」で止まりました（残りは選んだまま）。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
             return;
         }
         if (exportFailed) {
@@ -1168,7 +1168,7 @@ class _ArticleEditorMethods {
         if (missed.length) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`公開中の${missed.length}本を反映できませんでした。残りは選んだままです。\n${this._artBulkTitleLines(missed)}${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
+            toast(`公開中の${missed.length}本を反映できませんでした（残りは選んだまま）。\n${this._artBulkTitleLines(missed)}${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
             return;
         }
         if (stopped) {
@@ -1206,7 +1206,7 @@ class _ArticleEditorMethods {
         if (failed) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`${ids.length}件中${done}件の公開を取り消しました。「${failed.title || '無題の記事'}」で止まりました。残りは選んだままです。`, { type: 'error' });
+            toast(`${ids.length}件中${done}件の公開を取り消し、「${failed.title || '無題の記事'}」で止まりました（残りは選んだまま）。`, { type: 'error' });
             return;
         }
         this._artExitBulk();
@@ -1238,7 +1238,7 @@ class _ArticleEditorMethods {
         this._artForgetDeleted(r.removed);
         this._artExitBulk();
         this._artRenderList();
-        if (r.kept.length) toast(`${r.removed.length}本を削除しました。${r.kept.length}本は別の端末で変更されていたため残しました。`, { type: 'warn' });
+        if (r.kept.length) toast(`${r.removed.length}本を削除し、別の端末で変更された${r.kept.length}本は残しました。`, { type: 'warn' });
         else toast(`${r.removed.length}本の記事を削除しました。`, { type: 'success' });
     }
 
@@ -5495,7 +5495,7 @@ class _ArticleEditorMethods {
             barBtn.setAttribute('aria-label', stale ? '更新' : '公開');
         }
         if (stale) {
-            this._artSetSaveStatus('● 公開中・未反映の変更あり', { stale: true });
+            this._artSetSaveStatus(this._artPushOn && this._artPushOn() ? '● push後に変更あり' : '● 公開後に変更あり', { stale: true });
         } else {
             const el = document.getElementById('art-save-status');
             if (el && el.classList.contains('is-stale')) this._artSetSaveStatus('');

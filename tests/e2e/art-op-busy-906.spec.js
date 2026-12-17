@@ -192,7 +192,7 @@ async function createArticleWithBook(page, title) {
 
 const PUBLISHED_PATH = 'private/publish/published.json';
 const BUSY_TITLE = '前の操作が終わるまで押せません';
-const STATUS_RESTORED = /^(✓ 保存済み \d{1,2}:\d{2}|保存しました|● 公開中・未反映の変更あり)$/;
+const STATUS_RESTORED = /^(✓ 保存済み \d{1,2}:\d{2}|保存しました|● 公開後に変更あり)$/;
 
 async function publishFromList(page, id) {
     await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');

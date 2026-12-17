@@ -384,7 +384,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(dlg).toContainText('・記事01');
         // この stub は lastBuiltAt を書かない＝公開中の a05 は反映もれ扱いになる。未公開の2件の結果だけ見る
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '公開中の1本を反映できませんでした。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '公開中の1本を反映できませんでした（残りは選んだまま）。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(true);
         expect(await page.evaluate(() => window.publishExports)).toBe(3); // 記事ごとの道 (#896): 未公開の2件は1件ずつ・公開中の1件も1回 (選んだ記事だけを出す)
@@ -398,7 +398,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await pick(page, ['a01', 'a02', 'a03']);
         await page.click('#art-bulk-publish');
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '3件中1件公開しました。「記事02」で止まりました。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '3件中1件を公開し、「記事02」で止まりました（残りは選んだまま）。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(false);
         expect((await saved(page, 'a03')).published).toBe(false);

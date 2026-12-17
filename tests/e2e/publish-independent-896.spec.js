@@ -172,12 +172,12 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         failHubWritesForTest(hub, undefined, { status: 429 });
         await page.click('#art-bulk-publish');
         // 確かめの箱 (まとめて公開・無料プランの同意) を押し進める
-        const stop = page.locator('.toast', { hasText: '3件中0件公開しました。' });
+        const stop = page.locator('.toast', { hasText: '3件中0件を公開し、' });
         await expect.poll(async () => {
             if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
             return stop.isVisible();
         }).toBe(true);
-        await expect(page.locator('.toast', { hasText: '残りは選んだままです。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '（残りは選んだまま）。' })).toBeVisible();
         expect((hub.publishes || []).length).toBe(0);
         await expect(page.locator('#art-bulk-count')).toHaveText('3本を選択中');
     });

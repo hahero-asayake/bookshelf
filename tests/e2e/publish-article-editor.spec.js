@@ -1521,7 +1521,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     });
 
     // U1 (イシュー#276): updatedAt > lastBuiltAt (公開中・未反映の変更あり) の表示切り替え
-    test('公開直後は「公開する」のまま。その後の編集で「公開中・未反映の変更あり」と「更新」に変わる (U1)', async ({ page }) => {
+    test('公開直後は「公開する」のまま。その後の編集で「公開後に変更あり」と「更新」に変わる (U1)', async ({ page }) => {
         const { errors } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -1547,7 +1547,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await page.fill('#art-title', '更新後のタイトル');
         await flushArtSave(page);
         await flushArtRemoteNow(page);
-        await expect(page.locator('#art-save-status')).toHaveText('● 公開中・未反映の変更あり');
+        await expect(page.locator('#art-save-status')).toHaveText('● 公開後に変更あり');
         await expect(page.locator('#art-save-status')).toHaveClass(/is-stale/);
         await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('更新');
         await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', '更新');

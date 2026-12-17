@@ -297,7 +297,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await page.evaluate(() => { window.failExportAt795 = 2; });
         await page.click('#art-bulk-publish');
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '2件中1件公開しました。「記事02」で止まりました。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '2件中1件を公開し、「記事02」で止まりました（残りは選んだまま）。' })).toBeVisible();
         expect((await stored(page, 'a01')).published).toBe(true);
         expect((await stored(page, 'a02')).published).toBe(false);
         await expect(bar(page)).toBeVisible();
