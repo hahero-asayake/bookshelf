@@ -5114,6 +5114,8 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 /* イシュー#785 step4 (ハヘロ 11/29 20:59): 格子の時は上をすっきり。説明文は出さず、無料プランの知らせは1行に畳む (押すと開く)。
    一覧は箱の中で送らず画面全体で送り、検索・絞り込みは上に付いてくる (sticky・top は見出しの下＝JS が --pp-sticky-top を入れる) */
 .pp-cards-on .pp-hint { display: none; }
+/* イシュー#966: push の道の送り先の行は、記事がある時も出す (上の規則で説明と一緒に消えていた) */
+.pp-cards-on .pp-hint.pp-push-dest:not([hidden]) { display: block; }
 .pp-cards-on .pp-list-head { margin-bottom: 0.6rem; }
 .pp-cards-on .pp-free-notice:not(.pp-store-notice):not(.is-open) .pp-free-notice-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pp-cards-on .pp-free-notice:not(.pp-store-notice) { cursor: pointer; min-width: 0; }

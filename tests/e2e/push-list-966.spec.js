@@ -79,6 +79,8 @@ test.describe('push の道 (イシュー#966)', () => {
 
         await pushFromRow(page, hub, a);
         await expect(badge(page, a)).toHaveText('push済');
+        // 記事がある時も送り先の行は見える (説明の行と一緒に消さない)
+        await expect(page.locator('#art-push-dest')).toBeVisible();
         // push しても取り消しは出ない (公開中の記事でも)
         await openRowMenu(page, a);
         await expect(page.locator('#art-row-menu [data-row-act="unpublish"]')).toBeHidden();
