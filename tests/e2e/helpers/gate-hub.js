@@ -481,6 +481,14 @@ function runPublish(state, body) {
         if (/^[A-Za-z0-9_-]*$/.test(t)) state.affiliateTag = t;
     }
     const siteUrl = publicBaseOf(state) || `${HUB_BASE}/public/${state.siteId}/`;
+    // push の受け口 (イシュー#958/#973・本物は cf-worker/asayake-hub.js handlePublishSplit): 記事ごとの公開の状態 states と門の欠け gate を返す。
+    // 模擬は state.pushGate (欠けている物・例 ['name']・既定は []) が空でなければ送った記事を pending、空なら published にする
+    if (state.pushSplit) {
+        const gate = Array.isArray(state.pushGate) ? state.pushGate.slice() : [];
+        const states = {};
+        for (const f of files) { const m = /^([A-Za-z0-9_-]+)\//.exec(String(f.path || '')); if (m) states[m[1]] = gate.length ? 'pending' : 'published'; }
+        return { ok: true, siteId: state.siteId, siteUrl, published: files.length, indexed: 0, states, gate };
+    }
     return { ok: true, siteId: state.siteId, siteUrl, published: files.length, indexed: 0 };
 }
 

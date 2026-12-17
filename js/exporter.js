@@ -299,6 +299,17 @@ class BookshelfExporter {
         try { return window.localStorage.getItem('bookshelf.flag.pubPerArticle') !== '0'; } catch (_) { return true; }
     }
 
+    /**
+     * ハブの門で公開待ちに留まった時の知らせの字 (イシュー#973・決め1)。gate はハブの gateReasons の欠けている物。
+     * 'username' を先に見る (URL が決まらないと名前があっても出ない)。どちらも無ければ null (知らせない)
+     */
+    static pushPendingMessage(gate) {
+        const g = Array.isArray(gate) ? gate : [];
+        if (g.includes('username')) return 'ユーザー名が未設定のため公開待ちです（設定の「アカウント」で決めます）。';
+        if (g.includes('name')) return '名前が未設定のため公開待ちです（管理画面で名前を入れると公開されます）。';
+        return null;
+    }
+
     /** 一覧 (generator._indexHtml の出力) から { publicId: 題 } を読む。形が合わなければ null */
     static parseIndexTitles(html) {
         if (typeof html !== 'string' || !html.includes('index-list')) return null;
@@ -402,7 +413,7 @@ class BookshelfExporter {
         } catch (e) { console.warn('[publish] 公開した記事の控えを読めない (一覧は最後に組んだ時刻で並ぶ):', e); return null; }
     }
 
-    /** 公開先ごとの送り口 (hub / github)。readIndex・send({ files, deletes, index, profile, message }) */
+    /** 公開先ごとの送り口 (hub / github)。readIndex・send({ files, deletes, index, profile, message }) → { siteUrl, states?, gate? } */
     async _perArticleTarget(prep) {
         const { pub } = prep;
         if (pub.target === 'hub') {
@@ -417,7 +428,8 @@ class BookshelfExporter {
                     // deleteMissing=false: 送らない記事のページは公開先に残す。消すのは deletes で名指しした記事だけ
                     const resp = await adapter.publishSite(files, false, ownTag || '', index, profile || null, { deletes });
                     if (typeof HubAuth !== 'undefined') { try { await HubAuth.refreshUsage(); } catch (_) {} }
-                    return (resp && resp.siteUrl) || siteUrl;
+                    // push の道 (イシュー#973): ハブの門の結果 (states＝publicId ごとの公開の状態・gate＝欠けている物) も返す
+                    return { siteUrl: (resp && resp.siteUrl) || siteUrl, states: (resp && resp.states) || null, gate: (resp && Array.isArray(resp.gate)) ? resp.gate : null };
                 }
             };
         }
@@ -457,7 +469,7 @@ class BookshelfExporter {
                     }
                     throw err;
                 }
-                return siteUrl;
+                return { siteUrl };
             },
             // 取り消す記事の下のファイル (GitHub は名指しで消す)
             listUnder: async (publicId) => {
@@ -531,7 +543,10 @@ class BookshelfExporter {
             if (deletePaths.length && !marks.ghTopRemovedAt) { topPageRemoved = true; marks.ghTopRemovedAt = now; }
         }
         if (dryRun) return { dryRun: true, target: to.target, articles: result.articles, writeEntries: files.map(f => f.path), deleteEntries: deletePaths, leak: result.leak, siteUrl: to.siteUrl, errors: result.errors, seed };
-        const url = await to.send({ files, deletes: [], deletePaths, index, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): publish ${result.articles.length} article(s)` });
+        const sent = await to.send({ files, deletes: [], deletePaths, index, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): publish ${result.articles.length} article(s)` });
+        const url = sent.siteUrl;
+        // ハブの門で公開待ちに留まった記事 (イシュー#973・決め1): 名前が未設定等。知らせは呼び手 (_runPublishExport) が1回出す
+        const pendingIds = sent.states ? result.articles.filter(a => sent.states[a.publicId] === 'pending').map(a => a.id) : [];
         const pageKey = prep.hubProfile ? await this._recordPagePublished(store, prep) : null;
         let lastBuiltAtFailed = false;
         for (const a of result.articles) {
@@ -542,6 +557,7 @@ class BookshelfExporter {
             articles: result.articles, published: result.articles.length, deletes: 0, siteUrl: url, publicUrl: url, errors: result.errors,
             lastBuiltAtFailed, publishedSaved, files: files.map(f => f.path),
             ...(topPageRemoved ? { topPageRemoved: true } : {}),
+            ...(pendingIds.length ? { pendingIds, gate: sent.gate || [] } : {}),
             ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {}),
             ...(prep.avatarLoadFailed ? { avatarLoadFailed: true } : {}),
             ...(pageKey ? { pageKey } : {})
@@ -574,7 +590,7 @@ class BookshelfExporter {
         if (to.listUnder) for (const pid of removed) deletePaths.push(...await to.listUnder(pid));
         deletePaths = deletePaths.filter(p => p !== 'README.md');
         if (dryRun) return { dryRun: true, target: to.target, writeEntries: files.map(f => f.path), deleteEntries: to.listUnder ? deletePaths : removed, siteUrl: to.siteUrl, seed };
-        const url = await to.send({ files, deletes: removed, deletePaths, index: null, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): unpublish ${removed.length} article(s)` });
+        const { siteUrl: url } = await to.send({ files, deletes: removed, deletePaths, index: null, profile: prep.hubProfile, ownTag: result.ownTag, message: `chore(bookshelf): unpublish ${removed.length} article(s)` });
         // 一覧と profile.json を今のプロフィールで送った＝自分のページへの反映と同じ (イシュー#900)
         const pageKey = prep.hubProfile ? await this._recordPagePublished(store, prep) : null;
         const publishedSaved = await this._savePublishedQuiet(store, { v: 1, items });
@@ -598,7 +614,7 @@ class BookshelfExporter {
         if (!files.some(f => f.path === 'index.html')) throw new Error('自分のページを作れませんでした。');
         progress('send');
         if (dryRun) return { dryRun: true, pageOnly: true, target: to.target, writeEntries: files.map(f => f.path), deleteEntries: [], siteUrl: to.siteUrl };
-        const url = await to.send({ files, deletes: [], index: null, profile: prep.hubProfile, ownTag: result.ownTag, message: 'chore(bookshelf): publish my page' });
+        const { siteUrl: url } = await to.send({ files, deletes: [], index: null, profile: prep.hubProfile, ownTag: result.ownTag, message: 'chore(bookshelf): publish my page' });
         const pageKey = await this._recordPagePublished(store, prep);
         // 初めて作った控えは、出せた後に書く (次から一覧を読みに行かない)
         const publishedSaved = seed.seeded ? await this._savePublishedQuiet(store, seed.data) : true;

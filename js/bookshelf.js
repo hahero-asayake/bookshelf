@@ -6901,7 +6901,8 @@ class VirtualBookshelf {
                 toast('保存できていない変更があるため、公開を止めました。', { type: 'warn' });
                 return { ok: false, reason: 'flush' };
             }
-            const perArticle = BookshelfExporter.perArticleFlagOn();
+            // push の道は切り替え pubPerArticle を見ず記事ごとの道 (判定は _pubPerArticleOn の1か所・イシュー#973)
+            const perArticle = typeof this._pubPerArticleOn === 'function' ? this._pubPerArticleOn() : BookshelfExporter.perArticleFlagOn();
             const result = pageOnly
                 ? await this.exporter.exportPublishPage({ onProgress })
                 : (perArticle && Array.isArray(publishIds) && publishIds.length)
@@ -6918,6 +6919,15 @@ class VirtualBookshelf {
             // 自前 GitHub の push の道で、前に置いた一覧とアイコンを消した最初の回だけ知らせる (イシュー#966・字は #966 step6 で確定)
             if (!pageOnly && result && result.topPageRemoved) {
                 try { toast('前に置いた記事の一覧とアイコンを、公開先から消しました。', { type: 'info' }); } catch (_) {}
+            }
+            // ハブの門で公開待ちに留まった記事がある時に1回知らせる (イシュー#973・決め1)。字は pushPendingMessage の1か所
+            if (!pageOnly && pushPath && result && Array.isArray(result.pendingIds) && result.pendingIds.length) {
+                // まとめて push の間 (_pushPendingGate が配列) は溜めて、終わりに1回だけ出す (article-editor の _artBulkPublish)
+                if (Array.isArray(this._pushPendingGate)) this._pushPendingGate.push(...(result.gate || []));
+                else {
+                    const msg = BookshelfExporter.pushPendingMessage(result.gate);
+                    if (msg) { try { toast(msg, { type: 'warn' }); } catch (_) {} }
+                }
             }
             // 公開先を記録 (target 切替時に旧公開先の残存を警告するため)
             try {

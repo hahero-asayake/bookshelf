@@ -13,7 +13,7 @@ await import('../../js/publish-article-generator.js');
 const { PublishArticleGenerator, PublishArticleStore } = globalThis;
 
 let mockConfig;
-const hub = { calls: [], indexHtml: null, indexFail: false, reads: 0 };
+const hub = { calls: [], indexHtml: null, indexFail: false, reads: 0, resp: null };
 const gh = { entries: [], deletes: [], commits: [], indexHtml: null, reads: 0 };
 
 globalThis.SyncConfigManager = { load: () => mockConfig };
@@ -21,7 +21,7 @@ globalThis.HubAuth = { refreshUsage: async () => {} };
 globalThis.HubStorageAdapter = class {
     async publishSite(files, deleteMissing, affiliateTag, index, profile, opts = {}) {
         hub.calls.push({ files, deleteMissing, index, profile, deletes: opts.deletes || [] });
-        return { ok: true, siteUrl: 'https://bookshelf.example/alice/' };
+        return { ok: true, siteUrl: 'https://bookshelf.example/alice/', ...(hub.resp || {}) };
     }
     async readPublishFile(path) {
         hub.reads++;
@@ -93,7 +93,7 @@ const indexOf = (title) => `<!doctype html><html><body><ul class="index-list"><l
 const fileOf = (files, path) => files.find(f => f.path === path);
 
 beforeEach(() => {
-    hub.calls = []; hub.indexHtml = null; hub.indexFail = false; hub.reads = 0;
+    hub.calls = []; hub.indexHtml = null; hub.indexFail = false; hub.reads = 0; hub.resp = null;
     gh.entries = []; gh.deletes = []; gh.commits = []; gh.indexHtml = null; gh.reads = 0;
     mockConfig = { syncMethod: 'hub', hub: { key: 'k', apiBase: 'https://hub.example', bookshelfBase: 'https://bookshelf.example/alice', siteId: 'sa' } };
     localStorage.removeItem('bookshelf.flag.pubPerArticle');
@@ -142,6 +142,24 @@ describe('ハブ: 記事の公開 publishArticles', () => {
         expect(r.published).toBe(1);
         expect(r.publishedSaved).toBe(true);
         expect(hub.reads).toBe(0);   // 控えが在る時は一覧を読みに行かない
+    });
+
+    it('ハブの応答の states・gate を受け、公開待ちの記事の id と gate を結果に残す (イシュー#973)', async () => {
+        hub.resp = { states: { pidA: 'pending' }, gate: ['name'] };
+        const r = await new BookshelfExporter(makeApp({ published: PUBLISHED })).publishArticles(['A']);
+        expect(r.pendingIds).toEqual(['A']);
+        expect(r.gate).toEqual(['name']);
+        expect(r.siteUrl).toBe('https://bookshelf.example/alice/');
+        hub.resp = { states: { pidA: 'published' }, gate: [] };
+        const r2 = await new BookshelfExporter(makeApp({ published: PUBLISHED })).publishArticles(['A']);
+        expect(r2.pendingIds).toBeUndefined();
+    });
+
+    it('公開待ちの知らせの字 pushPendingMessage: username を先に・name・どちらも無ければ null (イシュー#973)', () => {
+        expect(BookshelfExporter.pushPendingMessage(['name'])).toBe('名前が未設定のため公開待ちです（管理画面で名前を入れると公開されます）。');
+        expect(BookshelfExporter.pushPendingMessage(['name', 'username'])).toMatch(/^ユーザー名が未設定のため公開待ちです/);
+        expect(BookshelfExporter.pushPendingMessage([])).toBeNull();
+        expect(BookshelfExporter.pushPendingMessage(null)).toBeNull();
     });
 
     it('公開していない記事だけを渡すと止め、何も送らない', async () => {

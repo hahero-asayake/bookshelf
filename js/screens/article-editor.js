@@ -1119,6 +1119,7 @@ class _ArticleEditorMethods {
         if (btn) { btn.innerHTML = '<span class="h-icon" data-icon="loader" data-icon-size="14"></span>' + (this._artPushOn() ? 'pushしています…' : '公開しています…'); if (window.applyIcons) window.applyIcons(btn); }
         this._artBulkPublishNotes = [];
         this._artBulkStoppedIds = new Set();
+        this._pushPendingGate = []; // イシュー#973: 公開待ちの知らせは終わりに1回 (_runPublishExport が溜める)
         let done = 0;
         let failed = null;
         let exportFailed = false;
@@ -1133,7 +1134,7 @@ class _ArticleEditorMethods {
             }
             // 今の道 ('0'): 未公開を1本も書き出せなかった時 (0本・止めた) だけ、公開中の分の書き出しを1回呼ぶ
             // 記事ごとの道 (#896): 選んだ公開中の分を1回の /publish で出す (未公開の公開ではそれらは出ない)
-            const perArticle = window.BookshelfExporter && window.BookshelfExporter.perArticleFlagOn();
+            const perArticle = this._pubPerArticleOn();
             if (!failed && pub.length && (perArticle || !done)) {
                 let r = null;
                 try { r = await this._runPublishExport(perArticle ? { publishIds: pub } : {}); } catch (e) { console.error('記事の再公開に失敗:', e); }
@@ -1143,6 +1144,10 @@ class _ArticleEditorMethods {
         } finally {
             this._artBulkSetBusy(null);
             if (btn && btn.isConnected) { btn.innerHTML = orig; if (window.applyIcons) window.applyIcons(btn); }
+            const pendingGate = this._pushPendingGate;
+            this._pushPendingGate = null;
+            const pendingMsg = (pendingGate && pendingGate.length && window.BookshelfExporter) ? window.BookshelfExporter.pushPendingMessage(pendingGate) : null;
+            if (pendingMsg) toast(pendingMsg, { type: 'warn' });
         }
         // 公開中の記事は lastBuiltAt が押した時より後なら反映済み
         const missed = [];
@@ -1365,6 +1370,11 @@ class _ArticleEditorMethods {
     }
     _artPushOn() {
         return !!(window.PublishMode && window.PublishMode.isPush(this._artPushTarget()));
+    }
+    // 記事ごとの公開の道か (イシュー#973)。push の道は切り替え bookshelf.flag.pubPerArticle を見ず常に記事ごと＝
+    // 今の道 (export の deleteMissing) はハブの sites/ の一覧・profile.json・アイコン (切り替えを戻した時に読む物) を消すため
+    _pubPerArticleOn() {
+        return this._artPushOn() || !!(window.BookshelfExporter && window.BookshelfExporter.perArticleFlagOn());
     }
     // 札の3つ (未push・push済・push後に変更あり)。push の印は publicId と lastBuiltAt
     _artPushState(a) {
