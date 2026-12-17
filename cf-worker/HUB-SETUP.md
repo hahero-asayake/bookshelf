@@ -578,6 +578,69 @@ URL を変える必要が出たときの手順:
 
 ※ kuroko の Cloudflare トークンの D1 権限について: 2026-09-25 時点で `wrangler d1 list` は Authentication error 10000 だったが、これは「データベース一覧」専用の制限で、**既知のDB名を指定した `d1 execute`/`d1 export` (読取・書込とも) には別権限が効いている**。2026-10-01 (イシュー#269 step5) に `migrations/0003_site_tags.sql` (CREATE TABLE + INSERT) の本番適用で実際に書込/DDLが成功した (運用者の手元の非公開の記録のとおり)。D1 操作自体に技術的な制約は無い。
 
+## 切り替えの日 (#973)
+
+> GitHub 型の分担の切り替え4つを同じ日に入れる手順。入れるのは②の承認とハヘロの OK の後。トークンは範囲を絞った Cloudflare API トークン (置き場は実行役の側の記録)。段ごとに止まれる台本は実行役の側に置く (段の名前はこの節の 0〜5)。
+
+| # | 切り替え | 置き場 | Worker／配信 | 今 → 入 |
+|---|---|---|---|---|
+| A | `PROFILE_FROM_D1` (書いた人の部品を D1 から組む) | `wrangler.bookshelf.toml` [vars] | bookshelf-cdn | `"0"` → `"1"` |
+| B | `USER_PAGE_FROM_HUB` (利用者のページをハブが組む) | `wrangler.bookshelf.toml` [vars] | bookshelf-cdn | `"0"` → `"1"` |
+| C | `PUSH_SPLIT` (push の受け口・`all`＝全員・判定は `article-pub.js` の `isPushSplit`) | `wrangler.hub.toml` [vars] (今は行が無い＝切) | asayake-hub | 無し → `"all"` |
+| D | `GITHUB_PUSH_DEFAULT` (自前 GitHub の push の道の既定) | `js/publish-mode.js` | アプリ (Pages・main への push で本番) | `false` → `true` |
+
+- ハブの利用者のアプリの道は C だけで替わる (アプリは `GET /publish/articles` の 200／404 で決める＝`js/publish-mode.js`)。D は送り先が自前 GitHub の人だけに効く (端末の `localStorage` の `bookshelf.flag.pushGithub` が `'1'`/`'0'` ならそちらが勝つ)。自前 GitHub に名前は入れない (#966)。
+- A・B は今の道の下でも正しく組める (どちらの道の `POST /publish` も `syncProfile` で D1 `profiles` を書く・B が読む R2 は `sites/`)。逆に C を先に入れると、push の道のアプリは一覧のページ (`index.html`)・`profile.json` を書かなくなる＝cdn が今の道のままだと利用者のページと書いた人の部品が古いまま残る。＝**cdn (A・B) → hub (C) → アプリ (D)** の順にする。
+- **自己紹介を D1 へ移していない人 (`profiles.texts_at = 0`) も壊れない**: A・B は `texts_at > 0` の人だけに効き、他の人は書いた人の部品もユーザページも今の `profile.json`・`index.html` の道に落ちる (#959・#963 の門)。その人が一度公開する (今の道でも push の道でもよい) と `syncProfile` で `texts_at` が進み、ハブの組むページに替わる。移し替えの道具はプロフィールを移さない。C の後は push の道が `index.html` を書かないので、`texts_at = 0` のままの人のページは切り替えの日の形で止まる＝ハヘロには切り替えの前に1回公開してもらう。
+
+### 前提 (入れる前に揃っている事)
+
+1. D1 に `0008_article_pub.sql`・`0009_profile_texts.sql` が当て済み (deploy.mjs の `--d1-applied 0009_profile_texts.sql`)。
+2. 移し替えの道具 `scripts/hub/push-migrate.mjs` (今 `sites/<siteId>/<pid>/` に在る記事を `pushed/<siteId>/<pid>/` へ写し、D1 `article_pub` に `published` の行を入れる。既定は空回し・`--apply` で書く・`--only <URLの名前>` で1人・何度流しても同じ・行の在る記事は上書きしない・運営の非表示の記事は写さない)。行が無い記事も今は公開中とみなされる＝前の日に流しても見え方は変わらない。
+3. kurokotest で C を通した (`PUSH_SPLIT_UIDS` で kurokotest だけ・#973)。A・B は cdn を1人だけに入れる手が無い＝当日の確かめで見る (外れたら A・B の戻し)。
+4. 常時テストの台本 (実行役の側・毎日の hub-publish) が push の道で通る。**#973 の通しの時点では削除の段で落ちる** (記事の削除の後に「新しい記事」の釦が15秒で見えない・ハブ側の削除は効いている)＝直してから入れる。
+5. `wrangler secret put`／`delete` は入れる日の前に済ませる (secret の書き込みも版を作る＝当日に挟むと rollback の戻し先がずれる)。`PUSH_SPLIT_UIDS` は空 (`npx wrangler secret list -c wrangler.hub.toml` に無い)。
+6. ハヘロの OK (利用者に見える変化＝管理画面・ユーザページ・push の名前が一度に出る)。
+
+### 順 (1行1手順)
+
+0. **前の写し**: `node scripts/verify/snap-user-pages.mjs --base=<配信の origin> --user=<名前> --legacy=<旧 URL> --out=<記録>/before.json`・D1 の Time Travel の目印 (`npx wrangler d1 time-travel info asayake-community -c wrangler.hub.toml`)・今動いている版 (`node scripts/hub/rollback.mjs --target hub --reason "<一言>"` と `--target cdn` の空回し＝戻し先が分かる)。export はしない (利用者のデータを PC に置かない)。
+1. **移し替え**: `node scripts/hub/push-migrate.mjs` (空回し・人ごとの表を控える) → `--apply` → もう一度空回しで「する事」0件。表の usage と countedBytes の差は控えるだけ (直さない)。
+2. **cdn (A・B)**: `wrangler.bookshelf.toml` の2行を `"1"` に → commit → push (main) → `node scripts/hub/deploy.mjs --target cdn --issue 973 --d1-applied 0009_profile_texts.sql --note "<一言>" --out <記録>` の空回し → 出す (下の⚠️) → 確かめ (下) が通るまで次へ進まない。
+3. **hub (C)**: `wrangler.hub.toml` の [vars] に `PUSH_SPLIT = "all"` を足す → commit → push → 2 と同じく出す → 確かめが通るまで次へ進まない。
+4. **アプリ (D)**: `js/publish-mode.js` の `GITHUB_PUSH_DEFAULT` を `true` に・`index.html` の `?v=` を上げる (`npm run check:version -- --range=origin/main..HEAD`) → commit → push (main への push で Pages が出す) → 配信物を curl。
+5. **後の写しと比べる**: `snap-user-pages.mjs --diff=<before.json> --out=<after.json>`・移し替えの空回しで「する事」0件 (1 と 3 の間に今の道で公開された記事が在れば `--apply`)・常時テスト (G-7) の次の回 (保存・公開) が通るのを見る。
+
+- ⚠️ **deploy.mjs は [vars] だけの変更を出さない**: 検査6 は本番の中身と HEAD の dry-run の bundle (js) の sha256 を比べるが、[vars] は bundle に入らない＝コードの差が無い日は「一致 (出す物が無い)」で飛ばす。出した後の照合も vars を見ない。⇒ 2・3 は deploy.mjs の空回しで「bundle が一致・他の検査は通る」を見てから、**この日だけ手で出す**: `cd cf-worker && npx wrangler deploy -c wrangler.<bookshelf|hub>.toml --message "#973 <段>"`。出た版の vars は `npx wrangler versions view <版ID> -c …` で見る (deploy.mjs に vars の比べを足すのは 07 の行)。
+- 2・3・4 の各 push は main への push＝その都度 Pages も出直す (アプリの中身は 4 まで変わらない)。push してから出す (HEAD＝origin/main・clean)。
+- 2 の後に記事の写しの max-age (60秒) を待ってから確かめる。sitemap の写しは max-age 3600 (#959)＝切り替えの直後は古い (1時間で替わる。確かめに使わない)。
+
+### 各段の確かめ
+
+- **A・B (cdn)**: 版の Message (`npx wrangler deployments list -c wrangler.bookshelf.toml`) と版の vars が `"1"`。60 秒待ってから:
+  - B: `texts_at > 0` の人の `/<名前>/` に `class="up-` が在る (`user-page.js` が組んだページだけの印。端末の `index.html` には無い)。`texts_at = 0` の人は前と同じ HTML (落ちる道)。
+  - A: `texts_at > 0` の人の記事 `/<名前>/<publicId>/` の書いた人の部品が D1 の自己紹介と同じ。
+  - 記事の URL・`/hahero/`・旧 `/public/<siteId>/` (301) は前と同じ状態の番号。B の道で見える変化: トップのアソシエイトの開示・©・出典の行・最終更新が無い・末尾に `/` の無い URL は 200 から 301・記事0本の人のトップは 404。
+- **C (hub)**: 版の Message と vars。kurokotest でログインして `POST /session` の応答の `pushSplit` が `true`・`GET /publish/articles` が 200 (切なら 404)。台本の確かめ (`/session`＝401・`/usage`＝401・`/community/sites`＝200)。`/community/sites`・`/top` の件数が入れる前と同じ (移し替えの行は `published`＝行が無い時と同じ扱い)。
+- **D (アプリ)**: 本番の `js/publish-mode.js?v=<新しい値>` に `GITHUB_PUSH_DEFAULT = true` が在る (`curl -s <Pages の origin>/js/publish-mode.js?v=<値> | grep 'GITHUB_PUSH_DEFAULT = true'`)。
+- **通し**: 常時テスト (G-7) の保存・公開の次の回が成功。G-6 の端末エラーの通知と G-9 の 5xx の率を当日見る。
+
+### 戻し方 (段ごと・アプリ → hub → cdn の順)
+
+- **D (アプリ)**: `GITHUB_PUSH_DEFAULT` を `false` に戻す commit (と `?v=` を上げる) → push。急ぐ人は端末で `bookshelf.flag.pushGithub` を `'0'`。今の道の spec と道を消した後 (#973 の最後の段) は、アプリの戻しは消した commit の revert になる。
+- **C (hub)**: `node scripts/hub/rollback.mjs --target hub --reason "<理由>"` の空回しで戻し先が C の前の版かを見る → `--execute`。Cloudflare の版は vars も含むので、戻すと `PUSH_SPLIT` も外れる。その後 `wrangler.hub.toml` から `PUSH_SPLIT` を消す commit を push (残すと次に出した時にまた入る)。`PUSH_SPLIT_UIDS` に uid が残っていれば消す (`npx wrangler secret delete PUSH_SPLIT_UIDS -c wrangler.hub.toml`)。
+- **A・B (cdn)**: `rollback.mjs --target cdn` (空回し → `--execute`)。同じ版で入れたので A と B は一緒に戻る。片方だけ戻すのは toml を `"0"` にして上と同じく手で出す。戻した後に toml を `"0"` に戻す commit を push。
+- rollback.mjs の戻し先は「直前に本番だった版」に固定 (2つ前へは戻せない)。当日に同じ Worker を2回出した・secret を書いた時は、戻し先が思った版でない＝空回しで必ず見る。
+- **最後の手段**: D1 の Time Travel (`npx wrangler d1 time-travel restore asayake-community --bookmark=<0 の目印>`)。目印の後の書き込み (利用者の公開・プロフィール・通報・閲覧数) も全部消える＝②に判断を返してから。R2 の `pushed/` は Time Travel では戻らない。
+
+### 戻しても残る物 (消さない)
+
+- 移し替えで足した `article_pub` の行は `published`＝行が無い記事と同じ扱い (`liveArticleCond`)。今の道の一覧・`/top` は変わらない。
+- D1 の自己紹介 (`profiles.bio`・`links`・`texts_at`) は、cdn を戻せば読まれない (A・B が切なら今の `profile.json` を読む)。
+- `sites/` の一覧のページ・`profile.json`・アイコンは、戻した時に今の道が読む物＝**切り替えの後も消さない** (push の道は `deleteMissing` を送らない・#973)。
+- 移し替えで足した `pushed/` の写しは、cdn も今の道の `POST /publish` も読まない。**例外**: 運営の非表示／戻す (`POST /admin/articles/<id>/hide`・`/restore`) は切り替えに依らず `pushed/` を使う＝戻した後に利用者が今の道で記事を直すと、その記事を非表示 → 戻すと古い版が `sites/` に写し戻される。戻した後に運営の非表示を使う時は、先に `pushed/` の写しが `sites/` と同じかを見る。
+- C の間に利用者が「非公開」「公開待ち」にした記事: 行は `private`／`pending` のまま残る。戻した後に今の道で公開し直すと、記事は `sites/` に出る (今の道は `article_pub` を見ない) が、一覧・`/top` からは外れたまま (`liveArticleCond` は道に依らず行を見る)。戻した時はその行を数えて②に返す (`SELECT count(*) FROM article_pub WHERE state != 'published'`)。
+
 ## Phase I. S7 本体 (`/top`・ページング・タグ横断検索: イシュー#269)
 
 > `/top` (全ユーザー横断の公開記事一覧)・`GET /community/sites` の cursor ページング・`?tag=` タグ横断検索を実装。設計は ADR-115 (08_意思決定記録)・09 §11.12。コード実装・単体テスト (vitest・実SQLite) は完了済み。以下は**ハヘロが実行する Cloudflare 本番操作**。
