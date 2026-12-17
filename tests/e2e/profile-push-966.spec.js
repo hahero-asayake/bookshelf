@@ -84,7 +84,7 @@ test.describe('公開の設定と送る中身 (push の道・イシュー#966)',
         await expect.poll(() => page.evaluate(() => document.documentElement.hasAttribute('data-art-push'))).toBe(true);
         const sent = await sendFromRow(page, hub, id);
         expect(sent.files.some((p) => /^[A-Za-z0-9_-]+\/index\.html$/.test(p))).toBe(true);
-        await expect(page.locator('.cfm-title', { hasText: '公開名義を入れてください' })).toHaveCount(0);
+        await expect(page.locator('.cfm-title', { hasText: '公開名義が空です' })).toHaveCount(0);
     });
 
     test('③ 今の道 (404): 名前の欄が出て、管理画面への1行は出ない。送る中身に一覧 index.html が在る (v1)', async ({ page }) => {

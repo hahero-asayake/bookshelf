@@ -153,9 +153,9 @@ describe('長文メモ読込失敗時は公開を中止する (イシュー#134�
     it('読込失敗で対象記事が全滅した場合、具体的な理由を含めて公開を中止する (throw)', async () => {
         const app = makeApp({
             articles: [{ id: 'p1', published: true, publicId: 'pub1', title: 'わたしを構成する10冊' }],
-            build: async () => ({ files: [{ path: 'index.html', content: 't' }], articles: [], leak: [], errors: ['長文メモを読み込めなかったため公開を中止しました: わたしを構成する10冊 (接続を確認して再実行してください)'] })
+            build: async () => ({ files: [{ path: 'index.html', content: 't' }], articles: [], leak: [], errors: ['長文メモを読めず、公開を止めました: わたしを構成する10冊'] })
         });
-        await expect(new BookshelfExporter(app).export()).rejects.toThrow(/長文メモを読み込めなかったため公開を中止しました/);
+        await expect(new BookshelfExporter(app).export()).rejects.toThrow(/長文メモを読めず、公開を止めました/);
         // push (commitBatch) までは進んでいないこと (中断が徹底されている)
         expect(captured.commits.length).toBe(0);
     });

@@ -6,8 +6,8 @@ import { bootAppForTest } from './helpers/gate-setup.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest } from './helpers/gate-github.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
-const GUIDE_TITLE = '公開名義を入れてください';
-const NEED_NOTE = '公開するには公開名義を入れてください。';
+const GUIDE_TITLE = '公開名義が空です';
+const NEED_NOTE = '公開には公開名義が要ります。';
 const NAME = '本の虫904';
 
 // 公開パネルは編集状態のヘッダー #art-publish-header から開く (publish-panel.spec.js と同じ)

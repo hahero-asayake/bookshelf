@@ -459,7 +459,7 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
         expect(srcdoc).toContain('接続エラー: 長文メモを読み込めませんでした');
         expect(srcdoc).toContain('公開IDが未発番です: テスト記事');
         // 次の一手が出る (理由だけで終わらない)
-        expect(srcdoc).toContain('もう一度プレビューを開き直してください');
+        expect(srcdoc).toContain('プレビューを開き直します');
         expect(errors).toEqual([]);
     });
 
@@ -483,7 +483,7 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
         // 理由が空欄のまま終わらない (旧: result.errors[0] || '' で無言になっていた)
         expect(srcdoc).not.toMatch(/生成できませんでした。\s*<br>\s*<br>/);
         expect(srcdoc).toContain('原因不明');
-        expect(srcdoc).toContain('もう一度プレビューを開き直してください');
+        expect(srcdoc).toContain('プレビューを開き直します');
         expect(errors).toEqual([]);
     });
 
@@ -502,7 +502,7 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
         const srcdoc = await page.evaluate(() => document.getElementById('pp-preview-frame').srcdoc);
         expect(srcdoc).toContain('プレビューに失敗しました');
         expect(srcdoc).toContain('ネットワークタイムアウト');
-        expect(srcdoc).toContain('もう一度プレビューを開き直してください');
+        expect(srcdoc).toContain('プレビューを開き直します');
         expect(errors).toEqual([]);
     });
 
@@ -867,7 +867,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const successToast = page.locator('.toast-success');
         await expect(successToast).toBeVisible();
         await expect(successToast).toContainText('を公開しました');
-        await expect(successToast).toContainText('公開日時の記録に失敗しました');
+        await expect(successToast).toContainText('公開日時を記録できませんでした');
         // 「保存できませんでした」等の独立したエラー toast は出ない (公開成功の表示を上書きしない)。
         await expect(page.locator('.toast-error')).toHaveCount(0);
         // console.error 自体は残る (イシュー#104: 握り潰しで真因が追えなくなるのを防ぐ方針は維持。

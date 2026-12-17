@@ -204,7 +204,7 @@ test('自己紹介とリンクを入れて保存→公開すると、送った i
     expect(indexHtml).toContain('読んだ本の記録&lt;script&gt;x&lt;/script&gt;');
     expect(indexHtml).not.toContain('<script>x</script>');
 
-    // 公開した後は「まだ公開に反映していません」が消える
+    // 公開した後は「公開に未反映」が消える
     await page.keyboard.press('Escape');
     await openSettings(page);
     await expect(page.locator('#pub-profile-pending')).toBeHidden();
@@ -349,7 +349,7 @@ test('アイコン: 文字のファイルを .png にした物は理由が出て
     const { errors } = await boot(page);
     await openSettings(page);
     await pickAvatar(page, { name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('<html>not a png</html>') });
-    await expect(page.locator('#pub-avatar-msg')).toHaveText('この画像は読めませんでした。PNG・JPEG・WebP・GIF の画像を選んでください。');
+    await expect(page.locator('#pub-avatar-msg')).toHaveText('この画像は読めません。PNG・JPEG・WebP・GIF が使えます。');
     await expect(page.locator('#pub-avatar-msg')).toHaveClass(/is-bad/);
     expect(await readAvatarJson(page)).toBeNull();
     await expect(page.locator('#pub-avatar-preview')).toHaveAttribute('data-state', 'initial');
@@ -484,8 +484,8 @@ test('[今の道] アイコンを新しくして反映すると、送るのは i
 });
 
 // ===== イシュー#862: アイコン (avatar.json) を読めずにアイコンなしで出した時の知らせ =====
-const AVATAR_FAILED_PUBLISH = 'アイコンを読み込めなかったため、アイコンなしで公開しました。もう一度公開すると、アイコンが戻ります。';
-const AVATAR_FAILED_REFLECT = '反映しました。アイコンは読み込めなかったため、アイコンなしで出しています。もう一度押すと戻ります。';
+const AVATAR_FAILED_PUBLISH = 'アイコンを読めず、なしで公開しました。もう一度公開すると戻ります。';
+const AVATAR_FAILED_REFLECT = '反映しました。アイコンは読めず、なしで出しています。';
 
 async function saveAvatarThenFailRead(page) {
     await openSettings(page);

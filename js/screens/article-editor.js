@@ -171,7 +171,7 @@ class _ArticleEditorMethods {
     async openPublishPagesModal() {
         const modal = document.getElementById('publish-pages-modal');
         if (!modal) return;
-        if (!this.publishArticleStore) { toast('公開システムが未初期化です。リロードしてください。', { type: 'error' }); return; }
+        if (!this.publishArticleStore) { toast('公開の準備ができていません。読み込み直します。', { type: 'error' }); return; }
         this._artSetupUI();
         // 未接続なら読込を試みない (dirHandle 未設定等の内部エラーをそのまま出さず、
         // 「未接続」の専用通知に任せる。§#art-store-notice)。接続済みでの読込失敗は
@@ -1489,7 +1489,7 @@ class _ArticleEditorMethods {
         }
         if (!allArticles.length) {
             // ボタンの文言に合わせる (格子の時は見出しの［＋新規］・イシュー#785 step7)
-            ul.innerHTML = `<li class="pp-empty">まだ公開記事がありません。「${this._artListToolsOn() ? '新規' : '新規作成'}」から作ってください。</li>`;
+            ul.innerHTML = `<li class="pp-empty">まだ公開記事がありません。「${this._artListToolsOn() ? '新規' : '新規作成'}」から作ります。</li>`;
         } else if (!articles.length) {
             ul.innerHTML = '<li class="pp-empty pp-empty-filtered">条件に合う記事がありません。<button class="btn btn-secondary btn-small" data-act="clear-cond" type="button">条件を消す</button></li>';
             const clr = ul.querySelector('[data-act="clear-cond"]');
@@ -5582,7 +5582,7 @@ class _ArticleEditorMethods {
             // 「保存できませんでした」エラー toast が後から出て上書きし、公開失敗と誤認させていた再発)。
             const notes = [];
             if (draftFlushFailed) notes.push('直前の編集を保存できませんでした。');
-            if (lastBuiltAtFailed) notes.push('公開日時の記録に失敗しました（表示には影響ありません。しばらくしてからもう一度保存すると解消します）。');
+            if (lastBuiltAtFailed) notes.push('公開日時を記録できませんでした（表示はそのまま・次の保存で直ります）。');
             const noteSummary = notes.length > 0 ? `\n（${notes.join(' ')}）` : '';
             const errSummary = r.result.errors.length > 0 ? `\n(注意 ${r.result.errors.length} 件)` : '';
             // この記事自身の URL を案内する (イシュー#152: siteUrl はサイトのトップで記事へ直接飛べなかった)。
@@ -6206,14 +6206,14 @@ class _ArticleEditorMethods {
                     ? result.errors.map(e => BookshelfEscape.escapeHtml(e)).join('<br>')
                     : '生成結果にプレビュー用のページが含まれていませんでした（原因不明）。';
                 this._artHidePreviewProgress();
-                this._artSetPreview(`<p style="padding:1rem;font-family:sans-serif;color:#a33">プレビューを生成できませんでした。<br>${reason}<br>もう一度プレビューを開き直してください。改善しない場合は通信環境をご確認ください。</p>`);
+                this._artSetPreview(`<p style="padding:1rem;font-family:sans-serif;color:#a33">プレビューを生成できませんでした。<br>${reason}<br>通信を確かめて、プレビューを開き直します。</p>`);
             }
         } catch (e) {
             finish();
             if (!isCurrent()) return;
             this._artHidePreviewStall();
             this._artHidePreviewProgress();
-            this._artSetPreview(`<p style="padding:1rem;font-family:sans-serif;color:#a33">プレビューに失敗しました。<br>${BookshelfEscape.escapeHtml(e.message)}<br>もう一度プレビューを開き直してください。改善しない場合は通信環境をご確認ください。</p>`);
+            this._artSetPreview(`<p style="padding:1rem;font-family:sans-serif;color:#a33">プレビューに失敗しました。<br>${BookshelfEscape.escapeHtml(e.message)}<br>通信を確かめて、プレビューを開き直します。</p>`);
         }
     }
 

@@ -502,7 +502,7 @@ describe('長文メモ読込失敗時の扱い (イシュー#134・HubStorageAda
         const r = await localGen.build([article], { haltOnReadFailure: true });
         expect(r.articles).toHaveLength(0);
         expect(r.files.find(f => f.path === 'pub-test01/index.html')).toBeUndefined();
-        expect(r.errors.some(e => e.includes('長文メモを読み込めなかったため公開を中止しました'))).toBe(true);
+        expect(r.errors.some(e => e.includes('長文メモを読めず、公開を止めました'))).toBe(true);
     });
 
     it('show.longMemo=false の本では読込失敗の影響を受けない (そもそも readBookMemo を呼ばない)', async () => {

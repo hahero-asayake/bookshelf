@@ -1141,14 +1141,14 @@
                 <p class="publish-config-hint pub-push-admin" id="pub-push-admin" hidden>名前・自己紹介・アイコンは、管理画面で変えます。<a id="pub-push-admin-link" target="_blank" rel="noopener">ハブの管理画面を開く</a></p>
                 <label class="form-label" for="setting-public-name"><span class="h-icon" data-icon="user" data-icon-size="14"></span>公開名義（発行者名）</label>
                 <input id="setting-public-name" type="text" placeholder="例: あなたの名前 / ハンドル" autocomplete="off" maxlength="30">
-                <small class="publish-config-hint">公開ページに「○○ の本棚」「© ○○」として表示されます。公開するには入力が必要です。30字まで。</small>
+                <small class="publish-config-hint">公開ページに「○○ の本棚」「© ○○」と出ます。公開に要ります。30字まで。</small>
 
                 <!-- イシュー#808: 公開プロフィール (自己紹介・SNSリンク)。動きは js/screens/public-profile.js・規則は js/public-profile.js。
                      切り替え bookshelf.flag.pubProfile='0' で出さない。アイコンの画像は①では作らない (頭文字と色)。 -->
                 <section class="pub-profile" id="pub-profile" aria-labelledby="pub-profile-hd" hidden>
                     <h3 class="pub-profile-hd" id="pub-profile-hd"><span class="h-icon" data-icon="user" data-icon-size="14"></span>プロフィール</h3>
                     <small class="publish-config-hint">自分の本棚トップの頭に出ます。次に公開すると反映されます。</small>
-                    <p class="pub-profile-pending" id="pub-profile-pending" role="status" hidden>まだ公開に反映していません</p>
+                    <p class="pub-profile-pending" id="pub-profile-pending" role="status" hidden>公開に未反映</p>
                     <!-- イシュー#814: アイコンの画像。選ぶと端末で中央を正方形に切り 256×256 の PNG にして private/publish/avatar.json へ。
                          切り替え bookshelf.flag.pubAvatar='0' で行を出さない。 -->
                     <div class="pub-avatar" id="pub-avatar" hidden>
@@ -1187,7 +1187,7 @@
                     </div>
                 </section>
                 <div id="publish-config-hub" class="publish-target-config" hidden>
-                    <small class="publish-config-hint">Asayake ハブ（hahero 運営）へ直接公開します。GitHub は不要で、Google ログインだけで公開 URL が手に入ります（中身は誰でも読めます）。</small>
+                    <small class="publish-config-hint">Google ログインだけで、ハブへ公開します。中身は誰でも読めます。</small>
                     <span id="publish-hub-status" class="path-status"></span>
                 </div>
 
@@ -1216,7 +1216,7 @@
                         <select id="publish-repo-select">
                             <option value="">（GitHub 接続後に選べます）</option>
                         </select>
-                        <small class="publish-config-hint">公開ページ（HTML）の書き出し先です。中身は誰でも見られるので、公開専用の空 public リポジトリを選んでください。</small>
+                        <small class="publish-config-hint">公開ページの書き出し先です。誰でも読めるので、公開専用の空のリポジトリにします。</small>
                         <details class="pp-advanced">
                             <summary><span class="h-icon" data-icon="help-circle" data-icon-size="13"></span>リポジトリの作り方と公開URL<span class="h-icon pp-advanced-caret" data-icon="chevron-down" data-icon-size="14"></span></summary>
                             <div class="pp-advanced-body">

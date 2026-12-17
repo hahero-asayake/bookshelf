@@ -30,15 +30,15 @@ const PUB_LINK_ICON = { github: 'github' };
 const PUB_FIELD_OVERWRITE_MSG = '別の端末での変更を、この入力で置き換えました。次に公開すると反映されます。';
 
 // 公開名義が空で公開を止めた時の案内 (イシュー#904・_guidePublicName)
-const PUB_NAME_NEED_TITLE = '公開名義を入れてください';
-const PUB_NAME_NEED_BODY = '公開ページに出す名前（公開名義）が空です。公開の設定で入れてから、もう一度公開してください。';
-const PUB_NAME_NEED_NOTE = '公開するには公開名義を入れてください。';
+const PUB_NAME_NEED_TITLE = '公開名義が空です';
+const PUB_NAME_NEED_BODY = '公開ページに出す名前です。公開の設定で入れます。';
+const PUB_NAME_NEED_NOTE = '公開には公開名義が要ります。';
 
 // アイコン (avatar.json) を読めずにアイコンなしで出した時の知らせ (イシュー#862)。exporter の result.avatarLoadFailed を見て出す。
 // publish＝記事の公開・更新 (_runPublishExport の warn の toast)。reflect＝［自分のページに反映］(題の下の状態の1行・#820 の作り)。
 const PUB_AVATAR_LOAD_FAILED_MSG = {
-    publish: 'アイコンを読み込めなかったため、アイコンなしで公開しました。もう一度公開すると、アイコンが戻ります。',
-    reflect: '反映しました。アイコンは読み込めなかったため、アイコンなしで出しています。もう一度押すと戻ります。',
+    publish: 'アイコンを読めず、なしで公開しました。もう一度公開すると戻ります。',
+    reflect: '反映しました。アイコンは読めず、なしで出しています。',
 };
 
 // 公開・反映の戻り値 ({ ok, result }) が「アイコンを読めずに出した」回か (イシュー#862)
@@ -637,7 +637,7 @@ class _PublicProfileMethods {
         } catch (e) {
             console.warn('アイコンを読めませんでした:', e);
             this._pubAvatar = null;
-            this._pubAvatarMsg('アイコンを読めませんでした。保存先の接続を確かめてください。', true);
+            this._pubAvatarMsg('アイコンを読めませんでした。保存先への接続を確かめます。', true);
         }
         this._pubAvatarRender();
         this._pubProfileRenderPending();
@@ -687,12 +687,12 @@ class _PublicProfileMethods {
 
     async _pubAvatarPick(file) {
         const a = await _PublicProfileMethods.avatarFromFile(file);
-        if (!a) { this._pubAvatarMsg('この画像は読めませんでした。PNG・JPEG・WebP・GIF の画像を選んでください。', true); return; }
+        if (!a) { this._pubAvatarMsg('この画像は読めません。PNG・JPEG・WebP・GIF が使えます。', true); return; }
         try {
             this._pubAvatar = await this.publishArticleStore.saveAvatar(a);
         } catch (e) {
             console.warn('アイコンを保存できませんでした:', e);
-            this._pubAvatarMsg('アイコンを保存できませんでした。もう一度選んでください。', true);
+            this._pubAvatarMsg('アイコンを保存できませんでした。', true);
             return;
         }
         this._pubAvatarRemovedAt = 0;
@@ -706,7 +706,7 @@ class _PublicProfileMethods {
             await this.publishArticleStore.deleteAvatar();
         } catch (e) {
             console.warn('アイコンを外せませんでした:', e);
-            this._pubAvatarMsg('アイコンを外せませんでした。もう一度押してください。', true);
+            this._pubAvatarMsg('アイコンを外せませんでした。', true);
             return;
         }
         this._pubAvatar = null;
@@ -765,7 +765,7 @@ class _PublicProfileMethods {
             this._pubLinkAutoKind();
             const n = PublicProfile.normalizeLink({ kind: kindSel.value, url: _PublicProfileMethods.toUrl(kindSel.value, raw) });
             if (n) setMsg(`使えます: ${n.url}`, false);
-            else setMsg('この種類では使えない URL です。https で始まる、そのサービスのプロフィールの URL を入れてください。', true);
+            else setMsg('この種類には使えない URL です。https で始まる URL を入れます。', true);
             return n;
         };
         if (url) url.addEventListener('input', check);
@@ -773,7 +773,7 @@ class _PublicProfileMethods {
         const add = document.getElementById('pub-profile-link-add');
         const doAdd = () => {
             const n = check();
-            if (!n) { if (url && !url.value.trim()) setMsg('URL か ID を入れてください。', true); return; }
+            if (!n) { if (url && !url.value.trim()) setMsg('URL か ID が空です。', true); return; }
             const p = this._pubProfileGet();
             const cur = PublicProfile.normalizeLinks(p.links).links;
             const r = PublicProfile.normalizeLinks(cur.concat([n]));
