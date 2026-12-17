@@ -14,7 +14,7 @@ import { HUB_ENTRY_CSS, hubHeaderHtml } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
 
 // /bookmarks.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const BOOKMARKS_SCRIPT_VERSION = 1;
+export const BOOKMARKS_SCRIPT_VERSION = 2;
 
 // 頭の右のボタン (ブックマークのページから記事の一覧へ)
 export const BOOKMARKS_HEAD_ACTION = Object.freeze({ label: '記事の一覧へ', href: '/top' });
@@ -76,16 +76,17 @@ export function renderBookmarksPage({ add = '', googleClientId = '' } = {}) {
 ${hubHeaderHtml({ action: BOOKMARKS_HEAD_ACTION })}
 <main id="bm-root" class="hub-main bm-main" data-add="${esc(addUrl)}" data-google-client-id="${esc(googleClientId)}">
   <h1>ブックマーク</h1>
-  <p class="hint">後で読みたい記事を保存しておく場所です。記事を書いた人には、ブックマークされた数だけが伝わり、誰が保存したかは伝わりません。</p>
+  <p class="hint">後で読みたい記事を保存する場所です。</p>
+  <p class="hint">書いた人に伝わるのは数だけで、誰が保存したかは伝わりません。</p>
   <section id="bm-login">
-    <p class="hint">ブックマークを使うには、Asayake アカウントに Google でログインしてください（このページの上で済みます）。</p>
+    <p class="hint">ブックマークには、Google のログインが要ります。</p>
     <div id="gsi-btn-wrap"></div>
   </section>
   <p id="bm-error" role="alert"></p>
   <p id="bm-status" role="status" aria-live="polite"></p>
   <section id="bm-list-wrap" hidden aria-labelledby="bm-list-title">
     <h2 id="bm-list-title" style="font-size:15px;margin:0 0 4px">保存した記事</h2>
-    <p id="bm-empty" hidden>まだブックマークはありません。記事のページの「ブックマークする」から保存できます。</p>
+    <p id="bm-empty" hidden>まだブックマークはありません。記事の「ブックマークする」で、ここに並びます。</p>
     <ul id="bm-list" class="bm-list"></ul>
   </section>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -185,7 +186,7 @@ export function renderBookmarksScript(hubApiOrigin) {
       added = true;
       put(cfg.add, true).then(function(res){
         if (res.status === 401) { loggedOut(); added = false; return; }
-        if (res.status === 404) setError('この記事は見つかりませんでした。公開が取り消されたか、ハブで公開された記事ではありません。');
+        if (res.status === 404) setError('この記事は見つかりませんでした。公開が取り消されたか、ハブの外の記事です。');
         else if (res.status === 429) setError('操作が多すぎます。時間をおいて、もう一度お試しください。');
         else if (res.status === 400) setError('ブックマークの上限に達しました。いくつか外してから、もう一度お試しください。');
         else if (!res.ok) setError('ブックマークできませんでした。時間をおいて、もう一度お試しください。');
@@ -225,7 +226,7 @@ export function renderBookmarksScript(hubApiOrigin) {
     var t = setInterval(function(){
       tries++;
       if (gsiReady()) { clearInterval(t); initGsi(); }
-      else if (tries > 100) { clearInterval(t); if (!getKey()) setError('Google ログインの読み込みに失敗しました。時間をおいて再読み込みしてください。'); }
+      else if (tries > 100) { clearInterval(t); if (!getKey()) setError('ログインの読み込みに失敗しました。時間をおいて、再読み込みしてください。'); }
     }, 100);
   }
 })();`;

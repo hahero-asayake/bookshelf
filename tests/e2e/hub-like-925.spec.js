@@ -187,7 +187,7 @@ test('記事が無い URL・クエリ無し・鍵が切れた時の文', async (
     // 数を読む GET は R2 を見ないので、記事が無いと分かるのは付ける時 (ログインの後)
     await page.goto(`${HOST}/like?add=alice/ZZZZZZZZZ9`);
     await page.locator('#fake-gsi').click();
-    await expect(page.locator('#lk-error')).toHaveText('この記事は見つかりませんでした。公開が取り消されたか、ハブで公開された記事ではありません。');
+    await expect(page.locator('#lk-error')).toHaveText('この記事は見つかりませんでした。公開が取り消されたか、ハブの外の記事です。');
     await page.goto(`${HOST}/like`);
     await expect(page.locator('#lk-noquery')).toContainText('記事のページの「スキ」から開いてください。');
     await expect(page.locator('#lk-login')).toBeHidden();

@@ -47,7 +47,7 @@ describe('renderReportPage', () => {
         expect(html).toContain('https://bookshelf.asayake.org/taro/pub-test01/');
         expect(html).toContain('id="gsi-btn-wrap"');
         expect(html).toMatch(/<form id="report-form" hidden/);
-        expect(html).toContain('/report.js?v=3');
+        expect(html).toContain('/report.js?v=4');
         REPORT_CATEGORIES.forEach(([v]) => expect(html).toContain(`value="${v}"`));
     });
 
@@ -192,10 +192,10 @@ describe('通報の頁: 頭・対象の種類・戻る道 (イシュー#814)', (
         expect(reportTargetInfo('http://bookshelf.asayake.org/taro/')).toEqual({ kind: 'other', link: false });
     });
 
-    it('「すでに通報済み」の文は種類で出し分け、送った後に戻る道を出す (report.js)', () => {
+    it('「すでに通報しています」の文は種類で出し分け、送った後に戻る道を出す (report.js)', () => {
         const js = renderReportScript('https://hub.asayake.org');
-        expect(js).toContain("article: 'この記事はすでに通報済みです。'");
-        expect(js).toContain("profile: 'このプロフィール・本棚はすでに通報済みです。'");
+        expect(js).toContain("article: 'この記事はすでに通報しています。'");
+        expect(js).toContain("profile: 'このページはすでに通報しています。'");
         expect(js).toContain("DUP[cfg.kind] || DUP.other");
         expect(js).toContain("$('report-back')");
         new Function(js);   // 文法が壊れていない
@@ -244,8 +244,8 @@ describe('通報の頁: 種類の出し分けと対象の名前 (イシュー#86
             expect(html).not.toContain('<select');
             expect(html).toMatch(/<fieldset class="field" id="report-category">\s*<legend>通報の種類 <span[^>]*>必須<\/span><\/legend>/);
             expect(html).toContain('<button type="submit" id="report-submit" class="primary">通報を送る</button>');
-            expect(html).toContain('/report.js?v=3');
-            expect(html).not.toContain('/report.js?v=2');
+            expect(html).toContain('/report.js?v=4');
+            expect(html).not.toContain('/report.js?v=3');
         }
     });
 

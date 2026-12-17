@@ -19,7 +19,9 @@ export function suspendedResponse() {
 </style>
 </head>
 <body>
-<p>このサイトは停止されました。心当たりが無い場合や、解除を申し出たい場合は、運営者のメールアドレス（<a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a>）へご連絡ください。</p>
+<p>このサイトは停止されました。</p>
+<p>心当たりが無い時や解除の申し出は、次のメールアドレスで受け付けます。</p>
+<p><a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a></p>
 <p>This site has been suspended. If you believe this is a mistake, or to request reinstatement, please contact the operator at ${OPERATOR_EMAIL}.</p>
 </body>
 </html>`;

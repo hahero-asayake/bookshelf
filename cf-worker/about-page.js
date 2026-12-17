@@ -22,7 +22,7 @@ const ABOUT_SECTIONS = Object.freeze({
     },
     write: {
         title: '書く',
-        text: '記事は、アプリ AsayakeBookshelf で書きます。アプリでできることは次の4つです。',
+        text: ['記事は、アプリ AsayakeBookshelf で書きます。', 'アプリでできることは次の4つです。'],
         items: [
             'Kindle の蔵書の一覧を取り込む',
             '本を本棚に分けて、順番を並べ替える',
@@ -53,7 +53,7 @@ const ABOUT_SECTIONS = Object.freeze({
 });
 // 画面写し (assets/ の物・幅と高さは実物の値)
 const SHOTS = Object.freeze({
-    pc: { src: `${ASSETS}screenshot-pc-home.png`, width: 1440, height: 900, alt: 'アプリのホームの画面。左に本棚の一覧、中央に本の表紙が並ぶ' },
+    pc: { src: `${ASSETS}screenshot-pc-home.png`, width: 1440, height: 900, alt: '左に本棚の一覧、中央に本の表紙が並ぶアプリのホームの画面' },
     mobile: { src: `${ASSETS}screenshot-mobile.png`, width: 390, height: 844, alt: 'スマホで開いたアプリの画面' },
     article: { src: `${ASSETS}screenshot-published-article.png`, width: 812, height: 257, alt: 'このサイトに公開した記事の例' }
 });
@@ -148,7 +148,7 @@ ${img(SHOTS.article, 'shot')}
 
 <section class="sec">
 <h2>${esc(S.write.title)}</h2>
-<p>${esc(S.write.text)}</p>
+${S.write.text.map((t) => `<p>${esc(t)}</p>`).join('')}
 <ul>${S.write.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
 ${img(SHOTS.pc, 'shot')}
 <p>${esc(S.write.note)}</p>

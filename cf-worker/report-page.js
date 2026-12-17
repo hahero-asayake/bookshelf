@@ -41,7 +41,7 @@ export function reportCategoriesFor(kind) {
     return kind === 'profile' ? REPORT_CATEGORIES_PROFILE : REPORT_CATEGORIES;
 }
 // /report.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const REPORT_SCRIPT_VERSION = 3;
+export const REPORT_SCRIPT_VERSION = 4;
 
 // このページ専用の CSP。/public (記事・本棚トップ) の CSP (ADR-032: default-src 'none'; script-src 無し)
 // には一切手を入れず、この1ページだけ GIS と通報 API への通信を許可する。
@@ -162,10 +162,10 @@ ${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
   <h1>${TITLES[info.kind]}</h1>
   ${validTarget
     ? `<p class="target"><span class="target-kind">${TARGET_LABELS[info.kind]}</span>${targetNameHtml}${targetUrlHtml}</p>`
-    : `<p id="report-error" role="alert">通報の対象を読み取れませんでした。記事・本棚トップのページから、もう一度「通報」リンクを開いてください。</p>`}
+    : `<p id="report-error" role="alert">通報の対象を読み取れませんでした。記事・本棚のページから開き直してください。</p>`}
   ${validTarget ? `
   <section id="login-gate">
-    <p class="hint">通報には Asayake アカウントへの Google ログインが必要です(このページ上で完結します。他サイトには移動しません)。</p>
+    <p class="hint">通報には、Google のログインが要ります。</p>
     <div id="gsi-btn-wrap"></div>
     ${backBefore ? `<p class="back-row">${backBefore.replace(' id="report-cancel"', '')}</p>` : ''}
   </section>
@@ -177,7 +177,7 @@ ${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
     </fieldset>
     <div class="field">
       <label for="report-reason">詳しい内容（任意）</label>
-      <textarea id="report-reason" maxlength="500" placeholder="どこが問題かを書いてください"></textarea>
+      <textarea id="report-reason" maxlength="500" placeholder="どこが問題か"></textarea>
     </div>
     <p class="hint">通報への返信はしません。内容を確認し、必要な場合は記事・本棚を一覧から外します。</p>
     <p id="report-error" role="alert"></p>
@@ -186,7 +186,7 @@ ${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
       <button type="submit" id="report-submit" class="primary">通報を送る</button>
     </div>
   </form>
-  <div id="report-done" role="status" aria-live="polite">✓ 通報を受け付けました</div>
+  <div id="report-done" role="status" aria-live="polite">✓ 通報を受け付けました。</div>
   ${backAfter}
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="/report.js?v=${REPORT_SCRIPT_VERSION}"></script>
@@ -205,7 +205,7 @@ export function renderReportScript(hubApiOrigin) {
   'use strict';
   var root = document.getElementById('report-root');
   var cfg = root ? { target: root.dataset.target || '', kind: root.dataset.kind || 'other', googleClientId: root.dataset.googleClientId || '' } : {};
-  var DUP = { article: 'この記事はすでに通報済みです。', profile: 'このプロフィール・本棚はすでに通報済みです。', other: 'この記事・本棚はすでに通報済みです。' };
+  var DUP = { article: 'この記事はすでに通報しています。', profile: 'このページはすでに通報しています。', other: 'このページはすでに通報しています。' };
   var KEY = 'bookshelf.report.hubKey';
   function $(id){ return document.getElementById(id); }
   function setError(msg){ var el=$('report-error'); if(el) el.textContent = msg || ''; }
@@ -253,7 +253,7 @@ export function renderReportScript(hubApiOrigin) {
     var t = setInterval(function(){
       tries++;
       if (gsiReady()) { clearInterval(t); initGsi(); }
-      else if (tries > 100) { clearInterval(t); setError('Google ログインの読み込みに失敗しました。時間をおいて再読み込みしてください。'); }
+      else if (tries > 100) { clearInterval(t); setError('ログインの読み込みに失敗しました。時間をおいて、再読み込みしてください。'); }
     }, 100);
   }
 
@@ -277,7 +277,7 @@ export function renderReportScript(hubApiOrigin) {
       headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ articleUrl: cfg.target, category: category, reason: reason })
     }).then(function(res){
-      if (res.status === 404) { setError('対象が見つかりませんでした。すでに一覧から外れているか、ハブで公開されたものではありません。'); if(btn) btn.disabled=false; return; }
+      if (res.status === 404) { setError('対象が見つかりませんでした。一覧から外れたか、ハブの外のページです。'); if(btn) btn.disabled=false; return; }
       if (res.status === 429) { setError('本日の通報の上限に達しました。明日もう一度お試しください。'); if(btn) btn.disabled=false; return; }
       if (res.status === 401) { setError('ログインが切れています。もう一度ログインしてください。'); try{ sessionStorage.removeItem(KEY); }catch(_){} if(btn) btn.disabled=false; return; }
       if (res.status === 400) { setError('これは通報できません（自分の記事、または入力の不備です）。'); if(btn) btn.disabled=false; return; }
@@ -285,7 +285,7 @@ export function renderReportScript(hubApiOrigin) {
       return res.json().catch(function(){ return {}; }).then(function(data){
         if (form) form.hidden = true;
         var done = $('report-done');
-        if (done) { done.textContent = data.duplicate ? (DUP[cfg.kind] || DUP.other) : '✓ 通報を受け付けました。返信はしませんが、内容を確認します。'; done.className = 'show'; }
+        if (done) { done.textContent = data.duplicate ? (DUP[cfg.kind] || DUP.other) : '✓ 通報を受け付けました。'; done.className = 'show'; }
         var back = $('report-back');
         if (back) back.hidden = false;
       });

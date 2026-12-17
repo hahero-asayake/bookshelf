@@ -16,7 +16,7 @@ import { LINK_KIND_BY_HOST } from './profile-part.js';
 import { HUB_INITIAL_JS, HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
 
 // /me.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const ME_SCRIPT_VERSION = 5;
+export const ME_SCRIPT_VERSION = 6;
 
 // タブ (並び順もこの順)。?tab= が無い・知らない値は記事
 export const ME_TABS = Object.freeze([['posts', '記事'], ['stats', '数字'], ['settings', '設定']]);
@@ -158,7 +158,7 @@ ${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead })}
   <h1>管理画面</h1>
   <nav class="me-tabs" aria-label="管理画面のタブ">${tabs}</nav>
   <section id="me-login" hidden>
-    <p class="hint">管理画面は、Google でログインすると使えます。</p>
+    <p class="hint">管理画面には、Google のログインが要ります。</p>
     <button type="button" class="btn btn-primary" id="me-login-btn">ログイン</button>
     <div id="me-gsi"></div>
   </section>
@@ -470,7 +470,7 @@ export function renderMeScript(hubApiOrigin) {
           var msg = !publish ? ok + '件を非公開にしました。'
             : wait ? wait + '件を公開待ちにしました。'
             : ok + '件を公開しました。';
-          if (held) msg += held + '件は運営が戻すまで配信されません。';
+          if (held) msg = msg.replace(/。$/, '（' + held + '件は運営が戻すまで配信されません）。');
           if (ok < res.length) setError('〈n〉件は変更できませんでした。読み直してから、もう一度お試しください。'.replace('〈n〉', String(res.length - ok)));
           setStatus(msg);
           drawFilter(); drawList();

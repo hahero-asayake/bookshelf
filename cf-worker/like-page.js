@@ -14,7 +14,7 @@ import { HUB_ENTRY_CSS, hubHeaderHtml } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
 
 // /like.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const LIKE_SCRIPT_VERSION = 1;
+export const LIKE_SCRIPT_VERSION = 2;
 export const LIKE_HEAD_ACTION = Object.freeze({ label: '記事の一覧へ', href: '/top' });
 
 export function likePageCsp(hubApiOrigin) {
@@ -66,13 +66,14 @@ export function renderLikePage({ add = '', a = '', googleClientId = '' } = {}) {
 ${hubHeaderHtml({ action: LIKE_HEAD_ACTION })}
 <main id="lk-root" class="hub-main lk-main" data-article="${esc(q.article)}"${q.add ? ' data-add="1"' : ''} data-google-client-id="${esc(googleClientId)}">
   <h1>スキ</h1>
-  <p class="hint">読んでよかった記事に付ける印です。記事のページに出るのは数だけで、誰が付けたかは出ません。</p>
+  <p class="hint">読んでよかった記事に付ける印です。</p>
+  <p class="hint">記事のページに出るのは数だけで、誰が付けたかは出ません。</p>
   <p id="lk-error" role="alert"></p>
   <p id="lk-status" role="status" aria-live="polite"></p>
   <p id="lk-count"></p>
   <p id="lk-noquery" class="hint"${q.article ? ' hidden' : ''}>記事のページの「スキ」から開いてください。 <a class="back" href="/top">記事の一覧へ</a></p>
   <section id="lk-login" hidden>
-    <p class="hint">スキを付けるには、Asayake アカウントに Google でログインしてください（このページの上で済みます）。</p>
+    <p class="hint">スキを付けるには、Google のログインが要ります。</p>
     <div id="gsi-btn-wrap"></div>
   </section>
   <div id="lk-actions" class="lk-actions" hidden>
@@ -96,7 +97,7 @@ export function renderLikeScript(hubApiOrigin) {
   var root = document.getElementById('lk-root');
   var cfg = root ? { article: root.dataset.article || '', add: root.dataset.add === '1', googleClientId: root.dataset.googleClientId || '' } : {};
   var KEY = 'bookshelf.hub.bookmarksKey';
-  var NOT_FOUND = 'この記事は見つかりませんでした。公開が取り消されたか、ハブで公開された記事ではありません。';
+  var NOT_FOUND = 'この記事は見つかりませんでした。公開が取り消されたか、ハブの外の記事です。';
   var started = false;
   function $(id){ return document.getElementById(id); }
   function setError(msg){ var el=$('lk-error'); if(el) el.textContent = msg || ''; }
@@ -213,7 +214,7 @@ export function renderLikeScript(hubApiOrigin) {
     var t = setInterval(function(){
       tries++;
       if (gsiReady()) { clearInterval(t); initGsi(); }
-      else if (tries > 100) { clearInterval(t); if (!getKey()) setError('Google ログインの読み込みに失敗しました。時間をおいて再読み込みしてください。'); }
+      else if (tries > 100) { clearInterval(t); if (!getKey()) setError('ログインの読み込みに失敗しました。時間をおいて、再読み込みしてください。'); }
     }, 100);
   }
 })();`;

@@ -360,7 +360,7 @@ describe('/top の入口の形 (#913)', () => {
     it('script は JSON-LD と /top.js の1本だけ。CSP は自前の script だけ許す', async () => {
         const { res, html } = await top();
         const scripts = [...html.matchAll(/<script([^>]*)>/g)].map(m => m[1].trim());
-        expect(scripts).toEqual(['type="application/ld+json"', 'src="/top.js?v=5" defer']);
+        expect(scripts).toEqual(['type="application/ld+json"', 'src="/top.js?v=6" defer']);
         expect(res.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
         const js = await worker.fetch(new Request('https://bookshelf.asayake.org/top.js'), env, { waitUntil() {} });
         expect(js.status).toBe(200);
@@ -493,9 +493,9 @@ describe('/top のログインの入口 (#954)', () => {
         withLogin();
         const { res, html } = await top('?tag=x');
         expect(res.headers.get('Content-Security-Policy')).toBe(`script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com ${HUB}; object-src 'none'; base-uri 'none'; form-action 'self'`);
-        expect(html).toContain('<script src="/top.js?v=5" defer></script>');
+        expect(html).toContain('<script src="/top.js?v=6" defer></script>');
         expect(html).not.toContain('accounts.google.com/gsi/client');
-        const js = await (await worker.fetch(new Request('https://bookshelf.asayake.org/top.js?v=5'), env, { waitUntil() {} })).text();
+        const js = await (await worker.fetch(new Request('https://bookshelf.asayake.org/top.js?v=6'), env, { waitUntil() {} })).text();
         expect(js).toContain('bookshelf.hub.bookmarksKey');
         expect(js).toContain("'自分のページ'");
         expect(js).toContain("'ブックマークした記事'");
