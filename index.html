@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026121770">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026122001">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1797,21 +1797,21 @@
     <script defer src="js/publish-ogp-image.js?v=2026120696"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
     <script defer src="js/public-profile.js?v=2026120707"></script>
-    <script defer src="js/publish-article-generator.js?v=2026121766"></script>
+    <script defer src="js/publish-article-generator.js?v=2026122001"></script>
     <script defer src="js/exporter.js?v=2026121774"></script>
     <script defer src="js/highlights-store.js?v=2026121768"></script>
     <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
     <script defer src="js/smart-shelves.js?v=2026121602"></script>
-    <script defer src="js/plugin-api.js?v=2026121772"></script>
+    <script defer src="js/plugin-api.js?v=2026122001"></script>
     <script defer src="js/plugin-loader.js?v=2026121772"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2026121767"></script>
     <script defer src="js/nav-state.js?v=2026121650"></script>
-    <script defer src="js/dashboard.js?v=2026121761"></script>
+    <script defer src="js/dashboard.js?v=2026122001"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026121702"></script>
-    <script defer src="js/bookshelf.js?v=2026121774"></script>
+    <script defer src="js/bookshelf.js?v=2026122001"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
