@@ -31,6 +31,13 @@ const WIDGETS = [{ id: 'counter-total', span: 3 }, { id: 'pinned-memo', span: 6 
 const layoutFiles = (widgets = WIDGETS) => ({ 'private/main.json': JSON.stringify({ home: { widgets } }) });
 
 const memoBox = (page) => page.locator('#dashboard-grid textarea.widget-pinned-memo');
+// #978: 本文が在る時は読む表示 (Markdown) が出て欄は隠れる。カードが出たかは包みで見る・書く時は「編集」を押してから
+const memoWrap = (page) => page.locator('#dashboard-grid .wp-pm');
+async function fillMemo(page, text) {
+    if (await memoBox(page).isHidden()) await page.locator('#dashboard-grid .wp-pm-toggle').click();
+    await expect(memoBox(page)).toBeVisible();
+    await memoBox(page).fill(text);
+}
 const pluginCard = (page, id) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${id}"]`);
 const readLocal = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
 const remoteText = (mock) => { const t = mock.store.get(REMOTE); return t ? JSON.parse(t).text : null; };
@@ -78,7 +85,7 @@ test('M1 (ハブ) 保存先の widget-pack が古い版の間は出ないが行�
     await page.keyboard.press('Escape');
 
     // 同じ位置・同じ大きさ・同じ本文で出る。保存先のファイルに本文が入る
-    await expect(memoBox(page)).toBeVisible({ timeout: 20_000 });
+    await expect(memoWrap(page)).toBeVisible({ timeout: 20_000 });
     await expect(memoBox(page)).toHaveValue('前からの本文');
     expect(await cards(page)).toEqual([['counter-total', 'span-3'], ['pinned-memo', 'span-6'], ['today-pick', 'span-3']]);
     await expect.poll(() => remoteText(mock), { timeout: 20_000 }).toBe('前からの本文');
@@ -118,7 +125,7 @@ test('M1 (GitHub) 保存先の widget-pack が古い版の間は出ないが行�
     await expect.poll(() => readGitHubFileForTest(gh, 'plugins/widget-pack/index.js'), { timeout: 20_000 }).toBe(samplePlugin('widget-pack')['index.js']);
     await page.keyboard.press('Escape');
 
-    await expect(memoBox(page)).toBeVisible({ timeout: 20_000 });
+    await expect(memoWrap(page)).toBeVisible({ timeout: 20_000 });
     await expect(memoBox(page)).toHaveValue('前からの本文 (GitHub)');
     expect(await cards(page)).toEqual([['counter-total', 'span-3'], ['pinned-memo', 'span-6'], ['today-pick', 'span-3']]);
     await expect.poll(remote, { timeout: 20_000 }).toBe('前からの本文 (GitHub)');
@@ -133,8 +140,8 @@ test('M2 2台: 片方で書いた本文がもう片方に出る。両方で書�
     const a = await ctxA.newPage();
     const mockA = await bootWithPluginStore(a, { files: layoutFiles() });
     await waitForHubStartupForTest(a);
-    await expect(memoBox(a)).toBeVisible({ timeout: 20_000 });
-    await memoBox(a).fill('1台目で書いた');
+    await expect(memoWrap(a)).toBeVisible({ timeout: 20_000 });
+    await fillMemo(a, '1台目で書いた');
     await expect.poll(() => remoteText(mockA), { timeout: 20_000 }).toBe('1台目で書いた');
 
     // 2台目 (端末の本文なし) を同じ保存先の中身で開く → 同じ本文が出る
@@ -147,10 +154,10 @@ test('M2 2台: 片方で書いた本文がもう片方に出る。両方で書�
     await expect(memoBox(b)).toHaveValue('1台目で書いた', { timeout: 20_000 });
 
     // 2台目で書いて届いた後、1台目は前の本文のまま打ち足す (2台目の分を読む前) → 1台目の保存先を2台目の物にして送ると両方残る
-    await memoBox(b).fill('1台目で書いた\n2台目で足した');
+    await fillMemo(b, '1台目で書いた\n2台目で足した');
     await expect.poll(() => remoteText(mockB), { timeout: 20_000 }).toBe('1台目で書いた\n2台目で足した');
     mockA.store.set(REMOTE, mockB.store.get(REMOTE)); // 2台目が書いた物が1台目の保存先にも在る (同じ保存先の形)
-    await memoBox(a).fill('1台目で書いた\n1台目で足した');
+    await fillMemo(a, '1台目で書いた\n1台目で足した');
     await expect.poll(() => remoteText(mockA), { timeout: 20_000 }).toContain('1台目で足した');
     const merged = remoteText(mockA);
     expect(merged).toContain('2台目で足した');
