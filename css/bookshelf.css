@@ -3459,10 +3459,14 @@ html.bs-likely-has-data #dashboard-welcome {
    #book-memo-modal には当たらないため、同じ値をここで複製する(新規デザインは起こさない)。
    .book-memo-modal-body の最初の子として差し込むため、EasyMDEツールバーと同じ水平paddingを
    共有し、完了ボタンの右端とツールバーの右端が自然に揃う。 */
-#book-memo-modal .art-fs-hd {
+#book-memo-modal .art-fs-hd,
+#md-face .art-fs-hd {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     padding: 0 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px;
 }
+/* キーボードが出ている間 (イシュー#990): 面の中身の下にキーボードの高さだけ余白を入れ、本文の欄をキーボードの上で終える。
+   値は _watchFsKeyboard が入れる (長文メモの面と汎用の面 #md-face の両方・窓ごと縮む形では付かない) */
+.book-memo-modal[data-fs-kb] .book-memo-modal-content { padding-bottom: var(--fs-kb, 0px); box-sizing: border-box; }
 .book-memo-fs-title-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
 /* 長文メモのテンプレート (イシュー#819)。入口はヘッダーの完了の左 (登録がある時だけ)。押す所は 44px 以上。
    スマホ (≤900px) は絵だけ (題名の欄を残す・step1 の座標で 44×44)、PC は絵と「テンプレート」。 */

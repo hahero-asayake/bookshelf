@@ -64,6 +64,7 @@ export const SCREENS = [
 // 巡回の対象外 (理由つき)
 export const EXCLUDED = [
     { name: 'プラグインの面', std1: ['プラグインの面'], reason: '中身はプラグインごとに違う。標準プラグインがこの面を使う場合は SCREENS へ移す' },
+    { name: 'プラグインの Markdown の面', surfaces: ['md-face'], reason: 'イシュー#990 で足した、プラグインが api.openMarkdownEditor で開く全画面の面 (長文メモと同じ骨)。巡回への投入はピン留めメモがこの面を使う step3 で決める。完了・Esc・onDone が false の時・キーボードの座標は tests/e2e/md-face-990.spec.js' },
     { name: '読込時の衝突ダイアログ (3択)', reason: '書き込み時 (sync-conflict) と同じ定義 (js/bookshelf.js CONFLICT_DIALOG) から出る (イシュー#635・ui-standards §1 は「衝突の選択ダイアログ」の1行)。保存先とこの端末の両方が変わった時だけ出る。再現に保存先の模擬と未接続が要るため、巡回には未投入。動きと既定のボタンは tests/e2e/sync-offline-reconnect.spec.js で見る (イシュー#602)' },
     {
         name: 'ウィジェットの設定の面',

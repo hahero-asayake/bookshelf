@@ -61,6 +61,16 @@
 //                          エスケープ・リンクは http(s)/mailto だけ・単独の改行は <br>)。包みに class "md-body" を付けると
 //                          長文メモのプレビューと同じ見た目になる。
 
+// 面とファイル (イシュー#990):
+//   openMarkdownEditor({ title, value, placeholder?, onChange?(text), onDone?(text) })
+//       → Promise<{ close(), getValue(), setValue(text) } | null>  長文メモと同じツールバー付きの全画面の面を開く。
+//       完了・Esc・戻る＝onDone(text) を呼んで閉じる (false を返す・例外なら閉じない)。キャンセル＝変わっていれば確認の後
+//       onChange(開いた時の本文) で戻して閉じる。同時に1つ (開いていれば null)・エディタを読めない時も null。
+//       キーボードが出ている間は本文の欄がキーボードの上で終わる。プラグインが止められたら閉じる。
+//   listPluginFiles(dir?)  → Promise<string[]>  plugins/<id>/data/<dir> の直下のファイル名。未接続・読めない→例外
+//   deletePluginFile(rel)  → Promise<void>  plugins/<id>/data/<rel> を消す (書く時と同じ直列の道)。無いファイルは成功。
+//                            .. 不可・未接続→例外
+
 // 読み取りヘルパー (コア BookManager への薄いラッパ。ADR-043):
 //   getAmazonUrl(bookOrAsin, affiliateId?)  Amazon 商品 URL (affiliateId 省略でユーザ設定を自動付与)
 //   getProductImageUrl(bookOrAsin)          表紙画像 URL
@@ -284,6 +294,10 @@ class BookshelfPluginAPI {
             setConfig: (partial) => self.setPluginConfig(pluginId, partial),
             writePluginFile: (rel, text) => self.writePluginFile(pluginId, rel, text),
             readPluginFile: (rel) => self.readPluginFile(pluginId, rel),
+            // イシュー#990: 自分のデータのフォルダの一覧と消す口・ツールバー付きの Markdown の面
+            listPluginFiles: (dir) => self.listPluginFiles(pluginId, dir),
+            deletePluginFile: (rel) => self.deletePluginFile(pluginId, rel),
+            openMarkdownEditor: (opts) => self.openMarkdownEditor(pluginId, opts),
             // イシュー#934: Kindle のハイライト (コアのデータ・読むだけ)
             getHighlights: (asin) => self.getHighlights(asin),
             getHighlightsInfo: () => self.getHighlightsInfo(),
@@ -345,6 +359,8 @@ class BookshelfPluginAPI {
     unregisterPlugin(pluginId) {
         const reg = this._pluginRegistrations.get(pluginId);
         if (!reg) return;
+        // イシュー#990: このプラグインが開いた Markdown の面は閉じる (onDone は呼ばない＝打った分は onChange で渡し済み)
+        if (this._app && typeof this._app._mdFaceClose === 'function') this._app._mdFaceClose(undefined, { owner: `plugin:${pluginId}` });
         // イシュー#932: 残っている保存の予約は捨てずに 'unload' で実行してから外す
         // (入力を捨てない・古い版の予約を残さない＝#839)。外す前に走らせるので fn はまだ口を使える。
         if (reg.pendingSaveNames && reg.pendingSaveNames.size && typeof window !== 'undefined' && window.PendingSave) {
@@ -1176,6 +1192,38 @@ class BookshelfPluginAPI {
         return set;
     }
     async getHighlightsInfo() { return this._highlightsStore().info(); }
+
+    // イシュー#990: 自分のデータのフォルダ (plugins/<id>/data/) の中だけ。dir も .. 不可
+    _pluginDataPath(pluginId, relPath, { allowEmpty = false } = {}) {
+        if (!pluginId) throw new Error('pluginId が必要です');
+        const rel = String(relPath == null ? '' : relPath).replace(/^\/+|\/+$/g, '');
+        if (!rel && !allowEmpty) throw new Error('relPath が必要です');
+        if (rel.split('/').some((seg) => seg === '..' || seg === '.')) throw new Error('相対パスに .. は不可');
+        if (!this._isStorageReady()) throw new Error('保存先が未接続です');
+        return rel ? `plugins/${pluginId}/data/${rel}` : `plugins/${pluginId}/data`;
+    }
+    async listPluginFiles(pluginId, dir) {
+        const path = this._pluginDataPath(pluginId, dir, { allowEmpty: true });
+        const names = await this._app.storage.listFiles(path);
+        return Array.isArray(names) ? names.map(String) : [];
+    }
+    async deletePluginFile(pluginId, relPath) {
+        const path = this._pluginDataPath(pluginId, relPath);
+        await this._app.storage.syncBatch([{ op: 'delete', path }], { message: `chore(plugin): ${pluginId} data delete` });
+    }
+    async openMarkdownEditor(pluginId, opts = {}) {
+        const app = this._app;
+        if (!app || typeof app._openMdFace !== 'function' || typeof document === 'undefined') return null;
+        const o = opts || {};
+        return app._openMdFace({
+            owner: `plugin:${pluginId}`,
+            title: String(o.title == null ? '' : o.title),
+            value: String(o.value == null ? '' : o.value),
+            placeholder: String(o.placeholder == null ? '' : o.placeholder),
+            onChange: typeof o.onChange === 'function' ? o.onChange : null,
+            onDone: typeof o.onDone === 'function' ? o.onDone : null,
+        });
+    }
 
     async readPluginFile(pluginId, relPath) {
         if (!pluginId || !relPath) throw new Error('pluginId と relPath が必要です');

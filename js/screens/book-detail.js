@@ -1041,6 +1041,8 @@ class _BookDetailMethods {
         const updateSub = (md) => { window.SaveStatus.set(statusEl, this._bookMemoFsSubText(md)); };
         this._bookMemoEditor = this._openMdEditor({ textareaEl, compact: false, showStatus: false, autoFocusIfWide: true, onChange: updateSub }); // PC 幅は開いたら本文へ (打った字が本文に入る)。狭い幅は今のまま (キーボードが急に出ない)
         this._bookMemoEditorContext = { asin, title: book.title };
+        if (this._bookMemoKbOff) this._bookMemoKbOff();
+        this._bookMemoKbOff = this._watchFsKeyboard(modal, () => this._bookMemoEditor); // イシュー#990: キーボードの上で本文の欄を終える
         this._bookMemoInitial = body;   // 閉じる時の破棄確認用 (未保存の変更検出)
         updateSub(body);
     }
@@ -1104,6 +1106,135 @@ class _BookDetailMethods {
         this._bookMemoFrontmatter = null;
         this._bookMemoInitial = null;
         this._bookMemoWasNew = false;
+        if (this._bookMemoKbOff) { this._bookMemoKbOff(); this._bookMemoKbOff = null; } // イシュー#990: キーボードの購読をやめる
+        return true;
+    }
+
+    // ===== 全画面の Markdown の面とキーボード (イシュー#990) =====
+    // 長文メモの面と、プラグインが api.openMarkdownEditor で開く汎用の面 (#md-face) の両方が使う1つの作り。
+    // 開いている間だけ viewport.watchKeyboard を購読し、キーボードの高さ (可視域の下端から窓の下端まで) を
+    // 面の css 変数 --fs-kb に入れる＝面の中身の下に同じだけ余白が入り、本文の欄がキーボードの上で終わる
+    // (窓ごと縮む形では 0 のまま)。高さが変わったらエディタを測り直してカーソルの行を見える所へ送る。
+    // getEditor: 今の EasyMDE を返す関数 (まだ無ければ null)。返り値は購読をやめる関数。
+    _watchFsKeyboard(modal, getEditor) {
+        const vp = window.viewport;
+        if (!modal || !vp || typeof vp.watchKeyboard !== 'function') return () => {};
+        let last = -1;
+        const off = vp.watchKeyboard((kb) => {
+            const inset = kb && kb.open ? kb.inset : 0;
+            if (inset === last) return;
+            last = inset;
+            if (inset > 0) { modal.style.setProperty('--fs-kb', `${inset}px`); modal.setAttribute('data-fs-kb', ''); }
+            else { modal.style.removeProperty('--fs-kb'); modal.removeAttribute('data-fs-kb'); }
+            const ed = typeof getEditor === 'function' ? getEditor() : null;
+            const cm = ed && ed.codemirror;
+            if (cm) { try { cm.refresh(); if (cm.hasFocus()) cm.scrollIntoView(null); } catch (_) { /* 測り直せなくても止めない */ } }
+        });
+        return () => { off(); modal.style.removeProperty('--fs-kb'); modal.removeAttribute('data-fs-kb'); };
+    }
+
+    // 汎用の Markdown の面 (イシュー#990・プラグイン API openMarkdownEditor の本体)。本体はプラグインの id を名指ししない＝
+    // 誰が開いたかは owner ('plugin:<id>') として覚えるだけ。骨は長文メモと同じ (class・頭は _mountFsHeader・全画面)。
+    // 同時に開けるのは1つ (開いていれば null)。EasyMDE を読めない・開けない時は null。
+    // 返り値: { close(), getValue(), setValue(text) }。完了・Esc・戻る＝onDone(text) を呼んで閉じる
+    // (onDone が false を返す・例外の時は閉じない＝長文メモの _bookMemoFsDone と同じ規則)。
+    // キャンセル＝変わっていれば破棄の確認の後、onChange(開いた時の本文) で元に戻して閉じる (onDone は呼ばない)。
+    async _openMdFace({ owner = '', title = '', value = '', placeholder = '', onChange = null, onDone = null } = {}) {
+        if (this._mdFace) return null;
+        const state = { owner, onChange, onDone, initial: String(value == null ? '' : value), editor: null, closed: false };
+        this._mdFace = state;
+        try {
+            await this._ensureEasyMDELoaded();
+        } catch (e) {
+            console.error('EasyMDE読み込みに失敗:', e);
+            this._mdFace = null;
+            return null;
+        }
+        if (state.closed || this._mdFace !== state) return null;
+        let modal = document.getElementById('md-face');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'md-face';
+            modal.className = 'modal book-memo-modal';
+            modal.innerHTML = '<div class="modal-content book-memo-modal-content"><div class="modal-body book-memo-modal-body"></div></div>';
+            document.body.appendChild(modal);
+            const hd = this._mountFsHeader(modal.querySelector('.book-memo-modal-body'), { idPrefix: 'md-face-fs' });
+            hd.cancelBtn.addEventListener('click', () => this._mdFaceCancel());
+            hd.doneBtn.addEventListener('click', () => this._mdFaceDone());
+            // Esc＝完了 (長文メモと同じ・確認の箱やエディタのメニューが上に在る時は奪わない)
+            window.Surface.onEsc(document, (e) => {
+                if (!modal.classList.contains('show')) return;
+                if (document.querySelector('.cfm-overlay') || document.querySelector('.mde-heading-menu, .mde-table-menu')) return;
+                this._mdFaceDone();
+                e.stopImmediatePropagation();
+                e.preventDefault();
+            }, true);
+        }
+        const body = modal.querySelector('.book-memo-modal-body');
+        this._mountFsHeader(body, { idPrefix: 'md-face-fs', title });
+        body.querySelector('textarea')?.remove();
+        const ta = document.createElement('textarea');
+        ta.value = state.initial;
+        if (placeholder) ta.placeholder = placeholder;
+        body.appendChild(ta);
+        this._overlays().open(modal, { kind: 'modal', size: 'full', hist: false, owner });
+        this._surface().open('md-face', { close: (o) => this._mdFaceDone(o) });
+        state.editor = this._openMdEditor({
+            textareaEl: ta, compact: false, showStatus: false, autoFocusIfWide: true,
+            onChange: (md) => { if (typeof state.onChange === 'function') { try { state.onChange(md); } catch (err) { console.error('[md-face] onChange', err); } } },
+        });
+        if (!state.editor) { this._mdFaceClose(); return null; }
+        if (placeholder) { try { state.editor.codemirror.setOption('placeholder', placeholder); } catch (_) { /* 無くてよい */ } }
+        state.kbOff = this._watchFsKeyboard(modal, () => state.editor);
+        return {
+            close: () => this._mdFaceClose(state),
+            getValue: () => (state.editor ? state.editor.value() : state.initial),
+            setValue: (text) => { if (state.editor && !state.closed) state.editor.value(String(text == null ? '' : text)); },
+        };
+    }
+
+    async _mdFaceDone({ fromHistory = false } = {}) {
+        const state = this._mdFace;
+        if (!state) return true;
+        const text = state.editor ? state.editor.value() : state.initial;
+        if (typeof state.onDone === 'function') {
+            let r;
+            try { r = await state.onDone(text); } catch (e) { console.error('[md-face] onDone', e); return false; }
+            if (r === false) return false;
+        }
+        return this._mdFaceClose(state, { fromHistory });
+    }
+
+    async _mdFaceCancel({ fromHistory = false } = {}) {
+        const state = this._mdFace;
+        if (!state) return true;
+        const text = state.editor ? state.editor.value() : state.initial;
+        if (text !== state.initial) {
+            const ok = await confirmDialog({
+                title: '変更を破棄しますか？',
+                message: 'このメモで行った変更を取り消します。',
+                okLabel: '変更を破棄',
+                cancelLabel: '編集を続ける',
+                danger: true
+            });
+            if (!ok) return false;
+            if (typeof state.onChange === 'function') { try { state.onChange(state.initial); } catch (err) { console.error('[md-face] onChange', err); } }
+        }
+        return this._mdFaceClose(state, { fromHistory });
+    }
+
+    /** 汎用の面を閉じる。state を渡した時は、その面が今も開いている時だけ閉じる。owner を渡すとその持ち主の面だけ閉じる */
+    _mdFaceClose(state = this._mdFace, { fromHistory = false, owner } = {}) {
+        if (!state || state !== this._mdFace) return true;
+        if (owner && state.owner !== owner) return true;
+        state.closed = true;
+        this._mdFace = null;
+        if (state.kbOff) { state.kbOff(); state.kbOff = null; }
+        if (document.getElementById('md-face')?.classList.contains('show')) {
+            this._overlays().close('md-face', { reason: fromHistory ? 'history' : 'button' });
+            this._surface().close('md-face', { fromHistory });
+        }
+        if (state.editor) { this._mdeDestroyEditor(state.editor); state.editor = null; }
         return true;
     }
 
