@@ -38,6 +38,9 @@
 //   injectCSS(id, css) / removeCSS(id)     スコープ付き <style> 注入 (unload で自動除去)
 //   registerBookFilter(fn) / registerExportTransform(fn)  蔵書フィルタ / エクスポート変換
 //   registerActiveFilter({ isActive, reset? })  「自分は今フィルタ中」をコアに申告 (空状態判定が参照)
+//   registerFilterItem({ id, label, options, match, defaultShown?, disabledReason?, onOpen? })  しぼり込みの項目を足す (加算スロット・#982)
+//     → 戻り値 { id, refilter() }。データが変わったら refilter() を呼ぶ (その項目で絞っている時だけコアが当て直す)
+//   getHighlightAsins()   Promise<Set<asin> | null>  ハイライトが1件以上在る本 (データが無い時 null・#982)
 //   registerBookMemoTemplate({ id, label, build, forNew? })  長文メモの本文 (雛形) を返す (属性プロバイダ・イシュー#818/#819)
 //       build(book) は本文の文字列を同期で返す。frontmatter はコアが持つ (返りに付いていても捨てる)。
 //       forNew (省略時 true) の物だけを新しい長文メモに使う。pluginId → id の辞書順で、空でない本文を返した最初の1つ。
@@ -150,6 +153,7 @@ class BookshelfPluginAPI {
                 exportTransforms: [],
                 bookFilters: [],
                 activeFilters: [],
+                filterItemIds: new Set(),
                 commandIds: new Set(),
                 widgetIds: new Set(),
                 detailSectionIds: new Set(),
@@ -213,6 +217,16 @@ class BookshelfPluginAPI {
                 if (entry) reg.activeFilters.push(entry);
                 return entry;
             },
+            registerFilterItem: (def) => {
+                const h = self.registerFilterItem(def, pluginId);
+                if (h) reg.filterItemIds.add(h.id);
+                return h;
+            },
+            removeFilterItem: (id) => {
+                if (!reg.filterItemIds.has(id)) return false;
+                reg.filterItemIds.delete(id);
+                return self.removeFilterItem(id);
+            },
             removeActiveFilter: (entry) => {
                 self.removeActiveFilter(entry);
                 reg.activeFilters = reg.activeFilters.filter(e => e !== entry);
@@ -273,6 +287,7 @@ class BookshelfPluginAPI {
             // イシュー#934: Kindle のハイライト (コアのデータ・読むだけ)
             getHighlights: (asin) => self.getHighlights(asin),
             getHighlightsInfo: () => self.getHighlightsInfo(),
+            getHighlightAsins: () => self.getHighlightAsins(),
             // イシュー#932: 保存の予約 (道具の口)。本体の PendingSave に plugin:<id>:<name> で載せる。
             // 本体の予約や他のプラグインの予約には触れない (flushAll は出さない)。
             schedulePendingSave: (name, fn, ms) => self._schedulePluginPendingSave(pluginId, reg, name, fn, ms),
@@ -351,6 +366,10 @@ class BookshelfPluginAPI {
         }
         if (reg.activeFilters && reg.activeFilters.length > 0) {
             this._activeFilters = this._activeFilters.filter(e => !reg.activeFilters.includes(e));
+        }
+        if (reg.filterItemIds) {
+            for (const id of reg.filterItemIds) this.removeFilterItem(id);
+            reg.filterItemIds.clear();
         }
         if (reg.commandIds) {
             for (const id of reg.commandIds) this.removeCommand(id);
@@ -1043,6 +1062,31 @@ class BookshelfPluginAPI {
         this._bookFilters.push(fn);
     }
 
+    // ===== しぼり込みの項目 (加算スロット・ADR-041/042・イシュー#982) =====
+    // 項目の表は js/filter-items.js (window.FilterItems)。コアの項目の後ろに足す。
+    // 選び・解除・印・空の時の字・設定の行 (しぼり込みに出す項目) はコアの項目と同じ道を通る。
+    // unloadPlugin で外れると、その項目の選びも消えて当て直す (切った機能の絞り込みは効かない)。
+    registerFilterItem(def, pluginId = this._pluginId) {
+        const FI = (typeof window !== 'undefined' && window.FilterItems) || null;
+        if (!FI) return null;
+        const item = FI.register(def, pluginId);
+        if (!item) {
+            console.warn('[pluginAPI] registerFilterItem: id/label/options/match が足りないか、id が被っています', def && def.id);
+            return null;
+        }
+        const id = item.id;
+        return { id, refilter: () => this.refilterFilterItem(id) };
+    }
+    removeFilterItem(id) {
+        const FI = (typeof window !== 'undefined' && window.FilterItems) || null;
+        return !!(FI && FI.unregister(id));
+    }
+    /** 項目のデータが変わった: コアが節を描き直し、選べなくなったら選びを外し、その項目で絞っている時だけ当て直す */
+    refilterFilterItem(id) {
+        const app = this._app;
+        if (app && typeof app._onFilterItemChanged === 'function') app._onFilterItemChanged(id);
+    }
+
     _runBookFilters(books) {
         return this._bookFilters.reduce((acc, fn) => {
             try {
@@ -1118,6 +1162,19 @@ class BookshelfPluginAPI {
         return s;
     }
     async getHighlights(asin) { return this._highlightsStore().get(asin); }
+    /** ハイライトが1件以上在る asin の集合。データが無い時は null (読めない時は throw) */
+    async getHighlightAsins() {
+        // 読みは HighlightsStore に任せる (保存先が無い時は store が null／throw を返す)
+        const store = this._app && this._app.highlights;
+        if (!store) throw new Error('ハイライトの保存の口がありません');
+        const data = await store.load();
+        if (!data || !data.books || typeof data.books !== 'object') return null;
+        const set = new Set();
+        for (const [asin, b] of Object.entries(data.books)) {
+            if (b && Array.isArray(b.items) && b.items.length > 0) set.add(asin);
+        }
+        return set;
+    }
     async getHighlightsInfo() { return this._highlightsStore().info(); }
 
     async readPluginFile(pluginId, relPath) {

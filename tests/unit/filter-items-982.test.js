@@ -1,5 +1,5 @@
 // イシュー#982: 絞り込みの項目の表 (js/filter-items.js)。既定の決め方・今効く項目・隠した項目の選びが効かないこと。
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 
 let FI;
 beforeAll(async () => {
@@ -187,41 +187,64 @@ describe('新しい5つ (読了・メモ・追加の仕方・本棚・購入日�
         expect(pick({ acquired: R('2024-12', '2024-12') }, { filterItems: { acquired: false } })).toEqual(['A', 'B', 'C', 'D']);
     });
     it('既定: 読了・メモ・本棚・購入日は出す、追加の仕方は Kindle の本が在る時だけ', () => {
-        expect(FI.activeIds({}, ctx)).toEqual(['kindle', 'read', 'memo', 'highlight', 'source', 'shelf', 'acquired']);
+        expect(FI.activeIds({}, ctx)).toEqual(['kindle', 'read', 'memo', 'source', 'shelf', 'acquired']); // ハイライトはプラグインが足す
         const manualOnly = { ...ctxOf([{ asin: 'x', source: 'manual_add' }]), onManualShelf: false };
         expect(FI.activeIds({}, manualOnly)).toEqual(['read', 'memo', 'shelf', 'acquired']);
     });
 });
 
-describe('ハイライト (K5・コアのデータで判定)', () => {
-    const data = { version: 1, importedAt: '2026-12-01T00:00:00Z', books: {
-        AAAAAAAAAA: { items: [{ text: 'x' }] },
-        BBBBBBBBBB: { items: [] },
-    } };
-    it('ハイライトが1件以上在る asin だけを集める (items が空の本は入れない)', () => {
-        expect([...FI.highlightAsinsOf(data)]).toEqual(['AAAAAAAAAA']);
-        expect(FI.highlightAsinsOf(null)).toBe(null);
+describe('プラグインが足す項目 (registerFilterItem の加算スロット・ハイライトはコアに無い)', () => {
+    const has = new Set(['AAAAAAAAAA']);
+    let state = 'ok';
+    const def = () => ({
+        id: 'highlight', label: 'ハイライト',
+        options: [{ value: 'yes', label: 'あり' }, { value: 'no', label: 'なし' }],
+        defaultShown: (c) => !!c.hasNonManual,
+        disabledReason: () => (state === 'ok' ? '' : '読み込み中'),
+        match: (book, sel) => sel.has(has.has(book.asin) ? 'yes' : 'no'),
     });
-    it('あり／なしで当たる', () => {
+    afterEach(() => { FI.unregister('highlight'); state = 'ok'; });
+    it('コアの表にハイライトは無い', () => {
+        expect(FI.byId('highlight')).toBe(null);
+    });
+    it('足すとコアの項目の後ろに並び、あり／なしで当たる。外すと消える', () => {
+        const seen = [];
+        const off = FI.onChange(() => seen.push(FI.ITEMS.map(i => i.id).join(',')));
+        expect(FI.register(def(), 'p1')).not.toBe(null);
+        expect(FI.activeIds({}, { hasNonManual: true, onManualShelf: false })).toEqual(['kindle', 'read', 'memo', 'source', 'shelf', 'acquired', 'highlight']);
         const it = FI.byId('highlight');
-        const ctx = { highlight: { state: 'ok', asins: FI.highlightAsinsOf(data) } };
-        expect(it.match({ asin: 'AAAAAAAAAA' }, new Set(['yes']), ctx)).toBe(true);
-        expect(it.match({ asin: 'BBBBBBBBBB' }, new Set(['yes']), ctx)).toBe(false);
-        expect(it.match({ asin: 'BBBBBBBBBB' }, new Set(['no']), ctx)).toBe(true);
-        expect(it.disabledReason(ctx)).toBe('');
+        expect(it.match({ asin: 'AAAAAAAAAA' }, new Set(['yes']))).toBe(true);
+        expect(it.match({ asin: 'BBBBBBBBBB' }, new Set(['yes']))).toBe(false);
+        expect(it.match({ asin: 'BBBBBBBBBB' }, new Set(['no']))).toBe(true);
+        expect(FI.unregister('highlight')).toBe(true);
+        expect(FI.byId('highlight')).toBe(null);
+        expect(seen).toHaveLength(2);
+        off();
     });
-    it('データが無い・読めない・読み込み中は選べない形で理由を出し、選びが残っても本を消さない', () => {
+    it('選べない時 (理由が在る) は効かせない＝本を消さない', () => {
+        FI.register(def(), 'p1');
+        state = 'loading';
         const it = FI.byId('highlight');
-        for (const state of ['none', 'error', 'unloaded', 'loading']) {
-            const ctx = { highlight: { state, asins: null } };
-            expect(it.disabledReason(ctx)).not.toBe('');
-            expect(it.match({ asin: 'BBBBBBBBBB' }, new Set(['yes']), ctx)).toBe(true);
-        }
+        expect(it.disabledReason()).toBe('読み込み中');
+        expect(it.match({ asin: 'BBBBBBBBBB' }, new Set(['yes']))).toBe(true);
     });
-    it('既定は Kindle区分と同じ (手動で追加でない本が在れば出す)', () => {
+    it('既定はプラグインが決める (hasNonManual だけ渡る)・設定の値が先', () => {
+        FI.register(def(), 'p1');
         expect(FI.isShown('highlight', {}, { hasNonManual: true })).toBe(true);
         expect(FI.isShown('highlight', {}, { hasNonManual: false })).toBe(false);
         expect(FI.isShown('highlight', { filterItems: { highlight: true } }, { hasNonManual: false })).toBe(true);
+    });
+    it('コアの id と被る・形が足りない・二重の登録は拒む。コアの項目は外せない', () => {
+        expect(FI.register({ ...def(), id: 'read' })).toBe(null);
+        expect(FI.register({ ...def(), match: null })).toBe(null);
+        expect(FI.register({ ...def(), options: [] })).toBe(null);
+        expect(FI.register(def())).not.toBe(null);
+        expect(FI.register(def())).toBe(null);
+        expect(FI.unregister('read')).toBe(false);
+    });
+    it('プラグインの match が投げても本を消さない', () => {
+        FI.register({ ...def(), match: () => { throw new Error('x'); } });
+        expect(FI.byId('highlight').match({ asin: 'A' }, new Set(['yes']))).toBe(true);
     });
 });
 
@@ -231,7 +254,7 @@ describe('値が変わった時の当て直しの条件 (K8)', () => {
         expect(FI.usingAny(['read'], sel, ['read', 'memo'])).toBe(true);
         expect(FI.usingAny(['memo'], sel, ['read', 'memo'])).toBe(false); // 選びが空
         expect(FI.usingAny(['shelf'], sel, ['read'])).toBe(false); // 隠した・出せない項目
-        expect(FI.usingAny(['highlight'], sel, ['highlight'])).toBe(false); // 選びが無い
+        expect(FI.usingAny(['source'], sel, ['source'])).toBe(false); // 選びが無い
         expect(FI.usingAny([], sel, ['read'])).toBe(false);
     });
 });

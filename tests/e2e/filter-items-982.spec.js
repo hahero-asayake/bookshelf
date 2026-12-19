@@ -1,7 +1,9 @@
 // イシュー#982: 本棚のしぼり込みの項目を設定＞表示で出し入れする・新しい6つの項目 (読了・メモ・ハイライト・追加の仕方・本棚・購入日の期間)。
 // 画面の経路 (ポップオーバーの押し・設定のチェック・「項目を選ぶ」・空の時の「絞り込みを解除」) を通して確かめる。
 import { test, expect } from './helpers/test-base.js';
-import { escapeOutOfSettings } from './helpers/settings.js';
+import { escapeOutOfSettings, openSettingsByClick } from './helpers/settings.js';
+import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
+import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -24,10 +26,7 @@ function makeData({ allManual = false } = {}) {
     return [JSON.stringify(ud), JSON.stringify(lib)];
 }
 
-// ハイライトのデータ (private/highlights.json と同じ形)。B1 だけハイライトが在る
-const HL = { version: 1, importedAt: '2026-12-01T00:00:00Z', books: { B000000001: { items: [{ text: 'x' }] }, B000000002: { items: [] } } };
-
-async function boot(page, { allManual = false, highlights = HL, keepDevice = false } = {}) {
+async function boot(page, { allManual = false, keepDevice = false } = {}) {
     const errors = [];
     page.on('pageerror', (err) => errors.push(String(err)));
     const [ud, lib] = makeData({ allManual });
@@ -40,10 +39,6 @@ async function boot(page, { allManual = false, highlights = HL, keepDevice = fal
     }, [ud, lib, keepDevice]);
     await page.goto('index.html');
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData && (window.bookshelf.books || []).length > 0);
-    if (highlights !== undefined) {
-        // 保存先 (private/highlights.json) を読む所だけを差し替える。判定・描画はアプリの経路のまま
-        await page.evaluate((data) => { window.bookshelf.highlights.load = async () => data; }, highlights);
-    }
     await page.evaluate(() => window.bookshelf.switchBookshelf('all'));
     await expect(page.locator('#bookshelf .book-item')).toHaveCount(5);
     return errors;
@@ -73,13 +68,13 @@ async function toggleInSettings(page, id) {
     await expect.poll(() => page.evaluate(() => !document.getElementById('toggle-filter').closest('[inert]'))).toBe(true);
 }
 
-test('既定: 取り込みの本が在れば7項目、手動で追加の本だけなら Kindle区分・ハイライト・追加の仕方は出ない (評価は常に出す)', async ({ page }) => {
+test('既定: 取り込みの本が在れば6項目 (ハイライトはプラグインが足す・保存先の無いここでは出ない)、手動で追加の本だけなら Kindle区分・追加の仕方は出ない (評価は常に出す)', async ({ page }) => {
     const errors = await boot(page);
     await openFilter(page);
-    await expect.poll(() => visibleItems(page)).toEqual(['kindle', 'read', 'memo', 'highlight', 'source', 'shelf', 'acquired']);
+    await expect.poll(() => visibleItems(page)).toEqual(['kindle', 'read', 'memo', 'source', 'shelf', 'acquired']);
     await expect(page.locator('#rating-seg')).toBeVisible();
     await page.click('#filter-items-open');
-    await expect(page.locator('#setting-filter-items input[data-filter-item]')).toHaveCount(7);
+    await expect(page.locator('#setting-filter-items input[data-filter-item]')).toHaveCount(6);
     expect(errors).toEqual([]);
 });
 
@@ -127,10 +122,6 @@ test('7項目がそれぞれ定義どおりに絞る (項目の中は OR)', asyn
     // メモ: 短文 B2・長文 B3・OR で2冊・なし3冊
     await pick('memo', 'short', 1); await pick('memo', 'long', 2); await reset('memo');
     await pick('memo', 'none', 3); await reset('memo');
-    // ハイライト: B1 だけ (B2 は items が空＝なし)
-    await expect(seg(page, 'highlight', 'yes')).not.toHaveAttribute('aria-disabled', 'true');
-    await pick('highlight', 'yes', 1); await reset('highlight');
-    await pick('highlight', 'no', 4); await reset('highlight');
     // 追加の仕方: 手動で追加は B4
     await pick('source', 'manual', 1); await reset('source');
     await pick('source', 'kindle', 4); await reset('source');
@@ -205,24 +196,13 @@ test('0冊の空の時の字と「絞り込みを解除」で全部外れる・�
     await expect(sec(page, 'read')).toBeVisible();
 });
 
-test('ハイライトのデータが無い時は選べない (理由を1行出す・本は消えない)', async ({ page }) => {
-    await boot(page, { highlights: null });
-    await openFilter(page);
-    await expect(seg(page, 'highlight', 'yes')).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.locator('#filter-popover [data-filter-reason="highlight"]')).toHaveText('取り込むと選べます');
-    await seg(page, 'highlight', 'yes').click({ force: true });
-    await expect(seg(page, 'highlight', 'yes')).not.toHaveClass(/\bon\b/);
-    await expect(books(page)).toHaveCount(5);
-    await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
-});
-
 test('入口「項目を選ぶ」でポップオーバーが閉じ、設定＞表示の行へ着く', async ({ page }) => {
     await boot(page);
     await openFilter(page);
     await page.click('#filter-items-open');
     await expect(page.locator('#filter-popover')).toBeHidden();
     await expect(page.locator('#setting-filter-items')).toBeInViewport();
-    await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toBeChecked();
+    await expect(page.locator('#setting-filter-items input[data-filter-item="read"]')).toBeChecked();
 });
 
 test('見出しの選んだ数・下端の帯の冊数と「すべて解除」(購入日は始めと終わりで1つ)', async ({ page }) => {
@@ -256,4 +236,67 @@ test('見出しの選んだ数・下端の帯の冊数と「すべて解除」(�
     await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
     await expect(page.locator('#filter-popover')).toBeVisible();
     expect(errors).toEqual([]);
+});
+
+// ハイライトの項目は標準機能「Kindle ハイライト表示」(highlights-builtin) が registerFilterItem で足す (加算スロット・ADR-041/042)。
+// 保存先 (ハブの見立て) に標準機能を入れて起動し、切ると出ない・入れ直すと出る、を設定＞プラグインの経路で確かめる
+test.describe('ハイライト (標準機能が足す項目)', () => {
+    const HL_ID = 'highlights-builtin';
+    const HL_DATA = { version: 1, importedAt: '2026-12-01T00:00:00Z', books: { B0PS000001: { items: [{ text: 'x' }] }, B0PS000002: { items: [] } } };
+    async function bootStore(page, files = {}) {
+        const errors = [];
+        page.on('pageerror', (err) => errors.push(String(err)));
+        await bootWithPluginStore(page, { files });
+        await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual([...STANDARD_IDS].sort());
+        await waitForAppLoaded(page, { books: 5 });
+        await page.evaluate(() => window.bookshelf.switchBookshelf('all'));
+        await expect(books(page)).toHaveCount(5);
+        return errors;
+    }
+    const plugCard = (page) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${HL_ID}"]`);
+
+    test('出る・あり／なしで絞る。設定＞プラグインで切ると、ポップオーバーにも設定の行にも出ず、残っていた選びは効かない。入れ直すと出る', async ({ page }) => {
+        const errors = await bootStore(page, { 'private/highlights.json': JSON.stringify(HL_DATA) });
+        await openFilter(page);
+        await expect.poll(() => visibleItems(page)).toContain('highlight');
+        await expect(seg(page, 'highlight', 'yes')).not.toHaveAttribute('aria-disabled', 'true');
+        await seg(page, 'highlight', 'no').click();
+        await expect(books(page)).toHaveCount(4);
+        await seg(page, 'highlight', 'no').click();
+        await seg(page, 'highlight', 'yes').click();
+        await expect(books(page)).toHaveCount(1);
+        await expect(page.locator('#toggle-filter')).toHaveClass(/has-active-filter/);
+        await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toHaveCount(1);
+        // 切る
+        await openSettingsByClick(page, 'plugins-section');
+        await expect(plugCard(page).locator('.plugin-toggle-input')).toBeChecked();
+        await plugCard(page).locator('.toggle-switch').click();
+        await expect(plugCard(page).locator('.plugin-toggle-input')).not.toBeChecked();
+        await expect.poll(() => loadedPluginIds(page)).not.toContain(HL_ID);
+        await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toHaveCount(0);
+        await expect(sec(page, 'highlight')).toHaveCount(0);
+        await expect(books(page)).toHaveCount(5);
+        await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
+        // 入れ直す
+        await plugCard(page).locator('.toggle-switch').click();
+        await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain(HL_ID);
+        await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toHaveCount(1);
+        await escapeOutOfSettings(page);
+        await expect.poll(() => page.evaluate(() => !document.getElementById('toggle-filter').closest('[inert]'))).toBe(true);
+        await openFilter(page);
+        await expect(sec(page, 'highlight')).toBeVisible();
+        await expect(seg(page, 'highlight', 'yes')).not.toHaveClass(/\bon\b/);
+        expect(errors).toEqual([]);
+    });
+
+    test('ハイライトのデータが無い時は選べない (理由を見出しの右に出す・本は消えない)', async ({ page }) => {
+        await bootStore(page);
+        await openFilter(page);
+        await expect(seg(page, 'highlight', 'yes')).toHaveAttribute('aria-disabled', 'true');
+        await expect(page.locator('#filter-popover [data-filter-reason="highlight"]')).toHaveText('取り込むと選べます');
+        await seg(page, 'highlight', 'yes').click({ force: true });
+        await expect(seg(page, 'highlight', 'yes')).not.toHaveClass(/\bon\b/);
+        await expect(books(page)).toHaveCount(5);
+        await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
+    });
 });

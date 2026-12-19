@@ -80,8 +80,45 @@ export function activate(api) {
         }
     });
 
+    // しぼり込みの項目「ハイライト (あり／なし)」(イシュー#982)。この機能を切ると unloadPlugin が外す＝
+    // ポップオーバーにも設定の行にも出ず、残っていた選びも効かなくなる (ADR-041/042)。
+    // 材料はポップオーバーを開いた時に読む (state: 'unloaded'|'loading'|'ok'|'none'|'error')
+    let hl = { state: 'unloaded', asins: null };
+    let filter = null;
+    async function loadFilterSet() {
+        if (hl.state !== 'unloaded' || typeof api.getHighlightAsins !== 'function') return;
+        const token = {};
+        hl = { state: 'loading', asins: null, token }; // 読む間は選びを外さない (match は効かせない＝本を消さない)
+        let next;
+        try {
+            const asins = await api.getHighlightAsins();
+            next = asins ? { state: 'ok', asins } : { state: 'none', asins: null };
+        } catch (_) {
+            next = { state: 'error', asins: null };
+        }
+        if (hl.token !== token) return; // 読む間に読み直しが入った
+        hl = next;
+        if (filter) filter.refilter();
+    }
+    if (typeof api.registerFilterItem === 'function') {
+        filter = api.registerFilterItem({
+            id: 'highlight',
+            label: 'ハイライト',
+            options: [{ value: 'yes', label: 'あり' }, { value: 'no', label: 'なし' }],
+            // Kindle から入った本が在る蔵書だけ既定で出す (Kindle区分と同じ)
+            defaultShown: (ctx) => !!ctx.hasNonManual,
+            // 選べない時の理由は見出しの右に短く出る (空なら選べる)
+            disabledReason: () => hl.state === 'ok' ? '' : hl.state === 'none' ? '取り込むと選べます'
+                : hl.state === 'error' ? '読めませんでした' : '読み込み中',
+            onOpen: () => { loadFilterSet(); },
+            match: (book, sel) => sel.has(hl.asins && hl.asins.has(book.asin) ? 'yes' : 'no'),
+        });
+    }
+
     api.on('highlights:updated', () => {
         legacyIndex = null;
+        // 一度読んだ後だけ読み直す (ポップオーバーを開いていなければ、開いた時に読む)
+        if (filter && hl.state !== 'unloaded') { hl = { state: 'unloaded', asins: null }; loadFilterSet(); }
         for (const [host, book] of shown) {
             if (!host.isConnected) { shown.delete(host); continue; }
             draw(host, book);

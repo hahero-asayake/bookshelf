@@ -544,6 +544,8 @@ api.registerCommand({
 | `registerBookFilter(fn)` | 蔵書の一覧を絞り込む関数を足す。 |
 | `registerActiveFilter({ isActive, reset? })` | 「いま絞り込み中か」をアプリに伝える。 |
 | `removeActiveFilter(entry)` | `registerActiveFilter` の返り値を渡して外す。 |
+| `registerFilterItem({ id, label, options, match, defaultShown?, disabledReason?, onOpen? })` | 本棚のしぼり込みに項目を足す。返り値は `{ id, refilter() }`。 |
+| `removeFilterItem(id)` | 足した項目を外す。 |
 | `registerExportTransform(fn)` | バックアップの書き出しのデータを変える関数を足す。 |
 | `registerBookMemoTemplate({ id, label?, build, forNew? })` | 長文メモのテンプレートを足す。 |
 | `removeBookMemoTemplate(id)` | テンプレートを外す。 |
@@ -562,6 +564,7 @@ api.registerCommand({
 - `renderMarkdown`: 返りは HTML の文字列（空・`null` は `''`）。包みに class `md-body` を付けて `innerHTML` に入れます。
 - `registerBookFilter`: `fn(books) => books` を絞り込みの最後に順に当てます。配列以外を返す・例外を投げると、その関数は無視されます。1つずつ外す口は無く、無効にした時にまとめて外れます。
 - `registerActiveFilter`: 絞り込みで0件になった時の文言と「絞り込みを解除」が正しく出ます。`reset()` は状態を戻すだけにし、描き直さず、何度呼ばれても同じ結果にします。
+- `registerFilterItem`: 項目はアプリの項目の後ろに並び、設定 → 表示「しぼり込みに出す項目」にも行が出ます。`options` は `[{ value, label }]`、`match(book, selected)` は選んだ値（Set）のどれかに当たれば `true` を返します（項目の中は「どれか」、項目どうしは「全部」）。`defaultShown({ hasNonManual })` は設定で選ぶ前に出すか。`disabledReason()` が空でない字を返す間は選べず、その字が見出しの右に出て、絞り込みは効きません。`onOpen()` は絞り込みを開いた時に呼ばれます（データはここで読む）。データが変わったら `refilter()` を呼びます（その項目で絞っている時だけ描き直ります）。id がアプリの項目と同じ・形が足りない時は `null` です。無効にすると項目は外れ、選んでいた値も外れます。
 - `registerExportTransform`: `fn(state) => state` を順に当てます。効くのは設定からのバックアップの書き出しだけで、公開ページには効きません。
 - `registerBookMemoTemplate`: 決まりは [5章の長文メモのテンプレート](#長文メモのテンプレート)。登録済みの id は `null`。
 - `bookMemoTemplateApi`: 今は `2`（`forNew` と一覧がある）。
@@ -581,6 +584,7 @@ api.registerCommand({
 | `hasPendingSave(name)` | その予約が残っているか。 |
 | `getHighlights(asin)` | その本の Kindle のハイライトを返す（Promise\<object \| null>）。`{ title, author, items, declared, limited, limitedNote, importedAt }`。`items` は `{ text, note?, location?, page?, color? }` の配列。 |
 | `getHighlightsInfo()` | ハイライトの取り込みの概要を返す（Promise\<object \| null>）。`{ importedAt, stats: { books, items, limitedBooks } }`。 |
+| `getHighlightAsins()` | ハイライトが1件以上在る本の ASIN の集まりを返す（Promise\<Set \| null>）。 |
 | `on(event, handler)` | イベントを購読し、外す関数を返す。 |
 | `off(event, handler)` | 購読を外す。 |
 
@@ -631,7 +635,7 @@ api.registerCommand({
 |---|---|
 | [`author-grouping`](../plugins-sample/author-grouping/index.js) | `registerDetailSection`（本の詳細の節） |
 | [`dark-theme`](../plugins-sample/dark-theme/index.js) | `injectCSS` と `registerCommand`（CSS とコマンド） |
-| [`highlights-builtin`](../plugins-sample/highlights-builtin/index.js) | `registerDetailSection` で、データの無い本では節を出さない書き方。`getHighlights` で読み、`highlights:updated` で開いている節を描き直す書き方 |
+| [`highlights-builtin`](../plugins-sample/highlights-builtin/index.js) | `registerDetailSection` で、データの無い本では節を出さない書き方。`getHighlights` で読み、`highlights:updated` で開いている節を描き直す書き方。`registerFilterItem` と `getHighlightAsins` で、しぼり込みに「ハイライト」を足す書き方 |
 | [`series-grouping`](../plugins-sample/series-grouping/index.js) | `registerBookFilter` と `registerActiveFilter`（絞り込み） |
 | [`memo-templates`](../plugins-sample/memo-templates/index.js) | `registerBookMemoTemplate` と `registerSettings`（テンプレートと管理の画面） |
 | [`widget-pack`](../plugins-sample/widget-pack/index.js) | `registerWidget`（ホームのウィジェット・大きさごとに出す件数を変える）と、`registerBookFilter`・`registerActiveFilter` で「すべて見る」を開く書き方。年間読書目標・まだ読んでいない本は `getReadState` で読了を決め（式を書かない）、目標の冊数は `registerWidget` の `settings`（置いたウィジェットごと・「…」の「設定」で変える）。ピン留めメモは `schedulePendingSave` と `readPluginFile`・`writePluginFile` で、本文を端末と保存先の両方に置き、別の端末の本文と突き合わせる書き方（`reconcilePinnedMemo`） |

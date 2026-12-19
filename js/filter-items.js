@@ -111,16 +111,6 @@
         return set;
     }
 
-    /** ハイライトのデータ (private/highlights.json) から、ハイライトが1件以上在る asin の集合。データが無い時は null */
-    function highlightAsinsOf(data) {
-        if (!data || !data.books || typeof data.books !== 'object') return null;
-        const set = new Set();
-        for (const [asin, b] of Object.entries(data.books)) {
-            if (b && Array.isArray(b.items) && b.items.length > 0) set.add(asin);
-        }
-        return set;
-    }
-
     // ctx: { books, hasNonManual, kindleCategoriesOf(book), notes, readState(book, note),
     //        shelvedAsins (Set), onManualShelf (手で作った本棚を開いている), months (選べる月・新しい順) }
     // kind: 'seg' (押して選ぶ・複数) / 'range' (始めと終わりの年月・候補つき)。options(ctx) は [{ value, label }]
@@ -165,28 +155,6 @@
             },
         },
         {
-            id: 'highlight',
-            label: 'ハイライト',
-            kind: 'seg',
-            options: () => [{ value: 'yes', label: 'あり' }, { value: 'no', label: 'なし' }],
-            // 判定はコアのデータ (HighlightsStore)。標準機能を切っていても同じに効く (ADR-041/042)
-            defaultShown: (ctx) => !!ctx.hasNonManual,
-            available: () => true,
-            // 選べない時の理由 (データが無い・読めない・読んでいる途中)。空なら選べる。見出しの右に出すので短く (何のことかは見出しで分かる)
-            disabledReason: (ctx) => {
-                const st = ctx.highlight || { state: 'unloaded' };
-                if (st.state === 'ok') return '';
-                if (st.state === 'none') return '取り込むと選べます';
-                if (st.state === 'error') return '読めませんでした';
-                return '読み込み中';
-            },
-            match: (book, sel, ctx) => {
-                const asins = ctx.highlight && ctx.highlight.state === 'ok' ? ctx.highlight.asins : null;
-                if (!asins) return true; // データが無い時は効かせない (本を消さない)
-                return sel.has(asins.has(book.asin) ? 'yes' : 'no');
-            },
-        },
-        {
             id: 'source',
             label: '追加の仕方',
             kind: 'seg',
@@ -217,6 +185,56 @@
             match: (book, sel) => inRange(book, sel),
         },
     ];
+
+    const CORE_IDS = new Set(ITEMS.map(it => it.id));
+
+    // ===== プラグインが足す項目 (加算スロット・ADR-041/042) =====
+    // plugin-api.js の registerFilterItem から来る。コアは特定のプラグインを名指ししない＝
+    // 標準機能を切ると unloadPlugin がここから外し、ポップオーバーにも設定の行にも出なくなる。
+    // def: { id, label, options: [{ value, label }], match(book, selected:Set) => bool,
+    //        defaultShown?({ hasNonManual }) => bool, disabledReason?() => string, onOpen?() }
+    // 並びはコアの項目の後ろ (登録順)。listeners は表が変わった時に呼ぶ (bookshelf.js が節と設定の行を描き直す)
+    const listeners = new Set();
+    const notify = () => { for (const fn of listeners) { try { fn(); } catch (e) { console.error('[FilterItems] listener error:', e); } } };
+    const safe = (fn, fallback) => (...a) => { try { return fn(...a); } catch (e) { console.error('[FilterItems] plugin item error:', e); return fallback; } };
+    /** プラグインの項目を表に足す。id がコアや他の項目と被る・形が足りない時は null */
+    function register(def, pluginId) {
+        if (!def || typeof def.id !== 'string' || !/^[a-z0-9][a-z0-9_-]*$/i.test(def.id)) return null;
+        if (CORE_IDS.has(def.id) || ITEMS.some(it => it.id === def.id)) return null;
+        if (typeof def.label !== 'string' || !def.label || typeof def.match !== 'function') return null;
+        const opts = (Array.isArray(def.options) ? def.options : [])
+            .filter(o => o && typeof o.value === 'string' && typeof o.label === 'string')
+            .map(o => ({ value: o.value, label: o.label }));
+        if (opts.length === 0) return null;
+        const reasonFn = typeof def.disabledReason === 'function' ? safe(def.disabledReason, '') : null;
+        const item = {
+            id: def.id,
+            label: def.label,
+            kind: 'seg',
+            plugin: pluginId || true,
+            options: () => opts,
+            defaultShown: typeof def.defaultShown === 'function'
+                ? safe((ctx) => def.defaultShown({ hasNonManual: !!(ctx && ctx.hasNonManual) }), true) : () => true,
+            available: () => true,
+            disabledReason: reasonFn ? () => String(reasonFn() || '') : null,
+            onOpen: typeof def.onOpen === 'function' ? safe(def.onOpen, undefined) : null,
+            // 選べない時 (理由が在る時) は効かせない＝本を消さない
+            match: (book, sel) => (reasonFn && reasonFn()) ? true : safe((b, s) => !!def.match(b, s), true)(book, sel),
+        };
+        ITEMS.push(item);
+        notify();
+        return item;
+    }
+    /** プラグインの項目を表から外す (コアの項目は外さない) */
+    function unregister(id) {
+        if (CORE_IDS.has(id)) return false;
+        const i = ITEMS.findIndex(it => it.id === id);
+        if (i < 0) return false;
+        ITEMS.splice(i, 1);
+        notify();
+        return true;
+    }
+    function onChange(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }
 
     const byId = (id) => ITEMS.find(it => it.id === id) || null;
 
@@ -261,7 +279,7 @@
         return (ids || []).some(id => on.has(id) && selections && selections[id] && selections[id].size > 0);
     }
 
-    const FilterItems = { ITEMS, byId, hasNonManual, isShown, activeIds, matches, anySelected, usingAny, highlightAsinsOf, memoKinds, sourceKind, shelvedAsins,
+    const FilterItems = { ITEMS, byId, hasNonManual, isShown, activeIds, matches, anySelected, usingAny, register, unregister, onChange, memoKinds, sourceKind, shelvedAsins,
         monthOf, monthsOf, shiftMonth, rangeOf, inRange, presetRange, presetOf, monthLabel, RANGE_PRESETS };
     if (typeof window !== 'undefined') window.FilterItems = FilterItems;
     if (typeof globalThis !== 'undefined') globalThis.FilterItems = FilterItems;
