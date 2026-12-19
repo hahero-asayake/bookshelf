@@ -18,7 +18,7 @@ const userData = {
     notes: {}, settings: {}, bookOrder: {}, stats: {}, version: 2,
 };
 
-async function bootApp(page, { flag } = {}) {
+async function bootApp(page, { flag, ud = userData } = {}) {
     const errors = [];
     page.on('console', (msg) => {
         if (msg.type() !== 'error') return;
@@ -38,7 +38,7 @@ async function bootApp(page, { flag } = {}) {
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
         if (f !== null) localStorage.setItem('bookshelf.flag.homeLayoutOps', f);
         if (!('showDirectoryPicker' in window)) window.showDirectoryPicker = () => {};
-    }, [JSON.stringify(userData), JSON.stringify(library), flag ?? null]);
+    }, [JSON.stringify(ud), JSON.stringify(library), flag ?? null]);
     await page.goto('index.html');
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
     await mockSyncRouteAndMobileCompat(page);
@@ -261,7 +261,9 @@ for (const W of WIDTHS) {
         });
 
         test(`${W.name}: 今日の一冊の大きさを右下の角を引いて1段変える (T4)`, async ({ page }) => {
-            const errors = await bootApp(page);
+            // スマホの既定は全幅 (イシュー#990・ハヘロ 2026-12-20 07:31「縦に積む」)。半分の幅から始まる並びを置いて、角を引いて全幅へ1段変わる事を見る
+            const errors = await bootApp(page, { ud: { ...userData, _storage: { main: { home: { widgets: [{ id: 'recent-books', span: 9, spanMobile: 'half' }, { id: 'today-pick', span: 3, spanMobile: 'half' }] } } } } });
+            await expect.poll(async () => (await savedRows(page)).find(w => w.id === 'today-pick')?.spanMobile).toBe('half');
             const card = cardOf(page, 'today-pick').first();
             await card.scrollIntoViewIfNeeded();
             const h = await card.locator('.widget-resize').boundingBox();

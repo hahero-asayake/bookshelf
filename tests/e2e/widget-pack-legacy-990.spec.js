@@ -42,6 +42,15 @@ test('保存先がリンクの行だけ (1行目を本人が消した形) → �
     await goHome(page);
     await expect.poll(() => remoteText(mock), { timeout: 20_000 }).toBe(NEW_LINK);
     await expect(card(page).locator('.wp-pm-view a')).toHaveText('ほかの人が公開した記事を見る');
+    // 書くのは置き換えの1回だけ: 2回目の起動では書かない (ファイルの at も含めて1バイトも変わらない)
+    const once = mock.store.get(MAIN_FILE);
+    await page.waitForTimeout(1500);
+    expect(mock.store.get(MAIN_FILE)).toBe(once);
+    await page.reload();
+    await goHome(page);
+    await expect(card(page).locator('.wp-pm-view a')).toHaveText('ほかの人が公開した記事を見る', { timeout: 20_000 });
+    await page.waitForTimeout(1500);
+    expect(mock.store.get(MAIN_FILE)).toBe(once);
 });
 
 test('本人が手を入れた本文 (前の字の行に1字足した) のファイルは1バイトも変わらない', async ({ page }) => {
