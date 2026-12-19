@@ -8,11 +8,52 @@
 (function () {
     'use strict';
 
-    // ctx: { books, hasNonManual, kindleCategoriesOf(book) }
+    // ===== 1冊の判定に使う純関数 (単体テストで直に見る) =====
+    /** メモの種類の集合: 'short' (短文メモが1字以上) / 'long' (長文メモが在る) / 'none' (どちらも無い) */
+    function memoKinds(note) {
+        const out = new Set();
+        if (note && typeof note.memo === 'string' && note.memo.trim().length > 0) out.add('short');
+        if (note && note.hasDetailMemo === true) out.add('long');
+        if (out.size === 0) out.add('none');
+        return out;
+    }
+    /** 追加の仕方: 'manual' (手動で追加) / 'kindle' (それ以外＝source の欄が無い古い本・'unknown' も) */
+    function sourceKind(book) {
+        return book && book.source === 'manual_add' ? 'manual' : 'kindle';
+    }
+    /** 購入年 (端末の暦)。acquiredTime が無い・読めない本は null */
+    function yearOf(book) {
+        if (!book || book.acquiredTime === undefined || book.acquiredTime === null || book.acquiredTime === '') return null;
+        const ms = Number(book.acquiredTime);
+        if (!Number.isFinite(ms)) return null;
+        const y = new Date(ms).getFullYear();
+        return Number.isFinite(y) ? y : null;
+    }
+    /** 蔵書に在る購入年 (新しい順・重なりなし) */
+    function yearsOf(books) {
+        const set = new Set();
+        for (const b of books || []) { const y = yearOf(b); if (y !== null) set.add(y); }
+        return [...set].sort((x, y) => y - x);
+    }
+    /** 手で作った本棚 (isSpecial でない・自動の本棚でない) に入っている asin の集合 */
+    function shelvedAsins(shelves, isSmart) {
+        const set = new Set();
+        for (const sh of shelves || []) {
+            if (!sh || sh.isSpecial) continue;
+            if (typeof isSmart === 'function' && isSmart(sh)) continue;
+            for (const a of sh.books || []) set.add(a);
+        }
+        return set;
+    }
+
+    // ctx: { books, hasNonManual, kindleCategoriesOf(book), notes, readState(book, note),
+    //        shelvedAsins (Set), onManualShelf (手で作った本棚を開いている), years (新しい順) }
+    // kind: 'seg' (押して選ぶ・複数) / 'select' (1つ選ぶ・'' は指定なし)。options(ctx) は [{ value, label }]
     const ITEMS = [
         {
             id: 'kindle',
             label: 'Kindle区分',
+            static: true, // 節は index.html に直書き (#kindle-seg・data-kindle は今の spec が読む)
             // Kindle から入った本 (手動で追加でない本) が1冊でも在れば出す。無ければ出さない (K3)
             defaultShown: (ctx) => !!ctx.hasNonManual,
             available: () => true,
@@ -20,6 +61,63 @@
                 const cats = ctx.kindleCategoriesOf(book);
                 for (const k of sel) if (cats.has(k)) return true;
                 return false;
+            },
+        },
+        {
+            id: 'read',
+            label: '読了',
+            kind: 'seg',
+            options: () => [{ value: 'read', label: '読了' }, { value: 'unread', label: '未読' }],
+            defaultShown: () => true,
+            available: () => true,
+            // 読了の決まりは NoteFields.readState の1か所 (写さずに呼ぶ)
+            match: (book, sel, ctx) => {
+                const st = ctx.readState(book, ctx.notes ? ctx.notes[book.asin] : null);
+                return sel.has(st && st.read ? 'read' : 'unread');
+            },
+        },
+        {
+            id: 'memo',
+            label: 'メモ',
+            kind: 'seg',
+            options: () => [{ value: 'short', label: '短文メモあり' }, { value: 'long', label: '長文メモあり' }, { value: 'none', label: 'メモなし' }],
+            defaultShown: () => true,
+            available: () => true,
+            match: (book, sel, ctx) => {
+                const kinds = memoKinds(ctx.notes ? ctx.notes[book.asin] : null);
+                for (const k of sel) if (kinds.has(k)) return true;
+                return false;
+            },
+        },
+        {
+            id: 'source',
+            label: '追加の仕方',
+            kind: 'seg',
+            options: () => [{ value: 'kindle', label: 'Kindleから' }, { value: 'manual', label: '手動で追加' }],
+            defaultShown: (ctx) => !!ctx.hasNonManual,
+            available: () => true,
+            match: (book, sel) => sel.has(sourceKind(book)),
+        },
+        {
+            id: 'shelf',
+            label: '本棚',
+            kind: 'seg',
+            options: () => [{ value: 'none', label: '本棚に入れていない' }],
+            defaultShown: () => true,
+            // 手で作った本棚を開いている間は出さない (必ず0冊になる)
+            available: (ctx) => !ctx.onManualShelf,
+            match: (book, sel, ctx) => sel.has('none') && !ctx.shelvedAsins.has(book.asin),
+        },
+        {
+            id: 'year',
+            label: '購入年',
+            kind: 'select',
+            options: (ctx) => (ctx.years || []).map(y => ({ value: String(y), label: `${y}年` })),
+            defaultShown: () => true,
+            available: () => true,
+            match: (book, sel) => {
+                const y = yearOf(book);
+                return y !== null && sel.has(String(y));
             },
         },
     ];
@@ -61,7 +159,7 @@
         return active.some(id => selections && selections[id] && selections[id].size > 0);
     }
 
-    const FilterItems = { ITEMS, byId, hasNonManual, isShown, activeIds, matches, anySelected };
+    const FilterItems = { ITEMS, byId, hasNonManual, isShown, activeIds, matches, anySelected, memoKinds, sourceKind, yearOf, yearsOf, shelvedAsins };
     if (typeof window !== 'undefined') window.FilterItems = FilterItems;
     if (typeof globalThis !== 'undefined') globalThis.FilterItems = FilterItems;
 })();

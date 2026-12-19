@@ -225,6 +225,8 @@ class VirtualBookshelf {
         // Kindle区分でしぼり込み (イシュー#41)。'purchase'/'kuprime'/'revoked' を Set に入れた区分だけ表示。
         // 空 = 絞り込みなし(全部表示)。ratingFilter と同じくセッション中のみ保持 (永続化しない)。
         this.kindleFilter = new Set();
+        // イシュー#982: 新しい項目の選び (id → Set・セッション限り・本棚の切り替えで外す)。表は js/filter-items.js
+        this.itemFilters = { read: new Set(), memo: new Set(), source: new Set(), shelf: new Set(), year: new Set() };
         // 同期方式に応じた storage 構築 (LocalFS / GitHub / ...)
         this.syncConfig = SyncConfigManager.load();
         let initialAdapter = SyncConfigManager.buildAdapter(this.syncConfig);
@@ -669,6 +671,9 @@ class VirtualBookshelf {
                 this._openSettingsModal('setting-filter-items');
             });
         }
+        // 新しい項目 (読了・メモ・追加の仕方・本棚・購入年) の節と設定のチェックを表から描く (イシュー#982)
+        this._renderFilterItemSections();
+        this._syncFilterItems();
 
         // Sort
         document.getElementById('sort-order').addEventListener('change', (e) => {
@@ -2021,6 +2026,7 @@ class VirtualBookshelf {
         if (si) si.value = '';
         if (typeof this._updateRatingFilterUI === 'function') this._updateRatingFilterUI();
         if (typeof this._updateKindleFilterUI === 'function') this._updateKindleFilterUI();
+        if (typeof this._updateItemFilterUI === 'function') this._updateItemFilterUI();
         // プラグイン由来のフィルタ (registerActiveFilter) も解除。各 reset は状態クリアのみの契約。
         if (this.pluginAPI && typeof this.pluginAPI.resetActiveFilters === 'function') this.pluginAPI.resetActiveFilters();
     }
@@ -2043,16 +2049,116 @@ class VirtualBookshelf {
         const all = (this.bookManager && this.bookManager.library && Array.isArray(this.bookManager.library.books))
             ? this.bookManager.library.books : (this.books || []);
         const FI = window.FilterItems;
+        const shelves = (this.userData && this.userData.bookshelves) || [];
+        const isSmart = (sh) => !!(typeof this._smartShelfOf === 'function' && this._smartShelfOf(sh.id));
+        const cur = shelves.find(b => b.id === this.currentBookshelf);
+        let shelved = null;
+        let years = null;
         return {
             books: this.books || [],
             hasNonManual: FI ? FI.hasNonManual(all) : true,
             kindleCategoriesOf: (b) => this._kindleCategoriesOf(b),
+            notes: (this.userData && this.userData.notes) || {},
+            readState: (book, note) => (window.NoteFields ? window.NoteFields.readState(book, note) : { read: false }),
+            // 手で作った本棚 (自動の本棚・すべての本を除く) を開いている間は「本棚」の項目を出さない
+            onManualShelf: !!(cur && !cur.isSpecial && !isSmart(cur)),
+            // 重い集まりは要る時だけ作る (1回の判定の間は使い回す)
+            get shelvedAsins() { if (!shelved) shelved = FI ? FI.shelvedAsins(shelves, isSmart) : new Set(); return shelved; },
+            get years() { if (!years) years = FI ? FI.yearsOf(all) : []; return years; },
         };
+    }
+
+    // 表から新しい項目の節 (ポップオーバー) と設定の行のチェックを描く。static の項目 (Kindle区分) は index.html に直書き
+    _renderFilterItemSections() {
+        const FI = window.FilterItems;
+        const pop = document.getElementById('filter-popover');
+        if (!FI || !pop || pop.dataset.itemsRendered === '1') return;
+        pop.dataset.itemsRendered = '1';
+        const esc = (v) => BookshelfEscape.escapeHtml(String(v));
+        const icon = (name, size) => (typeof window.renderIcon === 'function' ? window.renderIcon(name, { size }) : '');
+        const foot = pop.querySelector('.fp-items-foot');
+        const box = document.getElementById('setting-filter-items');
+        for (const it of FI.ITEMS) {
+            if (it.static) continue;
+            const title = `${it.label}でしぼり込み`;
+            const sec = document.createElement('div');
+            sec.className = 'fp-section';
+            sec.dataset.filterItem = it.id;
+            const body = it.kind === 'select'
+                ? `<select class="fp-select" id="filter-sel-${esc(it.id)}" data-filter-select="${esc(it.id)}" aria-label="${esc(title)}"><option value="">指定なし</option></select>`
+                : `<div class="rating-seg" id="filter-seg-${esc(it.id)}" role="group" aria-label="${esc(title)}">${it.options({}).map(o => `<button type="button" class="rseg" data-value="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`;
+            sec.innerHTML = `<div class="fp-section-titlerow"><div class="fp-section-title">${esc(title)}</div>`
+                + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="絞り込みを解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button></div>${body}`;
+            if (foot) pop.insertBefore(sec, foot); else pop.appendChild(sec);
+            if (box) {
+                const lab = document.createElement('label');
+                lab.className = 'checkbox-label';
+                lab.innerHTML = `<input type="checkbox" data-filter-item="${esc(it.id)}"><span>${esc(it.label)}</span>`;
+                box.appendChild(lab);
+            }
+        }
+        pop.addEventListener('click', (e) => {
+            const reset = e.target.closest('[data-filter-reset]');
+            if (reset) {
+                const set = this.itemFilters[reset.dataset.filterReset];
+                if (set) { set.clear(); this._updateItemFilterUI(); this.applyFilters(); }
+                return;
+            }
+            const cell = e.target.closest('[data-filter-item] .rseg[data-value]');
+            if (!cell) return;
+            const id = cell.closest('[data-filter-item]').dataset.filterItem;
+            const set = this.itemFilters[id];
+            if (!set) return;
+            const v = cell.dataset.value;
+            if (set.has(v)) set.delete(v); else set.add(v);
+            this._updateItemFilterUI();
+            this.applyFilters();
+        });
+        pop.addEventListener('change', (e) => {
+            const sel = e.target.closest('select[data-filter-select]');
+            if (!sel) return;
+            const set = this.itemFilters[sel.dataset.filterSelect];
+            if (!set) return;
+            set.clear();
+            if (sel.value) set.add(sel.value);
+            this._updateItemFilterUI();
+            this.applyFilters();
+        });
+    }
+
+    // 新しい項目の節の表示を選びに合わせる (on・解除ボタン・select の値と年の一覧)
+    _updateItemFilterUI(ctx) {
+        const FI = window.FilterItems;
+        if (!FI) return;
+        for (const it of FI.ITEMS) {
+            if (it.static) continue;
+            const set = this.itemFilters[it.id];
+            const sec = document.querySelector(`#filter-popover [data-filter-item="${it.id}"]`);
+            if (!set || !sec) continue;
+            if (it.kind === 'select') {
+                const sel = sec.querySelector('select');
+                const c = ctx || this._filterCtx();
+                const opts = it.options(c);
+                const key = opts.map(o => o.value).join(',');
+                // 蔵書が変わって年が増減したら作り直す。選んだ年が無くなったら選びを外す
+                if (sel.dataset.optKey !== key) {
+                    sel.dataset.optKey = key;
+                    sel.innerHTML = '<option value="">指定なし</option>' + opts.map(o => `<option value="${BookshelfEscape.escapeHtml(o.value)}">${BookshelfEscape.escapeHtml(o.label)}</option>`).join('');
+                }
+                for (const v of [...set]) if (!opts.some(o => o.value === v)) set.delete(v);
+                sel.value = set.size ? [...set][0] : '';
+            } else {
+                sec.querySelectorAll('.rseg[data-value]').forEach(cell => cell.classList.toggle('on', set.has(cell.dataset.value)));
+            }
+            const reset = sec.querySelector('[data-filter-reset]');
+            if (reset) reset.hidden = set.size === 0;
+        }
+        this._updateFilterButtonIndicator();
     }
 
     // 項目の id → 今の選び (Set)。今の名前 (kindleFilter) は spec が読むので変えない
     _filterSelections() {
-        return { kindle: this.kindleFilter };
+        return { kindle: this.kindleFilter, ...(this.itemFilters || {}) };
     }
 
     // 今効く項目 (設定で出す ∧ その本棚で出せる)。絞り込み・印・空の時・解除はこれだけを読む
@@ -2081,6 +2187,7 @@ class VirtualBookshelf {
             if (!on && sel[it.id] && sel[it.id].size > 0) { sel[it.id].clear(); cleared = true; }
         }
         if (typeof this._updateKindleFilterUI === 'function') this._updateKindleFilterUI();
+        this._updateItemFilterUI();
         this._renderFilterItemsSetting();
         return cleared;
     }
