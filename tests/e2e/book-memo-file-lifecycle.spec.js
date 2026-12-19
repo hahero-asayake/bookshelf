@@ -14,6 +14,7 @@ import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder } from './helper
 import { openSettingsByClick } from './helpers/settings.js';
 import { waitForBookMemoEditor, setBookMemoValue, getBookMemoValue } from './helpers/book-memo.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
+import { pinnedMemoLanded } from './helpers/plugin-store.js';
 
 // 画面の操作が詰まった時に、テスト全体の制限時間 (60秒) まで待たずに落とす
 test.use({ actionTimeout: 10_000 });
@@ -58,6 +59,8 @@ async function bootWithHub(page) {
     await page.goto('index.html');
     await confirmOk(page);
     await expect.poll(() => hub.has('private/bookshelves/all.json')).toBe(true);
+    // 起動の後に1回、widget-pack がピン留めメモの初めの本文を自分の data へ書く。届くまで待ってから返す (path を問わない失敗の注入を遅れた1回が食わないように・イシュー#997)
+    await expect.poll(() => pinnedMemoLanded((p) => hub.has(p)), { timeout: 15_000 }).toBe(true);
     return hub;
 }
 
@@ -72,6 +75,8 @@ async function bootWithGitHub(page) {
     await page.goto('index.html');
     await confirmOk(page);
     await expect.poll(() => gh.has('private/bookshelves/all.json')).toBe(true);
+    // 起動の後に1回、widget-pack がピン留めメモの初めの本文を自分の data へ書く。届くまで待ってから返す (path を問わない失敗の注入を遅れた1回が食わないように・イシュー#997)
+    await expect.poll(() => pinnedMemoLanded((p) => gh.has(p)), { timeout: 15_000 }).toBe(true);
     return gh;
 }
 

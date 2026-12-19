@@ -15,6 +15,7 @@ import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest,
 import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder, installLocalWriteFailures, installReloadPermissionPrompt } from './helpers/storage-fakes.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
+import { pinnedMemoLanded } from './helpers/plugin-store.js';
 
 test.use({ actionTimeout: 10_000 });
 
@@ -64,6 +65,8 @@ async function bootWithHub(page) {
     await page.goto('index.html');
     await confirmOk(page);
     await expect.poll(() => hub.has(shelfFile('all'))).toBe(true);
+    // 起動の後に1回、widget-pack がピン留めメモの初めの本文を自分の data へ書く。届くまで待ってから返す (path を問わない失敗の注入を遅れた1回が食わないように・イシュー#997)
+    await expect.poll(() => pinnedMemoLanded((p) => hub.has(p)), { timeout: 15_000 }).toBe(true);
     return { remote: hub, inject: hub };
 }
 async function bootWithGitHub(page) {
@@ -77,6 +80,8 @@ async function bootWithGitHub(page) {
     await page.goto('index.html');
     await confirmOk(page);
     await expect.poll(() => gh.has(shelfFile('all'))).toBe(true);
+    // 起動の後に1回、widget-pack がピン留めメモの初めの本文を自分の data へ書く。届くまで待ってから返す (path を問わない失敗の注入を遅れた1回が食わないように・イシュー#997)
+    await expect.poll(() => pinnedMemoLanded((p) => gh.has(p)), { timeout: 15_000 }).toBe(true);
     return { remote: gh, inject: gh };
 }
 async function bootWithLocalFolder(page) {
@@ -91,6 +96,7 @@ async function bootWithLocalFolder(page) {
     await page.locator('#obsidian-sync-btn').click();
     await expect.poll(() => local.has(shelfFile('all'))).toBe(true);
     await closeSettings(page);
+    // ローカルは起動の後にフォルダを選ぶ＝この時点で標準機能が無く、ピン留めメモの初めの本文は書かれない (ADR-239)。待たない (イシュー#997)
     return { remote: local, inject };
 }
 
