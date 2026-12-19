@@ -2612,6 +2612,16 @@ html.bs-likely-has-data #dashboard-welcome {
     box-shadow: inset 0 2px 3px -2px rgba(0,0,0,.14);
     background: var(--side);
 }
+/* しぼり込みのポップオーバーは項目が多い (評価＋7項目＋入口・イシュー#982 K11): 下端を画面の中に収め、中をスクロールする。
+   180px = 開く位置の上端 (約107px) ＋スマホの下の帯 (約60px) ＋余白。表示のポップオーバー (同じ .popover-filter) は変えない */
+#filter-popover.popover-filter {
+    max-height: calc(100dvh - 180px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+/* 選べない項目 (ハイライトのデータが無い等・イシュー#982 K5): 出したまま押せない形にする。理由は .fp-hint の1行 */
+.popover-filter .rseg[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.popover-filter .rseg[aria-disabled="true"]:hover { background: var(--panel); }
 /* 下端の入口「項目を選ぶ」(イシュー#982): 設定＞表示の行へ着地する */
 .popover-filter .fp-items-foot {
     display: flex;

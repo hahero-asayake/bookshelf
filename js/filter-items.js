@@ -46,6 +46,16 @@
         return set;
     }
 
+    /** ハイライトのデータ (private/highlights.json) から、ハイライトが1件以上在る asin の集合。データが無い時は null */
+    function highlightAsinsOf(data) {
+        if (!data || !data.books || typeof data.books !== 'object') return null;
+        const set = new Set();
+        for (const [asin, b] of Object.entries(data.books)) {
+            if (b && Array.isArray(b.items) && b.items.length > 0) set.add(asin);
+        }
+        return set;
+    }
+
     // ctx: { books, hasNonManual, kindleCategoriesOf(book), notes, readState(book, note),
     //        shelvedAsins (Set), onManualShelf (手で作った本棚を開いている), years (新しい順) }
     // kind: 'seg' (押して選ぶ・複数) / 'select' (1つ選ぶ・'' は指定なし)。options(ctx) は [{ value, label }]
@@ -87,6 +97,28 @@
                 const kinds = memoKinds(ctx.notes ? ctx.notes[book.asin] : null);
                 for (const k of sel) if (kinds.has(k)) return true;
                 return false;
+            },
+        },
+        {
+            id: 'highlight',
+            label: 'ハイライト',
+            kind: 'seg',
+            options: () => [{ value: 'yes', label: 'ハイライトあり' }, { value: 'no', label: 'ハイライトなし' }],
+            // 判定はコアのデータ (HighlightsStore)。標準機能を切っていても同じに効く (ADR-041/042)
+            defaultShown: (ctx) => !!ctx.hasNonManual,
+            available: () => true,
+            // 選べない時の理由 (データが無い・読めない・読んでいる途中)。空なら選べる
+            disabledReason: (ctx) => {
+                const st = ctx.highlight || { state: 'unloaded' };
+                if (st.state === 'ok') return '';
+                if (st.state === 'none') return 'ハイライトを取り込むと選べます。';
+                if (st.state === 'error') return 'ハイライトを読めませんでした。';
+                return 'ハイライトを読み込んでいます。';
+            },
+            match: (book, sel, ctx) => {
+                const asins = ctx.highlight && ctx.highlight.state === 'ok' ? ctx.highlight.asins : null;
+                if (!asins) return true; // データが無い時は効かせない (本を消さない)
+                return sel.has(asins.has(book.asin) ? 'yes' : 'no');
             },
         },
         {
@@ -159,7 +191,13 @@
         return active.some(id => selections && selections[id] && selections[id].size > 0);
     }
 
-    const FilterItems = { ITEMS, byId, hasNonManual, isShown, activeIds, matches, anySelected, memoKinds, sourceKind, yearOf, yearsOf, shelvedAsins };
+    /** 値が変わった時に当て直すか (K8): ids の項目のどれかが今効いていて選びが在る */
+    function usingAny(ids, selections, active) {
+        const on = new Set(active || []);
+        return (ids || []).some(id => on.has(id) && selections && selections[id] && selections[id].size > 0);
+    }
+
+    const FilterItems = { ITEMS, byId, hasNonManual, isShown, activeIds, matches, anySelected, usingAny, highlightAsinsOf, memoKinds, sourceKind, yearOf, yearsOf, shelvedAsins };
     if (typeof window !== 'undefined') window.FilterItems = FilterItems;
     if (typeof globalThis !== 'undefined') globalThis.FilterItems = FilterItems;
 })();

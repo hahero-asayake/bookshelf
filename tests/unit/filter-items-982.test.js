@@ -146,8 +146,51 @@ describe('新しい5つ (読了・メモ・追加の仕方・本棚・購入年)
         expect(pick({ year: new Set(['2024']) }, { filterItems: { year: false } })).toEqual(['A', 'B', 'C', 'D']);
     });
     it('既定: 読了・メモ・本棚・購入年は出す、追加の仕方は Kindle の本が在る時だけ', () => {
-        expect(FI.activeIds({}, ctx)).toEqual(['kindle', 'read', 'memo', 'source', 'shelf', 'year']);
+        expect(FI.activeIds({}, ctx)).toEqual(['kindle', 'read', 'memo', 'highlight', 'source', 'shelf', 'year']);
         const manualOnly = { ...ctxOf([{ asin: 'x', source: 'manual_add' }]), onManualShelf: false };
         expect(FI.activeIds({}, manualOnly)).toEqual(['read', 'memo', 'shelf', 'year']);
+    });
+});
+
+describe('ハイライト (K5・コアのデータで判定)', () => {
+    const data = { version: 1, importedAt: '2026-12-01T00:00:00Z', books: {
+        AAAAAAAAAA: { items: [{ text: 'x' }] },
+        BBBBBBBBBB: { items: [] },
+    } };
+    it('ハイライトが1件以上在る asin だけを集める (items が空の本は入れない)', () => {
+        expect([...FI.highlightAsinsOf(data)]).toEqual(['AAAAAAAAAA']);
+        expect(FI.highlightAsinsOf(null)).toBe(null);
+    });
+    it('あり／なしで当たる', () => {
+        const it = FI.byId('highlight');
+        const ctx = { highlight: { state: 'ok', asins: FI.highlightAsinsOf(data) } };
+        expect(it.match({ asin: 'AAAAAAAAAA' }, new Set(['yes']), ctx)).toBe(true);
+        expect(it.match({ asin: 'BBBBBBBBBB' }, new Set(['yes']), ctx)).toBe(false);
+        expect(it.match({ asin: 'BBBBBBBBBB' }, new Set(['no']), ctx)).toBe(true);
+        expect(it.disabledReason(ctx)).toBe('');
+    });
+    it('データが無い・読めない・読み込み中は選べない形で理由を出し、選びが残っても本を消さない', () => {
+        const it = FI.byId('highlight');
+        for (const state of ['none', 'error', 'unloaded', 'loading']) {
+            const ctx = { highlight: { state, asins: null } };
+            expect(it.disabledReason(ctx)).not.toBe('');
+            expect(it.match({ asin: 'BBBBBBBBBB' }, new Set(['yes']), ctx)).toBe(true);
+        }
+    });
+    it('既定は Kindle区分と同じ (手動で追加でない本が在れば出す)', () => {
+        expect(FI.isShown('highlight', {}, { hasNonManual: true })).toBe(true);
+        expect(FI.isShown('highlight', {}, { hasNonManual: false })).toBe(false);
+        expect(FI.isShown('highlight', { filterItems: { highlight: true } }, { hasNonManual: false })).toBe(true);
+    });
+});
+
+describe('値が変わった時の当て直しの条件 (K8)', () => {
+    const sel = { read: new Set(['read']), memo: new Set(), shelf: new Set(['none']) };
+    it('その項目が今効いていて選びが在る時だけ当て直す', () => {
+        expect(FI.usingAny(['read'], sel, ['read', 'memo'])).toBe(true);
+        expect(FI.usingAny(['memo'], sel, ['read', 'memo'])).toBe(false); // 選びが空
+        expect(FI.usingAny(['shelf'], sel, ['read'])).toBe(false); // 隠した・出せない項目
+        expect(FI.usingAny(['highlight'], sel, ['highlight'])).toBe(false); // 選びが無い
+        expect(FI.usingAny([], sel, ['read'])).toBe(false);
     });
 });

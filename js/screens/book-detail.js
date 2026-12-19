@@ -493,6 +493,8 @@ class _BookDetailMethods {
     }
 
     _applyReadDateEverywhere(asin, opt = {}) {
+        // 読了で絞っている時は当て直す (イシュー#982 K8・詳細を閉じていても効くよう先に呼ぶ)。★経由は呼び手が1回で済ませる
+        if (!opt.noRefilter && typeof this._refilterIfUsing === 'function') this._refilterIfUsing(['read']);
         const book = this._lastDetailBook;
         if (!book || book.asin !== asin) return;
         const row = document.querySelector('#book-detail-pane .bd-readdate');
@@ -511,6 +513,8 @@ class _BookDetailMethods {
     // 消える・#611 step1 の実測)。開いている詳細の本が asins に無い時・詳細を閉じている時は何もしない (保存を待つ間に
     // 閉じた・別の本へ移った時に、元の本を開き直さない・#620 step1 の実測)。
     _applyDetailShelvesEverywhere(asins) {
+        // 「本棚に入れていない」で絞っている時は当て直す (イシュー#982 K8・本棚の出し入れはここを通る)
+        if (typeof this._refilterIfUsing === 'function') this._refilterIfUsing(['shelf']);
         const book = this._lastDetailBook;
         if (!book || !document.body.classList.contains('book-detail-pinned')) return;
         if (!(asins || []).includes(book.asin)) return;
@@ -736,6 +740,13 @@ class _BookDetailMethods {
             ta.addEventListener('input', (e) => {
                 this._scheduleNoteAutoSave(e.target.dataset.asin, e.target.value, modalBody, e.target.dataset.scope || 'all');
             });
+            // 短文メモの有無で絞っている時は、欄から出た時に当て直す (打っている途中でカードを消さない・イシュー#982 K8)。
+            // 保存の予約を先に確定する (saveNote は最初の await より前にメモリへ書く)
+            ta.addEventListener('change', (e) => {
+                const asin = e.target.dataset.asin;
+                if (window.PendingSave) window.PendingSave.flush(`book-note:${asin}::${e.target.dataset.scope || 'all'}`);
+                if (typeof this._refilterIfUsing === 'function') this._refilterIfUsing(['memo']);
+            });
         });
 
         const hideDetailMemoCheck = modalBody.querySelector('.hide-detail-memo-check');
@@ -941,6 +952,8 @@ class _BookDetailMethods {
     // _applyRatingEverywhere と同じ型でボタンだけを書き換える (詳細全体を描き直すと、編集モードの
     // 未保存の入力が消える・#611 step1 の実測)。
     _applyDetailMemoEverywhere(asin) {
+        // 長文メモの有無で絞っている時は当て直す (イシュー#982 K8)
+        if (typeof this._refilterIfUsing === 'function') this._refilterIfUsing(['memo']);
         const note = this.userData.notes[asin];
         let sel;
         try { sel = `.memo-file-btn[data-asin="${(window.CSS && CSS.escape) ? CSS.escape(asin) : asin}"]`; }

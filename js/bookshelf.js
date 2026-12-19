@@ -226,7 +226,9 @@ class VirtualBookshelf {
         // 空 = 絞り込みなし(全部表示)。ratingFilter と同じくセッション中のみ保持 (永続化しない)。
         this.kindleFilter = new Set();
         // イシュー#982: 新しい項目の選び (id → Set・セッション限り・本棚の切り替えで外す)。表は js/filter-items.js
-        this.itemFilters = { read: new Set(), memo: new Set(), source: new Set(), shelf: new Set(), year: new Set() };
+        this.itemFilters = { read: new Set(), memo: new Set(), highlight: new Set(), source: new Set(), shelf: new Set(), year: new Set() };
+        // ハイライトの絞り込みの材料 (イシュー#982 K5): state='unloaded'|'loading'|'ok'|'none'|'error'・asins=ハイライトが在る asin
+        this._hlFilter = { state: 'unloaded', asins: null };
         // 同期方式に応じた storage 構築 (LocalFS / GitHub / ...)
         this.syncConfig = SyncConfigManager.load();
         let initialAdapter = SyncConfigManager.buildAdapter(this.syncConfig);
@@ -259,7 +261,10 @@ class VirtualBookshelf {
             this.highlights = new HighlightsStore({
                 getStorage: () => this.storage,
                 isReady: () => this._isSyncReady(),
-                onUpdated: (data) => { if (this.pluginAPI) this.pluginAPI._emit('highlights:updated', data); }
+                onUpdated: (data) => {
+                    if (this.pluginAPI) this.pluginAPI._emit('highlights:updated', data);
+                    this._onHighlightsUpdated(); // 絞り込みの集合を作り直す (イシュー#982 K5・K8)
+                }
             });
         }
         if (window.BookshelfPluginLoader) {
@@ -1236,7 +1241,7 @@ class VirtualBookshelf {
      */
     _setupPopovers() {
         const pairs = [
-            { btnId: 'toggle-filter',           popId: 'filter-popover',     onOpen: null },
+            { btnId: 'toggle-filter',           popId: 'filter-popover',     onOpen: () => this._loadHighlightFilter() },
             { btnId: 'toggle-display',          popId: 'display-popover',    onOpen: () => this._updateViewSegUI() },
             { btnId: 'toggle-search',           popId: 'search-popover',     onOpen: () => {
                 const input = document.getElementById('search-input');
@@ -2060,6 +2065,7 @@ class VirtualBookshelf {
             kindleCategoriesOf: (b) => this._kindleCategoriesOf(b),
             notes: (this.userData && this.userData.notes) || {},
             readState: (book, note) => (window.NoteFields ? window.NoteFields.readState(book, note) : { read: false }),
+            highlight: this._hlFilter || { state: 'unloaded', asins: null },
             // 手で作った本棚 (自動の本棚・すべての本を除く) を開いている間は「本棚」の項目を出さない
             onManualShelf: !!(cur && !cur.isSpecial && !isSmart(cur)),
             // 重い集まりは要る時だけ作る (1回の判定の間は使い回す)
@@ -2088,7 +2094,8 @@ class VirtualBookshelf {
                 ? `<select class="fp-select" id="filter-sel-${esc(it.id)}" data-filter-select="${esc(it.id)}" aria-label="${esc(title)}"><option value="">指定なし</option></select>`
                 : `<div class="rating-seg" id="filter-seg-${esc(it.id)}" role="group" aria-label="${esc(title)}">${it.options({}).map(o => `<button type="button" class="rseg" data-value="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`;
             sec.innerHTML = `<div class="fp-section-titlerow"><div class="fp-section-title">${esc(title)}</div>`
-                + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="絞り込みを解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button></div>${body}`;
+                + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="絞り込みを解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button></div>${body}`
+                + (it.disabledReason ? `<p class="fp-hint" data-filter-reason="${esc(it.id)}" hidden></p>` : '');
             if (foot) pop.insertBefore(sec, foot); else pop.appendChild(sec);
             if (box) {
                 const lab = document.createElement('label');
@@ -2105,7 +2112,7 @@ class VirtualBookshelf {
                 return;
             }
             const cell = e.target.closest('[data-filter-item] .rseg[data-value]');
-            if (!cell) return;
+            if (!cell || cell.getAttribute('aria-disabled') === 'true') return;
             const id = cell.closest('[data-filter-item]').dataset.filterItem;
             const set = this.itemFilters[id];
             if (!set) return;
@@ -2148,7 +2155,14 @@ class VirtualBookshelf {
                 for (const v of [...set]) if (!opts.some(o => o.value === v)) set.delete(v);
                 sel.value = set.size ? [...set][0] : '';
             } else {
-                sec.querySelectorAll('.rseg[data-value]').forEach(cell => cell.classList.toggle('on', set.has(cell.dataset.value)));
+                // 選べない時 (ハイライトのデータが無い等) は節を出したまま押せない形にし、理由を1行出す (K5)
+                const reason = it.disabledReason ? it.disabledReason(ctx || this._filterCtx()) : '';
+                sec.querySelectorAll('.rseg[data-value]').forEach(cell => {
+                    cell.classList.toggle('on', set.has(cell.dataset.value));
+                    if (reason) cell.setAttribute('aria-disabled', 'true'); else cell.removeAttribute('aria-disabled');
+                });
+                const note = sec.querySelector('[data-filter-reason]');
+                if (note) { note.textContent = reason; note.hidden = !reason; }
             }
             const reset = sec.querySelector('[data-filter-reset]');
             if (reset) reset.hidden = set.size === 0;
@@ -2159,6 +2173,51 @@ class VirtualBookshelf {
     // 項目の id → 今の選び (Set)。今の名前 (kindleFilter) は spec が読むので変えない
     _filterSelections() {
         return { kindle: this.kindleFilter, ...(this.itemFilters || {}) };
+    }
+
+    // 値が変わった時の当て直し (イシュー#982 K8): その項目で今絞っている時だけ applyFilters する (★の先例と同じ形)。
+    // ids の項目のどれかが「今効く ∧ 選びが在る」なら当て直して true
+    _refilterIfUsing(ids) {
+        const using = this._filterUsing(ids);
+        if (using) this.applyFilters();
+        return using;
+    }
+    _filterUsing(ids) {
+        const FI = window.FilterItems;
+        return !!FI && FI.usingAny(ids, this._filterSelections(), this._activeFilterItems());
+    }
+
+    // ハイライトの絞り込みの材料を読む (K5)。項目が出ている時だけ・ポップオーバーを開いた時と取り込みの後に呼ぶ。
+    // 読めない・無い時は選びを外して当て直す (選べない形は _updateItemFilterUI が描く)
+    async _loadHighlightFilter() {
+        const FI = window.FilterItems;
+        if (!FI || !FI.isShown('highlight', this.userData && this.userData.settings, this._filterCtx())) return;
+        const st = this._hlFilter;
+        if (st.state === 'ok' || st.state === 'none' || st.state === 'loading') return;
+        const token = {};
+        this._hlFilter = { state: 'loading', asins: null, token };
+        this._updateItemFilterUI();
+        let next;
+        try {
+            if (!this.highlights) throw new Error('no store');
+            const data = await this.highlights.load();
+            const asins = FI.highlightAsinsOf(data);
+            next = asins ? { state: 'ok', asins } : { state: 'none', asins: null };
+        } catch (_) {
+            next = { state: 'error', asins: null };
+        }
+        if (this._hlFilter.token !== token) return; // 読む間に作り直しが入った
+        this._hlFilter = next;
+        const set = this.itemFilters.highlight;
+        if (next.state !== 'ok' && set && set.size > 0) { set.clear(); this.applyFilters(); }
+        this._updateItemFilterUI();
+    }
+
+    // highlights:updated (取り込み・読み直し): 集合を作り直し、ハイライトで絞っている時は当て直す (K5・K8)
+    async _onHighlightsUpdated() {
+        this._hlFilter = { state: 'unloaded', asins: null };
+        await this._loadHighlightFilter();
+        this._refilterIfUsing(['highlight']);
     }
 
     // 今効く項目 (設定で出す ∧ その本棚で出せる)。絞り込み・印・空の時・解除はこれだけを読む
@@ -8675,11 +8734,12 @@ class VirtualBookshelf {
             w.innerHTML = this.generateStarRating(rating, size);
         });
         // ★が変わると読了日も変わる (★を付けた日・★を付けた日しか無い READ でない本は読了でなくなる・イシュー#866/#899)
-        if (typeof this._applyReadDateEverywhere === 'function') this._applyReadDateEverywhere(asin);
+        if (typeof this._applyReadDateEverywhere === 'function') this._applyReadDateEverywhere(asin, { noRefilter: true });
         this.updateStats();
         // 評価フィルタ適用中に評価を変えたら、絞り込み条件と表示の食い違いを防ぐため再フィルタする
         // (一覧カード・本詳細の両方の星がこの共通メソッドを通るため一箇所で両経路に効く)
-        if (this.ratingFilter && this.ratingFilter.size > 0) this.applyFilters();
+        // ★は読了にも効く (イシュー#982 K8): 評価か読了で絞っている時だけ当て直す (読了日の当て直しと2度目にしない)
+        if ((this.ratingFilter && this.ratingFilter.size > 0) || this._filterUsing(['read'])) this.applyFilters();
         // ホームの評価分布・未評価も描き直す (本の詳細を開いたままでもホームは隣に見えている・イシュー#615)
         this._onLibraryChanged();
     }

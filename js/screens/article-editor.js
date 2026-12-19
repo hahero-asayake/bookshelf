@@ -5243,6 +5243,8 @@ class _ArticleEditorMethods {
             timers.delete(asin);
             this.saveNote(asin, value);
         });
+        // 短文メモの有無で絞っている時は当て直す (イシュー#982 K8・後ろの一覧は打っている欄とは別の面)
+        if (typeof this._refilterIfUsing === 'function') this._refilterIfUsing(['memo']);
         this._artQueueCanvas();
     }
 
