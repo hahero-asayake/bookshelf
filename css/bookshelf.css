@@ -2687,7 +2687,8 @@ html.bs-likely-has-data #dashboard-welcome {
     background: var(--panel);
 }
 #filter-popover .fp-result { font-size: 0.8rem; font-weight: 700; color: var(--fg); white-space: nowrap; margin-right: auto; }
-#filter-popover .fp-foot .btn { white-space: nowrap; }
+/* 帯のボタンは今の .btn-small (padding 1rem・高さ36) より小さく、冊数と2つが幅260に1行で入るようにする */
+#filter-popover .fp-foot .btn { white-space: nowrap; min-height: 30px; padding: 0 0.6rem; font-size: 0.78rem; gap: 0.25rem; }
 /* 選べない項目 (ハイライトのデータが無い等・イシュー#982 K5): 出したまま押せない形にする。理由は .fp-hint の1行 */
 .popover-filter .rseg[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .popover-filter .rseg[aria-disabled="true"]:hover { background: var(--panel); }

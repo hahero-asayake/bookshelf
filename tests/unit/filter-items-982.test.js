@@ -175,7 +175,7 @@ describe('新しい5つ (読了・メモ・追加の仕方・本棚・購入日�
         expect(ctx.months[ctx.months.length - 1]).toBe('2024-12');
         expect(ctx.months).toHaveLength(25);
         expect(FI.shiftMonth('2026-01', -1)).toBe('2025-12');
-        expect(FI.monthLabel('2025-01')).toBe('2025年1月');
+        expect(FI.monthLabel('2025-01')).toBe('2025/01');
         // 購入日の本が無くても、候補 (去年の1月〜今の月) は選べる
         expect(FI.monthsOf([], new Date(2026, 4, 3))).toHaveLength(17);
     });

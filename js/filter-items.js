@@ -98,7 +98,8 @@
         return hit ? hit.value : '';
     }
     /** 'YYYY-MM' → 'YYYY年M月' */
-    const monthLabel = (key) => `${key.slice(0, 4)}年${Number(key.slice(5, 7))}月`;
+    // select の閉じた時の字に使う。スマホは select の字が16px (iOS の拡大止め) なので短く「2023/11」(年は optgroup の題にも出る)
+    const monthLabel = (key) => `${key.slice(0, 4)}/${key.slice(5, 7)}`;
     /** 手で作った本棚 (isSpecial でない・自動の本棚でない) に入っている asin の集合 */
     function shelvedAsins(shelves, isSmart) {
         const set = new Set();
