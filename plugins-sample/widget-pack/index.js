@@ -64,6 +64,16 @@ export const PINNED_MEMO_SEND_MS = 5000;
 // 画面に戻った時に保存先を読み直す間隔の下限 (送っていない本文がある時は間隔に関わらず送る)
 export const PINNED_MEMO_RECHECK_MS = 60000;
 
+// 初めの本文 (イシュー#978)。既定の並びから描いた行 (config.starter) で、保存先にも端末にも本文が無い時だけ入れる。
+// 公開ハブのトップ (新着の記事)。ホストは cf-worker/wrangler.bookshelf.toml の routes と同じ
+export const PINNED_MEMO_STARTER_URL = 'https://bookshelf.asayake.org/top';
+export const PINNED_MEMO_STARTER_TEXT = `Asayake ハブで、ほかの人の記事を読めます。\n\n[新着の記事を見る](${PINNED_MEMO_STARTER_URL})`;
+// 入れる条件は4つ全部: 描いた行が starter / 保存先にファイルが無い / 端末の本文が空 / 端末の印が無い。
+// 入れた後は普通の本文 (消せば保存先に空のファイルが残り、二度と入らない)
+export function shouldPutPinnedMemoStarter({ starter, fileKind, local, base }) {
+    return starter === true && fileKind === 'none' && (typeof local !== 'string' || local === '') && (base === null || base === undefined);
+}
+
 // 保存先のファイルの中身を読む。無い・空 = none / 読める = ok / 知らない形 (壊れている・新しい版) = unknown。
 // unknown の時は書かない (読めない物を上書きして消さない)。
 export function parsePinnedMemoFile(raw) {
@@ -295,6 +305,9 @@ export function activate(api) {
     const pmReadBase = () => parsePinnedMemoBase(ls.get(PINNED_MEMO_BASE_KEY));
     const pmWriteBase = (base) => { if (typeof base === 'string' && base !== pmReadBase()) ls.set(PINNED_MEMO_BASE_KEY, JSON.stringify({ v: 1, base })); };
     const pmAreas = new Set(); // 画面に出した欄 (同じウィジェットを2つ置いた時は2つ)
+    const pmViews = new WeakMap(); // 欄 -> 読む表示を直す関数 (読む表示の在る本体だけ)
+    let pmWantStarter = false; // 既定の並びから描いた行がある＝次に保存先を読めた時に初めの本文の条件を見る
+    let pmStarterSeen = false; // 起動してから既定の並びの行を見たか (見るのは1回だけ)
     let pmTyped = null;        // 打った本文 (端末へ書くまでの間だけ持つ)
     let pmStarted = false;     // 起動してから保存先と突き合わせ始めたか (置いていない人は読みも書きもしない)
     let pmLastSync = 0;
@@ -313,6 +326,9 @@ export function activate(api) {
             ta.value = text;
             // 打っている場所を保つ (両方残す時は端末の本文が頭に残るので、同じ位置に戻る)
             if (focused) { try { ta.setSelectionRange(Math.min(s, text.length), Math.min(e, text.length)); } catch (_) { /* 選べない状態 */ } }
+            // 読む表示も直す (打っている間は読む表示へ切り替えない＝編集中の姿はそのまま)
+            const view = pmViews.get(ta);
+            if (view) view();
         }
     };
     // 1回分: 読む → 突き合わせる → (要れば) 端末を直す・保存先へ送る
@@ -328,7 +344,17 @@ export function activate(api) {
             return 'unknown';
         }
         if (pmTyping() || pmReadLocal() !== local) return 'typing'; // 読んでいる間に打った＝欄を差し替えない
-        const r = reconcilePinnedMemo({ local, base: pmReadBase(), remote: file.kind === 'ok' ? file.text : null });
+        let local2 = local;
+        if (pmWantStarter) {
+            pmWantStarter = false;
+            // 入れ方: 端末の本文に置き、下の「保存先に無い → 端末の本文を送る」の道で送る
+            if (shouldPutPinnedMemoStarter({ starter: true, fileKind: file.kind, local, base: pmReadBase() })) {
+                local2 = PINNED_MEMO_STARTER_TEXT;
+                ls.set(PINNED_MEMO_KEY, local2);
+                pmShow(local2);
+            }
+        }
+        const r = reconcilePinnedMemo({ local: local2, base: pmReadBase(), remote: file.kind === 'ok' ? file.text : null });
         if (r.local !== local) { ls.set(PINNED_MEMO_KEY, r.local); pmShow(r.local); }
         pmWriteBase(r.base);
         if (!r.send) return r.action;
@@ -365,8 +391,14 @@ export function activate(api) {
         if (reason === 'leave' || reason === 'unload') return;
         api.schedulePendingSave(PM_REMOTE, pmSendLater, PINNED_MEMO_SEND_MS);
     };
-    const renderPinnedMemo = (host) => {
-        host.innerHTML = '<textarea class="widget-pinned-memo" placeholder="自由メモ（ほかの端末にも同じ内容が出ます）"></textarea>';
+    const PM_PLACEHOLDER = '自由メモ（ほかの端末にも同じ内容が出ます）';
+    // 読む表示 (Markdown・イシュー#978) と編集 (今の欄) を「編集」「完了」で切り替える。
+    // 本文が空の時は欄だけ (今と同じ姿)。Markdown を描く口が無い本体では欄だけで動かす。
+    const renderPinnedMemo = (host, app, config) => {
+        const md = typeof api.renderMarkdown === 'function';
+        host.innerHTML = md
+            ? `<div class="wp-pm"><div class="wp-pm-view md-body" hidden></div><textarea class="widget-pinned-memo" placeholder="${esc(PM_PLACEHOLDER)}"></textarea><button type="button" class="btn btn-small btn-secondary wp-pm-toggle" hidden></button></div>`
+            : `<textarea class="widget-pinned-memo" placeholder="${esc(PM_PLACEHOLDER)}"></textarea>`;
         const ta = host.querySelector('textarea');
         ta.value = pmTyped !== null ? pmTyped : pmReadLocal();
         pmAreas.add(ta);
@@ -374,6 +406,54 @@ export function activate(api) {
             pmTyped = ta.value;
             api.schedulePendingSave(PM_LOCAL, pmSaveLocal, 400);
         });
+        if (md) {
+            const wrap = host.querySelector('.wp-pm');
+            const view = wrap.querySelector('.wp-pm-view');
+            const btn = wrap.querySelector('.wp-pm-toggle');
+            let editing = false;
+            let shownText = null;
+            let shownMode = null;
+            const apply = () => {
+                const empty = ta.value.trim() === '';
+                const reading = !editing && !empty;
+                if (reading && shownText !== ta.value) {
+                    let html;
+                    try { html = api.renderMarkdown(ta.value); } catch (_) { html = null; } // 描けない時は字のまま出す
+                    view.innerHTML = typeof html === 'string' && html ? html : `<p>${esc(ta.value).replace(/\n/g, '<br>')}</p>`;
+                    shownText = ta.value;
+                }
+                view.hidden = !reading;
+                ta.hidden = reading;
+                btn.hidden = empty;
+                const mode = reading ? 'read' : 'edit';
+                if (mode !== shownMode) {
+                    shownMode = mode;
+                    btn.innerHTML = reading ? `${icon('pencil', 14)}<span>編集</span>` : `${icon('check', 14)}<span>完了</span>`;
+                }
+            };
+            pmViews.set(ta, apply);
+            ta.addEventListener('focus', () => { editing = true; });
+            ta.addEventListener('input', () => { if (btn.hidden !== (ta.value.trim() === '')) apply(); });
+            // ボタンを押しても欄から focus を外さない (外れると先に読む表示へ戻り、押した「完了」が「編集」になる)
+            btn.addEventListener('mousedown', (e) => e.preventDefault());
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (editing) { editing = false; apply(); return; }
+                editing = true; apply(); ta.focus();
+            });
+            // focus が包みの外へ出たら読む表示へ戻る (空なら欄のまま)
+            wrap.addEventListener('focusout', (e) => {
+                if (e.relatedTarget && wrap.contains(e.relatedTarget)) return;
+                editing = false; apply();
+            });
+            apply();
+        }
+        // 既定の並びから描いた行 (既定の並びへの申告の config)。次に保存先を読めた時に1回だけ条件を見る
+        if (config && config.starter === true && !pmStarterSeen) {
+            pmStarterSeen = true;
+            pmWantStarter = true;
+            if (pmStarted) pmSync();
+        }
         // 起動してから最初に出した時に1回、保存先と突き合わせる (前からの本文を送る・別の端末の本文を取る)
         if (!pmStarted) { pmStarted = true; pmSync(); }
     };
@@ -388,7 +468,11 @@ export function activate(api) {
 
     // 保存の予約の口が無い本体 (古い版) では足さない (本体が自分で持っている)
     if (typeof api.schedulePendingSave === 'function') {
-        api.registerWidget({ id: 'pinned-memo', label: 'ピン留めメモ', icon: 'pin', defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], render: renderPinnedMemo });
+        api.registerWidget({
+            id: 'pinned-memo', label: 'ピン留めメモ', icon: 'pin', defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], render: renderPinnedMemo,
+            // 既定の並び (並びを一度も保存していない人のホーム) の「今日の一冊」の後ろに置く・初めの本文を入れる印 (イシュー#978)
+            defaultLayout: { after: 'today-pick', config: { starter: true } },
+        });
         document.addEventListener('visibilitychange', pmOnVisible);
     }
     api.registerWidget({ id: 'unshelved', label: '本棚に入っていない本', icon: 'inbox', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderUnshelved });
@@ -436,6 +520,9 @@ export function activate(api) {
         .wp-empty { margin: 0; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
         .widget-pinned-memo { width: 100%; height: 100%; min-height: 80px; border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem; font-family: inherit; font-size: 0.85rem; resize: vertical; }
         .widget-pinned-memo:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+        .wp-pm { display: flex; flex-direction: column; gap: 0.4rem; height: 100%; min-width: 0; }
+        .wp-pm-view { flex: 1 1 auto; min-height: 80px; max-height: 18rem; overflow-y: auto; font-size: 0.85rem; line-height: 1.6; }
+        .wp-pm-toggle { align-self: flex-end; display: inline-flex; align-items: center; gap: 0.3rem; }
     `);
 
     return {
