@@ -4354,9 +4354,23 @@ html.bs-likely-has-data #dashboard-welcome {
     margin-top: 0.4rem;
     font-weight: 400;
 }
-/* 設定＞表示「しぼり込みに出す項目」(イシュー#982): 7つを1つの縦の群にし、チェックどうしは間を空けない (チェックの上下の余白だけで並べる) */
-.settings-section-body #setting-filter-items { display: flex; flex-direction: column; align-items: flex-start; margin-top: 0; }
-.settings-section-body .memo-config-row #setting-filter-items .checkbox-label { margin-top: 0; margin-bottom: 0; }
+/* 設定＞表示「しぼり込みに出す項目」(イシュー#982): 項目ごとに1行 (字が左・.toggle-switch が右・高さ40・行の間は罫線1本)。
+   設定＞プラグインの一覧と同じトグル。行の幅は他の行の select と同じ上限 */
+.settings-section-body #setting-filter-items { display: flex; flex-direction: column; margin-top: 0.25rem; max-width: 360px; }
+.settings-section-body #setting-filter-items .fi-trow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 40px;
+    margin: 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.88rem;
+    font-weight: 400;
+    color: var(--fg);
+    cursor: pointer;
+}
+.settings-section-body #setting-filter-items .fi-trow:last-child { border-bottom: 0; }
 
 /* --- コントロール幅の上限を全セクションで統一 (横ガタつきを抑える) --- */
 .settings-section-body .memo-config-row select,

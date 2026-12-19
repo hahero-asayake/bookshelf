@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026122045">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026122046">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -737,12 +737,12 @@
                         <div class="memo-config-row">
                             <span class="memo-config-label" id="setting-filter-items-label">しぼり込みに出す項目</span>
                             <div id="setting-filter-items" role="group" aria-labelledby="setting-filter-items-label">
-                                <label class="checkbox-label">
-                                    <input type="checkbox" data-filter-item="kindle">
-                                    <span>Kindle区分</span>
+                                <label class="fi-trow">
+                                    <span class="fi-trow-label">Kindle区分</span>
+                                    <span class="toggle-switch"><input type="checkbox" data-filter-item="kindle"><span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span></span>
                                 </label>
                             </div>
-                            <p class="memo-config-hint">チェックを外した項目は本棚のしぼり込みに出ません。評価はいつも出ます。</p>
+                            <p class="memo-config-hint">オフにした項目は本棚のしぼり込みに出ません。評価はいつも出ます。</p>
                         </div>
                         <div class="memo-config-row">
                             <label for="setting-memo-visibility">短文メモの表示</label>
@@ -1838,7 +1838,7 @@
     <script defer src="js/filter-items.js?v=2026122041"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122041"></script>
-    <script defer src="js/bookshelf.js?v=2026122042"></script>
+    <script defer src="js/bookshelf.js?v=2026122046"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成

@@ -77,7 +77,8 @@ async function toggleInSettings(page, id) {
     await page.click('#filter-items-open');
     const row = page.locator('#setting-filter-items');
     await expect(row).toBeVisible();
-    await row.locator(`input[data-filter-item="${id}"]`).click();
+    // 行 (字とトグル) を押す。input は .toggle-switch の中で見えない
+    await row.locator('label.fi-trow', { has: page.locator(`input[data-filter-item="${id}"]`) }).click();
     await escapeOutOfSettings(page);
     await expect(row).toBeHidden();
     // 設定が閉じ切る (背後の inert が外れる) まで待つ
@@ -91,6 +92,11 @@ test('既定: 取り込みの本が在れば6項目 (ハイライトはプラグ
     await expect(page.locator('#filter-popover [data-filter-row="rating"]')).toBeVisible();
     await page.click('#filter-items-open');
     await expect(page.locator('#setting-filter-items input[data-filter-item]')).toHaveCount(6);
+    // 設定の行は1項目1行のトグル (素の checkbox を見せない)。字が左・トグルが右
+    await expect(page.locator('#setting-filter-items label.fi-trow')).toHaveCount(6);
+    await expect(page.locator('#setting-filter-items .checkbox-label')).toHaveCount(0);
+    const tg = page.locator('#setting-filter-items label.fi-trow').first().locator('.toggle-switch-track');
+    await expect(tg).toBeVisible();
     expect(errors).toEqual([]);
 });
 
@@ -291,6 +297,8 @@ test.describe('ハイライト (標準機能が足す項目)', () => {
         await expect(books(page)).toHaveCount(1);
         await expect(page.locator('#toggle-filter')).toHaveClass(/has-active-filter/);
         await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toHaveCount(1);
+        // プラグインの項目も同じ行の形 (字とトグル)
+        await expect(page.locator('#setting-filter-items label.fi-trow', { has: page.locator('input[data-filter-item="highlight"]') })).toContainText('ハイライト');
         // 切る
         await openSettingsByClick(page, 'plugins-section');
         await expect(plugCard(page).locator('.plugin-toggle-input')).toBeChecked();
@@ -298,6 +306,7 @@ test.describe('ハイライト (標準機能が足す項目)', () => {
         await expect(plugCard(page).locator('.plugin-toggle-input')).not.toBeChecked();
         await expect.poll(() => loadedPluginIds(page)).not.toContain(HL_ID);
         await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toHaveCount(0);
+        await expect(page.locator('#setting-filter-items label.fi-trow', { hasText: 'ハイライト' })).toHaveCount(0);
         await expect(sec(page, 'highlight')).toHaveCount(0);
         await expect(books(page)).toHaveCount(5);
         await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);

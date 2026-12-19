@@ -2141,9 +2141,11 @@ class VirtualBookshelf {
                 });
             }
             if (box) {
+                // 1行＝字が左・トグル (.toggle-switch) が右。行のどこを押しても切り替わる (素の checkbox を見せない・イシュー#982 再差し戻し)
                 const lab = document.createElement('label');
-                lab.className = 'checkbox-label';
-                lab.innerHTML = `<input type="checkbox" data-filter-item="${esc(it.id)}"> <span>${esc(it.label)}</span>`;
+                lab.className = 'fi-trow';
+                lab.innerHTML = `<span class="fi-trow-label">${esc(it.label)}</span>`
+                    + `<span class="toggle-switch"><input type="checkbox" data-filter-item="${esc(it.id)}"><span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span></span>`;
                 box.appendChild(lab);
             }
         }
