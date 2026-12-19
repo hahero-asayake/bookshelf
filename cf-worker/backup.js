@@ -23,6 +23,7 @@ export const BACKUP_CRON = '50 18 * * *';          // UTC 18:50 = JST 03:50 (利
 export const KEEP_DAILY = 7;
 export const KEEP_SUNDAYS = 4;
 const KV_EXCLUDE = ['rl:', 'kindle:relay:'];       // TTL の一時値 (作り直せる)
+export const R2_EXCLUDE = ['kindle-relay/'];       // Kindle の中継の一時物 (15分で消える・人の蔵書とハイライトを世代に残さない・イシュー#983)
 const DEFAULT_OPS_LIMIT = 900;                     // Free の内部サービス宛 1,000/起動の手前
 const OPS_MARGIN = 40;                             // manifest・d1・LATEST・世代の間引きに使う分
 const R2_CONCURRENCY = 4;
@@ -116,13 +117,14 @@ export async function runBackup(env, now = new Date()) {
         cursor = page.list_complete ? undefined : page.cursor;
     } while (cursor);
     const kvTargets = kvKeys.filter(k => !KV_EXCLUDE.some(p => k.name.startsWith(p)));
-    const r2Objs = [];
+    const r2Listed = [];
     cursor = undefined;
     do {
         const page = await env.BUCKET.list({ cursor, limit: 1000 }); op();
-        r2Objs.push(...page.objects);
+        r2Listed.push(...page.objects);
         cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
+    const r2Objs = r2Listed.filter(o => !R2_EXCLUDE.some(p => o.key.startsWith(p)));
     const schemaRes = await env.DB.prepare(`SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY rowid`).all(); op();
     const schemaRows = schemaRes.results || [];
     const tableNames = schemaRows.filter(r => r.type === 'table').map(r => r.name);
@@ -181,7 +183,7 @@ export async function runBackup(env, now = new Date()) {
     const counts = {
         d1: { tables: tables.length, rows: d1Rows },
         kv: { listed: kvKeys.length, excluded: kvKeys.length - kvTargets.length, saved: entries.length, vanished: vanishedKv },
-        r2: { listed: r2Objs.length, saved: copied.length, vanished: vanishedR2, bytes: copied.reduce((a, c) => a + c.size, 0) },
+        r2: { listed: r2Listed.length, excluded: r2Listed.length - r2Objs.length, saved: copied.length, vanished: vanishedR2, bytes: copied.reduce((a, c) => a + c.size, 0) },
         salt
     };
     const total = counts.kv.saved + counts.r2.saved;

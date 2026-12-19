@@ -80,6 +80,8 @@ export default {
     async scheduled(controller, env, ctx) {
         // 端末エラーの古い行の掃除 (イシュー#584)。失敗してもバックアップの成否・戻り値に影響させない
         try { await pruneClientErrors(env); } catch (e) { console.error('[client-error] prune 失敗:', e && e.message); }
+        // Kindle の中継の受け取られなかった物の掃除 (イシュー#983)。同じく失敗してもバックアップに影響させない
+        try { await pruneKindleRelay(env); } catch (e) { console.error('[kindle-relay] prune 失敗:', e && e.message); }
         await scheduledBackup(env);
     },
 
@@ -103,8 +105,9 @@ export default {
         if ((path === '/kindle/relay' || path.startsWith('/kindle/relay/')) && request.method === 'OPTIONS') {
             return corsAll(new Response(null, { status: 204 }));
         }
-        if (path === '/kindle/relay' && request.method === 'POST') return corsAll(await handleKindleRelayCreate(request, env));
-        if (path.startsWith('/kindle/relay/') && request.method === 'GET') return corsAll(await handleKindleRelayGet(request, env, path));
+        // 400 等も CORS つきで返す (外へ投げると例外の 500 になり、ブックマークから理由が読めない・イシュー#983)
+        if (path === '/kindle/relay' && request.method === 'POST') return corsAll(await relayOrError(() => handleKindleRelayCreate(request, env)));
+        if (path.startsWith('/kindle/relay/') && request.method === 'GET') return corsAll(await relayOrError(() => handleKindleRelayGet(request, env, path)));
 
         // API (アプリは別 origin なので CORS 付与)
         if (request.method === 'OPTIONS') return cors(new Response(null, { status: 204 }), env, request);
@@ -3109,29 +3112,57 @@ async function addUsage(env, uid, delta) {
 }
 // ===== Kindle リレー =====
 // ブックマークレットが amazon.co.jp から結果を送り付け、bookshelf 側がポーリングで受け取る。
-// UUID は bookshelf 側が生成・Amazon URL に ?bs_relay= で埋め込む。KV TTL 900s で自動失効。
+// UUID は bookshelf 側が生成・Amazon URL に ?bs_relay= で埋め込む。15 分 (900 秒) で失効。
 // 認証なし・CORS 全開放 (UUID の 128bit 非推測性がセキュリティ根拠)。
+// 置き場は R2 の kindle-relay/<id>.json (イシュー#983)。KV は「無い」も拠点ごとに最長 60 秒控えるため、
+// 送る側 (Amazon のタブ) と待つ側 (アプリ) が別の拠点に着くと、送った後も 60 秒近く届かなかった。
+// R2 は書いた直後の読みがどこからでも新しい＝届くまではポーリング 1 回分。
+// 期限は GET の時に uploaded で見る＋日次の scheduled で古い物を消す (pruneKindleRelay)。
+// 使用量 (addUsage) には数えない。日次バックアップは kindle-relay/ を写さない (backup.js R2_EXCLUDE)。
+export const KINDLE_RELAY_PREFIX = 'kindle-relay/';
+export const KINDLE_RELAY_TTL_MS = 900 * 1000;
+const RELAY_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const relayKey = (id) => `${KINDLE_RELAY_PREFIX}${id.toLowerCase()}.json`;
+const relayExpired = (obj, now) => !obj.uploaded || now - new Date(obj.uploaded).getTime() > KINDLE_RELAY_TTL_MS;
 
 async function handleKindleRelayCreate(request, env) {
     const body = await request.json().catch(() => null);
     if (!body || !Array.isArray(body.items)) throw httpError(400, 'need {id, items:[...]}');
-    if (!body.id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.id)) {
-        throw httpError(400, 'invalid relay id');
-    }
+    if (!body.id || !RELAY_ID_RE.test(body.id)) throw httpError(400, 'invalid relay id');
     if (body.items.length > 10000) throw httpError(400, 'too many items');
-    await env.KV.put(`kindle:relay:${body.id}`, JSON.stringify(body.items), { expirationTtl: 900 });
+    await env.BUCKET.put(relayKey(body.id), JSON.stringify(body.items), { httpMetadata: { contentType: 'application/json' } });
     return json({ ok: true });
 }
 
 async function handleKindleRelayGet(request, env, path) {
     const id = path.slice('/kindle/relay/'.length);
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-        throw httpError(400, 'invalid relay id');
+    if (!RELAY_ID_RE.test(id)) throw httpError(400, 'invalid relay id');
+    const key = relayKey(id);
+    const obj = await env.BUCKET.get(key);
+    if (!obj) return json({ items: null }); // まだ届いていない
+    await env.BUCKET.delete(key);           // 1 回限り消費 (古い物も消す)
+    if (relayExpired(obj, Date.now())) return json({ items: null });
+    return json({ items: JSON.parse(await obj.text()) });
+}
+
+async function relayOrError(fn) {
+    try { return await fn(); }
+    catch (e) {
+        if (!e.status) console.error('[kindle-relay] unhandled:', e);
+        return json({ error: e.message || 'error' }, e.status || 500);
     }
-    const raw = await env.KV.get(`kindle:relay:${id}`);
-    if (!raw) return json({ items: null }); // まだ届いていない
-    await env.KV.delete(`kindle:relay:${id}`); // 1 回限り消費
-    return json({ items: JSON.parse(raw) });
+}
+
+// 日次の scheduled から呼ぶ。15 分より古い中継の物を消す (受け取られずに残った分)。消した数を返す
+export async function pruneKindleRelay(env, now = Date.now()) {
+    let cursor, n = 0;
+    do {
+        const res = await env.BUCKET.list({ prefix: KINDLE_RELAY_PREFIX, cursor });
+        const old = res.objects.filter(o => relayExpired(o, now)).map(o => o.key);
+        if (old.length) { await env.BUCKET.delete(old); n += old.length; }
+        cursor = res.truncated ? res.cursor : undefined;
+    } while (cursor);
+    return n;
 }
 
 function json(obj, status = 200) {

@@ -16,12 +16,12 @@ const md5 = (u8) => createHash('md5').update(u8).digest('hex');
 
 function makeR2({ pageSize = 1000 } = {}) {
     const store = new Map();
-    const obj = (key, o) => ({ key, size: o.body.length, etag: md5(o.body), httpMetadata: o.httpMetadata || {}, customMetadata: o.customMetadata || {} });
+    const obj = (key, o) => ({ key, size: o.body.length, etag: md5(o.body), uploaded: o.uploaded, httpMetadata: o.httpMetadata || {}, customMetadata: o.customMetadata || {} });
     return {
         store,
         async put(key, value, opts = {}) {
             const body = typeof value === 'string' ? enc(value) : new Uint8Array(await new Response(value).arrayBuffer());
-            const o = { body, httpMetadata: opts.httpMetadata, customMetadata: opts.customMetadata };
+            const o = { body, uploaded: new Date(), httpMetadata: opts.httpMetadata, customMetadata: opts.customMetadata };
             store.set(key, o);
             return obj(key, o);
         },
@@ -142,6 +142,17 @@ describe('scheduled → 1 世代のバックアップ', () => {
         expect(JSON.stringify([...env.KV.store])).toBe(before.kv);
         expect(JSON.stringify(env.DB.rows('select * from sites'))).toBe(before.db);
         expect(hookCalls).toHaveLength(0);
+    });
+
+    it('R2 の kindle-relay/ (Kindle の中継の一時物) は世代に写さず、除外の数だけ manifest に残す (イシュー#983)', async () => {
+        await env.BUCKET.put('kindle-relay/0123abcd-4567-89ab-cdef-0123456789ab.json', '[{"asin":"B000000001"}]', { httpMetadata: { contentType: 'application/json' } });
+        await worker.scheduled(controller(BACKUP_CRON), env, { waitUntil() {} });
+        const [gen] = gens(env.BACKUP);
+        const man = JSON.parse(dec(env.BACKUP.store.get(`gen/${gen}/manifest.json`).body));
+        expect(man.r2).toMatchObject({ listed: 4, excluded: 1, saved: 3, vanished: 0 });
+        expect([...env.BACKUP.store.keys()].some(k => k.includes('kindle-relay/'))).toBe(false);
+        expect(man.r2.objects.map(o => o.key)).not.toContain('kindle-relay/0123abcd-4567-89ab-cdef-0123456789ab.json');
+        expect(latest(env.BACKUP).ok).toBe(true);
     });
 
     it('d1.sql は空の SQLite へ復元でき、全テーブルの行が元と一致する (引用符・改行・日本語を含む)', async () => {

@@ -351,8 +351,8 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 
 | データ | 消えたら | Cloudflare 側の保護 | バックアップ |
 |---|---|---|---|
-| KV (`uid:` `plan:` `usage:` `site:` `email:` `key:` `uname:` `unames:` `ukey:` `stripe:` `report:` `plugin:`) | 全ユーザーが siteId・プラン・username・同期キーを失う。退会墓標 (`uname:` tombstone) が消えると退会済み username の取り戻し保護が崩れる。`report:` が消えると停止中の記事が復活する | なし | 全量 (`expiration`・`metadata` も保存)。`rl:`・`kindle:relay:` は TTL の一時値なので除外 |
-| R2 `data/<uid>/…` (私的同期データ・平文) / `sites/<siteId>/…` (公開サイト) | 私的データの喪失 (信頼毀損が最大)／公開ページが 404 (再公開で復元可) | なし (版管理なし) | 全量 (`httpMetadata`・`customMetadata` を保持。サイズ・etag を manifest に記録) |
+| KV (`uid:` `plan:` `usage:` `site:` `email:` `key:` `uname:` `unames:` `ukey:` `stripe:` `report:` `plugin:`) | 全ユーザーが siteId・プラン・username・同期キーを失う。退会墓標 (`uname:` tombstone) が消えると退会済み username の取り戻し保護が崩れる。`report:` が消えると停止中の記事が復活する | なし | 全量 (`expiration`・`metadata` も保存)。`rl:`・`kindle:relay:` は TTL の一時値なので除外 (`kindle:relay:` は Kindle の中継の旧置き場・イシュー#983 で R2 の `kindle-relay/` へ移した) |
+| R2 `data/<uid>/…` (私的同期データ・平文) / `sites/<siteId>/…` (公開サイト) | 私的データの喪失 (信頼毀損が最大)／公開ページが 404 (再公開で復元可) | なし (版管理なし) | 全量 (`httpMetadata`・`customMetadata` を保持。サイズ・etag を manifest に記録)。`kindle-relay/` (Kindle の中継の一時物・15 分で失効・日次の scheduled が古い物を消す) は写さない (manifest の `r2.excluded` に数だけ・イシュー#983) |
 | D1 `asayake-community` (`sites` `reports` `stars` `comments` `stats`) | 索引・通報履歴・スター/コメント | **Time Travel** (分単位・実測で 30 日まで保持を確認・2026-09-26。Free 7 日/Paid 30 日の原文と整合的でこのアカウントは Paid の可能性が高いが確定ではない) | scheduled が作る `d1.sql` (スキーマ＋INSERT。空の DB へ `wrangler d1 execute --remote --file=d1.sql` で復元できる)。Time Travel が一次、export は期間超過・アカウント喪失への備え |
 | Worker secret (`TOMBSTONE_SALT` 以外の 4 件) | 下の再設定手順 | 値は読み出せない | **値はバックアップしない** (secret 名の一覧は持たない・下表参照) |
 | `TOMBSTONE_SALT` | 退会済み username の本人取り戻しができなくなる (影響は限定的) | 値は読み出せない | Worker が `env.TOMBSTONE_SALT` から読み、`secrets.json` に**平文で**バックアップバケットへ同梱する (S1・②承認・2026-09-26)。同じ束に KV の `email:` 等の平文も入るため、鍵で守る場合と比べて追加の実害は小さいと判断 |
