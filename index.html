@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026122050">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026122001">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -240,7 +240,7 @@
                                     </div>
                                 </span>
                                 <span class="popover-host">
-                                    <button id="toggle-filter" class="btn-icon-square" title="評価でしぼり込み" data-icon="funnel"></button>
+                                    <button id="toggle-filter" class="btn-icon-square" title="しぼり込み" data-icon="funnel"></button>
                                     <div class="popover popover-filter" id="filter-popover" hidden>
                                         <div class="fp-section">
                                             <div class="fp-section-titlerow">
@@ -257,7 +257,7 @@
                                                 <button type="button" class="rseg" data-rating="5"><span class="h-icon" data-icon="star" data-icon-size="12"></span>5</button>
                                             </div>
                                         </div>
-                                        <div class="fp-section">
+                                        <div class="fp-section" data-filter-item="kindle">
                                             <div class="fp-section-titlerow">
                                                 <div class="fp-section-title">Kindle区分でしぼり込み</div>
                                                 <button type="button" id="kindle-filter-reset" class="fp-reset" title="絞り込みを解除" hidden><span class="h-icon" data-icon="rotate-ccw" data-icon-size="13"></span></button>
@@ -268,6 +268,9 @@
                                                 <button type="button" class="rseg" data-kindle="kuprime">KU/Prime</button>
                                                 <button type="button" class="rseg" data-kindle="revoked">利用終了</button>
                                             </div>
+                                        </div>
+                                        <div class="fp-section fp-items-foot">
+                                            <button type="button" id="filter-items-open" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="settings" data-icon-size="13"></span>項目を選ぶ</button>
                                         </div>
                                     </div>
                                 </span>
@@ -719,6 +722,16 @@
                                 <input type="checkbox" id="setting-star-overlay" checked>
                                 <span>星を表紙に重ねる</span>
                             </label>
+                        </div>
+                        <div class="memo-config-row">
+                            <span class="memo-config-label" id="setting-filter-items-label">しぼり込みに出す項目</span>
+                            <div id="setting-filter-items" role="group" aria-labelledby="setting-filter-items-label">
+                                <label class="checkbox-label">
+                                    <input type="checkbox" data-filter-item="kindle">
+                                    <span>Kindle区分</span>
+                                </label>
+                            </div>
+                            <p class="memo-config-hint">チェックを外した項目は本棚のしぼり込みに出ません。評価はいつも出ます。</p>
                         </div>
                         <div class="memo-config-row">
                             <label for="setting-memo-visibility">短文メモの表示</label>
@@ -1811,7 +1824,8 @@
     <script defer src="js/dashboard.js?v=2026122050"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026121702"></script>
-    <script defer src="js/bookshelf.js?v=2026122030"></script>
+    <script defer src="js/filter-items.js?v=2026122001"></script>
+    <script defer src="js/bookshelf.js?v=2026122001"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成

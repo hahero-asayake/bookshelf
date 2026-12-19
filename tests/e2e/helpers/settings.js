@@ -16,6 +16,7 @@
 // (多くのテストはカテゴリのpane-active/表示を見るだけで、scroll位置そのものは見ていない)。
 const SUB_TARGET_CATEGORY = {
     'sync-method-select': 'sync-section',
+    'setting-filter-items': 'display-section', // イシュー#982: しぼり込みに出す項目の行
 };
 
 // イシュー#943: プラグインの専用ページの切り替えがオンか (状態検査)。オンの時だけ起動の時に設定の節の中身を

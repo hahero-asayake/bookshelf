@@ -13,7 +13,7 @@ const KINDLE_IMPORT_MEDIA = { ios: '', android: '', pc: '' };
 const ART_REMOTE_FLUSH_DEBOUNCE_MS = 10000;
 // イシュー#387 (ADR-137): 見た目の好み (表示系設定) は端末ごとに覚える＝localStorage のみに置き、同期先 (private/settings.json) へは書かない。
 // それ以外の settings と bookOrder は全端末共通で、キー (本棚) ごとの更新時刻 settings._updatedAt で新しい方を採る。
-const DEVICE_SETTING_KEYS = ['sortOrder', 'sortDirection', 'defaultView', 'coverSize', 'booksPerPage', 'paneState', 'memoVisibility', 'starOverlay', 'starVisibility', 'detailSectionOrder', 'hiddenPluginButtons', 'bookMemoOpenWith', 'kindleOpenWith'];
+const DEVICE_SETTING_KEYS = ['sortOrder', 'sortDirection', 'defaultView', 'coverSize', 'booksPerPage', 'paneState', 'memoVisibility', 'starOverlay', 'starVisibility', 'detailSectionOrder', 'hiddenPluginButtons', 'bookMemoOpenWith', 'kindleOpenWith', 'filterItems'];
 const DEVICE_SETTINGS_STORAGE_KEY = 'virtualBookshelf_deviceSettings';
 const ART_LOCAL_DRAFT_PREFIX = 'bookshelf_art_draft_';
 // 保存先とこの端末の両方が変わった時の選択ダイアログの定義 (イシュー#635)。気づいた場面 (読込時＝#load-conflict-dialog・
@@ -659,6 +659,16 @@ class VirtualBookshelf {
             });
         }
         this._updateKindleFilterUI();
+        // ポップオーバーの下端の入口「項目を選ぶ」: 設定＞表示の「しぼり込みに出す項目」の行へ着地 (イシュー#982)
+        const filterItemsLink = document.getElementById('filter-items-open');
+        if (filterItemsLink) {
+            filterItemsLink.addEventListener('click', () => {
+                // 移る前に閉じる (popover の共通の閉じ方と同じ・重なり管理役にも閉じたと伝える)
+                const pop = document.getElementById('filter-popover');
+                if (pop && !pop.hidden) { pop.hidden = true; this._overlays().close(pop.id, { reason: 'button' }); }
+                this._openSettingsModal('setting-filter-items');
+            });
+        }
 
         // Sort
         document.getElementById('sort-order').addEventListener('change', (e) => {
@@ -1090,6 +1100,15 @@ class VirtualBookshelf {
         if (starOverlayCb) {
             starOverlayCb.checked = this._getStarOverlay();
             starOverlayCb.addEventListener('change', () => { this._setDisplaySetting('starOverlay', starOverlayCb.checked); reRenderForDisplay(); });
+        }
+        // しぼり込みに出す項目 (イシュー#982): チェック＝今ポップオーバーに出ているか
+        const filterItemsBox = document.getElementById('setting-filter-items');
+        if (filterItemsBox) {
+            this._renderFilterItemsSetting();
+            filterItemsBox.addEventListener('change', (e) => {
+                const cb = e.target.closest('input[data-filter-item]');
+                if (cb) this._setFilterItemShown(cb.dataset.filterItem, cb.checked);
+            });
         }
         const memoVisSel = document.getElementById('setting-memo-visibility');
         if (memoVisSel) {
@@ -1996,7 +2015,8 @@ class VirtualBookshelf {
     _resetFilters() {
         this.searchQuery = '';
         if (this.ratingFilter) this.ratingFilter.clear();
-        if (this.kindleFilter) this.kindleFilter.clear();
+        // 項目の選びは全部消す (効いていない項目の選びも残さない・イシュー#982)
+        Object.values(this._filterSelections()).forEach(s => { if (s) s.clear(); });
         const si = document.getElementById('search-input');
         if (si) si.value = '';
         if (typeof this._updateRatingFilterUI === 'function') this._updateRatingFilterUI();
@@ -2017,6 +2037,74 @@ class VirtualBookshelf {
         return cats;
     }
 
+    // ===== 絞り込みの項目 (イシュー#982・表は js/filter-items.js) =====
+    // 項目の判定に渡す材料。蔵書 (除外の前) に「手動で追加」でない本が在るかで Kindle系の既定が決まる
+    _filterCtx() {
+        const all = (this.bookManager && this.bookManager.library && Array.isArray(this.bookManager.library.books))
+            ? this.bookManager.library.books : (this.books || []);
+        const FI = window.FilterItems;
+        return {
+            books: this.books || [],
+            hasNonManual: FI ? FI.hasNonManual(all) : true,
+            kindleCategoriesOf: (b) => this._kindleCategoriesOf(b),
+        };
+    }
+
+    // 項目の id → 今の選び (Set)。今の名前 (kindleFilter) は spec が読むので変えない
+    _filterSelections() {
+        return { kindle: this.kindleFilter };
+    }
+
+    // 今効く項目 (設定で出す ∧ その本棚で出せる)。絞り込み・印・空の時・解除はこれだけを読む
+    _activeFilterItems(ctx) {
+        const FI = window.FilterItems;
+        if (!FI) return [];
+        return FI.activeIds(this.userData && this.userData.settings, ctx || this._filterCtx());
+    }
+
+    // 評価を除く項目に、今効く選びが在るか
+    _itemFiltersActive() {
+        const FI = window.FilterItems;
+        return !!FI && FI.anySelected(this._filterSelections(), this._activeFilterItems());
+    }
+
+    // ポップオーバーの項目の節を出し入れし、効かなくなった項目の選びを消す。消した時は true
+    _syncFilterItems() {
+        const FI = window.FilterItems;
+        if (!FI) return false;
+        const active = new Set(this._activeFilterItems());
+        const sel = this._filterSelections();
+        let cleared = false;
+        for (const it of FI.ITEMS) {
+            const on = active.has(it.id);
+            document.querySelectorAll(`#filter-popover [data-filter-item="${it.id}"]`).forEach(el => { el.hidden = !on; });
+            if (!on && sel[it.id] && sel[it.id].size > 0) { sel[it.id].clear(); cleared = true; }
+        }
+        if (typeof this._updateKindleFilterUI === 'function') this._updateKindleFilterUI();
+        this._renderFilterItemsSetting();
+        return cleared;
+    }
+
+    // 設定＞表示「しぼり込みに出す項目」のチェックを今の出方に合わせる (チェック＝今出ているか)
+    _renderFilterItemsSetting() {
+        const box = document.getElementById('setting-filter-items');
+        const FI = window.FilterItems;
+        if (!box || !FI) return;
+        const ctx = this._filterCtx();
+        box.querySelectorAll('input[data-filter-item]').forEach(cb => {
+            cb.checked = FI.isShown(cb.dataset.filterItem, this.userData && this.userData.settings, ctx);
+        });
+    }
+
+    // 設定で項目を出し入れした: 利用者が変えた項目だけ settings.filterItems に入れる (端末ごと・ADR-137)
+    _setFilterItemShown(id, shown) {
+        const cur = (this.userData && this.userData.settings && this.userData.settings.filterItems) || {};
+        this._setDisplaySetting('filterItems', { ...cur, [id]: !!shown });
+        this._syncFilterItems();
+        this.applyFilters();
+        this.updateDisplay();
+    }
+
     applyFilters() {
         if (!Array.isArray(this.books)) {
             this.filteredBooks = [];
@@ -2025,6 +2113,13 @@ class VirtualBookshelf {
         // イシュー#942 (ADR-227 K3): 自動の本棚なら、登録簿の中身 (asinsOf) の集合で絞る。手の本棚の絞りはこの下のまま
         const smartEntry = this._smartShelfOf(this.currentBookshelf);
         const smartSet = smartEntry ? new Set(this._smartShelves().asinsOf(smartEntry.key)) : null;
+        // イシュー#982: 項目の絞り込みは「今効く項目」だけを見る (設定で隠した項目の選びは効かせない)
+        // 出せなくなった項目の節を隠して選びを消す (蔵書・設定が変わった後の当て直しもここを通る)
+        this._syncFilterItems();
+        const fCtx = this._filterCtx();
+        const fActive = this._activeFilterItems(fCtx);
+        const fSel = this._filterSelections();
+        const fAny = window.FilterItems ? window.FilterItems.anySelected(fSel, fActive) : false;
         this.filteredBooks = this.books.filter(book => {
             if (smartSet && !smartSet.has(book.asin)) return false;
             // Bookshelf filter: 特殊本棚 (all) は全件、それ以外は books 配列で絞り込み
@@ -2044,13 +2139,10 @@ class VirtualBookshelf {
                 }
             }
 
-            // Kindle区分でしぼり込み: 選ばれた区分のいずれかに該当すれば通す(OR)。空なら絞り込みなし。
-            if (this.kindleFilter && this.kindleFilter.size > 0) {
-                const categories = this._kindleCategoriesOf(book);
-                const matches = [...this.kindleFilter].some(k => categories.has(k));
-                if (!matches) {
-                    return false;
-                }
+            // 項目の絞り込み (Kindle区分ほか・js/filter-items.js の表): 項目の中は OR・項目どうしは AND。
+            // 選びが空の項目・今効かない項目 (設定で隠した等) は見ない (イシュー#41・#982)
+            if (fAny && !window.FilterItems.matches(book, fSel, fActive, fCtx)) {
+                return false;
             }
 
             // Search filter
@@ -2330,11 +2422,11 @@ class VirtualBookshelf {
     }
 
     // ツールバーのフィルターボタンに「いずれかの絞り込みが適用中」インジケータを付ける。
-    // 評価・Kindle区分のどちらかが非空なら on にする (どちらか一方だけの排他ではない)。
+    // 評価か、今効く項目 (Kindle区分ほか) のどれかが非空なら on にする (イシュー#982)。
     _updateFilterButtonIndicator() {
         const fbtn = document.getElementById('toggle-filter');
         if (!fbtn) return;
-        const active = (this.ratingFilter && this.ratingFilter.size > 0) || (this.kindleFilter && this.kindleFilter.size > 0);
+        const active = (this.ratingFilter && this.ratingFilter.size > 0) || this._itemFiltersActive();
         fbtn.classList.toggle('has-active-filter', active);
     }
 
@@ -2699,7 +2791,7 @@ class VirtualBookshelf {
         // 本棚が元から空のケース ((a) が false) は通常の空状態に落とす。
         const pluginFilterActive = (this._countBeforePluginFilters || 0) > 0
             && !!(this.pluginAPI && typeof this.pluginAPI.isAnyFilterActive === 'function' && this.pluginAPI.isAnyFilterActive());
-        const filterActive = !!this.searchQuery || (this.ratingFilter && this.ratingFilter.size > 0) || (this.kindleFilter && this.kindleFilter.size > 0) || pluginFilterActive;
+        const filterActive = !!this.searchQuery || (this.ratingFilter && this.ratingFilter.size > 0) || this._itemFiltersActive() || pluginFilterActive;
         const shelf = this.userData.bookshelves?.find(b => b.id === this.currentBookshelf);
         const smartEntry = this._smartShelfOf(this.currentBookshelf);
         const isAll = !smartEntry && (!this.currentBookshelf || (shelf && shelf.isSpecial));
@@ -2717,7 +2809,7 @@ class VirtualBookshelf {
         };
 
         if (filterActive) {
-            head('search-x', '条件に合う本がありません', '検索や評価の絞り込みを外すと表示されます。');
+            head('search-x', '条件に合う本がありません', '検索やしぼり込みを外すと表示されます。');
             action('絞り込みを解除', false, () => {
                 this._resetFilters();
                 this.applyFilters();
@@ -5446,7 +5538,7 @@ class VirtualBookshelf {
         { id: 'library-section',  icon: 'library',          label: '蔵書',              desc: '取り込み・手動追加・除外一覧' },
         { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',         desc: '公式と拡張の管理' },
         { id: 'longmemo-section', icon: 'notebook-pen',     label: '長文メモ',           desc: 'エディタの選択・テンプレート' },
-        { id: 'display-section',  icon: 'layout-dashboard', label: '表示',              desc: '星・メモ・Kindle の開き方' },
+        { id: 'display-section',  icon: 'layout-dashboard', label: '表示',              desc: '星・メモ・しぼり込みの項目・Kindle の開き方' },
         { id: 'about-section',    icon: 'info',             label: 'このアプリについて',  desc: 'バージョン・各種ポリシー' },
         { id: 'admin-section',    icon: 'shield',           label: '管理者',            desc: 'プラン手動切替・通報の審査' },
     ];

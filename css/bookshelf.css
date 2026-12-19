@@ -2612,6 +2612,11 @@ html.bs-likely-has-data #dashboard-welcome {
     box-shadow: inset 0 2px 3px -2px rgba(0,0,0,.14);
     background: var(--side);
 }
+/* 下端の入口「項目を選ぶ」(イシュー#982): 設定＞表示の行へ着地する */
+.popover-filter .fp-items-foot {
+    display: flex;
+    justify-content: flex-end;
+}
 .popover-filter .fp-section-title {
     font-size: 0.72rem;
     font-weight: 700;
@@ -3434,7 +3439,8 @@ html.bs-likely-has-data #dashboard-welcome {
 
 
 /* 長文メモ設定 */
-.memo-config-row label {
+.memo-config-row label,
+.memo-config-row .memo-config-label {
     display: block;
     font-weight: 600;
     color: var(--fg);
@@ -4184,7 +4190,8 @@ html.bs-likely-has-data #dashboard-welcome {
 .settings-section-body .memo-config-row + .memo-config-row {
     margin-top: 1.1rem;
 }
-.settings-section-body .memo-config-row > label {
+.settings-section-body .memo-config-row > label,
+.settings-section-body .memo-config-row > .memo-config-label {
     font-size: 0.88rem;
     font-weight: 600;
     color: var(--fg2);
