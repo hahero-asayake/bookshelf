@@ -9,6 +9,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder } from './helpers/storage-fakes.js';
+import { pinnedMemoLanded } from './helpers/plugin-store.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 
@@ -199,6 +200,8 @@ for (const { name, boot } of BACKENDS.filter((b) => b.name !== 'ローカルフ�
             const keeper = await createShelf(page, remote, '残す本棚');
             const slug = await createShelf(page, remote, '失敗する削除');
 
+            // 失敗を注入する前に、widget-pack のピン留めメモの初めの本文 (起動の後に1回) が届くのを待つ (注入は path を問わない＝遅れた1回が食う・イシュー#997)
+            await expect.poll(() => pinnedMemoLanded((p) => remote.has(p)), { timeout: 15_000 }).toBe(true);
             remote.failNextWrites(1);
             await deleteShelf(page, slug);
             await expect.poll(() => remote.failuresLeft(), { message: '削除後の保存が失敗する' }).toBe(0);

@@ -6,6 +6,7 @@ import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { HUB_BASE, createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, waitForGitHubFileContainsForTest } from './helpers/gate-github.js';
+import { pinnedMemoLanded } from './helpers/plugin-store.js';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -274,6 +275,8 @@ test('(d) 保存待ちが無い時は、電波が戻っても何も送らない'
 
     // まだ一度も保存に失敗していない端末
     await settle(page);
+    // 基準を取る前に、widget-pack のピン留めメモの初めの本文 (起動の後に1回・自分の data へ) が届くのを待つ (保存待ちとは別の書き込み・イシュー#997)
+    await expect.poll(() => pinnedMemoLanded((p) => hub.files.has(p)), { timeout: 15_000 }).toBe(true);
     let before = hubSends(hub);
     await context.setOffline(true);
     await context.setOffline(false);

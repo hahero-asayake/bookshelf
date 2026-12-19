@@ -9,6 +9,10 @@
 //     files:   { '<path>': '<本文>' } 任意の path をそのまま置く
 //   samplePlugin(id) … plugins-sample/<id>/ の manifest.json と index.js (本物) を plugins の形で返す
 //   bootWithPluginStore(page, opts) … 接続情報を入れて起動し、空の保存先の初期化の確認が出たら OK を押す
+//   isPluginBodyPath(p) … プラグインの本体の置き場 (plugins/<id>/ の data/ 以外) か。種が書いた物を数える時に絞る (イシュー#997)
+//   PINNED_MEMO_MAIN_PATH … widget-pack のピン留めメモの主のファイル (初めの本文の書き先)
+//   PINNED_MEMO_PRESENT … そのファイルが「もう在る」保存先の見本 (files に足すと初めの本文は書かれない)
+//   pinnedMemoLanded(has) … 保存先にそのファイルが在るか (has は path → 在るか)。基準を取る前に expect.poll で待つ
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -135,3 +139,18 @@ export const loadedPluginIds = (page) => page.evaluate(() => {
     const l = window.bookshelf && window.bookshelf.pluginLoader;
     return l ? [...l.loaded.keys()].sort() : [];
 });
+
+/** プラグインの本体の置き場の path か (種・導入・更新が書く manifest.json・index.js・.seed)。
+ * plugins/<id>/data/ はプラグインが自分で書くデータ (api.writePluginFile・js/plugin-api.js) なので入らない。
+ * 「種が書いた物」を数える時はこれで絞る (標準機能が自分の data に書く分を種の書き込みに数えない・イシュー#997) */
+export const isPluginBodyPath = (p) => /^plugins\/[^/]+\/(?!data\/)/.test(p);
+/** widget-pack のピン留めメモの主のファイル (初めの本文の書き先・イシュー#978) */
+export const PINNED_MEMO_MAIN_PATH = 'plugins/widget-pack/data/pinned-memo.json';
+/** ピン留めメモの主のファイルが「もう在る」保存先の見本 (本文は空)。これを置いた保存先では、widget-pack は初めの本文を書かない
+ * (入れる条件は「保存先にファイルが無い」・plugins-sample/widget-pack/index.js shouldPutPinnedMemoStarter)。
+ * 「操作の前後で保存先が1バイトも変わらない」を確かめる spec の見本に足す */
+export const PINNED_MEMO_PRESENT = Object.freeze({ [PINNED_MEMO_MAIN_PATH]: JSON.stringify({ v: 1, text: '', at: '2026-01-01T00:00:00.000Z' }, null, 2) });
+/** 保存先に、ピン留めメモの初めの本文がもう届いたか (has は「path が保存先に在るか」・ハブの模擬の store.has・GitHub の模擬の remote.has 等)。
+ * 既定の並びのホームが出た起動は、保存先を読めた後に1回、widget-pack が初めの本文を自分の data へ書く (ADR-239 決定5)。
+ * 送った数・失敗の注入の回数を基準にする spec は、基準を取る前に expect.poll でこれを待つ (遅れて届いた1回が数えに入る・注入を食う・イシュー#997) */
+export const pinnedMemoLanded = async (has) => Boolean(await has(PINNED_MEMO_MAIN_PATH));

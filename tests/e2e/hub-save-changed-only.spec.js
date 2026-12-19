@@ -5,6 +5,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, waitForHubFileContainsForTest } from './helpers/gate-hub.js';
+import { pinnedMemoLanded } from './helpers/plugin-store.js';
 
 const NOTES = 'private/notes.json';
 const STAMP = 'private/sync-stamp.json';
@@ -33,6 +34,8 @@ async function openWithHub(page, { shelves = 0, mutate } = {}) {
     });
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
+    // 送った数を数える前に、widget-pack のピン留めメモの初めの本文 (起動の後に1回・自分の data へ) が届くのを待つ (数えに入れない・イシュー#997)
+    await expect.poll(() => pinnedMemoLanded((p) => store.files.has(p)), { timeout: 15_000 }).toBe(true);
     // 一覧から本を開いて短文メモを書き、保存先に届くのを待つ
     const writeMemo = async (n, text) => {
         await allShelf(page).click();

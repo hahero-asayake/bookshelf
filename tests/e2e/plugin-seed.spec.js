@@ -8,6 +8,7 @@
 // ハブの私的データ API (js/hub-adapter.js 冒頭の契約) を Node 側の Map で再現する。状態が Node 側にあるので
 // ページをリロードしても残る＝「2回目以降の起動」(欠損復元・既存ファイルへの非破壊) を再現できる。
 import { test, expect } from './helpers/test-base.js';
+import { isPluginBodyPath } from './helpers/plugin-store.js';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -187,7 +188,8 @@ test.describe('標準プラグインの初回シード・欠損復元 (起動経
         expect(store.get('plugins/series-grouping/manifest.json')).toBe(sampleFile('series-grouping', 'manifest.json'));
         expect(store.get('plugins/series-grouping/index.js')).toBe(sampleFile('series-grouping', 'index.js'));
         expect(JSON.parse(store.get('plugins/series-grouping/.seed')).files['index.js']).toBe(`sha256:${sha256(sampleFile('series-grouping', 'index.js'))}`);
-        expect(writes.filter((w) => w.path.startsWith('plugins/')).map((w) => w.path).sort(), '書き込みは欠損した series-grouping の3ファイルだけ').toEqual([
+        // 種が書く本体 (manifest.json・index.js・.seed) だけを数える。plugins/<id>/data/ は標準機能が自分で書くデータ (ピン留めメモの初めの本文等) で種の物ではない (イシュー#997)
+        expect(writes.filter((w) => isPluginBodyPath(w.path)).map((w) => w.path).sort(), '種の書き込みは欠損した series-grouping の3ファイルだけ').toEqual([
             'plugins/series-grouping/.seed', 'plugins/series-grouping/index.js', 'plugins/series-grouping/manifest.json'
         ]);
 

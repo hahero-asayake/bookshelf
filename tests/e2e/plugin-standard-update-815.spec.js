@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { test, expect } from './helpers/test-base.js';
 import { openSettingsByClick } from './helpers/settings.js';
-import { bootWithPluginStore, samplePlugin, loadedPluginIds } from './helpers/plugin-store.js';
+import { bootWithPluginStore, samplePlugin, loadedPluginIds, PINNED_MEMO_PRESENT } from './helpers/plugin-store.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import {
@@ -29,6 +29,7 @@ function storeFiles(over = {}) {
         for (const [rel, text] of Object.entries(v)) if (text != null) files[`plugins/${id}/${rel}`] = text;
     }
     files['plugins/author-grouping/data/state.json'] = '{"mine":1}';
+    Object.assign(files, PINNED_MEMO_PRESENT); // 前から使っている人の保存先＝ピン留めメモのファイルはもう在る (初めの本文の書き込みが起きない)
     files['plugins/reading-goal/manifest.json'] = JSON.stringify({ id: 'reading-goal', name: '読書目標', version: '0.1.0' });
     files['plugins/reading-goal/index.js'] = 'export function activate() {}\n';
     files['plugins/csv-export/manifest.json'] = JSON.stringify({ id: 'csv-export', name: 'CSV エクスポート', version: '0.1.0' });

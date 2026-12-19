@@ -4,7 +4,7 @@
 //   GET まで 500 にすると #809 の unreadableIds (読めない id は書き戻さない) の道に入る＝ここは HEAD だけ。
 // 直す前 (syncBatch 1回) は5個15件が全部入らず0個になった (#809 F16 の事象)。案B (storage.syncGroups) で4個が入る。
 import { test, expect } from './helpers/test-base.js';
-import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
+import { bootWithPluginStore, loadedPluginIds, isPluginBodyPath } from './helpers/plugin-store.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 
 const FAIL_ID = 'dark-theme';
@@ -37,7 +37,8 @@ test.describe('起動の種: 1件の書き込みが落ちても、残りの標�
         await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual(STANDARD_IDS);
         for (const f of SEED_FILES) expect(store.has(`plugins/${FAIL_ID}/${f}`), `${FAIL_ID}/${f}`).toBe(true);
         // 補ったのは落ちた id の3件だけ (在る4個には触らない＝非破壊)
-        expect(writes.slice(before).map((w) => w.path).filter((p) => p.startsWith('plugins/')).sort())
+        // 種が書く本体 (manifest.json・index.js・.seed) だけを数える。plugins/<id>/data/ は標準機能が自分で書くデータ (ピン留めメモの初めの本文等) で種の物ではない (イシュー#997)
+        expect(writes.slice(before).map((w) => w.path).filter(isPluginBodyPath).sort())
             .toEqual(SEED_FILES.map((f) => `plugins/${FAIL_ID}/${f}`).sort());
     });
 });
