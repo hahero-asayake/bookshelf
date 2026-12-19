@@ -483,6 +483,10 @@ class VirtualBookshelf {
                 try { held = sessionStorage.getItem(ART_LAND_PID_KEY); } catch (_) {}
                 if (held) this._artLandByPid(held);
             };
+            // イシュー#983: 再読み込みの前に Kindle の受信を待っていたなら、同じ id で待ちを続ける (読込が失敗した回も待つ＝中継はハブで読む)
+            const resumeKindleWait = () => {
+                try { this._resumeKindleRelayWait(); } catch (e) { console.warn('[kindle-relay] 待ちを続けられません', e); }
+            };
 
             // ===== 起動の2段化 (C-277) =====
             // この端末にデータがあるなら、ローカル描画が済んだ時点で即操作可能にする。
@@ -497,12 +501,14 @@ class VirtualBookshelf {
                 finishStartup().finally(() => {
                     if (checking) { this._syncChecking = false; this._updateStatusBar(); }
                     landHeldPid();
+                    resumeKindleWait();
                 });
             } else {
                 await finishStartup();
                 startRouter();
                 this.hideLoading();
                 landHeldPid();
+                resumeKindleWait();
             }
         } catch (error) {
             console.error('初期化エラー:', error);
@@ -854,7 +860,10 @@ class VirtualBookshelf {
             });
             // タイマー凍結対策: 画面復帰時にリレーポーリングを即 1 回実行
             document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible' && this._kindleRelayTick) this._kindleRelayTick();
+                // 待ちが終わった後なら、Amazon 側で押された分を1回だけ拾う (イシュー#983)
+                if (document.visibilityState !== 'visible') return;
+                if (this._kindleRelayTick) this._kindleRelayTick();
+                else this._pickUpKindleRelay();
             });
         }
 

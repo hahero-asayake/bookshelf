@@ -55,6 +55,12 @@
 //  - 他画面からこの一覧の名前を直接読み書きする箇所(bookshelf.js側に残る・無変更で動く):
 //    一覧は docs/char/u8c-step1-scope.md §3/§4 参照
 
+// イシュー#983: Kindle の受信待ちの控え (sessionStorage)・15分・待ちの後に拾う上限・ハブにつながらない知らせの回数
+const KINDLE_RELAY_KEY = 'bookshelf.kindleRelay.v1';
+const KINDLE_RELAY_TTL = 15 * 60 * 1000;
+const KINDLE_RELAY_PICKUP_LIMIT = 60 * 60 * 1000;
+const KINDLE_RELAY_FAIL_SHOW = 5;
+
 class _ImportMethods {
     showBookSelectionForImport(books, source) {
         this.pendingImportBooks = books;
@@ -304,6 +310,8 @@ class _ImportMethods {
         // スマホ: 物理戻る/ブラウザバックで「アプリ離脱でなくモーダルを閉じる」ため履歴に積む (設定モーダルと同作法・ui-standards §1)
         // popstate 配線は設定モーダル初回オープン時だけだったので、取込単独オープンでも配線する
         this._surface().open('import-modal', { close: (o) => this.closeImportModal(o) });
+        // イシュー#983: 待ちが終わった後に Amazon 側で押された分があれば拾う (走っている間は1本)
+        this._pickUpKindleRelay();
     }
 
     /**
@@ -396,7 +404,7 @@ class _ImportMethods {
     /** 受信待ち（PC postMessage 待機 / リレーポーリング）を手動で中止する */
     _cancelKindleImportWait() {
         if (this._kindleImportCleanup) {
-            this._kindleImportCleanup();
+            this._kindleImportCleanup('cancel');
         } else {
             this._stopKindleRelayPoll();
             this._kindleImportInFlight = false;
@@ -743,7 +751,8 @@ class _ImportMethods {
                 showStatus(false);
                 return;
             }
-            this._startKindleRelayPoll(relayId, apiBase);
+            // スマホは opener が無いので中継だけを待つ (15分の打ち切りはポーリングが持つ)
+            this._armKindleRelayWait({ kind: 'books', relayId, apiBase, listen: false });
             showStatus(true);
             return;
         }
@@ -756,52 +765,10 @@ class _ImportMethods {
             return;
         }
 
-        // リレーポーリング（hub 接続時）と window.opener 待機を並走させる
-        if (relayId) this._startKindleRelayPoll(relayId, apiBase);
-
+        // リレーポーリング（hub 接続時）と window.opener 待機を並走させる (イシュー#983: 待ちの仕組みはハイライトと共用)
+        this._armKindleRelayWait({ kind: 'books', relayId, apiBase, listen: true });
         // PC 側でも「受信待ち」を可視化する (リンク行は不要なので隠す)
-        this._setRelayWaitText('books');
-        const statusEl = document.getElementById('import-relay-status');
-        if (statusEl) {
-            statusEl.hidden = false;
-            statusEl.querySelectorAll('[data-relay-waiting]').forEach((n) => { n.hidden = false; });
-            const row = statusEl.querySelector('.relay-url-row');
-            if (row) row.hidden = true;
-        }
-
-        const allowedOrigins = new Set([
-            'https://www.amazon.co.jp',
-            'https://read.amazon.co.jp',
-            ...((this.userData && this.userData.settings && this.userData.settings.extensionImportOrigins) || [])
-        ]);
-
-        let timer = null;
-        const cleanup = () => {
-            window.removeEventListener('message', handler);
-            if (timer) clearTimeout(timer);
-            this._stopKindleRelayPoll();
-            this._kindleImportInFlight = false;
-            this._kindleImportCleanup = null;
-        };
-        this._kindleImportCleanup = cleanup;
-
-        const handler = (event) => {
-            if (!allowedOrigins.has(event.origin)) return;
-            const data = event.data;
-            if (!data || data.type !== 'kindleBookshelfExport') return;
-            cleanup();
-            if (!data.ok) { toast(`Kindle の本を取り込めませんでした（${data.error || '不明なエラー'}）。`); return; }
-            const items = Array.isArray(data.items) ? data.items : [];
-            if (items.length === 0) { toast('取込対象の本がありませんでした。'); return; }
-            this.showImportModal();
-            this.showBookSelectionForImport(items, 'bookmarklet');
-        };
-
-        window.addEventListener('message', handler);
-        timer = setTimeout(() => {
-            cleanup();
-            toast('15分たっても届きませんでした。「Amazonから取り込む」をもう一度押してください。', { type: 'warn' });
-        }, 15 * 60 * 1000);
+        this._showRelayWaitStatus('books');
     }
 
     // ===== Kindle のハイライトの取込 (イシュー#934・U-8) =====
@@ -871,7 +838,7 @@ class _ImportMethods {
         }
     }
 
-    /** 「Amazon のノートブックを開く」。蔵書の openAmazonForBookmarklet と同じ受信待ちを使う */
+    /** 「Amazon のノートブックを開く」。蔵書の openAmazonForBookmarklet と同じ受信待ち (_armKindleRelayWait) を使う */
     openNotebookForHighlights() {
         if (!this._highlightsReady()) {
             this._renderHighlightsLane();
@@ -897,10 +864,116 @@ class _ImportMethods {
             toast('ポップアップが止められました。ポップアップを許可して、もう一度押してください。');
             return;
         }
-        const onItems = (items) => this._showHighlightsConfirm(items);
-        if (relayId) this._startKindleRelayPoll(relayId, apiBase, onItems);
+        this._armKindleRelayWait({ kind: 'highlights', relayId, apiBase, listen: true });
+        this._showRelayWaitStatus('highlights');
+    }
 
-        this._setRelayWaitText('highlights');
+    // ===== Kindle の受信待ち (蔵書・ハイライト共用・イシュー#983) =====
+    // 待ちの控えを sessionStorage (KINDLE_RELAY_KEY) に置く: {id, apiBase, kind, openedAt, state:'waiting'|'idle', delivered?}
+    //  - Amazon を開いた時 (中継の id が在る時) に waiting で書く。新しく開いたら置き換える
+    //  - 届いた・「待機をやめる」・15分で idle (届いた時は delivered も立てる)
+    //  - 再読み込みの後は、waiting かつ15分以内なら同じ id で待ちを続ける (_resumeKindleRelayWait)
+    //  - idle で届いていない間は、タブへ戻った時と取込の画面を開いた時に1回だけ読む (_pickUpKindleRelay)
+
+    _kindleRelayLoad() {
+        try {
+            const v = JSON.parse(sessionStorage.getItem(KINDLE_RELAY_KEY) || 'null');
+            return (v && typeof v.id === 'string' && typeof v.apiBase === 'string' && typeof v.openedAt === 'number') ? v : null;
+        } catch (_) { return null; }
+    }
+
+    _kindleRelaySave(rec) {
+        try {
+            if (rec) sessionStorage.setItem(KINDLE_RELAY_KEY, JSON.stringify(rec));
+            else sessionStorage.removeItem(KINDLE_RELAY_KEY);
+        } catch (_) { /* sessionStorage が使えない時は控えずに待つ (今までどおり) */ }
+    }
+
+    /** 控えを idle にする (id が違う＝新しく開き直した後の古い待ちの片付けでは触らない) */
+    _kindleRelayIdle(id, delivered = false) {
+        const rec = this._kindleRelayLoad();
+        if (!rec || rec.id !== id) return;
+        rec.state = 'idle';
+        if (delivered) rec.delivered = true;
+        this._kindleRelaySave(rec);
+    }
+
+    /** 待つ物ごとの違い (postMessage の出どころ・型・受け取り手・打ち切りの字) */
+    _kindleWaitSpec(kind) {
+        const ext = (this.userData && this.userData.settings && this.userData.settings.extensionImportOrigins) || [];
+        if (kind === 'highlights') {
+            return {
+                origins: new Set(['https://read.amazon.co.jp', ...ext]),
+                msgType: 'kindleHighlightsExport',
+                onMessage: (data) => {
+                    if (!data.ok) { toast(`ハイライトを取り込めませんでした（${data.error || '不明なエラー'}）。`, { type: 'error' }); return; }
+                    this._showHighlightsConfirm(Array.isArray(data.items) ? data.items : []);
+                },
+                timeoutMsg: '15分たっても届きませんでした。ノートブックを開き直してください。'
+            };
+        }
+        return {
+            origins: new Set(['https://www.amazon.co.jp', 'https://read.amazon.co.jp', ...ext]),
+            msgType: 'kindleBookshelfExport',
+            onMessage: (data) => {
+                if (!data.ok) { toast(`Kindle の本を取り込めませんでした（${data.error || '不明なエラー'}）。`); return; }
+                const items = Array.isArray(data.items) ? data.items : [];
+                if (items.length === 0) { toast('取込対象の本がありませんでした。'); return; }
+                this.showImportModal();
+                this.showBookSelectionForImport(items, 'bookmarklet');
+            },
+            timeoutMsg: '15分たっても届きませんでした。「Amazonから取り込む」をもう一度押してください。'
+        };
+    }
+
+    /** 中継で届いた物の受け取り手 (待っている間に届いた時も、待ちの後に拾った時も同じ) */
+    async _deliverKindleRelay(kind, items) {
+        if (kind === 'highlights') { await this._showHighlightsConfirm(items); return; }
+        if (items.length === 0) { toast('取込対象の本がありませんでした。', { type: 'warn' }); return; }
+        toast(`${items.length}冊の一覧が届きました。`, { type: 'success' });
+        this.showImportModal();
+        this.showBookSelectionForImport(items, 'relay');
+    }
+
+    /**
+     * 待ちを張る: 控えを書き、中継のポーリング・opener の message の聞き手 (listen)・15分のタイマーを立てる。
+     * openedAt は Amazon を開いた時刻 (再開の時は控えの値＝残り時間で打ち切る)
+     */
+    _armKindleRelayWait({ kind, relayId, apiBase, listen = true, openedAt = Date.now() }) {
+        this._kindleImportInFlight = true;
+        if (relayId && apiBase) this._kindleRelaySave({ id: relayId, apiBase, kind, openedAt, state: 'waiting' });
+        const spec = this._kindleWaitSpec(kind);
+        let timer = null;
+        let handler = null;
+        const cleanup = (reason = 'cancel') => {
+            if (handler) window.removeEventListener('message', handler);
+            if (timer) clearTimeout(timer);
+            this._stopKindleRelayPoll();
+            this._kindleImportInFlight = false;
+            this._kindleImportCleanup = null;
+            if (relayId) this._kindleRelayIdle(relayId, reason === 'got');
+        };
+        this._kindleImportCleanup = cleanup;
+        if (relayId && apiBase) this._startKindleRelayPoll(relayId, apiBase, kind, openedAt);
+        if (!listen) return;
+        handler = (event) => {
+            if (!spec.origins.has(event.origin)) return;
+            const data = event.data;
+            if (!data || data.type !== spec.msgType) return;
+            cleanup('got');
+            spec.onMessage(data);
+        };
+        window.addEventListener('message', handler);
+        const left = Math.max(0, KINDLE_RELAY_TTL - (Date.now() - openedAt));
+        timer = setTimeout(() => {
+            cleanup('timeout');
+            toast(spec.timeoutMsg, { type: 'warn' });
+        }, left);
+    }
+
+    /** 受信待ちの帯を出す (PC・リンク行は隠す) */
+    _showRelayWaitStatus(kind) {
+        this._setRelayWaitText(kind);
         const statusEl = document.getElementById('import-relay-status');
         if (statusEl) {
             statusEl.hidden = false;
@@ -908,33 +981,49 @@ class _ImportMethods {
             const row = statusEl.querySelector('.relay-url-row');
             if (row) row.hidden = true;
         }
+    }
 
-        const allowedOrigins = new Set([
-            'https://read.amazon.co.jp',
-            ...((this.userData && this.userData.settings && this.userData.settings.extensionImportOrigins) || [])
-        ]);
-        let timer = null;
-        const cleanup = () => {
-            window.removeEventListener('message', handler);
-            if (timer) clearTimeout(timer);
-            this._stopKindleRelayPoll();
-            this._kindleImportInFlight = false;
-            this._kindleImportCleanup = null;
-        };
-        this._kindleImportCleanup = cleanup;
-        const handler = (event) => {
-            if (!allowedOrigins.has(event.origin)) return;
-            const data = event.data;
-            if (!data || data.type !== 'kindleHighlightsExport') return;
-            cleanup();
-            if (!data.ok) { toast(`ハイライトを取り込めませんでした（${data.error || '不明なエラー'}）。`, { type: 'error' }); return; }
-            onItems(Array.isArray(data.items) ? data.items : []);
-        };
-        window.addEventListener('message', handler);
-        timer = setTimeout(() => {
-            cleanup();
-            toast('15分たっても届きませんでした。ノートブックを開き直してください。', { type: 'warn' });
-        }, 15 * 60 * 1000);
+    /** 起動の読込が済んだ所で呼ぶ: 再読み込みの前に待っていたなら、同じ id で待ちを続ける */
+    _resumeKindleRelayWait() {
+        if (this._kindleImportInFlight) return false;
+        const rec = this._kindleRelayLoad();
+        if (!rec || rec.state !== 'waiting') return false;
+        const elapsed = Date.now() - rec.openedAt;
+        if (!(elapsed >= 0 && elapsed < KINDLE_RELAY_TTL)) { this._kindleRelayIdle(rec.id); return false; }
+        const kind = rec.kind === 'highlights' ? 'highlights' : 'books';
+        this._armKindleRelayWait({ kind, relayId: rec.id, apiBase: rec.apiBase, listen: true, openedAt: rec.openedAt });
+        this._showRelayWaitStatus(kind);
+        const min = Math.max(1, Math.ceil((KINDLE_RELAY_TTL - elapsed) / 60000));
+        toast(`Amazon から届くのを続けて待っています（あと${min}分）。`, { type: 'info' });
+        return true;
+    }
+
+    /**
+     * 待ちが終わった後に Amazon 側で押された分を拾う (idle で届いていない控えの id を1回だけ読む)。
+     * タブへ戻った時と取込の画面を開いた時に呼ぶ。受け取り手が showImportModal を呼んでも、走っている間の印で1本にする
+     */
+    async _pickUpKindleRelay() {
+        if (this._kindleRelayPicking || this._kindleImportInFlight) return false;
+        const rec = this._kindleRelayLoad();
+        if (!rec || rec.state !== 'idle' || rec.delivered) return false;
+        if (Date.now() - rec.openedAt > KINDLE_RELAY_PICKUP_LIMIT) { this._kindleRelaySave(null); return false; }
+        this._kindleRelayPicking = true;
+        try {
+            const r = await fetch(`${rec.apiBase}/kindle/relay/${rec.id}`);
+            if (!r.ok) return false;
+            const d = await r.json();
+            if (!d || !Array.isArray(d.items)) return false;
+            const now = this._kindleRelayLoad();
+            if (!now || now.id !== rec.id || now.state !== 'idle') return false; // 読む間に開き直した
+            this._kindleRelayIdle(rec.id, true);
+            await this._deliverKindleRelay(rec.kind === 'highlights' ? 'highlights' : 'books', d.items);
+            return true;
+        } catch (e) {
+            console.warn('[kindle-relay] 待ちの後の受け取りを読めません', e);
+            return false;
+        } finally {
+            this._kindleRelayPicking = false;
+        }
     }
 
     /** 届いた本ごとの配列を確かめる画面に出す (まだ書かない) */
@@ -944,15 +1033,7 @@ class _ImportMethods {
             toast('ハイライトの取り込みには保存先が要ります。設定の「保存先」で選んでください。', { type: 'warn' });
             return;
         }
-        const books = {};
-        for (const b of (Array.isArray(items) ? items : [])) {
-            if (!b || typeof b.asin !== 'string' || !b.asin) continue;
-            const o = { title: String(b.title || ''), author: String(b.author || ''), items: Array.isArray(b.items) ? b.items : [] };
-            if (b.declared) o.declared = b.declared;
-            if (b.limited) o.limited = true;
-            if (b.limitedNote) o.limitedNote = String(b.limitedNote);
-            books[b.asin] = o;
-        }
+        const { books, skipped } = this._splitHighlightsItems(items);
         const stats = HighlightsStore.statsOf(books);
         if (stats.books === 0) { toast('ハイライトのある本が見つかりませんでした。', { type: 'warn' }); return; }
         this._pendingHighlights = books;
@@ -965,12 +1046,32 @@ class _ImportMethods {
         this._setLines(document.getElementById('hl-import-confirm-text'), [
             `${stats.books}冊・${stats.items}件のハイライトを取り込みます。`,
             prev ? `前回（${this._fmtHighlightsDate(prev.importedAt)}）の取り込みは置き換わります。` : '',
+            skipped > 0 ? `ASIN の無い本（${skipped}冊）は取り込みません。` : '',
             this._highlightsLimitedLine(stats)
         ]);
         const c = document.getElementById('hl-import-confirm');
         if (c) { c.hidden = false; c.scrollIntoView({ block: 'nearest' }); }
         const apply = document.getElementById('hl-import-apply');
         if (apply) { apply.disabled = false; apply.focus(); }
+    }
+
+    /**
+     * 届いた本の配列を、保存先に書ける形 (ASIN が英数10桁) とそれ以外に分ける (イシュー#983)。
+     * HighlightsStore.validate は1冊でも ASIN の形が違うと全体を例外にするので、個人の文書などはここで外す
+     */
+    _splitHighlightsItems(items) {
+        const books = {};
+        let skipped = 0;
+        for (const b of (Array.isArray(items) ? items : [])) {
+            if (!b || typeof b.asin !== 'string' || !b.asin) continue;
+            if (!/^[A-Za-z0-9]{10}$/.test(b.asin)) { skipped++; continue; }
+            const o = { title: String(b.title || ''), author: String(b.author || ''), items: Array.isArray(b.items) ? b.items : [] };
+            if (b.declared) o.declared = b.declared;
+            if (b.limited) o.limited = true;
+            if (b.limitedNote) o.limitedNote = String(b.limitedNote);
+            books[b.asin] = o;
+        }
+        return { books, skipped };
     }
 
     _highlightsLimitedLine(stats) {
@@ -1013,17 +1114,19 @@ class _ImportMethods {
         }
     }
 
-    /** 受信待ちの文を、待っている物 (蔵書の一覧 'books' / ハイライト 'highlights') に合わせる (イシュー#934) */
+    /** 受信待ちの文を、待っている物 (蔵書の一覧 'books' / ハイライト 'highlights') に合わせる (イシュー#934)。'offline' はハブに続けてつながらない時 (#983) */
     _setRelayWaitText(kind) {
         const t = document.querySelector('#import-relay-status [data-relay-wait-text]');
         if (!t) return;
         if (t.dataset.booksText === undefined) t.dataset.booksText = t.textContent;
         t.textContent = kind === 'highlights'
             ? 'Amazon のページで押すのを待っています（15分まで）。届くと取り込む前の確認が出ます。'
-            : t.dataset.booksText;
+            : kind === 'offline'
+                ? 'ハブにつながりません。つながると続けて待ちます。'
+                : t.dataset.booksText;
     }
 
-    _startKindleRelayPoll(relayId, apiBase, onItems = null) {
+    _startKindleRelayPoll(relayId, apiBase, kind = 'books', startedAt = Date.now()) {
         this._stopKindleRelayPoll();
         if (!relayId || !apiBase) return;
 
@@ -1034,35 +1137,39 @@ class _ImportMethods {
         }
 
         const INTERVAL = 3000;
-        const TIMEOUT = 15 * 60 * 1000;
-        const startedAt = Date.now(); // 実時刻基準 (visibilitychange の追加呼び出しでタイムアウトが縮まないように)
+        const TIMEOUT = KINDLE_RELAY_TTL;
+        // startedAt は実時刻基準 (visibilitychange の追加呼び出しでタイムアウトが縮まないように・再開の時は開いた時刻)
+        let fails = 0; // 続けて読めなかった回数 (イシュー#983: 5回続いたら待ちの文で知らせ、通ったら戻す)
+        const failed = () => {
+            fails++;
+            if (fails === KINDLE_RELAY_FAIL_SHOW) this._setRelayWaitText('offline');
+        };
 
         const tick = async () => {
             if (Date.now() - startedAt > TIMEOUT) {
                 // 共有 cleanup があれば postMessage handler と 15分 setTimeout も畳む
                 // (PC でリレーと postMessage を並走させた場合の二重トースト/誤タイムアウト防止)
-                if (this._kindleImportCleanup) { this._kindleImportCleanup(); }
+                if (this._kindleImportCleanup) { this._kindleImportCleanup('timeout'); }
                 else { this._stopKindleRelayPoll(); this._kindleImportInFlight = false; }
                 // ポーリングタイムアウトは必ず通知する (旧: 無通知で停止していた)
                 toast('15分たっても届きませんでした。「取込データを直接渡す」から取り込んでください。', { type: 'warn' });
                 return;
             }
+            let d;
             try {
                 const r = await fetch(`${apiBase}/kindle/relay/${relayId}`);
-                if (!r.ok) return;
-                const d = await r.json();
-                if (!Array.isArray(d.items)) return; // まだ届いていない
-                // 共有 cleanup があれば postMessage handler と 15分 setTimeout も畳む
-                // (受信成功後に PC 側の 15分 setTimeout が誤タイムアウトを出さないように)
-                if (this._kindleImportCleanup) { this._kindleImportCleanup(); }
-                else { this._stopKindleRelayPoll(); this._kindleImportInFlight = false; }
-                // ハイライトの取込 (イシュー#934) は受け取り手を渡す。蔵書の流れは変えない
-                if (onItems) { onItems(d.items); return; }
-                if (d.items.length === 0) { toast('取込対象の本がありませんでした。', { type: 'warn' }); return; }
-                toast(`${d.items.length}冊の一覧が届きました。`, { type: 'success' });
-                this.showImportModal();
-                this.showBookSelectionForImport(d.items, 'relay');
-            } catch (_) { /* ネットワークエラーは無視してリトライ */ }
+                if (!r.ok) { failed(); return; }
+                d = await r.json();
+            } catch (_) { failed(); return; } // 失敗は数えて次の回に読み直す
+            if (this._kindleRelayTick !== tick) return; // 読む間に止めた・開き直した
+            if (fails >= KINDLE_RELAY_FAIL_SHOW) this._setRelayWaitText(kind);
+            fails = 0;
+            if (!d || !Array.isArray(d.items)) return; // まだ届いていない
+            // 共有 cleanup があれば postMessage handler と 15分 setTimeout も畳む
+            // (受信成功後に PC 側の 15分 setTimeout が誤タイムアウトを出さないように)
+            if (this._kindleImportCleanup) { this._kindleImportCleanup('got'); }
+            else { this._stopKindleRelayPoll(); this._kindleImportInFlight = false; }
+            this._deliverKindleRelay(kind, d.items);
         };
         this._kindleRelayTick = tick;
         this._kindleRelayPollId = setInterval(tick, INTERVAL);
