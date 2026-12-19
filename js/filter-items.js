@@ -21,20 +21,84 @@
     function sourceKind(book) {
         return book && book.source === 'manual_add' ? 'manual' : 'kindle';
     }
-    /** 購入年 (端末の暦)。acquiredTime が無い・読めない本は null */
-    function yearOf(book) {
+    // ===== 購入日の期間 (差し戻し 2026-12-20・細かさは年月) =====
+    // 月は 'YYYY-MM' の字で持つ (字の大小＝時の前後)。暦は端末のもの (getFullYear/getMonth)。
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const monthKey = (y, m0) => `${y}-${pad2(m0 + 1)}`; // m0 は 0〜11
+    /** 1冊の購入月 'YYYY-MM' (端末の暦)。acquiredTime が無い・読めない本は null */
+    function monthOf(book) {
         if (!book || book.acquiredTime === undefined || book.acquiredTime === null || book.acquiredTime === '') return null;
         const ms = Number(book.acquiredTime);
         if (!Number.isFinite(ms)) return null;
-        const y = new Date(ms).getFullYear();
-        return Number.isFinite(y) ? y : null;
+        const d = new Date(ms);
+        if (!Number.isFinite(d.getTime())) return null;
+        return monthKey(d.getFullYear(), d.getMonth());
     }
-    /** 蔵書に在る購入年 (新しい順・重なりなし) */
-    function yearsOf(books) {
-        const set = new Set();
-        for (const b of books || []) { const y = yearOf(b); if (y !== null) set.add(y); }
-        return [...set].sort((x, y) => y - x);
+    /** 'YYYY-MM' を k か月ずらす */
+    function shiftMonth(key, k) {
+        const y = Number(key.slice(0, 4)), m0 = Number(key.slice(5, 7)) - 1 + k;
+        const yy = y + Math.floor(m0 / 12), mm = ((m0 % 12) + 12) % 12;
+        return monthKey(yy, mm);
     }
+    /** 選べる月 (新しい順)。蔵書の最古の月〜最新の月に、候補 (去年の1月〜今の月) が入る幅を足す */
+    function monthsOf(books, now) {
+        const d = now instanceof Date ? now : new Date();
+        const cur = monthKey(d.getFullYear(), d.getMonth());
+        let lo = monthKey(d.getFullYear() - 1, 0), hi = cur;
+        for (const b of books || []) {
+            const k = monthOf(b);
+            if (k === null) continue;
+            if (k < lo) lo = k;
+            if (k > hi) hi = k;
+        }
+        const out = [];
+        for (let k = hi; k >= lo; k = shiftMonth(k, -1)) out.push(k);
+        return out;
+    }
+    /** 選び (Set の 'from:YYYY-MM'・'to:YYYY-MM') を { from, to } に。無い方は ''。逆なら入れ替える */
+    function rangeOf(sel) {
+        let from = '', to = '';
+        for (const v of sel || []) {
+            if (typeof v !== 'string') continue;
+            if (v.startsWith('from:')) from = v.slice(5);
+            else if (v.startsWith('to:')) to = v.slice(3);
+        }
+        if (from && to && from > to) [from, to] = [to, from];
+        return { from, to };
+    }
+    /** 購入月が期間に入るか。始めの月の1日 0:00〜終わりの月の末日まで。片方だけでも効く。購入日が無い本は当たらない */
+    function inRange(book, sel) {
+        const { from, to } = rangeOf(sel);
+        if (!from && !to) return true;
+        const k = monthOf(book);
+        if (k === null) return false;
+        if (from && k < from) return false;
+        if (to && k > to) return false;
+        return true;
+    }
+    /** すぐ選べる候補の期間: 'this-year' 今年1月〜今の月／'last-year' 去年1月〜12月／'past-year' 11か月前〜今の月 */
+    const RANGE_PRESETS = [
+        { value: 'this-year', label: '今年' },
+        { value: 'last-year', label: '去年' },
+        { value: 'past-year', label: '過去1年' },
+    ];
+    function presetRange(name, now) {
+        const d = now instanceof Date ? now : new Date();
+        const y = d.getFullYear(), cur = monthKey(y, d.getMonth());
+        if (name === 'this-year') return { from: monthKey(y, 0), to: cur };
+        if (name === 'last-year') return { from: monthKey(y - 1, 0), to: monthKey(y - 1, 11) };
+        if (name === 'past-year') return { from: shiftMonth(cur, -11), to: cur };
+        return null;
+    }
+    /** 今の期間に合う候補 (無ければ '') */
+    function presetOf(sel, now) {
+        const { from, to } = rangeOf(sel);
+        if (!from || !to) return '';
+        const hit = RANGE_PRESETS.find(p => { const r = presetRange(p.value, now); return r.from === from && r.to === to; });
+        return hit ? hit.value : '';
+    }
+    /** 'YYYY-MM' → 'YYYY年M月' */
+    const monthLabel = (key) => `${key.slice(0, 4)}年${Number(key.slice(5, 7))}月`;
     /** 手で作った本棚 (isSpecial でない・自動の本棚でない) に入っている asin の集合 */
     function shelvedAsins(shelves, isSmart) {
         const set = new Set();
@@ -57,8 +121,8 @@
     }
 
     // ctx: { books, hasNonManual, kindleCategoriesOf(book), notes, readState(book, note),
-    //        shelvedAsins (Set), onManualShelf (手で作った本棚を開いている), years (新しい順) }
-    // kind: 'seg' (押して選ぶ・複数) / 'select' (1つ選ぶ・'' は指定なし)。options(ctx) は [{ value, label }]
+    //        shelvedAsins (Set), onManualShelf (手で作った本棚を開いている), months (選べる月・新しい順) }
+    // kind: 'seg' (押して選ぶ・複数) / 'range' (始めと終わりの年月・候補つき)。options(ctx) は [{ value, label }]
     const ITEMS = [
         {
             id: 'kindle',
@@ -141,16 +205,15 @@
             match: (book, sel, ctx) => sel.has('none') && !ctx.shelvedAsins.has(book.asin),
         },
         {
-            id: 'year',
-            label: '購入年',
-            kind: 'select',
-            options: (ctx) => (ctx.years || []).map(y => ({ value: String(y), label: `${y}年` })),
+            // 購入日の期間 (始めと終わりの年月・片方だけでも効く)。選びは Set に 'from:YYYY-MM'・'to:YYYY-MM' を入れる
+            id: 'acquired',
+            label: '購入日',
+            kind: 'range',
+            presets: RANGE_PRESETS,
+            options: (ctx) => (ctx.months || []).map(k => ({ value: k, label: monthLabel(k) })),
             defaultShown: () => true,
             available: () => true,
-            match: (book, sel) => {
-                const y = yearOf(book);
-                return y !== null && sel.has(String(y));
-            },
+            match: (book, sel) => inRange(book, sel),
         },
     ];
 
@@ -197,7 +260,8 @@
         return (ids || []).some(id => on.has(id) && selections && selections[id] && selections[id].size > 0);
     }
 
-    const FilterItems = { ITEMS, byId, hasNonManual, isShown, activeIds, matches, anySelected, usingAny, highlightAsinsOf, memoKinds, sourceKind, yearOf, yearsOf, shelvedAsins };
+    const FilterItems = { ITEMS, byId, hasNonManual, isShown, activeIds, matches, anySelected, usingAny, highlightAsinsOf, memoKinds, sourceKind, shelvedAsins,
+        monthOf, monthsOf, shiftMonth, rangeOf, inRange, presetRange, presetOf, monthLabel, RANGE_PRESETS };
     if (typeof window !== 'undefined') window.FilterItems = FilterItems;
     if (typeof globalThis !== 'undefined') globalThis.FilterItems = FilterItems;
 })();

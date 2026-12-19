@@ -1,4 +1,4 @@
-// イシュー#982: 本棚のしぼり込みの項目を設定＞表示で出し入れする・新しい6つの項目 (読了・メモ・ハイライト・追加の仕方・本棚・購入年)。
+// イシュー#982: 本棚のしぼり込みの項目を設定＞表示で出し入れする・新しい6つの項目 (読了・メモ・ハイライト・追加の仕方・本棚・購入日の期間)。
 // 画面の経路 (ポップオーバーの押し・設定のチェック・「項目を選ぶ」・空の時の「絞り込みを解除」) を通して確かめる。
 import { test, expect } from './helpers/test-base.js';
 import { escapeOutOfSettings } from './helpers/settings.js';
@@ -76,7 +76,7 @@ async function toggleInSettings(page, id) {
 test('既定: 取り込みの本が在れば7項目、手動で追加の本だけなら Kindle区分・ハイライト・追加の仕方は出ない (評価は常に出す)', async ({ page }) => {
     const errors = await boot(page);
     await openFilter(page);
-    await expect.poll(() => visibleItems(page)).toEqual(['kindle', 'read', 'memo', 'highlight', 'source', 'shelf', 'year']);
+    await expect.poll(() => visibleItems(page)).toEqual(['kindle', 'read', 'memo', 'highlight', 'source', 'shelf', 'acquired']);
     await expect(page.locator('#rating-seg')).toBeVisible();
     await page.click('#filter-items-open');
     await expect(page.locator('#setting-filter-items input[data-filter-item]')).toHaveCount(7);
@@ -86,7 +86,7 @@ test('既定: 取り込みの本が在れば7項目、手動で追加の本だ�
 test('既定: 手動で追加の本だけの蔵書', async ({ page }) => {
     await boot(page, { allManual: true });
     await openFilter(page);
-    await expect.poll(() => visibleItems(page)).toEqual(['read', 'memo', 'shelf', 'year']);
+    await expect.poll(() => visibleItems(page)).toEqual(['read', 'memo', 'shelf', 'acquired']);
     await expect(page.locator('#rating-seg')).toBeVisible();
 });
 
@@ -136,10 +136,28 @@ test('7項目がそれぞれ定義どおりに絞る (項目の中は OR)', asyn
     await pick('source', 'kindle', 4); await reset('source');
     // 本棚: 手で作った本棚 (fixshelf=B1〜B3) に無い B4・B5
     await pick('shelf', 'none', 2); await reset('shelf');
-    // 購入年: 2024 は B5・2023 は4冊
-    await page.selectOption('#filter-sel-year', '2024'); await expect(books(page)).toHaveCount(1);
-    await page.selectOption('#filter-sel-year', '2023'); await expect(books(page)).toHaveCount(4);
-    await page.selectOption('#filter-sel-year', ''); await expect(books(page)).toHaveCount(5);
+    // 購入日の期間: B5 だけ 2024年6月・ほかの4冊は 2023年。始めと終わりの月は入る・片方だけでも効く
+    const from = page.locator('#filter-from-acquired'), to = page.locator('#filter-to-acquired');
+    await from.selectOption('2024-06'); await to.selectOption('2024-06'); await expect(books(page)).toHaveCount(1);
+    await from.selectOption('2024-07'); await expect(books(page)).toHaveCount(1); // 逆の期間は入れ替えて読む＝2024年6〜7月 (B5 が入る)
+    await expect(from).toHaveValue('2024-06'); await expect(to).toHaveValue('2024-07');
+    await to.selectOption(''); await expect(books(page)).toHaveCount(1); // 始めだけ＝2024年6月から
+    await from.selectOption(''); await to.selectOption('2024-05'); await expect(books(page)).toHaveCount(4); // 終わりだけ
+    await expect(page.locator('#toggle-filter')).toHaveClass(/has-active-filter/);
+    await reset('acquired');
+    await expect(to).toHaveValue('');
+    // すぐ選べる候補「去年」: 始めと終わりに去年の1月と12月が入り、もう1回押すと外れる
+    const y = new Date().getFullYear() - 1;
+    const lastYear = page.locator('#filter-popover [data-filter-item="acquired"] .rseg[data-preset="last-year"]');
+    await lastYear.click();
+    await expect(from).toHaveValue(`${y}-01`); await expect(to).toHaveValue(`${y}-12`);
+    await expect(lastYear).toHaveClass(/\bon\b/);
+    const expectLast = JSON.parse(makeData()[1]).books.filter(b => new Date(Number(b.acquiredTime)).getFullYear() === y).length;
+    await expect(books(page)).toHaveCount(expectLast);
+    await to.selectOption(`${y}-11`); await expect(lastYear).not.toHaveClass(/\bon\b/); // 手で変えると候補の印は消える
+    await to.selectOption(`${y}-12`); await expect(lastYear).toHaveClass(/\bon\b/);
+    await lastYear.click(); await expect(books(page)).toHaveCount(5);
+    await expect(from).toHaveValue(''); await expect(to).toHaveValue('');
     expect(errors).toEqual([]);
 });
 
@@ -164,8 +182,8 @@ test('0冊の空の時の字と「絞り込みを解除」で全部外れる・�
     await boot(page);
     await openFilter(page);
     await seg(page, 'source', 'manual').click();
-    await page.selectOption('#filter-sel-year', '2024');
-    await expect(books(page)).toHaveCount(0); // 手動で追加 (B4・2023) ∧ 2024
+    await page.locator('#filter-from-acquired').selectOption('2024-01');
+    await expect(books(page)).toHaveCount(0); // 手動で追加 (B4・2023) ∧ 2024年1月から
     await page.keyboard.press('Escape');
     await expect(page.locator('#bookshelf .bse-title')).toContainText('条件に合う本がありません');
     await expect(page.locator('#bookshelf .bookshelf-empty')).toContainText('検索やしぼり込みを外すと表示されます。');
@@ -174,7 +192,7 @@ test('0冊の空の時の字と「絞り込みを解除」で全部外れる・�
     await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
     await openFilter(page);
     await expect(page.locator('#filter-popover .rseg.on')).toHaveCount(0);
-    await expect(page.locator('#filter-sel-year')).toHaveValue('');
+    await expect(page.locator('#filter-from-acquired')).toHaveValue('');
     // 本棚の切り替えで外れる。手で作った本棚では「本棚」の項目が出ない
     await seg(page, 'read', 'unread').click();
     await expect(books(page)).toHaveCount(1);

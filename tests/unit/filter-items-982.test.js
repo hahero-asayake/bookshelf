@@ -68,7 +68,7 @@ describe('判定と、隠した項目の選び', () => {
     });
 });
 
-describe('新しい5つ (読了・メモ・追加の仕方・本棚・購入年)', () => {
+describe('新しい5つ (読了・メモ・追加の仕方・本棚・購入日の期間)', () => {
     const t = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
     const books = [
         { asin: 'A', source: 'kindle_import', acquiredTime: t(2024, 12, 31) },
@@ -95,7 +95,7 @@ describe('新しい5つ (読了・メモ・追加の仕方・本棚・購入年)
                 { id: 'smart', books: ['B'] },
             ], (sh) => sh.id === 'smart'),
             onManualShelf: false,
-            years: FI.yearsOf(books),
+            months: FI.monthsOf(books, new Date(2026, 11, 20)),
         };
     });
     const pick = (sel, settings = {}) => {
@@ -130,25 +130,66 @@ describe('新しい5つ (読了・メモ・追加の仕方・本棚・購入年)
         expect(pick({ shelf: new Set(['none']) })).toEqual(['A', 'B', 'C', 'D']);
         ctx.onManualShelf = saved;
     });
-    it('購入年: 端末の暦で年を決める (12/31 と 1/1 の境目)・数字の文字列も読む・無い本は当たらない', () => {
-        expect(ctx.years).toEqual([2025, 2024]);
-        expect(FI.yearOf(books[0])).toBe(2024);
-        expect(FI.yearOf(books[1])).toBe(2025);
-        expect(FI.yearOf(books[3])).toBeNull();
-        expect(pick({ year: new Set(['2025']) })).toEqual(['B', 'C']);
-        expect(pick({ year: new Set(['2024']) })).toEqual(['A']);
+    const R = (from, to) => new Set([...(from ? ['from:' + from] : []), ...(to ? ['to:' + to] : [])]);
+    it('購入日: 端末の暦で月を決める (12/31 と 1/1 の境目)・数字の文字列も読む・無い本は null', () => {
+        expect(FI.monthOf(books[0])).toBe('2024-12');
+        expect(FI.monthOf(books[1])).toBe('2025-01');
+        expect(FI.monthOf(books[3])).toBeNull();
+        expect(FI.monthOf({ acquiredTime: 'abc' })).toBeNull();
+    });
+    it('購入日の期間: 始めの月の1日 0:00 と終わりの月の末日 23:59:59.999 は入る・その外は入らない', () => {
+        const at = (ms) => ({ acquiredTime: ms });
+        const sel = R('2025-01', '2025-06');
+        expect(FI.inRange(at(new Date(2025, 0, 1, 0, 0, 0, 0).getTime()), sel)).toBe(true);
+        expect(FI.inRange(at(new Date(2024, 11, 31, 23, 59, 59, 999).getTime()), sel)).toBe(false);
+        expect(FI.inRange(at(new Date(2025, 5, 30, 23, 59, 59, 999).getTime()), sel)).toBe(true);
+        expect(FI.inRange(at(new Date(2025, 6, 1, 0, 0, 0, 0).getTime()), sel)).toBe(false);
+        expect(pick({ acquired: sel })).toEqual(['B', 'C']);
+        expect(pick({ acquired: R('2024-12', '2024-12') })).toEqual(['A']);
+    });
+    it('購入日の期間: 片方だけでも効く・逆に選んでも入れ替えて読む', () => {
+        expect(pick({ acquired: R('2025-02', '') })).toEqual(['C']);
+        expect(pick({ acquired: R('', '2025-01') })).toEqual(['A', 'B']);
+        expect(FI.rangeOf(R('2025-06', '2025-01'))).toEqual({ from: '2025-01', to: '2025-06' });
+        expect(pick({ acquired: R('2025-06', '2025-01') })).toEqual(['B', 'C']);
+    });
+    it('購入日の期間: 購入日が無い本は期間を選んだ時は当たらない・何も選ばなければ絞らない', () => {
+        expect(pick({ acquired: R('2000-01', '') })).toEqual(['A', 'B', 'C']);
+        expect(pick({ acquired: new Set() })).toEqual(['A', 'B', 'C', 'D']);
+    });
+    it('購入日の候補: 今年・去年・過去1年 (今の月を入れて12か月)・合う候補を返す', () => {
+        const now = new Date(2026, 11, 20);
+        expect(FI.presetRange('this-year', now)).toEqual({ from: '2026-01', to: '2026-12' });
+        expect(FI.presetRange('last-year', now)).toEqual({ from: '2025-01', to: '2025-12' });
+        expect(FI.presetRange('past-year', now)).toEqual({ from: '2026-01', to: '2026-12' });
+        const may = new Date(2026, 4, 3);
+        expect(FI.presetRange('this-year', may)).toEqual({ from: '2026-01', to: '2026-05' });
+        expect(FI.presetRange('past-year', may)).toEqual({ from: '2025-06', to: '2026-05' });
+        expect(FI.presetOf(R('2025-01', '2025-12'), now)).toBe('last-year');
+        expect(FI.presetOf(R('2025-01', '2025-11'), now)).toBe('');
+        expect(FI.presetOf(R('2025-01', ''), now)).toBe('');
+        expect(pick({ acquired: R(FI.presetRange('last-year', now).from, FI.presetRange('last-year', now).to) })).toEqual(['B', 'C']);
+    });
+    it('購入日の選べる月: 蔵書の最古の月〜候補が入る今の月まで (新しい順)・年をまたぐ', () => {
+        expect(ctx.months[0]).toBe('2026-12');
+        expect(ctx.months[ctx.months.length - 1]).toBe('2024-12');
+        expect(ctx.months).toHaveLength(25);
+        expect(FI.shiftMonth('2026-01', -1)).toBe('2025-12');
+        expect(FI.monthLabel('2025-01')).toBe('2025年1月');
+        // 購入日の本が無くても、候補 (去年の1月〜今の月) は選べる
+        expect(FI.monthsOf([], new Date(2026, 4, 3))).toHaveLength(17);
     });
     it('項目どうしは AND', () => {
-        expect(pick({ year: new Set(['2025']), source: new Set(['kindle']) })).toEqual(['C']);
-        expect(pick({ year: new Set(['2025']), memo: new Set(['short']), read: new Set(['read']) })).toEqual([]);
+        expect(pick({ acquired: R('2025-01', '2025-12'), source: new Set(['kindle']) })).toEqual(['C']);
+        expect(pick({ acquired: R('2025-01', ''), memo: new Set(['short']), read: new Set(['read']) })).toEqual([]);
     });
     it('設定で隠した項目の選びは効かない', () => {
-        expect(pick({ year: new Set(['2024']) }, { filterItems: { year: false } })).toEqual(['A', 'B', 'C', 'D']);
+        expect(pick({ acquired: R('2024-12', '2024-12') }, { filterItems: { acquired: false } })).toEqual(['A', 'B', 'C', 'D']);
     });
-    it('既定: 読了・メモ・本棚・購入年は出す、追加の仕方は Kindle の本が在る時だけ', () => {
-        expect(FI.activeIds({}, ctx)).toEqual(['kindle', 'read', 'memo', 'highlight', 'source', 'shelf', 'year']);
+    it('既定: 読了・メモ・本棚・購入日は出す、追加の仕方は Kindle の本が在る時だけ', () => {
+        expect(FI.activeIds({}, ctx)).toEqual(['kindle', 'read', 'memo', 'highlight', 'source', 'shelf', 'acquired']);
         const manualOnly = { ...ctxOf([{ asin: 'x', source: 'manual_add' }]), onManualShelf: false };
-        expect(FI.activeIds({}, manualOnly)).toEqual(['read', 'memo', 'shelf', 'year']);
+        expect(FI.activeIds({}, manualOnly)).toEqual(['read', 'memo', 'shelf', 'acquired']);
     });
 });
 

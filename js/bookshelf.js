@@ -226,7 +226,7 @@ class VirtualBookshelf {
         // 空 = 絞り込みなし(全部表示)。ratingFilter と同じくセッション中のみ保持 (永続化しない)。
         this.kindleFilter = new Set();
         // イシュー#982: 新しい項目の選び (id → Set・セッション限り・本棚の切り替えで外す)。表は js/filter-items.js
-        this.itemFilters = { read: new Set(), memo: new Set(), highlight: new Set(), source: new Set(), shelf: new Set(), year: new Set() };
+        this.itemFilters = { read: new Set(), memo: new Set(), highlight: new Set(), source: new Set(), shelf: new Set(), acquired: new Set() };
         // ハイライトの絞り込みの材料 (イシュー#982 K5): state='unloaded'|'loading'|'ok'|'none'|'error'・asins=ハイライトが在る asin
         this._hlFilter = { state: 'unloaded', asins: null };
         // 同期方式に応じた storage 構築 (LocalFS / GitHub / ...)
@@ -676,7 +676,7 @@ class VirtualBookshelf {
                 this._openSettingsModal('setting-filter-items');
             });
         }
-        // 新しい項目 (読了・メモ・追加の仕方・本棚・購入年) の節と設定のチェックを表から描く (イシュー#982)
+        // 新しい項目 (読了・メモ・追加の仕方・本棚・購入日の期間) の節と設定のチェックを表から描く (イシュー#982)
         this._renderFilterItemSections();
         this._syncFilterItems();
 
@@ -2058,7 +2058,7 @@ class VirtualBookshelf {
         const isSmart = (sh) => !!(typeof this._smartShelfOf === 'function' && this._smartShelfOf(sh.id));
         const cur = shelves.find(b => b.id === this.currentBookshelf);
         let shelved = null;
-        let years = null;
+        let months = null;
         return {
             books: this.books || [],
             hasNonManual: FI ? FI.hasNonManual(all) : true,
@@ -2070,7 +2070,8 @@ class VirtualBookshelf {
             onManualShelf: !!(cur && !cur.isSpecial && !isSmart(cur)),
             // 重い集まりは要る時だけ作る (1回の判定の間は使い回す)
             get shelvedAsins() { if (!shelved) shelved = FI ? FI.shelvedAsins(shelves, isSmart) : new Set(); return shelved; },
-            get years() { if (!years) years = FI ? FI.yearsOf(all) : []; return years; },
+            now: new Date(),
+            get months() { if (!months) months = FI ? FI.monthsOf(all, this.now) : []; return months; },
         };
     }
 
@@ -2090,8 +2091,13 @@ class VirtualBookshelf {
             const sec = document.createElement('div');
             sec.className = 'fp-section';
             sec.dataset.filterItem = it.id;
-            const body = it.kind === 'select'
-                ? `<select class="fp-select" id="filter-sel-${esc(it.id)}" data-filter-select="${esc(it.id)}" aria-label="${esc(title)}"><option value="">指定なし</option></select>`
+            // 期間 (購入日): すぐ選べる候補 (data-preset) と、始めと終わりの年月の select (data-filter-range)
+            const body = it.kind === 'range'
+                ? `<div class="rating-seg" id="filter-preset-${esc(it.id)}" role="group" aria-label="${esc(it.label)}の候補">${(it.presets || []).map(o => `<button type="button" class="rseg" data-preset="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`
+                  + `<div class="fp-range">`
+                  + `<select class="fp-select" id="filter-from-${esc(it.id)}" data-filter-range="from" aria-label="${esc(it.label)}・いつから"><option value="">指定なし</option></select>`
+                  + `<span class="fp-range-sep" aria-hidden="true">〜</span>`
+                  + `<select class="fp-select" id="filter-to-${esc(it.id)}" data-filter-range="to" aria-label="${esc(it.label)}・いつまで"><option value="">指定なし</option></select></div>`
                 : `<div class="rating-seg" id="filter-seg-${esc(it.id)}" role="group" aria-label="${esc(title)}">${it.options({}).map(o => `<button type="button" class="rseg" data-value="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`;
             sec.innerHTML = `<div class="fp-section-titlerow"><div class="fp-section-title">${esc(title)}</div>`
                 + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="絞り込みを解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button></div>${body}`
@@ -2111,6 +2117,24 @@ class VirtualBookshelf {
                 if (set) { set.clear(); this._updateItemFilterUI(); this.applyFilters(); }
                 return;
             }
+            const preset = e.target.closest('[data-filter-item] .rseg[data-preset]');
+            if (preset) {
+                const id = preset.closest('[data-filter-item]').dataset.filterItem;
+                const set = this.itemFilters[id];
+                const FI2 = window.FilterItems;
+                if (!set || !FI2) return;
+                // 今の期間がこの候補と同じなら外す (押し直しで解除)。違えば始めと終わりに候補の値を入れる
+                const now = new Date();
+                const on = FI2.presetOf(set, now) === preset.dataset.preset;
+                set.clear();
+                if (!on) {
+                    const r = FI2.presetRange(preset.dataset.preset, now);
+                    if (r) { set.add('from:' + r.from); set.add('to:' + r.to); }
+                }
+                this._updateItemFilterUI();
+                this.applyFilters();
+                return;
+            }
             const cell = e.target.closest('[data-filter-item] .rseg[data-value]');
             if (!cell || cell.getAttribute('aria-disabled') === 'true') return;
             const id = cell.closest('[data-filter-item]').dataset.filterItem;
@@ -2122,12 +2146,23 @@ class VirtualBookshelf {
             this.applyFilters();
         });
         pop.addEventListener('change', (e) => {
-            const sel = e.target.closest('select[data-filter-select]');
+            const sel = e.target.closest('select[data-filter-range]');
             if (!sel) return;
-            const set = this.itemFilters[sel.dataset.filterSelect];
+            const sec = sel.closest('[data-filter-item]');
+            const set = sec ? this.itemFilters[sec.dataset.filterItem] : null;
             if (!set) return;
-            set.clear();
-            if (sel.value) set.add(sel.value);
+            // 始めか終わりの片方だけを入れ替える (もう片方は残す)
+            const side = sel.dataset.filterRange;
+            for (const v of [...set]) if (v.startsWith(side + ':')) set.delete(v);
+            if (sel.value) set.add(side + ':' + sel.value);
+            // 逆の期間 (始め＞終わり) は入れ替えた形で持つ (画面の select と選びを食い違わせない)
+            const FI2 = window.FilterItems;
+            if (FI2) {
+                const r = FI2.rangeOf(set);
+                set.clear();
+                if (r.from) set.add('from:' + r.from);
+                if (r.to) set.add('to:' + r.to);
+            }
             this._updateItemFilterUI();
             this.applyFilters();
         });
@@ -2142,18 +2177,32 @@ class VirtualBookshelf {
             const set = this.itemFilters[it.id];
             const sec = document.querySelector(`#filter-popover [data-filter-item="${it.id}"]`);
             if (!set || !sec) continue;
-            if (it.kind === 'select') {
-                const sel = sec.querySelector('select');
+            if (it.kind === 'range') {
                 const c = ctx || this._filterCtx();
                 const opts = it.options(c);
                 const key = opts.map(o => o.value).join(',');
-                // 蔵書が変わって年が増減したら作り直す。選んだ年が無くなったら選びを外す
-                if (sel.dataset.optKey !== key) {
-                    sel.dataset.optKey = key;
-                    sel.innerHTML = '<option value="">指定なし</option>' + opts.map(o => `<option value="${BookshelfEscape.escapeHtml(o.value)}">${BookshelfEscape.escapeHtml(o.label)}</option>`).join('');
-                }
-                for (const v of [...set]) if (!opts.some(o => o.value === v)) set.delete(v);
-                sel.value = set.size ? [...set][0] : '';
+                const esc = (v) => BookshelfEscape.escapeHtml(String(v));
+                // 選べる月が変わったら作り直す (年ごとに optgroup・新しい順)。選んだ月が無くなったら選びを外す
+                for (const v of [...set]) if (!opts.some(o => v === 'from:' + o.value || v === 'to:' + o.value)) set.delete(v);
+                const r = FI.rangeOf(set);
+                sec.querySelectorAll('select[data-filter-range]').forEach(sel => {
+                    if (sel.dataset.optKey !== key) {
+                        sel.dataset.optKey = key;
+                        let html = '<option value="">指定なし</option>', y = '';
+                        for (const o of opts) {
+                            const oy = o.value.slice(0, 4);
+                            if (oy !== y) { html += (y ? '</optgroup>' : '') + `<optgroup label="${esc(oy)}年">`; y = oy; }
+                            html += `<option value="${esc(o.value)}">${esc(o.label)}</option>`;
+                        }
+                        sel.innerHTML = html + (y ? '</optgroup>' : '');
+                    }
+                    sel.value = r[sel.dataset.filterRange] || '';
+                });
+                const preset = FI.presetOf(set, c.now);
+                sec.querySelectorAll('.rseg[data-preset]').forEach(b => {
+                    b.classList.toggle('on', b.dataset.preset === preset);
+                    b.setAttribute('aria-pressed', b.dataset.preset === preset ? 'true' : 'false');
+                });
             } else {
                 // 選べない時 (ハイライトのデータが無い等) は節を出したまま押せない形にし、理由を1行出す (K5)
                 const reason = it.disabledReason ? it.disabledReason(ctx || this._filterCtx()) : '';

@@ -2650,6 +2650,10 @@ html.bs-likely-has-data #dashboard-welcome {
     gap: 0.4rem;
 }
 .popover-filter .fp-sort-row .fp-select { flex: 1; }
+/* 購入日の期間 (イシュー#982): 候補の下に「いつから 〜 いつまで」の select を1行に並べる */
+#filter-popover .fp-range { display: flex; align-items: center; gap: 0.3rem; margin-top: 0.4rem; }
+#filter-popover .fp-range .fp-select { flex: 1 1 0; min-width: 0; }
+#filter-popover .fp-range-sep { color: var(--muted); font-size: 0.8rem; }
 .popover-filter .fp-dir-btn {
     display: inline-flex;
     align-items: center;
