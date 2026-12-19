@@ -1,7 +1,7 @@
 // widget-pack (ホームのウィジェット)
 //
 // ホームに置けるウィジェットを足す。今は5つ:
-//   pinned-memo ピン留めメモ (自由に書けるメモ。端末をまたいで同じ本文にする。決まりは下の「ピン留めメモ」)
+//   pinned-memo ピン留めメモ (自由に書けるメモ。置いた1枚ごとに別の本文・端末をまたいで同じ本文にする。決まりは下の「ピン留めメモ」)
 //   unshelved   本棚に入っていない本 (「すべての本」以外のどの本棚にも入っていない本)
 //   memo-books  メモを書いた本 (短文メモが空でない本・メモを書いた時刻の新しい順)
 //   year-goal   年間読書目標 (今年読み終えた本の数。目標は置いたウィジェットごとの設定 (「…」→「設定」) で決める・既定は目標なし)
@@ -48,11 +48,17 @@ export function sortByMemoAt(books, notes) {
         .map(x => x.b);
 }
 
-// ===== ピン留めメモ (イシュー#932・設計: 05 のウィジェットの節 / ADR) =====
-// 置き場:
-//   保存先  plugins/widget-pack/data/pinned-memo.json = { v: 1, text, at }  (at は書いた時刻。参考で、突き合わせには使わない)
-//   端末    bookshelf_pinnedMemo_v1      本文 (素の文字列。本体に在った頃の鍵のまま＝前の本文をそのまま読む)
-//           bookshelf_pinnedMemo_sync_v1 印 { v: 1, base }  (base = この端末が最後に突き合わせた保存先の本文)
+// ===== ピン留めメモ (イシュー#932・#986・設計: 05 のウィジェットの節 / ADR) =====
+// 本文は置いた1枚ごとに別 (イシュー#986)。1枚を見分ける鍵 = 並びの行の config.memo (英小文字と数字の 1〜16 字)。
+//   main      主のメモ (前からの本文を持つ1枚)。置き場の名前は前のまま
+//   m2・m3…   鍵の無い行が2枚以上在った時に振る (並びの中のピン留めメモの何枚目か＝どの端末で振っても同じ並びなら同じ鍵)
+//   x＋8字    後から足した行
+// 置き場 (主 / ほか＝鍵 k)。名前は pinnedMemoNames(鍵) だけが決める:
+//   保存先  plugins/widget-pack/data/pinned-memo.json / pinned-memo-<k>.json = { v: 1, text, at }  (at は書いた時刻。参考で、突き合わせには使わない)
+//   端末    bookshelf_pinnedMemo_v1 / bookshelf_pinnedMemo_v1:<k>            本文 (素の文字列。主は本体に在った頃の鍵のまま＝前の本文をそのまま読む)
+//           bookshelf_pinnedMemo_sync_v1 / bookshelf_pinnedMemo_sync_v1:<k>  印 { v: 1, base }  (base = この端末が最後に突き合わせた保存先の本文)
+// 鍵を振る時は行に鍵を書くだけで、本文のファイルと端末の値は動かさない (今の本文は主＝並びの先頭の1枚に残り、ほかは空で始まる)。
+// 0.5.0 以前の版は鍵を見ず、全部の行に主の本文を出す (読み書きするのは主のファイルだけ＝ほかのメモには触らない)。
 // 「端末に送っていない本文があるか」は 本文 !== base で決める (別の印を持たない＝2つの値が食い違わない)。
 // 突き合わせは本文そのものを比べる (時刻を比べない＝端末の時計のずれに左右されない)。
 export const PINNED_MEMO_FILE = 'pinned-memo.json';
@@ -64,14 +70,71 @@ export const PINNED_MEMO_SEND_MS = 5000;
 // 画面に戻った時に保存先を読み直す間隔の下限 (送っていない本文がある時は間隔に関わらず送る)
 export const PINNED_MEMO_RECHECK_MS = 60000;
 
-// 初めの本文 (イシュー#978)。既定の並びから描いた行 (config.starter) で、保存先にも端末にも本文が無い時だけ入れる。
-// 公開ハブのトップ (新着の記事)。ホストは cf-worker/wrangler.bookshelf.toml の routes と同じ
+// 初めの本文 (イシュー#978)。既定の並びから描いた主のメモの行 (config.starter) で、保存先にも端末にも本文が無い時だけ入れる。
+// 入れる先は主のメモだけ (イシュー#986)。リンク先は読む場 (Asayake Reads) のトップ。ホストは cf-worker/wrangler.bookshelf.toml の routes と同じ
 export const PINNED_MEMO_STARTER_URL = 'https://bookshelf.asayake.org/top';
-export const PINNED_MEMO_STARTER_TEXT = `Asayake ハブで、ほかの人の記事を読めます。\n\n[新着の記事を見る](${PINNED_MEMO_STARTER_URL})`;
+export const PINNED_MEMO_STARTER_TEXT = `Asayake Reads で、ほかの人の記事を読めます。\n\n[ほかの人が公開した記事を見る](${PINNED_MEMO_STARTER_URL})`;
 // 入れる条件は4つ全部: 描いた行が starter / 保存先にファイルが無い / 端末の本文が空 / 端末の印が無い。
 // 入れた後は普通の本文 (消せば保存先に空のファイルが残り、二度と入らない)
 export function shouldPutPinnedMemoStarter({ starter, fileKind, local, base }) {
     return starter === true && fileKind === 'none' && (typeof local !== 'string' || local === '') && (base === null || base === undefined);
+}
+
+// ----- 置いた1枚の鍵 (イシュー#986) -----
+export const PINNED_MEMO_MAIN = 'main';
+// 鍵は保存先のファイル名に入る＝英小文字と数字の 1〜16 字だけ通す。外れる値は「鍵なし」として扱う
+export function isPinnedMemoId(v) { return typeof v === 'string' && /^[a-z0-9]{1,16}$/.test(v); }
+// 鍵 → 置き場の名前 (保存先のファイル・端末の本文の鍵・端末の印の鍵・保存の予約の名前2つ)。主は前の名前のまま。鍵でない値は null。
+// 予約の名前は本体の検め (英数字と _ . - だけ) に合わせて . で区切る
+export function pinnedMemoNames(memo) {
+    if (memo === PINNED_MEMO_MAIN) {
+        return { file: PINNED_MEMO_FILE, key: PINNED_MEMO_KEY, baseKey: PINNED_MEMO_BASE_KEY, saveLocal: 'pinned-memo-local', saveRemote: 'pinned-memo-remote' };
+    }
+    if (!isPinnedMemoId(memo)) return null;
+    return {
+        file: `pinned-memo-${memo}.json`,
+        key: `${PINNED_MEMO_KEY}:${memo}`,
+        baseKey: `${PINNED_MEMO_BASE_KEY}:${memo}`,
+        saveLocal: `pinned-memo-local.${memo}`,
+        saveRemote: `pinned-memo-remote.${memo}`,
+    };
+}
+// 後から足した行の鍵 = x＋8字
+export function randomPinnedMemoId() {
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    const buf = new Uint8Array(8);
+    try { crypto.getRandomValues(buf); } catch (_) { for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256); }
+    let s = 'x';
+    for (const b of buf) s += chars[b % chars.length];
+    return s;
+}
+// 鍵決め。rows = 並びの順の、ピン留めメモの各行の鍵 (鍵でない値・無い行は null)。戻り値 = 各行の { memo, write } (write = 行に鍵を書くか)。
+//   鍵を持つ行           そのまま (書かない)。main の行が2枚在っても直さない (両方が主を出す＝消えない方を取る)
+//   鍵の無い行 (順に)    main がまだ並びに無い → main
+//                        鍵の無い行が2枚以上 (前の版からの移り) → m<何枚目か> (もう使われていれば後ろに a・b… を付ける)
+//                        鍵の無い行が1枚だけ (後から足した行)   → x＋8字
+export function assignPinnedMemoIds(rows, random = randomPinnedMemoId) {
+    const ids = (Array.isArray(rows) ? rows : []).map(v => (isPinnedMemoId(v) ? v : null));
+    const used = new Set(ids.filter(v => v !== null));
+    const migrate = ids.filter(v => v === null).length >= 2;
+    const fresh = () => {
+        for (let t = 0; t < 20; t++) { const r = random(); if (isPinnedMemoId(r) && !used.has(r)) return r; }
+        for (;;) { const r = randomPinnedMemoId(); if (!used.has(r)) return r; }
+    };
+    return ids.map((v, i) => {
+        if (v !== null) return { memo: v, write: false };
+        let memo = null;
+        if (!used.has(PINNED_MEMO_MAIN)) {
+            memo = PINNED_MEMO_MAIN;
+        } else if (migrate) {
+            memo = `m${i + 1}`;
+            for (let c = 0; used.has(memo) && c < 26; c++) memo = `m${i + 1}${String.fromCharCode(97 + c)}`;
+            if (used.has(memo)) memo = null;
+        }
+        if (memo === null) memo = fresh();
+        used.add(memo);
+        return { memo, write: true };
+    });
 }
 
 // 保存先のファイルの中身を読む。無い・空 = none / 読める = ok / 知らない形 (壊れている・新しい版) = unknown。
@@ -295,30 +358,44 @@ export function activate(api) {
     // ===== ピン留めメモ =====
     // 入力 → 400ms で端末へ (離れる時・止める時はその場で書き切る＝同期で終わる) → 少し間を空けて保存先へ。
     // 保存先へ送る前に必ず読んで突き合わせる (reconcilePinnedMemo)。入力中は欄を差し替えない。
-    const PM_LOCAL = 'pinned-memo-local';
-    const PM_REMOTE = 'pinned-memo-remote';
+    // 本文・印・予約・欄は、置いた1枚の鍵 (行の config.memo) ごとの入れ物で持つ (イシュー#986)。
+    // 別の鍵の行は本文も突き合わせも混ざらない。同じ鍵の行が2枚在る時だけ同じ本文が出る。
     const ls = {
         get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
         set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* 容量・無効。画面の本文は残る */ } }
     };
-    const pmReadLocal = () => ls.get(PINNED_MEMO_KEY) || '';
-    const pmReadBase = () => parsePinnedMemoBase(ls.get(PINNED_MEMO_BASE_KEY));
-    const pmWriteBase = (base) => { if (typeof base === 'string' && base !== pmReadBase()) ls.set(PINNED_MEMO_BASE_KEY, JSON.stringify({ v: 1, base })); };
-    const pmAreas = new Set(); // 画面に出した欄 (同じウィジェットを2つ置いた時は2つ)
+    const pmMemos = new Map(); // 鍵 -> そのメモの入れ物
+    const pmOf = (memo) => {
+        let m = pmMemos.get(memo);
+        if (m) return m;
+        m = {
+            memo,
+            names: pinnedMemoNames(memo),
+            areas: new Set(),    // 画面に出した欄 (同じ鍵の行が2枚在る時は2つ)
+            typed: null,         // 打った本文 (端末へ書くまでの間だけ持つ)
+            started: false,      // 起動してから保存先と突き合わせ始めたか (置いていない人は読みも書きもしない)
+            lastSync: 0,
+            running: null,
+            again: false,
+            warned: false,
+            wantStarter: false,  // 既定の並びから描いた行がある＝次に保存先を読めた時に初めの本文の条件を見る (主だけ)
+            starterSeen: false,  // 起動してから既定の並びの行を見たか (見るのは1回だけ・主だけ)
+        };
+        m.saveLocal = (arg) => pmSaveLocal(m, arg);
+        m.sendLater = (arg) => pmSendLater(m, arg);
+        pmMemos.set(memo, m);
+        return m;
+    };
+    const pmReadLocal = (m) => ls.get(m.names.key) || '';
+    const pmReadBase = (m) => parsePinnedMemoBase(ls.get(m.names.baseKey));
+    const pmWriteBase = (m, base) => { if (typeof base === 'string' && base !== pmReadBase(m)) ls.set(m.names.baseKey, JSON.stringify({ v: 1, base })); };
     const pmViews = new WeakMap(); // 欄 -> 読む表示を直す関数 (読む表示の在る本体だけ)
-    let pmWantStarter = false; // 既定の並びから描いた行がある＝次に保存先を読めた時に初めの本文の条件を見る
-    let pmStarterSeen = false; // 起動してから既定の並びの行を見たか (見るのは1回だけ)
-    let pmTyped = null;        // 打った本文 (端末へ書くまでの間だけ持つ)
-    let pmStarted = false;     // 起動してから保存先と突き合わせ始めたか (置いていない人は読みも書きもしない)
-    let pmLastSync = 0;
-    let pmRunning = null;
-    let pmAgain = false;
-    let pmWarned = false;
-    const pmTyping = () => pmTyped !== null || api.hasPendingSave(PM_LOCAL);
-    const pmPrune = () => { for (const ta of pmAreas) if (!ta.isConnected) pmAreas.delete(ta); };
-    const pmShow = (text) => {
-        pmPrune();
-        for (const ta of pmAreas) {
+    const pmTyping = (m) => m.typed !== null || api.hasPendingSave(m.names.saveLocal);
+    const pmPrune = (m) => { for (const ta of m.areas) if (!ta.isConnected) m.areas.delete(ta); };
+    const pmPruneAll = () => { for (const m of pmMemos.values()) pmPrune(m); };
+    const pmShow = (m, text) => {
+        pmPrune(m);
+        for (const ta of m.areas) {
             if (ta.value === text) continue;
             const focused = document.activeElement === ta;
             const s = ta.selectionStart;
@@ -332,79 +409,83 @@ export function activate(api) {
         }
     };
     // 1回分: 読む → 突き合わせる → (要れば) 端末を直す・保存先へ送る
-    const pmSyncOnce = async () => {
-        pmLastSync = Date.now();
-        if (pmTyping()) return 'typing'; // 端末へ書いた後の予約でもう一度来る
-        const local = pmReadLocal();
+    const pmSyncOnce = async (m) => {
+        m.lastSync = Date.now();
+        if (pmTyping(m)) return 'typing'; // 端末へ書いた後の予約でもう一度来る
+        const local = pmReadLocal(m);
         let raw;
-        try { raw = await api.readPluginFile(PINNED_MEMO_FILE); } catch (_) { return 'unreadable'; } // 読めない時は何も書かない
+        try { raw = await api.readPluginFile(m.names.file); } catch (_) { return 'unreadable'; } // 読めない時は何も書かない
         const file = parsePinnedMemoFile(raw);
         if (file.kind === 'unknown') {
-            if (!pmWarned) { pmWarned = true; console.warn('[widget-pack] pinned-memo.json を読めない形なので、保存先とは合わせません'); }
+            if (!m.warned) { m.warned = true; console.warn(`[widget-pack] ${m.names.file} を読めない形なので、保存先とは合わせません`); }
             return 'unknown';
         }
-        if (pmTyping() || pmReadLocal() !== local) return 'typing'; // 読んでいる間に打った＝欄を差し替えない
+        if (pmTyping(m) || pmReadLocal(m) !== local) return 'typing'; // 読んでいる間に打った＝欄を差し替えない
         let local2 = local;
-        if (pmWantStarter) {
-            pmWantStarter = false;
+        if (m.wantStarter) {
+            m.wantStarter = false;
             // 入れ方: 端末の本文に置き、下の「保存先に無い → 端末の本文を送る」の道で送る
-            if (shouldPutPinnedMemoStarter({ starter: true, fileKind: file.kind, local, base: pmReadBase() })) {
+            if (shouldPutPinnedMemoStarter({ starter: true, fileKind: file.kind, local, base: pmReadBase(m) })) {
                 local2 = PINNED_MEMO_STARTER_TEXT;
-                ls.set(PINNED_MEMO_KEY, local2);
-                pmShow(local2);
+                ls.set(m.names.key, local2);
+                pmShow(m, local2);
             }
         }
-        const r = reconcilePinnedMemo({ local: local2, base: pmReadBase(), remote: file.kind === 'ok' ? file.text : null });
-        if (r.local !== local) { ls.set(PINNED_MEMO_KEY, r.local); pmShow(r.local); }
-        pmWriteBase(r.base);
+        const r = reconcilePinnedMemo({ local: local2, base: pmReadBase(m), remote: file.kind === 'ok' ? file.text : null });
+        if (r.local !== local) { ls.set(m.names.key, r.local); pmShow(m, r.local); }
+        pmWriteBase(m, r.base);
         if (!r.send) return r.action;
         try {
-            await api.writePluginFile(PINNED_MEMO_FILE, buildPinnedMemoFile(r.local));
+            await api.writePluginFile(m.names.file, buildPinnedMemoFile(r.local));
         } catch (_) {
             return 'retry'; // 別の端末が先に書いていた等。読み直して1回だけやり直す
         }
-        pmWriteBase(r.local);
+        pmWriteBase(m, r.local);
         return r.action;
     };
-    // 同時に走るのは1本。走っている間に頼まれたら、終わった後にもう1回だけ回す
-    const pmSync = () => {
-        if (pmRunning) { pmAgain = true; return pmRunning; }
-        pmRunning = (async () => {
+    // 同時に走るのはメモごとに1本。走っている間に頼まれたら、終わった後にもう1回だけ回す
+    const pmSync = (m) => {
+        if (m.running) { m.again = true; return m.running; }
+        m.running = (async () => {
             try {
                 let retry = 1;
                 do {
-                    pmAgain = false;
-                    const result = await pmSyncOnce();
-                    if (result === 'retry' && retry-- > 0) pmAgain = true;
-                } while (pmAgain);
-            } finally { pmRunning = null; }
+                    m.again = false;
+                    const result = await pmSyncOnce(m);
+                    if (result === 'retry' && retry-- > 0) m.again = true;
+                } while (m.again);
+            } finally { m.running = null; }
         })();
-        return pmRunning;
+        return m.running;
     };
-    const pmSendLater = ({ reason } = {}) => {
+    function pmSendLater(m, { reason } = {}) {
         // 離れる時・止める時は送らない (待たずに閉じられうる)。本文は端末に在り、次に開いた時に送る
         if (reason === 'leave' || reason === 'unload') return undefined;
-        return pmSync();
-    };
-    const pmSaveLocal = ({ reason } = {}) => {
-        if (pmTyped !== null) { ls.set(PINNED_MEMO_KEY, pmTyped); pmTyped = null; }
+        return pmSync(m);
+    }
+    function pmSaveLocal(m, { reason } = {}) {
+        if (m.typed !== null) { ls.set(m.names.key, m.typed); m.typed = null; }
         if (reason === 'leave' || reason === 'unload') return;
-        api.schedulePendingSave(PM_REMOTE, pmSendLater, PINNED_MEMO_SEND_MS);
-    };
+        api.schedulePendingSave(m.names.saveRemote, m.sendLater, PINNED_MEMO_SEND_MS);
+    }
     const PM_PLACEHOLDER = '自由メモ（ほかの端末にも同じ内容が出ます）';
+    const pmCardMemo = new WeakMap(); // ホームのカード -> 描いた鍵 (鍵決めで並びを読む)
+    // 1枚を鍵 m のメモとして描く。
     // 読む表示 (Markdown・イシュー#978) と編集 (今の欄) を「編集」「完了」で切り替える。
     // 本文が空の時は欄だけ (今と同じ姿)。Markdown を描く口が無い本体では欄だけで動かす。
-    const renderPinnedMemo = (host, app, config) => {
+    const pmDraw = (host, m, config) => {
+        const card = typeof host.closest === 'function' ? host.closest('.dashboard-widget') : null;
+        if (card) pmCardMemo.set(card, m.memo);
         const md = typeof api.renderMarkdown === 'function';
         host.innerHTML = md
             ? `<div class="wp-pm"><div class="wp-pm-view md-body" hidden></div><textarea class="widget-pinned-memo" placeholder="${esc(PM_PLACEHOLDER)}"></textarea><button type="button" class="btn btn-small btn-secondary wp-pm-toggle" hidden></button></div>`
             : `<textarea class="widget-pinned-memo" placeholder="${esc(PM_PLACEHOLDER)}"></textarea>`;
         const ta = host.querySelector('textarea');
-        ta.value = pmTyped !== null ? pmTyped : pmReadLocal();
-        pmAreas.add(ta);
+        ta.value = m.typed !== null ? m.typed : pmReadLocal(m);
+        m.areas.add(ta);
         ta.addEventListener('input', () => {
-            pmTyped = ta.value;
-            api.schedulePendingSave(PM_LOCAL, pmSaveLocal, 400);
+            m.typed = ta.value;
+            api.schedulePendingSave(m.names.saveLocal, m.saveLocal, 400);
         });
         if (md) {
             const wrap = host.querySelector('.wp-pm');
@@ -448,30 +529,70 @@ export function activate(api) {
             });
             apply();
         }
-        // 既定の並びから描いた行 (既定の並びへの申告の config)。次に保存先を読めた時に1回だけ条件を見る
-        if (config && config.starter === true && !pmStarterSeen) {
-            pmStarterSeen = true;
-            pmWantStarter = true;
-            if (pmStarted) pmSync();
+        // 既定の並びから描いた行 (既定の並びへの申告の config)。次に保存先を読めた時に1回だけ条件を見る。初めの本文は主だけ
+        if (m.memo === PINNED_MEMO_MAIN && config && config.starter === true && !m.starterSeen) {
+            m.starterSeen = true;
+            m.wantStarter = true;
+            if (m.started) pmSync(m);
         }
         // 起動してから最初に出した時に1回、保存先と突き合わせる (前からの本文を送る・別の端末の本文を取る)
-        if (!pmStarted) { pmStarted = true; pmSync(); }
+        if (!m.started) { m.started = true; pmSync(m); }
     };
-    // 画面に戻った時: 送っていない本文があれば送る。無ければ、間隔を空けて保存先を読み直す
+    // 鍵の無い行: ホームの描画が一巡した後に1回、並びの順 (＝ホームのカードの順) で鍵を決め、行に書いてから描く。
+    // 書くのは行の鍵だけ (本文のファイルと端末の値は動かさない)。決まるまで主の本文を出さない (一巡の後すぐ＝画面に出る前に決まる)。
+    const pmWaiting = new Map(); // ホームのカード -> { host, config }
+    let pmAssignQueued = false;
+    const pmAssign = () => {
+        pmAssignQueued = false;
+        const waiting = new Map(pmWaiting);
+        pmWaiting.clear();
+        const grid = document.getElementById('dashboard-grid');
+        const cards = grid
+            ? Array.from(grid.querySelectorAll('.dashboard-widget')).filter(c => (c.dataset.widgetId || '').split('#')[0] === 'pinned-memo')
+            : [];
+        const decided = assignPinnedMemoIds(cards.map(c => (waiting.has(c) ? null : (pmCardMemo.get(c) ?? null))));
+        // 行へ書くのは全部同じ一巡で済ませる (間に並びが変わらない＝別の行へ書かない)。保存の結果は待たずに描く
+        cards.forEach((card, i) => {
+            const w = waiting.get(card);
+            if (!w) return;
+            waiting.delete(card);
+            const { memo } = decided[i];
+            Promise.resolve(api.setWidgetConfig(w.host, { memo })).catch(() => false);
+            pmDraw(w.host, pmOf(memo), w.config);
+        });
+        // ホームの並びの外に在る行 (鍵を書く先が無い) は主として描く
+        for (const w of waiting.values()) if (w.host.isConnected) pmDraw(w.host, pmOf(PINNED_MEMO_MAIN), w.config);
+    };
+    const renderPinnedMemo = (host, app, config) => {
+        const memo = config && config.memo;
+        if (isPinnedMemoId(memo)) { pmDraw(host, pmOf(memo), config); return; }
+        // 行の config を書く口が無い本体 (古い版)・カードの外で描かれた時は、鍵の無い行を全部 主として描く (前と同じ姿)
+        const card = typeof host.closest === 'function' ? host.closest('.dashboard-widget') : null;
+        if (typeof api.setWidgetConfig !== 'function' || !card) { pmDraw(host, pmOf(PINNED_MEMO_MAIN), config); return; }
+        host.innerHTML = '';
+        pmCardMemo.delete(card);
+        pmWaiting.set(card, { host, config });
+        if (!pmAssignQueued) { pmAssignQueued = true; queueMicrotask(pmAssign); }
+    };
+    // 画面に戻った時: 送っていない本文があれば送る。無ければ、間隔を空けて保存先を読み直す (メモごと)
     const pmOnVisible = () => {
-        if (!pmStarted || document.visibilityState !== 'visible') return;
-        pmPrune();
-        if (!pmAreas.size) return;
-        const unsent = pmReadLocal() !== (pmReadBase() ?? '');
-        if (unsent || Date.now() - pmLastSync >= PINNED_MEMO_RECHECK_MS) pmSync();
+        if (document.visibilityState !== 'visible') return;
+        for (const m of pmMemos.values()) {
+            if (!m.started) continue;
+            pmPrune(m);
+            if (!m.areas.size) continue;
+            const unsent = pmReadLocal(m) !== (pmReadBase(m) ?? '');
+            if (unsent || Date.now() - m.lastSync >= PINNED_MEMO_RECHECK_MS) pmSync(m);
+        }
     };
 
     // 保存の予約の口が無い本体 (古い版) では足さない (本体が自分で持っている)
     if (typeof api.schedulePendingSave === 'function') {
         api.registerWidget({
             id: 'pinned-memo', label: 'ピン留めメモ', icon: 'pin', defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], render: renderPinnedMemo,
-            // 既定の並び (並びを一度も保存していない人のホーム) の「今日の一冊」の後ろに置く・初めの本文を入れる印 (イシュー#978)
-            defaultLayout: { after: 'today-pick', config: { starter: true } },
+            // 既定の並び (並びを一度も保存していない人のホーム) の「今日の一冊」の後ろに、1行を使って置く (全幅・イシュー#986)。
+            // config = 初めの本文を入れる印 (イシュー#978) と、主のメモの鍵 (既定の並びの行は鍵を持って始まる＝行に書かない)
+            defaultLayout: { after: 'today-pick', span: 12, spanMobile: 'full', config: { starter: true, memo: PINNED_MEMO_MAIN } },
         });
         document.addEventListener('visibilitychange', pmOnVisible);
     }
@@ -491,7 +612,7 @@ export function activate(api) {
     function redraw() {
         clearTimeout(timer);
         timer = setTimeout(() => {
-            pmPrune();
+            pmPruneAll();
             for (const [host, h] of hosts) {
                 if (!host.isConnected) { hosts.delete(host); continue; }
                 RENDER[h.id](host, null, h.config);
@@ -531,7 +652,8 @@ export function activate(api) {
             offs.forEach(off => { try { if (typeof off === 'function') off(); } catch (_) { /* 外し済み */ } });
             hosts.clear();
             document.removeEventListener('visibilitychange', pmOnVisible);
-            pmAreas.clear();
+            for (const m of pmMemos.values()) m.areas.clear();
+            pmWaiting.clear();
             clearMode();
         }
     };

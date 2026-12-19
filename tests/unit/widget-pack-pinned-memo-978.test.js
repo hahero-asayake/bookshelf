@@ -55,7 +55,7 @@ describe('初めの本文の字と URL', () => {
         div.innerHTML = window.PublishArticleGenerator.markdownToHtml(PINNED_MEMO_STARTER_TEXT, { breaks: true });
         const a = div.querySelector('a');
         expect(a.getAttribute('href')).toBe(PINNED_MEMO_STARTER_URL);
-        expect(a.textContent).toBe('新着の記事を見る');
+        expect(a.textContent).toBe('ほかの人が公開した記事を見る');
     });
 });
 
@@ -126,7 +126,7 @@ describe('ピン留めメモ (#978): activate から保存先の模擬まで', (
         const i = rows.findIndex(w => w.id === 'pinned-memo');
         expect(i).toBeGreaterThan(0);
         expect(rows[i - 1].id).toBe('today-pick');
-        expect(rows[i].config).toEqual({ starter: true });
+        expect(rows[i].config).toEqual({ starter: true, memo: 'main' });
     });
 
     it('新しい保存先 (ファイル無し・端末も空) で既定の行を描く → 初めの本文を欄・端末・保存先に置き、読む表示にリンク', async () => {
