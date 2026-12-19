@@ -1627,7 +1627,7 @@ class BookshelfDashboard {
         host.innerHTML = `
             <button type="button" class="widget-today-pick" data-asin="${BookshelfEscape.escapeHtml(pick.asin)}">
                 ${app.bookManager.hasCoverImage(pick)
-                    ? `<img src="${BookshelfEscape.escapeHtml(app.bookManager.getProductImageUrl(pick))}" alt="" data-cover-fallback="${BookshelfEscape.escapeHtml(pick.title)}">`
+                    ? `<img src="${BookshelfEscape.escapeHtml(app.bookManager.getProductImageUrl(pick))}" alt="" data-cover-fallback="">`
                     : `<div class="widget-today-pick-placeholder">${window.renderIcon('book-open', { size: 32 })}</div>`}
                 <div class="widget-today-pick-title">${BookshelfEscape.escapeHtml(pick.title)}</div>
                 <div class="widget-today-pick-author">${BookshelfEscape.escapeHtml(pick.authors || '')}</div>
