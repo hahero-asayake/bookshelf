@@ -137,3 +137,24 @@ test('2枚のメモは面で書いても別々の本文・別々のファイル'
     await expect.poll(() => remoteText(mock, 'm2'), { timeout: 15_000 }).toBe('二枚目');
     expect(remoteText(mock, 'main')).toBe('一枚目');
 });
+
+test('「キャンセル」: 打った後に押すと確認が出て、確かめると開いた時の本文に戻る (端末と保存先も)', async ({ page }) => {
+    const mock = await bootWithPluginStore(page, { files: { ...layoutFiles(ONE), [MAIN_FILE]: memoFile('開いた時の本文') } });
+    await goHome(page);
+    const card = cardsOf(page).first();
+    await expect(card.locator('.wp-pm-view')).toContainText('開いた時の本文', { timeout: 20_000 });
+    await card.locator('.wp-pm-toggle').click();
+    await expect(face(page)).toHaveClass(/show/);
+    await page.evaluate(() => { const cm = document.querySelector('#md-face .CodeMirror').CodeMirror; cm.focus(); cm.setCursor(cm.lineCount(), 0); });
+    await page.keyboard.type('\n取り消す字');
+    await page.waitForTimeout(600); // 端末へは 400ms で入る
+    expect(await page.evaluate(() => localStorage.getItem('bookshelf_pinnedMemo_v1'))).toBe('開いた時の本文\n取り消す字');
+    await page.locator('#md-face-fs-cancel').click();
+    await expect(page.locator('.cfm-box')).toContainText('変更を破棄しますか？');
+    await page.locator('.cfm-ok').click();
+    await expect(face(page)).not.toHaveClass(/show/);
+    await expect(card.locator('.wp-pm-view')).toHaveText('開いた時の本文');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('bookshelf_pinnedMemo_v1'))).toBe('開いた時の本文');
+    await page.waitForTimeout(6000); // 保存先へ送る予約を越える
+    expect(remoteText(mock, 'main')).toBe('開いた時の本文');
+});

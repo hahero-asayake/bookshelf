@@ -147,6 +147,29 @@ export function parsePinnedMemoFile(raw) {
     return { kind: 'ok', text: j.text, at: typeof j.at === 'string' ? j.at : null };
 }
 
+// 外したメモ (イシュー#990): 保存先のファイルと端末の本文のうち、今の並びのどの行の鍵でもなく、本文が空でない物。主は出さない。
+// fileNames = data/ の直下の名前・remote = 鍵 -> { text, at } (読めたファイル)・local = 鍵 -> 端末の本文・inUse = 今の並びの鍵。
+// 戻り値 = [{ memo, text, at, file }] (書いた時刻の新しい順・時刻の無い物は後ろ)。本文が空の物は出さない (別の端末が打っているかもしれない)。
+export const PINNED_MEMO_FILE_RE = /^pinned-memo-([a-z0-9]{1,16})\.json$/;
+export function findRemovedPinnedMemos({ fileNames = [], remote = {}, local = {}, inUse = [] } = {}) {
+    const used = new Set(inUse);
+    const keys = new Set();
+    for (const n of fileNames) { const mm = PINNED_MEMO_FILE_RE.exec(String(n)); if (mm) keys.add(mm[1]); }
+    for (const k of Object.keys(local)) keys.add(k);
+    const out = [];
+    for (const k of keys) {
+        if (k === PINNED_MEMO_MAIN || !isPinnedMemoId(k) || used.has(k)) continue;
+        const r = remote[k];
+        const rt = r && typeof r.text === 'string' ? r.text : '';
+        const lt = typeof local[k] === 'string' ? local[k] : '';
+        const text = rt.trim() ? rt : lt;
+        if (!text.trim()) continue;
+        out.push({ memo: k, text, at: rt.trim() && r && typeof r.at === 'string' ? r.at : null, file: rt.trim() ? `pinned-memo-${k}.json` : null });
+    }
+    const t = (x) => { const v = Date.parse(x.at || ''); return Number.isFinite(v) ? v : -Infinity; };
+    return out.sort((a, b) => t(b) - t(a));
+}
+
 export function buildPinnedMemoFile(text, now = new Date()) {
     return JSON.stringify({ v: 1, text: String(text ?? ''), at: now.toISOString() }, null, 2);
 }
@@ -362,7 +385,9 @@ export function activate(api) {
     // 別の鍵の行は本文も突き合わせも混ざらない。同じ鍵の行が2枚在る時だけ同じ本文が出る。
     const ls = {
         get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
-        set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* 容量・無効。画面の本文は残る */ } }
+        set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* 容量・無効。画面の本文は残る */ } },
+        remove(k) { try { localStorage.removeItem(k); } catch (_) { /* 無効 */ } },
+        keys() { try { return Object.keys(localStorage); } catch (_) { return []; } }
     };
     const pmMemos = new Map(); // 鍵 -> そのメモの入れ物
     const pmOf = (memo) => {
@@ -505,6 +530,76 @@ export function activate(api) {
         return true;
     };
     const pmCardMemo = new WeakMap(); // ホームのカード -> 描いた鍵 (鍵決めで並びを読む)
+    // ===== 外したメモ (イシュー#990) =====
+    // 本文が空のカードに「外したメモが N 件あります」。押すと一覧 →「ここに戻す」(行の鍵を付け替える) /「消す」(確かめた後)。
+    // 消すのは本人が「消す」を押した時だけ。口 (一覧・消す・行の鍵を書く) が無い本体・未接続・読めない時は出さない。
+    const pmRemovedAvailable = () => ['listPluginFiles', 'deletePluginFile', 'setWidgetConfig', 'readPluginFile'].every(k => typeof api[k] === 'function');
+    const pmInUse = () => {
+        const grid = document.getElementById('dashboard-grid');
+        if (!grid) return [];
+        return Array.from(grid.querySelectorAll('.dashboard-widget')).map(c => pmCardMemo.get(c)).filter(Boolean);
+    };
+    const pmLocalTexts = () => {
+        const out = {};
+        const pre = `${PINNED_MEMO_KEY}:`;
+        for (const k of ls.keys()) if (k.startsWith(pre)) { const v = ls.get(k); if (v) out[k.slice(pre.length)] = v; }
+        return out;
+    };
+    const pmFindRemoved = async () => {
+        if (!pmRemovedAvailable()) return [];
+        let names;
+        try { names = await api.listPluginFiles(); } catch (_) { return []; } // 未接続・読めない
+        const remote = {};
+        for (const n of names || []) {
+            const mm = PINNED_MEMO_FILE_RE.exec(String(n));
+            if (!mm) continue;
+            let raw;
+            try { raw = await api.readPluginFile(n); } catch (_) { return []; } // 1つでも読めない時は出さない
+            const f = parsePinnedMemoFile(raw);
+            if (f.kind === 'ok') remote[mm[1]] = { text: f.text, at: f.at };
+        }
+        return findRemovedPinnedMemos({ fileNames: names || [], remote, local: pmLocalTexts(), inUse: pmInUse() });
+    };
+    const pmDate = (at) => { const d = new Date(at || ''); return Number.isFinite(d.getTime()) ? `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}` : ''; };
+    const pmHead = (text, n = 40) => { const one = String(text).replace(/\s+/g, ' ').trim(); return one.length > n ? `${one.slice(0, n)}…` : one; };
+    // 外したメモの入口と一覧を、本文が空のカード (鍵 m) に描く
+    const pmDrawRemoved = async (host, m, box) => {
+        const list = await pmFindRemoved();
+        if (!box.isConnected) return;
+        const entry = box.querySelector('.wp-pm-removed');
+        const ul = box.querySelector('.wp-pm-removed-list');
+        // 探している間に本文が入った (保存先から取った・打った) カードには出さない
+        const stillEmpty = !box.querySelector('.wp-pm-write').hidden;
+        entry.hidden = list.length === 0 || !stillEmpty;
+        if (entry.hidden) { ul.hidden = true; ul.innerHTML = ''; entry.setAttribute('aria-expanded', 'false'); return; }
+        entry.querySelector('span').textContent = `外したメモが ${list.length} 件あります`;
+        ul.innerHTML = list.map((r, i) => `<li class="wp-pm-removed-row" data-i="${i}"><div class="wp-pm-removed-text">${esc(pmHead(r.text))}</div>${r.at ? `<div class="wp-pm-removed-at">${esc(pmDate(r.at))}</div>` : ''}<div class="wp-pm-removed-ops"><button type="button" class="btn btn-small btn-secondary wp-pm-restore">ここに戻す</button><button type="button" class="btn btn-small btn-danger wp-pm-delete">消す</button></div></li>`).join('');
+        ul.querySelectorAll('.wp-pm-removed-row').forEach((li) => {
+            const r = list[Number(li.dataset.i)];
+            li.querySelector('.wp-pm-restore').addEventListener('click', async (e) => {
+                e.stopPropagation();
+                // 空のカードの行の鍵を付け替える。空だった鍵の端末の値は消す (本文が空の時だけ)
+                const ok = await Promise.resolve(api.setWidgetConfig(host, { memo: r.memo })).catch(() => false);
+                if (ok === false) { window.toast?.('メモを戻せませんでした。', { type: 'error' }); return; }
+                if (!pmReadLocal(m).trim() && m.typed === null) { ls.remove(m.names.key); ls.remove(m.names.baseKey); }
+                const to = pmOf(r.memo);
+                if (!pmReadLocal(to).trim() && r.text) ls.set(to.names.key, r.text);
+                pmDraw(host, to, null);
+            });
+            li.querySelector('.wp-pm-delete').addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const confirm = window.confirmDialog;
+                if (typeof confirm !== 'function') return;
+                const yes = await confirm({ title: 'このメモを消しますか？', message: `「${pmHead(r.text, 60)}」\nほかの端末からも消えます。元には戻せません。`, okLabel: '消す', cancelLabel: '消さない', danger: true });
+                if (!yes) return;
+                const names = pinnedMemoNames(r.memo);
+                try { if (r.file) await api.deletePluginFile(names.file); } catch (_) { window.toast?.('メモを消せませんでした。', { type: 'error' }); return; }
+                ls.remove(names.key); ls.remove(names.baseKey);
+                pmMemos.delete(r.memo);
+                pmDrawRemoved(host, m, box);
+            });
+        });
+    };
     // 1枚を鍵 m のメモとして描く。
     // 読む表示 (Markdown・イシュー#978) と編集 (今の欄) を「編集」「完了」で切り替える。
     // 本文が空の時は欄だけ (今と同じ姿)。Markdown を描く口が無い本体では欄だけで動かす。
@@ -513,7 +608,7 @@ export function activate(api) {
         if (card) pmCardMemo.set(card, m.memo);
         const md = typeof api.renderMarkdown === 'function';
         host.innerHTML = md
-            ? `<div class="wp-pm"><div class="wp-pm-view md-body" hidden></div><textarea class="widget-pinned-memo" placeholder="${esc(PM_PLACEHOLDER)}"></textarea><button type="button" class="wp-pm-write" hidden>${icon('pencil', 14)}<span>メモを書く</span></button><button type="button" class="btn btn-small btn-secondary wp-pm-toggle" hidden></button></div>`
+            ? `<div class="wp-pm"><div class="wp-pm-view md-body" hidden></div><textarea class="widget-pinned-memo" placeholder="${esc(PM_PLACEHOLDER)}"></textarea><button type="button" class="wp-pm-write" hidden>${icon('pencil', 14)}<span>メモを書く</span></button><button type="button" class="wp-pm-removed" aria-expanded="false" hidden>${icon('rotate-ccw', 14)}<span></span></button><ul class="wp-pm-removed-list" hidden></ul><button type="button" class="btn btn-small btn-secondary wp-pm-toggle" hidden></button></div>`
             : `<textarea class="widget-pinned-memo" placeholder="${esc(PM_PLACEHOLDER)}"></textarea>`;
         const ta = host.querySelector('textarea');
         ta.value = m.typed !== null ? m.typed : pmReadLocal(m);
@@ -527,6 +622,14 @@ export function activate(api) {
             const view = wrap.querySelector('.wp-pm-view');
             const btn = wrap.querySelector('.wp-pm-toggle');
             const write = wrap.querySelector('.wp-pm-write');
+            const removed = wrap.querySelector('.wp-pm-removed');
+            const removedList = wrap.querySelector('.wp-pm-removed-list');
+            let removedLooked = false;
+            removed.addEventListener('click', (e) => {
+                e.stopPropagation();
+                removedList.hidden = !removedList.hidden;
+                removed.setAttribute('aria-expanded', String(!removedList.hidden));
+            });
             let editing = false;
             let noFace = !pmFaceAvailable(); // 面を開けなかった＝この欄で書く (前と同じ姿)
             let shownText = null;
@@ -545,6 +648,9 @@ export function activate(api) {
                 view.hidden = !reading;
                 ta.hidden = reading || writeLine;
                 write.hidden = !writeLine;
+                // 外したメモの入口は本文が空のカードだけ (一度だけ探す)
+                if (!writeLine) { removed.hidden = true; removedList.hidden = true; removedLooked = false; }
+                else if (!removedLooked && pmRemovedAvailable()) { removedLooked = true; pmDrawRemoved(host, m, wrap); }
                 btn.hidden = empty;
                 const mode = reading ? 'read' : 'edit';
                 if (mode !== shownMode) {
@@ -694,6 +800,13 @@ export function activate(api) {
         .wp-pm-write { display: flex; align-items: center; gap: 0.4rem; width: 100%; min-height: 40px; padding: 0.5rem; background: none; border: 1px dashed var(--line); border-radius: 6px; font: inherit; font-size: 0.85rem; color: var(--muted); text-align: left; cursor: pointer; }
         .wp-pm-write:hover, .wp-pm-write:focus-visible { color: var(--accent); }
         .wp-pm-write[hidden] { display: none; }
+        .wp-pm-removed { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.3rem; background: none; border: 0; padding: 0.2rem 0; font: inherit; font-size: 0.8rem; color: var(--accent); cursor: pointer; }
+        .wp-pm-removed[hidden], .wp-pm-removed-list[hidden] { display: none; }
+        .wp-pm-removed-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+        .wp-pm-removed-row { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem 0; border-top: 1px solid var(--line); min-width: 0; }
+        .wp-pm-removed-text { font-size: 0.85rem; overflow-wrap: anywhere; }
+        .wp-pm-removed-at { font-size: 0.72rem; color: var(--muted); }
+        .wp-pm-removed-ops { display: flex; gap: 0.4rem; flex-wrap: wrap; }
     `);
 
     return {
