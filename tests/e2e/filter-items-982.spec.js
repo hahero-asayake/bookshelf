@@ -2,6 +2,7 @@
 // 画面の経路 (ポップオーバーの押し・設定のチェック・「項目を選ぶ」・空の時の「絞り込みを解除」) を通して確かめる。
 import { test, expect } from './helpers/test-base.js';
 import { escapeOutOfSettings } from './helpers/settings.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -96,7 +97,7 @@ test('設定＞表示で出し入れ → ポップオーバーに出る/消え�
     await expect(sec(page, 'read')).toBeHidden();
     await expect.poll(() => page.evaluate(() => JSON.stringify(window.bookshelf.userData.settings.filterItems))).toBe('{"read":false}');
     await page.reload();
-    await page.waitForFunction(() => window.bookshelf && (window.bookshelf.books || []).length > 0);
+    await waitForAppLoaded(page, { minBooks: 1 });
     await page.evaluate(() => window.bookshelf.switchBookshelf('all')); // 再読込はホームから始まる
     await openFilter(page);
     await expect(sec(page, 'read')).toBeHidden();
