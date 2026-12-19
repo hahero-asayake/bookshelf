@@ -45,6 +45,8 @@ async function bootWithHub(page) {
     await page.goto('index.html');
     await confirmOk(page);
     await expect.poll(() => hub.has(shelfFile('all'))).toBe(true);
+    // 起動の後に1回、widget-pack がピン留めメモの初めの本文を自分の data へ書く。届くまで待ってから返す (path を問わない失敗の注入を遅れた1回が食わないように・イシュー#997)
+    await expect.poll(() => pinnedMemoLanded((p) => hub.has(p)), { timeout: 15_000 }).toBe(true);
     return { remote: hub, inject: hub };
 }
 
@@ -59,6 +61,8 @@ async function bootWithGitHub(page) {
     await page.goto('index.html');
     await confirmOk(page);
     await expect.poll(() => gh.has(shelfFile('all'))).toBe(true);
+    // 起動の後に1回、widget-pack がピン留めメモの初めの本文を自分の data へ書く。届くまで待ってから返す (path を問わない失敗の注入を遅れた1回が食わないように・イシュー#997)
+    await expect.poll(() => pinnedMemoLanded((p) => gh.has(p)), { timeout: 15_000 }).toBe(true);
     return { remote: gh, inject: gh };
 }
 
@@ -155,8 +159,6 @@ for (const { name, boot, kind, message } of BACKENDS) {
             const keep = await createShelf(page, remote, '残す本棚');
             const gone = await createShelf(page, remote, '消す本棚');
 
-            // 失敗を注入する前に、widget-pack のピン留めメモの初めの本文 (起動の後に1回) が届くのを待つ (注入は path を問わない＝遅れた1回が食う・イシュー#997)
-            if (kind === 'network') await expect.poll(() => pinnedMemoLanded((p) => remote.has(p)), { timeout: 15_000 }).toBe(true);
             // 通常の保存: 最初の1回＋自動の再試行3回が全部失敗する
             await inject.failNextWrites(4);
             await renameShelf(page, keep, '改名1');
@@ -254,6 +256,8 @@ async function bootWithRefreshableGitHub(page) {
     await page.goto('index.html');
     await confirmOk(page);
     await expect.poll(() => gh.has(shelfFile('all'))).toBe(true);
+    // 起動の後に1回、widget-pack がピン留めメモの初めの本文を自分の data へ書く。届くまで待ってから返す (path を問わない失敗の注入を遅れた1回が食わないように・イシュー#997)
+    await expect.poll(() => pinnedMemoLanded((p) => gh.has(p)), { timeout: 15_000 }).toBe(true);
     return { remote: gh, refreshCalls };
 }
 
