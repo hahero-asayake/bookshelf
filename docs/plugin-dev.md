@@ -380,7 +380,7 @@ api.registerWidget({ id: 'unread-goal', label: '積読を減らす', icon: 'targ
 // カードの中のボタンから開く時: button.addEventListener('click', () => api.openWidgetSettings(host));
 ```
 
-初めてホームを開く人の並び（並びを一度も保存していない人）にもカードを出したい時は、`defaultLayout: { after?, spanMobile?, config? }` を渡します。`after` に書いた id のカードの直後に入ります（`after` を書かない・その id が並びに無い時は末尾）。幅は `defaultSpan` です。既に並びを持っている人のホームには足されません。「最初の並びに戻す」を押した時の並びにも入ります。プラグインを無効にすると、既定の並びからも消えます。形が違う時は警告を出し、既定の並びには入れません（ウィジェットの登録はそのまま通ります）。
+初めてホームを開く人の並び（並びを一度も保存していない人）にもカードを出したい時は、`defaultLayout: { after?, span?, spanMobile?, config? }` を渡します。`after` に書いた id のカードの直後に入ります（`after` を書かない・その id が並びに無い時は末尾）。幅は `span` です（そのウィジェットの `allowedSizes` の列数のどれか＝3・6・9・12。書かない・選べない数の時は `defaultSpan`。選べない数の時は警告を出します）。`defaultSpan` は、利用者が「ウィジェット追加」で足す時の幅のままです。既に並びを持っている人のホームには足されません。「最初の並びに戻す」を押した時の並びにも入ります。プラグインを無効にすると、既定の並びからも消えます。形が違う時は警告を出し、既定の並びには入れません（ウィジェットの登録はそのまま通ります）。
 
 ```js
 api.registerWidget({ id: 'my-memo', label: 'メモ', icon: 'pin', defaultLayout: { after: 'today-pick' }, render(host) { /* ... */ } });
@@ -539,6 +539,7 @@ api.registerCommand({
 | `registerWidget({ id, label, icon?, defaultSpan?, allowedSizes?, settings?, defaultLayout?, render })` | ホームにウィジェットを足す。`defaultLayout` で既定の並びにも入る。 |
 | `renderMarkdown(text)` | Markdown を HTML の文字列にする（長文メモを公開の記事にする時と同じ処理）。 |
 | `openWidgetSettings(el)` | 自分のウィジェットの設定の面を開く（`el` は `render` に渡された `host` かその中の要素）。 |
+| `setWidgetConfig(el, partial)` | 自分のウィジェットの、置いた1枚（並びの行）の `config` に `partial`（素のオブジェクト）を混ぜて保存する。描き直さない。同じウィジェットを2枚置けば別々の `config` を持つ。戻り値は `Promise<boolean>`（自分のウィジェットでない・保存できない時は `false`）。 |
 | `removeWidget(id)` | ウィジェットを外す。 |
 | `registerBookFilter(fn)` | 蔵書の一覧を絞り込む関数を足す。 |
 | `registerActiveFilter({ isActive, reset? })` | 「いま絞り込み中か」をアプリに伝える。 |

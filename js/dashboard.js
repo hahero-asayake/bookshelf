@@ -84,8 +84,9 @@ class BookshelfDashboard {
         { id: 'counter-shelves',      span: 3 },
         { id: 'counter-this-month',   span: 3 },
         { id: 'counter-unrated',      span: 3 },
-        { id: 'recent-books',         span: 9 },
-        { id: 'today-pick',           span: 6 },
+        // recent-books と today-pick は同じ行 (PC は 9+3・スマホは半分ずつ・イシュー#986)。registry の defaultSpan (足す時の幅) は別
+        { id: 'recent-books',         span: 9, spanMobile: 'half' },
+        { id: 'today-pick',           span: 3, spanMobile: 'half' },
         { id: 'bookshelf-highlights', span: 12 },
         { id: 'reading-stats',        span: 12 }
     ];
@@ -188,7 +189,8 @@ class BookshelfDashboard {
 
     /**
      * 既定の並び (イシュー#978)。DEFAULT_LAYOUT の写しに、registry を登録順に見て defaultLayout の申告が
-     * 在る部品を after の直後 (after が無い・その id が並びに無い時は末尾) へ差す。span は defaultSpan。
+     * 在る部品を after の直後 (after が無い・その id が並びに無い時は末尾) へ差す。span は申告の span
+     * (widgetDefaultLayoutFrom が allowedSizes の列数だけ通す・イシュー#986)、無ければ defaultSpan。
      * 同じ id は2回足さない。registry から消えた部品 (プラグインを切った) は申告ごと消える。
      */
     defaultLayout() {
@@ -196,7 +198,7 @@ class BookshelfDashboard {
         for (const [id, entry] of Object.entries(this._registry || {})) {
             const dl = entry && entry.defaultLayout;
             if (!dl || out.some(w => w.id === id)) continue;
-            const row = { id, span: entry.defaultSpan };
+            const row = { id, span: dl.span || entry.defaultSpan };
             if (dl.spanMobile) row.spanMobile = dl.spanMobile;
             if (dl.config) row.config = JSON.parse(JSON.stringify(dl.config));
             const at = dl.after ? out.findIndex(w => w.id === dl.after) : -1;
@@ -1545,15 +1547,17 @@ class BookshelfDashboard {
 
     /**
      * カードに対応する layout エントリの config を更新して保存 (再描画はしない)。
+     * 返り値は保存の Promise<boolean> (カードと行が合わない→false・保存が例外→false)。
+     * 見出しの欄はこれを待たずに呼ぶ。プラグインの api.setWidgetConfig (イシュー#986) は待って結果を返す。
      */
     _setWidgetConfig(card, partial) {
-        if (!card) return;
+        if (!card) return Promise.resolve(false);
         const uid = card.dataset.widgetId;
         const [id, n] = String(uid || '').split('#');
         const layout = this.getLayout();
-        if (!layout[Number(n)] || layout[Number(n)].id !== id) return;
+        if (!layout[Number(n)] || layout[Number(n)].id !== id) return Promise.resolve(false);
         layout[Number(n)].config = { ...(layout[Number(n)].config || {}), ...partial };
-        this.saveLayout(layout);
+        return this.saveLayout(layout).then(() => true, (e) => { console.warn('[dashboard] _setWidgetConfig: 保存できませんでした', e); return false; });
     }
 
     _renderCounterTotal(host, app) {

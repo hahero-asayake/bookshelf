@@ -28,8 +28,10 @@
 // 拡張レジストリ (forPlugin スコープ API):
 //   registerCommand({ id, title, icon, keywords, run })  ⌘K パレットにコマンド追加
 //   registerWidget({ id, label, icon, defaultSpan, allowedSizes, defaultLayout?, render })  ダッシュボードに widget 追加 (allowedSpans は互換)
-//       defaultLayout { after?, spanMobile?, config? } を渡すと「既定の並び」(並びを一度も保存していない人のホーム・
+//       defaultLayout { after?, span?, spanMobile?, config? } を渡すと「既定の並び」(並びを一度も保存していない人のホーム・
 //       「最初の並びに戻す」) の after の直後 (無ければ末尾) に入る (加算スロット・イシュー#978)。既に並びを持つ人には足さない。
+//       span (イシュー#986) はその部品の allowedSizes の列数のどれか (外れ・省略は defaultSpan)。
+//   setWidgetConfig(el, partial) → Promise<boolean>  自分のウィジェットの置いた1枚 (行) の config に混ぜて保存・描き直さない (イシュー#986)
 //   registerDetailSection({ id, render })  本詳細ペインにセクション追加 (render(host, book, ctx))
 //   registerArticleLayout({ id, label, description?, icon? }) / registerArticleColor({ id, label, description?, swatch? })
 //       記事エディタ「見た目」リストに項目を加算 (加算スロット・既存項目の置換/除去は不可。公開側の描画は未対応=07)
@@ -262,6 +264,8 @@ class BookshelfPluginAPI {
             registerSettings: (render) => { self.registerSettings(render, pluginId); reg.settingsRegistered = true; },
             // イシュー#911: 自分のウィジェットの設定の面を開く (el = render に渡した host かその中の要素)
             openWidgetSettings: (el) => self.openWidgetSettings(el, pluginId),
+            // イシュー#986: 自分のウィジェットの行 (置いた1枚) の config に partial を混ぜて保存する (描き直さない)
+            setWidgetConfig: (el, partial) => self.setWidgetConfig(el, partial, pluginId),
             getConfig: () => self.getPluginConfig(pluginId),
             setConfig: (partial) => self.setPluginConfig(pluginId, partial),
             writePluginFile: (rel, text) => self.writePluginFile(pluginId, rel, text),
@@ -723,7 +727,7 @@ class BookshelfPluginAPI {
             plugin: true,
             pluginId,
             settingsFields: (typeof WidgetSettings !== 'undefined') ? WidgetSettings.normalizeFields(settings, undefined, `plugin "${pluginId}" widget "${id}"`) : [],
-            defaultLayout: BookshelfPluginAPI.widgetDefaultLayoutFrom(defaultLayout, `plugin "${pluginId}" widget "${id}"`),
+            defaultLayout: BookshelfPluginAPI.widgetDefaultLayoutFrom(defaultLayout, `plugin "${pluginId}" widget "${id}"`, BookshelfPluginAPI.widgetSizesFrom(allowedSizes, allowedSpans)),
             render(host, app, config) {
                 try { render(host, app, config); }
                 catch (e) { console.error(`[plugin widget "${id}"]`, e); host.textContent = 'ウィジェットを出せませんでした'; }
@@ -748,6 +752,25 @@ class BookshelfPluginAPI {
         if (!(entry.settingsFields || []).length || typeof dash.openWidgetSettings !== 'function') return false;
         return dash.openWidgetSettings(uid, card) !== false;
     }
+    // プラグインが自分のウィジェットの行の config に partial を混ぜて保存する (イシュー#986)。描き直さない。
+    // el = render に渡した host かその中の要素。行は置いた1枚ごと (同じ部品を2枚置けば別の行)。
+    // 自分のプラグインのウィジェットでない・partial が素のオブジェクトでない・カードと行が合わない・保存の失敗 → false
+    async setWidgetConfig(el, partial, pluginId = this._pluginId) {
+        const dash = this._app.dashboard;
+        const card = el && typeof el.closest === 'function' ? el.closest('.dashboard-widget') : null;
+        if (!dash || !card || typeof dash._setWidgetConfig !== 'function') return false;
+        const id = (card.dataset.widgetId || '').split('#')[0];
+        const entry = dash._registry && dash._registry[id];
+        if (!entry || !entry.plugin || entry.pluginId !== pluginId) {
+            console.warn(`[pluginAPI] setWidgetConfig: "${id}" は "${pluginId}" のウィジェットではありません`);
+            return false;
+        }
+        if (!partial || typeof partial !== 'object' || Array.isArray(partial) || Object.getPrototypeOf(partial) !== Object.prototype) {
+            console.warn('[pluginAPI] setWidgetConfig: partial は素のオブジェクトにしてください');
+            return false;
+        }
+        return (await dash._setWidgetConfig(card, JSON.parse(JSON.stringify(partial)))) === true;
+    }
     // registerWidget の大きさの引数を allowedSizes (SIZE_COLS のキーの配列・SIZE_COLS の順) に揃える (イシュー#830)。
     static widgetSizesFrom(allowedSizes, allowedSpans) {
         const D = (typeof BookshelfDashboard !== 'undefined') ? BookshelfDashboard : null;
@@ -760,17 +783,26 @@ class BookshelfPluginAPI {
         keys = order.filter(k => keys.includes(k));
         return keys.length ? keys : order.slice();
     }
-    // registerWidget の defaultLayout (既定の並びへの申告・イシュー#978) を { after, spanMobile, config } に揃える。
+    // registerWidget の defaultLayout (既定の並びへの申告・イシュー#978) を { after, span, spanMobile, config } に揃える。
     // 省略は null (申告なし)。形が違う時は warn して申告なしとして扱う (登録そのものは通す)。
-    static widgetDefaultLayoutFrom(dl, where = '') {
+    // span (イシュー#986) は allowedSizes の段の列数 (SIZE_COLS) に在る数だけ通す。外れは warn して span なし (= defaultSpan)。
+    static widgetDefaultLayoutFrom(dl, where = '', allowedSizes = null) {
         if (dl === undefined || dl === null) return null;
         const bad = (why) => { console.warn(`[pluginAPI] registerWidget: defaultLayout ${why} のため既定の並びには入れません (${where})`); return null; };
         if (typeof dl !== 'object' || Array.isArray(dl)) return bad('はオブジェクトでない');
         if (dl.after !== undefined && (typeof dl.after !== 'string' || !dl.after)) return bad('の after が文字列でない');
         if (dl.spanMobile !== undefined && dl.spanMobile !== 'half' && dl.spanMobile !== 'full') return bad("の spanMobile が 'half'|'full' でない");
         if (dl.config !== undefined && (typeof dl.config !== 'object' || dl.config === null || Array.isArray(dl.config))) return bad('の config がオブジェクトでない');
+        let span = null;
+        if (dl.span !== undefined) {
+            const D = (typeof BookshelfDashboard !== 'undefined') ? BookshelfDashboard : null;
+            const cols = D ? (Array.isArray(allowedSizes) ? allowedSizes : Object.keys(D.SIZE_COLS)).map(k => D.SIZE_COLS[k]).filter(Boolean) : [];
+            if (typeof dl.span === 'number' && cols.includes(dl.span)) span = dl.span;
+            else console.warn(`[pluginAPI] registerWidget: defaultLayout の span ${JSON.stringify(dl.span)} は選べる幅 (${cols.join('/')}) に無いため使いません (${where})`);
+        }
         return {
             after: dl.after || null,
+            span,
             spanMobile: dl.spanMobile || null,
             config: dl.config ? JSON.parse(JSON.stringify(dl.config)) : null
         };

@@ -56,6 +56,40 @@ describe('既定の並びへの申告 (registerWidget の defaultLayout)', () =>
         expect(warn).toHaveBeenCalledTimes(3);
         warn.mockRestore();
     });
+    // イシュー#986: 申告の span
+    it('申告の span (その部品の allowedSizes の列数) が既定の並びの幅になる', () => {
+        const { dash, api } = makeApp();
+        api.forPlugin('p1').registerWidget({ id: 'wide', render: noop, defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], defaultLayout: { after: 'today-pick', span: 12, spanMobile: 'full' } });
+        expect(dash.getLayout().find(w => w.id === 'wide')).toMatchObject({ span: 12, spanMobile: 'full' });
+        expect(dash._registry.wide.defaultSpan).toBe(6); // 足す時の幅は変えない
+    });
+    it('申告の span が選べる幅に無い (4・allowedSizes の外・数でない) 時は warn して defaultSpan・登録と既定の並びへの申告は通す', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(noop);
+        const { dash, api } = makeApp();
+        const p = api.forPlugin('p1');
+        expect(p.registerWidget({ id: 's4', render: noop, defaultSpan: 6, defaultLayout: { span: 4 } })).toBe('s4');
+        p.registerWidget({ id: 'sOut', render: noop, defaultSpan: 6, allowedSizes: ['sm', 'md'], defaultLayout: { span: 12 } });
+        p.registerWidget({ id: 'sStr', render: noop, defaultSpan: 3, defaultLayout: { span: '12' } });
+        const rows = dash.getLayout();
+        expect(rows.find(w => w.id === 's4').span).toBe(6);
+        expect(rows.find(w => w.id === 'sOut').span).toBe(6);
+        expect(rows.find(w => w.id === 'sStr').span).toBe(3);
+        expect(warn).toHaveBeenCalledTimes(3);
+        warn.mockRestore();
+    });
+    it('span の無い古い申告は今のまま defaultSpan', () => {
+        const { dash, api } = makeApp();
+        api.forPlugin('p1').registerWidget({ id: 'old', render: noop, defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], defaultLayout: { after: 'today-pick', config: { starter: true } } });
+        expect(dash.getLayout().find(w => w.id === 'old')).toMatchObject({ span: 6, config: { starter: true } });
+    });
+    it('本体の既定の並び: recent-books 9 と today-pick 3 が同じ行 (スマホは半分ずつ)', () => {
+        const { dash } = makeApp();
+        const rows = dash.getLayout();
+        const i = rows.findIndex(w => w.id === 'recent-books');
+        expect(rows[i]).toMatchObject({ span: 9, spanMobile: 'half' });
+        expect(rows[i + 1]).toMatchObject({ id: 'today-pick', span: 3, spanMobile: 'half' });
+        expect(dash._registry['today-pick'].defaultSpan).toBe(6);
+    });
     it('home.widgets が空でない (並びを持つ) 人には足さない', () => {
         const { dash, api } = makeApp([{ id: 'counter-total', span: 3 }, { id: 'today-pick', span: 6 }]);
         api.forPlugin('p1').registerWidget({ id: 'memo', render: noop, defaultLayout: { after: 'today-pick' } });
