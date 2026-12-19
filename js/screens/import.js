@@ -873,7 +873,7 @@ class _ImportMethods {
     //  - Amazon を開いた時 (中継の id が在る時) に waiting で書く。新しく開いたら置き換える
     //  - 届いた・「待機をやめる」・15分で idle (届いた時は delivered も立てる)
     //  - 再読み込みの後は、waiting かつ15分以内なら同じ id で待ちを続ける (_resumeKindleRelayWait)
-    //  - idle で届いていない間は、タブへ戻った時と取込の画面を開いた時に1回だけ読む (_pickUpKindleRelay)
+    //  - idle の間は、タブへ戻った時と取込の画面を開いた時に1回だけ読む (_pickUpKindleRelay・届いた後の押し直しも拾う)
 
     _kindleRelayLoad() {
         try {
@@ -926,13 +926,22 @@ class _ImportMethods {
         };
     }
 
-    /** 中継で届いた物の受け取り手 (待っている間に届いた時も、待ちの後に拾った時も同じ) */
+    /**
+     * 中継で届いた物の受け取り手 (待っている間に届いた時も、待ちの後に拾った時も同じ)。
+     * 渡している間は拾いの印を立てる＝受け取り手が呼ぶ showImportModal から、もう1回拾いに行かない (1本にする)
+     */
     async _deliverKindleRelay(kind, items) {
-        if (kind === 'highlights') { await this._showHighlightsConfirm(items); return; }
-        if (items.length === 0) { toast('取込対象の本がありませんでした。', { type: 'warn' }); return; }
-        toast(`${items.length}冊の一覧が届きました。`, { type: 'success' });
-        this.showImportModal();
-        this.showBookSelectionForImport(items, 'relay');
+        const prev = this._kindleRelayPicking;
+        this._kindleRelayPicking = true;
+        try {
+            if (kind === 'highlights') { await this._showHighlightsConfirm(items); return; }
+            if (items.length === 0) { toast('取込対象の本がありませんでした。', { type: 'warn' }); return; }
+            toast(`${items.length}冊の一覧が届きました。`, { type: 'success' });
+            this.showImportModal();
+            this.showBookSelectionForImport(items, 'relay');
+        } finally {
+            this._kindleRelayPicking = prev;
+        }
     }
 
     /**
@@ -961,7 +970,9 @@ class _ImportMethods {
             const data = event.data;
             if (!data || data.type !== spec.msgType) return;
             cleanup('got');
-            spec.onMessage(data);
+            const prev = this._kindleRelayPicking;
+            this._kindleRelayPicking = true; // 受け取り手の showImportModal から拾いに行かない
+            try { spec.onMessage(data); } finally { this._kindleRelayPicking = prev; }
         };
         window.addEventListener('message', handler);
         const left = Math.max(0, KINDLE_RELAY_TTL - (Date.now() - openedAt));
@@ -999,13 +1010,14 @@ class _ImportMethods {
     }
 
     /**
-     * 待ちが終わった後に Amazon 側で押された分を拾う (idle で届いていない控えの id を1回だけ読む)。
+     * 待ちが終わった後に Amazon 側で押された分を拾う (idle の控えの id を1回だけ読む)。
      * タブへ戻った時と取込の画面を開いた時に呼ぶ。受け取り手が showImportModal を呼んでも、走っている間の印で1本にする
      */
     async _pickUpKindleRelay() {
         if (this._kindleRelayPicking || this._kindleImportInFlight) return false;
         const rec = this._kindleRelayLoad();
-        if (!rec || rec.state !== 'idle' || rec.delivered) return false;
+        // 届いた後 (delivered) も読む＝Amazon 側で押し直した分を拾う (ハブは1回限りなので、同じ物は2度届かない)
+        if (!rec || rec.state !== 'idle') return false;
         if (Date.now() - rec.openedAt > KINDLE_RELAY_PICKUP_LIMIT) { this._kindleRelaySave(null); return false; }
         this._kindleRelayPicking = true;
         try {

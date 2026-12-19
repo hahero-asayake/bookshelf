@@ -164,9 +164,16 @@ describe('待ちが終わった後に押された分を拾う', () => {
         expect(app.calls.filter((c) => c[0] === 'hl')).toEqual([['hl', 2]]);
         expect(hub.gets - before).toBe(1); // 受け取り手の showImportModal は拾いに行かない
         expect(rec()).toMatchObject({ state: 'idle', delivered: true });
+        // 届いた後も、開くたびに1回読む (空なら何もしない)。押し直した分は同じ受け取り手へ渡す
         app.showImportModal();
         await vi.advanceTimersByTimeAsync(0);
-        expect(hub.gets - before).toBe(1); // 届いた後は読まない
+        expect(hub.gets - before).toBe(2);
+        expect(app.calls.filter((c) => c[0] === 'hl')).toEqual([['hl', 2]]);
+        hub.box.set(ids(), [{ asin: 'B000000003', items: [{ text: 'c' }] }]);
+        app.showImportModal();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(hub.gets - before).toBe(3); // 開いた分の1回だけ (受け取り手の showImportModal は拾わない)
+        expect(app.calls.filter((c) => c[0] === 'hl')).toEqual([['hl', 2], ['hl', 1]]);
     });
 
     it('蔵書: 15分で止まった後に送られた分を、タブへ戻った時の呼び出しで一覧へ渡す', async () => {
