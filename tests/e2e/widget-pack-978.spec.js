@@ -13,7 +13,7 @@ import { openBookMemoInAppEditor, setBookMemoValue } from './helpers/book-memo.j
 const REMOTE = 'plugins/widget-pack/data/pinned-memo.json';
 const MEMO_KEY = 'bookshelf_pinnedMemo_v1';
 const TOP = 'https://bookshelf.asayake.org/top';
-const STARTER = `Asayake ハブで、ほかの人の記事を読めます。\n\n[新着の記事を見る](${TOP})`;
+const STARTER = `Asayake Reads で、ほかの人の記事を読めます。\n\n[ほかの人が公開した記事を見る](${TOP})`;
 const DEFAULT_CORE_COUNT = 8; // js/dashboard.js の DEFAULT_LAYOUT
 
 const memoBox = (page) => page.locator('#dashboard-grid textarea.widget-pinned-memo');
@@ -124,7 +124,7 @@ test('(2) 空の保存先でホームを開くと、today-pick の直後にハ�
     expect(ids[ids.indexOf('today-pick') + 1]).toBe('pinned-memo');
 
     const link = memoView(page).locator('a');
-    await expect(link).toHaveText('新着の記事を見る');
+    await expect(link).toHaveText('ほかの人が公開した記事を見る');
     await expect(link).toHaveAttribute('href', TOP);
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', /noopener/);

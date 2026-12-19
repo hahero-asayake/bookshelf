@@ -11,6 +11,16 @@ const fixtureUserData = readFileSync(join(here, '../../fixtures/fixture-userdata
 const fixtureLibrary = readFileSync(join(here, '../../fixtures/fixture-library.json'), 'utf-8');
 const savedLayout = JSON.parse(readFileSync(join(here, '../../fixtures/x2-saved-layout.json'), 'utf-8'));
 
+// イシュー#986: 既定の並び (js/dashboard.js の DEFAULT_LAYOUT) の today-pick を 6→3 にし recent-books 9 の隣へ置いたため、
+// 既定の並びには空き (穴) が無くなった。空きの振る舞いを見る特性テストは、#986 より前の既定の並び (recent-books 9 の右に
+// 3列・today-pick 6 の右に 6列の空き・スマホは today-pick の隣に半分の空き) を保存済みの並びとして置いて始める
+// (期待値は前のまま＝見ている振る舞いは変えていない。変えたのは始めの並びの出どころだけ)。
+const HOLE_LAYOUT = [
+    { id: 'counter-total', span: 3 }, { id: 'counter-shelves', span: 3 }, { id: 'counter-this-month', span: 3 }, { id: 'counter-unrated', span: 3 },
+    { id: 'recent-books', span: 9 }, { id: 'today-pick', span: 6 }, { id: 'bookshelf-highlights', span: 12 }, { id: 'reading-stats', span: 12 },
+];
+const withHoleLayout = (json) => { const ud = JSON.parse(json); ud._storage = ud._storage || {}; ud._storage.main = { ...(ud._storage.main || {}), home: { widgets: HOLE_LAYOUT } }; return JSON.stringify(ud); };
+
 async function bootApp(page, userDataJson = fixtureUserData) {
     await page.addInitScript(([userData, library]) => {
         localStorage.setItem('virtualBookshelf_userData', userData);
@@ -35,7 +45,7 @@ const isNarrow = (testInfo) => (testInfo.project.use.viewport?.width || 1280) <=
 
 test.describe('X2: 空きの枠と、小の隣に小 (2手以内)', () => {
     test('編集モードでは「＋ここに追加」の枠が常に見え、枠を足しても部品の位置は変わらない', async ({ page }, testInfo) => {
-        await bootApp(page);
+        await bootApp(page, withHoleLayout(fixtureUserData));
         await enterEditMode(page);
         const holes = page.locator('#dashboard-grid .widget-hole');
         await expect(holes).toHaveCount(isNarrow(testInfo) ? 1 : 2); // 実測 (x2-design.md §2)
@@ -50,7 +60,7 @@ test.describe('X2: 空きの枠と、小の隣に小 (2手以内)', () => {
     });
 
     test('W2: 枠を押す→候補を押す (2手) で、その空きに入る。候補は空きに入る大きさの部品だけ', async ({ page }, testInfo) => {
-        await bootApp(page);
+        await bootApp(page, withHoleLayout(fixtureUserData));
         await enterEditMode(page);
         const before = await widgetIds(page);
         await page.locator('#dashboard-grid .widget-hole').first().click();                 // 1手目

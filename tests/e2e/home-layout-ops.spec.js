@@ -268,8 +268,11 @@ for (const W of WIDTHS) {
             const from = { x: h.x + h.width / 2, y: h.y + h.height / 2 };
             const gb = await page.locator('#dashboard-grid').boundingBox();
             const cb = await card.boundingBox();
-            // スマホ (2列) は右端まで引いて全幅へ。PC (12列) は左へ縮めて小 (3列) へ
-            const to = W.width <= 900 ? { x: gb.x + gb.width - 4, y: from.y } : { x: cb.x + gb.width * 2.6 / 12, y: from.y };
+            // スマホ (2列) は右端まで引いて全幅へ。PC (12列) は今の段 (3/6) の他方へ引く
+            // (#986 で既定の today-pick が 6→3 になった。既定の幅に依らないよう、始めの class から行き先を決める)
+            const startSpan = /\bspan-3\b/.test(await card.getAttribute('class')) ? 3 : 6;
+            const pcTarget = startSpan === 3 ? 6 : 3;
+            const to = W.width <= 900 ? { x: gb.x + gb.width - 4, y: from.y } : { x: cb.x + gb.width * (pcTarget === 3 ? 2.6 : 6.2) / 12, y: from.y };
             if (W.touch) {
                 const cdp = await page.context().newCDPSession(page);
                 const pt = (p) => [{ x: Math.round(p.x), y: Math.round(p.y), id: 1 }];
@@ -283,7 +286,7 @@ for (const W of WIDTHS) {
             }
             const rows = () => savedRows(page).then(r => r.find(w => w.id === 'today-pick'));
             if (W.width <= 900) await expect.poll(async () => (await rows())?.spanMobile).toBe('full');
-            else await expect.poll(async () => (await rows())?.span).toBe(3);
+            else await expect.poll(async () => (await rows())?.span).toBe(pcTarget);
             expect(await page.evaluate(() => window.__hloCancels)).toBe(0);
             expect(errors).toEqual([]);
         });
@@ -346,8 +349,7 @@ test.describe('ホームの置き方 案A 右下の角 (1280・マウス)', () =
         const cb = await card.boundingBox();
         await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
         await page.mouse.down();
-        // 12列の幅の 8 列分あたりまで引く → 選べるのは 6 (md)・9 (lg)・12 (xl) の… today-pick は sm/md だけ＝6 のまま
-        // (選べる外へは広げない)。次に左へ 2 列分あたりまで縮める → 3 (sm) に吸い付く
+        // 12列の幅の 8 列分あたりまで引く → today-pick は sm/md だけ＝6 に吸い付く (選べる外へは広げない)
         await page.mouse.move(cb.x + gw * 8 / 12, h.y, { steps: 6 });
         await expect(card).toHaveClass(/span-6/);
         await expect(card).toHaveClass(/is-resizing/);
@@ -355,13 +357,25 @@ test.describe('ホームの置き方 案A 右下の角 (1280・マウス)', () =
         const ghost = page.locator('.widget-resize-ghost');
         await expect(ghost).toHaveCount(1);
         expect((await ghost.boundingBox()).width).toBeGreaterThan((await card.boundingBox()).width);
-        await page.mouse.move(cb.x + gw * 2.6 / 12, h.y, { steps: 6 });
-        await expect(card).toHaveClass(/span-3/);
+        // #986: 既定の today-pick は 3 (recent-books 9 の隣)。6 に広がると次の行へ移るので、ここで一度離して保存を見て、
+        // 移った先から左へ縮める2回目の引きで 3 への吸い付きを見る
         // 引いている間はまだ保存しない
-        expect((await savedRows(page)).find(w => w.id === 'today-pick')?.span ?? 6).toBe(6);
+        expect((await savedRows(page)).find(w => w.id === 'today-pick')?.span ?? 3).toBe(3);
         await page.mouse.up();
         await expect(card).not.toHaveClass(/is-resizing/);
         await expect(page.locator('.widget-resize-ghost')).toHaveCount(0);
+        await expect.poll(async () => (await savedRows(page)).find(w => w.id === 'today-pick')?.span).toBe(6);
+
+        await card.scrollIntoViewIfNeeded();
+        const h2 = await card.locator('.widget-resize').boundingBox();
+        const cb2 = await card.boundingBox();
+        await page.mouse.move(h2.x + h2.width / 2, h2.y + h2.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(cb2.x + gw * 2.6 / 12, h2.y, { steps: 6 });
+        await expect(card).toHaveClass(/span-3/);
+        expect((await savedRows(page)).find(w => w.id === 'today-pick')?.span).toBe(6);
+        await page.mouse.up();
+        await expect(card).not.toHaveClass(/is-resizing/);
         await expect.poll(async () => (await savedRows(page)).find(w => w.id === 'today-pick')?.span).toBe(3);
         expect(errors).toEqual([]);
     });

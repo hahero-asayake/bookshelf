@@ -14,12 +14,22 @@ const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../../fixtures/fixture-userdata.json'), 'utf-8');
 const fixtureLibrary = readFileSync(join(here, '../../fixtures/fixture-library.json'), 'utf-8');
 
-async function bootApp(page) {
+// イシュー#986: 既定の並び (js/dashboard.js の DEFAULT_LAYOUT) の today-pick を 6→3 にし recent-books 9 の隣へ置いたため、
+// 既定の並びには空き (穴) が無くなった。空きの振る舞いを見る特性テストは、#986 より前の既定の並び (recent-books 9 の右に
+// 3列・today-pick 6 の右に 6列の空き・スマホは today-pick の隣に半分の空き) を保存済みの並びとして置いて始める
+// (期待値は前のまま＝見ている振る舞いは変えていない。変えたのは始めの並びの出どころだけ)。
+const HOLE_LAYOUT = [
+    { id: 'counter-total', span: 3 }, { id: 'counter-shelves', span: 3 }, { id: 'counter-this-month', span: 3 }, { id: 'counter-unrated', span: 3 },
+    { id: 'recent-books', span: 9 }, { id: 'today-pick', span: 6 }, { id: 'bookshelf-highlights', span: 12 }, { id: 'reading-stats', span: 12 },
+];
+const withHoleLayout = (json) => { const ud = JSON.parse(json); ud._storage = ud._storage || {}; ud._storage.main = { ...(ud._storage.main || {}), home: { widgets: HOLE_LAYOUT } }; return JSON.stringify(ud); };
+
+async function bootApp(page, userDataJson = fixtureUserData) {
     await page.addInitScript(([userData, library]) => {
         localStorage.setItem('virtualBookshelf_userData', userData);
         localStorage.setItem('virtualBookshelf_library', library);
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
-    }, [fixtureUserData, fixtureLibrary]);
+    }, [userDataJson, fixtureLibrary]);
     await page.goto('index.html');
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData && (window.bookshelf.books || []).length > 0);
     await page.evaluate(() => { window.bookshelf.saveUserData = async () => {}; });
@@ -94,7 +104,7 @@ test.describe('W1/W2: ウィジェットの追加先 (X2で隣・空きに置け
     });
 
     test('W2: 部品を外した後、別の部品を「＋ここに追加」の枠へドラッグすると、その空きに入る // CHAR→X2: 直した(step2 W2)', async ({ page }, testInfo) => {
-        await bootApp(page);
+        await bootApp(page, withHoleLayout(fixtureUserData));
         await enterEditMode(page);
         const narrow = (testInfo.project.use.viewport?.width || 1280) <= 900;
         const cards = page.locator('#dashboard-grid .dashboard-widget');
