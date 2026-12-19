@@ -55,7 +55,7 @@
         for (let k = hi; k >= lo; k = shiftMonth(k, -1)) out.push(k);
         return out;
     }
-    /** 選び (Set の 'from:YYYY-MM'・'to:YYYY-MM') を { from, to } に。無い方は ''。逆なら入れ替える */
+    /** 選び (Set の 'from:YYYY-MM-DD'・'to:YYYY-MM-DD') を { from, to } に。無い方は ''。逆なら入れ替える */
     function rangeOf(sel) {
         let from = '', to = '';
         for (const v of sel || []) {
@@ -66,17 +66,25 @@
         if (from && to && from > to) [from, to] = [to, from];
         return { from, to };
     }
-    /** 購入月が期間に入るか。始めの月の1日 0:00〜終わりの月の末日まで。片方だけでも効く。購入日が無い本は当たらない */
+    /** 1冊の購入日 'YYYY-MM-DD' (端末の暦)。acquiredTime が無い・読めない本は null */
+    function dayOf(book) {
+        const m = monthOf(book);
+        if (m === null) return null;
+        return `${m}-${pad2(new Date(Number(book.acquiredTime)).getDate())}`;
+    }
+    /** Date → 端末の暦の 'YYYY-MM-DD' */
+    const dayKey = (d) => `${monthKey(d.getFullYear(), d.getMonth())}-${pad2(d.getDate())}`;
+    /** 購入日が期間に入るか。始めの日の 0:00〜終わりの日の 23:59:59.999 (端末の暦)。片方だけでも効く。購入日が無い本は当たらない */
     function inRange(book, sel) {
         const { from, to } = rangeOf(sel);
         if (!from && !to) return true;
-        const k = monthOf(book);
+        const k = dayOf(book);
         if (k === null) return false;
         if (from && k < from) return false;
         if (to && k > to) return false;
         return true;
     }
-    /** すぐ選べる候補の期間: 'this-year' 今年1月〜今の月／'last-year' 去年1月〜12月／'past-year' 11か月前〜今の月 */
+    /** すぐ選べる候補の期間: 'this-year' 今年1月1日〜今日／'last-year' 去年1月1日〜12月31日／'past-year' 11か月前の1日〜今日 */
     const RANGE_PRESETS = [
         { value: 'this-year', label: '今年' },
         { value: 'last-year', label: '去年' },
@@ -84,10 +92,10 @@
     ];
     function presetRange(name, now) {
         const d = now instanceof Date ? now : new Date();
-        const y = d.getFullYear(), cur = monthKey(y, d.getMonth());
-        if (name === 'this-year') return { from: monthKey(y, 0), to: cur };
-        if (name === 'last-year') return { from: monthKey(y - 1, 0), to: monthKey(y - 1, 11) };
-        if (name === 'past-year') return { from: shiftMonth(cur, -11), to: cur };
+        const y = d.getFullYear(), cur = monthKey(y, d.getMonth()), today = dayKey(d);
+        if (name === 'this-year') return { from: `${y}-01-01`, to: today };
+        if (name === 'last-year') return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+        if (name === 'past-year') return { from: `${shiftMonth(cur, -11)}-01`, to: today };
         return null;
     }
     /** 今の期間に合う候補 (無ければ '') */
@@ -97,9 +105,14 @@
         const hit = RANGE_PRESETS.find(p => { const r = presetRange(p.value, now); return r.from === from && r.to === to; });
         return hit ? hit.value : '';
     }
-    /** 'YYYY-MM' → 'YYYY年M月' */
-    // select の閉じた時の字に使う。スマホは select の字が16px (iOS の拡大止め) なので短く「2023/11」(年は optgroup の題にも出る)
-    const monthLabel = (key) => `${key.slice(0, 4)}/${key.slice(5, 7)}`;
+    /** 'YYYY-MM-DD' → 'YYYY/M/D' (行の右の要約・カレンダーの下の字) */
+    const dayLabel = (key) => `${key.slice(0, 4)}/${Number(key.slice(5, 7))}/${Number(key.slice(8, 10))}`;
+    /** 期間の字: 「2023/11/1〜2023/12/31」・片方だけは「2023/11/1〜」「〜2023/12/31」・無ければ '' */
+    function rangeLabel(sel) {
+        const { from, to } = rangeOf(sel);
+        if (!from && !to) return '';
+        return `${from ? dayLabel(from) : ''}〜${to ? dayLabel(to) : ''}`;
+    }
     /** 手で作った本棚 (isSpecial でない・自動の本棚でない) に入っている asin の集合 */
     function shelvedAsins(shelves, isSmart) {
         const set = new Set();
@@ -174,12 +187,12 @@
             match: (book, sel, ctx) => sel.has('none') && !ctx.shelvedAsins.has(book.asin),
         },
         {
-            // 購入日の期間 (始めと終わりの年月・片方だけでも効く)。選びは Set に 'from:YYYY-MM'・'to:YYYY-MM' を入れる
+            // 購入日の期間 (カレンダーで始めと終わりの日・片方だけでも効く)。選びは Set に 'from:YYYY-MM-DD'・'to:YYYY-MM-DD' を入れる
             id: 'acquired',
             label: '購入日',
             kind: 'range',
             presets: RANGE_PRESETS,
-            options: (ctx) => (ctx.months || []).map(k => ({ value: k, label: monthLabel(k) })),
+            options: () => [],
             defaultShown: () => true,
             available: () => true,
             match: (book, sel) => inRange(book, sel),
@@ -280,7 +293,7 @@
     }
 
     const FilterItems = { ITEMS, byId, hasNonManual, isShown, activeIds, matches, anySelected, usingAny, register, unregister, onChange, memoKinds, sourceKind, shelvedAsins,
-        monthOf, monthsOf, shiftMonth, rangeOf, inRange, presetRange, presetOf, monthLabel, RANGE_PRESETS };
+        monthOf, monthsOf, shiftMonth, dayOf, dayKey, rangeOf, inRange, presetRange, presetOf, dayLabel, rangeLabel, RANGE_PRESETS };
     if (typeof window !== 'undefined') window.FilterItems = FilterItems;
     if (typeof globalThis !== 'undefined') globalThis.FilterItems = FilterItems;
 })();

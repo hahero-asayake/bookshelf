@@ -2655,27 +2655,53 @@ html.bs-likely-has-data #dashboard-welcome {
     min-width: 0;
 }
 #filter-popover .fp-reset { margin-left: auto; width: 22px; height: 22px; }
-/* チップ: 丸い小さなボタンを折り返して並べる。on の色は今の .rseg.on のまま */
+/* 選ぶ所はチェックの一覧 (ピル型のチップはやめた・ハヘロ 06:16)。2列の揃った格子に並べ、
+   各行の頭に共通の .checkbox-label と同じ四角 (16px・角丸4・on は --accent の地に白の印) を描く。
+   ボタン (.rseg・aria-pressed) のまま＝今の名前 (data-rating・data-kindle・data-value) と押し方は変えない */
 #filter-popover .rating-seg {
-    flex-wrap: wrap;
-    gap: 4px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 0.25rem;
     border: 0;
     border-radius: 0;
     overflow: visible;
 }
 #filter-popover .rating-seg .rseg {
-    flex: 0 0 auto;
-    height: 28px;
-    padding: 0 0.65rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
+    justify-content: flex-start;
+    gap: 0.45rem;
+    height: 32px;
+    min-width: 0;
+    padding: 0 0.35rem;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fg);
+    font-size: 0.84rem;
+    font-weight: 400;
+    text-align: left;
+    white-space: nowrap;
 }
-#filter-popover .rating-seg .rseg:first-child { border-left: 1px solid var(--line); }
-#filter-popover .rating-seg .rseg.on { border-color: var(--accent); }
-/* 評価の星は6つを1行に収める */
-#filter-popover #rating-seg { gap: 3px; flex-wrap: nowrap; }
-#filter-popover #rating-seg .rseg { flex: 1 1 0; min-width: 0; padding: 0 0.15rem; gap: 0.1rem; font-size: 0.76rem; }
-#filter-popover #rating-seg .rseg[data-rating="0"] { flex: 0 0 auto; padding: 0 0.5rem; }
+#filter-popover .rating-seg .rseg:first-child { border-left: 0; }
+#filter-popover .rating-seg .rseg:hover { background: var(--line2); }
+#filter-popover .rating-seg .rseg::before {
+    content: '';
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel) center / 12px 12px no-repeat;
+}
+#filter-popover .rating-seg .rseg.on { background: transparent; color: var(--fg); font-weight: 400; border-color: transparent; }
+#filter-popover .rating-seg .rseg.on::before {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+/* 評価は6つを3列に (未評価・★1〜★5) */
+#filter-popover #rating-seg { grid-template-columns: 1fr 1fr 1fr; }
+#filter-popover #rating-seg .rseg { gap: 0.3rem; }
 /* 下端の帯: スクロールの外。上に1本の罫線だけ */
 #filter-popover .fp-foot {
     flex: 0 0 auto;
@@ -2715,10 +2741,41 @@ html.bs-likely-has-data #dashboard-welcome {
     gap: 0.4rem;
 }
 .popover-filter .fp-sort-row .fp-select { flex: 1; }
-/* 購入日の期間 (イシュー#982): 候補の下に「いつから 〜 いつまで」の select を1行に並べる */
-#filter-popover .fp-range { display: flex; align-items: center; gap: 0.3rem; margin-top: 0.3rem; }
-#filter-popover .fp-range .fp-select { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 0.3rem; font-size: 0.8rem; }
-#filter-popover .fp-range-sep { color: var(--muted); font-size: 0.8rem; }
+/* 購入日の期間 (イシュー#982): 候補の下に今の期間の字と、範囲カレンダー (cally <calendar-range>・1か月)。
+   色は tokens を ::part で渡す (素の date/select は出さない) */
+#filter-popover .fp-range-label { margin: 0.25rem 0 0.1rem; padding: 0 0.35rem; font-size: 0.8rem; color: var(--fg2); }
+#filter-popover .fp-cal { display: block; margin-top: 0.15rem; color: var(--fg); font-size: 0.8rem; }
+#filter-popover .fp-cal::part(container) { display: flex; flex-direction: column; gap: 0.25rem; }
+#filter-popover .fp-cal::part(header) { display: flex; align-items: center; justify-content: space-between; }
+#filter-popover .fp-cal::part(heading) { font-weight: 700; font-size: 0.84rem; }
+#filter-popover .fp-cal::part(button) {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; padding: 0;
+    border: 1px solid var(--line); border-radius: 6px;
+    background: var(--panel); color: var(--fg); cursor: pointer;
+}
+#filter-popover .fp-cal::part(disabled) { opacity: 0.4; cursor: default; }
+#filter-popover .fp-cal calendar-month { width: 100%; }
+#filter-popover .fp-cal calendar-month::part(table) { width: 100%; }
+#filter-popover .fp-cal calendar-month::part(th) { font-size: 0.7rem; font-weight: 400; color: var(--muted); height: 22px; }
+#filter-popover .fp-cal calendar-month::part(button) {
+    width: 100%; height: 30px; padding: 0;
+    border: 0; border-radius: 6px;
+    background: transparent; color: var(--fg); font: inherit; font-size: 0.8rem; cursor: pointer;
+}
+#filter-popover .fp-cal calendar-month::part(button):hover { background: var(--line2); }
+#filter-popover .fp-cal calendar-month::part(outside) { color: var(--muted); }
+#filter-popover .fp-cal calendar-month::part(today) { font-weight: 700; color: var(--accent-text); }
+/* 期間の中は薄い地、始めと終わりの日だけ濃い地 (hover より後に書いて勝たせる) */
+#filter-popover .fp-cal calendar-month::part(selected),
+#filter-popover .fp-cal calendar-month::part(selected):hover { border-radius: 0; background: var(--accent-bg); color: var(--accent-text); }
+#filter-popover .fp-cal calendar-month::part(range-start),
+#filter-popover .fp-cal calendar-month::part(range-start):hover { border-radius: 6px 0 0 6px; background: var(--accent); color: #fff; }
+#filter-popover .fp-cal calendar-month::part(range-end),
+#filter-popover .fp-cal calendar-month::part(range-end):hover { border-radius: 0 6px 6px 0; background: var(--accent); color: #fff; }
+#filter-popover .fp-cal calendar-month::part(range-start range-end) { border-radius: 6px; }
+/* 候補 (今年・去年・過去1年) は3列 */
+#filter-popover #filter-preset-acquired { grid-template-columns: 1fr 1fr 1fr; }
 .popover-filter .fp-dir-btn {
     display: inline-flex;
     align-items: center;

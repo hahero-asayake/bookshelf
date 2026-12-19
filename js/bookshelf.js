@@ -2109,13 +2109,15 @@ class VirtualBookshelf {
             const sec = document.createElement('div');
             sec.className = 'fp-section';
             sec.dataset.filterItem = it.id;
-            // 期間 (購入日): すぐ選べる候補 (data-preset) と、始めと終わりの年月の select (data-filter-range)
+            // 期間 (購入日): すぐ選べる候補 (data-preset) と、今の期間の字と範囲カレンダー (data-filter-cal)
             const inner = it.kind === 'range'
                 ? `<div class="rating-seg" id="filter-preset-${esc(it.id)}" role="group" aria-label="${esc(it.label)}の候補">${(it.presets || []).map(o => `<button type="button" class="rseg" data-preset="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`
-                  + `<div class="fp-range">`
-                  + `<select class="fp-select" id="filter-from-${esc(it.id)}" data-filter-range="from" aria-label="${esc(it.label)}・いつから"><option value="">指定なし</option></select>`
-                  + `<span class="fp-range-sep" aria-hidden="true">〜</span>`
-                  + `<select class="fp-select" id="filter-to-${esc(it.id)}" data-filter-range="to" aria-label="${esc(it.label)}・いつまで"><option value="">指定なし</option></select></div>`
+                  // 範囲カレンダー (js/vendor/cally.js の <calendar-range>・素の date/select は出さない・イシュー#982 再差し戻し)
+                  + `<div class="fp-range-label" data-filter-range-label="${esc(it.id)}" aria-live="polite"></div>`
+                  + `<calendar-range class="fp-cal" id="filter-cal-${esc(it.id)}" data-filter-cal="${esc(it.id)}" locale="ja-JP" aria-label="${esc(it.label)}の期間">`
+                  + `<span slot="previous" class="h-icon" aria-label="前の月">${icon('chevron-left', 16)}</span>`
+                  + `<span slot="next" class="h-icon" aria-label="次の月">${icon('chevron-right', 16)}</span>`
+                  + `<calendar-month></calendar-month></calendar-range>`
                 : `<div class="rating-seg" id="filter-seg-${esc(it.id)}" role="group" aria-label="${esc(title)}">${it.options({}).map(o => `<button type="button" class="rseg" data-value="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`;
             // 見出しの行: 題・選んだ数の札・選べない時の理由 (短く)・節の解除
             sec.innerHTML = `<div class="fp-section-titlerow"><div class="fp-section-title">${esc(title)}</div>`
@@ -2123,6 +2125,15 @@ class VirtualBookshelf {
                 + (it.disabledReason ? `<span class="fp-hint" data-filter-reason="${esc(it.id)}" hidden></span>` : '')
                 + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="絞り込みを解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button></div>${inner}`;
             if (foot && foot.parentNode === body) body.insertBefore(sec, foot); else body.appendChild(sec);
+            const cal = sec.querySelector('calendar-range[data-filter-cal]');
+            if (cal) {
+                // 1回目の押し (rangestart) で「その日から」、2回目 (change) で始めと終わり。逆は cally が入れ替える
+                cal.addEventListener('rangestart', (e) => this._setFilterRange(it.id, this._calDayKey(e.detail), ''));
+                cal.addEventListener('change', () => {
+                    const [f, t] = String(cal.value || '').split('/');
+                    this._setFilterRange(it.id, f || '', t || '');
+                });
+            }
             if (box) {
                 const lab = document.createElement('label');
                 lab.className = 'checkbox-label';
@@ -2180,30 +2191,32 @@ class VirtualBookshelf {
             this._updateItemFilterUI();
             this.applyFilters();
         });
-        pop.addEventListener('change', (e) => {
-            const sel = e.target.closest('select[data-filter-range]');
-            if (!sel) return;
-            const sec = sel.closest('[data-filter-item]');
-            const set = sec ? this.itemFilters[sec.dataset.filterItem] : null;
-            if (!set) return;
-            // 始めか終わりの片方だけを入れ替える (もう片方は残す)
-            const side = sel.dataset.filterRange;
-            for (const v of [...set]) if (v.startsWith(side + ':')) set.delete(v);
-            if (sel.value) set.add(side + ':' + sel.value);
-            // 逆の期間 (始め＞終わり) は入れ替えた形で持つ (画面の select と選びを食い違わせない)
-            const FI2 = window.FilterItems;
-            if (FI2) {
-                const r = FI2.rangeOf(set);
-                set.clear();
-                if (r.from) set.add('from:' + r.from);
-                if (r.to) set.add('to:' + r.to);
-            }
-            this._updateItemFilterUI();
-            this.applyFilters();
-        });
     }
 
-    // 新しい項目の節の表示を選びに合わせる (on・解除ボタン・select の値と年の一覧)
+    // cally の rangestart の detail (Date・暦の日を UTC の 0:00 で持つ) → 'YYYY-MM-DD'
+    _calDayKey(d) {
+        if (typeof d === 'string') return d.slice(0, 10);
+        if (!(d instanceof Date) || !Number.isFinite(d.getTime())) return '';
+        return d.toISOString().slice(0, 10);
+    }
+
+    // 購入日の期間を入れる (from/to は 'YYYY-MM-DD' か '')。逆の期間は入れ替えた形で持つ
+    _setFilterRange(id, from, to) {
+        const set = this.itemFilters && this.itemFilters[id];
+        const FI = window.FilterItems;
+        if (!set || !FI) return;
+        set.clear();
+        if (from) set.add('from:' + from);
+        if (to) set.add('to:' + to);
+        const r = FI.rangeOf(set);
+        set.clear();
+        if (r.from) set.add('from:' + r.from);
+        if (r.to) set.add('to:' + r.to);
+        this._updateItemFilterUI();
+        this.applyFilters();
+    }
+
+    // 新しい項目の節の表示を選びに合わせる (on・解除ボタン・期間の字とカレンダーの値)
     _updateItemFilterUI(ctx) {
         const FI = window.FilterItems;
         if (!FI) return;
@@ -2214,25 +2227,16 @@ class VirtualBookshelf {
             if (!set || !sec) continue;
             if (it.kind === 'range') {
                 const c = ctx || this._filterCtx();
-                const opts = it.options(c);
-                const key = opts.map(o => o.value).join(',');
-                const esc = (v) => BookshelfEscape.escapeHtml(String(v));
-                // 選べる月が変わったら作り直す (年ごとに optgroup・新しい順)。選んだ月が無くなったら選びを外す
-                for (const v of [...set]) if (!opts.some(o => v === 'from:' + o.value || v === 'to:' + o.value)) set.delete(v);
                 const r = FI.rangeOf(set);
-                sec.querySelectorAll('select[data-filter-range]').forEach(sel => {
-                    if (sel.dataset.optKey !== key) {
-                        sel.dataset.optKey = key;
-                        let html = '<option value="">指定なし</option>', y = '';
-                        for (const o of opts) {
-                            const oy = o.value.slice(0, 4);
-                            if (oy !== y) { html += (y ? '</optgroup>' : '') + `<optgroup label="${esc(oy)}年">`; y = oy; }
-                            html += `<option value="${esc(o.value)}">${esc(o.label)}</option>`;
-                        }
-                        sel.innerHTML = html + (y ? '</optgroup>' : '');
-                    }
-                    sel.value = r[sel.dataset.filterRange] || '';
-                });
+                const label = sec.querySelector('[data-filter-range-label]');
+                if (label) label.textContent = FI.rangeLabel(set) || 'カレンダーで始めと終わりの日を押す';
+                const cal = sec.querySelector('calendar-range[data-filter-cal]');
+                if (cal) {
+                    const v = r.from && r.to ? `${r.from}/${r.to}` : '';
+                    // 1回目を押した直後 (始めだけ) は cally の仮の選びを残す (value を書くと消える)
+                    if (v && cal.value !== v) { cal.value = v; cal.focusedDate = r.from; }
+                    else if (!r.from && !r.to && cal.value) cal.value = '';
+                }
                 const preset = FI.presetOf(set, c.now);
                 sec.querySelectorAll('.rseg[data-preset]').forEach(b => {
                     b.classList.toggle('on', b.dataset.preset === preset);

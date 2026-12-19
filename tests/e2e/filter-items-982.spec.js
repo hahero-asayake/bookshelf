@@ -47,6 +47,15 @@ async function boot(page, { allManual = false, keepDevice = false } = {}) {
 const books = (page) => page.locator('#bookshelf .book-item');
 const sec = (page, id) => page.locator(`#filter-popover [data-filter-item="${id}"]`);
 const seg = (page, id, v) => page.locator(`#filter-popover [data-filter-item="${id}"] .rseg[data-value="${v}"]`);
+// 購入日のカレンダー (cally <calendar-range>)。表示の月を寄せる (‹ › を何十回も押す代わり) → その日のボタンを押す
+const rangeText = (page) => sec(page, 'acquired').locator('[data-filter-range-label]');
+const RANGE_EMPTY = 'カレンダーで始めと終わりの日を押す';
+async function calDay(page, ymd) {
+    const s = sec(page, 'acquired');
+    await s.locator('calendar-range').evaluate((el, d) => { el.focusedDate = d; }, ymd);
+    const [, m, d] = ymd.split('-').map(Number);
+    await s.locator('calendar-month').getByRole('button', { name: `${m}月${d}日`, exact: true }).click();
+}
 
 async function openFilter(page) {
     if (await page.locator('#filter-popover').isHidden()) await page.click('#toggle-filter');
@@ -127,28 +136,33 @@ test('7項目がそれぞれ定義どおりに絞る (項目の中は OR)', asyn
     await pick('source', 'kindle', 4); await reset('source');
     // 本棚: 手で作った本棚 (fixshelf=B1〜B3) に無い B4・B5
     await pick('shelf', 'none', 2); await reset('shelf');
-    // 購入日の期間: B5 だけ 2024年6月・ほかの4冊は 2023年。始めと終わりの月は入る・片方だけでも効く
-    const from = page.locator('#filter-from-acquired'), to = page.locator('#filter-to-acquired');
-    await from.selectOption('2024-06'); await to.selectOption('2024-06'); await expect(books(page)).toHaveCount(1);
-    await from.selectOption('2024-07'); await expect(books(page)).toHaveCount(1); // 逆の期間は入れ替えて読む＝2024年6〜7月 (B5 が入る)
-    await expect(from).toHaveValue('2024-06'); await expect(to).toHaveValue('2024-07');
-    await to.selectOption(''); await expect(books(page)).toHaveCount(1); // 始めだけ＝2024年6月から
-    await from.selectOption(''); await to.selectOption('2024-05'); await expect(books(page)).toHaveCount(4); // 終わりだけ
+    // 購入日の期間 (カレンダー): B5 だけ 2024年6月・ほかの4冊は 2023年。1回目に押した日から効き、2回目で終わりの日が決まる
+    const label = rangeText(page);
+    await expect(label).toHaveText(RANGE_EMPTY);
+    await calDay(page, '2024-06-01');
+    await expect(books(page)).toHaveCount(1); await expect(label).toHaveText('2024/6/1〜'); // 始めだけ＝その日から
+    await calDay(page, '2024-06-30');
+    await expect(books(page)).toHaveCount(1); await expect(label).toHaveText('2024/6/1〜2024/6/30');
+    await calDay(page, '2024-07-31'); await calDay(page, '2024-06-01'); // 逆の順に押しても始めと終わりに並べる
+    await expect(label).toHaveText('2024/6/1〜2024/7/31'); await expect(books(page)).toHaveCount(1);
+    await calDay(page, '2023-01-01'); await calDay(page, '2023-12-31');
+    await expect(books(page)).toHaveCount(4);
     await expect(page.locator('#toggle-filter')).toHaveClass(/has-active-filter/);
     await reset('acquired');
-    await expect(to).toHaveValue('');
-    // すぐ選べる候補「去年」: 始めと終わりに去年の1月と12月が入り、もう1回押すと外れる
+    await expect(label).toHaveText(RANGE_EMPTY); await expect(books(page)).toHaveCount(5);
+    // すぐ選べる候補「去年」: 去年の1月1日〜12月31日が入り、もう1回押すと外れる
     const y = new Date().getFullYear() - 1;
     const lastYear = page.locator('#filter-popover [data-filter-item="acquired"] .rseg[data-preset="last-year"]');
     await lastYear.click();
-    await expect(from).toHaveValue(`${y}-01`); await expect(to).toHaveValue(`${y}-12`);
+    await expect(label).toHaveText(`${y}/1/1〜${y}/12/31`);
     await expect(lastYear).toHaveClass(/\bon\b/);
     const expectLast = JSON.parse(makeData()[1]).books.filter(b => new Date(Number(b.acquiredTime)).getFullYear() === y).length;
     await expect(books(page)).toHaveCount(expectLast);
-    await to.selectOption(`${y}-11`); await expect(lastYear).not.toHaveClass(/\bon\b/); // 手で変えると候補の印は消える
-    await to.selectOption(`${y}-12`); await expect(lastYear).toHaveClass(/\bon\b/);
+    await calDay(page, `${y}-01-01`); await calDay(page, `${y}-11-30`);
+    await expect(lastYear).not.toHaveClass(/\bon\b/); // カレンダーで変えると候補の印は消える
+    await lastYear.click(); await expect(lastYear).toHaveClass(/\bon\b/);
     await lastYear.click(); await expect(books(page)).toHaveCount(5);
-    await expect(from).toHaveValue(''); await expect(to).toHaveValue('');
+    await expect(label).toHaveText(RANGE_EMPTY);
     expect(errors).toEqual([]);
 });
 
@@ -173,8 +187,8 @@ test('0冊の空の時の字と「絞り込みを解除」で全部外れる・�
     await boot(page);
     await openFilter(page);
     await seg(page, 'source', 'manual').click();
-    await page.locator('#filter-from-acquired').selectOption('2024-01');
-    await expect(books(page)).toHaveCount(0); // 手動で追加 (B4・2023) ∧ 2024年1月から
+    await calDay(page, '2024-01-01');
+    await expect(books(page)).toHaveCount(0); // 手動で追加 (B4・2023) ∧ 2024年1月1日から
     await page.keyboard.press('Escape');
     await expect(page.locator('#bookshelf .bse-title')).toContainText('条件に合う本がありません');
     await expect(page.locator('#bookshelf .bookshelf-empty')).toContainText('検索やしぼり込みを外すと表示されます。');
@@ -183,7 +197,7 @@ test('0冊の空の時の字と「絞り込みを解除」で全部外れる・�
     await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
     await openFilter(page);
     await expect(page.locator('#filter-popover .rseg.on')).toHaveCount(0);
-    await expect(page.locator('#filter-from-acquired')).toHaveValue('');
+    await expect(rangeText(page)).toHaveText(RANGE_EMPTY);
     // 本棚の切り替えで外れる。手で作った本棚では「本棚」の項目が出ない
     await seg(page, 'read', 'unread').click();
     await expect(books(page)).toHaveCount(1);
@@ -224,8 +238,8 @@ test('見出しの選んだ数・下端の帯の冊数と「すべて解除」(�
     await page.locator('#rating-seg .rseg[data-rating="0"]').click();
     await expect(count('rating')).toHaveText('1');
     // 購入日: 始めと終わりを選んでも札は 1
-    await sec(page, 'acquired').locator('select[data-filter-range="from"]').selectOption('2024-06');
-    await sec(page, 'acquired').locator('select[data-filter-range="to"]').selectOption('2024-07');
+    await calDay(page, '2024-06-01');
+    await calDay(page, '2024-07-31');
     await expect(count('acquired')).toHaveText('1');
     // すべて解除 → 札も印も消え、全5冊に戻る (ポップオーバーは開いたまま)
     await resetAll.click();
