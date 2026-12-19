@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026122005">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026122006">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -242,13 +242,16 @@
                                 <span class="popover-host">
                                     <button id="toggle-filter" class="btn-icon-square" title="しぼり込み" data-icon="funnel"></button>
                                     <div class="popover popover-filter" id="filter-popover" hidden>
+                                        <!-- 節はチップを折り返して並べ、区切りは余白だけ。下端の帯 (冊数・すべて解除・項目を選ぶ) はスクロールの外 (イシュー#982) -->
+                                        <div class="fp-body">
                                         <div class="fp-section">
                                             <div class="fp-section-titlerow">
-                                                <div class="fp-section-title">評価でしぼり込み</div>
+                                                <div class="fp-section-title">評価</div>
+                                                <span class="fp-count" data-filter-count="rating" hidden></span>
                                                 <button type="button" id="rating-filter-reset" class="fp-reset" title="絞り込みを解除" hidden><span class="h-icon" data-icon="rotate-ccw" data-icon-size="13"></span></button>
                                             </div>
                                             <!-- タップした評価だけ表示 / 無選択=全部。連結セグメント (案A) -->
-                                            <div class="rating-seg" id="rating-seg" role="group" aria-label="評価でしぼり込み">
+                                            <div class="rating-seg" id="rating-seg" role="group" aria-label="評価">
                                                 <button type="button" class="rseg" data-rating="0">未評価</button>
                                                 <button type="button" class="rseg" data-rating="1"><span class="h-icon" data-icon="star" data-icon-size="12"></span>1</button>
                                                 <button type="button" class="rseg" data-rating="2"><span class="h-icon" data-icon="star" data-icon-size="12"></span>2</button>
@@ -259,17 +262,21 @@
                                         </div>
                                         <div class="fp-section" data-filter-item="kindle">
                                             <div class="fp-section-titlerow">
-                                                <div class="fp-section-title">Kindle区分でしぼり込み</div>
+                                                <div class="fp-section-title">Kindle区分</div>
+                                                <span class="fp-count" data-filter-count="kindle" hidden></span>
                                                 <button type="button" id="kindle-filter-reset" class="fp-reset" title="絞り込みを解除" hidden><span class="h-icon" data-icon="rotate-ccw" data-icon-size="13"></span></button>
                                             </div>
                                             <!-- 選んだ区分だけ表示 / 無選択=全部。評価セグメントと同じ複数選択パターン -->
-                                            <div class="rating-seg" id="kindle-seg" role="group" aria-label="Kindle区分でしぼり込み">
+                                            <div class="rating-seg" id="kindle-seg" role="group" aria-label="Kindle区分">
                                                 <button type="button" class="rseg" data-kindle="purchase">購入</button>
                                                 <button type="button" class="rseg" data-kindle="kuprime">KU/Prime</button>
                                                 <button type="button" class="rseg" data-kindle="revoked">利用終了</button>
                                             </div>
                                         </div>
-                                        <div class="fp-section fp-items-foot">
+                                        </div>
+                                        <div class="fp-foot fp-items-foot">
+                                            <span class="fp-result" id="filter-result-count" aria-live="polite"></span>
+                                            <button type="button" id="filter-reset-all" class="btn btn-secondary btn-small" hidden>すべて解除</button>
                                             <button type="button" id="filter-items-open" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="settings" data-icon-size="13"></span>項目を選ぶ</button>
                                         </div>
                                     </div>
@@ -1824,8 +1831,8 @@
     <script defer src="js/dashboard.js?v=2026122050"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026121702"></script>
-    <script defer src="js/filter-items.js?v=2026122005"></script>
-    <script defer src="js/bookshelf.js?v=2026122005"></script>
+    <script defer src="js/filter-items.js?v=2026122006"></script>
+    <script defer src="js/bookshelf.js?v=2026122006"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成

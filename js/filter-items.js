@@ -154,7 +154,7 @@
             id: 'memo',
             label: 'メモ',
             kind: 'seg',
-            options: () => [{ value: 'short', label: '短文メモあり' }, { value: 'long', label: '長文メモあり' }, { value: 'none', label: 'メモなし' }],
+            options: () => [{ value: 'short', label: '短文あり' }, { value: 'long', label: '長文あり' }, { value: 'none', label: 'なし' }],
             defaultShown: () => true,
             available: () => true,
             match: (book, sel, ctx) => {
@@ -167,17 +167,17 @@
             id: 'highlight',
             label: 'ハイライト',
             kind: 'seg',
-            options: () => [{ value: 'yes', label: 'ハイライトあり' }, { value: 'no', label: 'ハイライトなし' }],
+            options: () => [{ value: 'yes', label: 'あり' }, { value: 'no', label: 'なし' }],
             // 判定はコアのデータ (HighlightsStore)。標準機能を切っていても同じに効く (ADR-041/042)
             defaultShown: (ctx) => !!ctx.hasNonManual,
             available: () => true,
-            // 選べない時の理由 (データが無い・読めない・読んでいる途中)。空なら選べる
+            // 選べない時の理由 (データが無い・読めない・読んでいる途中)。空なら選べる。見出しの右に出すので短く (何のことかは見出しで分かる)
             disabledReason: (ctx) => {
                 const st = ctx.highlight || { state: 'unloaded' };
                 if (st.state === 'ok') return '';
-                if (st.state === 'none') return 'ハイライトを取り込むと選べます。';
-                if (st.state === 'error') return 'ハイライトを読めませんでした。';
-                return 'ハイライトを読み込んでいます。';
+                if (st.state === 'none') return '取り込むと選べます';
+                if (st.state === 'error') return '読めませんでした';
+                return '読み込み中';
             },
             match: (book, sel, ctx) => {
                 const asins = ctx.highlight && ctx.highlight.state === 'ok' ? ctx.highlight.asins : null;

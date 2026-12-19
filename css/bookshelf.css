@@ -2612,21 +2612,85 @@ html.bs-likely-has-data #dashboard-welcome {
     box-shadow: inset 0 2px 3px -2px rgba(0,0,0,.14);
     background: var(--side);
 }
-/* しぼり込みのポップオーバーは項目が多い (評価＋7項目＋入口・イシュー#982 K11): 下端を画面の中に収め、中をスクロールする。
-   180px = 開く位置の上端 (約107px) ＋スマホの下の帯 (約60px) ＋余白。表示のポップオーバー (同じ .popover-filter) は変えない */
+/* しぼり込みのポップオーバー (イシュー#982): 評価＋7項目を画面1枚に収める。
+   中身 (.fp-body) だけをスクロールし、下端の帯 (.fp-foot: 冊数・すべて解除・項目を選ぶ) はいつも見える。
+   180px = 開く位置の上端 (約107px) ＋スマホの下の帯 (約60px) ＋余白。
+   ここから下の #filter-popover の規則は、表示のポップオーバー (同じ .popover-filter) には当てない */
 #filter-popover.popover-filter {
     max-height: calc(100dvh - 180px);
+    overflow: hidden;
+    flex-direction: column;
+}
+#filter-popover.popover-filter:not([hidden]) { display: flex; }
+#filter-popover .fp-body {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    padding: 0.25rem 0;
 }
+/* 節の区切りは余白だけ (罫線・影・地の色を入れ替えない・21_UIUX方針 (e)) */
+#filter-popover .fp-section { padding: 0.2rem 0.75rem 0.35rem; }
+#filter-popover .fp-section + .fp-section { border-top: 0; box-shadow: none; background: transparent; }
+#filter-popover .fp-section-titlerow { justify-content: flex-start; gap: 0.35rem; min-height: 22px; margin-bottom: 0.2rem; }
+#filter-popover .fp-section-title { font-size: 0.78rem; letter-spacing: 0; color: var(--fg2); white-space: nowrap; }
+/* 選んだ数の札 (選びが0の時は hidden) */
+#filter-popover .fp-count {
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.5;
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    color: var(--accent-text);
+    background: var(--accent-bg);
+}
+/* 選べない時の理由: 見出しの右に短く1行 (別の行を取らない) */
+#filter-popover .fp-section-titlerow .fp-hint {
+    margin: 0;
+    font-size: 0.72rem;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+#filter-popover .fp-reset { margin-left: auto; width: 22px; height: 22px; }
+/* チップ: 丸い小さなボタンを折り返して並べる。on の色は今の .rseg.on のまま */
+#filter-popover .rating-seg {
+    flex-wrap: wrap;
+    gap: 4px;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+}
+#filter-popover .rating-seg .rseg {
+    flex: 0 0 auto;
+    height: 28px;
+    padding: 0 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+}
+#filter-popover .rating-seg .rseg:first-child { border-left: 1px solid var(--line); }
+#filter-popover .rating-seg .rseg.on { border-color: var(--accent); }
+/* 評価の星は6つを1行に収める */
+#filter-popover #rating-seg { gap: 3px; flex-wrap: nowrap; }
+#filter-popover #rating-seg .rseg { flex: 1 1 0; min-width: 0; padding: 0 0.15rem; gap: 0.1rem; font-size: 0.76rem; }
+#filter-popover #rating-seg .rseg[data-rating="0"] { flex: 0 0 auto; padding: 0 0.5rem; }
+/* 下端の帯: スクロールの外。上に1本の罫線だけ */
+#filter-popover .fp-foot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.75rem;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+}
+#filter-popover .fp-result { font-size: 0.8rem; font-weight: 700; color: var(--fg); white-space: nowrap; margin-right: auto; }
+#filter-popover .fp-foot .btn { white-space: nowrap; }
 /* 選べない項目 (ハイライトのデータが無い等・イシュー#982 K5): 出したまま押せない形にする。理由は .fp-hint の1行 */
 .popover-filter .rseg[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .popover-filter .rseg[aria-disabled="true"]:hover { background: var(--panel); }
-/* 下端の入口「項目を選ぶ」(イシュー#982): 設定＞表示の行へ着地する */
-.popover-filter .fp-items-foot {
-    display: flex;
-    justify-content: flex-end;
-}
 .popover-filter .fp-section-title {
     font-size: 0.72rem;
     font-weight: 700;
@@ -2651,8 +2715,8 @@ html.bs-likely-has-data #dashboard-welcome {
 }
 .popover-filter .fp-sort-row .fp-select { flex: 1; }
 /* 購入日の期間 (イシュー#982): 候補の下に「いつから 〜 いつまで」の select を1行に並べる */
-#filter-popover .fp-range { display: flex; align-items: center; gap: 0.3rem; margin-top: 0.4rem; }
-#filter-popover .fp-range .fp-select { flex: 1 1 0; min-width: 0; }
+#filter-popover .fp-range { display: flex; align-items: center; gap: 0.3rem; margin-top: 0.3rem; }
+#filter-popover .fp-range .fp-select { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 0.3rem; font-size: 0.8rem; }
 #filter-popover .fp-range-sep { color: var(--muted); font-size: 0.8rem; }
 .popover-filter .fp-dir-btn {
     display: inline-flex;
@@ -4216,6 +4280,9 @@ html.bs-likely-has-data #dashboard-welcome {
     margin-top: 0.4rem;
     font-weight: 400;
 }
+/* 設定＞表示「しぼり込みに出す項目」(イシュー#982): 7つを1つの縦の群にし、チェックどうしは間を空けない (チェックの上下の余白だけで並べる) */
+.settings-section-body #setting-filter-items { display: flex; flex-direction: column; align-items: flex-start; margin-top: 0; }
+.settings-section-body .memo-config-row #setting-filter-items .checkbox-label { margin-top: 0; margin-bottom: 0; }
 
 /* --- コントロール幅の上限を全セクションで統一 (横ガタつきを抑える) --- */
 .settings-section-body .memo-config-row select,

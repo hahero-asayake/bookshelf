@@ -676,6 +676,18 @@ class VirtualBookshelf {
                 this._openSettingsModal('setting-filter-items');
             });
         }
+        // 下端の帯の「すべて解除」: ポップオーバーの選び (評価と各項目) を全部外す。検索欄はポップオーバーの外なので残す (イシュー#982)
+        const filterResetAll = document.getElementById('filter-reset-all');
+        if (filterResetAll) {
+            filterResetAll.addEventListener('click', () => {
+                if (this.ratingFilter) this.ratingFilter.clear();
+                Object.values(this._filterSelections()).forEach(s => { if (s) s.clear(); });
+                this._updateRatingFilterUI();
+                this._updateKindleFilterUI();
+                this._updateItemFilterUI();
+                this.applyFilters();
+            });
+        }
         // 新しい項目 (読了・メモ・追加の仕方・本棚・購入日の期間) の節と設定のチェックを表から描く (イシュー#982)
         this._renderFilterItemSections();
         this._syncFilterItems();
@@ -2083,26 +2095,28 @@ class VirtualBookshelf {
         pop.dataset.itemsRendered = '1';
         const esc = (v) => BookshelfEscape.escapeHtml(String(v));
         const icon = (name, size) => (typeof window.renderIcon === 'function' ? window.renderIcon(name, { size }) : '');
-        const foot = pop.querySelector('.fp-items-foot');
+        const body = pop.querySelector('.fp-body') || pop;
         const box = document.getElementById('setting-filter-items');
         for (const it of FI.ITEMS) {
             if (it.static) continue;
-            const title = `${it.label}でしぼり込み`;
+            const title = it.label; // 見出しは短く (「〜でしぼり込み」をくり返さない・イシュー#982)
             const sec = document.createElement('div');
             sec.className = 'fp-section';
             sec.dataset.filterItem = it.id;
             // 期間 (購入日): すぐ選べる候補 (data-preset) と、始めと終わりの年月の select (data-filter-range)
-            const body = it.kind === 'range'
+            const inner = it.kind === 'range'
                 ? `<div class="rating-seg" id="filter-preset-${esc(it.id)}" role="group" aria-label="${esc(it.label)}の候補">${(it.presets || []).map(o => `<button type="button" class="rseg" data-preset="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`
                   + `<div class="fp-range">`
                   + `<select class="fp-select" id="filter-from-${esc(it.id)}" data-filter-range="from" aria-label="${esc(it.label)}・いつから"><option value="">指定なし</option></select>`
                   + `<span class="fp-range-sep" aria-hidden="true">〜</span>`
                   + `<select class="fp-select" id="filter-to-${esc(it.id)}" data-filter-range="to" aria-label="${esc(it.label)}・いつまで"><option value="">指定なし</option></select></div>`
                 : `<div class="rating-seg" id="filter-seg-${esc(it.id)}" role="group" aria-label="${esc(title)}">${it.options({}).map(o => `<button type="button" class="rseg" data-value="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`;
+            // 見出しの行: 題・選んだ数の札・選べない時の理由 (短く)・節の解除
             sec.innerHTML = `<div class="fp-section-titlerow"><div class="fp-section-title">${esc(title)}</div>`
-                + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="絞り込みを解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button></div>${body}`
-                + (it.disabledReason ? `<p class="fp-hint" data-filter-reason="${esc(it.id)}" hidden></p>` : '');
-            if (foot) pop.insertBefore(sec, foot); else pop.appendChild(sec);
+                + `<span class="fp-count" data-filter-count="${esc(it.id)}" hidden></span>`
+                + (it.disabledReason ? `<span class="fp-hint" data-filter-reason="${esc(it.id)}" hidden></span>` : '')
+                + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="絞り込みを解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button></div>${inner}`;
+            body.appendChild(sec);
             if (box) {
                 const lab = document.createElement('label');
                 lab.className = 'checkbox-label';
@@ -2378,6 +2392,9 @@ class VirtualBookshelf {
         if (this.pluginAPI && typeof this.pluginAPI._runBookFilters === 'function') {
             this.filteredBooks = this.pluginAPI._runBookFilters(this.filteredBooks);
         }
+        // しぼり込みの下端の帯に、今出る冊数を出す (イシュー#982)
+        const resultCount = document.getElementById('filter-result-count');
+        if (resultCount) resultCount.textContent = `${this.filteredBooks.length} 冊`;
 
         this.applySorting();
     }
@@ -2643,6 +2660,29 @@ class VirtualBookshelf {
         if (!fbtn) return;
         const active = (this.ratingFilter && this.ratingFilter.size > 0) || this._itemFiltersActive();
         fbtn.classList.toggle('has-active-filter', active);
+        this._updateFilterCounts();
+    }
+
+    // 見出しの「選んだ数」の札と、下端の帯の「すべて解除」を選びに合わせる (イシュー#982)。
+    // 購入日は始めと終わりで1つと数える。選びが0の札は出さない
+    _updateFilterCounts() {
+        const pop = document.getElementById('filter-popover');
+        if (!pop) return;
+        const FI = window.FilterItems;
+        const sels = { rating: this.ratingFilter, ...this._filterSelections() };
+        let any = false;
+        pop.querySelectorAll('[data-filter-count]').forEach(el => {
+            const set = sels[el.dataset.filterCount];
+            const it = FI && FI.byId ? FI.byId(el.dataset.filterCount) : null;
+            let n = set ? set.size : 0;
+            if (n && it && it.kind === 'range' && FI.rangeOf) { const r = FI.rangeOf(set); n = (r.from || r.to) ? 1 : 0; }
+            const sec = el.closest('.fp-section');
+            if (n && !(sec && sec.hidden)) any = true;
+            el.textContent = n ? String(n) : '';
+            el.hidden = !n;
+        });
+        const all = document.getElementById('filter-reset-all');
+        if (all) all.hidden = !any;
     }
 
     updateSortDirectionButton() {

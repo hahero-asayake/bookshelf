@@ -209,7 +209,7 @@ test('ハイライトのデータが無い時は選べない (理由を1行出�
     await boot(page, { highlights: null });
     await openFilter(page);
     await expect(seg(page, 'highlight', 'yes')).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.locator('#filter-popover [data-filter-reason="highlight"]')).toHaveText('ハイライトを取り込むと選べます。');
+    await expect(page.locator('#filter-popover [data-filter-reason="highlight"]')).toHaveText('取り込むと選べます');
     await seg(page, 'highlight', 'yes').click({ force: true });
     await expect(seg(page, 'highlight', 'yes')).not.toHaveClass(/\bon\b/);
     await expect(books(page)).toHaveCount(5);
@@ -223,4 +223,37 @@ test('入口「項目を選ぶ」でポップオーバーが閉じ、設定＞�
     await expect(page.locator('#filter-popover')).toBeHidden();
     await expect(page.locator('#setting-filter-items')).toBeInViewport();
     await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toBeChecked();
+});
+
+test('見出しの選んだ数・下端の帯の冊数と「すべて解除」(購入日は始めと終わりで1つ)', async ({ page }) => {
+    const errors = await boot(page);
+    await openFilter(page);
+    const count = (id) => page.locator(`#filter-popover [data-filter-count="${id}"]`);
+    const result = page.locator('#filter-result-count');
+    const resetAll = page.locator('#filter-reset-all');
+    await expect(result).toHaveText('5 冊');
+    await expect(resetAll).toBeHidden();
+    await expect(count('memo')).toBeHidden();
+    // メモ: 短文あり＋長文あり → 札は 2・2冊
+    await seg(page, 'memo', 'short').click();
+    await seg(page, 'memo', 'long').click();
+    await expect(count('memo')).toHaveText('2');
+    await expect(result).toHaveText('2 冊');
+    await expect(resetAll).toBeVisible();
+    // 評価の札も同じ形で出る
+    await page.locator('#rating-seg .rseg[data-rating="0"]').click();
+    await expect(count('rating')).toHaveText('1');
+    // 購入日: 始めと終わりを選んでも札は 1
+    await sec(page, 'acquired').locator('select[data-filter-range="from"]').selectOption('2024-06');
+    await sec(page, 'acquired').locator('select[data-filter-range="to"]').selectOption('2024-07');
+    await expect(count('acquired')).toHaveText('1');
+    // すべて解除 → 札も印も消え、全5冊に戻る (ポップオーバーは開いたまま)
+    await resetAll.click();
+    await expect(books(page)).toHaveCount(5);
+    await expect(result).toHaveText('5 冊');
+    for (const id of ['rating', 'memo', 'acquired']) await expect(count(id)).toBeHidden();
+    await expect(resetAll).toBeHidden();
+    await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
+    await expect(page.locator('#filter-popover')).toBeVisible();
+    expect(errors).toEqual([]);
 });
