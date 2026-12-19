@@ -378,6 +378,7 @@ export function activate(api) {
             running: null,
             again: false,
             warned: false,
+            facing: false,       // 本体の Markdown の面で打っている (開いている間は保存先の本文で差し替えない・イシュー#990)
             wantStarter: false,  // 既定の並びから描いた行がある＝次に保存先を読めた時に初めの本文の条件を見る (主だけ)
             starterSeen: false,  // 起動してから既定の並びの行を見たか (見るのは1回だけ・主だけ)
         };
@@ -390,7 +391,7 @@ export function activate(api) {
     const pmReadBase = (m) => parsePinnedMemoBase(ls.get(m.names.baseKey));
     const pmWriteBase = (m, base) => { if (typeof base === 'string' && base !== pmReadBase(m)) ls.set(m.names.baseKey, JSON.stringify({ v: 1, base })); };
     const pmViews = new WeakMap(); // 欄 -> 読む表示を直す関数 (読む表示の在る本体だけ)
-    const pmTyping = (m) => m.typed !== null || api.hasPendingSave(m.names.saveLocal);
+    const pmTyping = (m) => m.facing || m.typed !== null || api.hasPendingSave(m.names.saveLocal);
     const pmPrune = (m) => { for (const ta of m.areas) if (!ta.isConnected) m.areas.delete(ta); };
     const pmPruneAll = () => { for (const m of pmMemos.values()) pmPrune(m); };
     const pmShow = (m, text) => {
@@ -469,6 +470,40 @@ export function activate(api) {
         api.schedulePendingSave(m.names.saveRemote, m.sendLater, PINNED_MEMO_SEND_MS);
     }
     const PM_PLACEHOLDER = '自由メモ（ほかの端末にも同じ内容が出ます）';
+    // 本体の Markdown の面 (長文メモと同じツールバー付き・イシュー#990) で書く。開けた時は true。
+    // 口が無い本体・開けなかった時 (null) は false＝呼んだ側がカードの中の欄で書く (前と同じ姿)。
+    const pmFaceAvailable = () => typeof api.openMarkdownEditor === 'function';
+    const pmOpenFace = async (m) => {
+        if (!pmFaceAvailable() || m.facing) return m.facing;
+        const value = m.typed !== null ? m.typed : pmReadLocal(m);
+        m.facing = true;
+        const typed = (text) => {
+            m.typed = text;
+            pmShow(m, text);
+            api.schedulePendingSave(m.names.saveLocal, m.saveLocal, 400);
+        };
+        // 閉じた (完了・Esc・戻る・キャンセル・止めた) 後: 端末へ書き切り、保存先と突き合わせる
+        const finish = () => {
+            if (!m.facing) return;
+            m.facing = false;
+            m.saveLocal();
+            pmShow(m, pmReadLocal(m));
+        };
+        let h = null;
+        try {
+            h = await api.openMarkdownEditor({
+                title: 'ピン留めメモ', value, placeholder: PM_PLACEHOLDER,
+                onChange: (text) => typed(String(text == null ? '' : text)),
+                onDone: (text) => {
+                    typed(String(text == null ? '' : text));
+                    return true;
+                },
+                onClose: finish,
+            });
+        } catch (_) { h = null; }
+        if (!h) { m.facing = false; return false; }
+        return true;
+    };
     const pmCardMemo = new WeakMap(); // ホームのカード -> 描いた鍵 (鍵決めで並びを読む)
     // 1枚を鍵 m のメモとして描く。
     // 読む表示 (Markdown・イシュー#978) と編集 (今の欄) を「編集」「完了」で切り替える。
@@ -478,7 +513,7 @@ export function activate(api) {
         if (card) pmCardMemo.set(card, m.memo);
         const md = typeof api.renderMarkdown === 'function';
         host.innerHTML = md
-            ? `<div class="wp-pm"><div class="wp-pm-view md-body" hidden></div><textarea class="widget-pinned-memo" placeholder="${esc(PM_PLACEHOLDER)}"></textarea><button type="button" class="btn btn-small btn-secondary wp-pm-toggle" hidden></button></div>`
+            ? `<div class="wp-pm"><div class="wp-pm-view md-body" hidden></div><textarea class="widget-pinned-memo" placeholder="${esc(PM_PLACEHOLDER)}"></textarea><button type="button" class="wp-pm-write" hidden>${icon('pencil', 14)}<span>メモを書く</span></button><button type="button" class="btn btn-small btn-secondary wp-pm-toggle" hidden></button></div>`
             : `<textarea class="widget-pinned-memo" placeholder="${esc(PM_PLACEHOLDER)}"></textarea>`;
         const ta = host.querySelector('textarea');
         ta.value = m.typed !== null ? m.typed : pmReadLocal(m);
@@ -491,7 +526,9 @@ export function activate(api) {
             const wrap = host.querySelector('.wp-pm');
             const view = wrap.querySelector('.wp-pm-view');
             const btn = wrap.querySelector('.wp-pm-toggle');
+            const write = wrap.querySelector('.wp-pm-write');
             let editing = false;
+            let noFace = !pmFaceAvailable(); // 面を開けなかった＝この欄で書く (前と同じ姿)
             let shownText = null;
             let shownMode = null;
             const apply = () => {
@@ -503,8 +540,11 @@ export function activate(api) {
                     view.innerHTML = typeof html === 'string' && html ? html : `<p>${esc(ta.value).replace(/\n/g, '<br>')}</p>`;
                     shownText = ta.value;
                 }
+                // 面で書ける時: 空なら「メモを書く」の1行だけ (欄は出さない＝書く入口は面の1つ)
+                const writeLine = !noFace && empty && !editing;
                 view.hidden = !reading;
-                ta.hidden = reading;
+                ta.hidden = reading || writeLine;
+                write.hidden = !writeLine;
                 btn.hidden = empty;
                 const mode = reading ? 'read' : 'edit';
                 if (mode !== shownMode) {
@@ -517,11 +557,18 @@ export function activate(api) {
             ta.addEventListener('input', () => { if (btn.hidden !== (ta.value.trim() === '')) apply(); });
             // ボタンを押しても欄から focus を外さない (外れると先に読む表示へ戻り、押した「完了」が「編集」になる)
             btn.addEventListener('mousedown', (e) => e.preventDefault());
+            const editInCard = () => { editing = true; apply(); ta.focus(); };
+            const openFace = async () => {
+                if (noFace) { editInCard(); return; }
+                const ok = await pmOpenFace(m);
+                if (!ok) { noFace = true; editInCard(); }
+            };
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (editing) { editing = false; apply(); return; }
-                editing = true; apply(); ta.focus();
+                openFace();
             });
+            write.addEventListener('click', (e) => { e.stopPropagation(); openFace(); });
             // focus が包みの外へ出たら読む表示へ戻る (空なら欄のまま)
             wrap.addEventListener('focusout', (e) => {
                 if (e.relatedTarget && wrap.contains(e.relatedTarget)) return;
@@ -644,6 +691,9 @@ export function activate(api) {
         .wp-pm { display: flex; flex-direction: column; gap: 0.4rem; height: 100%; min-width: 0; }
         .wp-pm-view { flex: 1 1 auto; min-height: 80px; max-height: 18rem; overflow-y: auto; font-size: 0.85rem; line-height: 1.6; }
         .wp-pm-toggle { align-self: flex-end; display: inline-flex; align-items: center; gap: 0.3rem; }
+        .wp-pm-write { display: flex; align-items: center; gap: 0.4rem; width: 100%; min-height: 40px; padding: 0.5rem; background: none; border: 1px dashed var(--line); border-radius: 6px; font: inherit; font-size: 0.85rem; color: var(--muted); text-align: left; cursor: pointer; }
+        .wp-pm-write:hover, .wp-pm-write:focus-visible { color: var(--accent); }
+        .wp-pm-write[hidden] { display: none; }
     `);
 
     return {

@@ -7,6 +7,7 @@
 // (5) widget-pack を切ると既定は前と同じ8枚。外すと並びから消え本文は残り、足し直すと同じ本文が出る
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
+import { writePinnedMemo } from './helpers/pinned-memo.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { openBookMemoInAppEditor, setBookMemoValue } from './helpers/book-memo.js';
 
@@ -20,6 +21,8 @@ const memoBox = (page) => page.locator('#dashboard-grid textarea.widget-pinned-m
 const memoWrap = (page) => page.locator('#dashboard-grid .wp-pm');
 const memoView = (page) => page.locator('#dashboard-grid .wp-pm-view.md-body');
 const memoToggle = (page) => page.locator('#dashboard-grid .wp-pm-toggle');
+const memoWrite = (page) => page.locator('#dashboard-grid .wp-pm-write'); // 空の時の「メモを書く」の1行 (イシュー#990)
+const faceValue = (page) => page.evaluate(() => document.querySelector('#md-face .CodeMirror')?.CodeMirror?.getValue() ?? null);
 const remoteText = (mock) => { const t = mock.store.get(REMOTE); return t ? JSON.parse(t).text : null; };
 const homeIds = (page) => page.locator('#dashboard-grid .dashboard-widget').evaluateAll((cs) => cs.map((c) => String(c.dataset.widgetId || '').split('#')[0]));
 const startupDone = (page) => expect.poll(() => page.evaluate(() => Array.isArray(window.bookshelf?.pluginLoader?.standardUpdates)), { timeout: 30_000 }).toBe(true);
@@ -145,29 +148,28 @@ test('(3) 「編集」→ 書き換え →「完了」で読む表示が変わ�
     await expect.poll(() => remoteText(mock), { timeout: 20_000 }).toBe(STARTER);
 
     await expect(memoToggle(page)).toHaveText('編集');
+    // 「編集」で本体の Markdown の面が開き、今の本文が入っている (イシュー#990)
     await memoToggle(page).click();
-    await expect(memoBox(page)).toBeVisible();
-    await expect(memoBox(page)).toBeFocused();
-    await expect(memoBox(page)).toHaveValue(STARTER);
-    await memoBox(page).fill('## 書き換えた\n- 一つ目');
-    await expect(memoToggle(page)).toHaveText('完了');
-    await memoToggle(page).click();
+    await expect(page.locator('#md-face')).toHaveClass(/show/);
+    expect(await faceValue(page)).toBe(STARTER);
+    await page.evaluate(() => document.querySelector('#md-face .CodeMirror').CodeMirror.setValue('## 書き換えた\n- 一つ目'));
+    await page.locator('#md-face-fs-done').click();
+    await expect(page.locator('#md-face')).not.toHaveClass(/show/);
     await expect(memoView(page).locator('h2')).toHaveText('書き換えた');
     await expect(memoView(page).locator('li')).toHaveText('一つ目');
     await expect(memoBox(page)).toBeHidden();
     await expect.poll(() => remoteText(mock), { timeout: 20_000 }).toBe('## 書き換えた\n- 一つ目');
 
-    // 全部消す → 欄のまま (空)・保存先も空
-    await memoToggle(page).click();
-    await memoBox(page).fill('');
+    // 全部消す → 「メモを書く」の1行 (空)・保存先も空
+    await writePinnedMemo(page, page.locator('#dashboard-grid .dashboard-widget[data-widget-id^="pinned-memo"]').first(), '');
     await expect(memoToggle(page)).toBeHidden();
-    await page.locator('#dashboard').click({ position: { x: 5, y: 5 } });
-    await expect(memoBox(page)).toBeVisible();
+    await expect(memoWrite(page)).toBeVisible();
+    await expect(memoBox(page)).toHaveValue('');
     await expect.poll(() => remoteText(mock), { timeout: 20_000 }).toBe('');
 
     await page.reload();
     await goHome(page);
-    await expect(memoBox(page)).toBeVisible({ timeout: 20_000 });
+    await expect(memoWrite(page)).toBeVisible({ timeout: 20_000 });
     await expect(memoBox(page)).toHaveValue('');
     await expect(memoView(page)).toBeHidden();
     expect(remoteText(mock)).toBe('');
@@ -187,7 +189,7 @@ test('(4) 並びを持つ保存先 (pinned-memo なし) にはホームに増え
 test('(4) ピン留めメモを空で置いている保存先には初めの本文が入らず、空の欄のまま', async ({ page }) => {
     const mock = await bootWithPluginStore(page, { files: layoutFiles([{ id: 'today-pick', span: 6 }, { id: 'pinned-memo', span: 6 }]) });
     await goHome(page);
-    await expect(memoBox(page)).toBeVisible({ timeout: 20_000 });
+    await expect(memoWrite(page)).toBeVisible({ timeout: 20_000 });
     await expect(memoBox(page)).toHaveValue('');
     await expect(memoView(page)).toBeHidden();
     await expect(memoToggle(page)).toBeHidden();

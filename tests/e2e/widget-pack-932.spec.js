@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { test, expect, blockExternalForTest } from './helpers/test-base.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
+import { writePinnedMemo } from './helpers/pinned-memo.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, putGitHubFilesForTest, readGitHubFileForTest } from './helpers/gate-github.js';
@@ -34,9 +35,8 @@ const memoBox = (page) => page.locator('#dashboard-grid textarea.widget-pinned-m
 // #978: 本文が在る時は読む表示 (Markdown) が出て欄は隠れる。カードが出たかは包みで見る・書く時は「編集」を押してから
 const memoWrap = (page) => page.locator('#dashboard-grid .wp-pm');
 async function fillMemo(page, text) {
-    if (await memoBox(page).isHidden()) await page.locator('#dashboard-grid .wp-pm-toggle').click();
-    await expect(memoBox(page)).toBeVisible();
-    await memoBox(page).fill(text);
+    // 0.7.0 は面 (#md-face) で書く・古い版はカードの中の欄 (イシュー#990)
+    await writePinnedMemo(page, page.locator('#dashboard-grid .dashboard-widget[data-widget-id^="pinned-memo"]').first(), text);
 }
 const pluginCard = (page, id) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${id}"]`);
 const readLocal = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);

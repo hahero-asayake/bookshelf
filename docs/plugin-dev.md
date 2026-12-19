@@ -581,7 +581,7 @@ api.registerCommand({
 | `readPluginFile(rel)` | 同じ場所から読む（Promise\<string \| null>）。 |
 | `listPluginFiles(dir?)` | `plugins/<id>/data/<dir>` の直下のファイル名の配列を返す（Promise\<string[]>）。`dir` を省くと `data/` の直下。 |
 | `deletePluginFile(rel)` | `plugins/<id>/data/<rel>` を消す（Promise）。無いファイルを消しても成功です。 |
-| `openMarkdownEditor({ title, value, placeholder?, onChange?, onDone? })` | 長文メモと同じツールバー付きの全画面の面を開く（Promise\<{ close(), getValue(), setValue(text) } \| null>）。 |
+| `openMarkdownEditor({ title, value, placeholder?, onChange?, onDone?, onClose? })` | 長文メモと同じツールバー付きの全画面の面を開く（Promise\<{ close(), getValue(), setValue(text) } \| null>）。 |
 | `schedulePendingSave(name, fn, ms)` | `ms` ミリ秒後に `fn` を1回実行する予約を置く（同じ `name` は前の予約を置き換える）。置けたら `true`。 |
 | `flushPendingSave(name)` | その予約を今すぐ実行する。実行したら `true`、予約が無ければ `false`。 |
 | `hasPendingSave(name)` | その予約が残っているか。 |
@@ -594,7 +594,7 @@ api.registerCommand({
 - `setConfig`: 保存先にも保存され、端末どうしで同期します。
 - `writePluginFile`: 保存先が未接続だと例外です。`rel` に `..` は使えません。
 - `listPluginFiles`・`deletePluginFile`: 保存先が未接続の時と読めない時は例外です（`readPluginFile` と同じ）。`..` は使えません。消すのは書く時と同じ順番の道を通ります。
-- `openMarkdownEditor`: 「完了」・Esc・戻るで `onDone(text)` を呼んで閉じます。`onDone` が `false` を返すか例外の時は閉じません（保存に失敗した時に打った字を残すため）。「キャンセル」は、変わっていれば確認の後に `onChange(開いた時の本文)` で元に戻して閉じます（`onDone` は呼びません）。打つたびに `onChange(text)` が呼ばれます。同時に開けるのは1つで、もう開いている時とエディタを読めない時は `null` です。プラグインが止められると面は閉じます。スマホでキーボードが出ている間は、本文の欄がキーボードの上で終わります。
+- `openMarkdownEditor`: 「完了」・Esc・戻るで `onDone(text)` を呼んで閉じます。`onDone` が `false` を返すか例外の時は閉じません（保存に失敗した時に打った字を残すため）。「キャンセル」は、変わっていれば確認の後に `onChange(開いた時の本文)` で元に戻して閉じます（`onDone` は呼びません）。打つたびに `onChange(text)` が呼ばれます。同時に開けるのは1つで、もう開いている時とエディタを読めない時は `null` です。どの閉じ方でも、閉じた後に `onClose()` が1回呼ばれます。プラグインが止められると面は閉じます。スマホでキーボードが出ている間は、本文の欄がキーボードの上で終わります。
 - `readPluginFile`: **ファイルが無い時だけ `null`** です。読めない時（通信・権限）と保存先が未接続の時は例外になります。保存先の種類に関わらず同じです。
 - `getHighlights`・`getHighlightsInfo`: アプリが取り込んだ Kindle のハイライト（読むだけ）。取り込んでいない時とその本が無い時は `null` です。読めない時と保存先が未接続の時は例外になります（`readPluginFile` と同じ）。`limited` が `true` の本は、Amazon 側の上限で取り切れていないかもしれない本です。変わった時は `highlights:updated` が出ます。
 - `on`: 無効にした時は自動で外れます。

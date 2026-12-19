@@ -1139,9 +1139,9 @@ class _BookDetailMethods {
     // 返り値: { close(), getValue(), setValue(text) }。完了・Esc・戻る＝onDone(text) を呼んで閉じる
     // (onDone が false を返す・例外の時は閉じない＝長文メモの _bookMemoFsDone と同じ規則)。
     // キャンセル＝変わっていれば破棄の確認の後、onChange(開いた時の本文) で元に戻して閉じる (onDone は呼ばない)。
-    async _openMdFace({ owner = '', title = '', value = '', placeholder = '', onChange = null, onDone = null } = {}) {
+    async _openMdFace({ owner = '', title = '', value = '', placeholder = '', onChange = null, onDone = null, onClose = null } = {}) {
         if (this._mdFace) return null;
-        const state = { owner, onChange, onDone, initial: String(value == null ? '' : value), editor: null, closed: false };
+        const state = { owner, onChange, onDone, onClose, initial: String(value == null ? '' : value), editor: null, closed: false };
         this._mdFace = state;
         try {
             await this._ensureEasyMDELoaded();
@@ -1235,6 +1235,8 @@ class _BookDetailMethods {
             this._surface().close('md-face', { fromHistory });
         }
         if (state.editor) { this._mdeDestroyEditor(state.editor); state.editor = null; }
+        // 閉じた知らせ (完了・Esc・戻る・キャンセル・止めた、どれでも1回)
+        if (typeof state.onClose === 'function') { try { state.onClose(); } catch (e) { console.error('[md-face] onClose', e); } }
         return true;
     }
 

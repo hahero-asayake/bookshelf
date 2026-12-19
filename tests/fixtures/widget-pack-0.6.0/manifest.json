@@ -1,0 +1,11 @@
+{
+    "id": "widget-pack",
+    "name": "ホームのウィジェット",
+    "version": "0.6.0",
+    "description": "ホームに置くウィジェットを5つ足します。読書目標やピン留めメモなどです。",
+    "icon": "layout-grid",
+    "publishable": false,
+    "categories": ["widget"],
+    "files": ["index.js"],
+    "dependencies": []
+}

@@ -60,7 +60,9 @@ describe('初めの本文の字と URL', () => {
 });
 
 // ===== 経路を通す =====
-function makeDevice(store, { md = true } = {}) {
+// face = 本体の Markdown の面 (イシュー#990)。既定は「面の口が無い本体」＝カードの中の欄で書く (#978 の姿を見る)。
+// 関数を渡すとそれを openMarkdownEditor として使う。
+function makeDevice(store, { md = true, face = null } = {}) {
     const dev = { failRead: false, writes: [] };
     const adapter = {
         async readText(path) { if (dev.failRead) throw new Error('HTTP 500'); return Object.prototype.hasOwnProperty.call(store, path) ? store[path] : null; },
@@ -78,7 +80,7 @@ function makeDevice(store, { md = true } = {}) {
     dev.core = new window.BookshelfPluginAPI(app);
     dev.start = () => {
         const papi = dev.core.forPlugin('widget-pack');
-        dev.instance = activate(md ? papi : { ...papi, renderMarkdown: undefined });
+        dev.instance = activate({ ...papi, renderMarkdown: md ? papi.renderMarkdown : undefined, openMarkdownEditor: typeof face === 'function' ? face : undefined });
         return dev;
     };
     dev.stop = () => { if (dev.instance) dev.instance.deactivate(); dev.core.unregisterPlugin('widget-pack'); };
@@ -92,6 +94,7 @@ function makeDevice(store, { md = true } = {}) {
             ta: host.querySelector('textarea.widget-pinned-memo'),
             view: host.querySelector('.wp-pm-view'),
             btn: host.querySelector('.wp-pm-toggle'),
+            write: host.querySelector('.wp-pm-write'),
         };
     };
     dev.starterRow = () => app.dashboard.defaultLayout().find(w => w.id === 'pinned-memo');
@@ -224,6 +227,73 @@ describe('ピン留めメモ (#978): activate から保存先の模擬まで', (
         outside.focus();
         expect(view.hidden).toBe(false);
         expect(btn.textContent).toBe('編集');
+    });
+
+    describe('面で書く (イシュー#990)', () => {
+        const fakeFace = () => {
+            const calls = [];
+            const fn = vi.fn(async (opts) => { calls.push(opts); return { close() {}, getValue: () => '', setValue() {} }; });
+            fn.calls = calls;
+            return fn;
+        };
+        it('空の時は「メモを書く」の1行だけ (欄は出さない)・押すと面が題と本文を持って開く', async () => {
+            const face = fakeFace();
+            const d = device({}, { face });
+            const { ta, write, btn } = d.render({});
+            await settle();
+            expect(write.hidden).toBe(false);
+            expect(ta.hidden).toBe(true);
+            expect(btn.hidden).toBe(true);
+            write.click();
+            await settle();
+            expect(face).toHaveBeenCalledTimes(1);
+            expect(face.calls[0].title).toBe('ピン留めメモ');
+            expect(face.calls[0].value).toBe('');
+        });
+        it('面の onChange は 400ms で端末へ・面が開いている間は保存先の本文で差し替えない・閉じた後に突き合わせて両方残る', async () => {
+            localStorage.setItem(PINNED_MEMO_KEY, 'a');
+            const store = {};
+            const face = fakeFace();
+            const d = device(store, { face });
+            const { ta, btn } = d.render({});
+            await settle();
+            await vi.advanceTimersByTimeAsync(6000); await settle();
+            expect(remoteText(store)).toBe('a');
+            btn.click();
+            await settle();
+            const opts = face.calls[0];
+            expect(opts.value).toBe('a');
+            opts.onChange('a\nこの端末');
+            expect(ta.value).toBe('a\nこの端末');
+            await vi.advanceTimersByTimeAsync(400); await settle();
+            expect(localStorage.getItem(PINNED_MEMO_KEY)).toBe('a\nこの端末');
+            // 別の端末が書いた。開いている間は送らず・差し替えない
+            store[FILE] = JSON.stringify({ v: 1, text: '別の端末\na', at: '2026-12-19T00:00:00.000Z' });
+            await vi.advanceTimersByTimeAsync(6000); await settle();
+            expect(ta.value).toBe('a\nこの端末');
+            expect(remoteText(store)).toBe('別の端末\na');
+            // 完了 → 閉じる
+            expect(opts.onDone('a\nこの端末')).toBe(true);
+            opts.onClose();
+            await vi.advanceTimersByTimeAsync(400); await settle();
+            await vi.advanceTimersByTimeAsync(6000); await settle();
+            expect(remoteText(store)).toContain('この端末');
+            expect(remoteText(store)).toContain('別の端末');
+            expect(ta.value).toContain('別の端末');
+        });
+        it('面を開けなかった (null) → 前と同じカードの中の欄で書く', async () => {
+            localStorage.setItem(PINNED_MEMO_KEY, '# 見出し');
+            const face = vi.fn(async () => null);
+            const d = device({}, { face });
+            const { ta, btn } = d.render({});
+            await settle();
+            btn.click();
+            await settle();
+            expect(face).toHaveBeenCalledTimes(1);
+            expect(ta.hidden).toBe(false);
+            expect(document.activeElement).toBe(ta);
+            expect(btn.textContent).toBe('完了');
+        });
     });
 
     it('打っている間に保存先の本文を取っても、読む表示へ切り替えない (欄のまま)', async () => {

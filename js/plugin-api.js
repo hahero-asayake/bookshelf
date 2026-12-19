@@ -62,11 +62,12 @@
 //                          長文メモのプレビューと同じ見た目になる。
 
 // 面とファイル (イシュー#990):
-//   openMarkdownEditor({ title, value, placeholder?, onChange?(text), onDone?(text) })
+//   openMarkdownEditor({ title, value, placeholder?, onChange?(text), onDone?(text), onClose?() })
 //       → Promise<{ close(), getValue(), setValue(text) } | null>  長文メモと同じツールバー付きの全画面の面を開く。
 //       完了・Esc・戻る＝onDone(text) を呼んで閉じる (false を返す・例外なら閉じない)。キャンセル＝変わっていれば確認の後
 //       onChange(開いた時の本文) で戻して閉じる。同時に1つ (開いていれば null)・エディタを読めない時も null。
 //       キーボードが出ている間は本文の欄がキーボードの上で終わる。プラグインが止められたら閉じる。
+//       どの閉じ方でも閉じた後に onClose() を1回呼ぶ。
 //   listPluginFiles(dir?)  → Promise<string[]>  plugins/<id>/data/<dir> の直下のファイル名。未接続・読めない→例外
 //   deletePluginFile(rel)  → Promise<void>  plugins/<id>/data/<rel> を消す (書く時と同じ直列の道)。無いファイルは成功。
 //                            .. 不可・未接続→例外
@@ -1222,6 +1223,7 @@ class BookshelfPluginAPI {
             placeholder: String(o.placeholder == null ? '' : o.placeholder),
             onChange: typeof o.onChange === 'function' ? o.onChange : null,
             onDone: typeof o.onDone === 'function' ? o.onDone : null,
+            onClose: typeof o.onClose === 'function' ? o.onClose : null,
         });
     }
 

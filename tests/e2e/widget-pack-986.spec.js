@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { test, expect, blockExternalForTest } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { writePinnedMemo } from './helpers/pinned-memo.js';
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 const OLD = {
@@ -52,10 +53,8 @@ async function goHome(page) {
     await expect(page.locator('#dashboard')).toBeVisible();
 }
 async function fillMemo(page, i, text) {
-    const card = cardsOf(page).nth(i);
-    if (await boxOf(page, i).isHidden()) await card.locator('.wp-pm-toggle').click();
-    await expect(boxOf(page, i)).toBeVisible();
-    await boxOf(page, i).fill(text);
+    // 0.7.0 は面 (#md-face) で書く・古い版はカードの中の欄 (イシュー#990)
+    await writePinnedMemo(page, cardsOf(page).nth(i), text);
 }
 /** 保存先の写し (別の端末へ渡す) */
 const snapshot = (mock) => Object.fromEntries([...mock.store.entries()].filter(([p]) => p.startsWith('private/main.json') || p.startsWith('plugins/widget-pack/data/')));

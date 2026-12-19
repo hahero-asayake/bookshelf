@@ -4,6 +4,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { seedLibraryOnceForTest, bootAppForTest } from './helpers/gate-setup.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
+import { writePinnedMemo } from './helpers/pinned-memo.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -16,6 +17,7 @@ const PINNED_MEMO_KEY = 'bookshelf_pinnedMemo_v1';
 const bookItem = (page) => page.locator(`#bookshelf .book-item[data-asin="${BOOK_ASIN}"]`).first();
 const memoBox = (page) => page.locator('#bd-sections .note-textarea[data-scope="all"]').first();
 const pinnedMemoBox = (page) => page.locator('#dashboard-grid textarea.widget-pinned-memo');
+const pinnedMemoCard = (page) => page.locator('#dashboard-grid .dashboard-widget[data-widget-id^="pinned-memo"]').first();
 
 // 下のナビ「本棚」→「すべての本」→ 本をタップして、本の詳細を開く (gate/j8-offline.spec.js と同じ道すじ)。
 // 先にアプリの起動が済む (ホームに書名が出る) のを待つ (起動前に下のナビを押すと何も起きない)
@@ -80,13 +82,15 @@ async function bootPinnedMemoOnHub(page) {
     await bootWithPluginStore(page, { files: PINNED_LAYOUT });
     await waitForHubStartupForTest(page);
     await expect.poll(() => loadedPluginIds(page), { timeout: 20_000 }).toContain('widget-pack');
-    await expect(pinnedMemoBox(page)).toBeVisible();
+    // 空の時は「メモを書く」の1行 (0.7.0・イシュー#990)。書く入口が出るまで待つ
+    await expect(pinnedMemoCard(page).locator('.wp-pm-write, textarea.widget-pinned-memo:visible').first()).toBeVisible();
 }
 
 test('M3 ホームの自由メモを入れてすぐ再読込しても、メモが残る', async ({ page }) => {
     const MEMO = 'M3 すぐ再読込する自由メモ';
     await bootPinnedMemoOnHub(page);
-    await pinnedMemoBox(page).fill(MEMO);
+    // 面で打って (完了は押さない) すぐ離れる
+    await writePinnedMemo(page, pinnedMemoCard(page), MEMO, { done: false });
     expect(await readLocal(page, PINNED_MEMO_KEY), NOT_YET).not.toBe(MEMO);
     await page.reload();
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
@@ -97,7 +101,7 @@ test('M3 ホームの自由メモを入れてすぐ再読込しても、メモ�
 test('M4 ホームの自由メモを入れてすぐタブを閉じても、メモが端末に残る', async ({ page, context, baseURL }) => {
     const MEMO = 'M4 すぐ閉じる自由メモ';
     await bootPinnedMemoOnHub(page);
-    await pinnedMemoBox(page).fill(MEMO);
+    await writePinnedMemo(page, pinnedMemoCard(page), MEMO, { done: false });
     expect(await readLocal(page, PINNED_MEMO_KEY), NOT_YET).not.toBe(MEMO);
     expect(await closeTabAndReadLocal(page, context, baseURL, PINNED_MEMO_KEY)).toBe(MEMO);
 });
