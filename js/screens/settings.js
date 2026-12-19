@@ -2204,6 +2204,7 @@ class _SettingsMethods {
     }
 
     async _renderPluginListSection() {
+        this._syncPluginInstallAvailability();
         const host = document.getElementById('plugin-list-section');
         if (!host) return;
 
@@ -2422,7 +2423,7 @@ class _SettingsMethods {
                     // SHA ピンで取得 (検証コード = 取得コード)。skipConfirm: マーケットの「導入」が確認の代わり
                     const m = await this.pluginLoader.installFromGitHub(entry.repoUrl, { sha: entry.sha, path: entry.path, skipConfirm: true });
                     if (m) {
-                        toast(`「${entry.name || id}」をインストールしました。`);
+                        toast(this._pluginInstalledMessage(id, `「${entry.name || id}」をインストールしました。`, m));
                         await this._renderPluginListSection();
                         await this._renderMarketSection();
                     } else {
@@ -2855,21 +2856,55 @@ class _SettingsMethods {
     // 見えない旧一覧 #plugins-list を描く _renderPluginsList/_refreshPluginCardStatus も
     // 人が押せない古い入れ物だったため削除した＝イシュー#829。一覧は _renderPluginListSection) =====
 
+    // イシュー#990: 保存先が無い間は URL の欄と［インストール］を押せない形 (aria-disabled) にし、理由の1行を横に出す。
+    // aria-disabled の作法 (フォーカスは残す・押すと installPluginFromInput が同じ意味の toast を出す)
+    _syncPluginInstallAvailability() {
+        const ready = this._isSyncReady();
+        const input = document.getElementById('plugin-repo-url');
+        const btn = document.getElementById('install-plugin-btn');
+        for (const el of [input, btn]) {
+            if (!el) continue;
+            if (ready) el.removeAttribute('aria-disabled'); else el.setAttribute('aria-disabled', 'true');
+        }
+        if (input) input.readOnly = !ready;
+        const reason = document.getElementById('plugin-install-reason');
+        if (reason) reason.hidden = ready;
+    }
+
+    // イシュー#990: 入れた直後の知らせに、種類ごとの行き先を1文足す (作る所はここ1つ)。種類が読めない時は base のまま
+    _pluginInstalledMessage(id, base, manifest = null) {
+        const PLACE = {
+            widget: 'ホームの「ウィジェットを追加」',
+            command: 'コマンドパレット（⌘K）',
+            detail: '本の詳細',
+            memo: '長文メモのテンプレート',
+            filter: '本棚のしぼり込み',
+            shelf: '本棚の一覧',
+            settings: 'このページのプラグインの設定',
+        };
+        let cats = [];
+        try { cats = this.pluginAPI?.getPluginContributions?.(id) || []; } catch (_) { cats = []; }
+        if (!cats.length && Array.isArray(manifest?.categories)) cats = manifest.categories;
+        const places = [...new Set(cats.map(c => PLACE[c]).filter(Boolean))];
+        return places.length ? `${base}${places.join('・')}から使えます。` : base;
+    }
+
     async installPluginFromInput() {
         const input = document.getElementById('plugin-repo-url');
         const url = (input.value || '').trim();
-        if (!url) {
-            toast('プラグインがある GitHub の場所（URL）を入力してください。');
-            return;
-        }
+        // 保存先が無い間は欄が押せない形 (#990)＝URL が空でも先に保存先の理由を知らせる
         if (!this._isSyncReady()) {
             toast('先に「同期」で保存先を選んでください。');
+            return;
+        }
+        if (!url) {
+            toast('プラグインがある GitHub の場所（URL）を入力してください。');
             return;
         }
         try {
             const manifest = await this.pluginLoader.installFromGitHub(url);
             if (manifest) {
-                toast(`${manifest.name || manifest.id} v${manifest.version || '?'} をインストールしました。`);
+                toast(this._pluginInstalledMessage(manifest.id, `${manifest.name || manifest.id} v${manifest.version || '?'} をインストールしました。`, manifest));
                 // 新規プラグインをサイドバー(ボタン)と一覧に反映
                 this._applyHeaderLayout();
                 await this._renderPluginListSection();

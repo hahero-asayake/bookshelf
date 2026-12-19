@@ -9612,3 +9612,8 @@ html[data-art-push] #publish-settings-modal #pub-reflect-state,
 html[data-art-push] #publish-settings-modal #pub-profile-pending,
 html[data-art-push] #publish-settings-modal #pub-profile-open,
 html[data-art-push] #publish-settings-modal #art-site-theme { display: none !important; }
+
+/* イシュー#990: 保存先が無い間の URL から入れる欄 (aria-disabled の作法・押すと理由の toast) */
+#plugin-repo-url[aria-disabled="true"], #install-plugin-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.plugin-install-reason { display: block; margin-top: 6px; color: var(--muted); }
+.plugin-install-reason[hidden] { display: none; }

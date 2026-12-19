@@ -302,3 +302,35 @@ for (const width of [390, 1280]) {
         expect(errors).toEqual([]);
     });
 }
+
+// イシュー#990: 保存先が無い間は URL から入れる欄と［インストール］が押せない形 (aria-disabled) で、理由の1行が横に出る。押すと同じ意味の toast
+for (const width of [390, 1280]) {
+    test(`保存先なし: URL の欄と［インストール］は aria-disabled・理由の1行が出る・押すと toast で止まる (${width})`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('index.html#/plugins');
+        await waitForAppLoaded(page);
+        await expect(page.locator('#plugins-page')).toHaveClass(/show/, { timeout: 15_000 });
+        await expect(page.locator('#plugin-list-section')).toContainText('保存先', { timeout: 15_000 });
+        const adv = page.locator('#plugin-add-advanced');
+        if (!(await adv.evaluate((d) => d.open))) await adv.locator('summary').click();
+        await expect(page.locator('#plugin-repo-url')).toHaveAttribute('aria-disabled', 'true');
+        await expect(page.locator('#install-plugin-btn')).toHaveAttribute('aria-disabled', 'true');
+        await expect(page.locator('#plugin-install-reason')).toBeVisible();
+        await expect(page.locator('#plugin-install-reason')).toHaveText('先に「同期」で保存先を選ぶと、入れられます。');
+        // aria-disabled は Playwright が押せない物として待つ＝force で押す (人の指は届く・押すと理由を知らせる)
+        await page.locator('#install-plugin-btn').click({ force: true });
+        await expect(page.locator('.toast', { hasText: '先に「同期」で保存先を選んでください。' })).toBeVisible();
+        const docW = await page.evaluate(() => document.documentElement.scrollWidth);
+        expect(docW).toBeLessThanOrEqual(width);
+    });
+}
+
+test('保存先あり: URL の欄と［インストール］は押せる形で、理由の1行は出ない (390)', async ({ page }) => {
+    await boot(page, { width: 390 });
+    await openPageFromRow(page);
+    const adv = page.locator('#plugin-add-advanced');
+    if (!(await adv.evaluate((d) => d.open))) await adv.locator('summary').click();
+    await expect(page.locator('#install-plugin-btn')).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('#plugin-repo-url')).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('#plugin-install-reason')).toBeHidden();
+});

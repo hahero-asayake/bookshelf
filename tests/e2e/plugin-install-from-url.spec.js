@@ -190,3 +190,19 @@ test('GitHub の保存先: URL から入れる → 同じ起動で動く → リ
     expect(await activations(page)).toEqual(['1.0.0']);
     expect(reqs.length).toBe(n);
 });
+
+// イシュー#990: 入れた直後の知らせに、種類ごとの行き先を1文足す (登録した拡張点から読む)。種類が読めない時は今の字のまま (上の件)
+test('ウィジェットを足すプラグインを入れると、知らせに「ホームの「ウィジェットを追加」から使えます。」が付く', async ({ page }) => {
+    await boot(page);
+    const base = RAW + 'main/';
+    const WIDGET_JS = `
+export function activate(api) {
+  api.registerWidget({ id: 'probe-w', label: '試験', icon: 'star', render(host) { host.textContent = 'w'; } });
+}
+`;
+    await mockRaw(page, base, { manifest: { ...MANIFEST, name: 'URL試験W', files: ['index.js'] }, files: { 'index.js': WIDGET_JS } });
+    await openUrlInstall(page);
+    await submitUrl(page, REPO);
+    await page.locator('.cfm-overlay .cfm-ok').click();
+    await expect(page.locator('.toast', { hasText: 'URL試験W v1.0.0 をインストールしました。ホームの「ウィジェットを追加」から使えます。' })).toBeVisible();
+});

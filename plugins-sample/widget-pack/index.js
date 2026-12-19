@@ -76,6 +76,29 @@ export const PINNED_MEMO_STARTER_URL = 'https://bookshelf.asayake.org/top';
 export const PINNED_MEMO_STARTER_TEXT = `Asayake Reads で、ほかの人の記事を読めます。\n\n[ほかの人が公開した記事を見る](${PINNED_MEMO_STARTER_URL})`;
 // 入れる条件は4つ全部: 描いた行が starter / 保存先にファイルが無い / 端末の本文が空 / 端末の印が無い。
 // 入れた後は普通の本文 (消せば保存先に空のファイルが残り、二度と入らない)
+// 前の字の初めの本文 (イシュー#990・0.5.0〜0.6.0 が 12/20 に入れていた字)。行ごとに照らし、1字も違わない行だけ新しい字の同じ位置の行に替える。
+// 本人が手を入れた行・足した行は1字も触らない (主だけ・保存先を読めて端末＝保存先の時だけ)
+export const PINNED_MEMO_LEGACY_STARTER_TEXT = `Asayake ハブで、ほかの人の記事を読めます。\n\n[新着の記事を見る](${PINNED_MEMO_STARTER_URL})`;
+const PM_LEGACY_LINE_MAP = (() => {
+    const o = PINNED_MEMO_LEGACY_STARTER_TEXT.split("\n");
+    const n = PINNED_MEMO_STARTER_TEXT.split("\n");
+    const map = new Map();
+    o.forEach((line, i) => { if (line !== "" && n[i] !== undefined && n[i] !== line) map.set(line, n[i]); });
+    return map;
+})();
+export function replaceLegacyPinnedMemoStarter(text) {
+    if (typeof text !== "string" || text === "") return text;
+    let changed = false;
+    const out = text.split("\n").map((line) => {
+        const cr = line.endsWith("\r");
+        const body = cr ? line.slice(0, -1) : line;
+        const to = PM_LEGACY_LINE_MAP.get(body);
+        if (to === undefined) return line;
+        changed = true;
+        return cr ? to + "\r" : to;
+    });
+    return changed ? out.join("\n") : text;
+}
 export function shouldPutPinnedMemoStarter({ starter, fileKind, local, base }) {
     return starter === true && fileKind === 'none' && (typeof local !== 'string' || local === '') && (base === null || base === undefined);
 }
@@ -151,6 +174,19 @@ export function parsePinnedMemoFile(raw) {
 // fileNames = data/ の直下の名前・remote = 鍵 -> { text, at } (読めたファイル)・local = 鍵 -> 端末の本文・inUse = 今の並びの鍵。
 // 戻り値 = [{ memo, text, at, file }] (書いた時刻の新しい順・時刻の無い物は後ろ)。本文が空の物は出さない (別の端末が打っているかもしれない)。
 export const PINNED_MEMO_FILE_RE = /^pinned-memo-([a-z0-9]{1,16})\.json$/;
+// 外したメモの一覧に出す本文の頭 (イシュー#990)。Markdown の記号を外した字 (見出しの#・箇条の- * +・番号・引用の>・太字や斜体の * _ ~ `・リンクと画像は字だけ) を1行にして n 字で切る
+export function pinnedMemoPlainHead(text, n = 40) {
+    const plain = String(text ?? '').split(/\r?\n/).map((line) => line
+        .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/, '')
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
+        .replace(/([*_])(\S(?:.*?\S)?)\1/g, '$2')
+        .replace(/`([^`]*)`/g, '$1')
+        .replace(/^\s*(?:[-*_]\s*){3,}$/, '')).join(' ');
+    const one = plain.replace(/\s+/g, ' ').trim();
+    return one.length > n ? `${one.slice(0, n)}…` : one;
+}
 export function findRemovedPinnedMemos({ fileNames = [], remote = {}, local = {}, inUse = [] } = {}) {
     const used = new Set(inUse);
     const keys = new Set();
@@ -458,6 +494,12 @@ export function activate(api) {
             }
         }
         const r = reconcilePinnedMemo({ local: local2, base: pmReadBase(m), remote: file.kind === 'ok' ? file.text : null });
+        // 前の字の初めの本文を新しい字へ (イシュー#990)。主だけ・突き合わせた後に端末＝保存先 (送る物が無い) の時だけ。
+        // 替えた本文は端末に置き、「保存先が base のまま → 端末の本文を送る」の道で送る (別の端末が先に書いていたら次の回で突き合わせる)
+        if (m.memo === PINNED_MEMO_MAIN && file.kind === 'ok' && !r.send && r.local === file.text) {
+            const next = replaceLegacyPinnedMemoStarter(r.local);
+            if (next !== r.local) Object.assign(r, reconcilePinnedMemo({ local: next, base: file.text, remote: file.text }));
+        }
         if (r.local !== local) { ls.set(m.names.key, r.local); pmShow(m, r.local); }
         pmWriteBase(m, r.base);
         if (!r.send) return r.action;
@@ -561,7 +603,7 @@ export function activate(api) {
         return findRemovedPinnedMemos({ fileNames: names || [], remote, local: pmLocalTexts(), inUse: pmInUse() });
     };
     const pmDate = (at) => { const d = new Date(at || ''); return Number.isFinite(d.getTime()) ? `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}` : ''; };
-    const pmHead = (text, n = 40) => { const one = String(text).replace(/\s+/g, ' ').trim(); return one.length > n ? `${one.slice(0, n)}…` : one; };
+    const pmHead = (text, n = 40) => pinnedMemoPlainHead(text, n);
     // 外したメモの入口と一覧を、本文が空のカード (鍵 m) に描く
     const pmDrawRemoved = async (host, m, box) => {
         const list = await pmFindRemoved();

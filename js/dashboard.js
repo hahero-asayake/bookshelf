@@ -84,9 +84,9 @@ class BookshelfDashboard {
         { id: 'counter-shelves',      span: 3 },
         { id: 'counter-this-month',   span: 3 },
         { id: 'counter-unrated',      span: 3 },
-        // recent-books と today-pick は同じ行 (PC は 9+3・スマホは半分ずつ・イシュー#986)。registry の defaultSpan (足す時の幅) は別
-        { id: 'recent-books',         span: 9, spanMobile: 'half' },
-        { id: 'today-pick',           span: 3, spanMobile: 'half' },
+        // recent-books と today-pick は PC は同じ行 (9+3)・スマホは縦に積む (全幅・イシュー#986→#990)。registry の defaultSpan (足す時の幅) は別
+        { id: 'recent-books',         span: 9, spanMobile: 'full' },
+        { id: 'today-pick',           span: 3, spanMobile: 'full' },
         { id: 'bookshelf-highlights', span: 12 },
         { id: 'reading-stats',        span: 12 }
     ];

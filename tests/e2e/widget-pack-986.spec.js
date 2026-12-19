@@ -261,7 +261,7 @@ test('(7)(8) 空の保存先・幅1280: recent-books と today-pick が同じ行
 test.describe('幅390', () => {
     test.use({ viewport: { width: 390, height: 844 } });
     // スマホの既定の位置はこの1件だけが見る (step5 で形が変わったらここだけ直す)
-    test('(7) 空の保存先・幅390: ピン留めメモは全幅で横に他のカードが無く、recent-books と today-pick は同じ行', async ({ page }) => {
+    test('(7) 空の保存先・幅390: ピン留めメモは全幅で横に他のカードが無く、today-pick は recent-books の下 (縦に積む・#990)', async ({ page }) => {
         await bootWithPluginStore(page, {});
         await goHome(page);
         await expect(viewOf(page, 0)).toBeVisible({ timeout: 20_000 });
@@ -269,7 +269,8 @@ test.describe('幅390', () => {
         const rb = bs.find((b) => b.id === 'recent-books');
         const tp = bs.find((b) => b.id === 'today-pick');
         const pm = bs.find((b) => b.id === 'pinned-memo');
-        expect(rb.y).toBe(tp.y);
+        expect(tp.y).toBeGreaterThanOrEqual(rb.y + rb.h);
+        expect(Math.abs(tp.w - rb.w)).toBeLessThanOrEqual(1);
         expect(bs.filter((b) => b.id !== 'pinned-memo' && b.y < pm.y + pm.h && b.y + b.h > pm.y)).toEqual([]);
         const docW = await page.evaluate(() => document.documentElement.scrollWidth);
         expect(docW).toBeLessThanOrEqual(390);

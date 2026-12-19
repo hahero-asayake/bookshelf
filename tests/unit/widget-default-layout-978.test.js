@@ -82,12 +82,12 @@ describe('既定の並びへの申告 (registerWidget の defaultLayout)', () =>
         api.forPlugin('p1').registerWidget({ id: 'old', render: noop, defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], defaultLayout: { after: 'today-pick', config: { starter: true } } });
         expect(dash.getLayout().find(w => w.id === 'old')).toMatchObject({ span: 6, config: { starter: true } });
     });
-    it('本体の既定の並び: recent-books 9 と today-pick 3 が同じ行 (スマホは半分ずつ)', () => {
+    it('本体の既定の並び: recent-books 9 と today-pick 3 が同じ行 (スマホは縦に積む・#990)', () => {
         const { dash } = makeApp();
         const rows = dash.getLayout();
         const i = rows.findIndex(w => w.id === 'recent-books');
-        expect(rows[i]).toMatchObject({ span: 9, spanMobile: 'half' });
-        expect(rows[i + 1]).toMatchObject({ id: 'today-pick', span: 3, spanMobile: 'half' });
+        expect(rows[i]).toMatchObject({ span: 9, spanMobile: 'full' });
+        expect(rows[i + 1]).toMatchObject({ id: 'today-pick', span: 3, spanMobile: 'full' });
         expect(dash._registry['today-pick'].defaultSpan).toBe(6);
     });
     it('home.widgets が空でない (並びを持つ) 人には足さない', () => {
