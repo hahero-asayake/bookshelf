@@ -14,6 +14,9 @@
  *   recent-books, today-pick, bookshelf-highlights, reading-stats
  *   (ピン留めメモ pinned-memo は標準機能 widget-pack が足す・イシュー#932。切っている間も配置の行は
  *    saveLayout の _keepHiddenRows が残す＝MIGRATE_WIDGETS には入れない)
+ *   既定の並び = defaultLayout() = DEFAULT_LAYOUT に、registerWidget の defaultLayout で申告した
+ *   プラグインの部品を after の直後へ差した物 (イシュー#978・本体は id を名指ししない)。並びを一度も
+ *   保存していない人 (home.widgets が空) と「最初の並びに戻す」だけが使う＝既に並びを持つ人には足さない。
  *   (reading-stats は旧プラグインを既定機能化。heatmap/monthly-additions/rating-dist は
  *    reading-stats に集約して廃止 — MIGRATE_WIDGETS で旧レイアウトを移行)
  */
@@ -154,7 +157,7 @@ class BookshelfDashboard {
     }
 
     /**
-     * userData._storage.main.home.widgets を返す (空なら DEFAULT_LAYOUT)。
+     * userData._storage.main.home.widgets を返す (空なら既定の並び defaultLayout()・イシュー#978)。
      * 各エントリには配置インスタンスを一意に指す `uid` (= `id#index`) を付与する。
      * これで同一ウィジェットを複数配置しても、削除・幅変更・並び替えが正しいインスタンスに効く。
      * (uid は派生値で保存しない。ストアの並びが安定している限り getLayout 間で一致する)
@@ -164,7 +167,7 @@ class BookshelfDashboard {
         const home = this.app.userData?._storage?.main?.home;
         const src = (home && Array.isArray(home.widgets) && home.widgets.length > 0)
             ? home.widgets
-            : BookshelfDashboard.DEFAULT_LAYOUT;
+            : this.defaultLayout();
         // 廃止ウィジェットの移行 + 未知 id 除去。移行先 (読書統計) は重複生成しないよう 1 つに寄せる。
         const out = [];
         let migratedStats = false;
@@ -181,6 +184,25 @@ class BookshelfDashboard {
         }
         // uid (= id#index) を付与: 同一ウィジェット複数配置でも操作が正しいインスタンスに効く
         return out.map((w, i) => ({ ...w, uid: `${w.id}#${i}` }));
+    }
+
+    /**
+     * 既定の並び (イシュー#978)。DEFAULT_LAYOUT の写しに、registry を登録順に見て defaultLayout の申告が
+     * 在る部品を after の直後 (after が無い・その id が並びに無い時は末尾) へ差す。span は defaultSpan。
+     * 同じ id は2回足さない。registry から消えた部品 (プラグインを切った) は申告ごと消える。
+     */
+    defaultLayout() {
+        const out = BookshelfDashboard.DEFAULT_LAYOUT.map(w => ({ ...w }));
+        for (const [id, entry] of Object.entries(this._registry || {})) {
+            const dl = entry && entry.defaultLayout;
+            if (!dl || out.some(w => w.id === id)) continue;
+            const row = { id, span: entry.defaultSpan };
+            if (dl.spanMobile) row.spanMobile = dl.spanMobile;
+            if (dl.config) row.config = JSON.parse(JSON.stringify(dl.config));
+            const at = dl.after ? out.findIndex(w => w.id === dl.after) : -1;
+            if (at < 0) out.push(row); else out.splice(at + 1, 0, row);
+        }
+        return out;
     }
 
     /**
@@ -947,7 +969,7 @@ class BookshelfDashboard {
         this._picking = null;
         this._menuOpen = null;
         this._removeWidgetMenu();
-        await this.saveLayout(BookshelfDashboard.DEFAULT_LAYOUT.map(w => ({ ...w })));
+        await this.saveLayout(this.defaultLayout());
         this.render();
         this._announce('最初の並びに戻しました。');
         if (window.UndoToast) {

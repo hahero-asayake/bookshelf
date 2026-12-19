@@ -3303,6 +3303,32 @@ html.bs-likely-has-data #dashboard-welcome {
     min-height: 0;
 }
 
+/* ===== Markdown の読む表示 (イシュー#978) =====
+   包みの class は md-body の1つだけ。長文メモ等のエディタのプレビュー (EasyMDE の previewClass・
+   js/bookshelf.js _openMdEditor) と、プラグインが api.renderMarkdown で描いた物 (ピン留めメモ) の両方に当てる。
+   全体の初期化 (* { margin:0; padding:0 }) で消えるリストの印・引用の線・段の間を戻し、色はトークンに従う
+   (ダークは dark-theme が上書きするトークン)。字の大きさの基準は包みの親を継ぐ (見出しは em)。 */
+.md-body { color: var(--fg); overflow-wrap: anywhere; }
+.editor-preview.md-body { background: var(--panel); }
+.md-body > :first-child { margin-top: 0; }
+.md-body > :last-child { margin-bottom: 0; }
+.md-body h1, .md-body h2, .md-body h3 { font-weight: 700; line-height: 1.35; margin: 0.9em 0 0.4em; }
+.md-body h1 { font-size: 2em; }
+.md-body h2 { font-size: 1.5em; }
+.md-body h3 { font-size: 1.17em; }
+.md-body p, .md-body ul, .md-body ol, .md-body blockquote, .md-body pre, .md-body table { margin: 0 0 0.75em; }
+.md-body ul, .md-body ol { padding-left: 1.6em; }
+.md-body ul { list-style-type: disc; }
+.md-body ol { list-style-type: decimal; }
+.md-body li + li { margin-top: 0.2em; }
+.md-body li > ul, .md-body li > ol { margin-bottom: 0; }
+.md-body blockquote { border-left: 3px solid var(--line); padding-left: 0.9em; color: var(--fg2); }
+.md-body a { color: var(--accent-text); text-decoration-line: underline; }
+.md-body code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.875em; background: var(--line2); border-radius: 4px; padding: 0.1em 0.3em; }
+.md-body pre, .editor-preview.md-body pre { background: var(--line2); border-radius: 6px; padding: 0.6em 0.8em; overflow-x: auto; }
+.md-body pre code { background: none; padding: 0; }
+.md-body hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+
 .book-memo-modal-body .EasyMDEContainer .CodeMirror,
 .book-memo-modal-body .EasyMDEContainer .editor-preview-side {
     flex: 1;

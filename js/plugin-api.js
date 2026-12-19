@@ -27,7 +27,9 @@
 //
 // 拡張レジストリ (forPlugin スコープ API):
 //   registerCommand({ id, title, icon, keywords, run })  ⌘K パレットにコマンド追加
-//   registerWidget({ id, label, icon, defaultSpan, allowedSizes, render })  ダッシュボードに widget 追加 (allowedSpans は互換)
+//   registerWidget({ id, label, icon, defaultSpan, allowedSizes, defaultLayout?, render })  ダッシュボードに widget 追加 (allowedSpans は互換)
+//       defaultLayout { after?, spanMobile?, config? } を渡すと「既定の並び」(並びを一度も保存していない人のホーム・
+//       「最初の並びに戻す」) の after の直後 (無ければ末尾) に入る (加算スロット・イシュー#978)。既に並びを持つ人には足さない。
 //   registerDetailSection({ id, render })  本詳細ペインにセクション追加 (render(host, book, ctx))
 //   registerArticleLayout({ id, label, description?, icon? }) / registerArticleColor({ id, label, description?, swatch? })
 //       記事エディタ「見た目」リストに項目を加算 (加算スロット・既存項目の置換/除去は不可。公開側の描画は未対応=07)
@@ -49,6 +51,11 @@
 //                         取り込んでいない・その本が無い→null／読めない・未接続→例外 (readPluginFile と同じ契約)
 //   getHighlightsInfo()   Promise<{ importedAt, stats:{books,items,limitedBooks} } | null>
 //
+// 描画ヘルパー (イシュー#978):
+//   renderMarkdown(text)   Markdown を HTML の文字列にする (長文メモを公開の記事にする時と同じ処理・生 HTML は
+//                          エスケープ・リンクは http(s)/mailto だけ・単独の改行は <br>)。包みに class "md-body" を付けると
+//                          長文メモのプレビューと同じ見た目になる。
+
 // 読み取りヘルパー (コア BookManager への薄いラッパ。ADR-043):
 //   getAmazonUrl(bookOrAsin, affiliateId?)  Amazon 商品 URL (affiliateId 省略でユーザ設定を自動付与)
 //   getProductImageUrl(bookOrAsin)          表紙画像 URL
@@ -220,6 +227,8 @@ class BookshelfPluginAPI {
                 return id;
             },
             removeWidget: (id) => { self.removeWidget(id, pluginId); reg.widgetIds.delete(id); },
+            // イシュー#978: Markdown を描く (長文メモを公開の記事にする時の markdownToHtml をそのまま使う)
+            renderMarkdown: (text) => self.renderMarkdown(text),
             registerDetailSection: (opts) => {
                 const entry = self.registerDetailSection(opts, pluginId);
                 if (entry) reg.detailSectionIds.add(entry.id);
@@ -689,7 +698,7 @@ class BookshelfPluginAPI {
     // 大きさ (イシュー#830): allowedSizes = 'sm'|'md'|'lg'|'xl' (dashboard の SIZE_COLS のキー)。
     // 旧い allowedSpans (列数) だけ渡された時は最寄りのキーへ写す。どちらも無ければ4つ全部。
     // 本体の id と、別のプラグインが登録済みの id は受け付けない (同じプラグインの登録し直しは通す)。
-    registerWidget({ id, label, icon, defaultSpan, allowedSizes, allowedSpans, settings, render } = {}, pluginId = this._pluginId) {
+    registerWidget({ id, label, icon, defaultSpan, allowedSizes, allowedSpans, settings, defaultLayout, render } = {}, pluginId = this._pluginId) {
         if (!id || typeof render !== 'function') {
             console.warn('[pluginAPI] registerWidget: id, render(host, app, config) are required');
             return null;
@@ -714,6 +723,7 @@ class BookshelfPluginAPI {
             plugin: true,
             pluginId,
             settingsFields: (typeof WidgetSettings !== 'undefined') ? WidgetSettings.normalizeFields(settings, undefined, `plugin "${pluginId}" widget "${id}"`) : [],
+            defaultLayout: BookshelfPluginAPI.widgetDefaultLayoutFrom(defaultLayout, `plugin "${pluginId}" widget "${id}"`),
             render(host, app, config) {
                 try { render(host, app, config); }
                 catch (e) { console.error(`[plugin widget "${id}"]`, e); host.textContent = 'ウィジェットを出せませんでした'; }
@@ -749,6 +759,27 @@ class BookshelfPluginAPI {
         }
         keys = order.filter(k => keys.includes(k));
         return keys.length ? keys : order.slice();
+    }
+    // registerWidget の defaultLayout (既定の並びへの申告・イシュー#978) を { after, spanMobile, config } に揃える。
+    // 省略は null (申告なし)。形が違う時は warn して申告なしとして扱う (登録そのものは通す)。
+    static widgetDefaultLayoutFrom(dl, where = '') {
+        if (dl === undefined || dl === null) return null;
+        const bad = (why) => { console.warn(`[pluginAPI] registerWidget: defaultLayout ${why} のため既定の並びには入れません (${where})`); return null; };
+        if (typeof dl !== 'object' || Array.isArray(dl)) return bad('はオブジェクトでない');
+        if (dl.after !== undefined && (typeof dl.after !== 'string' || !dl.after)) return bad('の after が文字列でない');
+        if (dl.spanMobile !== undefined && dl.spanMobile !== 'half' && dl.spanMobile !== 'full') return bad("の spanMobile が 'half'|'full' でない");
+        if (dl.config !== undefined && (typeof dl.config !== 'object' || dl.config === null || Array.isArray(dl.config))) return bad('の config がオブジェクトでない');
+        return {
+            after: dl.after || null,
+            spanMobile: dl.spanMobile || null,
+            config: dl.config ? JSON.parse(JSON.stringify(dl.config)) : null
+        };
+    }
+    // Markdown を描く (イシュー#978)。別の Markdown 処理を作らず、長文メモを公開の記事にする時の
+    // PublishArticleGenerator.markdownToHtml を単独の改行を <br> にして呼ぶだけ。
+    renderMarkdown(text) {
+        if (typeof PublishArticleGenerator === 'undefined') return '';
+        return PublishArticleGenerator.markdownToHtml(String(text ?? ''), { breaks: true });
     }
     // 本体の部品と、別のプラグインの部品は消さない (pluginId を渡した時はその持ち主の物だけ・イシュー#830)。
     removeWidget(id, pluginId) {

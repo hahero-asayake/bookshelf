@@ -380,6 +380,21 @@ api.registerWidget({ id: 'unread-goal', label: '積読を減らす', icon: 'targ
 // カードの中のボタンから開く時: button.addEventListener('click', () => api.openWidgetSettings(host));
 ```
 
+初めてホームを開く人の並び（並びを一度も保存していない人）にもカードを出したい時は、`defaultLayout: { after?, spanMobile?, config? }` を渡します。`after` に書いた id のカードの直後に入ります（`after` を書かない・その id が並びに無い時は末尾）。幅は `defaultSpan` です。既に並びを持っている人のホームには足されません。「最初の並びに戻す」を押した時の並びにも入ります。プラグインを無効にすると、既定の並びからも消えます。形が違う時は警告を出し、既定の並びには入れません（ウィジェットの登録はそのまま通ります）。
+
+```js
+api.registerWidget({ id: 'my-memo', label: 'メモ', icon: 'pin', defaultLayout: { after: 'today-pick' }, render(host) { /* ... */ } });
+```
+
+カードの中に Markdown を出す時は `api.renderMarkdown(text)` で HTML の文字列にします。長文メモを公開の記事にする時と同じ処理です（生の HTML はエスケープされます。リンクと画像は `http(s)`・`mailto` だけ・リンクは新しいタブで開きます）。単独の改行はそのまま改行になります。包みの要素に class `md-body` を付けると、長文メモのプレビューと同じ見た目になります。
+
+```js
+const view = document.createElement('div');
+view.className = 'md-body';
+view.innerHTML = api.renderMarkdown(text); // 空の文字列なら '' が返る
+host.appendChild(view);
+```
+
 ### 自動の本棚
 
 `registerSmartShelf` で、条件で中身が決まる本棚を左ナビの「すべての本」の下に足せます。引数は `id`（英小文字・数字・`-` の40字まで）・`label`・`icon`・`match(book, note)` と、任意の `sort(a, b)`・`description`・`emptyText` です。`match` が `true` を返した本だけが入ります（除外した本は渡されません）。`sort` の `a`・`b` は `{ book, note }` で、書かなければ取得日の新しい順です。`description` は本棚の画面の題の下に出す説明（なぜこの本が入ったか）、`emptyText` は0冊の時の文です。
@@ -521,7 +536,8 @@ api.registerCommand({
 | `removeCSS(id)` | 足した CSS を外す。 |
 | `registerDetailSection({ id, render })` | 本の詳細の末尾に節を足す。 |
 | `removeDetailSection(id)` | 節を外す。 |
-| `registerWidget({ id, label, icon?, defaultSpan?, allowedSizes?, settings?, render })` | ホームにウィジェットを足す。 |
+| `registerWidget({ id, label, icon?, defaultSpan?, allowedSizes?, settings?, defaultLayout?, render })` | ホームにウィジェットを足す。`defaultLayout` で既定の並びにも入る。 |
+| `renderMarkdown(text)` | Markdown を HTML の文字列にする（長文メモを公開の記事にする時と同じ処理）。 |
 | `openWidgetSettings(el)` | 自分のウィジェットの設定の面を開く（`el` は `render` に渡された `host` かその中の要素）。 |
 | `removeWidget(id)` | ウィジェットを外す。 |
 | `registerBookFilter(fn)` | 蔵書の一覧を絞り込む関数を足す。 |
@@ -541,7 +557,8 @@ api.registerCommand({
 - `addUIButton`: `id`・`label`・`onClick` が要ります。`label` は画面に出ず、`title` が押す前の説明に出ます。`iconName` を書かなければ manifest の `icon` です。同じ id のボタンが在ると、新しく作らずそれを返します。
 - `injectCSS`: プラグインが自分で作った要素にだけ当ててください。無効にすると自動で外れます。
 - `registerDetailSection`: `render(host, book, ctx)`、`ctx = { app, asin, bookshelf }`（`bookshelf` は開いた本棚・ホーム・検索から開くと null）。`host` を空のままにすると節の枠ごと出ません。同じ id は `null`。
-- `registerWidget`: `render(host, app, config)`。ホームがまだ無い時と、id が使われている時は `null` を返します。`allowedSizes` は `'sm'`（3列）・`'md'`（6列）・`'lg'`（9列）・`'xl'`（12列）から選びます（古い `allowedSpans` の列数の配列も受け付け、近い大きさに読み替えます）。プラグインを無効にしている間も、ホームに置いた位置は残ります。
+- `registerWidget`: `render(host, app, config)`。ホームがまだ無い時と、id が使われている時は `null` を返します。`allowedSizes` は `'sm'`（3列）・`'md'`（6列）・`'lg'`（9列）・`'xl'`（12列）から選びます（古い `allowedSpans` の列数の配列も受け付け、近い大きさに読み替えます）。プラグインを無効にしている間も、ホームに置いた位置は残ります。`defaultLayout` は並びを一度も保存していない人と「最初の並びに戻す」だけに効きます。
+- `renderMarkdown`: 返りは HTML の文字列（空・`null` は `''`）。包みに class `md-body` を付けて `innerHTML` に入れます。
 - `registerBookFilter`: `fn(books) => books` を絞り込みの最後に順に当てます。配列以外を返す・例外を投げると、その関数は無視されます。1つずつ外す口は無く、無効にした時にまとめて外れます。
 - `registerActiveFilter`: 絞り込みで0件になった時の文言と「絞り込みを解除」が正しく出ます。`reset()` は状態を戻すだけにし、描き直さず、何度呼ばれても同じ結果にします。
 - `registerExportTransform`: `fn(state) => state` を順に当てます。効くのは設定からのバックアップの書き出しだけで、公開ページには効きません。

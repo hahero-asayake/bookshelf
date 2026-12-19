@@ -7117,6 +7117,7 @@ class VirtualBookshelf {
             spellChecker: false,
             autosave: { enabled: false },
             status: showStatus ? ['lines', 'words'] : false,
+            previewClass: ['editor-preview', 'md-body'], // 読む表示の規則 (css .md-body・イシュー#978) をプレビューに当てる
             toolbar: this._mdeToolbarConfig({ compact }),
             shortcuts: window.Shortcuts.easymdeShortcuts(), // キーは js/ui/shortcuts.js の表 (Mod+K はリンクでなく検索)
         });

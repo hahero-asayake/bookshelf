@@ -353,6 +353,8 @@ class PublishArticleGenerator {
     //
     // 生 HTML の混入 (<script> 等) は renderer.html でエスケープし、リンク/画像は http(s):/mailto: の
     // スキームのみ許可する (それ以外は無効化)。CSP script-src 'none' に加えた多層防御。
+    // opts.breaks (既定 false): true で単独の改行を <br> にする (アプリの中で読む表示＝プラグイン API の
+    // renderMarkdown・イシュー#978。公開の記事は false のまま＝出力を変えない)。
     static markdownToHtml(markdown, opts = {}) {
         const src = String(markdown == null ? '' : markdown);
         if (!src.trim()) return '';
@@ -382,7 +384,7 @@ class PublishArticleGenerator {
             return `<img src="${esc(href)}" alt="${esc(token.text || '')}" loading="lazy">`;
         };
         const { tokenizer, wasDegraded } = PublishArticleGenerator._makeGuardedTokenizer(g, opts);
-        const html = g.parse(src, { renderer, tokenizer, gfm: true, breaks: false });
+        const html = g.parse(src, { renderer, tokenizer, gfm: true, breaks: opts.breaks === true });
         if (wasDegraded()) {
             console.warn(`[markdownToHtml] 強調記号の解析が上限(${PublishArticleGenerator._EM_STRONG_LDELIM_LIMIT}回)を超えたため一部を装飾なしで表示しました (${src.length}文字, イシュー#153)`);
             if (typeof opts.onDegraded === 'function') opts.onDegraded();
