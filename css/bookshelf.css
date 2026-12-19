@@ -2718,6 +2718,8 @@ html.bs-likely-has-data #dashboard-welcome {
 /* 評価は開かない1行: 見出しの下に、未評価と★1〜5の連結セグメント (.rating-seg の今の形・#982 の前と同じ) を1行で (ハヘロ 07:05) */
 #filter-popover .fp-section-fixed { padding-bottom: 0.6rem; }
 #filter-popover .fp-section-fixed > .fp-section-titlerow { cursor: default; }
+/* 評価は面の先頭: .fp-body の上の余白 (0.25rem) を打ち消して、見出しの字の上の空きを他の行 (罫線の下から11px) と揃える (ハヘロ 07:13 の承認時の指示・#982 step6) */
+#filter-popover .fp-body > .fp-section-fixed:first-child { margin-top: -0.25rem; }
 /* 下端の帯: スクロールの外。上に1本の罫線だけ */
 #filter-popover .fp-foot {
     flex: 0 0 auto;
