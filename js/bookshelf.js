@@ -2100,7 +2100,7 @@ class VirtualBookshelf {
             if (box) {
                 const lab = document.createElement('label');
                 lab.className = 'checkbox-label';
-                lab.innerHTML = `<input type="checkbox" data-filter-item="${esc(it.id)}"><span>${esc(it.label)}</span>`;
+                lab.innerHTML = `<input type="checkbox" data-filter-item="${esc(it.id)}"> <span>${esc(it.label)}</span>`;
                 box.appendChild(lab);
             }
         }
