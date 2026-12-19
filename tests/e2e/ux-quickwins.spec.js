@@ -30,6 +30,7 @@ test('QW2: 評価フィルタ中に星を下げると一覧から即座に外れ
     await page.evaluate(() => window.bookshelf.switchBookshelf('fixshelf'));
     // ★5 で絞り込む → 2 冊
     await page.locator('#toggle-filter').click();
+    await page.locator('#filter-popover [data-filter-row="rating"] > summary').click(); // 評価の行を開く (項目は1行・イシュー#982)
     await page.locator('#rating-seg .rseg[data-rating="5"]').click();
     await expect(page.locator('#bookshelf .book-item')).toHaveCount(2);
     // 表示中の1冊の評価を★5相当のクリックで0に変更 (同じ星の再クリックで解除・js/bookshelf.js:2437-2446)

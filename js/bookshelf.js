@@ -634,7 +634,8 @@ class VirtualBookshelf {
         }
         const ratingReset = document.getElementById('rating-filter-reset');
         if (ratingReset) {
-            ratingReset.addEventListener('click', () => {
+            ratingReset.addEventListener('click', (e) => {
+                e.preventDefault(); // summary の中＝行の開閉はしない
                 this.ratingFilter.clear();
                 this._updateRatingFilterUI();
                 this.applyFilters();
@@ -657,7 +658,8 @@ class VirtualBookshelf {
         }
         const kindleReset = document.getElementById('kindle-filter-reset');
         if (kindleReset) {
-            kindleReset.addEventListener('click', () => {
+            kindleReset.addEventListener('click', (e) => {
+                e.preventDefault(); // summary の中＝行の開閉はしない
                 this.kindleFilter.clear();
                 this._updateKindleFilterUI();
                 this.applyFilters();
@@ -2106,8 +2108,9 @@ class VirtualBookshelf {
             if (it.static) continue;
             if (body.querySelector(`.fp-section[data-filter-item="${it.id}"]`)) continue;
             const title = it.label; // 見出しは短く (「〜でしぼり込み」をくり返さない・イシュー#982)
-            const sec = document.createElement('div');
+            const sec = document.createElement('details');
             sec.className = 'fp-section';
+            sec.setAttribute('name', 'fp-items');
             sec.dataset.filterItem = it.id;
             // 期間 (購入日): すぐ選べる候補 (data-preset) と、今の期間の字と範囲カレンダー (data-filter-cal)
             const inner = it.kind === 'range'
@@ -2120,10 +2123,13 @@ class VirtualBookshelf {
                   + `<calendar-month></calendar-month></calendar-range>`
                 : `<div class="rating-seg" id="filter-seg-${esc(it.id)}" role="group" aria-label="${esc(title)}">${it.options({}).map(o => `<button type="button" class="rseg" data-value="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`;
             // 見出しの行: 題・選んだ数の札・選べない時の理由 (短く)・節の解除
-            sec.innerHTML = `<div class="fp-section-titlerow"><div class="fp-section-title">${esc(title)}</div>`
+            // 1行 (summary): 題・選んだ数の札・選べない時の理由 (短く)・今の選びの要約・節の解除・開閉の印
+            sec.innerHTML = `<summary class="fp-section-titlerow"><div class="fp-section-title">${esc(title)}</div>`
                 + `<span class="fp-count" data-filter-count="${esc(it.id)}" hidden></span>`
                 + (it.disabledReason ? `<span class="fp-hint" data-filter-reason="${esc(it.id)}" hidden></span>` : '')
-                + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="絞り込みを解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button></div>${inner}`;
+                + `<span class="fp-sum" data-filter-sum="${esc(it.id)}"></span>`
+                + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="絞り込みを解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button>`
+                + `<span class="fp-chev h-icon" aria-hidden="true">${icon('chevron-down', 14)}</span></summary>${inner}`;
             if (foot && foot.parentNode === body) body.insertBefore(sec, foot); else body.appendChild(sec);
             const cal = sec.querySelector('calendar-range[data-filter-cal]');
             if (cal) {
@@ -2159,6 +2165,7 @@ class VirtualBookshelf {
         pop.addEventListener('click', (e) => {
             const reset = e.target.closest('[data-filter-reset]');
             if (reset) {
+                e.preventDefault(); // summary の中のボタン＝行の開閉はしない
                 const set = this.itemFilters[reset.dataset.filterReset];
                 if (set) { set.clear(); this._updateItemFilterUI(); this.applyFilters(); }
                 return;
@@ -2700,6 +2707,17 @@ class VirtualBookshelf {
         });
         const all = document.getElementById('filter-reset-all');
         if (all) all.hidden = !any;
+        // 行の右の「今の選び」の要約 (選んだ字を「・」でつなぐ・購入日は期間の字)。選びが無ければ空
+        pop.querySelectorAll('[data-filter-sum]').forEach(el => {
+            const id = el.dataset.filterSum;
+            const sec = el.closest('.fp-section');
+            const it = FI && FI.byId ? FI.byId(id) : null;
+            let txt = '';
+            if (it && it.kind === 'range' && FI.rangeLabel) txt = FI.rangeLabel(sels[id] || new Set());
+            else if (sec) txt = [...sec.querySelectorAll('.rating-seg .rseg.on')].map(b => (id === 'rating' && b.dataset.rating !== '0' ? '★' : '') + b.textContent.trim()).join('・');
+            el.textContent = txt;
+            el.title = txt;
+        });
     }
 
     updateSortDirectionButton() {

@@ -47,11 +47,18 @@ async function boot(page, { allManual = false, keepDevice = false } = {}) {
 const books = (page) => page.locator('#bookshelf .book-item');
 const sec = (page, id) => page.locator(`#filter-popover [data-filter-item="${id}"]`);
 const seg = (page, id, v) => page.locator(`#filter-popover [data-filter-item="${id}"] .rseg[data-value="${v}"]`);
+// 項目は1行 (details)。閉じていたら行 (summary) を押して開く
+async function openRow(page, id) {
+    const row = id === 'rating' ? page.locator('#filter-popover [data-filter-row="rating"]') : sec(page, id);
+    if (!(await row.evaluate(d => d.open))) await row.locator(':scope > summary').click();
+}
+async function openSeg(page, id, v) { await openRow(page, id); return seg(page, id, v); }
 // 購入日のカレンダー (cally <calendar-range>)。表示の月を寄せる (‹ › を何十回も押す代わり) → その日のボタンを押す
 const rangeText = (page) => sec(page, 'acquired').locator('[data-filter-range-label]');
 const RANGE_EMPTY = 'カレンダーで始めと終わりの日を押す';
 async function calDay(page, ymd) {
     const s = sec(page, 'acquired');
+    await openRow(page, 'acquired');
     await s.locator('calendar-range').evaluate((el, d) => { el.focusedDate = d; }, ymd);
     const [, m, d] = ymd.split('-').map(Number);
     await s.locator('calendar-month').getByRole('button', { name: `${m}月${d}日`, exact: true }).click();
@@ -81,7 +88,7 @@ test('既定: 取り込みの本が在れば6項目 (ハイライトはプラグ
     const errors = await boot(page);
     await openFilter(page);
     await expect.poll(() => visibleItems(page)).toEqual(['kindle', 'read', 'memo', 'source', 'shelf', 'acquired']);
-    await expect(page.locator('#rating-seg')).toBeVisible();
+    await expect(page.locator('#filter-popover [data-filter-row="rating"]')).toBeVisible();
     await page.click('#filter-items-open');
     await expect(page.locator('#setting-filter-items input[data-filter-item]')).toHaveCount(6);
     expect(errors).toEqual([]);
@@ -91,7 +98,7 @@ test('既定: 手動で追加の本だけの蔵書', async ({ page }) => {
     await boot(page, { allManual: true });
     await openFilter(page);
     await expect.poll(() => visibleItems(page)).toEqual(['read', 'memo', 'shelf', 'acquired']);
-    await expect(page.locator('#rating-seg')).toBeVisible();
+    await expect(page.locator('#filter-popover [data-filter-row="rating"]')).toBeVisible();
 });
 
 test('設定＞表示で出し入れ → ポップオーバーに出る/消える・再読込の後も端末に残る', async ({ page }) => {
@@ -119,9 +126,10 @@ test('設定＞表示で出し入れ → ポップオーバーに出る/消え�
 test('7項目がそれぞれ定義どおりに絞る (項目の中は OR)', async ({ page }) => {
     const errors = await boot(page);
     await openFilter(page);
-    const pick = async (id, v, n) => { await seg(page, id, v).click(); await expect(books(page)).toHaveCount(n); };
+    const pick = async (id, v, n) => { await (await openSeg(page, id, v)).click(); await expect(books(page)).toHaveCount(n); };
     const reset = async (id) => { await page.click(`#filter-popover [data-filter-reset="${id}"]`); await expect(books(page)).toHaveCount(5); };
     // Kindle区分: 見本は全部「購入」
+    await openRow(page, 'kindle');
     await page.click('#kindle-seg [data-kindle="kuprime"]'); await expect(books(page)).toHaveCount(0);
     await page.click('#kindle-seg [data-kindle="purchase"]'); await expect(books(page)).toHaveCount(5);
     await page.click('#kindle-filter-reset'); await expect(page.locator('#kindle-seg .rseg.on')).toHaveCount(0);
@@ -153,6 +161,7 @@ test('7項目がそれぞれ定義どおりに絞る (項目の中は OR)', asyn
     // すぐ選べる候補「去年」: 去年の1月1日〜12月31日が入り、もう1回押すと外れる
     const y = new Date().getFullYear() - 1;
     const lastYear = page.locator('#filter-popover [data-filter-item="acquired"] .rseg[data-preset="last-year"]');
+    await openRow(page, 'acquired');
     await lastYear.click();
     await expect(label).toHaveText(`${y}/1/1〜${y}/12/31`);
     await expect(lastYear).toHaveClass(/\bon\b/);
@@ -169,13 +178,13 @@ test('7項目がそれぞれ定義どおりに絞る (項目の中は OR)', asyn
 test('項目どうしは AND・選んだまま設定で隠すと本が戻り印が消える', async ({ page }) => {
     await boot(page);
     await openFilter(page);
-    await seg(page, 'read', 'read').click();
+    await (await openSeg(page, 'read', 'read')).click();
     await expect(books(page)).toHaveCount(4);
-    await seg(page, 'shelf', 'none').click();
+    await (await openSeg(page, 'shelf', 'none')).click();
     await expect(books(page)).toHaveCount(1); // 読了 ∧ 本棚に入れていない = B5
     await page.click('#filter-popover [data-filter-reset="read"]');
     await page.click('#filter-popover [data-filter-reset="shelf"]');
-    await seg(page, 'memo', 'short').click();
+    await (await openSeg(page, 'memo', 'short')).click();
     await expect(books(page)).toHaveCount(1);
     await expect(page.locator('#toggle-filter')).toHaveClass(/has-active-filter/);
     await toggleInSettings(page, 'memo');
@@ -186,7 +195,7 @@ test('項目どうしは AND・選んだまま設定で隠すと本が戻り印�
 test('0冊の空の時の字と「絞り込みを解除」で全部外れる・本棚の切り替えで外れる', async ({ page }) => {
     await boot(page);
     await openFilter(page);
-    await seg(page, 'source', 'manual').click();
+    await (await openSeg(page, 'source', 'manual')).click();
     await calDay(page, '2024-01-01');
     await expect(books(page)).toHaveCount(0); // 手動で追加 (B4・2023) ∧ 2024年1月1日から
     await page.keyboard.press('Escape');
@@ -199,7 +208,7 @@ test('0冊の空の時の字と「絞り込みを解除」で全部外れる・�
     await expect(page.locator('#filter-popover .rseg.on')).toHaveCount(0);
     await expect(rangeText(page)).toHaveText(RANGE_EMPTY);
     // 本棚の切り替えで外れる。手で作った本棚では「本棚」の項目が出ない
-    await seg(page, 'read', 'unread').click();
+    await (await openSeg(page, 'read', 'unread')).click();
     await expect(books(page)).toHaveCount(1);
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.bookshelf.switchBookshelf('fixshelf'));
@@ -229,12 +238,13 @@ test('見出しの選んだ数・下端の帯の冊数と「すべて解除」(�
     await expect(resetAll).toBeHidden();
     await expect(count('memo')).toBeHidden();
     // メモ: 短文あり＋長文あり → 札は 2・2冊
-    await seg(page, 'memo', 'short').click();
-    await seg(page, 'memo', 'long').click();
+    await (await openSeg(page, 'memo', 'short')).click();
+    await (await openSeg(page, 'memo', 'long')).click();
     await expect(count('memo')).toHaveText('2');
     await expect(result).toHaveText('2 冊');
     await expect(resetAll).toBeVisible();
     // 評価の札も同じ形で出る
+    await openRow(page, 'rating');
     await page.locator('#rating-seg .rseg[data-rating="0"]').click();
     await expect(count('rating')).toHaveText('1');
     // 購入日: 始めと終わりを選んでも札は 1
@@ -274,10 +284,10 @@ test.describe('ハイライト (標準機能が足す項目)', () => {
         await openFilter(page);
         await expect.poll(() => visibleItems(page)).toContain('highlight');
         await expect(seg(page, 'highlight', 'yes')).not.toHaveAttribute('aria-disabled', 'true');
-        await seg(page, 'highlight', 'no').click();
+        await (await openSeg(page, 'highlight', 'no')).click();
         await expect(books(page)).toHaveCount(4);
-        await seg(page, 'highlight', 'no').click();
-        await seg(page, 'highlight', 'yes').click();
+        await (await openSeg(page, 'highlight', 'no')).click();
+        await (await openSeg(page, 'highlight', 'yes')).click();
         await expect(books(page)).toHaveCount(1);
         await expect(page.locator('#toggle-filter')).toHaveClass(/has-active-filter/);
         await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toHaveCount(1);
@@ -308,7 +318,7 @@ test.describe('ハイライト (標準機能が足す項目)', () => {
         await openFilter(page);
         await expect(seg(page, 'highlight', 'yes')).toHaveAttribute('aria-disabled', 'true');
         await expect(page.locator('#filter-popover [data-filter-reason="highlight"]')).toHaveText('取り込むと選べます');
-        await seg(page, 'highlight', 'yes').click({ force: true });
+        await (await openSeg(page, 'highlight', 'yes')).click({ force: true });
         await expect(seg(page, 'highlight', 'yes')).not.toHaveClass(/\bon\b/);
         await expect(books(page)).toHaveCount(5);
         await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);

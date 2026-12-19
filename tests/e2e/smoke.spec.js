@@ -89,6 +89,7 @@ test('評価フィルタで件数が変わり、funnel が点灯する', async (
     await page.evaluate(() => window.bookshelf.switchBookshelf('fixshelf'));
     await expect(page.locator('#bookshelf .book-item')).toHaveCount(3);
     await page.locator('#toggle-filter').click();
+    await page.locator('#filter-popover [data-filter-row="rating"] > summary').click(); // 評価の行を開く (項目は1行・イシュー#982)
     await page.locator('#rating-seg .rseg[data-rating="5"]').click();
     await expect(page.locator('#bookshelf .book-item')).toHaveCount(2); // ★5 は 2 冊
     await expect(page.locator('#toggle-filter')).toHaveClass(/has-active-filter/);

@@ -77,6 +77,7 @@ test('取込でバッジが出る／絞り込みで件数が変わる／解除�
     // 絞り込み: 「利用終了」を選ぶと1件だけ (返却済みKU本)
     await page.locator('#toggle-filter').click();
     await expect(page.locator('#filter-popover')).toBeVisible();
+    await page.locator('#filter-popover [data-filter-item="kindle"] > summary').click(); // Kindle区分の行を開く (項目は1行・イシュー#982)
     await page.locator('#kindle-seg .rseg[data-kindle="revoked"]').click();
     await expect(page.locator('#bookshelf .book-item')).toHaveCount(1);
     await expect(page.locator('#bookshelf .book-item[data-asin="B0KUITEM02"]')).toHaveCount(1);

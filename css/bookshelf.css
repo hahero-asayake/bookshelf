@@ -2630,10 +2630,26 @@ html.bs-likely-has-data #dashboard-welcome {
     padding: 0.25rem 0;
 }
 /* 節の区切りは余白だけ (罫線・影・地の色を入れ替えない・21_UIUX方針 (e)) */
-#filter-popover .fp-section { padding: 0.2rem 0.75rem 0.35rem; }
-#filter-popover .fp-section + .fp-section { border-top: 0; box-shadow: none; background: transparent; }
-#filter-popover .fp-section-titlerow { justify-content: flex-start; gap: 0.35rem; min-height: 22px; margin-bottom: 0.2rem; }
-#filter-popover .fp-section-title { font-size: 0.78rem; letter-spacing: 0; color: var(--fg2); white-space: nowrap; }
+/* 項目＝1行 (details/summary・高さ44・行の間は --line の罫線1本)。開くとチェックの一覧 (一度に開くのは1つ＝name) */
+#filter-popover .fp-section { padding: 0 0.75rem; }
+#filter-popover .fp-section + .fp-section { border-top: 1px solid var(--line); box-shadow: none; background: transparent; }
+#filter-popover .fp-section[open] { padding-bottom: 0.4rem; }
+#filter-popover .fp-section-titlerow {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.35rem;
+    min-height: 44px;
+    margin: 0;
+    list-style: none;
+    cursor: pointer;
+}
+#filter-popover .fp-section-titlerow::-webkit-details-marker { display: none; }
+#filter-popover .fp-section-title { margin: 0; font-size: 0.86rem; font-weight: 700; letter-spacing: 0; color: var(--fg); white-space: nowrap; }
+/* 行の右の今の選び (長い時は … で切る) と開閉の印 */
+#filter-popover .fp-sum { flex: 1 1 auto; min-width: 0; margin-left: auto; text-align: right; font-size: 0.78rem; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#filter-popover .fp-chev { display: inline-flex; flex: 0 0 auto; color: var(--muted); transition: transform 0.15s; }
+#filter-popover .fp-section[open] > .fp-section-titlerow .fp-chev { transform: rotate(180deg); }
 /* 選んだ数の札 (選びが0の時は hidden) */
 #filter-popover .fp-count {
     font-size: 0.7rem;
@@ -2654,7 +2670,7 @@ html.bs-likely-has-data #dashboard-welcome {
     text-overflow: ellipsis;
     min-width: 0;
 }
-#filter-popover .fp-reset { margin-left: auto; width: 22px; height: 22px; }
+#filter-popover .fp-reset { flex: 0 0 auto; width: 22px; height: 22px; }
 /* 選ぶ所はチェックの一覧 (ピル型のチップはやめた・ハヘロ 06:16)。2列の揃った格子に並べ、
    各行の頭に共通の .checkbox-label と同じ四角 (16px・角丸4・on は --accent の地に白の印) を描く。
    ボタン (.rseg・aria-pressed) のまま＝今の名前 (data-rating・data-kindle・data-value) と押し方は変えない */
@@ -2669,7 +2685,7 @@ html.bs-likely-has-data #dashboard-welcome {
 #filter-popover .rating-seg .rseg {
     justify-content: flex-start;
     gap: 0.45rem;
-    height: 32px;
+    height: 36px;
     min-width: 0;
     padding: 0 0.35rem;
     border: 0;

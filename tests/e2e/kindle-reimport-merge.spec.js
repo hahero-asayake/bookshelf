@@ -133,6 +133,7 @@ test('実UI操作: 既存ASIN再取込でバッジ付与・書誌/addedDate/短�
 
     // 絞り込みで拾える
     await page.locator('#toggle-filter').click();
+    await page.locator('#filter-popover [data-filter-item="kindle"] > summary').click(); // Kindle区分の行を開く (項目は1行・イシュー#982)
     await page.locator('#kindle-seg .rseg[data-kindle="kuprime"]').click();
     await expect(page.locator('#bookshelf .book-item')).toHaveCount(2); // B000000001, B000000002
     await page.locator('#kindle-filter-reset').click();
