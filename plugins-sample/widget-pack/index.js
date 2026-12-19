@@ -632,7 +632,7 @@ export function activate(api) {
                 e.stopPropagation();
                 const confirm = window.confirmDialog;
                 if (typeof confirm !== 'function') return;
-                const yes = await confirm({ title: 'このメモを消しますか？', message: `「${pmHead(r.text, 60)}」\nほかの端末からも消えます。元には戻せません。`, okLabel: '消す', cancelLabel: '消さない', danger: true });
+                const yes = await confirm({ title: 'このメモを消しますか？', message: `「${pmHead(r.text, 60)}」\nほかの端末からも消えます。元には戻せません。`, okLabel: '消す', danger: true });
                 if (!yes) return;
                 const names = pinnedMemoNames(r.memo);
                 try { if (r.file) await api.deletePluginFile(names.file); } catch (_) { window.toast?.('メモを消せませんでした。', { type: 'error' }); return; }
