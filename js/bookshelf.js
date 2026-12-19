@@ -2114,12 +2114,16 @@ class VirtualBookshelf {
             sec.dataset.filterItem = it.id;
             // 期間 (購入日): すぐ選べる候補 (data-preset) と、今の期間の字と範囲カレンダー (data-filter-cal)
             const inner = it.kind === 'range'
-                ? `<div class="rating-seg" id="filter-preset-${esc(it.id)}" role="group" aria-label="${esc(it.label)}の候補">${(it.presets || []).map(o => `<button type="button" class="rseg" data-preset="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`
+                // 候補はラジオ (1つだけ選べる見た目・丸の印。押し直すと外れる・ハヘロ 07:05)
+                ? `<div class="rating-seg fp-radio" id="filter-preset-${esc(it.id)}" role="radiogroup" aria-label="${esc(it.label)}の候補">${(it.presets || []).map(o => `<button type="button" class="rseg" role="radio" aria-checked="false" data-preset="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`
                   // 範囲カレンダー (js/vendor/cally.js の <calendar-range>・素の date/select は出さない・イシュー#982 再差し戻し)
                   + `<div class="fp-range-label" data-filter-range-label="${esc(it.id)}" aria-live="polite"></div>`
-                  + `<calendar-range class="fp-cal" id="filter-cal-${esc(it.id)}" data-filter-cal="${esc(it.id)}" locale="ja-JP" aria-label="${esc(it.label)}の期間">`
+                  + `<calendar-range class="fp-cal" id="filter-cal-${esc(it.id)}" data-filter-cal="${esc(it.id)}" locale="ja-JP" max="${esc((d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date()))}" aria-label="${esc(it.label)}の期間">`
                   + `<span slot="previous" class="h-icon" aria-label="前の月">${icon('chevron-left', 16)}</span>`
                   + `<span slot="next" class="h-icon" aria-label="次の月">${icon('chevron-right', 16)}</span>`
+                  // 見出しで年と月を直に選ぶ (cally の <calendar-select-year>/<calendar-select-month>・年をまたぐ期間を少ない操作で・ハヘロ 07:05)
+                  + `<div slot="heading" class="fp-cal-ym"><calendar-select-year max-years="30"><span slot="label">${esc(it.label)}の年</span></calendar-select-year>`
+                  + `<calendar-select-month format-month="short"><span slot="label">${esc(it.label)}の月</span></calendar-select-month></div>`
                   + `<calendar-month></calendar-month></calendar-range>`
                 : `<div class="rating-seg" id="filter-seg-${esc(it.id)}" role="group" aria-label="${esc(title)}">${it.options({}).map(o => `<button type="button" class="rseg" data-value="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>`;
             // 見出しの行: 題・選んだ数の札・選べない時の理由 (短く)・節の解除
@@ -2249,7 +2253,7 @@ class VirtualBookshelf {
                 const preset = FI.presetOf(set, c.now);
                 sec.querySelectorAll('.rseg[data-preset]').forEach(b => {
                     b.classList.toggle('on', b.dataset.preset === preset);
-                    b.setAttribute('aria-pressed', b.dataset.preset === preset ? 'true' : 'false');
+                    b.setAttribute('aria-checked', b.dataset.preset === preset ? 'true' : 'false');
                 });
             } else {
                 // 選べない時 (ハイライトのデータが無い等) は節を出したまま押せない形にし、理由を1行出す (K5)

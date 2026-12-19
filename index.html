@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026122046">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026122047">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -244,14 +244,13 @@
                                     <div class="popover popover-filter" id="filter-popover" hidden>
                                         <!-- 項目＝1行 (details・一度に開くのは1つ・右に今の選び)。開くとチェックの一覧。下端の帯 (冊数・すべて解除・項目を選ぶ) はスクロールの外 (イシュー#982) -->
                                         <div class="fp-body">
-                                        <details class="fp-section" name="fp-items" data-filter-row="rating">
-                                            <summary class="fp-section-titlerow">
+                                        <!-- 評価は開かない1行 (未評価と★1〜5を1行に並べる連結セグメント＝#982 の前の形・ハヘロ 07:05) -->
+                                        <div class="fp-section fp-section-fixed" data-filter-row="rating">
+                                            <div class="fp-section-titlerow">
                                                 <div class="fp-section-title">評価</div>
                                                 <span class="fp-count" data-filter-count="rating" hidden></span>
-                                                <span class="fp-sum" data-filter-sum="rating"></span>
                                                 <button type="button" id="rating-filter-reset" class="fp-reset" title="絞り込みを解除" hidden><span class="h-icon" data-icon="rotate-ccw" data-icon-size="13"></span></button>
-                                                <span class="fp-chev h-icon" data-icon="chevron-down" data-icon-size="14" aria-hidden="true"></span>
-                                            </summary>
+                                            </div>
                                             <!-- タップした評価だけ表示 / 無選択=全部。連結セグメント (案A) -->
                                             <div class="rating-seg" id="rating-seg" role="group" aria-label="評価">
                                                 <button type="button" class="rseg" data-rating="0">未評価</button>
@@ -261,7 +260,7 @@
                                                 <button type="button" class="rseg" data-rating="4"><span class="h-icon" data-icon="star" data-icon-size="12"></span>4</button>
                                                 <button type="button" class="rseg" data-rating="5"><span class="h-icon" data-icon="star" data-icon-size="12"></span>5</button>
                                             </div>
-                                        </details>
+                                        </div>
                                         <details class="fp-section" name="fp-items" data-filter-item="kindle">
                                             <summary class="fp-section-titlerow">
                                                 <div class="fp-section-title">Kindle区分</div>
@@ -1838,7 +1837,7 @@
     <script defer src="js/filter-items.js?v=2026122041"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122041"></script>
-    <script defer src="js/bookshelf.js?v=2026122046"></script>
+    <script defer src="js/bookshelf.js?v=2026122047"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成

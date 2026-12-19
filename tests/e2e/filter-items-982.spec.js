@@ -49,7 +49,8 @@ const sec = (page, id) => page.locator(`#filter-popover [data-filter-item="${id}
 const seg = (page, id, v) => page.locator(`#filter-popover [data-filter-item="${id}"] .rseg[data-value="${v}"]`);
 // 項目は1行 (details)。閉じていたら行 (summary) を押して開く
 async function openRow(page, id) {
-    const row = id === 'rating' ? page.locator('#filter-popover [data-filter-row="rating"]') : sec(page, id);
+    if (id === 'rating') return; // 評価は開かない1行 (いつも見えている・ハヘロ 07:05)
+    const row = sec(page, id);
     if (!(await row.evaluate(d => d.open))) await row.locator(':scope > summary').click();
 }
 async function openSeg(page, id, v) { await openRow(page, id); return seg(page, id, v); }
@@ -178,6 +179,49 @@ test('7項目がそれぞれ定義どおりに絞る (項目の中は OR)', asyn
     await lastYear.click(); await expect(lastYear).toHaveClass(/\bon\b/);
     await lastYear.click(); await expect(books(page)).toHaveCount(5);
     await expect(label).toHaveText(RANGE_EMPTY);
+    expect(errors).toEqual([]);
+});
+
+// ハヘロ 07:05: 評価は開かない1行 (#982 の前の形)・候補はラジオ・カレンダーの見出しで年と月を選ぶ
+test('評価は開かない1行・購入日の候補はラジオ・カレンダーの見出しの年と月で年をまたぐ期間を選べる', async ({ page }) => {
+    const errors = await boot(page);
+    await openFilter(page);
+    // 評価: 開かずに見えていて、未評価と★1〜5の6つが1行 (同じ y) に並ぶ。行の字の左端はほかの行と同じ
+    const cells = page.locator('#rating-seg .rseg');
+    await expect(cells).toHaveCount(6);
+    await expect(cells.first()).toBeVisible();
+    const ys = await cells.evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().y)));
+    expect(new Set(ys).size).toBe(1);
+    const xs = await page.locator('#filter-popover .fp-section-title').evaluateAll(els => els.filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().x)));
+    expect(new Set(xs).size).toBe(1);
+    await page.click('#rating-seg [data-rating="5"]');
+    await expect(page.locator('#toggle-filter')).toHaveClass(/has-active-filter/);
+    await page.click('#rating-filter-reset');
+    // 候補: ラジオ (1つだけ on・aria-checked)
+    await openRow(page, 'acquired');
+    const radios = page.locator('#filter-preset-acquired [role="radio"]');
+    await expect(radios).toHaveCount(3);
+    await radios.nth(1).click();
+    await expect(page.locator('#filter-preset-acquired [aria-checked="true"]')).toHaveCount(1);
+    await radios.nth(0).click();
+    await expect(page.locator('#filter-preset-acquired [aria-checked="true"]')).toHaveCount(1);
+    await expect(radios.nth(0)).toHaveAttribute('aria-checked', 'true');
+    await radios.nth(0).click(); // 押し直すと外れる
+    await expect(page.locator('#filter-preset-acquired [aria-checked="true"]')).toHaveCount(0);
+    // 年をまたぐ期間: 見出しの年と月を選んで日を押す (‹ を何度も押さない)。2023/11/20〜2024/6/30 で B5 (2024年6月) と 2023年11月20日以降の本
+    const s = sec(page, 'acquired');
+    const yearSel = s.locator('calendar-select-year select');
+    const monthSel = s.locator('calendar-select-month select');
+    await expect(yearSel).toBeVisible();
+    await yearSel.selectOption('2023'); await monthSel.selectOption('11');
+    await s.locator('calendar-month').getByRole('button', { name: '11月20日', exact: true }).click();
+    await yearSel.selectOption('2024'); await monthSel.selectOption('6');
+    await s.locator('calendar-month').getByRole('button', { name: '6月30日', exact: true }).click();
+    await expect(rangeText(page)).toHaveText('2023/11/20〜2024/6/30');
+    const from = new Date(2023, 10, 20).getTime(), to = new Date(2024, 5, 30, 23, 59, 59, 999).getTime();
+    const expectN = JSON.parse(makeData()[1]).books.filter(b => Number(b.acquiredTime) >= from && Number(b.acquiredTime) <= to).length;
+    await expect(books(page)).toHaveCount(expectN);
+    expect(expectN).toBeGreaterThan(0);
     expect(errors).toEqual([]);
 });
 
