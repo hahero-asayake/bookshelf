@@ -208,7 +208,7 @@ export default {
         // /reader-actions (記事のページの中の枠・イシュー#979): 同じオリジンの中でだけ枠にできる (frame-ancestors 'self')。
         // HTML は数も鍵も持たない (誰が開いても同じ) ＝短く置いてよい。?a= の形が違えば 404。KV も D1 も読まない。
         if (username === 'reader-actions' && !sub) {
-            const html = renderReaderActions({ a: url.searchParams.get('a') || '', googleClientId: env.GOOGLE_CLIENT_ID || '' });
+            const html = renderReaderActions({ a: url.searchParams.get('a') || '', c: url.searchParams.get('c') || '', googleClientId: env.GOOGLE_CLIENT_ID || '' });
             if (!html) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
             return new Response(html, {
                 headers: {

@@ -64,7 +64,7 @@ describe('記事のページの枠 (MISS の道)', () => {
         expect(res.status).toBe(200);
         const html = await res.text();
         expect(frames(html)).toHaveLength(1);
-        expect(html).toContain(`<iframe class="pp-reader" src="/reader-actions?a=alice/${PID}"`);
+        expect(html).toContain(`<iframe class="pp-reader" src="/reader-actions?a=alice/${PID}`);
         expect(html.indexOf('pp-reader')).toBeLessThan(html.indexOf('</article>'));
         expect(html).not.toContain('pp-like');
         expect(html).not.toContain('pp-bookmark');
