@@ -32,7 +32,7 @@ import { isReservedTopLevel } from './reserved-usernames.js';
 import { suspendedResponse } from './suspended-page.js';
 import { isArticlePage, servedArticlePart } from './author-part.js';
 import { buildRobotsTxt, buildSitemapXml } from './seo.js';
-import { renderTopPage, TOP_SCRIPT } from './top-page.js';
+import { renderTopPage, TOP_SCRIPT, hubLoginConf, hubBuiltPageCsp } from './top-page.js';
 import { renderAboutPage, renderWritingPage } from './about-page.js';
 import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo } from './report-page.js';
 import { lookupReportTarget } from './report-target.js';
@@ -64,8 +64,11 @@ async function serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId,
     } catch (e) {
         console.warn('[user-page] スキした記事を読めない:', e && e.message);
     }
-    const html = renderUserPage({ username, origin: url.origin, ...data, liked });
+    const html = renderUserPage({ username, origin: url.origin, login: hubBuiltPageCsp(url.origin, env) ? hubLoginConf(env) : null, ...data, liked });
     const headers = serveHeaders('text/html; charset=utf-8', userPageEtag(data, html));
+    // ハブが組むページなので /top と同じ頭の部品 (/top.js 1本) を動かす (イシュー#1005)。書いた人の物を配る応答は既定の script 無しのまま
+    const csp = hubBuiltPageCsp(url.origin, env);
+    if (csp) headers['Content-Security-Policy'] = csp;
     // 記事0本の人も開ける (ユーザが居ればアクセスできる・ハヘロ 12/20)。中身はプロフィールと「記事 0本」だけ＝検索には出さない (noindex)。
     if (rec.unlisted === true || !data.articles.length) headers['X-Robots-Tag'] = 'noindex';
     const res = new Response(html, { headers });
@@ -109,9 +112,9 @@ export default {
         // 予約語は /top・/about・/report・/bookmarks・/like だけ。他は下の 404)。クエリ (?tag=/?cursor=) 付きも同じ扱い。
         if (username === 'top') return renderTopPage(env, url);
         // /about (紹介ページ・イシュー#913): D1 も KV も読まない固定の頁。/about/ も同じ頁。/about/x は下の予約語の 404。
-        if (username === 'about' && !sub) return renderAboutPage(url);
+        if (username === 'about' && !sub) return renderAboutPage(url, env);
         // /about/writing (記事の書き方・#913 で枠と道だけ作る。中身は #924)。それ以外の /about/x は下の予約語の 404。
-        if (username === 'about' && (sub === 'writing' || sub === 'writing/')) return renderWritingPage(url);
+        if (username === 'about' && (sub === 'writing' || sub === 'writing/')) return renderWritingPage(url, env);
         // /top.js (/top のバナーを送る script・#913)。/top の CSP は自前の script だけ許す
         if (username === 'top.js') {
             return new Response(TOP_SCRIPT, {
@@ -127,7 +130,7 @@ export default {
             const target = url.searchParams.get('target') || '';
             // 対象の名前 (イシュー#862): 記事か利用者の頁の形の時だけ KV/D1 を読む。引けない・例外は null＝名前の行なし
             const targetName = target.length <= 500 ? await lookupReportTarget(env, target, reportTargetInfo(target).kind) : null;
-            const html = renderReportPage({ target, googleClientId: env.GOOGLE_CLIENT_ID || '', targetName });
+            const html = renderReportPage({ target, googleClientId: env.GOOGLE_CLIENT_ID || '', targetName, hubApiOrigin: env.HUB_API_ORIGIN || 'https://hub.asayake.org' });
             // serveHeaders()/noindexHeaders() は ADR-032 の script 無し CSP を既定で持つため、ここでは使わず
             // 個別に組む (script-src 無しの既定で上書きされ、専用 CSP が効かなくなる事故を避けるため)。
             return new Response(html, {
@@ -185,7 +188,7 @@ export default {
         if (username === 'like' && !sub) {
             // クエリ (?a= / ?add=) が無い /like は管理画面の「スキした記事」へ (イシュー#979)
             if (!url.searchParams.get('a') && !url.searchParams.get('add')) return redirectNoStore(new URL(ME_LIKES_PATH, url).toString());
-            const html = renderLikePage({ add: url.searchParams.get('add') || '', a: url.searchParams.get('a') || '', googleClientId: env.GOOGLE_CLIENT_ID || '' });
+            const html = renderLikePage({ add: url.searchParams.get('add') || '', a: url.searchParams.get('a') || '', googleClientId: env.GOOGLE_CLIENT_ID || '', hubApiOrigin: env.HUB_API_ORIGIN || 'https://hub.asayake.org' });
             return new Response(html, {
                 headers: {
                     'Content-Type': 'text/html; charset=utf-8',

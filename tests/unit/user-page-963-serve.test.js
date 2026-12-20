@@ -38,7 +38,7 @@ function addRow(DB, id, { title = `記事${id}`, pub = 1000, mod = 1000 } = {}) 
     DB._db.prepare(`INSERT INTO sites (id, uid, url, title, description, cover_url, tags, created_at, updated_at, public_id, published_at, modified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
         .run('row-' + id, 'ualice', `${ORIGIN}/alice/${id}/`, title, '', '', '', 1, 1, id, pub, mod);
 }
-function setup({ flag = '1', profile = true, textsAt = 5, status = 'active', articles = [PID, PID2], kv = {}, dbThrows = false, report = null, noIndex = false, avatarV = '', noDB = false } = {}) {
+function setup({ flag = '1', profile = true, textsAt = 5, status = 'active', articles = [PID, PID2], kv = {}, dbThrows = false, report = null, noIndex = false, avatarV = '', noDB = false, login = false } = {}) {
     const files = { 'sites/sa/index.html': OLD_INDEX, 'sites/sa/profile.json': '{"v":1}', 'sites/sa/avatar-0123abcd.png': 'png' };
     if (noIndex) delete files['sites/sa/index.html'];
     for (const id of articles) { files[`sites/sa/${id}/index.html`] = `<html>${id}</html>`; files[`sites/sa/${id}/og.png`] = 'png'; }
@@ -50,7 +50,7 @@ function setup({ flag = '1', profile = true, textsAt = 5, status = 'active', art
     for (const id of articles) addRow(DB, id);
     const db = dbThrows ? { prepare() { throw new Error('D1 down'); } } : DB;
     const KV = makeKV({ 'uname:alice': { uid: 'ualice', siteId: 'sa' }, ...kv, ...(report ? { 'report:sa': report } : {}) });
-    const env = { KV, BUCKET: makeBucket(files), ...(noDB ? {} : { DB: db }), ...(flag == null ? {} : { USER_PAGE_FROM_HUB: flag }) };
+    const env = { KV, BUCKET: makeBucket(files), ...(noDB ? {} : { DB: db }), ...(flag == null ? {} : { USER_PAGE_FROM_HUB: flag }), ...(login ? { GOOGLE_CLIENT_ID: 'cid', HUB_API_ORIGIN: 'https://hub.example' } : {}) };
     const get = (path = '/alice/', method = 'GET') => worker.fetch(new Request(`${ORIGIN}${path}`, { method }), env, ctx);
     return { env, DB, files, get };
 }
@@ -245,5 +245,31 @@ describe('一覧の無い人のトップ (#973)', () => {
         expect((await setup(o).get('/bob/')).status).toBe(404);
         expect((await setup(o).get('/alice/ZzZzZzZzZz/')).status).toBe(404);
         expect((await setup(o).get('/alice/nothing.json')).status).toBe(404);
+    });
+});
+
+// ハブが組むページは /top と同じ頭の部品 (/top.js 1本) を動かす。書いた人の物を配る応答は script 無しのまま (イシュー#1005・②の線引き)
+describe('頭のログインの入口と CSP の線引き (#1005)', () => {
+    it('ハブが組む利用者のページ: 頭に /top と同じ入口・/top.js・CSP は /top.js のファイル1本と GIS だけ (self・inline・eval は許さない)', async () => {
+        const res = await setup({ login: true }).get();
+        const html = await res.text();
+        expect(isHubPage(html)).toBe(true);
+        expect(html).toContain('<a class="hub-login" id="hub-login" href="/bookmarks"');
+        expect(html).toMatch(/<script src="\/top\.js\?v=\d+" defer><\/script>/);
+        const csp = res.headers.get('Content-Security-Policy');
+        expect(csp).toBe(`default-src 'none'; img-src https: data:; font-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'unsafe-inline' https://accounts.google.com; script-src ${ORIGIN}/top.js https://accounts.google.com/gsi/client; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://hub.example`);
+        const scriptSrc = csp.split(';').map((x) => x.trim()).find((x) => x.startsWith('script-src'));
+        expect(scriptSrc).not.toMatch(/'self'|'unsafe-inline'|'unsafe-eval'/);
+    });
+
+    it('書いた人の物を配る応答 (端末が書いた index.html・記事・画像・404) の CSP は script 無しのまま', async () => {
+        const old = setup({ flag: '0', login: true });
+        expect((await old.get()).headers.get('Content-Security-Policy')).toBe(CSP);
+        const s = setup({ login: true });
+        for (const path of [`/alice/${PID}/`, `/alice/${PID}/og.png`, '/alice/avatar-0123abcd.png', '/alice/nothing-here/', '/nobody-xyz/']) {
+            const csp = (await s.get(path)).headers.get('Content-Security-Policy') || '';
+            expect(csp, path).not.toContain('script-src');
+            if (csp) expect(csp, path).toContain("default-src 'none'");
+        }
     });
 });

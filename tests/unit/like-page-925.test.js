@@ -8,6 +8,7 @@ import { renderLikeScript, parseLikeQuery, LIKE_SCRIPT_VERSION } from '../../cf-
 import { isReservedTopLevel, isValidUsername } from '../../cf-worker/reserved-usernames.js';
 import { makeSqliteD1 } from './helpers/sqlite-d1.js';
 import { HUB_KEY_STORE_JS } from '../../cf-worker/hub-key-store.js';
+import { HUB_LOGIN_SCRIPT } from '../../cf-worker/top-page.js';
 
 const ORIGIN = 'https://bookshelf.asayake.org';
 const BOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
@@ -69,7 +70,8 @@ describe('/like のページ', () => {
         expect(js).toContain("'bookshelf.hub.bookmarksKey'");
         expect(js).toContain(HUB_KEY_STORE_JS);
         expect(js.split(HUB_KEY_STORE_JS).join('')).not.toMatch(/localStorage|sessionStorage/);
-        expect(js).not.toContain('innerHTML');
+        expect(js.startsWith(HUB_LOGIN_SCRIPT)).toBe(true);   // 頭の部品は /top と同じ (#1005)
+        expect(js.slice(HUB_LOGIN_SCRIPT.length)).not.toContain('innerHTML');
         expect(() => new Function(js)).not.toThrow();
     });
 
@@ -101,7 +103,7 @@ function runScript({ key = '', add = true, article = 'https://bookshelf.asayake.
     const calls = [];
     const href = { v: `https://bookshelf.asayake.org/like?${add ? 'add' : 'a'}=alice/AAAAAAAAA1` };
     const g = {
-        document: { addEventListener() {}, dispatchEvent() {}, getElementById: (id) => (id === 'lk-root' ? { dataset: { article, ...(add ? { add: '1' } : {}), googleClientId: 'cid' } } : el(id)) },
+        document: { addEventListener() {}, dispatchEvent() {}, getElementById: (id) => (id === 'hub-login' ? null : id === 'lk-root' ? { dataset: { article, ...(add ? { add: '1' } : {}), googleClientId: 'cid' } } : el(id)) },
         fetch: async (url, init = {}) => {
             // スキした人の一覧 (#979) は鍵なしの別の口＝ここでは数えない (reader-likers-979 で見る)
             if (String(url).includes('/community/stars/users')) return { ok: true, status: 200, json: async () => ({ users: [], nameless: 0, next: null }) };

@@ -532,14 +532,32 @@ describe('頭の差し込み (lead) を渡さない呼び手は今のまま (#95
         expect(hubHeaderHtml()).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a></div></header>');
     });
 
-    it('/about・/about/writing・/bookmarks・/like・/report の頭に .add-grp もログインも無い', async () => {
+    it('/about・/about/writing・/bookmarks・/like・/report の頭にも /top と同じログインの入口 (#1005)', async () => {
         env.GOOGLE_CLIENT_ID = 'cid'; env.HUB_API_ORIGIN = 'https://hub.asayake.org';
         for (const p of ['/about', '/about/writing', '/bookmarks', '/like', '/report']) {
             const res = await worker.fetch(new Request('https://bookshelf.asayake.org' + p), env, { waitUntil() {} });
-            const h = (await res.text()).match(/<header class="hub-head">[\s\S]*?<\/header>/);
-            if (!h) continue;
-            expect(h[0], p).not.toContain('add-grp');
-            expect(h[0], p).not.toContain('hub-login');
+            const html = await res.text();
+            const h = html.match(/<header class="hub-head">[\s\S]*?<\/header>/);
+            expect(h, p).not.toBe(null);
+            expect(h[0], p).toContain('<span class="add-grp"><a class="hub-login" id="hub-login" href="/bookmarks"');
+            expect(html, p).toContain('.add-grp > .hub-login');   // HUB_LOGIN_CSS
+            expect(res.headers.get('Content-Security-Policy'), p).toContain('https://accounts.google.com/gsi/client');
+        }
+        // /about・/about/writing は /top.js で頭を動かす (CSP は /top と同じ)
+        for (const p of ['/about', '/about/writing']) {
+            const res = await worker.fetch(new Request('https://bookshelf.asayake.org' + p), env, { waitUntil() {} });
+            expect(await res.text(), p).toMatch(/<script src="\/top\.js\?v=\d+" defer><\/script>/);
+            const { topCsp } = await import('../../cf-worker/top-page.js');
+            expect(res.headers.get('Content-Security-Policy'), p).toBe(topCsp(env));
+        }
+    });
+
+    it('ログインの設定が無い時の /about・/about/writing は頭に入口も /top.js も無い', async () => {
+        delete env.GOOGLE_CLIENT_ID; delete env.HUB_API_ORIGIN;
+        for (const p of ['/about', '/about/writing']) {
+            const html = await (await worker.fetch(new Request('https://bookshelf.asayake.org' + p), env, { waitUntil() {} })).text();
+            expect(html, p).not.toContain('hub-login');
+            expect(html, p).not.toContain('/top.js');
         }
     });
 });

@@ -6,7 +6,7 @@
 // 配信へ繋ぐのは bookshelf-cdn.js (切り替え USER_PAGE_FROM_HUB の裏・#963 step3)。
 import { listPublishedArticleIds } from './seo.js';
 import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
-import { cardHtml, TOP_CARD_CSS, TOP_CARD_WIDE_CSS, FOOTER_LINKS, OG_IMAGE_URL, PROVISIONAL_DESCRIPTION } from './top-page.js';
+import { cardHtml, TOP_CARD_CSS, TOP_CARD_WIDE_CSS, FOOTER_LINKS, OG_IMAGE_URL, PROVISIONAL_DESCRIPTION, HUB_LOGIN_CSS, TOP_SCRIPT_VERSION, hubLoginLead } from './top-page.js';
 import { normalizeBio, normalizeLinks, initialOf, colorIndexOf } from './profile-part.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
 import { liveArticleCond } from './article-pub.js';
@@ -133,13 +133,10 @@ function coverOf(username, publicId, coverUrl) {
 export const USER_PAGE_HIDDEN_BADGE = '運営が非表示';
 export const USER_PAGE_HIDDEN_TEXT = '運営がこのプロフィールを非表示にしています。';
 export const USER_PAGE_REPORT_TEXT = 'このページを通報';
-export const USER_PAGE_LOGIN_TEXT = 'ログイン';
 
 const USER_PAGE_CSS = `
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--hub-bg); color: var(--hub-fg); font-size: 16px; line-height: 1.7; }
-  .hub-login { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--hub-fg); text-decoration: none; }
-  .add-grp { display: inline-flex; align-items: center; gap: 4px; }
   .up-band { padding: 8px 0 24px; }
   .up-head { display: flex; align-items: center; gap: 12px; }
   .up-av { flex: none; width: 56px; height: 56px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; color: #fff; object-fit: cover; border: 1px solid var(--hub-line); background: var(--hub-soft); }
@@ -169,7 +166,8 @@ const USER_PAGE_CSS = `
 
 // 利用者のページの HTML (純関数)。articles は buildUserPageData の物 (並べ替え前でよい)。
 // 運営が非表示 (profile.hidden): アイコン・名前・自己紹介・リンクを出さず、名前の所は URL の名前・札と文を出す。記事の札は出す。
-export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, articles = [], liked = null } = {}) {
+// login は hubLoginConf(env) の戻り値 (頭のログインの入口・/top と同じ部品・イシュー#1005)。null なら頭に入口を出さない
+export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, articles = [], liked = null, login = null } = {}) {
     const p = profile || {};
     const hidden = !!p.hidden;
     const name = hidden ? String(username) : (p.name || String(username));
@@ -211,8 +209,8 @@ export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, arti
             itemListElement: list.map((a, i) => ({ '@type': 'ListItem', position: i + 1, url: `${canonical}${a.public_id}/`, name: a.title || a.public_id }))
         }
     };
-    // 頭のログイン (②申し送り 2026-12-17): script 無しで動く字のリンク → /me (/top の script が動かない時と同じ行き先・#979 で /bookmarks を無くした)
-    const loginLead = `<a class="hub-login" href="/me">${USER_PAGE_LOGIN_TEXT}</a>`;
+    // 頭のログインの入口とアイコンのメニューは /top と同じ部品 (hubLoginLead・HUB_LOGIN_CSS・/top.js)。CSP は hubBuiltPageCsp (イシュー#1005)
+    const loginLead = hubLoginLead(login);
     return `<!doctype html>
 <html lang="ja">
 <head>
@@ -236,8 +234,9 @@ export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, arti
 <meta name="twitter:image" content="${OG_IMAGE_URL}">
 <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 <style>
-  ${HUB_ENTRY_CSS}${USER_PAGE_CSS}
+  ${HUB_ENTRY_CSS}${USER_PAGE_CSS}${loginLead ? HUB_LOGIN_CSS : ''}
 </style>
+${loginLead ? `<script src="/top.js?v=${TOP_SCRIPT_VERSION}" defer></script>` : ''}
 </head>
 <body>
 ${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead: loginLead })}

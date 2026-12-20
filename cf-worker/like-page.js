@@ -10,6 +10,7 @@ import { parseBookmarkAdd } from './bookmarks-page.js';
 import { HUB_ENTRY_CSS, hubHeaderHtml } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
 import { HUB_KEY_STORE_JS } from './hub-key-store.js';
+import { HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
 
 // /like.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
 export const LIKE_SCRIPT_VERSION = 3;
@@ -35,7 +36,7 @@ export function parseLikeQuery(add, a) {
     return { article: parseBookmarkAdd(a), add: false };
 }
 
-export function renderLikePage({ add = '', a = '', googleClientId = '' } = {}) {
+export function renderLikePage({ add = '', a = '', googleClientId = '', hubApiOrigin = '' } = {}) {
     const q = parseLikeQuery(add, a);
     return `<!doctype html>
 <html lang="ja">
@@ -46,7 +47,7 @@ export function renderLikePage({ add = '', a = '', googleClientId = '' } = {}) {
 <title>スキ — AsayakeBookshelf</title>
 <style>
   ${HUB_ENTRY_CSS}
-  *{box-sizing:border-box}
+${HUB_LOGIN_CSS}  *{box-sizing:border-box}
   body{margin:0;background:var(--hub-bg);color:var(--hub-fg);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
   .lk-main{max-width:640px}
   h1{font-family:var(--hub-serif);font-size:22px;margin:0 0 6px}
@@ -71,7 +72,7 @@ export function renderLikePage({ add = '', a = '', googleClientId = '' } = {}) {
 </style>
 </head>
 <body>
-${hubHeaderHtml({ action: LIKE_HEAD_ACTION })}
+${hubHeaderHtml({ action: LIKE_HEAD_ACTION, lead: hubLoginLead(hubLoginConf({ GOOGLE_CLIENT_ID: googleClientId, HUB_API_ORIGIN: hubApiOrigin })) })}
 <main id="lk-root" class="hub-main lk-main" data-article="${esc(q.article)}"${q.add ? ' data-add="1"' : ''} data-google-client-id="${esc(googleClientId)}">
   <h1>スキ</h1>
   <p class="hint">読んでよかった記事に付ける印です。</p>
@@ -105,7 +106,8 @@ ${hubHeaderHtml({ action: LIKE_HEAD_ACTION })}
 
 // /like.js: 数を読む→(鍵が無ければログインの欄)→(?add= なら1回付けて ?a= に替える)→外す・付ける。インライン script は使わない (CSP)。
 export function renderLikeScript(hubApiOrigin) {
-    return `(function(){
+    // 頭の「ログイン」とアイコンのメニューは /top と同じ部品を前に連ねる (me-page.js と同じ・イシュー#1005)
+    return HUB_LOGIN_SCRIPT + `(function(){
   'use strict';
   var HUB = ${JSON.stringify(String(hubApiOrigin || ''))};
   var root = document.getElementById('lk-root');
@@ -117,9 +119,11 @@ export function renderLikeScript(hubApiOrigin) {
   function setError(msg){ var el=$('lk-error'); if(el) el.textContent = msg || ''; }
   function setStatus(msg){ var el=$('lk-status'); if(el) el.textContent = msg || ''; }
   var getKey = hubKeys.key, setKey = hubKeys.setKey, dropKey = hubKeys.drop;
-  // 他のタブでログイン・ログアウトした時は読み直して表示を合わせる (hub-key-store.js の storage イベント・イシュー#1005)
-  document.addEventListener('hub:session', function(e){ if (e.detail && e.detail.remote) location.reload(); });
-  document.addEventListener('hub:logout', function(e){ if (e.detail && e.detail.remote) location.reload(); });
+  // 頭の「ログイン」・ログアウトと、他のタブでのログイン・ログアウトの時は読み直して表示を合わせる (イシュー#1005)。
+  // ページの中のログインは detail.self で投げる＝頭だけをアイコンにし、ここでは読み直さない
+  function tellSession(){ try { document.dispatchEvent(new CustomEvent('hub:session', { detail: { self: true } })); } catch(_) {} }
+  document.addEventListener('hub:session', function(e){ if (!(e.detail && e.detail.self)) location.reload(); });
+  document.addEventListener('hub:logout', function(e){ if (!(e.detail && e.detail.expired)) location.reload(); });
   function show(id, on){ var el=$(id); if (el) el.hidden = !on; }
   function setCount(n){
     var el = $('lk-count'); if (!el) return;
@@ -202,7 +206,7 @@ export function renderLikeScript(hubApiOrigin) {
     }).then(function(r){
       if (!r.ok) throw new Error('login failed');
       return r.json();
-    }).then(function(data){ setKey(data.key); start(); })
+    }).then(function(data){ setKey(data.key); tellSession(); start(); })
       .catch(function(){ setError('ログインに失敗しました。もう一度お試しください。'); });
   }
 

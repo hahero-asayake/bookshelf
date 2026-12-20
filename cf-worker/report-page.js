@@ -64,6 +64,7 @@ export function reportPageCsp(hubApiOrigin) {
 
 import { HUB_ENTRY_CSS, hubHeaderHtml } from './hub-chrome.js';
 import { HUB_KEY_STORE_JS } from './hub-key-store.js';
+import { HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, TOP_SCRIPT_VERSION, hubLoginConf, hubLoginLead } from './top-page.js';
 
 // 頭の右のボタン (通報の頁から記事の一覧へ)
 export const REPORT_HEAD_ACTION = Object.freeze({ label: '記事の一覧へ', href: '/top' });
@@ -93,7 +94,7 @@ const TARGET_LABELS = { article: '通報する対象：記事', profile: '通報
 // (直接 /report を踏んだ・リンクが壊れていた場合に、フォームを出して誤送信させないため)。
 // targetName (イシュー#862): report-target.js の lookupReportTarget の結果 ({title?, owner?} か null)。
 //   利用者の頁 = 太字「{owner} の本棚」／記事 = 太字で題＋小さく「{owner} の本棚の記事」／null・other = 名前の行なし。
-export function renderReportPage({ target, googleClientId, targetName = null }) {
+export function renderReportPage({ target, googleClientId, targetName = null, hubApiOrigin = '' }) {
     const validTarget = /^https:\/\/[^\s]+$/i.test(String(target || '')) && String(target).length <= 500;
     const info = validTarget ? reportTargetInfo(target) : { kind: 'other', link: false };
     const categoryRadios = reportCategoriesFor(info.kind).map(([v, label]) =>
@@ -120,7 +121,7 @@ export function renderReportPage({ target, googleClientId, targetName = null }) 
 <title>通報 — AsayakeBookshelf</title>
 <style>
   ${HUB_ENTRY_CSS}
-  :root{--bg:var(--hub-bg);--ink:var(--hub-fg);--sub:#596f80;--line:var(--hub-line);--acc:var(--hub-accent);--danger:#c23a3a;--ok:#1f8a4c}
+${HUB_LOGIN_CSS}  :root{--bg:var(--hub-bg);--ink:var(--hub-fg);--sub:#596f80;--line:var(--hub-line);--acc:var(--hub-accent);--danger:#c23a3a;--ok:#1f8a4c}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
   .report-main{max-width:480px;padding:24px 20px 40px}
@@ -158,7 +159,7 @@ export function renderReportPage({ target, googleClientId, targetName = null }) 
 </style>
 </head>
 <body>
-${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
+${hubHeaderHtml({ action: REPORT_HEAD_ACTION, lead: hubLoginLead(hubLoginConf({ GOOGLE_CLIENT_ID: googleClientId, HUB_API_ORIGIN: hubApiOrigin })) })}
 <main id="report-root" class="hub-main report-main" data-target="${esc(target)}" data-kind="${info.kind}" data-google-client-id="${esc(googleClientId)}">
   <h1>${TITLES[info.kind]}</h1>
   ${validTarget
@@ -191,7 +192,7 @@ ${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
   ${backAfter}
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="/report.js?v=${REPORT_SCRIPT_VERSION}"></script>
-  ` : ''}
+  ` : `<script src="/top.js?v=${TOP_SCRIPT_VERSION}" defer></script>`}
 </main>
 </body>
 </html>`;
@@ -202,7 +203,8 @@ ${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
 // 埋め込む) から読む。インラインscriptでJSONを渡す実装は、このページ専用CSP(script-src 'self' ...)に
 // 'unsafe-inline'/nonceが無いためブラウザにブロックされる(本番実機確認で検出・イシュー#408)。
 export function renderReportScript(hubApiOrigin) {
-    return `(function(){
+    // 頭の「ログイン」とアイコンのメニューは /top と同じ部品を前に連ねる (me-page.js と同じ・イシュー#1005)
+    return HUB_LOGIN_SCRIPT + `(function(){
   'use strict';
   var root = document.getElementById('report-root');
   var cfg = root ? { target: root.dataset.target || '', kind: root.dataset.kind || 'other', googleClientId: root.dataset.googleClientId || '' } : {};
@@ -212,8 +214,9 @@ export function renderReportScript(hubApiOrigin) {
   function setError(msg){ var el=$('report-error'); if(el) el.textContent = msg || ''; }
   // 鍵は読む場の他のページと同じ置き場 (hub-key-store.js・イシュー#1005)＝/top 等でログイン済みなら、そのまま通報できる
   var getKey = hubKeys.key, setKey = hubKeys.setKey;
-  // 他のタブでログインした時は、ログインの欄を閉じて通報の欄を出す
-  document.addEventListener('hub:session', function(e){ if (e.detail && e.detail.remote && getKey()) showForm(); });
+  // 頭の「ログイン」・他のタブでログインした時は、ログインの欄を閉じて通報の欄を出す。ログアウトの時は読み直す (イシュー#1005)
+  document.addEventListener('hub:session', function(e){ if (!(e.detail && e.detail.self) && getKey()) showForm(); });
+  document.addEventListener('hub:logout', function(e){ if (!(e.detail && e.detail.expired)) location.reload(); });
 
   function showForm(){
     var gate = $('login-gate'), form = $('report-form');
@@ -231,6 +234,7 @@ export function renderReportScript(hubApiOrigin) {
       return r.json();
     }).then(function(data){
       setKey(data.key);
+      try { document.dispatchEvent(new CustomEvent('hub:session', { detail: { self: true } })); } catch(_) {}
       showForm();
     }).catch(function(){
       setError('ログインに失敗しました。もう一度お試しください。');

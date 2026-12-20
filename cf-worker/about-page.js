@@ -1,9 +1,9 @@
 // 紹介ページ /about (イシュー#913): アプリ AsayakeBookshelf とこのサイト (公開ハブ) の紹介。
 // D1 も KV も読まない (毎回同じ頁)。クエリは描かない (?x= を付けても出力は同じ)。
 // 頭と色は hub-chrome.js の入口の形 (HUB_ENTRY_CSS・/top と同じ・#913 案J)。共有の絵 (og:image) は top-page.js の OG_IMAGE_URL を読む (値を2か所に書かない)。
-// スクリプトは JSON-LD だけ (動く script は置かない)。
+// スクリプトは JSON-LD と、頭のログインの入口がある時だけ /top.js (/top と同じ頭の部品・イシュー#1005)。CSP は /top と同じ topCsp。
 import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, HUB_BRAND, hubHeaderHtml } from './hub-chrome.js';
-import { OG_IMAGE_URL } from './top-page.js';
+import { OG_IMAGE_URL, HUB_LOGIN_CSS, TOP_SCRIPT_VERSION, hubLoginConf, hubLoginLead, topCsp } from './top-page.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
 
 // ---- 文言 (仮の文言・#344 で決まったら差し替える。ADR-128・ADR-141 と同じ作法) ----
@@ -96,7 +96,8 @@ const CSS = `${HUB_ENTRY_CSS}
   }`;
 
 // 毎回同じ頁を返す。url は origin (canonical) を決めるためだけに読み、クエリは見ない。
-export function renderAboutPage(url) {
+export function renderAboutPage(url, env = {}) {
+    const lead = hubLoginLead(hubLoginConf(env));
     const canonical = `${url.origin}/about`;
     const title = `${ABOUT_TITLE} | ${HUB_BRAND}`;
     const S = ABOUT_SECTIONS;
@@ -131,10 +132,11 @@ export function renderAboutPage(url) {
 <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 <style>
 ${CSS}
-</style>
+${lead ? HUB_LOGIN_CSS : ''}</style>
+${lead ? `<script src="/top.js?v=${TOP_SCRIPT_VERSION}" defer></script>` : ''}
 </head>
 <body>
-${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
+${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead })}
 <main class="hub-main"><div class="about">
 <h1>${esc(ABOUT_TITLE)}</h1>
 <p class="lead">${esc(ABOUT_LEAD)}</p>
@@ -172,14 +174,15 @@ ${img(SHOTS.mobile, 'shot mobile')}
 </body>
 </html>`;
     return new Response(html, {
-        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=30' }
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=30', 'Content-Security-Policy': topCsp(env) }
     });
 }
 
 // 記事の書き方 /about/writing (イシュー#913 で枠と道だけ作る・中身は #924)。中身ができるまで noindex・sitemap に載せない。
 const WRITING_TITLE = '記事の書き方';
 const WRITING_LEAD = 'このページは準備中です。アプリでできることと始め方は「このサイトについて」にまとめています。';
-export function renderWritingPage(url) {
+export function renderWritingPage(url, env = {}) {
+    const lead = hubLoginLead(hubLoginConf(env));
     const canonical = `${url.origin}/about/writing`;
     const title = `${WRITING_TITLE} | ${HUB_BRAND}`;
     const html = `<!doctype html>
@@ -192,10 +195,11 @@ export function renderWritingPage(url) {
 <link rel="canonical" href="${esc(canonical)}">
 <style>
 ${CSS}
-</style>
+${lead ? HUB_LOGIN_CSS : ''}</style>
+${lead ? `<script src="/top.js?v=${TOP_SCRIPT_VERSION}" defer></script>` : ''}
 </head>
 <body>
-${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
+${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead })}
 <main class="hub-main"><div class="about">
 <h1>${esc(WRITING_TITLE)}</h1>
 <p class="lead">${esc(WRITING_LEAD)}</p>
@@ -206,6 +210,6 @@ ${hubHeaderHtml({ action: HUB_ACTION_WRITE })}
 </body>
 </html>`;
     return new Response(html, {
-        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=30', 'X-Robots-Tag': 'noindex' }
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=30', 'X-Robots-Tag': 'noindex', 'Content-Security-Policy': topCsp(env) }
     });
 }

@@ -117,6 +117,17 @@ export function topCsp(env) {
     return `script-src 'self' ${GIS_SRC}; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com ${c.hub}; object-src 'none'; base-uri 'none'; form-action 'self'`;
 }
 
+// 利用者のページのうちハブが組む形 (user-page.js) の CSP (イシュー#1005・②の線引き)。ハブの部品だけで出来ているので
+// /top と同じ頭の部品 (/top.js) を動かす。許す script は /top.js のファイル1本と GIS だけ ('self' 全体は許さない＝
+// 利用者が自分の置き場に置いた .js は動かない)。inline と eval は許さない。ログインの入口が無い時は null＝serve-headers.js の既定 (script 無し) のまま。
+// 書いた人の物を配る応答 (記事・端末が書いた index.html・画像・404) は serve-headers.js の既定 (script 無し) のまま。
+export function hubBuiltPageCsp(origin, env) {
+    const c = topLoginConf(env);
+    const base = "default-src 'none'; img-src https: data:; font-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    if (!c || !/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(String(origin || ''))) return null;
+    return `${base}; style-src 'unsafe-inline' https://accounts.google.com; script-src ${origin}/top.js ${GIS_SRC}; frame-src https://accounts.google.com; connect-src https://accounts.google.com ${c.hub}`;
+}
+
 function activeBanners(now = new Date()) {
     const day = now.toISOString().slice(0, 10);
     return TOP_BANNERS.filter((b) => (!b.from || b.from <= day) && (!b.until || day <= b.until));
@@ -283,7 +294,8 @@ export const HUB_LOGIN_SCRIPT = `(function () {
     if (remote) hubKeys.logout(HUB); else hubKeys.drop();
     try { if (ready()) google.accounts.id.disableAutoSelect(); } catch (_) {}
     showLogin(focus);
-    tell('hub:logout');
+    // expired＝鍵が切れて (401) 手元だけ消した。ページの中は自分の 401 の道で案内する (読み直さない)
+    tell('hub:logout', remote ? null : { expired: true });
   }
   function showLogin(focus) {
     close(false);
@@ -292,7 +304,7 @@ export const HUB_LOGIN_SCRIPT = `(function () {
   }
   // 同じページの他の入口 (管理画面のページの中の「ログイン」・イシュー#962) とログインの状態を合わせる。
   // hub:session＝鍵を置いた・hub:logout＝鍵を消した (document への CustomEvent)
-  function tell(name) { try { document.dispatchEvent(new CustomEvent(name)); } catch (_) {} }
+  function tell(name, detail) { try { document.dispatchEvent(new CustomEvent(name, detail ? { detail: detail } : undefined)); } catch (_) {} }
   // 他のタブでのログイン・ログアウト (hubKeys が storage イベントから detail.remote つきで投げる)
   document.addEventListener('hub:session', function () { if (get(KEY) && trg !== av) { showAvatar(false); loadMe(); } });
   document.addEventListener('hub:logout', function (e) { if (e.detail && e.detail.remote && trg !== login) showLogin(false); });
