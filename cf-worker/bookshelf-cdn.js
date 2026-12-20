@@ -331,7 +331,7 @@ export default {
             if (typeof html === 'string' && html !== raw) etag = readsBandEtag(etag);
             if (typeof html === 'string') {
                 const publicId = sub.slice(0, sub.indexOf('/'));
-                const withFrame = withReaderActionsFrame(html, username, publicId);
+                const withFrame = withReaderActionsFrame(html, username, publicId, url.origin);
                 body = withFrame;
                 if (withFrame !== html) etag = readerActionsEtag(etag);
             }

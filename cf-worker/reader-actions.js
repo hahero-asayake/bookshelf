@@ -9,7 +9,9 @@
 import { reportPageCsp } from './report-page.js';
 import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 
-// /reader-actions.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
+// /reader-actions.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)。
+// 差し込んだ記事のページの ETag の印 (.ra<版>) にも使う＝差し込み方を変えた時も上げる
+// (2: #1005 の鍵の置き場と、記事の HTML の meta の CSP にも frame-src を足す形・#979 step5。本番で枠が塞がれた 1 の形を受けた端末を 304 で残さない)。
 export const READER_ACTIONS_SCRIPT_VERSION = 2;
 // 枠の高さ (決め打ち)。ボタンの行 (44px)・ログインのボタン (44px)・知らせの1行が入る高さ。
 export const READER_FRAME_HEIGHT = 168;
@@ -17,6 +19,8 @@ export const READER_FRAME_TITLE = 'スキとブックマーク';
 
 const ARTICLE_RE = /^[a-z0-9-]{3,30}\/[0-9A-Za-z]{10}$/;
 const ARTICLE_END_RE = /<\/article>(\s*)<footer class="pub-footer">/g;
+const META_CSP_RE = /(<meta\s+http-equiv="Content-Security-Policy"\s+content=")([^"]*)("\s*\/?>)/gi;
+const ORIGIN_RE = /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i;
 
 // ?a= の形を見る (合わなければ '')。
 export function parseReaderArticle(a) {
@@ -31,15 +35,25 @@ export function readerActionsCsp(hubApiOrigin) {
 
 // 記事のページの </article> の直前に枠を1つ足す。当てる所 (</article> の直後に <footer class="pub-footer">) が
 // ちょうど1か所の時だけ。当たらない・2か所以上・名前や publicId の形が違う・既に在る時は素通し。
-export function withReaderActionsFrame(html, username, publicId) {
+export function withReaderActionsFrame(html, username, publicId, origin) {
     if (typeof html !== 'string' || !html) return html;
     const a = parseReaderArticle(`${username}/${publicId}`);
     if (!a) return html;
     const hits = html.match(ARTICLE_END_RE);
     if (!hits || hits.length !== 1) return html;
     if (html.includes('class="pp-reader"')) return html;
+    // 端末が組んだ記事の HTML は <meta http-equiv="Content-Security-Policy"> (default-src 'none'・frame-src 無し) を持つ
+    // (js/publish-article-generator.js)。応答のヘッダと meta の両方が効く＝meta にも同じ道1本を足さないと枠が塞がれる
+    // (#979 step5 の本番で見つけた)。meta が2つ以上・既に frame-src を持つ・origin の形が違う時は差し込まない (素通し)。
+    const metas = html.match(META_CSP_RE) || [];
+    if (metas.length > 1) return html;
+    let page = html;
+    if (metas.length === 1) {
+        if (/frame-src/i.test(metas[0]) || !ORIGIN_RE.test(String(origin || ''))) return html;
+        page = html.replace(META_CSP_RE, (m, head, content, tail) => `${head}${content}; frame-src ${origin}/reader-actions${tail}`);
+    }
     const frame = `<iframe class="pp-reader" src="/reader-actions?a=${a}" title="${READER_FRAME_TITLE}" loading="lazy" style="display:block;width:100%;height:${READER_FRAME_HEIGHT}px;border:0;margin:28px 0 0;background:transparent"></iframe>\n`;
-    return html.replace(ARTICLE_END_RE, (m, sp) => `${frame}</article>${sp}<footer class="pub-footer">`);
+    return page.replace(ARTICLE_END_RE, (m, sp) => `${frame}</article>${sp}<footer class="pub-footer">`);
 }
 
 // 差し込んだページの ETag (R2 の版のままだと、差し込む前のページを持つ端末が 304 で古いまま残るため印を足す)。

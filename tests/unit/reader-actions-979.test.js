@@ -112,6 +112,35 @@ describe('記事のページの枠 (MISS の道)', () => {
     });
 });
 
+// 端末が組む記事の HTML の頭 (js/publish-article-generator.js の meta の CSP・#979 step5 の本番で枠が塞がれた形)
+const META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src https: data:; base-uri 'none'; form-action 'none'">`;
+const META_ARTICLE = ARTICLE.replace('<html><body>', `<html><head>${META}</head><body>`);
+const metaCsp = (html) => (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)"/) || [])[1];
+
+describe('記事の HTML が meta の CSP を持つ時 (#979 step5)', () => {
+    it('配信の道で、meta にも frame-src の道1本だけが足され、script-src は無いまま', async () => {
+        const s = setup({ html: META_ARTICLE });
+        const res = await get(s.env);
+        expect(res.status).toBe(200);
+        const html = await res.text();
+        expect(frames(html)).toHaveLength(1);
+        const csp = metaCsp(html);
+        expect(csp).toContain(`frame-src ${ORIGIN}/reader-actions`);
+        expect(csp.match(/frame-src/g)).toHaveLength(1);
+        expect(csp).not.toMatch(/script-src/);
+        expect(csp.startsWith("default-src 'none'")).toBe(true);
+        expect(res.headers.get('Content-Security-Policy')).toContain(`frame-src ${ORIGIN}/reader-actions`);
+    });
+    it('meta が2つ・既に frame-src を持つ・origin の形が違う時は差し込まない', () => {
+        const two = META_ARTICLE.replace('</head>', `${META}</head>`);
+        expect(withReaderActionsFrame(two, 'alice', PID, ORIGIN)).toBe(two);
+        const own = META_ARTICLE.replace("form-action 'none'", "form-action 'none'; frame-src 'none'");
+        expect(withReaderActionsFrame(own, 'alice', PID, ORIGIN)).toBe(own);
+        expect(withReaderActionsFrame(META_ARTICLE, 'alice', PID)).toBe(META_ARTICLE);
+        expect(withReaderActionsFrame(META_ARTICLE, 'alice', PID, 'https://x" onload="y')).toBe(META_ARTICLE);
+    });
+});
+
 describe('withReaderActionsFrame・readerActionsEtag', () => {
     it('当てる所が無い・2か所以上・既に在る・形の違う名前や publicId は素通し', () => {
         expect(withReaderActionsFrame('<html>article</html>', 'alice', PID)).toBe('<html>article</html>');
