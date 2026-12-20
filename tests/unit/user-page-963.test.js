@@ -58,6 +58,43 @@ describe('門 (#959 と同じ: profiles の行が在り texts_at > 0)', () => {
     });
 });
 
+describe('門を通さない形 noTexts (一覧の無い人のトップ・#973)', () => {
+    const LINKS = '[{"kind":"x","url":"https://x.com/alice"}]';
+    const pageNT = async () => {
+        const data = await buildUserPageData(env, { uid: UID, siteId: SITE, username: 'alice', noTexts: true });
+        return { data, html: data && renderUserPage({ username: 'alice', origin: 'https://bookshelf.asayake.org', ...data }) };
+    };
+    it('行が無い → 名前は空 (描くと URL の名前)・自己紹介とリンクは無い・記事0本', async () => {
+        const { data, html } = await pageNT();
+        expect(data.profile).toEqual({ name: '', avatarV: '', hidden: false, bio: '', links: [], updatedAt: 0 });
+        expect(data.articles).toEqual([]);
+        expect(html).toContain('<h1 class="up-name">alice</h1>');
+    });
+    it('texts_at=0 の行 → 名前とアイコンだけ・自己紹介とリンクは出さない (門の意味は変えない)', async () => {
+        addProfile({ avatar: '0123abcd', bio: 'こんにちは', links: LINKS, textsAt: 0 });
+        const { data, html } = await pageNT();
+        expect(data.profile.name).toBe('アリス');
+        expect(data.profile.avatarV).toBe('0123abcd');
+        expect(data.profile.bio).toBe('');
+        expect(data.profile.links).toEqual([]);
+        expect(html).not.toContain('こんにちは');
+        expect(html).not.toContain('x.com/alice');
+    });
+    it('texts_at>0 の行 → 門を通る時と同じ (自己紹介・リンクも出す)', async () => {
+        addProfile({ bio: 'こんにちは', links: LINKS, textsAt: 5 });
+        const a = (await pageNT()).data;
+        const b = (await page()).data;
+        expect(a).toEqual(b);
+        expect(a.profile.links.length).toBe(1);
+        expect(a.profile.bio).toBe('こんにちは');
+    });
+    it('公開中の記事は数える (0本と決め打ちしない)', async () => {
+        publish(pid(1)); addRow(pid(1));
+        const { data } = await pageNT();
+        expect(data.articles.map((a) => a.public_id)).toEqual([pid(1)]);
+    });
+});
+
 describe('記事は R2 の判定・札の中身は D1 の行', () => {
     it('sites/ に無い記事は D1 に行が在っても出さない・並びは published_at → modified_at の新しい順・日付は日本の日', async () => {
         addProfile();

@@ -574,7 +574,7 @@ URL を変える必要が出たときの手順:
 - **2回目は止まる**: `ALTER TABLE ADD COLUMN` は再実行で duplicate column。途中で止まったら `PRAGMA table_info(profiles);` で在る欄を見て、無い欄の文だけを流す。
 - **戻し方**: hub・cdn を戻す (`scripts/hub/rollback.mjs`) だけで足りる (欄が在っても古い Worker は読まない)。欄ごと消す時は `ALTER TABLE profiles DROP COLUMN texts_at;`・`links`・`bio` の順 (D1 の自己紹介・リンクは消えるが、端末の設定に残る＝次の公開で入り直す)。丸ごと前へ戻すなら `wrangler d1 time-travel restore asayake-community --bookmark=<控えた目印>` (その後の書き込みも消える)。
 - **配る時に D1 から組む切り替え** `PROFILE_FROM_D1` (`wrangler.bookshelf.toml` の [vars]・既定 `"0"`): 入れる時は `"1"` にして cdn を出し直す (②の承認の後・⑦のアプリの切り替えと同じ日)。入でも `texts_at>0` の人だけが D1 の道 (他は今の `profile.json`)。戻す時は `"0"` にして cdn を出し直すか、cdn を rollback。反映は記事の写しの max-age (60秒) 以内。
-- **利用者のページをハブが組む切り替え** `USER_PAGE_FROM_HUB` (`wrangler.bookshelf.toml` の [vars]・既定 `"0"`・イシュー#963): 入の時は `/<名前>/` を端末が書いた `index.html` でなく、D1 の `profiles`・`sites` と R2 の公開中の記事 (`listPublishedArticleIds`) から `cf-worker/user-page.js` が組む。入れるのは⑦のアプリの切り替えの日、`PROFILE_FROM_D1` と同じ deploy で `"1"` にして cdn を出し直す (②の承認の後)。入でも `texts_at>0` の人だけがこの道 (他は今の `index.html`)。記事が0本の人は 404、運営が非表示 (`status='hidden'`) の人は札と文。戻す時は `"0"` にして cdn を出し直すか、cdn を rollback。反映はページの写しの max-age (60秒) 以内。
+- **利用者のページをハブが組む切り替え** `USER_PAGE_FROM_HUB` (`wrangler.bookshelf.toml` の [vars]・既定 `"0"`・イシュー#963): 入の時は `/<名前>/` を端末が書いた `index.html` でなく、D1 の `profiles`・`sites` と R2 の公開中の記事 (`listPublishedArticleIds`) から `cf-worker/user-page.js` が組む。入れるのは⑦のアプリの切り替えの日、`PROFILE_FROM_D1` と同じ deploy で `"1"` にして cdn を出し直す (②の承認の後)。入でも `texts_at>0` の人だけがこの道 (他は今の `index.html`)。記事が0本の人も 200 でプロフィールと「記事 0本」を出す (noindex)。端末が一覧 (`index.html`) を一度も書いていない人のトップは、切り替えの入・切に依らずハブが組む (#973・名前とアイコンだけ・`texts_at=0` の自己紹介とリンクは出さない・行が無ければ URL の名前と頭文字・0本か unlisted なら noindex・組めなければ 404)。運営が非表示 (`status='hidden'`) の人は札と文。戻す時は `"0"` にして cdn を出し直すか、cdn を rollback。反映はページの写しの max-age (60秒) 以内。
 
 ※ kuroko の Cloudflare トークンの D1 権限について: 2026-09-25 時点で `wrangler d1 list` は Authentication error 10000 だったが、これは「データベース一覧」専用の制限で、**既知のDB名を指定した `d1 execute`/`d1 export` (読取・書込とも) には別権限が効いている**。2026-10-01 (イシュー#269 step5) に `migrations/0003_site_tags.sql` (CREATE TABLE + INSERT) の本番適用で実際に書込/DDLが成功した (運用者の手元の非公開の記録のとおり)。D1 操作自体に技術的な制約は無い。
 
@@ -620,7 +620,7 @@ URL を変える必要が出たときの手順:
 - **A・B (cdn)**: 版の Message (`npx wrangler deployments list -c wrangler.bookshelf.toml`) と版の vars が `"1"`。60 秒待ってから:
   - B: `texts_at > 0` の人の `/<名前>/` に `class="up-` が在る (`user-page.js` が組んだページだけの印。端末の `index.html` には無い)。`texts_at = 0` の人は前と同じ HTML (落ちる道)。
   - A: `texts_at > 0` の人の記事 `/<名前>/<publicId>/` の書いた人の部品が D1 の自己紹介と同じ。
-  - 記事の URL・`/hahero/`・旧 `/public/<siteId>/` (301) は前と同じ状態の番号。B の道で見える変化: トップのアソシエイトの開示・©・出典の行・最終更新が無い・末尾に `/` の無い URL は 200 から 301・記事0本の人のトップは 404。
+  - 記事の URL・`/hahero/`・旧 `/public/<siteId>/` (301) は前と同じ状態の番号。B の道で見える変化: トップのアソシエイトの開示・©・出典の行・最終更新が無い・末尾に `/` の無い URL は 200 から 301・記事0本の人のトップは 200 でプロフィールと「記事 0本」(noindex)。
 - **C (hub)**: 版の Message と vars。kurokotest でログインして `POST /session` の応答の `pushSplit` が `true`・`GET /publish/articles` が 200 (切なら 404)。台本の確かめ (`/session`＝401・`/usage`＝401・`/community/sites`＝200)。`/community/sites`・`/top` の件数が入れる前と同じ (移し替えの行は `published`＝行が無い時と同じ扱い)。
 - **D (アプリ)**: 本番の `js/publish-mode.js?v=<新しい値>` に `GITHUB_PUSH_DEFAULT = true` が在る (`curl -s <Pages の origin>/js/publish-mode.js?v=<値> | grep 'GITHUB_PUSH_DEFAULT = true'`)。
 - **通し**: 常時テスト (G-7) の保存・公開の次の回が成功。G-6 の端末エラーの通知と G-9 の 5xx の率を当日見る。

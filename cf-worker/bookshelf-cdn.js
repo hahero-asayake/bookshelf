@@ -42,10 +42,11 @@ import { buildUserPageData, renderUserPage, userPageEtag } from './user-page.js'
 import { renderMePage, renderMeScript, mePageCsp } from './me-page.js';
 
 // 利用者のページをハブが組んで配る (イシュー#963)。null を返したら呼び手は今の道 (R2 の index.html) へ進む。
-async function serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId, username, slash, cache, cacheKey }) {
+// noTexts: true＝門 (texts_at>0) を通さない形 (R2 に一覧の無い人のトップ・イシュー#973)。
+async function serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId, username, slash, cache, cacheKey, noTexts = false }) {
     let data;
     try {
-        data = await buildUserPageData(env, { uid: rec.uid, siteId, username });
+        data = await buildUserPageData(env, { uid: rec.uid, siteId, username, noTexts });
     } catch (e) {
         console.warn('[user-page] 組めないので今の道へ:', e && e.message);
         return null;
@@ -282,9 +283,18 @@ export default {
             if (hubPage) return hubPage;
         }
 
+        const isTop = sub === '' || sub === 'index.html';
         if (sub === '' || sub.endsWith('/')) sub += 'index.html';
         const obj = await env.BUCKET.get(`sites/${siteId}/${sub}`);
-        if (!obj) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+        if (!obj) {
+            // 一覧 (index.html) を一度も書いていない人のトップも開ける (ユーザが居ればアクセスできる・ハヘロ 12/20・イシュー#973)。
+            // 切り替え USER_PAGE_FROM_HUB に依らずハブが組む＝名前とアイコン・公開中の記事の札 (0本なら「記事 0本」)。組めなければ今と同じ 404。
+            if (isTop && env.DB && rec.uid) {
+                const hubPage = await serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId, username, slash, cache, cacheKey, noTexts: true });
+                if (hubPage) return hubPage;
+            }
+            return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+        }
 
         // 記事のページは書いた人の部品を差し込んで配る (イシュー#896)。ETag は記事の版.部品の版
         // 切り替え PROFILE_FROM_D1 が入で D1 の行が移行済みなら D1 から組む・それ以外は profile.json (イシュー#959 step4)

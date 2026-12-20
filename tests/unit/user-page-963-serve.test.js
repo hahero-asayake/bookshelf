@@ -38,18 +38,19 @@ function addRow(DB, id, { title = `記事${id}`, pub = 1000, mod = 1000 } = {}) 
     DB._db.prepare(`INSERT INTO sites (id, uid, url, title, description, cover_url, tags, created_at, updated_at, public_id, published_at, modified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
         .run('row-' + id, 'ualice', `${ORIGIN}/alice/${id}/`, title, '', '', '', 1, 1, id, pub, mod);
 }
-function setup({ flag = '1', profile = true, textsAt = 5, status = 'active', articles = [PID, PID2], kv = {}, dbThrows = false, report = null } = {}) {
+function setup({ flag = '1', profile = true, textsAt = 5, status = 'active', articles = [PID, PID2], kv = {}, dbThrows = false, report = null, noIndex = false, avatarV = '', noDB = false } = {}) {
     const files = { 'sites/sa/index.html': OLD_INDEX, 'sites/sa/profile.json': '{"v":1}', 'sites/sa/avatar-0123abcd.png': 'png' };
+    if (noIndex) delete files['sites/sa/index.html'];
     for (const id of articles) { files[`sites/sa/${id}/index.html`] = `<html>${id}</html>`; files[`sites/sa/${id}/og.png`] = 'png'; }
     const DB = makeSqliteD1();
     if (profile) {
         DB._db.prepare(`INSERT INTO profiles (uid, display_name, avatar_v, status, bio, links, texts_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,1,?)`)
-            .run('ualice', 'アリス', '', status, 'こんにちは', '[]', textsAt, 1000);
+            .run('ualice', 'アリス', avatarV, status, 'こんにちは', '[{"kind":"x","url":"https://x.com/alice"}]', textsAt, 1000);
     }
     for (const id of articles) addRow(DB, id);
     const db = dbThrows ? { prepare() { throw new Error('D1 down'); } } : DB;
     const KV = makeKV({ 'uname:alice': { uid: 'ualice', siteId: 'sa' }, ...kv, ...(report ? { 'report:sa': report } : {}) });
-    const env = { KV, BUCKET: makeBucket(files), DB: db, ...(flag == null ? {} : { USER_PAGE_FROM_HUB: flag }) };
+    const env = { KV, BUCKET: makeBucket(files), ...(noDB ? {} : { DB: db }), ...(flag == null ? {} : { USER_PAGE_FROM_HUB: flag }) };
     const get = (path = '/alice/', method = 'GET') => worker.fetch(new Request(`${ORIGIN}${path}`, { method }), env, ctx);
     return { env, DB, files, get };
 }
@@ -171,5 +172,78 @@ describe('切り替えが入でも今の道に残る・今どおりの判定', (
         expect(await (await s.get(`/alice/${PID}/`)).text()).not.toContain('up-band');
         expect(await (await s.get('/alice/profile.json')).text()).toBe('{"v":1}');
         expect(await (await s.get('/alice/avatar-0123abcd.png')).text()).toBe('png');
+    });
+});
+
+// 一覧 (sites/<siteId>/index.html) を一度も書いていない人のトップ (イシュー#973・ハヘロ 12/20「ユーザが存在すればアクセスできる」)。
+// 切り替え USER_PAGE_FROM_HUB の入・切に依らず、ハブが組む＝門 (texts_at>0) を通さない形。
+describe('一覧の無い人のトップ (#973)', () => {
+    for (const flag of ['1', '0', null]) {
+        it(`USER_PAGE_FROM_HUB=${flag}: profiles の行が無い・記事0本 → 200・URL の名前と頭文字・記事 0本・noindex`, async () => {
+            const res = await setup({ flag, noIndex: true, profile: false, articles: [] }).get();
+            expect(res.status).toBe(200);
+            const html = await res.text();
+            expect(isHubPage(html)).toBe(true);
+            expect(html).toContain('<h1 class="up-name">alice</h1>');
+            expect(html).toContain('記事 0本');
+            expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+            expect(res.headers.get('Content-Security-Policy')).toBe(CSP);
+            expect(res.headers.get('ETag')).toMatch(/^"u0-[0-9a-f]{8}"$/);
+            expect(puts.map((p) => p.key)).toEqual([`${ORIGIN}/alice/`]);
+        });
+        it(`USER_PAGE_FROM_HUB=${flag}: texts_at=0 の行 → 名前とアイコンは出す・自己紹介とリンクは出さない`, async () => {
+            const res = await setup({ flag, noIndex: true, textsAt: 0, avatarV: '0123abcd', articles: [] }).get();
+            expect(res.status).toBe(200);
+            const html = await res.text();
+            expect(html).toContain('<h1 class="up-name">アリス</h1>');
+            expect(html).toContain('src="./avatar-0123abcd.png"');
+            expect(html).not.toContain('こんにちは');
+            expect(html).not.toContain('x.com/alice');
+            expect(html).not.toContain('class="up-links"');
+        });
+        it(`USER_PAGE_FROM_HUB=${flag}: 公開中の記事が1本在れば札が出る・noindex は付かない`, async () => {
+            const res = await setup({ flag, noIndex: true, textsAt: 0, articles: [PID] }).get();
+            expect(res.status).toBe(200);
+            const html = await res.text();
+            expect(html).toContain('記事 1本');
+            expect(html).toContain(`記事${PID}`);
+            expect(res.headers.get('X-Robots-Tag')).toBeNull();
+        });
+        it(`USER_PAGE_FROM_HUB=${flag}: 末尾 / の無い /<名前> は 301・/<名前>/index.html は同じページ`, async () => {
+            const s = setup({ flag, noIndex: true, profile: false, articles: [] });
+            const r = await s.get('/alice');
+            expect(r.status).toBe(301);
+            expect(r.headers.get('Location')).toBe(`${ORIGIN}/alice/`);
+            const a = await s.get('/alice/index.html');
+            expect(a.status).toBe(200);
+            expect(isHubPage(await a.text())).toBe(true);
+        });
+    }
+    it('index.html が在る人は今の HTML のまま (切り替え "0")', async () => {
+        const res = await setup({ flag: '0', profile: false, articles: [] }).get();
+        expect(await res.text()).toBe(OLD_INDEX);
+    });
+    it('unlisted の人は記事が在っても noindex', async () => {
+        const res = await setup({ flag: '0', noIndex: true, articles: [PID], kv: { 'uname:alice': { uid: 'ualice', siteId: 'sa', unlisted: true } } }).get();
+        expect(res.status).toBe(200);
+        expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+    });
+    it('組めない (DB が無い・DB が投げる) 時は今と同じ 404', async () => {
+        for (const opt of [{ noDB: true }, { dbThrows: true }]) {
+            const res = await setup({ flag: '0', noIndex: true, ...opt }).get();
+            expect(res.status).toBe(404);
+        }
+    });
+    it('墓標 404・改名 301・停止 451・予約語 404・名前の行が無い 404・記事のページの miss 404 は前と同じ', async () => {
+        const o = { flag: '0', noIndex: true };
+        expect((await setup({ ...o, kv: { 'uname:alice': { tombstone: true } } }).get()).status).toBe(404);
+        const moved = await setup({ ...o, kv: { 'uname:alice': { uid: 'ualice', siteId: 'sa', movedTo: 'alice2' } } }).get();
+        expect(moved.status).toBe(301);
+        expect(moved.headers.get('Location')).toBe(`${ORIGIN}/alice2/`);
+        expect((await setup({ ...o, report: { status: 'suspended' } }).get()).status).toBe(451);
+        expect((await setup(o).get('/admin/')).status).toBe(404);
+        expect((await setup(o).get('/bob/')).status).toBe(404);
+        expect((await setup(o).get('/alice/ZzZzZzZzZz/')).status).toBe(404);
+        expect((await setup(o).get('/alice/nothing.json')).status).toBe(404);
     });
 });

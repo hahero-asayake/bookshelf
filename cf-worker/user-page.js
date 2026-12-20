@@ -42,21 +42,26 @@ function rowFromArticleHtml(publicId, html) {
 // 門は #959 (author-part.js servedArticlePart) と同じ: profiles の行が在り texts_at > 0 (自己紹介・リンクがハブに届いた人) の時だけ。
 // どの記事を出すかは R2 が決める (D1 の status・article_pub は重ねない)。札の中身は D1 sites の行、行の無い記事だけ R2 の記事 HTML。
 // 記事が0本でも null にせず { articles: [] } を返す (0本の扱いは配信側が決める)。
-export async function buildUserPageData(env, { uid, siteId, username } = {}) {
+// noTexts: true＝門を通さない形 (端末の index.html が R2 に無い人のトップ・イシュー#973)。行が在れば名前・アイコン・非表示だけ使い、
+// texts_at=0 の自己紹介・リンクは出さない (#959・#963 の門の意味は変えない)。行が無ければ名前は空＝描く側が URL の名前と頭文字を出す。
+export async function buildUserPageData(env, { uid, siteId, username, noTexts = false } = {}) {
     if (!env || !env.DB || typeof env.DB.prepare !== 'function' || !env.BUCKET || !uid || !siteId) return null;
     const row = await env.DB.prepare(
         `SELECT display_name, avatar_v, status, bio, links, texts_at, updated_at FROM profiles WHERE uid = ?1`
     ).bind(uid).first();
-    if (!row || !(Number(row.texts_at) > 0)) return null;
+    const texts = !!row && Number(row.texts_at) > 0;
+    if (!texts && !noTexts) return null;
     let links = [];
-    try { links = normalizeLinks(JSON.parse(String(row.links || '[]'))).links; } catch (_) { links = []; }
+    if (texts) {
+        try { links = normalizeLinks(JSON.parse(String(row.links || '[]'))).links; } catch (_) { links = []; }
+    }
     const profile = {
-        name: String(row.display_name || '').trim(),
-        avatarV: AVATAR_V.test(String(row.avatar_v || '')) ? row.avatar_v : '',
-        hidden: row.status === 'hidden',
-        bio: String(normalizeBio(typeof row.bio === 'string' ? row.bio : '') || ''),
+        name: row ? String(row.display_name || '').trim() : '',
+        avatarV: row && AVATAR_V.test(String(row.avatar_v || '')) ? row.avatar_v : '',
+        hidden: !!row && row.status === 'hidden',
+        bio: texts ? String(normalizeBio(typeof row.bio === 'string' ? row.bio : '') || '') : '',
         links,
-        updatedAt: Number(row.updated_at) || 0
+        updatedAt: row ? Number(row.updated_at) || 0 : 0
     };
     const ids =(await listPublishedArticleIds(env.BUCKET, siteId)).filter((id) => PUBLIC_ID.test(id));
     if (!ids.length) return { profile, articles: [] };
