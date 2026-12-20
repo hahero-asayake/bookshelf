@@ -91,12 +91,10 @@ describe('/about (紹介ページ)', () => {
     });
 });
 
-describe('/about/writing (記事の書き方・枠だけ・#913。中身は #924)', () => {
-    it('200・noindex (頭と meta)・canonical。/about/writing/ も同じ', async () => {
+describe('/about/writing (記事の書き方・枠と道は #913・中身は #924。中身の検査は about-writing-924.test.js)', () => {
+    it('200・canonical。/about/writing/ も同じ・/about/writing/x は 404', async () => {
         const { res, html } = await get('/about/writing');
         expect(res.status).toBe(200);
-        expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
-        expect(html).toContain('<meta name="robots" content="noindex">');
         expect(html).toContain('<link rel="canonical" href="https://bookshelf.asayake.org/about/writing">');
         expect((await get('/about/writing/')).html).toBe(html);
         expect((await get('/about/writing/x')).res.status).toBe(404);

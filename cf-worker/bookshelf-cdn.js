@@ -11,7 +11,7 @@
 //
 //   GET https://bookshelf.asayake.org/top                       → 全ユーザー横断の公開記事一覧 (SSR・S7・イシュー#269)
 //   GET https://bookshelf.asayake.org/about                     → 紹介ページ (固定の頁・D1/KV を読まない・イシュー#913)
-//   GET https://bookshelf.asayake.org/about/writing             → 記事の書き方 (枠だけ・noindex・中身は #924)
+//   GET https://bookshelf.asayake.org/about/writing             → 記事の書き方 (枠と道は #913・中身は #924)
 //   GET https://bookshelf.asayake.org/top.js                    → /top のバナーを送る script (イシュー#913)
 //   GET https://bookshelf.asayake.org/go/<siteId>/<asin>        → hub の同じ道へ 302 (記事の中の本のリンク・イシュー#699)
 //
@@ -118,7 +118,7 @@ export default {
         if (username === 'top') return renderTopPage(env, url);
         // /about (紹介ページ・イシュー#913): D1 も KV も読まない固定の頁。/about/ も同じ頁。/about/x は下の予約語の 404。
         if (username === 'about' && !sub) return renderAboutPage(url, env);
-        // /about/writing (記事の書き方・#913 で枠と道だけ作る。中身は #924)。それ以外の /about/x は下の予約語の 404。
+        // /about/writing (記事の書き方・枠と道は #913・中身は #924)。それ以外の /about/x は下の予約語の 404。
         if (username === 'about' && (sub === 'writing' || sub === 'writing/')) return renderWritingPage(url, env);
         // /top.js (/top のバナーを送る script・#913)。/top の CSP は自前の script だけ許す
         if (username === 'top.js') {
