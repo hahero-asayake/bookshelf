@@ -711,10 +711,10 @@ describe('HTML シェル: テーマ属性 / CSP / タグ / フッター', () => 
     it('通報メールの件名に公開先の識別子 (hub=siteId・GitHub=公開URL) が入り、通報された記事の特定に使える', async () => {
         const subjectOf = (html) => decodeURIComponent(html.match(/mailto:[^?"]+\?subject=([^"]+)"/)[1]);
         for (const [label, html] of await legalHtmls({ target: 'hub', siteId: 'site1' })) {
-            expect(subjectOf(html), `hub ${label}`).toBe('[通報] AsayakeBookshelf 公開記事 siteId=site1');
+            expect(subjectOf(html), `hub ${label}`).toBe('[通報] Asayake Reads 公開記事 siteId=site1');
         }
         for (const [label, html] of await legalHtmls({ target: 'github', siteBaseUrl: 'https://example.github.io/my-books/' })) {
-            expect(subjectOf(html), `github ${label}`).toBe('[通報] AsayakeBookshelf 公開記事 https://example.github.io/my-books');
+            expect(subjectOf(html), `github ${label}`).toBe('[通報] Asayake Reads 公開記事 https://example.github.io/my-books');
         }
     });
 });
@@ -743,7 +743,7 @@ describe('読者→本棚/ハブ/アプリの導線 (イシュー#345 A案→#40
         const r = await gen.build([makeArticle()], { target: 'hub', siteId: 'site1', siteBaseUrl: 'https://bookshelf.asayake.org/hahero' });
         const footer = footerOf(r.files.find(f => f.path === 'index.html').content);
         expect(footer).not.toContain('さんの本棚をもっと見る');
-        expect(footer).toContain('<a class="pub-cta-primary" href="https://bookshelf.asayake.org/top" target="_blank" rel="noopener">ハブで他のユーザーの記事も見る</a>');
+        expect(footer).toContain('<a class="pub-cta-primary" href="https://bookshelf.asayake.org/top" target="_blank" rel="noopener">Asayake Reads で他のユーザーの記事も見る</a>');
         expect(footer).toContain('AsayakeBookshelf で自分の本棚を作る');
     });
 

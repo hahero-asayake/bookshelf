@@ -1,0 +1,51 @@
+<!doctype html>
+<!--
+  og-export-reads.html: 読む場 (Asayake Reads) のページの共有の絵 icons/og-reads.png の元 (イシュー#1006・ADR-238)。og-export.html の写しで、大きい字を Reads にし、ロゴの塊を左の暗い面の横の中央に置いた。
+
+  T11 (イシュー#335) OGP共通画像モック。1200×630固定。
+  icons/source-art.png（ADR-025採用のイラスト）を右側に配置し、左の朝焼け空の余白にロゴ文字を置く。
+  配色は08_意思決定記録.md ADR-025「朝焼けパレット」(夜空 #181b2c→#4a3b4e / グロー #ff9e7d / 暖色 #ffecd2→#fcb69f) を踏襲。
+  使い方: file:// または http://localhost:8000/mockups/og-export.html を1200x630で開き、.canvas要素をスクショする。
+  2026-10-24 ハヘロ決裁(文言は別作業で固める)によりキャッチ2行・バッジ3つを撤去。ロゴのみ・左ペイン縦中央(#333)。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: #111; }
+  .canvas {
+    width: 1200px; height: 630px; position: relative; overflow: hidden;
+    font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+    background: linear-gradient(135deg, #181b2c 0%, #3c3550 40%, #a8678a 68%, #ff9e7d 100%);
+  }
+  .art {
+    position: absolute; top: -80px; right: -120px; width: 760px; height: 760px;
+    opacity: 0.96;
+  }
+  .art img { width: 100%; height: 100%; object-fit: cover; }
+  .scrim {
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgba(20,16,28,0.86) 0%, rgba(20,16,28,0.55) 38%, rgba(20,16,28,0.08) 58%, rgba(20,16,28,0) 66%);
+  }
+  .content {
+    /* 読む場 (Asayake Reads) の共有の絵 (イシュー#1006)。ロゴの塊を左の暗い面 (0〜560px＝右の絵の左端まで) の横の中央に置く。
+       縦の中央・字の大きさは og-export.html と同じ。 */
+    position: absolute; left: 0; top: 0; bottom: 0; width: 560px;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+  }
+  .word { display: flex; align-items: baseline; gap: 4px; }
+  .word .asayake { font-size: 30px; font-weight: 600; color: #ffd9b0; letter-spacing: 0.02em; }
+  .word .bookshelf { font-size: 54px; font-weight: 800; color: #ffffff; letter-spacing: -0.01em; }
+</style>
+</head>
+<body>
+  <div class="canvas" id="canvas">
+    <div class="art"><img src="../icons/source-art.png" alt=""></div>
+    <div class="scrim"></div>
+    <div class="content">
+      <div class="word"><span class="asayake">Asayake</span><span class="bookshelf">Reads</span></div>
+    </div>
+  </div>
+</body>
+</html>

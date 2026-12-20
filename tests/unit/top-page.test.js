@@ -190,7 +190,7 @@ describe('/top の共通の頭と札の形 (#814)', () => {
         const head = html.match(/<header class="hub-head">[\s\S]*?<\/header>/);
         expect(head).not.toBeNull();
         expect(hrefs(head[0])).toEqual(['/top', 'https://asayake.org/bookshelf/']);
-        expect(head[0]).toContain('>AsayakeBookshelf</a>');
+        expect(head[0]).toContain('>Asayake Reads</a>');
         expect(head[0]).toContain('>記事を書く</a>');
         expect(head[0]).not.toContain('hub-desc');
         // 頭の後に本体の箱 (最大幅) があり、バナー (#913) と見出しはその中
@@ -474,7 +474,7 @@ describe('/top のログインの入口 (#954)', () => {
     it('頭は［サービス名］［.add-grp＝ログイン・記事を書く］。ログインは /me へのリンクで data に hub と client id', async () => {
         withLogin();
         const { html } = await top();
-        expect(head(html)).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a>'
+        expect(head(html)).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">Asayake Reads</a>'
             + `<span class="add-grp"><a class="hub-login" id="hub-login" href="/me" aria-label="ログイン" data-hub="${HUB}" data-gid="cid.apps"><span class="hub-login-tx">ログイン</span>`
             + '<svg class="hub-login-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></a>'
             + '<a class="hub-action" href="https://asayake.org/bookshelf/">記事を書く</a></span></div></header>');
@@ -484,7 +484,7 @@ describe('/top のログインの入口 (#954)', () => {
         for (const e of [{}, { GOOGLE_CLIENT_ID: 'cid' }, { HUB_API_ORIGIN: HUB }, { GOOGLE_CLIENT_ID: 'cid', HUB_API_ORIGIN: 'http://hub.asayake.org' }, { GOOGLE_CLIENT_ID: 'cid', HUB_API_ORIGIN: "https://x; script-src *" }]) {
             delete env.GOOGLE_CLIENT_ID; delete env.HUB_API_ORIGIN; Object.assign(env, e);
             const { res, html } = await top();
-            expect(head(html)).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a><a class="hub-action" href="https://asayake.org/bookshelf/">記事を書く</a></div></header>');
+            expect(head(html)).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">Asayake Reads</a><a class="hub-action" href="https://asayake.org/bookshelf/">記事を書く</a></div></header>');
             expect(res.headers.get('Content-Security-Policy')).toBe("script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'");
         }
     });
@@ -526,10 +526,10 @@ describe('頭の差し込み (lead) を渡さない呼び手は今のまま (#95
     it('hubHeaderHtml の出力が前と同じ字', async () => {
         const { hubHeaderHtml } = await import('../../cf-worker/hub-chrome.js');
         expect(hubHeaderHtml({ action: { label: '記事の一覧へ', href: '/top' } }))
-            .toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a><a class="hub-action" href="/top">記事の一覧へ</a></div></header>');
+            .toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">Asayake Reads</a><a class="hub-action" href="/top">記事の一覧へ</a></div></header>');
         expect(hubHeaderHtml({ action: { label: 'a', href: '/x' }, description: '説明' }))
-            .toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a><a class="hub-action" href="/x">a</a></div><p class="hub-desc">説明</p></header>');
-        expect(hubHeaderHtml()).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">AsayakeBookshelf</a></div></header>');
+            .toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">Asayake Reads</a><a class="hub-action" href="/x">a</a></div><p class="hub-desc">説明</p></header>');
+        expect(hubHeaderHtml()).toBe('<header class="hub-head"><div class="hub-head-in"><a class="hub-brand" href="/top">Asayake Reads</a></div></header>');
     });
 
     it('/about・/about/writing・/like・/report の頭にも /top と同じログインの入口 (#1005・/bookmarks は #979 で無くした)', async () => {

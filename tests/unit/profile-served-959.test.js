@@ -7,6 +7,9 @@ import { buildProfilePart } from '../../cf-worker/profile-part.js';
 import { listPublishedArticleIds } from '../../cf-worker/seo.js';
 import { makeSqliteD1 } from './helpers/sqlite-d1.js';
 
+// イシュー#1006: 配る時に og:site_name は読む場の名前 (HUB_BRAND) になる＝作り直したページの site_name を差し替えて比べる
+const served = (h) => h.replace(/<meta property="og:site_name" content="[^"]*">/, '<meta property="og:site_name" content="Asayake Reads">');
+
 await import('../../js/ui/escape.js');
 await import('../../js/publish-article-store.js');
 await import('../../js/vendor/marked.umd.js');
@@ -192,7 +195,7 @@ describe('配る時に D1 から部品を組む (切り替え PROFILE_FROM_D1・
         const { get } = await setup({ v2: true, withProfileJson: false });
         const html = await (await get()).text();
         expect(nameInByline(html)).toBe('アリス');
-        expect(html).toContain('<meta property="og:site_name" content="アリス の本棚">');
+        expect(html).toContain('<meta property="og:site_name" content="Asayake Reads">');
         const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
         expect(ld.author).toEqual({ '@type': 'Person', name: 'アリス', url: `${ORIGIN}/alice/` });
     });

@@ -286,7 +286,7 @@ class PublishArticleGenerator {
         const ctor = this.app && this.app.storage && this.app.storage.adapter && this.app.storage.adapter.constructor;
         const name = ctor && ctor.name;
         if (name === 'GitHubAdapter') return 'GitHub（fetch経由）';
-        if (name === 'HubStorageAdapter') return 'Asayakeハブ（fetch経由）';
+        if (name === 'HubStorageAdapter') return 'Asayake アカウント（fetch経由）';
         if (name === 'LocalFSAdapter') return 'この端末のフォルダ（fetchなし）';
         return name || '不明';
     }
@@ -725,7 +725,7 @@ ${placement.show.shortMemo ? h.shortMemo(bookData) : ''}
         const v2 = !!opts.v2;
         const updated = PublishArticleGenerator._fmtDate(opts.updatedAt);
         const year = PublishArticleGenerator._year(opts.updatedAt);
-        const reportSubject = encodeURIComponent(`[通報] AsayakeBookshelf 公開記事 ${opts.reportRef || ''}`.trim());
+        const reportSubject = encodeURIComponent(`[通報] Asayake Reads 公開記事 ${opts.reportRef || ''}`.trim());
         // ハブ公開の記事・本棚トップ (索引に載る・ADR-099): 「通報」= ハブのオリジンにある通報専用ページ
         // (/report?target=…・Google ログインはそのページ上で行い、アプリ(bookshelf側)には遷移しない。イシュー#408)
         // と「連絡先」= メール (異議申立て用)。それ以外 (自前公開) は従来どおり mailto の「このページを通報」のみ
@@ -964,7 +964,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
     // 【仮の文言】並行中のコンセプト整理イシュー(#344)が未決のため全て仮置き。確定後はここ1箇所を差し替える。
     // 画面には「仮」であることを示す印を出さない(②指摘 2026-10-29: 「（仮）」が本番の利用者に見えてしまう)。
     static get CTA_TO_SITE_TEXT() { return (publisher) => `${publisher} さんの本棚をもっと見る`; }
-    static get CTA_TO_HUB_TOP_TEXT() { return 'ハブで他のユーザーの記事も見る'; }
+    static get CTA_TO_HUB_TOP_TEXT() { return 'Asayake Reads で他のユーザーの記事も見る'; }
     static get CTA_TO_APP_TEXT() { return 'AsayakeBookshelf で自分の本棚を作る'; }
     static get OG_IMAGE_WIDTH() { return 1200; }
     static get OG_IMAGE_HEIGHT() { return 630; }
@@ -1026,13 +1026,18 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
     // 公開 (build) と記事の一覧の絵の両方がこれを呼ぶ＝同じ記事・同じ設定なら同じ hash になる。
     // 未公開の記事でも作れる (記事・theme・privateSettings・ハブの設定だけで決まる)。
     // ogpOptions: テスト/検査用の差し替え (createCanvas・tokens・siteName)。本番は渡さない。
-    static ogpArgs(article, privateSettings, ogpOptions) {
+    // target: 公開先 ('hub'＝Asayake Reads に置く記事は絵の下の字を読む場の名前にする・イシュー#1006。
+    // それ以外 (自前 GitHub だけ) は PublishOgpImage の既定のまま)。
+    static ogpArgs(article, privateSettings, ogpOptions, target) {
+        const site = target === 'hub' ? { siteName: PublishArticleGenerator.READS_SITE_NAME } : {};
         return {
             article,
             theme: article ? article.theme : undefined,
-            opts: { publisher: PublishArticleGenerator.publisherName(privateSettings), ...(ogpOptions || {}) }
+            opts: { publisher: PublishArticleGenerator.publisherName(privateSettings), ...site, ...(ogpOptions || {}) }
         };
     }
+    // 読む場の名前 (cf-worker/hub-chrome.js の HUB_BRAND と同じ字・ADR-238)
+    static get READS_SITE_NAME() { return 'Asayake Reads'; }
 
     // ===== ビルド =====
 
@@ -1176,7 +1181,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
                 try {
                     // 引数は ogpArgs の1か所で組む (一覧の絵と同じ hash になる・#785)。
                     // ogCache (任意・ensure を持つ控え) が渡されたら、入力が同じ時は描かずに控えの PNG を使う。
-                    const g = PublishArticleGenerator.ogpArgs(article, ps, opts.ogpOptions);
+                    const g = PublishArticleGenerator.ogpArgs(article, ps, opts.ogpOptions, target);
                     let r;
                     if (opts.ogCache && typeof opts.ogCache.ensure === 'function') {
                         const c = await opts.ogCache.ensure(g.article, g.theme, g.opts);

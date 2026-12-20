@@ -117,7 +117,7 @@ export function parseProfileTexts(profile) {
 // BYLINE_CSS・AUTHOR_BOX_CSS がそのまま効く)。同じ入力で端末と同じ字になることを tests/unit/profile-part-build-959.test.js が突き合わせる。
 // href・src は固定の相対パス (../・../avatar-<16進8桁>.png) とハブの origin (/top) だけ。名前・自己紹介はエスケープ。
 // status='hidden' (運営が隠した) は自己紹介とアイコンを出さない (author-part.js の hideParts と同じ結果)。
-export const HUB_TOP_TEXT = 'ハブで他のユーザーの記事も見る';   // PublishArticleGenerator.CTA_TO_HUB_TOP_TEXT と同じ字
+export const HUB_TOP_TEXT = 'Asayake Reads で他のユーザーの記事も見る';   // PublishArticleGenerator.CTA_TO_HUB_TOP_TEXT と同じ字
 const AVATAR_V = /^[0-9a-f]{8}$/;
 
 export function escPart(s) {

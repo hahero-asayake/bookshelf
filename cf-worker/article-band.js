@@ -4,7 +4,10 @@
 //   - generator の出力は GitHub 等ハブ以外の送り先にも出る＝「Asayake Reads」へ戻る帯はハブで配る時だけ要る。
 //   - 呼び名が変わっても cf-worker だけ直せば全記事に効く。
 // script 無しのリンク1本 (/top へ)・書いた人の記事の CSP (script 無し・style は inline 可) のまま。色は記事のテーマの変数。
-export const READS_BAND_LABEL = 'Asayake Reads';
+import { HUB_BRAND } from './hub-chrome.js';
+
+// 帯の字は読む場の名前 HUB_BRAND (ADR-238・#1006)＝頭のサービス名・og:site_name と同じ1か所から読む
+export const READS_BAND_LABEL = HUB_BRAND;
 export const READS_BAND_HEAD = '<div class="pp-band"';
 const SERIF = "'Noto Serif JP','Noto Serif CJK JP','Hiragino Mincho ProN','Yu Mincho',serif";
 export const READS_BAND_HTML = `${READS_BAND_HEAD} style="background:var(--surface);border-bottom:1px solid var(--line)">`

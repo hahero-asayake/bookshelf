@@ -5,7 +5,7 @@
 
 import { queryActiveSitesPage, encodeSitesCursor, queryPopularTags, normalizeSearchQuery } from './community-sites-query.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
-import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml, HUB_BRAND } from './hub-chrome.js';
 import { renderTopPageV1 } from './top-page-v1.js';
 import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 
@@ -13,7 +13,7 @@ import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 // js/publish-article-generator.js `SHARED_OG_IMAGE` と同一アセット・同一URLを指す
 // (cf-worker からは別ファイルのため定数を共有できず、ここは値を直書きで同期する)。
 // ?v= は画像を差し替えるたびに上げる (2026-10-24: キャッチ文言・バッジを外しロゴのみに変更)。
-export const OG_IMAGE_URL = 'https://asayake.org/bookshelf/icons/og-image.png?v=2026102402';
+export const OG_IMAGE_URL = 'https://asayake.org/bookshelf/icons/og-reads.png?v=2026122001';
 
 // 仮の説明文 (T11・イシュー#335・2026-10-24 ②判断)。ハヘロ決裁「共有画像のデザインは概ね良いが文言に
 // 課題あり。コンセプトを明確にして宣伝用記事作成などをしながら文言を固める」を受け、固まるまでは
@@ -440,19 +440,19 @@ ${sort === 'likes' ? '<input type="hidden" name="sort" value="likes">\n' : ''}</
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${heading} | bookshelf.asayake.org</title>
+<title>${heading} | ${HUB_BRAND}</title>
 <meta name="description" content="${escapeHtml(description)}">
 ${(q || sort === 'likes') ? '<meta name="robots" content="noindex">' : ''}
 <link rel="canonical" href="${escapeHtml(canonical)}">
 <meta property="og:title" content="${escapeHtml(heading)}">
 <meta property="og:description" content="${escapeHtml(description)}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="AsayakeBookshelf">
+<meta property="og:site_name" content="${HUB_BRAND}">
 <meta property="og:url" content="${escapeHtml(canonical)}">
 <meta property="og:image" content="${OG_IMAGE_URL}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="AsayakeBookshelf">
+<meta property="og:image:alt" content="${HUB_BRAND}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${escapeHtml(heading)}">
 <meta name="twitter:description" content="${escapeHtml(description)}">

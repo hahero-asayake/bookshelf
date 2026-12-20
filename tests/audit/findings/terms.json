@@ -1,10 +1,4 @@
 [
- "table|cf-worker/bookmarks-page.js|ハブ|この記事は見つかりませんでした。公開が取り消されたか、ハブの外の記事です。",
- "table|cf-worker/like-page.js|ハブ|この記事は見つかりませんでした。公開が取り消されたか、ハブの外の記事です。",
- "table|cf-worker/profile-part.js|ハブ|ハブで他のユーザーの記事も見る",
- "table|cf-worker/report-page.js|ハブ|対象が見つかりませんでした。一覧から外れたか、ハブの外のページです。",
- "table|js/publish-article-generator.js|Asayakeハブ|Asayakeハブ（fetch経由）",
- "table|js/publish-article-generator.js|ハブ|ハブで他のユーザーの記事も見る",
  "table|js/screens/settings.js|エクスポート|公開エクスポート対象",
  "table|plugins-sample/widget-pack/index.js|Asayake ハブ|Asayake ハブで、ほかの人の記事を読めます。"
 ]

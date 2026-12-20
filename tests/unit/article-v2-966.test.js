@@ -3,6 +3,9 @@
 import { describe, it, expect } from 'vitest';
 import { applyAuthorPart, isV2Page } from '../../cf-worker/author-part.js';
 
+// イシュー#1006: 配る時に og:site_name は読む場の名前 (HUB_BRAND) になる＝作り直したページの site_name を差し替えて比べる
+const served = (h) => h.replace(/<meta property="og:site_name" content="[^"]*">/, '<meta property="og:site_name" content="Asayake Reads">');
+
 await import('../../js/ui/escape.js');
 await import('../../js/publish-article-store.js');
 await import('../../js/vendor/marked.umd.js');
@@ -79,7 +82,7 @@ describe('v2 の印の形 (push の道)', () => {
         const html = pageOf(await build({ v2: true, blocks: [text('本文です')] }));
         const out = applyAuthorPart(html, part('ボブ'), { userUrl: 'https://bookshelf.asayake.org/bob/' });
         expect(out).toContain('<title>記事&lt;1&gt; — ボブ</title>');
-        expect(out).toContain('<!--pp:head--><meta property="og:site_name" content="ボブ の本棚"><!--/pp:head-->');
+        expect(out).toContain('<!--pp:head--><meta property="og:site_name" content="Asayake Reads"><!--/pp:head-->');
         expect(out).toMatch(/© \d{4} <!--pp:name-->ボブ<!--\/pp:name-->/);
         expect(ldOf(out).author).toEqual({ '@type': 'Person', name: 'ボブ', url: 'https://bookshelf.asayake.org/bob/' });
         expect(out).toContain('<!--pp:byline--><p class="pp-byline"><a href="../">ボブ</a></p><!--/pp:byline-->');

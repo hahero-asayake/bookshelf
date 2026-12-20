@@ -7,6 +7,9 @@ import zlib from 'node:zlib';
 import { applyAuthorPart, normalizeProfilePart, isV2Page } from '../../cf-worker/author-part.js';
 import { buildProfilePart, HUB_TOP_TEXT } from '../../cf-worker/profile-part.js';
 
+// イシュー#1006: 配る時に og:site_name は読む場の名前 (HUB_BRAND) になる＝作り直したページの site_name を差し替えて比べる
+const served = (h) => h.replace(/<meta property="og:site_name" content="[^"]*">/, '<meta property="og:site_name" content="Asayake Reads">');
+
 await import('../../js/ui/escape.js');
 await import('../../js/publish-article-store.js');
 await import('../../js/vendor/marked.umd.js');
@@ -130,7 +133,7 @@ describe('applyAuthorPart × buildProfilePart: v1・印なし・v2', () => {
         const before = await page({ name: 'アリス', bio: '本が好き', v: V1 });
         const after = await page({ name: 'ボブ', bio: 'SFを読む', v: V2 });
         const part = buildProfilePart(row('ボブ', { bio: 'SFを読む', v: V2 }), { count: countIn(after), hubTopUrl: HUB_TOP });
-        expect(applyAuthorPart(before, part)).toBe(after);
+        expect(applyAuthorPart(before, part)).toBe(served(after));
     });
 
     it('印なし (#862 以後の legacy): 今どおり形で当てて替わる', async () => {
@@ -138,7 +141,7 @@ describe('applyAuthorPart × buildProfilePart: v1・印なし・v2', () => {
         const before = unmark(await page({ name: 'アリス', v: V1 }));
         const after = await page({ name: 'ボブ', bio: 'b', v: V2 });
         const part = buildProfilePart(row('ボブ', { bio: 'b', v: V2 }), { count: countIn(after), hubTopUrl: HUB_TOP });
-        expect(applyAuthorPart(before, part)).toBe(unmark(after));
+        expect(applyAuthorPart(before, part)).toBe(served(unmark(after)));
     });
 
     it('v2: 頭・題・JSON-LD の author・©・書き手の行・箱の全部が入る', async () => {
@@ -148,7 +151,7 @@ describe('applyAuthorPart × buildProfilePart: v1・印なし・v2', () => {
         expect(v2).not.toContain('ボブ');
         const part = buildProfilePart(row('ボブ', { bio: 'SFを読む', v: V2 }), { count: countIn(full), hubTopUrl: HUB_TOP });
         const out = applyAuthorPart(v2, part);
-        expect(out).toBe(expectV2(full, 'ボブ', 'https://bookshelf.asayake.org/alice/'));
+        expect(out).toBe(served(expectV2(full, 'ボブ', 'https://bookshelf.asayake.org/alice/')));
         expect(out).toContain('<title>記事 — ボブ</title>');
         expect(out).toContain('"author":{"@type":"Person","name":"ボブ","url":"https://bookshelf.asayake.org/alice/"}');
         // userUrl を渡せばそれを使う (https のみ)
@@ -182,7 +185,7 @@ describe('applyAuthorPart × buildProfilePart: v1・印なし・v2', () => {
             expect(JSON.parse(ld).author.name).toBe(name);
             // og:site_name の属性は閉じずに名前を持つ (エスケープした字)
             const meta = out.match(/<!--pp:head-->([\s\S]*?)<!--\/pp:head-->/)[1];
-            expect(meta).toBe(`<meta property="og:site_name" content="${PublishArticleGenerator.esc(name)} の本棚">`);
+            expect(meta).toBe('<meta property="og:site_name" content="Asayake Reads">'); // イシュー#1006: 名前は頭に入れない (読む場の名前)
             expect(out).toContain(`<title>記事 — ${PublishArticleGenerator.esc(name)}</title>`);
             expect(out).not.toContain('<script>alert(1)</script>');
             expect(out).not.toContain('<img src=x');

@@ -326,7 +326,7 @@ describe('記事の頁の「この記事を書いた人」の箱 (build() の出
 <p class="pp-author-t">この記事を書いた人</p>
 <a class="pp-author-who" href="../"><img class="pp-author-av" src="../avatar-${V}.png" width="56" height="56" alt=""><span class="pp-author-txt"><span class="pp-author-name">アリス</span><span class="pp-author-bio">本が好き</span></span></a>
 <a class="pp-author-row" href="../">アリス の本棚（記事 1件）を見る ›</a>
-<a class="pp-author-row" href="https://bookshelf.asayake.org/top">ハブで他のユーザーの記事も見る ›</a>
+<a class="pp-author-row" href="https://bookshelf.asayake.org/top">Asayake Reads で他のユーザーの記事も見る ›</a>
 </aside>`);
         // 箱は印 <!--pp:authorBox--> で囲む (イシュー#896)
         expect(html).toContain(`<!--pp:authorBox-->${box}<!--/pp:authorBox-->`);

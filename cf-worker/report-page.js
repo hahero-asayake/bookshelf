@@ -62,7 +62,7 @@ export function reportPageCsp(hubApiOrigin) {
     ].join('; ');
 }
 
-import { HUB_ENTRY_CSS, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, hubHeaderHtml, HUB_BRAND } from './hub-chrome.js';
 import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 import { HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, TOP_SCRIPT_VERSION, hubLoginConf, hubLoginLead } from './top-page.js';
 
@@ -118,7 +118,7 @@ export function renderReportPage({ target, googleClientId, targetName = null, hu
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>通報 — AsayakeBookshelf</title>
+<title>通報 — ${HUB_BRAND}</title>
 <style>
   ${HUB_ENTRY_CSS}
 ${HUB_LOGIN_CSS}  :root{--bg:var(--hub-bg);--ink:var(--hub-fg);--sub:#596f80;--line:var(--hub-line);--acc:var(--hub-accent);--danger:#c23a3a;--ok:#1f8a4c}
@@ -284,7 +284,7 @@ export function renderReportScript(hubApiOrigin) {
       headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ articleUrl: cfg.target, category: category, reason: reason })
     }).then(function(res){
-      if (res.status === 404) { setError('対象が見つかりませんでした。一覧から外れたか、ハブの外のページです。'); if(btn) btn.disabled=false; return; }
+      if (res.status === 404) { setError('対象が見つかりませんでした。一覧から外れたか、Asayake Reads の外のページです。'); if(btn) btn.disabled=false; return; }
       if (res.status === 429) { setError('本日の通報の上限に達しました。明日もう一度お試しください。'); if(btn) btn.disabled=false; return; }
       if (res.status === 401) { setError('ログインが切れています。もう一度ログインしてください。'); hubKeys.drop(); if(btn) btn.disabled=false; return; }
       if (res.status === 400) { setError('これは通報できません（自分の記事、または入力の不備です）。'); if(btn) btn.disabled=false; return; }

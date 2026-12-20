@@ -10,6 +10,9 @@ import cdn from '../../cf-worker/bookshelf-cdn.js';
 import { withReadsBand } from '../../cf-worker/article-band.js';
 import { makeSqliteD1 } from './helpers/sqlite-d1.js';
 
+// イシュー#1006: 配る時に og:site_name は読む場の名前 (HUB_BRAND) になる＝作り直したページの site_name を差し替えて比べる
+const served = (h) => h.replace(/<meta property="og:site_name" content="[^"]*">/, '<meta property="og:site_name" content="Asayake Reads">');
+
 const KEY = 'hk_abc123', UID = 'u1', SITE = 'site1', B = `sites/${SITE}/`;
 const OLD = '0000aaaa', MID = '1111bbbb', NEW = '2222cccc';
 const A1 = 'AbCdEfGhI1', A2 = 'AbCdEfGhI2';
@@ -209,7 +212,7 @@ describe('配信で記事のページに部品が入る', () => {
         expect(res.status).toBe(200);
         const html = await res.text();
         expect(html).toContain('<title>' + A1 + ' — ボブ</title>');
-        expect(html).toContain('<meta property="og:site_name" content="ボブ の本棚">');
+        expect(html).toContain('<meta property="og:site_name" content="Asayake Reads">');
         expect(html).toContain('新しい自己紹介');
         expect(html).not.toContain('アリス');
         const artEtag = s.R2.store.get(B + `${A1}/index.html`).etag, partEtag = s.R2.store.get(B + 'profile.json').etag;

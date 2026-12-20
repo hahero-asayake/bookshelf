@@ -340,7 +340,7 @@ test.describe('公開出力のフッター法務・通報導線 (イシュー#19
                 await expect(links.nth(1)).toHaveAttribute('href', 'https://asayake.org/bookshelf/legal/privacy.html');
                 const mail = await links.nth(2).getAttribute('href');
                 expect(mail, `${f.path}: 通報は運営宛ての mailto`).toMatch(/^mailto:asayake\.hahero@gmail\.com\?subject=/);
-                expect(decodeURIComponent(mail.split('subject=')[1]), `${f.path}: 件名に公開先の識別子 (hub=siteId)`).toBe('[通報] AsayakeBookshelf 公開記事 siteId=site1');
+                expect(decodeURIComponent(mail.split('subject=')[1]), `${f.path}: 件名に公開先の識別子 (hub=siteId)`).toBe('[通報] Asayake Reads 公開記事 siteId=site1');
 
                 // 3リンクとも画面内に収まって押せる (狭幅でフッターが横にはみ出していない)
                 for (let i = 0; i < 3; i++) {

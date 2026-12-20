@@ -1713,7 +1713,7 @@ class _ArticleEditorMethods {
     _artOgpArgs(a) {
         const G = window.PublishArticleGenerator;
         if (!G || typeof G.ogpArgs !== 'function') return null;
-        return G.ogpArgs(a, (this.userData || {}).settings || {});
+        return G.ogpArgs(a, (this.userData || {}).settings || {}, undefined, this._artPushTarget());
     }
 
     _artOgpHashOf(a) {

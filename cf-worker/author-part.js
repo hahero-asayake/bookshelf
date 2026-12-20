@@ -16,6 +16,7 @@
 
 import { buildProfilePart } from './profile-part.js';
 import { listPublishedArticleIds } from './seo.js';
+import { HUB_BRAND } from './hub-chrome.js';
 
 const PART_NAMES = ['byline', 'authorBox'];
 
@@ -104,7 +105,7 @@ function applyName(html, old, p) {
     const nameEsc = escHtml(p.name);
     let out = html;
     // og:site_name
-    out = out.replace(`<meta property="og:site_name" content="${old} の本棚">`, () => `<meta property="og:site_name" content="${nameEsc} の本棚">`);
+    out = out.replace(`<meta property="og:site_name" content="${old} の本棚">`, () => `<meta property="og:site_name" content="${HUB_BRAND}">`); // イシュー#1006: 読む場の名前 (名前は先に bakedName で読む)
     // <title>題 — 名前</title>＝題は og:title から取る (同じページの中の値＝生成器と同じ esc 済み)
     const t = out.match(/<meta property="og:title" content="([^"]*)">/);
     if (t) {
@@ -136,7 +137,7 @@ function applyName(html, old, p) {
 // ===== v2: 名前を焼かない記事 (イシュー#959・⑦のアプリが出す形) =====
 // 契約 (アプリが置く物 → ハブが入れる物):
 //  - 頭に `<!--pp:v2-->` (この印が在れば v2 の道。v1・印なしの道は通らない)
-//  - `<!--pp:head--><!--/pp:head-->` → 中に `<meta property="og:site_name" content="名前 の本棚">`
+//  - `<!--pp:head--><!--/pp:head-->` → 中に `<meta property="og:site_name" content="<HUB_BRAND>">` (読む場の名前・イシュー#1006。前は「名前 の本棚」)
 //  - `<title>題</title>` (1つ) → `<title>題 — 名前</title>`
 //  - JSON-LD の Article は author を持たない → author {"@type":"Person", name, url: 利用者のページ} を足す (< は \u003c)
 //    url は opts.userUrl、無ければ JSON-LD の url (記事の URL) の1つ上。どちらも https でなければ付けない。
@@ -158,7 +159,7 @@ function applyV2(html, p, opts = {}) {
     const body = applyMarked(html, p);
     if (body === null) return html;
     const nameEsc = escHtml(p.name);
-    let out = fillMark(body, 'head', `<meta property="og:site_name" content="${nameEsc} の本棚">`);
+    let out = fillMark(body, 'head', `<meta property="og:site_name" content="${HUB_BRAND}">`); // イシュー#1006: 読む場の名前
     out = fillMark(out, 'name', nameEsc);
     const reTitle = /<title>([^<]*)<\/title>/;
     if (countOf(out, reTitle) === 1) out = out.replace(reTitle, (m, t) => `<title>${t} — ${nameEsc}</title>`);

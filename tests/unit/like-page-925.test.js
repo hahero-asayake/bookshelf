@@ -180,6 +180,6 @@ describe('/like.js の動き', () => {
     it('記事が無い (404) は #914 と同じ文', async () => {
         const r = runScript({ key: '', server: () => ({ status: 404, body: {} }) });
         for (let i = 0; i < 5; i++) await flush();
-        expect(r.els('lk-error').textContent).toBe('この記事は見つかりませんでした。公開が取り消されたか、ハブの外の記事です。');
+        expect(r.els('lk-error').textContent).toBe('この記事は見つかりませんでした。公開が取り消されたか、Asayake Reads の外の記事です。');
     });
 });

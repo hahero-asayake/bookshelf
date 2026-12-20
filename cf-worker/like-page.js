@@ -7,7 +7,7 @@
 // ?add=<名前>/<publicId> は開いた時に1回だけ付ける (ログインして鍵が在る時だけ)。付けた後は ?a= (見るだけ) に替え、
 // 読み直しても付け直さない。外すのは「スキを外す」だけ。bot・HEAD・先読みは鍵を持たないので付かない。
 import { parseBookmarkAdd } from './bookmarks-page.js';
-import { HUB_ENTRY_CSS, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, hubHeaderHtml, HUB_BRAND } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
 import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 import { HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
@@ -44,7 +44,7 @@ export function renderLikePage({ add = '', a = '', googleClientId = '', hubApiOr
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>スキ — AsayakeBookshelf</title>
+<title>スキ — ${HUB_BRAND}</title>
 <style>
   ${HUB_ENTRY_CSS}
 ${HUB_LOGIN_CSS}  *{box-sizing:border-box}
@@ -113,7 +113,7 @@ export function renderLikeScript(hubApiOrigin) {
   var root = document.getElementById('lk-root');
   var cfg = root ? { article: root.dataset.article || '', add: root.dataset.add === '1', googleClientId: root.dataset.googleClientId || '' } : {};
   ${HUB_KEY_STORE_JS}
-  var NOT_FOUND = 'この記事は見つかりませんでした。公開が取り消されたか、ハブの外の記事です。';
+  var NOT_FOUND = 'この記事は見つかりませんでした。公開が取り消されたか、Asayake Reads の外の記事です。';
   var started = false;
   function $(id){ return document.getElementById(id); }
   function setError(msg){ var el=$('lk-error'); if(el) el.textContent = msg || ''; }

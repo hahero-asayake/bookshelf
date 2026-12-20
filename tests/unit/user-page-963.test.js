@@ -171,7 +171,7 @@ describe('帯・非表示・通報・head', () => {
         expect(html).not.toContain('hub-login');   // login (hubLoginConf) が無い＝入口も /top.js も出さない (#1005)
         expect(html).not.toContain('/top.js');
         expect(html).toContain('<meta property="og:type" content="website">');
-        expect(html).toContain('<meta property="og:image" content="https://asayake.org/bookshelf/icons/og-image.png?v=2026102402">');
+        expect(html).toContain('<meta property="og:image" content="https://asayake.org/bookshelf/icons/og-reads.png?v=2026122001">');
         expect(html).toContain('<link rel="canonical" href="https://bookshelf.asayake.org/alice/">');
         expect(html).toContain('<meta name="viewport"');
         expect(html).toContain('<meta name="author" content="アリス">'); // 表示名＝今の道の一覧と揃える (#973 step5)

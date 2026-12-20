@@ -13,7 +13,7 @@ export const HUB_COLORS = Object.freeze({
 });
 
 export const HUB_MAX_WIDTH = 1080;
-export const HUB_BRAND = 'AsayakeBookshelf';
+export const HUB_BRAND = 'Asayake Reads';
 
 // /top の頭の右のボタン (アプリへ)
 export const HUB_ACTION_MAKE = Object.freeze({ label: '自分の本棚を作る', href: 'https://asayake.org/bookshelf/' });

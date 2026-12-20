@@ -14,6 +14,9 @@ const { PublishArticleGenerator } = globalThis;
 const V1 = '3fa9c1d2', V2 = '0a1b2c3d';
 // 生成器は png の中身を検査する (normalizeAvatar)＝public-profile.test.js と同じ最小の 256×256 PNG を作る
 import zlib from 'node:zlib';
+
+// イシュー#1006: 配る時に og:site_name は読む場の名前 (HUB_BRAND) になる＝作り直したページの site_name を差し替えて比べる
+const served = (h) => h.replace(/<meta property="og:site_name" content="[^"]*">/, '<meta property="og:site_name" content="Asayake Reads">');
 function png() {
     const chunk = (type, data) => {
         const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
@@ -60,11 +63,11 @@ describe('applyAuthorPart: #862 以後の生成器の出力 (印の在る今の�
     it('名前・アイコン・自己紹介を変えた部品を差し込むと、新しい名前で作り直したページと同じ字になる', async () => {
         const before = await page({ name: 'アリス', bio: '本が好き', v: V1 });
         const after = await page({ name: 'ボブ', bio: 'SFを読む', v: V2 });
-        expect(before).not.toBe(after);
+        expect(before).not.toBe(served(after));
         const out = applyAuthorPart(before, partsOf(after, 'ボブ'));
-        expect(out).toBe(after);
+        expect(out).toBe(served(after));
         expect(out).toContain('<title>記事 — ボブ</title>');
-        expect(out).toContain('<meta property="og:site_name" content="ボブ の本棚">');
+        expect(out).toContain('<meta property="og:site_name" content="Asayake Reads">');
         expect(out).toContain('"author":{"@type":"Person","name":"ボブ"}');
         expect(out).toContain(`../avatar-${V2}.png`);
         expect(out).not.toContain('アリス');
@@ -75,11 +78,11 @@ describe('applyAuthorPart: #862 以後の生成器の出力 (印の在る今の�
         const after = await page({ name: 'ボブ', bio: 'SFを読む', v: V2 });
         expect(before).not.toContain('<!--pp:');
         const out = applyAuthorPart(before, partsOf(after, 'ボブ'));
-        expect(out).toBe(unmark(after));
+        expect(out).toBe(served(unmark(after)));
         const t = 'A&B <C> "D"';
         const b2 = unmark(await page({ name: 'x&y<z>', title: t }));
         const a2 = await page({ name: '"q" & \'r\'', title: t });
-        expect(applyAuthorPart(b2, partsOf(a2, '"q" & \'r\''))).toBe(unmark(a2));
+        expect(applyAuthorPart(b2, partsOf(a2, '"q" & \'r\''))).toBe(served(unmark(a2)));
     });
 
     it('題と名前にエスケープの要る字 (& < > " \') があっても、作り直したページと同じ字', async () => {
@@ -87,7 +90,7 @@ describe('applyAuthorPart: #862 以後の生成器の出力 (印の在る今の�
         const before = await page({ name: 'x&y<z>', title });
         const after = await page({ name: '"q" & \'r\' </script>', title });
         const out = applyAuthorPart(before, partsOf(after, '"q" & \'r\' </script>'));
-        expect(out).toBe(after);
+        expect(out).toBe(served(after));
         expect(out).not.toContain('</script>"');
     });
 
@@ -101,7 +104,7 @@ describe('applyAuthorPart: #862 以後の生成器の出力 (印の在る今の�
         const blocks = [{ id: 'b1', type: 'text', markdown: 'アリス の本棚 について書いた' }];
         const withText = await page({ name: 'アリス', blocks });
         const out2 = applyAuthorPart(withText, partsOf(await page({ name: 'ボブ', blocks }), 'ボブ'));
-        expect(out2).toBe(await page({ name: 'ボブ', blocks }));
+        expect(out2).toBe(served(await page({ name: 'ボブ', blocks })));
         expect(out2).toContain('アリス の本棚 について書いた');
     });
 });
@@ -154,7 +157,7 @@ describe('applyAuthorPart: 印 <!--pp:名--> の在るページ', () => {
         const out = applyAuthorPart(marked, partsOf(after, 'ボブ'));
         expect(out).toContain(`<!--pp:authorBox-->${pick(after, /<aside class="pp-author"[\s\S]*?<\/aside>/)}<!--/pp:authorBox-->`);
         expect(out).toContain(`<!--pp:byline-->${pick(after, /<p class="pp-byline">[\s\S]*?<\/p>/)}<!--/pp:byline-->`);
-        expect(out).toContain('<meta property="og:site_name" content="ボブ の本棚">');
+        expect(out).toContain('<meta property="og:site_name" content="Asayake Reads">');
         expect(out).not.toContain('アリス');
     });
 });

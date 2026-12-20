@@ -10,7 +10,7 @@
 // 頭と色は hub-chrome.js の入口の形 (HUB_ENTRY_CSS・/top と同じ)。頭の右のログインの入口とアイコンのメニューは /top の部品
 // (top-page.js の HUB_LOGIN_CSS・hubLoginLead・HUB_LOGIN_SCRIPT) をそのまま使う。ページの中の「ログイン」とは hub:session・hub:logout の知らせで合わせる。
 
-import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml, HUB_BRAND } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
 import { LINK_KIND_BY_HOST } from './profile-part.js';
 import { HUB_INITIAL_JS, HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
@@ -67,7 +67,7 @@ export function renderMePage({ tab = '', googleClientId = '', hubApiOrigin = '' 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>管理画面 — AsayakeBookshelf</title>
+<title>管理画面 — ${HUB_BRAND}</title>
 <style>
   :root{--me-av:#9fb4a6;--me-edge:#c8c6bf;--me-white:#fff;--me-shadow:rgba(0,0,0,.12);--me-wait-bg:#fdf3e1;--me-mod-bg:#fbe9e9;--me-mod-line:#efc6c6;--me-wait-line:#ead7ae;--me-pub-bg:#e6f1ec;--me-danger:#c23a3a;--me-pub-line:#b9d6c9;--me-mod-fg:#a02f2f;--me-wait-fg:#7a5200;--me-danger-line:#e3b4b4}
 

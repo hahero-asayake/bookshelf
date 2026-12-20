@@ -5,7 +5,7 @@
 // 配る時の CSP は今の利用者のページと同じ (serve-headers.js・script を走らせない)＝script は JSON-LD だけ・on* 属性なし。
 // 配信へ繋ぐのは bookshelf-cdn.js (切り替え USER_PAGE_FROM_HUB の裏・#963 step3)。
 import { listPublishedArticleIds } from './seo.js';
-import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml, HUB_BRAND } from './hub-chrome.js';
 import { cardHtml, TOP_CARD_CSS, TOP_CARD_WIDE_CSS, FOOTER_LINKS, OG_IMAGE_URL, PROVISIONAL_DESCRIPTION, HUB_LOGIN_CSS, TOP_SCRIPT_VERSION, hubLoginLead } from './top-page.js';
 import { normalizeBio, normalizeLinks, initialOf, colorIndexOf } from './profile-part.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
@@ -222,12 +222,12 @@ export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, arti
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(PROVISIONAL_DESCRIPTION)}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="AsayakeBookshelf">
+<meta property="og:site_name" content="${HUB_BRAND}">
 <meta property="og:url" content="${esc(canonical)}">
 <meta property="og:image" content="${OG_IMAGE_URL}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="AsayakeBookshelf">
+<meta property="og:image:alt" content="${HUB_BRAND}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(PROVISIONAL_DESCRIPTION)}">
