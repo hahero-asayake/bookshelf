@@ -67,7 +67,7 @@ test.describe('push の道 (イシュー#966)', () => {
         await expect(page.locator('#art-push-dest')).toHaveText('送り先：Asayake Reads');
         await expect(page.locator('.art-ls-item[data-filter="unpublished"] .art-ls-name')).toHaveText('未push', { useInnerText: false });
 
-        await expect(page.locator('#publish-pages-modal .modal-header h2')).toHaveText('記事');
+        await expect(page.locator('#publish-pages-modal .modal-header h2')).toHaveText('記事エディタ');
         await openRowMenu(page, a);
         await expect(page.locator('#art-row-menu [data-row-act="unpublish"]')).toBeHidden();
         await expect(page.locator('#art-row-menu [data-row-act="dup"]')).toBeHidden();
@@ -131,7 +131,7 @@ test.describe('push の道 (イシュー#966)', () => {
         const a = await createArticle(page, '記事D966', '本文D');
         await openList(page);
         await expect(badge(page, a)).toHaveText('未公開');
-        await expect(page.locator('#publish-pages-modal .modal-header h2')).toHaveText('公開記事');
+        await expect(page.locator('#publish-pages-modal .modal-header h2')).toHaveText('記事エディタ');
         await expect(page.locator('#art-push-dest')).toBeHidden();
         const before = (hub.publishes || []).length;
         await openRowMenu(page, a);

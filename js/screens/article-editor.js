@@ -1415,10 +1415,7 @@ class _ArticleEditorMethods {
             dest.hidden = !on;
             dest.textContent = on ? `送り先：${this._artPushTarget() === 'github' ? 'GitHub' : 'Asayake Reads'}` : '';
         }
-        // 一覧の見出し (モック app-push.html の「記事」)
-        const h2 = document.querySelector('#publish-pages-modal .modal-header h2');
-        const h2Text = h2 && [...h2.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
-        if (h2Text) { if (!h2.dataset.nowText) h2.dataset.nowText = h2Text.textContent; h2Text.textContent = on ? '記事' : h2.dataset.nowText; }
+        // 一覧の見出しは送り先に依らず「記事エディタ」(#984・入口・⌘K と同じ字)。
         return on;
     }
     // 一覧を開いた時に1回、ハブの公開の状態を読み直す (送り先がハブで、保存先がハブの時だけ)。変わったら描き直す

@@ -91,7 +91,7 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await boot(page);
         await page.getByRole('button', { name: /ダーク/ }).first().click();
         await expect(page.locator('body')).toHaveClass(/plugin-dark/);
-        await page.getByRole('button', { name: '公開', exact: true }).first().click();
+        await page.getByRole('button', { name: '記事エディタ', exact: true }).first().click();
         // 格子の時 (#785) は説明 (.pp-hint) を隠す＝見える［新規作成］と、面の中の見える文字で測る
         const newBtn = page.locator('#art-new');
         await expect(newBtn).toBeVisible();

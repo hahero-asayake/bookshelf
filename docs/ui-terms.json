@@ -2,6 +2,13 @@
   "comment": "用語表の正本 (docs/audit/machine-checks.md §5-2)。docs/ui-standards.md §3 の表は人が読む写しで、table の2列がこのファイルと食い違うと npm run lint:terms が落ちる。",
   "terms": [
     {
+      "id": "article-editor",
+      "table": { "preferred": "記事エディタ（記事を書いて公開する画面の名前）", "avoid": "公開の記事一覧" },
+      "preferred": ["記事エディタ"],
+      "comment": "画面の名前 (イシュー#984・ハヘロ決裁 2026-12-20)。入口 (左ナビ)・題・⌘K・キーの一覧・ホームの始め方のボタンで同じ字。動作の字 (［公開］・push) は別。",
+      "avoid": [{ "pattern": "公開の記事一覧" }]
+    },
+    {
       "id": "import",
       "table": { "preferred": "取り込む（動詞）/ 取込（複合名詞: 取込データ・取込モーダル）", "avoid": "インポート" },
       "preferred": ["取り込む", "取込"],

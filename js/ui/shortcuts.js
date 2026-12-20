@@ -104,7 +104,7 @@
     // 画面の名前 (一覧の「この画面」の見出し)
     const SCREEN_NAMES = {
         'home': 'ホーム', 'book-list': '本の一覧', 'book-detail': '本の詳細', 'memo': '長文メモ',
-        'article-editor': '記事エディタ', 'publish': '公開', 'settings': '設定', 'palette': '検索（⌘K）',
+        'article-editor': '記事エディタ', 'publish': '記事エディタ', 'settings': '設定', 'palette': '検索（⌘K）',
         'confirm': '確認', 'other': 'この画面',
     };
 

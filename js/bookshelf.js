@@ -1582,7 +1582,7 @@ class VirtualBookshelf {
             { id: 'exclusions', icon: 'ban',               title: '除外一覧を開く',                 keywords: '除外 exclusion じょがい', run: () => this.showExclusionsModal() },
             { id: 'settings', icon: 'settings',          title: '設定を開く',                     keywords: 'settings 設定 config せってい', run: () => this._openSettingsModal() },
             { id: 'plugins', icon: 'puzzle',            title: 'プラグインを開く',               keywords: 'plugin プラグイン 公式 拡張 ぷらぐいん', run: () => this._openSettingsModal('plugins-section') }, // #943: 専用ページ (切り替えオフの時は設定の節)
-            { id: 'publish-list', icon: 'globe', title: '公開の記事一覧を開く',           keywords: 'publish 公開 記事 一覧 article こうかい', run: () => this._afterPaletteHistory(() => this._openPublishFromNav()) },
+            { id: 'publish-list', icon: 'globe', title: '記事エディタを開く',           keywords: 'publish 公開 記事 一覧 article エディタ editor こうかい きじ', run: () => this._afterPaletteHistory(() => this._openPublishFromNav()) },
         ];
         // 本の詳細が開いている時だけ: その本の長文メモ (詳細の「長文メモ」ボタンと同じ関数)
         const memoBtn = document.querySelector('#app-detail .memo-file-btn');

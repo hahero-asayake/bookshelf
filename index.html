@@ -121,13 +121,15 @@
                          その下に区切りを挟んでユーティリティ (検索 / 設定)。PC のフッターは廃止し、ここへ集約。
                          モバイルのみ下部フッターを別途残す。
                          プラグインは左ペインに置かない。専用ページ (#/plugins)・入口は設定の行から (#933・#943)。 -->
-                    <div class="sidebar-section">
-                        <button class="sidebar-nav-item" id="sidebar-publish" type="button" title="公開ページを管理・公開する">
+                    <div class="sidebar-section" id="sidebar-section-articles">
+                        <div class="sidebar-section-title"><span>記事</span></div>
+                        <button class="sidebar-nav-item" id="sidebar-publish" type="button" title="記事を書いて公開する（記事エディタ）">
                             <span class="nav-icon" data-icon="globe" data-icon-size="16"></span>
-                            <span class="nav-label">公開</span>
+                            <span class="nav-label">記事エディタ</span>
                         </button>
                     </div>
-                    <div class="sidebar-section sidebar-section-utility">
+                    <div class="sidebar-section sidebar-section-utility" id="sidebar-section-app">
+                        <div class="sidebar-section-title"><span>アプリ</span></div>
                         <button class="sidebar-nav-item" id="sidebar-search" type="button" title="検索（⌘K）">
                             <span class="nav-icon" data-icon="search" data-icon-size="16"></span>
                             <span class="nav-label">検索</span>
@@ -211,7 +213,7 @@
                                 <li class="dw-step">
                                     <span class="dw-num">3</span>
                                     <div class="dw-body"><strong>公開ページを作る</strong><span>本を取り込むと公開できるようになります</span></div>
-                                    <button class="btn btn-secondary btn-small" data-dw="publish" type="button" disabled>公開を開く</button>
+                                    <button class="btn btn-secondary btn-small" data-dw="publish" type="button" disabled>記事エディタを開く</button>
                                 </li>
                             </ol>
                         </div>
@@ -891,7 +893,7 @@
         <div class="modal-content publish-pages-content art-modal-content">
             <button class="modal-close" id="publish-pages-close">×</button>
             <div class="modal-header">
-                <h2><span class="h-icon" data-icon="globe" data-icon-size="20"></span>公開記事</h2>
+                <h2><span class="h-icon" data-icon="globe" data-icon-size="20"></span>記事エディタ</h2>
             </div>
 
             <!-- 一覧ビュー -->
@@ -1781,7 +1783,7 @@
     <script defer src="js/overlay-manager.js?v=2026121753"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
     <script defer src="js/ui/surface.js?v=2026121752"></script>
-    <script defer src="js/ui/shortcuts.js?v=2026121603"></script>
+    <script defer src="js/ui/shortcuts.js?v=2026122059"></script>
     <script defer src="js/ui/key-nav.js?v=2026121497"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
     <script defer src="js/ui/palette-recent.js?v=2026120680"></script>
@@ -1832,13 +1834,13 @@
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2026121767"></script>
     <script defer src="js/nav-state.js?v=2026121650"></script>
-    <script defer src="js/dashboard.js?v=2026122057"></script>
+    <script defer src="js/dashboard.js?v=2026122059"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026122057"></script>
     <script defer src="js/filter-items.js?v=2026122051"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2026122057"></script>
+    <script defer src="js/bookshelf.js?v=2026122059"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1848,7 +1850,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026122058"></script>
+    <script defer src="js/screens/article-editor.js?v=2026122059"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026122057"></script>

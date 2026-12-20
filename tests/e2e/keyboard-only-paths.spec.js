@@ -252,7 +252,7 @@ test('⌘K の最近使ったもの: 空で開くと一番上に新しい順で�
     await checkRecent([book.title.slice(0, 6), '設定を開く', shelf.name]);
 });
 
-test('⌘K のコマンド: 「この本の長文メモを開く」は詳細が開いている時だけ出て、「公開の記事一覧を開く」は左ナビの「公開」と同じ一覧を開く', async ({ page }) => {
+test('⌘K のコマンド: 「この本の長文メモを開く」は詳細が開いている時だけ出て、「記事エディタを開く」は左ナビの「記事エディタ」と同じ一覧を開く', async ({ page }) => {
     await boot(page);
     const book = await page.evaluate(() => ({ title: window.bookshelf.books[0].title }));
     // 詳細が開いていない時は出ない
@@ -271,6 +271,6 @@ test('⌘K のコマンド: 「この本の長文メモを開く」は詳細が�
     await page.keyboard.press('Escape');
     await expect(page.locator('#book-memo-modal')).toBeHidden();
 
-    await paletteRun(page, '公開の記事一覧', '公開の記事一覧を開く');
+    await paletteRun(page, '記事エディタ', '記事エディタを開く');
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
 });
