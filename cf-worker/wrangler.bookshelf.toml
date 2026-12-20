@@ -36,11 +36,11 @@ database_id = "4512f08b-abeb-4a4e-93a0-65fadcee697a"
 GOOGLE_CLIENT_ID = "368547907822-r79adn6052laipf20ram49br1skhv7ru.apps.googleusercontent.com"
 HUB_API_ORIGIN = "https://hub.asayake.org"
 # 記事のページの書いた人の部品を D1 profiles から組む切り替え (イシュー#959・ADR-205 の改め)。"1" で入 (texts_at>0 の人だけ)。
-# 既定 "0" = 今の profile.json の道。戻す時は "0" にして出し直す。
-PROFILE_FROM_D1 = "0"
-# 利用者のページ (/<名前>/) をハブが D1 と R2 から組む切り替え (イシュー#963)。"1" で入 (texts_at>0 の人だけ・記事0本は404)。
-# 既定 "0" = 端末が作った sites/<siteId>/index.html の道。PROFILE_FROM_D1 と分けて片方だけ戻せる。戻す時は "0" にして出し直す。
-USER_PAGE_FROM_HUB = "0"
+# 既定は "0" だった (今の profile.json の道)。2026-12-20 の切り替えの日 (#973) に "1" で入れた。戻す時は "0" にして出し直す (手順 cf-worker/HUB-SETUP.md「切り替えの日 (#973)」)。
+PROFILE_FROM_D1 = "1"
+# 利用者のページ (/<名前>/) をハブが D1 と R2 から組む切り替え (イシュー#963)。"1" で入 (texts_at>0 の人だけ。一覧の無い人・記事0本の人もハブが組んで 200)。
+# "0" = 端末が作った sites/<siteId>/index.html の道。#973 で "1" に入れた。PROFILE_FROM_D1 と分けて片方だけ戻せる。戻す時は "0" にして出し直す。
+USER_PAGE_FROM_HUB = "1"
 
 # --- 運用監視 ---
 [observability]

@@ -60,6 +60,11 @@ STRIPE_PRICE_MONTHLY = "price_1TidkaCqEYjXU5jxSG55NUEe"    # 月額 $2 (live)
 STRIPE_PRICE_YEARLY = "price_1TidkbCqEYjXU5jxtr1VZzWy"     # 年額 $5 (live)
 STRIPE_API_VERSION = "2026-02-25.preview"                  # Managed Payments のプレビュー版 (ADR-037)。Webhook も同版にする
 
+# --- push の道の受け口 (イシュー#958/#973)。"all" で全員が push の道 (PUT /publish/articles/<id>・article_pub が正本)。
+# 2026-12-20 の切り替えの日 (#973) に入れた。戻す時はこの行を消して出し直す (secret PUSH_SPLIT_UIDS が在れば delete)。
+# 手順 cf-worker/HUB-SETUP.md「切り替えの日 (#973)」の戻し。
+PUSH_SPLIT = "all"
+
 # --- 管理者プラン切替 (ADR-038)。メールは公開 repo に載せたくないので secret にする ---
 # wrangler secret put ADMIN_EMAILS  (カンマ区切りの管理者メール。例 "a@example.com,b@example.com")
 # 未設定なら誰も管理者にならず /admin/plan は 403。
