@@ -68,7 +68,7 @@ describe('記事のページの枠 (MISS の道)', () => {
         expect(html.indexOf('pp-reader')).toBeLessThan(html.indexOf('</article>'));
         expect(html).not.toContain('pp-like');
         expect(html).not.toContain('pp-bookmark');
-        expect(res.headers.get('ETag')).toBe(`"e1.rb1.ra${READER_ACTIONS_SCRIPT_VERSION}"`); // .rb1＝上の「Asayake Reads」の帯 (#1005)
+        expect(res.headers.get('ETag')).toBe(`"e1.rb2.ra${READER_ACTIONS_SCRIPT_VERSION}.ae1"`); // .rb2＝上の「Asayake Reads」の帯 (#1005・右の「記事を書く」#1009)・.ae1＝記事の下のアプリへの入口の行 (#1009)
         expect(spy.seen.filter(q => /FROM stats|FROM stars/.test(q))).toHaveLength(0);
     });
 
@@ -98,7 +98,7 @@ describe('記事のページの枠 (MISS の道)', () => {
         const s = setup({ html: OLD_ARTICLE });
         const res = await get(s.env);
         expect(await res.text()).toBe(withReadsBand(OLD_ARTICLE));
-        expect(res.headers.get('ETag')).toBe('"e1.rb1"');
+        expect(res.headers.get('ETag')).toBe('"e1.rb2"');
     });
 
     it('HEAD と bot の UA で読んでも stars・stats は変わらない', async () => {

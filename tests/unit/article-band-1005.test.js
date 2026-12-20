@@ -2,7 +2,7 @@
 // イシュー#1005: 記事のページの上の「Asayake Reads」の帯。配信 Worker (bookshelf-cdn) の fetch を通す (経路を通す)。
 // 帯は「読む場が記事として配る応答」なら出す＝記事の下の置き場 (今のブックマーク・スキのリンク／#979 の枠) の有無に依らない。
 // (a) 今の形 (リンクの段落を当てる記事)・(b) #979 の形を模した記事 (枠の iframe だけが在る)・(c) 古い記事 (どちらも無い)
-// のどれでも body の直後に1回だけ出し、(d) 2回は入れない。ETag は R2 の版の直後に .rb1 (置き場の印はその後ろに続く)。
+// のどれでも body の直後に1回だけ出し、(d) 2回は入れない。ETag は R2 の版の直後に .rb2 (置き場の印はその後ろに続く)。
 // KV・R2・caches.default は模擬。D1 は「読んだら数える」だけの模擬 (古い記事で D1 を読まない事も見る)。
 import { describe, it, expect, beforeEach } from 'vitest';
 import worker from '../../cf-worker/bookshelf-cdn.js';
@@ -59,7 +59,7 @@ const bandRightAfterBody = (html) => {
 beforeEach(() => { globalThis.caches = makeCache(); });
 
 describe('記事のページの上の「Asayake Reads」の帯 (イシュー#1005・cdn の fetch を通す)', () => {
-    it('(a) 今の形 (リンクの段落を当てる記事): 帯は body の直後に1回・ETag は R2 の版の直後に .rb1', async () => {
+    it('(a) 今の形 (リンクの段落を当てる記事): 帯は body の直後に1回・ETag は R2 の版の直後に .rb2', async () => {
         const s = setup(ARTICLE);
         const res = await get(s.env);
         expect(res.status).toBe(200);
@@ -67,7 +67,7 @@ describe('記事のページの上の「Asayake Reads」の帯 (イシュー#100
         expect(bands(html)).toBe(1);
         expect(bandRightAfterBody(html)).toBe(true);
         expect(html).toContain('<a class="pp-band-brand" href="/top"');
-        expect(res.headers.get('ETag')).toMatch(/^"e1\.rb1[."]/);
+        expect(res.headers.get('ETag')).toMatch(/^"e1\.rb2[."]/);
         expect(res.headers.get('Content-Security-Policy') || '').not.toContain('script-src');
     });
 
@@ -79,20 +79,20 @@ describe('記事のページの上の「Asayake Reads」の帯 (イシュー#100
         expect(html.match(/class="pp-reader"/g)).toHaveLength(1);
         expect(bands(html)).toBe(1);
         expect(bandRightAfterBody(html)).toBe(true);
-        expect(res.headers.get('ETag')).toBe('"e1.rb1"');
+        expect(res.headers.get('ETag')).toBe('"e1.rb2"');
     });
 
-    it('(c) 古い記事 (置き場の無い HTML): 帯だけを足し、リンクは足さず D1 を読まない・ETag は "e1.rb1"', async () => {
+    it('(c) 古い記事 (置き場の無い HTML): 帯だけを足し、リンクは足さず D1 を読まない・ETag は "e1.rb2"', async () => {
         const s = setup(OLD_ARTICLE);
         const res = await get(s.env);
         const html = await res.text();
         expect(html).toBe(OLD_ARTICLE.replace('<body>', `<body>${READS_BAND_HTML}`));
         expect(html).not.toMatch(/pp-bookmark|pp-like/);
-        expect(res.headers.get('ETag')).toBe('"e1.rb1"');
+        expect(res.headers.get('ETag')).toBe('"e1.rb2"');
         expect(s.DB.seen.filter(q => /FROM stats/.test(q))).toHaveLength(0);
     });
 
-    it('(d) 帯は2回入らない: 既に帯の在る記事は素通し (ETag に .rb1 を足さない)・写し (HIT) も1回のまま', async () => {
+    it('(d) 帯は2回入らない: 既に帯の在る記事は素通し (ETag に .rb2 を足さない)・写し (HIT) も1回のまま', async () => {
         const already = OLD_ARTICLE.replace('<body>', `<body>${READS_BAND_HTML}`);
         const s = setup(already);
         const res = await get(s.env);

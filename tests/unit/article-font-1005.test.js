@@ -52,6 +52,6 @@ describe('記事の上の「Asayake Reads」の帯 (イシュー#1005)', () => {
         expect(withReadsBand(two)).toBe(two);
     });
     it('ETag は帯の有無で分ける', () => {
-        expect(readsBandEtag('"abc.lk1"')).toBe('"abc.lk1.rb1"');
+        expect(readsBandEtag('"abc.lk1"')).toBe('"abc.lk1.rb2"');
     });
 });

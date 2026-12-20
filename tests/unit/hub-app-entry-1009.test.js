@@ -104,3 +104,60 @@ describe('ルート / (②の決め1)', () => {
         expect(res.headers.get('Location')).toBe('https://bookshelf.asayake.org/top');
     });
 });
+
+describe('記事のページ (cdn が配る時に足す・案B)', async () => {
+    const { withAppEntry, appEntryEtag, APP_ENTRY_HTML, READS_BAND_HTML } = await import('../../cf-worker/article-band.js');
+    const ART = '<!doctype html><html><head></head><body><article class="article"><h1>t</h1></article>\n<footer class="pub-footer"><p>© a</p></footer></body></html>';
+
+    it('帯の右に「記事を書く」(行き先と字は HUB_ACTION_WRITE)・script 無し', () => {
+        expect(READS_BAND_HTML).toContain(`<a class="pp-band-write" href="${HUB_ACTION_WRITE.href}"`);
+        expect(READS_BAND_HTML).toContain(`>${HUB_ACTION_WRITE.label}</a>`);
+        expect(READS_BAND_HTML).not.toMatch(/<script|\son[a-z]+=/i);
+    });
+
+    it('入口の行は </article> の直前に1回・足元はそのまま・2回目は素通し', () => {
+        const out = withAppEntry(ART);
+        expect(count(out, '<aside class="rd-entry"')).toBe(1);
+        expect(out).toContain(`${APP_ENTRY_HTML}</article>\n<footer class="pub-footer"><p>© a</p></footer>`);
+        expect(withAppEntry(out)).toBe(out);
+        expect(APP_ENTRY_HTML).toContain(`href="${HUB_ACTION_WRITE.href}"`);
+        expect(APP_ENTRY_HTML).toContain(HUB_APP_NAME);
+        expect(APP_ENTRY_HTML).toContain(HUB_APP_ENTRY_DESC);
+        expect(APP_ENTRY_HTML).not.toMatch(/<script|\son[a-z]+=/i);
+    });
+
+    it('当てる所が無い・2つある記事には足さない。ETag に .ae1', () => {
+        const none = '<html><body><p>x</p></body></html>';
+        expect(withAppEntry(none)).toBe(none);
+        const two = ART.replace('</body>', '<article></article><footer class="pub-footer"></footer></body>');
+        expect(withAppEntry(two)).toBe(two);
+        expect(appEntryEtag('"e1.rb2"')).toBe('"e1.rb2.ae1"');
+        expect(appEntryEtag('W/"e1"')).toBe('W/"e1.ae1"');
+    });
+});
+
+describe('404 (問2「直す」・cdn の fetch を通す)', () => {
+    const KV = { async get() { return null; } };
+    const env = { KV };
+    globalThis.caches = globalThis.caches || { default: { async match() { return null; }, async put() {} } };
+
+    for (const path of ['/nobody/', '/nobody/AAAAAAAAA1/', '/admin']) {
+        it(`${path}: 読む場の頭と「新着の記事へ」・404・noindex・script 無し`, async () => {
+            const res = await worker.fetch(new Request(`https://bookshelf.asayake.org${path}`), env, {});
+            expect(res.status).toBe(404);
+            expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+            expect(res.headers.get('Content-Type')).toContain('text/html');
+            const html = await res.text();
+            expect(headOf(html)).toContain(WRITE_BTN);
+            expect(html).toContain('<h1 class="nf-title">ページが見つかりません</h1>');
+            expect(html).toContain('<a class="nf-link" href="/top">新着の記事へ ›</a>');
+            expect(html).not.toMatch(/<script/i);
+        });
+    }
+
+    it('HEAD は本文なしの 404', async () => {
+        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/nobody/', { method: 'HEAD' }), env, {});
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe('');
+    });
+});

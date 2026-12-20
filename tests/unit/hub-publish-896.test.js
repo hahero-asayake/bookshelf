@@ -216,7 +216,7 @@ describe('配信で記事のページに部品が入る', () => {
         expect(html).toContain('新しい自己紹介');
         expect(html).not.toContain('アリス');
         const artEtag = s.R2.store.get(B + `${A1}/index.html`).etag, partEtag = s.R2.store.get(B + 'profile.json').etag;
-        expect(res.headers.get('ETag')).toBe(`W/"${artEtag}.${partEtag}.rb1"`); // .rb1＝上の「Asayake Reads」の帯 (#1005・読む場の記事には出す)
+        expect(res.headers.get('ETag')).toBe(`W/"${artEtag}.${partEtag}.rb2"`); // .rb2＝上の「Asayake Reads」の帯 (#1005・読む場の記事には出す)
         expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
     });
 
@@ -245,7 +245,7 @@ describe('配信で記事のページに部品が入る', () => {
         const s = await setup({ profileV: null });
         const res = await get(s, `https://bookshelf.asayake.org/alice/${A1}/`);
         expect(await res.text()).toBe(withReadsBand(article(A1, 'アリス', MID)));
-        expect(res.headers.get('ETag')).toBe(`"${s.R2.store.get(B + `${A1}/index.html`).etag}.rb1"`);
+        expect(res.headers.get('ETag')).toBe(`"${s.R2.store.get(B + `${A1}/index.html`).etag}.rb2"`);
     });
 
     it('旧道 /public/<siteId>/<publicId>/ も同じく部品が入る', async () => {

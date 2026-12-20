@@ -38,7 +38,8 @@ import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo }
 import { lookupReportTarget } from './report-target.js';
 import { ME_BOOKMARKS_PATH, ME_LIKES_PATH } from './bookmarks-page.js';
 import { renderLikePage, renderLikeScript, likePageCsp } from './like-page.js';
-import { withReadsBand, readsBandEtag } from './article-band.js';
+import { notFoundPageResponse } from './not-found-page.js';
+import { withReadsBand, readsBandEtag, withAppEntry, appEntryEtag } from './article-band.js';
 import { countArticleView } from './view-count.js';
 import { buildUserPageData, renderUserPage, userPageEtag, userPageRecState, isSiteSuspended, publicPersonOf, likedArticlesOf } from './user-page.js';
 import { renderMePage, renderMeScript, mePageCsp } from './me-page.js';
@@ -259,10 +260,11 @@ export default {
             }
         }
 
-        if (!username) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+        // 頁の 404 は読む場の頭つきのページ (イシュー#1009・問2「直す」)。status 404・noindex・意味は前と同じ
+        if (!username) return notFoundPageResponse(request.method);
         if (isReservedTopLevel(username)) {
             // ①②いずれの予約語も専用ページを持たない (/top・/about・/report・/bookmarks・/like は上で処理済み)
-            return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+            return notFoundPageResponse(request.method);
         }
         if (username.split('/').some(s => s === '..') || sub.split('/').some(s => s === '..')) {
             return new Response('bad path', { status: 400 });
@@ -282,7 +284,7 @@ export default {
         // ページが開くかの判定は user-page.js userPageRecState の1か所 (スキした人の名前を出す判定と同じ・イシュー#979)
         const recState = userPageRecState(rec);
         // 名前が無い・退会済みアカウントの墓標 (hub の handleAccountDelete): 名前は他人へ渡さず、301 でも誰にも飛ばさない (#204)
-        if (recState === 'missing' || recState === 'tombstone') return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+        if (recState === 'missing' || recState === 'tombstone') return notFoundPageResponse(request.method);
 
         // 改名: 旧 username へのアクセスは新 username へ 301 (解放しない・なりすまし防止, 09 §10.3-v2)
         if (recState === 'moved') {
@@ -293,7 +295,7 @@ export default {
         }
 
         const siteId = rec.siteId;
-        if (recState !== 'ok') return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+        if (recState !== 'ok') return notFoundPageResponse(request.method);
 
         if (await isSiteSuspended(env, siteId)) {
             return suspendedResponse();
@@ -316,7 +318,8 @@ export default {
                 const hubPage = await serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId, username, slash, cache, cacheKey, noTexts: true });
                 if (hubPage) return hubPage;
             }
-            return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+            // 頁 (.html) は読む場の頭つきの 404・絵や CSS 等は前の素の字のまま
+            return sub.endsWith('.html') ? notFoundPageResponse(request.method) : new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
         }
 
         // 記事のページは書いた人の部品を差し込んで配る (イシュー#896)。ETag は記事の版.部品の版
@@ -335,8 +338,10 @@ export default {
             if (typeof html === 'string') {
                 const publicId = sub.slice(0, sub.indexOf('/'));
                 const withFrame = withReaderActionsFrame(html, username, publicId, url.origin);
-                body = withFrame;
                 if (withFrame !== html) etag = readerActionsEtag(etag);
+                // 記事の下のアプリへの入口の行 (イシュー#1009・枠の後・</article> の直前に1回)
+                body = withAppEntry(withFrame);
+                if (body !== withFrame) etag = appEntryEtag(etag);
             }
         }
         const headers = isArticlePage(sub) ? articlePageHeaders(contentType(sub), etag, url.origin) : serveHeaders(contentType(sub), etag);
