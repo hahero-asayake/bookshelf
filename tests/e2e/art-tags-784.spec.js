@@ -70,7 +70,8 @@ async function openSheet(page) {
 // 絵の入力 (一覧の絵と同じ ogpArgs の1か所) から layout を組む
 const layoutOf = (page, id) => page.evaluate((i) => {
     const a = window.bookshelf.publishArticleStore.get(i);
-    const g = window.PublishArticleGenerator.ogpArgs(a, (window.bookshelf.userData || {}).settings || {});
+    // 一覧の絵と同じ引数 (送り先も渡す＝記事の絵の下の字が送り先で替わる・#1006)
+    const g = window.PublishArticleGenerator.ogpArgs(a, (window.bookshelf.userData || {}).settings || {}, undefined, (((window.SyncConfigManager.load() || {}).publish || {}).target === 'github' ? 'github' : 'hub'));
     const p = window.PublishOgpImage.layout(g.article, g.theme, g.opts);
     return { version: p.version, tags: p.tags, tagPx: p.tagPx, dropped: p.tagsDropped, hash: window.PublishOgpImage.hash(p) };
 }, id);
