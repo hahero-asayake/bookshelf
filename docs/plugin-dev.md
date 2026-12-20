@@ -18,7 +18,7 @@ bookshelf はプラグインで機能を足せます。⌘K（検索）のコマ
 
 ## 1. 仕組みと注意
 
-- プラグインは保存先（アプリの設定で選んだハブ・GitHub・この端末のフォルダ）の `plugins/<id>/` に置いた `manifest.json` と `index.js` です。
+- プラグインは保存先（アプリの設定で選んだAsayake アカウント・GitHub・この端末のフォルダ）の `plugins/<id>/` に置いた `manifest.json` と `index.js` です。
 - アプリは起動時に `index.js` を ES Module として読み込み、`activate(api, manifest)` を呼びます。
 - 読み込むのは `index.js` の1ファイルだけです。`import './util.js'` のような相対の import は解決できないので、コードは1ファイルにまとめてください。
 - プラグインはアプリと同じページの中で動きます（サンドボックスはありません）。
@@ -667,7 +667,7 @@ api.registerCommand({
 - **`activate` が見つからない**: `index.js` に `activate` の named export も default export も無いと、警告が出て何も登録されません。ES Module として書けているか（`export function activate` があるか）を見てください。
 - **有効・無効**: 設定 → プラグインのスイッチで切り替えます。無効にすると登録した物（コマンド・ボタン・CSS・イベント等）がまとめて外れます。「無効 → 有効」で登録と解除が対で動くかも確かめてください。
 - **コンソールで試す**: `window.bookshelfAPI.getBooks().length` のように、読み取りの API をその場で試せます。
-- **`writePluginFile` が失敗する**: 保存先が未接続だと例外になります。先に設定で保存先（ハブ / GitHub / この端末のフォルダ）を選んでください。
+- **`writePluginFile` が失敗する**: 保存先が未接続だと例外になります。先に設定で保存先（Asayake アカウント / GitHub / この端末のフォルダ）を選んでください。
 - **後始末**: `injectCSS` で足した CSS は無効にした時と入れ直した時に自動で外れます。`<style>` を自分で `document.head` に足した時や、MutationObserver・タイマーを使った時は、`deactivate` で自分で外してください。
 
 ## 11. より詳しい仕様

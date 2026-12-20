@@ -13,7 +13,9 @@
       "preferred": ["Asayake アカウント", "Asayake Reads"],
       "comment": "旧語 (ADR-238)。old の付いた avoid は語ごとに数え、legal も合わせて tests/audit/baseline.json の terms.old の上限と比べる。allowExact は残す字 (運営宛ての件名・内側の名前) の除外の表。",
       "avoid": [
-        { "pattern": "Asayake ハブ", "old": "Asayake ハブ" },
+        { "pattern": "Asayake ハブ", "old": "Asayake ハブ", "allowExact": [
+          "Asayake ハブで、ほかの人の記事を読めます。"
+        ] },
         { "pattern": "Asayakeハブ", "old": "Asayake ハブ" },
         { "pattern": "公開ハブ", "old": "公開ハブ" },
         { "pattern": "ハブ", "old": "ハブ", "notInside": ["Asayake ハブ", "Asayakeハブ", "公開ハブ"], "allowExact": [

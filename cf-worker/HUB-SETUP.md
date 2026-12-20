@@ -5,7 +5,7 @@
 >
 > **方式: 単一ドメイン・パス分離**。公開は `https://<HUB_DOMAIN>/public/<siteId>/...`、
 > 私的同期と API は `https://<HUB_DOMAIN>/data|/session|/publish`。origin 分離 (サブドメイン) はしない
-> → **wildcard DNS/TLS も PSL も不要**。安全性は「ハブ≠アプリ origin ＋ cookie 不使用 (Bearer) ＋ /public は CSP script 無し」で担保 (asayake-hub.js 冒頭の 4 不変条件)。
+> → **wildcard DNS/TLS も PSL も不要**。安全性は「hub≠アプリ origin ＋ cookie 不使用 (Bearer) ＋ /public は CSP script 無し」で担保 (asayake-hub.js 冒頭の 4 不変条件)。
 >
 > **依存順**: A リソース作成 → B Worker デプロイ＋配線 → C 検証 → D 公開準備。
 
@@ -14,10 +14,10 @@
 ## Step 0. ドメイン (確定: `asayake.org`)
 
 - **ドメイン**: `asayake.org` (取得済み)。
-- **ハブ**: `hub.asayake.org` ← `HUB_DOMAIN`。アプリと別 origin にして機密 localStorage を守る。
+- **hub (Asayake アカウント)**: `hub.asayake.org` ← `HUB_DOMAIN`。アプリと別 origin にして機密 localStorage を守る。
 - **アプリ (任意・後でよい)**: GitHub Pages の**ユーザサイト**にカスタムドメインを当てると `hahero-asayake.github.io/bookshelf` → **`asayake.org/bookshelf`** (パス維持・github.io は 301 リダイレクト)。→ 末尾「アプリ移行」。
 
-> ハブ (Phase A–C) はアプリ移行と独立。アプリは github.io のままでも動く。
+> hub (Phase A–C) はアプリ移行と独立。アプリは github.io のままでも動く。
 
 ---
 
@@ -90,7 +90,7 @@ wrangler deploy -c wrangler.hub.toml
 
 ## Phase C. 検証 (security-critical — 必ず実機で) ＝ B-3「実機検証」の手順書
 
-> Worker 再デプロイ後、**ハブ機能を本番投入する前に必ずここを通す**。Google ログインは自動化できないので手動。
+> Worker 再デプロイ後、**hub の機能を本番投入する前に必ずここを通す**。Google ログインは自動化できないので手動。
 > アプリ (`asayake.org/bookshelf`。旧 `hahero-asayake.github.io/bookshelf` は 301 で移行済み) を開き、設定→同期/アカウントから操作する。
 > 2026-09-24 に kuroko アカウントで本番の実機検証を実施済み (イシュー#199)。結果と既知の課題は運用者の手元の非公開の記録に在る。
 
@@ -281,18 +281,18 @@ wrangler deploy -c wrangler.hub.toml
 
 ## アプリ移行 (任意・後でよい) — `asayake.org/bookshelf` 化
 
-ハブ (A–C) とは独立。github.io のままでも動くので**急がない**。やるなら:
+hub (A–C) とは独立。github.io のままでも動くので**急がない**。やるなら:
 
 1. **GitHub Pages のユーザサイトにカスタムドメイン**: `hahero-asayake.github.io` **repo** (ユーザサイト) の Settings → Pages → Custom domain = `asayake.org`。repo に `CNAME` ファイル (`asayake.org`) がコミットされる。
    → アカウント全体に波及: `hahero-asayake.github.io/bookshelf` → **`asayake.org/bookshelf`** (パス維持)。github.io は 301 で `asayake.org` にリダイレクト。
 2. **DNS** (`asayake.org` ゾーン): apex の A レコードを **GitHub Pages の IP** (`185.199.108–111.153`) に。**GitHub に TLS を取らせるため DNS-only (グレー雲)** にする (proxied だと Pages の Let's Encrypt が詰まる)。`www` も CNAME → `hahero-asayake.github.io` (任意)。
 3. **OAuth オリジンを追加** (アプリが `asayake.org` origin で動くため。消さず追加):
-   - **ハブ** (Google OIDC): JS オリジンに `https://asayake.org`
+   - **hub** (Google OIDC): JS オリジンに `https://asayake.org`
    - **GitHub** (Device Flow): 変更不要 (origin 非依存)
 4. **Worker `APP_ORIGIN`**: 既に `https://hahero-asayake.github.io,https://asayake.org` を許可済 (移行中も両対応)。
 5. コード内の絶対参照 (publish-generator の footer リンク `https://hahero-asayake.github.io/bookshelf`、`storage.js` の `extensionImportOrigins`) は動くが旧ドメイン指す → 落ち着いたら `asayake.org/bookshelf` に更新 (任意)。
 
-> ハブだけ先に立てる場合、この節は飛ばしてよい。
+> hub だけ先に立てる場合、この節は飛ばしてよい。
 
 ---
 
@@ -375,7 +375,7 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 # scheduled の cpuTimeMs・outcome は Workers Logs (Observability) に出る。telemetry/query API は Observability の Write しか受けず、読むだけの鍵では読めない＝画面の Observability で見る (G-9)。
 ```
 
-**鮮度監視 (`GET /backup-status`・イシュー#236)**: 上の内部確認 (トークン必須) とは別に、認証なしで叩ける外形監視用の窓。`curl https://hub.asayake.org/backup-status` → `{"status":"ok"|"stale","lastSuccess":"<ISO8601>"|null}` の2項目だけ (キー名・件数・email は出ない)。Cron が止まる・未登録のまま気づかない、という「無音の障害」を UptimeRobot のキーワード監視 (G-2 に追記) から検知するための窓。閾値は既定 176400 秒 (49h)・`wrangler.hub.toml` の `[vars] BACKUP_STALE_SECONDS` で一時的に上書きできる (stale 検証用。本番データは変えない)。仕様は [06_データ仕様書] 「ハブのバックアップ」。
+**鮮度監視 (`GET /backup-status`・イシュー#236)**: 上の内部確認 (トークン必須) とは別に、認証なしで叩ける外形監視用の窓。`curl https://hub.asayake.org/backup-status` → `{"status":"ok"|"stale","lastSuccess":"<ISO8601>"|null}` の2項目だけ (キー名・件数・email は出ない)。Cron が止まる・未登録のまま気づかない、という「無音の障害」を UptimeRobot のキーワード監視 (G-2 に追記) から検知するための窓。閾値は既定 176400 秒 (49h)・`wrangler.hub.toml` の `[vars] BACKUP_STALE_SECONDS` で一時的に上書きできる (stale 検証用。本番データは変えない)。仕様は [06_データ仕様書] 「hubのバックアップ」。
 復元リハーサル (本番へ書かない・件数/sha256/値の一致表だけを出す): 運用者の手元の台本 (リポジトリ外) で流す (2026-09-28: 最新世代で25項目一致・不一致 0・salt の非空確認込み)。
 
 **復元手順** (⚠️ **本番への書き込み `d1 execute --remote`・`kv bulk put`・`r2 object put` は人間の承認を経てから行う**)
@@ -423,18 +423,18 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 ### G-7. 本番の常時テスト (イシュー#584・ADR-153)
 
 - **何を確かめるか**: テスト専用アカウント `kurokotest` で次の 2 つを流す。
-  - (1) 保存 (ハブ): **1 時間ごと**。保存→別のブラウザで読める、を確かめる。決まった目印の本 1 冊の短文メモを上書きする (本棚の追加・削除は使わない。ハブでは本棚を消しても本棚ごとのファイルが残るため)。
-  - (2) 公開 (ハブ): **1 日 1 回**。公開→公開 URL が 200→非公開→404 を確かめる。状態ファイルは保存と別。
+  - (1) 保存 (Asayake アカウント): **1 時間ごと**。保存→別のブラウザで読める、を確かめる。決まった目印の本 1 冊の短文メモを上書きする (本棚の追加・削除は使わない。Asayake アカウントでは本棚を消しても本棚ごとのファイルが残るため)。
+  - (2) 公開 (Asayake Reads): **1 日 1 回**。公開→公開 URL が 200→非公開→404 を確かめる。状態ファイルは保存と別。
   - GitHub の保存は、資格がそろうまで流していない (実行役は資格の無い流れを飛ばす作り。資格を置けば台本を変えずに流れ始める)。
 - **稼働**: 2026-12-06 から定期実行している (イシュー#869)。2026-11-14 の実証 (#584・#626) の後、この日まで定期実行はしていなかった (timer が置かれていなかった)。
 - **どこで動くか**: 運用者の PC の systemd user timer 2 つ (保存用・公開用。運用者のユーザーで動く)。実行役の台本と状態ファイル 2 つは運用者の手元 (リポジトリ外) に在る。状態ファイルには最後に成功した時刻・連続失敗数・最後に落ちた流れと段が入る。依存 (Playwright) は版を固定した専用の置き場から読む (他の作業で版が変わって、アプリは正常なのに落ちる、を避けるため)。
 - **見張り**: timer が止まる・一覧から消えると、運用者の手元の見張りが知らせる。
-- **資格** (値はどこにも書かない・すべて 600): ハブ鍵／通知先の2つ (GitHub は上のとおり未設定)。運用者の手元の秘密の置き場 (リポジトリ外) に在る。
+- **資格** (値はどこにも書かない・すべて 600): hub の鍵／通知先の2つ (GitHub は上のとおり未設定)。運用者の手元の秘密の置き場 (リポジトリ外) に在る。
 - **一覧に出さない印**: テストの記事が /top・sitemap・検索に出ないよう、KV の `uname:kurokotest` に `unlisted: true` を付けてある。`wrangler kv key put` は値を丸ごと上書きするので、既存の項目 (`uid`・`siteId`) を保ったまま足す。退会→再登録をしたら印は消えるので付け直す。印が無い間は、公開の流れを流さない (公開用の timer を止める。公開の流れは `CANARY_ALLOW_PUBLISH=1` が付いた時だけ動く)。2026-12-06 に印が効いている (/top・sitemap・検索に出ない) ことを確かめた。
 - **通知**: 「成功→失敗」に変わった最初の回と、「失敗→成功」に戻った回だけ、Discord #📚bookshelf に 1 行届く。
-- **失敗の通知が来たら**: 通知の文の流れの名前 (保存か公開か) で、どちらの unit かを決める。(1) その状態ファイルの `lastFailure` を見る (2) `journalctl --user -u <常時テストの unit> -n 50` を見る (3) 手で 1 回流す (`systemctl --user start <常時テストの unit>.service`) (4) 2 回続けて落ちるなら本番の不具合として調べる。401 なら鍵が切れている (他の検証で退会・再登録をした時など)＝ハブへログインし直して鍵を置き直す。
+- **失敗の通知が来たら**: 通知の文の流れの名前 (保存か公開か) で、どちらの unit かを決める。(1) その状態ファイルの `lastFailure` を見る (2) `journalctl --user -u <常時テストの unit> -n 50` を見る (3) 手で 1 回流す (`systemctl --user start <常時テストの unit>.service`) (4) 2 回続けて落ちるなら本番の不具合として調べる。401 なら鍵が切れている (他の検証で退会・再登録をした時など)＝hubへログインし直して鍵を置き直す。
 - **止める・再開**: timer は保存用と公開用の 2 つ。両方を止める時は `systemctl --user disable --now <保存の unit>.timer <公開の unit>.timer`、再開は `enable --now` で同じ 2 つを渡す。片方だけ止める時はその 1 つを渡す。
-- **書込の量**: ハブはファイルを 1 つ書くたびに KV を 1 回書く (`addUsage`)。Free の KV 書込は 1 日 1,000 回まで。1 回あたりの実測は、保存が 7 回・公開が約 30 回 (#584・#626)。保存を毎時・公開を 1 日 1 回にして、合計は約 200 回/日 (上限の 2 割)。公開を毎時にすると約 740 回/日増えて上限に近づくので、公開は 1 日 1 回にとどめる。
+- **書込の量**: hub はファイルを 1 つ書くたびに KV を 1 回書く (`addUsage`)。Free の KV 書込は 1 日 1,000 回まで。1 回あたりの実測は、保存が 7 回・公開が約 30 回 (#584・#626)。保存を毎時・公開を 1 日 1 回にして、合計は約 200 回/日 (上限の 2 割)。公開を毎時にすると約 740 回/日増えて上限に近づくので、公開は 1 日 1 回にとどめる。
 
 ### G-8. 戻し方と復元の練習 (イシュー#584)
 
@@ -464,7 +464,7 @@ wrangler kv key delete "report:<siteId>" --namespace-id d429572547b4434486d44ee0
 ### H-0. 着手前に把握しておくこと
 
 - ✅ **記事ID (`publicId`) のコード実装は完了済み** (イシュー#126)。記事の公開パスは `bookshelf.asayake.org/<username>/<publicId>/` (base62 10文字・初回公開時に1回だけ発番し以後不変)。旧 `${article.slug}` ベースの欠陥 (タイトル変更でURLが変わる・日本語タイトルの%エンコード肥大) は解消済み。既存記事にも公開時に自動発番される。旧slug→publicId の301マッピングは新設していない (09 §10.3-v2「slugmapは新設しない」・ADR-006整合)。
-- ✅ **username 設定 UI は実装済み** (イシュー#126)。アプリの設定画面「アカウント」節から表示・設定・変更ができる。公開ボタン押下時に username 未設定ならブロックし設定を促す (ハブ公開のみ・GitHub/ローカル書き出しは対象外)。curl 手動設定 (H-4) は他ユーザ対応・UI障害時の復旧経路として引き続き有効。
+- ✅ **username 設定 UI は実装済み** (イシュー#126)。アプリの設定画面「アカウント」節から表示・設定・変更ができる。公開ボタン押下時に username 未設定ならブロックし設定を促す (Asayake Reads への公開のみ・GitHub/ローカル書き出しは対象外)。curl 手動設定 (H-4) は他ユーザ対応・UI障害時の復旧経路として引き続き有効。
 - Worker は **`bookshelf-cdn` (新設) と `asayake-hub` (既存・要再デプロイ) の2本**。役割分離のため別 Worker にした (09 §11.7「Worker構成」/ ADR-076 決定5)。
 
 ### H-1. `bookshelf-cdn` Worker を新規デプロイ
@@ -525,7 +525,7 @@ curl -s -o /dev/null -w "status=%{http_code}\n" "https://hub.asayake.org/public/
 <details>
 <summary>予備手順: curl で直接叩く (UI が使えない障害時・他ユーザへの個別案内用)</summary>
 
-1. アプリでハブにログイン済みの状態で、ブラウザ DevTools → `localStorage['bookshelf_sync']` を開き `hub.key` (`hk_…`) を控える。
+1. アプリで Asayake アカウントにログイン済みの状態で、ブラウザ DevTools → `localStorage['bookshelf_sync']` を開き `hub.key` (`hk_…`) を控える。
 2. 割り当てたい username を決めて実行:
    ```bash
    curl -s -X POST -H "Authorization: Bearer hk_xxxxx" -H "Content-Type: application/json" \
@@ -574,7 +574,7 @@ URL を変える必要が出たときの手順:
 - **2回目は止まる**: `ALTER TABLE ADD COLUMN` は再実行で duplicate column。途中で止まったら `PRAGMA table_info(profiles);` で在る欄を見て、無い欄の文だけを流す。
 - **戻し方**: hub・cdn を戻す (`scripts/hub/rollback.mjs`) だけで足りる (欄が在っても古い Worker は読まない)。欄ごと消す時は `ALTER TABLE profiles DROP COLUMN texts_at;`・`links`・`bio` の順 (D1 の自己紹介・リンクは消えるが、端末の設定に残る＝次の公開で入り直す)。丸ごと前へ戻すなら `wrangler d1 time-travel restore asayake-community --bookmark=<控えた目印>` (その後の書き込みも消える)。
 - **配る時に D1 から組む切り替え** `PROFILE_FROM_D1` (`wrangler.bookshelf.toml` の [vars]・既定 `"0"`): 入れる時は `"1"` にして cdn を出し直す (②の承認の後・⑦のアプリの切り替えと同じ日)。入でも `texts_at>0` の人だけが D1 の道 (他は今の `profile.json`)。戻す時は `"0"` にして cdn を出し直すか、cdn を rollback。反映は記事の写しの max-age (60秒) 以内。
-- **利用者のページをハブが組む切り替え** `USER_PAGE_FROM_HUB` (`wrangler.bookshelf.toml` の [vars]・既定 `"0"`・イシュー#963): 入の時は `/<名前>/` を端末が書いた `index.html` でなく、D1 の `profiles`・`sites` と R2 の公開中の記事 (`listPublishedArticleIds`) から `cf-worker/user-page.js` が組む。入れるのは⑦のアプリの切り替えの日、`PROFILE_FROM_D1` と同じ deploy で `"1"` にして cdn を出し直す (②の承認の後)。入でも `texts_at>0` の人だけがこの道 (他は今の `index.html`)。記事が0本の人も 200 でプロフィールと「記事 0本」を出す (noindex)。端末が一覧 (`index.html`) を一度も書いていない人のトップは、切り替えの入・切に依らずハブが組む (#973・名前とアイコンだけ・`texts_at=0` の自己紹介とリンクは出さない・行が無ければ URL の名前と頭文字・0本か unlisted なら noindex・組めなければ 404)。運営が非表示 (`status='hidden'`) の人は札と文。戻す時は `"0"` にして cdn を出し直すか、cdn を rollback。反映はページの写しの max-age (60秒) 以内。
+- **利用者のページを hub の D1・R2 から組む切り替え** `USER_PAGE_FROM_HUB` (`wrangler.bookshelf.toml` の [vars]・既定 `"0"`・イシュー#963): 入の時は `/<名前>/` を端末が書いた `index.html` でなく、D1 の `profiles`・`sites` と R2 の公開中の記事 (`listPublishedArticleIds`) から `cf-worker/user-page.js` が組む。入れるのは⑦のアプリの切り替えの日、`PROFILE_FROM_D1` と同じ deploy で `"1"` にして cdn を出し直す (②の承認の後)。入でも `texts_at>0` の人だけがこの道 (他は今の `index.html`)。記事が0本の人も 200 でプロフィールと「記事 0本」を出す (noindex)。端末が一覧 (`index.html`) を一度も書いていない人のトップは、切り替えの入・切に依らずhubが組む (#973・名前とアイコンだけ・`texts_at=0` の自己紹介とリンクは出さない・行が無ければ URL の名前と頭文字・0本か unlisted なら noindex・組めなければ 404)。運営が非表示 (`status='hidden'`) の人は札と文。戻す時は `"0"` にして cdn を出し直すか、cdn を rollback。反映はページの写しの max-age (60秒) 以内。
 
 ※ kuroko の Cloudflare トークンの D1 権限について: 2026-09-25 時点で `wrangler d1 list` は Authentication error 10000 だったが、これは「データベース一覧」専用の制限で、**既知のDB名を指定した `d1 execute`/`d1 export` (読取・書込とも) には別権限が効いている**。2026-10-01 (イシュー#269 step5) に `migrations/0003_site_tags.sql` (CREATE TABLE + INSERT) の本番適用で実際に書込/DDLが成功した (運用者の手元の非公開の記録のとおり)。D1 操作自体に技術的な制約は無い。
 
@@ -585,7 +585,7 @@ URL を変える必要が出たときの手順:
 | # | 切り替え | 置き場 | Worker／配信 | 今 → 入 |
 |---|---|---|---|---|
 | A | `PROFILE_FROM_D1` (書いた人の部品を D1 から組む) | `wrangler.bookshelf.toml` [vars] | bookshelf-cdn | `"0"` → `"1"` |
-| B | `USER_PAGE_FROM_HUB` (利用者のページをハブが組む) | `wrangler.bookshelf.toml` [vars] | bookshelf-cdn | `"0"` → `"1"` |
+| B | `USER_PAGE_FROM_HUB` (利用者のページを hub の D1・R2 から組む) | `wrangler.bookshelf.toml` [vars] | bookshelf-cdn | `"0"` → `"1"` |
 | C | `PUSH_SPLIT` (push の受け口・`all`＝全員・判定は `article-pub.js` の `isPushSplit`) | `wrangler.hub.toml` [vars] (今は行が無い＝切) | asayake-hub | 無し → `"all"` |
 | D | `GITHUB_PUSH_DEFAULT` (自前 GitHub の push の道の既定) | `js/publish-mode.js` | アプリ (Pages・main への push で本番) | `false` → `true` |
 
@@ -593,9 +593,9 @@ URL を変える必要が出たときの手順:
 
 - 鍵: 手元の Cloudflare の鍵は**読む用と deploy 用の2本** (#975)。写し・rollback の空回し・移し替えの空回し・KV の読みは読む用、`--apply`・deploy・secret は deploy 用。置き場はリポジトリに書かない (実行役の側の記録に在る)。
 
-- ハブの利用者のアプリの道は C だけで替わる (アプリは `GET /publish/articles` の 200／404 で決める＝`js/publish-mode.js`)。D は送り先が自前 GitHub の人だけに効く (端末の `localStorage` の `bookshelf.flag.pushGithub` が `'1'`/`'0'` ならそちらが勝つ)。自前 GitHub に名前は入れない (#966)。
+- Asayake アカウントの利用者のアプリの道は C だけで替わる (アプリは `GET /publish/articles` の 200／404 で決める＝`js/publish-mode.js`)。D は送り先が自前 GitHub の人だけに効く (端末の `localStorage` の `bookshelf.flag.pushGithub` が `'1'`/`'0'` ならそちらが勝つ)。自前 GitHub に名前は入れない (#966)。
 - A・B は今の道の下でも正しく組める (どちらの道の `POST /publish` も `syncProfile` で D1 `profiles` を書く・B が読む R2 は `sites/`)。逆に C を先に入れると、push の道のアプリは一覧のページ (`index.html`)・`profile.json` を書かなくなる＝cdn が今の道のままだと利用者のページと書いた人の部品が古いまま残る。＝**cdn (A・B) → hub (C) → アプリ (D)** の順にする。
-- **自己紹介を D1 へ移していない人 (`profiles.texts_at = 0`) も壊れない**: A・B は `texts_at > 0` の人だけに効き、他の人は書いた人の部品もユーザページも今の `profile.json`・`index.html` の道に落ちる (#959・#963 の門)。その人が一度公開する (今の道でも push の道でもよい) と `syncProfile` で `texts_at` が進み、ハブの組むページに替わる。移し替えの道具はプロフィールを移さない。C の後は push の道が `index.html` を書かないので、`texts_at = 0` のままの人のページは切り替えの日の形で止まる＝ハヘロには切り替えの前に1回公開してもらう。
+- **自己紹介を D1 へ移していない人 (`profiles.texts_at = 0`) も壊れない**: A・B は `texts_at > 0` の人だけに効き、他の人は書いた人の部品もユーザページも今の `profile.json`・`index.html` の道に落ちる (#959・#963 の門)。その人が一度公開する (今の道でも push の道でもよい) と `syncProfile` で `texts_at` が進み、hubの組むページに替わる。移し替えの道具はプロフィールを移さない。C の後は push の道が `index.html` を書かないので、`texts_at = 0` のままの人のページは切り替えの日の形で止まる＝ハヘロには切り替えの前に1回公開してもらう。
 
 ### 前提 (入れる前に揃っている事)
 
