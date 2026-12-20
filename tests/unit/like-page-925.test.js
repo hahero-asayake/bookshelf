@@ -36,10 +36,11 @@ describe('/like のページ', () => {
         expect(html).toContain('id="gsi-btn-wrap"');      // ログインのボタンの置き場
         expect(html).toContain('id="lk-count"');          // 数の置き場
         expect(html).toContain('class="hub-main lk-main"');
-        // /bookmarks は #979 で無くした (管理画面へ 302)＝頭は共通の部品 (hub-chrome) で「記事の一覧へ」
+        // /bookmarks は #979 で無くした (管理画面へ 302)＝頭は共通の部品 (hub-chrome) で /top と同じ「記事を書く」(#1009)
         const head = (s) => s.slice(s.indexOf('<body>'), s.indexOf('<main'));
         expect(head(html)).toContain('<header class="hub-head">');
-        expect(head(html)).toContain('<a class="hub-action" href="/top">記事の一覧へ</a>');
+        expect(head(html)).toContain('<a class="hub-action" href="https://asayake.org/bookshelf/">記事を書く</a>');
+        expect(head(html)).not.toContain('記事の一覧へ');
     });
 
     it('?add= は data-add="1" と記事の URL。?a= は見るだけ。形の違う値は入れない', async () => {

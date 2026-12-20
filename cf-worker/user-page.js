@@ -5,7 +5,7 @@
 // 配る時の CSP は今の利用者のページと同じ (serve-headers.js・script を走らせない)＝script は JSON-LD だけ・on* 属性なし。
 // 配信へ繋ぐのは bookshelf-cdn.js (切り替え USER_PAGE_FROM_HUB の裏・#963 step3)。
 import { listPublishedArticleIds } from './seo.js';
-import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml, HUB_BRAND } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml, HUB_BRAND, HUB_APP_ENTRY_CSS, hubAppEntryHtml } from './hub-chrome.js';
 import { cardHtml, TOP_CARD_CSS, TOP_CARD_WIDE_CSS, FOOTER_LINKS, OG_IMAGE_URL, PROVISIONAL_DESCRIPTION, HUB_LOGIN_CSS, TOP_SCRIPT_VERSION, hubLoginLead } from './top-page.js';
 import { normalizeBio, normalizeLinks, initialOf, colorIndexOf } from './profile-part.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
@@ -234,7 +234,7 @@ export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, arti
 <meta name="twitter:image" content="${OG_IMAGE_URL}">
 <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
 <style>
-  ${HUB_ENTRY_CSS}${USER_PAGE_CSS}${loginLead ? HUB_LOGIN_CSS : ''}
+  ${HUB_ENTRY_CSS}${USER_PAGE_CSS}${HUB_APP_ENTRY_CSS}${loginLead ? HUB_LOGIN_CSS : ''}
 </style>
 ${loginLead ? `<script src="/top.js?v=${TOP_SCRIPT_VERSION}" defer></script>` : ''}
 </head>
@@ -244,6 +244,7 @@ ${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead: loginLead })}
 ${band}
 <h2 class="up-count">記事 ${list.length}本</h2>
 ${list.length ? `<ul class="list">\n${cards}\n</ul>` : ''}
+${hubAppEntryHtml()}
 ${likedSectionHtml(liked)}
 <footer class="site-footer">${FOOTER_LINKS.map(([t, h]) => `<a href="${esc(h)}">${esc(t)}</a>`).join('')}<a href="${esc(reportHref)}">${USER_PAGE_REPORT_TEXT}</a><span>お問い合わせ: <a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a></span></footer>
 </main>

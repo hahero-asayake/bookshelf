@@ -60,6 +60,23 @@ export const HUB_ENTRY_CSS = `:root { color-scheme: light; --hub-bg: ${HUB_ENTRY
   .hub-desc { max-width: var(--hub-max); margin: 0 auto; padding: 0 16px 8px; font-size: 14px; color: var(--hub-sub); }
   .hub-main { max-width: var(--hub-max); margin: 0 auto; padding: 24px 16px 48px; }`;
 
+// アプリへの入口の行 (イシュー#1009・ハヘロ決裁 2026-12-20 案B)。読み終えた所 (利用者のページの記事の並びの下・記事の下) に1つ置く。
+// 行き先とボタンの字は頭のボタン (HUB_ACTION_WRITE) と同じ＝呼び手は href と字を直書きしない。script 無し (a 要素だけ)。
+// 色は置く先の名前から --e-* に写して取る (読む場のページは HUB_APP_ENTRY_CSS が --hub-* から写す)。
+export const HUB_APP_NAME = 'AsayakeBookshelf';
+export const HUB_APP_ENTRY_DESC = '読んだ本を並べて、記事にするアプリ。';
+export const HUB_APP_ENTRY_BASE_CSS = `
+  .rd-entry { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 24px 0 0; padding: 16px; border: 1px solid var(--e-line); border-radius: 12px; background: var(--e-surface); }
+  .rd-entry-t { font-size: 16px; font-weight: 700; line-height: 1.5; margin: 0; color: var(--e-fg); }
+  .rd-entry-d { font-size: 14px; line-height: 1.5; margin: 4px 0 0; color: var(--e-sub); }
+  .rd-entry-a { flex: 0 0 auto; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 22px; background: var(--e-fg); color: var(--e-bg); font-size: 14px; font-weight: 600; text-decoration: none; }`;
+// 読む場が組むページ (HUB_ENTRY_CSS を入れるページ) 用
+export const HUB_APP_ENTRY_CSS = `${HUB_APP_ENTRY_BASE_CSS}
+  .rd-entry { --e-line: var(--hub-line); --e-surface: var(--hub-soft); --e-fg: var(--hub-fg); --e-sub: var(--hub-sub); --e-bg: var(--hub-on-fg); }`;
+export function hubAppEntryHtml() {
+    return `<aside class="rd-entry" aria-label="${esc(HUB_APP_NAME)} の案内"><div class="rd-entry-tx"><p class="rd-entry-t">${esc(HUB_APP_NAME)}</p><p class="rd-entry-d">${esc(HUB_APP_ENTRY_DESC)}</p></div><a class="rd-entry-a" href="${esc(HUB_ACTION_WRITE.href)}">${esc(HUB_ACTION_WRITE.label)}</a></aside>`;
+}
+
 // 頭: 左にサービス名 (→ /top)、右にボタン 1つ。description は渡された時だけ、頭の下の別の行に出す。
 // action の href は呼び手が決めた固定の値だけを渡す (利用者の入力を通さない)。
 // lead (イシュー#954・/top のログインの入口): 呼び手が組んだ固定の HTML。渡された時だけ［lead］［ボタン］を .add-grp で包む

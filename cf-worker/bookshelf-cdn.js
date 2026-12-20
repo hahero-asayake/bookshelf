@@ -104,6 +104,9 @@ export default {
             return res;
         }
 
+        // ルート / は読む場の入口 /top へ移す (イシュー#1009・②の決め1。前は素の字の 404)。クエリは持ち越さない
+        if (pathname === '/') return Response.redirect(`${url.origin}/top`, 301);
+
         const rest = decodeURIComponent(pathname.slice(1)); // 先頭の '/' を落とす
         const slash = rest.indexOf('/');
         const username = slash < 0 ? rest : rest.slice(0, slash);

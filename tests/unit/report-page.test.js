@@ -139,10 +139,10 @@ describe('通報の頁: 頭・対象の種類・戻る道 (イシュー#814)', (
     const ARTICLE = 'https://bookshelf.asayake.org/taro/6h8aVAy0YP/';
     const PROFILE = 'https://bookshelf.asayake.org/taro/';
 
-    it('共通の頭 (サービス名→/top・右のボタン「記事の一覧へ」→/top) と色の名前が出る。CSP は変わらない', async () => {
+    it('共通の頭 (サービス名→/top・右のボタン「記事を書く」→アプリ・#1009) と色の名前が出る。CSP は変わらない', async () => {
         for (const t of [ARTICLE, PROFILE, null]) {
             const { html, csp } = await get(t);
-            expect(html).toMatch(/<header class="hub-head">[\s\S]*<a class="hub-brand" href="\/top">Asayake Reads<\/a>[\s\S]*<a class="hub-action" href="\/top">記事の一覧へ<\/a>/);
+            expect(html).toMatch(/<header class="hub-head">[\s\S]*<a class="hub-brand" href="\/top">Asayake Reads<\/a>[\s\S]*<a class="hub-action" href="https:\/\/asayake\.org\/bookshelf\/">記事を書く<\/a>/);
             expect(html).toContain('--hub-accent: #0b5c47');
             expect(html).toContain('class="hub-main report-main"');
             expect(csp).toBe(reportPageCsp('https://hub.asayake.org'));
@@ -178,7 +178,8 @@ describe('通報の頁: 頭・対象の種類・戻る道 (イシュー#814)', (
         for (const t of ['javascript:alert(1)', 'https://evil.example/', 'https://evil.example/taro/6h8aVAy0YP/', 'https://bookshelf.asayake.org.evil.example/taro/', 'https://bookshelf.asayake.org/public/site1/']) {
             const { html } = await get(t);
             const hs = hrefs(html.replace(/<a class="hub-login"[^>]*>/, ''));   // 頭のログインの入口 (#1005) は除く
-            expect(hs.every((h) => h === '/top')).toBe(true);
+            // 残るのは頭の名前 (/top) と頭の「記事を書く」(アプリ・#1009) だけ
+            expect(hs.every((h) => h === '/top' || h === 'https://asayake.org/bookshelf/')).toBe(true);
             expect(html).not.toContain('元のページへ戻る');
             expect(html).toContain('<h1>この記事・本棚を通報</h1>');
             if (t.startsWith('https:')) expect(html).toContain(`<span class="target-url">${t}</span>`);

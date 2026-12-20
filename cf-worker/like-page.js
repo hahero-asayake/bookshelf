@@ -7,14 +7,14 @@
 // ?add=<名前>/<publicId> は開いた時に1回だけ付ける (ログインして鍵が在る時だけ)。付けた後は ?a= (見るだけ) に替え、
 // 読み直しても付け直さない。外すのは「スキを外す」だけ。bot・HEAD・先読みは鍵を持たないので付かない。
 import { parseBookmarkAdd } from './bookmarks-page.js';
-import { HUB_ENTRY_CSS, hubHeaderHtml, HUB_BRAND } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml, HUB_BRAND } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
 import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 import { HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
 
 // /like.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
 export const LIKE_SCRIPT_VERSION = 3;
-export const LIKE_HEAD_ACTION = Object.freeze({ label: '記事の一覧へ', href: '/top' });
+// 頭の右のボタンは /top と同じ「記事を書く」(HUB_ACTION_WRITE・イシュー#1009 案B。前は「記事の一覧へ」→/top＝左の名前と同じ行き先)
 
 // 約束の文 (イシュー#979・ハヘロ決裁 問1 A＝スキした人は誰でも見られる)。privacy.html のスキの行と揃える
 export const LIKE_PUBLIC_TEXT = '付けた人の名前は誰でも見られ、外すと消えます。';
@@ -72,7 +72,7 @@ ${HUB_LOGIN_CSS}  *{box-sizing:border-box}
 </style>
 </head>
 <body>
-${hubHeaderHtml({ action: LIKE_HEAD_ACTION, lead: hubLoginLead(hubLoginConf({ GOOGLE_CLIENT_ID: googleClientId, HUB_API_ORIGIN: hubApiOrigin })) })}
+${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead: hubLoginLead(hubLoginConf({ GOOGLE_CLIENT_ID: googleClientId, HUB_API_ORIGIN: hubApiOrigin })) })}
 <main id="lk-root" class="hub-main lk-main" data-article="${esc(q.article)}"${q.add ? ' data-add="1"' : ''} data-google-client-id="${esc(googleClientId)}">
   <h1>スキ</h1>
   <p class="hint">読んでよかった記事に付ける印です。</p>

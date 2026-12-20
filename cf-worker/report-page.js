@@ -18,7 +18,7 @@
 // POST /community/report に articleUrl として渡し、サーバーが sites.url 一致で記事/利用者の頁を解決する。
 // 頁の題・対象の行・「すでに通報しています」の文は、target の URL の形で出し分ける (reportTargetInfo)。
 //
-// 頭と色 (イシュー#814・P08・#913): /top と同じ入口の形の頭と色の名前 (hub-chrome.js の HUB_ENTRY_CSS) を使う。右のボタンは「記事の一覧へ」のまま。CSP は変えない。
+// 頭と色 (イシュー#814・P08・#913): /top と同じ入口の形の頭と色の名前 (hub-chrome.js の HUB_ENTRY_CSS) を使う。右のボタンは /top と同じ「記事を書く」(#1009)。CSP は変えない。
 
 // 通報の種類の表 (イシュー#862: 対象ごとに出し分ける・表はこの1か所)。
 //   記事・形の分からない対象 = REPORT_CATEGORIES (今までの5つ・値も文も変えない)
@@ -62,12 +62,11 @@ export function reportPageCsp(hubApiOrigin) {
     ].join('; ');
 }
 
-import { HUB_ENTRY_CSS, hubHeaderHtml, HUB_BRAND } from './hub-chrome.js';
+import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml, HUB_BRAND } from './hub-chrome.js';
 import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 import { HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, TOP_SCRIPT_VERSION, hubLoginConf, hubLoginLead } from './top-page.js';
 
-// 頭の右のボタン (通報の頁から記事の一覧へ)
-export const REPORT_HEAD_ACTION = Object.freeze({ label: '記事の一覧へ', href: '/top' });
+// 頭の右のボタンは /top と同じ「記事を書く」(HUB_ACTION_WRITE・イシュー#1009 案B。前は「記事の一覧へ」→/top)
 
 const esc = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -159,7 +158,7 @@ ${HUB_LOGIN_CSS}  :root{--bg:var(--hub-bg);--ink:var(--hub-fg);--sub:#596f80;--l
 </style>
 </head>
 <body>
-${hubHeaderHtml({ action: REPORT_HEAD_ACTION, lead: hubLoginLead(hubLoginConf({ GOOGLE_CLIENT_ID: googleClientId, HUB_API_ORIGIN: hubApiOrigin })) })}
+${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead: hubLoginLead(hubLoginConf({ GOOGLE_CLIENT_ID: googleClientId, HUB_API_ORIGIN: hubApiOrigin })) })}
 <main id="report-root" class="hub-main report-main" data-target="${esc(target)}" data-kind="${info.kind}" data-google-client-id="${esc(googleClientId)}">
   <h1>${TITLES[info.kind]}</h1>
   ${validTarget
