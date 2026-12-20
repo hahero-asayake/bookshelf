@@ -7262,7 +7262,16 @@ class VirtualBookshelf {
                 return { ok: false, reason: 'github' };
             }
             if (!pub.repo) {
-                await this._confirmOpenSettings('公開先のリポジトリが未設定です。設定の「公開」で選びます。', 'publish-target-select');
+                // イシュー#984: 公開先のリポジトリの欄 (#publish-target-select) は公開の設定に在る。_confirmOpenSettings は
+                // アプリの設定を開く＝欄の無い画面へ送っていた。公開パネルの「設定で変更」と同じく公開の設定を上に開く
+                const ok = await confirmDialog({ title: '設定が必要です', message: '公開先のリポジトリが未設定です。公開の設定で選びます。', okLabel: '公開の設定を開く', cancelLabel: '閉じる' });
+                if (ok && typeof this.openPublishSettingsModal === 'function') {
+                    this.openPublishSettingsModal();
+                    const det = document.getElementById('publish-target-details'); // 公開先の切り替えは畳んである
+                    if (det) det.open = true;
+                    const sel = document.getElementById('publish-target-select');
+                    if (sel && typeof sel.focus === 'function') sel.focus();
+                }
                 return { ok: false, reason: 'repo' };
             }
         }

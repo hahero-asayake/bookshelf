@@ -5487,21 +5487,27 @@ class _ArticleEditorMethods {
         const article = this._artEditingId ? this.publishArticleStore.get(this._artEditingId) : null;
         const stale = !!(article && article.published && (article.updatedAt || 0) > (article.lastBuiltAt || 0));
         this._artPublishStale = stale;
+        // イシュー#984: push の道では押す所の字も「push」(押すと開く公開パネルの題とボタンが push＝#966 の決め「動作の字は push」)。
+        // 先に _artApplyPushMode が push にした字を、ここで「公開」に戻していた。変更ありの印は is-stale と保存の札で出す
+        const push = !!(this._artPushOn && this._artPushOn());
+        const hdLbl = push ? 'push' : (stale ? '更新' : '公開する');
+        const barLbl = push ? 'push' : (stale ? '更新' : '公開');
+        const actLbl = push ? 'push' : (stale ? '更新' : '公開');
         const btn = document.getElementById('art-publish-header');
         if (btn) {
             const lbl = btn.querySelector('.art-hd-lbl');
-            if (lbl) lbl.textContent = stale ? '更新' : '公開する';
-            btn.title = stale ? '更新' : '公開';
-            btn.setAttribute('aria-label', stale ? '更新' : '公開');
+            if (lbl) lbl.textContent = hdLbl;
+            btn.title = actLbl;
+            btn.setAttribute('aria-label', actLbl);
         }
         // 構成A (イシュー#276・②指示): 下部バーの公開/更新ボタンにも同じ判定を反映する
         const barBtn = document.getElementById('art-bar-publish');
         if (barBtn) {
             const lbl = barBtn.querySelector('.art-bar-lbl');
-            if (lbl) lbl.textContent = stale ? '更新' : '公開';
+            if (lbl) lbl.textContent = barLbl;
             barBtn.classList.toggle('is-stale', stale);
-            barBtn.title = stale ? '更新' : '公開';
-            barBtn.setAttribute('aria-label', stale ? '更新' : '公開');
+            barBtn.title = actLbl;
+            barBtn.setAttribute('aria-label', actLbl);
         }
         if (stale) {
             this._artSetSaveStatus(this._artPushOn && this._artPushOn() ? '● push後に変更あり' : '● 公開後に変更あり', { stale: true });
@@ -5709,7 +5715,7 @@ class _ArticleEditorMethods {
         const list = document.getElementById('art-pub-check-list');
         if (det && sum && list) {
             const reqNg = check.rows.filter(r => r.required && !r.ok).length;
-            sum.innerHTML = `<span class="h-icon" data-icon="${reqNg ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>公開前チェック：${reqNg ? `公開できません（${reqNg}件）` : (check.warns ? `確認が${check.warns}件` : '問題ありません')}`;
+            sum.innerHTML = `<span class="h-icon" data-icon="${reqNg ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>${this._artPushOn() ? 'push 前チェック' : '公開前チェック'}：${reqNg ? `${this._artPushOn() ? 'push' : '公開'}できません（${reqNg}件）` : (check.warns ? `確認が${check.warns}件` : '問題ありません')}`;
             det.classList.toggle('is-ng', reqNg > 0);
             // NG (必須の欠け) の時だけ自動で開く
             det.open = reqNg > 0;
@@ -5729,11 +5735,19 @@ class _ArticleEditorMethods {
             const label = ctx.target === 'github' ? '自分の GitHub' : 'Asayake Reads';
             // イシュー#442: サイトトップ(ハブ)URLは記事カード(.pp-row-hub)から撤去し、記事ページ(公開パネル)から辿る形に統合(07項目3)
             const hubTopUrl = (ctx.target === 'hub' && this._artDraft && this._artDraft.published) ? this._artPublicBase() : '';
-            tgt.innerHTML = `<p class="art-pub-line"><span>公開先：<b>${label}</b>（いつもの）</span><a href="#" class="art-pub-link" data-settings="publish-section">設定で変更</a></p>
+            // イシュー#984: push の道では字を「送り先」「push」に (一覧の頭の #art-push-dest と同じ)。
+            // 名前は管理画面が正本 (公開の設定の名前の欄は出ない)＝「設定で変更」の行き止まりにせず管理画面へ送る
+            const pushOn = this._artPushOn();
+            const adminUrl = pushOn && ctx.target === 'hub' ? this._artHubAdminUrl() : '';
+            const adminA = (t) => adminUrl ? `<a href="${esc(adminUrl)}" target="_blank" rel="noopener" class="art-pub-link art-pub-admin-link">${t}</a>` : '';
+            const nameLine = !pushOn
+                ? (ctx.name ? `${esc(ctx.name)} として公開します（公開名義は公開の設定で変更）。` : '公開名義が未設定です。<a href="#" class="art-pub-link" data-settings="publish-name">公開の設定を開く</a>')
+                : (ctx.name ? `${esc(ctx.name)} として push します${adminUrl ? `（名前は${adminA('管理画面')}で変えます）` : ''}。` : `名前が未設定です。${adminA('管理画面で決めます')}`);
+            tgt.innerHTML = `<p class="art-pub-line"><span>${pushOn ? '送り先' : '公開先'}：<b>${label}</b>（いつもの）</span><a href="#" class="art-pub-link" data-settings="publish-section">設定で変更</a></p>
                 ${hubTopUrl ? `<p class="art-pub-note"><a href="${esc(hubTopUrl)}" target="_blank" rel="noopener" title="${esc(hubTopUrl)}" class="art-pub-link art-pub-hub-link"><span class="h-icon" data-icon="external-link" data-icon-size="12"></span>${esc(ART_PP_HUB_LINK_TEXT)}</a></p>` : ''}
                 ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の索引（タグ検索・/top・マイページ）には載りません。</p>' : ''}
                 ${(!ctx.githubLinked && ctx.target === 'hub') ? '<p class="art-pub-note"><a href="#" class="art-pub-link" data-settings="sync-section">GitHub に公開するには設定で連携</a></p>' : ''}
-                <p class="art-pub-note">${ctx.name ? `${esc(ctx.name)} として公開します（公開名義は設定で変更）。` : '公開名義が未設定です。<a href="#" class="art-pub-link" data-settings="publish-name">公開の設定を開く</a>'}</p>`;
+                <p class="art-pub-note art-pub-name-line">${nameLine}</p>`;
         }
         const ad = document.getElementById('art-pub-ad');
         if (ad) {
