@@ -258,7 +258,7 @@ describe('共有ハブ公開 (target=hub, ADR-033)', () => {
         mockConfig.publish = { target: 'hub' };
         mockConfig.hub = { key: '', apiBase: '' };
         const exporter = new BookshelfExporter(makeApp({ articles: [{ id: 'p1', published: true }] }));
-        await expect(exporter.export()).rejects.toThrow(/Asayake アカウントにログイン/);
+        await expect(exporter.export()).rejects.toThrow(/ログインしていません/);
     });
 
     it('dryRun(hub) は publishSite を呼ばず write 一覧を返す', async () => {

@@ -793,7 +793,7 @@ class _SettingsMethods {
         // style.display による個別回避はもう不要 → hidden の true/false だけで制御する。
         if (consented) {
             if (gotoBtn) gotoBtn.hidden = true;
-            if (msg) msg.textContent = 'Google でログインすると、この端末で Asayake アカウントの保存データを使えます。';
+            if (msg) msg.textContent = 'ログインすると、この端末で Asayake アカウントのデータを使えます。';
             if (host) {
                 host.hidden = false;
                 // 外部 GIS スクリプトの実体化はハブパネルが実際に見えている時だけ。
@@ -851,9 +851,8 @@ class _SettingsMethods {
         // ヒントは表示状態に合わせて出し分け (全状態で事実と一致させる: ハブ無料=運営タグ固定は欄ごと非表示)
         const hint = document.getElementById('affiliate-hint');
         if (hint) {
-            hint.textContent = (target === 'github')
-                ? 'Amazon アソシエイトに参加している方向けの設定です。設定すると、GitHub 公開ページの商品リンクがあなたの収益になります。空欄なら広告を付けません。'
-                : 'Amazon アソシエイトに参加している方向けの設定です。Plus プランでは、Asayake Reads の公開ページの商品リンクにこのタグが使われます。空欄なら広告を付けません。';
+            // 公開先 (GitHub / Asayake Reads) は同じ画面の上の選択で見えている＝ヒントは対象者と空欄の時だけ (イシュー#1013)
+            hint.textContent = 'Amazon アソシエイト参加者向けの設定です。空欄なら広告を付けません。';
         }
         // 入力中はユーザの編集を尊重して上書きしない
         if (document.activeElement !== affInput) {
@@ -1215,11 +1214,11 @@ class _SettingsMethods {
         const exp = document.getElementById('usage-alert-export');
         const pct = quota > 0 ? Math.round((used / quota) * 100) : 0;
         if (level === 'over') {
-            if (msg) msg.textContent = `Asayake アカウントの容量を超えました（${this._formatBytes(used)}／上限 ${this._formatBytes(quota)}）。減らすまで保存できません。`;
+            if (msg) msg.textContent = `Asayake アカウントの容量を超え、保存できません（${this._formatBytes(used)}／上限 ${this._formatBytes(quota)}）。`;
         } else if (level === 'strong') {
-            if (msg) msg.textContent = `Asayake アカウントの容量が残りわずかです（${pct}% 使用）。いっぱいになると保存できません。`;
+            if (msg) msg.textContent = `Asayake アカウントの容量が残りわずかです（${pct}% 使用）。`;
         } else {
-            if (msg) msg.textContent = `Asayake アカウントの容量の 80% を使用中です（${this._formatBytes(used)} / ${this._formatBytes(quota)}・残り ${this._formatBytes(Math.max(0, quota - used))}）。`;
+            if (msg) msg.textContent = `Asayake アカウントの容量の 80% を使用中です（${this._formatBytes(used)} / ${this._formatBytes(quota)}）。`;
         }
         if (upgrade) upgrade.hidden = plus;
         if (exp) exp.hidden = (level !== 'over');
@@ -1228,7 +1227,7 @@ class _SettingsMethods {
     }
 
     async _logoutAccount() {
-        if (!(await window.confirmDialog({ message: 'ログアウトしますか？\nこの端末から Asayake アカウントの接続情報を消します（Asayake アカウント上のデータは残ります）。\nログアウトすると、ページを再読み込みします。', danger: true, okLabel: 'ログアウトする' }))) return;
+        if (!(await window.confirmDialog({ message: 'ログアウトしますか？\nこの端末の接続を消します（Asayake アカウントのデータは残ります）。\nログアウトすると、ページを再読み込みします。', danger: true, okLabel: 'ログアウトする' }))) return;
         this._disconnectHub();   // 切断 + 同期=hub なら local に戻す + reload
     }
 
@@ -1240,7 +1239,7 @@ class _SettingsMethods {
         // イシュー#518: confirmDialog は Promise のため、確認待ち中の連打で2回 DELETE が飛ばないよう
         // confirm の前に disabled にする (ネイティブ confirm はブロッキングのため問題化していなかった)。
         if (btn) btn.disabled = true;
-        if (!(await window.confirmDialog({ message: 'アカウントを削除しますか？\n\nAsayake アカウントの保存データと公開したサイトを全部消します。取り消せません。\nGitHub とこの端末のデータは残ります。\n\n削除すると、ページを再読み込みします。', danger: true, okLabel: '削除する' }))) {
+        if (!(await window.confirmDialog({ message: 'アカウントを削除しますか？\n\nAsayake アカウントのデータと公開サイトを全部消します。取り消せません。\nGitHub とこの端末のデータは残ります。\n\n削除すると、ページを再読み込みします。', danger: true, okLabel: '削除する' }))) {
             if (btn) btn.disabled = false;
             return;
         }

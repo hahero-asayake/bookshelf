@@ -73,8 +73,8 @@
     function loadFailure(method) {
         return { kind: 'load-network', retryable: true, actionLabel: '再試行',
             message: method === 'github'
-                ? 'GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。'
-                : 'Asayake アカウントから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' };
+                ? 'GitHub から読み込めず、この端末の内容を表示しています。'
+                : 'Asayake アカウントから読み込めず、この端末の内容を表示しています。' };
     }
 
     // E2E だけが待ち時間を短く差し替える (localStorage 'bookshelf.flag.syncRetryDelaysMs' = JSON の数値配列)

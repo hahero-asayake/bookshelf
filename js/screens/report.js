@@ -116,7 +116,7 @@ class _ReportMethods {
                 headers: { 'Authorization': `Bearer ${hub.key}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ articleUrl: this._reportTarget, category, reason })
             });
-            if (res.status === 404) { this._setReportError('対象の記事が見つかりませんでした。すでに一覧から外れているか、Asayake Reads で公開された記事ではありません。'); return; }
+            if (res.status === 404) { this._setReportError('記事が見つかりません。Asayake Reads で公開中の記事ではありません。'); return; }
             if (res.status === 429) { this._setReportError('本日の通報の上限に達しました。明日もう一度お試しください。'); return; }
             if (res.status === 401) { this._setReportError('ログインが切れています。設定の「アカウント」でログインし直してください。'); return; }
             if (res.status === 400) { this._setReportError('この記事は通報できません（自分の記事、または入力の不備です）。'); return; }

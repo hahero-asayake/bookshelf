@@ -406,7 +406,7 @@
                     <div class="settings-section-body">
                     <div class="path-card">
                         <div id="account-disconnected" class="path-card-body">
-                            <p class="github-auth-msg">ログインすると、Asayake アカウントへの保存と公開・プランの管理が使えます。</p>
+                            <p class="github-auth-msg">ログインすると、Asayake アカウントへの保存と公開・プラン管理が使えます。</p>
                             <label class="account-consent"><input type="checkbox" id="account-consent-check"><span><a href="legal/terms.html" target="_blank" rel="noopener">利用規約</a>と<a href="legal/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>に同意します</span></label>
                             <div id="account-gsi-button" class="hub-gsi-button" hidden></div>
                             <p id="account-consent-hint" class="account-legal-note">同意にチェックすると、Google ログインボタンが表示されます。</p>
@@ -588,7 +588,7 @@
                             </div>
 
                             <div id="hub-auth-disconnected" class="path-card-body">
-                                <p class="github-auth-msg" id="hub-disc-msg">Google でログインすると、この端末で Asayake アカウントの保存データを使えます。</p>
+                                <p class="github-auth-msg" id="hub-disc-msg">ログインすると、この端末で Asayake アカウントのデータを使えます。</p>
                                 <div id="hub-gsi-button" class="hub-gsi-button" hidden></div>
                                 <button id="hub-goto-account" class="btn btn-secondary btn-small" type="button" hidden><span class="h-icon" data-icon="user-circle" data-icon-size="14"></span>アカウントでログイン</button>
                             </div>
@@ -1213,7 +1213,7 @@
                     </div>
                 </section>
                 <div id="publish-config-hub" class="publish-target-config" hidden>
-                    <small class="publish-config-hint">Google ログインだけで、Asayake Reads へ公開します。中身は誰でも読めます。</small>
+                    <small class="publish-config-hint">Asayake Reads へ公開します。記事は誰でも読めます。</small>
                     <span id="publish-hub-status" class="path-status"></span>
                 </div>
 
@@ -1234,7 +1234,7 @@
                             <option value="hub">Asayake アカウント（Google ログインだけ・おすすめ）</option>
                             <option value="github">自分の GitHub リポジトリ（上級者向け）</option>
                         </select>
-                        <p id="publish-index-note" class="publish-config-hint publish-index-note" hidden>この公開先の記事は、Asayake Reads の索引（タグ検索・/top・マイページ）には載りません。</p>
+                        <p id="publish-index-note" class="publish-config-hint publish-index-note" hidden>この公開先の記事は、Asayake Reads の一覧・タグ検索に載りません。</p>
                         <p id="publish-switch-warn" class="publish-switch-warn" hidden></p>
 
                     <div id="publish-config-github" class="publish-target-config">
@@ -1257,7 +1257,7 @@
                 <div id="publish-affiliate" class="publish-target-config" hidden>
                     <label class="form-label" for="setting-affiliate-id"><span class="h-icon" data-icon="tag" data-icon-size="14"></span>Amazon アソシエイト タグ</label>
                     <input id="setting-affiliate-id" type="text" placeholder="例: yourtag-22" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9_-]{0,32}" maxlength="32">
-                    <small class="publish-config-hint" id="affiliate-hint">Amazon アソシエイトに参加している方向けの設定です。</small><!-- 状態別の続き文は _reflectAffiliateField が出す -->
+                    <small class="publish-config-hint" id="affiliate-hint">Amazon アソシエイト参加者向けの設定です。空欄なら広告を付けません。</small><!-- 状態別の続き文は _reflectAffiliateField が出す -->
                 </div>
 
                 <!-- イシュー#817: 見た目の切り替え (bookshelf.flag.pubSettingsLook・既定は入) が入の時だけ、
@@ -1808,7 +1808,7 @@
     <script defer src="js/local-fs-adapter.js?v=2026090617"></script>
     <script defer src="js/github-adapter.js?v=2026121601"></script>
     <script defer src="js/github-auth.js?v=2026121771"></script>
-    <script defer src="js/hub-adapter.js?v=2026122057"></script>
+    <script defer src="js/hub-adapter.js?v=2026122070"></script>
     <!-- イシュー#966: push の道の判定 (hub-adapter.js の後) -->
     <script defer src="js/publish-mode.js?v=2026122056"></script>
     <script defer src="js/sync-config.js?v=2026111641"></script>
@@ -1824,7 +1824,7 @@
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
     <script defer src="js/public-profile.js?v=2026120707"></script>
     <script defer src="js/publish-article-generator.js?v=2026122058"></script>
-    <script defer src="js/exporter.js?v=2026122057"></script>
+    <script defer src="js/exporter.js?v=2026122070"></script>
     <script defer src="js/highlights-store.js?v=2026121768"></script>
     <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
@@ -1836,11 +1836,11 @@
     <script defer src="js/nav-state.js?v=2026121650"></script>
     <script defer src="js/dashboard.js?v=2026122059"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
-    <script defer src="js/sync-failure.js?v=2026122057"></script>
+    <script defer src="js/sync-failure.js?v=2026122070"></script>
     <script defer src="js/filter-items.js?v=2026122051"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2026122060"></script>
+    <script defer src="js/bookshelf.js?v=2026122070"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1850,10 +1850,10 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026122060"></script>
+    <script defer src="js/screens/article-editor.js?v=2026122070"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026122057"></script>
+    <script defer src="js/screens/settings.js?v=2026122070"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026122053"></script>
@@ -1868,7 +1868,7 @@
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/report.js?v=2026122057"></script>
+    <script defer src="js/screens/report.js?v=2026122070"></script>
     <!-- イシュー#808: 公開プロフィールの欄 (report.js と同じ Plan A・openPublishSettingsModal を包む) -->
     <script defer src="js/screens/public-profile.js?v=2026121766"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->

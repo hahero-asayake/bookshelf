@@ -96,14 +96,16 @@ describe('SyncFailure.holdError と、止めている間の種類', () => {
 describe('SyncFailure.loadFailure (起動の読込が通信で失敗した時・イシュー#666)', () => {
     it('ハブと GitHub で文を分け、どちらも「何が起きたか＋この端末の内容＋次にどうすればよいか」', () => {
         expect(SyncFailure.loadFailure('hub')).toEqual({ kind: 'load-network', retryable: true, actionLabel: '再試行',
-            message: 'Asayake アカウントから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' });
+            message: 'Asayake アカウントから読み込めず、この端末の内容を表示しています。' });
         expect(SyncFailure.loadFailure('github')).toEqual({ kind: 'load-network', retryable: true, actionLabel: '再試行',
-            message: 'GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' });
+            message: 'GitHub から読み込めず、この端末の内容を表示しています。' });
     });
 
-    it('文に出す手 (「再試行」) とボタンの名前が同じ・呼ぶたびに別の物を返す (呼んだ側が書き換えても次に響かない)', () => {
+    it('手はボタン (「再試行」) が言い、文は別の手の名前を出さない・呼ぶたびに別の物を返す (呼んだ側が書き換えても次に響かない)', () => {
+        // イシュー#1013: 40字に収めるため、文は「何が起きたか」だけにし、次の手は横のボタンに任せた
         const a = SyncFailure.loadFailure('hub');
-        expect(a.message).toContain(`「${a.actionLabel}」`);
+        expect(a.actionLabel).toBe('再試行');
+        expect(a.message).not.toMatch(/「[^」]+」/);
         a.message = 'x';
         expect(SyncFailure.loadFailure('hub').message).not.toBe('x');
     });

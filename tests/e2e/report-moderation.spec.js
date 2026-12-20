@@ -121,7 +121,7 @@ test.describe('通報ダイアログ (?report=<記事URL>)', () => {
         expect(errors).toEqual([]);
     });
 
-    for (const [status, text] of [[404, '見つかりませんでした'], [429, '上限に達しました']]) {
+    for (const [status, text] of [[404, '記事が見つかりません'], [429, '上限に達しました']]) {
         test(`ハブが ${status} を返したら理由を出し、ダイアログは開いたまま (再送できる)`, async ({ page }) => {
             const { errors } = await boot(page, { query: reportQuery, reportStatus: status });
             await page.selectOption('#report-category', 'abuse');

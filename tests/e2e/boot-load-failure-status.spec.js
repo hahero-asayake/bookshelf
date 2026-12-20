@@ -80,8 +80,8 @@ test('ハブ: 起動の読込が通信で失敗した時、同期欄は状態バ
     cut.mode = 'net';
     await page.reload();
     // 文は js/sync-failure.js の loadFailure で決める (イシュー#666)
-    await expect(statusBar(page)).toContainText('Asayake アカウントから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', { timeout: 20_000 });
-    await expectSyncField(page, { status: 'Asayake アカウントから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', path: HUB_LABEL });
+    await expect(statusBar(page)).toContainText('Asayake アカウントから読み込めず、この端末の内容を表示しています。', { timeout: 20_000 });
+    await expectSyncField(page, { status: 'Asayake アカウントから読み込めず、この端末の内容を表示しています。', path: HUB_LABEL });
 });
 
 test('ハブ: 起動の読込が認証切れで失敗した時、同期欄は状態バーと同じ認証切れの文を出し、path に「（要再接続）」を付ける', async ({ page, context }) => {
@@ -98,8 +98,8 @@ test('GitHub: 起動の読込が通信で失敗した時、同期欄は状態バ
     cut.mode = 'net';
     await page.reload();
     // GitHub も toast をやめ、状態バーに同じ文を出す (イシュー#666)
-    await expect(statusBar(page)).toContainText('GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', { timeout: 20_000 });
-    await expectSyncField(page, { status: 'GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', path: ghLabel(gh) });
+    await expect(statusBar(page)).toContainText('GitHub から読み込めず、この端末の内容を表示しています。', { timeout: 20_000 });
+    await expectSyncField(page, { status: 'GitHub から読み込めず、この端末の内容を表示しています。', path: ghLabel(gh) });
 });
 
 test('GitHub: 起動の読込が認証切れで失敗した時、同期欄は toast と同じ認証切れの文を出し、path に「（要再接続）」を付ける', async ({ page, context }) => {

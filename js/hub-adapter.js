@@ -494,9 +494,9 @@ class HubStorageAdapter extends StorageAdapter {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
-        if (res.status === 413) throw new HubQuotaError('Asayake アカウントの保存容量がいっぱいで公開できません。不要なデータを減らすか、Plus へのアップグレードをご検討ください。');
+        if (res.status === 413) throw new HubQuotaError('Asayake アカウントの容量がいっぱいです。不要なデータを消してください。');
         if (res.status === 429) throw new Error('短時間に操作が集中しました。少し時間をおいてから、もう一度公開してください。');
-        if (res.status >= 500) throw new Error('Asayake アカウント側で一時的なエラーが発生しました。時間をおいて再試行してください。');
+        if (res.status >= 500) throw new Error('Asayake アカウントでエラーが起きました。時間をおいて再試行してください。');
         if (!res.ok) throw this._err(res, 'POST publish');
         return res.json;
     }

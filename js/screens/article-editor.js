@@ -4720,7 +4720,7 @@ class _ArticleEditorMethods {
         }
         if (kind === 'auth') {
             return { short: '保存できませんでした（再ログインが必要）',
-                long: '保存できませんでした。Asayake アカウントの認証が切れています。設定から再ログインしてください。' };
+                long: 'Asayake アカウントのログインが切れました。ログインし直してください。' };
         }
         return { short: '保存できませんでした',
             long: '保存できませんでした。保存先への接続を確認してください。' };
@@ -5326,7 +5326,7 @@ class _ArticleEditorMethods {
             const isAuthErr = e && e.name === 'HubAuthError';
             this._artSetSaveStatus(
                 isAuthErr
-                    ? '保存できませんでした。Asayake アカウントの認証が切れています。設定から再ログインしてください。'
+                    ? 'Asayake アカウントのログインが切れました。ログインし直してください。'
                     : '保存できませんでした。保存先への接続を確認してください。',
                 { error: true, retry: true }
             );
@@ -5745,7 +5745,7 @@ class _ArticleEditorMethods {
                 : (ctx.name ? `${esc(ctx.name)} として push します${adminUrl ? `（名前は${adminA('管理画面')}で変えます）` : ''}。` : `名前が未設定です。${adminA('管理画面で決めます')}`);
             tgt.innerHTML = `<p class="art-pub-line"><span>${pushOn ? '送り先' : '公開先'}：<b>${label}</b>（いつもの）</span><a href="#" class="art-pub-link" data-settings="publish-section">設定で変更</a></p>
                 ${hubTopUrl ? `<p class="art-pub-note"><a href="${esc(hubTopUrl)}" target="_blank" rel="noopener" title="${esc(hubTopUrl)}" class="art-pub-link art-pub-hub-link"><span class="h-icon" data-icon="external-link" data-icon-size="12"></span>${esc(ART_PP_HUB_LINK_TEXT)}</a></p>` : ''}
-                ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の索引（タグ検索・/top・マイページ）には載りません。</p>' : ''}
+                ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の一覧・タグ検索に載りません。</p>' : ''}
                 ${(!ctx.githubLinked && ctx.target === 'hub') ? '<p class="art-pub-note"><a href="#" class="art-pub-link" data-settings="sync-section">GitHub に公開するには設定で連携</a></p>' : ''}
                 <p class="art-pub-note art-pub-name-line">${nameLine}</p>`;
         }

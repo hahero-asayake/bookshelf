@@ -61,7 +61,7 @@ test('Free で上限超過 (降格後) は保存不能の案内 + 書き出し�
     const banner = page.locator('#usage-alert-banner');
     await expect(banner).toBeVisible();
     await expect(banner).toHaveClass(/is-critical/);
-    await expect(page.locator('#usage-alert-msg')).toContainText('超えました');
+    await expect(page.locator('#usage-alert-msg')).toContainText('超え、保存できません');
     await expect(page.locator('#usage-alert-export')).toBeVisible();
     await expect(page.locator('#usage-alert-upgrade')).toBeVisible();
     expect(errors).toEqual([]);
