@@ -133,10 +133,11 @@ for (const width of [390, 1280]) {
         await av.click();
         await expect(av).toHaveAttribute('aria-expanded', 'true');
         const items = box.locator('li > a, li > button');
-        await expect(items).toHaveText(['自分のページ', 'ブックマークした記事', 'ログアウト']);
-        await expect(box.getByText('管理画面')).toHaveCount(0);
+        // 管理画面は誰にでも出す (スキ・ブックマークの一覧と取り消しの置き場)。/bookmarks の行は無くした (#979)
+        await expect(items).toHaveText(['管理画面', '自分のページ', 'ログアウト']);
+        await expect(box.getByRole('link', { name: '管理画面' })).toHaveAttribute('href', '/me');
         await expect(box.getByRole('link', { name: '自分のページ' })).toHaveAttribute('href', `${HOST}/bob/`);
-        await expect(box.getByRole('link', { name: 'ブックマークした記事' })).toHaveAttribute('href', '/bookmarks');
+        await expect(box.getByText('ブックマークした記事')).toHaveCount(0);
         await box.getByRole('button', { name: 'ログアウト' }).click();
         await expect(page.locator('#hub-login')).toBeFocused();
         await expect(page.getByRole('button', { name: '自分のメニュー' })).toHaveCount(0);

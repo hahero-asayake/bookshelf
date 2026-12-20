@@ -139,10 +139,10 @@ test('ログイン→記事タブ→3タブを URL で開き直す', async ({ pa
     await expect(page.locator('#me-list .row')).toHaveCount(4);
     expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe(AK);
     for (const [name, tab, sec] of [['数字', 'stats', '#me-stats'], ['設定', 'settings', '#me-settings'], ['記事', 'posts', '#me-posts']]) {
-        await page.locator('.me-tabs').getByRole('link', { name }).click();
+        await page.locator('.me-tabs').getByRole('link', { name, exact: true }).click();   // 「記事」は「スキした記事」等にも当たる (#979)
         await expect(page).toHaveURL(`${HOST}/me?tab=${tab}`);
         await expect(page.locator(sec)).toBeVisible();
-        await expect(page.locator('.me-tabs').getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
+        await expect(page.locator('.me-tabs').getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
     }
     await page.reload();
     await expect(page.locator('#me-posts')).toBeVisible();
@@ -367,7 +367,7 @@ test('切り替え off の人は2文の知らせだけ・/top の「管理画面
     await page.locator('#hub-login').click();
     await page.locator('#hub-menu #fake-gsi').click();
     await page.getByRole('button', { name: '自分のメニュー' }).click();
-    await expect(page.locator('#hub-menu li > a, #hub-menu li > button')).toHaveText(['自分のページ', 'ブックマークした記事', 'ログアウト']);
+    await expect(page.locator('#hub-menu li > a, #hub-menu li > button')).toHaveText(['管理画面', '自分のページ', 'ログアウト']);   // 管理画面は切り替え off の人にも出す (#979)
 });
 
 test('切り替え on の人は /top のメニューの先頭に「管理画面」→ /me', async ({ page }) => {
@@ -377,7 +377,7 @@ test('切り替え on の人は /top のメニューの先頭に「管理画面�
     await page.locator('#hub-login').click();
     await page.locator('#hub-menu #fake-gsi').click();
     await page.getByRole('button', { name: '自分のメニュー' }).click();
-    await expect(page.locator('#hub-menu li > a, #hub-menu li > button')).toHaveText(['管理画面', '自分のページ', 'ブックマークした記事', 'ログアウト']);
+    await expect(page.locator('#hub-menu li > a, #hub-menu li > button')).toHaveText(['管理画面', '自分のページ', 'ログアウト']);
     await page.locator('#hub-menu').getByRole('link', { name: '管理画面' }).click();
     await expect(page).toHaveURL(`${HOST}/me`);
     await expect(page.locator('#me-posts')).toBeVisible();
@@ -405,7 +405,7 @@ test('/me の頭に /top と同じアイコンとメニュー。頭でログア�
     const av = page.getByRole('button', { name: '自分のメニュー' });
     await expect(av).toHaveText('ア');   // 名前 (アリス) の頭の1字＝設定の丸と同じ hubInitial (②承認 2026-12-17)
     await av.click();
-    await expect(page.locator('#hub-menu li > a, #hub-menu li > button')).toHaveText(['管理画面', '自分のページ', 'ブックマークした記事', 'ログアウト']);
+    await expect(page.locator('#hub-menu li > a, #hub-menu li > button')).toHaveText(['管理画面', '自分のページ', 'ログアウト']);
     await page.locator('#hub-menu').getByRole('button', { name: 'ログアウト' }).click();
     await expect(page.locator('#me-login')).toBeVisible();
     await expect(page.locator('#me-posts')).toBeHidden();

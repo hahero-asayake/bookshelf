@@ -277,7 +277,7 @@ export const HUB_LOGIN_SCRIPT = `(function () {
   }
   function menuBox() {
     var m = me(), base = /^https:[/][/]/.test(m.bookshelfBase || '') ? m.bookshelfBase : '';
-    // 行は1つの配列に置く。管理画面 (イシュー#962) の行は /session の pushSplit が true の人だけ (切り替え PUSH_SPLIT の裏)
+    // 行は1つの配列に置く。管理画面 (イシュー#962) の行は誰にでも出す (#979 でスキ・ブックマークの一覧の置き場にした)
     var rows = [['管理画面', '/me'], base ? ['自分のページ', base] : null, ['ログアウト', null]];   // 管理画面は記事を書かない人にも出す (スキ・ブックマークの一覧・#979)
     var ul = document.createElement('ul');
     rows.forEach(function (r) {
