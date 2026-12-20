@@ -3260,6 +3260,7 @@ test.describe('公開の設定: 保存が経路を通して動く (イシュー#
             localStorage.setItem('virtualBookshelf_userData', u);
             localStorage.setItem('virtualBookshelf_library', l);
             localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', publish: { target: 'github', owner: 'tester', repo: 'bookshelf-public' } }));
+            localStorage.setItem('bookshelf.flag.pushGithub', '0'); // 今の道を見る (#973 で GitHub の既定が push の道になった)
         }, [fixtureUserData, fixtureLibrary]);
         await page.goto('index.html');
         await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);

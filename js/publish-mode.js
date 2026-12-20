@@ -21,8 +21,8 @@
 (function () {
     'use strict';
 
-    // 自前 GitHub の push の道の既定値。⑧ (今の記事の移し替え) の日に true にする。
-    const GITHUB_PUSH_DEFAULT = false;
+    // 自前 GitHub の push の道の既定値。⑧ の切り替えの日 (#973・2026-12-20) に true にした。戻す時は false (急ぐ人は bookshelf.flag.pushGithub='0')。
+    const GITHUB_PUSH_DEFAULT = true;
     const FLAG_GITHUB = 'bookshelf.flag.pushGithub';
 
     // ハブの判定の控え: null = 一度も読めていない / true = push の道 / false = 今の道

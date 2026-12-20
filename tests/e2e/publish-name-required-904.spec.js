@@ -184,6 +184,7 @@ test.describe('公開名義が空なら公開できない (イシュー#904)', (
         await page.addInitScript(([owner, repo]) => {
             try {
                 localStorage.setItem('bookshelf.flag.pubPerArticle', '1');
+                localStorage.setItem('bookshelf.flag.pushGithub', '0'); // 今の道を見る (#973 で GitHub の既定が push の道になった)
                 const c = JSON.parse(localStorage.getItem('bookshelf_sync') || '{}');
                 c.publish = { ...(c.publish || {}), target: 'github', owner, repo, branch: 'main' };
                 localStorage.setItem('bookshelf_sync', JSON.stringify(c));

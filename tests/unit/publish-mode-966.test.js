@@ -106,9 +106,9 @@ describe('PublishMode.isPush (hub)', () => {
 });
 
 describe('PublishMode.isPush (github・その他)', () => {
-    it('既定は GITHUB_PUSH_DEFAULT (今は false)', () => {
-        expect(PublishMode.GITHUB_PUSH_DEFAULT).toBe(false);
-        expect(PublishMode.isPush('github')).toBe(false);
+    it('既定は GITHUB_PUSH_DEFAULT (#973 の切り替えで true)', () => {
+        expect(PublishMode.GITHUB_PUSH_DEFAULT).toBe(true);
+        expect(PublishMode.isPush('github')).toBe(true);
     });
     it("bookshelf.flag.pushGithub='1' で入・'0' で切", () => {
         localStorage.setItem('bookshelf.flag.pushGithub', '1');

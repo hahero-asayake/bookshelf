@@ -619,6 +619,7 @@ test('[今の道] 記事が0本の人も、自分のページだけを出せる 
 
 test('公開先が GitHub の時は、一覧を取らず削除なしで index.html だけを1 commit にする (#816 ④)', async ({ page }) => {
     test.setTimeout(120_000);
+    await page.addInitScript(() => localStorage.setItem('bookshelf.flag.pushGithub', '0')); // 今の道を見る (#973 で GitHub の既定が push の道になった)
     const { errors } = await boot(page, { publish: { target: 'github', owner: 'hahero', repo: 'pub816', branch: 'main' } });
     // 公開先の adapter (GitHubAdapter の別インスタンス) の書き口を控える。exporter から先は本物の経路
     await page.evaluate(() => {
