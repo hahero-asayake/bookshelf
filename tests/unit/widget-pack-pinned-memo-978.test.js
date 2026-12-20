@@ -294,6 +294,76 @@ describe('ピン留めメモ (#978): activate から保存先の模擬まで', (
             expect(document.activeElement).toBe(ta);
             expect(btn.textContent).toBe('完了');
         });
+
+        // イシュー#1000 (0.8.0): 「…」に「編集」が出る本体 (widgetMenuAvailable が true＝カードの中に描かれた) の姿
+        const renderInCard = (d, config) => {
+            const card = document.createElement('div');
+            card.className = 'dashboard-widget';
+            card.dataset.widgetId = 'pinned-memo';
+            const host = document.createElement('div');
+            host.className = 'widget-body';
+            card.appendChild(host);
+            document.body.appendChild(card);
+            d.app.dashboard._registry['pinned-memo'].render(host, d.app, config || { memo: 'main' });
+            return { host, wrap: host.querySelector('.wp-pm'), ta: host.querySelector('textarea.widget-pinned-memo'), view: host.querySelector('.wp-pm-view'), btn: host.querySelector('.wp-pm-toggle'), write: host.querySelector('.wp-pm-write') };
+        };
+        const menuEdit = (d, host) => d.app.dashboard._registry['pinned-memo'].menuItems.find(i => i.id === 'edit').onSelect({ host, config: {} });
+        it('「…」が出る本体: 読む表示に「編集」のボタンを出さず中身の高さ (wp-pm--menu)・メニューの「編集」で面が開く', async () => {
+            localStorage.setItem(PINNED_MEMO_KEY, '一行');
+            const face = fakeFace();
+            const d = device({}, { face });
+            expect(d.app.dashboard._registry['pinned-memo'].menuItems.map(i => [i.id, i.label, i.icon])).toEqual([['edit', '編集', 'pencil']]);
+            const { host, wrap, view, btn } = renderInCard(d);
+            await settle();
+            expect(view.hidden).toBe(false);
+            expect(btn.hidden).toBe(true);
+            expect(wrap.classList.contains('wp-pm--menu')).toBe(true);
+            // 本文を押しても開かない
+            view.click();
+            await settle();
+            expect(face).not.toHaveBeenCalled();
+            menuEdit(d, host);
+            await settle();
+            expect(face).toHaveBeenCalledTimes(1);
+            expect(face.calls[0].value).toBe('一行');
+        });
+        it('「…」が出る本体でも空の時は「メモを書く」の1行のまま・メニューの「編集」でも面が開く', async () => {
+            const face = fakeFace();
+            const d = device({}, { face });
+            const { host, write, btn, ta } = renderInCard(d);
+            await settle();
+            expect(write.hidden).toBe(false);
+            expect(ta.hidden).toBe(true);
+            expect(btn.hidden).toBe(true);
+            menuEdit(d, host);
+            await settle();
+            expect(face).toHaveBeenCalledTimes(1);
+            expect(face.calls[0].value).toBe('');
+        });
+        it('「…」が出る本体で面を開けなかった (null) → メニューの「編集」でカードの中の欄と「完了」', async () => {
+            localStorage.setItem(PINNED_MEMO_KEY, '# 見出し');
+            const face = vi.fn(async () => null);
+            const d = device({}, { face });
+            const { host, ta, btn } = renderInCard(d);
+            await settle();
+            expect(btn.hidden).toBe(true);
+            menuEdit(d, host);
+            await settle();
+            expect(ta.hidden).toBe(false);
+            expect(document.activeElement).toBe(ta);
+            expect(btn.hidden).toBe(false);
+            expect(btn.textContent).toBe('完了');
+        });
+        it('「…」が出ない形 (切り替え 0) のカードは前と同じ「編集」のボタン・wp-pm--menu なし', async () => {
+            localStorage.setItem(PINNED_MEMO_KEY, '一行');
+            localStorage.setItem('bookshelf.flag.homeLayoutOps', '0');
+            const d = device({}, { face: fakeFace() });
+            const { wrap, btn } = renderInCard(d);
+            await settle();
+            expect(btn.hidden).toBe(false);
+            expect(btn.textContent).toBe('編集');
+            expect(wrap.classList.contains('wp-pm--menu')).toBe(false);
+        });
     });
 
     it('打っている間に保存先の本文を取っても、読む表示へ切り替えない (欄のまま)', async () => {

@@ -572,6 +572,7 @@ export function activate(api) {
         return true;
     };
     const pmCardMemo = new WeakMap(); // ホームのカード -> 描いた鍵 (鍵決めで並びを読む)
+    const pmEditOf = new WeakMap(); // 描いた host -> その1枚の「編集を始める」(イシュー#1000)
     // ===== 外したメモ (イシュー#990) =====
     // 本文が空のカードに「外したメモが N 件あります」。押すと一覧 →「ここに戻す」(行の鍵を付け替える) /「消す」(確かめた後)。
     // 消すのは本人が「消す」を押した時だけ。口 (一覧・消す・行の鍵を書く) が無い本体・未接続・読めない時は出さない。
@@ -646,6 +647,9 @@ export function activate(api) {
     // 読む表示 (Markdown・イシュー#978) と編集 (今の欄) を「編集」「完了」で切り替える。
     // 本文が空の時は欄だけ (今と同じ姿)。Markdown を描く口が無い本体では欄だけで動かす。
     const pmDraw = (host, m, config) => {
+        // イシュー#1000: この1枚の「…」に「編集」が出る本体なら、読む表示の「編集」のボタンを出さず中身の高さまで詰める。
+        // 口の無い古い本体・「…」が出ない形 (編集モード中など)・カードの外は前と同じ姿 (ボタンと下限の高さ)
+        const menu = typeof api.widgetMenuAvailable === 'function' && api.widgetMenuAvailable(host) === true;
         const card = typeof host.closest === 'function' ? host.closest('.dashboard-widget') : null;
         if (card) pmCardMemo.set(card, m.memo);
         const md = typeof api.renderMarkdown === 'function';
@@ -661,6 +665,7 @@ export function activate(api) {
         });
         if (md) {
             const wrap = host.querySelector('.wp-pm');
+            if (menu) wrap.classList.add('wp-pm--menu');
             const view = wrap.querySelector('.wp-pm-view');
             const btn = wrap.querySelector('.wp-pm-toggle');
             const write = wrap.querySelector('.wp-pm-write');
@@ -693,7 +698,8 @@ export function activate(api) {
                 // 外したメモの入口は本文が空のカードだけ (一度だけ探す)
                 if (!writeLine) { removed.hidden = true; removedList.hidden = true; removedLooked = false; }
                 else if (!removedLooked && pmRemovedAvailable()) { removedLooked = true; pmDrawRemoved(host, m, wrap); }
-                btn.hidden = empty;
+                // 「…」に「編集」が在る時は、カードの中の欄で書いている間 (面を開けなかった時) の「完了」だけ
+                btn.hidden = empty || (menu && !editing);
                 const mode = reading ? 'read' : 'edit';
                 if (mode !== shownMode) {
                     shownMode = mode;
@@ -702,7 +708,7 @@ export function activate(api) {
             };
             pmViews.set(ta, apply);
             ta.addEventListener('focus', () => { editing = true; });
-            ta.addEventListener('input', () => { if (btn.hidden !== (ta.value.trim() === '')) apply(); });
+            ta.addEventListener('input', () => { if (btn.hidden !== (ta.value.trim() === '' || (menu && !editing))) apply(); });
             // ボタンを押しても欄から focus を外さない (外れると先に読む表示へ戻り、押した「完了」が「編集」になる)
             btn.addEventListener('mousedown', (e) => e.preventDefault());
             const editInCard = () => { editing = true; apply(); ta.focus(); };
@@ -711,6 +717,7 @@ export function activate(api) {
                 const ok = await pmOpenFace(m);
                 if (!ok) { noFace = true; editInCard(); }
             };
+            pmEditOf.set(host, openFace); // 「…」の「編集」(menuItems) が描き直した後の host から引く
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (editing) { editing = false; apply(); return; }
@@ -788,6 +795,8 @@ export function activate(api) {
             // 既定の並び (並びを一度も保存していない人のホーム) の「今日の一冊」の後ろに、1行を使って置く (全幅・イシュー#986)。
             // config = 初めの本文を入れる印 (イシュー#978) と、主のメモの鍵 (既定の並びの行は鍵を持って始まる＝行に書かない)
             defaultLayout: { after: 'today-pick', span: 12, spanMobile: 'full', config: { starter: true, memo: PINNED_MEMO_MAIN } },
+            // カードの「…」の「編集」(イシュー#1000・口の無い本体は黙って捨てる＝カードの中の「編集」のボタンのまま)
+            menuItems: [{ id: 'edit', label: '編集', icon: 'pencil', onSelect: ({ host }) => { const open = pmEditOf.get(host); if (open) open(); } }],
         });
         document.addEventListener('visibilitychange', pmOnVisible);
     }
@@ -838,6 +847,7 @@ export function activate(api) {
         .widget-pinned-memo:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
         .wp-pm { display: flex; flex-direction: column; gap: 0.4rem; height: 100%; min-width: 0; }
         .wp-pm-view { flex: 1 1 auto; min-height: 80px; max-height: 18rem; overflow-y: auto; font-size: 0.85rem; line-height: 1.6; }
+        .wp-pm--menu .wp-pm-view { min-height: 0; }
         .wp-pm-toggle { align-self: flex-end; display: inline-flex; align-items: center; gap: 0.3rem; }
         .wp-pm-write { display: flex; align-items: center; gap: 0.4rem; width: 100%; min-height: 40px; padding: 0.5rem; background: none; border: 1px dashed var(--line); border-radius: 6px; font: inherit; font-size: 0.85rem; color: var(--muted); text-align: left; cursor: pointer; }
         .wp-pm-write:hover, .wp-pm-write:focus-visible { color: var(--accent); }

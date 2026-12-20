@@ -402,7 +402,7 @@ class BookshelfDashboard {
                 <div class="widget-header">
                     ${canMove ? `<button type="button" class="widget-grip" title="押して移動先を選ぶ・ドラッグ・↑↓で並び替え" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」を移動" aria-pressed="${this._picking === w.uid}">${window.renderIcon('grip-vertical', { size: 14 })}</button>` : ''}
                     <span class="widget-title">${BookshelfEscape.escapeHtml(entry.label)}</span>
-                    ${(ops && !this.editMode) ? `<button type="button" class="widget-menu-btn" title="大きさ・追加・外す" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」の操作" aria-expanded="${menuOpen}">${window.renderIcon('more-horizontal', { size: 14 })}</button>` : ''}
+                    ${(ops && !this.editMode) ? `<button type="button" class="widget-menu-btn" title="メニュー" aria-label="「${BookshelfEscape.escapeHtml(entry.label)}」の操作" aria-expanded="${menuOpen}">${window.renderIcon('more-horizontal', { size: 14 })}</button>` : ''}
                     ${this.editMode ? `
                         <span class="widget-actions">
                             ${this.editMode ? this._sizeSelectHtml(w, entry) : ''}

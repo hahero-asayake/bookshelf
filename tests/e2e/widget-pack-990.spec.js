@@ -1,10 +1,11 @@
 // イシュー#990: ピン留めメモの「編集」は、本体の Markdown の面 (api.openMarkdownEditor・長文メモと同じツールバー付き) で書く。
-// 経路を通す: カードの「編集」「メモを書く」を押す → 面でツールバーと打鍵 → 完了 → 読む表示・端末・保存先のファイル。
+// 経路を通す: カードの「…」の「編集」(0.8.0・イシュー#1000)・「メモを書く」を押す → 面でツールバーと打鍵 → 完了 → 読む表示・端末・保存先のファイル。
 // 面を開けない本体 (openMarkdownEditor が null) では、前と同じカードの中の欄で書く。
 // 保存先はハブの模擬 (tests/e2e/helpers/plugin-store.js)。本番へ通信しない。
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { openPinnedMemoMenuEdit } from './helpers/pinned-memo.js';
 
 const MAIN_FILE = 'plugins/widget-pack/data/pinned-memo.json';
 const fileOf = (key) => (key === 'main' ? MAIN_FILE : `plugins/widget-pack/data/pinned-memo-${key}.json`);
@@ -35,7 +36,7 @@ test('編集 → 面 → ツールバーの太字と打鍵 → 完了: 読む表
     await goHome(page);
     const card = cardsOf(page).first();
     await expect(card.locator('.wp-pm-view')).toContainText('前の行', { timeout: 20_000 });
-    await card.locator('.wp-pm-toggle').click();
+    await openPinnedMemoMenuEdit(page, card); // 0.8.0: 読む表示の「編集」は「…」の中 (イシュー#1000)
     await expect(face(page)).toHaveClass(/show/);
     await expect(page.locator('#md-face-fs-title')).toContainText('ピン留めメモ');
     expect(await faceValue(page)).toBe('前の行');
@@ -81,7 +82,7 @@ test('面で打っている間に別の端末の本文が保存先に来ても�
     const card = cardsOf(page).first();
     await expect(card.locator('.wp-pm-view')).toContainText('共通', { timeout: 20_000 });
     await expect.poll(() => page.evaluate(() => localStorage.getItem('bookshelf_pinnedMemo_sync_v1'))).not.toBeNull();
-    await card.locator('.wp-pm-toggle').click();
+    await openPinnedMemoMenuEdit(page, card); // 0.8.0: 読む表示の「編集」は「…」の中 (イシュー#1000)
     await expect(face(page)).toHaveClass(/show/);
     await page.evaluate(() => { const cm = document.querySelector('#md-face .CodeMirror').CodeMirror; cm.focus(); cm.setCursor(cm.lineCount(), 0); });
     await page.keyboard.type('\nこの端末');
@@ -98,7 +99,7 @@ test('面で打っている間に別の端末の本文が保存先に来ても�
     await expect(card.locator('.wp-pm-view')).toContainText('別の端末');
 });
 
-test('面を開けない本体 (openMarkdownEditor が null) では、前と同じカードの中の欄と「完了」で書く', async ({ page }) => {
+test('面を開けない本体 (openMarkdownEditor が null) では、「…」の「編集」でカードの中の欄が開き「完了」で書く', async ({ page }) => {
     await page.addInitScript(() => {
         const patch = () => {
             const C = window.BookshelfPluginAPI;
@@ -111,7 +112,7 @@ test('面を開けない本体 (openMarkdownEditor が null) では、前と同�
     await goHome(page);
     const card = cardsOf(page).first();
     await expect(card.locator('.wp-pm-view')).toContainText('前の行', { timeout: 20_000 });
-    await card.locator('.wp-pm-toggle').click();
+    await openPinnedMemoMenuEdit(page, card); // 0.8.0: 読む表示の「編集」は「…」の中 (イシュー#1000)
     const ta = card.locator('textarea.widget-pinned-memo');
     await expect(ta).toBeVisible();
     await expect(page.locator('#md-face.show')).toHaveCount(0);
@@ -143,7 +144,7 @@ test('「キャンセル」: 打った後に押すと確認が出て、確かめ
     await goHome(page);
     const card = cardsOf(page).first();
     await expect(card.locator('.wp-pm-view')).toContainText('開いた時の本文', { timeout: 20_000 });
-    await card.locator('.wp-pm-toggle').click();
+    await openPinnedMemoMenuEdit(page, card); // 0.8.0: 読む表示の「編集」は「…」の中 (イシュー#1000)
     await expect(face(page)).toHaveClass(/show/);
     await page.evaluate(() => { const cm = document.querySelector('#md-face .CodeMirror').CodeMirror; cm.focus(); cm.setCursor(cm.lineCount(), 0); });
     await page.keyboard.type('\n取り消す字');

@@ -2,12 +2,12 @@
 // 保存先はハブの模擬 (tests/e2e/helpers/plugin-store.js)。リンク先は context.route で止め、本番へ通信しない。
 // (1) 読む表示と長文メモのプレビューが同じ規則 (.md-body) で描かれる (値で比べる・ダークのテーマも)
 // (2) 空の保存先: today-pick の直後に出て、リンクが /top へ新しいタブで開き、保存先に初めの本文が入る
-// (3) 「編集」→「完了」で読む表示が変わり保存先に届く。全部消すと開き直しても入らない
+// (3) 「…」の「編集」→「完了」で読む表示が変わり保存先に届く。全部消すと開き直しても入らない
 // (4) 並びを持つ保存先には増えない・空で置いている保存先には入らない
 // (5) widget-pack を切ると既定は前と同じ8枚。外すと並びから消え本文は残り、足し直すと同じ本文が出る
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
-import { writePinnedMemo } from './helpers/pinned-memo.js';
+import { writePinnedMemo, openPinnedMemoMenuEdit } from './helpers/pinned-memo.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { openBookMemoInAppEditor, setBookMemoValue } from './helpers/book-memo.js';
 
@@ -147,9 +147,9 @@ test('(3) 「編集」→ 書き換え →「完了」で読む表示が変わ�
     await expect(memoView(page)).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => remoteText(mock), { timeout: 20_000 }).toBe(STARTER);
 
-    await expect(memoToggle(page)).toHaveText('編集');
-    // 「編集」で本体の Markdown の面が開き、今の本文が入っている (イシュー#990)
-    await memoToggle(page).click();
+    // 読む表示の「編集」はカードの「…」の中 (0.8.0・イシュー#1000)。押すと本体の Markdown の面が開き、今の本文が入っている (イシュー#990)
+    await expect(memoToggle(page)).toBeHidden();
+    await openPinnedMemoMenuEdit(page, page.locator('#dashboard-grid .dashboard-widget[data-widget-id^="pinned-memo"]').first());
     await expect(page.locator('#md-face')).toHaveClass(/show/);
     expect(await faceValue(page)).toBe(STARTER);
     await page.evaluate(() => document.querySelector('#md-face .CodeMirror').CodeMirror.setValue('## 書き換えた\n- 一つ目'));
