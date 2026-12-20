@@ -70,6 +70,7 @@ import { queryActiveSitesPage, clampLimit, decodeSitesCursor, encodeSitesCursor 
 import { liveArticleCond, readArticleState, isPublishedState, isPushSplit } from './article-pub.js';
 import { jstDay } from './view-count.js';
 import { listPublishedArticleIds, hasPublicSite } from './seo.js';
+import { publicPeopleOf, openUserPageRec } from './user-page.js';
 
 const DEFAULT_QUOTA = 100 * 1024 * 1024;  // Free プラン = 100MB (収益化設計 ADR-033)
 const GOOGLE_CERTS = 'https://www.googleapis.com/oauth2/v3/certs';
@@ -139,6 +140,8 @@ export default {
             if (path === '/community/stars' && request.method === 'POST') return cors(await handleCommunityStar(request, env), env, request);
             if (path === '/community/stars' && request.method === 'PUT') return cors(await handleArticleStarPut(request, env), env, request);
             if (path === '/community/stars' && request.method === 'GET') return cors(await handleArticleStarGet(request, env, url), env, request);
+            if (path === '/community/stars/users' && request.method === 'GET') return cors(await handleArticleStarUsers(request, env, url, ctx), env, request);
+            if (path === '/community/me/likes' && request.method === 'GET') return cors(await handleMyLikes(request, env), env, request);
             if (path === '/community/me/stars' && request.method === 'GET') return cors(await handleCommunityMyStars(request, env), env, request);
             if (path === '/community/me/article-stats' && request.method === 'GET') return cors(await handleMyArticleStats(request, env), env, request);
             if (path === '/community/bookmarks' && request.method === 'PUT') return cors(await handleBookmarkPut(request, env), env, request);
@@ -2612,6 +2615,59 @@ async function handleArticleStarGet(request, env, url) {
     return json({ count, on });
 }
 
+// GET /community/stars/users?articleUrl=&cursor= → { users:[{name,url,avatar}], nameless, next } (イシュー#979)。鍵なし。
+// 新しい順に20人ずつ。名前を出せない人 (user-page.js publicPeopleOf が null) は nameless に数だけ。uid は返さない。
+// 応答は Cache API に60秒置く (鍵なし・誰が読んでも同じ)。付け外しの直後は最大60秒古い。
+const STAR_USERS_PAGE = 20;
+async function handleArticleStarUsers(request, env, url, ctx) {
+    requireD1(env);
+    const articleUrl = url.searchParams.get('articleUrl') || '';
+    const cursor = url.searchParams.get('cursor') || '';
+    if (cursor && !/^\d{1,6}$/.test(cursor)) throw httpError(400, 'bad cursor');
+    const cache = caches.default;
+    const cacheKey = new Request(`${url.origin}/community/stars/users?articleUrl=${encodeURIComponent(articleUrl)}&cursor=${cursor}`, { method: 'GET' });
+    const cached = await cache.match(cacheKey);
+    if (cached) return cachedResponse(cached, 'GET', STAR_USERS_CACHE_CONTROL);
+    const t = await resolveArticleTarget(env, articleUrl);
+    const key = articleStarKey(t);
+    if (!key) throw httpError(404, 'article not found');
+    const off = cursor ? Number(cursor) : 0;
+    const rs = await env.DB.prepare(`SELECT uid FROM stars WHERE target_type = 'article' AND target_id = ?1 ORDER BY created_at DESC, uid LIMIT ?2 OFFSET ?3`)
+        .bind(key, STAR_USERS_PAGE + 1, off).all();
+    const rows = (rs.results || []);
+    const page = rows.slice(0, STAR_USERS_PAGE).map(r => r.uid);
+    const people = await publicPeopleOf(env, page);
+    const users = [];
+    let nameless = 0;
+    for (const uid of page) {
+        const p = people.get(uid);
+        if (p) users.push({ name: p.name, url: p.url, avatar: p.avatar });
+        else nameless++;
+    }
+    const res = json({ users, nameless, next: rows.length > STAR_USERS_PAGE ? String(off + STAR_USERS_PAGE) : null });
+    res.headers.set('Cache-Control', STAR_USERS_CACHE_CONTROL);
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(cacheKey, res.clone()));
+    return res;
+}
+const STAR_USERS_CACHE_CONTROL = 'public, max-age=60';
+
+// GET /community/me/likes → 自分がスキした記事の一覧 (イシュー#979・/community/me/bookmarks と同じ形と上限)。
+// 公開中 (liveArticleCond) の記事だけ。記事の行は #954 と同じ結び方 (target_id の '/' の後ろ＝sites.public_id)。uid は返さない。
+async function handleMyLikes(request, env) {
+    const sess = await requireAuth(request, env);
+    requireD1(env);
+    const rs = await env.DB.prepare(`SELECT s.url, s.title, s.cover_url, p.display_name, st.created_at
+        FROM stars st
+        JOIN sites s ON s.public_id != '' AND s.public_id = substr(st.target_id, instr(st.target_id, '/') + 1) AND ${liveArticleCond('s')}
+        LEFT JOIN profiles p ON p.uid = s.uid AND p.status = 'active'
+        WHERE st.uid = ?1 AND st.target_type = 'article' AND instr(st.target_id, '/') > 0
+        ORDER BY st.created_at DESC LIMIT ${BOOKMARK_LIST_MAX}`).bind(sess.uid).all();
+    const likes = (rs.results || []).map(r => ({
+        url: r.url, title: r.title || '', coverUrl: r.cover_url || '', author: r.display_name || '', createdAt: r.created_at,
+    }));
+    return json({ likes });
+}
+
 // GET /community/me/bookmarks → 自分の一覧 (新しい順・200件まで)。公開中 (liveArticleCond) でない記事 (隠された・非公開・公開待ち) は出さない。
 // sites に行が無い記事 (取り消し中) も出さない。uid・owner_uid・site_id は返さない。
 async function handleMyBookmarks(request, env) {
@@ -2796,7 +2852,10 @@ async function resolveProfileTarget(env, rawUrl) {
     } else return null;
     const uidRec = await env.KV.get(`uid:${uid}`, 'json');
     if (!uidRec || !uidRec.siteId) return null;
-    if (env.BUCKET && typeof env.BUCKET.head === 'function' && !(await hasPublicSite(env.BUCKET, uidRec.siteId))) return null;
+    // 記事0本でも利用者のページが開く人は対象にする (イシュー#979・判定は user-page.js openUserPageRec＝配信と同じ)。それ以外は今どおり公開物の有無。
+    const opensRec = uidRec.username ? await openUserPageRec(env, uidRec.username) : null;
+    const opens = !!opensRec && opensRec.uid === uid;
+    if (!opens && env.BUCKET && typeof env.BUCKET.head === 'function' && !(await hasPublicSite(env.BUCKET, uidRec.siteId))) return null;
     const url = uidRec.username ? `https://bookshelf.asayake.org/${uidRec.username}/` : `https://${env.HUB_DOMAIN}/public/${uidRec.siteId}/`;
     return { uid, siteId: uidRec.siteId, url, label: uidRec.username || label };
 }

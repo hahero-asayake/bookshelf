@@ -217,8 +217,9 @@ describe('POST /community/report (利用者の頁の通報)', () => {
         expect(prof('ualice').report_count).toBe(1);
     });
 
-    it('T20 無い名前・墓標・公開していない人・形の違う URL は 404', async () => {
-        for (const u of ['https://bookshelf.asayake.org/nobody/', 'https://bookshelf.asayake.org/gone/', 'https://bookshelf.asayake.org/bob/',
+    // 公開していない人 (記事0本) も、利用者のページが開くなら通報できる (イシュー#979・tests/unit/hub-likers-979.test.js)＝ここからは外した
+    it('T20 無い名前・墓標・形の違う URL は 404', async () => {
+        for (const u of ['https://bookshelf.asayake.org/nobody/', 'https://bookshelf.asayake.org/gone/',
             'https://bookshelf.asayake.org/alice/?x=1', 'http://bookshelf.asayake.org/alice/', 'https://evil.example/alice/', 'https://bookshelf.asayake.org/alice']) {
             expect((await rep(u, 'hk_cccccc')).status, u).toBe(404);
         }
