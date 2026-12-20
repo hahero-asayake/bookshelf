@@ -9,6 +9,7 @@ import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js'
 import { cardHtml, TOP_CARD_CSS, TOP_CARD_WIDE_CSS, FOOTER_LINKS, OG_IMAGE_URL, PROVISIONAL_DESCRIPTION } from './top-page.js';
 import { normalizeBio, normalizeLinks, initialOf, colorIndexOf } from './profile-part.js';
 import { OPERATOR_EMAIL } from './suspended-page.js';
+import { liveArticleCond } from './article-pub.js';
 
 const PUBLIC_ORIGIN = 'https://bookshelf.asayake.org';
 // 行の無い記事を R2 の記事の index.html から読むのは1回に何本まで (超えた分は札を出さない＝console.warn)
@@ -246,4 +247,88 @@ ${list.length ? `<ul class="list">\n${cards}\n</ul>` : ''}
 </main>
 </body>
 </html>`;
+}
+
+// ===== 名前を出す判定 (イシュー#979・K2) =====
+// 「その人のページが開く」の rec の所。配信 (bookshelf-cdn.js) も同じ関数で分ける＝判定の正はここ1か所。
+// 'missing' (名前が無い)・'tombstone' (退会)・'moved' (改名前の名前)・'nosite' (siteId が無い)・'ok'。
+export function userPageRecState(rec) {
+    if (!rec) return 'missing';
+    if (rec.tombstone) return 'tombstone';
+    if (rec.movedTo) return 'moved';
+    if (!rec.siteId) return 'nosite';
+    return 'ok';
+}
+
+// 運営の停止 (report:<siteId>.status === 'suspended')。配信は停止のページを返す。
+export async function isSiteSuspended(env, siteId) {
+    if (!env || !env.KV || !siteId) return false;
+    const r = await env.KV.get(`report:${siteId}`, 'json');
+    return !!(r && r.status === 'suspended');
+}
+
+// 名前 <username> の利用者のページが開くか (記事0本でも開く・イシュー#973)。開くなら KV の rec、開かないなら null。
+// 配信と同じ: rec が ok・停止でない・組むための D1 と uid が在る。
+export async function openUserPageRec(env, username) {
+    if (!env || !env.KV || !username) return null;
+    const rec = await env.KV.get(`uname:${username}`, 'json');
+    if (userPageRecState(rec) !== 'ok' || !rec.uid || !env.DB) return null;
+    if (await isSiteSuspended(env, rec.siteId)) return null;
+    return rec;
+}
+
+// uid の並び → Map(uid → { name, url, avatar })。名前を出せない人 (URL の名前が無い・ページが開かない・
+// 一覧に出さない印 unlisted・運営の非表示・停止・退会・改名の途中) は Map に入れない＝数だけで数える。uid は外へ出さない。
+export async function publicPeopleOf(env, uids = []) {
+    const out = new Map();
+    const list = [...new Set(uids.filter((u) => typeof u === 'string' && u))];
+    if (!list.length || !env || !env.KV || !env.DB) return out;
+    const recs = await Promise.all(list.map(async (uid) => {
+        const u = await env.KV.get(`uid:${uid}`, 'json');
+        const username = u && typeof u.username === 'string' ? u.username : '';
+        if (!username) return null;
+        const rec = await openUserPageRec(env, username);
+        if (!rec || rec.uid !== uid || rec.unlisted === true) return null;
+        return { uid, username };
+    }));
+    const ok = recs.filter(Boolean);
+    if (!ok.length) return out;
+    const ph = ok.map((_, i) => `?${i + 1}`).join(',');
+    const rs = await env.DB.prepare(`SELECT uid, display_name, avatar_v, status FROM profiles WHERE uid IN (${ph})`)
+        .bind(...ok.map((r) => r.uid)).all();
+    const rows = new Map(((rs && rs.results) || []).map((r) => [r.uid, r]));
+    for (const { uid, username } of ok) {
+        const row = rows.get(uid);
+        if (row && row.status === 'hidden') continue;
+        const v = row && AVATAR_V.test(String(row.avatar_v || '')) ? row.avatar_v : '';
+        out.set(uid, {
+            name: (row && String(row.display_name || '').trim()) || username,
+            url: `${PUBLIC_ORIGIN}/${username}/`,
+            avatar: v ? `${PUBLIC_ORIGIN}/${username}/avatar-${v}.png` : null
+        });
+    }
+    return out;
+}
+
+// uid 1人分 (無ければ null＝数だけ)。
+export async function publicPersonOf(env, uid) {
+    return (await publicPeopleOf(env, [uid])).get(uid) || null;
+}
+
+// その人がスキした公開中の記事 (新しい順・20本ずつ・続きは next を cursor に渡す)。
+// stars は idx_stars_uid で引き、記事の行は #954 と同じ結び方 (target_id の '/' の後ろ＝sites.public_id)・公開中は liveArticleCond。
+export const LIKED_PAGE_SIZE = 20;
+export async function likedArticlesOf(env, uid, { cursor = '' } = {}) {
+    if (!env || !env.DB || !uid) return { articles: [], next: null };
+    const off = /^\d{1,6}$/.test(String(cursor || '')) ? Number(cursor) : 0;
+    const rs = await env.DB.prepare(`SELECT s.url, s.public_id, s.title, s.description, s.cover_url, s.tags, s.published_at, s.modified_at,
+            p.display_name AS author, st.created_at AS liked_at
+        FROM stars st
+        JOIN sites s ON s.public_id != '' AND s.public_id = substr(st.target_id, instr(st.target_id, '/') + 1) AND ${liveArticleCond('s')}
+        LEFT JOIN profiles p ON p.uid = s.uid AND p.status = 'active'
+        WHERE st.uid = ?1 AND st.target_type = 'article' AND instr(st.target_id, '/') > 0
+        ORDER BY st.created_at DESC, s.public_id LIMIT ?2 OFFSET ?3`).bind(uid, LIKED_PAGE_SIZE + 1, off).all();
+    const rows = (rs && rs.results) || [];
+    const more = rows.length > LIKED_PAGE_SIZE;
+    return { articles: rows.slice(0, LIKED_PAGE_SIZE), next: more ? String(off + LIKED_PAGE_SIZE) : null };
 }

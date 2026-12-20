@@ -38,7 +38,7 @@ import { lookupReportTarget } from './report-target.js';
 import { renderBookmarksPage, renderBookmarksScript, bookmarksPageCsp, withBookmarkLink, bookmarkEtag, BOOKMARK_PARA_HEAD } from './bookmarks-page.js';
 import { readLikeCount, withLikeLink, likeEtag, renderLikePage, renderLikeScript, likePageCsp } from './like-page.js';
 import { countArticleView } from './view-count.js';
-import { buildUserPageData, renderUserPage, userPageEtag } from './user-page.js';
+import { buildUserPageData, renderUserPage, userPageEtag, userPageRecState, isSiteSuspended } from './user-page.js';
 import { renderMePage, renderMeScript, mePageCsp } from './me-page.js';
 
 // 利用者のページをハブが組んで配る (イシュー#963)。null を返したら呼び手は今の道 (R2 の index.html) へ進む。
@@ -256,12 +256,13 @@ export default {
         }
 
         const rec = await env.KV.get(`uname:${username}`, 'json');
-        if (!rec) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
-        // 退会済みアカウントの墓標 (hub の handleAccountDelete): 名前は他人へ渡さず、301 でも誰にも飛ばさない (#204)
-        if (rec.tombstone) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+        // ページが開くかの判定は user-page.js userPageRecState の1か所 (スキした人の名前を出す判定と同じ・イシュー#979)
+        const recState = userPageRecState(rec);
+        // 名前が無い・退会済みアカウントの墓標 (hub の handleAccountDelete): 名前は他人へ渡さず、301 でも誰にも飛ばさない (#204)
+        if (recState === 'missing' || recState === 'tombstone') return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
 
         // 改名: 旧 username へのアクセスは新 username へ 301 (解放しない・なりすまし防止, 09 §10.3-v2)
-        if (rec.movedTo) {
+        if (recState === 'moved') {
             return new Response(null, {
                 status: 301,
                 headers: { 'Location': `https://bookshelf.asayake.org/${rec.movedTo}/${sub}`, 'Cache-Control': 'no-store' }
@@ -269,10 +270,9 @@ export default {
         }
 
         const siteId = rec.siteId;
-        if (!siteId) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+        if (recState !== 'ok') return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
 
-        const reportRec = await env.KV.get(`report:${siteId}`, 'json');
-        if (reportRec && reportRec.status === 'suspended') {
+        if (await isSiteSuspended(env, siteId)) {
             return suspendedResponse();
         }
 
