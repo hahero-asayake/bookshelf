@@ -105,30 +105,37 @@ for (const width of [390, 1280]) {
         page.on('pageerror', (e) => errors.push(String(e)));
         await wire(page, s, outside);
 
-        // 記事のページ: 枠の script が動いて字のリンクがボタンに替わる
+        // 記事のページ: 未ログインで開くと、札の段は無く、同じ場所にログインのボタン (スキ・ブックマークはログインした人だけ・#1005)
         await page.goto(ART);
         await page.locator('iframe.pp-reader').scrollIntoViewIfNeeded();
         const f = frameOf(page);
-        await expect(f.locator('#ra-like')).toBeVisible();
+        await expect(f.locator('#ra-login')).toBeVisible();
+        await expect(f.locator('#fake-gsi')).toBeVisible();
+        await expect(f.locator('#ra-row')).toBeHidden();
+        await expect(f.locator('#ra-like')).toBeHidden();
+        await expect(f.locator('#ra-bm')).toBeHidden();
         await expect(f.locator('#ra-like-link')).toBeHidden();
-        await expect(f.locator('#ra-likers')).toBeHidden();
         // 記事のページそのものに script は無い
         expect(await page.locator('script').count()).toBe(0);
         await shot(page, '01-article-frame', width);
 
-        // 鍵なしで「スキ」→ 枠の中でログイン → 押した操作を続ける。ページは移らない
-        await f.locator('#ra-like').click();
-        await expect(f.locator('#ra-login')).toBeVisible();
-        await shot(page, '02-frame-login', width);
+        // 枠の中でログイン → 札の段が出る (字のリンクはボタンに替わっている)。ページは移らない
         await f.locator('#fake-gsi').click();
+        await expect(f.locator('#ra-like')).toBeVisible();
+        await expect(f.locator('#ra-bm')).toBeVisible();
+        await expect(f.locator('#ra-login')).toBeHidden();
+        await expect(f.locator('#ra-like-link')).toBeHidden();
+        await expect(f.locator('#ra-likers')).toBeHidden();
+        await shot(page, '02-frame-after-login', width);
+        await f.locator('#ra-like').click();
         await expect(f.locator('#ra-status')).toHaveText('スキしました。');
         await expect(f.locator('#ra-like')).toHaveAttribute('aria-pressed', 'true');
         await expect(f.locator('#ra-likers')).toHaveText('スキした人（1人）');
         await expect(page).toHaveURL(ART);
         expect(n(s, 'stars')).toBe(1);
-        await shot(page, '03-frame-after-login', width);
+        await shot(page, '03-frame-liked', width);
 
-        // 鍵ありで「ブックマークする」→ その場で付く → もう一度押すと外れ → また付ける
+        // 鍵ありで「ブックマーク」→ その場で付く → もう一度押すと外れ → また付ける
         await f.locator('#ra-bm').click();
         await expect(f.locator('#ra-status')).toHaveText('ブックマークしました。');
         await expect(f.locator('#ra-bm')).toHaveAttribute('aria-pressed', 'true');
@@ -205,6 +212,48 @@ for (const width of [390, 1280]) {
         expect(outside).toEqual([]);
     });
 }
+
+// イシュー#1005: スキ・ブックマークはログインした人だけ。鍵が切れていた (401) 時は #979 の「ログイン→押した操作を続ける」
+test('鍵が切れていた時：押すとその場所にログイン → ログインの後に押した操作を続ける', async ({ page }) => {
+    const s = setup();
+    const outside = [];
+    await wire(page, s, outside);
+    await page.addInitScript(() => { try { if (!sessionStorage.getItem('t1005')) { sessionStorage.setItem('t1005', '1'); localStorage.setItem('bookshelf.hub.bookmarksKey', 'hk_gone00'); } } catch (_) {} });
+    await page.goto(ART);
+    await page.locator('iframe.pp-reader').scrollIntoViewIfNeeded();
+    const f = frameOf(page);
+    await expect(f.locator('#ra-like')).toBeVisible();
+    await expect(f.locator('#ra-login')).toBeHidden();
+    await f.locator('#ra-like').click();
+    await expect(f.locator('#ra-login')).toBeVisible();
+    await expect(f.locator('#ra-hint')).toHaveText('ログインが切れました。ログインし直すと、押した操作を続けます。');
+    await expect(f.locator('#ra-row')).toBeHidden();
+    await f.locator('#fake-gsi').click();
+    await expect(f.locator('#ra-status')).toHaveText('スキしました。');
+    await expect(f.locator('#ra-like')).toHaveAttribute('aria-pressed', 'true');
+    expect(n(s, 'stars')).toBe(1);
+    expect(outside).toEqual([]);
+});
+
+test('他のタブでログイン・ログアウトすると、札の段とログインのボタンが入れ替わる', async ({ context, page }) => {
+    const s = setup();
+    const outside = [];
+    await wire(page, s, outside);
+    await page.goto(ART);
+    await page.locator('iframe.pp-reader').scrollIntoViewIfNeeded();
+    const f = frameOf(page);
+    await expect(f.locator('#ra-login')).toBeVisible();
+    const other = await context.newPage();
+    await wire(other, s, outside);
+    await other.goto(`${HOST}/like?a=alice/AAAAAAAAA1`);
+    await other.evaluate(() => localStorage.setItem('bookshelf.hub.bookmarksKey', 'hk_bbbbbb'));
+    await expect(f.locator('#ra-like')).toBeVisible();
+    await expect(f.locator('#ra-login')).toBeHidden();
+    await other.evaluate(() => localStorage.removeItem('bookshelf.hub.bookmarksKey'));
+    await expect(f.locator('#ra-login')).toBeVisible();
+    await expect(f.locator('#ra-row')).toBeHidden();
+    expect(outside).toEqual([]);
+});
 
 test.describe('script が動かない時', () => {
     test.use({ javaScriptEnabled: false });

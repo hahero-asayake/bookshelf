@@ -152,7 +152,7 @@ export function renderReaderActions({ a = '', c = '', googleClientId = '' } = {}
     <a id="ra-likers" class="ra-sub" href="/like?a=${art}" target="_top" hidden>スキした人（<span id="ra-likers-n"></span>人）</a>
   </div>
   <div id="ra-login" hidden>
-    <p class="ra-hint">Asayake アカウントでログインすると、押した操作を続けます。</p>
+    <p id="ra-hint" class="ra-hint">スキとブックマークには、Asayake アカウントのログインが要ります。</p>
     <div id="gsi-btn-wrap"></div>
   </div>
   <p id="ra-status" role="status" aria-live="polite"></p>
@@ -193,9 +193,12 @@ export function renderReaderActionsScript(hubApiOrigin) {
     var ln = $('ra-likers-n'); if (ln) ln.textContent = String(state.count);
     show('ra-likers', state.count > 0);
   }
+  // スキ・ブックマークはログインした人だけ (ハヘロ 2026-12-20・#1005)。鍵が無ければ札の段を出さず、同じ場所にログインのボタンを出す。
+  // 開いた時・他のタブでログアウトした時は what=''。鍵が切れていた (401) 時は what＝押した操作で、ログインの後に続ける (#979 の流れ)。
   function needLogin(what){
     pending = what; dropKey();
-    // 未ログインの時は札の段と同じ場所にログインのボタンを出す (#1005・札の段は隠す)
+    var h = $('ra-hint');
+    if (h) h.textContent = what ? 'ログインが切れました。ログインし直すと、押した操作を続けます。' : 'スキとブックマークには、Asayake アカウントのログインが要ります。';
     show('ra-row', false);
     show('ra-login', true);
     say('');
@@ -222,7 +225,9 @@ export function renderReaderActionsScript(hubApiOrigin) {
       });
   }
   function readAll(){ return Promise.all([readLike(), readBm()]).then(paint); }
-  function onRemote(e){ if (!(e.detail && e.detail.remote)) return; if (getKey()) { show('ra-login', false); show('ra-row', true); } state.like = false; state.bm = false; readAll(); }
+  function showRow(){ show('ra-login', false); show('ra-row', true); }
+  // 他のタブでログイン・ログアウトした時は、札の段とログインのボタンを入れ替えて読み直す
+  function onRemote(e){ if (!(e.detail && e.detail.remote)) return; if (getKey()) showRow(); else needLogin(''); state.like = false; state.bm = false; readAll(); }
   document.addEventListener('hub:session', onRemote);
   document.addEventListener('hub:logout', onRemote);
   function send(what, btn){
@@ -254,8 +259,7 @@ export function renderReaderActionsScript(hubApiOrigin) {
     }).then(function(r){ if (!r.ok) throw new Error('login failed'); return r.json(); })
       .then(function(data){
         setKey(data.key);
-        show('ra-login', false);
-        show('ra-row', true);
+        showRow();
         var what = pending; pending = '';
         return readAll().then(function(){
           // ログインの前に押した操作を続ける (既に付いていれば付け直さない)
@@ -292,6 +296,7 @@ export function renderReaderActionsScript(hubApiOrigin) {
   show('ra-like', true); show('ra-bm', true);
   var lb = $('ra-like'); if (lb) lb.addEventListener('click', function(){ send('like', lb); });
   var bb = $('ra-bm'); if (bb) bb.addEventListener('click', function(){ send('bm', bb); });
+  if (!getKey()) needLogin('');
   readAll().catch(function(){});
 })();`;
 }

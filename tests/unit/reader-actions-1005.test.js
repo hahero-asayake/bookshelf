@@ -85,10 +85,13 @@ describe('札 (A)：アイコン＋字＋数・押すと差し色で塗る', () 
         expect(html).toMatch(/\.ra-btn\{[^}]*min-height:44px/);
         expect(html).not.toMatch(/[\u{1F300}-\u{1FAFF}☀-➿]/u);
     });
-    it('押した後の字は「ブックマーク済」・未ログインは札の段を隠して同じ場所にログイン', () => {
+    it('押した後の字は「ブックマーク済」・未ログインは開いた時から札の段を隠して同じ場所にログイン', () => {
         const js = renderReaderActionsScript('https://hub.asayake.org');
         expect(js).toContain("state.bm ? 'ブックマーク済' : 'ブックマーク'");
         expect(js).toMatch(/show\('ra-row', false\);\s*show\('ra-login', true\);/);
         expect(js).toMatch(/show\('ra-login', false\);\s*show\('ra-row', true\);/);
+        // 開いた時に鍵が無ければログインのボタン (押す前から)・他のタブのログアウトでもログインのボタンへ
+        expect(js).toMatch(/if \(!getKey\(\)\) needLogin\(''\);\s*readAll\(\)/);
+        expect(js).toContain("if (getKey()) showRow(); else needLogin('');");
     });
 });
