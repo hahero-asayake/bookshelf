@@ -3,12 +3,13 @@
 // 鍵は target_type='article'・target_id='<siteId>/<publicId>'。
 //
 // スキのページ (/like・/like.js) も組む。?a= では数の下に「スキした人」の一覧を出す (#979)。クエリの無い /like は管理画面へ 302 (配信側)。型は #914 の /bookmarks (専用の CSP・no-store・noindex・Google でログイン→hub の /session・
-// 鍵は sessionStorage の bookshelf.hub.bookmarksKey を共有＝同じタブなら /bookmarks でのログインがそのまま効く)。
+// 鍵は bookshelf.hub.bookmarksKey を共有＝/top・管理画面でのログインがそのまま効く。出し入れは hub-key-store.js・イシュー#1005)。
 // ?add=<名前>/<publicId> は開いた時に1回だけ付ける (ログインして鍵が在る時だけ)。付けた後は ?a= (見るだけ) に替え、
 // 読み直しても付け直さない。外すのは「スキを外す」だけ。bot・HEAD・先読みは鍵を持たないので付かない。
 import { parseBookmarkAdd } from './bookmarks-page.js';
 import { HUB_ENTRY_CSS, hubHeaderHtml } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
+import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 
 // /like.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
 export const LIKE_SCRIPT_VERSION = 3;
@@ -109,15 +110,16 @@ export function renderLikeScript(hubApiOrigin) {
   var HUB = ${JSON.stringify(String(hubApiOrigin || ''))};
   var root = document.getElementById('lk-root');
   var cfg = root ? { article: root.dataset.article || '', add: root.dataset.add === '1', googleClientId: root.dataset.googleClientId || '' } : {};
-  var KEY = 'bookshelf.hub.bookmarksKey';
+  ${HUB_KEY_STORE_JS}
   var NOT_FOUND = 'この記事は見つかりませんでした。公開が取り消されたか、ハブの外の記事です。';
   var started = false;
   function $(id){ return document.getElementById(id); }
   function setError(msg){ var el=$('lk-error'); if(el) el.textContent = msg || ''; }
   function setStatus(msg){ var el=$('lk-status'); if(el) el.textContent = msg || ''; }
-  function getKey(){ try { return sessionStorage.getItem(KEY) || ''; } catch(_) { return ''; } }
-  function setKey(k){ try { sessionStorage.setItem(KEY, k); } catch(_) {} }
-  function dropKey(){ try { sessionStorage.removeItem(KEY); } catch(_) {} }
+  var getKey = hubKeys.key, setKey = hubKeys.setKey, dropKey = hubKeys.drop;
+  // 他のタブでログイン・ログアウトした時は読み直して表示を合わせる (hub-key-store.js の storage イベント・イシュー#1005)
+  document.addEventListener('hub:session', function(e){ if (e.detail && e.detail.remote) location.reload(); });
+  document.addEventListener('hub:logout', function(e){ if (e.detail && e.detail.remote) location.reload(); });
   function show(id, on){ var el=$(id); if (el) el.hidden = !on; }
   function setCount(n){
     var el = $('lk-count'); if (!el) return;

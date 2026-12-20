@@ -47,7 +47,7 @@ describe('renderReportPage', () => {
         expect(html).toContain('https://bookshelf.asayake.org/taro/pub-test01/');
         expect(html).toContain('id="gsi-btn-wrap"');
         expect(html).toMatch(/<form id="report-form" hidden/);
-        expect(html).toContain('/report.js?v=4');
+        expect(html).toContain('/report.js?v=5');
         REPORT_CATEGORIES.forEach(([v]) => expect(html).toContain(`value="${v}"`));
     });
 
@@ -75,11 +75,12 @@ describe('renderReportPage', () => {
 });
 
 describe('renderReportScript', () => {
-    it('hubApiOrigin へ /session (ログイン) と /community/report (送信) を fetch する。cookie は使わず sessionStorage にキーを保存する', () => {
+    it('hubApiOrigin へ /session (ログイン) と /community/report (送信) を fetch する。cookie は使わず hub-key-store.js の片でキーを置く (#1005)', () => {
         const js = renderReportScript('https://hub.asayake.org');
         expect(js).toContain("fetch('https://hub.asayake.org/session'");
         expect(js).toContain("fetch('https://hub.asayake.org/community/report'");
-        expect(js).toContain('sessionStorage.setItem');
+        expect(js).toContain('hubKeys.setKey');
+        expect(js).not.toContain('sessionStorage.');
         expect(js).not.toContain('document.cookie');
     });
 
@@ -244,7 +245,7 @@ describe('通報の頁: 種類の出し分けと対象の名前 (イシュー#86
             expect(html).not.toContain('<select');
             expect(html).toMatch(/<fieldset class="field" id="report-category">\s*<legend>通報の種類 <span[^>]*>必須<\/span><\/legend>/);
             expect(html).toContain('<button type="submit" id="report-submit" class="primary">通報を送る</button>');
-            expect(html).toContain('/report.js?v=4');
+            expect(html).toContain('/report.js?v=5');
             expect(html).not.toContain('/report.js?v=3');
         }
     });

@@ -1,12 +1,13 @@
 // @vitest-environment node
 // イシュー#925: スキのページ (/like・/like.js)。配信 Worker (bookshelf-cdn) の fetch を通す (経路を通す)。
-// /like.js の動きは、DOM・sessionStorage・fetch の小さな模擬の上で script をそのまま流して見る
+// /like.js の動きは、DOM・localStorage (window の下)・fetch の小さな模擬の上で script をそのまま流して見る
 // (鍵が無い・bot・HEAD・先読みでは付かない／?add= は鍵が在る時に1回だけ付けて ?a= に替える)。
 import { describe, it, expect, beforeEach } from 'vitest';
 import worker from '../../cf-worker/bookshelf-cdn.js';
 import { renderLikeScript, parseLikeQuery, LIKE_SCRIPT_VERSION } from '../../cf-worker/like-page.js';
 import { isReservedTopLevel, isValidUsername } from '../../cf-worker/reserved-usernames.js';
 import { makeSqliteD1 } from './helpers/sqlite-d1.js';
+import { HUB_KEY_STORE_JS } from '../../cf-worker/hub-key-store.js';
 
 const ORIGIN = 'https://bookshelf.asayake.org';
 const BOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
@@ -56,7 +57,7 @@ describe('/like のページ', () => {
         expect(parseLikeQuery('', 'bob/BBBBBBBBB1')).toEqual({ article: 'https://bookshelf.asayake.org/bob/BBBBBBBBB1/', add: false });
     });
 
-    it('/like.js は JS で配り、hub の /session・GET と PUT の /community/stars を呼ぶ。鍵は /bookmarks と同じ sessionStorage の名前', async () => {
+    it('/like.js は JS で配り、hub の /session・GET と PUT の /community/stars を呼ぶ。鍵は /bookmarks と同じ名前で、出し入れは hub-key-store.js の片 (#1005)', async () => {
         const res = await fetchCdn('/like.js');
         expect(res.status).toBe(200);
         expect(res.headers.get('Content-Type')).toContain('application/javascript');
@@ -66,7 +67,8 @@ describe('/like のページ', () => {
         expect(js).toContain("HUB + '/community/stars'");
         expect(js).toContain("method: 'PUT'");
         expect(js).toContain("'bookshelf.hub.bookmarksKey'");
-        expect(js).not.toContain('localStorage');
+        expect(js).toContain(HUB_KEY_STORE_JS);
+        expect(js.split(HUB_KEY_STORE_JS).join('')).not.toMatch(/localStorage|sessionStorage/);
         expect(js).not.toContain('innerHTML');
         expect(() => new Function(js)).not.toThrow();
     });
@@ -99,8 +101,7 @@ function runScript({ key = '', add = true, article = 'https://bookshelf.asayake.
     const calls = [];
     const href = { v: `https://bookshelf.asayake.org/like?${add ? 'add' : 'a'}=alice/AAAAAAAAA1` };
     const g = {
-        document: { getElementById: (id) => (id === 'lk-root' ? { dataset: { article, ...(add ? { add: '1' } : {}), googleClientId: 'cid' } } : el(id)) },
-        sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
+        document: { addEventListener() {}, dispatchEvent() {}, getElementById: (id) => (id === 'lk-root' ? { dataset: { article, ...(add ? { add: '1' } : {}), googleClientId: 'cid' } } : el(id)) },
         fetch: async (url, init = {}) => {
             // スキした人の一覧 (#979) は鍵なしの別の口＝ここでは数えない (reader-likers-979 で見る)
             if (String(url).includes('/community/stars/users')) return { ok: true, status: 200, json: async () => ({ users: [], nameless: 0, next: null }) };
@@ -111,11 +112,11 @@ function runScript({ key = '', add = true, article = 'https://bookshelf.asayake.
         history: { replaceState: (_s, _t, u) => { href.v = 'https://bookshelf.asayake.org' + u; } },
         get location() { return { href: href.v }; },
         URL, setInterval: () => 0, clearInterval: () => {},
-        window: gsi ? { google: { accounts: { id: { initialize() {}, renderButton() {} } } } } : {}
+        window: { addEventListener() {}, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, ...(gsi ? { google: { accounts: { id: { initialize() {}, renderButton() {} } } } } : {}) }
     };
     const js = renderLikeScript('https://hub.example');
-    new Function('document', 'sessionStorage', 'fetch', 'history', 'location', 'URL', 'setInterval', 'clearInterval', 'window', js)(
-        g.document, g.sessionStorage, g.fetch, g.history, g.location, g.URL, g.setInterval, g.clearInterval, g.window);
+    new Function('document', 'fetch', 'history', 'location', 'URL', 'setInterval', 'clearInterval', 'window', js)(
+        g.document, g.fetch, g.history, g.location, g.URL, g.setInterval, g.clearInterval, g.window);
     return { els: el, calls, href, store };
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));

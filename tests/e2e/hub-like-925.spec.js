@@ -173,7 +173,7 @@ test('記事が無い URL・クエリ無し・鍵が切れた時の文', async (
     expect(new URL(moved.headers.get('Location'), HOST).href).toBe(`${HOST}/me?tab=likes`);
     expect(starRows(s)).toBe(0);
     // 切れた鍵 → 401 → ログインの欄に戻り、ログインし直すと付く
-    await page.evaluate(() => sessionStorage.setItem('bookshelf.hub.bookmarksKey', 'hk_dead00'));
+    await page.evaluate(() => localStorage.setItem('bookshelf.hub.bookmarksKey', 'hk_dead00'));
     await page.goto(`${HOST}/like?add=alice/AAAAAAAAA1`);
     await expect(page.locator('#lk-error')).toHaveText('ログインが切れています。もう一度ログインしてください。');
     await page.locator('#fake-gsi').click();

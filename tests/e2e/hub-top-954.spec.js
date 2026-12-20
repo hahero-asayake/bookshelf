@@ -123,7 +123,7 @@ for (const width of [390, 1280]) {
         await expect(box).toHaveCount(0);
         await expect(av).toBeFocused();
         await expect(av).toHaveText('B');   // /usage の username (bob) の頭の1字
-        expect(await page.evaluate((k) => sessionStorage.getItem(k), KEY)).toBe('hk_bbbbbb');
+        expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe('hk_bbbbbb');
         // 頭は1行・横にはみ出さない
         const b = await headBoxes(page);
         expect(Math.abs((b.brand.y + b.brand.h / 2) - (b.action.y + b.action.h / 2))).toBeLessThan(2);
@@ -140,7 +140,7 @@ for (const width of [390, 1280]) {
         await box.getByRole('button', { name: 'ログアウト' }).click();
         await expect(page.locator('#hub-login')).toBeFocused();
         await expect(page.getByRole('button', { name: '自分のメニュー' })).toHaveCount(0);
-        expect(await page.evaluate((k) => [sessionStorage.getItem(k), sessionStorage.getItem('bookshelf.hub.me'), window.__gsiOff], KEY)).toEqual([null, null, 1]);
+        expect(await page.evaluate((k) => [localStorage.getItem(k), localStorage.getItem('bookshelf.hub.me'), window.__gsiOff], KEY)).toEqual([null, null, 1]);
         expect(errors).toEqual([]);
         expect(outside).toEqual([]);
     });
@@ -150,7 +150,7 @@ test('/bookmarks でログインした鍵のまま /top を開くとアイコン
     const s = setup();
     const outside = [];
     await wire(page, s, outside);
-    await page.addInitScript((k) => { if (!sessionStorage.getItem(k)) sessionStorage.setItem(k, 'hk_bbbbbb'); }, KEY);
+    await page.addInitScript((k) => { if (!localStorage.getItem(k)) localStorage.setItem(k, 'hk_bbbbbb'); }, KEY);
     await page.goto(`${HOST}/top`);
     const av = page.getByRole('button', { name: '自分のメニュー' });
     await expect(av).toHaveText('B');
@@ -175,10 +175,10 @@ test('/bookmarks でログインした鍵のまま /top を開くとアイコン
 test('鍵が古い (401) 時は鍵を捨てて「ログイン」を出す', async ({ page }) => {
     const s = setup();
     await wire(page, s, []);
-    await page.addInitScript((k) => { if (!sessionStorage.getItem(k)) sessionStorage.setItem(k, 'hk_gone'); }, KEY);
+    await page.addInitScript((k) => { if (!localStorage.getItem(k)) localStorage.setItem(k, 'hk_gone'); }, KEY);
     await page.goto(`${HOST}/top`);
     await expect(page.locator('#hub-login')).toBeVisible();
-    await expect.poll(() => page.evaluate((k) => sessionStorage.getItem(k), KEY)).toBe(null);
+    await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), KEY)).toBe(null);
 });
 
 // 頭に「ログイン」の字が入らない幅 (#954 step2 実測: 空きは 390=75px・360=50px・320=10px)。②判断で

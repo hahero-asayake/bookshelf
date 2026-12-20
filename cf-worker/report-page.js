@@ -9,9 +9,9 @@
 // /session・/community/report) へフロント JS が別オリジン fetch する (APP_ORIGIN に bookshelf.asayake.org は
 // 既に含まれているため追加の CORS 設定は不要)。
 //
-// 認証: ハブで得た Bearer キー (hk_...) は sessionStorage に保存する (cookie は使わない・ADR-032 の不変条件
-// 「認証は Authorization: Bearer・cookie を使わない」と整合させる)。タブを閉じれば消える＝通報という低頻度
-// 操作に見合う保持期間とし、cookie を使わない設計を別ドメインへ広げることもしない。
+// 認証: ハブで得た Bearer キー (hk_...) は読む場の他のページと同じ置き場 (hub-key-store.js・localStorage の
+// bookshelf.hub.bookmarksKey) に置く (cookie は使わない・ADR-032 の不変条件「認証は Authorization: Bearer・cookie を使わない」)。
+// 前は通報だけの鍵を sessionStorage に置いていた＝/top でログインしていても通報の時にまたログインを求めていた (イシュー#1005 で揃えた)。
 //
 // サーバー側の判定 (sess.uid 必須・自分の記事は400・日次上限・WRITE_LIMITER・D1 の重複排除) は変更しない。
 // 対象は記事 (/<名前>/<10桁>/) と利用者の頁 (/<名前>/・プロフィールと本棚) の2種類。どちらも既存の
@@ -41,7 +41,7 @@ export function reportCategoriesFor(kind) {
     return kind === 'profile' ? REPORT_CATEGORIES_PROFILE : REPORT_CATEGORIES;
 }
 // /report.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const REPORT_SCRIPT_VERSION = 4;
+export const REPORT_SCRIPT_VERSION = 5;
 
 // このページ専用の CSP。/public (記事・本棚トップ) の CSP (ADR-032: default-src 'none'; script-src 無し)
 // には一切手を入れず、この1ページだけ GIS と通報 API への通信を許可する。
@@ -63,6 +63,7 @@ export function reportPageCsp(hubApiOrigin) {
 }
 
 import { HUB_ENTRY_CSS, hubHeaderHtml } from './hub-chrome.js';
+import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 
 // 頭の右のボタン (通報の頁から記事の一覧へ)
 export const REPORT_HEAD_ACTION = Object.freeze({ label: '記事の一覧へ', href: '/top' });
@@ -196,7 +197,7 @@ ${hubHeaderHtml({ action: REPORT_HEAD_ACTION })}
 </html>`;
 }
 
-// /report.js: ページのロジック (GIS 初期化→/session→sessionStorage 保存→フォーム送信→/community/report)。
+// /report.js: ページのロジック (GIS 初期化→/session→鍵の置き場 (hub-key-store.js) に保存→フォーム送信→/community/report)。
 // インライン script は一切使わない。values は #report-root の data-* 属性 (renderReportPage が esc 済みで
 // 埋め込む) から読む。インラインscriptでJSONを渡す実装は、このページ専用CSP(script-src 'self' ...)に
 // 'unsafe-inline'/nonceが無いためブラウザにブロックされる(本番実機確認で検出・イシュー#408)。
@@ -206,11 +207,13 @@ export function renderReportScript(hubApiOrigin) {
   var root = document.getElementById('report-root');
   var cfg = root ? { target: root.dataset.target || '', kind: root.dataset.kind || 'other', googleClientId: root.dataset.googleClientId || '' } : {};
   var DUP = { article: 'この記事はすでに通報しています。', profile: 'このページはすでに通報しています。', other: 'このページはすでに通報しています。' };
-  var KEY = 'bookshelf.report.hubKey';
+  ${HUB_KEY_STORE_JS}
   function $(id){ return document.getElementById(id); }
   function setError(msg){ var el=$('report-error'); if(el) el.textContent = msg || ''; }
-  function getKey(){ try { return sessionStorage.getItem(KEY) || ''; } catch(_) { return ''; } }
-  function setKey(k){ try { sessionStorage.setItem(KEY, k); } catch(_) {} }
+  // 鍵は読む場の他のページと同じ置き場 (hub-key-store.js・イシュー#1005)＝/top 等でログイン済みなら、そのまま通報できる
+  var getKey = hubKeys.key, setKey = hubKeys.setKey;
+  // 他のタブでログインした時は、ログインの欄を閉じて通報の欄を出す
+  document.addEventListener('hub:session', function(e){ if (e.detail && e.detail.remote && getKey()) showForm(); });
 
   function showForm(){
     var gate = $('login-gate'), form = $('report-form');
@@ -279,7 +282,7 @@ export function renderReportScript(hubApiOrigin) {
     }).then(function(res){
       if (res.status === 404) { setError('対象が見つかりませんでした。一覧から外れたか、ハブの外のページです。'); if(btn) btn.disabled=false; return; }
       if (res.status === 429) { setError('本日の通報の上限に達しました。明日もう一度お試しください。'); if(btn) btn.disabled=false; return; }
-      if (res.status === 401) { setError('ログインが切れています。もう一度ログインしてください。'); try{ sessionStorage.removeItem(KEY); }catch(_){} if(btn) btn.disabled=false; return; }
+      if (res.status === 401) { setError('ログインが切れています。もう一度ログインしてください。'); hubKeys.drop(); if(btn) btn.disabled=false; return; }
       if (res.status === 400) { setError('これは通報できません（自分の記事、または入力の不備です）。'); if(btn) btn.disabled=false; return; }
       if (!res.ok) { setError('通報を送れませんでした。時間をおいて、もう一度お試しください。'); if(btn) btn.disabled=false; return; }
       return res.json().catch(function(){ return {}; }).then(function(data){

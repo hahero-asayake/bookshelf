@@ -103,6 +103,8 @@ async function wire(page, s, outside) {
         const u = new URL(req.url());
         s.sent.push(`${req.method()} ${u.pathname}`);
         if (u.pathname === '/session') {
+            // ログインし直すと鍵を出し直す (ログアウトは POST /session/logout でハブの鍵も消す・#1005)
+            await s.KV.put(`key:${AK}`, JSON.stringify({ uid: UID, siteId: SITE, created: 1 }));
             return route.fulfill({ status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': HOST },
                 body: JSON.stringify({ key: AK, username: 'alice', bookshelfBase: `${HOST}/alice/`, pushSplit: s.split }) });
         }
@@ -113,7 +115,7 @@ async function wire(page, s, outside) {
 }
 async function loggedIn(page) {
     // 最初の1回だけ鍵を置く (ログアウト・退会で消えた鍵を、次の読み込みで置き直さない)
-    await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); sessionStorage.setItem(k, v); } }, [KEY, AK]);
+    await page.addInitScript(([k, v]) => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('__seeded', '1'); localStorage.setItem(k, v); } }, [KEY, AK]);
 }
 const rowTitles = (page) => page.locator('#me-list .row-title').allTextContents();
 const row = (page, title) => page.locator('#me-list .row', { has: page.locator('.row-title', { hasText: title }) });
@@ -135,7 +137,7 @@ test('ログイン→記事タブ→3タブを URL で開き直す', async ({ pa
     await page.locator('#me-gsi #fake-gsi').click();
     await expect(page.locator('#me-posts')).toBeVisible();
     await expect(page.locator('#me-list .row')).toHaveCount(4);
-    expect(await page.evaluate((k) => sessionStorage.getItem(k), KEY)).toBe(AK);
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe(AK);
     for (const [name, tab, sec] of [['数字', 'stats', '#me-stats'], ['設定', 'settings', '#me-settings'], ['記事', 'posts', '#me-posts']]) {
         await page.locator('.me-tabs').getByRole('link', { name }).click();
         await expect(page).toHaveURL(`${HOST}/me?tab=${tab}`);
@@ -334,16 +336,20 @@ test('退会：取り消しで何も起きない・実行で消えて /top へ�
     // ログアウト
     await page.locator('#me-logout').click();
     await expect(page).toHaveURL(`${HOST}/top`);
-    expect(await page.evaluate((k) => sessionStorage.getItem(k), KEY)).toBe(null);
-    // もう一度ログインして退会を実行
-    await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [KEY, AK]);
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe(null);
+    // ログアウトはハブの鍵も消す (#1005)
+    await expect.poll(() => s.KV.get(`key:${AK}`)).toBe(null);
+    expect(s.sent).toContain('POST /session/logout');
+    // もう一度ログインして退会を実行 (鍵を出し直した形)
+    await s.KV.put(`key:${AK}`, JSON.stringify({ uid: UID, siteId: SITE, created: 1 }));
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, AK]);
     await page.goto(`${HOST}/me?tab=settings`);
     await page.locator('#me-leave').click();
     await page.locator('#me-leave-go').click();
     await expect(page).toHaveURL(`${HOST}/top`);
     expect(s.sent).toContain('DELETE /account');
     expect(await s.KV.get(`key:${AK}`)).toBe(null);
-    expect(await page.evaluate((k) => sessionStorage.getItem(k), KEY)).toBe(null);
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe(null);
 });
 
 test('切り替え off の人は2文の知らせだけ・/top の「管理画面」の行も出ない', async ({ page }) => {
@@ -356,7 +362,7 @@ test('切り替え off の人は2文の知らせだけ・/top の「管理画面
         for (const id of ['#me-posts', '#me-stats', '#me-settings']) await expect(page.locator(id)).toBeHidden();
     }
     expect((await page.locator('#me-off').textContent()).match(/。/g)).toHaveLength(2);
-    await page.evaluate((k) => sessionStorage.removeItem(k), KEY);
+    await page.evaluate((k) => localStorage.removeItem(k), KEY);
     await page.goto(`${HOST}/top`);
     await page.locator('#hub-login').click();
     await page.locator('#hub-menu #fake-gsi').click();
@@ -404,7 +410,7 @@ test('/me の頭に /top と同じアイコンとメニュー。頭でログア�
     await expect(page.locator('#me-login')).toBeVisible();
     await expect(page.locator('#me-posts')).toBeHidden();
     await expect(page.locator('#hub-login')).toBeVisible();
-    expect(await page.evaluate((k) => sessionStorage.getItem(k), KEY)).toBe(null);
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe(null);
     // ページの中の「ログイン」で入る→頭もアイコンになる
     await page.locator('#me-login-btn').click();
     await page.locator('#me-gsi #fake-gsi').click();

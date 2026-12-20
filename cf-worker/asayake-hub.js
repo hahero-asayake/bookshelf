@@ -7,6 +7,7 @@
 //   投稿 (公開):  POST https://<HUB_DOMAIN>/publish              → sites/<siteId>/ を置換
 //   私的同期:     GET/PUT/DELETE https://<HUB_DOMAIN>/data/<path> → data/<uid>/<path> (本人のみ・平文)
 //   認証:         POST https://<HUB_DOMAIN>/session             → Google ID トークン検証 → ハブ公開キー発行
+//   ログアウト:   POST https://<HUB_DOMAIN>/session/logout      → 呼んだ鍵自身 (key:・ukey:) だけを消す (#1005)
 //
 // 同一ドメインで安全な根拠 (この 4 不変条件を保つこと):
 //   (1) ハブのドメインはアプリ配信元 (github.io) と別 → 公開ページはアプリと別 origin。
@@ -114,6 +115,7 @@ export default {
         if (request.method === 'OPTIONS') return cors(new Response(null, { status: 204 }), env, request);
         try {
             if (path === '/session' && request.method === 'POST') return cors(await handleSession(request, env), env, request);
+            if (path === '/session/logout' && request.method === 'POST') return cors(await handleSessionLogout(request, env), env, request);
             if (path === '/username' && request.method === 'POST') return cors(await handleUsername(request, env), env, request);
             if (path === '/usage' && request.method === 'GET') return cors(await handleUsage(request, env), env, request);
             if (path === '/publish' && request.method === 'POST') return cors(await handlePublish(request, env), env, request);
@@ -253,6 +255,21 @@ async function handleGo(request, env, pathname) {
             'Referrer-Policy': 'strict-origin-when-cross-origin'
         }
     });
+}
+
+// ===== ログアウト: 呼んだ鍵自身だけを消す (イシュー#1005) =====
+// 読む場の鍵は localStorage に残る (開き直しても保つ) ので、ログアウトではハブ側の鍵も消す。
+// 消すのは Bearer の鍵の key:<鍵> と ukey:<uid>:<鍵> だけ (同じ人の他の鍵＝アプリ等は残す)。
+// 既に消えた鍵・無効な鍵で呼んでも 204 (何度呼んでも同じ結果)。鍵の形でない時だけ 401。
+async function handleSessionLogout(request, env) {
+    const auth = request.headers.get('Authorization') || '';
+    const m = auth.match(/^Bearer\s+(hk_[a-f0-9]+)$/i);
+    if (!m) throw httpError(401, 'missing key');
+    const hk = m[1];
+    const sess = await env.KV.get(`key:${hk}`, 'json');
+    if (sess && sess.uid) await env.KV.delete(`ukey:${sess.uid}:${hk}`);
+    await env.KV.delete(`key:${hk}`);
+    return new Response(null, { status: 204 });
 }
 
 // ===== 認証: Google ID トークン → ハブ公開キー =====

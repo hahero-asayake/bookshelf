@@ -7,6 +7,7 @@ import { queryActiveSitesPage, encodeSitesCursor, queryPopularTags, normalizeSea
 import { OPERATOR_EMAIL } from './suspended-page.js';
 import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js';
 import { renderTopPageV1 } from './top-page-v1.js';
+import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 
 // 全ページ共通のブランドOGP画像 (T11・イシュー#335決裁B案)。GitHub Pages配信の
 // js/publish-article-generator.js `SHARED_OG_IMAGE` と同一アセット・同一URLを指す
@@ -164,17 +165,17 @@ export function hubLoginLead(conf) {
 }
 export { topLoginConf as hubLoginConf };
 
-// ログインの入口とログイン後のメニュー (イシュー#954)。鍵は /bookmarks・/like と同じ sessionStorage の
-// bookshelf.hub.bookmarksKey (同じタブで共有)。GIS の script は「ログイン」を押した時に初めて読む。One Tap は使わない。
+// ログインの入口とログイン後のメニュー (イシュー#954)。鍵の出し入れは hub-key-store.js の片だけを通す
+// (localStorage・他のタブでのログインとログアウトも storage イベントで合わせる・イシュー#1005)。
+// GIS の script は「ログイン」を押した時に初めて読む。One Tap は使わない。
 export const HUB_LOGIN_SCRIPT = `(function () {
   var login = document.getElementById('hub-login'); if (!login) return;
   var HUB = login.getAttribute('data-hub'), GID = login.getAttribute('data-gid');
-  var KEY = 'bookshelf.hub.bookmarksKey', ME = 'bookshelf.hub.me';
+  ${HUB_KEY_STORE_JS}
+  var KEY = hubKeys.KEY, ME = hubKeys.ME;
   var grp = login.parentNode, head = grp.parentNode;
   var trg = login, box = null, av = null, inited = false;
-  function get(k) { try { return sessionStorage.getItem(k); } catch (_) { return null; } }
-  function put(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (_) {} }
-  function me() { try { return JSON.parse(get(ME) || 'null') || {}; } catch (_) { return {}; } }
+  var get = hubKeys.get, put = hubKeys.put, me = hubKeys.me;
   // pushSplit (イシュー#962) は /session だけが返す。/usage の読み直しでは前の値を保つ
   // displayName (イシュー#962) は /session と /usage が返す。無い応答では前の値を保つ
   function keepMe(d) { var m = me(); put(ME, JSON.stringify({ username: d.username || '', displayName: d.displayName === undefined ? (m.displayName || '') : (d.displayName || ''), bookshelfBase: d.bookshelfBase || '', pushSplit: d.pushSplit === undefined ? m.pushSplit === true : d.pushSplit === true })); }
@@ -241,7 +242,7 @@ export const HUB_LOGIN_SCRIPT = `(function () {
     var k = get(KEY); if (!k) return;
     fetch(HUB + '/usage', { headers: { Authorization: 'Bearer ' + k } })
       .then(function (r) {
-        if (r.status === 401) { logout(false); return null; }
+        if (r.status === 401) { logout(false, false); return null; }
         return r.ok ? r.json() : null;
       })
       .then(function (d) { if (d && get(KEY) === k) { keepMe(d); showAvatar(false); } })
@@ -272,23 +273,29 @@ export const HUB_LOGIN_SCRIPT = `(function () {
       if (!r) return;
       var li = document.createElement('li'), el;
       if (r[1]) { el = document.createElement('a'); el.href = r[1]; }
-      else { el = document.createElement('button'); el.type = 'button'; el.addEventListener('click', function () { logout(true); }); }
+      else { el = document.createElement('button'); el.type = 'button'; el.addEventListener('click', function () { logout(true, true); }); }
       el.textContent = r[0]; li.appendChild(el); ul.appendChild(li);
     });
     return ul;
   }
-  function logout(focus) {
-    put(KEY, null); put(ME, null);
+  // remote＝ハブの鍵も消す (ログアウトを押した時)。401 の時は鍵がもう効かないので手元だけ消す
+  function logout(focus, remote) {
+    if (remote) hubKeys.logout(HUB); else hubKeys.drop();
     try { if (ready()) google.accounts.id.disableAutoSelect(); } catch (_) {}
+    showLogin(focus);
+    tell('hub:logout');
+  }
+  function showLogin(focus) {
     close(false);
     if (trg !== login) { grp.replaceChild(login, trg); trg = login; }
     if (focus) login.focus();
-    tell('hub:logout');
   }
   // 同じページの他の入口 (管理画面のページの中の「ログイン」・イシュー#962) とログインの状態を合わせる。
   // hub:session＝鍵を置いた・hub:logout＝鍵を消した (document への CustomEvent)
   function tell(name) { try { document.dispatchEvent(new CustomEvent(name)); } catch (_) {} }
+  // 他のタブでのログイン・ログアウト (hubKeys が storage イベントから detail.remote つきで投げる)
   document.addEventListener('hub:session', function () { if (get(KEY) && trg !== av) { showAvatar(false); loadMe(); } });
+  document.addEventListener('hub:logout', function (e) { if (e.detail && e.detail.remote && trg !== login) showLogin(false); });
   if (get(KEY)) { showAvatar(false); loadMe(); }
 })();
 `;

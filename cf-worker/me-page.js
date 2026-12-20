@@ -5,7 +5,7 @@
 // GET /me/settings 等) へ別オリジンで fetch する。どれも切り替え PUSH_SPLIT の裏＝off の人は 404 で、その時は2文の知らせだけを出す。
 // ページ自体は noindex で、どこからもリンクしない (/top のメニューの行は /session の pushSplit が true の人だけ)。
 //
-// ログインの鍵は /bookmarks・/like・/top と同じ sessionStorage の bookshelf.hub.bookmarksKey と bookshelf.hub.me (同じタブで共有)。
+// ログインの鍵は /bookmarks・/like・/top と同じ bookshelf.hub.bookmarksKey と bookshelf.hub.me。出し入れは hub-key-store.js の片だけ (localStorage・イシュー#1005)。
 // GIS の script は「ログイン」を押した時に初めて読む (#954 の作り)。タブは /me?tab=posts|stats|settings で開き直せる。
 // 頭と色は hub-chrome.js の入口の形 (HUB_ENTRY_CSS・/top と同じ)。頭の右のログインの入口とアイコンのメニューは /top の部品
 // (top-page.js の HUB_LOGIN_CSS・hubLoginLead・HUB_LOGIN_SCRIPT) をそのまま使う。ページの中の「ログイン」とは hub:session・hub:logout の知らせで合わせる。
@@ -14,6 +14,7 @@ import { HUB_ENTRY_CSS, HUB_ACTION_WRITE, hubHeaderHtml } from './hub-chrome.js'
 import { reportPageCsp } from './report-page.js';
 import { LINK_KIND_BY_HOST } from './profile-part.js';
 import { HUB_INITIAL_JS, HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
+import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 
 // /me.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
 export const ME_SCRIPT_VERSION = 7;
@@ -275,7 +276,7 @@ ${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead })}
 </html>`;
 }
 
-// /me.js: 鍵が在れば読む・無ければ「ログイン」→ GIS → /session → sessionStorage。インライン script は使わない (CSP)。
+// /me.js: 鍵が在れば読む・無ければ「ログイン」→ GIS → /session → 鍵の置き場 (hub-key-store.js)。インライン script は使わない (CSP)。
 // 一覧の字は textContent で入れる。記事を開くリンクは公開中 (運営が隠していない) の記事の URL の形に合う時だけ出す
 // (公開中でない記事は配信されず 404 のため)。
 export function renderMeScript(hubApiOrigin) {
@@ -287,7 +288,8 @@ export function renderMeScript(hubApiOrigin) {
   ${HUB_INITIAL_JS}
   var root = document.getElementById('me-root'); if (!root) return;
   var TAB = root.dataset.tab || 'posts', GID = root.dataset.googleClientId || '';
-  var KEY = 'bookshelf.hub.bookmarksKey', ME = 'bookshelf.hub.me';
+  ${HUB_KEY_STORE_JS}
+  var KEY = hubKeys.KEY, ME = hubKeys.ME;
   var GIS_SRC = 'https://accounts.google.com/gsi/client';
   var ARTICLE_RE = /^https:\\/\\/bookshelf\\.asayake\\.org\\/[a-z0-9-]{3,30}\\/[0-9A-Za-z]{10}\\/$/;
   var STATE_LABEL = { published: '公開中', private: '非公開', pending: '公開待ち' };
@@ -296,8 +298,7 @@ export function renderMeScript(hubApiOrigin) {
   function $(id){ return document.getElementById(id); }
   function setError(t){ $('me-error').textContent = t || ''; }
   function setStatus(t){ $('me-status').textContent = t || ''; }
-  function getKey(){ try { return sessionStorage.getItem(KEY) || ''; } catch(_) { return ''; } }
-  function put(k, v){ try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch(_) {} }
+  var getKey = hubKeys.key, put = hubKeys.put;
   function api(path, opt){
     opt = opt || {}; opt.headers = opt.headers || {};
     opt.headers.Authorization = 'Bearer ' + getKey();
@@ -310,7 +311,7 @@ export function renderMeScript(hubApiOrigin) {
   }
   // 読む口が 200 なら切り替えが効いている人＝頭のメニューに「管理画面」の行を出す印 (bookshelf.hub.me の pushSplit) を合わせる。
   // /bookmarks 等で入って /session の pushSplit を持たないまま /me を開いた時のため
-  function markSplit(on){ var m = {}; try { m = JSON.parse(sessionStorage.getItem(ME) || 'null') || {}; } catch(_) {} m.pushSplit = on; put(ME, JSON.stringify(m)); }
+  function markSplit(on){ var m = hubKeys.me(); m.pushSplit = on; put(ME, JSON.stringify(m)); }
   function showOff(){ markSplit(false); $('me-off').hidden = false; ['me-posts', 'me-stats', 'me-settings'].forEach(function(id){ $(id).hidden = true; }); }
 
   // ---- ログイン (GIS は押した時に読む・#954) ----
@@ -716,7 +717,7 @@ export function renderMeScript(hubApiOrigin) {
       .then(function(ok){ if (ok) { setStatus('保存しました。'); return loadSettings(); } })
       .catch(fail).then(function(){ drawDirty(); });
   });
-  $('me-logout').addEventListener('click', function(){ put(KEY, null); put(ME, null); location.href = '/top'; });
+  $('me-logout').addEventListener('click', function(){ hubKeys.logout(HUB); location.href = '/top'; });
   $('me-leave').addEventListener('click', function(){ $('me-leave-box').hidden = false; $('me-leave-cancel').focus(); });
   $('me-leave-cancel').addEventListener('click', function(){ $('me-leave-box').hidden = true; $('me-leave').focus(); });
   $('me-leave-go').addEventListener('click', function(){

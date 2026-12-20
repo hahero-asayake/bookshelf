@@ -8,6 +8,7 @@ import { ME_SCRIPT_VERSION, ME_OFF_TEXT, APP_EDIT_BASE, appEditUrl, ME_RENAME_NO
 import { isReservedTopLevel, isValidUsername } from '../../cf-worker/reserved-usernames.js';
 import { HUB_LOGIN_SCRIPT } from '../../cf-worker/top-page.js';
 import { makeSqliteD1 } from './helpers/sqlite-d1.js';
+import { HUB_KEY_STORE_JS } from '../../cf-worker/hub-key-store.js';
 
 const ORIGIN = 'https://bookshelf.asayake.org';
 const HUB = 'https://hub.asayake.org';
@@ -51,7 +52,7 @@ describe('/me のページ (配信)', () => {
         expect((await cur('?tab="><x')).map((t) => t[1])).toEqual([true, false, false, false, false]);
     });
 
-    it('/me.js は JS で配り、鍵は /bookmarks と同じ sessionStorage の名前。innerHTML・localStorage を使わない', async () => {
+    it('/me.js は JS で配り、鍵は /bookmarks と同じ名前で hub-key-store.js の片を通す (#1005)。innerHTML を使わない', async () => {
         const res = await fetchCdn('/me.js');
         expect(res.status).toBe(200);
         expect(res.headers.get('Content-Type')).toContain('application/javascript');
@@ -59,7 +60,8 @@ describe('/me のページ (配信)', () => {
         expect(js).toContain("'bookshelf.hub.bookmarksKey'");
         expect(js).toContain("'bookshelf.hub.me'");
         expect(js).toContain(`var HUB = "${HUB}"`);
-        expect(js).not.toContain('localStorage');
+        expect(js).toContain(HUB_KEY_STORE_JS);
+        expect(js.split(HUB_KEY_STORE_JS).join('')).not.toMatch(/localStorage|sessionStorage/);
         // 頭のログインとメニューは /top の script をそのまま前に連ねる。管理画面の部分は innerHTML を使わない
         expect(js.startsWith(HUB_LOGIN_SCRIPT)).toBe(true);
         expect(js.slice(HUB_LOGIN_SCRIPT.length)).not.toContain('innerHTML');
@@ -97,7 +99,7 @@ async function boot({ key = 'hk_test', tab = '', server }) {
     const dom = new JSDOM(html.replace(/<script src="\/me\.js[^"]*"><\/script>/, ''), { url: ORIGIN + '/me', runScripts: 'outside-only' });
     const w = dom.window;
     const calls = [];
-    if (key) w.sessionStorage.setItem('bookshelf.hub.bookmarksKey', key);
+    if (key) w.localStorage.setItem('bookshelf.hub.bookmarksKey', key);
     w.fetch = async (u, opt = {}) => {
         // 頭のアイコンのメニュー (/top の部品) が読む /usage は数えない
         if (u === `${HUB}/usage`) return { status: 200, ok: true, json: async () => ({ username: 'alice' }) };
@@ -146,7 +148,7 @@ describe('/me.js の記事タブ', () => {
     it('鍵が切れた (401) ら鍵を消してログインの案内', async () => {
         const t = await boot({ server: () => [401, {}] });
         expect(t.$('#me-login').hidden).toBe(false);
-        expect(t.w.sessionStorage.getItem('bookshelf.hub.bookmarksKey')).toBe(null);
+        expect(t.w.localStorage.getItem('bookshelf.hub.bookmarksKey')).toBe(null);
         expect(t.$('#me-error').textContent).toBe('ログインが切れています。もう一度ログインしてください。');
     });
 
@@ -355,10 +357,10 @@ describe('/me.js の設定タブ', () => {
         t.$('#me-leave-go').click();
         await t.settle();
         expect(t.calls.at(-1)).toMatchObject({ url: `${HUB}/account`, method: 'DELETE' });
-        expect(t.w.sessionStorage.getItem('bookshelf.hub.bookmarksKey')).toBe(null);
+        expect(t.w.localStorage.getItem('bookshelf.hub.bookmarksKey')).toBe(null);
         const t2 = await boot({ tab: 'settings', server: server() });
         t2.$('#me-logout').click();
-        expect(t2.w.sessionStorage.getItem('bookshelf.hub.bookmarksKey')).toBe(null);
+        expect(t2.w.localStorage.getItem('bookshelf.hub.bookmarksKey')).toBe(null);
     });
 });
 
