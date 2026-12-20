@@ -589,6 +589,10 @@ URL を変える必要が出たときの手順:
 | C | `PUSH_SPLIT` (push の受け口・`all`＝全員・判定は `article-pub.js` の `isPushSplit`) | `wrangler.hub.toml` [vars] (今は行が無い＝切) | asayake-hub | 無し → `"all"` |
 | D | `GITHUB_PUSH_DEFAULT` (自前 GitHub の push の道の既定) | `js/publish-mode.js` | アプリ (Pages・main への push で本番) | `false` → `true` |
 
+**入れた記録 (2026-12-20)**: 移し替え (`push-migrate.mjs --apply`・書いた6件・後の空回し0件) → A・B・C を1つの commit (bookshelf@99951d58) → cdn 版 `f0309272` (直前 `6d53d60e`) → hub 版 `59604eec` (直前 `0f1076a0`) → D (bookshelf@f6a2288d・`?v=2026122056`)。cdn と hub は bundle が同じで `deploy.mjs` が「出す物が無い」と止まる＝空回しの後に `wrangler deploy -c … --message` を手で出し、出た版の vars を見た。戻す時の行き先は上の直前の版。
+
+- 鍵: 手元の Cloudflare の鍵は**読む用と deploy 用の2本** (#975)。写し・rollback の空回し・移し替えの空回し・KV の読みは読む用、`--apply`・deploy・secret は deploy 用。置き場はリポジトリに書かない (実行役の側の記録に在る)。
+
 - ハブの利用者のアプリの道は C だけで替わる (アプリは `GET /publish/articles` の 200／404 で決める＝`js/publish-mode.js`)。D は送り先が自前 GitHub の人だけに効く (端末の `localStorage` の `bookshelf.flag.pushGithub` が `'1'`/`'0'` ならそちらが勝つ)。自前 GitHub に名前は入れない (#966)。
 - A・B は今の道の下でも正しく組める (どちらの道の `POST /publish` も `syncProfile` で D1 `profiles` を書く・B が読む R2 は `sites/`)。逆に C を先に入れると、push の道のアプリは一覧のページ (`index.html`)・`profile.json` を書かなくなる＝cdn が今の道のままだと利用者のページと書いた人の部品が古いまま残る。＝**cdn (A・B) → hub (C) → アプリ (D)** の順にする。
 - **自己紹介を D1 へ移していない人 (`profiles.texts_at = 0`) も壊れない**: A・B は `texts_at > 0` の人だけに効き、他の人は書いた人の部品もユーザページも今の `profile.json`・`index.html` の道に落ちる (#959・#963 の門)。その人が一度公開する (今の道でも push の道でもよい) と `syncProfile` で `texts_at` が進み、ハブの組むページに替わる。移し替えの道具はプロフィールを移さない。C の後は push の道が `index.html` を書かないので、`texts_at = 0` のままの人のページは切り替えの日の形で止まる＝ハヘロには切り替えの前に1回公開してもらう。
