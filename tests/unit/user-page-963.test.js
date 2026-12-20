@@ -69,6 +69,7 @@ describe('門を通さない形 noTexts (一覧の無い人のトップ・#973)'
         expect(data.profile).toEqual({ name: '', avatarV: '', hidden: false, bio: '', links: [], updatedAt: 0 });
         expect(data.articles).toEqual([]);
         expect(html).toContain('<h1 class="up-name">alice</h1>');
+        expect(html).not.toContain('name="author"'); // 名前が空なら meta author は出さない (#973 step5)
     });
     it('texts_at=0 の行 → 名前とアイコンだけ・自己紹介とリンクは出さない (門の意味は変えない)', async () => {
         addProfile({ avatar: '0123abcd', bio: 'こんにちは', links: LINKS, textsAt: 0 });
@@ -172,6 +173,7 @@ describe('帯・非表示・通報・head', () => {
         expect(html).toContain('<meta property="og:image" content="https://asayake.org/bookshelf/icons/og-image.png?v=2026102402">');
         expect(html).toContain('<link rel="canonical" href="https://bookshelf.asayake.org/alice/">');
         expect(html).toContain('<meta name="viewport"');
+        expect(html).toContain('<meta name="author" content="アリス">'); // 表示名＝今の道の一覧と揃える (#973 step5)
     });
     it('運営が非表示: アイコン・名前・自己紹介・リンクを出さず札と文・名前の所は URL の名前・記事の札は出す', async () => {
         addProfile({ name: '隠れた名前', avatar: '0a1b2c3d', status: 'hidden', bio: '隠れた自己紹介', links: JSON.stringify([{ kind: 'x', url: 'https://x.com/hiddenx' }]) });
@@ -180,6 +182,7 @@ describe('帯・非表示・通報・head', () => {
         expect(html).toContain('<p class="up-badge">運営が非表示</p><p class="up-hidden-text">運営がこのプロフィールを非表示にしています。</p>');
         expect(html).toContain('<h1 class="up-name">alice</h1>');
         for (const s of ['隠れた名前', '隠れた自己紹介', 'hiddenx', 'avatar-0a1b2c3d', 'class="up-av']) expect(html).not.toContain(s);
+        expect(html).not.toContain('name="author"');
         expect(cardTitles(html)).toEqual(['残る記事']);
     });
     it('足に「このページを通報」＝/report?target=<利用者のページの URL> (通報の頁では kind=profile)', async () => {

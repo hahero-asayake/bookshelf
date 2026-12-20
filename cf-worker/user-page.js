@@ -174,6 +174,9 @@ export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, arti
     const pageUrl = `${PUBLIC_ORIGIN}/${username}/`;
     const canonical = `${String(origin).replace(/\/$/, '')}/${encodeURIComponent(username)}/`;
     const title = `${name} の本棚`;
+    // meta author＝表示名 (今の道の一覧と揃える・#973 step5)。非表示・名前が空の時は出さない
+    const authorName = !hidden && p.name ? String(p.name) : '';
+    const authorMeta = authorName ? `\n<meta name="author" content="${esc(authorName)}">` : '';
     const icon = hidden ? ''
         : p.avatarV ? `<img class="up-av" src="./avatar-${esc(p.avatarV)}.png" alt="" width="64" height="64">`
             : `<span class="up-av up-c${colorIndexOf(name)}" aria-hidden="true">${esc(initialOf(name))}</span>`;
@@ -213,7 +216,7 @@ export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, arti
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
-<meta name="description" content="${esc(PROVISIONAL_DESCRIPTION)}">
+<meta name="description" content="${esc(PROVISIONAL_DESCRIPTION)}">${authorMeta}
 <link rel="canonical" href="${esc(canonical)}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(PROVISIONAL_DESCRIPTION)}">
