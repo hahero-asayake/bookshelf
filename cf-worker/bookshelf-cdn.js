@@ -38,6 +38,7 @@ import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo }
 import { lookupReportTarget } from './report-target.js';
 import { ME_BOOKMARKS_PATH, ME_LIKES_PATH } from './bookmarks-page.js';
 import { renderLikePage, renderLikeScript, likePageCsp } from './like-page.js';
+import { withReadsBand, readsBandEtag } from './article-band.js';
 import { countArticleView } from './view-count.js';
 import { buildUserPageData, renderUserPage, userPageEtag, userPageRecState, isSiteSuspended, publicPersonOf, likedArticlesOf } from './user-page.js';
 import { renderMePage, renderMeScript, mePageCsp } from './me-page.js';
@@ -323,7 +324,11 @@ export default {
         // 記事のページにスキ・ブックマークの枠 (/reader-actions) を1つ足す (イシュー#979・当てる所が1か所の時だけ・当たらなければ素通し)。
         // 数は枠が hub から読む＝ここでは D1 を読まない。記事のページの CSP は frame-src の道1本だけを足す (script は動かないまま)。
         if (isArticlePage(sub)) {
-            const html = part ? part.body : (typeof obj.text === 'function' ? await obj.text() : null);
+            const raw = part ? part.body : (typeof obj.text === 'function' ? await obj.text() : null);
+            // 上の「Asayake Reads」の帯 (イシュー#1005・配る時に差し込む＝公開し直さずに出る)。読む場が記事として配る応答なら
+            // 置き場 (ブックマーク・スキのリンク／#979 の枠) の有無に依らず出す。下の置き場の塊とは別の行＝塊を置き換える時も帯の2行 (withReadsBand・readsBandEtag) は残す。
+            const html = withReadsBand(raw);
+            if (typeof html === 'string' && html !== raw) etag = readsBandEtag(etag);
             if (typeof html === 'string') {
                 const publicId = sub.slice(0, sub.indexOf('/'));
                 const withFrame = withReaderActionsFrame(html, username, publicId);

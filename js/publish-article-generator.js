@@ -127,21 +127,31 @@ const ARTICLE_COLOR_TOKENS = {
 //     ではレイアウトごとに.bk-memoの背景を個別定義していたが、新3テンプレは3つとも同じ見た目のため
 //     レイアウト非依存のBASE側に統一する。
 //   - 書影を<a class="bk-cover-link">で包む(#233の知見)。.bk-coverの幅は100%にしaspect-ratioはそのまま維持。
+// イシュー#1005 (ハヘロ決裁 2026-12-20「２ウ、1,2,3」): 記事の字を読む場の /top に揃える。
+//   本文の書体と行間 (16px/1.7) は /top の body、題と見出し h2・h3 は /top の札の題 (--hub-serif) と同じ明朝。
+//   値は cf-worker と別に配るため写しで持つ＝tests/unit/article-font-1005.test.js が cf-worker/top-page.js・
+//   hub-chrome.js の値と字のまま突き合わせる (片方だけ変えたら赤)。色はテーマの変数のまま。
+//   幅640以下では題を26px (/top の帯の題と同じ) に縮める・足は字12px で本文と同じ幅 (860px)。
+const ARTICLE_FONT_SANS = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
+const ARTICLE_FONT_SERIF = '"Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", serif';
+const ARTICLE_LINE_HEIGHT = '1.7';
 const ARTICLE_BASE_CSS = `
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;line-height:1.75;background:var(--bg);color:var(--txt)}
+body{font-family:${ARTICLE_FONT_SANS};font-size:16px;line-height:${ARTICLE_LINE_HEIGHT};background:var(--bg);color:var(--txt)}
 img{max-width:100%;display:block}
 a{color:var(--acc)}
 .article{max-width:860px;margin:0 auto;padding:48px 24px 60px}
 .blk{margin:0 0 36px}
-.article>h1{font-size:34px;line-height:1.28;margin:0 0 12px}
+.article>h1{font-family:${ARTICLE_FONT_SERIF};font-size:34px;line-height:1.28;margin:0 0 12px}
+@media(max-width:640px){.article>h1{font-size:26px;line-height:1.4}}
 .tags{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 36px;list-style:none}
 .tags .tag{font-size:11px;padding:3px 11px;border-radius:999px;color:var(--sub);background:var(--surface);border:1px solid var(--line)}
 .blk-text h2,.blk-text h3,.blk-text h4,.blk-text h5,.blk-text h6{color:var(--acc);margin:1.2em 0 .5em}
+.blk-text h2,.blk-text h3{font-family:${ARTICLE_FONT_SERIF}}
 .blk-text h2{font-size:22px;line-height:1.4;margin:1.3em 0 .6em}
 .blk-text h3{font-size:18px;line-height:1.4;margin:1.1em 0 .5em}
 .blk-text>:first-child{margin-top:0}
-.blk-text p,.blk-text ul,.blk-text ol{font-size:16px;line-height:1.9;margin:0 0 16px}
+.blk-text p,.blk-text ul,.blk-text ol{font-size:16px;line-height:${ARTICLE_LINE_HEIGHT};margin:0 0 16px}
 .blk-text blockquote{font-size:15px;line-height:1.8}
 .blk-text blockquote,.bk-detail blockquote{margin:0 0 1em;padding:.15em 1em;border-left:3px solid var(--line);color:var(--sub)}
 .blk-text ul,.blk-text ol,.bk-detail ul,.bk-detail ol{padding-left:1.4em}
@@ -171,7 +181,7 @@ a{color:var(--acc)}
 @media(max-width:640px){.blk-book{grid-template-columns:minmax(0,1fr)}.blk-book .bk-cover-link{width:150px;max-width:100%}}
 .pub-ad-top{display:flex;align-items:center;gap:.45em;margin:0 0 20px;color:var(--sub);font-size:11px;line-height:1.4}
 .pub-ad-tag{font-size:10px;font-weight:600;letter-spacing:.06em;border:1px solid var(--line);border-radius:4px;padding:.05em .45em;flex:none}
-footer.pub-footer{max-width:760px;margin:0 auto;padding:18px 24px 30px;font-size:10px;color:var(--sub);line-height:1.8;border-top:1px solid var(--line)}
+footer.pub-footer{max-width:860px;margin:0 auto;padding:18px 24px 30px;font-size:12px;color:var(--sub);line-height:1.8;border-top:1px solid var(--line)}
 footer.pub-footer p{margin:.3rem 0}
 footer.pub-footer a{color:var(--sub);position:relative}
 /* ::after でタップ領域を拡張 (見た目は変えない)。p{margin:.3rem}の行間はmargin collapseで
@@ -1272,4 +1282,6 @@ if (typeof globalThis !== 'undefined') {
     globalThis.PublishArticleGenerator = PublishArticleGenerator;
     globalThis.ARTICLE_HEADING_LEVEL = ARTICLE_HEADING_LEVEL;
     globalThis.ARTICLE_COLOR_TOKENS = ARTICLE_COLOR_TOKENS;
+    // イシュー#1005: 記事の字の値 (/top との突き合わせの単体が読む)
+    globalThis.ARTICLE_TYPE = { sans: ARTICLE_FONT_SANS, serif: ARTICLE_FONT_SERIF, lineHeight: ARTICLE_LINE_HEIGHT, baseCss: ARTICLE_BASE_CSS };
 }
