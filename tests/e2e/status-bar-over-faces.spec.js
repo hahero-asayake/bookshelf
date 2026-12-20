@@ -232,15 +232,20 @@ async function setupUnsavedHold(page) {
     await expect.poll(() => page.evaluate(() => localStorage.getItem('virtualBookshelf_pendingSync'))).toBeNull();
 
     // 書き込みだけ失敗させて、この端末で編集する (未反映の印が立つ)。その間に他の端末が保存先を更新する
-    await page.route(`${HUB_BASE}/**`, failWrites);
+    let writesFail = true;
+    await page.route(`${HUB_BASE}/**`, (route) => (writesFail ? failWrites(route) : route.fallback()));
     await addBook(page, ASIN_B, '書けない間に足した本');
+    // 印は編集の時点で立つ (保存は少し後の予約)＝保存が走った事の待ちではない
     await expect.poll(() => page.evaluate(() => localStorage.getItem('virtualBookshelf_pendingSync'))).not.toBeNull();
     otherDeviceUpdateHub(state);
-    await page.unroute(`${HUB_BASE}/**`, failWrites);
 
     await page.reload();
     const dlg = page.locator('#load-conflict-dialog');
     await expect(dlg).toBeVisible({ timeout: 15_000 });
+    // 書けるようにするのは読込時の3択が出てから (イシュー#999)。再読込の前に外すと、離脱時の送り出し
+    // (flushOnLeave) が予約の保存を保存先へ届け、その 412 を前のページが受け取れた時だけ書き込み時の3択に変わる。
+    // ここは読込の途中なので unroute でなく印で切り替える (読みの応答の途中で外すと Route is already handled になる)
+    writesFail = false;
     await page.keyboard.press('Escape');
     await expect(dlg).toBeHidden();
     await expect(rowButton(page, '選ぶ')).toHaveCount(1, { timeout: 10_000 });
