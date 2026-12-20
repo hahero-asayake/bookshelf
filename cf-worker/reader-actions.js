@@ -7,9 +7,10 @@
 // 記事を決めるのは枠の URL の ?a= だけ (記事の HTML から枠の中は触れない・script は自分の枠の DOM だけを触る)。
 // 数は枠が hub から読む＝記事の HTML に数を入れない (配信は D1 を読まない)。見た目の作り直しは #1005。
 import { reportPageCsp } from './report-page.js';
+import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 
 // /reader-actions.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const READER_ACTIONS_SCRIPT_VERSION = 1;
+export const READER_ACTIONS_SCRIPT_VERSION = 2;
 // 枠の高さ (決め打ち)。ボタンの行 (44px)・ログインのボタン (44px)・知らせの1行が入る高さ。
 export const READER_FRAME_HEIGHT = 168;
 export const READER_FRAME_TITLE = 'スキとブックマーク';
@@ -100,12 +101,13 @@ export function renderReaderActions({ a = '', googleClientId = '' } = {}) {
 }
 
 // 枠の script。記事は自分の URL の ?a= だけで決める。触るのは自分の文書 (document) の DOM だけ。
-// 鍵は like-page.js と同じ sessionStorage の bookshelf.hub.bookmarksKey (#1005 の置き場が入ったらそちらに合わせる)。
+// 鍵は読む場の他のページと同じ bookshelf.hub.bookmarksKey。出し入れは hub-key-store.js の片だけ (localStorage・イシュー#1005)。
+// 他のタブでログイン・ログアウトした時は (hub:session・hub:logout の remote) 状態を読み直す。
 export function renderReaderActionsScript(hubApiOrigin) {
     return `(function(){
   'use strict';
   var HUB = ${JSON.stringify(String(hubApiOrigin || ''))};
-  var KEY = 'bookshelf.hub.bookmarksKey';
+  ${HUB_KEY_STORE_JS}
   var a = ''; try { a = new URLSearchParams(location.search).get('a') || ''; } catch(_) {}
   if (!/^[a-z0-9-]{3,30}\\/[0-9A-Za-z]{10}$/.test(a)) return;
   var ARTICLE = 'https://bookshelf.asayake.org/' + a + '/';
@@ -116,9 +118,7 @@ export function renderReaderActionsScript(hubApiOrigin) {
   function $(id){ return document.getElementById(id); }
   function show(id, on){ var el = $(id); if (el) el.hidden = !on; }
   function say(msg){ var el = $('ra-status'); if (el) el.textContent = msg || ''; }
-  function getKey(){ try { return sessionStorage.getItem(KEY) || ''; } catch(_) { return ''; } }
-  function setKey(k){ try { sessionStorage.setItem(KEY, k); } catch(_) {} }
-  function dropKey(){ try { sessionStorage.removeItem(KEY); } catch(_) {} }
+  var getKey = hubKeys.key, setKey = hubKeys.setKey, dropKey = hubKeys.drop;
   function auth(h){ var k = getKey(); if (k) h['Authorization'] = 'Bearer ' + k; return h; }
   function paint(){
     var like = $('ra-like'), bm = $('ra-bm');
@@ -158,6 +158,9 @@ export function renderReaderActionsScript(hubApiOrigin) {
       });
   }
   function readAll(){ return Promise.all([readLike(), readBm()]).then(paint); }
+  function onRemote(e){ if (!(e.detail && e.detail.remote)) return; state.like = false; state.bm = false; readAll(); }
+  document.addEventListener('hub:session', onRemote);
+  document.addEventListener('hub:logout', onRemote);
   function send(what, btn){
     if (!getKey()) { needLogin(what); return Promise.resolve(); }
     var like = what === 'like';

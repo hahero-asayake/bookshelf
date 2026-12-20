@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { HUB_KEY_STORE_JS, HUB_KEY, HUB_ME } from '../../cf-worker/hub-key-store.js';
 import { HUB_LOGIN_SCRIPT } from '../../cf-worker/top-page.js';
 import { renderMeScript } from '../../cf-worker/me-page.js';
-import { renderBookmarksScript } from '../../cf-worker/bookmarks-page.js';
+import { renderReaderActionsScript } from '../../cf-worker/reader-actions.js';
 import { renderLikeScript } from '../../cf-worker/like-page.js';
 import { renderReportScript } from '../../cf-worker/report-page.js';
 
@@ -120,7 +120,7 @@ describe('ページの script は鍵の置き場を直に書かない (#1005)', 
     const scripts = {
         'top (頭)': HUB_LOGIN_SCRIPT,
         '/me.js': renderMeScript('https://hub.example'),
-        '/bookmarks.js': renderBookmarksScript('https://hub.example'),
+        '/reader-actions.js (記事の枠・#979)': renderReaderActionsScript('https://hub.example'),
         '/like.js': renderLikeScript('https://hub.example'),
         '/report.js': renderReportScript('https://hub.example')
     };

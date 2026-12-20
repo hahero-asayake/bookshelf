@@ -7,6 +7,7 @@ import worker from '../../cf-worker/bookshelf-cdn.js';
 import { withReaderActionsFrame, renderReaderActions, renderReaderActionsScript, readerActionsEtag, READER_ACTIONS_SCRIPT_VERSION } from '../../cf-worker/reader-actions.js';
 import { isReservedTopLevel, isValidUsername } from '../../cf-worker/reserved-usernames.js';
 import { makeSqliteD1 } from './helpers/sqlite-d1.js';
+import { withReadsBand } from '../../cf-worker/article-band.js';
 
 const ORIGIN = 'https://bookshelf.asayake.org';
 const PID = 'AAAAAAAAA1';
@@ -67,7 +68,7 @@ describe('記事のページの枠 (MISS の道)', () => {
         expect(html.indexOf('pp-reader')).toBeLessThan(html.indexOf('</article>'));
         expect(html).not.toContain('pp-like');
         expect(html).not.toContain('pp-bookmark');
-        expect(res.headers.get('ETag')).toBe(`"e1.ra${READER_ACTIONS_SCRIPT_VERSION}"`);
+        expect(res.headers.get('ETag')).toBe(`"e1.rb1.ra${READER_ACTIONS_SCRIPT_VERSION}"`); // .rb1＝上の「Asayake Reads」の帯 (#1005)
         expect(spy.seen.filter(q => /FROM stats|FROM stars/.test(q))).toHaveLength(0);
     });
 
@@ -93,11 +94,11 @@ describe('記事のページの枠 (MISS の道)', () => {
         expect(spy.seen.filter(q => /FROM stats|FROM stars/.test(q))).toHaveLength(0);   // 閲覧数の書き込み (#914) は別
     });
 
-    it('古い記事 (当てる所の無い HTML) は前と同じバイト・ETag のまま', async () => {
+    it('古い記事 (当てる所の無い HTML) には枠を足さない (上の「Asayake Reads」の帯だけ・#1005)', async () => {
         const s = setup({ html: OLD_ARTICLE });
         const res = await get(s.env);
-        expect(await res.text()).toBe(OLD_ARTICLE);
-        expect(res.headers.get('ETag')).toBe('"e1"');
+        expect(await res.text()).toBe(withReadsBand(OLD_ARTICLE));
+        expect(res.headers.get('ETag')).toBe('"e1.rb1"');
     });
 
     it('HEAD と bot の UA で読んでも stars・stats は変わらない', async () => {

@@ -254,7 +254,7 @@ describe('頭のログインの入口と CSP の線引き (#1005)', () => {
         const res = await setup({ login: true }).get();
         const html = await res.text();
         expect(isHubPage(html)).toBe(true);
-        expect(html).toContain('<a class="hub-login" id="hub-login" href="/bookmarks"');
+        expect(html).toContain('<a class="hub-login" id="hub-login" href="/me"');
         expect(html).toMatch(/<script src="\/top\.js\?v=\d+" defer><\/script>/);
         const csp = res.headers.get('Content-Security-Policy');
         expect(csp).toBe(`default-src 'none'; img-src https: data:; font-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'unsafe-inline' https://accounts.google.com; script-src ${ORIGIN}/top.js https://accounts.google.com/gsi/client; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://hub.example`);
