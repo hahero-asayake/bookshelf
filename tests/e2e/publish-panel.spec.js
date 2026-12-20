@@ -161,7 +161,7 @@ test('広告: 公開先 GitHub はプラン不問で 自分のタグ/付けな�
     await expect(page.locator('#art-pub-ad input[name="art-pub-adtag"]')).toHaveCount(2);
     await expect(page.locator('#art-pub-ad .art-pub-lock')).toHaveCount(0);
     await expect(page.locator('#art-pub-ad')).toContainText('運営のタグは付きません');
-    await expect(page.locator('#art-pub-target')).toContainText('公開先：自分の GitHub（いつもの）');
+    await expect(page.locator('#art-pub-target')).toContainText('送り先：自分の GitHub（いつもの）');
     await expect(page.locator('#art-pub-target')).toContainText('Asayake Reads の索引（タグ検索・/top・マイページ）には載りません');
     expect(errors).toEqual([]);
 });
