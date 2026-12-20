@@ -71,7 +71,7 @@ const cards = (page) => page.locator('#art-list .pp-card');
 const cardOf = (page, id) => page.locator(`#art-list .pp-card[data-id="${id}"]`);
 const cacheKeys = (page) => page.evaluate(async () => (await window.PublishOgpCache.shared().keys()).sort());
 const cacheHash = (page, id) => page.evaluate(async (id) => { const v = await window.PublishOgpCache.shared().get(id); return v ? v.hash : null; }, id);
-// 絵は画面に入ったカードだけ作る＝絵の場面は画面に収まる3件で見る
+// 絵は一覧を送る入れ物の見えている所と下の400pxに入るカードだけ作る (#1020)＝絵の場面は3件で見る (3件とも先読みの範囲に入る)
 const FEW = () => sampleArticles(3);
 const allWithImg = (page) => expect.poll(() => page.locator('#art-list .pp-card.pp-card-has-img').count(), { timeout: 15000 });
 
@@ -315,5 +315,30 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         expect(p.x + p.width).toBeLessThanOrEqual(390.5);
         const over = await page.evaluate(() => Array.from(document.querySelectorAll('#art-list-sheet .art-ls-item')).filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > 390.5).length);
         expect(over).toBe(0);
+    });
+
+    test('⑪ 390px・8件：入れ物の外でも下の400px以内のカードは先に絵を作り、その先は送ってから作る (#1020)', async ({ page }) => {
+        await boot(page);
+        await expect(cards(page)).toHaveCount(8);
+        // 一覧を送る入れ物 (#art-list の上で最初の overflow-y が auto/scroll の祖先) とカードの上端を測る
+        const near = await page.evaluate(() => {
+            let box = document.querySelector('#art-list').parentElement;
+            while (box && !['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) box = box.parentElement;
+            const bottom = box.getBoundingClientRect().bottom;
+            const all = Array.from(document.querySelectorAll('#art-list .pp-card')).map((li) => ({ id: li.dataset.id, top: li.getBoundingClientRect().top }));
+            return { ids: all.filter((c) => c.top < bottom + 400).map((c) => c.id), outside: all.filter((c) => c.top >= bottom).length, far: all.filter((c) => c.top >= bottom + 400).length };
+        });
+        expect(near.outside).toBeGreaterThan(0); // 入れ物の外のカードがある場面で見る
+        expect(near.far).toBeGreaterThan(0); // 先読みの外のカードもある
+        const hasImg = () => page.evaluate(() => Array.from(document.querySelectorAll('#art-list .pp-card.pp-card-has-img')).map((li) => li.dataset.id).sort());
+        await expect.poll(hasImg, { timeout: 15000 }).toEqual([...near.ids].sort());
+        expect([...new Set(await page.evaluate(() => window.renders785))].sort()).toEqual([...near.ids].sort());
+        // 入れ物を下まで送ると8件とも絵が付く
+        await page.evaluate(() => {
+            let box = document.querySelector('#art-list').parentElement;
+            while (box && !['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) box = box.parentElement;
+            box.scrollTop = box.scrollHeight;
+        });
+        await allWithImg(page).toBe(8);
     });
 });

@@ -1720,6 +1720,15 @@ class _ArticleEditorMethods {
         try { return I.hash(I.layout(g.article, g.theme, g.opts)); } catch (_) { return ''; }
     }
 
+    // ul を送る入れ物＝上で最初に overflow-y が auto/scroll の祖先。無ければ null (画面) (#1020)
+    _artListScrollRoot(ul) {
+        for (let el = ul && ul.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+            const oy = getComputedStyle(el).overflowY;
+            if (oy === 'auto' || oy === 'scroll') return el;
+        }
+        return null;
+    }
+
     _artOgpCache() {
         return (window.PublishOgpCache && typeof window.PublishOgpCache.shared === 'function') ? window.PublishOgpCache.shared() : null;
     }
@@ -1742,9 +1751,11 @@ class _ArticleEditorMethods {
         };
         const rows = Array.from(ul.querySelectorAll('.pp-card'));
         if (typeof IntersectionObserver === 'undefined') { rows.forEach(want); return; }
+        // 見るのは一覧を送る入れ物 (#1020)。既定 root (画面) のままだと、入れ物の外のカードは入れ物で切られて
+        // rootMargin の先読みが効かず、見えているカードしか作らない (bookshelf.js の表紙の遅延読みと同じ罠)
         const io = new IntersectionObserver((entries) => {
             for (const en of entries) if (en.isIntersecting) { io.unobserve(en.target); want(en.target); }
-        }, { root: null, rootMargin: '400px 0px' }); // 一覧は画面全体で送る (step4) ＝見るのは画面
+        }, { root: this._artListScrollRoot(ul), rootMargin: '400px 0px' });
         rows.forEach(r => io.observe(r));
         this._artOgpObserver = io;
     }
