@@ -275,6 +275,9 @@ class BookshelfDashboard {
         try { return window.localStorage.getItem('bookshelf.flag.homeLayoutOps') !== '0'; } catch (_) { return true; }
     }
 
+    // カードの「…」(とそのメニュー) が出る状態か (イシュー#1000: プラグインの widgetMenuAvailable が聞く口)
+    widgetMenuShown() { return this._layoutOpsOn() && !this.editMode; }
+
     // 並べ替え (つまみ・選んで置く・↑↓) ができる状態か
     _canMove() { return this.editMode || this._layoutOpsOn(); }
 
@@ -843,7 +846,10 @@ class BookshelfDashboard {
         menu.setAttribute('role', 'menu');
         menu.setAttribute('aria-label', `「${entry.label}」の操作`);
         menu.dataset.widgetId = uid;
+        // イシュー#1000: プラグインが申告した項目 (registerWidget の menuItems) を本体の項目の前に申告の順で出す
+        const pluginItems = entry.plugin ? (entry.menuItems || []) : [];
         menu.innerHTML = `
+            ${pluginItems.map(it => `<button type="button" role="menuitem" class="widget-plugin-item" data-item-id="${esc(it.id)}">${it.icon ? ico(it.icon) : ''}<span>${esc(it.label)}</span></button>`).join('')}
             ${(entry.settingsFields || []).length ? `<button type="button" role="menuitem" class="widget-settings-btn" aria-haspopup="dialog" aria-label="「${label}」の設定">${ico('settings')}<span>設定</span></button>` : ''}
             <button type="button" role="menuitem" class="widget-insert-btn" aria-label="「${label}」の後ろに追加">${ico('plus')}<span>後ろに追加</span></button>
             <button type="button" role="menuitem" class="widget-remove-btn is-danger" aria-label="「${label}」を外す">${ico('x')}<span>外す</span></button>`;
@@ -855,6 +861,7 @@ class BookshelfDashboard {
             if (!b) return;
             e.stopPropagation();
             const index = Number(document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(uid)}"]`)?.dataset.widgetIndex);
+            if (b.classList.contains('widget-plugin-item')) { this._selectWidgetPluginItem(uid, b.dataset.itemId); return; }
             if (b.classList.contains('widget-settings-btn')) { this._openWidgetSettings(uid); return; }
             // 追加の面は開いた元 (このカードの「…」) へ戻すので、先にフォーカスを「…」へ戻してから開く (#935)
             const insert = b.classList.contains('widget-insert-btn');
@@ -874,6 +881,24 @@ class BookshelfDashboard {
         this._widgetMenuOutside = onOutside;
         document.addEventListener('click', onOutside, true);
         menu.querySelector('button')?.focus();
+    }
+
+    // イシュー#1000: メニューのプラグインの項目を押した。閉じて描き直した後 (host は作り直される) の今のカードの
+    // .widget-body と行の config の写しを onSelect に渡す。カードが無ければ呼ばない。例外・Promise の拒否は握る。
+    _selectWidgetPluginItem(uid, itemId) {
+        this._closeWidgetMenu({ focus: true });
+        const row = this.getLayout().find(w => w.uid === uid);
+        const entry = row && this._registry[row.id];
+        const item = entry && entry.plugin && (entry.menuItems || []).find(it => it.id === itemId);
+        const host = document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(uid)}"] .widget-body`);
+        if (!item || !host) return;
+        let config = {};
+        try { config = JSON.parse(JSON.stringify(row.config || {})); } catch (_) { config = {}; }
+        const where = `[dashboard] widget "${row.id}" menu item "${itemId}"`;
+        try {
+            const r = item.onSelect({ host, config });
+            if (r && typeof r.then === 'function') r.then(null, (e) => console.error(where, e));
+        } catch (e) { console.error(where, e); }
     }
 
     // 浮くメニューの箱だけを外す (状態 _menuOpen と描き直しは呼ぶ側)

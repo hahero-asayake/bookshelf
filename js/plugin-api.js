@@ -31,6 +31,11 @@
 //       defaultLayout { after?, span?, spanMobile?, config? } を渡すと「既定の並び」(並びを一度も保存していない人のホーム・
 //       「最初の並びに戻す」) の after の直後 (無ければ末尾) に入る (加算スロット・イシュー#978)。既に並びを持つ人には足さない。
 //       span (イシュー#986) はその部品の allowedSizes の列数のどれか (外れ・省略は defaultSpan)。
+//       menuItems [{ id, label, icon?, onSelect({ host, config }) }] (イシュー#1000) はカードの「…」のメニューの本体の項目の前に
+//       申告の順で出る (加算スロット・3つまで・id は ^[a-z0-9][a-z0-9_-]{0,31}$・label は1〜20字)。押すとメニューを閉じて
+//       描き直した後の今のカードの host と行の config の写しを渡す。
+//   widgetMenuAvailable(el) → boolean  el の1枚の「…」に自分の menuItems が出るか (イシュー#1000)。カードの外・自分のでない・
+//       申告が無い・「…」が出ない形 (bookshelf.flag.homeLayoutOps='0'・編集モード中) は false。口の無い古い本体は関数が無い。
 //   setWidgetConfig(el, partial) → Promise<boolean>  自分のウィジェットの置いた1枚 (行) の config に混ぜて保存・描き直さない (イシュー#986)
 //   registerDetailSection({ id, render })  本詳細ペインにセクション追加 (render(host, book, ctx))
 //   registerArticleLayout({ id, label, description?, icon? }) / registerArticleColor({ id, label, description?, swatch? })
@@ -289,6 +294,8 @@ class BookshelfPluginAPI {
             registerSettings: (render) => { self.registerSettings(render, pluginId); reg.settingsRegistered = true; },
             // イシュー#911: 自分のウィジェットの設定の面を開く (el = render に渡した host かその中の要素)
             openWidgetSettings: (el) => self.openWidgetSettings(el, pluginId),
+            // イシュー#1000: el の1枚の「…」に自分の menuItems が出るか (出ない時は自前のボタンを残す)
+            widgetMenuAvailable: (el) => self.widgetMenuAvailable(el, pluginId),
             // イシュー#986: 自分のウィジェットの行 (置いた1枚) の config に partial を混ぜて保存する (描き直さない)
             setWidgetConfig: (el, partial) => self.setWidgetConfig(el, partial, pluginId),
             getConfig: () => self.getPluginConfig(pluginId),
@@ -738,7 +745,7 @@ class BookshelfPluginAPI {
     // 大きさ (イシュー#830): allowedSizes = 'sm'|'md'|'lg'|'xl' (dashboard の SIZE_COLS のキー)。
     // 旧い allowedSpans (列数) だけ渡された時は最寄りのキーへ写す。どちらも無ければ4つ全部。
     // 本体の id と、別のプラグインが登録済みの id は受け付けない (同じプラグインの登録し直しは通す)。
-    registerWidget({ id, label, icon, defaultSpan, allowedSizes, allowedSpans, settings, defaultLayout, render } = {}, pluginId = this._pluginId) {
+    registerWidget({ id, label, icon, defaultSpan, allowedSizes, allowedSpans, settings, defaultLayout, menuItems, render } = {}, pluginId = this._pluginId) {
         if (!id || typeof render !== 'function') {
             console.warn('[pluginAPI] registerWidget: id, render(host, app, config) are required');
             return null;
@@ -764,6 +771,7 @@ class BookshelfPluginAPI {
             pluginId,
             settingsFields: (typeof WidgetSettings !== 'undefined') ? WidgetSettings.normalizeFields(settings, undefined, `plugin "${pluginId}" widget "${id}"`) : [],
             defaultLayout: BookshelfPluginAPI.widgetDefaultLayoutFrom(defaultLayout, `plugin "${pluginId}" widget "${id}"`, BookshelfPluginAPI.widgetSizesFrom(allowedSizes, allowedSpans)),
+            menuItems: BookshelfPluginAPI.widgetMenuItemsFrom(menuItems, `plugin "${pluginId}" widget "${id}"`),
             render(host, app, config) {
                 try { render(host, app, config); }
                 catch (e) { console.error(`[plugin widget "${id}"]`, e); host.textContent = 'ウィジェットを出せませんでした'; }
@@ -788,6 +796,18 @@ class BookshelfPluginAPI {
         if (!(entry.settingsFields || []).length || typeof dash.openWidgetSettings !== 'function') return false;
         return dash.openWidgetSettings(uid, card) !== false;
     }
+    // el の1枚の「…」のメニューに、自分が申告した menuItems が出るか (イシュー#1000)。DOM の「…」は覗かず dashboard の状態で答える。
+    // false = カードの外・自分のプラグインのウィジェットでない・申告が1つも残っていない・「…」が出ない形 (切り替え '0'・編集モード中)
+    widgetMenuAvailable(el, pluginId = this._pluginId) {
+        const dash = this._app.dashboard;
+        const card = el && typeof el.closest === 'function' ? el.closest('.dashboard-widget') : null;
+        if (!dash || !card || typeof dash.widgetMenuShown !== 'function') return false;
+        const id = (card.dataset.widgetId || '').split('#')[0];
+        const entry = dash._registry && dash._registry[id];
+        if (!entry || !entry.plugin || entry.pluginId !== pluginId) return false;
+        if (!(entry.menuItems || []).length) return false;
+        return dash.widgetMenuShown() === true;
+    }
     // プラグインが自分のウィジェットの行の config に partial を混ぜて保存する (イシュー#986)。描き直さない。
     // el = render に渡した host かその中の要素。行は置いた1枚ごと (同じ部品を2枚置けば別の行)。
     // 自分のプラグインのウィジェットでない・partial が素のオブジェクトでない・カードと行が合わない・保存の失敗 → false
@@ -806,6 +826,33 @@ class BookshelfPluginAPI {
             return false;
         }
         return (await dash._setWidgetConfig(card, JSON.parse(JSON.stringify(partial)))) === true;
+    }
+    // registerWidget の menuItems (カードの「…」に足す項目・イシュー#1000) を [{ id, label, icon?, onSelect }] に揃える。
+    // 配列でない → []。id・label・onSelect が揃わない項目・重なった id (後ろ)・4つ目から は warn して捨てる。icon は文字列なら通す。
+    static widgetMenuItemsFrom(menuItems, where = '') {
+        if (!Array.isArray(menuItems)) {
+            if (menuItems !== undefined && menuItems !== null) console.warn(`[pluginAPI] registerWidget: menuItems が配列でないため使いません (${where})`);
+            return [];
+        }
+        const MAX = 3;
+        const out = [];
+        const seen = new Set();
+        for (const it of menuItems) {
+            const bad = (why) => console.warn(`[pluginAPI] registerWidget: menuItems の項目 ${why} のため捨てます (${where})`);
+            if (!it || typeof it !== 'object' || Array.isArray(it)) { bad('がオブジェクトでない'); continue; }
+            const id = typeof it.id === 'string' ? it.id : '';
+            if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(id)) { bad(`の id "${String(it.id)}" が形に合わない`); continue; }
+            const label = typeof it.label === 'string' ? it.label.trim() : '';
+            if (label.length < 1 || label.length > 20) { bad(`"${id}" の label が1〜20字でない`); continue; }
+            if (typeof it.onSelect !== 'function') { bad(`"${id}" の onSelect が関数でない`); continue; }
+            if (seen.has(id)) { bad(`"${id}" は id が重なる`); continue; }
+            if (out.length >= MAX) { bad(`"${id}" は ${MAX} つを超える`); continue; }
+            seen.add(id);
+            const item = { id, label, onSelect: it.onSelect };
+            if (typeof it.icon === 'string' && it.icon) item.icon = it.icon;
+            out.push(item);
+        }
+        return out;
     }
     // registerWidget の大きさの引数を allowedSizes (SIZE_COLS のキーの配列・SIZE_COLS の順) に揃える (イシュー#830)。
     static widgetSizesFrom(allowedSizes, allowedSpans) {

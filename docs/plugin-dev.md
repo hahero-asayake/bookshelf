@@ -386,6 +386,18 @@ api.registerWidget({ id: 'unread-goal', label: '積読を減らす', icon: 'targ
 api.registerWidget({ id: 'my-memo', label: 'メモ', icon: 'pin', defaultLayout: { after: 'today-pick' }, render(host) { /* ... */ } });
 ```
 
+カードの見出しの右の「…」のメニューに項目を足す時は、`menuItems: [{ id, label, icon?, onSelect }]` を渡します。項目は本体の項目（設定・後ろに追加・外す）の前に、渡した順で並びます（3つまで）。`id` は英小文字・数字で始まり、英小文字・数字・`_`・`-` の32字まで、`label` は1〜20字です。形の違う項目・同じ `id` の2つ目・4つ目からは、警告を出して落とします。押すと、メニューを閉じてカードを描き直した後に `onSelect({ host, config })` が呼ばれます。`host` はその時のカードの中身の要素（`render` に渡したのと同じ種類で、描き直しで新しくなった物）、`config` は置いた1枚の `config` の写しです。`onSelect` の例外と Promise の拒否は、本体がコンソールに出して握ります。
+
+「…」が出ない時があります（ホームの編集モード中・前の置き方の切り替えの時・古い本体）。カードの中に自前のボタンを残すかどうかは `api.widgetMenuAvailable(host)` で決めます。その1枚の「…」に自分の項目が出る時だけ `true` です。古い本体には関数そのものが無いので、`typeof` で見分けます。
+
+```js
+api.registerWidget({ id: 'my-memo', label: 'メモ', menuItems: [{ id: 'edit', label: '編集', icon: 'pencil', onSelect: ({ host }) => startEdit(host) }],
+    render(host) {
+        const inMenu = typeof api.widgetMenuAvailable === 'function' && api.widgetMenuAvailable(host);
+        if (!inMenu) { /* カードの中に「編集」のボタンを出す */ }
+    } });
+```
+
 カードの中に Markdown を出す時は `api.renderMarkdown(text)` で HTML の文字列にします。長文メモを公開の記事にする時と同じ処理です（生の HTML はエスケープされます。リンクと画像は `http(s)`・`mailto` だけ・リンクは新しいタブで開きます）。単独の改行はそのまま改行になります。包みの要素に class `md-body` を付けると、長文メモのプレビューと同じ見た目になります。
 
 ```js
@@ -536,8 +548,9 @@ api.registerCommand({
 | `removeCSS(id)` | 足した CSS を外す。 |
 | `registerDetailSection({ id, render })` | 本の詳細の末尾に節を足す。 |
 | `removeDetailSection(id)` | 節を外す。 |
-| `registerWidget({ id, label, icon?, defaultSpan?, allowedSizes?, settings?, defaultLayout?, render })` | ホームにウィジェットを足す。`defaultLayout` で既定の並びにも入る。 |
+| `registerWidget({ id, label, icon?, defaultSpan?, allowedSizes?, settings?, defaultLayout?, menuItems?, render })` | ホームにウィジェットを足す。`defaultLayout` で既定の並びにも入る。`menuItems` でカードの「…」に項目を足す。 |
 | `renderMarkdown(text)` | Markdown を HTML の文字列にする（長文メモを公開の記事にする時と同じ処理）。 |
+| `widgetMenuAvailable(el)` | 自分のウィジェットの1枚（`el` は `host` かその中）の「…」に、`menuItems` の項目が出るか（boolean）。カードの外・自分のでない・項目が無い・「…」が出ない形は `false`。 |
 | `openWidgetSettings(el)` | 自分のウィジェットの設定の面を開く（`el` は `render` に渡された `host` かその中の要素）。 |
 | `setWidgetConfig(el, partial)` | 自分のウィジェットの、置いた1枚（並びの行）の `config` に `partial`（素のオブジェクト）を混ぜて保存する。描き直さない。同じウィジェットを2枚置けば別々の `config` を持つ。戻り値は `Promise<boolean>`（自分のウィジェットでない・保存できない時は `false`）。 |
 | `removeWidget(id)` | ウィジェットを外す。 |
