@@ -51,14 +51,14 @@ async function serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId,
         return null;
     }
     if (!data) return null;
-    if (!data.articles.length) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
     // 札・アイコンのリンクは相対 (./<publicId>/)＝末尾 / の無い /<名前> は /<名前>/ へ送る
     if (slash < 0) {
         return new Response(null, { status: 301, headers: { 'Location': `${url.origin}/${encodeURIComponent(username)}/`, 'Cache-Control': 'no-store' } });
     }
     const html = renderUserPage({ username, origin: url.origin, ...data });
     const headers = serveHeaders('text/html; charset=utf-8', userPageEtag(data, html));
-    if (rec.unlisted === true) headers['X-Robots-Tag'] = 'noindex';
+    // 記事0本の人も開ける (ユーザが居ればアクセスできる・ハヘロ 12/20)。中身はプロフィールと「記事 0本」だけ＝検索には出さない (noindex)。
+    if (rec.unlisted === true || !data.articles.length) headers['X-Robots-Tag'] = 'noindex';
     const res = new Response(html, { headers });
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(cacheKey, res.clone()));
     countArticleView(request, env, ctx, { pathname, siteId });
@@ -276,7 +276,7 @@ export default {
         }
 
         // 利用者のページをハブが組む (イシュー#963・切り替え USER_PAGE_FROM_HUB・既定 "0")。門は #959 と同じ (texts_at>0)。
-        // 組めない (行無し・texts_at=0・例外) 時は下の今の道 (端末の index.html) のまま。記事0本の人は出さない (404)。
+        // 組めない (行無し・texts_at=0・例外) 時は下の今の道 (端末の index.html) のまま。記事0本の人もプロフィールと「記事 0本」で出す (noindex)。
         if ((sub === '' || sub === 'index.html') && env.USER_PAGE_FROM_HUB === '1' && env.DB && rec.uid) {
             const hubPage = await serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId, username, slash, cache, cacheKey });
             if (hubPage) return hubPage;

@@ -127,11 +127,14 @@ describe('切り替えが入: ハブが組む', () => {
         expect(isHubPage(await res.text())).toBe(true);
         expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
     });
-    it('記事0本は 404 noindex (出さない・写しに入れない)', async () => {
+    it('記事0本でも 200 でプロフィールと「記事 0本」を出す・noindex (ユーザが居ればアクセスできる・#973)', async () => {
         const res = await setup({ articles: [] }).get();
-        expect(res.status).toBe(404);
+        expect(res.status).toBe(200);
         expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
-        expect(puts).toEqual([]);
+        const html = await res.text();
+        expect(isHubPage(html)).toBe(true);
+        expect(html).toContain('記事 0本');
+        expect(html).not.toContain('<ul class="list">');
     });
     it('運営が非表示: 札と文・名前は URL の名前・自己紹介は出さない', async () => {
         const html = await (await setup({ status: 'hidden' }).get()).text();
