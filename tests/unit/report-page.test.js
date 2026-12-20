@@ -47,7 +47,7 @@ describe('renderReportPage', () => {
         expect(html).toContain('https://bookshelf.asayake.org/taro/pub-test01/');
         expect(html).toContain('id="gsi-btn-wrap"');
         expect(html).toMatch(/<form id="report-form" hidden/);
-        expect(html).toContain('/report.js?v=5');
+        expect(html).toContain('/report.js?v=6');
         REPORT_CATEGORIES.forEach(([v]) => expect(html).toContain(`value="${v}"`));
     });
 
@@ -246,8 +246,8 @@ describe('通報の頁: 種類の出し分けと対象の名前 (イシュー#86
             expect(html).not.toContain('<select');
             expect(html).toMatch(/<fieldset class="field" id="report-category">\s*<legend>通報の種類 <span[^>]*>必須<\/span><\/legend>/);
             expect(html).toContain('<button type="submit" id="report-submit" class="primary">通報を送る</button>');
-            expect(html).toContain('/report.js?v=5');
-            expect(html).not.toContain('/report.js?v=3');
+            expect(html).toContain('/report.js?v=6');
+            expect(html).not.toContain('/report.js?v=5');
         }
     });
 

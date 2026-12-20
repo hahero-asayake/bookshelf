@@ -41,7 +41,7 @@ export function reportCategoriesFor(kind) {
     return kind === 'profile' ? REPORT_CATEGORIES_PROFILE : REPORT_CATEGORIES;
 }
 // /report.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const REPORT_SCRIPT_VERSION = 5;
+export const REPORT_SCRIPT_VERSION = 6;
 
 // このページ専用の CSP。/public (記事・本棚トップ) の CSP (ADR-032: default-src 'none'; script-src 無し)
 // には一切手を入れず、この1ページだけ GIS と通報 API への通信を許可する。
@@ -283,7 +283,7 @@ export function renderReportScript(hubApiOrigin) {
       headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ articleUrl: cfg.target, category: category, reason: reason })
     }).then(function(res){
-      if (res.status === 404) { setError('対象が見つかりませんでした。一覧から外れたか、Asayake Reads の外のページです。'); if(btn) btn.disabled=false; return; }
+      if (res.status === 404) { setError('見つかりません。Asayake Reads で公開中のページではありません。'); if(btn) btn.disabled=false; return; }
       if (res.status === 429) { setError('本日の通報の上限に達しました。明日もう一度お試しください。'); if(btn) btn.disabled=false; return; }
       if (res.status === 401) { setError('ログインが切れています。もう一度ログインしてください。'); hubKeys.drop(); if(btn) btn.disabled=false; return; }
       if (res.status === 400) { setError('これは通報できません（自分の記事、または入力の不備です）。'); if(btn) btn.disabled=false; return; }

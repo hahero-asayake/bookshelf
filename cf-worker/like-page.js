@@ -13,7 +13,7 @@ import { HUB_KEY_STORE_JS } from './hub-key-store.js';
 import { HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
 
 // /like.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const LIKE_SCRIPT_VERSION = 3;
+export const LIKE_SCRIPT_VERSION = 4;
 // 頭の右のボタンは /top と同じ「記事を書く」(HUB_ACTION_WRITE・イシュー#1009 案B。前は「記事の一覧へ」→/top＝左の名前と同じ行き先)
 
 // 約束の文 (イシュー#979・ハヘロ決裁 問1 A＝スキした人は誰でも見られる)。privacy.html のスキの行と揃える
@@ -113,7 +113,7 @@ export function renderLikeScript(hubApiOrigin) {
   var root = document.getElementById('lk-root');
   var cfg = root ? { article: root.dataset.article || '', add: root.dataset.add === '1', googleClientId: root.dataset.googleClientId || '' } : {};
   ${HUB_KEY_STORE_JS}
-  var NOT_FOUND = 'この記事は見つかりませんでした。公開が取り消されたか、Asayake Reads の外の記事です。';
+  var NOT_FOUND = '記事が見つかりません。Asayake Reads で公開中の記事ではありません。';
   var started = false;
   function $(id){ return document.getElementById(id); }
   function setError(msg){ var el=$('lk-error'); if(el) el.textContent = msg || ''; }

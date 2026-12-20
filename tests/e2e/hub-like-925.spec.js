@@ -165,7 +165,7 @@ test('記事が無い URL・クエリ無し・鍵が切れた時の文', async (
     // 数を読む GET は R2 を見ないので、記事が無いと分かるのは付ける時 (ログインの後)
     await page.goto(`${HOST}/like?add=alice/ZZZZZZZZZ9`);
     await page.locator('#fake-gsi').click();
-    await expect(page.locator('#lk-error')).toHaveText('この記事は見つかりませんでした。公開が取り消されたか、Asayake Reads の外の記事です。');
+    await expect(page.locator('#lk-error')).toHaveText('記事が見つかりません。Asayake Reads で公開中の記事ではありません。');
     // クエリの無い /like は管理画面の「スキした記事」へ移る (#979)
     // (route.fulfill の 302 は Chromium が route を通さずに追う＝配信の応答で確かめる)
     const moved = await cdn.fetch(new Request(`${HOST}/like`, { redirect: 'manual' }), s.cdnEnv, ctx);
