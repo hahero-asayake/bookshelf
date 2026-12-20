@@ -2,7 +2,7 @@
 // 記事の HTML に数とリンクを差し込む形 (withLikeLink・readLikeCount) は #979 で無くした。
 // 鍵は target_type='article'・target_id='<siteId>/<publicId>'。
 //
-// スキのページ (/like・/like.js) も組む。型は #914 の /bookmarks (専用の CSP・no-store・noindex・Google でログイン→hub の /session・
+// スキのページ (/like・/like.js) も組む。?a= では数の下に「スキした人」の一覧を出す (#979)。クエリの無い /like は管理画面へ 302 (配信側)。型は #914 の /bookmarks (専用の CSP・no-store・noindex・Google でログイン→hub の /session・
 // 鍵は sessionStorage の bookshelf.hub.bookmarksKey を共有＝同じタブなら /bookmarks でのログインがそのまま効く)。
 // ?add=<名前>/<publicId> は開いた時に1回だけ付ける (ログインして鍵が在る時だけ)。付けた後は ?a= (見るだけ) に替え、
 // 読み直しても付け直さない。外すのは「スキを外す」だけ。bot・HEAD・先読みは鍵を持たないので付かない。
@@ -11,8 +11,13 @@ import { HUB_ENTRY_CSS, hubHeaderHtml } from './hub-chrome.js';
 import { reportPageCsp } from './report-page.js';
 
 // /like.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const LIKE_SCRIPT_VERSION = 2;
+export const LIKE_SCRIPT_VERSION = 3;
 export const LIKE_HEAD_ACTION = Object.freeze({ label: '記事の一覧へ', href: '/top' });
+
+// 約束の文 (イシュー#979・ハヘロ決裁 問1 A＝スキした人は誰でも見られる)。privacy.html のスキの行と揃える
+export const LIKE_PUBLIC_TEXT = '付けた人の名前は誰でも見られ、外すと消えます。';
+export const LIKE_LOGIN_TEXT = 'スキを付けるには、Google のログインが要ります。';
+export const LIKE_NAMELESS_TEXT = (n) => `ほかに、名前を付けていない人 ${n}人`;
 
 export function likePageCsp(hubApiOrigin) {
     return reportPageCsp(hubApiOrigin);
@@ -55,6 +60,11 @@ export function renderLikePage({ add = '', a = '', googleClientId = '' } = {}) {
   .lk-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 12px}
   .lk-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--hub-line);background:#fff;color:var(--hub-fg);font-size:14px;font-weight:600;cursor:pointer;text-decoration:none}
   .lk-btn:disabled{opacity:.6;cursor:default}
+  h2{font-size:16px;margin:24px 0 8px}
+  .lk-users{list-style:none;margin:0;padding:0;border-top:1px solid var(--hub-line)}
+  .lk-users li{border-bottom:1px solid var(--hub-line)}
+  .lk-users a{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 0;color:var(--hub-fg);text-decoration:none}
+  .lk-users img,.lk-users .lk-av{width:32px;height:32px;border-radius:50%;flex:none;background:var(--hub-soft)}
   a.back{color:var(--hub-accent)}
   [hidden]{display:none !important}
 </style>
@@ -64,13 +74,13 @@ ${hubHeaderHtml({ action: LIKE_HEAD_ACTION })}
 <main id="lk-root" class="hub-main lk-main" data-article="${esc(q.article)}"${q.add ? ' data-add="1"' : ''} data-google-client-id="${esc(googleClientId)}">
   <h1>スキ</h1>
   <p class="hint">読んでよかった記事に付ける印です。</p>
-  <p class="hint">記事のページに出るのは数だけで、誰が付けたかは出ません。</p>
+  <p class="hint">${LIKE_PUBLIC_TEXT}</p>
   <p id="lk-error" role="alert"></p>
   <p id="lk-status" role="status" aria-live="polite"></p>
   <p id="lk-count"></p>
   <p id="lk-noquery" class="hint"${q.article ? ' hidden' : ''}>記事のページの「スキ」から開いてください。 <a class="back" href="/top">記事の一覧へ</a></p>
   <section id="lk-login" hidden>
-    <p class="hint">スキを付けるには、Google のログインが要ります。</p>
+    <p class="hint">${LIKE_LOGIN_TEXT}</p>
     <div id="gsi-btn-wrap"></div>
   </section>
   <div id="lk-actions" class="lk-actions" hidden>
@@ -78,6 +88,12 @@ ${hubHeaderHtml({ action: LIKE_HEAD_ACTION })}
     <button type="button" id="lk-on" class="lk-btn" hidden>スキする</button>
     <a id="lk-back" class="lk-btn" href="${esc(q.article || '/top')}">記事へ戻る</a>
   </div>
+  <section id="lk-users" aria-labelledby="lk-users-h" hidden>
+    <h2 id="lk-users-h">スキした人</h2>
+    <ul id="lk-users-list" class="lk-users"></ul>
+    <p id="lk-nameless" class="hint" hidden></p>
+    <button type="button" id="lk-users-more" class="lk-btn" hidden>もっと見る</button>
+  </section>
   <p id="lk-delay" class="hint" hidden>記事のページの数に出るまで、1〜2分かかることがあります。</p>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="/like.js?v=${LIKE_SCRIPT_VERSION}"></script>
@@ -196,10 +212,38 @@ export function renderLikeScript(hubApiOrigin) {
     if (wrap) google.accounts.id.renderButton(wrap, { theme: 'outline', size: 'large', text: 'signin_with' });
   }
 
+  // スキした人 (イシュー#979)：GET /community/stars/users (鍵なし・20人ずつ・名前を出せない人は数だけ・60秒の写し)
+  var usersNext = null, nameless = 0;
+  function drawUsers(d){
+    var ul = $('lk-users-list'); if (!ul) return;
+    (d.users || []).forEach(function(u){
+      if (!u || typeof u.url !== 'string' || u.url.charAt(0) !== '/') return;
+      var li = document.createElement('li'), a = document.createElement('a');
+      a.href = u.url;
+      if (u.avatar) { var img = document.createElement('img'); img.src = u.avatar; img.alt = ''; img.width = 32; img.height = 32; a.appendChild(img); }
+      else { var sp = document.createElement('span'); sp.className = 'lk-av'; a.appendChild(sp); }
+      a.appendChild(document.createTextNode(u.name || ''));
+      li.appendChild(a); ul.appendChild(li);
+    });
+    nameless += Number(d.nameless) || 0;
+    var nl = $('lk-nameless');
+    if (nl) { nl.textContent = ${JSON.stringify(LIKE_NAMELESS_TEXT('N'))}.replace('N', String(nameless)); nl.hidden = nameless <= 0; }
+    usersNext = d.next || null;
+    show('lk-users-more', !!usersNext);
+    show('lk-users', ul.children.length > 0 || nameless > 0);
+  }
+  function loadUsers(cursor){
+    var q = '/community/stars/users?articleUrl=' + encodeURIComponent(cfg.article) + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '');
+    return fetch(HUB + q).then(function(res){ return res.ok ? res.json() : null; })
+      .then(function(d){ if (d) drawUsers(d); }).catch(function(){});
+  }
+  var more = $('lk-users-more'); if (more) more.addEventListener('click', function(){ if (usersNext) loadUsers(usersNext); });
+
   var off = $('lk-off'); if (off) off.addEventListener('click', function(){ send(false, off); });
   var on = $('lk-on'); if (on) on.addEventListener('click', function(){ send(true, on); });
 
   if (!cfg.article) return;
+  loadUsers(null);
   if (getKey()) start();
   else {
     show('lk-login', true);

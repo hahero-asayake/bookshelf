@@ -146,7 +146,7 @@ describe('/reader-actions (枠のページ)', () => {
         expect(html).not.toMatch(/\son[a-z]+=/i);
         // script が動かない時の字のリンク (枠を出て今の受け口へ)
         expect(html).toContain(`href="/like?add=alice/${PID}" target="_top"`);
-        expect(html).toContain(`href="/bookmarks?add=alice/${PID}" target="_top"`);
+        expect(html).toContain('href="/me?tab=bookmarks" target="_top"');   // /bookmarks は無くした＝管理画面の一覧へ
         expect(html).toContain(`href="/like?a=alice/${PID}" target="_top"`);
         expect(html).toContain('data-google-client-id="cid"');
         expect(html).not.toContain('ハブ');

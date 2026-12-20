@@ -98,7 +98,7 @@ export const BANNER_INTERVAL_MS = 6000;
 // /top だけの CSP (動く script は自前の /top.js だけ。JSON-LD はデータなので走らない)。
 export const TOP_CSP = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'";
 // /top.js の版 (配る口は max-age=3600 で版が無い＝読み方を変えたら必ず上げる)
-export const TOP_SCRIPT_VERSION = 6;
+export const TOP_SCRIPT_VERSION = 7;
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 const LOGIN_ICON = '<svg class="hub-login-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
 // ログインの入口 (イシュー#954) は GOOGLE_CLIENT_ID と HUB_API_ORIGIN の両方が在る時だけ出す (通報の頁と同じ安全側)。
@@ -146,7 +146,7 @@ export const HUB_LOGIN_CSS = `  .hub-head-in { position: relative; }
   .hub-menu a, .hub-menu button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 16px; font: inherit; font-size: 14px; color: var(--hub-fg); text-decoration: none; background: none; border: 0; text-align: left; cursor: pointer; }
   .hub-menu-login { padding: 12px 16px; }
   .hub-login-ic { display: none; }
-  /* 頭に「ログイン」の字が入らない幅 (イシュー954 の step2 で実測): 390 未満は人の印、359 以下は入口もアイコンも出さない (ログインは /bookmarks から) */
+  /* 頭に「ログイン」の字が入らない幅 (イシュー954 の step2 で実測): 390 未満は人の印、359 以下は入口もアイコンも出さない (ログインは /me から) */
   @media (max-width: 389.98px) {
     .hub-login { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; border: 1px solid var(--hub-edge); border-radius: 50%; }
     .hub-login-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -157,10 +157,10 @@ export const HUB_LOGIN_CSS = `  .hub-head-in { position: relative; }
   }
   .hub-login-err { margin: 8px 0 0; font-size: 14px; color: var(--hub-fg); }
 `;
-// 頭のログインの入口 (a#hub-login)。script が動かない時は /bookmarks のログインへ行く。conf は hubLoginConf の戻り値
+// 頭のログインの入口 (a#hub-login)。script が動かない時は管理画面 /me のログインへ行く (#979 で /bookmarks を無くした)。conf は hubLoginConf の戻り値
 export function hubLoginLead(conf) {
     if (!conf) return '';
-    return `<a class="hub-login" id="hub-login" href="/bookmarks" aria-label="ログイン" data-hub="${escapeHtml(conf.hub)}" data-gid="${escapeHtml(conf.gid)}"><span class="hub-login-tx">ログイン</span>${LOGIN_ICON}</a>`;
+    return `<a class="hub-login" id="hub-login" href="/me" aria-label="ログイン" data-hub="${escapeHtml(conf.hub)}" data-gid="${escapeHtml(conf.gid)}"><span class="hub-login-tx">ログイン</span>${LOGIN_ICON}</a>`;
 }
 export { topLoginConf as hubLoginConf };
 
@@ -266,7 +266,7 @@ export const HUB_LOGIN_SCRIPT = `(function () {
   function menuBox() {
     var m = me(), base = /^https:[/][/]/.test(m.bookshelfBase || '') ? m.bookshelfBase : '';
     // 行は1つの配列に置く。管理画面 (イシュー#962) の行は /session の pushSplit が true の人だけ (切り替え PUSH_SPLIT の裏)
-    var rows = [m.pushSplit === true ? ['管理画面', '/me'] : null, base ? ['自分のページ', base] : null, ['ブックマークした記事', '/bookmarks'], ['ログアウト', null]];
+    var rows = [['管理画面', '/me'], base ? ['自分のページ', base] : null, ['ログアウト', null]];   // 管理画面は記事を書かない人にも出す (スキ・ブックマークの一覧・#979)
     var ul = document.createElement('ul');
     rows.forEach(function (r) {
       if (!r) return;
@@ -399,7 +399,7 @@ ${sort === 'likes' ? '<input type="hidden" name="sort" value="likes">\n' : ''}</
         : '';
     const emptyText = tag ? `「#${escapeHtml(tag)}」の付いた記事はありません。`
         : q ? `「${escapeHtml(q)}」を含むタグの付いた記事はありません。` : 'まだ公開された記事がありません。';
-    // ログインの入口 (イシュー#954)。script が動かない時は /bookmarks のログインへ行く
+    // ログインの入口 (イシュー#954)。script が動かない時は /me のログインへ行く (#979)
     const lc = topLoginConf(env);
     // 390 未満は字を隠して人の印 (lucide user)、359 以下は出さない (CSS・②判断 2026-12-17＝今の部品の見た目を変えない)
     const loginLead = hubLoginLead(lc);

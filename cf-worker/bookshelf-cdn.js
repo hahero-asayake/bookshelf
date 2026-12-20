@@ -36,10 +36,10 @@ import { renderTopPage, TOP_SCRIPT } from './top-page.js';
 import { renderAboutPage, renderWritingPage } from './about-page.js';
 import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo } from './report-page.js';
 import { lookupReportTarget } from './report-target.js';
-import { renderBookmarksPage, renderBookmarksScript, bookmarksPageCsp } from './bookmarks-page.js';
+import { ME_BOOKMARKS_PATH, ME_LIKES_PATH } from './bookmarks-page.js';
 import { renderLikePage, renderLikeScript, likePageCsp } from './like-page.js';
 import { countArticleView } from './view-count.js';
-import { buildUserPageData, renderUserPage, userPageEtag, userPageRecState, isSiteSuspended } from './user-page.js';
+import { buildUserPageData, renderUserPage, userPageEtag, userPageRecState, isSiteSuspended, publicPersonOf, likedArticlesOf } from './user-page.js';
 import { renderMePage, renderMeScript, mePageCsp } from './me-page.js';
 
 // 利用者のページをハブが組んで配る (イシュー#963)。null を返したら呼び手は今の道 (R2 の index.html) へ進む。
@@ -57,7 +57,14 @@ async function serveHubUserPage(request, env, ctx, { url, pathname, rec, siteId,
     if (slash < 0) {
         return new Response(null, { status: 301, headers: { 'Location': `${url.origin}/${encodeURIComponent(username)}/`, 'Cache-Control': 'no-store' } });
     }
-    const html = renderUserPage({ username, origin: url.origin, ...data });
+    // スキした記事 (イシュー#979・問2 A)：名前を出す判定 (publicPersonOf) に当たる人だけ。20本ずつ・続きは ?likes=<cursor>
+    let liked = null;
+    try {
+        if (await publicPersonOf(env, rec.uid)) liked = await likedArticlesOf(env, rec.uid, { cursor: url.searchParams.get('likes') || '' });
+    } catch (e) {
+        console.warn('[user-page] スキした記事を読めない:', e && e.message);
+    }
+    const html = renderUserPage({ username, origin: url.origin, ...data, liked });
     const headers = serveHeaders('text/html; charset=utf-8', userPageEtag(data, html));
     // 記事0本の人も開ける (ユーザが居ればアクセスできる・ハヘロ 12/20)。中身はプロフィールと「記事 0本」だけ＝検索には出さない (noindex)。
     if (rec.unlisted === true || !data.articles.length) headers['X-Robots-Tag'] = 'noindex';
@@ -144,30 +151,9 @@ export default {
             });
         }
 
-        // /bookmarks (ブックマークのページ・イシュー#914): 通報の頁と同じ形 (専用の CSP・no-store・noindex)。
-        // KV も D1 も読まない (付ける・一覧はページの script が hub へ送る)。?add=<名前>/<publicId> は形を見るだけ。
-        if (username === 'bookmarks' && !sub) {
-            const html = renderBookmarksPage({ add: url.searchParams.get('add') || '', googleClientId: env.GOOGLE_CLIENT_ID || '' });
-            return new Response(html, {
-                headers: {
-                    'Content-Type': 'text/html; charset=utf-8',
-                    'X-Content-Type-Options': 'nosniff',
-                    'Referrer-Policy': 'no-referrer',
-                    'Content-Security-Policy': bookmarksPageCsp(env.HUB_API_ORIGIN || 'https://hub.asayake.org'),
-                    'Cache-Control': 'no-store',
-                    'X-Robots-Tag': 'noindex'
-                }
-            });
-        }
-        if (username === 'bookmarks.js') {
-            return new Response(renderBookmarksScript(env.HUB_API_ORIGIN || 'https://hub.asayake.org'), {
-                headers: {
-                    'Content-Type': 'application/javascript; charset=utf-8',
-                    'X-Content-Type-Options': 'nosniff',
-                    'Cache-Control': 'public, max-age=3600'
-                }
-            });
-        }
+        // /bookmarks (旧ブックマークのページ・イシュー#914) はイシュー#979 で無くした＝一覧と取り消しは管理画面のタブへ寄せた。
+        // 古い URL (/bookmarks・/bookmarks?add=) は管理画面の「ブックマークした記事」へ 302。/bookmarks.js は下の予約語の 404。
+        if (username === 'bookmarks' && !sub) return redirectNoStore(new URL(ME_BOOKMARKS_PATH, url).toString());
 
         // /me (管理画面・イシュー#962): /bookmarks と同じ形 (専用の CSP・no-store・noindex)。KV も D1 も読まない
         // (データはページの script が hub の切り替え PUSH_SPLIT の裏の口へ送る)。?tab= は形を見るだけ。/me/x は下の予約語の 404。
@@ -197,6 +183,8 @@ export default {
         // /like (スキのページ・イシュー#925): /bookmarks と同じ形 (専用の CSP・no-store・noindex)。KV も D1 も読まない
         // (数を読む・付ける・外すはページの script が hub へ送る)。?add= / ?a= は形を見るだけ。
         if (username === 'like' && !sub) {
+            // クエリ (?a= / ?add=) が無い /like は管理画面の「スキした記事」へ (イシュー#979)
+            if (!url.searchParams.get('a') && !url.searchParams.get('add')) return redirectNoStore(new URL(ME_LIKES_PATH, url).toString());
             const html = renderLikePage({ add: url.searchParams.get('add') || '', a: url.searchParams.get('a') || '', googleClientId: env.GOOGLE_CLIENT_ID || '' });
             return new Response(html, {
                 headers: {
@@ -274,7 +262,9 @@ export default {
         }
 
         const cache = caches.default;
-        const cacheKey = new Request(url.origin + pathname, { method: 'GET' });
+        // 利用者のページの「スキした記事」の続き (?likes=<cursor>・イシュー#979) は別の写しに置く (他のクエリは今どおり捨てる)
+        const likesCursor = (sub === '' || sub === 'index.html') && /^\d{1,6}$/.test(url.searchParams.get('likes') || '') ? url.searchParams.get('likes') : '';
+        const cacheKey = new Request(url.origin + pathname + (likesCursor ? `?likes=${likesCursor}` : ''), { method: 'GET' });
         const cached = await cache.match(cacheKey);
         if (cached) {
             countArticleView(request, env, ctx, { pathname }); // 閲覧数 (HIT の道・イシュー#914)
@@ -349,3 +339,8 @@ export default {
         return request.method === 'HEAD' ? new Response(null, { status: res.status, headers: res.headers }) : res;
     }
 };
+
+// 302 (転送先は毎回同じでも、旧ページの置き換えは後で変わり得る＝写しに残さない)
+function redirectNoStore(location) {
+    return new Response(null, { status: 302, headers: { 'Location': location, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+}

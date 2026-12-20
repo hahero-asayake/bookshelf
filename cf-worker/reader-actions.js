@@ -3,7 +3,7 @@
 // (iframe /reader-actions?a=<名前>/<publicId>) を1つ差し込み、記事のページの CSP には frame-src の道1本だけを足す。
 // 枠の中では script (/reader-actions.js・外ファイル) が動き、押してもページは移らない (その場で付く/外れる)。
 // 鍵が無い時は枠の中で Google のログイン→ hub の /session→ 押した操作を続ける。
-// script が動かない時は字のリンク (target=_top で /like?add=・/bookmarks?add=＝今の受け口) のまま。
+// script が動かない時は字のリンク (target=_top で /like?add=・管理画面の「ブックマークした記事」。/bookmarks は #979 で無くした) のまま。
 // 記事を決めるのは枠の URL の ?a= だけ (記事の HTML から枠の中は触れない・script は自分の枠の DOM だけを触る)。
 // 数は枠が hub から読む＝記事の HTML に数を入れない (配信は D1 を読まない)。見た目の作り直しは #1005。
 import { reportPageCsp } from './report-page.js';
@@ -84,7 +84,7 @@ export function renderReaderActions({ a = '', googleClientId = '' } = {}) {
   <div class="ra-row">
     <a id="ra-like-link" class="ra-btn" href="/like?add=${art}" target="_top" rel="nofollow">スキ</a>
     <button id="ra-like" class="ra-btn" type="button" aria-pressed="false" hidden>スキ<span id="ra-like-n" class="ra-n"></span></button>
-    <a id="ra-bm-link" class="ra-btn" href="/bookmarks?add=${art}" target="_top" rel="nofollow">ブックマークする</a>
+    <a id="ra-bm-link" class="ra-btn" href="/me?tab=bookmarks" target="_top" rel="nofollow">ブックマークする</a>
     <button id="ra-bm" class="ra-btn" type="button" aria-pressed="false" hidden>ブックマークする</button>
     <a id="ra-likers" class="ra-sub" href="/like?a=${art}" target="_top" hidden>スキした人（<span id="ra-likers-n"></span>人）</a>
   </div>

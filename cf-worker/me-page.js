@@ -16,10 +16,17 @@ import { LINK_KIND_BY_HOST } from './profile-part.js';
 import { HUB_INITIAL_JS, HUB_LOGIN_CSS, HUB_LOGIN_SCRIPT, hubLoginConf, hubLoginLead } from './top-page.js';
 
 // /me.js の版 (古い script が max-age=3600 で残るため、読み方を変えたら必ず上げる)
-export const ME_SCRIPT_VERSION = 6;
+export const ME_SCRIPT_VERSION = 7;
 
 // タブ (並び順もこの順)。?tab= が無い・知らない値は記事
-export const ME_TABS = Object.freeze([['posts', '記事'], ['stats', '数字'], ['settings', '設定']]);
+export const ME_TABS = Object.freeze([['posts', '記事'], ['stats', '数字'], ['settings', '設定'], ['likes', 'スキした記事'], ['bookmarks', 'ブックマークした記事']]);
+// 読む人の一覧のタブ (イシュー#979)。記事を書かない人 (公開の切り替えが off・公開していない人) も開ける＝公開の欄は読まない。
+// 口は GET /community/me/likes・/community/me/bookmarks (本人だけ)。20本ずつ出し、続きは「もっと見る」。外すのはその場で。
+export const ME_READ_TABS = Object.freeze({
+    likes: { path: '/community/me/likes', field: 'likes', put: '/community/stars', off: 'スキを外す', done: 'スキを外しました。', empty: 'スキした記事はまだありません。' },
+    bookmarks: { path: '/community/me/bookmarks', field: 'bookmarks', put: '/community/bookmarks', off: 'ブックマークを外す', done: 'ブックマークを外しました。', empty: 'ブックマークした記事はまだありません。' }
+});
+export const ME_READ_PAGE = 20;
 export function meTab(raw) {
     const t = String(raw || '');
     return ME_TABS.some(([id]) => id === t) ? t : 'posts';
@@ -69,8 +76,8 @@ ${HUB_LOGIN_CSS}  *{box-sizing:border-box}
   [hidden]{display:none !important}
   .me-main{max-width:880px}
   h1{font-family:var(--hub-serif);font-size:24px;margin:0 0 8px}
-  .me-tabs{display:flex;gap:4px;box-shadow:inset 0 -1px 0 var(--hub-line);margin:0 0 16px}
-  .me-tab{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;color:var(--hub-sub);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}
+  .me-tabs{display:flex;gap:4px;overflow-x:auto;box-shadow:inset 0 -1px 0 var(--hub-line);margin:0 0 16px}
+  .me-tab{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;white-space:nowrap;color:var(--hub-sub);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}
   .me-tab[aria-current]{color:var(--hub-fg);border-bottom-color:var(--hub-fg)}
   .hint{font-size:14px;color:var(--hub-sub);margin:0 0 16px}
   .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 16px;border-radius:22px;border:1px solid var(--me-edge);background:var(--hub-bg);color:var(--hub-fg);font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none}
@@ -92,6 +99,8 @@ ${HUB_LOGIN_CSS}  *{box-sizing:border-box}
   .flt option{padding:0 4px;gap:8px}
   .bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;margin:0 0 8px;background:var(--hub-soft);border:1px solid var(--hub-line);border-radius:8px;font-size:14px}
   .me-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--hub-line)}
+  .me-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--hub-line)}
+  .me-row>a{flex:1 1 200px;min-height:44px;display:flex;align-items:center;color:var(--hub-fg)}
   .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--hub-line)}
   .row-check{grid-column:1;min-width:24px;min-height:44px;display:flex;align-items:center}
   .row-check input{width:20px;height:20px}
@@ -187,6 +196,11 @@ ${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead })}
     </div>
     <ul id="me-list" class="me-list"></ul>
     <p id="me-empty" hidden></p>
+  </section>
+  <section id="me-reads" aria-label="${esc((ME_TABS.find(([id]) => id === cur) || [])[1] || '')}" hidden>
+    <ul id="me-reads-list" class="me-list"></ul>
+    <p id="me-reads-empty" class="hint" hidden></p>
+    <button type="button" class="btn" id="me-reads-more" hidden>もっと見る</button>
   </section>
   <section id="me-stats" aria-label="数字" hidden>
     <div class="chips" id="me-period" role="group" aria-label="期間" style="margin:0 0 8px">
@@ -291,7 +305,7 @@ export function renderMeScript(hubApiOrigin) {
   }
   function showLoginError(msg){
     put(KEY, null); put(ME, null);
-    $('me-login').hidden = false; ['me-posts', 'me-stats', 'me-settings'].forEach(function(id){ $(id).hidden = true; });
+    $('me-login').hidden = false; ['me-posts', 'me-stats', 'me-settings', 'me-reads'].forEach(function(id){ $(id).hidden = true; });
     setError(msg || '');
   }
   // 読む口が 200 なら切り替えが効いている人＝頭のメニューに「管理画面」の行を出す印 (bookshelf.hub.me の pushSplit) を合わせる。
@@ -714,7 +728,54 @@ export function renderMeScript(hubApiOrigin) {
     }).catch(fail).then(function(){ b.disabled = false; });
   });
 
+  // ---- スキした記事・ブックマークした記事 (イシュー#979) ----
+  var READ = ${JSON.stringify(ME_READ_TABS)}, READ_PAGE = ${ME_READ_PAGE};
+  var reads = [], readShown = 0;
+  function readRow(conf, it){
+    var li = document.createElement('li'); li.className = 'me-row';
+    var a = document.createElement('a'); a.href = it.url; a.textContent = it.title || it.url; li.appendChild(a);
+    if (it.author) { var by = document.createElement('span'); by.className = 'hint'; by.textContent = ' ' + it.author; li.appendChild(by); }
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = conf.off;
+    b.addEventListener('click', function(){
+      b.disabled = true; setError(''); setStatus('');
+      api(conf.put, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ articleUrl: it.url, on: false }) })
+        .then(function(r){
+          if (r.status === 401) { showLoginError('ログインが切れています。もう一度ログインしてください。'); return; }
+          if (!r.ok && r.status !== 404) { b.disabled = false; setError('外せませんでした。時間をおいて、もう一度お試しください。'); return; }
+          reads = reads.filter(function(x){ return x !== it; }); readShown = Math.max(0, readShown - 1);
+          li.parentNode && li.parentNode.removeChild(li);
+          setStatus(conf.done);
+          if (!reads.length) { $('me-reads-empty').textContent = conf.empty; $('me-reads-empty').hidden = false; }
+        }).catch(function(){ b.disabled = false; setError('通信に失敗しました。時間をおいて、もう一度お試しください。'); });
+    });
+    li.appendChild(b);
+    return li;
+  }
+  function drawReadsMore(conf){
+    var ul = $('me-reads-list');
+    reads.slice(readShown, readShown + READ_PAGE).forEach(function(it){ ul.appendChild(readRow(conf, it)); });
+    readShown = Math.min(reads.length, readShown + READ_PAGE);
+    $('me-reads-more').hidden = readShown >= reads.length;
+  }
+  function loadReads(){
+    var conf = READ[TAB];
+    $('me-reads').hidden = false;
+    api(conf.path).then(function(r){
+      if (r.status === 401) { showLoginError('ログインが切れています。もう一度ログインしてください。'); return null; }
+      if (!r.ok) { setError('一覧を読めませんでした。時間をおいて、再読み込みしてください。'); return null; }
+      return r.json();
+    }).then(function(d){
+      if (!d) return;
+      reads = (d[conf.field] || []).filter(function(it){ return it && typeof it.url === 'string' && ARTICLE_RE.test(it.url); });
+      readShown = 0; $('me-reads-list').textContent = '';
+      $('me-reads-empty').textContent = conf.empty; $('me-reads-empty').hidden = reads.length > 0;
+      drawReadsMore(conf);
+    }).catch(function(){ setError('通信に失敗しました。時間をおいて、再読み込みしてください。'); });
+  }
+  $('me-reads-more').addEventListener('click', function(){ if (READ[TAB]) drawReadsMore(READ[TAB]); });
+
   function start(){
+    if (READ[TAB]) return loadReads();
     if (TAB === 'stats') return loadStats();
     if (TAB === 'settings') return loadSettings();
     return loadPosts();

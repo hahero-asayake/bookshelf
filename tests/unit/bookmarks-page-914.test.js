@@ -1,9 +1,10 @@
 // @vitest-environment node
-// イシュー#914: ブックマークのページ (/bookmarks・/bookmarks.js) と、記事のページの「ブックマークする」の差し込み。
+// イシュー#914 で作ったブックマークのページ (/bookmarks) は、イシュー#979 で無くした (一覧と取り消しは管理画面のタブ)。
+// 古い URL が管理画面へ 302 で送られる事・/bookmarks.js が無い事・記事の URL の形 (parseBookmarkAdd) を見る。
 // 配信 Worker (bookshelf-cdn) の fetch を通す (経路を通す)。
 import { describe, it, expect, beforeEach } from 'vitest';
 import worker from '../../cf-worker/bookshelf-cdn.js';
-import { renderBookmarksPage, renderBookmarksScript, parseBookmarkAdd, BOOKMARKS_SCRIPT_VERSION } from '../../cf-worker/bookmarks-page.js';
+import { parseBookmarkAdd, ME_BOOKMARKS_PATH, ME_LIKES_PATH } from '../../cf-worker/bookmarks-page.js';
 import { isReservedTopLevel, isValidUsername } from '../../cf-worker/reserved-usernames.js';
 
 function makeKV(initial = {}) {
@@ -21,63 +22,39 @@ const env = (extra = {}) => ({ KV: makeKV(), BUCKET: makeBucket(), GOOGLE_CLIENT
 beforeEach(() => { globalThis.caches = { default: { async match() { return null; }, async put() {} } }; });
 
 
-describe('/bookmarks のページ', () => {
-    it('200・専用の CSP (自ホストの script と GIS・hub への接続だけ)・no-store・noindex', async () => {
-        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/bookmarks'), env(), ctx);
-        expect(res.status).toBe(200);
-        const csp = res.headers.get('Content-Security-Policy');
-        expect(csp).toContain("script-src 'self' https://accounts.google.com/gsi/client");
-        expect(csp).toContain("connect-src 'self' https://accounts.google.com https://hub.asayake.org");
-        expect(csp).toContain("form-action 'none'");
-        expect(res.headers.get('Cache-Control')).toBe('no-store');
-        expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
-        const html = await res.text();
-        expect(html).toContain('<meta name="robots" content="noindex,nofollow">');
-        expect(html).toContain(`/bookmarks.js?v=${BOOKMARKS_SCRIPT_VERSION}`);
-        expect(html).toContain('data-google-client-id="cid"');
-        expect(html).not.toMatch(/<script>(?!<\/script>)/);   // インラインの script は無い
-    });
-
-    it('?add=<名前>/<publicId> は記事の URL にして data-add に入れる。形の違う値は入れない', async () => {
-        const ok = await (await worker.fetch(new Request('https://bookshelf.asayake.org/bookmarks?add=alice/AAAAAAAAA1'), env(), ctx)).text();
-        expect(ok).toContain('data-add="https://bookshelf.asayake.org/alice/AAAAAAAAA1/"');
-        for (const bad of ['alice', 'alice/short', '"><script>x</script>/AAAAAAAAA1', 'https://evil.example/x/AAAAAAAAA1/', 'Alice/AAAAAAAAA1']) {
-            const html = await (await worker.fetch(new Request('https://bookshelf.asayake.org/bookmarks?add=' + encodeURIComponent(bad)), env(), ctx)).text();
-            expect(html).toContain('data-add=""');
-            expect(html).not.toContain('<script>x');
+describe('/bookmarks (無くした・#979)', () => {
+    it('/bookmarks と /bookmarks?add= は管理画面の「ブックマークした記事」へ 302・写しに残さない・noindex', async () => {
+        for (const q of ['', '?add=alice/AAAAAAAAA1', '?add=' + encodeURIComponent('"><script>x</script>/AAAAAAAAA1')]) {
+            const res = await worker.fetch(new Request('https://bookshelf.asayake.org/bookmarks' + q), env(), ctx);
+            expect(res.status, q).toBe(302);
+            expect(res.headers.get('Location'), q).toBe('https://bookshelf.asayake.org/me?tab=bookmarks');
+            expect(res.headers.get('Cache-Control'), q).toBe('no-store');
+            expect(res.headers.get('X-Robots-Tag'), q).toBe('noindex');
         }
-        expect(parseBookmarkAdd('bob/BBBBBBBBB1/')).toBe('https://bookshelf.asayake.org/bob/BBBBBBBBB1/');
+        expect(ME_BOOKMARKS_PATH).toBe('/me?tab=bookmarks');
     });
 
-    it('/bookmarks.js は JS で配り、hub の /session・PUT /community/bookmarks・GET /community/me/bookmarks を呼ぶ。鍵は sessionStorage', async () => {
-        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/bookmarks.js'), env(), ctx);
-        expect(res.status).toBe(200);
-        expect(res.headers.get('Content-Type')).toContain('application/javascript');
-        const js = await res.text();
-        expect(js).toContain('"https://hub.asayake.org"');
-        expect(js).toContain("HUB + '/session'");
-        expect(js).toContain("HUB + '/community/bookmarks'");
-        expect(js).toContain("method: 'PUT'");
-        expect(js).toContain("HUB + '/community/me/bookmarks'");
-        expect(js).toContain('sessionStorage');
-        expect(js).not.toContain('localStorage');
-        expect(js).not.toContain('innerHTML');   // 一覧の字は textContent で入れる
-        expect(() => new Function(js)).not.toThrow();
+    it('クエリの無い /like は管理画面の「スキした記事」へ 302。?a= / ?add= は今どおり /like のページ', async () => {
+        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/like'), env(), ctx);
+        expect(res.status).toBe(302);
+        expect(res.headers.get('Location')).toBe('https://bookshelf.asayake.org/me?tab=likes');
+        expect(ME_LIKES_PATH).toBe('/me?tab=likes');
+        for (const q of ['?a=alice/AAAAAAAAA1', '?add=alice/AAAAAAAAA1']) {
+            expect((await worker.fetch(new Request('https://bookshelf.asayake.org/like' + q), env(), ctx)).status, q).toBe(200);
+        }
     });
 
-    it('/bookmarks/x は 404 (専用ページは /bookmarks だけ)。bookmarks は利用者名に取れない', async () => {
+    it('/bookmarks.js と /bookmarks/x は 404。bookmarks は利用者名に取れないまま', async () => {
+        expect((await worker.fetch(new Request('https://bookshelf.asayake.org/bookmarks.js'), env(), ctx)).status).toBe(404);
         expect((await worker.fetch(new Request('https://bookshelf.asayake.org/bookmarks/x'), env(), ctx)).status).toBe(404);
         expect(isReservedTopLevel('bookmarks')).toBe(true);
         expect(isReservedTopLevel('bookmarks.js')).toBe(true);
         expect(isValidUsername('bookmarks')).toBe(false);
     });
 
-    it('renderBookmarksPage は ブックマーク の題・ログインの欄・一覧の欄を持つ', () => {
-        const html = renderBookmarksPage({});
-        expect(html).toContain('<h1>ブックマーク</h1>');
-        expect(html).toContain('id="gsi-btn-wrap"');
-        expect(html).toContain('id="bm-list"');
-        expect(renderBookmarksScript('https://hub.example')).toContain('"https://hub.example"');
+    it('parseBookmarkAdd は <名前>/<publicId> だけを記事の URL にする', () => {
+        expect(parseBookmarkAdd('bob/BBBBBBBBB1/')).toBe('https://bookshelf.asayake.org/bob/BBBBBBBBB1/');
+        for (const bad of ['alice', 'alice/short', '"><script>x</script>/AAAAAAAAA1', 'https://evil.example/x/AAAAAAAAA1/', 'Alice/AAAAAAAAA1']) expect(parseBookmarkAdd(bad), bad).toBe('');
     });
 });
 

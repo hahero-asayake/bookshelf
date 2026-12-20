@@ -153,6 +153,8 @@ const USER_PAGE_CSS = `
   .up-badge { display: inline-block; margin: 8px 0 0; padding: 0 10px; border: 1px solid var(--hub-line); border-radius: 12px; font-size: 13px; font-weight: 600; color: var(--hub-sub); background: var(--hub-soft); }
   .up-hidden-text { margin: 8px 0 0; color: var(--hub-sub); font-size: 14px; }
   h2.up-count { font-size: 14px; font-weight: 700; color: var(--hub-sub); margin: 0 0 8px; letter-spacing: .04em; }
+  h2#liked { margin-top: 24px; }
+  .up-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--hub-accent); }
   ${TOP_CARD_CSS}
   .date { margin: 0; font-size: 13px; color: var(--hub-sub); }
   .site-footer { margin-top: 48px; padding-top: 8px; border-top: 1px solid var(--hub-line); font-size: 14px; color: var(--hub-sub); display: flex; flex-wrap: wrap; gap: 0 24px; }
@@ -167,7 +169,7 @@ const USER_PAGE_CSS = `
 
 // 利用者のページの HTML (純関数)。articles は buildUserPageData の物 (並べ替え前でよい)。
 // 運営が非表示 (profile.hidden): アイコン・名前・自己紹介・リンクを出さず、名前の所は URL の名前・札と文を出す。記事の札は出す。
-export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, articles = [] } = {}) {
+export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, articles = [], liked = null } = {}) {
     const p = profile || {};
     const hidden = !!p.hidden;
     const name = hidden ? String(username) : (p.name || String(username));
@@ -209,8 +211,8 @@ export function renderUserPage({ username, origin = PUBLIC_ORIGIN, profile, arti
             itemListElement: list.map((a, i) => ({ '@type': 'ListItem', position: i + 1, url: `${canonical}${a.public_id}/`, name: a.title || a.public_id }))
         }
     };
-    // 頭のログイン (②申し送り 2026-12-17): script 無しで動く字のリンク → /bookmarks (/top の script が動かない時と同じ行き先)
-    const loginLead = `<a class="hub-login" href="/bookmarks">${USER_PAGE_LOGIN_TEXT}</a>`;
+    // 頭のログイン (②申し送り 2026-12-17): script 無しで動く字のリンク → /me (/top の script が動かない時と同じ行き先・#979 で /bookmarks を無くした)
+    const loginLead = `<a class="hub-login" href="/me">${USER_PAGE_LOGIN_TEXT}</a>`;
     return `<!doctype html>
 <html lang="ja">
 <head>
@@ -243,10 +245,30 @@ ${hubHeaderHtml({ action: HUB_ACTION_WRITE, lead: loginLead })}
 ${band}
 <h2 class="up-count">記事 ${list.length}本</h2>
 ${list.length ? `<ul class="list">\n${cards}\n</ul>` : ''}
+${likedSectionHtml(liked)}
 <footer class="site-footer">${FOOTER_LINKS.map(([t, h]) => `<a href="${esc(h)}">${esc(t)}</a>`).join('')}<a href="${esc(reportHref)}">${USER_PAGE_REPORT_TEXT}</a><span>お問い合わせ: <a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a></span></footer>
 </main>
 </body>
 </html>`;
+}
+
+// 「スキした記事」の欄 (イシュー#979・問2 A)。記事の下に縦に積む (0本の人はプロフィールの下＝「記事 0本」の下)。
+// liked＝likedArticlesOf の戻り値 ({articles, next, total, cursor})。null (名前を出せない人) の時は欄ごと出さない。script 無し。
+export const USER_PAGE_LIKED_TITLE = 'スキした記事';
+export function likedSectionHtml(liked) {
+    if (!liked || !Array.isArray(liked.articles)) return '';
+    const total = Number(liked.total) || 0;
+    const cards = liked.articles.map((a) => cardHtml({
+        url: a.url,
+        title: a.title || a.public_id,
+        description: a.description || '',
+        tags: a.tags || '',
+        cover_url: a.cover_url || ''
+    }, { author: false, dateText: jstDateText(a.published_at) })).join('\n');
+    const more = liked.next ? `<p class="up-more"><a href="?likes=${encodeURIComponent(liked.next)}#liked">もっと見る</a></p>` : '';
+    const empty = !liked.articles.length ? `<p class="up-hidden-text">スキした記事はまだありません。</p>` : '';
+    return `<h2 class="up-count" id="liked">${USER_PAGE_LIKED_TITLE} ${total}本</h2>
+${liked.articles.length ? `<ul class="list">\n${cards}\n</ul>` : empty}${more}`;
 }
 
 // ===== 名前を出す判定 (イシュー#979・K2) =====
@@ -330,5 +352,8 @@ export async function likedArticlesOf(env, uid, { cursor = '' } = {}) {
         ORDER BY st.created_at DESC, s.public_id LIMIT ?2 OFFSET ?3`).bind(uid, LIKED_PAGE_SIZE + 1, off).all();
     const rows = (rs && rs.results) || [];
     const more = rows.length > LIKED_PAGE_SIZE;
-    return { articles: rows.slice(0, LIKED_PAGE_SIZE), next: more ? String(off + LIKED_PAGE_SIZE) : null };
+    const cnt = await env.DB.prepare(`SELECT COUNT(*) AS n FROM stars st
+        JOIN sites s ON s.public_id != '' AND s.public_id = substr(st.target_id, instr(st.target_id, '/') + 1) AND ${liveArticleCond('s')}
+        WHERE st.uid = ?1 AND st.target_type = 'article' AND instr(st.target_id, '/') > 0`).bind(uid).first();
+    return { articles: rows.slice(0, LIKED_PAGE_SIZE), next: more ? String(off + LIKED_PAGE_SIZE) : null, total: Number(cnt && cnt.n) || 0 };
 }

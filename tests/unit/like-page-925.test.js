@@ -34,9 +34,10 @@ describe('/like のページ', () => {
         expect(html).toContain('id="gsi-btn-wrap"');      // ログインのボタンの置き場
         expect(html).toContain('id="lk-count"');          // 数の置き場
         expect(html).toContain('class="hub-main lk-main"');
-        const bm = await (await fetchCdn('/bookmarks')).text();
+        // /bookmarks は #979 で無くした (管理画面へ 302)＝頭は共通の部品 (hub-chrome) で「記事の一覧へ」
         const head = (s) => s.slice(s.indexOf('<body>'), s.indexOf('<main'));
-        expect(head(html)).toBe(head(bm));
+        expect(head(html)).toContain('<header class="hub-head">');
+        expect(head(html)).toContain('<a class="hub-action" href="/top">記事の一覧へ</a>');
     });
 
     it('?add= は data-add="1" と記事の URL。?a= は見るだけ。形の違う値は入れない', async () => {
@@ -93,7 +94,7 @@ describe('/like のページ', () => {
 // ---- /like.js の動き (小さな模擬の上で流す) ----
 function runScript({ key = '', add = true, article = 'https://bookshelf.asayake.org/alice/AAAAAAAAA1/', gsi = false, server }) {
     const els = {};
-    const el = (id) => (els[id] ||= { id, hidden: id === 'lk-login', textContent: '', disabled: false, _h: {}, addEventListener(t, f) { this._h[t] = f; }, focus() {} });
+    const el = (id) => (els[id] ||= { id, hidden: id === 'lk-login', textContent: '', disabled: false, children: [], appendChild(c) { this.children.push(c); }, _h: {}, addEventListener(t, f) { this._h[t] = f; }, focus() {} });
     const store = new Map(key ? [['bookshelf.hub.bookmarksKey', key]] : []);
     const calls = [];
     const href = { v: `https://bookshelf.asayake.org/like?${add ? 'add' : 'a'}=alice/AAAAAAAAA1` };
@@ -101,6 +102,8 @@ function runScript({ key = '', add = true, article = 'https://bookshelf.asayake.
         document: { getElementById: (id) => (id === 'lk-root' ? { dataset: { article, ...(add ? { add: '1' } : {}), googleClientId: 'cid' } } : el(id)) },
         sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
         fetch: async (url, init = {}) => {
+            // スキした人の一覧 (#979) は鍵なしの別の口＝ここでは数えない (reader-likers-979 で見る)
+            if (String(url).includes('/community/stars/users')) return { ok: true, status: 200, json: async () => ({ users: [], nameless: 0, next: null }) };
             calls.push({ url, method: init.method || 'GET', auth: (init.headers || {}).Authorization || '', body: init.body ? JSON.parse(init.body) : null });
             const r = server(url, init);
             return { ok: r.status < 300, status: r.status, json: async () => r.body };

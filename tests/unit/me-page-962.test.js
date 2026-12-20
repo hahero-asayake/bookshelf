@@ -43,10 +43,12 @@ describe('/me のページ (配信)', () => {
             const html = await (await fetchCdn('/me' + q)).text();
             return [...html.matchAll(/<a class="me-tab" href="\/me\?tab=(\w+)"( aria-current="page")?>([^<]+)<\/a>/g)].map((m) => [m[1], !!m[2], m[3]]);
         };
-        expect(await cur('')).toEqual([['posts', true, '記事'], ['stats', false, '数字'], ['settings', false, '設定']]);
-        expect((await cur('?tab=stats')).map((t) => t[1])).toEqual([false, true, false]);
-        expect((await cur('?tab=settings')).map((t) => t[1])).toEqual([false, false, true]);
-        expect((await cur('?tab="><x')).map((t) => t[1])).toEqual([true, false, false]);
+        expect(await cur('')).toEqual([['posts', true, '記事'], ['stats', false, '数字'], ['settings', false, '設定'], ['likes', false, 'スキした記事'], ['bookmarks', false, 'ブックマークした記事']]);
+        expect((await cur('?tab=stats')).map((t) => t[1])).toEqual([false, true, false, false, false]);
+        expect((await cur('?tab=settings')).map((t) => t[1])).toEqual([false, false, true, false, false]);
+        expect((await cur('?tab=likes')).map((t) => t[1])).toEqual([false, false, false, true, false]);
+        expect((await cur('?tab=bookmarks')).map((t) => t[1])).toEqual([false, false, false, false, true]);
+        expect((await cur('?tab="><x')).map((t) => t[1])).toEqual([true, false, false, false, false]);
     });
 
     it('/me.js は JS で配り、鍵は /bookmarks と同じ sessionStorage の名前。innerHTML・localStorage を使わない', async () => {

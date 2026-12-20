@@ -163,12 +163,12 @@ describe('帯・非表示・通報・head', () => {
         expect(html).toContain('<span class="up-av up-c');   // アイコンの版が無い＝頭文字と色
         expect(html).toContain('<title>ア&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39; の本棚</title>');
     });
-    it('アイコンの版 (16進8桁) があれば ./avatar-<v>.png・頭に字のリンク「ログイン」→ /bookmarks・og は共通の画像', async () => {
+    it('アイコンの版 (16進8桁) があれば ./avatar-<v>.png・頭に字のリンク「ログイン」→ /me・og は共通の画像', async () => {
         addProfile({ avatar: '0a1b2c3d' });
         publish(pid(1)); addRow(pid(1));
         const { html } = await page();
         expect(html).toContain('<img class="up-av" src="./avatar-0a1b2c3d.png"');
-        expect(html).toContain('<a class="hub-login" href="/bookmarks">ログイン</a>');
+        expect(html).toContain('<a class="hub-login" href="/me">ログイン</a>');
         expect(html).toContain('<meta property="og:type" content="website">');
         expect(html).toContain('<meta property="og:image" content="https://asayake.org/bookshelf/icons/og-image.png?v=2026102402">');
         expect(html).toContain('<link rel="canonical" href="https://bookshelf.asayake.org/alice/">');
