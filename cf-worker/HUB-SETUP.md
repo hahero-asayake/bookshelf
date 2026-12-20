@@ -589,7 +589,7 @@ URL を変える必要が出たときの手順:
 | C | `PUSH_SPLIT` (push の受け口・`all`＝全員・判定は `article-pub.js` の `isPushSplit`) | `wrangler.hub.toml` [vars] (今は行が無い＝切) | asayake-hub | 無し → `"all"` |
 | D | `GITHUB_PUSH_DEFAULT` (自前 GitHub の push の道の既定) | `js/publish-mode.js` | アプリ (Pages・main への push で本番) | `false` → `true` |
 
-**入れた記録 (2026-12-20)**: 移し替え (`push-migrate.mjs --apply`・書いた6件・後の空回し0件) → A・B・C を1つの commit (bookshelf@99951d58) → cdn 版 `f0309272` (直前 `6d53d60e`) → hub 版 `59604eec` (直前 `0f1076a0`) → D (bookshelf@f6a2288d・`?v=2026122056`)。cdn と hub は bundle が同じで `deploy.mjs` が「出す物が無い」と止まる＝空回しの後に `wrangler deploy -c … --message` を手で出し、出た版の vars を見た。戻す時の行き先は上の直前の版。
+**入れた記録 (2026-12-20)**: 移し替え (`push-migrate.mjs --apply`・書いた6件・後の空回し0件) → A・B・C を1つの commit (bookshelf@99951d58) → cdn 版 `f0309272` (直前 `6d53d60e`) → hub 版 `59604eec` (直前 `0f1076a0`) → D (bookshelf@f6a2288d・`?v=2026122056`)。cdn と hub は bundle が同じで `deploy.mjs` が「出す物が無い」と止まる＝空回しの後に `wrangler deploy -c … --message` を手で出し、出た版の vars を見た。戻す時の行き先は上の直前の版。同じ日の後に meta author を足した cdn 版 `345ef160` (bookshelf@7e5702b9・直前 `f0309272`) を出した＝cdn の直前の版も A・B が入のまま。
 
 - 鍵: 手元の Cloudflare の鍵は**読む用と deploy 用の2本** (#975)。写し・rollback の空回し・移し替えの空回し・KV の読みは読む用、`--apply`・deploy・secret は deploy 用。置き場はリポジトリに書かない (実行役の側の記録に在る)。
 
@@ -633,7 +633,7 @@ URL を変える必要が出たときの手順:
 
 - **D (アプリ)**: `GITHUB_PUSH_DEFAULT` を `false` に戻す commit (と `?v=` を上げる) → push。急ぐ人は端末で `bookshelf.flag.pushGithub` を `'0'`。今の道の spec と道を消した後 (#973 の最後の段) は、アプリの戻しは消した commit の revert になる。
 - **C (hub)**: `node scripts/hub/rollback.mjs --target hub --reason "<理由>"` の空回しで戻し先が C の前の版かを見る → `--execute`。Cloudflare の版は vars も含むので、戻すと `PUSH_SPLIT` も外れる。その後 `wrangler.hub.toml` から `PUSH_SPLIT` を消す commit を push (残すと次に出した時にまた入る)。`PUSH_SPLIT_UIDS` に uid が残っていれば消す (`npx wrangler secret delete PUSH_SPLIT_UIDS -c wrangler.hub.toml`)。
-- **A・B (cdn)**: `rollback.mjs --target cdn` (空回し → `--execute`)。同じ版で入れたので A と B は一緒に戻る。片方だけ戻すのは toml を `"0"` にして上と同じく手で出す。戻した後に toml を `"0"` に戻す commit を push。
+- **A・B (cdn)**: toml の2行を `"0"` にして commit・push し、空回しの後に `wrangler deploy -c wrangler.bookshelf.toml --message …` を手で出す (bundle が同じなので `deploy.mjs` は出さない)。`rollback.mjs --target cdn` は直前の版へ戻すだけで、切り替えの後に cdn を出した後 (12/20 の `345ef160` から) は直前の版も A・B が入＝これでは切り替えは戻らない (コードの不具合を戻す時に使う)。片方だけ戻すのは、その1行だけを `"0"` にして同じく手で出す。
 - rollback.mjs の戻し先は「直前に本番だった版」に固定 (2つ前へは戻せない)。当日に同じ Worker を2回出した・secret を書いた時は、戻し先が思った版でない＝空回しで必ず見る。
 - **最後の手段**: D1 の Time Travel (`npx wrangler d1 time-travel restore asayake-community --bookmark=<0 の目印>`)。目印の後の書き込み (利用者の公開・プロフィール・通報・閲覧数) も全部消える＝②に判断を返してから。R2 の `pushed/` は Time Travel では戻らない。
 
