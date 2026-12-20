@@ -1413,7 +1413,7 @@ class _ArticleEditorMethods {
         const dest = document.getElementById('art-push-dest');
         if (dest) {
             dest.hidden = !on;
-            dest.textContent = on ? `送り先：${this._artPushTarget() === 'github' ? 'GitHub' : 'ハブ'}` : '';
+            dest.textContent = on ? `送り先：${this._artPushTarget() === 'github' ? 'GitHub' : 'Asayake Reads'}` : '';
         }
         // 一覧の見出し (モック app-push.html の「記事」)
         const h2 = document.querySelector('#publish-pages-modal .modal-header h2');
@@ -1460,7 +1460,7 @@ class _ArticleEditorMethods {
         if (!notConnected && this._artLoadError) {
             const isAuthErr = this._artLoadError.name === 'HubAuthError';
             const msg = isAuthErr
-                ? 'Asayake ハブのログインが切れています。'
+                ? 'Asayake アカウントのログインが切れています。'
                 : '保存先から記事を読み込めませんでした。接続を確認して開き直してください。';
             const actionBtn = isAuthErr
                 ? `<button class="btn btn-secondary btn-small" data-act="open-settings" type="button">設定を開く</button>`
@@ -1825,7 +1825,7 @@ class _ArticleEditorMethods {
 
         if (!this._isSyncReady()) {
             lines.push(this._syncFallbackFrom === 'hub'
-                ? 'Asayake ハブにログインしていません。設定からログインしてください。'
+                ? 'Asayake アカウントにログインしていません。設定からログインしてください。'
                 : '保存先に接続していないため、記事を作成・編集できません。');
             btnLabel = '保存先を選ぶ';
             onClick = () => this._openSettingsModal('sync-method-select');
@@ -4723,7 +4723,7 @@ class _ArticleEditorMethods {
         }
         if (kind === 'auth') {
             return { short: '保存できませんでした（再ログインが必要）',
-                long: '保存できませんでした。ハブの認証が切れています。設定から再ログインしてください。' };
+                long: '保存できませんでした。Asayake アカウントの認証が切れています。設定から再ログインしてください。' };
         }
         return { short: '保存できませんでした',
             long: '保存できませんでした。保存先への接続を確認してください。' };
@@ -5329,7 +5329,7 @@ class _ArticleEditorMethods {
             const isAuthErr = e && e.name === 'HubAuthError';
             this._artSetSaveStatus(
                 isAuthErr
-                    ? '保存できませんでした。ハブの認証が切れています。設定から再ログインしてください。'
+                    ? '保存できませんでした。Asayake アカウントの認証が切れています。設定から再ログインしてください。'
                     : '保存できませんでした。保存先への接続を確認してください。',
                 { error: true, retry: true }
             );
@@ -5729,12 +5729,12 @@ class _ArticleEditorMethods {
         const ctx = this._artPublishContext();
         const tgt = document.getElementById('art-pub-target');
         if (tgt) {
-            const label = ctx.target === 'github' ? '自分の GitHub' : 'Asayake ハブ';
+            const label = ctx.target === 'github' ? '自分の GitHub' : 'Asayake Reads';
             // イシュー#442: サイトトップ(ハブ)URLは記事カード(.pp-row-hub)から撤去し、記事ページ(公開パネル)から辿る形に統合(07項目3)
             const hubTopUrl = (ctx.target === 'hub' && this._artDraft && this._artDraft.published) ? this._artPublicBase() : '';
             tgt.innerHTML = `<p class="art-pub-line"><span>公開先：<b>${label}</b>（いつもの）</span><a href="#" class="art-pub-link" data-settings="publish-section">設定で変更</a></p>
                 ${hubTopUrl ? `<p class="art-pub-note"><a href="${esc(hubTopUrl)}" target="_blank" rel="noopener" title="${esc(hubTopUrl)}" class="art-pub-link art-pub-hub-link"><span class="h-icon" data-icon="external-link" data-icon-size="12"></span>${esc(ART_PP_HUB_LINK_TEXT)}</a></p>` : ''}
-                ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、ハブの索引（タグ検索・/top・マイページ）には載りません。</p>' : ''}
+                ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の索引（タグ検索・/top・マイページ）には載りません。</p>' : ''}
                 ${(!ctx.githubLinked && ctx.target === 'hub') ? '<p class="art-pub-note"><a href="#" class="art-pub-link" data-settings="sync-section">GitHub に公開するには設定で連携</a></p>' : ''}
                 <p class="art-pub-note">${ctx.name ? `${esc(ctx.name)} として公開します（公開名義は設定で変更）。` : '公開名義が未設定です。<a href="#" class="art-pub-link" data-settings="publish-name">公開の設定を開く</a>'}</p>`;
         }
@@ -5963,7 +5963,7 @@ class _ArticleEditorMethods {
             // 自前公開 (GitHub) は従来どおり記事だけ削除し、公開先のページは次回公開まで残る (ハブは自前公開を管理しない)。
             const wasPublished = !!(a && a.published);
             const viaHub = wasPublished && this.exporter._resolvePublishConfig().target === 'hub';
-            const note = viaHub ? (this._artPushOn() ? '\nハブからも消えます。' : '\n公開中のページも公開サイトから取り下げます。') // イシュー#966: push の道の字 (字は #966 step6 で確定)
+            const note = viaHub ? (this._artPushOn() ? '\nAsayake Reads からも消えます。' : '\n公開中のページも公開サイトから取り下げます。') // イシュー#966: push の道の字 (字は #966 step6 で確定)
                 : (wasPublished ? '\n公開先のページは次回公開まで残ります。' : '');
             const ok = await confirmDialog({ title: '記事を削除', message: `「${a ? a.title : ''}」を削除します。${note}`, okLabel: '削除', danger: true });
             if (!ok) return false;

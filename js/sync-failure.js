@@ -39,7 +39,7 @@
         }
         if (method === 'hub' && name === 'HubAuthError') {
             return { kind: 'auth', retryable: false, reconnect: true, actionLabel: 'ログインし直す',
-                message: 'Asayake ハブのログインが切れました。設定からログインし直してください。' };
+                message: 'Asayake アカウントのログインが切れました。ログインし直してください。' };
         }
         if (method === 'github' && name === 'GitHubAuthError') {
             return { kind: 'auth', retryable: false, reconnect: true, actionLabel: '接続し直す',
@@ -47,7 +47,7 @@
         }
         if (method === 'hub' && name === 'HubQuotaError') {
             return { kind: 'quota', retryable: false, reconnect: false, actionLabel: '確認',
-                message: 'Asayake ハブの保存容量がいっぱいです。不要なデータを消してください。' };
+                message: 'Asayake アカウントの容量がいっぱいです。不要なデータを消してください。' };
         }
         if (method !== 'hub' && method !== 'github') {
             if (name === 'NotFoundError' || name === 'InvalidStateError') {
@@ -65,7 +65,7 @@
         return { kind: 'network', retryable: true, reconnect: false, actionLabel: '確認',
             message: method === 'github'
                 ? 'GitHub に保存できません。通信が戻ったら「再試行」を押してください。'
-                : 'Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。' };
+                : 'Asayake アカウントに保存できません。通信が戻ったら再試行してください。' };
     }
 
     // 起動時の保存先からの読み込みが、ログイン切れ以外 (通信の失敗・時間切れ・サーバの失敗) で失敗した時 (イシュー#666)。
@@ -74,7 +74,7 @@
         return { kind: 'load-network', retryable: true, actionLabel: '再試行',
             message: method === 'github'
                 ? 'GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。'
-                : 'Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' };
+                : 'Asayake アカウントから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' };
     }
 
     // E2E だけが待ち時間を短く差し替える (localStorage 'bookshelf.flag.syncRetryDelaysMs' = JSON の数値配列)

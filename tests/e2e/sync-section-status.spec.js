@@ -117,8 +117,8 @@ async function addBook(page, asin, title) {
 }
 
 const CLOUD = [
-    { name: 'Asayake ハブ', boot: bootWithHub,
-        message: 'Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。' },
+    { name: 'Asayake アカウント', boot: bootWithHub,
+        message: 'Asayake アカウントに保存できません。通信が戻ったら再試行してください。' },
     { name: 'GitHub', boot: bootWithGitHub,
         message: 'GitHub に保存できません。通信が戻ったら「再試行」を押してください。' }
 ];
@@ -133,7 +133,7 @@ for (const { name, boot, message } of CLOUD) {
             await expect(syncLine(page), '同期欄の状態の行が見える').toBeVisible();
             await expect(syncLine(page)).toContainText('保存済');
             await expect(syncButton(page, 'retry-sync'), '正常の時は「再試行」を出さない').toHaveCount(0);
-            if (name === 'Asayake ハブ') await expect(hubBand(page), '正常の時は「この保存先を使用中です。」が見える').toBeVisible();
+            if (name === 'Asayake アカウント') await expect(hubBand(page), '正常の時は「この保存先を使用中です。」が見える').toBeVisible();
         });
 
         test('保存失敗: 再試行が尽きた後、同期欄に状態バーと同じ文と「再試行」が見え、押すと保存されて正常に戻る', async ({ page }) => {
@@ -151,7 +151,7 @@ for (const { name, boot, message } of CLOUD) {
             await expect(syncLine(page), '同期欄の状態の行が見える').toBeVisible();
             await expect(syncLine(page), '状態バーと同じ文').toContainText(message);
             await expect(syncLine(page)).not.toContainText('保存済');
-            if (name === 'Asayake ハブ') await expect(hubBand(page), '保存できていない間は「この保存先を使用中です。」を出さない').toBeHidden();
+            if (name === 'Asayake アカウント') await expect(hubBand(page), '保存できていない間は「この保存先を使用中です。」を出さない').toBeHidden();
             const retry = syncButton(page, 'retry-sync');
             await expect(retry, '同期欄に「再試行」が見える').toBeVisible();
             await retry.click();
@@ -160,7 +160,7 @@ for (const { name, boot, message } of CLOUD) {
             await expect(syncLine(page)).toContainText('保存済');
             await expect(syncButton(page, 'retry-sync')).toHaveCount(0);
             await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
-            if (name === 'Asayake ハブ') await expect(hubBand(page), '保存できた後は帯が見える').toBeVisible();
+            if (name === 'Asayake アカウント') await expect(hubBand(page), '保存できた後は帯が見える').toBeVisible();
         });
     });
 }
@@ -179,7 +179,7 @@ function otherDeviceUpdateHub(state) {
     state.files.set('private/library.json', { content: JSON.stringify(lib), etag: `"v${state.seq}"` });
 }
 
-test.describe('同期欄に保存の状態が見える: Asayake ハブの未保存 (イシュー#657)', () => {
+test.describe('同期欄に保存の状態が見える: Asayake アカウントの未保存 (イシュー#657)', () => {
     test('読込時の3択を選ばずに閉じた後、同期欄に状態バーと同じ文と「選ぶ」が見え、選ぶと正常に戻る', async ({ page }) => {
         const state = createHubStateForTest({ usedBytes: 0, email: 'sync-section-load@example.com' });
         await mockHubForTest(page, state);

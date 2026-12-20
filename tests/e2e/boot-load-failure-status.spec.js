@@ -15,7 +15,7 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 const BOOK = 'フィクスチャの本 1';
 const SAVE_FAILED = '保存できませんでした';
-const HUB_LABEL = 'Asayake ハブ';
+const HUB_LABEL = 'Asayake アカウント';
 
 const syncStatus = (page) => page.locator('#obsidian-sync-status');
 const syncPath = (page) => page.locator('#obsidian-sync-path');
@@ -80,8 +80,8 @@ test('ハブ: 起動の読込が通信で失敗した時、同期欄は状態バ
     cut.mode = 'net';
     await page.reload();
     // 文は js/sync-failure.js の loadFailure で決める (イシュー#666)
-    await expect(statusBar(page)).toContainText('Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', { timeout: 20_000 });
-    await expectSyncField(page, { status: 'Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', path: HUB_LABEL });
+    await expect(statusBar(page)).toContainText('Asayake アカウントから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', { timeout: 20_000 });
+    await expectSyncField(page, { status: 'Asayake アカウントから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', path: HUB_LABEL });
 });
 
 test('ハブ: 起動の読込が認証切れで失敗した時、同期欄は状態バーと同じ認証切れの文を出し、path に「（要再接続）」を付ける', async ({ page, context }) => {
@@ -89,8 +89,8 @@ test('ハブ: 起動の読込が認証切れで失敗した時、同期欄は状
     // 古い接続キーが使えない形 (gate-hub.js の模擬が 401 'invalid key' を返す)
     hub.deleted = true;
     await page.reload();
-    await expect(statusBar(page)).toContainText('Asayake ハブ の認証が切れました。設定から再接続してください。', { timeout: 20_000 });
-    await expectSyncField(page, { status: 'Asayake ハブ の認証が切れました。設定から再接続してください。', path: `${HUB_LABEL}（要再接続）` });
+    await expect(statusBar(page)).toContainText('Asayake アカウント の認証が切れました。設定から再接続してください。', { timeout: 20_000 });
+    await expectSyncField(page, { status: 'Asayake アカウント の認証が切れました。設定から再接続してください。', path: `${HUB_LABEL}（要再接続）` });
 });
 
 test('GitHub: 起動の読込が通信で失敗した時、同期欄は状態バーと同じ読込の失敗の文を出し、path に「（要再接続）」を付けない', async ({ page, context }) => {
@@ -113,13 +113,13 @@ test('GitHub: 起動の読込が認証切れで失敗した時、同期欄は to
     });
 });
 
-test('守り ハブ: 保存の書き込みが通信で失敗した時は、今までどおり同期欄に「Asayake ハブに保存できませんでした。…」を出す', async ({ page, context }) => {
+test('守り ハブ: 保存の書き込みが通信で失敗した時は、今までどおり同期欄に「Asayake アカウントに保存できませんでした。…」を出す', async ({ page, context }) => {
     await useShortRetries(page);
     const { cut } = await bootHub(page, context);
     cut.mode = 'net';
     cut.onlyWrites = true;
     await writeMemo(page, 'ハブへの保存が通信で失敗する短文メモ');
-    await expect(syncStatus(page)).toHaveText('Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。', { timeout: 15_000 });
+    await expect(syncStatus(page)).toHaveText('Asayake アカウントに保存できません。通信が戻ったら再試行してください。', { timeout: 15_000 });
     await expect(syncPath(page)).toHaveText(HUB_LABEL);
 });
 

@@ -200,7 +200,7 @@
                             <ol class="dw-steps">
                                 <li class="dw-step">
                                     <span class="dw-num">1</span>
-                                    <div class="dw-body"><strong>保存先を選ぶ</strong><span>本のデータの保存場所（Asayake ハブ／この端末／GitHub）</span></div>
+                                    <div class="dw-body"><strong>保存先を選ぶ</strong><span>本のデータの保存場所（Asayake アカウント／この端末／GitHub）</span></div>
                                     <button class="btn btn-secondary btn-small" data-dw="sync" type="button">保存先を選ぶ</button>
                                 </li>
                                 <li class="dw-step">
@@ -404,7 +404,7 @@
                     <div class="settings-section-body">
                     <div class="path-card">
                         <div id="account-disconnected" class="path-card-body">
-                            <p class="github-auth-msg">ログインすると、ハブへの保存と公開・プランの管理が使えます。</p>
+                            <p class="github-auth-msg">ログインすると、Asayake アカウントへの保存と公開・プランの管理が使えます。</p>
                             <label class="account-consent"><input type="checkbox" id="account-consent-check"><span><a href="legal/terms.html" target="_blank" rel="noopener">利用規約</a>と<a href="legal/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>に同意します</span></label>
                             <div id="account-gsi-button" class="hub-gsi-button" hidden></div>
                             <p id="account-consent-hint" class="account-legal-note">同意にチェックすると、Google ログインボタンが表示されます。</p>
@@ -466,7 +466,7 @@
                     <div class="sync-method-row">
                         <label for="sync-method-select">本のデータの保存先:</label>
                         <select id="sync-method-select">
-                            <option value="hub">Asayake ハブに保存（Google ログインだけ・おすすめ）</option>
+                            <option value="hub">Asayake アカウントに保存（Google ログインだけ・おすすめ）</option>
                             <option value="local">この端末のフォルダに保存（PC専用）</option>
                             <option value="github">自分の GitHub リポジトリに保存（上級者向け）</option>
                         </select>
@@ -581,12 +581,12 @@
                         <div class="path-card">
                             <div class="path-card-header">
                                 <span class="path-card-icon" data-icon="cloud" data-icon-size="16"></span>
-                                <span class="path-card-label">Asayake ハブに保存</span>
+                                <span class="path-card-label">Asayake アカウントに保存</span>
                                 <span class="path-card-hint">Google でログインし、hahero 運営のクラウドに保存します。</span>
                             </div>
 
                             <div id="hub-auth-disconnected" class="path-card-body">
-                                <p class="github-auth-msg" id="hub-disc-msg">Google でログインすると、この端末でハブの保存データを使えます。</p>
+                                <p class="github-auth-msg" id="hub-disc-msg">Google でログインすると、この端末で Asayake アカウントの保存データを使えます。</p>
                                 <div id="hub-gsi-button" class="hub-gsi-button" hidden></div>
                                 <button id="hub-goto-account" class="btn btn-secondary btn-small" type="button" hidden><span class="h-icon" data-icon="user-circle" data-icon-size="14"></span>アカウントでログイン</button>
                             </div>
@@ -1162,7 +1162,7 @@
             </div>
             <div class="publish-config">
                 <!-- イシュー#966: push の道では名前・自己紹介・アイコン・配色・反映を出さず、管理画面へのこの1行だけ (字は #966 step6 で確定・モック 927 app-settings の「ハブの管理画面を開く」)。動きは js/screens/public-profile.js _pubPushApply -->
-                <p class="publish-config-hint pub-push-admin" id="pub-push-admin" hidden>名前・自己紹介・アイコンは、管理画面で変えます。<a id="pub-push-admin-link" target="_blank" rel="noopener">ハブの管理画面を開く</a></p>
+                <p class="publish-config-hint pub-push-admin" id="pub-push-admin" hidden>名前・自己紹介・アイコンは、管理画面で変えます。<a id="pub-push-admin-link" target="_blank" rel="noopener">管理画面を開く</a></p>
                 <label class="form-label" for="setting-public-name"><span class="h-icon" data-icon="user" data-icon-size="14"></span>公開名義（発行者名）</label>
                 <input id="setting-public-name" type="text" placeholder="例: あなたの名前 / ハンドル" autocomplete="off" maxlength="30">
                 <small class="publish-config-hint">公開ページに「○○ の本棚」「© ○○」と出ます。公開に要ります。30字まで。</small>
@@ -1211,7 +1211,7 @@
                     </div>
                 </section>
                 <div id="publish-config-hub" class="publish-target-config" hidden>
-                    <small class="publish-config-hint">Google ログインだけで、ハブへ公開します。中身は誰でも読めます。</small>
+                    <small class="publish-config-hint">Google ログインだけで、Asayake Reads へ公開します。中身は誰でも読めます。</small>
                     <span id="publish-hub-status" class="path-status"></span>
                 </div>
 
@@ -1229,10 +1229,10 @@
                     <div class="pp-advanced-body">
                         <label class="form-label" for="publish-target-select"><span class="h-icon" data-icon="globe" data-icon-size="14"></span>公開先</label>
                         <select id="publish-target-select">
-                            <option value="hub">Asayake ハブ（Google ログインだけ・おすすめ）</option>
+                            <option value="hub">Asayake アカウント（Google ログインだけ・おすすめ）</option>
                             <option value="github">自分の GitHub リポジトリ（上級者向け）</option>
                         </select>
-                        <p id="publish-index-note" class="publish-config-hint publish-index-note" hidden>この公開先の記事は、ハブの索引（タグ検索・/top・マイページ）には載りません。</p>
+                        <p id="publish-index-note" class="publish-config-hint publish-index-note" hidden>この公開先の記事は、Asayake Reads の索引（タグ検索・/top・マイページ）には載りません。</p>
                         <p id="publish-switch-warn" class="publish-switch-warn" hidden></p>
 
                     <div id="publish-config-github" class="publish-target-config">
@@ -1806,11 +1806,11 @@
     <script defer src="js/local-fs-adapter.js?v=2026090617"></script>
     <script defer src="js/github-adapter.js?v=2026121601"></script>
     <script defer src="js/github-auth.js?v=2026121771"></script>
-    <script defer src="js/hub-adapter.js?v=2026121773"></script>
+    <script defer src="js/hub-adapter.js?v=2026122057"></script>
     <!-- イシュー#966: push の道の判定 (hub-adapter.js の後) -->
     <script defer src="js/publish-mode.js?v=2026122056"></script>
     <script defer src="js/sync-config.js?v=2026111641"></script>
-    <script defer src="js/hub-auth.js?v=2026121772"></script>
+    <script defer src="js/hub-auth.js?v=2026122057"></script>
     <script defer src="js/storage.js?v=2026120704"></script>
     <script defer src="js/book-manager.js?v=2026121761"></script>
     <script defer src="js/bookshelf-manager.js?v=2026121761"></script>
@@ -1822,7 +1822,7 @@
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
     <script defer src="js/public-profile.js?v=2026120707"></script>
     <script defer src="js/publish-article-generator.js?v=2026122057"></script>
-    <script defer src="js/exporter.js?v=2026121774"></script>
+    <script defer src="js/exporter.js?v=2026122057"></script>
     <script defer src="js/highlights-store.js?v=2026121768"></script>
     <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
@@ -1832,13 +1832,13 @@
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2026121767"></script>
     <script defer src="js/nav-state.js?v=2026121650"></script>
-    <script defer src="js/dashboard.js?v=2026122055"></script>
+    <script defer src="js/dashboard.js?v=2026122057"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
-    <script defer src="js/sync-failure.js?v=2026121702"></script>
+    <script defer src="js/sync-failure.js?v=2026122057"></script>
     <script defer src="js/filter-items.js?v=2026122051"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2026122053"></script>
+    <script defer src="js/bookshelf.js?v=2026122057"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1848,17 +1848,17 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026122051"></script>
+    <script defer src="js/screens/article-editor.js?v=2026122057"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026122054"></script>
+    <script defer src="js/screens/settings.js?v=2026122057"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026122053"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/import.js?v=2026122030"></script>
+    <script defer src="js/screens/import.js?v=2026122057"></script>
     <!-- イシュー#545 (U8d): 本棚の一覧とツリー(サイドバーツリー・本棚一覧モーダル・作成編集フォームの
          画面部分)。article-editor.js/settings.js/book-detail.js/import.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
@@ -1866,7 +1866,7 @@
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/report.js?v=2026121701"></script>
+    <script defer src="js/screens/report.js?v=2026122057"></script>
     <!-- イシュー#808: 公開プロフィールの欄 (report.js と同じ Plan A・openPublishSettingsModal を包む) -->
     <script defer src="js/screens/public-profile.js?v=2026121766"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->

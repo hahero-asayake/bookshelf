@@ -1371,7 +1371,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const hubLink = page.locator('#art-pub-target .art-pub-hub-link');
         await expect(hubLink).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
         // リンクの文字は「ハブで見る」のみ (②指摘 2026-10-29: 狭幅でURLが途中で切れて見えていた)。
-        await expect(hubLink).toHaveText('ハブで見る');
+        await expect(hubLink).toHaveText('Asayake Reads で見る');
         await expect(hubLink).toHaveAttribute('title', 'https://bookshelf.asayake.org/hahero/');
 
         await closePublishPanelIfOpen(page);

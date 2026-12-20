@@ -10,7 +10,7 @@
 // 【このテストが検証していないこと】
 // - GitHubAdapter 経由での検証は、ハヘロの実環境が実際に GitHub アダプタであることを本人に確認済み
 //   (2026-09-06 21:51 本人回答・projects/detail/bookshelf.md 参照) なので実環境相当だが、
-//   Asayake ハブ(HubStorageAdapter) 経由の検証はここでは行わない (fetchText/fetchJSON を共有する
+//   Asayake アカウント(HubStorageAdapter) 経由の検証はここでは行わない (fetchText/fetchJSON を共有する
 //   実装のため機序は同一と推定されるが、実測はしていない)。
 // - ヘッダ受信直後・ボディ読了直前の間だけを止める応答は、Playwright の route.fulfill() が
 //   レスポンスを一括で返す仕組みのため技術的に再現できない (ストリーミング分割送信の直接サポートが無い)。

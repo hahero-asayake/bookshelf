@@ -472,7 +472,7 @@ class _SettingsMethods {
         this._reflectAffiliateField(); // 公開先で自分タグ入力の出し分けが変わる (github=プラン不問)
         // 旧公開先にサイトが残っている場合は警告 (自動削除はしない=手動クリーンアップ誘導)
         if (last && last !== target) {
-            const name = (t) => t === 'hub' ? '共有（ハブ）' : '自分の GitHub リポジトリ';
+            const name = (t) => t === 'hub' ? '共有（Asayake Reads）' : '自分の GitHub リポジトリ';
             this._publishSwitchWarn = `以前の公開先「${name(last)}」にサイトが残っています。完全に消すには、公開先を「${name(last)}」に戻し、全ページを「公開を取り消す」で取り消してから再公開（空にする）してください。`;
             toast(this._publishSwitchWarn, { type: 'warn' });
         } else {
@@ -509,9 +509,9 @@ class _SettingsMethods {
         const hub = (SyncConfigManager.load().hub) || {};
         if (hub.key && hub.apiBase) {
             const base = hub.bookshelfBase || hub.publicBase;
-            status.textContent = base ? `公開 URL: ${base}` : 'Asayake ハブに接続済み';
+            status.textContent = base ? `公開 URL: ${base}` : 'Asayake アカウントに接続済み';
         } else {
-            status.textContent = '先に設定の「同期」で Asayake ハブにログインしてください。';
+            status.textContent = '先に設定の「アカウント」で Asayake アカウントにログインしてください。';
         }
     }
 
@@ -793,7 +793,7 @@ class _SettingsMethods {
         // style.display による個別回避はもう不要 → hidden の true/false だけで制御する。
         if (consented) {
             if (gotoBtn) gotoBtn.hidden = true;
-            if (msg) msg.textContent = 'Google でログインすると、この端末でハブの保存データを使えます。';
+            if (msg) msg.textContent = 'Google でログインすると、この端末で Asayake アカウントの保存データを使えます。';
             if (host) {
                 host.hidden = false;
                 // 外部 GIS スクリプトの実体化はハブパネルが実際に見えている時だけ。
@@ -853,7 +853,7 @@ class _SettingsMethods {
         if (hint) {
             hint.textContent = (target === 'github')
                 ? 'Amazon アソシエイトに参加している方向けの設定です。設定すると、GitHub 公開ページの商品リンクがあなたの収益になります。空欄なら広告を付けません。'
-                : 'Amazon アソシエイトに参加している方向けの設定です。Plus プランでは、ハブ公開ページの商品リンクにこのタグが使われます。空欄なら広告を付けません。';
+                : 'Amazon アソシエイトに参加している方向けの設定です。Plus プランでは、Asayake Reads の公開ページの商品リンクにこのタグが使われます。空欄なら広告を付けません。';
         }
         // 入力中はユーザの編集を尊重して上書きしない
         if (document.activeElement !== affInput) {
@@ -907,9 +907,9 @@ class _SettingsMethods {
                 this._renderHubAuthState();
                 this._renderAccountSection();
                 // ハブ節からのログイン = ハブを使う意図。未適用ラベルで「この設定で使う」を強調済み。
-                toast(`Asayake ハブにログインしました${session && session.email ? ` (${session.email})` : ''}。`, { type: 'success' });
+                toast(`Asayake アカウントにログインしました${session && session.email ? ` (${session.email})` : ''}。`, { type: 'success' });
             },
-            onError: (e) => toast(`ハブに接続できませんでした（${e.message}）。`, { type: 'error' })
+            onError: (e) => toast(`Asayake アカウントに接続できませんでした（${e.message}）。`, { type: 'error' })
         });
     }
 
@@ -1215,11 +1215,11 @@ class _SettingsMethods {
         const exp = document.getElementById('usage-alert-export');
         const pct = quota > 0 ? Math.round((used / quota) * 100) : 0;
         if (level === 'over') {
-            if (msg) msg.textContent = `ハブの容量を超えました（${this._formatBytes(used)}／上限 ${this._formatBytes(quota)}）。減らすまで保存できません。`;
+            if (msg) msg.textContent = `Asayake アカウントの容量を超えました（${this._formatBytes(used)}／上限 ${this._formatBytes(quota)}）。減らすまで保存できません。`;
         } else if (level === 'strong') {
-            if (msg) msg.textContent = `ハブの容量が残りわずかです（${pct}% 使用）。いっぱいになると保存できません。`;
+            if (msg) msg.textContent = `Asayake アカウントの容量が残りわずかです（${pct}% 使用）。いっぱいになると保存できません。`;
         } else {
-            if (msg) msg.textContent = `ハブ容量の 80% を使用中です（${this._formatBytes(used)} / ${this._formatBytes(quota)}・残り ${this._formatBytes(Math.max(0, quota - used))}）。`;
+            if (msg) msg.textContent = `Asayake アカウントの容量の 80% を使用中です（${this._formatBytes(used)} / ${this._formatBytes(quota)}・残り ${this._formatBytes(Math.max(0, quota - used))}）。`;
         }
         if (upgrade) upgrade.hidden = plus;
         if (exp) exp.hidden = (level !== 'over');
@@ -1228,7 +1228,7 @@ class _SettingsMethods {
     }
 
     async _logoutAccount() {
-        if (!(await window.confirmDialog({ message: 'ログアウトしますか？\nこの端末からハブの接続情報を消します（ハブ上のデータは残ります）。\nログアウトすると、ページを再読み込みします。', danger: true, okLabel: 'ログアウトする' }))) return;
+        if (!(await window.confirmDialog({ message: 'ログアウトしますか？\nこの端末から Asayake アカウントの接続情報を消します（Asayake アカウント上のデータは残ります）。\nログアウトすると、ページを再読み込みします。', danger: true, okLabel: 'ログアウトする' }))) return;
         this._disconnectHub();   // 切断 + 同期=hub なら local に戻す + reload
     }
 
@@ -1240,7 +1240,7 @@ class _SettingsMethods {
         // イシュー#518: confirmDialog は Promise のため、確認待ち中の連打で2回 DELETE が飛ばないよう
         // confirm の前に disabled にする (ネイティブ confirm はブロッキングのため問題化していなかった)。
         if (btn) btn.disabled = true;
-        if (!(await window.confirmDialog({ message: 'アカウントを削除しますか？\n\nハブの保存データと公開したサイトを全部消します。取り消せません。\nGitHub とこの端末のデータは残ります。\n\n削除すると、ページを再読み込みします。', danger: true, okLabel: '削除する' }))) {
+        if (!(await window.confirmDialog({ message: 'アカウントを削除しますか？\n\nAsayake アカウントの保存データと公開したサイトを全部消します。取り消せません。\nGitHub とこの端末のデータは残ります。\n\n削除すると、ページを再読み込みします。', danger: true, okLabel: '削除する' }))) {
             if (btn) btn.disabled = false;
             return;
         }
@@ -1417,7 +1417,7 @@ class _SettingsMethods {
     _useHub() {
         const hub = (SyncConfigManager.load().hub) || {};
         if (!(hub.key && hub.apiBase)) {
-            toast('先に Asayake ハブにログインしてください。', { type: 'warn' });
+            toast('先に Asayake アカウントにログインしてください。', { type: 'warn' });
             return;
         }
         SyncConfigManager.setMethod('hub');

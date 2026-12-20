@@ -340,7 +340,7 @@ class HubStorageAdapter extends StorageAdapter {
         }
         if (res.status === 412) return this._recoverBatchConflictAndRetry(entries, res);
         // 容量の上限 (イシュー#813)。ハブは1件も書かずに 413 を返す＝単発の書き込みと同じく HubQuotaError (再試行しない)
-        if (res.status === 413) throw new HubQuotaError('ハブの保存容量上限に達しました');
+        if (res.status === 413) throw new HubQuotaError('Asayake アカウントの保存容量上限に達しました');
         if (!res.ok) throw this._err(res, 'POST data/batch');
         this._rememberBatchResult(entries, res);
         return true;
@@ -441,7 +441,7 @@ class HubStorageAdapter extends StorageAdapter {
         if (res2.status === 409 || res2.status === 412) {
             throw new HubConflictError('batch conflict on hub (data changed since read)', null);
         }
-        if (res2.status === 413) throw new HubQuotaError('ハブの保存容量上限に達しました'); // イシュー#813 (控えは触らない)
+        if (res2.status === 413) throw new HubQuotaError('Asayake アカウントの保存容量上限に達しました'); // イシュー#813 (控えは触らない)
         if (!res2.ok) throw this._err(res2, 'POST data/batch (retry)');
         this._rememberBatchResult(retry, res2);
         // 合わせた結果は、呼び出し元が手元の状態にも入れる (入れないと、次の保存で相手の変更を消す)
@@ -494,9 +494,9 @@ class HubStorageAdapter extends StorageAdapter {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
-        if (res.status === 413) throw new HubQuotaError('ハブの保存容量がいっぱいで公開できません。不要なデータを減らすか、Plus へのアップグレードをご検討ください。');
+        if (res.status === 413) throw new HubQuotaError('Asayake アカウントの保存容量がいっぱいで公開できません。不要なデータを減らすか、Plus へのアップグレードをご検討ください。');
         if (res.status === 429) throw new Error('短時間に操作が集中しました。少し時間をおいてから、もう一度公開してください。');
-        if (res.status >= 500) throw new Error('ハブ側で一時的なエラーが発生しました。時間をおいて再試行してください。');
+        if (res.status >= 500) throw new Error('Asayake アカウント側で一時的なエラーが発生しました。時間をおいて再試行してください。');
         if (!res.ok) throw this._err(res, 'POST publish');
         return res.json;
     }
@@ -610,7 +610,7 @@ class HubStorageAdapter extends StorageAdapter {
         const res = await this._fetch('PUT', this._dataUrl(path), { method: 'PUT', headers, body: text });
         StorageAdapter.clearPending(this._pendingWrites, path, text);
         if (res.status === 412) throw new HubConflictError(`etag conflict on ${path}`, path);
-        if (res.status === 413) throw new HubQuotaError('ハブの保存容量上限に達しました');
+        if (res.status === 413) throw new HubQuotaError('Asayake アカウントの保存容量上限に達しました');
         if (!res.ok) throw this._err(res, `PUT ${path}`);
         const newEtag = res.headers.get('ETag');
         if (newEtag) this._etagCache.set(path, newEtag); else this._etagCache.delete(path);
@@ -695,7 +695,7 @@ class HubStorageAdapter extends StorageAdapter {
 
     async _key() {
         const key = await this._getKey();
-        if (!key) throw new HubAuthError('Asayake ハブのログインが要ります');
+        if (!key) throw new HubAuthError('Asayake アカウントのログインが要ります');
         return key;
     }
 
@@ -708,7 +708,7 @@ class HubStorageAdapter extends StorageAdapter {
         // よい (非 GET はそもそもキャッシュされないため実害は無い・1か所にまとめる)。
         // init.timeoutMs は一括書き込みだけが渡す (無ければ fetchJSON の既定10秒)
         const res = await StorageAdapter.fetchJSON(url, { method: init.method || method, headers, body: init.body, cache: 'no-store' }, init.timeoutMs, hooks);
-        if (res.status === 401) throw new HubAuthError('Asayake ハブのログインが切れました。ログインし直してください');
+        if (res.status === 401) throw new HubAuthError('Asayake アカウントのログインが切れました。ログインし直してください');
         return res;
     }
 

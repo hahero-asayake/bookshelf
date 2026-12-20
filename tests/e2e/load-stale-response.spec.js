@@ -84,7 +84,7 @@ test('ハブ: 読み直しの途中に保存が届いても、保存の前の中
     await waitForHubStartupForTest(page);
     cut.on = true;
     await page.reload();
-    await expect(statusBar(page)).toContainText('Asayake ハブから読み込めず', { timeout: 15000 });
+    await expect(statusBar(page)).toContainText('Asayake アカウントから読み込めず', { timeout: 15000 });
 
     // 保存 (まとめ保存の POST) を握る。読みの GET は要求の時点の中身を控えて D ms 後に返す
     // post: 'fail' = 503 で落とす (編集を未反映のまま溜める)・'hold' = 握る

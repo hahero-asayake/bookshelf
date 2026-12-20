@@ -212,7 +212,7 @@ describe('飲んでいた失敗を見せる', () => {
         await vi.advanceTimersByTimeAsync(3000 * 4);
         expect(text()).toBe(waiting);
         await vi.advanceTimersByTimeAsync(3000);
-        expect(text()).toContain('ハブにつながりません。');
+        expect(text()).toContain('サーバーにつながりません。');
         hub.fail = false;
         await vi.advanceTimersByTimeAsync(3000);
         expect(text()).toBe(waiting);

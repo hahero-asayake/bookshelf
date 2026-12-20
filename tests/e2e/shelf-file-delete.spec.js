@@ -81,7 +81,7 @@ async function bootWithLocalFolder(page) {
 
 // 保存先ごとに同じ3ケースを流す
 const BACKENDS = [
-    { name: 'Asayake ハブ', boot: bootWithHub },
+    { name: 'Asayake アカウント', boot: bootWithHub },
     { name: 'GitHub', boot: bootWithGitHub },
     { name: 'ローカルフォルダ', boot: bootWithLocalFolder }
 ];

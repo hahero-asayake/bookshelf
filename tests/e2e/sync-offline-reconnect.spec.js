@@ -454,7 +454,7 @@ const failWrites = async (route) => {
     return route.fulfill({ status: 503, body: 'offline (e2e)' });
 };
 
-for (const { name, boot } of [{ name: 'Asayake ハブ', boot: bootWithHub }, { name: 'GitHub', boot: bootWithGitHub }]) {
+for (const { name, boot } of [{ name: 'Asayake アカウント', boot: bootWithHub }, { name: 'GitHub', boot: bootWithGitHub }]) {
     test.describe(`${name}: 書き込みに失敗している間の編集が、再読込の後も残る (イシュー#602)`, () => {
         test('書き込み失敗中に本の追加・本棚の削除・メモ編集をして、再読込する', async ({ page }) => {
             const { remote, pattern } = await boot(page);
@@ -498,7 +498,7 @@ const setSyncConfig = (page, cfg) => page.evaluate((c) => localStorage.setItem('
 const appHasBook = (page, asin) => page.evaluate((a) => (window.bookshelf.books || []).some((x) => x.asin === a), asin);
 
 for (const { name, install, cfgOf, loggedOut } of [
-    { name: 'Asayake ハブ', install: installHub, cfgOf: (remote) => remote.cfg, loggedOut: { method: 'local', hub: { apiBase: HUB_BASE } } },
+    { name: 'Asayake アカウント', install: installHub, cfgOf: (remote) => remote.cfg, loggedOut: { method: 'local', hub: { apiBase: HUB_BASE } } },
     { name: 'GitHub', install: installFakeGitHub, cfgOf: () => GH_CFG, loggedOut: { method: 'local' } }
 ]) {
     test.describe(`${name}: 初めてつなぐ時・ログアウトしていた間の編集 (イシュー#602)`, () => {

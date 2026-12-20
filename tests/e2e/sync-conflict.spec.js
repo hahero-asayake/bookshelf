@@ -31,7 +31,7 @@ async function bootApp(page) {
 
 test('衝突ダイアログに3つの選び方と、消える物を言う本文が出る (ハブ)', async ({ page }) => {
     const errors = await bootApp(page);
-    await triggerSyncConflict(page, 'Asayake ハブ');
+    await triggerSyncConflict(page, 'Asayake アカウント');
     const dlg = page.locator('#sync-conflict-dialog');
     await expect(dlg).toBeVisible();
     await expect(dlg.locator('.cfm-title')).toHaveText('保存先とこの端末の両方が変わっています');

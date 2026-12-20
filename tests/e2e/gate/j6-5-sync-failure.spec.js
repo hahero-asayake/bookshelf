@@ -16,7 +16,7 @@ import { shortenSyncRetryForTest } from '../helpers/gate-sync-retry.js';
 const BOOK = 'フィクスチャの本 1';
 const MEMO = '門のE2E J6-5 保存に失敗する短文メモ';
 const RETRYING = '保存できていない変更を、自動で保存し直しています。';
-const FAILED = 'Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。';
+const FAILED = 'Asayake アカウントに保存できません。通信が戻ったら再試行してください。';
 
 const bookButton = (page) => page.getByRole('button', { name: BOOK, exact: true }).first();
 const memoBox = (page) => page.locator('.note-textarea[data-scope="all"]:visible').first();
@@ -74,7 +74,7 @@ test('@gate J6-5 ハブへの保存の自動の再試行が尽きると、原因
         await memoBox(page).fill(MEMO);
     });
 
-    await test.step('確認: 状態バーに「Asayake ハブに保存できませんでした…」と「再試行」が出る', async () => {
+    await test.step('確認: 状態バーに「Asayake アカウントに保存できませんでした…」と「再試行」が出る', async () => {
         // 間隔 [300,300,300] で、メモを書いて +2.0〜2.2秒 (2026-11-14 #632 の実測)。1本目と同じく15秒まで待つ
         await expect(statusBar(page).getByText(FAILED)).toBeVisible({ timeout: 15000 });
         await expect(statusBar(page).getByRole('button', { name: '再試行', exact: true })).toBeVisible();

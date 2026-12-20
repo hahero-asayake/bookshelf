@@ -1,6 +1,6 @@
 // イシュー#594: 長文メモのファイル (private/books/<ASIN>__<題名>.md) が、本の削除・題名の変更・
 // ASIN の変更のあとも保存先に取り残されないこと、題名や ASIN を変えてもメモが新しい名前で読めること。
-// 3つの保存先 (Asayake ハブ・GitHub・ローカルフォルダ) で同じ3操作を流す回帰テスト
+// 3つの保存先 (Asayake アカウント・GitHub・ローカルフォルダ) で同じ3操作を流す回帰テスト
 // (門の E2E には数えない。確認の対象が画面ではなく保存先の中身のため)。
 //
 // 保存先の模擬は、ハブが tests/e2e/helpers/gate-hub.js、GitHub とローカルが storage-fakes.js (イシュー#587)。状態は Node 側にあり、
@@ -97,7 +97,7 @@ async function bootWithLocalFolder(page) {
 }
 
 const BACKENDS = [
-    { name: 'Asayake ハブ', boot: bootWithHub },
+    { name: 'Asayake アカウント', boot: bootWithHub },
     { name: 'GitHub', boot: bootWithGitHub },
     { name: 'ローカルフォルダ', boot: bootWithLocalFolder }
 ];

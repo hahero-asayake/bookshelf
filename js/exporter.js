@@ -418,7 +418,7 @@ class BookshelfExporter {
         const { pub } = prep;
         if (pub.target === 'hub') {
             const hub = SyncConfigManager.load().hub || {};
-            if (!hub.key || !hub.apiBase) throw new Error('共有（ハブ）に公開するには、設定の「同期」で Asayake ハブにログインしてください。');
+            if (!hub.key || !hub.apiBase) throw new Error('Asayake Reads へ push するには、設定の「アカウント」で Asayake アカウントにログインしてください。');
             const siteUrl = hub.bookshelfBase || hub.publicBase || '';
             const adapter = new HubStorageAdapter({ apiBase: hub.apiBase, getKey: () => (SyncConfigManager.load().hub || {}).key || '' });
             return {
@@ -699,7 +699,7 @@ class BookshelfExporter {
             const cfg = SyncConfigManager.load();
             const hub = cfg.hub || {};
             if (!hub.key || !hub.apiBase) {
-                throw new Error('共有（ハブ）に公開するには、設定の「同期」で Asayake ハブにログインしてください。');
+                throw new Error('Asayake Reads へ push するには、設定の「アカウント」で Asayake アカウントにログインしてください。');
             }
             const siteUrl = hub.bookshelfBase || hub.publicBase || '';
             if (dryRun) return { dryRun: true, pageOnly: true, target: 'hub', writeEntries: files.map(f => f.path), deleteEntries: [], siteUrl };
@@ -748,7 +748,7 @@ class BookshelfExporter {
         const cfg = SyncConfigManager.load();
         const hub = cfg.hub || {};
         if (!hub.key || !hub.apiBase) {
-            throw new Error('共有（ハブ）に公開するには、設定の「同期」で Asayake ハブにログインしてください。');
+            throw new Error('Asayake Reads へ push するには、設定の「アカウント」で Asayake アカウントにログインしてください。');
         }
         const siteUrl = hub.bookshelfBase || hub.publicBase || '';
         if (dryRun) {

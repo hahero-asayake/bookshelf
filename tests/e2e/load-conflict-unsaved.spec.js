@@ -302,7 +302,7 @@ function otherDeviceUpdateHub(state) {
     state.files.set('private/library.json', { content: JSON.stringify(lib), etag: `"v${state.seq}"` });
 }
 
-test.describe('Asayake ハブ: 読込時の3択を選ばずに閉じた後 (イシュー#639)', () => {
+test.describe('Asayake アカウント: 読込時の3択を選ばずに閉じた後 (イシュー#639)', () => {
     test('閉じた後に、保存先へ書いていないことが出て、公開が止まる', async ({ page }) => {
         const state = createHubStateForTest({ usedBytes: 0, email: 'load-conflict@example.com' });
         await mockHubForTest(page, state);

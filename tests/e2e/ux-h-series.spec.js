@@ -46,7 +46,7 @@ test('H-1: iOS・未同期では保存先設定へ誘導するバナーが出る
     const banner = page.locator('#mobile-setup-banner');
     await expect(banner).toBeVisible();
     // 方針整合: GitHub/ハブ同期 + 「ホーム画面に追加」を案内 (File Picker 拡張案内は消えた)
-    await expect(banner).toContainText('Asayake ハブ');
+    await expect(banner).toContainText('Asayake アカウント');
     await expect(banner).toContainText('ホーム画面に追加');
     await expect(banner).not.toContainText('File Picker');
     // アクションは外部リンクではなく設定モーダルの同期節へ直行

@@ -83,7 +83,7 @@ test.describe('公開先の格下げ (設定→公開)', () => {
         await page.locator('#publish-target-details > summary').click();
         await page.selectOption('#publish-target-select', 'github');
         await expect(page.locator('#publish-index-note')).toBeVisible();
-        await expect(page.locator('#publish-index-note')).toContainText('ハブの索引（タグ検索・/top・マイページ）には載りません');
+        await expect(page.locator('#publish-index-note')).toContainText('Asayake Reads の索引（タグ検索・/top・マイページ）には載りません');
         await expect(page.locator('#publish-config-github')).toBeVisible();
         await expect(page.locator('#publish-config-hub')).toBeHidden();
         await page.selectOption('#publish-target-select', 'hub');

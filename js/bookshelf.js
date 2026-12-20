@@ -44,7 +44,7 @@ const ART_LAND_PID_KEY = 'bookshelf_land_pid';
 // 公開パネルの記事行から自分のハブ本棚トップへの導線 (イシュー#345 C案)。宣伝文言は並行中の
 // コンセプト整理イシュー(#344)が未決のため仮置き。確定後はここ1箇所を差し替える
 // (js/publish-article-generator.js の CTA_TO_* と対になる定数・ビルド無しのため手動同期)。
-const ART_PP_HUB_LINK_TEXT = 'ハブで見る';
+const ART_PP_HUB_LINK_TEXT = 'Asayake Reads で見る';
 
 // イシュー#268: 見たまま編集の編集状態でキャンバス (iframe) 内へ注入する部品のCSS。
 // 生成器の .blk の box-model (margin/padding) は一切変えない＝outline と absolute/行の追加だけ。
@@ -352,7 +352,7 @@ class VirtualBookshelf {
             // 案内する内容を組み立てる。両方とも満たされていれば何も出さない。
             const lines = [];
             if (!synced) {
-                lines.push('この端末では、保存先に <strong>GitHub</strong> か <strong>Asayake ハブ</strong>を使います。');
+                lines.push('この端末では、保存先に <strong>GitHub</strong> か <strong>Asayake アカウント</strong>を使います。');
             }
             if (isIOS && !standalone) {
                 lines.push('Safari の共有メニューから <strong>「ホーム画面に追加」</strong> でアプリのように使えます。');
@@ -3995,8 +3995,8 @@ class VirtualBookshelf {
             console.warn(`initCloudSync(${method}): adapter type mismatch`);
             return;
         }
-        const label = 'Asayake ハブ';
-        const svc = 'Asayake ハブ';
+        const label = 'Asayake アカウント';
+        const svc = 'Asayake アカウント';
         this._clearInitLoadFailed(); // 読み込みをやり直すたびに印を下ろす (失敗したら立て直す・イシュー#617)
         this.updateSyncStatus('loading', label);
         try {
@@ -4978,7 +4978,7 @@ class VirtualBookshelf {
             return 'GitHub';
         }
         if (this.syncMethod === 'hub') {
-            return 'Asayake ハブ';
+            return 'Asayake アカウント';
         }
         return this.obsidianDirHandle ? this.obsidianDirHandle.name : '';
     }
@@ -5830,7 +5830,7 @@ class VirtualBookshelf {
     };
     static SETTINGS_CATEGORIES = [
         { id: 'account-section',  icon: 'user-circle',      label: 'アカウント',        desc: 'ログイン・プラン・使用量' },
-        { id: 'sync-section',     icon: 'folder-cog',       label: '同期',              desc: '保存先: この端末 / GitHub / ハブ' },
+        { id: 'sync-section',     icon: 'folder-cog',       label: '同期',              desc: '保存先: この端末 / GitHub / Asayake アカウント' },
         { id: 'library-section',  icon: 'library',          label: '蔵書',              desc: '取り込み・手動追加・除外一覧' },
         { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',         desc: '公式と拡張の管理' },
         { id: 'longmemo-section', icon: 'notebook-pen',     label: '長文メモ',           desc: 'エディタの選択・テンプレート' },
@@ -6344,7 +6344,7 @@ class VirtualBookshelf {
             rows.push(this._syncFailureRow(fail));
         } else if (!this._isSyncReady()) {
             const msg = this._syncFallbackFrom === 'hub'
-                ? 'Asayake ハブにログインしていません。設定からログインしてください。'
+                ? 'Asayake アカウントにログインしていません。設定からログインしてください。'
                 : '保存先が未設定のため、この端末の中だけに保存しています。';
             // イシュー#824 U-7: 端末の中だけに保存している行には印 data-sync-unset を付ける。ホームのようこそ案内の 1「保存先を選ぶ」と
             // 同じことを言うので、案内が見えている間は css が隠す (案内を閉じる・本棚へ移ると出る＝描き直しを待たない)
@@ -7251,7 +7251,7 @@ class VirtualBookshelf {
             // 共有ハブ公開: GitHub repo は不要。ハブへのログインだけ確認
             const hub = (SyncConfigManager.load().hub) || {};
             if (!(hub.key && hub.apiBase)) {
-                await this._confirmOpenSettings('ハブへの公開には、設定の「アカウント」でのログインが要ります。', 'account-section');
+                await this._confirmOpenSettings('Asayake Reads へ push するには、設定の「アカウント」でのログインが要ります。', 'account-section');
                 return { ok: false, reason: 'hub' };
             }
         } else {
@@ -8795,7 +8795,7 @@ class VirtualBookshelf {
             await adapter.savePublishSettings({ affiliateTag: String(tag || '') });
         } catch (e) {
             console.warn('[affiliate] タグをハブへ送れません:', e && e.message);
-            this.showError('タグをハブに保存できませんでした。');
+            this.showError('タグを Asayake アカウントに保存できませんでした。');
         }
     }
 

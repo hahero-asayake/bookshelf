@@ -4,7 +4,7 @@
 // tests/e2e/sync-conflict.spec.jsは同期競合処理を直接呼ぶ単体テスト
 // だったが、ここでは経路を通す(js/bookshelf.js の syncToObsidianFolder → js/hub-adapter.js の
 // commitBatch → POST /data/batch が412を返す → conflicts詳細なし(想定外応答扱い) → HubConflictError
-// → _handleSyncConflict('Asayake ハブ') → #sync-conflict-dialog表示、という実際のコードパス)。
+// → _handleSyncConflict('Asayake アカウント') → #sync-conflict-dialog表示、という実際のコードパス)。
 // addInitScriptのコールバックはブラウザ側で評価されるため、Node側変数(HUB等)は直接参照できず、
 // 第2引数で渡す必要がある(u0-77-table §見つけた不具合の教訓)。
 import { test, expect } from '../helpers/test-base.js';

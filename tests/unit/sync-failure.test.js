@@ -9,7 +9,7 @@ describe('SyncFailure.classify', () => {
     it('通信・時間切れ・サーバの失敗は自動で再試行する (ハブ・GitHub)', () => {
         const hub = SyncFailure.classify(new Error('通信がタイムアウトしました (10000ms): https://hub'), 'hub');
         expect(hub).toMatchObject({ kind: 'network', retryable: true, reconnect: false });
-        expect(hub.message).toBe('Asayake ハブに保存できません。通信が戻ったら「再試行」を押してください。');
+        expect(hub.message).toBe('Asayake アカウントに保存できません。通信が戻ったら再試行してください。');
         const gh = SyncFailure.classify(new Error('update ref main: 500'), 'github');
         expect(gh.message).toBe('GitHub に保存できません。通信が戻ったら「再試行」を押してください。');
         expect(gh.retryable).toBe(true);
@@ -96,7 +96,7 @@ describe('SyncFailure.holdError と、止めている間の種類', () => {
 describe('SyncFailure.loadFailure (起動の読込が通信で失敗した時・イシュー#666)', () => {
     it('ハブと GitHub で文を分け、どちらも「何が起きたか＋この端末の内容＋次にどうすればよいか」', () => {
         expect(SyncFailure.loadFailure('hub')).toEqual({ kind: 'load-network', retryable: true, actionLabel: '再試行',
-            message: 'Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' });
+            message: 'Asayake アカウントから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' });
         expect(SyncFailure.loadFailure('github')).toEqual({ kind: 'load-network', retryable: true, actionLabel: '再試行',
             message: 'GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。' });
     });

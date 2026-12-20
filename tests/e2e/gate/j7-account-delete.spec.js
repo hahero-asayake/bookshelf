@@ -121,7 +121,7 @@ test('@gate J7-4 アカウントを削除してから同じ Google アカウン�
         await expect(page.locator('#account-usage-used')).toHaveText('0 B');
     });
 
-    await test.step('操作: 同期の設定で、保存先を「Asayake ハブ」にして「この設定で使う」を押す (アプリは再読込する)', async () => {
+    await test.step('操作: 同期の設定で、保存先を「Asayake アカウント」にして「この設定で使う」を押す (アプリは再読込する)', async () => {
         await page.locator('#settings-back').tap();   // スマホ幅の設定は、詳細から「← 設定」で一覧へ戻る
         await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').tap();
         await page.locator('#sync-method-select').selectOption('hub');
@@ -129,6 +129,6 @@ test('@gate J7-4 アカウントを削除してから同じ Google アカウン�
     });
 
     await test.step('確認: ハブには保存データが無いと表示される (退会の前のデータは戻らない)', async () => {
-        await expect(page.locator('.cfm-overlay')).toContainText('Asayake ハブ には保存データがありません');
+        await expect(page.locator('.cfm-overlay')).toContainText('Asayake アカウント には保存データがありません');
     });
 });

@@ -1,4 +1,4 @@
-// 門のE2E (イシュー#629)。観測点 J1-3「接続が完了したと分かる」・J1-4「再読込しても保存先が残る」の、保存先「Asayake ハブ」の分。
+// 門のE2E (イシュー#629)。観測点 J1-3「接続が完了したと分かる」・J1-4「再読込しても保存先が残る」の、保存先「Asayake アカウント」の分。
 // 何も入っていない端末で、初回の案内の「保存先を選ぶ」からハブを選び、案内に従ってアカウントで規約に同意して
 // Google でログインすると、接続済み (メールアドレスでログイン中) と分かること。「この設定で使う」で開き直した後も、
 // 利用者が再読込した後も、保存先がハブでログイン中のままであることを確かめる。
@@ -41,7 +41,7 @@ test('@gate J1-3 J1-4 スマホ幅で、初回の案内からハブを選び、�
         await bootAppForTest(page);
     });
 
-    await test.step('操作: ホームの案内の「保存先を選ぶ」をタップし、保存先を「Asayake ハブ」にする', async () => {
+    await test.step('操作: ホームの案内の「保存先を選ぶ」をタップし、保存先を「Asayake アカウント」にする', async () => {
         await page.locator('#dashboard-welcome button[data-dw="sync"]').tap();
         await expect(methodSelect(page)).toBeVisible();
         await methodSelect(page).selectOption('hub');
@@ -81,7 +81,7 @@ test('@gate J1-3 J1-4 スマホ幅で、初回の案内からハブを選び、�
 
     await test.step('操作: 「この設定で使う」をタップし (アプリは開き直す)、空のハブを新規データで始める確認で「初期化する」を押す', async () => {
         await page.locator('#hub-use-btn').tap();
-        await expect(page.locator('.cfm-overlay')).toContainText('Asayake ハブ には保存データがありません');
+        await expect(page.locator('.cfm-overlay')).toContainText('Asayake アカウント には保存データがありません');
         await page.locator('.cfm-overlay button', { hasText: '初期化する' }).tap();
         await waitHubReady(page);
     });

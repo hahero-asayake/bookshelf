@@ -162,7 +162,7 @@ test('広告: 公開先 GitHub はプラン不問で 自分のタグ/付けな�
     await expect(page.locator('#art-pub-ad .art-pub-lock')).toHaveCount(0);
     await expect(page.locator('#art-pub-ad')).toContainText('運営のタグは付きません');
     await expect(page.locator('#art-pub-target')).toContainText('公開先：自分の GitHub（いつもの）');
-    await expect(page.locator('#art-pub-target')).toContainText('ハブの索引（タグ検索・/top・マイページ）には載りません');
+    await expect(page.locator('#art-pub-target')).toContainText('Asayake Reads の索引（タグ検索・/top・マイページ）には載りません');
     expect(errors).toEqual([]);
 });
 
@@ -171,7 +171,7 @@ test('公開先: 1行サマリ＋「設定で変更」。GitHub 未連携なら�
     await newArticleWithBook(page);
     await openPanel(page);
     const tgt = page.locator('#art-pub-target');
-    await expect(tgt).toContainText('公開先：Asayake ハブ（いつもの）');
+    await expect(tgt).toContainText('公開先：Asayake Reads（いつもの）');
     await expect(tgt.locator('a.art-pub-link')).toHaveText(['設定で変更', 'GitHub に公開するには設定で連携']);
     await expect(tgt.locator('input, select')).toHaveCount(0);   // 公開先の選択肢・名義の選択・URL の入力欄は置かない
     await expect(tgt).toContainText('テスト太郎 として公開します');

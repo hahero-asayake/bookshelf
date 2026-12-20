@@ -134,10 +134,10 @@ for (const target of [
         await initDialog(page).locator('.cfm-cancel').click();
         await expect(initDialog(page)).toBeHidden();
         await expect(syncStatus(page)).toHaveText(SAVE_FAILED);
-        await expect(syncPath(page)).toHaveText(`${target.name === 'ハブ' ? 'Asayake ハブ' : GITHUB_LABEL} (空)（要再接続）`);
+        await expect(syncPath(page)).toHaveText(`${target.name === 'ハブ' ? 'Asayake アカウント' : GITHUB_LABEL} (空)（要再接続）`);
         if (target.name === 'ハブ') {
             // ハブは状態バーにも、初期化していないことを出す (今までどおり)
-            await expect(page.locator('#app-status-bar')).toContainText('Asayake ハブ は空のため、初期化していません。');
+            await expect(page.locator('#app-status-bar')).toContainText('Asayake アカウント は空のため、初期化していません。');
         }
     });
 }

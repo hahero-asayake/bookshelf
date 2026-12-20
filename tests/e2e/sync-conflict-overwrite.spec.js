@@ -73,7 +73,7 @@ async function makeWriteConflict(page, s, { beforeOpenOther } = {}) {
     return other;
 }
 
-for (const [name, makeStore] of [['GitHub', githubStore], ['Asayake ハブ', hubStore]]) {
+for (const [name, makeStore] of [['GitHub', githubStore], ['Asayake アカウント', hubStore]]) {
     test(`${name}: 書き込みで衝突した時に「この端末の内容で保存先を上書き」を選ぶと、保存先が端末の内容になり、続けて書いても衝突しない`, async ({ page }) => {
         const s = makeStore();
         const other = await makeWriteConflict(page, s);
@@ -116,7 +116,7 @@ for (const [name, makeStore] of [['GitHub', githubStore], ['Asayake ハブ', hub
 // ハブの一覧の控え (js/hub-adapter.js の ETAG_MAP_TTL_MS=3秒) の内側で上書きを選んでも、読み直しが一覧を取り直して書ける (イシュー#679)。
 // 端末Bの時計 (Date.now) を止めて、起動の読込で取った一覧から3秒たたない状態を必ず作る (タイマーは動く)。
 // 直す前は、上書きの読み直しが衝突より前の一覧のまま古い版を返し、上書きのまとめ書きがまた 412 になって届かなかった
-test('Asayake ハブ: 前の一覧から3秒たたないうちに上書きを選んでも、読み直しで一覧を取り直し、保存先が端末の内容になる', async ({ page }) => {
+test('Asayake アカウント: 前の一覧から3秒たたないうちに上書きを選んでも、読み直しで一覧を取り直し、保存先が端末の内容になる', async ({ page }) => {
     const s = hubStore();
     const other = await makeWriteConflict(page, s, { beforeOpenOther: (o) => o.clock.setFixedTime(new Date()) });
     const dlg = conflictDialog(other);

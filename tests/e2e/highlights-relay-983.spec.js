@@ -208,7 +208,7 @@ test.describe('Kindle の受信待ちを落とさない (イシュー#983)', () 
         await openHighlightsLane(page);
         const { url, id } = await startWait(page, '#open-notebook-for-highlights');
         const text = page.locator('#import-relay-status [data-relay-wait-text]');
-        await expect(text).toContainText('ハブにつながりません。', { timeout: 25_000 });
+        await expect(text).toContainText('サーバーにつながりません。', { timeout: 25_000 });
         expect(relay.failed).toBe(5);
         await expect(text).toContainText('取り込む前の確認が出ます', { timeout: 10_000 });
         await postRelay(context, url, id, [hlItem('B0PS000001', ['つながった後の文。'])]);

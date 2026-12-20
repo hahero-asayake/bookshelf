@@ -14,11 +14,11 @@ import { openSettingsByClick } from './helpers/settings.js';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-const HUB_MSG = 'Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。';
+const HUB_MSG = 'Asayake アカウントから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。';
 const GH_MSG = 'GitHub から読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。';
-const HUB_LABEL = 'Asayake ハブ';
+const HUB_LABEL = 'Asayake アカウント';
 // 認証切れの文 (#653 で決めた文・このイシューでは変えない)
-const HUB_AUTH = 'Asayake ハブ の認証が切れました。設定から再接続してください。';
+const HUB_AUTH = 'Asayake アカウント の認証が切れました。設定から再接続してください。';
 const GH_AUTH_TOAST = 'GitHub に接続できませんでした。';
 const GH_AUTH_FIELD = 'GitHub に接続できませんでした。「切断」してから、もう一度「GitHub に接続」を押してください。';
 

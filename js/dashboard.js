@@ -536,7 +536,7 @@ class BookshelfDashboard {
             <h3 class="dw-title">${ico('sparkles', 18)}AsayakeBookshelf へようこそ</h3>
             <p class="dw-sub">3 ステップで本棚を作って公開できます。</p>
             <ol class="dw-steps">
-                ${step(1, syncDone, '保存先を選ぶ', '本のデータの保存場所（Asayake ハブ／この端末／GitHub）', syncDone ? '設定済' : '保存先を選ぶ', false, 'sync')}
+                ${step(1, syncDone, '保存先を選ぶ', '本のデータの保存場所（Asayake アカウント／この端末／GitHub）', syncDone ? '設定済' : '保存先を選ぶ', false, 'sync')}
                 ${step(2, false, '本を取り込む', 'Kindle から取り込むか、ASIN を入れて追加します。', '本を追加・取り込み', true, 'import')}
                 ${step(3, false, '公開ページを作る', '本を取り込むと公開できるようになります', '公開を開く', false, 'publish', true)}
             </ol>

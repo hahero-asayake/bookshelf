@@ -54,7 +54,7 @@ class HubAuth {
     static async renderSignInButton(container, { onConnected, onError } = {}) {
         if (!container) return;
         if (!HubAuth.isConfigured()) {
-            container.textContent = 'ハブの Google クライアント ID が未設定です。';
+            container.textContent = 'Asayake アカウントの Google クライアント ID が未設定です。';
             return;
         }
         try {
@@ -96,7 +96,7 @@ class HubAuth {
         if (!res.ok) {
             let detail = '';
             try { detail = (await res.text()).slice(0, 200); } catch (_) {}
-            throw new Error(`ハブにログインできませんでした（${res.status}）${detail ? ': ' + detail : ''}`);
+            throw new Error(`Asayake アカウントにログインできませんでした（${res.status}）${detail ? ': ' + detail : ''}`);
         }
         const data = await res.json();
         const cfg = SyncConfigManager.load();
@@ -164,7 +164,7 @@ class HubAuth {
         const res = await fetch(`${hub.apiBase}/usage`, {
             headers: { 'Authorization': `Bearer ${hub.key}` }
         });
-        if (res.status === 401) throw new HubAuthError('Asayake ハブのログインが切れました。ログインし直してください');
+        if (res.status === 401) throw new HubAuthError('Asayake アカウントのログインが切れました。ログインし直してください');
         if (!res.ok) throw new Error(`使用量を読めませんでした（${res.status}）`);
         const data = await res.json();
         const cfg = SyncConfigManager.load();
@@ -197,13 +197,13 @@ class HubAuth {
      */
     static async setUsername(username) {
         const hub = (SyncConfigManager.load().hub) || {};
-        if (!hub.key || !hub.apiBase) throw new HubAuthError('Asayake ハブのログインが要ります');
+        if (!hub.key || !hub.apiBase) throw new HubAuthError('Asayake アカウントのログインが要ります');
         const res = await fetch(`${hub.apiBase}/username`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${hub.key}` },
             body: JSON.stringify({ username })
         });
-        if (res.status === 401) throw new HubAuthError('Asayake ハブのログインが切れました。ログインし直してください');
+        if (res.status === 401) throw new HubAuthError('Asayake アカウントのログインが切れました。ログインし直してください');
         if (res.status === 400) throw new Error('このユーザー名は使えません（半角英数字とハイフンで3〜30字）');
         if (res.status === 409) throw new Error('このユーザー名は既に使われています');
         if (!res.ok) throw new Error(`ユーザー名を設定できませんでした（${res.status}）`);

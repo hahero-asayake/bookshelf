@@ -64,7 +64,7 @@ test('電波なしのまま開き直した端末でも、電波が戻ると、�
     await context.setOffline(false);
     await page.reload();
     // 読込の失敗の文 (js/sync-failure.js の loadFailure・イシュー#666)
-    await expect(statusBar(page)).toContainText('Asayake ハブから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', { timeout: 15000 });
+    await expect(statusBar(page)).toContainText('Asayake アカウントから読み込めず、この端末の内容を表示しています。通信が戻ったら「再試行」を押してください。', { timeout: 15000 });
     await context.setOffline(true);
     await expect(memoBox(page)).toHaveValue(MEMO); // 手元には残っている (再読込で本の詳細は開き直される)
     expect(hubHas(hub, MEMO)).toBe(false);

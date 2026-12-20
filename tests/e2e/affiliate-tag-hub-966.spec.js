@@ -67,6 +67,6 @@ test('ハブ: 送れなかった時は知らせを出し、アプリの設定は
     await input.fill('mytag-22');
     await input.blur();
     await expect.poll(() => n).toBe(1);
-    await expect(page.getByText('タグをハブに保存できませんでした。').first()).toBeVisible();
+    await expect(page.getByText('タグを Asayake アカウントに保存できませんでした。').first()).toBeVisible();
     await expect.poll(() => page.evaluate(() => (window.bookshelf.userData.settings || {}).affiliateId)).toBe('mytag-22');
 });

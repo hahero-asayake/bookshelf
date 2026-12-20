@@ -1134,7 +1134,7 @@ class _ImportMethods {
         t.textContent = kind === 'highlights'
             ? 'Amazon のページで押すのを待っています（15分まで）。届くと取り込む前の確認が出ます。'
             : kind === 'offline'
-                ? 'ハブにつながりません。つながると続けて待ちます。'
+                ? 'サーバーにつながりません。つながると続けて待ちます。'
                 : t.dataset.booksText;
     }
 
