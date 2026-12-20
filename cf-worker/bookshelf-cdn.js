@@ -23,7 +23,8 @@
 //
 // 予約語・除外パスは reserved-usernames.js を hub 側 (POST /username) と共有する。
 
-import { serveHeaders, contentType, noindexHeaders, cachedResponse, PAGE_CACHE_CONTROL } from './serve-headers.js';
+import { serveHeaders, articlePageHeaders, contentType, noindexHeaders, cachedResponse, PAGE_CACHE_CONTROL } from './serve-headers.js';
+import { withReaderActionsFrame, readerActionsEtag, renderReaderActions, renderReaderActionsScript, readerActionsCsp } from './reader-actions.js';
 
 // robots.txt / sitemap.xml の Cache-Control (入れる時と HIT で付け直す時に共有・イシュー#882)
 const SEO_CACHE_CONTROL = 'public, max-age=3600';
@@ -35,8 +36,8 @@ import { renderTopPage, TOP_SCRIPT } from './top-page.js';
 import { renderAboutPage, renderWritingPage } from './about-page.js';
 import { renderReportPage, renderReportScript, reportPageCsp, reportTargetInfo } from './report-page.js';
 import { lookupReportTarget } from './report-target.js';
-import { renderBookmarksPage, renderBookmarksScript, bookmarksPageCsp, withBookmarkLink, bookmarkEtag, BOOKMARK_PARA_HEAD } from './bookmarks-page.js';
-import { readLikeCount, withLikeLink, likeEtag, renderLikePage, renderLikeScript, likePageCsp } from './like-page.js';
+import { renderBookmarksPage, renderBookmarksScript, bookmarksPageCsp } from './bookmarks-page.js';
+import { renderLikePage, renderLikeScript, likePageCsp } from './like-page.js';
 import { countArticleView } from './view-count.js';
 import { buildUserPageData, renderUserPage, userPageEtag, userPageRecState, isSiteSuspended } from './user-page.js';
 import { renderMePage, renderMeScript, mePageCsp } from './me-page.js';
@@ -208,6 +209,31 @@ export default {
                 }
             });
         }
+        // /reader-actions (記事のページの中の枠・イシュー#979): 同じオリジンの中でだけ枠にできる (frame-ancestors 'self')。
+        // HTML は数も鍵も持たない (誰が開いても同じ) ＝短く置いてよい。?a= の形が違えば 404。KV も D1 も読まない。
+        if (username === 'reader-actions' && !sub) {
+            const html = renderReaderActions({ a: url.searchParams.get('a') || '', googleClientId: env.GOOGLE_CLIENT_ID || '' });
+            if (!html) return new Response('Not found', { status: 404, headers: noindexHeaders('text/plain') });
+            return new Response(html, {
+                headers: {
+                    'Content-Type': 'text/html; charset=utf-8',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Referrer-Policy': 'no-referrer',
+                    'Content-Security-Policy': readerActionsCsp(env.HUB_API_ORIGIN || 'https://hub.asayake.org'),
+                    'Cache-Control': 'public, max-age=60',
+                    'X-Robots-Tag': 'noindex'
+                }
+            });
+        }
+        if (username === 'reader-actions.js') {
+            return new Response(renderReaderActionsScript(env.HUB_API_ORIGIN || 'https://hub.asayake.org'), {
+                headers: {
+                    'Content-Type': 'application/javascript; charset=utf-8',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Cache-Control': 'public, max-age=3600'
+                }
+            });
+        }
         if (username === 'like.js') {
             return new Response(renderLikeScript(env.HUB_API_ORIGIN || 'https://hub.asayake.org'), {
                 headers: {
@@ -301,23 +327,18 @@ export default {
         const part = isArticlePage(sub) ? await servedArticlePart(env, siteId, obj, { uid: rec.uid, username, origin: url.origin }) : null;
         let body = part ? part.body : obj.body;
         let etag = part ? part.etag : obj.httpEtag;
-        // 記事のページに「ブックマークする」のリンクを足す (イシュー#914・当てる所が1か所の時だけ・当たらなければ素通し)
+        // 記事のページにスキ・ブックマークの枠 (/reader-actions) を1つ足す (イシュー#979・当てる所が1か所の時だけ・当たらなければ素通し)。
+        // 数は枠が hub から読む＝ここでは D1 を読まない。記事のページの CSP は frame-src の道1本だけを足す (script は動かないまま)。
         if (isArticlePage(sub)) {
             const html = part ? part.body : (typeof obj.text === 'function' ? await obj.text() : null);
             if (typeof html === 'string') {
                 const publicId = sub.slice(0, sub.indexOf('/'));
-                const withLink = withBookmarkLink(html, username, publicId);
-                body = withLink;
-                if (withLink !== html) etag = bookmarkEtag(etag);
-                // 「スキ」のリンクと数 (イシュー#925・D1 を1回読むだけ・読めなければ数なし・HIT の道は写しのまま)
-                if (withLink.includes(BOOKMARK_PARA_HEAD) && !withLink.includes('class="pp-like"')) {
-                    const count = await readLikeCount(env, siteId, publicId);
-                    const withLike = withLikeLink(withLink, username, publicId, count);
-                    if (withLike !== withLink) { body = withLike; etag = likeEtag(etag, count); }
-                }
+                const withFrame = withReaderActionsFrame(html, username, publicId);
+                body = withFrame;
+                if (withFrame !== html) etag = readerActionsEtag(etag);
             }
         }
-        const headers = serveHeaders(contentType(sub), etag);
+        const headers = isArticlePage(sub) ? articlePageHeaders(contentType(sub), etag, url.origin) : serveHeaders(contentType(sub), etag);
         // 一覧に出さない印 (uname:<username>.unlisted === true。運営のテスト専用アカウント用に運営が KV を直接書く) の
         // アカウントは、配信は続けたまま検索に出さない (sitemap から外す seo.js・ハブの索引に載せない handlePublish と同じ印)。
         // ヘッダはキャッシュにも一緒に入る。印を付け外しした直後はキャッシュの max-age (60秒) だけ反映が遅れる。

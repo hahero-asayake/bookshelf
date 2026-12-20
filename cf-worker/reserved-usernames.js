@@ -21,6 +21,8 @@ export const RESERVED_USERNAMES = [
     'bookmarks',
     // スキのページ (/like・/like.js、イシュー#925)。他人が username として取得すると衝突するため予約
     'like',
+    // 記事のページのスキ・ブックマークの枠 (/reader-actions・/reader-actions.js、イシュー#979)
+    'reader-actions',
     // 3文字以上で制約上は取得可能なため①に含める (2026-09-05 ②承認3点目の指摘を実装時に精査し訂正。
     // static/assets も同様に3文字以上のため①側)
     'www', 'css', 'img', 'static', 'assets'
@@ -33,7 +35,8 @@ export const EXCLUDED_PATHS = [
     'report.js',  // 通報専用ページ(/report)のロジック (イシュー#408)
     'bookmarks.js', // ブックマークのページ(/bookmarks)のロジック (イシュー#914)
     'like.js',      // スキのページ(/like)のロジック (イシュー#925)
-    'me.js'         // 管理画面(/me)のロジック (イシュー#962)
+    'me.js',        // 管理画面(/me)のロジック (イシュー#962)
+    'reader-actions.js' // 記事のページの枠(/reader-actions)のロジック (イシュー#979)
 ];
 
 // 配信 Worker のルーティング判定用: ①②をまとめた「第1階層で予約済みのセグメント」全体

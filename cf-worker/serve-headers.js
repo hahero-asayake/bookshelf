@@ -4,16 +4,27 @@
 // 公開ページ・記事・画像の Cache-Control。エッジ (Cache API) の写しの寿命もこの max-age で決まる。
 export const PAGE_CACHE_CONTROL = 'public, max-age=60';
 
+const SERVE_CSP = "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 export function serveHeaders(ct, etag) {
     const h = {
         'Content-Type': ct,
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; font-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        'Content-Security-Policy': SERVE_CSP,
         'Referrer-Policy': 'no-referrer',
         'Cache-Control': PAGE_CACHE_CONTROL
     };
     if (etag) h['ETag'] = etag;
     return h;
+}
+
+// 記事のページ専用 (イシュー#979): 上の CSP に、同じオリジンのスキ・ブックマークの枠 (/reader-actions) の道1本だけを足す。
+// script は今どおり動かない (script-src を足さない)。他の配信 (画像・一覧) は serveHeaders のまま。
+export function articlePageCsp(origin) {
+    return `${SERVE_CSP}; frame-src ${origin}/reader-actions`;
+}
+export function articlePageHeaders(ct, etag, origin) {
+    return { ...serveHeaders(ct, etag), 'Content-Security-Policy': articlePageCsp(origin) };
 }
 
 // 404/451/tombstone など「検索に出したくない応答」用。serveHeaders() に X-Robots-Tag: noindex を足す

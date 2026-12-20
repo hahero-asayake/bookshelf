@@ -3,7 +3,7 @@
 // 配信 Worker (bookshelf-cdn) の fetch を通す (経路を通す)。
 import { describe, it, expect, beforeEach } from 'vitest';
 import worker from '../../cf-worker/bookshelf-cdn.js';
-import { renderBookmarksPage, renderBookmarksScript, parseBookmarkAdd, withBookmarkLink, BOOKMARKS_SCRIPT_VERSION } from '../../cf-worker/bookmarks-page.js';
+import { renderBookmarksPage, renderBookmarksScript, parseBookmarkAdd, BOOKMARKS_SCRIPT_VERSION } from '../../cf-worker/bookmarks-page.js';
 import { isReservedTopLevel, isValidUsername } from '../../cf-worker/reserved-usernames.js';
 
 function makeKV(initial = {}) {
@@ -20,7 +20,6 @@ const ctx = { waitUntil() {} };
 const env = (extra = {}) => ({ KV: makeKV(), BUCKET: makeBucket(), GOOGLE_CLIENT_ID: 'cid', HUB_API_ORIGIN: 'https://hub.asayake.org', ...extra });
 beforeEach(() => { globalThis.caches = { default: { async match() { return null; }, async put() {} } }; });
 
-const ARTICLE = '<html><body><article class="article"><h1>題</h1><p>本文</p>\n</article>\n<footer class="pub-footer"><p class="pub-rights">©</p></footer></body></html>';
 
 describe('/bookmarks のページ', () => {
     it('200・専用の CSP (自ホストの script と GIS・hub への接続だけ)・no-store・noindex', async () => {
@@ -82,30 +81,4 @@ describe('/bookmarks のページ', () => {
     });
 });
 
-describe('記事のページの「ブックマークする」', () => {
-    const KV = makeKV({ 'uname:alice': { uid: 'u1', siteId: 's1' } });
-
-    it('記事のページに1つ足す (リンクは /bookmarks?add=<名前>/<publicId>)。CSP は記事のまま (script 無し)。ETag に印', async () => {
-        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/alice/AAAAAAAAA1/'), env({ KV, BUCKET: makeBucket({ 'sites/s1/AAAAAAAAA1/index.html': ARTICLE }) }), ctx);
-        expect(res.status).toBe(200);
-        const html = await res.text();
-        expect(html.match(/class="pp-bookmark"/g)).toHaveLength(1);
-        expect(html).toContain('<a href="/bookmarks?add=alice/AAAAAAAAA1"');
-        expect(html.indexOf('pp-bookmark')).toBeLessThan(html.indexOf('</article>'));
-        expect(res.headers.get('Content-Security-Policy')).not.toContain('script-src');
-        expect(res.headers.get('ETag')).toContain('.bm1');
-    });
-
-    it('当てる所が無い・2か所在る時は素通し。プロフィールのページには足さない', async () => {
-        expect(withBookmarkLink('<html>article</html>', 'alice', 'AAAAAAAAA1')).toBe('<html>article</html>');
-        const two = ARTICLE + ARTICLE;
-        expect(withBookmarkLink(two, 'alice', 'AAAAAAAAA1')).toBe(two);
-        expect(withBookmarkLink(ARTICLE, 'alice', 'bad')).toBe(ARTICLE);
-        expect(withBookmarkLink(ARTICLE, 'Al"ice', 'AAAAAAAAA1')).toBe(ARTICLE);
-        const res = await worker.fetch(new Request('https://bookshelf.asayake.org/alice/'), env({ KV, BUCKET: makeBucket({ 'sites/s1/index.html': ARTICLE }) }), ctx);
-        expect(await res.text()).not.toContain('pp-bookmark');
-        const plain = await worker.fetch(new Request('https://bookshelf.asayake.org/alice/AAAAAAAAA1/'), env({ KV, BUCKET: makeBucket({ 'sites/s1/AAAAAAAAA1/index.html': '<html>article</html>' }) }), ctx);
-        expect(await plain.text()).toBe('<html>article</html>');
-        expect(plain.headers.get('ETag')).not.toContain('.bm1');
-    });
-});
+// 記事のページの中の「ブックマークする」は枠 /reader-actions へ移った (イシュー#979・tests/unit/reader-actions-979.test.js)
