@@ -217,7 +217,8 @@ export function renderLikeScript(hubApiOrigin) {
   function drawUsers(d){
     var ul = $('lk-users-list'); if (!ul) return;
     (d.users || []).forEach(function(u){
-      if (!u || typeof u.url !== 'string' || u.url.charAt(0) !== '/') return;
+      // 口は自分のオリジンの絶対 URL (PUBLIC_ORIGIN/<名前>/) を返す＝同じオリジンの物だけ通す
+      if (!u || typeof u.url !== 'string' || u.url.indexOf(location.origin + '/') !== 0) return;
       var li = document.createElement('li'), a = document.createElement('a');
       a.href = u.url;
       if (u.avatar) { var img = document.createElement('img'); img.src = u.avatar; img.alt = ''; img.width = 32; img.height = 32; a.appendChild(img); }

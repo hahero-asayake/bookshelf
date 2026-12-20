@@ -1,4 +1,4 @@
-// イシュー#925: スキの経路を通す。記事のページの「スキ」→ /like → Google でログイン → 付く → 数が出る → 外す → 読み直しても外れたまま。
+// イシュー#925: スキの経路を通す。/like?add= (記事の枠の、script が動かない時の行き先・#979) → Google でログイン → 付く → 数が出る → 外す → 読み直しても外れたまま。
 // 型は hub-bookmarks-914.spec.js と同じ: 記事のページと /like は bookshelf-cdn の fetch、hub の口は asayake-hub の fetch (D1 は実 SQLite) を
 // 偽ホストの route で返す。外へは出さない。Google のログインだけは模擬。
 // 細かい形 (CSP・クエリの検査・口の 401/404/冪等・差し込みの当たる/当たらない) は tests/unit/like-page-925.test.js・hub-stars-925.test.js・like-count-925.test.js。
@@ -69,7 +69,7 @@ async function wire(page, s, outside, sessionKey = 'hk_bbbbbb') {
         if (new URL(req.url()).pathname.endsWith('.png')) {
             return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') });
         }
-        return route.fulfill(await toFulfill(await cdn.fetch(new Request(req.url(), { method: req.method() }), s.cdnEnv, ctx)));
+        return route.fulfill(await toFulfill(await cdn.fetch(new Request(req.url(), { method: req.method(), redirect: 'manual' }), s.cdnEnv, ctx)));
     });
     await page.route(`${HUB}/**`, async (route) => {
         const req = route.request();
@@ -87,7 +87,7 @@ async function wire(page, s, outside, sessionKey = 'hk_bbbbbb') {
 const starRows = (s) => s.DB._db.prepare("SELECT COUNT(*) AS n FROM stars WHERE target_type = 'article'").get().n;
 
 for (const width of [390, 1280]) {
-    test(`記事の「スキ」→ /like → ログイン → 付く → 外す → 読み直しても外れたまま (幅${width})`, async ({ page }) => {
+    test(`/like?add= → ログイン → 付く → 外す → 読み直しても外れたまま (幅${width})`, async ({ page }) => {
         await page.setViewportSize({ width, height: 800 });
         const s = setup();
         const outside = [];
@@ -95,31 +95,8 @@ for (const width of [390, 1280]) {
         page.on('pageerror', (e) => errors.push(String(e)));
         await wire(page, s, outside);
 
-        await page.goto(ART);
-        const like = page.getByRole('link', { name: 'スキ', exact: true });
-        await expect(like).toHaveCount(1);
-        // 「スキ」と「ブックマークする」は同じ行で重ならない・幅に収まる・高さ 44px 以上
-        const pos = await page.evaluate(() => {
-            const a = document.querySelector('.pp-like').getBoundingClientRect();
-            const b = document.querySelector('.pp-bookmark a:not(.pp-like)').getBoundingClientRect();
-            const de = document.documentElement;
-            return { aTop: a.top, bTop: b.top, aRight: a.right, bLeft: b.left, bRight: b.right, aH: a.height, vw: de.clientWidth, over: de.scrollWidth - de.clientWidth };
-        });
-        expect(Math.abs(pos.aTop - pos.bTop)).toBeLessThan(1);
-        expect(pos.aRight).toBeLessThanOrEqual(pos.bLeft);
-        expect(pos.bRight).toBeLessThanOrEqual(pos.vw);
-        expect(pos.aH).toBeGreaterThanOrEqual(44);
-        expect(pos.over).toBeLessThanOrEqual(0);
-
-        // Tab で届く → Enter で /like
-        let reached = false;
-        for (let i = 0; i < 10 && !reached; i++) {
-            await page.keyboard.press('Tab');
-            reached = await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('pp-like'));
-        }
-        expect(reached).toBe(true);
-        await page.keyboard.press('Enter');
-        await expect(page).toHaveURL(`${HOST}/like?add=alice/AAAAAAAAA1`);
+        // 記事のページの押す所は枠 (/reader-actions) になった (#979)＝枠の通しは reads-979.spec.js。ここは script が動かない時の行き先 /like?add= を通す
+        await page.goto(`${HOST}/like?add=alice/AAAAAAAAA1`);
 
         // 未ログイン: 数とログインのボタン。付かない
         await expect(page.getByRole('heading', { level: 1, name: 'スキ' })).toBeVisible();
@@ -164,18 +141,19 @@ for (const width of [390, 1280]) {
     });
 }
 
-test('2人目が付けると 2。/bookmarks でログインしたタブでは /like もログイン済み', async ({ page }) => {
+test('2人目が付けると 2。読み直してもログイン済み', async ({ page }) => {
     const s = setup();
     const outside = [];
     s.DB._db.prepare("INSERT INTO stars (target_type, target_id, uid, created_at) VALUES ('article', 'sa/AAAAAAAAA1', 'ucarol', 1)").run();
     s.DB._db.prepare("INSERT INTO stats (target_type, target_id, star_count) VALUES ('article', 'sa/AAAAAAAAA1', 1)").run();
     await wire(page, s, outside);
-    await page.goto(`${HOST}/bookmarks`);
-    await page.locator('#fake-gsi').click();
-    await expect(page.locator('#bm-list-wrap')).toBeVisible();
+    // ログインした鍵は同じタブの他のページ (管理画面・枠) と共有＝読み直してもログイン済み (#979 で /bookmarks は無くなった)
     await page.goto(`${HOST}/like?add=alice/AAAAAAAAA1`);
+    await page.locator('#fake-gsi').click();
     await expect(page.locator('#lk-status')).toHaveText('スキしました。');
     await expect(page.locator('#lk-count')).toHaveText('この記事のスキ：2');
+    await page.reload();
+    await expect(page.locator('#lk-status')).toHaveText('この記事にスキしています。');
     await expect(page.locator('#lk-login')).toBeHidden();
     expect(outside).toEqual([]);
 });
@@ -188,10 +166,11 @@ test('記事が無い URL・クエリ無し・鍵が切れた時の文', async (
     await page.goto(`${HOST}/like?add=alice/ZZZZZZZZZ9`);
     await page.locator('#fake-gsi').click();
     await expect(page.locator('#lk-error')).toHaveText('この記事は見つかりませんでした。公開が取り消されたか、ハブの外の記事です。');
-    await page.goto(`${HOST}/like`);
-    await expect(page.locator('#lk-noquery')).toContainText('記事のページの「スキ」から開いてください。');
-    await expect(page.locator('#lk-login')).toBeHidden();
-    await expect(page.locator('#lk-actions')).toBeHidden();
+    // クエリの無い /like は管理画面の「スキした記事」へ移る (#979)
+    // (route.fulfill の 302 は Chromium が route を通さずに追う＝配信の応答で確かめる)
+    const moved = await cdn.fetch(new Request(`${HOST}/like`, { redirect: 'manual' }), s.cdnEnv, ctx);
+    expect(moved.status).toBe(302);
+    expect(new URL(moved.headers.get('Location'), HOST).href).toBe(`${HOST}/me?tab=likes`);
     expect(starRows(s)).toBe(0);
     // 切れた鍵 → 401 → ログインの欄に戻り、ログインし直すと付く
     await page.evaluate(() => sessionStorage.setItem('bookshelf.hub.bookmarksKey', 'hk_dead00'));

@@ -145,16 +145,17 @@ describe('/like?a= の「スキした人」', () => {
         const t = await bootLike((u) => {
             if (u.includes('/community/stars/users')) {
                 return u.includes('cursor=20')
-                    ? [200, { users: [{ name: '三人目', url: '/carol/', avatar: '' }], nameless: 0, next: null }]
-                    : [200, { users: [{ name: '読む人', url: '/reader/', avatar: '/reader/avatar-abcdef12.png' }, { name: 'ボブ', url: '/bob/', avatar: '' }], nameless: 1, next: '20' }];
+                    ? [200, { users: [{ name: '三人目', url: `${ORIGIN}/carol/`, avatar: '' }], nameless: 0, next: null }]
+                    : [200, { users: [{ name: '読む人', url: `${ORIGIN}/reader/`, avatar: `${ORIGIN}/reader/avatar-abcdef12.png` }, { name: 'ボブ', url: `${ORIGIN}/bob/`, avatar: '' }], nameless: 1, next: '20' }];
             }
             return [200, { count: 4, on: false }];
         });
         expect(t.calls[0]).toBe(`${HUB}/community/stars/users?articleUrl=${encodeURIComponent(`${ORIGIN}/alice/AAAAAAAAA1/`)}`);
         expect(t.$('#lk-users').hidden).toBe(false);
         const links = () => [...t.w.document.querySelectorAll('#lk-users-list a')].map((a) => [a.getAttribute('href'), a.textContent]);
-        expect(links()).toEqual([['/reader/', '読む人'], ['/bob/', 'ボブ']]);
-        expect(t.$('#lk-users-list img').getAttribute('src')).toBe('/reader/avatar-abcdef12.png');
+        // 口が返すのは自分のオリジンの絶対 URL (publicPeopleOf の PUBLIC_ORIGIN/<名前>/)。E2E reads-979 で相対だけを通して一覧が空になったのを直した
+        expect(links()).toEqual([[`${ORIGIN}/reader/`, '読む人'], [`${ORIGIN}/bob/`, 'ボブ']]);
+        expect(t.$('#lk-users-list img').getAttribute('src')).toBe(`${ORIGIN}/reader/avatar-abcdef12.png`);
         expect(t.$('#lk-nameless').textContent).toBe(LIKE_NAMELESS_TEXT(1));
         expect(t.$('#lk-users-more').hidden).toBe(false);
         t.$('#lk-users-more').click(); await settle();
