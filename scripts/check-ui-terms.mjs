@@ -2,6 +2,8 @@
 // 正本は docs/ui-terms.json。docs/ui-standards.md §3 の表がこの正本と食い違ったら落とす。
 // 件数が tests/audit/baseline.json の terms の上限を超えたら exit 1 (下回っても落とさない =
 // scripts/check-test-internal-refs.mjs の MAX と同じ動き)。
+// 旧語 (ADR-238・ui-terms.json で avoid に "old" の付いた語) は、語ごとに数えて terms.old の上限と比べる。
+// この数だけは legal も合わせて数える (terms.old が無い時は今までの動き)。
 // 使い方: node scripts/check-ui-terms.mjs [--input=<ui-strings.json>] [--baseline=<json>]
 //          [--terms=<json>] [--standards=<md>] [--findings=<json>] [--update]
 //   --update  今回の検出の一覧を --findings へ書く (基準値を動かす時に使う)
@@ -81,7 +83,7 @@ function findingsOf(entry) {
     for (const t of terms.terms) {
         for (const a of t.avoid) {
             if ((a.allowExact || []).includes(entry.text.trim())) continue;   // 文言がこの字ちょうどの時だけ許す (イシュー#943)
-            if (hits(text, a.pattern, a.notInside)) out.push({ type: 'table', pattern: a.pattern, preferred: t.preferred.join(' / ') });
+            if (hits(text, a.pattern, a.notInside)) out.push({ type: 'table', pattern: a.pattern, old: a.old, preferred: t.preferred.join(' / ') });
         }
     }
     for (const j of terms.jargon) {
@@ -103,9 +105,17 @@ for (const e of entries) {
 }
 const counts = { table: 0, jargon: 0 };
 for (const f of gated) counts[f.type]++;
+// 旧語の語ごとの数 (legal も合わせる)。同じ文言に「Asayake ハブ」「Asayakeハブ」が両方在っても、語ごとに1件
+const oldWords = [...new Set(terms.terms.flatMap((t) => t.avoid.map((a) => a.old).filter(Boolean)))];
+const oldCounts = Object.fromEntries(oldWords.map((w) => [w, 0]));
+for (const e of entries) {
+    const words = new Set(findingsOf(e).map((f) => f.old).filter(Boolean));
+    for (const w of words) oldCounts[w]++;
+}
 
 const show = (f) => `  [${f.type}] ${f.src} 「${f.text}」 ← 使わない語「${f.pattern}」（正：${f.preferred}）`;
 console.log(`用語表との照合: 文言 ${entries.length} 件 / 検出 table ${counts.table}・jargon ${counts.jargon}`);
+if (oldWords.length) console.log(`旧語 (legal 込み・語ごと): ${oldWords.map((w) => `${w} ${oldCounts[w]}`).join('・')}`);
 for (const f of gated) console.log(show(f));
 if (reference.length) {
     console.log(`\n-- 参考 (legal・合否に入れない): ${reference.length} 件 --`);
@@ -158,5 +168,18 @@ for (const type of ['table', 'jargon']) {
         console.log(`\n${type}: ${counts[type]} 件 (上限 ${limit})。上限を ${counts[type]} へ下げられます。`);
     }
 }
+if (max.old && typeof max.old === 'object') {
+    for (const w of oldWords) {
+        const limit = max.old[w];
+        if (typeof limit !== 'number') { console.error(`\n基準値に terms.old「${w}」が無い: ${BASELINE}`); process.exit(2); }
+        if (oldCounts[w] > limit) {
+            failed = true;
+            console.error(`\n違反: 旧語「${w}」が上限 ${limit} を超えています (${oldCounts[w]} 件・legal 込み)。Asayake アカウント／Asayake Reads に直してください (ADR-238)。`);
+        } else if (oldCounts[w] < limit) {
+            console.log(`\n旧語「${w}」: ${oldCounts[w]} 件 (上限 ${limit})。上限を ${oldCounts[w]} へ下げられます。`);
+        }
+    }
+}
 if (failed) process.exit(1);
-console.log(`\nOK: 上限以内 (table ${counts.table}/${max.table}・jargon ${counts.jargon}/${max.jargon})`);
+const oldNote = max.old ? `・旧語 ${oldWords.map((w) => `${w} ${oldCounts[w]}/${max.old[w]}`).join('・')}` : '';
+console.log(`\nOK: 上限以内 (table ${counts.table}/${max.table}・jargon ${counts.jargon}/${max.jargon}${oldNote})`);

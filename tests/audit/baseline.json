@@ -1,6 +1,6 @@
 {
   "copy": { "textlint": 117, "style": { "status-sumi": 3, "status-sentence": 0, "toast-two-sentences": 23, "long": 59, "dekimasu": 2, "no-katachi": 1, "kudasai-placeholder": 0, "kudasai": 97, "dots": 0, "bang": 0, "emoji": 1 } },
-  "terms": { "table": 1, "jargon": 0 },
+  "terms": { "table": 72, "jargon": 0, "old": { "Asayake ハブ": 34, "公開ハブ": 0, "ハブ": 57 } },
   "buttons": { "variants": 9 },
   "a11y": { "axe": 6, "button": 0, "link": 0, "image": 0, "input": 2, "inputPlaceholderOnly": 12, "select": 2, "other": 0 },
   "layout": { "clip": 64, "overflow": 30, "pageX": 0, "overlap": 0 }

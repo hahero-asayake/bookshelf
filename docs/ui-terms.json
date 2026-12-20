@@ -9,9 +9,17 @@
     },
     {
       "id": "hub",
-      "table": { "preferred": "Asayake ハブ / ハブ", "avoid": "Hub, hub" },
-      "preferred": ["Asayake ハブ", "ハブ"],
+      "table": { "preferred": "Asayake アカウント（保存先・ログイン・課金）/ Asayake Reads（読む場）", "avoid": "Asayake ハブ・公開ハブ・ハブ・Hub・hub" },
+      "preferred": ["Asayake アカウント", "Asayake Reads"],
+      "comment": "旧語 (ADR-238)。old の付いた avoid は語ごとに数え、legal も合わせて tests/audit/baseline.json の terms.old の上限と比べる。allowExact は残す字 (運営宛ての件名・内側の名前) の除外の表。",
       "avoid": [
+        { "pattern": "Asayake ハブ", "old": "Asayake ハブ" },
+        { "pattern": "Asayakeハブ", "old": "Asayake ハブ" },
+        { "pattern": "公開ハブ", "old": "公開ハブ" },
+        { "pattern": "ハブ", "old": "ハブ", "notInside": ["Asayake ハブ", "Asayakeハブ", "公開ハブ"], "allowExact": [
+          "【バックアップ警告】bookshelf ハブ／前回の成功より件数が半分未満に減った (〈値〉→〈値〉)ため、古い世代の間引きを止めました。",
+          "【バックアップ失敗】bookshelf ハブ／種別: 〈値〉／最後の成功: 〈値〉"
+        ] },
         { "pattern": "Hub", "notInside": ["GitHub"] },
         { "pattern": "hub", "notInside": ["GitHub", "github"] }
       ]
@@ -90,13 +98,13 @@
     },
     {
       "id": "push-dest",
-      "table": { "preferred": "送り先（push の送り先：ハブ / GitHub）", "avoid": "送信先・push先" },
+      "table": { "preferred": "送り先（push の送り先：Asayake Reads / GitHub）", "avoid": "送信先・push先" },
       "preferred": ["送り先"],
       "avoid": [{ "pattern": "送信先" }, { "pattern": "push先" }]
     },
     {
       "id": "hub-admin",
-      "table": { "preferred": "管理画面（ハブの /me）", "avoid": "管理ページ" },
+      "table": { "preferred": "管理画面（Asayake Reads の /me）", "avoid": "管理ページ" },
       "preferred": ["管理画面"],
       "avoid": [{ "pattern": "管理ページ", "allowExact": ["管理ページの URL が取得できませんでした"] }]
     }

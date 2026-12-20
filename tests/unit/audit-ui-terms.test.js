@@ -24,7 +24,7 @@ const entry = (text, kind = 'app') => ({ text, src: 'js/sample.js:1', kind, via:
 
 describe('lint:terms (用語表の照合)', () => {
     it('「使わない」語の無い文言は exit 0', () => {
-        const r = run([entry('Kindle の本を取り込みました'), entry('GitHub に保存'), entry('ハブにログインしてください')]);
+        const r = run([entry('Kindle の本を取り込みました'), entry('GitHub に保存'), entry('Asayake アカウントにログインしてください')]);
         expect(r.out).toContain('検出 table 0・jargon 0');
         expect(r.status).toBe(0);
     });
@@ -65,6 +65,42 @@ describe('lint:terms (用語表の照合)', () => {
         const r = run(two, { baseline: { terms: { table: 1, jargon: 0 } } });
         expect(r.out).toContain('上限 1 を超えています (2 件)');
         expect(r.status).toBe(1);
+    });
+
+    // 旧語 (ADR-238・イシュー#1006)：語ごとに数え、legal も合わせて terms.old の上限と比べる
+    const OLD0 = { 'Asayake ハブ': 0, '公開ハブ': 0, 'ハブ': 0 };
+    const withOld = (old, table = 9) => ({ baseline: { terms: { table, jargon: 0, old: { ...OLD0, ...old } } } });
+
+    it('旧語は語ごとに数え、legal も合わせる', () => {
+        const r = run([entry('Asayake ハブに保存'), entry('Asayakeハブのログイン'), entry('公開ハブで見る'), entry('ハブで見る'), entry('ハブの利用には', 'legal')],
+            withOld({ 'Asayake ハブ': 2, '公開ハブ': 1, 'ハブ': 2 }));
+        expect(r.out).toContain('旧語 (legal 込み・語ごと): Asayake ハブ 2・公開ハブ 1・ハブ 2');
+        expect(r.status).toBe(0);
+    });
+
+    it('「Asayake ハブ」「公開ハブ」の中の「ハブ」は「ハブ」として二重に数えない', () => {
+        const r = run([entry('Asayake ハブと公開ハブ')], withOld({ 'Asayake ハブ': 1, '公開ハブ': 1 }));
+        expect(r.out).toContain('Asayake ハブ 1・公開ハブ 1・ハブ 0');
+        expect(r.out).toContain('検出 table 2・jargon 0');
+        expect(r.status).toBe(0);
+    });
+
+    it('旧語が terms.old の上限を超えると exit 1 (legal の1件でも落ちる)', () => {
+        const r = run([entry('ハブで見る'), entry('ハブ上で周知します', 'legal')], withOld({ 'ハブ': 1 }));
+        expect(r.out).toContain('旧語「ハブ」が上限 1 を超えています (2 件・legal 込み)');
+        expect(r.status).toBe(1);
+    });
+
+    it('残す字 (allowExact の運営宛ての件名) は数えない', () => {
+        const r = run([entry('【バックアップ失敗】bookshelf ハブ／種別: 〈値〉／最後の成功: 〈値〉', 'error'), entry('【バックアップ失敗】bookshelf ハブ／別の字', 'error')], withOld({ 'ハブ': 1 }));
+        expect(r.out).toContain('ハブ 1');
+        expect(r.out).not.toContain('「【バックアップ失敗】bookshelf ハブ／種別');
+        expect(r.status).toBe(0);
+    });
+
+    it('terms.old が無い基準値では旧語の上限を見ない (今までの動き)', () => {
+        const r = run([entry('ハブで見る', 'legal')]);
+        expect(r.status).toBe(0);
     });
 
     it('ui-standards §3 の表が正本 (ui-terms.json) と食い違うと exit 1', () => {

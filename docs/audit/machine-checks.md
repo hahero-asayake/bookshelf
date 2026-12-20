@@ -202,6 +202,8 @@
 - 種類は `table`（用語表の行）と `jargon`（専門用語）の2つ。
 - 合否に入れるのは、抽出の kind が app・public・error・ogp の文言。legal は件数と一覧を出すだけで、合否に入れない。
 
+- 旧語の語ごとの上限（ADR-238・イシュー#1006）：`ui-terms.json` の avoid に `"old"` の付いた語（Asayake ハブ・公開ハブ・ハブ）は、文言ごとに語を1件として **legal も合わせて** 数え、`tests/audit/baseline.json` の `terms.old.<語>` を超えたら落とす（`terms.old` が無い時は見ない）。群ごとに直したら上限を下げ、最後に0にする。残す字（運営宛ての件名「bookshelf ハブ」）は `allowExact` に置く＝除外の表の正本。
+
 ### 5-3. 文言の表記（`lint:copy`）
 
 - 今と同じ textlint（`.textlintrc.json`）を、広げた抽出（§7）に流す。
