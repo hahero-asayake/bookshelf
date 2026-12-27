@@ -304,7 +304,7 @@ class PublishArticleGenerator {
     }
 
     static get FAVICON() {
-        return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232d2638'/%3E%3Ccircle cx='16' cy='21' r='8' fill='%23ff9e7d'/%3E%3Crect x='5' y='21' width='22' height='6' fill='%232d2638'/%3E%3C/svg%3E";
+        return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop stop-color='%23ffbb76'/%3E%3Cstop offset='1' stop-color='%23ffa57a'/%3E%3C/linearGradient%3E%3Cpath fill='%23f6f5f1' d='M0 26.5V6A6 6 0 0 1 6 0H26A6 6 0 0 1 32 6V26.5Z'/%3E%3Cpath fill='url(%23s)' d='M10.11 27A10.5 10.5 0 1 1 30.89 27Z'/%3E%3Cpath fill='%230b5c47' d='M0 25C10 24.5 20 24.9 32 26A6 6 0 0 1 26 32H6A6 6 0 0 1 0 26Z'/%3E%3Cpath fill='%230b5c47' stroke='%230b5c47' stroke-width='0.55' stroke-linejoin='round' d='M6.42 6.99L8.64 7.23C8.66 9.88 8.66 12.5 8.66 15.16L8.66 16.4C8.66 19.08 8.66 21.73 8.64 24.31L6.42 24.54L6.42 25.4L14.26 25.4L14.26 24.54L12.01 24.31C11.94 21.71 11.94 19.06 11.94 16.33L13.3 16.33C15.19 16.33 15.78 17.29 16.17 19.42L17.02 23.29C17.25 25.11 18.26 25.74 20.2 25.74C21.28 25.74 21.91 25.61 22.73 25.4L22.73 24.54L20.57 24.39L19.66 19.94C19.22 17.55 18.44 16.25 15.8 15.83C19.26 15.21 20.6 13.23 20.6 11.02C20.6 7.93 18.4 6.13 14.42 6.13L6.42 6.13ZM12.01 7.1L13.65 7.1C16.2 7.1 17.46 8.53 17.46 11.1C17.46 13.47 16.27 15.42 13.65 15.42L11.94 15.42C11.94 12.37 11.94 9.72 12.01 7.1Z'/%3E%3C/svg%3E";
     }
 
     static _fmtDate(ms) {

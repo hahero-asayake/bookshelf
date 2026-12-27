@@ -28,6 +28,12 @@
         "legal/_legal.css",
         "icons/og-image.png",
         "icons/og-reads.png",
+        "icons/reads-favicon.svg",
+        "icons/reads-favicon.ico",
+        "icons/reads-apple-touch-180.png",
+        "icons/reads-icon-192.png",
+        "icons/reads-icon-512-maskable.png",
+        "icons/reads-og.png",
         "docs/plugin-dev.html",
         "docs/ios-shortcut-import.html",
         "assets/css/style.css"
