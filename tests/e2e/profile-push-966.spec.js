@@ -43,7 +43,7 @@ async function sendFromRow(page, hub, id) {
     return hub.publishes[hub.publishes.length - 1];
 }
 
-const HIDDEN_IN_PUSH = ['#setting-public-name', '#pub-profile', '#pub-reflect-bar', '#pub-profile-pending', '#art-site-theme'];
+const REMOVED = ['#setting-public-name', '#pub-profile', '#pub-reflect-bar', '#pub-profile-pending', '#art-site-theme'];
 
 test.describe('公開の設定と送る中身 (push の道・イシュー#966)', () => {
     test('① push の道: 名前・プロフィール・配色・反映・未反映の印は出ず、管理画面への1行とタグの欄が出る', async ({ page }) => {
@@ -52,7 +52,7 @@ test.describe('公開の設定と送る中身 (push の道・イシュー#966)',
         const row = page.locator('#pub-push-admin');
         await expect(row).toBeVisible();
         await expect(page.locator('#pub-push-admin-link')).toHaveAttribute('href', `${new URL(HUB_BASE).origin}/me?tab=settings`);
-        for (const sel of HIDDEN_IN_PUSH) await expect(page.locator(sel), sel).toBeHidden();
+        for (const sel of REMOVED) await expect(page.locator(sel), sel).toHaveCount(0);
         await expect(page.locator('#setting-affiliate-id')).toBeVisible();
     });
 

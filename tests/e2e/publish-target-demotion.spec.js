@@ -114,8 +114,6 @@ test.describe('公開先の格下げ (設定→公開)', () => {
             // --- 畳んだ状態 ---
             await page.locator('#publish-settings-modal .publish-config').scrollIntoViewIfNeeded();
             await shot(page, `publish-target-collapsed-${name}`);
-            // 公開名義の欄はここに出ない (名前はハブの管理画面が正本・イシュー#966)＝hub ブロックを左端の基準にする
-            await expect(page.locator('#setting-public-name')).toBeHidden();
             const hub = await box('#publish-config-hub'), sum = await box('#publish-target-details > summary'), det = await box('#publish-target-details');
             near(hub.x, det.x, 1, 'hub ブロックと公開先の変更の左端');
             near(hub.x + hub.width, det.x + det.width, 1, 'hub ブロックと公開先の変更の右端');

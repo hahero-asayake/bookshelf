@@ -297,7 +297,6 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(page.locator('#publish-pages-modal')).toBeVisible();
         // #795: 帯に［×やめる］は無い＝上の［選ぶ］をもう一度押してやめる
         await sel.click();
-        await expect(page.locator('#art-bulk-exit')).toBeHidden();
         await sel.click();
         await expect(page.locator('#art-bulk-bar')).toBeHidden();
         await expect(sel).toHaveAttribute('aria-pressed', 'false');

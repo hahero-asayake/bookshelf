@@ -367,13 +367,9 @@ describe('名前・アイコン・一覧は送らない (イシュー#966・正�
         mockConfig.hub = { key: 'hk_x', apiBase: 'https://hub.example', publicBase: 'https://hub.example/public/sid/' };
         let opts = null;
         const app = makeApp({ articles: [{ id: 'p1', published: true }], build: async (arts, o) => { opts = o; return { files: [{ path: 's/index.html', content: 'x' }], articles: [{ id: 'p1', slug: 's' }], leak: [], errors: [] }; } });
-        let read = 0;
-        app.publishArticleStore.loadAvatar = async () => { read++; return null; };
-        app.publishArticleStore.loadSiteTheme = async () => { read++; return 'x'; };
         await new BookshelfExporter(app).publishArticles(['p1']);
         expect(opts.v2).toBe(true);
         for (const k of ['publicProfile', 'publicAvatar', 'publicByline', 'publicAuthorBox', 'siteThemeColor', 'indexItems', 'profilePart']) expect(k in opts).toBe(false);
-        expect(read).toBe(0);
         expect(hubCaptured.profile).toBeNull();
     });
 });

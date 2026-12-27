@@ -79,9 +79,6 @@
         { id: 'art.blockMove', keys: ['Alt+ArrowUp', 'Alt+ArrowDown'], screens: ['article-editor'], context: 'ブロックのつまみ', label: 'ブロックを上下へ動かす', inInput: false, src: 'js/screens/article-editor.js' },
         { id: 'art.tagAdd', keys: ['Enter'], screens: ['article-editor'], context: 'タグの欄', label: 'タグを足す', inInput: true, src: 'js/screens/article-editor.js' },
 
-        // 公開
-        { id: 'profile.linkAdd', keys: ['Enter'], screens: ['publish'], context: 'リンクの欄', label: 'リンクを足す', inInput: true, src: 'js/screens/public-profile.js' },
-
         // 設定
         { id: 'settings.username', keys: ['Enter'], screens: ['settings'], context: 'ユーザー名の欄', label: 'ユーザー名を保存する', inInput: true, src: 'js/screens/settings.js' },
 

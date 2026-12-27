@@ -163,7 +163,7 @@ test('公開と記事エディタで開く (記事エディタはキャンバス
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
     await expect(page.locator('#art-list .pp-card').first()).toBeVisible();
     await expectFocusIn(page, '#art-list .pp-card', '記事の一覧の最初の行');
-    await expectHelp(page, '?', ['profile.linkAdd'], '記事エディタ');
+    await expectHelp(page, '?', [], '記事エディタ'); // この画面だけのキーは無い＝どの画面でもの群だけ
 
     await page.keyboard.press('Enter');
     await expect(page.locator('#art-mode-edit')).toBeVisible();

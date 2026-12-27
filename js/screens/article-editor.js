@@ -255,14 +255,6 @@ class _ArticleEditorMethods {
         if (!modal) return;
         this._artSetupUI();
         this._reflectAffiliateField();
-        this._reflectPublicNameField();
-        // ハヘロ指摘①: 本棚トップの見た目をここに統合(共有ハブ公開時のみ・ADR-144 と同じ条件)
-        const isHubTarget = (SyncConfigManager.load().publish || {}).target === 'hub';
-        const siteThemeBlock = document.getElementById('art-site-theme');
-        if (siteThemeBlock) {
-            siteThemeBlock.hidden = !isHubTarget;
-            if (isHubTarget) this._artRenderSiteThemeBlock();
-        }
         this._overlays().open(modal, { kind: 'modal', size: 'lg', hist: false });
         if (typeof window.applyIcons === 'function') window.applyIcons(modal);
         this._surface().open('publish-settings-modal', { close: (o) => this.closePublishSettingsModal(o), route: { view: 'publish-settings' } });
@@ -416,16 +408,6 @@ class _ArticleEditorMethods {
             this._artRenderDrawer();
         });
         on('art-drawer-add-all', 'click', () => this._artOnDrawerAddAllClick());
-        // イシュー#430 (②承認): 本棚トップの見た目は既定で選択中の1行だけ・押すと選択肢を開閉する。
-        on('art-site-theme-toggle', 'click', () => {
-            const list = document.getElementById('art-site-theme-list');
-            const toggle = document.getElementById('art-site-theme-toggle');
-            if (!list || !toggle) return;
-            const open = list.hidden;
-            list.hidden = !open;
-            toggle.setAttribute('aria-expanded', String(open));
-            toggle.classList.toggle('is-open', open);
-        });
         // 900px以下のボトムシート (イシュー#165・案C): スクリム/×/Esc で閉じる。
         // イシュー#166: 開く入口だった FAB は廃止・ブロック内の追加ボタン(art-book-pick/art-shelf-add)に一本化。
         on('art-sheet-scrim', 'click', () => this._artCloseSheet());
@@ -981,7 +963,6 @@ class _ArticleEditorMethods {
         const view = document.getElementById('art-list-view');
         if (view) view.classList.toggle('pp-bulk-on', b.on);
         // イシュー#795: 帯に［×やめる］は無い (やめ方は上の［選ぶ］・戻る・Esc)
-        if (view) view.classList.toggle('pp-bulk-all-on', avail);
         this._artSyncBulkAllBtn();
         this._artApplyBulkBusyCards();
         if (!b.on) return;
@@ -1338,13 +1319,6 @@ class _ArticleEditorMethods {
         // として足す (差し戻し指摘7: ボタン列に入れると.pp-row-actions圧迫でタイトルが狭幅で潰れるため)。
         const isHubTarget = (SyncConfigManager.load().publish || {}).target === 'hub';
         const hubTopUrl = isHubTarget ? this._artPublicBase() : '';
-        // 本棚トップの配色 (ADR-144・イシュー#408 案A)。共有ハブ公開時だけ (/top は無対象のためgithubでは出さない、
-        // hubTopUrlと同じ条件)。読込は非同期なので描画自体は fire-and-forget で呼ぶ (一覧描画をブロックしない)。
-        const siteThemeBlock = document.getElementById('art-site-theme');
-        if (siteThemeBlock) {
-            siteThemeBlock.hidden = !isHubTarget;
-            if (isHubTarget) this._artRenderSiteThemeBlock();
-        }
         if (!allArticles.length) {
             // ボタンの文言に合わせる (格子の時は見出しの［＋新規］・イシュー#785 step7)
             ul.innerHTML = `<li class="pp-empty">まだ公開記事がありません。「${this._artListToolsOn() ? '新規' : '新規作成'}」から作ります。</li>`;
@@ -2766,61 +2740,6 @@ class _ArticleEditorMethods {
         const l = this._artThemeItems('layout').find(x => x.id === theme.layout);
         const c = this._artThemeItems('color').find(x => x.id === theme.color);
         return `${l ? l.label : theme.layout}／${c ? c.label : theme.color}`;
-    }
-
-    // 本棚トップ(/<username>/)の配色 (ADR-144・イシュー#408 案A)。記事の「見た目」ブロック
-    // (_artRenderLookBlock) と同じ部品(_artThemeItems('color')・.art-look-row)・同じ操作で選べるように
-    // する(「同じ操作は同じ見た目」方針)。サイト単位で1つなので役割違いの別セクション・別保存先
-    // (PublishArticleStore.saveSiteTheme→private/publish/site.json)。即時反映ではなく次の公開で反映。
-    async _artRenderSiteThemeBlock() {
-        const esc = BookshelfEscape.escapeHtml;
-        const list = document.getElementById('art-site-theme-list');
-        const cur = document.getElementById('art-site-theme-current');
-        if (!list) return;
-        let color;
-        try { color = await this.publishArticleStore.loadSiteTheme(); }
-        catch (e) { list.innerHTML = '<p class="muted-hint" style="padding:.6rem">配色の読み込みに失敗しました。</p>'; return; }
-        const items = this._artThemeItems('color');
-        const row = (it) => {
-            const checked = color === it.id;
-            const t = (typeof ARTICLE_COLOR_TOKENS !== 'undefined' && ARTICLE_COLOR_TOKENS[it.id]) || null;
-            const bg = t ? t.bg : (it.swatch || 'transparent');
-            const acc = t ? t.acc : (it.swatch || 'transparent');
-            const txt = t ? t.txt : 'inherit';
-            const th = `<span class="art-look-th is-color" style="background:${esc(bg)};color:${esc(txt)}"><i>Aa</i><span class="art-look-th-bar" style="background:${esc(acc)}"></span></span>`;
-            return `<button type="button" class="art-look-row" role="radio" aria-checked="${checked}" data-site-theme-color="${esc(it.id)}"${it.selectable ? '' : ' disabled'}>
-                ${th}
-                <span class="art-look-nm"><b>${esc(it.label)}</b></span>
-                <span class="art-look-pv${it.plugin ? ' is-plugin' : ''}">${esc(it.provider)}</span>
-                <span class="art-look-mk" aria-hidden="true"></span>
-            </button>`;
-        };
-        const label = (items.find(it => it.id === color) || {}).label || color;
-        if (cur) cur.textContent = label;
-        list.innerHTML = items.map(row).join('');
-        if (typeof window.applyIcons === 'function') window.applyIcons(list);
-        list.querySelectorAll('[data-site-theme-color]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                const picked = btn.getAttribute('data-site-theme-color');
-                if (picked === color) return;
-                btn.disabled = true;
-                try {
-                    await this.publishArticleStore.saveSiteTheme(picked);
-                    // 未反映の印に配色の変更も数える (イシュー#816・js/screens/public-profile.js _pubPagePendingAt)
-                    if (typeof this._pubPageMarkChanged === 'function') this._pubPageMarkChanged('theme');
-                    await this._artRenderSiteThemeBlock();
-                    const hint = document.getElementById('art-site-theme-hint');
-                    // 自分のページに反映のボタンが出ている時は「次に公開すると…反映されます」を言わない (イシュー#816・_pubSavedText の1か所)
-                    // 案C では保存の知らせを題の下の1行へまとめ、色の箱の中には出さない (イシュー#820・出し先は _pubSavedToTop の1か所)
-                    if (hint && typeof this._pubSavedToTop === 'function' && this._pubSavedToTop()) { hint.hidden = true; this._pubProfileShowSaved(hint.textContent); }
-                    else if (hint) { if (typeof this._pubSavedText === 'function') hint.textContent = this._pubSavedText(hint.textContent); hint.hidden = false; }
-                } catch (e) {
-                    toast('配色を保存できませんでした。', { type: 'error' });
-                } finally {
-                    btn.disabled = false;
-                }
-            });
-        });
     }
 
     _artRenderLookBlock() {
@@ -5590,7 +5509,6 @@ class _ArticleEditorMethods {
             const id = a.dataset.settings;
             // イシュー#442: 公開先・発行者名・アフィリエイトは「公開の設定」モーダルへ移設済み
             if (id === 'publish-section') { this.openPublishSettingsModal(); return; }
-            // イシュー#904: 公開名義が空の時の行から＝公開の設定を開いて名前の欄へ
             // パネルを閉じる処理は _openSettingsModal 側で段の引き継ぎと一緒に行う (D05)
             this._openSettingsModal(id);
         }));

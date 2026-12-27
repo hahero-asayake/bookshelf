@@ -71,6 +71,7 @@ class PublicProfile {
     }
 
     // URL のホストから種類を付ける (イシュー#817・リンクは URL を貼るだけ)。種類の表に無いホストは 'web'・URL でなければ ''。
+    // アプリの中の呼び手は無い。管理画面 (サーバの側) の同じ規則と答えが揃う事を、向こうの検査がこれと比べて見る＝消さない。
     static kindOfUrl(raw) {
         let u;
         try { u = new URL(String(raw || '').trim()); } catch (_) { return ''; }
@@ -125,42 +126,6 @@ class PublicProfile {
         const p = profile && typeof profile === 'object' ? profile : {};
         const bio = PublicProfile.normalizeBio(p.bio);
         return { bio: bio == null ? '' : bio, links: PublicProfile.normalizeLinks(p.links).links };
-    }
-
-    // 自分のページの中身の指紋 (イシュー#900)。反映・公開の時に保存先 private/publish/page.json へ置き、公開の設定を開いた時の
-    // 今の値と比べて「まだ出ていない変更」を決める (端末の時刻に頼らない)。入力は exporter の _prepare と同じ物:
-    //   pubProfile = _pubProfileForPublish() ({ publicProfile:{bio,links}, profile:{displayName} } か null)・
-    //   avatar = アイコン ({ v } か版の文字列か null。切り替えで出さない時は null)・themeColor = loadSiteTheme の値。
-    // 人が変えていない値 (updatedAt・記事の件数) と、リンクの kind/url 以外の欄は入れない。自己紹介の平文は外へ出さない (ハッシュだけ)。
-    static pageKey({ pubProfile = null, avatar = null, themeColor = '' } = {}) {
-        const pp = (pubProfile && pubProfile.publicProfile) || {};
-        const name = (pubProfile && pubProfile.profile && pubProfile.profile.displayName) || '';
-        const links = Array.isArray(pp.links) ? pp.links.map(l => [String((l && l.kind) || ''), String((l && l.url) || '')]) : [];
-        const v = avatar ? (typeof avatar === 'string' ? avatar : (avatar.v || '')) : '';
-        const body = JSON.stringify({ v: 1, name: String(name), bio: String(pp.bio || ''), links, avatar: String(v || ''), color: String(themeColor || '') });
-        return 'pk1-' + PublishOgpImage._cyrb53(body).toString(36);
-    }
-
-    // 切り替え bookshelf.flag.pubPageKey (イシュー#900・既定は入)。'0' で指紋を使わず今の時刻の判定だけ (page.json も書かない)。読む所はここだけ。
-    // 欄の確定の決め方 (イシュー#901): base＝アプリが最後に欄へ入れた値・mine＝今の欄・theirs＝userData の今の値。
-    // norm で比べる前にそろえる (既定は文字列化だけ)。
-    //   'none'＝同じ (書かない)／'skip'＝欄は変えていない＝書かずに欄を theirs にする／'save'＝書く／'overwrite'＝両方が変わった＝打った方を書いて知らせる
-    static fieldCommit({ base, mine, theirs }, norm) {
-        const n = typeof norm === 'function' ? norm : (v) => String(v == null ? '' : v);
-        const b = n(base), m = n(mine), t = n(theirs);
-        if (m === t) return 'none';
-        if (m === b) return 'skip';
-        if (t === b) return 'save';
-        return 'overwrite';
-    }
-
-    // 切り替え bookshelf.flag.pubFieldSync (イシュー#901・既定は入)。'0' で今の形 (focus 中は書かない守りだけ)
-    static fieldSyncFlagOn() {
-        try { return !(globalThis.localStorage && globalThis.localStorage.getItem('bookshelf.flag.pubFieldSync') === '0'); } catch (_) { return true; }
-    }
-
-    static pageKeyFlagOn() {
-        try { return !(globalThis.localStorage && globalThis.localStorage.getItem('bookshelf.flag.pubPageKey') === '0'); } catch (_) { return true; }
     }
 
     // 切り替え bookshelf.flag.pubAvatar (既定は入)。pubProfile が切の時は呼び手が帯ごと出さない＝こちらも出ない。

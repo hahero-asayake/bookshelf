@@ -1,11 +1,9 @@
-// イシュー#817: 公開の設定の案C。入口 openPublishSettingsModal (screens/public-profile.js が後に足す配線) から通し、
-// URL を貼る欄に打った時に種類が URL のホストから付き、ID だけの時だけ種類の選びが出るかを見る。
+// 公開の設定の頭 (イシュー#817)。入口 openPublishSettingsModal (screens/public-profile.js が後に足す配線) から通して見る。
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 globalThis.VirtualBookshelf = class { openPublishSettingsModal() {} };
-await import('../../js/public-profile.js');
 await import('../../js/screens/public-profile.js');
 const P = globalThis.VirtualBookshelf.prototype;
 
@@ -15,61 +13,31 @@ function html() {
     const b = full.indexOf('<!-- ブロック追加メニュー');
     return full.slice(a, b);
 }
-function openApp() {
-    const app = Object.create(P);
-    app.userData = { settings: { publicProfile: { bio: '', links: [], updatedAt: 0 } } };
-    app.publishArticleStore = null;
-    app.openPublishSettingsModal();
-    return app;
-}
-const type = (v) => {
-    const u = document.getElementById('pub-profile-link-url');
-    u.value = v;
-    u.dispatchEvent(new Event('input', { bubbles: true }));
-};
-const kindRow = () => document.getElementById('pub-look-kindrow');
-const kindVal = () => document.getElementById('pub-profile-link-kind').value;
 
-beforeEach(() => {
-    localStorage.clear();
-    document.body.innerHTML = html();
-});
+beforeEach(() => { document.body.innerHTML = html(); });
 
-describe('公開の設定の見た目 案C (イシュー#817)', () => {
-    it('既定で入: 頭・円・URL の欄の行ができ、種類の選びは隠れている', () => {
-        openApp();
+describe('公開の設定の頭 (イシュー#817)', () => {
+    it('開くと頭が1つでき、開き直しても増えない', () => {
+        const app = Object.create(P);
+        app.openPublishSettingsModal();
+        app.openPublishSettingsModal();
         expect(document.getElementById('publish-settings-modal').classList.contains('pub-look')).toBe(true);
-        expect(document.getElementById('pub-look-hd')).not.toBeNull();
-        expect(document.getElementById('pub-look-circle')).not.toBeNull();
-        expect(document.getElementById('pub-look-addrow').contains(document.getElementById('pub-profile-link-url'))).toBe(true);
-        expect(kindRow().hidden).toBe(true);
+        expect(document.querySelectorAll('#pub-look-hd')).toHaveLength(1);
+        expect(document.querySelector('#pub-look-hd h2').textContent).toBe('公開の設定');
     });
 
-    it('URL を貼ると種類をホストから付け、種類の選びは出さない', () => {
-        openApp();
-        type('https://bsky.app/profile/hahero.bsky.social');
-        expect(kindVal()).toBe('bluesky');
-        expect(kindRow().hidden).toBe(true);
-        type('https://twitter.com/hahero');
-        expect(kindVal()).toBe('x');
-        type('https://example.com/me');
-        expect(kindVal()).toBe('web');
-        expect(document.getElementById('pub-profile-link-msg').textContent).toContain('使えます');
+    it('頭の ← は閉じるボタンと同じ道', () => {
+        const app = Object.create(P);
+        app.openPublishSettingsModal();
+        let n = 0;
+        document.getElementById('publish-settings-close').addEventListener('click', () => { n++; });
+        document.getElementById('pub-look-back').click();
+        expect(n).toBe(1);
     });
 
-    it('ID だけの時は種類の選びを出し、空にすると隠す', () => {
-        openApp();
-        type('hahero');
-        expect(kindRow().hidden).toBe(false);
-        type('');
-        expect(kindRow().hidden).toBe(true);
-    });
-
-    it("pubSettingsLook='0' は #816 の既定の形 (頭も行も作らない)", () => {
-        localStorage.setItem('bookshelf.flag.pubSettingsLook', '0');
-        openApp();
-        expect(document.getElementById('publish-settings-modal').classList.contains('pub-look')).toBe(false);
-        expect(document.getElementById('pub-look-hd')).toBeNull();
-        expect(document.getElementById('pub-look-addrow')).toBeNull();
+    it('名前・プロフィール・配色・反映の欄は無い (正本は管理画面・イシュー#966)', () => {
+        for (const id of ['setting-public-name', 'pub-profile', 'pub-reflect-bar', 'art-site-theme']) expect(document.getElementById(id), id).toBeNull();
+        expect(document.getElementById('pub-push-admin')).not.toBeNull();
+        expect(document.getElementById('setting-affiliate-id')).not.toBeNull();
     });
 });

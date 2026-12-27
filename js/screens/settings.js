@@ -860,17 +860,6 @@ class _SettingsMethods {
         }
     }
 
-    // 公開名義フィールドの値を最新化 (placeholder は固定・アカウントから名前を作らない＝イシュー#904)
-    _reflectPublicNameField() {
-        const el = document.getElementById('setting-public-name');
-        if (!el) return;
-        const s = (this.userData && this.userData.settings) || {};
-        // イシュー#901: 切り替えが入なら focus でなく「打っている途中か」で決め、入れた値を控える (_pubFieldPut)
-        if (typeof this._pubFieldSyncOn === 'function' && this._pubFieldSyncOn()) { if (!this._pubFieldEdited('name')) this._pubFieldPut('name', s.publicDisplayName || ''); }
-        else if (document.activeElement !== el) el.value = s.publicDisplayName || '';
-        el.placeholder = '例: あなたの名前 / ハンドル';
-    }
-
     _formatBytes(n) {
         n = Number(n) || 0;
         if (n < 1024) return `${n} B`;
@@ -1708,7 +1697,6 @@ class _SettingsMethods {
         // 開くたびに最新化 (プラン変化・別端末更新に追従)。軽い再描画のみ。重い market/プラグイン一覧は
         // プラグインカテゴリを開いた時だけ描画する (毎回全再描画をやめる, ADR-047 P2)。
         this._reflectAffiliateField();
-        this._reflectPublicNameField();
         this._setupErrReportSwitch();
         this._setupAccountUI();
         this._renderAccountSection();

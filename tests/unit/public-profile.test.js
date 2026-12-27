@@ -276,45 +276,6 @@ describe('生成器のアイコンと書き手の行 (build() の出力)', () =>
     });
 });
 
-describe('保存の口 (PublishArticleStore の avatar.json)', () => {
-    const { PublishArticleStore } = globalThis;
-    const mkStorage = (init = {}) => {
-        const files = new Map(Object.entries(init));
-        const log = [];
-        return {
-            files, log,
-            async readJSON(p) { if (p === 'boom') throw new Error('x'); return files.has(p) ? JSON.parse(JSON.stringify(files.get(p))) : null; },
-            async writeJSON(p, d) { log.push(['write', p]); files.set(p, d); },
-            serialWrite(fn) { log.push(['queue']); return fn(); },
-            adapter: { async deleteFile(p) { log.push(['delete', p]); files.delete(p); } }
-        };
-    };
-    it('無い→null・在る→中身・読めない→例外', async () => {
-        const st = mkStorage();
-        const store = new PublishArticleStore(st);
-        expect(await store.loadAvatar()).toBeNull();
-        st.files.set('private/publish/avatar.json', { v: V, size: 256, png: AV.png, updatedAt: 1 });
-        expect(await store.loadAvatar()).toMatchObject({ v: V, png: AV.png });
-        st.readJSON = async () => { throw new Error('503'); };
-        await expect(store.loadAvatar()).rejects.toThrow('503');
-    });
-    it('書くのは検査を通った物だけ ({v,size:256,png,updatedAt})。通らない物は例外で書かない', async () => {
-        const st = mkStorage();
-        const store = new PublishArticleStore(st);
-        await expect(store.saveAvatar({ v: V, png: png({ w: 512, h: 512 }) })).rejects.toThrow();
-        expect(st.files.size).toBe(0);
-        const d = await store.saveAvatar(AV);
-        expect(st.files.get('private/publish/avatar.json')).toEqual({ v: V, size: 256, png: AV.png, updatedAt: d.updatedAt });
-        expect(typeof d.updatedAt).toBe('number');
-    });
-    it('消すのは storage の待ち行列 (serialWrite) を通して adapter.deleteFile', async () => {
-        const st = mkStorage({ 'private/publish/avatar.json': { v: V } });
-        await new PublishArticleStore(st).deleteAvatar();
-        expect(st.log).toEqual([['queue'], ['delete', 'private/publish/avatar.json']]);
-        expect(st.files.size).toBe(0);
-    });
-});
-
 // ===== 記事の頁の末尾の「この記事を書いた人」の箱 (イシュー#862・#808 のモック m-article) =====
 const authorBox = (html) => (html.match(/<aside class="pp-author"[\s\S]*?<\/aside>/) || [''])[0];
 
@@ -378,38 +339,5 @@ describe('記事の頁の「この記事を書いた人」の箱 (build() の出
     it('利用者の頁 (index.html) には箱を出さない', async () => {
         const r = await buildWith({ publicProfile: { bio: 'x' }, publicAvatar: AV });
         expect(fileOf(r, 'index.html').content).not.toContain('pp-author');
-    });
-});
-
-// イシュー#901: 欄の確定の決め方 (base＝アプリが最後に欄へ入れた値・mine＝今の欄・theirs＝userData の今の値)
-describe('PublicProfile.fieldCommit (イシュー#901)', () => {
-    it('今の欄と届いた値が同じなら書かない (none)', () => {
-        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'B', theirs: 'B' })).toBe('none');
-        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'A', theirs: 'A' })).toBe('none');
-    });
-    it('欄を変えていない時に別の端末の値が届いていたら書かない (skip)', () => {
-        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'A', theirs: 'B' })).toBe('skip');
-    });
-    it('欄だけを変えたなら書く (save)', () => {
-        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'A2', theirs: 'A' })).toBe('save');
-    });
-    it('欄も届いた値も変わったら打った方を書く (overwrite)', () => {
-        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'A2', theirs: 'B' })).toBe('overwrite');
-    });
-    it('そろえる関数を通して比べる (前後の空白だけの違いは同じ)', () => {
-        const norm = (v) => String(v == null ? '' : v).trim();
-        expect(PublicProfile.fieldCommit({ base: 'A', mine: ' A ', theirs: 'B' }, norm)).toBe('skip');
-        expect(PublicProfile.fieldCommit({ base: 'A', mine: 'B ', theirs: 'B' }, norm)).toBe('none');
-        expect(PublicProfile.fieldCommit({ base: undefined, mine: '', theirs: null })).toBe('none');
-        const bio = (v) => PublicProfile.normalizeBio(String(v == null ? '' : v));
-        expect(PublicProfile.fieldCommit({ base: 'x\ny', mine: 'x\n\ny\n\n', theirs: 'z' }, bio)).toBe('overwrite');
-        expect(PublicProfile.fieldCommit({ base: 'x', mine: '  x  ', theirs: 'z' }, bio)).toBe('skip');
-    });
-    it('切り替え bookshelf.flag.pubFieldSync は既定で入・"0" で切', () => {
-        localStorage.removeItem('bookshelf.flag.pubFieldSync');
-        expect(PublicProfile.fieldSyncFlagOn()).toBe(true);
-        localStorage.setItem('bookshelf.flag.pubFieldSync', '0');
-        expect(PublicProfile.fieldSyncFlagOn()).toBe(false);
-        localStorage.removeItem('bookshelf.flag.pubFieldSync');
     });
 });

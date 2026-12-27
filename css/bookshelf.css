@@ -5080,127 +5080,18 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-free-notice-text { flex: 1 1 auto; min-width: 0; }
 .pp-store-notice { align-items: center; }
 .pp-store-notice #art-store-notice-btn { flex: 0 0 auto; }
-/* 本棚トップの配色 (ADR-144・イシュー#408 案A)。.art-look-list/.art-look-row(記事の見た目ブロック)を
-   そのまま流用し、配色12色ぶんに収まる高さへ上書きする(記事側はレイアウト3種も含むため高さが違う)。 */
-.pp-site-theme { margin: 0 0 0.9rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.pp-site-theme[hidden] { display: none; }
-/* イシュー#430: button化(開閉トグル)。見た目はdiv時代と同じに保つ(リセット+flex踏襲)。 */
-.pp-site-theme-hd { display: flex; align-items: center; gap: 0.4rem; width: 100%; font-size: 0.85rem;
-    border: none; background: none; padding: 0; margin: 0; cursor: pointer; color: inherit; font: inherit; text-align: left; }
-.pp-site-theme-current { margin-left: auto; color: var(--muted); font-size: 0.8rem; }
-.pp-site-theme-caret { transition: transform 0.15s ease; flex: none; }
-.pp-site-theme-hd.is-open .pp-site-theme-caret { transform: rotate(180deg); }
-.pp-site-theme-list.art-look-list { height: calc(52px * 3.5); margin-top: 0.6rem; }
-.pp-site-theme-list.art-look-list[hidden] { display: none; }
-.pp-site-theme-hint { margin: 0.5rem 0 0; color: var(--ok, #1f8a4c); font-size: 0.8rem; }
-.pp-site-theme-hint[hidden] { display: none; }
-/* イシュー#808: 公開プロフィールの節 (index.html #pub-profile・js/screens/public-profile.js)。1行に1つ・縦に積む (DS-01) */
-.pub-profile { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
-.pub-profile[hidden] { display: none; }
-.pub-profile-hd { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-size: 0.92rem; font-weight: 600; }
-.pub-profile-pending { margin: 0.4rem 0 0; color: var(--warning, #a06800); font-size: 0.8rem; }
-.pub-profile-pending[hidden] { display: none; }
-.publish-config .pub-profile textarea {
-    width: 100%; box-sizing: border-box; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 6px;
-    font-family: inherit; font-size: 0.92rem; background: var(--panel); color: var(--fg); resize: vertical;
-}
-.publish-config .pub-profile textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(91, 108, 255, 0.15); }
-.pub-profile-bio-count.is-over, .pub-profile-link-msg.is-bad { color: var(--danger, #c23a3a); }
-.pub-profile-link-count { font-weight: 400; color: var(--fg3, #888); }
-.pub-profile-links { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.3rem; }
-.pub-profile-links:empty { display: none; }
-.pub-profile-link-row { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.2rem; border-bottom: 1px solid var(--line); }
-.pub-profile-link-kind { flex: none; min-width: 5.5em; font-size: 0.85rem; color: var(--fg2); }
-.pub-profile-link-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
-.pub-profile-link-del { flex: none; }
-#pub-profile-link-add { align-self: flex-start; margin-top: 0.5rem; min-height: 44px; }
-/* イシュー#814: アイコンの行 (見本の丸＋画像を選ぶ＋外す)。見本とボタンは縦の中心を揃える・ボタンは 44px */
-.pub-avatar { display: flex; flex-direction: column; margin-top: 0.5rem; }
-.pub-avatar[hidden] { display: none; }
-.pub-avatar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.pub-avatar-row .btn { min-height: 44px; }
-.pub-avatar-row .btn[hidden] { display: none; }
-.pub-avatar-preview { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; color: #fff; background: var(--line); }
-.pub-avatar-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pub-avatar-preview.pp-c0 { background: #3d52ff; }
-.pub-avatar-preview.pp-c1 { background: #c23a3a; }
-.pub-avatar-preview.pp-c2 { background: #2e7d4f; }
-.pub-avatar-preview.pp-c3 { background: #a06800; }
-.pub-avatar-preview.pp-c4 { background: #7a3db8; }
-.pub-avatar-preview.pp-c5 { background: #2a6f8f; }
-.pub-avatar-msg.is-bad { color: var(--danger, #c23a3a); }
-.pub-profile-open { align-self: flex-start; margin-top: 0.5rem; min-height: 44px; display: inline-flex; align-items: center; color: var(--accent); }
-.pub-profile-open[hidden] { display: none; }
-/* イシュー#816: 自分のページに反映のボタン (既定＝プロフィールの節の末尾に素の形・見た目の切り替えに依らない)。
-   ボタンが出ている時 (.pub-reflect-on) は、旧い「自分のページを開く（今公開されている形）」をボタンの横の物に寄せる。 */
-.pub-reflect-bar[hidden] { display: none; }
-.pub-reflect-bar { margin: 0.5rem 0 0; display: flex; flex-direction: column; gap: 8px; }
-.pub-reflect-on #pub-profile-open { display: none; }
-/* イシュー#817: 公開の設定の見た目 (案C・切り替え bookshelf.flag.pubSettingsLook・既定は入・'0' で #816 の既定の形)。
-   全画面 (PC も)・中身は 720px で中央・頭 56px (← 公開の一覧｜題｜開く/反映)・欄は 420px×40px・円 80px にカメラの印・
-   スマホ (≤900px・js/ui/viewport.js の境目) は反映のボタンを下端の帯へ。形はこの節と js/screens/public-profile.js _pubLookApply だけ。 */
+/* 公開の設定の見た目 (イシュー#817): 全画面 (PC も)・中身は 720px で中央・頭 56px (← 公開の一覧｜題)。
+   形はこの節と js/screens/public-profile.js _pubLookApply だけ。 */
 .pub-look .modal-content { position: fixed; inset: 0; transform: none; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; border-radius: 0; padding: 0; overflow-y: auto; box-sizing: border-box; }
 .pub-look .modal-content > .modal-close, .pub-look .modal-content > .modal-header { display: none; }
-.pub-look .publish-config { max-width: 720px; margin: 0 auto; padding: 0 16px 32px; border: 0; background: none; box-shadow: none; border-radius: 0; box-sizing: border-box; }
-.pub-look-hd { position: sticky; top: 0; z-index: 6; background: var(--panel); border-bottom: 1px solid var(--line); height: 56px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 16px; box-sizing: border-box; }
+.pub-look .publish-config { max-width: 720px; margin: 0 auto; padding: 14px 16px 32px; border: 0; background: none; box-shadow: none; border-radius: 0; box-sizing: border-box; }
+.pub-look-hd { position: sticky; top: 0; z-index: 6; background: var(--panel); border-bottom: 1px solid var(--line); height: 56px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 0 16px; box-sizing: border-box; }
 .pub-look-hd h2 { margin: 0; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pub-look-back { background: none; border: 0; padding: 0 4px; height: 44px; display: inline-flex; align-items: center; gap: 4px; color: inherit; font-size: 14px; cursor: pointer; }
-.pub-look-hd-r[hidden] { display: none; }
-.pub-look-hd-r .pub-reflect-btns { flex-direction: row-reverse; align-items: center; gap: 8px; }
-.pub-look-hd-r .pub-reflect-btns .btn { min-height: 36px; height: 36px; margin: 0; white-space: nowrap; }
-.pub-look-hd-r .pub-reflect-open { min-height: 36px; white-space: nowrap; }
-.pub-look-hd-r .pub-reflect-open { gap: 6px; text-decoration: none; }
-.pub-look-open-ic { display: inline-flex; }
-.pub-look #pub-reflect-bar .pub-look-open-ic, .pub-reflect-open:not(.btn) .pub-look-open-ic { display: none; }
-@media (min-width: 901px) { .pub-look .publish-config { padding: 0 32px 32px; } .pub-look-hd { padding: 0 max(32px, calc((100vw - 720px) / 2 + 32px)); } }
+@media (min-width: 901px) { .pub-look .publish-config { padding: 14px 32px 32px; } .pub-look-hd { padding: 0 max(32px, calc((100vw - 720px) / 2 + 32px)); } }
 @media (max-width: 900px) { .pub-look-back-t { display: none; } }
-/* 題の下の行 (保存の知らせ・未反映の知らせ) は頭 (56px) の下に付いて来る＝下の方の欄 (色等) を変えても知らせが見える (イシュー#820)。
-   背景は箱の色で、左右の余白まで塗って下を流れる中身を隠す。下に区切り線を常に引き、すぐ下の欄の説明文が行の続きに見えないようにする。欄へ移る時のスクロールは頭＋この行の分だけ下げて止める (scroll-padding-top) */
-.pub-look-top { position: sticky; top: 56px; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); margin: 0 -16px; padding: 8px 16px 6px; }
-.pub-look-top > p { margin: 0; }
-.pub-look .modal-content { scroll-padding-top: 160px; }
-@media (min-width: 901px) { .pub-look-top { margin: 0 -32px; padding: 8px 32px 6px; } }
+.pub-look .modal-content { scroll-padding-top: 72px; }
 .pub-look .publish-config input[type=text], .pub-look .publish-config select { display: block; height: 40px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; font-size: 14px; width: 100%; max-width: 420px; box-sizing: border-box; background: var(--panel); color: inherit; margin: 0; }
-.pub-look .pub-profile textarea { display: block; width: 100%; max-width: 420px; box-sizing: border-box; margin: 0; }
-/* #pub-profile-pending は反映の帯が出る時に JS が隠す (反映を 0 にした時は今の印を残す・#817 step6) */
-.pub-look .pub-look-hide, .pub-look #pub-profile-open { display: none; }
-.pub-look .pub-avatar-row { display: flex; align-items: center; gap: 12px; }
-.pub-look-circle { position: relative; width: 80px; height: 80px; border-radius: 50%; flex: none; padding: 0; border: 0; background: var(--line); cursor: pointer; }
-.pub-look-circle .pub-avatar-preview { flex: none; width: 80px; height: 80px; font-size: 28px; }
-.pub-look-circle .pub-avatar-preview img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-.pub-look-cam { position: absolute; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; border: 2px solid var(--panel); box-sizing: border-box; left: calc(50% + 28.28px - 14px); top: calc(50% + 28.28px - 14px); }
-.pub-look-cam .h-icon { color: inherit; margin: 0; }
-.pub-look .pub-avatar-row .btn { margin: 0; }
-.pub-look #pub-profile-links-hd { display: block; }
-.pub-look .pub-profile-link-count { display: block; margin: 2px 0 8px; font-size: 12px; font-weight: normal; }
-/* 行は間を空けず罫線で区切る (案C の画像どおり・行の高さ 52px) */
-.pub-look .pub-profile-links { max-width: 420px; gap: 0; margin-top: 0; border-top: 1px solid var(--line); }
-.pub-look .pub-profile-links:empty { border-top: 0; }
-.pub-look .pub-profile-link-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: "ic label del" "ic kind del"; column-gap: 8px; align-items: center; align-content: center; min-height: 52px; padding: 0; border-bottom: 1px solid var(--line); box-sizing: border-box; }
-.pub-look .pub-profile-link-row > span { margin: 0; padding: 0; line-height: 1.4; }
-.pub-look .pub-profile-link-label { grid-area: label; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.pub-look .pub-profile-link-ic { grid-area: ic; width: 32px; display: flex; justify-content: center; align-items: center; color: var(--fg2); }
-.pub-look .pub-profile-link-kind { grid-area: kind; font-size: 12px; color: var(--fg2); }
-.pub-look .pub-profile-link-del { grid-area: del; margin: 0; }
-.pub-look-addrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 420px; align-items: center; margin-top: 8px; }
-.pub-look-addrow #pub-profile-link-add { margin: 0; height: 40px; }
-.pub-look-kindrow { max-width: 420px; margin-top: 8px; }
-.pub-look-kindrow[hidden] { display: none; }
-.pub-look .art-site-theme, .pub-look #art-site-theme { max-width: 420px; }
-/* sticky は親の中でしか動かない＝置き場の箱は消して、帯の親を箱 (publish-config) にする */
-.pub-look #pub-reflect-slot-end { display: contents; }
-.pub-look .pub-reflect-bar { position: sticky; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); padding: 12px 0; margin: 16px 0 0; }
-.pub-look .pub-reflect-bar:not(:has(.pub-reflect-btns)) { display: none; }
-/* 欄の下の一言 (#901 N2) を寄せる時、下の固定の帯 (.pub-reflect-bar・約72px) の後ろに隠さない */
-.pub-field-note { scroll-margin-bottom: 96px; }
-@media (max-width: 900px) { .pub-look .pub-reflect-bar .pub-reflect-btns { flex-direction: row; align-items: center; gap: 16px; } }
-.pub-reflect-state.is-pending { color: var(--warning, #a06800); }
-.pub-reflect-state { margin: 0; font-size: 12px; color: var(--fg2); }
-.pub-reflect-bar.is-pending .pub-reflect-state { color: var(--warning, #a06800); }
-.pub-reflect-btns { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.pub-reflect-btns .btn { min-height: 44px; }
-.pub-reflect-open { min-height: 44px; display: inline-flex; align-items: center; color: var(--accent); }
-.pub-reflect-open[hidden] { display: none; }
 /* hidden 属性を尊重 (.btn-small の重複定義の display:flex が UA の [hidden] を上書きしてしまう罠。ui-standards §2-2。
    通知本体は表示のままボタンだけ隠す状態がある = 親の .pp-free-notice[hidden] では救えない) */
 #art-store-notice-btn[hidden] { display: none; }
@@ -5298,20 +5189,15 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
     .pp-bulk-bar .bulk-count { font-size: 0.8rem; }
     .pp-bulk-bar .bulk-actions { flex-wrap: nowrap; gap: 0.3rem; }
     .pp-bulk-bar .bulk-actions .btn { padding: 0.3rem 0.5rem; font-size: 0.78rem; white-space: nowrap; }
-    .pp-bulk-bar .bulk-actions .btn:not(#art-bulk-exit) .h-icon { display: none; }
-    .pp-bulk-bar .pp-bulk-lbl { display: none; }
 }
-/* イシュー#795 (切り替え artBulkAll): 1行目＝件数と［すべて選択］の箱。前の形では箱を作らず今のまま (display: contents)。
-   スマホは必ず2行 (1行目＝件数｜すべて選択・2行目＝操作4つを幅いっぱい)、PC は1行。帯のボタンはアイコン＋ラベル */
-.pp-bulk-head { display: contents; }
-#art-list-view.pp-bulk-all-on .pp-bulk-head { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; }
+/* イシュー#795: 1行目＝件数と［すべて選択］。スマホは必ず2行 (1行目＝件数｜すべて選択・2行目＝操作を幅いっぱい)、PC は1行。帯のボタンはアイコン＋ラベル */
+.pp-bulk-head { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; }
 @media (max-width: 600px) {
-    #art-list-view.pp-bulk-all-on .pp-bulk-head { flex: 1 0 100%; justify-content: space-between; }
-    #art-list-view.pp-bulk-all-on #art-bulk-all { padding: 0.3rem 0.5rem; font-size: 0.78rem; white-space: nowrap; }
-    #art-list-view.pp-bulk-all-on .pp-bulk-bar .bulk-actions { margin-left: 0; flex: 1 0 100%; }
-    /* アイコンを足した分、左右の余白を 0.5→0.4rem に詰めて390pxで4つが1行に収まる */
-    #art-list-view.pp-bulk-all-on .pp-bulk-bar .bulk-actions .btn { flex: 1 1 auto; justify-content: center; padding-left: 0.4rem; padding-right: 0.4rem; }
-    #art-list-view.pp-bulk-all-on .pp-bulk-bar .bulk-actions .btn .h-icon { display: inline-flex; }
+    .pp-bulk-head { flex: 1 0 100%; justify-content: space-between; }
+    #art-bulk-all { padding: 0.3rem 0.5rem; font-size: 0.78rem; white-space: nowrap; }
+    .pp-bulk-bar .bulk-actions { margin-left: 0; flex: 1 0 100%; }
+    /* 左右の余白 0.4rem で、390px でも1行に収まる */
+    .pp-bulk-bar .bulk-actions .btn { flex: 1 1 auto; justify-content: center; padding-left: 0.4rem; padding-right: 0.4rem; }
 }
 /* 並び順と絞り込みの下から出る画面 (見た目のシートと同じ .art-add-sheet の型)。行は左に印・名前・右に件数 */
 .art-list-sheet .art-add-sheet-panel { max-width: 440px; max-height: 88dvh; overflow-y: auto; box-sizing: border-box; }
@@ -5405,9 +5291,6 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 @media (max-width: 900px) {
     .pp-list.pp-grid { grid-template-columns: minmax(0, 1fr); }
 }
-.pp-list-foot { display: flex; align-items: center; gap: 0.6rem 0.9rem; margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line); flex-wrap: wrap; }
-.pp-list-foot[hidden] { display: none; }
-.pp-foot-hint { font-size: 0.78rem; color: var(--muted); flex: 1; min-width: 12rem; }
 .pp-url { font-size: 0.78rem; color: var(--muted); word-break: break-all; width: 100%; }
 .pp-url:empty { display: none; }
 
@@ -9593,25 +9476,6 @@ body.select-mode .drag-handle { display: none; }
 .book-item:focus-visible,
 .tree-node:focus-visible,
 .sidebar-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-/* イシュー#966: push の道 (html[data-art-push]・PublishMode が決める) では取り消しを出さない。id は残す (常時テストが読む) */
-html[data-art-push] #art-unpublish,
-html[data-art-push] #art-row-menu [data-row-act="unpublish"],
-html[data-art-push] #art-bulk-unpublish { display: none !important; }
-/* 一覧の行の ⋯ は push・削除・管理画面で開く (モック app-push.html)。複製は記事を開いた時の ⋯ に残る */
-html[data-art-push] #art-row-menu [data-row-act="dup"] { display: none !important; }
-/* 公開の設定: push の道では名前・自己紹介・リンク・アイコン・本棚トップの配色・反映と未反映の印を出さない
-   (正本はハブの管理画面・#959/#962)。アソシエイトのタグ (#publish-affiliate) は残す。代わりに #pub-push-admin の1行 */
-html[data-art-push] #publish-settings-modal label[for="setting-public-name"],
-html[data-art-push] #publish-settings-modal #setting-public-name,
-html[data-art-push] #publish-settings-modal #setting-public-name + .publish-config-hint,
-html[data-art-push] #publish-settings-modal #pub-profile,
-html[data-art-push] #publish-settings-modal #pub-reflect-bar,
-html[data-art-push] #publish-settings-modal #pub-look-hd-r,
-html[data-art-push] #publish-settings-modal #pub-reflect-state,
-html[data-art-push] #publish-settings-modal #pub-profile-pending,
-html[data-art-push] #publish-settings-modal #pub-profile-open,
-html[data-art-push] #publish-settings-modal #art-site-theme { display: none !important; }
 
 /* イシュー#990: 保存先が無い間の URL から入れる欄 (aria-disabled の作法・押すと理由の toast) */
 #plugin-repo-url[aria-disabled="true"], #install-plugin-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }

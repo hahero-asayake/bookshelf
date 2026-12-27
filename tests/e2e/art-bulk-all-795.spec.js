@@ -177,7 +177,6 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await boot(page, { articles: sampleArticles(8) });
         await sel(page).click();
         await expect(bar(page)).toBeVisible();
-        await expect(page.locator('#art-bulk-exit')).toBeHidden();
         // 上の［選ぶ］
         await pick(page, ['a01', 'a02']);
         await expect(count(page)).toHaveText('2本を選択中');
@@ -358,7 +357,6 @@ test.describe('記事一覧のまとめ操作 PC 1280 (イシュー#795)', () =>
         const items = [await box('#art-bulk-count'), await box('#art-bulk-all'), await box('#art-bulk-publish'), await box('#art-bulk-delete')];
         expect(Math.max(...items.map((x) => x.t))).toBeLessThan(Math.min(...items.map((x) => x.b)));
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-        await expect(page.locator('#art-bulk-exit')).toBeHidden();
         await expect(page.locator('#art-list-foot')).toBeHidden();
     });
 });

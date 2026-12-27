@@ -43,12 +43,7 @@
 
 const PUBLISH_ARTICLES_PATH = 'private/publish/articles.json';
 const PUBLISH_PAGES_LEGACY_PATH = 'private/publish/pages.json';
-// サイト設定 (本棚トップ/<username>/ の配色・ADR-144・イシュー#408 案A): 記事とは別ファイル
-// (記事ごとのtheme=articles.json、サイト単位の設定=site.json、で責務を分ける)。
-const PUBLISH_SITE_PATH = 'private/publish/site.json';
-const PUBLISH_AVATAR_PATH = 'private/publish/avatar.json';   // プロフィールのアイコン (イシュー#814)
 const PUBLISH_PUBLISHED_PATH = 'private/publish/published.json';   // 公開した版の控え (イシュー#896)
-const PUBLISH_PAGE_PATH = 'private/publish/page.json';   // 自分のページに最後に出した中身の指紋 (イシュー#900)
 // イシュー#251: #249で確定した3テンプレ(本A×棚A・本C×棚C・本C×棚D)に総入れ替え。旧 wall/count/card は
 // 廃止するが、未公開アプリのため移行コードは書かない(ADR-006)。旧データに旧値が残っていても
 // normalizeTheme() が読み込み時に見た目の近い新値へ読み替える(下記 _LEGACY_LAYOUT_MAP)。
@@ -335,64 +330,6 @@ class PublishArticleStore {
 
     async _ensure() { if (!this._articles) await this.load(); }
 
-    // ===== サイト設定 (本棚トップの配色・ADR-144・イシュー#408 案A) =====
-    // 記事と同じ _artThemeItems('color')/ARTICLE_COLORS を流用するため、保存形式も記事のtheme.colorと
-    // 同じ値域(ARTICLE_COLORS)にする。layoutは対象外(本棚トップは一覧ページで記事のレイアウト概念を持たない)。
-    // 「公開すると反映」(即時反映ではない・案A)なので、ここでは保存のみ行い、反映は次回のexport()が
-    // generator.build()へ渡すタイミングで起きる。
-    async loadSiteTheme() {
-        let data;
-        try { data = await this.storage.readJSON(PUBLISH_SITE_PATH); }
-        catch (e) { this.lastSiteThemeLoadError = e; throw e; }
-        this.lastSiteThemeLoadError = null;
-        const color = data && data.theme && data.theme.color;
-        return PublishArticleStore.normalizeTheme({ color }).color;
-    }
-
-    async saveSiteTheme(color) {
-        const normalized = PublishArticleStore.normalizeTheme({ color });
-        await this.storage.writeJSON(PUBLISH_SITE_PATH, { theme: { color: normalized.color } });
-        return normalized.color;
-    }
-
-    // ===== プロフィールのアイコン (イシュー#814): private/publish/avatar.json = { v, size:256, png(base64), updatedAt } =====
-    // 「次に公開すると反映」(配色と同じ)。読むは「無い→null／読めない→例外」に分ける (storage.readJSON の規約どおり)。
-    async loadAvatar() {
-        const data = await this.storage.readJSON(PUBLISH_AVATAR_PATH);
-        if (!data || typeof data !== 'object') return null;
-        return data;
-    }
-
-    // 書く前に PublicProfile.normalizeAvatar を通す (Worker が 400 で落とす物は保存しない)。書き込みは storage の行列 (writeJSON) を通る。
-    async saveAvatar({ v, png } = {}) {
-        const a = (typeof PublicProfile !== 'undefined') ? PublicProfile.normalizeAvatar({ v, png }) : null;
-        if (!a) throw new Error('アイコンの画像が 256×256・300KB 以下の PNG ではありません');
-        const data = { v: a.v, size: 256, png: a.png, updatedAt: Date.now() };
-        await this.storage.writeJSON(PUBLISH_AVATAR_PATH, data);
-        return data;
-    }
-
-    // ===== 自分のページに最後に出した中身の指紋 (イシュー#900): private/publish/page.json = { v:1, key, at } =====
-    // key は PublicProfile.pageKey の値 (自己紹介の平文は入らない)。公開の設定の「まだ出ていない変更」を端末に依らず決める。
-    // 読むは avatar.json と同じ「無い→null／読めない→例外」。形の合わない物は null (＝時刻の判定に落ちる)。
-    async loadPagePublished() {
-        const data = await this.storage.readJSON(PUBLISH_PAGE_PATH);
-        return PublishArticleStore.normalizePagePublished(data);
-    }
-
-    // 書くのは公開先へ出せた後だけ (呼び手の約束・js/exporter.js _recordPagePublished)。storage の行列 (writeJSON→serialWrite) を通る。
-    async savePagePublished(rec) {
-        const data = PublishArticleStore.normalizePagePublished(rec);
-        if (!data) throw new Error('page.json の形が違います');
-        await this.storage.writeJSON(PUBLISH_PAGE_PATH, data);
-        return data;
-    }
-
-    static normalizePagePublished(raw) {
-        if (!raw || typeof raw !== 'object' || raw.v !== 1 || typeof raw.key !== 'string' || !raw.key) return null;
-        return { v: 1, key: raw.key, at: Number.isFinite(raw.at) ? raw.at : 0 };
-    }
-
     // ===== 公開した版の控え (イシュー#896): private/publish/published.json = { v:1, items: { <記事id>: { publicId, title, builtAt, publishedAt, description?, tags?, ogHash? } } } =====
     // description・tags・ogHash は一覧のカード用の任意の欄 (イシュー#909 B・公開した時の値)。
     // 一覧 (自分のページの index.html) を、今回公開しない記事も「公開した時の題」で組むために持つ。
@@ -431,14 +368,6 @@ class PublishArticleStore {
         // 自前 GitHub の push の道で前の一覧 index.html とアイコンを消した時刻 (イシュー#966・知らせを1回だけ出す印。保存先に持つ＝別の端末で2回出さない)
         const ghTop = raw && Number.isFinite(raw.ghTopRemovedAt) && raw.ghTopRemovedAt > 0 ? { ghTopRemovedAt: raw.ghTopRemovedAt } : {};
         return { v: 1, items, ...ghTop };
-    }
-
-    // 消す: storage の待ち行列 serialWrite を通して adapter の deleteFile を呼ぶ (イシュー#667・行列の外から直接消さない)。
-    async deleteAvatar() {
-        const st = this.storage;
-        if (typeof st.deleteFile === 'function') return st.deleteFile(PUBLISH_AVATAR_PATH);
-        const del = () => st.adapter.deleteFile(PUBLISH_AVATAR_PATH);
-        return typeof st.serialWrite === 'function' ? st.serialWrite(del) : del();
     }
 
     articles() { return this._articles || []; }

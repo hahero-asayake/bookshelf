@@ -1414,9 +1414,8 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
 
         await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
         await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
-        // #817 案C (既定・全画面) は × の代わりに頭の「← 公開の一覧」(× と同じ道)。見た目 '0' の時は ×
-        if (await page.locator('#pub-look-back').isVisible()) await page.click('#pub-look-back');
-        else await page.click('#publish-settings-close');
+        // 全画面の頭の「← 公開の一覧」で閉じる (× と同じ道・イシュー#817)
+        await page.click('#pub-look-back');
         await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/show/);
         expect(errors).toEqual([]);
     });

@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026122054">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026122820">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -899,7 +899,7 @@
             <!-- 一覧ビュー -->
             <div id="art-list-view">
                 <div class="pp-list-head">
-                    <p class="pp-hint">本棚を素材にした記事を作り、公開します。公開名義・公開先・本棚トップの見た目は <strong>公開の設定</strong> で選べます。</p>
+                    <p class="pp-hint">本棚を素材にした記事を作り、公開します。公開先は <strong>公開の設定</strong> で選べます。</p>
                     <p class="pp-hint pp-push-dest" id="art-push-dest"></p><!-- イシュー#966:「送り先：Asayake Reads／GitHub」(変えるのは公開の設定) -->
                     <div class="pp-list-head-actions">
                         <button id="art-settings-open" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="settings" data-icon-size="14"></span>公開の設定</button>
@@ -912,7 +912,6 @@
                         <p id="art-head-free-note" class="pp-head-free-note" hidden>無料プランの公開記事は、商品リンクに運営（Asayake）のアフィリエイト ID が付きます（読者の購入価格は変わりません）。自分のタグ・広告なしにするには <strong>Plus</strong> をご利用ください。</p>
                     </div>
                 </div>
-                <!-- イシュー#442: 「本棚トップの見た目」は一覧から撤去し「公開の設定」モーダルへ統合(ハヘロ指摘①) -->
                 <p id="art-free-notice" class="pp-free-notice" hidden><span class="h-icon" data-icon="info" data-icon-size="13"></span><span class="pp-free-notice-text">無料プランの公開記事は、商品リンクに運営（Asayake）のアフィリエイト ID が付きます（読者の購入価格は変わりません）。自分のタグ・広告なしにするには <strong>Plus</strong> をご利用ください。</span></p>
                 <p id="art-store-notice" class="pp-free-notice pp-store-notice" hidden><span class="h-icon" data-icon="alert-triangle" data-icon-size="13"></span><span id="art-store-notice-text" class="pp-free-notice-text"></span><button id="art-store-notice-btn" class="btn btn-secondary btn-small" type="button" hidden></button></p>
                 <!-- イシュー#779: 一覧の検索・並べ替え・絞り込み (切り替え bookshelf.flag.artListTools)。検索の語と絞り込みは閉じると消え、並び順だけ端末が覚える -->
@@ -1152,66 +1151,11 @@
                 <h2><span class="h-icon" data-icon="settings" data-icon-size="20"></span>公開の設定</h2>
             </div>
             <div class="publish-config">
-                <!-- イシュー#966: push の道では名前・自己紹介・アイコン・配色・反映を出さず、管理画面へのこの1行だけ (字は #966 step6 で確定・モック 927 app-settings の「ハブの管理画面を開く」)。動きは js/screens/public-profile.js _pubPushApply -->
+                <!-- イシュー#966: 名前・自己紹介・アイコンの欄は置かず、管理画面へのこの1行だけ。動きは js/screens/public-profile.js _pubPushApply -->
                 <p class="publish-config-hint pub-push-admin" id="pub-push-admin" hidden>名前・自己紹介・アイコンは、管理画面で変えます。<a id="pub-push-admin-link" target="_blank" rel="noopener">管理画面を開く</a></p>
-                <label class="form-label" for="setting-public-name"><span class="h-icon" data-icon="user" data-icon-size="14"></span>公開名義（発行者名）</label>
-                <input id="setting-public-name" type="text" placeholder="例: あなたの名前 / ハンドル" autocomplete="off" maxlength="30">
-                <small class="publish-config-hint">公開ページに「○○ の本棚」「© ○○」と出ます。公開に要ります。30字まで。</small>
-
-                <!-- イシュー#808: 公開プロフィール (自己紹介・SNSリンク)。動きは js/screens/public-profile.js・規則は js/public-profile.js。
-                     切り替え bookshelf.flag.pubProfile='0' で出さない。アイコンの画像は①では作らない (頭文字と色)。 -->
-                <section class="pub-profile" id="pub-profile" aria-labelledby="pub-profile-hd" hidden>
-                    <h3 class="pub-profile-hd" id="pub-profile-hd"><span class="h-icon" data-icon="user" data-icon-size="14"></span>プロフィール</h3>
-                    <small class="publish-config-hint">自分の本棚トップの頭に出ます。次に公開すると反映されます。</small>
-                    <p class="pub-profile-pending" id="pub-profile-pending" role="status" hidden>公開に未反映</p>
-                    <!-- イシュー#814: アイコンの画像。選ぶと端末で中央を正方形に切り 256×256 の PNG にして private/publish/avatar.json へ。
-                         切り替え bookshelf.flag.pubAvatar='0' で行を出さない。 -->
-                    <div class="pub-avatar" id="pub-avatar" hidden>
-                        <span class="form-label" id="pub-avatar-hd">アイコン</span>
-                        <div class="pub-avatar-row" aria-labelledby="pub-avatar-hd">
-                            <span class="pub-avatar-preview" id="pub-avatar-preview" aria-hidden="true"></span>
-                            <button type="button" class="btn btn-secondary" id="pub-avatar-pick">画像を選ぶ</button>
-                            <button type="button" class="btn btn-secondary" id="pub-avatar-del" hidden>外す</button>
-                            <input type="file" id="pub-avatar-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-                        </div>
-                        <small class="publish-config-hint">正方形に切り、小さくして保存します</small>
-                        <small class="publish-config-hint pub-avatar-msg" id="pub-avatar-msg" role="status"></small>
-                    </div>
-                    <label class="form-label" for="pub-profile-bio">自己紹介</label>
-                    <textarea id="pub-profile-bio" rows="4" maxlength="160" placeholder="例: 読んだ本の記録を置いています。"></textarea>
-                    <small class="publish-config-hint pub-profile-bio-count" id="pub-profile-bio-count" aria-live="polite"></small>
-                    <span class="form-label" id="pub-profile-links-hd">SNSリンク <small class="pub-profile-link-count" id="pub-profile-link-count"></small></span>
-                    <div class="pub-profile-links" id="pub-profile-links" aria-labelledby="pub-profile-links-hd"></div>
-                    <label class="form-label" for="pub-profile-link-kind">種類</label>
-                    <select id="pub-profile-link-kind"></select>
-                    <label class="form-label" for="pub-profile-link-url">URL か ID</label>
-                    <input id="pub-profile-link-url" type="text" inputmode="url" placeholder="例: https://x.com/yourname または yourname" autocomplete="off" spellcheck="false" maxlength="200">
-                    <small class="publish-config-hint pub-profile-link-msg" id="pub-profile-link-msg" role="status"></small>
-                    <button type="button" class="btn btn-secondary" id="pub-profile-link-add">リンクを足す</button>
-                    <p class="pp-site-theme-hint" id="pub-profile-saved" role="status" hidden>保存しました。次に公開すると反映されます。</p>
-                    <a class="pub-profile-open" id="pub-profile-open" target="_blank" rel="noopener" hidden>自分のページを開く（今公開されている形）</a>
-                    <!-- イシュー#816: 自分のページだけの反映 (切り替え bookshelf.flag.pubPageReflect と pubProfile が入の時だけ出す)。
-                         pubSettingsLook='0' の時はプロフィールの節の末尾に素の形。既定 (#817 案C) はボタンを頭の右 (スマホは下端の帯)・状態の1行を題の下へ移す。
-                         動きは js/screens/public-profile.js _pubReflectBar*。 -->
-                    <div class="pub-reflect-bar" id="pub-reflect-bar" hidden>
-                        <p class="pub-reflect-state" id="pub-reflect-state" role="status"></p>
-                        <div class="pub-reflect-btns">
-                            <button type="button" class="btn btn-primary" id="pub-reflect-btn">自分のページに反映</button>
-                            <a class="pub-reflect-open" id="pub-reflect-open" target="_blank" rel="noopener" hidden>自分のページを開く</a>
-                        </div>
-                    </div>
-                </section>
                 <div id="publish-config-hub" class="publish-target-config" hidden>
                     <small class="publish-config-hint">Asayake Reads へ公開します。記事は誰でも読めます。</small>
                     <span id="publish-hub-status" class="path-status"></span>
-                </div>
-
-                <!-- イシュー#442・ハヘロ指摘①: 本棚トップの見た目をここに統合(ADR-144・旧 #art-site-theme を一覧から移設、ID・ロジックは変更しない)。
-                     トグル式UI(#430 3a21e56)の構造を維持: 既定は選択中の1行だけ表示、押すと選択肢を開く(art-site-theme-toggle)。 -->
-                <div class="pp-site-theme" id="art-site-theme" hidden>
-                    <button type="button" class="pp-site-theme-hd" id="art-site-theme-toggle" aria-expanded="false" aria-controls="art-site-theme-list"><span class="h-icon" data-icon="palette" data-icon-size="14"></span><b>本棚トップの見た目</b><span class="pp-site-theme-current" id="art-site-theme-current"></span><span class="h-icon pp-site-theme-caret" data-icon="chevron-down" data-icon-size="14"></span></button>
-                    <div class="art-look-list pp-site-theme-list" id="art-site-theme-list" role="radiogroup" aria-label="本棚トップの配色" hidden></div>
-                    <p class="pp-site-theme-hint" id="art-site-theme-hint" role="status" hidden>保存しました。次に公開すると本棚トップに反映されます。</p>
                 </div>
 
                 <!-- 公開先は「一度決めたら触らない設定項目」(ADR-099): 既定はハブ。切替 (自前の GitHub 公開) は折りたたみの中に置き、主導線から外す -->
@@ -1248,10 +1192,6 @@
                     <input id="setting-affiliate-id" type="text" placeholder="例: yourtag-22" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9_-]{0,32}" maxlength="32">
                     <small class="publish-config-hint" id="affiliate-hint">Amazon アソシエイト参加者向けの設定です。空欄なら広告を付けません。</small><!-- 状態別の続き文は _reflectAffiliateField が出す -->
                 </div>
-
-                <!-- イシュー#817: 見た目の切り替え (bookshelf.flag.pubSettingsLook・既定は入) が入の時だけ、
-                     #pub-reflect-bar をここ (スマホの下端の帯・sticky) へ移す (js/screens/public-profile.js _pubLookApply)。 -->
-                <div id="pub-reflect-slot-end"></div>
                 </div>
             </div>
         </div>
@@ -1771,7 +1711,7 @@
     <script defer src="js/overlay-manager.js?v=2026121753"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
     <script defer src="js/ui/surface.js?v=2026122803"></script>
-    <script defer src="js/ui/shortcuts.js?v=2026122803"></script>
+    <script defer src="js/ui/shortcuts.js?v=2026122820"></script>
     <script defer src="js/ui/key-nav.js?v=2026122803"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
     <script defer src="js/ui/palette-recent.js?v=2026120680"></script>
@@ -1796,8 +1736,7 @@
     <script defer src="js/local-fs-adapter.js?v=2026090617"></script>
     <script defer src="js/github-adapter.js?v=2026121601"></script>
     <script defer src="js/github-auth.js?v=2026122810"></script>
-    <script defer src="js/hub-adapter.js?v=2026122070"></script>
-    <!-- イシュー#966: push の道の判定 (hub-adapter.js の後) -->
+    <script defer src="js/hub-adapter.js?v=2026122820"></script>
     <script defer src="js/sync-config.js?v=2026111641"></script>
     <script defer src="js/hub-auth.js?v=2026122057"></script>
     <script defer src="js/storage.js?v=2026120704"></script>
@@ -1805,13 +1744,13 @@
     <script defer src="js/bookshelf-manager.js?v=2026121761"></script>
     <script defer src="js/publish-article-merge.js?v=2026112902"></script>
     <script defer src="js/publish-article-list.js?v=2026113005"></script>
-    <script defer src="js/publish-article-store.js?v=2026122801"></script>
+    <script defer src="js/publish-article-store.js?v=2026122820"></script>
     <script defer src="js/vendor/marked.umd.js?v=2026081501"></script>
     <script defer src="js/publish-ogp-image.js?v=2026122801"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
-    <script defer src="js/public-profile.js?v=2026122810"></script>
+    <script defer src="js/public-profile.js?v=2026122820"></script>
     <script defer src="js/publish-article-generator.js?v=2026122811"></script>
-    <script defer src="js/exporter.js?v=2026122810"></script>
+    <script defer src="js/exporter.js?v=2026122820"></script>
     <script defer src="js/highlights-store.js?v=2026121768"></script>
     <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
@@ -1827,7 +1766,7 @@
     <script defer src="js/filter-items.js?v=2026122051"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2026122803"></script>
+    <script defer src="js/bookshelf.js?v=2026122820"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1837,10 +1776,10 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026122803"></script>
+    <script defer src="js/screens/article-editor.js?v=2026122820"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026122803"></script>
+    <script defer src="js/screens/settings.js?v=2026122820"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026122053"></script>
@@ -1857,7 +1796,7 @@
          インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/report.js?v=2026122070"></script>
     <!-- イシュー#808: 公開プロフィールの欄 (report.js と同じ Plan A・openPublishSettingsModal を包む) -->
-    <script defer src="js/screens/public-profile.js?v=2026122803"></script>
+    <script defer src="js/screens/public-profile.js?v=2026122820"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->
     <script>
         if ('serviceWorker' in navigator) {
