@@ -295,7 +295,8 @@ class PublishOgpImage {
     static _colors(theme, tokens) {
         const table = tokens || (typeof globalThis !== 'undefined' && globalThis.ARTICLE_COLOR_TOKENS) || {};
         // イシュー#257: 旧'white'は廃止。既定色はARTICLE_DEFAULT_COLOR(store.js正本)の1箇所から参照する。
-        const defaultKey = (typeof globalThis !== 'undefined' && globalThis.ARTICLE_DEFAULT_COLOR) || 'aqua-white';
+        // イシュー#1022: 知らない鍵は前からの既定 (ARTICLE_FALLBACK_COLOR) へ落とす＝記事の本体と同じ。
+        const defaultKey = (typeof globalThis !== 'undefined' && globalThis.ARTICLE_FALLBACK_COLOR) || 'aqua-white';
         const t = table[theme && theme.color] || table[defaultKey] || { bg: '#ffffff', txt: '#101010', sub: '#666666', acc: '#101010' };
         return { bg: t.bg, txt: t.txt, sub: t.sub, acc: t.acc };
     }

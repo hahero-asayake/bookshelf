@@ -96,6 +96,9 @@ let _timerLagBuildSeq = 0; // _renderBlocks 呼び出し(記事1件のレンダ�
 // elev (面の分け方) はダーク4案=none (影が見えないので境界線で分ける、既存踏襲)。白地・補色地8案は
 // txt色をRGBに変換した薄い影 (`0 2px 10px rgba(R,G,B,.07)`、既存10色と同じ作り)。
 const ARTICLE_COLOR_TOKENS = {
+    // ---------- Reads と同じ顔 (イシュー#1022・ハヘロ決裁2026-12-28「２ウ」＝新しい記事の既定) ----------
+    // 値は Reads の頭の色 (地・字・補助・線・面・差し色＝深緑) と同じ。
+    'reads-white': { bg: '#ffffff', surface: '#f6f5f1', txt: '#1c1c1a', sub: '#5c5c57', line: '#e4e2dc', acc: '#0b5c47', accT: '#ffffff', cov: '#f6f5f1', elev: '0 2px 10px rgba(28,28,26,.07)' },
     // ---------- A系統：金 (v8 no.01/02-W2/03) ----------
     'gold-dark': { bg: '#1c1a17', surface: '#26231f', txt: '#efe9df', sub: '#b7ab97', line: '#847761', acc: '#c99a3a', accT: '#1c1a17', cov: '#26231f', elev: 'none' },
     'gold-white': { bg: '#fafafa', surface: '#f2f0ea', txt: '#2e2a24', sub: '#786c54', line: '#ded5c1', acc: '#906e28', accT: '#ffffff', cov: '#f2f0ea', elev: '0 2px 10px rgba(46,42,36,.07)' },
@@ -424,7 +427,8 @@ class PublishArticleGenerator {
 
     // ===== 配色 / レイアウト CSS =====
     static colorTokensCss(color) {
-        const fallbackKey = (typeof globalThis !== 'undefined' && globalThis.ARTICLE_DEFAULT_COLOR) || 'aqua-white';
+        // 知らない鍵は前からの既定 (aqua-white) へ落とす＝今ある記事の色を変えない (イシュー#1022・新しい記事の既定とは別)
+        const fallbackKey = (typeof globalThis !== 'undefined' && globalThis.ARTICLE_FALLBACK_COLOR) || 'aqua-white';
         const t = ARTICLE_COLOR_TOKENS[color] || ARTICLE_COLOR_TOKENS[fallbackKey];
         return `:root{--bg:${t.bg};--surface:${t.surface};--txt:${t.txt};--sub:${t.sub};--line:${t.line};` +
             `--acc:${t.acc};--acc-t:${t.accT};--cov:${t.cov};--elev:${t.elev}}`;
@@ -1169,9 +1173,18 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
             }, 0);
 
             // 広告ラベルは「実際に出力された当方のアフィリンク」で判定する (スタイル非依存, ADR-034追補と同方針)
-            const pageHasAds = (useGo && artLinkOpts.goBase)
+            let pageHasAds = (useGo && artLinkOpts.goBase)
                 ? body.includes(`/go/${encodeURIComponent(siteId)}/`)
                 : (!!artLinkOpts.tag && body.includes(`tag=${encodeURIComponent(artLinkOpts.tag)}`));
+            // イシュー#1022: エディタのキャンバスとプレビュー (opts.adNoticeAs) は、リンクは今のまま (Amazon へ直に) で、
+            // 「広告」の1行だけ公開した時と同じ条件で出す。公開の送り先で当方のリンクになる (ハブ=/go・GitHub=自分のタグ) 時に、
+            // 記事に Amazon のリンクが1つでもあれば出す (記事ごとの「付けない」が許される時はそれも効かせる)。
+            const adAs = opts.adNoticeAs;
+            if (!pageHasAds && adAs && typeof adAs === 'object') {
+                const off = article.adTag === 'none' && !!adAs.allowAdTagNone;
+                const monetizedAs = adAs.target === 'hub' ? !!adAs.siteId : !!ownTag;
+                pageHasAds = !off && monetizedAs && body.includes('rel="nofollow sponsored noopener"');
+            }
 
             // OGP 画像は自前生成 (§11.9・ADR-098)。Amazon の表紙は og:image に使わない。
             // 生成は公開 (exporter が opts.ogImage=true) の時だけ。失敗しても公開は止めず画像なし (summary カード) に倒す。

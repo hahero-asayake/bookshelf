@@ -32,6 +32,20 @@ class BookshelfExporter {
         return { target, owner, repo, branch, token: gh.token, configured: !!(pub.owner && pub.repo) };
     }
 
+    /**
+     * 公開した時に「広告」の1行が出るかを決める材料 (送り先・siteId・記事ごとの「付けない」が許されるか)。
+     * 公開 (_prepare) と、エディタのキャンバス・プレビュー (generator.build の adNoticeAs) が同じ値を使う (イシュー#1022)。
+     */
+    adNoticeContext(pub = this._resolvePublishConfig()) {
+        const hub = SyncConfigManager.load().hub || {};
+        return {
+            target: pub.target,
+            siteId: pub.target === 'hub' ? (hub.siteId || '') : '',
+            // 記事ごとの「付けない」(GitHub 公開 or Plus。Free×ハブは運営タグ固定・イシュー#230)
+            allowAdTagNone: pub.target === 'github' || hub.plan === 'plus'
+        };
+    }
+
     // 公開 repo を GitHub Pages で配信する想定の URL
     _pagesSiteUrl(owner, repo) {
         const o = String(owner || '').toLowerCase();
@@ -90,7 +104,7 @@ class BookshelfExporter {
         // 読み込めなくても生成を続行して通知のみ行う。
         // ogImage: 公開時だけ OGP 画像 (og.png) を自前生成する (プレビューでは作らない・ADR-098)
         // allowAdTagNone: 記事ごとの「付けない」を効かせてよいか (GitHub 公開 or Plus。Free×ハブは運営タグ固定・イシュー#230)
-        const allowAdTagNone = pub.target === 'github' || ((SyncConfigManager.load().hub || {}).plan === 'plus');
+        const allowAdTagNone = this.adNoticeContext(pub).allowAdTagNone;
         // 本棚トップの配色 (ADR-144・イシュー#408 案A): 保存先はサイト設定(site.json)、反映は公開操作の
         // タイミング(ここ)。読み込み失敗時は既定配色にフォールバックし公開自体は止めない(未設定が通常状態のため)。
         let siteThemeColor = '';

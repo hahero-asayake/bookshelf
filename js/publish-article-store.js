@@ -57,6 +57,7 @@ const ARTICLE_LAYOUTS = ['book-a-shelf-a', 'book-c-shelf-c', 'book-c-shelf-d'];
 // 旧10色(red〜white)は廃止するが、未公開アプリのため移行コードは書かない(ADR-006)。
 // 系統×モード順に定義(色見本の並び順もこの順)。
 const ARTICLE_COLORS = [
+    'reads-white',   // イシュー#1022: Reads と同じ顔 (新しい記事の既定・先頭に置く)
     'gold-dark', 'gold-white', 'gold-comp',
     'aqua-dark', 'aqua-white', 'aqua-comp',
     'lime-dark', 'lime-white', 'lime-comp',
@@ -64,7 +65,10 @@ const ARTICLE_COLORS = [
 ];
 // 既定配色は仮に aqua-white(水色・白地)。ここ1か所を変えるだけで既定を差し替えられるようにする
 // (②承認2026-09-29: ハヘロ確認待ちの仮既定。変更時はpush前tpでこの1行だけ差し替える想定)。
-const ARTICLE_DEFAULT_COLOR = 'aqua-white';
+// イシュー#1022 (ハヘロ決裁2026-12-28「２ウ」): 新しい記事の既定は Reads と同じ顔 (reads-white)。
+// 今ある記事の色は変えない＝配色の無い記事・知らない値・旧 'white' は前からの既定 ARTICLE_FALLBACK_COLOR (aqua-white) に読む。
+const ARTICLE_DEFAULT_COLOR = 'reads-white';
+const ARTICLE_FALLBACK_COLOR = 'aqua-white';
 const ARTICLE_DEFAULT_THEME = { layout: 'book-a-shelf-a', color: ARTICLE_DEFAULT_COLOR };
 // 旧レイアウト値→新値の読み替え(見た目の近さで対応・②承認2026-09-29 C-1案):
 //   card(3列カードグリッド)  → book-a-shelf-a(表紙カード)
@@ -78,7 +82,7 @@ const ARTICLE_LEGACY_LAYOUT_MAP = { card: 'book-a-shelf-a', count: 'book-c-shelf
 //   green      → lime-white(緑系はC系統ライム/苔色)
 //   blue       → aqua-white(青系はB系統水色/藍)
 //   black      → aqua-dark(旧blackは別軸のダークモード役だった。中立寄りのB系統ダークを代表に充てる・便宜的近似)
-//   white      → ARTICLE_DEFAULT_COLOR(旧既定を維持する意図の読み替え)
+//   white      → ARTICLE_FALLBACK_COLOR(旧既定を維持する意図の読み替え・#1022 で新しい記事の既定と分けた)
 const ARTICLE_LEGACY_COLOR_MAP = {
     red: 'rose-white', pink: 'rose-white',
     orange: 'gold-white', yellow: 'gold-white', brown: 'gold-white',
@@ -86,7 +90,7 @@ const ARTICLE_LEGACY_COLOR_MAP = {
     green: 'lime-white',
     blue: 'aqua-white',
     black: 'aqua-dark',
-    white: ARTICLE_DEFAULT_COLOR
+    white: ARTICLE_FALLBACK_COLOR
 };
 
 class PublishArticleStore {
@@ -158,7 +162,7 @@ class PublishArticleStore {
         // 旧10色(red〜white)が来たら新12色へ読み替える(イシュー#257・ARTICLE_LEGACY_COLOR_MAP参照)。
         // 保存データ自体は書き換えない(次回保存時に新値で自然に上書きされる、移行コードはADR-006で書かない)。
         const mappedColor = ARTICLE_LEGACY_COLOR_MAP[t.color] || t.color;
-        const color = ARTICLE_COLORS.includes(mappedColor) ? mappedColor : ARTICLE_DEFAULT_THEME.color;
+        const color = ARTICLE_COLORS.includes(mappedColor) ? mappedColor : ARTICLE_FALLBACK_COLOR;
         return { layout, color };
     }
 
@@ -592,7 +596,8 @@ class PublishArticleStore {
             title,
             tags: Array.isArray(partial.tags) ? partial.tags.slice() : [],
             blocks: PublishArticleStore.normalizeBlocks(partial.blocks),
-            theme: PublishArticleStore.normalizeTheme(partial.theme),
+            // イシュー#1022: 配色を持たずに作る記事は新しい記事＝新しい既定 (読み込んだ記事の欠けは normalizeTheme が前からの既定に読む)
+            theme: partial.theme == null ? { ...ARTICLE_DEFAULT_THEME } : PublishArticleStore.normalizeTheme(partial.theme),
             sourceShelfId: partial.sourceShelfId || null,
             adTag: PublishArticleStore.normalizeAdTag(partial.adTag),
             published: !!partial.published,
@@ -864,6 +869,7 @@ if (typeof window !== 'undefined') {
     window.ARTICLE_LAYOUTS = ARTICLE_LAYOUTS;
     window.ARTICLE_COLORS = ARTICLE_COLORS;
     window.ARTICLE_DEFAULT_COLOR = ARTICLE_DEFAULT_COLOR;
+    window.ARTICLE_FALLBACK_COLOR = ARTICLE_FALLBACK_COLOR;
     window.PUBLISH_ARTICLES_PATH = PUBLISH_ARTICLES_PATH;
 }
 if (typeof globalThis !== 'undefined') {
@@ -871,5 +877,6 @@ if (typeof globalThis !== 'undefined') {
     globalThis.ARTICLE_LAYOUTS = ARTICLE_LAYOUTS;
     globalThis.ARTICLE_COLORS = ARTICLE_COLORS;
     globalThis.ARTICLE_DEFAULT_COLOR = ARTICLE_DEFAULT_COLOR;
+    globalThis.ARTICLE_FALLBACK_COLOR = ARTICLE_FALLBACK_COLOR;
     globalThis.PUBLISH_ARTICLES_PATH = PUBLISH_ARTICLES_PATH;
 }

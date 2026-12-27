@@ -2078,7 +2078,7 @@ class _ArticleEditorMethods {
         const tempArticle = { ...this._artDraft, id: this._artDraft.id || '_preview', slug: 'preview', publicId: 'preview' };
         let html = '';
         try {
-            const result = await this.publishArticleGenerator.build([tempArticle], { state: this._artBuildPreviewState(), markBlocks: true });
+            const result = await this.publishArticleGenerator.build([tempArticle], { state: this._artBuildPreviewState(), markBlocks: true, adNoticeAs: this._artAdNoticeAs() });
             const file = result.files.find(f => f.path === 'preview/index.html');
             // 生成できなかった時は白紙にせず理由を出す (プレビューの失敗表示と同じ文言の型)
             html = file ? file.content : `<p style="padding:1rem;font-family:sans-serif;color:#a33">記事を表示できませんでした。<br>${BookshelfEscape.escapeHtml((result.errors || []).join(' / '))}</p>`;
@@ -2680,7 +2680,8 @@ class _ArticleEditorMethods {
             this._artDraft = {
                 id: effectiveId, // イシュー#468: 仮id (ストア未登録。_artFlushSave の最初の保存でこのidのまま create する)
                 title: '', tags: [], blocks: [],
-                theme: { layout: 'book-a-shelf-a', color: 'white' }, // イシュー#251: 3テンプレ既定は「書影を大きく」
+                // イシュー#251: 3テンプレ既定は「書影を大きく」。イシュー#1022: 配色は新しい記事の既定 (Reads と同じ顔)
+                theme: { layout: 'book-a-shelf-a', color: ARTICLE_DEFAULT_COLOR },
                 sourceShelfId: allShelf ? (allShelf.internalId || allShelf.id) : null,
                 published: false
             };
@@ -2907,6 +2908,7 @@ class _ArticleEditorMethods {
         // イシュー#260: 「系統・地」の短い名前に簡素化 (和名は廃止、②承認2026-09-29)。
         // *-dark→黒地・*-white→白地・*-comp→色地。キー名・値(色)は変えない。
         const COLOR_LABELS = {
+            'reads-white': '深緑・白地',   // イシュー#1022: Reads と同じ顔 (新しい記事の既定)
             'gold-dark': '金・黒地', 'gold-white': '金・白地', 'gold-comp': '金・色地',
             'aqua-dark': '水色・黒地', 'aqua-white': '水色・白地', 'aqua-comp': '水色・色地',
             'lime-dark': 'ライム・黒地', 'lime-white': 'ライム・白地', 'lime-comp': 'ライム・色地',
@@ -5754,6 +5756,9 @@ class _ArticleEditorMethods {
             const nameLine = !pushOn
                 ? (ctx.name ? `${esc(ctx.name)} として公開します（公開名義は公開の設定で変更）。` : '公開名義が未設定です。<a href="#" class="art-pub-link" data-settings="publish-name">公開の設定を開く</a>')
                 : (ctx.name ? `${esc(ctx.name)} として push します${adminUrl ? `（名前は${adminA('管理画面')}で変えます）` : ''}。` : `名前が未設定です。${adminA('管理画面で決めます')}`);
+            // イシュー#1022: 節の見出しも中の行と同じ字 (push の道は「送り先」)
+            const tgtH = document.getElementById('art-pub-target-h');
+            if (tgtH) tgtH.textContent = pushOn ? '送り先' : '公開先';
             tgt.innerHTML = `<p class="art-pub-line"><span>${pushOn ? '送り先' : '公開先'}：<b>${label}</b>（いつもの）</span><a href="#" class="art-pub-link" data-settings="publish-section">設定で変更</a></p>
                 ${hubTopUrl ? `<p class="art-pub-note"><a href="${esc(hubTopUrl)}" target="_blank" rel="noopener" title="${esc(hubTopUrl)}" class="art-pub-link art-pub-hub-link"><span class="h-icon" data-icon="external-link" data-icon-size="12"></span>${esc(ART_PP_HUB_LINK_TEXT)}</a></p>` : ''}
                 ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の一覧・タグ検索に載りません。</p>' : ''}
@@ -5765,7 +5770,7 @@ class _ArticleEditorMethods {
             const eff = this._artEffectiveAdTag(ctx);
             let html;
             if (eff === 'operator') {
-                html = `<p class="art-pub-lock"><span class="h-icon" data-icon="lock" data-icon-size="14"></span>運営のタグが付きます（Free プランでは外せません）</p>
+                html = `<p class="art-pub-lock"><span class="h-icon" data-icon="lock" data-icon-size="14"></span>運営のタグが付きます（無料プランでは外せません）</p>
                     <p class="art-pub-note"><a href="#" class="art-pub-link" data-settings="account-section">Plus を見る</a></p>`;
             } else {
                 const radio = (v, label, disabled) => `<label class="art-pub-radio${disabled ? ' is-disabled' : ''}"><input type="radio" name="art-pub-adtag" value="${v}"${eff === v ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${label}</span></label>`;
@@ -6066,6 +6071,15 @@ class _ArticleEditorMethods {
 
     // プレビュー用の state をメモリ上のデータから組む (未保存編集も反映・未接続でも動く)。
     // 旧 _buildPreviewState (公開ページ管理 UI) と同一ロジック。
+    // イシュー#1022: キャンバスとプレビューにも、公開した時と同じ条件で「広告」の1行を出す材料 (exporter と同じ値)。
+    // 読めない時は null＝今までどおり出さない。
+    _artAdNoticeAs() {
+        try {
+            const ex = this.exporter;
+            return ex && typeof ex.adNoticeContext === 'function' ? ex.adNoticeContext() : null;
+        } catch (_) { return null; }
+    }
+
     _artBuildPreviewState() {
         const ud = this.userData || {};
         const shelves = ud.bookshelves || [];
@@ -6211,6 +6225,7 @@ class _ArticleEditorMethods {
         try {
             const result = await this.publishArticleGenerator.build([tempArticle], {
                 state: this._artBuildPreviewState(),
+                adNoticeAs: this._artAdNoticeAs(),
                 onProgress: (p) => { lastProgress = p; pushTrace(p); if (isCurrent() && !stalled) scheduleStall(); onProgressTick(); },
                 onTimerLag: pushTimerLagTrace
             });

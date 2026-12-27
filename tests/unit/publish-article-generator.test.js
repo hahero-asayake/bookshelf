@@ -293,8 +293,8 @@ describe('テーマ CSS (レイアウト3テンプレ × 配色12案の直交, �
         }
     });
 
-    it('未知の配色値は既定色(ARTICLE_DEFAULT_COLOR)のCSSにフォールバックする', () => {
-        const defaultKey = globalThis.ARTICLE_DEFAULT_COLOR;
+    it('未知の配色値は前からの既定色(ARTICLE_FALLBACK_COLOR=aqua-white)のCSSにフォールバックする (イシュー#1022: 新しい記事の既定とは別)', () => {
+        const defaultKey = globalThis.ARTICLE_FALLBACK_COLOR;
         expect(PublishArticleGenerator.colorTokensCss('nope')).toBe(PublishArticleGenerator.colorTokensCss(defaultKey));
     });
 

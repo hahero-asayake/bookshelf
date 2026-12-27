@@ -272,7 +272,8 @@ describe('タグ (自由入力 + 正規化キー, §11.6)', () => {
 describe('テーマ = レイアウト × 配色の直交2軸 (§11.3・イシュー#257で確定12案(金/水色/ライム/ローズ×ダーク/白地/補色地)に総入れ替え)', () => {
     it('不正なレイアウト/配色値は既定にフォールバックする', async () => {
         const a = await as.create({ title: 'x', theme: { layout: 'nope', color: 'invisible' } });
-        expect(a.theme).toEqual({ layout: 'book-a-shelf-a', color: globalThis.ARTICLE_DEFAULT_COLOR });
+        // イシュー#1022: 不正な配色値は前からの既定 (aqua-white) に読む＝新しい記事の既定 (reads-white) とは別
+        expect(a.theme).toEqual({ layout: 'book-a-shelf-a', color: globalThis.ARTICLE_FALLBACK_COLOR });
     });
 
     it('レイアウト3テンプレ・配色12案の全組み合わせを受理する', async () => {
@@ -321,7 +322,7 @@ describe('旧配色値 red〜white の読み替え (イシュー#257)', () => {
             green: 'lime-white',
             blue: 'aqua-white',
             black: 'aqua-dark',
-            white: globalThis.ARTICLE_DEFAULT_COLOR
+            white: globalThis.ARTICLE_FALLBACK_COLOR   // イシュー#1022: 旧既定を保つ＝aqua-white のまま
         };
         for (const [oldColor, newColor] of Object.entries(cases)) {
             expect(PublishArticleStore.normalizeTheme({ layout: 'book-a-shelf-a', color: oldColor }), oldColor)
