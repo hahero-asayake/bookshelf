@@ -31,14 +31,14 @@
 //    別の掛け方が要る。
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { applyAuthorPart, isArticlePage } from '../../../cf-worker/author-part.js';
+import { applyAuthorPart, isArticlePage } from './mock-author-part.js';
 
 const fixture = (name) => readFileSync(fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url)), 'utf-8');
 const MB = 1024 * 1024;
 
 /** 模擬のハブの置き場 (実在しないホスト)。アプリの接続情報 (bookshelf_sync.hub.apiBase) はここを向く。 */
 export const HUB_BASE = 'https://mockhub.test';
-/** 公開ページの配信の置き場。本番と同じ形 https://bookshelf.asayake.org/<username>/<publicId>/ (cf-worker/bookshelf-cdn.js)。 */
+/** 公開ページの配信の置き場。本番と同じ形 https://bookshelf.asayake.org/<username>/<publicId>/。 */
 export const PUBLIC_SITE_BASE = 'https://bookshelf.asayake.org';
 
 /** 決済 (Stripe の Checkout・Billing Portal) の模擬のページの置き場 (実在しないホスト)。mockBillingPagesForTest が配る。 */
@@ -86,7 +86,7 @@ export function resetHubStateForTest(state, overrides = {}) {
     else if (files instanceof Map) state.files = new Map(files);
 }
 
-/** 課金の Plus の状態 (本物では Stripe の Webhook が書く・cf-worker/asayake-hub.js の subMeta と setPlan)。
+/** 課金の Plus の状態 (本物では Stripe の Webhook が書く・subMeta と setPlan)。
  * @param {'monthly'|'yearly'} plan */
 export function plusStateForTest(plan = 'monthly') {
     const days = plan === 'yearly' ? 365 : 30;
@@ -253,7 +253,7 @@ const writeFailure = (route, state) => (state.failStatus === 413
     ? route.fulfill({ status: 413, json: { error: 'quota exceeded' } }) // 本物の容量の上限 (putObject・handleBatch・公開) と同じ本文
     : route.fulfill({ status: state.failStatus || 500, json: { error: 'gate-hub.js の模擬: 書き込みの失敗' } }));
 
-// If-Match・ifMatch の比べ方は本物 (cf-worker/asayake-hub.js の normalizeEtag) と同じ: 弱い ETag の W/ と引用符を外して比べる
+// If-Match・ifMatch の比べ方は本物 (normalizeEtag) と同じ: 弱い ETag の W/ と引用符を外して比べる
 const normEtag = (v) => (v ? String(v).replace(/^W\//, '').replace(/^"(.*)"$/, '$1') : null);
 
 // 削除を1件適用する (無いファイルへの要求も deleteRequests に残す・本物と同じく無くても成功)
@@ -278,7 +278,7 @@ function readJson(req) {
     try { return JSON.parse(req.postData() || '{}') || {}; } catch (_) { return {}; }
 }
 
-// 本物の safeReturnUrl (cf-worker/asayake-hub.js) と同じく、戻り先はクエリとハッシュを落とした origin+pathname
+// 本物の safeReturnUrl と同じく、戻り先はクエリとハッシュを落とした origin+pathname
 function returnUrlOf(url, page) {
     try { const u = new URL(url); return `${u.origin}${u.pathname}`; } catch (_) { return `${new URL(page.url()).origin}/index.html`; }
 }
@@ -353,7 +353,7 @@ export async function mockGoogleSignInForTest(page) {
     });
 }
 
-/** ログイン (POST /session) の模擬。本物 (cf-worker/asayake-hub.js の handleSession・224-270 行) と同じく、uid は Google の
+/** ログイン (POST /session) の模擬。本物 (handleSession) と同じく、uid は Google の
  * sub で決まり、uid の記録が無ければ (退会した後を含む) 新しい siteId・無料プラン・使用量0の利用者として作る。
  * 応答の apiBase は模擬のハブ (HUB_BASE) を返す = 以後の通信は mockHubForTest に来る。アプリを開く前に呼ぶ。
  * @param {import('@playwright/test').Page} page
@@ -406,7 +406,7 @@ function fulfillData(route, state, method, path) {
     return route.fulfill({ status: 405 });
 }
 
-// POST /data/batch (cf-worker/asayake-hub.js handleBatch の段階1検証を近似。tests/e2e/publish-conflict-hub.spec.js と同じ):
+// POST /data/batch (本物の handleBatch の段階1検証を近似。tests/e2e/publish-conflict-hub.spec.js と同じ):
 // 条件付きの entry を先に全部調べ、1件でも違えば全体を 412 {conflicts} にして何も書かない。
 // conflicts の etag は本物と同じく引用符なし (R2 の etag)
 function runBatch(state, entries) {
@@ -428,7 +428,7 @@ function runBatch(state, entries) {
     return { status: 200, body: { etags } };
 }
 
-// GET /data/<dir>?list=1 (dir の直下のファイルとフォルダ)。本物 (cf-worker/asayake-hub.js の listDir) と同じく
+// GET /data/<dir>?list=1 (dir の直下のファイルとフォルダ)。本物 (listDir) と同じく
 // entries (名前・ETag・バイト数) と truncated も返す = アプリ (js/hub-adapter.js の _fetchRemoteEtagMap) が一覧の
 // ETag 表を使う経路を通る (entries が無いと、1件ずつ読む経路に回る)
 function listDir(state, dir) {
@@ -459,7 +459,7 @@ function contentTypeOf(path) {
     return 'application/octet-stream';
 }
 
-// POST /publish (cf-worker/asayake-hub.js:776-788 と同じ約束: 全部置いてから、deleteMissing なら今回無い物を消す。
+// POST /publish (本物と同じ約束: 全部置いてから、deleteMissing なら今回無い物を消す。
 // siteUrl は username があれば https://bookshelf.asayake.org/<username>/、無ければ旧URL)
 function runPublish(state, body) {
     const files = Array.isArray(body.files) ? body.files : [];
@@ -471,17 +471,17 @@ function runPublish(state, body) {
         state.site.set(path, { body: buf, contentType: contentTypeOf(path) });
     }
     if (body.deleteMissing) for (const path of [...state.site.keys()]) if (!keep.has(path)) state.site.delete(path);
-    // 記事ごとの取り消し (イシュー#896・cf-worker/asayake-hub.js handlePublish の deletes と同じ約束): <publicId>/ の下を消す
+    // 記事ごとの取り消し (イシュー#896・本物の handlePublish の deletes と同じ約束): <publicId>/ の下を消す
     const deletes = Array.isArray(body.deletes) ? body.deletes.map(String).filter((d) => /^[A-Za-z0-9_-]+$/.test(d)) : [];
     for (const pid of deletes) for (const path of [...state.site.keys()]) if (path.startsWith(`${pid}/`)) state.site.delete(path);
     state.publishes = (state.publishes || []).concat([{ files: files.map((f) => String(f.path || '')), deletes, deleteMissing: !!body.deleteMissing, hasProfile: !!body.profile }]);
-    // 本人のタグは uid のレコードに残す (cf-worker/asayake-hub.js:821-824 と同じ: 前後の空白を落とし32字まで・英数字と _ - だけ)
+    // 本人のタグは uid のレコードに残す (本物と同じ: 前後の空白を落とし32字まで・英数字と _ - だけ)
     if (typeof body.affiliateTag === 'string') {
         const t = body.affiliateTag.trim().slice(0, 32);
         if (/^[A-Za-z0-9_-]*$/.test(t)) state.affiliateTag = t;
     }
     const siteUrl = publicBaseOf(state) || `${HUB_BASE}/public/${state.siteId}/`;
-    // push の受け口 (イシュー#958/#973・本物は cf-worker/asayake-hub.js handlePublishSplit): 記事ごとの公開の状態 states と門の欠け gate を返す。
+    // push の受け口 (イシュー#958/#973・本物は handlePublishSplit): 記事ごとの公開の状態 states と門の欠け gate を返す。
     // 模擬は state.pushGate (欠けている物・例 ['name']・既定は []) が空でなければ送った記事を pending、空なら published にする
     if (state.pushSplit) {
         const gate = Array.isArray(state.pushGate) ? state.pushGate.slice() : [];
@@ -492,9 +492,9 @@ function runPublish(state, body) {
     return { ok: true, siteId: state.siteId, siteUrl, published: files.length, indexed: 0 };
 }
 
-/** 模擬のハブが /go で付ける運営のタグ (本物は cf-worker/wrangler.hub.toml の OPERATOR_AFFILIATE_TAG)。 */
+/** 模擬のハブが /go で付ける運営のタグ (本物はサーバの設定の OPERATOR_AFFILIATE_TAG)。 */
 export const OPERATOR_TAG_FOR_TEST = 'gate-operator-22';
-// 本物の配信 Worker (bookshelf-cdn) が /go を送る先 (cf-worker/wrangler.bookshelf.toml の HUB_API_ORIGIN)
+// 本物の配信 Worker が /go を送る先 (サーバの設定の HUB_API_ORIGIN)
 const HUB_GO_ORIGIN = 'https://hub.asayake.org';
 
 // 本物の /go は 302 を返すが、Playwright の route は 3xx を返せない (WebKit は "Cannot fulfill with redirect status" で
@@ -507,7 +507,7 @@ function redirectForTest(route, location) {
     });
 }
 
-// /go/<siteId>/<asin> の形の検査 (cf-worker/asayake-hub.js の handleGo・200-205 行と同じ: siteId が空でない・asin は英数字8〜14桁)
+// /go/<siteId>/<asin> の形の検査 (本物の handleGo と同じ: siteId が空でない・asin は英数字8〜14桁)
 function parseGoPath(pathname) {
     const rest = decodeURIComponent(pathname.slice('/go/'.length));
     const slash = rest.indexOf('/');
@@ -516,7 +516,7 @@ function parseGoPath(pathname) {
     return (siteId && /^[A-Za-z0-9]{8,14}$/.test(asin)) ? { siteId, asin } : null;
 }
 
-// ハブの GET /go/<siteId>/<asin> (cf-worker/asayake-hub.js の handleGo・198-228 行と同じ約束): 形が違えば 400。
+// ハブの GET /go/<siteId>/<asin> (本物の handleGo と同じ約束): 形が違えば 400。
 // Free と、知らない siteId は運営のタグ、Plus は本人のタグ (空なら付けない) で Amazon の商品ページへ送る
 function fulfillGo(route, state, pathname) {
     const go = parseGoPath(pathname);
@@ -525,13 +525,13 @@ function fulfillGo(route, state, pathname) {
     return redirectForTest(route, `https://www.amazon.co.jp/dp/${go.asin}` + (tag ? `?tag=${encodeURIComponent(tag)}` : ''));
 }
 
-// 公開サイトの中身を返す (cf-worker/bookshelf-cdn.js:132-133 と同じ: 末尾 / なら index.html。無ければ 404)
+// 公開サイトの中身を返す (本物と同じ: 末尾 / なら index.html。無ければ 404)
 function fulfillSite(route, state, sub) {
     let path = sub;
     if (path === '' || path.endsWith('/')) path += 'index.html';
     const entry = state.site.get(path);
     if (!entry) return route.fulfill({ status: 404, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>404</title><h1>404 Not Found</h1>' });
-    // 記事のページは配る時に書いた人の部品 profile.json を差し込む (イシュー#896・本物と同じ applyAuthorPart を通す)
+    // 記事のページは配る時に書いた人の部品 profile.json を差し込む (イシュー#896・模擬は mock-author-part.js)
     const prof = state.site.get('profile.json');
     if (prof && isArticlePage(path)) {
         let part = null;
@@ -551,7 +551,7 @@ function fulfillSite(route, state, sub) {
  * 中身が変わった書き込みと届いた削除の要求は state.writes・state.deleteRequests に残る (読むのは hubStoreForTest)。
  * /billing/checkout・/billing/portal は決済の模擬のページ (BILLING_BASE) の URL を返す = 押した後まで通すなら
  * mockBillingPagesForTest も一緒に呼ぶ。
- * まだ無い道 (ログイン等) は 501 を返す = 使うテストを書く時に、本物 (cf-worker/asayake-hub.js) の約束を確かめてここへ足す。
+ * まだ無い道 (ログイン等) は 501 を返す = 使うテストを書く時に、本物の約束を確かめてここへ足す。
  * @param {import('@playwright/test').Page} page
  * @param {ReturnType<typeof createHubStateForTest>} state */
 export async function mockHubForTest(page, state) {
@@ -562,11 +562,11 @@ export async function mockHubForTest(page, state) {
         const url = new URL(req.url());
         const path = url.pathname;
         state.requests.push({ method, path: path + url.search });
-        // /go は接続キーが要らない (本物は API の認証より前で振り分ける・cf-worker/asayake-hub.js:88)
+        // /go は接続キーが要らない (本物は API の認証より前で振り分ける)
         if (path.startsWith('/go/') && method === 'GET') return fulfillGo(route, state, path);
         if (path === '/usage' && method === 'GET') return route.fulfill({ json: usageOf(state) });
         if (path === '/billing/checkout' && method === 'POST') {
-            // 本物 (cf-worker/asayake-hub.js の handleCheckout) は Stripe Checkout のページの URL を返し、支払いが済むと
+            // 本物 (handleCheckout) は Stripe Checkout のページの URL を返し、支払いが済むと
             // Stripe が success_url = `${戻り先}?billing=success` へ戻す (戻らない時は cancel_url = `?billing=cancel`)。
             // プランは Webhook が後から Plus にする = ここでは変えない (変えるのは決済の模擬のページで「支払う」を押した時)。
             const body = readJson(req);
@@ -584,7 +584,7 @@ export async function mockHubForTest(page, state) {
         // 退会した後は、古い接続キーは使えない (本物は uid:<uid> を先に消すので、キーの解決が失敗する・handleAccountDelete 947-950 行)
         if (state.deleted) return route.fulfill({ status: 401, json: { error: 'invalid key' } });
         if (path === '/account' && method === 'DELETE') {
-            // 本物 (cf-worker/asayake-hub.js の handleAccountDelete・919-975 行) は、保存データ (data/<uid>/)・公開サイト
+            // 本物 (handleAccountDelete) は、保存データ (data/<uid>/)・公開サイト
             // (sites/<siteId>/)・プラン (plan:<uid>)・使用量 (usage:<uid>)・キーを消す
             state.deleted = true;
             state.files.clear();
@@ -634,7 +634,7 @@ export async function mockHubForTest(page, state) {
     await context.route('https://bookshelf.asayake.org/**', async (route) => {
         const url = new URL(route.request().url());
         state.requests.push({ method: route.request().method(), path: url.href });
-        // 記事の中の本のリンク /go/<siteId>/<asin> は、ハブの同じ道へ送る (cf-worker/bookshelf-cdn.js の /go の分岐と同じ約束・
+        // 記事の中の本のリンク /go/<siteId>/<asin> は、ハブの同じ道へ送る (本物の /go の分岐と同じ約束・
         // イシュー#699)。形が違えば、他の予約語と同じく下の 404 に落ちる
         if (url.pathname.startsWith('/go/') && parseGoPath(url.pathname)) return redirectForTest(route, `${HUB_GO_ORIGIN}${url.pathname}`);
         const own = state.username ? `/${state.username}/` : null;

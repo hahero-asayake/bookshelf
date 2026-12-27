@@ -311,15 +311,15 @@
 | app | `index.html` の body | 表示される文字と、placeholder・title・aria-label・alt |
 | app | `js/` の下の JS（`js/vendor` は除く） | 日本語を含む文字列リテラルの全部（toast・confirm・alert の文字列、title・message・okLabel・cancelLabel の値を含む）。HTML を組み立てる文字列は、上の4属性とタグの間の文字に分ける |
 | app | `plugins-sample/` の下の JS（標準プラグイン・イシュー#948） | 上の行と同じ |
-| error | 上と同じ JS と `cf-worker/*.js` | `…Error(…)` の文字列と、キー `error` の値。`cf-worker` の JS（公開ページの生成元を除く）の文字列は全部 |
-| public | `js/publish-article-generator.js`、`cf-worker/top-page.js`・`top-page-v1.js`（/top の前の形）・`about-page.js`・`report-page.js`・`suspended-page.js` | 公開ページに出る固定の文言 |
+| error | 上と同じ JS | `…Error(…)` の文字列と、キー `error` の値 |
+| public | `js/publish-article-generator.js` | 公開ページに出る固定の文言 |
 | ogp | `index.html` の head、上の公開ページの生成元、`manifest.webmanifest` | title・description・`og:*`・`twitter:*`・name・short_name |
 | legal | `legal/*.html` | 本文と title |
 
 - 日本語を含む文字列だけを拾う。`${…}` は〈値〉に置き換える。
 - 拾わないもの：コメント、`console.*` の引数（開発者向けのログ）、キー `keywords` の値（⌘K の検索用の語で、画面に出ない）、文字列の中の CSS・JS のコメント。
 - 文字列の中身が JS のプログラムの時（取込ブックマークの本体・通報ページのスクリプト）は、その中の文字列だけを拾う。
-- 対象外のファイル：`cf-worker/seo.js`（robots.txt・sitemap は機械が読む出力）、`cf-worker/username-blocklist-data.js`・`reserved-usernames.js`（ユーザー名の禁止語の一覧）。
+- 足して読む置き場：`scripts/ui-strings-extra.json` が在れば、そこに挙げた置き場の JS も読む（公開ページの生成元は public、ほかは error）。このリポジトリには置いていない。
 - 出力は2つ。
   - `_local/ui-strings.md`：textlint 用。今の形（`- 文言<!-- 場所 -->`）のまま。同じ文言は1行にまとめる。legal は `_local/ui-strings-legal.md` に分ける。
   - `_local/ui-strings.json`：場所つきの全件。重複もまとめない。1件は `{ "text", "src": "ファイル:行", "kind", "via" }`。`via` は拾い方（toast・okLabel・cancelLabel・error・literal・html・text・attr:aria-label・meta:og:title など）。

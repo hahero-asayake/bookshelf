@@ -95,8 +95,8 @@ describe('本番に出す物の一覧 (site-files.json)', () => {
         expect(readdirSync(join(OUT, 'docs')).sort()).toEqual(['ios-shortcut-import.md', 'plugin-dev.md']);
     });
 
-    it('記録・作業用の物 (CLAUDE.md・README・package・scripts・tests・cf-worker・mockups・docs/verify 等) は写らない', () => {
-        const leaked = ['CLAUDE.md', 'README.md', 'package.json', 'package-lock.json', 'scripts', 'tests', 'cf-worker', 'mockups', 'archive', '_trash', 'docs/verify', 'docs/ops', '.github', '.githooks', 'node_modules'].filter(inOut);
+    it('記録・作業用の物 (CLAUDE.md・README・package・scripts・tests・mockups・docs/verify 等) は写らない', () => {
+        const leaked = ['CLAUDE.md', 'README.md', 'package.json', 'package-lock.json', 'scripts', 'tests', 'mockups', 'archive', '_trash', 'docs/verify', 'docs/ops', '.github', '.githooks', 'node_modules'].filter(inOut);
         expect(leaked).toEqual([]);
         for (const p of cfg.mustNotExist) expect(inOut(p), p).toBe(false);
     });

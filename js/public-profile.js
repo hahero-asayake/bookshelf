@@ -2,7 +2,7 @@
 // 正本は settings.publicProfile ({ bio, links: [{ kind, url }] })。公開名義は settings.publicDisplayName。
 // 利用者の頁 (静的 HTML) は端末が作るため、この検査は「打ち間違いと表示の揃え」用で、守りの線ではない
 // (守りは配信の CSP と通報→運営の措置・02_設計 G-1)。保存と表示には、解析した部品から作り直した URL だけを使う。
-// アイコンの画像 (イシュー#814): 256×256・300KB 以下の PNG。検査は Worker (cf-worker/asayake-hub.js decodePublishPng) と同じ形を
+// アイコンの画像 (イシュー#814): 256×256・300KB 以下の PNG。検査は受ける側のサーバと同じ形を
 // normalizeAvatar の1か所に置く。実体はサイト直下の avatar-<16進小文字8桁>.png。無い時は頭文字と色。
 // 切り替え: localStorage 'bookshelf.flag.pubAvatar' が '0' = アイコンの file も profile.avatar も出さない (#808 の時と同じ出力)。
 

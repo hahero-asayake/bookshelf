@@ -25,7 +25,7 @@ test('ハブ: タグを入れて保存すると届き、空にして保存する
     resetHubStateForTest(hub, { ...plusStateForTest('monthly'), files: hubFilesForTest() });
     await seedHubLoginForTest(page, hub, { method: 'hub' });
     await mockHubForTest(page, hub);
-    // 本物 (cf-worker/asayake-hub.js handlePublishSettings) と同じく、受けたタグを返す
+    // 本物 (handlePublishSettings) と同じく、受けたタグを返す
     const sent = [];
     await page.route(`${HUB_BASE}/publish/settings`, async (route) => {
         const body = JSON.parse(route.request().postData() || '{}');

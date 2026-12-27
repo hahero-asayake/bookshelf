@@ -6,7 +6,7 @@
 //
 // 1. 前の版 = base (既定 origin/main) から辿れる一番新しい v* tag (軽い tag も読む)。無ければ止まる (exit 2)。
 // 2. base..head (既定 HEAD) の commit (merge を除く) の題の頭・Issue: #N・変えたファイルを読む。
-// 3. feat の commit が外から見える所 (site-files.json の include か cf-worker/ のテストでない物) を変えていれば中を上げる。
+// 3. feat の commit が外から見える所 (site-files.json の include) を変えていれば中を上げる。
 //    無ければ右を上げる (feat でも台本・テスト・docs だけなら右)。
 // 4. 「!」か BREAKING CHANGE: があれば止まる (exit 3)。左を上げるかは②・ハヘロに確かめる。
 // 5. --version で人が上書きできる。--reason が要る。本文に「台本の値 → 人の値 (理由)」を残す。

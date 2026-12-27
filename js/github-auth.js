@@ -31,8 +31,7 @@ const GITHUB_APP_PUBLIC_URL = 'https://github.com/apps/bookshelf-sync';
 
 // GitHub の OAuth endpoints は CORS ヘッダを返さないため、
 // Cloudflare Workers の薄い proxy 経由でアクセスする。
-// proxy のソース: cf-worker/oauth-proxy.js
-// デプロイ手順: CLAUDE.md「Cloudflare Worker (OAuth proxy) のデプロイ」参照
+// proxy の約束と用意の手順: CLAUDE.md「Cloudflare Worker (OAuth proxy) のデプロイ」参照
 const GITHUB_OAUTH_PROXY_BASE = 'https://bookshelf-oauth-proxy.asayake-hahero.workers.dev';
 
 function oauthEndpoint(path) {

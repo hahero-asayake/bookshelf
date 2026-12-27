@@ -12,7 +12,7 @@
 | 右 | それ以外 (直し・台本・テスト・文書だけ。`feat` でも外から見えない所だけなら右) | 台本が出す |
 | 左 (中・右は0に戻す) | 古いデータを読めなくなる等、使う人が困る変更 (`feat!:` 等の `!` か本文の `BREAKING CHANGE:`) | 台本は止まる。上げるかはその都度確かめて、`--version` で人が入れる |
 
-- **外から見える所** = 本番に出る物 (`scripts/pages/site-files.json` の `include`) か、`cf-worker/` の下でテストでない物。`cf-worker/` の文書 (`.md`) も外から見える所に数えるので、文書だけの変更は `docs:` で書く。
+- **外から見える所** = 本番に出る物 (`scripts/pages/site-files.json` の `include`)。
 - merge commit は数えない。
 - 版の字の置き場は `index.html` の `data-app-release` の1か所だけ。設定の「このアプリについて」はここを出す。tag の名前とこの字が合っているかは CI の検査 (`npm run lint:app-release`) が見る。
 

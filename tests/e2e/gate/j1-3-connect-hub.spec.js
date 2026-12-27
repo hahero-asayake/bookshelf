@@ -3,7 +3,7 @@
 // Google でログインすると、接続済み (メールアドレスでログイン中) と分かること。「この設定で使う」で開き直した後も、
 // 利用者が再読込した後も、保存先がハブでログイン中のままであることを確かめる。
 // ハブと Google のログインは外部なので、前提の区間で模擬する (helpers/gate-hub.js。ログインの応答は本物の
-// cf-worker/asayake-hub.js の handleSession と同じく、記録の無い利用者を無料・空で作る)。
+// 本物の handleSession と同じく、記録の無い利用者を無料・空で作る)。
 // 新しい利用者のハブは空なので、開き直した時に「保存データがありません。新規データで初期化しますか？」が出る
 // (js/bookshelf.js の initCloudSync)。利用者はここで「初期化する」を押す。書き方の決まりは tests/e2e/gate/README.md。
 import { test, expect } from '../helpers/test-base.js';

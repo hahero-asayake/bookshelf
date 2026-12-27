@@ -1,7 +1,7 @@
 // scripts/verify の道具が使う、機械ごとに違う値の受け取り口 (イシュー#852)。
 // 公開リポジトリなので、機械の絶対パス・鍵の値と置き場をファイルに書かない。
 // 値は環境変数か引数で渡し、無ければ変数名つきの文で止める。
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 
@@ -17,13 +17,6 @@ export function need(name, desc, env = process.env) {
 // 動かしている node とその置き場。
 export const NODE = process.execPath;
 export const NODE_BIN = dirname(process.execPath);
-
-// wrangler の入口。WRANGLER_JS が在ればそれ、無ければ動かしている node の置き場から相対
-// (npm i -g wrangler で入る場所)。
-export function wranglerJs(env = process.env, execPath = process.execPath) {
-    if (env.WRANGLER_JS) return env.WRANGLER_JS;
-    return join(dirname(execPath), '../lib/node_modules/wrangler/bin/wrangler.js');
-}
 
 // Cloudflare の API トークン (値は出力・記録しない)。
 export const cfToken = (env = process.env) =>

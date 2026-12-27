@@ -132,8 +132,8 @@ const ARTICLE_COLOR_TOKENS = {
 //   - 書影を<a class="bk-cover-link">で包む(#233の知見)。.bk-coverの幅は100%にしaspect-ratioはそのまま維持。
 // イシュー#1005 (ハヘロ決裁 2026-12-20「２ウ、1,2,3」): 記事の字を読む場の /top に揃える。
 //   本文の書体と行間 (16px/1.7) は /top の body、題と見出し h2・h3 は /top の札の題 (--hub-serif) と同じ明朝。
-//   値は cf-worker と別に配るため写しで持つ＝tests/unit/article-font-1005.test.js が cf-worker/top-page.js・
-//   hub-chrome.js の値と字のまま突き合わせる (片方だけ変えたら赤)。色はテーマの変数のまま。
+//   値は読む場と別に配るため写しで持つ＝読む場の側の検査が、/top の値と字のまま突き合わせる
+//   (片方だけ変えたら赤)。色はテーマの変数のまま。
 //   幅640以下では題を26px (/top の帯の題と同じ) に縮める・足は字12px で本文と同じ幅 (860px)。
 const ARTICLE_FONT_SANS = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
 const ARTICLE_FONT_SERIF = '"Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", serif';
@@ -724,7 +724,7 @@ ${placement.show.shortMemo ? h.shortMemo(bookData) : ''}
         const ogType = opts.ogType || 'article';   // 記事=article(既定)。一覧ページ(_indexHtml)はwebsiteを渡す(T11・イシュー#335)
         const jsonLd = opts.jsonLd || null;   // 構造化データ(T11)。呼び出し側が型(Article/CollectionPage等)ごとに組み立てたオブジェクトをそのまま埋め込む
         const canonical = opts.canonical || '';
-        // v2 の印の形 (イシュー#966・#959 の契約＝cf-worker/author-part.js): push の道の記事だけ。名前を焼かない＝
+        // v2 の印の形 (イシュー#966・#959 の契約): push の道の記事だけ。名前を焼かない＝
         // 頭に印・<title> は題だけ・og:site_name は印 pp:head・©の名前は印 pp:name・書き手の行と箱は空の印 (CSS は置く)。
         const v2 = !!opts.v2;
         const updated = PublishArticleGenerator._fmtDate(opts.updatedAt);
@@ -832,7 +832,7 @@ ${ctaHtml}
      * アプリで作った順) の逆＝後に作った記事が先。publishedAt が無い (0) 記事は末尾 (その中も後に作った記事が先)。
      * 入力の配列も要素も書き換えない (新しい配列を返す)。
      */
-    // カードの見た目 (イシュー#909 B): /top のカード (cf-worker/top-page.js の .card) と同じ値。色は自分のページの色の名前。
+    // カードの見た目 (イシュー#909 B): /top のカード (.card) と同じ値。色は自分のページの色の名前。
     // 幅 390 では1列 (minmax 280px)。記事のページの .tags .tag (丸い枠) はカードの中では打ち消す。
     static get INDEX_CARD_CSS() {
         return `.index-list{list-style:none;padding:0;margin:32px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
@@ -859,7 +859,7 @@ ${ctaHtml}
     }
 
     /**
-     * 自分のページ (一覧) の記事のカード (イシュー#909 B): ハブの /top の cardHtml (cf-worker/top-page.js) と同じ並び
+     * 自分のページ (一覧) の記事のカード (イシュー#909 B): 読む場の /top のカードと同じ並び
      * ＝絵・題 (h2>a)・説明・タグ。書いた人の行は出さない (自分のページなので)。
      * 絵は記事の og.png (./<publicId>/og.png?v=<ogHash>・ogHash が無ければ ?v= なし)。説明・タグは在る時だけ。
      * タグはハブの /top (hubTopUrl) が在る時だけ /top?tag= へのリンク、無い (GitHub) 時は字だけ。
@@ -974,7 +974,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
     static get OG_IMAGE_HEIGHT() { return 630; }
     // 本棚トップ(_indexHtml)・/top 共通のブランドOGP画像の絶対URL (T11・イシュー#335決裁B案)。
     // 記事別の自前生成(ADR-098・og.png)とは別物＝記事ページでは使わない。GitHub Pages配信のicons/を
-    // そのまま参照するためcf-worker側の追加ホスティングは不要。
+    // そのまま参照するためサーバ側の追加ホスティングは不要。
     // ?v= は画像を差し替えるたびに上げる (2026-10-24: キャッチ文言・バッジを外しロゴのみに変更)。
     static get SHARED_OG_IMAGE() { return `${PublishArticleGenerator.APP_URL}icons/og-image.png?v=2026102402`; }
 
@@ -1040,7 +1040,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
             opts: { publisher: PublishArticleGenerator.publisherName(privateSettings), ...site, ...(ogpOptions || {}) }
         };
     }
-    // 読む場の名前 (cf-worker/hub-chrome.js の HUB_BRAND と同じ字・ADR-238)
+    // 読む場の名前 (読む場のページの頭と同じ字・ADR-238)
     static get READS_SITE_NAME() { return 'Asayake Reads'; }
 
     // ===== ビルド =====
@@ -1107,7 +1107,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
 
         // 通報は、ハブのオリジンにある通報専用ページで受け付ける (アプリ(asayake.org/bookshelf/)には遷移しない・
         // イシュー#408・ハヘロ決裁2026-11-01「B」)。/public のユーザー公開ページ自体の CSP は ADR-032 のまま
-        // 変えず、GIS ログイン・Turnstile 相当の script はこの専用ページ (cf-worker 配信) だけに閉じ込める。
+        // 変えず、GIS ログイン・Turnstile 相当の script はこの専用ページ (サーバが配信) だけに閉じ込める。
         // 自前公開(github)はハブに索引が無く通報専用ページで扱えないため、従来どおり mailto のみに倒す。
         let hubOrigin = '';
         if (target === 'hub' && siteBaseUrl) {
@@ -1279,8 +1279,8 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
         files.push({ path: 'index.html', content: this._indexHtml(publisher, indexLinks, { siteHasAffiliate, siteBaseUrl, reportRef, pluginFooter, ctaHubTopUrl, reportHubUrl: indexReportHubUrl, siteThemeColor: opts.siteThemeColor || '', publicProfile: opts.publicProfile || null, publicAvatarV: avatarV }) });
         // アイコンの実体 (イシュー#814): 渡された時だけサイト直下に1件 (base64・_detectLeak は encoding 付きを見ない)
         if (avatar) files.push({ path: PPa.avatarFile(avatar.v), content: avatar.png, encoding: 'base64' });
-        // 書いた人の部品 (イシュー#896): opts.profilePart の時だけ profile.json を1件。ハブが記事の頁を配る時に印の中へ差し込む
-        // (cf-worker/author-part.js)。部品は記事の頁と同じ関数・同じ条件で作る (書き手の行が出ない設定なら部品も空)。
+        // 書いた人の部品 (イシュー#896): opts.profilePart の時だけ profile.json を1件。ハブが記事の頁を配る時に印の中へ差し込む。
+        // 部品は記事の頁と同じ関数・同じ条件で作る (書き手の行が出ない設定なら部品も空)。
         if (opts.profilePart) {
             const part = this.profilePart({ publisher, publicProfile: opts.publicProfile, avatarV, count: authorCount, hubTopUrl: ctaHubTopUrl, byline: opts.publicByline !== false, authorBox: opts.publicAuthorBox !== false });
             if (part) files.push({ path: 'profile.json', content: JSON.stringify(part) });

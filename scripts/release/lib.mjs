@@ -59,9 +59,8 @@ export function isTestPath(p) {
     return /(^|\/)(tests?|__tests__)\//.test(p) || /\.(test|spec)\.[cm]?[jt]s$/.test(p);
 }
 
-// 外から見える所 = 本番に出る物 (site-files.json の include) か、cf-worker/ の下でテストでない物。
+// 外から見える所 = 本番に出る物 (site-files.json の include)。
 export function isUserVisiblePath(cfg, p) {
-    if (p.startsWith('cf-worker/')) return !isTestPath(p);
     return isIncluded(cfg, p);
 }
 

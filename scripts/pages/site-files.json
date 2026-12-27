@@ -45,7 +45,6 @@
         "package-lock.json",
         "scripts",
         "tests",
-        "cf-worker",
         "mockups",
         "archive",
         "docs/verify",

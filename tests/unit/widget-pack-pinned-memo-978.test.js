@@ -1,8 +1,6 @@
 // イシュー#978: ピン留めメモ (widget-pack) の読む表示 (Markdown) と編集の切り替え・初めの本文・既定の並びへの申告。
 // 動きは activate → registerWidget → 本体の registry の render (config 付き) → forPlugin の口 → BookshelfStorage → 保存先の模擬 を通して見る。
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import {
     activate, shouldPutPinnedMemoStarter, buildPinnedMemoFile, parsePinnedMemoBase,
     PINNED_MEMO_KEY, PINNED_MEMO_BASE_KEY, PINNED_MEMO_SEPARATOR, PINNED_MEMO_STARTER_URL, PINNED_MEMO_STARTER_TEXT,
@@ -40,14 +38,8 @@ describe('初めの本文: 入れる条件は4つ全部 (1つでも欠けたら�
 });
 
 describe('初めの本文の字と URL', () => {
-    it('URL は公開ハブのホスト (wrangler.bookshelf.toml の routes) で道が /top', () => {
-        const toml = readFileSync(resolve(process.cwd(), 'cf-worker/wrangler.bookshelf.toml'), 'utf8');
-        const m = /\[\[routes\]\][^[]*?pattern\s*=\s*"([^"]+)"/.exec(toml);
-        expect(m).not.toBeNull();
-        const u = new URL(PINNED_MEMO_STARTER_URL);
-        expect(u.protocol).toBe('https:');
-        expect(u.host).toBe(m[1].replace(/\/\*$/, ''));
-        expect(u.pathname).toBe('/top');
+    it('URL は読む場のホストで道が /top (配信の設定との突き合わせはサーバの側の検査)', () => {
+        expect(PINNED_MEMO_STARTER_URL).toBe('https://bookshelf.asayake.org/top');
     });
     it('本文はリンクの行を持ち、描くと a の href が URL', () => {
         expect(PINNED_MEMO_STARTER_TEXT).toContain(`](${PINNED_MEMO_STARTER_URL})`);

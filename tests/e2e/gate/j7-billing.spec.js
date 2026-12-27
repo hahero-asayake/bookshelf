@@ -3,12 +3,12 @@
 // 実際の決済・解約は人の実機の手順 H4 で確かめる。ここでは、アプリの画面の操作から決済のページへ行って戻り、
 // 画面の表示が変わることを確かめる。
 //
-// 模擬の約束は本物 (cf-worker/asayake-hub.js) に合わせてある:
+// 模擬の約束は本物のハブに合わせてある:
 //  - POST /billing/checkout は Stripe Checkout の URL を返す。戻り先は success_url = `${戻り先}?billing=success`
-//    (handleCheckout・1037-1038 行)。戻り先はクエリとハッシュを落とした origin+pathname (safeReturnUrl・1250-1260 行)
+//    (handleCheckout)。戻り先はクエリとハッシュを落とした origin+pathname (safeReturnUrl)
 //  - POST /billing/portal は Billing Portal の URL を返す。戻り先 (return_url) にクエリは付かない (handleBillingPortal・1068 行)
 //  - プランは Webhook が書く: 支払うと plan=plus・billingManaged=true (stripeCustomerId あり)・planSource='stripe'
-//    (planSourceOf・356-361 行)。解約は cancel_at_period_end=true で、期間末まで Plus のまま (subMeta・1141-1152 行)
+//    (planSourceOf)。解約は cancel_at_period_end=true で、期間末まで Plus のまま (subMeta)
 //  - GET /usage はそれらをそのまま返す (259-262 行)
 // 保存先はローカルのまま、アカウント (ハブ) にだけログインした状態で始める (tests/e2e/account-billing.spec.js と同じ理由:
 // 保存先をハブにすると、起動時にハブのデータの読み込みが始まる)。

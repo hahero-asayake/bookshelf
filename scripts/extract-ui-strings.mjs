@@ -19,9 +19,13 @@ const OUT = resolve(arg('out', join(ROOT, '_local')));
 const JP = /[ぁ-んァ-ヶ一-龥]/;
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
 // 公開ページを組み立てるファイル (kind=public。head のメタは ogp)
-const PUBLIC_JS = new Set(['js/publish-article-generator.js', 'cf-worker/top-page.js', 'cf-worker/top-page-v1.js', 'cf-worker/about-page.js', 'cf-worker/report-page.js', 'cf-worker/suspended-page.js', 'cf-worker/user-page.js', 'cf-worker/me-page.js']);
-// 利用者が読む文ではないもの (robots.txt・sitemap と、ユーザー名の禁止語の一覧)
-const SKIP_JS = new Set(['cf-worker/seo.js', 'cf-worker/username-blocklist-data.js', 'cf-worker/reserved-usernames.js']);
+const PUBLIC_JS = new Set(['js/publish-article-generator.js']);
+// 足して読む置き場 (在る時だけ)。アプリの木に別の置き場の JS を重ねて流す時に、--root の scripts/ui-strings-extra.json に
+// { "dirs": [{ "dir": "置き場", "public": ["公開ページを組み立てるファイル"], "skip": ["利用者が読む文ではないファイル"] }] } を置く。
+// 足した置き場の字の kind は、public に挙げた物が public、ほかは error。
+const EXTRA_FILE = join(ROOT, 'scripts/ui-strings-extra.json');
+const EXTRA_DIRS = existsSync(EXTRA_FILE) ? JSON.parse(readFileSync(EXTRA_FILE, 'utf-8')).dirs : [];
+for (const d of EXTRA_DIRS) for (const name of d.public || []) PUBLIC_JS.add(`${d.dir}/${name}`);
 const TAG_SEP = '\u0001';   // タグの跡 (文言を分けるが行は進めない)
 const SOFT_BREAK = '\u0002'; // 文字列の中の \n (文言を分けるが行は進めない)
 
@@ -198,7 +202,7 @@ function extractJsFile(rel) {
     const lineStarts = [0];
     for (let k = 0; k < code.length; k++) if (code[k] === '\n') lineStarts.push(k + 1);
     const lineAt = (pos) => { let lo = 0, hi = lineStarts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid] <= pos) lo = mid; else hi = mid - 1; } return lo + 1; };
-    const baseKind = PUBLIC_JS.has(rel) ? 'public' : (rel.startsWith('cf-worker/') ? 'error' : 'app');
+    const baseKind = PUBLIC_JS.has(rel) ? 'public' : (EXTRA_DIRS.some((d) => rel.startsWith(`${d.dir}/`)) ? 'error' : 'app');
     for (const { raw, start } of scanJs(code)) {
         if (!JP.test(raw)) continue;
         const before = code.slice(Math.max(0, start - 160), start);
@@ -228,11 +232,8 @@ function walkJs(dir, files = []) {
 if (existsSync(join(ROOT, 'index.html'))) extractHtmlFile('index.html', 'app');
 for (const rel of walkJs('js').sort()) extractJsFile(rel);
 for (const rel of walkJs('plugins-sample').sort()) extractJsFile(rel);   // 標準プラグイン (画面に出る字・イシュー#948)
-if (existsSync(join(ROOT, 'cf-worker'))) {
-    for (const name of readdirSync(join(ROOT, 'cf-worker')).filter((f) => f.endsWith('.js')).sort()) {
-        const rel = `cf-worker/${name}`;
-        if (!SKIP_JS.has(rel)) extractJsFile(rel);
-    }
+for (const { dir, skip = [] } of EXTRA_DIRS) {
+    for (const name of readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.js') && !skip.includes(f)).sort()) extractJsFile(`${dir}/${name}`);
 }
 if (existsSync(join(ROOT, 'manifest.webmanifest'))) {
     const text = readFileSync(join(ROOT, 'manifest.webmanifest'), 'utf-8');

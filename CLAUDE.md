@@ -257,7 +257,7 @@ bookshelf は **同期先フォルダを 1 つだけ指定** する。中身は 
 
 ### commit 実行の承認 (2026-08-16)
 
-**commit すること自体に本人承認は要らない**（本人「commit は kuroko の判断で勝手にして良い」）。粒度とタイミングはクロコ／イシュー実行役が決める＝承認待ちで作業ツリーを未コミットのまま放置しない。このリポジトリは公開で、main に入った物は本番のサイトにもそのまま配信される。push は今は承認なしでよい（リリースの時に、承認を経る流れへ移す予定）。**本番デプロイ (`wrangler deploy`) は、②のレビュー承認後に kuroko が範囲を絞った Cloudflare API トークンで実行する**（2026-09-24 のハヘロ決裁で、8/16 の「本人手動・トークンを置かない」方針を変更。トークンの置き場と値は、リポジトリ・ログ・報告のどこにも書かない（置き場は実行役の側の記録に在る）。渡し方・rollback は `cf-worker/HUB-SETUP.md` の「デプロイ運用」）。上の「commit 前の確認」は承認とは別の事故防止なので引き続き守る。
+**commit すること自体に本人承認は要らない**（本人「commit は kuroko の判断で勝手にして良い」）。粒度とタイミングはクロコ／イシュー実行役が決める＝承認待ちで作業ツリーを未コミットのまま放置しない。このリポジトリは公開で、main に入った物は本番のサイトにもそのまま配信される。push は今は承認なしでよい（リリースの時に、承認を経る流れへ移す予定）。**サーバの側 (Asayake アカウント・Asayake Reads) のコードと設定は、このリポジトリには置かない（2026-12-20 のハヘロ決裁。別の置き場で管理する。検査はここでは模擬のハブ＝`tests/e2e/helpers/gate-hub.js`・`tests/unit/helpers/mock-hub.js` で通す）。サーバの本番デプロイは、②のレビュー承認後に kuroko が範囲を絞った Cloudflare API トークンで実行する**（2026-09-24 のハヘロ決裁で、8/16 の「本人手動・トークンを置かない」方針を変更。トークンの置き場と値は、リポジトリ・ログ・報告のどこにも書かない（置き場は実行役の側の記録に在る）。）。上の「commit 前の確認」は承認とは別の事故防止なので引き続き守る。
 
 ### 公開リポジトリに書かない物 (2026-12-06)
 
@@ -358,7 +358,7 @@ GitHub の OAuth endpoints (`github.com/login/device/code` と `oauth/access_tok
 1. Cloudflare アカウント作成 (無料、メール認証のみ)
 2. Cloudflare Dashboard → **Workers & Pages** → **Create application** → **Create Worker**
 3. Worker 名を決める (例: `bookshelf-oauth-proxy`) → **Deploy**
-4. 「Edit code」を開き、既存のサンプルコードを全削除して [cf-worker/oauth-proxy.js](cf-worker/oauth-proxy.js) の内容を貼り付け → **Save and deploy**
+4. 「Edit code」を開き、既存のサンプルコードを全削除して、下の「Worker の責務」を満たす proxy を書く → **Save and deploy** (運営が使う proxy のコードはこのリポジトリに置いていない)
 5. 発行された URL (例: `https://bookshelf-oauth-proxy.<your-account>.workers.dev`) を [js/github-auth.js](js/github-auth.js) の `GITHUB_OAUTH_PROXY_BASE` 定数に貼り付け
 6. (任意) カスタムドメインを当てる場合は Workers の Triggers タブで設定
 
@@ -368,6 +368,7 @@ GitHub の OAuth endpoints (`github.com/login/device/code` と `oauth/access_tok
 - レスポンスに CORS ヘッダを付与して返す
 - **token を保存しない** (ログにも残さない)
 - Origin / Referer / Host ヘッダは削ぐ (匿名性確保)
+- body に `grant_type=refresh_token` が在る時だけ、Worker の Secret `GITHUB_CLIENT_SECRET` を `client_secret` として足す (トークンの自動更新。ほかの要求には付けない)
 
 **Cloudflare 無料枠**: 100,000 req/day。1 認証で数〜十数回 polling するが、数千ユーザでも十分余裕。
 

@@ -198,7 +198,7 @@
     // 予期しないエラーを運営が知るための最小の報告。送るのは 版・画面名・エラーの先頭行 の3つだけで、
     // 蔵書・メモ・記事の内容、アカウント、端末を見分ける番号は送らない (legal/privacy.html「エラー情報」)。
     // 同じエラーは端末ごとに1日1回 (localStorage)。送信に失敗しても再送せず、画面の動きは変えない。
-    // 受け口は cf-worker/client-errors.js (POST /client-error)。集計と通知はサーバ側で行う。
+    // 受け口はサーバの POST /client-error。集計と通知はサーバ側で行う。
     const ERR_REPORT_URL = 'https://hub.asayake.org/client-error';     // js/hub-auth.js の HUB_API_BASE と同じホスト
     const ERR_REPORT_ORIGINS = ['https://asayake.org', 'https://hahero-asayake.github.io'];   // 本番の配信元だけ
     const ERR_REPORT_OFF = 'bookshelf_errReportOff';                   // '1'=利用者が設定で「エラー情報を送らない」をオン (js/screens/settings.js)

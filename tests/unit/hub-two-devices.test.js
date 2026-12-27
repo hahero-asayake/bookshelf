@@ -1,9 +1,9 @@
 // 2台 (A・B) が同じハブに一括保存する時の、上書き・照合・送る件数 (イシュー#612・ADR-160)。
 // 経路を通す形: BookshelfStorage.syncBatch → HubStorageAdapter (js/hub-adapter.js) → fetch →
-// 本物の hub worker (cf-worker/asayake-hub.js の fetch ハンドラ) → R2 の模擬。端末2台は同じ R2 を見る。
+// 模擬のハブ (helpers/mock-hub.js) → 入れ物の模擬。端末2台は同じ R2 を見る。
 // 直す前は、1回保存した端末の2回目以降の保存が、変えていないファイルも古い中身で書き直し、相手の変更を黙って消していた。
 import { describe, it, expect, beforeEach } from 'vitest';
-import worker from '../../cf-worker/asayake-hub.js';
+import worker from './helpers/mock-hub.js';
 
 await import('../../js/storage-adapter.js');
 await import('../../js/hub-adapter.js');
@@ -27,7 +27,7 @@ function makeKV(initial = {}) {
     };
 }
 
-// tests/unit/hub-batch.test.js と同じ R2 の最小模擬 (put({onlyIf}) を本番と同じ意味で評価する)。呼ばれた回数も数える
+// ハブの保存先の入れ物の最小模擬 (put({onlyIf}) も評価する)。呼ばれた回数も数える
 function makeR2() {
     const store = new Map();
     let seq = 0;

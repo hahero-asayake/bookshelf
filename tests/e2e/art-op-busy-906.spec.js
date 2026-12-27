@@ -36,7 +36,7 @@ function mockHubData(page, { conflictOnce = new Set(), onPut = () => {} } = {}) 
     const store = new Map();
     let seq = 0;
     // POST /data/batch を受信順に直列処理する (実際の Worker が1リクエストずつ処理するのを近似・下の
-    // handleBatchSim で cf-worker/asayake-hub.js handleBatch の段階1検証を再現する・イシュー#376)。
+    // handleBatchSim で本物のハブの handleBatch の段階1検証を再現する・イシュー#376)。
     let batchQueue = Promise.resolve();
     function handleBatchSim(entries) {
         if (!Array.isArray(entries)) return { status: 400 };

@@ -49,7 +49,7 @@ describe('next-version.mjs (#875)', () => {
 
   it('feat が外から見える所を変えていれば中を上げる', () => {
     commit({ 'js/app.js': '2\n' }, 'feat: 画面に行を足す\n\nIssue: #12');
-    commit({ 'cf-worker/hub.js': 'x\n' }, 'feat(hub): 口を足す\n\nIssue: #34');
+    commit({ 'js/hub.js': 'x\n' }, 'feat(hub): 口を足す\n\nIssue: #34');
     commit({ 'js/b.js': 'b\n' }, 'fix: 直す\n\nIssue: #56');
     const r = run();
     expect(r.status, r.stderr).toBe(0);
@@ -60,9 +60,9 @@ describe('next-version.mjs (#875)', () => {
     expect(j.commits.map((c) => c.raisesMinor)).toEqual([true, true, false]);
   });
 
-  it('feat でも台本・テスト・docs・cf-worker のテストだけなら右を上げる', () => {
+  it('feat でも台本・テスト・docs だけなら右を上げる', () => {
     commit({ 'scripts/release/x.mjs': 'x\n', 'tests/unit/x.test.js': 't\n' }, 'feat: 台本を足す\n\nIssue: #7');
-    commit({ 'cf-worker/tests/hub.test.js': 't\n', 'docs/ops/a.md': 'a\n' }, 'feat: 検査と文書\n\nIssue: #8');
+    commit({ 'tests/unit/hub.test.js': 't\n', 'docs/ops/a.md': 'a\n' }, 'feat: 検査と文書\n\nIssue: #8');
     commit({ 'js/app.js': '3\n' }, 'fix: 画面の直し\n\nIssue: #9');
     const r = run('--json');
     expect(r.status, r.stderr).toBe(0);

@@ -62,11 +62,11 @@ describe('extract-ui-strings (文言の抽出)', () => {
         expect(find('中のプログラムの文')).toMatchObject({ kind: 'app', src: 'js/a.js:13' });
     });
 
-    it('公開ページ・エラー文・manifest・legal を kind で分ける', () => {
-        expect(find('公開ページの見出し')).toMatchObject({ kind: 'public', via: 'html', src: 'cf-worker/top-page.js:2' });
+    it('公開ページ・エラー文 (足して読む置き場 scripts/ui-strings-extra.json)・manifest・legal を kind で分ける', () => {
+        expect(find('公開ページの見出し')).toMatchObject({ kind: 'public', via: 'html', src: 'extra/top-page.js:2' });
         expect(find('公開トップの見本')).toMatchObject({ kind: 'ogp', via: 'title' });
         expect(find('公開の説明の見本')).toMatchObject({ kind: 'ogp', via: 'meta:og:description' });
-        expect(find('ユーザー名が使えません')).toMatchObject({ kind: 'error', via: 'error', src: 'cf-worker/api.js:2' });
+        expect(find('ユーザー名が使えません')).toMatchObject({ kind: 'error', via: 'error', src: 'extra/api.js:2' });
         expect(find('見本アプリ')).toMatchObject({ kind: 'ogp', via: 'manifest:name', src: 'manifest.webmanifest:2' });
         expect(find('見本の説明')).toMatchObject({ kind: 'ogp', via: 'manifest:description' });
         expect(has('Mihon')).toBe(false);

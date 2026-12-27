@@ -1,10 +1,8 @@
-// 記事の頁の v2 の印の形 (イシュー#966・#959 の契約＝cf-worker/author-part.js)。
-// 生成器 (PublishArticleGenerator.build の実出力) → ハブの差し込み (applyAuthorPart) の経路で確かめる。
+// 記事の頁の v2 の印の形 (イシュー#966・#959 の契約)。生成器 (PublishArticleGenerator.build の実出力) で確かめる。
+// 印の中へ名前と部品を入れるのは配る側 (サーバ) ＝その検査はサーバの側に置く。
 import { describe, it, expect } from 'vitest';
-import { applyAuthorPart, isV2Page } from '../../cf-worker/author-part.js';
 
-// イシュー#1006: 配る時に og:site_name は読む場の名前 (HUB_BRAND) になる＝作り直したページの site_name を差し替えて比べる
-const served = (h) => h.replace(/<meta property="og:site_name" content="[^"]*">/, '<meta property="og:site_name" content="Asayake Reads">');
+const isV2Page = (html) => html.includes('<!--pp:v2-->');
 
 await import('../../js/ui/escape.js');
 await import('../../js/publish-article-store.js');
@@ -31,13 +29,6 @@ async function build({ v2, name = 'アリス', title = '記事<1>', blocks = [],
 }
 const pageOf = (r) => r.files.find(f => f.path === 'AbCdEfGhIj/index.html').content;
 const ldOf = (html) => JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
-const part = (name) => ({
-    version: 1, name,
-    parts: {
-        byline: `<p class="pp-byline"><a href="../">${name}</a></p>`,
-        authorBox: `<aside class="pp-author" aria-label="この記事を書いた人"><span class="pp-author-bio">紹介</span></aside>`
-    }
-});
 
 describe('v2 の印の形 (push の道)', () => {
     it('名前を焼かない: 印・題だけの title・pp:head・JSON-LD に author 無し・©は pp:name・書き手の行と箱は空の印', async () => {
@@ -76,28 +67,6 @@ describe('v2 の印の形 (push の道)', () => {
     it('ADR-042 の footerNote の枠は v2 でも残る', async () => {
         const html = pageOf(await build({ v2: true, pluginFooter: '注記' }));
         expect(html).toContain('<p class="pub-plugin-note">注記</p>');
-    });
-
-    it('生成 → applyAuthorPart: 名前・title・og:site_name・JSON-LD の author・byline・authorBox が入る', async () => {
-        const html = pageOf(await build({ v2: true, blocks: [text('本文です')] }));
-        const out = applyAuthorPart(html, part('ボブ'), { userUrl: 'https://bookshelf.asayake.org/bob/' });
-        expect(out).toContain('<title>記事&lt;1&gt; — ボブ</title>');
-        expect(out).toContain('<!--pp:head--><meta property="og:site_name" content="Asayake Reads"><!--/pp:head-->');
-        expect(out).toMatch(/© \d{4} <!--pp:name-->ボブ<!--\/pp:name-->/);
-        expect(ldOf(out).author).toEqual({ '@type': 'Person', name: 'ボブ', url: 'https://bookshelf.asayake.org/bob/' });
-        expect(out).toContain('<!--pp:byline--><p class="pp-byline"><a href="../">ボブ</a></p><!--/pp:byline-->');
-        expect(out).toContain('<!--pp:authorBox--><aside class="pp-author"');
-        expect(out.match(/<title>/g).length).toBe(1);
-    });
-
-    it('部品が無い (名前が空・null) 時は崩れない＝そのまま配る', async () => {
-        const html = pageOf(await build({ v2: true }));
-        expect(applyAuthorPart(html, null)).toBe(html);
-        expect(applyAuthorPart(html, { name: '', parts: {} })).toBe(html);
-        // 名前だけ (部品なし) でも title・©・head は入り、印は空のまま
-        const out = applyAuthorPart(html, { name: 'ボブ' });
-        expect(out).toContain('<title>記事&lt;1&gt; — ボブ</title>');
-        expect(out).toContain('<!--pp:byline--><!--/pp:byline-->');
     });
 });
 

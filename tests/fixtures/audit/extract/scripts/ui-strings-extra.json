@@ -1,0 +1,1 @@
+{ "dirs": [{ "dir": "extra", "public": ["top-page.js"], "skip": ["seo.js", "username-blocklist-data.js", "reserved-usernames.js"] }] }

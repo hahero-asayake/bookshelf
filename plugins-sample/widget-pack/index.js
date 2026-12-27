@@ -71,7 +71,7 @@ export const PINNED_MEMO_SEND_MS = 5000;
 export const PINNED_MEMO_RECHECK_MS = 60000;
 
 // 初めの本文 (イシュー#978)。既定の並びから描いた主のメモの行 (config.starter) で、保存先にも端末にも本文が無い時だけ入れる。
-// 入れる先は主のメモだけ (イシュー#986)。リンク先は読む場 (Asayake Reads) のトップ。ホストは cf-worker/wrangler.bookshelf.toml の routes と同じ
+// 入れる先は主のメモだけ (イシュー#986)。リンク先は読む場 (Asayake Reads) のトップ。ホストは公開した記事の置き場と同じ
 export const PINNED_MEMO_STARTER_URL = 'https://bookshelf.asayake.org/top';
 export const PINNED_MEMO_STARTER_TEXT = `Asayake Reads で、ほかの人の記事を読めます。\n\n[ほかの人が公開した記事を見る](${PINNED_MEMO_STARTER_URL})`;
 // 入れる条件は4つ全部: 描いた行が starter / 保存先にファイルが無い / 端末の本文が空 / 端末の印が無い。

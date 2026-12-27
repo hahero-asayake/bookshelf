@@ -9,7 +9,7 @@
 //   G3 GitHub: blob 作成の1件が 500 → tree・commit・ref を作らず、9件とも保存先に無い
 //   L1 ローカル: 順次書きの途中の1件が失敗 → 前 (plugins/a の3件) は書かれ、後ろ (b の残り・c) は書かれない
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import worker from '../../cf-worker/asayake-hub.js';
+import worker from './helpers/mock-hub.js';
 
 await import('../../js/storage-adapter.js');
 await import('../../js/hub-adapter.js');
@@ -32,7 +32,7 @@ const entriesOf = (id) => [
 const ALL = GROUPS.flatMap(entriesOf);
 const ALL_PATHS = ALL.map((e) => e.path);
 
-// ===== H1 ハブ (本物の cf-worker の fetch ハンドラ＋R2 の模擬・tests/unit/hub-two-devices.test.js の作りを写す) =====
+// ===== H1 ハブ (模擬のハブ helpers/mock-hub.js＋入れ物の模擬・tests/unit/hub-two-devices.test.js の作りを写す) =====
 const KEY = 'hk_abc123';
 const UID = 'u1';
 function makeKV(initial = {}) {

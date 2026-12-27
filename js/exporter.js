@@ -305,7 +305,7 @@ class BookshelfExporter {
     // ===== 記事ごとの公開 (イシュー#896) =====
     // 記事は1本ずつ独立して公開する: 記事 A の公開で、公開中の記事 B のページは送らない (B は前に公開した内容のまま)。
     // 一覧 (index.html) は公開した版の控え private/publish/published.json から組む＝B は公開した時の題で並ぶ。
-    // 書いた人の部分は profile.json (部品) で送り、ハブが記事のページを配る時に差し込む (cf-worker/author-part.js)。
+    // 書いた人の部分は profile.json (部品) で送り、ハブが記事のページを配る時に差し込む。
     // GitHub へ出す道は差し込めないので、記事のページは公開した時の値のまま (反映は一覧だけ)。
 
     /** 切り替え bookshelf.flag.pubPerArticle (イシュー#896・既定は入)。'0' で今の全記事の出し直し */

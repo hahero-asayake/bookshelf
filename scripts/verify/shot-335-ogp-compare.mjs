@@ -99,7 +99,7 @@ async function compose(paths, outName) {
 const mockAB = await shotMock(join(ROOT, 'mockups/og-export.html'), '335-ogp-mockAB-raw.png');
 const dataAB = await toDataUrl(mockAB);
 
-// 仮の説明文 (2026-10-24 ②判断。index.html/js/publish-article-generator.js/cf-worker/top-page.js と同文)。
+// 仮の説明文 (2026-10-24 ②判断。index.html/js/publish-article-generator.js と同文)。
 const PROVISIONAL_DESCRIPTION = 'Kindle の蔵書を本棚ごとに整理し、メモや評価を付けて、読書記録を公開できるアプリ。';
 
 const xAB = await shotPreview(

@@ -1,13 +1,13 @@
 // 門のE2E: J7-3 退会で接続情報が消える・J7-4 再登録で旧データが戻らない (イシュー#589)。
 // 書き方の決まりは tests/e2e/gate/README.md。ハブと Google のログインは外部なので、前提の区間で模擬する (helpers/gate-hub.js)。
 //
-// 模擬の約束は本物 (cf-worker/asayake-hub.js) に合わせてある:
-//  - DELETE /account は、保存データ (data/<uid>/)・公開サイト・プラン・使用量・キーを消す (handleAccountDelete・919-975 行)。
-//    消した後は古いキーで何も読めない (uid:<uid> を先に消す・947-950 行)
+// 模擬の約束は本物のハブに合わせてある:
+//  - DELETE /account は、保存データ (data/<uid>/)・公開サイト・プラン・使用量・キーを消す (handleAccountDelete)。
+//    消した後は古いキーで何も読めない (uid:<uid> を先に消す)
 //  - ログイン (POST /session) の uid は Google の sub。uid の記録が無ければ、新しい siteId・無料プラン・使用量0で作る
-//    (handleSession・224-245 行) = 同じ Google アカウントで登録し直すと、空の利用者になる
-//  - ハブが空かどうかは private/bookshelves/all.json の有無で決まる (js/storage.js の detectFormat・66-78 行)
-// アプリ側: 退会は確認のダイアログの後に DELETE /account を送り、接続情報を消して再読込する (js/screens/settings.js・1194-1221 行)。
+//    (handleSession) = 同じ Google アカウントで登録し直すと、空の利用者になる
+//  - ハブが空かどうかは private/bookshelves/all.json の有無で決まる (js/storage.js の detectFormat)
+// アプリ側: 退会は確認のダイアログの後に DELETE /account を送り、接続情報を消して再読込する (js/screens/settings.js)。
 import { test, expect } from '../helpers/test-base.js';
 import { bootAppForTest } from '../helpers/gate-setup.js';
 import { createHubStateForTest, resetHubStateForTest, plusStateForTest, seedHubLoginForTest, mockHubForTest, mockHubSessionForTest, mockGoogleSignInForTest } from '../helpers/gate-hub.js';

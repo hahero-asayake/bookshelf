@@ -1,9 +1,9 @@
 // まとめ保存 (syncBatch) が容量の上限を超える時 (イシュー#813)。
 // 経路を通す形: BookshelfStorage.syncBatch → HubStorageAdapter (js/hub-adapter.js) → fetch →
-// 本物の hub worker (cf-worker/asayake-hub.js の fetch ハンドラ) → R2 の模擬 (tests/unit/hub-two-devices.test.js と同じ作り)。
+// 模擬のハブ (helpers/mock-hub.js) → 入れ物の模擬 (tests/unit/hub-two-devices.test.js と同じ作り)。
 // 直す前は、ハブが上限を超えて書き、アプリ側も 413 を「通信の失敗」として扱っていた。
 import { describe, it, expect, beforeEach } from 'vitest';
-import worker from '../../cf-worker/asayake-hub.js';
+import worker from './helpers/mock-hub.js';
 
 await import('../../js/storage-adapter.js');
 await import('../../js/hub-adapter.js');
@@ -26,7 +26,7 @@ function makeKV(initial = {}) {
     };
 }
 
-// tests/unit/hub-batch.test.js と同じ R2 の最小模擬 (put({onlyIf}) を本番と同じ意味で評価する)。呼ばれた回数も数える
+// ハブの保存先の入れ物の最小模擬 (put({onlyIf}) も評価する)。呼ばれた回数も数える
 function makeR2() {
     const store = new Map();
     let seq = 0;

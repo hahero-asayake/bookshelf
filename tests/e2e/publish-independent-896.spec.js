@@ -1,6 +1,6 @@
 // イシュー#896: 記事は1本ずつ独立して公開し、書いた人の部分 (名前・自己紹介・アイコン) は部品 profile.json で配る時に差し込む。
 // 切り替え bookshelf.flag.pubPerArticle が入 (既定) の道を、ハブの模擬 (gate-hub.js: deletes・GET /publish/file・
-// 配る時に cf-worker/author-part.js の applyAuthorPart を通す) で通す。今の道 ('0') の期待は publish-profile.spec.js 等が守る。
+// 配る時に helpers/mock-author-part.js の applyAuthorPart を通す) で通す。今の道 ('0') の期待は publish-profile.spec.js 等が守る。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, readGitHubFileForTest } from './helpers/gate-github.js';
