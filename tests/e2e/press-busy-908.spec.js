@@ -163,6 +163,9 @@ async function bootApp(page, { conflictOnce, onPut, onPublish, seed } = {}) {
     await cfmOverlay.waitFor({ state: 'visible' });
     await cfmOverlay.locator('.cfm-cancel').click();
     await cfmOverlay.waitFor({ state: 'hidden' });
+    // イシュー#1033: 起動の後段が済むまで待つ。済むと上の状態の帯の「最新のデータを確認中」の行が消えて、本棚が 36px 上へ詰まる。
+    // その前に押すと、本のカードの中心を狙った押下が星の評価に当たって詳細が開かない。
+    await expect(page.locator('#app-status-bar .status-checking')).toHaveCount(0, { timeout: 30000 });
     return { errors, getPublishCount: () => publishCount };
 }
 
