@@ -33,6 +33,7 @@ const HTML_COLOR_RE = /<html\b[^>]*\sdata-color="([a-z-]{1,20})"/i;
 // 既定 (?c= が無い・知らない値) は generator と同じ aqua-white (js/publish-article-store.js の ARTICLE_DEFAULT_COLOR)。
 export const READER_DEFAULT_COLOR = 'aqua-white';
 export const READER_COLOR_TOKENS = {
+    'reads-white': { surface: '#f6f5f1', txt: '#1c1c1a', sub: '#5c5c57', line: '#e4e2dc', acc: '#0b5c47', accT: '#ffffff' },
     'gold-dark': { surface: '#26231f', txt: '#efe9df', sub: '#b7ab97', line: '#847761', acc: '#c99a3a', accT: '#1c1a17' },
     'gold-white': { surface: '#f2f0ea', txt: '#2e2a24', sub: '#786c54', line: '#ded5c1', acc: '#906e28', accT: '#ffffff' },
     'gold-comp': { surface: '#c0cde8', txt: '#25272d', sub: '#4c576e', line: '#94acdb', acc: '#7b5e22', accT: '#ffffff' },
