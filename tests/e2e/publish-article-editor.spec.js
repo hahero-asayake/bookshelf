@@ -1,6 +1,6 @@
 // 記事エディタ (公開v2 S3, ADR-058 §11) の基本操作・プレビュー・公開結線を経路で検証する。
 import { test, expect } from './helpers/test-base.js';
-import { clickArtRowAct, artRowUrlLink, closeArtRowMenu } from './helpers/art-list.js';
+import { clickArtRowAct, openArtRowMenu, closeArtRowMenu } from './helpers/art-list.js';
 import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
 import { canvas, addBlock, flushArtSave, flushArtRemoteNow, flushArtSaveAndRemote, getArtEditingId, getArtDraft, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, setArtPreviewStallMs, setArtPreviewHardDeadlineMs, runArtRenderList, runArtRenderPublishPanel, spyOnArtPublish, wasArtPublishCalled, openArtEditor, editArtBlockViaMenu, openArtSheet, closeArtSheet, openArtPublishPanelReopen, createArticlesAndRenderList } from './helpers/art-editor.js';
 import { openBookMemoInAppEditor, hasBookMemoEditor, getBookMemoEditorContext } from './helpers/book-memo.js';
@@ -1011,7 +1011,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
             const b = window.bookshelf;
             const a = await b.publishArticleStore.create({ title: 'モバイルで生成する長めのタイトル 〜OGP画像の折り返しと省略を確かめる〜', tags: ['エッセイ', '漫画', 'kindle'], published: true, theme: { layout: 'book-a-shelf-a', color: 'aqua-white' } });
             await b.publishArticleStore.ensurePublicId(a.id);
-            const res = await b.exporter.export();
+            const res = await b.exporter.publishArticles([a.id]);
             return { published: res.published };
         });
         expect(r.published).toBe(1);
@@ -1160,7 +1160,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const row = page.locator('.pp-row', { hasText: 'ハブ導線確認' });
         // 本棚トップの導線は行に足さない (.pp-row-hubは撤去済み): 行は開く＝絵1つ・⋯ の中は 管理画面で開く1本＋push 1つ
         // (記事のページを開く項目は出さない＝公開する/しないはハブの管理画面で決める・イシュー#966)
-        await expect(await artRowUrlLink(row)).toHaveCount(0);
+        await openArtRowMenu(row);
         await expect(row.locator('.pp-row-hub')).toHaveCount(0);
         await expect(row.locator('.pp-card-art')).toHaveCount(1);
         await expect(page.locator('#art-row-menu a:not([hidden])')).toHaveCount(1);

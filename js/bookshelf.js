@@ -7201,15 +7201,6 @@ class VirtualBookshelf {
         this.renderExclusionsList();
     }
 
-    /**
-     * 公開実行の共通処理 (ADR-030): 接続/公開先 repo チェック → flushSync → exporter.export()。
-     * 公開はページ単位 (published フラグ) で制御し、サイトは「公開中ページの集合」。
-     * publish/unpublish の両方からこれを呼ぶ。戻り値 { ok, result?, reason? }。
-     * opts.pageOnly (イシュー#816): 自分のページだけを出す (exporter.exportPublishPage)。前の確かめと flush は同じ。
-     * opts.publishIds / opts.unpublishIds (イシュー#896): 記事ごとの公開・取り消し。切り替え bookshelf.flag.pubPerArticle が入 (既定) なら
-     * その記事だけを出す/消す (exporter.publishArticles / unpublishArticles)。'0' なら今の道 (export＝公開中の全記事を出し直し)。
-     */
-
     // イシュー#966: ハブの管理画面の［編集］の着地 (#/publish?pid=<publicId>)。publicId 欄で記事を引いて記事エディタを開く。
     // 保存先に未接続＝pid を sessionStorage に持ち、知らせと［保存先に接続］(接続して読み直した起動で開く・開いたら消す)。
     // 記事が無い＝知らせて公開の一覧へ。字は #966 step6 で確定
@@ -7237,7 +7228,15 @@ class VirtualBookshelf {
         }).catch(() => {});
     }
 
-    async _runPublishExport({ pageOnly = false, onProgress = null, publishIds = null, unpublishIds = null } = {}) {
+    /**
+     * push の共通処理 (ADR-030・#896): 接続/公開先 repo チェック → flushSync → exporter。戻り値 { ok, result?, reason? }。
+     * opts.publishIds: その記事だけを送る (exporter.publishArticles)。
+     * opts.unpublishIds: その記事だけを公開先から消す (exporter.unpublishArticles・push 済みの記事の削除が使う)。
+     */
+    async _runPublishExport({ publishIds = null, unpublishIds = null } = {}) {
+        const toPublish = Array.isArray(publishIds) ? publishIds : [];
+        const toRemove = Array.isArray(unpublishIds) ? unpublishIds : [];
+        if (!toPublish.length && !toRemove.length) return { ok: false, reason: 'empty' };
         // 多重実行ガード: 公開処理は await を多数挟むため、連打/並行起動を防ぐ
         if (this._publishInFlight) {
             toast('公開している途中です。', { type: 'warn' });
@@ -7286,15 +7285,7 @@ class VirtualBookshelf {
             toast(window.SyncFailure.HOLD_PUBLISH_MESSAGE, { type: 'warn' });
             return { ok: false, reason: 'hold' };
         }
-        // 公開名義が空なら公開を止めて名前の欄へ案内する (イシュー#904・公開先は問わない)。
-        // 取り消しだけ (中身を消す) は名前が無くても通す。判定は PublicProfile.publishName の1か所
-        const unpublishOnly = !pageOnly && !(Array.isArray(publishIds) && publishIds.length) && Array.isArray(unpublishIds) && unpublishIds.length > 0;
-        // push の道 (イシュー#966 step6) は名前を問わない＝ハブは管理画面 (D1) が正本で門はハブが見る・自前 GitHub は名前を入れない
-        const pushPath = typeof this._artPushOn === 'function' && this._artPushOn();
-        if (!unpublishOnly && !pushPath && !PublicProfile.publishName((this.userData && this.userData.settings) || {})) {
-            if (typeof this._guidePublicName === 'function') await this._guidePublicName();
-            return { ok: false, reason: 'name' };
-        }
+        // 名前は問わない＝ハブは管理画面 (D1) が正本で門はハブが見る・自前 GitHub は名前を入れない (イシュー#966 step6)
         // 未保存編集が保存先に書けているかを公開後に判定するため、flush 前に pending 有無を記録
         let hadPending = this._pendingSync || this._syncInProgress;
         try { hadPending = hadPending || localStorage.getItem('virtualBookshelf_pendingSync') === '1'; } catch (_) {}
@@ -7311,27 +7302,16 @@ class VirtualBookshelf {
                 toast('保存できていない変更があるため、公開を止めました。', { type: 'warn' });
                 return { ok: false, reason: 'flush' };
             }
-            // push の道は切り替え pubPerArticle を見ず記事ごとの道 (判定は _pubPerArticleOn の1か所・イシュー#973)
-            const perArticle = typeof this._pubPerArticleOn === 'function' ? this._pubPerArticleOn() : BookshelfExporter.perArticleFlagOn();
-            const result = pageOnly
-                ? await this.exporter.exportPublishPage({ onProgress })
-                : (perArticle && Array.isArray(publishIds) && publishIds.length)
-                    ? await this.exporter.publishArticles(publishIds)
-                    : (perArticle && Array.isArray(unpublishIds) && unpublishIds.length)
-                        ? await this.exporter.unpublishArticles(unpublishIds)
-                        : await this.exporter.export();
+            const result = toPublish.length
+                ? await this.exporter.publishArticles(toPublish)
+                : await this.exporter.unpublishArticles(toRemove);
             console.info('公開 URL:', result.siteUrl);
-            // アイコンを読めずにアイコンなしで出した回は知らせる (イシュー#862)。［自分のページに反映］(pageOnly) は題の下の1行で知らせる (public-profile.js)。
-            // 知らせが失敗しても公開の結果は変えない
-            if (!pageOnly && result && result.avatarLoadFailed) {
-                try { toast(PUB_AVATAR_LOAD_FAILED_MSG.publish, { type: 'warn' }); } catch (_) {}
-            }
-            // 自前 GitHub の push の道で、前に置いた一覧とアイコンを消した最初の回だけ知らせる (イシュー#966・字は #966 step6 で確定)
-            if (!pageOnly && result && result.topPageRemoved) {
+            // 自前 GitHub で、前に置いた一覧とアイコンを消した最初の回だけ知らせる (イシュー#966・字は #966 step6 で確定)
+            if (result && result.topPageRemoved) {
                 try { toast('前に置いた記事の一覧とアイコンを、公開先から消しました。', { type: 'info' }); } catch (_) {}
             }
             // ハブの門で公開待ちに留まった記事がある時に1回知らせる (イシュー#973・決め1)。字は pushPendingMessage の1か所
-            if (!pageOnly && pushPath && result && Array.isArray(result.pendingIds) && result.pendingIds.length) {
+            if (result && Array.isArray(result.pendingIds) && result.pendingIds.length) {
                 // まとめて push の間 (_pushPendingGate が配列) は溜めて、終わりに1回だけ出す (article-editor の _artBulkPublish)
                 if (Array.isArray(this._pushPendingGate)) this._pushPendingGate.push(...(result.gate || []));
                 else {

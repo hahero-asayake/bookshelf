@@ -1,4 +1,4 @@
-// イシュー#795: 記事一覧のまとめ操作 (切り替え bookshelf.flag.artBulkAll・既定は新しい形)。
+// イシュー#795: 記事一覧のまとめ操作 。
 // ［すべて選択］(表示中だけ)・帯に［×やめる］が無い・まとめて［push］は未push・変更あり・push済の全部に効く・下の［一括更新］を出さない。
 // 場面×結果の表は scripts/verify/795-results.md。見本と開き方は art-list-tools-779.spec.js の型。
 // 公開の書き出し (_runPublishExport) だけを差し替える＝1件の公開 (_artPublishArticle) は本物の道を通す。

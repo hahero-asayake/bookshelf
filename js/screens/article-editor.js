@@ -37,7 +37,7 @@
 // イシュー#779: 一覧の並び順を端末が覚える鍵 (端末の下書き bookshelf_art_draft_* と同じ並び・同期しない)
 const ART_LIST_SORT_KEY = 'bookshelf_art_list_sort';
 // イシュー#906: 記事の操作の途中の知らせと押せない見た目の理由の文
-const ART_OP_NAMES = { publish: '公開', unpublish: '公開の取り消し', delete: '削除' };
+const ART_OP_NAMES = { publish: '公開', delete: '削除' };
 const ART_BUSY_TITLE = '前の操作が終わるまで押せません';
 // イシュー#908: 記事を書く入口の開く途中の字 (本の詳細のリンクの字・本棚の角の title)
 const ART_START_BUSY_LABEL = '記事を開いています…';
@@ -46,16 +46,16 @@ const ART_BULK_OP_NAMES = Object.assign({ tag: 'タグ付け' }, ART_OP_NAMES);
 
 class _ArticleEditorMethods {
     /**
-     * 記事単位の公開系操作 (公開/公開の取り消し/削除) を直列化するガード (イシュー#374・案D、#906 で知らせを足した)。
+     * 記事単位の公開系操作 (push/削除) を直列化するガード (イシュー#374・案D、#906 で知らせを足した)。
      * 同じ記事の操作が実行中に2回目が来たら実行せず falsy を返す。黙って捨てずに「〜が終わっていません」の
-     * warn の知らせを出す (#906 案C)。quiet (まとめての公開・取り消しの途中) の時は1本ごとに知らせを出さない
+     * warn の知らせを出す (#906 案C)。quiet (まとめての push の途中) の時は1本ごとに知らせを出さない
      * (まとめての側は帯のボタンが押せない間に走り、当たるのは単発の操作の途中だけ＝console に残す)。
-     * 確認OKの後は _artBeginBusy で ⋯ の3項目を押せない見た目にし、状態の行に進行を出す (#906 案A)。
+     * 確認OKの後は _artBeginBusy で ⋯ の項目を押せない見た目にし、状態の行に進行を出す (#906 案A)。
      * 終わり (成功・失敗・途中の return のどれでも) は finally の _artEndBusy で押せる見た目と状態の行を戻す。
      * _artOpInFlight (Set) は常時テストが .size を読む＝名前と形を変えない。種類は _artOpKind (Map) に持つ。
      * @param {string} id
      * @param {function():Promise<*>} task
-     * @param {{kind?: 'publish'|'unpublish'|'delete', quiet?: boolean}} [opts]
+     * @param {{kind?: 'publish'|'delete', quiet?: boolean}} [opts]
      */
     async _artRunExclusive(id, task, { kind = '', quiet = false } = {}) {
         if (!this._artOpInFlight) this._artOpInFlight = new Set();
@@ -79,7 +79,7 @@ class _ArticleEditorMethods {
         }
     }
 
-    // イシュー#906 案A: 確認OKの後、その記事の操作が終わるまで ⋯ の公開・取り消し・削除を押せなくし、状態の行に進行を出す
+    // イシュー#906 案A: 確認OKの後、その記事の操作が終わるまで ⋯ の push・削除を押せなくし、状態の行に進行を出す
     _artBeginBusy(id, text) {
         if (!this._artBusyText) this._artBusyText = new Map();
         this._artBusyText.set(id, text);
@@ -102,35 +102,32 @@ class _ArticleEditorMethods {
         }
     }
     _artIsBusy(id) { return !!(this._artBusyText && this._artBusyText.has(id)); }
-    // 編集の ⋯ (#art-unpublish・#art-del) を、開いている記事が操作の途中なら押せない見た目にする (別の記事を開いた時も戻す)
+    // 編集の ⋯ の #art-del を、開いている記事が操作の途中なら押せない見た目にする (別の記事を開いた時も戻す)
     _artApplyBusyItems() {
         const busy = !!this._artEditingId && this._artIsBusy(this._artEditingId);
         // 操作の途中の記事を開いた時も状態の行に進行を出す (開いた時の保存の状態の上に重ねる)
         const st = document.getElementById('art-save-status');
         if (busy) { this._artSetSaveStatus(this._artBusyText.get(this._artEditingId)); if (st) st.classList.add('is-busy'); }
         else if (st) st.classList.remove('is-busy');
-        for (const bid of ['art-unpublish', 'art-del']) {
-            const b = document.getElementById(bid);
-            if (!b) continue;
-            b.disabled = busy;
-            if (busy) b.title = ART_BUSY_TITLE; else b.removeAttribute('title');
-        }
+        const b = document.getElementById('art-del');
+        if (!b) return;
+        b.disabled = busy;
+        if (busy) b.title = ART_BUSY_TITLE; else b.removeAttribute('title');
     }
 
     /**
-     * export → 失敗時ロールバック、の共通パターン (_artPublishArticle/_artUnpublish/_artDelete の
-     * 3箇所重複を解消・イシュー#374・案D)。published の update 自体は呼び出し元が行う (update成功
+     * export → 失敗時ロールバック、の共通パターン (_artPublishArticle/_artDelete が使う・
+     * イシュー#374・案D)。published の update 自体は呼び出し元が行う (update成功
      * 直後に draft/badge へ即時反映するタイミングが関数ごとに異なるため、update はここに含めない)。
      * ユーザーに見える文言・toast・URL 案内は呼び出し元が組み立てる (ここでは出さない・
      * 設計書20番ノート§3制約・ADR-041/042＝コアの挙動は変えない)。
      * @param {string} id
      * @param {boolean} wasPublished ロールバック先の状態 (呼び出し元が変更前の値を渡す)
-     * @param {object} [opts] { op: 'publish'|'unpublish' } (イシュー#896): 公開はこの記事だけを出し、取り消しはこの記事だけを消す。
-     *   切り替え bookshelf.flag.pubPerArticle が '0' の時は今の道 (公開中の全記事を出し直し) になる (_runPublishExport)。
+     * @param {object} opts { op: 'publish'|'unpublish' } (イシュー#896): 'publish' はこの記事だけを送り、'unpublish' はこの記事だけを公開先から消す (削除が使う)。
      * @returns {Promise<{ok:true, result:object} | {ok:false, reason:string, error?:Error, rollbackFailed?:boolean}>}
      */
-    async _artExportOrRollback(id, wasPublished, { op = null } = {}) {
-        const r = await this._runPublishExport(op === 'publish' ? { publishIds: [id] } : op === 'unpublish' ? { unpublishIds: [id] } : {});
+    async _artExportOrRollback(id, wasPublished, { op }) {
+        const r = await this._runPublishExport(op === 'unpublish' ? { unpublishIds: [id] } : { publishIds: [id] });
         if (r.ok) return { ok: true, result: r.result };
         let rollbackFailed = false;
         try {
@@ -300,12 +297,10 @@ class _ArticleEditorMethods {
         });
         // イシュー#785 step6: ［選ぶ］と下の帯 (まとめて消す)。Esc・戻る・［やめる］は選ぶ状態だけをやめる (一覧は閉じない)
         on('art-list-select', 'click', () => { if (this._artBulkState().on) this._artExitBulk(); else this._artEnterBulk(); });
-        on('art-bulk-exit', 'click', () => this._artExitBulk());
         on('art-bulk-all', 'click', () => this._artBulkSelectAll()); // イシュー#795
         on('art-bulk-delete', 'click', () => this._artBulkDelete());
         on('art-bulk-tag', 'click', () => this._artOpenTagSheet({ bulk: this._artBulkIds() })); // イシュー#784
         on('art-bulk-publish', 'click', () => this._artBulkPublish());
-        on('art-bulk-unpublish', 'click', () => this._artBulkUnpublish());
         window.Surface.onEsc(document, (e) => {
             if (!this._artBulkState().on) return;
             const open = (id) => { const el = document.getElementById(id); return !!(el && !el.hidden); };
@@ -549,9 +544,7 @@ class _ArticleEditorMethods {
         document.addEventListener('click', (e) => {
             if (blkMenu && !blkMenu.hidden && window.Surface.isOutside(e, blkMenu)) this._artCloseBlkMenu();
         }, true);
-        on('art-republish-all', 'click', () => this._artRepublishAll());
         on('art-dup', 'click', async () => { if (!this._artEditingId) return; await this._artDuplicate(this._artEditingId); this._artShowList(); });
-        on('art-unpublish', 'click', async () => { if (!this._artEditingId) return; await this._artUnpublish(this._artEditingId); });
         on('art-del', 'click', async () => { if (!this._artEditingId) return; const did = await this._artDelete(this._artEditingId); if (did) this._artShowList({ skipSave: true }); });
         // タグ入力: サジェスト表示・Enter で確定・外側クリックで閉じる
         on('art-tag-input', 'input', () => this._artRenderTagSuggest());
@@ -687,7 +680,6 @@ class _ArticleEditorMethods {
         }
         this._artPlaceHeadActions();
         this._artRenderList();
-        this._artRefreshPushMode(); // イシュー#966: ハブの公開の状態 (push の道か) を読み直す
         this._artSyncStickyTop();
     }
 
@@ -906,7 +898,7 @@ class _ArticleEditorMethods {
         this._artSyncBulkUi();
     }
 
-    // イシュー#908: まとめ操作の途中の印の上げ下げはここだけ (kind＝'publish'|'unpublish'|'delete'|'tag'、終わりは null)。
+    // イシュー#908: まとめ操作の途中の印の上げ下げはここだけ (kind＝'publish'|'delete'|'tag'、終わりは null)。
     // カードの押せない見た目もここで当てる (描き直しはしない＝各所の描き直しの順は変えない)
     _artBulkSetBusy(kind) {
         const b = this._artBulkState();
@@ -950,7 +942,7 @@ class _ArticleEditorMethods {
     // 表示中が全部選ばれていれば表示中だけを外す (［すべて解除］)。見えていない選択には触らない
     _artBulkSelectAll() {
         const b = this._artBulkState();
-        if (!b.on || b.busy || !this._artBulkAllOn()) return;
+        if (!b.on || b.busy) return;
         const ids = this._artListShownIds || [];
         if (!ids.length) return;
         const all = ids.every(id => b.picked.has(id));
@@ -963,10 +955,8 @@ class _ArticleEditorMethods {
     _artSyncBulkAllBtn() {
         const btn = document.getElementById('art-bulk-all');
         if (!btn) return;
-        const on = this._artBulkAllOn();
-        btn.hidden = !on;
         const b = this._artBulkState();
-        if (!on || !b.on) return;
+        if (!b.on) return;
         const ids = this._artListShownIds || [];
         const all = ids.length > 0 && ids.every(id => b.picked.has(id));
         const lbl = btn.querySelector('.pp-bulk-all-lbl');
@@ -990,11 +980,8 @@ class _ArticleEditorMethods {
         if (bar) bar.hidden = !b.on;
         const view = document.getElementById('art-list-view');
         if (view) view.classList.toggle('pp-bulk-on', b.on);
-        // イシュー#795: 新しい形では帯の［×やめる］を出さない (やめ方は上の［選ぶ］・戻る・Esc)。帯の組み方は pp-bulk-all-on で出し分ける
-        const allOn = this._artBulkAllOn();
-        if (view) view.classList.toggle('pp-bulk-all-on', allOn);
-        const exitBtn = document.getElementById('art-bulk-exit');
-        if (exitBtn) exitBtn.hidden = allOn;
+        // イシュー#795: 帯に［×やめる］は無い (やめ方は上の［選ぶ］・戻る・Esc)
+        if (view) view.classList.toggle('pp-bulk-all-on', avail);
         this._artSyncBulkAllBtn();
         this._artApplyBulkBusyCards();
         if (!b.on) return;
@@ -1005,19 +992,16 @@ class _ArticleEditorMethods {
         if (count) count.textContent = `${n}本を選択中`;
         const set = (id, dis) => { const el = document.getElementById(id); if (el) el.disabled = dis; };
         set('art-bulk-delete', !nUnpub || b.busy);
-        // イシュー#795: 新しい形 (artBulkAll) の［公開］は、未公開・変更あり・公開中のどれでも1本選べば押せる
-        set('art-bulk-publish', (allOn ? !n : !nUnpub) || b.busy);
-        set('art-bulk-unpublish', !nPub || b.busy);
+        // イシュー#795:［push］は、未push・変更あり・push済のどれでも1本選べば押せる
+        set('art-bulk-publish', !n || b.busy);
         // イシュー#784: まとめてタグを付ける (artTagRow が新しい形の時だけ)
         const tagBtn = document.getElementById('art-bulk-tag');
         if (tagBtn) { tagBtn.hidden = !this._artTagRowOn(); tagBtn.disabled = !n || b.busy || !this._isSyncReady(); }
-        // イシュー#789: 説明の1行は、未公開と公開中が混ざって選ばれた時だけ出す (ふだんの帯は2行)
+        // イシュー#789: 説明の1行は、未push と push済が混ざって選ばれた時だけ出す (ふだんの帯は2行)
         const note = document.getElementById('art-bulk-note');
         if (note) {
             note.hidden = !(nUnpub > 0 && nPub > 0);
-            // イシュー#795: 新しい形では［公開］はどれにも効く＝説明は削除と公開の取消だけ ('0' は前の文)
-            note.textContent = this._artPushOn() ? '削除は未pushの記事に効きます。' // イシュー#966: push の道に取消は無い
-                : allOn ? '削除は未公開、取消は公開中の記事に効きます。' : '公開と削除は未公開の記事に、公開の取消は公開中の記事に効きます。';
+            note.textContent = '削除は未pushの記事に効きます。';
         }
     }
 
@@ -1028,51 +1012,6 @@ class _ArticleEditorMethods {
         return titles.slice(0, 5).map(t => `・${t}`).join('\n') + (titles.length > 5 ? `\nほか ${titles.length - 5}件` : '');
     }
 
-    // イシュー#785 step7: まとめて公開。選んだ未公開の記事を1件ずつ、1件の公開 (_artPublishArticle) と同じ道で出す。
-    // 途中で失敗したら、そこで止めて「N件中M件公開した」と出す (残りは選んだまま)
-    async _artBulkPublish() {
-        if (this._artBulkAllOn()) return this._artBulkPublishAll(); // イシュー#795 (切り替え artBulkAll が '0' なら下の前の形)
-        const b = this._artBulkState();
-        const store = this.publishArticleStore;
-        const ids = this._artBulkIds('unpublished');
-        if (!b.on || b.busy || !ids.length) return;
-        const skip = this._artBulkIds('published').length;
-        const ok = await confirmDialog({ title: '記事を公開', message: `${ids.length}本の記事を公開します。${skip ? `（公開中の${skip}本はそのままです）` : ''}\n${this._artBulkTitleLines(ids)}`, okLabel: '公開' });
-        if (!ok || !b.on) return;
-        this._artBulkSetBusy('publish');
-        this._artSyncBulkUi();
-        this._artBulkPublishNotes = [];
-        this._artBulkStoppedIds = new Set();
-        let done = 0;
-        let failed = null;
-        for (const id of ids) {
-            try { await this._artPublishArticle(id, { quiet: true }); } catch (e) { console.error('記事の公開に失敗:', e); }
-            if (this._artBulkStoppedIds.has(String(id))) continue; // 別の版ができて止めた (選んだまま・最後に本数を出す)
-            const a = store.get(id);
-            if (!a || !a.published) { failed = a || { title: '' }; break; }
-            done++;
-            b.picked.delete(String(id));
-        }
-        this._artBulkSetBusy(null);
-        const stopped = this._artBulkStoppedLine();
-        if (failed) {
-            this._artRenderList();
-            this._artSyncBulkUi();
-            toast(`${ids.length}件中${done}件を公開し、「${failed.title || '無題の記事'}」で止まりました（残りは選んだまま）。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
-            return;
-        }
-        const notes = this._artBulkPublishNotes || [];
-        this._artBulkPublishNotes = null;
-        if (stopped) {
-            this._artRenderList();
-            this._artSyncBulkUi();
-            toast(`${done ? `${done}本の記事を公開しました。\n` : ''}${stopped}${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'warning' });
-            return;
-        }
-        this._artExitBulk();
-        toast(`${done}本の記事を公開しました。${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'success' });
-    }
-
     // まとめて公開で、公開の途中に別の版ができて止めた本数の行 (0本なら空)。止めた記事は選んだまま
     _artBulkStoppedLine() {
         const n = this._artBulkStoppedIds ? this._artBulkStoppedIds.size : 0;
@@ -1080,21 +1019,11 @@ class _ArticleEditorMethods {
         return n ? `${n}本は別の端末でも同じ段落が直されていたため、公開を止めました。` : '';
     }
 
-    // イシュー#795: まとめて公開の内訳の行 (0本の行は出さない)。語はカードの印と ⋯ の語にそろえる (ハヘロ決裁 2026-11-30)
-    _artBulkPlanLines(plan) {
-        const lines = [];
-        if (plan.fresh.length) lines.push(`未公開 ${plan.fresh.length}本を公開`);
-        if (plan.changed.length) lines.push(`変更あり ${plan.changed.length}本の変更を公開`);
-        if (plan.same.length) lines.push(`公開中 ${plan.same.length}本を再公開`);
-        return lines;
-    }
-
-    // イシュー#795: まとめて公開 (新しい形)。選んだ未公開・公開中で変更あり・公開中で変更なしの全部が対象。
-    // イシュー#896 (切り替え pubPerArticle が入・既定): 1回の書き出しは「出すと決めた記事だけ」を出す (他の公開中の記事は前の版のまま)。
-    //   未公開は1件ずつ _artPublishArticle (確かめ・同意・別の版の検出が1件ごと) で出し、選んだ公開中の分は1回の /publish でまとめて出す。
-    // 切り替えが '0' の時は今の道: 1回の書き出しが公開中の全記事を出し直すので、未公開を1件でも出せば公開中の分も反映される。未公開が0本の時だけ書き出しを1回呼ぶ。
-    // 公開中の記事が反映できたかは lastBuiltAt が押した時より後かで見る。できた分は選択から外し、残りは選んだまま
-    async _artBulkPublishAll() {
+    // まとめて push (イシュー#785 step7・#795)。選んだ記事の全部 (未push・変更あり・push済) が対象。
+    // イシュー#896: 未push は1件ずつ _artPublishArticle (確かめ・同意・別の版の検出が1件ごと) で送り、push 済みの分は1回の送りでまとめて送る。
+    // 途中で失敗したら、そこで止めて「N件中M件」と出す。push 済みの記事が送れたかは lastBuiltAt が押した時より後かで見る。
+    // できた分は選択から外し、残りは選んだまま
+    async _artBulkPublish() {
         const b = this._artBulkState();
         const store = this.publishArticleStore;
         const L = window.PublishArticleList;
@@ -1104,19 +1033,15 @@ class _ArticleEditorMethods {
         const pub = plan.changed.concat(plan.same).map(a => a.id);
         const all = fresh.concat(pub);
         if (!all.length) return;
-        const lines = this._artBulkPlanLines(plan);
-        const pushOn = this._artPushOn(); // イシュー#966: push の道の字 (字は #966 step6 で確定)
-        const ok = pushOn
-            ? await confirmDialog({ title: '記事をpush', message: `選んだ${all.length}本をpushします。${this._artPushConfirmLine()}\n\n${this._artBulkTitleLines(all)}`, okLabel: 'push' })
-            : await confirmDialog({ title: '記事を公開', message: `選んだ${all.length}本を公開します。\n${lines.join('\n')}\n\n${this._artBulkTitleLines(all)}`, okLabel: '公開' });
+        const ok = await confirmDialog({ title: '記事をpush', message: `選んだ${all.length}本をpushします。${this._artPushConfirmLine()}\n\n${this._artBulkTitleLines(all)}`, okLabel: 'push' });
         if (!ok || !b.on || b.busy) return;
         const t0 = Date.now();
         this._artBulkSetBusy('publish');
         this._artSyncBulkUi();
-        // 1秒以上かかる操作の合図 (ui-standards §2-5・_artRepublishAll の「更新中…」と同じ型)
+        // 1秒以上かかる操作の合図 (ui-standards §2-5)
         const btn = document.getElementById('art-bulk-publish');
         const orig = btn ? btn.innerHTML : '';
-        if (btn) { btn.innerHTML = '<span class="h-icon" data-icon="loader" data-icon-size="14"></span>' + (this._artPushOn() ? 'pushしています…' : '公開しています…'); if (window.applyIcons) window.applyIcons(btn); }
+        if (btn) { btn.innerHTML = '<span class="h-icon" data-icon="loader" data-icon-size="14"></span>pushしています…'; if (window.applyIcons) window.applyIcons(btn); }
         this._artBulkPublishNotes = [];
         this._artBulkStoppedIds = new Set();
         this._pushPendingGate = []; // イシュー#973: 公開待ちの知らせは終わりに1回 (_runPublishExport が溜める)
@@ -1132,12 +1057,10 @@ class _ArticleEditorMethods {
                 done++;
                 b.picked.delete(String(id));
             }
-            // 今の道 ('0'): 未公開を1本も書き出せなかった時 (0本・止めた) だけ、公開中の分の書き出しを1回呼ぶ
-            // 記事ごとの道 (#896): 選んだ公開中の分を1回の /publish で出す (未公開の公開ではそれらは出ない)
-            const perArticle = this._pubPerArticleOn();
-            if (!failed && pub.length && (perArticle || !done)) {
+            // 選んだ push 済みの分を1回でまとめて送る (イシュー#896)
+            if (!failed && pub.length) {
                 let r = null;
-                try { r = await this._runPublishExport(perArticle ? { publishIds: pub } : {}); } catch (e) { console.error('記事の再公開に失敗:', e); }
+                try { r = await this._runPublishExport({ publishIds: pub }); } catch (e) { console.error('記事の再公開に失敗:', e); }
                 if (!r || !r.ok) exportFailed = true; // 知らせは _runPublishExport が自分で出す
                 else if (r.result && Array.isArray(r.result.errors) && r.result.errors.length) this._artBulkPublishNotes.push(`(注意 ${r.result.errors.length} 件)`);
             }
@@ -1162,7 +1085,7 @@ class _ArticleEditorMethods {
         if (failed) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`${fresh.length}件中${done}件を${pushOn ? 'push' : '公開'}し、「${failed.title || '無題の記事'}」で止まりました（残りは選んだまま）。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
+            toast(`${fresh.length}件中${done}件をpushし、「${failed.title || '無題の記事'}」で止まりました（残りは選んだまま）。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
             return;
         }
         if (exportFailed) {
@@ -1183,39 +1106,7 @@ class _ArticleEditorMethods {
             return;
         }
         this._artExitBulk();
-        toast(this._artPushOn() ? `${all.length}本をpushしました。${notes.length ? `\n${notes.join('\n')}` : ''}` : `公開しました。\n${lines.join('\n')}${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'success' }); // イシュー#966
-    }
-
-    // イシュー#785 step7: まとめて公開の取消。対象は選んだ公開中の記事だけ。確認は1回で、1件の取消 (_artUnpublish) と同じ道で1件ずつ取り消す
-    async _artBulkUnpublish() {
-        if (this._artPushOn()) return; // イシュー#966: push の道に取り消しは無い
-        const b = this._artBulkState();
-        const store = this.publishArticleStore;
-        const ids = this._artBulkIds('published');
-        if (!b.on || b.busy || !ids.length) return;
-        const skip = this._artBulkIds('unpublished').length;
-        const ok = await confirmDialog({ title: '公開を取り消す', message: `${ids.length}本の記事を公開サイトから削除します。${skip ? `（未公開の${skip}本はそのままです）` : ''}\n${this._artBulkTitleLines(ids)}`, okLabel: '公開を取り消す', danger: true });
-        if (!ok || !b.on) return;
-        this._artBulkSetBusy('unpublish');
-        this._artSyncBulkUi();
-        let done = 0;
-        let failed = null;
-        for (const id of ids) {
-            try { await this._artUnpublish(id, { confirmed: true, quiet: true }); } catch (e) { console.error('公開の取消に失敗:', e); }
-            const a = store.get(id);
-            if (!a || a.published) { failed = a || { title: '' }; break; }
-            done++;
-            b.picked.delete(String(id));
-        }
-        this._artBulkSetBusy(null);
-        if (failed) {
-            this._artRenderList();
-            this._artSyncBulkUi();
-            toast(`${ids.length}件中${done}件の公開を取り消し、「${failed.title || '無題の記事'}」で止まりました（残りは選んだまま）。`, { type: 'error' });
-            return;
-        }
-        this._artExitBulk();
-        toast(`${done}本の記事の公開を取り消しました。`, { type: 'success' });
+        toast(`${all.length}本をpushしました。${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'success' });
     }
 
     async _artBulkDelete() {
@@ -1362,19 +1253,11 @@ class _ArticleEditorMethods {
         }, 0);
     }
 
-    // ===== イシュー#966: push の道 (PublishMode が決める1か所を読むだけ・今の道は今のまま) =====
+    // ===== push (イシュー#966): アプリは記事だけを送り、公開する/しない・名前・一覧のページは送り先が持つ (ADR-230) =====
     // 送り先 (公開の設定の target)。既定はハブ
     _artPushTarget() {
         const cfg = SyncConfigManager.load();
         return ((cfg.publish || {}).target) === 'github' ? 'github' : 'hub';
-    }
-    _artPushOn() {
-        return !!(window.PublishMode && window.PublishMode.isPush(this._artPushTarget()));
-    }
-    // 記事ごとの公開の道か (イシュー#973)。push の道は切り替え bookshelf.flag.pubPerArticle を見ず常に記事ごと＝
-    // 今の道 (export の deleteMissing) はハブの sites/ の一覧・profile.json・アイコン (切り替えを戻した時に読む物) を消すため
-    _pubPerArticleOn() {
-        return this._artPushOn() || !!(window.BookshelfExporter && window.BookshelfExporter.perArticleFlagOn());
     }
     // 札の3つ (未push・push済・push後に変更あり)。push の印は publicId と lastBuiltAt
     _artPushState(a) {
@@ -1389,46 +1272,18 @@ class _ArticleEditorMethods {
     }
     // push の確認に足す1行 (送り先が自前 GitHub の時だけ・字は #966 step6 で確定)
     _artPushConfirmLine() {
-        return this._artPushOn() && this._artPushTarget() === 'github' ? '\nGitHub では、pushした記事がそのまま公開されます。' : '';
+        return this._artPushTarget() === 'github' ? '\nGitHub では、pushした記事がそのまま公開されます。' : '';
     }
     // 管理画面 (ハブの /me?tab=posts・#962)。入口はハブの apiBase の1か所から組む
     _artHubAdminUrl() {
         const hub = (SyncConfigManager.load().hub || {});
         try { return hub.apiBase ? `${new URL(hub.apiBase).origin}/me?tab=posts` : ''; } catch (_) { return ''; }
     }
-    // 画面の字と、外す操作の印 (html[data-art-push]) を今の道/push の道に合わせる。id は変えない (常時テストが読む)
+    // 印 html[data-art-push] (常時テストが読む・常に付ける) と、送り先の1行 (公開の設定で変わる) を合わせる
     _artApplyPushMode() {
-        const on = this._artPushOn();
-        document.documentElement.toggleAttribute('data-art-push', on);
-        const txt = (sel, push, now) => { const el = document.querySelector(sel); if (el) { if (!el.dataset.nowText) el.dataset.nowText = now; el.textContent = on ? push : el.dataset.nowText; } };
-        txt('.art-ls-item[data-filter="unpublished"] .art-ls-name', '未push', '未公開');
-        txt('.art-ls-item[data-filter="published"] .art-ls-name', 'push済', '公開中');
-        txt('#art-bar-publish .art-bar-lbl', 'push', '公開');
-        txt('#art-publish-header .art-hd-lbl', 'push', '公開する');
-        const bulkPub = document.getElementById('art-bulk-publish');
-        if (bulkPub) {
-            const node = [...bulkPub.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
-            if (node) { if (!bulkPub.dataset.nowText) bulkPub.dataset.nowText = node.textContent; node.textContent = on ? 'push' : bulkPub.dataset.nowText; }
-        }
+        document.documentElement.toggleAttribute('data-art-push', true);
         const dest = document.getElementById('art-push-dest');
-        if (dest) {
-            dest.hidden = !on;
-            dest.textContent = on ? `送り先：${this._artPushTarget() === 'github' ? 'GitHub' : 'Asayake Reads'}` : '';
-        }
-        // 一覧の見出しは送り先に依らず「記事エディタ」(#984・入口・⌘K と同じ字)。
-        return on;
-    }
-    // 一覧を開いた時に1回、ハブの公開の状態を読み直す (送り先がハブで、保存先がハブの時だけ)。変わったら描き直す
-    _artRefreshPushMode() {
-        if (!window.PublishMode || this._artPushTarget() !== 'hub') return;
-        const adapter = this.storage && this.storage.adapter;
-        if (typeof HubStorageAdapter === 'undefined' || !(adapter instanceof HubStorageAdapter)) return;
-        const before = this._artPushOn();
-        window.PublishMode.refreshHub(adapter).then((on) => {
-            if (on === before) return;
-            const lv = document.getElementById('art-list-view');
-            if (lv && !lv.hidden) this._artRenderList();
-        }).catch(() => {});
+        if (dest) dest.textContent = `送り先：${this._artPushTarget() === 'github' ? 'GitHub' : 'Asayake Reads'}`;
     }
 
     _artRenderList() {
@@ -1465,7 +1320,6 @@ class _ArticleEditorMethods {
             ul.innerHTML = `<li class="pp-empty pp-error"><span class="h-icon" data-icon="alert-triangle" data-icon-size="14"></span>${esc(msg)}${actionBtn}</li>`;
             const openBtn = ul.querySelector('[data-act="open-settings"]');
             if (openBtn) openBtn.addEventListener('click', () => this._openSettingsModal('sync-method-select'));
-            const foot = document.getElementById('art-list-foot'); if (foot) foot.hidden = true;
             this._artListShownIds = [];
             this._artSyncBulkAllBtn();
             if (newBtn) newBtn.disabled = true;
@@ -1475,9 +1329,6 @@ class _ArticleEditorMethods {
 
         const allArticles = this.publishArticleStore.articles();
         ul.classList.remove('pp-grid'); // 格子は _artRenderCards が付ける (空・0件・前の形の行では外す)
-        // イシュー#795: 新しい形 (artBulkAll) では下の［一括更新］を出さない (まとめて［公開］に寄せた)。［選ぶ］が無い形では今のまま
-        const foot = document.getElementById('art-list-foot');
-        if (foot) foot.hidden = this._artBulkAllOn() || !allArticles.some(a => a.published);
         const articles = this._artApplyListTools(allArticles, notConnected);
         // イシュー#795: 今表示している記事の id (［すべて選択］の対象)。未接続・0件では空
         this._artListShownIds = notConnected ? [] : articles.map(a => String(a.id));
@@ -1515,11 +1366,7 @@ class _ArticleEditorMethods {
                 // 既存の stale 判定(_artRefreshPublishBadge・エディタヘッダーで使用中)と同じ式
                 // updatedAt > lastBuiltAt を一覧側にも適用する(新しい判定基準は作らない)。
                 const stale = pub && (a.updatedAt || 0) > (a.lastBuiltAt || 0);
-                const badge = this._artPushOn() ? this._artPushBadge(a) : pub
-                    ? (stale
-                        ? '<span class="pp-status pp-status-stale">● 公開後に変更あり</span>'
-                        : '<span class="pp-status pp-status-on">● 公開中</span>')
-                    : '<span class="pp-status pp-status-off">○ 未公開</span>';
+                const badge = this._artPushBadge(a);
                 // イシュー#778: 2台で同じ段落がぶつかって残した2つの記事 (元の記事・別の版) の印
                 const verBadge = a.mergeNote ? '<span class="pp-status pp-status-ver">別の版あり</span>' : '';
                 const bookCount = this._artCountBooks(a.blocks);
@@ -1647,21 +1494,14 @@ class _ArticleEditorMethods {
         const groups = st.byTag && L && typeof L.groupByTag === 'function' && !st.tag ? L.groupByTag(articles) : null;
         const head = (g) => `<li class="pp-tag-head" data-tag-key="${esc(g.key)}"><button class="pp-tag-head-btn" type="button" data-tag="${esc(g.label)}"${g.key ? '' : ' disabled'}><span class="h-icon" data-icon="tag" data-icon-size="14"></span><span class="pp-tag-name">${esc(g.key ? g.label : 'タグなし')}</span><span class="pp-tag-n">${g.rows.length}件</span>${g.key ? '<span class="h-icon" data-icon="chevron-right" data-icon-size="14"></span>' : ''}</button></li>`;
         const bulk = this._artBulkState();
-        const pushOn = this._artPushOn(); // イシュー#966
         const card = (a) => {
-            const pub = !!a.published;
-            const stale = pub && (a.updatedAt || 0) > (a.lastBuiltAt || 0);
-            const badge = pushOn ? this._artPushBadge(a) : pub
-                ? (stale
-                    ? '<span class="pp-status pp-status-stale"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>変更あり</span>'
-                    : '<span class="pp-status pp-status-on"><span class="h-icon" data-icon="globe" data-icon-size="14"></span>公開中</span>')
-                : '<span class="pp-status pp-status-off"><span class="h-icon" data-icon="eye-off" data-icon-size="14"></span>未公開</span>';
+            const badge = this._artPushBadge(a);
             const verBadge = a.mergeNote ? '<span class="pp-status pp-status-ver">別の版あり</span>' : '';
             const known = urls.get(String(a.id));
             const hash = this._artOgpHashOf(a);
             const img = known && known.hash === hash ? known.url : '';
             // イシュー#785 step6: 選ぶ状態の間は、絵を押すと選ぶ／外す (開かない)・⋯ は出さない。公開中の記事は選べない (薄くし、四角を出さない)
-            const pickable = bulk.on; // イシュー#785 step7: 公開中も選べる (公開の取消の対象)
+            const pickable = bulk.on; // イシュー#785 step7: push済も選べる
             const picked = pickable && bulk.picked.has(String(a.id));
             const bulkCls = bulk.on ? (pickable ? ' pp-card-pickable' : ' pp-card-unpickable') + (picked ? ' is-picked' : '') : '';
             const artAttrs = bulk.on
@@ -2703,7 +2543,6 @@ class _ArticleEditorMethods {
         if (id && (this._artDraft.blocks || []).length >= 2) this._artCollapsed.add('look');
         // X3(イシュー#528): ⋯は編集中も出す。旧仕様(id=既存記事のみ)は新規作成直後に隠れていた。
         const ops = document.getElementById('art-page-ops'); if (ops) ops.hidden = false;
-        const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = !this._artDraft.published;
         document.getElementById('art-title').value = this._artDraft.title || '';
         this._artRenderTags();
         this._artRenderBlocks();
@@ -4682,13 +4521,6 @@ class _ArticleEditorMethods {
         return this._artListToolsOn() && this._artFlagOn('artListBulk', ART_LIST_BULK_DEFAULT);
     }
 
-    // イシュー#795 artBulkAll: 帯の［すべて選択］・［×やめる］なし・下の［一括更新］なし。'0' = その端末だけ前の形。
-    // 全員を前の形に戻す時は ART_BULK_ALL_DEFAULT を false にする (1行)。［選ぶ］が無い形 (artListTools/artListBulk が '0') では出ない
-    _artBulkAllOn() {
-        const ART_BULK_ALL_DEFAULT = true;
-        return this._artListBulkOn() && this._artFlagOn('artBulkAll', ART_BULK_ALL_DEFAULT);
-    }
-
     // ② artBookBlock: #767 (本ブロックの選ぶ・替えるボタン・引き出しの自動開閉) と本ブロックの短文メモ (#758)
     _artBookBlockOn() {
         const ART_BOOK_BLOCK_DEFAULT = true;
@@ -4857,7 +4689,6 @@ class _ArticleEditorMethods {
             if (location.hash === '#/publish/' + oldId) {
                 try { history.replaceState(history.state, '', '#/publish/' + copy.to); } catch (_) { /* no-op */ }
             }
-            const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = true;
             this._artRefreshPublishBadge();
             const text = this._artMergeText('copy', { title: ca ? ca.title : '' });
             this._artMergeShowNotice(text, oldId);
@@ -4909,7 +4740,6 @@ class _ArticleEditorMethods {
     _artPublishStopped(origId, copyTo, { quiet = false } = {}) {
         if (this._artEditingId === origId || this._artEditingId === copyTo) {
             if (this._artDraft) this._artDraft.published = this._artEditingId === origId ? !!(this.publishArticleStore.get(origId) || {}).published : false;
-            const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = !(this._artDraft && this._artDraft.published);
             this._artRefreshPublishBadge();
         }
         this._artClosePublishPanel();
@@ -5363,7 +5193,6 @@ class _ArticleEditorMethods {
             draft.published = false;
             if (this._artDraft === draft) {
                 this._artDraftBase = this._artEditFields(created);
-                const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = true;
                 this._artRefreshPublishBadge();
                 this._artSaveDraftToLocalStorage();
             }
@@ -5501,30 +5330,11 @@ class _ArticleEditorMethods {
         const article = this._artEditingId ? this.publishArticleStore.get(this._artEditingId) : null;
         const stale = !!(article && article.published && (article.updatedAt || 0) > (article.lastBuiltAt || 0));
         this._artPublishStale = stale;
-        // イシュー#984: push の道では押す所の字も「push」(押すと開く公開パネルの題とボタンが push＝#966 の決め「動作の字は push」)。
-        // 先に _artApplyPushMode が push にした字を、ここで「公開」に戻していた。変更ありの印は is-stale と保存の札で出す
-        const push = !!(this._artPushOn && this._artPushOn());
-        const hdLbl = push ? 'push' : (stale ? '更新' : '公開する');
-        const barLbl = push ? 'push' : (stale ? '更新' : '公開');
-        const actLbl = push ? 'push' : (stale ? '更新' : '公開');
-        const btn = document.getElementById('art-publish-header');
-        if (btn) {
-            const lbl = btn.querySelector('.art-hd-lbl');
-            if (lbl) lbl.textContent = hdLbl;
-            btn.title = actLbl;
-            btn.setAttribute('aria-label', actLbl);
-        }
-        // 構成A (イシュー#276・②指示): 下部バーの公開/更新ボタンにも同じ判定を反映する
+        // 押す所の字はいつも「push」(#966 の決め「動作の字は push」・字は index.html)。変更ありの印は is-stale と保存の札で出す
         const barBtn = document.getElementById('art-bar-publish');
-        if (barBtn) {
-            const lbl = barBtn.querySelector('.art-bar-lbl');
-            if (lbl) lbl.textContent = barLbl;
-            barBtn.classList.toggle('is-stale', stale);
-            barBtn.title = actLbl;
-            barBtn.setAttribute('aria-label', actLbl);
-        }
+        if (barBtn) barBtn.classList.toggle('is-stale', stale);
         if (stale) {
-            this._artSetSaveStatus(this._artPushOn && this._artPushOn() ? '● push後に変更あり' : '● 公開後に変更あり', { stale: true });
+            this._artSetSaveStatus('● push後に変更あり', { stale: true });
         } else {
             const el = document.getElementById('art-save-status');
             if (el && el.classList.contains('is-stale')) this._artSetSaveStatus('');
@@ -5538,7 +5348,7 @@ class _ArticleEditorMethods {
         return `${String(siteUrl || '').replace(/\/?$/, '/')}${publicId}/`;
     }
 
-    // 記事を公開する (published=true にして全公開中記事を push)。更新(republish)もここを通る。
+    // 記事を push する (published=true にして、この記事だけを送る)。2回目以降の push もここを通る。
     // エディタ内「公開する」・一覧の「公開/更新」の共通実体 (旧 _ppPublishPage と同じ役割分担)。
     // opts.draftFlushFailed: 公開直前の下書きリモート反映 (_artFlushRemoteNow) が失敗していた場合に
     // _artPublish から渡される。公開自体の成否とは別に、成功 toast への付記に使う (イシュー#150)。
@@ -5560,7 +5370,7 @@ class _ArticleEditorMethods {
                 }
             }
             // 公開 URL の publicId は初回公開時に1回だけ発番し以後不変 (S6・ADR-076)
-            this._artBeginBusy(id, this._artPushOn() ? 'pushしています…' : '公開しています…'); // イシュー#906 案A: 同意・名前の確認を通った後から
+            this._artBeginBusy(id, 'pushしています…'); // イシュー#906 案A: 同意・名前の確認を通った後から
             if (!article.publicId) {
                 try { await this.publishArticleStore.ensurePublicId(id); }
                 catch (e) { toast('公開IDの発行に失敗しました: ' + e.message, { type: 'error' }); return; }
@@ -5585,9 +5395,8 @@ class _ArticleEditorMethods {
             }
             if (this._artEditingId === id) {
                 this._artDraft.published = true;
-                const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = false;
             }
-            // export→失敗時ロールバックの共通実体 (_artUnpublish/_artDelete と共通化・イシュー#374案D)
+            // export→失敗時ロールバックの共通実体 (_artDelete と共通化・イシュー#374案D)
             const r = await this._artExportOrRollback(id, wasPublished, { op: 'publish' });
             if (!r.ok) {
                 // 失敗時は「元の状態」へ戻す (更新の取り消しで実サイトからの誤消去を防ぐ)
@@ -5596,12 +5405,11 @@ class _ArticleEditorMethods {
                 }
                 if (this._artEditingId === id) {
                     this._artDraft.published = wasPublished;
-                    const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = !wasPublished;
                 }
                 this._artRenderList();
                 return;
             }
-            // lastBuiltAt 更新は _runPublishExport → exporter 内で1回だけ行う (記事ごとの道 #896 は出した記事だけ・'0' は全公開記事分)
+            // lastBuiltAt 更新は _runPublishExport → exporter 内で1回だけ行う (送った記事だけ・#896)
             // (イシュー#150: ここで再度 update() していたのは exporter 側
             // と同じ書き込みの二重実行=公開1回でarticles.jsonへの書込が連続することが409の発生確率を
             // 上げていたため一本化して削除。#104 の console.error は exporter.js 側に残っている)。
@@ -5620,7 +5428,7 @@ class _ArticleEditorMethods {
             const published = (r.result.articles || []).find(a => a.id === id);
             const publishUrl = published ? this._artArticleUrl(r.result.siteUrl, published.publicId) : r.result.siteUrl;
             // quiet (まとめて公開・#785 step8): 1件ごとの成功の知らせは出さず、まとめての側が最後に1回だけ出す (注意は付記して残す)
-            if (!quiet) toast(this._artPushOn() ? `「${article.title}」をpushしました。${errSummary}${noteSummary}` : `「${article.title}」を公開しました。\n公開 URL: ${publishUrl}${errSummary}${noteSummary}`, { type: 'success' }); // イシュー#966: push の道は URL を出さない (公開する/しないはハブ)
+            if (!quiet) toast(`「${article.title}」をpushしました。${errSummary}${noteSummary}`, { type: 'success' }); // イシュー#966: URL は出さない (公開する/しないはハブ)
             else if (errSummary || noteSummary) this._artBulkPublishNotes = (this._artBulkPublishNotes || []).concat(`「${article.title}」${errSummary}${noteSummary}`);
             this._artRenderList();
             if (this._artEditingId === id) this._artRefreshPublishBadge(); // U1: lastBuiltAt 更新を受けて「未反映の変更あり」を消す
@@ -5678,9 +5486,7 @@ class _ArticleEditorMethods {
         const noCover = pubAsins.filter(a => { const bk = this._artBookState(a).book; return !(bk && bk.productImage); }).length;
         const rows = [
             { key: 'title', label: 'タイトル', required: true, ok: !!String(d.title || '').trim(), ng: 'タイトルがありません' },
-            // 公開名義が空なら公開できない (イシュー#904・判定は PublicProfile.publishName の1か所)
-            // push の道 (イシュー#966) では名前はハブの管理画面が正本 (D1)＝アプリでは問わない (ハブの門が見る)
-            ...(this._artPushOn() ? [] : [{ key: 'name', label: '公開名義', required: true, ok: !!PublicProfile.publishName((this.userData && this.userData.settings) || {}), ng: '未入力（公開の設定で入れます）' }]),
+            // 名前は問わない (イシュー#966・ハブの管理画面が正本＝ハブの門が見る)
             { key: 'books', label: '本', required: true, ok: pubAsins.length > 0, ng: `本がありません${exNote}`, okText: `${pubAsins.length}冊${exNote}` },
             { key: 'cover', label: '書影', required: false, ok: noCover === 0, ng: `書影の無い本が${noCover}冊あります` },
             { key: 'tags', label: 'タグ', required: false, ok: (d.tags || []).length > 0, ng: 'タグを付けると見つけてもらいやすくなります' },
@@ -5714,13 +5520,7 @@ class _ArticleEditorMethods {
 
     _artRenderPublishPanel() {
         const esc = BookshelfEscape.escapeHtml;
-        // U1 (イシュー#276): 公開中・updatedAt > lastBuiltAt のときだけ見出し/ボタンを更新表記にする
-        const stale = this._artRefreshPublishBadge();
-        const titleText = document.getElementById('art-pub-title-text');
-        const pushOn = this._artPushOn(); // イシュー#966: push の道は「push」の字 (字は #966 step6 で確定)
-        if (titleText) titleText.textContent = pushOn ? 'push' : (stale ? '公開中の記事を更新' : '公開');
-        const goLabel = document.getElementById('art-pub-go-label');
-        if (goLabel) goLabel.textContent = pushOn ? 'pushする' : (stale ? '更新する' : '公開する');
+        this._artRefreshPublishBadge();
         const pushNote = document.getElementById('art-pub-push-note'); // イシュー#966: 1本の push にも、自前 GitHub ならそのまま公開される旨の1行
         if (pushNote) { const line = this._artPushConfirmLine().trim(); pushNote.textContent = line; pushNote.hidden = !line; }
         const check = this._artPublishCheck();
@@ -5729,7 +5529,7 @@ class _ArticleEditorMethods {
         const list = document.getElementById('art-pub-check-list');
         if (det && sum && list) {
             const reqNg = check.rows.filter(r => r.required && !r.ok).length;
-            sum.innerHTML = `<span class="h-icon" data-icon="${reqNg ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>${this._artPushOn() ? 'push 前チェック' : '公開前チェック'}：${reqNg ? `${this._artPushOn() ? 'push' : '公開'}できません（${reqNg}件）` : (check.warns ? `確認が${check.warns}件` : '問題ありません')}`;
+            sum.innerHTML = `<span class="h-icon" data-icon="${reqNg ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>push 前チェック：${reqNg ? `pushできません（${reqNg}件）` : (check.warns ? `確認が${check.warns}件` : '問題ありません')}`;
             det.classList.toggle('is-ng', reqNg > 0);
             // NG (必須の欠け) の時だけ自動で開く
             det.open = reqNg > 0;
@@ -5749,18 +5549,11 @@ class _ArticleEditorMethods {
             const label = ctx.target === 'github' ? '自分の GitHub' : 'Asayake Reads';
             // イシュー#442: サイトトップ(ハブ)URLは記事カード(.pp-row-hub)から撤去し、記事ページ(公開パネル)から辿る形に統合(07項目3)
             const hubTopUrl = (ctx.target === 'hub' && this._artDraft && this._artDraft.published) ? this._artPublicBase() : '';
-            // イシュー#984: push の道では字を「送り先」「push」に (一覧の頭の #art-push-dest と同じ)。
-            // 名前は管理画面が正本 (公開の設定の名前の欄は出ない)＝「設定で変更」の行き止まりにせず管理画面へ送る
-            const pushOn = this._artPushOn();
-            const adminUrl = pushOn && ctx.target === 'hub' ? this._artHubAdminUrl() : '';
+            // 名前は管理画面が正本 (公開の設定に名前の欄は無い)＝「設定で変更」の行き止まりにせず管理画面へ送る (イシュー#984)
+            const adminUrl = ctx.target === 'hub' ? this._artHubAdminUrl() : '';
             const adminA = (t) => adminUrl ? `<a href="${esc(adminUrl)}" target="_blank" rel="noopener" class="art-pub-link art-pub-admin-link">${t}</a>` : '';
-            const nameLine = !pushOn
-                ? (ctx.name ? `${esc(ctx.name)} として公開します（公開名義は公開の設定で変更）。` : '公開名義が未設定です。<a href="#" class="art-pub-link" data-settings="publish-name">公開の設定を開く</a>')
-                : (ctx.name ? `${esc(ctx.name)} として push します${adminUrl ? `（名前は${adminA('管理画面')}で変えます）` : ''}。` : `名前が未設定です。${adminA('管理画面で決めます')}`);
-            // イシュー#1022: 節の見出しも中の行と同じ字 (push の道は「送り先」)
-            const tgtH = document.getElementById('art-pub-target-h');
-            if (tgtH) tgtH.textContent = pushOn ? '送り先' : '公開先';
-            tgt.innerHTML = `<p class="art-pub-line"><span>${pushOn ? '送り先' : '公開先'}：<b>${label}</b>（いつもの）</span><a href="#" class="art-pub-link" data-settings="publish-section">設定で変更</a></p>
+            const nameLine = (ctx.name ? `${esc(ctx.name)} として push します${adminUrl ? `（名前は${adminA('管理画面')}で変えます）` : ''}。` : `名前が未設定です。${adminA('管理画面で決めます')}`);
+            tgt.innerHTML = `<p class="art-pub-line"><span>送り先：<b>${label}</b>（いつもの）</span><a href="#" class="art-pub-link" data-settings="publish-section">設定で変更</a></p>
                 ${hubTopUrl ? `<p class="art-pub-note"><a href="${esc(hubTopUrl)}" target="_blank" rel="noopener" title="${esc(hubTopUrl)}" class="art-pub-link art-pub-hub-link"><span class="h-icon" data-icon="external-link" data-icon-size="12"></span>${esc(ART_PP_HUB_LINK_TEXT)}</a></p>` : ''}
                 ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の一覧・タグ検索に載りません。</p>' : ''}
                 ${(!ctx.githubLinked && ctx.target === 'hub') ? '<p class="art-pub-note"><a href="#" class="art-pub-link" data-settings="sync-section">GitHub に公開するには設定で連携</a></p>' : ''}
@@ -5798,7 +5591,6 @@ class _ArticleEditorMethods {
             // イシュー#442: 公開先・発行者名・アフィリエイトは「公開の設定」モーダルへ移設済み
             if (id === 'publish-section') { this.openPublishSettingsModal(); return; }
             // イシュー#904: 公開名義が空の時の行から＝公開の設定を開いて名前の欄へ
-            if (id === 'publish-name') { this.openPublishSettingsModal(); if (typeof this._pubNameFocus === 'function') this._pubNameFocus(); return; }
             // パネルを閉じる処理は _openSettingsModal 側で段の引き継ぎと一緒に行う (D05)
             this._openSettingsModal(id);
         }));
@@ -5879,35 +5671,22 @@ class _ArticleEditorMethods {
         if (!a) return;
         this._artRowMenuId = id;
         this._artRowMenuBtn = btn;
-        const unpub = menu.querySelector('[data-row-act="unpublish"]');
-        if (unpub) unpub.hidden = !a.published; // 公開の取消は公開中の記事だけ
-        // イシュー#906 案A: 操作の途中の記事は公開・取り消し・削除を押せない見た目＋理由 (title)
+        // イシュー#906 案A: 操作の途中の記事は push・削除を押せない見た目＋理由 (title)
         { const busy = this._artIsBusy(id);
-          for (const act of ['publish', 'unpublish', 'del']) { const it = menu.querySelector(`[data-row-act="${act}"]`); if (it) { it.disabled = busy; if (busy) it.title = ART_BUSY_TITLE; else it.removeAttribute('title'); } } }
-        // イシュー#785: 格子のカードでは公開と公開ページを開くも ⋯ へ (前の形の行は行のボタンのまま)
+          for (const act of ['publish', 'del']) { const it = menu.querySelector(`[data-row-act="${act}"]`); if (it) { it.disabled = busy; if (busy) it.title = ART_BUSY_TITLE; else it.removeAttribute('title'); } } }
+        // イシュー#785: 格子のカードでは push も ⋯ へ (前の形の行は行のボタンのまま)
         const cards = !!btn.closest('.pp-card');
         const pubItem = menu.querySelector('[data-row-act="publish"]');
         if (pubItem) {
             pubItem.hidden = !cards;
-            const pub = !!a.published;
-            const stale = pub && (a.updatedAt || 0) > (a.lastBuiltAt || 0);
-            pubItem.dataset.act = pub ? 'republish' : 'publish';
-            const label = pubItem.querySelector('.art-row-publish-label');
-            if (label) label.textContent = this._artPushOn() ? 'push' : (pub ? (stale ? '変更を公開' : '再公開') : '公開');
+            pubItem.dataset.act = a.published ? 'republish' : 'publish';
         }
-        // イシュー#966: push の道では ⋯ に「管理画面で開く」(ハブの /me?tab=posts)。送り先が GitHub なら出さない
+        // イシュー#966: ⋯ に「管理画面で開く」(ハブの /me?tab=posts)。送り先が GitHub なら出さない
         const adminItem = menu.querySelector('[data-row-act="admin"]');
         if (adminItem) {
-            const url = this._artPushOn() && this._artPushTarget() === 'hub' ? this._artHubAdminUrl() : '';
+            const url = this._artPushTarget() === 'hub' ? this._artHubAdminUrl() : '';
             adminItem.hidden = !url;
             if (url) adminItem.setAttribute('href', url); else adminItem.removeAttribute('href');
-        }
-        const openItem = menu.querySelector('[data-row-act="open"]');
-        if (openItem) {
-            // publicId 未発番の公開済み記事は出さない (再公開で発番される今の動きのまま)
-            const url = cards && !this._artPushOn() && a.published && a.publicId ? this._artPageUrl(a) : '';
-            openItem.hidden = !url;
-            if (url) openItem.setAttribute('href', url); else openItem.removeAttribute('href');
         }
         menu.hidden = false;
         btn.setAttribute('aria-expanded', 'true');
@@ -5927,19 +5706,14 @@ class _ArticleEditorMethods {
         this._artRowMenuBtn = null;
     }
 
-    // 中身は記事を開いた時の ⋯ (art-dup/art-unpublish/art-del) と同じ関数。終わったら一覧を描き直す
+    // 中身は記事を開いた時の ⋯ (art-del) と同じ関数。終わったら一覧を描き直す
     async _artRowMenuAction(act) {
         const id = this._artRowMenuId;
         this._artCloseRowMenu();
-        if (act === 'open' || act === 'admin') return; // リンクそのものが新しいタブで開く (admin＝イシュー#966 の管理画面)
+        if (act === 'admin') return; // リンクそのものが新しいタブで開く (admin＝イシュー#966 の管理画面)
         if (!id || !this._isSyncReady()) return;
         if (act === 'publish') {
             await this._artPublishFromList(id);
-        } else if (act === 'dup') {
-            await this._artDuplicate(id);
-            this._artRenderList();
-        } else if (act === 'unpublish') {
-            await this._artUnpublish(id);
         } else if (act === 'del') {
             const did = await this._artDelete(id);
             if (did) this._artRenderList();
@@ -5950,57 +5724,23 @@ class _ArticleEditorMethods {
         await this._artPublishArticle(id);
     }
 
-    // 記事の公開を取り消す (published=false にして再 push → 削除同期で実サイトから消える)
-    async _artUnpublish(id, { confirmed = false, quiet = false } = {}) {
-        if (this._artPushOn()) return false; // イシュー#966: push の道に取り消しは無い (公開する/しないはハブの管理画面で決める)
-        return this._artRunExclusive(id, async () => {
-            const article = this.publishArticleStore.get(id);
-            if (!article) return;
-            // confirmed＝まとめての取消で確認を済ませた (イシュー#785 step7)
-            const ok = confirmed || await confirmDialog({
-                title: '公開を取り消す',
-                message: `「${article.title}」を公開サイトから削除します。\n（他の公開中記事はそのまま残ります）`,
-                okLabel: '公開を取り消す', danger: true
-            });
-            if (!ok) return;
-            this._artBeginBusy(id, '公開を取り消しています…');
-            try { await this.publishArticleStore.update(id, { published: false }); }
-            catch (e) { toast('保存に失敗: ' + e.message, { type: 'error' }); return; }
-            // export→失敗時ロールバックの共通実体 (_artPublishArticle/_artDelete と共通化・イシュー#374案D)
-            const r = await this._artExportOrRollback(id, true, { op: 'unpublish' });
-            if (!r.ok) {
-                if (r.rollbackFailed) {
-                    toast('公開の状態を戻せず、一覧の表示が実際と違う事があります。', { type: 'error' });
-                }
-                this._artRenderList();
-                return;
-            }
-            if (this._artEditingId === id) {
-                this._artDraft.published = false;
-                const unpub = document.getElementById('art-unpublish'); if (unpub) unpub.hidden = true;
-            }
-            if (!quiet) toast(`「${article.title}」の公開を取り消しました。`, { type: 'success' });
-            this._artRenderList();
-        }, { kind: 'unpublish', quiet });
-    }
-
     async _artDelete(id) {
         return this._artRunExclusive(id, async () => {
             const a = this.publishArticleStore.get(id);
-            // 公開中の記事の削除 (ADR-099): ハブ公開なら公開を取り消して再 push してから削除する (R2 と索引から即座に消える)。
-            // 自前公開 (GitHub) は従来どおり記事だけ削除し、公開先のページは次回公開まで残る (ハブは自前公開を管理しない)。
+            // push 済みの記事の削除 (ADR-099): ハブならハブの記事を消してから削除する (R2 と索引から即座に消える)。
+            // 自前公開 (GitHub) は記事だけ削除し、公開先のページは残る (ハブは自前公開を管理しない)。
             const wasPublished = !!(a && a.published);
             const viaHub = wasPublished && this.exporter._resolvePublishConfig().target === 'hub';
-            const note = viaHub ? (this._artPushOn() ? '\nAsayake Reads からも消えます。' : '\n公開中のページも公開サイトから取り下げます。') // イシュー#966: push の道の字 (字は #966 step6 で確定)
+            const note = viaHub ? '\nAsayake Reads からも消えます。'
                 : (wasPublished ? '\n公開先のページは次回公開まで残ります。' : '');
             const ok = await confirmDialog({ title: '記事を削除', message: `「${a ? a.title : ''}」を削除します。${note}`, okLabel: '削除', danger: true });
             if (!ok) return false;
             this._artBeginBusy(id, '削除しています…');
             if (viaHub) {
-                // _artUnpublish と同じ順序: published=false にして再 push。失敗したら公開状態を戻し、記事は削除しない。
+                // published=false にしてから、ハブの記事を消す。失敗したら公開状態を戻し、記事は削除しない。
                 try { await this.publishArticleStore.update(id, { published: false }); }
                 catch (e) { toast('保存に失敗: ' + e.message, { type: 'error' }); return false; }
-                // export→失敗時ロールバックの共通実体 (_artPublishArticle/_artUnpublish と共通化・イシュー#374案D)
+                // export→失敗時ロールバックの共通実体 (_artPublishArticle と共通化・イシュー#374案D)
                 const r = await this._artExportOrRollback(id, true, { op: 'unpublish' });
                 if (!r.ok) {
                     if (r.rollbackFailed) {
@@ -6037,32 +5777,6 @@ class _ArticleEditorMethods {
         } catch (e) {
             toast('複製できませんでした。保存先への接続を確認してください。', { type: 'error' });
             console.error('記事の複製に失敗:', e);
-        }
-    }
-
-    // 一括更新: 公開中記事をまとめて再 push (公開状態は変えない・一括「公開」ではない)
-    async _artRepublishAll() {
-        const published = this.publishArticleStore.articles().filter(a => a.published);
-        if (!published.length) { toast('公開中の記事がありません。', { type: 'warn' }); return; }
-        // 進行表示 (ui-standards §2-5: 1秒以上かかる操作は必ず合図を出す)
-        const btn = document.getElementById('art-republish-all');
-        const orig = btn ? btn.innerHTML : '';
-        if (btn) { btn.disabled = true; btn.innerHTML = `<span class="h-icon" data-icon="loader" data-icon-size="13"></span>更新中…`; if (window.applyIcons) window.applyIcons(btn); }
-        try {
-            // イシュー#896: 一括更新は公開中の全記事を出す＝記事ごとの道でも対象は公開中の全部 (切り替え '0' は今の export)
-            const r = await this._runPublishExport({ publishIds: published.map(a => a.id) });
-            if (!r.ok) return;
-            const errSummary = r.result.errors.length > 0 ? `\n(注意 ${r.result.errors.length} 件)` : '';
-            // 更新記事が1件ならその記事の URL、複数ならどれか1つに決められないためサイトのトップ
-            // (全記事への入口として妥当) を案内する (イシュー#152)。
-            const updatedArticles = r.result.articles || [];
-            const publishUrl = updatedArticles.length === 1
-                ? this._artArticleUrl(r.result.siteUrl, updatedArticles[0].publicId)
-                : r.result.siteUrl;
-            toast(`公開中の ${r.result.published} 記事を更新しました。\n公開 URL: ${publishUrl}${errSummary}`, { type: 'success' });
-            this._artRenderList();
-        } finally {
-            if (btn) { btn.disabled = false; btn.innerHTML = orig; if (window.applyIcons) window.applyIcons(btn); }
         }
     }
 

@@ -900,7 +900,7 @@
             <div id="art-list-view">
                 <div class="pp-list-head">
                     <p class="pp-hint">本棚を素材にした記事を作り、公開します。公開名義・公開先・本棚トップの見た目は <strong>公開の設定</strong> で選べます。</p>
-                    <p class="pp-hint pp-push-dest" id="art-push-dest" hidden></p><!-- イシュー#966: push の道だけ「送り先：ハブ／GitHub」(変えるのは公開の設定) -->
+                    <p class="pp-hint pp-push-dest" id="art-push-dest"></p><!-- イシュー#966:「送り先：Asayake Reads／GitHub」(変えるのは公開の設定) -->
                     <div class="pp-list-head-actions">
                         <button id="art-settings-open" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="settings" data-icon-size="14"></span>公開の設定</button>
                         <button id="art-new" class="btn btn-primary btn-small"><span class="h-icon" data-icon="plus" data-icon-size="14"></span><span class="pp-lbl-full">新規作成</span><span class="pp-lbl-short">新規</span></button>
@@ -943,45 +943,35 @@
                         <div class="art-ls-sec">絞り込み</div>
                         <div class="art-ls-group" role="radiogroup" aria-label="絞り込み">
                             <button type="button" class="art-ls-item" role="radio" data-filter="all" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">すべて</span><span class="art-ls-n"></span></button>
-                            <button type="button" class="art-ls-item" role="radio" data-filter="published" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">公開中</span><span class="art-ls-n"></span></button>
-                            <button type="button" class="art-ls-item" role="radio" data-filter="unpublished" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">未公開</span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="published" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">push済</span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="unpublished" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">未push</span><span class="art-ls-n"></span></button>
                             <button type="button" class="art-ls-item" role="radio" data-filter="empty" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">中身が空</span><span class="art-ls-n"></span></button>
                             <button type="button" class="art-ls-item" role="radio" data-filter="variant" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">別の版あり</span><span class="art-ls-n"></span></button>
                         </div>
                     </div>
                 </div>
-                <!-- イシュー#779: 一覧の行の ⋯ (複製・公開の取消・削除)。中身は記事を開いた時の ⋯ と同じ関数を呼ぶ。1つを使い回し、押した行のボタンに付けて出す -->
+                <!-- イシュー#779: 一覧の行の ⋯ (push・管理画面で開く・削除)。複製は記事を開いた時の ⋯ に在る。中身は記事を開いた時の ⋯ と同じ関数を呼ぶ。1つを使い回し、押した行のボタンに付けて出す -->
                 <div id="art-row-menu" class="art-more-menu" role="menu" hidden>
-                    <!-- イシュー#785: 格子のカードでは公開 (公開｜変更を公開｜再公開・data-act は前の行のボタンと同じ publish/republish) と公開ページを開く (公開中で URL がある時だけ) もここ -->
-                    <button class="art-more-item" type="button" role="menuitem" data-row-act="publish" data-act="publish" hidden><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-row-publish-label">公開</span></button>
-                    <a class="art-more-item" role="menuitem" data-row-act="open" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>公開ページを開く</a>
-                    <button class="art-more-item" type="button" role="menuitem" data-row-act="dup"><span class="h-icon" data-icon="copy" data-icon-size="14"></span>複製</button>
-                    <!-- イシュー#966: push の道だけ出す (ハブの管理画面 /me?tab=posts・href は _artHubAdminUrl) -->
+                    <!-- イシュー#785: 格子のカードでは push もここ (data-act は前の行のボタンと同じ publish/republish) -->
+                    <button class="art-more-item" type="button" role="menuitem" data-row-act="publish" data-act="publish" hidden><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-row-publish-label">push</span></button>
+                    <!-- イシュー#966: 送り先がハブの時だけ出す (ハブの管理画面 /me?tab=posts・href は _artHubAdminUrl) -->
                     <a class="art-more-item" role="menuitem" data-row-act="admin" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>管理画面で開く</a>
-                    <button class="art-more-item" type="button" role="menuitem" data-row-act="unpublish" hidden><span class="h-icon" data-icon="cloud-off" data-icon-size="14"></span>公開を取り消す</button>
                     <button class="art-more-item is-danger" type="button" role="menuitem" data-row-act="del"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
                 </div>
                 <!-- イシュー#785 step6: 選ぶ状態の間だけ出る下の帯 (部品は本の一覧の .bulk-bar)。#art-bulk-slot は #784 の［タグ］の置き場 -->
                 <div class="bulk-bar pp-bulk-bar" id="art-bulk-bar" role="region" aria-label="選んだ記事の操作" hidden>
-                    <!-- イシュー#795: 1行目＝件数と［すべて選択］(切り替え artBulkAll が新しい形の時だけ箱になる・前の形では display:contents で今のまま) -->
+                    <!-- イシュー#795: 1行目＝件数と［すべて選択］ -->
                     <div class="pp-bulk-head" id="art-bulk-head">
                         <span class="bulk-count" id="art-bulk-count">0本を選択中</span>
-                        <button class="btn btn-small btn-secondary" id="art-bulk-all" type="button" aria-pressed="false" hidden><span class="h-icon" data-icon="list-checks" data-icon-size="14"></span><span class="pp-bulk-all-lbl">すべて選択</span></button>
+                        <button class="btn btn-small btn-secondary" id="art-bulk-all" type="button" aria-pressed="false"><span class="h-icon" data-icon="list-checks" data-icon-size="14"></span><span class="pp-bulk-all-lbl">すべて選択</span></button>
                     </div>
                     <div class="bulk-actions">
                         <span id="art-bulk-slot" class="pp-bulk-slot"></span>
                         <button class="btn btn-small btn-secondary" id="art-bulk-tag" type="button" hidden><span class="h-icon" data-icon="tag" data-icon-size="14"></span>タグ</button>
-                        <button class="btn btn-small btn-primary" id="art-bulk-publish" type="button"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>公開</button>
-                        <button class="btn btn-small btn-warning" id="art-bulk-unpublish" type="button"><span class="h-icon" data-icon="eye-off" data-icon-size="14"></span>公開の取消</button>
+                        <button class="btn btn-small btn-primary" id="art-bulk-publish" type="button"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>push</button>
                         <button class="btn btn-small btn-danger" id="art-bulk-delete" type="button"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
-                        <button class="btn btn-small btn-secondary" id="art-bulk-exit" type="button" aria-label="やめる"><span class="h-icon" data-icon="x" data-icon-size="14"></span><span class="pp-bulk-lbl">やめる</span></button>
                     </div>
-                    <p class="pp-bulk-note" id="art-bulk-note" hidden>公開と削除は未公開の記事に、公開の取消は公開中の記事に効きます。</p>
-                </div>
-                <div class="pp-list-foot" id="art-list-foot" hidden><!-- 公開中記事が1件以上あるときだけ表示 -->
-                    <button id="art-republish-all" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="refresh-cw" data-icon-size="13"></span>一括更新</button>
-                    <span class="pp-foot-hint">公開中の記事を、まとめて出し直します。</span>
-                    <span id="art-url" class="pp-url"></span>
+                    <p class="pp-bulk-note" id="art-bulk-note" hidden>削除は未pushの記事に効きます。</p>
                 </div>
             </div>
 
@@ -1006,7 +996,7 @@
             </div>
             <div id="art-edit-view" hidden>
                 <!-- イシュー#230: ヘッダー1行 (戻る / タイトル+保存状態 / プレビュー / 公開する / ⋯)。フッターは撤去し、
-                     複製・公開の取消・削除は ⋯ メニューへ。タグは公開パネルへ移設 -->
+                     複製・削除は ⋯ メニューへ。タグは公開パネルへ移設 -->
                 <div class="art-hd">
                     <!-- X3(イシュー#528): 左は「← 記事の一覧」。狭幅はart-hd-lbl(8114行)が隠れアイコンのみになる -->
                     <button id="art-back" class="btn btn-secondary btn-small" title="記事の一覧へ戻る" aria-label="記事の一覧へ戻る"><span class="h-icon" data-icon="arrow-left" data-icon-size="15"></span><span class="art-hd-lbl">記事の一覧</span></button>
@@ -1019,7 +1009,7 @@
                     <button id="art-look-btn" class="btn btn-secondary btn-small art-edit-only" type="button" title="見た目（テンプレート・配色）" aria-label="見た目"><span class="h-icon" data-icon="palette" data-icon-size="14"></span><span class="art-hd-lbl">見た目</span></button>
                     <button id="art-preview" class="btn btn-secondary btn-small" aria-label="プレビュー"><span class="h-icon" data-icon="eye" data-icon-size="14"></span><span class="art-hd-lbl">プレビュー</span></button>
                     <div class="art-hd-publish-group art-edit-only">
-                        <button id="art-publish-header" class="btn btn-primary btn-small" title="公開" aria-label="公開"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-hd-lbl">公開する</span></button>
+                        <button id="art-publish-header" class="btn btn-primary btn-small" title="push" aria-label="push"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-hd-lbl">push</span></button>
                     </div>
                     <button id="art-mode-edit" class="btn btn-primary btn-small art-view-only" type="button" title="編集" aria-label="編集"><span class="h-icon" data-icon="pencil" data-icon-size="14"></span>編集</button>
                     <button id="art-mode-done" class="btn btn-primary btn-small art-edit-only" type="button" title="完了" aria-label="完了"><span class="h-icon" data-icon="check" data-icon-size="14"></span>完了</button>
@@ -1028,7 +1018,6 @@
                         <div id="art-more-menu" class="art-more-menu" role="menu" hidden>
                             <button id="art-width-preview" class="art-more-item" type="button" role="menuitem"><span class="h-icon" data-icon="eye" data-icon-size="14"></span>表示幅を切り替えて見る</button>
                             <button id="art-dup" class="art-more-item" type="button" role="menuitem"><span class="h-icon" data-icon="copy" data-icon-size="14"></span>複製</button>
-                            <button id="art-unpublish" class="art-more-item" type="button" role="menuitem" hidden><span class="h-icon" data-icon="cloud-off" data-icon-size="14"></span>公開を取り消す</button>
                             <button id="art-del" class="art-more-item is-danger" type="button" role="menuitem"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
                         </div>
                     </span>
@@ -1129,7 +1118,7 @@
                      キーボード表示中はこのバーを隠し、#art-kb-bar に差し替える (下の要素)。 -->
                 <div id="art-edit-bottom-bar" class="art-edit-bottom-bar" role="toolbar" aria-label="記事の操作">
                     <button type="button" id="art-bar-look" class="art-bar-btn"><span class="h-icon" data-icon="palette" data-icon-size="18"></span><span>見た目</span></button>
-                    <button type="button" id="art-bar-publish" class="art-bar-btn"><span class="h-icon" data-icon="upload-cloud" data-icon-size="18"></span><span class="art-bar-lbl">公開</span></button>
+                    <button type="button" id="art-bar-publish" class="art-bar-btn" title="push" aria-label="push"><span class="h-icon" data-icon="upload-cloud" data-icon-size="18"></span><span class="art-bar-lbl">push</span></button>
                     <button type="button" id="art-bar-done" class="art-bar-btn art-bar-btn-primary"><span class="h-icon" data-icon="check" data-icon-size="18"></span><span>完了</span></button>
                 </div>
 
@@ -1311,16 +1300,15 @@
     <div id="art-publish-modal" class="modal art-publish-modal" role="dialog" aria-modal="true" aria-labelledby="art-pub-title">
         <div class="modal-content art-pub-content">
             <button class="modal-close" id="art-pub-close" aria-label="閉じる">×</button>
-            <!-- U1 (イシュー#276): updatedAt > lastBuiltAt (公開中かつ未反映の変更あり) のときだけ見出し/ボタンを「更新」表記に切り替える (_artRenderPublishPanel) -->
-            <div class="modal-header"><h2 id="art-pub-title"><span class="h-icon" data-icon="upload-cloud" data-icon-size="20"></span><span id="art-pub-title-text">公開</span></h2></div>
+            <div class="modal-header"><h2 id="art-pub-title"><span class="h-icon" data-icon="upload-cloud" data-icon-size="20"></span><span id="art-pub-title-text">push</span></h2></div>
             <div class="art-pub-body" data-ov-scroll>
                 <details class="art-pub-sec art-pub-check" id="art-pub-check">
                     <summary id="art-pub-check-sum"></summary>
                     <ul id="art-pub-check-list" class="art-pub-check-list"></ul>
                 </details>
-                <p class="pp-hint art-pub-push-note" id="art-pub-push-note" hidden></p><!-- イシュー#966: 自前 GitHub の push の道だけ「pushした記事がそのまま公開されます」の1行 (_artPushConfirmLine と同じ字) -->
+                <p class="pp-hint art-pub-push-note" id="art-pub-push-note" hidden></p><!-- イシュー#966: 送り先が自前 GitHub の時だけ「pushした記事がそのまま公開されます」の1行 (_artPushConfirmLine と同じ字) -->
                 <section class="art-pub-sec" id="art-pub-target-sec">
-                    <h3 id="art-pub-target-h">公開先</h3><!-- イシュー#1022: push の道では「送り先」(中の行と同じ字・_artRenderPubTarget が書き換える) -->
+                    <h3 id="art-pub-target-h">送り先</h3>
                     <div id="art-pub-target"></div>
                 </section>
                 <section class="art-pub-sec">
@@ -1352,7 +1340,7 @@
             </div>
             <div class="art-pub-foot">
                 <button type="button" id="art-pub-cancel" class="btn btn-secondary btn-small">閉じる</button>
-                <button type="button" id="art-pub-go" class="btn btn-primary btn-small"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span id="art-pub-go-label">公開する</span></button>
+                <button type="button" id="art-pub-go" class="btn btn-primary btn-small"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span id="art-pub-go-label">pushする</span></button>
             </div>
         </div>
     </div>
@@ -1810,7 +1798,6 @@
     <script defer src="js/github-auth.js?v=2026122810"></script>
     <script defer src="js/hub-adapter.js?v=2026122070"></script>
     <!-- イシュー#966: push の道の判定 (hub-adapter.js の後) -->
-    <script defer src="js/publish-mode.js?v=2026122056"></script>
     <script defer src="js/sync-config.js?v=2026111641"></script>
     <script defer src="js/hub-auth.js?v=2026122057"></script>
     <script defer src="js/storage.js?v=2026120704"></script>

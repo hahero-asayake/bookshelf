@@ -30,17 +30,12 @@ export async function openArtSettingsFromList(page) {
     await page.locator('#art-head-menu [data-head-act="settings"]').click();
 }
 
-// 行の公開ページの URL のリンク。格子のカードでは ⋯ を開いた中の「公開ページを開く」(出ていない時は 0 件)、前の形では行の URL の行
-export async function artRowUrlLink(row) {
-    const isCard = await row.evaluate(el => el.classList.contains('pp-card'));
-    if (!isCard) return row.locator('.pp-row-url a');
-    const page = row.page();
-    const menu = page.locator('#art-row-menu');
-    if (!(await menu.isVisible())) {
-        await row.locator('.pp-row-more').click();
-        await expect(menu).toBeVisible();
-    }
-    return menu.locator('a[data-row-act="open"]:not([hidden])');
+// 行の ⋯ を開く (開いていれば何もしない)
+export async function openArtRowMenu(row) {
+    const menu = row.page().locator('#art-row-menu');
+    if (await menu.isVisible()) return;
+    await row.locator('.pp-row-more').click();
+    await expect(menu).toBeVisible();
 }
 
 // 行の ⋯ を閉じる (開いていなければ何もしない)

@@ -119,9 +119,9 @@ test.describe('保存先を決めない操作では「決めた」扱いにな�
         expect((await readSync(page)).configured).toBe(false);
 
         // 公開の書き出しを動かす。画面から公開するには記事の作成が要るため、記事の画面が呼ぶ書き出し
-        // (BookshelfExporter.export) をそのまま呼ぶ。
+        // (BookshelfExporter.publishArticles) をそのまま呼ぶ。
         const error = await page.evaluate(async () => {
-            try { await window.bookshelf.exporter.export(); return null; } catch (e) { return e.message; }
+            try { await window.bookshelf.exporter.publishArticles(['none']); return null; } catch (e) { return e.message; }
         });
 
         expect(error).toBe('保存先が未接続です');

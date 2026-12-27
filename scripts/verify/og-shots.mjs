@@ -2,7 +2,7 @@
 //  1) PublishOgpImage.render を実 Chromium で回し、ケース別に PNG を保存する (desktop 6 ケース + 390px 1 ケース)。
 //     見た目は目視だけにせず座標・画素で測る: 左揃え線・タグ内文字の縦中央・フッターの基線・はみ出し・
 //     余白ゾーンが背景 1 色のまま (=グラデーション無し) ・アクセント帯が単色。
-//  2) 公開経路 (exporter.export → hub /publish をモック) を通して出力された files をディスクに書き出す。
+//  2) 公開経路 (exporter.publishArticles → hub /publish をモック) を通して出力された files をディスクに書き出す。
 //     → `python3 -m http.server --directory <OUT>/site` で配信して curl で meta / Content-Type を確認する。
 // 実行: PLAYWRIGHT_BROWSERS_PATH=... node scripts/verify/og-shots.mjs [BASE=http://localhost:8000]
 import { chromium } from '@playwright/test';
@@ -155,7 +155,7 @@ const publicId = await page.evaluate(async () => {
     const a = await s.create({ title: 'わたしを構成する10冊', tags: ['エッセイ', '漫画'], published: true, theme: { layout: 'card', color: 'blue' },
         blocks: [{ type: 'text', markdown: '## はじめに\n\n人生で何度も読み返した本を、**10冊**だけ選びました。[出典](https://example.com)' }] });
     await s.ensurePublicId(a.id);
-    await window.bookshelf.exporter.export();
+    await window.bookshelf.exporter.publishArticles([a.id]);
     return s.get(a.id).publicId;
 });
 for (const f of captured.files) {

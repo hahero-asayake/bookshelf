@@ -41,7 +41,7 @@ const BookshelfExporter = window.BookshelfExporter;
 
 // 自分のページ (一覧) の並べ方 (イシュー#909): ハブの /top (created_at DESC) と同じ決まり。
 //  - 初めて公開した時刻 publishedAt が新しい順・同じ時刻は後に作った記事 (控えの順の後ろ) が先・0 は末尾
-//  - 並べるのは generator._indexHtml の1か所＝記事ごとの公開・取り消し・反映・全記事の出し直しの全部の道で同じ順
+//  - 並べるのは generator._indexHtml の1か所 (アプリは一覧を送らない・#1004。作り手だけが残っている)
 //  - JSON-LD の ItemList も同じ順
 const theme = { layout: 'book-a-shelf-a', color: 'aqua-white' };
 const { sortIndexItems } = PublishArticleGenerator;
@@ -71,17 +71,12 @@ function makeApp({ published = PUBLISHED, arts = articles() } = {}) {
             }),
             serialWrite: (fn) => fn()
         },
-        _pubProfileForPublish: () => ({ publicProfile: { bio: '', links: [] }, profile: { displayName: 'アリス' } }),
         publishArticleStore: {
             load: async () => arts,
             update: async (id, patch) => { app._updates.push({ id, patch }); },
             ensurePublicId: async () => 'x',
-            loadSiteTheme: async () => '',
-            loadAvatar: async () => null,
             loadPublished: async () => (published ? PublishArticleStore.normalizePublished(published) : null),
-            savePublished: async () => {},
-            loadPagePublished: async () => null,
-            savePagePublished: async () => {}
+            savePublished: async () => {}
         }
     };
     app.publishArticleGenerator = new PublishArticleGenerator(app);
@@ -130,22 +125,13 @@ describe('sortIndexItems (並べる決まり)', () => {
     });
 });
 
-describe('一覧 (index.html) の順: 全部の道で同じ決まり', () => {
-    it('記事ごとの公開 publishArticles: 今回組まない記事も控えの時刻で並ぶ・JSON-LD も同じ順', async () => {
-        await new BookshelfExporter(makeApp()).publishArticles(['P']);
-        const o = orderOf(topOf(hub.calls[0]));
+describe('一覧 (index.html) の順', () => {
+    it('渡した控えの並びを同じ決まりで並べる・JSON-LD も同じ順', async () => {
+        const indexItems = Object.values(PUBLISHED.items).map(it => ({ ...it, updatedAt: it.builtAt }));
+        const r = await makeApp().publishArticleGenerator.build([], { siteBaseUrl: 'https://bookshelf.example/alice', target: 'hub', siteId: 'sa', indexItems });
+        const o = orderOf(topOf(r));
         expect(o.li).toEqual(WANT);
         expect(o.ld).toEqual(WANT);
-    });
-    it('初めて公開する記事は今の時刻＝先頭に来る', async () => {
-        const items = { ...PUBLISHED.items };
-        delete items.P;
-        await new BookshelfExporter(makeApp({ published: { v: 1, items } })).publishArticles(['P']);
-        expect(orderOf(topOf(hub.calls[0])).li).toEqual(['pidP', 'pidR', 'pidQ', 'pidS']);
-    });
-    it('取り消し unpublishArticles: 残った記事が同じ決まりで並ぶ', async () => {
-        await new BookshelfExporter(makeApp()).unpublishArticles(['Q']);
-        expect(orderOf(topOf(hub.calls[0])).li).toEqual(['pidR', 'pidP', 'pidS']);
     });
 });
 
@@ -212,7 +198,7 @@ describe('一覧のカード (indexCardHtml・_indexHtml)', () => {
             }
         } finally { if (DP) globalThis.DOMParser = DP; }
     });
-    it('記事ごとの公開: 今回の記事はこの回の説明・タグ・絵の版、他の記事は控えの欄でカードを組み、控えに残す', async () => {
+    it('記事ごとの公開: 今回の記事はこの回のタグを、他の記事は前の欄を控えに残す', async () => {
         const items = JSON.parse(JSON.stringify(PUBLISHED.items));
         items.P = { ...items.P, description: '前の説明P', tags: ['前'], ogHash: 'hP' };
         const arts = articles();
@@ -221,12 +207,6 @@ describe('一覧のカード (indexCardHtml・_indexHtml)', () => {
         let saved = null;
         app.publishArticleStore.savePublished = async (d) => { saved = PublishArticleStore.normalizePublished(d); };
         await new BookshelfExporter(app).publishArticles(['Q']);
-        const html = topOf(hub.calls[hub.calls.length - 1]);
-        expect(html).toContain('src="./pidP/og.png?v=hP"');
-        expect(html).toContain('<p class="desc">前の説明P</p>');
-        expect(html).toContain('src="./pidQ/og.png');   // 単体では絵を描かない (ogHash なし)＝版は E2E で見る
-        expect(html).toContain('#今のタグ');
-        expect(html).toContain('src="./pidR/og.png"');   // 欄の無い控え＝題だけのカード
         expect(saved.items.Q.tags).toEqual(['今のタグ']);
         expect(saved.items.P.description).toBe('前の説明P');
     });
