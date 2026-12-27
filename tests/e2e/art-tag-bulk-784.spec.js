@@ -87,6 +87,26 @@ test('選んだ記事にまとめて付ける・入りきらない記事は付�
     expect(await savedTags(page)).toEqual({ a01: ['小説', '旅'], a02: ['小説', '旅'], a03: ['一', '二', '三', '四', '五'], a04: ['旅', '小説'] });
 });
 
+// イシュー#1036: ボタンが1つの箱 (cancelLabel:null) を通る実際の入口はここだけ＝Enter で閉じられる事を守る。
+// 閉じるとフォーカスは [選ぶ] へ戻る。同じ Enter でそこがもう一度押されると、選ぶ状態に入り直してしまう (帯が残る)
+test('付けた件数の箱 (ボタン1つ) は Enter で閉じ、選ぶ状態も片付く', async ({ page }) => {
+    await boot(page);
+    await pickAll(page);
+    await chooseTags(page);
+    const before = await page.evaluate(() => window.writes784);
+    await page.click('#art-tag-bulk-apply');
+    const box = page.locator('.cfm-overlay');
+    await expect(box).toContainText('3本に付けました');
+    await expect(box.locator('.cfm-cancel')).toHaveCount(0);
+    await expect(box.locator('.cfm-ok')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(box).toHaveCount(0);
+    await expect(page.locator('#art-tag-sheet')).toBeHidden();
+    await expect(page.locator('#art-bulk-bar')).toBeHidden();
+    expect(await page.evaluate(() => window.writes784) - before).toBe(1);
+    expect(await savedTags(page)).toEqual({ a01: ['小説', '旅'], a02: ['小説', '旅'], a03: ['一', '二', '三', '四', '五'], a04: ['旅', '小説'] });
+});
+
 test('書き込みが失敗したら何も付けず知らせ、画面と選んだ状態は残す', async ({ page }) => {
     await boot(page);
     await pickAll(page);

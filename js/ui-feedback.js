@@ -155,8 +155,17 @@
                 resolve(result);
             };
             const onKey = (e) => {
-                if (window.Surface.isEsc(e)) { e.stopPropagation(); done(false); }
-                if (e.key === 'Enter') { e.stopPropagation(); done(true); }
+                if (window.Surface.isEsc(e)) { e.stopPropagation(); done(false); return; }
+                if (e.key !== 'Enter') return;
+                // 変換を確定する Enter は箱の返事にしない (keyCode 229＝Safari は確定の後に isComposing:false で届く)
+                if (e.isComposing || e.keyCode === 229) return;
+                // ここから先は箱が Enter を引き取る: ボタンの元の click を止め、返事は下の1回だけにする
+                e.stopPropagation();
+                e.preventDefault();
+                // 押しっぱなしの続き (箱を開いた Enter の続き) では決めない。離して押し直した Enter だけを返事にする
+                if (e.repeat) return;
+                // [キャンセル] にフォーカスがある時は閉じるだけ。それ以外 ([OK]・箱の中のほかの所) は今までどおり「はい」
+                done(document.activeElement !== cancelBtn);
             };
             okBtn.addEventListener('click', () => done(true));
             cancelBtn.addEventListener('click', () => done(false));
