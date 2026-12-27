@@ -10,7 +10,6 @@ import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHub
 async function boot(page) {
     const hub = createHubStateForTest();
     seedHubDataForTest(hub);
-    hub.pushSplit = true;
     await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
     await mockHubForTest(page, hub);
     await bootAppForTest(page);

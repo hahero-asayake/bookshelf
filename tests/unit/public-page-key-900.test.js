@@ -1,7 +1,7 @@
 // イシュー#900: 自分のページの「まだ出ていない変更」を、端末の時刻ではなく内容の指紋で判定する。
 // PublicProfile.pageKey({ pubProfile, avatar, themeColor }) は、自分のページに出る物 (名義・自己紹介・リンク・アイコンの版・配色) を
 // 正規化して1つの文字列にする。保存先 private/publish/page.json に反映の時の値を置き、開いた時の値と比べる。
-// ここでは正規化 (同じ物は同じ値・違う物は別の値) だけを見る。2台で開く経路は tests/e2e/publish-page-state-900.spec.js。
+// ここでは正規化 (同じ物は同じ値・違う物は別の値) だけを見る。
 import { describe, it, expect } from 'vitest';
 
 await import('../../js/publish-ogp-image.js');

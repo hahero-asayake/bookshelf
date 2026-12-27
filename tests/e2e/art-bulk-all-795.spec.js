@@ -320,33 +320,6 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         expect(await page.evaluate(() => window.bookshelf.publishArticleStore.articles().length)).toBe(12);
     });
 
-    test('E 新しい形では下の［一括更新］が出ない。artBulkAll・artListBulk・artListTools が 0 なら出て動く', async ({ page }) => {
-        await boot(page, { articles: sampleArticles(12) });
-        await expect(page.locator('#art-list-foot')).toBeHidden();
-        for (const flags of [{ artBulkAll: '0' }, { artListBulk: '0' }, { artListTools: '0' }]) {
-            const p2 = await page.context().newPage();
-            await boot(p2, { articles: sampleArticles(12), flags });
-            await expect(p2.locator('#art-list-foot')).toBeVisible();
-            await expect(p2.locator('#art-republish-all')).toBeVisible();
-            await p2.click('#art-republish-all');
-            await expect.poll(() => p2.evaluate(() => window.exports795)).toBe(1);
-            await p2.close();
-        }
-    });
-
-    test('F 切り替え artBulkAll 0 は前の形 (［×やめる］あり・すべて選択なし・［公開］は未公開だけ・説明の文は前のまま)', async ({ page }) => {
-        await boot(page, { articles: sampleArticles(8), flags: { artBulkAll: '0' } });
-        await sel(page).click();
-        await expect(page.locator('#art-bulk-exit')).toBeVisible();
-        await expect(allBtn(page)).toBeHidden();
-        await pick(page, ['a05']);
-        await expect(page.locator('#art-bulk-publish')).toBeDisabled();
-        await pick(page, ['a01']);
-        await expect(page.locator('#art-bulk-note')).toHaveText('公開と削除は未公開の記事に、公開の取消は公開中の記事に効きます。');
-        await page.click('#art-bulk-exit');
-        await expect(bar(page)).toBeHidden();
-    });
-
     // px の絶対値は書かず、同じ実行の中の要素どうしで比べる (#748)
     test('G1 390px：件数・すべて選択・操作の揃い、横のはみ出し0、アイコン＋ラベル、新しい説明の文', async ({ page }) => {
         await boot(page, { articles: sampleArticles(8) });

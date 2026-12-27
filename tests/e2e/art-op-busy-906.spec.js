@@ -214,37 +214,6 @@ const articleOf = (page, id) => page.evaluate((id) => window.bookshelf.publishAr
 
 test.beforeEach(() => { Object.assign(M, { slow: false, log: [], holdPath: null, held: false, release: null, failPublish: false }); });
 
-test('[今の道] ① 編集の⋯: 取り消しの途中は［削除］が押せない見た目と理由・状態の行に進行→終わると戻り、削除できる', async ({ page }) => {
-    test.setTimeout(120000);
-    const { errors } = await bootApp(page);
-    const id = await createArticleWithBook(page, '途中の削除906');
-    await publishFromList(page, id);
-    await openArtEditor(page, id);
-    await expect(page.locator('#art-save-status')).toHaveText(STATUS_RESTORED);
-
-    M.holdPath = PUBLISHED_PATH;
-    await openEditMore(page);
-    await page.click('#art-unpublish');
-    await page.click('.cfm-ok');
-    await expect.poll(() => M.held, { timeout: 30000 }).toBe(true);
-    await expect(page.locator('#art-save-status')).toHaveText('公開を取り消しています…');
-    await openEditMore(page);
-    await expect(page.locator('#art-del')).toBeDisabled();
-    await expect(page.locator('#art-del')).toHaveAttribute('title', BUSY_TITLE);
-    await page.keyboard.press('Escape');
-
-    M.holdPath = null; M.release();
-    await expect(page.locator('.toast-success', { hasText: '公開を取り消しました' })).toBeVisible({ timeout: 15000 });
-    // 状態の行は空でなく、保存の状態へ戻る
-    await expect(page.locator('#art-save-status')).toHaveText(STATUS_RESTORED);
-    await openEditMore(page);
-    await expect(page.locator('#art-del')).toBeEnabled();
-    await page.click('#art-del');
-    await page.click('.cfm-ok');
-    await expect.poll(() => articleOf(page, id), { timeout: 15000 }).toBeNull();
-    expect(errors).toEqual([]);
-});
-
 test('[今の道] ② 一覧の⋯・書込4秒: 取り消しの /publish の直後に⋯を開くと［削除］が押せない見た目と理由で見える→終わると削除できる', async ({ page }) => {
     test.setTimeout(120000);
     const { errors, getPublishCount } = await bootApp(page);

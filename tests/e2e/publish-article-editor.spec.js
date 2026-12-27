@@ -1063,133 +1063,6 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         expect(errors).toEqual([]);
     });
 
-    test('公開中記事の一括更新: 1件だけならその記事URL、複数件ならサイトのトップ+件数を案内する (イシュー#152)', async ({ page }) => {
-        // イシュー#795: 新しい形では［一括更新］を出さない＝前の形 (切り替え artBulkAll='0') で動く保証として残す
-        await page.addInitScript(() => localStorage.setItem('bookshelf.flag.artBulkAll', '0'));
-        const { errors, hubCaptured } = await bootAppForPublish(page);
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-
-        // 1本目を作成・公開 (この時点では公開中記事は1件)
-        await page.click('#art-new');
-        await page.fill('#art-title', '一括更新テスト1');
-        await addBlock(page, 'text', 'first');
-        await fillTextBlock(page, '本文1');
-        await flushArtSaveAndRemote(page);
-        await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
-        await publishViaPanel(page);
-        await expect(page.locator('.cfm-box')).toBeVisible();
-        await page.click('.cfm-ok');
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-        const id1 = await getArtEditingId(page);
-        const article1 = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id1);
-
-        // 一覧に戻り、公開中1件のみで一括更新 → その記事の個別URLを案内する
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await expect(page.locator('#art-list-view')).toBeVisible();
-        hubCaptured.files = null;
-        await closePublishPanelIfOpen(page);
-        await page.click('#art-republish-all');
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-        // イシュー#515: CIの遅い環境では、直前の記事公開toastがまだDOMに残っている間に
-        // `.last()`を1回読むと、古いtoastを一括更新のtoastと取り違える(実測・CI 0667131)。
-        // 文言(「公開中の」)で絞り込んだlocatorをtoBeVisible()で待ち、現れたものを読む
-        // (順番に頼らず、現れるべきtoastが現れたことを確かめてから読む)。
-        const republishToast1 = page.locator('.toast-success', { hasText: '公開中の' });
-        await expect(republishToast1.last()).toBeVisible();
-        let toastText = await republishToast1.last().textContent();
-        expect(toastText).toContain(`公開 URL: ${HUB}/public/sid/${article1.publicId}/`);
-
-        // 2本目を作成・公開 (これで公開中記事が2件になる)
-        await page.click('#art-new');
-        await page.fill('#art-title', '一括更新テスト2');
-        await addBlock(page, 'text', 'first');
-        await fillTextBlock(page, '本文2');
-        await flushArtSaveAndRemote(page);
-        await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
-        hubCaptured.files = null;
-        await publishViaPanel(page);
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-
-        // 一覧に戻り、公開中2件で一括更新 → 個別記事に決められないためサイトのトップ+件数を案内する
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await expect(page.locator('#art-list-view')).toBeVisible();
-        hubCaptured.files = null;
-        await closePublishPanelIfOpen(page);
-        await page.click('#art-republish-all');
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-        // イシュー#515: 同上。直前の記事2単体公開toastが残っている間に`.last()`を1回読んで
-        // 取り違えていた(CI実測の失敗そのもの)。文言で絞り込んで待つ形にそろえる。
-        const republishToast2 = page.locator('.toast-success', { hasText: '公開中の' });
-        await expect(republishToast2.last()).toBeVisible();
-        toastText = await republishToast2.last().textContent();
-        expect(toastText).toContain('公開中の 2 記事を更新しました');
-        expect(toastText).toContain(`公開 URL: ${HUB}/public/sid/`);
-        expect(toastText).not.toContain(`公開 URL: ${HUB}/public/sid/${article1.publicId}/`);
-        expect(errors).toEqual([]);
-    });
-
-    // 回帰テスト (イシュー#515): CIの遅い環境では、直前の記事単体公開のtoastがまだDOMに
-    // 残っている間に一括更新のtoastを`.last()`で1回読むと、古いtoastを取り違える
-    // (CI実機 0667131で再現)。/publishの応答をわざと遅らせて同じ窓を作り、上の
-    // 本体テストの読み方(文言で絞り込んで待つ)がこの窓でも正しく動くことを固定する。
-    test('公開中記事の一括更新: hubの応答が遅れても直前のtoastを取り違えない (イシュー#515回帰)', async ({ page }) => {
-        // イシュー#795: 新しい形では［一括更新］を出さない＝前の形 (切り替え artBulkAll='0') で動く保証として残す
-        await page.addInitScript(() => localStorage.setItem('bookshelf.flag.artBulkAll', '0'));
-        const { errors, hubCaptured } = await bootAppForPublish(page);
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-
-        await page.click('#art-new');
-        await page.fill('#art-title', '515回帰テスト1');
-        await addBlock(page, 'text', 'first');
-        await fillTextBlock(page, '本文1');
-        await flushArtSaveAndRemote(page);
-        await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
-        await publishViaPanel(page);
-        await expect(page.locator('.cfm-box')).toBeVisible();
-        await page.click('.cfm-ok');
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-
-        // 一覧に戻ってから2本目を作る(公開パネルが開いたままだと#art-newが見えない)
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await expect(page.locator('#art-list-view')).toBeVisible();
-        await closePublishPanelIfOpen(page);
-        await page.click('#art-new');
-        await page.fill('#art-title', '515回帰テスト2');
-        await addBlock(page, 'text', 'first');
-        await fillTextBlock(page, '本文2');
-        await flushArtSaveAndRemote(page);
-        await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
-        hubCaptured.files = null;
-        await publishViaPanel(page);
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-        // 記事2単体公開のtoast(「『515回帰テスト2』を公開しました」)がDOMに残っている間に、
-        // 一括更新のhub応答だけを1秒遅らせる(CIの遅さを模す)。
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await expect(page.locator('#art-list-view')).toBeVisible();
-        hubCaptured.files = null;
-        await closePublishPanelIfOpen(page);
-        await page.route(`${HUB}/**`, async (route) => {
-            const url = route.request().url();
-            if (url.includes('/publish') && route.request().method() === 'POST') {
-                const body = route.request().postDataJSON();
-                hubCaptured.files = body.files;
-                hubCaptured.deleteMissing = body.deleteMissing;
-                hubCaptured.index = body.index;
-                await new Promise((r) => setTimeout(r, 1000));
-                return route.fulfill({ json: { ok: true, siteUrl: `${HUB}/public/sid/` } });
-            }
-            return route.fallback();
-        });
-        await page.click('#art-republish-all');
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-        expect(hubCaptured.files.length).toBe(5); // 記事2件分(index.html+og.pngが2組)+サイトのindex.html
-        const republishToast = page.locator('.toast-success', { hasText: '公開中の' });
-        await expect(republishToast.last()).toBeVisible();
-        const toastText2 = await republishToast.last().textContent();
-        expect(toastText2).toContain('公開中の 2 記事を更新しました');
-        expect(errors).toEqual([]);
-    });
-
     test('星(評価)トグルをオンにすると生成HTMLに★★★☆☆とaria-labelが含まれる (イシュー#135)', async ({ page }) => {
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
@@ -1215,36 +1088,6 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         expect(errors).toEqual([]);
     });
 
-    test('[今の道] 公開を取り消すと published=false になり再度 push される (削除同期)', async ({ page }) => {
-        const { errors, hubCaptured } = await bootAppForPublish(page);
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.click('#art-new');
-        await page.fill('#art-title', '取り消しテスト');
-        await addBlock(page, 'text', 'first');
-        await fillTextBlock(page, '本文');
-        await flushArtSaveAndRemote(page);
-        await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
-
-        await publishViaPanel(page);
-        await page.click('.cfm-ok');
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-        hubCaptured.files = null;
-
-        await closePublishPanelIfOpen(page);
-        await page.click('#art-more-btn');
-        await page.click('#art-unpublish');
-        await page.click('.cfm-ok'); // 「公開を取り消す」確認 (danger ボタン)
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-        // published=false の記事は build に渡らないため、index.html だけが再 push される
-        expect(hubCaptured.files.map(f => f.path)).toEqual(['index.html']);
-
-        const id = await getArtEditingId(page);
-        const article = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
-        expect(article.published).toBe(false);
-        await expect(page.locator('#art-unpublish')).toHaveAttribute('hidden', '');
-        expect(errors).toEqual([]);
-    });
-
     test('索引 (ADR-099): ハブ公開の /publish には記事メタ (publicId・タイトル) が index として同送される', async ({ page }) => {
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
@@ -1262,34 +1105,6 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         expect(hubCaptured.index[0].publicId).toMatch(/^[0-9A-Za-z]{10}$/);
         // index の publicId は files に置いた記事 (<publicId>/index.html) と一致する
         expect(hubCaptured.files.map(f => f.path)).toContain(`${hubCaptured.index[0].publicId}/index.html`);
-        expect(errors).toEqual([]);
-    });
-
-    test('[今の道] ハブ公開中の記事を削除すると、公開取り消しの再 push (index 空) を経てから記事が削除される', async ({ page }) => {
-        const { errors, hubCaptured } = await bootAppForPublish(page);
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.click('#art-new');
-        await page.fill('#art-title', '削除連動テスト');
-        await addBlock(page, 'text', 'first');
-        await fillTextBlock(page, '本文');
-        await flushArtSaveAndRemote(page);
-        await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
-        await publishViaPanel(page);
-        await page.click('.cfm-ok');
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-        hubCaptured.files = null; hubCaptured.index = null;
-
-        await closePublishPanelIfOpen(page);
-        await page.click('#art-more-btn'); // イシュー#230: 削除・公開の取消は ⋯ メニューの中
-        await page.click('#art-del');
-        await expect(page.locator('.cfm-box')).toContainText('公開サイトから取り下げます');   // 確認文言で連動を知らせる
-        await page.click('.cfm-ok');
-        // 公開を取り消した再 push (記事が files/index から外れる = サーバが R2 と索引から消す) → 記事が一覧から消える
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-        expect(hubCaptured.files.map(f => f.path)).toEqual(['index.html']);
-        expect(hubCaptured.index).toEqual([]);
-        await expect(page.locator('#art-list-view')).toBeVisible();
-        await expect(page.locator('#art-list')).not.toContainText('削除連動テスト');
         expect(errors).toEqual([]);
     });
 
@@ -1559,73 +1374,6 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         expect(errors).toEqual([]);
     });
 
-    // 本棚トップの配色 (ADR-144・イシュー#408 案A): 公開パネルの一覧ビューに新設した「本棚トップの見た目」。
-    // 記事の「見た目」ブロックと同じ部品(_artThemeItems('color'))・同じ操作で選べる。選択→保存は即時
-    // (saveSiteTheme)だが、本棚トップ(index.html)への反映は次の公開操作のタイミング(案A)。
-    test('[今の道] 本棚トップの配色: 共有ハブ公開時だけ「本棚トップの見た目」が出る。選ぶと保存され、次の公開で本棚トップのdata-colorに反映される (ADR-144・イシュー#408)', async ({ page }) => {
-        const { errors, hubCaptured } = await bootAppForPublish(page);
-        // イシュー#442: 「本棚トップの見た目」は一覧から #/publish/settings へ移設済み(ハヘロ指摘①・ADR-145)
-        await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
-
-        const block = page.locator('#art-site-theme');
-        await expect(block).toBeVisible();
-        // イシュー#430: 選択肢は既定で閉じている(選択中の1行だけ表示)。開閉トグルを押してから選ぶ。
-        await page.click('#art-site-theme-toggle');
-        // 既定(aqua-white)で始まり、選択済み行が1つだけ aria-checked=true
-        await expect(block.locator('[aria-checked="true"]')).toHaveCount(1);
-        await expect(block.locator('[data-site-theme-color="aqua-white"]')).toHaveAttribute('aria-checked', 'true');
-
-        await block.locator('[data-site-theme-color="rose-dark"]').click();
-        await expect(block.locator('[data-site-theme-color="rose-dark"]')).toHaveAttribute('aria-checked', 'true');
-        // 既定 (#817 案C) は保存の知らせを題の下の1行へまとめる (イシュー#820)＝色の箱の中には出ない
-        await expect(page.locator('#pub-profile-saved')).toBeVisible();
-        await expect(page.locator('#pub-profile-saved')).toContainText('保存しました');
-        await expect(page.locator('#art-site-theme-hint')).toBeHidden();
-        await expect(page.locator('#art-site-theme-current')).toContainText('ローズ');
-
-        // 保存先(private/publish/site.json)に実際に書かれている (store経由の読み戻しで確認)
-        await expect.poll(() => page.evaluate(() => window.bookshelf.publishArticleStore.loadSiteTheme())).toBe('rose-dark');
-
-        // 記事を1本作って公開 → hubCaptured.files の index.html (本棚トップ) に反映されている
-        // イシュー#442: 見た目選択は設定モーダル側のため、一覧へ戻ってから新規作成する
-        await page.evaluate(() => window.bookshelf.closePublishSettingsModal());
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.click('#art-new');
-        await page.fill('#art-title', '配色反映テスト');
-        await addBlock(page, 'text', 'first');
-        await fillTextBlock(page, '本文');
-        await flushArtSaveAndRemote(page);
-        await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
-        await publishViaPanel(page);
-        await expect(page.locator('.cfm-box')).toBeVisible();
-        await page.click('.cfm-ok');
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-
-        const indexFile = hubCaptured.files.find((f) => f.path === 'index.html');
-        expect(indexFile).toBeTruthy();
-        expect(indexFile.content).toContain('data-color="rose-dark"');
-        // 記事個別ページには影響しない (既定テーマのまま)
-        const articleFile = hubCaptured.files.find((f) => f.path.endsWith('/index.html') && f.path !== 'index.html');
-        expect(articleFile.content).not.toContain('data-color="rose-dark"');
-        expect(errors).toEqual([]);
-    });
-
-    test('[今の道] 本棚トップの配色: 自前公開(GitHub)では「本棚トップの見た目」を出さない(/topが存在しないのと同じ理由・ADR-144)', async ({ page }) => {
-        const errors = [];
-        page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
-        page.on('pageerror', (err) => errors.push(String(err)));
-        await page.addInitScript(([u, l]) => {
-            localStorage.setItem('virtualBookshelf_userData', u);
-            localStorage.setItem('virtualBookshelf_library', l);
-            localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', publish: { target: 'github', owner: 'tester', repo: 'bookshelf-public' } }));
-        }, [fixtureUserData, fixtureLibrary]);
-        await page.goto('index.html');
-        await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await expect(page.locator('#art-site-theme')).toBeHidden();
-        expect(errors).toEqual([]);
-    });
-
     // イシュー#430 (②承認): 本棚トップの見た目を1行表示+開閉トグルにしたことで、公開記事モーダルの
     // 初期表示で記事一覧の1件目が画面内(1080p)に見えるようにする、という完了条件を実測で確かめる。
     test('1080pで公開記事モーダルの初期表示時、記事一覧の1件目がviewport内に見えている (イシュー#430)', async ({ page }) => {
@@ -1778,7 +1526,6 @@ test.describe('記事エディタ: スマホでの操作 (390x844・タッチ有
         expect(page.url()).toContain('index.html');
         expect(errors).toEqual([]);
     });
-
 });
 
 // 実機報告「ドラッグが効かない」(2026-08-16) の再現用。上のドラッグ2件は 390x844+hasTouch
@@ -2333,7 +2080,6 @@ test.describe('記事エディタ: 星(評価)トグル (イシュー#135)', () 
         await expect(ratingToggle).toHaveClass(/is-on/);
         expect(errors).toEqual([]);
     });
-
 });
 
 // イシュー#35: 同期先への保存・読込の失敗を握り潰さず画面に出す (例外の握り潰し修正)。
@@ -3247,12 +2993,11 @@ test.describe('記事エディタ: 本の追加ピッカーで追加済の本に
     });
 });
 
-// イシュー#430 (③step3): 記事によらない公開の設定(公開名義・アフィリエイト)の保存が経路を通して
-// 動くことを確かめる。本棚トップの配色の保存経路は同ファイル内「本棚トップの配色」テストで既に検証済み。
+// イシュー#430 (③step3): 記事によらない公開の設定(アフィリエイト)の保存が経路を通して動くことを確かめる。
 // アフィリエイト欄は GitHub 公開先ならプラン不問で表示される(_reflectAffiliateField)ため、
 // その設定で開く(Plus契約のモック構築を避ける)。
 test.describe('公開の設定: 保存が経路を通して動く (イシュー#430)', () => {
-    test('公開名義・アフィリエイトIDを入力すると userData.settings に保存される', async ({ page }) => {
+    test('アフィリエイトIDを入力すると userData.settings に保存される', async ({ page }) => {
         const errors = [];
         page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
         page.on('pageerror', (err) => errors.push(String(err)));
@@ -3260,20 +3005,16 @@ test.describe('公開の設定: 保存が経路を通して動く (イシュー#
             localStorage.setItem('virtualBookshelf_userData', u);
             localStorage.setItem('virtualBookshelf_library', l);
             localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', publish: { target: 'github', owner: 'tester', repo: 'bookshelf-public' } }));
-            localStorage.setItem('bookshelf.flag.pushGithub', '0'); // 今の道を見る (#973 で GitHub の既定が push の道になった)
         }, [fixtureUserData, fixtureLibrary]);
         await page.goto('index.html');
         await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
-        // イシュー#442: 公開名義・アフィリエイトIDは #/publish/settings (旧 #publish-section) へ移設済み(ADR-145)
+        // イシュー#442: アフィリエイトIDは #/publish/settings (旧 #publish-section) へ移設済み(ADR-145)
         await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
         await expect(page.locator('#publish-affiliate')).toBeVisible();
 
-        await page.fill('#setting-public-name', 'E2Eテスト名義');
-        await page.locator('#setting-public-name').blur();
         await page.fill('#setting-affiliate-id', 'mytag-22');
         await page.locator('#setting-affiliate-id').blur();
 
-        await expect.poll(() => page.evaluate(() => (window.bookshelf.userData.settings || {}).publicDisplayName)).toBe('E2Eテスト名義');
         await expect.poll(() => page.evaluate(() => (window.bookshelf.userData.settings || {}).affiliateId)).toBe('mytag-22');
         expect(errors).toEqual([]);
     });

@@ -407,26 +407,6 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(bulkCount(page)).toHaveText('2本を選択中');
     });
 
-    test('⑦h まとめて公開の取消：対象は公開中だけ・確認は1回・取り消すと未公開になる', async ({ page }) => {
-        const arts = few();
-        Object.assign(arts[2], { published: true, publicId: 'pub03xxxxx', lastBuiltAt: arts[2].updatedAt + 1 });
-        await boot(page, { articles: arts });
-        await stubExport(page);
-        await page.click('#art-list-select');
-        await pick(page, ['a01', 'a03', 'a05']);
-        await page.click('#art-bulk-unpublish');
-        const dlg = page.locator('.cfm-overlay');
-        await expect(dlg).toHaveCount(1);
-        await expect(dlg).toContainText('2本の記事を公開サイトから削除します。（未公開の1本はそのままです）');
-        await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '2本の記事の公開を取り消しました。' })).toBeVisible();
-        await expect(page.locator('.cfm-overlay')).toHaveCount(0); // 1件ずつの確認は出ない
-        expect((await saved(page, 'a03')).published).toBe(false);
-        expect((await saved(page, 'a05')).published).toBe(false);
-        expect((await saved(page, 'a01')).published).toBe(false);
-        await expect(page.locator('#art-bulk-bar')).toBeHidden();
-    });
-
     test('⑦d 切り替え artListBulk 0 は［選ぶ］なし (ほかのボタンと ⋯ はそのまま)', async ({ page }) => {
         await boot(page, { articles: few(), bulkFlag: '0' });
         await expect(page.locator('#art-list-tag')).toBeVisible();

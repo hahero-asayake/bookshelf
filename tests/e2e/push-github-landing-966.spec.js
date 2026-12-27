@@ -1,26 +1,25 @@
-// イシュー#966 step5: 自前 GitHub の push の道 (bookshelf.flag.pushGithub) と、ハブの管理画面の［編集］からの着地 (#/publish?pid=<publicId>)。
+// イシュー#966 step5: 自前 GitHub の push の道と、ハブの管理画面の［編集］からの着地 (#/publish?pid=<publicId>)。
 // GitHub は gate-github.js の模擬 (公開先のリポジトリは保存先と同じ模擬のリポジトリ・publish-independent-896 ④ と同じ作り)。
 // 本物のアプリの道を通す (公開は一覧の行の ⋯・着地はアプリをその URL で開く)。
 import { test, expect } from './helpers/test-base.js';
-import { getArtEditingId, openArtPublishPanelReopen, runArtRenderPublishPanel } from './helpers/art-editor.js';
+import { getArtEditingId, openArtPublishPanelReopen } from './helpers/art-editor.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, readGitHubFileForTest, putGitHubFilesForTest, waitForGitHubFileContainsForTest } from './helpers/gate-github.js';
 
 const OLD_TOP = '<!doctype html><html><head><title>山田の本棚</title></head><body>前の一覧</body></html>';
 const OLD_AVATAR = 'avatar-0123abcd.png';
 
-async function setupGitHub(page, { pushGithub = true } = {}) {
+async function setupGitHub(page) {
     const gh = createMockGitHubForTest();
     seedGitHubDataForTest(gh);
     await seedGitHubLoginForTest(page, gh);
-    await page.addInitScript(([owner, repo, push]) => {
+    await page.addInitScript(([owner, repo]) => {
         try {
             localStorage.setItem('bookshelf.flag.pubPerArticle', '1');
-            localStorage.setItem('bookshelf.flag.pushGithub', push ? '1' : '0');
             const c = JSON.parse(localStorage.getItem('bookshelf_sync') || '{}');
             c.publish = { ...(c.publish || {}), target: 'github', owner, repo, branch: 'main' };
             localStorage.setItem('bookshelf_sync', JSON.stringify(c));
         } catch (_) { /* noop */ }
-    }, [gh.owner, gh.repo, pushGithub]);
+    }, [gh.owner, gh.repo]);
     await mockGitHubForTest(page, gh);
     return gh;
 }
@@ -102,7 +101,7 @@ test.describe('自前 GitHub の push の道 (イシュー#966)', () => {
         expect(await notices()).toBe(1);
     });
 
-    test('①b 1本の push の公開パネルにも「そのまま公開されます」の1行 (step6)・今の道では出ない', async ({ page }) => {
+    test('①b 1本の push の公開パネルにも「そのまま公開されます」の1行 (step6)', async ({ page }) => {
         await setupGitHub(page);
         await boot(page);
         const a = await createArticle(page, '記事D966g', '本文D');
@@ -115,30 +114,6 @@ test.describe('自前 GitHub の push の道 (イシュー#966)', () => {
         await expect(page.locator('#art-pub-go-label')).toHaveText('pushする');
         await expect(page.locator('#art-pub-push-note')).toHaveText('GitHub では、pushした記事がそのまま公開されます。');
         await expect(page.locator('#art-pub-push-note')).toBeVisible();
-        // 切り替えを切ると今の道＝1行は出ない
-        await page.evaluate(() => localStorage.setItem('bookshelf.flag.pushGithub', '0'));
-        await runArtRenderPublishPanel(page);
-        await expect(page.locator('#art-pub-push-note')).toBeHidden();
-    });
-
-
-    test('② 切り替えが切 (今の道) なら一覧を置き・前のアイコンも消さない', async ({ page }) => {
-        const gh = await setupGitHub(page, { pushGithub: false });
-        putGitHubFilesForTest(gh, { [OLD_AVATAR]: 'png' });
-        await boot(page);
-        const a = await createArticle(page, '記事C966g', '本文C');
-        await openList(page);
-        await page.locator(`#art-list [data-id="${a}"] [data-act="more"]`).click();
-        await page.locator('#art-row-menu [data-row-act="publish"]').click();
-        const done = page.locator('.toast', { hasText: '公開しました' });
-        await expect.poll(async () => {
-            if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
-            return done.isVisible();
-        }, { timeout: 20000 }).toBe(true);
-        await expect.poll(() => readGitHubFileForTest(gh, 'index.html')).not.toBeNull();
-        expect(readGitHubFileForTest(gh, OLD_AVATAR)).toBe('png');
-        const pa = await pidOf(page, a);
-        expect(readGitHubFileForTest(gh, `${pa}/index.html`)).not.toContain('<!--pp:v2-->');
     });
 });
 

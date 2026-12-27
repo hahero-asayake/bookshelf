@@ -1,18 +1,16 @@
 // イシュー#973 (GitHub型の分担の8本目・決め1): push の道で、ハブの門が「公開待ち」に留めた時の知らせと、
-// 切り替え bookshelf.flag.pubPerArticle='0' でも push の道は記事ごとに送る (deleteMissing を送らない) こと。
-// ハブの模擬 (gate-hub.js) の state.pushSplit で push の道に、state.pushGate で門の欠け (応答の gate) を決め、人の操作 (カードの ⋯) で通す。
+// push は記事ごとに送る (deleteMissing を送らない) こと。
+// ハブの模擬 (gate-hub.js) の state.pushGate で門の欠け (応答の gate) を決め、人の操作 (カードの ⋯) で通す。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const PENDING_NAME = '名前が未設定のため公開待ちです（管理画面で名前を入れると公開されます）。';
 
-async function setup(page, { pushGate = [], perArticleOff = false } = {}) {
+async function setup(page, { pushGate = [] } = {}) {
     const hub = createHubStateForTest();
     seedHubDataForTest(hub);
-    hub.pushSplit = true;
     hub.pushGate = pushGate;
-    if (perArticleOff) await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pubPerArticle', '0'); } catch (_) {} });
     await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
     await mockHubForTest(page, hub);
     await bootAppForTest(page);
@@ -78,8 +76,8 @@ test.describe('push の道の公開待ちの知らせ (イシュー#973)', () =>
         await expect(page.locator('.toast', { hasText: '公開待ち' })).toHaveCount(1);
     });
 
-    test('③ pubPerArticle が "0" でも push の道は記事ごとに送る＝deleteMissing を送らず、一覧・profile.json・アイコンを消さない', async ({ page }) => {
-        const hub = await setup(page, { perArticleOff: true });
+    test('③ push は記事ごとに送る＝deleteMissing を送らず、一覧・profile.json・アイコンを消さない', async ({ page }) => {
+        const hub = await setup(page);
         const keep = ['index.html', 'profile.json', 'avatar-0123abcd.png'];
         for (const p of keep) hub.site.set(p, { body: Buffer.from('x'), contentType: 'text/plain' });
         const a = await createArticle(page, '記事R973');

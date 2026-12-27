@@ -483,13 +483,10 @@ function runPublish(state, body) {
     const siteUrl = publicBaseOf(state) || `${HUB_BASE}/public/${state.siteId}/`;
     // push の受け口 (イシュー#958/#973・本物は handlePublishSplit): 記事ごとの公開の状態 states と門の欠け gate を返す。
     // 模擬は state.pushGate (欠けている物・例 ['name']・既定は []) が空でなければ送った記事を pending、空なら published にする
-    if (state.pushSplit) {
-        const gate = Array.isArray(state.pushGate) ? state.pushGate.slice() : [];
-        const states = {};
-        for (const f of files) { const m = /^([A-Za-z0-9_-]+)\//.exec(String(f.path || '')); if (m) states[m[1]] = gate.length ? 'pending' : 'published'; }
-        return { ok: true, siteId: state.siteId, siteUrl, published: files.length, indexed: 0, states, gate };
-    }
-    return { ok: true, siteId: state.siteId, siteUrl, published: files.length, indexed: 0 };
+    const gate = Array.isArray(state.pushGate) ? state.pushGate.slice() : [];
+    const states = {};
+    for (const f of files) { const m = /^([A-Za-z0-9_-]+)\//.exec(String(f.path || '')); if (m) states[m[1]] = gate.length ? 'pending' : 'published'; }
+    return { ok: true, siteId: state.siteId, siteUrl, published: files.length, indexed: 0, states, gate };
 }
 
 /** 模擬のハブが /go で付ける運営のタグ (本物はサーバの設定の OPERATOR_AFFILIATE_TAG)。 */
@@ -592,10 +589,8 @@ export async function mockHubForTest(page, state) {
         }
         // 閲覧数の口 (イシュー#914・GET /community/me/article-stats)。模擬では誰も読まない＝空の数
         if (path === '/community/me/article-stats' && method === 'GET') return route.fulfill({ json: { articles: [] } });
-        // 公開の状態 (イシュー#958・GET /publish/articles)。本物は切り替え PUSH_SPLIT が切なら 404＝アプリは今の道 (#966 PublishMode)。
-        // 模擬は state.pushSplit が true の時だけ 200 (公開の状態は本物の形の空の一覧)
+        // 公開の状態 (イシュー#958・GET /publish/articles)。模擬は本物の形の空の一覧を返す
         if (path === '/publish/articles' && method === 'GET') {
-            if (!state.pushSplit) return route.fulfill({ status: 404, json: { error: 'not found' } });
             return route.fulfill({ json: { autoPublish: false, gate: { ok: true }, articles: [] } });
         }
         // 公開したファイルを読む口 (イシュー#896・GET /publish/file?path=…・本物は文字のファイルだけ・no-store)

@@ -1,9 +1,9 @@
-// 記事ごとの公開 (イシュー#896): exporter.publishArticles / unpublishArticles / reflectProfile。
+// 記事ごとの公開 (イシュー#896): exporter.publishArticles / unpublishArticles。
 // 生成器は本物 (PublishArticleGenerator.build)、公開先 (ハブ・GitHub) と保存先だけ模擬する。
 //  - 記事 A の公開で送る files に記事 B のページが無い・B の lastBuiltAt は変わらない・一覧の B は控え (published.json) の題
-//  - 取り消しは deletes で名指し・反映で <publicId>/ のファイルは0件・GitHub は 1 commit (profile.json は置かない)
+//  - 取り消しは deletes で名指し・GitHub は 1 commit (profile.json は置かない)
 //  - 控えが無い時は公開中の一覧から作る (読めた・読めない・形が違う の3通り)
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 
 await import('../../js/ui/escape.js');
 await import('../../js/publish-article-store.js');
@@ -96,9 +96,7 @@ beforeEach(() => {
     hub.calls = []; hub.indexHtml = null; hub.indexFail = false; hub.reads = 0; hub.resp = null;
     gh.entries = []; gh.deletes = []; gh.commits = []; gh.indexHtml = null; gh.reads = 0;
     mockConfig = { syncMethod: 'hub', hub: { key: 'k', apiBase: 'https://hub.example', bookshelfBase: 'https://bookshelf.example/alice', siteId: 'sa' } };
-    localStorage.removeItem('bookshelf.flag.pubPerArticle');
 });
-afterEach(() => { localStorage.removeItem('bookshelf.flag.pubPerArticle'); });
 
 describe('ハブ: 記事の公開 publishArticles', () => {
     it('A の公開で送る files に B のページが無い・B の lastBuiltAt は変わらない・一覧の B は控えの題', async () => {
@@ -184,7 +182,7 @@ describe('ハブ: 記事の公開 publishArticles', () => {
     });
 });
 
-describe('ハブ: 取り消し unpublishArticles と 反映 reflectProfile', () => {
+describe('ハブ: 取り消し unpublishArticles', () => {
     it('取り消し: deletes で B を名指し・送るのは一覧と profile.json だけ・一覧と件数から B が消える', async () => {
         const app = makeApp({ published: PUBLISHED });
         const r = await new BookshelfExporter(app).unpublishArticles(['B']);
@@ -200,34 +198,6 @@ describe('ハブ: 取り消し unpublishArticles と 反映 reflectProfile', () 
         expect(app._saved[0].items).toEqual({ A: PUBLISHED.items.A });
         expect(app._updates).toEqual([]);
         expect(r.removed).toEqual(['pidB']);
-    });
-
-    it('反映: <publicId>/ のファイルは0件・一覧は控えの題・lastBuiltAt を触らない・控えは書き直さない', async () => {
-        const app = makeApp({ published: PUBLISHED });
-        const r = await new BookshelfExporter(app).reflectProfile();
-        const call = hub.calls[0];
-        expect(call.files.filter(f => f.path.includes('/'))).toHaveLength(0);
-        expect(call.files.map(f => f.path).sort()).toEqual(['index.html', 'profile.json']);
-        expect(call.deleteMissing).toBe(false);
-        expect(call.deletes).toEqual([]);
-        // 自己紹介・リンクもハブへ送る (イシュー#959・PublicProfile.normalize の後の値)
-        expect(call.profile).toEqual({ displayName: 'アリス', bio: '本が好き', links: [], avatar: null });
-        const top = fileOf(call.files, 'index.html').content;
-        expect(top).toContain('<a href="./pidA/">A の前の題</a>');
-        expect(top).toContain('<a href="./pidB/">B の公開した題</a>');
-        expect(app._updates).toEqual([]);
-        expect(app._saved).toHaveLength(0);
-        expect(r.pageOnly).toBe(true);
-    });
-
-    it('exportPublishPage (今の反映の口) は切り替えが入なら reflectProfile を通る・\'0\' なら今の全記事の道', async () => {
-        const app = makeApp({ published: PUBLISHED });
-        await new BookshelfExporter(app).exportPublishPage();
-        expect(hub.calls[0].files.some(f => f.path === 'profile.json')).toBe(true);
-        localStorage.setItem('bookshelf.flag.pubPerArticle', '0');
-        hub.calls = [];
-        await new BookshelfExporter(makeApp({ published: PUBLISHED })).exportPublishPage();
-        expect(hub.calls[0].files.some(f => f.path === 'profile.json')).toBe(false);
     });
 });
 
@@ -247,7 +217,7 @@ describe('控え (published.json) を初めて作る', () => {
     it('一覧を読めない: 今の保存内容から作り、未反映の変更があった記事の数を結果に残す', async () => {
         hub.indexFail = true;
         const app = makeApp();
-        const r = await new BookshelfExporter(app).reflectProfile();
+        const r = await new BookshelfExporter(app).publishArticles(['A']);
         const top = fileOf(hub.calls[0].files, 'index.html').content;
         expect(top).toContain('<a href="./pidB/">B の書きかけの題</a>');
         expect(top).not.toContain('pidC');
@@ -259,7 +229,7 @@ describe('控え (published.json) を初めて作る', () => {
     it('一覧の形が違う: 今の保存内容から作る', async () => {
         hub.indexHtml = '<!doctype html><html><body><p>手で書いたページ</p></body></html>';
         const app = makeApp();
-        const r = await new BookshelfExporter(app).reflectProfile();
+        const r = await new BookshelfExporter(app).publishArticles(['A']);
         expect(r.seeded).toBe('store');
         expect(Object.keys(app._saved[0].items).sort()).toEqual(['A', 'B']);
     });
@@ -285,16 +255,12 @@ describe('GitHub へ出す道', () => {
         expect(gh.entries.find(e => e.path === 'index.html').content).toContain('B の公開した題');
     });
 
-    it('取り消しは B の下のファイルを addBatchDelete・反映は一覧だけ', async () => {
+    it('取り消しは B の下のファイルを addBatchDelete・置くのは一覧だけ', async () => {
         const ex = new BookshelfExporter(makeApp({ published: PUBLISHED }));
         expect(ex._resolvePublishConfig().target).toBe('github');
         await ex.unpublishArticles(['B']);
         expect(gh.deletes.sort()).toEqual(['pidB/index.html', 'pidB/og.png']);
         expect(gh.entries.map(e => e.path)).toEqual(['index.html']);
-        gh.entries = []; gh.deletes = []; gh.commits = [];
-        await new BookshelfExporter(makeApp({ published: PUBLISHED })).reflectProfile();
-        expect(gh.entries.map(e => e.path)).toEqual(['index.html']);
-        expect(gh.deletes).toEqual([]);
         expect(gh.commits).toHaveLength(1);
     });
 });

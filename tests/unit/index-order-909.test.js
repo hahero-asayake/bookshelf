@@ -1,5 +1,5 @@
 // イシュー#909: 自分のページの記事の並べ方を /top と同じ決まりにする。
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 
 await import('../../js/ui/escape.js');
 await import('../../js/publish-article-store.js');
@@ -102,9 +102,7 @@ beforeEach(() => {
     hub.calls = []; hub.indexHtml = null; hub.indexFail = false; hub.reads = 0;
     gh.entries = []; gh.deletes = []; gh.commits = []; gh.indexHtml = null; gh.reads = 0;
     mockConfig = { syncMethod: 'hub', hub: { key: 'k', apiBase: 'https://hub.example', bookshelfBase: 'https://bookshelf.example/alice', siteId: 'sa' } };
-    localStorage.removeItem('bookshelf.flag.pubPerArticle');
 });
-afterEach(() => { localStorage.removeItem('bookshelf.flag.pubPerArticle'); });
 
 describe('sortIndexItems (並べる決まり)', () => {
     it('publishedAt が新しい順', () => {
@@ -148,30 +146,6 @@ describe('一覧 (index.html) の順: 全部の道で同じ決まり', () => {
     it('取り消し unpublishArticles: 残った記事が同じ決まりで並ぶ', async () => {
         await new BookshelfExporter(makeApp()).unpublishArticles(['Q']);
         expect(orderOf(topOf(hub.calls[0])).li).toEqual(['pidR', 'pidP', 'pidS']);
-    });
-    it('反映 reflectProfile (dryRun でなく送る道)', async () => {
-        await new BookshelfExporter(makeApp()).reflectProfile();
-        const o = orderOf(topOf(hub.calls[0]));
-        expect(o.li).toEqual(WANT);
-        expect(o.ld).toEqual(WANT);
-    });
-    it('全記事の出し直し (pubPerArticle=0): 控えの publishedAt を優先して並ぶ', async () => {
-        localStorage.setItem('bookshelf.flag.pubPerArticle', '0');
-        // P は最後に組んだ時刻 (lastBuiltAt) だけ見ると一番新しい (9999)。控えの「初めて公開した時刻」は一番古い (100)
-        const arts = articles(); arts[0].lastBuiltAt = 9999;
-        await new BookshelfExporter(makeApp({ arts })).export();
-        // P・Q・R は控えの時刻。S は控えの時刻が 0 ＝ lastBuiltAt (9000) で並ぶ
-        expect(orderOf(topOf(hub.calls[hub.calls.length - 1])).li).toEqual(['pidS', 'pidR', 'pidQ', 'pidP']);
-    });
-    it('全記事の出し直しで控えが無い・読めない時は lastBuiltAt で並ぶ (同じ時刻は後に作った記事が先)', async () => {
-        localStorage.setItem('bookshelf.flag.pubPerArticle', '0');
-        const arts = articles(); arts[0].lastBuiltAt = 9999;
-        await new BookshelfExporter(makeApp({ published: null, arts })).export();
-        expect(orderOf(topOf(hub.calls[hub.calls.length - 1])).li).toEqual(['pidP', 'pidS', 'pidR', 'pidQ']);
-        const app = makeApp();
-        app.publishArticleStore.loadPublished = async () => { throw new Error('read 503'); };
-        await new BookshelfExporter(app).export();
-        expect(orderOf(topOf(hub.calls[hub.calls.length - 1])).li).toEqual(['pidS', 'pidR', 'pidQ', 'pidP']);
     });
 });
 
