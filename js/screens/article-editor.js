@@ -526,7 +526,7 @@ class _ArticleEditorMethods {
         document.addEventListener('click', (e) => {
             if (blkMenu && !blkMenu.hidden && window.Surface.isOutside(e, blkMenu)) this._artCloseBlkMenu();
         }, true);
-        on('art-dup', 'click', async () => { if (!this._artEditingId) return; await this._artDuplicate(this._artEditingId); this._artShowList(); });
+        on('art-dup', 'click', async () => { if (!this._artEditingId) return; await this._artDuplicate(this._artEditingId); this._artToggleMoreMenu(false); this._artShowList(); }); // メニューの段も同じ操作の中で畳む (後から document の click が畳むと戻るが2回に割れ、webkit で一覧へ着かない)
         on('art-del', 'click', async () => { if (!this._artEditingId) return; const did = await this._artDelete(this._artEditingId); if (did) this._artShowList({ skipSave: true }); });
         // タグ入力: サジェスト表示・Enter で確定・外側クリックで閉じる
         on('art-tag-input', 'input', () => this._artRenderTagSuggest());
