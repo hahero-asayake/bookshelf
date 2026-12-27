@@ -11,12 +11,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-// イシュー#896: この spec は今の道 (切り替え pubPerArticle '0'＝公開中の全記事を出し直す) の期待を守る。
-// 記事ごとの道 ('1'・既定) の期待は tests/e2e/publish-independent-896.spec.js 側で見る。
-test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pubPerArticle', '0'); } catch (_) { /* noop */ } });
-});
-
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
 const fixtureLibrary = readFileSync(join(here, '../fixtures/fixture-library.json'), 'utf-8');
@@ -40,6 +34,8 @@ async function boot(page) {
             hub.publishes.push({ files: body.files, index: body.index });
             return route.fulfill({ json: { ok: true, siteUrl: `${HUB}/public/sid/` } });
         }
+        // 公開の状態の口 (GET /publish/articles)。本物の hub には在る＝空の一覧を返す
+        if (url.includes('/publish/articles')) return route.fulfill({ json: { autoPublish: false, gate: { ok: true }, articles: [] } });
         if (url.includes('/usage')) return route.fulfill({ json: { plan: 'free', usedBytes: 0, quotaBytes: 100 * 1048576 } });
         return route.fulfill({ status: 404, json: {} });
     });
@@ -132,9 +128,9 @@ async function publish(page, hub) {
         return hub.publishes.length;
     }).toBeGreaterThan(before);
     const { files, index } = hub.publishes[hub.publishes.length - 1];
-    await expect(page.locator('.toast-success', { hasText: '公開しました' }).last()).toBeVisible();
+    await expect(page.locator('.toast-success', { hasText: 'pushしました' }).last()).toBeVisible();
     await page.click('#art-pub-close');
-    const article = files.find(f => f.path !== 'index.html' && f.path.endsWith('/index.html'));
+    const article = files.find(f => f.path.endsWith('/index.html'));
     return {
         panelText,
         paths: files.map(f => f.path),

@@ -263,7 +263,7 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         test.info().annotations.push({ type: 'events-all', description: [...new Set(evs)].join(',') });
     });
 
-    test('公開の差し込み: publish.json の footerNote が、公開した記事とトップの HTML に esc されて出る', async ({ page }) => {
+    test('公開の差し込み: publish.json の footerNote が、push した記事の HTML に esc されて出る', async ({ page }) => {
         const note = '試験の注記 <b>809</b> & "引用"';
         const { published } = await boot(page, {
             plugins: { [PROBE]: { 'manifest.json': manifest(), 'index.js': PROBE_JS, 'data/publish.json': JSON.stringify({ footerNote: note }) } },
@@ -276,8 +276,9 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         test.info().annotations.push({ type: 'paths', description: html.map((f) => f.path).join(',') });
         const esc = '試験の注記 &lt;b&gt;809&lt;/b&gt; &amp; &quot;引用&quot;';
         const withNote = html.filter((f) => String(f.content || f.data || '').includes(`<p class="pub-plugin-note">${esc}</p>`));
-        expect(withNote.length, '注記の出た HTML の数').toBeGreaterThanOrEqual(2);
-        expect(withNote.some((f) => /(^|\/)index\.html$/.test(f.path)), 'トップの HTML にも出る').toBe(true);
+        // 送るのは記事のページだけ＝一覧のページ (直下の index.html) はハブが組むので、注記は記事にだけ出る (イシュー#966)
+        expect(html.map((f) => f.path.replace(/^[0-9A-Za-z]{10}\//, '<id>/')), '送った HTML').toEqual(['<id>/index.html']);
+        expect(withNote.length, '注記の出た HTML の数').toBe(1);
         expect(html.some((f) => String(f.content || f.data || '').includes('<b>809</b>')), 'esc されずに出た所が無い').toBe(false);
     });
 

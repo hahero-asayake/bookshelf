@@ -307,9 +307,9 @@ test('ハブ: 公開を押した時の保存で別の端末の直しと同じ段
     blocks[0].markdown = '一段落目（この端末）\n\n二段落目\n\n三段落目';
     await setArtDraftField(page, 'blocks', blocks);
     await flushArtSave(page);
-    // 下の「記事の操作」の「公開」から公開パネルを開いて公開する (390幅の編集中の入口)
+    // 下の「記事の操作」の「push」から公開パネルを開いて公開する (390幅の編集中の入口)
     await page.locator('#art-mode-edit').click();
-    await page.getByRole('toolbar', { name: '記事の操作' }).getByRole('button', { name: '公開' }).click();
+    await page.getByRole('toolbar', { name: '記事の操作' }).getByRole('button', { name: 'push' }).click();
     await expect(page.locator('#art-publish-modal')).toBeVisible();
     await page.locator('#art-pub-go').click();
     // 直前の保存で別の版ができた時点で止まる＝公開の前の確認 (運営のアフィリエイト ID) も出さない

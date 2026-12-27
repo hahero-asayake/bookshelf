@@ -1,6 +1,6 @@
 // イシュー#896: 記事は1本ずつ独立して公開し、書いた人の部分 (名前・自己紹介・アイコン) は部品 profile.json で配る時に差し込む。
-// 切り替え bookshelf.flag.pubPerArticle が入 (既定) の道を、ハブの模擬 (gate-hub.js: deletes・GET /publish/file・
-// 配る時に helpers/mock-author-part.js の applyAuthorPart を通す) で通す。
+// ハブの模擬 (gate-hub.js: deletes・GET /publish/file) と GitHub の模擬 (gate-github.js) で通す。
+// 送るのは記事だけ＝一覧のページと書いた人の部分はハブの側で組む (イシュー#966)。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, readGitHubFileForTest } from './helpers/gate-github.js';
@@ -11,7 +11,6 @@ async function setup(page) {
     seedHubDataForTest(hub);
     await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
     await mockHubForTest(page, hub);
-    await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pubPerArticle', '1'); } catch (_) { /* noop */ } });
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
     return hub;
@@ -48,7 +47,7 @@ async function publish(page, hub, id) {
         if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
         return (hub.publishes || []).length;
     }).toBeGreaterThan(before);
-    await expect(page.locator('.toast', { hasText: '公開しました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: 'pushしました' })).toBeVisible();
     await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
     return hub.publishes[hub.publishes.length - 1];
 }
@@ -57,7 +56,7 @@ const pidOf = (page, id) => page.evaluate((id) => window.bookshelf.publishArticl
 const siteText = (hub, path) => { const e = hub.site.get(path); return e ? e.body.toString('utf-8') : null; };
 
 test.describe('記事ごとの公開 (イシュー#896)', () => {
-    test('① A・B を公開→B を書き直して保存だけ→A を公開: B のページは前とバイト一致・B は未反映のまま・一覧の B は前の題', async ({ page }) => {
+    test('① A・B を公開→B を書き直して保存だけ→A を公開: B のページは前とバイト一致・B は未反映のまま・一覧のページは送らない', async ({ page }) => {
         const hub = await setup(page);
         const a = await createArticle(page, '記事A896', '本文A');
         const b = await createArticle(page, '記事B896', '本文B');
@@ -74,9 +73,8 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         expect(last.files).toContain(`${pa}/index.html`);
         expect(last.deleteMissing).toBe(false);
         expect(siteText(hub, `${pb}/index.html`)).toBe(bBefore);
-        const index = siteText(hub, 'index.html');
-        expect(index).toContain('記事B896');
-        expect(index).not.toContain('記事B896改');
+        expect(siteText(hub, 'index.html')).toBeNull();
+        expect(siteText(hub, 'profile.json')).toBeNull();
         // B は「公開中・未反映の変更あり」のまま (lastBuiltAt が更新日時より前)
         const st = await page.evaluate((id) => { const x = window.bookshelf.publishArticleStore.get(id); return { pub: x.published, stale: (x.updatedAt || 0) > (x.lastBuiltAt || 0) }; }, b);
         expect(st).toEqual({ pub: true, stale: true });
@@ -95,7 +93,7 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         failHubWritesForTest(hub, undefined, { status: 429 });
         await page.click('#art-bulk-publish');
         // 確かめの箱 (まとめて公開・無料プランの同意) を押し進める
-        const stop = page.locator('.toast', { hasText: '3件中0件を公開し、' });
+        const stop = page.locator('.toast', { hasText: '3件中0件をpushし、' });
         await expect.poll(async () => {
             if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
             return stop.isVisible();
@@ -105,14 +103,13 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         await expect(page.locator('#art-bulk-count')).toHaveText('3本を選択中');
     });
 
-    // ④ GitHub の公開先 (gate-github.js の模擬・公開先のリポジトリは保存先と同じ模擬のリポジトリ)。A の公開で B のページと一覧の B の題が変わらない
-    test('④ GitHub: A・B を公開→B を書き直して保存だけ→A を公開: B のページは前と一致・一覧の B は前の題', async ({ page }) => {
+    // ④ GitHub の公開先 (gate-github.js の模擬・公開先のリポジトリは保存先と同じ模擬のリポジトリ)。A の公開で B のページが変わらない・一覧のページは置かない
+    test('④ GitHub: A・B を公開→B を書き直して保存だけ→A を公開: B のページは前と一致・一覧のページは置かない', async ({ page }) => {
         const gh = createMockGitHubForTest();
         seedGitHubDataForTest(gh);
         await seedGitHubLoginForTest(page, gh);
         await page.addInitScript(([owner, repo]) => {
             try {
-                localStorage.setItem('bookshelf.flag.pubPerArticle', '1');
                 const c = JSON.parse(localStorage.getItem('bookshelf_sync') || '{}');
                 c.publish = { ...(c.publish || {}), target: 'github', owner, repo, branch: 'main' };
                 localStorage.setItem('bookshelf_sync', JSON.stringify(c));
@@ -125,7 +122,7 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         const b = await createArticle(page, '記事B896g', '本文B');
         const pubOnGitHub = async (id) => {
             await rowMenu(page, id, 'publish');
-            const done = page.locator('.toast', { hasText: '公開しました' });
+            const done = page.locator('.toast', { hasText: 'pushしました' });
             await expect.poll(async () => {
                 if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
                 return done.isVisible();
@@ -144,9 +141,7 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         await pubOnGitHub(a);
         await expect.poll(() => readGitHubFileForTest(gh, `${pa}/index.html`)).not.toBe(aBefore);
         expect(readGitHubFileForTest(gh, `${pb}/index.html`)).toBe(bBefore);
-        const index = readGitHubFileForTest(gh, 'index.html');
-        expect(index).toContain('記事B896g');
-        expect(index).not.toContain('記事B896g改');
+        expect(readGitHubFileForTest(gh, 'index.html')).toBeNull();
         expect(readGitHubFileForTest(gh, 'profile.json')).toBeNull();
     });
 });

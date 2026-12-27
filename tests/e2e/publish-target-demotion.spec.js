@@ -114,13 +114,11 @@ test.describe('公開先の格下げ (設定→公開)', () => {
             // --- 畳んだ状態 ---
             await page.locator('#publish-settings-modal .publish-config').scrollIntoViewIfNeeded();
             await shot(page, `publish-target-collapsed-${name}`);
-            const name1 = await box('#setting-public-name'), hub = await box('#publish-config-hub'), sum = await box('#publish-target-details > summary'), det = await box('#publish-target-details');
-            near(name1.x, hub.x, 1, '公開名義の入力と hub ブロックの左端');
-            near(name1.x, det.x, 1, '公開名義の入力と公開先の変更の左端');
+            // 公開名義の欄はここに出ない (名前はハブの管理画面が正本・イシュー#966)＝hub ブロックを左端の基準にする
+            await expect(page.locator('#setting-public-name')).toBeHidden();
+            const hub = await box('#publish-config-hub'), sum = await box('#publish-target-details > summary'), det = await box('#publish-target-details');
+            near(hub.x, det.x, 1, 'hub ブロックと公開先の変更の左端');
             near(hub.x + hub.width, det.x + det.width, 1, 'hub ブロックと公開先の変更の右端');
-            // 入力は幅の上限 (420px・ui-standards §5) で枠より狭くなり得る。枠からははみ出さないことを見る
-            expect(name1.x + name1.width, '公開名義の入力が枠内').toBeLessThanOrEqual(det.x + det.width + 1);
-            expect(name1.y + name1.height, '入力 → hub ブロック の順で重ならない').toBeLessThanOrEqual(hub.y + 0.5);
             expect(hub.y + hub.height, 'hub ブロック → 公開先の変更 の順で重ならない').toBeLessThanOrEqual(det.y + 0.5);
             expect(sum.y, '見出しが折りたたみ枠内').toBeGreaterThanOrEqual(det.y - 0.5);
             expect(sum.y + sum.height).toBeLessThanOrEqual(det.y + det.height + 0.5);

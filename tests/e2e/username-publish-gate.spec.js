@@ -12,12 +12,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-// イシュー#896: この spec は今の道 (切り替え pubPerArticle '0'＝公開中の全記事を出し直す) の期待を守る。
-// 記事ごとの道 ('1'・既定) の期待は tests/e2e/publish-independent-896.spec.js 側で見る。
-test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pubPerArticle', '0'); } catch (_) { /* noop */ } });
-});
-
 // イシュー#268: 見たまま編集UI。ブロック追加はキャンバス(iframe)の＋→#art-add-sheet (publish-article-editor.spec.js の手本と同じ)。
 // 文章ブロックの全画面(EasyMDE)へmarkdownを書き込み、完了で編集状態へ戻す (イシュー#276 step3)
 async function fillTextBlock(page, markdown) {
@@ -40,7 +34,7 @@ async function openPublishPanel(page) {
 // プレビューは記事メニュー ⋯ →「表示幅を切り替えて見る」(保存前の新規記事は⋯が出ないので直接呼ぶ)
 // openPreview本体はU9 G3-3(イシュー#553)でtests/e2e/helpers/art-editor.jsのopenArtPreviewへ集約した(ロジック不変)。
 
-// イシュー#230: 「公開する」は公開パネルを開くだけになった。公開はパネルの「公開する」(#art-pub-go) で実行する。
+// イシュー#230: 「push」は公開パネルを開くだけ。送るのはパネルの「pushする」(#art-pub-go)。
 // 公開前チェックの必須 (本1冊以上) を満たさない記事は、パネルを閉じて本ブロックを1つ実操作で置いてから公開する。
 async function publishViaPanel(page) {
     if (await page.locator('#art-publish-modal.show').count()) await page.click('#art-pub-close');
@@ -68,7 +62,10 @@ const HUB = 'https://mockhub.test';
 // username だけ差し替え可能にし、/username エンドポイントは呼び出し側が page.route で任意に足す。
 async function bootAppForPublish(page, { username = null } = {}) {
     const errors = [];
-    page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    page.on('console', (msg) => {
+        // 初めての push は、公開したファイルを読む口 (GET /publish/file) がまだ無い物に 404 を返す＝本物の hub と同じ応答なので不具合に数えない
+        if (msg.type() === 'error' && !/\/publish\/file\?/.test(msg.location().url || '')) errors.push(msg.text());
+    });
     page.on('pageerror', (err) => errors.push(String(err)));
 
     const hubCaptured = { files: null, deleteMissing: null };
@@ -84,6 +81,8 @@ async function bootAppForPublish(page, { username = null } = {}) {
         if (url.includes('/usage')) {
             return route.fulfill({ json: { plan: 'free', usedBytes: 0, quotaBytes: 100 * 1048576, username, bookshelfBase: username ? `https://bookshelf.asayake.org/${username}/` : null } });
         }
+        // 公開の状態の口 (GET /publish/articles)。本物の hub には在る＝空の一覧を返す
+        if (url.includes('/publish/articles')) return route.fulfill({ json: { autoPublish: false, gate: { ok: true }, articles: [] } });
         // 閲覧数の口 (イシュー#914・公開の記事一覧を開くと読む)。本物の hub には在る＝空の数を返す
         if (url.includes('/community/me/article-stats')) return route.fulfill({ json: { articles: [] } });
         // /username は各テストが必要に応じて上書きする (未指定なら 404)
@@ -196,7 +195,7 @@ test('(2)(3) 設定画面から username 設定 (fetch スタブ) →成功表�
 
     // (3) 公開が通る
     await expect.poll(() => hubCaptured.files).not.toBeNull();
-    expect(hubCaptured.files.some(f => f.path !== 'index.html')).toBe(true);
+    expect(hubCaptured.files.some(f => f.path.endsWith('/index.html'))).toBe(true);
     expect(errors).toEqual([]);
 });
 

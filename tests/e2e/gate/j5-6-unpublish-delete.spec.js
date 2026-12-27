@@ -15,7 +15,7 @@ const drawerBook = (page, title) => page.locator('#art-drawer-list .art-drawer-i
 const articleBar = (page) => page.getByRole('toolbar', { name: '記事の操作' });
 const articleRow = (page, title) => page.locator('#art-list .pp-row', { hasText: title });
 
-// 本棚の引き出しの「公開」から新しい記事を作って本を1冊入れ、下の「公開」から公開し、公開パネルを閉じて「完了」する。
+// 本棚の引き出しの「公開」から新しい記事を作って本を1冊入れ、下の「push」から公開し、公開パネルを閉じて「完了」する。
 // 出た公開URLを返す (利用者が控える URL)
 async function createAndPublish(page, title) {
     await page.locator('[data-mobile-nav="shelves"]').tap();
@@ -36,7 +36,7 @@ async function createAndPublish(page, title) {
     await drawerBook(page, BOOK_1).tap();
     await page.locator('#art-fs-done').tap();
     await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
-    await articleBar(page).getByRole('button', { name: '公開' }).tap();
+    await articleBar(page).getByRole('button', { name: 'push' }).tap();
     await page.locator('#art-pub-go').tap();
     await page.getByRole('button', { name: '同意して公開' }).tap();
     await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });

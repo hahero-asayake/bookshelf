@@ -10,13 +10,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-// イシュー#896: この spec は今の道 (切り替え pubPerArticle '0'＝公開中の全記事を出し直す) の期待を守る。
-// 記事ごとの道 ('1'・既定) の期待は tests/e2e/publish-independent-896.spec.js 側で見る。
-test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pubPerArticle', '0'); } catch (_) { /* noop */ } });
-});
-
-// イシュー#230: 「公開する」は公開パネルを開くだけになった。公開はパネルの「公開する」(#art-pub-go) で実行する。
+// イシュー#230: 「push」は公開パネルを開くだけ。送るのはパネルの「pushする」(#art-pub-go)。
 // 公開前チェックの必須 (本1冊以上) を満たさない記事は、パネルを閉じて本ブロックを1つ実操作で置いてから公開する。
 // 公開成功後もパネルは開いたまま (公開URLの表示とコピーのため)。続けてエディタを操作する前に閉じる
 async function closePublishPanelIfOpen(page) {
@@ -765,7 +759,10 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
 
     async function bootAppForPublish(page) {
         const errors = [];
-        page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+        page.on('console', (msg) => {
+            // 初めての push は、公開したファイルを読む口 (GET /publish/file) がまだ無い物に 404 を返す＝本物の hub と同じ応答なので不具合に数えない
+            if (msg.type() === 'error' && !/\/publish\/file\?/.test(msg.location().url || '')) errors.push(msg.text());
+        });
         page.on('pageerror', (err) => errors.push(String(err)));
 
         const hubCaptured = { files: null, deleteMissing: null, index: null };
@@ -781,6 +778,8 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
             if (url.includes('/usage')) {
                 return route.fulfill({ json: { plan: 'free', usedBytes: 0, quotaBytes: 100 * 1048576 } });
             }
+            // 公開の状態の口 (GET /publish/articles)。本物の hub には在る＝空の一覧を返す
+            if (url.includes('/publish/articles')) return route.fulfill({ json: { autoPublish: false, gate: { ok: true }, articles: [] } });
             // 閲覧数の口 (イシュー#914・公開の記事一覧を開くと読む)。本物の hub には在る＝空の数を返す
             if (url.includes('/community/me/article-stats')) {
                 return route.fulfill({ json: { articles: [] } });
@@ -833,7 +832,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     // イシュー#150: 409 リトライ後も競合が続き lastBuiltAt 記録だけ失敗しても、公開自体 (push) は
     // 成功しているため「失敗」と表示してはいけない (ui-standards §2-11)。GitHubConflictError を
     // 模した update() 差し替えで「リトライ後も409」を再現し、成功 toast への集約を検証する。
-    test('公開成功後にlastBuiltAt記録が409で失敗しても、公開成功toastが表示されエラーtoastは出ない (イシュー#150)', async ({ page }) => {
+    test('push の後にlastBuiltAt記録が409で失敗しても、成功toastが表示されエラーtoastは出ない (イシュー#150)', async ({ page }) => {
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => {
             const store = window.bookshelf.publishArticleStore;
@@ -866,7 +865,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         // 成功 toast が表示され、lastBuiltAt 失敗はその中に付記される。
         const successToast = page.locator('.toast-success');
         await expect(successToast).toBeVisible();
-        await expect(successToast).toContainText('を公開しました');
+        await expect(successToast).toContainText('をpushしました');
         await expect(successToast).toContainText('公開日時を記録できませんでした');
         // 「保存できませんでした」等の独立したエラー toast は出ない (公開成功の表示を上書きしない)。
         await expect(page.locator('.toast-error')).toHaveCount(0);
@@ -876,7 +875,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         expect(errors.some(e => e.includes('記事のlastBuiltAt更新に失敗'))).toBe(true);
     });
 
-    test('「公開する」→同意→push まで通る。生成HTMLに記事タイトル・本の内容が反映される', async ({ page }) => {
+    test('「pushする」→同意→送信まで通る。送るのはその記事だけで、生成HTMLに記事タイトル・本の内容が反映される', async ({ page }) => {
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -897,15 +896,15 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
 
         await expect.poll(() => hubCaptured.files).not.toBeNull();
         const paths = hubCaptured.files.map(f => f.path);
-        expect(paths).toContain('index.html');
-        expect(paths.some(p => p.endsWith('/index.html') && p !== 'index.html')).toBe(true);
-        const articleHtml = hubCaptured.files.find(f => f.path !== 'index.html').content;
+        // 送るのは記事のページと OGP の絵だけ (一覧のページ・profile.json・アイコンはハブが組む・イシュー#966)
+        expect(paths.map(p => p.replace(/^[0-9A-Za-z]{10}\//, '<id>/')).sort()).toEqual(['<id>/index.html', '<id>/og.png']);
+        const articleHtml = hubCaptured.files.find(f => f.path.endsWith('/index.html')).content;
         expect(articleHtml).toContain('わたしを構成する10冊');
         expect(articleHtml).toContain('はじめに');
         expect(articleHtml).toContain('フィクスチャの本 1');
-        expect(hubCaptured.deleteMissing).toBe(true);
+        expect(hubCaptured.deleteMissing).toBe(false); // 送らない記事は消さない
 
-        // published 状態・lastBuiltAt・「公開を取り消す」ボタンが反映される
+        // published 状態・lastBuiltAt が反映される
         const id = await getArtEditingId(page);
         const readArticle = () => page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
         // lastBuiltAt 更新はエラーを握り潰す実装 (js/exporter.js) のため、失敗時は errors 側に
@@ -917,7 +916,6 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         }).toBeTruthy();
         const article = await readArticle();
         expect(article.published).toBe(true);
-        await expect(page.locator('#art-unpublish')).not.toHaveAttribute('hidden', ''); // ⋯ メニュー内の項目として出ている
         expect(errors).toEqual([]);
     });
 
@@ -1026,8 +1024,10 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     });
 
     // イシュー#152: 公開後の案内 URL がサイトのトップ (siteUrl そのもの) を指しており、公開した
-    // 記事へ直接飛べなかった。記事個別の URL (<siteUrl>/<publicId>/) を案内することを検証する。
-    test('公開成功後のtoastには記事個別のURL(<siteUrl>/<publicId>/)が案内される。サイトのトップではない (イシュー#152)', async ({ page }) => {
+    // 記事へ直接飛べなかった。記事個別の URL (<siteUrl>/<publicId>/) を公開パネルに出すことを検証する。
+    // 知らせ (toast) には URL を書かない (公開する/しないはハブで決める・イシュー#966)。
+    // URL に題名由来の slug を出さない (イシュー#154)。
+    test('push の後の公開パネルには記事個別のURL(<siteUrl>/<publicId>/)が出る。サイトのトップでも題名由来でもない (イシュー#152/#154)', async ({ page }) => {
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -1048,10 +1048,8 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
 
         const successToast = page.locator('.toast-success');
         await expect(successToast).toBeVisible();
-        const toastText = await successToast.textContent();
-        expect(toastText).toContain(`公開 URL: ${HUB}/public/sid/${article.publicId}/`);
-        // サイトのトップ単体 (末尾が publicId ではない) を案内していないことも確認する。
-        expect(toastText).not.toMatch(/公開 URL: [^\n]*\/sid\/\s*$/m);
+        await expect(successToast).toContainText('「URL案内テスト」をpushしました。');
+        await expect(successToast).not.toContainText('http');
         // イシュー#230: 公開パネルに公開後の URL を表示し、コピーできる (URL の入力欄は無い)
         const url = `${HUB}/public/sid/${article.publicId}/`;
         await expect(page.locator('#art-pub-done')).toBeVisible();
@@ -1082,7 +1080,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await page.click('.cfm-ok');
 
         await expect.poll(() => hubCaptured.files).not.toBeNull();
-        const articleHtml = hubCaptured.files.find(f => f.path !== 'index.html').content;
+        const articleHtml = hubCaptured.files.find(f => f.path.endsWith('/index.html')).content;
         expect(articleHtml).toContain('class="bk-rating"');
         expect(articleHtml).toContain('aria-label="評価 5/5"');
         expect(errors).toEqual([]);
@@ -1108,7 +1106,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         expect(errors).toEqual([]);
     });
 
-    test('一覧の「公開」ボタンからも公開でき、一覧に公開中バッジが反映される', async ({ page }) => {
+    test('一覧の行の⋯の「push」からも送れ、一覧に「push済」の札が反映される', async ({ page }) => {
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -1125,46 +1123,13 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await page.click('.cfm-ok');
         await expect.poll(() => hubCaptured.files).not.toBeNull();
 
-        await expect(page.locator('.pp-row .pp-status-on')).toBeVisible();
-        expect(errors).toEqual([]);
-    });
-
-    // イシュー#154: 記事一覧の公開URL表示 (_artPageUrl) が旧形式 (hub.publicBase + slug) のまま
-    // だった。username 設定済み (bookshelfBase あり) なら新形式 (bookshelfBase + publicId) を、
-    // 末尾は記事タイトル由来の slug ではなく publicId を出すことを検証する。
-    test('記事一覧のURL表示は新形式(bookshelfBase+publicId)で、記事タイトル由来のslugは出ない (イシュー#154)', async ({ page }) => {
-        const { errors, hubCaptured } = await bootAppForPublish(page);
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.click('#art-new');
-        await page.fill('#art-title', '無題の記事');
-        await addBlock(page, 'text', 'first');
-        await fillTextBlock(page, '本文');
-        await flushArtSaveAndRemote(page);
-        await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
-
-        await publishViaPanel(page);
-        await expect(page.locator('.cfm-box')).toBeVisible();
-        await page.click('.cfm-ok');
-        await expect.poll(() => hubCaptured.files).not.toBeNull();
-
-        const id = await getArtEditingId(page);
-        const article = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
-        expect(article.publicId).toBeTruthy();
-
-        await closePublishPanelIfOpen(page);
-        await goBack(page);
-        await expect(page.locator('#art-list-view')).toBeVisible();
-        // #785: 格子のカードでは URL は ⋯ の「公開ページを開く」の href で見る
-        const urlLink = (await artRowUrlLink(page.locator('#art-list .pp-row').first())).first();
-        await expect(urlLink).toHaveAttribute('href', `https://bookshelf.asayake.org/hahero/${article.publicId}/`);
-        // 記事タイトル (「無題の記事」) がそのまま URL パス断片に出ていないこと (旧 slug 実装の再発防止)
-        expect(await urlLink.getAttribute('href')).not.toContain('無題の記事');
+        await expect(page.locator('.pp-row .pp-status-on')).toHaveText('push済');
         expect(errors).toEqual([]);
     });
 
     // イシュー#442 (旧#345 C案から変更): 記事カードのリンクは記事URL(.pp-row-url)の1本のみにし、
     // 「自分のハブ本棚トップ」へは記事カードではなく公開パネル(art-pub-target内)から辿る形に統合する(07項目3)。
-    test('公開先がハブの記事は、記事カードのリンクは記事URL1本のみ・公開パネルに「ハブで見る」行が出て本棚トップ(publicId無し)を指す (イシュー#442)', async ({ page }) => {
+    test('公開先がハブの記事は、行の⋯のリンクは「管理画面で開く」1本のみ・公開パネルに「ハブで見る」行が出て本棚トップ(publicId無し)を指す (イシュー#442)', async ({ page }) => {
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -1193,18 +1158,16 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await goBack(page);
         await expect(page.locator('#art-list-view')).toBeVisible();
         const row = page.locator('.pp-row', { hasText: 'ハブ導線確認' });
-        // イシュー#442: 記事カードのリンクは記事URL1本のみ(.pp-row-hubは撤去済み)
-        await expect(await artRowUrlLink(row)).toHaveCount(1); // #785: 格子では ⋯ の「公開ページを開く」1本
+        // 本棚トップの導線は行に足さない (.pp-row-hubは撤去済み): 行は開く＝絵1つ・⋯ の中は 管理画面で開く1本＋push 1つ
+        // (記事のページを開く項目は出さない＝公開する/しないはハブの管理画面で決める・イシュー#966)
+        await expect(await artRowUrlLink(row)).toHaveCount(0);
         await expect(row.locator('.pp-row-hub')).toHaveCount(0);
-        // 本棚トップの導線は足さない: 格子では開く＝絵1つ・⋯ の中は 公開ページを開く1本＋公開1つ (前の形はボタン列 更新・編集 の2)
-        if (await row.evaluate(el => el.classList.contains('pp-card'))) {
-            await expect(row.locator('.pp-card-art')).toHaveCount(1);
-            await expect(page.locator('#art-row-menu a:not([hidden])')).toHaveCount(1);
-            await expect(page.locator('#art-row-menu [data-row-act="publish"]:not([hidden])')).toHaveCount(1);
-            await closeArtRowMenu(page);
-        } else {
-            await expect(row.locator('.pp-row-actions button:not([data-act="more"])')).toHaveCount(2);
-        }
+        await expect(row.locator('.pp-card-art')).toHaveCount(1);
+        await expect(page.locator('#art-row-menu a:not([hidden])')).toHaveCount(1);
+        await expect(page.locator('#art-row-menu a[data-row-act="admin"]')).toHaveAttribute('href', `${HUB}/me?tab=posts`);
+        await expect(page.locator('#art-row-menu [data-row-act="publish"]:not([hidden])')).toHaveCount(1);
+        await expect(page.locator('#art-row-menu .art-row-publish-label')).toHaveText('push');
+        await closeArtRowMenu(page);
         expect(errors).toEqual([]);
     });
 
@@ -1243,7 +1206,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     // イシュー#154: bookshelfBase (username 設定済み) が無い場合の安全網。ゲート (username-publish-gate)
     // により通常は username 未設定でハブ公開はブロックされるため、この状態は「一度 username を設定して
     // 公開した後に何らかの理由で bookshelfBase が失われた」ケースを模して直接 cfg を書き換えて再現する。
-    test('bookshelfBase が無い記事はpublicBaseへフォールバックする (username未設定ユーザを壊さない, イシュー#154)', async ({ page }) => {
+    test('bookshelfBase が無い時、公開パネルの「Asayake Reads で見る」はpublicBaseへフォールバックする (username未設定ユーザを壊さない, イシュー#154)', async ({ page }) => {
         const { hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -1256,20 +1219,18 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await expect(page.locator('.cfm-box')).toBeVisible();
         await page.click('.cfm-ok');
         await expect.poll(() => hubCaptured.files).not.toBeNull();
-        const id = await getArtEditingId(page);
-        const article = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
+        // 送り終わり (パネルの描き直し) を待つ
+        await expect(page.locator('#art-pub-done')).toBeVisible();
+        await expect(page.locator('#art-pub-target .art-pub-hub-link')).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
 
-        // bookshelfBase を失った状態を模し、一覧を再描画させる
+        // bookshelfBase を失った状態を模し、公開パネルを再描画させる
         await page.evaluate(() => {
             const cfg = SyncConfigManager.load();
             cfg.hub.bookshelfBase = null;
             SyncConfigManager.save(cfg);
         });
-        await closePublishPanelIfOpen(page);
-        await goBack(page);
-        await expect(page.locator('#art-list-view')).toBeVisible();
-        const urlLink = (await artRowUrlLink(page.locator('#art-list .pp-row').first())).first(); // #785: ⋯ の「公開ページを開く」
-        await expect(urlLink).toHaveAttribute('href', `${HUB}/public/sid/${article.publicId}/`);
+        await runArtRenderPublishPanel(page);
+        await expect(page.locator('#art-pub-target .art-pub-hub-link')).toHaveAttribute('href', `${HUB}/public/sid/`);
     });
 
     // イシュー#154: 設定画面 (同期タブ) の「公開 URL: ...」表示 (_reflectPublishHubStatus) も
@@ -1301,10 +1262,9 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
 
     // イシュー#154 (②レビュー指摘): 旧 pages.json からの移行データ (migrateFromLegacyIfNeeded) は
     // published をそのまま引き継ぐが publicId は null 固定のため、「公開済みなのに publicId 未発番」
-    // という状態が実在しうる (実際のハブデータで確認された)。URL 表示を空にするだけだと
-    // 「公開したはずなのにリンクが出ない」という別の不可解さになるため、理由と次の一手 (更新ボタン)
-    // が分かる注記を出すこと、かつ「更新」を押せば実際に発番されリンクが復活することを検証する。
-    test('公開済みなのにpublicId未発番の記事は理由の注記が出て、「更新」を押すと発番されURLが表示される (イシュー#154)', async ({ page }) => {
+    // という状態が実在しうる (実際のハブデータで確認された)。push の印は publicId と lastBuiltAt なので
+    // 札は「未push」になる。「push」を押せば実際に発番され「push済」になることを検証する。
+    test('公開済みなのにpublicId未発番の記事は「未push」と出て、「push」を押すと発番され「push済」になる (イシュー#154)', async ({ page }) => {
         const { hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         // 旧移行データを模して published:true / publicId:null の記事を直接注入する
@@ -1316,11 +1276,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await expect(page.locator('#art-list-view')).toBeVisible();
 
         const row = page.locator('.pp-row', { hasText: '移行済み記事' });
-        const isCard = await row.evaluate(el => el.classList.contains('pp-card'));
-        // #785: 格子では未発番の間は ⋯ に「公開ページを開く」を出さない (注記の行は無い)。前の形は注記の行
-        if (!isCard) await expect(row.locator('.pp-row-url')).toHaveText('公開URLを準備中です。「更新」を押すと発行されます。');
-        await expect(await artRowUrlLink(row)).toHaveCount(0);
-        await closeArtRowMenu(page);
+        await expect(row.locator('.pp-status').first()).toHaveText('未push');
 
         await clickArtRowAct(row, 'republish');
         // 無料プランは初回公開時に同意ダイアログを挟む (このテストではまだ同意していない)
@@ -1331,12 +1287,12 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const id = await page.evaluate(() => window.bookshelf.publishArticleStore.articles().find(a => a.title === '移行済み記事').id);
         const article = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
         expect(article.publicId).toBeTruthy();
-        await expect.poll(async () => { await closeArtRowMenu(page); return (await artRowUrlLink(row)).first().getAttribute('href'); })
-            .toBe(`https://bookshelf.asayake.org/hahero/${article.publicId}/`);
+        expect(hubCaptured.files.map(f => f.path)).toContain(`${article.publicId}/index.html`);
+        await expect(row.locator('.pp-status').first()).toHaveText('push済');
     });
 
     // U1 (イシュー#276): updatedAt > lastBuiltAt (公開中・未反映の変更あり) の表示切り替え
-    test('公開直後は「公開する」のまま。その後の編集で「公開後に変更あり」と「更新」に変わる (U1)', async ({ page }) => {
+    test('push の直後は保存の札に変更ありの印が無い。その後の編集で「push後に変更あり」に変わり、押す所の字は「push」のまま (U1)', async ({ page }) => {
         const { errors } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -1351,26 +1307,26 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await page.click('.cfm-ok');
         await expect(page.locator('#art-pub-done')).toBeVisible();
 
-        // 公開直後: updatedAt <= lastBuiltAt のため通常表記のまま
-        await expect(page.locator('#art-pub-title-text')).toHaveText('公開');
-        await expect(page.locator('#art-pub-go-label')).toHaveText('公開する');
+        // push の直後: updatedAt <= lastBuiltAt のため変更ありの印は出ない
+        await expect(page.locator('#art-pub-title-text')).toHaveText('push');
+        await expect(page.locator('#art-pub-go-label')).toHaveText('pushする');
         await closePublishPanelIfOpen(page);
-        await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('公開する');
+        await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('push');
         await expect(page.locator('#art-save-status')).not.toHaveClass(/is-stale/);
 
         // タイトルを変更して保存 (リモートへも反映) → updatedAt が lastBuiltAt を追い越す
         await page.fill('#art-title', '更新後のタイトル');
         await flushArtSave(page);
         await flushArtRemoteNow(page);
-        await expect(page.locator('#art-save-status')).toHaveText('● 公開後に変更あり');
+        await expect(page.locator('#art-save-status')).toHaveText('● push後に変更あり');
         await expect(page.locator('#art-save-status')).toHaveClass(/is-stale/);
-        await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('更新');
-        await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', '更新');
+        await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('push');
+        await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', 'push');
 
-        // 公開パネルの見出し/ボタンも更新表記になる
+        // 公開パネルの見出し/ボタンの字も変わらない
         await openPublishPanel(page);
-        await expect(page.locator('#art-pub-title-text')).toHaveText('公開中の記事を更新');
-        await expect(page.locator('#art-pub-go-label')).toHaveText('更新する');
+        await expect(page.locator('#art-pub-title-text')).toHaveText('push');
+        await expect(page.locator('#art-pub-go-label')).toHaveText('pushする');
         expect(errors).toEqual([]);
     });
 
@@ -1432,9 +1388,14 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await clickArtRowAct(row, 'publish');
         await expect(page.locator('.cfm-box')).toBeVisible();
         await page.click('.cfm-ok');
-        // #785: 格子では行の中にリンクは無く、⋯ の「公開ページを開く」1本 (前の形は行の URL の1本)
-        await expect.poll(async () => { await closeArtRowMenu(page); return (await artRowUrlLink(row)).count(); }).toBe(1);
-        if (await row.evaluate(el => el.classList.contains('pp-card'))) await expect(row.locator('a')).toHaveCount(0);
+        await expect(row.locator('.pp-status').first()).toHaveText('push済');
+        // 行の中にリンクは無く、⋯ の「管理画面で開く」1本 (#785/#966)
+        await expect(row.locator('a')).toHaveCount(0);
+        await row.locator('.pp-row-more').click();
+        await expect(page.locator('#art-row-menu')).toBeVisible();
+        await expect(page.locator('#art-row-menu a:not([hidden])')).toHaveCount(1);
+        await expect(page.locator('#art-row-menu a[data-row-act="admin"]')).toBeVisible();
+        await closeArtRowMenu(page);
         expect(errors).toEqual([]);
     });
 

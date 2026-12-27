@@ -54,7 +54,7 @@ async function setup(page, { touch, flag } = {}) {
 }
 
 async function openPanel(page, touch) {
-    if (touch) await page.getByRole('toolbar', { name: '記事の操作' }).getByRole('button', { name: '公開' }).tap();
+    if (touch) await page.getByRole('toolbar', { name: '記事の操作' }).getByRole('button', { name: 'push' }).tap();
     else await page.locator('#art-publish-header').click();
     await expect(panel(page)).toHaveClass(/show/);
     await expect(page.locator('#art-pub-go')).toBeVisible();

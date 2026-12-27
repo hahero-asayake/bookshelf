@@ -14,7 +14,6 @@ async function setupGitHub(page) {
     await seedGitHubLoginForTest(page, gh);
     await page.addInitScript(([owner, repo]) => {
         try {
-            localStorage.setItem('bookshelf.flag.pubPerArticle', '1');
             const c = JSON.parse(localStorage.getItem('bookshelf_sync') || '{}');
             c.publish = { ...(c.publish || {}), target: 'github', owner, repo, branch: 'main' };
             localStorage.setItem('bookshelf_sync', JSON.stringify(c));

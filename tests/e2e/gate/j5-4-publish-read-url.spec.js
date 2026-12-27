@@ -1,5 +1,5 @@
 // 門のE2E (イシュー#588)。観測点 J5-4「公開すると公開URLで読める」(G-1)。
-// 利用者と同じ操作だけで、記事を作って本を1冊置き、「公開する」から公開し、公開パネルに出た公開URLを開く。
+// 利用者と同じ操作だけで、記事を作って本を1冊置き、「push」から公開し、公開パネルに出た公開URLを開く。
 // 開いたページ (模擬のハブに書かれた公開サイト・本番と同じ URL の形) に、記事の題名と置いた本の書名が見えることを確かめる。
 // 保存先はハブ (tests/e2e/helpers/gate-hub.js の模擬)。保存先の読み書きは差し替えず、本物の保存の経路を通す。
 // 書き方の決まりは tests/e2e/gate/README.md。npm run lint:e2e-gate が確かめる。
@@ -52,9 +52,9 @@ test('@gate J5-4 記事を公開し、公開パネルの公開URLを開くと題
         await expect(canvas(page).locator('section.art-cv-blk').first()).toContainText(BOOK_1);
     });
 
-    await test.step('操作: 下の「記事の操作」の「公開」から公開パネルを開いて公開する', async () => {
-        // 390幅の編集中は、見出しの「公開する」ではなく下の操作バー (見た目・公開・完了) から公開する
-        await page.getByRole('toolbar', { name: '記事の操作' }).getByRole('button', { name: '公開' }).tap();
+    await test.step('操作: 下の「記事の操作」の「push」から公開パネルを開いて送る', async () => {
+        // 390幅の編集中は、見出しの「push」ではなく下の操作バー (見た目・push・完了) から公開する
+        await page.getByRole('toolbar', { name: '記事の操作' }).getByRole('button', { name: 'push' }).tap();
         await expect(page.locator('#art-publish-modal')).toBeVisible();
         await page.locator('#art-pub-go').tap();
         // 無料プランでは、初めての公開の前に運営のアフィリエイト ID が付くことの確認が出る

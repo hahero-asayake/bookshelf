@@ -53,25 +53,25 @@ test('@gate J5-5 公開した記事の題名を直してもう一度公開する
         await waitForHubStartupForTest(page);
     });
 
-    await test.step('操作: 記事を作って本を1冊入れ、下の「公開」→「公開する」→「同意して公開」で公開する', async () => {
+    await test.step('操作: 記事を作って本を1冊入れ、下の「push」→「pushする」→「同意して公開」で公開する', async () => {
         await createArticleWithBook(page, OLD_TITLE);
-        await articleBar(page).getByRole('button', { name: '公開' }).tap();
+        await articleBar(page).getByRole('button', { name: 'push' }).tap();
         await page.locator('#art-pub-go').tap();
         await page.getByRole('button', { name: '同意して公開' }).tap();
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
         await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
     });
 
-    await test.step('操作: 公開パネルを閉じ、「完了」してから題名を直し、「編集」→下の「公開」→「公開する」', async () => {
+    await test.step('操作: 公開パネルを閉じ、「完了」してから題名を直し、「編集」→下の「push」→「pushする」', async () => {
         await page.locator('#art-pub-close').tap();
         await expect(page.locator('#art-publish-modal')).toBeHidden();
         await articleBar(page).getByRole('button', { name: '完了' }).tap();
         await expect(editView(page)).toHaveAttribute('data-art-mode', 'view');
         await page.locator('#art-title').fill(NEW_TITLE);
-        // 390幅では見出しの「公開する」が出ない。編集に入って下の操作バーの「公開」から公開する
+        // 390幅では見出しの「push」が出ない。編集に入って下の操作バーの「push」から公開する
         await page.locator('#art-mode-edit').tap();
         await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
-        await articleBar(page).getByRole('button', { name: '公開' }).tap();
+        await articleBar(page).getByRole('button', { name: 'push' }).tap();
         await expect(page.locator('#art-publish-modal')).toBeVisible();
         await expect(page.locator('#art-pub-done')).toBeHidden();
         await page.locator('#art-pub-go').tap();

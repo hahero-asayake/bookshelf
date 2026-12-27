@@ -31,6 +31,8 @@ async function boot(page, { keepStorage = false } = {}) {
         const url = route.request().url();
         // 公開したファイルを読む口 (GET /publish/file) は、まだ何も公開していない＝無い
         if (url.includes('/publish/file')) return route.fulfill({ status: 404, json: { error: 'not found' } });
+        // 公開の状態の口 (GET /publish/articles)。本物の hub には在る＝空の一覧を返す
+        if (url.includes('/publish/articles')) return route.fulfill({ json: { autoPublish: false, gate: { ok: true }, articles: [] } });
         if (url.includes('/publish')) {
             hub.publishes.push(url);
             return route.fulfill({ json: { ok: true, siteUrl: `${HUB}/public/sid/` } });
@@ -198,7 +200,7 @@ test('公開: 左ナビの「公開」→記事の行→エディタ→公開パ
         }
         return hub.publishes.length;
     }, { message: '公開の要求が1回届かない', timeout: 15000 }).toBe(1);
-    await expect(page.locator('.toast-success', { hasText: '公開しました' })).toBeVisible();
+    await expect(page.locator('.toast-success', { hasText: 'pushしました' })).toBeVisible();
     if (await page.locator('#art-publish-modal.show').isVisible()) await page.keyboard.press('Escape');
     await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
     await expectFocusIn(page, '#art-publish-header', '元の「公開」ボタン');

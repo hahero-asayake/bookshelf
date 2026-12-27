@@ -166,15 +166,16 @@ test('広告: 公開先 GitHub はプラン不問で 自分のタグ/付けな�
     expect(errors).toEqual([]);
 });
 
-test('公開先: 1行サマリ＋「設定で変更」。GitHub 未連携なら「設定で連携」リンクだけ・名義は1行', async ({ page }) => {
+test('送り先: 1行サマリ＋「設定で変更」。GitHub 未連携なら「設定で連携」リンクだけ・名前は1行で、変える所は管理画面', async ({ page }) => {
     const errors = await boot(page, { target: 'hub', github: false });
     await newArticleWithBook(page);
     await openPanel(page);
     const tgt = page.locator('#art-pub-target');
-    await expect(tgt).toContainText('公開先：Asayake Reads（いつもの）');
-    await expect(tgt.locator('a.art-pub-link')).toHaveText(['設定で変更', 'GitHub に公開するには設定で連携']);
+    await expect(tgt).toContainText('送り先：Asayake Reads（いつもの）');
+    await expect(tgt.locator('a.art-pub-link')).toHaveText(['設定で変更', 'GitHub に公開するには設定で連携', '管理画面']);
     await expect(tgt.locator('input, select')).toHaveCount(0);   // 公開先の選択肢・名義の選択・URL の入力欄は置かない
-    await expect(tgt).toContainText('テスト太郎 として公開します');
+    await expect(tgt).toContainText('テスト太郎 として push します');
+    await expect(tgt.locator('a.art-pub-admin-link')).toHaveAttribute('href', 'https://hub.example.test/me?tab=posts');
     // 「設定で連携」はパネルを閉じて設定の同期を開く
     await tgt.locator('a.art-pub-link', { hasText: '設定で連携' }).click();
     await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
@@ -182,11 +183,11 @@ test('公開先: 1行サマリ＋「設定で変更」。GitHub 未連携なら�
     expect(errors).toEqual([]);
 });
 
-test('公開先: GitHub 連携済みでも、公開先の変更はパネルでは行わない (連携リンクは出ない)', async ({ page }) => {
+test('送り先: GitHub 連携済みでも、送り先の変更はパネルでは行わない (連携リンクは出ない)', async ({ page }) => {
     const errors = await boot(page, { target: 'hub', github: true });
     await newArticleWithBook(page);
     await openPanel(page);
-    await expect(page.locator('#art-pub-target a.art-pub-link')).toHaveText(['設定で変更']);
+    await expect(page.locator('#art-pub-target a.art-pub-link')).toHaveText(['設定で変更', '管理画面']);
     expect(errors).toEqual([]);
 });
 
