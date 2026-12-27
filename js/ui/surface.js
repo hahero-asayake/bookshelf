@@ -177,7 +177,11 @@
 
     // Esc・枠外の判定 (イシュー#509 U3 step3)。各画面の個別の判定をここへ寄せる = 判定の正本を1か所にする
     // (どの面で何をするかは各画面のまま・振る舞いは変えない。出口の決まりをそろえるのは X1)
-    Surface.isEsc = (e) => !!e && e.key === 'Escape';
+    // 日本語入力の変換中のキーか (イシュー#1041)。isComposing だけでは足りない: Safari は変換を確定した後の keydown を
+    // isComposing:false・keyCode 229 で届ける。入力欄で Enter・矢印・Esc を受ける所は、先にこれを見る
+    Surface.isComposing = (e) => !!e && (e.isComposing === true || e.keyCode === 229);
+    // 変換を取り消す Esc は Esc と見ない (面を閉じない)
+    Surface.isEsc = (e) => !!e && e.key === 'Escape' && !Surface.isComposing(e);
     // keydown を登録し、Esc の時だけ fn を呼ぶ (addEventListener と同じ target・capture)。登録したハンドラを返す
     Surface.onEsc = (target, fn, capture) => {
         const h = (e) => { if (!Surface.isEsc(e)) return; fn(e); };

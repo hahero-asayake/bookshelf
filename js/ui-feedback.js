@@ -158,7 +158,7 @@
                 if (window.Surface.isEsc(e)) { e.stopPropagation(); done(false); return; }
                 if (e.key !== 'Enter') return;
                 // 変換を確定する Enter は箱の返事にしない (keyCode 229＝Safari は確定の後に isComposing:false で届く)
-                if (e.isComposing || e.keyCode === 229) return;
+                if (window.Surface.isComposing(e)) return;
                 // ここから先は箱が Enter を引き取る: ボタンの元の click を止め、返事は下の1回だけにする
                 e.stopPropagation();
                 e.preventDefault();

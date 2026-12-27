@@ -159,7 +159,7 @@
 
     const handlers = new Map(); // id → fn
     function dispatch(e) {
-        if (e.isComposing || e.keyCode === 229) return; // IME の変換中は何もしない
+        if (window.Surface.isComposing(e)) return; // IME の変換中は何もしない (判定は js/ui/surface.js の1か所)
         for (const [id, fn] of handlers) {
             const d = byId.get(id);
             if (!d.inInput && isTyping(e)) continue;

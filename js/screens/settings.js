@@ -929,7 +929,7 @@ class _SettingsMethods {
         const usernameSave = document.getElementById('account-username-save');
         if (usernameSave) usernameSave.addEventListener('click', () => this._saveAccountUsername());
         const usernameInput = document.getElementById('account-username-input');
-        if (usernameInput) usernameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') this._saveAccountUsername(); });
+        if (usernameInput) usernameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !window.Surface.isComposing(e)) this._saveAccountUsername(); });
         // 課金 (Stripe, ADR-035): アップグレード / 支払い管理 (解約)
         const upM = document.getElementById('account-upgrade-monthly');
         if (upM) upM.addEventListener('click', () => this._startCheckout('monthly'));

@@ -3120,6 +3120,7 @@ class _ArticleEditorMethods {
     }
 
     _artOnTagInputKeydown(e) {
+        if (window.Surface.isComposing(e)) return;
         if (e.key === 'Enter') {
             e.preventDefault();
             const input = document.getElementById('art-tag-input');
@@ -3430,7 +3431,7 @@ class _ArticleEditorMethods {
             input.addEventListener('compositionend', () => { this._artTagComposing = false; this._artTagNewClip(); });
             input.addEventListener('input', (e) => { if (e.isComposing) { this._artTagComposing = true; this._artRenderTagSheet(); return; } this._artTagNewClip(); });
             input.addEventListener('keydown', (e) => {
-                if (e.key !== 'Enter' || e.isComposing || this._artTagComposing) return;
+                if (e.key !== 'Enter' || window.Surface.isComposing(e) || this._artTagComposing) return;
                 e.preventDefault();
                 this._artTagNewCommit();
             });

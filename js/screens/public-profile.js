@@ -787,7 +787,7 @@ class _PublicProfileMethods {
             this._pubProfileSave(p);
         };
         if (add) add.addEventListener('click', doAdd);
-        if (url) url.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); doAdd(); } });
+        if (url) url.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !window.Surface.isComposing(e)) { e.preventDefault(); doAdd(); } });
         const list = document.getElementById('pub-profile-links');
         if (list) list.addEventListener('click', (e) => {
             const b = e.target.closest('.pub-profile-link-del');

@@ -23,7 +23,7 @@
         if (el._kbPressable) return el;
         el._kbPressable = true;
         el.addEventListener('keydown', (e) => {
-            if (e.target !== el || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+            if (e.target !== el || window.Surface.isComposing(e) || e.altKey || e.ctrlKey || e.metaKey) return;
             if (e.key !== 'Enter' && !isSpace(e)) return;
             e.preventDefault();
             if (typeof o.onActivate === 'function') o.onActivate(e);
@@ -44,7 +44,7 @@
         if (root._kbPressWithin[selector]) return;
         root._kbPressWithin[selector] = true;
         root.addEventListener('keydown', (e) => {
-            if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+            if (e.defaultPrevented || window.Surface.isComposing(e) || e.altKey || e.ctrlKey || e.metaKey) return;
             if (e.key !== 'Enter' && !isSpace(e)) return;
             const el = e.target.closest && e.target.closest(selector);
             if (!el || el !== e.target || !root.contains(el)) return;
@@ -75,7 +75,7 @@
         if (el._kbSlider) return el;
         el._kbSlider = true;
         el.addEventListener('keydown', (e) => {
-            if (e.target !== el || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+            if (e.target !== el || window.Surface.isComposing(e) || e.altKey || e.ctrlKey || e.metaKey) return;
             const v = o.get();
             let n = null;
             if (e.key === 'ArrowRight' || e.key === 'ArrowUp') n = v + 1;
@@ -179,7 +179,7 @@
         };
 
         container.addEventListener('keydown', (e) => {
-            if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+            if (e.defaultPrevented || window.Surface.isComposing(e) || e.altKey || e.ctrlKey || e.metaKey) return;
             const it = e.target.closest && e.target.closest(o.item);
             if (!it || it !== e.target || !container.contains(it)) return; // 項目の中のボタン (星等) のキーは横取りしない
             const k = e.key;

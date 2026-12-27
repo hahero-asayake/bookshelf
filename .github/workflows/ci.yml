@@ -80,6 +80,9 @@ jobs:
       - name: Esc の判定の直書き禁止 (イシュー#565)
         if: ${{ !cancelled() && matrix.suite == 'e2e' && steps.npm_ci.outcome == 'success' }}
         run: npm run lint:esc
+      - name: 日本語入力の変換中の判定の直書き・抜けの禁止 (イシュー#1041)
+        if: ${{ !cancelled() && matrix.suite == 'e2e' && steps.npm_ci.outcome == 'success' }}
+        run: npm run lint:ime
       - name: JS内インラインstyleの色直書き禁止 (イシュー#565)
         if: ${{ !cancelled() && matrix.suite == 'e2e' && steps.npm_ci.outcome == 'success' }}
         run: npm run lint:js-color

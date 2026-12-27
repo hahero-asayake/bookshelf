@@ -940,8 +940,10 @@ class VirtualBookshelf {
         // Enter key to submit bookshelf form
         const bookshelfNameInput = document.getElementById('bookshelf-name');
         if (bookshelfNameInput) {
-            bookshelfNameInput.addEventListener('keypress', (e) => {
-                if (e.key === 'Enter') {
+            bookshelfNameInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !window.Surface.isComposing(e)) {
+                    // 保存で画面が閉じてフォーカスが戻った先のボタンを、同じ Enter の続き (click) が押さないようにする
+                    e.preventDefault();
                     this.saveBookshelfForm();
                 }
             });
@@ -963,8 +965,8 @@ class VirtualBookshelf {
         // ASIN入力フィールドでEnterキー押下時の自動取得
         const asinInput = document.getElementById('manual-asin');
         if (asinInput) {
-            asinInput.addEventListener('keypress', (e) => {
-                if (e.key === 'Enter') {
+            asinInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !window.Surface.isComposing(e)) {
                     e.preventDefault();
                     this.fetchBookInfoFromASIN();
                 }
@@ -1704,6 +1706,8 @@ class VirtualBookshelf {
         // (しないと、パレットから開いた面への最初の Esc をここが取ってしまう)
         const pal = document.getElementById('command-palette');
         if (!pal || pal.hidden) return;
+        // 変換中のキー (候補を選ぶ ↑↓・確定の Enter・取り消しの Esc) は欄の操作にしない
+        if (window.Surface.isComposing(e)) return;
         if (window.Surface.isEsc(e)) { e.preventDefault(); this._closePalette(); return; }
         if (!this._paletteItems || !this._paletteItems.length) return;
         if (e.key === 'ArrowDown') { e.preventDefault(); this._setPaletteActive((this._paletteActive ?? 0) + 1); }
@@ -5780,8 +5784,8 @@ class VirtualBookshelf {
                 const v = textUseBtn.dataset.pendingValue;
                 if (v) finish(v);
             };
-            const onLucideKey = (e) => { if (e.key === 'Enter' && !lucideUseBtn.disabled) { e.preventDefault(); onLucideUse(); } };
-            const onTextKey   = (e) => { if (e.key === 'Enter' && !textUseBtn.disabled)   { e.preventDefault(); onTextUse();   } };
+            const onLucideKey = (e) => { if (e.key === 'Enter' && !window.Surface.isComposing(e) && !lucideUseBtn.disabled) { e.preventDefault(); onLucideUse(); } };
+            const onTextKey   = (e) => { if (e.key === 'Enter' && !window.Surface.isComposing(e) && !textUseBtn.disabled)   { e.preventDefault(); onTextUse();   } };
             const onTabClick = (e) => {
                 const t = e.currentTarget;
                 activateTab(t.dataset.tab);
