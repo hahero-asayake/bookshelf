@@ -64,7 +64,7 @@
 // - spyOnArtPublish(page) / wasArtPublishCalled(page): `_artPublish`を一時的に差し替えて
 //   呼び出し記録を取るスパイ実装(publish-article-editor.spec.js、`_artPublishCalled`と
 //   同一箇所)。公開操作の再現ではないため(c)。
-// - unpublishArticleTwice(page, id) / deleteArticleTwice(page, id): 記事単位in-flightガード
+// - deleteArticleTwice(page, id): 記事単位in-flightガード
 //   (`_artRunExclusive`)の検証用。`Promise.all`で同時に2回呼び、2回目は実行されず(confirm も
 //   出ない)、warn の知らせ「〜が終わっていません」が出ることを確かめる決定性テスト
 //   (publish-conflict-hub.spec.js・#906 で黙って捨てるのをやめた)。実クリックの二度押しは正確な同時
@@ -334,14 +334,6 @@ export function wasArtPublishCalled(page) {
 
 /** 記事単位in-flightガードの検証用: 同時に2回呼び、2回目が無視されることを確認する
  * @param {import('@playwright/test').Page} page @param {string} id */
-export function unpublishArticleTwice(page, id) {
-    return page.evaluate((id) => Promise.all([
-        window.bookshelf._artUnpublish(id),
-        window.bookshelf._artUnpublish(id)
-    ]), id);
-}
-
-/** @param {import('@playwright/test').Page} page @param {string} id */
 export function deleteArticleTwice(page, id) {
     return page.evaluate((id) => Promise.all([
         window.bookshelf._artDelete(id),

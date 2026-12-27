@@ -1,14 +1,14 @@
-// ハブ経由の保存衝突対策・公開/公開取消/削除の連打防止 (イシュー#374・#363案D step3)
+// ハブ経由の保存衝突対策・push・削除の連打防止 (イシュー#374・#363案D step3)
 //  - adapter層の直列化・412本文比較リトライ (js/storage-adapter.js の共通ヘルパー・
 //    js/hub-adapter.js) は tests/unit/hub-adapter.test.js が fetch モックで既に検証済み。
 //    ここでは page.route でモックした hub /data/ エンドポイントを通し、実際の UI 操作
 //    (記事一覧の「公開」ボタン等) から adapter 経由で 412 → リトライ → 成功までの経路を
 //    通して確認する (「関数の直呼びで通ったことにしない」原則)。
-//  - 公開/公開取消/削除の記事単位 in-flight ガード (_artRunExclusive) と、一覧の公開ボタンの
+//  - push・削除の記事単位 in-flight ガード (_artRunExclusive) と、一覧の公開ボタンの
 //    disabled 制御 (いずれも js/bookshelf.js・イシュー#374案D) を連打で固定する。
 import { test, expect } from './helpers/test-base.js';
 import { clickArtRowAct } from './helpers/art-list.js';
-import { canvas, addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue, showArtList, unpublishArticleTwice, deleteArticleTwice, openArtSheet, closeArtSheet } from './helpers/art-editor.js';
+import { canvas, addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue, showArtList, deleteArticleTwice, openArtSheet, closeArtSheet } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -121,6 +121,7 @@ async function bootApp(page, { conflictOnce, onPut, onPublish } = {}) {
         if (onPublish) await onPublish(publishCount);
         return route.fulfill({ json: { ok: true, siteUrl: `${HUB}/public/sid/` } });
     });
+    await page.route(`${HUB}/publish/articles`, (route) => route.fulfill({ json: { autoPublish: false, gate: { ok: true }, articles: [] } }));
     await page.route(`${HUB}/usage`, (route) => route.fulfill({
         json: { plan: 'free', usedBytes: 0, quotaBytes: 100 * 1048576, username: 'taro', bookshelfBase: 'https://bookshelf.asayake.org/taro/' }
     }));
@@ -192,7 +193,7 @@ test.describe('ハブ経由の保存衝突・連打防止 (イシュー#374案D 
         conflictOnce.add('private/publish/articles.json');
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
 
-        await expect(page.locator('.toast-success')).toContainText('公開しました', { timeout: 5000 });
+        await expect(page.locator('.toast-success')).toContainText('「衝突検証記事」をpushしました', { timeout: 5000 });
         const article = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
         expect(article.published).toBe(true);
         expect(putCount).toBeGreaterThanOrEqual(2); // 412 の1回 + 本文一致での再送成功1回
@@ -228,42 +229,31 @@ test.describe('ハブ経由の保存衝突・連打防止 (イシュー#374案D 
                 btn.click({ timeout: 3000 }).catch(() => {})
             ]);
         }
-        await expect(page.locator('.toast-success')).toContainText('公開しました', { timeout: 5000 });
+        await expect(page.locator('.toast-success')).toContainText('「連打検証記事」をpushしました', { timeout: 5000 });
         expect(getPublishCount()).toBe(1);
         expect(errors).toEqual([]);
     });
 
-    test('[今の道] (c) 公開取消・削除をそれぞれ連打しても1回だけ実行される (記事単位in-flightガード)', async ({ page }) => {
+    test('(c) push済の記事の削除を連打しても1回だけ実行される (記事単位in-flightガード)', async ({ page }) => {
         const { errors, getPublishCount } = await bootApp(page);
-        const id = await createArticleWithBook(page, '取消削除検証記事');
+        const id = await createArticleWithBook(page, '削除検証記事');
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
-        await expect(page.locator('.toast-success')).toContainText('公開しました', { timeout: 5000 });
+        await expect(page.locator('.toast-success')).toContainText('「削除検証記事」をpushしました', { timeout: 5000 });
         expect(getPublishCount()).toBe(1);
 
-        // 公開取消を2回同時に呼ぶ: 1回目が confirmDialog 表示で止まっている間に2回目が来るが
+        // 削除を2回同時に呼ぶ: 1回目が confirmDialog 表示で止まっている間に2回目が来るが
         // _artRunExclusive が記事単位でガードしているため2回目は実行しない (confirmDialog も出ない)。
         // #906: 黙って捨てず「〜が終わっていません」の warn の知らせを出す。
-        const unpubEval = unpublishArticleTwice(page, id);
-        await expect(page.locator('.toast-warn', { hasText: '公開の取り消しが終わっていません' })).toBeVisible();
-        await expect(page.locator('.cfm-box')).toHaveCount(1);
-        await expect(page.locator('.cfm-box')).toBeVisible();
-        await page.click('.cfm-ok'); // 公開を取り消す
-        await unpubEval;
-        // 直前の公開成功 toast がまだ残っている場合があるため最新 (末尾) の toast を見る
-        await expect(page.locator('.toast-success').last()).toContainText('公開を取り消しました', { timeout: 5000 });
-        const afterUnpub = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
-        expect(afterUnpub.published).toBe(false);
-        expect(getPublishCount()).toBe(2); // 取消で1回だけ export (連打の2回目は走っていない)
-
-        // 削除も同様に2回同時に呼ぶ (非公開記事なので export は走らず remove() のみ)
         const delEval = deleteArticleTwice(page, id);
         await expect(page.locator('.toast-warn', { hasText: '削除が終わっていません' })).toBeVisible();
+        await expect(page.locator('.cfm-box')).toHaveCount(1);
         await expect(page.locator('.cfm-box')).toBeVisible();
         await page.click('.cfm-ok'); // 削除
         const delResults = await delEval;
         expect(delResults.filter(Boolean).length).toBe(1); // 1回だけ true (実際に削除した方)
         const afterDelete = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
         expect(afterDelete).toBeFalsy();
+        expect(getPublishCount()).toBe(2); // ハブから消す送信も1回だけ (連打の2回目は走っていない)
         expect(errors).toEqual([]);
     });
 });
@@ -385,7 +375,7 @@ test.describe('保存できていない変更があると公開を止める (イ
         await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
         await page.waitForTimeout(1000);
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
-        await expect(page.locator('.toast-success', { hasText: '公開しました' })).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('.toast-success', { hasText: '「公開前の確認の記事」をpushしました' })).toBeVisible({ timeout: 10_000 });
         expect(getPublishCount(), '直った後は公開が1回だけ届く').toBe(1);
     });
 });

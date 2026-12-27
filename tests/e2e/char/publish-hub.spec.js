@@ -1,4 +1,4 @@
-// イシュー#506 U0c: A1(記事に本を3冊入れて公開するまで)・A7(公開記事の一覧で開く/削除/非公開)を
+// イシュー#506 U0c: A1(記事に本を3冊入れて公開するまで)・A7(記事の一覧で開く/複製/削除)を
 // タッチ3端末(390/768/1024)で固定する。保存先はhub構成のモック(publish-article-editor.spec.jsの
 // bootAppForPublish型・②承認2026-11-03で #504 の「待つ時は状態の条件で待つ」方針に合わせる)。
 //
@@ -7,7 +7,7 @@
 // この違いはstep1実測(#506)で確認した「オフキャンバスの引き出しをisVisible()で見分けられない」
 // 問題(#502)の根本原因そのもので、addBlockヘルパー本体は変えずcharテスト側でこの分岐を吸収する。
 import { test, expect } from '../helpers/test-base.js';
-import { addBlock, flushArtSave, openArtSheet, closeArtSheet } from '../helpers/art-editor.js';
+import { addBlock, openArtSheet, closeArtSheet } from '../helpers/art-editor.js';
 import { mockSyncReady, stubScheduleSync } from '../helpers/sync.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +30,8 @@ async function bootApp(page) {
     const hubCaptured = { files: null, deleteMissing: null, index: null };
     await page.route(`${HUB}/**`, async (route) => {
         const url = route.request().url();
+        // 公開の状態を読む口 (イシュー#958)。本物の形の空の一覧を返す
+        if (new URL(url).pathname === '/publish/articles') return route.fulfill({ json: { autoPublish: false, gate: { ok: true }, articles: [] } });
         // POST /publish だけを受ける (#896 で足した GET /publish/file は下の 404 へ落とす＝端末は保存内容から控えを作る)
         if (url.includes('/publish') && route.request().method() === 'POST') {
             const body = route.request().postDataJSON();
@@ -176,9 +178,9 @@ test.describe('A1: 新規作成→本棚ブロック→本を3冊→公開(77件
     }
 });
 
-test.describe('A7: 公開記事の一覧で開く・削除・非公開にする(77件表・今の振る舞い)', () => {
+test.describe('A7: 記事の一覧で開く・複製・削除(77件表・今の振る舞い)', () => {
     for (const name of TOUCH_3) {
-        test(`[今の道] A7@${name}: 一覧操作(開く/非公開にする/削除)が反映される`, async ({ page }, testInfo) => {
+        test(`A7@${name}: 一覧操作(開く/複製/削除)が反映される`, async ({ page }, testInfo) => {
             test.skip(testInfo.project.name !== name, `この端末専用のA7テスト`);
             const { hubCaptured } = await bootApp(page);
             await openPublishPagesModal(page);
@@ -189,38 +191,25 @@ test.describe('A7: 公開記事の一覧で開く・削除・非公開にする(
             await page.click('#art-back');
             await expect(page.locator('#art-list-view')).toBeVisible();
             await expect(page.locator('#art-list .pp-row')).toHaveCount(1);
-            await expect(page.locator('#art-list .pp-status-on')).toHaveCount(1); // 公開済み(今の振る舞い)
+            await expect(page.locator('#art-list .pp-status-on')).toHaveText('push済'); // 今の振る舞い
 
             // A7-開く: 一覧の「編集」ボタンでエディタへ戻る。
             await page.locator('#art-list [data-act="edit"]').first().click();
             await expect(page.locator('#art-edit-view')).toBeVisible();
 
-            // A7-非公開にする: ⋯メニュー→「公開を取り消す」→確認ダイアログでOK。
+            // A7-複製: ⋯メニュー→「複製」。公開の取り消しは出ない(公開する/しないはハブの管理画面で決める)。
+            // 複製は未pushで一覧に足され、元の記事は push済のまま。
             await leaveForm(page);
             await page.click('#art-more-btn');
-            await page.click('#art-unpublish');
-            await expect(page.locator('.cfm-box')).toBeVisible();
-            await page.click('.cfm-ok');
-            await leaveForm(page);
-            await page.click('#art-back');
-            await expect(page.locator('#art-list-view')).toBeVisible();
-            // 状態が一覧に反映される(今の振る舞い): 公開済み→未公開
-            await expect(page.locator('#art-list .pp-status-off')).toHaveCount(1);
-            await expect(page.locator('#art-list .pp-status-on')).toHaveCount(0);
-
-            // 削除の確認用に2件目(未公開のまま)を作る。タイトル入力は600msデバウンス後に
-            // _artFlushSave()でストアへ反映される(js/bookshelf.js:11930)。即座にart-backへ進むと
-            // 反映前の一覧が描画されてしまうため、保存完了を明示的に待つ(1回読み禁止・状態確認の型)。
-            await page.click('#art-new');
-            await page.fill('#art-title', `A7@${name}記事2(削除用)`);
-            await flushArtSave(page);
-            await leaveForm(page);
-            await page.click('#art-back');
+            await expect(page.locator('#art-unpublish')).toBeHidden();
+            await page.click('#art-dup');
             await expect(page.locator('#art-list-view')).toBeVisible();
             await expect(page.locator('#art-list .pp-row')).toHaveCount(2);
+            await expect(page.locator('#art-list .pp-status-off')).toHaveText('未push');
+            await expect(page.locator('#art-list .pp-status-on')).toHaveText('push済');
 
-            // A7-削除: 2件目を開いて⋯メニュー→「削除」→確認ダイアログでOK。
-            await page.locator('#art-list [data-act="edit"]').nth(1).click();
+            // A7-削除: 複製した方(未push)を開いて⋯メニュー→「削除」→確認ダイアログでOK。
+            await page.locator('#art-list .pp-row', { has: page.locator('.pp-status-off') }).locator('[data-act="edit"]').first().click();
             await expect(page.locator('#art-edit-view')).toBeVisible();
             await leaveForm(page);
             await page.click('#art-more-btn');
@@ -231,6 +220,7 @@ test.describe('A7: 公開記事の一覧で開く・削除・非公開にする(
             await expect(page.locator('#art-list-view')).toBeVisible();
             // 状態が一覧に反映される(今の振る舞い): 1件削除されて残り1件
             await expect(page.locator('#art-list .pp-row')).toHaveCount(1);
+            await expect(page.locator('#art-list .pp-status-on')).toHaveText('push済');
         });
     }
 });

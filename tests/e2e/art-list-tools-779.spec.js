@@ -1,5 +1,5 @@
 // イシュー#779: 公開の記事一覧の検索・並べ替え・絞り込み・行の ⋯ (切り替え bookshelf.flag.artListTools)。
-// iPhone 13 の画面 (390px) で、60件の見本 (題・本文・本・本棚・公開中/未公開・中身が空・別の版を混ぜる・時刻は固定) を使う。
+// iPhone 13 の画面 (390px) で、60件の見本 (題・本文・本・本棚・push済/未push・中身が空・別の版を混ぜる・時刻は固定) を使う。
 // 保存先は adapter の readJSON/writeJSON を手元の入れ物に差し替える (articles.json の中身で結果を見る)。
 // まとめて消す (artListBulk) はまだ入っていない＝ここには書かない。
 import { test, expect } from './helpers/test-base.js';
@@ -76,6 +76,8 @@ async function boot(page, { flag = null, bulkFlag = null, articles = sampleArtic
     await mockSyncReady(page, true);
     await openList(page);
 }
+// 行の ⋯ に見えている項目 (上から順)。ハブの設定が無い起動なので「管理画面で開く」は出ない (出る時は push-list-966 が見る)
+const ROW_ACTS = ['publish', 'del'];
 const openList = (page) => page.evaluate(() => window.bookshelf.openPublishPagesModal());
 const titles = (page) => page.locator('#art-list .pp-row .pp-row-title').allTextContents();
 const rows = (page) => page.locator('#art-list .pp-row');
@@ -138,7 +140,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await boot(page);
         await expect(rows(page)).toHaveCount(60);
         const optText = () => artListFilterTexts(page);
-        await expect.poll(optText).toEqual(['すべて（60）', '公開中（12）', '未公開（48）', '中身が空（2）', '別の版あり（2）']);
+        await expect.poll(optText).toEqual(['すべて（60）', 'push済（12）', '未push（48）', '中身が空（2）', '別の版あり（2）']);
         const expectFilter = async (v, n) => { await pickArtListOption(page, 'filter', v); await expect(rows(page)).toHaveCount(n); };
         await expectFilter('published', 12);
         await expectFilter('unpublished', 48);
@@ -171,8 +173,10 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await boot(page);
         await pickArtListOption(page, 'filter', 'published');
         await search(page, '記事05', ['記事05']);
-        await rowOf(page, '記事05').locator('[data-act=more]').click();
-        await page.locator('#art-row-menu [data-row-act=dup]').click();
+        // 複製は記事を開いた時の ⋯ から (行の ⋯ には無い・⑥)。押すと一覧へ戻る
+        await rowOf(page, '記事05').locator('[data-act=edit]').click();
+        await page.click('#art-more-btn');
+        await page.click('#art-dup');
         await expect(page.locator('#art-list-search')).toHaveValue('');
         await expect.poll(() => artListOptionValue(page, 'filter')).toBe('all');
         await expect(rows(page)).toHaveCount(61);
@@ -186,14 +190,15 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(rows(page)).toHaveCount(61);
     });
 
-    test('[今の道] ⑥ 行の ⋯ の複製・公開の取消・削除は、記事を開いた時の ⋯ と同じ結果になる (articles.json で見る)', async ({ page }) => {
+    test('⑥ 行の ⋯ に出るのは push・削除だけ (複製・公開の取消・公開ページは無い)。複製は記事を開いた時の ⋯ に残る (articles.json で見る)', async ({ page }) => {
         await boot(page);
         await mockRunPublishExport(page);
         const menu = page.locator('#art-row-menu');
-        // 未公開の行は「公開を取り消す」を出さない。Esc と枠外はメニューだけを閉じる
+        const shown = () => menu.locator('[data-row-act]').evaluateAll(els => els.filter(el => el.getClientRects().length).map(el => el.dataset.rowAct));
+        // 未push の行の項目。Esc と枠外はメニューだけを閉じる
         await rowOf(page, '記事01').locator('[data-act=more]').click();
         await expect(menu).toBeVisible();
-        await expect(menu.locator('[data-row-act=unpublish]')).toBeHidden();
+        expect(await shown()).toEqual(ROW_ACTS);
         await page.keyboard.press('Escape');
         await expect(menu).toBeHidden();
         await expect(page.locator('#publish-pages-modal')).toBeVisible();
@@ -202,18 +207,15 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await page.locator('#art-list-tools').click({ position: { x: 4, y: 4 } });
         await expect(menu).toBeHidden();
         await expect(page.locator('#publish-pages-modal')).toBeVisible();
-        // 複製: 保存先に1件増える
-        await rowOf(page, '記事02').locator('[data-act=more]').click();
-        await menu.locator('[data-row-act=dup]').click();
-        await expect.poll(async () => (await savedIds(page)).length).toBe(61);
-        // 公開の取消: 確認のあと保存先で published=false
+        // push済 の行も同じ項目。削除の確認に Asayake Reads からも消える事を書き、送り先へ1回届けてから保存先から消す
         await rowOf(page, '記事10').locator('[data-act=more]').click();
-        await expect(menu.locator('[data-row-act=unpublish]')).toBeVisible();
-        await menu.locator('[data-row-act=unpublish]').click();
-        await expect(page.locator('.cfm-overlay')).toContainText('記事10');
+        expect(await shown()).toEqual(ROW_ACTS);
+        await menu.locator('[data-row-act=del]').click();
+        await expect(page.locator('.cfm-overlay')).toContainText('「記事10」を削除します。');
+        await expect(page.locator('.cfm-overlay')).toContainText('Asayake Reads からも消えます。');
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '「記事10」の公開を取り消しました。' })).toBeVisible();
-        await expect.poll(async () => (await saved(page, 'a10')).published).toBe(false);
+        await expect.poll(() => savedIds(page)).not.toContain('a10');
+        expect(await page.evaluate(() => window.publishExports)).toBe(1);
         // 削除: 題つきの確認のあと保存先から消え、一覧は開いたまま
         await rowOf(page, '記事03').locator('[data-act=more]').click();
         await menu.locator('[data-row-act=del]').click();
@@ -222,18 +224,22 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect.poll(() => savedIds(page)).not.toContain('a03');
         await expect(rowOf(page, '記事03')).toHaveCount(0);
         await expect(page.locator('#publish-pages-modal')).toBeVisible();
-        // 記事を開いた時の ⋯ は残っている
+        expect(await page.evaluate(() => window.publishExports)).toBe(1); // 未push の削除は送らない
+        // 記事を開いた時の ⋯: 公開の取消は無く、複製は在る＝押すと保存先に1件増える
         await rowOf(page, '記事04').locator('[data-act=edit]').click();
-        await expect(page.locator('#art-more-btn')).toBeAttached();
+        await page.click('#art-more-btn');
+        await expect(page.locator('#art-unpublish')).toBeHidden();
+        await page.click('#art-dup');
+        await expect.poll(async () => (await savedIds(page)).length).toBe(59); // 60 − 削除2 ＋ 複製1
     });
 
     // ---- ⑦ 選んでまとめて消す (イシュー#785 step6・切り替え bookshelf.flag.artListBulk) ----
-    const few = () => sampleArticles().slice(0, 8); // a05 だけ公開中
+    const few = () => sampleArticles().slice(0, 8); // a05 だけ push済
     const cardOf = (page, id) => page.locator(`#art-list .pp-card[data-id="${id}"]`);
     const pick = async (page, ids) => { for (const id of ids) await cardOf(page, id).locator('.pp-card-art').click(); };
     const bulkCount = (page) => page.locator('#art-bulk-count');
 
-    test('⑦a 公開中も選べる (削除は未公開だけに効く・#795 公開は公開中にも効く)。検索で絞っても選んだ数は残る。Esc・戻る・上の［選ぶ］は選ぶ状態だけやめる', async ({ page }) => {
+    test('⑦a push済も選べる (削除は未pushだけに効く・#795 push は push済にも効く)。検索で絞っても選んだ数は残る。Esc・戻る・上の［選ぶ］は選ぶ状態だけやめる', async ({ page }) => {
         await boot(page, { articles: few() });
         const sel = page.locator('#art-list-select');
         await expect(sel).toHaveAttribute('aria-pressed', 'false');
@@ -244,20 +250,20 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(bulkCount(page)).toHaveText('0本を選択中');
         await expect(page.locator('#art-bulk-delete')).toBeDisabled();
         await expect(page.locator('#art-list [data-act=more]')).toHaveCount(0); // 選ぶ間は ⋯ を出さない
-        // 公開中の記事も選べる (step7・公開の取消の対象)。削除・公開は未公開だけに効くので押せず、公開の取消だけ押せる
+        // push済の記事も選べる (#795 もう一度 push できる)。削除は未pushだけに効くので押せない。まとめての取消は無い
         await expect(page.locator('#art-list .pp-card-check')).toHaveCount(8);
         await cardOf(page, 'a05').locator('.pp-card-art').click();
         await expect(bulkCount(page)).toHaveText('1本を選択中');
         await expect(page.locator('#art-bulk-delete')).toBeDisabled();
-        await expect(page.locator('#art-bulk-publish')).toBeEnabled(); // #795: 公開中の再公開も［公開］で行う
-        await expect(page.locator('#art-bulk-unpublish')).toBeEnabled();
-        // イシュー#789: 説明の1行は未公開と公開中が混ざった時だけ出す (公開中だけ→出さない／混ざる→出す／片方を外す→出さない)
+        await expect(page.locator('#art-bulk-publish')).toBeEnabled();
+        await expect(page.locator('#art-bulk-unpublish')).toBeHidden();
+        // イシュー#789: 説明の1行は未pushとpush済が混ざった時だけ出す (push済だけ→出さない／混ざる→出す／片方を外す→出さない)
         const note = page.locator('#art-bulk-note');
         await expect(note).toBeHidden();
         await pick(page, ['a01']);
         await expect(bulkCount(page)).toHaveText('2本を選択中');
         await expect(note).toBeVisible();
-        await expect(note).toContainText('取消は公開中の記事に効きます');
+        await expect(note).toHaveText('削除は未pushの記事に効きます。');
         await pick(page, ['a01']);
         await expect(note).toBeHidden();
         await cardOf(page, 'a05').locator('.pp-card-art').click();
@@ -359,7 +365,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         expect(await savedIds(page)).toEqual(['a01', 'a04', 'a05', 'a06', 'a07', 'a08']);
     });
 
-    // ---- ⑦f〜⑦h まとめて公開・公開の取消 (イシュー#785 step7)。公開の書き出しは _runPublishExport を差し替える (1件の公開と同じ道を通る) ----
+    // ---- ⑦f・⑦g まとめて push (イシュー#785 step7)。送る所は _runPublishExport を差し替える (1件の push と同じ道を通る) ----
     const stubExport = async (page, failOn = null) => {
         // 無料プランの同意とユーザー名は済んでいる事にする (1件の公開でも出る確認。ここで見たいのはまとめての流れ)
         await page.evaluate(() => {
@@ -370,35 +376,32 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await mockRunPublishExport(page, { ok: true, result: { siteUrl: 'https://example.invalid/', errors: [], articles: [] } }, { failOn });
     };
 
-    test('⑦f 3件まとめて公開：確認は1回・内訳 (未公開2本・公開中1本) を書く・2件とも公開中になり選ぶ状態をやめる (#795)', async ({ page }) => {
+    test('⑦f 3件まとめて push：確認は1回・本数と題を書く・未pushの2件は1件ずつ、push済の1件は1回で送り、送れなかった分だけ選んだまま残る (#795)', async ({ page }) => {
         await boot(page, { articles: few() });
         await stubExport(page);
         await page.click('#art-list-select');
         await pick(page, ['a01', 'a02', 'a05']);
         await page.click('#art-bulk-publish');
         const dlg = page.locator('.cfm-overlay');
-        await expect(dlg).toContainText('選んだ3本を公開します。');
-        await expect(dlg).toContainText('未公開 2本を公開');
-        await expect(dlg).toContainText('公開中 1本を再公開');
-        await expect(dlg).not.toContainText('変更あり');
-        await expect(dlg).toContainText('・記事01');
-        // この stub は lastBuiltAt を書かない＝公開中の a05 は反映もれ扱いになる。未公開の2件の結果だけ見る
+        await expect(dlg).toContainText('選んだ3本をpushします。');
+        for (const t of ['記事01', '記事02', '記事05']) await expect(dlg).toContainText('・' + t);
+        // この stub は lastBuiltAt を書かない＝push済の a05 は反映もれ扱いになる
         await page.click('.cfm-ok');
         await expect(page.locator('.toast', { hasText: '公開中の1本を反映できませんでした（残りは選んだまま）。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(true);
-        expect(await page.evaluate(() => window.publishExports)).toBe(3); // 記事ごとの道 (#896): 未公開の2件は1件ずつ・公開中の1件も1回 (選んだ記事だけを出す)
+        expect(await page.evaluate(() => window.publishExports)).toBe(3); // #896: 未pushの2件は1件ずつ・push済の1件も1回 (選んだ記事だけを出す)
         await expect(bulkCount(page)).toHaveText('1本を選択中'); // 反映できなかった a05 だけ残る
     });
 
-    test('⑦g まとめて公開の途中で失敗したら、そこで止めて「N件中M件」と出し、残りは選んだまま', async ({ page }) => {
+    test('⑦g まとめて push の途中で失敗したら、そこで止めて「N件中M件」と出し、残りは選んだまま', async ({ page }) => {
         await boot(page, { articles: few() });
         await stubExport(page, 2);
         await page.click('#art-list-select');
         await pick(page, ['a01', 'a02', 'a03']);
         await page.click('#art-bulk-publish');
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '3件中1件を公開し、「記事02」で止まりました（残りは選んだまま）。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '3件中1件をpushし、「記事02」で止まりました（残りは選んだまま）。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(false);
         expect((await saved(page, 'a03')).published).toBe(false);
@@ -440,8 +443,8 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await page.click('#art-list-select');
         const note = page.locator('#art-bulk-note');
         const box = (sel) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; });
-        const btns = ['#art-bulk-publish', '#art-bulk-unpublish', '#art-bulk-delete']; // #795: ［×やめる］は無い
-        // (a) 未公開だけ＝説明なし・4つのボタンは1段・件数はボタンより上
+        const btns = ['#art-bulk-publish', '#art-bulk-delete']; // #795: ［×やめる］は無い
+        // (a) 未pushだけ＝説明なし・ボタンは1段・件数はボタンより上
         await pick(page, ['a01']);
         await expect(bulkCount(page)).toHaveText('1本を選択中');
         await expect(note).toBeHidden();
@@ -453,7 +456,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         const cnt = await box('#art-bulk-count');
         expect(cnt.b <= btnTop + 0.5 || cnt.r <= (await box(btns[0])).l + 0.5).toBe(true);
         const barA = await box('#art-bulk-bar');
-        // (b) 公開中を足して混ざる＝説明が出て、ボタンの下に1行ぶん増える。横には溢れない
+        // (b) push済を足して混ざる＝説明が出て、ボタンの下に1行ぶん増える。横には溢れない
         await cardOf(page, 'a05').locator('.pp-card-art').click();
         await expect(bulkCount(page)).toHaveText('2本を選択中');
         await expect(note).toBeVisible();
@@ -465,7 +468,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         expect(barB.h).toBeGreaterThanOrEqual(barA.h + n.h - 0.5);
         const ov = await page.locator('#art-bulk-bar').evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
         expect(ov.sw).toBeLessThanOrEqual(ov.cw);
-        // (c) 公開中を外す＝(a) の高さへ戻る
+        // (c) push済を外す＝(a) の高さへ戻る
         await cardOf(page, 'a05').locator('.pp-card-art').click();
         await expect(note).toBeHidden();
         await expect.poll(async () => Math.abs((await box('#art-bulk-bar')).h - barA.h)).toBeLessThanOrEqual(0.5);

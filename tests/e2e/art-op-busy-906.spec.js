@@ -1,4 +1,4 @@
-// 記事の操作 (公開・取り消し・削除) の途中に押した同じ記事の操作を黙って捨てない (イシュー#906・案A＋C)
+// 記事の操作 (push・削除) の途中に押した同じ記事の操作を黙って捨てない (イシュー#906・案A＋C)
 //  - 案A: 確認OKの後は ⋯ の項目が押せない見た目 (disabled＋理由の title) になり、状態の行に進行が出る。
 //    終わったら (失敗でも) 押せる見た目に戻り、状態の行は保存の状態 (保存済みの時刻／未反映の印) へ戻る。
 //  - 案C: それでも届いた押下は「〜が終わっていません」の知らせ (publish-conflict-hub.spec.js (c) が見る)。
@@ -134,6 +134,7 @@ async function bootApp(page, { conflictOnce, onPut, onPublish } = {}) {
         if (M.failPublish) return route.fulfill({ status: 500, json: { error: 'boom' } });
         return route.fulfill({ json: { ok: true, siteUrl: `${HUB}/public/sid/` } });
     });
+    await page.route(`${HUB}/publish/articles`, (route) => route.fulfill({ json: { autoPublish: false, gate: { ok: true }, articles: [] } }));
     await page.route(`${HUB}/usage`, (route) => route.fulfill({
         json: { plan: 'free', usedBytes: 0, quotaBytes: 100 * 1048576, username: 'taro', bookshelfBase: 'https://bookshelf.asayake.org/taro/' }
     }));
@@ -195,12 +196,12 @@ async function createArticleWithBook(page, title) {
 
 const PUBLISHED_PATH = 'private/publish/published.json';
 const BUSY_TITLE = '前の操作が終わるまで押せません';
-const STATUS_RESTORED = /^(✓ 保存済み \d{1,2}:\d{2}|保存しました|● 公開後に変更あり)$/;
+const STATUS_RESTORED = /^(✓ 保存済み \d{1,2}:\d{2}|保存しました|● push後に変更あり)$/;
 
 async function publishFromList(page, id) {
     await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
     // 成功の知らせは操作の最後 (finally の直前) に出る＝これを合図に終わりを待つ (内部の in-flight は読まない)
-    await expect(page.locator('.toast-success', { hasText: '公開しました' })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.toast-success', { hasText: 'pushしました' })).toBeVisible({ timeout: 15000 });
 }
 async function openEditMore(page) {
     await page.click('#art-more-btn');
@@ -214,7 +215,7 @@ const articleOf = (page, id) => page.evaluate((id) => window.bookshelf.publishAr
 
 test.beforeEach(() => { Object.assign(M, { slow: false, log: [], holdPath: null, held: false, release: null, failPublish: false }); });
 
-test('[今の道] ② 一覧の⋯・書込4秒: 取り消しの /publish の直後に⋯を開くと［削除］が押せない見た目と理由で見える→終わると削除できる', async ({ page }) => {
+test('② 一覧の⋯・書込4秒: push済の記事の削除の /publish の直後に⋯を開くと［push］［削除］が押せない見た目と理由で見える→終わると一覧から消える', async ({ page }) => {
     test.setTimeout(120000);
     const { errors, getPublishCount } = await bootApp(page);
     const id = await createArticleWithBook(page, '一覧の途中の削除906');
@@ -222,26 +223,24 @@ test('[今の道] ② 一覧の⋯・書込4秒: 取り消しの /publish の直
     const before = getPublishCount();
     M.slow = true;
     await openRowMore(page, id);
-    await page.locator('#art-row-menu [data-row-act="unpublish"]').click();
+    await page.locator('#art-row-menu [data-row-act="del"]').click();
     await page.click('.cfm-ok');
     await expect.poll(() => getPublishCount(), { timeout: 30000, intervals: [50] }).toBe(before + 1);
-    // まだ途中 (この後に書き込みが2本残る・step1 の実測) の間に ⋯ を開く
+    // まだ途中 (この後に保存先への書き込みが残る) の間に ⋯ を開く
     await openRowMore(page, id);
-    const del = page.locator('#art-row-menu [data-row-act="del"]');
-    await expect(del).toBeDisabled({ timeout: 10000 });
-    await expect(del).toHaveAttribute('title', BUSY_TITLE);
+    for (const act of ['publish', 'del']) {
+        const item = page.locator(`#art-row-menu [data-row-act="${act}"]`);
+        await expect(item).toBeDisabled({ timeout: 10000 });
+        await expect(item).toHaveAttribute('title', BUSY_TITLE);
+    }
     await page.keyboard.press('Escape');
-    await expect(page.locator('.toast-success', { hasText: '公開を取り消しました' })).toBeVisible({ timeout: 60000 });
-    M.slow = false;
-    await openRowMore(page, id);
-    await expect(del).toBeEnabled();
-    await del.click();
-    await page.click('.cfm-ok');
-    await expect.poll(() => articleOf(page, id), { timeout: 15000 }).toBeNull();
-    expect(errors.filter((e) => !/公開/.test(e))).toEqual([]);
+    await expect.poll(() => articleOf(page, id), { timeout: 60000 }).toBeNull();
+    await expect(page.locator(`#art-list [data-id="${id}"]`)).toHaveCount(0);
+    expect(getPublishCount()).toBe(before + 1);
+    expect(errors).toEqual([]);
 });
 
-test('[今の道] ③ 取り消しが失敗しても、押せない見た目が解けて状態の行が戻る', async ({ page }) => {
+test('③ 削除が失敗しても、押せない見た目が解けて状態の行が戻り、記事は push済のまま残る', async ({ page }) => {
     test.setTimeout(120000);
     const { errors } = await bootApp(page);
     const id = await createArticleWithBook(page, '失敗の後906');
@@ -249,32 +248,33 @@ test('[今の道] ③ 取り消しが失敗しても、押せない見た目が�
     await openArtEditor(page, id);
     M.failPublish = true;
     await openEditMore(page);
-    await page.click('#art-unpublish');
+    await page.click('#art-del');
     await page.click('.cfm-ok');
     await expect(page.locator('.toast-error')).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('#art-save-status')).not.toHaveText('公開を取り消しています…');
+    await expect(page.locator('#art-save-status')).not.toHaveText('削除しています…');
     await expect(page.locator('#art-save-status')).toHaveText(STATUS_RESTORED);
     await expect(page.locator('#art-save-status')).not.toHaveClass(/is-busy/);
     await openEditMore(page);
     await expect(page.locator('#art-del')).toBeEnabled();
+    expect((await articleOf(page, id)).published).toBe(true);
     void errors; // 失敗の console.error は意図どおり
 });
 
-test('④ 公開の途中に記事を開くと「公開しています…」と押せない見た目→終わると保存の状態へ戻る', async ({ page }) => {
+test('④ push の途中に記事を開くと「pushしています…」と押せない見た目→終わると保存の状態へ戻る', async ({ page }) => {
     test.setTimeout(120000);
     const { errors } = await bootApp(page);
-    const id = await createArticleWithBook(page, '公開の途中906');
+    const id = await createArticleWithBook(page, 'push の途中906');
     M.holdPath = PUBLISHED_PATH;
     await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
     await expect.poll(() => M.held, { timeout: 30000 }).toBe(true);
     await openArtEditor(page, id);
-    await expect(page.locator('#art-save-status')).toHaveText('公開しています…');
+    await expect(page.locator('#art-save-status')).toHaveText('pushしています…');
     await openEditMore(page);
     await expect(page.locator('#art-del')).toBeDisabled();
     await expect(page.locator('#art-del')).toHaveAttribute('title', BUSY_TITLE);
     await page.keyboard.press('Escape');
     M.holdPath = null; M.release();
-    await expect(page.locator('.toast-success', { hasText: '公開しました' })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.toast-success', { hasText: 'pushしました' })).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#art-save-status')).toHaveText(STATUS_RESTORED);
     await openEditMore(page);
     await expect(page.locator('#art-del')).toBeEnabled();

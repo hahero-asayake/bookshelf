@@ -249,7 +249,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await page.locator('#art-list-filter-btn').click();
         await expect(sheet).toBeVisible();
         const texts = await sheet.locator('.art-ls-item[data-filter]').evaluateAll(els => els.map(el => el.querySelector('.art-ls-name').textContent + el.querySelector('.art-ls-n').textContent));
-        expect(texts).toEqual(['すべて6', '公開中1', '未公開5', '中身が空0', '別の版あり0']);
+        expect(texts).toEqual(['すべて6', 'push済1', '未push5', '中身が空0', '別の版あり0']);
         const ids = () => page.locator('#art-list .pp-card').evaluateAll(els => els.map(el => el.dataset.id).join(' '));
         await sheet.locator('.art-ls-item[data-sort="created"]').click();
         await expect.poll(ids).toBe('t01 t02 t03 t04 t05 t06');

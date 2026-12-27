@@ -161,16 +161,16 @@ test('記事の一覧の行の⋯: Enter で先頭の項目へ入り、↑↓・
     const more = '#art-list .pp-card .pp-row-more';
     await tabTo(page, more, { max: 10, exact: true, label: 'カードの⋯' });
 
-    // ① Tab で閉じる。格子のカード・未公開 = 公開 → 複製 → 削除 (公開ページを開く・公開を取り消すは隠れていて飛ぶ)
+    // ① Tab で閉じる。格子のカード = push → 削除 (間の複製・公開ページを開く・公開を取り消す・管理画面で開くは隠れていて飛ぶ)
     await page.keyboard.press('Enter');
     await expect(page.locator('#art-row-menu')).toBeVisible();
     await expect.poll(() => rowAct(page)).toBe('publish');
     await page.keyboard.press('ArrowDown');
-    await expect.poll(() => rowAct(page)).toBe('dup');
-    await page.keyboard.press('ArrowDown');
     await expect.poll(() => rowAct(page)).toBe('del');
     await page.keyboard.press('ArrowUp');
-    await expect.poll(() => rowAct(page)).toBe('dup');
+    await expect.poll(() => rowAct(page)).toBe('publish');
+    await page.keyboard.press('End');
+    await expect.poll(() => rowAct(page)).toBe('del');
     await page.keyboard.press('Home');
     await expect.poll(() => rowAct(page)).toBe('publish');
     await page.keyboard.press('End');

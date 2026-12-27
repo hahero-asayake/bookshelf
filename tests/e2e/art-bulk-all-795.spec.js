@@ -1,8 +1,8 @@
 // イシュー#795: 記事一覧のまとめ操作 (切り替え bookshelf.flag.artBulkAll・既定は新しい形)。
-// ［すべて選択］(表示中だけ)・帯に［×やめる］が無い・まとめて［公開］は未公開・変更あり・公開中の全部に効く・下の［一括更新］を出さない。
+// ［すべて選択］(表示中だけ)・帯に［×やめる］が無い・まとめて［push］は未push・変更あり・push済の全部に効く・下の［一括更新］を出さない。
 // 場面×結果の表は scripts/verify/795-results.md。見本と開き方は art-list-tools-779.spec.js の型。
 // 公開の書き出し (_runPublishExport) だけを差し替える＝1件の公開 (_artPublishArticle) は本物の道を通す。
-// 差し替えは exporter と同じく「公開中の全記事の lastBuiltAt を今にする」(js/exporter.js の各記事の lastBuiltAt 更新)。
+// 差し替えは exporter と同じく「渡された記事 (publishIds) だけの lastBuiltAt を今にする」(js/exporter.js publishArticles)。
 import { test, expect } from './helpers/test-base.js';
 import { devices } from '@playwright/test';
 import { mockSyncReady } from './helpers/sync.js';
@@ -10,12 +10,6 @@ import { pickArtListOption } from './helpers/art-list.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-
-// イシュー#896: この spec は今の道 (切り替え pubPerArticle '0'＝公開中の全記事を出し直す) の期待を守る。
-// 記事ごとの道 ('1'・既定) の期待は tests/e2e/publish-independent-896.spec.js 側で見る。
-test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => { try { localStorage.setItem('bookshelf.flag.pubPerArticle', '0'); } catch (_) { /* noop */ } });
-});
 
 const here = dirname(fileURLToPath(import.meta.url));
 const UD = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -27,7 +21,7 @@ test.use(iphone13);
 
 const BASE = Date.UTC(2026, 10, 1, 0, 0, 0);
 const pad = (i) => String(i).padStart(2, '0');
-// 5の倍数＝公開中 (変更なし)・10の倍数＝公開中で変更あり・ほか未公開。a07 だけ題が「雨の日の読書」
+// 5の倍数＝push済 (変更なし)・10の倍数＝push済で変更あり・ほか未push。a07 だけ題が「雨の日の読書」
 function sampleArticles(n = 60) {
     const out = [];
     for (let i = 1; i <= n; i++) {
@@ -64,15 +58,17 @@ async function boot(page, { flags = {}, articles = sampleArticles() } = {}) {
         ad.readJSON = async (p) => (mem.has(p) ? JSON.parse(JSON.stringify(mem.get(p))) : null);
         ad.writeJSON = async (p, d) => { mem.set(p, JSON.parse(JSON.stringify(d))); };
         // 書き出しの差し替え ((c) テスト用の差し込み・helpers/app-misc.js の mockRunPublishExport と同じ口): 回数を数え、
-        // 公開中の全部の lastBuiltAt を今にする。failExport795 で毎回・failExportAt795=n で n 回目だけ失敗・holdExport795 で止める
+        // 渡された記事だけの lastBuiltAt を今にする (送った id は exported795 に順に残す)。failExport795 で毎回・failExportAt795=n で n 回目だけ失敗・holdExport795 で止める
         window.exports795 = 0;
+        window.exported795 = [];
         const bs = window.bookshelf;
-        bs._runPublishExport = async () => {
+        bs._runPublishExport = async ({ publishIds = [] } = {}) => {
             window.exports795++;
+            window.exported795.push(publishIds.slice().sort());
             if (window.holdExport795) await window.holdExport795;
             if (window.failExport795 || window.failExportAt795 === window.exports795) return { ok: false, error: 'offline', result: { errors: [] } };
             const now = Date.now();
-            for (const a of bs.publishArticleStore.articles()) if (a.published) await bs.publishArticleStore.update(a.id, { lastBuiltAt: now });
+            for (const id of publishIds) await bs.publishArticleStore.update(id, { lastBuiltAt: now });
             return { ok: true, result: { siteUrl: 'https://example.invalid/', errors: [], articles: [] } };
         };
     }, [articles, ARTICLES_PATH]);
@@ -123,7 +119,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await expect.poll(() => shownCount(page)).toBe(60);
         await expect(count(page)).toHaveText('1本を選択中');
         await expect(allBtn(page)).toContainText('すべて選択');
-        // 絞り込み（公開中＝12件）で2回目＝足し合わさって13本
+        // 絞り込み（push済＝12件）で2回目＝足し合わさって13本
         await pickArtListOption(page, 'filter', 'published');
         await expect.poll(() => shownCount(page)).toBe(12);
         await allBtn(page).click();
@@ -132,11 +128,11 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         // 解除は表示中の12本だけ＝見えていない a07 は残る (件数に出る)
         await allBtn(page).click();
         await expect(count(page)).toHaveText('1本を選択中');
-        // 絞り込み（未公開＝48件）
+        // 絞り込み（未push＝48件）
         await pickArtListOption(page, 'filter', 'unpublished');
         await expect.poll(() => shownCount(page)).toBe(48);
         await allBtn(page).click();
-        await expect(count(page)).toHaveText('48本を選択中'); // a07 は未公開の48件に入る＝重ねて数えない
+        await expect(count(page)).toHaveText('48本を選択中'); // a07 は未pushの48件に入る＝重ねて数えない
         await pickArtListOption(page, 'filter', 'all');
         await expect.poll(() => shownCount(page)).toBe(60);
         expect((await picked(page)).every((id) => Number(id.slice(1)) % 5 !== 0)).toBe(true);
@@ -208,7 +204,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await expect(count(page)).toHaveText('0本を選択中');
     });
 
-    test('C1 3種混ざり：確認の箱に内訳3行と題、書き出しは未公開の分だけ。押す間は「公開しています…」、終わると全部公開中になり選ぶ状態をやめる', async ({ page }) => {
+    test('C1 3種混ざり：確認の箱に本数と題、送るのは未pushの1回とほかの2本をまとめた1回。押す間は「pushしています…」、終わると全部push済になり選ぶ状態をやめる', async ({ page }) => {
         await boot(page, { articles: sampleArticles(12) });
         await sel(page).click();
         await pick(page, ['a01', 'a10', 'a05']);
@@ -216,60 +212,55 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await page.click('#art-bulk-publish');
         const dlg = page.locator('.cfm-overlay');
         await expect(dlg).toHaveCount(1);
-        await expect(dlg).toContainText('選んだ3本を公開します。');
-        await expect(dlg).toContainText('未公開 1本を公開');
-        await expect(dlg).toContainText('変更あり 1本の変更を公開');
-        await expect(dlg).toContainText('公開中 1本を再公開');
+        await expect(dlg).toContainText('選んだ3本をpushします。');
         for (const t of ['記事01', '記事10', '記事05']) await expect(dlg).toContainText('・' + t);
         const t0 = await page.evaluate(() => { window.holdExport795 = new Promise((r) => { window.releaseExport795 = r; }); return Date.now(); });
         await page.click('.cfm-ok');
-        await expect(page.locator('#art-bulk-publish')).toContainText('公開しています…');
+        await expect(page.locator('#art-bulk-publish')).toContainText('pushしています…');
         await expect(page.locator('#art-bulk-publish')).toBeDisabled();
         await page.evaluate(() => window.releaseExport795());
-        await expect(page.locator('.toast', { hasText: '公開しました。' })).toBeVisible();
-        expect(await page.evaluate(() => window.exports795)).toBe(1); // 未公開1本＝1回 (公開中の分の足しは無い)
+        await expect(page.locator('.toast', { hasText: '3本をpushしました。' })).toBeVisible();
+        expect(await page.evaluate(() => window.exported795)).toEqual([['a01'], ['a05', 'a10']]); // 未pushは1本ずつ・push済の分は1回にまとめる
         expect((await stored(page, 'a01')).published).toBe(true);
         for (const id of ['a01', 'a05', 'a10']) expect((await stored(page, id)).lastBuiltAt).toBeGreaterThanOrEqual(t0);
         await expect(bar(page)).toBeHidden();
         await expect(sel(page)).toHaveAttribute('aria-pressed', 'false');
-        // 変更ありの印が消える (a10 は反映された)
+        // 変更ありの印が消える (a10 も送られた)
+        for (const id of ['a01', 'a05', 'a10']) await expect(cardOf(page, id).locator('.pp-status')).toHaveText('push済');
         await expect.poll(() => page.evaluate(() => { const a = window.bookshelf.publishArticleStore.articles().find((x) => x.id === 'a10'); return window.PublishArticleList.isStale(a); })).toBe(false);
     });
 
-    test('C2 未公開 2本＝書き出し2回。変更ありだけ・公開中だけ＝1回 (0本の行は出ない・一括更新の代わり)', async ({ page }) => {
+    test('C2 未push 2本＝1本ずつ2回。変更ありだけ・push済だけ＝その記事だけを1回 (一括更新の代わり)', async ({ page }) => {
         await boot(page, { articles: sampleArticles(12) });
         await sel(page).click();
         await pick(page, ['a01', 'a02']);
         await page.click('#art-bulk-publish');
         const dlg = page.locator('.cfm-overlay');
-        await expect(dlg).toContainText('未公開 2本を公開');
-        await expect(dlg).not.toContainText('変更あり');
-        await expect(dlg).not.toContainText('再公開');
+        await expect(dlg).toContainText('選んだ2本をpushします。');
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '公開しました。' })).toBeVisible();
-        expect(await page.evaluate(() => window.exports795)).toBe(2);
+        await expect(page.locator('.toast', { hasText: '2本をpushしました。' })).toBeVisible();
+        expect(await page.evaluate(() => window.exported795)).toEqual([['a01'], ['a02']]);
         // 変更ありだけ (a10) → 1回
-        await page.evaluate(async () => { await window.bookshelf.publishArticleStore.update('a10', { updatedAt: Date.now() + 1000 }); window.exports795 = 0; });
+        await page.evaluate(async () => { await window.bookshelf.publishArticleStore.update('a10', { updatedAt: Date.now() + 1000 }); window.exported795 = []; });
         await sel(page).click();
         await pick(page, ['a10']);
         await page.click('#art-bulk-publish');
-        await expect(dlg).toContainText('変更あり 1本の変更を公開');
-        await expect(dlg).not.toContainText('未公開');
+        await expect(dlg).toContainText('選んだ1本をpushします。');
         await page.click('.cfm-ok');
-        await expect.poll(() => page.evaluate(() => window.exports795)).toBe(1);
+        await expect.poll(() => page.evaluate(() => window.exported795)).toEqual([['a10']]);
         await expect(bar(page)).toBeHidden();
-        // 公開中 (変更なし) だけ → 1回
-        await page.evaluate(() => { window.exports795 = 0; });
+        // push済 (変更なし) だけ → 1回
+        await page.evaluate(() => { window.exported795 = []; });
         await sel(page).click();
         await pick(page, ['a05']);
         await page.click('#art-bulk-publish');
-        await expect(dlg).toContainText('公開中 1本を再公開');
+        await expect(dlg).toContainText('選んだ1本をpushします。');
         await page.click('.cfm-ok');
-        await expect.poll(() => page.evaluate(() => window.exports795)).toBe(1);
+        await expect.poll(() => page.evaluate(() => window.exported795)).toEqual([['a05']]);
         await expect(bar(page)).toBeHidden();
     });
 
-    test('C3 キャンセルでは何も変わらない。公開中だけで書き出しが失敗すると選んだまま残る', async ({ page }) => {
+    test('C3 キャンセルでは何も変わらない。push済だけで送るのが失敗すると選んだまま残る', async ({ page }) => {
         await boot(page, { articles: sampleArticles(12) });
         await sel(page).click();
         await pick(page, ['a01', 'a05']);
@@ -279,7 +270,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         expect(await page.evaluate(() => window.exports795)).toBe(0);
         expect((await stored(page, 'a01')).published).toBe(false);
         await expect(count(page)).toHaveText('2本を選択中');
-        // 公開中だけ・書き出し失敗
+        // push済だけ・送るのが失敗
         await pick(page, ['a01']);
         await page.evaluate(() => { window.failExport795 = true; });
         await page.click('#art-bulk-publish');
@@ -290,14 +281,14 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await expect(count(page)).toHaveText('1本を選択中');
     });
 
-    test('C4 未公開の途中で失敗したら止めて件数と題、残りは選んだまま', async ({ page }) => {
+    test('C4 未pushの途中で失敗したら止めて件数と題、残りは選んだまま', async ({ page }) => {
         await boot(page, { articles: sampleArticles(12) });
         await sel(page).click();
         await pick(page, ['a01', 'a02', 'a05']);
         await page.evaluate(() => { window.failExportAt795 = 2; });
         await page.click('#art-bulk-publish');
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '2件中1件を公開し、「記事02」で止まりました（残りは選んだまま）。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '2件中1件をpushし、「記事02」で止まりました（残りは選んだまま）。' })).toBeVisible();
         expect((await stored(page, 'a01')).published).toBe(true);
         expect((await stored(page, 'a02')).published).toBe(false);
         await expect(bar(page)).toBeVisible();
@@ -305,7 +296,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         expect(await picked(page)).not.toContain('a01');
     });
 
-    test('[今の道] D すべて選択の後でも、削除は未公開だけ・公開の取消は公開中だけを数える', async ({ page }) => {
+    test('D すべて選択の後でも、削除は未pushだけを数える。まとめての取消は出ない', async ({ page }) => {
         await boot(page, { articles: sampleArticles(12) });
         await sel(page).click();
         await allBtn(page).click();
@@ -313,10 +304,8 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await page.click('#art-bulk-delete');
         await expect(page.locator('.cfm-overlay')).toContainText('10本の記事を削除します。');
         await page.click('.cfm-cancel');
-        await page.click('#art-bulk-unpublish');
-        await expect(page.locator('.cfm-overlay')).toContainText('2本の記事を公開サイトから削除します。');
-        await page.click('.cfm-cancel');
         await expect(page.locator('.cfm-overlay')).toHaveCount(0);
+        await expect(page.locator('#art-bulk-unpublish')).toBeHidden();
         expect(await page.evaluate(() => window.bookshelf.publishArticleStore.articles().length)).toBe(12);
     });
 
@@ -325,9 +314,9 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await boot(page, { articles: sampleArticles(8) });
         await sel(page).click();
         await pick(page, ['a01', 'a05']);
-        await expect(page.locator('#art-bulk-note')).toHaveText('削除は未公開、取消は公開中の記事に効きます。');
+        await expect(page.locator('#art-bulk-note')).toHaveText('削除は未pushの記事に効きます。');
         const box = (s) => page.locator(s).evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; });
-        const btns = ['#art-bulk-tag', '#art-bulk-publish', '#art-bulk-unpublish', '#art-bulk-delete'];
+        const btns = ['#art-bulk-tag', '#art-bulk-publish', '#art-bulk-delete'];
         const vis = [];
         for (const id of btns) if (await page.locator(id).isVisible()) vis.push(id);
         expect(vis.length).toBeGreaterThanOrEqual(3);
