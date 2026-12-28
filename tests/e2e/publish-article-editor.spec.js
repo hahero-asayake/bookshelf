@@ -1054,7 +1054,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const url = `${HUB}/public/sid/${article.publicId}/`;
         await expect(page.locator('#art-pub-done')).toBeVisible();
         await expect(page.locator('#art-pub-url')).toHaveText(url);
-        await expect(page.locator('#art-publish-modal input[type="text"]:not(#art-tag-input)')).toHaveCount(0); // #784: #art-tag-input は '0' の形でだけ出る (新しい形では隠れた欄)
+        await expect(page.locator('#art-publish-modal input[type="text"]:not(#art-tag-input):not(#setting-affiliate-id)')).toHaveCount(0); // #784: #art-tag-input は '0' の形でだけ出る (新しい形では隠れた欄)・#1022: 自分のアソシエイトのタグの欄は URL の欄ではない
         await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
         await page.click('#art-pub-copy');
         await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(url);

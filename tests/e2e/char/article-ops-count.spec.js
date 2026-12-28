@@ -141,7 +141,7 @@ async function countOpsNewArticlePublish(page, hubCaptured, title) {
         await page.click('.cfm-ok'); ops.push('初回公開の同意ダイアログでOK');
     }
     await expect.poll(() => hubCaptured.files, { timeout: 10_000 }).not.toBeNull();
-    await expect(page.locator('#art-publish-modal')).toContainText(/https?:\/\//);
+    await expect(page.locator('#art-pub-url')).toHaveAttribute('href', /^https?:\/\//); // パネルの説明にも https:// の字が在る (#1022)＝URL の欄を待つ
     await page.click('#art-pub-close'); ops.push('公開パネルを閉じる');
 
     return ops;

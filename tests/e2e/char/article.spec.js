@@ -354,7 +354,7 @@ test.describe('A1/A7: 本を3冊入れて公開する(タッチ3端末)', () => 
             await openPublishPanel(page);
             await expect(page.locator('#art-pub-go')).toBeEnabled();
             await page.click('#art-pub-go');
-            await expect(page.locator('#art-publish-modal')).toContainText(/https?:\/\//);
+            await expect(page.locator('#art-pub-url')).toHaveAttribute('href', /^https?:\/\//); // パネルの説明にも https:// の字が在る (#1022)＝URL の欄を待つ
         });
 
         test(`A7@${name}: 公開記事の一覧で開く・非公開にする(77件表)`, async ({ page }, testInfo) => {

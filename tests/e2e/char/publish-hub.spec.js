@@ -159,9 +159,9 @@ async function publishNewArticle(page, hubCaptured, title) {
     // commitBatch(hubへのpublish push)到達は非同期。1回読み禁止・expect.pollで読み直す
     // (プロジェクトノートの型・#384)。
     await expect.poll(() => hubCaptured.files, { timeout: 10_000 }).not.toBeNull();
-    await expect(page.locator('#art-publish-modal')).toContainText(/https?:\/\//);
-    const href = await page.locator('#art-pub-url').getAttribute('href');
-    expect(href).toMatch(/^https?:\/\//);
+    // パネルの中の GitHub の説明にも https:// の字が在る (イシュー#1022)＝URL の欄そのものを待つ
+    await expect(page.locator('#art-pub-url')).toBeVisible();
+    await expect(page.locator('#art-pub-url')).toHaveAttribute('href', /^https?:\/\//);
     await page.click('#art-pub-close');
 }
 
