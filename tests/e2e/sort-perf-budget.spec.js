@@ -38,6 +38,20 @@
 //     中央値96.6msはBUDGET以下)。441cd65が無い状態の3〜6倍の余裕がある。
 // つまり#401/#402がmainにpushされればBUDGET超過問題はほぼ解消する見込みだが、441cd65を含めて
 // pushするかは本イシュー(#405)の管轄を超える判断のため②に委ねる(push前のtpで報告)。
+//
+// イシュー#1061: CIの比の判定が、変更と関係なく時々赤になっていた(mainの60runで6回=10%。比は1.31〜1.33)。
+//   原因は2つの重なり(同じcommitどうしのA/Aとの比べと、CIの60runの実績で分けた):
+//     1. 今のアプリは基準(perf-base)より約1割遅い(order 1.10倍・direction 1.10倍・drag 1.05倍)
+//     2. 対3つの中央値どうしの比は揺れが大きい(同じcommitどうしでも1回の比が0.81〜1.28に散る)
+//   変えた物(測り方だけ):
+//     - 対の数を3→9(RATIO_PAIRS)。同じ遅さのまま1回の実行が赤になる率の見積もりは、約12%→約0.8%
+//     - 対の中の順を1回ごとに入れ替える(基準→今／今→基準)。A/Aの中心がorderで1.035と、後に測る側が遅く出ていた
+//     - 比の測りだけ、測った後の900msの待ち(inputDelay用。比では使わない)を省く
+//     - testの制限時間を240秒→600秒(判定の上限とは別の数字)
+//   変えていない物: 上限1.3・基準タグperf-base・判定の式(今の中央値÷基準の中央値)・3操作・CPUの倍率の決め方・
+//     CIは比／ローカルは絶対値という分担。赤の時に測り直す再試行は入れていない(#377)。
+//   見逃しは増えない: 本当に1.45倍遅い時に赤になる率の見積もりは86〜89%→96〜97%、1.35倍なら約65%→約74%。
+//     目標の「1.45倍で99%以上」には届いていないが、対11でも98%で届かず時間だけ延びるので、9を採った。
 import { test, expect } from './helpers/test-base.js';
 import { execSync, spawn } from 'node:child_process';
 import path from 'node:path';
@@ -68,6 +82,8 @@ function freePort() {
         srv.listen(0, '127.0.0.1', () => { const p = srv.address().port; srv.close(() => resolve(p)); });
     });
 }
+// 比の判定で測る「基準と今」の対の数(イシュー#1061・決め方は冒頭のコメント)。中央値を取るので奇数にする
+const RATIO_PAIRS = 9;
 let baseServerProc = null;
 
 function ensureBaseWorktree() {
@@ -145,21 +161,23 @@ async function gotoApp(page, urlOrPath) {
     await page.waitForTimeout(800);
 }
 
-// イシュー#492 step4(案A): 基準commit(タグ)と今のcommitを「基準→今→基準→今…」交互にgotoして
-// 測り、中央値の比(今/基準)を返す。CPUスロットリングはクロスオリジンnavigationでリセットされうる
-// ため毎回再設定する。prepareFnは各gotoの直後に呼ぶ(navigationでJS側の状態がリセットされるため)。
-async function measureCompare(page, cdp, rate, prepareFn, triggerFn, reps = 3) {
+// イシュー#492 step4(案A): 基準commit(タグ)と今のcommitを交互にgotoして測り、中央値の比(今/基準)を返す。
+// 対の中の順は1回ごとに入れ替える(偶数番目=基準→今、奇数番目=今→基準)。いつも同じ側を後に測ると、
+// 後の側だけに乗る遅さが比に残るため(イシュー#1061)。CPUスロットリングはクロスオリジンnavigationで
+// リセットされうるため毎回再設定する。prepareFnは各gotoの直後に呼ぶ(navigationでJS側の状態がリセットされるため)。
+async function measureCompare(page, cdp, rate, prepareFn, triggerFn, reps = RATIO_PAIRS) {
     const nowVals = []; const baseVals = [];
+    const sides = [
+        { url: `http://localhost:${BASE_PORT}/index.html`, vals: baseVals },
+        { url: 'index.html', vals: nowVals },
+    ];
     for (let i = 0; i < reps; i++) {
-        await gotoApp(page, `http://localhost:${BASE_PORT}/index.html`);
-        await cdp.send('Emulation.setCPUThrottlingRate', { rate });
-        if (prepareFn) await prepareFn(page);
-        baseVals.push((await measure(page, triggerFn)).tFrame);
-
-        await gotoApp(page, 'index.html');
-        await cdp.send('Emulation.setCPUThrottlingRate', { rate });
-        if (prepareFn) await prepareFn(page);
-        nowVals.push((await measure(page, triggerFn)).tFrame);
+        for (const side of (i % 2 === 0 ? sides : [...sides].reverse())) {
+            await gotoApp(page, side.url);
+            await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+            if (prepareFn) await prepareFn(page);
+            side.vals.push((await measure(page, triggerFn, { settleMs: 0 })).tFrame);
+        }
     }
     return {
         nowVals: nowVals.map((v) => Math.round(v)), baseVals: baseVals.map((v) => Math.round(v)),
@@ -190,7 +208,8 @@ function judgeRatio(ratio, label) {
 }
 
 // 操作直後からpointerdownを16ms間隔でスケジュールし、ハンドラ発火までの実遅延の最大値=「固まる時間」
-async function measure(page, triggerFn) {
+// settleMsはその遅延が出そろうまでの待ち。tFrameだけを使う比の測りは0にする(この後すぐgotoするので次の測りに残らない)
+async function measure(page, triggerFn, { settleMs = 900 } = {}) {
     await page.evaluate(() => {
         window.__long = [];
         try { new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(e.duration))).observe({ entryTypes: ['longtask'] }); } catch (_) {}
@@ -220,7 +239,7 @@ async function measure(page, triggerFn) {
         await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
         return { tSync, tFrame: performance.now() - t0 };
     }, triggerFn.toString());
-    await page.waitForTimeout(900);
+    if (settleMs) await page.waitForTimeout(settleMs);
     const inputDelays = await page.evaluate(() => window.__inputDelays || []);
     return { tFrame, maxInputDelay: inputDelays.length ? Math.max(...inputDelays) : 0 };
 }
@@ -388,9 +407,9 @@ test.describe('#397 並び替えの時間上限(913冊・390px・chromium CPUx6)
     });
 
     test('並び順メニューの切り替え・昇順降順・ドラッグが、いずれも許容幅を超えない', async ({ page, context }) => {
-        // イシュー#492 step4: 基準commitとの交互比較(3操作×3rep×2=18回のgoto)が増えた分、
-        // 既定60秒のtestタイムアウトでは不足する(実測で60秒超・timeout発生)。十分な余裕を取る。
-        test.setTimeout(240000);
+        // 基準commitとの交互比較(3操作×RATIO_PAIRS×2=54回のgoto)に数分かかるため、既定の60秒では足りない
+        // (イシュー#492・#1061)。時間切れの赤を作らないための余裕で、速さの判定の上限ではない。
+        test.setTimeout(600000);
         await setup(page);
         const cdp = await context.newCDPSession(page);
 
@@ -454,9 +473,9 @@ test.describe('#397 並び替えの時間上限(913冊・390px・chromium CPUx6)
 
         // イシュー#492 step4(案A・ADR-149): 基準commit(タグ`perf-base`)と今を交互に測り、比が
         // RATIO_LIMIT(既定1.3倍)を超えたらCIでfail。machineの速さに左右されない(#377適合)。
-        const orderCompare = await measureCompare(page, cdp, rate, prepareNonCustom, orderTrigger, 3);
-        const directionCompare = await measureCompare(page, cdp, rate, prepareNonCustom, directionTrigger, 3);
-        const dragCompare = await measureCompare(page, cdp, rate, prepareCustom, dragTrigger, 3);
+        const orderCompare = await measureCompare(page, cdp, rate, prepareNonCustom, orderTrigger);
+        const directionCompare = await measureCompare(page, cdp, rate, prepareNonCustom, directionTrigger);
+        const dragCompare = await measureCompare(page, cdp, rate, prepareCustom, dragTrigger);
         console.log(`[sort-perf-ratio] baseTag=${BASE_TAG} limit=${RATIO_LIMIT} order=${JSON.stringify(orderCompare)} direction=${JSON.stringify(directionCompare)} drag=${JSON.stringify(dragCompare)}`);
 
         judgeRatio(orderCompare.ratio, 'order');
