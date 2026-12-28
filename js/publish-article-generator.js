@@ -1162,7 +1162,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
                 return false;
             });
             if (memoReadFailed && opts.haltOnReadFailure) {
-                errors.push(`長文メモを読めず、公開を止めました: ${article.title}`);
+                errors.push(`長文メモを読めず、pushを止めました: ${article.title}`);
                 continue;
             }
 

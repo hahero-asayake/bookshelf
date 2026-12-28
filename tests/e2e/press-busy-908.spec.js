@@ -3,7 +3,7 @@
 //      記事を開く途中は押せない見た目 (aria-disabled＋字/title「記事を開いています…」)。それでも届いた押下は
 //      warn の知らせ「記事を開いています。」。新しい記事は1本だけ。終わると (失敗でも) 元に戻る。
 //  (c)(d) まとめ操作 (公開・削除) の途中のカード: aria-disabled＋title「前の操作が終わるまで押せません」。
-//      届いた押下は「まとめての{公開|削除}が終わっていません。終わってから、もう一度押してください。」・選択は変わらない。
+//      届いた押下は「まとめての{push|削除}が終わっていません。終わってから、もう一度押してください。」・選択は変わらない。
 //  - 模擬は art-op-busy-906.spec.js の mockHubData・bootApp を写し、読み (GET) を止める口 holdGetPath と見本の seed を足した。
 //  - 人の操作の経路 (実クリック) で押す。固定の sleep で待たない。内部名 (bookshelf._*) は読まない。
 import { test, expect } from './helpers/test-base.js';
@@ -311,7 +311,7 @@ test('(c) まとめての公開の途中に別のカードを押す: 押せな�
     // force は重なりの確かめを飛ばす＝下の帯 (スマホ) に隠れない真ん中へ寄せてから押す
     await other.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await other.click({ force: true }); // aria-disabled の間は force で押す ((a) と同じ)
-    await expect(warnToast(page, bulkMsg('公開'))).toBeVisible();
+    await expect(warnToast(page, bulkMsg('push'))).toBeVisible();
     await expect(other).toHaveAttribute('aria-pressed', 'false');
     await expect(other).toHaveAttribute('aria-disabled', 'true');
     await expect(other).toHaveAttribute('title', BUSY_TITLE);

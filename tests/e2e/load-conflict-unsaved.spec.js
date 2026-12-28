@@ -364,7 +364,7 @@ test.describe('Asayake アカウント: 読込時の3択を選ばずに閉じた
                 await cfm.first().locator('.cfm-ok').click();
             }
             // 止めた時の知らせ (toast は数秒で消えるので、出るのを待って文を残す)
-            const stopToast = page.locator('.toast', { hasText: '公開を止めました' }).first();
+            const stopToast = page.locator('.toast', { hasText: 'pushを止めました' }).first();
             const toastSeen = await stopToast.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
             const toasts = toastSeen ? [(await stopToast.textContent()).replace(/\s+/g, ' ').trim()] : [];
             await page.waitForTimeout(1500); // 止まらなかった場合の公開の送信を待って数える
@@ -386,7 +386,7 @@ test.describe('Asayake アカウント: 読込時の3択を選ばずに閉じた
         });
         expectUnsavedShown('閉じた後', afterClose);
         expect.soft(publish.posts, '公開の送信は0件').toBe(0);
-        expect.soft(publish.toasts.join(' / '), '公開を止めた理由が出る').toContain('公開を止めました');
+        expect.soft(publish.toasts.join(' / '), '公開を止めた理由が出る').toContain('pushを止めました');
         expect.soft(publish.published, '記事は公開済みにならない').toBe(false);
         expectUnsavedShown('閉じた後に編集した後', afterEdit);
 
@@ -400,7 +400,7 @@ test.describe('Asayake アカウント: 読込時の3択を選ばずに閉じた
         const publishAfterReload = await tryPublish();
         await test.info().attach('記録 (ハブ・再読込の後の公開)', { body: JSON.stringify(publishAfterReload, null, 2), contentType: 'application/json' });
         expect.soft(publishAfterReload.posts, '再読込の後も公開の送信は0件').toBe(0);
-        expect.soft(publishAfterReload.toasts.join(' / '), '再読込の後も公開を止めた理由が出る').toContain('公開を止めました');
+        expect.soft(publishAfterReload.toasts.join(' / '), '再読込の後も公開を止めた理由が出る').toContain('pushを止めました');
 
         // push 前の確認に見せる画像 (PC 幅・390 幅)
         await takeShots(page, 'hub-unsaved');
@@ -462,7 +462,7 @@ test.describe('同じ種類 (b): 書き込み時の選択を選ばずに閉じ�
             await clickArtRowAct(other.locator(`#art-list [data-id="${articleId}"]`), 'publish'); // #785: 格子では公開は ⋯ の中
             const cfm = other.locator('.cfm-overlay');
             if (await cfm.first().waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) await cfm.first().locator('.cfm-ok').click();
-            const toastSeen = await other.locator('.toast', { hasText: '公開を止めました' }).first().waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
+            const toastSeen = await other.locator('.toast', { hasText: 'pushを止めました' }).first().waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
             await other.waitForTimeout(1500);
             const posts = publishPosts.length;
             await closePublishPages(other);

@@ -146,7 +146,7 @@ describe('ハブ: 記事の公開 publishArticles', () => {
 
     it('公開していない記事だけを渡すと止め、何も送らない', async () => {
         const app = makeApp({ published: PUBLISHED });
-        await expect(new BookshelfExporter(app).publishArticles(['C'])).rejects.toThrow(/公開する記事がありません/);
+        await expect(new BookshelfExporter(app).publishArticles(['C'])).rejects.toThrow(/pushする記事がありません/);
         expect(hub.calls).toHaveLength(0);
     });
 

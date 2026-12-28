@@ -495,7 +495,7 @@ class HubStorageAdapter extends StorageAdapter {
             body: JSON.stringify(payload)
         });
         if (res.status === 413) throw new HubQuotaError('Asayake アカウントの容量がいっぱいです。不要なデータを消してください。');
-        if (res.status === 429) throw new Error('短時間に操作が集中しました。少し時間をおいてから、もう一度公開してください。');
+        if (res.status === 429) throw new Error('短時間に操作が集中しました。少し時間をおいてから、もう一度お試しください。');
         if (res.status >= 500) throw new Error('Asayake アカウントでエラーが起きました。時間をおいて再試行してください。');
         if (!res.ok) throw this._err(res, 'POST publish');
         return res.json;

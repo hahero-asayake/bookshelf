@@ -7203,9 +7203,10 @@ class VirtualBookshelf {
         const toPublish = Array.isArray(publishIds) ? publishIds : [];
         const toRemove = Array.isArray(unpublishIds) ? unpublishIds : [];
         if (!toPublish.length && !toRemove.length) return { ok: false, reason: 'empty' };
+        const opName = toPublish.length ? 'push' : '削除'; // 止めた時の知らせの字 (イシュー#1022)
         // 多重実行ガード: 公開処理は await を多数挟むため、連打/並行起動を防ぐ
         if (this._publishInFlight) {
-            toast('公開している途中です。', { type: 'warn' });
+            toast('pushしている途中です。', { type: 'warn' });
             return { ok: false, reason: 'inflight' };
         }
         if (!this._isSyncReady()) {
@@ -7242,7 +7243,7 @@ class VirtualBookshelf {
         // 保存の失敗の印 (_syncError) ではなく、止めている状態そのものを見る (印が外れても止める・再読込の後も止める・イシュー#639)
         // 書き込み時の3択をまだ選んでいない (衝突中の印) 間も同じく止める
         if (this._loadConflictHold || SyncConfigManager.conflict()) {
-            toast(window.SyncFailure.HOLD_PUBLISH_MESSAGE, { type: 'warn' });
+            toast(window.SyncFailure.holdPublishMessage(opName), { type: 'warn' });
             return { ok: false, reason: 'hold' };
         }
         // 名前は問わない＝ハブは管理画面 (D1) が正本で門はハブが見る・自前 GitHub は名前を入れない (イシュー#966 step6)
@@ -7259,7 +7260,7 @@ class VirtualBookshelf {
             // (#666 で知らせを _initLoadFailed に分けた後も同じに止める。GitHub は前から読込の失敗では止めていないので変えない)
             const hubLoadFailed = !!this._initLoadFailed && this.syncMethod === 'hub';
             if (hadPending && (this._syncError || hubLoadFailed)) {
-                toast('保存できていない変更があるため、公開を止めました。', { type: 'warn' });
+                toast(`保存できていない変更があるため、${opName}を止めました。`, { type: 'warn' });
                 return { ok: false, reason: 'flush' };
             }
             const result = toPublish.length

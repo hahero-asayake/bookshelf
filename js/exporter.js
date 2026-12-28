@@ -255,10 +255,10 @@ class BookshelfExporter {
                     await (this.app.storage ? this.app.storage.serialWrite(commitPublish) : commitPublish());
                 } catch (err) {
                     if (window.StorageAdapter ? StorageAdapter.isRemoteConflict(err) : (err && err.name === 'GitHubConflictError')) {
-                        throw new Error('公開中に公開 repo が更新されました。リロードしてやり直してください。');
+                        throw new Error('pushの途中で、公開先のリポジトリが更新されました。リロードしてやり直してください。');
                     }
                     if (err && /get ref|404/i.test(String(err.message || ''))) {
-                        throw new Error('公開先リポジトリが空（初期コミットなし）です。GitHub で「Add a README file」にチェックして初期化してから、もう一度公開してください。');
+                        throw new Error('公開先リポジトリが空（初期コミットなし）です。GitHub で「Add a README file」にチェックして初期化してから、もう一度pushしてください。');
                     }
                     throw err;
                 }
@@ -286,7 +286,7 @@ class BookshelfExporter {
         const prep = await this._prepare();
         const { store, generator } = prep;
         const targets = prep.allArticles.filter(a => want.has(String(a.id)) && a.published);
-        if (!targets.length) throw new Error('公開する記事がありません。');
+        if (!targets.length) throw new Error('pushする記事がありません。');
         await this._ensurePublicIds(store, targets);
         const to = await this._perArticleTarget(prep);
         const seed = await this._loadOrSeedPublished(prep, to);
@@ -299,7 +299,7 @@ class BookshelfExporter {
         const result = await generator.build(targets, { ...prep.buildOpts, ogImage: true });
         if (result.articles.length < targets.length) {
             const detail = result.errors.length > 0 ? result.errors.join(' / ') : '各記事のブロック内容を確認してください。';
-            throw new Error(`公開できない記事があります。${detail}`);
+            throw new Error(`pushできない記事があります。${detail}`);
         }
         if (result.leak.length > 0) throw new Error(`公開記事に個人情報が混入している可能性があります: ${result.leak.join(', ')}`);
         const index = result.articles.map(a => ({

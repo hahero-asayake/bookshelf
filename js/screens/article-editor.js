@@ -37,7 +37,7 @@
 // イシュー#779: 一覧の並び順を端末が覚える鍵 (端末の下書き bookshelf_art_draft_* と同じ並び・同期しない)
 const ART_LIST_SORT_KEY = 'bookshelf_art_list_sort';
 // イシュー#906: 記事の操作の途中の知らせと押せない見た目の理由の文
-const ART_OP_NAMES = { publish: '公開', delete: '削除' };
+const ART_OP_NAMES = { publish: 'push', delete: '削除' };
 const ART_BUSY_TITLE = '前の操作が終わるまで押せません';
 // イシュー#908: 記事を書く入口の開く途中の字 (本の詳細のリンクの字・本棚の角の title)
 const ART_START_BUSY_LABEL = '記事を開いています…';
@@ -972,7 +972,7 @@ class _ArticleEditorMethods {
     _artBulkStoppedLine() {
         const n = this._artBulkStoppedIds ? this._artBulkStoppedIds.size : 0;
         this._artBulkStoppedIds = null;
-        return n ? `${n}本は別の端末でも同じ段落が直されていたため、公開を止めました。` : '';
+        return n ? `${n}本は別の端末でも同じ段落が直されていたため、pushを止めました。` : '';
     }
 
     // まとめて push (イシュー#785 step7・#795)。選んだ記事の全部 (未push・変更あり・push済) が対象。
@@ -1054,13 +1054,13 @@ class _ArticleEditorMethods {
         if (missed.length) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`公開中の${missed.length}本を反映できませんでした（残りは選んだまま）。\n${this._artBulkTitleLines(missed)}${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
+            toast(`${missed.length}本をpushできませんでした（残りは選んだまま）。\n${this._artBulkTitleLines(missed)}${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
             return;
         }
         if (stopped) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`${(done || pub.length) ? '公開しました。\n' : ''}${stopped}${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'warning' });
+            toast(`${(done || pub.length) ? 'pushしました。\n' : ''}${stopped}${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'warning' });
             return;
         }
         this._artExitBulk();
@@ -4497,8 +4497,8 @@ class _ArticleEditorMethods {
         }
         // 公開の途中で同じ段落がぶつかり、別の版ができたので公開を止めた (ハヘロ決裁 2026-12-06・案A)
         if (kind === 'publishStopped') {
-            const head = '公開は止めました';
-            const body = '別の端末でも、同じ段落が直されていました。この端末の文は別の記事として残しています。内容を確かめてから、もう一度公開してください。';
+            const head = 'pushは止めました';
+            const body = '別の端末でも、同じ段落が直されていました。この端末の文は別の記事として残しています。内容を確かめてから、もう一度pushしてください。';
             return { head, body, long: `${head}。${body}` };
         }
         // 別の端末で削除された記事を、この端末で直していたので残した (ハヘロ決裁 2026-12-06・案A)
@@ -5354,7 +5354,7 @@ class _ArticleEditorMethods {
     async _artPublish() {
         if (this._artSaveTimer) await this._artFlushSave();
         if (!this._artEditingId) await this._artFlushSave();
-        if (!this._artEditingId) { toast('保存に失敗したため公開できません。', { type: 'error' }); return; }
+        if (!this._artEditingId) { toast('保存に失敗したためpushできません。', { type: 'error' }); return; }
         // 公開前に保留中の下書きを確実にリモートへ反映する (イシュー#142)。silent: true にし、
         // 失敗しても独立したエラー toast は出さず _artPublishArticle の成功表示へ集約する (イシュー#150)。
         // 直前の送信で同じ段落がぶつかり別の版へ移ったら (エディタは別の版を開いている)、どちらも公開しない

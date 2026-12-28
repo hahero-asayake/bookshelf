@@ -320,7 +320,7 @@ test('ハブ: 公開を押した時の保存で別の端末の直しと同じ段
     expect(b.st.publishes).toEqual([]);
     expect((b.savedArticle('art1') || {}).published || false).toBe(false);
     expect((JSON.parse(b.saved()).articles || []).filter((a) => a.published).map((a) => a.id)).toEqual([]);
-    await expect(page.locator('#art-merge-notice')).toContainText('公開は止めました');
+    await expect(page.locator('#art-merge-notice')).toContainText('pushは止めました');
 });
 
 // 別の端末で消された記事を、この端末で直して保存した時: 直した方を残し (合わせの決まり)、そのことを知らせる

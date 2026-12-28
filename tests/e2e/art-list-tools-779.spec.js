@@ -386,7 +386,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         for (const t of ['記事01', '記事02', '記事05']) await expect(dlg).toContainText('・' + t);
         // この stub は lastBuiltAt を書かない＝push済の a05 は反映もれ扱いになる
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '公開中の1本を反映できませんでした（残りは選んだまま）。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '1本をpushできませんでした（残りは選んだまま）。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(true);
         expect(await page.evaluate(() => window.publishExports)).toBe(3); // #896: 未pushの2件は1件ずつ・push済の1件も1回 (選んだ記事だけを出す)

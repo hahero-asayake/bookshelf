@@ -7,7 +7,7 @@
 //   SyncFailure.RETRY_DELAYS_MS                 自動の再試行の間隔 (実測前の仮の値・ADR に記録)
 //   SyncFailure.RETRYING_MESSAGE                自動の再試行の途中に出す文
 //   SyncFailure.holdError(reason)               保存先へ書くのを止めている間の印のエラー (イシュー#639)
-//   SyncFailure.HOLD_PUBLISH_MESSAGE            止めている間に公開を止めた時の文
+//   SyncFailure.holdPublishMessage(op)          止めている間に push・削除を止めた時の文
 //   SyncFailure.loadFailure(method)             起動時の保存先 (ハブ/GitHub) からの読み込みが通信で失敗した時の種類と文 (イシュー#666)
 (function () {
     'use strict';
@@ -15,7 +15,8 @@
     // 自動の再試行の間隔 (1回目の失敗の5秒後・その15秒後・その45秒後の3回)。実測前の仮の値。
     const RETRY_DELAYS_MS = [5000, 15000, 45000];
     const RETRYING_MESSAGE = '保存できていない変更を、自動で保存し直しています。';
-    const HOLD_PUBLISH_MESSAGE = '保存先とこの端末の両方が変わっているため、公開を止めました。状態バーの「選ぶ」で使う内容を選んでから、もう一度公開してください。';
+    // op＝止めた操作の名前 (push 済みの記事の削除も同じ所で止まる・イシュー#1022)
+    const holdPublishMessage = (op) => `保存先とこの端末の両方が変わっているため、${op}を止めました。状態バーの「選ぶ」で使う内容を選んでから、もう一度${op}してください。`;
 
     // 保存先へ書くのを止めている間 (利用者が3択で選ぶまで書かない) の印。失敗とは別の名前1つにまとめ、
     // 止めている理由 (reason) で種類を分ける: 'load-conflict' = 読込時の3択 (イシュー#602)・'sync-conflict' = 書き込み時の3択 (イシュー#616)
@@ -87,7 +88,7 @@
         return RETRY_DELAYS_MS;
     }
 
-    const api = { classify, loadFailure, retryDelays, holdError, RETRY_DELAYS_MS, RETRYING_MESSAGE, HOLD_PUBLISH_MESSAGE };
+    const api = { classify, loadFailure, retryDelays, holdError, RETRY_DELAYS_MS, RETRYING_MESSAGE, holdPublishMessage };
     if (typeof window !== 'undefined') window.SyncFailure = api;
     if (typeof globalThis !== 'undefined') globalThis.SyncFailure = api;
 })();
