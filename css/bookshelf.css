@@ -895,6 +895,7 @@ body.app-view-bookshelf .view-bookshelf {
     cursor: pointer;
     font-family: inherit;
     font-size: 0.85rem;
+    line-height: 1.25; /* 字の書体に依らない高さ (イシュー#1022)。normal だと英字だけの行が日本語の行より低くなる */
     color: var(--fg);
     border-radius: 6px;
     text-align: left;
@@ -8907,7 +8908,7 @@ body.select-mode .drag-handle { display: none; }
 .bd-actions .bd-write-article[aria-disabled="true"]:hover, #shelf-write-article[aria-disabled="true"]:hover { background: var(--panel); color: var(--fg2); border-color: var(--line); }
 .art-more-item.is-danger:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 /* イシュー#931 案ア: 記事の「⋯」(.art-more-item)・見出しの3択の行の高さと字を本棚の木の「…」(.tree-node-menu button) にそろえる (PC 31.4px・900px 以下 44px) */
-.mde-heading-item, .art-more-item { padding: 0.45rem 0.6rem; font-size: 0.85rem; line-height: normal; }
+.mde-heading-item, .art-more-item { padding: 0.45rem 0.6rem; font-size: 0.85rem; line-height: 1.25; }
 @media (max-width: 900px) { .mde-heading-item, .art-more-item { min-height: 44px; } }
 @media (max-width: 760px) {
     .art-hd-title { flex: 1 1 100%; order: -1; }

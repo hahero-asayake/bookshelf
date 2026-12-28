@@ -78,10 +78,23 @@ const treeRow = (page) => page.evaluate(() => {
     const r = { h: b.getBoundingClientRect().height, font: parseFloat(getComputedStyle(b).fontSize) }; m.remove(); return r;
 });
 
-for (const width of [1280, 390]) {
-    test(`#931 記事の「⋯」の行は本棚の木の「…」と同じ高さと字 (${width})`, async ({ page }) => {
+// 英字の書体と日本語の書体の行の高さが違う組 (イシュー#1022)。英字だけの「push」の行が、日本語の行より低くならない事を見る
+const MIXED_FONTS = '"Liberation Sans", "Noto Sans CJK JP"';
+for (const [width, font] of [[1280, ''], [390, ''], [1280, MIXED_FONTS], [390, MIXED_FONTS]]) {
+    test(`#931 記事の「⋯」の行は本棚の木の「…」と同じ高さと字 (${width}${font ? '・英字と日本語で書体が違う' : ''})`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await boot(page);
+        if (font) await page.addStyleTag({ content: `*:not(.h-icon) { font-family: ${font} !important; }` });
+        // 3つの部品とも、英字だけの行と日本語の行が同じ高さ
+        const pairs = await page.evaluate(() => ['tree-node-menu|', 'art-more-menu|art-more-item', 'art-more-menu|mde-heading-item'].map((k) => {
+            const [box, item] = k.split('|');
+            const m = document.createElement('div'); m.className = box;
+            m.innerHTML = ['push', '削除'].map((t) => `<button type="button" class="${item}">${t}</button>`).join('');
+            document.body.appendChild(m);
+            const [en, ja] = [...m.children].map((b) => b.getBoundingClientRect().height); m.remove();
+            return { k, en, ja };
+        }));
+        for (const p of pairs) expect(Math.abs(p.en - p.ja), `${p.k}: push ${p.en} / 日本語 ${p.ja}`).toBeLessThanOrEqual(1);
         const tree = await treeRow(page);
         const check = (list, name) => {
             expect(list.length, name).toBeGreaterThan(0);
