@@ -7,6 +7,7 @@ import { test, expect } from './helpers/test-base.js';
 import { createHash } from 'node:crypto';
 import { openSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
+import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { SORTED_STANDARD_IDS as STD } from './helpers/standard-plugins.js';
 
 const SHOTS = process.env.WIDGET_PACK_SHOTS || '';
@@ -32,12 +33,13 @@ function storeFiles({ books, shelfAsins = [], memoAsins = [], widgets }) {
     return files;
 }
 
-async function boot(page, { width = 1280, books, shelfAsins, memoAsins, widgets, extraPlugins = {} }) {
+async function boot(page, { width = 1280, books, shelfAsins, memoAsins, widgets, extraPlugins = {}, waitStartup }) {
     await page.setViewportSize({ width, height: 900 });
     const mock = await bootWithPluginStore(page, {
         books,
         plugins: { 'widget-pack': samplePlugin('widget-pack'), ...extraPlugins },
         files: storeFiles({ books, shelfAsins, memoAsins, widgets }),
+        waitStartup,
     });
     await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain('widget-pack');
     await page.evaluate(() => { location.hash = '#'; });
@@ -91,11 +93,13 @@ for (const width of [1280, 390]) {
     test(`5,000冊: 数は桁区切りで枠に収まり、一覧は上限まで・描くまでの時間を測る (幅${width})`, async ({ page }, info) => {
         const books = mkBooks(5000);
         const t0 = Date.now();
-        await boot(page, { width, books, shelfAsins: books.slice(0, 1766).map(b => b.asin), memoAsins: books.filter((_, i) => i % 2).map(b => b.asin),
+        // 起動から数が出るまでの時間を測るので、起動の終わりは待たせない (測った後で待つ・イシュー#1061)
+        await boot(page, { waitStartup: false, width, books, shelfAsins: books.slice(0, 1766).map(b => b.asin), memoAsins: books.filter((_, i) => i % 2).map(b => b.asin),
             widgets: [{ id: 'unshelved', span: 12 }, { id: 'memo-books', span: 3 }, { id: 'counter-total', span: 3 }] });
         await expect(card(page, UNSHELVED).locator('.wp-num')).toHaveText('3,234');
         await expect(card(page, MEMO).locator('.wp-num')).toHaveText('2,500');
         const bootMs = Date.now() - t0;
+        await waitForHubStartupForTest(page);
         // ホームだけ描き直す時間 (集計＋描画)
         const renderMs = await page.evaluate(() => { const t = performance.now(); window.bookshelf.dashboard.render(); return performance.now() - t; });
         info.annotations.push({ type: 'timing', description: `幅${width}: 起動から2つの数が出るまで ${bootMs}ms・ホームの描き直し ${renderMs.toFixed(1)}ms` });

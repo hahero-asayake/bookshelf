@@ -8,7 +8,7 @@
 //     plugins: { '<id>': { 'manifest.json': '...', 'index.js': '...', 'data/xxx': '...' } } → plugins/<id>/<rel> に置く
 //     files:   { '<path>': '<本文>' } 任意の path をそのまま置く
 //   samplePlugin(id) … plugins-sample/<id>/ の manifest.json と index.js (本物) を plugins の形で返す
-//   bootWithPluginStore(page, opts) … 接続情報を入れて起動し、空の保存先の初期化の確認が出たら OK を押す
+//   bootWithPluginStore(page, opts) … 接続情報を入れて起動し、空の保存先の初期化の確認が出たら OK を押し、起動の終わりまで待つ (イシュー#1061)
 //   isPluginBodyPath(p) … プラグインの本体の置き場 (plugins/<id>/ の data/ 以外) か。種が書いた物を数える時に絞る (イシュー#997)
 //   PINNED_MEMO_MAIN_PATH … widget-pack のピン留めメモの主のファイル (初めの本文の書き先)
 //   PINNED_MEMO_PRESENT … そのファイルが「もう在る」保存先の見本 (files に足すと初めの本文は書かれない)
@@ -16,6 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { waitForHubStartupForTest } from './gate-hub.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const PLUGIN_STORE_HUB = 'https://hub.example/api';
@@ -114,8 +115,12 @@ export async function installPluginStore(page, { books = PLUGIN_STORE_BOOKS, plu
     return { store, writes, published };
 }
 
-/** 接続済み (保存先＝ハブ) で起動する。空の保存先の初期化の確認が出たら OK を押す。起動の後半 (プラグインの読込) まで待つ */
-export async function bootWithPluginStore(page, opts = {}) {
+/** 接続済み (保存先＝ハブ) で起動する。空の保存先の初期化の確認が出たら OK を押す。起動の終わり (プラグインの読込の後に
+ * ルーターが始まり、読み込み中の覆い #loading が消える) まで待ってから返る。端末に蔵書が無い起動では、ルーターの開始で
+ * ホームの格子が作り直される＝その前に要素を測る・押すと、外れた要素に当たって時々赤になる (イシュー#1061)。
+ * 待たせない時は waitStartup: false (起動の時間を測る・起動の途中を見る spec)。failGet を渡した時 (起動の失敗の注入) は既定で待たない。
+ * page.reload() の後には効かない (要る時は waitForHubStartupForTest を呼ぶ) */
+export async function bootWithPluginStore(page, { waitStartup, ...opts } = {}) {
     const mock = await installPluginStore(page, opts);
     await page.addInitScript((hub) => {
         localStorage.setItem('bookshelf_sync', JSON.stringify({
@@ -131,6 +136,7 @@ export async function bootWithPluginStore(page, opts = {}) {
         await cfm.locator('.cfm-ok').click();
         await cfm.waitFor({ state: 'hidden' });
     }
+    if (waitStartup ?? !opts.failGet) await waitForHubStartupForTest(page);
     return mock;
 }
 

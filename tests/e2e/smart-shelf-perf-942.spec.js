@@ -6,6 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { writeFileSync } from 'node:fs';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
+import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const OUT = process.env.SMART_PERF_OUT || '';
 const N = 5000;
@@ -57,11 +58,13 @@ for (const k of [0, 50, N]) {
             try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push(e.duration); }).observe({ type: 'longtask', buffered: true }); } catch { /* longtask の無い版は記録だけ欠ける */ }
         });
         const t0 = Date.now();
-        await bootWithPluginStore(page, { books, files: { 'private/notes.json': JSON.stringify(mkNotes(books, k)) } });
+        // 起動から左ナビに出るまでの時間を測るので、起動の終わりは待たせない (測った後で待つ・イシュー#1061)
+        await bootWithPluginStore(page, { waitStartup: false, books, files: { 'private/notes.json': JSON.stringify(mkNotes(books, k)) } });
         await expect.poll(() => loadedPluginIds(page), { timeout: 60_000 }).toContain('smart-shelves');
         const row = page.locator('#sidebar-bookshelf-tree .tree-node[data-smart="1"]');
         await expect(row).toBeVisible({ timeout: 60_000 });
         const bootMs = Date.now() - t0;
+        await waitForHubStartupForTest(page);
         await expect(row.locator('.bsr-count')).toHaveText(new RegExp(`^${k.toLocaleString('ja-JP')}$|^${k}$`));
 
         // match を数える (登録簿の entry を数える写しに差し替える。並び・判定は元の match のまま)
