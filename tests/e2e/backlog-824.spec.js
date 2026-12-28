@@ -121,7 +121,8 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
         });
 
         // イシュー#1062: 案内が在る間の印 (body の has-dash-welcome) は js が付け外しする。案内が js の描き直しで出入りする時も、帯の行と印が案内と一致する
-        test('本を取り込んで案内が消えると、帯の「保存先が未設定」が出る', async ({ page }) => {
+        test('本を取り込んで案内が消えると、帯の「保存先が未設定」が出る', async ({ page, browserName }) => {
+            test.skip(browserName !== 'chromium', '貼り付けの取り込みは PC だけに出る (C-248)。iPhone 相当は次の編集の1本が見る');
             await page.goto('index.html');
             await waitForAppLoaded(page);
             await expectWelcomeInSync(page, true);
