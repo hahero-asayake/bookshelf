@@ -581,7 +581,7 @@ api.registerCommand({
 - `registerExportTransform`: `fn(state) => state` を順に当てます。効くのは設定からのバックアップの書き出しだけで、公開ページには効きません。
 - `registerBookMemoTemplate`: 決まりは [5章の長文メモのテンプレート](#長文メモのテンプレート)。登録済みの id は `null`。
 - `bookMemoTemplateApi`: 今は `2`（`forNew` と一覧がある）。
-- `registerArticleLayout`・`registerArticleColor`: 今は一覧に出ますが選べません（公開ページの側の描画がまだのため、押せない項目として並びます）。組み込みと同じ id・登録済みの id は `null`。
+- `registerArticleLayout`・`registerArticleColor`: 選べるのは、アプリが描ける色の id（公式のプラグイン「記事の配色」が足す12色）だけです。それ以外の色とレイアウトは選べません（公開ページの側の描画がまだのため）。組み込みと同じ id・登録済みの id は `null`。
 - `registerSettings`: `render(host, api)` が、設定 → プラグイン → そのプラグインの「設定」の画面で呼ばれます（有効な時だけ）。テンプレートの管理の画面からも呼ばれます（[5章](#テンプレートを管理する画面)）。
 
 ### 設定・ファイル・イベント

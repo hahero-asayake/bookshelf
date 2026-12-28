@@ -51,8 +51,16 @@ const ARTICLE_LAYOUTS = ['book-a-shelf-a', 'book-c-shelf-c', 'book-c-shelf-d'];
 // イシュー#257: 9/28 ハヘロ決裁の確定12案(金/水色/ライム/ローズ × ダーク/白地/補色地)に総入れ替え。
 // 旧10色(red〜white)は廃止するが、未公開アプリのため移行コードは書かない(ADR-006)。
 // 系統×モード順に定義(色見本の並び順もこの順)。
+// イシュー#1040 (ハヘロ決裁2026-12-28「プラグイン：A」): 1つだった配列を役で2つに割った。
+//   ARTICLE_COLORS        … 本体が出す、選べる色 (見た目の一覧に並ぶ)。Reads と同じ顔の1つだけ。
+//   ARTICLE_LEGACY_COLORS … 前に本体の選択肢だった12色。選ぶ口は公式のプラグイン「記事の配色」が足す。
+//                           本体は「描ける・保存した値として受け付ける」だけを受け持つ＝プラグインが読まれない時も、
+//                           今ある記事の色と保存の中身は変わらない。鍵を抜くと、次の保存で記事の色の選びが失われる。
+// 値の表は publish-article-generator.js の ARTICLE_COLOR_TOKENS (鍵の集合は2つの配列の和と同じ)。
 const ARTICLE_COLORS = [
-    'reads-white',   // イシュー#1022: Reads と同じ顔 (新しい記事の既定・先頭に置く)
+    'reads-white'   // イシュー#1022: Reads と同じ顔 (新しい記事の既定)
+];
+const ARTICLE_LEGACY_COLORS = [
     'gold-dark', 'gold-white', 'gold-comp',
     'aqua-dark', 'aqua-white', 'aqua-comp',
     'lime-dark', 'lime-white', 'lime-comp',
@@ -148,6 +156,11 @@ class PublishArticleStore {
         return nfkc.toLowerCase();
     }
 
+    // 本体が描ける色か (選べる色＋前に本体の選択肢だった12色・イシュー#1040)。保存した値を受け付けるかの判定もこれ。
+    static isKnownColor(id) {
+        return ARTICLE_COLORS.includes(id) || ARTICLE_LEGACY_COLORS.includes(id);
+    }
+
     static normalizeTheme(theme) {
         const t = theme || {};
         // 旧値(wall/count/card)が来たら新3値へ読み替える(イシュー#251・ARTICLE_LEGACY_LAYOUT_MAP参照)。
@@ -157,7 +170,7 @@ class PublishArticleStore {
         // 旧10色(red〜white)が来たら新12色へ読み替える(イシュー#257・ARTICLE_LEGACY_COLOR_MAP参照)。
         // 保存データ自体は書き換えない(次回保存時に新値で自然に上書きされる、移行コードはADR-006で書かない)。
         const mappedColor = ARTICLE_LEGACY_COLOR_MAP[t.color] || t.color;
-        const color = ARTICLE_COLORS.includes(mappedColor) ? mappedColor : ARTICLE_FALLBACK_COLOR;
+        const color = PublishArticleStore.isKnownColor(mappedColor) ? mappedColor : ARTICLE_FALLBACK_COLOR;
         return { layout, color };
     }
 
@@ -797,6 +810,7 @@ if (typeof window !== 'undefined') {
     window.PublishArticleStore = PublishArticleStore;
     window.ARTICLE_LAYOUTS = ARTICLE_LAYOUTS;
     window.ARTICLE_COLORS = ARTICLE_COLORS;
+    window.ARTICLE_LEGACY_COLORS = ARTICLE_LEGACY_COLORS;
     window.ARTICLE_DEFAULT_COLOR = ARTICLE_DEFAULT_COLOR;
     window.ARTICLE_FALLBACK_COLOR = ARTICLE_FALLBACK_COLOR;
     window.PUBLISH_ARTICLES_PATH = PUBLISH_ARTICLES_PATH;
@@ -805,6 +819,7 @@ if (typeof globalThis !== 'undefined') {
     globalThis.PublishArticleStore = PublishArticleStore;
     globalThis.ARTICLE_LAYOUTS = ARTICLE_LAYOUTS;
     globalThis.ARTICLE_COLORS = ARTICLE_COLORS;
+    globalThis.ARTICLE_LEGACY_COLORS = ARTICLE_LEGACY_COLORS;
     globalThis.ARTICLE_DEFAULT_COLOR = ARTICLE_DEFAULT_COLOR;
     globalThis.ARTICLE_FALLBACK_COLOR = ARTICLE_FALLBACK_COLOR;
     globalThis.PUBLISH_ARTICLES_PATH = PUBLISH_ARTICLES_PATH;

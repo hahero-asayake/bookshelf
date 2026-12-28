@@ -54,8 +54,9 @@ describe('新しい記事の既定の配色は Reads と同じ顔', () => {
         expect(globalThis.ARTICLE_DEFAULT_COLOR).toBe('reads-white');
         const t = ARTICLE_COLOR_TOKENS['reads-white'];
         for (const k of Object.keys(READS)) expect(t[k], k).toBe(READS[k]);
-        expect(globalThis.ARTICLE_COLORS[0]).toBe('reads-white');
-        expect(globalThis.ARTICLE_COLORS).toHaveLength(13);
+        // イシュー#1040: 本体が出す選べる色はこの1つ。ほかの12色は公式のプラグインが足す (描く表は13のまま)
+        expect(globalThis.ARTICLE_COLORS).toEqual(['reads-white']);
+        expect(Object.keys(ARTICLE_COLOR_TOKENS)).toHaveLength(13);
     });
 
     it('配色を持たずに作った記事は reads-white で、生成した HTML の地・字・差し色が Reads と同じ', async () => {

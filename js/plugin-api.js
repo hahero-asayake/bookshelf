@@ -39,7 +39,9 @@
 //   setWidgetConfig(el, partial) → Promise<boolean>  自分のウィジェットの置いた1枚 (行) の config に混ぜて保存・描き直さない (イシュー#986)
 //   registerDetailSection({ id, render })  本詳細ペインにセクション追加 (render(host, book, ctx))
 //   registerArticleLayout({ id, label, description?, icon? }) / registerArticleColor({ id, label, description?, swatch? })
-//       記事エディタ「見た目」リストに項目を加算 (加算スロット・既存項目の置換/除去は不可。公開側の描画は未対応=07)
+//       記事エディタ「見た目」リストに項目を加算 (加算スロット・既存項目の置換/除去は不可)。
+//       色は、本体が描ける id (PublishArticleStore.isKnownColor＝前に本体の選択肢だった12色) だけ選べる。名前と色見本は本体の物を使う (イシュー#1040)。
+//       それ以外の色とレイアウトは一覧に出るが選べない (公開側の描画は未対応=07)
 //   injectCSS(id, css) / removeCSS(id)     スコープ付き <style> 注入 (unload で自動除去)
 //   registerBookFilter(fn) / registerExportTransform(fn)  蔵書フィルタ / エクスポート変換
 //   registerActiveFilter({ isActive, reset? })  「自分は今フィルタ中」をコアに申告 (空状態判定が参照)

@@ -715,6 +715,8 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
         await fillTextBlock(page, '本文');
         // イシュー#268: 見た目は編集状態のヘッダー「見た目」(#art-look-btn) → #art-look-sheet で選ぶ (押すと即反映)
         // イシュー#251: 既定(book-a-shelf-a)とは別の値を選んで切り替わることを確認する
+        // イシュー#1040: この起動は公式のプラグインを読まない。12色を選ぶ口はプラグインが足すので、同じ口で1色だけ足す
+        await page.evaluate(() => window.bookshelfAPI.forPlugin('article-colors').registerArticleColor({ id: 'gold-dark', label: '金・黒地' }));
         await page.click('#art-look-btn');
         await page.locator('#art-look-sheet [data-look-kind="layout"][data-look-id="book-c-shelf-d"]').click();
         if (!(await page.locator('#art-look-sheet [data-look-kind="color"][data-look-id="gold-dark"]').isVisible())) await page.click('#art-look-btn');

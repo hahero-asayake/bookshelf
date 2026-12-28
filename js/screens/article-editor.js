@@ -2485,6 +2485,7 @@ class _ArticleEditorMethods {
         this._artBlockUndo = null; // D (イシュー#276): ブロック削除の Undo トースト。エディタを開き直したら破棄する
         this._artCollapsed = new Set(); // 畳み状態はエディタを開いている間だけのUI状態 (保存しない・イシュー#230)
         this._artLookQuery = '';
+        this._artKeptColors = new Set(); // イシュー#1040: 前に開いた記事の色の行を持ち越さない
         this._artDrawerQuery = '';
         const drawerSearch = document.getElementById('art-drawer-search'); if (drawerSearch) drawerSearch.value = '';
         if (id) {
@@ -2714,8 +2715,11 @@ class _ArticleEditorMethods {
     }
 
     // ===== 見た目 (レイアウト × 配色) = キャンバス先頭の固定ブロック・縦リスト (イシュー#230) =====
-    // 標準項目＋プラグインが registerArticleLayout/Color で加算した項目 (加算スロット)。公開側の描画は
-    // 標準項目のみ対応のため、プラグイン項目は一覧に出すが選べない (07 に積み残し)。
+    // 標準項目＋プラグインが registerArticleLayout/Color で加算した項目 (加算スロット)。
+    // プラグインの項目で選べるのは、本体が描ける色 (PublishArticleStore.isKnownColor) だけ。それ以外の色と
+    // レイアウトは公開側の描画が無いので、一覧に出すが選べない (07 に積み残し)。
+    // イシュー#1040: 今の色を出すプラグインが読まれていない時は、今の色の行を末尾に残す (from:'kept')。一度でも今の色だった色は
+    // その記事を開いている間 (_artKeptColors・_artOpenEditor が空に戻す) 残る＝別の色を押した後も元の色へ戻せる。
     _artThemeItems(kind) {
         // イシュー#251: 3テンプレ(本A×棚A・本C×棚C・本C×棚D)。表示名は平易な日本語(②承認2026-09-29)
         const LAYOUT_LABELS = { 'book-a-shelf-a': '書影を大きく', 'book-c-shelf-c': '文章に書影を添える', 'book-c-shelf-d': '番号つきで並べる' };
@@ -2734,7 +2738,20 @@ class _ArticleEditorMethods {
             : ARTICLE_COLORS.map(id => ({ id, label: COLOR_LABELS[id] || id, provider: '標準', selectable: true }));
         const api = window.bookshelfAPI;
         const plug = (api && typeof api.getArticleThemes === 'function') ? api.getArticleThemes(kind) : [];
-        return std.concat(plug.map(e => ({ id: e.id, label: e.label, description: e.description, icon: e.icon || 'layout-template', swatch: e.swatch, provider: e.pluginId, selectable: false, plugin: true })));
+        const items = std.concat(plug.map(e => {
+            const selectable = kind === 'color' && PublishArticleStore.isKnownColor(e.id);
+            // 公式のプラグインが足した色は、本体の色と同じ見た目で並べる
+            const official = selectable && typeof BookshelfPluginLoader !== 'undefined' && BookshelfPluginLoader.STANDARD_PLUGIN_IDS.includes(e.pluginId);
+            return {
+                id: e.id, label: (selectable && COLOR_LABELS[e.id]) || e.label, description: e.description, icon: e.icon || 'layout-template', swatch: e.swatch,
+                provider: official ? '標準' : e.pluginId, selectable, plugin: !official, from: 'plugin'
+            };
+        }));
+        if (kind !== 'color') return items;
+        const kept = this._artKeptColors || (this._artKeptColors = new Set());
+        if (this._artDraft) kept.add(PublishArticleStore.normalizeTheme(this._artDraft.theme).color);
+        return items.concat([...kept].filter(id => !items.some(it => it.id === id))
+            .map(id => ({ id, label: COLOR_LABELS[id] || id, description: 'この記事で使っていた色', provider: '標準', selectable: true, from: 'kept' })));
     }
 
     _artThemeSummary() {
@@ -3348,12 +3365,15 @@ class _ArticleEditorMethods {
         const esc = BookshelfEscape.escapeHtml;
         const theme = PublishArticleStore.normalizeTheme(this._artDraft.theme);
         const lay = this._artThemeItems('layout').filter(it => it.selectable).map(it => `<button type="button" class="art-lk-lay" role="radio" aria-checked="${theme.layout === it.id}" data-look-kind="layout" data-look-id="${esc(it.id)}"><span class="h-icon" data-icon="${esc(it.icon)}" data-icon-size="20"></span><span>${esc(it.label)}</span></button>`).join('');
-        const col = this._artThemeItems('color').filter(it => it.selectable).map(it => {
+        const colors = this._artThemeItems('color').filter(it => it.selectable);
+        const col = colors.map(it => {
             const t = (typeof ARTICLE_COLOR_TOKENS !== 'undefined' && ARTICLE_COLOR_TOKENS[it.id]) || {};
-            return `<button type="button" class="art-lk-col" role="radio" aria-checked="${theme.color === it.id}" data-look-kind="color" data-look-id="${esc(it.id)}" title="${esc(it.label)}"><span class="art-lk-th" style="background:${esc(t.bg || '#fff')};color:${esc(t.txt || '#222')}"><i>Aa</i><b style="background:${esc(t.acc || '#888')}"></b></span><span>${esc(it.label)}</span></button>`;
+            return `<button type="button" class="art-lk-col" role="radio" aria-checked="${theme.color === it.id}" data-look-kind="color" data-look-id="${esc(it.id)}" title="${esc(it.label)}"><span class="art-lk-th" style="background:${esc(t.bg || '#fff')};color:${esc(t.txt || '#222')}"><i>Aa</i><b style="background:${esc(t.acc || '#888')}"></b></span><span>${esc(it.label)}${it.from === 'kept' ? `<small>${esc(it.description)}</small>` : ''}</span></button>`;
         }).join('');
+        // イシュー#1040: 色を足すプラグインが1つも読まれていない時だけ、ほかの色の選び方を1行で出す
+        const hint = colors.some(it => it.from === 'plugin') ? '' : '<p class="art-lk-hint">ほかの色は、設定のプラグイン「記事の配色」で選べます。</p>';
         host.innerHTML = `<div class="art-lk-sec">テンプレート</div><div class="art-lk-lays" role="radiogroup" aria-label="テンプレート">${lay}</div>
-            <div class="art-lk-sec">配色</div><div class="art-lk-cols" role="radiogroup" aria-label="配色">${col}</div>`;
+            <div class="art-lk-sec">配色</div><div class="art-lk-cols" role="radiogroup" aria-label="配色">${col}</div>${hint}`;
         host.querySelectorAll('[data-look-kind]').forEach(btn => btn.addEventListener('click', () => {
             const th = PublishArticleStore.normalizeTheme(this._artDraft.theme);
             th[btn.dataset.lookKind] = btn.dataset.lookId;
