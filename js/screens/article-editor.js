@@ -5711,11 +5711,11 @@ class _ArticleEditorMethods {
         return this._artRunExclusive(id, async () => {
             const a = this.publishArticleStore.get(id);
             // push 済みの記事の削除 (ADR-099): ハブならハブの記事を消してから削除する (R2 と索引から即座に消える)。
-            // 自前公開 (GitHub) は記事だけ削除し、公開先のページは残る (ハブは自前公開を管理しない)。
+            // 自前公開 (GitHub) は記事だけ削除し、公開先のページは残る (次の push でも消えない＝送るのは選んだ記事だけ・#896)。
             const wasPublished = !!(a && a.published);
             const viaHub = wasPublished && this.exporter._resolvePublishConfig().target === 'hub';
             const note = viaHub ? '\nAsayake Reads からも消えます。'
-                : (wasPublished ? '\n公開先のページは次回公開まで残ります。' : '');
+                : (wasPublished ? '\n自分の GitHub のページは残ります。消す時は、GitHub のリポジトリで消します。' : '');
             const ok = await confirmDialog({ title: '記事を削除', message: `「${a ? a.title : ''}」を削除します。${note}`, okLabel: '削除', danger: true });
             if (!ok) return false;
             this._artBeginBusy(id, '削除しています…');

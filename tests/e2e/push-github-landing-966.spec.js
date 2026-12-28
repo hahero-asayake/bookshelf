@@ -114,6 +114,28 @@ test.describe('自前 GitHub の push の道 (イシュー#966)', () => {
         await expect(page.locator('#art-pub-push-note')).toHaveText('GitHub では、pushした記事がそのまま公開されます。');
         await expect(page.locator('#art-pub-push-note')).toBeVisible();
     });
+
+    test('①c push した記事を削除: 確かめの箱は「ページは残る」と言い、次の push の後も残る (イシュー#1022)', async ({ page }) => {
+        const gh = await setupGitHub(page);
+        await boot(page);
+        const a = await createArticle(page, '記事E966g', '本文E');
+        const b = await createArticle(page, '記事F966g', '本文F');
+        await openList(page);
+        await pushRow(page, a);
+        const pa = await pidOf(page, a);
+        await expect.poll(() => readGitHubFileForTest(gh, `${pa}/index.html`)).not.toBeNull();
+        await openList(page);
+        await page.locator(`#art-list [data-id="${a}"] [data-act="more"]`).click();
+        await page.locator('#art-row-menu [data-row-act="del"]').click();
+        await expect(page.locator('.cfm-box')).toContainText('自分の GitHub のページは残ります。消す時は、GitHub のリポジトリで消します。');
+        await page.click('.cfm-ok');
+        await expect(page.locator(`#art-list [data-id="${a}"]`)).toHaveCount(0);
+        await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove())); // 1本目の「pushしました」で待ちが通らないように
+        await pushRow(page, b);
+        const pb = await pidOf(page, b);
+        await expect.poll(() => readGitHubFileForTest(gh, `${pb}/index.html`)).not.toBeNull();
+        expect(readGitHubFileForTest(gh, `${pa}/index.html`)).not.toBeNull();
+    });
 });
 
 test.describe('ハブの［編集］からの着地 #/publish?pid= (イシュー#966)', () => {
