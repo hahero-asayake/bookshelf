@@ -1,0 +1,11 @@
+{
+    "id": "article-colors",
+    "name": "記事の配色",
+    "version": "0.1.0",
+    "description": "記事の配色に、金・水色・ライム・ローズの12色を足します。",
+    "icon": "palette",
+    "publishable": false,
+    "categories": ["article"],
+    "files": ["index.js"],
+    "dependencies": []
+}

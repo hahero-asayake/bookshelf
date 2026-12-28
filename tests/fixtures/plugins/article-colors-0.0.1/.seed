@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "files": {
+    "manifest.json": "sha256:b6c8cab516ee921ce9010b2fa54bb9184b3b7b0bc0161526d001d23676f3dac0",
+    "index.js": "sha256:2b5547b512032748dd418d2ac9db94b6b68961d412cfb2109258cc7641c49193"
+  }
+}

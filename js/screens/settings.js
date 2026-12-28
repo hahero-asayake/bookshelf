@@ -2423,6 +2423,7 @@ class _SettingsMethods {
             button:   { label: 'ボタン',       icon: 'mouse-pointer-click', desc: 'サイドバーにワンタッチで使えるボタンを追加します。' },
             filter:   { label: '絞り込み',     icon: 'filter',            desc: '本の並び替え・絞り込みの条件を追加します。' },
             shelf:    { label: '本棚',         icon: 'library',           desc: '条件で中身が決まる本棚（自動の本棚）を左ナビに追加します。' },
+            article:  { label: '記事',         icon: 'newspaper',         desc: '記事の見た目（配色など）の選択肢を追加します。' },
             export:   { label: '書き出し',     icon: 'download',          desc: '蔵書を CSV などで書き出します。' },
             settings: { label: '設定',         icon: 'sliders-horizontal', desc: 'このプラグイン専用の設定項目を持ちます。' }
         };
