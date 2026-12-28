@@ -85,3 +85,16 @@ test('無料プラン: 自分のタグの欄は出ない (運営のタグが付�
     await expect(page.locator('#art-pub-ad')).toContainText('運営のタグが付きます');
     await expect(page.locator('#publish-affiliate')).toBeHidden();
 });
+
+test('Plus・送り先を開いた姿でも、背の低い PC で［閉じる］［pushする］が画面の中に在る', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await setup(page, { plus: true });
+    await openPublishPanelOfNewArticle(page);
+    await openPublishTargetEdit(page);
+    await expect(page.locator('#art-pub-go')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#art-pub-cancel')).toBeInViewport({ ratio: 1 });
+    // 中身は送れて、いちばん下の欄まで届く
+    await page.locator('#affiliate-hint').scrollIntoViewIfNeeded();
+    await expect(page.locator('#affiliate-hint')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#art-pub-go')).toBeInViewport({ ratio: 1 });
+});
