@@ -342,6 +342,7 @@ class BookshelfDashboard {
         } else if (welcomeEl) {
             welcomeEl.remove();
         }
+        this._syncWelcomeMark();
 
         // ===== grid: 既存ノードがあれば中身だけ作り直す (データ依存なので毎回再構築) =====
         let grid = document.getElementById('dashboard-grid');
@@ -543,6 +544,12 @@ class BookshelfDashboard {
         </div>`;
     }
 
+    // ようこそ案内が在るかを body の印 has-dash-welcome に写す (index.html は案内も印も最初から在る)。帯の「保存先が未設定です」の行を
+    // 隠す css が読む。案内の要素を足す・消す所は必ずこれを呼ぶ。css の body:has(…) は並び替えが遅くなるので使わない (イシュー#1062)
+    _syncWelcomeMark() {
+        document.body.classList.toggle('has-dash-welcome', !!document.getElementById('dashboard-welcome'));
+    }
+
     _bindWelcome() {
         const wel = document.getElementById('dashboard-welcome');
         if (!wel) return;
@@ -550,6 +557,7 @@ class BookshelfDashboard {
         if (close) close.addEventListener('click', () => {
             try { sessionStorage.setItem('bookshelf_welcome_dismissed', '1'); } catch (_) {}
             wel.remove();
+            this._syncWelcomeMark();
         });
         wel.querySelectorAll('[data-dw]').forEach((b) => {
             b.addEventListener('click', async () => {

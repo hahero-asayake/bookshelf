@@ -143,6 +143,8 @@
 25. **狭い幅 (〜900px) の下から出る面で、文字・数の欄を持つ物は、キーボードが出ている間はキーボードの上に載せる**（イシュー#941）。iOS は配置の画面が縮まず、見える範囲 (`visualViewport`) だけが縮む＝`bottom:0` の面はキーボードの裏に丸ごと入り、`max-height` を vh で持つ面は見える範囲より高くなる。面ごとに書かず、共通の口 `window.viewport.watchKeyboard(cb)`（`js/ui/viewport.js`）を**開いている間だけ購読し、閉じる時に戻り値で外す**。cb は `{ inset, visTop, visBottom, visH, open }` を受け、面の下端を `inset`、高さの上限を「見える範囲の下端 −（見える範囲の上端+48px と、保存の失敗・未保存の帯で下がった面の上端の大きい方）」にし、フォーカス中の欄は面の中の箱で送る（`scrollIntoView({block:'nearest'})`）。帯は面を開いた後にも出る・高くなる・消えるので、上端を読む面は `watchKeyboard(cb, { box: 面の外枠 })` で外枠を渡し、その時も測り直す（イシュー#1053・渡さないと題と×が帯に隠れる）。キーボードが無い時は今の見た目のまま（bottom 0・上限 80vh）。保存ボタンを持たず欄の change で保存する面は、閉じる道（Esc・戻る・×・枠外）のどれでも、閉じる前に打ちかけの欄を確定して保存する（webkit の Esc は change を出さずに値が失われていた）。
     - 今使っている面: ホームのウィジェットの設定の面（`js/dashboard.js` `_openWidgetSettings`・印 `data-kb-aware`/`data-kb-open`）。記事エディタの公開パネル (#742 `data-ov-kb-open`) と本文 (`_artBindViewportScroll`) は先にできた別の作り。タグを選ぶ画面・見た目のシートはまだ見ていない（07 の候補）。
     - 検証: `tests/e2e/widget-settings-kb-941.spec.js`（visualViewport を偽物に替えて縮める・chromium と webkit。帯は保存を失敗させて本物を出す＝K3b 帯が先・K3d 帯が後・K3e 帯が消えた後）。本物のキーボード・ブラウザが自動で寄せる動き・iOS の自動拡大は Playwright で出ない＝実機で確かめる。
+26. **css の `:has` を `html`・`body`・`:root` に掛けない**（`body.app-view-main:has(…)` のように class が間に付いた形も含む）。画面全体に効く状態は、js で body に印の class を付け外しして css はそれを読む。`.modal-content:has(…)` のような狭い要素に掛かる物はよい。stylelint `selector-disallowed-list` が CI で落とす（`npm run lint:css`）。
+    - 事例: イシュー#1062。`body.app-view-main:has(#dashboard-welcome)` の1行で、本の一覧の並び替えが約1割遅くなっていた。印 `has-dash-welcome`（`js/dashboard.js` `_syncWelcomeMark`）に替えた。
 
 ## §3 文言規約
 
@@ -213,7 +215,7 @@
 | 用語表の照合 | `docs/ui-terms.json` + `scripts/check-ui-terms.mjs` | `npm run lint:terms` |
 | 文言の型の件数上限（§3 の5つの規則） | `docs/ui-copy-rules.json` + `scripts/check-ui-style.mjs` | `npm run lint:copy` |
 | 監査の機械検査（名前の無い部品＝aria/alt・ボタン名の揺れ・表示崩れ。全画面×6幅） | `tests/audit/`・決まりは `docs/audit/machine-checks.md`・基準値は `tests/audit/baseline.json` | `npm run audit`（3つまとめて）・`audit:a11y-names`・`audit:buttons`・`audit:layout` |
-| CSS lint（罫線色トークンの文字色流用禁止） | `.stylelintrc.json` | `npm run lint:css` |
+| CSS lint（罫線色トークンの文字色流用禁止・html/body/:root に掛かる :has の禁止） | `.stylelintrc.json` | `npm run lint:css` |
 | 罫線色トークン流用の回帰・コントラスト実測 | `tests/e2e/ux-u4-contrast.spec.js` | `npx playwright test` |
 | E2E 共通 fixture（GIS モック・外部ネットワーク遮断: AdSense/Lucide CDN/Amazon 書影） | `tests/e2e/helpers/test-base.js` | 全 spec が import |
 | 回帰 E2E / unit | `tests/e2e/` / `tests/unit/` | `npm run test:e2e` / `npm test` |

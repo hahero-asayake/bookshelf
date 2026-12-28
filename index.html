@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026122831">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026122832">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -81,7 +81,7 @@
          初回表示に不要なため、長文メモのアプリ内エディタを開く時だけ動的読み込みする
          (_ensureEasyMDELoaded、js/bookshelf.js。イシュー#247 決裁5)。 -->
 </head>
-<body class="app-view-main">
+<body class="app-view-main has-dash-welcome">
     <!-- モバイル案内バナー (JS で UA 判定後に表示制御) -->
     <div id="mobile-setup-banner" class="mobile-setup-banner" style="display: none;">
         <div class="mobile-setup-banner-inner">
@@ -1736,7 +1736,7 @@
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2026122821"></script>
     <script defer src="js/nav-state.js?v=2026122821"></script>
-    <script defer src="js/dashboard.js?v=2026122821"></script>
+    <script defer src="js/dashboard.js?v=2026122832"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026122822"></script>
     <script defer src="js/filter-items.js?v=2026122051"></script>

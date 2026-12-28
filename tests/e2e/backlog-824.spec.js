@@ -2,6 +2,7 @@
 // U-2: 本の一覧の一括バー (#bulk-bar) を、記事一覧の帯 (#art-bulk-bar) と同じく画面の下に固定する。
 // 起動は tests/e2e/shelf-path-label.spec.js と同じ型 (localStorage に見本を入れ、保存だけ差し替える)。
 import { test, expect } from './helpers/test-base.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -81,6 +82,15 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     });
 }
 
+// ホームに居る間: 案内が在る＝帯の「保存先が未設定」の行は隠れて body に印が在る／案内が無い＝行が出て印が無い
+async function expectWelcomeInSync(page, present) {
+    await expect(page.locator('#dashboard-welcome')).toHaveCount(present ? 1 : 0);
+    const row = page.locator('#app-status-bar .status-row[data-sync-unset]');
+    await expect(row).toHaveCount(1);
+    if (present) await expect(row).toBeHidden(); else await expect(row).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.body.classList.contains('has-dash-welcome'))).toBe(present);
+}
+
 // U-7: 初回 (蔵書0・保存先なし) は、ホームのようこそ案内の 1「保存先を選ぶ」と、上の帯「保存先が未設定です」が同じことを言っていた。
 // 案内が見えている間は帯のその行を出さず、案内を閉じた時・本棚の画面へ移った時は出す。
 for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
@@ -108,6 +118,32 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
             await expect(welcome).toHaveCount(0);
             await expect(unsetRow).toBeVisible();
             await expect(unsetRow.locator('[data-status-action="open-sync"]')).toBeEnabled();
+        });
+
+        // イシュー#1062: 案内が在る間の印 (body の has-dash-welcome) は js が付け外しする。案内が js の描き直しで出入りする時も、帯の行と印が案内と一致する
+        test('本を取り込んで案内が消えると、帯の「保存先が未設定」が出る', async ({ page }) => {
+            await page.goto('index.html');
+            await waitForAppLoaded(page);
+            await expectWelcomeInSync(page, true);
+            await page.locator('#dashboard-welcome button[data-dw="import"]').click();
+            await page.locator('[data-import-action="open-paste"]').click();
+            await page.locator('#kindle-paste-input').fill(JSON.stringify([{ title: '取り込んだ本', authors: '見本 太郎', acquiredTime: 1700000004000, readStatus: 'UNKNOWN', asin: 'B0M1062001', productImage: '' }]));
+            await page.locator('#import-from-paste').click();
+            await page.locator('#select-all-books').click();
+            await page.locator('#import-selected-books').click();
+            await expect(page.locator('#import-results')).toContainText('取込結果');
+            await expectWelcomeInSync(page, false);
+        });
+
+        test('ホームの編集に入ると案内が消えて帯の行が出て、終えると案内だけに戻る', async ({ page }) => {
+            await page.addInitScript(() => localStorage.setItem('bookshelf.flag.homeLayoutOps', '0')); // 編集モードが在る形
+            await page.goto('index.html');
+            await waitForAppLoaded(page);
+            await expectWelcomeInSync(page, true);
+            await page.locator('#dashboard-edit-toggle').click();
+            await expectWelcomeInSync(page, false);
+            await page.locator('#dashboard-edit-done').click();
+            await expectWelcomeInSync(page, true);
         });
     });
 }

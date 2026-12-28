@@ -1,8 +1,12 @@
 {
-  "_comment": "単一ルールのみで導入 (config-standard 等の拡張は当てない)。既存 6000 行超の css/bookshelf.css に標準ルールを当てると大量エラーで本題が埋もれるため。段階的な拡張は別イシューで扱う。U-4 (罫線色トークンの文字色流用の再発防止)。",
+  "_comment": "単一ルールのみで導入 (config-standard 等の拡張は当てない)。既存 6000 行超の css/bookshelf.css に標準ルールを当てると大量エラーで本題が埋もれるため。段階的な拡張は別イシューで扱う。U-4 (罫線色トークンの文字色流用の再発防止)。selector-disallowed-list は html・body・:root に掛かる :has の禁止 (イシュー#1062・ui-standards §2-26)。狭い要素に掛かる :has は落とさない。",
   "rules": {
     "declaration-property-value-disallowed-list": {
       "/^color$/": ["/^var\\(--line2?\\s*[,)]/"]
-    }
+    },
+    "selector-disallowed-list": [
+      ["/(^|[\\s,>+~(])(html|body|:root)(\\([^)]*\\)|[^\\s,>+~(])*:has\\(/"],
+      { "message": "html・body・:root に :has を掛けない: 本の一覧の並び替えが約1割遅くなった (イシュー#1062)。代わりに js で印の class を付け外しする (例: body.has-dash-welcome)" }
+    ]
   }
 }
