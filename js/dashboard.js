@@ -1382,7 +1382,7 @@ class BookshelfDashboard {
             if (grid && typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => this._settingsReplace?.()); ro.observe(grid); }
         }
         // イシュー#941: 狭い幅の下から出る面は、キーボードが出ている間はキーボードの上に載せる (共通の口 viewport.watchKeyboard)。
-        // 上の余白は 48px と帯 (保存の失敗・未保存の帯で面の上端が下がった分) の下端の大きい方。入れている欄は面の中で送って見せる
+        // 上の余白は 48px と帯 (保存の失敗・未保存の帯で面の上端が下がった分) の下端の大きい方。帯は開いた後にも出る＝外枠を渡して測り直す (イシュー#1053)。入れている欄は面の中で送って見せる
         let kbOff = null;
         if (mobile && window.viewport?.watchKeyboard) {
             overlay.setAttribute('data-kb-aware', '');
@@ -1395,7 +1395,7 @@ class BookshelfDashboard {
                 // 送るのはキーボードの有無を問わない: Android は配置の画面ごと縮む (open にならない) ので、窓の resize で送る
                 const el = document.activeElement;
                 if (el && panel.contains(el) && el.matches('input, textarea')) el.scrollIntoView({ block: 'nearest' });
-            });
+            }, { box: overlay });
         }
         // イシュー#941 論点ロ: 打ったまま閉じた欄 (change がまだ来ていない) を、閉じる前に確定して保存する。どの道 (Esc・戻る・×・枠外) でも close を通る
         const flushers = [];

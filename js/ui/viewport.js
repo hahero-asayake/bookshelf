@@ -50,7 +50,9 @@
     // イシュー#941: スマホのキーボードが出ている間の「見える範囲」を知らせる共通の口。
     // 狭い幅の下から出る面で文字・数の欄を持つ物は、開いている間だけこれを購読し、閉じる時に戻り値で外す。
     // cb({ inset, visTop, visBottom, visH, open }) を、購読した時・visualViewport の resize/scroll・window の resize・
-    // フォーカスが移った後 (50ms/250ms・ブラウザが寄せ終わるのを待つ) に呼ぶ。
+    // フォーカスが移った後 (50ms/250ms・ブラウザが寄せ終わるのを待つ) に呼ぶ。opts.box (面の外枠の要素) を渡すと、
+    // その大きさが変わった時も呼ぶ (イシュー#1053: 保存の失敗・未保存の帯が出る・消える・高さが変わると、外枠の上端が動く)。
+    // cb の中で box 自身の大きさを変えない (呼び出しが回り続ける)。
     //   inset = 画面の下端からキーボードの上端まで (配置の画面が縮まない iOS の形で > 0。縮む Android の形では 0)
     //   open  = 見える範囲が 150px より多く縮んだ (キーボードが出ている見込み)
     // visualViewport が無い環境では、キーボードは無いものとして1回だけ呼ぶ。
@@ -63,7 +65,7 @@
         const visBottom = visTop + vv.height;
         return { inset: Math.max(0, Math.round(ih - visBottom)), visTop, visBottom, visH: vv.height, open: ih - vv.height > KB_MIN };
     }
-    function watchKeyboard(cb) {
+    function watchKeyboard(cb, opts) {
         if (typeof cb !== 'function') return () => {};
         let alive = true;
         const timers = new Set();
@@ -75,6 +77,9 @@
         if (vv) { vv.addEventListener('resize', fire); vv.addEventListener('scroll', fire); }
         window.addEventListener('resize', fire);
         document.addEventListener('focusin', later);
+        let ro = null;
+        const box = opts && opts.box;
+        if (box && typeof ResizeObserver === 'function') { ro = new ResizeObserver(fire); ro.observe(box); }
         fire();
         return () => {
             alive = false;
@@ -82,6 +87,7 @@
             if (vv) { vv.removeEventListener('resize', fire); vv.removeEventListener('scroll', fire); }
             window.removeEventListener('resize', fire);
             document.removeEventListener('focusin', later);
+            if (ro) ro.disconnect();
         };
     }
 

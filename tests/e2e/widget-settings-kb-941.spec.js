@@ -197,6 +197,40 @@ test.use({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo', hasTouch: true, userAgent:
             await expect.poll(() => underBand(page, '#wst-f7')).toEqual(UNDER_BAND);
         });
 
+        test('K3d: 設定を開いてキーボードも出た後に保存の失敗の帯が出ても、何も触らずに題と×が帯の下に残る', async ({ page }) => {
+            await shortenSyncRetryForTest(page);
+            await boot(page);
+            const writes = await failWrites(page);
+            await openSettings(page, 'probe8');
+            await setVV(page, 336);
+            writes.on = true;
+            await dialog(page).locator('#wst-f0').fill('abc');
+            await dialog(page).locator('#wst-f7').focus(); // 欄1 を離れると保存が走り、失敗する。この後は何も触らない
+            await expect(page.locator(BAND)).toHaveCount(1, { timeout: 20_000 });
+            await expect.poll(() => underBand(page, '#wst-f7')).toEqual(UNDER_BAND);
+            // 自動の再試行が尽きると行の文が替わり、「確認」が付いて帯が高くなる (iPhone の字幅)。その後も同じ
+            await expect(page.locator(BAND).getByRole('button', { name: '確認', exact: true })).toBeVisible({ timeout: 20_000 });
+            await expect.poll(() => underBand(page, '#wst-f7')).toEqual(UNDER_BAND);
+        });
+
+        test('K3e: 帯が自動の再試行で消えたら、何も触らずに面が元の高さへ戻る', async ({ page }) => {
+            await shortenSyncRetryForTest(page, [1500, 1500, 1500]);
+            await boot(page);
+            const writes = await failWrites(page);
+            await openSettings(page, 'probe8');
+            await setVV(page, 336);
+            await dialog(page).locator('#wst-f0').fill('abc');
+            const size = () => page.locator('.widget-settings-panel').evaluate((el) => { const b = el.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.height)]; });
+            const before = await size();
+            writes.on = true;
+            await dialog(page).locator('#wst-f7').focus();
+            await expect(page.locator(BAND)).toHaveCount(1, { timeout: 20_000 });
+            await expect.poll(() => underBand(page, '#wst-f7')).toEqual(UNDER_BAND);
+            writes.on = false;
+            await expect(page.locator(BAND)).toHaveCount(0, { timeout: 20_000 });
+            await expect.poll(size).toEqual(before);
+        });
+
         test('K5: 1280 では何も変わらない (印が付かない・カードの下の置き場のまま)', async ({ page }) => {
             await boot(page, { width: 1280, height: 900 });
             await openSettings(page, 'year-goal');
