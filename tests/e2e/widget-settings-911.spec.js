@@ -3,6 +3,7 @@
 // 保存先 (ハブの模擬) に実物の widget-pack を置き、起動から通す (関数の直呼びで通さない)。
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
+import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 test.use({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
 
@@ -32,6 +33,9 @@ async function boot(page, { width = 1280, widgets, flag, shelves = SHELVES } = {
     await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain('widget-pack');
     await page.evaluate(() => { location.hash = '#'; });
     await expect(page.locator('#dashboard')).toBeVisible();
+    // 起動の終わりまで待つ (イシュー#1061)。端末に蔵書が無い起動は、プラグインの読み込みの後にルーターを始めてホームの格子を
+    // 作り直す (js/bookshelf.js の finishStartup → startRouter → hideLoading)。待たずに測ると、測る間にカードが DOM から外れる
+    await waitForHubStartupForTest(page);
     const vw = page.viewportSize().width;
     if (vw <= 900 && await page.evaluate(() => document.body.classList.contains('drawer-open'))) {
         await page.mouse.click(vw - 8, 400);
