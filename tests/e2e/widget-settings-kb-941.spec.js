@@ -3,7 +3,9 @@
 // 本物のキーボードは出ない＝visualViewport を偽物に替えて縮める (tests/e2e/art-publish-sheet.spec.js と同じ作り)。
 // 経路を通す: 画面の「…」→「設定」で開き、欄に打つ。px は絶対値で比べず、同じ実行の可視域の端と比べる。
 import { test, expect } from './helpers/test-base.js';
-import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
+import { PLUGIN_STORE_HUB, bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
+import { waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { shortenSyncRetryForTest } from './helpers/gate-sync-retry.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -69,6 +71,8 @@ test.use({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo', hasTouch: true, userAgent:
                 await expect(page.locator('body')).not.toHaveClass(/drawer-open/);
             }
             await expect(page.locator('#dashboard-grid .dashboard-widget')).toHaveCount(W.length);
+            // イシュー#1053: 起動の終わりにホームがもう1回描かれ、カードが作り直される。その前に押すとカードが外れて落ちる
+            await waitForHubStartupForTest(page);
             return mock;
         }
         const cardOf = (page, id) => page.locator(`#dashboard-grid .dashboard-widget[data-widget-id^="${id}"]`).first();
@@ -95,6 +99,38 @@ test.use({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo', hasTouch: true, userAgent:
             return { visTop, visBottom, panelBottom: pr.bottom, panelH: pr.bottom - pr.top, panelTop: pr.top,
                 head: inside(hr), close: inside(cr), field: inside(fr), panelIn: pr.bottom <= visBottom + 0.5 };
         }, fieldSel);
+        // --- 保存の失敗の帯 (イシュー#1053)。変数や印を直に置くと、アプリの次の更新で消える＝本物の帯を出して見る ---
+        const BAND = '#app-status-bar .status-urgent .status-row[data-sync-failure]';
+        /** 書き込みだけを失敗させる口。boot の後に張る (後から張った route が先に呼ばれる)。止める・戻すは on で切り替える (unroute しない・イシュー#999) */
+        const failWrites = async (page) => {
+            const ctl = { on: false };
+            await page.route(`${PLUGIN_STORE_HUB}/**`, async (route) => {
+                if (ctl.on && ['PUT', 'POST', 'DELETE'].includes(route.request().method())) {
+                    return route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, body: 'fail' });
+                }
+                return route.fallback();
+            });
+            return ctl;
+        };
+        /** 面と帯を同じ1回の読みで測る (帯の下端は端末の字幅で変わるので、定数で持たない) */
+        const underBand = (page, fieldSel) => page.evaluate((fieldSel) => {
+            const vv = window.visualViewport;
+            const visBottom = vv.offsetTop + vv.height;
+            const ov = document.getElementById('widget-settings-overlay');
+            const panel = ov.querySelector('.widget-settings-panel').getBoundingClientRect();
+            const field = document.querySelector(fieldSel).getBoundingClientRect();
+            const band = document.querySelector('#app-status-bar .status-urgent');
+            const onTop = (el) => { const b = el.getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!e && el.contains(e); };
+            return {
+                band: !!band,
+                panelAboveKeyboard: panel.bottom <= visBottom + 0.5,
+                fieldVisible: field.top >= vv.offsetTop - 0.5 && field.bottom <= visBottom + 0.5,
+                panelBelowBand: !!band && panel.top >= band.getBoundingClientRect().bottom - 0.5,
+                titleOnTop: onTop(ov.querySelector('.wst-title')),
+                closeOnTop: onTop(ov.querySelector('.widget-settings-close')),
+            };
+        }, fieldSel);
+        const UNDER_BAND = { band: true, panelAboveKeyboard: true, fieldVisible: true, panelBelowBand: true, titleOnTop: true, closeOnTop: true };
         const config = (mock, id) => {
             const main = JSON.parse(mock.store.get('private/main.json') || '{}');
             return (main.home?.widgets || []).find(w => w.id === id)?.config || {};
@@ -143,17 +179,22 @@ test.use({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo', hasTouch: true, userAgent:
             await expect.poll(async () => { const g = await geo(page, '#wst-f7'); return [g.panelIn, g.head, g.close, g.field]; }).toEqual([true, true, true, true]);
         });
 
-        test('K3b: 保存の失敗・未保存の帯が出ている時も、題は帯の下に残る', async ({ page }) => {
+        test('K3b: 保存の失敗の帯が先に出ている時、設定を開いてキーボードを出しても、題と×は帯の下に残る', async ({ page }) => {
+            await shortenSyncRetryForTest(page);
             await boot(page);
-            // 帯の高さは _syncStatusUrgent が書く変数と印を、ここでは直に置く (帯そのものの出し方は #660 の spec が見る)
-            await page.evaluate(() => { document.documentElement.style.setProperty('--status-urgent-h', '68px'); document.body.classList.add('has-status-urgent'); });
+            const writes = await failWrites(page);
+            writes.on = true;
+            await openSettings(page, 'year-goal');
+            const input = dialog(page).locator('input').first();
+            await input.fill('31');
+            await input.press('Enter');
+            await page.locator('.widget-settings-close').click();
+            await expect(dialog(page)).toHaveCount(0);
+            await expect(page.locator(BAND)).toHaveCount(1, { timeout: 20_000 });
             await openSettings(page, 'probe8');
             await setVV(page, 336);
             await dialog(page).locator('#wst-f7').focus();
-            await expect.poll(async () => {
-                const g = await geo(page, '#wst-f7');
-                return [g.panelIn, g.field, g.panelTop >= 68 - 0.5];
-            }).toEqual([true, true, true]);
+            await expect.poll(() => underBand(page, '#wst-f7')).toEqual(UNDER_BAND);
         });
 
         test('K5: 1280 では何も変わらない (印が付かない・カードの下の置き場のまま)', async ({ page }) => {
