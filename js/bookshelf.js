@@ -7475,6 +7475,8 @@ class VirtualBookshelf {
         this._mdeApplyToolbarLabels(editor);
         if (autoFocusIfWide && window.viewport.isWide()) editor.codemirror.focus(); // 境目はjs/ui/viewport.js(900px)に一本化(イシュー#505)
         if (onChange) editor.codemirror.on('change', () => onChange(editor.value()));
+        // イシュー#1055: 打ってすぐ再読込・タブを閉じる・裏へ回る時も、残った字を保存の予約より先に値へ写す (壊す時に外す)
+        if (window.PendingSave?.beforeLeave) editor._mdeOffLeave = window.PendingSave.beforeLeave(() => this._mdeFlushPending(editor));
         return editor;
     }
 
@@ -7675,11 +7677,41 @@ class VirtualBookshelf {
         try { easymde.codemirror.focus(); } catch (_) {}
     }
 
+    // 画面の字をエディタの値へ写す (イシュー#1055)。スマホの入力 (contenteditable) は、打った字を約80ms 後にまとめて値へ写す。
+    // その前に値を読むと最後の字が欠ける＝閉じる・保存する前にここを通す。PC の入力 (textarea) は打った時に値へ入るので何もしない。
+    // 変換の途中なら未確定の字も写し、変換はそこで切れる＝閉じる・保存する道だけで使う (途中で読むだけなら _mdePeekValue)。
+    // エディタの既成の口 (ensurePolled) は変換中しか動かず、焦点も外すので使わない。
+    _mdeFlushInput(editor) {
+        const inp = editor?.codemirror?.display?.input;
+        if (!inp || typeof inp.updateFromDOM !== 'function') return;
+        if (inp.readDOMTimeout == null && !inp.composing) return;
+        if (inp.readDOMTimeout != null) { clearTimeout(inp.readDOMTimeout); inp.readDOMTimeout = null; }
+        inp.composing = null;
+        try { inp.updateFromDOM(); } catch (e) { console.error('エディタの字の写しに失敗:', e); } // 写せなくても閉じる道を止めない
+    }
+
+    // 閉じる・保存する道で値を読む口: 写してから読む (イシュー#1055)
+    _mdeValue(editor) { this._mdeFlushInput(editor); return editor.value(); }
+
+    // 閉じずに読むだけの道 (プラグインの handle.getValue・ページを離れる時) の写し: 変換の途中なら写さない。
+    // 写すと変換がそこで切れ、続けて打った字が二重になるため (イシュー#1055)。確定した後の予約 (composing.done) は写す。
+    _mdeFlushPending(editor) {
+        const composing = editor?.codemirror?.display?.input?.composing;
+        if (composing && !composing.done) return;
+        this._mdeFlushInput(editor);
+    }
+    _mdePeekValue(editor) { this._mdeFlushPending(editor); return editor.value(); }
+
     // EasyMDEインスタンスを破棄する共通処理 (イシュー#282)。開いていた見出しメニューが残らないよう
     // 併せて閉じる。長文メモ・文章ブロックの両方の破棄箇所がこれを通す。
+    // イシュー#1055: 残った予約は止めるだけで、値へは写さない (破棄を選んだ道で字が戻るため)。
+    // 字を残す道では、壊す前に呼び出し元が _mdeFlushInput か _mdeValue を通す。
     _mdeDestroyEditor(editor) {
         if (!editor) return;
         this._mdeCloseHeadingMenu();
+        if (editor._mdeOffLeave) { editor._mdeOffLeave(); editor._mdeOffLeave = null; }
+        const inp = editor.codemirror?.display?.input;
+        if (inp && inp.readDOMTimeout != null) { clearTimeout(inp.readDOMTimeout); inp.readDOMTimeout = null; }
         try { editor.toTextArea(); } catch (_) {}
     }
 

@@ -990,7 +990,7 @@ class _BookDetailMethods {
         this._bookMemoWasNew = false;
         this._renderBookMemoTplEntry(); // イシュー#819: テンプレートの登録がある時だけ、ヘッダーの右 (完了の左) に入口
 
-        // 旧 EasyMDE インスタンスがあれば破棄
+        // 旧 EasyMDE インスタンスがあれば破棄 (この道は前の本文を保存せずに捨てる＝残った字も写さない・イシュー#1055)
         if (this._bookMemoEditor) {
             this._mdeDestroyEditor(this._bookMemoEditor);
             this._bookMemoEditor = null;
@@ -1058,14 +1058,15 @@ class _BookDetailMethods {
         window.SaveStatus.set(statusEl, '保存中'); // イシュー#518: SaveStatus経由(長文メモ)
         try {
             // body のみ編集させ、保持していた frontmatter (updated を自動更新) と再結合 (ADR-024)
-            const content = BookshelfStorage.joinFrontmatter(this._bookMemoFrontmatter, editor.value());
+            const body = this._mdeValue(editor); // 打ってすぐ閉じても最後の字まで (イシュー#1055)
+            const content = BookshelfStorage.joinFrontmatter(this._bookMemoFrontmatter, body);
             await this.storage.writeBookMemo(ctx.asin, ctx.title, content);
             if (!this.userData.notes[ctx.asin]) this.userData.notes[ctx.asin] = { memo: '', rating: 0 };
             const prevNote = { ...this.userData.notes[ctx.asin] };
             this.userData.notes[ctx.asin].hasDetailMemo = true;
             NoteFields.stamp(ctx.asin, prevNote, this.userData.notes[ctx.asin]); // 長文メモの日付は写さない (イシュー#853・ADR)
             await this.saveUserData();
-            this._bookMemoInitial = editor.value();
+            this._bookMemoInitial = body;
             const closed = this._bookMemoFsClose({ fromHistory });
             this._applyDetailMemoEverywhere(ctx.asin); // イシュー#611: 詳細のボタンを「長文メモを開く」へ
             return closed;
@@ -1080,7 +1081,7 @@ class _BookDetailMethods {
     // と同じ型に揃える (イシュー#282)
     async _bookMemoFsCancel({ fromHistory = false } = {}) {
         const editor = this._bookMemoEditor;
-        if (editor && this._bookMemoInitial != null && editor.value() !== this._bookMemoInitial) {
+        if (editor && this._bookMemoInitial != null && this._mdeValue(editor) !== this._bookMemoInitial) {
             const ok = await confirmDialog({
                 title: '変更を破棄しますか？',
                 message: 'この長文メモで行った変更を取り消します。',
@@ -1188,7 +1189,7 @@ class _BookDetailMethods {
         state.kbOff = this._watchFsKeyboard(modal, () => state.editor);
         return {
             close: () => this._mdFaceClose(state),
-            getValue: () => (state.editor ? state.editor.value() : state.initial),
+            getValue: () => (state.editor ? this._mdePeekValue(state.editor) : state.initial),
             setValue: (text) => { if (state.editor && !state.closed) state.editor.value(String(text == null ? '' : text)); },
         };
     }
@@ -1196,7 +1197,8 @@ class _BookDetailMethods {
     async _mdFaceDone({ fromHistory = false } = {}) {
         const state = this._mdFace;
         if (!state) return true;
-        const text = state.editor ? state.editor.value() : state.initial;
+        const text = state.editor ? this._mdeValue(state.editor) : state.initial;
+        if (this._mdFace !== state) return true; // 写した時の onChange の中で、持ち主が閉じた
         if (typeof state.onDone === 'function') {
             let r;
             try { r = await state.onDone(text); } catch (e) { console.error('[md-face] onDone', e); return false; }
@@ -1208,7 +1210,8 @@ class _BookDetailMethods {
     async _mdFaceCancel({ fromHistory = false } = {}) {
         const state = this._mdFace;
         if (!state) return true;
-        const text = state.editor ? state.editor.value() : state.initial;
+        const text = state.editor ? this._mdeValue(state.editor) : state.initial;
+        if (this._mdFace !== state) return true; // 写した時の onChange の中で、持ち主が閉じた
         if (text !== state.initial) {
             const ok = await confirmDialog({
                 title: '変更を破棄しますか？',
@@ -1220,13 +1223,20 @@ class _BookDetailMethods {
             if (!ok) return false;
             if (typeof state.onChange === 'function') { try { state.onChange(state.initial); } catch (err) { console.error('[md-face] onChange', err); } }
         }
-        return this._mdFaceClose(state, { fromHistory });
+        return this._mdFaceClose(state, { fromHistory, discard: true });
     }
 
-    /** 汎用の面を閉じる。state を渡した時は、その面が今も開いている時だけ閉じる。owner を渡すとその持ち主の面だけ閉じる */
-    _mdFaceClose(state = this._mdFace, { fromHistory = false, owner } = {}) {
+    /**
+     * 汎用の面を閉じる。state を渡した時は、その面が今も開いている時だけ閉じる。owner を渡すとその持ち主の面だけ閉じる。
+     * 打ったばかりの字は、閉じる前に onChange で届ける (onClose より前・イシュー#1055)。discard = 破棄を選んだ道＝届けない
+     */
+    _mdFaceClose(state = this._mdFace, { fromHistory = false, owner, discard = false } = {}) {
         if (!state || state !== this._mdFace) return true;
         if (owner && state.owner !== owner) return true;
+        if (!discard) {
+            this._mdeFlushInput(state.editor);
+            if (this._mdFace !== state) return true; // onChange の中で持ち主が閉じた (onClose は1回だけ)
+        }
         state.closed = true;
         this._mdFace = null;
         if (state.kbOff) { state.kbOff(); state.kbOff = null; }
@@ -1354,7 +1364,7 @@ class _BookDetailMethods {
     /** 新しく作って、まだ何も変えていないか (入れ替えてよいか)。既にあった長文メモは必ず false。 */
     _bookMemoTplWillReplace() {
         const ed = this._bookMemoEditor;
-        return !!(ed && this._bookMemoWasNew && ed.value() === this._bookMemoInitial);
+        return !!(ed && this._bookMemoWasNew && this._mdeValue(ed) === this._bookMemoInitial);
     }
 
     /** 入口を押した: 一覧のシートを開く (重なり管理役 sm・Surface に段を積む) */
@@ -1423,6 +1433,7 @@ class _BookDetailMethods {
         } else {
             const cm = ed.codemirror;
             if (cm && cm.getDoc) {
+                this._mdeFlushInput(ed); // 打ったばかりの字を消さない (イシュー#1055)
                 const doc = cm.getDoc();
                 // 今の行を割らない: カーソルの行の末尾の後ろ (次の行の頭) に足す (#819 step6 ②の指示)
                 const c0 = doc.getCursor();
@@ -1434,12 +1445,12 @@ class _BookDetailMethods {
                 cm.focus();
             } else {
                 // codemirror が無いエディタ (テストの模擬など) は末尾に足す
-                const all = ed.value();
+                const all = this._mdeValue(ed);
                 ed.value(all + this._memoInsertPiece(all, '', body));
             }
             mode = 'insert';
         }
-        window.SaveStatus.set(document.getElementById('book-memo-status'), this._bookMemoFsSubText(ed.value()));
+        window.SaveStatus.set(document.getElementById('book-memo-status'), this._bookMemoFsSubText(this._mdeValue(ed)));
         return mode;
     }
 

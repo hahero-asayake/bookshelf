@@ -2353,7 +2353,11 @@ class _ArticleEditorMethods {
         if (this._artFsBlockId !== b.id || this._artMode !== 'form') return;
         const ta = document.getElementById('art-text-fs-textarea');
         if (!ta) return;
-        if (this._artTextFsEditor) { this._mdeDestroyEditor(this._artTextFsEditor); this._artTextFsEditor = null; }
+        if (this._artTextFsEditor) {
+            this._mdeFlushInput(this._artTextFsEditor); // 開き直す前に、打ったばかりの字を下書きへ (イシュー#1055)
+            this._mdeDestroyEditor(this._artTextFsEditor);
+            this._artTextFsEditor = null;
+        }
         ta.value = b.markdown || '';
         // 右ペインで開いているか = 文章ブロックの form で #art-blocks がペイン配置 (position:absolute) になっているか
         const blocksHost = document.getElementById('art-blocks');
@@ -2381,6 +2385,7 @@ class _ArticleEditorMethods {
     // (ここで戻すのはブロック自体の並び・追加・削除・表示トグルのみ・決めたルールは04へ記載)。
     async _artCloseBlockFs(commit, { fromHistory = false } = {}) {
         if (this._artMode !== 'form') return;
+        this._mdeFlushInput(this._artTextFsEditor); // 打ったばかりの字を先に下書きへ＝変更の有無の判定に入れる (イシュー#1055)
         const id = this._artFsBlockId;
         const blocks = this._artDraft.blocks || [];
         const i = id ? blocks.findIndex(x => x.id === id) : -1;

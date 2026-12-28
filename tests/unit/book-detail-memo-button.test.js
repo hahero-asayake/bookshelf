@@ -71,6 +71,8 @@ function makeApp({ writeBookMemo = async () => {}, readBookMemo = async () => nu
         _ensureEasyMDELoaded: async () => {},
         _openMdEditor: ({ textareaEl }) => ({ value: (v) => { if (v !== undefined) textareaEl.value = v; return textareaEl.value; } }),
         _mdeDestroyEditor() {},
+        _mdeFlushInput() {},
+        _mdeValue: (ed) => ed.value(),
         // 詳細のボタンの入口 (bookshelf.js の openOrCreateBookMemo) のうち、アプリ内エディタの分岐と同じ呼び先
         openOrCreateBookMemo(asin) { return this._openBookMemoInAppEditor(asin, this.books.find((b) => b.asin === asin)); },
     });

@@ -153,6 +153,8 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
             _ensureEasyMDELoaded: async () => {},
             _openMdEditor: ({ textareaEl }) => ({ value: (v) => { if (v !== undefined) textareaEl.value = v; return textareaEl.value; } }),
             _mdeDestroyEditor() {},
+            _mdeFlushInput() {},
+            _mdeValue: (ed) => ed.value(),
             _getPluginManifest: (id) => ({ name: `名前-${id}` }),
             _openBookMemoTplPage: vi.fn(),
             openOrCreateBookMemo(asin) { return this._openBookMemoInAppEditor(asin, this.books.find((b) => b.asin === asin)); },

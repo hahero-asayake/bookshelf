@@ -19,6 +19,8 @@
 //   PendingSave.flush(key, reason);   // その予約を今すぐ実行する (無ければ何もしない)。実行したら true
 //   PendingSave.flushAll(reason);     // 予約を全部、今すぐ実行する
 //   PendingSave.has(key);             // 予約があるか
+//   const off = PendingSave.beforeLeave(fn); // ページを離れる時、予約を実行する前に fn を呼ぶ (off() で外す)。
+//                                     // 入力の部品が手元に残している字を値へ写す用 (Markdown エディタ・イシュー#1055)
 // fn には { reason } を渡す。時間が来た時は 'timer'、ページを離れる時は 'leave'、flush/flushAll は渡された値。
 // fn の例外 (返した Promise の reject も) は1件ずつ受け止めて console.error に出し、次の予約へ進む
 // (1件の失敗で、ほかの保存を落とさない)。
@@ -63,10 +65,22 @@
         return pending.has(key);
     }
 
-    const onLeave = () => flushAll('leave');
+    const leaveHooks = new Set();
+    function beforeLeave(fn) {
+        const hook = { fn };
+        leaveHooks.add(hook);
+        return () => { leaveHooks.delete(hook); };
+    }
+
+    const onLeave = () => {
+        for (const hook of [...leaveHooks]) {
+            try { hook.fn(); } catch (e) { console.error('PendingSave: 離れる前の処理に失敗しました', e); } // ほかの処理と保存を止めない
+        }
+        flushAll('leave');
+    };
     window.addEventListener('pagehide', onLeave);
     window.addEventListener('beforeunload', onLeave);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onLeave(); });
 
-    window.PendingSave = { schedule, flush, flushAll, has };
+    window.PendingSave = { schedule, flush, flushAll, has, beforeLeave };
 })();
