@@ -469,14 +469,12 @@ class _SettingsMethods {
         cfg.publish = { ...(cfg.publish || {}), target };
         SyncConfigManager.save(cfg);
         this._reflectPublishTargetPanels(target);
-        // 旧公開先にサイトが残っている場合は警告 (自動削除はしない=手動クリーンアップ誘導)
-        if (last && last !== target) {
-            const name = (t) => t === 'hub' ? '共有（Asayake Reads）' : '自分の GitHub リポジトリ';
-            this._publishSwitchWarn = `以前の公開先「${name(last)}」にサイトが残っています。完全に消すには、公開先を「${name(last)}」に戻し、全ページを「公開を取り消す」で取り消してから再公開（空にする）してください。`;
-            toast(this._publishSwitchWarn, { type: 'warn' });
-        } else {
-            this._publishSwitchWarn = '';
-        }
+        // 前の送り先に記事が残っている時の知らせ (自動では消さない)。書くのは実際にできる手順だけ (イシュー#1022):
+        // Reads は管理画面の「非公開にする」で読めなくなる。自分の GitHub の記事を消す操作はアプリに無い
+        this._publishSwitchWarn = !last || last === target ? ''
+            : last === 'hub' ? '前にpushした記事が、Asayake Reads に残っています。読めなくするには、管理画面で非公開にします。'
+                : '前にpushした記事が、自分の GitHub に残っています。アプリからは消せないので、GitHub のリポジトリで消します。';
+        if (this._publishSwitchWarn) toast(this._publishSwitchWarn, { type: 'warn' });
         this._reflectPublishSwitchWarn();
         this._artOnPublishConfigChanged(); // 送り先の字・自分のタグの欄 (github=プラン不問) を合わせる (イシュー#1022)
     }
@@ -487,6 +485,13 @@ class _SettingsMethods {
         if (!el) return;
         el.textContent = this._publishSwitchWarn || '';
         el.hidden = !this._publishSwitchWarn;
+        // 送り先が GitHub の間は管理画面の入口がほかに出ない＝残っている記事へ行けるよう、ここに置く (イシュー#1022)
+        const admin = this._artPushTarget() === 'github' ? this._artHubAdminUrl() : '';
+        if (this._publishSwitchWarn && admin) {
+            const a = document.createElement('a');
+            Object.assign(a, { href: admin, target: '_blank', rel: 'noopener', className: 'art-pub-link', textContent: '管理画面を開く' });
+            el.append(a);
+        }
     }
 
     _reflectPublishTargetPanels(target) {

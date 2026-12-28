@@ -14,20 +14,20 @@ const fixtureLibrary = readFileSync(join(here, '../fixtures/fixture-library.json
 const SHOT_DIR = process.env.ISSUE220_SHOT_DIR || '';
 const HUB = 'https://mockhub.test';
 
-async function boot(page, { target = null } = {}) {
+async function boot(page, { target = null, last = null } = {}) {
     const errors = [];
     page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
     page.on('pageerror', (err) => errors.push(String(err)));
     await page.route(`${HUB}/**`, (route) => route.fulfill({ json: { plan: 'free', usedBytes: 0, quotaBytes: 100 * 1048576 } }));
-    await page.addInitScript(([userData, library, hub, target]) => {
+    await page.addInitScript(([userData, library, hub, target, last]) => {
         localStorage.setItem('virtualBookshelf_userData', userData);
         localStorage.setItem('virtualBookshelf_library', library);
         localStorage.setItem('bookshelf_sync', JSON.stringify({
             method: 'local',
             hub: { key: 'hk_test', apiBase: hub, email: 'test@example.com', plan: 'free', siteId: 'sid', publicBase: `${hub}/public/sid/`, username: 'alice', bookshelfBase: 'https://bookshelf.asayake.org/alice/' },
-            ...(target ? { publish: { target } } : {})
+            ...(target || last ? { publish: { ...(target ? { target } : {}), ...(last ? { lastPublishedTarget: last } : {}) } } : {})
         }));
-    }, [fixtureUserData, fixtureLibrary, HUB, target]);
+    }, [fixtureUserData, fixtureLibrary, HUB, target, last]);
     await page.goto('index.html');
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
     await page.evaluate(() => {
@@ -84,6 +84,31 @@ test.describe('送り先の格下げ (公開パネルの「送り先」)', () =>
         await expect(page.locator('#art-pub-github-link')).toBeVisible();
         await expect(page.locator('#art-pub-target')).toContainText('載りません');
         expect(errors).toEqual([]);
+    });
+
+    // 前の送り先に残る記事の知らせ: 今できる手順だけを案内する (イシュー#1022・無くなった「公開を取り消す」を案内しない)
+    test('Reads から GitHub へ替えると、残っている記事は管理画面で非公開にすると案内し、入口を出す。戻すと消える', async ({ page }) => {
+        await boot(page, { last: 'hub' });
+        await openPublishPanelOfNewArticle(page);
+        await openPublishTargetEdit(page);
+        const warn = page.locator('#publish-switch-warn');
+        await expect(warn).toBeHidden();
+        await page.selectOption('#publish-target-select', 'github');
+        await expect(warn).toContainText('Asayake Reads に残っています。読めなくするには、管理画面で非公開にします。');
+        await expect(warn).not.toContainText('取り消');
+        await expect(warn.getByRole('link', { name: '管理画面を開く' })).toHaveAttribute('href', `${HUB}/me?tab=posts`);
+        await page.selectOption('#publish-target-select', 'hub');
+        await expect(warn).toBeHidden();
+    });
+
+    test('GitHub から Reads へ替えると、アプリからは消せないと案内する (管理画面の入口は出さない)', async ({ page }) => {
+        await boot(page, { target: 'github', last: 'github' });
+        await openPublishPanelOfNewArticle(page);
+        await openPublishTargetEdit(page);
+        await page.selectOption('#publish-target-select', 'hub');
+        const warn = page.locator('#publish-switch-warn');
+        await expect(warn).toHaveText('前にpushした記事が、自分の GitHub に残っています。アプリからは消せないので、GitHub のリポジトリで消します。');
+        await expect(warn.locator('a')).toHaveCount(0);
     });
 
     for (const [name, w, h] of [['1280', 1280, 800], ['800', 800, 900], ['390', 390, 844]]) {
