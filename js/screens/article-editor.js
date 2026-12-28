@@ -1232,10 +1232,11 @@ class _ArticleEditorMethods {
     _artPushConfirmLine() {
         return this._artPushTarget() === 'github' ? '\nGitHub では、pushした記事がそのまま公開されます。' : '';
     }
-    // 管理画面 (ハブの /me?tab=posts・#962)。入口はハブの apiBase の1か所から組む
+    // 管理画面 (読む場のホストの /me?tab=posts・#962)。入口は全部ここを通る。API のホスト (apiBase) に /me は無い (イシュー#1058)。
+    // apiBase は「ログインしているか」を見るだけ＝ログインしていなければ空
     _artHubAdminUrl() {
         const hub = (SyncConfigManager.load().hub || {});
-        try { return hub.apiBase ? `${new URL(hub.apiBase).origin}/me?tab=posts` : ''; } catch (_) { return ''; }
+        return hub.apiBase ? `${HubAuth.readsOrigin()}/me?tab=posts` : '';
     }
     // 印 html[data-art-push] (常時テストが読む・常に付ける) と、送り先の1行・管理画面の入口 (送り先で変わる) を合わせる。
     // Reads の字は自分のページへのリンク (公開 URL)。管理画面は送り先がハブの時だけ (自前 GitHub には無い・行の ⋯ と同じ決まり)
@@ -5663,7 +5664,7 @@ class _ArticleEditorMethods {
             pubItem.hidden = !cards;
             pubItem.dataset.act = a.published ? 'republish' : 'publish';
         }
-        // イシュー#966: ⋯ に「管理画面で開く」(ハブの /me?tab=posts)。送り先が GitHub なら出さない
+        // イシュー#966: ⋯ に「管理画面で開く」(読む場の /me?tab=posts)。送り先が GitHub なら出さない
         const adminItem = menu.querySelector('[data-row-act="admin"]');
         if (adminItem) {
             const url = this._artPushTarget() === 'hub' ? this._artHubAdminUrl() : '';

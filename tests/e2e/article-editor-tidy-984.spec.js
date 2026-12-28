@@ -5,7 +5,7 @@
 // ハブの模擬 (gate-hub.js) に、人の操作 (カードの［編集］・頭の押す所) で通す。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, READS_ADMIN_URL } from './helpers/gate-hub.js';
 
 async function setup(page) {
     const hub = createHubStateForTest();
@@ -49,7 +49,7 @@ test('書く画面の押す所と公開パネルの字が push にそろう', as
     await expect(page.locator('#art-pub-check-sum')).toContainText('push前チェック');
     // 名前は管理画面が正本＝管理画面へのリンク
     const nameLine = page.locator('#art-pub-target .art-pub-name-line');
-    await expect(nameLine.locator('a.art-pub-admin-link')).toHaveAttribute('href', /\/me/);
+    await expect(nameLine.locator('a.art-pub-admin-link')).toHaveAttribute('href', READS_ADMIN_URL);
     await expect(nameLine.locator('a.art-pub-admin-link')).toHaveAttribute('target', '_blank');
 });
 

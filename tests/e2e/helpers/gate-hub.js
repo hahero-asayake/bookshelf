@@ -40,6 +40,9 @@ const MB = 1024 * 1024;
 export const HUB_BASE = 'https://mockhub.test';
 /** 公開ページの配信の置き場。本番と同じ形 https://bookshelf.asayake.org/<username>/<publicId>/。 */
 export const PUBLIC_SITE_BASE = 'https://bookshelf.asayake.org';
+/** 本番で 200 を返す管理画面の URL (2026-12-28 に確かめた)。API のホスト HUB_BASE とは別のホスト。
+ * アプリの js の定数から作らない (アプリの組み方が違っていても緑になるため・イシュー#1058)。 */
+export const READS_ADMIN_URL = `${PUBLIC_SITE_BASE}/me?tab=posts`;
 
 /** 決済 (Stripe の Checkout・Billing Portal) の模擬のページの置き場 (実在しないホスト)。mockBillingPagesForTest が配る。 */
 export const BILLING_BASE = 'https://billing.mock.test';

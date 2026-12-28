@@ -3,7 +3,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { runArtRenderList } from './helpers/art-editor.js';
-import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, HUB_BASE } from './helpers/gate-hub.js';
+import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, READS_ADMIN_URL } from './helpers/gate-hub.js';
 
 async function setup(page) {
     const hub = createHubStateForTest();
@@ -72,7 +72,7 @@ test.describe('push の道 (イシュー#966)', () => {
         await expect(page.locator('#art-row-menu [data-row-act="del"]')).toBeVisible();
         const admin = page.locator('#art-row-menu [data-row-act="admin"]');
         await expect(admin).toBeVisible();
-        await expect(admin).toHaveAttribute('href', `${new URL(HUB_BASE).origin}/me?tab=posts`);
+        await expect(admin).toHaveAttribute('href', READS_ADMIN_URL);
         await page.keyboard.press('Escape');
 
         await pushFromRow(page, hub, a);

@@ -14,6 +14,8 @@
 //    (https://hahero-asayake.github.io ・ https://asayake.org) を登録しておくこと。
 
 const HUB_API_BASE = 'https://hub.asayake.org';
+// 読む場 (Asayake Reads) のホスト。管理画面 /me と自分のページはここで配られる。API のホストに /me は無い (イシュー#1058)
+const HUB_READS_ORIGIN = 'https://bookshelf.asayake.org';
 // ハブ専用の Web OAuth クライアント ID (公開情報)。Worker の GOOGLE_CLIENT_ID と一致させる。
 const HUB_GOOGLE_CLIENT_ID = '368547907822-r79adn6052laipf20ram49br1skhv7ru.apps.googleusercontent.com';
 const HUB_GIS_SRC = 'https://accounts.google.com/gsi/client';
@@ -21,6 +23,11 @@ const HUB_GIS_SRC = 'https://accounts.google.com/gsi/client';
 class HubAuth {
     static isConfigured() {
         return !!HUB_GOOGLE_CLIENT_ID && !HUB_GOOGLE_CLIENT_ID.startsWith('REPLACE_ME');
+    }
+
+    // 読む場のホスト。URL の名前が未設定の人 (bookshelfBase が null) でも同じ値になるよう、接続情報からは取らない
+    static readsOrigin() {
+        return HUB_READS_ORIGIN;
     }
 
     static isConnected() {

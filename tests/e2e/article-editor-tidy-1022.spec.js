@@ -4,7 +4,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { openPublishPanelOfNewArticle, openPublishTargetEdit } from './helpers/art-editor.js';
-import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, plusStateForTest, HUB_BASE } from './helpers/gate-hub.js';
+import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, plusStateForTest, READS_ADMIN_URL } from './helpers/gate-hub.js';
 
 async function setup(page, { plus = false } = {}) {
     const hub = createHubStateForTest();
@@ -27,7 +27,7 @@ test('公開の設定の画面と入口が無い・一覧の ⋯ は管理画面
     await page.locator('#art-head-more').click();
     const items = page.locator('#art-head-menu .art-more-item:visible');
     await expect(items).toHaveText(['管理画面を開く']);
-    await expect(items.first()).toHaveAttribute('href', `${new URL(HUB_BASE).origin}/me?tab=posts`);
+    await expect(items.first()).toHaveAttribute('href', READS_ADMIN_URL);
     await expect(items.first()).toHaveAttribute('target', '_blank');
     await expect(page.locator('#art-push-dest')).toHaveText('送り先：Asayake Reads');
     await expect(page.locator('#art-push-dest a')).toHaveAttribute('href', /^https?:\/\//);

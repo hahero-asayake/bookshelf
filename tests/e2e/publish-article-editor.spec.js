@@ -5,6 +5,7 @@ import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
 import { canvas, addBlock, flushArtSave, flushArtRemoteNow, flushArtSaveAndRemote, getArtEditingId, getArtDraft, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, setArtPreviewStallMs, setArtPreviewHardDeadlineMs, runArtRenderList, runArtRenderPublishPanel, spyOnArtPublish, wasArtPublishCalled, openArtEditor, editArtBlockViaMenu, openArtSheet, closeArtSheet, openArtPublishPanelReopen, createArticlesAndRenderList, mockArticleStorage, openPublishPanelOfNewArticle } from './helpers/art-editor.js';
 import { openBookMemoInAppEditor, hasBookMemoEditor, getBookMemoEditorContext } from './helpers/book-memo.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
+import { READS_ADMIN_URL } from './helpers/gate-hub.js';
 import { stallLongMemoRead, releaseLongMemoRead } from './helpers/app-misc.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -1164,7 +1165,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await expect(row.locator('.pp-row-hub')).toHaveCount(0);
         await expect(row.locator('.pp-card-art')).toHaveCount(1);
         await expect(page.locator('#art-row-menu a:not([hidden])')).toHaveCount(1);
-        await expect(page.locator('#art-row-menu a[data-row-act="admin"]')).toHaveAttribute('href', `${HUB}/me?tab=posts`);
+        await expect(page.locator('#art-row-menu a[data-row-act="admin"]')).toHaveAttribute('href', READS_ADMIN_URL);
         await expect(page.locator('#art-row-menu [data-row-act="publish"]:not([hidden])')).toHaveCount(1);
         await expect(page.locator('#art-row-menu .art-row-publish-label')).toHaveText('push');
         await closeArtRowMenu(page);

@@ -4,6 +4,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { canvas, addBlock, closeArtSheet, flushArtSave, getArtDraft, openArtPreview as openPreview, openPublishTargetEdit } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
+import { READS_ADMIN_URL } from './helpers/gate-hub.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -189,7 +190,7 @@ test('送り先: 1行サマリ＋［変更］。GitHub の連携の案内は送�
     await expect(page.locator('#art-pub-target-change')).toHaveText('変更');
     await expect(page.locator('#art-pub-target-edit')).toBeHidden();   // 切り替えは畳んである
     await expect(tgt).toContainText('テスト太郎 としてpushします');
-    await expect(tgt.locator('a.art-pub-admin-link')).toHaveAttribute('href', 'https://hub.example.test/me?tab=posts');
+    await expect(tgt.locator('a.art-pub-admin-link')).toHaveAttribute('href', READS_ADMIN_URL);
     // 「設定で連携」はパネルを閉じて設定の同期を開く
     await openPublishTargetEdit(page);
     await page.selectOption('#publish-target-select', 'github');

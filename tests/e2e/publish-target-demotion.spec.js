@@ -4,6 +4,7 @@
 // ISSUE220_SHOT_DIR を指定すると同じ状態のスクリーンショットも保存する (検証の証跡用・通常の CI では保存しない)。
 import { test, expect } from './helpers/test-base.js';
 import { mockArticleStorage, openPublishPanelOfNewArticle, openPublishTargetEdit } from './helpers/art-editor.js';
+import { READS_ADMIN_URL } from './helpers/gate-hub.js';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -14,20 +15,20 @@ const fixtureLibrary = readFileSync(join(here, '../fixtures/fixture-library.json
 const SHOT_DIR = process.env.ISSUE220_SHOT_DIR || '';
 const HUB = 'https://mockhub.test';
 
-async function boot(page, { target = null, last = null } = {}) {
+async function boot(page, { target = null, last = null, username = 'alice' } = {}) {
     const errors = [];
     page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
     page.on('pageerror', (err) => errors.push(String(err)));
     await page.route(`${HUB}/**`, (route) => route.fulfill({ json: { plan: 'free', usedBytes: 0, quotaBytes: 100 * 1048576 } }));
-    await page.addInitScript(([userData, library, hub, target, last]) => {
+    await page.addInitScript(([userData, library, hub, target, last, username]) => {
         localStorage.setItem('virtualBookshelf_userData', userData);
         localStorage.setItem('virtualBookshelf_library', library);
         localStorage.setItem('bookshelf_sync', JSON.stringify({
             method: 'local',
-            hub: { key: 'hk_test', apiBase: hub, email: 'test@example.com', plan: 'free', siteId: 'sid', publicBase: `${hub}/public/sid/`, username: 'alice', bookshelfBase: 'https://bookshelf.asayake.org/alice/' },
+            hub: { key: 'hk_test', apiBase: hub, email: 'test@example.com', plan: 'free', siteId: 'sid', publicBase: `${hub}/public/sid/`, username, bookshelfBase: username ? `https://bookshelf.asayake.org/${username}/` : null },
             ...(target || last ? { publish: { ...(target ? { target } : {}), ...(last ? { lastPublishedTarget: last } : {}) } } : {})
         }));
-    }, [fixtureUserData, fixtureLibrary, HUB, target, last]);
+    }, [fixtureUserData, fixtureLibrary, HUB, target, last, username]);
     await page.goto('index.html');
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
     await page.evaluate(() => {
@@ -96,9 +97,20 @@ test.describe('送り先の格下げ (公開パネルの「送り先」)', () =>
         await page.selectOption('#publish-target-select', 'github');
         await expect(warn).toContainText('Asayake Reads に残っています。読めなくするには、管理画面で非公開にします。');
         await expect(warn).not.toContainText('取り消');
-        await expect(warn.getByRole('link', { name: '管理画面を開く' })).toHaveAttribute('href', `${HUB}/me?tab=posts`);
+        await expect(warn.getByRole('link', { name: '管理画面を開く' })).toHaveAttribute('href', READS_ADMIN_URL);
         await page.selectOption('#publish-target-select', 'hub');
         await expect(warn).toBeHidden();
+    });
+
+    // URL の名前 (username) が無いと bookshelfBase は null＝管理画面のホストをそこから取ると入口が消える (イシュー#1058)
+    test('URL の名前が未設定でも、Reads から GitHub へ替えた時の知らせの入口は管理画面を開く', async ({ page }) => {
+        await boot(page, { last: 'hub', username: null });
+        await openPublishPanelOfNewArticle(page);
+        await openPublishTargetEdit(page);
+        await page.selectOption('#publish-target-select', 'github');
+        const admin = page.locator('#publish-switch-warn').getByRole('link', { name: '管理画面を開く' });
+        await expect(admin).toBeVisible();
+        await expect(admin).toHaveAttribute('href', READS_ADMIN_URL);
     });
 
     test('GitHub から Reads へ替えると、アプリからは消せないと案内する (管理画面の入口は出さない)', async ({ page }) => {

@@ -3,11 +3,13 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { openPublishPanelOfNewArticle } from './helpers/art-editor.js';
-import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, plusStateForTest, HUB_BASE } from './helpers/gate-hub.js';
+import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, plusStateForTest, READS_ADMIN_URL } from './helpers/gate-hub.js';
 
-async function setup(page, { plus = false } = {}) {
-    const hub = createHubStateForTest();
+// username=null: URL の名前が未設定 (bookshelfBase が null)。publicName=false: 公開名義が未設定
+async function setup(page, { plus = false, username = 'hahero', publicName = true } = {}) {
+    const hub = createHubStateForTest({ username });
     seedHubDataForTest(hub);
+    if (!publicName) hub.files.set('private/settings.json', { content: '{}', etag: '"noname"' });
     // タグの欄 (#publish-affiliate) は Plus か GitHub の時に出る＝欄が残る事は Plus で見る
     if (plus) Object.assign(hub, plusStateForTest('monthly'));
     await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
@@ -47,7 +49,7 @@ test.describe('管理画面への入口と送る中身 (push の道・イシュ�
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.locator('#art-head-more').click();
         await expect(page.locator('#art-head-admin')).toBeVisible();
-        await expect(page.locator('#art-head-admin')).toHaveAttribute('href', `${new URL(HUB_BASE).origin}/me?tab=posts`);
+        await expect(page.locator('#art-head-admin')).toHaveAttribute('href', READS_ADMIN_URL);
         await page.keyboard.press('Escape');
         await openPublishPanelOfNewArticle(page);
         for (const sel of REMOVED) await expect(page.locator(sel), sel).toHaveCount(0);
@@ -82,4 +84,52 @@ test.describe('管理画面への入口と送る中身 (push の道・イシュ�
         expect(sent.files.some((p) => /^[A-Za-z0-9_-]+\/index\.html$/.test(p))).toBe(true);
         await expect(page.locator('.cfm-title', { hasText: '公開名義が空です' })).toHaveCount(0);
     });
+});
+
+// イシュー#1058: 管理画面は読む場のホストに在り、API のホストには無い (404)。URL の名前が未設定だと bookshelfBase は null＝
+// 名前を決めに行く人の入口が、消えたり別のホストを指したりしない事を、入口ごとに見る。
+test.describe('名前が未設定でも、入口は読む場の管理画面を指す (送り先は Asayake Reads・イシュー#1058)', () => {
+    test('URL の名前が未設定: 一覧の頭の ⋯「管理画面を開く」', async ({ page }) => {
+        await setup(page, { username: null });
+        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+        await page.locator('#art-head-more').click();
+        await expect(page.locator('#art-head-admin')).toBeVisible();
+        await expect(page.locator('#art-head-admin')).toHaveAttribute('href', READS_ADMIN_URL);
+    });
+
+    test('URL の名前が未設定: 記事の行の ⋯「管理画面で開く」', async ({ page }) => {
+        await setup(page, { username: null });
+        const id = await createArticle(page, '名前の無い人の記事');
+        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+        await page.locator(`#art-list .pp-card[data-id="${id}"] [data-act="more"]`).click();
+        const admin = page.locator('#art-row-menu [data-row-act="admin"]');
+        await expect(admin).toBeVisible();
+        await expect(admin).toHaveAttribute('href', READS_ADMIN_URL);
+    });
+
+    // 格子を切った端末 (bookshelf.flag.artListTools='0') では、⋯ でなく一覧の上のボタン (#art-admin-open) が入口になる
+    test('URL の名前が未設定: 格子を切った一覧の上の「管理画面を開く」', async ({ page }) => {
+        await page.addInitScript(() => localStorage.setItem('bookshelf.flag.artListTools', '0'));
+        await setup(page, { username: null });
+        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+        await expect(page.locator('#art-admin-open')).toBeVisible();
+        await expect(page.locator('#art-admin-open')).toHaveAttribute('href', READS_ADMIN_URL);
+    });
+
+    for (const { name, opts, line, link } of [
+        { name: 'URL の名前が未設定・公開名義は在る', opts: { username: null }, line: 'テスト太郎 としてpushします', link: '管理画面' },
+        { name: 'URL の名前は在る・公開名義が未設定', opts: { publicName: false }, line: '名前が未設定です。', link: '管理画面で決めます' },
+        { name: 'どちらも未設定', opts: { username: null, publicName: false }, line: '名前が未設定です。', link: '管理画面で決めます' },
+    ]) {
+        test(`公開パネルの名前の行「${link}」: ${name}`, async ({ page }) => {
+            await setup(page, opts);
+            await openPublishPanelOfNewArticle(page);
+            const nameLine = page.locator('#art-pub-target .art-pub-name-line');
+            await expect(nameLine).toContainText(line);
+            const admin = nameLine.locator('a.art-pub-admin-link');
+            await expect(admin).toBeVisible();
+            await expect(admin).toHaveText(link);
+            await expect(admin).toHaveAttribute('href', READS_ADMIN_URL);
+        });
+    }
 });

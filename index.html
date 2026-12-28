@@ -953,7 +953,7 @@
                 <div id="art-row-menu" class="art-more-menu" role="menu" hidden>
                     <!-- イシュー#785: 格子のカードでは push もここ (data-act は前の行のボタンと同じ publish/republish) -->
                     <button class="art-more-item" type="button" role="menuitem" data-row-act="publish" data-act="publish" hidden><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-row-publish-label">push</span></button>
-                    <!-- イシュー#966: 送り先がハブの時だけ出す (ハブの管理画面 /me?tab=posts・href は _artHubAdminUrl) -->
+                    <!-- イシュー#966: 送り先がハブの時だけ出す (読む場の管理画面 /me?tab=posts・href は _artHubAdminUrl) -->
                     <a class="art-more-item" role="menuitem" data-row-act="admin" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>管理画面で開く</a>
                     <button class="art-more-item is-danger" type="button" role="menuitem" data-row-act="del"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
                 </div>
@@ -1714,7 +1714,7 @@
     <script defer src="js/github-auth.js?v=2026122810"></script>
     <script defer src="js/hub-adapter.js?v=2026122822"></script>
     <script defer src="js/sync-config.js?v=2026111641"></script>
-    <script defer src="js/hub-auth.js?v=2026122057"></script>
+    <script defer src="js/hub-auth.js?v=2026122801"></script>
     <script defer src="js/storage.js?v=2026120704"></script>
     <script defer src="js/book-manager.js?v=2026121761"></script>
     <script defer src="js/bookshelf-manager.js?v=2026121761"></script>
@@ -1752,7 +1752,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026122823"></script>
+    <script defer src="js/screens/article-editor.js?v=2026122825"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026122821"></script>
