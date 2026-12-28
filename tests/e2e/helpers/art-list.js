@@ -21,15 +21,6 @@ export async function clickArtRowAct(row, act) {
     await item.click();
 }
 
-// 公開記事の一覧から「公開の設定」を開く。格子の時は見出しの ⋯ の中の「設定」、前の形では［公開の設定］
-export async function openArtSettingsFromList(page) {
-    const direct = page.locator('#art-settings-open');
-    if (await direct.isVisible()) { await direct.click(); return; }
-    await page.locator('#art-head-more').click();
-    await expect(page.locator('#art-head-menu')).toBeVisible();
-    await page.locator('#art-head-menu [data-head-act="settings"]').click();
-}
-
 // 行の ⋯ を開く (開いていれば何もしない)
 export async function openArtRowMenu(row) {
     const menu = row.page().locator('#art-row-menu');

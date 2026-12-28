@@ -1,6 +1,6 @@
 // #556 総点検の残り (イシュー#568)
 // - モーダルを開いている間、Tab で背後へフォーカスが漏れない (共通層 = js/overlay-manager.js)
-// - #/publish・#/publish/settings・#/settings の直リンク着地から✕で閉じると、URL が今の画面と揃い、
+// - #/publish・#/settings の直リンク着地から✕で閉じると、URL が今の画面と揃い、
 //   戻る1回で閉じた面が開き直らない
 // - SW 登録の reg が空でも登録後処理で例外を出さない (index.html)
 import { test, expect } from './helpers/test-base.js';
@@ -124,23 +124,6 @@ test.describe('直リンク着地した面を閉じた時の URL と戻る', () 
         await waitForAppLoaded(page, { minBooks: 1 });
         await page.waitForTimeout(800);
         expect(await isShown(page, 'publish-pages-modal')).toBe(false);
-    });
-
-    test('アプリ内で #/publish/settings へ移って閉じると 戻る1回で公開の設定が開き直らない', async ({ page }) => {
-        await bootFromHomeToShelf(page);
-        await page.evaluate(() => { location.hash = '#/publish/settings'; });
-        await expect.poll(() => isShown(page, 'publish-settings-modal')).toBe(true);
-        await page.evaluate(() => {
-            const b = document.querySelector('#publish-settings-modal .modal-close');
-            if (b) b.click();
-        });
-        await expect.poll(() => isShown(page, 'publish-settings-modal')).toBe(false);
-        await page.waitForTimeout(300);
-        expect(await page.evaluate(() => location.hash)).not.toBe('#/publish/settings');
-        await page.goBack();
-        await page.waitForTimeout(500);
-        expect(await page.evaluate(() => !!window.bookshelf), '戻る1回でアプリの外へ出ない').toBe(true);
-        expect(await isShown(page, 'publish-settings-modal')).toBe(false);
     });
 
     test('アプリ内で #/settings へ移って閉じると URL と画面が揃い 戻る1回で設定が開き直らない', async ({ page }) => {

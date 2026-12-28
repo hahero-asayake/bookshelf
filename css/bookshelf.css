@@ -5009,7 +5009,9 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 /* 先頭ラベルは上余白なし (塊の区切りは 2 つ目以降に付ける) */
 .publish-config > .form-label:first-child { margin-top: 0; }
 
-.publish-config select {
+.publish-config select,
+.publish-config input[type=text] {
+    box-sizing: border-box;
     width: 100%;
     padding: 0.55rem 0.7rem;
     border: 1px solid var(--line);
@@ -5020,8 +5022,10 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
     color: var(--fg);
     transition: border-color 0.15s, box-shadow 0.15s;
 }
-.publish-config select:hover { border-color: #a8acb3; }
-.publish-config select:focus {
+.publish-config select:hover,
+.publish-config input[type=text]:hover { border-color: #a8acb3; }
+.publish-config select:focus,
+.publish-config input[type=text]:focus {
     outline: none;
     border-color: var(--accent);
     box-shadow: 0 0 0 3px rgba(91, 108, 255, 0.15);
@@ -5057,15 +5061,6 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 }
 .publish-target-config[hidden] { display: none; }
 
-/* 公開先の変更 (折りたたみ・ADR-099): 通常は触らない設定なので、閉じているときは 1 行の目立たない見出しだけにする */
-/* .pp-advanced (後方の共通定義) と同じ詳細度になるため、クラスを重ねて必ず勝たせる (ui-standards §2-13) */
-.pp-advanced.publish-target-details { background: transparent; margin-top: 0.6rem; }
-.pp-advanced.publish-target-details > summary { padding: 0.5rem 0.8rem; font-size: 0.82rem; font-weight: 600; color: var(--fg2); }
-.pp-advanced.publish-target-details > summary .h-icon:first-child { flex: 0 0 auto; }
-.pp-advanced.publish-target-details > .pp-advanced-body { padding: 0 0.8rem 0.8rem; display: flex; flex-direction: column; gap: 0.4rem; }
-.pp-advanced.publish-target-details > .pp-advanced-body > .form-label:first-child { margin-top: 0; }
-.publish-index-note[hidden] { display: none; }
-
 /* ===== 公開ページ管理モーダル (P1 静的SSG, ADR-030) ===== */
 .publish-pages-content { width: 94vw; } /* 幅の上限は管理役の段階 (.ov-lg 900・編集中 .art-editing は専用ルール) に任せる (イシュー#367・旧 680px は撤去) */
 /* 本文 (一覧/編集) は .modal-body を使わない直下要素。ヘッダー左 (2rem) と揃え、
@@ -5080,23 +5075,11 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-free-notice-text { flex: 1 1 auto; min-width: 0; }
 .pp-store-notice { align-items: center; }
 .pp-store-notice #art-store-notice-btn { flex: 0 0 auto; }
-/* 公開の設定の見た目 (イシュー#817): 全画面 (PC も)・中身は 720px で中央・頭 56px (← 公開の一覧｜題)。
-   形はこの節と js/screens/public-profile.js _pubLookApply だけ。 */
-.pub-look .modal-content { position: fixed; inset: 0; transform: none; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; border-radius: 0; padding: 0; overflow-y: auto; box-sizing: border-box; }
-.pub-look .modal-content > .modal-close, .pub-look .modal-content > .modal-header { display: none; }
-.pub-look .publish-config { max-width: 720px; margin: 0 auto; padding: 14px 16px 32px; border: 0; background: none; box-shadow: none; border-radius: 0; box-sizing: border-box; }
-.pub-look-hd { position: sticky; top: 0; z-index: 6; background: var(--panel); border-bottom: 1px solid var(--line); height: 56px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 0 16px; box-sizing: border-box; }
-.pub-look-hd h2 { margin: 0; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pub-look-back { background: none; border: 0; padding: 0 4px; height: 44px; display: inline-flex; align-items: center; gap: 4px; color: inherit; font-size: 14px; cursor: pointer; }
-@media (min-width: 901px) { .pub-look .publish-config { padding: 14px 32px 32px; } .pub-look-hd { padding: 0 max(32px, calc((100vw - 720px) / 2 + 32px)); } }
-@media (max-width: 900px) { .pub-look-back-t { display: none; } }
-.pub-look .modal-content { scroll-padding-top: 72px; }
-.pub-look .publish-config input[type=text], .pub-look .publish-config select { display: block; height: 40px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; font-size: 14px; width: 100%; max-width: 420px; box-sizing: border-box; background: var(--panel); color: inherit; margin: 0; }
 /* hidden 属性を尊重 (.btn-small の重複定義の display:flex が UA の [hidden] を上書きしてしまう罠。ui-standards §2-2。
    通知本体は表示のままボタンだけ隠す状態がある = 親の .pp-free-notice[hidden] では救えない) */
 #art-store-notice-btn[hidden] { display: none; }
 .pp-list-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.9rem; flex-wrap: wrap; }
-/* イシュー#442: 「公開の設定」「新規作成」の2ボタンをまとめて右側に配置 */
+/* 「管理画面を開く」「新規作成」をまとめて右側に配置 */
 .pp-list-head-actions { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
 /* イシュー#779: 一覧の検索・並べ替え・絞り込み。検索欄は .art-drawer-search・選択は .popover-filter .fp-select と同じ見た目 */
 .pp-list-tools { display: flex; flex-direction: column; gap: 0.4rem; margin: 0 0 0.5rem; min-width: 0; }
@@ -5264,7 +5247,9 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 
 a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .pp-lbl-short, .pp-head-more { display: none; }
-.pp-cards-on-hd .pp-lbl-full, .pp-cards-on-hd #art-settings-open { display: none; }
+.pp-cards-on-hd .pp-lbl-full, .pp-cards-on-hd #art-admin-open { display: none; }
+#art-admin-open { text-decoration: none; }
+#art-admin-open[hidden], .pp-cards-on-hd .pp-head-more[hidden] { display: none; }
 .pp-cards-on-hd .pp-lbl-short { display: inline; }
 .pp-cards-on-hd .pp-head-more { display: inline-flex; }
 .modal-header .pp-list-head-actions { margin-left: auto; }
@@ -8946,6 +8931,10 @@ body.select-mode .drag-handle { display: none; }
 .art-pub-line { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin: 0; font-size: 0.86rem; }
 .art-pub-note { margin: 0.35rem 0 0; font-size: 0.78rem; color: var(--fg2); }
 .art-pub-link { color: var(--accent-text); font-size: 0.8rem; white-space: nowrap; }
+.art-pub-link-btn { background: none; border: 0; padding: 0; font-family: inherit; text-decoration: underline; cursor: pointer; }
+/* 公開パネルの中の送り先の切り替えと自分のタグの欄 (イシュー#1022)。入力の形は select にそろえる */
+.art-pub-sec .publish-config { margin: 0.5rem 0 0; }
+.art-pub-sec .publish-config[hidden] { display: none; }
 .art-pub-lock { display: flex; align-items: center; gap: 0.4rem; margin: 0; padding: 0.5rem 0.7rem; border: 1px dashed var(--line); border-radius: 8px;
     background: var(--side); font-size: 0.84rem; color: var(--fg2); }
 .art-pub-radios { display: grid; gap: 0.35rem; }

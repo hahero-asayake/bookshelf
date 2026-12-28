@@ -1,7 +1,7 @@
 // 記事エディタ (js/screens/article-editor.js)
 // イシュー#525 (U7): bookshelf.js の VirtualBookshelf が持っていた記事エディタ専用メソッド138個
-// (_art* 132個 + openPublishPagesModal/closePublishPagesModal/openPublishSettingsModal/
-// closePublishSettingsModal/_ensureFreeAffiliateConsent/_handleAdapterWriteStatus の6個=
+// (_art* 132個 + openPublishPagesModal/closePublishPagesModal/
+// _ensureFreeAffiliateConsent/_handleAdapterWriteStatus など=
 // 中身は記事専用だが _art を名乗っていないもの。②判断=責務で決める。docs/char/u7-step1-scope.md §2/§7)
 // を、ここへ移した(移動のみ・本文は1行も書き換えていない)。
 //
@@ -242,31 +242,10 @@ class _ArticleEditorMethods {
         this._overlays().close('publish-pages-modal', { reason: fromHistory ? 'history' : 'button' });
         // × / ESC は台帳が go(-1)・戻る由来 (fromHistory) は台帳が既に外している (旧 _modalHistPop と同じ規則)
         if (fromHistory) return;
-        // イシュー#468: 記事サブ状態(art-edit-mode/art-viewing/publish-settings-modal)と
+        // イシュー#468: 記事サブ状態(art-edit-mode/art-viewing)と
         // publish-pages-modal自体を1 applyでまとめて外しつつ route を戻す(旧実装は個別 _modalHistPop を
         // 複数回=別々の apply 呼び出しに分離していた・#442 step3で広範囲が崩れた原因)
         this.nav.closePublish(this._artPublishReturnRoute || { view: 'main' });
-    }
-
-    // イシュー#442: 公開の設定(旧 #publish-section を撤去し統合・ADR-145)。既存ID・保存処理は変更しない。
-    // (イシュー#468: #/publish/settings のURLルートを持たせ、公開一覧と同じ closePublish3 の規則で閉じる)
-    openPublishSettingsModal() {
-        const modal = document.getElementById('publish-settings-modal');
-        if (!modal) return;
-        this._artSetupUI();
-        this._reflectAffiliateField();
-        this._overlays().open(modal, { kind: 'modal', size: 'lg', hist: false });
-        if (typeof window.applyIcons === 'function') window.applyIcons(modal);
-        this._surface().open('publish-settings-modal', { close: (o) => this.closePublishSettingsModal(o), route: { view: 'publish-settings' } });
-    }
-
-    closePublishSettingsModal({ fromHistory = false } = {}) {
-        this._overlays().close('publish-settings-modal', { reason: fromHistory ? 'history' : 'button' });
-        if (fromHistory) return; // 旧 _modalHistPop と同じ規則
-        // イシュー#468: 公開一覧と同じ closePublish3 を使う(単独faceのみ除去される・②指示「同じ規則で揃える」)。
-        // イシュー#511 X1 (②判断§4-3): 親は常に公開の一覧に固定 (Surfaceのdefineで決める)。開いた場所(router.current)
-        // には戻さない=←/×と戻る(ブラウザの戻る)を別の動きにする。開いた場所に戻る動きは戻るが受け持つ
-        this.nav.closePublish(this._surface().parent('publish-settings-modal') || { view: 'publish' });
     }
 
     _artSetupUI() {
@@ -274,8 +253,6 @@ class _ArticleEditorMethods {
         this._artBound = true;
         const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
         on('publish-pages-close', 'click', () => this.closePublishPagesModal());
-        on('art-settings-open', 'click', () => this.openPublishSettingsModal()); // イシュー#442
-        on('publish-settings-close', 'click', () => this.closePublishSettingsModal()); // イシュー#442
         on('art-new', 'click', () => { this._artExitBulk(); this._artListResetQuery(); this._artOpenEditor(null); });
         // イシュー#779: 一覧の検索・並べ替え・絞り込み。描き直すのは ul#art-list の中だけ (検索欄は描き直さない＝
         // 入力中のカーソルと変換を壊さない。#art-drawer-search と同じく input ごとに絞る)
@@ -328,15 +305,13 @@ class _ArticleEditorMethods {
         on('art-list-clear', 'click', () => { this._artListResetQuery(); this._artRenderList(); });
         // イシュー#779: 行の ⋯。項目は記事を開いた時の ⋯ と同じ関数を呼ぶ (確認の文・取り下げ・下書きの後始末を二重に書かない)。
         // Esc と枠外はメニューだけを閉じる (一覧は閉じない)。履歴の段は積まない (戻るは今どおり一覧を閉じ、メニューも一緒に閉じる)
-        // イシュー#785 step4: 見出しの ⋯ (設定・無料プランの知らせ)。Esc と枠外は ⋯ だけを閉じる
+        // イシュー#785 step4: 見出しの ⋯ (管理画面・無料プランの知らせ)。Esc と枠外は ⋯ だけを閉じる
         const headMenu = document.getElementById('art-head-menu');
         on('art-head-more', 'click', (e) => { e.stopPropagation(); this._artToggleHeadMenu(e.currentTarget); });
         if (headMenu) {
             headMenu.addEventListener('click', (e) => {
-                const b = e.target.closest('[data-head-act]');
-                if (!b) return;
-                this._artCloseHeadMenu();
-                if (b.dataset.headAct === 'settings') this.openPublishSettingsModal();
+                // 項目 (管理画面を開く) はリンクそのものが新しいタブで開く
+                if (e.target.closest('.art-more-item')) this._artCloseHeadMenu();
             });
             document.addEventListener('click', (e) => {
                 if (headMenu.hidden) return;
@@ -666,7 +641,7 @@ class _ArticleEditorMethods {
     }
 
     // イシュー#785 step4 (ハヘロ 11/29 20:59「上部を畳む」): 格子の時は［＋新規］と ⋯ を見出しの右へ移す。
-    // 設定と無料プランの知らせは ⋯ の中。切り替え artListTools が '0' なら一覧の上の元の場所へ戻す
+    // 管理画面と無料プランの知らせは ⋯ の中。切り替え artListTools が '0' なら一覧の上の元の場所へ戻す
     _artPlaceHeadActions() {
         const actions = document.querySelector('#art-list-view .pp-list-head-actions, #publish-pages-modal .modal-header .pp-list-head-actions');
         const hd = document.querySelector('#publish-pages-modal .modal-header');
@@ -1067,11 +1042,13 @@ class _ArticleEditorMethods {
             this._artRenderList();
             this._artSyncBulkUi();
             toast(`${fresh.length}件中${done}件をpushし、「${failed.title || '無題の記事'}」で止まりました（残りは選んだまま）。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
+            this._artPickTargetIfAsked(failed.id);
             return;
         }
         if (exportFailed) {
             this._artRenderList();
             this._artSyncBulkUi();
+            this._artPickTargetIfAsked(pub[0]);
             return;
         }
         if (missed.length) {
@@ -1235,7 +1212,7 @@ class _ArticleEditorMethods {
     }
 
     // ===== push (イシュー#966): アプリは記事だけを送り、公開する/しない・名前・一覧のページは送り先が持つ (ADR-230) =====
-    // 送り先 (公開の設定の target)。既定はハブ
+    // 送り先 (公開パネルの「送り先」で選ぶ target)。既定はハブ
     _artPushTarget() {
         const cfg = SyncConfigManager.load();
         return ((cfg.publish || {}).target) === 'github' ? 'github' : 'hub';
@@ -1260,11 +1237,30 @@ class _ArticleEditorMethods {
         const hub = (SyncConfigManager.load().hub || {});
         try { return hub.apiBase ? `${new URL(hub.apiBase).origin}/me?tab=posts` : ''; } catch (_) { return ''; }
     }
-    // 印 html[data-art-push] (常時テストが読む・常に付ける) と、送り先の1行 (公開の設定で変わる) を合わせる
+    // 印 html[data-art-push] (常時テストが読む・常に付ける) と、送り先の1行・管理画面の入口 (送り先で変わる) を合わせる。
+    // Reads の字は自分のページへのリンク (公開 URL)。管理画面は送り先がハブの時だけ (自前 GitHub には無い・行の ⋯ と同じ決まり)
     _artApplyPushMode() {
         document.documentElement.toggleAttribute('data-art-push', true);
         const dest = document.getElementById('art-push-dest');
-        if (dest) dest.textContent = `送り先：${this._artPushTarget() === 'github' ? 'GitHub' : 'Asayake Reads'}`;
+        const isHub = this._artPushTarget() === 'hub';
+        if (dest) {
+            const hub = SyncConfigManager.load().hub || {};
+            const base = isHub ? (hub.bookshelfBase || hub.publicBase || '') : '';
+            const esc = BookshelfEscape.escapeHtml;
+            const name = isHub ? 'Asayake Reads' : 'GitHub';
+            dest.innerHTML = `送り先：${base ? `<a href="${esc(base)}" target="_blank" rel="noopener" class="art-pub-link" title="${esc(base)}">${name}</a>` : name}`;
+        }
+        const admin = isHub ? this._artHubAdminUrl() : '';
+        for (const id of ['art-head-admin', 'art-admin-open']) {
+            const a = document.getElementById(id);
+            if (!a) continue;
+            a.hidden = !admin;
+            if (admin) a.setAttribute('href', admin); else a.removeAttribute('href');
+        }
+        // ⋯ は中身が1つも無ければ出さない (押しても空の箱になる)
+        const more = document.getElementById('art-head-more');
+        const note = document.getElementById('art-head-free-note');
+        if (more) more.hidden = !admin && !(note && !note.hidden);
     }
 
     _artRenderList() {
@@ -5468,16 +5464,28 @@ class _ArticleEditorMethods {
             const label = ctx.target === 'github' ? '自分の GitHub' : 'Asayake Reads';
             // イシュー#442: サイトトップ(ハブ)URLは記事カード(.pp-row-hub)から撤去し、記事ページ(公開パネル)から辿る形に統合(07項目3)
             const hubTopUrl = (ctx.target === 'hub' && this._artDraft && this._artDraft.published) ? this._artPublicBase() : '';
-            // 名前は管理画面が正本 (公開の設定に名前の欄は無い)＝「設定で変更」の行き止まりにせず管理画面へ送る (イシュー#984)
+            // 名前は管理画面が正本 (アプリに名前の欄は無い)＝管理画面へ送る (イシュー#984)
             const adminUrl = ctx.target === 'hub' ? this._artHubAdminUrl() : '';
             const adminA = (t) => adminUrl ? `<a href="${esc(adminUrl)}" target="_blank" rel="noopener" class="art-pub-link art-pub-admin-link">${t}</a>` : '';
             const nameLine = (ctx.name ? `${esc(ctx.name)} として push します${adminUrl ? `（名前は${adminA('管理画面')}で変えます）` : ''}。` : `名前が未設定です。${adminA('管理画面で決めます')}`);
-            tgt.innerHTML = `<p class="art-pub-line"><span>送り先：<b>${label}</b>（いつもの）</span><a href="#" class="art-pub-link" data-settings="publish-section">設定で変更</a></p>
+            tgt.innerHTML = `<p class="art-pub-line"><span>送り先：<b>${label}</b>（いつもの）</span><button type="button" class="art-pub-link art-pub-link-btn" id="art-pub-target-change" aria-controls="art-pub-target-edit" aria-expanded="${this._artPubTargetOpen ? 'true' : 'false'}">変更</button></p>
                 ${hubTopUrl ? `<p class="art-pub-note"><a href="${esc(hubTopUrl)}" target="_blank" rel="noopener" title="${esc(hubTopUrl)}" class="art-pub-link art-pub-hub-link"><span class="h-icon" data-icon="external-link" data-icon-size="12"></span>${esc(ART_PP_HUB_LINK_TEXT)}</a></p>` : ''}
                 ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の一覧・タグ検索に載りません。</p>' : ''}
-                ${(!ctx.githubLinked && ctx.target === 'hub') ? '<p class="art-pub-note"><a href="#" class="art-pub-link" data-settings="sync-section">GitHub に公開するには設定で連携</a></p>' : ''}
                 <p class="art-pub-note art-pub-name-line">${nameLine}</p>`;
+            document.getElementById('art-pub-target-change').addEventListener('click', () => this._artTogglePubTarget());
         }
+        // イシュー#1022: 送り先の切り替え (前は公開の設定の画面)。GitHub の連携の案内は、送り先に GitHub を選んでいて未連携の時だけ
+        const edit = document.getElementById('art-pub-target-edit');
+        if (edit) edit.hidden = !this._artPubTargetOpen;
+        const targetSel = document.getElementById('publish-target-select');
+        if (targetSel) targetSel.value = ctx.target;
+        this._reflectPublishTargetPanels(ctx.target);
+        const ghLink = document.getElementById('art-pub-github-link');
+        if (ghLink) {
+            ghLink.hidden = ctx.githubLinked;
+            ghLink.innerHTML = ctx.githubLinked ? '' : '<a href="#" class="art-pub-link" data-settings="sync-section">GitHub に公開するには設定で連携</a>';
+        }
+        this._reflectAffiliateField(); // 自分のタグの欄 (Plus か GitHub の時だけ)
         const ad = document.getElementById('art-pub-ad');
         if (ad) {
             const eff = this._artEffectiveAdTag(ctx);
@@ -5488,15 +5496,12 @@ class _ArticleEditorMethods {
             } else {
                 const radio = (v, label, disabled) => `<label class="art-pub-radio${disabled ? ' is-disabled' : ''}"><input type="radio" name="art-pub-adtag" value="${v}"${eff === v ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${label}</span></label>`;
                 html = `<div class="art-pub-radios" role="radiogroup" aria-label="この記事の Amazon リンク">
-                        ${radio('own', ctx.ownTag ? `自分のタグ（${esc(ctx.ownTag)}）` : '自分のタグ（未登録）', !ctx.ownTag)}
+                        ${radio('own', esc(this._artOwnTagLabel(ctx.ownTag)), !ctx.ownTag)}
                         ${radio('none', '付けない', false)}
                     </div>
-                    ${ctx.ownTag ? '' : '<p class="art-pub-note"><a href="#" class="art-pub-link" data-settings="publish-section">設定で登録</a></p>'}
                     ${ctx.target === 'github' ? '<p class="art-pub-note">自分の GitHub に公開する記事には、運営のタグは付きません。</p>' : ''}`;
             }
-            html += (eff === 'none')
-                ? '<p class="art-pub-note">リンクにタグが付かないため、「広告」ラベルは出ません。</p>'
-                : '<p class="art-pub-note">タグ付きリンクがある時は、記事の冒頭に「広告」ラベルを自動で表示します。</p>';
+            html += `<p class="art-pub-note" id="art-pub-ad-note">${this._artAdNoteText(eff)}</p>`;
             ad.innerHTML = html;
             ad.querySelectorAll('input[name="art-pub-adtag"]').forEach(r => r.addEventListener('change', () => {
                 this._artDraft.adTag = r.value;
@@ -5507,8 +5512,6 @@ class _ArticleEditorMethods {
         document.querySelectorAll('#art-publish-modal .art-pub-link[data-settings]').forEach(a => a.addEventListener('click', (e) => {
             e.preventDefault();
             const id = a.dataset.settings;
-            // イシュー#442: 公開先・発行者名・アフィリエイトは「公開の設定」モーダルへ移設済み
-            if (id === 'publish-section') { this.openPublishSettingsModal(); return; }
             // パネルを閉じる処理は _openSettingsModal 側で段の引き継ぎと一緒に行う (D05)
             this._openSettingsModal(id);
         }));
@@ -5516,10 +5519,70 @@ class _ArticleEditorMethods {
         if (m && typeof window.applyIcons === 'function') window.applyIcons(m);
     }
 
+    // 送り先に GitHub を選んでいて、連携かリポジトリがまだ (このままでは push できない)
+    _artPubTargetMissing() {
+        const cfg = SyncConfigManager.load();
+        return this._artPushTarget() === 'github' && !((cfg.github || {}).token && (cfg.publish || {}).repo);
+    }
+
+    _artTogglePubTarget(open = !this._artPubTargetOpen) {
+        this._artPubTargetOpen = open;
+        this._artRenderPublishPanel();
+        const to = document.getElementById(open ? 'publish-target-select' : 'art-pub-target-change'); // ［変更］は描き直しで作り直される
+        if (to) to.focus();
+    }
+
+    // 送り先・リポジトリ・自分のタグを変えた後 (bookshelf.js・settings.js の保存の口から)。開いている公開パネルと一覧の行を合わせる
+    _artOnPublishConfigChanged() {
+        this._artApplyPushMode();
+        const m = document.getElementById('art-publish-modal');
+        if (m && m.classList.contains('show') && this._artDraft) this._artRenderPublishPanel();
+    }
+
+    // 自分のタグの欄を変えた後。欄から直接ラジオを押すと、欄の change はその押下の途中に来る＝ここで節を描き直すと
+    // 押した先が消えて効かない。ラジオの節は作り直さず、字と選べるかどうかだけを合わせる
+    _artOnOwnTagChanged() {
+        const own = document.querySelector('#art-pub-ad input[name="art-pub-adtag"][value="own"]');
+        if (!own || !this._artDraft) return;
+        const ctx = this._artPublishContext();
+        own.disabled = !ctx.ownTag;
+        const label = own.closest('.art-pub-radio');
+        label.classList.toggle('is-disabled', !ctx.ownTag);
+        label.querySelector('span').textContent = this._artOwnTagLabel(ctx.ownTag);
+        const eff = this._artEffectiveAdTag(ctx);
+        document.querySelectorAll('#art-pub-ad input[name="art-pub-adtag"]').forEach(r => { r.checked = r.value === eff; });
+        const note = document.getElementById('art-pub-ad-note');
+        if (note) note.textContent = this._artAdNoteText(eff);
+    }
+    _artOwnTagLabel(tag) { return tag ? `自分のタグ（${tag}）` : '自分のタグ（未登録）'; }
+    _artAdNoteText(eff) {
+        return eff === 'none' ? 'リンクにタグが付かないため、「広告」ラベルは出ません。'
+            : 'タグ付きリンクがある時は、記事の冒頭に「広告」ラベルを自動で表示します。';
+    }
+
+    // push しようとして公開先のリポジトリが未設定だった時、確かめの箱の［送り先を選ぶ］の後 (_runPublishExport が印を立てる)。
+    // 送り先の節の在る公開パネルを、その記事で開く。一覧から push した時は記事を開いてから
+    _artPickTargetIfAsked(id) {
+        if (!this._pubTargetAsked) return;
+        this._pubTargetAsked = false;
+        const m = document.getElementById('art-publish-modal');
+        if (!m.classList.contains('show')) {
+            if (!id || !this.publishArticleStore.get(id)) return;
+            if (this._artBulkState().on) this._artExitBulk();
+            this._artOpenEditor(id);
+            this._artSetMode('edit');
+            this._artOpenPublishPanel();
+        }
+        this._artTogglePubTarget(true);
+        const repo = document.getElementById('publish-repo-select');
+        if (repo) repo.focus();
+    }
+
     async _artOpenPublishPanel({ switchFrom = null } = {}) {
         const m = document.getElementById('art-publish-modal');
         if (!m) return;
         const done = document.getElementById('art-pub-done'); if (done) done.hidden = true;
+        this._artPubTargetOpen = this._artPubTargetMissing(); // 送り先の切り替えは畳んで開く。GitHub で決め残しがある時だけ初めから開く
         m.removeAttribute('data-ov-kb-open'); // イシュー#742: 前に開いた時のキーボード中の印を残さない
         this._artRenderTags();
         this._artRenderPublishPanel();
@@ -5568,6 +5631,7 @@ class _ArticleEditorMethods {
         } finally {
             this._artRenderPublishPanel();
         }
+        this._artPickTargetIfAsked(this._artEditingId);
     }
 
     async _artCopyPublishUrl() {
@@ -5640,6 +5704,7 @@ class _ArticleEditorMethods {
 
     async _artPublishFromList(id) {
         await this._artPublishArticle(id);
+        this._artPickTargetIfAsked(id);
     }
 
     async _artDelete(id) {

@@ -9,7 +9,6 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick, openPluginSettingsByClick, pluginsPageOn } from './helpers/settings.js';
-import { openArtSettingsFromList } from './helpers/art-list.js';
 import { setBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js';
 import { getArtDraft, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheetInternal } from './helpers/art-editor.js';
 import { mockSyncReady, showConflictDialogForTest } from './helpers/sync.js';
@@ -374,19 +373,17 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         await pub.tap();
         await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
         await r.step(page, 'panel');
-        const link = page.locator('#art-publish-modal .art-pub-link[data-settings]').first();
+        const link = page.locator('#art-publish-modal .art-pub-link[data-settings]:visible').first();
         await link.tap();
         await settle(page, 600);
         await r.step(page, 'settings-open');
-        // イシュー#442(③差し戻し2026-11-02 02:01): 「設定で変更」の行き先は旧 settings-modal の
-        // publish-section から「公開の設定」(publish-settings-modal・一覧から開く1か所に統合)へ変更。
-        // 公開の設定には一覧/詳細の2段が無いため、戻るは1回で記事エディタに戻る(旧2段→1段)。
+        // パネルのリンク (Plus を見る・設定で連携) はアプリの設定の中の画面を開く。戻る1回で記事エディタへ戻る (#762)
         const s1 = await snap(page);
-        expect.soft(s1.openModals).toContain('publish-settings-modal');
+        expect.soft(s1.openModals).toContain('settings-modal');
         await back(page);
         await r.step(page, 'back1');
         const s2 = await snap(page);
-        expect.soft(s2.openModals, '戻る1回で公開の設定が閉じ記事エディタに戻る').not.toContain('publish-settings-modal');
+        expect.soft(s2.openModals, '戻る1回で設定が閉じ記事エディタに戻る').not.toContain('settings-modal');
         expect.soft(s2.artMode, '裏の記事は編集のまま').toBe('edit');
         expect.soft(s2.openModals).toContain('publish-pages-modal');
         expect.soft(s2.suppress).toBe(0);
@@ -1983,7 +1980,7 @@ test.describe('戻る: イシュー#568 直リンク着地の閉じ方', () => {
     }
 });
 
-// イシュー#760 (ハヘロ報告「PCで設定を開くと公開以外に移れない・設定が常に最前面」): 設定・公開の設定
+// イシュー#760 (ハヘロ報告「PCで設定を開くと公開以外に移れない・設定が常に最前面」): 設定
 // (exit:'page' の面) が開いている時に、左ナビ・パレットの行き先へ移ると、面を閉じてから移る。
 // 直す前 (025ec6c) は hash だけ変わり面が最前面に残った (scripts/verify/760-results.md §1)。
 test.describe('戻る: イシュー#760 設定を開いたまま左ナビで移る', () => {
@@ -1998,7 +1995,7 @@ test.describe('戻る: イシュー#760 設定を開いたまま左ナビで移�
         return page.evaluate(() => {
             const t = document.elementFromPoint(window.innerWidth * 0.6, window.innerHeight * 0.5);
             if (!t) return null;
-            for (const id of ['settings-modal', 'publish-settings-modal', 'publish-pages-modal', 'command-palette', 'view-main', 'view-bookshelf']) {
+            for (const id of ['settings-modal', 'publish-pages-modal', 'command-palette', 'view-main', 'view-bookshelf']) {
                 if (t.closest('#' + id)) return id;
             }
             return t.tagName;
@@ -2021,7 +2018,6 @@ test.describe('戻る: イシュー#760 設定を開いたまま左ナビで移�
     }
     async function expectClosedAt(page, view) {
         await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
-        await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/show/);
         await expect.poll(() => topAt(page), `最前面が ${view}`).toBe(view);
     }
 
@@ -2069,20 +2065,6 @@ test.describe('戻る: イシュー#760 設定を開いたまま左ナビで移�
         await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
         await page.keyboard.press('Escape');
         await settle(page, 700);
-        await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
-        await expectClosedAt(page, 'view-main');
-        expect(errors).toEqual([]);
-    });
-
-    test('X21 PC1280 公開の設定→⌘K「ホームへ」＝公開の設定と公開の一覧が閉じてホーム', async ({ page }, ti) => {
-        const errors = await bootPc(page, ti);
-        await page.click('#sidebar-publish');
-        await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
-        await settle(page, 500);
-        await openArtSettingsFromList(page);
-        await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
-        await settle(page, 500);
-        await paletteGo(page, 'ホームへ');
         await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
         await expectClosedAt(page, 'view-main');
         expect(errors).toEqual([]);

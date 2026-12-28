@@ -16,7 +16,7 @@
   1. `js/bookshelf.js` の `_defineSurfaces` にある `S.define` の全ID（今は29）
   2. `docs/ui-standards.md` §1 の表の全行（今は28。「面」の列の文字で突き合わせる）
 - `index.html` にあるのに上の2つのどちらにも無い面は、一覧に手で載せる（今は `bulk-shelf-popover`・`mobile-setup-banner`・`art-drawer-shelf-popover`）。
-- 片方にしか無い面（今は `publish-settings-modal`・`dashboard-edit` が `S.define` にだけある）は、検査の結果に名前を出す。落とさない。
+- 片方にしか無い面（今は `dashboard-edit` が `S.define` にだけある）は、検査の結果に名前を出す。落とさない。
 - 開き方の正本は `tests/audit/open.js` と `open-*.js`。次の順で最初に使えるもので書く。①利用者の操作（クリック・タップ・キー）②`tests/e2e/helpers/` の関数 ③公開の窓口（`window.bookshelf.` の、先頭に `_` の無いメソッド）。
 - 起動した時の環境でしか出ない画面（スマホの設定案内バナー）は、その環境で起動する（スマホの UA）。
 - spec と一覧に `bookshelf._`・`app._` を直接書かない（`lint:internal-refs` の対象に `tests/audit` を足し、上限82のまま保つ）。
@@ -64,7 +64,6 @@
 | art-more-menu | 記事の ⋯ メニュー | art-more-menu | 記事エディタの ⋯ メニュー | 全部 |
 | art-publish | 公開パネル | art-publish-modal | 公開パネル | 全部 |
 | art-preview | 公開プレビュー（中の公開記事ページを含む） | pp-preview-modal | 公開プレビューモーダル | 全部 |
-| publish-settings | 公開の設定 | publish-settings-modal | — | 全部 |
 | report | 記事の通報 | report-modal | 記事の通報ダイアログ | 全部 |
 | confirm | 確認ダイアログ（2択） | — | confirmDialog (2択) | 全部 |
 | sync-conflict | 同期衝突ダイアログ（3択） | — | 同期衝突ダイアログ (3択) | 全部 |

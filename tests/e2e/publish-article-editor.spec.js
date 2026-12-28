@@ -2,7 +2,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { clickArtRowAct, openArtRowMenu, closeArtRowMenu } from './helpers/art-list.js';
 import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
-import { canvas, addBlock, flushArtSave, flushArtRemoteNow, flushArtSaveAndRemote, getArtEditingId, getArtDraft, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, setArtPreviewStallMs, setArtPreviewHardDeadlineMs, runArtRenderList, runArtRenderPublishPanel, spyOnArtPublish, wasArtPublishCalled, openArtEditor, editArtBlockViaMenu, openArtSheet, closeArtSheet, openArtPublishPanelReopen, createArticlesAndRenderList } from './helpers/art-editor.js';
+import { canvas, addBlock, flushArtSave, flushArtRemoteNow, flushArtSaveAndRemote, getArtEditingId, getArtDraft, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, setArtPreviewStallMs, setArtPreviewHardDeadlineMs, runArtRenderList, runArtRenderPublishPanel, spyOnArtPublish, wasArtPublishCalled, openArtEditor, editArtBlockViaMenu, openArtSheet, closeArtSheet, openArtPublishPanelReopen, createArticlesAndRenderList, mockArticleStorage, openPublishPanelOfNewArticle } from './helpers/art-editor.js';
 import { openBookMemoInAppEditor, hasBookMemoEditor, getBookMemoEditorContext } from './helpers/book-memo.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
 import { stallLongMemoRead, releaseLongMemoRead } from './helpers/app-misc.js';
@@ -1233,31 +1233,20 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await expect(page.locator('#art-pub-target .art-pub-hub-link')).toHaveAttribute('href', `${HUB}/public/sid/`);
     });
 
-    // イシュー#154: 設定画面 (同期タブ) の「公開 URL: ...」表示 (_reflectPublishHubStatus) も
-    // hub.publicBase 固定だった。bookshelfBase (新形式) を優先することを検証する。
-    test('設定画面の「公開 URL:」表示は新形式(bookshelfBase)を優先する (イシュー#154)', async ({ page }) => {
+    // イシュー#154: 一覧の「送り先：Asayake Reads」のリンク (公開 URL・イシュー#1022 で公開の設定から移した) は、
+    // bookshelfBase (新形式) を優先し、無ければ publicBase を使う
+    test('一覧の送り先のリンクは新形式(bookshelfBase)を優先する (イシュー#154)', async ({ page }) => {
         await bootAppForPublish(page);
-        // イシュー#442: publish-target-select は #/publish/settings (旧 #publish-section) へ移設済み(ADR-145)
-        await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
-        await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
-        // イシュー#442: publish-target-select は「公開先の変更(通常は触りません)」の折りたたみの中にあり
-        // 既定で閉じている(ADR-099)。旧経路の_scrollSettingsToが開いていたのを、ここで明示的に開く。
-        await page.evaluate(() => { document.getElementById('publish-target-details').open = true; });
-        // bootAppForPublish の初期設定は既に target=hub のため、一旦 github へ切替えて戻すことで
-        // change イベントを確実に発火させ、_reflectPublishHubStatus を再実行させる。
-        await page.selectOption('#publish-target-select', 'github');
-        await page.selectOption('#publish-target-select', 'hub');
-        await expect(page.locator('#publish-hub-status')).toContainText('https://bookshelf.asayake.org/hahero/');
-
-        // bookshelfBase を失った状態 (フォールバック) でも publicBase で表示は出る
+        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+        const link = page.locator('#art-push-dest a');
+        await expect(link).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
         await page.evaluate(() => {
             const cfg = SyncConfigManager.load();
             cfg.hub.bookshelfBase = null;
             SyncConfigManager.save(cfg);
         });
-        await page.selectOption('#publish-target-select', 'github');
-        await page.selectOption('#publish-target-select', 'hub');
-        await expect(page.locator('#publish-hub-status')).toContainText(`${HUB}/public/sid/`);
+        await runArtRenderList(page);
+        await expect(link).toHaveAttribute('href', `${HUB}/public/sid/`);
     });
 
     // イシュー#154 (②レビュー指摘): 旧 pages.json からの移行データ (migrateFromLegacyIfNeeded) は
@@ -1404,7 +1393,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     // _modalHistPush/Pop 方式のまま。このテストはPC幅(このファイルの既定viewport)なので
     // _modalHistPushはhistoryに積まない(PC幅は旧仕様どおり履歴を使わない)→×クリックのDOM開閉だけ確認。
     // history.back() 経由の戻る検証はスマホ幅前提のback-nav-matrix.spec.js側(A29/A32/A34/A35/A36等)が担う。
-    test('公開一覧モーダル・公開の設定モーダル: ×で閉じる (PC幅, イシュー#442)', async ({ page }) => {
+    test('公開一覧モーダル: ×で閉じる (PC幅, イシュー#442)', async ({ page }) => {
         const { errors } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
@@ -1412,11 +1401,6 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await page.click('#publish-pages-close');
         await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
 
-        await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
-        await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
-        // 全画面の頭の「← 公開の一覧」で閉じる (× と同じ道・イシュー#817)
-        await page.click('#pub-look-back');
-        await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/show/);
         expect(errors).toEqual([]);
     });
 
@@ -2953,10 +2937,10 @@ test.describe('記事エディタ: 本の追加ピッカーで追加済の本に
     });
 });
 
-// イシュー#430 (③step3): 記事によらない公開の設定(アフィリエイト)の保存が経路を通して動くことを確かめる。
+// イシュー#430 (③step3): 記事によらない設定(アフィリエイト)の保存が経路を通して動くことを確かめる。
 // アフィリエイト欄は GitHub 公開先ならプラン不問で表示される(_reflectAffiliateField)ため、
 // その設定で開く(Plus契約のモック構築を避ける)。
-test.describe('公開の設定: 保存が経路を通して動く (イシュー#430)', () => {
+test.describe('自分のタグの欄: 保存が経路を通して動く (イシュー#430)', () => {
     test('アフィリエイトIDを入力すると userData.settings に保存される', async ({ page }) => {
         const errors = [];
         page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
@@ -2968,8 +2952,9 @@ test.describe('公開の設定: 保存が経路を通して動く (イシュー#
         }, [fixtureUserData, fixtureLibrary]);
         await page.goto('index.html');
         await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
-        // イシュー#442: アフィリエイトIDは #/publish/settings (旧 #publish-section) へ移設済み(ADR-145)
-        await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
+        await mockArticleStorage(page);
+        // 自分のタグの欄は公開パネルの広告の節 (イシュー#1022)
+        await openPublishPanelOfNewArticle(page);
         await expect(page.locator('#publish-affiliate')).toBeVisible();
 
         await page.fill('#setting-affiliate-id', 'mytag-22');

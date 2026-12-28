@@ -53,7 +53,6 @@ export const SCREENS = [
     { id: 'art-more-menu', scope: true, title: '記事の ⋯ メニュー', group: 'publish', surfaces: ['art-more-menu'], std1: ['記事エディタの ⋯ メニュー'] },
     { id: 'art-publish', title: '公開パネル', group: 'publish', surfaces: ['art-publish-modal'], std1: ['公開パネル'] },
     { id: 'art-preview', title: '公開プレビュー（中の公開記事ページを含む）', group: 'publish', surfaces: ['pp-preview-modal'], std1: ['公開プレビューモーダル'] },
-    { id: 'publish-settings', title: '公開の設定', group: 'publish', surfaces: ['publish-settings-modal'] },
     { id: 'report', title: '記事の通報', group: 'dialogs', surfaces: ['report-modal'], std1: ['記事の通報ダイアログ'] },
     { id: 'confirm', title: '確認ダイアログ（2択）', group: 'dialogs', std1: ['confirmDialog'] },
     { id: 'sync-conflict', title: '衝突の選択ダイアログ（書き込み時）', group: 'dialogs', std1: ['衝突の選択ダイアログ'] },

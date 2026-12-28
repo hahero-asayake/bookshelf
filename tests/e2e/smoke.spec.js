@@ -2,7 +2,7 @@
 // フィクスチャを localStorage に注入して起動する (同期フォルダ不要の localStorage フォールバック経路)。
 // ⚠️ 大量冊数の描画テストは書かない (ヘッドレス + content-visibility の制約、COMMON 参照)
 import { test, expect } from './helpers/test-base.js';
-import { canvas, addBlock, closeArtSheet, openArtPreview as openPreview } from './helpers/art-editor.js';
+import { canvas, addBlock, closeArtSheet, openArtPreview as openPreview, mockArticleStorage, openPublishPanelOfNewArticle, openPublishTargetEdit } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -198,20 +198,15 @@ test('公開: 記事を新規作成→本棚ブロックに本を配置→プレ
     expect(errors).toEqual([]);
 });
 
-test('設定→公開: 公開先の既定はハブ・GitHub に切替えるとリポジトリブロックが出る (ADR-033/056)', async ({ page }) => {
+test('公開パネル: 送り先の既定はハブ・GitHub に切替えるとリポジトリブロックが出る (ADR-033/056・#1022)', async ({ page }) => {
     const errors = await bootApp(page);
-    await page.evaluate(() => { window.HubAuth.renderSignInButton = (el) => { if (el) el.dataset.stub = '1'; }; });
-    // イシュー#442(③差し戻し2026-11-02 03:29): 公開先切替は「公開の設定」モーダルへ移設済み。
-    // ID・保存ロジックは変更していないため、開き方だけ変える(折りたたみは明示的に開く)。
-    await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
-    await page.locator('#publish-target-details > summary').click();
-    // 既定 = ハブ (ADR-056)。ハブブロック表示、GitHub ブロックは隠れている
-    await expect(page.locator('#publish-config-hub')).toBeVisible();
+    await mockArticleStorage(page);
+    await openPublishPanelOfNewArticle(page);
+    await openPublishTargetEdit(page);
+    await expect(page.locator('#publish-target-select')).toHaveValue('hub'); // 既定 = ハブ (ADR-056)
     await expect(page.locator('#publish-config-github')).toBeHidden();
-    // 公開先=GitHub → リポジトリブロック表示・ハブブロック非表示
     await page.selectOption('#publish-target-select', 'github');
     await expect(page.locator('#publish-config-github')).toBeVisible();
-    await expect(page.locator('#publish-config-hub')).toBeHidden();
     // 設定に target=github が保存される
     const target = await page.evaluate(() => JSON.parse(localStorage.getItem('bookshelf_sync')).publish.target);
     expect(target).toBe('github');

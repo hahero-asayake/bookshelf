@@ -8,7 +8,6 @@
 //   #book/<asin>                    → { view: 'book', asin }
 //   #book/<asin>?from=<internalId>  → { view: 'book', asin, from }
 //   #/publish                       → { view: 'publish' }
-//   #/publish/settings              → { view: 'publish-settings' }
 //   #/publish/<id>                  → { view: 'publish', id }
 //   #/publish?pid=<publicId>        → { view: 'publish', pid }  (ハブの［編集］の着地・イシュー#966)
 //   #/settings                      → { view: 'settings' }        (本体設定・イシュー#494)
@@ -25,11 +24,10 @@
 //   router.navigateBookshelf(slug);
 //   router.navigateBook(asin, fromInternalId);
 //   router.navigatePublish(id);
-//   router.navigatePublishSettings();
 //   router.navigateSettings();        // イシュー#494
 //
 // route オブジェクトのプロパティ:
-//   view: 'main' | 'bookshelf' | 'book' | 'publish' | 'publish-settings' | 'settings' | 'plugins'
+//   view: 'main' | 'bookshelf' | 'book' | 'publish' | 'settings' | 'plugins'
 //   slug?: string         (bookshelf)
 //   asin?: string         (book)
 //   from?: string         (book — どの本棚から開いたか)
@@ -77,10 +75,6 @@ class BookshelfRouter {
         this._setHash(id ? `#/publish/${encodeURIComponent(id)}` : '#/publish', replace);
     }
 
-    navigatePublishSettings({ replace = false } = {}) {
-        this._setHash('#/publish/settings', replace);
-    }
-
     // イシュー#494: 本体設定モーダルの開閉をURLと連動させる
     navigateSettings({ replace = false } = {}) {
         this._setHash('#/settings', replace);
@@ -104,16 +98,13 @@ class BookshelfRouter {
             return { view: 'bookshelf', slug: decodeURIComponent(bsMatch[1]) };
         }
 
-        // #/publish/settings (イシュー#468・<id> より先に判定し "settings" という id と誤判定しない)
-        if (/^\/publish\/settings\/?$/.test(stripped)) {
-            return { view: 'publish-settings' };
-        }
         // #/publish?pid=<publicId> (イシュー#966・ハブの管理画面の［編集］の着地。#/publish/<id> より先に判定する)
         const pidMatch = stripped.match(/^\/publish\/?\?(?:[^#]*&)?pid=([^&#]+)/);
         if (pidMatch) {
             return { view: 'publish', pid: decodeURIComponent(pidMatch[1]) };
         }
-        // #/publish/<id>
+        // #/publish/<id>。前に在った #/publish/settings (公開の設定・イシュー#1022 で無くした) もここを通り、
+        // 「settings」という記事は無いので #/publish へ置き換わって一覧に着く
         const pubIdMatch = stripped.match(/^\/publish\/([^/?#]+)/);
         if (pubIdMatch) {
             return { view: 'publish', id: decodeURIComponent(pubIdMatch[1]) };

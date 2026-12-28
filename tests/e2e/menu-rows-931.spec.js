@@ -1,6 +1,7 @@
 // イシュー#931 案ア: 記事の「⋯」(.art-more-item) の行の高さと字は本棚の木の「…」(.tree-node-menu button) と同じ。
 // 比べる相手は同じ実行の木のメニューの行 (字の高さに依る px を絶対値で比べない・#748)。
 import { test, expect } from './helpers/test-base.js';
+import { runArtRenderList } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -90,6 +91,13 @@ for (const width of [1280, 390]) {
                 else expect(r.h, `${name} の行の高さ (900px 以下は 44px 以上)`).toBeGreaterThanOrEqual(44);
             }
         };
+        // 頭の ⋯ の中身は「管理画面を開く」(ハブに繋いだ時だけ・イシュー#1022)＝ハブの置き場だけ入れて描き直す
+        await page.evaluate(() => {
+            const cfg = SyncConfigManager.load();
+            cfg.hub = { ...(cfg.hub || {}), apiBase: 'https://hub.example.test' };
+            SyncConfigManager.save(cfg);
+        });
+        await runArtRenderList(page);
         await expect(page.locator('#art-head-more')).toBeVisible({ timeout: 15000 });
         await page.locator('#art-head-more').click();
         await expect(page.locator('#art-head-menu')).toBeVisible();

@@ -239,7 +239,7 @@ describe('createNav: 遅れて届く自分の go の着地 (イシュー#892)', 
     it('(iv) #568 の着地の面を閉じた go (_replaceAfterGo) に開き直しが割り込んだ: 着地点を閉じた後の写しで上書きしてから積む', async () => {
         const { H, L, nav, closed, closer } = setup('#/publish'); // 直リンクの着地 (#/publish・段なし)
         expect(nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' }).op).toBe('replace'); // 着地エントリを面の段にする
-        nav.open('publish-settings-modal', null, closer, { mobile: true }); // その上に1段
+        nav.open('art-viewing', null, closer, { mobile: true }); // その上に1段
         expect(H.idx).toBe(1);
         expect(nav.closePublish({ view: 'publish' }).op).toBe('go');
         expect(nav._replaceAfterGo).toBe(true);

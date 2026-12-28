@@ -87,16 +87,4 @@ test.describe('イシュー#892 遅れて届く閉じた時の戻るで、開き
         });
         await expectKeptThenBackForward(page);
     });
-
-    test('② 公開の設定を開いた状態で左ナビ「公開」(#sidebar-publish の click の手続き)', async ({ page }) => {
-        await boot(page);
-        await openList(page);
-        await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
-        await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
-        await page.waitForTimeout(300);
-        // iPhone 幅では左ナビは引き出しの中 = 押す手続き (bookshelf.js の click の聞き手) をそのまま呼ぶ
-        await page.evaluate(() => { window.__late892.armed = true; document.getElementById('sidebar-publish').click(); });
-        await expect(page.locator('#publish-settings-modal')).not.toHaveClass(/show/);
-        await expectKeptThenBackForward(page);
-    });
 });

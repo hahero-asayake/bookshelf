@@ -19,15 +19,6 @@ async function finishBlockForm(page) {
 }
 
 export const OPENERS_ARTICLE = {
-    'publish-settings': {
-        after: 'publish-list',
-        root: '#publish-settings-modal',
-        open: async (page) => { // #785: 格子の時は見出しの ⋯ の中の「設定」
-            if (await page.locator('#art-settings-open').isVisible()) { await page.locator('#art-settings-open').click(); return; }
-            await page.locator('#art-head-more').click();
-            await page.locator('#art-head-menu [data-head-act="settings"]').click();
-        },
-    },
     'art-list-sheet': { // #785 step5: 一覧の並び順と絞り込みの下から出る画面 (道具の段は記事が1件以上の時だけ出る＝#791)
         after: 'publish-list-filled',
         root: '#art-list-sheet',

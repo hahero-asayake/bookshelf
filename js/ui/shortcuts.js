@@ -93,7 +93,6 @@
         'art-fs': 'memo',
         'publish-pages-modal': 'publish', // 記事エディタは .art-editing で分ける (currentScreens)
         'art-publish-modal': 'publish',
-        'publish-settings-modal': 'publish',
         'settings-modal': 'settings',
         'plugins-modal': 'settings',
     };

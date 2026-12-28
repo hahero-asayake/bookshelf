@@ -4,6 +4,7 @@
 // が立つことを確かめる。ハブ・Google・GitHub は既存の模擬 (helpers/gate-hub.js・gate-github.js) を使う。
 import { test, expect } from './helpers/test-base.js';
 import { createHubStateForTest, mockHubForTest, mockHubSessionForTest, mockGoogleSignInForTest, seedHubLoginForTest } from './helpers/gate-hub.js';
+import { mockArticleStorage, openPublishPanelOfNewArticle, openPublishTargetEdit } from './helpers/art-editor.js';
 import { createMockGitHubForTest, mockGitHubForTest, seedGitHubLoginForTest } from './helpers/gate-github.js';
 
 const SYNC_KEY = 'bookshelf_sync';
@@ -74,12 +75,13 @@ test.describe('保存先を決めない操作では「決めた」扱いにな�
         expect((await readSync(page)).configured).toBe(false);
     });
 
-    test('(b) 公開の設定で公開先を選んだだけでは、保存先セレクトはハブのまま', async ({ page }) => {
-        await page.goto('index.html#/publish/settings');
+    test('(b) 公開パネルで送り先を選んだだけでは、保存先セレクトはハブのまま', async ({ page }) => {
+        await page.goto('index.html');
         await waitAppReady(page);
         expect((await readSync(page)).cfg).toBeNull();
-        await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
-        await page.locator('#publish-target-details > summary').click();
+        await mockArticleStorage(page); // 記事を作れる形にするだけ (保存先の設定は書かない)
+        await openPublishPanelOfNewArticle(page);
+        await openPublishTargetEdit(page);
         await page.selectOption('#publish-target-select', 'github');
 
         const after = await readSync(page);

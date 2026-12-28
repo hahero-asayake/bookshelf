@@ -1,8 +1,9 @@
-// アソシエイトのタグを公開の設定で保存すると、ハブへ POST /publish/settings で届く (イシュー#966・07「タグがハブへ届かない」)。
+// アソシエイトのタグを公開パネルの広告の節で保存すると、ハブへ POST /publish/settings で届く (イシュー#966・07「タグがハブへ届かない」)。
 // 公開 (POST /publish) は空のタグを送らないので、空にした時もこの口で届くことを確かめる。保存先はハブ・Plus (欄が出る条件)。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, resetHubStateForTest, plusStateForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, HUB_BASE } from './helpers/gate-hub.js';
+import { openPublishPanelOfNewArticle } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -35,7 +36,7 @@ test('ハブ: タグを入れて保存すると届き、空にして保存する
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
 
-    await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
+    await openPublishPanelOfNewArticle(page);
     const input = page.locator('#setting-affiliate-id');
     await expect(input).toBeVisible();
 
@@ -62,7 +63,7 @@ test('ハブ: 送れなかった時は知らせを出し、アプリの設定は
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
 
-    await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
+    await openPublishPanelOfNewArticle(page);
     const input = page.locator('#setting-affiliate-id');
     await input.fill('mytag-22');
     await input.blur();

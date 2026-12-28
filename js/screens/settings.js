@@ -469,7 +469,6 @@ class _SettingsMethods {
         cfg.publish = { ...(cfg.publish || {}), target };
         SyncConfigManager.save(cfg);
         this._reflectPublishTargetPanels(target);
-        this._reflectAffiliateField(); // 公開先で自分タグ入力の出し分けが変わる (github=プラン不問)
         // 旧公開先にサイトが残っている場合は警告 (自動削除はしない=手動クリーンアップ誘導)
         if (last && last !== target) {
             const name = (t) => t === 'hub' ? '共有（Asayake Reads）' : '自分の GitHub リポジトリ';
@@ -479,6 +478,7 @@ class _SettingsMethods {
             this._publishSwitchWarn = '';
         }
         this._reflectPublishSwitchWarn();
+        this._artOnPublishConfigChanged(); // 送り先の字・自分のタグの欄 (github=プラン不問) を合わせる (イシュー#1022)
     }
 
     // 公開先切替の残存警告を該当パネルに常設表示 (toast は消えるため)
@@ -491,28 +491,8 @@ class _SettingsMethods {
 
     _reflectPublishTargetPanels(target) {
         const ghBlock = document.getElementById('publish-config-github');
-        const hubBlock = document.getElementById('publish-config-hub');
         if (ghBlock) ghBlock.hidden = (target !== 'github');
-        if (hubBlock) hubBlock.hidden = (target !== 'hub');
-        // 自前公開 (GitHub) は索引に載らない (ADR-099)。選んでいる間はその旨を明示し、設定を見失わないよう折りたたみを開く
-        const indexNote = document.getElementById('publish-index-note');
-        if (indexNote) indexNote.hidden = (target !== 'github');
-        const targetDetails = document.getElementById('publish-target-details');
-        if (targetDetails && target === 'github') targetDetails.open = true;
-        if (target === 'hub') this._reflectPublishHubStatus();
         this._reflectPublishSwitchWarn();
-    }
-
-    _reflectPublishHubStatus() {
-        const status = document.getElementById('publish-hub-status');
-        if (!status) return;
-        const hub = (SyncConfigManager.load().hub) || {};
-        if (hub.key && hub.apiBase) {
-            const base = hub.bookshelfBase || hub.publicBase;
-            status.textContent = base ? `公開 URL: ${base}` : 'Asayake アカウントに接続済み';
-        } else {
-            status.textContent = '先に設定の「アカウント」で Asayake アカウントにログインしてください。';
-        }
     }
 
     _reflectPublishRepoStatus() {
@@ -2822,7 +2802,7 @@ class _SettingsMethods {
         // 書き換え済みの段を後から巻き戻す競合を起こす(実測・#513 step3・username-publish-gate等)。
         // 重なり(見た目)だけここで閉じ、段はSurface.switchTo(_openSettingsModalのswitchFrom)で1回に。
         // 記事編集中の設定リンクは閉じずに上に積む (_closeOverlaysForTransition・イシュー#367)
-        const PUBLISH_FACE_IDS = ['art-edit-mode', 'art-viewing', 'art-publish-modal', 'publish-settings-modal', 'publish-pages-modal'];
+        const PUBLISH_FACE_IDS = ['art-edit-mode', 'art-viewing', 'art-publish-modal', 'publish-pages-modal'];
         // イシュー#513 S6 step5(②承認時の実測で発見・修正): 見た目(overlays)で実際に開いている
         // ものを閉じる判定は、段(nav.hasFace)とは別に取る。フラグ旧ではPCで段を積まないため、
         // 見た目は開いていてもhasFaceはfalseになり、見た目を閉じ忘れる退行があった

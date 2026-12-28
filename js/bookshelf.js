@@ -1173,6 +1173,7 @@ class VirtualBookshelf {
                 this.userData.settings.affiliateId = cleaned;
                 this.saveUserData();
                 this._sendAffiliateTagToHub(cleaned);
+                this._artOnOwnTagChanged(); // 公開パネルの広告の節の字を合わせる (イシュー#1022)
             });
         }
         this._reflectAffiliateField();
@@ -5794,7 +5795,7 @@ class VirtualBookshelf {
     }
 
     // 設定 master-detail のカテゴリ定義 (順序 = 一覧/レールの並び)。ADR-047 P2。
-    // イシュー#442: 公開は「公開の設定」モーダル(一覧から開く1か所)へ移設済み。この一覧には置かない(二重入口防止)
+    // イシュー#442: 公開の項目は公開パネル (push) に在る。この一覧には置かない(二重入口防止)
     // イシュー#943: プラグインの専用ページの出どころの呼び名 (見出し・0個の文)。ハヘロ決裁 2026-12-16 06:53「公式、拡張くらいでよい」。
     // 用語表 (docs/ui-terms.json の plugin-origin 行) と揃える。語を変える時はここと用語表の2か所
     static PLUGIN_ORIGIN_LABELS = {
@@ -6541,12 +6542,6 @@ class VirtualBookshelf {
                 };
                 if (already) openArticleIfNeeded();
                 else this.openPublishPagesModal().then(openArticleIfNeeded).catch(() => {});
-            } else if (route.view === 'publish-settings') {
-                // イシュー#468: #/publish/settings への直リンク・起動時の着地
-                const modal = document.getElementById('publish-pages-modal');
-                const already = modal && modal.classList.contains('show');
-                if (already) this.openPublishSettingsModal();
-                else this.openPublishPagesModal().then(() => this.openPublishSettingsModal()).catch(() => {});
             } else if (route.view === 'settings') {
                 // イシュー#494: #/settings への直リンク・起動時の着地・リロード (#468では見送り、ここで対応)
                 const modal = document.getElementById('settings-modal');
@@ -6566,7 +6561,7 @@ class VirtualBookshelf {
         if (!this.router) return false;
         this._closeOverlayFacesSilently();
         const go = () => {
-            // イシュー#760: 設定・公開の設定 (exit:'page' の面) が開いていれば閉じてから移る
+            // イシュー#760: 設定 (exit:'page' の面) が開いていれば閉じてから移る
             this._closePageFacesForNav();
             // replace/push の判断は台帳 (historyOp: overlay を閉じた遷移は replace・他は push)。router._setHash が nav へ委譲する
             if (kind === 'main') this.router.navigateMain();
@@ -6575,7 +6570,7 @@ class VirtualBookshelf {
         };
         // イシュー#760: 直前に別の面 (パレット等) を閉じた戻るの予約 (go) が着地する前に面を閉じて移ると、2つの go が
         // 重なって設定が残った (X19・パレットの「ホーム」)。面が開いている時だけ、予約の着地を待ってから移る
-        const pageOpen = this._overlays().has('settings-modal') || this._overlays().has('publish-settings-modal') || this._overlays().has('plugins-page');
+        const pageOpen = this._overlays().has('settings-modal') || this._overlays().has('plugins-page');
         if (pageOpen && this.nav && this.nav._pendingGo) {
             let done = false;
             const once = () => { if (done) return; done = true; window.removeEventListener('popstate', onPop); setTimeout(go, 0); };
@@ -6586,20 +6581,13 @@ class VirtualBookshelf {
         return true;
     }
 
-    // イシュー#760: exit:'page' の面 (設定・公開の設定) は「行き先の1つ」(#511 X1 §4-2・PC は←も×も無く左ナビで出る)。
+    // イシュー#760: exit:'page' の面 (設定・プラグイン) は「行き先の1つ」(#511 X1 §4-2・PC は←も×も無く左ナビで出る)。
     // 左ナビ・パレットで別の行き先へ移る時はこの1か所で閉じる。#435 (11/02) で左ナビが押せるようになった後も、
     // hash だけ変わり面が最前面に残っていた (ハヘロ報告「設定が常に最前面・公開以外に移れない」)。
-    // 公開の設定は親の公開の一覧ごと閉じる (公開の仕事をやめて移る)。閉じた面があれば true
+    // 閉じた面があれば true
     _closePageFacesForNav() {
         const ov = this._overlays();
         let closed = false;
-        if (ov.has('publish-settings-modal')) {
-            // 段は公開の一覧の閉じ方 (closePublish3) が公開の面をまとめて1回で外す。公開の設定の閉じ方 (段を親の
-            // 公開へ戻す) と2回に分けると、後の apply が公開の一覧を開き直す (X21 で実測)。見た目だけ先に外す
-            ov.close('publish-settings-modal', { reason: 'program' });
-            if (ov.has('publish-pages-modal')) this.closePublishPagesModal();
-            closed = true;
-        }
         // イシュー#943: プラグインのページは親の設定ごと閉じる (見た目だけ先に外し、段は設定の閉じ方で畳む)
         if (ov.has('plugins-page')) { ov.close('plugins-page', { reason: 'program' }); this._surface().close('plugins-page', { hist: false }); closed = true; }
         if (ov.has('settings-modal')) { this._closeSettingsModal(); closed = true; }
@@ -7243,16 +7231,10 @@ class VirtualBookshelf {
                 return { ok: false, reason: 'github' };
             }
             if (!pub.repo) {
-                // イシュー#984: 公開先のリポジトリの欄 (#publish-target-select) は公開の設定に在る。_confirmOpenSettings は
-                // アプリの設定を開く＝欄の無い画面へ送っていた。公開パネルの「設定で変更」と同じく公開の設定を上に開く
-                const ok = await confirmDialog({ title: '設定が必要です', message: '公開先のリポジトリが未設定です。公開の設定で選びます。', okLabel: '公開の設定を開く', cancelLabel: '閉じる' });
-                if (ok && typeof this.openPublishSettingsModal === 'function') {
-                    this.openPublishSettingsModal();
-                    const det = document.getElementById('publish-target-details'); // 公開先の切り替えは畳んである
-                    if (det) det.open = true;
-                    const sel = document.getElementById('publish-target-select');
-                    if (sel && typeof sel.focus === 'function') sel.focus();
-                }
+                // リポジトリの欄は公開パネルの「送り先」の節に在る (イシュー#1022)。開くのは push の後始末が済んだ後
+                // (呼んだ側の _artPickTargetIfAsked)＝ここで開くと、戻す途中の記事の状態を読む
+                const ok = await confirmDialog({ title: '設定が必要です', message: '公開先のリポジトリが未設定です。送り先の欄で選びます。', okLabel: '送り先を選ぶ', cancelLabel: '閉じる' });
+                this._pubTargetAsked = !!ok;
                 return { ok: false, reason: 'repo' };
             }
         }
@@ -7839,7 +7821,6 @@ class VirtualBookshelf {
             'plugins-page': () => this._openPluginsPage(), // イシュー#943
             'drawer': () => { this._histNoAnimOnce(document.getElementById('app-sidebar')); this._histNoAnimOnce(document.querySelector('.mobile-scrim')); this._openDrawer(); },
             'publish-pages-modal': () => this.openPublishPagesModal(),
-            'publish-settings-modal': () => this.openPublishSettingsModal(),
             'book-memo-modal': () => this._reopenBookMemo(st.asin),
             'art-fs': () => this._reopenArtFs(st),
             'command-palette': () => this._openPalette(),
@@ -7890,7 +7871,7 @@ class VirtualBookshelf {
             ov._histBound = true;
             ov.hooks.onOpen = (id, { closeFn, route }) => this._modalHistPush(id, closeFn, { route }); // route: イシュー#468
             ov.hooks.onClose = (id, { fromHistory, route }) => this._modalHistPop(id, { fromHistory: !!fromHistory, route });
-            // イシュー#568: 背後の inert の例外。PC で「行き先」の面 (Surface exit:'page' = 設定・公開の設定) はサイドバーから
+            // イシュー#568: 背後の inert の例外。PC で「行き先」の面 (Surface exit:'page' = 設定・プラグイン) はサイドバーから
             // 出る設計 (ui-standards §4-2) なので、サイドバーは操作できるまま残す。狭幅は全画面の面なので残さない
             ov.hooks.inertKeep = (id) => {
                 const d = this._surface().get(id);
@@ -7942,7 +7923,6 @@ class VirtualBookshelf {
         // 出口の決まり (イシュー#511 X1): ページとして開く面は exit:'page' + parent (←の行き先)。
         // ×の代わりに←を出す/PCでは←も置かない、の見た目は各画面側 (index.html・CSS)。親は1か所 (ここ) で決める
         S.define('settings-modal', { overlay: false, exit: 'page', parent: { view: 'main' } }); // 行き先の1つ (PCは←無し・§4-2)
-        S.define('publish-settings-modal', { overlay: false, exit: 'page', parent: { view: 'publish' } }); // 親は常に公開の一覧 (開いた場所には戻さない・§4-3)
         // イシュー#943: プラグインの専用ページ。親は設定の一覧 (直に開いた時も同じ)。再読み込みは URL の着地で開き直す。
         // close は ESC (.modal-close を持たない面) と戻るの閉じ方
         S.define('plugins-page', { overlay: false, exit: 'page', parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });

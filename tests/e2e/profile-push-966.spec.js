@@ -1,7 +1,8 @@
-// イシュー#966 step4: push の道では、公開の設定の名前・プロフィール・配色・反映と未反映の印を出さず、
-// 管理画面への1行を出す。タグの欄は残す。送る中身は記事の頁 (v2 の印の形) と og.png だけ。
+// イシュー#966 step4: push の道では、名前・プロフィール・配色・反映と未反映の印を出さず、
+// 管理画面への入口を出す。タグの欄は公開パネルに在る (#1022)。送る中身は記事の頁 (v2 の印の形) と og.png だけ。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
+import { openPublishPanelOfNewArticle } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, plusStateForTest, HUB_BASE } from './helpers/gate-hub.js';
 
 async function setup(page, { plus = false } = {}) {
@@ -14,11 +15,6 @@ async function setup(page, { plus = false } = {}) {
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
     return hub;
-}
-
-async function openSettings(page) {
-    await page.evaluate(() => window.bookshelf.openPublishSettingsModal());
-    await expect(page.locator('#publish-settings-modal')).toHaveClass(/show/);
 }
 
 async function createArticle(page, title) {
@@ -45,13 +41,15 @@ async function sendFromRow(page, hub, id) {
 
 const REMOVED = ['#setting-public-name', '#pub-profile', '#pub-reflect-bar', '#pub-profile-pending', '#art-site-theme'];
 
-test.describe('公開の設定と送る中身 (push の道・イシュー#966)', () => {
-    test('① push の道: 名前・プロフィール・配色・反映・未反映の印は出ず、管理画面への1行とタグの欄が出る', async ({ page }) => {
+test.describe('管理画面への入口と送る中身 (push の道・イシュー#966)', () => {
+    test('① push の道: 名前・プロフィール・配色・反映・未反映の印は出ず、一覧の ⋯ に管理画面の入口・公開パネルにタグの欄が出る', async ({ page }) => {
         await setup(page, { plus: true });
-        await openSettings(page);
-        const row = page.locator('#pub-push-admin');
-        await expect(row).toBeVisible();
-        await expect(page.locator('#pub-push-admin-link')).toHaveAttribute('href', `${new URL(HUB_BASE).origin}/me?tab=settings`);
+        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+        await page.locator('#art-head-more').click();
+        await expect(page.locator('#art-head-admin')).toBeVisible();
+        await expect(page.locator('#art-head-admin')).toHaveAttribute('href', `${new URL(HUB_BASE).origin}/me?tab=posts`);
+        await page.keyboard.press('Escape');
+        await openPublishPanelOfNewArticle(page);
         for (const sel of REMOVED) await expect(page.locator(sel), sel).toHaveCount(0);
         await expect(page.locator('#setting-affiliate-id')).toBeVisible();
     });

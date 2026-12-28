@@ -77,7 +77,6 @@
         if (c.view === 'book' && c.asin) return `#book/${encodeURIComponent(c.asin)}${c.from ? `?from=${encodeURIComponent(c.from)}` : ''}`;
         // イシュー#468: 公開にURLを持たせる(#/settingsは見送り→イシュー#494で対応)
         if (c.view === 'publish') return c.id ? `#/publish/${encodeURIComponent(c.id)}` : '#/publish';
-        if (c.view === 'publish-settings') return '#/publish/settings';
         if (c.view === 'settings') return '#/settings'; // イシュー#494: 本体設定モーダル
         if (c.view === 'plugins') return '#/plugins'; // イシュー#943: プラグインの専用ページ
         return '';
@@ -224,7 +223,7 @@
     const OVERLAY_FACES = ['drawer', 'command-palette'];
     // イシュー#568: 面としてだけ存在する route (直リンク・ブックマーク・hash 変更・起動で「着地」しうる)。
     // この route に居て面が1つも無い = ブラウザか起動処理が段の無いエントリを既に作った状態 = 着地
-    const LANDING_VIEWS = ['publish', 'publish-settings', 'settings']; // hash 遷移で静かに閉じる面 (旧 _closeOverlayFacesSilently)
+    const LANDING_VIEWS = ['publish', 'settings']; // hash 遷移で静かに閉じる面 (旧 _closeOverlayFacesSilently)
     // 本詳細を開いたまま UI から本棚を切り替えた時の扱い (②指示=C。A/B は定数1つで切替・ハヘロ決裁待ち)
     //   C: route は本棚・book はそのまま (現状)  A: book を閉じる  B: route を #book/asin?from=新本棚 に保つ
     const SHELF_SWITCH_WITH_BOOK = 'C';
@@ -308,7 +307,7 @@
                 const route = canonRoute(input.route);
                 return { ...s, faces, route, source: 'ui' };
             }
-            // 単一 face を除去しつつ route を戻す (設定・公開の設定の × 閉じ。汎用)
+            // 単一 face を除去しつつ route を戻す (設定の × 閉じ。汎用)
             case 'closeFace3': {
                 const faces = s.faces.filter((f) => f.id !== input.id);
                 const route = input.route ? canonRoute(input.route) : { view: 'main' };
@@ -333,10 +332,10 @@
                 const faces = s.faces.filter((f) => !removeIds.includes(f.id));
                 return { ...s, faces, source: 'ui' };
             }
-            // 公開記事モーダルの × 閉じ。記事サブ状態 (閲覧/編集/一覧/公開の設定) をまとめて除去し route を戻す。
+            // 公開記事モーダルの × 閉じ。記事サブ状態 (閲覧/編集/一覧) をまとめて除去し route を戻す。
             // 旧実装は _modalHistPop を複数回individually呼んでいた (= 別々の apply) のを1回に統合 (#442 step3の崩れの原因)
             case 'closePublish3': {
-                const removeIds = ['art-edit-mode', 'art-viewing', 'publish-settings-modal', 'publish-pages-modal'];
+                const removeIds = ['art-edit-mode', 'art-viewing', 'publish-pages-modal'];
                 const faces = s.faces.filter((f) => !removeIds.includes(f.id));
                 const route = input.route ? canonRoute(input.route) : { view: 'main' };
                 return { ...s, faces, route, source: 'ui' };
@@ -440,7 +439,7 @@
                 // 段の無い着地エントリが既にあるので、その上に push せず、そのエントリを面の段として引き継ぐ (replace)。
                 // 面に landed と ret (開く前の画面の route。hash 変更の着地ならその前の route・起動の着地ならホーム) を付ける。
                 // 閉じる時は go で着地エントリへ戻らず、ret の URL へ replace する = 戻るで開き直らず、URL と画面が揃う。
-                // 着地3種 (publish・publish-settings・settings) はみなここを通る (画面ごとの分岐は足さない)
+                // 着地2種 (publish・settings) はみなここを通る (画面ごとの分岐は足さない)
                 let landOp = null;
                 const prevIds = new Set(prev.faces.map((f) => f.id));
                 const nextIds = new Set(next.faces.map((f) => f.id));
@@ -502,7 +501,7 @@
             switchTo(fromIds, toId, extra, close, route, meta) {
                 return this.apply({ type: 'switchFace3', fromIds, toId, extra: extra || null, close, route }, Object.assign({ replace: true }, meta || {}));
             },
-            // 単一 face の除去 + route 復元を1 apply で (設定・公開の設定の × 閉じ)
+            // 単一 face の除去 + route 復元を1 apply で (設定の × 閉じ)
             closeFace(id, route, meta) { return this.apply({ type: 'closeFace3', id, route }, Object.assign({ replace: true }, meta || {})); },
             // 公開記事モーダルの × 閉じ専用 (記事サブ状態を一括除去)。unwind:true (イシュー#495) =
             // 除去される各faceは開いた時点でそれぞれ実エントリをpushしていた保証があるため、

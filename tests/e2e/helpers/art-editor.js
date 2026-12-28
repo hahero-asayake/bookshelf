@@ -416,3 +416,32 @@ export function createArticlesAndRenderList(page, articles) {
         window.bookshelf._artRenderList();
     }, articles);
 }
+
+// フォルダの無い local の adapter で記事を作れるように、読み書きをメモリに差し替え、保存先につないだ扱いにする
+export async function mockArticleStorage(page) {
+    await page.evaluate(() => {
+        const mem = new Map();
+        const adapter = window.bookshelf.storage.adapter;
+        adapter.readJSON = async (path) => (mem.has(path) ? JSON.parse(JSON.stringify(mem.get(path))) : null);
+        adapter.writeJSON = async (path, data) => { mem.set(path, JSON.parse(JSON.stringify(data))); };
+        window.bookshelf._isSyncReady = () => true;
+    });
+}
+
+// 新しい記事を作って公開パネル (push) を開く (イシュー#1022: 送り先の切り替えと自分のタグの欄はこの中に在る)
+export async function openPublishPanelOfNewArticle(page) {
+    await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+    await page.locator('#art-new').click();
+    await expect(page.locator('#art-edit-view')).toBeVisible();
+    const edit = page.locator('#art-mode-edit'); // 開いた直後が閲覧の状態なら編集へ (push の押す所は編集の状態だけに出る)
+    if (await edit.isVisible()) await edit.click();
+    await page.locator('#art-publish-header:visible, #art-bar-publish:visible').first().click();
+    await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
+}
+
+// 公開パネルの「送り先」の［変更］を押して、切り替えの欄を出す
+export async function openPublishTargetEdit(page) {
+    const edit = page.locator('#art-pub-target-edit');
+    if (!(await edit.isVisible())) await page.locator('#art-pub-target-change').click();
+    await expect(edit).toBeVisible();
+}
