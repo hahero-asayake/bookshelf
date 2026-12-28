@@ -5444,7 +5444,7 @@ class _ArticleEditorMethods {
         const list = document.getElementById('art-pub-check-list');
         if (det && sum && list) {
             const reqNg = check.rows.filter(r => r.required && !r.ok).length;
-            sum.innerHTML = `<span class="h-icon" data-icon="${reqNg ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>push 前チェック：${reqNg ? `pushできません（${reqNg}件）` : (check.warns ? `確認が${check.warns}件` : '問題ありません')}`;
+            sum.innerHTML = `<span class="h-icon" data-icon="${reqNg ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>push前チェック：${reqNg ? `pushできません（${reqNg}件）` : (check.warns ? `確認が${check.warns}件` : '問題ありません')}`;
             det.classList.toggle('is-ng', reqNg > 0);
             // NG (必須の欠け) の時だけ自動で開く
             det.open = reqNg > 0;
@@ -5467,7 +5467,7 @@ class _ArticleEditorMethods {
             // 名前は管理画面が正本 (アプリに名前の欄は無い)＝管理画面へ送る (イシュー#984)
             const adminUrl = ctx.target === 'hub' ? this._artHubAdminUrl() : '';
             const adminA = (t) => adminUrl ? `<a href="${esc(adminUrl)}" target="_blank" rel="noopener" class="art-pub-link art-pub-admin-link">${t}</a>` : '';
-            const nameLine = (ctx.name ? `${esc(ctx.name)} として push します${adminUrl ? `（名前は${adminA('管理画面')}で変えます）` : ''}。` : `名前が未設定です。${adminA('管理画面で決めます')}`);
+            const nameLine = (ctx.name ? `${esc(ctx.name)} としてpushします${adminUrl ? `（名前は${adminA('管理画面')}で変えます）` : ''}。` : `名前が未設定です。${adminA('管理画面で決めます')}`);
             tgt.innerHTML = `<p class="art-pub-line"><span>送り先：<b>${label}</b>（いつもの）</span><button type="button" class="art-pub-link art-pub-link-btn" id="art-pub-target-change" aria-controls="art-pub-target-edit" aria-expanded="${this._artPubTargetOpen ? 'true' : 'false'}">変更</button></p>
                 ${hubTopUrl ? `<p class="art-pub-note"><a href="${esc(hubTopUrl)}" target="_blank" rel="noopener" title="${esc(hubTopUrl)}" class="art-pub-link art-pub-hub-link"><span class="h-icon" data-icon="external-link" data-icon-size="12"></span>${esc(ART_PP_HUB_LINK_TEXT)}</a></p>` : ''}
                 ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の一覧・タグ検索に載りません。</p>' : ''}

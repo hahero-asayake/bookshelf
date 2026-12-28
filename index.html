@@ -899,7 +899,7 @@
             <!-- 一覧ビュー -->
             <div id="art-list-view">
                 <div class="pp-list-head">
-                    <p class="pp-hint">本棚を素材にした記事を作り、公開します。送り先は push の画面で選べます。</p>
+                    <p class="pp-hint">本棚を素材にした記事を作り、公開します。送り先はpushの画面で選べます。</p>
                     <p class="pp-hint pp-push-dest" id="art-push-dest"></p><!-- イシュー#966:「送り先：Asayake Reads／GitHub」(変えるのは公開パネルの「送り先」の節・Reads の字は自分のページへのリンク＝イシュー#1022) -->
                     <div class="pp-list-head-actions">
                         <a id="art-admin-open" class="btn btn-secondary btn-small" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>管理画面を開く</a>
@@ -1742,7 +1742,7 @@
     <script defer src="js/filter-items.js?v=2026122051"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2026122821"></script>
+    <script defer src="js/bookshelf.js?v=2026122823"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1752,7 +1752,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026122821"></script>
+    <script defer src="js/screens/article-editor.js?v=2026122823"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026122821"></script>

@@ -188,7 +188,7 @@ test('送り先: 1行サマリ＋［変更］。GitHub の連携の案内は送�
     await expect(tgt.locator('a.art-pub-link')).toHaveText(['管理画面']);
     await expect(page.locator('#art-pub-target-change')).toHaveText('変更');
     await expect(page.locator('#art-pub-target-edit')).toBeHidden();   // 切り替えは畳んである
-    await expect(tgt).toContainText('テスト太郎 として push します');
+    await expect(tgt).toContainText('テスト太郎 としてpushします');
     await expect(tgt.locator('a.art-pub-admin-link')).toHaveAttribute('href', 'https://hub.example.test/me?tab=posts');
     // 「設定で連携」はパネルを閉じて設定の同期を開く
     await openPublishTargetEdit(page);

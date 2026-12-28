@@ -7221,7 +7221,7 @@ class VirtualBookshelf {
             // 共有ハブ公開: GitHub repo は不要。ハブへのログインだけ確認
             const hub = (SyncConfigManager.load().hub) || {};
             if (!(hub.key && hub.apiBase)) {
-                await this._confirmOpenSettings('Asayake Reads への push には、ログインが要ります。', 'account-section');
+                await this._confirmOpenSettings('Asayake Reads へのpushには、ログインが要ります。', 'account-section');
                 return { ok: false, reason: 'hub' };
             }
         } else {

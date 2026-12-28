@@ -1,6 +1,6 @@
 // イシュー#984: 記事エディタの整理 (機能に影響する所だけ・ハヘロ決裁 2026-12-20 06:32)。
 // 1) 書く画面の頭の押す所と下の帯の字も「push」(押すと開く公開パネルの題・ボタンと同じ)。
-// 2) 公開パネルは「送り先」「push 前チェック」の字。名前の行は管理画面へ送る。
+// 2) 公開パネルは「送り先」「push前チェック」の字。名前の行は管理画面へ送る。
 // 3) GitHub の公開先のリポジトリが未設定の時の確かめの箱は、欄の在る公開パネルの「送り先」を開く (アプリの設定へ送らない・#1022)。
 // ハブの模擬 (gate-hub.js) に、人の操作 (カードの［編集］・頭の押す所) で通す。
 import { test, expect } from './helpers/test-base.js';
@@ -46,7 +46,7 @@ test('書く画面の押す所と公開パネルの字が push にそろう', as
     await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', 'push');
     await openPanel(page);
     await expect(page.locator('#art-pub-target .art-pub-line')).toContainText('送り先：Asayake Reads');
-    await expect(page.locator('#art-pub-check-sum')).toContainText('push 前チェック');
+    await expect(page.locator('#art-pub-check-sum')).toContainText('push前チェック');
     // 名前は管理画面が正本＝管理画面へのリンク
     const nameLine = page.locator('#art-pub-target .art-pub-name-line');
     await expect(nameLine.locator('a.art-pub-admin-link')).toHaveAttribute('href', /\/me/);
