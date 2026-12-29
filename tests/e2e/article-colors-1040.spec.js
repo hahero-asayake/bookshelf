@@ -4,7 +4,7 @@
 // 比べる値は tests/fixtures/article-colors-1040.json (切り出す前のコードから取った物)。作り直さない。
 // ⑤ 保存先を決めていない時は、記事を開く面が無い (一覧は空・［新規］は押せない)＝記事の色を見る道が無い。
 //    開いている間に接続が外れた時は、エディタが開いたままなので、そこで色が同じ事を見る。
-// OGP の絵の色は12色とも tests/unit/article-colors-1040.test.js。ここでは一覧の絵が出る道を1色で通す。
+// OGP の絵は記事の配色によらず同じ色 (イシュー#1067・ADR-260)。ここでは一覧の絵が出る道を1色で通す。
 import { readFileSync } from 'node:fs';
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
@@ -189,7 +189,7 @@ test.describe('② 切っている', () => {
         expect(siteColors(hub, LEGACY)).toEqual(expectedSite(LEGACY));
     });
 
-    test('一覧の絵が出て、その色が記事の色と同じ', async ({ page }) => {
+    test('一覧の絵が出て、その色は記事の配色によらず同じ', async ({ page }) => {
         await boot(page, 'off', { colors: ['gold-comp'] });
         await openList(page);
         const img = card(page, 'art-gold-comp').locator('.pp-card-art img').first();
@@ -201,7 +201,7 @@ test.describe('② 切っている', () => {
             for (let i = 0; i < d.length; i += 4) { const k = '#' + [d[i], d[i + 1], d[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join(''); n.set(k, (n.get(k) || 0) + 1); }
             return [...n].sort((a, b) => b[1] - a[1])[0][0];
         });
-        expect(px).toBe(BEFORE.colors['gold-comp'].ogp.bg);
+        expect(px).toBe('#f6f5f1'); // 絵の地の色 (PublishOgpImage.COLORS.bg)
     });
 });
 
