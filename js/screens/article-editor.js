@@ -565,7 +565,7 @@ class _ArticleEditorMethods {
         const st = this._modalHistStack || [];
         const has = (id) => st.some((e) => e.id === id);
         if (!has('art-viewing')) this._surface().open('art-viewing', { close: (o) => this._artOnEditFaceBack(o, (x) => this._artShowList(x)), extra: { articleId: this._artEditingId }, route: { view: 'publish', id: this._artEditingId } });
-        if ((this._artMode === 'edit' || this._artMode === 'form') && !has('art-edit-mode')) this._surface().open('art-edit-mode', { close: (o) => this._artOnEditFaceBack(o, (x) => this._artCompleteEdit(x)), extra: { articleId: this._artEditingId } });
+        if (!this._artFinishOn() && (this._artMode === 'edit' || this._artMode === 'form') && !has('art-edit-mode')) this._surface().open('art-edit-mode', { close: (o) => this._artOnEditFaceBack(o, (x) => this._artCompleteEdit(x)), extra: { articleId: this._artEditingId } });
     }
 
     // イシュー#771 ②: 公開の一覧ごと閉じて入口 (控えた route) へ帰る。閉じ方は × と同じ closePublish (1 apply で記事の段も外す)。
@@ -599,7 +599,9 @@ class _ArticleEditorMethods {
         this._artCloseSheet(); // ビュー切替でボトムシートも畳む (開いていなければ no-op)
         // イシュー#595: 戻る操作など await できない経路でも、保留中の保存を確定してから一覧を描き直す
         // (確定はawaitできないので、下の同期の描画のあとで、確定が済んだら一覧をもう一度描く)
-        if (!skipSave && (this._artSaveTimer || this._artMode === 'edit' || this._artMode === 'form')) {
+        // artFinish: 開いている間はいつも編集の状態＝状態では決めず、予約が在る時だけ確定する (変えていなければ updatedAt を進めない)
+        const settleByMode = this._artMode === 'form' || (this._artMode === 'edit' && !this._artFinishOn());
+        if (!skipSave && (this._artSaveTimer || settleByMode)) {
             this._artFlushSave().then(() => {
                 const lv = document.getElementById('art-list-view');
                 if (lv && !lv.hidden) this._artRenderList();
@@ -1836,7 +1838,9 @@ class _ArticleEditorMethods {
     // _artHistHandOver) が別途管理するので対象外・prevMode==='form' の時は push/pop どちらの条件にも
     // 合致しない)。edit→view の能動遷移 (#art-mode-done/#art-bar-done) は積んだ段を history.back 相当で畳む。
     _artSetMode(mode) {
-        const newMode = (mode === 'edit' || mode === 'form') ? mode : 'view';
+        // artFinish: 閲覧の状態を持たない (開いたらすぐ書ける)。編集の段 (art-edit-mode) も積まない
+        const fin = this._artFinishOn();
+        const newMode = (mode === 'edit' || mode === 'form') ? mode : (fin ? 'edit' : 'view');
         const prevMode = this._artMode;
         // 「編集」⇄「完了」は同じ場所の相手へ (押したボタンが消えるため)
         if (prevMode !== newMode) {
@@ -1844,7 +1848,9 @@ class _ArticleEditorMethods {
             const pressed = ae && (ae.id === 'art-mode-edit' || ae.id === 'art-mode-done' || ae.id === 'art-bar-done');
             if (pressed) this._overlays().handoffFocus(ae, newMode === 'view' ? '#art-mode-edit' : '#art-mode-done');
         }
-        if (prevMode === 'view' && newMode === 'edit') {
+        if (fin) {
+            /* no-op: 段は art-viewing の1つだけ */
+        } else if (prevMode === 'view' && newMode === 'edit') {
             this._surface().open('art-edit-mode', { close: (o) => this._artOnEditFaceBack(o, (x) => this._artCompleteEdit(x)), extra: { articleId: this._artEditingId } });
         } else if (prevMode === 'edit' && newMode === 'view') {
             this._surface().close('art-edit-mode', {});
@@ -1865,6 +1871,8 @@ class _ArticleEditorMethods {
     // ここで再度 _modalHistPop は呼ばない・呼ぶと二重popになる)。
     async _artCompleteEdit({ fromHistory = false } = {}) {
         if (this._artMode !== 'edit') return; // 既に別モードへ遷移済みなら何もしない (二重発火ガード)
+        // artFinish: 編集を終える道が無い (ここは予約を見ずに確定する＝変えていなくても updatedAt が進むので通さない)
+        if (this._artFinishOn()) return;
         await this._artFlushSave().catch(() => {});
         this._artMode = 'view';
         const view = document.getElementById('art-edit-view');
@@ -2521,6 +2529,7 @@ class _ArticleEditorMethods {
         // X3(イシュー#528): ⋯は編集中も出す。旧仕様(id=既存記事のみ)は新規作成直後に隠れていた。
         const ops = document.getElementById('art-page-ops'); if (ops) ops.hidden = false;
         document.getElementById('art-title').value = this._artDraft.title || '';
+        this._artSyncHeadTitle();
         this._artRenderTags();
         this._artRenderBlocks();
         this._artRenderDrawerShelfSelect();
@@ -2832,6 +2841,7 @@ class _ArticleEditorMethods {
 
     _artOnTitleInput() {
         this._artDraft.title = document.getElementById('art-title').value;
+        this._artSyncHeadTitle();
         this._artScheduleSave();
     }
 
@@ -4444,6 +4454,23 @@ class _ArticleEditorMethods {
         return def;
     }
 
+    // イシュー#1065 artFinish (案イ): エディタを「開いたらすぐ書ける」形にし、出す前の事を「仕上げとpush」へ寄せる。
+    // 閲覧の状態と［編集］［完了］を持たない (段は art-viewing の1つ・戻る1回で一覧)。案イの全部をこの1本で分ける。
+    _artFinishOn() {
+        const ART_FINISH_DEFAULT = false;
+        return this._artFlagOn('artFinish', ART_FINISH_DEFAULT);
+    }
+
+    // artFinish: 頭の題 (読むだけ・#art-title-text) を下書きの題に揃える。題を打つ所は記事の中 (_artEditTitleInline)
+    _artSyncHeadTitle() {
+        const txt = document.getElementById('art-title-text');
+        if (!txt) return;
+        const t = (this._artDraft && this._artDraft.title) || '';
+        txt.textContent = t || '無題の記事';
+        txt.classList.toggle('is-empty', !t);
+        if (t) txt.title = t; else txt.removeAttribute('title');
+    }
+
     // ① artSix: #759 の6つ (PC の引き出しを真ん中に・編集状態では出さない・ここに追加を常に・本棚の一括の段・空のブロックの案内・表のボタン)
     _artSixOn() {
         const ART_SIX_DEFAULT = true;
@@ -4586,6 +4613,7 @@ class _ArticleEditorMethods {
         this._artDraftBase = cur;
         this._artSyncDraftRemoteBase();
         const t = document.getElementById('art-title'); if (t) t.value = this._artDraft.title || '';
+        this._artSyncHeadTitle();
         this._artRenderTags();
         this._artRenderBlocks();
         this._artSaveDraftToLocalStorage();
@@ -4616,6 +4644,7 @@ class _ArticleEditorMethods {
                 if (ca && !(tIn && document.activeElement === tIn)) {
                     this._artDraft.title = ca.title;
                     if (tIn) tIn.value = ca.title || '';
+                    this._artSyncHeadTitle();
                     if (!this._artTyping()) this._artRenderBlocks();
                 }
             }
@@ -4731,6 +4760,7 @@ class _ArticleEditorMethods {
         this._artDraft.title = t;
         const el = document.getElementById('art-title');
         if (el) el.value = t;
+        this._artSyncHeadTitle();
     }
 
     // ⑤ writeEntry: 新しい記事を開いて編集の状態にする (本の詳細と本棚の画面の入口で共通)。
@@ -4828,6 +4858,18 @@ class _ArticleEditorMethods {
     _artApplyFlagClasses() {
         const view = document.getElementById('art-edit-view');
         if (view) view.classList.toggle('is-six', this._artSixOn());
+        // artFinish: 頭は ← ・題 (読むだけ)・状態・［仕上げとpush］・⋯ (出し分けは css #art-edit-view.is-finish)
+        const fin = this._artFinishOn();
+        if (view) view.classList.toggle('is-finish', fin);
+        const pub = document.getElementById('art-publish-header');
+        if (pub) {
+            const label = fin ? '仕上げとpush' : 'push';
+            const lbl = pub.querySelector('.art-hd-lbl');
+            if (lbl && lbl.textContent !== label) lbl.textContent = label;
+            pub.title = label;
+            pub.setAttribute('aria-label', label);
+        }
+        this._artSyncHeadTitle();
     }
 
     // 900px超限定のユーザー操作による畳み (イシュー#168)。棚が空のとき自動で隠す

@@ -9229,6 +9229,28 @@ body.select-mode .drag-handle { display: none; }
     #art-edit-view[data-art-mode="edit"] .art-wrap { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 }
 
+/* ===== イシュー#1065 artFinish (案イ): 開いたらすぐ書けるエディタの頭 =====
+   頭は ← ・題 (読むだけ)・状態・［仕上げとpush］・⋯。閲覧⇄編集の切り替え・見た目のボタン・390 の下の帯は出さない。
+   主の色は［仕上げとpush］の1つ。切り替え bookshelf.flag.artFinish が切の時はこの節は当たらない。 */
+.art-title-text { display: none; }
+#art-edit-view.is-finish .art-hd .art-title-input,
+#art-edit-view.is-finish .art-hd #art-mode-edit,
+#art-edit-view.is-finish .art-hd #art-mode-done,
+#art-edit-view.is-finish .art-hd #art-look-btn,
+#art-edit-view.is-finish #art-edit-bottom-bar { display: none; }
+#art-edit-view.is-finish .art-hd .art-title-text { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 1.05rem; font-weight: 700; color: var(--fg); padding: 0.3rem 0; }
+#art-edit-view.is-finish .art-hd .art-title-text.is-empty { color: var(--muted); font-weight: 600; }
+#art-edit-view.is-finish .art-hd .art-hd-publish-group { flex: none; }
+@media (max-width: 600px) {
+    /* 390: 題 (1行目) と状態 (2行目)・［仕上げとpush］は字つきで頭に残す (下の帯が無いため) */
+    #art-edit-view.is-finish[data-art-mode="edit"] .art-hd .art-hd-publish-group { display: block; }
+    #art-edit-view.is-finish .art-hd #art-publish-header .art-hd-lbl { display: inline; }
+    #art-edit-view.is-finish .art-hd #art-publish-header { min-height: 44px; white-space: nowrap; }
+    #art-edit-view.is-finish .art-hd .art-title-text { font-size: 0.95rem; padding: 0; max-width: 100%; }
+    #art-edit-view.is-finish[data-art-mode="edit"] .art-wrap { padding-bottom: 0; }
+}
+
 /* 構成A: キーボード表示中の補助バー (イシュー#276 step3・モック pair-A-kb)。
    JS (_artBindViewportScroll) が visualViewport の縮みで #art-edit-view に is-kb-open を付け、
    #art-kb-bar の top を visualViewport の下端 (=キーボード直上) に追従させる。
