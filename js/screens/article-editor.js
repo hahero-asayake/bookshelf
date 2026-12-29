@@ -1388,6 +1388,15 @@ class _ArticleEditorMethods {
         if (name) name.hidden = !isHub;
         const gh = document.getElementById('art-target-gh-note');
         if (gh) gh.hidden = isHub;
+        // 共有画像に出す名前 (GitHub の時だけ。Reads の絵はロゴ)。空欄の時に出る名前を欄の中に薄く見せる
+        const ogpSec = document.getElementById('art-ogp-name-sec');
+        const ogpName = document.getElementById('setting-ogp-site-name');
+        if (ogpSec) ogpSec.hidden = isHub;
+        if (ogpName) {
+            const s = (this.userData || {}).settings || {};
+            ogpName.placeholder = PublishArticleGenerator.shareImageName({ ...s, ogpSiteName: '' });
+            if (document.activeElement !== ogpName) ogpName.value = s.ogpSiteName || '';
+        }
         const nm = document.getElementById('art-target-name');
         if (nm) nm.textContent = ctx.name || '未設定（管理画面で決めます）';
         const page = document.getElementById('art-target-page');
@@ -3509,6 +3518,7 @@ class _ArticleEditorMethods {
         sheet.classList.toggle('is-look-list', this._artLookListOn());
         sheet.hidden = false;
         { const pm = document.getElementById('art-publish-modal'); if (pm) { pm.classList.toggle('is-looking', this._artFinOpen()); } }
+        if (this._artFinOgpOn()) this._artFinSetView('sp'); // 共有画像は見た目で変わらない＝選ぶ間は記事の姿を見せる
         this._artFinScrollTop(); // 選ぶ間は、出る姿の頭 (題と最初のブロック) を見せる
         this._artPlaceLookSheet();
         if (!this._artLookPlaceBound) {
@@ -5085,8 +5095,8 @@ class _ArticleEditorMethods {
                 if (sheet) pm.appendChild(sheet);
                 const close = document.getElementById('art-pub-close');
                 if (close) { close.innerHTML = '<span class="h-icon" data-icon="arrow-left" data-icon-size="18"></span>'; close.setAttribute('aria-label', '戻る'); close.title = '戻る'; }
-                const w = (id, pc) => { const el = document.getElementById(id); if (el) el.addEventListener('click', () => this._artFinSetWidth(pc)); };
-                w('art-fin-w-sp', false); w('art-fin-w-pc', true);
+                const w = (id, v) => { const el = document.getElementById(id); if (el) el.addEventListener('click', () => this._artFinSetView(v)); };
+                w('art-fin-w-sp', 'sp'); w('art-fin-w-pc', 'pc'); w('art-fin-w-ogp', 'ogp');
                 const retry = document.getElementById('art-fin-pv-retry');
                 if (retry) retry.addEventListener('click', () => this._artRenderFinPreview());
                 if (typeof window.applyIcons === 'function') window.applyIcons(pm);
@@ -5108,6 +5118,7 @@ class _ArticleEditorMethods {
         if (!frame || !this._artDraft || !this.publishArticleGenerator || !this._artFinOpen()) return;
         const gen = (this._artFinGen || 0) + 1;
         this._artFinGen = gen;
+        this._artRenderFinOgp();
         const tempArticle = { ...this._artDraft, id: this._artDraft.id || '_preview', slug: 'preview', publicId: 'preview' };
         let html = '';
         // 組めなかった・止まった時は、空のままにせず［再試行］を出す (前のプレビューの窓と同じ道)
@@ -5160,12 +5171,53 @@ class _ArticleEditorMethods {
         else val.textContent = ctx.target === 'github' ? '付けない（運営の広告も付きません）' : '付けない';
     }
 
-    _artFinSetWidth(pc) {
+    // 出る姿の見方: 'sp' スマホ幅・'pc' PC幅・'ogp' 共有画像
+    _artFinSetView(v) {
         const box = document.getElementById('art-fin-pv-box');
-        if (box) box.classList.toggle('is-pc', !!pc);
-        const sp = document.getElementById('art-fin-w-sp'); const p = document.getElementById('art-fin-w-pc');
-        if (sp) sp.setAttribute('aria-pressed', pc ? 'false' : 'true');
-        if (p) p.setAttribute('aria-pressed', pc ? 'true' : 'false');
+        if (!box) return;
+        box.classList.toggle('is-pc', v === 'pc');
+        box.classList.toggle('is-ogp', v === 'ogp');
+        for (const k of ['sp', 'pc', 'ogp']) {
+            const b = document.getElementById(`art-fin-w-${k}`);
+            if (b) b.setAttribute('aria-pressed', k === v ? 'true' : 'false');
+        }
+        box.scrollTop = 0;
+        this._artRenderFinOgp();
+    }
+
+    _artFinOgpOn() { const box = document.getElementById('art-fin-pv-box'); return !!(box && box.classList.contains('is-ogp')); }
+
+    // 共有画像 (リンクを貼った時に出る絵)。一覧の絵・push の og.png と同じ口 (_artOgpArgs → ogpArgs) と同じ控えで作る＝push した時と同じ絵
+    async _artRenderFinOgp() {
+        const img = document.getElementById('art-fin-ogp-img');
+        const msg = document.getElementById('art-fin-ogp-msg');
+        const cache = this._artOgpCache();
+        if (!img || !msg || !this._artDraft || !this._artFinOpen() || !this._artFinOgpOn()) return;
+        const gen = (this._artFinOgpGen || 0) + 1;
+        this._artFinOgpGen = gen;
+        try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (_) { /* no-op */ }
+        let r = null;
+        // 控えは同じ記事の作りかけを1本に畳む＝前の設定の絵が返ることがある。今の設定の hash になるまで作る
+        for (let i = 0; i < 3; i++) {
+            if (gen !== this._artFinOgpGen || !this._artDraft) return;
+            const a = { ...this._artDraft };
+            const g = cache && this._artOgpArgs(a);
+            if (!g) break;
+            try { r = await cache.ensure(g.article, g.theme, g.opts); } catch (_) { r = null; }
+            if (!r || !r.ok || r.hash === this._artOgpHashOf(a)) break;
+        }
+        if (gen !== this._artFinOgpGen) return;
+        const ok = !!(r && r.ok);
+        if (ok && img.dataset.hash !== r.hash) {
+            if (this._artFinOgpUrl) URL.revokeObjectURL(this._artFinOgpUrl);
+            this._artFinOgpUrl = URL.createObjectURL(r.png instanceof Blob ? r.png : new Blob([r.bytes || r.png], { type: 'image/png' }));
+            img.src = this._artFinOgpUrl;
+            img.dataset.hash = r.hash;
+        }
+        const mark = this._artPushTarget() === 'hub' ? 'Asayake Reads' : PublishArticleGenerator.shareImageName((this.userData || {}).settings || {});
+        img.alt = `共有画像（右下は「${mark}」）`;
+        img.hidden = !ok;
+        msg.textContent = ok ? 'リンクを SNS などに貼った時に出る絵です。' : 'この端末では作れません。共有画像なしでpushします。';
     }
 
     // 足りない物の行を押した時の直す所。題・本はエディタへ戻る、タグはその場で選ぶ
@@ -6092,6 +6144,10 @@ class _ArticleEditorMethods {
         { const sh = document.getElementById('art-target-sheet'); if (sh && !sh.hidden) this._artSyncTargetSheet(); }
         const m = document.getElementById('art-publish-modal');
         if (m && m.classList.contains('show') && this._artDraft) this._artRenderPublishPanel();
+        this._artRenderFinPreview(); // 「広告」の行と共有画像は送り先で変わる (面が開いている時だけ描く)
+        // 一覧の絵も今の送り先の姿にする
+        const lv = document.getElementById('art-list-view');
+        if (lv && !lv.hidden && lv.getClientRects().length) this._artRenderList();
     }
 
     // 自分のタグの欄を変えた後。欄から直接ラジオを押すと、欄の change はその押下の途中に来る＝ここで節を描き直すと
@@ -6151,6 +6207,7 @@ class _ArticleEditorMethods {
         // イシュー#742: 狭幅 (<=900px) は中身の高さのシートとして下から出す (narrow:'fit')。切り替えは _artPubSheetOn
         const finFace = this._artFinishOn(); // artFinish: 全画面の面 (下から出るシートにしない)
         m.classList.remove('is-pushed', 'is-looking');
+        if (finFace && !switchFrom && this._artFinOgpOn()) this._artFinSetView('sp'); // 開き直した時は記事の姿から
         this._overlays().open(m, { kind: 'modal', size: finFace ? 'full' : 'md', hist: false, narrow: !finFace && this._artPubSheetOn() ? 'fit' : undefined });
         if (finFace) { this._artRenderTagRow(); this._artRenderPublishPanel(); this._artRenderFinPreview(); }
         const opts = { close: (o) => this._artClosePublishPanel(o), extra: { articleId: this._artEditingId } };

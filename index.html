@@ -998,7 +998,7 @@
                 </div>
             </div>
             <!-- イシュー#1065 artFinish: 送り先の設定 (一度決める物の1枚・Surface の art-target-sheet)。欄は切り替えが入の時に push のパネルと一覧の ⋯ から移す (_artSetupTargetSheet)。
-                 共有画像に出す名前の欄は #art-target-slot の下に足す -->
+                 共有画像に出す名前の欄 (#art-ogp-name-sec) は送り先が GitHub の時だけ -->
             <div id="art-target-sheet" class="art-add-sheet art-list-sheet art-target-sheet" role="dialog" aria-modal="true" aria-label="送り先の設定" hidden>
                 <div class="art-add-sheet-backdrop" data-close></div>
                 <div class="art-add-sheet-panel">
@@ -1006,6 +1006,11 @@
                     <p class="art-target-lead">一度決めれば、記事ごとに選ぶ必要はありません。</p>
                     <div id="art-target-slot"></div>
                     <p id="art-target-gh-note" class="art-target-lead" hidden>Asayake Reads の一覧・タグ検索には載りません。</p>
+                    <div id="art-ogp-name-sec" class="publish-config" hidden>
+                        <label class="form-label" for="setting-ogp-site-name">共有画像に出す名前</label>
+                        <input id="setting-ogp-site-name" type="text" autocomplete="off" maxlength="30" aria-describedby="ogp-site-name-hint">
+                        <small class="publish-config-hint" id="ogp-site-name-hint">push済みの記事の絵は、次にその記事をpushした時に替わります。</small>
+                    </div>
                     <div id="art-target-own-slot"></div>
                     <div id="art-target-name-sec"><div class="art-ls-sec">Asayake Reads での名前</div><p id="art-target-name" class="art-target-name"></p></div>
                     <div id="art-target-links" class="art-target-links"><a id="art-target-page" class="art-more-item" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>自分のページを開く</a></div>
@@ -1217,12 +1222,13 @@
                 <!-- イシュー#1065 artFinish: 「仕上げとpush」の面だけに出る物 (.art-fin-only)。出る姿は記事を組む口 (generator.build) の結果をそのまま枠に入れる -->
                 <p class="art-fin-only art-fin-note" id="art-fin-note">ここで変えた事は、pushしなくても残ります。</p>
                 <div class="art-fin-only art-fin-pv" id="art-fin-pv">
-                    <div class="art-fin-pv-bar" role="group" aria-label="出る姿の幅">
+                    <div class="art-fin-pv-bar" role="group" aria-label="出る姿の見方">
                         <span class="art-fin-pv-lbl">出る姿</span>
                         <button type="button" id="art-fin-w-sp" class="btn btn-secondary btn-small" aria-pressed="true">スマホ幅</button>
                         <button type="button" id="art-fin-w-pc" class="btn btn-secondary btn-small" aria-pressed="false">PC幅</button>
+                        <button type="button" id="art-fin-w-ogp" class="btn btn-secondary btn-small" aria-pressed="false">共有画像</button>
                     </div>
-                    <div class="art-fin-pv-box" id="art-fin-pv-box"><iframe id="art-fin-frame" class="art-fin-frame" title="出る姿" tabindex="-1"></iframe><div id="art-fin-pv-stall" class="pp-preview-stall" role="status" hidden><p class="pp-preview-stall-msg">出る姿を表示できませんでした</p><button type="button" id="art-fin-pv-retry" class="btn btn-secondary btn-small">再試行</button></div></div>
+                    <div class="art-fin-pv-box" id="art-fin-pv-box"><iframe id="art-fin-frame" class="art-fin-frame" title="出る姿" tabindex="-1"></iframe><div class="art-fin-ogp" id="art-fin-ogp"><img id="art-fin-ogp-img" alt="" width="1200" height="630" hidden><p id="art-fin-ogp-msg" role="status"></p></div><div id="art-fin-pv-stall" class="pp-preview-stall" role="status" hidden><p class="pp-preview-stall-msg">出る姿を表示できませんでした</p><button type="button" id="art-fin-pv-retry" class="btn btn-secondary btn-small">再試行</button></div></div>
                 </div>
                 <div class="art-fin-only art-fin-rows" id="art-fin-rows">
                     <div id="art-fin-look-slot" class="art-fin-slot"></div>
@@ -1774,10 +1780,10 @@
     <script defer src="js/publish-article-list.js?v=2026113005"></script>
     <script defer src="js/publish-article-store.js?v=2026122831"></script>
     <script defer src="js/vendor/marked.umd.js?v=2026081501"></script>
-    <script defer src="js/publish-ogp-image.js?v=2026123002"></script>
+    <script defer src="js/publish-ogp-image.js?v=2026123004"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
     <script defer src="js/public-profile.js?v=2026122820"></script>
-    <script defer src="js/publish-article-generator.js?v=2026123003"></script>
+    <script defer src="js/publish-article-generator.js?v=2026123004"></script>
     <script defer src="js/exporter.js?v=2026122822"></script>
     <script defer src="js/highlights-store.js?v=2026121768"></script>
     <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>

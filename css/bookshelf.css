@@ -9559,6 +9559,14 @@ body.select-mode .drag-handle { display: none; }
 .art-publish-modal.is-finish .art-fin-pv-bar .btn[aria-pressed="true"] { border-color: var(--accent); font-weight: 700; }
 .art-publish-modal.is-finish .art-fin-pv-box { position: relative; flex: 1 1 0; min-height: 0; overflow: auto hidden; border-top: 1px solid var(--line); background: var(--bg2, #f4f4f4); }
 .art-publish-modal.is-finish .art-fin-frame { display: block; border: 0; width: 100%; height: 100%; background: #fff; }
+/* ［共有画像］を選んだ時は、記事の枠の代わりに絵を1枚出す */
+.art-fin-ogp { display: none; }
+.art-publish-modal.is-finish .art-fin-pv-box.is-ogp { overflow: hidden auto; padding: 0.75rem; }
+.art-publish-modal.is-finish .art-fin-pv-box.is-ogp > .art-fin-frame, .art-publish-modal.is-finish .art-fin-pv-box.is-ogp > .pp-preview-stall { display: none; }
+.art-fin-pv-box.is-ogp > .art-fin-ogp { display: block; max-width: 600px; margin: 0 auto; }
+.art-fin-ogp img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+.art-fin-ogp img[hidden] { display: none; }
+.art-fin-ogp p { margin: 0.5rem 0 0; font-size: 0.82rem; color: var(--fg2); }
 /* 見た目・タグ・広告・送り先は同じ形の1行 */
 .art-publish-modal.is-finish .art-fin-rows:not([hidden]) { border-top: 1px solid var(--line); padding: 0 0.75rem; }
 .art-publish-modal.is-finish .art-fin-rows .art-tag-row > .h-icon { margin: 0; }
@@ -9640,7 +9648,7 @@ body.select-mode .drag-handle { display: none; }
 .art-target-lead { margin: 0 4px 8px; font-size: 0.82rem; color: var(--fg2); }
 .art-target-sheet .publish-config { margin: 0 4px 12px; }
 .art-target-sheet .publish-config select, .art-target-sheet .publish-config input { min-height: 44px; }
-#art-target-sheet .publish-config[hidden], .art-target-links [hidden], #art-target-name-sec[hidden] { display: none; }
+#art-target-sheet .publish-config[hidden], .art-target-links [hidden], #art-target-name-sec[hidden], #art-ogp-name-sec[hidden] { display: none; }
 .art-target-name { margin: 0 4px 8px; font-weight: 700; }
 .art-target-links .art-more-item { min-height: 44px; }
 .art-target-links .pp-head-free-note { max-width: none; }

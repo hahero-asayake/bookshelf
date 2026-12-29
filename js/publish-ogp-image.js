@@ -58,7 +58,7 @@ class PublishOgpImage {
         const colors = PublishOgpImage.COLORS;   // theme・opts.tokens は受けるが絵には使わない (イシュー#1067)
         const measure = typeof opts.measure === 'function' ? opts.measure : PublishOgpImage._estimateWidth;
         // opts.publisher は受けるが絵には使わない (イシュー#896)
-        const siteName = String(opts.siteName || 'AsayakeBookshelf');
+        const siteName = PublishOgpImage._oneLine(opts.siteName) || 'AsayakeBookshelf';
         const hasLogo = opts.logo === 'reads';
         const title = PublishOgpImage._oneLine(article && article.title) || '（無題）';
         const rawTags = ((article && article.tags) || []).map(t => PublishOgpImage._oneLine(t)).filter(Boolean);
@@ -110,7 +110,13 @@ class PublishOgpImage {
         } else {
             // 区切り線 (acc) + サイト名 (sub)。右端 1120 (=W-padR) に揃う
             items.push({ kind: 'rect', x: padL, y: 500, w: textW, h: 2, fill: colors.acc });
-            items.push({ kind: 'text', text: siteName, x: padL + textW, y: 572, font: `26px ${stack}`, fill: colors.sub, align: 'right', baseline: 'alphabetic' });
+            // 名前は利用者が決められる (イシュー#1065)。線の幅 (textW) を超える時は、タグと同じく字を 1px ずつ下げ (下限 20px)、
+            // それでも入らなければ題と同じく末尾を「…」で省略する。入る名前の絵は変わらない＝LAYOUT_VERSION は上げない
+            let sitePx = 26;
+            while (sitePx > 20 && measure(siteName, `${sitePx}px ${stack}`) > textW) sitePx--;
+            const siteFont = `${sitePx}px ${stack}`;
+            const siteText = measure(siteName, siteFont) > textW ? PublishOgpImage._wrap(siteName, siteFont, textW, 1, measure).lines[0] : siteName;
+            items.push({ kind: 'text', text: siteText, x: padL + textW, y: 572, font: siteFont, fill: colors.sub, align: 'right', baseline: 'alphabetic' });
         }
 
         // 入力キー = 見た目を決める入力だけ (measure の結果は含めない＝端末が変わっても同じキー)。色は全部の記事で同じなので入れない

@@ -1,5 +1,5 @@
 // 記事の OGP の絵の下の段を、公開先で分ける口 ogpArgs (イシュー#1006・ADR-238 → #1067 で字からロゴへ)。
-// Asayake Reads に置く記事 (target='hub') はロゴ、自前 GitHub だけの記事は右下の字 (既定は AsayakeBookshelf・siteName で替えられる)。
+// Asayake Reads に置く記事 (target='hub') はロゴ、自前 GitHub だけの記事は右下の字 (利用者の決めた名前か「〇〇 の本棚」・イシュー#1065)。
 import { describe, it, expect } from 'vitest';
 
 await import('../../js/ui/escape.js');
@@ -14,22 +14,23 @@ const textOf = (plan) => plan.items.filter((i) => i.kind === 'text').map((i) => 
 const planOf = (target, o) => { const g = G.ogpArgs(article, {}, o, target); return P.layout(g.article, g.theme, g.opts); };
 
 describe('公開先で分ける口 (イシュー#1006・#1067)', () => {
-    it('hub (Asayake Reads) なら logo=reads・GitHub なら渡さない (既定のまま)', () => {
+    it('hub (Asayake Reads) なら logo=reads だけ・GitHub なら siteName だけを渡す', () => {
         expect(G.ogpArgs(article, {}, undefined, 'hub').opts).toMatchObject({ logo: 'reads' });
         expect(G.ogpArgs(article, {}, undefined, 'hub').opts.siteName).toBeUndefined();
         for (const target of ['github', undefined]) {
             const { opts } = G.ogpArgs(article, {}, undefined, target);
             expect(opts.logo).toBeUndefined();
-            expect(opts.siteName).toBeUndefined();
+            expect(opts.siteName).toBe('マイ本棚');
         }
         // テスト/検査の差し替え (ogpOptions) は後ろで勝つ
         expect(G.ogpArgs(article, {}, { logo: '' }, 'hub').opts.logo).toBe('');
     });
 
-    it('GitHub の記事の字は既定が AsayakeBookshelf・siteName を渡すと字も hash も替わる', () => {
+    it('GitHub の記事の字はアプリの名前でなく本人の名前・siteName を渡すと字も hash も替わる', () => {
         const base = planOf('github');
         const named = planOf('github', { siteName: '見本の本棚' });
-        expect(textOf(base)).toContain('AsayakeBookshelf');
+        expect(textOf(base)).toContain('マイ本棚');
+        expect(textOf(base)).not.toContain('AsayakeBookshelf');
         expect(textOf(named)).toContain('見本の本棚');
         expect(textOf(named)).not.toContain('AsayakeBookshelf');
         expect(P.hash(named)).not.toBe(P.hash(base));

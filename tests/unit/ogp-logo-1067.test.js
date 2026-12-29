@@ -105,12 +105,13 @@ describe('公開した記事の絵の下の段', () => {
         expect(strokes[0]).toMatchObject({ path: r.path, stroke: P.COLORS.acc, lineWidth: 1.5, lineJoin: 'round' });
     });
 
-    it('自前の GitHub に置く記事: 区切り線と右下の AsayakeBookshelf が今の座標に在り、ロゴが無い', async () => {
+    it('自前の GitHub に置く記事: 区切り線と右下の「〇〇 の本棚」(イシュー#1065) が今の座標に在り、ロゴもアプリの名前も無い', async () => {
         const { log, og } = await publish('github');
         expect(og).toBeTruthy();
         expect(log.filter(x => x.op === 'fill' || x.op === 'stroke')).toEqual([]);
         expect(line(log)).toEqual([{ op: 'rect', x: 96, y: 500, w: 1024, h: 2, fill: P.COLORS.acc }]);
-        expect(log.find(x => x.text === 'AsayakeBookshelf')).toMatchObject({ x: 1120, y: 572, fill: P.COLORS.sub });
+        expect(log.find(x => x.text === '見本 の本棚')).toMatchObject({ x: 1120, y: 572, fill: P.COLORS.sub });
+        expect(texts(log).join('|')).not.toMatch(/AsayakeBookshelf|Asayake Reads/);
     });
 
     it('ロゴの右端は、自前の GitHub の絵の区切り線と右下の字の右端と同じ', async () => {
@@ -119,7 +120,7 @@ describe('公開した記事の絵の下の段', () => {
         const { log } = await publish('github');
         const [rule] = line(log);
         expect(right).toBeCloseTo(rule.x + rule.w, 6);
-        expect(right).toBeCloseTo(log.find(x => x.text === 'AsayakeBookshelf').x, 6);
+        expect(right).toBeCloseTo(log.find(x => x.text === '見本 の本棚').x, 6);
     });
 
     it('題とタグは、どちらに置いても同じ所に在る', async () => {

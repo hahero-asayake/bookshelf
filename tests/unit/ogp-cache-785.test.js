@@ -241,7 +241,7 @@ describe('generator.build の ogCache', () => {
         const og = r.files.find(f => f.path === 'pubid00001/og.png');
         expect(image.render).toHaveBeenCalledTimes(1);
         expect((await cache.get('a1')).hash).toBe(og.ogHash);
-        const plain = PublishOgpImage.hash(PublishOgpImage.layout(a, a.theme, { publisher: 'hahero' }));
+        const plain = PublishOgpImage.hash(PublishOgpImage.layout(a, a.theme, { publisher: 'hahero', siteName: 'hahero の本棚' }));
         expect(og.ogHash).toBe(plain);
         // 前回の ogHash と同じなら ogUnchanged (今のまま)
         const r2 = await gen().build([pubArt({ ogHash: og.ogHash })], { siteBaseUrl: BASE, ogImage: true, ogCache: cache });
@@ -265,7 +265,7 @@ describe('generator.build の ogCache', () => {
         const a = pubArt();
         const r = await gen().build([a], { siteBaseUrl: BASE, ogImage: true });
         expect(spy).toHaveBeenCalledTimes(1);
-        expect(spy.mock.calls[0][2]).toEqual({ publisher: 'hahero' });
+        expect(spy.mock.calls[0][2]).toEqual({ publisher: 'hahero', siteName: 'hahero の本棚' });
         expect(r.files.find(f => f.path === 'pubid00001/og.png').content).toBe(PublishOgpImage._toBase64(bytes));
         spy.mockRestore();
     });

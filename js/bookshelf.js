@@ -1186,6 +1186,21 @@ class VirtualBookshelf {
         }
         this._reflectAffiliateField();
 
+        // 共有画像に出す名前 (settings.ogpSiteName・送り先が自前の GitHub の時だけ使う・イシュー#1065)。
+        // 欄は「送り先の設定」。空欄は「〇〇 の本棚」(PublishArticleGenerator.shareImageName)
+        const ogpNameInput = document.getElementById('setting-ogp-site-name');
+        if (ogpNameInput) {
+            ogpNameInput.addEventListener('change', () => {
+                if (!this.userData.settings) this.userData.settings = {};
+                const v = PublicProfile.normalizeName(ogpNameInput.value);
+                const cleaned = v === null ? Array.from(ogpNameInput.value.replace(/\s+/g, ' ').trim()).slice(0, PublicProfile.LIMITS.name).join('') : v;
+                if (ogpNameInput.value !== cleaned) ogpNameInput.value = cleaned;
+                this.userData.settings.ogpSiteName = cleaned;
+                this.saveUserData();
+                this._artOnPublishConfigChanged(); // 面の共有画像と一覧の絵を描き直す
+            });
+        }
+
         // アカウント (ログイン) は同期方式と独立した第一級の面。
         // 起動時はチップ反映のみ (GIS の外部読込はしない)。ログインボタンの描画は設定を開いた時だけ。
         this._setupAccountUI();
