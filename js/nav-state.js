@@ -577,6 +577,9 @@
                     const close = this.closers[f.id];
                     let res = true;
                     if (close) { try { res = await close({ fromHistory: true }); } catch (_) { res = true; } }
+                    // イシュー#1065: 閉じる処理が自分で別の行き先へ移った (close が 'left')＝待つ前に読んだ着地先は古い。
+                    // 当てると、閉じた面が開き直る (本の詳細から書き始めた記事で戻ると、記事の一覧で止まっていた)
+                    if (res === 'left') return { landed: true, left: true, id: f.id };
                     if (res === false) {
                         this.state = { ...this.state, faces: [...this.state.faces, { id: f.id, extra: f.extra || null }] };
                         if (this.onFaceReopenedByHistory) { try { this.onFaceReopenedByHistory(f.id, f.extra || null); } catch (_) {} }

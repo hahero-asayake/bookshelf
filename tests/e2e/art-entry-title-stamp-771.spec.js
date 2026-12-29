@@ -101,6 +101,11 @@ test('#771 スワイプ: 本の詳細から書き始めた編集画面で戻る1
     await page.goBack();
     await detailVisible(page);
     await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
+    // イシュー#1065: 閉じた後に、戻るの着地 (#/publish) が一覧を開き直さない。閉じた一瞬だけを見て通さないよう、URL が本の詳細に落ち着いてからもう1度見る
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#book\//);
+    await page.waitForTimeout(500);
+    await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/, { timeout: 1 });
+    expect(await page.evaluate(() => location.hash)).toMatch(/^#book\//);
     await expect.poll(() => (articles()[0] || {}).title, { timeout: 10000 }).toBe('スワイプで戻る題');
 });
 

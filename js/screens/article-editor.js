@@ -577,7 +577,7 @@ class _ArticleEditorMethods {
             return false;
         }
         // イシュー#771 ② artEntryReturn: 本の詳細・本棚から書き始めた記事は、その入口へ帰る (公開の一覧も閉じる)
-        if (this._artEntryRoute && this._artLeaveToEntry()) return true;
+        if (this._artEntryRoute && this._artLeaveToEntry()) return fromHistory ? 'left' : true; // 'left'＝行き先は自分で決めた (NavState が着地の route を当てない)
         this._artShowList({ skipSave: true });
         return true;
     }
