@@ -1,5 +1,5 @@
 // 記事のページのタブの絵 (イシュー#1019): 生成器が焼く <link rel="icon"> が Reads の印
-// (白っぽい地・朝日・深緑の R と地面・イシュー#1042) であること。
+// (白っぽい地・朝日・深緑の R と目と地面・イシュー#1042 → #1068) であること。
 // 生成器の出力 (build() が返す記事の index.html) を読んで確かめる＝FAVICON を直に見るだけで済ませない。
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -53,23 +53,28 @@ describe.each([
     ['今の道', {}],
     ['push の道 (v2)', { v2: true }]
 ])('記事のタブの絵 (%s)', (_label, opts) => {
-    it('Reads の印＝白っぽい地・朝日・深緑の R の path で、字 (<text>) を含まない', async () => {
+    it('Reads の印＝白っぽい地・朝日・深緑の R の path と目で、字 (<text>) を含まない', async () => {
         const svg = iconSvg(await articleHtml(opts));
         expect(svg).toMatch(/^<svg [^>]*viewBox='0 0 32 32'/);
         expect(svg).not.toMatch(/<text/i);
         expect(svg, '地').toMatch(/<path fill='#f6f5f1' d='M/);
-        expect(svg, '朝日の色の上').toContain("stop-color='#ffbb76'");
-        expect(svg, '朝日の色の下').toContain("stop-color='#ffa57a'");
+        expect(svg, '朝日の色の上').toContain("stop-color='#ef8439'");
+        expect(svg, '朝日の色の下').toContain("stop-color='#e0602c'");
         expect(svg, '朝日の path').toMatch(/<path fill='url\(#s\)' d='M/);
-        expect(svg, 'R の path (縁つき)').toMatch(/<path fill='#0b5c47' stroke='#0b5c47'[^>]* d='M/);
+        expect(svg, 'R の path (字の始まり)').toMatch(/<path fill='#0b5c47' d='M4 5\.96L/);
+        const eyes = svg.match(/<circle[^>]*>/g) || [];
+        expect(eyes.length, '目の円はちょうど1つ').toBe(1);
+        expect(eyes[0], '目の色').toContain("fill='#0b5c47'");
     });
 
-    it('前の印 (深緑の板に白い R だけ・朝焼けの旧い絵) に戻っていない', async () => {
+    it('前の印 (深緑の板に白い R だけ・朝焼けの旧い絵・目が無く朝日の薄い絵) に戻っていない', async () => {
         const svg = iconSvg(await articleHtml(opts));
         expect(svg).not.toMatch(/<path fill='#fff'/);
         expect(svg).not.toMatch(/<rect(?=[^>]*width='32')(?=[^>]*height='32')(?=[^>]*fill='#0b5c47')/);
         expect(svg).not.toContain('#2d2638');
         expect(svg).not.toContain('#ff9e7d');
+        expect(svg).not.toContain('#ffbb76');
+        expect(svg).not.toContain('#ffa57a');
     });
 
     it('icons/reads-favicon.svg と同じ絵', async () => {
