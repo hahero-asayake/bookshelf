@@ -1196,6 +1196,19 @@
             <button class="modal-close" id="art-pub-close" aria-label="閉じる">×</button>
             <div class="modal-header"><h2 id="art-pub-title"><span class="h-icon" data-icon="upload-cloud" data-icon-size="20"></span><span id="art-pub-title-text">push</span></h2></div>
             <div class="art-pub-body" data-ov-scroll>
+                <!-- イシュー#1065 artFinish: 「仕上げとpush」の面だけに出る物 (.art-fin-only)。出る姿は記事を組む口 (generator.build) の結果をそのまま枠に入れる -->
+                <p class="art-fin-only art-fin-note" id="art-fin-note">ここで変えた事は、pushしなくても残ります。</p>
+                <div class="art-fin-only art-fin-pv" id="art-fin-pv">
+                    <div class="art-fin-pv-bar" role="group" aria-label="表示幅">
+                        <button type="button" id="art-fin-w-sp" class="btn btn-secondary btn-small" aria-pressed="true">スマホ幅</button>
+                        <button type="button" id="art-fin-w-pc" class="btn btn-secondary btn-small" aria-pressed="false">PC幅</button>
+                    </div>
+                    <div class="art-fin-pv-box" id="art-fin-pv-box"><iframe id="art-fin-frame" class="art-fin-frame" title="出る姿" tabindex="-1"></iframe></div>
+                </div>
+                <div class="art-fin-only art-fin-rows" id="art-fin-rows">
+                    <div id="art-fin-look-slot" class="art-fin-slot"></div>
+                    <div id="art-fin-tag-slot" class="art-fin-slot"></div>
+                </div>
                 <details class="art-pub-sec art-pub-check" id="art-pub-check">
                     <summary id="art-pub-check-sum"></summary>
                     <ul id="art-pub-check-list" class="art-pub-check-list"></ul>
@@ -1229,7 +1242,7 @@
                         </div>
                     </div>
                 </section>
-                <section class="art-pub-sec">
+                <section class="art-pub-sec art-pub-tag-sec">
                     <h3>タグ</h3>
                     <!-- イシュー#784 案1: 題の下と同じ「タグ」の行。押すと公開パネルを閉じてタグを選ぶ画面を開き、［完了］で公開パネルへ戻る (切り替え artTagRow・'0' は下の入力欄) -->
                     <!-- ハヘロ (2026-11-30): タグは1つにつき1行 (アイコン＋名前・左端を縦にそろえる)。無ければ「タグなし」の1行。最後に「タグを編集」の1行 -->
@@ -1260,10 +1273,12 @@
                     <span class="art-pub-done-label">公開URL</span>
                     <a id="art-pub-url" class="art-pub-url" href="#" target="_blank" rel="noopener"></a>
                     <button type="button" id="art-pub-copy" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="copy" data-icon-size="14"></span>コピー</button>
+                    <p class="art-fin-only art-pub-note art-fin-admin" id="art-fin-admin" hidden></p>
                 </div>
             </div>
             <div class="art-pub-foot">
                 <button type="button" id="art-pub-cancel" class="btn btn-secondary btn-small">閉じる</button>
+                <button type="button" id="art-fin-to-list" class="btn btn-secondary btn-small art-fin-only">一覧へ</button>
                 <button type="button" id="art-pub-go" class="btn btn-primary btn-small"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span id="art-pub-go-label">pushする</span></button>
             </div>
         </div>

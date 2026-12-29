@@ -9520,3 +9520,60 @@ body.select-mode .drag-handle { display: none; }
 #plugin-repo-url[aria-disabled="true"], #install-plugin-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .plugin-install-reason { display: block; margin-top: 6px; color: var(--muted); }
 .plugin-install-reason[hidden] { display: none; }
+
+/* ===== イシュー#1065 artFinish: 「仕上げとpush」の面 (#art-publish-modal.is-finish) =====
+   push のパネルを全画面の面にする。PC は左に出る姿・右に欄、狭い幅は上から 足りない物 → 出る姿 → 見た目・タグ・広告・送り先。
+   切り替えが切の時は .is-finish が付かず、.art-fin-only は出ない。 */
+.art-fin-only { display: none; }
+.art-publish-modal.is-finish .art-fin-only:not([hidden]) { display: block; }
+.art-publish-modal.is-finish .art-pub-content { width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; margin: 0; display: flex; flex-direction: column; overflow: hidden; }
+.art-publish-modal.is-finish .art-pub-content > * { flex: none; }
+.art-publish-modal.is-finish .art-pub-content > .art-pub-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
+.art-publish-modal.is-finish .modal-header { padding-left: 3.25rem; }
+.art-publish-modal.is-finish #art-pub-close { left: 0.5rem; right: auto; top: 0.5rem; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.art-publish-modal.is-finish #art-pub-cancel,
+.art-publish-modal.is-finish .art-pub-tag-sec { display: none; }
+.art-publish-modal.is-finish .art-fin-note { margin: 0; font-size: 0.82rem; color: var(--fg2); }
+.art-publish-modal.is-finish .art-fin-pv-bar { display: flex; gap: 0.4rem; margin-bottom: 0.4rem; }
+.art-publish-modal.is-finish .art-fin-pv-bar .btn { min-height: 44px; }
+.art-publish-modal.is-finish .art-fin-pv-bar .btn[aria-pressed="true"] { border-color: var(--accent); font-weight: 700; }
+.art-publish-modal.is-finish .art-fin-pv-box { border: 1px solid var(--line); border-radius: 8px; overflow: auto; height: 46dvh; background: var(--bg2, #f4f4f4); }
+.art-publish-modal.is-finish .art-fin-frame { display: block; border: 0; width: 100%; height: 100%; background: #fff; }
+.art-publish-modal.is-finish .art-fin-pv-box.is-pc .art-fin-frame { width: 1024px; }
+.art-publish-modal.is-finish .art-fin-rows:not([hidden]) { display: grid; gap: 0.5rem; }
+.art-publish-modal.is-finish #art-look-btn { display: flex; width: 100%; min-height: 44px; justify-content: flex-start; }
+.art-publish-modal.is-finish #art-look-btn .art-hd-lbl { display: inline; }
+.art-publish-modal.is-finish #art-tag-row-wrap:not([hidden]) { display: block; margin: 0; padding: 0; }
+.art-publish-modal.is-finish .art-pub-check-row.is-fix { position: relative; min-height: 44px; align-items: center; }
+.art-pub-check-fixbtn { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 6px; }
+.art-pub-check-fixbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.art-publish-modal.is-finish .art-pub-check { order: -2; }
+.art-publish-modal.is-finish .art-fin-note { order: -3; }
+.art-publish-modal.is-finish .art-pub-foot #art-pub-go { min-height: 44px; }
+.art-publish-modal.is-finish { padding: 0; }
+.art-publish-modal.is-finish #art-pub-ad-sec { order: 1; }
+.art-publish-modal.is-finish #art-pub-target-sec { order: 2; }
+.art-publish-modal.is-finish .art-pub-push-note { order: 3; }
+.art-publish-modal.is-finish #art-fin-to-list { display: none; min-height: 44px; }
+.art-publish-modal.is-finish.is-pushed #art-fin-to-list { display: inline-flex; }
+.art-publish-modal.is-finish.is-pushed #art-pub-go { display: none; }
+.art-publish-modal.is-finish .art-pub-done .art-fin-admin { flex-basis: 100%; margin: 0.4rem 0 0; }
+/* push の後: 記事の URL を一番上に */
+.art-publish-modal.is-finish.is-pushed .art-pub-done { order: -4; }
+.art-publish-modal.is-finish.is-pushed .art-fin-note { display: none; }
+/* 見た目を選ぶ間: 出る姿を上に残し、足りない物の行と幅の切り替えを引っ込める。選ぶ画面は下の 45% */
+.art-publish-modal.is-finish.is-looking #art-pub-check,
+.art-publish-modal.is-finish.is-looking .art-fin-note,
+.art-publish-modal.is-finish.is-looking .art-fin-pv-bar { display: none; }
+.art-publish-modal.is-finish .art-look-sheet .art-add-sheet-backdrop { background: transparent; }
+@media (max-width: 900px) {
+    .art-publish-modal.is-finish .art-look-sheet .art-add-sheet-panel { height: 45dvh; max-height: 45dvh; }
+    .art-publish-modal.is-finish.is-looking .art-fin-pv-box { height: calc(55dvh - 5.5rem); }
+}
+@media (min-width: 901px) {
+    .art-publish-modal.is-finish .art-pub-body { display: grid; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 1.5rem; align-content: start; }
+    .art-publish-modal.is-finish .art-pub-body > * { grid-column: 2; }
+    .art-publish-modal.is-finish .art-pub-body > .art-fin-pv { grid-column: 1; grid-row: 1 / span 12; align-self: start; position: sticky; top: 0; }
+    .art-publish-modal.is-finish .art-fin-pv-box { height: calc(100dvh - 13rem); }
+    .art-publish-modal.is-finish .art-look-sheet .art-add-sheet-panel { left: auto; right: 0; top: 4.25rem; bottom: 0; width: 404px; height: auto; max-height: none; border-radius: 0; }
+}
