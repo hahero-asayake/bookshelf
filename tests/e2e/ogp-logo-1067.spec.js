@@ -1,5 +1,5 @@
 // イシュー#1067: Asayake Reads に置く記事の絵 (og.png) を、公開パネルの「pushする」から送った物の画素で見る。
-// 見る事: 地の色はどの配色の記事でも同じ・左下にロゴ・左の帯と区切り線と右下のサイト名は無い。
+// 見る事: 地の色はどの配色の記事でも同じ・右下にロゴ (イシュー#1072)・左下は地の色だけ・左の帯と区切り線と右下のサイト名は無い。
 // 座標と形そのものは単体 (tests/unit/ogp-logo-1067.test.js) が見る。ここは実ブラウザの Canvas で塗れた事を見る。
 import { test, expect } from './helpers/test-base.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
@@ -87,7 +87,7 @@ const isSunrise = (hex) => {
 const sum = (counts, want) => Object.entries(counts).reduce((n, [hex, c]) => n + (want(hex) ? c : 0), 0);
 
 for (const [label, color] of [['明るい', 'gold-white'], ['濃い', 'aqua-dark']]) {
-    test(`${label}配色の記事を push すると、絵は同じ地の色で左下にロゴが在り、左の帯・線・右下の字は無い`, async ({ page }) => {
+    test(`${label}配色の記事を push すると、絵は同じ地の色で右下にロゴが在り、左下は地の色だけで、左の帯・線・右下の字は無い`, async ({ page }) => {
         const sent = await boot(page, color);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.locator('#art-list .pp-card[data-id="a01"] .pp-card-art').click();
@@ -102,17 +102,21 @@ for (const [label, color] of [['明るい', 'gold-white'], ['濃い', 'aqua-dark
         expect(og, `送った物: ${sent.files.map((f) => f.path)}`).toBeTruthy();
 
         const px = await countColors(page, og.content, {
-            top: [24, 0, 1200, 60],
-            band: [0, 0, 24, 630],       // 左の帯が在った所
-            logo: [94, 452, 338, 600],
-            sun: [250, 460, 262, 472],   // 朝日の上の方 (字の無い所)
-            eye: [133, 528, 138, 533],   // R の中の目の真ん中
-            rest: [340, 440, 1200, 630], // ロゴの右＝区切り線 (y=500) と右下のサイト名が在った所
+            top: [0, 0, 1200, 60],
+            band: [0, 0, 24, 630],         // 左の帯が在った所
+            left: [0, 440, 872, 630],      // ロゴの左＝前にロゴが在った左下と、区切り線 (y=500) が在った所
+            right: [1120, 440, 1200, 630], // 題とタグの右端より右＝墨がはみ出さない
+            logo: [878, 452, 1120, 600],
+            edge: [1112, 454, 1120, 598],  // ロゴの右端＝朝日が右端まで届く
+            sun: [1035, 460, 1047, 472],   // 朝日の上の方 (字の無い所)
+            eye: [918, 528, 923, 533],     // R の中の目の真ん中
         });
         expect(px.size).toEqual([1200, 630]);
         expect(Object.keys(px.top)).toEqual([BG]);
         expect(Object.keys(px.band)).toEqual([BG]);
-        expect(Object.keys(px.rest)).toEqual([BG]);
+        expect(Object.keys(px.left)).toEqual([BG]);
+        expect(Object.keys(px.right)).toEqual([BG]);
+        expect(sum(px.edge, isSunrise)).toBeGreaterThan(100);
         expect(Object.keys(px.eye)).toEqual([GREEN]);
         expect(Object.keys(px.sun).filter((hex) => !isSunrise(hex))).toEqual([]);
         expect(sum(px.logo, isSunrise)).toBeGreaterThan(5000);

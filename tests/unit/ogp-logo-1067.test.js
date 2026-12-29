@@ -1,4 +1,4 @@
-// イシュー#1067: 記事の OGP の絵。色はどの記事でも同じ・Asayake Reads に置く記事は左下にロゴ (path で描く)・
+// イシュー#1067: 記事の OGP の絵。色はどの記事でも同じ・Asayake Reads に置く記事は右下にロゴ (path で描く・イシュー#1072)・
 // 自前 GitHub の記事は左の帯・区切り線・右下の字のまま。公開 (generator.build) の道を通して、Canvas に届いた指示で見る。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -69,20 +69,23 @@ beforeEach(() => { vi.stubGlobal('Path2D', FakePath2D); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('公開した記事の絵の下の段', () => {
-    it('Asayake Reads に置く記事: 左下にロゴが在り、区切り線と右下の字が無い', async () => {
+    it('Asayake Reads に置く記事: 右下にロゴが在り、区切り線と右下の字が無い', async () => {
         const { log, og } = await publish('hub');
         expect(og).toBeTruthy();
         const fills = log.filter(x => x.op === 'fill');
         expect(fills).toHaveLength(5);   // 朝日・Asayake・R・目・eads
         expect(texts(log)).toEqual(['見本の記事の題', '読書']);
         expect(line(log)).toEqual([]);
-        // 左端 96・下端 598 の箱の中に、縦横の比を変えずに置く
-        const { x, bottom, height } = P.LOGO_BOX;
+        // 右端 1120・下端 598 の箱の中に、縦横の比を変えずに置く
+        const { right, bottom, height } = P.LOGO_BOX;
         for (const f of fills) {
-            expect([f.x, f.y]).toEqual([x, bottom - height]);
+            expect(f.y).toBe(bottom - height);
+            expect(f.x + P.LOGO.w * f.s).toBeCloseTo(right, 6);
             expect(f.y + P.LOGO.h * f.s).toBeCloseTo(bottom, 6);
+            expect(f.x).toBeGreaterThan(600);   // 絵の右半分に収まる
         }
-        expect(x).toBe(96);
+        expect(right).toBe(1120);
+        expect(P.LOGO_BOX).not.toHaveProperty('x');   // 左端は形の幅から出す (置き場を2つ持たない)
         expect(bottom).toBeLessThanOrEqual(630 - 24);
         expect(bottom - height).toBeGreaterThanOrEqual(427 + 24);   // タグの段の下端 (403+48/2) から 24px 以上あける
     });
@@ -108,6 +111,15 @@ describe('公開した記事の絵の下の段', () => {
         expect(log.filter(x => x.op === 'fill' || x.op === 'stroke')).toEqual([]);
         expect(line(log)).toEqual([{ op: 'rect', x: 96, y: 500, w: 1024, h: 2, fill: P.COLORS.acc }]);
         expect(log.find(x => x.text === 'AsayakeBookshelf')).toMatchObject({ x: 1120, y: 572, fill: P.COLORS.sub });
+    });
+
+    it('ロゴの右端は、自前の GitHub の絵の区切り線と右下の字の右端と同じ', async () => {
+        const [logo] = (await publish('hub')).log.filter(x => x.op === 'fill');
+        const right = logo.x + P.LOGO.w * logo.s;
+        const { log } = await publish('github');
+        const [rule] = line(log);
+        expect(right).toBeCloseTo(rule.x + rule.w, 6);
+        expect(right).toBeCloseTo(log.find(x => x.text === 'AsayakeBookshelf').x, 6);
     });
 
     it('題とタグは、どちらに置いても同じ所に在る', async () => {

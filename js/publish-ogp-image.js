@@ -3,7 +3,7 @@
 // 方針:
 //  - 自前生成のみ。Amazon の表紙画像は使わない (加工・合成不可, §11.10)。画像は読まない・影なし。
 //  - 色はどの記事でも同じ COLORS (イシュー#1067)。記事の配色 (theme.color) は絵に使わない。
-//  - 要素はタイトル・タグと、下の段の印だけ。Asayake Reads に置く記事 (opts.logo='reads') は左下にロゴ、
+//  - 要素はタイトル・タグと、下の段の印だけ。Asayake Reads に置く記事 (opts.logo='reads') は右下にロゴ、
 //    それ以外 (自前の GitHub) は左の帯・区切り線・右下のサイト名。色の移り (グラデーション) はロゴの朝日だけ。
 //  - ロゴは形 (path) を持って Canvas で描く＝端末の書体に頼らない。記事エディタのテンプレ 3 型 (#211) には依存しない。
 //    #211 の結論が出たら layout() だけ差し替える (paint() は描画指示を塗るだけで型を知らない)。
@@ -21,15 +21,15 @@ class PublishOgpImage {
     // store (create・update・2台の合わせ) では弾かない＝上限を超えた今までの記事のタグを消さない。
     static get TAG_LIMITS() { return Object.freeze({ count: 5, each: 10, total: 30 }); }
     static get MAX_TAGS() { return PublishOgpImage.TAG_LIMITS.count; }
-    static get LAYOUT_VERSION() { return 4; }        // layout・COLORS・LOGO を変えたら上げる (入力ハッシュが変わり再生成される)
+    static get LAYOUT_VERSION() { return 5; }        // layout・COLORS・LOGO・LOGO_BOX を変えたら上げる (入力ハッシュが変わり再生成される)
     // 端末ごとに入っている日本語フォントが違う。存在するものが先に当たり、無ければ sans-serif (ブラウザの字形フォールバック)。
     static get FONT_STACK() {
         return '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif';
     }
     // 絵の色 (イシュー#1067: 全部の記事で同じ)。sub はサイト名の字だけが使う。
     static get COLORS() { return Object.freeze({ bg: '#f6f5f1', txt: '#1c1c1a', acc: '#0b5c47', sub: '#5f5e58' }); }
-    // ロゴの置き場: 左端 x・下端 bottom・高さ height (幅は形の縦横の比で決まる)
-    static get LOGO_BOX() { return Object.freeze({ x: 96, bottom: 598, height: 144 }); }
+    // ロゴの置き場: 右端 right (題とタグの右端と同じ)・下端 bottom・高さ height。幅と左端は形の縦横の比で決まる
+    static get LOGO_BOX() { return Object.freeze({ right: 1120, bottom: 598, height: 144 }); }
     // Asayake Reads のロゴ (小さく出す版)。w×h の座標で、墨の端が 0 と w・h に接する。parts は描く順。
     // fill 'sun' = 縦の色の移り (sun の y0→y1)。
     static get LOGO() {
@@ -120,9 +120,10 @@ class PublishOgpImage {
 
     // ロゴの描画指示。x・y は左上、scale は形の座標から絵の px への倍率 (path の stroke も形の座標の太さ)。
     static _logoItems() {
-        const { h, sun, parts } = PublishOgpImage.LOGO;
+        const { w, h, sun, parts } = PublishOgpImage.LOGO;
         const box = PublishOgpImage.LOGO_BOX;
-        const at = { x: box.x, y: box.bottom - box.height, scale: box.height / h };
+        const scale = box.height / h;
+        const at = { x: box.right - w * scale, y: box.bottom - box.height, scale };   // x は丸めない (右端が題とタグの右端からずれる)
         return parts.map(p => ({ kind: 'path', ...at, ...p, fill: p.fill === 'sun' ? sun : p.fill }));
     }
 
@@ -280,7 +281,7 @@ class PublishOgpImage {
     static hash(plan) { return PublishOgpImage._cyrb53(plan.inputKey).toString(36).padStart(10, '0'); }
 
     // ---- 生成 ----
-    // opts: { publisher, logo ('reads' = 左下にロゴ), siteName (ロゴが無い時の右下の字), createCanvas(w,h) (テスト/検査用の差し替え) }
+    // opts: { publisher, logo ('reads' = 右下にロゴ), siteName (ロゴが無い時の右下の字), createCanvas(w,h) (テスト/検査用の差し替え) }
     // 戻り値: { ok:true, base64, bytes, hash, plan } | { ok:false, reason }
     //   reason: 'no-canvas' | 'no-path2d' (ロゴを描けない環境) | 'glyph' (日本語が描けない端末) | 'blank' | 'too-large' | 'encode'
     static async render(article, theme, opts = {}) {

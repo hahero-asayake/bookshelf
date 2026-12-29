@@ -1033,7 +1033,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
     // 公開 (build) と記事の一覧の絵の両方がこれを呼ぶ＝同じ記事・同じ設定なら同じ hash になる。
     // 未公開の記事でも作れる (記事・theme・privateSettings・ハブの設定だけで決まる)。
     // ogpOptions: テスト/検査用の差し替え (createCanvas・logo・siteName)。本番は渡さない。
-    // target: 公開先 ('hub'＝Asayake Reads に置く記事は絵の左下にロゴを入れる・イシュー#1067。
+    // target: 公開先 ('hub'＝Asayake Reads に置く記事は絵にロゴを入れる。置き場は PublishOgpImage.LOGO_BOX・イシュー#1067。
     // それ以外 (自前 GitHub だけ) は PublishOgpImage の既定のまま＝右下にサイト名の字)。
     static ogpArgs(article, privateSettings, ogpOptions, target) {
         const mark = target === 'hub' ? { logo: 'reads' } : {};

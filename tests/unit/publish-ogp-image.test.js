@@ -1,6 +1,6 @@
 // PublishOgpImage (S5・ADR-098): layout/paint/render の検証。
 //  - layout は Canvas 無しで検証できる純関数 (描画指示)。色は全部の記事で同じ・3行超は「…」で省略・WCAG AA。
-//    左下のロゴと送り先の分かれ方は ogp-logo-1067.test.js。
+//    ロゴと送り先の分かれ方は ogp-logo-1067.test.js。
 //  - render は Canvas を差し替えて経路を通す (jsdom は Canvas 無し → 'no-canvas' で画像なしにフォールバック)。
 //  - 日本語グリフの検査は「別の漢字のビットマップが互いに違い、かつ未定義コードポイントの描画とも違う」ことを見る。
 import { describe, it, expect } from 'vitest';

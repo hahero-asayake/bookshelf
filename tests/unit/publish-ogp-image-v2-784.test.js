@@ -20,9 +20,9 @@ const zen = (n, c = 'あ') => c.repeat(n);
 const oneRow = (plan) => new Set(pills(plan).map(p => `${p.y}/${p.h}`)).size <= 1;
 
 describe('版2 の基本', () => {
-    it('LAYOUT_VERSION は 4 (#1067 で色をそろえロゴを入れた)・plan.version も 4', () => {
-        expect(P.LAYOUT_VERSION).toBe(4);
-        expect(lay([]).version).toBe(4);
+    it('LAYOUT_VERSION は 5 (#1072 でロゴを右下へ移した)・plan.version も 5', () => {
+        expect(P.LAYOUT_VERSION).toBe(5);
+        expect(lay([]).version).toBe(5);
     });
 });
 
@@ -120,7 +120,7 @@ describe('(5) 題は bold 68px・行送り 90・3 行まで', () => {
 
 describe('(6) 入力キー', () => {
     const h = (tags, o) => P.hash(lay(tags, o));
-    it('版が 4', () => { expect(JSON.parse(lay(['a']).inputKey)[0]).toBe(4); });
+    it('版が 5', () => { expect(JSON.parse(lay(['a']).inputKey)[0]).toBe(5); });
     it('上限を超えた後ろのタグを変えても hash が同じ', () => {
         const base = ['ああ', 'いい', 'うう', 'ええ', 'おお'];
         expect(h([...base, '六個目'])).toBe(h(base));
