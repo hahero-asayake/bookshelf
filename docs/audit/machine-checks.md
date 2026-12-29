@@ -53,8 +53,7 @@
 | publish-list-filled | 記事の一覧（記事あり・格子のカードと道具の段） | publish-pages-modal | 公開記事モーダル (一覧＋エディタ) | 全部 |
 | art-list-sheet | 記事の一覧の並び順と絞り込み（その面の中だけを測る） | art-list-sheet | 公開記事モーダル (一覧＋エディタ) | 全部 |
 | art-bulk-bar | 記事の一覧の選ぶ状態の帯（その面の中だけを測る） | art-bulk-bar | 公開記事モーダル (一覧＋エディタ) | 全部 |
-| art-viewing | 記事の閲覧状態 | art-viewing | 記事エディタの多段 | 全部 |
-| art-edit | 記事の編集状態 | art-edit-mode | 記事エディタの多段 | 全部 |
+| art-edit | 記事エディタ（開いたらすぐ書ける・閲覧の状態は無い） | art-viewing・art-edit-mode | 記事エディタの多段 | 全部 |
 | art-fs | ブロックの全画面・PCの文章ブロック右ペイン | art-fs | 記事エディタのブロック全画面 / PCの文章ブロック右ペイン | 全部 |
 | art-add-sheet | ブロックを足すシート | art-add-sheet | 記事エディタの多段 | 全部 |
 | art-blk-menu | ブロックのメニュー | art-blk-menu | 記事エディタの多段 | 全部 |
@@ -102,8 +101,7 @@
 | publish-list-filled | 記事の見本を保存先に入れて `openPublishPagesModal()`。見張りの範囲のカードの絵が出そろうまで待つ |
 | art-list-sheet | 記事のある一覧で `#art-list-sort-btn`（並び順と絞り込み）を押す |
 | art-bulk-bar | 記事のある一覧で `#art-list-select`（選ぶ）を押す |
-| art-viewing | 記事の一覧で `#art-new` を押す |
-| art-edit | `#art-mode-edit` を押す |
+| art-edit | 記事の一覧で `#art-new` を押す |
 | art-drawer | `addBlock(page, 'shelf', 'first')`・`openArtSheet`（helpers/art-editor.js） |
 | art-blk-menu・art-fs | `editArtBlockViaMenu`（helpers/art-editor.js） |
 | art-look-sheet | `#art-look-btn`（幅によっては `#art-bar-look`）を押す |

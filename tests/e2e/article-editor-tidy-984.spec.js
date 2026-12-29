@@ -6,7 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, READS_ADMIN_URL } from './helpers/gate-hub.js';
-import { enterArtEdit } from './helpers/art-editor.js';
+import { enterArtEdit, openPublishTargetEdit } from './helpers/art-editor.js';
 
 async function setup(page) {
     const hub = createHubStateForTest();
@@ -41,19 +41,24 @@ async function openPanel(page) {
 test('書く画面の押す所と公開パネルの字が push にそろう', async ({ page }) => {
     await setup(page);
     await openEditorOfNewArticle(page);
-    await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('push');
-    await expect(page.locator('#art-bar-publish .art-bar-lbl')).toHaveText('push');
-    await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', 'push');
+    await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('仕上げとpush');
+    await expect(page.locator('#art-bar-publish')).toBeHidden(); // 新しい形に下の帯は無い
+    await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', '仕上げとpush');
     await openPanel(page);
-    await expect(page.locator('#art-pub-target .art-pub-line')).toContainText('送り先：Asayake Reads');
-    await expect(page.locator('#art-pub-check-sum')).toContainText('push前チェック');
-    // 名前は管理画面が正本＝管理画面へのリンク
-    const nameLine = page.locator('#art-pub-target .art-pub-name-line');
-    await expect(nameLine.locator('a.art-pub-admin-link')).toHaveAttribute('href', READS_ADMIN_URL);
-    await expect(nameLine.locator('a.art-pub-admin-link')).toHaveAttribute('target', '_blank');
+    await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げとpush');
+    await expect(page.locator('#art-pub-go-label')).toHaveText('pushする');
+    await expect(page.locator('#art-pub-target')).toContainText('送り先Asayake Reads');
+    await expect(page.locator('#art-pub-check-sum')).toContainText('pushできません。あと1つ：本');
+    // 名前は管理画面が正本＝「送り先の設定」に名前と管理画面へのリンクが並ぶ
+    await openPublishTargetEdit(page);
+    await expect(page.locator('#art-target-name')).not.toHaveText('');
+    const admin = page.locator('#art-head-admin');
+    await expect(admin).toBeVisible();
+    await expect(admin).toHaveAttribute('href', READS_ADMIN_URL);
+    await expect(admin).toHaveAttribute('target', '_blank');
 });
 
-test('GitHub の公開先のリポジトリが未設定の時、確かめの箱からその記事の公開パネルの「送り先」(リポジトリの欄の在る所) を開く', async ({ page }) => {
+test('GitHub の公開先のリポジトリが未設定の時、確かめの箱から「送り先の設定」(リポジトリの欄の在る所) を開く', async ({ page }) => {
     await setup(page);
     await page.evaluate(() => {
         const cfg = JSON.parse(localStorage.getItem('bookshelf_sync') || '{}');
@@ -74,8 +79,8 @@ test('GitHub の公開先のリポジトリが未設定の時、確かめの箱�
     await expect(box).toBeVisible();
     await expect(box).toContainText('送り先の欄で選びます');
     await box.locator('.cfm-ok').click();
-    await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
-    await expect(page.locator('#art-title')).toHaveValue('リポジトリ未設定');
+    await expect(page.locator('#art-target-sheet')).toBeVisible(); // 新しい形: 記事を開かず、一覧の上に重ねる
+    await expect(page.locator('#art-list-view')).toBeVisible();
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
     await expect(page.locator('#publish-target-select')).toBeVisible();
     await expect(page.locator('#publish-repo-select')).toBeFocused();

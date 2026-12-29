@@ -168,20 +168,19 @@ test('公開と記事エディタで開く (記事エディタはキャンバス
 
     await page.keyboard.press('Enter');
     await enterArtEdit(page);
-    await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
-    await page.keyboard.press('Enter');
-    await expectFocusIn(page, '#art-mode-done', '「完了」');
+    // #1065: 開いたらすぐ書ける。フォーカスはエディタの中に入っている (背後の一覧や BODY に残らない)
+    await expectFocusIn(page, '#art-edit-view', 'エディタの中');
     await expectHelp(page, `${mod}+/`, ['art.blockMove', 'art.tagAdd'], '記事エディタ');
 
     // 題の欄で「?」は字が入り、一覧は開かない
-    const title = page.locator('#art-title');
-    if (await title.isVisible()) {
-        await title.focus();
-        await page.keyboard.press('End');
-        await page.keyboard.type('?');
-        await expect(title).toHaveValue(/\?$/);
-        await expect(peek(page)).toBeHidden();
-    }
+    // 記事の中の題 (キャンバスの h1。押すと入力欄になる)
+    const title = page.frameLocator('#art-canvas-frame').locator('input.art-cv-title');
+    await page.frameLocator('#art-canvas-frame').locator('.article > h1').first().click();
+    await expect(title).toBeFocused();
+    await page.keyboard.press('End');
+    await page.keyboard.type('?');
+    await expect(title).toHaveValue(/\?$/);
+    await expect(peek(page)).toBeHidden();
 });
 
 test('入力中は「?」で開かない: ⌘K の検索欄・長文メモの本文・設定の文字の欄・変換中', async ({ page, browserName }) => {

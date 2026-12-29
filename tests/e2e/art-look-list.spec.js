@@ -1,7 +1,7 @@
 // イシュー#770 (切り替え③ artLookList＝#769・#741 案B)。触れるモック (_vault-work/769/harness/e2e769.mjs・form769.mjs) で
 // 確かめた形をアプリで見る。記事の「見た目」の選択肢 (#art-look-sheet) を縦一列にする。押した時の処理は今のまま。
 //   スマホ：下に付き、画面の約45%まで (中で送る)
-//   PC：記事の列と本の引き出しの間の空きに置く。空きが200px未満なら記事の列の右端に重ねる (幅228・top 53)
+//   PC：「仕上げとpush」の右の欄 (4行と［pushする］) に重ねて置き、左の出る姿は見えたまま (#1065。前は記事の列と引き出しの間)
 //   localStorage 'bookshelf.flag.artLookList' = '0' で前の形 (テンプレ横並び・配色4列) に戻る。
 // 390幅 (iPhone 相当) の webkit は playwright.config の webkit / gate-webkit が流す。
 import { test, expect } from './helpers/test-base.js';
@@ -71,6 +71,19 @@ async function expectPickChangesTheme(page) {
     await expect(page.locator('#art-look-sheet')).toBeVisible();
 }
 
+// PC の置き場: 面の頭のすぐ下から画面の下まで、右の欄にぴったり重なる。左の出る姿には重ならない
+async function expectOnRightColumn(page, s) {
+    const f = await page.evaluate(() => {
+        const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; };
+        return { hd: r('#art-publish-modal .modal-header'), pv: r('#art-fin-pv-box'), rows: r('#art-publish-modal .art-fin-rows') };
+    });
+    const j = JSON.stringify({ p: s.panel, f });
+    expect(Math.abs(s.panel.top - f.hd.bottom), j).toBeLessThanOrEqual(1);
+    expect(Math.abs(s.panel.right - s.vw), j).toBeLessThanOrEqual(1);
+    expect(Math.abs(s.panel.left - f.rows.left), j).toBeLessThanOrEqual(1);
+    expect(s.panel.left, j).toBeGreaterThanOrEqual(f.pv.right - 1);
+}
+
 test.describe('スマホ390: 見た目の縦一列 (既定＝on)', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IPHONE_UA });
 
@@ -90,32 +103,23 @@ test.describe('スマホ390: 見た目の縦一列 (既定＝on)', () => {
 test.describe('PC 1280: 見た目の縦一列 (既定＝on)', () => {
     test.use({ viewport: { width: 1280, height: 800 } });
 
-    test('縦一列・記事の列と引き出しの間 (空きが無ければ記事の列の右端に重ねる)・top 53・押すと見た目が変わる', async ({ page }) => {
+    test('縦一列・「仕上げとpush」の右の欄に重なり、出る姿を隠さない・押すと見た目が変わる', async ({ page }) => {
         await openLook(page);
         const s = await measure(page);
         expectVertical(s);
-        expect(Math.round(s.panel.top)).toBe(53);
-        const drLeft = s.drawer && s.drawer.width ? s.drawer.left : s.vw - 16;
-        const gap = drLeft - s.col.right;
-        if (gap >= 200) {
-            expect(Math.round(s.panel.left)).toBe(Math.round(s.col.right + 8));
-            expect(Math.round(s.panel.width)).toBe(Math.round(gap - 16));
-        } else {
-            expect(Math.round(s.panel.width)).toBe(228);
-            expect(Math.round(s.panel.right)).toBe(Math.round(drLeft - 8));
-        }
+        await expectOnRightColumn(page, s);
         expect(s.panel.bottom).toBeLessThanOrEqual(s.vh + 0.5);
         await expectPickChangesTheme(page);
     });
 
-    test('画面の幅を変えると置き場を計り直す', async ({ page }) => {
+    test('画面の幅を変えても右の欄に付いたまま', async ({ page }) => {
         await openLook(page);
-        const before = await page.locator('#art-look-sheet .art-add-sheet-panel').getAttribute('data-look-place');
+        const before = (await measure(page)).panel.left;
         await page.setViewportSize({ width: 1000, height: 800 });
-        await expect.poll(() => page.locator('#art-look-sheet .art-add-sheet-panel').getAttribute('data-look-place')).not.toBe(before);
+        await expect.poll(async () => (await measure(page)).panel.left).not.toBe(before);
         const s = await measure(page);
+        await expectOnRightColumn(page, s);
         expect(s.panel.right).toBeLessThanOrEqual(s.vw + 0.5);
-        expect(Math.round(s.panel.top)).toBe(53);
     });
 });
 

@@ -7967,7 +7967,7 @@ class VirtualBookshelf {
         S.define('drawer', { overlay: false, close: (o) => this._closeDrawer(o || {}) });
         // 出口の決まり (イシュー#511 X1): ページとして開く面は exit:'page' + parent (←の行き先)。
         // ×の代わりに←を出す/PCでは←も置かない、の見た目は各画面側 (index.html・CSS)。親は1か所 (ここ) で決める
-        S.define('settings-modal', { overlay: false, exit: 'page', parent: { view: 'main' } }); // 行き先の1つ (PCは←無し・§4-2)
+        S.define('settings-modal', { overlay: false, exit: 'page', parent: () => this._settingsParentRoute() }); // 行き先の1つ (PCは←無し・§4-2)
         // イシュー#943: プラグインの専用ページ。親は設定の一覧 (直に開いた時も同じ)。再読み込みは URL の着地で開き直す。
         // close は ESC (.modal-close を持たない面) と戻るの閉じ方
         S.define('plugins-page', { overlay: false, exit: 'page', parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });

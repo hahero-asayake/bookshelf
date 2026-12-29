@@ -104,19 +104,25 @@ for (const [width, font] of [[1280, ''], [390, ''], [1280, MIXED_FONTS], [390, M
                 else expect(r.h, `${name} の行の高さ (900px 以下は 44px 以上)`).toBeGreaterThanOrEqual(44);
             }
         };
-        // 頭の ⋯ の中身は「管理画面を開く」(ハブに繋いだ時だけ・イシュー#1022)＝ハブの置き場だけ入れて描き直す
+        // 「管理画面を開く」は「送り先の設定」の中の行 (ハブに繋いだ時だけ・#1065 で頭の ⋯ から移った)＝ハブの置き場だけ入れて描き直す
         await page.evaluate(() => {
             const cfg = SyncConfigManager.load();
             cfg.hub = { ...(cfg.hub || {}), apiBase: 'https://hub.example.test' };
             SyncConfigManager.save(cfg);
         });
         await runArtRenderList(page);
-        await expect(page.locator('#art-head-more')).toBeVisible({ timeout: 15000 });
-        await page.locator('#art-head-more').click();
-        await expect(page.locator('#art-head-menu')).toBeVisible();
-        check(await rows(page, '#art-head-menu .art-more-item'), '一覧の頭の⋯');
+        await page.locator('#art-dest-open').click();
+        await expect(page.locator('#art-target-sheet')).toBeVisible();
+        await expect(page.locator('#art-head-admin')).toBeVisible();
+        // メニューでなく1枚の画面の中の行＝字はメニューと同じ・高さはどの幅でも指で押せる 44px 以上
+        const links = await rows(page, '#art-target-links .art-more-item');
+        expect(links.length, '送り先の設定のリンクの行').toBeGreaterThan(0);
+        for (const r of links) {
+            expect(Math.abs(r.font - tree.font), '送り先の設定のリンクの行の字').toBeLessThanOrEqual(0.5);
+            expect(r.h, '送り先の設定のリンクの行の高さ').toBeGreaterThanOrEqual(44);
+        }
         await page.keyboard.press('Escape');
-        await expect(page.locator('#art-head-menu')).toBeHidden();
+        await expect(page.locator('#art-target-sheet')).toBeHidden();
         await page.locator('.pp-row-more').first().click();
         await expect(page.locator('#art-row-menu')).toBeVisible();
         check(await rows(page, '#art-row-menu .art-more-item'), '一覧の行の⋯');

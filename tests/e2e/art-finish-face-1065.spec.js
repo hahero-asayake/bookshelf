@@ -365,6 +365,26 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect.poll(async () => (await inner()).w).toBe(sp.w);
         });
 
+        test('出る姿が組めない時は［再試行］が出て、押すと出る', async ({ page }) => {
+            await boot(page, FIN);
+            await openCard(page, 'p1');
+            await openFace(page);
+            await expect(page.locator('#art-fin-pv-stall')).toBeHidden();
+            await page.evaluate(() => { const g = window.bookshelf.publishArticleGenerator; const real = g.build; window.__failBuild = true; g.build = (...a) => (window.__failBuild ? Promise.reject(new Error('組めない時の模擬')) : real.apply(g, a)); });
+            await page.locator('#art-look-btn').click();
+            await page.locator('#art-look-sheet [data-look-kind="color"][aria-checked="false"]').first().click();
+            await expect(page.locator('#art-fin-pv-stall')).toContainText('出る姿を表示できませんでした');
+            await page.locator('#art-look-sheet .art-look-sheet-close').click();
+            const before = await page.locator('#art-fin-frame').getAttribute('data-look');
+            // 見た目の画面を閉じた後の描き直し (予約) が落ち着くのを待つ。組めるようにしてから押すまでに間が空くと、
+            // 予約の描き直しが先に通って［再試行］が自分で消えるので、同じ一息の中で戻して押す
+            await page.waitForTimeout(500);
+            await expect(page.locator('#art-fin-pv-retry')).toBeVisible();
+            await page.evaluate(() => { window.__failBuild = false; document.querySelector('#art-fin-pv-retry').click(); });
+            await expect(page.locator('#art-fin-pv-stall')).toBeHidden();
+            await expect.poll(() => page.locator('#art-fin-frame').getAttribute('data-look')).not.toBe(before);
+        });
+
         test('面の頭は、←・アイコン・題の縦の中央がそろう', async ({ page }) => {
             await boot(page, FIN);
             await openCard(page, 'p1');

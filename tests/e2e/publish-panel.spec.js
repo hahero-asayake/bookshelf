@@ -2,7 +2,7 @@
 // 記事ストアはメモリ差し替え (publish-article-editor.spec.js の bootApp と同じ型)。公開先・プラン・GitHub 連携は
 // localStorage の bookshelf_sync、自分のタグは userData.settings.affiliateId で与え、画面の実操作で確かめる。
 import { test, expect } from './helpers/test-base.js';
-import { canvas, addBlock, closeArtSheet, flushArtSave, getArtDraft, openArtPreview as openPreview, openPublishTargetEdit, enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
+import { canvas, addBlock, closeArtSheet, flushArtSave, getArtDraft, openArtPreview as openPreview, openPublishTargetEdit, enterArtEdit, fillArtTitle, openArtAdChoice } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 import { READS_ADMIN_URL } from './helpers/gate-hub.js';
 import { readFileSync } from 'node:fs';
@@ -133,6 +133,7 @@ test('広告: ハブ×Plus (タグ登録済み) は 自分のタグ/付けない
     const errors = await boot(page, { target: 'hub', plan: 'plus', affiliateId: 'mine-22' });
     await newArticleWithBook(page);
     await openPanel(page);
+    await openArtAdChoice(page);
     const radios = page.locator('#art-pub-ad input[name="art-pub-adtag"]');
     await expect(radios).toHaveCount(2);
     await expect(page.locator('#art-pub-ad input[value="own"]')).toBeChecked();
@@ -148,18 +149,25 @@ test('広告: Plus でタグ未登録なら「付けない」が既定・自分�
     const errors = await boot(page, { target: 'hub', plan: 'plus', affiliateId: '' });
     await newArticleWithBook(page);
     await openPanel(page);
+    await openArtAdChoice(page);
     await expect(page.locator('#art-pub-ad input[value="own"]')).toBeDisabled();
     await expect(page.locator('#art-pub-ad input[value="none"]')).toBeChecked();
-    // イシュー#1022: 登録はこの節の欄で済む (別の画面へ行かない)
+    // イシュー#1022: 登録はアプリの設定へ行かずに済む (イシュー#1065: 欄は「送り先の設定」に在り、［自分の ID を登録する］でその場に重なる)
     await expect(page.locator('#art-pub-ad a.art-pub-link')).toHaveCount(0);
+    await page.locator('#art-fin-own-set').click();
+    await expect(page.locator('#art-target-sheet')).toBeVisible();
+    await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
     await page.fill('#setting-affiliate-id', 'mine-22');
     await page.locator('#setting-affiliate-id').blur();
     await expect(page.locator('#art-pub-ad')).toContainText('自分の Amazon アソシエイト ID（mine-22）');
     await expect(page.locator('#art-pub-ad input[value="own"]')).toBeEnabled();
     await expect(page.locator('#art-pub-ad input[value="own"]')).toBeChecked();
     await expect(page.locator('#art-pub-ad')).toContainText('「広告」ラベルを自動で表示します');
-    // 欄に字を入れたまま直にラジオを押しても、その1回で選べる (欄の change で節を描き直さない)
+    // 欄に字を入れたまま直に［完了］を押しても、その1回で保存されて閉じる。続けてラジオも1回で選べる
     await page.fill('#setting-affiliate-id', 'mine-23');
+    await page.locator('#art-target-sheet-done').click();
+    await expect(page.locator('#art-target-sheet')).toBeHidden();
+    await expect(page.locator('#art-pub-ad')).toBeVisible();
     await page.locator('#art-pub-ad input[value="none"]').click();
     await expect(page.locator('#art-pub-ad input[value="none"]')).toBeChecked();
     expect((await getArtDraft(page)).adTag).toBe('none');
@@ -171,27 +179,31 @@ test('広告: 公開先 GitHub はプラン不問で 自分のタグ/付けな�
     const errors = await boot(page, { target: 'github', plan: 'free', github: true, affiliateId: 'mine-22' });
     await newArticleWithBook(page);
     await openPanel(page);
+    await openArtAdChoice(page);
     await expect(page.locator('#art-pub-ad input[name="art-pub-adtag"]')).toHaveCount(2);
     await expect(page.locator('#art-pub-ad .art-pub-lock')).toHaveCount(0);
     await expect(page.locator('#art-pub-ad')).toContainText('運営の広告は付きません');
-    await expect(page.locator('#art-pub-target')).toContainText('送り先：自分の GitHub（いつもの）');
-    await expect(page.locator('#art-pub-target')).toContainText('Asayake Reads の一覧・タグ検索に載りません');
+    await page.locator('#art-ad-sheet-done').click();
+    await expect(page.locator('#art-pub-target')).toContainText('自分の GitHub');
+    await openPublishTargetEdit(page);
+    await expect(page.locator('#art-target-gh-note')).toBeVisible();
+    await expect(page.locator('#art-target-gh-note')).toHaveText('Asayake Reads の一覧・タグ検索には載りません。');
     expect(errors).toEqual([]);
 });
 
-test('送り先: 1行サマリ＋［変更］。GitHub の連携の案内は送り先に GitHub を選んだ時だけ・名前は1行で、変える所は管理画面', async ({ page }) => {
+test('送り先: 1行で出て、押すと「送り先の設定」。GitHub の連携の案内は送り先に GitHub を選んだ時だけ・名前は1行で、変える所は管理画面', async ({ page }) => {
     const errors = await boot(page, { target: 'hub', github: false });
     await newArticleWithBook(page);
     await openPanel(page);
     const tgt = page.locator('#art-pub-target');
-    await expect(tgt).toContainText('送り先：Asayake Reads（いつもの）');
-    await expect(tgt.locator('a.art-pub-link')).toHaveText(['管理画面']);
-    await expect(page.locator('#art-pub-target-change')).toHaveText('変更');
+    await expect(page.locator('#art-pub-target-change')).toHaveText('送り先Asayake Reads（テスト太郎）');
+    await expect(tgt.locator('a, button')).toHaveCount(1);             // 行の中の押す所は1つ
     await expect(page.locator('#art-pub-target-edit')).toBeHidden();   // 切り替えは畳んである
-    await expect(tgt).toContainText('テスト太郎 としてpushします');
-    await expect(tgt.locator('a.art-pub-admin-link')).toHaveAttribute('href', READS_ADMIN_URL);
-    // 「設定で連携」はパネルを閉じて設定の同期を開く
     await openPublishTargetEdit(page);
+    await expect(page.locator('#art-target-name')).toHaveText('テスト太郎');
+    await expect(page.locator('#art-head-admin')).toBeVisible();
+    await expect(page.locator('#art-head-admin')).toHaveAttribute('href', READS_ADMIN_URL);
+    // 「設定で連携」はパネルを閉じて設定の同期を開く
     await page.selectOption('#publish-target-select', 'github');
     await page.locator('#art-pub-github-link a', { hasText: '設定で連携' }).click();
     await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
@@ -205,20 +217,20 @@ test('送り先: GitHub 連携済みなら、GitHub を選んでも連携の案�
     await openPanel(page);
     await openPublishTargetEdit(page);
     await page.selectOption('#publish-target-select', 'github');
-    await expect(page.locator('#art-pub-target')).toContainText('送り先：自分の GitHub（いつもの）');
+    await expect(page.locator('#art-pub-target')).toContainText('自分の GitHub');
     await expect(page.locator('#publish-repo-select')).toBeVisible();
     await expect(page.locator('#art-pub-github-link')).toBeHidden();
     expect(errors).toEqual([]);
 });
 
-test('公開パネル: ×・ESC・枠外クリックでパネルだけ閉じ、エディタは残る', async ({ page }) => {
+test('公開パネル: ←・ESC・戻るでパネルだけ閉じ、エディタは残る', async ({ page }) => {
     const errors = await boot(page);
     await newArticleWithBook(page);
-    for (const how of ['x', 'esc', 'outside']) {
+    for (const how of ['x', 'esc', 'back']) {
         await openPanel(page);
         if (how === 'x') await page.click('#art-pub-close');
         if (how === 'esc') await page.keyboard.press('Escape');
-        if (how === 'outside') await page.mouse.click(5, 5);
+        if (how === 'back') await page.goBack(); // 新しい形は全画面の面＝枠外が無い
         await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
         await expect(page.locator('#art-edit-view')).toBeVisible();
@@ -240,7 +252,7 @@ test('ヘッダー1行: フッターは無く、⋯メニューに複製・削�
     await expect(page.locator('#art-more-menu')).toBeHidden();
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
     await page.click('#art-more-btn');
-    await page.locator('#art-title').click();
+    await page.locator('#art-title-text').click();
     await expect(page.locator('#art-more-menu')).toBeHidden();
     // 削除は確認つき (キャンセルすれば消えない)
     await page.click('#art-more-btn');

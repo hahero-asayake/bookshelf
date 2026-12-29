@@ -123,6 +123,8 @@ test.describe('PC 1280: artSix=0 で前の形', () => {
     test.use({ viewport: { width: 1280, height: 800 } });
 
     test('編集状態で右の列に引き出しが出て、「＋ ここに追加」はホバーまで隠れる', async ({ page }) => {
+        // artSix '0' の姿は、記事エディタの前の形 (artFinish '0') と組で見る。新しい形の追加の線はいつも見える (#1065)
+        await page.addInitScript(() => localStorage.setItem('bookshelf.flag.artFinish', '0'));
         await openEditor(page, { flag: '0' });
         await expect(page.locator('#art-edit-view')).not.toHaveClass(/is-six/);
         // 前の形は畳んだ記憶が無ければ右の列 (編集状態でも見える)

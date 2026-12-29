@@ -11,7 +11,7 @@ import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import { samplePlugin, loadedPluginIds } from './helpers/plugin-store.js';
 import { openSettingsByClick } from './helpers/settings.js';
-import { openArtPreview, flushArtSaveAndRemote, enterArtEdit, fillArtTitle, openArtLook } from './helpers/art-editor.js';
+import { openArtPreview, flushArtSaveAndRemote, enterArtEdit, fillArtTitle, openArtLook, closeArtPublishFace } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -84,6 +84,7 @@ async function openLook(page) {
 async function closeLook(page) {
     await page.keyboard.press('Escape');
     await expect(page.locator('#art-look-sheet')).toBeHidden();
+    await closeArtPublishFace(page); // #1065: 見た目は「仕上げとpush」の面の中＝書く画面へ戻る
 }
 
 // 記事ページの色 (html の data-color と :root の変数の並び)

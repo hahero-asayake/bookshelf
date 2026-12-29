@@ -2,10 +2,13 @@
 // 狭幅 (<=900px) は overlays.open の narrow:'fit' → root の data-ov-narrow="fit" で、css が下寄せ・中身の高さ・×をパネルの中の右上にする。
 // PC 幅は出し方を変えない。切り替え localStorage 'bookshelf.flag.pubSheet'='0' で前の形 (全画面) に戻る (ハヘロの承認まで残す)。
 // 開く・閉じる (×・枠外・戻る)・公開までの通しを、スマホ幅と PC 幅で利用者と同じ操作で通す。保存先と公開先はハブの模擬 (gate-hub.js)。
+// イシュー#1065: 既定の形では push のパネルが全画面の面「仕上げとpush」になった＝下から出すシートは artFinish='0' の前の形だけの物。
+// 前の形の件は artFinish='0' で全部残し、同じ目的 (閉じる・戻る・押す所が画面内・キーボード中に欄が見える・公開までの通し) を
+// 新しい面で見る件を下に足した。前の形を片付ける時は、前の形の件ごと外す。
 // webkit project (iPhone 13) でもスマホ幅の件を流す (playwright.config.js の testMatch)。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { closeArtSheet, enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
+import { closeArtSheet, enterArtEdit, fillArtTitle, openArtPublishFace } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const TITLE = '#742 公開パネルのシート';
@@ -25,7 +28,8 @@ const drawerBook = (page) => page.locator('#art-drawer-list .art-drawer-item', {
 async function press(page, loc, touch) { if (touch) await loc.tap(); else await loc.click(); }
 
 // ハブにログインした状態で開き、新しい記事を作って本棚ブロックに本を1冊入れ、編集の状態にする
-async function setup(page, { touch, flag } = {}) {
+async function setup(page, { touch, flag, finish = '0' } = {}) {
+    await page.addInitScript((f) => localStorage.setItem('bookshelf.flag.artFinish', f), finish);
     if (flag !== undefined) await page.addInitScript((f) => localStorage.setItem('bookshelf.flag.pubSheet', f), flag);
     const hub = createHubStateForTest();
     seedHubDataForTest(hub);
@@ -54,8 +58,8 @@ async function setup(page, { touch, flag } = {}) {
 }
 
 async function openPanel(page, touch) {
-    if (touch) await page.getByRole('button', { name: '仕上げとpush' }).tap();
-    else await page.locator('#art-publish-header').click();
+    if (touch) await page.locator('#art-publish-header:visible, #art-bar-publish:visible').first().tap();
+    else await openArtPublishFace(page);
     await expect(panel(page)).toHaveClass(/show/);
     await expect(page.locator('#art-pub-go')).toBeVisible();
 }
@@ -102,7 +106,7 @@ async function back(page) {
     await page.waitForTimeout(400);
 }
 
-test.describe('スマホ幅 (390×844): 中身の高さで下から出す', () => {
+test.describe("前の形 (artFinish='0') スマホ幅 (390×844): 中身の高さで下から出す", () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IPHONE_UA });
 
     test('開く: 下端は画面の下端・上に後ろが見える・×はパネルの中の右上・ボタンは画面内', async ({ page }) => {
@@ -164,7 +168,7 @@ test.describe('スマホ幅 (390×844): 中身の高さで下から出す', () =
     });
 });
 
-test.describe('スマホ幅 (390×844): キーボード中は全画面の形に広げる', () => {
+test.describe("前の形 (artFinish='0') スマホ幅 (390×844): キーボード中は全画面の形に広げる", () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IPHONE_UA });
 
     test('タグの欄でキーボードが出ると全画面になり欄は可視域の中・閉じると中身の高さに戻る', async ({ page }) => {
@@ -207,7 +211,7 @@ test.describe('スマホ幅 (390×844): キーボード中は全画面の形に�
     });
 });
 
-test.describe('PC 幅 (1280×800): 出し方は変えない', () => {
+test.describe("前の形 (artFinish='0') PC 幅 (1280×800): 出し方は変えない", () => {
     test.use({ viewport: { width: 1280, height: 800 } });
     test.beforeEach(({}, testInfo) => {
         test.skip(testInfo.project.name === 'webkit', 'webkit project は iPhone 13 (スマホ幅の件だけ流す)');
@@ -259,5 +263,103 @@ test.describe('PC 幅 (1280×800): 出し方は変えない', () => {
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
         await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
         await expect(page.locator('#art-pub-url')).toBeInViewport();
+    });
+});
+
+// ===== 新しい形: 全画面の面「仕上げとpush」(イシュー#1065) =====
+async function expectFullFace(page, how = '') {
+    const g = await stableGeom(page);
+    expect(g.narrow, how).toBe(null);
+    expect(Math.abs(g.panel.top), how).toBeLessThanOrEqual(1);
+    expect(Math.abs(g.panel.bottom - g.vh), how).toBeLessThanOrEqual(1);
+    expect(Math.abs(g.panel.left), how).toBeLessThanOrEqual(1);
+    expect(Math.abs(g.panel.right - g.vw), how).toBeLessThanOrEqual(1);
+    return g;
+}
+for (const { name, viewport, touch } of [
+    { name: 'スマホ幅 (390×844)', viewport: { width: 390, height: 844 }, touch: true },
+    { name: 'PC 幅 (1280×800)', viewport: { width: 1280, height: 800 }, touch: false },
+]) {
+    test.describe(`仕上げとpush ${name}`, () => {
+        test.use(touch ? { viewport, hasTouch: true, isMobile: true, userAgent: IPHONE_UA } : { viewport });
+        test.beforeEach(({}, testInfo) => {
+            test.skip(!touch && testInfo.project.name === 'webkit', 'webkit project は iPhone 13 (スマホ幅の件だけ流す)');
+        });
+
+        test('開く: 画面いっぱい・← は左上・［pushする］は画面内', async ({ page }) => {
+            await setup(page, { touch, finish: '1' });
+            await openPanel(page, touch);
+            const g = await expectFullFace(page);
+            expect(g.close.top).toBeGreaterThanOrEqual(0);
+            expect(g.close.top).toBeLessThanOrEqual(32);
+            expect(g.close.left).toBeGreaterThanOrEqual(0);
+            expect(g.close.left).toBeLessThanOrEqual(32);
+            expect(g.go.top).toBeGreaterThanOrEqual(g.panel.top);
+            expect(g.go.bottom).toBeLessThanOrEqual(g.vh);
+            expect(g.go.right).toBeLessThanOrEqual(g.vw);
+            await expect(page.locator('#art-pub-go')).toBeInViewport({ ratio: 1 });
+        });
+
+        test('閉じる: ←・Esc・戻るで、面だけ閉じてエディタは残る', async ({ page }) => {
+            await setup(page, { touch, finish: '1' });
+            for (const how of touch ? ['x', 'back'] : ['x', 'esc', 'back']) {
+                await openPanel(page, touch);
+                if (how === 'x') await press(page, page.locator('#art-pub-close'), touch);
+                if (how === 'esc') await page.keyboard.press('Escape');
+                if (how === 'back') await back(page);
+                await expectOnlyPanelClosed(page, how);
+            }
+        });
+
+        test('公開までの通し: 記事の URL が画面内に出て、面は画面いっぱいのまま', async ({ page }) => {
+            await setup(page, { touch, finish: '1' });
+            await openPanel(page, touch);
+            await press(page, page.locator('#art-pub-go'), touch);
+            await press(page, page.getByRole('button', { name: '同意してpush' }), touch);
+            await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
+            await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
+            await expect(page.locator('#art-pub-url')).toBeInViewport();
+            const box = await panel(page).locator('.modal-content').boundingBox();
+            expect(Math.abs(box.height - viewport.height)).toBeLessThanOrEqual(1);
+            await expect(page.locator('#art-fin-to-list')).toBeInViewport({ ratio: 1 });
+        });
+    });
+}
+
+test.describe('仕上げとpush スマホ幅 (390×844): キーボード中も欄が見える', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IPHONE_UA });
+
+    // 新しい面で字を打つ所は、送り先の行から開く「送り先の設定」の自分の ID の欄。キーボードの模し方は上の前の形の件と同じ
+    test('自分の ID の欄はキーボードの上に在り、閉じると面が画面いっぱいのまま残る', async ({ page }) => {
+        await page.addInitScript(() => {
+            class FakeVisualViewport extends EventTarget {
+                constructor() { super(); this.height = window.innerHeight; this.offsetTop = 0; this.width = window.innerWidth; }
+            }
+            Object.defineProperty(window, 'visualViewport', { value: new FakeVisualViewport(), configurable: true });
+        });
+        await setup(page, { touch: true, finish: '1' });
+        await openPanel(page, true);
+        await page.locator('#art-pub-target-change').tap();
+        await expect(page.locator('#art-target-sheet')).toBeVisible();
+        await page.selectOption('#publish-target-select', 'github'); // 無料プランの Reads では欄が出ない
+        await page.locator('#setting-affiliate-id').tap();
+        await expect(page.locator('#setting-affiliate-id')).toBeFocused();
+        const setVv = (ratio) => page.evaluate((r) => {
+            const vv = window.visualViewport;
+            vv.height = Math.round(window.innerHeight * r);
+            vv.dispatchEvent(new Event('resize'));
+        }, ratio);
+        await setVv(0.55);
+        await expect.poll(() => page.evaluate(() => {
+            const vv = window.visualViewport;
+            const b = document.getElementById('setting-affiliate-id').getBoundingClientRect();
+            return b.top >= 0 && b.bottom <= vv.height + vv.offsetTop;
+        })).toBe(true);
+        await page.evaluate(() => document.activeElement.blur());
+        await setVv(1);
+        await page.locator('#art-target-sheet-done').tap();
+        await expect(page.locator('#art-target-sheet')).toBeHidden();
+        await expect(panel(page)).toHaveClass(/show/);
+        await expectFullFace(page);
     });
 });

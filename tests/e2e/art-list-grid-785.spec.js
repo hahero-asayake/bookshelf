@@ -289,25 +289,29 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await expect(page.locator('#publish-pages-modal')).toBeHidden();
     });
 
-    test('⑩ 390px：4つの列は検索欄と同じ左右に揃い、ボタンと画面が横に溢れない', async ({ page }) => {
+    test('⑩ 390px：検索欄と［並べ方］［選ぶ］が1行に並んで左右がカードと揃い、ボタンと画面が横に溢れない', async ({ page }) => {
         await boot(page, { articles: tagArticles() });
         const r = await page.evaluate(() => {
             const b = (sel) => { const e = document.querySelector(sel); const x = e.getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom, w: x.width }; };
-            return { search: b('#art-list-search'), row: b('.pp-list-btns'), tag: b('#art-list-tag'), sort: b('#art-list-sort-btn'), filter: b('#art-list-filter-btn'), slot: b('#art-list-select'), card: b('#art-list .pp-card'), sw: document.documentElement.scrollWidth };
+            return { search: b('#art-list-search'), sort: b('#art-list-sort-btn'), slot: b('#art-list-select'), card: b('#art-list .pp-card'), sw: document.documentElement.scrollWidth };
         });
-        expect(Math.abs(r.row.l - r.search.l)).toBeLessThan(1);
-        expect(Math.abs(r.row.r - r.search.r)).toBeLessThan(1);
+        // #1065: 道具は検索欄と同じ1行。左端は検索欄・右端は［選ぶ］が、カードの左右と揃う
         expect(Math.abs(r.card.l - r.search.l)).toBeLessThan(1);
-        expect(Math.abs(r.card.r - r.search.r)).toBeLessThan(1);
-        for (const k of ['sort', 'filter', 'slot']) expect(Math.abs(r[k].w - r.tag.w)).toBeLessThan(1); // 4等分 (［選ぶ］の列は step6)
+        expect(Math.abs(r.card.r - r.slot.r)).toBeLessThan(1);
+        const mid = (x) => (x.t + x.b) / 2;
+        for (const k of ['sort', 'slot']) expect(Math.abs(mid(r[k]) - mid(r.search)), `${k} ${JSON.stringify(r)}`).toBeLessThan(1);
+        expect(r.search.r).toBeLessThanOrEqual(r.sort.l);
+        expect(r.sort.r).toBeLessThanOrEqual(r.slot.l);
         expect(r.sw).toBeLessThanOrEqual(390);
-        // 4つのボタンの字が切れない (step7)：字の箱が中身の幅を持ち、ボタンの中に収まる
-        const cut = await page.evaluate(() => Array.from(document.querySelectorAll('.pp-list-btn')).map((btn) => {
+        await expect(page.locator('#art-list-tag')).toBeHidden();
+        await expect(page.locator('#art-list-filter-btn')).toBeHidden();
+        // 見えるボタンの字が切れない (step7)：字の箱が中身の幅を持ち、ボタンの中に収まる
+        const cut = await page.evaluate(() => Array.from(document.querySelectorAll('.pp-list-btn')).filter((btn) => btn.getClientRects().length).map((btn) => {
             const l = btn.querySelector('.pp-list-btn-label'); const lb = l.getBoundingClientRect(); const bb = btn.getBoundingClientRect();
             return { t: l.textContent, cut: l.scrollWidth > l.clientWidth + 0.5 || lb.left < bb.left - 0.5 || lb.right > bb.right + 0.5 };
         }));
         expect(cut.filter((c) => c.cut)).toEqual([]);
-        expect(cut.map((c) => c.t)).toEqual(['タグ', '更新順', '絞り込み', '選ぶ']);
+        expect(cut.map((c) => c.t)).toEqual(['並べ方', '選ぶ']);
         await page.locator('#art-list-sort-btn').click();
         const p = await page.locator('#art-list-sheet .art-add-sheet-panel').boundingBox();
         expect(p.x).toBeGreaterThanOrEqual(0);

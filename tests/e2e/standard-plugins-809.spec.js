@@ -5,7 +5,7 @@ import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForBookMemoEditor, getBookMemoValue } from './helpers/book-memo.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
-import { enterArtEdit } from './helpers/art-editor.js';
+import { enterArtEdit, openArtPublishFace } from './helpers/art-editor.js';
 
 
 async function boot(page, opts = {}) {
@@ -113,6 +113,10 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await newBtn.click();
         await expect(page.locator('#art-edit-view')).toBeVisible();
         await enterArtEdit(page);
+        // #1065: タグの行は「仕上げとpush」の面に在る。その面の文字も測る
+        await openArtPublishFace(page);
+        await page.waitForTimeout(200);
+        expect(await measure('#art-publish-modal', '仕上げとpush'), '仕上げとpushで測った数').toBeGreaterThan(0);
         const row = page.locator('#art-tag-row');
         await expect(row).toBeVisible();
         await page.waitForTimeout(200);

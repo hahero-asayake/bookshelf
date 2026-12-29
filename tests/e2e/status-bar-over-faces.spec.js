@@ -11,7 +11,7 @@ import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, failHubWritesForTest, hubStoreForTest, publicBaseOf, HUB_BASE } from './helpers/gate-hub.js';
 import { shortenSyncRetryForTest } from './helpers/gate-sync-retry.js';
 import { openSettingsByClick } from './helpers/settings.js';
-import { openArtSheetInternal, closeArtSheet, enterArtEdit } from './helpers/art-editor.js';
+import { openArtSheetInternal, closeArtSheet, enterArtEdit, openArtPreview } from './helpers/art-editor.js';
 import fs from 'node:fs';
 
 test.use({ viewport: { width: 390, height: 844 }, actionTimeout: 10_000 });
@@ -77,9 +77,9 @@ const FACES = [
         open: async (p) => {
             await p.evaluate(() => window.bookshelf.openPublishPagesModal());
             await p.locator('#art-new').click();
-            await expect(p.locator('#art-title')).toBeVisible();
+            await expect(p.locator('#art-edit-view')).toBeVisible();
         },
-        isOpen: (p) => p.locator('#art-title').isVisible()
+        isOpen: (p) => p.locator('#art-edit-view').isVisible()
     }
 ];
 
@@ -513,7 +513,8 @@ async function expectClickReaches(page, locator) {
 async function openArticleEditor(page) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.locator('#art-new').click();
-    await expect(page.locator('#art-title')).toBeVisible();
+    await expect(page.locator('#art-edit-view')).toBeVisible();
+    await enterArtEdit(page);
 }
 
 async function openBookMemo(page) {
@@ -525,37 +526,35 @@ async function openBookMemo(page) {
 test.describe('(g) PC 幅 1280×800 (イシュー#682)', () => {
     test.use({ viewport: { width: 1280, height: 800 } });
 
-    test('(g) 帯が出ている間も、記事エディタの見出しのボタンは帯の下端より下にあり、通常の click で押せる (閲覧状態・編集状態・プレビュー)', async ({ page }) => {
+    test('(g) 帯が出ている間も、記事エディタの見出しのボタンは帯の下端より下にあり、通常の click で押せる (エディタ・プレビュー・「仕上げとpush」)', async ({ page }) => {
         await setupSaveFailure(page);
         await openArticleEditor(page);
-        // 閲覧状態: 編集・その他
+        // エディタ: ←・仕上げとpush・その他
         await expectFitsBelowBand(page, '#publish-pages-modal');
         await expectClickReaches(page, page.locator('#art-more-btn'));
         await expect(page.locator('#art-more-menu')).toBeVisible();
         await page.locator('#art-more-btn').click();
         await expect(page.locator('#art-more-menu')).toBeHidden();
-        await expectClickReaches(page, page.locator('#art-mode-edit'));
-        // 編集状態: 見た目・公開・完了・その他
-        await expect(page.locator('#art-mode-done')).toBeVisible();
-        await expectFitsBelowBand(page, '#publish-pages-modal');
         // プレビュー (size full) はブロックが1つ以上ある時だけ開く (_artPreview)。引き出しの「表示中のN冊を追加」で本棚ブロックを作り、
-        // その他 →「表示幅を切り替えて見る」(#art-width-preview) から開く
+        // 内部の呼び出しで開く (#1065: 新しい形にプレビューの窓を開くボタンは無い。窓が帯の下に収まる事は見続ける)
         // イシュー#770 (#759-1・2): PC の編集状態は引き出しを出さない＝シートで開いて足し、幕を閉じてから次を押す (共通の開き方)
         await openArtSheetInternal(page);
         await page.locator('#art-drawer-add-all').click();
         await closeArtSheet(page);
         await expect(page.locator('#art-canvas .art-block, #art-blocks .art-block').first()).toBeAttached();
-        await expectClickReaches(page, page.locator('#art-more-btn'));
-        await expectClickReaches(page, page.locator('#art-width-preview'));
+        await openArtPreview(page);
         await expect(page.locator('#pp-preview-modal')).toBeVisible();
         await expectFitsBelowBand(page, '#pp-preview-modal');
         await expectClickReaches(page, page.locator('#pp-preview-close'));
         await expect(page.locator('#pp-preview-modal')).toBeHidden();
-        await expectClickReaches(page, page.locator('#art-mode-done'));
-        await enterArtEdit(page);
-        await expectClickReaches(page, page.locator('#art-mode-edit'));
-        // 公開は最後に押す (公開の画面が開く)
+        // 「仕上げとpush」の面 (全画面) も帯の下に収まり、← が押せる
         await expectClickReaches(page, page.locator('#art-publish-header'));
+        await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
+        await expectFitsBelowBand(page, '#art-publish-modal');
+        await expectClickReaches(page, page.locator('#art-pub-close'));
+        await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
+        // ← は最後に押す (一覧へ戻る)
+        await expectClickReaches(page, page.locator('#art-back'));
     });
 
     test('(g) 帯が出ている間も、長文メモの見出しは帯の下端より下にあり、通常の click で押せる', async ({ page }) => {
@@ -580,7 +579,7 @@ test.describe('(g) 狭幅 390×844 (イシュー#682)', () => {
         await openArticleEditor(page);
         await expectFitsBelowBand(page, '#publish-pages-modal');
         await page.locator('#art-back').click();
-        await expect(page.locator('#art-title')).toBeHidden();
+        await expect(page.locator('#art-edit-view')).toBeHidden();
         await page.evaluate(() => window.overlays.close('publish-pages-modal', { reason: 'button' }));
         await openBookMemo(page);
         await expectFitsBelowBand(page, '#book-memo-modal');

@@ -219,9 +219,9 @@ test.describe('ハヘロ向け実機チェックリスト §6 自動化 (イシ�
         expect(errors).toEqual([]);
     });
 
-    test('CHK5 記事: 全画面→編集→閲覧→一覧→閉じる、戻る4回を1段ずつ', async ({ page }, ti) => {
+    test('CHK5 記事: 全画面→編集→一覧→閉じる、戻る3回を1段ずつ', async ({ page }, ti) => {
         const errors = await bootApp(page);
-        await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 前の形 (#279 の4段)。新しい形は back-nav-matrix A32n
+        await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 戻るを1段ずつ畳む道 (← と同じ道は back-nav-matrix A32n)。#1065: 閲覧の段は無い
         let before;
         const v = await runCase(page, ti, 'CHK5', { ms: 3000, expectFinal: { openModals: (m) => m.length === 0 } }, async (p) => {
             before = await snapState(p);
@@ -233,12 +233,10 @@ test.describe('ハヘロ向け実機チェックリスト §6 自動化 (イシ�
             await back(p);
             expect.soft(await p.locator('#art-edit-view').getAttribute('data-art-mode'), '1回目=編集へ').toBe('edit');
             await back(p);
-            expect.soft(await p.locator('#art-edit-view').getAttribute('data-art-mode'), '2回目=閲覧へ').toBe('view');
-            await back(p);
-            expect.soft(await p.locator('#art-list-view').isVisible(), '3回目=一覧へ').toBe(true);
-            await back(p); // 4回目=記事が閉じて元の画面に戻る (この最後の観測窓が主眼)
+            expect.soft(await p.locator('#art-list-view').isVisible(), '2回目=一覧へ').toBe(true);
+            await back(p); // 3回目=記事が閉じて元の画面に戻る (この最後の観測窓が主眼)
         });
-        expect.soft(v.ok, `CHK5 4回目close: ${v.reasons.join(' / ')}`).toBe(true);
+        expect.soft(v.ok, `CHK5 3回目close: ${v.reasons.join(' / ')}`).toBe(true);
         const final = await snapState(page);
         expect.soft(final.hash, '元の画面に戻る').toEqual(before.hash);
         expect(errors).toEqual([]);
@@ -276,7 +274,8 @@ test.describe('ハヘロ向け実機チェックリスト §6 自動化 (イシ�
             const pub = p.locator('#art-publish-header:visible').first();
             await pub.tap();
             await expect(p.locator('#art-publish-modal')).toHaveClass(/show/);
-            const link = p.locator('#art-publish-modal .art-pub-link[data-settings]:visible').first();
+            await tap(p, '#art-fin-ad-row'); // 「Plus を見る」は広告の行を押して開く1枚の中
+            const link = p.locator('.art-pub-link[data-settings]:visible').first();
             await link.tap();
             await settle(p, 600);
             expect.soft((await snapState(p)).openModals).toContain('settings-modal');

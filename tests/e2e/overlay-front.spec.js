@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { confirmOpenSettingsForTest } from './helpers/settings.js';
 import { mockSyncReady } from './helpers/sync.js';
-import { enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
+import { enterArtEdit, fillArtTitle, openArtAdChoice } from './helpers/art-editor.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = JSON.parse(readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8'));
@@ -123,6 +123,7 @@ for (const vp of [{ name: 'PC1280', width: 1280, height: 800 }, { name: 'SP390',
             // イシュー#442(③差し戻し2026-11-02 03:29): 公開先の変更(旧data-settings="publish-section")は
             // 「公開の設定」モーダルへ移設済みで、.first()だと今はそちらに先取りされる→account-section明示に変更
             const link = page.locator('#art-publish-modal .art-pub-link[data-settings="account-section"]').first();
+            await openArtAdChoice(page); // イシュー#1065: リンクは広告の行を押して開く1枚の中
             await expect(link).toBeVisible();
             await link.click();
             await expect(page.locator('#settings-modal')).toHaveClass(/show/);

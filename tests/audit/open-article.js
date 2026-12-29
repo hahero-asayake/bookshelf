@@ -33,15 +33,16 @@ export const OPENERS_ARTICLE = {
         open: async (page) => { await page.locator('#art-list-select').click(); },
     },
     'art-edit': {
-        after: 'art-viewing',
+        after: 'publish-list',
         root: '#art-edit-view[data-art-mode="edit"]',
         open: async (page) => {
+            await page.click('#art-new');
             await enterArtEdit(page); // #1065: 開いたらすぐ書ける (押す物は無い)
             await canvas(page).locator('.art-cv-ins-btn').last().waitFor();
         },
     },
     'art-more-menu': {
-        after: 'art-viewing',
+        after: 'art-edit',
         root: '#art-more-menu',
         open: async (page) => { await page.click('#art-more-btn'); },
     },

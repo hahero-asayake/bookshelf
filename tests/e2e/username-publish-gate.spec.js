@@ -1,6 +1,8 @@
 // 公開ボタンの username ゲート (S6・ADR-076・イシュー#126 B2-b)
 //  - _artPublishArticle (js/bookshelf.js) は、公開先がハブかつ cfg.hub.username 未設定なら
 //    公開処理をブロックし、設定画面 (アカウント節) への導線を出す (ゲートはハブ公開時のみ)。
+//  - イシュー#1065 (仕上げとpush): 押す前に「足りない物」に出て［pushする］が押せない。行を押すと設定のアカウントへ行く。
+//    一覧の ⋯ の「push」からは、今も押した後の箱で止まる (両方の道を (1) で見る)
 //  - username 表示・設定フォーム自体の単体的な検証は tests/e2e/account-username.spec.js が持つ。
 //    ここでは「公開ボタン→ブロック→設定→再公開が通る」までの一連の導線を経路で検証する。
 import { test, expect } from './helpers/test-base.js';
@@ -134,11 +136,36 @@ async function createArticle(page, title) {
     await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
 }
 
+// 本1冊の在る記事で「仕上げとpush」を開く＝残る足りない物はユーザー名だけ。その行を押して設定のアカウントへ行く
+async function goToAccountFromNeeds(page) {
+    await addBlock(page, 'shelf', 'last');
+    await openArtSheet(page);
+    await page.locator('#art-drawer-list .art-drawer-item').first().click();
+    await closeArtSheet(page);
+    await openPublishPanel(page);
+    await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
+    await expect(page.locator('#art-pub-go')).toBeDisabled();
+    await expect(page.locator('#art-pub-check-sum')).toContainText('pushできません。あと1つ：ユーザー名');
+    const row = page.locator('.art-pub-check-row[data-check="username"]');
+    await expect(row).toContainText('ユーザー名');
+    await row.click();
+    await expect(page.locator('#account-section')).toBeVisible();
+}
+
 test('(1) username 未設定でハブ公開しようとするとブロックされ、設定を促すダイアログが出る', async ({ page }) => {
     const { errors, hubCaptured } = await bootAppForPublish(page, { username: null });
     await createArticle(page, 'ゲート確認記事');
+    const id = await getArtEditingId(page);
 
-    await publishViaPanel(page);
+    // 記事の中から: 足りない物に出て push は押せず、行から設定のアカウントへ行ける
+    await goToAccountFromNeeds(page);
+    await expect(page.locator('#account-username-current')).toContainText('未設定');
+    await page.goBack();
+    await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
+
+    // 一覧の ⋯ の「push」から: 押した後の箱で止まる
+    await page.locator('#art-back').click(); // 設定を閉じると、開いていた記事に戻っている
+    await clickArtRowAct(page.locator('#art-list .pp-row').first(), 'publish');
     // 初回公開は無料プランのアフィリエイト同意ダイアログが先に出る (username ゲートより前段)
     await expect(page.locator('.cfm-box')).toBeVisible();
     await page.click('.cfm-ok');
@@ -154,7 +181,6 @@ test('(1) username 未設定でハブ公開しようとするとブロックさ�
     await expect(page.locator('#account-username-current')).toContainText('未設定');
 
     // 公開は実行されていない (published のまま false・push もされていない)
-    const id = await getArtEditingId(page);
     const article = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
     expect(article.published).toBe(false);
     expect(hubCaptured.files).toBeNull();
@@ -169,12 +195,8 @@ test('(2)(3) 設定画面から username 設定 (fetch スタブ) →成功表�
     });
     await createArticle(page, 'ゲート確認記事2');
 
-    // 1回目の公開: 無料プラン同意 → username 未設定でブロック
-    await publishViaPanel(page);
-    await expect(page.locator('.cfm-box')).toBeVisible();
-    await page.click('.cfm-ok'); // 無料プラン同意
-    await expect(page.locator('.cfm-box')).toBeVisible();
-    await page.click('.cfm-ok'); // 設定を開く
+    // 1回目の公開: username 未設定で押せない → 足りない物の行から設定へ
+    await goToAccountFromNeeds(page);
 
     // (2) 設定画面から username を設定する
     await expect(page.locator('#account-section')).toBeVisible();
@@ -185,12 +207,18 @@ test('(2)(3) 設定画面から username 設定 (fetch スタブ) →成功表�
     const savedUsername = await page.evaluate(() => SyncConfigManager.load().hub.username);
     expect(savedUsername).toBe('taro-books'); // 保存されている
 
-    // 設定モーダルを閉じ、記事一覧から再度公開する (エディタは開き直しで一覧に戻る)
+    // 設定モーダルを閉じ、記事一覧から再度公開する
     // イシュー#435: 全画面ページ化でPC/詳細の×は廃止。ESCで閉じる(戻る/左ナビ相当)
     await page.keyboard.press('Escape');
-    await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+    await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/publish\/./); // 設定を閉じると、開いていた記事の URL に戻る
+    await page.locator('#art-back').click(); // ← で一覧へ
+    await expect(page.locator('#art-list-view')).toBeVisible();
     await clickArtRowAct(page.locator('#art-list .pp-row').first(), 'publish'); // #785: 格子では公開は ⋯ の中
-    // 同意は 1 回目の試行時 (ブロックされる前) に既に済んでいるため、2 回目はダイアログ無しで公開が通る
+    // 1 回目は押す前に止まる＝無料プランの同意はここで初めて出る。ユーザー名の箱はもう出ない
+    await expect(page.locator('.cfm-box')).toBeVisible();
+    await expect(page.locator('.cfm-message')).not.toContainText('ユーザー名が要ります');
+    await page.click('.cfm-ok');
 
     // (3) 公開が通る
     await expect.poll(() => hubCaptured.files).not.toBeNull();
@@ -205,12 +233,7 @@ test('(4) Worker のバリデーションエラー (予約語等) は設定画�
     });
     await createArticle(page, 'ゲート確認記事3');
 
-    await publishViaPanel(page);
-    await expect(page.locator('.cfm-box')).toBeVisible();
-    await page.click('.cfm-ok'); // 無料プラン同意
-    await expect(page.locator('.cfm-box')).toBeVisible();
-    await page.click('.cfm-ok'); // 設定を開く
-    await expect(page.locator('#account-section')).toBeVisible();
+    await goToAccountFromNeeds(page);
 
     await page.fill('#account-username-input', 'top'); // 予約語のつもり (Worker がエラーを返す想定)
     await page.click('#account-username-save');

@@ -121,13 +121,8 @@ const BASE = {
             await waitCardImagesSettled(page);
         },
     },
-    'art-viewing': {
-        after: 'publish-list',
-        root: '#art-edit-view',
-        open: async (page) => { await page.click('#art-new'); },
-    },
     'art-drawer': {
-        after: 'art-viewing',
+        after: 'art-edit',
         root: '#art-drawer',
         open: async (page) => { await addBlock(page, 'shelf', 'first'); },
     },

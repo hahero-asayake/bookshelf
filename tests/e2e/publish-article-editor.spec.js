@@ -2,7 +2,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { clickArtRowAct, openArtRowMenu, closeArtRowMenu } from './helpers/art-list.js';
 import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
-import { canvas, addBlock, flushArtSave, flushArtRemoteNow, flushArtSaveAndRemote, getArtEditingId, getArtDraft, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, setArtPreviewStallMs, setArtPreviewHardDeadlineMs, runArtRenderList, runArtRenderPublishPanel, spyOnArtPublish, wasArtPublishCalled, openArtEditor, editArtBlockViaMenu, openArtSheet, closeArtSheet, openArtPublishPanelReopen, createArticlesAndRenderList, mockArticleStorage, openPublishPanelOfNewArticle, enterArtEdit, fillArtTitle, openArtLook } from './helpers/art-editor.js';
+import { canvas, addBlock, flushArtSave, flushArtRemoteNow, flushArtSaveAndRemote, getArtEditingId, getArtDraft, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, setArtPreviewStallMs, setArtPreviewHardDeadlineMs, runArtRenderList, runArtRenderPublishPanel, spyOnArtPublish, wasArtPublishCalled, openArtEditor, editArtBlockViaMenu, openArtSheet, closeArtSheet, createArticlesAndRenderList, mockArticleStorage, openPublishPanelOfNewArticle, openPublishTargetEdit, enterArtEdit, fillArtTitle, openArtLook } from './helpers/art-editor.js';
 import { openBookMemoInAppEditor, hasBookMemoEditor, getBookMemoEditorContext } from './helpers/book-memo.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
 import { READS_ADMIN_URL } from './helpers/gate-hub.js';
@@ -54,13 +54,6 @@ async function fillTextBlock(page, markdown) {
     await setArtTextFsEditorValue(page, markdown);
     await leaveForm(page);
 }
-// 編集状態を「完了」で閉じ閲覧状態に戻す。
-// 構成A (イシュー#276): 600px以下は完了ボタンがヘッダーでなく下部バー (#art-bar-done) にある。
-async function clickDone(page) {
-    const headerBtn = page.locator('#art-mode-done');
-    if (await headerBtn.isVisible()) await headerBtn.click();
-    else await page.click('#art-bar-done');
-}
 // 公開パネルは編集状態のヘッダー #art-publish-header から開く。
 // 構成A (イシュー#276): 600px以下は公開ボタンがヘッダーでなく下部バー (#art-bar-publish) にある。
 async function openPublishPanel(page) {
@@ -70,6 +63,14 @@ async function openPublishPanel(page) {
 }
 // プレビューは記事メニュー ⋯ →「表示幅を切り替えて見る」
 // openPreview本体はU9 G3-3(イシュー#553)でtests/e2e/helpers/art-editor.jsのopenArtPreviewへ集約した(ロジック不変)。
+// 一覧の「送り先：…」を押して「送り先の設定」を開き、自分のページ (公開サイトのトップ) へのリンクを返す
+async function openMyPageLink(page) {
+    await page.locator('#art-dest-open').click();
+    await expect(page.locator('#art-target-sheet')).toBeVisible();
+    const link = page.locator('#art-target-page');
+    await expect(link).toBeVisible();
+    return link;
+}
 async function goBack(page) {
     await leaveForm(page);
     await page.click('#art-back');
@@ -221,13 +222,13 @@ test.describe('記事エディタ: 作成→編集の基本経路', () => {
         // イシュー#230: タグは公開パネルの「タグ」セクションで付ける
         await openPublishPanel(page);
         // イシュー#784 案1: 公開パネルのタグは「タグ」の行→タグを選ぶ画面で付け、［完了］で公開パネルへ戻る
-        await page.click('#art-pub-tag-row');
+        await page.click('#art-tag-row');
         await expect(page.locator('#art-tag-sheet')).toBeVisible();
         await page.locator('#art-tag-new').fill('SF');
         await page.locator('#art-tag-new').press('Enter');
         await page.click('#art-tag-sheet-done');
         await expect(page.locator('#art-publish-modal')).toBeVisible();
-        await expect(page.locator('#art-pub-tag-list .art-pub-tag-name')).toHaveText(['SF']);
+        await expect(page.locator('#art-tag-row .art-tag-row-val')).toHaveText('SF');
         await page.click('#art-pub-close');
 
         // debounce (600ms) 経過を待って保存完了を確認
@@ -1129,7 +1130,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
 
     // イシュー#442 (旧#345 C案から変更): 記事カードのリンクは記事URL(.pp-row-url)の1本のみにし、
     // 「自分のハブ本棚トップ」へは記事カードではなく公開パネル(art-pub-target内)から辿る形に統合する(07項目3)。
-    test('公開先がハブの記事は、行の⋯のリンクは「管理画面で開く」1本のみ・公開パネルに「ハブで見る」行が出て本棚トップ(publicId無し)を指す (イシュー#442)', async ({ page }) => {
+    test('公開先がハブの記事は、行の⋯のリンクは「管理画面で開く」1本のみ・「送り先の設定」に「自分のページを開く」が出て本棚トップ(publicId無し)を指す (イシュー#442)', async ({ page }) => {
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -1144,19 +1145,16 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await page.click('.cfm-ok');
         await expect.poll(() => hubCaptured.files).not.toBeNull();
 
-        // 公開パネルを開き直す(公開直後の描画と同じ状態) → art-pub-target内に「ハブで見る」行
-        // (publishViaPanel後、パネルは開いたまま=#art-publish-headerがモーダルに覆われてクリック
-        // できない。再描画のみの内部呼び出しに留める。(c))
-        await openArtPublishPanelReopen(page);
-        const hubLink = page.locator('#art-pub-target .art-pub-hub-link');
-        await expect(hubLink).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
-        // リンクの文字は「ハブで見る」のみ (②指摘 2026-10-29: 狭幅でURLが途中で切れて見えていた)。
-        await expect(hubLink).toHaveText('Asayake Reads で見る');
-        await expect(hubLink).toHaveAttribute('title', 'https://bookshelf.asayake.org/hahero/');
-
+        await expect(page.locator('#art-pub-done')).toBeVisible();
         await closePublishPanelIfOpen(page);
         await goBack(page);
         await expect(page.locator('#art-list-view')).toBeVisible();
+        // 本棚トップへのリンクは「送り先の設定」の1か所 (イシュー#1065・前は公開パネルの送り先の節)
+        const hubLink = await openMyPageLink(page);
+        await expect(hubLink).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
+        // リンクの文字に URL を出さない (②指摘 2026-10-29: 狭幅でURLが途中で切れて見えていた)。
+        await expect(hubLink).toHaveText('自分のページを開く');
+        await page.locator('#art-target-sheet-done').click();
         const row = page.locator('.pp-row', { hasText: 'ハブ導線確認' });
         // 本棚トップの導線は行に足さない (.pp-row-hubは撤去済み): 行は開く＝絵1つ・⋯ の中は 管理画面で開く1本＋push 1つ
         // (記事のページを開く項目は出さない＝公開する/しないはハブの管理画面で決める・イシュー#966)
@@ -1206,7 +1204,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     // イシュー#154: bookshelfBase (username 設定済み) が無い場合の安全網。ゲート (username-publish-gate)
     // により通常は username 未設定でハブ公開はブロックされるため、この状態は「一度 username を設定して
     // 公開した後に何らかの理由で bookshelfBase が失われた」ケースを模して直接 cfg を書き換えて再現する。
-    test('bookshelfBase が無い時、公開パネルの「Asayake Reads で見る」はpublicBaseへフォールバックする (username未設定ユーザを壊さない, イシュー#154)', async ({ page }) => {
+    test('bookshelfBase が無い時、「送り先の設定」の「自分のページを開く」はpublicBaseへフォールバックする (username未設定ユーザを壊さない, イシュー#154)', async ({ page }) => {
         const { hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -1221,16 +1219,19 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await expect.poll(() => hubCaptured.files).not.toBeNull();
         // 送り終わり (パネルの描き直し) を待つ
         await expect(page.locator('#art-pub-done')).toBeVisible();
-        await expect(page.locator('#art-pub-target .art-pub-hub-link')).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
+        await closePublishPanelIfOpen(page);
+        await goBack(page);
+        await expect(await openMyPageLink(page)).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
+        await page.locator('#art-target-sheet-done').click();
+        await expect(page.locator('#art-target-sheet')).toBeHidden();
 
-        // bookshelfBase を失った状態を模し、公開パネルを再描画させる
+        // bookshelfBase を失った状態を模し、開き直す
         await page.evaluate(() => {
             const cfg = SyncConfigManager.load();
             cfg.hub.bookshelfBase = null;
             SyncConfigManager.save(cfg);
         });
-        await runArtRenderPublishPanel(page);
-        await expect(page.locator('#art-pub-target .art-pub-hub-link')).toHaveAttribute('href', `${HUB}/public/sid/`);
+        await expect(await openMyPageLink(page)).toHaveAttribute('href', `${HUB}/public/sid/`);
     });
 
     // イシュー#154: 一覧の「送り先：Asayake Reads」のリンク (公開 URL・イシュー#1022 で公開の設定から移した) は、
@@ -1238,15 +1239,16 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     test('一覧の送り先のリンクは新形式(bookshelfBase)を優先する (イシュー#154)', async ({ page }) => {
         await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        const link = page.locator('#art-push-dest a');
-        await expect(link).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
+        await expect(await openMyPageLink(page)).toHaveAttribute('href', 'https://bookshelf.asayake.org/hahero/');
+        await page.locator('#art-target-sheet-done').click();
+        await expect(page.locator('#art-target-sheet')).toBeHidden();
         await page.evaluate(() => {
             const cfg = SyncConfigManager.load();
             cfg.hub.bookshelfBase = null;
             SyncConfigManager.save(cfg);
         });
         await runArtRenderList(page);
-        await expect(link).toHaveAttribute('href', `${HUB}/public/sid/`);
+        await expect(await openMyPageLink(page)).toHaveAttribute('href', `${HUB}/public/sid/`);
     });
 
     // イシュー#154 (②レビュー指摘): 旧 pages.json からの移行データ (migrateFromLegacyIfNeeded) は
@@ -1281,7 +1283,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     });
 
     // U1 (イシュー#276): updatedAt > lastBuiltAt (公開中・未反映の変更あり) の表示切り替え
-    test('push の直後は保存の札に変更ありの印が無い。その後の編集で「push後に変更あり」に変わり、押す所の字は「push」のまま (U1)', async ({ page }) => {
+    test('push の直後は保存の札に変更ありの印が無い。その後の編集で「push後に変更あり」に変わり、押す所の字は「仕上げとpush」のまま (U1)', async ({ page }) => {
         const { errors } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -1297,10 +1299,9 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await expect(page.locator('#art-pub-done')).toBeVisible();
 
         // push の直後: updatedAt <= lastBuiltAt のため変更ありの印は出ない
-        await expect(page.locator('#art-pub-title-text')).toHaveText('push');
-        await expect(page.locator('#art-pub-go-label')).toHaveText('pushする');
+        await expect(page.locator('#art-pub-title-text')).toHaveText('pushしました');
         await closePublishPanelIfOpen(page);
-        await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('push');
+        await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('仕上げとpush');
         await expect(page.locator('#art-save-status')).not.toHaveClass(/is-stale/);
 
         // タイトルを変更して保存 (リモートへも反映) → updatedAt が lastBuiltAt を追い越す
@@ -1309,12 +1310,13 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await flushArtRemoteNow(page);
         await expect(page.locator('#art-save-status')).toHaveText('● push後に変更あり');
         await expect(page.locator('#art-save-status')).toHaveClass(/is-stale/);
-        await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('push');
-        await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', 'push');
+        await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('仕上げとpush');
+        await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', '仕上げとpush');
 
         // 公開パネルの見出し/ボタンの字も変わらない
         await openPublishPanel(page);
-        await expect(page.locator('#art-pub-title-text')).toHaveText('push');
+        await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げとpush');
+        await expect(page.locator('#art-pub-go')).toBeVisible();
         await expect(page.locator('#art-pub-go-label')).toHaveText('pushする');
         expect(errors).toEqual([]);
     });
@@ -1454,12 +1456,7 @@ test.describe('記事エディタ: スマホでの操作 (390x844・タッチ有
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
         await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
 
-        // イシュー#279: さらに戻ると「編集状態」の段が閉じ、閲覧状態に戻る (段飛ばししない)
-        await page.goBack();
-        await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'view');
-        await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
-
-        // さらに戻ると「閲覧状態」の段が閉じ、一覧に戻る (エディタはまだ残る)
+        // さらに戻ると書く画面の段が閉じ、一覧に戻る (エディタはまだ残る。イシュー#1065: 閲覧の状態の段は無い)
         await page.goBack();
         await expect(page.locator('#art-list-view')).toBeVisible();
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
@@ -2359,6 +2356,8 @@ test.describe('記事エディタ: ボトムシート・本棚ブロックの追
 
     test('本棚ブロックの追加ボタンで本の引き出しシートを開閉でき、本を追加でき、ヘッダーの公開ボタンからも公開できる', async ({ page }) => {
         const errors = await bootApp(page);
+        // イシュー#1065: ユーザー名が無いと［pushする］が押せない＝在る人で通す
+        await page.evaluate(() => { const c = SyncConfigManager.load(); c.hub = { ...(c.hub || {}), username: 'tester' }; SyncConfigManager.save(c); });
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
         await fillArtTitle(page, 'ボトムシートテスト記事');
@@ -2704,14 +2703,17 @@ test.describe('記事エディタ: 新規記事のタイトル入口 (イシュ�
             await expect.poll(async () => (await h1.boundingBox())?.height ?? 0).toBeGreaterThan(0);
             await expect(h1).toHaveClass(/art-cv-h1-ph/);
 
-            // (2) 否定チェック (②指摘): 空タイトルのまま閲覧状態に戻すと、プレースホルダ文字はキャンバスに出ない
-            //     (公開ページには存在しない状態のため・#268の1px一致を閲覧状態では崩さない設計)
-            await clickDone(page);
-            await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'view');
-            await expect(canvas(page).locator('.article > h1')).toHaveText('');
-            await expect(canvas(page).locator('.article > h1.art-cv-h1-ph')).toHaveCount(0);
+            // (2) 否定チェック (②指摘): 空タイトルのまま「仕上げとpush」へ進むと、出る姿にプレースホルダ文字は出ない
+            //     (公開ページには存在しない字のため)。足りない物には題が出る
+            await openPublishPanel(page);
+            const out = page.frameLocator('#art-fin-frame');
+            await expect(out.locator('.article')).toBeVisible();
+            await expect(out.locator('.article > h1')).toHaveText('');
+            await expect(out.locator('.art-cv-h1-ph')).toHaveCount(0);
+            await expect(page.locator('#art-pub-check-list [data-check="title"]')).toHaveClass(/is-ng/);
+            await closePublishPanelIfOpen(page);
 
-            // (3) 編集へ戻り、h1を実クリックしてその場入力でタイトルを打つ
+            // (3) 書く画面へ戻り、h1を実クリックしてその場入力でタイトルを打つ
             await enterArtEdit(page);
             await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
             await h1.click();
@@ -2745,7 +2747,7 @@ test.describe('記事エディタ: ヘッダー1行の崩れ検出 (イシュー
         { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 600, height: 1080 },
         { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1080, height: 1920 },
     ]) {
-        test(`${vp.width}x${vp.height}: 閲覧/編集どちらの状態でもヘッダーの操作ボタンが1行に並び、はみ出さない`, async ({ page }) => {
+        test(`${vp.width}x${vp.height}: ヘッダーの操作ボタンが1行に並び、はみ出さない`, async ({ page }) => {
             await page.setViewportSize(vp);
             const errors = await bootApp(page);
             await page.evaluate(() => window.bookshelf.openPublishPagesModal());
@@ -2754,37 +2756,26 @@ test.describe('記事エディタ: ヘッダー1行の崩れ検出 (イシュー
             await flushArtSave(page);
             await expect(page.locator('#art-page-ops')).toBeVisible();
             await expect(page.locator('.pp-edit-actions')).toHaveCount(0);
-            // イシュー#268: 閲覧状態 (戻る/編集/⋯) は常に1行。
-            // 構成A (イシュー#276・②決裁2026-10-12): 編集状態は600px以下だと見た目/公開/完了が
-            // 下部バーへ移り、ヘッダーは戻る/⋯だけになる (600px超は従来どおりヘッダーに並ぶ)。
+            // イシュー#1065: 閲覧の状態と下の帯は無く、どの幅でも 戻る/仕上げとpush/⋯ の3つ (見た目は「仕上げとpush」の中)
             const measure = (ids) => page.evaluate((ids) => {
                 const rs = ids.map(id => document.getElementById(id).getBoundingClientRect());
                 const cy = rs.map(r => (r.top + r.bottom) / 2);
                 return { hidden: rs.filter(r => r.width === 0).length, cyRange: Math.max(...cy) - Math.min(...cy), maxRight: Math.max(...rs.map(r => r.right)), vw: window.innerWidth };
             }, ids);
             const isCompact = vp.width <= 600;
-            for (const [mode, ids] of [
-                ['view', ['art-back', 'art-mode-edit', 'art-more-btn']],
-                ['edit', isCompact ? ['art-back', 'art-more-btn'] : ['art-back', 'art-look-btn', 'art-publish-header', 'art-mode-done', 'art-more-btn']],
-            ]) {
-                if (mode === 'edit') await enterArtEdit(page);
-                await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', mode);
-                const m = await measure(ids);
-                expect(m.hidden, mode).toBe(0);
-                expect(m.cyRange, mode).toBeLessThan(4);
-                expect(m.maxRight, mode).toBeLessThanOrEqual(m.vw);
-            }
-            // 構成A (イシュー#279: 「追加」撤去で3項目に): 600px以下の下部バー3項目も1行に並び、各44px以上・画面内に収まる
+            const ids = ['art-back', 'art-publish-header', 'art-more-btn'];
+            await enterArtEdit(page);
+            const m = await measure(ids);
+            expect(m.hidden).toBe(0);
+            expect(m.cyRange).toBeLessThan(4);
+            expect(m.maxRight).toBeLessThanOrEqual(m.vw);
+            for (const gone of ['#art-mode-edit', '#art-mode-done', '#art-bar-publish']) await expect(page.locator(gone)).toBeHidden();
+            // 600px以下では、前の下の帯と同じく主のボタンが指で押せる大きさ (44px以上)
             if (isCompact) {
-                const barIds = ['art-bar-look', 'art-bar-publish', 'art-bar-done'];
-                const m = await measure(barIds);
-                expect(m.hidden, 'bottom-bar').toBe(0);
-                expect(m.cyRange, 'bottom-bar').toBeLessThan(4);
-                expect(m.maxRight, 'bottom-bar').toBeLessThanOrEqual(m.vw);
                 const sizes = await page.evaluate((ids) => ids.map(id => {
                     const r = document.getElementById(id).getBoundingClientRect();
                     return { id, w: r.width, h: r.height };
-                }), barIds);
+                }), ['art-publish-header']);
                 for (const s of sizes) {
                     expect(s.h, `${s.id} height`).toBeGreaterThanOrEqual(44);
                     expect(s.w, `${s.id} width`).toBeGreaterThanOrEqual(44);
@@ -2953,8 +2944,9 @@ test.describe('自分のタグの欄: 保存が経路を通して動く (イシ�
         await page.goto('index.html');
         await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
         await mockArticleStorage(page);
-        // 自分のタグの欄は公開パネルの広告の節 (イシュー#1022)
+        // 自分の ID の欄は、送り先の行から開く「送り先の設定」
         await openPublishPanelOfNewArticle(page);
+        await openPublishTargetEdit(page); // イシュー#1065: 欄は「送り先の設定」の中
         await expect(page.locator('#publish-affiliate')).toBeVisible();
 
         await page.fill('#setting-affiliate-id', 'mytag-22');

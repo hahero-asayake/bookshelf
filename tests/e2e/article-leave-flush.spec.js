@@ -57,14 +57,14 @@ test('H2 題名を入れてすぐブラウザの戻るで戻っても、一覧�
     await expect(articleRow(page, 'H2 戻るで戻る記事')).toHaveCount(1);
 });
 
-test('H3 題名を入れてすぐEscで閉じても、開き直した一覧にその記事が出る', async ({ page }) => {
+test('H3 題名を入れてすぐEscで出ると、一覧へ戻り、その記事が出る', async ({ page }) => {
     await bootWithStorage(page);
     await openArticleList(page);
     await newArticleWithTitle(page, 'H3 すぐ閉じる記事');
+    // 開いたらすぐ書ける形 (イシュー#1065) では、Esc は ← と同じ行き先 (公開の一覧) へ戻る
     await page.keyboard.press('Escape');
-    await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
-    // イシュー#764: 引き出しから開いた公開の一覧を閉じると引き出しも閉じている (R32) = 引き出しを開き直してから
-    await openArticleList(page);
+    await expect(page.locator('#art-edit-view')).toBeHidden();
+    await expect(page.locator('#art-list-view')).toBeVisible();
     await expect(articleRow(page, 'H3 すぐ閉じる記事')).toHaveCount(1);
 });
 

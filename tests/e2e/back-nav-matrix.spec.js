@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick, openPluginSettingsByClick, pluginsPageOn } from './helpers/settings.js';
 import { setBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js';
-import { getArtDraft, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheetInternal, enterArtEdit, fillArtTitle, openArtLook } from './helpers/art-editor.js';
+import { getArtDraft, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheetInternal, enterArtEdit, fillArtTitle, openArtLook, openArtPreview } from './helpers/art-editor.js';
 import { mockSyncReady, showConflictDialogForTest } from './helpers/sync.js';
 import { openDrawer } from './helpers/nav.js';
 
@@ -165,15 +165,21 @@ function expectSameHistory(before, after) {
 
 test.describe('戻る網羅マトリクス (イシュー#284)', () => {
     // ===== 仮説H1: 同期の連続 history.back() で抑制カウンタが余るか =====
-    test('A36 記事: 閲覧中に×で閉じた後、段も抑制カウンタも残らない (H1)', async ({ page }, ti) => {
+    test('A36 記事: 新しい記事を開いて何も書かずに×→一覧→もう一度×で閉じた後、段も抑制カウンタも残らない (H1)', async ({ page }, ti) => {
         const errors = await bootApp(page);
         const r = recorder(ti, 'A36');
         const before = await snap(page);
         await r.step(page, 'before');
         await openArticleList(page);
-        await tap(page, '#art-new'); // 一覧→閲覧(新規)
-        await r.step(page, 'opened-view');
+        await tap(page, '#art-new'); // 一覧→エディタ(新規・すぐ書ける)
+        await r.step(page, 'opened-editor');
         await page.evaluate(() => document.getElementById('publish-pages-close').click()); // ×は狭幅の編集/閲覧では隠れる場合がある＝クリック経路(closePublishPagesModal)を直接通す
+        await settle(page, 800);
+        const list = await snap(page);
+        await r.step(page, 'after-close1');
+        expect.soft(list.stack, '1回目の×＝一覧へ (エディタの段だけ畳む)').toEqual(['publish-pages-modal']);
+        expect.soft(list.suppress).toBe(0);
+        await tap(page, '#publish-pages-close');
         await settle(page, 800);
         const after = await snap(page);
         await r.step(page, 'after-close');
@@ -228,7 +234,7 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
     });
 
     // ===== #279 多段の一気通貫 =====
-    // #771 (ハヘロ決裁 2026-11-24 00:06): 編集からの戻る＝← と同じ (一覧へ・閲覧の段も畳む)。前の形 artSwipeExit='0' は #279 の4段
+    // #771 (ハヘロ決裁 2026-11-24 00:06): 編集からの戻る＝← と同じ (一覧へ)。#1065: 閲覧の状態は無く、段は 一覧→エディタ→その上の面
     test('A32n 記事(#771): 全画面→編集→一覧→閉じる を戻る1回ずつ (編集からの戻る＝←)', async ({ page }, ti) => {
         const errors = await bootApp(page);
         const r = recorder(ti, 'A32n');
@@ -244,7 +250,7 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         await back(page);
         await expect(page.locator('#art-list-view')).toBeVisible();
         await r.step(page, 'back2');
-        expect.soft((await snap(page)).stack, '2回目=一覧へ (閲覧の段も畳む)').toEqual(['publish-pages-modal']);
+        expect.soft((await snap(page)).stack, '2回目=一覧へ').toEqual(['publish-pages-modal']);
         await back(page);
         await r.step(page, 'back3');
         const after = await snap(page);
@@ -254,9 +260,9 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('A32 記事: 全画面→編集→閲覧→一覧→閉じる を戻る1回ずつ', async ({ page }, ti) => {
+    test("A32 記事: artSwipeExit='0' でも、全画面→編集→一覧→閉じる を戻る1回ずつ", async ({ page }, ti) => {
         const errors = await bootApp(page);
-        await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 前の形 (#279 の1段ずつ)
+        await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 戻るを1段ずつ畳む道
         const r = recorder(ti, 'A32');
         const before = await snap(page);
         await openNewArticleEdit(page);
@@ -270,20 +276,18 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         expect.soft(await page.locator('#art-edit-view').getAttribute('data-art-mode'), '1回目=編集へ').toBe('edit');
         await back(page);
         await r.step(page, 'back2');
-        expect.soft(await page.locator('#art-edit-view').getAttribute('data-art-mode'), '2回目=閲覧へ').toBe('view');
-        await back(page);
-        await r.step(page, 'back3');
-        expect.soft(await page.locator('#art-list-view').isVisible(), '3回目=一覧へ').toBe(true);
+        expect.soft(await page.locator('#art-list-view').isVisible(), '2回目=一覧へ').toBe(true);
+        expect.soft((await snap(page)).stack, '2回目の後の段').toEqual(['publish-pages-modal']);
         await burst(page, ti, 'A32-close', () => back(page));
-        await r.step(page, 'back4');
+        await r.step(page, 'back3');
         const after = await snap(page);
-        expect.soft(after.openModals, '4回目=閉じる').toEqual([]);
+        expect.soft(after.openModals, '3回目=閉じる').toEqual([]);
         expectSameHistory(before, after);
         await r.save(page);
         expect(errors).toEqual([]);
     });
 
-    test('A34 記事: 同じ4段を history.back() (B1) で', async ({ page }, ti) => {
+    test('A34 記事: 同じ3段を history.back() (B1) で', async ({ page }, ti) => {
         const errors = await bootApp(page);
         await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 前の形 (#279 の1段ずつ)
         const r = recorder(ti, 'A34');
@@ -297,10 +301,9 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         await b1(); await r.step(page, 'back1');
         expect.soft(await page.locator('#art-edit-view').getAttribute('data-art-mode')).toBe('edit');
         await b1(); await r.step(page, 'back2');
-        expect.soft(await page.locator('#art-edit-view').getAttribute('data-art-mode')).toBe('view');
-        await b1(); await r.step(page, 'back3');
         expect.soft(await page.locator('#art-list-view').isVisible()).toBe(true);
-        await b1(); await r.step(page, 'back4');
+        expect.soft((await snap(page)).stack).toEqual(['publish-pages-modal']);
+        await b1(); await r.step(page, 'back3');
         const after = await snap(page);
         expect.soft(after.openModals).toEqual([]);
         expectSameHistory(before, after);
@@ -308,20 +311,24 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('A10 記事: 編集→完了ボタン→戻るで一覧 (完了が段を畳む)', async ({ page }, ti) => {
+    test('A10 記事: 書いて ← で一覧 (エディタの段を畳む・保存)→戻る1回で閉じる', async ({ page }, ti) => {
         const errors = await bootApp(page);
         const r = recorder(ti, 'A10');
+        const before = await snap(page);
         await openNewArticleEdit(page);
         await r.step(page, 'edit');
-        const done = page.locator('#art-bar-done:visible, #art-mode-done:visible').first();
-        await done.tap();
+        expect.soft((await snap(page)).stack, 'エディタの段は1つ').toEqual(['publish-pages-modal', 'art-viewing']);
+        await tap(page, '#art-back');
+        await expect(page.locator('#art-list-view')).toBeVisible();
         await settle(page);
-        await r.step(page, 'after-done');
-        expect.soft(await page.locator('#art-edit-view').getAttribute('data-art-mode')).toBe('view');
+        await r.step(page, 'after-back-button');
+        expect.soft((await snap(page)).stack, '← がエディタの段を畳む').toEqual(['publish-pages-modal']);
+        expect.soft(await draftHas(page, '戻る284'), '保存').toBe(true);
         await back(page);
         await r.step(page, 'back1');
-        expect.soft(await page.locator('#art-list-view').isVisible(), '戻る1回で一覧').toBe(true);
-        expect.soft((await snap(page)).suppress).toBe(0);
+        const after = await snap(page);
+        expect.soft(after.openModals, '戻る1回で閉じる').toEqual([]);
+        expectSameHistory(before, after);
         await r.save(page);
         expect(errors).toEqual([]);
     });
@@ -373,7 +380,8 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         await pub.tap();
         await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
         await r.step(page, 'panel');
-        const link = page.locator('#art-publish-modal .art-pub-link[data-settings]:visible').first();
+        await tap(page, '#art-fin-ad-row'); // 「Plus を見る」は広告の行を押して開く1枚の中
+        const link = page.locator('.art-pub-link[data-settings]:visible').first();
         await link.tap();
         await settle(page, 600);
         await r.step(page, 'settings-open');
@@ -924,8 +932,8 @@ test.describe('戻る網羅マトリクス 幅820 (K6)', () => {
         const s0 = await snap(page); await r.step(page, 'sheet');
         await back(page);
         const s = await snap(page); await r.step(page, 'back1');
-        expect.soft(s0.stack, 'シートも記事の段も積まれている').toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode', 'art-sheet']);
-        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+        expect.soft(s0.stack, 'シートも記事の段も積まれている').toEqual(['publish-pages-modal', 'art-viewing', 'art-sheet']);
+        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing']);
         expect.soft(s.artMode).toBe('edit');
     }));
     test('A41 幅820: 編集→全画面→戻る＝編集 (完了扱い)', async ({ page }, ti) => caseRun(page, ti, 'A41', async (r) => {
@@ -985,7 +993,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
             expectSameHistory(before, s);
         }));
     }
-    test('A04/A06 閲覧→戻る(goBack/history.back)＝一覧', async ({ page }, ti) => caseRun(page, ti, 'A04', async (r) => {
+    test('A04/A06 開いてすぐ戻る(goBack/history.back)＝一覧', async ({ page }, ti) => caseRun(page, ti, 'A04', async (r) => {
         for (const how of ['goBack', 'history']) {
             await openArticleListTap(page);
             await tap(page, '#art-new');
@@ -996,7 +1004,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
             await back(page);
         }
     }));
-    test('A07n/A08n (#771) 閲覧→編集(変更あり)→戻る＝← と同じ (保存して一覧)', async ({ page }, ti) => caseRun(page, ti, 'A08n', async (r) => {
+    test('A07n/A08n (#771) 書いて戻る＝← と同じ (保存して一覧)', async ({ page }, ti) => caseRun(page, ti, 'A08n', async (r) => {
         await newArticleView(page);
         await enterArtEdit(page);
         await fillArtTitle(page, '戻る771変更');
@@ -1006,14 +1014,15 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
         expect.soft((await snap(page)).stack).toEqual(['publish-pages-modal']);
         expect.soft(await draftHas(page, '戻る771変更'), '保存').toBe(true);
     }));
-    test('A07/A08 閲覧→編集(変更あり)→戻る＝閲覧・保存', async ({ page }, ti) => caseRun(page, ti, 'A08', async (r) => {
+    test("A07/A08 artSwipeExit='0' でも、書いて戻る＝一覧・保存", async ({ page }, ti) => caseRun(page, ti, 'A08', async (r) => {
         await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 前の形 (#279 の1段ずつ)
         await newArticleView(page);
         await enterArtEdit(page);
         await fillArtTitle(page, '戻る284変更');
         await back(page);
         await r.step(page, 'back1');
-        expect.soft(await artMode(page)).toBe('view');
+        expect.soft(await page.locator('#art-list-view').isVisible()).toBe(true);
+        expect.soft((await snap(page)).stack).toEqual(['publish-pages-modal']);
         expect.soft(await draftHas(page, '戻る284変更'), '保存').toBe(true);
     }));
     test('A11/A13/A16 全画面(変更あり)→戻る/完了/Esc＝編集・保存', async ({ page }, ti) => caseRun(page, ti, 'A11', async (r) => {
@@ -1028,7 +1037,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
             const s = await snap(page); await r.step(page, how);
             expect.soft(await artMode(page), `${how}: 編集へ`).toBe('edit');
             expect.soft(await draftHas(page, `本文${how}`), `${how}: 保存`).toBe(true);
-            expect.soft(s.stack, `${how}: 段`).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+            expect.soft(s.stack, `${how}: 段`).toEqual(['publish-pages-modal', 'art-viewing']);
         }
     }));
     test('A14 全画面(変更あり)→キャンセル→確認OK＝編集・破棄・段が余らない', async ({ page }, ti) => caseRun(page, ti, 'A14', async (r) => {
@@ -1042,8 +1051,8 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
         const s = await snap(page); await r.step(page, 'ok');
         expect.soft(await artMode(page)).toBe('edit');
         expect.soft(await draftHas(page, '破棄される本文'), '破棄').toBe(false);
-        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
-        expect.soft(s.state && s.state.d).toBe(3);
+        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing']);
+        expect.soft(s.state && s.state.d).toBe(2);
     }));
     test('A17/A18 ＋追加シート→戻る＝シートだけ／シート→本棚全画面→戻る＝編集(1段)', async ({ page }, ti) => caseRun(page, ti, 'A17', async (r) => {
         await newArticleView(page);
@@ -1052,23 +1061,23 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
         await back(page);
         let s = await snap(page); await r.step(page, 'A17');
         expect.soft(await page.locator('#art-add-sheet').isHidden()).toBe(true);
-        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing']);
         await page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().tap();
         await tap(page, '#art-add-sheet [data-block-type="shelf"]');
         await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'form');
         // X3(イシュー#529・A-c): 本棚ブロックを足すと引き出し(art-sheet)が自動で開き、段を1つ積む
-        // (art-add-sheet→art-fsのrenameは段数を変えない・art-sheetの新規pushで4→5)。
-        s = await snap(page); expect.soft(s.stack.length, 'A18: 本棚ブロック追加でart-sheetが1段積まれる(X3・#529)').toBe(5);
+        // (art-add-sheet→art-fsのrenameは段数を変えない・art-sheetの新規pushで3→4)。
+        s = await snap(page); expect.soft(s.stack.length, 'A18: 本棚ブロック追加でart-sheetが1段積まれる(X3・#529)').toBe(4);
         await back(page);
         s = await snap(page); await r.step(page, 'A18');
         // 戻る1回目: 引き出し(art-sheet)だけが閉じ、全画面(art-fs)はそのまま残る(②指示の軸③・#529 step2実測)
         expect.soft(await artMode(page)).toBe('form');
-        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode', 'art-fs']);
+        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing', 'art-fs']);
         await back(page);
         s = await snap(page); await r.step(page, 'A18b');
         // 戻る2回目: 全画面(art-fs)も閉じて編集一覧に戻る
         expect.soft(await artMode(page)).toBe('edit');
-        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing']);
     }));
     test('A19/A20 ブロック⋯→戻る＝メニューだけ／⋯→編集(全画面)→戻る＝編集', async ({ page }, ti) => caseRun(page, ti, 'A19', async (r) => {
         await newArticleView(page);
@@ -1080,13 +1089,13 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
         await back(page);
         let s = await snap(page); await r.step(page, 'A19');
         expect.soft(await page.locator('#art-blk-menu').isHidden()).toBe(true);
-        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing']);
         await frame.locator('.art-cv-more').first().tap();
         await tap(page, '#art-blk-menu [data-blk-act="edit"]');
         await back(page);
         s = await snap(page); await r.step(page, 'A20');
         expect.soft(await artMode(page)).toBe('edit');
-        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing']);
     }));
     test('A21/A22 見た目シート→戻る／閉じる＝シートだけ', async ({ page }, ti) => caseRun(page, ti, 'A21', async (r) => {
         await newArticleView(page);
@@ -1096,7 +1105,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
             if (how === 'back') await back(page); else { await page.locator('#art-look-sheet [data-close]').first().tap({ position: { x: 10, y: 10 } }); await settle(page); }
             const s = await snap(page); await r.step(page, how);
             expect.soft(await page.locator('#art-look-sheet').isHidden(), how).toBe(true);
-            expect.soft(s.stack, how).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+            expect.soft(s.stack, `${how}: 開いた「仕上げとpush」は残る`).toEqual(['publish-pages-modal', 'art-viewing', 'art-publish-modal']);
         }
     }));
     test('A24 記事⋯メニュー→Esc＝メニューだけ', async ({ page }, ti) => caseRun(page, ti, 'A24', async (r) => {
@@ -1106,7 +1115,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
         await page.keyboard.press('Escape'); await settle(page);
         const s = await snap(page); await r.step(page, 'esc');
         expect.soft(s.menus.artMore).toBe(false);
-        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+        expect.soft(s.stack).toEqual(['publish-pages-modal', 'art-viewing']);
     }));
     test('A25/A26 文章全画面の見出しメニュー→戻る／Esc＝メニューだけ', async ({ page }, ti) => caseRun(page, ti, 'A25', async (r) => {
         await newArticleView(page);
@@ -1118,7 +1127,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
             const s = await snap(page); await r.step(page, how);
             expect.soft(s.menus.heading, how).toBe(false);
             expect.soft(await artMode(page), how).toBe('form');
-            expect.soft(s.stack.length, how).toBe(4);
+            expect.soft(s.stack.length, how).toBe(3);
         }
     }));
     test('A27/A28 公開パネル→戻る／×／Esc＝パネルだけ', async ({ page }, ti) => caseRun(page, ti, 'A27', async (r) => {
@@ -1130,7 +1139,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
             if (how === 'back') await back(page); else if (how === 'close') { await tap(page, '#art-pub-close'); await settle(page); } else { await page.keyboard.press('Escape'); await settle(page); }
             const s = await snap(page); await r.step(page, how);
             expect.soft(s.openModals, how).not.toContain('art-publish-modal');
-            expect.soft(s.stack, how).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+            expect.soft(s.stack, how).toEqual(['publish-pages-modal', 'art-viewing']);
         }
     }));
     test('A30/A31 プレビュー→戻る／Esc＝プレビューだけ', async ({ page }, ti) => caseRun(page, ti, 'A30', async (r) => {
@@ -1141,15 +1150,14 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
         await setArtTextFsEditorValue(page, '本文');
         await back(page);
         for (const how of ['back', 'esc']) {
-            await tap(page, '#art-more-btn');
-            await tap(page, '#art-width-preview');
+            await openArtPreview(page);
             await settle(page, 600);
             await expect(page.locator('#pp-preview-modal')).toHaveClass(/show/);
             if (how === 'back') await back(page); else { await page.keyboard.press('Escape'); await settle(page); }
             const s = await snap(page); await r.step(page, how);
             expect.soft(s.openModals, how).not.toContain('pp-preview-modal');
             expect.soft(s.openModals, how).toContain('publish-pages-modal');
-            expect.soft(s.stack, how).toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+            expect.soft(s.stack, how).toEqual(['publish-pages-modal', 'art-viewing']);
         }
     }));
     test('A37 編集中に Esc＝公開の一覧へ(イシュー#511 X1 A-d。旧D09=モーダルごと閉じる、は決まりに合わせて変更)・段が余らない', async ({ page }, ti) => caseRun(page, ti, 'A37', async (r, before) => {
@@ -1162,22 +1170,27 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
         expect.soft(s.artMode).toBe('view');
         expect.soft(s.stack).toEqual(['publish-pages-modal']); // 編集/閲覧の段は畳まれ、一覧の段だけ残る(段が余らない)
     }));
-    // #771: 編集→戻る＝閲覧は前の形 (artSwipeExit='0') だけの動き。新しい形で閲覧へ戻るのは「完了」(A10)
-    test('A38 閲覧で下へスクロール→編集→戻る＝閲覧の同じ位置 (D07)', async ({ page }, ti) => caseRun(page, ti, 'A38', async (r) => {
-        await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 前の形 (#279 の1段ずつ)
+    // #1065: 閲覧の状態は無い。上に開いた面 (「仕上げとpush」) から戻った時に、読んでいた位置が動かない事を見る
+    test('A38 エディタで下へスクロール→「仕上げとpush」→戻る／←＝同じ位置 (D07)', async ({ page }, ti) => caseRun(page, ti, 'A38', async (r) => {
         await newArticleView(page);
         await enterArtEdit(page);
         for (let i = 0; i < 3; i++) { await insText(page); await setArtTextFsEditorValue(page, '段落\n\n'.repeat(30)); await back(page); }
-        await back(page); // 閲覧へ
         const col = '#art-edit-view .art-col';
-        await page.evaluate((c) => { const el = document.querySelector(c); el.scrollTop = 400; }, col);
-        const y0 = await page.evaluate((c) => document.querySelector(c).scrollTop, col);
-        await enterArtEdit(page);
-        await back(page);
-        const y1 = await page.evaluate((c) => document.querySelector(c).scrollTop, col);
-        r.rec.scroll = { y0, y1 };
-        expect.soft(await artMode(page)).toBe('view');
-        expect.soft(Math.abs(y1 - y0), 'スクロール位置 (±2px)').toBeLessThanOrEqual(2);
+        const top = () => page.evaluate((c) => document.querySelector(c).scrollTop, col);
+        r.rec.scroll = [];
+        for (const how of ['back', 'button']) {
+            await page.evaluate((c) => { document.querySelector(c).scrollTop = 400; }, col);
+            const y0 = await top();
+            expect(y0, '下へ送れている').toBe(400);
+            await pubBtn(page);
+            await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
+            if (how === 'back') await back(page); else { await tap(page, '#art-pub-close'); await settle(page); }
+            await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
+            const y1 = await top();
+            r.rec.scroll.push({ how, y0, y1 });
+            expect.soft(await artMode(page), how).toBe('edit');
+            expect.soft(Math.abs(y1 - y0), `${how}: スクロール位置 (±2px)`).toBeLessThanOrEqual(2);
+        }
     }));
     test('A39 編集中に再読込→段が畳まれ空振りしない (D06)', async ({ page }, ti) => caseRun(page, ti, 'A39', async (r) => {
         await newArticleView(page);
@@ -1699,11 +1712,12 @@ test.describe('進む 網羅 (イシュー#291)', () => {
             (s) => expect.soft(s.stack, '進むと開く').toContain('art-viewing'));
     });
 
-    test('A45f 記事編集状態: 戻った後に進むと開き直る (#291・開き直す方針・stateにarticleId)', async ({ page }, ti) => {
+    test('A45f 記事を書いている状態 (題を打った後): 戻った後に進むと、打った題のまま書ける状態で開き直る (#291・開き直す方針・stateにarticleId)', async ({ page }, ti) => {
         await forwardCheck(page, ti, 'A45f',
-            async (p) => { await p.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); /* #771: 前の形 */ await newArticleView(p); await enterArtEdit(p); },
-            (s) => expect.soft(s.stack).not.toContain('art-edit-mode'),
-            (s) => expect.soft(s.stack, '進むと開く').toContain('art-edit-mode'));
+            async (p) => { await p.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); await newArticleView(p); await enterArtEdit(p); },
+            (s) => expect.soft(s.stack).not.toContain('art-viewing'),
+            (s) => { expect.soft(s.stack, '進むと開く').toContain('art-viewing'); expect.soft(s.artMode, 'すぐ書ける').toBe('edit'); });
+        await expect.soft(page.frameLocator('#art-canvas-frame').locator('.article > h1').first(), '打った題のまま').toHaveText('戻る284');
     });
 
     test('A46f 追加シート: 戻った後に進むと開き直る (#291・開き直す方針・stateにmenuIndex)', async ({ page }, ti) => {
@@ -1738,8 +1752,7 @@ test.describe('進む 網羅 (イシュー#291)', () => {
                 await insText(p);
                 await setArtTextFsEditorValue(p, '本文291');
                 await back(p);
-                await tap(p, '#art-more-btn');
-                await tap(p, '#art-width-preview');
+                await openArtPreview(p);
                 await settle(p, 600);
                 await expect(p.locator('#pp-preview-modal')).toHaveClass(/show/);
             },
@@ -1829,17 +1842,14 @@ test.describe('ブロックのチップ (イシュー#288)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('ピル: 閲覧状態では0件', async ({ page }) => {
+    test('ピル: 「仕上げとpush」の出る姿には0件', async ({ page }) => {
         await bootApp(page);
         await setupChipBlocks(page);
-        const done = page.locator('#art-mode-done:visible, #art-bar-done:visible').first();
-        await done.click();
-        await settle(page, 400);
-        const count = await page.evaluate(() => {
-            const doc = document.getElementById('art-canvas-frame').contentDocument;
-            return doc ? doc.querySelectorAll('.art-cv-ops').length : -1;
-        });
-        expect(count).toBe(0);
+        expect(await page.frameLocator('#art-canvas-frame').locator('.art-cv-ops').count(), '書く画面には在る').toBeGreaterThan(0);
+        await tap(page, '#art-publish-header');
+        const fin = page.frameLocator('#art-fin-frame');
+        await expect(fin.locator('.article')).toBeVisible();
+        await expect(fin.locator('.art-cv-ops')).toHaveCount(0);
     });
 
     test('ピルを押すと⋯メニュー(編集/上へ/下へ/削除)が開く', async ({ page }) => {
@@ -1874,9 +1884,9 @@ test.describe('戻る: イシュー#495回帰(公開/設定の複数face close)'
         await page.evaluate((x) => window.bookshelf.switchBookshelf(x), id);
         await settle(page, 600);
         const shelfSnap = await snap(page); // 公開を開く前(=一覧も×で閉じた直後が戻るべき位置)
-        await openNewArticleEdit(page); // list→新規記事→編集モード(3face push: publish-pages-modal/art-viewing/art-edit-mode)
+        await openNewArticleEdit(page); // list→新規記事→エディタ(2face push: publish-pages-modal/art-viewing)
         const openedSnap = await snap(page);
-        expect.soft(openedSnap.navFaces, '3face積まれる').toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+        expect.soft(openedSnap.navFaces, '2face積まれる').toEqual(['publish-pages-modal', 'art-viewing']);
         await page.evaluate(() => document.getElementById('publish-pages-close').click());
         await settle(page, 800);
         const afterEditClose = await snap(page);
@@ -1935,7 +1945,7 @@ test.describe('戻る: イシュー#495回帰(公開/設定の複数face close)'
         await openNewArticleEdit(page); // 記事B
         await settle(page, 800);
         const s = await snap(page);
-        expect.soft(s.navFaces, '記事Bがlist/viewing/edit-modeの3face構成で開いている').toEqual(['publish-pages-modal', 'art-viewing', 'art-edit-mode']);
+        expect.soft(s.navFaces, '記事Bがlist/viewingの2face構成で開いている').toEqual(['publish-pages-modal', 'art-viewing']);
         expect.soft(s.navPendingGo, '保留中のgoが残っていない').toBe(0);
         expect.soft(await page.locator('#art-edit-view').isVisible(), '記事Bの編集画面が見えている').toBe(true);
         expect(errors).toEqual([]);

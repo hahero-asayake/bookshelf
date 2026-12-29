@@ -196,15 +196,12 @@ for (const entry of Object.keys(ENTRIES)) for (const exit of Object.keys(EXITS))
 for (const [entry, exit] of [['book', 'back'], ['book', 'history'], ['book', 'hidden'], ['list', 'back'], ['list', 'esc']]) CASES.push(['GitHub', bootGitHub, entry, exit]);
 
 for (const [name, boot, entry, exit] of CASES) {
-    // 公開の一覧の「新規作成」は閲覧状態で開く＝Esc は公開の一覧ごと閉じる (origin/main 0092226f でも同じ＝前からの形・#771 step6 で確認)
-    const escClosesList = entry === 'list' && exit === 'esc';
     test(`#771 ${name}: ${ENTRIES[entry].label}から書き始め ${EXITS[exit].label} で出る（応答が消える注入あり）`, async ({ page }) => {
         test.setTimeout(90_000);
         const { st, articles } = await boot(page);
         await startAndType(page, st, entry);
         await EXITS[exit].run(page, st);
-        if (escClosesList) await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/, { timeout: 10000 });
-        else await ENTRIES[entry].expectBack(page);
+        await ENTRIES[entry].expectBack(page); // イシュー#1065: 開いたらすぐ書ける形では、一覧から書き始めた時の Esc も ← と同じ行き先 (一覧)
         const want = EXITS[exit].title || TITLE;
         await expect.poll(() => articles().filter((a) => a.title === want).length, { timeout: 15000 }).toBe(1);
         expect(articles().length).toBe(2); // 前からある1件＋書いた1件 (重複しない)
@@ -256,7 +253,7 @@ test("#771 artEntryReturn='0': 前の形（本棚から書き始めても ← �
 
 test("#771 artSwipeExit='0': 前の形（本の詳細から書いて戻る1回は1段だけ・公開の一覧は開いたまま）", async ({ page }) => {
     test.setTimeout(90_000);
-    const { st } = await bootHub(page, { artSwipeExit: '0' });
+    const { st } = await bootHub(page, { artSwipeExit: '0', artFinish: '0' }); // 閲覧の段が在るのは artFinish='0' の形だけ
     await startAndType(page, st, 'book');
     await page.goBack();
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);

@@ -63,6 +63,14 @@ async function openArt(page, id) {
     await openArtPublishFace(page); // #1065: タグの行は「仕上げとpush」の面に在る
     await expect(page.locator('#art-tag-row')).toBeVisible();
 }
+// #1065: 「仕上げとpush」の面 → 書く画面 → 一覧 (戻る1回で1つずつ)
+async function backToList(page) {
+    await page.goBack();
+    await expect(page.locator('#art-publish-modal')).toBeHidden();
+    await expect(page.locator('#art-edit-view')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('#art-list-view')).toBeVisible();
+}
 async function openSheet(page) {
     await page.click('#art-tag-row');
     await expect(page.locator('#art-tag-sheet')).toBeVisible();
@@ -77,7 +85,7 @@ const layoutOf = (page, id) => page.evaluate((i) => {
 }, id);
 const cachedHash = (page, id) => page.evaluate(async (i) => { const r = await window.PublishOgpCache.shared().get(i); return r ? r.hash : null; }, id);
 
-test('① 題の下の行: タグなし・あり・上限超えの3つの表示、押すとタグを選ぶ画面が開く', async ({ page }) => {
+test('① 「仕上げとpush」のタグの行: タグなし・あり・上限超えの3つの表示、押すとタグを選ぶ画面が開く', async ({ page }) => {
     await boot(page);
     await openArt(page, 'a01');
     await expect(page.locator('#art-tag-row-val')).toHaveText('タグを付ける');
@@ -87,13 +95,11 @@ test('① 題の下の行: タグなし・あり・上限超えの3つの表示�
     await expect(page.locator('#art-tag-sheet-count')).toHaveText('0/5個');
     await page.keyboard.press('Escape');
     await expect(page.locator('#art-tag-sheet')).toBeHidden();
-    await page.goBack(); // 書く画面→一覧
-    await expect(page.locator('#art-list-view')).toBeVisible();
+    await backToList(page);
     await openArt(page, 'a02');
     await expect(page.locator('#art-tag-row-val')).toHaveText('小説');
     await expect(page.locator('#art-tag-row-over')).toBeHidden();
-    await page.goBack();
-    await expect(page.locator('#art-list-view')).toBeVisible();
+    await backToList(page);
     await openArt(page, 'a03');
     await expect(page.locator('#art-tag-row-val')).toHaveText(OVER.join('・'));
     await expect(page.locator('#art-tag-row-over')).toBeVisible();
@@ -151,8 +157,8 @@ test('③ 今あるタグの行: 付ける・外す、入りきらない行 (1�
     await expect(long).toHaveAttribute('aria-checked', 'false');
     await expect.poll(() => getArtDraft(page).then((d) => d && d.tags)).toEqual([]);
     await page.keyboard.press('Escape');
-    await page.goBack();
-    await expect(page.locator('#art-list-view')).toBeVisible();
+    await expect(page.locator('#art-tag-sheet')).toBeHidden();
+    await backToList(page);
     // 合計30字の記事: 「小説」は合計を超えるので選べない
     await openArt(page, 'a05');
     await openSheet(page);

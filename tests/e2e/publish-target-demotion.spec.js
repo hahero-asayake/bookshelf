@@ -46,19 +46,18 @@ async function shot(page, name) {
 }
 
 test.describe('送り先の格下げ (公開パネルの「送り先」)', () => {
-    test('既定 (ハブ): 切替は畳まれている。［変更］で出て、もう1度押すと畳む', async ({ page }) => {
+    test('既定 (ハブ): 切替は畳まれている。送り先の行を押すと出て、［完了］で畳む', async ({ page }) => {
         const errors = await boot(page);
         await openPublishPanelOfNewArticle(page);
         const change = page.locator('#art-pub-target-change');
-        await expect(change).toHaveAttribute('aria-expanded', 'false');
+        await expect(change).toHaveAttribute('aria-haspopup', 'dialog');
         await expect(page.locator('#publish-target-select')).toBeHidden();
         await change.click();
         await expect(page.locator('#publish-target-select')).toBeVisible();
         await expect(page.locator('#publish-target-select')).toBeFocused();
         await expect(page.locator('#publish-target-select')).toHaveValue('hub');
         await expect(page.locator('#publish-config-github')).toBeHidden();
-        await expect(change).toHaveAttribute('aria-expanded', 'true');
-        await change.click();
+        await page.locator('#art-target-sheet-done').click();
         await expect(page.locator('#publish-target-select')).toBeHidden();
         await expect(change).toBeFocused();
         expect(errors).toEqual([]);
@@ -68,22 +67,28 @@ test.describe('送り先の格下げ (公開パネルの「送り先」)', () =>
         const errors = await boot(page);
         await openPublishPanelOfNewArticle(page);
         await openPublishTargetEdit(page);
-        const tgt = page.locator('#art-pub-target');
+        const note = page.locator('#art-target-gh-note');
+        await expect(note).toBeHidden();
         await page.selectOption('#publish-target-select', 'github');
-        await expect(tgt).toContainText('Asayake Reads の一覧・タグ検索に載りません');
+        await expect(note).toBeVisible();
+        await expect(note).toHaveText('Asayake Reads の一覧・タグ検索には載りません。');
         await expect(page.locator('#publish-config-github')).toBeVisible();
         await page.selectOption('#publish-target-select', 'hub');
-        await expect(tgt).not.toContainText('載りません');
+        await expect(note).toBeHidden();
         await expect(page.locator('#publish-config-github')).toBeHidden();
         expect(errors).toEqual([]);
     });
 
-    test('自前公開を選んでいて連携がまだの人には、パネルを開いた時点で欄が開いている', async ({ page }) => {
+    test('自前公開を選んでいて連携がまだの人には、開いた時点で足りない物に出て、押すと欄が開く', async ({ page }) => {
         const errors = await boot(page, { target: 'github' });
         await openPublishPanelOfNewArticle(page);
+        const need = page.locator('.art-pub-check-row[data-check="repo"]');
+        await expect(need).toBeVisible();
+        await expect(page.locator('#art-pub-go')).toBeDisabled();
+        await need.click();
         await expect(page.locator('#publish-config-github')).toBeVisible();
         await expect(page.locator('#art-pub-github-link')).toBeVisible();
-        await expect(page.locator('#art-pub-target')).toContainText('載りません');
+        await expect(page.locator('#art-target-gh-note')).toBeVisible();
         expect(errors).toEqual([]);
     });
 
@@ -147,7 +152,7 @@ test.describe('送り先の格下げ (公開パネルの「送り先」)', () =>
             const edit = await box('#art-pub-target-edit');
             expect(repo.x + repo.width, '右が枠内').toBeLessThanOrEqual(edit.x + edit.width + 0.5);
             expect(edit.x + edit.width, '右端が画面内').toBeLessThanOrEqual(w);
-            const s = await page.locator('#art-publish-modal .art-pub-body').evaluate(el => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+            const s = await page.locator('#art-target-sheet .art-add-sheet-panel').evaluate(el => ({ sw: el.scrollWidth, cw: el.clientWidth }));
             expect(s.sw, '横あふれ無し').toBeLessThanOrEqual(s.cw + 1);
             expect(errors).toEqual([]);
         });

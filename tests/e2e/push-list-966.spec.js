@@ -57,7 +57,7 @@ async function pushFromRow(page, hub, id) {
 }
 
 test.describe('push の道 (イシュー#966)', () => {
-    test('① push の道: 札は 未push→push済→push後に変更あり→push済。取り消しは出ず、⋯ に管理画面で開く・送り先：ハブ', async ({ page }) => {
+    test('① push の道: 札は 未push→push済→push後に変更あり→push済。取り消しは出ず、push した記事の ⋯ に管理画面で開く・送り先：ハブ', async ({ page }) => {
         const hub = await setup(page);
         const a = await createArticle(page, '記事A966', '本文A');
         await openList(page);
@@ -71,8 +71,7 @@ test.describe('push の道 (イシュー#966)', () => {
         await expect(page.locator('#art-row-menu [data-row-act="dup"]')).toBeHidden();
         await expect(page.locator('#art-row-menu [data-row-act="del"]')).toBeVisible();
         const admin = page.locator('#art-row-menu [data-row-act="admin"]');
-        await expect(admin).toBeVisible();
-        await expect(admin).toHaveAttribute('href', READS_ADMIN_URL);
+        await expect(admin).toBeHidden(); // #1065: 未push の記事は管理画面に無い＝push した後に出る
         await page.keyboard.press('Escape');
 
         await pushFromRow(page, hub, a);
@@ -82,6 +81,8 @@ test.describe('push の道 (イシュー#966)', () => {
         // push しても取り消しは出ない (公開中の記事でも)
         await openRowMenu(page, a);
         await expect(page.locator('#art-row-menu [data-row-act="unpublish"]')).toBeHidden();
+        await expect(admin).toBeVisible();
+        await expect(admin).toHaveAttribute('href', READS_ADMIN_URL);
         await page.keyboard.press('Escape');
 
         await page.evaluate((id) => window.bookshelf.publishArticleStore.update(id, { blocks: [{ type: 'text', markdown: '本文A改' }] }), a);

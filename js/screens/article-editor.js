@@ -226,7 +226,10 @@ class _ArticleEditorMethods {
         // (公開の一覧)にする。_artExitEditToListが保存のflushと段の畳み(_artShowList)を行う。
         // 戻る(fromHistory)はここに来ない(art-edit-mode/art-viewingの個別closerが先に段を1つずつ畳む・
         // イシュー#279の多段chainのまま=行き先は「開いた場所」で変えない)
-        if (!fromHistory && (this._artMode === 'edit' || this._artMode === 'form')) {
+        // artFinish: 閲覧の状態が無いので、保存できない間は ←・Esc のどれでもとどまり、出る道が無くなる。
+        // 保存の失敗がもう出ている時の ×・Esc は、前の閲覧の状態と同じく閉じる (下書きは端末に残り、送り直しも続く)
+        const failedShown = this._artFinishOn() && this._artMode === 'edit' && !!document.querySelector('#art-save-status.is-error');
+        if (!fromHistory && !failedShown && (this._artMode === 'edit' || this._artMode === 'form')) {
             this._artExitEditToList();
             return;
         }
@@ -1907,6 +1910,13 @@ class _ArticleEditorMethods {
             if (!view) return;
             const shrink = window.innerHeight - vv.height;
             const open = shrink > KB_SHRINK_PX && inScope(document.activeElement);
+            // イシュー#1065: 下から出る1枚 (送り先の設定・タグ) の欄で打つ間は、1枚ごとキーボードの上へ上げる
+            for (const id of ['art-target-sheet', 'art-tag-sheet']) {
+                const sh = document.getElementById(id);
+                if (!sh) continue;
+                sh.classList.toggle('is-kb', shrink > KB_SHRINK_PX && sh.contains(document.activeElement));
+                sh.style.setProperty('--art-kb', `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`);
+            }
             view.classList.toggle('is-kb-open', open);
             // イシュー#742: 下から出す公開パネル (data-ov-narrow="fit") は、パネルの入力欄でキーボードが出ている間だけ
             // 今の全画面の形へ広げる (下端に付いたままだとタグの欄がキーボードの裏に入るため)。css の data-ov-kb-open
@@ -2277,7 +2287,11 @@ class _ArticleEditorMethods {
                 window.Surface.onEsc(doc, (e) => {
                     // 開いている面がある時だけ中継する (何も開いていない時に中継すると記事エディタごと閉じてしまう)
                     const open = ['art-add-sheet', 'art-look-sheet', 'art-tag-sheet', 'art-blk-menu'].some(id => { const el = document.getElementById(id); return el && !el.hidden; });
-                    if (open) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+                    // artFinish: 書く間のフォーカスはほとんどこの中に在る。題を打っている時の Esc は題を終えるだけ、
+                    // 何も打っていない時の Esc は親へ渡す (←と同じく、保存してから一覧へ戻る)
+                    const fin = !open && this._artFinishOn() && this._artMode === 'edit';
+                    if (fin && e.target && e.target.matches && e.target.matches('input, textarea')) { e.target.blur(); e.preventDefault(); return; }
+                    if (open || fin) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
                 });
                 // イシュー#278: つまみの Alt+↑↓ (1つ移動)
                 doc.addEventListener('keydown', (e) => {
@@ -3181,7 +3195,8 @@ class _ArticleEditorMethods {
         if (from === 'pub' && fromHistory && this._artDraft && this._artFinishOn()) {
             // artFinish: タグの段は面の上の1段＝戻るでも面へ帰る (段はもう1つ外れているので、面の段を積み直す)
             this._surface().close('art-tag-sheet', { fromHistory });
-            this._artOpenPublishPanel();
+            // 積むのは popstate の処理が終わってから: 処理の中で積むと、着地した段の写しに上書きされて面の段が消え、次の戻るで面が閉じない
+            setTimeout(() => { if (this._artDraft && !document.getElementById('art-edit-view').hidden) this._artOpenPublishPanel(); }, 0);
             return;
         }
         if (from === 'pub' && !fromHistory && this._artDraft) {
@@ -5072,6 +5087,8 @@ class _ArticleEditorMethods {
                 if (close) { close.innerHTML = '<span class="h-icon" data-icon="arrow-left" data-icon-size="18"></span>'; close.setAttribute('aria-label', '戻る'); close.title = '戻る'; }
                 const w = (id, pc) => { const el = document.getElementById(id); if (el) el.addEventListener('click', () => this._artFinSetWidth(pc)); };
                 w('art-fin-w-sp', false); w('art-fin-w-pc', true);
+                const retry = document.getElementById('art-fin-pv-retry');
+                if (retry) retry.addEventListener('click', () => this._artRenderFinPreview());
                 if (typeof window.applyIcons === 'function') window.applyIcons(pm);
             }
         }
@@ -5093,15 +5110,24 @@ class _ArticleEditorMethods {
         this._artFinGen = gen;
         const tempArticle = { ...this._artDraft, id: this._artDraft.id || '_preview', slug: 'preview', publicId: 'preview' };
         let html = '';
+        // 組めなかった・止まった時は、空のままにせず［再試行］を出す (前のプレビューの窓と同じ道)
+        const stall = document.getElementById('art-fin-pv-stall');
+        const showStall = (on) => { if (stall && gen === this._artFinGen) stall.hidden = !on; };
+        showStall(false);
+        const timer = setTimeout(() => showStall(true), this._artPreviewStallMs || ART_PREVIEW_STALL_MS);
         try {
             const result = await this.publishArticleGenerator.build([tempArticle], { state: this._artBuildPreviewState(), adNoticeAs: this._artAdNoticeAs() });
             const file = result.files.find(f => f.path === 'preview/index.html');
             html = file ? file.content : `<p style="padding:1rem;font-family:sans-serif">記事を表示できませんでした。<br>${BookshelfEscape.escapeHtml((result.errors || []).join(' / '))}</p>`;
         } catch (e) {
             console.warn('[art-fin] build failed:', e);
+            showStall(true);
             return;
+        } finally {
+            clearTimeout(timer);
         }
         if (gen !== this._artFinGen) return;
+        showStall(false);
         const y = frame.contentWindow.scrollY; // 見ている所を保つ (見た目を替えて見比べる間に頭へ飛ばない)
         const doc = frame.contentDocument; // 同じ枠の中身だけを書き換える (srcdoc の入れ直しは履歴に積まれる・イシュー#284)
         doc.open(); doc.write(html); doc.close();
@@ -6125,7 +6151,7 @@ class _ArticleEditorMethods {
         // イシュー#742: 狭幅 (<=900px) は中身の高さのシートとして下から出す (narrow:'fit')。切り替えは _artPubSheetOn
         const finFace = this._artFinishOn(); // artFinish: 全画面の面 (下から出るシートにしない)
         m.classList.remove('is-pushed', 'is-looking');
-        this._overlays().open(m, { kind: 'modal', size: 'md', hist: false, narrow: !finFace && this._artPubSheetOn() ? 'fit' : undefined });
+        this._overlays().open(m, { kind: 'modal', size: finFace ? 'full' : 'md', hist: false, narrow: !finFace && this._artPubSheetOn() ? 'fit' : undefined });
         if (finFace) { this._artRenderTagRow(); this._artRenderPublishPanel(); this._artRenderFinPreview(); }
         const opts = { close: (o) => this._artClosePublishPanel(o), extra: { articleId: this._artEditingId } };
         // イシュー#784: タグを選ぶ画面から戻る時は、画面を閉じて公開パネルを開くを1回の履歴操作にする (Surface.switchTo)
@@ -6627,7 +6653,7 @@ class _ArticleEditorMethods {
             // 「その下書きが(同じ _artDraft のまま)まだ開いているか」で判定する。
             if (!(this._artDraft && document.getElementById('publish-pages-modal').classList.contains('show'))) return false;
             showEditorIfHidden();
-            if (state.artMode === 'edit' && this._artMode !== 'edit' && this._artMode !== 'form') this._artSetMode('edit');
+            if ((state.artMode === 'edit' || this._artFinishOn()) && this._artMode !== 'edit' && this._artMode !== 'form') this._artSetMode('edit');
             return true;
         }
         if (!document.getElementById('publish-pages-modal').classList.contains('show')) {
@@ -6648,7 +6674,7 @@ class _ArticleEditorMethods {
             // _artShowEditor 自身・_modalHistPush の二重オープン防止で安全・イシュー#291)。
             showEditorIfHidden();
         }
-        if (state.artMode === 'edit' && this._artMode !== 'edit' && this._artMode !== 'form') this._artSetMode('edit');
+        if ((state.artMode === 'edit' || this._artFinishOn()) && this._artMode !== 'edit' && this._artMode !== 'form') this._artSetMode('edit');
         return true;
     }
 

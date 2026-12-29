@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick, openPluginSettingsByClick } from './helpers/settings.js';
 import { openBookMemoInAppEditor, setBookMemoValue, getBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js';
-import { flushArtSave, getArtBlocks, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheet, closeArtSheet, enterArtEdit, fillArtTitle, openArtLook } from './helpers/art-editor.js';
+import { flushArtSave, getArtBlocks, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheet, closeArtSheet, enterArtEdit, fillArtTitle, openArtLook, openArtPreview } from './helpers/art-editor.js';
 import { mockSyncReady, triggerSyncConflict } from './helpers/sync.js';
 import { openDrawer, openCommandPalette } from './helpers/nav.js';
 
@@ -260,10 +260,46 @@ test('ESC/枠外クリック: 記事エディタの ⋯ メニューと公開パ
     await page.keyboard.press('Escape');
     await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
+    // #1065: 「仕上げとpush」は画面いっぱいの面＝枠外は無い。左上の ← で面だけ閉じる
     await page.click('#art-publish-header');
-    await page.mouse.click(5, 5);
+    const face = await page.locator('#art-publish-modal .art-pub-content').boundingBox();
+    const vp = page.viewportSize();
+    expect([Math.round(face.x), Math.round(face.y), Math.round(face.width), Math.round(face.height)]).toEqual([0, 0, vp.width, vp.height]);
+    await page.click('#art-pub-close');
     await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
+    expect(errors).toEqual([]);
+});
+
+// イシュー#1065: 「送り先の設定」は、一覧と「仕上げとpush」の両方から開く1枚。どちらで開いても自分だけ閉じ、開いた口へ戻る
+test('ESC/枠外クリック/戻る: 送り先の設定は自分だけ閉じ、開いた面 (一覧・仕上げとpush) は残る (イシュー#1065)', async ({ page }) => {
+    const errors = await bootApp(page);
+    await page.setViewportSize({ width: 390, height: 844 }); // 戻る (履歴統合) も見るのでスマホ幅
+    await openEditorInEditMode(page);
+    const sheet = page.locator('#art-target-sheet');
+    const closeWays = async (opener, still) => {
+        for (const how of ['Esc', '枠外', '完了', '戻る']) {
+            await page.click(opener);
+            await expect(sheet, how).toBeVisible();
+            if (how === 'Esc') await page.keyboard.press('Escape');
+            else if (how === '枠外') await sheet.locator('.art-add-sheet-backdrop').click({ position: { x: 5, y: 5 } });
+            else if (how === '完了') await page.click('#art-target-sheet-done');
+            else await page.goBack();
+            await expect(sheet, how).toBeHidden();
+            await still(how);
+            await expect(page.locator(opener), `${how}: 開いた口へ戻る`).toBeFocused();
+        }
+    };
+    await clickPublishHeader(page);
+    await closeWays('#art-pub-target-change', (how) => expect(page.locator('#art-publish-modal'), how).toHaveClass(/show/));
+    await page.click('#art-pub-close');
+    await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
+    await page.click('#art-back');
+    await expect(page.locator('#art-list-view')).toBeVisible();
+    await closeWays('#art-dest-open', async (how) => {
+        await expect(page.locator('#publish-pages-modal'), how).toHaveClass(/show/);
+        await expect(page.locator('#art-list-view'), how).toBeVisible();
+    });
     expect(errors).toEqual([]);
 });
 
@@ -408,6 +444,11 @@ test.describe('スマホ戻る (履歴統合)', () => {
         await page.goBack();
         await expect(page.locator('#art-look-sheet')).toBeHidden();
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
+        // #1065: 見た目は「仕上げとpush」の上に重なる＝次の戻るでその面だけ閉じ、エディタに戻る
+        await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
+        await page.goBack();
+        await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
+        await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
         // ⋯メニュー (ブロックを1つ作ってから)。イシュー#276: 文章も挿入直後は全画面(EasyMDE)に入るため、
         // 戻る(=完了)で編集状態へ戻してからキャンバスの⋯を操作する
         await frame.locator('.art-cv-ins-btn').last().click();
@@ -452,7 +493,7 @@ test.describe('スマホ戻る (履歴統合)', () => {
         expect(errors).toEqual([]);
     });
 
-    // イシュー#279 (②承認4段構造): 編集→閲覧→一覧→エディタを閉じる、の4段を1回のgoBackで1段だけ
+    // イシュー#279 (②承認4段構造): 編集→一覧→エディタを閉じる、の段を1回のgoBackで1段だけ
     // 閉じる。編集中のブロック追加は、一覧へ戻る前に保存される。
     test('記事エディタ (#771 artSwipeExit): 編集からの戻るは ← と同じ (保存して一覧)・次の戻るでエディタを閉じる', async ({ page }) => {
         const errors = await bootApp(page);
@@ -462,7 +503,7 @@ test.describe('スマホ戻る (履歴統合)', () => {
         await page.click('#art-add-sheet [data-block-type="text"]');
         await page.goBack(); // 文章ブロック全画面→完了→edit
         await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
-        await page.goBack(); // edit→一覧 (閲覧の段も畳む・保存してから)
+        await page.goBack(); // edit→一覧 (保存してから)
         await expect(page.locator('#art-list-view')).toBeVisible();
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
         await expect(page.locator('#art-list .pp-row')).toHaveCount(1);
@@ -472,9 +513,9 @@ test.describe('スマホ戻る (履歴統合)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('記事エディタ: 戻るは編集→閲覧→一覧→エディタを閉じる、の順に1段ずつ (イシュー#279)', async ({ page }) => {
+    test('記事エディタ: 戻るは全画面→編集→一覧→エディタを閉じる、の順に1段ずつ (イシュー#279・#1065 で閲覧の段が無い)', async ({ page }) => {
         const errors = await bootApp(page);
-        await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 前の形 (#279 の1段ずつ)。新しい形は下の (#771) の test
+        await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 戻るを1段ずつ畳む道。← と同じ道は上の (#771) の test
         await openEditorInEditMode(page);
         const frame = page.frameLocator('#art-canvas-frame');
         await frame.locator('.art-cv-ins-btn').last().click();
@@ -483,21 +524,17 @@ test.describe('スマホ戻る (履歴統合)', () => {
         await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
 
-        // 1段目: edit→view (完了扱いで保存)
-        await page.goBack();
-        await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'view');
-        await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
         await expect(page.locator('#art-list-view')).toBeHidden();
-        expect((await getArtBlocks(page)).length).toBe(1); // 保存済み
+        expect((await getArtBlocks(page)).length).toBe(1);
 
-        // 2段目: view→一覧 (エディタは残る)
+        // 1段目: edit→一覧 (保存してから・エディタは残る)
         await page.goBack();
         await expect(page.locator('#art-list-view')).toBeVisible();
         await expect(page.locator('#art-edit-view')).toBeHidden();
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
         await expect(page.locator('#art-list .pp-row')).toHaveCount(1); // 一覧に保存済みの記事が反映
 
-        // 3段目: 一覧→エディタごと閉じ、元の画面(アプリ本体)に戻る
+        // 2段目: 一覧→エディタごと閉じ、元の画面(アプリ本体)に戻る
         await page.goBack();
         await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
         expect(page.url()).toContain('index.html');
@@ -575,7 +612,7 @@ test.describe('スマホ戻る (履歴統合)', () => {
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
         // プレビューはブロックが1つ以上ないと警告のみで開かない (公開v2 S3) ため、文章ブロックを1つ追加する
-        // イシュー#268: 追加は編集状態のキャンバスの＋→シート、プレビューは記事メニュー⋯「表示幅を切り替えて見る」
+        // イシュー#268: 追加は編集状態のキャンバスの＋→シート、
         await fillArtTitle(page, '戻る確認');
         await enterArtEdit(page);
         await page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().click();
@@ -585,8 +622,7 @@ test.describe('スマホ戻る (履歴統合)', () => {
         await page.click('#art-fs-done');
         await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
         await flushArtSave(page);
-        await page.click('#art-more-btn');
-        await page.click('#art-width-preview');
+        await openArtPreview(page); // #1065: 新しい形にプレビューの窓を開くボタンは無い (出る姿は「仕上げとpush」)。窓の戻るは見続ける
         await expect(page.locator('#pp-preview-modal')).toHaveClass(/show/);
         await page.goBack();
         await expect(page.locator('#pp-preview-modal')).not.toHaveClass(/show/);

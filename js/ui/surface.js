@@ -162,7 +162,8 @@
             // go(遅延)とreplace(即時)の実行タイミングが噛み合わず段が余る・#494 step2で実測)。
             // settings-cat 単独の「‹戻る」(_bindSettingsPopstate) はここを通らない(変更なし)
             // イシュー#943: 上に積んだプラグインのページ (plugins-page) が残っていても同じく1回で畳む
-            if (id === 'settings-modal' && (h.nav.hasFace('settings-cat') || h.nav.hasFace('plugins-page'))) { h.nav.closeSettings(route); return; }
+            // イシュー#1065: 記事エディタの上に積んだ設定も、書き換え (replace) でなく1段戻る。書き換えだと同じ面の並びの段が2つ残り、次の ← が一覧へ着かない
+            if (id === 'settings-modal' && (h.nav.hasFace('settings-cat') || h.nav.hasFace('plugins-page') || (route && route.view === 'publish'))) { h.nav.closeSettings(route); return; }
             if (route) h.nav.closeFace(id, route); // イシュー#468: face除去+route復元を1 apply
             else h.nav.close(id);
         }

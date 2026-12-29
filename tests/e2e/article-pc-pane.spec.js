@@ -3,7 +3,7 @@
 // 文章ブロックは 900px 超で右ペイン (引き出しの列を置き換え・左に記事を出したまま入力に追従)、
 // 390 では従来どおり全画面。閉じ方の規則 (ESC=完了・キャンセル=変更ありなら確認・枠外クリックで閉じない) は共通。
 import { test, expect } from './helpers/test-base.js';
-import { getArtBlocks, setArtBlocks, buildArtPublicPreviewHtml, waitForArtTextFsEditor, setArtTextFsEditorValue, enterArtEdit } from './helpers/art-editor.js';
+import { getArtBlocks, setArtBlocks, buildArtPublicPreviewHtml, waitForArtTextFsEditor, setArtTextFsEditorValue, enterArtEdit, openArtPublishFace } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -80,7 +80,7 @@ for (const vp of [{ width: 1280, height: 800, six: false }, { width: 1440, heigh
     test.describe(`記事エディタ PC ${vp.width}幅 (イシュー#278)`, () => {
         test.use({ viewport: { width: vp.width, height: vp.height } });
 
-        test('本文幅860: 閲覧状態と公開ページが1px単位で一致し、編集状態でも860が入る', async ({ page, context }) => {
+        test('本文幅860: 書く画面で860が入り、「仕上げとpush」の出る姿と公開ページが1px単位で一致する', async ({ page, context }) => {
             const errors = await bootApp(page);
             if (!vp.six) await sixOff(page);
             await newArticleWithText(page);
@@ -98,17 +98,18 @@ for (const vp of [{ width: 1280, height: 800, six: false }, { width: 1440, heigh
                 expect(frame.x + frame.width).toBeLessThanOrEqual(side.x);
             }
 
-            // 閲覧状態
-            await page.click('#art-mode-done');
-            await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'view');
-            // 閲覧状態の描き直し (編集の枠・＋が外れた版) を待つ
-            await expect(canvas(page).locator('.art-cv-ui')).toHaveCount(0);
-            await expect(canvas(page).locator('h2', { hasText: '見出しです' })).toHaveCount(1);
-            await expect.poll(() => articleWidth(page), { timeout: 15000 }).toBe(860);
-            const frameW = await page.evaluate(() => document.getElementById('art-canvas-frame').contentDocument.documentElement.clientWidth);
+            // 出る姿 (「仕上げとpush」の面・［PC幅］)。編集の枠・＋は入らない
+            await openArtPublishFace(page);
+            await page.locator('#art-fin-w-pc').click();
+            const fin = page.frameLocator('#art-fin-frame');
+            await expect(fin.locator('h2', { hasText: '見出しです' })).toHaveCount(1);
+            await expect(fin.locator('.art-cv-ui')).toHaveCount(0);
+            const finDoc = () => page.evaluate(() => document.getElementById('art-fin-frame').contentDocument.documentElement.clientWidth);
+            await expect.poll(finDoc, { timeout: 15000 }).toBeGreaterThan(640);
+            const frameW = await finDoc();
             const rects = (doc) => [...doc.querySelectorAll('.article, .article h1, .article h2, .article h3, .article p, .article li')]
                 .map(el => { const r = el.getBoundingClientRect(); return [el.tagName, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; });
-            const inCanvas = await page.evaluate(`(${rects.toString()})(document.getElementById('art-canvas-frame').contentDocument)`);
+            const inCanvas = await page.evaluate(`(${rects.toString()})(document.getElementById('art-fin-frame').contentDocument)`);
 
             // 公開ページ: 公開生成器 (markBlocks なし) の出力を、キャンバスと同じ幅のビューポートで開く
             const html = await buildArtPublicPreviewHtml(page);
@@ -275,7 +276,7 @@ test.describe('記事エディタ PC 1280幅: ブロックの並べ替え (イ�
 test.describe('記事エディタ 390幅: つまみは出ない (イシュー#278 回帰)', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-    test('スマホは⋯→上へ/下へのまま (つまみ無し・上へ/下へで Undo トーストは出ない)', async ({ page }) => {
+    test('スマホは⋯→上へ/下へのまま (つまみ無し・動かした後に［元に戻す］が1つ出て、押すと元の並びに戻る)', async ({ page }) => {
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -286,7 +287,10 @@ test.describe('記事エディタ 390幅: つまみは出ない (イシュー#27
         await canvas(page).locator('.art-cv-more[data-blk-idx="0"]').click();
         await page.locator('#art-blk-menu [data-blk-act="down"]').click();
         await expect.poll(() => order(page), { timeout: 15000 }).toBe('BA');
-        await expect(page.locator('.toast .toast-action')).toHaveCount(0);
+        const undo = page.locator('.toast .toast-action');
+        await expect(undo).toHaveCount(1);
+        await undo.click();
+        await expect.poll(() => order(page), { timeout: 15000 }).toBe('AB');
         expect(errors).toEqual([]);
     });
 });

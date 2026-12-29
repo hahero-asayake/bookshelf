@@ -1222,7 +1222,7 @@
                         <button type="button" id="art-fin-w-sp" class="btn btn-secondary btn-small" aria-pressed="true">スマホ幅</button>
                         <button type="button" id="art-fin-w-pc" class="btn btn-secondary btn-small" aria-pressed="false">PC幅</button>
                     </div>
-                    <div class="art-fin-pv-box" id="art-fin-pv-box"><iframe id="art-fin-frame" class="art-fin-frame" title="出る姿" tabindex="-1"></iframe></div>
+                    <div class="art-fin-pv-box" id="art-fin-pv-box"><iframe id="art-fin-frame" class="art-fin-frame" title="出る姿" tabindex="-1"></iframe><div id="art-fin-pv-stall" class="pp-preview-stall" role="status" hidden><p class="pp-preview-stall-msg">出る姿を表示できませんでした</p><button type="button" id="art-fin-pv-retry" class="btn btn-secondary btn-small">再試行</button></div></div>
                 </div>
                 <div class="art-fin-only art-fin-rows" id="art-fin-rows">
                     <div id="art-fin-look-slot" class="art-fin-slot"></div>
@@ -1738,7 +1738,7 @@
     <script defer src="js/icons.js?v=2026123001"></script>
     <script defer src="js/overlay-manager.js?v=2026121753"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
-    <script defer src="js/ui/surface.js?v=2026122803"></script>
+    <script defer src="js/ui/surface.js?v=2026123001"></script>
     <script defer src="js/ui/shortcuts.js?v=2026122821"></script>
     <script defer src="js/ui/key-nav.js?v=2026122803"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
@@ -1807,7 +1807,7 @@
     <script defer src="js/screens/article-editor.js?v=2026123001"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026122831"></script>
+    <script defer src="js/screens/settings.js?v=2026123001"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026122830"></script>

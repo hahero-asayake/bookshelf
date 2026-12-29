@@ -8,7 +8,7 @@ import { test, expect } from './helpers/test-base.js';
 import { seedLibraryForTest, bootAppForTest } from './helpers/gate-setup.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
-import { enterArtEdit } from './helpers/art-editor.js';
+import { enterArtEdit, openArtPublishFace } from './helpers/art-editor.js';
 
 const PC = { width: 1280, height: 800 };
 
@@ -152,7 +152,7 @@ const FIELDS = [
         untouched: iconUntouched, done: iconDone('本')
     },
     {
-        // 切り替え artTagRow が '0' の時だけ、公開パネルに出る欄
+        // 切り替え artTagRow が '0' の時だけ、公開パネルに出る欄 (#1065 の新しい形の面には無い＝前の形 artFinish '0' で見る)
         name: '旧いタグの欄', sel: '#art-tag-input', half: 'にほん', full: 'にほんご',
         open: async (page) => {
             await page.setViewportSize({ width: 390, height: 844 });
@@ -160,14 +160,14 @@ const FIELDS = [
             seedHubDataForTest(hub);
             await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
             await mockHubForTest(page, hub);
-            await page.addInitScript(() => localStorage.setItem('bookshelf.flag.artTagRow', '0'));
+            await page.addInitScript(() => { localStorage.setItem('bookshelf.flag.artTagRow', '0'); localStorage.setItem('bookshelf.flag.artFinish', '0'); });
             await bootAppForTest(page);
             await waitForHubStartupForTest(page);
             await page.evaluate(() => window.bookshelf.openPublishPagesModal());
             await page.click('#art-new');
             await expect(page.locator('#art-edit-view')).toBeVisible();
             await enterArtEdit(page);
-            await page.locator('#art-publish-header:visible').first().click();
+            await openArtPublishFace(page);
             await expect(page.locator('#art-tag-input')).toBeVisible();
         },
         untouched: (page) => expect(page.locator('#art-tags .art-tag')).toHaveCount(0),

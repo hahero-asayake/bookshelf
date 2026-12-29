@@ -109,9 +109,8 @@ test('記事のブロックの⋯: 先頭の押せる項目へ入り、↑↓・
     await openList(page);
     await page.keyboard.press('Enter');
     await enterArtEdit(page);
-    await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
-    await page.keyboard.press('Enter');
-    await expectFocusIn(page, '#art-mode-done', '「完了」');
+    // #1065: 開いたらすぐ書ける。フォーカスはエディタの中に入っている (背後の一覧や BODY に残らない)
+    await expectFocusIn(page, '#art-edit-view', 'エディタの中');
     const fr = page.frameLocator('#art-canvas-frame');
     await expect(fr.locator('section.art-cv-blk').nth(1)).toBeVisible();
     await frameTabTo(page, 'frame:文章ブロックの操作|0');
@@ -150,7 +149,8 @@ test('記事のブロックの⋯: 先頭の押せる項目へ入り、↑↓・
     await expect.poll(() => leftovers(page, 'art-blk-menu')).toEqual(CLOSED);
     await expect.poll(() => frameFocus(page), { timeout: 5000 }).toBe('frame:文章ブロックの操作|1');
     // 編集の画面は閉じていない
-    await expect(page.locator('#art-mode-done')).toBeVisible();
+    await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+    await expect(page.locator('#art-edit-view')).toBeVisible();
     // ブロックは2つのまま (閉じただけで何も実行していない)
     await expect(fr.locator('section.art-cv-blk')).toHaveCount(2);
 });
@@ -213,9 +213,8 @@ async function openEditor(page) {
     await openList(page);
     await page.keyboard.press('Enter');
     await enterArtEdit(page);
-    await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
-    await page.keyboard.press('Enter');
-    await expectFocusIn(page, '#art-mode-done', '「完了」');
+    // #1065: 開いたらすぐ書ける。フォーカスはエディタの中に入っている (背後の一覧や BODY に残らない)
+    await expectFocusIn(page, '#art-edit-view', 'エディタの中');
 }
 
 test('本の引き出し: 本棚ブロックの「このブロックに追加」から開き、Esc で引き出しだけ閉じて、そのボタンへ戻る', async ({ page }) => {

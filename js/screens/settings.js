@@ -1638,6 +1638,27 @@ class _SettingsMethods {
         this._surface().close('plugins-page', { route: this._surface().parent('plugins-page') || { view: 'settings' } });
     }
 
+    // 設定を閉じた時に戻す URL。記事エディタの上に積んだ時は、下に残っている一覧・記事の URL へ戻す
+    // (イシュー#1065: いつも main に戻すと、Esc で閉じた後の段だけ URL が合わず、次の ← が一覧へ着かなかった)
+    _settingsParentRoute() {
+        const ov = this._overlays();
+        if (!(ov && ov.has && ov.has('publish-pages-modal'))) return { view: 'main' };
+        const ev = document.getElementById('art-edit-view');
+        return ev && !ev.hidden && this._artEditingId ? { view: 'publish', id: this._artEditingId } : { view: 'publish' };
+    }
+
+    // 「仕上げとpush」の上の1枚 (広告・送り先の設定) から設定へ移る時 (イシュー#1065)。1枚と面を続けて閉じると、段の go(-1) が
+    // 設定の段を書いた後に走って設定が閉じる (#513 S6 と同じ競合)。見た目だけここで閉じ、段は switchTo の1回の replace で移す
+    _artFacesToSettings() {
+        if (!this.nav) return null;
+        const sheets = ['art-target-sheet', 'art-ad-sheet'].filter((id) => this.nav.hasFace(id));
+        if (!sheets.length || !this.nav.hasFace('art-publish-modal')) return null;
+        for (const id of sheets) document.getElementById(id).hidden = true;
+        document.getElementById('art-publish-modal').removeAttribute('data-ov-kb-open');
+        this._overlays().close('art-publish-modal', { reason: 'program' });
+        return [...sheets, 'art-publish-modal'];
+    }
+
     async _openSettingsModal(targetId, { switchFrom, reopen } = {}) {
         const modal = document.getElementById('settings-modal');
         if (!modal) return;
@@ -1648,6 +1669,7 @@ class _SettingsMethods {
         this._refreshPluginUpdateHint().catch(e => console.warn('plugin update hint failed', e));
         // 設定は「別の仕事」= 公開まわりの面を閉じてから開く (§6-4「移る前に閉じる」・イシュー#367)。入口ごとの
         // 個別の閉じ方 (旧: ここで公開パネルだけ・_confirmOpenSettings で公開モーダルだけ) をこの 1 か所に寄せた
+        if (!switchFrom) switchFrom = this._artFacesToSettings() || undefined;
         this._closeOverlaysForTransition();
         // イシュー#435: 「アプリのページ」として開く(#430の統一方針の横展開)。技術基盤(overlays.open/NavState)は
         // そのまま、見た目だけ全画面+サイドバー残存+×なしにする(css/bookshelf.css「設定を全画面ページとして開く」節)。

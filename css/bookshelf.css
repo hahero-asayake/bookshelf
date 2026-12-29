@@ -9247,7 +9247,7 @@ body.select-mode .drag-handle { display: none; }
 #art-edit-view.is-finish #art-preview,
 #art-edit-view.is-finish #art-width-preview { display: none; }
 /* 状態の行の「あと n つ：題・本」(push を止める物) */
-.art-needs { flex: 0 0 auto; font-size: 0.78rem; font-weight: 600; color: var(--warning); white-space: nowrap; }
+.art-needs { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 0.78rem; font-weight: 600; color: var(--warning); white-space: nowrap; }
 .art-needs[hidden] { display: none; }
 .art-more-item[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .art-more-item[aria-disabled="true"]:hover { background: none; }
@@ -9539,7 +9539,7 @@ body.select-mode .drag-handle { display: none; }
 .art-publish-modal.is-finish .modal-header h2 .h-icon { margin: 0; }
 .art-publish-modal.is-finish #art-pub-close { position: static; flex: none; width: 44px; height: 44px; margin: 0; display: inline-flex; align-items: center; justify-content: center; }
 .art-publish-modal.is-finish #art-pub-close .h-icon { margin: 0; }
-.art-publish-modal.is-finish .art-fin-note { flex: 1 1 100%; margin: -0.35rem 0 0; padding-left: calc(44px + 0.5rem); font-size: 0.78rem; line-height: 1.5; color: var(--fg2); }
+.art-publish-modal.is-finish .art-fin-note { flex: 1 1 calc(100% - 44px - 0.5rem); margin: -0.35rem 0 0 calc(44px + 0.5rem); padding: 0; font-size: 0.78rem; line-height: 1.5; color: var(--fg2); }
 /* 足りない物 */
 .art-publish-modal.is-finish .art-pub-check { margin: 0.5rem 0.75rem; padding: 0 0.7rem; max-height: 40dvh; overflow-y: auto; }
 .art-publish-modal.is-finish .art-pub-check > summary, .art-publish-modal.is-finish .art-fin-ok > summary { min-height: 44px; }
@@ -9557,7 +9557,7 @@ body.select-mode .drag-handle { display: none; }
 .art-publish-modal.is-finish .art-fin-pv-lbl { flex: 1 1 auto; font-size: 0.86rem; font-weight: 700; }
 .art-publish-modal.is-finish .art-fin-pv-bar .btn { min-height: 44px; }
 .art-publish-modal.is-finish .art-fin-pv-bar .btn[aria-pressed="true"] { border-color: var(--accent); font-weight: 700; }
-.art-publish-modal.is-finish .art-fin-pv-box { flex: 1 1 0; min-height: 0; overflow: auto hidden; border-top: 1px solid var(--line); background: var(--bg2, #f4f4f4); }
+.art-publish-modal.is-finish .art-fin-pv-box { position: relative; flex: 1 1 0; min-height: 0; overflow: auto hidden; border-top: 1px solid var(--line); background: var(--bg2, #f4f4f4); }
 .art-publish-modal.is-finish .art-fin-frame { display: block; border: 0; width: 100%; height: 100%; background: #fff; }
 /* 見た目・タグ・広告・送り先は同じ形の1行 */
 .art-publish-modal.is-finish .art-fin-rows:not([hidden]) { border-top: 1px solid var(--line); padding: 0 0.75rem; }
@@ -9574,6 +9574,9 @@ body.select-mode .drag-handle { display: none; }
 /* 広告の1枚 */
 .art-ad-slot { margin: 4px 4px 8px; }
 #art-ad-sheet-done { min-height: 44px; }
+/* キーボードが出ている間は、下から出る1枚をキーボードの上に置く (--art-kb は _artBindViewportScroll が書く) */
+#art-target-sheet.is-kb .art-add-sheet-panel,
+#art-tag-sheet.is-kb .art-add-sheet-panel { bottom: var(--art-kb, 0px); max-height: calc(100dvh - var(--art-kb, 0px) - 16px); overflow-y: auto; }
 .art-ad-slot .art-pub-radio, .art-ad-slot .art-pub-link { min-height: 44px; display: inline-flex; align-items: center; }
 /* push の後: 記事の URL・管理画面の案内・［一覧へ］と出る姿だけ */
 .art-publish-modal.is-finish .art-pub-done { margin: 0.5rem 0.75rem; }
@@ -9606,7 +9609,7 @@ body.select-mode .drag-handle { display: none; }
     .art-publish-modal.is-finish .art-fin-pv-box { padding: 1rem; }
     .art-publish-modal.is-finish .art-fin-pv-box .art-fin-frame { width: 390px; margin: 0 auto; border-radius: 10px; box-shadow: 0 2px 14px rgba(20, 24, 30, 0.16); }
     .art-publish-modal.is-finish .art-fin-pv-box.is-pc .art-fin-frame { width: 100%; min-width: 720px; }
-    .art-publish-modal.is-finish .art-look-sheet .art-add-sheet-panel { left: auto; right: 0; top: 57px; bottom: 0; transform: none; width: 400px; max-width: none; height: auto; max-height: none; border-radius: 0; box-shadow: none; }
+    #art-publish-modal.is-finish #art-look-sheet .art-add-sheet-panel { left: auto; right: 0; top: 57px; bottom: 0; transform: none; width: 400px; max-width: none; height: auto; max-height: none; border-radius: 0; box-shadow: none; }
 }
 
 /* ===== イシュー#1065 artFinish: 一覧の頭と道具・「送り先の設定」 =====

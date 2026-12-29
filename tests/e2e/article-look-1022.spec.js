@@ -6,7 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
-import { enterArtEdit, openArtLook } from './helpers/art-editor.js';
+import { enterArtEdit, openArtLook, openArtPublishFace } from './helpers/art-editor.js';
 
 async function boot(page) {
     const hub = createHubStateForTest();
@@ -42,11 +42,10 @@ async function openStoredArticle(page, { withBook, color }) {
     return id;
 }
 
+// #1065: push した時の姿は「仕上げとpush」の面の出る姿 (前のプレビューの窓の代わり)
 async function openPreview(page) {
-    await page.click('#art-more-btn');
-    await page.click('#art-width-preview');
-    await expect(page.locator('#pp-preview-modal')).toHaveClass(/show/);
-    await expect(page.frameLocator('#pp-preview-frame').locator('.article')).toBeVisible({ timeout: 15000 });
+    await openArtPublishFace(page);
+    await expect(page.frameLocator('#art-fin-frame').locator('.article')).toBeVisible({ timeout: 15000 });
 }
 
 test.describe('記事の見た目を Reads に合わせる (#1022)', () => {
@@ -74,7 +73,7 @@ test.describe('記事の見た目を Reads に合わせる (#1022)', () => {
         await expect(canvasAd).toBeVisible();
         await expect(canvasAd).toContainText('Amazon アソシエイトのリンクを含みます');
         await openPreview(page);
-        await expect(page.frameLocator('#pp-preview-frame').locator('.pub-ad-top')).toBeVisible();
+        await expect(page.frameLocator('#art-fin-frame').locator('.pub-ad-top')).toBeVisible();
     });
 
     test('本の無い記事には出ない・今ある記事 (aqua-white) の色は変わらない', async ({ page }) => {
@@ -83,6 +82,6 @@ test.describe('記事の見た目を Reads に合わせる (#1022)', () => {
         await expect.poll(() => canvasVars(page)).toEqual({ bg: '#fafafa', acc: '#2177bb' });
         await expect(page.frameLocator('#art-canvas-frame').locator('.pub-ad-top')).toHaveCount(0);
         await openPreview(page);
-        await expect(page.frameLocator('#pp-preview-frame').locator('.pub-ad-top')).toHaveCount(0);
+        await expect(page.frameLocator('#art-fin-frame').locator('.pub-ad-top')).toHaveCount(0);
     });
 });

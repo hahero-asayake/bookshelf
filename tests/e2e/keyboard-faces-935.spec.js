@@ -274,9 +274,8 @@ test('記事エディタ: ここに追加→文章→打つ→Esc でそのブ�
     await expectFocusIn(page, '#art-list .pp-card', '記事の一覧の最初の行');
     await page.keyboard.press('Enter');
     await enterArtEdit(page);
-    await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
-    await page.keyboard.press('Enter');
-    await expectFocusIn(page, '#art-mode-done', '「完了」');
+    // #1065: 開いたらすぐ書ける。フォーカスはエディタの中に入っている (背後の一覧や BODY に残らない)
+    await expectFocusIn(page, '#art-edit-view', 'エディタの中');
     const fr = page.frameLocator('#art-canvas-frame');
     await expect(fr.locator('.art-cv-ins-btn').first()).toBeVisible();
     // 先頭の「ここに追加」(位置0) → 文章
@@ -323,9 +322,9 @@ test('記事エディタ: 文章を書いて Esc で戻った後も、「その�
     await page.keyboard.press('Enter');
     await expectFocusIn(page, '#art-list .pp-card', '記事の一覧の最初の行');
     await page.keyboard.press('Enter');
-    await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
-    await page.keyboard.press('Enter');
-    await expectFocusIn(page, '#art-mode-done', '「完了」');
+    await enterArtEdit(page);
+    // #1065: 開いたらすぐ書ける。フォーカスはエディタの中に入っている (背後の一覧や BODY に残らない)
+    await expectFocusIn(page, '#art-edit-view', 'エディタの中');
     await expect(page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').first()).toBeVisible();
     await expect.poll(async () => { await page.keyboard.press('Tab'); return frameFocus(page); }, { timeout: 15_000 }).toMatch(/^frame:.*\|0$/);
     await page.keyboard.press('Enter');
@@ -362,5 +361,6 @@ test('記事エディタ: 文章を書いて Esc で戻った後も、「その�
     await expect(page.locator('#art-more-menu')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#art-more-menu')).toBeHidden();
-    await expect(page.locator('#art-mode-done')).toBeVisible();
+    await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+    await expect(page.locator('#art-edit-view')).toBeVisible();
 });

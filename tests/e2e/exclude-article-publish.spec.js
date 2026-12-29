@@ -5,7 +5,7 @@
 // 編集画面は「除外中」の印を出す。公開中の記事に入っている本は、除外の確認文で件数を知らせる。
 // step1 (aed567d) の観測は scripts/verify/669-results.md §1。観測は [669-obs] の行に JSON で出す (§3 の元)。
 import { test, expect } from './helpers/test-base.js';
-import { canvas, openArtEditor, openArtPreview, editArtBlockViaMenu, enterArtEdit } from './helpers/art-editor.js';
+import { canvas, openArtEditor, openArtPreview, editArtBlockViaMenu, enterArtEdit, isArtFinish } from './helpers/art-editor.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -202,7 +202,8 @@ test('除外した本は記事に置いたままでも公開に出ず、プレ�
     await test.step('除外の後: 閲覧キャンバス・編集キャンバス・本棚ブロックの全画面編集・プレビュー・公開前チェック・公開', async () => {
         await openEditor(page, id);
         obs.viewCanvas = await readCanvas(page);
-        await markCanvasStale(page);
+        // 前の形は［編集］で描き直される。新しい形 (#1065) は開いた時から書ける姿＝同じ文書をそのまま読む
+        if (!(await isArtFinish(page))) await markCanvasStale(page);
         await enterArtEdit(page);
         obs.editCanvas = await readCanvas(page, { edit: true });
         // 本棚ブロックは 3つめ (idx=2)。全画面編集の配置の行 (.art-fs-ttl と印)

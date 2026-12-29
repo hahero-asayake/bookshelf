@@ -98,9 +98,11 @@ test.describe('名前が未設定でも、入口は読む場の管理画面を�
         await expect(page.locator('#art-head-admin')).toHaveAttribute('href', READS_ADMIN_URL);
     });
 
-    test('URL の名前が未設定: 記事の行の ⋯「管理画面で開く」', async ({ page }) => {
+    test('URL の名前が未設定: push 済みの記事の行の ⋯「管理画面で開く」', async ({ page }) => {
         await setup(page, { username: null });
         const id = await createArticle(page, '名前の無い人の記事');
+        // #1065: この口は push 済みの記事だけに出る＝push の印 (publicId・lastBuiltAt) を入れる
+        await page.evaluate(async (i) => { const st = window.bookshelf.publishArticleStore; await st.ensurePublicId(i); await st.update(i, { published: true, lastBuiltAt: Date.now() + 1000 }); }, id);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.locator(`#art-list .pp-card[data-id="${id}"] [data-act="more"]`).click();
         const admin = page.locator('#art-row-menu [data-row-act="admin"]');
@@ -117,19 +119,21 @@ test.describe('名前が未設定でも、入口は読む場の管理画面を�
         await expect(page.locator('#art-admin-open')).toHaveAttribute('href', READS_ADMIN_URL);
     });
 
-    for (const { name, opts, line, link } of [
-        { name: 'URL の名前が未設定・公開名義は在る', opts: { username: null }, line: 'テスト太郎 としてpushします', link: '管理画面' },
-        { name: 'URL の名前は在る・公開名義が未設定', opts: { publicName: false }, line: '名前が未設定です。', link: '管理画面で決めます' },
-        { name: 'どちらも未設定', opts: { username: null, publicName: false }, line: '名前が未設定です。', link: '管理画面で決めます' },
+    for (const { name, opts, row, line } of [
+        { name: 'URL の名前が未設定・公開名義は在る', opts: { username: null }, row: 'Asayake Reads（テスト太郎）', line: 'テスト太郎' },
+        { name: 'URL の名前は在る・公開名義が未設定', opts: { publicName: false }, row: 'Asayake Reads（名前は未設定）', line: '未設定（管理画面で決めます）' },
+        { name: 'どちらも未設定', opts: { username: null, publicName: false }, row: 'Asayake Reads（名前は未設定）', line: '未設定（管理画面で決めます）' },
     ]) {
-        test(`公開パネルの名前の行「${link}」: ${name}`, async ({ page }) => {
+        test(`「仕上げとpush」の送り先の行と「送り先の設定」の名前・管理画面の入口: ${name}`, async ({ page }) => {
             await setup(page, opts);
             await openPublishPanelOfNewArticle(page);
-            const nameLine = page.locator('#art-pub-target .art-pub-name-line');
-            await expect(nameLine).toContainText(line);
-            const admin = nameLine.locator('a.art-pub-admin-link');
+            // #1065: 名前は送り先の行の今の値に出て、管理画面の入口は押して開く「送り先の設定」の中
+            await expect(page.locator('#art-pub-target-change .art-tag-row-val')).toHaveText(row);
+            await openPublishTargetEdit(page);
+            await expect(page.locator('#art-target-name')).toHaveText(line);
+            const admin = page.locator('#art-head-admin');
             await expect(admin).toBeVisible();
-            await expect(admin).toHaveText(link);
+            await expect(admin).toContainText('管理画面を開く');
             await expect(admin).toHaveAttribute('href', READS_ADMIN_URL);
         });
     }
