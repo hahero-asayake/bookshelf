@@ -9649,6 +9649,19 @@ body.select-mode .drag-handle { display: none; }
 @media (max-width: 480px) { .art-fin-list .pp-list-btn { padding: 0 0.75rem; } }
 .art-fin-list .pp-card .pp-row-more { min-width: 44px; min-height: 44px; justify-content: center; }
 .art-fin-list .pp-card .pp-row-more .h-icon { margin: 0; }
+/* イシュー#1076: 1列の幅 (≤900px) では、数が状態の横に入らない時だけ (「push後に変更あり」と4桁の数など) 次の行へ送る */
+.art-fin-list .pp-card-status { flex-wrap: wrap; row-gap: 0; }
+/* 列が並ぶ幅では、⋯ (44px) の横に状態と閲覧の数が1行で入らず、末尾の数が切れる。
+   数は2行目に置く (44px の中に2行入る＝カードの高さは同じ)。状態は上に揃え、数の無いカードとも行の位置が揃う。
+   カードの最小幅 226px は、4桁どうし「閲覧 1,234・ブックマーク 1,234」が全角の字の形でも入る幅 (字 約180px＋⋯ 44px)。
+   もっと長い数は「・」の後で折り返し、欠けさせない。.pp-views に display を書かない (届くまでの hidden が負けるため) */
+@media (min-width: 901px) {
+    .art-fin-list .pp-list.pp-grid { grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); }
+    .art-fin-list .pp-card-foot { align-items: flex-start; min-height: 44px; gap: 0; }
+    .art-fin-list .pp-card-status .pp-status-ver { margin-block: -0.05rem; } /* 札の上下の余白の分だけ、状態の行が下がらないようにする */
+    .art-fin-list .pp-card-status { flex: 1 1 0; overflow: visible; }
+    .art-fin-list .pp-card-status .pp-views { flex: 0 0 100%; white-space: normal; word-break: keep-all; text-wrap: balance; }
+}
 .art-fin-list #art-list-sheet-done, #art-target-sheet-done { min-height: 44px; }
 .art-fin-list .pp-list-meta { order: 2; flex: 1 1 100%; }
 .art-fin-list .pp-list-count { order: 1; flex: 1 1 auto; }

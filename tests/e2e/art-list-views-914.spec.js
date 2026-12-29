@@ -27,7 +27,7 @@ function articles() {
     ];
 }
 
-async function boot(page, { stats, hub = true }) {
+async function boot(page, { stats, hub = true, stale = [] }) {
     const calls = [];
     await page.route(`${HUB}/**`, async (route) => {
         const u = new URL(route.request().url());
@@ -51,7 +51,7 @@ async function boot(page, { stats, hub = true }) {
         const ad = window.bookshelf.storage.adapter;
         ad.readJSON = async (p) => (mem.has(p) ? JSON.parse(JSON.stringify(mem.get(p))) : null);
         ad.writeJSON = async (p, d) => { mem.set(p, JSON.parse(JSON.stringify(d))); };
-    }, [articles(), ARTICLES_PATH]);
+    }, [articles().map((a) => (stale.includes(a.id) ? { ...a, updatedAt: BASE + 9000 } : a)), ARTICLES_PATH]);
     await mockSyncReady(page, true);
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await expect(page.locator('#art-list .pp-row[data-id="v1"]')).toBeVisible();
@@ -91,6 +91,36 @@ test.describe('公開の記事一覧の閲覧数 (イシュー#914)', () => {
         });
         expect(r.right).toBeLessThanOrEqual(r.cardRight + 0.5);
         expect(r.left).toBeGreaterThanOrEqual(r.cardLeft - 0.5);
+    });
+
+    // イシュー#1076: 状態・数の字が1文字も枠の外へ出て切れない。カードの高さと状態の行は、数の在る記事と無い記事で揃う
+    const cards = (page) => page.evaluate(() => [...document.querySelectorAll('#art-list .pp-card')].map((c) => {
+        const box = c.querySelector('.pp-card-status'); const b = box.getBoundingClientRect(); const top = c.getBoundingClientRect().top;
+        const g = document.createRange(); g.selectNodeContents(box); const rs = [...g.getClientRects()];
+        const more = c.querySelector('.pp-row-more').getBoundingClientRect();
+        return {
+            over: Math.max(...rs.map((r) => r.right)) - Math.min(b.right, more.left), below: Math.max(...rs.map((r) => r.bottom)) - c.getBoundingClientRect().bottom,
+            lines: new Set([...(() => { const v = c.querySelector('.pp-views'); if (!v) return []; g.selectNodeContents(v); return [...g.getClientRects()]; })()].map((r) => Math.round(r.top))).size,
+            height: Math.round(c.getBoundingClientRect().height * 10) / 10, status: Math.round((c.querySelector('.pp-status').getBoundingClientRect().top - top) * 10) / 10, more: [more.width, more.height]
+        };
+    }));
+    for (const w of [1280, 1600]) test(`①d 幅${w}: 4桁どうしの「閲覧 N・ブックマーク M」が切れず、カードの高さと状態の行が揃う (⋯ は44px)`, async ({ page }) => {
+        await page.setViewportSize({ width: w, height: 900 });
+        await boot(page, { stale: ['v2'], stats: { articles: [{ publicId: 'Pub914aaaa', views: 1234, today: 3, last7: 12, bookmarks: 1234 }, { publicId: 'Pub914bbbb', views: 1234, today: 3, last7: 12, bookmarks: 1234 }] } });
+        await expect(views(page, 'v1')).toHaveText('閲覧 1,234・ブックマーク 1,234');
+        const cs = await cards(page);
+        expect(cs.length).toBe(3);
+        for (const c of cs) { expect(c.over).toBeLessThanOrEqual(0.5); expect(c.below).toBeLessThanOrEqual(0.5); expect(c.more).toEqual([44, 44]); }
+        expect(cs.map((c) => c.lines).sort()).toEqual([0, 1, 1]);
+        expect(new Set(cs.map((c) => c.height)).size).toBe(1);
+        expect(new Set(cs.map((c) => c.status)).size).toBe(1);
+    });
+
+    test('①e 幅390: 「push後に変更あり」と4桁の数でも切れない (入らない時は次の行へ)', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await boot(page, { stale: ['v2'], stats: { articles: [{ publicId: 'Pub914bbbb', views: 1234, today: 3, last7: 12, bookmarks: 1234 }] } });
+        await expect(views(page, 'v2')).toHaveText('閲覧 1,234・ブックマーク 1,234');
+        for (const c of await cards(page)) { expect(c.over).toBeLessThanOrEqual(0.5); expect(c.below).toBeLessThanOrEqual(0.5); }
     });
 
     test('② 口が 404 → 何も出さない (エラーの知らせも出さない)', async ({ page }) => {
