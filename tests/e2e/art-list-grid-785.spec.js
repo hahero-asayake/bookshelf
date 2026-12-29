@@ -4,7 +4,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { devices } from '@playwright/test';
 import { mockSyncReady } from './helpers/sync.js';
-import { clickArtRowAct } from './helpers/art-list.js';
+import { clickArtRowAct, toggleArtListByTag, expectArtListByTag } from './helpers/art-list.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -184,13 +184,12 @@ const heads = (page) => page.locator('#art-list .pp-tag-head').evaluateAll(els =
 const gridIds = (page) => page.locator('#art-list > li').evaluateAll(els => els.map(el => el.classList.contains('pp-tag-head') ? '|' : el.dataset.id).join(' '));
 
 test.describe('記事一覧の検索の下のボタン・タグの段・下から出る画面 (イシュー#785 step5)', () => {
-    test('⑦ ［タグ］で段に分かれる (段の順・件数・2つ付けた記事は両方・タグなしは最後)。段の頭でそのタグだけ→すべてのタグへ戻す', async ({ page }) => {
+    test('⑦ ［並べ方］の「タグごとに分ける」で段に分かれる (段の順・件数・2つ付けた記事は両方・タグなしは最後)。段の頭でそのタグだけ→すべてのタグへ戻す', async ({ page }) => {
         await boot(page, { articles: tagArticles() });
         await expect(cards(page)).toHaveCount(6);
-        const tag = page.locator('#art-list-tag');
-        await expect(tag).toHaveAttribute('aria-pressed', 'false');
-        await tag.click();
-        await expect(tag).toHaveAttribute('aria-pressed', 'true');
+        await expectArtListByTag(page, false);
+        await toggleArtListByTag(page);
+        await expectArtListByTag(page, true);
         await expect.poll(() => heads(page)).toEqual(['料理1件', '小説2件', '旅2件', 'タグなし2件']);
         // 更新が新しい順 (t06→t01) を段の中でも保つ。t01 は［小説］［旅］の両方に出る
         await expect.poll(() => gridIds(page)).toBe('| t06 | t04 t01 | t02 t01 | t05 t03');
@@ -205,7 +204,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         // 段の頭 → そのタグだけ
         await page.locator('#art-list .pp-tag-head-btn[data-tag="旅"]').click();
         await expect.poll(() => gridIds(page)).toBe('| t02 t01');
-        await expect(page.locator('#art-list-count-text')).toHaveText('6件中 2件');
+        await expect(page.locator('#art-list-count-text')).toHaveText('6件中 2件・旅');
         // 検索・絞り込みはそのタグの中でも効く
         await page.locator('#art-list-sort-btn').click();
         await page.locator('#art-list-sheet .art-ls-item[data-filter="published"]').click();
@@ -218,25 +217,25 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await page.locator('#art-list .pp-tag-head-btn[data-tag-all]').click();
         await expect.poll(() => heads(page)).toEqual(['料理1件', '小説2件', '旅2件', 'タグなし2件']);
         // もう一度押すと段をやめる
-        await tag.click();
-        await expect(tag).toHaveAttribute('aria-pressed', 'false');
+        await toggleArtListByTag(page);
+        await expectArtListByTag(page, false);
         await expect(page.locator('#art-list .pp-tag-head')).toHaveCount(0);
         await expect(cards(page)).toHaveCount(6);
     });
 
     test('⑧ 段の表示は記事を開いて ← で戻ると残り、一覧を閉じて開くと消える (端末に覚えない)', async ({ page }) => {
         await boot(page, { articles: tagArticles() });
-        await page.locator('#art-list-tag').click();
+        await toggleArtListByTag(page);
         await page.locator('#art-list .pp-tag-head-btn[data-tag="小説"]').click();
         await expect.poll(() => gridIds(page)).toBe('| t04 t01');
         await cardOf(page, 't04').locator('[data-act=edit]').click();
         await expect(page.locator('#art-back')).toBeVisible();
         await page.click('#art-back');
-        await expect(page.locator('#art-list-tag')).toHaveAttribute('aria-pressed', 'true');
+        await expectArtListByTag(page, true);
         await expect.poll(() => gridIds(page)).toBe('| t04 t01');
         await closeList(page);
         await openList(page);
-        await expect(page.locator('#art-list-tag')).toHaveAttribute('aria-pressed', 'false');
+        await expectArtListByTag(page, false);
         await expect(page.locator('#art-list .pp-tag-head')).toHaveCount(0);
         await expect(cards(page)).toHaveCount(6);
         expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /tag/i.test(k) && /art/i.test(k)))).toEqual([]);
@@ -245,8 +244,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
     test('⑨ 下から出る画面：並び順3種と絞り込み5種 (件数つき) が効く。Esc・枠外・戻るは画面だけ閉じ、一覧は残る', async ({ page }) => {
         await boot(page, { articles: tagArticles() });
         const sheet = page.locator('#art-list-sheet');
-        // ［並び順］でも［絞り込み］でも同じ画面
-        await page.locator('#art-list-filter-btn').click();
+        await page.locator('#art-list-sort-btn').click(); // #1065: 並びも絞り込みも［並べ方］の1つから
         await expect(sheet).toBeVisible();
         const texts = await sheet.locator('.art-ls-item[data-filter]').evaluateAll(els => els.map(el => el.querySelector('.art-ls-name').textContent + el.querySelector('.art-ls-n').textContent));
         expect(texts).toEqual(['すべて6', 'push済1', '未push5', '中身が空0', '別の版あり0']);
@@ -257,7 +255,8 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await expect.poll(ids).toBe('t01 t02 t03 t04 t05 t06');
         await sheet.locator('.art-ls-item[data-sort="updated"]').click();
         await expect.poll(ids).toBe('t06 t05 t04 t03 t02 t01');
-        await expect(page.locator('#art-list-sort-label')).toHaveText('更新順');
+        await expect(page.locator('#art-list-sort-label')).toHaveText('並べ方');
+        await expect(page.locator('#art-list-meta-sort')).toHaveText('更新が新しい順'); // 今の並びは件数の行に出る
         for (const [f, want] of [['published', 't02'], ['unpublished', 't06 t05 t04 t03 t01'], ['all', 't06 t05 t04 t03 t02 t01']]) {
             await sheet.locator(`.art-ls-item[data-filter="${f}"]`).click();
             await expect.poll(ids).toBe(want);
@@ -267,7 +266,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await sheet.locator('.art-ls-item[data-filter="variant"]').click();
         await expect(page.locator('#art-list .pp-empty-filtered')).toBeVisible();
         await sheet.locator('.art-ls-item[data-filter="unpublished"]').click();
-        await expect(page.locator('#art-list-filter-btn')).toHaveClass(/is-active/); // 絞っている間は強調
+        await expect(page.locator('#art-list-count-text')).toHaveText('6件中 5件・未push'); // 絞っている間は件数の行に条件が出る
         // Esc は画面だけ
         await page.keyboard.press('Escape');
         await expect(sheet).toBeHidden();

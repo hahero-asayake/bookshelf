@@ -5,7 +5,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { seedLibraryForTest, bootAppForTest, stubStorageForTest } from './helpers/gate-setup.js';
 import { mockSyncReady } from './helpers/sync.js';
-import { addBlock, openArtSheet, closeArtSheet } from './helpers/art-editor.js';
+import { addBlock, openArtSheet, closeArtSheet, fillArtTitle } from './helpers/art-editor.js';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -29,7 +29,7 @@ async function openArticleList(page, { drawerOpen = false } = {}) {
 async function newArticleWithTitle(page, title) {
     await page.locator('#art-new').tap();
     await expect(page.locator('#art-edit-view')).toBeVisible();
-    await page.locator('#art-title').fill(title);
+    await fillArtTitle(page, title);
 }
 
 // 保存先への書き込みを失敗させる (保存先の模擬だけを差し替える)
@@ -92,7 +92,7 @@ test('H4\' 既存の記事を直してすぐ別の記事を開いても、直し
     const updatedAtOfB = () => page.evaluate(() => window.bookshelf.publishArticleStore.articles().find((a) => a.title === 'H4d 記事B').updatedAt);
     const before = await updatedAtOfB();
     await articleRow(page, 'H4d 記事A').locator('[data-act="edit"]').tap();
-    await page.locator('#art-title').fill('H4d 記事A 直した');
+    await fillArtTitle(page, 'H4d 記事A 直した');
     await page.locator('#art-back').tap();
     await articleRow(page, 'H4d 記事B').locator('[data-act="edit"]').tap();
     await expect(page.locator('#art-edit-view')).toBeVisible();

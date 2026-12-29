@@ -6,6 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { enterArtEdit, openArtLook } from './helpers/art-editor.js';
 
 async function boot(page) {
     const hub = createHubStateForTest();
@@ -55,11 +56,9 @@ test.describe('記事の見た目を Reads に合わせる (#1022)', () => {
         await page.click('#art-new');
         await expect(page.locator('#art-edit-view')).toBeVisible();
         await expect.poll(() => canvasVars(page)).toEqual({ bg: '#ffffff', acc: '#0b5c47' });
-        const edit = page.locator('#art-mode-edit');
-        if (await edit.isVisible()) await edit.click();
+        await enterArtEdit(page);
         await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
-        const btn = (await page.locator('#art-bar-look').isVisible()) ? '#art-bar-look' : '#art-look-btn';
-        await page.locator(btn).click();
+        await openArtLook(page);
         await expect(page.locator('#art-look-sheet')).toBeVisible();
         const cur = page.locator('#art-look-sheet [data-look-kind="color"][aria-checked="true"]');
         await expect(cur).toHaveCount(1);

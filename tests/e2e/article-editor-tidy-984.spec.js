@@ -6,6 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, READS_ADMIN_URL } from './helpers/gate-hub.js';
+import { enterArtEdit } from './helpers/art-editor.js';
 
 async function setup(page) {
     const hub = createHubStateForTest();
@@ -26,14 +27,13 @@ async function openEditorOfNewArticle(page) {
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
     await page.locator(`#art-list [data-id="${id}"] [data-act="edit"]`).click();
     // 開いた直後は閲覧の状態＝頭の押す所は編集の状態だけに出る (#268)
-    await page.locator('#art-mode-edit').click();
+    await enterArtEdit(page);
     await expect(page.locator('#art-publish-header')).toBeVisible();
     return id;
 }
 
 async function openPanel(page) {
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await page.click('#art-publish-header');
     await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
 }

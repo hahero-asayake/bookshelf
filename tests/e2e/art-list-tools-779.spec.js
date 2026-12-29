@@ -411,7 +411,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
 
     test('⑦d 切り替え artListBulk 0 は［選ぶ］なし (ほかのボタンと ⋯ はそのまま)', async ({ page }) => {
         await boot(page, { articles: few(), bulkFlag: '0' });
-        await expect(page.locator('#art-list-tag')).toBeVisible();
+        await expect(page.locator('#art-list-sort-btn')).toBeVisible();
         await expect(page.locator('#art-list-select')).toBeHidden();
         await expect(page.locator('#art-bulk-bar')).toBeHidden();
         await expect(page.locator('#art-list [data-act=more]')).toHaveCount(8);
@@ -487,7 +487,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         const r = await page.evaluate(() => {
             const rect = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
             const tools = [...document.querySelectorAll('#art-list-tools input, #art-list-tools select')].map(rect);
-            const heads = ['#art-settings-open', '#art-head-more', '#art-new', '#publish-pages-close'].map((s) => document.querySelector(s)).filter((el) => el && el.getClientRects().length).map(rect); // #785: 格子の時は［公開の設定］が見出しの ⋯ に畳まれる
+            const heads = ['#art-settings-open', '#art-dest-open', '#art-new', '#publish-pages-close'].map((s) => document.querySelector(s)).filter((el) => el && el.getClientRects().length).map(rect); // #785: 格子の時は［公開の設定］が見出しの ⋯ に畳まれる
             return { vw: innerWidth, tools, heads };
         });
         expect(r.vw).toBe(390);

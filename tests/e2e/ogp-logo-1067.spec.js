@@ -7,6 +7,7 @@ import { waitForAppLoaded } from './helpers/app-misc.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { enterArtEdit } from './helpers/art-editor.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const UD = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -92,7 +93,7 @@ for (const [label, color] of [['明るい', 'gold-white'], ['濃い', 'aqua-dark
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.locator('#art-list .pp-card[data-id="a01"] .pp-card-art').click();
         await expect(page.locator('#art-edit-view')).toBeVisible();
-        await page.click('#art-mode-edit');
+        await enterArtEdit(page);
         expect(await page.evaluate(() => window.bookshelf.publishArticleStore.get('a01').theme.color)).toBe(color);
         await page.click('#art-publish-header');
         await page.click('#art-pub-go');

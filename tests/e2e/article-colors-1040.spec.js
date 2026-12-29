@@ -11,7 +11,7 @@ import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import { samplePlugin, loadedPluginIds } from './helpers/plugin-store.js';
 import { openSettingsByClick } from './helpers/settings.js';
-import { openArtPreview, flushArtSaveAndRemote } from './helpers/art-editor.js';
+import { openArtPreview, flushArtSaveAndRemote, enterArtEdit, fillArtTitle, openArtLook } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -76,10 +76,9 @@ async function backToList(page) {
     await expect(page.locator('#art-list-view')).toBeVisible();
 }
 async function openLook(page) {
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
-    await page.locator((await page.locator('#art-bar-look').isVisible()) ? '#art-bar-look' : '#art-look-btn').click();
+    await openArtLook(page);
     await expect(page.locator('#art-look-sheet')).toBeVisible();
 }
 async function closeLook(page) {
@@ -174,7 +173,7 @@ test.describe('② 切っている', () => {
                 ]);
                 await expect(page.locator('#art-look-sheet .art-lk-hint')).toContainText('設定のプラグイン「記事の配色」で選べます');
                 await closeLook(page);
-                await page.fill('#art-title', `直した題 ${c}`);
+                await fillArtTitle(page, `直した題 ${c}`);
                 await flushArtSaveAndRemote(page);
                 await expect.poll(() => { const a = savedColor(hub, `art-${c}`); return [a.title, a.theme.color]; }).toEqual([`直した題 ${c}`, c]);
                 await backToList(page);
@@ -267,7 +266,7 @@ test('⑥ 公開済みの記事を、色が選べなくなった後に公開し�
     await openArticle(page, 'art-gold-comp');
     await openLook(page);
     await closeLook(page);
-    await page.fill('#art-title', '星屑の観測所 gold-comp を読み直す');
+    await fillArtTitle(page, '星屑の観測所 gold-comp を読み直す');
     await flushArtSaveAndRemote(page);
     await backToList(page);
     hub.site.clear();

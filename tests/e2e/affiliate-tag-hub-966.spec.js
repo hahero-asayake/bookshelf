@@ -3,7 +3,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, resetHubStateForTest, plusStateForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, HUB_BASE } from './helpers/gate-hub.js';
-import { openPublishPanelOfNewArticle } from './helpers/art-editor.js';
+import { openPublishPanelOfNewArticle, openPublishTargetEdit } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -37,6 +37,7 @@ test('ハブ: タグを入れて保存すると届き、空にして保存する
     await waitForHubStartupForTest(page);
 
     await openPublishPanelOfNewArticle(page);
+    await openPublishTargetEdit(page); // #1065: 自分の ID の欄は「送り先の設定」の中
     const input = page.locator('#setting-affiliate-id');
     await expect(input).toBeVisible();
 
@@ -64,6 +65,7 @@ test('ハブ: 送れなかった時は知らせを出し、アプリの設定は
     await waitForHubStartupForTest(page);
 
     await openPublishPanelOfNewArticle(page);
+    await openPublishTargetEdit(page); // #1065: 自分の ID の欄は「送り先の設定」の中
     const input = page.locator('#setting-affiliate-id');
     await input.fill('mytag-22');
     await input.blur();

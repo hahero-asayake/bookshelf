@@ -102,6 +102,58 @@ import { expect } from './test-base.js';
 
 export function canvas(page) { return page.frameLocator('#art-canvas-frame'); }
 
+// イシュー#1065 artFinish: 記事は開いたらすぐ書ける (既定)。切り替え '0' の前の形だけ［編集］を押す。
+// #art-edit-view の class is-finish で見分ける。どちらの形でも、返った時は data-art-mode="edit" (書ける状態)。
+export async function enterArtEdit(page) {
+    const view = page.locator('#art-edit-view');
+    await expect(view).toBeVisible();
+    if (!(await isArtFinish(page))) {
+        const edit = page.locator('#art-mode-edit');
+        if (await edit.isVisible()) await edit.click();
+    }
+    await expect(view).toHaveAttribute('data-art-mode', 'edit');
+}
+
+// 門のE2E (@gate) の操作からも呼べるように evaluate を使わない
+export const isArtFinish = async (page) => (await page.locator('#art-edit-view.is-finish').count()) > 0;
+
+// 題を打つ。新しい形は記事の中の題 (押すと入力欄になる)・前の形は頭の #art-title。
+// キャンバスは同じ iframe へ描き直されるので、入力欄が消えたら押し直す (同じ字を入れ直すだけ＝結果は変わらない)。
+export async function fillArtTitle(page, text) {
+    const head = page.locator('#art-title');
+    if (!(await isArtFinish(page))) { await head.fill(text); return; }
+    const inp = canvas(page).locator('input.art-cv-title');
+    await expect(async () => {
+        if (!(await inp.isVisible())) await canvas(page).locator('.article > h1').first().click({ timeout: 2000 });
+        await inp.fill(text, { timeout: 2000 });
+        await expect(head).toHaveValue(text, { timeout: 1000 });
+    }).toPass({ timeout: 15000 });
+    await inp.blur({ timeout: 2000 }).catch(() => {}); // 描き直しで先に消えていれば、もう確定している
+}
+
+// push のパネル (新しい形は「仕上げとpush」の面) を開く・閉じる
+export async function openArtPublishFace(page) {
+    await page.locator('#art-publish-header:visible, #art-bar-publish:visible').first().click();
+    await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
+}
+export async function closeArtPublishFace(page) {
+    await page.locator('#art-pub-close').click();
+    await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
+}
+// 見た目を選ぶ画面を開く。新しい形は「仕上げとpush」の面の「見た目」の行・前の形は頭か下の帯のボタン
+export async function openArtLook(page) {
+    if (await isArtFinish(page)) {
+        if (!(await page.locator('#art-look-btn').isVisible())) await openArtPublishFace(page);
+        await page.locator('#art-look-btn').click();
+    } else await page.locator('#art-look-btn:visible, #art-bar-look:visible').first().click();
+    await expect(page.locator('#art-look-sheet')).toBeVisible();
+}
+// 広告の選ぶ所 (#art-pub-ad)・送り先の欄は、新しい形では押して開く1枚の中に在る
+export async function openArtAdChoice(page) {
+    if (await isArtFinish(page)) await page.locator('#art-fin-ad-row').click();
+    await expect(page.locator('#art-pub-ad')).toBeVisible();
+}
+
 // 記事エディタの引き出し (#art-drawer) が開いて止まるまで待つ (イシュー#782)。
 // 「2回測って同じ」だけだと、開く動きが始まる前の閉じた位置を止まったと読む (CI の webkit で bottom 1277)。
 // 開いた状態は必ず transform:none (#756) なので、is-open・transform none・150ms 空けて2回同じ の3つが揃うまで待つ。
@@ -176,9 +228,7 @@ export async function addBlock(page, type, pos = 'last', { textMode = 'form' } =
     if (await page.evaluate(() => !!document.getElementById('art-edit-view')?.classList.contains('is-six'))) await closeArtSheet(page);
     const done = page.locator('#art-fs-done');
     if (await done.isVisible()) await done.click();
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
-    await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+    await enterArtEdit(page);
     const before = (await getArtBlocks(page)).length;
     const btns = canvas(page).locator('.art-cv-ins-btn');
     await expect(btns).toHaveCount(before + 1);
@@ -297,7 +347,8 @@ export function setArtPreviewHardDeadlineMs(page, ms) {
 export async function openArtPreview(page) {
     const done = page.locator('#art-fs-done');
     if (await done.isVisible()) await done.click();
-    if (!(await page.locator('#art-more-btn').isVisible())) { await page.evaluate(() => { window.bookshelf._artPreview(); }); return; }
+    // イシュー#1065: 新しい形に「表示幅を切り替えて見る」は無い (出る姿は「仕上げとpush」の面)。プレビューの窓の中身は内部の呼び出しで見る
+    if ((await isArtFinish(page)) || !(await page.locator('#art-more-btn').isVisible())) { await page.evaluate(() => { window.bookshelf._artPreview(); }); return; }
     await page.click('#art-more-btn');
     await page.click('#art-width-preview');
 }
@@ -433,9 +484,8 @@ export async function openPublishPanelOfNewArticle(page) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.locator('#art-new').click();
     await expect(page.locator('#art-edit-view')).toBeVisible();
-    const edit = page.locator('#art-mode-edit'); // 開いた直後が閲覧の状態なら編集へ (push の押す所は編集の状態だけに出る)
-    if (await edit.isVisible()) await edit.click();
-    await page.locator('#art-publish-header:visible, #art-bar-publish:visible').first().click();
+    await enterArtEdit(page);
+    await openArtPublishFace(page);
     await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
 }
 

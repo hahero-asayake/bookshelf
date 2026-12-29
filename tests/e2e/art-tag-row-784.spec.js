@@ -3,7 +3,7 @@
 // (公開パネル・一覧から開く・webkit・戻るの段は step4・5 で足す)
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { getArtDraft } from './helpers/art-editor.js';
+import { getArtDraft, enterArtEdit, openArtPublishFace } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -19,13 +19,13 @@ async function openEditor(page, { flag = null } = {}) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
     await expect(page.locator('#art-edit-view')).toBeVisible();
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
 }
 
-test('題の下の行から開いて、新しいタグを付け・外し、Esc は画面だけ閉じる', async ({ page }) => {
+test('「仕上げとpush」のタグの行から開いて、新しいタグを付け・外し、Esc は画面だけ閉じる', async ({ page }) => {
     await openEditor(page);
+    await openArtPublishFace(page); // #1065: タグの行は「仕上げとpush」の面に在る
     const row = page.locator('#art-tag-row');
     await expect(row).toBeVisible();
     await expect(page.locator('#art-tag-row-val')).toHaveText('タグを付ける');
@@ -76,6 +76,7 @@ test('題の下の行から開いて、新しいタグを付け・外し、Esc �
 
 test('5個の時は欄を打てない・上限を超える行は押せない', async ({ page }) => {
     await openEditor(page);
+    await openArtPublishFace(page);
     await page.locator('#art-tag-row').click();
     const input = page.locator('#art-tag-new');
     for (const t of ['一', '二', '三', '四', '五']) { await input.fill(t); await input.press('Enter'); }
@@ -97,9 +98,7 @@ test("切り替え '0' では行もタグを選ぶ画面も出さない", async 
 test('公開パネル→タグ→完了→公開パネル、タグの画面で戻ると書く画面へ戻る', async ({ page }) => {
     await openEditor(page);
     const openPub = async () => {
-        const headerBtn = page.locator('#art-publish-header');
-        if (await headerBtn.isVisible()) await headerBtn.click();
-        else await page.click('#art-bar-publish');
+        await page.click('#art-publish-header');
         await expect(page.locator('#art-publish-modal')).toBeVisible();
     };
     await openPub();

@@ -13,7 +13,7 @@ import { openSettingsByClick } from './helpers/settings.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import {
     addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue,
-    showArtList, openArtSheet, closeArtSheet
+    showArtList, openArtSheet, closeArtSheet, fillArtTitle
 } from './helpers/art-editor.js';
 
 // 画面の操作が詰まった時に、テスト全体の制限時間 (60秒) まで待たずに落とす
@@ -261,7 +261,7 @@ async function leaveForm(page) {
 async function createArticleWithBook(page, title) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
-    await page.fill('#art-title', title);
+    await fillArtTitle(page, title);
     await addBlock(page, 'text', 'first');
     await fillTextBlock(page, '本文サンプル。');
     await addBlock(page, 'shelf', 'last');

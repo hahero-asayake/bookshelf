@@ -9,7 +9,7 @@ import { bootAppForTest } from './helpers/gate-setup.js';
 import { waitForHubStartupForTest, createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest } from './helpers/gate-github.js';
 import { prepareOtherDeviceForTest, closeOtherDeviceForTest } from './helpers/gate-device.js';
-import { getArtDraft, setArtDraftField, flushArtSaveAndRemote } from './helpers/art-editor.js';
+import { getArtDraft, setArtDraftField, flushArtSaveAndRemote, fillArtTitle } from './helpers/art-editor.js';
 
 const { defaultBrowserType: _b, ...iphone } = devices['iPhone 13'];
 test.use(iphone);
@@ -111,7 +111,7 @@ for (const kind of ['github', 'hub']) {
         const b = await boot(page, kind);
         await openArticle(page, 'art1');
         b.otherDeviceSaves((a) => { if (a.id === 'art1') { a.blocks.push({ id: 'artBb2', type: 'text', markdown: '別の端末が足した文778' }); a.updatedAt = '2026-11-02T00:00:00.000Z'; } });
-        await page.locator('#art-title').fill('この端末の題778');
+        await fillArtTitle(page, 'この端末の題778');
         await flushArtSaveAndRemote(page);
         await expect.poll(b.saved, { timeout: 15000 }).toContain('この端末の題778');
         const a1 = b.savedJSON().articles.filter((a) => a.id === 'art1');
@@ -325,7 +325,7 @@ for (const kind of ['github']) {
         await reloadAndExpect(page, 'art1', ['一段落目（届かずA）', '三段落目（別B）']);
         await expect.poll(b.saved, { timeout: 15000 }).toContain('一段落目（届かずA）');
         expect(b.saved()).toContain('三段落目（別B）');
-        await page.locator('#art-title').fill('記事7801');
+        await fillArtTitle(page, '記事7801');
         await flushArtSaveAndRemote(page);
         await expect.poll(b.saved, { timeout: 15000 }).toContain('記事7801');
         const a1 = b.savedJSON().articles.filter((a) => a.id === 'art1');

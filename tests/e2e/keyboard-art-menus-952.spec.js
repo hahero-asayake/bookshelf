@@ -16,6 +16,7 @@ import { tabTo, expectFocusIn } from './helpers/keys.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { enterArtEdit } from './helpers/art-editor.js';
 
 const MAC_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15';
 const test = base.extend({
@@ -107,7 +108,7 @@ test('記事のブロックの⋯: 先頭の押せる項目へ入り、↑↓・
     await boot(page);
     await openList(page);
     await page.keyboard.press('Enter');
-    await expect(page.locator('#art-mode-edit')).toBeVisible();
+    await enterArtEdit(page);
     await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
     await page.keyboard.press('Enter');
     await expectFocusIn(page, '#art-mode-done', '「完了」');
@@ -211,7 +212,7 @@ test('記事の一覧の行の⋯: Enter で先頭の項目へ入り、↑↓・
 async function openEditor(page) {
     await openList(page);
     await page.keyboard.press('Enter');
-    await expect(page.locator('#art-mode-edit')).toBeVisible();
+    await enterArtEdit(page);
     await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
     await page.keyboard.press('Enter');
     await expectFocusIn(page, '#art-mode-done', '「完了」');

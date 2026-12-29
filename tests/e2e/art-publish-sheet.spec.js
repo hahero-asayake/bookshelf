@@ -5,7 +5,7 @@
 // webkit project (iPhone 13) でもスマホ幅の件を流す (playwright.config.js の testMatch)。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { closeArtSheet } from './helpers/art-editor.js';
+import { closeArtSheet, enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const TITLE = '#742 公開パネルのシート';
@@ -36,8 +36,8 @@ async function setup(page, { touch, flag } = {}) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
     await press(page, page.locator('#art-new'), touch);
-    await page.locator('#art-title').fill(TITLE);
-    await press(page, page.locator('#art-mode-edit'), touch);
+    await fillArtTitle(page, TITLE);
+    await enterArtEdit(page);
     await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
     await expect(async () => {
         await press(page, canvas(page).locator('.art-cv-ins-btn').last(), touch);
@@ -54,7 +54,7 @@ async function setup(page, { touch, flag } = {}) {
 }
 
 async function openPanel(page, touch) {
-    if (touch) await page.getByRole('toolbar', { name: '記事の操作' }).getByRole('button', { name: 'push' }).tap();
+    if (touch) await page.getByRole('button', { name: '仕上げとpush' }).tap();
     else await page.locator('#art-publish-header').click();
     await expect(panel(page)).toHaveClass(/show/);
     await expect(page.locator('#art-pub-go')).toBeVisible();

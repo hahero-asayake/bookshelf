@@ -12,6 +12,7 @@ import {
     createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest,
     waitForHubFileContainsForTest, holdHubArticleWritesUntilReloadForTest, hubStoreForTest
 } from './helpers/gate-hub.js';
+import { fillArtTitle } from './helpers/art-editor.js';
 
 const ARTICLES_PATH = 'private/publish/articles.json';
 
@@ -35,7 +36,7 @@ async function tapToArticleList(page) {
 async function tapNewArticleAndType(page, title) {
     await page.locator('#art-new').tap();
     await expect(editView(page)).toBeVisible();
-    await titleInput(page).fill(title);
+    await fillArtTitle(page, title);
 }
 
 // 「記事の一覧」(←) で一覧へ戻る
@@ -366,7 +367,7 @@ test('R8 前に届かなかった別の記事の直しは、ほかの記事を�
     await test.step('操作: その記事の「編集」で題名を直し、1秒待って端末の戻るで一覧へ戻り、再読込する', async () => {
         await articleRow(page, TITLE_OLD).locator('[data-act="edit"]').tap();
         await expect(editView(page)).toBeVisible();
-        await titleInput(page).fill(TITLE_NEW);
+        await fillArtTitle(page, TITLE_NEW);
         await page.waitForTimeout(1000);
         await page.goBack();
         await expect(listView(page)).toBeVisible();
@@ -414,7 +415,7 @@ test('R8b 保存先へ届いた記事を開いたまま直し、届かないう�
     await test.step('操作: その記事の「編集」で題名を直し、1秒待って、開いたまま再読込する', async () => {
         await articleRow(page, TITLE_OLD).locator('[data-act="edit"]').tap();
         await expect(editView(page)).toBeVisible();
-        await titleInput(page).fill(TITLE_NEW);
+        await fillArtTitle(page, TITLE_NEW);
         await page.waitForTimeout(1000);
         await page.reload();
     });

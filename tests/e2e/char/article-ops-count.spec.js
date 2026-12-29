@@ -12,7 +12,7 @@
 // 「新規作成→タイトル入力→本棚ブロック→本3冊選択→公開パネルで送信→URLが出るまで」の粒度に
 // 合わせてここでは1クリック/1入力=1手で統一して数え直す)。
 import { test, expect } from '../helpers/test-base.js';
-import { addBlock, closeArtSheet } from '../helpers/art-editor.js';
+import { addBlock, closeArtSheet, enterArtEdit, fillArtTitle } from '../helpers/art-editor.js';
 import { mockSyncReady, stubScheduleSync } from '../helpers/sync.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -102,9 +102,7 @@ async function leaveForm(page, ops, label = '全画面編集の「完了」') {
 // 構成A(イシュー#276): 600px以下は見た目/公開ボタンがヘッダーでなく下部バー(#art-bar-publish)。
 // standard-ops.spec.jsのclickPublishHeaderと同じフォールバック(390/768はこちらを通る)。
 async function clickPublishHeader(page) {
-    const headerBtn = page.locator('#art-publish-header');
-    if (await headerBtn.isVisible()) await headerBtn.click();
-    else await page.click('#art-bar-publish');
+    await page.click('#art-publish-header');
 }
 
 // A1相当: 新しい記事に本を3冊入れて初めて公開する(公開パネルを通す・②判断2026-11-03「3」)。
@@ -114,9 +112,9 @@ async function countOpsNewArticlePublish(page, hubCaptured, title) {
 
     await page.click('#art-new'); ops.push('「新規作成」をクリック');
     await expect(page.locator('#art-edit-view')).toBeVisible();
-    await page.click('#art-mode-edit'); ops.push('「編集」をクリック(閲覧→編集)');
+    await enterArtEdit(page); // #1065: 開いたらすぐ書ける＝［編集］を押す手は無い (数えない)
 
-    await page.fill('#art-title', title); ops.push('タイトルを入力');
+    await fillArtTitle(page, title); ops.push('タイトルを入力');
 
     // +ボタン(ins-btn)→シートで「本棚」を選ぶ、の2手(addBlockヘルパーの内部操作をそのまま手として数える)。
     await addBlock(page, 'shelf', 'last');
@@ -152,8 +150,8 @@ async function countOpsUpdatePublished(page, hubCaptured) {
     // 準備(手数には数えない): 公開済み記事を1件作る。
     await openPublishPagesModal(page, []);
     await page.click('#art-new');
-    await page.click('#art-mode-edit');
-    await page.fill('#art-title', '既存記事(準備)');
+    await enterArtEdit(page);
+    await fillArtTitle(page, '既存記事(準備)');
     await addBlock(page, 'shelf', 'last');
     // イシュー#529: 引き出しは自動で開く(「本を追加」での手動オープンは不要)
     const prepItems = page.locator('#art-drawer-list .art-drawer-item');

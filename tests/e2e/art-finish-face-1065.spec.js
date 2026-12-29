@@ -245,6 +245,52 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-list .pp-card')).toHaveCount(1);
         });
 
+        test('4行のアイコンは、足りない物が在る時も無い時も push に失敗した後も出ている。足りない物の行だけ右に › が付く', async ({ page }) => {
+            const hub = createHubStateForTest();
+            seedHubDataForTest(hub);
+            const withBook = sampleArticles();
+            withBook[0].blocks.push({ id: 'bk1', type: 'book', asin: JSON.parse(hub.files.get('private/library.json').content).books[0].asin, show: { shortMemo: true, rating: true } });
+            hub.seq += 1;
+            hub.files.set(ARTICLES_PATH, { content: JSON.stringify({ articles: withBook }), etag: `"v${hub.seq}"` });
+            await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
+            await mockHubForTest(page, hub);
+            await page.route((u) => u.pathname === '/publish', (r) => (r.request().method() === 'POST'
+                ? r.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"error":"internal"}' }) : r.fallback()));
+            await bootAppForTest(page);
+            await waitForHubStartupForTest(page);
+            // 行ごとに、名前の左のアイコンと右の › が絵になっていて、同じ位置に並ぶ
+            const same = async () => {
+                const v = await page.locator('#art-fin-rows .art-tag-row').evaluateAll((rows) => rows.map((r) => [...r.querySelectorAll(':scope > .h-icon')].map((i) => {
+                    const svg = i.querySelector('svg'); const b = svg ? svg.getBoundingClientRect() : { width: 0, x: 0 };
+                    return `${i === r.firstElementChild ? '左' : '右'}:${Math.round(b.x)}:${b.width > 0 && svg.childElementCount > 0}`;
+                }).join(' ')));
+                expect(v).toHaveLength(4);
+                expect(v[0]).toMatch(/^左:\d+:true 右:\d+:true$/);
+                expect(new Set(v).size, v.join(' / ')).toBe(1);
+            };
+            await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+            await openCard(page, 'd1'); // 足りない物が在る
+            await openFace(page);
+            await expect(page.locator('#art-pub-check-sum')).toContainText('pushできません');
+            await same();
+            for (const k of ['books', 'tags']) await expect(page.locator(`.art-pub-check-row[data-check="${k}"] .art-pub-check-go svg`)).toBeVisible();
+            await page.locator('.art-fin-ok > summary').click();
+            await expect(page.locator('.art-pub-check-row[data-check="title"]')).toBeVisible();
+            await expect(page.locator('.art-fin-ok .art-pub-check-go')).toHaveCount(0); // そろっている物には付けない
+            await page.locator('#art-pub-close').click();
+            await page.goBack();
+            await openCard(page, 'p1'); // 足りない物が無い
+            await openFace(page);
+            await expect(page.locator('#art-pub-go')).toBeEnabled();
+            await same();
+            await page.locator('#art-pub-go').click();
+            await page.getByRole('button', { name: '同意してpush' }).click();
+            await expect(page.locator('.toast-error').first()).toBeVisible({ timeout: 20000 });
+            await expect(face(page)).toBeVisible();
+            await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げとpush');
+            await same();
+        });
+
         test('面の押せる物は 44px 以上で、横にはみ出さない', async ({ page }) => {
             await boot(page, FIN);
             await openCard(page, 'p1');
@@ -298,7 +344,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             }
         });
 
-        test('［スマホ幅］は 390 前後、［PC幅］は記事の PC の並びになる', async ({ page }) => {
+        test('［スマホ幅］は 390 前後、［PC幅］は PC では記事の PC の並び・スマホでは欄の幅に収まる', async ({ page }) => {
             await boot(page, FIN);
             await openCard(page, 'p1');
             await openFace(page);
@@ -307,7 +353,14 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             expect(Math.abs(sp.w - 390)).toBeLessThanOrEqual(2);
             expect(sp.pc).toBe(false);
             await page.locator('#art-fin-w-pc').click();
-            await expect.poll(async () => (await inner()).pc).toBe(true);
+            if (page.viewportSize().width < 641) {
+                // スマホでは、前のプレビューの窓と同じく欄の幅に収める (題の右が切れて横に送る形にしない)
+                await expect(page.locator('#art-fin-w-pc')).toHaveAttribute('aria-pressed', 'true');
+                const box = await page.locator('#art-fin-pv-box').evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+                expect(box.sw).toBeLessThanOrEqual(box.cw);
+            } else {
+                await expect.poll(async () => (await inner()).pc).toBe(true);
+            }
             await page.locator('#art-fin-w-sp').click();
             await expect.poll(async () => (await inner()).w).toBe(sp.w);
         });

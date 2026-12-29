@@ -6,7 +6,7 @@
 //  - 人の操作の経路 (編集の ⋯・一覧の ⋯ の実クリック) で押す。固定の sleep で待たない。
 import { test, expect } from './helpers/test-base.js';
 import { clickArtRowAct } from './helpers/art-list.js';
-import { addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue, showArtList, openArtSheet, closeArtSheet, openArtEditor } from './helpers/art-editor.js';
+import { addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue, showArtList, openArtSheet, closeArtSheet, openArtEditor, fillArtTitle } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -179,7 +179,7 @@ async function bootApp(page, { conflictOnce, onPut, onPublish } = {}) {
 async function createArticleWithBook(page, title) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
-    await page.fill('#art-title', title);
+    await fillArtTitle(page, title);
     await addBlock(page, 'text', 'first');
     await fillTextBlock(page, '本文サンプル。');
     await addBlock(page, 'shelf', 'last'); // X3(イシュー#528): 「本」単体ブロックの新規追加入口は無い

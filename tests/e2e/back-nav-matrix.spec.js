@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick, openPluginSettingsByClick, pluginsPageOn } from './helpers/settings.js';
 import { setBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js';
-import { getArtDraft, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheetInternal } from './helpers/art-editor.js';
+import { getArtDraft, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheetInternal, enterArtEdit, fillArtTitle, openArtLook } from './helpers/art-editor.js';
 import { mockSyncReady, showConflictDialogForTest } from './helpers/sync.js';
 import { openDrawer } from './helpers/nav.js';
 
@@ -143,8 +143,8 @@ async function openArticleList(page) {
 async function openNewArticleEdit(page) {
     await openArticleList(page);
     await tap(page, '#art-new');
-    await page.fill('#art-title', '戻る284');
-    await tap(page, '#art-mode-edit');
+    await fillArtTitle(page, '戻る284');
+    await enterArtEdit(page);
     await page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().waitFor();
 }
 
@@ -369,7 +369,7 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         const errors = await bootApp(page);
         const r = recorder(ti, 'A29');
         await openNewArticleEdit(page);
-        const pub = page.locator('#art-publish-header:visible, #art-bar-publish:visible').first();
+        const pub = page.locator('#art-publish-header:visible').first();
         await pub.tap();
         await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
         await r.step(page, 'panel');
@@ -958,7 +958,7 @@ async function openArticleListTap(page) {
 async function newArticleView(page) {
     await openArticleListTap(page);
     await tap(page, '#art-new');
-    await page.fill('#art-title', '戻る284');
+    await fillArtTitle(page, '戻る284');
 }
 async function insText(page) {
     await page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().tap();
@@ -970,8 +970,8 @@ async function draftHas(page, t) {
     if (inDraft) return true;
     return page.evaluate((x) => JSON.stringify(window.bookshelf.publishArticleStore).includes(x), t);
 }
-async function lookBtn(page) { const h = page.locator('#art-look-btn'); if (await h.isVisible()) await h.tap(); else await tap(page, '#art-bar-look'); await settle(page); }
-async function pubBtn(page) { const h = page.locator('#art-publish-header'); if (await h.isVisible()) await h.tap(); else await tap(page, '#art-bar-publish'); await settle(page); }
+async function lookBtn(page) { await openArtLook(page); await settle(page); }
+async function pubBtn(page) { const h = page.locator('#art-publish-header'); if (await h.isVisible()) await h.tap(); else await tap(page, '#art-publish-header'); await settle(page); }
 
 test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュー#284 差し戻し)', () => {
     for (const [cid, how] of [['A01', 'back'], ['A02', 'close'], ['A03', 'esc']]) {
@@ -998,8 +998,8 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A07n/A08n (#771) 閲覧→編集(変更あり)→戻る＝← と同じ (保存して一覧)', async ({ page }, ti) => caseRun(page, ti, 'A08n', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
-        await page.fill('#art-title', '戻る771変更');
+        await enterArtEdit(page);
+        await fillArtTitle(page, '戻る771変更');
         await back(page);
         await expect(page.locator('#art-list-view')).toBeVisible();
         await r.step(page, 'back1');
@@ -1009,8 +1009,8 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     test('A07/A08 閲覧→編集(変更あり)→戻る＝閲覧・保存', async ({ page }, ti) => caseRun(page, ti, 'A08', async (r) => {
         await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 前の形 (#279 の1段ずつ)
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
-        await page.fill('#art-title', '戻る284変更');
+        await enterArtEdit(page);
+        await fillArtTitle(page, '戻る284変更');
         await back(page);
         await r.step(page, 'back1');
         expect.soft(await artMode(page)).toBe('view');
@@ -1018,7 +1018,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A11/A13/A16 全画面(変更あり)→戻る/完了/Esc＝編集・保存', async ({ page }, ti) => caseRun(page, ti, 'A11', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         for (const how of ['back', 'done', 'esc']) {
             await insText(page);
             await setArtTextFsEditorValue(page, `本文${how}`);
@@ -1033,7 +1033,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A14 全画面(変更あり)→キャンセル→確認OK＝編集・破棄・段が余らない', async ({ page }, ti) => caseRun(page, ti, 'A14', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         await insText(page);
         await setArtTextFsEditorValue(page, '破棄される本文');
         await tap(page, '#art-fs-cancel');
@@ -1047,7 +1047,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A17/A18 ＋追加シート→戻る＝シートだけ／シート→本棚全画面→戻る＝編集(1段)', async ({ page }, ti) => caseRun(page, ti, 'A17', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         await page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().tap();
         await back(page);
         let s = await snap(page); await r.step(page, 'A17');
@@ -1072,7 +1072,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A19/A20 ブロック⋯→戻る＝メニューだけ／⋯→編集(全画面)→戻る＝編集', async ({ page }, ti) => caseRun(page, ti, 'A19', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         await insText(page);
         await back(page);
         const frame = page.frameLocator('#art-canvas-frame');
@@ -1090,7 +1090,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A21/A22 見た目シート→戻る／閉じる＝シートだけ', async ({ page }, ti) => caseRun(page, ti, 'A21', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         for (const how of ['back', 'backdrop']) {
             await lookBtn(page);
             if (how === 'back') await back(page); else { await page.locator('#art-look-sheet [data-close]').first().tap({ position: { x: 10, y: 10 } }); await settle(page); }
@@ -1101,7 +1101,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A24 記事⋯メニュー→Esc＝メニューだけ', async ({ page }, ti) => caseRun(page, ti, 'A24', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         await tap(page, '#art-more-btn');
         await page.keyboard.press('Escape'); await settle(page);
         const s = await snap(page); await r.step(page, 'esc');
@@ -1110,7 +1110,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A25/A26 文章全画面の見出しメニュー→戻る／Esc＝メニューだけ', async ({ page }, ti) => caseRun(page, ti, 'A25', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         await insText(page);
         for (const how of ['back', 'esc']) {
             await tap(page, '#art-edit-view .mde-heading-btn');
@@ -1123,7 +1123,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A27/A28 公開パネル→戻る／×／Esc＝パネルだけ', async ({ page }, ti) => caseRun(page, ti, 'A27', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         for (const how of ['back', 'close', 'esc']) {
             await pubBtn(page);
             await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
@@ -1135,7 +1135,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A30/A31 プレビュー→戻る／Esc＝プレビューだけ', async ({ page }, ti) => caseRun(page, ti, 'A30', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         // プレビューはブロックが1つ以上ないと開かない (トーストのみ) ため、文章ブロックを1つ置く
         await insText(page);
         await setArtTextFsEditorValue(page, '本文');
@@ -1154,7 +1154,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A37 編集中に Esc＝公開の一覧へ(イシュー#511 X1 A-d。旧D09=モーダルごと閉じる、は決まりに合わせて変更)・段が余らない', async ({ page }, ti) => caseRun(page, ti, 'A37', async (r, before) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         await page.keyboard.press('Escape'); await settle(page, 600);
         const s = await snap(page); await r.step(page, 'esc');
         // 新しい振る舞い: ×/Escは公開の一覧へ(←と同じ行き先)。モーダル自体は閉じない
@@ -1166,13 +1166,13 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     test('A38 閲覧で下へスクロール→編集→戻る＝閲覧の同じ位置 (D07)', async ({ page }, ti) => caseRun(page, ti, 'A38', async (r) => {
         await page.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); // #771: 前の形 (#279 の1段ずつ)
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         for (let i = 0; i < 3; i++) { await insText(page); await setArtTextFsEditorValue(page, '段落\n\n'.repeat(30)); await back(page); }
         await back(page); // 閲覧へ
         const col = '#art-edit-view .art-col';
         await page.evaluate((c) => { const el = document.querySelector(c); el.scrollTop = 400; }, col);
         const y0 = await page.evaluate((c) => document.querySelector(c).scrollTop, col);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         await back(page);
         const y1 = await page.evaluate((c) => document.querySelector(c).scrollTop, col);
         r.rec.scroll = { y0, y1 };
@@ -1181,7 +1181,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
     }));
     test('A39 編集中に再読込→段が畳まれ空振りしない (D06)', async ({ page }, ti) => caseRun(page, ti, 'A39', async (r) => {
         await newArticleView(page);
-        await tap(page, '#art-mode-edit');
+        await enterArtEdit(page);
         await page.reload();
         await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
         await page.waitForFunction(() => history.state === null, null, { timeout: 3000 }).catch(() => {});
@@ -1430,7 +1430,7 @@ const openReport = (page) => page.evaluate(() => {
     test('D01c 記事⋯→削除→確認中に戻る＝確認だけキャンセル (D04)', async ({ page }, ti) => caseRun(page, ti, 'D01c', async (r) => {
         await openArticleList(page);
         await tap(page, '#art-new');
-        await page.fill('#art-title', '削除確認284');
+        await fillArtTitle(page, '削除確認284');
         await tap(page, '#art-more-btn');
         await tap(page, '#art-del');
         await expect(page.locator('.cfm-overlay')).toBeVisible();
@@ -1443,7 +1443,7 @@ const openReport = (page) => page.evaluate(() => {
     test('D02c 確認ダイアログ→Esc＝キャンセル・下の面は残る', async ({ page }, ti) => caseRun(page, ti, 'D02c', async (r) => {
         await openArticleList(page);
         await tap(page, '#art-new');
-        await page.fill('#art-title', '削除確認284');
+        await fillArtTitle(page, '削除確認284');
         await tap(page, '#art-more-btn');
         await tap(page, '#art-del');
         await page.keyboard.press('Escape'); await settle(page);
@@ -1701,7 +1701,7 @@ test.describe('進む 網羅 (イシュー#291)', () => {
 
     test('A45f 記事編集状態: 戻った後に進むと開き直る (#291・開き直す方針・stateにarticleId)', async ({ page }, ti) => {
         await forwardCheck(page, ti, 'A45f',
-            async (p) => { await p.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); /* #771: 前の形 */ await newArticleView(p); await tap(p, '#art-mode-edit'); },
+            async (p) => { await p.evaluate(() => localStorage.setItem('bookshelf.flag.artSwipeExit', '0')); /* #771: 前の形 */ await newArticleView(p); await enterArtEdit(p); },
             (s) => expect.soft(s.stack).not.toContain('art-edit-mode'),
             (s) => expect.soft(s.stack, '進むと開く').toContain('art-edit-mode'));
     });
@@ -1709,7 +1709,7 @@ test.describe('進む 網羅 (イシュー#291)', () => {
     test('A46f 追加シート: 戻った後に進むと開き直る (#291・開き直す方針・stateにmenuIndex)', async ({ page }, ti) => {
         await forwardCheck(page, ti, 'A46f',
             async (p) => {
-                await newArticleView(p); await tap(p, '#art-mode-edit');
+                await newArticleView(p); await enterArtEdit(p);
                 await p.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().tap();
                 await expect(p.locator('#art-add-sheet')).toBeVisible();
             },
@@ -1719,14 +1719,14 @@ test.describe('進む 網羅 (イシュー#291)', () => {
 
     test('A47f 見た目シート: 戻った後に進むと開き直る (#291・開き直す方針・stateにarticleId)', async ({ page }, ti) => {
         await forwardCheck(page, ti, 'A47f',
-            async (p) => { await newArticleView(p); await tap(p, '#art-mode-edit'); await lookBtn(p); await expect(p.locator('#art-look-sheet')).toBeVisible(); },
+            async (p) => { await newArticleView(p); await enterArtEdit(p); await lookBtn(p); await expect(p.locator('#art-look-sheet')).toBeVisible(); },
             (s) => expect.soft(s.stack).not.toContain('art-look-sheet'),
             (s) => expect.soft(s.stack, '進むと開く').toContain('art-look-sheet'));
     });
 
     test('A48f 公開パネル: 戻った後に進むと開き直る (#291・開き直す方針・stateにarticleId)', async ({ page }, ti) => {
         await forwardCheck(page, ti, 'A48f',
-            async (p) => { await newArticleView(p); await tap(p, '#art-mode-edit'); await pubBtn(p); await expect(p.locator('#art-publish-modal')).toHaveClass(/show/); },
+            async (p) => { await newArticleView(p); await enterArtEdit(p); await pubBtn(p); await expect(p.locator('#art-publish-modal')).toHaveClass(/show/); },
             (s) => expect.soft(s.openModals).not.toContain('art-publish-modal'),
             (s) => expect.soft(s.openModals, '進むと開く').toContain('art-publish-modal'));
     });
@@ -1734,7 +1734,7 @@ test.describe('進む 網羅 (イシュー#291)', () => {
     test('A49f プレビュー: 戻った後に進むと開き直る (#291・開き直す方針・stateにarticleId)', async ({ page }, ti) => {
         await forwardCheck(page, ti, 'A49f',
             async (p) => {
-                await newArticleView(p); await tap(p, '#art-mode-edit');
+                await newArticleView(p); await enterArtEdit(p);
                 await insText(p);
                 await setArtTextFsEditorValue(p, '本文291');
                 await back(p);

@@ -21,7 +21,7 @@
 // 撤去した(is-singleの撤去自体は#530の改善として残す=1冊でも本棚ブロックの見た目は変えない)。
 // 下記のうち「本」関連のテスト(旧A-a)だけ#539で期待値を書き直した(タイトルに#539を付記)。
 import { test, expect } from '../helpers/test-base.js';
-import { addBlock, closeArtSheet, canvas, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, editArtBlockForSetup } from '../helpers/art-editor.js';
+import { addBlock, closeArtSheet, canvas, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, editArtBlockForSetup, enterArtEdit, fillArtTitle } from '../helpers/art-editor.js';
 import { mockSyncReady } from '../helpers/sync.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -79,11 +79,8 @@ async function leaveForm(page) {
 
 async function openPublishPanel(page) {
     await leaveForm(page);
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
-    const headerBtn = page.locator('#art-publish-header');
-    if (await headerBtn.isVisible()) await headerBtn.click();
-    else await page.click('#art-bar-publish');
+    await enterArtEdit(page);
+    await page.click('#art-publish-header');
 }
 
 test.describe('A-a: 「本」単体ブロックの入口・入れ先の固定', () => {
@@ -93,7 +90,7 @@ test.describe('A-a: 「本」単体ブロックの入口・入れ先の固定', 
         await openPublishPagesModal(page);
         await page.click('#art-new');
         await expect(page.locator('#art-edit-view')).toBeVisible();
-        await page.click('#art-mode-edit');
+        await enterArtEdit(page);
         await canvas(page).locator('.art-cv-ins-btn').last().click();
         await expect(page.locator('#art-add-sheet')).toBeVisible();
         const types = await page.locator('#art-add-sheet [data-block-type]').evaluateAll(els => els.map(el => el.dataset.blockType));
@@ -236,7 +233,7 @@ test.describe('A-c: 本棚ブロックを足すと引き出しが開き、完了
 // 行き先は決まりどおり←/×/Escが「公開の一覧」、ブラウザの戻るが「開いた場所」(既存の多段chainのまま)。
 test.describe('A-d→X1: 記事全体の編集画面を出る時は保存をflushしてから出る', () => {
     async function typeTitle(page, title) {
-        await page.fill('#art-title', title);
+        await fillArtTitle(page, title);
         // _artOnTitleInput → _artScheduleSave (600msデバウンス)。flushを試す前にまだ保存されていないことを確かめる
         await expect.poll(() => page.evaluate(() => window.bookshelf.publishArticleStore.articles().length)).toBe(0);
     }
@@ -247,7 +244,7 @@ test.describe('A-d→X1: 記事全体の編集画面を出る時は保存をflus
         await openPublishPagesModal(page);
         await page.click('#art-new');
         await expect(page.locator('#art-edit-view')).toBeVisible();
-        await page.click('#art-mode-edit'); // 開いた直後は閲覧状態(イシュー#268)。編集状態(_artMode==='edit')にする
+        await enterArtEdit(page); // 開いた直後は閲覧状態(イシュー#268)。編集状態(_artMode==='edit')にする
         await typeTitle(page, 'A-d ×で出るテスト');
         // #publish-pages-closeは編集中は見た目上隠れる(.art-editing > .modal-close{display:none}・「完了」と
         // 重複するため・イシュー#430)。グローバルのEscハンドラもこの×をJSのclick()で叩く経路のため、
@@ -264,7 +261,7 @@ test.describe('A-d→X1: 記事全体の編集画面を出る時は保存をflus
         await openPublishPagesModal(page);
         await page.click('#art-new');
         await expect(page.locator('#art-edit-view')).toBeVisible();
-        await page.click('#art-mode-edit');
+        await enterArtEdit(page);
         await typeTitle(page, 'A-d Escで出るテスト');
         await page.keyboard.press('Escape');
         await expect(page.locator('#art-list-view')).toBeVisible();
@@ -277,7 +274,7 @@ test.describe('A-d→X1: 記事全体の編集画面を出る時は保存をflus
         await openPublishPagesModal(page);
         await page.click('#art-new');
         await expect(page.locator('#art-edit-view')).toBeVisible();
-        await page.click('#art-mode-edit');
+        await enterArtEdit(page);
         await typeTitle(page, 'A-d ←で出るテスト');
         await page.click('#art-back');
         await expect(page.locator('#art-list-view')).toBeVisible();

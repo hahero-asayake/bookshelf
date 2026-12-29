@@ -8,6 +8,7 @@ import { test, expect } from './helpers/test-base.js';
 import { seedLibraryForTest, bootAppForTest } from './helpers/gate-setup.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { enterArtEdit } from './helpers/art-editor.js';
 
 const PC = { width: 1280, height: 800 };
 
@@ -165,9 +166,8 @@ const FIELDS = [
             await page.evaluate(() => window.bookshelf.openPublishPagesModal());
             await page.click('#art-new');
             await expect(page.locator('#art-edit-view')).toBeVisible();
-            const edit = page.locator('#art-mode-edit');
-            if (await edit.isVisible()) await edit.click();
-            await page.locator('#art-publish-header:visible, #art-bar-publish:visible').first().click();
+            await enterArtEdit(page);
+            await page.locator('#art-publish-header:visible').first().click();
             await expect(page.locator('#art-tag-input')).toBeVisible();
         },
         untouched: (page) => expect(page.locator('#art-tags .art-tag')).toHaveCount(0),

@@ -5,6 +5,7 @@
 import { test, expect } from '../helpers/test-base.js';
 import { seedLibraryForTest, bootAppForTest, stubStorageForTest } from '../helpers/gate-setup.js';
 import { mockSyncReady } from '../helpers/sync.js';
+import { enterArtEdit, fillArtTitle } from '../helpers/art-editor.js';
 
 const TITLE = '門のE2E J5-3 プレビューする記事';
 const BOOK_1 = 'フィクスチャの本 1';
@@ -12,8 +13,7 @@ const BOOK_1 = 'フィクスチャの本 1';
 const editView = (page) => page.locator('#art-edit-view');
 const canvas = (page) => page.frameLocator('#art-canvas-frame');
 const drawerBook = (page, title) => page.locator('#art-drawer-list .art-drawer-item', { hasText: title }).first();
-const articleBar = (page) => page.getByRole('toolbar', { name: '記事の操作' });
-const preview = (page) => page.frameLocator('#pp-preview-frame');
+const preview = (page) => page.frameLocator('#art-fin-frame'); // 「仕上げとpush」の出る姿
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -30,8 +30,8 @@ test('@gate J5-3 記事に本を置いてプレビューを開くと、題名と
         await page.locator('#sidebar-publish').tap();
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
         await page.locator('#art-new').tap();
-        await page.locator('#art-title').fill(TITLE);
-        await page.locator('#art-mode-edit').tap();
+        await fillArtTitle(page, TITLE);
+        await enterArtEdit(page);
         await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
         // 挿入ボタンのタップがまれに届かない窓がある (#372・見本 J5-2 と同じ)。シートが開くまでだけやり直す
         await expect(async () => {
@@ -44,16 +44,12 @@ test('@gate J5-3 記事に本を置いてプレビューを開くと、題名と
         await drawerBook(page, BOOK_1).tap();
         await page.locator('#art-fs-done').tap();
         await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
-        await articleBar(page).getByRole('button', { name: '完了' }).tap();
-        await expect(editView(page)).toHaveAttribute('data-art-mode', 'view');
     });
 
-    await test.step('操作: 「その他の操作」→「表示幅を切り替えて見る」でプレビューを開く', async () => {
-        // 見出しの「プレビュー」(#art-preview) は記事の画面では出さない (閲覧の状態そのものが公開ページと同じ見た目・
-        // イシュー#268。css/bookshelf.css の #art-edit-view[data-art-mode] #art-preview)。別画面のプレビューの入口は⋯の中
-        await page.getByRole('button', { name: 'その他の操作' }).tap();
-        await page.getByRole('menuitem', { name: '表示幅を切り替えて見る' }).tap();
-        await expect(page.locator('#pp-preview-modal')).toBeVisible();
+    await test.step('操作: 「仕上げとpush」を押して、出る姿を開く', async () => {
+        // #1065: 出る姿 (push した後の見た目) は「仕上げとpush」の面にいつも出ている
+        await page.getByRole('button', { name: '仕上げとpush' }).tap();
+        await expect(page.locator('#art-fin-frame')).toBeVisible();
     });
 
     await test.step('確認: プレビューに記事の題名と本の書名が見える', async () => {

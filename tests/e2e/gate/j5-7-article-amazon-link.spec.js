@@ -9,6 +9,7 @@ import { test, expect } from '../helpers/test-base.js';
 import { bootAppForTest } from '../helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from '../helpers/gate-hub.js';
 import { mockAmazonProductPageForTest } from '../helpers/gate-amazon.js';
+import { enterArtEdit, fillArtTitle } from '../helpers/art-editor.js';
 
 const TITLE = '門のE2E J5-7 本から Amazon へ移る記事';
 const BOOK_1 = 'フィクスチャの本 1';
@@ -42,8 +43,8 @@ test('@gate J5-7 公開した記事の本の表紙と題名を押すと、新し
         await page.locator('#sidebar-publish').tap();
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
         await page.locator('#art-new').tap();
-        await page.locator('#art-title').fill(TITLE);
-        await page.locator('#art-mode-edit').tap();
+        await fillArtTitle(page, TITLE);
+        await enterArtEdit(page);
         await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
         // 挿入ボタンのタップがまれに届かない窓がある (#372・見本 J5-2 と同じ)。シートが開くまでだけやり直す
         await expect(async () => {
@@ -59,8 +60,8 @@ test('@gate J5-7 公開した記事の本の表紙と題名を押すと、新し
         await expect(canvas(page).locator('section.art-cv-blk').first()).toContainText(BOOK_1);
     });
 
-    await test.step('操作: 下の「記事の操作」の「push」から公開し、公開パネルの公開URLを押して開く', async () => {
-        await page.getByRole('toolbar', { name: '記事の操作' }).getByRole('button', { name: 'push' }).tap();
+    await test.step('操作: 「仕上げとpush」から公開し、公開パネルの公開URLを押して開く', async () => {
+        await page.getByRole('button', { name: '仕上げとpush' }).tap();
         await expect(page.locator('#art-publish-modal')).toBeVisible();
         await page.locator('#art-pub-go').tap();
         // 無料プランでは、初めての公開の前に運営のアフィリエイト ID が付くことの確認が出る

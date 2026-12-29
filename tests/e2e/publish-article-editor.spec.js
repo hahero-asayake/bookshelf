@@ -2,7 +2,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { clickArtRowAct, openArtRowMenu, closeArtRowMenu } from './helpers/art-list.js';
 import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
-import { canvas, addBlock, flushArtSave, flushArtRemoteNow, flushArtSaveAndRemote, getArtEditingId, getArtDraft, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, setArtPreviewStallMs, setArtPreviewHardDeadlineMs, runArtRenderList, runArtRenderPublishPanel, spyOnArtPublish, wasArtPublishCalled, openArtEditor, editArtBlockViaMenu, openArtSheet, closeArtSheet, openArtPublishPanelReopen, createArticlesAndRenderList, mockArticleStorage, openPublishPanelOfNewArticle } from './helpers/art-editor.js';
+import { canvas, addBlock, flushArtSave, flushArtRemoteNow, flushArtSaveAndRemote, getArtEditingId, getArtDraft, getArtBlocks, setArtDraftField, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, setArtPreviewStallMs, setArtPreviewHardDeadlineMs, runArtRenderList, runArtRenderPublishPanel, spyOnArtPublish, wasArtPublishCalled, openArtEditor, editArtBlockViaMenu, openArtSheet, closeArtSheet, openArtPublishPanelReopen, createArticlesAndRenderList, mockArticleStorage, openPublishPanelOfNewArticle, enterArtEdit, fillArtTitle, openArtLook } from './helpers/art-editor.js';
 import { openBookMemoInAppEditor, hasBookMemoEditor, getBookMemoEditorContext } from './helpers/book-memo.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
 import { READS_ADMIN_URL } from './helpers/gate-hub.js';
@@ -65,11 +65,8 @@ async function clickDone(page) {
 // 構成A (イシュー#276): 600px以下は公開ボタンがヘッダーでなく下部バー (#art-bar-publish) にある。
 async function openPublishPanel(page) {
     await leaveForm(page);
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
-    const headerBtn = page.locator('#art-publish-header');
-    if (await headerBtn.isVisible()) await headerBtn.click();
-    else await page.click('#art-bar-publish');
+    await enterArtEdit(page);
+    await page.click('#art-publish-header');
 }
 // プレビューは記事メニュー ⋯ →「表示幅を切り替えて見る」
 // openPreview本体はU9 G3-3(イシュー#553)でtests/e2e/helpers/art-editor.jsのopenArtPreviewへ集約した(ロジック不変)。
@@ -220,7 +217,7 @@ test.describe('記事エディタ: 作成→編集の基本経路', () => {
         await page.click('#art-new');
         await expect(page.locator('#art-edit-view')).toBeVisible();
 
-        await page.fill('#art-title', 'わたしを構成する10冊');
+        await fillArtTitle(page, 'わたしを構成する10冊');
         // イシュー#230: タグは公開パネルの「タグ」セクションで付ける
         await openPublishPanel(page);
         // イシュー#784 案1: 公開パネルのタグは「タグ」の行→タグを選ぶ画面で付け、［完了］で公開パネルへ戻る
@@ -288,7 +285,7 @@ test.describe('記事エディタ: 作成→編集の基本経路', () => {
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', '削除するテスト記事');
+        await fillArtTitle(page, '削除するテスト記事');
         await flushArtSaveAndRemote(page);
         await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
         await closePublishPanelIfOpen(page);
@@ -331,7 +328,7 @@ test.describe('記事下書きの localStorage バックアップと復元 (イ�
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', '下書き保存対象');
+        await fillArtTitle(page, '下書き保存対象');
         // メモリ反映 (_artFlushSave) 直後、リモートフラッシュ前でも下書きは既に保存されている
         await flushArtSave(page);
         const draftDuringEdit = await page.evaluate((id) => JSON.parse(localStorage.getItem(`bookshelf_art_draft_${id}`)).draft.title, await getArtEditingId(page));
@@ -359,7 +356,7 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', 'わたしを構成する10冊');
+        await fillArtTitle(page, 'わたしを構成する10冊');
 
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '## はじめに\n\n本文サンプル。');
@@ -603,7 +600,7 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', '再試行テスト');
+        await fillArtTitle(page, '再試行テスト');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '本文');
 
@@ -717,9 +714,9 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
         // イシュー#251: 既定(book-a-shelf-a)とは別の値を選んで切り替わることを確認する
         // イシュー#1040: この起動は公式のプラグインを読まない。12色を選ぶ口はプラグインが足すので、同じ口で1色だけ足す
         await page.evaluate(() => window.bookshelfAPI.forPlugin('article-colors').registerArticleColor({ id: 'gold-dark', label: '金・黒地' }));
-        await page.click('#art-look-btn');
+        await openArtLook(page);
         await page.locator('#art-look-sheet [data-look-kind="layout"][data-look-id="book-c-shelf-d"]').click();
-        if (!(await page.locator('#art-look-sheet [data-look-kind="color"][data-look-id="gold-dark"]').isVisible())) await page.click('#art-look-btn');
+        if (!(await page.locator('#art-look-sheet [data-look-kind="color"][data-look-id="gold-dark"]').isVisible())) await openArtLook(page);
         await page.locator('#art-look-sheet [data-look-kind="color"][data-look-id="gold-dark"]').click();
         await expect.poll(async () => { const d = await getArtDraft(page); return [d.theme?.layout, d.theme?.color].join('|'); }).toContain('gold-dark');
         if (await page.locator('#art-look-sheet').isVisible()) await page.keyboard.press('Escape');
@@ -853,7 +850,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         });
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', 'lastBuiltAt失敗テスト');
+        await fillArtTitle(page, 'lastBuiltAt失敗テスト');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '本文');
         await flushArtSaveAndRemote(page);
@@ -882,7 +879,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', 'わたしを構成する10冊');
+        await fillArtTitle(page, 'わたしを構成する10冊');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '## はじめに\n\n本文サンプル。');
         await addBlock(page, 'shelf', 'last');
@@ -941,7 +938,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', 'わたしを構成する10冊');
+        await fillArtTitle(page, 'わたしを構成する10冊');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '## はじめに\n\n本文サンプル。');
         await flushArtSaveAndRemote(page);
@@ -978,7 +975,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', '控えの絵を使う記事');
+        await fillArtTitle(page, '控えの絵を使う記事');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '本文。');
         await flushArtSaveAndRemote(page);
@@ -1034,7 +1031,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', 'URL案内テスト');
+        await fillArtTitle(page, 'URL案内テスト');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '本文');
         await flushArtSaveAndRemote(page);
@@ -1068,7 +1065,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', '評価つき記事');
+        await fillArtTitle(page, '評価つき記事');
         await addBlock(page, 'shelf', 'first');
         await page.locator('#art-drawer-list .art-drawer-item').first().click(); // B000000001 (rating:5)
         // イシュー#770 (#759-1): PC でも引き出しは真ん中のシート＝本棚ブロックで開いたままの幕を閉じてから次を押す
@@ -1093,7 +1090,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', '索引テスト記事');
+        await fillArtTitle(page, '索引テスト記事');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '本文');
         await flushArtSaveAndRemote(page);
@@ -1113,7 +1110,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', '一覧から公開');
+        await fillArtTitle(page, '一覧から公開');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '本文');
         await flushArtSaveAndRemote(page);
@@ -1136,7 +1133,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { errors, hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', 'ハブ導線確認');
+        await fillArtTitle(page, 'ハブ導線確認');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '本文');
         await flushArtSaveAndRemote(page);
@@ -1185,7 +1182,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         });
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', 'GitHub公開確認');
+        await fillArtTitle(page, 'GitHub公開確認');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '本文');
         await flushArtSaveAndRemote(page);
@@ -1213,7 +1210,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { hubCaptured } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', 'フォールバック確認');
+        await fillArtTitle(page, 'フォールバック確認');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '本文');
         await flushArtSaveAndRemote(page);
@@ -1288,7 +1285,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { errors } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', '更新前のタイトル');
+        await fillArtTitle(page, '更新前のタイトル');
         await addBlock(page, 'shelf', 'last'); // X3(イシュー#528): 「本」単体ブロックの新規追加入口は無い
         await page.locator('#art-drawer-list .art-drawer-item').first().click();
         // イシュー#770 (#759-1): PC でも引き出しは真ん中のシート＝本棚ブロックで開いたままの幕を閉じてから次を押す
@@ -1307,7 +1304,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         await expect(page.locator('#art-save-status')).not.toHaveClass(/is-stale/);
 
         // タイトルを変更して保存 (リモートへも反映) → updatedAt が lastBuiltAt を追い越す
-        await page.fill('#art-title', '更新後のタイトル');
+        await fillArtTitle(page, '更新後のタイトル');
         await flushArtSave(page);
         await flushArtRemoteNow(page);
         await expect(page.locator('#art-save-status')).toHaveText('● push後に変更あり');
@@ -1368,7 +1365,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
         const { errors } = await bootAppForPublish(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', 'リンク1本化確認用');
+        await fillArtTitle(page, 'リンク1本化確認用');
         await addBlock(page, 'text', 'first');
         await fillTextBlock(page, '本文');
         await flushArtSaveAndRemote(page);
@@ -1414,7 +1411,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
             const longTitle = 'ソフトウェア設計とアーキテクチャの基礎から学ぶ長いタイトルの本をまとめて紹介する記事のサンプル用タイトルです六十字';
             await page.evaluate(() => window.bookshelf.openPublishPagesModal());
             await page.click('#art-new');
-            await page.fill('#art-title', longTitle);
+            await fillArtTitle(page, longTitle);
             await addBlock(page, 'text', 'first');
             await fillTextBlock(page, '本文');
             await flushArtSaveAndRemote(page);
@@ -2042,7 +2039,7 @@ test.describe('保存/読込の失敗が画面に出る (イシュー#35)', () =
         await page.evaluate(() => {
             window.bookshelf.storage.adapter.writeJSON = async () => { throw new Error('write failed'); };
         });
-        await page.fill('#art-title', '保存できるはずのタイトル');
+        await fillArtTitle(page, '保存できるはずのタイトル');
         // メモリ反映(600ms)は成功するので、リモートPUTを明示フラッシュしてから失敗を確認する (イシュー#142)
         await flushArtSaveAndRemote(page);
         await expect(page.locator('#art-save-status')).toHaveClass(/is-error/, { timeout: 3000 });
@@ -2182,7 +2179,7 @@ test.describe('記事エディタ: 空状態の案内 (イシュー#59)', () => 
         await expect(page.locator('.art-empty')).toContainText('ブロックがありません');
         // イシュー#279: 下部バーから「追加」を外した分、ブロック0個でも「＋ここに追加」(キャンバス内) が
         // 唯一の追加入口になる。編集状態にすると空でも必ず1個出ることを確認する。
-        await page.click('#art-mode-edit');
+        await enterArtEdit(page);
         await expect(canvas(page).locator('.art-cv-ins-btn')).toHaveCount(1);
 
         await addBlock(page, 'text', 'first');
@@ -2208,14 +2205,14 @@ test.describe('記事エディタ: 一覧⇄編集ビューの相互排他表示
 
         // 記事を2件作る (依頼に沿って「記事が既に存在する状態」を再現する)
         await page.click('#art-new');
-        await page.fill('#art-title', '記事1');
+        await fillArtTitle(page, '記事1');
         await flushArtSaveAndRemote(page);
         await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
         await closePublishPanelIfOpen(page);
         await goBack(page);
 
         await page.click('#art-new');
-        await page.fill('#art-title', '記事2');
+        await fillArtTitle(page, '記事2');
         await flushArtSaveAndRemote(page);
         await expect(page.locator('#art-save-status')).toHaveText(/^(保存しました|✓ 保存済み \d{1,2}:\d{2})$/, { timeout: 3000 }); // #771 ④
         await closePublishPanelIfOpen(page);
@@ -2364,7 +2361,7 @@ test.describe('記事エディタ: ボトムシート・本棚ブロックの追
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.fill('#art-title', 'ボトムシートテスト記事');
+        await fillArtTitle(page, 'ボトムシートテスト記事');
         await addBlock(page, 'shelf', 'first');
 
         // X3(イシュー#529・A-c): 本棚ブロックを足すと引き出しが自動で開く(完了を押すまで閉じない)。
@@ -2389,7 +2386,7 @@ test.describe('記事エディタ: ボトムシート・本棚ブロックの追
         // イシュー#268: 全画面編集を「完了」で閉じると編集状態になる。
         // 構成A (イシュー#276・390px): 公開ボタンはヘッダーでなく下部バー (#art-bar-publish) に出る
         await leaveForm(page);
-        await expect(page.locator('#art-bar-publish')).toBeVisible();
+        await expect(page.locator('#art-publish-header')).toBeVisible();
         await spyOnArtPublish(page);
         await publishViaPanel(page);
         await expect.poll(() => wasArtPublishCalled(page)).toBe(true);
@@ -2409,7 +2406,7 @@ test.describe('記事エディタ: 900px超は本の引き出しが初期状態�
         expect(await page.locator('#art-fab').count()).toBe(0);
         // イシュー#168: フッターの #art-publish を撤去しヘッダー側 (#art-publish-header) に一本化した
         // ため、900px超でも常時表示になる (#165時点は900px以下限定だった)。イシュー#268: 編集状態のヘッダーに出る。
-        await page.click('#art-mode-edit');
+        await enterArtEdit(page);
         await expect(page.locator('.art-hd-publish-group')).toBeVisible();
         await expect(page.locator('#art-publish-header')).toBeVisible();
         expect(await page.locator('#art-publish').count()).toBe(0);
@@ -2699,7 +2696,7 @@ test.describe('記事エディタ: 新規記事のタイトル入口 (イシュ�
             const errors = await bootApp(page);
             await page.evaluate(() => window.bookshelf.openPublishPagesModal());
             await page.click('#art-new');
-            await page.locator('#art-mode-edit').click();
+            await enterArtEdit(page);
             await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
 
             // (1) タイトル空の新規記事: キャンバスのh1はプレースホルダで高さを持ち、クリックできる
@@ -2715,7 +2712,7 @@ test.describe('記事エディタ: 新規記事のタイトル入口 (イシュ�
             await expect(canvas(page).locator('.article > h1.art-cv-h1-ph')).toHaveCount(0);
 
             // (3) 編集へ戻り、h1を実クリックしてその場入力でタイトルを打つ
-            await page.locator('#art-mode-edit').click();
+            await enterArtEdit(page);
             await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
             await h1.click();
             const inlineTitle = canvas(page).locator('.art-cv-title');
@@ -2753,7 +2750,7 @@ test.describe('記事エディタ: ヘッダー1行の崩れ検出 (イシュー
             const errors = await bootApp(page);
             await page.evaluate(() => window.bookshelf.openPublishPagesModal());
             await page.click('#art-new');
-            await page.fill('#art-title', 'ヘッダー確認');
+            await fillArtTitle(page, 'ヘッダー確認');
             await flushArtSave(page);
             await expect(page.locator('#art-page-ops')).toBeVisible();
             await expect(page.locator('.pp-edit-actions')).toHaveCount(0);
@@ -2770,7 +2767,7 @@ test.describe('記事エディタ: ヘッダー1行の崩れ検出 (イシュー
                 ['view', ['art-back', 'art-mode-edit', 'art-more-btn']],
                 ['edit', isCompact ? ['art-back', 'art-more-btn'] : ['art-back', 'art-look-btn', 'art-publish-header', 'art-mode-done', 'art-more-btn']],
             ]) {
-                if (mode === 'edit') await page.click('#art-mode-edit');
+                if (mode === 'edit') await enterArtEdit(page);
                 await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', mode);
                 const m = await measure(ids);
                 expect(m.hidden, mode).toBe(0);

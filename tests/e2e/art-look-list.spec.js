@@ -6,7 +6,7 @@
 // 390幅 (iPhone 相当) の webkit は playwright.config の webkit / gate-webkit が流す。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { getArtDraft } from './helpers/art-editor.js';
+import { getArtDraft, enterArtEdit, openArtLook } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -23,11 +23,9 @@ async function openLook(page, { flag = null } = {}) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
     await expect(page.locator('#art-edit-view')).toBeVisible();
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
-    const btn = (await page.locator('#art-bar-look').isVisible()) ? '#art-bar-look' : '#art-look-btn';
-    await page.locator(btn).click();
+    await openArtLook(page);
     await expect(page.locator('#art-look-sheet')).toBeVisible();
     await expect(page.locator('#art-look-sheet .art-lk-col').first()).toBeVisible();
 }

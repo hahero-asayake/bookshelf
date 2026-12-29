@@ -9,7 +9,7 @@ import { devices } from '@playwright/test';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { waitForHubStartupForTest, createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest } from './helpers/gate-github.js';
-import { getArtDraft, setArtDraftField, flushArtSave, flushArtSaveAndRemote } from './helpers/art-editor.js';
+import { getArtDraft, setArtDraftField, flushArtSave, flushArtSaveAndRemote, enterArtEdit } from './helpers/art-editor.js';
 
 const { defaultBrowserType: _b, ...iphone } = devices['iPhone 13'];
 test.use(iphone);
@@ -307,9 +307,9 @@ test('ハブ: 公開を押した時の保存で別の端末の直しと同じ段
     blocks[0].markdown = '一段落目（この端末）\n\n二段落目\n\n三段落目';
     await setArtDraftField(page, 'blocks', blocks);
     await flushArtSave(page);
-    // 下の「記事の操作」の「push」から公開パネルを開いて公開する (390幅の編集中の入口)
-    await page.locator('#art-mode-edit').click();
-    await page.getByRole('toolbar', { name: '記事の操作' }).getByRole('button', { name: 'push' }).click();
+    // 「仕上げとpush」から公開パネルを開いて公開する
+    await enterArtEdit(page);
+    await page.getByRole('button', { name: '仕上げとpush' }).click();
     await expect(page.locator('#art-publish-modal')).toBeVisible();
     await page.locator('#art-pub-go').click();
     // 直前の保存で別の版ができた時点で止まる＝公開の前の確認 (運営のアフィリエイト ID) も出さない

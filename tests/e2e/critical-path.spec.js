@@ -3,7 +3,7 @@
 //  ハブ API (usage / billing / account) は route モック。意地悪ステップ (二度押し・リロード) を混ぜる。
 //  ローンチ判定: この1本が緑 = 主要導線が通しで壊れていない。
 import { test, expect } from './helpers/test-base.js';
-import { canvas, addBlock, closeArtSheet, openArtPreview as openPreview } from './helpers/art-editor.js';
+import { canvas, addBlock, closeArtSheet, openArtPreview as openPreview, enterArtEdit } from './helpers/art-editor.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { mockSyncReady } from './helpers/sync.js';
 
@@ -16,8 +16,7 @@ async function leaveForm(page) {
 // 公開パネルは編集状態のヘッダー #art-publish-header から開く
 async function openPublishPanel(page) {
     await leaveForm(page);
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await page.click('#art-publish-header');
 }
 // プレビューは記事メニュー ⋯ →「表示幅を切り替えて見る」(保存前の新規記事は⋯が出ないので直接呼ぶ)

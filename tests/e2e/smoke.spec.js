@@ -2,7 +2,7 @@
 // フィクスチャを localStorage に注入して起動する (同期フォルダ不要の localStorage フォールバック経路)。
 // ⚠️ 大量冊数の描画テストは書かない (ヘッドレス + content-visibility の制約、COMMON 参照)
 import { test, expect } from './helpers/test-base.js';
-import { canvas, addBlock, closeArtSheet, openArtPreview as openPreview, mockArticleStorage, openPublishPanelOfNewArticle, openPublishTargetEdit } from './helpers/art-editor.js';
+import { canvas, addBlock, closeArtSheet, openArtPreview as openPreview, mockArticleStorage, openPublishPanelOfNewArticle, openPublishTargetEdit, enterArtEdit } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -18,8 +18,7 @@ async function leaveForm(page) {
 // 公開パネルは編集状態のヘッダー #art-publish-header から開く
 async function openPublishPanel(page) {
     await leaveForm(page);
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await page.click('#art-publish-header');
 }
 // プレビューは記事メニュー ⋯ →「表示幅を切り替えて見る」(保存前の新規記事は⋯が出ないので直接呼ぶ)

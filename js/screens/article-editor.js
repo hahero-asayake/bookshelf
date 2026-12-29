@@ -4625,7 +4625,7 @@ class _ArticleEditorMethods {
     // イシュー#1065 artFinish (案イ): エディタを「開いたらすぐ書ける」形にし、出す前の事を「仕上げとpush」へ寄せる。
     // 閲覧の状態と［編集］［完了］を持たない (段は art-viewing の1つ・戻る1回で一覧)。案イの全部をこの1本で分ける。
     _artFinishOn() {
-        const ART_FINISH_DEFAULT = false;
+        const ART_FINISH_DEFAULT = true;
         return this._artFlagOn('artFinish', ART_FINISH_DEFAULT);
     }
 
@@ -5967,6 +5967,7 @@ class _ArticleEditorMethods {
                 btn.type = 'button'; btn.className = 'art-pub-check-fixbtn';
                 btn.setAttribute('aria-label', `${li.textContent.replace(/\s+/g, ' ').trim()}（直す所へ）`);
                 btn.addEventListener('click', () => this._artFinFix(key));
+                li.insertAdjacentHTML('beforeend', '<span class="h-icon art-pub-check-go" data-icon="chevron-right" data-icon-size="16" aria-hidden="true"></span>'); // 押すと直す所へ行ける印
                 li.appendChild(btn);
             });
             if (go) { if (reqNg.length) go.title = `pushできません。${reqNg.map(r => r.ng).join('・')}`; else go.removeAttribute('title'); }

@@ -9,7 +9,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { devices } from '@playwright/test';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { flushArtSaveAndRemote } from './helpers/art-editor.js';
+import { flushArtSaveAndRemote, fillArtTitle } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest } from './helpers/gate-github.js';
 
@@ -170,7 +170,7 @@ const EXITS = {
     esc: { label: 'Esc', run: async (page) => { await page.locator('#art-title').blur(); await page.keyboard.press('Escape'); } },
     history: { label: '戻る(history.back)', run: (page) => page.goBack() },
     // 題を書き足して、送る前に裏へ回す (その PUT の応答も消える) → 戻して ←
-    hidden: { label: '裏へ回す→戻す→←', title: TITLE + '続き', run: async (page, st) => { await page.locator('#art-title').fill(TITLE + '続き'); await page.waitForTimeout(800); await hideAndShow(page, st, 1); await page.locator('#art-back').click(); } },
+    hidden: { label: '裏へ回す→戻す→←', title: TITLE + '続き', run: async (page, st) => { await fillArtTitle(page, TITLE + '続き'); await page.waitForTimeout(800); await hideAndShow(page, st, 1); await page.locator('#art-back').click(); } },
 };
 // × (#publish-pages-close) は iPhone 13 の編集画面では押せずに時間切れになった (#771 step6・原因は未確認) ＝この表から外し、結果の表に残す
 
@@ -178,10 +178,10 @@ async function startAndType(page, st, entry) {
     await ENTRIES[entry].open(page);
     await expect(page.locator('#art-edit-view')).toBeVisible();
     await page.waitForTimeout(1000); // 600ms でメモリに記事ができる
-    await page.locator('#art-title').fill(TITLE + '途中');
+    await fillArtTitle(page, TITLE + '途中');
     await page.waitForTimeout(800);
     await hideAndShow(page, st, 1); // 裏へ回した時の保存の応答を消す (H1)
-    await page.locator('#art-title').fill(TITLE); // 次の保存は古い版で送られる (直す前は 412→他の変更と見誤った)
+    await fillArtTitle(page, TITLE); // 次の保存は古い版で送られる (直す前は 412→他の変更と見誤った)
     await flushArtSaveAndRemote(page);
     await expect(page.locator('#art-save-status')).toHaveText(STAMP, { timeout: 10000 }); // ④
 }
@@ -224,7 +224,7 @@ test("#771 守ること: 本当に他の端末が変えた時は、今までど�
     await expect(page.locator('#art-save-status')).toHaveText(STAMP, { timeout: 10000 });
     otherDeviceWrites();
     void st;
-    await page.locator('#art-title').fill(TITLE);
+    await fillArtTitle(page, TITLE);
     await page.waitForTimeout(800);
     await page.locator('#art-back').click();
     await expect(page.locator('#art-save-status')).toContainText(CONFLICT, { timeout: 15000 });
@@ -239,7 +239,7 @@ test("#771 ownWriteMatch='0': 前の形（応答が消えた後は「他の場�
     await expect(page.locator('#art-edit-view')).toBeVisible();
     await page.waitForTimeout(1000);
     await hideAndShow(page, st, 1);
-    await page.locator('#art-title').fill(TITLE);
+    await fillArtTitle(page, TITLE);
     await page.waitForTimeout(800);
     await page.locator('#art-back').click();
     await expect(page.locator('#art-save-status')).toContainText(CONFLICT, { timeout: 15000 });

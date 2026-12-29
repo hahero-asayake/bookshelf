@@ -39,7 +39,9 @@ export async function closeArtRowMenu(page) {
 export async function pickArtListOption(page, kind, value) {
     const sheet = page.locator('#art-list-sheet');
     if (!(await sheet.isVisible())) {
-        await page.locator(kind === 'sort' ? '#art-list-sort-btn' : '#art-list-filter-btn').click();
+        // #1065: 新しい形のボタンは［並べ方］の1つ (並び・絞り込み・まとめ方が同じ1枚)。前の形は［絞り込み］が別に在る
+        const filterBtn = page.locator('#art-list-filter-btn');
+        await (kind !== 'sort' && await filterBtn.isVisible() ? filterBtn : page.locator('#art-list-sort-btn')).click();
         await expect(sheet).toBeVisible();
     }
     await sheet.locator(`.art-ls-item[data-${kind}="${value}"]`).click();
@@ -58,3 +60,15 @@ export async function artListFilterTexts(page) {
     return page.locator('#art-list-sheet .art-ls-item[data-filter]').evaluateAll(els =>
         els.map(el => `${el.querySelector('.art-ls-name').textContent}（${el.querySelector('.art-ls-n').textContent}）`));
 }
+
+// #1065: 「タグごとに分ける」は［並べ方］の1枚の中の行 (前の形は一覧の上の［タグ］のボタン)
+const byTagItem = (page) => page.locator('#art-list-sheet .art-ls-item[data-group="tag"]');
+export async function toggleArtListByTag(page) {
+    const before = await byTagItem(page).getAttribute('aria-checked');
+    await page.locator('#art-list-sort-btn').click();
+    await byTagItem(page).click();
+    await expect(byTagItem(page)).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
+    await page.locator('#art-list-sheet-done').click();
+    await expect(page.locator('#art-list-sheet')).toBeHidden();
+}
+export const expectArtListByTag = (page, on) => expect(byTagItem(page)).toHaveAttribute('aria-checked', on ? 'true' : 'false');

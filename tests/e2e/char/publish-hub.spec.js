@@ -7,7 +7,7 @@
 // この違いはstep1実測(#506)で確認した「オフキャンバスの引き出しをisVisible()で見分けられない」
 // 問題(#502)の根本原因そのもので、addBlockヘルパー本体は変えずcharテスト側でこの分岐を吸収する。
 import { test, expect } from '../helpers/test-base.js';
-import { addBlock, openArtSheet, closeArtSheet } from '../helpers/art-editor.js';
+import { addBlock, openArtSheet, closeArtSheet, enterArtEdit, fillArtTitle } from '../helpers/art-editor.js';
 import { mockSyncReady, stubScheduleSync } from '../helpers/sync.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -101,11 +101,8 @@ async function leaveForm(page) {
 
 async function openPublishPanel(page) {
     await leaveForm(page);
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
-    const headerBtn = page.locator('#art-publish-header');
-    if (await headerBtn.isVisible()) await headerBtn.click();
-    else await page.click('#art-bar-publish');
+    await enterArtEdit(page);
+    await page.click('#art-publish-header');
 }
 
 // 本の引き出し(#art-drawer)を「選べる状態」にする。900px以下はボトムシート(毎回閉じた状態から
@@ -138,7 +135,7 @@ async function publishNewArticle(page, hubCaptured, title) {
     // 公開の必須チェック(_artPublishCheck)はタイトル必須(js/bookshelf.js:12203)。
     // u0-targets.mdの手順には明示が無いが、タイトル無しでは#art-pub-goがdisabledのまま
     // (今の振る舞い)なので、ここで入れる。
-    await page.fill('#art-title', title);
+    await fillArtTitle(page, title);
 
     await addBlock(page, 'shelf', 'last');
     const isNarrow = await ensureDrawerPickable(page);

@@ -4,7 +4,7 @@
 // 対象のDOM/CSSは②決裁2026-10-23: .app-detail / .app-sidebar+.mobile-scrim / .art-side に
 // .hist-no-anim を付けてtransitionを一時無効化する実装(js/bookshelf.js _histNoAnimOnce)。
 import { test, expect } from './helpers/test-base.js';
-import { addBlock, openArtSheet } from './helpers/art-editor.js';
+import { addBlock, openArtSheet, enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 import { openDrawer } from './helpers/nav.js';
 import { readFileSync } from 'node:fs';
@@ -56,8 +56,8 @@ async function openArticleList(page) { await page.evaluate(() => window.bookshel
 async function openNewArticleEdit(page) {
     await openArticleList(page);
     await page.locator('#art-new').tap();
-    await page.fill('#art-title', 'チェック330-idem');
-    await page.locator('#art-mode-edit').tap();
+    await fillArtTitle(page, 'チェック330-idem');
+    await enterArtEdit(page);
     await page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().waitFor();
 }
 

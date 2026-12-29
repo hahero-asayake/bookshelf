@@ -5,6 +5,7 @@ import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForBookMemoEditor, getBookMemoValue } from './helpers/book-memo.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
+import { enterArtEdit } from './helpers/art-editor.js';
 
 
 async function boot(page, opts = {}) {
@@ -111,8 +112,7 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         // 記事エディタ (art-tag-row-784.spec.js の開き方) → 題の下のタグの行 → タグを選ぶ画面
         await newBtn.click();
         await expect(page.locator('#art-edit-view')).toBeVisible();
-        const edit = page.locator('#art-mode-edit');
-        if (await edit.isVisible()) await edit.click();
+        await enterArtEdit(page);
         const row = page.locator('#art-tag-row');
         await expect(row).toBeVisible();
         await page.waitForTimeout(200);

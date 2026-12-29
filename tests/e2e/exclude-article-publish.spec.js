@@ -5,7 +5,7 @@
 // 編集画面は「除外中」の印を出す。公開中の記事に入っている本は、除外の確認文で件数を知らせる。
 // step1 (aed567d) の観測は scripts/verify/669-results.md §1。観測は [669-obs] の行に JSON で出す (§3 の元)。
 import { test, expect } from './helpers/test-base.js';
-import { canvas, openArtEditor, openArtPreview, editArtBlockViaMenu } from './helpers/art-editor.js';
+import { canvas, openArtEditor, openArtPreview, editArtBlockViaMenu, enterArtEdit } from './helpers/art-editor.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -113,10 +113,8 @@ async function readPreview(page) {
 // 公開パネル (公開前チェックの文を読む) →「公開する/更新する」→ (初回だけの同意) → ハブの模擬が受けたファイルを読む
 async function publish(page, hub) {
     const before = hub.publishes.length;
-    if (await page.locator('#art-mode-edit').isVisible()) await page.locator('#art-mode-edit').click();
-    const headerBtn = page.locator('#art-publish-header');
-    if (await headerBtn.isVisible()) await headerBtn.click();
-    else await page.click('#art-bar-publish');
+    await enterArtEdit(page);
+    await page.click('#art-publish-header');
     await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
     // 公開前チェックの行は畳まれている (見出しは「確認がN件」) ＝畳まれた中身も読む
     const panelText = await page.locator('#art-publish-modal').textContent();
@@ -205,7 +203,7 @@ test('除外した本は記事に置いたままでも公開に出ず、プレ�
         await openEditor(page, id);
         obs.viewCanvas = await readCanvas(page);
         await markCanvasStale(page);
-        await page.locator('#art-mode-edit').click();
+        await enterArtEdit(page);
         obs.editCanvas = await readCanvas(page, { edit: true });
         // 本棚ブロックは 3つめ (idx=2)。全画面編集の配置の行 (.art-fs-ttl と印)
         await editArtBlockViaMenu(page, 2);

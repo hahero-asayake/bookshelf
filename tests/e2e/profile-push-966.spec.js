@@ -2,7 +2,7 @@
 // 管理画面への入口を出す。タグの欄は公開パネルに在る (#1022)。送る中身は記事の頁 (v2 の印の形) と og.png だけ。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { openPublishPanelOfNewArticle } from './helpers/art-editor.js';
+import { openPublishPanelOfNewArticle, openPublishTargetEdit } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, plusStateForTest, READS_ADMIN_URL } from './helpers/gate-hub.js';
 
 // username=null: URL の名前が未設定 (bookshelfBase が null)。publicName=false: 公開名義が未設定
@@ -44,15 +44,16 @@ async function sendFromRow(page, hub, id) {
 const REMOVED = ['#setting-public-name', '#pub-profile', '#pub-reflect-bar', '#pub-profile-pending', '#art-site-theme'];
 
 test.describe('管理画面への入口と送る中身 (push の道・イシュー#966)', () => {
-    test('① push の道: 名前・プロフィール・配色・反映・未反映の印は出ず、一覧の ⋯ に管理画面の入口・公開パネルにタグの欄が出る', async ({ page }) => {
+    test('① push の道: 名前・プロフィール・配色・反映・未反映の印は出ず、一覧の「送り先の設定」に管理画面の入口・公開パネルにタグの欄が出る', async ({ page }) => {
         await setup(page, { plus: true });
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.locator('#art-head-more').click();
+        await page.locator('#art-dest-open').click(); // #1065: 管理画面の口は「送り先の設定」の中
         await expect(page.locator('#art-head-admin')).toBeVisible();
         await expect(page.locator('#art-head-admin')).toHaveAttribute('href', READS_ADMIN_URL);
         await page.keyboard.press('Escape');
         await openPublishPanelOfNewArticle(page);
         for (const sel of REMOVED) await expect(page.locator(sel), sel).toHaveCount(0);
+        await openPublishTargetEdit(page);
         await expect(page.locator('#setting-affiliate-id')).toBeVisible();
     });
 
@@ -89,10 +90,10 @@ test.describe('管理画面への入口と送る中身 (push の道・イシュ�
 // イシュー#1058: 管理画面は読む場のホストに在り、API のホストには無い (404)。URL の名前が未設定だと bookshelfBase は null＝
 // 名前を決めに行く人の入口が、消えたり別のホストを指したりしない事を、入口ごとに見る。
 test.describe('名前が未設定でも、入口は読む場の管理画面を指す (送り先は Asayake Reads・イシュー#1058)', () => {
-    test('URL の名前が未設定: 一覧の頭の ⋯「管理画面を開く」', async ({ page }) => {
+    test('URL の名前が未設定: 一覧の「送り先の設定」の「管理画面を開く」', async ({ page }) => {
         await setup(page, { username: null });
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.locator('#art-head-more').click();
+        await page.locator('#art-dest-open').click(); // #1065: 管理画面の口は「送り先の設定」の中
         await expect(page.locator('#art-head-admin')).toBeVisible();
         await expect(page.locator('#art-head-admin')).toHaveAttribute('href', READS_ADMIN_URL);
     });

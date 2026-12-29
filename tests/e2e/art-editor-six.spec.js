@@ -8,7 +8,7 @@
 // 390幅の chromium はこのファイルの describe、webkit (iPhone 相当) は playwright.config の webkit / gate-webkit が流す。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { setArtBlocks, getArtBlocks, editArtBlockForSetup, waitForArtTextFsEditor, setArtTextFsEditorValue, waitForArtSheetSettled } from './helpers/art-editor.js';
+import { setArtBlocks, getArtBlocks, editArtBlockForSetup, waitForArtTextFsEditor, setArtTextFsEditorValue, waitForArtSheetSettled, enterArtEdit } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -25,8 +25,7 @@ async function openEditor(page, { flag = null } = {}) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
     await expect(page.locator('#art-edit-view')).toBeVisible();
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
     await setArtBlocks(page, [{ id: 'blk_A', type: 'text', markdown: '## 見出し\n\n本文' }]);
     await expect(page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').first()).toBeAttached();

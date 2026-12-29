@@ -6,7 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { devices } from '@playwright/test';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { flushArtSaveAndRemote } from './helpers/art-editor.js';
+import { flushArtSaveAndRemote, fillArtTitle } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const { defaultBrowserType: _b, ...iphone } = devices['iPhone 13'];
@@ -61,7 +61,7 @@ test('#771 ③: 題を人が書き換えたら、そちらが保存される', a
     test.setTimeout(90_000);
     const { articles } = await bootHub(page);
     const { back } = await writeFromBookAndBack(page);
-    await page.locator('#art-title').fill('自分で付けた題');
+    await fillArtTitle(page, '自分で付けた題');
     await page.waitForTimeout(800);
     await back();
     await detailVisible(page);
@@ -86,7 +86,7 @@ test('#771 ②: 本の詳細から書き始めた記事は ← で本の詳細�
     test.setTimeout(90_000);
     const { articles } = await bootHub(page);
     const { back } = await writeFromBookAndBack(page);
-    await page.locator('#art-title').fill('入口へ帰る題');
+    await fillArtTitle(page, '入口へ帰る題');
     await back();
     await detailVisible(page);
     await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
@@ -97,7 +97,7 @@ test('#771 スワイプ: 本の詳細から書き始めた編集画面で戻る1
     test.setTimeout(90_000);
     const { articles } = await bootHub(page);
     await writeFromBookAndBack(page);
-    await page.locator('#art-title').fill('スワイプで戻る題');
+    await fillArtTitle(page, 'スワイプで戻る題');
     await page.goBack();
     await detailVisible(page);
     await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
@@ -118,7 +118,7 @@ test('#771 スワイプ: 送れなかった時は編集画面にとどまり、�
     await writeFromBookAndBack(page);
     await flushArtSaveAndRemote(page);
     await page.route('**/data/private/publish/articles.json*', (route) => (route.request().method() === 'PUT' ? route.abort('failed') : route.fallback()));
-    await page.locator('#art-title').fill('送れない題');
+    await fillArtTitle(page, '送れない題');
     await page.goBack();
     await expect(page.locator('#art-save-status')).toContainText('保存できませんでした', { timeout: 15000 });
     await expect(page.locator('#art-edit-view')).toBeVisible();

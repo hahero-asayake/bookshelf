@@ -22,6 +22,7 @@ import { openSettingsByClick } from './helpers/settings.js';
 import { setBookMemoValue, getBookMemoValue } from './helpers/book-memo.js';
 import { mockSyncReady } from './helpers/sync.js';
 import { openDrawer } from './helpers/nav.js';
+import { enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -92,8 +93,8 @@ async function openArticleList(page) {
 async function openNewArticleEdit(page) {
     await openArticleList(page);
     await tap(page, '#art-new');
-    await page.fill('#art-title', 'チェックリスト295');
-    await tap(page, '#art-mode-edit');
+    await fillArtTitle(page, 'チェックリスト295');
+    await enterArtEdit(page);
     await page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().waitFor();
 }
 async function openMemo(page) {
@@ -272,7 +273,7 @@ test.describe('ハヘロ向け実機チェックリスト §6 自動化 (イシ�
         const errors = await bootApp(page);
         const v = await runCase(page, ti, 'CHK7', { ms: 3000, expectFinal: { openModals: (m) => !m.includes('settings-modal') && m.includes('publish-pages-modal') } }, async (p) => {
             await openNewArticleEdit(p);
-            const pub = p.locator('#art-publish-header:visible, #art-bar-publish:visible').first();
+            const pub = p.locator('#art-publish-header:visible').first();
             await pub.tap();
             await expect(p.locator('#art-publish-modal')).toHaveClass(/show/);
             const link = p.locator('#art-publish-modal .art-pub-link[data-settings]:visible').first();

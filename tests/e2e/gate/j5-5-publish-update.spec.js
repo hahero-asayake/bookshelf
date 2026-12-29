@@ -5,6 +5,7 @@
 import { test, expect } from '../helpers/test-base.js';
 import { bootAppForTest } from '../helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from '../helpers/gate-hub.js';
+import { enterArtEdit, fillArtTitle } from '../helpers/art-editor.js';
 
 const OLD_TITLE = '門のE2E J5-5 最初に公開した題名';
 const NEW_TITLE = '門のE2E J5-5 直してから公開した題名';
@@ -14,7 +15,6 @@ const PUBLIC_URL_RE = /^https:\/\/bookshelf\.asayake\.org\/hahero\/[^/]+\/$/;
 const editView = (page) => page.locator('#art-edit-view');
 const canvas = (page) => page.frameLocator('#art-canvas-frame');
 const drawerBook = (page, title) => page.locator('#art-drawer-list .art-drawer-item', { hasText: title }).first();
-const articleBar = (page) => page.getByRole('toolbar', { name: '記事の操作' });
 
 // 本棚の引き出しの「公開」から新しい記事を作り、本棚ブロックに本を1冊入れる (編集中のまま終わる)
 async function createArticleWithBook(page, title) {
@@ -22,8 +22,8 @@ async function createArticleWithBook(page, title) {
     await page.locator('#sidebar-publish').tap();
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
     await page.locator('#art-new').tap();
-    await page.locator('#art-title').fill(title);
-    await page.locator('#art-mode-edit').tap();
+    await fillArtTitle(page, title);
+    await enterArtEdit(page);
     await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
     // 挿入ボタンのタップがまれに届かない窓がある (#372・見本 J5-2 と同じ)。シートが開くまでだけやり直す
     await expect(async () => {
@@ -53,25 +53,22 @@ test('@gate J5-5 公開した記事の題名を直してもう一度公開する
         await waitForHubStartupForTest(page);
     });
 
-    await test.step('操作: 記事を作って本を1冊入れ、下の「push」→「pushする」→「同意してpush」で公開する', async () => {
+    await test.step('操作: 記事を作って本を1冊入れ、「仕上げとpush」→「pushする」→「同意してpush」で公開する', async () => {
         await createArticleWithBook(page, OLD_TITLE);
-        await articleBar(page).getByRole('button', { name: 'push' }).tap();
+        await page.getByRole('button', { name: '仕上げとpush' }).tap();
         await page.locator('#art-pub-go').tap();
         await page.getByRole('button', { name: '同意してpush' }).tap();
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
         await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
     });
 
-    await test.step('操作: 公開パネルを閉じ、「完了」してから題名を直し、「編集」→下の「push」→「pushする」', async () => {
+    await test.step('操作: 公開パネルを閉じ、題名を直し、「仕上げとpush」→「pushする」', async () => {
         await page.locator('#art-pub-close').tap();
         await expect(page.locator('#art-publish-modal')).toBeHidden();
-        await articleBar(page).getByRole('button', { name: '完了' }).tap();
-        await expect(editView(page)).toHaveAttribute('data-art-mode', 'view');
-        await page.locator('#art-title').fill(NEW_TITLE);
-        // 390幅では見出しの「push」が出ない。編集に入って下の操作バーの「push」から公開する
-        await page.locator('#art-mode-edit').tap();
+        await fillArtTitle(page, NEW_TITLE);
+        await enterArtEdit(page);
         await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
-        await articleBar(page).getByRole('button', { name: 'push' }).tap();
+        await page.getByRole('button', { name: '仕上げとpush' }).tap();
         await expect(page.locator('#art-publish-modal')).toBeVisible();
         await expect(page.locator('#art-pub-done')).toBeHidden();
         await page.locator('#art-pub-go').tap();

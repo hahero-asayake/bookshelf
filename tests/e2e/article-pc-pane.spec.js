@@ -3,7 +3,7 @@
 // 文章ブロックは 900px 超で右ペイン (引き出しの列を置き換え・左に記事を出したまま入力に追従)、
 // 390 では従来どおり全画面。閉じ方の規則 (ESC=完了・キャンセル=変更ありなら確認・枠外クリックで閉じない) は共通。
 import { test, expect } from './helpers/test-base.js';
-import { getArtBlocks, setArtBlocks, buildArtPublicPreviewHtml, waitForArtTextFsEditor, setArtTextFsEditorValue } from './helpers/art-editor.js';
+import { getArtBlocks, setArtBlocks, buildArtPublicPreviewHtml, waitForArtTextFsEditor, setArtTextFsEditorValue, enterArtEdit } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -39,8 +39,7 @@ async function bootApp(page) {
 // 新規記事が閲覧状態で開いた時は「編集」を押して編集状態へ (addBlock ヘルパーと同じ)
 async function enterEdit(page) {
     await expect(page.locator('#art-edit-view')).toBeVisible();
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
 }
 const canvas = (page) => page.frameLocator('#art-canvas-frame');

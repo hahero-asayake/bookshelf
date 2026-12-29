@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick, openPluginSettingsByClick } from './helpers/settings.js';
 import { openBookMemoInAppEditor, setBookMemoValue, getBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js';
-import { flushArtSave, getArtBlocks, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheet, closeArtSheet } from './helpers/art-editor.js';
+import { flushArtSave, getArtBlocks, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheet, closeArtSheet, enterArtEdit, fillArtTitle, openArtLook } from './helpers/art-editor.js';
 import { mockSyncReady, triggerSyncConflict } from './helpers/sync.js';
 import { openDrawer, openCommandPalette } from './helpers/nav.js';
 
@@ -106,8 +106,8 @@ async function openEditorInEditMode(page) {
     await page.evaluate(() => { window.HubAuth.renderSignInButton = () => {}; });
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
-    await page.fill('#art-title', '標準操作268');
-    await page.click('#art-mode-edit');
+    await fillArtTitle(page, '標準操作268');
+    await enterArtEdit(page);
     await page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().waitFor();
 }
 
@@ -115,14 +115,10 @@ async function openEditorInEditMode(page) {
 // にある。このファイルは390x844固定 (標準操作マトリクス) のため常に下部バー側だが、
 // ヘッダー側が見えていればそちらを優先するフォールバックにして viewport 非依存にしておく。
 async function clickLookBtn(page) {
-    const headerBtn = page.locator('#art-look-btn');
-    if (await headerBtn.isVisible()) await headerBtn.click();
-    else await page.click('#art-bar-look');
+    await openArtLook(page);
 }
 async function clickPublishHeader(page) {
-    const headerBtn = page.locator('#art-publish-header');
-    if (await headerBtn.isVisible()) await headerBtn.click();
-    else await page.click('#art-bar-publish');
+    await page.click('#art-publish-header');
 }
 
 test('ESC/枠外クリック: ＋追加シートは自分だけ閉じ、エディタは残る (イシュー#268)', async ({ page }) => {
@@ -145,12 +141,12 @@ test('ESC/枠外クリック: ＋追加シートは自分だけ閉じ、エデ�
 test('ESC/枠外クリック: 見た目シートは自分だけ閉じ、エディタは残る (イシュー#268)', async ({ page }) => {
     const errors = await bootApp(page);
     await openEditorInEditMode(page);
-    await page.click('#art-look-btn');
+    await openArtLook(page);
     await expect(page.locator('#art-look-sheet')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#art-look-sheet')).toBeHidden();
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
-    await page.click('#art-look-btn');
+    await openArtLook(page);
     await page.locator('#art-look-sheet .art-add-sheet-backdrop').click({ position: { x: 5, y: 5 } });
     await expect(page.locator('#art-look-sheet')).toBeHidden();
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
@@ -160,6 +156,7 @@ test('ESC/枠外クリック: 見た目シートは自分だけ閉じ、エデ�
 test('ESC/枠外クリック: タグを選ぶ画面は自分だけ閉じ、エディタは残る (イシュー#784)', async ({ page }) => {
     const errors = await bootApp(page);
     await openEditorInEditMode(page);
+    await clickPublishHeader(page); // #1065: タグの行は「仕上げとpush」の面に在る
     await page.click('#art-tag-row');
     await expect(page.locator('#art-tag-sheet')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -183,7 +180,7 @@ test('ESC/枠外クリック: 一覧の並び順と絞り込みの画面は自�
     await page.keyboard.press('Escape');
     await expect(page.locator('#art-list-sheet')).toBeHidden();
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
-    await page.click('#art-list-filter-btn');
+    await page.click('#art-list-sort-btn');
     await expect(page.locator('#art-list-sheet')).toBeVisible();
     await page.locator('#art-list-sheet .art-add-sheet-backdrop').click({ position: { x: 5, y: 5 } });
     await expect(page.locator('#art-list-sheet')).toBeHidden();
@@ -246,7 +243,7 @@ test('ESC/枠外クリック: 記事エディタの ⋯ メニューと公開パ
     await page.evaluate(() => { window.HubAuth.renderSignInButton = () => {}; });
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
-    await page.fill('#art-title', '標準操作');
+    await fillArtTitle(page, '標準操作');
     await flushArtSave(page);
     await page.click('#art-more-btn');
     await expect(page.locator('#art-more-menu')).toBeVisible();
@@ -257,7 +254,7 @@ test('ESC/枠外クリック: 記事エディタの ⋯ メニューと公開パ
     await expect(page.locator('#art-more-menu')).toBeHidden();
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
     // イシュー#268: 公開はヘッダーの編集状態に出る
-    await page.click('#art-mode-edit');
+    await enterArtEdit(page);
     await page.click('#art-publish-header');
     await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
     await page.keyboard.press('Escape');
@@ -563,7 +560,7 @@ test.describe('スマホ戻る (履歴統合)', () => {
         await page.evaluate(() => { window.HubAuth.renderSignInButton = () => {}; });
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
-        await page.click('#art-mode-edit'); // イシュー#268: 公開は編集状態のヘッダー (構成A・600px以下は下部バー)
+        await enterArtEdit(page); // イシュー#268: 公開は編集状態のヘッダー (構成A・600px以下は下部バー)
         await clickPublishHeader(page);
         await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
         await page.goBack();
@@ -579,8 +576,8 @@ test.describe('スマホ戻る (履歴統合)', () => {
         await page.click('#art-new');
         // プレビューはブロックが1つ以上ないと警告のみで開かない (公開v2 S3) ため、文章ブロックを1つ追加する
         // イシュー#268: 追加は編集状態のキャンバスの＋→シート、プレビューは記事メニュー⋯「表示幅を切り替えて見る」
-        await page.fill('#art-title', '戻る確認');
-        await page.click('#art-mode-edit');
+        await fillArtTitle(page, '戻る確認');
+        await enterArtEdit(page);
         await page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().click();
         await page.click('#art-add-sheet [data-block-type="text"]');
         // イシュー#276: 文章も挿入直後は全画面(EasyMDE)に入るため、完了で編集状態へ戻してから操作する

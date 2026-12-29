@@ -18,7 +18,7 @@
 //   タイムアウト機構が実アダプタ+実ブラウザ fetch 経由でも機能するかを検証する。
 // - 蔵書規模による描画遅延(容疑者③)・ブラウザ環境固有(容疑者④) は対象外 (このイシューのスコープ外)。
 import { test, expect } from './helpers/test-base.js';
-import { canvas, addBlock, waitForArtDraft, setArtDraftField, openArtPreview as openPreview, setArtPreviewStallMs } from './helpers/art-editor.js';
+import { canvas, addBlock, waitForArtDraft, setArtDraftField, openArtPreview as openPreview, setArtPreviewStallMs, enterArtEdit } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -32,8 +32,7 @@ async function leaveForm(page) {
 // 公開パネルは編集状態のヘッダー #art-publish-header から開く
 async function openPublishPanel(page) {
     await leaveForm(page);
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await page.click('#art-publish-header');
 }
 // プレビューは記事メニュー ⋯ →「表示幅を切り替えて見る」(保存前の新規記事は⋯が出ないので直接呼ぶ)

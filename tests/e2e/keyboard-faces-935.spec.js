@@ -12,7 +12,7 @@
 import { test as base, expect } from './helpers/test-base.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
 import { focusDesc, focusIn, tabTo, expectFocusIn } from './helpers/keys.js';
-import { openArtPreview } from './helpers/art-editor.js';
+import { openArtPreview, enterArtEdit } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -273,7 +273,7 @@ test('記事エディタ: ここに追加→文章→打つ→Esc でそのブ�
     await expect(page.locator('#art-list .pp-card').first()).toBeVisible();
     await expectFocusIn(page, '#art-list .pp-card', '記事の一覧の最初の行');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#art-mode-edit')).toBeVisible();
+    await enterArtEdit(page);
     await tabTo(page, '#art-mode-edit', { max: 10, exact: true, label: '「編集」' });
     await page.keyboard.press('Enter');
     await expectFocusIn(page, '#art-mode-done', '「完了」');

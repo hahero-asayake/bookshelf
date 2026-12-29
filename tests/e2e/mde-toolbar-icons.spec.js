@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openBookMemoInAppEditor, setBookMemoValue, getBookMemoValue, getBookMemoBoldToolbarHtml } from './helpers/book-memo.js';
-import { waitForArtTextFsEditor, setArtTextFsEditorValue, getArtTextFsEditorBoldToolbarHtml } from './helpers/art-editor.js';
+import { waitForArtTextFsEditor, setArtTextFsEditorValue, getArtTextFsEditorBoldToolbarHtml, enterArtEdit } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -54,8 +54,7 @@ async function newArticleWithTextBlock(page) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
     // 新規記事は閲覧状態で開くことがある (article-pc-pane.spec.js の enterEdit と同じ)
-    const editBtn = page.locator('#art-mode-edit');
-    if (await editBtn.isVisible()) await editBtn.click();
+    await enterArtEdit(page);
     await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
     await canvas(page).locator('.art-cv-ins-btn').first().click();
     await page.locator('#art-add-sheet [data-block-type="text"]').click();

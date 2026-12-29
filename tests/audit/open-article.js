@@ -1,13 +1,6 @@
 // 記事エディタと公開まわりの画面の開き方 (書き方は open.js の冒頭を参照)。
 import { expect } from '@playwright/test';
-import { canvas, closeArtSheet, openArtPreview } from '../e2e/helpers/art-editor.js';
-
-// 600px以下は「見た目」「公開」がヘッダーでなく下のバーに出る (前例: tests/e2e/standard-ops.spec.js)
-async function clickHeaderOrBar(page, header, bar) {
-    const h = page.locator(header);
-    if (await h.isVisible()) await h.click();
-    else await page.click(bar);
-}
+import { canvas, closeArtSheet, enterArtEdit, openArtPreview, openArtPublishFace } from '../e2e/helpers/art-editor.js';
 
 // 本棚ブロックの全画面 (art-drawer) を「完了」で閉じて編集状態へ戻る。
 // 900px以下は引き出しが開いたまま全画面を覆うので、先に引き出しを閉じる (#529)
@@ -43,8 +36,7 @@ export const OPENERS_ARTICLE = {
         after: 'art-viewing',
         root: '#art-edit-view[data-art-mode="edit"]',
         open: async (page) => {
-            await page.locator('#art-mode-edit').click();
-            await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+            await enterArtEdit(page); // #1065: 開いたらすぐ書ける (押す物は無い)
             await canvas(page).locator('.art-cv-ins-btn').last().waitFor();
         },
     },
@@ -63,22 +55,19 @@ export const OPENERS_ARTICLE = {
         },
     },
     'art-look-sheet': {
-        after: 'art-edit',
+        after: 'art-publish', // #1065: 見た目とタグの行は「仕上げとpush」の面に在る
         root: '#art-look-sheet',
-        open: async (page) => { await clickHeaderOrBar(page, '#art-look-btn', '#art-bar-look'); },
+        open: async (page) => { await page.locator('#art-look-btn').click(); },
     },
-    'art-tag-sheet': { // #784 step3: 題の下のタグの行から開く
-        after: 'art-edit',
+    'art-tag-sheet': {
+        after: 'art-publish',
         root: '#art-tag-sheet',
         open: async (page) => { await page.locator('#art-tag-row').click(); await expect(page.locator('#art-tag-sheet')).toBeVisible(); },
     },
     'art-publish': {
         after: 'art-edit',
         root: '#art-publish-modal',
-        open: async (page) => {
-            await clickHeaderOrBar(page, '#art-publish-header', '#art-bar-publish');
-            await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
-        },
+        open: async (page) => { await openArtPublishFace(page); },
     },
     'art-add-sheet': {
         after: 'art-edit',

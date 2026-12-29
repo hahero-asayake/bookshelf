@@ -9,6 +9,7 @@ import { devices } from '@playwright/test';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest } from './helpers/gate-github.js';
+import { fillArtTitle } from './helpers/art-editor.js';
 
 const { defaultBrowserType: _b, ...iphone } = devices['iPhone 13'];
 test.use(iphone);
@@ -65,7 +66,7 @@ async function writeFromBook(page, title, { expectClose = true } = {}) {
     await page.locator('.bd-actions .bd-write-article:visible').click({ timeout: 15000 });
     await expect(page.locator('#art-edit-view')).toBeVisible();
     await page.waitForTimeout(800);
-    await page.locator('#art-title').fill(title);
+    await fillArtTitle(page, title);
     await page.waitForTimeout(800);
     await page.locator('#art-back').click();
     if (expectClose) await expect(page.locator('#art-edit-view')).toBeHidden();
@@ -117,7 +118,7 @@ test('#776 GitHub 390px: 通信断で保存できない時、上部バーは短�
     await expect(page.locator('#art-edit-view')).toBeVisible();
     await page.waitForTimeout(800);
     st.abortPuts = true;
-    await page.locator('#art-title').fill('通信断の題776');
+    await fillArtTitle(page, '通信断の題776');
     await page.waitForTimeout(800);
     await page.locator('#art-back').click(); // ← で今すぐ送る → 送れないのでエディタに留まる
     const status = page.locator('#art-save-status');

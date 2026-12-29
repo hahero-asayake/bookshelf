@@ -4,7 +4,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { openCommandPalette } from './helpers/nav.js';
-import { addBlock, openArtSheet, closeArtSheet } from './helpers/art-editor.js';
+import { addBlock, openArtSheet, closeArtSheet, enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 
 const PROBE = 'probe-809';
@@ -336,7 +336,7 @@ async function publishOne(page, published) {
     await expect(page.locator('#art-new')).toBeVisible();
     await page.click('#art-new');
     await expect(page.locator('#art-edit-view')).toBeVisible();
-    await page.fill('#art-title', '試験の記事809');
+    await fillArtTitle(page, '試験の記事809');
     await addBlock(page, 'shelf', 'last');
     const narrow = (page.viewportSize()?.width ?? 0) <= 900;
     if (narrow) await openArtSheet(page);
@@ -344,10 +344,8 @@ async function publishOne(page, published) {
     if ((page.viewportSize()?.width ?? 0) > 900 || narrow) await closeArtSheet(page);
     const done = page.locator('#art-fs-done');
     if (await done.isVisible()) await done.click();
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
-    const headerBtn = page.locator('#art-publish-header');
-    if (await headerBtn.isVisible()) await headerBtn.click(); else await page.click('#art-bar-publish');
+    await enterArtEdit(page);
+    await page.click('#art-publish-header');
     await expect(page.locator('#art-pub-go')).toBeEnabled();
     await page.click('#art-pub-go');
     // 無料プランの初回公開の同意 (出るまで少し掛かる)

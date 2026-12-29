@@ -5,7 +5,7 @@
 // 操作は locator.tap()/click() とマウスのみ。結果はキャンバスの DOM (ブロックの中の書名) で確かめる。
 // 委譲の優先順位: ⋯ピル・つまみのドラッグはそれぞれの操作になり、ブロックの編集は開かない。
 import { test, expect } from './helpers/test-base.js';
-import { addBlock, canvas, canvasBlockBlankPosition, waitForCanvasBlockEditReady, waitForArtTextFsEditor, setArtTextFsEditorValue, closeArtSheet } from './helpers/art-editor.js';
+import { addBlock, canvas, canvasBlockBlankPosition, waitForCanvasBlockEditReady, waitForArtTextFsEditor, setArtTextFsEditorValue, closeArtSheet, enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -55,8 +55,8 @@ async function pressBlank(page, sec, touch, side = 'left') {
 
 async function newArticle(page, touch) {
     await press(page, page.locator('#art-new'), touch);
-    await page.fill('#art-title', 'チェック580');
-    await press(page, page.locator('#art-mode-edit'), touch);
+    await fillArtTitle(page, 'チェック580');
+    await enterArtEdit(page);
     await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
 }
 

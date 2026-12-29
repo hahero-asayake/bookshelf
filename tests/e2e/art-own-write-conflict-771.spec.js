@@ -7,6 +7,7 @@ import { devices } from '@playwright/test';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest } from './helpers/gate-github.js';
+import { fillArtTitle } from './helpers/art-editor.js';
 
 const { defaultBrowserType: _b, ...iphone } = devices['iPhone 13'];
 test.use(iphone);
@@ -100,7 +101,7 @@ async function openFromBookAndLoseResponse(page, st) {
         document.dispatchEvent(new Event('visibilitychange'));
         window.dispatchEvent(new Event('pageshow'));
     });
-    await page.locator('#art-title').fill(TITLE);
+    await fillArtTitle(page, TITLE);
     await page.waitForTimeout(800);
     await page.locator('#art-back').click();
 }

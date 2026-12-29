@@ -5,6 +5,7 @@
 import { test, expect } from '../helpers/test-base.js';
 import { bootAppForTest } from '../helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from '../helpers/gate-hub.js';
+import { enterArtEdit, fillArtTitle } from '../helpers/art-editor.js';
 
 const BOOK_1 = 'フィクスチャの本 1';
 const PUBLIC_URL_RE = /^https:\/\/bookshelf\.asayake\.org\/hahero\/[^/]+\/$/;
@@ -12,7 +13,6 @@ const PUBLIC_URL_RE = /^https:\/\/bookshelf\.asayake\.org\/hahero\/[^/]+\/$/;
 const editView = (page) => page.locator('#art-edit-view');
 const canvas = (page) => page.frameLocator('#art-canvas-frame');
 const drawerBook = (page, title) => page.locator('#art-drawer-list .art-drawer-item', { hasText: title }).first();
-const articleBar = (page) => page.getByRole('toolbar', { name: '記事の操作' });
 const articleRow = (page, title) => page.locator('#art-list .pp-row', { hasText: title });
 
 // 本棚の引き出しの「公開」から新しい記事を作って本を1冊入れ、下の「push」から公開し、公開パネルを閉じて「完了」する。
@@ -22,8 +22,8 @@ async function createAndPublish(page, title) {
     await page.locator('#sidebar-publish').tap();
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
     await page.locator('#art-new').tap();
-    await page.locator('#art-title').fill(title);
-    await page.locator('#art-mode-edit').tap();
+    await fillArtTitle(page, title);
+    await enterArtEdit(page);
     await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
     // 挿入ボタンのタップがまれに届かない窓がある (#372・見本 J5-2 と同じ)。シートが開くまでだけやり直す
     await expect(async () => {
@@ -36,7 +36,7 @@ async function createAndPublish(page, title) {
     await drawerBook(page, BOOK_1).tap();
     await page.locator('#art-fs-done').tap();
     await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
-    await articleBar(page).getByRole('button', { name: 'push' }).tap();
+    await page.getByRole('button', { name: '仕上げとpush' }).tap();
     await page.locator('#art-pub-go').tap();
     await page.getByRole('button', { name: '同意してpush' }).tap();
     await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
@@ -44,8 +44,6 @@ async function createAndPublish(page, title) {
     const url = await page.locator('#art-pub-url').textContent();
     await page.locator('#art-pub-close').tap();
     await expect(page.locator('#art-publish-modal')).toBeHidden();
-    await articleBar(page).getByRole('button', { name: '完了' }).tap();
-    await expect(editView(page)).toHaveAttribute('data-art-mode', 'view');
     return url;
 }
 

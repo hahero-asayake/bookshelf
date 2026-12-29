@@ -6,7 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { devices } from '@playwright/test';
 import { mockSyncReady } from './helpers/sync.js';
-import { getArtDraft } from './helpers/art-editor.js';
+import { getArtDraft, enterArtEdit, openArtPublishFace } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -58,9 +58,9 @@ const savedTags = (page) => page.evaluate((p) => Object.fromEntries((window.mem7
 async function openArt(page, id) {
     await page.locator(`#art-list .pp-card[data-id="${id}"] .pp-card-art`).first().click();
     await expect(page.locator('#art-edit-view')).toBeVisible();
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+    await openArtPublishFace(page); // #1065: タグの行は「仕上げとpush」の面に在る
     await expect(page.locator('#art-tag-row')).toBeVisible();
 }
 async function openSheet(page) {

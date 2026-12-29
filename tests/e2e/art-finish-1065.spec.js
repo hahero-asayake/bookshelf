@@ -1,7 +1,7 @@
 // イシュー#1065 (案イ) artFinish: 切り替え bookshelf.flag.artFinish='1' の時、記事は開いたらすぐ書ける。
 // 閲覧⇄編集の切り替え・［編集］［完了］・390 の下の帯を出さず、頭は ← ・題 (読むだけ)・状態・［仕上げとpush］・⋯。
 // 段は「記事を開いている段」の1つ＝戻る1回で一覧。開いて戻っただけでは updatedAt を進めない。
-// 切り替えが '0' (この時点の既定) の時は前の形のまま。PC (1280) と 390 の両方で流す。
+// 既定は入。切り替えが '0' の時は前の形のまま (前の形で push できる事は art-before-finish-1065.spec.js)。PC (1280) と 390 の両方で流す。
 import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

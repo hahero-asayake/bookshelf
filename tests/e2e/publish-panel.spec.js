@@ -2,7 +2,7 @@
 // 記事ストアはメモリ差し替え (publish-article-editor.spec.js の bootApp と同じ型)。公開先・プラン・GitHub 連携は
 // localStorage の bookshelf_sync、自分のタグは userData.settings.affiliateId で与え、画面の実操作で確かめる。
 import { test, expect } from './helpers/test-base.js';
-import { canvas, addBlock, closeArtSheet, flushArtSave, getArtDraft, openArtPreview as openPreview, openPublishTargetEdit } from './helpers/art-editor.js';
+import { canvas, addBlock, closeArtSheet, flushArtSave, getArtDraft, openArtPreview as openPreview, openPublishTargetEdit, enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 import { READS_ADMIN_URL } from './helpers/gate-hub.js';
 import { readFileSync } from 'node:fs';
@@ -18,8 +18,7 @@ async function leaveForm(page) {
 // 公開パネルは編集状態のヘッダー #art-publish-header から開く
 async function openPublishPanel(page) {
     await leaveForm(page);
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await page.click('#art-publish-header');
 }
 // プレビューは記事メニュー ⋯ →「表示幅を切り替えて見る」(保存前の新規記事は⋯が出ないので直接呼ぶ)
@@ -81,7 +80,7 @@ async function boot(page, { target = 'hub', plan = 'free', github = false, affil
 async function newArticleWithBook(page, title = '公開テスト') {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
-    if (title) await page.fill('#art-title', title);
+    if (title) await fillArtTitle(page, title);
     // X3(イシュー#528): 「本」単体ブロックの新規追加入口は無くなった。1冊入れるだけなら本棚ブロックで足りる。
     await addBlock(page, 'shelf', 'last');
     await page.locator('#art-drawer-list .art-drawer-item').first().click();
@@ -106,7 +105,7 @@ test('公開前チェック: 必須 (タイトル・本1冊以上) が欠ける�
     await expect(page.locator('.art-pub-check-row[data-check="books"]')).toHaveClass(/is-ng/);
     await page.click('#art-pub-close');
 
-    await page.fill('#art-title', 'タイトルあり');
+    await fillArtTitle(page, 'タイトルあり');
     await addBlock(page, 'shelf', 'last'); // X3(イシュー#528): 「本」単体ブロックの新規追加入口は無い
     await page.locator('#art-drawer-list .art-drawer-item').first().click();
     // イシュー#770 (#759-1): PC でも引き出しは真ん中のシート＝本棚ブロックで開いたままの幕を閉じてから次を押す

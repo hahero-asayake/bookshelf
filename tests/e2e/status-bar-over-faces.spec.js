@@ -11,7 +11,7 @@ import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, failHubWritesForTest, hubStoreForTest, publicBaseOf, HUB_BASE } from './helpers/gate-hub.js';
 import { shortenSyncRetryForTest } from './helpers/gate-sync-retry.js';
 import { openSettingsByClick } from './helpers/settings.js';
-import { openArtSheetInternal, closeArtSheet } from './helpers/art-editor.js';
+import { openArtSheetInternal, closeArtSheet, enterArtEdit } from './helpers/art-editor.js';
 import fs from 'node:fs';
 
 test.use({ viewport: { width: 390, height: 844 }, actionTimeout: 10_000 });
@@ -552,7 +552,7 @@ test.describe('(g) PC 幅 1280×800 (イシュー#682)', () => {
         await expectClickReaches(page, page.locator('#pp-preview-close'));
         await expect(page.locator('#pp-preview-modal')).toBeHidden();
         await expectClickReaches(page, page.locator('#art-mode-done'));
-        await expect(page.locator('#art-mode-edit')).toBeVisible();
+        await enterArtEdit(page);
         await expectClickReaches(page, page.locator('#art-mode-edit'));
         // 公開は最後に押す (公開の画面が開く)
         await expectClickReaches(page, page.locator('#art-publish-header'));

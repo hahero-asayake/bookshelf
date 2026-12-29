@@ -5,7 +5,7 @@
 //    ここでは「公開ボタン→ブロック→設定→再公開が通る」までの一連の導線を経路で検証する。
 import { test, expect } from './helpers/test-base.js';
 import { clickArtRowAct } from './helpers/art-list.js';
-import { canvas, addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, openArtSheet, closeArtSheet } from './helpers/art-editor.js';
+import { canvas, addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtPreview as openPreview, openArtSheet, closeArtSheet, enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
 import { mockSyncReady, stubRunPendingSync } from './helpers/sync.js';
 import { mockRunPublishExport } from './helpers/app-misc.js';
 import { readFileSync } from 'node:fs';
@@ -27,8 +27,7 @@ async function leaveForm(page) {
 // 公開パネルは編集状態のヘッダー #art-publish-header から開く
 async function openPublishPanel(page) {
     await leaveForm(page);
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
+    await enterArtEdit(page);
     await page.click('#art-publish-header');
 }
 // プレビューは記事メニュー ⋯ →「表示幅を切り替えて見る」(保存前の新規記事は⋯が出ないので直接呼ぶ)
@@ -128,7 +127,7 @@ async function bootAppForPublish(page, { username = null } = {}) {
 async function createArticle(page, title) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
-    await page.fill('#art-title', title);
+    await fillArtTitle(page, title);
     await addBlock(page, 'text', 'first');
     await fillTextBlock(page, '本文サンプル。');
     await flushArtSaveAndRemote(page);

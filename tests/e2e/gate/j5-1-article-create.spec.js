@@ -5,6 +5,7 @@
 import { test, expect } from '../helpers/test-base.js';
 import { seedLibraryForTest, bootAppForTest, stubStorageForTest } from '../helpers/gate-setup.js';
 import { mockSyncReady } from '../helpers/sync.js';
+import { fillArtTitle } from '../helpers/art-editor.js';
 
 const TITLE = '門のE2E J5-1 の記事';
 
@@ -35,7 +36,7 @@ test('@gate J5-1 入口のボタンから記事を作り、題名を入れて一
     await test.step('操作: 「新規作成」を押して題名を入れ、「記事の一覧」で戻る', async () => {
         await page.locator('#art-new').tap();
         await expect(page.locator('#art-edit-view')).toBeVisible();
-        await page.locator('#art-title').fill(TITLE);
+        await fillArtTitle(page, TITLE);
         await page.locator('#art-back').tap();
         await expect(page.locator('#art-list-view')).toBeVisible();
     });

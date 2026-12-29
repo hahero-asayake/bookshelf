@@ -5,6 +5,7 @@
 import { test, expect } from '../helpers/test-base.js';
 import { seedLibraryForTest, bootAppForTest, stubStorageForTest } from '../helpers/gate-setup.js';
 import { mockSyncReady } from '../helpers/sync.js';
+import { enterArtEdit, fillArtTitle } from '../helpers/art-editor.js';
 
 const BOOK_1 = 'フィクスチャの本 1';
 const BOOK_2 = 'フィクスチャの本 2';
@@ -38,8 +39,8 @@ test('@gate J5-2 記事に本棚ブロックを置き、キャンバスのブロ
         await page.locator('#sidebar-publish').tap();
         await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
         await page.locator('#art-new').tap();
-        await page.locator('#art-title').fill('門のE2Eの見本');
-        await page.locator('#art-mode-edit').tap();
+        await fillArtTitle(page, '門のE2Eの見本');
+        await enterArtEdit(page);
         await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
     });
 

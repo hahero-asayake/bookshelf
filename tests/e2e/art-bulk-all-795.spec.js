@@ -6,7 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { devices } from '@playwright/test';
 import { mockSyncReady } from './helpers/sync.js';
-import { pickArtListOption } from './helpers/art-list.js';
+import { pickArtListOption, toggleArtListByTag } from './helpers/art-list.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -144,7 +144,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         arts[0].tags = ['x', 'y']; arts[1].tags = ['x'];
         await boot(page, { articles: arts });
         await sel(page).click();
-        await page.click('#art-list-tag');
+        await toggleArtListByTag(page);
         await expect(page.locator('#art-list .pp-card[data-id="a01"]')).toHaveCount(2);
         await allBtn(page).click();
         await expect(count(page)).toHaveText('8本を選択中');

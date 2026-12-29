@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { confirmOpenSettingsForTest } from './helpers/settings.js';
 import { mockSyncReady } from './helpers/sync.js';
+import { enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = JSON.parse(readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8'));
@@ -103,14 +104,11 @@ async function openNewArticleAndPanel(page) {
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
     await page.click('#art-new');
-    await page.fill('#art-title', '前面判定');
+    await fillArtTitle(page, '前面判定');
     const done = page.locator('#art-fs-done');
     if (await done.isVisible()) await done.click();
-    const edit = page.locator('#art-mode-edit');
-    if (await edit.isVisible()) await edit.click();
-    const hd = page.locator('#art-publish-header');
-    if (await hd.isVisible()) await hd.click();
-    else await page.click('#art-bar-publish');
+    await enterArtEdit(page);
+    await page.click('#art-publish-header');
     await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
 }
 
