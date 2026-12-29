@@ -40,7 +40,7 @@ export const SCREENS = [
     { id: 'publish-list', title: '記事の一覧', group: 'publish', surfaces: ['publish-pages-modal'], std1: ['公開記事モーダル'] },
     { id: 'publish-list-filled', title: '記事の一覧（記事あり）', group: 'publish', surfaces: ['publish-pages-modal'], std1: ['公開記事モーダル'] },
     { id: 'art-list-sheet', scope: true, title: '記事の一覧の並び順と絞り込み', group: 'publish', surfaces: ['art-list-sheet'], std1: ['公開記事モーダル'] },
-    { id: 'art-ad-sheet', scope: true, title: '広告の1枚（仕上げとpush）', group: 'publish', surfaces: ['art-ad-sheet'], std1: ['公開記事モーダル'] },
+    { id: 'art-ad-sheet', scope: true, title: '広告の1枚（仕上げとpush）', group: 'publish', surfaces: ['art-ad-sheet'], std1: ['広告 (「仕上げとpush」'] },
     { id: 'art-target-sheet', scope: true, title: '送り先の設定', group: 'publish', surfaces: ['art-target-sheet'], std1: ['送り先の設定'] },
     { id: 'art-bulk-bar', scope: true, title: '記事の一覧の選ぶ状態の帯', group: 'publish', surfaces: ['art-bulk-bar'], std1: ['公開記事モーダル'] },
     // #1065: 開いたらすぐ書ける (閲覧の状態は無い)＝2つの段は同じ1つの画面

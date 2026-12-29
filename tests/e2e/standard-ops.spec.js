@@ -303,6 +303,27 @@ test('ESC/枠外クリック/戻る: 送り先の設定は自分だけ閉じ、�
     expect(errors).toEqual([]);
 });
 
+// イシュー#1065: 広告の1枚は「仕上げとpush」の広告の行から開く。どの閉じ方でも自分だけ閉じ、面は残り、開いた口へ戻る
+test('ESC/枠外クリック/戻る: 広告の1枚は自分だけ閉じ、「仕上げとpush」は残る (イシュー#1065)', async ({ page }) => {
+    const errors = await bootApp(page);
+    await page.setViewportSize({ width: 390, height: 844 }); // 戻る (履歴統合) も見るのでスマホ幅
+    await openEditorInEditMode(page);
+    await clickPublishHeader(page);
+    const sheet = page.locator('#art-ad-sheet');
+    for (const how of ['Esc', '枠外', '完了', '戻る']) {
+        await page.click('#art-fin-ad-row');
+        await expect(sheet, how).toBeVisible();
+        if (how === 'Esc') await page.keyboard.press('Escape');
+        else if (how === '枠外') await sheet.locator('.art-add-sheet-backdrop').click({ position: { x: 5, y: 5 } });
+        else if (how === '完了') await page.click('#art-ad-sheet-done');
+        else await page.goBack();
+        await expect(sheet, how).toBeHidden();
+        await expect(page.locator('#art-publish-modal'), `${how}: 面は残る`).toHaveClass(/show/);
+        await expect(page.locator('#art-fin-ad-row'), `${how}: 開いた口へ戻る`).toBeFocused();
+    }
+    expect(errors).toEqual([]);
+});
+
 test.describe('スマホ戻る (履歴統合)', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
