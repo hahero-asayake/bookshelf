@@ -1,5 +1,5 @@
 // イシュー#1067: 記事の OGP の絵。色はどの記事でも同じ・Asayake Reads に置く記事は左下にロゴ (path で描く)・
-// 自前 GitHub の記事は区切り線と右下の字のまま。公開 (generator.build) の道を通して、Canvas に届いた指示で見る。
+// 自前 GitHub の記事は左の帯・区切り線・右下の字のまま。公開 (generator.build) の道を通して、Canvas に届いた指示で見る。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 await import('../../js/ui/escape.js');
@@ -110,13 +110,18 @@ describe('公開した記事の絵の下の段', () => {
         expect(log.find(x => x.text === 'AsayakeBookshelf')).toMatchObject({ x: 1120, y: 572, fill: P.COLORS.sub });
     });
 
-    it('題とタグと左の帯は、どちらに置いても同じ所に在る', async () => {
-        const top = async (target) => (await publish(target)).log.filter(x => (x.op === 'text' && x.y < 450) || (x.op === 'rect' && x.h === 630));
+    it('題とタグは、どちらに置いても同じ所に在る', async () => {
+        const top = async (target) => (await publish(target)).log.filter(x => x.op === 'text' && x.y < 450);
         const hub = await top('hub');
+        expect(hub).toHaveLength(2);
         expect(hub).toEqual(await top('github'));
-        expect(hub.filter(x => x.op === 'rect')).toEqual([
-            { op: 'rect', x: 0, y: 0, w: 1200, h: 630, fill: '#f6f5f1' }, { op: 'rect', x: 0, y: 0, w: 24, h: 630, fill: '#0b5c47' }
-        ]);
+    });
+
+    it('左の帯は、自前の GitHub に置く記事だけに在る (Asayake Reads に置く記事は地の色だけ)', async () => {
+        const tall = async (target) => (await publish(target)).log.filter(x => x.op === 'rect' && x.h === 630);
+        const ground = { op: 'rect', x: 0, y: 0, w: 1200, h: 630, fill: '#f6f5f1' };
+        expect(await tall('hub')).toEqual([ground]);
+        expect(await tall('github')).toEqual([ground, { op: 'rect', x: 0, y: 0, w: 24, h: 630, fill: '#0b5c47' }]);
     });
 });
 

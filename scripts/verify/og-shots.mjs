@@ -1,7 +1,7 @@
 // OGP 画像 (og.png・イシュー#213 S5・ADR-098) の実ブラウザ検証。
 //  1) PublishOgpImage.render を実 Chromium で回し、ケース別に PNG を保存する (desktop 6 ケース + 390px 1 ケース)。
 //     見た目は目視だけにせず座標・画素で測る: 左揃え線・タグ内文字の縦中央・右下のサイト名・はみ出し・
-//     余白ゾーンが背景 1 色のまま・アクセント帯が単色。logo:'reads' のケースは線と右下の字が無い事を見る。
+//     余白ゾーンが背景 1 色のまま・左の帯が単色。logo:'reads' のケースは帯・線・右下の字が無い事を見る。
 //  2) 公開経路 (exporter.publishArticles → hub /publish をモック) を通して出力された files をディスクに書き出す。
 //     → `python3 -m http.server --directory <OUT>/site` で配信して curl で meta / Content-Type を確認する。
 // 実行: PLAYWRIGHT_BROWSERS_PATH=... node scripts/verify/og-shots.mjs [BASE=http://localhost:8000]
@@ -88,7 +88,7 @@ async function measure(page, c) {
             flatGapTagsToDivider: flat(zones.gapTagsToDivider, c.bg),
             flatRightMargin: flat(zones.rightMargin, c.bg),
             flatBelowFooter: flat(zones.belowFooter, c.bg),
-            accentBarSingleColor: flat(zones.accentBar, c.acc)
+            accentBarOnlyWithoutLogo: flat(zones.accentBar, logo ? c.bg : c.acc)
         };
         // タグ内文字の縦中央 (ピル中心とインク中心の差)。「グリフの高さ」ではなくインク上下の中点で測る
         checks.tagTextCenterDelta = tagTexts.map((t, i) => Math.round(((t.inkT + t.inkB) / 2 - (pills[i].y + pills[i].h / 2)) * 10) / 10);

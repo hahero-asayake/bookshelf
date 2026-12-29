@@ -4,7 +4,7 @@
 //  - 自前生成のみ。Amazon の表紙画像は使わない (加工・合成不可, §11.10)。画像は読まない・影なし。
 //  - 色はどの記事でも同じ COLORS (イシュー#1067)。記事の配色 (theme.color) は絵に使わない。
 //  - 要素はタイトル・タグと、下の段の印だけ。Asayake Reads に置く記事 (opts.logo='reads') は左下にロゴ、
-//    それ以外 (自前の GitHub) は区切り線と右下のサイト名。色の移り (グラデーション) はロゴの朝日だけ。
+//    それ以外 (自前の GitHub) は左の帯・区切り線・右下のサイト名。色の移り (グラデーション) はロゴの朝日だけ。
 //  - ロゴは形 (path) を持って Canvas で描く＝端末の書体に頼らない。記事エディタのテンプレ 3 型 (#211) には依存しない。
 //    #211 の結論が出たら layout() だけ差し替える (paint() は描画指示を塗るだけで型を知らない)。
 //  - layout(article, theme, opts) → 描画指示 (純データ。Canvas 不要・unit で検証可)
@@ -70,7 +70,7 @@ class PublishOgpImage {
 
         const items = [];
         items.push({ kind: 'rect', x: 0, y: 0, w: W, h: H, fill: colors.bg });
-        items.push({ kind: 'rect', x: 0, y: 0, w: 24, h: H, fill: colors.acc });
+        if (!hasLogo) items.push({ kind: 'rect', x: 0, y: 0, w: 24, h: H, fill: colors.acc });   // 左の帯 (ロゴの在る絵には付けない)
         // タイトルブロックは「上端〜タグ行の手前」(y=72..360) の縦中央に置く (3 行は y=81・2 行 126・1 行 171)
         const lineH = 90;
         const titleTop = 72 + Math.round((288 - titleLines.lines.length * lineH) / 2);
