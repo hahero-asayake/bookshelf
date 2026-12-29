@@ -222,6 +222,63 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(needs).toHaveText('');
         });
 
+        test('「あと n つ」は1つ・2つなら名前が読め、3つ以上でも「…」で切れない (390 は入る分だけ名前を出して残りは「ほか」・PC は全部並べる)', async ({ page }) => {
+            const needs = page.locator('#art-needs');
+            const cut = () => needs.evaluate((e) => e.scrollWidth - e.clientWidth);
+            // ユーザー名がまだ (送り先は Asayake Reads)＝題・本・ユーザー名の3つ
+            await boot(page, FIN, { method: 'local', hub: {} });
+            await page.locator('#art-new').click();
+            await expect(needs).toBeVisible();
+            await expect(needs).toHaveText(vp.width === 390 ? /^あと3つ：題.* ほか$/ : 'あと3つ：題・本・ユーザー名');
+            expect(await cut()).toBeLessThanOrEqual(0);
+            // 全部の名前は title で読める
+            await expect(needs).toHaveAttribute('title', /タイトルがありません・.*本がありません/);
+            await typeTitle(page, '月の裏側の図書館');
+            await expect(needs).toHaveText(vp.width === 390 ? /^あと2つ：.*本/ : 'あと2つ：本・ユーザー名');
+            await expect(needs).toBeVisible();
+            expect(await cut()).toBeLessThanOrEqual(0);
+            await addBlock(page, 'book');
+            await page.locator('#art-drawer-list .art-drawer-item').first().click();
+            await expect(needs).toHaveText('あと1つ：ユーザー名');
+            await page.locator('#art-fs-done').click(); // 本の全画面から記事へ戻る
+            await expect(needs).toBeVisible();
+            expect(await cut()).toBeLessThanOrEqual(0);
+            if (vp.width === 390) { // 画面の幅が変わったら選び直す
+                await page.setViewportSize({ width: 320, height: 700 });
+                await expect.poll(cut).toBeLessThanOrEqual(0);
+                // 変えた直後 (保存の状態に譲って出ていない間) に選んだ字も、戻った時に切れない
+                await typeTitle(page, '');
+                await expect(needs).toHaveText(/^あと2つ/);
+                await expect(needs).toBeVisible();
+                expect(await cut()).toBeLessThanOrEqual(0);
+            }
+        });
+
+        test('マウスで記事を開いた時は ← にフォーカスの輪を出さない (一覧へ戻った時の行も同じ)。キーで開いた時は初めから出る (フォーカスの置き場は同じ)', async ({ page }) => {
+            await boot(page, FIN);
+            const ring = () => page.locator('#art-back').evaluate((e) => getComputedStyle(e).outlineStyle !== 'none');
+            await openCard(page, 'd1');
+            await expect(page.locator('#art-back')).toBeFocused();
+            expect(await ring()).toBe(false);
+            await page.locator('#art-back').click();
+            await expect(page.locator('#art-list-view')).toBeVisible();
+            await expect.poll(() => page.evaluate(() => document.activeElement.className)).toContain('pp-card-art');
+            expect(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle)).toBe('none');
+            // キーで開くと、初めから輪が出る
+            await page.keyboard.press('Enter');
+            await expect(page.locator('#art-back')).toBeFocused();
+            expect(await ring()).toBe(true);
+            // マウスで開いた後でも、キーを押したら出る
+            await page.locator('#art-back').click();
+            await expect(page.locator('#art-list-view')).toBeVisible();
+            await page.locator('#art-list-search').click(); // 一覧の別の所を押してから開く
+            await openCard(page, 'p1');
+            await expect(page.locator('#art-back')).toBeFocused();
+            expect(await ring()).toBe(false);
+            await page.keyboard.press('Shift');
+            await expect.poll(ring).toBe(true);
+        });
+
         test('記事の ⋯: 未push は 複製・戻す・削除。push済みは URL のコピーと管理画面 (送り先が GitHub の時は管理画面なし)。push は無い', async ({ page }) => {
             await boot(page, FIN, HUB);
             await openCard(page, 'd1');

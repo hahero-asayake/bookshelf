@@ -227,10 +227,14 @@
          * to が iframe の中の要素なら、先に枠 (frameElement) へ入ってから中の要素へ入れる (WebKit は枠を経ないと中へ入らない)
          */
         handoffFocus(hideRoot, to, { after = false } = {}) {
+            // 押した元に輪が出ていなかった (マウス・指で押した) か。先に外してから移すと、ブラウザは「キーで来た」と見て
+            // 行き先に輪を出す＝元の姿を引き継ぐ。輪を消す印は、キーを押すか、フォーカスが外れたら取る (イシュー#1065)
+            let quiet = false;
             if (!after) {
                 const root = typeof hideRoot === 'string' ? document.querySelector(hideRoot) : hideRoot;
                 const ae = document.activeElement;
                 if (!root || !ae || ae === document.body || !root.contains(ae)) return;
+                quiet = !ae.matches(':focus-visible');
                 this._blurInside(root);
             }
             // 入れ替えが描画の後になる面もあるので、行き先が見えるまで少しだけ待つ (約0.5秒で諦める)
@@ -246,11 +250,24 @@
                 const top = this.top();
                 if (top && top.el && !top.el.contains(fr || t)) { if (left > 0) setTimeout(() => tryFocus(left - 1), 50); return; }
                 if (fr && document.activeElement !== fr) { try { fr.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+                if (quiet && !fr) this._quietFocus(t);
                 try { t.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
             };
             // 入れ替えは同じ処理の中で済むことが多い＝その処理が終わった直後 (microtask) に先ず試す。
             // setTimeout まで待つと、その間に BODY を見た別の口 (下の面の先頭へ入れる等) が先に入れてしまう
             queueMicrotask(() => tryFocus(10));
+        }
+
+        // 移したフォーカスに輪を出さない印 (css の [data-focus-quiet])。次にキーを押すか、フォーカスが外れるまで
+        _quietFocus(t) {
+            t.setAttribute('data-focus-quiet', '');
+            const off = () => {
+                t.removeAttribute('data-focus-quiet');
+                document.removeEventListener('keydown', off, true);
+                t.removeEventListener('blur', off);
+            };
+            document.addEventListener('keydown', off, true);
+            t.addEventListener('blur', off);
         }
 
         // イシュー#935: メニューのキー。項目は [role=menuitem] (見えている物)。Tab で外へ出る代わりに閉じて開いた元へ戻す

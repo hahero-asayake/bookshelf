@@ -145,13 +145,15 @@ test('広告: ハブ×Plus (タグ登録済み) は 自分のタグ/付けない
     expect(errors).toEqual([]);
 });
 
-test('広告: Plus でタグ未登録なら「付けない」が既定・自分のタグは無効表示・その場の欄で登録すると選べる', async ({ page }) => {
+test('広告: Plus でタグ未登録ならどちらも選ばれていない (「広告」は出る)・自分のタグは無効表示・その場の欄で登録すると選べる', async ({ page }) => {
     const errors = await boot(page, { target: 'hub', plan: 'plus', affiliateId: '' });
     await newArticleWithBook(page);
     await openPanel(page);
     await openArtAdChoice(page);
     await expect(page.locator('#art-pub-ad input[value="own"]')).toBeDisabled();
-    await expect(page.locator('#art-pub-ad input[value="none"]')).toBeChecked();
+    // イシュー#1065: 選んでいない記事は、push すると「広告」が出る (art-ad-line-1065.spec.js)＝「付けない」が選ばれた姿にしない
+    await expect(page.locator('#art-pub-ad input[value="none"]')).not.toBeChecked();
+    await expect(page.locator('#art-pub-ad-note')).toContainText('「広告」ラベルが出ます');
     // イシュー#1022: 登録はアプリの設定へ行かずに済む (イシュー#1065: 欄は「送り先の設定」に在り、［自分の ID を登録する］でその場に重なる)
     await expect(page.locator('#art-pub-ad a.art-pub-link')).toHaveCount(0);
     await page.locator('#art-fin-own-set').click();

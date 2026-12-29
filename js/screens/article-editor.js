@@ -5188,6 +5188,7 @@ class _ArticleEditorMethods {
         const eff = this._artEffectiveAdTag(ctx);
         if (eff === 'operator') val.textContent = '運営の広告つき（無料では外せません）';
         else if (eff === 'own') val.textContent = `自分の ID（${ctx.ownTag}）`;
+        else if (eff === 'unset') val.textContent = 'ID は未登録（「広告」の表示あり）';
         else val.textContent = ctx.target === 'github' ? '付けない（運営の広告も付きません）' : '付けない';
     }
 
@@ -5941,10 +5942,36 @@ class _ArticleEditorMethods {
             if (!el) return;
             const ng = this._artFinishOn() && this._artDraft ? this._artPublishCheck().rows.filter((x) => x.required && !x.ok) : [];
             el.hidden = !ng.length;
-            el.textContent = ng.length ? `あと${ng.length}つ：${ng.map((x) => x.short || x.label).join('・')}` : '';
+            el.textContent = ng.length ? this._artNeedsText(el, ng.map((x) => x.short || x.label)) : '';
             if (ng.length) el.title = `pushできません。${ng.map((x) => x.ng).join('・')}`; else el.removeAttribute('title');
             if (el.parentElement) el.parentElement.classList.toggle('has-needs', !!ng.length);
         }, 0);
+    }
+
+    // 「あと n つ」の字。狭い幅で頭の1行に入りきらない時は、入る分だけ名前を出して残りを「ほか」にする (「…」で切らない)。題と状態が横に並ぶ広い幅は全部並べる
+    _artNeedsText(el, names) {
+        const head = `あと${names.length}つ`;
+        const all = `${head}：${names.join('・')}`;
+        const host = el.parentElement;
+        if (!host) return all;
+        if (window.ResizeObserver && !this._artNeedsRO) { // 幅が変わった (画面の向き・面が見えた) 時は選び直す
+            let w = host.clientWidth;
+            this._artNeedsRO = new ResizeObserver(() => { if (host.clientWidth !== w) { w = host.clientWidth; this._artSyncNeeds(); } });
+            this._artNeedsRO.observe(host);
+        }
+        const room = host.clientWidth;
+        if (!room || getComputedStyle(host).flexDirection !== 'column') return all;
+        // 出ていない間 (変えた直後は保存の状態に譲る) も測れるように、同じ字の形の見えない物で幅を測る
+        const probe = document.createElement('span');
+        probe.className = 'art-needs is-probe';
+        probe.setAttribute('aria-hidden', 'true');
+        probe.style.display = 'inline-block'; // 保存の状態に譲っている間の display:none に負けると、幅が 0 になり何でも「入る」と読む
+        host.appendChild(probe);
+        const fits = (t) => { probe.textContent = t; return Math.ceil(probe.getBoundingClientRect().width) <= room; };
+        let text = all;
+        for (let k = names.length - 1; !fits(text) && k >= 0; k--) text = k ? `${head}：${names.slice(0, k).join('・')} ほか` : head;
+        probe.remove();
+        return text;
     }
 
     // artFinish: 変えた直後の数秒は保存の状態を見せる (390 は1行に1つしか出せない・css .is-save-fresh)。過ぎたら「あと n つ」・変更ありの札へ戻す
@@ -6011,13 +6038,15 @@ class _ArticleEditorMethods {
     }
 
     // 記事ごとの広告タグの実効値。ハブ×Free は運営タグ固定 ('operator')。Plus/GitHub は own/none で、
-    // 未選択なら「自分のタグが登録済みなら own、未登録なら none」(タグ未登録で own は選べない)。
+    // 未選択なら自分のタグが登録済みの時 own。未登録の時は、GitHub なら none (リンクに何も付かず「広告」も出ない)、
+    // ハブ×Plus なら 'unset' (タグは付かないが、リンクは /go を通り「広告」が出る＝push した記事と同じ・イシュー#1065)。none にするのは本人が「付けない」を選んだ時だけ。
     _artEffectiveAdTag(ctx) {
         if (ctx.target === 'hub' && ctx.plan === 'free') return 'operator';
         const v = this._artDraft && this._artDraft.adTag;
         if (v === 'own' && ctx.ownTag) return 'own';
         if (v === 'none') return 'none';
-        return ctx.ownTag ? 'own' : 'none';
+        if (ctx.ownTag) return 'own';
+        return ctx.target === 'hub' ? 'unset' : 'none';
     }
 
     _artRenderPublishPanel() {
@@ -6188,6 +6217,7 @@ class _ArticleEditorMethods {
     }
     _artOwnTagLabel(tag) { return `自分の Amazon アソシエイト ID（${tag || '未登録'}）`; }
     _artAdNoteText(eff) {
+        if (eff === 'unset') return 'ID が未登録でも、Amazon のリンクがあれば「広告」ラベルが出ます。';
         return eff === 'none' ? 'アソシエイト ID を付けないため、「広告」ラベルは出ません。'
             : '広告のリンクがある時は、記事の冒頭に「広告」ラベルを自動で表示します。';
     }
