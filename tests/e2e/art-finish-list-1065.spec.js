@@ -169,7 +169,15 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await boot(page, FIN, HUB);
             await openCard(page, 'p1');
             await openFace(page);
+            // 広告は、無料プランで外せない事が行で読める。選ぶ所と説明は押して開く中
+            await expect(page.locator('#art-fin-ad-row')).toContainText('運営の広告つき（無料では外せません）');
+            await expect(page.locator('#art-pub-ad')).toBeHidden();
+            await page.locator('#art-fin-ad-row').click();
             await expect(page.locator('#art-pub-ad')).toContainText('商品リンクに運営の広告が付きます（無料プランでは外せません）');
+            await expect(page.locator('#art-pub-ad')).toBeVisible();
+            await page.goBack(); // 戻る1回で広告の1枚だけ閉じる
+            await expect(page.locator('#art-ad-sheet')).toBeHidden();
+            await expect(face(page)).toBeVisible();
             await page.locator('#art-pub-target-change').click();
             await expect(sheet(page)).toBeVisible();
             await page.locator('#publish-target-select').selectOption('github');
@@ -177,14 +185,20 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(sheet(page)).toBeHidden();
             await expect(face(page)).toBeVisible();
             await expect(page.locator('#art-pub-target-change')).toContainText('自分の GitHub');
+            await expect(page.locator('#art-fin-ad-row')).toContainText('付けない（運営の広告も付きません）');
+            await page.locator('#art-fin-ad-row').click();
             await expect(page.locator('#art-pub-ad')).toContainText('運営の広告は付きません');
             await expect(page.locator('#art-pub-ad')).toContainText('自分の Amazon アソシエイト ID（未登録）');
             await page.locator('#art-fin-own-set').click(); // 登録する所へ
             await page.locator('#setting-affiliate-id').fill('mytag-22');
             await page.goBack();
             await expect(sheet(page)).toBeHidden();
-            await expect(face(page)).toBeVisible();
+            await expect(page.locator('#art-ad-sheet')).toBeVisible(); // 開いた所 (広告の1枚) へ戻る
             await expect(page.locator('#art-pub-ad')).toContainText('自分の Amazon アソシエイト ID（mytag-22）');
+            await expect(page.locator('#art-fin-ad-row')).toContainText('自分の ID（mytag-22）');
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#art-ad-sheet')).toBeHidden();
+            await expect(face(page)).toBeVisible();
         });
 
         test('リポジトリが未設定のまま一覧から push すると、［送り先を選ぶ］で「送り先の設定」が開く', async ({ page }) => {

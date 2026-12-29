@@ -155,7 +155,7 @@ class _ArticleEditorMethods {
         if (this.userData && this.userData.settings && this.userData.settings.ackFreeAffiliate) return true;
         const ok = await confirmDialog({
             title: '無料プランの広告について',
-            message: '無料プランでは、記事の Amazon 商品リンクに運営（Asayake）のアフィリエイト ID が付き、その収益は運営に入ります。\n\n自分の収益にしたい、または広告を付けたくない場合は Plus プランをご利用ください。',
+            message: '無料プランでは、記事の Amazon 商品リンクに運営（Asayake）のアソシエイト ID が付き、その収益は運営に入ります。\n\n自分の収益にしたい、または広告を付けたくない場合は Plus プランをご利用ください。',
             okLabel: '同意してpush', cancelLabel: 'やめる'
         });
         if (!ok) return false;
@@ -319,6 +319,17 @@ class _ArticleEditorMethods {
             const sh = document.getElementById('art-target-sheet');
             if (!sh || sh.hidden) return;
             this._artCloseTargetSheet();
+            e.stopImmediatePropagation();
+            e.preventDefault();
+        }, true);
+        // イシュー#1065 artFinish: 「仕上げとpush」の広告の行と、押して開く1枚。Esc はこの画面だけを閉じる
+        on('art-fin-ad-row', 'click', () => this._artOpenAdSheet());
+        on('art-ad-sheet', 'click', (e) => { if (e.target.closest('[data-close]')) this._artCloseAdSheet(); });
+        window.Surface.onEsc(document, (e) => {
+            const sh = document.getElementById('art-ad-sheet');
+            const target = document.getElementById('art-target-sheet');
+            if (!sh || sh.hidden || (target && !target.hidden)) return; // 上に「送り先の設定」が重なっている時は、そちらが先
+            this._artCloseAdSheet();
             e.stopImmediatePropagation();
             e.preventDefault();
         }, true);
@@ -1349,6 +1360,22 @@ class _ArticleEditorMethods {
     }
 
     // 「送り先の設定」の中身を今の設定に合わせる
+    // 「仕上げとpush」の広告の1枚 (選ぶ所・Plus を見る・説明)
+    _artOpenAdSheet() {
+        const sheet = document.getElementById('art-ad-sheet');
+        if (!sheet || !sheet.hidden) return;
+        sheet.hidden = false;
+        this._surface().open('art-ad-sheet', { close: (o) => this._artCloseAdSheet(o), extra: { articleId: this._artEditingId } });
+        document.getElementById('art-ad-sheet-done').focus({ preventScroll: true });
+    }
+    _artCloseAdSheet({ fromHistory = false } = {}) {
+        const sheet = document.getElementById('art-ad-sheet');
+        if (!sheet || sheet.hidden) return;
+        sheet.hidden = true;
+        this._surface().close('art-ad-sheet', { fromHistory });
+        const back = document.getElementById('art-fin-ad-row');
+        if (back && back.getClientRects().length) back.focus({ preventScroll: true });
+    }
     _artSyncTargetSheet() {
         const ctx = this._artPublishContext();
         this._artSyncTargetControls(ctx);
@@ -1356,6 +1383,8 @@ class _ArticleEditorMethods {
         const hub = SyncConfigManager.load().hub || {};
         const name = document.getElementById('art-target-name-sec');
         if (name) name.hidden = !isHub;
+        const gh = document.getElementById('art-target-gh-note');
+        if (gh) gh.hidden = isHub;
         const nm = document.getElementById('art-target-name');
         if (nm) nm.textContent = ctx.name || '未設定（管理画面で決めます）';
         const page = document.getElementById('art-target-page');
@@ -3464,7 +3493,8 @@ class _ArticleEditorMethods {
         // ③ artLookList (イシュー#770・#769＝#741 案B): 選択肢を縦一列にする。CSS は #art-look-sheet.is-look-list の時だけ効く
         sheet.classList.toggle('is-look-list', this._artLookListOn());
         sheet.hidden = false;
-        { const pm = document.getElementById('art-publish-modal'); if (pm) { pm.classList.toggle('is-looking', this._artFinOpen()); if (pm.classList.contains('is-pushed')) { pm.classList.remove('is-pushed'); this._artRenderPublishPanel(); } } }
+        { const pm = document.getElementById('art-publish-modal'); if (pm) { pm.classList.toggle('is-looking', this._artFinOpen()); } }
+        this._artFinScrollTop(); // 選ぶ間は、出る姿の頭 (題と最初のブロック) を見せる
         this._artPlaceLookSheet();
         if (!this._artLookPlaceBound) {
             // setInterval では計らない。開いた時・resize・引き出しの開閉の時だけ計る
@@ -3511,6 +3541,7 @@ class _ArticleEditorMethods {
         if (!host) return;
         const esc = BookshelfEscape.escapeHtml;
         const theme = PublishArticleStore.normalizeTheme(this._artDraft.theme);
+        this._artRenderLookRow();
         const lay = this._artThemeItems('layout').filter(it => it.selectable).map(it => `<button type="button" class="art-lk-lay" role="radio" aria-checked="${theme.layout === it.id}" data-look-kind="layout" data-look-id="${esc(it.id)}"><span class="h-icon" data-icon="${esc(it.icon)}" data-icon-size="20"></span><span>${esc(it.label)}</span></button>`).join('');
         const colors = this._artThemeItems('color').filter(it => it.selectable);
         const col = colors.map(it => {
@@ -5019,6 +5050,22 @@ class _ArticleEditorMethods {
                 const mv = (id, to) => { const el = document.getElementById(id); const host = document.getElementById(to); if (el && host) host.appendChild(el); };
                 mv('art-look-btn', 'art-fin-look-slot');
                 mv('art-tag-row-wrap', 'art-fin-tag-slot');
+                mv('art-pub-target', 'art-fin-target-slot');
+                mv('art-pub-ad', 'art-ad-slot');
+                // 見た目の口も、ほかの3つと同じ1行 (アイコン・名前・今の値・›) にする
+                const look = document.getElementById('art-look-btn');
+                if (look) {
+                    look.className = 'art-tag-row art-edit-only';
+                    look.innerHTML = '<span class="h-icon" data-icon="palette" data-icon-size="16"></span><span class="art-tag-row-lbl">見た目</span><span id="art-fin-look-val" class="art-tag-row-val"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span>';
+                    look.removeAttribute('aria-label');
+                    look.setAttribute('aria-haspopup', 'dialog');
+                }
+                // 並びは 頭 → (push の後) 記事の URL → 足りない物 → 出る姿 → 4行 → push。← は頭の行の中に置いて題と中央をそろえる
+                const body = pm.querySelector('.art-pub-body');
+                const head = pm.querySelector('.modal-header');
+                const el = (id) => document.getElementById(id);
+                if (body) body.prepend(el('art-pub-done'), el('art-pub-check'));
+                if (head) { head.prepend(el('art-pub-close')); head.append(el('art-fin-note')); }
                 const sheet = document.getElementById('art-look-sheet');
                 if (sheet) pm.appendChild(sheet);
                 const close = document.getElementById('art-pub-close');
@@ -5055,10 +5102,36 @@ class _ArticleEditorMethods {
             return;
         }
         if (gen !== this._artFinGen) return;
+        const y = frame.contentWindow.scrollY; // 見ている所を保つ (見た目を替えて見比べる間に頭へ飛ばない)
         const doc = frame.contentDocument; // 同じ枠の中身だけを書き換える (srcdoc の入れ直しは履歴に積まれる・イシュー#284)
         doc.open(); doc.write(html); doc.close();
+        if (y) frame.contentWindow.scrollTo(0, y);
         const th = PublishArticleStore.normalizeTheme(this._artDraft.theme);
         frame.dataset.look = `${th.layout}/${th.color}`;
+    }
+
+    _artFinScrollTop() {
+        const frame = document.getElementById('art-fin-frame');
+        if (frame && frame.contentWindow) frame.contentWindow.scrollTo(0, 0);
+    }
+
+    // 見た目の行の今の値 (「書影を大きく・深緑・白地」)
+    _artRenderLookRow() {
+        const val = document.getElementById('art-fin-look-val');
+        if (!val || !this._artDraft) return;
+        const th = PublishArticleStore.normalizeTheme(this._artDraft.theme);
+        const name = (kind) => { const it = this._artThemeItems(kind).find((x) => x.id === th[kind]); return it ? it.label : ''; };
+        val.textContent = [name('layout'), name('color')].filter(Boolean).join('・');
+    }
+
+    // 広告の行の今の値。無料プランで外せない事は、開かなくても行で読めるようにする
+    _artRenderAdRow(ctx) {
+        const val = document.getElementById('art-fin-ad-val');
+        if (!val) return;
+        const eff = this._artEffectiveAdTag(ctx);
+        if (eff === 'operator') val.textContent = '運営の広告つき（無料では外せません）';
+        else if (eff === 'own') val.textContent = `自分の ID（${ctx.ownTag}）`;
+        else val.textContent = ctx.target === 'github' ? '付けない（運営の広告も付きません）' : '付けない';
     }
 
     _artFinSetWidth(pc) {
@@ -5072,6 +5145,7 @@ class _ArticleEditorMethods {
     // 足りない物の行を押した時の直す所。題・本はエディタへ戻る、タグはその場で選ぶ
     _artFinFix(key) {
         if (key === 'tags') { this._artOpenTagSheet({ from: 'pub' }); return; }
+        if (key === 'repo') { this._artOpenTargetSheet({ focusRepo: true }); return; }
         if (key === 'username') { this._openSettingsModal('account-section'); return; } // 面を閉じて段を引き継ぐのは _openSettingsModal の側
         this._artClosePublishPanel();
     }
@@ -5817,6 +5891,10 @@ class _ArticleEditorMethods {
         if (this._artFinishOn() && this._artPushTarget() === 'hub' && !((SyncConfigManager.load().hub || {}).username)) {
             rows.splice(2, 0, { key: 'username', label: 'ユーザー名', required: true, ok: false, ng: 'URLに使うユーザー名がまだです' });
         }
+        // artFinish: 送り先が GitHub で、連携かリポジトリがまだの時も、push を止める物の1つ (押すと「送り先の設定」)
+        if (this._artFinishOn() && this._artPubTargetMissing()) {
+            rows.splice(2, 0, { key: 'repo', label: 'リポジトリ', required: true, ok: false, ng: 'pushするリポジトリがまだです' });
+        }
         return { rows, blocked: rows.some(r => r.required && !r.ok), warns: rows.filter(r => !r.required && !r.ok).length };
     }
 
@@ -5870,8 +5948,14 @@ class _ArticleEditorMethods {
         if (go) go.disabled = check.blocked;
         const finFace = this._artFinishOn();
         if (finFace && det && list) {
-            // artFinish: 足りない物はいつも開いて見せ、押すと直す所へ。push を止める理由は［pushする］の title にも出す
-            det.open = check.rows.some(r => !r.ok);
+            // artFinish: 足りない物が在る時だけ開き、直す行だけを出す (そろっている行は中でもう1段畳む)。押すと直す所へ。push を止める理由は［pushする］の title にも出す
+            const okRows = [...list.querySelectorAll('.art-pub-check-row.is-ok')];
+            if (okRows.length) {
+                const li = document.createElement('li');
+                li.innerHTML = `<details class="art-fin-ok"><summary>そろっている物（${okRows.length}件）</summary><ul class="art-pub-check-list"></ul></details>`;
+                li.querySelector('ul').append(...okRows);
+                list.appendChild(li);
+            }
             const reqNg = check.rows.filter(r => r.required && !r.ok);
             if (sum) sum.innerHTML = `<span class="h-icon" data-icon="${reqNg.length ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>${reqNg.length ? `pushできません。あと${reqNg.length}つ：${reqNg.map(r => r.short || r.label).join('・')}` : `足りない物はありません${check.warns ? `（確認が${check.warns}件）` : ''}`}`;
             list.querySelectorAll('.art-pub-check-row:not(.is-ok)').forEach(li => {
@@ -5916,10 +6000,7 @@ class _ArticleEditorMethods {
                 ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の一覧・タグ検索に載りません。</p>' : ''}
                 <p class="art-pub-note art-pub-name-line">${nameLine}</p>`;
             // artFinish: 送り先は1行 (押すと「送り先の設定」)。切り替えの欄と名前の変え方はその中に在る
-            if (finFace) tgt.innerHTML = `<button type="button" id="art-pub-target-change" class="art-tag-row art-fin-target" aria-haspopup="dialog"><span class="h-icon" data-icon="upload-cloud" data-icon-size="16"></span><span class="art-tag-row-lbl">送り先</span><span class="art-tag-row-val">${label}</span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></button>
-                ${this._artPubTargetMissing() ? '<p class="art-pub-note" id="art-fin-target-missing">pushするには、送り先の設定でリポジトリを選びます。</p>' : ''}
-                ${ctx.target === 'github' ? '<p class="art-pub-note">Asayake Reads の一覧・タグ検索には載りません。</p>' : ''}
-                <p class="art-pub-note art-pub-name-line">${ctx.name ? `${esc(ctx.name)} としてpushします。` : '名前が未設定です。'}</p>`;
+            if (finFace) tgt.innerHTML = `<button type="button" id="art-pub-target-change" class="art-tag-row art-fin-target" aria-haspopup="dialog"><span class="h-icon" data-icon="send" data-icon-size="16"></span><span class="art-tag-row-lbl">送り先</span><span class="art-tag-row-val">${label}（${ctx.name ? esc(ctx.name) : '名前は未設定'}）</span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></button>`;
             document.getElementById('art-pub-target-change').addEventListener('click', () => this._artTogglePubTarget());
         }
         // イシュー#1022: 送り先の切り替え (前は公開の設定の画面)。GitHub の連携の案内は、送り先に GitHub を選んでいて未連携の時だけ
@@ -5945,6 +6026,8 @@ class _ArticleEditorMethods {
             if (finFace && eff === 'operator' && !(this.userData && this.userData.settings && this.userData.settings.ackFreeAffiliate)) html += '<p class="art-pub-note" id="art-fin-ad-first">初めてpushする時に、1度だけ確かめが出ます。</p>';
             ad.innerHTML = html;
             { const own = document.getElementById('art-fin-own-set'); if (own) own.addEventListener('click', () => this._artOpenTargetSheet()); }
+            this._artRenderAdRow(ctx);
+            this._artRenderLookRow();
             ad.querySelectorAll('input[name="art-pub-adtag"]').forEach(r => r.addEventListener('change', () => {
                 this._artDraft.adTag = r.value;
                 this._artScheduleSave();
@@ -5998,6 +6081,7 @@ class _ArticleEditorMethods {
         document.querySelectorAll('#art-pub-ad input[name="art-pub-adtag"]').forEach(r => { r.checked = r.value === eff; });
         const note = document.getElementById('art-pub-ad-note');
         if (note) note.textContent = this._artAdNoteText(eff);
+        this._artRenderAdRow(ctx);
     }
     _artOwnTagLabel(tag) { return `自分の Amazon アソシエイト ID（${tag || '未登録'}）`; }
     _artAdNoteText(eff) {
@@ -6083,8 +6167,8 @@ class _ArticleEditorMethods {
                 const pm = document.getElementById('art-publish-modal');
                 if (pm && this._artFinishOn()) { // artFinish: 同じ面が「pushしました」に変わる。URL は一番上＝下へ送った所から押した時も見えるように頭へ戻す
                     pm.classList.add('is-pushed');
-                    const body = pm.querySelector('.art-pub-body');
-                    if (body) body.scrollTop = 0;
+                    pm.querySelector('.art-pub-content').scrollTop = 0;
+                    this._artFinScrollTop();
                 }
             }
         } finally {

@@ -24,6 +24,11 @@ export const OPENERS_ARTICLE = {
         root: '#art-list-sheet',
         open: async (page) => { await page.locator('#art-list-sort-btn').click(); },
     },
+    'art-ad-sheet': { // #1065: 「仕上げとpush」の広告の1枚。行は artFinish が入の時だけ出る
+        after: 'art-publish',
+        root: '#art-ad-sheet',
+        open: async (page) => { await page.locator('#art-fin-ad-row').click(); },
+    },
     'art-target-sheet': { // #1065: 送り先の設定。一覧の頭の口は artFinish が入の時だけ出る
         after: 'publish-list-filled',
         root: '#art-target-sheet',

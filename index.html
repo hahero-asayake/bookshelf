@@ -771,7 +771,7 @@
                     <p class="about-credit"><span class="h-icon" data-icon="library" data-icon-size="14"></span><strong>AsayakeBookshelf</strong> — by <a href="https://github.com/hahero-asayake" target="_blank" rel="noopener">hahero</a></p>
                     <p class="about-version">バージョン <span data-app-release>v1.0.0</span></p>
                     <p class="about-affiliate">
-                        <span class="h-icon" data-icon="info" data-icon-size="14"></span><strong>アフィリエイト開示:</strong> AsayakeBookshelf（運営: hahero）は Amazon.co.jp アソシエイトとして適格販売により収入を得ています。無料プランで公開したページの商品リンクには運営のアフィリエイト ID が付きます。
+                        <span class="h-icon" data-icon="info" data-icon-size="14"></span><strong>アフィリエイト開示:</strong> AsayakeBookshelf（運営: hahero）は Amazon.co.jp アソシエイトとして適格販売により収入を得ています。無料プランで公開したページの商品リンクには運営のアソシエイト ID が付きます。
                     </p>
                     <p class="about-links">
                         <a href="legal/terms.html" target="_blank" rel="noopener">利用規約</a>
@@ -909,10 +909,10 @@
                     </div>
                     <div id="art-head-menu" class="art-more-menu" role="menu" hidden>
                         <a id="art-head-admin" class="art-more-item" role="menuitem" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>管理画面を開く</a>
-                        <p id="art-head-free-note" class="pp-head-free-note" hidden>無料プランの記事は、商品リンクに運営（Asayake）のアフィリエイト ID が付きます（読者の購入価格は変わりません）。自分の ID にする・広告なしにするには <strong>Plus</strong> をご利用ください。</p>
+                        <p id="art-head-free-note" class="pp-head-free-note" hidden>無料プランの記事は、商品リンクに運営（Asayake）のアソシエイト ID が付きます（読者の購入価格は変わりません）。自分の ID にする・広告なしにするには <strong>Plus</strong> をご利用ください。</p>
                     </div>
                 </div>
-                <p id="art-free-notice" class="pp-free-notice" hidden><span class="h-icon" data-icon="info" data-icon-size="13"></span><span class="pp-free-notice-text">無料プランの記事は、商品リンクに運営（Asayake）のアフィリエイト ID が付きます（読者の購入価格は変わりません）。自分の ID にする・広告なしにするには <strong>Plus</strong> をご利用ください。</span></p>
+                <p id="art-free-notice" class="pp-free-notice" hidden><span class="h-icon" data-icon="info" data-icon-size="13"></span><span class="pp-free-notice-text">無料プランの記事は、商品リンクに運営（Asayake）のアソシエイト ID が付きます（読者の購入価格は変わりません）。自分の ID にする・広告なしにするには <strong>Plus</strong> をご利用ください。</span></p>
                 <p id="art-store-notice" class="pp-free-notice pp-store-notice" hidden><span class="h-icon" data-icon="alert-triangle" data-icon-size="13"></span><span id="art-store-notice-text" class="pp-free-notice-text"></span><button id="art-store-notice-btn" class="btn btn-secondary btn-small" type="button" hidden></button></p>
                 <!-- イシュー#779: 一覧の検索・並べ替え・絞り込み (切り替え bookshelf.flag.artListTools)。検索の語と絞り込みは閉じると消え、並び順だけ端末が覚える -->
                 <div id="art-list-tools" class="pp-list-tools" hidden>
@@ -1005,6 +1005,7 @@
                     <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">送り先の設定</span><button type="button" id="art-target-sheet-done" class="btn btn-primary btn-small" data-close>完了</button></div>
                     <p class="art-target-lead">一度決めれば、記事ごとに選ぶ必要はありません。</p>
                     <div id="art-target-slot"></div>
+                    <p id="art-target-gh-note" class="art-target-lead" hidden>Asayake Reads の一覧・タグ検索には載りません。</p>
                     <div id="art-target-own-slot"></div>
                     <div id="art-target-name-sec"><div class="art-ls-sec">Asayake Reads での名前</div><p id="art-target-name" class="art-target-name"></p></div>
                     <div id="art-target-links" class="art-target-links"><a id="art-target-page" class="art-more-item" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>自分のページを開く</a></div>
@@ -1216,7 +1217,8 @@
                 <!-- イシュー#1065 artFinish: 「仕上げとpush」の面だけに出る物 (.art-fin-only)。出る姿は記事を組む口 (generator.build) の結果をそのまま枠に入れる -->
                 <p class="art-fin-only art-fin-note" id="art-fin-note">ここで変えた事は、pushしなくても残ります。</p>
                 <div class="art-fin-only art-fin-pv" id="art-fin-pv">
-                    <div class="art-fin-pv-bar" role="group" aria-label="表示幅">
+                    <div class="art-fin-pv-bar" role="group" aria-label="出る姿の幅">
+                        <span class="art-fin-pv-lbl">出る姿</span>
                         <button type="button" id="art-fin-w-sp" class="btn btn-secondary btn-small" aria-pressed="true">スマホ幅</button>
                         <button type="button" id="art-fin-w-pc" class="btn btn-secondary btn-small" aria-pressed="false">PC幅</button>
                     </div>
@@ -1225,6 +1227,8 @@
                 <div class="art-fin-only art-fin-rows" id="art-fin-rows">
                     <div id="art-fin-look-slot" class="art-fin-slot"></div>
                     <div id="art-fin-tag-slot" class="art-fin-slot"></div>
+                    <div class="art-fin-slot"><button type="button" id="art-fin-ad-row" class="art-tag-row" aria-haspopup="dialog"><span class="h-icon" data-icon="badge-percent" data-icon-size="16"></span><span class="art-tag-row-lbl">広告</span><span id="art-fin-ad-val" class="art-tag-row-val"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></button></div>
+                    <div id="art-fin-target-slot" class="art-fin-slot"></div>
                 </div>
                 <details class="art-pub-sec art-pub-check" id="art-pub-check">
                     <summary id="art-pub-check-sum"></summary>
@@ -1297,6 +1301,14 @@
                 <button type="button" id="art-pub-cancel" class="btn btn-secondary btn-small">閉じる</button>
                 <button type="button" id="art-fin-to-list" class="btn btn-secondary btn-small art-fin-only">一覧へ</button>
                 <button type="button" id="art-pub-go" class="btn btn-primary btn-small"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span id="art-pub-go-label">pushする</span></button>
+            </div>
+        </div>
+        <!-- イシュー#1065 artFinish: 広告の行を押した時の1枚 (Surface の art-ad-sheet)。中身は push のパネルの広告の節 (#art-pub-ad) を移す -->
+        <div id="art-ad-sheet" class="art-add-sheet art-list-sheet art-ad-sheet" role="dialog" aria-modal="true" aria-label="広告" hidden>
+            <div class="art-add-sheet-backdrop" data-close></div>
+            <div class="art-add-sheet-panel">
+                <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">広告（Amazon アソシエイト）</span><button type="button" id="art-ad-sheet-done" class="btn btn-primary btn-small" data-close>完了</button></div>
+                <div id="art-ad-slot" class="art-ad-slot"></div>
             </div>
         </div>
     </div>

@@ -62,6 +62,21 @@ const openFace = async (page) => {
     await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げとpush');
     await expect.poll(() => page.locator('#art-fin-frame').getAttribute('data-look')).not.toBeNull(); // 出る姿が描けた
 };
+// p1 に本を1冊入れて、push を止める物が無い記事にする (タグは付けない＝確認が残る)
+const giveBook = (page) => page.evaluate(() => { const st = window.bookshelf.publishArticleStore; const a = st.articles().find((x) => x.id === 'p1'); a.blocks.push({ id: 'bk1', type: 'book', asin: 'B000000001', show: { shortMemo: true, rating: true } }); });
+// 出る姿の題・4行・［pushする］の、画面の中での場所 (hit＝真ん中を押すとその物に当たる)
+const faceRects = (page) => page.evaluate(() => {
+    const frame = document.getElementById('art-fin-frame');
+    const f = frame.getBoundingClientRect();
+    const h = frame.contentDocument.querySelector('h1').getBoundingClientRect();
+    const at = (x, y) => document.elementFromPoint(x, y);
+    const out = [{ id: '題', top: f.top + h.top, bottom: f.top + h.bottom, hit: at(f.left + h.left + 20, f.top + (h.top + h.bottom) / 2) === frame }];
+    for (const id of ['#art-look-btn', '#art-tag-row', '#art-fin-ad-row', '#art-pub-target-change', '#art-pub-go']) {
+        const el = document.querySelector(id); const r = el.getBoundingClientRect(); const t = at((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        out.push({ id, top: r.top, bottom: r.bottom, hit: !!t && el.contains(t) });
+    }
+    return out;
+});
 const frameText = (page) => page.frameLocator('#art-fin-frame').locator('body');
 
 for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマホ 390', width: 390, height: 844 }]) {
@@ -101,7 +116,13 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             const panel = await sheet.locator('.art-add-sheet-panel').boundingBox();
             const seen = vp.width <= 900 ? Math.min(pv.y + pv.height, panel.y) - Math.max(pv.y, 0) : Math.min(pv.x + pv.width, panel.x) - pv.x;
             expect(seen).toBeGreaterThan(150);
-            if (vp.width <= 900) await expect(page.locator('#art-pub-check')).toBeHidden();
+            if (vp.width <= 900) {
+                for (const gone of ['#art-pub-check', '#art-look-btn', '#art-tag-row', '#art-pub-go']) await expect(page.locator(gone)).toBeHidden();
+                // 出る姿の頭 (題) が、選ぶ画面に隠れず見えている
+                const h1 = await page.frameLocator('#art-fin-frame').locator('h1').first().boundingBox();
+                expect(h1.y).toBeGreaterThan(pv.y - 1);
+                expect(h1.y + h1.height).toBeLessThan(panel.y);
+            }
             await page.goBack(); // 戻る1回で見た目の段だけ閉じる
             await expect(sheet).toBeHidden();
             await expect(face(page)).toBeVisible();
@@ -199,9 +220,10 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-needs')).toBeHidden();
             await page.locator('#art-publish-header').click();
             await expect(face(page)).toBeVisible();
-            await expect(page.locator('#art-fin-ad-first')).toBeVisible(); // 無料プランの確かめは止める物に入れず、広告の行で先に知らせる
+            await page.locator('#art-fin-ad-row').click();
+            await expect(page.locator('#art-fin-ad-first')).toBeVisible(); // 無料プランの確かめは止める物に入れず、広告の1枚で先に知らせる
+            await page.locator('#art-ad-sheet-done').click();
             await expect(page.locator('#art-pub-go')).toBeEnabled();
-            await page.locator('#art-pub-target-change').scrollIntoViewIfNeeded(); // 下へ送った所から push しても、URL は見える所に出る
             await page.locator('#art-pub-go').click();
             await page.getByRole('button', { name: '同意してpush' }).click();
             await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
@@ -211,6 +233,9 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-fin-admin a')).toBeVisible();
             await expect(page.locator('#art-pub-go')).toBeHidden(); // push の後の主のボタンは［一覧へ］
             await expect(page.locator('#art-fin-to-list')).toHaveClass(/btn-primary/);
+            // push の後に残すのは、記事の URL・管理画面の案内・［一覧へ］と出る姿だけ
+            await expect(page.locator('#art-fin-frame')).toBeVisible();
+            for (const gone of ['#art-pub-check', '#art-look-btn', '#art-tag-row', '#art-fin-ad-row', '#art-pub-target-change']) await expect(page.locator(gone)).toBeHidden();
             // URL は出る姿より上
             const y = async (sel) => (await page.locator(sel).boundingBox()).y;
             if (vp.width <= 900) expect(await y('#art-pub-done')).toBeLessThan(await y('#art-fin-pv'));
@@ -227,7 +252,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             const bad = await page.evaluate(() => {
                 const out = [];
                 const m = document.getElementById('art-publish-modal');
-                m.querySelectorAll('#art-pub-close, #art-fin-w-sp, #art-fin-w-pc, #art-look-btn, #art-tag-row, #art-pub-go').forEach((el) => {
+                m.querySelectorAll('#art-pub-close, #art-fin-w-sp, #art-fin-w-pc, #art-look-btn, #art-tag-row, #art-fin-ad-row, #art-pub-target-change, #art-pub-check-sum, #art-pub-go').forEach((el) => {
                     const r = el.getBoundingClientRect();
                     if (!r.width) { out.push(`${el.id}: 見えない`); return; }
                     if (window.innerWidth <= 900 && r.height < 43.5) out.push(`${el.id}: 高さ ${r.height}`);
@@ -238,6 +263,77 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
                 return out;
             });
             expect(bad).toEqual([]);
+        });
+
+        test('足りない物が無い記事は、送らずに 題・4行・［pushする］が1画面に入り、重ならない', async ({ page }) => {
+            await boot(page, FIN);
+            await giveBook(page);
+            for (const h of vp.width <= 900 ? [vp.height, 664] : [vp.height]) {
+                await page.setViewportSize({ width: vp.width, height: h });
+                await openCard(page, 'p1');
+                await openFace(page);
+                await expect(page.locator('#art-pub-check-sum')).toContainText('足りない物はありません（確認が');
+                await expect(page.locator('#art-pub-check-list')).toBeHidden(); // 1行に畳む
+                const rects = await faceRects(page);
+                expect(rects.map((r) => r.id)).toEqual(['題', '#art-look-btn', '#art-tag-row', '#art-fin-ad-row', '#art-pub-target-change', '#art-pub-go']);
+                let prev = 0;
+                for (const r of rects) {
+                    if (vp.width <= 900 || r.id !== '題') { expect(r.top, `${r.id} が上の物と重なる (高さ ${h})`).toBeGreaterThanOrEqual(prev - 0.5); prev = r.bottom; }
+                    expect(r.bottom, `${r.id} が画面の外 (高さ ${h})`).toBeLessThanOrEqual(h);
+                    expect(r.hit, `${r.id} の真ん中に別の物が重なる (高さ ${h})`).toBe(true);
+                }
+                expect(new Set(rects.slice(1, 5).map((r) => Math.round(r.bottom - r.top))).size).toBe(1); // 4行の高さがそろう
+                // 4行とも今の値が出ていて、切れていない
+                const vals = await page.locator('#art-fin-rows .art-tag-row-val').evaluateAll((els) => els.map((e) => ({ t: e.textContent, cut: e.scrollWidth > e.clientWidth + 1 })));
+                expect(vals).toHaveLength(4);
+                for (const v of vals) { expect(v.t).not.toBe(''); expect(v.cut, v.t).toBe(false); }
+                await page.locator('#art-pub-check-sum').click(); // 押すと開く
+                await expect(page.locator('.art-pub-check-row[data-check="tags"]')).toBeVisible();
+                await expect(page.locator('.art-pub-check-row[data-check="title"]')).toBeHidden(); // そろっている行はもう1段の中
+                await page.locator('.art-fin-ok > summary').click();
+                await expect(page.locator('.art-pub-check-row[data-check="title"]')).toBeVisible();
+                await page.locator('#art-pub-close').click();
+                await page.goBack();
+                await expect(page.locator('#art-list .pp-card[data-id="p1"]')).toBeVisible();
+            }
+        });
+
+        test('［スマホ幅］は 390 前後、［PC幅］は記事の PC の並びになる', async ({ page }) => {
+            await boot(page, FIN);
+            await openCard(page, 'p1');
+            await openFace(page);
+            const inner = () => page.evaluate(() => { const w = document.getElementById('art-fin-frame').contentWindow; return { w: w.innerWidth, pc: w.matchMedia('(min-width: 641px)').matches }; });
+            const sp = await inner();
+            expect(Math.abs(sp.w - 390)).toBeLessThanOrEqual(2);
+            expect(sp.pc).toBe(false);
+            await page.locator('#art-fin-w-pc').click();
+            await expect.poll(async () => (await inner()).pc).toBe(true);
+            await page.locator('#art-fin-w-sp').click();
+            await expect.poll(async () => (await inner()).w).toBe(sp.w);
+        });
+
+        test('面の頭は、←・アイコン・題の縦の中央がそろう', async ({ page }) => {
+            await boot(page, FIN);
+            await openCard(page, 'p1');
+            await openFace(page);
+            const mids = await page.evaluate(() => ['#art-pub-close', '#art-pub-close svg', '#art-pub-title .h-icon', '#art-pub-title-text'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return (r.top + r.bottom) / 2; }));
+            expect(Math.max(...mids) - Math.min(...mids)).toBeLessThanOrEqual(1);
+        });
+
+        test('送り先が GitHub でリポジトリが未設定なら、「あと n つ」と足りない物に出て、押すと「送り先の設定」が開く', async ({ page }) => {
+            await boot(page, FIN, { method: 'local', hub: { username: 'u1065' }, github: { token: 'dummy-for-test' }, publish: { target: 'github' } });
+            await giveBook(page);
+            await openCard(page, 'p1');
+            await expect(page.locator('#art-needs')).toHaveText('あと1つ：リポジトリ');
+            await page.locator('#art-publish-header').click();
+            await expect(page.locator('#art-pub-check-sum')).toContainText('pushできません。あと1つ：リポジトリ');
+            await expect(page.locator('#art-pub-go')).toBeDisabled();
+            await page.locator('.art-pub-check-row[data-check="repo"]').click();
+            await expect(page.locator('#art-target-sheet')).toBeVisible();
+            await expect(page.locator('#publish-repo-select')).toBeFocused();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#art-target-sheet')).toBeHidden();
+            await expect(face(page)).toBeVisible();
         });
     });
 }
