@@ -187,7 +187,9 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
         test('ユーザー名が無い時は足りない物に出て、押すと設定のアカウントへ行く', async ({ page }) => {
             await boot(page, FIN, { method: 'local', hub: {} });
             await openCard(page, 'p1');
-            await expect(page.locator('#art-needs')).toContainText('ユーザー名');
+            // 390 は入る分だけ名前を出し、残りは「ほか」(字の形が広い端末では「あと2つ：本 ほか」)＝名前の全部は title で見る
+            await expect(page.locator('#art-needs')).toContainText('あと2つ');
+            await expect(page.locator('#art-needs')).toHaveAttribute('title', /ユーザー名/);
             await page.locator('#art-publish-header').click();
             await expect(face(page)).toBeVisible();
             await expect(page.locator('#art-pub-go')).toBeDisabled();
