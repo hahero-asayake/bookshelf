@@ -1004,6 +1004,8 @@
                         <!-- イシュー#1065 artFinish: 頭の題は読むだけ (打つ所は記事の中)。切り替えが入の時だけ出し、上の入力欄は隠して値の受け渡しに使う -->
                         <span id="art-title-text" class="art-title-text"></span>
                         <span id="art-save-status" class="art-save-status"></span>
+                        <!-- イシュー#1065 artFinish: push を止める物「あと n つ：題・本」(中身は _artSyncNeeds) -->
+                        <span id="art-needs" class="art-needs" hidden></span>
                         <button id="art-save-retry" class="btn btn-secondary btn-small" type="button" hidden>もう一度保存</button>
                     </div>
                     <!-- イシュー#268: 見たまま編集 (案1)。閲覧状態=「編集」と⋯、編集状態=「見た目・公開・完了・⋯」(#art-edit-view[data-art-mode]) -->
@@ -1019,6 +1021,10 @@
                         <div id="art-more-menu" class="art-more-menu" role="menu" hidden>
                             <button id="art-width-preview" class="art-more-item" type="button" role="menuitem"><span class="h-icon" data-icon="eye" data-icon-size="14"></span>表示幅を切り替えて見る</button>
                             <button id="art-dup" class="art-more-item" type="button" role="menuitem"><span class="h-icon" data-icon="copy" data-icon-size="14"></span>複製</button>
+                            <!-- イシュー#1065 artFinish: 下の3つは切り替えが入の時だけ・記事の状態で出し分ける (_artSyncMoreMenu) -->
+                            <button id="art-copy-url" class="art-more-item" type="button" role="menuitem" hidden><span class="h-icon" data-icon="link" data-icon-size="14"></span>記事の URL をコピー</button>
+                            <a id="art-open-admin" class="art-more-item" role="menuitem" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>管理画面で開く</a>
+                            <button id="art-revert" class="art-more-item" type="button" role="menuitem" hidden><span class="h-icon" data-icon="undo-2" data-icon-size="14"></span>開いた時の姿に戻す</button>
                             <button id="art-del" class="art-more-item is-danger" type="button" role="menuitem"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
                         </div>
                     </span>
@@ -1685,7 +1691,7 @@
     <!-- イシュー#505: 画面の切り替わる幅(スマホ/PC)の境目を1か所で定義する部品。
          dashboard.js・bookshelf.jsが使うため、両方より前に読む。 -->
     <script defer src="js/ui/viewport.js?v=2026122821"></script>
-    <script defer src="js/icons.js?v=2026121650"></script>
+    <script defer src="js/icons.js?v=2026123001"></script>
     <script defer src="js/overlay-manager.js?v=2026121753"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
     <script defer src="js/ui/surface.js?v=2026122803"></script>
@@ -1744,7 +1750,7 @@
     <script defer src="js/filter-items.js?v=2026122051"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2026122830"></script>
+    <script defer src="js/bookshelf.js?v=2026123001"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成

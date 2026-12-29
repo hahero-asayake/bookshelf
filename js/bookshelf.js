@@ -67,6 +67,14 @@ body.art-cv-pc .art-cv-ops{top:-32px}
 /* イシュー#442 07項目(②承認済み採用): 「ここに追加」はホバー/フォーカス時だけ表示(常時点線を解消)。
    既存の.book-item:hover .drag-handleと同型。ホバー不可(タッチ)端末は従来どおり常時表示のまま(安全側)。
    イシュー#770 (#759-3): 切り替え① artSix が on (body.art-cv-six) の時は隠さず常に見せる。 */
+/* イシュー#1065 artFinish: ブロックの間は細い線＋小さな＋ (常に見える)。押せる所は 44px のまま、丸だけ小さく見せる。
+   PC はつまみ (左上) と種類の札 (右上) が線と同じ高さに来るので、線を中ほどだけに引いて重ねない。 */
+.art-cv-ins-line{position:relative}
+.art-cv-ins-line::before{content:'';position:absolute;left:0;right:0;top:50%;border-top:1px solid var(--line)}
+body.art-cv-pc .art-cv-ins-line::before{left:150px;right:150px}
+.art-cv-ins-line .art-cv-ins-btn{position:relative;width:44px;height:44px;padding:0;border:0;background:none}
+.art-cv-ins-dot{width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--bg);display:grid;place-items:center;box-sizing:border-box}
+.art-cv-ins-btn:hover .art-cv-ins-dot,.art-cv-ins-btn:focus-visible .art-cv-ins-dot{border-color:var(--acc)}
 @media (hover:hover) and (pointer:fine){
 body:not(.art-cv-six) .art-cv-ins-btn{opacity:0;transition:opacity .12s}
 .art-cv-ins:hover .art-cv-ins-btn,.art-cv-ins:focus-within .art-cv-ins-btn{opacity:1}

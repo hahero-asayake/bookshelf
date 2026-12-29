@@ -44,6 +44,10 @@ const ART_START_BUSY_LABEL = '記事を開いています…';
 // イシュー#908: まとめ操作の種類の字 (途中に届いたカードの押下の知らせ)。tag は #784 のまとめてタグを付ける
 const ART_BULK_OP_NAMES = Object.assign({ tag: 'タグ付け' }, ART_OP_NAMES);
 
+// イシュー#1065 artFinish
+const ART_REVERT_NONE = '開いてから変えた所はありません。';
+const ART_STATUS_FRESH_MS = 2500; // 変えた直後に「保存済み」を見せておく長さ
+
 class _ArticleEditorMethods {
     /**
      * 記事単位の公開系操作 (push/削除) を直列化するガード (イシュー#374・案D、#906 で知らせを足した)。
@@ -502,6 +506,9 @@ class _ArticleEditorMethods {
             if (blkMenu && !blkMenu.hidden && window.Surface.isOutside(e, blkMenu)) this._artCloseBlkMenu();
         }, true);
         on('art-dup', 'click', async () => { if (!this._artEditingId) return; await this._artDuplicate(this._artEditingId); this._artToggleMoreMenu(false); this._artShowList(); }); // メニューの段も同じ操作の中で畳む (後から document の click が畳むと戻るが2回に割れ、webkit で一覧へ着かない)
+        // イシュー#1065 artFinish: 記事の ⋯ に足した口 (出し分けは _artSyncMoreMenu)
+        on('art-copy-url', 'click', () => this._artCopyArticleUrl());
+        on('art-revert', 'click', () => this._artRevertToOpened());
         on('art-del', 'click', async () => { if (!this._artEditingId) return; const did = await this._artDelete(this._artEditingId); if (did) this._artShowList({ skipSave: true }); });
         // タグ入力: サジェスト表示・Enter で確定・外側クリックで閉じる
         on('art-tag-input', 'input', () => this._artRenderTagSuggest());
@@ -2014,11 +2021,22 @@ class _ArticleEditorMethods {
             // PC はつまみと⋯をブロック枠の上辺の線の上に乗せる (下端=枠線・左右対称)。先頭の見出しの文字と重ならない (イシュー#278 ②指摘)
             doc.body.classList.toggle('art-cv-pc', pcReorder);
             // イシュー#770 (#759-3): ① artSix が on なら「＋ ここに追加」をホバーしなくても常に見せる (ART_CANVAS_CHROME_CSS が body の class で分ける)
-            doc.body.classList.toggle('art-cv-six', this._artSixOn());
+            doc.body.classList.toggle('art-cv-six', this._artSixOn() || this._artFinishOn());
             const svg = (name) => (typeof icon === 'function' ? icon(name, { size: 16 }) : '');
-            const mkInserter = (index) => {
+            // artFinish: ブロックの間は細い線＋小さな＋ (常に見える・押せる幅は 44px)、末尾だけ字つきの［ブロックを追加］
+            const fin = this._artFinishOn();
+            const mkInserter = (index, atEnd = false) => {
                 const row = doc.createElement('div');
                 row.className = 'art-cv-ui art-cv-ins';
+                if (fin && !atEnd) {
+                    row.classList.add('art-cv-ins-line');
+                    row.innerHTML = `<button type="button" class="art-cv-ins-btn" data-ins-index="${index}" aria-label="ここにブロックを追加" title="ここにブロックを追加"><span class="art-cv-ins-dot">${svg('plus')}</span></button>`;
+                    return row;
+                }
+                if (fin) {
+                    row.innerHTML = `<button type="button" class="art-cv-ins-btn" data-ins-index="${index}">${svg('plus')}<span>ブロックを追加</span></button>`;
+                    return row;
+                }
                 row.innerHTML = `<button type="button" class="art-cv-ins-btn" data-ins-index="${index}" aria-label="ここに追加">${svg('plus')}<span>ここに追加</span></button>`;
                 return row;
             };
@@ -2095,7 +2113,7 @@ class _ArticleEditorMethods {
                 }
                 last = sec;
             });
-            const endIns = mkInserter(blocks.length);
+            const endIns = mkInserter(blocks.length, true);
             if (last && last.parentNode) last.after(endIns); else if (article) article.appendChild(endIns);
             // キーボードで動かした直後は、移動先ブロックのつまみへフォーカスを追従させる
             if (this._artGripFocusIdx != null) {
@@ -2288,7 +2306,7 @@ class _ArticleEditorMethods {
         if (act === 'up' || act === 'down') this._artCanvasFocus = { blockId: b.id };
         else if (act === 'delete') this._artCanvasFocus = { blockId: idx > 0 ? blocks[idx - 1].id : null, insIndex: idx };
         if (act === 'up' || act === 'down') {
-            this._artMoveBlock(idx, act === 'up' ? idx - 1 : idx + 1);
+            this._artMoveBlock(idx, act === 'up' ? idx - 1 : idx + 1, { undo: this._artFinishOn() }); // artFinish: ⋯ で動かした時も［元に戻す］を出す
         } else if (act === 'delete') {
             this._artRemoveBlock(b.id);
         } else if (act === 'edit') {
@@ -2541,6 +2559,7 @@ class _ArticleEditorMethods {
         this._artRefreshPublishBadge(); // U1 (イシュー#276): 公開中・未反映の変更ありなら開いた直後から出す
         this._artSetMode('view'); // イシュー#268: 開いた直後は閲覧状態 (公開ページと同じ見た目)
         this._artShowEditor();
+        this._artTakeOpenSnap(); // 画面が埋める項目 (元の本棚など) も入った後の姿を控える
         if (restoredFromDraft) {
             // 拾った下書きをリロードなしで確実に残す: メモリ反映→即リモートへフラッシュして
             // localStorage の下書きを消す (喪失窓を塞ぐ対策として必須、イシュー#142)
@@ -3274,6 +3293,7 @@ class _ArticleEditorMethods {
     }
 
     _artRenderBlocks() {
+        this._artSyncNeeds();
         this._artQueueCanvas(); // イシュー#268: 下書きが変わるたびにキャンバス (公開ページと同じ見た目) を描き直す
         const host = document.getElementById('art-blocks');
         if (!host) return;
@@ -4469,6 +4489,7 @@ class _ArticleEditorMethods {
         txt.textContent = t || '無題の記事';
         txt.classList.toggle('is-empty', !t);
         if (t) txt.title = t; else txt.removeAttribute('title');
+        this._artSyncNeeds();
     }
 
     // ① artSix: #759 の6つ (PC の引き出しを真ん中に・編集状態では出さない・ここに追加を常に・本棚の一括の段・空のブロックの案内・表のボタン)
@@ -4609,6 +4630,7 @@ class _ArticleEditorMethods {
         const a = this.publishArticleStore.get(this._artEditingId);
         if (!a) return false;
         const cur = this._artEditFields(a);
+        this._artAbsorbIntoOpenSnap(this._artEditFields(this._artDraft), cur);
         Object.assign(this._artDraft, JSON.parse(JSON.stringify(cur)));
         this._artDraftBase = cur;
         this._artSyncDraftRemoteBase();
@@ -4643,6 +4665,7 @@ class _ArticleEditorMethods {
                 const tIn = document.getElementById('art-title');
                 if (ca && !(tIn && document.activeElement === tIn)) {
                     this._artDraft.title = ca.title;
+                    if (this._artOpenSnap) this._artOpenSnap.title = ca.title; // 別の版の題は「開いた時の姿に戻す」でも残す
                     if (tIn) tIn.value = ca.title || '';
                     this._artSyncHeadTitle();
                     if (!this._artTyping()) this._artRenderBlocks();
@@ -5041,6 +5064,8 @@ class _ArticleEditorMethods {
         this._artSetSaveStatus(this._artSavedStampOn() ? '保存中…' : '編集中…');
         if (this._artSaveTimer) clearTimeout(this._artSaveTimer);
         this._artSaveTimer = setTimeout(() => this._artFlushSave(), 600);
+        this._artSyncNeeds();
+        this._artMarkStatusFresh();
     }
 
     // イシュー#609: 本棚の全画面の短文メモ(.art-fs-memo)の保存予約(300ms)。本ごとに1つ持ち、確定に要る値も持つ
@@ -5232,7 +5257,8 @@ class _ArticleEditorMethods {
             this._artRemoteRetryable = false;
             this._artRenderStoreNotice(); // 一覧の「保存できていない変更があります」の帯を今の状態で描き直す (自動の送り直しで届いた時も)
             this._artSetSaveStatus(this._artSavedStampOn() ? this._artSavedStampText() : '保存しました');
-            this._artRefreshPublishBadge(); // U1: 公開中・未反映のままなら「保存しました」をこの表示で上書きする
+            // U1: 公開中・未反映のままなら「保存しました」をこの表示で上書きする (artFinish の時は、数秒「保存済み」を見せてから)
+            if (this._artFinishOn()) this._artMarkStatusFresh(); else this._artRefreshPublishBadge();
             this._artSettleDeliveredDrafts(sentIds, sentAt);
             return { ok: true };
         } catch (e) {
@@ -5447,10 +5473,140 @@ class _ArticleEditorMethods {
         const wasOpen = !menu.hidden;
         menu.hidden = !open;
         btn.setAttribute('aria-expanded', String(open));
-        if (open) this._placeAnchoredMenu(btn, menu);
+        if (open) { this._artSyncMoreMenu(); this._placeAnchoredMenu(btn, menu); }
         // 戻る=メニューだけ閉じる (D01)。開いた時だけ1段積み、閉じたら畳む
         if (open && !wasOpen) this._surface().open('art-more-menu', { close: (o) => this._artToggleMoreMenu(false, o), extra: { articleId: this._artEditingId } });
         else if (!open && wasOpen) this._surface().close('art-more-menu', { fromHistory: !!(arguments[1] && arguments[1].fromHistory) });
+    }
+
+    // artFinish: 記事の ⋯ の項目を、開いている記事の今の状態に合わせる。push はここに置かない
+    // (記事を開いて push する時は「仕上げとpush」で出る姿を見る)。push 済みの時だけ URL・管理画面 (送り先が Asayake Reads の時だけ)
+    _artSyncMoreMenu() {
+        const fin = this._artFinishOn();
+        const a = this._artEditingId ? this.publishArticleStore.get(this._artEditingId) : null;
+        const url = fin ? this._artPushedUrl(a) : '';
+        const copy = document.getElementById('art-copy-url');
+        if (copy) copy.hidden = !url;
+        const admin = document.getElementById('art-open-admin');
+        if (admin) {
+            const href = fin && this._artPushState(a) !== 'none' && this._artPushTarget() === 'hub' ? this._artHubAdminUrl() : '';
+            admin.hidden = !href;
+            if (href) admin.setAttribute('href', href); else admin.removeAttribute('href');
+        }
+        const rev = document.getElementById('art-revert');
+        if (rev) {
+            rev.hidden = !fin;
+            const can = fin && this._artChangedSinceOpen();
+            if (can) { rev.removeAttribute('aria-disabled'); rev.removeAttribute('title'); }
+            else { rev.setAttribute('aria-disabled', 'true'); rev.title = ART_REVERT_NONE; }
+        }
+    }
+
+    // push 済みの記事の URL (今の送り先のサイト＋publicId)。push していない・送り先のサイトが分からない時は空
+    _artPushedUrl(a) {
+        if (this._artPushState(a) === 'none') return '';
+        let base = '';
+        if (this._artPushTarget() === 'hub') {
+            const hub = SyncConfigManager.load().hub || {};
+            base = hub.bookshelfBase || hub.publicBase || '';
+        } else {
+            const pub = this.exporter._resolvePublishConfig();
+            if (pub.owner && pub.repo) base = this.exporter._pagesSiteUrl(pub.owner, pub.repo);
+        }
+        return base ? this._artArticleUrl(base, a.publicId) : '';
+    }
+
+    async _artCopyArticleUrl() {
+        const url = this._artPushedUrl(this._artEditingId ? this.publishArticleStore.get(this._artEditingId) : null);
+        if (!url) return;
+        try { await navigator.clipboard.writeText(url); toast('記事の URL をコピーしました。', { type: 'success' }); }
+        catch (_) { toast(`コピーできませんでした。\n${url}`, { type: 'error' }); }
+    }
+
+    // ===== 開いた時の姿に戻す (イシュー#1065 artFinish) =====
+    // 控え (_artOpenSnap) は記事を開いた時の編集項目の写し。端末の中だけに持ち、保存しない (再読込・開き直しで取り直す)
+    _artTakeOpenSnap() {
+        this._artOpenSnap = this._artFinishOn() ? this._artEditFields(this._artDraft) : null;
+    }
+
+    _artChangedSinceOpen() {
+        if (!this._artOpenSnap || !this._artDraft) return false;
+        const M = globalThis.PublishArticleMerge;
+        const norm = (o) => ({ ...o, adTag: o.adTag || null }); // 無い と null は同じ (保存の時に null で埋まる)
+        const now = norm(this._artEditFields(this._artDraft));
+        const then = norm(this._artOpenSnap);
+        return M ? !M.same(now, then) : JSON.stringify(now) !== JSON.stringify(then);
+    }
+
+    // 下書きを store の中身へ揃え直す時 (別の端末の変更が合わさった時)、増えた分だけを控えにも足す
+    // ＝「開いた時の姿に戻す」で別の端末の変更を消さない。同じ所を両方が変えていた時は別の端末の文を採る
+    _artAbsorbIntoOpenSnap(before, after) {
+        const M = globalThis.PublishArticleMerge;
+        if (!this._artOpenSnap || !M || M.same(before, after)) return;
+        this._artOpenSnap = this._artEditFields(M.mergeArticle(before, this._artOpenSnap, after).article);
+    }
+
+    async _artRevertToOpened() {
+        if (!this._artOpenSnap || this._artFsBlockId) return;
+        if (!this._artChangedSinceOpen()) { toast(ART_REVERT_NONE, { type: 'info' }); return; }
+        const draft = this._artDraft;
+        const ok = await confirmDialog({
+            title: '開いた時の姿に戻す',
+            message: 'この記事を開いてから変えた、題・ブロック・見た目・タグが全部消えます。\n本の短文メモと、別の端末で変えた所は残ります。',
+            okLabel: '戻す', danger: true
+        });
+        if (!ok || this._artDraft !== draft) return;
+        // 途中の変更を確定して store と揃えてから戻す (まだ取り込んでいない別の端末の変更が、ここで控えにも入る)
+        await this._artSettlePendingSave();
+        if (this._artDraft !== draft || !this._artEditorVisible()) return;
+        this._artResyncFromStore();
+        const snap = JSON.parse(JSON.stringify(this._artOpenSnap));
+        for (const k of PublishArticleStore.EDIT_FIELDS) { if (snap[k] === undefined) delete draft[k]; else draft[k] = snap[k]; }
+        // 消えたブロックを指す途中の状態を持ち越さない
+        this._artBlockUndo = null;
+        this._artBulkUndo = null;
+        this._artActiveShelfBlockId = null;
+        this._artPendingBookBlockId = null;
+        this._artShelfSel = {};
+        const t = document.getElementById('art-title'); if (t) t.value = draft.title || '';
+        this._artSyncHeadTitle();
+        this._artRenderTags();
+        this._artRenderBlocks();
+        this._artRenderDrawerShelfSelect();
+        this._artRenderDrawer();
+        this._artScheduleSave(); // 保存は今の予約の道 (applyEdit) を通す
+        toast('開いた時の姿に戻しました。', { type: 'success' });
+    }
+
+    // artFinish: 状態の行の「あと n つ：題・本」。push を止める物は push 前チェックと同じ関数で決める。続けて呼ばれても1回にまとめる
+    _artSyncNeeds() {
+        if (this._artNeedsQueued) return;
+        this._artNeedsQueued = true;
+        setTimeout(() => {
+            this._artNeedsQueued = false;
+            const el = document.getElementById('art-needs');
+            if (!el) return;
+            const ng = this._artFinishOn() && this._artDraft ? this._artPublishCheck().rows.filter((x) => x.required && !x.ok) : [];
+            el.hidden = !ng.length;
+            el.textContent = ng.length ? `あと${ng.length}つ：${ng.map((x) => x.short || x.label).join('・')}` : '';
+            if (ng.length) el.title = `pushできません。${ng.map((x) => x.ng).join('・')}`; else el.removeAttribute('title');
+            if (el.parentElement) el.parentElement.classList.toggle('has-needs', !!ng.length);
+        }, 0);
+    }
+
+    // artFinish: 変えた直後の数秒は保存の状態を見せる (390 は1行に1つしか出せない・css .is-save-fresh)。過ぎたら「あと n つ」・変更ありの札へ戻す
+    _artMarkStatusFresh() {
+        const host = document.querySelector('#art-edit-view .art-hd-title');
+        if (!host || !this._artFinishOn()) return;
+        host.classList.add('is-save-fresh');
+        clearTimeout(this._artFreshTimer);
+        this._artFreshTimer = setTimeout(() => {
+            host.classList.remove('is-save-fresh');
+            const el = document.getElementById('art-save-status');
+            // 保存の途中・失敗・操作の途中の字は消さない (保存が届いた時にもう一度ここへ来る)
+            if (!el || el.classList.contains('is-error') || el.classList.contains('is-busy') || this._artHasPendingSave() || this.publishArticleStore.hasUnsavedChanges()) return;
+            this._artRefreshPublishBadge();
+        }, ART_STATUS_FRESH_MS);
     }
 
     // ===== 公開パネル (イシュー#230): 公開前チェック / 公開先 / タグ / 広告 =====
@@ -5467,8 +5623,10 @@ class _ArticleEditorMethods {
         const pubAsins = asins.filter(a => !this._artBookState(a).excluded);
         const exNote = excludedN ? `（除外した本 ${excludedN} 冊は公開に出ません）` : '';
         const noCover = pubAsins.filter(a => { const bk = this._artBookState(a).book; return !(bk && bk.productImage); }).length;
+        // artFinish: 題を打たないまま保存すると「無題の記事」が題に入る＝題が在る事にはしない (「あと n つ」から題が勝手に消えない)
+        const title = String(d.title || '').trim();
         const rows = [
-            { key: 'title', label: 'タイトル', required: true, ok: !!String(d.title || '').trim(), ng: 'タイトルがありません' },
+            { key: 'title', label: 'タイトル', short: '題', required: true, ok: !!title && !(this._artFinishOn() && title === '無題の記事'), ng: 'タイトルがありません' },
             // 名前は問わない (イシュー#966・ハブの管理画面が正本＝ハブの門が見る)
             { key: 'books', label: '本', required: true, ok: pubAsins.length > 0, ng: `本がありません${exNote}`, okText: `${pubAsins.length}冊${exNote}` },
             { key: 'cover', label: '書影', required: false, ok: noCover === 0, ng: `書影の無い本が${noCover}冊あります` },

@@ -9242,13 +9242,29 @@ body.select-mode .drag-handle { display: none; }
     font-size: 1.05rem; font-weight: 700; color: var(--fg); padding: 0.3rem 0; }
 #art-edit-view.is-finish .art-hd .art-title-text.is-empty { color: var(--muted); font-weight: 600; }
 #art-edit-view.is-finish .art-hd .art-hd-publish-group { flex: none; }
+/* 題の下のタグの行と「表示幅を切り替えて見る」は出さない (出る姿・タグは「仕上げとpush」の面) */
+#art-edit-view.is-finish #art-tag-row-wrap,
+#art-edit-view.is-finish #art-preview,
+#art-edit-view.is-finish #art-width-preview { display: none; }
+/* 状態の行の「あと n つ：題・本」(push を止める物) */
+.art-needs { flex: 0 0 auto; font-size: 0.78rem; font-weight: 600; color: var(--warning); white-space: nowrap; }
+.art-needs[hidden] { display: none; }
+.art-more-item[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.art-more-item[aria-disabled="true"]:hover { background: none; }
 @media (max-width: 600px) {
     /* 390: 題 (1行目) と状態 (2行目)・［仕上げとpush］は字つきで頭に残す (下の帯が無いため) */
     #art-edit-view.is-finish[data-art-mode="edit"] .art-hd .art-hd-publish-group { display: block; }
     #art-edit-view.is-finish .art-hd #art-publish-header .art-hd-lbl { display: inline; }
     #art-edit-view.is-finish .art-hd #art-publish-header { min-height: 44px; white-space: nowrap; }
     #art-edit-view.is-finish .art-hd .art-title-text { font-size: 0.95rem; padding: 0; max-width: 100%; }
+    /* ← の見た目はそのまま、押せる範囲だけ 44px 以上に広げる (⋯ と同じ形) */
+    #art-edit-view.is-finish .art-hd #art-back { position: relative; }
+    #art-edit-view.is-finish .art-hd #art-back::after { content: ''; position: absolute; inset: -6px; width: auto; height: auto; transform: none; }
     #art-edit-view.is-finish[data-art-mode="edit"] .art-wrap { padding-bottom: 0; }
+    /* 390 の2行目は1つだけ: ふだんは「あと n つ」、変えた直後の数秒は保存の状態、失敗と操作の途中はいつもそちら */
+    #art-edit-view.is-finish[data-art-mode="edit"] .art-hd .art-hd-title.has-needs:not(.is-save-fresh) .art-save-status:not(.is-error, .is-busy) { display: none; }
+    #art-edit-view.is-finish .art-hd-title.is-save-fresh .art-needs,
+    #art-edit-view.is-finish .art-hd-title:has(.art-save-status:is(.is-error, .is-busy)) .art-needs { display: none; }
 }
 
 /* 構成A: キーボード表示中の補助バー (イシュー#276 step3・モック pair-A-kb)。
