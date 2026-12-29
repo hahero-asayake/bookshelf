@@ -513,7 +513,10 @@ class _ArticleEditorMethods {
                 // イシュー#276 step3: 文章も本棚・本と同じ全画面 (form モード) に入るため、
                 // どの型でも追加シートの履歴1段をそのまま _artEditBlock の全画面へ引き継ぐ
                 this._artCloseAddSheet({ keepHistory: true });
-                const at = this._artAddIndex == null ? (this._artDraft.blocks || []).length : this._artAddIndex;
+                // イシュー#1065: ＋を押した後にブロックが減っていても (別の端末の変更が合わさった・古い絵の＋を押した)、足した位置を読み違えない。
+                // 位置が今の数を超えたままだと、ブロックは末尾に入るのに added が空になり、全画面が開かず、引き継ぐはずの段だけが残る
+                const len = (this._artDraft.blocks || []).length;
+                const at = this._artAddIndex == null ? len : Math.min(Math.max(0, this._artAddIndex), len);
                 this._artInsertBlock(item.dataset.blockType, at);
                 const added = (this._artDraft.blocks || [])[at];
                 if (added) this._artEditBlock(added.id);
@@ -2648,7 +2651,24 @@ class _ArticleEditorMethods {
         inp.focus();
     }
 
+    // イシュー#1065: 別の記事を開く時、前の記事の絵 (題・＋・⋯) をキャンバスに残さない。
+    // 新しい形 (artFinish) は開いたらすぐ書ける＝次の絵が出るまで (描く予約＋組み立て) の間に前の絵を押すと、前の記事の位置で操作が走った
+    // (前の記事の題を押すと「その場で入力中」の印が付いて次の絵も止まり、前の記事の＋は今の記事に無い位置を渡した)。
+    // 初めて開く時と同じ空の文書に戻し、「その場で入力中」の印と、前の記事の組み立ての結果 (後から届く分) も捨てる。
+    _artResetCanvas() {
+        this._artInlineBlockId = null;
+        this._artCanvasGen = (this._artCanvasGen || 0) + 1;
+        const frame = document.getElementById('art-canvas-frame');
+        const doc = frame && frame.contentDocument;
+        if (!doc) return;
+        if (this._artCanvasRO) { this._artCanvasRO.disconnect(); this._artCanvasRO = null; }
+        doc.open();
+        doc.write('<!DOCTYPE html><html><head></head><body></body></html>');
+        doc.close();
+    }
+
     _artOpenEditor(id) {
+        this._artResetCanvas();
         this._artEntryRoute = null; // イシュー#771 ②: 別の記事を開いたら入口の控えは消す (_artStartNewArticle が開いた後に入れ直す)
         // イシュー#595: 前の記事の保存予約が残っていれば、下書きを差し替える前に確定する
         // (残したままだと、予約が次に開いた記事の下書きで発火し、前の記事の入力が消える)
