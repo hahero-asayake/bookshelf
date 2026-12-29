@@ -40,12 +40,6 @@
     "dataColor": "reads-white",
     "root": ":root{--bg:#ffffff;--surface:#f6f5f1;--txt:#1c1c1a;--sub:#5c5c57;--line:#e4e2dc;--acc:#0b5c47;--acc-t:#ffffff;--cov:#f6f5f1;--elev:0 2px 10px rgba(28,28,26,.07)}"
    },
-   "ogp": {
-    "bg": "#ffffff",
-    "txt": "#1c1c1a",
-    "sub": "#5c5c57",
-    "acc": "#0b5c47"
-   },
    "normalized": "reads-white",
    "afterSave": "reads-white"
   },
@@ -54,12 +48,6 @@
    "page": {
     "dataColor": "gold-dark",
     "root": ":root{--bg:#1c1a17;--surface:#26231f;--txt:#efe9df;--sub:#b7ab97;--line:#847761;--acc:#c99a3a;--acc-t:#1c1a17;--cov:#26231f;--elev:none}"
-   },
-   "ogp": {
-    "bg": "#1c1a17",
-    "txt": "#efe9df",
-    "sub": "#b7ab97",
-    "acc": "#c99a3a"
    },
    "normalized": "gold-dark",
    "afterSave": "gold-dark"
@@ -70,12 +58,6 @@
     "dataColor": "gold-white",
     "root": ":root{--bg:#fafafa;--surface:#f2f0ea;--txt:#2e2a24;--sub:#786c54;--line:#ded5c1;--acc:#906e28;--acc-t:#ffffff;--cov:#f2f0ea;--elev:0 2px 10px rgba(46,42,36,.07)}"
    },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#2e2a24",
-    "sub": "#786c54",
-    "acc": "#906e28"
-   },
    "normalized": "gold-white",
    "afterSave": "gold-white"
   },
@@ -84,12 +66,6 @@
    "page": {
     "dataColor": "gold-comp",
     "root": ":root{--bg:#d8dfee;--surface:#c0cde8;--txt:#25272d;--sub:#4c576e;--line:#94acdb;--acc:#7b5e22;--acc-t:#ffffff;--cov:#c0cde8;--elev:0 2px 10px rgba(37,39,45,.07)}"
-   },
-   "ogp": {
-    "bg": "#d8dfee",
-    "txt": "#25272d",
-    "sub": "#4c576e",
-    "acc": "#7b5e22"
    },
    "normalized": "gold-comp",
    "afterSave": "gold-comp"
@@ -100,12 +76,6 @@
     "dataColor": "aqua-dark",
     "root": ":root{--bg:#12182a;--surface:#1b2338;--txt:#e8ecf5;--sub:#a9b3c9;--line:#6375a8;--acc:#6fb2e6;--acc-t:#0c1220;--cov:#1b2338;--elev:none}"
    },
-   "ogp": {
-    "bg": "#12182a",
-    "txt": "#e8ecf5",
-    "sub": "#a9b3c9",
-    "acc": "#6fb2e6"
-   },
    "normalized": "aqua-dark",
    "afterSave": "aqua-dark"
   },
@@ -114,12 +84,6 @@
    "page": {
     "dataColor": "aqua-white",
     "root": ":root{--bg:#fafafa;--surface:#eaeff2;--txt:#24292e;--sub:#596f80;--line:#c1d2de;--acc:#2177bb;--acc-t:#ffffff;--cov:#eaeff2;--elev:0 2px 10px rgba(36,41,46,.07)}"
-   },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
    },
    "normalized": "aqua-white",
    "afterSave": "aqua-white"
@@ -130,12 +94,6 @@
     "dataColor": "aqua-comp",
     "root": ":root{--bg:#eee1d8;--surface:#e8d1c0;--txt:#2d2825;--sub:#6b594b;--line:#dbb394;--acc:#1c69a5;--acc-t:#ffffff;--cov:#e8d1c0;--elev:0 2px 10px rgba(45,40,37,.07)}"
    },
-   "ogp": {
-    "bg": "#eee1d8",
-    "txt": "#2d2825",
-    "sub": "#6b594b",
-    "acc": "#1c69a5"
-   },
    "normalized": "aqua-comp",
    "afterSave": "aqua-comp"
   },
@@ -144,12 +102,6 @@
    "page": {
     "dataColor": "lime-dark",
     "root": ":root{--bg:#101a13;--surface:#18251b;--txt:#e6efe4;--sub:#a7bba3;--line:#5e7c64;--acc:#8fd15a;--acc-t:#132015;--cov:#18251b;--elev:none}"
-   },
-   "ogp": {
-    "bg": "#101a13",
-    "txt": "#e6efe4",
-    "sub": "#a7bba3",
-    "acc": "#8fd15a"
    },
    "normalized": "lime-dark",
    "afterSave": "lime-dark"
@@ -160,12 +112,6 @@
     "dataColor": "lime-white",
     "root": ":root{--bg:#fafafa;--surface:#edf2ea;--txt:#282e24;--sub:#607351;--line:#cedec1;--acc:#4d8024;--acc-t:#ffffff;--cov:#edf2ea;--elev:0 2px 10px rgba(40,46,36,.07)}"
    },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#282e24",
-    "sub": "#607351",
-    "acc": "#4d8024"
-   },
    "normalized": "lime-white",
    "afterSave": "lime-white"
   },
@@ -174,12 +120,6 @@
    "page": {
     "dataColor": "lime-comp",
     "root": ":root{--bg:#e4d8ee;--surface:#d6c0e8;--txt:#29252d;--sub:#5f4d6e;--line:#bb94db;--acc:#416c1e;--acc-t:#ffffff;--cov:#d6c0e8;--elev:0 2px 10px rgba(41,37,45,.07)}"
-   },
-   "ogp": {
-    "bg": "#e4d8ee",
-    "txt": "#29252d",
-    "sub": "#5f4d6e",
-    "acc": "#416c1e"
    },
    "normalized": "lime-comp",
    "afterSave": "lime-comp"
@@ -190,12 +130,6 @@
     "dataColor": "rose-dark",
     "root": ":root{--bg:#1a1420;--surface:#241b2c;--txt:#ece3f2;--sub:#b8a9c4;--line:#7f6a89;--acc:#e37fa0;--acc-t:#1a1420;--cov:#241b2c;--elev:none}"
    },
-   "ogp": {
-    "bg": "#1a1420",
-    "txt": "#ece3f2",
-    "sub": "#b8a9c4",
-    "acc": "#e37fa0"
-   },
    "normalized": "rose-dark",
    "afterSave": "rose-dark"
   },
@@ -205,12 +139,6 @@
     "dataColor": "rose-white",
     "root": ":root{--bg:#fafafa;--surface:#f2eaed;--txt:#2e2427;--sub:#895f6d;--line:#dec1ca;--acc:#d23368;--acc-t:#ffffff;--cov:#f2eaed;--elev:0 2px 10px rgba(46,36,39,.07)}"
    },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#2e2427",
-    "sub": "#895f6d",
-    "acc": "#d23368"
-   },
    "normalized": "rose-white",
    "afterSave": "rose-white"
   },
@@ -219,12 +147,6 @@
    "page": {
     "dataColor": "rose-comp",
     "root": ":root{--bg:#d8eee7;--surface:#c0e8da;--txt:#252d2a;--sub:#49695e;--line:#94dbc3;--acc:#c32a5d;--acc-t:#ffffff;--cov:#c0e8da;--elev:0 2px 10px rgba(37,45,42,.07)}"
-   },
-   "ogp": {
-    "bg": "#d8eee7",
-    "txt": "#252d2a",
-    "sub": "#49695e",
-    "acc": "#c32a5d"
    },
    "normalized": "rose-comp",
    "afterSave": "rose-comp"
@@ -237,12 +159,6 @@
     "dataColor": "aqua-white",
     "root": ":root{--bg:#fafafa;--surface:#eaeff2;--txt:#24292e;--sub:#596f80;--line:#c1d2de;--acc:#2177bb;--acc-t:#ffffff;--cov:#eaeff2;--elev:0 2px 10px rgba(36,41,46,.07)}"
    },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
-   },
    "normalized": "aqua-white",
    "afterSave": "aqua-white"
   },
@@ -251,12 +167,6 @@
    "page": {
     "dataColor": "rose-white",
     "root": ":root{--bg:#fafafa;--surface:#f2eaed;--txt:#2e2427;--sub:#895f6d;--line:#dec1ca;--acc:#d23368;--acc-t:#ffffff;--cov:#f2eaed;--elev:0 2px 10px rgba(46,36,39,.07)}"
-   },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
    },
    "normalized": "rose-white",
    "afterSave": "rose-white"
@@ -267,12 +177,6 @@
     "dataColor": "rose-white",
     "root": ":root{--bg:#fafafa;--surface:#f2eaed;--txt:#2e2427;--sub:#895f6d;--line:#dec1ca;--acc:#d23368;--acc-t:#ffffff;--cov:#f2eaed;--elev:0 2px 10px rgba(46,36,39,.07)}"
    },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
-   },
    "normalized": "rose-white",
    "afterSave": "rose-white"
   },
@@ -281,12 +185,6 @@
    "page": {
     "dataColor": "gold-white",
     "root": ":root{--bg:#fafafa;--surface:#f2f0ea;--txt:#2e2a24;--sub:#786c54;--line:#ded5c1;--acc:#906e28;--acc-t:#ffffff;--cov:#f2f0ea;--elev:0 2px 10px rgba(46,42,36,.07)}"
-   },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
    },
    "normalized": "gold-white",
    "afterSave": "gold-white"
@@ -297,12 +195,6 @@
     "dataColor": "gold-white",
     "root": ":root{--bg:#fafafa;--surface:#f2f0ea;--txt:#2e2a24;--sub:#786c54;--line:#ded5c1;--acc:#906e28;--acc-t:#ffffff;--cov:#f2f0ea;--elev:0 2px 10px rgba(46,42,36,.07)}"
    },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
-   },
    "normalized": "gold-white",
    "afterSave": "gold-white"
   },
@@ -311,12 +203,6 @@
    "page": {
     "dataColor": "gold-white",
     "root": ":root{--bg:#fafafa;--surface:#f2f0ea;--txt:#2e2a24;--sub:#786c54;--line:#ded5c1;--acc:#906e28;--acc-t:#ffffff;--cov:#f2f0ea;--elev:0 2px 10px rgba(46,42,36,.07)}"
-   },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
    },
    "normalized": "gold-white",
    "afterSave": "gold-white"
@@ -327,12 +213,6 @@
     "dataColor": "gold-comp",
     "root": ":root{--bg:#d8dfee;--surface:#c0cde8;--txt:#25272d;--sub:#4c576e;--line:#94acdb;--acc:#7b5e22;--acc-t:#ffffff;--cov:#c0cde8;--elev:0 2px 10px rgba(37,39,45,.07)}"
    },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
-   },
    "normalized": "gold-comp",
    "afterSave": "gold-comp"
   },
@@ -341,12 +221,6 @@
    "page": {
     "dataColor": "lime-white",
     "root": ":root{--bg:#fafafa;--surface:#edf2ea;--txt:#282e24;--sub:#607351;--line:#cedec1;--acc:#4d8024;--acc-t:#ffffff;--cov:#edf2ea;--elev:0 2px 10px rgba(40,46,36,.07)}"
-   },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
    },
    "normalized": "lime-white",
    "afterSave": "lime-white"
@@ -357,12 +231,6 @@
     "dataColor": "aqua-white",
     "root": ":root{--bg:#fafafa;--surface:#eaeff2;--txt:#24292e;--sub:#596f80;--line:#c1d2de;--acc:#2177bb;--acc-t:#ffffff;--cov:#eaeff2;--elev:0 2px 10px rgba(36,41,46,.07)}"
    },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
-   },
    "normalized": "aqua-white",
    "afterSave": "aqua-white"
   },
@@ -371,12 +239,6 @@
    "page": {
     "dataColor": "aqua-dark",
     "root": ":root{--bg:#12182a;--surface:#1b2338;--txt:#e8ecf5;--sub:#a9b3c9;--line:#6375a8;--acc:#6fb2e6;--acc-t:#0c1220;--cov:#1b2338;--elev:none}"
-   },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
    },
    "normalized": "aqua-dark",
    "afterSave": "aqua-dark"
@@ -387,12 +249,6 @@
     "dataColor": "aqua-white",
     "root": ":root{--bg:#fafafa;--surface:#eaeff2;--txt:#24292e;--sub:#596f80;--line:#c1d2de;--acc:#2177bb;--acc-t:#ffffff;--cov:#eaeff2;--elev:0 2px 10px rgba(36,41,46,.07)}"
    },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
-   },
    "normalized": "aqua-white",
    "afterSave": "aqua-white"
   },
@@ -401,12 +257,6 @@
    "page": {
     "dataColor": "aqua-white",
     "root": ":root{--bg:#fafafa;--surface:#eaeff2;--txt:#24292e;--sub:#596f80;--line:#c1d2de;--acc:#2177bb;--acc-t:#ffffff;--cov:#eaeff2;--elev:0 2px 10px rgba(36,41,46,.07)}"
-   },
-   "ogp": {
-    "bg": "#fafafa",
-    "txt": "#24292e",
-    "sub": "#596f80",
-    "acc": "#2177bb"
    },
    "normalized": "aqua-white",
    "afterSave": "aqua-white"

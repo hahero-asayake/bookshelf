@@ -1,7 +1,7 @@
 // PublishOgpImage の絵 版2 (イシュー#784 step2): 題 bold 68px・行送り 90／タグは 25px を基準に「必ず 1 行」。
 //  - タグは tagFit (TAG_LIMITS) の内で先頭から入る分。実際の幅 (measure) が textW を超えたら 1px ずつ下げ (下限 20px)、
 //    それでも入らなければ末尾から落とす。どの組でも 2 行にしない・右端 x=1120 を超えない。
-//  - 入力キー = [版2, 題, tagFit の shown, 発行者名, サイト名, 4色]。measure の結果は入れない。
+//  - 入力キー = [版, 題, tagFit の shown, サイト名かロゴの印]。measure の結果は入れない。
 import { describe, it, expect } from 'vitest';
 
 await import('../../js/ui/escape.js');
@@ -20,9 +20,9 @@ const zen = (n, c = 'あ') => c.repeat(n);
 const oneRow = (plan) => new Set(pills(plan).map(p => `${p.y}/${p.h}`)).size <= 1;
 
 describe('版2 の基本', () => {
-    it('LAYOUT_VERSION は 3 (#896 で名前を外した)・plan.version も 3', () => {
-        expect(P.LAYOUT_VERSION).toBe(3);
-        expect(lay([]).version).toBe(3);
+    it('LAYOUT_VERSION は 4 (#1067 で色をそろえロゴを入れた)・plan.version も 4', () => {
+        expect(P.LAYOUT_VERSION).toBe(4);
+        expect(lay([]).version).toBe(4);
     });
 });
 
@@ -120,7 +120,7 @@ describe('(5) 題は bold 68px・行送り 90・3 行まで', () => {
 
 describe('(6) 入力キー', () => {
     const h = (tags, o) => P.hash(lay(tags, o));
-    it('版が 3', () => { expect(JSON.parse(lay(['a']).inputKey)[0]).toBe(3); });
+    it('版が 4', () => { expect(JSON.parse(lay(['a']).inputKey)[0]).toBe(4); });
     it('上限を超えた後ろのタグを変えても hash が同じ', () => {
         const base = ['ああ', 'いい', 'うう', 'ええ', 'おお'];
         expect(h([...base, '六個目'])).toBe(h(base));

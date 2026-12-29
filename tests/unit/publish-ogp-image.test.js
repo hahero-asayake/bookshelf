@@ -1,5 +1,6 @@
 // PublishOgpImage (S5・ADR-098): layout/paint/render の検証。
-//  - layout は Canvas 無しで検証できる純関数 (描画指示)。2色構成・グラデーションなし・3行超は「…」で省略・WCAG AA。
+//  - layout は Canvas 無しで検証できる純関数 (描画指示)。色は全部の記事で同じ・3行超は「…」で省略・WCAG AA。
+//    左下のロゴと送り先の分かれ方は ogp-logo-1067.test.js。
 //  - render は Canvas を差し替えて経路を通す (jsdom は Canvas 無し → 'no-canvas' で画像なしにフォールバック)。
 //  - 日本語グリフの検査は「別の漢字のビットマップが互いに違い、かつ未定義コードポイントの描画とも違う」ことを見る。
 import { describe, it, expect } from 'vitest';
@@ -9,7 +10,7 @@ await import('../../js/publish-article-store.js');
 await import('../../js/vendor/marked.umd.js');
 await import('../../js/publish-article-generator.js');
 await import('../../js/publish-ogp-image.js');
-const { PublishOgpImage, ARTICLE_COLOR_TOKENS } = globalThis;
+const { PublishOgpImage } = globalThis;
 
 const article = (p = {}) => ({ title: p.title ?? 'わたしを構成する10冊', tags: p.tags ?? ['エッセイ', '漫画'], theme: p.theme });
 
@@ -21,32 +22,25 @@ function lum(hex) {
 }
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-describe('layout: 2色構成・最小要素・型に依存しない', () => {
-    it('色は bg/txt/sub/acc の 4 トークンだけ (グラデーション・画像・影の指示を持たない)', () => {
+describe('layout: 決まった色・最小要素・型に依存しない', () => {
+    it('ロゴの無い絵の色は bg/txt/sub/acc の 4 色だけ (色の移り・画像・影の指示を持たない)', () => {
         const plan = PublishOgpImage.layout(article(), { color: 'aqua-white' });
         const allowed = new Set(Object.values(plan.colors));
         for (const it of plan.items) {
             expect(['rect', 'pill', 'text']).toContain(it.kind);
             for (const c of [it.fill, it.stroke].filter(Boolean)) expect(allowed.has(c)).toBe(true);
         }
-        expect(JSON.stringify(plan)).not.toMatch(/gradient|shadow|image/i);
+        expect(JSON.stringify(plan)).not.toMatch(/shadow|image/i);
         expect(plan.width).toBe(1200); expect(plan.height).toBe(630);
     });
 
-    it('背景の単色塗りは bg・アクセントは acc (記事本体と同じ ARTICLE_COLOR_TOKENS)', () => {
+    it('文字 (txt/sub) は背景に対し WCAG AA 4.5 以上・差し色は 3 以上', () => {
         const plan = PublishOgpImage.layout(article(), { color: 'lime-white' });
-        const t = ARTICLE_COLOR_TOKENS['lime-white'];
-        expect(plan.items[0]).toMatchObject({ kind: 'rect', w: 1200, h: 630, fill: t.bg });
-        expect(plan.colors).toEqual({ bg: t.bg, txt: t.txt, sub: t.sub, acc: t.acc });
-    });
-
-    it('全 12 配色で 文字 (txt/sub) は背景に対し WCAG AA 4.5 以上・アクセントは 3 以上', () => {
-        for (const color of Object.keys(ARTICLE_COLOR_TOKENS)) {
-            const { bg, txt, sub, acc } = PublishOgpImage.layout(article(), { color }).colors;
-            expect(ratio(txt, bg), `${color} txt`).toBeGreaterThanOrEqual(4.5);
-            expect(ratio(sub, bg), `${color} sub`).toBeGreaterThanOrEqual(4.5);
-            expect(ratio(acc, bg), `${color} acc`).toBeGreaterThanOrEqual(3);
-        }
+        const { bg, txt, sub, acc } = plan.colors;
+        expect(plan.items[0]).toMatchObject({ kind: 'rect', w: 1200, h: 630, fill: bg });
+        expect(ratio(txt, bg)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(sub, bg)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(acc, bg)).toBeGreaterThanOrEqual(3);
     });
 
     it('タイトルは最大 3 行。超えた分は最終行末を「…」で省略し truncated=true (省略したことを検査できる)', () => {
@@ -93,13 +87,13 @@ describe('layout: 2色構成・最小要素・型に依存しない', () => {
         expect(foot[0].y).toBe(572);
     });
 
-    it('入力ハッシュ: 同じ入力なら同じ・タイトル/タグ/配色が変われば変わる・発行者 (#896 で絵から外した) と measure の差には影響されない', () => {
+    it('入力ハッシュ: 同じ入力なら同じ・タイトル/タグが変われば変わる・配色 (#1067) と発行者 (#896) と measure の差には影響されない', () => {
         const h = (a, theme, o) => PublishOgpImage.hash(PublishOgpImage.layout(a, theme, o));
         const base = h(article(), { color: 'aqua-white' }, { publisher: 'hahero' });
         expect(h(article(), { color: 'aqua-white' }, { publisher: 'hahero' })).toBe(base);
         expect(h(article({ title: '別題' }), { color: 'aqua-white' }, { publisher: 'hahero' })).not.toBe(base);
         expect(h(article({ tags: ['x'] }), { color: 'aqua-white' }, { publisher: 'hahero' })).not.toBe(base);
-        expect(h(article(), { color: 'rose-white' }, { publisher: 'hahero' })).not.toBe(base);
+        expect(h(article(), { color: 'rose-white' }, { publisher: 'hahero' })).toBe(base);
         expect(h(article(), { color: 'aqua-white' }, { publisher: 'other' })).toBe(base);
         expect(h(article(), { color: 'aqua-white' }, { publisher: 'hahero', measure: () => 1 })).toBe(base);
     });

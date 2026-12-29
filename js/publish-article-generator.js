@@ -1032,15 +1032,15 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
     // OGP の絵 (PublishOgpImage.layout / render) へ渡す引数を組む唯一の口 (#785)。
     // 公開 (build) と記事の一覧の絵の両方がこれを呼ぶ＝同じ記事・同じ設定なら同じ hash になる。
     // 未公開の記事でも作れる (記事・theme・privateSettings・ハブの設定だけで決まる)。
-    // ogpOptions: テスト/検査用の差し替え (createCanvas・tokens・siteName)。本番は渡さない。
-    // target: 公開先 ('hub'＝Asayake Reads に置く記事は絵の下の字を読む場の名前にする・イシュー#1006。
-    // それ以外 (自前 GitHub だけ) は PublishOgpImage の既定のまま)。
+    // ogpOptions: テスト/検査用の差し替え (createCanvas・logo・siteName)。本番は渡さない。
+    // target: 公開先 ('hub'＝Asayake Reads に置く記事は絵の左下にロゴを入れる・イシュー#1067。
+    // それ以外 (自前 GitHub だけ) は PublishOgpImage の既定のまま＝右下にサイト名の字)。
     static ogpArgs(article, privateSettings, ogpOptions, target) {
-        const site = target === 'hub' ? { siteName: PublishArticleGenerator.READS_SITE_NAME } : {};
+        const mark = target === 'hub' ? { logo: 'reads' } : {};
         return {
             article,
             theme: article ? article.theme : undefined,
-            opts: { publisher: PublishArticleGenerator.publisherName(privateSettings), ...site, ...(ogpOptions || {}) }
+            opts: { publisher: PublishArticleGenerator.publisherName(privateSettings), ...mark, ...(ogpOptions || {}) }
         };
     }
     // 読む場の名前 (読む場のページの頭と同じ字・ADR-238)

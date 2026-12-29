@@ -1,5 +1,6 @@
 // イシュー#1040: 記事の12色を選ぶ口を本体から公式のプラグインへ出した後も、今ある記事の色が変わらない保険。
 // tests/fixtures/article-colors-1040.json は切り出す前の値の控え。赤になったら、今ある記事の色が変わる変更をしている。
+// 記事の絵 (OGP) の色はこの約束から外した (イシュー#1067: 絵はどの記事でも同じ色)。
 // (1)〜(4) はプラグインの口を1つも呼ばない＝プラグインが読まれていない姿で見る。
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -8,12 +9,11 @@ await import('../../js/ui/escape.js');
 await import('../../js/publish-article-store.js');
 await import('../../js/vendor/marked.umd.js');
 await import('../../js/publish-article-generator.js');
-await import('../../js/publish-ogp-image.js');
 await import('../../js/plugin-api.js');
 await import('../../js/plugin-loader.js');
 globalThis.VirtualBookshelf = class {};
 await import('../../js/screens/article-editor.js');
-const { PublishArticleStore, PublishArticleGenerator, PublishOgpImage, ARTICLE_COLOR_TOKENS, ARTICLE_COLORS, ARTICLE_LEGACY_COLORS, BookshelfPluginAPI, BookshelfPluginLoader, VirtualBookshelf } = globalThis;
+const { PublishArticleStore, PublishArticleGenerator, ARTICLE_COLOR_TOKENS, ARTICLE_COLORS, ARTICLE_LEGACY_COLORS, BookshelfPluginAPI, BookshelfPluginLoader, VirtualBookshelf } = globalThis;
 
 const BEFORE = JSON.parse(readFileSync('tests/fixtures/article-colors-1040.json', 'utf-8'));
 const LEGACY = BEFORE.keys.filter(k => k !== 'reads-white');
@@ -45,18 +45,16 @@ async function buildPage(theme) {
 }
 
 describe('(1) 描いた色は切り出す前と同じ', () => {
-    it.each(BEFORE.keys)('%s: CSS・記事ページ・OGP の絵', async (color) => {
+    it.each(BEFORE.keys)('%s: CSS・記事ページ', async (color) => {
         const b = BEFORE.colors[color];
         expect(PublishArticleGenerator.colorTokensCss(color)).toBe(b.css);
         expect(await buildPage({ layout: 'book-a-shelf-a', color })).toEqual(b.page);
-        expect(PublishOgpImage._colors({ color })).toEqual(b.ogp);
     });
 
     it.each(Object.keys(BEFORE.others))('欠け・知らない鍵・旧10色 (%s) の落ち先', async (name) => {
         const color = name === '(欠け)' ? undefined : name;
         const b = BEFORE.others[name];
         expect(await buildPage({ layout: 'book-a-shelf-a', color })).toEqual(b.page);
-        expect(PublishOgpImage._colors({ color })).toEqual(b.ogp);
     });
 });
 

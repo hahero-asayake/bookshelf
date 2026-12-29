@@ -182,9 +182,9 @@ describe('引数を書き換えない', () => {
 });
 
 describe('layout の入力キーは tagFit を通したタグ (版2・step2)', () => {
-    it('LAYOUT_VERSION は 3 (#896 で名前を外した)・入力キーのタグは先頭から上限の内の5個', () => {
-        expect(P.LAYOUT_VERSION).toBe(3);
-        const plan = P.layout({ title: 't', tags: ['a', 'b', 'c', 'd', 'e', 'f'] }, {}, { tokens: {} });
+    it('LAYOUT_VERSION は 4 (#1067 で色をそろえロゴを入れた)・入力キーのタグは先頭から上限の内の5個', () => {
+        expect(P.LAYOUT_VERSION).toBe(4);
+        const plan = P.layout({ title: 't', tags: ['a', 'b', 'c', 'd', 'e', 'f'] }, {});
         expect(JSON.parse(plan.inputKey)[2]).toEqual(['a', 'b', 'c', 'd', 'e']);
     });
 });

@@ -1,5 +1,5 @@
 // 記事の OGP の絵の控え PublishOgpCache と、公開 (generator.build) が控えを使う口 (イシュー#785 step1)。
-//  - 同じ入力なら2回目は render を呼ばない／題・タグ・色・発行者名を変えると作り直す
+//  - 同じ入力なら2回目は render を呼ばない／題・タグを変えると作り直し、色・発行者名では作り直さない
 //  - render の失敗で控えを壊さない／remove・removeMany・keys／同じ id の ensure は1本に畳む
 //  - IndexedDB が無い時はメモリで動く／generator は ogCache ありで描かず控えの PNG を og.png にする
 // 外へ接続しない (IndexedDB は下の最小の模擬・Canvas は差し替え)。
@@ -90,7 +90,7 @@ describe('PublishOgpCache.ensure', () => {
     it.each([
         ['題', (a) => ({ ...a, title: '別の題' }), OPTS],
         ['タグ', (a) => ({ ...a, tags: ['小説'] }), OPTS],
-        ['色', (a) => ({ ...a, theme: { layout: 'card', color: 'night' } }), { ...OPTS, tokens: { night: { bg: '#000000', txt: '#ffffff', sub: '#cccccc', acc: '#ff0000' } } }]
+        ['ロゴの有無 (送り先)', (a) => a, { ...OPTS, logo: 'reads' }]
     ])('%s を変えると作り直す', async (_n, change, opts2) => {
         const a = art();
         await cache.ensure(a, a.theme, OPTS);
@@ -99,6 +99,14 @@ describe('PublishOgpCache.ensure', () => {
         expect(r.made).toBe(true);
         expect(image.render).toHaveBeenCalledTimes(2);
         expect((await cache.get('a1')).hash).toBe(r.hash);
+    });
+
+    it('記事の配色を変えても作り直さない (イシュー#1067: 絵の色は全部の記事で同じ)', async () => {
+        const a = art();
+        await cache.ensure(a, a.theme, OPTS);
+        const r = await cache.ensure(a, { layout: 'card', color: 'rose-dark' }, OPTS);
+        expect(r.made).toBe(false);
+        expect(image.render).toHaveBeenCalledTimes(1);
     });
 
     it('発行者名を変えても作り直さない (イシュー#896: 名前は絵に描かない)', async () => {
