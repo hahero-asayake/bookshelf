@@ -5871,6 +5871,7 @@ class VirtualBookshelf {
         // イシュー#760: ドロワー (本棚) から設定へ移る時もドロワーを閉じる (下のナビの「設定」と同じ・段は設定へ引き継がれる
         // #284 K2)。閉じずに設定を重ねると、← ホームで閉じた時にドロワーが開いたまま残っていた
         this._closeDrawer();
+        if (typeof this._artCloseTargetSheet === 'function') this._artCloseTargetSheet(); // イシュー#1065: 「送り先の設定」から設定へ移る時
         if (typeof this._artClosePublishPanel === 'function') this._artClosePublishPanel();
     }
 
@@ -7943,6 +7944,7 @@ class VirtualBookshelf {
         S.define('art-look-sheet', Object.assign({}, artFace));
         S.define('art-tag-sheet', Object.assign({}, artFace)); // イシュー#784: タグを選ぶ画面 (見た目のシートと同じ型)
         S.define('art-list-sheet', Object.assign({}, artFace)); // イシュー#785 step5: 一覧の並び順と絞り込み (見た目のシートと同じ型)
+        S.define('art-target-sheet', Object.assign({}, artFace)); // イシュー#1065: 送り先の設定 (一覧と「仕上げとpush」の両方から開く)
         S.define('art-bulk-bar', Object.assign({}, artFace)); // イシュー#785 step6: 一覧の選ぶ状態 (戻る・Esc は選ぶ状態だけやめる)
         S.define('art-sheet', Object.assign({ el: '#art-drawer' }, artFace));
         S.define('art-more-menu', Object.assign({}, artFace));

@@ -9,6 +9,20 @@
       "avoid": [{ "pattern": "公開の記事一覧" }]
     },
     {
+      "id": "editor-screen",
+      "table": { "preferred": "エディタ（記事の中身を書く所）", "avoid": "書く画面" },
+      "preferred": ["エディタ"],
+      "comment": "ハヘロの指摘 2026-12-30 (イシュー#1065)。機能の名前は「記事エディタ」のまま。",
+      "avoid": [{ "pattern": "書く画面" }]
+    },
+    {
+      "id": "affiliate-id",
+      "table": { "preferred": "運営の広告 / 自分の Amazon アソシエイト ID", "avoid": "運営のタグ・自分のタグ・アソシエイト タグ" },
+      "preferred": ["運営の広告", "自分の Amazon アソシエイト ID"],
+      "comment": "「タグ」は記事のタグだけに使う (ハヘロの指摘 2026-12-30・イシュー#1065)。",
+      "avoid": [{ "pattern": "運営のタグ" }, { "pattern": "自分のタグ" }, { "pattern": "アソシエイト タグ" }]
+    },
+    {
       "id": "import",
       "table": { "preferred": "取り込む（動詞）/ 取込（複合名詞: 取込データ・取込モーダル）", "avoid": "インポート" },
       "preferred": ["取り込む", "取込"],

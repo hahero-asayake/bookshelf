@@ -2068,7 +2068,7 @@ test.describe('保存/読込の失敗が画面に出る (イシュー#35)', () =
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
 
         await expect(page.locator('#art-list .pp-error')).toBeVisible();
-        await expect(page.locator('#art-list')).not.toContainText('まだ公開記事がありません');
+        await expect(page.locator('#art-list')).not.toContainText('まだ記事がありません');
         await expect(page.locator('#art-new')).toBeDisabled();
     });
 

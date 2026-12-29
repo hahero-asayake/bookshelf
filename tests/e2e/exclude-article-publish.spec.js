@@ -252,7 +252,7 @@ test('除外した本は記事に置いたままでも公開に出ず、プレ�
     expect.soft(obs.preview).toEqual(obs.publish.article);
     expect.soft({ xTitle: obs.viewCanvas.xTitle, xAsin: obs.viewCanvas.xAsin, yTitle: obs.viewCanvas.yTitle }).toEqual(obs.publish.article);
     // 編集画面: 本ブロック・本棚ブロックに「除外中」の印。全画面編集の行は ASIN だけでなく題と印を出す
-    expect.soft(obs.editCanvas.excludedNotes).toEqual(['除外中の本です。公開されません', '除外した本 1 冊は公開されません']);
+    expect.soft(obs.editCanvas.excludedNotes).toEqual(['除外中の本です。記事に出ません', '除外した本 1 冊は記事に出ません']);
     expect.soft(obs.shelfFsTitles).toEqual([X_TITLE, Y_TITLE]);
     expect.soft(obs.shelfFsMarks).toBeGreaterThan(0);
     // 公開前チェック: 除外した本を「本」「書影の無い本」に数えない (Y の1冊だけ)

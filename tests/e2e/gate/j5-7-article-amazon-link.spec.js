@@ -64,7 +64,7 @@ test('@gate J5-7 公開した記事の本の表紙と題名を押すと、新し
         await expect(page.locator('#art-publish-modal')).toBeVisible();
         await page.locator('#art-pub-go').tap();
         // 無料プランでは、初めての公開の前に運営のアフィリエイト ID が付くことの確認が出る
-        await page.getByRole('button', { name: '同意して公開' }).tap();
+        await page.getByRole('button', { name: '同意してpush' }).tap();
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
         const opened = page.waitForEvent('popup');
         await page.locator('#art-pub-url').tap();

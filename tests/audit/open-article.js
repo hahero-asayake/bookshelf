@@ -24,6 +24,11 @@ export const OPENERS_ARTICLE = {
         root: '#art-list-sheet',
         open: async (page) => { await page.locator('#art-list-sort-btn').click(); },
     },
+    'art-target-sheet': { // #1065: 送り先の設定。一覧の頭の口は artFinish が入の時だけ出る
+        after: 'publish-list-filled',
+        root: '#art-target-sheet',
+        open: async (page) => { await page.locator('#art-dest-open').click(); },
+    },
     'art-bulk-bar': { // #785 step6: 一覧の選ぶ状態の下の帯 (同上)
         after: 'publish-list-filled',
         root: '#art-bulk-bar',

@@ -909,10 +909,10 @@
                     </div>
                     <div id="art-head-menu" class="art-more-menu" role="menu" hidden>
                         <a id="art-head-admin" class="art-more-item" role="menuitem" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>管理画面を開く</a>
-                        <p id="art-head-free-note" class="pp-head-free-note" hidden>無料プランの公開記事は、商品リンクに運営（Asayake）のアフィリエイト ID が付きます（読者の購入価格は変わりません）。自分のタグ・広告なしにするには <strong>Plus</strong> をご利用ください。</p>
+                        <p id="art-head-free-note" class="pp-head-free-note" hidden>無料プランの記事は、商品リンクに運営（Asayake）のアフィリエイト ID が付きます（読者の購入価格は変わりません）。自分の ID にする・広告なしにするには <strong>Plus</strong> をご利用ください。</p>
                     </div>
                 </div>
-                <p id="art-free-notice" class="pp-free-notice" hidden><span class="h-icon" data-icon="info" data-icon-size="13"></span><span class="pp-free-notice-text">無料プランの公開記事は、商品リンクに運営（Asayake）のアフィリエイト ID が付きます（読者の購入価格は変わりません）。自分のタグ・広告なしにするには <strong>Plus</strong> をご利用ください。</span></p>
+                <p id="art-free-notice" class="pp-free-notice" hidden><span class="h-icon" data-icon="info" data-icon-size="13"></span><span class="pp-free-notice-text">無料プランの記事は、商品リンクに運営（Asayake）のアフィリエイト ID が付きます（読者の購入価格は変わりません）。自分の ID にする・広告なしにするには <strong>Plus</strong> をご利用ください。</span></p>
                 <p id="art-store-notice" class="pp-free-notice pp-store-notice" hidden><span class="h-icon" data-icon="alert-triangle" data-icon-size="13"></span><span id="art-store-notice-text" class="pp-free-notice-text"></span><button id="art-store-notice-btn" class="btn btn-secondary btn-small" type="button" hidden></button></p>
                 <!-- イシュー#779: 一覧の検索・並べ替え・絞り込み (切り替え bookshelf.flag.artListTools)。検索の語と絞り込みは閉じると消え、並び順だけ端末が覚える -->
                 <div id="art-list-tools" class="pp-list-tools" hidden>
@@ -947,12 +947,16 @@
                             <button type="button" class="art-ls-item" role="radio" data-filter="empty" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">中身が空</span><span class="art-ls-n"></span></button>
                             <button type="button" class="art-ls-item" role="radio" data-filter="variant" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">別の版あり</span><span class="art-ls-n"></span></button>
                         </div>
+                        <!-- イシュー#1065 artFinish: ［タグ］のボタンの役目 (タグの段で分ける) -->
+                        <div class="art-ls-sec art-fin-arr">まとめ方</div>
+                        <div class="art-ls-group art-fin-arr"><button type="button" class="art-ls-item" role="checkbox" data-group="tag" aria-checked="false"><span class="art-ls-mark is-box"></span><span class="art-ls-name">タグごとに分ける</span></button></div>
                     </div>
                 </div>
                 <!-- イシュー#779: 一覧の行の ⋯ (push・管理画面で開く・削除)。複製は記事を開いた時の ⋯ に在る。中身は記事を開いた時の ⋯ と同じ関数を呼ぶ。1つを使い回し、押した行のボタンに付けて出す -->
                 <div id="art-row-menu" class="art-more-menu" role="menu" hidden>
                     <!-- イシュー#785: 格子のカードでは push もここ (data-act は前の行のボタンと同じ publish/republish) -->
                     <button class="art-more-item" type="button" role="menuitem" data-row-act="publish" data-act="publish" hidden><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-row-publish-label">push</span></button>
+                    <button class="art-more-item" type="button" role="menuitem" data-row-act="url" hidden><span class="h-icon" data-icon="link" data-icon-size="14"></span>記事の URL をコピー</button>
                     <!-- イシュー#966: 送り先がハブの時だけ出す (読む場の管理画面 /me?tab=posts・href は _artHubAdminUrl) -->
                     <a class="art-more-item" role="menuitem" data-row-act="admin" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>管理画面で開く</a>
                     <button class="art-more-item is-danger" type="button" role="menuitem" data-row-act="del"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
@@ -991,6 +995,19 @@
                     <p id="art-tag-sheet-rest" class="art-tag-sheet-rest"></p>
                     <!-- イシュー#784 step4: 一覧でまとめて付ける形の時だけ出す (付けるだけ・外すは無い) -->
                     <div class="art-tag-bulk-foot" id="art-tag-bulk-foot" hidden><button type="button" id="art-tag-bulk-apply" class="btn btn-primary art-tag-bulk-apply"></button></div>
+                </div>
+            </div>
+            <!-- イシュー#1065 artFinish: 送り先の設定 (一度決める物の1枚・Surface の art-target-sheet)。欄は切り替えが入の時に push のパネルと一覧の ⋯ から移す (_artSetupTargetSheet)。
+                 共有画像に出す名前の欄は #art-target-slot の下に足す -->
+            <div id="art-target-sheet" class="art-add-sheet art-list-sheet art-target-sheet" role="dialog" aria-modal="true" aria-label="送り先の設定" hidden>
+                <div class="art-add-sheet-backdrop" data-close></div>
+                <div class="art-add-sheet-panel">
+                    <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">送り先の設定</span><button type="button" id="art-target-sheet-done" class="btn btn-primary btn-small" data-close>完了</button></div>
+                    <p class="art-target-lead">一度決めれば、記事ごとに選ぶ必要はありません。</p>
+                    <div id="art-target-slot"></div>
+                    <div id="art-target-own-slot"></div>
+                    <div id="art-target-name-sec"><div class="art-ls-sec">Asayake Reads での名前</div><p id="art-target-name" class="art-target-name"></p></div>
+                    <div id="art-target-links" class="art-target-links"><a id="art-target-page" class="art-more-item" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>自分のページを開く</a></div>
                 </div>
             </div>
             <div id="art-edit-view" hidden>
@@ -1264,13 +1281,13 @@
                     <div id="art-pub-ad"></div>
                     <!-- イシュー#1022: 自分のタグ。Plus か送り先が GitHub の時だけ出る (settings.js _reflectAffiliateField)。どの記事にも同じタグを使う -->
                     <div id="publish-affiliate" class="publish-config" hidden>
-                        <label class="form-label" for="setting-affiliate-id">Amazon アソシエイト タグ</label>
+                        <label class="form-label" for="setting-affiliate-id">自分の Amazon アソシエイト ID</label>
                         <input id="setting-affiliate-id" type="text" placeholder="例: yourtag-22" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9_-]{0,32}" maxlength="32">
                         <small class="publish-config-hint" id="affiliate-hint">Amazon アソシエイト参加者向けの設定です。空欄なら広告を付けません。</small>
                     </div>
                 </section>
                 <div class="art-pub-done" id="art-pub-done" hidden>
-                    <span class="art-pub-done-label">公開URL</span>
+                    <span class="art-pub-done-label">記事の URL</span>
                     <a id="art-pub-url" class="art-pub-url" href="#" target="_blank" rel="noopener"></a>
                     <button type="button" id="art-pub-copy" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="copy" data-icon-size="14"></span>コピー</button>
                     <p class="art-fin-only art-pub-note art-fin-admin" id="art-fin-admin" hidden></p>

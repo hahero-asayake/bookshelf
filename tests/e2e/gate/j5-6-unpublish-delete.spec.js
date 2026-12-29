@@ -38,7 +38,7 @@ async function createAndPublish(page, title) {
     await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
     await articleBar(page).getByRole('button', { name: 'push' }).tap();
     await page.locator('#art-pub-go').tap();
-    await page.getByRole('button', { name: '同意して公開' }).tap();
+    await page.getByRole('button', { name: '同意してpush' }).tap();
     await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
     const url = await page.locator('#art-pub-url').textContent();

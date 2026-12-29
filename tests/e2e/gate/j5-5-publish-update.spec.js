@@ -53,11 +53,11 @@ test('@gate J5-5 公開した記事の題名を直してもう一度公開する
         await waitForHubStartupForTest(page);
     });
 
-    await test.step('操作: 記事を作って本を1冊入れ、下の「push」→「pushする」→「同意して公開」で公開する', async () => {
+    await test.step('操作: 記事を作って本を1冊入れ、下の「push」→「pushする」→「同意してpush」で公開する', async () => {
         await createArticleWithBook(page, OLD_TITLE);
         await articleBar(page).getByRole('button', { name: 'push' }).tap();
         await page.locator('#art-pub-go').tap();
-        await page.getByRole('button', { name: '同意して公開' }).tap();
+        await page.getByRole('button', { name: '同意してpush' }).tap();
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
         await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
     });

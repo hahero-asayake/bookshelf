@@ -75,14 +75,14 @@ test('Plus: 広告の節の欄で自分のタグを入れると、その記事�
     await page.fill('#setting-affiliate-id', 'mytag-22');
     await page.locator('#setting-affiliate-id').blur();
     await expect(own).toBeEnabled();
-    await expect(page.locator('#art-pub-ad')).toContainText('自分のタグ（mytag-22）');
+    await expect(page.locator('#art-pub-ad')).toContainText('自分の Amazon アソシエイト ID（mytag-22）');
     await expect.poll(() => page.evaluate(() => (window.bookshelf.userData.settings || {}).affiliateId)).toBe('mytag-22');
 });
 
 test('無料プラン: 自分のタグの欄は出ない (運営のタグが付く1行だけ)', async ({ page }) => {
     await setup(page);
     await openPublishPanelOfNewArticle(page);
-    await expect(page.locator('#art-pub-ad')).toContainText('運営のタグが付きます');
+    await expect(page.locator('#art-pub-ad')).toContainText('商品リンクに運営の広告が付きます');
     await expect(page.locator('#publish-affiliate')).toBeHidden();
 });
 

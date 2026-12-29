@@ -9577,3 +9577,37 @@ body.select-mode .drag-handle { display: none; }
     .art-publish-modal.is-finish .art-fin-pv-box { height: calc(100dvh - 13rem); }
     .art-publish-modal.is-finish .art-look-sheet .art-add-sheet-panel { left: auto; right: 0; top: 4.25rem; bottom: 0; width: 404px; height: auto; max-height: none; border-radius: 0; }
 }
+
+/* ===== イシュー#1065 artFinish: 一覧の頭と道具・「送り先の設定」 =====
+   頭は［新しい記事］の1つ。道具は1行 (検索・並べ方・選ぶ)。切り替えが切の時は .art-fin-list が付かない */
+.art-fin-list #art-head-more, .art-fin-list #art-admin-open,
+.art-fin-list #art-list-tag, .art-fin-list #art-list-filter-btn,
+#art-list-sheet .art-fin-arr { display: none; }
+.art-fin-list #art-list-sheet .art-fin-arr { display: block; }
+.art-fin-list #art-new { min-height: 44px; }
+.art-fin-list .pp-list-tools { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.art-fin-list .pp-list-tools .art-drawer-search { flex: 1 1 0; width: auto; min-width: 0; min-height: 44px; }
+.art-fin-list .pp-list-btns { display: flex; flex: none; gap: 0.5rem; }
+.art-fin-list .pp-list-btn { min-height: 44px; padding: 0 0.9rem; font-size: 0.85rem; }
+.art-fin-list .pp-list-btn > .h-icon { margin-right: 0; }
+@media (max-width: 480px) { .art-fin-list .pp-list-btn { padding: 0 0.75rem; } }
+.art-fin-list .pp-card .pp-row-more { min-width: 44px; min-height: 44px; justify-content: center; }
+.art-fin-list .pp-card .pp-row-more .h-icon { margin: 0; }
+.art-fin-list #art-list-sheet-done, #art-target-sheet-done { min-height: 44px; }
+.art-fin-list .pp-list-meta { order: 2; flex: 1 1 100%; }
+.art-fin-list .pp-list-count { order: 1; flex: 1 1 auto; }
+.art-fin-list .is-narrowed .pp-list-meta { flex: none; }
+.art-fin-list .pp-list-count .btn { min-height: 44px; }
+.art-dest-open { display: inline-flex; align-items: center; gap: 0.2rem; min-height: 44px; padding: 0; border: 0; background: none; color: var(--fg2); font: inherit; cursor: pointer; }
+.art-dest-open b { color: var(--accent-text); }
+.art-fin-list .pp-list-head { margin-bottom: 0.2rem; }
+.art-fin-list #art-list-sheet .art-ls-item { min-height: 44px; }
+.art-ls-mark.is-box { border-radius: 4px; }
+.art-target-lead { margin: 0 4px 8px; font-size: 0.82rem; color: var(--fg2); }
+.art-target-sheet .publish-config { margin: 0 4px 12px; }
+.art-target-sheet .publish-config select, .art-target-sheet .publish-config input { min-height: 44px; }
+#art-target-sheet .publish-config[hidden], .art-target-links [hidden], #art-target-name-sec[hidden] { display: none; }
+.art-target-name { margin: 0 4px 8px; font-weight: 700; }
+.art-target-links .art-more-item { min-height: 44px; }
+.art-target-links .pp-head-free-note { max-width: none; }
+.art-publish-modal.is-finish #art-pub-target-h { display: none; }

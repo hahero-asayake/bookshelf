@@ -58,7 +58,7 @@ test('@gate J5-4 記事を公開し、公開パネルの公開URLを開くと題
         await expect(page.locator('#art-publish-modal')).toBeVisible();
         await page.locator('#art-pub-go').tap();
         // 無料プランでは、初めての公開の前に運営のアフィリエイト ID が付くことの確認が出る
-        await page.getByRole('button', { name: '同意して公開' }).tap();
+        await page.getByRole('button', { name: '同意してpush' }).tap();
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
     });
 

@@ -144,7 +144,7 @@ test.describe('スマホ幅 (390×844): 中身の高さで下から出す', () =
         await setup(page, { touch: true });
         await openPanel(page, true);
         await page.locator('#art-pub-go').tap();
-        await page.getByRole('button', { name: '同意して公開' }).tap();
+        await page.getByRole('button', { name: '同意してpush' }).tap();
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
         await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
         await expect(page.locator('#art-pub-url')).toBeInViewport();
@@ -255,7 +255,7 @@ test.describe('PC 幅 (1280×800): 出し方は変えない', () => {
         await setup(page, { touch: false });
         await openPanel(page, false);
         await page.locator('#art-pub-go').click();
-        await page.getByRole('button', { name: '同意して公開' }).click();
+        await page.getByRole('button', { name: '同意してpush' }).click();
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
         await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
         await expect(page.locator('#art-pub-url')).toBeInViewport();

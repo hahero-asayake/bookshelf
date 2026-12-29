@@ -314,7 +314,7 @@ test('ハブ: 公開を押した時の保存で別の端末の直しと同じ段
     await page.locator('#art-pub-go').click();
     // 直前の保存で別の版ができた時点で止まる＝公開の前の確認 (運営のアフィリエイト ID) も出さない
     await expect(page.locator('#art-merge-notice')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole('button', { name: '同意して公開' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '同意してpush' })).toHaveCount(0);
     await expect(page.locator('#art-publish-modal')).toBeHidden();
     await page.waitForTimeout(1500);
     expect(b.st.publishes).toEqual([]);

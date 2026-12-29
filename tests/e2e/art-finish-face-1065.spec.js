@@ -201,8 +201,9 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(face(page)).toBeVisible();
             await expect(page.locator('#art-fin-ad-first')).toBeVisible(); // 無料プランの確かめは止める物に入れず、広告の行で先に知らせる
             await expect(page.locator('#art-pub-go')).toBeEnabled();
+            await page.locator('#art-pub-target-change').scrollIntoViewIfNeeded(); // 下へ送った所から push しても、URL は見える所に出る
             await page.locator('#art-pub-go').click();
-            await page.getByRole('button', { name: '同意して公開' }).click();
+            await page.getByRole('button', { name: '同意してpush' }).click();
             await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
             await expect(page.locator('#art-pub-title-text')).toHaveText('pushしました');
             await expect(page.locator('#art-pub-url')).toHaveText(/^https:\/\/bookshelf\.asayake\.org\/hahero\/[^/]+\/$/);

@@ -123,7 +123,7 @@ test('広告: ハブ×Free は運営のタグ固定 (ロック表示＋「Plus �
     const errors = await boot(page, { target: 'hub', plan: 'free' });
     await newArticleWithBook(page);
     await openPanel(page);
-    await expect(page.locator('#art-pub-ad .art-pub-lock')).toContainText('運営のタグ');
+    await expect(page.locator('#art-pub-ad .art-pub-lock')).toContainText('運営の広告が付きます');
     await expect(page.locator('#art-pub-ad a.art-pub-link')).toHaveCount(1);
     await expect(page.locator('#art-pub-ad a.art-pub-link')).toHaveText('Plus を見る');
     await expect(page.locator('#art-pub-ad input[type="radio"]')).toHaveCount(0);
@@ -138,7 +138,7 @@ test('広告: ハブ×Plus (タグ登録済み) は 自分のタグ/付けない
     await expect(radios).toHaveCount(2);
     await expect(page.locator('#art-pub-ad input[value="own"]')).toBeChecked();
     await expect(page.locator('#art-pub-ad')).toContainText('mine-22');
-    await expect(page.locator('#art-pub-ad')).not.toContainText('運営のタグ');
+    await expect(page.locator('#art-pub-ad')).not.toContainText('運営の広告が付きます');
     await page.locator('#art-pub-ad input[value="none"]').check();
     await expect(page.locator('#art-pub-ad')).toContainText('「広告」ラベルは出ません');
     expect((await getArtDraft(page)).adTag).toBe('none');
@@ -155,7 +155,7 @@ test('広告: Plus でタグ未登録なら「付けない」が既定・自分�
     await expect(page.locator('#art-pub-ad a.art-pub-link')).toHaveCount(0);
     await page.fill('#setting-affiliate-id', 'mine-22');
     await page.locator('#setting-affiliate-id').blur();
-    await expect(page.locator('#art-pub-ad')).toContainText('自分のタグ（mine-22）');
+    await expect(page.locator('#art-pub-ad')).toContainText('自分の Amazon アソシエイト ID（mine-22）');
     await expect(page.locator('#art-pub-ad input[value="own"]')).toBeEnabled();
     await expect(page.locator('#art-pub-ad input[value="own"]')).toBeChecked();
     await expect(page.locator('#art-pub-ad')).toContainText('「広告」ラベルを自動で表示します');
@@ -164,7 +164,7 @@ test('広告: Plus でタグ未登録なら「付けない」が既定・自分�
     await page.locator('#art-pub-ad input[value="none"]').click();
     await expect(page.locator('#art-pub-ad input[value="none"]')).toBeChecked();
     expect((await getArtDraft(page)).adTag).toBe('none');
-    await expect(page.locator('#art-pub-ad')).toContainText('自分のタグ（mine-23）');
+    await expect(page.locator('#art-pub-ad')).toContainText('自分の Amazon アソシエイト ID（mine-23）');
     expect(errors).toEqual([]);
 });
 
@@ -174,7 +174,7 @@ test('広告: 公開先 GitHub はプラン不問で 自分のタグ/付けな�
     await openPanel(page);
     await expect(page.locator('#art-pub-ad input[name="art-pub-adtag"]')).toHaveCount(2);
     await expect(page.locator('#art-pub-ad .art-pub-lock')).toHaveCount(0);
-    await expect(page.locator('#art-pub-ad')).toContainText('運営のタグは付きません');
+    await expect(page.locator('#art-pub-ad')).toContainText('運営の広告は付きません');
     await expect(page.locator('#art-pub-target')).toContainText('送り先：自分の GitHub（いつもの）');
     await expect(page.locator('#art-pub-target')).toContainText('Asayake Reads の一覧・タグ検索に載りません');
     expect(errors).toEqual([]);
