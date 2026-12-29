@@ -1,7 +1,7 @@
 // OGP 画像 (og.png・イシュー#213 S5・ADR-098) の実ブラウザ検証。
 //  1) PublishOgpImage.render を実 Chromium で回し、ケース別に PNG を保存する (desktop 6 ケース + 390px 1 ケース)。
-//     見た目は目視だけにせず座標・画素で測る: 左揃え線・タグ内文字の縦中央・フッターの基線・はみ出し・
-//     余白ゾーンが背景 1 色のまま (=グラデーション無し) ・アクセント帯が単色。
+//     見た目は目視だけにせず座標・画素で測る: 左揃え線・タグ内文字の縦中央・右下のサイト名・はみ出し・
+//     余白ゾーンが背景 1 色のまま・アクセント帯が単色。logo:'reads' のケースは線と右下の字が無い事を見る。
 //  2) 公開経路 (exporter.publishArticles → hub /publish をモック) を通して出力された files をディスクに書き出す。
 //     → `python3 -m http.server --directory <OUT>/site` で配信して curl で meta / Content-Type を確認する。
 // 実行: PLAYWRIGHT_BROWSERS_PATH=... node scripts/verify/og-shots.mjs [BASE=http://localhost:8000]
@@ -17,7 +17,7 @@ mkdirSync(join(OUT, 'site/hahero'), { recursive: true });
 
 const LONG = '2026年に読み返したい、人生を変えた小説・エッセイ・漫画のベスト50冊と、その選び方のすべて〜初心者から上級者まで、迷ったらここから始めたい保存版の読書リスト〜';
 const CASES = [
-    { name: '1-typical-blue', viewport: [1280, 720], article: { title: 'わたしを構成する10冊', tags: ['エッセイ', '漫画'] }, color: 'blue' },
+    { name: '1-typical-blue', viewport: [1280, 720], article: { title: 'わたしを構成する10冊', tags: ['エッセイ', '漫画'] }, color: 'blue', logo: 'reads' },
     { name: '2-long-title-orange', viewport: [1280, 720], article: { title: LONG, tags: ['小説', 'エッセイ', '漫画'] }, color: 'orange' },
     { name: '3-many-tags-green', viewport: [1280, 720], article: { title: '積読を減らす技術', tags: ['積読', 'ミステリー', 'SF', '歴史', '新書', '文庫', '洋書', '技術書'] }, color: 'green' },
     { name: '4-no-tags-white', viewport: [1280, 720], article: { title: 'タグの無い記事', tags: [] }, color: 'white' },
@@ -29,8 +29,8 @@ const CASES = [
 
 // ページ内で実行する測定 (render → 座標・画素の検査)
 async function measure(page, c) {
-    return page.evaluate(async ({ article, color }) => {
-        const r = await PublishOgpImage.render(article, { color }, { publisher: 'hahero' });
+    return page.evaluate(async ({ article, color, logo }) => {
+        const r = await PublishOgpImage.render(article, { color }, { publisher: 'hahero', logo });
         if (!r.ok) return { ok: false, reason: r.reason };
         const plan = r.plan;
         const cv = new OffscreenCanvas(10, 10); const x = cv.getContext('2d');
@@ -47,10 +47,10 @@ async function measure(page, c) {
         };
         const texts = plan.items.filter(i => i.kind === 'text').map(boxOf);
         const pills = plan.items.filter(i => i.kind === 'pill');
-        const title = texts.filter(t => t.size === 60);
-        const tagTexts = texts.filter(t => t.size === 24);
-        const foot = texts.filter(t => t.bl === 'alphabetic');
-        const publisher = foot.find(t => t.align === 'left'); const site = foot.find(t => t.align === 'right');
+        const title = texts.filter(t => t.size === 68);
+        const tagTexts = texts.filter(t => t.size === 25);
+        const site = texts.find(t => t.bl === 'alphabetic'); // ロゴの在る絵には無い
+        const hasRule = plan.items.some(i => i.kind === 'rect' && i.x === 96 && i.w === 1024 && i.h === 2);
 
         // 画素
         const bmp = await createImageBitmap(new Blob([r.bytes], { type: 'image/png' }));
@@ -62,9 +62,9 @@ async function measure(page, c) {
         const zones = {
             gapAccentToText: zoneColors(30, 0, 90, 630),
             gapTitleToTags: zoneColors(96, Math.ceil(lastTitleBottom) + 4, 1120, 372),
-            gapTagsToDivider: zoneColors(96, 436, 1120, 496),
+            gapTagsToDivider: zoneColors(96, 436, 1120, logo ? 450 : 496),
             rightMargin: zoneColors(1124, 0, 1200, 630),
-            belowFooter: zoneColors(96, 596, 1120, 630),
+            belowFooter: zoneColors(96, logo ? 602 : 596, 1120, 630),
             accentBar: zoneColors(0, 0, 24, 630)
         };
         const all = new Set(); for (let i = 0; i < data.length; i += 4) all.add(hex(i));
@@ -73,18 +73,15 @@ async function measure(page, c) {
         const checks = {
             leftAnchorTitleAllX96: title.every(t => t.x === 96),
             leftAnchorFirstPillX96: pills.length === 0 || pills[0].x === 96,
-            leftAnchorPublisherX96: publisher.x === 96,
-            dividerX96W1024: plan.items.some(i => i.kind === 'rect' && i.x === 96 && i.w === 1024 && i.h === 2),
-            siteNameRightEdge1120: site.x === 1120,
+            dividerOnlyWithoutLogo: hasRule === !logo,
+            siteNameRightEdge1120: logo ? !site : site.x === 1120,
             titleInkInsideText: title.every(t => t.inkL >= 90 && t.inkR <= 1120 + 1),
             titleAboveTags: lastTitleBottom < 380,
             pillsSameYH: pills.every(p => p.y === pills[0].y && p.h === pills[0].h),
-            pillGaps14: pills.every((p, i) => i === 0 || p.x - (pills[i - 1].x + pills[i - 1].w) === 14),
+            pillGaps15: pills.every((p, i) => i === 0 || p.x - (pills[i - 1].x + pills[i - 1].w) === 15),
             pillsInsideText: pills.every(p => p.x + p.w <= 1120),
             tagTextYIsPillCenter: tagTexts.every((t, i) => t.bl === 'middle' && t.y === pills[i].y + pills[i].h / 2),
             tagTextInsidePill: tagTexts.every((t, i) => t.inkL >= pills[i].x && t.inkR <= pills[i].x + pills[i].w),
-            footerBaselineDelta: Math.abs(publisher.baseline - site.baseline),
-            footerGap: site.inkL - publisher.inkR,
             inkInsideCanvas: texts.every(t => t.inkL >= 0 && t.inkR <= 1200 && t.inkT >= 0 && t.inkB <= 630),
             flatGapAccentToText: flat(zones.gapAccentToText, c.bg),
             flatGapTitleToTags: flat(zones.gapTitleToTags, c.bg),
@@ -96,11 +93,11 @@ async function measure(page, c) {
         // タグ内文字の縦中央 (ピル中心とインク中心の差)。「グリフの高さ」ではなくインク上下の中点で測る
         checks.tagTextCenterDelta = tagTexts.map((t, i) => Math.round(((t.inkT + t.inkB) / 2 - (pills[i].y + pills[i].h / 2)) * 10) / 10);
         // 本文の左端のインク (グリフのサイドベアリング分だけ 96 からずれる)
-        const inkLeft = { title: title.map(t => Math.round(t.inkL * 10) / 10), publisher: Math.round(publisher.inkL * 10) / 10 };
+        const inkLeft = { title: title.map(t => Math.round(t.inkL * 10) / 10) };
         return { ok: true, base64: (() => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return btoa(b); })(),
             size: r.bytes.length, hash: r.hash, colors: c, titleLines: plan.title.lines, titleTruncated: plan.title.truncated, tags: plan.tags,
             distinctColors: all.size, checks, inkLeft };
-    }, { article: c.article, color: c.color });
+    }, { article: c.article, color: c.color, logo: c.logo });
 }
 
 const b = await chromium.launch();
