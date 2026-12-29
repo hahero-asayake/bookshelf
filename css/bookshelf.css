@@ -5834,10 +5834,12 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
         max-height: min(70vh, calc(100vh - 3.5rem));
         border-radius: 14px 14px 0 0;
         /* イシュー#1076: 閉じた面は画面の下の外に在るが、影は上へ約26px はみ出して画面の下端に見える。
-           影は開いている間 (.is-open) だけ付け、閉じる時は滑り終わってから (0.25s 後) 外す。 */
-        box-shadow: none;
+           影は開いている間 (.is-open) だけ付け、閉じる時は滑り終わってから (0.25s 後) 外す。
+           面も同じ時に隠す: 高さに端数 (.6〜.9px) が在ると、丸めで上の罫線が画面の最下端に1画素残るため。
+           開く時は初めから見せる (.is-open の transition に visibility を入れない＝開いた直後からフォーカスが入る)。 */
+        box-shadow: none; visibility: hidden;
         transform: translateY(100%);
-        transition: transform 0.25s ease, box-shadow 0s linear 0.25s;
+        transition: transform 0.25s ease, box-shadow 0s linear 0.25s, visibility 0s linear 0.25s;
         /* 構成A (イシュー#276) の #art-edit-bottom-bar (z-index:1050) は edit モードで常時表示なので、
            edit モードのブロック内「+」からもシートを開けるこのドロワーは、開いている間はバーより
            上に来る必要がある (950 → 1060。.art-publish-modal 等 1150+ のモーダル群よりは下のまま)。 */
@@ -5846,7 +5848,7 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
     /* イシュー#756: 開いた状態は translateY(0) でなく none にする。translateY(0) も none ではないので、中の position:fixed
        (本棚の選択 #art-drawer-shelf-popover) の基準がシートになり、シートの top の分だけ下へずれて画面の外に出ていた。
        開閉の動きは translateY(100%)⇄none の補間で同じ。重なりは position:fixed＋z-index で元から文脈を作るので変わらない (ui-standards §2-12)。 */
-    .art-side.is-open { transform: none; box-shadow: 0 -6px 20px rgba(0,0,0,.18); transition: transform 0.25s ease; }
+    .art-side.is-open { transform: none; visibility: visible; box-shadow: 0 -6px 20px rgba(0,0,0,.18); transition: transform 0.25s ease; }
 
     /* イシュー#330: 「戻る/進む」(履歴復元)で開閉する時だけ、スライドのtransitionを無効化して
        即座に表示/非表示する(本詳細・左ドロワーと同じ規則・②決裁2026-10-23)。

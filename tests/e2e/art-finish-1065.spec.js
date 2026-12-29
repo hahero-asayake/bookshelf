@@ -420,6 +420,39 @@ test.describe('390 の下端 (イシュー#1076)', () => {
         await expect.poll(() => drawer.evaluate((e) => Math.round(e.getBoundingClientRect().top - innerHeight))).toBe(0);
         await expect(drawer).toHaveCSS('box-shadow', 'none');
     });
+
+    // 高さに端数が在ると、閉じた引き出しの上の罫線が丸めで画面の最下端に1画素残っていた
+    test('閉じた引き出しは、高さに端数が在っても画面の最下端に線を残さない・開いた瞬間から字を打て、戻る／進むでも出入りする', async ({ page }) => {
+        await boot(page, FIN, undefined, '長い本文です。\n\n'.repeat(40));
+        await openCard(page, 'p1');
+        await expect(canvas(page).locator('.art-cv-more').first()).toBeVisible();
+        const drawer = page.locator('#art-drawer');
+        await addBlock(page, 'book');
+        await waitForArtSheetSettled(page);
+        await page.locator('#art-sheet-close').click();
+        await expect(drawer).toBeHidden();
+        // 線が残る高さ (端数 .8) にして、画面の最下端の1段を見る＝隣の段と同じ色 (キャンバスの枠は模様なので隠す)
+        await page.addStyleTag({ content: '.art-side { height: 240.8px !important; } #art-canvas-frame { visibility: hidden; }' });
+        const rows = async () => {
+            const png = (await page.screenshot({ clip: { x: 0, y: 840, width: 390, height: 4 } })).toString('base64');
+            return page.evaluate(async (b) => {
+                const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode();
+                const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+                const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+                return [...Array(i.height).keys()].map((y) => x.getImageData(i.width / 2, y, 1, 1).data.join());
+            }, png);
+        };
+        expect(new Set(await rows()).size).toBe(1);
+        // 開いた瞬間 (滑り終わる前) から検索の欄に入れる
+        const focused = await page.evaluate(() => { document.querySelector('#art-blocks .art-book-pick').click(); const i = document.querySelector('#art-drawer input'); i.focus(); return document.activeElement === i; });
+        expect(focused).toBe(true);
+        await waitForArtSheetSettled(page);
+        await page.goBack();
+        await expect(drawer).toBeHidden();
+        await page.goForward();
+        await expect(drawer).toHaveClass(/is-open/);
+        await expect(drawer).toBeVisible();
+    });
 });
 
 // 別の端末の変更は「開いた時の姿に戻す」で消さない (保存先はハブの模擬・送信がぶつかって合わせが動く本物の道)
