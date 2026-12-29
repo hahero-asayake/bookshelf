@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { mockSyncReady } from './helpers/sync.js';
-import { addBlock, canvas, flushArtSaveAndRemote, flushArtRemoteNow, getArtBlocks, getArtDraft, getArtEditingId, setArtTextFsEditorValue, waitForArtDraft } from './helpers/art-editor.js';
+import { addBlock, canvas, flushArtSaveAndRemote, flushArtRemoteNow, getArtBlocks, getArtDraft, getArtEditingId, setArtTextFsEditorValue, waitForArtDraft, waitForArtSheetSettled } from './helpers/art-editor.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { waitForHubStartupForTest, createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest } from './helpers/gate-hub.js';
 
@@ -18,10 +18,10 @@ const ARTICLES_PATH = 'private/publish/articles.json';
 const BASE = Date.UTC(2026, 10, 1, 0, 0, 0);
 
 // p1＝push済 (変更なし)・d1＝未push
-function sampleArticles() {
+function sampleArticles(markdown = '本文') {
     const mk = (id, title, extra) => Object.assign({
         id, slug: id, publicId: null, title, tags: [],
-        blocks: [{ id: 'b-' + id, type: 'text', markdown: '本文' }],
+        blocks: [{ id: 'b-' + id, type: 'text', markdown }],
         theme: { layout: 'book-a-shelf-a', color: 'gold-white' }, sourceShelfId: null,
         published: false, createdAt: BASE, updatedAt: BASE + 60000, lastBuiltAt: null,
     }, extra);
@@ -31,7 +31,7 @@ function sampleArticles() {
     ];
 }
 
-async function boot(page, flags = {}, sync = { method: 'local', hub: { username: 'u1065' } }) {
+async function boot(page, flags = {}, sync = { method: 'local', hub: { username: 'u1065' } }, markdown = undefined) {
     await page.addInitScript(([u, l, fl, sy]) => {
         for (const [k, v] of Object.entries(fl)) localStorage.setItem('bookshelf.flag.' + k, v);
         localStorage.setItem('virtualBookshelf_userData', u);
@@ -47,7 +47,7 @@ async function boot(page, flags = {}, sync = { method: 'local', hub: { username:
         const ad = window.bookshelf.storage.adapter;
         ad.readJSON = async (p) => (mem.has(p) ? JSON.parse(JSON.stringify(mem.get(p))) : null);
         ad.writeJSON = async (p, d) => { mem.set(p, JSON.parse(JSON.stringify(d))); };
-    }, [sampleArticles(), ARTICLES_PATH]);
+    }, [sampleArticles(markdown), ARTICLES_PATH]);
     await mockSyncReady(page, true);
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await expect(page.locator('#publish-pages-modal')).toBeVisible();
@@ -391,6 +391,36 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
         });
     });
 }
+
+// イシュー#1076: 390 で記事が画面の下端まで出て、送り切った時は末尾の口の下に空きが残る。閉じた引き出しの影は見えない
+test.describe('390 の下端 (イシュー#1076)', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    test('記事の列が画面の下端まで届き、閉じた引き出しに影が無い・開くと影が在り、閉じ終わると消える', async ({ page }) => {
+        await boot(page, FIN, undefined, '長い本文です。\n\n'.repeat(40)); // 画面より長い記事
+        await openCard(page, 'p1');
+        await expect(canvas(page).locator('.art-cv-more').first()).toBeVisible();
+        const drawer = page.locator('#art-drawer');
+        const gap = () => page.evaluate(() => innerHeight - document.querySelector('#art-edit-view .art-col').getBoundingClientRect().bottom);
+        await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(0.5);
+        await expect(drawer).toHaveCSS('box-shadow', 'none');
+        // 送り切ると、記事の面の下に 1.85rem (29.6px) の空きが残る
+        const rest = () => page.evaluate(() => {
+            const c = document.querySelector('#art-edit-view .art-col'); c.scrollTop = c.scrollHeight;
+            return innerHeight - document.getElementById('art-canvas-frame').getBoundingClientRect().bottom;
+        });
+        await expect.poll(rest).toBeGreaterThanOrEqual(29);
+        // 本を足す → 引き出しが開く (影が在る)
+        await addBlock(page, 'book');
+        await expect(drawer).toHaveClass(/is-open/);
+        await waitForArtSheetSettled(page);
+        await expect(drawer).toHaveCSS('box-shadow', 'rgba(0, 0, 0, 0.18) 0px -6px 20px 0px');
+        // 閉じる → 滑り終わると影も消える
+        await page.locator('#art-sheet-close').click();
+        await expect(drawer).not.toHaveClass(/is-open/);
+        await expect.poll(() => drawer.evaluate((e) => Math.round(e.getBoundingClientRect().top - innerHeight))).toBe(0);
+        await expect(drawer).toHaveCSS('box-shadow', 'none');
+    });
+});
 
 // 別の端末の変更は「開いた時の姿に戻す」で消さない (保存先はハブの模擬・送信がぶつかって合わせが動く本物の道)
 test('開いた時の姿に戻す: 開いている間に別の端末の変更が合わさっていたら、その変更は残し、この端末で変えた所だけ戻す', async ({ page }) => {
