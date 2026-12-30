@@ -58,6 +58,7 @@
 
     // opts.action = { label, onClick } で Undo 等のボタンをトーストに1つ付けられる (押下で onClick→自身を閉じる)。
     // opts.duration (ms) で自動消去までの時間を上書きできる (Undo 付きは既定より長めに呼び出し側で指定する)。
+    // Infinity を渡すと自動では消えず、「閉じる」を押すまで残る (type を問わず「閉じる」が付く・イシュー#1107)。
     window.toast = function toast(message, opts = {}) {
         const { type, action, duration } = opts;
         let msg = String(message ?? '');
@@ -92,7 +93,8 @@
             actionBtn.addEventListener('click', () => { action.onClick(); remove(); });
             item.appendChild(actionBtn);
         }
-        if (resolved === 'error') {
+        const stays = duration === Infinity;
+        if (resolved === 'error' || stays) {
             const close = document.createElement('button');
             close.type = 'button';
             close.className = 'toast-close';
@@ -100,10 +102,8 @@
             close.innerHTML = renderIconSafe('x', 14) || '×';
             close.addEventListener('click', remove);
             item.appendChild(close);
-            setTimeout(remove, duration ?? 6000);
-        } else {
-            setTimeout(remove, duration ?? 4000);
         }
+        if (!stays) setTimeout(remove, duration ?? (resolved === 'error' ? 6000 : 4000));
         container.appendChild(item);
         return item;
     };

@@ -1205,6 +1205,32 @@ class _SettingsMethods {
         this._disconnectHub();   // 切断 + 同期=hub なら local に戻す + reload
     }
 
+    // ハブの失敗の応答から、そのまま見せられる文を取り出す。JSON の error が日本語の文 (「。」で終わる) の時だけ返し、
+    // それ以外 (英語の符号・JSON でない本文・空) は '' を返す (イシュー#1107)
+    async _hubErrorSentence(res) {
+        const body = await res.json().catch(() => null);
+        const error = body && body.error;
+        return typeof error === 'string' && /[ぁ-ん]/.test(error) && error.endsWith('。') ? error : '';
+    }
+
+    // DELETE /account を送る。失敗したら、そのまま見せる文 (「何が起きたか」と「次の手」・FB-04) を持つ Error を投げる
+    async _requestAccountDelete(hub) {
+        let res;
+        try {
+            res = await fetch(`${hub.apiBase}/account`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${hub.key}` }
+            });
+        } catch (_) { // 応答が届いていない = 消えたかどうかは、こちらでは分からない
+            throw new Error('アカウントを削除できたか分かりません。通信を確かめて、もう一度お試しください。');
+        }
+        if (res.ok) return;
+        const sentence = await this._hubErrorSentence(res);
+        if (sentence) throw new Error(sentence);
+        if (res.status === 401) throw new Error('アカウントがもう無いか、ログインが切れています。ログインし直してお試しください。');
+        throw new Error('アカウントを削除できませんでした。時間をおいて、もう一度お試しください。');
+    }
+
     // アカウント削除 (E): ハブ上の保存データと公開サイトを消す。Worker の DELETE /account が前提。
     async _deleteAccount() {
         const hub = (SyncConfigManager.load().hub) || {};
@@ -1213,25 +1239,21 @@ class _SettingsMethods {
         // イシュー#518: confirmDialog は Promise のため、確認待ち中の連打で2回 DELETE が飛ばないよう
         // confirm の前に disabled にする (ネイティブ confirm はブロッキングのため問題化していなかった)。
         if (btn) btn.disabled = true;
+        if (this._accountDeleteNotice) this._accountDeleteNotice.remove(); // やり直す時は、前の失敗の知らせを片付ける (重ねない)
         if (!(await window.confirmDialog({ message: 'アカウントを削除しますか？\n\nAsayake アカウントのデータと公開サイトを全部消します。取り消せません。\nGitHub とこの端末のデータは残ります。\n\n削除すると、ページを再読み込みします。', danger: true, okLabel: '削除する' }))) {
             if (btn) btn.disabled = false;
             return;
         }
         try {
-            const res = await fetch(`${hub.apiBase}/account`, {
-                method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${hub.key}` }
-            });
-            if (!res.ok) {
-                let d = ''; try { d = (await res.text()).slice(0, 200); } catch (_) {}
-                throw new Error(`${res.status}${d ? ': ' + d : ''}`);
-            }
-            toast('アカウントを削除しました。', { type: 'success' });
-            this._disconnectHub(); // ローカル接続情報も消去して再読み込み
+            await this._requestAccountDelete(hub);
         } catch (e) {
             if (btn) btn.disabled = false;
-            toast(`アカウントを削除できませんでした（${e.message}）。`, { type: 'error' });
+            // 長い文が返ることがあるので、閉じるまで残す (イシュー#1107)
+            this._accountDeleteNotice = toast(e.message, { type: 'error', duration: Infinity });
+            return;
         }
+        toast('アカウントを削除しました。', { type: 'success' });
+        this._disconnectHub(); // ローカル接続情報も消去して再読み込み
     }
 
     // 使用量を再取得し、バーを更新 (失敗は黙殺 or notify 時のみ通知)
