@@ -134,12 +134,11 @@ const ARTICLE_COLOR_TOKENS = {
 //     レイアウト非依存のBASE側に統一する。
 //   - 書影を<a class="bk-cover-link">で包む(#233の知見)。.bk-coverの幅は100%にしaspect-ratioはそのまま維持。
 // イシュー#1005 (ハヘロ決裁 2026-12-20「２ウ、1,2,3」): 記事の字を読む場の /top に揃える。
-//   本文の書体と行間 (16px/1.7) は /top の body、題と見出し h2・h3 は /top の札の題 (--hub-serif) と同じ明朝。
+//   本文の書体と行間 (16px/1.7) は /top の body と同じ。題と見出しは書体を指定せず、本文から継承する (イシュー#1093)。
 //   値は読む場と別に配るため写しで持つ＝読む場の側の検査が、/top の値と字のまま突き合わせる
 //   (片方だけ変えたら赤)。色はテーマの変数のまま。
 //   幅640以下では題を26px (/top の帯の題と同じ) に縮める・足は字12px で本文と同じ幅 (860px)。
 const ARTICLE_FONT_SANS = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
-const ARTICLE_FONT_SERIF = '"Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", serif';
 const ARTICLE_LINE_HEIGHT = '1.7';
 const ARTICLE_BASE_CSS = `
 *{box-sizing:border-box;margin:0;padding:0}
@@ -148,12 +147,11 @@ img{max-width:100%;display:block}
 a{color:var(--acc)}
 .article{max-width:860px;margin:0 auto;padding:48px 24px 60px}
 .blk{margin:0 0 36px}
-.article>h1{font-family:${ARTICLE_FONT_SERIF};font-size:34px;line-height:1.28;margin:0 0 12px}
+.article>h1{font-size:34px;line-height:1.28;margin:0 0 12px}
 @media(max-width:640px){.article>h1{font-size:26px;line-height:1.4}}
 .tags{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 36px;list-style:none}
 .tags .tag{font-size:11px;padding:3px 11px;border-radius:999px;color:var(--sub);background:var(--surface);border:1px solid var(--line)}
 .blk-text h2,.blk-text h3,.blk-text h4,.blk-text h5,.blk-text h6{color:var(--acc);margin:1.2em 0 .5em}
-.blk-text h2,.blk-text h3{font-family:${ARTICLE_FONT_SERIF}}
 .blk-text h2{font-size:22px;line-height:1.4;margin:1.3em 0 .6em}
 .blk-text h3{font-size:18px;line-height:1.4;margin:1.1em 0 .5em}
 .blk-text>:first-child{margin-top:0}
@@ -1314,5 +1312,5 @@ if (typeof globalThis !== 'undefined') {
     globalThis.ARTICLE_HEADING_LEVEL = ARTICLE_HEADING_LEVEL;
     globalThis.ARTICLE_COLOR_TOKENS = ARTICLE_COLOR_TOKENS;
     // イシュー#1005: 記事の字の値 (/top との突き合わせの単体が読む)
-    globalThis.ARTICLE_TYPE = { sans: ARTICLE_FONT_SANS, serif: ARTICLE_FONT_SERIF, lineHeight: ARTICLE_LINE_HEIGHT, baseCss: ARTICLE_BASE_CSS };
+    globalThis.ARTICLE_TYPE = { sans: ARTICLE_FONT_SANS, lineHeight: ARTICLE_LINE_HEIGHT, baseCss: ARTICLE_BASE_CSS };
 }

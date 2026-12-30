@@ -3,6 +3,7 @@
 //  (1) ［新規］で作った記事は、見た目のシートで「深緑・白地」(reads-white) が選ばれ、キャンバスの地と差し色が Reads と同じ。
 //  (2) 本のある記事は、エディタのキャンバスとプレビューにも「広告」の1行が出る (公開した時と同じ条件)。
 //  (3) 本の無い記事には出ない。今ある記事 (aqua-white) の色は変わらない。
+//  (4) 題と見出しの書体は本文と同じ (イシュー#1093)。エディタと出る姿の両方で、実際に当たった書体を見る。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
@@ -25,15 +26,15 @@ const canvasVars = (page) => page.frameLocator('#art-canvas-frame').locator('bod
 });
 
 // 保存先に記事を作り、一覧のカードから開く (閲覧の姿)
-async function openStoredArticle(page, { withBook, color }) {
-    const id = await page.evaluate(async ({ withBook, color }) => {
+async function openStoredArticle(page, { withBook, color, markdown }) {
+    const id = await page.evaluate(async ({ withBook, color, markdown }) => {
         const app = window.bookshelf;
         const books = app.bookManager.getAllBooks();
-        const blocks = [{ type: 'text', markdown: '星屑の観測所に住みこむ少女の一年を描いた、架空の本の感想の見本。' }];
+        const blocks = [{ type: 'text', markdown: markdown || '星屑の観測所に住みこむ少女の一年を描いた、架空の本の感想の見本。' }];
         if (withBook) blocks.push({ type: 'book', asin: books[0].asin, show: { shortMemo: false, rating: false, longMemo: false } });
         const a = await app.publishArticleStore.create({ title: withBook ? '本のある記事' : '本の無い記事', blocks, ...(color ? { theme: { layout: 'book-a-shelf-a', color } } : {}) });
         return a.id;
-    }, { withBook, color });
+    }, { withBook, color, markdown });
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
     await page.locator(`#art-list .pp-card[data-id="${id}"] .pp-card-art`).click();
@@ -83,5 +84,23 @@ test.describe('記事の見た目を Reads に合わせる (#1022)', () => {
         await expect(page.frameLocator('#art-canvas-frame').locator('.pub-ad-top')).toHaveCount(0);
         await openPreview(page);
         await expect(page.frameLocator('#art-fin-frame').locator('.pub-ad-top')).toHaveCount(0);
+    });
+
+    test('題と見出し2・3の書体が、エディタでも出る姿でも本文と同じ (#1093)', async ({ page }) => {
+        const fonts = (frameId) => page.frameLocator(frameId).locator('body').evaluate((body) => {
+            const of = (sel) => { const el = body.querySelector(sel); return el ? getComputedStyle(el).fontFamily : `${sel} が無い`; };
+            return { h1: of('.article > h1'), h2: of('.blk-text h2'), h3: of('.blk-text h3'), p: of('.blk-text p'), body: getComputedStyle(body).fontFamily };
+        });
+        const expectSame = async (frameId) => {
+            await expect(page.frameLocator(frameId).locator('.blk-text h3')).toBeVisible();
+            const f = await fonts(frameId);
+            expect(f.body).toContain('system-ui');
+            expect(f).toEqual({ h1: f.body, h2: f.body, h3: f.body, p: f.body, body: f.body });
+        };
+        await boot(page);
+        await openStoredArticle(page, { withBook: false, markdown: '## 見出し2の見本\n\n本文の見本。\n\n### 見出し3の見本\n\n続きの本文の見本。' });
+        await expectSame('#art-canvas-frame');
+        await openPreview(page);
+        await expectSame('#art-fin-frame');
     });
 });
