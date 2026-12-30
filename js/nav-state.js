@@ -223,7 +223,7 @@
     const OVERLAY_FACES = ['drawer', 'command-palette'];
     // イシュー#568: 面としてだけ存在する route (直リンク・ブックマーク・hash 変更・起動で「着地」しうる)。
     // この route に居て面が1つも無い = ブラウザか起動処理が段の無いエントリを既に作った状態 = 着地
-    const LANDING_VIEWS = ['publish', 'settings']; // hash 遷移で静かに閉じる面 (旧 _closeOverlayFacesSilently)
+    const LANDING_VIEWS = ['publish', 'settings', 'plugins']; // hash 遷移で静かに閉じる面 (旧 _closeOverlayFacesSilently)
     // 本詳細を開いたまま UI から本棚を切り替えた時の扱い (②指示=C。A/B は定数1つで切替・ハヘロ決裁待ち)
     //   C: route は本棚・book はそのまま (現状)  A: book を閉じる  B: route を #book/asin?from=新本棚 に保つ
     const SHELF_SWITCH_WITH_BOOK = 'C';
@@ -408,13 +408,15 @@
             // 旧 _modalHistStack 互換 (読み取りビュー): [{id, close}]
             get facesCompat() { return this.state.faces.map((f) => ({ id: f.id, close: this.closers[f.id] || null })); },
             url(route) { return `${L.pathname}${L.search}${formatRoute(route)}`; },
-            _write(op, st) {
+            _write(op, st, first) {
                 // イシュー#892: 自分の go が着地する前の書き込みを控える (push が1つでもあれば push)。着地の popstate で見分ける
                 if (this._goInFlight) this._goInFlight.wrote = (op === 'push' || this._goInFlight.wrote === 'push') ? 'push' : 'replace';
                 const snap = snapshot(st || this.state, ++this.seq);
                 // 段の無いエントリ (ホーム/本棚/PC の本詳細) は旧と同じく state=null (旧 router._setHash の replaceState(null) /
                 // location.hash 代入と同じ。E2E は「行き先の無い段が残らない」を history.state===null で見る)。着地時は hash から復元する
                 const hs = snap.faces.length ? historyState(snap) : null;
+                // イシュー#1110: アプリの最初のエントリの印 (直に開いた本・atFirstEntry が読む)。同じエントリの書き換えでは引き継ぐ
+                if (hs && op !== 'push' && (first || (H.state && H.state.bsFirst))) hs.bsFirst = true;
                 if (op === 'push') H.pushState(hs, '', this.url(snap.route));
                 else H.replaceState(hs, '', this.url(snap.route));
             },
@@ -521,6 +523,8 @@
             },
             setView(view) { if (this.state.view !== view) this.state = { ...this.state, view }; }, // body の app-view-* (履歴は書かない)
             hasFace(id) { return this.state.faces.some((f) => f.id === id); },
+            // イシュー#1110: 今のエントリがアプリの最初のエントリか (直に開いた本)。真なら1つ前はアプリの外＝history.back() で閉じない
+            atFirstEntry() { return !!(H.state && H.state.bsFirst); },
             // 唯一の聞き手。着地したエントリの写しに画面を合わせ、その写しをそのまま採用する (数え合わせ無し)
             async onPopstate(ev) {
                 const snapIn = ev && ev.state && ev.state.nav;
@@ -604,9 +608,12 @@
                 }
                 // 4) 着地した写しをそのまま採用。イシュー#568: 3) の着地 (onLanded) の中で直リンクの面を開いた (landed) 時は
                 //    その面を残す (エントリは apply が既に面の段として replace 済み・写しから消すと閉じる時に着地を見失う)
-                const landedNow = this.state.faces.filter((f) => f.landed && !(snap.faces || []).some((x) => x.id === f.id));
+                //    イシュー#1110: 着地の面の上に続けて開いた面 (設定の上のプラグイン) と、その時の route も一緒に残す
+                const li = this.state.faces.findIndex((f) => f.landed && !(snap.faces || []).some((x) => x.id === f.id));
+                const landedNow = li === -1 ? [] : this.state.faces.slice(li);
+                const routeNow = this.state.route;
                 this.state = { ...fromSnapshot(snap), source: 'history' };
-                if (landedNow.length) this.state = { ...this.state, route: canonRoute(landedNow[0].route || this.state.route), faces: [...this.state.faces, ...landedNow] };
+                if (landedNow.length) this.state = { ...this.state, route: canonRoute(routeNow), faces: [...this.state.faces, ...landedNow] };
                 this.seq = Math.max(this.seq, snap.seq | 0);
                 return { landed: true, diff };
             },
@@ -638,6 +645,16 @@
                     // 決まり)は旧どおり go(-depth) で畳む(実測・back-nav-matrix L16で確認)。フラグ旧では
                     // 対象の面がそもそも段を積まない(depth=0)ため、この分岐自体に入らず旧の振る舞いの
                     // まま(フラグ新旧どちらでも、ここは「段が残っていた場合だけ」の経路)。
+                    // イシュー#1110: 一番下が着地の面で、前の画面がアプリの中に無い時、そのエントリがアプリの最初のエントリ＝段の数だけ戻ると外へ出る
+                    const base = snapIn && snapIn.faces ? snapIn.faces[0] : null;
+                    const atFirst = !!(base && base.landed && !base.back);
+                    // 面を全部そのまま開き直せるなら (o.keepOnReload)、履歴を動かさず写しを採用する。画面は URL の着地 (router.start) が開く
+                    if (snapIn && typeof o.keepOnReload === 'function' && o.keepOnReload(snapIn, { first: atFirst })) {
+                        this.state = { ...fromSnapshot(snapIn), view, source: 'boot' };
+                        this.seq = snapIn.seq | 0;
+                        if (this.onFaceReopenedByHistory) { for (const f of this.state.faces) { try { this.onFaceReopenedByHistory(f.id, f.extra || null); } catch (_) {} } }
+                        return { op: 'adopt', keep: true };
+                    }
                     const canReload = top && typeof o.canReloadReopen === 'function' && o.canReloadReopen(top.id);
                     const reopen = canReload && (typeof this.reopeners === 'function'
                         ? this.reopeners(top.id, top.extra || {}, snapIn)
@@ -650,8 +667,15 @@
                         try { reopen(top.extra || {}, snapIn); } catch (_) {}
                         return { op: 'adopt' };
                     }
-                    try { H.go(-depth); } catch (_) {}
-                    return { op: 'go', n: -depth };
+                    const n = depth - (atFirst ? 1 : 0); // 最初のエントリより前へは戻らない
+                    if (n > 0) { try { H.go(-n); } catch (_) {} return { op: 'go', n: -n }; }
+                }
+                // イシュー#1110: 直に開いた本。アプリの中で開いた時と同じ段 (book-detail) を今のエントリに書き、最初のエントリの印を付ける
+                if (!(depth > 0) && route.view === 'book' && (o.isMobile ? !!o.isMobile() : true)) {
+                    this.state = { ...this.state, faces: [{ id: 'book-detail', extra: null }] };
+                    if (this.onFaceReopenedByHistory) { try { this.onFaceReopenedByHistory('book-detail', null); } catch (_) {} }
+                    this._write('replace', null, true);
+                    return { op: 'replace', first: true };
                 }
                 this._write('replace');
                 return { op: 'replace' };

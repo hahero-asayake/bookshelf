@@ -164,7 +164,9 @@
             // イシュー#943: 上に積んだプラグインのページ (plugins-page) が残っていても同じく1回で畳む
             // イシュー#1065: 記事エディタの上に積んだ設定も、書き換え (replace) でなく1段戻る。書き換えだと同じ面の並びの段が2つ残り、次の ← が一覧へ着かない
             if (id === 'settings-modal' && (h.nav.hasFace('settings-cat') || h.nav.hasFace('plugins-page') || (route && route.view === 'publish'))) { h.nav.closeSettings(route); return; }
-            if (route) h.nav.closeFace(id, route); // イシュー#468: face除去+route復元を1 apply
+            // イシュー#1110: unwind の面 (プラグイン) は必ず自分の段を親の上に積んでいる＝書き換えず1段戻る (親のエントリが2つ並ばない・戻ると同じ所に着く)
+            const def = this.get(id);
+            if (route) h.nav.closeFace(id, route, def && def.unwind ? { unwind: true } : undefined); // イシュー#468: face除去+route復元を1 apply
             else h.nav.close(id);
         }
 

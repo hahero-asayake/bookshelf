@@ -59,8 +59,11 @@ test('@gate J7-1 無料のアカウントから、アップグレードして支
         await expect(page.locator('.toast-success', { hasText: 'Plus が有効になりました' })).toBeVisible({ timeout: 15000 });
     });
 
-    await test.step('操作: 設定のアカウントを開く', async () => {
-        await tapToAccountSettings(page);
+    await test.step('確認: 設定のアカウントがもう開いている', async () => {
+        // 支払い・支払い管理からの戻りは、設定のアカウントに着く (イシュー#1110)
+        await expect(page.locator('#settings-modal')).toBeVisible();
+        await expect(page.locator('#account-email')).toBeVisible();
+        await expect(page.locator('#account-email')).toHaveText('taro@example.com');
     });
 
     await test.step('確認: プランが Plus になり、「プラン変更・支払い・解約」が見え、アップグレードのボタンは消えている', async () => {
@@ -99,8 +102,11 @@ test('@gate J7-2 Plus のアカウントから、「プラン変更・支払い�
         await expect(page.getByText('フィクスチャの本 1').first()).toBeVisible();
     });
 
-    await test.step('操作: 設定のアカウントを開く', async () => {
-        await tapToAccountSettings(page);
+    await test.step('確認: 設定のアカウントがもう開いている', async () => {
+        // 支払い・支払い管理からの戻りは、設定のアカウントに着く (イシュー#1110)
+        await expect(page.locator('#settings-modal')).toBeVisible();
+        await expect(page.locator('#account-email')).toBeVisible();
+        await expect(page.locator('#account-email')).toHaveText('taro@example.com');
     });
 
     await test.step('確認: 「解約予約済」と、期間の終わりまで使えることが表示される', async () => {

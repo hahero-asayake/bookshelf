@@ -902,9 +902,21 @@ class _BookDetailMethods {
 
     // 本の詳細を閉じる (手元の資料・×/Esc/スマホ戻るの共通の閉じ手・イシュー#511 X1 P11)。
     // D03: #book/ で開いている時は履歴で戻す (ハッシュの段を残さない)。それ以外 (ホームの右ペイン等) は従来どおり
+    // イシュー#1110: URL を直に開いた本 (アプリの中に前の画面が無い) は、戻るとアプリの外へ出る。親の本棚を見せる
     _exitBookDetail() {
-        if (location.hash.startsWith('#book/')) history.back();
-        else document.body.classList.remove('book-detail-pinned');
+        if (!location.hash.startsWith('#book/')) { document.body.classList.remove('book-detail-pinned'); return; }
+        if (!(this.nav && this.nav.atFirstEntry())) { history.back(); return; }
+        const route = this._bookParentRoute();
+        this._closeBookModalDom();
+        this.nav.closeBook(route);
+        if (this.router) this.router._dispatch(route);
+    }
+
+    // 本の詳細の親 (ADR-268 決定2)。URL の from の本棚が在ればそれ (パソコンではもう左に見えている)・無ければ「すべての本」
+    _bookParentRoute() {
+        const from = this.nav && this.nav.state.route && this.nav.state.route.from;
+        const bs = from ? (this.bookshelfManager?.getByInternalId?.(from) || this.bookshelfManager?.getById?.(from)) : null;
+        return { view: 'bookshelf', slug: (bs && (bs.slug || bs.id)) || 'all' };
     }
 
     /**

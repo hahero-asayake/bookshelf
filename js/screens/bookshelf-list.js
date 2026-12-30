@@ -54,7 +54,7 @@ class _BookshelfListMethods {
             const hasChildren = children.length > 0;
             const isExpanded = expanded.has(nodeKey);
             const bookCount = this.shelfVisibleAsins(bs).length; // 見える本だけ数える (除外した本は所属に残る・イシュー#670)
-            const isActive = this.currentBookshelf && (bs.id === this.currentBookshelf || bs.internalId === this.currentBookshelf);
+            const isActive = this._sidebarPlace() === 'shelf' && this.currentBookshelf && (bs.id === this.currentBookshelf || bs.internalId === this.currentBookshelf);
 
             const node = document.createElement('div');
             node.className = `tree-node lv${Math.min(depth, 4)}${isActive ? ' is-active' : ''}`;
@@ -261,7 +261,7 @@ class _BookshelfListMethods {
         if (!list.length) return;
         const first = container.firstChild;
         list.forEach(entry => {
-            const isActive = this.currentBookshelf === entry.key && !document.body.classList.contains('app-view-main');
+            const isActive = this._sidebarPlace() === 'shelf' && this.currentBookshelf === entry.key;
             const node = document.createElement('div');
             node.className = `tree-node lv0 tree-node-smart${isActive ? ' is-active' : ''}`;
             node.dataset.bookshelfId = entry.key;
@@ -281,21 +281,30 @@ class _BookshelfListMethods {
         });
     }
 
+    // 左の列で色を付ける所 (1か所だけ・ADR-268 決定5)。プラグインの画面は設定の上に載るので「設定」
+    _sidebarPlace() {
+        const settings = document.getElementById('settings-modal');
+        if (settings && settings.classList.contains('show')) return 'settings';
+        return document.body.classList.contains('app-view-main') ? 'home' : 'shelf';
+    }
+
     _updateSidebarActive() {
-        const isMain = document.body.classList.contains('app-view-main');
+        const place = this._sidebarPlace();
+        const settingsBtn = document.getElementById('sidebar-settings');
+        if (settingsBtn) settingsBtn.classList.toggle('is-active', place === 'settings');
         const tree = document.getElementById('sidebar-bookshelf-tree');
         if (tree) tree.querySelectorAll('.tree-node').forEach(node => {
             const id = node.dataset.bookshelfId;
             const internalId = node.dataset.internalId;
-            const matches = !isMain && (this.currentBookshelf === id || this.currentBookshelf === internalId);
+            const matches = place === 'shelf' && (this.currentBookshelf === id || this.currentBookshelf === internalId);
             node.classList.toggle('is-active', !!matches);
         });
         // 下部フッターの現在地ハイライト (ADR-047 P1)。ホーム=main ビュー / 本棚=本棚ビュー。
-        // 検索・設定はモーダルなので持続ハイライトしない。
+        // 検索は小窓なので付けない。設定は開いている間だけ (イシュー#1110)。
         const nav = document.getElementById('mobile-bottom-nav');
         if (nav) nav.querySelectorAll('[data-mobile-nav]').forEach(btn => {
             const a = btn.dataset.mobileNav;
-            const active = (a === 'home' && isMain) || (a === 'shelves' && !isMain);
+            const active = a === (place === 'shelf' ? 'shelves' : place);
             btn.classList.toggle('is-active', active);
         });
     }

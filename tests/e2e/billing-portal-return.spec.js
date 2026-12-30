@@ -52,6 +52,13 @@ async function tapToAccountSettings(page) {
     await expect(page.locator('#account-email')).toHaveText('taro@example.com');
 }
 
+// 支払い管理から戻ると、設定のアカウントがもう開いている (イシュー#1110)
+async function expectAccountSettingsOpen(page) {
+    await expect(page.locator('#settings-modal')).toBeVisible();
+    await expect(page.locator('#account-email')).toBeVisible();
+    await expect(page.locator('#account-email')).toHaveText('taro@example.com');
+}
+
 async function startPlus(page, hub, method) {
     resetHubStateForTest(hub, { ...plusStateForTest('monthly'), ...(method === 'hub' ? { files: hubFilesForTest() } : {}) });
     await seedHubLoginForTest(page, hub, { method });
@@ -81,7 +88,7 @@ test('保存先がハブでも、支払い管理で解約して戻ると、解�
     await expect(page.locator('#account-plan-period')).toContainText('月額 ・ 次回更新');
     await cancelInPortalAndReturn(page);
     await waitForHubStartupForTest(page);
-    await tapToAccountSettings(page);
+    await expectAccountSettingsOpen(page);
     await expect(page.locator('#account-plan-period')).toContainText('解約予約済');
     await expect(page.locator('#account-plan-cancel')).toContainText('無料プランに戻ります');
 });
@@ -98,7 +105,7 @@ for (const [method, stale] of [['local', 2], ['hub', 3]]) {
         await expect(page.locator('#account-plan-period')).toContainText('月額 ・ 次回更新');
         await cancelInPortalAndReturn(page, () => { delay.on = true; });
         if (method === 'hub') await waitForHubStartupForTest(page);
-        await tapToAccountSettings(page);
+        await expectAccountSettingsOpen(page);
         // 間隔を空けた取り直し (0・2・4・8・16 秒) のどれかで Webhook の後の中身が届く
         await expect(page.locator('#account-plan-period')).toContainText('解約予約済', { timeout: 20000 });
         expect(delay.n).toBe(stale);

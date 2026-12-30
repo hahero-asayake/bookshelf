@@ -265,3 +265,69 @@ describe('createNav: 遅れて届く自分の go の着地 (イシュー#892)', 
         expect(closed.length).toBe(2); expect(nav.state.faces).toEqual([]);
     });
 });
+
+// イシュー#1110: アプリの最初のエントリより前 (アプリの外) へ戻らない
+const parse1110 = (h) => (h === '#/settings' ? { view: 'settings' } : h === '#/plugins' ? { view: 'plugins' } : parse892(h));
+const landedState = (view, faces, seq = 3) => N.historyState(N.snapshot({ view: 'main', route: { view }, book: null, faces, source: 'ui' }, seq));
+describe('createNav: 直に開いた本と、着地の面の読み直し (イシュー#1110)', () => {
+    it('直に開いた本: 今のエントリに book-detail の段と最初のエントリの印を書く。閉じる・積むと印は付いていない', () => {
+        const { H, L, D } = env('#book/B01?from=x');
+        const nav = N.createNav(null, { history: H, location: L, document: D, parse: parse1110 });
+        expect(nav.boot()).toEqual({ op: 'replace', first: true });
+        expect(H.calls.map((c) => c[0])).toEqual(['replace']);
+        expect(H.state.nav.faces.map((f) => f.id)).toEqual(['book-detail']);
+        expect(nav.atFirstEntry()).toBe(true);
+        nav.openBook('B01', true, 'x', { mobile: true }); // 編集への切り替えは同じエントリの書き換え = 印を引き継ぐ
+        expect(last(H)[0]).toBe('replace'); expect(nav.atFirstEntry()).toBe(true);
+        nav.open('book-memo-modal', null, () => true, { mobile: true }); // 上に積んだエントリは最初ではない
+        expect(last(H)[0]).toBe('push'); expect(nav.atFirstEntry()).toBe(false);
+        const e = env('#/bookshelf/all');
+        const nav2 = N.createNav(null, { history: e.H, location: e.L, document: e.D, parse: parse1110 });
+        nav2.boot(); nav2.openBook('B01', false, 'all', { mobile: true, close: () => true });
+        expect(nav2.atFirstEntry()).toBe(false); // アプリの中で開いた本
+    });
+    it('着地の面が最初のエントリの時は、読み直しで段の数より1つ少なく戻る。前の画面が在る時とふつうの段は段の数だけ', () => {
+        const boot = (faces) => {
+            const e = env('#/publish', landedState('publish', faces));
+            return N.createNav(null, { history: e.H, location: e.L, document: e.D, parse: parse1110 }).boot();
+        };
+        const land = { id: 'publish-pages-modal', landed: true, ret: { view: 'main' } };
+        expect(boot([{ ...land, back: false }])).toEqual({ op: 'replace' });                              // go を出さない
+        expect(boot([{ ...land, back: false }, { id: 'art-viewing' }])).toEqual({ op: 'go', n: -1 });      // 最初のエントリで止まる
+        expect(boot([{ ...land, back: true }])).toEqual({ op: 'go', n: -1 });
+        expect(boot([{ id: 'publish-pages-modal' }, { id: 'art-viewing' }])).toEqual({ op: 'go', n: -2 });
+    });
+    it('keepOnReload が真なら、履歴に触らず写しの面をそのまま採用する。偽なら今までどおり', () => {
+        const faces = [{ id: 'settings-modal', landed: true, ret: { view: 'main' }, back: false }, { id: 'settings-cat', extra: { cat: 'account-section' } }];
+        const asked = [];
+        const run = (keep) => {
+            const e = env('#/settings', landedState('settings', faces, 7));
+            const nav = N.createNav(null, { history: e.H, location: e.L, document: e.D, parse: parse1110, keepOnReload: (snap, m) => { asked.push([snap.faces.length, m.first]); return keep; } });
+            return { r: nav.boot(), nav, H: e.H };
+        };
+        const a = run(true);
+        expect(a.r).toEqual({ op: 'adopt', keep: true }); expect(a.H.calls).toEqual([]);
+        expect(a.nav.state.faces.map((f) => [f.id, !!f.landed])).toEqual([['settings-modal', true], ['settings-cat', false]]);
+        expect(a.nav.state.faces[1].extra).toEqual({ cat: 'account-section' }); expect(a.nav.seq).toBe(7);
+        expect(run(false).r).toEqual({ op: 'go', n: -1 });
+        expect(asked).toEqual([[2, true], [2, true]]);
+    });
+    it('URL を替えて入ったプラグイン: 着地の中で開いた設定とプラグインの2つの段が残り、戻るで1つずつ閉じる', async () => {
+        const { H, L, D } = lateEnv('#/bookshelf/all');
+        const closed = [];
+        const nav = N.createNav(null, { history: H, location: L, document: D, parse: parse1110, onLanded: (snap) => {
+            if (snap.route.view !== 'plugins') return;
+            nav.openRoute('settings-modal', null, () => { closed.push('settings-modal'); return true; }, { view: 'settings' });
+            nav.openRoute('plugins-page', null, () => { closed.push('plugins-page'); return true; }, { view: 'plugins' });
+        } });
+        nav.boot();
+        H.entries.push({ state: null, hash: '#/plugins' }); H.idx = 1; L.hash = '#/plugins'; // アドレスバーで URL を替えた形
+        await nav.onPopstate({ state: null });
+        expect(nav.state.faces.map((f) => f.id)).toEqual(['settings-modal', 'plugins-page']);
+        expect(nav.state.route).toEqual({ view: 'plugins' }); expect(L.hash).toBe('#/plugins');
+        H.back(); await nav.onPopstate(H.land());
+        expect(closed).toEqual(['plugins-page']); expect(nav.state.faces.map((f) => f.id)).toEqual(['settings-modal']); expect(L.hash).toBe('#/settings');
+        H.back(); await nav.onPopstate(H.land());
+        expect(closed).toEqual(['plugins-page', 'settings-modal']); expect(nav.state.faces).toEqual([]); expect(L.hash).toBe('#/bookshelf/all');
+    });
+});

@@ -53,6 +53,8 @@
 // (解約などは Webhook が後から KV に書くため、戻った直後はまだ古いことがある)。上限まで違いが出なければ静かに終える
 // (管理のページで何も変えずに戻った時)。
 const BILLING_PORTAL_MARK_KEY = 'bookshelf.billingPortalReturn';
+const AFTER_RELOAD_KEY = 'bookshelf.afterReload';   // ログアウトの読み直しの後も設定に残る印 (イシュー#1110)
+const AFTER_RELOAD_TTL_MS = 60 * 1000;
 const BILLING_PORTAL_MARK_TTL_MS = 60 * 60 * 1000;                     // これより古い印は拾わない
 const BILLING_PORTAL_RECHECK_DELAYS_MS = [0, 2000, 4000, 8000, 16000];  // 最大5回・指数で間隔を空ける (計 30 秒)
 
@@ -924,6 +926,7 @@ class _SettingsMethods {
         });
         // 決済・支払い管理からの戻りを処理 (起動時に1回。bfcache から復元した時も同じ入口で受ける・イシュー#604)
         this._handleBillingReturn();
+        if (this._settingsReturn && this._settingsReturn.kind === 'logout') toast('ログアウトしました。', { type: 'success' });
         window.addEventListener('pageshow', (ev) => { if (ev && ev.persisted) this._handleBillingReturn(); });
         // 起動時にプランを取り直す (ハブにログイン済みなら、保存先や読み込みの成否に関係なく1回・イシュー#604)。
         // 別のタブ・別の端末・Webhook の後着で変わったプランを、次に開いた時に拾う。未ログインなら通信しない
@@ -1245,7 +1248,7 @@ class _SettingsMethods {
             return;
         }
         toast('アカウントを削除しました。', { type: 'success' });
-        this._disconnectHub(); // ローカル接続情報も消去して再読み込み
+        this._disconnectHub({ stay: false }); // ローカル接続情報も消去して再読み込み
     }
 
     // 使用量を再取得し、バーを更新 (失敗は黙殺 or notify 時のみ通知)
@@ -1392,14 +1395,43 @@ class _SettingsMethods {
         }
     }
 
-    _disconnectHub() {
+    _disconnectHub({ stay = true } = {}) {
         const wasMethod = SyncConfigManager.load().method;
         HubAuth.disconnect();
         if (wasMethod === 'hub') {
             // 切断して local に戻った = 保存先を決めていない扱いに戻す (決めた印を外す・イシュー#596)
             SyncConfigManager.resetMethod();
         }
+        if (stay) this._markAfterReload({ kind: 'logout', cat: (document.querySelector('#settings-detail .settings-section.pane-active') || {}).id || 'account-section' });
         location.reload();
+    }
+
+    // 読み直しをまたいで設定に残る印 (イシュー#1110)。1回だけ・60秒まで。読むのは起動の前半 (_readSettingsReturn)
+    _markAfterReload(v) {
+        try { sessionStorage.setItem(AFTER_RELOAD_KEY, JSON.stringify({ ...v, at: Date.now() })); } catch (_) { /* no-op: 控えられない時は知らせが出ないだけ */ }
+    }
+
+    // 起動の前半 (台帳の boot より前) に1回。ログアウトの読み直し・支払いの戻りなら、開く節を返す
+    _readSettingsReturn() {
+        let after = null;
+        try {
+            const raw = sessionStorage.getItem(AFTER_RELOAD_KEY);
+            if (raw) { sessionStorage.removeItem(AFTER_RELOAD_KEY); after = JSON.parse(raw); }
+        } catch (_) { after = null; }
+        if (after && Date.now() - Number(after.at) < AFTER_RELOAD_TTL_MS) return { kind: after.kind, cat: after.cat || 'account-section' };
+        let billing = null, portal = null;
+        try { billing = new URLSearchParams(location.search).get('billing'); } catch (_) {}
+        try { portal = JSON.parse(sessionStorage.getItem(BILLING_PORTAL_MARK_KEY) || 'null'); } catch (_) {}
+        if (billing || (portal && Date.now() - Number(portal.at) < BILLING_PORTAL_MARK_TTL_MS)) return { kind: 'billing', cat: 'account-section' };
+        return null;
+    }
+
+    // 着地で開く節。写しに節の段 (settings-cat) が残っていればそれ・無ければ戻りの節 (1回だけ)
+    _takeSettingsLandCat() {
+        const face = this.nav && this.nav.state.faces.find((f) => f.id === 'settings-cat');
+        const ret = this._settingsReturn;
+        this._settingsReturn = null;
+        return (face && face.extra && face.extra.cat) || (ret && ret.cat) || null;
     }
 
     _useHub() {
@@ -1705,8 +1737,10 @@ class _SettingsMethods {
             route: { view: 'settings' }, returnRoute: this._surface().parent('settings-modal') || { view: 'main' }, // イシュー#494・親はSurfaceのdefineで決める(イシュー#511 X1)
             onClose: () => {
                 this._showSettingsMaster();
+                this._updateSidebarActive(); // 左の列の色を元の本棚へ戻す (イシュー#1110)
             },
         });
+        this._updateSidebarActive(); // 開いている間は「設定」に色 (イシュー#1110)
         if (hasSwitchFrom) {
             // イシュー#513 S6: close直後にopenする2回apply構成(go予約→push)は、goがmicrotaskで未消化の
             // まま次のpushがreplaceへ変換され、残ったgoが書き換え済みの段を後から巻き戻す競合を起こす
@@ -1794,7 +1828,7 @@ class _SettingsMethods {
         if (!content || !detail || !target || !detail.contains(target)) return;
         const mobile = this._isSettingsMobile();
         // スマホは一覧→詳細で1段積む (戻る=一覧へ)。詳細から別の詳細へは積み増さない
-        if (mobile && push) this._surface().open('settings-cat', { close: () => this._showSettingsMaster() });
+        if (mobile && push) this._surface().open('settings-cat', { extra: { cat: id }, close: () => this._showSettingsMaster() });
         detail.querySelectorAll('.settings-section.pane-active').forEach(el => el.classList.remove('pane-active'));
         target.open = true;
         target.classList.add('pane-active');

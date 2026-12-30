@@ -292,6 +292,12 @@ class VirtualBookshelf {
                 // イシュー#513 S6: boot()がreload時に開き直してよい面をSurfaceのdefine(reloadReopen)
                 // をたどって判定する(個別のif文をboot()に増やさない・1つの規則)
                 canReloadReopen: (id) => { const def = this._surface().get(id); return !!(def && def.reloadReopen); },
+                // イシュー#1110: 読み直しても履歴を動かさず、写しの面をそのまま開き直してよいか。段の数だけ戻るとアプリの外へ出る時
+                // (first＝着地の面がアプリの最初のエントリ) と、設定に残る読み直し (ログアウト・支払いの戻り) だけ
+                keepOnReload: (snap, { first }) => (first || !!this._settingsReturn) && snap.faces.every((f) => {
+                    const def = this._surface().get(f.id);
+                    return !!(def && def.reloadKeep) && (f.id !== 'settings-cat' || !!(f.extra && f.extra.cat));
+                }),
             });
             this.nav.isMobile = () => this._navMobile();
             // 本詳細の段の閉じ方 (戻る由来はアニメ無し=ADR-125)
@@ -313,6 +319,11 @@ class VirtualBookshelf {
             const r0 = this.router ? this.router.parse(window.location.hash) : null;
             if (r0 && r0.pid) sessionStorage.setItem(ART_LAND_PID_KEY, r0.pid);
         } catch (_) {}
+        // イシュー#1110: ログアウトの読み直し・支払いの戻りは、設定の節へ着地する (URL を先に #/settings にそろえる・台帳の boot より前)
+        this._settingsReturn = this._readSettingsReturn();
+        if (this._settingsReturn && this.router && this.router.parse(window.location.hash).view !== 'settings') {
+            try { history.replaceState(null, '', location.pathname + location.search + '#/settings'); } catch (_) { this._settingsReturn = null; }
+        }
         if (this.nav) {
             this.nav.start(window); // 唯一の聞き手 (popstate)
             // イシュー#359 段階⑤ (H8): bfcache から復帰した時 (pageshow persisted) は JS の台帳がそのまま、履歴エントリの写しは
@@ -6610,7 +6621,7 @@ class VirtualBookshelf {
                 // イシュー#494: #/settings への直リンク・起動時の着地・リロード (#468では見送り、ここで対応)
                 const modal = document.getElementById('settings-modal');
                 const already = modal && modal.classList.contains('show');
-                if (!already) this._openSettingsModal();
+                if (!already) { const cat = this._takeSettingsLandCat(); this._openSettingsModal(cat || undefined, { reopen: !!(this.nav && this.nav.hasFace('settings-cat')) }); }
             } else if (route.view === 'plugins') {
                 // イシュー#943: #/plugins への直リンク・起動時の着地・リロード (親の設定の一覧を先に開く)
                 this._openPluginsPage().catch(() => {});
@@ -8028,7 +8039,8 @@ class VirtualBookshelf {
         S.define('art-fs', Object.assign({}, artFace, { overlay: false }));
         // 段だけ Surface 経由にする面 (overlays へは各画面が今どおり hist:false で載せる・または overlays を使わない面)。
         // 載せ替え前の _modalHistPush/_modalHistPop と同じ判定・同じ呼び順 (イシュー#509 U3 step3)
-        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'bookshelf-form-modal', 'bookshelf-modal', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'publish-pages-modal', 'settings-cat', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
+        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'bookshelf-form-modal', 'bookshelf-modal', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'publish-pages-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
+        S.define('settings-cat', { overlay: false, reloadKeep: true }); // イシュー#1110: reloadKeep = 読み直しても写しのまま開き直せる (設定・節・プラグイン)
         // イシュー#513 S6: report-modal だけ reloadReopen:true(リロードでも開き直してよい・
         // nav-state.js boot() の o.canReloadReopen が見る)。sessionStorage の pendingReport から
         // 明示的に開き直す既存の仕組み(_handleReportParam)が元からあり、全幅化で段を積むようになった
@@ -8041,10 +8053,10 @@ class VirtualBookshelf {
         S.define('drawer', { overlay: false, close: (o) => this._closeDrawer(o || {}) });
         // 出口の決まり (イシュー#511 X1): ページとして開く面は exit:'page' + parent (←の行き先)。
         // ×の代わりに←を出す/PCでは←も置かない、の見た目は各画面側 (index.html・CSS)。親は1か所 (ここ) で決める
-        S.define('settings-modal', { overlay: false, exit: 'page', parent: () => this._settingsParentRoute() }); // 行き先の1つ (PCは←無し・§4-2)
+        S.define('settings-modal', { overlay: false, exit: 'page', reloadKeep: true, parent: () => this._settingsParentRoute() }); // 行き先の1つ (PCは←無し・§4-2)
         // イシュー#943: プラグインの専用ページ。親は設定の一覧 (直に開いた時も同じ)。再読み込みは URL の着地で開き直す。
         // close は ESC (.modal-close を持たない面) と戻るの閉じ方
-        S.define('plugins-page', { overlay: false, exit: 'page', parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });
+        S.define('plugins-page', { overlay: false, exit: 'page', reloadKeep: true, unwind: true, parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });
         // ホームの編集モード (イシュー#511 X1 W8): overlay(DOM)を持たない状態トグル。exit:'edit'=Esc/戻るは
         // 完了と同じ(_exitEditMode)。hist既定(mobile)のまま=スマホは段を積み戻るで抜けられる・PCは積まない
         // (P9と同じ非対称だが、ここは新設の面なのでS6を待たず既存のhist:'mobile'に素直に従うだけ)
