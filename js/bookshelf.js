@@ -7305,6 +7305,19 @@ class VirtualBookshelf {
                     if (msg) { try { toast(msg, { type: 'warn' }); } catch (_) {} }
                 }
             }
+            // 非公開のままの記事がある時も1回知らせる (イシュー#1086)。字は pushPrivateMessage の1か所。まとめて push の間は公開待ちと同じく溜める。
+            // _pushedPrivateIds は、最後の push の時に非公開のままだった記事の id (この起動の間だけ)。push の後の箱 (_artRenderPublishPanel) が読む
+            if (toPublish.length && result) {
+                const privateIds = Array.isArray(result.privateIds) ? result.privateIds : [];
+                const known = this._pushedPrivateIds || (this._pushedPrivateIds = new Set());
+                for (const id of toPublish) known.delete(String(id));
+                for (const id of privateIds) known.add(String(id));
+                if (Array.isArray(this._pushPrivateIds)) this._pushPrivateIds.push(...privateIds);
+                else {
+                    const msg = BookshelfExporter.pushPrivateMessage(privateIds.length);
+                    if (msg) { try { toast(msg, { type: 'warn' }); } catch (_) {} }
+                }
+            }
             // 公開先を記録 (target 切替時に旧公開先の残存を警告するため)
             try {
                 const c = SyncConfigManager.load();

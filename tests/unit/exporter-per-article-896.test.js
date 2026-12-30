@@ -144,6 +144,25 @@ describe('ハブ: 記事の公開 publishArticles', () => {
         expect(BookshelfExporter.pushPendingMessage(null)).toBeNull();
     });
 
+    it('ハブの応答の states が private の記事の id を privateIds に残す。公開中・states が無い時は付けない (イシュー#1086)', async () => {
+        const push = () => new BookshelfExporter(makeApp({ published: PUBLISHED })).publishArticles(['A']);
+        hub.resp = { states: { pidA: 'private' }, gate: [] };
+        const r = await push();
+        expect(r.privateIds).toEqual(['A']);
+        expect(r.pendingIds).toBeUndefined();
+        hub.resp = { states: { pidA: 'published' }, gate: [] };
+        expect((await push()).privateIds).toBeUndefined();
+        hub.resp = {};
+        expect((await push()).privateIds).toBeUndefined();
+    });
+
+    it('非公開のままの知らせの字 pushPrivateMessage: 1件・まとめて・0本は null (イシュー#1086)', () => {
+        expect(BookshelfExporter.pushPrivateMessage(1)).toBe('非公開のままです（管理画面で「公開する」を選ぶと公開されます）。');
+        expect(BookshelfExporter.pushPrivateMessage(2, { bulk: true })).toBe('2本は非公開のままです（管理画面で「公開する」を選ぶと公開されます）。');
+        expect(BookshelfExporter.pushPrivateMessage(0)).toBeNull();
+        expect(BookshelfExporter.pushPrivateMessage(0, { bulk: true })).toBeNull();
+    });
+
     it('公開していない記事だけを渡すと止め、何も送らない', async () => {
         const app = makeApp({ published: PUBLISHED });
         await expect(new BookshelfExporter(app).publishArticles(['C'])).rejects.toThrow(/pushする記事がありません/);
@@ -220,7 +239,8 @@ describe('GitHub へ出す道', () => {
         const app = makeApp({ published: PUBLISHED });
         const ex = new BookshelfExporter(app);
         expect(ex._resolvePublishConfig().target).toBe('github');
-        await ex.publishArticles(['A']);
+        const r = await ex.publishArticles(['A']);
+        expect(r.privateIds).toBeUndefined(); // GitHub は公開の状態を持たない (イシュー#1086)
         const paths = gh.entries.map(e => e.path);
         expect(gh.commits).toHaveLength(1);
         expect(paths.filter(p => !p.endsWith('/og.png'))).toEqual(['pidA/index.html']);

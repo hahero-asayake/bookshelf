@@ -8973,6 +8973,11 @@ body.select-mode .drag-handle { display: none; }
 .art-pub-done[hidden] { display: none; }
 .art-pub-done-label { font-size: 0.78rem; font-weight: 600; color: var(--fg2); }
 .art-pub-url { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.84rem; }
+/* 非公開のままの記事を push した後 (イシュー#1086): 開けない URL と［コピー］は出さず、公開に戻す場所の行だけを注意の色で出す */
+.art-pub-done.is-private { border-color: var(--warning); background: var(--btn-warning-hover-bg); }
+#art-pub-done.is-private > :not(#art-pub-private) { display: none; }
+.art-pub-done .art-pub-private { margin: 0; font-size: 0.84rem; line-height: 1.6; color: var(--fg); }
+.art-pub-private .art-pub-link { font-size: inherit; }
 .art-pub-foot { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; padding: 0.8rem 1.25rem 1rem; border-top: 1px solid var(--line); }
 
 /* ===== イシュー#268: 記事エディタ 見たまま編集 (案1・閲覧⇄編集トグル) =====

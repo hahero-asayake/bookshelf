@@ -1057,6 +1057,7 @@ class _ArticleEditorMethods {
         this._artBulkPublishNotes = [];
         this._artBulkStoppedIds = new Set();
         this._pushPendingGate = []; // イシュー#973: 公開待ちの知らせは終わりに1回 (_runPublishExport が溜める)
+        this._pushPrivateIds = []; // イシュー#1086: 非公開のままの知らせも同じ
         let done = 0;
         let failed = null;
         let exportFailed = false;
@@ -1083,6 +1084,10 @@ class _ArticleEditorMethods {
             this._pushPendingGate = null;
             const pendingMsg = (pendingGate && pendingGate.length && window.BookshelfExporter) ? window.BookshelfExporter.pushPendingMessage(pendingGate) : null;
             if (pendingMsg) toast(pendingMsg, { type: 'warn' });
+            const privateIds = this._pushPrivateIds || [];
+            this._pushPrivateIds = null;
+            const privateMsg = window.BookshelfExporter ? window.BookshelfExporter.pushPrivateMessage(privateIds.length, { bulk: true }) : null;
+            if (privateMsg) toast(`${privateMsg}\n${this._artBulkTitleLines(privateIds)}`, { type: 'warn' });
         }
         // 公開中の記事は lastBuiltAt が押した時より後なら反映済み
         const missed = [];
@@ -6111,6 +6116,18 @@ class _ArticleEditorMethods {
                 adm.hidden = !url;
                 adm.innerHTML = url ? `公開する・やめるは<a href="${esc(url)}" target="_blank" rel="noopener" class="art-pub-link">管理画面</a>で決めます。` : '';
             }
+        }
+        // push の後の箱: 記事が非公開のままなら、開けない URL と［コピー］の代わりに、公開に戻す場所を出す (イシュー#1086・見え方は css の .is-private)。
+        // URL の href と字は入れたままにする。artFinish が切の時も出す
+        const pubDone = document.getElementById('art-pub-done');
+        const priv = document.getElementById('art-pub-private');
+        if (pubDone && priv) {
+            const isPrivate = !pubDone.hidden && !!this._pushedPrivateIds && this._pushedPrivateIds.has(String(this._artEditingId));
+            pubDone.classList.toggle('is-private', isPrivate);
+            priv.hidden = !isPrivate;
+            const url = isPrivate ? this._artHubAdminUrl() : '';
+            const admin = url ? `<a href="${esc(url)}" target="_blank" rel="noopener" class="art-pub-link">管理画面</a>` : '管理画面';
+            priv.innerHTML = isPrivate ? `非公開のままです。公開するには、${admin}で「公開する」を選びます。` : '';
         }
 
         const ctx = this._artPublishContext();

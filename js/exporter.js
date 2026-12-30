@@ -137,6 +137,12 @@ class BookshelfExporter {
         return null;
     }
 
+    /** push した記事が非公開のままの時の知らせの字 (イシュー#1086)。n は非公開のままの本数。まとめて push は bulk: true で本数を頭に付ける。0本なら null */
+    static pushPrivateMessage(n, { bulk = false } = {}) {
+        if (!(n > 0)) return null;
+        return `${bulk ? `${n}本は` : ''}非公開のままです（管理画面で「公開する」を選ぶと公開されます）。`;
+    }
+
     /** 一覧 (generator._indexHtml の出力) から { publicId: 題 } を読む。形が合わなければ null */
     static parseIndexTitles(html) {
         if (typeof html !== 'string' || !html.includes('index-list')) return null;
@@ -322,6 +328,8 @@ class BookshelfExporter {
         const url = sent.siteUrl;
         // ハブの門で公開待ちに留まった記事 (イシュー#973・決め1): 名前が未設定等。知らせは呼び手 (_runPublishExport) が1回出す
         const pendingIds = sent.states ? result.articles.filter(a => sent.states[a.publicId] === 'pending').map(a => a.id) : [];
+        // 非公開のままの記事 (イシュー#1086): 管理画面で非公開にした・「push 時に自動で公開」を切っている。push しても公開されない
+        const privateIds = sent.states ? result.articles.filter(a => sent.states[a.publicId] === 'private').map(a => a.id) : [];
         let lastBuiltAtFailed = false;
         for (const a of result.articles) {
             try { await store.update(a.id, { lastBuiltAt: now, ogHash: a.ogHash || null }); } catch (e) { console.error('記事のlastBuiltAt更新に失敗 (公開自体は成功):', a.id, e); lastBuiltAtFailed = true; }
@@ -332,6 +340,7 @@ class BookshelfExporter {
             lastBuiltAtFailed, publishedSaved, files: files.map(f => f.path),
             ...(topPageRemoved ? { topPageRemoved: true } : {}),
             ...(pendingIds.length ? { pendingIds, gate: sent.gate || [] } : {}),
+            ...(privateIds.length ? { privateIds } : {}),
             ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {})
         };
     }

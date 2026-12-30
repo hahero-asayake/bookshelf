@@ -487,8 +487,20 @@ function runPublish(state, body) {
     // push の受け口 (イシュー#958/#973・本物は handlePublishSplit): 記事ごとの公開の状態 states と門の欠け gate を返す。
     // 模擬は state.pushGate (欠けている物・例 ['name']・既定は []) が空でなければ送った記事を pending、空なら published にする
     const gate = Array.isArray(state.pushGate) ? state.pushGate.slice() : [];
+    // 記事ごとの状態の行 state.articleStates ({ publicId: 'private' }＝管理画面の「非公開にする」に当たる) が在れば、本物の受け口と同じ決め方で
+    // その行を返す (pending だけは門が開いていれば published)。state.autoPublish === false (「push 時に自動で公開」が切) なら、
+    // 初めて push する記事を private にして行に残す。どちらも置かなければ、門だけで決まる (イシュー#1086)
+    const rows = state.articleStates || (state.articleStates = {});
+    const pushed = state.pushedIds || (state.pushedIds = new Set());
     const states = {};
-    for (const f of files) { const m = /^([A-Za-z0-9_-]+)\//.exec(String(f.path || '')); if (m) states[m[1]] = gate.length ? 'pending' : 'published'; }
+    for (const f of files) {
+        const id = (/^([A-Za-z0-9_-]+)\//.exec(String(f.path || '')) || [])[1];
+        if (!id || states[id]) continue;
+        if (!rows[id] && state.autoPublish === false && !pushed.has(id)) rows[id] = 'private';
+        if (rows[id] === 'pending' && !gate.length) rows[id] = 'published';
+        states[id] = rows[id] || (gate.length ? 'pending' : 'published');
+        pushed.add(id);
+    }
     return { ok: true, siteId: state.siteId, siteUrl, published: files.length, indexed: 0, states, gate };
 }
 
