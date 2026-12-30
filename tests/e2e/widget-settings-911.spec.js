@@ -259,13 +259,14 @@ for (const f of FACES) {
     });
 }
 
-test('戻る (1280): PC 幅は段を積まない (今のまま)', async ({ page }) => {
+test('戻る (1280): 設定の面は PC 幅でも段を1つ積み、Esc で閉じると段も外れる (イシュー#1112)', async ({ page }) => {
     await boot(page, { width: 1280, widgets: [{ id: 'bookshelf-highlights', span: 12 }] });
     const len = await page.evaluate(() => history.length);
     await openSettings(page, cards(page, HL).first());
-    expect(await page.evaluate(() => history.length)).toBe(len);
+    expect(await page.evaluate(() => history.length)).toBe(len + 1);
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toBeHidden();
+    await expect.poll(() => page.evaluate(() => (history.state?.nav?.faces || []).length)).toBe(0);
 });
 
 test('面の開閉: 前の編集モード (homeLayoutOps=0) の「設定」から開き、Esc で面だけ閉じる', async ({ page }) => {
