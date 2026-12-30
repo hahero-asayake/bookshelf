@@ -274,7 +274,7 @@ bookshelf は **同期先フォルダを 1 つだけ指定** する。中身は 
 
 **UI を実装・変更するセッションと、UI/UX精査のセッションは、[docs/ui-standards.md](docs/ui-standards.md) (入口・方針・原則) を冒頭で必ず Read し、そこの表で、触る物の区分のファイル (`docs/ui-standards/<区分>.md`) を続けて Read する**。UI の決まりの正本はここだけ。`docs/archive/ui-standards-20261230.md` は前の標準の写しで、読まない。
 
-- コードのコメントや ADR に在る旧い番号 (§2-10 など) は、`docs/ui-standards/map.tsv` で今の決まりを引く。
+- コードとテストのコメントで標準を指す時は、ID で書く (例: `ui-standards NV-02`)。旧い番号 (§2-10 など) を書くと `npm run lint:standards` が落とす。ADR と設計書に在る旧い番号は、`docs/ui-standards/map.tsv` で今の決まりを引く。
 - 新しいモーダル・シートを作ったら、`docs/ui-standards/ops-table.md` (閉じ方の期待の表) と `tests/audit/screens.js`・`tests/e2e/standard-ops.spec.js` に足す。
 - 用語を足す・変える時は `docs/ui-terms.json` を直し、`npm run terms:table` で写しを作り直す。
 - コードとテストの書き方 (btn の基底クラス・[hidden] の罠など) は `docs/ui-standards/implementation.md`。

@@ -27,7 +27,7 @@
 - lint:copy（文言）：上限を増やさない事だけを見る（「ください」93・40字超え46・知らせの2文目21 が残っている）。
 - audit-screens-coverage.test.js：行が画面の一覧に在るかだけを見る。閉じ方は見ない。
 - standard-ops.spec.js：「進む」を打たない。面ごとに何を打つかは、期待の表の最後の列。
-- 決まりの欄の空・件数と字数の上限を見る検査は、まだ無い。
+- lint:standards（標準の形）：旧い番号は、js・css・tests・scripts（scripts/verify を除く）だけを見る。docs のほかの文書と設計書は見ない。文書の名前を書かずに §1 や §2-3 とだけ書いた所は、別の文書の節と見分けられないので落とさない。欄は空かどうか、量は OP-05 の上限だけを見る。
 
 ## 4 検査の名から、決まりを引く表
 
@@ -48,6 +48,7 @@
 | lint:copy | CP-03 CP-04 CP-05 CP-06 CP-07 |
 | lint:css | VS-01 VS-02 |
 | lint:ime | KB-01 |
+| lint:standards | OP-01 OP-02 OP-05 |
 | lint:terms | CP-01 CP-02 |
 | settings-close-visible.spec.js | NV-01 AC-01 |
 | standard-ops.spec.js | NV-01 NV-02 NV-03 SV-03 SV-04 CK-03 |
@@ -61,6 +62,6 @@
 | ux-u4-contrast.spec.js | AC-02 VS-01 |
 | widget-settings-911.spec.js | SV-01 |
 
-機械の検査が無い決まり（AI が見る・ハヘロが見るだけ）：50件
+機械の検査が無い決まり（AI が見る・ハヘロが見るだけ）：47件
 
-PL-01 PL-02 PL-03 PL-04 PL-05 PL-06 PR-01 PR-02 PR-03 PR-04 PR-05 PR-06 PR-07 ST-01 ST-04 ST-05 ST-06 SV-01 SV-02 KB-04 KB-05 KB-10 FB-01 FB-02 FB-04 FB-05 FB-06 AC-03 AC-04 AC-05 AC-06 OV-03 VS-03 VS-04 VS-06 FL-01 FL-02 FL-03 FL-04 FL-05 CP-08 CP-09 CK-01 CK-02 CK-04 OP-01 OP-02 OP-03 OP-04 OP-05
+PL-01 PL-02 PL-03 PL-04 PL-05 PL-06 PR-01 PR-02 PR-03 PR-04 PR-05 PR-06 PR-07 ST-01 ST-04 ST-05 ST-06 SV-01 SV-02 KB-04 KB-05 KB-10 FB-01 FB-02 FB-04 FB-05 FB-06 AC-03 AC-04 AC-05 AC-06 OV-03 VS-03 VS-04 VS-06 FL-01 FL-02 FL-03 FL-04 FL-05 CP-08 CP-09 CK-01 CK-02 CK-04 OP-03 OP-04

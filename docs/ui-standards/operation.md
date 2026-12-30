@@ -11,7 +11,7 @@
 | 確かめ方の目録と、機械が読む表 | [checks.md](checks.md)・[ops-table.md](ops-table.md)・[terms-table.md](terms-table.md)（台本が作る）・docs/ui-terms.json・docs/ui-copy-rules.json | 検査を足す・直す時 |
 | コードとテストの書き方 | [implementation.md](implementation.md) | コードかテストを書く時 |
 | 経緯 | [history.md](history.md) | 決まりの元を調べる時だけ |
-| 旧い番号 → 今の ID | [map.tsv](map.tsv) | ADR やコメントの旧い番号（§2-10 など）を引く時 |
+| 旧い番号 → 今の ID | [map.tsv](map.tsv) | ADR と設計書の旧い番号（§2-10 など）を引く時 |
 | 前の標準 | [archive](../archive/ui-standards-20261230.md) | 読まない（記録） |
 | 精査で決め直す物 | 設計書 24_UIUX精査の下準備 の G 節 | UI/UX精査で画面を見る時 |
 

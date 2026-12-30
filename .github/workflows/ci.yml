@@ -103,6 +103,9 @@ jobs:
       - name: 用語表の照合 (lint:terms・イシュー#585)
         if: ${{ !cancelled() && matrix.suite == 'e2e' && steps.npm_ci.outcome == 'success' }}
         run: npm run lint:terms
+      - name: UI/UX の標準の形と、旧い番号の残り (lint:standards・イシュー#1098)
+        if: ${{ !cancelled() && matrix.suite == 'e2e' && steps.npm_ci.outcome == 'success' }}
+        run: npm run lint:standards
       - name: 既知の赤の一覧の検査 (docs/gate/known-red.json・イシュー#589)
         if: ${{ !cancelled() && matrix.suite == 'e2e' && steps.npm_ci.outcome == 'success' }}
         run: npm run lint:known-red
