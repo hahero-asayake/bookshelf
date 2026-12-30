@@ -2,7 +2,7 @@
 //
 // 保存先 (ハブ/GitHub/ローカル) への書き込みが失敗した時、状態バー・設定の同期欄・記事エディタの注意帯は
 // すべてここで決めた文言を使う (失敗ごとに個別の文言を書かない)。文言は「何が起きたか＋次にどうすればよいか」
-// (docs/ui-standards.md §2-11)。retryable=true の種類だけ、アプリが自動で再試行する (js/bookshelf.js _runPendingSync)。
+// (ui-standards FB-04)。retryable=true の種類だけ、アプリが自動で再試行する (js/bookshelf.js _runPendingSync)。
 //   SyncFailure.classify(error, method) → { kind, retryable, reconnect, message, actionLabel }
 //   SyncFailure.RETRY_DELAYS_MS                 自動の再試行の間隔 (実測前の仮の値・ADR に記録)
 //   SyncFailure.RETRYING_MESSAGE                自動の再試行の途中に出す文

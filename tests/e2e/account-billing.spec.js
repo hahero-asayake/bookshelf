@@ -2,7 +2,7 @@
 //  - #account-manage-billing (プラン変更・支払い・解約) は Free/comp (管理者付与Plus)/stale では
 //    非表示、実際に Stripe サブスクがある (billingManaged) ときだけ表示 (ADR-039)。
 //  - 従来は `.btn-small` の display:flex が UA の [hidden] を上書きし、非表示のはずが表示されて
-//    しまうバグがあった (ui-standards §2-2, 4回目の再発)。css/bookshelf.css の
+//    しまうバグがあった (docs/ui-standards/implementation.md, 4回目の再発)。css/bookshelf.css の
 //    `[hidden]{display:none !important}` で構造的に直したため、ここでは attribute でなく
 //    getComputedStyle().display を実測して検証する (attribute だけ見るテストだと今回のバグを検出できない)。
 //  - あわせて、B案 (グローバル !important) の副作用調査で見つかった hub-goto-account

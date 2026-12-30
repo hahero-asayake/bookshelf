@@ -2,7 +2,7 @@
 // (#art-drawer-shelf-popover・position:fixed・_placeAnchoredMenu で置く) が画面の中に出きり、全項目を押せる。
 // 開いたシートの transform が translateY(0) だと none ではないので、中の fixed の基準がシートになり、
 // 吹き出しがシートの top の分だけ下へずれて画面の外に出ていた (390×844 で top 922)。直しは開いた状態を transform: none にし、
-// シートの開く transition の途中で押された時は transitionend で置き直す (ui-standards §2-12)。
+// シートの開く transition の途中で押された時は transitionend で置き直す (ui-standards OV-01)。
 // 判定は click({ trial: true }) に頼らない: Playwright は押す前に scrollIntoView をし、overflow:hidden のシートの中身ごと
 // 送るので、画面の外にある項目でも chromium では ok になる (scripts/verify/756-results.md §1)。
 // 代わりに、押す前の吹き出しの rect・吹き出しの中だけを送った時の項目の中心の elementFromPoint・シートの scrollTop を見る。

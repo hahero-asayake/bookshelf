@@ -251,7 +251,7 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         expect(store.get(OLD_PATH)).toBe(mine);
     });
 
-    test('標準操作: シートは Esc・枠外で自分だけ閉じ、長文メモのエディタは残る (docs/ui-standards.md §1)', async ({ page }) => {
+    test('標準操作: シートは Esc・枠外で自分だけ閉じ、長文メモのエディタは残る (docs/ui-standards/ops-table.md)', async ({ page }) => {
         await boot(page);
         await openMemo(page);
         await openSheet(page);

@@ -307,7 +307,7 @@ class _ImportMethods {
         const st = document.getElementById('import-relay-status');
         if (st && !this._kindleImportInFlight) st.hidden = true;
         this._overlays().open(modal, { kind: 'modal', size: 'lg', hist: false }); // 重なり管理役 (イシュー#367 step5): lg
-        // スマホ: 物理戻る/ブラウザバックで「アプリ離脱でなくモーダルを閉じる」ため履歴に積む (設定モーダルと同作法・ui-standards §1)
+        // スマホ: 物理戻る/ブラウザバックで「アプリ離脱でなくモーダルを閉じる」ため履歴に積む (設定モーダルと同作法・ui-standards NV-02)
         // popstate 配線は設定モーダル初回オープン時だけだったので、取込単独オープンでも配線する
         this._surface().open('import-modal', { close: (o) => this.closeImportModal(o) });
         // イシュー#983: 待ちが終わった後に Amazon 側で押された分があれば拾う (走っている間は1本)

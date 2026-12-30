@@ -428,7 +428,7 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
     });
 
     // イシュー#152: 失敗時に理由が空欄のまま表示される設計 (result.errors[0] || '') が、
-    // 20時間の原因究明の一因になっていた (ui-standards §2-11)。errors 全件＋次の一手が
+    // 20時間の原因究明の一因になっていた (ui-standards FB-04)。errors 全件＋次の一手が
     // 必ず出ることを検証する。成功経路の内容検証 (記事タイトル・本文の存在) は直前の各テストが
     // 既にカバーしている。ここでは build() を注入して失敗させる経路 (errors 返却/throw の両方) だけを補う。
     test('generator.buildがerrorsを返して失敗すると、iframeにerrors全件と次の一手が表示される (イシュー#152)', async ({ page }) => {
@@ -733,7 +733,7 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
         expect(errors).toEqual([]);
     });
 
-    test('PC幅⇄モバイル幅トグルが効く (docs/ui-standards.md の使い勝手を踏襲)', async ({ page }) => {
+    test('PC幅⇄モバイル幅トグルが効く', async ({ page }) => {
         // 戻る (スマホ戻る=履歴統合) の検証は standard-ops.spec.js 側 (390x844) で担保済み
         // (「公開管理→プレビュー: 戻るはプレビューだけ閉じ、公開管理は残る」)。ここは PC 幅トグルの見た目のみ見る。
         const errors = await bootApp(page);
@@ -831,7 +831,7 @@ test.describe('記事エディタ: 公開結線 (PublishArticleGenerator.build �
     }
 
     // イシュー#150: 409 リトライ後も競合が続き lastBuiltAt 記録だけ失敗しても、公開自体 (push) は
-    // 成功しているため「失敗」と表示してはいけない (ui-standards §2-11)。GitHubConflictError を
+    // 成功しているため「失敗」と表示してはいけない (ui-standards FB-04)。GitHubConflictError を
     // 模した update() 差し替えで「リトライ後も409」を再現し、成功 toast への集約を検証する。
     test('push の後にlastBuiltAt記録が409で失敗しても、成功toastが表示されエラーtoastは出ない (イシュー#150)', async ({ page }) => {
         const { errors, hubCaptured } = await bootAppForPublish(page);
@@ -1847,7 +1847,7 @@ test.describe('記事エディタ: 追加先ブロックの明示・まとめて
 });
 
 // イシュー#133 項目6: 短/長トグルが何の話か分からない (本人指摘) への説明+メモ内容。
-// hover-only は使えない (ui-standards/ux-heuristics) ため、フォーカス/タッチでも同じ内容に到達できることを検証する。
+// hover-only は使えないため、フォーカス/タッチでも同じ内容に到達できることを検証する。
 test.describe('記事エディタ: 短/長トグルの説明+メモ内容 (イシュー#133)', () => {
     async function addShelfWithBooks(page, n) {
         await addBlock(page, 'shelf', 'first');

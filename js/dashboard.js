@@ -1265,7 +1265,7 @@ class BookshelfDashboard {
         overlay.querySelector('.widget-picker-backdrop').addEventListener('click', close);
         overlay.querySelector('.widget-picker-close').addEventListener('click', close);
         // 大きさの欄: 選んだ大きさを持たない部品は隠す (.is-unfit。.widget-picker-item は display:flex
-        // なので [hidden] ではなくクラスで隠す＝ui-standards の [hidden] の罠)
+        // なので [hidden] ではなくクラスで隠す＝docs/ui-standards/implementation.md の [hidden] の罠)
         let chosen = initialSize;
         const applySize = () => {
             overlay.querySelectorAll('.wps-btn').forEach(b => b.setAttribute('aria-checked', String(b.dataset.size === chosen)));

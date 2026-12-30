@@ -1,8 +1,8 @@
 // イシュー#497 step0 → イシュー#511 X1 で決まりの形に更新。
-// 決まり(docs/ui-standards.md §7c§3・x1-exits.md §4-2)：PC(901px以上)は設定が「行き先」の1つなので
+// 決まり(ui-standards NV-01・docs/char/x1-exits.md §4-2)：PC(901px以上)は設定が「行き先」の1つなので
 // ←もhidden×も出さない(左ナビ/戻るで出る)。狭い幅(900px以下)は一覧=← ホーム・詳細=← 設定を出す。
 // それを押すと実際に閉じて #/settings から抜けることを経路どおりに確かめる。
-// ESC・戻る操作(history.back)で閉じることも ui-standards §1 の期待表どおり確かめる。
+// ESC・戻る操作(history.back)で閉じることも docs/ui-standards/ops-table.md の期待表どおり確かめる。
 import { test, expect } from './helpers/test-base.js';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

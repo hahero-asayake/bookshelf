@@ -22,7 +22,7 @@ const ART_LOCAL_DRAFT_PREFIX = 'bookshelf_art_draft_';
 // Esc・枠外クリックは選ばずに閉じる。読込時・書き込み時とも同じ3つを出す (書き込み時の上書きはイシュー#645 から)
 const CONFLICT_DIALOG = Object.freeze({
     title: '保存先とこの端末の両方が変わっています',
-    // 起きた事は題が言い、「書き出す」は最初のボタン＝本文は消える物だけを言う (イシュー#956・docs/ui-standards.md §3)
+    // 起きた事は題が言い、「書き出す」は最初のボタン＝本文は消える物だけを言う (イシュー#956・ui-standards CP-08)
     message: () => '選ばなかった方の変更は消えます。',
     choices: Object.freeze([
         { value: 'remote', cls: 'cfm-remote', variant: 'btn-danger', label: '保存先の内容を読み込む' },
@@ -1069,7 +1069,7 @@ class VirtualBookshelf {
 
         // Esc・戻る(履歴)は完了扱い(記事エディタの art-fs-done と同じ規則・②決裁)。全モーダル共通の
         // Escハンドラ(622行, bubblingフェーズ)はモーダルに .modal-close が無いとただ閉じる(保存しない)
-        // ため、それより先に処理して消費する(art-item-tooltipと同型・ui-standards §1)。
+        // ため、それより先に処理して消費する(art-item-tooltipと同型・ui-standards NV-02)。
         window.Surface.onEsc(document, (e) => {
             const modal = document.getElementById('book-memo-modal');
             if (!modal || !modal.classList.contains('show')) return;
@@ -1080,7 +1080,7 @@ class VirtualBookshelf {
             if (document.querySelector('.cfm-overlay') || document.querySelector('.mde-heading-menu, .mde-table-menu')) return;
             // イシュー#819: テンプレートの管理の面が上に開いていれば、その面の Esc (← 戻る) に任せる
             if (document.querySelector('#book-memo-tpl-page.show')) return;
-            // イシュー#819: テンプレートの一覧が上に開いていれば、一覧だけを閉じる (最前面だけ閉じる・ui-standards §1)
+            // イシュー#819: テンプレートの一覧が上に開いていれば、一覧だけを閉じる (最前面だけ閉じる・ui-standards NV-02)
             if (document.querySelector('#book-memo-tpl-modal.show')) {
                 this._closeBookMemoTplSheet();
                 e.stopImmediatePropagation();
@@ -7339,7 +7339,7 @@ class VirtualBookshelf {
     // アンカー要素の直下にメニューを position:fixed (ビューポート基準の絶対座標) で配置する。
     // menuEl は祖先の position/DOM構造を問わず fixed なので、祖先が overflow:auto の
     // スクロールコンテナ化していてもクリップされない (position:absolute だとクリップされる。
-    // ui-standards §2-12・イシュー#82 で #59 の .art-col スクロールコンテナ化により再発)。
+    // docs/ui-standards/implementation.md・イシュー#82 で #59 の .art-col スクロールコンテナ化により再発)。
     // 下に入らず上には入る→上開きへフリップ (is-up)。上下どちらにも入らなければ margin だけ
     // 空けて画面内へ収める (fixed のため scrollIntoView は効かない＝クランプのみで保証する)。
     // 呼ぶたびに向きをリセットするので、開くたびに呼び直せば前回の is-up は残らない。
@@ -7814,7 +7814,7 @@ class VirtualBookshelf {
 
 
     // スマホ: モーダルを履歴に積む (物理戻る/スワイプバック = アプリ離脱でなくモーダルを閉じる)。
-    // 新しい面を作ったら show で _modalHistPush、close で _modalHistPop を呼ぶ (ui-standards §1)。
+    // 新しい面を作ったら show で _modalHistPush、close で _modalHistPop を呼ぶ (docs/ui-standards/implementation.md)。
     // 設定 (一覧/詳細の2段)・取込・メニュー・確認ダイアログもすべてこの仕組みに載る (イシュー#284・D12)。
     // 方式 (イシュー#284 K5): 積んだ段に深さ d (= 積んだ後のスタック長) を持たせ、popstate では
     // 着地した段の d とスタック長を数え合わせて、d より上の面を閉じる。能動的に閉じた時は
@@ -7943,7 +7943,7 @@ class VirtualBookshelf {
             ov.hooks.onOpen = (id, { closeFn, route }) => this._modalHistPush(id, closeFn, { route }); // route: イシュー#468
             ov.hooks.onClose = (id, { fromHistory, route }) => this._modalHistPop(id, { fromHistory: !!fromHistory, route });
             // イシュー#568: 背後の inert の例外。PC で「行き先」の面 (Surface exit:'page' = 設定・プラグイン) はサイドバーから
-            // 出る設計 (ui-standards §4-2) なので、サイドバーは操作できるまま残す。狭幅は全画面の面なので残さない
+            // 出る設計 (docs/char/x1-exits.md §4-2) なので、サイドバーは操作できるまま残す。狭幅は全画面の面なので残さない
             ov.hooks.inertKeep = (id) => {
                 const d = this._surface().get(id);
                 if (!d || d.exit !== 'page' || !(window.viewport && window.viewport.isWide())) return [];

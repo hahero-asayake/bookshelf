@@ -1,6 +1,6 @@
 // キーの割り当ての1か所の定義 (表 DEFS)。キーの一覧はこの表から作る。
 // キーを足す・変える時は、先にこの表に行を足す (tests/unit/shortcut-defs.test.js が js の中のキーの判定と表を両方向に突き合わせる)。
-// 決まりの正本は docs/ui-standards.md の「キーの割り当て」。
+// 決まりの正本は docs/ui-standards/KB.md の KB-08、書き方は docs/ui-standards/implementation.md の「キーの割り当て」。
 //
 // 行の形: { id, keys, screens, label, inInput, src, context?, easymde? }
 //   keys    … 'Mod+K' の書き方。Mod は Mac なら ⌘ (metaKey)・ほかは Ctrl (ctrlKey)。Mac の判定はこのファイルの isMac だけ

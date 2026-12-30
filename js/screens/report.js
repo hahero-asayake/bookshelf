@@ -108,7 +108,7 @@ class _ReportMethods {
         if (!(hub.key && hub.apiBase)) { this._setReportError('ログインが切れています。設定の「アカウント」でログインし直してください。'); return; }
         if (!category) { this._setReportError('通報の種類を選んでください。'); return; }
         const btn = document.getElementById('report-submit');
-        if (btn) btn.disabled = true;   // 二度押し防止 (ui-standards §2-6)
+        if (btn) btn.disabled = true;   // 二度押し防止 (ui-standards FB-02)
         this._setReportError('');
         try {
             const res = await fetch(`${hub.apiBase}/community/report`, {

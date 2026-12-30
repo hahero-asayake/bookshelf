@@ -68,7 +68,7 @@ for (const file of walk(JS_DIR)) {
 
 if (violations.length) {
     console.error(violations.join('\n'));
-    console.error(`\nNG: 変換中の判定の直書き・抜け ${violations.length} 件 (js/ui/surface.js の Surface.isComposing を使う・docs/ui-standards.md)`);
+    console.error(`\nNG: 変換中の判定の直書き・抜け ${violations.length} 件 (js/ui/surface.js の Surface.isComposing を使う・docs/ui-standards/KB.md の KB-01)`);
     process.exit(1);
 }
 console.log('OK: js/ 配下に変換中の判定の直書き・抜けは無い (例外: ' + [...Object.keys(ALLOW_LITERAL), ...Object.keys(ALLOW_MISSING)].join(', ') + ')');

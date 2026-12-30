@@ -774,7 +774,7 @@ class _SettingsMethods {
         const host = document.getElementById('hub-gsi-button');
         const gotoBtn = document.getElementById('hub-goto-account');
         const msg = document.getElementById('hub-disc-msg');
-        // [hidden] はグローバルに !important で構造保証済み (ui-standards §2-2・イシュー#231)。
+        // [hidden] はグローバルに !important で構造保証済み (docs/ui-standards/implementation.md・イシュー#231)。
         // style.display による個別回避はもう不要 → hidden の true/false だけで制御する。
         if (consented) {
             if (gotoBtn) gotoBtn.hidden = true;
@@ -2291,7 +2291,7 @@ class _SettingsMethods {
                   (desc.apis.length ? `<div class="pcard-more-line">使う API: <code>${desc.apis.map(a => BookshelfEscape.escapeHtml(a)).join('</code> <code>')}</code></div>` : '')
                 : '';
             // 縦型カード: 1行目=アイコン+名前+メタ+トグル / 分類バッジ / 説明(2行省略) / 設定・削除
-            // イシュー#453・②決裁2026-11-02: ui-standards §7 原則7(1行1内容)。名前行にバッジが
+            // イシュー#453・②決裁2026-11-02: ui-standards FL-05(1行1内容)。名前行にバッジが
             // 同居していた旧実装から、バッジをバージョン/状態と同じメタ行へ移した(直し方は
             // tmp/453/453-step1-notes.md §(c))。
             return `

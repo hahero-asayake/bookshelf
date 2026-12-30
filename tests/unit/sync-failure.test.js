@@ -28,7 +28,7 @@ describe('SyncFailure.classify', () => {
         expect(SyncFailure.classify(err('NoModificationAllowedError'), 'local')).toMatchObject({ kind: 'write', retryable: true });
     });
 
-    it('どの文言も「何が起きたか＋次にどうすればよいか」の2文・40字まで (docs/ui-standards.md §2-11・§3)', () => {
+    it('どの文言も「何が起きたか＋次にどうすればよいか」の2文・40字まで (ui-standards FB-04・CP-05)', () => {
         const cases = [
             [new Error('x'), 'hub'], [new Error('x'), 'github'], [err('NoModificationAllowedError'), 'local'],
             [err('HubAuthError'), 'hub'], [err('GitHubAuthError'), 'github'], [err('HubQuotaError'), 'hub'],

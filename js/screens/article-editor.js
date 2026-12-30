@@ -451,7 +451,7 @@ class _ArticleEditorMethods {
             if (!side || !side.classList.contains('is-open')) return;
             // capture + stopImmediatePropagation: 全モーダル共通の Esc ハンドラ (594行, bubbling
             // フェーズ) が `.art-drawer` は `.modal` クラスを持たないため巻き込めず、モーダル自体を
-            // 閉じてしまう (art-item-tooltip と同型の対処・ui-standards §1「モーダル内モーダルは
+            // 閉じてしまう (art-item-tooltip と同型の対処・ui-standards NV-02「モーダル内モーダルは
             // 最前面だけ閉じる」)。シートが開いていなければ何もせず通常の Esc→モーダル閉じを妨げない。
             this._artCloseSheet();
             e.stopImmediatePropagation();
@@ -1050,7 +1050,7 @@ class _ArticleEditorMethods {
         const t0 = Date.now();
         this._artBulkSetBusy('publish');
         this._artSyncBulkUi();
-        // 1秒以上かかる操作の合図 (ui-standards §2-5)
+        // 1秒以上かかる操作の合図 (ui-standards FB-01)
         const btn = document.getElementById('art-bulk-publish');
         const orig = btn ? btn.innerHTML : '';
         if (btn) { btn.innerHTML = '<span class="h-icon" data-icon="loader" data-icon-size="14"></span>pushしています…'; if (window.applyIcons) window.applyIcons(btn); }
@@ -1547,7 +1547,7 @@ class _ArticleEditorMethods {
                 const id = row.dataset.id;
                 const bind = (act, fn) => { const b = row.querySelector(`[data-act=${act}]`); if (b) b.addEventListener('click', fn); };
                 // 連打で同じ記事の公開処理が多重に走らないよう実行中 disabled にする (一次防御・
-                // ui-standards §2-6・イシュー#374案D)。_artRunExclusive (記事単位 in-flight ガード)
+                // ui-standards FB-02・イシュー#374案D)。_artRunExclusive (記事単位 in-flight ガード)
                 // は連打以外の経路 (エディタ内の公開等) も含めた最後の防波堤。
                 // 成功/失敗いずれでも _artPublishArticle が最後に _artRenderList() を呼び行ごと
                 // DOM が再生成されるため、通常は disabled=false への戻しも不要 (新しい行は初期状態)。
@@ -1799,7 +1799,7 @@ class _ArticleEditorMethods {
     }
 
     // 一覧上部の状態通知 (#art-store-notice)。未接続 (最優先・編集不可) ／ 保存できていない変更あり ／
-    // 同期エラーの併記、の優先度で1つにまとめる。ui-standards §3 (です・ます、専門用語なし)。
+    // 同期エラーの併記、の優先度で1つにまとめる。ui-standards CP-02・CP-04 (です・ます、専門用語なし)。
     _artRenderStoreNotice() {
         const el = document.getElementById('art-store-notice');
         if (!el) return;
@@ -4118,7 +4118,7 @@ class _ArticleEditorMethods {
                         this._artScheduleSave();
                     });
                     // #133 項目6: 短/長が何の話か分からない (本人指摘) への説明+メモ内容。hover/focus 両方から
-                    // 同じ内容に到達する (ui-standards/ux-heuristics: hover-only はモバイル/キーボードで使えない)。
+                    // 同じ内容に到達する (hover-only はモバイル/キーボードで使えない)。
                     btn.addEventListener('mouseenter', () => this._artShowItemTooltip(btn));
                     btn.addEventListener('mouseleave', () => this._artHideItemTooltip());
                     btn.addEventListener('focus', () => this._artShowItemTooltip(btn));
@@ -4506,7 +4506,7 @@ class _ArticleEditorMethods {
     }
 
     // ポップオーバーの開閉・キーボード操作 (Esc で閉じてトリガーへフォーカス返却・_artSetupUI から1回だけ bind)。
-    // 位置決めは _placeAnchoredMenu を再利用しビューポート内に収める (ui-standards §2-12)。
+    // 位置決めは _placeAnchoredMenu を再利用しビューポート内に収める (ui-standards OV-01)。
     _artSetupDrawerShelfPicker() {
         const btn = document.getElementById('art-drawer-shelf-btn');
         const pop = document.getElementById('art-drawer-shelf-popover');
@@ -5636,7 +5636,7 @@ class _ArticleEditorMethods {
                     const ops = document.getElementById('art-page-ops'); if (ops) ops.hidden = false;
                 }
             }
-            // ui-standards §2-11: リトライ中/回復/最終失敗を区別する。GitHubRemoteChangedError /
+            // ui-standards FB-03・FB-04: リトライ中/回復/最終失敗を区別する。GitHubRemoteChangedError /
             // HubRemoteChangedError は 409/412 リトライがリモート側の実変更を検知して上書きを
             // 中止したケース (他タブ/他デバイスの編集と衝突) で、通信エラーとは原因が違うため
             // 専用文言にする (イシュー#142。下のConflictError分岐=L5427と同じくGitHub/ハブ両対応・
@@ -5782,7 +5782,7 @@ class _ArticleEditorMethods {
             // と同じ書き込みの二重実行=公開1回でarticles.jsonへの書込が連続することが409の発生確率を
             // 上げていたため一本化して削除。#104 の console.error は exporter.js 側に残っている)。
             const lastBuiltAtFailed = !!r.result.lastBuiltAtFailed;
-            // ui-standards §2-11: 公開自体が成功した以上、付随する記録の失敗は独立したエラー toast に
+            // ui-standards FB-04: 公開自体が成功した以上、付随する記録の失敗は独立したエラー toast に
             // せず、成功 toast に「何が起きたか」を付記して 1 本化する (イシュー#150。公開成功なのに
             // 「保存できませんでした」エラー toast が後から出て上書きし、公開失敗と誤認させていた再発)。
             const notes = [];
@@ -6644,7 +6644,7 @@ class _ArticleEditorMethods {
                     toast('長文の一部を、装飾なしで表示しています。', { type: 'warn' });
                 }
             } else {
-                // ui-standards §2-11: 何が起きたか (errors 全件、無ければその事実自体) ＋ 次の一手を必ず出す。
+                // ui-standards FB-04: 何が起きたか (errors 全件、無ければその事実自体) ＋ 次の一手を必ず出す。
                 // result.errors[0] || '' で理由が空欄のまま出ていた設計が原因究明を遅らせた反省 (イシュー#152)。
                 const reason = result.errors.length > 0
                     ? result.errors.map(e => BookshelfEscape.escapeHtml(e)).join('<br>')
@@ -6662,7 +6662,7 @@ class _ArticleEditorMethods {
     }
 
     /**
-     * ストール検知の発火時表示 (ui-standards §2-11: 何が起きたか＋次にどうすればよいか)。
+     * ストール検知の発火時表示 (ui-standards FB-04: 何が起きたか＋次にどうすればよいか)。
      * イシュー#156: 「最後に通過した段階名＋その段階に入ってからの経過ms」を画面メッセージに必ず出す
      * (console だけに出す設計にしない＝devtools を開かせずに実機1回で読める形にするのが本計装の核)。
      * stageElapsedMs/trace は省略可 (既定 undefined/[]) — 呼び出し元を増やさず既存動作も壊さない。

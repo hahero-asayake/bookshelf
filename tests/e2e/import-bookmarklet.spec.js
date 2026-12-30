@@ -1,7 +1,7 @@
 // 取込ブックマーク主経路 (ADR-054。拡張機能は配布しない)
 //  PC: 初回準備 = ブックマーク登録 UI・postMessage 受信で本選択リストが開く
 //  スマホ: PC レーンを出さず案内文のみ (デッドエンド解消)
-//  about: 問い合わせ導線 (ui-standards §4 導線対称性)
+//  about: 問い合わせ導線 (ui-standards FL-02)
 import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

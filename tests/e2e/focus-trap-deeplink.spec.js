@@ -58,7 +58,7 @@ async function tabLeaks(page, sel, n, allowSel) {
 test.describe('モーダルの Tab が背後へ漏れない PC', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    // PC の設定は「行き先」の1つ (ui-standards §4-2・閉じるボタンが無くサイドバーから出る) なので、サイドバーは操作できるまま残す
+    // PC の設定は「行き先」の1つ (docs/char/x1-exits.md §4-2・閉じるボタンが無くサイドバーから出る) なので、サイドバーは操作できるまま残す
     test('設定を開いて Tab 20回でフォーカスが設定とサイドバーの外へ出ない', async ({ page }) => {
         await bootApp(page);
         const btn = page.locator('#sidebar-settings');

@@ -733,7 +733,7 @@ describe('読者→本棚/ハブ/アプリの導線 (イシュー#345 A案→#40
         expect(footer).toContain('Powered by');
     });
 
-    it('絵文字を使わない (ui-standards: アプリ内の絵文字は全廃)', async () => {
+    it('絵文字を使わない (ui-standards VS-05)', async () => {
         const r = await gen.build([makeArticle()], { target: 'hub', siteId: 'site1', siteBaseUrl: 'https://bookshelf.asayake.org/hahero' });
         const html = r.files.find(f => f.path === 'pub-test01/index.html').content;
         expect(html).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);

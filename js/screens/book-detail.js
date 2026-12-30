@@ -627,7 +627,7 @@ class _BookDetailMethods {
 
         // 基本情報セクション body (meta-row + メタ編集フィールド)。
         // 案A (イシュー#453・②決裁2026-11-02): 旧 <details class="bd-meta-edit"> の折りたたみ入れ子
-        // (ui-standards §7 原則6違反) を撤去し、常時展開のインライン欄にする。専用の「保存」「キャンセル」
+        // (ui-standards ST-01 違反) を撤去し、常時展開のインライン欄にする。専用の「保存」「キャンセル」
         // ボタンも撤去し、保存は topbar の編集終了ボタン (.bd-edit-toggle.cancel-edit-btn) 1つに統合する
         // (下記グローバルクリックハンドラの cancelBtn 分岐が saveBookChanges を呼ぶ)。
         // イシュー#484: 重複ASIN案内。別の本に同じASINが付いた場合(sameTitle=false)は

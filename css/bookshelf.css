@@ -1,4 +1,4 @@
-/* [hidden] 属性を構造で保証する (ui-standards §2-2・§2-13, イシュー#231)。
+/* [hidden] 属性を構造で保証する (docs/ui-standards/implementation.md, イシュー#231)。
    .btn 等の display 明示クラスが UA の [hidden] を上書きする罠が4回再発したため、
    個別に [hidden]{display:none} を足す運用をやめ、!important で全要素に一律適用する。
    運用: hidden 切替する要素に style.display を併用しない (JS 側は el.hidden の
@@ -47,7 +47,7 @@
 .mobile-setup-banner-actions button:hover {
     background: #d88800;
 }
-/* ::after でタップ領域だけ44pxに拡張 (見た目は変えない・#225 P7 残り・イシュー#258・ui-standards §2-24) */
+/* ::after でタップ領域だけ44pxに拡張 (見た目は変えない・#225 P7 残り・イシュー#258・ui-standards AC-01) */
 .mobile-setup-banner-close {
     position: relative;
     background: transparent;
@@ -609,7 +609,7 @@ body.app-view-bookshelf .view-bookshelf {
     justify-content: space-between;
 }
 /* 見た目のサイズ(密なツリー/サイドバー内なので拡大しない)はそのまま、::after で
-   タップ領域だけ44px相当に広げる (#225 P7・#223 A8・イシュー#232 step2・ui-standards §2-24)。
+   タップ領域だけ44px相当に広げる (#225 P7・#223 A8・イシュー#232 step2・ui-standards AC-01)。
    position:relative の子として絶対配置の透明領域を重ね、クリックは同じ要素が受ける。 */
 .sidebar-add-btn {
     position: relative;
@@ -808,7 +808,7 @@ body.app-view-bookshelf .view-bookshelf {
 .bs-pick-row.is-selected .bsr-check { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 /* ::after でタップ領域のみ拡張 (見た目は18pxのまま・密なツリー行の間隔は変えない)。
-   #225 P7・#223 A8・イシュー#232 step2・ui-standards §2-24 */
+   #225 P7・#223 A8・イシュー#232 step2・ui-standards AC-01 */
 .tree-toggle {
     position: relative;
     grid-column: 6;
@@ -1001,7 +1001,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 .bd.is-topbar-float { position: relative; }
 .bd.is-topbar-float > .bd-topbar { position: absolute; top: 0; right: 0; left: auto; width: auto; height: 0; min-height: 0;
     padding: 0; margin: 0; background: transparent; border: 0; box-shadow: none; z-index: 2; }
-/* ::after でタップ領域だけ44pxに拡張 (見た目は変えない・#225 P7 残り・イシュー#258・ui-standards §2-24) */
+/* ::after でタップ領域だけ44pxに拡張 (見た目は変えない・#225 P7 残り・イシュー#258・ui-standards AC-01) */
 .bd-edit-toggle {
     position: relative;
     width: 28px;
@@ -1333,7 +1333,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 .bd-actions .amazon-link:hover { background: var(--accent-bg); color: var(--accent-text); border-color: var(--accent); }
 .bd-actions .btn:hover { background: var(--line2); color: var(--fg); }
 /* ::after でタップ領域の高さだけ44pxに拡張 (見た目は変えない・横長リンクのため幅は要素自身と同じにし
-   隣接する除外ボタンとのgapを侵さない・#225 P7 残り・イシュー#258・ui-standards §2-24) */
+   隣接する除外ボタンとのgapを侵さない・#225 P7 残り・イシュー#258・ui-standards AC-01) */
 .bd-actions .amazon-link { position: relative; }
 .bd-actions .amazon-link::after {
     content: "";
@@ -1373,7 +1373,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 .bd-actions .btn-danger:hover { background: var(--btn-danger-hover-bg); border-color: var(--danger); }
 
 /* メタ詳細編集 (常時展開インライン・イシュー#453 案A・②決裁2026-11-02)
-   旧 <details class="bd-meta-edit"> の折りたたみ入れ子 (ui-standards §7 原則6違反。
+   旧 <details class="bd-meta-edit"> の折りたたみ入れ子 (ui-standards ST-01 違反。
    専用の保存/キャンセルボタンも併せて撤去・保存は topbar の .bd-edit-toggle に統合)。 */
 .bd-meta-edit-inline {
     margin: 0.6rem 0;
@@ -3219,7 +3219,7 @@ html.bs-likely-has-data #dashboard-welcome {
 }
 
 /* Kindle 取込のステータスバッジ (イシュー#41)。「利用終了」= 中立、KU/Prime = accent。
-   flex 子要素は日本語の文字単位折返しを防ぐため white-space: nowrap を必須にする (ui-standards §2-15) */
+   flex 子要素は日本語の文字単位折返しを防ぐため white-space: nowrap を必須にする (ui-standards OV-03) */
 .book-badges {
     display: flex;
     flex-wrap: wrap;
@@ -4263,7 +4263,7 @@ html.bs-likely-has-data #dashboard-welcome {
     margin: 0;
 }
 .settings-md-header h2 { flex: 1 1 auto; margin: 0; min-width: 0; }
-/* ←戻り先の名前 (イシュー#511 X1・docs/ui-standards.md §7c§3): #settings-back(← 設定)・#settings-modal-close
+/* ←戻り先の名前 (イシュー#511 X1・ui-standards NV-01): #settings-back(← 設定)・#settings-modal-close
    (← ホーム) の両方がこのクラス。アイコン+文字・タップ領域44px以上。PC(901px超)はどちらも出さない (下の
    @media min-width:901px で非表示)。旧 × (.modal-close) はここでは使わない。
    ②差し戻し(2026-11-03 step4): #settings-modal-close はDOM順ではh2の後ろ(帯の右端)にあったため、
@@ -5076,7 +5076,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-free-notice-text { flex: 1 1 auto; min-width: 0; }
 .pp-store-notice { align-items: center; }
 .pp-store-notice #art-store-notice-btn { flex: 0 0 auto; }
-/* hidden 属性を尊重 (.btn-small の重複定義の display:flex が UA の [hidden] を上書きしてしまう罠。ui-standards §2-2。
+/* hidden 属性を尊重 (.btn-small の重複定義の display:flex が UA の [hidden] を上書きしてしまう罠。docs/ui-standards/implementation.md。
    通知本体は表示のままボタンだけ隠す状態がある = 親の .pp-free-notice[hidden] では救えない) */
 #art-store-notice-btn[hidden] { display: none; }
 .pp-list-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.9rem; flex-wrap: wrap; }
@@ -5116,7 +5116,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-status { font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px; white-space: nowrap; }
 .pp-status-on { color: #1f7a4d; background: #e3f5ec; }
 .pp-status-off { color: var(--muted); background: var(--line2); }
-/* イシュー#430: 未公開の変更あり(stale)。warning色規約(ui-standards・CLAUDE.md)に合わせる。 */
+/* イシュー#430: 未公開の変更あり(stale)。warning色規約(ui-standards VS-01・CLAUDE.md)に合わせる。 */
 .pp-status-stale { color: var(--warning, #a06800); background: #fdf3e0; }
 /* イシュー#778: 2台で同じ段落がぶつかって残した2つの記事の印「別の版あり」(warning 色・step2 で承認された形) */
 .pp-status-ver { color: var(--warning, #a06800); background: #fdf3e0; margin-left: 0.4rem; }
@@ -5365,7 +5365,7 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .pp-page-ops { display: flex; align-items: center; flex-wrap: nowrap; gap: 0.45rem; flex-shrink: 0; }
 .pp-page-ops-label { font-size: 0.8rem; color: var(--muted); margin-right: 0.25rem; }
 .pp-page-ops .pp-del-spacer { flex: 1; }
-/* hidden 属性を尊重 (自身の display:flex と .btn-small の重複定義が UA の [hidden] を上書きしてしまう罠。ui-standards §2-2) */
+/* hidden 属性を尊重 (自身の display:flex と .btn-small の重複定義が UA の [hidden] を上書きしてしまう罠。docs/ui-standards/implementation.md) */
 .pp-page-ops[hidden] { display: none; }
 .pp-page-ops .btn[hidden] { display: none; }
 
@@ -5380,8 +5380,8 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .art-modal-content.art-editing > .modal-close { display: none; } /* ×はヘッダーの「完了」等と重複するため隠す (旧600px以下限定ルールをPC/モバイル共通に・イシュー#430) */
 .publish-pages-content > #art-list-view,
 .publish-pages-content > #art-edit-view { padding: 0.25rem 2rem 1.85rem; }
-/* hidden 属性を尊重 (display:flex が UA の [hidden] を上書きしてしまう罠。ui-standards §2-2)。
-   詳細度を (2,1,0) にして下の (1,1,0) ルールに順序非依存で勝つ (同点は後勝ちになるため。イシュー#82・ui-standards §2-13) */
+/* hidden 属性を尊重 (display:flex が UA の [hidden] を上書きしてしまう罠)。
+   詳細度を (2,1,0) にして下の (1,1,0) ルールに順序非依存で勝つ (同点は後勝ちになるため。イシュー#82・docs/ui-standards/implementation.md) */
 .publish-pages-content > #art-edit-view[hidden] { display: none; }
 .publish-pages-content > #art-edit-view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 
@@ -5393,7 +5393,7 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .art-merge-notice-head { display: block; font-size: 0.9rem; margin-bottom: 0.15rem; }
 .art-merge-notice-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
 /* X3(イシュー#528・A-g/A-h/A-i): タッチ(pointer:coarse)はヘッダーのボタンのタップ領域を44pxに広げる
-   (見た目は変えない・::afterで領域だけ足す・#258の型・ui-standards §2-24)。 */
+   (見た目は変えない・::afterで領域だけ足す・#258の型・ui-standards AC-01)。 */
 @media (hover: none) and (pointer: coarse) {
     .art-hd > .btn, .art-more-host > .btn { position: relative; }
     .art-hd > .btn::after, .art-more-host > .btn::after {
@@ -5416,7 +5416,7 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .art-save-status.is-error { color: var(--danger); font-weight: 600; }
 /* U1 (イシュー#276): 公開中・updatedAt > lastBuiltAt のときの「公開中・未反映の変更あり」表示 */
 .art-save-status.is-stale { color: var(--warning); font-weight: 600; }
-/* hidden 属性を尊重 (.btn-small の重複定義の display:flex が UA の [hidden] を上書きしてしまう罠。ui-standards §2-2) */
+/* hidden 属性を尊重 (.btn-small の重複定義の display:flex が UA の [hidden] を上書きしてしまう罠。docs/ui-standards/implementation.md) */
 #art-save-retry[hidden] { display: none; }
 
 /* --- タグ行 --- */
@@ -5479,7 +5479,7 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .art-block-kind { background: var(--line2); border-radius: 4px; padding: 0.1rem 0.45rem; color: var(--fg2); font-weight: 600; }
 /* #133: どの本棚から作ったブロックか。.art-block-bar > * の flex-shrink:0/nowrap 既定 (上の
    再発防止コメント参照) では長いパスが横に溢れるため、子セレクタで詳細度を上げて上書きする
-   (行の記述順に依存しない・ui-standards §2-13)。イシュー#170でアイコン/通常テキストは撤去済み、
+   (行の記述順に依存しない・docs/ui-standards/implementation.md)。イシュー#170でアイコン/通常テキストは撤去済み、
    shelf不在(異常系)の警告テキストのみこのルールを使う。 */
 .art-block-bar > .art-block-shelf { flex-shrink: 1; min-width: 0; max-width: 45%; display: inline-flex; align-items: center; gap: 0.25rem; overflow: hidden; color: var(--fg2); }
 .art-block-shelf-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -5711,7 +5711,7 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .art-add-btn:hover { border-color: var(--accent); color: var(--accent-strong); }
 /* position:fixed (ビューポート基準の絶対座標)。.art-col が overflow:auto のスクロールコンテナ化した
    (イシュー#59) ため position:absolute のままだとクリップされる。fixed は祖先の overflow の影響を
-   受けない (ui-standards §2-12・イシュー#82)。top/left は _placeAnchoredMenu が開くたびに px で
+   受けない (docs/ui-standards/implementation.md・イシュー#82)。top/left は _placeAnchoredMenu が開くたびに px で
    明示計算するため、ここでは既定値を持たない。 */
 .art-add-menu { position: fixed; background: var(--panel); border: 1px solid var(--line);
     border-radius: 9px; box-shadow: 0 10px 28px rgba(0,0,0,.14); padding: 0.3rem; width: 15.5rem; text-align: left; z-index: 20; }
@@ -5724,7 +5724,7 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .art-add-menu-item small { font-size: 0.72rem; color: var(--muted); line-height: 1.4; }
 
 /* #133 項目6: 短/長トグルの説明+メモ内容。.art-add-menu と同じ理由で position:fixed
-   (祖先 .art-col の overflow:auto にクリップされない・ui-standards §2-12)。 */
+   (祖先 .art-col の overflow:auto にクリップされない・docs/ui-standards/implementation.md)。 */
 .art-item-tooltip { position: fixed; background: var(--panel); border: 1px solid var(--line);
     border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,.14); padding: 0.5rem 0.65rem; max-width: 16rem; z-index: 30; }
 .art-item-tooltip[hidden] { display: none; }
@@ -5753,26 +5753,26 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .art-badge { background: #fff7e6; border: 1px solid #f0d9a8; color: #8a6410; border-radius: 999px; font-size: 0.65rem; padding: 0.05rem 0.45rem; font-weight: 700; }
 /* #99 <select> だったが #133 でアイコン+パス表記のためボタン+ポップオーバーへ置換
    (.bookshelf-popover-item 型を流用)。.art-side は overflow:hidden のスクロールコンテナのため
-   ポップオーバーは position:fixed にする (.art-add-menu と同じ理由・ui-standards §2-12)。 */
+   ポップオーバーは position:fixed にする (.art-add-menu と同じ理由・docs/ui-standards/implementation.md)。 */
 /* .popover-host (4852行付近) の display:inline-flex と同点衝突するため複合セレクタで詳細度を上げる (同上)。 */
 .popover-host.art-drawer-shelf-host { margin: 0.5rem 0.7rem 0; flex: 0 0 auto; width: calc(100% - 1.4rem); display: flex; }
 .art-drawer-shelf-btn { width: 100%; display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; font-size: 0.78rem; color: var(--fg); background: var(--panel); cursor: pointer; }
 .art-drawer-shelf-btn:hover { background: var(--side); }
 .art-drawer-shelf-icon { display: inline-flex; flex: 0 0 auto; color: var(--fg2); }
 /* パス表記は深い階層で長くなる (#133)。nowrap+ellipsis はコンテナが縮められないと効かないため
-   min-width:0 を併せて置く (§2-15 の「flex 子は nowrap」は文字単位の縦割れ防止が目的で、
+   min-width:0 を併せて置く (docs/ui-standards/implementation.md の「flex 子は nowrap」は文字単位の縦割れ防止が目的で、
    長文の省略とは別の対処が要る)。 */
 .art-drawer-shelf-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .art-drawer-shelf-chevron { flex: 0 0 auto; color: var(--muted); }
 /* .popover 側の position:absolute/left:50%/transform (4859行付近) は同じクラス数のため記述順で
-   上書きされ得る (ui-standards §2-13)。複合セレクタで詳細度を上げ、順序に依存せず確実に勝たせる。
+   上書きされ得る (docs/ui-standards/implementation.md)。複合セレクタで詳細度を上げ、順序に依存せず確実に勝たせる。
    left/top は _placeAnchoredMenu が毎回 px で明示計算するので transform は打ち消すだけでよい。 */
 .popover.art-drawer-shelf-popover { position: fixed; left: auto; top: auto; transform: none; min-width: 220px; max-width: 320px; max-height: 60vh; overflow-y: auto; }
 .art-drawer-shelf-item-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* #133 項目3: 引き出し側にも追加先の手掛かりを出す (Nielsen #1 システム状態の可視性)。 */
 .art-drawer-target-hint { margin: 0.4rem 0.7rem 0; font-size: 0.72rem; color: var(--muted); display: flex; align-items: center; gap: 0.3rem; flex: 0 0 auto; }
 /* 実測で発見: 生テキストの「追加先:」が flex コンテナの anonymous item になり、深い階層のパスで
-   幅が足りないと文字単位に縦割れしていた (ui-standards §2-15)。span で囲み nowrap を明示して解消。 */
+   幅が足りないと文字単位に縦割れしていた (ui-standards OV-03)。span で囲み nowrap を明示して解消。 */
 .art-drawer-target-label { flex: 0 0 auto; white-space: nowrap; }
 .art-drawer-target-icon { display: inline-flex; flex: 0 0 auto; }
 .art-drawer-target-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--fg2); font-weight: 600; }
@@ -5847,7 +5847,7 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
     }
     /* イシュー#756: 開いた状態は translateY(0) でなく none にする。translateY(0) も none ではないので、中の position:fixed
        (本棚の選択 #art-drawer-shelf-popover) の基準がシートになり、シートの top の分だけ下へずれて画面の外に出ていた。
-       開閉の動きは translateY(100%)⇄none の補間で同じ。重なりは position:fixed＋z-index で元から文脈を作るので変わらない (ui-standards §2-12)。 */
+       開閉の動きは translateY(100%)⇄none の補間で同じ。重なりは position:fixed＋z-index で元から文脈を作るので変わらない (docs/ui-standards/implementation.md)。 */
     .art-side.is-open { transform: none; visibility: visible; box-shadow: 0 -6px 20px rgba(0,0,0,.18); transition: transform 0.25s ease; }
 
     /* イシュー#330: 「戻る/進む」(履歴復元)で開閉する時だけ、スライドのtransitionを無効化して
@@ -7136,7 +7136,7 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
 .bml-chip-note { font-size: 0.75rem; font-weight: 400; color: var(--muted, #888); }
 .import-option-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
 .import-option-actions > * { white-space: nowrap; }
-/* イシュー#453・②決裁2026-11-02: ui-standards §7 原則7(1行1内容)。説明文とボタンを同じ行に
+/* イシュー#453・②決裁2026-11-02: ui-standards FL-05(1行1内容)。説明文とボタンを同じ行に
    並べていた旧実装を縦積みに変更(直し方は tmp/453/453-step1-notes.md §(c)) */
 .import-fallback-note { font-size: 0.82rem; color: var(--muted); display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; margin: 0.3rem 0 0; }
 .import-fallback-note p { margin: 0; }
@@ -8028,8 +8028,8 @@ body.has-status-urgent [data-ov-below-notice] > .ov-full { height: 100%; }
 }
 .status-row .status-ico { display: inline-flex; flex-shrink: 0; }
 .status-row .status-msg { flex: 1; min-width: 0; }
-/* min-height:44px はタップ領域の目安 (#225 P7・#223 A8・イシュー#232 step2。ui-standardsに
-   明記された基準が無かったため §2-24 で新設)。元は高さ21pxで指の当たり判定が狭かった。 */
+/* min-height:44px はタップ領域の目安 (#225 P7・#223 A8・イシュー#232 step2・
+   ui-standards AC-01)。元は高さ21pxで指の当たり判定が狭かった。 */
 .status-row .status-btn {
     flex-shrink: 0;
     display: inline-flex;
@@ -8859,7 +8859,7 @@ body.select-mode .drag-handle { display: none; }
 .conflict-dialog .cfm-actions { flex-wrap: wrap; }
 .conflict-dialog .cfm-actions .btn { white-space: nowrap; }
 
-/* ===== 設定画面の統一方針 (2026-07-28 C-271 / ui-standards §6) =====
+/* ===== 設定画面の統一方針 (2026-07-28 C-271) =====
    1) 1設定 = ラベル → コントロール → ヒント の縦積み
    2) コントロール (select / テキスト系 input) の幅は 420px 上限・スマホは 100%
    3) 設定内のボタンはすべて小サイズ。主従は色 (btn-primary / btn-secondary) で示す
@@ -9528,7 +9528,7 @@ body.select-mode .drag-handle { display: none; }
     white-space: nowrap;
 }
 
-/* キーで動かした時の輪 (本の一覧・左ナビの本棚の行・左ナビの頭)。docs/ui-standards.md「一覧のキー」 */
+/* キーで動かした時の輪 (本の一覧・左ナビの本棚の行・左ナビの頭)。ui-standards AC-04 */
 .book-item:focus-visible,
 .tree-node:focus-visible,
 .sidebar-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

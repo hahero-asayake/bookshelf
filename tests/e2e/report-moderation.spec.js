@@ -1,5 +1,5 @@
 // 記事の通報ダイアログ (公開記事フッタの ?report=<記事URL>) と、管理者の通報審査パネル (ADR-099・イシュー#220)。
-// ハブ API は page.route で差し替える。通報ダイアログは docs/ui-standards.md §1 の標準操作 (ESC・戻る・枠外クリックでは閉じない) も打鍵する。
+// ハブ API は page.route で差し替える。通報ダイアログは docs/ui-standards/ops-table.md の標準操作 (ESC・戻る・枠外クリックでは閉じない) も打鍵する。
 import { test, expect } from './helpers/test-base.js';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

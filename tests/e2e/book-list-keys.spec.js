@@ -1,4 +1,4 @@
-// 本の一覧のキー (js/ui/key-nav.js の rove)。決まりの正本は docs/ui-standards.md「一覧のキー」。
+// 本の一覧のキー (js/ui/key-nav.js の rove)。決まりの正本は docs/ui-standards/KB.md の KB-06。
 // - Tab では一覧に1回だけ止まる (tabindex=0 は1冊だけ)・←→ で前後・↓↑ で上下の段・Home/End
 // - 描き直し (評価を付けた後) でフォーカスの本 (ASIN) を保つ
 // - 選択モードの Space は選ぶ/外す (詳細は開かない)
