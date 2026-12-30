@@ -79,7 +79,7 @@ describe('_exchange (/session)', () => {
 
     it('非 2xx は例外', async () => {
         globalThis.fetch.mockResolvedValueOnce(new Response('aud mismatch', { status: 401 }));
-        await expect(HubAuth._exchange('bad')).rejects.toThrow(/Asayake アカウントにログインできませんでした/);
+        await expect(HubAuth._exchange('bad')).rejects.toThrow(/^ログインできませんでした。時間をおいて、もう一度お試しください。$/);
     });
 });
 

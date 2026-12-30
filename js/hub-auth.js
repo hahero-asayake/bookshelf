@@ -35,6 +35,14 @@ class HubAuth {
         return !!(h.key && h.apiBase);
     }
 
+    // ハブの失敗の応答から、そのまま見せられる文を取り出す。JSON の error が日本語の文 (「。」で終わる) の時だけ返し、
+    // それ以外 (英語の符号・JSON でない本文・空) は '' を返す (イシュー#1107・#1108)
+    static async errorSentence(res) {
+        const body = await res.json().catch(() => null);
+        const error = body && body.error;
+        return typeof error === 'string' && /[ぁ-ん]/.test(error) && error.endsWith('。') ? error : '';
+    }
+
     // GIS スクリプトを遅延ロード (ハブ選択時のみ)
     static async _loadGis() {
         if (window.google && window.google.accounts && window.google.accounts.id) return;
@@ -55,6 +63,8 @@ class HubAuth {
     /**
      * 「Sign in with Google」ボタンを container に描画する。
      * ログイン完了で onConnected(session) を呼ぶ (session = 保存済み hub 設定)。
+     * ログインに失敗したら onError(e) を呼ぶ。e.message は、そのまま見せる文 (「何が起きたか」と「次の手」・FB-04) = 呼び手は字を足さない。
+     * ボタンの部品を読み込めない時は、container に文を出すだけ (onError は呼ばない = 同じ文を重ねない・イシュー#1108)。
      * @param {HTMLElement} container
      * @param {{onConnected?:function, onError?:function}} [handlers]
      */
@@ -66,9 +76,8 @@ class HubAuth {
         }
         try {
             await HubAuth._loadGis();
-        } catch (e) {
+        } catch (_) {
             container.textContent = 'Google ログインを読み込めませんでした。通信を確かめてください。';
-            if (onError) onError(e);
             return;
         }
         window.google.accounts.id.initialize({
@@ -76,14 +85,15 @@ class HubAuth {
             auto_select: false,
             cancel_on_tap_outside: true,
             callback: async (resp) => {
+                let session;
                 try {
-                    if (!resp || !resp.credential) throw new Error('ログインがキャンセルされました');
-                    const session = await HubAuth._exchange(resp.credential);
-                    if (onConnected) onConnected(session);
+                    session = await HubAuth._exchange(resp && resp.credential);
                 } catch (e) {
                     console.error('ハブ認証エラー:', e);
                     if (onError) onError(e);
+                    return;
                 }
+                if (onConnected) onConnected(session);   // try の外 = ログインの後の例外を「ログインできませんでした」と言わない
             }
         });
         container.innerHTML = '';
@@ -93,19 +103,18 @@ class HubAuth {
         });
     }
 
-    // ID トークンを /session に渡し、ハブ公開キーを取得して設定に保存
+    // ID トークンを /session に渡し、ハブ公開キーを取得して設定に保存。失敗したら、そのまま見せる文を持つ Error を投げる
     static async _exchange(idToken) {
         const res = await fetch(`${HUB_API_BASE}/session`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ idToken })
-        });
-        if (!res.ok) {
-            let detail = '';
-            try { detail = (await res.text()).slice(0, 200); } catch (_) {}
-            throw new Error(`Asayake アカウントにログインできませんでした（${res.status}）${detail ? ': ' + detail : ''}`);
-        }
-        const data = await res.json();
+        }).catch(() => null);
+        if (!res) throw new Error('ログインできませんでした。通信を確かめて、もう一度お試しください。');
+        const sentence = res.ok ? '' : await HubAuth.errorSentence(res);
+        if (sentence) throw new Error(sentence);
+        const data = res.ok ? await res.json().catch(() => null) : null;
+        if (!data) throw new Error('ログインできませんでした。時間をおいて、もう一度お試しください。');
         const cfg = SyncConfigManager.load();
         cfg.hub = {
             ...(cfg.hub || {}),

@@ -127,9 +127,9 @@
     },
     {
       "id": "hub-admin",
-      "table": { "preferred": "管理画面（Asayake Reads の /me）", "avoid": "管理ページ", "note": "名前・自己紹介・アイコン・公開する/しないを変える所（イシュー#966）。課金の「管理ページ」（Stripe の画面・用語表の allowExact）とは別" },
+      "table": { "preferred": "管理画面（Asayake Reads の /me）", "avoid": "管理ページ", "note": "名前・自己紹介・アイコン・公開する/しないを変える所（イシュー#966）" },
       "preferred": ["管理画面"],
-      "avoid": [{ "pattern": "管理ページ", "allowExact": ["管理ページの URL が取得できませんでした"] }]
+      "avoid": [{ "pattern": "管理ページ" }]
     }
   ],
   "jargon": [

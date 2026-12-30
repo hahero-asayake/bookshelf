@@ -882,7 +882,7 @@ class _SettingsMethods {
                 // ハブ節からのログイン = ハブを使う意図。未適用ラベルで「この設定で使う」を強調済み。
                 toast(`Asayake アカウントにログインしました${session && session.email ? ` (${session.email})` : ''}。`, { type: 'success' });
             },
-            onError: (e) => toast(`Asayake アカウントに接続できませんでした（${e.message}）。`, { type: 'error' })
+            onError: (e) => toast(e.message, { type: 'error' })
         });
     }
 
@@ -973,7 +973,7 @@ class _SettingsMethods {
                 this._renderHubAuthState();
                 toast(`Asayake アカウントにログインしました${session && session.email ? ` (${session.email})` : ''}。`, { type: 'success' });
             },
-            onError: (e) => toast(`ログインできませんでした（${e.message}）。`, { type: 'error' })
+            onError: (e) => toast(e.message, { type: 'error' })
         });
     }
 
@@ -1205,14 +1205,6 @@ class _SettingsMethods {
         this._disconnectHub();   // 切断 + 同期=hub なら local に戻す + reload
     }
 
-    // ハブの失敗の応答から、そのまま見せられる文を取り出す。JSON の error が日本語の文 (「。」で終わる) の時だけ返し、
-    // それ以外 (英語の符号・JSON でない本文・空) は '' を返す (イシュー#1107)
-    async _hubErrorSentence(res) {
-        const body = await res.json().catch(() => null);
-        const error = body && body.error;
-        return typeof error === 'string' && /[ぁ-ん]/.test(error) && error.endsWith('。') ? error : '';
-    }
-
     // DELETE /account を送る。失敗したら、そのまま見せる文 (「何が起きたか」と「次の手」・FB-04) を持つ Error を投げる
     async _requestAccountDelete(hub) {
         let res;
@@ -1225,7 +1217,7 @@ class _SettingsMethods {
             throw new Error('アカウントを削除できたか分かりません。通信を確かめて、もう一度お試しください。');
         }
         if (res.ok) return;
-        const sentence = await this._hubErrorSentence(res);
+        const sentence = await HubAuth.errorSentence(res);
         if (sentence) throw new Error(sentence);
         if (res.status === 401) throw new Error('アカウントがもう無いか、ログインが切れています。ログインし直してお試しください。');
         throw new Error('アカウントを削除できませんでした。時間をおいて、もう一度お試しください。');
@@ -1277,6 +1269,24 @@ class _SettingsMethods {
     // ===== 課金 (Stripe Checkout / Billing Portal, ADR-035) =====
     // 決済の実体は Stripe ホスト画面。アプリは Worker でセッションを作り、その URL へ遷移するだけ。
 
+    // 決済・支払い管理のページの URL を作らせる。準備中 (503) は null。失敗したら、そのまま見せる文 (FB-04) を持つ Error を投げる。
+    // failed = 「何が起きたか」の1文 (「次の手」はここで足す・イシュー#1108)
+    async _requestBillingUrl(hub, path, body, failed) {
+        const res = await fetch(`${hub.apiBase}${path}`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${hub.key}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...body, returnUrl: location.href.split('?')[0].split('#')[0] })
+        }).catch(() => null);
+        if (!res) throw new Error(`${failed}通信を確かめて、もう一度お試しください。`);
+        if (res.status === 503) return null;
+        const sentence = res.ok ? '' : await HubAuth.errorSentence(res);
+        if (sentence) throw new Error(sentence);
+        if (res.status === 401) throw new Error('Asayake アカウントのログインが切れました。ログインし直してください。');
+        const data = res.ok ? await res.json().catch(() => null) : null;
+        if (!data || !data.url) throw new Error(`${failed}時間をおいて、もう一度お試しください。`);
+        return data.url;
+    }
+
     // Plus にアップグレード: Worker に Checkout セッションを作らせ、Stripe へ遷移
     async _startCheckout(plan) {
         const hub = (SyncConfigManager.load().hub) || {};
@@ -1284,18 +1294,11 @@ class _SettingsMethods {
         const btns = ['account-upgrade-monthly', 'account-upgrade-yearly'].map(id => document.getElementById(id));
         btns.forEach(b => { if (b) b.disabled = true; });
         try {
-            const res = await fetch(`${hub.apiBase}/billing/checkout`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${hub.key}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ plan, returnUrl: location.href.split('?')[0].split('#')[0] })
-            });
-            if (res.status === 503) { toast('Plus の決済は準備中です。', { type: 'warn' }); return; }
-            if (!res.ok) { let d = ''; try { d = (await res.text()).slice(0, 200); } catch (_) {} throw new Error(`${res.status}${d ? ': ' + d : ''}`); }
-            const data = await res.json();
-            if (data.url) { location.href = data.url; return; }   // Stripe Checkout へ遷移
-            throw new Error('セッション URL が取得できませんでした');
+            const url = await this._requestBillingUrl(hub, '/billing/checkout', { plan }, 'Plus の申し込みへ進めませんでした。');
+            if (!url) { toast('Plus の決済は準備中です。', { type: 'warn' }); return; }
+            location.href = url;   // Stripe Checkout へ遷移
         } catch (e) {
-            toast(`アップグレードを開始できませんでした（${e.message}）。`, { type: 'error' });
+            toast(e.message, { type: 'error' });
         } finally {
             btns.forEach(b => { if (b) b.disabled = false; });
         }
@@ -1308,23 +1311,13 @@ class _SettingsMethods {
         const btn = document.getElementById('account-manage-billing');
         if (btn) btn.disabled = true;
         try {
-            const res = await fetch(`${hub.apiBase}/billing/portal`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${hub.key}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ returnUrl: location.href.split('?')[0].split('#')[0] })
-            });
-            if (res.status === 503) { toast('支払い管理は現在準備中です。', { type: 'warn' }); return; }
-            if (!res.ok) { let d = ''; try { d = (await res.text()).slice(0, 200); } catch (_) {} throw new Error(`${res.status}${d ? ': ' + d : ''}`); }
-            const data = await res.json();
-            if (data.url) {
-                // 戻った時に取り直すための印と、出る前のプランの写し (_handleBillingReturn が読む)
-                try { sessionStorage.setItem(BILLING_PORTAL_MARK_KEY, JSON.stringify({ at: Date.now(), snap: this._billingPlanSnapshot(hub) })); } catch (_) {}
-                location.href = data.url;
-                return;
-            }
-            throw new Error('管理ページの URL が取得できませんでした');
+            const url = await this._requestBillingUrl(hub, '/billing/portal', {}, '支払い管理を開けませんでした。');
+            if (!url) { toast('支払い管理は現在準備中です。', { type: 'warn' }); return; }
+            // 戻った時に取り直すための印と、出る前のプランの写し (_handleBillingReturn が読む)
+            try { sessionStorage.setItem(BILLING_PORTAL_MARK_KEY, JSON.stringify({ at: Date.now(), snap: this._billingPlanSnapshot(hub) })); } catch (_) {}
+            location.href = url;
         } catch (e) {
-            toast(`支払い管理を開けませんでした（${e.message}）。`, { type: 'error' });
+            toast(e.message, { type: 'error' });
         } finally {
             if (btn) btn.disabled = false;
         }
