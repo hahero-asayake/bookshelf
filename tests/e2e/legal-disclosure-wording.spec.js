@@ -68,3 +68,21 @@ test('エラー情報で送る中身の語が、設定の説明とプライバ�
     for (const w of ERR_REPORT_WORDS) await expect(cell).toContainText(w);
     await expect(cell).not.toContainText('アプリの版');
 });
+
+// イシュー#1084: 広告の呼び名は「アソシエイト ID」。「タグ」は記事のタグだけに使う (docs/ui-terms.json)。
+// 用語の検査 (lint:terms) は legal/ を合否に入れず、空白なしの「アソシエイトタグ」も拾わないので、ここで戻りを止める。
+const OLD_AD_WORDS = /(アソシエイト|アフィリエイト)\s*タグ|(自分|運営者?)のタグ/;
+for (const [file, title] of [
+    ['legal/terms.html', '利用規約'],
+    ['legal/privacy.html', 'プライバシーポリシー'],
+]) {
+    test(`広告の呼び名が、${title}とアプリで同じ (イシュー#1084)`, async ({ page }) => {
+        await bootApp(page);
+        await openSettingsByClick(page, 'about-section');
+        await expect(page.locator('.about-affiliate')).toContainText('アソシエイト ID');
+        await page.goto(file);
+        const main = page.locator('main');
+        await expect(main).not.toContainText(OLD_AD_WORDS);
+        await expect(main).toContainText('アソシエイト ID');
+    });
+}
