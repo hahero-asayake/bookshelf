@@ -1819,6 +1819,7 @@ class VirtualBookshelf {
     }
 
     _clearSelection() {
+        this._flushListTail(); // 段階描画でまだ置いていないカードの印も外す (イシュー#1103)
         if (this.selectedAsins) this.selectedAsins.clear();
         document.querySelectorAll('.book-item.selected').forEach(el => el.classList.remove('selected'));
         const pop = document.getElementById('bulk-shelf-popover');
@@ -1826,8 +1827,39 @@ class VirtualBookshelf {
         this._updateBulkBar();
     }
 
+    _isBookSelected(asin) { return !!(this.selectMode && this.selectedAsins && this.selectedAsins.has(asin)); }
+
+    // 選びは「選んだ本棚に在る本」だけにする (イシュー#1103)。別の本棚を開いた時と、蔵書や本棚から無くなった本は外す。
+    // 検索・絞り込みで見えないだけの本は残す＝数に入り、絞りを戻すと印が出る (記事の一覧の選びと同じ)。一覧を描く前に必ず通す
+    _pruneSelection() {
+        if (!this.selectedAsins || !this.selectedAsins.size) return;
+        const sameShelf = this._selectionShelf === (this.currentBookshelf || 'all');
+        const inShelf = new Set(sameShelf ? this._currentShelfAsins() : []);
+        const keep = [...this.selectedAsins].filter((a) => inShelf.has(a));
+        if (keep.length === this.selectedAsins.size) return;
+        this.selectedAsins = new Set(keep);
+        this._updateBulkBar();
+    }
+
+    /** いま開いている本棚に在る本の ASIN の全部 (検索・絞り込みは見ない。所属の決め方は applyFilters と同じ) */
+    _currentShelfAsins() {
+        const smart = this._smartShelfOf(this.currentBookshelf);
+        if (smart) return this._smartShelves().asinsOf(smart.key);
+        const shelf = (this.userData.bookshelves || []).find((b) => b.id === this.currentBookshelf);
+        if (shelf && !shelf.isSpecial && shelf.books) return this.shelfVisibleAsins(shelf);
+        return (this.books || []).map((b) => b.asin);
+    }
+
+    /** 消す・外す確かめに足す1行。選びの中に、検索や絞り込みでいま見えていない本が在る時だけ返す (イシュー#1103) */
+    _hiddenSelectionNote(asins) {
+        const shown = new Set((this.filteredBooks || []).map((b) => b.asin));
+        const n = asins.filter((a) => !shown.has(a)).length;
+        return n ? `\nいま見えていない本を ${n} 冊含みます。` : '';
+    }
+
     _toggleBookSelected(asin, el) {
         if (!this.selectedAsins) this.selectedAsins = new Set();
+        this._selectionShelf = this.currentBookshelf || 'all';
         if (this.selectedAsins.has(asin)) { this.selectedAsins.delete(asin); el && el.classList.remove('selected'); }
         else { this.selectedAsins.add(asin); el && el.classList.add('selected'); }
         this._updateBulkBar();
@@ -1915,7 +1947,7 @@ class VirtualBookshelf {
         const pubNote = this._artPublishedNoteFor ? await this._artPublishedNoteFor(asins) : '';
         const okBulkExclude = await confirmDialog({
             title: 'すべての本から除外',
-            message: `選択した ${asins.length} 冊を all から除外しますか？\n\n取り込み直しても戻りません。除外一覧で解除すると戻ります。${pubNote}`,
+            message: `選択した ${asins.length} 冊を all から除外しますか？${this._hiddenSelectionNote(asins)}\n\n取り込み直しても戻りません。除外一覧で解除すると戻ります。${pubNote}`,
             okLabel: '除外する',
             danger: true
         });
@@ -1998,7 +2030,7 @@ class VirtualBookshelf {
         }
         const asins = [...(this.selectedAsins || [])].filter(a => (curShelf.books || []).includes(a));
         if (!asins.length) { toast('この本棚の本が選ばれていません。'); return; }
-        if (!(await window.confirmDialog({ message: `選択した ${asins.length} 冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しますか？\n\n本自体は削除されません（子の本棚に入っている場合はそこからも外れます）。`, danger: true, okLabel: '外す' }))) return;
+        if (!(await window.confirmDialog({ message: `選択した ${asins.length} 冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しますか？${this._hiddenSelectionNote(asins)}\n\n本自体は削除されません（子の本棚に入っている場合はそこからも外れます）。`, danger: true, okLabel: '外す' }))) return;
         for (const asin of asins) {
             this.bookshelfManager.removeBookFromBookshelf(curShelf.internalId, asin);
         }
@@ -2760,6 +2792,7 @@ class VirtualBookshelf {
     }
 
     updateDisplay() {
+        this._pruneSelection(); // この本棚に無い本の選びを外してから描く (イシュー#1103)
         const bookshelf = document.getElementById('bookshelf');
         // Apply view and cover size classes
         const coverSize = this.userData.settings?.coverSize || 'medium';
@@ -2879,7 +2912,7 @@ class VirtualBookshelf {
     }
 
     // イシュー#359 段階④ (R1): 既存のカードを asin で引き、追加・削除・並び替え・内容変更だけ DOM を触る。
-    // 旧 updateDisplay が全件作り直しで落としていた状態 (選択・ホバーポップ・D&D の罫線) は使い回す要素でも落とす (見える挙動は同じ)。
+    // 旧 updateDisplay が全件作り直しで落としていた状態 (ホバーポップ・D&D の罫線) は使い回す要素でも落とす。選んだ印は selectedAsins に合わせる。
     _renderListDiff(container) {
         this._flushListTail(); // 段階描画の途中なら、先に残りを置き切ってから差分を取る (#401)
         const books = this._orderedBooksToRender();
@@ -2938,7 +2971,8 @@ class VirtualBookshelf {
                 let el = old.get(dk);
                 if (el && el.dataset.rkey === key) {
                     el.classList.add('bk-settled'); // 挿し直しで登場アニメを再生しない (イシュー#387)
-                    el.classList.remove('selected', 'show-pop');
+                    el.classList.remove('show-pop');
+                    el.classList.toggle('selected', this._isBookSelected(book.asin)); // 選んだ印は描き直しても残す (イシュー#1103)
                     el.style.borderLeft = '';
                 } else {
                     if (el) removed++; // 既存要素はあったが内容が変わったので作り直す
@@ -2979,7 +3013,8 @@ class VirtualBookshelf {
                 let el = old.get(dk);
                 if (el && el.dataset.rkey === key) {
                     el.classList.add('bk-settled'); // 挿し直しで登場アニメを再生しない (イシュー#387)
-                    el.classList.remove('selected', 'show-pop');
+                    el.classList.remove('show-pop');
+                    el.classList.toggle('selected', this._isBookSelected(book.asin)); // 選んだ印は描き直しても残す (イシュー#1103)
                     el.style.borderLeft = '';
                     old.delete(dk);
                     if (keepSet.has(idx)) { anchor = el; continue; } // 動かさない
@@ -3182,9 +3217,7 @@ class VirtualBookshelf {
 
         bookElement.classList.add('clickable');
         // 複数選択モード中は選択状態を維持
-        if (this.selectMode && this.selectedAsins && this.selectedAsins.has(book.asin)) {
-            bookElement.classList.add('selected');
-        }
+        if (this._isBookSelected(book.asin)) bookElement.classList.add('selected');
 
         // 描画は BookList (イシュー#523 U6) に寄せる。一覧カードの星・メモ表示は全体設定で制御。
         //  星: visibility (always/hover/hidden) + overlay (表紙に重ねる) boolean
@@ -5213,7 +5246,13 @@ class VirtualBookshelf {
         // 一般化した (下部ナビ「ホーム」等の同型経路にも同じ扱いが要るため)。
         // 同じ本棚を既に表示中 (本詳細から「戻る」で来た hashchange 等) なら一覧を作り直さない
         // (800冊で約400ms = step2 の最重項目)。絞り込み・並び替えの変更は別経路 (applyFilters 直呼び) なので影響しない。
-        const sameShelf = bookshelfId === this.currentBookshelf && document.body.classList.contains('app-view-bookshelf');
+        const inShelf = bookshelfId === this.currentBookshelf && document.body.classList.contains('app-view-bookshelf');
+        // イシュー#1103: プラグインが api.openBookshelf で開いて絞った一覧は、その時だけの物。利用者が本棚を開き直したら
+        // (ホームから戻る・左の「すべての本」を押す) そのプラグインの絞り込みを外す。本の詳細から戻った時 (URL 由来で同じ一覧) は残す
+        const opener = this._shelfOpenedBy;
+        const reopened = !!opener && !(inShelf && this._suppressRouterUpdate);
+        if (reopened) { this._shelfOpenedBy = null; this.pluginAPI?.resetActiveFilters?.(opener); }
+        const sameShelf = inShelf && !reopened;
         this.currentBookshelf = bookshelfId;
         if (!sameShelf) this.applyFilters();
         // 本棚ビューに切替
@@ -7750,6 +7789,13 @@ class VirtualBookshelf {
         if (editor._mdeOffLeave) { editor._mdeOffLeave(); editor._mdeOffLeave = null; }
         const inp = editor.codemirror?.display?.input;
         if (inp && inp.readDOMTimeout != null) { clearTimeout(inp.readDOMTimeout); inp.readDOMTimeout = null; }
+        // イシュー#1103: 部品は document にキーの受け口を付け、toTextArea では外さない＝閉じた後の Esc を拾ってエラーになる。
+        // 受け口を外し、全画面のままなら抜けてから壊す (抜けないと body の overflow:hidden が残る)。どちらも部品の公開の口
+        // 部品が例外を出しても、呼び出し元の片付け (参照・キーボードの購読・閉じた知らせ) は続け、エラーは隠さず予期しないエラーとして出す
+        try {
+            editor.cleanup();
+            if (editor.isFullscreenActive?.()) EasyMDE.toggleFullScreen(editor);
+        } catch (e) { window.reportError(e); }
         try { editor.toTextArea(); } catch (_) {}
     }
 

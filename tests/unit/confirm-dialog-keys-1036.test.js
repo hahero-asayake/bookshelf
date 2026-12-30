@@ -101,4 +101,40 @@ describe('確認の箱のキー', () => {
         await press('Enter');   // 離して押し直した Enter は返事になる
         expect(answers).toEqual([true]);
     });
+
+    // ---- 消す・捨てる確かめ (イシュー#1103) ----
+    for (const [name, opts] of [['danger', { danger: true }], ['startOnCancel', { startOnCancel: true }]]) {
+        it(`(i) ${name}: [キャンセル] から始まり、そのままの Enter → いいえ`, async () => {
+            const answers = openBox(opts);
+            expect(document.activeElement).toBe(cancelBtn());
+            await press('Enter');
+            expect(answers).toEqual([false]);
+        });
+        it(`(j) ${name}: [OK] へ移った Enter → はい・ボタンの外 (body) の Enter → いいえ`, async () => {
+            const yes = openBox(opts);
+            okBtn().focus();
+            await press('Enter');
+            expect(yes).toEqual([true]);
+            const outside = openBox(opts);
+            cancelBtn().blur();
+            expect(document.activeElement).toBe(document.body);
+            await press('Enter');
+            expect(outside).toEqual([false]);
+        });
+    }
+
+    it('(k) startOnCancel は [OK] の色を変えない・danger でも startOnCancel:false なら [OK] から始まる', () => {
+        openBox({ startOnCancel: true });
+        expect(okBtn().classList.contains('btn-primary')).toBe(true);
+        cancelBtn().click();
+        openBox({ danger: true, startOnCancel: false });
+        expect(document.activeElement).toBe(okBtn());
+    });
+
+    it('(l) danger + cancelLabel:null (ボタン1つ) は [OK] から始まり、Enter → はい', async () => {
+        const answers = openBox({ danger: true, cancelLabel: null });
+        expect(document.activeElement).toBe(okBtn());
+        await press('Enter');
+        expect(answers).toEqual([true]);
+    });
 });

@@ -61,6 +61,22 @@ describe('resetActiveFilters', () => {
         expect(() => api.resetActiveFilters()).not.toThrow();
         expect(ok).toHaveBeenCalledTimes(1);
     });
+    it('pluginId を渡すと、そのプラグインの reset だけを呼ぶ (イシュー#1103)', () => {
+        const api = makeApi();
+        const r1 = vi.fn(), r2 = vi.fn();
+        api.forPlugin('p1').registerActiveFilter({ isActive: () => true, reset: r1 });
+        api.forPlugin('p2').registerActiveFilter({ isActive: () => true, reset: r2 });
+        api.resetActiveFilters('p1');
+        expect(r1).toHaveBeenCalledTimes(1);
+        expect(r2).not.toHaveBeenCalled();
+    });
+    it('openBookshelf は、開いたプラグインの id をアプリに控える (イシュー#1103)', () => {
+        const app = { books: [], userData: { settings: {}, notes: {} }, _shelfOpenedBy: null, switchBookshelf: vi.fn() };
+        const api = new BookshelfPluginAPI(app);
+        api.forPlugin('p1').openBookshelf('all');
+        expect(app.switchBookshelf).toHaveBeenCalledWith('all');
+        expect(app._shelfOpenedBy).toBe('p1');
+    });
 });
 
 describe('スコープ登録と unregisterPlugin での解除', () => {

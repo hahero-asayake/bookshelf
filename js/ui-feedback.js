@@ -118,9 +118,10 @@
      * @param {string} [opts.okLabel='OK']
      * @param {string} [opts.cancelLabel='キャンセル']
      * @param {boolean} [opts.danger=false] OK ボタンを danger 色に
+     * @param {boolean} [opts.startOnCancel=danger] 消す・捨てる確かめ。[キャンセル] から始め、開いてそのままの Enter では実行しない (イシュー#1103)
      * @returns {Promise<boolean>} Esc / 背景クリック = false
      */
-    window.confirmDialog = function confirmDialog({ title = '', message = '', okLabel = 'OK', cancelLabel = 'キャンセル', danger = false } = {}) {
+    window.confirmDialog = function confirmDialog({ title = '', message = '', okLabel = 'OK', cancelLabel = 'キャンセル', danger = false, startOnCancel = danger } = {}) {
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
             overlay.className = 'cfm-overlay';
@@ -141,6 +142,7 @@
             const cancelBtn = box.querySelector('.cfm-cancel');
             okBtn.textContent = okLabel;
             cancelBtn.textContent = cancelLabel;
+            const safeStart = startOnCancel && cancelLabel !== null;
             // イシュー#784: cancelLabel:null＝知らせるだけの箱 (ボタンは1つ。.btn の [hidden] の罠を避けて外す)
             if (cancelLabel === null) cancelBtn.remove();
             overlay.appendChild(box);
@@ -164,8 +166,8 @@
                 e.preventDefault();
                 // 押しっぱなしの続き (箱を開いた Enter の続き) では決めない。離して押し直した Enter だけを返事にする
                 if (e.repeat) return;
-                // [キャンセル] にフォーカスがある時は閉じるだけ。それ以外 ([OK]・箱の中のほかの所) は今までどおり「はい」
-                done(document.activeElement !== cancelBtn);
+                // 消す・捨てる確かめは [OK] に自分で移った時だけ「はい」。ほかの箱は [キャンセル] の上だけ「いいえ」・それ以外は「はい」
+                done(safeStart ? document.activeElement === okBtn : document.activeElement !== cancelBtn);
             };
             okBtn.addEventListener('click', () => done(true));
             cancelBtn.addEventListener('click', () => done(false));
@@ -174,7 +176,7 @@
 
             document.body.appendChild(overlay);
             if (window.overlays) ov = window.overlays.open(overlay, { kind: 'dialog', size: 'sm', hist: false, showClass: null, sizeTarget: box });
-            okBtn.focus();
+            (safeStart ? cancelBtn : okBtn).focus();
         });
     };
 

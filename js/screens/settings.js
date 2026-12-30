@@ -920,7 +920,7 @@ class _SettingsMethods {
         if (admReset) admReset.addEventListener('click', async () => {
             const email = (document.getElementById('account-admin-email') || {}).value || '';
             if (!email.trim()) { toast('対象のメールを入力してください。', { type: 'warn' }); return; }
-            if (await window.confirmDialog({ message: `${email.trim()} の Stripe の課金リンクを外し、無料に戻します。\nStripe 側の課金は止まりません。`, okLabel: '無料に戻す' })) this._adminSetPlan('free', true);
+            if (await window.confirmDialog({ message: `${email.trim()} の Stripe の課金リンクを外し、無料に戻します。\nStripe 側の課金は止まりません。`, okLabel: '無料に戻す', startOnCancel: true })) this._adminSetPlan('free', true);
         });
         // 決済・支払い管理からの戻りを処理 (起動時に1回。bfcache から復元した時も同じ入口で受ける・イシュー#604)
         this._handleBillingReturn();
@@ -2204,7 +2204,8 @@ class _SettingsMethods {
             const ok = await window.confirmDialog({
                 title: `公式のプラグイン「${name}」を更新しますか？`,
                 message: '配布中の新しい版に置き換えます。\n自分で書き換えた所は消えます。',
-                okLabel: '更新する'
+                okLabel: '更新する',
+                startOnCancel: true // 自分で書き換えた所が消える (イシュー#1103)
             });
             if (!ok) return;
         }

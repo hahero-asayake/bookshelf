@@ -53,6 +53,7 @@ class FakeEditor {
         this.input = input;
     }
     value(v) { if (v === undefined) return this.val; this.val = v; this.dom = v; this.changes.forEach((f) => f()); return undefined; }
+    cleanup() { this.cleaned = true; }
     toTextArea() { this.destroyed = true; }
     type(text) {
         this.dom += text;
@@ -159,6 +160,22 @@ describe('_mdeFlushInput・_mdeFlushPending', () => {
 });
 
 describe('_mdeDestroyEditor', () => {
+    it('キーの受け口を外してから壊す・途中の例外は隠さず出し、片付けは終わりまで進む (イシュー#1103)', () => {
+        const app = makeApp();
+        const ed = new FakeEditor();
+        app._mdeDestroyEditor(ed);
+        expect([ed.cleaned, ed.destroyed]).toEqual([true, true]);
+        const bad = new FakeEditor();
+        const err = new Error('部品の例外');
+        bad.cleanup = () => { throw err; };
+        const had = window.reportError;
+        window.reportError = vi.fn();
+        try {
+            expect(() => app._mdeDestroyEditor(bad)).not.toThrow();
+            expect(window.reportError).toHaveBeenCalledWith(err);
+        } finally { window.reportError = had; }
+        expect(bad.destroyed).toBe(true);
+    });
     it('残った予約を止め、値へは写さない', () => {
         const app = makeApp();
         const ed = new FakeEditor();

@@ -2,6 +2,7 @@
 // ①〜③は実際の入口 (GitHub 同期の起動時に出る「新規データで初期化しますか」) を通し、結果を保存先への書き込みで見る
 //   (起動の形は boot-confirm-dialog.spec.js と同じ)。
 // ④⑤は「押した元のボタンが画面に残る形」を、その場で足したボタンから箱を開いて見る (キーの入力と箱は本物)。
+// ⑥⑦は消す確かめ (danger)。［キャンセル］から始まり、赤いボタンへ自分で移った Enter だけが「はい」(イシュー#1103)。
 import { test, expect } from './helpers/test-base.js';
 
 const OWNER = 'o1036', REPO = 'r1036', BRANCH = 'main';
@@ -39,23 +40,23 @@ async function bootToConfirm(page) {
 }
 
 // 起動を済ませ (初期化する)、押すと確認の箱を開くボタンを1つ足す。押した回数と返事を数える
-async function bootWithOpener(page) {
+async function bootWithOpener(page, { danger = false } = {}) {
     const { store, box } = await bootToConfirm(page);
     await box.locator('.cfm-ok').click();
     await box.waitFor({ state: 'hidden' });
     await expect.poll(() => store.has('private/library.json')).toBe(true);
     await expect(page.locator('#loading')).toBeHidden();
-    await page.evaluate(() => {
+    await page.evaluate((dangerBox) => {
         const b = document.createElement('button');
-        b.id = 'opener-1036'; b.type = 'button'; b.textContent = '消す';
+        b.id = 'opener-1036'; b.type = 'button'; b.textContent = '開く';
         b.style.cssText = 'position:fixed;left:8px;top:8px;z-index:2147483000';
         window.__c1036 = { opened: 0, answers: [] };
         b.addEventListener('click', async () => {
             window.__c1036.opened++;
-            window.__c1036.answers.push(await window.confirmDialog({ message: '消しますか？', okLabel: '消す', danger: true }));
+            window.__c1036.answers.push(await window.confirmDialog({ message: '進めますか？', okLabel: '進める', danger: dangerBox }));
         });
         document.body.appendChild(b);
-    });
+    }, danger);
     return { box, opener: page.locator('#opener-1036'), counts: () => page.evaluate(() => window.__c1036) };
 }
 
@@ -112,4 +113,34 @@ test('⑤ Enter で「はい」にした後、押した元のボタンがもう�
     await expect(box).toBeHidden();
     expect(await counts()).toEqual({ opened: 1, answers: [true] });
     await expect(opener).toBeFocused();
+});
+
+test('⑥ 消す確かめ: 開いた Enter の押したままも、続けて押した Enter も「はい」にならない', async ({ page }) => {
+    const { box, opener, counts } = await bootWithOpener(page, { danger: true });
+    await opener.focus();
+    await page.keyboard.down('Enter');
+    await expect(box.locator('.cfm-cancel')).toBeFocused();
+    await page.keyboard.down('Enter');           // 押したままの続き (repeat)
+    expect(await counts()).toEqual({ opened: 1, answers: [] });
+    await page.keyboard.up('Enter');
+    await page.keyboard.press('Enter');
+    await expect(box).toBeHidden();
+    expect(await counts()).toEqual({ opened: 1, answers: [false] });
+    await expect(opener).toBeFocused();
+});
+
+test('⑦ 消す確かめ: Tab で赤いボタンへ移った Enter は「はい」・箱の中のボタンの外での Enter は「いいえ」', async ({ page }) => {
+    const { box, opener, counts } = await bootWithOpener(page, { danger: true });
+    await opener.click();
+    await expect(box.locator('.cfm-cancel')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(box.locator('.cfm-ok')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(box).toBeHidden();
+    await opener.click();
+    await box.locator('.cfm-message').click();   // 文を押すとフォーカスがボタンから外れる
+    await expect(box.locator('.cfm-cancel')).not.toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(box).toBeHidden();
+    expect(await counts()).toEqual({ opened: 2, answers: [true, false] });
 });

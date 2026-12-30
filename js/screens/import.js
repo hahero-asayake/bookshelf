@@ -94,12 +94,14 @@ class _ImportMethods {
         const hideExisting = document.getElementById('hide-existing-books').checked;
 
         let visibleCount = 0;
+        let existingCount = 0; // 貼ったデータの中の、蔵書に在る本 (蔵書の全冊数ではない・イシュー#1103)
         let excludedCount = 0;
         let revokedCount = 0;
         let kuPrimeCount = 0;
         books.forEach((book, index) => {
             const isExisting = existingASINs.has(book.asin);
             const isExcluded = !isExisting && excludedASINs.has(book.asin);
+            if (isExisting) existingCount++;
             if (isExcluded) excludedCount++;
             if (book.statusFromPlatformSearch === 'Revoked') revokedCount++;
             if (book.originType === 'Ku' || book.originType === 'Prime') kuPrimeCount++;
@@ -122,7 +124,7 @@ class _ImportMethods {
         });
 
         // 表示件数を更新
-        this.updateBookListStats(books.length, visibleCount, existingASINs.size, excludedCount, revokedCount, kuPrimeCount);
+        this.updateBookListStats(books.length, visibleCount, existingCount, excludedCount, revokedCount, kuPrimeCount);
     }
 
     updateBookListStats(totalBooks, visibleBooks, existingBooks, excludedBooks = 0, revokedBooks = 0, kuPrimeBooks = 0) {

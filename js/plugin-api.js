@@ -208,7 +208,7 @@ class BookshelfPluginAPI {
             // 重なる画面 (イシュー#367・ADR-041/042 の加算スロット): プラグインが自分の面を 1 枚開く。
             // 大きさは sm|md のみ・コアの面の順序や大きさには触れない。戻り値 { element, close }
             openOverlay: (spec) => self.openOverlay(pluginId, spec),
-            openBookshelf: (slug) => self.openBookshelf(slug),
+            openBookshelf: (slug) => self.openBookshelf(slug, pluginId),
             refreshUI: () => self.refreshUI(),
             addUIButton: (opts) => {
                 // pluginId を明示的に渡す (base の this._pluginId は未設定のため、
@@ -595,8 +595,10 @@ class BookshelfPluginAPI {
         if (b && typeof this._app.showBookDetail === 'function') this._app.showBookDetail(b);
     }
     /** 本棚を開く (slug 指定) */
-    openBookshelf(slug) {
-        if (typeof this._app.switchBookshelf === 'function') this._app.switchBookshelf(slug);
+    openBookshelf(slug, pluginId = this._pluginId) {
+        if (typeof this._app.switchBookshelf !== 'function') return;
+        this._app.switchBookshelf(slug);
+        this._app._shelfOpenedBy = pluginId || null; // 開き直した時に、このプラグインの絞り込みだけ外す (イシュー#1103)
     }
 
     // ===== UI 拡張ポイント =====
@@ -1193,10 +1195,10 @@ class BookshelfPluginAPI {
         });
     }
     /** コアの「絞り込みを解除」導線が呼ぶ: 登録プロバイダの reset を一括実行
-     *  (再描画はコア側で 1 回だけ行う前提。各 reset は状態クリアのみに留める) */
-    resetActiveFilters() {
+     *  (再描画はコア側で 1 回だけ行う前提。各 reset は状態クリアのみに留める)。pluginId を渡すとそのプラグインの分だけ */
+    resetActiveFilters(pluginId = null) {
         for (const e of this._activeFilters) {
-            if (!e.reset) continue;
+            if (!e.reset || (pluginId && e.pluginId !== pluginId)) continue;
             try { e.reset(); }
             catch (err) { console.error('[activeFilter] reset error:', err); }
         }
