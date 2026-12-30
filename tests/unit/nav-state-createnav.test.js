@@ -42,30 +42,27 @@ describe('createNav: 書き手 (UI 入力 → 履歴)', () => {
     it('× で閉じた直後に別の面を開く: 閉じた段を新しい面へ引き継ぐ (push→replace・go は出ない)', async () => {
         const { H, L, D } = env('');
         const nav = N.createNav(null, { history: H, location: L, document: D, parse });
-        nav.boot(); nav.open('drawer', null, () => true, { mobile: true }); H.calls.length = 0;
+        nav.boot(); nav.open('drawer', null, () => true); H.calls.length = 0;
         nav.close('drawer');
-        expect(nav.open('settings-modal', null, () => true, { mobile: true })).toEqual({ op: 'replace', reused: true });
+        expect(nav.open('settings-modal', null, () => true)).toEqual({ op: 'replace', reused: true });
         await Promise.resolve();
         expect(H.calls.map((c) => c[0])).toEqual(['replace']); expect(H.state.bsModal).toBe('settings-modal'); expect(H.state.d).toBe(1);
     });
-    it('面を開く: スマホは push (旧キー bsModal/d/extra も書く)・PC は履歴に触らない', () => {
+    it('面を開く: push (旧キー bsModal/d/extra も書く)', () => {
         const { H, L, D } = env('');
         const nav = N.createNav(null, { history: H, location: L, document: D, parse });
         nav.boot(); H.calls.length = 0;
         const close = () => true;
-        expect(nav.open('settings-modal', { cat: 'sync' }, close, { mobile: true }).op).toBe('push');
+        expect(nav.open('settings-modal', { cat: 'sync' }, close).op).toBe('push');
         expect(last(H)[0]).toBe('push'); expect(H.state.bsModal).toBe('settings-modal'); expect(H.state.d).toBe(1); expect(H.state.cat).toBe('sync');
         expect(H.state.nav.faces).toEqual([{ id: 'settings-modal', extra: { cat: 'sync' } }]);
         expect(nav.facesCompat[0].close).toBe(close);
-        H.calls.length = 0;
-        expect(nav.open('icon-picker-modal', null, close, { mobile: false })).toEqual({ op: 'none', skipped: 'pc' });
-        expect(H.calls).toEqual([]);
     });
     it('× で閉じる (route 不変) は go(-1)。着地の popstate は写しが同じなので何もしない', async () => {
         const { H, L, D } = env('');
         const nav = N.createNav(null, { history: H, location: L, document: D, parse });
         nav.boot(); const baseState = H.state;
-        nav.open('drawer', null, () => true, { mobile: true });
+        nav.open('drawer', null, () => true);
         H.calls.length = 0;
         expect(nav.close('drawer').op).toBe('go');
         await Promise.resolve(); // go は microtask でまとめて1回
@@ -79,10 +76,10 @@ describe('createNav: 書き手 (UI 入力 → 履歴)', () => {
         const { H, L, D } = env('#/bookshelf/all');
         const nav = N.createNav(null, { history: H, location: L, document: D, parse });
         nav.boot(); H.calls.length = 0;
-        expect(nav.openBook('B01', false, 'all', { mobile: true, close: () => true }).op).toBe('push');
+        expect(nav.openBook('B01', false, 'all', { close: () => true }).op).toBe('push');
         expect(last(H)[2]).toBe('/index.html#book/B01?from=all'); expect(H.state.nav.faces.map((f) => f.id)).toEqual(['book-detail']);
         H.calls.length = 0;
-        expect(nav.openBook('B01', true, 'all', { mobile: true }).op).toBe('replace');
+        expect(nav.openBook('B01', true, 'all').op).toBe('replace');
         expect(H.state.nav.book).toEqual({ asin: 'B01', edit: true });
         H.calls.length = 0;
         expect(nav.closeBook({ view: 'bookshelf', slug: 'all' }).op).toBe('replace');
@@ -91,7 +88,7 @@ describe('createNav: 書き手 (UI 入力 → 履歴)', () => {
     it('ドロワーを開いたままホームへ: overlay を外して replace (深さ不変)', () => {
         const { H, L, D } = env('#/bookshelf/all');
         const nav = N.createNav(null, { history: H, location: L, document: D, parse });
-        nav.boot(); nav.open('drawer', null, () => true, { mobile: true }); H.calls.length = 0;
+        nav.boot(); nav.open('drawer', null, () => true); H.calls.length = 0;
         expect(nav.navigate({ view: 'main' }).op).toBe('replace');
         expect(last(H)[2]).toBe('/index.html'); expect(H.state).toBeNull(); expect(nav.state.faces).toEqual([]);
     });
@@ -103,8 +100,8 @@ describe('createNav: 聞き手 (popstate → 着地した写しに合わせる)'
         const calls = [];
         const nav = N.createNav(null, { history: H, location: L, document: D, parse });
         nav.boot(); const base = H.state;
-        nav.open('settings-modal', null, (o) => { calls.push(o); return true; }, { mobile: true });
-        nav.open('settings-cat', { cat: 'x' }, (o) => { calls.push(o); return true; }, { mobile: true });
+        nav.open('settings-modal', null, (o) => { calls.push(o); return true; });
+        nav.open('settings-cat', { cat: 'x' }, (o) => { calls.push(o); return true; });
         H.calls.length = 0;
         const r = await nav.onPopstate({ state: base });
         expect(r.landed).toBe(true);
@@ -115,7 +112,7 @@ describe('createNav: 聞き手 (popstate → 着地した写しに合わせる)'
         const { H, L, D } = env('');
         const nav = N.createNav(null, { history: H, location: L, document: D, parse });
         nav.boot(); const base = H.state;
-        nav.open('bookshelf-form-modal', { bsKey: 'k' }, () => false, { mobile: true });
+        nav.open('bookshelf-form-modal', { bsKey: 'k' }, () => false);
         H.calls.length = 0;
         const r = await nav.onPopstate({ state: base });
         expect(r).toMatchObject({ landed: false, reason: 'close-refused', id: 'bookshelf-form-modal' });
@@ -239,7 +236,7 @@ describe('createNav: 遅れて届く自分の go の着地 (イシュー#892)', 
     it('(iv) #568 の着地の面を閉じた go (_replaceAfterGo) に開き直しが割り込んだ: 着地点を閉じた後の写しで上書きしてから積む', async () => {
         const { H, L, nav, closed, closer } = setup('#/publish'); // 直リンクの着地 (#/publish・段なし)
         expect(nav.openRoute('publish-pages-modal', null, closer, { view: 'publish' }).op).toBe('replace'); // 着地エントリを面の段にする
-        nav.open('art-viewing', null, closer, { mobile: true }); // その上に1段
+        nav.open('art-viewing', null, closer); // その上に1段
         expect(H.idx).toBe(1);
         expect(nav.closePublish({ view: 'publish' }).op).toBe('go');
         expect(nav._replaceAfterGo).toBe(true);
@@ -255,11 +252,11 @@ describe('createNav: 遅れて届く自分の go の着地 (イシュー#892)', 
     });
     it('着地点が go を出した時の写しと違えば自分の go ではない = 今までどおり差分で閉じる', async () => {
         const { H, nav, closed, closer } = setup();
-        nav.open('settings-modal', null, closer, { mobile: true });
-        nav.open('settings-cat', { cat: 'x' }, closer, { mobile: true });
+        nav.open('settings-modal', null, closer);
+        nav.open('settings-cat', { cat: 'x' }, closer);
         nav.close('settings-cat');
         await tick();
-        nav.open('icon-picker-modal', null, closer, { mobile: true });
+        nav.open('icon-picker-modal', null, closer);
         H.pending = 0; // 行き先が別のエントリ (ホーム) だった
         await nav.onPopstate(H.land());
         expect(closed.length).toBe(2); expect(nav.state.faces).toEqual([]);
@@ -277,13 +274,13 @@ describe('createNav: 直に開いた本と、着地の面の読み直し (イシ
         expect(H.calls.map((c) => c[0])).toEqual(['replace']);
         expect(H.state.nav.faces.map((f) => f.id)).toEqual(['book-detail']);
         expect(nav.atFirstEntry()).toBe(true);
-        nav.openBook('B01', true, 'x', { mobile: true }); // 編集への切り替えは同じエントリの書き換え = 印を引き継ぐ
+        nav.openBook('B01', true, 'x'); // 編集への切り替えは同じエントリの書き換え = 印を引き継ぐ
         expect(last(H)[0]).toBe('replace'); expect(nav.atFirstEntry()).toBe(true);
-        nav.open('book-memo-modal', null, () => true, { mobile: true }); // 上に積んだエントリは最初ではない
+        nav.open('book-memo-modal', null, () => true); // 上に積んだエントリは最初ではない
         expect(last(H)[0]).toBe('push'); expect(nav.atFirstEntry()).toBe(false);
         const e = env('#/bookshelf/all');
         const nav2 = N.createNav(null, { history: e.H, location: e.L, document: e.D, parse: parse1110 });
-        nav2.boot(); nav2.openBook('B01', false, 'all', { mobile: true, close: () => true });
+        nav2.boot(); nav2.openBook('B01', false, 'all', { close: () => true });
         expect(nav2.atFirstEntry()).toBe(false); // アプリの中で開いた本
     });
     it('着地の面が最初のエントリの時は、読み直しで段の数より1つ少なく戻る。前の画面が在る時とふつうの段は段の数だけ', () => {

@@ -286,7 +286,6 @@ class VirtualBookshelf {
         // フォールバックせずエラーを出す)。
         if (window.NavState && typeof window.NavState.createNav === 'function') {
             this.nav = window.NavState.createNav(this, {
-                isMobile: () => this._navMobile(), // イシュー#513 S6: 段を積む判定はここ(1関数)に集約
                 reopeners: (id, extra, snap) => this._navReopen(id, extra, snap),
                 onLanded: (snap, m) => this._navOnLanded(snap, m),
                 // イシュー#513 S6: boot()がreload時に開き直してよい面をSurfaceのdefine(reloadReopen)
@@ -299,7 +298,6 @@ class VirtualBookshelf {
                     return !!(def && def.reloadKeep) && (f.id !== 'settings-cat' || !!(f.extra && f.extra.cat));
                 }),
             });
-            this.nav.isMobile = () => this._navMobile();
             // 本詳細の段の閉じ方 (戻る由来はアニメ無し=ADR-125)
             this.nav.closers['book-detail'] = (o) => { if (o && o.fromHistory) this._histNoAnimOnce(document.getElementById('app-detail')); this._closeBookModalDom(); return true; };
             if (this.router) {
@@ -1170,14 +1168,6 @@ class VirtualBookshelf {
                 this.saveUserData();
                 reRenderForDisplay();   // 開いている本詳細のリンクを更新
             });
-        }
-
-        // イシュー#513 S6: PC/タブレットも段を積む(新しい動き)の期限付きフラグ。userData には乗せない
-        // (端末ごとの見た目設定でもなく、確認用の切替なので localStorage 直書き・同期対象外)。
-        const histFlagCb = document.getElementById('setting-hist-all-widths');
-        if (histFlagCb) {
-            histFlagCb.checked = !this._histFlagOld();
-            histFlagCb.addEventListener('change', () => { this._setHistFlagOld(!histFlagCb.checked); });
         }
 
         // Amazon アソシエイト タグ (settings.affiliateId) — Plus 限定 (ADR-033)。
@@ -6906,7 +6896,7 @@ class VirtualBookshelf {
         if (document.body.classList.contains('drawer-open')) {
             await new Promise((resolve) => {
                 const done = () => { clearTimeout(timer); window.removeEventListener('popstate', done); resolve(); };
-                // #259 の方針 (時間で待たない) の例外: 主は popstate の着地で、1秒は戻るが起きない時 (段を積まない設定など) に止まらないための保険。当たっても同じ切り替えを1回するだけ
+                // #259 の方針 (時間で待たない) の例外: 主は popstate の着地で、1秒は戻るが起きない時に止まらないための保険。当たっても同じ切り替えを1回するだけ
                 const timer = setTimeout(done, 1000);
                 window.addEventListener('popstate', done);
                 this._closeDrawer();
@@ -7879,7 +7869,7 @@ class VirtualBookshelf {
 
 
 
-    // スマホ: モーダルを履歴に積む (物理戻る/スワイプバック = アプリ離脱でなくモーダルを閉じる)。
+    // モーダルを履歴に積む (戻る/スワイプバック = アプリ離脱でなくモーダルを閉じる)。どの幅でも積む (イシュー#513・#1112)。
     // 新しい面を作ったら show で _modalHistPush、close で _modalHistPop を呼ぶ (docs/ui-standards/implementation.md)。
     // 設定 (一覧/詳細の2段)・取込・メニュー・確認ダイアログもすべてこの仕組みに載る (イシュー#284・D12)。
     // 方式 (イシュー#284 K5): 積んだ段に深さ d (= 積んだ後のスタック長) を持たせ、popstate では
@@ -7887,34 +7877,10 @@ class VirtualBookshelf {
     // 同じ操作内の pop をまとめて history.go(-n) を1回だけ呼ぶ。旧方式 (pop ごとに history.back()
     // + 抑制カウンタ) は WebKit で連続 back がまとめられた時にカウンタが余り、次のユーザーの戻るを
     // 食っていた (イシュー#284 H1)。数え合わせ方式は余分な popstate が来ても来なくても自己修復する。
-    // isMobile: 既定は _isHistMobile() (900px 以下・イシュー#284 K6 で判定幅を統一。
-    // #505でjs/ui/viewport.jsへ一本化=900pxの値自体は変えていない)。
-    // この関数自体は「画面幅がスマホか」の判定として他の用途(例: 6360行付近のPC Escガード・
-    // スマホの戻る統合と二重処理しない判定)にも使われているため意味を変えない。
+    // _isHistMobile は画面の幅の判定 (900px 以下・js/ui/viewport.js)。段を積むかどうかには使わない。
+    // PC だけの Esc (本の詳細) を、スマホの戻ると二重に処理しないために見る。
     _isHistMobile() {
         return window.viewport.isNarrow();
-    }
-
-    // イシュー#513 S6: 「段を積むかどうか(PCでも1段ずつ戻る)」の判定だけをここへ集約する
-    // (期限付きフラグ・既定は新しい動き)。_isHistMobile() 自体は上の用途のため変えない。
-    // 旧い動きに戻すフラグが立っている間だけ _isHistMobile() (幅判定) にフォールバックする。
-    // フラグ撤去の単位(2026-11-17目安)で、この関数と _histFlagOld() を外し、呼び出し元を
-    // 「常に true」へ畳む(docs/char/s6-scope.md §4-5)。
-    _navMobile() {
-        return this._histFlagOld() ? this._isHistMobile() : true;
-    }
-
-    // S6フラグ: localStorage 'bookshelf.flag.histAllWidths' === '0' の時だけ旧い動き
-    // (PC/タブレットは段を積まない)。未設定・それ以外は新しい動き(既定)。
-    _histFlagOld() {
-        try { return window.localStorage.getItem('bookshelf.flag.histAllWidths') === '0'; } catch (_) { return false; }
-    }
-
-    _setHistFlagOld(old) {
-        try {
-            if (old) window.localStorage.setItem('bookshelf.flag.histAllWidths', '0');
-            else window.localStorage.removeItem('bookshelf.flag.histAllWidths');
-        } catch (_) { /* no-op: ストレージ不可時は既定(新しい動き)のまま */ }
     }
 
     // D13 (イシュー#284): 入力途中のフォームを「戻る」で閉じる時、開いた時から変更があれば破棄を確認する。
@@ -8028,7 +7994,7 @@ class VirtualBookshelf {
 
     // 面の登録 (イシュー#509 U3)。振る舞いは載せ替え前と同じ指定にする (docs/arch/surface.md §2)
     _defineSurfaces(S) {
-        // プラグインの一覧: 今どの幅でも段を積まない (旧 overlays.open hist:false のみ) を固定。変えるのは S6
+        // プラグインの一覧: どの幅でも段を積まない (旧 overlays.open hist:false のみ)
         S.define('plugins-modal', { kind: 'modal', size: 'md', hist: 'never' });
         // 記事の6面 (#499 inventory O14〜O19): 今は overlays を通っていなかった。載せるが重なり順・Esc・枠外は今のまま
         // = layer:false (自前の z-index のまま)・esc:false (各面の capture の Esc が先に処理)・backdrop:'ignore'・showClass:null
@@ -8067,8 +8033,7 @@ class VirtualBookshelf {
         // close は ESC (.modal-close を持たない面) と戻るの閉じ方
         S.define('plugins-page', { overlay: false, exit: 'page', reloadKeep: true, unwind: true, parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });
         // ホームの編集モード (イシュー#511 X1 W8): overlay(DOM)を持たない状態トグル。exit:'edit'=Esc/戻るは
-        // 完了と同じ(_exitEditMode)。hist既定(mobile)のまま=スマホは段を積み戻るで抜けられる・PCは積まない
-        // (P9と同じ非対称だが、ここは新設の面なのでS6を待たず既存のhist:'mobile'に素直に従うだけ)
+        // 完了と同じ(_exitEditMode)。hist は既定のまま=どの幅でも段を積み、戻るで抜けられる
         S.define('dashboard-edit', { overlay: false, exit: 'edit' });
     }
 

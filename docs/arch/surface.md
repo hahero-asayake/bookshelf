@@ -21,7 +21,7 @@ Surface.define('publish-settings-modal', {
   el: '#publish-settings-modal',        // or () => Element
   kind: 'modal',                        // overlays の kind（modal|sheet|dialog|popover|menu）
   size: 'md', showClass: undefined,     // overlays.open へ素通し
-  hist: 'mobile',                       // 'mobile'（今の既定: _isHistMobile のときだけ段）| 'never'（plugins-modal 等）| { isMobile: fn }（art-sheet）
+  hist: 'always',                       // 'always'（既定: どの幅でも段を積む）| 'never'（plugins-modal 等）| { isMobile: fn }（art-sheet）
   route: { view: 'publish-settings' },  // 任意。openRoute/closeFace に渡す（#468）
   esc: true, backdrop: 'ignore',        // overlays 既定と同じ。false/'close'/fn で個別
   close: (o) => app.closePublishSettingsModal(o),  // ×/Esc/戻る/枠外の共通の閉じ手（今の closeFn）
@@ -120,8 +120,8 @@ step4 では上のコマンドに `\| grep -v "^js/ui/surface.js"` を足して�
 
 ## 9. S6（イシュー#513）実装後の追記 — 2026-11-03
 
-- §3-1・§5 の「PC で段を積まない差は Surface の `hist:'mobile'` がそのまま持つ」は**期限付きフラグ付きで実装済み**。判定は `host._navMobile()`（`js/bookshelf.js`）の1関数に集約し、`Surface._histOn`／`Surface.push` は `host._isHistMobile()` の代わりにこれを呼ぶ。`host._isHistMobile()` 自体は画面幅判定として他用途（PCのEscガード等）に残る。フラグは `localStorage['bookshelf.flag.histAllWidths']`（`'0'`=旧・既定=新）。詳細・撤去単位でやることは `docs/char/s6-scope.md`。
-- §5「公開の一覧/設定の route が PC で効かない」は、フラグ新の下で `_navMobile()` が true を返すことにより自然に解決した（`Surface.push` の早期 return 自体の位置は変えていない）。「URL に今のページを映すこと」と「段を積むかどうか」が1つの早期 return に結びついている根本問題は**未解消**＝フラグ撤去の単位で分離する（s6-scope.md §4-5）。
+- §3-1・§5 の「PC で段を積まない差」は無くなった。既定は `hist:'always'` で、どの幅でも段を積む。期限付きの切り替え（イシュー#513）は、イシュー#1112 で撤去した。画面の幅の判定 `host._isHistMobile()` は、段とは別の用途（PC の Esc のガード）にだけ残る。
+- §5「公開の一覧/設定の route が PC で効かない」は解消した。`Surface.push` は、route を持つ面の URL を、面ごとの判定より先に書く（`docs/char/s6-scope.md` §4-5）。
 
 ## 8. 未確認・リスク
 - 記事6面を overlays に載せると data-layer/z-index が付く。画像差が出たら退行として showClass/size で吸収する（commit 3 で確認）。

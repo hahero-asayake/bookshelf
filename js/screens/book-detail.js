@@ -36,7 +36,7 @@
 //    _ensureEasyMDELoaded/_mountFsHeader (長文メモの共通Markdownエディタ部品。U7で既に
 //    記事の文章ブロック全画面とも共用と確定済み・article-editor.js:1164が_openMdEditorを呼ぶ)
 //  - nav/overlay/Surfaceの共通基盤(画面ではない・bookshelf.js側に残る・今回は移さない):
-//    setupEventListeners/_isHistMobile/_navMobile/_formSnapOf/_formSnapTake/_formBackGuard/
+//    setupEventListeners/_isHistMobile/_formSnapOf/_formSnapTake/_formBackGuard/
 //    _navReopen/_navOnLanded/_overlays/_modalHistPush/_defineSurfaces/_surface/_modalHistPop/
 //    _applyRoute/_savePaneState/_closeOverlayFacesSilently/_navigateFromUi 等。_navReopenのマップに
 //    'book-memo-modal': () => this._reopenBookMemo(st.asin) のように、移動後の名前を呼ぶ行があるが、
@@ -545,12 +545,12 @@ class _BookDetailMethods {
             || this._lastDetailBook.asin !== book.asin) this._detailShelfTree = null;
         // Router 連携（_applyRoute 由来でない場合のみ URL を更新）
         if (this.nav) {
-            // イシュー#359 段階③: 台帳へ「本を開く」を入力 (URL #book/ と、スマホ幅なら本詳細の段を 1 回の pushState で)。
+            // イシュー#359 段階③: 台帳へ「本を開く」を入力 (URL #book/ と本詳細の段を 1 回の pushState で)。
             // 同じ本の編集モード切替は写しの更新 (replace) になり、進む/戻るで開き直しても編集のまま (R08i)。
             // 着地 (_applyRoute 由来・_suppressRouterUpdate) では台帳が既に正しいので入力しない
             if (!this._suppressRouterUpdate && book && book.asin) {
                 this._closeOverlayFacesSilently();
-                this.nav.openBook(book.asin, !!isEditMode, this._currentBookshelfInternalId(), { mobile: this._navMobile() }); // イシュー#513 S6
+                this.nav.openBook(book.asin, !!isEditMode, this._currentBookshelfInternalId());
             }
         } else if (this.router && !this._suppressRouterUpdate && book && book.asin) {
             const fromInternalId = this._currentBookshelfInternalId();

@@ -95,8 +95,7 @@ test.describe('S: 設定', () => {
     for (const name of ['char-1440', 'char-1920']) {
         // イシュー#513 S6で期待を固定(②指示2026-11-03・フラグ新で実測): 本棚管理→本棚フォームの
         // 2面とも全幅化で段を積むようになったため、戻る(fromHistory)で _formBackGuard が発火し、
-        // 破棄の確認(.cfm-overlay)が出る。フラグ旧(localStorage 'bookshelf.flag.histAllWidths'='0')
-        // では元の動き(段を積まない・確認が出ない)に戻る。
+        // 破棄の確認(.cfm-overlay)が出る。
         test(`S6@${name}: 入力途中で戻ると破棄の確認が出る(全幅化で新たに通る経路・イシュー#513)`, async ({ page }, testInfo) => {
             test.skip(testInfo.project.name !== name, `この端末専用`);
             await bootApp(page);

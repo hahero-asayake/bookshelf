@@ -1,5 +1,7 @@
 # S6：全幅で履歴の段を積む — 棚卸し（イシュー#513 step1）
 
+> **切り替えは撤去済み（2026-12-31・イシュー#1112）**。どの幅でも、いつも1段ずつ戻る。下は撤去の前の記録で、`_navMobile`・`_histFlagOld`・「フラグ旧」は今のコードに無い。
+
 > 基点 origin/main 719f5bf。コード変更なし（調査のみ）。実装（step2）の前提整理。
 
 ## 1. 段を積まない箇所（横展開・全部洗い出し）
@@ -32,7 +34,9 @@
 **解釈**：brief の「早期returnの順番を直す」は、route処理用の別コードを新設する意味ではなく、**`_isHistMobile()`の判定自体をフラグで「全幅=true」にする（§3）ことで、この早期returnが発動しなくなる**＝自然に解決する、と読んだ。フラグ旧（既定='0'）の間はこの早期returnが残り、旧動作（PCでhash空）のまま。
 → **未確定・②確認**：この解釈で良いか。「順番を直す」という文言が、フラグの状態に関わらず常にroute処理だけ先に実行する別の構造変更を指しているなら、設計が変わる（フラグ旧でも公開routeだけ直る形）。
 
-## 3. フラグ設計案
+## 3. フラグ設計案（撤去済み・イシュー#1112）
+
+切り替えの画面・配線・判定の関数は外した。端末に残った値は、どこも読まない（消すコードも無い）。以下は当時の案。
 
 - **キー**：`bookshelf.flag.histAllWidths`（localStorage）。値 `'0'` = 旧動作、それ以外（未設定含む）= 新動作（既定）。
 - **判定の集約**（②指示どおり1か所）：
@@ -83,8 +87,8 @@ S6実装後、この2件がそのまま様子見として残るか、`expect`で
 
 ## 4-5. 2つの論点（②判断2026-11-03 step2承認時・保守的解釈で進める）
 
-1. **公開route**：フラグ新でmobile判定がtrueになれば自然に解決する＝それでよい。フラグ旧（元の動きに戻す側）で公開routeだけ別途直す必要は無い。ただし根本の問題は別にある：「URLに今のページを映すこと（route処理）」と「履歴に段を積むかどうか（mobile判定）」が`Surface.push()`の1つの早期returnに結び付いている。**フラグ撤去の単位（2026-11-17目安）でやること**：`js/ui/surface.js`の`push()`内の`if (!mobile) return`を、route処理（`h.nav.openRoute`呼び出し）より後ろへ移すか、route処理と段を積む処理を分離する。このS6では分離しない（フラグに1本化するだけ）。
-2. **nav.openのmobile引数契約**：今回は残す（`tests/unit/nav-state-createnav.test.js:61`の書き換えは0件）。**フラグ撤去の単位でやること**：`js/nav-state.js`のnav.open内`if (!mobile) return {skipped:'pc'}`分岐（呼び手が常に`{mobile:true}`しか渡さなくなり死蔵する）と、`nav-state-createnav.test.js:61`のmobile:false契約テストを、一緒に消す。
+1. **公開route**：フラグ新でmobile判定がtrueになれば自然に解決する＝それでよい。フラグ旧（元の動きに戻す側）で公開routeだけ別途直す必要は無い。ただし根本の問題は別にある：「URLに今のページを映すこと（route処理）」と「履歴に段を積むかどうか（mobile判定）」が`Surface.push()`の1つの早期returnに結び付いている。**フラグ撤去の単位でやること（イシュー#1112 で済み＝route の処理を、面ごとの判定より先に置いた）**：`js/ui/surface.js`の`push()`内の`if (!mobile) return`を、route処理（`h.nav.openRoute`呼び出し）より後ろへ移すか、route処理と段を積む処理を分離する。このS6では分離しない（フラグに1本化するだけ）。
+2. **nav.openのmobile引数契約**：今回は残す（`tests/unit/nav-state-createnav.test.js:61`の書き換えは0件）。**フラグ撤去の単位でやること（イシュー#1112 で済み＝`mobile` の引数・`createNav` の `isMobile`・`skipped:'pc'` を外した）**：`js/nav-state.js`のnav.open内`if (!mobile) return {skipped:'pc'}`分岐（呼び手が常に`{mobile:true}`しか渡さなくなり死蔵する）と、`nav-state-createnav.test.js:61`のmobile:false契約テストを、一緒に消す。
 
 ## 5. 検証スクリプトの追加要件（②指示）
 

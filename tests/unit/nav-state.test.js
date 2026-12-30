@@ -31,14 +31,14 @@ describe('reduce (段階②)', () => {
 describe('reduce3 / historyOp (段階③)', () => {
     it('本を開く: スマホは book-detail を末尾へ・履歴は push 1回', () => {
         const prev = st({ view: 'bookshelf', route: { view: 'bookshelf', slug: 'all' } });
-        const next = N.reduce3(prev, { type: 'openBook3', asin: 'A', edit: false, from: 'all', mobile: true });
+        const next = N.reduce3(prev, { type: 'openBook3', asin: 'A', edit: false, from: 'all' });
         expect(next.route).toEqual({ view: 'book', asin: 'A', from: 'all' });
         expect(next.faces.map((f) => f.id)).toEqual(['book-detail']);
         expect(N.historyOp(prev, next, { source: 'ui' })).toEqual({ op: 'push' });
     });
     it('別の本へ連続遷移: 段数は1冊分のまま・push', () => {
         const prev = st({ book: { asin: 'A', edit: false }, route: { view: 'book', asin: 'A' }, faces: [{ id: 'book-detail' }] });
-        const next = N.reduce3(prev, { type: 'openBook3', asin: 'B', mobile: true });
+        const next = N.reduce3(prev, { type: 'openBook3', asin: 'B' });
         expect(next.faces.map((f) => f.id)).toEqual(['book-detail']);
         expect(N.historyOp(prev, next, { source: 'ui' })).toEqual({ op: 'push' });
     });

@@ -1247,7 +1247,7 @@ class BookshelfDashboard {
 
         // 重なり管理役 (イシュー#367 step5): 一時的な面として載せる (閉じると DOM ごと消す・旧 z-index 1100 は撤去)。
         // 全画面の重ね (inset 0) なので、保存の失敗・未保存の帯が出ている間は帯の下から始める (belowNotice・イシュー#671)。
-        // 狭い幅だけ履歴に段を積む (hist: mobile・イシュー#911)＝戻るで面だけ閉じる。×・枠外・Esc は管理役の close が段も外す。PC は積まない
+        // どの幅でも履歴に段を積む (イシュー#911・#1112)＝戻るで面だけ閉じる。×・枠外・Esc は管理役の close が段も外す
         const close = () => {
             if (!overlay.isConnected) return; // 管理役の onClose 経由と二重に呼ばれても 1 回だけ
             overlay.remove(); document.removeEventListener('keydown', onKey);
@@ -1256,7 +1256,7 @@ class BookshelfDashboard {
         // role=dialog aria-modal=true の面＝開いている間は背後を止め (trap)、最初の行き先は見えている最初の部品 (#935)。
         // 枠外は面の中の背幕が受けるので inert の影響を受けない
         if (window.overlays) this._histOverlays().open(overlay, {
-            kind: 'popover', hist: mobile, showClass: null, size: 'none', belowNotice: true, trap: true,
+            kind: 'popover', hist: true, showClass: null, size: 'none', belowNotice: true, trap: true,
             focus: (el) => [...el.querySelectorAll('.widget-picker-item')].find(b => !b.classList.contains('is-unfit') && b.getClientRects().length) || null,
             onClose: () => close(),
         });
@@ -1425,9 +1425,9 @@ class BookshelfDashboard {
             const c = cardOf();
             (c?.querySelector('.widget-menu-btn') || c?.querySelector('.widget-settings-btn'))?.focus();
         };
-        // 狭い幅だけ履歴に段を積む (「ウィジェットを追加」の面と同じ形・イシュー#911)＝戻るで面だけ閉じ、URL と下の画面は残る
+        // どの幅でも履歴に段を積む (「ウィジェットを追加」の面と同じ形・イシュー#911・#1112)＝戻るで面だけ閉じ、URL と下の画面は残る
         // role=dialog aria-modal=true の面＝開いている間は背後を止める (trap・#935)。最初の行き先は今のまま (最初の欄)
-        if (window.overlays) this._histOverlays().open(overlay, { kind: 'popover', hist: mobile, showClass: null, size: 'none', belowNotice: true, trap: true, onClose: () => close() });
+        if (window.overlays) this._histOverlays().open(overlay, { kind: 'popover', hist: true, showClass: null, size: 'none', belowNotice: true, trap: true, onClose: () => close() });
         // capture で先に取る: 下の層 (操作欄・前の編集モード) の Esc に届かせない
         const onKey = (e) => {
             if (!window.Surface.isEsc(e)) return;

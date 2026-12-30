@@ -272,7 +272,6 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
             saveUserData: async () => {},
             _savePaneState() {},
             _closeOverlayFacesSilently() {},
-            _navMobile: () => false,
             _dupAsinInfo: () => new Map(),
             _getStarOverlay: () => false,
             _starWidgetHtml: () => '',

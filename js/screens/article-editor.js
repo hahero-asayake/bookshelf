@@ -2508,7 +2508,7 @@ class _ArticleEditorMethods {
         const closeFs = (o) => this._artCloseBlockFs(true, o);
         if (!this._artHistHandOver('art-add-sheet', 'art-fs', closeFs) && !this._artHistHandOver('art-blk-menu', 'art-fs', closeFs)) {
             this._surface().open('art-fs', { close: closeFs, extra: { articleId: this._artEditingId, blockId } });
-        } else if (this._navMobile()) { // イシュー#513 S6: 段を積む判定(_isHistMobile()の全幅化版)に揃える
+        } else {
             // イシュー#291: handover(段を引き継ぐ)経路は _modalHistPush を通らず history も触らない
             // ため、state に blockId が入らない。進むで開き直せるよう、現在の段を blockId 付きで
             // replaceState しておく(段数・位置は変えない)。

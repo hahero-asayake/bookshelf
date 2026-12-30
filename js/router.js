@@ -158,7 +158,7 @@ class BookshelfRouter {
         // (イシュー#407で旧経路・kill-switchを物理撤去。NavState が読めない時は旧経路へフォールバックせずエラーを出す)
         if (!this._nav) { console.error('[router] NavState が読み込めず遷移できません。'); return; }
         const route = this.parse(hash);
-        if (route.view === 'book') this._nav.openBook(route.asin, false, route.from, { mobile: this._nav.isMobile ? this._nav.isMobile() : undefined });
+        if (route.view === 'book') this._nav.openBook(route.asin, false, route.from);
         else this._nav.navigate(route, { replace: !!replace, shelfInternalId: this._shelfIdResolver ? this._shelfIdResolver(route.slug) : undefined });
         if (!selfHandled) this._dispatch(route);
     }

@@ -246,6 +246,19 @@ for (const f of FACES) {
     }
 }
 
+// イシュー#1112: PC でも同じ。段を積まないと、起動直後のホームで戻った時にアプリの外へ出る
+for (const f of FACES) {
+    test(`戻る (1280): ${f.name}を起動直後のホームで開いて戻ると、面だけが閉じてアプリを離れない`, async ({ page }) => {
+        await boot(page, { width: 1280, widgets: [{ id: 'bookshelf-highlights', span: 12 }] });
+        const before = page.url();
+        await f.open(page);
+        await page.goBack();
+        await expect(f.dlg(page)).toBeHidden();
+        expect(page.url()).toBe(before);
+        await expect(page.locator('#dashboard')).toBeVisible();
+    });
+}
+
 test('戻る (1280): PC 幅は段を積まない (今のまま)', async ({ page }) => {
     await boot(page, { width: 1280, widgets: [{ id: 'bookshelf-highlights', span: 12 }] });
     const len = await page.evaluate(() => history.length);

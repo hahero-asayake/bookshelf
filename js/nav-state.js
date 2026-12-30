@@ -152,10 +152,8 @@
             app.nav.onFaceReopenedByHistory = (id, extra) => dispatch({ type: 'open', id, extra: extra || null, source: 'history' });
             // showBookDetail は router を通らず nav.openBook で URL と段を書く → 影にも同じ入力 (route・adopt) を流す
             wrap(app.nav, 'openBook', function (args) {
-                const m = args[3] || {};
-                const mobile = typeof m.mobile === 'boolean' ? m.mobile : true;
                 dispatch({ type: 'route', route: { view: 'book', asin: args[0], from: args[2] }, source: 'ui' });
-                if (mobile) dispatch({ type: 'adopt' });
+                dispatch({ type: 'adopt' });
             });
         }
 
@@ -189,8 +187,8 @@
         const findEntry = (id) => (app._modalHistStack || []).find((e) => e.id === id);
         wrap(app, '_modalHistPush', function (args) {
             const o = args[2] || {};
-            const mobile = o.isMobile ? o.isMobile() : this._isHistMobile(); // 旧 L12295: スマホ幅でだけ積む
-            if (mobile) { dispatch({ type: 'open', id: args[0], extra: o.extra || null }); wrapEntryClose(findEntry(args[0])); }
+            // 面ごとの判定を渡した時だけ見る・無ければいつも積む (Surface.push と同じ)
+            if (!o.isMobile || o.isMobile()) { dispatch({ type: 'open', id: args[0], extra: o.extra || null }); wrapEntryClose(findEntry(args[0])); }
         });
         wrap(app, '_modalHistPop', function (args) {
             const o = args[1] || {};
@@ -277,9 +275,8 @@
                 }
                 return { ...s, faces, book, route, source: 'ui' };
             }
-            case 'openBook3': { // showBookDetail (UI)。スマホ幅では book-detail を faces の末尾へ (既にあれば付け替え=旧 adopt)
-                let faces = s.faces;
-                if (input.mobile) faces = [...faces.filter((f) => f.id !== 'book-detail'), { id: 'book-detail', extra: null, close: input.close || null }];
+            case 'openBook3': { // showBookDetail (UI)。book-detail を faces の末尾へ (既にあれば付け替え=旧 adopt)
+                const faces = [...s.faces.filter((f) => f.id !== 'book-detail'), { id: 'book-detail', extra: null, close: input.close || null }];
                 return { ...s, route: canonRoute({ view: 'book', asin: input.asin, from: input.from }), book: { asin: input.asin || null, edit: !!input.edit }, faces, source: 'ui' };
             }
             case 'closeBook3': { // closeModal (× で閉じる)。route は from の本棚かホーム (旧 closeModal と同じ)
@@ -396,7 +393,7 @@
 
     // ===== 段階③ 骨組み: 履歴の唯一の書き手・popstate の唯一の聞き手 (未接続・bookshelf.js からの呼び出しは次の commit) =====
     // 設計: tmp/359/stage3/design.md §3-4。opts は単体テスト用に差し替え可:
-    //   { history, location, document, parse(hash), isMobile(), reopeners: {id: (extra, snap) => void|Promise}, onLanded(snap, {animate:false,...}) }
+    //   { history, location, document, parse(hash), reopeners: {id: (extra, snap) => void|Promise}, onLanded(snap, {animate:false,...}) }
     function createNav(app, opts) {
         const o = opts || {};
         const H = o.history || window.history;
@@ -480,19 +477,13 @@
                 if (this.log.length < 400) this.log.push({ type: input.type, id: input.id || input.asin || null, op: op.op });
                 return op;
             },
-            // --- 入口 (bookshelf.js の各書き手が先頭で呼ぶ)。mobile=false (PC 幅) の面は履歴に積まない (旧 _modalHistPush L12297) ---
-            open(id, extra, close, meta) {
-                const m = meta || {};
-                const mobile = typeof m.mobile === 'boolean' ? m.mobile : (o.isMobile ? !!o.isMobile() : true);
-                if (!mobile) return { op: 'none', skipped: 'pc' };
-                return this.apply({ type: 'open', id, extra: extra || null, close }, m);
-            },
+            // --- 入口 (bookshelf.js の各書き手が先頭で呼ぶ)。どの幅でも履歴に積む (イシュー#1112) ---
+            open(id, extra, close, meta) { return this.apply({ type: 'open', id, extra: extra || null, close }, meta || {}); },
             close(id, meta) { return this.apply({ type: 'close', id }, meta); },
             navigate(route, meta) { const m = meta || {}; return this.apply({ type: 'navigate', route, shelfInternalId: m.shelfInternalId }, m); },
             openBook(asin, edit, from, meta) {
                 const m = meta || {};
-                const mobile = typeof m.mobile === 'boolean' ? m.mobile : (o.isMobile ? !!o.isMobile() : true);
-                return this.apply({ type: 'openBook3', asin, edit: !!edit, from, mobile, close: m.close }, m);
+                return this.apply({ type: 'openBook3', asin, edit: !!edit, from, close: m.close }, m);
             },
             closeBook(route, meta) { return this.apply({ type: 'closeBook3', route }, Object.assign({ replace: true }, meta || {})); },
             rename(from, to, close, meta) { return this.apply({ type: 'rename', from, to, close }, Object.assign({ renamed: true }, meta || {})); },
@@ -642,9 +633,7 @@
                     // go(-depth) して物理的に畳むと、アプリ起動時に別途動く明示的な reopen 処理(例:
                     // report-modal の _handleReportParam)と非同期に競合する(実測・#513 step3)ことへの
                     // 対処。reloadReopen が立っていない面(長文メモ等・D06で「再読込は段を畳む」が元々の
-                    // 決まり)は旧どおり go(-depth) で畳む(実測・back-nav-matrix L16で確認)。フラグ旧では
-                    // 対象の面がそもそも段を積まない(depth=0)ため、この分岐自体に入らず旧の振る舞いの
-                    // まま(フラグ新旧どちらでも、ここは「段が残っていた場合だけ」の経路)。
+                    // 決まり)は旧どおり go(-depth) で畳む(実測・back-nav-matrix L16で確認)。
                     // イシュー#1110: 一番下が着地の面で、前の画面がアプリの中に無い時、そのエントリがアプリの最初のエントリ＝段の数だけ戻ると外へ出る
                     const base = snapIn && snapIn.faces ? snapIn.faces[0] : null;
                     const atFirst = !!(base && base.landed && !base.back);
@@ -671,7 +660,7 @@
                     if (n > 0) { try { H.go(-n); } catch (_) {} return { op: 'go', n: -n }; }
                 }
                 // イシュー#1110: 直に開いた本。アプリの中で開いた時と同じ段 (book-detail) を今のエントリに書き、最初のエントリの印を付ける
-                if (!(depth > 0) && route.view === 'book' && (o.isMobile ? !!o.isMobile() : true)) {
+                if (!(depth > 0) && route.view === 'book') {
                     this.state = { ...this.state, faces: [{ id: 'book-detail', extra: null }] };
                     if (this.onFaceReopenedByHistory) { try { this.onFaceReopenedByHistory('book-detail', null); } catch (_) {} }
                     this._write('replace', null, true);
