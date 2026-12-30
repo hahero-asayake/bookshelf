@@ -14,7 +14,7 @@
 - 一覧の正本は `tests/audit/screens.js`。1件は、画面ID・開き方・当てる幅・対応する面（下の2つ）を持つ。
 - 網羅は機械で確かめる。次の2つの全件が、一覧の「対応する面」か、一覧の末尾の「対象外（理由つき）」のどちらかに載っていること。載っていないものが1つでもあれば検査が落ちる。
   1. `js/bookshelf.js` の `_defineSurfaces` にある `S.define` の全ID（今は29）
-  2. `docs/ui-standards.md` §1 の表の全行（今は28。「面」の列の文字で突き合わせる）
+  2. `docs/ui-standards/ops-table.md` の表の全行（今は38。「面」の列の文字で突き合わせる）
 - `index.html` にあるのに上の2つのどちらにも無い面は、一覧に手で載せる（今は `bulk-shelf-popover`・`mobile-setup-banner`・`art-drawer-shelf-popover`）。
 - 片方にしか無い面（今は `dashboard-edit` が `S.define` にだけある）は、検査の結果に名前を出す。落とさない。
 - 開き方の正本は `tests/audit/open.js` と `open-*.js`。次の順で最初に使えるもので書く。①利用者の操作（クリック・タップ・キー）②`tests/e2e/helpers/` の関数 ③公開の窓口（`window.bookshelf.` の、先頭に `_` の無いメソッド）。
@@ -23,7 +23,7 @@
 
 ### 1-2. 画面（初版）
 
-| 画面ID | 画面 | S.define のID | ui-standards §1 の行 | 幅 |
+| 画面ID | 画面 | S.define のID | 期待の表の行 | 幅 |
 |---|---|---|---|---|
 | home | ホーム | — | — | 全部 |
 | home-empty | 蔵書0のホーム（初回の案内） | — | — | 全部 |
@@ -73,7 +73,7 @@
 
 | 面 | 理由 |
 |---|---|
-| プラグインの面（`api.ui.openOverlay`・ui-standards §1 の行「プラグインの面」） | 中身はプラグインごとに違う。標準プラグインがこの面を使う場合は一覧へ移す |
+| プラグインの面（`api.ui.openOverlay`・期待の表の行「プラグインの面」） | 中身はプラグインごとに違う。標準プラグインがこの面を使う場合は一覧へ移す |
 | トースト | 数秒で消える表示。文言は抽出（§7）で見る |
 | プラグインの一覧（`plugins-modal`） | `S.define` の登録だけが残っていて、開く対象が無い。`index.html` に要素が無く、開く処理も js に無い |
 
@@ -176,7 +176,7 @@
 
 ### 5-2. 用語表（`lint:terms`）
 
-- 正本は `docs/ui-terms.json`。`docs/ui-standards.md` §3 の表は人が読むための写しで、「正」「使わない」の列が JSON と食い違ったら `lint:terms` が落ちる。
+- 正本は `docs/ui-terms.json`。`docs/ui-standards/terms-table.md` は人が読むための写し（`npm run terms:table` で作る・手で直さない）で、「正」「使わない」の列が JSON と食い違ったら `lint:terms` が落ちる。
 - JSON の形：
 
 ```json
@@ -205,7 +205,7 @@
 
 - 今と同じ textlint（`.textlintrc.json`）を、広げた抽出（§7）に流す。
 - 合否に入れる kind と legal の扱いは、用語表と同じ。
-- 文言の型（`scripts/check-ui-style.mjs`・イシュー#948）：規則の正本 `docs/ui-copy-rules.json` を抽出（§7）の `ui-strings.json` に当て、legal を除き同じ字を1件として規則ごとに数える。件数が `tests/audit/baseline.json` の `copy.style.<id>` を超えたら落とす（規則は `docs/ui-standards.md` §3）。
+- 文言の型（`scripts/check-ui-style.mjs`・イシュー#948）：規則の正本 `docs/ui-copy-rules.json` を抽出（§7）の `ui-strings.json` に当て、legal を除き同じ字を1件として規則ごとに数える。件数が `tests/audit/baseline.json` の `copy.style.<id>` を超えたら落とす（決まりは `docs/ui-standards/CP.md` の CP-03〜CP-07）。
 
 ### 5-4. ボタン名の揺れ（`audit:buttons`）
 

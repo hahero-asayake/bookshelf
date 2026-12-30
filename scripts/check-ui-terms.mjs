@@ -1,5 +1,5 @@
 // 画面の文言を用語表と照合する (docs/audit/machine-checks.md §5-2・§6 / npm run lint:terms)。
-// 正本は docs/ui-terms.json。docs/ui-standards.md §3 の表がこの正本と食い違ったら落とす。
+// 正本は docs/ui-terms.json。その写し docs/ui-standards/terms-table.md (npm run terms:table で作る) が正本と食い違ったら落とす。
 // 件数が tests/audit/baseline.json の terms の上限を超えたら exit 1 (下回っても落とさない =
 // scripts/check-test-internal-refs.mjs の MAX と同じ動き)。
 // 旧語 (ADR-238・ui-terms.json で avoid に "old" の付いた語) は、語ごとに数えて terms.old の上限と比べる。
@@ -20,7 +20,7 @@ const arg = (name, def) => {
     return resolve(found ? found.slice(pre.length) : def);
 };
 const TERMS = arg('terms', join(ROOT, 'docs/ui-terms.json'));
-const STANDARDS = arg('standards', join(ROOT, 'docs/ui-standards.md'));
+const STANDARDS = arg('standards', join(ROOT, 'docs/ui-standards/terms-table.md'));
 const INPUT = arg('input', join(ROOT, '_local/ui-strings.json'));
 const BASELINE = arg('baseline', join(ROOT, 'tests/audit/baseline.json'));
 const FINDINGS = arg('findings', join(ROOT, 'tests/audit/findings/terms.json'));
@@ -29,12 +29,12 @@ const GATED_KINDS = new Set(['app', 'public', 'error', 'ogp']);   // legal は�
 
 const terms = JSON.parse(readFileSync(TERMS, 'utf-8'));
 
-// --- 1. ui-standards §3 の表と正本の突き合わせ ---
+// --- 1. 用語の表の写しと正本の突き合わせ ---
 function checkStandardsSync() {
     const problems = [];
     const lines = readFileSync(STANDARDS, 'utf-8').split(/\r?\n/);
     const head = lines.findIndex((l) => l.includes('用語表（正）'));
-    if (head < 0) return ['docs/ui-standards.md に「用語表（正）」の行が無い'];
+    if (head < 0) return ['docs/ui-standards/terms-table.md に「用語表（正）」の行が無い'];
     const rows = [];
     for (let k = head + 1; k < lines.length; k++) {
         const line = lines[k].trim();
@@ -44,7 +44,7 @@ function checkStandardsSync() {
         rows.push(cells);
     }
     const want = terms.terms.map((t) => [t.table.preferred, t.table.avoid]);
-    if (rows.length !== want.length) problems.push(`用語表の行数が違う (ui-standards.md ${rows.length} 行 / ui-terms.json ${want.length} 行)`);
+    if (rows.length !== want.length) problems.push(`用語表の行数が違う (terms-table.md ${rows.length} 行 / ui-terms.json ${want.length} 行)`);
     for (let k = 0; k < Math.min(rows.length, want.length); k++) {
         if (rows[k][0] !== want[k][0]) problems.push(`${k + 1}行目の「正」が違う: md「${rows[k][0]}」/ json「${want[k][0]}」`);
         if (rows[k][1] !== want[k][1]) problems.push(`${k + 1}行目の「使わない」が違う: md「${rows[k][1]}」/ json「${want[k][1]}」`);
@@ -150,7 +150,7 @@ if (!argv.some((a) => a.startsWith('--input='))) {
 let failed = false;
 if (syncProblems.length) {
     failed = true;
-    console.error('\n違反: docs/ui-standards.md §3 の表と docs/ui-terms.json が食い違っています。正本は ui-terms.json です。');
+    console.error('\n違反: docs/ui-standards/terms-table.md と docs/ui-terms.json が食い違っています。正本は ui-terms.json です。npm run terms:table で作り直してください。');
     for (const p of syncProblems) console.error(`  ${p}`);
 }
 if (!existsSync(BASELINE)) {

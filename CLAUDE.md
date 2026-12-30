@@ -270,9 +270,14 @@ bookshelf は **同期先フォルダを 1 つだけ指定** する。中身は 
 5. 検証の記録 (結果の md・画面写し・ログ)。リポジトリに入れるのは繰り返し使う道具・テスト・製品の文書だけ。記録はリポジトリの外に置く
 6. 道具・テストの出力先の直書き。出力先は引数か環境変数で受ける (`scripts/verify/_env.mjs` の `need()` 等)
 
-## UI標準 (最重要・2026-07-27 制定)
+## UI標準 (最重要・2026-12-30 作り直し・ADR-264)
 
-**UI を実装・変更するセッションは [docs/ui-standards.md](docs/ui-standards.md) を冒頭で必ず Read する**。標準操作の期待表 (全モーダル/シートの ESC・スマホ戻る・枠外クリック)・実装規約 (btn 基底クラス・[hidden] 罠・ダイアログ幅)・文言規約 (用語表・トーン)・導線の対称性原則の正本。検証は `tests/e2e/standard-ops.spec.js` と `npm run lint:copy` (textlint) が自動打鍵する。新しいモーダル/シートを作ったら期待表と standard-ops.spec.js に行を足すこと。
+**UI を実装・変更するセッションと、UI/UX精査のセッションは、[docs/ui-standards.md](docs/ui-standards.md) (入口・方針・原則) を冒頭で必ず Read し、そこの表で、触る物の区分のファイル (`docs/ui-standards/<区分>.md`) を続けて Read する**。UI の決まりの正本はここだけ。`docs/archive/ui-standards-20261230.md` は前の標準の写しで、読まない。
+
+- コードのコメントや ADR に在る旧い番号 (§2-10 など) は、`docs/ui-standards/map.tsv` で今の決まりを引く。
+- 新しいモーダル・シートを作ったら、`docs/ui-standards/ops-table.md` (閉じ方の期待の表) と `tests/audit/screens.js`・`tests/e2e/standard-ops.spec.js` に足す。
+- 用語を足す・変える時は `docs/ui-terms.json` を直し、`npm run terms:table` で写しを作り直す。
+- コードとテストの書き方 (btn の基底クラス・[hidden] の罠など) は `docs/ui-standards/implementation.md`。
 
 ## デザインの方向性 (確定済み — 2026-05-29)
 
@@ -291,7 +296,7 @@ PC 版は [04_画面設計書](../../../obsidian/80_🚀project/81_🚀developme
   - `.btn-danger`: ghost + danger color (ライト #c23a3a / ダーク #ff6b6b・イシュー#247決裁2) — 削除系
   - `.btn-warning`: ghost + warning color (ライト #a06800 / ダーク #e0a930・イシュー#247決裁2) — 注意系
   - 色を直接指定するボタン上書きは禁止 (旧 `#007bff` `#dc3545` 等)
-  - 罫線トークン (`--line`/`--line2`) は `color:` 禁止 (stylelint で CI 強制) → 詳細は [ui-standards §2-10](docs/ui-standards.md)
+  - 罫線トークン (`--line`/`--line2`) は `color:` 禁止 (stylelint で CI 強制) → 詳細は [implementation.md](docs/ui-standards/implementation.md)
 
 スマホ向け・公開モードは未確定。
 

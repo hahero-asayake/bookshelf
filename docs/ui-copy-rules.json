@@ -1,5 +1,5 @@
 {
-  "$comment": "画面の文言の型の規則 (イシュー#948・docs/ui-standards.md §3「AIっぽい言い方を避ける」)。scripts/check-ui-style.mjs が _local/ui-strings.json (legal を除き、同じ字は1件) に当て、規則ごとの件数が tests/audit/baseline.json の copy.style.<id> を超えたら落とす。直したら上限を下げる。",
+  "$comment": "画面の文言の型の規則 (イシュー#948・docs/ui-standards/CP.md の CP-03〜CP-07)。scripts/check-ui-style.mjs が _local/ui-strings.json (legal を除き、同じ字は1件) に当て、規則ごとの件数が tests/audit/baseline.json の copy.style.<id> を超えたら落とす。直したら上限を下げる。",
   "rules": [
     { "id": "status-sumi", "rule": 1, "label": "状態の「済み」(送り仮名なしの「済」にそろえる)", "pattern": "済み" },
     { "id": "status-sentence", "rule": 1, "label": "状態を動詞の文で言う (〜されていません・〜していません)", "pattern": "(されて|して)いません。?$" },

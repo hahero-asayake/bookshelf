@@ -1,6 +1,6 @@
 // @vitest-environment node
 // 用語表の照合 (scripts/check-ui-terms.mjs・イシュー#585) を、子プロセスで実行して確かめる。
-// 見本の文言に誤りを入れると落ちること (変異検査) と、正本と ui-standards §3 の表の食い違いで落ちること。
+// 見本の文言に誤りを入れると落ちること (変異検査) と、正本と用語の表の写しの食い違いで落ちること。
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
@@ -103,16 +103,16 @@ describe('lint:terms (用語表の照合)', () => {
         expect(r.status).toBe(0);
     });
 
-    it('ui-standards §3 の表が正本 (ui-terms.json) と食い違うと exit 1', () => {
+    it('用語の表の写しが正本 (ui-terms.json) と食い違うと exit 1', () => {
         const dir = mkdtempSync(join(tmpdir(), 'ui-terms-md-'));
         const md = join(dir, 'ui-standards.md');
-        writeFileSync(md, readFileSync(join(ROOT, 'docs/ui-standards.md'), 'utf-8').replace('| ログイン/ログアウト | サインイン/サインアウト |', '| ログイン/ログアウト | サインオン |'));
+        writeFileSync(md, readFileSync(join(ROOT, 'docs/ui-standards/terms-table.md'), 'utf-8').replace('| ログイン/ログアウト | サインイン/サインアウト |', '| ログイン/ログアウト | サインオン |'));
         const r = run([entry('保存しました')], { extra: [`--standards=${md}`] });
         expect(r.out).toContain('食い違っています');
         expect(r.status).toBe(1);
     });
 
-    it('今の ui-standards §3 の表は正本と一致している', () => {
+    it('今の用語の表の写しは正本と一致している', () => {
         const r = run([entry('保存しました')]);
         expect(r.out).not.toContain('食い違っています');
         expect(r.status).toBe(0);

@@ -1,0 +1,381 @@
+# 旧い標準の決まり → 今の決まり。「旧い番号」はコメントや ADR が書く §2-10 の形。「行」は archive の写しの行 (21_UIUX方針 と json は 2026-12-30 の時点の行)
+旧いID	元のファイル	旧い番号	行	今のID	行き先	旧い文 (頭60字)
+U003	docs/archive/ui-standards-20261230.md	冒頭	6	PL-02	新しい決まり	決まりは癖の禁止と、過去の指摘の再発防止のために置く
+U004a	docs/archive/ui-standards-20261230.md	冒頭	7	OP-05	新しい決まり	UIを触る時は、冒頭でこのファイルを読む
+U004b	docs/archive/ui-standards-20261230.md	冒頭	7	CK-03	新しい決まり	閉じる・戻るの検証は、この期待表を正とする
+U004c	docs/archive/ui-standards-20261230.md	冒頭	7	OP-02	新しい決まり	指摘が出たら、直すのと同時にこの文書へ1行足す
+U005	docs/archive/ui-standards-20261230.md	冒頭	8	OP-02	新しい決まり	外の資料5つを土台にし、独自の決まりは残りだけにする
+U006	docs/archive/ui-standards-20261230.md	冒頭	9	PL-01	新しい決まり	決まりに合わない事だけを理由に、画面を変えない
+U080a	docs/archive/ui-standards-20261230.md	§2-1	85		checks.md（機械が読む表・検査の設定）	ボタンは、基底のbtnと色のクラスを組で使う
+U080b	docs/archive/ui-standards-20261230.md	§2-1	85		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	主のボタンは1つ。ボタンの色を直接指定しない
+U082	docs/archive/ui-standards-20261230.md	§2-2	87		標準の外：implementation.md（直し方の作法）	hiddenは全要素で効くので、個別の指定を足さない
+U083	docs/archive/ui-standards-20261230.md	§2-2	88		標準の外：implementation.md（直し方の作法）	同じ要素でhiddenとstyle.displayを併用しない
+U084	docs/archive/ui-standards-20261230.md	§2-2	89		標準の外：implementation.md（直し方の作法）	隠したまま見せる動きは、hiddenでなくclassで表す
+U086	docs/archive/ui-standards-20261230.md	§2-3	91	OV-03	新しい決まり	ダイアログの幅はボタンの数に合わせ、字を折り返さない
+U087	docs/archive/ui-standards-20261230.md	§2-4	92		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	素の入力部品を使わず、チェックは共通の形にする
+U088	docs/archive/ui-standards-20261230.md	§2-5	93	FB-01	新しい決まり	1秒以上かかり得る操作は、進行と完了・失敗を出す
+U089	docs/archive/ui-standards-20261230.md	§2-6	94	FB-02	新しい決まり	送信のボタンは、実行中は押せなくする
+U090	docs/archive/ui-standards-20261230.md	§2-6	95	FB-02	新しい決まり	実行中に押された時は、黙って捨てずに知らせる
+U091	docs/archive/ui-standards-20261230.md	§2-6	96	FB-02	新しい決まり	disabledが効かない物は、薄い見た目と理由を付けて知らせる
+U092a	docs/archive/ui-standards-20261230.md	§2-7	97	PL-02	新しい決まり	初見で使えるかは、自動のテストでなく本人が決める
+U092b	docs/archive/ui-standards-20261230.md	§2-7	97	PL-04	新しい決まり	UIの新設・大改修は、本人が画像を見るまで完了にしない
+U093	docs/archive/ui-standards-20261230.md	§2-8	98		標準の外：implementation.md（直し方の作法）	config.jsonは既定値だけ。保存した設定を上書きしない
+U094	docs/archive/ui-standards-20261230.md	§2-9	99	CK-01	新しい決まり	動きの検証は、静止画でなく実測と打鍵で補う
+U095a	docs/archive/ui-standards-20261230.md	§2-10	100		checks.md（機械が読む表・検査の設定）	罫線の色を、文字と絵に使わない
+U095b	docs/archive/ui-standards-20261230.md	§2-10	100	VS-01	新しい決まり	文字の色は、本文・副・補助の3つの名前から選ぶ
+U097a	docs/archive/ui-standards-20261230.md	§2-10	102	VS-01	新しい決まり	マウスを乗せた時の背景は、専用の色を使う
+U097b	docs/archive/ui-standards-20261230.md	§2-10	102	AC-02	新しい決まり	色は明暗の両方で、コントラスト4.5以上を実測して決める
+U098	docs/archive/ui-standards-20261230.md	§2-10	103		checks.md（機械が読む表・検査の設定）	文字のアクセントは専用の色を使い、色を直書きしない
+U100a	docs/archive/ui-standards-20261230.md	§2-11	105	FB-03	新しい決まり	保存・読込の失敗を、無言にしない
+U100b	docs/archive/ui-standards-20261230.md	§2-11	105	FB-04	新しい決まり	失敗は「何が起きたか」と「次の手」の2つで出す
+U100c	docs/archive/ui-standards-20261230.md	§2-11	105	FB-03	新しい決まり	「0件」と「読めなかった」を、画面で区別する
+U100d	docs/archive/ui-standards-20261230.md	§2-11	105	FB-05	新しい決まり	未接続のまま編集させる時は、始める前に警告して止める
+U100e	docs/archive/ui-standards-20261230.md	§2-11	105	FB-03	新しい決まり	保存と読込の失敗の文は1か所で決め、上の帯と設定に出す
+U100f	docs/archive/ui-standards-20261230.md	§2-11	105	FB-05	新しい決まり	保存できていない間は「保存済み」と言わず、公開も止める
+U103	docs/archive/ui-standards-20261230.md	§2-11	108	OV-02	新しい決まり	失敗の帯が出ている間、面は帯の下から始める
+U104a	docs/archive/ui-standards-20261230.md	§2-12	109	OV-01	新しい決まり	ボタンから開くメニューは、画面の中に収める
+U104b	docs/archive/ui-standards-20261230.md	§2-12	109	OV-01	新しい決まり	収まったかは「見える」判定でなく、座標で測る
+U104c	docs/archive/ui-standards-20261230.md	§2-12	109		標準の外：implementation.md（直し方の作法）	送れる箱の中のメニューは、画面基準で置いて欠けを防ぐ
+U107	docs/archive/ui-standards-20261230.md	§2-12	112	OV-01	新しい決まり	帯に届く高さのメニューは、上の限りを帯の下にする
+U108	docs/archive/ui-standards-20261230.md	§2-12	113	OV-01	新しい決まり	メニューの横幅は、画面の左右に8px以上残す
+U109	docs/archive/ui-standards-20261230.md	§2-12	114	OV-01	新しい決まり	メニューは、下に常に在るバーの上8pxで止める
+U110a	docs/archive/ui-standards-20261230.md	§2-12	115		標準の外：implementation.md（直し方の作法）	動きで開く面は、開いた状態をtransform:noneにする
+U110b	docs/archive/ui-standards-20261230.md	§2-12	115		標準の外：implementation.md（直し方の作法）	押せるかの検査を、自動で送る試し押しに頼らない
+U111	docs/archive/ui-standards-20261230.md	§2-13	116		標準の外：implementation.md（直し方の作法）	状態の見た目を足す時は、先に既存の詳細度を数える
+U112	docs/archive/ui-standards-20261230.md	§2-13	117		標準の外：implementation.md（直し方の作法）	動く状態は、疑似クラスでなくクラスの付け外しで表す
+U114a	docs/archive/ui-standards-20261230.md	§2-14	119	SV-03	新しい決まり	すぐ取り消せる操作は、確認でなく「元に戻す」を出す
+U114b	docs/archive/ui-standards-20261230.md	§2-14	119	SV-03	新しい決まり	確認の箱は、取り消せない操作だけに使う
+U116a	docs/archive/ui-standards-20261230.md	§2-15	121	OV-03	新しい決まり	横並びのボタンや札の字は、1文字ずつ折り返さない
+U116b	docs/archive/ui-standards-20261230.md	§2-15	121		標準の外：implementation.md（直し方の作法）	横並びの固定の字も、要素で囲んでから置く
+U119	docs/archive/ui-standards-20261230.md	§2-16	124		標準の外：implementation.md（直し方の作法）	窓の中の高さはvhで決めず、親の残りから導く
+U121	docs/archive/ui-standards-20261230.md	§2-17	126		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	入力の道を分けたら、各ブロックの実行だけを主ボタンにする
+U122a	docs/archive/ui-standards-20261230.md	§2-18	127	VS-02	新しい決まり	区切りは線を濃くせず、面の色・余白・影で作る
+U122b	docs/archive/ui-standards-20261230.md	§2-18	127	CK-02	新しい決まり	見た目を変えた後は、画素の差を測ってから目で見る
+U123	docs/archive/ui-standards-20261230.md	§2-18	128	VS-02	新しい決まり	余白なく接する境は、背景の色の差で分ける
+U124	docs/archive/ui-standards-20261230.md	§2-18	129	VS-02	新しい決まり	独立した四角や行は、影と罫線の色の替えで分ける
+U125	docs/archive/ui-standards-20261230.md	§2-18	130	VS-01	新しい決まり	暗いテーマは値を流用せず、実際の画面で決める
+U127	docs/archive/ui-standards-20261230.md	§2-19	132		04_画面設計書へ移した	横に送る部品は件数を固定せず、必ずあふれる数にする
+U130	docs/archive/ui-standards-20261230.md	§2-20	135		標準の外：implementation.md（直し方の作法）	同じ行に留める組は、gridの固定の列に分ける
+U133	docs/archive/ui-standards-20261230.md	§2-21	138		標準の外：implementation.md（直し方の作法）	欄を包む要素を足す時は、直下のセレクタが外れないか見る
+U136	docs/archive/ui-standards-20261230.md	§2-22	141	FB-06	新しい決まり	読込中の表示は本体に重ね、消えても画面を動かさない
+U138	docs/archive/ui-standards-20261230.md	§2-23	143		標準の外：implementation.md（直し方の作法）	幅ごとの上書きは、基底を直した時に一緒に直す
+U140a	docs/archive/ui-standards-20261230.md	§2-24	145	AC-01	新しい決まり	押せる範囲は、最低44px四方を目安にする
+U140b	docs/archive/ui-standards-20261230.md	§2-24	145	AC-01	新しい決まり	見た目を大きくできない所は、透明な範囲だけ広げる
+U143a	docs/archive/ui-standards-20261230.md	§2-25	148	OV-04	新しい決まり	下から出る入力の面は、キーボードの上に載せる
+U143b	docs/archive/ui-standards-20261230.md	§2-25	148	SV-02	新しい決まり	保存ボタンの無い面は、閉じる前に打ちかけを保存する
+U146	docs/archive/ui-standards-20261230.md	§2-26	151		checks.md（機械が読む表・検査の設定）	cssの:hasを、html・body・:rootに掛けない
+U193	docs/archive/ui-standards-20261230.md	§4-1	200	FL-01	新しい決まり	どの操作にも、逆の操作への道を用意する
+U194	docs/archive/ui-standards-20261230.md	§4-2	201		標準の外：24_UIUX精査の下準備 の精査の手順	道が在るかは、画面でなく「やりたい事」から確かめる
+U195	docs/archive/ui-standards-20261230.md	§4-3	202	FL-02	新しい決まり	困った人が、2回押すまでに連絡先へ着けるようにする
+U196	docs/archive/ui-standards-20261230.md	§4-4	203	PL-04	新しい決まり	要らない機能の候補はAIが挙げ、削るかは本人が決める
+U197	docs/archive/ui-standards-20261230.md	§4-5	204	FL-03	新しい決まり	機能の重さと置き場所をつり合わせる
+U223a	docs/archive/ui-standards-20261230.md	§6	230		標準の外：implementation.md（直し方の作法）	描き直しの直後に色を測るテストは、割り込みを前提に書く
+U223b	docs/archive/ui-standards-20261230.md	§6	230		標準の外：implementation.md（直し方の作法）	時々赤は、CIと同じ遅さで再現してから原因を分ける
+U010	docs/archive/ui-standards-20261230.md	§1	13	NV-02	新しい決まり	閉じたい・戻りたい時、その環境の標準の操作が必ず効く
+U011	docs/archive/ui-standards-20261230.md	§1	14		checks.md（機械が読む表・検査の設定）	閉じ方の表には、アプリの全部の面を載せる
+U012	docs/archive/ui-standards-20261230.md	§1	15	CK-03	新しい決まり	新しい面は、表・打鍵のテスト・画面の一覧の3つに足す
+U016b	docs/archive/ui-standards-20261230.md	§1	19	ST-01	新しい決まり	設定は窓でなくページとして開く
+U023b	docs/archive/ui-standards-20261230.md	§1	26	NV-02	新しい決まり	一覧で選ぶ間のEscと戻るは、選ぶ状態だけやめる
+U027b	docs/archive/ui-standards-20261230.md	§1	31	SV-03	新しい決まり	ブロックのキャンセルは、変更が在る時だけ確認する
+U033b	docs/archive/ui-standards-20261230.md	§1	37	SV-03	新しい決まり	長文メモのキャンセルは、変更が在る時だけ確認する
+U040	docs/archive/ui-standards-20261230.md	§1	44	NV-03	新しい決まり	本の詳細(スマホ)の閉じ方：×条件 Esc− 戻る○ 枠外−
+U043b	docs/archive/ui-standards-20261230.md	§1	48	SV-04	新しい決まり	衝突の時の既定は、何も消えない「書き出す」にする
+U043c	docs/archive/ui-standards-20261230.md	§1	48	SV-04	新しい決まり	衝突で選ばずに閉じたら保存先へ書かず、後で聞き直す
+U044b	docs/archive/ui-standards-20261230.md	§1	49		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	容量の帯は、閉じたら同じ段階では再び出さない
+U049b	docs/archive/ui-standards-20261230.md	§1	54	SV-01	新しい決まり	ウィジェットの設定は保存ボタンを置かず、欄の確定で保存
+U051b	docs/archive/ui-standards-20261230.md	§1	56		標準の外：implementation.md（直し方の作法）	プラグインの面の大きさは、小か中だけにする
+U053a	docs/archive/ui-standards-20261230.md	§1	58		標準の外：implementation.md（直し方の作法）	重なり順は管理役だけが決め、面のcssにz-indexを書かない
+U053b	docs/archive/ui-standards-20261230.md	§1	58	ST-05	新しい決まり	面の大きさは、440・720・900・全画面の4段階にする
+U053c	docs/archive/ui-standards-20261230.md	§1	58	NV-04	新しい決まり	メニュー類は別の面を開く前に閉じ、窓は積む
+U054	docs/archive/ui-standards-20261230.md	§1	59	NV-03	新しい決まり	iOSの端スワイプの感触は、実機だけで確かめる
+U055a	docs/archive/ui-standards-20261230.md	§1	60		checks.md（機械が読む表・検査の設定）	Escかどうかの判定は、共通の口だけで書く
+U055b	docs/archive/ui-standards-20261230.md	§1	60	NV-02	新しい決まり	共通のEscは、一番上の1枚だけを閉じる
+U056a	docs/archive/ui-standards-20261230.md	§1	61	KB-01	新しい決まり	日本語の変換中は、Enter・矢印・Escで何もしない
+U056b	docs/archive/ui-standards-20261230.md	§1	61		checks.md（機械が読む表・検査の設定）	Enterはkeypressでなくkeydownで受ける
+U057	docs/archive/ui-standards-20261230.md	§1	62		標準の外：implementation.md（直し方の作法）	フォーカスは面ごとに書かず、重なり管理役の口を使う
+U058	docs/archive/ui-standards-20261230.md	§1	63	KB-02	新しい決まり	面を開いたら、宣言した所か最初の操作へフォーカスを入れる
+U059	docs/archive/ui-standards-20261230.md	§1	64	KB-03	新しい決まり	面を閉じたら、開いた元へフォーカスを戻す
+U060	docs/archive/ui-standards-20261230.md	§1	65		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	⌘Kを閉じた後の行き先は、選んだ行の種類で決める
+U061a	docs/archive/ui-standards-20261230.md	§1	66		04_画面設計書へ移した	⌘Kは、何も打たない時だけ最近使った10件を上に出す
+U061b	docs/archive/ui-standards-20261230.md	§1	66		標準の外：implementation.md（直し方の作法）	最近使った物の控えは、この端末だけで同期しない
+U062	docs/archive/ui-standards-20261230.md	§1	67	KB-05	新しい決まり	メニューは矢印で移り、Tabで閉じて元のボタンへ戻る
+U063	docs/archive/ui-standards-20261230.md	§1	68	KB-04	新しい決まり	背後を止める小さな面は、Tabを面の中で回す
+U064	docs/archive/ui-standards-20261230.md	§1	69	KB-03	新しい決まり	押したボタンが消える時は、同じ場所の相手へフォーカスを移す
+U065	docs/archive/ui-standards-20261230.md	§1	70	KB-03	新しい決まり	描き直しの後は同じ物へフォーカスを戻し、上の面から奪わない
+U066a	docs/archive/ui-standards-20261230.md	§1	71	KB-10	新しい決まり	長文メモの本文では、Tabは字下げに使う
+U066b	docs/archive/ui-standards-20261230.md	§1	71	KB-10	新しい決まり	長文メモのテンプレートは、⌘Kからも入れられるようにする
+U067a	docs/archive/ui-standards-20261230.md	§1	72	KB-07	新しい決まり	確認の箱のEnterは、フォーカスの在るボタンで返事が決まる
+U067b	docs/archive/ui-standards-20261230.md	§1	72	KB-07	新しい決まり	押したままのEnterと変換の確定は、返事にしない
+U068a	docs/archive/ui-standards-20261230.md	§1	73		標準の外：implementation.md（直し方の作法）	キーを足す・変える時は、先にキーの表へ行を足す
+U068b	docs/archive/ui-standards-20261230.md	§1	73	KB-08	新しい決まり	Mod+Kはどの画面でも検索に使い、リンクに割り当てない
+U069	docs/archive/ui-standards-20261230.md	§1	74	KB-06	新しい決まり	一覧のキーの型は、W3C APGに合わせる
+U070	docs/archive/ui-standards-20261230.md	§1	75	KB-06	新しい決まり	クリックで動く要素は、キーでも押せる共通の口を通す
+U071	docs/archive/ui-standards-20261230.md	§1	76	KB-06	新しい決まり	一覧はTabで1回だけ止まり、中は矢印で動く
+U072	docs/archive/ui-standards-20261230.md	§1	77	KB-03	新しい決まり	描き直しても、同じ項目へ印とフォーカスを戻す
+U073a	docs/archive/ui-standards-20261230.md	§1	78		標準の外：implementation.md（直し方の作法）	描画の途中で先へ移る時は、残りを置いてから移る
+U073b	docs/archive/ui-standards-20261230.md	§1	78	AC-04	新しい決まり	フォーカスの輪は、:focus-visibleにアクセントの色で出す
+U073c	docs/archive/ui-standards-20261230.md	§1	78		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	並べ替えのキー操作は持たない
+U074a	docs/archive/ui-standards-20261230.md	§1	79	NV-05	新しい決まり	窓を開いている間は、背後を操作できなくする
+U074b	docs/archive/ui-standards-20261230.md	§1	79	NV-03	新しい決まり	直リンクで開いた面を閉じたら、開く前のURLへ戻す
+U075	docs/archive/ui-standards-20261230.md	§1	80	NV-02	新しい決まり	窓の中の窓は、Escで最前面だけ閉じる(DOMは親より後ろ)
+U076a	docs/archive/ui-standards-20261230.md	§1	81		標準の外：implementation.md（直し方の作法）	履歴を書くのは台帳だけ。ほかの所でpushStateを呼ばない
+U076b	docs/archive/ui-standards-20261230.md	§1	81	NV-03	新しい決まり	戻る・進むは、着地した所の控えをそのまま採る
+U076c	docs/archive/ui-standards-20261230.md	§1	81		標準の外：implementation.md（直し方の作法）	×・Esc・枠外は、1つの閉じる口に集める
+U076d	docs/archive/ui-standards-20261230.md	§1	81	NV-04	新しい決まり	メニューと小さな面は、履歴に積まない
+U016a	docs/archive/ui-standards-20261230.md	§1	19		checks.md（機械が読む表・検査の設定）	設定の閉じ方：×条件 Esc○ 戻る○ 枠外−
+U017	docs/archive/ui-standards-20261230.md	§1	20		checks.md（機械が読む表・検査の設定）	プラグインのページの閉じ方：×条件 Esc○ 戻る○ 枠外−
+U018	docs/archive/ui-standards-20261230.md	§1	21		checks.md（機械が読む表・検査の設定）	取込の閉じ方：×○ Esc○ 戻る○ 枠外−
+U019	docs/archive/ui-standards-20261230.md	§1	22		checks.md（機械が読む表・検査の設定）	除外一覧の閉じ方：×○ Esc○ 戻る○ 枠外−
+U020	docs/archive/ui-standards-20261230.md	§1	23		checks.md（機械が読む表・検査の設定）	キーの一覧の閉じ方：×○ Esc○ 戻る○ 枠外○
+U021	docs/archive/ui-standards-20261230.md	§1	24		checks.md（機械が読む表・検査の設定）	手動追加の閉じ方：×○ Esc○ 戻る○ 枠外−
+U022	docs/archive/ui-standards-20261230.md	§1	25		checks.md（機械が読む表・検査の設定）	記事の通報の閉じ方：×○ Esc○ 戻る○ 枠外−
+U023a	docs/archive/ui-standards-20261230.md	§1	26		checks.md（機械が読む表・検査の設定）	記事の一覧と編集の閉じ方：×○ Esc○ 戻る○ 枠外−
+U024	docs/archive/ui-standards-20261230.md	§1	27		checks.md（機械が読む表・検査の設定）	公開プレビューの閉じ方：×○ Esc○ 戻る○ 枠外○
+U025	docs/archive/ui-standards-20261230.md	§1	28		checks.md（機械が読む表・検査の設定）	公開パネルの閉じ方：×○ Esc○ 戻る○ 枠外○
+U026	docs/archive/ui-standards-20261230.md	§1	30		checks.md（機械が読む表・検査の設定）	記事の⋯メニューの閉じ方：×− Esc○ 戻る○ 枠外○
+U027a	docs/archive/ui-standards-20261230.md	§1	31		checks.md（機械が読む表・検査の設定）	ブロックの全画面の閉じ方：×− Esc○ 戻る○ 枠外−
+U028	docs/archive/ui-standards-20261230.md	§1	32		checks.md（機械が読む表・検査の設定）	見出しの3択の閉じ方：×− Esc○ 戻る○ 枠外○
+U029	docs/archive/ui-standards-20261230.md	§1	33		checks.md（機械が読む表・検査の設定）	表の行と列の欄の閉じ方：×− Esc○ 戻る○ 枠外○
+U030	docs/archive/ui-standards-20261230.md	§1	34		checks.md（機械が読む表・検査の設定）	本棚管理の閉じ方：×○ Esc○ 戻る○ 枠外−
+U031	docs/archive/ui-standards-20261230.md	§1	35		checks.md（機械が読む表・検査の設定）	本棚フォームの閉じ方：×○ Esc○ 戻る○ 枠外−
+U032	docs/archive/ui-standards-20261230.md	§1	36		checks.md（機械が読む表・検査の設定）	アイコン選びの閉じ方：×○ Esc○ 戻る○ 枠外−
+U033a	docs/archive/ui-standards-20261230.md	§1	37		checks.md（機械が読む表・検査の設定）	長文メモの閉じ方：×− Esc○ 戻る○ 枠外−
+U034	docs/archive/ui-standards-20261230.md	§1	38		checks.md（機械が読む表・検査の設定）	テンプレートの一覧の閉じ方：×○ Esc○ 戻る○ 枠外○
+U035	docs/archive/ui-standards-20261230.md	§1	39		checks.md（機械が読む表・検査の設定）	テンプレートの管理の閉じ方：×− Esc○ 戻る○ 枠外−
+U036	docs/archive/ui-standards-20261230.md	§1	40		checks.md（機械が読む表・検査の設定）	子孫の選択の閉じ方：×○ Esc○ 戻る○ 枠外−
+U037	docs/archive/ui-standards-20261230.md	§1	41		checks.md（機械が読む表・検査の設定）	プラグインの設定の閉じ方：×○ Esc○ 戻る○ 枠外○
+U038	docs/archive/ui-standards-20261230.md	§1	42		checks.md（機械が読む表・検査の設定）	⌘Kの閉じ方：×− Esc○ 戻る○ 枠外○
+U039	docs/archive/ui-standards-20261230.md	§1	43		checks.md（機械が読む表・検査の設定）	スマホの左ナビの閉じ方：×条件 Esc○ 戻る○ 枠外○
+U041	docs/archive/ui-standards-20261230.md	§1	46		checks.md（機械が読む表・検査の設定）	記事エディタの多段の閉じ方：×− Esc条件 戻る○ 枠外−
+U042	docs/archive/ui-standards-20261230.md	§1	47		checks.md（機械が読む表・検査の設定）	2択の確認の箱の閉じ方：×− Esc○ 戻る○ 枠外○
+U043a	docs/archive/ui-standards-20261230.md	§1	48		checks.md（機械が読む表・検査の設定）	衝突の選択の閉じ方：×− Esc○ 戻る− 枠外○
+U044a	docs/archive/ui-standards-20261230.md	§1	49		checks.md（機械が読む表・検査の設定）	容量の知らせの帯の閉じ方：×○ Esc− 戻る− 枠外−
+U045	docs/archive/ui-standards-20261230.md	§1	50		checks.md（機械が読む表・検査の設定）	頭の小さな面3種の閉じ方：×− Esc○ 戻る− 枠外○
+U046	docs/archive/ui-standards-20261230.md	§1	51		checks.md（機械が読む表・検査の設定）	本棚の…メニューの閉じ方：×− Esc○ 戻る− 枠外○
+U047	docs/archive/ui-standards-20261230.md	§1	52		checks.md（機械が読む表・検査の設定）	ホームの…メニューの閉じ方：×− Esc○ 戻る− 枠外○
+U048	docs/archive/ui-standards-20261230.md	§1	53		checks.md（機械が読む表・検査の設定）	ウィジェットの…の閉じ方：×− Esc○ 戻る− 枠外○
+U049a	docs/archive/ui-standards-20261230.md	§1	54		checks.md（機械が読む表・検査の設定）	ウィジェットの設定の閉じ方：×○ Esc○ 戻る○ 枠外○
+U050	docs/archive/ui-standards-20261230.md	§1	55		checks.md（機械が読む表・検査の設定）	ウィジェット選びの閉じ方：×○ Esc○ 戻る○ 枠外○
+U051a	docs/archive/ui-standards-20261230.md	§1	56		checks.md（機械が読む表・検査の設定）	プラグインの面の閉じ方：×○ Esc○ 戻る− 枠外○
+U151	docs/archive/ui-standards-20261230.md	§3	156		checks.md（機械が読む表・検査の設定）	画面の文は、文言の検査(lint:copy)に通す
+U152	docs/archive/ui-standards-20261230.md	§3	157	CP-01	新しい決まり	用語表の正本はui-terms.json。この表は写しで両方直す
+U172	docs/archive/ui-standards-20261230.md	§3	179	CP-02	新しい決まり	専門用語を画面に出さない(形式の明示が要る所は可)
+U173a	docs/archive/ui-standards-20261230.md	§3	180	CP-05	新しい決まり	ヒントは1〜2文にする
+U173b	docs/archive/ui-standards-20261230.md	§3	180	CP-05	新しい決まり	3文を超えたら、書く前に消せないかを考える
+U174	docs/archive/ui-standards-20261230.md	§3	181	CP-08	新しい決まり	困った時の対処は常に出さず、折りたたみに入れる
+U175	docs/archive/ui-standards-20261230.md	§3	182	CP-08	新しい決まり	同じ画面で、同じ事を2度言わない
+U176	docs/archive/ui-standards-20261230.md	§3	183		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	専門用語のヒントは、1文目で誰向けかを言う
+U177a	docs/archive/ui-standards-20261230.md	§3	184	CP-03	新しい決まり	体言止めは、札・ボタン・見出し・入力の案内だけに使う
+U177b	docs/archive/ui-standards-20261230.md	§3	184	CP-04	新しい決まり	知らせ・説明・エラー・確認は「です・ます」で終える
+U177c	docs/archive/ui-standards-20261230.md	§3	184		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	謝罪を多用しない
+U177d	docs/archive/ui-standards-20261230.md	§3	184	FB-04	新しい決まり	エラー文は「何が起きたか」と「次の手」の2文までにする
+U178	docs/archive/ui-standards-20261230.md	§3	185		checks.md（機械が読む表・検査の設定）	文言の型の件数が、今の上限を超えたら検査で落とす
+U181	docs/archive/ui-standards-20261230.md	§3	188	CP-03	新しい決まり	状態は「〜済・未〜・〜中・〜なし」の短い名詞形にする
+U182	docs/archive/ui-standards-20261230.md	§3	189	CP-04	新しい決まり	知らせは「〜しました」の1文にし、言い足さない
+U183	docs/archive/ui-standards-20261230.md	§3	190	CP-05	新しい決まり	説明は1文・40字までにし、宣伝と言い換えを書かない
+U184	docs/archive/ui-standards-20261230.md	§3	191	CP-06	新しい決まり	「ください」は、エラーの次の手でだけ使う
+U185	docs/archive/ui-standards-20261230.md	§3	192	CP-07	新しい決まり	三点は「…」にそろえ、「！」と絵文字を使わない
+U186	docs/archive/ui-standards-20261230.md	§3	193	CP-03	新しい決まり	状態の札は「保存済」、知らせは「保存しました」と分ける
+U187	docs/archive/ui-standards-20261230.md	§3	194	CP-03	新しい決まり	状態・ボタン・選択肢の札に、三点を付けない
+U188	docs/archive/ui-standards-20261230.md	§3	195		checks.md（機械が読む表・検査の設定）	状態と宣伝の判断は機械に任せず、直す時に人が読む
+U189	docs/archive/ui-standards-20261230.md	§3	196	CP-05	新しい決まり	欄の下の案内は、結果を言う2文目を合わせて40字まで許す
+U201	docs/archive/ui-standards-20261230.md	§5-1	208		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	設定は、名前・操作・ヒントの順に縦に積む
+U202	docs/archive/ui-standards-20261230.md	§5-2	209		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	設定の欄の幅は420pxまで、スマホは100%にする
+U203	docs/archive/ui-standards-20261230.md	§5-3	210		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	設定のボタンは全部小さくし、主従は色で示す
+U204	docs/archive/ui-standards-20261230.md	§5-4	211		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	枠で囲うのは、接続の状態を持つ物だけにする
+U205	docs/archive/ui-standards-20261230.md	§5-5	212		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	小見出しは、関連する行をまとめる時だけ使う
+U206	docs/archive/ui-standards-20261230.md	§5-6	213		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	条件つきの情報は、その状態の時だけ出す
+U207	docs/archive/ui-standards-20261230.md	§5-7	214		標準の外：24 の目で見る手順	設定を触ったら、スマホ幅の画像で不ぞろいを見る
+U227	docs/archive/ui-standards-20261230.md	§7	234		捨てた（history.md）	設定の決まり(§5)は、この節(§7)の下の決まりとして残す
+U229	docs/archive/ui-standards-20261230.md	§7-1	236	ST-04	新しい決まり	作業する場所は、画面の幅を使う。読み物は最大幅で中央
+U232	docs/archive/ui-standards-20261230.md	§7-2	239	ST-06	新しい決まり	補助の面は、使う時だけ開き、終わったら閉じる
+U235	docs/archive/ui-standards-20261230.md	§7-3	242	VS-05	新しい決まり	意味の無い印を出さない
+U238	docs/archive/ui-standards-20261230.md	§7-4	245	FL-04	新しい決まり	追加・編集の操作は、乗せた時と選んだ時だけ出す
+U241a	docs/archive/ui-standards-20261230.md	§7-5	248	SV-01	新しい決まり	公開の今の状態を、はっきり見せる
+U241b	docs/archive/ui-standards-20261230.md	§7-5	248	CP-09	新しい決まり	操作の言葉は、押すと何が起きるか分かる語にする
+U245	docs/archive/ui-standards-20261230.md	§7-6	252	ST-01	新しい決まり	編集画面の中に、別の編集画面を入れ子にしない
+U248	docs/archive/ui-standards-20261230.md	§7-7	255	FL-05	新しい決まり	1行には、1つの内容だけを置く
+U251	docs/archive/ui-standards-20261230.md	§7-8	258	FL-03	新しい決まり	設定のまとまりは1か所に集め、入口を2つ作らない
+U273	docs/archive/ui-standards-20261230.md	§7c	280	OP-02	新しい決まり	体系(§7c)は案。ほかの節と食い違えば、この節に合わせる
+U279	docs/archive/ui-standards-20261230.md	§7c-1	286	ST-03	新しい決まり	「行き先」は作業の切り替えを担い、URLを持たない
+U280	docs/archive/ui-standards-20261230.md	§7c-1	287	ST-01	新しい決まり	「作業面」は作業の本体で、URLを持つ
+U281	docs/archive/ui-standards-20261230.md	§7c-1	288	NV-01	新しい決まり	「手元の資料」は見ながら参照する面で、URLを持つ
+U282	docs/archive/ui-standards-20261230.md	§7c-1	289	ST-01	新しい決まり	「一時の窓」は短い決定1つに使い、URLを持たない
+U286	docs/archive/ui-standards-20261230.md	§7c-2	293	ST-01	新しい決まり	作業を見ながら使う物は、手元の資料に置く
+U287	docs/archive/ui-standards-20261230.md	§7c-2	294	ST-01	新しい決まり	30秒以内に決まる1つの決定は、一時の窓に置く
+U288	docs/archive/ui-standards-20261230.md	§7c-2	295	ST-01	新しい決まり	それ以外は、作業面のページに置く
+U290	docs/archive/ui-standards-20261230.md	§7c-2	297	ST-01	新しい決まり	一時の窓に別の作業を入れず、入りきらなければページにする
+U294a	docs/archive/ui-standards-20261230.md	§7c-3	301	NV-01	新しい決まり	「← 戻り先の名前」を帯の左端に常に出す(最上位は除く)
+U294b	docs/archive/ui-standards-20261230.md	§7c-3	301	AC-01	新しい決まり	「←」の押せる範囲は、44px以上にする
+U295	docs/archive/ui-standards-20261230.md	§7c-3	302	NV-01	新しい決まり	×は手元の資料と一時の窓だけに置き、ページに置かない
+U296	docs/archive/ui-standards-20261230.md	§7c-3	303	NV-01	新しい決まり	戻る操作は、どの幅でも「←」と「×」と同じ動きにする
+U297	docs/archive/ui-standards-20261230.md	§7c-3	304	NV-03	新しい決まり	URLを持つ段は全幅で履歴に積み、一時の窓は積まない
+U301	docs/archive/ui-standards-20261230.md	§7c-4	308	SV-01	新しい決まり	値は変えた時に保存し、保存ボタンを置かない
+U302	docs/archive/ui-standards-20261230.md	§7c-4	309		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	ボタンにするのは、外へ出す操作と取り消せない操作だけ
+U303	docs/archive/ui-standards-20261230.md	§7c-4	310	SV-03	新しい決まり	取り消しは「元に戻す」で行う
+U309	docs/archive/ui-standards-20261230.md	§7c-5	316	ST-03	新しい決まり	幅767まで：行き先は下のタブ、資料は全面、窓は下から
+U310	docs/archive/ui-standards-20261230.md	§7c-5	317		捨てた（history.md）	幅768〜1023：行き先は下のタブ、資料は右から420
+U311	docs/archive/ui-standards-20261230.md	§7c-5	318		捨てた（history.md）	幅1024〜1439：左にアイコン列64、資料は右に並べ360
+U312	docs/archive/ui-standards-20261230.md	§7c-5	319		捨てた（history.md）	幅1440から：左に名前つきの列240、資料は右に400〜440
+U314	docs/archive/ui-standards-20261230.md	§7c-5	321	ST-03	新しい決まり	書くページは行き先をアイコン列に畳み、消さない
+U316	docs/archive/ui-standards-20261230.md	§7c-5	323		04_画面設計書へ移した	ウィジェットの設定は例外で、カードのすぐ下に出す
+U320	docs/archive/ui-standards-20261230.md	§7c-6	327	ST-04	新しい決まり	最大幅は、文章720・一覧1600・窓は400か560にする
+U321	docs/archive/ui-standards-20261230.md	§7c-6	328		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	左右の余白は16・24・32px、縦の区切りは8の倍数にする
+U322	docs/archive/ui-standards-20261230.md	§7c-6	329		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	帯は高さ56px。左に←と題名、右に操作2つまでとその他
+U155	docs/archive/ui-standards-20261230.md	§3	160		checks.md（機械が読む表・検査の設定）	記事を書く画面は「記事エディタ」と呼ぶ
+U156	docs/archive/ui-standards-20261230.md	§3	163		checks.md（機械が読む表・検査の設定）	「取り込む・取込」と書き、インポートと書かない
+U157	docs/archive/ui-standards-20261230.md	§3	164		checks.md（機械が読む表・検査の設定）	「Asayakeアカウント・Reads」と書き、ハブと書かない
+U158	docs/archive/ui-standards-20261230.md	§3	165		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	「全データを書き出す」と書き、エクスポートと書かない
+U159	docs/archive/ui-standards-20261230.md	§3	166		checks.md（機械が読む表・検査の設定）	「プラグイン」と書き、拡張と書かない
+U160	docs/archive/ui-standards-20261230.md	§3	167		checks.md（機械が読む表・検査の設定）	プラグインの出どころは「公式・拡張」と書く
+U161	docs/archive/ui-standards-20261230.md	§3	168		checks.md（機械が読む表・検査の設定）	「取込ブックマーク」と書き、ブックマークレットと書かない
+U162	docs/archive/ui-standards-20261230.md	§3	169		checks.md（機械が読む表・検査の設定）	「ログイン」と書き、サインインと書かない
+U163	docs/archive/ui-standards-20261230.md	§3	170		checks.md（機械が読む表・検査の設定）	「ページ」と書き、頁と書かない
+U164	docs/archive/ui-standards-20261230.md	§3	171		checks.md（機械が読む表・検査の設定）	「この端末のフォルダ」と書き、同期フォルダと書かない
+U165	docs/archive/ui-standards-20261230.md	§3	172		checks.md（機械が読む表・検査の設定）	「保存先」と書き、同期先と書かない
+U166	docs/archive/ui-standards-20261230.md	§3	173		checks.md（機械が読む表・検査の設定）	「インストール」と書き、導入と書かない
+U167	docs/archive/ui-standards-20261230.md	§3	174		checks.md（機械が読む表・検査の設定）	「バージョン」と書き、アプリの版と書かない
+U168	docs/archive/ui-standards-20261230.md	§3	175		checks.md（機械が読む表・検査の設定）	「スキ」と書き、いいねと書かない
+U169	docs/archive/ui-standards-20261230.md	§3	176		checks.md（機械が読む表・検査の設定）	「push」は英字で書き、プッシュと書かない
+U170	docs/archive/ui-standards-20261230.md	§3	177		checks.md（機械が読む表・検査の設定）	「送り先」と書き、送信先・push先と書かない
+U171	docs/archive/ui-standards-20261230.md	§3	178		checks.md（機械が読む表・検査の設定）	「管理画面」と書き、管理ページと書かない
+M1	docs/ui-terms.json		2	CP-01	新しい決まり	用語の正本はこのファイル。標準の表は人が読む写し
+T01	docs/ui-terms.json		4		checks.md（機械が読む表・検査の設定）	「記事エディタ」と書き、公開の記事一覧と書かない
+T02	docs/ui-terms.json		11		checks.md（機械が読む表・検査の設定）	「取り込む・取込」と書き、インポートと書かない
+T03	docs/ui-terms.json		17		checks.md（機械が読む表・検査の設定）	「Asayakeアカウント・Reads」と書き、ハブと書かない
+T04	docs/ui-terms.json		36		精査で決め直す物（設計書 24_UIUX精査の下準備 の G 節）	「全データを書き出す」と書き、エクスポートと書かない
+T05	docs/ui-terms.json		42		checks.md（機械が読む表・検査の設定）	「プラグイン」と書き、拡張と書かない
+T06	docs/ui-terms.json		48		checks.md（機械が読む表・検査の設定）	「公式・拡張」と書き、標準機能と書かない
+T07	docs/ui-terms.json		54		checks.md（機械が読む表・検査の設定）	「取込ブックマーク」と書き、取込用ブックマーク・ブックマークレットと書かない
+T08	docs/ui-terms.json		60		checks.md（機械が読む表・検査の設定）	「ログイン・ログアウト」と書き、サインイン・サインアウトと書かない
+T09	docs/ui-terms.json		66		checks.md（機械が読む表・検査の設定）	「ページ」と書き、頁と書かない
+T10	docs/ui-terms.json		72		checks.md（機械が読む表・検査の設定）	「この端末のフォルダ」と書き、同期フォルダ・保存フォルダ等と書かない
+T11	docs/ui-terms.json		78		checks.md（機械が読む表・検査の設定）	「保存先」と書き、同期先と書かない
+T12	docs/ui-terms.json		84		checks.md（機械が読む表・検査の設定）	「インストール」と書き、導入と書かない
+T13	docs/ui-terms.json		90		checks.md（機械が読む表・検査の設定）	「バージョン」と書き、アプリの版と書かない
+T14	docs/ui-terms.json		96		checks.md（機械が読む表・検査の設定）	「スキ」と書き、いいねと書かない
+T15	docs/ui-terms.json		102		checks.md（機械が読む表・検査の設定）	「push・未push」と書き、プッシュと書かない
+T16	docs/ui-terms.json		108		checks.md（機械が読む表・検査の設定）	「送り先」と書き、送信先・push先と書かない
+T17	docs/ui-terms.json		114		checks.md（機械が読む表・検査の設定）	「管理画面」と書き、管理ページと書かない
+J1	docs/ui-terms.json		122		checks.md（機械が読む表・検査の設定）	「ブックマークレット」を画面に出さない
+J2	docs/ui-terms.json		123		checks.md（機械が読む表・検査の設定）	「リレー」を画面に出さず、「自動で届く」等にする
+J3	docs/ui-terms.json		124		checks.md（機械が読む表・検査の設定）	「JSON」は「JSONで書き出す」のほかに出さない
+J4	docs/ui-terms.json		125		checks.md（機械が読む表・検査の設定）	「CSRF」を画面に出さない
+J5	docs/ui-terms.json		126		checks.md（機械が読む表・検査の設定）	「ETag」を画面に出さない
+M2	docs/ui-copy-rules.json		2		checks.md（機械が読む表・検査の設定）	文言の型は規則ごとに数え、上限を超えたら落とす
+C01	docs/ui-copy-rules.json		4		checks.md（機械が読む表・検査の設定）	状態の「済み」は「済」にそろえる
+C02	docs/ui-copy-rules.json		5		checks.md（機械が読む表・検査の設定）	状態を「〜されていません」の文で言わない
+C03	docs/ui-copy-rules.json		6		checks.md（機械が読む表・検査の設定）	知らせに2文目を足さない
+C04	docs/ui-copy-rules.json		7		checks.md（機械が読む表・検査の設定）	40字を超える字を書かない
+C05	docs/ui-copy-rules.json		8		checks.md（機械が読む表・検査の設定）	「〜できます」の宣伝を書かない
+C06	docs/ui-copy-rules.json		9		checks.md（機械が読む表・検査の設定）	「〜の形」「〜となります」を書かない
+C07	docs/ui-copy-rules.json		10		checks.md（機械が読む表・検査の設定）	入力の案内に「ください」を書かない
+C08	docs/ui-copy-rules.json		11		checks.md（機械が読む表・検査の設定）	「ください」は、エラーの次の手の外で使わない
+C09	docs/ui-copy-rules.json		12		checks.md（機械が読む表・検査の設定）	三点の「...」は「…」にそろえる
+C10	docs/ui-copy-rules.json		13		checks.md（機械が読む表・検査の設定）	「！」を使わない
+C11	docs/ui-copy-rules.json		14		checks.md（機械が読む表・検査の設定）	絵文字を使わない(矢印や★など決めた記号は可)
+P003	21_UIUX方針_20261122.md		3	PL-01	新しい決まり	画面を変えてよいかは、適合でなく使いやすさで決める
+P007	21_UIUX方針_20261122.md		7	PL-01	新しい決まり	変更は、ハヘロが使って楽になったかで決める
+P008	21_UIUX方針_20261122.md		8		標準の外：進め方の文書	作る前にモックで方針を決め、手数と無くなる物を添える
+P009	21_UIUX方針_20261122.md		9	PL-04	新しい決まり	確定はハヘロの承認で行い、それまでは戻せる形で置く
+P010	21_UIUX方針_20261122.md		10	PL-04	新しい決まり	気づいた所は勝手に直さず、モックで提案する
+P011	21_UIUX方針_20261122.md		11		標準の外：進め方の文書	ハヘロに頼む事は、方針決め・実機で使う・提案の採否の3つ
+P030	21_UIUX方針_20261122.md		30		標準の外：進め方の文書	実機での確認は、機能ごとに挟む(先にモックで決める)
+P032	21_UIUX方針_20261122.md		32		標準の外：進め方の文書	機能の単位は、部品でなく場面1つにする
+P038	21_UIUX方針_20261122.md		38	PL-04	新しい決まり	ハヘロの承認で確定し、それまで戻す切り替えを残す
+P045	21_UIUX方針_20261122.md		45	PL-04	新しい決まり	こちらが気づいた所は直さず、モックで提案する
+P052	21_UIUX方針_20261122.md		52		標準の外：24_UIUX精査の下準備の見る項目	PCで全画面にするかを、精査で画面ごとに見直す
+P055	21_UIUX方針_20261122.md		55		標準の外：進め方の文書	全画面の見直しは、大きさと理由の表をモックで出して決める
+P063	21_UIUX方針_20261122.md		63		標準の外：進め方の文書	どの場面のどの作業のためかを言ってから、変える話を始める
+P067	21_UIUX方針_20261122.md		67		標準の外：24_UIUX精査の下準備・ADR-253	場面1：短文メモと評価を、迷わず付け終える
+P068	21_UIUX方針_20261122.md		68		標準の外：24_UIUX精査の下準備・ADR-253	場面2：本棚に入れる・並べる・消す操作が手元に在る
+P069	21_UIUX方針_20261122.md		69		標準の外：24_UIUX精査の下準備・ADR-253	場面3：本を入れる・書く・公開するが続けてできる
+P070	21_UIUX方針_20261122.md		70		標準の外：24_UIUX精査の下準備・ADR-253	場面4：初めてでも、Kindleの取込が最後まで終わる
+P071	21_UIUX方針_20261122.md		71		標準の外：24_UIUX精査の下準備・ADR-253	場面5：ホームの部品を足す・外す・並べる・大きさを変える
+P072	21_UIUX方針_20261122.md		72		標準の外：24_UIUX精査の下準備・ADR-253	場面6：名前を打てば、本や本棚が出てくる
+P073	21_UIUX方針_20261122.md		73		標準の外：24_UIUX精査の下準備・ADR-253	場面7：設定に入って、変えて、出られる
+P074	21_UIUX方針_20261122.md		74		標準の外：24_UIUX精査の下準備・ADR-253	場面8：初めて開いて、まず何をするかが分かる
+P076	21_UIUX方針_20261122.md		76	PL-06	新しい決まり	使いやすさは、操作感を先に、見た目を後に見る
+P080	21_UIUX方針_20261122.md		80	PR-01	新しい決まり	見る点1：最後まで終わり、行き止まりが無い
+P081	21_UIUX方針_20261122.md		81	PR-02	新しい決まり	見る点2：次に押す物が見え、進んだと分かる
+P082	21_UIUX方針_20261122.md		82	PR-03	新しい決まり	見る点3：画面の中に在り、指で押せ、手元に残る
+P083	21_UIUX方針_20261122.md		83	PR-04	新しい決まり	見る点4：押す回数・切り替え・入力が少ない
+P084	21_UIUX方針_20261122.md		84	PR-05	新しい決まり	見る点5：押してから変わるまでが速い
+P085	21_UIUX方針_20261122.md		85	PR-06	新しい決まり	見る点6：そろえ・色・文字・余白が整っている
+P089	21_UIUX方針_20261122.md		89	PL-06	新しい決まり	慣れた操作を壊さない
+P090	21_UIUX方針_20261122.md		90	PL-05	新しい決まり	今ある物を、見せずに無くさない
+P092	21_UIUX方針_20261122.md		92	PL-02	新しい決まり	決まりと原則は、目的でなく道具として使う
+P096	21_UIUX方針_20261122.md		96	PL-02	新しい決まり	一般の原則は見落とし探しに使い、採否の決め手にしない
+P097	21_UIUX方針_20261122.md		97	PL-02	新しい決まり	ui-standardsは作る時の作法に使い、変える理由にしない
+P098	21_UIUX方針_20261122.md		98	AC-01	新しい決まり	44pxなどの目安は、見た目を大きくする理由にしない
+P099	21_UIUX方針_20261122.md		99	PL-02	新しい決まり	自動の検査を、使いやすくなった証拠にしない
+P100	21_UIUX方針_20261122.md		100	PL-02	新しい決まり	ほかのアプリの例は参考にし、そのまま写さない
+P101	21_UIUX方針_20261122.md		101	PL-02	新しい決まり	この方針に合う事を、採否の理由にしない
+P103	21_UIUX方針_20261122.md		103	PL-03	新しい決まり	原則とハヘロの言った事がぶつかれば、言った事を取る
+P111	21_UIUX方針_20261122.md		111	PL-02	新しい決まり	決まりや原則に合う事を、良くなった判定に使わない
+P112	21_UIUX方針_20261122.md		112	PL-02	新しい決まり	検査が通る事を、良くなった判定に使わない
+P113	21_UIUX方針_20261122.md		113	PL-02	新しい決まり	画像やモックの見た目を、良くなった判定に使わない
+P117	21_UIUX方針_20261122.md		117		標準の外：進め方の文書	実装するAIは、手数・止まった所・届くか・待ちを見る
+P118	21_UIUX方針_20261122.md		118		標準の外：進め方の文書	管理役のAIは、見せた物との違いと無くなる物を見る
+P119	21_UIUX方針_20261122.md		119		標準の外：進め方の文書	ハヘロは、実機で感触と慣れた操作の変化を見る
+P123	21_UIUX方針_20261122.md		123		標準の外：進め方の文書	比べる作業を、場面ごとに先に決めておく
+P124	21_UIUX方針_20261122.md		124		標準の外：進め方の文書	前後の版で、同じ作業を同じ終わりまで通す
+P125	21_UIUX方針_20261122.md		125		標準の外：進め方の文書	手数・止まった所・押し間違い・画面外の操作を比べる
+P126	21_UIUX方針_20261122.md		126		標準の外：進め方の文書	悪くなった点も書く
+P130	21_UIUX方針_20261122.md		130		標準の外：進め方の文書	AIが測った結果は候補にとどめ、確定にしない
+P131	21_UIUX方針_20261122.md		131	PL-04	新しい決まり	確定は、ハヘロが機能ごとに実機で使って承認してからする
+P132	21_UIUX方針_20261122.md		132		標準の外：進め方の文書	機能の単位は、部品でなく場面1つにする
+P133	21_UIUX方針_20261122.md		133		標準の外：進め方の文書	画像を見て「良い」でも、使って承認するまで確定にしない
+P134	21_UIUX方針_20261122.md		134		標準の外：進め方の文書	確かめられない所は「確かめていない」と書いて渡す
+P136	21_UIUX方針_20261122.md		136	PL-01	新しい決まり	良くなった条件は、手数と止まりが増えず承認が在る事
+P144	21_UIUX方針_20261122.md		144		標準の外：進め方の文書	手順1：モックで方針を決め、ハヘロが決めてから作る
+P145	21_UIUX方針_20261122.md		145		標準の外：進め方の文書	手順2：作って、承認まで戻せる切り替えを残す
+P146	21_UIUX方針_20261122.md		146		標準の外：進め方の文書	手順3：機能ができたら、ハヘロが実機で使う
+P147	21_UIUX方針_20261122.md		147		標準の外：進め方の文書	手順4：承認で確定し、戻すと言われたら切り替えで戻す
+P151	21_UIUX方針_20261122.md		151		標準の外：進め方の文書	見た目も操作も変わらない変更は、見せずに進めてよい
+P152	21_UIUX方針_20261122.md		152		標準の外：進め方の文書	部品1つの中の変更は、モックを見せ、使って承認
+P153	21_UIUX方針_20261122.md		153		標準の外：進め方の文書	画面1つの配置や流れは、手数と無くなる物も見せる
+P154	21_UIUX方針_20261122.md		154		標準の外：進め方の文書	複数の画面に及ぶ変更は、及ぶ画面と順番も見せる
+P156	21_UIUX方針_20261122.md		156		標準の外：進め方の文書	見た目も操作も変わらない物は、後で前後の画像で知らせる
+P157	21_UIUX方針_20261122.md		157		標準の外：進め方の文書	不具合の直しでも、操作が変わる時は上の段で扱う
+P158	21_UIUX方針_20261122.md		158		標準の外：進め方の文書	描き方やタッチの仕組みの変更は、画面の変更として扱う
+P159	21_UIUX方針_20261122.md		159		標準の外：進め方の文書	段に迷う時は、上の段で扱う
+P163	21_UIUX方針_20261122.md		163		標準の外：進め方の文書（21 か 24	モックは最初に、決めてほしい事を1行で書く
+P164	21_UIUX方針_20261122.md		164		標準の外：進め方の文書（21 か 24	診断や質問でなく、直した後の姿を見せる
+P165	21_UIUX方針_20261122.md		165		標準の外：進め方の文書（21 か 24	案は、同じ形・同じ縮尺で並べる
+P166	21_UIUX方針_20261122.md		166		標準の外：進め方の文書（21 か 24	実際に作れる物だけを見せ、仮の所は仮と書く
+P167	21_UIUX方針_20261122.md		167		標準の外：進め方の文書（21 か 24	手数・迷いやすい所・悪くなる点・無くなる物を書く
+P168	21_UIUX方針_20261122.md		168		標準の外：進め方の文書（21 か 24	モックの文は短くする
+P172	21_UIUX方針_20261122.md		172	PL-04	新しい決まり	頼まれていない所を、勝手に変えない
+P173	21_UIUX方針_20261122.md		173		標準の外：進め方の文書	気づいた事は、どの場面で何が起きるかを書いて提案する
+P174	21_UIUX方針_20261122.md		174		標準の外：進め方の文書	提案は機能ごとにまとめ、1件ずつ小出しにしない
+P175	21_UIUX方針_20261122.md		175		標準の外：進め方の文書	ハヘロが挙げた事を、こちらの提案より先に扱う
+P176	21_UIUX方針_20261122.md		176	PL-04	新しい決まり	進めるのは、ハヘロが採った物だけにする
+P180	21_UIUX方針_20261122.md		180		標準の外：進め方の文書	急ぎの直しは先に直し、後で前後を見せる
+P181	21_UIUX方針_20261122.md		181		標準の外：進め方の文書	方針に当てはめにくい時は、理由を書いて聞く
+P182	21_UIUX方針_20261122.md		182	PL-02	新しい決まり	この方針を守る事自体を、目的にしない
+P188	21_UIUX方針_20261122.md		188	PL-01	新しい決まり	決まりや数値に合わせる事だけを理由に、画面を変えない
+P189	21_UIUX方針_20261122.md		189	PL-04	新しい決まり	不満の出ていない所を、こちらの見つけた課題で変えない
+P190	21_UIUX方針_20261122.md		190		標準の外：進め方の文書	見せた物と違う変更を、黙って入れない
+P191	21_UIUX方針_20261122.md		191	PL-05	新しい決まり	今あるボタンや操作を、見せずに無くさない
+P192	21_UIUX方針_20261122.md		192	PL-02	新しい決まり	検査や画像を、使いやすくなった証拠にしない
+P193	21_UIUX方針_20261122.md		193		標準の外：進め方の文書	診断や質問の並びだけで、判断を求めない
+P194	21_UIUX方針_20261122.md		194		標準の外：進め方の文書	同じ所の直しが重なったら、止まって全体の形を見る
+P202	21_UIUX方針_20261122.md		202	VS-04	新しい決まり	同じ役割の部品は、同じ線にそろえる
+P203	21_UIUX方針_20261122.md		203	VS-01	新しい決まり	グラデーションを使わず、名前の在る色を使う
+P204	21_UIUX方針_20261122.md		204	CP-09	新しい決まり	文言は短く、ボタンは絵と短い言葉の組にする
+P205	21_UIUX方針_20261122.md		205	VS-02	新しい決まり	スマホは1画面の情報を減らし、区切りは面と余白で作る
+P206	21_UIUX方針_20261122.md		206	AC-01	新しい決まり	44pxは目安。広げる時も見た目は変えない
+P207	21_UIUX方針_20261122.md		207	VS-05	新しい決まり	絵文字と、意味の無い印を使わない
+P209	21_UIUX方針_20261122.md		209	PL-01	新しい決まり	見た目の基準は変える時に見る。合わない事を理由に変えない
+P210	21_UIUX方針_20261122.md		210	OP-01	新しい決まり	細かい決まりの正本は、ui-standardsにする
+P212	21_UIUX方針_20261122.md		212	PL-06	新しい決まり	優先の順は、操作感・慣れ・そろい・見た目の綺麗さ
+P214	21_UIUX方針_20261122.md		214	AC-01	新しい決まり	押せる範囲を広げるために、行を間延びさせない
+P215	21_UIUX方針_20261122.md		215	PL-06	新しい決まり	そろえるために、慣れた操作や今ある物を変えない
+P216	21_UIUX方針_20261122.md		216		標準の外：進め方の文書	綺麗にするだけの変更は、画面1つの変更と同じ扱いにする
+P277	21_UIUX方針_20261122.md		277	PL-02	新しい決まり	人を集めて測らず、確かめる人はハヘロ1人とする
+P345	21_UIUX方針_20261122.md		345		捨てた（history.md）	確定した方針は、設計書を今の規格へ移す時に入れる
+U025b	docs/archive/ui-standards-20261230.md	§1	29		checks.md（機械が読む表・検査の設定）	送り先の設定の閉じ方（イシュー#1065 で足した行）
+U041b	docs/archive/ui-standards-20261230.md	§1	45		checks.md（機械が読む表・検査の設定）	広告の1枚の閉じ方（イシュー#1065 で足した行）
+U155b	docs/archive/ui-standards-20261230.md	§3	161		checks.md（機械が読む表・検査の設定）	記事の中身を書く所は「エディタ」と呼ぶ（イシュー#1065 で足した行）
+U155c	docs/archive/ui-standards-20261230.md	§3	162		checks.md（機械が読む表・検査の設定）	運営の広告・自分の Amazon アソシエイト ID（イシュー#1065 で足した行）

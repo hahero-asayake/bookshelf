@@ -1,6 +1,6 @@
 // @vitest-environment node
 // 監査で巡回する画面の一覧 (tests/audit/screens.js) の網羅を確かめる (docs/audit/machine-checks.md §1-1)。
-// S.define の全 ID と ui-standards §1 の表の全行が、一覧か「対象外（理由つき）」のどちらかに載っていること。
+// S.define の全 ID と期待の表 (docs/ui-standards/ops-table.md) の全行が、一覧か「対象外（理由つき）」のどちらかに載っていること。
 // 新しい面を足して一覧に載せ忘れると、ここで落ちる。
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ function definedSurfaceIds() {
 }
 
 function standardOpsRows() {
-    const lines = readFileSync(join(ROOT, 'docs/ui-standards.md'), 'utf-8').split(/\r?\n/);
+    const lines = readFileSync(join(ROOT, 'docs/ui-standards/ops-table.md'), 'utf-8').split(/\r?\n/);
     const head = lines.findIndex((l) => l.startsWith('| 面 |'));
     const rows = [];
     for (let k = head + 2; k < lines.length && lines[k].startsWith('|'); k++) rows.push(lines[k].split('|')[1].trim());
@@ -46,13 +46,13 @@ describe('監査の画面の一覧の網羅', () => {
         expect(listedSurfaces.filter((id) => !defined.includes(id))).toEqual([]);
     });
 
-    it('ui-standards §1 の表の全行が、一覧か対象外に載っている', () => {
+    it('期待の表 (docs/ui-standards/ops-table.md) の全行が、一覧か対象外に載っている', () => {
         const rows = standardOpsRows();
         expect(rows.length).toBeGreaterThan(20);
         expect(rows.filter((row) => !listedRows.some((label) => row.startsWith(label)))).toEqual([]);
     });
 
-    it('一覧にある §1 の行の名前は、実際の表にある (古い名前が残っていない)', () => {
+    it('一覧にある期待の表の行の名前は、実際の表にある (古い名前が残っていない)', () => {
         const rows = standardOpsRows();
         expect(listedRows.filter((label) => !rows.some((row) => row.startsWith(label)))).toEqual([]);
     });

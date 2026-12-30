@@ -1,4 +1,4 @@
-// 標準操作マトリクス打鍵 (docs/ui-standards.md §1 が正)
+// 標準操作マトリクス打鍵 (期待の表は docs/ui-standards/ops-table.md が正)
 // 「閉じたい/戻りたい」の標準操作 (ESC / スマホ戻る=履歴統合 / 枠外クリック) が
 // 全モーダル・シートで効くことを担保する。新しい面を作ったらここに行を足す。
 import { test, expect } from './helpers/test-base.js';

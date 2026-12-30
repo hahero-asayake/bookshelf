@@ -1,9 +1,9 @@
 // 監査で巡回する全画面の一覧 (docs/audit/machine-checks.md §1)。データだけを持つ (開き方は open.js)。
 //   surfaces  対応する S.define の ID (js/bookshelf.js _defineSurfaces)
-//   std1      対応する docs/ui-standards.md §1 の表の行 (「面」の列の先頭の文字)
+//   std1      対応する docs/ui-standards/ops-table.md の表の行 (「面」の列の先頭の文字)
 //   scope     その面の中だけを測る (ポップオーバー・メニュー・バナー・シート・本の詳細の欄など、背後に元の画面が残る面)。
 //             背後の画面の崩れは、背後の画面の行で数える (同じ崩れを面の数だけ数えない)
-// S.define の全 ID と §1 の表の全行が、ここか EXCLUDED のどちらかに載っていることを
+// S.define の全 ID と期待の表の全行が、ここか EXCLUDED のどちらかに載っていることを
 // tests/unit/audit-screens-coverage.test.js が確かめる。
 export const SCREENS = [
     { id: 'home', title: 'ホーム', group: 'main' },

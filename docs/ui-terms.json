@@ -1,36 +1,36 @@
 {
-  "comment": "用語表の正本 (docs/audit/machine-checks.md §5-2)。docs/ui-standards.md §3 の表は人が読む写しで、table の2列がこのファイルと食い違うと npm run lint:terms が落ちる。",
+  "comment": "用語表の正本 (docs/audit/machine-checks.md §5-2)。docs/ui-standards/terms-table.md は npm run terms:table で作る人が読む写しで (手で直さない)、table の「正」「使わない」がこのファイルと食い違うと npm run lint:terms が落ちる。",
   "terms": [
     {
       "id": "article-editor",
-      "table": { "preferred": "記事エディタ（記事を書いて公開する画面の名前）", "avoid": "公開の記事一覧" },
+      "table": { "preferred": "記事エディタ（記事を書いて公開する画面の名前）", "avoid": "公開の記事一覧", "note": "入口（左ナビ）・題・⌘K・キーの一覧・ホームの始め方のボタンで同じ字（イシュー#984）。動作の字（［公開］・push）は別" },
       "preferred": ["記事エディタ"],
       "comment": "画面の名前 (イシュー#984・ハヘロ決裁 2026-12-20)。入口 (左ナビ)・題・⌘K・キーの一覧・ホームの始め方のボタンで同じ字。動作の字 (［公開］・push) は別。",
       "avoid": [{ "pattern": "公開の記事一覧" }]
     },
     {
       "id": "editor-screen",
-      "table": { "preferred": "エディタ（記事の中身を書く所）", "avoid": "書く画面" },
+      "table": { "preferred": "エディタ（記事の中身を書く所）", "avoid": "書く画面", "note": "機能の名前は「記事エディタ」のまま（ハヘロの指摘 2026-12-30・イシュー#1065）" },
       "preferred": ["エディタ"],
       "comment": "ハヘロの指摘 2026-12-30 (イシュー#1065)。機能の名前は「記事エディタ」のまま。",
       "avoid": [{ "pattern": "書く画面" }]
     },
     {
       "id": "affiliate-id",
-      "table": { "preferred": "運営の広告 / 自分の Amazon アソシエイト ID", "avoid": "運営のタグ・自分のタグ・アソシエイト タグ" },
+      "table": { "preferred": "運営の広告 / 自分の Amazon アソシエイト ID", "avoid": "運営のタグ・自分のタグ・アソシエイト タグ", "note": "「タグ」は記事のタグだけに使う（ハヘロの指摘 2026-12-30・イシュー#1065）" },
       "preferred": ["運営の広告", "自分の Amazon アソシエイト ID"],
       "comment": "「タグ」は記事のタグだけに使う (ハヘロの指摘 2026-12-30・イシュー#1065)。",
       "avoid": [{ "pattern": "運営のタグ" }, { "pattern": "自分のタグ" }, { "pattern": "アソシエイト タグ" }]
     },
     {
       "id": "import",
-      "table": { "preferred": "取り込む（動詞）/ 取込（複合名詞: 取込データ・取込モーダル）", "avoid": "インポート" },
+      "table": { "preferred": "取り込む（動詞）/ 取込（複合名詞: 取込データ・取込モーダル）", "avoid": "インポート", "note": "UI表面ではカタカナ避け" },
       "preferred": ["取り込む", "取込"],
       "avoid": [{ "pattern": "インポート" }]
     },
     {
       "id": "hub",
-      "table": { "preferred": "Asayake アカウント（保存先・ログイン・課金）/ Asayake Reads（読む場）", "avoid": "Asayake ハブ・公開ハブ・ハブ・Hub・hub" },
+      "table": { "preferred": "Asayake アカウント（保存先・ログイン・課金）/ Asayake Reads（読む場）", "avoid": "Asayake ハブ・公開ハブ・ハブ・Hub・hub", "note": "指す物で2つに分ける（ADR-238）。保存・同期・ログイン・課金・容量＝Asayake アカウント、読む・公開・新着・索引＝Asayake Reads（普通の語は「公開サイト」）。どちらか分からない「ハブ」は書かない。旧語は lint:terms が語ごとの上限（baseline の terms.old・legal も数える）で見張る。運営宛ての件名「bookshelf ハブ」は除外（ui-terms.json の allowExact）" },
       "preferred": ["Asayake アカウント", "Asayake Reads"],
       "comment": "旧語 (ADR-238)。old の付いた avoid は語ごとに数え、legal も合わせて tests/audit/baseline.json の terms.old の上限と比べる。allowExact は残す字 (運営宛ての件名・内側の名前) の除外の表。",
       "avoid": [
@@ -55,19 +55,19 @@
     },
     {
       "id": "plugin",
-      "table": { "preferred": "プラグイン", "avoid": "拡張（※ブラウザ拡張機能と衝突するため）" },
+      "table": { "preferred": "プラグイン", "avoid": "拡張（※ブラウザ拡張機能と衝突するため）", "note": "「拡張機能」はChrome拡張専用（ADR-054でUI表面から消滅）。例外はプラグインの出どころの見出し「拡張」だけ（次の行・用語表の allowExact）" },
       "preferred": ["プラグイン"],
       "avoid": [{ "pattern": "拡張", "notInside": ["拡張子"], "allowExact": ["拡張", "入れた拡張はまだありません。", "公式と拡張の管理"] }]
     },
     {
       "id": "plugin-origin",
-      "table": { "preferred": "公式 / 拡張（プラグインの出どころ）", "avoid": "標準機能" },
+      "table": { "preferred": "公式 / 拡張（プラグインの出どころ）", "avoid": "標準機能", "note": "プラグインの専用ページの群の見出し。配布元が出す物＝公式、利用者が入れた物＝拡張（ハヘロ決裁 2026-12-16・イシュー#943）。文の中では「公式のプラグイン」" },
       "preferred": ["公式", "拡張"],
       "avoid": [{ "pattern": "標準機能" }]
     },
     {
       "id": "import-bookmark",
-      "table": { "preferred": "取込ブックマーク", "avoid": "取込用ブックマーク・ブックマークレット" },
+      "table": { "preferred": "取込ブックマーク", "avoid": "取込用ブックマーク・ブックマークレット", "note": "複合名詞規則（取込データ等）に合わせる。ブックマーク名は「Kindle取込」" },
       "preferred": ["取込ブックマーク"],
       "avoid": [{ "pattern": "取込用ブックマーク" }, { "pattern": "ブックマークレット" }]
     },
@@ -79,55 +79,55 @@
     },
     {
       "id": "page",
-      "table": { "preferred": "ページ（自分のページ・公開ページ）", "avoid": "頁" },
+      "table": { "preferred": "ページ（自分のページ・公開ページ）", "avoid": "頁", "note": "自分の公開ページは「自分のページ」（イシュー#816）" },
       "preferred": ["ページ"],
       "avoid": [{ "pattern": "頁" }]
     },
     {
       "id": "local-folder",
-      "table": { "preferred": "この端末のフォルダ", "avoid": "同期フォルダ・保存フォルダ・この端末保存" },
+      "table": { "preferred": "この端末のフォルダ", "avoid": "同期フォルダ・保存フォルダ・この端末保存", "note": "保存先の3種（この端末のフォルダ / GitHub / Asayake アカウント）の1つの呼び名（イシュー#837）" },
       "preferred": ["この端末のフォルダ"],
       "avoid": [{ "pattern": "同期フォルダ" }, { "pattern": "保存フォルダ" }, { "pattern": "この端末保存" }]
     },
     {
       "id": "storage",
-      "table": { "preferred": "保存先", "avoid": "同期先" },
+      "table": { "preferred": "保存先", "avoid": "同期先", "note": "未接続の知らせは「保存先が未接続です」（イシュー#837）" },
       "preferred": ["保存先"],
       "avoid": [{ "pattern": "同期先" }]
     },
     {
       "id": "install",
-      "table": { "preferred": "インストール", "avoid": "導入" },
+      "table": { "preferred": "インストール", "avoid": "導入", "note": "プラグインを入れる操作。GitHub アプリの画面の語も同じ（イシュー#837）" },
       "preferred": ["インストール"],
       "avoid": [{ "pattern": "導入" }]
     },
     {
       "id": "app-release",
-      "table": { "preferred": "バージョン", "avoid": "アプリの版" },
+      "table": { "preferred": "バージョン", "avoid": "アプリの版", "note": "アプリの版の名前（v1.0.0 等）を指す。読み込みの番号（?v=）は「アプリの更新の番号」と書く。記事・プラグインの「別の版」「新しい版」は避ける語に当たらない（イシュー#875）" },
       "preferred": ["バージョン"],
       "avoid": [{ "pattern": "アプリの版" }]
     },
     {
       "id": "like",
-      "table": { "preferred": "スキ（記事に付ける印）", "avoid": "いいね" },
+      "table": { "preferred": "スキ（記事に付ける印）", "avoid": "いいね", "note": "Asayake Reads の記事に付ける印（/like・イシュー#925）。数と付けた人（URL の名前を持つ人だけ）を記事のページに出す（イシュー#979）" },
       "preferred": ["スキ"],
       "avoid": [{ "pattern": "いいね" }]
     },
     {
       "id": "push",
-      "table": { "preferred": "push（記事を送り先へ送る）/ 未push / push済 / push後に変更あり", "avoid": "プッシュ" },
+      "table": { "preferred": "push（記事を送り先へ送る）/ 未push / push済 / push後に変更あり", "avoid": "プッシュ", "note": "アプリは記事を送り先へ push するだけで、公開する/しないは Asayake Reads の管理画面で決める（イシュー#966・ADR-230）。札は「未push・push済・push後に変更あり」。英字のまま書き、カタカナにしない" },
       "preferred": ["push", "未push", "push済", "push後に変更あり"],
       "avoid": [{ "pattern": "プッシュ" }]
     },
     {
       "id": "push-dest",
-      "table": { "preferred": "送り先（push の送り先：Asayake Reads / GitHub）", "avoid": "送信先・push先" },
+      "table": { "preferred": "送り先（push の送り先：Asayake Reads / GitHub）", "avoid": "送信先・push先", "note": "記事一覧の「送り先：Asayake Reads」の行（イシュー#966）" },
       "preferred": ["送り先"],
       "avoid": [{ "pattern": "送信先" }, { "pattern": "push先" }]
     },
     {
       "id": "hub-admin",
-      "table": { "preferred": "管理画面（Asayake Reads の /me）", "avoid": "管理ページ" },
+      "table": { "preferred": "管理画面（Asayake Reads の /me）", "avoid": "管理ページ", "note": "名前・自己紹介・アイコン・公開する/しないを変える所（イシュー#966）。課金の「管理ページ」（Stripe の画面・用語表の allowExact）とは別" },
       "preferred": ["管理画面"],
       "avoid": [{ "pattern": "管理ページ", "allowExact": ["管理ページの URL が取得できませんでした"] }]
     }

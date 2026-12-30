@@ -1,4 +1,4 @@
-// 画面の文言の型の件数上限 (イシュー#948・docs/ui-standards.md §3・docs/audit/machine-checks.md §5-3 / npm run lint:copy)。
+// 画面の文言の型の件数上限 (イシュー#948・docs/ui-standards/CP.md・docs/audit/machine-checks.md §5-3 / npm run lint:copy)。
 // scripts/extract-ui-strings.mjs が書いた _local/ui-strings.json に、規則の正本 docs/ui-copy-rules.json を当てる。
 // legal を除き、同じ字は1件として数える。規則ごとの件数が tests/audit/baseline.json の copy.style.<id> を超えたら exit 1
 // (下回っても落とさない。直したら上限を下げる)。
@@ -59,7 +59,7 @@ if (missing) {
     process.exit(2);
 }
 if (failed) {
-    console.error(`\n違反: ${failed} 件の規則で、文言の型が上限を超えています。docs/ui-standards.md §3 に沿って直してください。`);
+    console.error(`\n違反: ${failed} 件の規則で、文言の型が上限を超えています。docs/ui-standards/CP.md に沿って直してください。`);
     process.exit(1);
 }
 console.log('\nOK: 文言の型はすべて上限以内');
