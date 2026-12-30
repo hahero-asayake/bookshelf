@@ -15,6 +15,7 @@ export const SCREENS = [
     { id: 'shelf', title: '本棚の一覧', group: 'main' },
     { id: 'shelf-empty', title: '空の本棚', group: 'empty' },
     { id: 'shelf-tree-menu', scope: true, title: '本棚ツリーの「…」メニュー', group: 'main', std1: ['本棚ツリーの「…」メニュー'] },
+    { id: 'sidebar-add-menu', scope: true, title: '見出し「本棚」の「＋」のメニュー', group: 'main', std1: ['見出し「本棚」の「＋」のメニュー'] },
     { id: 'popover-filter', scope: true, title: 'フィルターのポップオーバー', group: 'main', std1: ['ヘッダーのポップオーバー'] },
     { id: 'popover-display', scope: true, title: '表示のポップオーバー', group: 'main', std1: ['ヘッダーのポップオーバー'] },
     { id: 'popover-search', scope: true, title: '検索のポップオーバー', group: 'main', std1: ['ヘッダーのポップオーバー'] },

@@ -253,6 +253,52 @@ class _BookshelfListMethods {
         }, 0);
     }
 
+    // 見出し「本棚」の「＋」のメニュー (イシュー#1111・ADR-268): 本棚を追加・本を取り込む・本を手動で追加。
+    // 作りは木の「⋯」と同じ (押すたびに作り、閉じたら消す・キーは重なり管理役の menuKeys)。もう一度押すと閉じる
+    _toggleSidebarAddMenu(btn) {
+        if (this._sidebarAddMenuClose) { this._sidebarAddMenuClose(); return; }
+        const menu = document.createElement('div');
+        menu.id = 'sidebar-add-menu';
+        menu.className = 'tree-node-menu sidebar-add-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', '本棚または本を追加');
+        const ico = (n) => window.renderIcon(n, { size: 16 });
+        menu.innerHTML = `
+            <button type="button" role="menuitem" data-act="shelf">${ico('plus')}<span>本棚を追加</span></button>
+            <button type="button" role="menuitem" data-act="import">${ico('download')}<span>本を取り込む</span></button>
+            <button type="button" role="menuitem" data-act="manual">${ico('book-plus')}<span>本を手動で追加</span></button>`;
+        document.body.appendChild(menu);
+        const cleanup = () => {
+            if (this._sidebarAddMenuClose !== cleanup) return; // 管理役の onClose 経由と二重に呼ばれても1回だけ
+            this._sidebarAddMenuClose = null;
+            btn.setAttribute('aria-expanded', 'false');
+            document.removeEventListener('click', onOutside, true);
+            document.removeEventListener('keydown', onKey, true);
+            menu.remove();
+            this._overlays().close('sidebar-add-menu', { reason: 'button' });
+        };
+        // 「＋」の押しは上の切り替えが閉じるので、ここでは見ない
+        const onOutside = (e) => { if (window.Surface.isOutside(e, menu) && !btn.contains(e.target)) cleanup(); };
+        const onKey = (e) => { if (window.Surface.isEsc(e)) cleanup(); };
+        this._sidebarAddMenuClose = cleanup;
+        btn.setAttribute('aria-expanded', 'true');
+        this._overlays().open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => cleanup() });
+        this._placeAnchoredMenu(btn, menu, { align: window.viewport.isNarrow() ? 'end' : 'start', inset: 8, gap: 8 });
+        menu.addEventListener('click', (e) => {
+            const act = e.target.closest('[data-act]')?.dataset.act;
+            if (!act) return;
+            // 開いた小窓を閉じた後に「＋」へ戻るよう、先にフォーカスを戻す (#935 と同じ)
+            cleanup();
+            btn.focus({ preventScroll: true });
+            if (act === 'shelf') this.showBookshelfForm();
+            else if (act === 'import') this.showImportModal();
+            else this.showAddBookModal();
+        });
+        document.addEventListener('click', onOutside, true);
+        document.addEventListener('keydown', onKey, true);
+        menu.querySelector('button').focus({ preventScroll: true });
+    }
+
     // イシュー#942 (ADR-227・表 #1): 登録簿の自動の本棚を「すべての本」のすぐ下に足す。手の本棚の木の外＝⋯・ドラッグ・開閉なし。
     // 冊数は登録簿の中身の数。data-special="1" で並べ替えのつまみ (canDrag) から外す。atTop は「すべての本」が無い時の置き場
     _renderSmartShelfRows(container, atTop = false) {

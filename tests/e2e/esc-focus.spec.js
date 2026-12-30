@@ -3,6 +3,7 @@
 // - ⌘K パレットは結果欄へ Tab で移った後も Esc で閉じる
 // - 面を閉じたらフォーカスは開いた元へ戻る (js/overlay-manager.js _restoreFocus)
 import { test, expect } from './helpers/test-base.js';
+import { pressAddShelf } from './helpers/add-shelf.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -78,7 +79,7 @@ test.describe('引き出しの上の面を Esc で閉じる (幅900px以下 Chro
         // 引き出しの上に積む面は「本棚を追加」のフォーム (イシュー#765 で ⌘K・検索は引き出しを閉じてから開くようになり
         // 引き出しの上に積まなくなった＝17表 R33k。⌘K の側は back-nav-matrix の R33k が見る)
         const form = page.locator('#bookshelf-form-modal');
-        await page.locator('#sidebar-add-bookshelf').filter({ visible: true }).first().click();
+        await pressAddShelf(page);
         await expect(form).toBeVisible();
 
         await page.keyboard.press('Escape');

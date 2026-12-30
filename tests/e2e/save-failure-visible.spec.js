@@ -8,6 +8,7 @@
 // 再試行の間隔は E2E 用のフラグ (bookshelf.flag.syncRetryDelaysMs) で短くする。
 import fs from 'node:fs';
 import { test, expect } from './helpers/test-base.js';
+import { pressAddShelf } from './helpers/add-shelf.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import {
     installFakeGitHub, FAKE_GITHUB,
@@ -106,7 +107,7 @@ async function openTreeMenu(page, slug) {
 
 async function createShelf(page, remote, name) {
     const before = await remoteSlugs(remote);
-    await page.locator('#sidebar-add-bookshelf').click();
+    await pressAddShelf(page);
     await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
     await page.locator('#bookshelf-name').fill(name);
     await page.locator('#save-bookshelf-form').click();

@@ -2,6 +2,7 @@
 //  - コントラスト比は目視ではなく getComputedStyle(実背景/実文字色) から WCAG 相対輝度式で実測する
 //  - ライト(既定)とダーク(dark-theme プラグイン)の両方で検証する (片方だけ通る配色が典型的な穴)
 import { test, expect } from './helpers/test-base.js';
+import { pressAddShelf } from './helpers/add-shelf.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -96,7 +97,7 @@ test.describe('U-4: --line/--line2 文字色流用の再発防止 (実測)', () 
         await bootApp(page);
 
         // 実際のユーザ経路: 本棚を新規作成→アイコン選択トリガをクリックしてピッカーを開く
-        await page.locator('#sidebar-add-bookshelf').click();
+        await pressAddShelf(page);
         await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
         await page.locator('#bookshelf-icon-trigger').click();
         const modal = page.locator('#icon-picker-modal');
@@ -147,7 +148,7 @@ test.describe('U-4: --line/--line2 文字色流用の再発防止 (実測)', () 
         await bootApp(page);
 
         // 実際のユーザ経路: 新規本棚を作成 (0冊) → そのまま画面遷移して空状態を表示
-        await page.locator('#sidebar-add-bookshelf').click();
+        await pressAddShelf(page);
         await page.locator('#bookshelf-name').fill('U4空本棚');
         await page.locator('#save-bookshelf-form').click();
         await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);

@@ -7,6 +7,7 @@
 // (ハブは tests/e2e/helpers/gate-hub.js、GitHub とローカルは storage-fakes.js・状態は Node 側) に残ったファイルを見る。
 // 本棚も画面から作る＝保存先のファイルはアプリ自身が書いた形のまま。
 import { test, expect } from './helpers/test-base.js';
+import { pressAddShelf } from './helpers/add-shelf.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder } from './helpers/storage-fakes.js';
 import { pinnedMemoLanded } from './helpers/plugin-store.js';
@@ -107,7 +108,7 @@ async function createShelf(page, remote, name, { parentSlug } = {}) {
         await openTreeMenu(page, parentSlug);
         await page.locator('#tree-node-menu [data-act="add-child"]').click();
     } else {
-        await page.locator('#sidebar-add-bookshelf').click();
+        await pressAddShelf(page);
     }
     await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
     await page.locator('#bookshelf-name').fill(name);
@@ -232,7 +233,7 @@ for (const { name, boot } of BACKENDS.filter((b) => b.name !== 'ローカルフ�
             // 次の本棚は保存先に届かない。失敗は、その本棚のファイルを書く要求にだけ当てる
             // (同じ時に流れる標準機能の補充などの書き込みに当たると、本棚の保存が通って前提が崩れる・イシュー#667)
             remote.failNextWrites(1, { path: shelfFile(ghost) });
-            await page.locator('#sidebar-add-bookshelf').click();
+            await pressAddShelf(page);
             await page.locator('#bookshelf-name').fill('届かない本棚');
             await page.locator('#save-bookshelf-form').click();
             await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
@@ -263,7 +264,7 @@ for (const { name, boot } of BACKENDS.filter((b) => b.name !== 'ローカルフ�
             await page.waitForTimeout(1500);
 
             // 同じ slug (空いている一番小さい番号) で作り直す
-            await page.locator('#sidebar-add-bookshelf').click();
+            await pressAddShelf(page);
             await page.locator('#bookshelf-name').fill('作り直した本棚');
             await page.locator('#save-bookshelf-form').click();
             await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);

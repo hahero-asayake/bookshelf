@@ -47,6 +47,14 @@ export const OPENERS_MAIN = {
             await node.locator('.tree-more').click();
         },
     },
+    // イシュー#1111: 左の列の「＋」(本棚を追加／本を取り込む／本を手動で追加)
+    'sidebar-add-menu': {
+        root: '#sidebar-add-menu',
+        open: async (page) => {
+            await showSidebar(page);
+            await page.locator('#sidebar-add-bookshelf').click();
+        },
+    },
     'popover-filter': headerPopover('toggle-filter', 'filter-popover'),
     'popover-display': headerPopover('toggle-display', 'display-popover'),
     'popover-search': headerPopover('toggle-search', 'search-popover'),

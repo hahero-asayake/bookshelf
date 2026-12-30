@@ -7,6 +7,7 @@
 //  - push・削除の記事単位 in-flight ガード (_artRunExclusive) と、一覧の公開ボタンの
 //    disabled 制御 (いずれも js/bookshelf.js・イシュー#374案D) を連打で固定する。
 import { test, expect } from './helpers/test-base.js';
+import { pressAddShelf } from './helpers/add-shelf.js';
 import { clickArtRowAct } from './helpers/art-list.js';
 import { canvas, addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue, showArtList, deleteArticleTwice, openArtSheet, closeArtSheet, fillArtTitle } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
@@ -357,7 +358,7 @@ test.describe('保存できていない変更があると公開を止める (イ
             return route.fallback();
         });
         // 保存が要る変更を画面から作る (本棚を1つ足す) → まとめ保存が失敗する
-        await page.locator('#sidebar-add-bookshelf').click();
+        await pressAddShelf(page);
         await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
         await page.locator('#bookshelf-name').fill('保存できない本棚');
         await page.locator('#save-bookshelf-form').click();
@@ -396,7 +397,7 @@ test.describe('ハブの起動の読込が失敗している間は公開を止�
             }
             return route.fallback();
         });
-        await page.locator('#sidebar-add-bookshelf').click();
+        await pressAddShelf(page);
         await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
         await page.locator('#bookshelf-name').fill('保存できない本棚');
         await page.locator('#save-bookshelf-form').click();

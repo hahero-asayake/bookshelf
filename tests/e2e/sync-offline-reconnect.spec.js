@@ -5,6 +5,7 @@
 // step1 (再現) の段階: origin/main でどれが落ちるかを記録する。逆向き (保存先の方が新しい) の期待値は
 // step2 で決めるので、その test は今の挙動を結果に添付するだけ。
 import { test, expect } from './helpers/test-base.js';
+import { pressAddShelf } from './helpers/add-shelf.js';
 import {
     installFakeGitHub, FAKE_GITHUB,
     installFakeLocalFolder, installReloadPermissionPrompt
@@ -61,7 +62,7 @@ async function openTreeMenu(page, slug) {
 /** 画面から本棚を作り、保存先に本棚ファイルが届くまで待つ。作られた slug を返す */
 async function createShelf(page, remote, name) {
     const before = await remoteSlugs(remote);
-    await page.locator('#sidebar-add-bookshelf').click();
+    await pressAddShelf(page);
     await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
     await page.locator('#bookshelf-name').fill(name);
     await page.locator('#save-bookshelf-form').click();

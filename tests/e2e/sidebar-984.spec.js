@@ -35,7 +35,7 @@ const sidebarOrder = (page) => page.evaluate(() => {
     return out.sort((a, b) => a.y - b.y).map((o) => o.text);
 });
 
-const ORDER = ['# 記事', NAME, '# アプリ', '検索', '設定', '# 本棚'];
+const ORDER = ['# 記事', NAME, 'Asayake Reads', '# アプリ', '検索', '設定', '# 本棚'];
 
 async function expectNameSame(page) {
     // 入口 (左ナビ) の字と title

@@ -4,6 +4,7 @@
 // 保存 (saveUserData) だけを差し替える。本棚の操作はすべて画面から行う
 // (ツリーの「…」→ 本棚フォーム・アイコン選択・確認ダイアログ。作法は shelf-file-delete.spec.js と同じ)。
 import { test, expect } from './helpers/test-base.js';
+import { pressAddShelf } from './helpers/add-shelf.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -128,7 +129,7 @@ async function createShelf(page, name, { parentSlug } = {}) {
         await openTreeMenu(page, parentSlug);
         await page.locator('#tree-node-menu [data-act="add-child"]').click();
     } else {
-        await page.locator('#sidebar-add-bookshelf').click();
+        await pressAddShelf(page);
     }
     await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
     await page.locator('#bookshelf-name').fill(name);

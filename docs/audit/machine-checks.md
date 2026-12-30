@@ -32,6 +32,7 @@
 | shelf | 本棚の一覧 | — | — | 全部 |
 | shelf-empty | 空の本棚 | — | — | 全部 |
 | shelf-tree-menu | 本棚ツリーの「…」メニュー | — | 本棚ツリーの「…」メニュー | 全部 |
+| sidebar-add-menu | 見出し「本棚」の「＋」のメニュー | — | 見出し「本棚」の「＋」のメニュー | 全部 |
 | popover-filter / popover-display / popover-search | ヘッダーのポップオーバー3種 | — | ヘッダーのポップオーバー 3 種 | 全部 |
 | bulk-shelf-popover | まとめて本棚に入れるポップオーバー | — | — | 全部 |
 | book-detail | 本の詳細（PCは右ペイン・スマホはシート） | — | 本詳細シート (SP) | 全部 |

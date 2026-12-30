@@ -103,16 +103,19 @@ describe('本の詳細の所属本棚の字下げの木 (イシュー#757)', () 
         expect(t.getAttribute('aria-expanded')).toBe('false');
         expect(t.getAttribute('aria-label')).toBe('「小説」の下の3つを開く');
         // 全部開くと、根は本棚の並び順・子は getChildren の順・字下げは段
-        rowOf('小説').querySelector('.bd-tree-name').click();
+        rowOf('小説').querySelector('.bd-tree-toggle').click();
         rowOf('SF').querySelector('.bd-tree-toggle').click();
         rowOf('技術書').querySelector('.bd-tree-toggle').click();
         expect(visible()).toEqual(['0:小説(3v)', '1:SF(1v)', '2:海外', '1:ミステリー', '0:漫画', '-0:技術書(1v)', '1:プログラミング']);
     });
 
-    it('行のどこを押しても開閉し、押した行の開閉へフォーカスが戻る。もう一度押すと畳む', () => {
+    it('開け閉めは矢印だけ。押した行の矢印へフォーカスが戻り、もう一度押すと畳む (#1111)', () => {
         const app = makeApp();
         app.showBookDetail(book, false);
-        rowOf('小説').querySelector('.bd-tree-name').click();
+        rowOf('小説').click();
+        rowOf('小説').querySelector('.bd-tree-icon').click();
+        expect(visible()).toEqual(['0:小説(3)', '0:漫画', '-0:技術書(1)']);
+        rowOf('小説').querySelector('.bd-tree-toggle').click();
         expect(visible()).toEqual(['0:小説(3v)', '1:SF(1)', '1:ミステリー', '0:漫画', '-0:技術書(1)']);
         const t = rowOf('小説').querySelector('.bd-tree-toggle');
         expect(document.activeElement).toBe(t);
@@ -122,6 +125,24 @@ describe('本の詳細の所属本棚の字下げの木 (イシュー#757)', () 
         // 子の無い行を押しても何も変わらない
         rowOf('漫画').click();
         expect(visible()).toEqual(['0:小説(3)', '0:漫画', '-0:技術書(1)']);
+    });
+
+    it('名前を押すとその本棚を開き、開け閉めはしない。所属でない上の階層も押せる。編集中は押す物にしない (#1111)', () => {
+        const app = makeApp();
+        const opened = [];
+        Object.assign(app, { switchBookshelf: (id) => opened.push(id), _noteRecent() {}, _focusAfterPalette() {} });
+        app.showBookDetail(book, false);
+        const before = visible();
+        for (const name of ['小説', '技術書', '漫画']) rowOf(name).querySelector('button.bd-tree-open').click();
+        expect(opened).toEqual(['shosetsu', 'gijutsu', 'manga']);
+        expect(rowOf('技術書').classList.contains('is-missing')).toBe(true);
+        expect(rowOf('技術書').querySelector('.bd-tree-open').getAttribute('aria-label')).toBe('本棚「技術書」を開く');
+        expect(visible()).toEqual(before);
+        app.showBookDetail(book, true);
+        expect(section().querySelector('.bd-tree-open')).toBeNull();
+        rowOf('小説').querySelector('.bd-tree-name').click();
+        expect(opened).toHaveLength(3);
+        expect(visible()).toEqual(before);
     });
 
     it('本棚の画面から開いた時は、根からその本棚までとその本棚自身を開き、名前を強調する', () => {
@@ -135,8 +156,8 @@ describe('本の詳細の所属本棚の字下げの木 (イシュー#757)', () 
     it('編集: 所属の行にだけ × (title はパス・子がある時は下の段も外れる)。× を押しても開閉しない', () => {
         const app = makeApp();
         app.showBookDetail(book, true);
-        rowOf('小説').click();
-        rowOf('技術書').click();
+        rowOf('小説').querySelector('.bd-tree-toggle').click();
+        rowOf('技術書').querySelector('.bd-tree-toggle').click();
         const xs = Array.from(section().querySelectorAll('.bd-tree-row .remove-from-bookshelf'));
         expect(xs.map((x) => [x.dataset.bookshelfId, x.title, x.textContent])).toEqual([
             ['shosetsu', '「小説」から外す（下の段も外れる）', '×'],
@@ -155,7 +176,7 @@ describe('本の詳細の所属本棚の字下げの木 (イシュー#757)', () 
     it('閲覧⇄編集の切り替え・× の後の書き換えでも、開閉が残る', () => {
         const app = makeApp();
         app.showBookDetail(book, false);
-        rowOf('小説').click();
+        rowOf('小説').querySelector('.bd-tree-toggle').click();
         app.showBookDetail(book, true);
         expect(visible()).toEqual(['0:小説(3v)', '1:SF(1)', '1:ミステリー', '0:漫画', '-0:技術書(1)']);
         // × で SF と下の段が外れた (bookshelf.js のカスケード) 後の書き換え
@@ -184,12 +205,12 @@ describe('本の詳細の所属本棚の字下げの木 (イシュー#757)', () 
     it('別の本を開いた時・閉じた後に開いた時は、既定 (畳む) から作り直す', () => {
         const app = makeApp();
         app.showBookDetail(book, false);
-        rowOf('小説').click();
+        rowOf('小説').querySelector('.bd-tree-toggle').click();
         app.showBookDetail(book2, false);
         expect(visible()).toEqual(['0:小説', '0:漫画']);
         app.showBookDetail(book, false);
         expect(visible()).toEqual(['0:小説(3)', '0:漫画', '-0:技術書(1)']);
-        rowOf('小説').click();
+        rowOf('小説').querySelector('.bd-tree-toggle').click();
         app._closeBookModalDom();
         app.showBookDetail(book, false);
         expect(visible()).toEqual(['0:小説(3)', '0:漫画', '-0:技術書(1)']);

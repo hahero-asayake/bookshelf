@@ -5,6 +5,7 @@
 //   1回押して、残った結果が full の1回分だけである事を見る (変換中の Enter が遅れて効いても half の分が残って落ちる)。
 // Safari は変換を確定した Enter を isComposing:false・keyCode 229 で届ける。CDP では作れないので、その形は合成イベントで見る。
 import { test, expect } from './helpers/test-base.js';
+import { pressAddShelf } from './helpers/add-shelf.js';
 import { seedLibraryForTest, bootAppForTest } from './helpers/gate-setup.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
@@ -67,7 +68,7 @@ const SHELVES = ['すべての本', 'テスト本棚'];   // 見本 (fixture-use
 
 async function openIconPicker(page, tab) {
     await boot(page);
-    await page.locator('#sidebar-add-bookshelf').click();
+    await pressAddShelf(page);
     await page.locator('#bookshelf-icon-trigger').click();
     await expect(page.locator('#icon-picker-modal')).toHaveClass(/show/);
     await page.locator(`#icon-picker-modal .icon-picker-tab[data-tab="${tab}"]`).click();
@@ -102,7 +103,7 @@ const FIELDS = [
         name: '本棚の名前', sel: '#bookshelf-name', half: 'ほん', full: 'ほんだな1041',
         open: async (page) => {
             await boot(page);
-            await page.locator('#sidebar-add-bookshelf').click();
+            await pressAddShelf(page);
             await expect(formModal(page)).toHaveClass(/show/);
         },
         untouched: async (page) => {
@@ -301,7 +302,7 @@ test.describe('⌘K の欄の ↑↓ と Esc', () => {
 test.describe('本棚の名前の画面', () => {
     test('変換中の Esc で画面が閉じず、確定した後の Esc で閉じる', async ({ page }) => {
         await boot(page);
-        await page.locator('#sidebar-add-bookshelf').click();
+        await pressAddShelf(page);
         await expect(formModal(page)).toHaveClass(/show/);
         const ime = await compose(page, '#bookshelf-name', 'ほん');
         await page.keyboard.press('Escape');
@@ -318,6 +319,8 @@ test.describe('本棚の名前の画面', () => {
         await boot(page);
         const opener = page.locator('#sidebar-add-bookshelf');
         await opener.focus();
+        await page.keyboard.press('Enter');   // 「＋」のメニュー (#1111)。1つ目の「本棚を追加」にフォーカスが在る
+        await expect(page.locator('#sidebar-add-menu [data-act="shelf"]')).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(formModal(page)).toHaveClass(/show/);
         await expect(page.locator('#bookshelf-name')).toBeFocused();
@@ -332,7 +335,7 @@ test.describe('本棚の名前の画面', () => {
     // 親を変えた保存は、移す確認の箱を出す。箱を出した Enter の続きが [移動する] を押すと、聞かずに移る
     test('親を変えて名前の欄で Enter → 移す確認の箱が残り、同じ Enter で返事が決まらない', async ({ page }) => {
         await boot(page);
-        await page.locator('#sidebar-add-bookshelf').click();   // 移す先の本棚を足す
+        await pressAddShelf(page);   // 移す先の本棚を足す
         await page.locator('#bookshelf-name').fill('移す先');
         await page.locator('#save-bookshelf-form').click();
         await expect(formModal(page)).not.toHaveClass(/show/);

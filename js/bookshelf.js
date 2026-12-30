@@ -627,11 +627,13 @@ class VirtualBookshelf {
             });
         }
 
-        // サイドバー「本棚を追加」(Phase G)
+        // 左の列の見出し「本棚」の「管理」と「＋」・「記事」の下の Asayake Reads (イシュー#1111・ADR-268)
         const sidebarAddBtn = document.getElementById('sidebar-add-bookshelf');
-        if (sidebarAddBtn) {
-            sidebarAddBtn.addEventListener('click', () => this.showBookshelfForm());
-        }
+        if (sidebarAddBtn) sidebarAddBtn.addEventListener('click', () => this._toggleSidebarAddMenu(sidebarAddBtn));
+        const sidebarManageBtn = document.getElementById('sidebar-manage-bookshelves');
+        if (sidebarManageBtn) sidebarManageBtn.addEventListener('click', () => this.showBookshelfManager());
+        const readsLink = document.getElementById('sidebar-reads');
+        if (readsLink) readsLink.href = `${HubAuth.readsOrigin()}/top`;
 
         // Search (popover 内の input)
         document.getElementById('search-input').addEventListener('input', (e) => {
@@ -5276,6 +5278,9 @@ class VirtualBookshelf {
             const bs = this.bookshelfManager?.getById?.(bookshelfId);
             const slug = bs?.slug || bookshelfId;
             this._navigateFromUi('bookshelf', slug, { replace });
+            // イシュー#1111: 狭い幅では本の詳細が本棚の上に全面で重なる＝残すと URL だけ変わって本棚が見えない。閉じて本棚を見せる
+            // (戻ると #book/ の着地でまた開く)。広い幅では詳細は右の列に残す (今までどおり)
+            if (window.viewport?.isNarrow?.() && document.body.classList.contains('book-detail-pinned')) this._closeBookModalDom();
         }
         // 複数選択中なら一括バーのボタン表示 (本棚から外す等) を本棚に合わせて更新
         if (this.selectMode) this._updateBulkBar();
@@ -7393,7 +7398,9 @@ class VirtualBookshelf {
     // 下に入らず上には入る→上開きへフリップ (is-up)。上下どちらにも入らなければ margin だけ
     // 空けて画面内へ収める (fixed のため scrollIntoView は効かない＝クランプのみで保証する)。
     // 呼ぶたびに向きをリセットするので、開くたびに呼び直せば前回の is-up は残らない。
-    _placeAnchoredMenu(anchorEl, menuEl) {
+    // align: 'center' (既定)・'start' (左端をそろえて右へ広がる)・'end' (右端をそろえて左へ広がる)。
+    // inset はそろえる端を外へずらす幅、gap はアンカーとの間 (イシュー#1111。どちらも既定は 0＝今までどおり)
+    _placeAnchoredMenu(anchorEl, menuEl, { align = 'center', inset = 0, gap = 0 } = {}) {
         menuEl.classList.remove('is-up');
         const margin = 8;
         const anchorRect = anchorEl.getBoundingClientRect();
@@ -7416,8 +7423,8 @@ class VirtualBookshelf {
             const br = bar.getBoundingClientRect();
             if (br.height > 0 && br.top < floor) floor = br.top;
         });
-        const spaceBelow = floor - anchorRect.bottom;
-        const spaceAbove = anchorRect.top;
+        const spaceBelow = floor - anchorRect.bottom - gap;
+        const spaceAbove = anchorRect.top - gap;
         // 縦 (イシュー#749・#752): 上下どちらにも入らない、中をスクロールできるメニューは、下の空きが 120px 以上なら
         // 下に詰めてアンカーの下に出す (下端で挟むとアンカーを覆うため)。下が狭く上が 120px 以上なら、上に詰めて上に出す。
         // スクロールしないメニューは今までどおり挟むだけ。
@@ -7433,12 +7440,14 @@ class VirtualBookshelf {
         let top;
         if (spaceBelow < menuRect.height + margin && spaceAbove >= menuRect.height + margin) {
             menuEl.classList.add('is-up');
-            top = anchorRect.top - menuRect.height;
+            top = anchorRect.top - gap - menuRect.height;
         } else {
-            top = anchorRect.bottom;
+            top = anchorRect.bottom + gap;
         }
         top = Math.max(margin, Math.min(top, floor - menuRect.height - margin));
-        let left = anchorRect.left + anchorRect.width / 2 - menuRect.width / 2;
+        let left = align === 'start' ? anchorRect.left - inset
+            : align === 'end' ? anchorRect.right + inset - menuRect.width
+                : anchorRect.left + anchorRect.width / 2 - menuRect.width / 2;
         left = Math.max(margin, Math.min(left, window.innerWidth - menuRect.width - margin));
         menuEl.style.top = `${top}px`;
         menuEl.style.left = `${left}px`;

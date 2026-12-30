@@ -249,7 +249,9 @@ class _BookDetailMethods {
                     : '<span class="bd-tree-x-cell" aria-hidden="true"></span>');
             rows.push(`<div class="bd-tree-row${n.member ? '' : ' is-missing'}${isCtx ? ' is-context' : ''}${n.below > 0 ? ' has-kids' : ''}" data-shelf-key="${esc(k)}" data-bookshelf-id="${esc(n.bs.id)}" style="--bd-depth:${n.depth}"${isCtx ? ' title="いま開いている本棚"' : ''}>`
                 + `<span class="bd-tree-icon" data-icon-value="${esc(n.bs.iconName || 'library')}">${window.renderIcon(n.bs.iconName || 'library', { size: 12 })}</span>`
-                + `<span class="bd-tree-name">${nameEsc}</span>${toggle}${remove}</div>`);
+                + (isEditMode ? `<span class="bd-tree-name">${nameEsc}</span>`
+                    : `<button class="bd-tree-name bd-tree-open" type="button" aria-label="本棚「${nameEsc}」を開く">${nameEsc}</button>`)
+                + `${toggle}${remove}</div>`);
         }
         return `<div class="bd-tree${isEditMode ? ' is-edit' : ''}">${rows.join('')}</div>`;
     }
@@ -328,13 +330,16 @@ class _BookDetailMethods {
             });
         });
 
-        // イシュー#757: 木の開閉。×を除いた行のどこを押しても、その行の下を開く／畳む
+        // イシュー#1111 (ADR-268 決定4): 開け閉めは右端の矢印だけ。本棚の名前を押すと、その本棚を開く (左の列で押した時と同じ道)
         root.querySelectorAll('.bd-tree').forEach(tree => {
             tree.addEventListener('click', (e) => {
-                if (e.target.closest('.remove-from-bookshelf')) return;
                 const row = e.target.closest('.bd-tree-row');
-                if (!row || !row.querySelector('.bd-tree-toggle')) return;
-                this._toggleDetailShelfTree(row.dataset.shelfKey);
+                if (!row) return;
+                if (e.target.closest('.bd-tree-toggle')) { this._toggleDetailShelfTree(row.dataset.shelfKey); return; }
+                if (!e.target.closest('.bd-tree-open')) return;
+                this._noteRecent('shelf', row.dataset.bookshelfId);
+                this.switchBookshelf(row.dataset.bookshelfId);
+                if (e.detail === 0) this._focusAfterPalette('shelf'); // キーで押した時 (detail 0) は本の一覧へ
             });
         });
     }

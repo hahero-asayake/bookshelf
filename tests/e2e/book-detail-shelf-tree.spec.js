@@ -183,7 +183,7 @@ for (const [label, mobile, use] of [
             expect(await rows(page)).toEqual(['0:s01(2)', '0:s02(1)']);
         });
 
-        test('(2) 開いた時: ▸ で子が出る・行を押しても開く・全部を開く・畳むと消える', async ({ page }) => {
+        test('(2) 開いた時: ▸ で子が出る・全部を開く・畳むと消える', async ({ page }) => {
             await boot(page);
             await openDetail(page, B008, { mobile });
             const hClosed = await listHeight(page);
@@ -191,7 +191,7 @@ for (const [label, mobile, use] of [
             expect(await rows(page)).toEqual(['0:s01(3v)', '1:s07(1)', '1:s08', '0:s02(1)', '0:s03(2)', '0:s04(3)', '0:s05', '0:s06(1)']);
             await expect(toggleOf(page, 's01')).toHaveAttribute('aria-label', '「小説」の下の3つを畳む');
             await expect(toggleOf(page, 's01')).toBeFocused();
-            await press(page, row(page, 's04').locator('.bd-tree-name'), mobile);
+            await press(page, toggleOf(page, 's04'), mobile);   // 名前を押すと本棚が開く (#1111)。開け閉めは矢印だけ
             expect((await rows(page)).filter((r) => /s04|s12|s13|s19/.test(r))).toEqual(['0:s04(3v)', '1:s12(1)', '1:s13']);
             await expandAll(page, mobile);
             const all = await rows(page);

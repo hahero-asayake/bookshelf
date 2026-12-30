@@ -2,6 +2,7 @@
 // 左の本棚ツリーの「本棚を追加」(+) から本棚を作り、一覧の複数選択 →「本棚に追加」で本を入れると、
 // その本棚を開いた時に本が見えることを、内部から開かずに確かめる (G-5)。書き方は tests/e2e/gate/README.md。
 import { test, expect } from '../helpers/test-base.js';
+import { pressAddShelf } from '../helpers/add-shelf.js';
 import { seedLibraryForTest, bootAppForTest, stubStorageForTest } from '../helpers/gate-setup.js';
 
 const SHELF = '門の本棚';
@@ -18,7 +19,7 @@ test('@gate J3-2 「本棚を追加」で本棚を作り、複数選択の「本
     });
 
     await test.step('操作: 左の本棚ツリーの「本棚を追加」を押し、名前を入れて保存する', async () => {
-        await page.locator('#sidebar-add-bookshelf').click();
+        await pressAddShelf(page);
         await expect(page.locator('#bookshelf-name')).toBeVisible();
         await page.locator('#bookshelf-name').fill(SHELF);
         await page.locator('#save-bookshelf-form').click();
