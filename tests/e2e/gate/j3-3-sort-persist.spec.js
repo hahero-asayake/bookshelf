@@ -23,9 +23,11 @@ test('@gate J3-3 並び順をタイトル順に変えて昇順・降順を切り
         await page.locator('#sort-order').selectOption('title');
     });
 
-    await test.step('確認: 一覧がタイトル順の降順 (本 5・本 4・本 3) になる', async () => {
-        await expect(listItems(page).nth(0)).toContainText('フィクスチャの本 5');
-        await expect(listItems(page).nth(1)).toContainText('フィクスチャの本 4');
+    // 初めの向きは昇順 (イシュー#1132)。既定の並び (カスタム順＝本 1・本 2・本 3) と同じ見え方になるので、向きのボタンの字も見る
+    await test.step('確認: 一覧がタイトル順の昇順 (本 1・本 2・本 3) になる', async () => {
+        await expect(page.locator('#sort-direction')).toHaveText('昇順（A→Z）');
+        await expect(listItems(page).nth(0)).toContainText('フィクスチャの本 1');
+        await expect(listItems(page).nth(1)).toContainText('フィクスチャの本 2');
         await expect(listItems(page).nth(2)).toContainText('フィクスチャの本 3');
     });
 
@@ -33,20 +35,11 @@ test('@gate J3-3 並び順をタイトル順に変えて昇順・降順を切り
         await page.locator('#sort-direction').click();
     });
 
-    await test.step('確認: 一覧が逆の順 (本 1・本 2・本 3) になる', async () => {
-        await expect(listItems(page).nth(0)).toContainText('フィクスチャの本 1');
-        await expect(listItems(page).nth(1)).toContainText('フィクスチャの本 2');
-        await expect(listItems(page).nth(2)).toContainText('フィクスチャの本 3');
-    });
-
-    // 再読込の前に、既定の並び (カスタム順＝本 1・本 2・本 3) と違う降順へ戻しておく (再読込で既定に戻っても見分けられるように)
-    await test.step('操作: もう一度、昇順・降順のボタンを押す', async () => {
-        await page.locator('#sort-direction').click();
-    });
-
-    await test.step('確認: 一覧が降順 (本 5・本 4・本 3) に戻る', async () => {
+    // 再読込の前は、既定の並びと違う降順にしておく (再読込で既定に戻っても見分けられるように)
+    await test.step('確認: 一覧が逆の順 (本 5・本 4・本 3) になる', async () => {
         await expect(listItems(page).nth(0)).toContainText('フィクスチャの本 5');
         await expect(listItems(page).nth(1)).toContainText('フィクスチャの本 4');
+        await expect(listItems(page).nth(2)).toContainText('フィクスチャの本 3');
     });
 
     await test.step('操作: 再読込して「すべての本」を開く', async () => {

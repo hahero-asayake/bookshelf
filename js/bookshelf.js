@@ -13,8 +13,10 @@ const KINDLE_IMPORT_MEDIA = { ios: '', android: '', pc: '' };
 const ART_REMOTE_FLUSH_DEBOUNCE_MS = 10000;
 // イシュー#387 (ADR-137): 見た目の好み (表示系設定) は端末ごとに覚える＝localStorage のみに置き、同期先 (private/settings.json) へは書かない。
 // それ以外の settings と bookOrder は全端末共通で、キー (本棚) ごとの更新時刻 settings._updatedAt で新しい方を採る。
-const DEVICE_SETTING_KEYS = ['sortOrder', 'sortDirection', 'defaultView', 'coverSize', 'booksPerPage', 'paneState', 'memoVisibility', 'starOverlay', 'starVisibility', 'detailSectionOrder', 'hiddenPluginButtons', 'bookMemoOpenWith', 'kindleOpenWith', 'filterItems'];
+const DEVICE_SETTING_KEYS = ['sortOrder', 'sortDirection', 'sortDirections', 'defaultView', 'coverSize', 'booksPerPage', 'paneState', 'memoVisibility', 'starOverlay', 'starVisibility', 'detailSectionOrder', 'hiddenPluginButtons', 'bookMemoOpenWith', 'kindleOpenWith', 'filterItems'];
 const DEVICE_SETTINGS_STORAGE_KEY = 'virtualBookshelf_deviceSettings';
+// 並び順を選んだ時の初めの向き (イシュー#1132)。カスタム順は向きを持たないので、ここに無い
+const SORT_START_DIRECTION = Object.freeze({ acquiredTime: 'desc', title: 'asc', authors: 'asc' });
 const ART_LOCAL_DRAFT_PREFIX = 'bookshelf_art_draft_';
 // 保存先とこの端末の両方が変わった時の選択ダイアログの定義 (イシュー#635)。気づいた場面 (読込時＝#load-conflict-dialog・
 // 書き込み時＝#sync-conflict-dialog) によらず、題・本文・ボタン・並び・最初のフォーカスはここから出す (_showConflictChoiceDialog)。
@@ -586,7 +588,10 @@ class VirtualBookshelf {
         // (旧: config が後勝ちで、表示形式などが再読み込みのたび既定に戻っていた)
         this.userData.settings = { ...config, ...this.userData.settings };
         // 端末ごとの見た目の好みを重ねる。初回 (端末側にまだ無い) は共通設定にあった値を写して好みを消さない (イシュー#387)
-        this.userData.settings = { ...this.userData.settings, ...this._loadDeviceSettings(this.userData.settings) };
+        const deviceSettings = this._loadDeviceSettings(this.userData.settings);
+        this.userData.settings = { ...this.userData.settings, ...deviceSettings };
+        // 並び順ごとの向きは、この端末の控えだけを読む (控えに無い時に、控えの外に残った値＝別の端末の値かもしれない物を拾わない・イシュー#1132)
+        if (deviceSettings.sortDirections === undefined) delete this.userData.settings.sortDirections;
         this._snapshotSyncedState();
         
         this.currentView = this.userData.settings.defaultView || 'covers';
@@ -601,6 +606,7 @@ class VirtualBookshelf {
         if (['asc', 'desc'].includes(this.userData.settings.sortDirection)) {
             this.sortDirection = this.userData.settings.sortDirection;
         }
+        this._syncKeptSortDirections();
 
         // Load cover size setting
         const coverSize = this.userData.settings.coverSize || 'medium';
@@ -629,7 +635,7 @@ class VirtualBookshelf {
                 const cell = e.target.closest('.rseg');
                 if (!cell || !cell.dataset.view) return;
                 this.setView(cell.dataset.view);
-                this._showSavedNote('view', viewSeg);
+                this._showSavedNote('view');
             });
         }
 
@@ -724,6 +730,7 @@ class VirtualBookshelf {
         // Sort
         document.getElementById('sort-order').addEventListener('change', (e) => {
             this.sortOrder = e.target.value;
+            this.sortDirection = this._sortDirectionFor(this.sortOrder);
             this.updateSortDirectionButton();
             this.applySorting();
             this._updateBulkBar(); // 「先頭へ移動」ボタンの表示可否を更新
@@ -739,7 +746,7 @@ class VirtualBookshelf {
         // Cover size
         document.getElementById('cover-size').addEventListener('change', (e) => {
             this.setCoverSize(e.target.value);
-            this._showSavedNote('cover', e.target);
+            this._showSavedNote('cover');
         });
 
         // Export button
@@ -1231,7 +1238,7 @@ class VirtualBookshelf {
     _setupPopovers() {
         const pairs = [
             { btnId: 'toggle-filter',           popId: 'filter-popover',     onOpen: () => { this._placeFilterPanel(); this._onFilterPopoverOpen(); } },
-            { btnId: 'toggle-display',          popId: 'display-popover',    onOpen: () => this._updateViewSegUI() },
+            { btnId: 'toggle-display',          popId: 'display-popover',    onOpen: () => { this._updateViewSegUI(); this.updateSortDirectionButton(); } },
             { btnId: 'toggle-search',           popId: 'search-popover',     onOpen: () => {
                 const input = document.getElementById('search-input');
                 if (input) setTimeout(() => input.focus(), 0);
@@ -2253,7 +2260,7 @@ class VirtualBookshelf {
     // 知らせが出ている間に足した本・外した本はそのまま (順の写しを今の中身に合わせる)。戻せたら true
     _snapshotBookOrder(key) {
         const find = () => (this.userData.bookshelves || []).find((b) => b.id === key);
-        const shelf = find(), order = (this.userData.bookOrder || {})[key], sortOrder = this.sortOrder;
+        const shelf = find(), order = (this.userData.bookOrder || {})[key], sortOrder = this.sortOrder, sortDirection = this.sortDirection;
         const before = { order: Array.isArray(order) ? [...order] : null, books: shelf && Array.isArray(shelf.books) ? [...shelf.books] : null };
         const fit = (was, now) => {
             const has = new Set(now), had = new Set(was);
@@ -2268,9 +2275,10 @@ class VirtualBookshelf {
             // つまみの移動はカスタム順へ切り替える。その後に並び順を選び直していたら、そちらを残す
             if (sortOrder !== 'custom' && this.sortOrder === 'custom') {
                 this.sortOrder = sortOrder;
+                this.sortDirection = sortDirection; // 知らせが出ている間に別の並び順を選ぶと、向きも替わっている
                 const sel = document.getElementById('sort-order');
                 if (sel) sel.value = sortOrder;
-                if (this.userData.settings) this.userData.settings.sortOrder = sortOrder;
+                if (this.userData.settings) Object.assign(this.userData.settings, { sortOrder, sortDirection });
             }
             return true;
         };
@@ -2806,8 +2814,36 @@ class VirtualBookshelf {
         return this._librarySortCache;
     }
 
+    // 並び順ごとに覚えた向き (端末ごとの設定 sortDirections・イシュー#1132)。今の並び順と向きの正は sortOrder・sortDirection で、
+    // これは「その並び順を次に選んだ時の向き」だけに使う。知らない値 (古い版や手で直した値) は無い物として扱う
+    _keptSortDirections() {
+        const raw = this.userData?.settings?.sortDirections;
+        const kept = {};
+        for (const order of Object.keys(SORT_START_DIRECTION)) if (['asc', 'desc'].includes(raw?.[order])) kept[order] = raw[order];
+        return kept;
+    }
+
+    _keepSortDirection() {
+        if (!this.userData || !SORT_START_DIRECTION[this.sortOrder]) return;
+        if (!this.userData.settings) this.userData.settings = {};
+        this.userData.settings.sortDirections = { ...this._keptSortDirections(), [this.sortOrder]: this.sortDirection };
+    }
+
+    // 並び順を選んだ時の向き。カスタム順は向きに触らない
+    _sortDirectionFor(order) {
+        return SORT_START_DIRECTION[order] ? this._keptSortDirections()[order] || SORT_START_DIRECTION[order] : this.sortDirection;
+    }
+
+    // 起動の時に、覚えを今の向きへ合わせる (今の並びは動かさない)。覚えと食い違う時 (覚えを知らない古い版で変えた後) は、今の向きが勝つ。
+    // 覚えが無い時は、昇順だけを覚えた事にする。降順は、どの並び順も降順から始まっていた頃の初めの値と見分けられない
+    _syncKeptSortDirections() {
+        const kept = this._keptSortDirections()[this.sortOrder];
+        if (kept ? kept !== this.sortDirection : this.sortDirection === 'asc') this._keepSortDirection();
+    }
+
     toggleSortDirection() {
         this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
+        this._keepSortDirection();
         this.updateSortDirectionButton();
         // イシュー#397 A4: 直前にこの並び順で実際にソートした配列がまだ有効 (参照が同じ) なら、
         // 比較をやり直さずその場で反転するだけにする (applySorting の比較コストを丸ごと避ける)。
@@ -2830,8 +2866,7 @@ class VirtualBookshelf {
         this.userData.settings.sortOrder = this.sortOrder;
         this.userData.settings.sortDirection = this.sortDirection;
         this.saveUserData({ deviceOnly: true });
-        const sortRow = document.querySelector('#display-popover .fp-sort-row');
-        this._showSavedNote('sort', sortRow);
+        this._showSavedNote('sort');
         // イシュー#398: ホームを表示中に並び順を変えた場合も本棚ハイライトへすぐ反映する
         // (updateBookshelfSelector が本棚切替/蔵書変更の時に使っているのと同じガード)。
         if (this.dashboard && document.body.classList.contains('app-view-main')) {
@@ -2839,21 +2874,12 @@ class VirtualBookshelf {
         }
     }
 
-    // 見た目の好みを変えた行の直下に「この端末に記録しました」を短く出す (いつ記録されたか分からない、への答え・イシュー#387)。
-    // 表示 popover の 表示形式 / 並び順 / 表紙の大きさ の3か所で同じ見た目・同じ挙動にする。key ごとに1つの印を使い回す
-    _showSavedNote(key, anchor) {
-        if (!anchor || !anchor.parentNode) return;
-        const id = `${key}-saved-note`;
-        let note = document.getElementById(id);
-        if (!note) {
-            note = document.createElement('span');
-            note.id = id;
-            note.className = 'device-saved-note';
-            note.setAttribute('role', 'status');
-        }
-        if (note.previousSibling !== anchor) anchor.parentNode.insertBefore(note, anchor.nextSibling); // 行の直下 (狭い幅で行をはみ出さない)
-        const ic = typeof window.renderIcon === 'function' ? window.renderIcon('check', { size: 12 }) : '';
-        note.innerHTML = `${ic}この端末に記録しました`;
+    // 見た目の好みを変えた項目の、見出しの右に「この端末に記録しました」を短く出す (いつ記録されたか分からない、への答え・イシュー#387)。
+    // 場所は見出しの行に取ってあるので、出ても消えても下は動かない (イシュー#1132)
+    _showSavedNote(key) {
+        const note = document.getElementById(`${key}-saved-note`);
+        if (!note) return;
+        note.innerHTML = `${window.renderIcon('check', { size: 12 })}この端末に記録しました`;
         note.hidden = false;
         this._savedNoteTimers = this._savedNoteTimers || {};
         clearTimeout(this._savedNoteTimers[key]);
@@ -3023,27 +3049,22 @@ class VirtualBookshelf {
         });
     }
 
+    // 並び順の説明と向きのボタンを、今の並び順と今の本棚に合わせる (字は設計書24 K-5 の外76)
     updateSortDirectionButton() {
         const button = document.getElementById('sort-direction');
-        const hint = document.getElementById('fp-custom-hint');
         if (!button) return;
-        const renderArrow = (dir) => window.renderIcon(dir === 'asc' ? 'arrow-up' : 'arrow-down', { size: 14 });
-
-        if (this.sortOrder === 'custom') {
-            // カスタム順は方向の概念が無いのでボタンは隠し、ドラッグ並び替えの案内を出す
-            button.style.display = 'none';
-            if (hint) hint.style.display = '';
-        } else {
-            button.style.display = '';
-            button.disabled = false;
-            if (hint) hint.style.display = 'none';
-            const arrow = `<span class="h-icon">${renderArrow(this.sortDirection)}</span>`;
-            if (this.sortOrder === 'acquiredTime') {
-                button.innerHTML = `${arrow}${this.sortDirection === 'asc' ? '古い順' : '新しい順'}`;
-            } else {
-                button.innerHTML = `${arrow}${this.sortDirection === 'asc' ? '昇順（A→Z）' : '降順（Z→A）'}`;
-            }
+        const isCustom = this.sortOrder === 'custom';
+        // カスタム順は向きが無いので、ボタンごと出さない
+        button.hidden = isCustom;
+        if (!isCustom) {
+            const asc = this.sortDirection === 'asc';
+            const label = this.sortOrder === 'acquiredTime' ? (asc ? '古い順' : '新しい順') : (asc ? '昇順（A→Z）' : '降順（Z→A）');
+            button.innerHTML = `<span class="h-icon">${window.renderIcon(asc ? 'arrow-up' : 'arrow-down', { size: 14 })}</span>${label}`;
         }
+        // 自動の本棚は、つまみも手動で並べた順も無い＝共通の1文だけにする
+        const how = document.getElementById('fp-sort-how');
+        how.hidden = !!this._smartShelfOf(this.currentBookshelf);
+        how.textContent = isCustom ? 'つまみの移動で並び替えができます。' : '『カスタム順』を選択すると、手動で並べた順に戻ります。';
     }
 
     updateDisplay() {
@@ -5241,7 +5262,8 @@ class VirtualBookshelf {
         const sl = settings && parse(settings.local);
         if (sm && sl) {
             if (!this.userData.settings) this.userData.settings = {};
-            const keys = changedKeys(sm, sl).filter((k) => k !== 'version');
+            // 端末ごとの設定は、保存先に紛れていても手元の値のまま (読み直しと同じ・ADR-137)
+            const keys = changedKeys(sm, sl).filter((k) => k !== 'version' && !DEVICE_SETTING_KEYS.includes(k));
             keys.forEach((k) => { if (sm[k] === undefined) delete this.userData.settings[k]; else this.userData.settings[k] = sm[k]; });
             // 相手の値は「自分の変更」ではないので、更新時刻の控え (ADR-137) にも入れる (次の保存で自分の時刻を付けない)
             if (this._syncedSnap) keys.filter((k) => k !== '_updatedAt').forEach((k) => { this._syncedSnap[k] = JSON.stringify(sm[k]); });

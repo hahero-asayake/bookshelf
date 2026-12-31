@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010102">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010104">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -300,7 +300,10 @@
                                     <button id="toggle-display" class="btn-icon-square" title="表示" aria-expanded="false" aria-controls="display-popover" data-icon="sliders-horizontal"></button>
                                     <div class="popover popover-filter" id="display-popover" hidden>
                                         <div class="fp-section">
-                                            <div class="fp-section-title">表示形式</div>
+                                            <div class="fp-section-titlerow">
+                                                <div class="fp-section-title">表示形式</div>
+                                                <span class="device-saved-note" id="view-saved-note" role="status" hidden></span>
+                                            </div>
                                             <div class="rating-seg" id="view-seg" role="group" aria-label="表示形式">
                                                 <button type="button" class="rseg" data-view="covers">表紙</button>
                                                 <button type="button" class="rseg" data-view="images">画像</button>
@@ -308,7 +311,10 @@
                                             </div>
                                         </div>
                                         <div class="fp-section">
-                                            <div class="fp-section-title">並び順</div>
+                                            <div class="fp-section-titlerow">
+                                                <div class="fp-section-title">並び順</div>
+                                                <span class="device-saved-note" id="sort-saved-note" role="status" hidden></span>
+                                            </div>
                                             <div class="fp-sort-row">
                                                 <select id="sort-order" class="fp-select">
                                                     <option value="custom" selected>カスタム順</option>
@@ -316,12 +322,15 @@
                                                     <option value="title">タイトル</option>
                                                     <option value="authors">著者</option>
                                                 </select>
-                                                <button id="sort-direction" class="fp-dir-btn" type="button"></button>
+                                                <button id="sort-direction" class="fp-dir-btn" type="button" hidden></button>
                                             </div>
-                                            <p class="fp-hint" id="fp-custom-hint">ドラッグで並べ替えます。</p>
+                                            <p class="fp-hint"><span id="fp-sort-how">つまみの移動で並び替えができます。</span><span>並び順は、すべての本棚に共通です。</span></p>
                                         </div>
                                         <div class="fp-section">
-                                            <div class="fp-section-title">表紙の大きさ</div>
+                                            <div class="fp-section-titlerow">
+                                                <div class="fp-section-title">表紙の大きさ</div>
+                                                <span class="device-saved-note" id="cover-saved-note" role="status" hidden></span>
+                                            </div>
                                             <select id="cover-size" class="fp-select">
                                                 <option value="small">小</option>
                                                 <option value="medium" selected>中</option>
@@ -1628,7 +1637,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010102"></script>
+    <script defer src="js/bookshelf.js?v=2027010104"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成

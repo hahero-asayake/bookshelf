@@ -106,12 +106,12 @@ test.describe('#398 ホームの本棚ハイライトが並び順の設定に合
         await seed(page, makeUserData());
         await page.goto('index.html');
         await boot(page);
-        await setSortOrder(page, 'acquiredTime'); // 既定asc → idxが大きいほど新しい(値大)なので昇順先頭はidx0
-        await goHome(page);
-        await expectFirstAsin(page, 'all', asin(0));
-        await toggleSortDirection(page); // desc → 先頭はidx11(最新)
+        await setSortOrder(page, 'acquiredTime'); // 初めの向きは新しい順 (イシュー#1132) → 先頭はidx11(最新)。タイトル昇順の先頭と同じ本なので、次の古い順で見分ける
         await goHome(page);
         await expectFirstAsin(page, 'all', asin(11));
+        await toggleSortDirection(page); // 古い順 → idxが小さいほど古いので先頭はidx0
+        await goHome(page);
+        await expectFirstAsin(page, 'all', asin(0));
     });
 
     test('自由な並び(custom・bookOrder)の時はbookOrderを使う(sortOrderの値は見ない)', async ({ page }) => {

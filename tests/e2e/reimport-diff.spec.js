@@ -32,7 +32,8 @@ books[40] = { ...books[40], asin: books[41].asin, title: '重複asinの別内容
 const library = { books, metadata: { totalBooks: books.length } };
 const userData = {
     bookshelves: [{ id: 'all', internalId: 'fixall406', name: 'すべての本', iconName: 'library', isSpecial: true, books: books.map((b) => b.asin), notes: {} }],
-    notes: {}, settings: { sortOrder: 'custom', sortDirection: 'asc' }, bookOrder: { all: books.map((b) => b.asin) }, stats: {}, version: '2.0',
+    // sortDirections: 購入日へ戻した時に、段階描画にならない昇順のまま差分を見る (初めの向きは新しい順・イシュー#1132)
+    notes: {}, settings: { sortOrder: 'custom', sortDirection: 'asc', sortDirections: { acquiredTime: 'asc' } }, bookOrder: { all: books.map((b) => b.asin) }, stats: {}, version: '2.0',
 };
 
 async function setup(page) {

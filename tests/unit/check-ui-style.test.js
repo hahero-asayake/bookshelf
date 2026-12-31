@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const RULE_IDS = JSON.parse(readFileSync(join(ROOT, 'docs/ui-copy-rules.json'), 'utf-8')).rules.map((r) => r.id);
+const RULES = JSON.parse(readFileSync(join(ROOT, 'docs/ui-copy-rules.json'), 'utf-8')).rules;
+const RULE_IDS = RULES.map((r) => r.id);
 
 // strings: [text, { via, kind }] の並び。limits: 上書きする上限 (ほかは 0)
 function run(strings, limits = {}) {
@@ -54,6 +55,12 @@ describe('lint:copy 文言の型 (check-ui-style)', () => {
             expect(r.status).toBe(1);
         });
     }
+
+    it('決裁された文 (decided) は、その1文だけを数えない', () => {
+        const [text] = RULES.find((r) => r.id === 'dekimasu').decided;
+        expect(count(run([[text]]).out, 'dekimasu')).toBe(0);
+        expect(count(run([[`${text}本も選択できます。`]]).out, 'dekimasu')).toBe(1);
+    });
 
     it('エラーの次の手の「ください」は数えない', () => {
         const r = run([['接続を確認してください', { kind: 'error', via: 'error' }]]);

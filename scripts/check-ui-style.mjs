@@ -27,6 +27,7 @@ const { rules } = JSON.parse(readFileSync(RULES, 'utf-8'));
 const limits = ((JSON.parse(readFileSync(BASELINE, 'utf-8')).copy || {}).style) || {};
 
 function matches(rule, x) {
+    if (rule.decided?.includes(x.text)) return false; // 決裁された文そのもの (CP-05 の「使わない時」)
     if (rule.via && !rule.via.includes(x.via)) return false;
     if (rule.notVia && rule.notVia.includes(x.via)) return false;
     if (rule.notKind && rule.notKind.includes(x.kind)) return false;

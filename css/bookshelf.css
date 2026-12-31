@@ -2839,12 +2839,13 @@ html.bs-likely-has-data #dashboard-welcome {
     background: var(--panel, #fff);
     color: var(--fg, #1c1f24);
 }
+/* 並び順の欄は幅いっぱい・向きのボタンは欄の下の行 (イシュー#1132) */
 .popover-filter .fp-sort-row {
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
     gap: 0.4rem;
 }
-.popover-filter .fp-sort-row .fp-select { flex: 1; }
 /* 購入日の期間 (イシュー#982): 候補の下に今の期間の字と、範囲カレンダー (cally <calendar-range>・1か月)。
    色は tokens を ::part で渡す (素の date/select は出さない) */
 #filter-popover .fp-range-label { margin: 0.25rem 0 0.1rem; padding: 0 0.35rem; font-size: 0.8rem; color: var(--fg2); }
@@ -2920,6 +2921,7 @@ html.bs-likely-has-data #dashboard-welcome {
     cursor: pointer;
 }
 .popover-filter .fp-dir-btn:hover { background: var(--accent-bg, #eef0ff); border-color: var(--accent, #3d52ff); }
+.popover-filter .fp-dir-btn[hidden] { display: none; }
 .popover-filter .fp-dir-btn .h-icon { display: inline-flex; }
 .popover-filter .fp-hint {
     margin: 0.5rem 0 0;
@@ -2927,6 +2929,7 @@ html.bs-likely-has-data #dashboard-welcome {
     color: var(--muted, var(--line));
     line-height: 1.45;
 }
+#display-popover .fp-hint > span:not([hidden]) { display: block; }
 
 /* 星評価フィルター行 */
 /* 評価でしぼり込み: 連結セグメント (案A)。タップした評価だけ表示 / 無選択=全部 */
@@ -3933,13 +3936,16 @@ html.bs-likely-has-data #dashboard-welcome {
 .book-item.bk-settled {
     animation: none;
 }
-/* 見た目の好みを変えた行の直下の「この端末に記録しました」(表示形式・並び順・表紙の大きさ共通・イシュー#387) */
+/* 見た目の好みを変えた項目の、見出しの右の「この端末に記録しました」(表示形式・並び順・表紙の大きさ共通・イシュー#387)。
+   見出しの行の高さは、知らせの高さで先に取っておく＝出ても消えても下を動かさない (イシュー#1132) */
+#display-popover .fp-section-titlerow { height: 18px; gap: 4px; }
 .device-saved-note {
     display: flex;
     align-items: center;
     gap: 4px;
-    margin: 4px 0 0;
     font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
     color: var(--muted);
 }
 .device-saved-note[hidden] { display: none; }
