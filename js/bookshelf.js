@@ -1724,14 +1724,14 @@ class VirtualBookshelf {
                 ? `<span class="cmdk-item-icon" data-icon-value="${(it.iconValue || '').replace(/"/g, '&quot;')}">${window.renderIcon(it.icon, { size: 16 })}</span>`
                 : `<span class="cmdk-item-icon">${window.renderIcon(it.icon, { size: 16 })}</span>`;
             html += `
-                <div class="cmdk-item${idx === 0 ? ' is-active' : ''}" data-idx="${idx}">
+                <div class="cmdk-item${idx === 0 ? ' is-active' : ''}${it.kind === 'book' ? ' cmdk-book' : ''}" data-idx="${idx}">
                     ${iconHtml}
                     <span class="cmdk-item-title">${it.titleHtml || BookshelfEscape.escapeHtml(it.title)}</span>
                     ${it.sub ? `<span class="cmdk-item-sub">${BookshelfEscape.escapeHtml(it.sub)}</span>` : ''}
                 </div>`;
         });
         results.innerHTML = html;
-        requestAnimationFrame(() => { if (window.BookshelfUI && window.BookshelfUI.fitShelfPaths) window.BookshelfUI.fitShelfPaths(results); }); // イシュー#746 (T1)
+        requestAnimationFrame(() => { if (window.BookshelfUI && window.BookshelfUI.fitShelfPaths) window.BookshelfUI.fitShelfPaths(results); window.VolTail.fit(results); }); // イシュー#746 (T1)
     }
 
     _setPaletteActive(idx, scroll = true) {
@@ -3520,6 +3520,8 @@ class VirtualBookshelf {
             hasCoverImage: (b) => this.bookManager.hasCoverImage(b),
             getProductImageUrl: (b) => this.bookManager.getProductImageUrl(b),
         });
+
+        window.VolTail.watch(bookElement);
 
         // Pointer Events drag (カスタム順のみ有効。drag-handle 上の pointerdown で起動)
         const dragHandle = bookElement.querySelector('.drag-handle');

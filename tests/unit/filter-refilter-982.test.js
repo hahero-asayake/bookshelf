@@ -7,6 +7,7 @@ beforeAll(async () => {
     await import('../../js/ui/escape.js');
     await import('../../js/icons.js');
     await import('../../js/ui-feedback.js');
+    await import('../../js/ui/vol-tail.js');
     await import('../../js/ui/book-list.js');
     await import('../../js/ui/save-status.js');
     await import('../../js/storage.js');

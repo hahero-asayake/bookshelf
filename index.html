@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010104">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010105">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1572,8 +1572,10 @@
          render-blockingを解消しパース完了を早める(イシュー#247 決裁5 追加施策・#259対応後に実施)。 -->
     <!-- イシュー#523 U6: HTMLエスケープの単一実装。icons.js以下すべてが使うため最初に読む。 -->
     <script defer src="js/ui/escape.js?v=2026110405"></script>
+    <!-- 長い題の終わりの巻の字を残す部品。book-list.js・bookshelf.js が使う -->
+    <script defer src="js/ui/vol-tail.js?v=2027010105"></script>
     <!-- イシュー#523 U6: 本のカード・行の描画の単一実装。dashboard.js・bookshelf.jsより前に読む。 -->
-    <script defer src="js/ui/book-list.js?v=2026121761"></script>
+    <script defer src="js/ui/book-list.js?v=2027010105"></script>
     <!-- イシュー#505: 画面の切り替わる幅(スマホ/PC)の境目を1か所で定義する部品。
          dashboard.js・bookshelf.jsが使うため、両方より前に読む。 -->
     <script defer src="js/ui/viewport.js?v=2026122821"></script>
@@ -1637,7 +1639,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010104"></script>
+    <script defer src="js/bookshelf.js?v=2027010105"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成

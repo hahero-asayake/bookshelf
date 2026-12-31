@@ -90,7 +90,7 @@
         const kindleBadges = allBadgesHtml(book, opts.dupGroup);
         const infoHtml = isImagesView ? '' : `
                 <div class="book-info">
-                    <div class="book-title">${esc(book.title)}</div>
+                    <div class="book-title">${window.VolTail.html(book.title)}</div>
                     <div class="book-author">${esc(book.authors)}</div>
                     ${kindleBadges}
                     ${belowAlwaysStars}
@@ -166,7 +166,7 @@
     // ⌘K検索結果の「本」グループ1件への変換。旧 _renderPaletteResults 内の本専用の items.push(...) と
     // 同じ形 (group/icon/title/sub)。run は呼び出し側のコールバックのままなのでここでは作らない。
     function cmdkEntry(book) {
-        return { group: '本', icon: 'book-open', title: book.title, sub: book.authors || '' };
+        return { group: '本', icon: 'book-open', title: book.title, titleHtml: window.VolTail.html(book.title), sub: book.authors || '' };
     }
 
     // 記事エディタの本の引き出し(.art-drawer-item)の中身innerHTML(イシュー#528 X3 U6対象外からの統合)。
