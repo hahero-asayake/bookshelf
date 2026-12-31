@@ -3549,7 +3549,6 @@ html.bs-likely-has-data #dashboard-welcome {
 .book-memo-tpl-page-title { margin: 0; min-width: 0; font-size: 1.05rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book-memo-tpl-page-body { flex: 1 1 auto; overflow-y: auto; padding: 16px; width: 100%; max-width: 640px; margin: 0 auto; box-sizing: border-box; }
 .book-memo-tpl-manage .btn { min-height: 44px; margin: 0; }
-.longmemo-tpl-title { display: block; font-weight: 600; margin-top: 16px; }
 
 .book-memo-modal-body .EasyMDEContainer {
     flex: 1;
@@ -3673,27 +3672,6 @@ html.bs-likely-has-data #dashboard-welcome {
 .mde-heading-item:hover { background: var(--accent-bg); }
 .mde-heading-check { width: 16px; height: 16px; flex: 0 0 auto; visibility: hidden; }
 .mde-heading-item.is-current .mde-heading-check { visibility: visible; }
-
-
-/* 長文メモ設定 */
-.memo-config-row label,
-.memo-config-row .memo-config-label {
-    display: block;
-    font-weight: 600;
-    color: var(--fg);
-    font-size: 0.92rem;
-    margin-bottom: 0.5rem;
-}
-
-.memo-config-row select {
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--panel);
-    font-size: 0.9rem;
-    color: var(--fg);
-    min-width: 280px;
-}
 
 .memo-config-hint {
     font-size: 0.78rem;
@@ -4351,41 +4329,10 @@ html.bs-likely-has-data #dashboard-welcome {
    (インライン margin-top は廃止)。ラベル太字・コントロール幅上限で整列。
    publish-config / sync-method-row / action-row / subsection-title の整列は
    後方の既存定義側に集約して二重化を避ける。 */
-
-/* --- 1 設定 = 1 行 (memo-config-row) --- */
-.settings-section-body .memo-config-row {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 0.3rem 0;
-}
-/* 連続する設定行は一定間隔で離す (旧インライン margin-top:0.9rem の置き換え) */
-.settings-section-body .memo-config-row + .memo-config-row {
-    margin-top: 1.1rem;
-}
-.settings-section-body .memo-config-row > label,
-.settings-section-body .memo-config-row > .memo-config-label {
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--fg2);
-    display: block;
-}
-/* チェックボックス行はコントロールの直下に詰める */
-.settings-section-body .memo-config-row .checkbox-label {
-    margin-top: 0.4rem;
-    font-weight: 400;
-}
 /* --- コントロール幅の上限を全セクションで統一 (横ガタつきを抑える) --- */
-.settings-section-body .memo-config-row select,
-.settings-section-body .memo-config-row input[type="text"],
-.settings-section-body .memo-config-row input[type="url"] {
-    max-width: 360px;
-    width: 100%;
-}
 .memo-config-hint { display: block; font-size: 0.77rem; color: var(--muted); margin: 0.2rem 0 0; line-height: 1.5; }
 
 /* About section (footer 内容を移動) */
-.about-credit,
-.about-links,
 .about-version {
     margin: 0.4rem 0;
     color: #4a4a4a;
@@ -4400,15 +4347,6 @@ html.bs-likely-has-data #dashboard-welcome {
     font-size: 0.85rem;
     margin: 0.6rem 0;
     line-height: 1.5;
-}
-.about-credit a,
-.about-links a {
-    color: var(--secondary-color, #4a90e2);
-    text-decoration: none;
-}
-.about-credit a:hover,
-.about-links a:hover {
-    text-decoration: underline;
 }
 
 /* path card: パス + 変更ボタン + ステータスを 1 つのカードにまとめる */
@@ -4499,104 +4437,17 @@ html.bs-likely-has-data #dashboard-welcome {
 .sync-state-actions { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; }
 .sync-state-actions:empty { display: none; }
 
-/* 同期方式セレクタ */
-/* 統一方針 (C-271): ラベル→コントロールの縦積み。説明をカード枠で囲わない */
-.sync-method-row {
-    display: block;
-    margin-bottom: 1.1rem;
-}
-
-.sync-method-row > label {
-    display: block;
-    font-weight: 600;
-    color: var(--fg2);
-    font-size: 0.88rem;
-    margin-bottom: 0.35rem;
-}
-
-.sync-method-row select {
-    min-width: 0;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--panel);
-    font-size: 0.9rem;
-    color: var(--fg);
-}
-
 .sync-method-hint {
     font-size: 0.78rem;
     color: #6c7a8a;
     flex-basis: 100%;
 }
 
-.sync-config-panel[hidden] {
-    display: none;
-}
-
 /* Asayake ハブ (ADR-032/033): Google ログインボタン・使用量バー・プランバッジ */
 .hub-gsi-button {
     min-height: 40px;
 }
-/* ログイン済み⇄保存先として使用中 の差を明示するラベル (H-3) */
-.hub-active-state {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.4rem;
-    margin: 0.1rem 0 0.6rem;
-    padding: 0.5rem 0.7rem;
-    border-radius: 6px;
-    font-size: 0.85rem;
-    line-height: 1.45;
-    background: color-mix(in srgb, var(--warning) 12%, transparent);
-    color: var(--fg);
-    border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
-}
-.hub-active-state.is-active {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
-    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-}
-.hub-active-state > .h-icon { flex: 0 0 auto; margin-top: 0.1rem; }
-.hub-plan-note {
-    font-size: 0.8rem;
-    color: var(--fg2);
-    display: flex;
-    align-items: flex-start;
-    gap: 0.4rem;
-    margin: 0.2rem 0 0;
-}
 /* flex 直下の生テキスト混在で語順が崩れるのを防ぐ: アイコンは固定、本文は単一インライン要素で受ける */
-.hub-plan-note > .h-icon { flex: 0 0 auto; margin-top: 0.15rem; }
-.hub-plan-note > span:not(.h-icon) { flex: 1 1 auto; min-width: 0; }
-.github-auth-connected-msg .acc-id { min-width: 0; overflow-wrap: anywhere; }
-.hub-plan-badge {
-    font-size: 0.72rem;
-    font-weight: 700;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    background: var(--bg3, #eef0f5);
-    color: var(--fg2);
-    line-height: 1.6;
-}
-.hub-plan-badge.is-plus {
-    background: var(--accent);
-    color: #fff;
-}
-.hub-usage {
-    margin: 0.5rem 0 0.7rem;
-}
-.hub-usage-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.6rem;
-    margin-bottom: 0.3rem;
-}
-.hub-usage-text {
-    font-size: 0.82rem;
-    color: var(--fg2);
-    font-variant-numeric: tabular-nums;
-}
 .hub-usage-bar {
     display: block;
     height: 6px;
@@ -4618,9 +4469,6 @@ html.bs-likely-has-data #dashboard-welcome {
 .hub-usage-fill.is-full { background: var(--danger, #c23a3a); }
 
 /* アカウント (ログイン) セクション */
-.account-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.7rem; }
-.account-legal-note { margin: 0.6rem 0 0; font-size: 0.76rem; color: var(--muted); }
-.account-legal-note a { color: var(--muted); }
 .account-consent { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0.2rem 0 0.7rem; font-size: 0.85rem; line-height: 1.5; cursor: pointer; }
 .account-consent input[type="checkbox"] { flex: 0 0 auto; }
 .account-consent a { color: var(--accent-text); }
@@ -4628,7 +4476,6 @@ html.bs-likely-has-data #dashboard-welcome {
 /* 課金 (アップグレード / 支払い管理, ADR-035) */
 .account-billing { margin: 0.7rem 0; }
 .account-upgrade-lead { margin: 0 0 0.45rem; font-size: 0.85rem; color: var(--muted, #6b6477); line-height: 1.5; }
-.account-upgrade-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 #account-manage-billing { margin-top: 0.2rem; }
 /* Plus 課金状態 (周期・次回更新日・解約予約) */
 .account-plan-detail { margin: 0 0 0.55rem; font-size: 0.82rem; line-height: 1.5; }
@@ -4642,37 +4489,12 @@ html.bs-likely-has-data #dashboard-welcome {
 .account-past-due-notice { display: flex; align-items: flex-start; gap: 0.35rem; margin: 0 0 0.55rem; font-size: 0.82rem; color: var(--warning, #a06800); line-height: 1.5; }
 .account-past-due-notice .h-icon { flex: 0 0 auto; margin-top: 0.15rem; color: var(--warning, #a06800); }
 /* 管理者: プラン手動切替 (ADR-038) */
-.account-admin { margin: 0.7rem 0; padding: 0.6rem 0.7rem; border: 1px dashed var(--line, #ece7ef); border-radius: 9px; background: var(--surface-2, #f7f5fa); }
-.account-admin-title { margin: 0 0 0.25rem; font-size: 0.82rem; font-weight: 600; color: var(--fg2, #4b5460); display: flex; align-items: center; gap: 0.35rem; }
-.account-admin-hint { margin: 0 0 0.45rem; font-size: 0.78rem; color: var(--muted, #6b6477); line-height: 1.5; }
-.account-admin-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
-.account-admin-row input { flex: 1 1 12rem; min-width: 0; padding: 0.35rem 0.5rem; border: 1px solid var(--line, #ece7ef); border-radius: 7px; font-size: 0.85rem; }
-.account-admin-result { margin: 0.4rem 0 0; font-size: 0.8rem; color: var(--fg2, #4b5460); }
 /* 記事の通報ダイアログ・通報の審査パネル (ADR-099) */
 .report-target-url { word-break: break-all; color: var(--fg2, #4b5460); }
 .report-error { margin: 0.4rem 0 0; font-size: 0.85rem; color: var(--danger, #c23a3a); }
 .report-actions { display: flex; gap: 0.6rem; justify-content: flex-end; margin-top: 1rem; }
 .report-actions .btn { white-space: nowrap; }
-.report-review-list { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
-.report-item { padding: 0.5rem 0.6rem; border: 1px solid var(--line, #ece7ef); border-radius: 8px; background: var(--panel, #fff); }
-.report-item-title { font-size: 0.85rem; font-weight: 600; word-break: break-all; }
-.report-item-title a { color: var(--accent-strong, var(--accent)); text-decoration: none; }
-.report-item-title a:hover { text-decoration: underline; }
-.report-item-meta { margin-top: 0.15rem; font-size: 0.78rem; color: var(--fg2, #4b5460); }
-.report-item-reason { margin-top: 0.15rem; font-size: 0.78rem; color: var(--fg2, #4b5460); white-space: pre-wrap; word-break: break-word; }
-.report-item-actions { margin-top: 0.4rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.report-item-actions .btn { white-space: nowrap; }
-
-/* 公開URLのユーザー名 (S6・ADR-076) */
-.account-username { margin: 0.7rem 0; }
-.account-username-label { margin: 0 0 0.3rem; font-size: 0.82rem; font-weight: 600; color: var(--fg2, #4b5460); display: flex; align-items: center; gap: 0.35rem; }
-.account-username-current { margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--fg2, #4b5460); }
-.account-username-current.is-unset { color: var(--warning, #a06800); }
-.account-username-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
-.account-username-row input { flex: 1 1 12rem; min-width: 0; padding: 0.35rem 0.5rem; border: 1px solid var(--line, #ece7ef); border-radius: 7px; font-size: 0.85rem; }
-.account-username-error { margin: 0.4rem 0 0; font-size: 0.8rem; color: var(--danger, #c23a3a); }
-.account-username-hint { margin: 0.4rem 0 0; font-size: 0.76rem; color: var(--fg2, #4b5460); line-height: 1.5; }
-.account-username-hint code { font-size: 0.75rem; }
+.report-item-reason { white-space: pre-wrap; }
 
 /* サイドバー: アカウント状態チップ */
 .sidebar-account-chip {
@@ -4696,62 +4518,6 @@ html.bs-likely-has-data #dashboard-welcome {
 .sidebar-account-chip .sac-plan.is-plus { background: var(--accent, #3d52ff); color: #fff; }
 body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 
-/* GitHub Device Flow UI */
-.github-auth-msg {
-    font-size: 0.88rem;
-    color: var(--fg2);
-    line-height: 1.5;
-    margin: 0 0 0.7rem;
-}
-
-.github-auth-msg a {
-    color: #4a90e2;
-    text-decoration: none;
-    font-weight: 600;
-}
-
-.github-auth-msg a:hover {
-    text-decoration: underline;
-}
-
-.github-auth-connected-msg {
-    font-size: 0.92rem;
-    color: var(--fg);
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-    margin: 0 0 0.8rem;
-}
-
-.github-auth-status {
-    font-size: 0.85rem;
-    color: #6c7a8a;
-    margin: 0.5rem 0;
-}
-
-.github-device-code-box {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    background: var(--line2);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 0.7rem 1rem;
-    margin: 0.5rem 0 0.8rem;
-}
-
-.github-device-code-box code {
-    font-family: ui-monospace, "SF Mono", Consolas, monospace;
-    font-size: 1.4rem;
-    font-weight: 700;
-    letter-spacing: 0.2em;
-    color: var(--fg);
-    flex: 1;
-    text-align: center;
-    user-select: all;
-}
-
 /* GitHub App 未インストール時の誘導 */
 .github-install-prompt {
     background: #fef3c7;
@@ -4774,157 +4540,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
     text-decoration: underline;
 }
 
-.github-install-hint {
-    display: block;
-    margin-top: 0.5rem;
-    font-size: 0.78rem;
-    color: #78350f;
-    line-height: 1.5;
-}
-
-/* basePath 入力欄 + browse ボタン */
-.basepath-row {
-    display: flex;
-    flex: 1;
-    gap: 0.4rem;
-    align-items: center;
-    min-width: 0;
-}
-
-.basepath-row input {
-    flex: 1;
-    min-width: 0;
-}
-
-/* basePath リポジトリ内ブラウザ */
-.github-basepath-browser {
-    margin: 0.5rem 0;
-    background: var(--line2);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 0.6rem 0.9rem;
-}
-
-.github-basepath-browser[hidden] {
-    display: none;
-}
-
-.github-basepath-browser summary {
-    cursor: pointer;
-    font-weight: 600;
-    color: var(--fg);
-    font-size: 0.88rem;
-}
-
-.basepath-browser-body {
-    margin-top: 0.7rem;
-}
-
-.basepath-browser-current {
-    font-size: 0.85rem;
-    color: var(--fg2);
-    margin-bottom: 0.4rem;
-}
-
-.basepath-browser-current code {
-    background: var(--panel);
-    padding: 0.2rem 0.5rem;
-    border-radius: 4px;
-    font-family: ui-monospace, "SF Mono", Consolas, monospace;
-    font-size: 0.85rem;
-    border: 1px solid var(--line);
-    color: var(--fg);
-}
-
-.basepath-browser-controls {
-    display: flex;
-    gap: 0.4rem;
-    margin: 0.5rem 0;
-    flex-wrap: wrap;
-}
-
-.basepath-browser-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    max-height: 260px;
-    overflow-y: auto;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 4px;
-}
-
-.basepath-browser-list li {
-    padding: 0.35rem 0.7rem;
-    border-bottom: 1px solid var(--line2);
-    font-size: 0.86rem;
-}
-
-.basepath-browser-list li:last-child {
-    border-bottom: none;
-}
-
-.basepath-browser-list a {
-    color: #4a90e2;
-    text-decoration: none;
-}
-
-.basepath-browser-list a:hover {
-    text-decoration: underline;
-}
-
-.basepath-browser-list .basepath-file span {
-    color: var(--muted);
-}
-
-/* GitHub 設定フォーム (接続後) */
-.github-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    margin-bottom: 0.5rem;
-}
-
-/* ラベルを入力の上に積む縦構造。ラベル長がバラついても横位置がずれない (旧 min-width 横並びを廃止)。 */
-.github-form label {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.25rem;
-    font-size: 0.83rem;
-    color: var(--fg2);
-}
-
-.github-form .form-label {
-    font-weight: 600;
-}
-
-/* 子孫セレクタ(直接の子 `>` ではない): #github-base-path は保存先選択ボタンと並べるため
-   label 直下に span.basepath-row を挟んでおり(孫要素)、`label > input` だと当たらず
-   ブラウザ既定の見た目のまま取り残されていた (#223 S2・イシュー#232 step2)。 */
-.github-form label input,
-.github-form label select {
-    width: 100%;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    font-size: 0.88rem;
-    background: var(--panel);
-    color: var(--fg);
-    font-weight: normal;
-    min-width: 0;
-    font-family: ui-monospace, "SF Mono", Consolas, monospace;
-}
-
-.github-form label input:focus,
-.github-form label select:focus {
-    border-color: #4a90e2;
-    outline: none;
-    box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.15);
-}
-
 /* セクションのアクションボタン群はラップ横並びで整列 (3つ以上でも収まる) */
-.settings-action-row,
 .settings-action-list {
     display: flex;
     flex-wrap: wrap;
@@ -4933,11 +4549,6 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 
 /* アクション中心セクション (蔵書): ボタン + 一言説明の縦積み (C-277)。
    横並びボタン羅列はスマホで折り返して不揃いになり、用途も伝わらない */
-.settings-action-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 1.1rem;
-}
 .action-stack-item {
     display: flex;
     flex-direction: column;
@@ -5865,7 +5476,6 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 }
 
 /* 統一方針 (C-271): ボタンは内容幅・横並び (全幅積みは他セクションと不揃いになる) */
-.settings-action-row .btn,
 .settings-action-list .btn {
     width: auto;
     text-align: center;
@@ -8762,15 +8372,12 @@ body.select-mode .drag-handle { display: none; }
         z-index: 7;
     }
     /* 横並び行をモバイルで折り返す + 入力/選択を全幅に (はみ出し防止) */
-    .sync-method-row,
     .plugin-install-input-group,
-    .settings-action-row,
     .settings-action-list,
     .path-card-footer { flex-wrap: wrap; }
     .modal-content select,
     .modal-content input[type="text"],
     .modal-content textarea { max-width: 100%; }
-    .sync-method-row select,
     .plugin-install-input-group input,
     .plugin-install-input-group select { width: 100%; min-width: 0; }
     .plugin-install-card,
@@ -9672,6 +9279,8 @@ button.ui-row:hover, a.ui-row:hover, label.ui-row:hover { background: var(--line
 .ui-row-name { display: block; font-size: 15px; font-weight: 400; line-height: 1.5; color: var(--fg); overflow-wrap: anywhere; }
 .ui-row-desc { display: block; margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 .ui-row-desc:empty { display: none; }
+.ui-row-desc > .ui-row-error, .ui-row-desc > .ui-row-error + span { display: block; }
+.ui-row-name a { color: var(--accent-strong, var(--accent)); }
 .ui-row-desc.is-error, .ui-row-error { color: var(--danger); }
 .ui-row-error { margin: 0; font-size: 13px; line-height: 1.5; }
 .ui-row-end {
@@ -9679,13 +9288,16 @@ button.ui-row:hover, a.ui-row:hover, label.ui-row:hover { background: var(--line
     font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .ui-row-value { font-size: 14px; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+.ui-row-end > .ui-row-value > .h-icon { margin: 0 8px 0 0; color: var(--muted); vertical-align: -3px; }
+#obsidian-sync-status { color: var(--fg); }
+#obsidian-sync-status:empty, #sync-state-actions:empty { display: none; }
 .ui-row-end.ui-row-value { color: var(--fg); } /* 見るだけの行 (バージョンなど) の値 */
 .ui-row-end > .h-icon { margin: 0; color: inherit; } /* 行の右端の › と ↗ */
 /* 名前＋選ぶ欄。説明は、パソコンは名前の下・スマホは下の段に全幅 */
 .ui-row-select > .ui-row-main { grid-column: 1; grid-row: 1; }
 .ui-row-select > .ui-row-desc { grid-column: 1; grid-row: 2; }
 .ui-row-select > .ui-row-end { grid-column: 2; grid-row: 1 / span 2; }
-.ui-row-select > .ui-row-main:nth-last-child(2) { grid-row: 1 / span 2; }
+.ui-row-select > .ui-row-main:nth-last-child(2), .ui-row-select:has(> .ui-row-desc:empty) > .ui-row-main { grid-row: 1 / span 2; }
 /* 規約への同意 (チェックが左) */
 .ui-row-check { grid-template-columns: 20px minmax(0, 1fr); column-gap: 12px; }
 .ui-check { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
@@ -9695,7 +9307,14 @@ button.ui-row:hover, a.ui-row:hover, label.ui-row:hover { background: var(--line
 .ui-row-edit-line { display: flex; gap: 8px; }
 .ui-row-edit-line > input { flex: 1 1 auto; }
 .ui-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* 開いた欄の中で選ぶ一覧 (GitHub のフォルダ) */
+.ui-sublist { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.ui-sublist ul { margin: 0; padding: 0; list-style: none; }
+.ui-sublist li { position: relative; }
+.ui-sublist li::before { content: ''; position: absolute; z-index: 1; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line); }
+.ui-sublist > .ui-row-desc, .ui-sublist li.ui-row-desc { margin: 0; padding: 8px 16px; }
 .ui-box .btn .h-icon { margin: 0; }
+.ui-box a.btn { text-decoration: none; }
 
 /* 箱の中のボタンと欄: 高さ36・角8・線 --line-ctl */
 .ui-box .btn {
@@ -9726,10 +9345,19 @@ button.ui-row:hover, a.ui-row:hover, label.ui-row:hover { background: var(--line
     .ui-select > select { field-sizing: content; }
     .ui-row-select > .ui-row-desc { grid-column: 1 / -1; margin-top: 4px; }
     .ui-row-select > .ui-row-end { grid-row: 1; }
-    .ui-row-select > .ui-row-main:nth-last-child(2) { grid-row: 1; }
+    .ui-row-select > .ui-row-main:nth-last-child(2), .ui-row-select:has(> .ui-row-desc:empty) > .ui-row-main { grid-row: 1; }
     /* ボタンが2つ在る行は、名前の下の段にボタンを並べる */
     .ui-row-wrap { grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding-bottom: 12px; }
     .ui-row-wrap > .ui-row-end { justify-content: flex-start; }
     .ui-row-wrap > .ui-row-end > .btn { flex: 1; }
+    /* 値が長い行 (メールアドレスなど) は、値を名前の下へ */
+    .ui-row-long > .ui-row-end { display: contents; }
+    .ui-row-long .ui-row-value { grid-column: 1; grid-row: 2; margin-top: 2px; font-size: 13px; text-align: left; }
+    .ui-row-long > .ui-row-end > .h-icon { grid-column: 2; grid-row: 1 / span 2; }
     .ui-box .btn::after { content: ''; position: absolute; inset: -4px 0; } /* 見た目は36・指で押せる範囲は44 */
+}
+@media (max-width: 359px) {
+    /* とても狭い幅では、長い字のボタンを名前の下の段へ */
+    .ui-row-tight:not(:has(> .ui-row-end > .ui-row-value:not(:empty))) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding-bottom: 12px; }
+    .ui-row-tight:not(:has(> .ui-row-end > .ui-row-value:not(:empty))) > .ui-row-end { justify-content: flex-start; }
 }

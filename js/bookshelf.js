@@ -3150,7 +3150,7 @@ class VirtualBookshelf {
         };
 
         if (filterActive) {
-            head('search-x', '条件に合う本がありません', '検索やしぼり込みを外すと表示されます。');
+            head('search-x', '条件に合う本がありません', '検索や絞り込みを外すと表示されます。');
             action('絞り込みを解除', false, () => {
                 this._resetFilters();
                 this.applyFilters();
@@ -4256,7 +4256,7 @@ class VirtualBookshelf {
         if (!(hub.key && hub.apiBase)) { toast('先にログインしてください。', { type: 'warn' }); return; }
         const input = document.getElementById('account-admin-email');
         const email = (input && input.value || '').trim();
-        if (!email) { toast('対象のメールを入力してください。', { type: 'warn' }); return; }
+        if (!email) { toast('対象のメールアドレスを入力してください。', { type: 'warn' }); return; }
         const result = document.getElementById('account-admin-result');
         const btns = ['account-admin-plus', 'account-admin-free', 'account-admin-reset'].map(id => document.getElementById(id));
         btns.forEach(b => { if (b) b.disabled = true; });
@@ -4268,14 +4268,14 @@ class VirtualBookshelf {
             });
             if (!res.ok) { let d = ''; try { d = (await res.text()).slice(0, 200); } catch (_) {} throw new Error(`${res.status}${d ? ': ' + d : ''}`); }
             const data = await res.json();
-            const label = data.reset ? '無料（課金リンクをリセット）' : (data.plan === 'plus' ? 'Plus' : '無料');
-            if (result) { result.textContent = `${data.email} を ${label} にしました。`; result.hidden = false; }
-            toast(`${data.email} を ${label} にしました。`, { type: 'success' });
+            const done = data.reset ? `${data.email} の Stripe の連携を解除し、無料に変更しました。` : `${data.email} を ${data.plan === 'plus' ? 'Plus' : '無料'} に変更しました。`;
+            if (result) { result.textContent = done; result.hidden = false; }
+            toast(done, { type: 'success' });
             // 自分自身を切替えた場合は表示も更新
             if (email.toLowerCase() === String(hub.email || '').toLowerCase()) this._refreshHubUsage({ notify: false });
         } catch (e) {
-            if (result) { result.textContent = `切り替えられませんでした（${e.message}）。`; result.hidden = false; }
-            toast(`プランを切り替えられませんでした（${e.message}）。`, { type: 'error' });
+            if (result) { result.textContent = `プランを変更できませんでした（${e.message}）。`; result.hidden = false; }
+            toast(`プランを変更できませんでした（${e.message}）。`, { type: 'error' });
         } finally {
             btns.forEach(b => { if (b) b.disabled = false; });
         }
@@ -5022,80 +5022,29 @@ class VirtualBookshelf {
         return this.obsidianDirHandle ? this.obsidianDirHandle.name : '';
     }
 
-    // 設定の同期欄の名前と状態の文を書く。状態の行 (#sync-state-row) は3つの保存先に共通で、保存の失敗・書くのを止めている間は
-    // _renderSyncState が状態バーと同じ文とボタンで上書きする (イシュー#657)。ここで書いた文は、失敗が解けた時に戻す文として控える
+    // 設定の同期欄の、フォルダの名前と保存状態を書く。保存状態の行は3つの保存先に共通で、保存の失敗・書くのを止めている間は
+    // _renderSyncState が _syncFail を先に見る (イシュー#657)。ここで控えた状態は、失敗が解けた時に戻る先
     updateSyncStatus(state, folderName = '', detail = '') {
         this._applySyncStatus(state, folderName, detail);
-        const status = document.getElementById('obsidian-sync-status');
-        if (status) this._syncStatusBase = { text: status.textContent, color: status.style.color };
         this._renderSyncState();
     }
 
     _applySyncStatus(state, folderName = '', detail = '') {
-        const pathEl = document.getElementById('obsidian-sync-path');
-        const status = document.getElementById('obsidian-sync-status');
-        if (!pathEl || !status) return;
-        // 保存先へ書くのを止めている間 (読込時の3択をまだ選んでいない・イシュー#639) は「同期済み／保存済み」と言わず理由を出す。
+        // 保存先へ書くのを止めている間 (読込時の3択をまだ選んでいない・イシュー#639) は「保存済」と言わず理由を出す。
         // 読み込んだ後の 'synced' (フォルダを選んだ時・起動時の読み込み) が、止めている表示を上書きしないようにここで受ける
         const holdReason = this._loadConflictHold ? 'load-conflict' : (SyncConfigManager.conflict() ? 'sync-conflict' : null);
         if (state === 'synced' && holdReason) {
             state = 'held';
-            detail = window.SyncFailure.classify(window.SyncFailure.holdError(holdReason), this.syncMethod).message;
+            detail = window.SyncFailure.classify(window.SyncFailure.holdError(holdReason), this.syncMethod).detail;
         }
-        this._syncStateKind = state; // 設定の節の一覧に出す今の値 (_settingsNow) が読む
+        this._syncStatusBase = { kind: state, detail };
         if (state === 'synced') this._syncSavedAt = Date.now();
-        if (state === 'held') {
-            pathEl.textContent = folderName;
-            pathEl.title = folderName || '';
-            pathEl.style.color = '';
-            status.textContent = detail;
-            status.style.color = 'var(--danger)';
-            return;
-        }
-        const cloud = this.syncMethod === 'hub' || this.syncMethod === 'github';
-        // ハブ・GitHub には「フォルダを選ぶ」が無い＝フォルダ向けの案内を出さない (イシュー#603)
-        if (cloud && (state === 'synced' || state === 'reconnect' || state === 'failed')) {
-            const failed = state !== 'synced';
-            pathEl.textContent = state === 'reconnect' ? `${folderName || ''}（要再接続）` : folderName;
-            pathEl.title = folderName || '';
-            pathEl.style.color = state === 'reconnect' ? 'var(--danger)' : '';
-            status.textContent = failed ? (detail || '保存できませんでした') : `${new Date().toLocaleTimeString()} 保存済`;
-            status.style.color = failed ? 'var(--danger)' : 'var(--success, #3aa657)';
-            return;
-        }
-        if (state === 'failed') {
-            // ローカルの保存の失敗 (要再接続ではない種類): 名前に「（要再接続）」を付けず、状態バーと同じ文を出す (イシュー#657)
-            pathEl.textContent = folderName;
-            pathEl.title = folderName || '';
-            pathEl.style.color = '';
-            status.textContent = detail || '保存できませんでした';
-            status.style.color = 'var(--danger)';
-            return;
-        }
-        if (state === 'synced') {
-            pathEl.textContent = folderName;
-            pathEl.title = folderName;
-            pathEl.style.color = '';
-            status.textContent = `${new Date().toLocaleTimeString()} 同期済（「フォルダを選ぶ」で読み直し）`;
-            status.style.color = 'var(--success, #3aa657)';
-        } else if (state === 'loading') {
-            pathEl.textContent = folderName;
-            pathEl.title = folderName;
-            pathEl.style.color = '';
-            status.textContent = '読み込み中';
-            status.style.color = 'var(--muted)';
-        } else if (state === 'reconnect') {
-            pathEl.textContent = `${folderName || ''}（要再接続）`;
-            pathEl.title = folderName || '';
-            pathEl.style.color = 'var(--danger)';
-            status.textContent = '保存を続けるには「フォルダを選ぶ」で選び直します。';
-            status.style.color = 'var(--danger)';
-        } else {
-            pathEl.textContent = '（未接続）';
-            pathEl.title = '';
-            pathEl.style.color = 'var(--muted)';
-            status.textContent = '';
-        }
+        const pathEl = document.getElementById('obsidian-sync-path');
+        if (!pathEl) return;
+        const reconnect = state === 'reconnect';
+        pathEl.textContent = state === 'disconnected' ? '未選択' : reconnect ? `${folderName || ''}（要再接続）` : folderName;
+        pathEl.title = state === 'disconnected' ? '' : (folderName || '');
+        pathEl.classList.toggle('is-error', reconnect);
     }
 
     // 旧 _updateExportDirDisplay は R-2 で廃止 (公開出力先は同期先の public/ に統合)
@@ -6145,7 +6094,7 @@ class VirtualBookshelf {
         this._syncError = true;
         this._syncErrorMsg = phase === 'quiet' ? '' : (phase === 'retrying' ? window.SyncFailure.RETRYING_MESSAGE : f.message);
         // 書くのを止めている間は、設定の同期欄にも同じ文を出す (保存の失敗の同期欄は syncToObsidianFolder の catch が出す・イシュー#639)
-        if (f.hold) this.updateSyncStatus('held', this._syncLabel(), f.message);
+        if (f.hold) this.updateSyncStatus('held', this._syncLabel(), f.detail);
         this._watchSyncRecovery();
         this._updateStatusBar();
         this._renderSyncState();
@@ -6159,36 +6108,20 @@ class VirtualBookshelf {
         this._renderSyncState();
     }
 
-    // 設定の同期欄の状態の行 (3つの保存先に共通・イシュー#657)。保存の失敗・保存先へ書くのを止めている間は、状態バーと同じ源 (_syncFail) から
-    // 同じ文と同じボタン (「再試行」「選ぶ」) を出す。1回目の自動の再試行を待つ間も「保存済み」とは言わず、再試行中の文を出す。
-    // 設定の同期を開くボタン (「確認」「ログインし直す」) は、もう同期の画面にいるので出さない。それ以外は updateSyncStatus が書いた文
+    // 設定の「保存状態」の行 (3つの保存先に共通・イシュー#657)。何を出すかは _syncStateView (js/screens/settings.js) の1か所で決め、
+    // ここは描くだけ。ボタンは状態バーと同じ操作 (data-status-action)。設定の同期を開くボタンは、もう同期の画面にいるので出さない
     _renderSyncState() {
         const row = document.getElementById('sync-state-row');
         const status = document.getElementById('obsidian-sync-status');
+        const desc = document.getElementById('sync-state-desc');
         const actions = document.getElementById('sync-state-actions');
-        if (!row || !status) return;
-        const base = this._syncStatusBase || { text: status.textContent, color: status.style.color };
-        const f = this._syncError ? this._syncFail : null;
-        let text = base.text;
-        let color = base.color;
-        let buttons = '';
-        if (f) {
-            const retrying = f.phase === 'quiet' || f.phase === 'retrying';
-            text = retrying ? window.SyncFailure.RETRYING_MESSAGE : (this._syncErrorMsg || f.message);
-            color = retrying ? 'var(--warning)' : 'var(--danger)';
-            if (f.retryable || f.phase === 'retrying') buttons += '<button class="btn btn-secondary btn-small" data-status-action="retry-sync" type="button">再試行</button>';
-            if (f.hold) buttons += `<button class="btn btn-secondary btn-small" data-status-action="resolve-hold" type="button">${BookshelfEscape.escapeHtml(f.actionLabel || '選ぶ')}</button>`;
-        } else if (this._initLoadFailed) {
-            // 起動の読込の失敗 (イシュー#666): 文は updateSyncStatus が書いた状態バーと同じ文。状態バーと同じ「再試行」を出す
-            buttons += '<button class="btn btn-secondary btn-small" data-status-action="retry-load" type="button">再試行</button>';
-        }
-        status.textContent = text || '';
-        status.style.color = color || '';
-        if (actions) actions.innerHTML = buttons;
-        row.hidden = !text;
-        // 保存できていない間は「この保存先を使用中です。」の帯を出さない (_renderHubAuthState と同じ条件・イシュー#657)
-        const band = document.getElementById('hub-active-state');
-        if (band && band.classList.contains('is-active')) band.hidden = !!f;
+        if (!row || !status || !desc || !actions) return;
+        const v = this._syncStateView();
+        row.hidden = !v;
+        const esc = BookshelfEscape.escapeHtml;
+        status.innerHTML = v && v.value ? `${v.ok ? `<span class="h-icon">${window.renderIcon('check', { size: 16 })}</span>` : ''}${esc(v.value)}` : '';
+        desc.innerHTML = v ? [v.title && `<span class="ui-row-error">${esc(v.title)}</span>`, v.reason && `<span>${esc(v.reason)}</span>`].filter(Boolean).join('') : '';
+        actions.innerHTML = v && v.action ? `<button class="btn btn-secondary" data-status-action="${v.action.id}" type="button">${esc(v.action.label)}</button>` : '';
         this._refreshSettingsNow();
     }
 

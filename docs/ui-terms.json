@@ -102,6 +102,48 @@
       "avoid": [{ "pattern": "導入" }]
     },
     {
+      "id": "app-info",
+      "table": { "preferred": "アプリ情報（設定の節の名前）", "avoid": "このアプリについて" },
+      "preferred": ["アプリ情報"],
+      "comment": "設計書24 J-5 (イシュー#1113)。",
+      "avoid": [{ "pattern": "このアプリについて" }]
+    },
+    {
+      "id": "filter",
+      "table": { "preferred": "絞り込み", "avoid": "しぼり込み" },
+      "preferred": ["絞り込み"],
+      "comment": "設計書24 J-5 (イシュー#1113)。",
+      "avoid": [{ "pattern": "しぼり込" }]
+    },
+    {
+      "id": "filter-source",
+      "table": { "preferred": "登録方法（本を登録した道）", "avoid": "追加の仕方" },
+      "preferred": ["登録方法"],
+      "comment": "設計書24 J-5 (イシュー#1113)。",
+      "avoid": [{ "pattern": "追加の仕方" }]
+    },
+    {
+      "id": "billing-portal",
+      "table": { "preferred": "支払いの管理（設定のアカウントの行の名前）", "avoid": "プラン変更・支払い・解約" },
+      "preferred": ["支払いの管理"],
+      "comment": "設計書24 J-5 (イシュー#1113)。",
+      "avoid": [{ "pattern": "プラン変更・支払い・解約" }]
+    },
+    {
+      "id": "apply-storage",
+      "table": { "preferred": "変更を適用（保存先を替えるボタン）", "avoid": "この設定で使う" },
+      "preferred": ["変更を適用"],
+      "comment": "設計書24 J-5 (イシュー#1113)。",
+      "avoid": [{ "pattern": "この設定で使う" }]
+    },
+    {
+      "id": "error-report",
+      "table": { "preferred": "エラー情報を運営に送信", "avoid": "エラー情報を送らない", "note": "オンで送る（イシュー#1113 で向きを替えた）" },
+      "preferred": ["エラー情報を運営に送信"],
+      "comment": "設計書24 J-5 (イシュー#1113)。",
+      "avoid": [{ "pattern": "エラー情報を送らない" }]
+    },
+    {
       "id": "app-release",
       "table": { "preferred": "バージョン", "avoid": "アプリの版", "note": "アプリの版の名前（v1.0.0 等）を指す。読み込みの番号（?v=）は「アプリの更新の番号」と書く。記事・プラグインの「別の版」「新しい版」は避ける語に当たらない（イシュー#875）" },
       "preferred": ["バージョン"],

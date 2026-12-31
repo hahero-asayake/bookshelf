@@ -144,7 +144,7 @@ class _ReportMethods {
             this._renderReportReview(await res.json());
         } catch (e) {
             this._reportReviewLoadedAt = 0;
-            list.textContent = '通報の一覧を読み込めませんでした。「一覧を更新」でもう一度お試しください。';
+            list.textContent = '通報の一覧を読み込めませんでした。「更新」でもう一度お試しください。';
         }
     }
 
@@ -155,35 +155,34 @@ class _ReportMethods {
         list.textContent = '';
         const mk = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; };
         const item = (a, hiddenItem) => {
-            const row = mk('div', 'report-item');
+            const row = mk('div', `ui-row report-item${hiddenItem ? ' ui-row-tight' : ' ui-row-wrap'}`);
             row.dataset.articleId = a.articleId;
-            const t = mk('div', 'report-item-title');
+            const main = mk('span', 'ui-row-main');
+            const name = mk('span', 'ui-row-name');
             const link = mk('a', '', a.title || a.url);
             link.href = a.url; link.target = '_blank'; link.rel = 'noopener';
-            t.appendChild(link);
-            row.appendChild(t);
-            if (hiddenItem) row.appendChild(mk('div', 'report-item-meta', '一覧から外し中'));
-            else {
-                const cats = Object.entries(a.categories || {}).map(([k, n]) => `${LABEL[k] || k} ${n}`).join('・');
-                row.appendChild(mk('div', 'report-item-meta', `通報 ${a.count} 件（${cats}）`));
-                if (a.latestReason) row.appendChild(mk('div', 'report-item-reason', a.latestReason));
-            }
-            const actions = mk('div', 'report-item-actions');
-            const add = (act, label, cls) => {
-                const b = mk('button', `btn ${cls} btn-small`, label);
+            name.appendChild(link);
+            main.appendChild(name);
+            const cats = Object.entries(a.categories || {}).map(([k, n]) => `${LABEL[k] || k} ${n}`).join('・');
+            main.appendChild(mk('span', 'ui-row-desc', hiddenItem ? '公開記事の一覧から除外済' : `通報 ${a.count}件（${cats}）`));
+            if (!hiddenItem && a.latestReason) main.appendChild(mk('span', 'ui-row-desc report-item-reason', a.latestReason));
+            row.appendChild(main);
+            const actions = mk('span', 'ui-row-end');
+            const add = (act, label) => {
+                const b = mk('button', 'btn btn-secondary', label);
                 b.type = 'button'; b.dataset.act = act; b.dataset.articleId = a.articleId;
                 if (a.reportIds) b.dataset.reportIds = a.reportIds.join(',');
                 actions.appendChild(b);
             };
-            if (hiddenItem) add('restore', '一覧に戻す', 'btn-secondary');
-            else { add('hide', '一覧から外す', 'btn-danger'); add('dismiss', '却下', 'btn-secondary'); }
+            if (hiddenItem) add('restore', '公開記事の一覧に復帰');
+            else { add('dismiss', '通報を却下'); add('hide', '公開記事の一覧から除外'); }
             row.appendChild(actions);
             return row;
         };
         const reports = data.reports || [], hidden = data.hidden || [];
         this._reportPendingCount = reports.length; // 設定の節の一覧の「未審査の通報 N件」
         this._refreshSettingsNow();
-        if (!reports.length && !hidden.length) { list.appendChild(mk('p', 'account-admin-hint', '未対応の通報はありません。')); return; }
+        if (!reports.length && !hidden.length) { const row = mk('div', 'ui-row'); row.appendChild(mk('span', 'ui-row-desc', '未審査の通報はありません。')); list.appendChild(row); return; }
         for (const a of reports) list.appendChild(item(a, false));
         for (const h of hidden) list.appendChild(item(h, true));
     }
@@ -205,7 +204,7 @@ class _ReportMethods {
                 const r = await call(`/admin/articles/${encodeURIComponent(id)}/${act === 'hide' ? 'hide' : 'restore'}`);
                 if (!r.ok) throw new Error(String(r.status));
             }
-            toast(act === 'hide' ? '記事を一覧から外しました。' : (act === 'restore' ? '記事を一覧に戻しました。' : '通報を却下しました。'), { type: 'success' });
+            toast(act === 'hide' ? '公開記事の一覧から除外しました。' : (act === 'restore' ? '公開記事の一覧に復帰しました。' : '通報を却下しました。'), { type: 'success' });
             await this._loadReportReview();
         } catch (e) {
             console.error('通報の審査操作に失敗:', e);

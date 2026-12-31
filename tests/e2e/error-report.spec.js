@@ -10,7 +10,7 @@
 //   window.toast('x', null)          → js/ui-feedback.js の中で TypeError (同期・window error)
 //   StorageAdapter.withTimeout(...)  → js/storage-adapter.js の中で Error を作って reject (unhandledrejection)
 //   StorageAdapter.fetchText(...)    → 同上 (「通信がタイムアウトしました」= 書き出しを送ってよい文面)
-//  - 設定「エラー情報を送らない」をオンにすると送らない (開発用フラグ '1' より優先・再読み込み後も残る)
+//  - 設定「エラー情報を運営に送信」をオフにすると送らない (開発用フラグ '1' より優先・再読み込み後も残る)
 import { test, expect } from './helpers/test-base.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { readFileSync } from 'node:fs';
@@ -48,6 +48,8 @@ async function mockEndpoint(page, { fail = false } = {}) {
     return requests;
 }
 
+// 切り替えの input は見た目の下に隠れている＝利用者と同じく、行を押す
+const rowOf = (page, sw) => page.locator('label.ui-row', { has: sw });
 const throwInApp = (page) => page.evaluate(() => { setTimeout(() => window.toast('x', null)); });
 
 test('アプリの中の例外は1回だけ送られ、本文は 版・画面名・先頭行 の3つだけ', async ({ page }) => {
@@ -155,15 +157,16 @@ test('本番以外の配信元では送らない・アプリの外で起きた�
     expect(requests.length).toBe(0);
 });
 
-test('設定「エラー情報を送らない」をオンにすると送らず、再読み込み後も残り、オフに戻すと送る', async ({ page }) => {
+test('設定「エラー情報を運営に送信」をオフにすると送らず、再読み込み後も残り、オンに戻すと送る', async ({ page }) => {
     const requests = await mockEndpoint(page);
     await bootApp(page);   // 開発用フラグ '1' (送る) のままでも、利用者のスイッチが優先されることを見る
-    const sw = page.getByRole('checkbox', { name: 'エラー情報を送らない' });
+    const sw = page.getByRole('switch', { name: 'エラー情報を運営に送信' });
 
-    // 利用者と同じ操作で設定 → このアプリについて → スイッチをオン (既定はオフ = 送る)
+    // 利用者と同じ操作で設定 → アプリ情報 → スイッチをオフ (既定はオン = 送る)
     await openSettingsByClick(page, 'about-section');
+    await expect(sw).toBeChecked();
+    await rowOf(page, sw).click();
     await expect(sw).not.toBeChecked();
-    await sw.check();
     expect(await page.evaluate(() => localStorage.getItem('bookshelf_errReportOff'))).toBe('1');
 
     await throwInApp(page);
@@ -171,20 +174,44 @@ test('設定「エラー情報を送らない」をオンにすると送らず�
     await page.waitForTimeout(400);
     expect(requests.length).toBe(0);
 
-    // 再読み込みしてもオンのまま・送らないまま
+    // 再読み込みしてもオフのまま・送らないまま
     await page.reload();
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData && (window.bookshelf.books || []).length > 0);
     await page.evaluate(() => { window.bookshelf.saveUserData = async () => {}; });
     await openSettingsByClick(page, 'about-section');
-    await expect(sw).toBeChecked();
+    await expect(sw).not.toBeChecked();
     await throwInApp(page);
     await expect(page.locator('.toast-error', { hasText: TOAST })).toBeVisible();
     await page.waitForTimeout(400);
     expect(requests.length).toBe(0);
 
-    // オフに戻す → キーが消え、送る
-    await sw.uncheck();
+    // オンに戻す → キーが消え、送る
+    await rowOf(page, sw).click();
+    await expect(sw).toBeChecked();
     expect(await page.evaluate(() => localStorage.getItem('bookshelf_errReportOff'))).toBeNull();
     await throwInApp(page);
     await expect.poll(() => requests.length).toBe(1);
+});
+
+// イシュー#1113: 見せ方の向きを替えた (前の版は「送らない」のオン)。前の版で送らないと決めた人が、送る側に変わらない
+test('前の版で「送らない」にした端末は、設定を開いて別の切り替えを触って閉じても、送らないまま', async ({ page }) => {
+    const requests = await mockEndpoint(page);
+    await page.addInitScript(() => localStorage.setItem('bookshelf_errReportOff', '1'));
+    await bootApp(page);
+
+    await openSettingsByClick(page, 'about-section');
+    await expect(page.getByRole('switch', { name: 'エラー情報を運営に送信' })).not.toBeChecked();
+    await page.locator('#settings-master .settings-cat[data-cat="display-section"]').click();
+    const overlay = page.getByRole('switch', { name: '星評価を表紙に重ねて表示' });
+    const before = await overlay.isChecked();
+    await rowOf(page, overlay).click();
+    await expect(overlay).toBeChecked({ checked: !before });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#settings-modal')).toBeHidden();
+
+    expect(await page.evaluate(() => localStorage.getItem('bookshelf_errReportOff'))).toBe('1');
+    await throwInApp(page);
+    await expect(page.locator('.toast-error', { hasText: TOAST })).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(requests.length).toBe(0);
 });

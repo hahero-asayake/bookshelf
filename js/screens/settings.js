@@ -67,8 +67,20 @@ class _SettingsMethods {
         if (localPanel) localPanel.hidden = (method !== 'local');
         if (githubPanel) githubPanel.hidden = (method !== 'github');
         if (hubPanel) hubPanel.hidden = (method !== 'hub');
-        // ハブパネルを開いた時は状態を再描画 (未ログインなら節内 GIS ボタンを遅延描画)
         if (method === 'hub') this._renderHubAuthState();
+        if (method === 'github') this._reflectGitHubUseRow();
+        this._reflectSyncMethodDesc();
+    }
+
+    // 保存先の説明。ログイン中の人に「ログインが必要です」とは出さない (イシュー#1113)
+    _reflectSyncMethodDesc() {
+        const desc = document.getElementById('sync-method-desc');
+        const sel = document.getElementById('sync-method-select');
+        if (!desc || !sel) return;
+        const hub = SyncConfigManager.load().hub || {};
+        desc.textContent = sel.value === 'local' ? '「この端末のフォルダ」の対応環境は、パソコン版の Chrome と Edge です。'
+            : sel.value === 'github' ? '接続した GitHub アカウントのリポジトリに保存します。'
+                : (hub.key && hub.apiBase) ? '' : 'Asayake アカウントの使用には、Google アカウントでのログインが必要です。';
     }
 
     // 保存先セレクトの表示を、保存してある設定に合わせる。起動時と、ローカルのフォルダを
@@ -163,7 +175,13 @@ class _SettingsMethods {
 
         // basePath ブラウザ
         const browseBtn = document.getElementById('github-basepath-browse-btn');
-        if (browseBtn) browseBtn.addEventListener('click', () => this._openBasepathBrowser());
+        if (browseBtn) browseBtn.addEventListener('click', () => {
+            if (document.getElementById('github-basepath-browser')?.hidden) this._openBasepathBrowser();
+            else this._closeBasepathBrowser();
+        });
+        // 欄に打った名前は、そのまま「変更を適用」で使う。一覧で選んだ階層は「このフォルダを指定」で欄に入る
+        const basePathInput = document.getElementById('github-base-path');
+        if (basePathInput) basePathInput.addEventListener('input', () => { this._basepathTyped = true; this._reflectBasePathNow(); });
 
         const upBtn = document.getElementById('basepath-up-btn');
         if (upBtn) upBtn.addEventListener('click', () => {
@@ -176,12 +194,8 @@ class _SettingsMethods {
         const applyBtn = document.getElementById('basepath-apply-btn');
         if (applyBtn) applyBtn.addEventListener('click', () => {
             const input = document.getElementById('github-base-path');
-            if (input) input.value = this._basepathCurrentPath || '';
-            const browser = document.getElementById('github-basepath-browser');
-            if (browser) {
-                browser.open = false;
-                browser.hidden = true;
-            }
+            if (input && !this._basepathTyped) input.value = this._basepathCurrentPath || '';
+            this._closeBasepathBrowser();
         });
 
         // GitHub App インストールリンク
@@ -227,25 +241,53 @@ class _SettingsMethods {
         const browser = document.getElementById('github-basepath-browser');
         if (!browser) return;
         browser.hidden = false;
-        browser.open = true;
+        this._reflectBasePathNow();
         const startPath = (document.getElementById('github-base-path')?.value || '').trim();
         this._loadBasepathBrowser(startPath);
     }
 
+    _closeBasepathBrowser() {
+        const browser = document.getElementById('github-basepath-browser');
+        if (browser) browser.hidden = true;
+        this._reflectBasePathNow();
+    }
+
+    // 「フォルダ」の行の今の値と、欄の開閉のボタン
+    _reflectBasePathNow() {
+        const now = document.getElementById('github-base-path-now');
+        const path = (document.getElementById('github-base-path')?.value || '').trim();
+        if (now) now.textContent = path || '最上位の階層';
+        const btn = document.getElementById('github-basepath-browse-btn');
+        const open = document.getElementById('github-basepath-browser')?.hidden === false;
+        if (btn) { btn.setAttribute('aria-expanded', String(open)); btn.textContent = open ? '閉じる' : '選択'; }
+    }
+
+    // 「保存先を GitHub に変更」の行。リポジトリを選ぶまでは押せない (理由を出す)
+    _reflectGitHubUseRow() {
+        const btn = document.getElementById('github-save-repo-btn');
+        const status = document.getElementById('github-status');
+        const ready = !!(document.getElementById('github-repo-select') || {}).value;
+        if (btn) btn.setAttribute('aria-disabled', String(!ready));
+        if (status) status.textContent = !ready ? 'リポジトリの選択が必要です。'
+            : SyncConfigManager.load().method === 'github' ? '現在の保存先は「GitHub」です。' : '適用後、保存先が GitHub に変わります。';
+    }
+
     async _loadBasepathBrowser(path) {
         this._basepathCurrentPath = path || '';
+        this._basepathTyped = false;
         const curEl = document.getElementById('basepath-current');
         const listEl = document.getElementById('basepath-browser-list');
         if (curEl) curEl.textContent = '/' + (this._basepathCurrentPath || '');
         if (!listEl) return;
-        listEl.innerHTML = '<li>（読み込み中）</li>';
+        const note = (text) => { listEl.innerHTML = `<li class="ui-row-desc">${BookshelfEscape.escapeHtml(text)}</li>`; };
+        note('読み込み中');
 
         const config = SyncConfigManager.load();
         const token = config.github && config.github.token;
         const fullSel = document.getElementById('github-repo-select');
         const fullName = fullSel ? fullSel.value : '';
         if (!fullName || !token) {
-            listEl.innerHTML = '<li>（repo を選ぶと出ます）</li>';
+            note('リポジトリの選択が必要です。');
             return;
         }
         const [owner, repo] = fullName.split('/');
@@ -263,13 +305,13 @@ class _SettingsMethods {
                 }
             });
             if (res.status === 404) {
-                listEl.innerHTML = '<li>(空)</li>';
+                note('フォルダはありません');
                 return;
             }
             if (!res.ok) throw new Error(await this._ghErrorDetail(res));
             const items = await res.json();
             if (!Array.isArray(items)) {
-                listEl.innerHTML = '<li>（フォルダでなくファイルです）</li>';
+                note('フォルダでなくファイルです');
                 return;
             }
             items.sort((a, b) => {
@@ -278,31 +320,27 @@ class _SettingsMethods {
             });
             listEl.innerHTML = '';
             if (items.length === 0) {
-                listEl.innerHTML = '<li>(空)</li>';
+                note('フォルダはありません');
                 return;
             }
             for (const item of items) {
                 const li = document.createElement('li');
-                if (item.type === 'dir') {
-                    li.classList.add('basepath-dir');
-                    const a = document.createElement('a');
-                    a.href = '#';
-                    a.textContent = `${item.name}`;
-                    a.addEventListener('click', (e) => {
-                        e.preventDefault();
-                        this._loadBasepathBrowser(item.path);
-                    });
-                    li.appendChild(a);
-                } else {
-                    li.classList.add('basepath-file');
-                    const span = document.createElement('span');
-                    span.textContent = `📄 ${item.name}`;
-                    li.appendChild(span);
+                const dir = item.type === 'dir';
+                li.className = dir ? 'basepath-dir' : 'basepath-file';
+                const row = document.createElement(dir ? 'button' : 'div');
+                row.className = dir ? 'ui-row ui-row-go' : 'ui-row';
+                row.innerHTML = '<span class="ui-row-main"><span class="ui-row-name"></span></span><span class="ui-row-end"></span>';
+                row.querySelector('.ui-row-name').textContent = item.name;
+                row.querySelector('.ui-row-end').innerHTML = `<span class="h-icon">${window.renderIcon(dir ? 'chevron-right' : 'file-text', { size: 16 })}</span>`;
+                if (dir) {
+                    row.type = 'button';
+                    row.addEventListener('click', () => this._loadBasepathBrowser(item.path));
                 }
+                li.appendChild(row);
                 listEl.appendChild(li);
             }
         } catch (e) {
-            listEl.innerHTML = `<li>（読み込めませんでした：${BookshelfEscape.escapeHtml(e.message)}）</li>`;
+            note(`読み込めませんでした（${e.message}）。`);
         }
     }
 
@@ -325,6 +363,7 @@ class _SettingsMethods {
             const g = config.github || {};
             const basePathEl = document.getElementById('github-base-path');
             if (basePathEl) basePathEl.value = g.basePath || '';
+            this._reflectBasePathNow();
             // repo / branch select はリストを GitHub から取得して詰める
             this._loadGitHubRepos();
         } else {
@@ -342,13 +381,14 @@ class _SettingsMethods {
         await this._ensureFreshGitHubToken();
         const token = (SyncConfigManager.load().github || {}).token;
         if (!token) return;
-        sel.innerHTML = '<option value="">（読み込み中）</option>';
-        if (branchSel) branchSel.innerHTML = '<option value="">(repo 選択後に取得)</option>';
+        sel.innerHTML = '<option value="">読み込み中</option>';
+        if (branchSel) branchSel.innerHTML = '<option value="">選択不可</option>';
         try {
             const { installations, repos } = await this._fetchAccessibleRepos(token);
             if (installations.length === 0) {
-                sel.innerHTML = '<option value="">(GitHub App 未インストール)</option>';
+                sel.innerHTML = '<option value="">選択不可</option>';
                 if (installPrompt) installPrompt.hidden = false;
+                this._reflectGitHubUseRow();
                 if (this.syncMethod === 'github') {   // GitHub が現在の同期先のときだけ上部バーに反映
                     this._syncError = true;
                     this._syncErrorMsg = 'GitHub アプリ（bookshelf-sync）が未インストールです。';
@@ -356,16 +396,14 @@ class _SettingsMethods {
                 }
                 return;
             }
-            if (installPrompt) installPrompt.hidden = true;
+            if (installPrompt) installPrompt.hidden = repos.length > 0;
             repos.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
             const current = SyncConfigManager.load().github || {};
             const currentFull = current.owner && current.repo ? `${current.owner}/${current.repo}` : '';
             sel.innerHTML = '';
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = repos.length === 0
-                ? '— 選べる repo がありません —'
-                : '— リポジトリを選択 —';
+            placeholder.textContent = repos.length === 0 ? '選択不可' : '選択してください';
             sel.appendChild(placeholder);
             for (const r of repos) {
                 const opt = document.createElement('option');
@@ -375,7 +413,8 @@ class _SettingsMethods {
                 if (r.full_name === currentFull) opt.selected = true;
                 sel.appendChild(opt);
             }
-            sel.onchange = () => this._onGitHubRepoSelected();
+            sel.onchange = () => { this._reflectGitHubUseRow(); this._onGitHubRepoSelected(); };
+            this._reflectGitHubUseRow();
             this._populatePublishRepoSelect(repos);
             if (currentFull && repos.some(r => r.full_name === currentFull)) {
                 await this._loadGitHubBranches(currentFull, current.branch);
@@ -389,7 +428,10 @@ class _SettingsMethods {
             }
         } catch (e) {
             const msg = e.message || String(e);
-            sel.innerHTML = `<option value="">（読み込めませんでした：${msg}）</option>`;
+            sel.innerHTML = '<option value="">選択不可</option>';
+            this._reflectGitHubUseRow();
+            const status = document.getElementById('github-status');
+            if (status) status.textContent = `リポジトリの一覧を読み込めませんでした（${msg}）。`;
             // 権限系エラーは GitHub の反映ラグの可能性が高い
             if (/not accessible|forbidden|permission/i.test(msg) && installPrompt) {
                 installPrompt.hidden = false;
@@ -520,7 +562,7 @@ class _SettingsMethods {
         if (!branchSel) return;
         const token = (SyncConfigManager.load().github || {}).token;
         if (!token) return;
-        branchSel.innerHTML = '<option value="">（読み込み中）</option>';
+        branchSel.innerHTML = '<option value="">読み込み中</option>';
         try {
             const [owner, repo] = fullName.split('/');
             const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches?per_page=100`, {
@@ -550,7 +592,9 @@ class _SettingsMethods {
             }
             if (!preferBranch && defaultBranch) branchSel.value = defaultBranch;
         } catch (e) {
-            branchSel.innerHTML = `<option value="">（読み込めませんでした：${e.message}）</option>`;
+            branchSel.innerHTML = '<option value="">選択不可</option>';
+            const status = document.getElementById('github-status');
+            if (status) status.textContent = `ブランチの一覧を読み込めませんでした（${e.message}）。`;
         }
     }
 
@@ -615,7 +659,7 @@ class _SettingsMethods {
             if (pend) pend.hidden = false;
             if (codeEl) codeEl.textContent = device.user_code;
             if (linkEl) linkEl.href = device.verification_uri;
-            if (statusEl) statusEl.textContent = 'GitHub での承認を待っています…';
+            if (statusEl) statusEl.textContent = 'GitHub での承認待ち';
 
             const startedAt = Date.now();
             const token = await GitHubDeviceAuth.pollAccessToken(device, {
@@ -624,8 +668,8 @@ class _SettingsMethods {
                     if (!statusEl) return;
                     const elapsedSec = Math.floor((Date.now() - startedAt) / 1000);
                     const base = state === 'slow'
-                        ? 'GitHub が混んでいるため、間隔を空けて待ちます…'
-                        : 'GitHub での承認を待っています…';
+                        ? 'GitHub での承認待ち・混雑のため間隔を延長中'
+                        : 'GitHub での承認待ち';
                     statusEl.textContent = `${base}（${elapsedSec}秒経過）`;
                 }
             });
@@ -649,12 +693,12 @@ class _SettingsMethods {
                 login: user ? user.login : null
             };
             // つないだだけでは保存先を決めない (method も決めた印も書かない)。保存先を GitHub に決めるのは
-            // 「この設定で使う」(_saveGitHubRepo) だけ = ハブの「ログイン」と「この設定で使う」の2段と同じ形。
+            // 「変更を適用」(_saveGitHubRepo) だけ = ハブの「ログイン」と「変更を適用」の2段と同じ形。
             // ハブ・フォルダを保存先にしている人が公開のためだけにつないでも、保存先は変わらない (イシュー#630)
             SyncConfigManager.save(merged);
             this._currentDeviceAuth = null;
             this._renderGitHubAuthState();
-            toast(`GitHub に接続しました${user ? ` (${user.login})` : ''}。\nリポジトリを選んで「この設定で使う」を押すと、本のデータの保存先になります。`);
+            toast(`GitHub に接続しました${user ? ` (${user.login})` : ''}。\nリポジトリを選んで「変更を適用」を押すと、本のデータの保存先になります。`);
         } catch (e) {
             this._currentDeviceAuth = null;
             if (e.message === 'AUTH_CANCELLED') {
@@ -730,98 +774,24 @@ class _SettingsMethods {
 
     // ===== Asayake ハブ接続 UI (ADR-032/033) =====
 
+    // 保存先＝Asayake アカウントの行。未ログイン＝「アカウント」へ／ログイン中で別の保存先＝「変更を適用」／使用中＝今のアカウント
     _renderHubAuthState() {
-        const disc = document.getElementById('hub-auth-disconnected');
-        const conn = document.getElementById('hub-auth-connected');
-        if (!disc || !conn) return;
+        const goto = document.getElementById('hub-goto-account');
+        const account = document.getElementById('hub-account-row');
+        const use = document.getElementById('hub-use-row');
+        if (!goto || !account || !use) return;
         const cfg = SyncConfigManager.load();
         const hub = cfg.hub || {};
         const connected = !!(hub.key && hub.apiBase);
-        disc.hidden = connected;
-        conn.hidden = !connected;
-        if (connected) {
-            const emailEl = document.getElementById('hub-connected-email');
-            if (emailEl) emailEl.textContent = hub.email || '（接続済）';
-            this._renderHubUsageBar(hub);
-            // 「ログイン済み」と「保存先として使用中」は別物。未適用なら 1 クリック確定を促す。
-            const active = cfg.method === 'hub';
-            const stateEl = document.getElementById('hub-active-state');
-            if (stateEl) {
-                // 保存できていない間 (保存の失敗・再試行中・保存先へ書くのを止めている間) は「この保存先を使用中です。」を出さない。
-                // 保存の状態は保存先の選択の下の行が出し、使用中であることは「使用中」ボタンで分かる (イシュー#657)
-                stateEl.hidden = active && !!(this._syncError && this._syncFail);
-                stateEl.classList.toggle('is-active', active);
-                stateEl.innerHTML = active
-                    ? '<span class="h-icon" data-icon="check-circle" data-icon-size="14"></span>この保存先を使用中です。'
-                    : '<span class="h-icon" data-icon="alert-triangle" data-icon-size="14"></span>ログイン済ですが、まだ保存先ではありません。下の<strong>「この設定で使う」</strong>で切り替えます。';
-                if (typeof window.applyIcons === 'function') window.applyIcons(stateEl);
-            }
-            const useBtn = document.getElementById('hub-use-btn');
-            if (useBtn) {
-                useBtn.disabled = active;
-                useBtn.innerHTML = active
-                    ? '<span class="h-icon" data-icon="check" data-icon-size="14"></span>使用中'
-                    : '<span class="h-icon" data-icon="check" data-icon-size="14"></span>この設定で使う';
-                if (typeof window.applyIcons === 'function') window.applyIcons(useBtn);
-            }
-        } else {
-            this._renderHubDisconnected();
-        }
-    }
-
-    // 未ログイン時のハブ節: 規約同意済みなら節内で直接 Google ログイン (旧来は死に配線だった
-    // hub-gsi-button を有効化)、未同意ならアカウント節へ誘導する (規約同意 UI はそちらに集約)。
-    _renderHubDisconnected() {
-        const consented = !!(this.userData && this.userData.settings && this.userData.settings.ackTermsPrivacy);
-        const host = document.getElementById('hub-gsi-button');
-        const gotoBtn = document.getElementById('hub-goto-account');
-        const msg = document.getElementById('hub-disc-msg');
-        // [hidden] はグローバルに !important で構造保証済み (docs/ui-standards/implementation.md・イシュー#231)。
-        // style.display による個別回避はもう不要 → hidden の true/false だけで制御する。
-        if (consented) {
-            if (gotoBtn) gotoBtn.hidden = true;
-            if (msg) msg.textContent = 'ログインすると、この端末で Asayake アカウントのデータを使えます。';
-            if (host) {
-                host.hidden = false;
-                // 外部 GIS スクリプトの実体化はハブパネルが実際に見えている時だけ。
-                // ブート時 (_setupSyncMethodUI→_renderHubAuthState) の先読みを避ける (遅延読込方針)。
-                // 未設定時はハブパネルが hidden=false のままブートするため (ADR-056 ハブ推し表示)、
-                // 「設定モーダルが開いているか」も併せて確認する。
-                const hubPanel = document.getElementById('sync-config-hub');
-                const settingsOpen = document.getElementById('settings-modal')?.classList.contains('show');
-                if (hubPanel && !hubPanel.hidden && settingsOpen) this._ensureHubSignInButton();
-            }
-        } else {
-            if (host) host.hidden = true;
-            if (gotoBtn) gotoBtn.hidden = false;
-            if (msg) msg.textContent = '先に「アカウント」で Google ログインします（規約への同意）。';
-        }
-    }
-
-    // 使用量バー・プランバッジを設定キャッシュ (hub) の値で描画
-    _renderHubUsageBar(hub) {
-        hub = hub || (SyncConfigManager.load().hub) || {};
-        const used = Number(hub.usedBytes) || 0;
-        const quota = Number(hub.quotaBytes) || 0;
-        const badge = document.getElementById('hub-plan-badge');
-        if (badge) {
-            const plus = hub.plan === 'plus';
-            badge.textContent = plus ? 'Plus' : '無料';
-            badge.classList.toggle('is-plus', plus);
-        }
-        const usedEl = document.getElementById('hub-usage-used');
-        const quotaEl = document.getElementById('hub-usage-quota');
-        if (usedEl) usedEl.textContent = this._formatBytes(used);
-        if (quotaEl) quotaEl.textContent = quota ? this._formatBytes(quota) : '—';
-        const fill = document.getElementById('hub-usage-fill');
-        if (fill) {
-            const ratio = quota > 0 ? Math.min(1, used / quota) : 0;
-            fill.style.width = `${(ratio * 100).toFixed(1)}%`;
-            fill.classList.toggle('is-warn', ratio >= 0.8 && ratio < 0.98);
-            fill.classList.toggle('is-full', ratio >= 0.98);
-        }
-        // プランが変わればアフィタグ欄の表示可否も追従させる
-        this._reflectAffiliateField();
+        const active = cfg.method === 'hub';
+        goto.hidden = connected;
+        account.hidden = !(connected && active);
+        use.hidden = !(connected && !active);
+        document.getElementById('hub-connected-email').textContent = hub.email || '（接続済）';
+        document.getElementById('hub-use-desc').textContent = !SyncConfigManager.isConfigured() ? '現在、保存先は未設定です。'
+            : `現在の保存先は「${cfg.method === 'github' ? 'GitHub' : 'この端末のフォルダ'}」です。`;
+        this._reflectSyncMethodDesc();
+        this._reflectAffiliateField(); // プランが変われば、アソシエイト ID の欄の出し方も変わる
     }
 
     // アフィタグ入力欄(Plus限定)の表示可否と値を最新化。プラン変化・設定再オープンに追従
@@ -858,34 +828,8 @@ class _SettingsMethods {
     _setupHubUI() {
         if (this._hubUIBound) return;
         this._hubUIBound = true;
-        const disconnectBtn = document.getElementById('hub-disconnect-btn');
-        if (disconnectBtn) disconnectBtn.addEventListener('click', () => this._disconnectHub());
         const useBtn = document.getElementById('hub-use-btn');
         if (useBtn) useBtn.addEventListener('click', () => this._useHub());
-        const refreshBtn = document.getElementById('hub-usage-refresh');
-        if (refreshBtn) refreshBtn.addEventListener('click', () => this._refreshHubUsage({ notify: true }));
-    }
-
-    // Google ログインボタンの描画は「ハブパネルを実際に開いた時」だけ (GIS スクリプトの遅延読込)。
-    // ブート時に外部スクリプトを読みに行かない (オフライン/起動コストを避ける)。
-    _ensureHubSignInButton() {
-        if (this._hubSignInRendered) return;
-        const hub = (SyncConfigManager.load().hub) || {};
-        if (hub.key && hub.apiBase) return; // 接続済みはボタン不要
-        const btnHost = document.getElementById('hub-gsi-button');
-        if (!btnHost || typeof HubAuth === 'undefined') return;
-        // 規約同意済みのときだけ描画 (未同意は _renderHubDisconnected が host を hidden にする)。
-        if (!(this.userData && this.userData.settings && this.userData.settings.ackTermsPrivacy)) return;
-        this._hubSignInRendered = true;
-        HubAuth.renderSignInButton(btnHost, {
-            onConnected: (session) => {
-                this._renderHubAuthState();
-                this._renderAccountSection();
-                // ハブ節からのログイン = ハブを使う意図。未適用ラベルで「この設定で使う」を強調済み。
-                toast(`Asayake アカウントにログインしました${session && session.email ? ` (${session.email})` : ''}。`, { type: 'success' });
-            },
-            onError: (e) => toast(e.message, { type: 'error' })
-        });
     }
 
     // ===== アカウント (ログイン/状態) — 同期方式と独立した第一級のログイン面 (A) =====
@@ -904,6 +848,11 @@ class _SettingsMethods {
         // 公開URLのユーザー名 (S6・ADR-076)
         const usernameSave = document.getElementById('account-username-save');
         if (usernameSave) usernameSave.addEventListener('click', () => this._saveAccountUsername());
+        const usernameEdit = document.getElementById('account-username-edit');
+        if (usernameEdit) usernameEdit.addEventListener('click', () => this._toggleAccountUsernameForm());
+        // 同意の前の「ログイン」は押せない。押した時は、要る操作 (同意のチェック) へ動かす
+        const locked = document.getElementById('account-login-locked');
+        if (locked) locked.addEventListener('click', () => document.getElementById('account-consent-check')?.focus());
         const usernameInput = document.getElementById('account-username-input');
         if (usernameInput) usernameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !window.Surface.isComposing(e)) this._saveAccountUsername(); });
         // 課金 (Stripe, ADR-035): アップグレード / 支払い管理 (解約)
@@ -921,8 +870,8 @@ class _SettingsMethods {
         const admReset = document.getElementById('account-admin-reset');
         if (admReset) admReset.addEventListener('click', async () => {
             const email = (document.getElementById('account-admin-email') || {}).value || '';
-            if (!email.trim()) { toast('対象のメールを入力してください。', { type: 'warn' }); return; }
-            if (await window.confirmDialog({ message: `${email.trim()} の Stripe の課金リンクを外し、無料に戻します。\nStripe 側の課金は止まりません。`, okLabel: '無料に戻す', startOnCancel: true })) this._adminSetPlan('free', true);
+            if (!email.trim()) { toast('対象のメールアドレスを入力してください。', { type: 'warn' }); return; }
+            if (await window.confirmDialog({ message: `${email.trim()} の Stripe の連携を解除し、無料に変更します。\nStripe 側の課金は止まりません。`, okLabel: '無料に変更', startOnCancel: true })) this._adminSetPlan('free', true);
         });
         // 決済・支払い管理からの戻りを処理 (起動時に1回。bfcache から復元した時も同じ入口で受ける・イシュー#604)
         this._handleBillingReturn();
@@ -937,6 +886,8 @@ class _SettingsMethods {
         const openAccount = () => this._activateSettingsCategory('account-section', { push: true });
         const goto = document.getElementById('hub-goto-account');
         if (goto) goto.addEventListener('click', openAccount);
+        const accountRow = document.getElementById('hub-account-row');
+        if (accountRow) accountRow.addEventListener('click', openAccount);
         const chip = document.getElementById('sidebar-account');
         if (chip) chip.addEventListener('click', () => this._openSettingsModal('account-section'));
         // 能動同意: 規約/プライバシーへの同意チェックが入って初めて Google ログインボタンを描画する。
@@ -950,8 +901,6 @@ class _SettingsMethods {
                 } catch (_) {}
             }
             this._ensureAccountSignInButton();
-            // 同意でハブ節の出し分け (誘導↔節内ログイン) も即追従。パネルが開いていれば GIS 実体化。
-            this._renderHubAuthState();
         });
     }
 
@@ -966,7 +915,9 @@ class _SettingsMethods {
         const hint = document.getElementById('account-consent-hint');
         const consented = !!(check && check.checked);
         host.hidden = !consented;
-        if (hint) hint.hidden = consented;
+        const locked = document.getElementById('account-login-locked');
+        if (locked) locked.hidden = consented;
+        if (hint) hint.textContent = consented ? 'Google の認証画面を表示します。' : 'ログインには、利用規約とプライバシーポリシーへの同意が必要です。';
         if (!consented) return;          // 未同意: ボタンは描画しない
         if (this._accountSignInRendered) return;
         this._accountSignInRendered = true;
@@ -1007,16 +958,16 @@ class _SettingsMethods {
         hub = hub || (SyncConfigManager.load().hub) || {};
         const used = Number(hub.usedBytes) || 0;
         const quota = Number(hub.quotaBytes) || 0;
+        const plus = hub.plan === 'plus';
         const badge = document.getElementById('account-plan-badge');
         if (badge) {
-            const plus = hub.plan === 'plus';
-            badge.textContent = plus ? 'Plus' : '無料';
-            badge.classList.toggle('is-plus', plus);
+            const cycle = { year: '・年額', month: '・月額' }[hub.interval] || '';
+            badge.textContent = plus ? `Plus${cycle}` : '無料';
         }
         const usedEl = document.getElementById('account-usage-used');
         const quotaEl = document.getElementById('account-usage-quota');
         if (usedEl) usedEl.textContent = this._formatBytes(used);
-        if (quotaEl) quotaEl.textContent = quota ? this._formatBytes(quota) : '—';
+        if (quotaEl) quotaEl.textContent = quota ? this._formatBytes(quota).replace(/(\.\d)0 GB$/, '$1 GB') : '—'; // 3.00 GB → 3.0 GB
         const fill = document.getElementById('account-usage-fill');
         if (fill) {
             const ratio = quota > 0 ? Math.min(1, used / quota) : 0;
@@ -1025,13 +976,14 @@ class _SettingsMethods {
             fill.classList.toggle('is-full', ratio >= 0.98);
         }
         // 課金導線 (ADR-035): Free=アップグレード提示 / Plus=課金状態 + 管理。接続済みのみ
-        const plus = hub.plan === 'plus';
         const billing = document.getElementById('account-billing');
+        const plusBox = document.getElementById('account-plus');
+        if (plusBox) plusBox.hidden = !plus;
         const upgrade = document.getElementById('account-upgrade');
         const manage = document.getElementById('account-manage-billing');
         if (billing) billing.hidden = false;
         if (upgrade) upgrade.hidden = plus;
-        // 「プラン変更・支払い・解約」(Stripe Billing Portal) は実際に Stripe サブスクがある時だけ。
+        // 「支払いの管理」(Stripe Billing Portal) は実際に Stripe サブスクがある時だけ。
         // 管理者付与の Plus (comp) や未払いは Stripe 顧客が無く Portal を開けないので出さない (ADR-039)。
         if (manage) manage.hidden = !(plus && hub.billingManaged);
         // comp (管理者付与 Plus, billingManaged=false) 向けの案内 (イシュー#231)。
@@ -1067,17 +1019,31 @@ class _SettingsMethods {
     _renderAccountUsername(hub) {
         hub = hub || (SyncConfigManager.load().hub) || {};
         const cur = document.getElementById('account-username-current');
-        const input = document.getElementById('account-username-input');
         if (cur) {
             if (hub.username) {
-                cur.textContent = `現在: ${hub.username}（${hub.bookshelfBase || ''}）`;
-                cur.classList.remove('is-unset');
+                cur.textContent = (hub.bookshelfBase || hub.username).replace(/^https?:\/\//, '');
             } else {
-                cur.textContent = '未設定（本棚を公開する前に設定してください）';
-                cur.classList.add('is-unset');
+                cur.textContent = '未設定（公開には設定が必要です）';
             }
         }
-        if (input) input.placeholder = hub.username ? `変更後の名前 (現在: ${hub.username})` : '例: taro-books';
+    }
+
+    // 「変更」で行の下に欄を開き、もう一度押すと閉じる。開いた時は今の名前から直せるようにする
+    _toggleAccountUsernameForm(open) {
+        const form = document.getElementById('account-username-form');
+        const btn = document.getElementById('account-username-edit');
+        const input = document.getElementById('account-username-input');
+        const err = document.getElementById('account-username-error');
+        if (!form || !btn || !input) return;
+        const show = open === undefined ? form.hidden : open;
+        form.hidden = !show;
+        btn.setAttribute('aria-expanded', String(show));
+        btn.textContent = show ? '閉じる' : '変更';
+        if (err) { err.hidden = true; err.textContent = ''; }
+        if (!show) return;
+        input.value = (SyncConfigManager.load().hub || {}).username || '';
+        input.focus();
+        input.select();
     }
 
     // username 設定/変更フォームの送信 (POST <hub>/username へ接続, S6・ADR-076)。
@@ -1099,8 +1065,9 @@ class _SettingsMethods {
         try {
             const { username } = await HubAuth.setUsername(val);
             toast(`ユーザー名を「${username}」に設定しました。`, { type: 'success' });
-            input.value = '';
             this._renderAccountUsername();
+            this._toggleAccountUsernameForm(false);
+            document.getElementById('account-username-edit')?.focus();
         } catch (e) {
             if (errEl) { errEl.textContent = e.message; errEl.hidden = false; }
         } finally {
@@ -1108,7 +1075,7 @@ class _SettingsMethods {
         }
     }
 
-    // Plus の課金状態 (周期・次回更新日・解約予約) を表示する (ADR-035 追補)。
+    // Plus の次の更新日と解約予約を表示する (ADR-035 追補)。年額・月額は「プラン」の行が出す。
     // データは Worker が Stripe webhook から KV に保存し /usage で返す。古い Worker・未取得なら何も出さない。
     _renderPlanDetail(hub, plus) {
         const wrap = document.getElementById('account-plan-detail');
@@ -1116,30 +1083,16 @@ class _SettingsMethods {
         const cancelEl = document.getElementById('account-plan-cancel');
         if (!wrap || !periodEl || !cancelEl) return;
         const end = Number(hub.currentPeriodEnd) || 0;   // unix 秒
-        if (!plus || !end) { wrap.hidden = true; return; }
-        const cycle = hub.interval === 'year' ? '年額' : hub.interval === 'month' ? '月額' : 'Plus';
-        const dateStr = this._formatDate(end * 1000);
-        if (hub.cancelAtPeriodEnd) {
-            // 解約予約済み: 期間末まで Plus、その後 Free
-            periodEl.textContent = `${cycle}（解約予約済）`;
-            cancelEl.textContent = `${dateStr}まで Plus、その後は無料プランに戻ります。`;
-            cancelEl.hidden = false;
-            wrap.classList.add('is-canceling');
-        } else {
-            periodEl.textContent = `${cycle} ・ 次回更新 ${dateStr}`;
-            cancelEl.textContent = '';
-            cancelEl.hidden = true;
-            wrap.classList.remove('is-canceling');
-        }
-        wrap.hidden = false;
+        wrap.hidden = !(plus && end);
+        cancelEl.hidden = !(plus && end && hub.cancelAtPeriodEnd);
+        periodEl.textContent = end ? this._formatDate(end * 1000) : '';
     }
 
-    // unix ミリ秒 → YYYY/MM/DD (ローカル)
+    // unix ミリ秒 → 2027年12月28日 (ローカル)
     _formatDate(ms) {
         const d = new Date(ms);
         if (isNaN(d.getTime())) return '';
-        const p = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())}`;
+        return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
     }
 
     _reflectAccountChip(hub, connected) {
@@ -1258,7 +1211,7 @@ class _SettingsMethods {
         try {
             const hub = await HubAuth.refreshUsage();
             if (hub) {
-                this._renderHubUsageBar(hub);
+                this._reflectAffiliateField();
                 this._renderAccountUsageBar(hub);
                 this._reflectAccountChip(hub, true);
                 this._renderUsageAlert(hub);
@@ -1345,7 +1298,7 @@ class _SettingsMethods {
                 if (typeof HubAuth === 'undefined') break;
                 const hub = await HubAuth.refreshUsage();
                 if (hub) {
-                    this._renderHubUsageBar(hub);
+                    this._reflectAffiliateField();
                     this._renderAccountUsageBar(hub);
                     this._reflectAccountChip(hub, true);
                     this._renderUsageAlert(hub);
@@ -1475,7 +1428,7 @@ class _SettingsMethods {
             return;
         }
         if (!repo.owner || !repo.repo) {
-            if (status) status.textContent = 'repo が未選択です。';
+            if (status) status.textContent = 'リポジトリの選択が必要です。';
             return;
         }
         if (status) status.textContent = '接続を確認中';
@@ -1494,7 +1447,7 @@ class _SettingsMethods {
             branch: repo.branch,
             basePath: repo.basePath
         };
-        // 「この設定で使う」= 保存先を GitHub に決めた (決めた印も一緒に立てる・イシュー#596)
+        // 「変更を適用」= 保存先を GitHub に決めた (決めた印も一緒に立てる・イシュー#596)
         SyncConfigManager.setMethod('github', merged);
         if (status) status.textContent = '保存しました。ページを読み直します…';
         setTimeout(() => location.reload(), 800);
@@ -1591,7 +1544,7 @@ class _SettingsMethods {
                 const plan = hub.plan === 'plus' ? 'Plus' : '無料';
                 return { text: Number(hub.quotaBytes) ? `${plan}・${size(hub.usedBytes)} / ${size(hub.quotaBytes)}` : plan };
             }
-            case 'sync-section': return this._syncStateNow();
+            case 'sync-section': { const v = this._syncStateView(); return { text: v ? v.short : '保存先 未設定', error: !!(v && v.error) }; }
             case 'library-section': {
                 const st = (this.userData && this.userData._storage) || {};
                 return { text: `登録 ${(this.books || []).length}冊・除外 ${(st.exclusions || []).length}冊` };
@@ -1617,25 +1570,37 @@ class _SettingsMethods {
         }
     }
 
-    // 保存状態の短い字。保存できていない理由の文は、同期の節の「保存状態」の行が出す
-    _syncStateNow() {
-        const failed = { text: '保存できませんでした', error: true };
+    // 保存状態の見え方。節の一覧の2段目と「保存状態」の行 (_renderSyncState) の両方がここから描く。未設定は null。
+    // short=一覧の短い字 / value=行の右の値 / title=何が起きたか / reason=理由と次の手 / error=赤 / action=行のボタン
+    _syncStateView() {
+        const fail = (title, reason, action) => ({ short: '保存できませんでした', error: true, title, reason: reason || '', action });
+        const retry = { id: 'retry-sync', label: '再試行' };
+        const hold = (reason) => fail('この端末のデータと保存先のデータが一致していません', reason, { id: 'resolve-hold', label: '使用するデータを選択' });
         const f = this._syncError ? this._syncFail : null;
-        if (f) return f.phase === 'quiet' || f.phase === 'retrying' ? { text: window.SyncFailure.RETRYING_MESSAGE } : failed;
-        const kind = this._syncStateKind;
-        if (kind === 'loading') return { text: '読み込み中' };
+        if (f) {
+            if (f.phase === 'quiet' || f.phase === 'retrying') return { short: '再試行中', reason: window.SyncFailure.RETRYING_MESSAGE, action: retry };
+            return f.hold ? hold(f.detail) : fail('保存できませんでした', f.detail || f.message, f.retryable ? retry : null);
+        }
+        const { kind, detail } = this._syncStatusBase || {};
+        if (this._initLoadFailed) return { ...fail('保存先のデータを読み込めませんでした', this._initLoadFailed.message || detail, { id: 'retry-load', label: '再試行' }), short: '読み込めませんでした' };
+        if (kind === 'loading') return { short: '読み込み中', value: '読み込み中' };
         if (kind === 'synced') {
             const d = new Date(this._syncSavedAt);
-            return { text: `保存済 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` };
+            const saved = `保存済 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+            return { short: saved, value: saved, ok: true };
         }
-        if (kind === 'held' || kind === 'failed' || kind === 'reconnect') return failed;
-        return { text: '保存先 未設定' };
+        if (kind === 'held') return hold(detail);
+        if (kind === 'failed') return fail('保存できませんでした', detail);
+        if (kind === 'reconnect') return { short: '要再接続', error: true, title: detail || '保存を続けるには「フォルダを選択」で選び直します。' };
+        return null;
     }
 
     // 節の一覧の2段目を今の値に描き直す。一覧をまだ作っていない (設定を開いていない) 時は何もしない
     _refreshSettingsNow() {
         const host = document.getElementById('settings-master');
         if (!host || !host._built) return;
+        const excluded = document.getElementById('exclusions-count');
+        if (excluded) excluded.textContent = `${((this.userData && this.userData._storage && this.userData._storage.exclusions) || []).length}冊`;
         host.querySelectorAll('.settings-cat').forEach((btn) => {
             const ds = btn.querySelector('.settings-cat-ds');
             const now = this._settingsNow(btn.dataset.cat);
@@ -1878,14 +1843,23 @@ class _SettingsMethods {
         }
     }
 
-    // 設定→長文メモの「テンプレート」の行 (イシュー#819)。テンプレートを登録したプラグインが設定の画面を
+    // 設定→Kindle・読書ノートの「読書ノートのテンプレート」の行 (イシュー#819)。テンプレートを登録したプラグインが設定の画面を
     // 持つ時だけ出す。押すとそのプラグインの設定 (plugin-settings-modal) を開く (エディタの一覧の下と同じ行き先)。
     _renderLongmemoTplRow() {
         const row = document.getElementById('longmemo-tpl-row');
         if (!row) return;
         const list = this.pluginAPI?.getBookMemoTemplateList?.() || [];
-        const n = this._renderBookMemoTplManage(document.getElementById('longmemo-tpl-manage'), list);
-        row.hidden = n === 0;
+        const ids = this._bookMemoTplManagers(list);
+        const first = document.getElementById('longmemo-tpl-open');
+        row.querySelectorAll('.ui-row').forEach((el) => { if (el !== first) el.remove(); });
+        ids.forEach((id, i) => {
+            const btn = i === 0 ? first : first.cloneNode(true);
+            if (i > 0) { btn.removeAttribute('id'); row.appendChild(btn); }
+            // 登録したプラグインが2つ以上の時だけ、どれの物かを名前に足す
+            btn.querySelector('.ui-row-name').textContent = ids.length > 1 ? `読書ノートのテンプレート（${this._getPluginManifest(id)?.name || id}）` : '読書ノートのテンプレート';
+            btn.onclick = () => this._openBookMemoTplPage(id);
+        });
+        row.hidden = ids.length === 0;
     }
 
     // カテゴリを有効化 (pane 表示 + レール active + ヘッダー差し替え + 遅延描画)。
@@ -2973,7 +2947,7 @@ class _SettingsMethods {
             command: 'コマンドパレット（⌘K）',
             detail: '本の詳細',
             memo: '長文メモのテンプレート',
-            filter: '本棚のしぼり込み',
+            filter: '本棚の絞り込み',
             shelf: '本棚の一覧',
             settings: 'このページのプラグインの設定',
         };

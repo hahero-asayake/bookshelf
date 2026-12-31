@@ -112,7 +112,7 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
             </div>
             <div id="book-memo-tpl-modal" class="modal"><button id="book-memo-tpl-close"></button>
                 <p id="book-memo-tpl-note"></p><div id="book-memo-tpl-list"></div><div id="book-memo-tpl-manage"></div></div>
-            <div id="longmemo-tpl-row" hidden><div id="longmemo-tpl-manage"></div></div>`;
+            <div id="longmemo-tpl-row" hidden><button id="longmemo-tpl-open" class="ui-row"><span class="ui-row-name"></span></button></div>`;
     }
 
     function makeApp({ readBookMemo = async () => null, pluginAPI } = {}) {
@@ -284,8 +284,17 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
         api.forPlugin('memo-templates').registerSettings(() => {});
         app._renderLongmemoTplRow();
         expect(document.getElementById('longmemo-tpl-row').hidden).toBe(false);
-        document.querySelector('#longmemo-tpl-manage .book-memo-tpl-manage-btn').click();
+        document.getElementById('longmemo-tpl-open').click();
         expect(app._openBookMemoTplPage).toHaveBeenCalledWith('memo-templates');
+        // 2つ目のプラグインが登録すると、行が2つになり、どれの物かが名前に付く
+        api.forPlugin('other').registerBookMemoTemplate({ id: 'z', label: '別', build: () => 'z' });
+        api.forPlugin('other').registerSettings(() => {});
+        app._renderLongmemoTplRow();
+        app._renderLongmemoTplRow(); // 描き直しても増えない
+        const rows = [...document.querySelectorAll('#longmemo-tpl-row .ui-row')];
+        expect(rows.map((r) => r.textContent)).toEqual(['読書ノートのテンプレート（名前-memo-templates）', '読書ノートのテンプレート（名前-other）']);
+        rows[1].click();
+        expect(app._openBookMemoTplPage).toHaveBeenLastCalledWith('other');
     });
 
     it('閉じると新しいメモの印も消える', async () => {

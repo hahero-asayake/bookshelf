@@ -673,7 +673,7 @@ class _ImportMethods {
     const btn = document.createElement("button");
     btn.textContent = "クリップボードにコピー";
     btn.style.cssText = "font-size:18px;padding:14px 32px;border:0;border-radius:10px;background:#2563eb;color:#fff";
-    btn.setAttribute("onclick", "(function(){var t=document.getElementById('bs-import-json');var m=document.getElementById('bs-import-msg');var okmsg='コピーしました。bookshelf の設定 → 取込 → 「取込データを直接渡す」に貼り付けてください。';var fin=false;var ok=function(){if(fin)return;fin=true;m.textContent=okmsg;};var ng=function(){if(fin)return;fin=true;var c=false;try{t.focus();t.select();c=document.execCommand('copy');}catch(e){}m.textContent=c?okmsg:'自動コピーできませんでした。下の欄を長押し →「すべてを選択」→ コピーしてください。';};try{navigator.clipboard.writeText(t.value).then(ok,ng);setTimeout(ng,2000);}catch(e){ng();}})()");
+    btn.setAttribute("onclick", "(function(){var t=document.getElementById('bs-import-json');var m=document.getElementById('bs-import-msg');var okmsg='コピーしました。「本を取り込む」の「取込データを直接渡す」に貼り付けてください。';var fin=false;var ok=function(){if(fin)return;fin=true;m.textContent=okmsg;};var ng=function(){if(fin)return;fin=true;var c=false;try{t.focus();t.select();c=document.execCommand('copy');}catch(e){}m.textContent=c?okmsg:'自動コピーできませんでした。下の欄を長押し →「すべてを選択」→ コピーしてください。';};try{navigator.clipboard.writeText(t.value).then(ok,ng);setTimeout(ng,2000);}catch(e){ng();}})()");
     const hint = document.createElement("div");
     hint.style.cssText = "color:#cbd5e1;font-size:12px;line-height:1.6;text-align:center;max-width:520px";
     hint.textContent = "ボタンで何も起きない場合は、下の欄を長押し →「すべてを選択」→ コピーしてください。";

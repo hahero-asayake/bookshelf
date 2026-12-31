@@ -4,6 +4,7 @@
 // すべてここで決めた文言を使う (失敗ごとに個別の文言を書かない)。文言は「何が起きたか＋次にどうすればよいか」
 // (ui-standards FB-04)。retryable=true の種類だけ、アプリが自動で再試行する (js/bookshelf.js _runPendingSync)。
 //   SyncFailure.classify(error, method) → { kind, retryable, reconnect, message, actionLabel }
+//     message = 状態バーの文 / detail = 設定の「保存状態」の行に出す理由 (行のボタンの名前に合わせる。無い時は message を出す)
 //   SyncFailure.RETRY_DELAYS_MS                 自動の再試行の間隔 (実測前の仮の値・ADR に記録)
 //   SyncFailure.RETRYING_MESSAGE                自動の再試行の途中に出す文
 //   SyncFailure.holdError(reason)               保存先へ書くのを止めている間の印のエラー (イシュー#639)
@@ -33,10 +34,12 @@
         if (name === 'SyncHoldError') {
             if (error.reason === 'sync-conflict') {
                 return { kind: 'sync-conflict', retryable: false, reconnect: false, hold: true, actionLabel: '選ぶ',
-                    message: '別の端末で保存先が更新され、保存を止めました。「選ぶ」から選んでください。' };
+                    message: '別の端末で保存先が更新され、保存を止めました。「選ぶ」から選んでください。',
+                    detail: '別の端末で保存先が更新されたため、保存を停止しています。' };
             }
             return { kind: 'load-conflict', retryable: false, reconnect: false, hold: true, actionLabel: '選ぶ',
-                message: '保存先とこの端末の両方が変わり、保存を止めました。「選ぶ」から選んでください。' };
+                message: '保存先とこの端末の両方が変わり、保存を止めました。「選ぶ」から選んでください。',
+                detail: '保存先とこの端末の両方が変わったため、保存を停止しています。' };
         }
         if (method === 'hub' && name === 'HubAuthError') {
             return { kind: 'auth', retryable: false, reconnect: true, actionLabel: 'ログインし直す',
@@ -57,7 +60,8 @@
             }
             if (name === 'NotAllowedError' || name === 'SecurityError') {
                 return { kind: 'permission', retryable: false, reconnect: true, actionLabel: '確認',
-                    message: 'フォルダに書き込めません。設定の「フォルダを選ぶ」から許可してください。' };
+                    message: 'フォルダに書き込めません。設定の「フォルダを選ぶ」から許可してください。',
+                    detail: 'フォルダに書き込めません。「フォルダを選択」から許可してください。' };
             }
             return { kind: 'write', retryable: true, reconnect: false, actionLabel: '確認',
                 message: 'フォルダに保存できませんでした。続くときは設定からフォルダを選び直してください。' };

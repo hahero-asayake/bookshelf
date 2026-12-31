@@ -99,7 +99,7 @@ class HubAuth {
         container.innerHTML = '';
         window.google.accounts.id.renderButton(container, {
             theme: 'outline', size: 'large', type: 'standard',
-            text: 'signin_with', shape: 'pill', logo_alignment: 'left'
+            text: 'signin_with', shape: 'rectangular', logo_alignment: 'left'
         });
     }
 

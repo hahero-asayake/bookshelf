@@ -143,7 +143,7 @@
         },
         {
             id: 'read',
-            label: '読了',
+            label: '読了・未読',
             kind: 'seg',
             options: () => [{ value: 'read', label: '読了' }, { value: 'unread', label: '未読' }],
             defaultShown: () => true,
@@ -156,9 +156,9 @@
         },
         {
             id: 'memo',
-            label: 'メモ',
+            label: 'ひとこと・読書ノート',
             kind: 'seg',
-            options: () => [{ value: 'short', label: '短文あり' }, { value: 'long', label: '長文あり' }, { value: 'none', label: 'なし' }],
+            options: () => [{ value: 'short', label: 'ひとことあり' }, { value: 'long', label: '読書ノートあり' }, { value: 'none', label: 'なし' }],
             defaultShown: () => true,
             available: () => true,
             match: (book, sel, ctx) => {
@@ -169,7 +169,7 @@
         },
         {
             id: 'source',
-            label: '追加の仕方',
+            label: '登録方法',
             kind: 'seg',
             options: () => [{ value: 'kindle', label: 'Kindleから' }, { value: 'manual', label: '手動で追加' }],
             defaultShown: (ctx) => !!ctx.hasNonManual,
@@ -178,7 +178,7 @@
         },
         {
             id: 'shelf',
-            label: '本棚',
+            label: '本棚への所属',
             kind: 'seg',
             options: () => [{ value: 'none', label: '本棚に入れていない' }],
             defaultShown: () => true,

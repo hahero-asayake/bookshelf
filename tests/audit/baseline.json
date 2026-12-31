@@ -1,5 +1,5 @@
 {
-  "copy": { "textlint": 61, "style": { "status-sumi": 3, "status-sentence": 0, "toast-two-sentences": 21, "long": 46, "dekimasu": 2, "no-katachi": 1, "kudasai-placeholder": 0, "kudasai": 93, "dots": 0, "bang": 0, "emoji": 1 } },
+  "copy": { "textlint": 53, "style": { "status-sumi": 3, "status-sentence": 1, "toast-two-sentences": 21, "long": 48, "dekimasu": 3, "no-katachi": 0, "kudasai-placeholder": 0, "kudasai": 92, "dots": 0, "bang": 0, "emoji": 1 } },
   "terms": { "table": 1, "jargon": 0, "old": { "Asayake ハブ": 0, "公開ハブ": 0, "ハブ": 0 } },
   "buttons": { "variants": 9 },
   "a11y": { "axe": 6, "button": 0, "link": 0, "image": 0, "input": 2, "inputPlaceholderOnly": 12, "select": 2, "other": 0 },

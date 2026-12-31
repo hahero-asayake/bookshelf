@@ -236,9 +236,9 @@ class BookshelfExporter {
                 }
             };
         }
-        if (!pub.token) throw new Error('公開には GitHub 接続が必要です。設定の「同期 / 公開」で GitHub に接続してください。');
+        if (!pub.token) throw new Error('公開には、設定の「同期」での GitHub 接続が必要です。');
         if (!pub.owner) throw new Error('公開先のアカウントが特定できません。GitHub に接続し直してください。');
-        if (!pub.repo) throw new Error('公開先リポジトリが未設定です。設定の「同期 / 公開」で、公開用の GitHub リポジトリ（必ず public リポジトリ）を選んでください。');
+        if (!pub.repo) throw new Error('公開先リポジトリが未設定です。「送り先」で選んでください（public のみ）。');
         if (typeof this.app._ensureFreshGitHubToken === 'function') {
             try { await this.app._ensureFreshGitHubToken({ forPublish: true }); } catch (_) {}
             pub.token = (SyncConfigManager.load().github || {}).token || pub.token;

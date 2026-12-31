@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026123190">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026123191">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -252,7 +252,7 @@
                                     </div>
                                 </span>
                                 <span class="popover-host">
-                                    <button id="toggle-filter" class="btn-icon-square" title="しぼり込み" data-icon="funnel"></button>
+                                    <button id="toggle-filter" class="btn-icon-square" title="絞り込み" data-icon="funnel"></button>
                                     <div class="popover popover-filter" id="filter-popover" hidden>
                                         <!-- 項目＝1行 (details・一度に開くのは1つ・右に今の選び)。開くとチェックの一覧。下端の帯 (冊数・すべて解除・項目を選ぶ) はスクロールの外 (イシュー#982) -->
                                         <div class="fp-body">
@@ -461,7 +461,7 @@
                                 <div class="ui-box">
                                     <div class="ui-row" id="account-comp-notice" hidden><span class="ui-row-main"><span class="ui-row-name">運営が付与した Plus プラン</span></span><span class="ui-row-end"><a class="btn btn-secondary" href="mailto:asayake.hahero@gmail.com?subject=AsayakeBookshelf%20%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B">問い合わせ</a></span></div>
                                     <div class="ui-row" id="account-stale-notice" hidden><span class="ui-row-main"><span class="ui-row-name">支払い情報を確認できません</span></span><span class="ui-row-end"><a class="btn btn-secondary" href="mailto:asayake.hahero@gmail.com?subject=AsayakeBookshelf%20%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B">問い合わせ</a></span></div>
-                                    <div class="ui-row" id="account-past-due-notice" hidden><span class="ui-row-main"><span class="ui-row-name">支払いを確認できません</span><span class="ui-row-desc is-warn">「支払いの管理」で支払い方法を更新してください。</span></span></div>
+                                    <div class="ui-row" id="account-past-due-notice" hidden><span class="ui-row-main"><span class="ui-row-name">支払いを確認できません</span><span class="ui-row-desc is-error">「支払いの管理」で支払い方法を更新してください。</span></span></div>
                                     <div class="ui-row" id="account-plan-detail" hidden><span class="ui-row-main"><span class="ui-row-name">次の更新日</span></span><span class="ui-row-end ui-row-value" id="account-plan-period"></span></div>
                                     <div class="ui-row" id="account-plan-cancel" hidden><span class="ui-row-main"><span class="ui-row-name">解約予約済</span><span class="ui-row-desc">次の更新日に無料プランへ移行します。</span></span></div>
                                     <button class="ui-row ui-row-go" id="account-manage-billing" type="button" hidden><span class="ui-row-main"><span class="ui-row-name">支払いの管理</span><span class="ui-row-desc">プランの変更・支払い方法・解約</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></button>
@@ -489,11 +489,11 @@
                         <h4 class="ui-group-title">データの保存</h4>
                         <div class="ui-box">
                             <div class="ui-row ui-row-select"><label class="ui-row-main" for="sync-method-select"><span class="ui-row-name">保存先</span></label><span class="ui-row-desc" id="sync-method-desc">Asayake アカウントの使用には、Google アカウントでのログインが必要です。</span><span class="ui-row-end"><span class="ui-select"><select id="sync-method-select"><option value="hub">Asayake アカウント</option><option value="local">この端末のフォルダ</option><option value="github">GitHub</option></select></span></span></div>
-                            <div id="sync-state-row" class="ui-row" hidden><span class="ui-row-main"><span class="ui-row-name">保存状態</span><span class="ui-row-desc" id="sync-state-desc"></span></span><span class="ui-row-end"><span id="obsidian-sync-status" class="ui-row-value"></span><span id="sync-state-actions"></span></span></div>
+                            <div id="sync-state-row" class="ui-row ui-row-tight" hidden><span class="ui-row-main"><span class="ui-row-name">保存状態</span><span class="ui-row-desc" id="sync-state-desc"></span></span><span class="ui-row-end"><span id="obsidian-sync-status" class="ui-row-value"></span><span id="sync-state-actions"></span></span></div>
                             <div id="sync-config-local" class="ui-row"><span class="ui-row-main"><span class="ui-row-name">フォルダ</span><span class="ui-row-desc" id="obsidian-sync-path" title="">未選択</span></span><span class="ui-row-end"><button id="obsidian-sync-btn" class="btn btn-secondary" type="button">フォルダを選択</button></span></div>
                             <div id="sync-config-hub" class="ui-rows" hidden>
                                 <button class="ui-row ui-row-go" id="hub-goto-account" type="button"><span class="ui-row-main"><span class="ui-row-name">ログイン</span><span class="ui-row-desc">「アカウント」でログインします。</span></span><span class="ui-row-end"><span class="ui-row-value">未ログイン</span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
-                                <button class="ui-row ui-row-go" id="hub-account-row" type="button" hidden><span class="ui-row-main"><span class="ui-row-name">ログイン中のアカウント</span></span><span class="ui-row-end"><span class="ui-row-value" id="hub-connected-email"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
+                                <button class="ui-row ui-row-go ui-row-long" id="hub-account-row" type="button" hidden><span class="ui-row-main"><span class="ui-row-name">ログイン中のアカウント</span></span><span class="ui-row-end"><span class="ui-row-value" id="hub-connected-email"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
                                 <div class="ui-row" id="hub-use-row" hidden><span class="ui-row-main"><span class="ui-row-name">保存先を Asayake アカウントに変更</span><span class="ui-row-desc" id="hub-use-desc">現在の保存先は「この端末のフォルダ」です。</span></span><span class="ui-row-end"><button id="hub-use-btn" class="btn btn-primary" type="button">変更を適用</button></span></div>
                             </div>
                         </div>
@@ -647,7 +647,7 @@
                         <div class="ui-box">
                             <div class="ui-row about-version"><span class="ui-row-main"><span class="ui-row-name">バージョン</span></span><span class="ui-row-end ui-row-value"><span data-app-release>v1.0.0</span></span></div>
                             <a class="ui-row ui-row-go" href="https://github.com/hahero-asayake" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">作者</span></span><span class="ui-row-end"><span class="ui-row-value">hahero</span><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
-                            <a class="ui-row ui-row-go" href="https://github.com/karaage0703/karaage-virtual-bookshelf" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">派生元のソフトウェア</span></span><span class="ui-row-end"><span class="ui-row-value">karaage-virtual-bookshelf</span><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
+                            <a class="ui-row ui-row-go ui-row-long" href="https://github.com/karaage0703/karaage-virtual-bookshelf" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">派生元のソフトウェア</span></span><span class="ui-row-end"><span class="ui-row-value">karaage-virtual-bookshelf</span><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
                             <a class="ui-row ui-row-go" href="mailto:asayake.hahero@gmail.com?subject=AsayakeBookshelf%20%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B"><span class="ui-row-main"><span class="ui-row-name">お問い合わせ</span></span><span class="ui-row-end"><span class="ui-row-value">メール</span><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
                         </div>
                     </div>
@@ -679,7 +679,7 @@
                     </div>
                     <div class="ui-group" id="account-admin-reports">
                         <h4 class="ui-group-title">通報の審査</h4>
-                        <div class="ui-box"><div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">通報の一覧</span></span><span class="ui-row-end"><button id="report-review-refresh" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="16"></span>更新</button></span></div><div id="report-review-list" class="report-review-list"></div></div>
+                        <div class="ui-box"><div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">通報の一覧</span></span><span class="ui-row-end"><button id="report-review-refresh" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="16"></span>更新</button></span></div><div id="report-review-list" class="ui-rows"></div></div>
                     </div>
                 </section>
 
@@ -1610,7 +1610,7 @@
     <script defer src="js/ui/widget-holes.js?v=2026120736"></script>
     <!-- イシュー#911: ウィジェットの設定の宣言を整え値を検める部品。plugin-api.js・dashboard.jsより前に読む -->
     <script defer src="js/ui/widget-settings.js?v=2026121761"></script>
-    <script defer src="js/ui-feedback.js?v=2026123130"></script>
+    <script defer src="js/ui-feedback.js?v=2026123191"></script>
     <!-- イシュー#518: 保存の表示・確認・元に戻す・空/失敗・オフラインの部品 (U5)。
          足すだけの段ではまだどの画面からも呼ばない。confirm-guard/undo-toast は
          ui-feedback.js (confirmDialog/toast) より後に読む。 -->
@@ -1626,8 +1626,8 @@
     <script defer src="js/github-adapter.js?v=2026121601"></script>
     <script defer src="js/github-auth.js?v=2026122810"></script>
     <script defer src="js/hub-adapter.js?v=2026122822"></script>
-    <script defer src="js/sync-config.js?v=2026111641"></script>
-    <script defer src="js/hub-auth.js?v=2026123140"></script>
+    <script defer src="js/sync-config.js?v=2026123191"></script>
+    <script defer src="js/hub-auth.js?v=2026123191"></script>
     <script defer src="js/storage.js?v=2026120704"></script>
     <script defer src="js/book-manager.js?v=2026121761"></script>
     <script defer src="js/bookshelf-manager.js?v=2026121761"></script>
@@ -1639,7 +1639,7 @@
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
     <script defer src="js/public-profile.js?v=2026122820"></script>
     <script defer src="js/publish-article-generator.js?v=2026123020"></script>
-    <script defer src="js/exporter.js?v=2026123001"></script>
+    <script defer src="js/exporter.js?v=2026123191"></script>
     <script defer src="js/highlights-store.js?v=2026121768"></script>
     <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
@@ -1651,11 +1651,11 @@
     <script defer src="js/nav-state.js?v=2026123180"></script>
     <script defer src="js/dashboard.js?v=2026123190"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
-    <script defer src="js/sync-failure.js?v=2026123020"></script>
-    <script defer src="js/filter-items.js?v=2026122051"></script>
+    <script defer src="js/sync-failure.js?v=2026123191"></script>
+    <script defer src="js/filter-items.js?v=2026123191"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2026123190"></script>
+    <script defer src="js/bookshelf.js?v=2026123191"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1668,14 +1668,14 @@
     <script defer src="js/screens/article-editor.js?v=2026123190"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026123190"></script>
+    <script defer src="js/screens/settings.js?v=2026123191"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026123180"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/import.js?v=2026123110"></script>
+    <script defer src="js/screens/import.js?v=2026123191"></script>
     <!-- イシュー#545 (U8d): 本棚の一覧とツリー(サイドバーツリー・本棚一覧モーダル・作成編集フォームの
          画面部分)。article-editor.js/settings.js/book-detail.js/import.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
@@ -1683,7 +1683,7 @@
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/report.js?v=2026123190"></script>
+    <script defer src="js/screens/report.js?v=2026123191"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->
     <script>
         if ('serviceWorker' in navigator) {
