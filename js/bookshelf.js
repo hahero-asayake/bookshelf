@@ -1840,6 +1840,15 @@ class VirtualBookshelf {
         this._updateBulkBar();
     }
 
+    // 帯の操作の後: 0冊に戻し、選択の状態は続ける。操作のボタンは押せなくなるので、フォーカスを帯の押せる物へ移す (標準 KB)
+    _afterBulkOp() {
+        this._clearSelection();
+        const at = document.activeElement;
+        if (at && at !== document.body && !at.closest('#bulk-bar')) return;
+        const all = document.getElementById('bulk-all');
+        (all.disabled ? document.getElementById('bulk-end') : all).focus({ preventScroll: true });
+    }
+
     _isBookSelected(asin) { return !!(this.selectMode && this.selectedAsins && this.selectedAsins.has(asin)); }
 
     // 選びは「選んだ本棚に在る本」だけにする (イシュー#1103)。別の本棚を開いた時と、蔵書や本棚から無くなった本は外す。
@@ -2032,8 +2041,7 @@ class VirtualBookshelf {
         }
         await this.saveUserData();
         this._applyDetailShelvesEverywhere(asins); // 開いている詳細の本棚のチップ (イシュー#620)
-        const pop = document.getElementById('bulk-shelf-popover');
-        if (pop) pop.hidden = true;
+        this._afterBulkOp(); // 小窓もここで閉じる
         if (typeof this.renderBookshelfList === 'function') this.renderBookshelfList();
         if (typeof this._renderSidebarTree === 'function') this._renderSidebarTree();
         // 知らせに出す親の本棚は「すべての本」等の特殊な本棚を除く (どの本も入っている＝言う意味が無い・イシュー#964)
@@ -2063,6 +2071,7 @@ class VirtualBookshelf {
         this._clearSelection();
         this.applyFilters();
         this.updateDisplay();
+        this._afterBulkOp();
         this.updateStats();
         this._onLibraryChanged();
         toast(`${asins.length} 冊を除外しました。`);
@@ -2115,12 +2124,50 @@ class VirtualBookshelf {
         const selSet = new Set(asins.filter(a => ordered.includes(a)));
         if (!selSet.size) return;
         const newOrder = [...ordered.filter(a => selSet.has(a)), ...ordered.filter(a => !selSet.has(a))];
+        const undo = this._snapshotBookOrder(key);
         if (!this.userData.bookOrder) this.userData.bookOrder = {};
         this.userData.bookOrder[key] = newOrder;
         await this.saveUserData();
         this.applyFilters();
-        this.updateDisplay();
-        toast(`${selSet.size} 冊を先頭へ移動しました。`);
+        this._afterBulkOp();
+        this._showBookOrderUndo(`${selSet.size}冊を先頭へ移動しました。`, undo);
+    }
+
+    // 並びを動かす前の写し (イシュー#1125): 並び・本棚の本の順・並び順の3つ。戻すのは順だけで、
+    // 知らせが出ている間に足した本・外した本はそのまま (順の写しを今の中身に合わせる)。戻せたら true
+    _snapshotBookOrder(key) {
+        const find = () => (this.userData.bookshelves || []).find((b) => b.id === key);
+        const shelf = find(), order = (this.userData.bookOrder || {})[key], sortOrder = this.sortOrder;
+        const before = { order: Array.isArray(order) ? [...order] : null, books: shelf && Array.isArray(shelf.books) ? [...shelf.books] : null };
+        const fit = (was, now) => {
+            const has = new Set(now), had = new Set(was);
+            return [...was.filter((a) => has.has(a)), ...now.filter((a) => !had.has(a))];
+        };
+        return () => {
+            const cur = find(), orders = this.userData.bookOrder || (this.userData.bookOrder = {});
+            if (shelf && !cur) return false; // もう削除した本棚
+            if (!before.order) delete orders[key];
+            else orders[key] = fit(before.order, orders[key] || before.order);
+            if (cur && before.books) cur.books = fit(before.books, cur.books || []);
+            // つまみの移動はカスタム順へ切り替える。その後に並び順を選び直していたら、そちらを残す
+            if (sortOrder !== 'custom' && this.sortOrder === 'custom') {
+                this.sortOrder = sortOrder;
+                const sel = document.getElementById('sort-order');
+                if (sel) sel.value = sortOrder;
+                if (this.userData.settings) this.userData.settings.sortOrder = sortOrder;
+            }
+            return true;
+        };
+    }
+
+    _showBookOrderUndo(message, restore) {
+        this._bookOrderUndoToast?.remove(); // 戻せるのは最後の1回だけ (前の知らせを残すと、後の移動ごと戻る)
+        this._bookOrderUndoToast = window.UndoToast.show(message, { onUndo: () => {
+            if (!restore()) return;
+            this.saveUserData();
+            this.applyFilters();
+            if (this.selectMode) this._updateBulkBar();
+        } });
     }
 
     /** 選択した本を現在の (ユーザー) 本棚から外す。本自体は削除しない。子孫からもカスケード。 */
@@ -2141,6 +2188,7 @@ class VirtualBookshelf {
         this._clearSelection();
         this.applyFilters();
         this.updateDisplay();
+        this._afterBulkOp();
         if (typeof this._renderSidebarTree === 'function') this._renderSidebarTree();
         toast(`${asins.length} 冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しました。`);
     }
@@ -3606,11 +3654,13 @@ class VirtualBookshelf {
         else order.push(draggedASIN);
 
         // 正本へ書き戻し + 描画用を完全一致 (齟齬ゼロ)
+        const undo = this._snapshotBookOrder(currentBookshelfId);
         if (useShelfBooks) shelf.books = [...order];
         this.userData.bookOrder[currentBookshelfId] = [...order];
 
         // Switch to custom order automatically when manually reordering
         this.sortOrder = 'custom';
+        if (this.selectMode) this._updateBulkBar(); // カスタム順の時だけ出る操作が在る
         const sortSel = document.getElementById('sort-order');
         if (sortSel) sortSel.value = 'custom';
         // 直後の saveUserData() が settings ごと保存するので、ここでは値の更新だけ
@@ -3625,6 +3675,7 @@ class VirtualBookshelf {
         } else {
             this.updateDisplay();
         }
+        this._showBookOrderUndo('本を移動しました。', undo);
     }
 
 

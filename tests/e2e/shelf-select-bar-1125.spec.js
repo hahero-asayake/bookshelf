@@ -183,3 +183,160 @@ test.describe('Esc は1回で1つ', () => {
         await expect(page.locator('body')).not.toHaveClass(/book-detail-pinned/);
     });
 });
+
+const sortBy = async (page, value) => {
+    await page.locator('#toggle-display').click();
+    await page.locator('#sort-order').selectOption(value);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#display-popover')).toBeHidden();
+};
+async function search(page, text) {
+    const box = page.locator('#search-input');
+    if (!await box.isVisible()) await page.locator('#toggle-search').click();
+    await box.fill(text);
+}
+const toastOf = (page, text) => page.locator('.toast', { hasText: text });
+// 操作の後: 0冊に戻り、選択の状態は続き、フォーカスは帯の中
+async function expectAfterOp(page) {
+    await expectCount(page, 0);
+    await expect(marked(page)).toHaveCount(0);
+    expect(await selected(page)).toEqual([]);
+    await expect(page.locator('#bulk-add-shelf')).toBeDisabled();
+    await expect(page.locator('#bulk-all')).toBeFocused();
+}
+const exclude = async (page) => {
+    if (await page.locator('#bulk-more').isVisible()) { await page.locator('#bulk-more').click(); await page.locator('#bulk-more-menu [data-act="bulk-exclude"]').click(); }
+    else await page.locator('#bulk-exclude').click();
+};
+
+test.describe('すべて選択の対象', () => {
+    test('絞り込み中に［すべて選択］→除外で、見えていない本は入らない', async ({ page }) => {
+        await boot(page);
+        await start(page);
+        await search(page, '古い本');
+        await expect(cards(page)).toHaveCount(OLD);
+        await page.locator('#bulk-all').click();
+        await expectCount(page, OLD);
+        await expect(page.locator('#bulk-all')).toHaveText('選択をすべて解除');
+        await search(page, '');
+        await expect(cards(page)).toHaveCount(30);
+        await expect(page.locator('#bulk-all')).toHaveText('すべて選択');
+        await expectCount(page, OLD);
+        await search(page, '古い本');
+        await expect(page.locator('#bulk-all')).toHaveText('選択をすべて解除');
+        await exclude(page);
+        await page.locator('.cfm-overlay .cfm-ok').click();
+        await expect(cards(page)).toHaveCount(0);
+        await expectCount(page, 0);
+        await expect(page.locator('#bulk-all')).toBeDisabled();
+        await search(page, '');
+        await expect(cards(page)).toHaveCount(30 - OLD);
+        const left = await page.evaluate(() => window.bookshelf.books.map((b) => b.title));
+        expect(left.filter((t) => t.startsWith('古い本'))).toEqual([]);
+        expect(left).toHaveLength(30 - OLD);
+    });
+
+    test('まだ描いていない下の方の本も入る', async ({ page }) => {
+        const total = 600;
+        await boot(page, { total });
+        await sortBy(page, 'acquiredTime');
+        await expect(cards(page)).toHaveCount(total);
+        await start(page);
+        // 並びを逆にした直後＝先頭だけを描いて、残りをまだ置いていない間に押す
+        const drawn = await page.evaluate(() => {
+            document.getElementById('sort-direction').click();
+            const n = document.querySelectorAll('#bookshelf .book-item').length;
+            document.getElementById('bulk-all').click();
+            return n;
+        });
+        expect(drawn).toBeLessThan(total);
+        await expectCount(page, total);
+        await expect(marked(page)).toHaveCount(total);
+        await page.locator('#bulk-all').click();
+        await expectCount(page, 0);
+        await expect(marked(page)).toHaveCount(0);
+    });
+});
+
+for (const width of [1280, 390]) {
+    test.describe(`幅${width}・操作の後`, () => {
+        test('本棚に追加・先頭へ移動・本棚から外す・除外の後は0冊で、選択の状態が続く', async ({ page }) => {
+            const errors = await boot(page, { width, shelf: 'own' });
+            await sortBy(page, 'custom');
+            await start(page);
+            await pick(page, 0, 1);
+            await page.locator('#bulk-add-shelf').click();
+            await page.locator('#bulk-shelf-list [data-bs-internal="sb1125s2"]').click();
+            await expect(page.locator('#bulk-shelf-popover')).toBeHidden();
+            await expectAfterOp(page);
+            await pick(page, 2);
+            await page.locator('#bulk-move-front').click();
+            await expect(toastOf(page, '1冊を先頭へ移動しました')).toBeVisible();
+            await expectAfterOp(page);
+            await pick(page, 0, 1);
+            await page.locator('#bulk-remove-shelf').click();
+            await page.locator('.cfm-overlay .cfm-ok').click();
+            await expect(cards(page)).toHaveCount(IN_SHELF - 2);
+            await expectAfterOp(page);
+            await pick(page, 0);
+            await exclude(page);
+            await page.locator('.cfm-overlay .cfm-ok').click();
+            await expect(cards(page)).toHaveCount(IN_SHELF - 3);
+            await expectAfterOp(page);
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#bulk-bar')).toBeHidden();
+            expect(errors).toEqual([]);
+        });
+    });
+}
+
+test.describe('並びを動かす', () => {
+    for (const shelf of ['all', 'own']) {
+        const name = shelf === 'all' ? 'すべての本' : '自分の本棚';
+        test(`先頭へ移動は［元に戻す］で戻る (${name})`, async ({ page }) => {
+            await boot(page, { shelf });
+            await sortBy(page, 'custom');
+            const before = await order(page);
+            const state = () => page.evaluate((k) => { const b = window.bookshelf; return [b.userData.bookOrder[k], b.userData.bookshelves.find((s) => s.id === k).books, b.sortOrder]; }, shelf === 'all' ? 'all' : 'shelf-a');
+            const was = await state();
+            await start(page);
+            await pick(page, 3, 5);
+            await page.locator('#bulk-move-front').click();
+            await expect.poll(async () => (await order(page)).slice(0, 2)).toEqual([before[3], before[5]]);
+            await toastOf(page, '2冊を先頭へ移動しました').locator('button', { hasText: '元に戻す' }).click();
+            await expect.poll(() => order(page)).toEqual(before);
+            expect(await state()).toEqual(was);
+            await expectCount(page, 0);
+        });
+    }
+
+    test('知らせが出ている間に本棚へ足した本は、［元に戻す］の後も残る', async ({ page }) => {
+        await boot(page, { shelf: 'own' });
+        await sortBy(page, 'custom');
+        const before = await order(page);
+        await start(page);
+        await pick(page, 3);
+        await page.locator('#bulk-move-front').click();
+        await expect.poll(async () => (await order(page))[0]).toBe(before[3]);
+        const added = await page.evaluate(async () => { const b = window.bookshelf, a = b.books[20].asin; b.bookshelfManager.addBookToBookshelf('sb1125s1', a); await b.saveUserData(); return a; });
+        await toastOf(page, '1冊を先頭へ移動しました').locator('button', { hasText: '元に戻す' }).click();
+        await expect.poll(async () => (await order(page)).filter((a) => a !== added)).toEqual(before);
+        expect(await order(page)).toContain(added);
+    });
+
+    test('つまみで動かした後の［元に戻す］', async ({ page }) => {
+        await boot(page, { shelf: 'own' });
+        await sortBy(page, 'custom');
+        const before = await order(page);
+        await cards(page).nth(4).hover();
+        const grip = await cards(page).nth(4).locator('.drag-handle').boundingBox();
+        const to = await cards(page).nth(0).boundingBox();
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(to.x + 40, to.y + 60, { steps: 8 });
+        await page.mouse.up();
+        await expect.poll(async () => (await order(page))[0]).toBe(before[4]);
+        await toastOf(page, '本を移動しました').locator('button', { hasText: '元に戻す' }).click();
+        await expect.poll(() => order(page)).toEqual(before);
+    });
+});
