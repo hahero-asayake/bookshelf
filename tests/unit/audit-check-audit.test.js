@@ -14,7 +14,7 @@ function run(check, records, baseline, extra = []) {
     const dir = mkdtempSync(join(tmpdir(), 'check-audit-'));
     mkdirSync(join(dir, 'raw'));
     writeFileSync(join(dir, 'raw', 'a.json'), JSON.stringify(records));
-    writeFileSync(join(dir, 'baseline.json'), JSON.stringify(baseline));
+    writeFileSync(join(dir, 'baseline.json'), typeof baseline === 'string' ? baseline : JSON.stringify(baseline));
     writeFileSync(join(dir, 'strings.json'), JSON.stringify([{ text: 'キャンセル', src: 'js/a.js:1', kind: 'app', via: 'cancelLabel' }]));
     const r = spawnSync(process.execPath, [join(ROOT, 'scripts/check-audit.mjs'), check, `--raw=${join(dir, 'raw')}`,
         `--baseline=${join(dir, 'baseline.json')}`, `--findings=${join(dir, 'findings.json')}`, `--strings=${join(dir, 'strings.json')}`, ...extra], { encoding: 'utf-8' });
@@ -61,6 +61,22 @@ describe('check-audit (巡回の結果を数えて基準値と比べる)', () =>
         expect(out).toContain('上限 1 を超えています (2 件)');
         expect(r.status).toBe(1);
         expect(JSON.parse(readFileSync(join(dir, 'findings.json'), 'utf-8'))).toEqual(['clip|home|#x|char-390']);
+    });
+
+    it('--update は指定した検査の行だけを書き直し、値が入れ子のほかの検査の行は元の字のまま残す', () => {
+        // 形は tests/audit/baseline.json と同じ (検査ごとに1行。copy.style と terms.old は値が入れ子)
+        const others = [
+            '  "copy": { "textlint": 5, "style": { "long": 4, "bang": 0 } },',
+            '  "terms": { "table": 1, "jargon": 0, "old": { "公開ハブ": 0, "ハブ": 2 } },',
+            '  "buttons": { "variants": 9 },',
+        ];
+        const text = (layout) => ['{', ...others, `  "layout": ${layout}`, '}', ''].join('\n');
+        const records = [{ kind: 'clip', screen: 'home', ident: '#x', ...at('char-390') }];
+        const r = run('layout', records, text('{ "clip": 7, "overflow": 3, "pageX": 0, "overlap": 0 }'), ['--update']);
+        expect(r.status, r.out).toBe(0);
+        const written = readFileSync(join(r.dir, 'baseline.json'), 'utf-8');
+        expect(JSON.parse(written).layout).toEqual({ ...LAYOUT_ZERO.layout, clip: 1 });
+        expect(written).toBe(text('{ "clip": 1, "overflow": 0, "pageX": 0, "overlap": 0 }'));
     });
 
     it('ボタン名は、同じ操作キーの名前を全画面で突き合わせ、抽出した取消の名前も足す', () => {

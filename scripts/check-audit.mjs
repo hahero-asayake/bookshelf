@@ -100,11 +100,14 @@ if (UPDATE) {
     mkdirSync(dirname(FINDINGS), { recursive: true });
     writeFileSync(FINDINGS, JSON.stringify(current, null, 1) + '\n');
     console.log(`\n検出の一覧を書いた: ${FINDINGS} (${current.length} 件)`);
-    // 基準値もこの件数に書き直す (検査ごとに1行の形を保つ)
+    // 基準値もこの件数に書き直す (検査ごとに1行の形を保つ。copy.style・terms.old のように、値が入れ子の検査もある)
     const base = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf-8')) : {};
     base[check] = counts;
-    const line = ([k, v]) => `  ${JSON.stringify(k)}: { ${Object.entries(v).map(([a, b]) => `${JSON.stringify(a)}: ${b}`).join(', ')} }`;
-    writeFileSync(BASELINE, `{\n${Object.entries(base).map(line).join(',\n')}\n}\n`);
+    const inline = (v) => (v && typeof v === 'object' && !Array.isArray(v)
+        ? `{ ${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${inline(x)}`).join(', ')} }`
+        : JSON.stringify(v));
+    const lines = Object.entries(base).map(([k, v]) => `  ${JSON.stringify(k)}: ${inline(v)}`);
+    writeFileSync(BASELINE, `{\n${lines.join(',\n')}\n}\n`);
     console.log(`基準値を書いた: ${BASELINE} (${check})`);
 } else if (existsSync(FINDINGS)) {
     const before = new Set(JSON.parse(readFileSync(FINDINGS, 'utf-8')));
