@@ -66,14 +66,14 @@ test('@gate J7-1 無料のアカウントから、アップグレードして支
         await expect(page.locator('#account-email')).toHaveText('taro@example.com');
     });
 
-    await test.step('確認: プランが Plus になり、「プラン変更・支払い・解約」が見え、アップグレードのボタンは消えている', async () => {
-        await expect(page.locator('#account-plan-badge')).toHaveText('Plus');
+    await test.step('確認: プランが Plus になり、「支払いの管理」が見え、アップグレードのボタンは消えている', async () => {
+        await expect(page.locator('#account-plan-badge')).toHaveText('Plus・月額');
         await expect(page.locator('#account-manage-billing')).toBeVisible();
         await expect(page.locator('#account-upgrade-monthly')).toBeHidden();
     });
 });
 
-test('@gate J7-2 Plus のアカウントから、「プラン変更・支払い・解約」で解約すると、解約予約済と表示される', async ({ page }) => {
+test('@gate J7-2 Plus のアカウントから、「支払いの管理」で解約すると、解約予約済と表示される', async ({ page }) => {
     await test.step('前提: 月額の Plus (決済あり) でハブにログインした状態で、アプリを開いておく (ハブと決済は模擬)', async () => {
         resetHubStateForTest(hub, plusStateForTest('monthly'));
         await seedHubLoginForTest(page, hub);
@@ -86,13 +86,14 @@ test('@gate J7-2 Plus のアカウントから、「プラン変更・支払い�
         await tapToAccountSettings(page);
     });
 
-    await test.step('確認: 月額の Plus で次回更新日が見え、「プラン変更・支払い・解約」が見える', async () => {
-        await expect(page.locator('#account-plan-badge')).toHaveText('Plus');
-        await expect(page.locator('#account-plan-period')).toContainText('月額 ・ 次回更新');
+    await test.step('確認: 月額の Plus で次の更新日が見え、「支払いの管理」が見える', async () => {
+        await expect(page.locator('#account-plan-badge')).toHaveText('Plus・月額');
+        await expect(page.locator('#account-plan-period')).toHaveText(/^\d{4}年\d{1,2}月\d{1,2}日$/);
+        await expect(page.locator('#account-plan-cancel')).toBeHidden();
         await expect(page.locator('#account-manage-billing')).toBeVisible();
     });
 
-    await test.step('操作: 「プラン変更・支払い・解約」から管理のページへ行き、「解約する」を押して、アプリへ戻る', async () => {
+    await test.step('操作: 「支払いの管理」から管理のページへ行き、「解約する」を押して、アプリへ戻る', async () => {
         await page.locator('#account-manage-billing').tap();
         await expect(page.getByRole('heading', { name: 'プランの管理（模擬）' })).toBeVisible();
         await page.getByRole('link', { name: '解約する' }).tap();
@@ -110,7 +111,8 @@ test('@gate J7-2 Plus のアカウントから、「プラン変更・支払い�
     });
 
     await test.step('確認: 「解約予約済」と、期間の終わりまで使えることが表示される', async () => {
-        await expect(page.locator('#account-plan-period')).toContainText('解約予約済');
-        await expect(page.locator('#account-plan-cancel')).toContainText('無料プランに戻ります');
+        await expect(page.locator('#account-plan-cancel')).toBeVisible();
+        await expect(page.locator('#account-plan-cancel')).toContainText('解約予約済');
+        await expect(page.locator('#account-plan-cancel')).toContainText('無料プランへ移行します');
     });
 });

@@ -293,7 +293,8 @@ class VirtualBookshelf {
                 canReloadReopen: (id) => { const def = this._surface().get(id); return !!(def && def.reloadReopen); },
                 // イシュー#1110: 読み直しても履歴を動かさず、写しの面をそのまま開き直してよいか。段の数だけ戻るとアプリの外へ出る時
                 // (first＝着地の面がアプリの最初のエントリ) と、設定に残る読み直し (ログアウト・支払いの戻り) だけ
-                keepOnReload: (snap, { first }) => (first || !!this._settingsReturn) && snap.faces.every((f) => {
+                // イシュー#1113: 設定から始まる段 (設定・節・プラグイン) は、どこから開いた時も同じ節に残す
+                keepOnReload: (snap, { first }) => (first || !!this._settingsReturn || (!!snap.faces[0] && snap.faces[0].id === 'settings-modal')) && snap.faces.every((f) => {
                     const def = this._surface().get(f.id);
                     return !!(def && def.reloadKeep) && (f.id !== 'settings-cat' || !!(f.extra && f.extra.cat));
                 }),
@@ -5388,7 +5389,9 @@ class VirtualBookshelf {
             } else if (action === 'settings') {
                 // 閉じたドロワーの段は設定へ引き継がれる (_modalHistPush・イシュー#284 K2)
                 this._closeDrawer();
-                this._openSettingsModal();
+                // 節を開いている時は一覧へ戻す (新しい段は積まない・イシュー#1113)
+                if (this._overlays().has('settings-modal')) this._settingsToList();
+                else this._openSettingsModal();
             }
         });
 
@@ -6566,8 +6569,6 @@ class VirtualBookshelf {
         if (!this.router) return false;
         this._closeOverlayFacesSilently();
         const go = () => {
-            // イシュー#760: 設定 (exit:'page' の面) が開いていれば閉じてから移る
-            this._closePageFacesForNav();
             // replace/push の判断は台帳 (historyOp: overlay を閉じた遷移は replace・他は push)。router._setHash が nav へ委譲する
             if (kind === 'main') this.router.navigateMain();
             else if (kind === 'bookshelf') this.router.navigateBookshelf(args[0], args[1]);
@@ -6575,14 +6576,19 @@ class VirtualBookshelf {
         };
         // イシュー#760: 直前に別の面 (パレット等) を閉じた戻るの予約 (go) が着地する前に面を閉じて移ると、2つの go が
         // 重なって設定が残った (X19・パレットの「ホーム」)。面が開いている時だけ、予約の着地を待ってから移る
-        const pageOpen = this._overlays().has('settings-modal') || this._overlays().has('plugins-page');
-        if (pageOpen && this.nav && this.nav._pendingGo) {
+        const afterLanding = (fn) => {
+            if (!(this.nav && this.nav._pendingGo)) { fn(); return; }
             let done = false;
-            const once = () => { if (done) return; done = true; window.removeEventListener('popstate', onPop); setTimeout(go, 0); };
+            const once = () => { if (done) return; done = true; window.removeEventListener('popstate', onPop); setTimeout(fn, 0); };
             const onPop = () => once();
             window.addEventListener('popstate', onPop);
             setTimeout(once, 400); // 着地の知らせが来ない時の上限
-        } else go();
+        };
+        const pageOpen = this._overlays().has('settings-modal') || this._overlays().has('plugins-page');
+        // イシュー#760: 設定 (exit:'page' の面) が開いていれば閉じてから移る。イシュー#1113: 節のページから閉じると段を2つ戻る予約が
+        // 出るので、その着地も待つ (待たずに移ると、移った先が戻りで消えて元の画面に残った・下のメニューの「ホーム」)
+        if (pageOpen) afterLanding(() => { this._closePageFacesForNav(); afterLanding(go); });
+        else go();
         return true;
     }
 
@@ -7854,7 +7860,7 @@ class VirtualBookshelf {
         const st = extra || {};
         if (st.blockId) return () => this._reopenArtFs(st); // art-fs の引き継ぎ (旧名のまま残る) は blockId で判定
         const t = {
-            'settings-modal': () => this._openSettingsModal(),
+            'settings-modal': () => this._openSettingsModal(st.cat || undefined), // cat: 段を積まずに開いていた節 (イシュー#1113)
             'settings-cat': () => this._openSettingsModal(st.cat, { reopen: true }), // イシュー#762: 進むは今の積み方のまま
             'plugins-page': () => this._openPluginsPage(), // イシュー#943
             'drawer': () => { this._histNoAnimOnce(document.getElementById('app-sidebar')); this._histNoAnimOnce(document.querySelector('.mobile-scrim')); this._openDrawer(); },
@@ -7915,7 +7921,8 @@ class VirtualBookshelf {
                 const d = this._surface().get(id);
                 if (!d || d.exit !== 'page' || !window.viewport) return [];
                 if (window.viewport.isWide()) return [document.getElementById('app-sidebar')];
-                return d.bottomNav ? [document.getElementById('mobile-bottom-nav')] : [];
+                // 引き出しの後ろの幕も残す＝外を押したら引き出しだけが閉じ、下の設定は押されない
+                return d.bottomNav ? [document.getElementById('mobile-bottom-nav'), document.getElementById('mobile-scrim')] : [];
             };
         }
         return ov;

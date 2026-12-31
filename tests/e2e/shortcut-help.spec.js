@@ -210,6 +210,7 @@ test('入力中は「?」で開かない: ⌘K の検索欄・長文メモの本
     // 設定の文字の欄
     await openSettingsByClick(page, 'account-section');
     await expect(page.locator('#settings-modal')).toHaveClass(/show/);
+    await page.locator('#account-username-edit').click(); // ユーザー名の欄は［変更］で開く (イシュー#1113)
     // 設定の中で今見えている文字の欄を1つ選ぶ (どれでもよい)
     await expect.poll(() => page.evaluate(() => {
         const el = [...document.querySelectorAll('#settings-modal input, #settings-modal textarea')]

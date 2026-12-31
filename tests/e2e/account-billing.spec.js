@@ -71,7 +71,7 @@ test.describe('アカウント画面: プラン変更・支払い・解約ボタ
         await openSettingsByClick(page, 'account-section');
         expect(await getDisplay(page, 'account-manage-billing')).toBe('none');
         expect(await getDisplay(page, 'account-comp-notice')).not.toBe('none');
-        await expect(page.locator('#account-comp-notice')).toContainText('運営が付けた Plus');
+        await expect(page.locator('#account-comp-notice')).toContainText('運営が付与した Plus プラン');
         expect(await getDisplay(page, 'account-stale-notice')).toBe('none');
         expect(await getDisplay(page, 'account-past-due-notice')).toBe('none');
         expect(errors).toEqual([]);
@@ -83,7 +83,7 @@ test.describe('アカウント画面: プラン変更・支払い・解約ボタ
         expect(await getDisplay(page, 'account-manage-billing')).toBe('none');
         expect(await getDisplay(page, 'account-comp-notice')).toBe('none');
         expect(await getDisplay(page, 'account-stale-notice')).not.toBe('none');
-        await expect(page.locator('#account-stale-notice')).toContainText('お支払い情報との連携が確認できない');
+        await expect(page.locator('#account-stale-notice')).toContainText('支払い情報を確認できません');
         expect(await getDisplay(page, 'account-past-due-notice')).toBe('none');
         expect(errors).toEqual([]);
     });
@@ -121,7 +121,8 @@ test.describe('アカウント画面: プラン変更・支払い・解約ボタ
 test.describe('ハブ未接続の誘導ボタン (hub-goto-account): B案の副作用回帰 (イシュー#231)', () => {
     // 元々 `gotoBtn.style.display` で個別に回避していた箇所 (「[hidden] が効かない」というコメント
     // 付き)。グローバル [hidden]{display:none !important} を入れる際に el.hidden へ書き換えたため、
-    // 未同意/同意済みの両方で意図通り出し分けられるかを固定する。
+    // 意図通り出し分けられるかを固定する。イシュー#1113 からログインする所は「アカウント」の1か所だけなので、
+    // 規約に同意済みでも誘導の行を出し、隠すのはログイン中の時だけ。
     test('規約未同意なら表示される', async ({ page }) => {
         const errors = await bootApp(page, { key: '', apiBase: '' });
         await openSettingsByClick(page, 'sync-method-select');
@@ -130,10 +131,23 @@ test.describe('ハブ未接続の誘導ボタン (hub-goto-account): B案の副�
         expect(errors).toEqual([]);
     });
 
-    test('規約同意済みなら非表示になる', async ({ page }) => {
+    test('規約同意済みでも、未ログインなら表示され、押すとアカウントでログインできる', async ({ page }) => {
         const errors = await bootApp(page, { key: '', apiBase: '' }, { ackTermsPrivacy: { at: '2026-01-01T00:00:00.000Z', v: 'v1.0' } });
         await openSettingsByClick(page, 'sync-method-select');
         await page.locator('#sync-method-select').selectOption('hub');
+        expect(await getDisplay(page, 'hub-goto-account')).not.toBe('none');
+        await page.locator('#hub-goto-account').click();
+        await expect(page.locator('#account-consent-check')).toBeChecked();
+        expect(await getDisplay(page, 'account-gsi-button')).not.toBe('none');
+        expect(await getDisplay(page, 'account-login-locked')).toBe('none');
+        expect(errors).toEqual([]);
+    });
+
+    test('ログイン中なら非表示になる', async ({ page }) => {
+        const errors = await bootApp(page);
+        await openSettingsByClick(page, 'sync-method-select');
+        await page.locator('#sync-method-select').selectOption('hub');
+        await expect(page.locator('#hub-use-row')).toBeVisible();
         expect(await getDisplay(page, 'hub-goto-account')).toBe('none');
         expect(errors).toEqual([]);
     });

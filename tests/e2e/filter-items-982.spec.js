@@ -79,14 +79,14 @@ async function toggleInSettings(page, id) {
     const row = page.locator('#setting-filter-items');
     await expect(row).toBeVisible();
     // 行 (字とトグル) を押す。input は .toggle-switch の中で見えない
-    await row.locator('label.fi-trow', { has: page.locator(`input[data-filter-item="${id}"]`) }).click();
+    await row.locator('label.ui-row', { has: page.locator(`input[data-filter-item="${id}"]`) }).click();
     await escapeOutOfSettings(page);
     await expect(row).toBeHidden();
     // 設定が閉じ切る (背後の inert が外れる) まで待つ
     await expect.poll(() => page.evaluate(() => !document.getElementById('toggle-filter').closest('[inert]'))).toBe(true);
 }
 
-test('既定: 取り込みの本が在れば6項目 (ハイライトはプラグインが足す・保存先の無いここでは出ない)、手動で追加の本だけなら Kindle区分・追加の仕方は出ない (評価は常に出す)', async ({ page }) => {
+test('既定: 取り込みの本が在れば6項目 (ハイライトはプラグインが足す・保存先の無いここでは出ない)、手動で追加の本だけなら Kindle区分・登録方法は出ない (評価は常に出す)', async ({ page }) => {
     const errors = await boot(page);
     await openFilter(page);
     await expect.poll(() => visibleItems(page)).toEqual(['kindle', 'read', 'memo', 'source', 'shelf', 'acquired']);
@@ -94,9 +94,9 @@ test('既定: 取り込みの本が在れば6項目 (ハイライトはプラグ
     await page.click('#filter-items-open');
     await expect(page.locator('#setting-filter-items input[data-filter-item]')).toHaveCount(6);
     // 設定の行は1項目1行のトグル (素の checkbox を見せない)。字が左・トグルが右
-    await expect(page.locator('#setting-filter-items label.fi-trow')).toHaveCount(6);
+    await expect(page.locator('#setting-filter-items label.ui-row')).toHaveCount(6);
     await expect(page.locator('#setting-filter-items .checkbox-label')).toHaveCount(0);
-    const tg = page.locator('#setting-filter-items label.fi-trow').first().locator('.toggle-switch-track');
+    const tg = page.locator('#setting-filter-items label.ui-row').first().locator('.toggle-switch-track');
     await expect(tg).toBeVisible();
     expect(errors).toEqual([]);
 });
@@ -146,7 +146,7 @@ test('7項目がそれぞれ定義どおりに絞る (項目の中は OR)', asyn
     // メモ: 短文 B2・長文 B3・OR で2冊・なし3冊
     await pick('memo', 'short', 1); await pick('memo', 'long', 2); await reset('memo');
     await pick('memo', 'none', 3); await reset('memo');
-    // 追加の仕方: 手動で追加は B4
+    // 登録方法: 手動で追加は B4
     await pick('source', 'manual', 1); await reset('source');
     await pick('source', 'kindle', 4); await reset('source');
     // 本棚: 手で作った本棚 (fixshelf=B1〜B3) に無い B4・B5
@@ -250,7 +250,7 @@ test('0冊の空の時の字と「絞り込みを解除」で全部外れる・�
     await expect(books(page)).toHaveCount(0); // 手動で追加 (B4・2023) ∧ 2024年1月1日から
     await page.keyboard.press('Escape');
     await expect(page.locator('#bookshelf .bse-title')).toContainText('条件に合う本がありません');
-    await expect(page.locator('#bookshelf .bookshelf-empty')).toContainText('検索やしぼり込みを外すと表示されます。');
+    await expect(page.locator('#bookshelf .bookshelf-empty')).toContainText('検索や絞り込みを外すと表示されます。');
     await page.locator('#bookshelf .bookshelf-empty .btn', { hasText: '絞り込みを解除' }).click();
     await expect(books(page)).toHaveCount(5);
     await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
@@ -342,7 +342,7 @@ test.describe('ハイライト (標準機能が足す項目)', () => {
         await expect(page.locator('#toggle-filter')).toHaveClass(/has-active-filter/);
         await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toHaveCount(1);
         // プラグインの項目も同じ行の形 (字とトグル)
-        await expect(page.locator('#setting-filter-items label.fi-trow', { has: page.locator('input[data-filter-item="highlight"]') })).toContainText('ハイライト');
+        await expect(page.locator('#setting-filter-items label.ui-row', { has: page.locator('input[data-filter-item="highlight"]') })).toContainText('ハイライト');
         // 切る
         await openSettingsByClick(page, 'plugins-section');
         await expect(plugCard(page).locator('.plugin-toggle-input')).toBeChecked();
@@ -350,7 +350,7 @@ test.describe('ハイライト (標準機能が足す項目)', () => {
         await expect(plugCard(page).locator('.plugin-toggle-input')).not.toBeChecked();
         await expect.poll(() => loadedPluginIds(page)).not.toContain(HL_ID);
         await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toHaveCount(0);
-        await expect(page.locator('#setting-filter-items label.fi-trow', { hasText: 'ハイライト' })).toHaveCount(0);
+        await expect(page.locator('#setting-filter-items label.ui-row', { hasText: 'ハイライト' })).toHaveCount(0);
         await expect(sec(page, 'highlight')).toHaveCount(0);
         await expect(books(page)).toHaveCount(5);
         await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);

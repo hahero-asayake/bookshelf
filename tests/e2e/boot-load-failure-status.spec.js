@@ -18,6 +18,8 @@ const SAVE_FAILED = '保存できませんでした';
 const HUB_LABEL = 'Asayake アカウント';
 
 const syncStatus = (page) => page.locator('#obsidian-sync-status');
+// 失敗の時の文 (理由と次の手)。題 (赤い字) の下に出る。認証切れは題だけ (イシュー#1113)
+const syncReason = (page) => page.locator('#sync-state-desc > span:last-child');
 const syncPath = (page) => page.locator('#obsidian-sync-path');
 const statusBar = (page) => page.locator('#app-status-bar');
 const ghLabel = (gh) => `${gh.owner}/${gh.repo}@${gh.branch}`;
@@ -60,8 +62,8 @@ async function bootGitHub(page, context) {
 
 // 同期欄に保存の失敗の文が無く、決めた文と path が出ている (どれが違うかを1回で全部見るため soft にする)
 async function expectSyncField(page, { status, path }) {
-    await expect.soft(syncStatus(page), '同期欄に保存の失敗の文を出さない').not.toContainText(SAVE_FAILED);
-    await expect.soft(syncStatus(page), '同期欄は読込の失敗の文').toHaveText(status);
+    await expect.soft(page.locator('#sync-state-row'), '同期欄に保存の失敗の文を出さない').not.toContainText(SAVE_FAILED);
+    await expect.soft(syncReason(page), '同期欄は読込の失敗の文').toHaveText(status);
     await expect.soft(syncPath(page), 'path').toHaveText(path);
 }
 
@@ -119,7 +121,7 @@ test('守り ハブ: 保存の書き込みが通信で失敗した時は、今�
     cut.mode = 'net';
     cut.onlyWrites = true;
     await writeMemo(page, 'ハブへの保存が通信で失敗する短文メモ');
-    await expect(syncStatus(page)).toHaveText('Asayake アカウントに保存できません。通信が戻ったら再試行してください。', { timeout: 15_000 });
+    await expect(syncReason(page)).toHaveText('Asayake アカウントに保存できません。通信が戻ったら再試行してください。', { timeout: 15_000 });
     await expect(syncPath(page)).toHaveText(HUB_LABEL);
 });
 
@@ -129,6 +131,6 @@ test('守り GitHub: 保存の書き込みが通信で失敗した時は、今�
     cut.mode = 'net';
     cut.onlyWrites = true;
     await writeMemo(page, 'GitHub への保存が通信で失敗する短文メモ');
-    await expect(syncStatus(page)).toHaveText('GitHub に保存できません。通信が戻ったら「再試行」を押してください。', { timeout: 15_000 });
+    await expect(syncReason(page)).toHaveText('GitHub に保存できません。通信が戻ったら「再試行」を押してください。', { timeout: 15_000 });
     await expect(syncPath(page)).toHaveText(ghLabel(gh));
 });

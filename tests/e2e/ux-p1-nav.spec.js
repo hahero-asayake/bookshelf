@@ -142,7 +142,7 @@ test('P1: 切り替え bookshelf.flag.pluginsPage=0 の時は、今の設定の�
     await page.locator('#sidebar-settings').click();
     await expect(page.locator('#settings-modal')).toHaveClass(/show/);
     await page.locator('.settings-cat[data-cat="plugins-section"]').click();
-    await expect(page.locator('#plugins-section')).toHaveJSProperty('open', true);
+    await expect(page.locator('#plugins-section')).toHaveClass(/pane-active/);
     await expect(page.locator('#plugins-section #plugin-list-section')).toBeVisible();
     await expect(page.locator('#plugins-page')).not.toHaveClass(/show/);
     expect(errors).toEqual([]);

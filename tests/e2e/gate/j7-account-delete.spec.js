@@ -102,16 +102,15 @@ test('@gate J7-4 アカウントを削除してから同じ Google アカウン�
 
     await test.step('操作: 設定のアカウントで「アカウントを削除」を押し、確認で「削除する」を押す (アプリは再読込する)', async () => {
         await tapToAccountSettings(page);
-        await expect(page.locator('#account-plan-badge')).toHaveText('Plus');
+        await expect(page.locator('#account-plan-badge')).toHaveText('Plus・月額');
         await tapDeleteAccount(page);
     });
 
     await test.step('操作: 設定のアカウントで、規約に同意して、Google でログインし直す', async () => {
         await tapToAccountSettings(page);
         await page.locator('#account-consent-check').check();
-        await page.getByRole('button', { name: 'Google でログイン（模擬）' }).first().tap();
-        // ログインの後の表示に変わるのを待つ。完了のトーストは待たない: 設定の中に Google のログインボタンが2か所
-        // (アカウント・同期のハブ) あり、後から描いた方の完了の処理が走るので、文言がどちらになるかが決まらない (step4 で実測・所見 J7-LOGIN-1)
+        await page.getByRole('button', { name: 'Google でログイン（模擬）' }).tap();
+        // ログインの後の表示に変わるのを待つ。(Google のログインボタンはアカウントの1か所だけ・イシュー#1113)
         await expect(page.locator('#account-connected')).toBeVisible();
     });
 
@@ -121,8 +120,8 @@ test('@gate J7-4 アカウントを削除してから同じ Google アカウン�
         await expect(page.locator('#account-usage-used')).toHaveText('0 B');
     });
 
-    await test.step('操作: 同期の設定で、保存先を「Asayake アカウント」にして「この設定で使う」を押す (アプリは再読込する)', async () => {
-        await page.locator('#settings-back').tap();   // スマホ幅の設定は、詳細から「← 設定」で一覧へ戻る
+    await test.step('操作: 同期の設定で、保存先を「Asayake アカウント」にして「変更を適用」を押す (アプリは再読込する)', async () => {
+        await page.locator('#settings-back').tap();   // スマホ幅の設定は、詳細から「←」で一覧へ戻る
         await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').tap();
         await page.locator('#sync-method-select').selectOption('hub');
         await page.locator('#hub-use-btn').tap();

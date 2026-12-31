@@ -314,12 +314,12 @@ test.describe('日本語のブラウザでの表示 (イシュー#603)', () => {
             return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, height: Math.round(el.getBoundingClientRect().height),
                 msgScroll: msg ? msg.scrollWidth : 0, msgClient: msg ? msg.clientWidth : 0 };
         });
-        const ngText = ((await status.textContent()) || '').trim();
+        const ngText = ((await page.locator('#sync-state-desc > span:not(.ui-row-error)').textContent()) || '').trim();
         const body = JSON.stringify({ okText, barText, ngText, box }, null, 2);
         fs.writeFileSync('/tmp/603-ja.json', body);
         await test.info().attach('ja-JP の表示', { body, contentType: 'application/json' });
 
-        expect(okText, '時刻は日本語の表記 (24時間・AM/PM なし)').toMatch(/^\d{1,2}:\d{2}:\d{2} 保存済$/);
+        expect(okText, '時刻は日本語の表記 (24時間・AM/PM なし)').toMatch(/^保存済 \d{1,2}:\d{2}$/);
         expect(barText).toContain('Asayake アカウントに保存できません。通信が戻ったら再試行してください。');
         expect(ngText).toBe('Asayake アカウントに保存できません。通信が戻ったら再試行してください。');
         expect(box.scrollWidth, '状態バーの行が横にはみ出さない').toBeLessThanOrEqual(box.clientWidth + 1);

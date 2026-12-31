@@ -89,7 +89,7 @@ async function observe(page) {
     const barText = barVisible ? (await bar.innerText()).replace(/\s+/g, ' ').trim() : '';
     const failureKinds = await bar.locator('[data-sync-failure]').evaluateAll((els) => els.map((e) => e.getAttribute('data-sync-failure')));
     if (!(await page.locator('#settings-modal').isVisible())) await openSettingsByClick(page, 'sync-section');
-    const syncStatus = ((await page.locator('#obsidian-sync-status').textContent()) || '').trim();
+    const syncStatus = ((await page.locator('#sync-state-row').textContent()) || '').trim();
     const syncPath = ((await page.locator('#obsidian-sync-path').textContent()) || '').trim();
     await closeSettings(page);
     const pendingSync = await page.evaluate(() => localStorage.getItem('virtualBookshelf_pendingSync'));
@@ -132,7 +132,6 @@ async function takeShots(page, label) {
 function expectUnsavedShown(where, got) {
     expect.soft(got.barVisible, `${where}: 状態バーが出る`).toBe(true);
     expect.soft(got.failureKinds, `${where}: 状態バーに「保存先へ未保存」の行がある`).toContain('load-conflict');
-    expect.soft(got.syncStatus, `${where}: 同期欄が「同期済」と言わない`).not.toContain('同期済');
     expect.soft(got.syncStatus, `${where}: 同期欄が「保存済」と言わない`).not.toContain('保存済');
 }
 
@@ -141,7 +140,7 @@ function expectUnsavedShown(where, got) {
 async function pickFolder(page) {
     await openSettingsByClick(page, 'sync-section');
     await page.locator('#obsidian-sync-btn').click();
-    await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
+    await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
     await page.keyboard.press('Escape');
     await expect(page.locator('#settings-modal')).toBeHidden();
 }
@@ -241,7 +240,7 @@ test.describe('ローカルフォルダ: 読込時の3択を選ばずに閉じ�
         const afterChoose = await observe(page);
         await test.info().attach('記録 (ローカルフォルダ・上書きを選んだ後)', { body: JSON.stringify(afterChoose, null, 2), contentType: 'application/json' });
         expect.soft(afterChoose.failureKinds, '選んだ後は「未保存」の行が無い').not.toContain('load-conflict');
-        expect.soft(afterChoose.syncStatus, '選んだ後の同期欄は「同期済」').toContain('同期済');
+        expect.soft(afterChoose.syncStatus, '選んだ後の同期欄は「保存済」').toContain('保存済');
     });
 });
 

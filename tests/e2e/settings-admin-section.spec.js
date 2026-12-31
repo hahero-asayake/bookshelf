@@ -113,6 +113,6 @@ test.describe('設定の「管理者」カテゴリ (イシュー#409)', () => {
         await page.click('#settings-master .settings-cat[data-cat="admin-section"]');
         const panel = page.locator('#admin-section #account-admin-reports');
         await expect(panel).toBeVisible();
-        await expect(panel.locator('#report-review-list')).toContainText('未対応の通報はありません');
+        await expect(panel.locator('#report-review-list')).toContainText('未審査の通報はありません');
     });
 });

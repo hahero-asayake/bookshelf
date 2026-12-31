@@ -290,9 +290,9 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
         expect((await getBookMemoValue(page)).trim()).toBe(BUILTIN);
         await closeMemo(page);
-        // 設定→長文メモ→テンプレートを管理 → 同じ面。← 戻るで設定へ戻る
+        // 設定→Kindle・読書ノート→読書ノートのテンプレート → 同じ面。← 戻るで設定へ戻る
         await openSettingsByClick(page, 'longmemo-section');
-        await page.locator('#longmemo-tpl-row .book-memo-tpl-manage-btn').click();
+        await page.locator('#longmemo-tpl-open').click();
         await expect(tplPage(page)).toHaveClass(/show/);
         await expect(page.locator('#book-memo-tpl-page-body .mt-root')).toBeVisible();
         await page.locator('#book-memo-tpl-page-back').click();

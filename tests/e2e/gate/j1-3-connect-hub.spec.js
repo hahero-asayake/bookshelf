@@ -1,6 +1,6 @@
 // 門のE2E (イシュー#629)。観測点 J1-3「接続が完了したと分かる」・J1-4「再読込しても保存先が残る」の、保存先「Asayake アカウント」の分。
 // 何も入っていない端末で、初回の案内の「保存先を選ぶ」からハブを選び、案内に従ってアカウントで規約に同意して
-// Google でログインすると、接続済み (メールアドレスでログイン中) と分かること。「この設定で使う」で開き直した後も、
+// Google でログインすると、接続済み (メールアドレスでログイン中) と分かること。「変更を適用」で開き直した後も、
 // 利用者が再読込した後も、保存先がハブでログイン中のままであることを確かめる。
 // ハブと Google のログインは外部なので、前提の区間で模擬する (helpers/gate-hub.js。ログインの応答は本物の
 // 本物の handleSession と同じく、記録の無い利用者を無料・空で作る)。
@@ -48,15 +48,14 @@ test('@gate J1-3 J1-4 スマホ幅で、初回の案内からハブを選び、�
     });
 
     await test.step('確認: まだログインしていないので、アカウントでログインするよう案内される', async () => {
-        await expect(page.locator('#hub-disc-msg')).toContainText('先に「アカウント」で Google ログイン');
+        await expect(page.locator('#hub-goto-account')).toContainText('「アカウント」でログインします。');
         await expect(page.locator('#hub-goto-account')).toBeVisible();
     });
 
-    await test.step('操作: 「アカウントでログイン」をタップし、規約に同意して、Google でログインする', async () => {
+    await test.step('操作: 「ログイン」の行をタップし、規約に同意して、Google でログインする', async () => {
         await page.locator('#hub-goto-account').tap();
         await page.locator('#account-consent-check').check();
-        // Google のログインボタンは、アカウントと同期のハブの2か所に描かれる。いま見えているのはアカウントの方 (先に並ぶ)
-        await page.getByRole('button', { name: 'Google でログイン（模擬）' }).first().tap();
+        await page.getByRole('button', { name: 'Google でログイン（模擬）' }).tap();
     });
 
     await test.step('確認: アカウントに、ログインしたメールアドレスが出る (J1-3)', async () => {
@@ -64,22 +63,21 @@ test('@gate J1-3 J1-4 スマホ幅で、初回の案内からハブを選び、�
         await expect(page.locator('#account-email')).toHaveText(EMAIL);
     });
 
-    await test.step('操作: 「← 設定」で一覧へ戻り、「同期」を開く', async () => {
+    await test.step('操作: 「←」で一覧へ戻り、「同期」を開く', async () => {
         await page.locator('#settings-back').tap();
         await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').tap();
     });
 
-    await test.step('確認: 同期のハブの欄も「<メールアドレス> でログイン中」になり、まだ保存先ではないので「この設定で使う」を押せる (J1-3)', async () => {
+    await test.step('確認: 同期の欄は未ログインの案内が消え、まだ保存先ではないので「変更を適用」を押せる (J1-3)', async () => {
         await expect(methodSelect(page)).toHaveValue('hub');
-        await expect(page.locator('#hub-auth-connected')).toBeVisible();
-        await expect(page.locator('#hub-connected-email')).toHaveText(EMAIL);
-        await expect(page.locator('#hub-auth-connected')).toContainText('でログイン中');
-        await expect(page.locator('#hub-active-state')).toContainText('まだ保存先ではありません');
-        await expect(page.locator('#hub-use-btn')).toHaveText('この設定で使う');
+        await expect(page.locator('#hub-goto-account')).toBeHidden();
+        await expect(page.locator('#hub-use-row')).toContainText('保存先を Asayake アカウントに変更');
+        await expect(page.locator('#hub-use-row')).toContainText('現在、保存先は未設定です。');
+        await expect(page.locator('#hub-use-btn')).toHaveText('変更を適用');
         await expect(page.locator('#hub-use-btn')).toBeEnabled();
     });
 
-    await test.step('操作: 「この設定で使う」をタップし (アプリは開き直す)、空のハブを新規データで始める確認で「初期化する」を押す', async () => {
+    await test.step('操作: 「変更を適用」をタップし (アプリは開き直す)、空のハブを新規データで始める確認で「初期化する」を押す', async () => {
         await page.locator('#hub-use-btn').tap();
         await expect(page.locator('.cfm-overlay')).toContainText('Asayake アカウント には保存データがありません');
         await page.locator('.cfm-overlay button', { hasText: '初期化する' }).tap();
@@ -87,14 +85,14 @@ test('@gate J1-3 J1-4 スマホ幅で、初回の案内からハブを選び、�
     });
 
     // 保存先の選択肢は、保存先を決めていない端末でも「ハブ」を表示する (js/screens/settings.js の viewMethod)。
-    // 保存先として使っていることは、選択肢ではなく「この保存先を使用中です。」と「使用中」(押せない) で確かめる
-    await test.step('確認: 開き直した後、同期の設定はハブを「使用中」で、ログイン中のまま (J1-4)', async () => {
+    // 保存先として使っていることは、選択肢ではなく、ログイン中のアカウントの行と「保存済」が出て「変更を適用」が消えている事で確かめる
+    await test.step('確認: 開き直した後、同期の設定はハブを使っていて、ログイン中のまま (J1-4)', async () => {
         await tapToSyncSettings(page);
         await expect(methodSelect(page)).toHaveValue('hub');
         await expect(page.locator('#hub-connected-email')).toHaveText(EMAIL);
-        await expect(page.locator('#hub-active-state')).toContainText('この保存先を使用中です。');
-        await expect(page.locator('#hub-use-btn')).toHaveText('使用中');
-        await expect(page.locator('#hub-use-btn')).toBeDisabled();
+        await expect(page.locator('#hub-account-row')).toContainText('ログイン中のアカウント');
+        await expect(page.locator('#hub-use-row')).toBeHidden();
+        await expect(page.locator('#sync-state-row')).toContainText('保存済');
     });
 
     await test.step('操作: ページを再読込する', async () => {
@@ -102,13 +100,13 @@ test('@gate J1-3 J1-4 スマホ幅で、初回の案内からハブを選び、�
         await waitHubReady(page);
     });
 
-    await test.step('確認: 再読込の後も、初期化の確認は出ず、同期の設定はハブを「使用中」でログイン中のまま (J1-4)', async () => {
+    await test.step('確認: 再読込の後も、初期化の確認は出ず、同期の設定はハブを使っていてログイン中のまま (J1-4)', async () => {
         await expect(page.locator('.cfm-overlay')).toHaveCount(0);
         await tapToSyncSettings(page);
         await expect(methodSelect(page)).toHaveValue('hub');
         await expect(page.locator('#hub-connected-email')).toHaveText(EMAIL);
-        await expect(page.locator('#hub-active-state')).toContainText('この保存先を使用中です。');
-        await expect(page.locator('#hub-use-btn')).toHaveText('使用中');
-        await expect(page.locator('#hub-use-btn')).toBeDisabled();
+        await expect(page.locator('#hub-account-row')).toContainText('ログイン中のアカウント');
+        await expect(page.locator('#hub-use-row')).toBeHidden();
+        await expect(page.locator('#sync-state-row')).toContainText('保存済');
     });
 });

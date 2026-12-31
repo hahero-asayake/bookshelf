@@ -197,6 +197,7 @@ const FIELDS = [
             await bootAppForTest(page);
             await expect(page.locator('#loading')).toBeHidden();
             await openSettingsByClick(page, 'account-section');
+            await page.locator('#account-username-edit').click();   // 欄は「変更」を押すと開く (イシュー#1113)
             await expect(page.locator('#account-username-input')).toBeVisible();
             return { posts };
         },
@@ -206,8 +207,10 @@ const FIELDS = [
         },
         done: async (page, { posts }) => {
             await expect(page.locator('#account-username-current')).toContainText('taro-books');
+            // 設定できると欄が閉じ、フォーカスは「変更」へ戻る。同じ Enter でまた開いたり、もう一度送ったりしない
+            await expect(page.locator('#account-username-edit')).toBeFocused();
+            await expect(page.locator('#account-username-input')).toBeHidden();
             expect(posts).toEqual(['taro-books']);
-            await expect(page.locator('#account-username-input')).toBeFocused();   // 同上
         }
     }
 ];

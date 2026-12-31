@@ -8911,6 +8911,12 @@ body.select-mode .drag-handle { display: none; }
 }
 [data-layer] { z-index: calc(var(--ov-z-base) + var(--layer, 0)); }
 [data-layer][data-ov-kind="dialog"] { z-index: calc(var(--ov-z-dialog) + var(--layer, 0)); }
+/* 狭い幅で、設定の上に引き出しを出している間 (イシュー#1113): 後ろの幕を設定の前・引き出しの後ろに置く */
+@media (max-width: 900px) {
+    body.drawer-open .mobile-scrim { z-index: calc(var(--ov-z-base) - 1); }
+    body.drawer-open #settings-modal.show { z-index: calc(var(--ov-z-base) - 2); }
+    body.drawer-open #publish-pages-modal.show { z-index: calc(var(--ov-z-base) - 3); }
+}
 
 /* 大きさの段階 (PC は固定幅・狭幅は既存の .modal-content の媒体ルールに従う = 現状踏襲)。
    sm: 確認・選択のみ / md: 単機能フォーム / lg: 一覧+詳細 / full: 編集に集中 */
@@ -8971,7 +8977,8 @@ body.select-mode .drag-handle { display: none; }
 #settings-modal.settings-fullpage .settings-section.pane-active { box-sizing: border-box; max-width: 792px; margin: 0 auto; padding: 24px 16px 48px; }
 @media (max-width: 900px) {
     /* 下のメニュー (.mobile-bottom-nav と同じ高さ) を残す = 設定はその上で終わる。押せるようにするのは define の bottomNav (イシュー#1113) */
-    #settings-modal.settings-fullpage { left: 0; width: 100%; height: calc(100% - 50px - env(safe-area-inset-bottom)); }
+    /* 保存の失敗・未保存の帯が出ている間は、下げた分も高さから引く (引かないと下のメニューを覆う) */
+    #settings-modal.settings-fullpage { left: 0; width: 100%; height: calc(100% - 50px - env(safe-area-inset-bottom) - var(--status-urgent-h, 0px)); }
     #settings-modal.settings-fullpage .settings-section.pane-active { max-width: none; padding: 16px 12px 40px; }
 }
 

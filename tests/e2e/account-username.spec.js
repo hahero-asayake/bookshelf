@@ -12,6 +12,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
 const fixtureLibrary = readFileSync(join(here, '../fixtures/fixture-library.json'), 'utf-8');
 
+// 「変更」を押して、行の下にユーザー名の欄を開く (イシュー#1113)
+async function openUsernameForm(page) {
+    await expect(page.locator('#account-username-input')).toBeHidden();
+    await page.locator('#account-username-edit').click();
+    await expect(page.locator('#account-username-input')).toBeFocused();
+}
+
 async function bootApp(page, hubOverrides = {}) {
     const errors = [];
     page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
@@ -50,14 +57,15 @@ test('未設定時は「未設定」表示、フォームから設定すると�
     });
     await openSettingsByClick(page, 'account-section');
     await expect(page.locator('#account-username-current')).toContainText('未設定');
-    await expect(page.locator('#account-username-current')).toHaveClass(/is-unset/);
 
+    await openUsernameForm(page);
     await page.locator('#account-username-input').fill('taro-books');
     await page.locator('#account-username-save').click();
 
     await expect(page.locator('#account-username-current')).toContainText('taro-books');
-    await expect(page.locator('#account-username-current')).not.toHaveClass(/is-unset/);
+    await expect(page.locator('#account-username-current')).not.toContainText('未設定');
     await expect(page.locator('#account-username-error')).toBeHidden();
+    await expect(page.locator('#account-username-input'), '設定できたら欄を閉じる').toBeHidden();
     // 設定に永続化されている (次回公開時の siteBaseUrl 解決に使われる)
     const saved = await page.evaluate(() => SyncConfigManager.load().hub.username);
     expect(saved).toBe('taro-books');
@@ -70,6 +78,7 @@ test('Worker のバリデーションエラー (409 使用中) はフォーム�
         await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'username taken' }) });
     });
     await openSettingsByClick(page, 'account-section');
+    await openUsernameForm(page);
     await page.locator('#account-username-input').fill('taken-name');
     await page.locator('#account-username-save').click();
 
@@ -87,6 +96,7 @@ test('Worker のバリデーションエラー (400 形式不正/予約語) も�
         await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'invalid or reserved username' }) });
     });
     await openSettingsByClick(page, 'account-section');
+    await openUsernameForm(page);
     await page.locator('#account-username-input').fill('TOP');
     await page.locator('#account-username-save').click();
 
@@ -101,7 +111,7 @@ test('設定済みなら現在値と bookshelfBase を表示する', async ({ pa
     await openSettingsByClick(page, 'account-section');
     await expect(page.locator('#account-username-current')).toContainText('hahero');
     await expect(page.locator('#account-username-current')).toContainText('bookshelf.asayake.org/hahero/');
-    await expect(page.locator('#account-username-current')).not.toHaveClass(/is-unset/);
+    await expect(page.locator('#account-username-current')).not.toContainText('未設定');
     expect(errors).toEqual([]);
 });
 

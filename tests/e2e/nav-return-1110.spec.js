@@ -80,14 +80,17 @@ for (const width of [1280, 390]) {
             await expectAccount(page);
             await expect(page.locator('#account-logout-btn')).toBeHidden();
         });
-        test('外100 保存先がハブの時、同期の欄からログアウトしても、同期の欄に残って知らせが出る', async ({ page }) => {
+        test('外100 保存先がハブの時、同期の欄の「ログイン中のアカウント」からアカウントへ移ってログアウトしても、設定のアカウントに残って知らせが出る', async ({ page }) => {
             await start(page, '#/settings', {}, 'hub');
             await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
-            await page.locator('#hub-disconnect-btn').click();
+            // ログアウトはアカウントの節の1か所 (イシュー#1113)。同期の行を押すと、そこへ移る
+            await page.locator('#hub-account-row').click();
+            await expect(page.locator('#account-section')).toHaveClass(/pane-active/);
+            await page.locator('#account-logout-btn').click();
+            await page.locator('.cfm-overlay').getByRole('button', { name: 'ログアウトする' }).click();
             await expect(page.locator('.toast', { hasText: 'ログアウトしました。' })).toBeVisible({ timeout: 10000 });
-            await urlIs(page, /index\.html#\/settings$/);
-            await expect(page.locator('#settings-modal')).toHaveClass(/show/);
-            await expect(page.locator('#sync-section')).toHaveClass(/pane-active/);
+            await expectAccount(page);
+            await expect(page.locator('#account-logout-btn')).toBeHidden();
         });
         test('外100 直に開いた記事の一覧で記事を開いてから読み直しても、アプリの外へ出ない', async ({ page }) => {
             await start(page, '#/publish', {}, 'hub');
@@ -119,7 +122,7 @@ for (const width of [1280, 390]) {
             await page.getByRole('link', { name: '支払う' }).click();
             await expect(page.locator('.toast-success', { hasText: 'お支払いが完了しました' })).toBeVisible({ timeout: 10000 });
             await expectAccount(page);
-            await expect(page.locator('#account-plan-badge')).toHaveText('Plus', { timeout: 15000 });
+            await expect(page.locator('#account-plan-badge')).toHaveText('Plus・月額', { timeout: 15000 });
             await expect(page.locator('#account-manage-billing')).toBeVisible();
             await expect(page.locator('#account-upgrade-monthly')).toBeHidden();
         });
@@ -131,7 +134,8 @@ for (const width of [1280, 390]) {
             await page.getByRole('link', { name: '解約する' }).click();
             await page.getByRole('link', { name: 'アプリへ戻る' }).click();
             await expectAccount(page);
-            await expect(page.locator('#account-plan-period')).toContainText('解約予約済', { timeout: 15000 });
+            await expect(page.locator('#account-plan-cancel')).toBeVisible({ timeout: 15000 });
+            await expect(page.locator('#account-plan-cancel')).toContainText('解約予約済');
         });
 
         test('既139・足2 URL を替えて入ったプラグインが、戻る・← 設定・ホームで必ず閉じる', async ({ page }) => {
@@ -151,7 +155,7 @@ for (const width of [1280, 390]) {
             await page.locator('#plugins-page-back').click();
             await expect(plugins).not.toHaveClass(/show/);
             await expect(settings).toHaveClass(/show/);
-            if (phone) await page.locator('#settings-modal-close').click(); else await page.locator('.sidebar-brand').click();
+            if (phone) await page.locator('[data-mobile-nav="home"]').click(); else await page.locator('.sidebar-brand').click();
             await expect(settings).not.toHaveClass(/show/);
             await expect(plugins).not.toHaveClass(/show/);
         });

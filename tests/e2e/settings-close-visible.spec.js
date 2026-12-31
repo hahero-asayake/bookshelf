@@ -1,6 +1,6 @@
 // イシュー#497 step0 → イシュー#511 X1 で決まりの形に更新。
 // 決まり(ui-standards NV-01・docs/char/x1-exits.md §4-2)：PC(901px以上)は設定が「行き先」の1つなので
-// ←もhidden×も出さない(左ナビ/戻るで出る)。狭い幅(900px以下)は一覧=← ホーム・詳細=← 設定を出す。
+// ←も×も出さない(左ナビ/戻るで出る)。狭い幅(900px以下)は節のページだけ「←」を出し、一覧は下のメニューで出る(イシュー#1113)。
 // それを押すと実際に閉じて #/settings から抜けることを経路どおりに確かめる。
 // ESC・戻る操作(history.back)で閉じることも docs/ui-standards/ops-table.md の期待表どおり確かめる。
 import { test, expect } from './helpers/test-base.js';
@@ -59,21 +59,22 @@ for (const width of WIDTHS) {
             const mobile = width <= 768;
             const content = page.locator('.settings-modal-content');
             if (mobile) await expect(content).toHaveAttribute('data-settings-view', view);
-            const close = page.locator('#settings-modal-close'); // 狭い幅の一覧だけ「← ホーム」
-            const back = page.locator('#settings-back'); // 狭い幅の詳細だけ「← 設定」
-            const shouldShowClose = narrow && view === 'master';
+            const back = page.locator('#settings-back'); // 狭い幅の節のページだけ「←」
+            const bottom = page.locator('#mobile-bottom-nav [data-mobile-nav]'); // 狭い幅の出口 (一覧に「←」は無い・イシュー#1113)
             const shouldShowBack = narrow && view === 'detail';
-            expect(await inViewport(page, close)).toBe(shouldShowClose);
             expect(await inViewport(page, back)).toBe(shouldShowBack);
+            await expect(page.locator('.settings-md-header button:visible')).toHaveCount(shouldShowBack ? 1 : 0);
+            await expect(bottom).toHaveCount(4);
+            for (let i = 0; i < 4; i++) expect(await inViewport(page, bottom.nth(i))).toBe(narrow);
             if (SHOT_DIR && (width === 390 || width === 1920)) {
                 mkdirSync(SHOT_DIR, { recursive: true });
                 await page.screenshot({ path: join(SHOT_DIR, `497-step0-settings-${width}-${view}.png`) });
             }
             // PCは左ナビ(サイドバー)かブラウザの戻るで出る。この経路の自動打鍵はP2(ux-p2-settings.spec.js)が持つため、
             // ここでは「見える手段」で閉じられることだけを、見える手段がある幅/状態のときに確かめる
-            if (shouldShowClose) await close.click();
-            else if (shouldShowBack) { await back.click(); await expect(content).toHaveAttribute('data-settings-view', 'master'); return; }
-            else return; // PC: 画面内に閉じる手段が無い(決まりどおり)。経路の確認はP2側
+            if (!narrow) return; // PC: 画面内に閉じる手段が無い(決まりどおり)。経路の確認はP2側
+            if (shouldShowBack) { await back.click(); await expect(content).toHaveAttribute('data-settings-view', 'master'); }
+            await bottom.filter({ hasText: 'ホーム' }).click();
             await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
             await expect.poll(() => page.evaluate(() => location.hash)).not.toContain('settings');
             expect(errors).toEqual([]);

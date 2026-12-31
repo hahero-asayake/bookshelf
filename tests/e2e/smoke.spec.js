@@ -106,7 +106,7 @@ test('設定→同期: ハブ方式を選ぶとハブパネルが出る (ADR-033
     // hub を選択 → ハブパネルが表示
     await page.selectOption('#sync-method-select', 'hub');
     await expect(page.locator('#sync-config-hub')).toBeVisible();
-    await expect(page.locator('#hub-auth-disconnected')).toBeVisible();
+    await expect(page.locator('#hub-goto-account')).toBeVisible(); // 未ログイン＝「アカウント」でログインする行
     expect(errors).toEqual([]);
 });
 
@@ -143,7 +143,7 @@ test('初回オンボーディング: 蔵書0でウェルカムカードが出�
 test('設定→アカウント: 同期方式と独立してログイン面が出る (A)', async ({ page }) => {
     const errors = await bootApp(page);
     // GIS の外部読込を避けるためサインインボタン描画をスタブ化
-    await page.evaluate(() => { window.HubAuth.renderSignInButton = (el) => { if (el) el.dataset.stub = '1'; }; });
+    await page.evaluate(() => { window.HubAuth.renderSignInButton = (el) => { if (el) { el.dataset.stub = '1'; el.textContent = 'Google'; } }; });
     // サイドバーのアカウントチップは未接続時「ログイン」
     await expect(page.locator('#sidebar-account-label')).toHaveText('ログイン');
     await openSettingsByClick(page);

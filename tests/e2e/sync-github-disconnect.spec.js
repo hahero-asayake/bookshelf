@@ -117,7 +117,7 @@ test.describe('ハブを保存先にしている人', () => {
         await test.step('GitHub に接続しただけでは、保存先はハブのまま (接続の直後・再読込の後)', async () => {
             await openSettingsCategory(page, 'sync-section');
             await connectGitHubFromSyncPanel(page);
-            await expect(page.locator('.toast', { hasText: '「この設定で使う」を押すと、本のデータの保存先になります' })).toBeVisible();
+            await expect(page.locator('.toast', { hasText: '「変更を適用」を押すと、本のデータの保存先になります' })).toBeVisible();
             const connected = await readState(page);
             expect(connected.githubToken, 'GitHub の接続情報は保存される').toBe(true);
             expect(connected.method).toBe('hub');

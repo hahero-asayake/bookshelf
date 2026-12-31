@@ -303,15 +303,15 @@ test.describe('通報の審査パネル (管理者のみ)', () => {
         const item = page.locator('#report-review-list .report-item');
         await expect(item).toHaveCount(1);
         await expect(item).toContainText('アリスの記事');
-        await expect(item).toContainText('通報 2 件');
+        await expect(item).toContainText('通報 2件');
         await expect(item).toContainText('広告ばかり');
 
-        await item.getByRole('button', { name: '一覧から外す' }).click();
-        await expect(page.locator('#report-review-list .report-item-meta')).toHaveText('一覧から外し中');
+        await item.getByRole('button', { name: '公開記事の一覧から除外' }).click();
+        await expect(page.locator('#report-review-list .report-item')).toContainText('公開記事の一覧から除外済');
         expect(captured.admin).toEqual(['hide:sA']);
 
-        await page.getByRole('button', { name: '一覧に戻す' }).click();
-        await expect(page.locator('#report-review-list')).toContainText('未対応の通報はありません');
+        await page.getByRole('button', { name: '公開記事の一覧に復帰' }).click();
+        await expect(page.locator('#report-review-list')).toContainText('未審査の通報はありません');
         expect(captured.admin).toEqual(['hide:sA', 'restore:sA']);
 
         // 却下: 記事の全ての通報 (reportIds) を 1 件ずつ dismiss

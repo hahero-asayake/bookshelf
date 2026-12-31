@@ -200,10 +200,11 @@ test('(2)(3) 設定画面から username 設定 (fetch スタブ) →成功表�
 
     // (2) 設定画面から username を設定する
     await expect(page.locator('#account-section')).toBeVisible();
+    await page.click('#account-username-edit');
     await page.fill('#account-username-input', 'taro-books');
     await page.click('#account-username-save');
     await expect(page.locator('#account-username-current')).toContainText('taro-books');
-    await expect(page.locator('#account-username-current')).not.toHaveClass(/is-unset/);
+    await expect(page.locator('#account-username-current')).not.toContainText('未設定');
     const savedUsername = await page.evaluate(() => SyncConfigManager.load().hub.username);
     expect(savedUsername).toBe('taro-books'); // 保存されている
 
@@ -235,6 +236,7 @@ test('(4) Worker のバリデーションエラー (予約語等) は設定画�
 
     await goToAccountFromNeeds(page);
 
+    await page.click('#account-username-edit');
     await page.fill('#account-username-input', 'top'); // 予約語のつもり (Worker がエラーを返す想定)
     await page.click('#account-username-save');
 

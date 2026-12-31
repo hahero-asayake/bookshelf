@@ -23,6 +23,8 @@ const GH_AUTH_TOAST = 'GitHub に接続できませんでした。';
 const GH_AUTH_FIELD = 'GitHub に接続できませんでした。「切断」してから、もう一度「GitHub に接続」を押してください。';
 
 const syncStatus = (page) => page.locator('#obsidian-sync-status');
+// 失敗の時の文 (理由と次の手)。題 (赤い字) の下に出る。認証切れは題だけ (イシュー#1113)
+const syncReason = (page) => page.locator('#sync-state-desc > span:last-child');
 const syncPath = (page) => page.locator('#obsidian-sync-path');
 const statusBar = (page) => page.locator('#app-status-bar');
 const barMessages = (page) => page.locator('#app-status-bar .status-row .status-msg');
@@ -73,7 +75,7 @@ async function bootGitHub(page, context) {
 
 // 起動の読込の catch まで届いた (同期欄が、空・読み込み中・保存済のどれでもない文になった) のを待つ。文そのものは後で見る
 async function waitLoadSettled(page) {
-    await expect(syncStatus(page)).not.toHaveText(/^$|読み込み中|保存済/, { timeout: 20_000 });
+    await expect(syncReason(page)).toHaveText(/./, { timeout: 20_000 });
 }
 
 // 決めた2か所に同じ文と「再試行」があり、toast は出ていない (どれが違うかを1回で全部見るため soft にする)
@@ -81,7 +83,7 @@ async function expectLoadFailure(page, { msg, path }) {
     await waitLoadSettled(page);
     // toast は10秒で消えるので、ほかの soft の待ちより先に見る (同期欄の文と同じ catch の中で出す＝出るならもう出ている)
     await expect.soft(loadFailToast(page), '読込の失敗の toast は出さない').toHaveCount(0);
-    await expect.soft(syncStatus(page), '同期欄は決めた文').toHaveText(msg);
+    await expect.soft(syncReason(page), '同期欄は決めた文').toHaveText(msg);
     await expect.soft(barMessages(page), '状態バーの行の文 (全部)').toContainText([msg]);
     await expect.soft(barRow(page, msg).locator('.status-msg'), '状態バーの行は決めた文とちょうど同じ').toHaveText(msg);
     await expect.soft(barRow(page, msg).getByRole('button', { name: '再試行' }), '状態バーの行に「再試行」').toHaveCount(1);
@@ -132,7 +134,7 @@ test('GitHub: 通信が戻ってから設定の同期欄の「再試行」を押
     cut.mode = 'net';
     await page.reload();
     await waitLoadSettled(page);
-    await expect(syncStatus(page), '同期欄は決めた文').toHaveText(GH_MSG);
+    await expect(syncReason(page), '同期欄は決めた文').toHaveText(GH_MSG);
     cut.mode = null;
     await openSettingsByClick(page, 'sync-section');
     const retry = page.locator('#sync-state-actions').getByRole('button', { name: '再試行' });
@@ -177,7 +179,7 @@ test('守り ハブ: 起動の読込が認証切れで失敗した時の文は�
     hub.deleted = true;
     await page.reload();
     await expect(statusBar(page)).toContainText(HUB_AUTH, { timeout: 20_000 });
-    await expect(syncStatus(page)).toHaveText(HUB_AUTH);
+    await expect(syncReason(page)).toHaveText(HUB_AUTH);
     await expect(syncPath(page)).toHaveText(`${HUB_LABEL}（要再接続）`);
 });
 
@@ -186,6 +188,6 @@ test('守り GitHub: 起動の読込が認証切れで失敗した時の文は�
     cut.mode = 'auth';
     await page.reload();
     await expect(page.locator('.toast-message', { hasText: GH_AUTH_TOAST })).toBeVisible({ timeout: 20_000 });
-    await expect(syncStatus(page)).toHaveText(GH_AUTH_FIELD);
+    await expect(syncReason(page)).toHaveText(GH_AUTH_FIELD);
     await expect(syncPath(page)).toHaveText(`${ghLabel(gh)}（要再接続）`);
 });

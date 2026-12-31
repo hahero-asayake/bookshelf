@@ -946,6 +946,14 @@ class _SettingsMethods {
                 this._renderAccountUsageBar(hub);
                 this._renderAccountUsername(hub);
             } else {
+                // 前に同意した人には、同意の印を入れた形で出す (ログインのたびに押し直させない)。
+                // 節を開いている時だけ＝起動の時に Google の部品を先に読まない
+                const check = document.getElementById('account-consent-check');
+                const acked = !!(this.userData && this.userData.settings && this.userData.settings.ackTermsPrivacy);
+                if (check && acked && !this._consentRestored && document.getElementById('account-section')?.classList.contains('pane-active')) {
+                    this._consentRestored = true; // 外した印を、描き直しで入れ直さない
+                    check.checked = true;
+                }
                 this._ensureAccountSignInButton();
             }
         }
@@ -1385,7 +1393,9 @@ class _SettingsMethods {
         const face = this.nav && this.nav.state.faces.find((f) => f.id === 'settings-cat');
         const ret = this._settingsReturn;
         this._settingsReturn = null;
-        return (face && face.extra && face.extra.cat) || (ret && ret.cat) || null;
+        // 段を積まずに開いた節 (パソコン・外から直に開いた時) は、設定の段の控えから読む (イシュー#1113)
+        const base = this.nav && this.nav.state.faces.find((f) => f.id === 'settings-modal');
+        return (face && face.extra && face.extra.cat) || (ret && ret.cat) || (base && base.extra && base.extra.cat) || null;
     }
 
     _useHub() {
@@ -1591,6 +1601,8 @@ class _SettingsMethods {
         }
         if (kind === 'held') return hold(detail);
         if (kind === 'failed') return fail('保存できませんでした', detail);
+        // 「フォルダを選択」の案内は、保存先がこの端末のフォルダの時だけ (ハブ・GitHub にはその操作が無い)
+        if (kind === 'reconnect' && !detail && this.syncMethod !== 'local') return fail('保存できませんでした', '');
         if (kind === 'reconnect') return { short: '要再接続', error: true, title: detail || '保存を続けるには「フォルダを選択」で選び直します。' };
         return null;
     }
@@ -1873,7 +1885,13 @@ class _SettingsMethods {
         if (!content || !detail || !target || !detail.contains(target)) return;
         const mobile = this._isSettingsMobile();
         // スマホは一覧→詳細で1段積む (戻る=一覧へ)。詳細から別の詳細へは積み増さない
-        if (mobile && push) this._surface().open('settings-cat', { extra: { cat: id }, close: () => this._showSettingsMaster() });
+        if (mobile && push) {
+            this._surface().open('settings-cat', { extra: { cat: id }, close: () => this._showSettingsMaster() });
+            // 節から別の節へ移った時は段を積み増さないので、控えだけ今の節に替える (読み直しで前の節が開かないように)
+            const face = this.nav && this.nav.state.faces.find((f) => f.id === 'settings-cat');
+            if (face && face.extra && face.extra.cat !== id) this.nav.setExtra('settings-cat', { cat: id });
+        }
+        else this._rememberSettingsCat(id);
         detail.querySelectorAll('.settings-section.pane-active').forEach(el => el.classList.remove('pane-active'));
         target.classList.add('pane-active');
         const master = document.getElementById('settings-master');
@@ -1911,12 +1929,34 @@ class _SettingsMethods {
         if (backBtn) backBtn.hidden = true;
     }
 
+    // 節のページの「←」(スマホ・イシュー#1113)。ブラウザの「戻る」と同じ所へ着く:
+    // 一覧から入った時は一覧へ、外から節へ直に入った時は設定ごと閉じて元の画面へ。URL を直に開いて前の画面が無い時だけ一覧へ
+    _settingsBack() {
+        const nav = this.nav;
+        const face = nav && nav.state.faces.find((f) => f.id === 'settings-modal');
+        if (nav && !nav.hasFace('settings-cat') && face && (!face.landed || face.back)) { nav.back(); return; }
+        this._settingsToList();
+    }
+
+    // 節のページから設定の一覧へ。節の段が在れば外す (「←」と下のメニューの「設定」)
+    _settingsToList() {
+        if (this.nav && this.nav.hasFace('settings-cat')) this._surface().close('settings-cat');
+        else this._rememberSettingsCat(null);
+        this._showSettingsMaster();
+    }
+
+    // 段を積まずに開いた節を、設定の段に控える (読み直し・「進む」で同じ節を開く)
+    _rememberSettingsCat(cat) {
+        const face = this.nav && this.nav.state.faces.find((f) => f.id === 'settings-modal');
+        if (face && ((face.extra && face.extra.cat) || null) !== cat) this.nav.setExtra('settings-modal', { cat });
+    }
+
     // 戻るボタン (スマホ) を 1 度だけ配線。popstate は NavState (nav.start()) が唯一の聞き手 (イシュー#407)。
     _bindSettingsPopstate() {
         if (this._settingsPopstateBound) return;
         this._settingsPopstateBound = true;
         const backBtn = document.getElementById('settings-back');
-        if (backBtn) backBtn.addEventListener('click', () => { this._surface().close('settings-cat'); this._showSettingsMaster(); });
+        if (backBtn) backBtn.addEventListener('click', () => this._settingsBack());
     }
 
     // 設定モーダル内の特定要素/節へジャンプ (該当カテゴリを開いて要素へフォーカス)。

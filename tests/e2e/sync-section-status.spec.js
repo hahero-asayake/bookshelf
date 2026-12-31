@@ -1,7 +1,8 @@
-// イシュー#657: 設定の同期欄 (#obsidian-sync-status) に、ハブ・GitHub でも保存の状態の文が見えること。
+// イシュー#657: 設定の同期欄 (「保存状態」の行 #sync-state-row) に、ハブ・GitHub でも保存の状態の文が見えること。
 // 決め (scripts/verify/657-results.md §6・②承認 2026-11-14):
 //   - 状態の行は保存先セレクトのすぐ下の、3つの保存先に共通の1行 (案A・id は据え置き)
-//   - 文は状態バーと同じ源 (js/sync-failure.js) から描き、「再試行」「選ぶ」も状態バーと同じボタンを同期欄に出す (文とボタンを組で)
+//   - 文は状態バーと同じ源 (js/sync-failure.js) から描き、状態バーの「再試行」「選ぶ」と同じ動きのボタンを同期欄に出す (文とボタンを組で)
+//   - イシュー#1113: 行は題 (何が起きたか)＋理由＋ボタン。食い違いの理由は行のボタンの名前「使用するデータを選択」に合わせた字、正常は「保存済 時:分」
 //   - ローカルの保存失敗も、状態バーと同じ文にそろえる
 // 判定は見えている要素の文で行う (toBeVisible と toContainText。隠れた要素の文では通さない)。操作は画面からだけ行う。
 import { test, expect } from './helpers/test-base.js';
@@ -22,8 +23,12 @@ test.use({ actionTimeout: 10_000 });
 const ASIN_A = 'B065700001';
 const ASIN_B = 'B065700002';
 const ASIN_C = 'B065700003';
-const LOAD_HOLD = '保存先とこの端末の両方が変わり、保存を止めました。';
-const SYNC_HOLD = '別の端末で保存先が更新され、保存を止めました。';
+// 食い違いの時の字: 状態バー (BAR) と、同期欄の行 (ROW＝理由の文)。行の題は HOLD_TITLE
+const LOAD_HOLD_BAR = '保存先とこの端末の両方が変わり、保存を止めました。';
+const SYNC_HOLD_BAR = '別の端末で保存先が更新され、保存を止めました。';
+const LOAD_HOLD_ROW = '保存先とこの端末の両方が変わったため、保存を停止しています。';
+const SYNC_HOLD_ROW = '別の端末で保存先が更新されたため、保存を停止しています。';
+const HOLD_TITLE = 'この端末のデータと保存先のデータが一致していません';
 
 const shelfFile = (slug) => `private/bookshelves/${slug}.json`;
 const remoteAsins = async (remote) => {
@@ -40,11 +45,23 @@ const retryDelays = (page, delays) => page.addInitScript((d) => {
     localStorage.setItem('bookshelf.flag.syncRetryDelaysMs', d);
 }, JSON.stringify(delays));
 
-const syncLine = (page) => page.locator('#obsidian-sync-status');
+const syncLine = (page) => page.locator('#sync-state-row');
 const syncButton = (page, action) => page.locator(`#sync-section [data-status-action="${action}"]`);
 const warnRow = (page) => page.locator('#app-status-bar .status-warn[data-sync-failure]');
-// 「この保存先を使用中です。」の帯 (ハブだけ)。保存できていない間は出さない (イシュー#657 ②決定 案2)
-const hubBand = (page) => page.locator('#hub-active-state');
+// ハブを保存先として使っている事 (イシュー#1113 で「この保存先を使用中です。」の帯は無くなり、保存先の選択・ログイン中のアカウントの行・
+// 保存状態の行の3つで分かる)。「変更を適用」の行は、使っていない時だけ出る
+async function expectHubInUse(page) {
+    await expect(page.locator('#sync-method-select')).toHaveValue('hub');
+    await expect(page.locator('#hub-account-row'), 'ログイン中のアカウントの行が見える').toBeVisible();
+    await expect(page.locator('#hub-use-row'), '使っている間は「変更を適用」の行を出さない').toBeHidden();
+}
+// 食い違いの間の行: 題と理由が見え、正常の字 (保存済) は出ない
+async function expectHoldRow(page, reason) {
+    await expect(syncLine(page), '同期欄の状態の行が見える').toBeVisible();
+    await expect(syncLine(page)).toContainText(HOLD_TITLE);
+    await expect(syncLine(page), '状態バーと同じ理由').toContainText(reason);
+    await expect(syncLine(page), '未保存の間は「保存済」を出さない').not.toContainText('保存済');
+}
 
 async function openSync(page) {
     await openSettingsByClick(page, 'sync-section');
@@ -133,7 +150,7 @@ for (const { name, boot, message } of CLOUD) {
             await expect(syncLine(page), '同期欄の状態の行が見える').toBeVisible();
             await expect(syncLine(page)).toContainText('保存済');
             await expect(syncButton(page, 'retry-sync'), '正常の時は「再試行」を出さない').toHaveCount(0);
-            if (name === 'Asayake アカウント') await expect(hubBand(page), '正常の時は「この保存先を使用中です。」が見える').toBeVisible();
+            if (name === 'Asayake アカウント') await expectHubInUse(page);
         });
 
         test('保存失敗: 再試行が尽きた後、同期欄に状態バーと同じ文と「再試行」が見え、押すと保存されて正常に戻る', async ({ page }) => {
@@ -151,7 +168,6 @@ for (const { name, boot, message } of CLOUD) {
             await expect(syncLine(page), '同期欄の状態の行が見える').toBeVisible();
             await expect(syncLine(page), '状態バーと同じ文').toContainText(message);
             await expect(syncLine(page)).not.toContainText('保存済');
-            if (name === 'Asayake アカウント') await expect(hubBand(page), '保存できていない間は「この保存先を使用中です。」を出さない').toBeHidden();
             const retry = syncButton(page, 'retry-sync');
             await expect(retry, '同期欄に「再試行」が見える').toBeVisible();
             await retry.click();
@@ -160,7 +176,7 @@ for (const { name, boot, message } of CLOUD) {
             await expect(syncLine(page)).toContainText('保存済');
             await expect(syncButton(page, 'retry-sync')).toHaveCount(0);
             await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
-            if (name === 'Asayake アカウント') await expect(hubBand(page), '保存できた後は帯が見える').toBeVisible();
+            if (name === 'Asayake アカウント') await expectHubInUse(page);
         });
     });
 }
@@ -180,7 +196,7 @@ function otherDeviceUpdateHub(state) {
 }
 
 test.describe('同期欄に保存の状態が見える: Asayake アカウントの未保存 (イシュー#657)', () => {
-    test('読込時の3択を選ばずに閉じた後、同期欄に状態バーと同じ文と「選ぶ」が見え、選ぶと正常に戻る', async ({ page }) => {
+    test('読込時の3択を選ばずに閉じた後、同期欄に状態バーと同じ理由と「使用するデータを選択」が見え、選ぶと正常に戻る', async ({ page }) => {
         const state = createHubStateForTest({ usedBytes: 0, email: 'sync-section-load@example.com' });
         await mockHubForTest(page, state);
         const store = hubStoreForTest(state);
@@ -211,14 +227,13 @@ test.describe('同期欄に保存の状態が見える: Asayake アカウント�
         await expect(dlg).toBeVisible({ timeout: 15_000 });
         await page.keyboard.press('Escape');
         await expect(dlg).toBeHidden();
-        await expect(page.locator('#app-status-bar [data-sync-failure="load-conflict"]')).toBeVisible();
+        await expect(page.locator('#app-status-bar [data-sync-failure="load-conflict"]')).toContainText(LOAD_HOLD_BAR);
 
         await openSync(page);
-        await expect(syncLine(page), '同期欄の状態の行が見える').toBeVisible();
-        await expect(syncLine(page), '状態バーと同じ文').toContainText(LOAD_HOLD);
+        await expectHoldRow(page, LOAD_HOLD_ROW);
         const choose = syncButton(page, 'resolve-hold');
-        await expect(choose, '同期欄に「選ぶ」が見える').toBeVisible();
-        await expect(hubBand(page), '未保存の間は「この保存先を使用中です。」を出さない').toBeHidden();
+        await expect(choose, '同期欄に選ぶボタンが見える').toBeVisible();
+        await expect(choose).toHaveText('使用するデータを選択');
         // 状態バーの「選ぶ」と同じ結果: 3択が開き直る
         await choose.click();
         await expect(dlg).toBeVisible();
@@ -229,10 +244,10 @@ test.describe('同期欄に保存の状態が見える: Asayake アカウント�
         await expect(syncLine(page)).toBeVisible();
         await expect(syncLine(page), '選んだ後は正常の文に戻る').toContainText('保存済');
         await expect(syncButton(page, 'resolve-hold')).toHaveCount(0);
-        await expect(hubBand(page), '選んだ後は帯が見える').toBeVisible();
+        await expectHubInUse(page);
     });
 
-    test('書き込み時の3択を選ばずに閉じた後、同期欄に状態バーと同じ文と「選ぶ」が見え、選ぶと正常に戻る', async ({ page }) => {
+    test('書き込み時の3択を選ばずに閉じた後、同期欄に状態バーと同じ理由と「使用するデータを選択」が見え、選ぶと正常に戻る', async ({ page }) => {
         const BOOK = 'フィクスチャの本 1';
         const bookButton = (p) => p.getByRole('button', { name: BOOK, exact: true }).first();
         const memoBox = (p) => p.locator('.note-textarea[data-scope="all"]:visible').first();
@@ -259,17 +274,16 @@ test.describe('同期欄に保存の状態が見える: Asayake アカウント�
             await expect(dlg).toBeVisible({ timeout: 20000 });
             await other.keyboard.press('Escape');
             await expect(dlg).toBeHidden();
-            await expect(other.locator('#app-status-bar [data-sync-failure="sync-conflict"]')).toBeVisible();
+            await expect(other.locator('#app-status-bar [data-sync-failure="sync-conflict"]')).toContainText(SYNC_HOLD_BAR);
             // スマホ幅では本の詳細が前に残るので、詳細の「戻る」で閉じてから設定を開く
             const detailBack = other.locator('#mobile-detail-back');
             if (await detailBack.isVisible()) { await detailBack.click(); await other.waitForTimeout(800); }
 
             await openSync(other);
-            await expect(syncLine(other), '同期欄の状態の行が見える').toBeVisible();
-            await expect(syncLine(other), '状態バーと同じ文').toContainText(SYNC_HOLD);
+            await expectHoldRow(other, SYNC_HOLD_ROW);
             const choose = syncButton(other, 'resolve-hold');
-            await expect(choose, '同期欄に「選ぶ」が見える').toBeVisible();
-            await expect(hubBand(other), '未保存の間は「この保存先を使用中です。」を出さない').toBeHidden();
+            await expect(choose, '同期欄に選ぶボタンが見える').toBeVisible();
+            await expect(choose).toHaveText('使用するデータを選択');
             await choose.click();
             await expect(dlg).toBeVisible();
             await dlg.locator('.cfm-remote').click();
@@ -280,7 +294,7 @@ test.describe('同期欄に保存の状態が見える: Asayake アカウント�
             await openSync(other);
             await expect(syncLine(other)).toBeVisible();
             await expect(syncLine(other), '選んだ後は正常の文に戻る').toContainText('保存済');
-            await expect(hubBand(other), '選んだ後は帯が見える').toBeVisible();
+            await expectHubInUse(other);
         } finally {
             await closeOtherDeviceForTest(other);
         }
@@ -292,13 +306,13 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
     // ローカルフォルダは PC の Chrome/Edge だけで選べる (ADR-046)。iPhone 相当 (webkit) では流さない
     test.skip(({ browserName }) => browserName === 'webkit', 'ローカルフォルダは PC の Chrome/Edge だけ (ADR-046)');
 
-    test('正常: 保存の後、同期欄に「同期済」が見える', async ({ page }) => {
+    test('正常: 保存の後、同期欄に「保存済」が見える', async ({ page }) => {
         const { remote } = await bootWithLocalFolder(page);
         await addBook(page, ASIN_A, '保存できる間に足した本');
         await expect.poll(() => remoteAsins(remote), { timeout: 15_000 }).toContain(ASIN_A);
         await openSync(page);
         await expect(syncLine(page)).toBeVisible();
-        await expect(syncLine(page)).toContainText('同期済');
+        await expect(syncLine(page)).toContainText('保存済');
         await expect(syncButton(page, 'retry-sync')).toHaveCount(0);
     });
 
@@ -320,14 +334,14 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
         await expect(retry, '同期欄に「再試行」が見える').toBeVisible();
         await retry.click();
         await expect.poll(() => remoteAsins(remote), { timeout: 15_000 }).toContain(ASIN_B);
-        await expect(syncLine(page)).toContainText('同期済');
+        await expect(syncLine(page)).toContainText('保存済');
         await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
     });
 });
 
 // ===== GitHub の未保存 (読込時の3択・load-conflict と 書き込み時の3択・sync-conflict) =====
 test.describe('同期欄に保存の状態が見える: GitHub の未保存 (イシュー#657)', () => {
-    test('読込時の3択を選ばずに閉じた後、同期欄に状態バーと同じ文と「選ぶ」が見え、選ぶと正常に戻る', async ({ page }) => {
+    test('読込時の3択を選ばずに閉じた後、同期欄に状態バーと同じ理由と「使用するデータを選択」が見え、選ぶと正常に戻る', async ({ page }) => {
         const gh = await installFakeGitHub(page);
         // 入れるのはこのタブで最初の1回だけ (再読込のたびに入れ直すとアプリが書いた設定を上書きする)
         await page.addInitScript((cfg) => {
@@ -360,13 +374,13 @@ test.describe('同期欄に保存の状態が見える: GitHub の未保存 (イ
         await expect(dlg).toBeVisible({ timeout: 15_000 });
         await page.keyboard.press('Escape');
         await expect(dlg).toBeHidden();
-        await expect(page.locator('#app-status-bar [data-sync-failure="load-conflict"]')).toBeVisible();
+        await expect(page.locator('#app-status-bar [data-sync-failure="load-conflict"]')).toContainText(LOAD_HOLD_BAR);
 
         await openSync(page);
-        await expect(syncLine(page), '同期欄の状態の行が見える').toBeVisible();
-        await expect(syncLine(page), '状態バーと同じ文').toContainText(LOAD_HOLD);
+        await expectHoldRow(page, LOAD_HOLD_ROW);
         const choose = syncButton(page, 'resolve-hold');
-        await expect(choose, '同期欄に「選ぶ」が見える').toBeVisible();
+        await expect(choose, '同期欄に選ぶボタンが見える').toBeVisible();
+        await expect(choose).toHaveText('使用するデータを選択');
         await choose.click();
         await expect(dlg).toBeVisible();
         await dlg.locator('.cfm-remote').click();
@@ -381,7 +395,7 @@ test.describe('同期欄に保存の状態が見える: GitHub の未保存 (イ
     // 書き込み時の3択 (sync-conflict・イシュー#668)。installFakeGitHub では起こせないので、gate-github.js の同じリポジトリを
     // gate-device.js の別の端末と共有する2台で起こす (#645 の sync-conflict-overwrite.spec.js と同じ起こし方)。
     // 端末Aが先に書いて保存先の main を進め、端末Bが古い版のまま書くと、Bのまとめ保存が早送りにならず衝突になる。模擬の中身は書き換えない
-    test('書き込み時の3択を選ばずに閉じた後、同期欄に状態バーと同じ文と「選ぶ」が見え、上書きを選ぶと正常に戻る', async ({ page }) => {
+    test('書き込み時の3択を選ばずに閉じた後、同期欄に状態バーと同じ理由と「使用するデータを選択」が見え、上書きを選ぶと正常に戻る', async ({ page }) => {
         const BOOK = 'フィクスチャの本 1';
         const MEMO_A = '#668 端末Aが先に書いた短文メモ';
         const MEMO_B = '#668 端末Bが古い版のまま書いた短文メモ';
@@ -420,16 +434,16 @@ test.describe('同期欄に保存の状態が見える: GitHub の未保存 (イ
             await expect(dlg).toBeHidden();
             const failure = other.locator('#app-status-bar [data-sync-failure="sync-conflict"]');
             await expect(failure).toBeVisible();
-            await expect(failure).toContainText(SYNC_HOLD);
+            await expect(failure).toContainText(SYNC_HOLD_BAR);
             // スマホ幅では本の詳細が前に残るので、詳細の「戻る」で閉じてから設定を開く
             const detailBack = other.locator('#mobile-detail-back');
             if (await detailBack.isVisible()) { await detailBack.click(); await other.waitForTimeout(800); }
 
             await openSync(other);
-            await expect(syncLine(other), '同期欄の状態の行が見える').toBeVisible();
-            await expect(syncLine(other), '状態バーと同じ文').toContainText(SYNC_HOLD);
+            await expectHoldRow(other, SYNC_HOLD_ROW);
             const choose = syncButton(other, 'resolve-hold');
-            await expect(choose, '同期欄に「選ぶ」が見える').toBeVisible();
+            await expect(choose, '同期欄に選ぶボタンが見える').toBeVisible();
+            await expect(choose).toHaveText('使用するデータを選択');
             await choose.click();
             await expect(dlg, '「選ぶ」で3択が開き直る').toBeVisible();
             await expect(dlg.getByRole('button')).toHaveCount(3);
@@ -469,7 +483,7 @@ async function otherDeviceUpdateLocal(page, dirName) {
 
 test.describe('同期欄に保存の状態が見える: ローカルフォルダの未保存 (イシュー#657)', () => {
     test.skip(({ browserName }) => browserName === 'webkit', 'ローカルフォルダは PC の Chrome/Edge だけ (ADR-046)');
-    test('読込時の3択を選ばずに閉じた後、同期欄に状態バーと同じ文と「選ぶ」が見え、押すと3択が開く', async ({ page }) => {
+    test('読込時の3択を選ばずに閉じた後、同期欄に状態バーと同じ理由と「使用するデータを選択」が見え、押すと3択が開く', async ({ page }) => {
         const local = await installFakeLocalFolder(page);
         const perm = await installReloadPermissionPrompt(page);
         await page.addInitScript(() => {
@@ -479,7 +493,7 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
         await waitForAppLoaded(page);
         await openSync(page);
         await page.locator('#obsidian-sync-btn').click();
-        await expect(syncLine(page)).toContainText('同期済');
+        await expect(syncLine(page)).toContainText('保存済');
         await closeSettings(page);
         await expect.poll(() => local.has(shelfFile('all'))).toBe(true);
         await addBook(page, ASIN_A, '繋いでいる間に足した本');
@@ -497,10 +511,10 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
         await page.keyboard.press('Escape');
         await expect(dlg).toBeHidden();
         if (!(await page.locator('#settings-modal').isVisible())) await openSync(page);
-        await expect(syncLine(page), '同期欄の状態の行が見える').toBeVisible();
-        await expect(syncLine(page), '状態バーと同じ文').toContainText(LOAD_HOLD);
+        await expectHoldRow(page, LOAD_HOLD_ROW);
         const choose = syncButton(page, 'resolve-hold');
-        await expect(choose, '同期欄に「選ぶ」が見える').toBeVisible();
+        await expect(choose, '同期欄に選ぶボタンが見える').toBeVisible();
+        await expect(choose).toHaveText('使用するデータを選択');
         // 状態バーの「選ぶ」と同じ結果: 3択が開き直る
         await choose.click();
         await expect(dlg).toBeVisible();

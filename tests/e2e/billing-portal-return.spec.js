@@ -77,6 +77,13 @@ async function cancelInPortalAndReturn(page, beforeReturn = () => {}) {
     await expect(page.getByText('フィクスチャの本 1').first()).toBeVisible();
 }
 
+// 月額の Plus で、次の更新日が出ていて、解約の予約はまだ無い
+async function expectMonthlyRenewing(page) {
+    await expect(page.locator('#account-plan-badge')).toHaveText('Plus・月額');
+    await expect(page.locator('#account-plan-period')).toHaveText(/^\d{4}年\d{1,2}月\d{1,2}日$/);
+    await expect(page.locator('#account-plan-cancel')).toBeHidden();
+}
+
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 test('保存先がハブでも、支払い管理で解約して戻ると、解約予約済と表示される', async ({ page }) => {
@@ -85,12 +92,13 @@ test('保存先がハブでも、支払い管理で解約して戻ると、解�
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
     await tapToAccountSettings(page);
-    await expect(page.locator('#account-plan-period')).toContainText('月額 ・ 次回更新');
+    await expectMonthlyRenewing(page);
     await cancelInPortalAndReturn(page);
     await waitForHubStartupForTest(page);
     await expectAccountSettingsOpen(page);
-    await expect(page.locator('#account-plan-period')).toContainText('解約予約済');
-    await expect(page.locator('#account-plan-cancel')).toContainText('無料プランに戻ります');
+    await expect(page.locator('#account-plan-cancel')).toBeVisible();
+    await expect(page.locator('#account-plan-cancel')).toContainText('解約予約済');
+    await expect(page.locator('#account-plan-cancel')).toContainText('無料プランへ移行します');
 });
 
 for (const [method, stale] of [['local', 2], ['hub', 3]]) {
@@ -102,12 +110,13 @@ for (const [method, stale] of [['local', 2], ['hub', 3]]) {
         await bootAppForTest(page);
         if (method === 'hub') await waitForHubStartupForTest(page);
         await tapToAccountSettings(page);
-        await expect(page.locator('#account-plan-period')).toContainText('月額 ・ 次回更新');
+        await expectMonthlyRenewing(page);
         await cancelInPortalAndReturn(page, () => { delay.on = true; });
         if (method === 'hub') await waitForHubStartupForTest(page);
         await expectAccountSettingsOpen(page);
         // 間隔を空けた取り直し (0・2・4・8・16 秒) のどれかで Webhook の後の中身が届く
-        await expect(page.locator('#account-plan-period')).toContainText('解約予約済', { timeout: 20000 });
+        await expect(page.locator('#account-plan-cancel')).toBeVisible({ timeout: 20000 });
+        await expect(page.locator('#account-plan-cancel')).toContainText('解約予約済');
         expect(delay.n).toBe(stale);
     });
 }
@@ -121,12 +130,13 @@ test('bfcache から戻った時 (pageshow persisted) も、支払い管理の�
     await page.route(`${BILLING_BASE}/**`, (route) => { hub.cancelAtPeriodEnd = true; return route.fulfill({ status: 204, body: '' }); });
     await bootAppForTest(page);
     await tapToAccountSettings(page);
-    await expect(page.locator('#account-plan-period')).toContainText('月額 ・ 次回更新');
+    await expectMonthlyRenewing(page);
     await page.locator('#account-manage-billing').tap();
     await expect.poll(() => hub.cancelAtPeriodEnd).toBe(true);
     // まだ取り直していない (戻りの入口が走っていない)
     await page.waitForTimeout(500);
-    await expect(page.locator('#account-plan-period')).toContainText('月額 ・ 次回更新');
+    await expectMonthlyRenewing(page);
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-    await expect(page.locator('#account-plan-period')).toContainText('解約予約済');
+    await expect(page.locator('#account-plan-cancel')).toBeVisible();
+    await expect(page.locator('#account-plan-cancel')).toContainText('解約予約済');
 });

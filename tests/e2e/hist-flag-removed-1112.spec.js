@@ -84,12 +84,12 @@ for (const [name, use] of SIZES) {
             await expect(page.locator('#add-book-modal')).toHaveClass(/show/);
         });
 
-        test('設定の「このアプリについて」に、戻るの切り替えが無い', async ({ page }) => {
+        test('設定の「アプリ情報」に、戻るの切り替えが無い', async ({ page }) => {
             await start(page);
             await page.locator('#sidebar-settings').click();
             await page.locator('.settings-cat[data-cat="about-section"]').click();
             await expect(page.locator('#about-section')).toHaveClass(/pane-active/);
-            await expect(page.locator('#setting-err-report-off')).toBeAttached(); // 隣の項目は残っている
+            await expect(page.locator('#setting-err-report-on')).toBeAttached(); // 隣の項目は残っている
             await expect(page.locator('#hist-flag-row')).toHaveCount(0);
             await expect(page.locator('#about-section')).not.toContainText('戻るを1段ずつ');
         });

@@ -23,13 +23,13 @@ test('@gate J6-1 ローカル：フォルダを選んで短文メモを書き、
         await seedLocalFolderForTest(page, FOLDER);
     });
 
-    await test.step('操作: 設定 →「同期」→「フォルダを選ぶ」で保存先のフォルダをつなぐ', async () => {
+    await test.step('操作: 設定 →「同期」→「フォルダを選択」で保存先のフォルダをつなぐ', async () => {
         await page.locator('#sidebar-settings').click();
         await expect(page.locator('#settings-modal')).toBeVisible();
         await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
-        await page.getByRole('button', { name: 'フォルダを選ぶ' }).click();
+        await page.getByRole('button', { name: 'フォルダを選択' }).click();
         await expect(page.getByText(`「${FOLDER}」から 5 冊を読み込みました。`)).toBeVisible();
-        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
+        await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
         await page.keyboard.press('Escape');
         await expect(page.locator('#settings-modal')).toBeHidden();
     });
@@ -62,8 +62,8 @@ test('@gate J6-1 ローカル：フォルダを選んで短文メモを書き、
         await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
     });
 
-    await test.step('確認: 保存先が同じフォルダのまま、同期済と出る', async () => {
+    await test.step('確認: 保存先が同じフォルダのまま、保存済と出る', async () => {
         await expect(page.locator('#obsidian-sync-path')).toContainText(FOLDER);
-        await expect(page.locator('#obsidian-sync-status')).toContainText('同期済');
+        await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
     });
 });

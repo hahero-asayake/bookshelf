@@ -5,6 +5,7 @@
 // 各ケースの履歴記録は tmp/verify-shots/284/<project>/<case>.json に残す (失敗時はスクショも)。
 // webkit は BACKNAV_WEBKIT=1 のときだけ playwright.config に追加される (CI では chromium のみ)。
 import { test, expect } from './helpers/test-base.js';
+import { waitForAppLoaded } from './helpers/app-misc.js';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -478,16 +479,17 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('X06 設定: 詳細→戻るで一覧→一覧の← ホーム→段が2つとも畳まれる (イシュー#511 X1・詳細は← 設定のみ・一覧は← ホームのみ)', async ({ page }, ti) => {
+    test('X06 設定: 詳細→「←」で一覧→下のメニューの「ホーム」→段が2つとも畳まれる (イシュー#511 X1・#1113 一覧に「←」は無い)', async ({ page }, ti) => {
         const errors = await bootApp(page);
         const r = recorder(ti, 'X06');
         const before = await snap(page);
         await openSettingsByClick(page);
         await tap(page, '#settings-master .settings-cat[data-cat="display-section"]');
         await r.step(page, 'detail');
-        await tap(page, '#settings-back'); // 詳細は← 設定のみ・戻るで一覧へ
+        await tap(page, '#settings-back'); // 一覧から入った節の「←」は一覧へ
         await r.step(page, 'master');
-        await tap(page, '#settings-modal-close'); // 一覧は← ホームで閉じられる(イシュー#511 X1)
+        await expect(page.locator('#settings-back')).toBeHidden(); // 一覧に「←」は無い。出口は下のメニュー (イシュー#1113)
+        await tap(page, '[data-mobile-nav="home"]');
         await settle(page, 600);
         await r.step(page, 'after-close');
         const s = await snap(page);
@@ -498,22 +500,41 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
     });
 
     // ===== D06: 再読込後 =====
-    test('X12 設定を開いて再読込→戻るが空振りしない (D06)', async ({ page }, ti) => {
-        await bootApp(page);
-        const r = recorder(ti, 'X12');
-        await openSettingsByClick(page);
-        await r.step(page, 'settings');
-        await page.reload();
-        await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
-        await r.step(page, 'reloaded');
-        // D06: 起動時に残った段を畳む (戻る1回目が空振りしない)。この後の戻るはアプリ外へ出る (D08) ので打たない
-        await page.waitForFunction(() => history.state === null, null, { timeout: 3000 }).catch(() => {});
-        await r.step(page, 'normalized');
-        const s0 = await snap(page);
-        expect.soft(s0.state, '再読込後に行き先のない段が残らない').toBeNull();
-        expect.soft(s0.openModals).toEqual([]);
-        await r.save(page);
-    });
+    // イシュー#1113: 設定を開いたまま読み直すと、同じ所に残る。残った段は本物なので、戻る1回で1段ずつ動く (空振りしない)
+    for (const cat of [null, 'display-section']) {
+        test(`X12 設定${cat ? 'の節' : 'の一覧'}を開いて再読込→同じ所に残り、戻るが空振りしない (D06)`, async ({ page }, ti) => {
+            await bootApp(page);
+            const r = recorder(ti, cat ? 'X12b' : 'X12');
+            const before = await snap(page);
+            await openSettingsByClick(page, cat || undefined);
+            await settle(page, 400);
+            const opened = await snap(page);
+            await r.step(page, 'settings');
+            await page.reload();
+            await waitForAppLoaded(page, { minBooks: 1 });
+            await expect(page.locator('#settings-modal')).toHaveClass(/show/);
+            await settle(page, 600);
+            await r.step(page, 'reloaded');
+            const s0 = await snap(page);
+            expect.soft(s0.navFaces, '段の並びは読み直す前と同じ').toEqual(opened.navFaces);
+            expect.soft(s0.hash, 'URL も同じ').toBe(opened.hash);
+            await expect(page.locator('.settings-modal-content')).toHaveAttribute('data-settings-view', cat ? 'detail' : 'master');
+            if (cat) {
+                await expect(page.locator(`#${cat}`)).toBeVisible();
+                await page.goBack();
+                await expect(page.locator('.settings-modal-content'), '戻る1回目は一覧').toHaveAttribute('data-settings-view', 'master');
+                await expect(page.locator('#settings-modal')).toHaveClass(/show/);
+            }
+            await page.goBack();
+            await expect(page.locator('#settings-modal'), '戻る1回で設定が閉じる').not.toHaveClass(/show/);
+            await settle(page, 400);
+            await r.step(page, 'closed');
+            const s1 = await snap(page);
+            expect.soft(s1.state, '行き先のない段が残らない').toEqual(before.state);
+            expect.soft(s1.openModals).toEqual([]);
+            await r.save(page);
+        });
+    }
 
     // ===== 長文メモ =====
     async function openMemo(page) {
@@ -1957,7 +1978,7 @@ test.describe('戻る: イシュー#495回帰(公開/設定の複数face close)'
 test.describe('戻る: イシュー#568 直リンク着地の閉じ方', () => {
     for (const row of [
         { id: 'L568a', hash: '#/publish', modal: 'publish-pages-modal', close: () => document.getElementById('publish-pages-close').click() },
-        { id: 'L568b', hash: '#/settings', modal: 'settings-modal', narrow: true, close: () => document.getElementById('settings-modal-close').click() },
+        { id: 'L568b', hash: '#/settings', modal: 'settings-modal', narrow: true, key: 'Escape' },
     ]) {
         test(`${row.id} ${row.hash} へ hash で着地→閉じる→戻る1回で1つ前の画面・進むで開き直さない`, async ({ page }) => {
             if (row.narrow) await page.setViewportSize({ width: 390, height: 844 });
@@ -1968,7 +1989,7 @@ test.describe('戻る: イシュー#568 直リンク着地の閉じ方', () => {
             await settle(page, 600);
             await page.evaluate((h) => { location.hash = h; }, row.hash);
             await expect(page.locator('#' + row.modal)).toHaveClass(/show/);
-            await page.evaluate(row.close);
+            if (row.key) await page.keyboard.press(row.key); else await page.evaluate(row.close); // 狭い幅の設定の一覧は「←」も×も無い (イシュー#1113)
             await settle(page, 800);
             const closed = await snap(page);
             expect.soft(closed.hash, '閉じたら開く前の画面の URL').toBe('#/bookshelf/all');
@@ -2080,17 +2101,17 @@ test.describe('戻る: イシュー#760 設定を開いたまま左ナビで移�
         expect(errors).toEqual([]);
     });
 
-    test('R25 390 ドロワー→設定→← ホーム＝ドロワーも閉じたホーム・段が余らない', async ({ page }, ti) => caseRun(page, ti, 'R25', async (r, before) => {
+    test('R25 390 ドロワー→設定→下のメニューの「ホーム」＝ドロワーも閉じたホーム・段が余らない', async ({ page }, ti) => caseRun(page, ti, 'R25', async (r, before) => {
         await openDrawerTap(page);
         await tap(page, '#sidebar-settings');
         await expect(page.locator('#settings-modal')).toHaveClass(/show/);
         await settle(page);
         await r.step(page, 'settings-open');
-        await tap(page, '#settings-modal-close');
+        await tap(page, '[data-mobile-nav="home"]');
         await settle(page, 700);
         const s = await snap(page);
         await r.step(page, 'closed');
-        expect.soft(s.drawer, '← ホームでドロワーが残らない').toBe(false);
+        expect.soft(s.drawer, '「ホーム」でドロワーが残らない').toBe(false);
         expect.soft(s.openModals).not.toContain('settings-modal');
         expect.soft(s.navFaces, '段が余らない').toEqual([]);
         expect.soft(s.hash, '開く前の hash').toBe(before.hash);
@@ -2098,7 +2119,7 @@ test.describe('戻る: イシュー#760 設定を開いたまま左ナビで移�
 });
 
 // イシュー#762 (ハヘロ決裁 2026-11-23「ａで」＝案A): 設定の外から「設定の中の画面(節)」へ直接開いた時は、
-// 戻る1回で設定を閉じて開く前の画面へ戻る (17表 D11 を案Aへ変更)。「← 設定」(#settings-back) は今どおり一覧へ。
+// 戻る1回で設定を閉じて開く前の画面へ戻る (17表 D11 を案Aへ変更)。「←」(#settings-back) も同じ動き (イシュー#1113)。
 // 切り替え localStorage 'bookshelf.flag.settingsJumpClose' = '0' で前の形 (戻る1回目は一覧) に戻せる (R29)。
 // X09 は #548 以降、下のナビ→一覧→節のクリック経路 (直接開くのではない) なので期待は変えない。
 // 保存先が未設定の起動 (bookshelf_sync を置かない・_isSyncReady もモックしない) = 状態バーに「保存先を選ぶ」が出る。
@@ -2157,11 +2178,18 @@ test.describe('戻る: イシュー#762 設定の節へ直接開いた時', () =
         await expectClosedSame(page, before, '戻る1回');
     }));
 
-    test('R27 390 状態バー「保存先を選ぶ」→「← 設定」＝一覧→戻る＝閉じる・段が余らない', async ({ page }, ti) => run762(page, ti, 'R27', {}, async (r, before) => {
+    test('R27 390 状態バー「保存先を選ぶ」→「←」＝設定ごと閉じて開く前の画面。もう一度開いて下の「設定」＝一覧→戻る＝閉じる・段が余らない', async ({ page }, ti) => run762(page, ti, 'R27', {}, async (r, before) => {
         await openFromStatusBar(page);
+        // 外から直に入った節の「←」は、ブラウザの戻ると同じ＝設定ごと閉じる (イシュー#1113)
         await tap(page, '#settings-back');
         await settle(page, 600);
-        expect.soft(await settingsView(page), '「← 設定」は一覧へ').toBe('master');
+        await r.step(page, 'arrow');
+        await expectClosedSame(page, before, '「←」');
+        // 設定の一覧へは、下のメニューの「設定」で行く
+        await openFromStatusBar(page);
+        await tap(page, '[data-mobile-nav="settings"]');
+        await settle(page, 600);
+        expect.soft(await settingsView(page), '下の「設定」は一覧へ').toBe('master');
         await expect(page.locator('#settings-modal')).toHaveClass(/show/);
         await r.step(page, 'master');
         await back(page);

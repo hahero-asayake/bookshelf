@@ -93,45 +93,47 @@ async function openHubPanel(page, { method }) {
     await page.selectOption('#sync-method-select', 'hub');
 }
 
-test('H-3: ログイン済みでも保存先未適用なら「この設定で使う」を促す警告が出る', async ({ page }) => {
+test('H-3: ログイン済みでも保存先未適用なら「変更を適用」の行が出る', async ({ page }) => {
     await bootApp(page);
     await openHubPanel(page, { method: 'local' });
-    const state = page.locator('#hub-active-state');
-    await expect(state).toBeVisible();
-    await expect(state).not.toHaveClass(/is-active/);
-    await expect(state).toContainText('まだ保存先ではありません');
+    const row = page.locator('#hub-use-row');
+    await expect(row).toBeVisible();
+    await expect(row).toContainText('保存先を Asayake アカウントに変更');
+    await expect(row, 'まだ保存先ではない事が分かる').toContainText(/現在の保存先は「この端末のフォルダ」です。|現在、保存先は未設定です。/);
+    await expect(page.locator('#hub-account-row'), '使用中の時の行は出さない').toBeHidden();
     const useBtn = page.locator('#hub-use-btn');
     await expect(useBtn).toBeEnabled();
-    await expect(useBtn).toContainText('この設定で使う');
+    await expect(useBtn).toHaveText('変更を適用');
 });
 
-test('H-3: 保存先がハブのときは「使用中」表示でボタンは無効', async ({ page }) => {
+test('H-3: 保存先がハブのときはログイン中のアカウントの行が出て「変更を適用」は出ない', async ({ page }) => {
     await bootApp(page);
     await openHubPanel(page, { method: 'hub' });
-    const state = page.locator('#hub-active-state');
-    await expect(state).toBeVisible();
-    await expect(state).toHaveClass(/is-active/);
-    await expect(state).toContainText('使用中');
-    const useBtn = page.locator('#hub-use-btn');
-    await expect(useBtn).toBeDisabled();
-    await expect(useBtn).toContainText('使用中');
+    await expect(page.locator('#sync-method-select')).toHaveValue('hub');
+    const row = page.locator('#hub-account-row');
+    await expect(row).toBeVisible();
+    await expect(row).toContainText('ログイン中のアカウント');
+    await expect(row).toContainText('reader@example.com');
+    await expect(page.locator('#hub-use-btn')).toBeHidden();
 });
 
-test('H-3: 未ログイン・規約同意済みならハブ節内に直接ログインボタンを出す', async ({ page }) => {
+test('H-3: 未ログイン・規約同意済みなら「ログイン」の行からアカウントへ行くと、もうログインボタンが出ている', async ({ page }) => {
     await bootApp(page);
     await page.evaluate(() => {
         // 外部 GIS 読込を伴う描画はスタブ化し、同意ゲートのロジックだけを検証する
-        if (window.HubAuth) window.HubAuth.renderSignInButton = () => {};
+        if (window.HubAuth) window.HubAuth.renderSignInButton = (el) => { if (el) el.textContent = 'Google'; };
         if (!window.bookshelf.userData.settings) window.bookshelf.userData.settings = {};
         window.bookshelf.userData.settings.ackTermsPrivacy = { at: '2026-06-26T00:00:00Z', v: 'v1.0' };
     });
     await openSettingsByClick(page, 'sync-method-select');
     await page.selectOption('#sync-method-select', 'hub');
-    await expect(page.locator('#hub-gsi-button')).toBeVisible();
-    await expect(page.locator('#hub-goto-account')).toBeHidden();
+    await page.locator('#hub-goto-account').click();
+    await expect(page.locator('#account-consent-check')).toBeChecked();
+    await expect(page.locator('#account-gsi-button')).toBeVisible();
+    await expect(page.locator('#account-login-locked')).toBeHidden();
 });
 
-test('H-3: 規約同意済み・未ログインでもブート時に Google GIS を先読みしない (パネルを開くまで遅延)', async ({ page }) => {
+test('H-3: 規約同意済み・未ログインでもブート時に Google GIS を先読みしない (アカウントを開くまで遅延)', async ({ page }) => {
     // window.HubAuth 代入を横取りして renderSignInButton 呼び出し回数を数える
     await page.addInitScript(() => {
         let real;
@@ -156,9 +158,10 @@ test('H-3: 規約同意済み・未ログインでもブート時に Google GIS 
     await bootApp(page, { userData: JSON.stringify(ud) });
     // ブート直後は GIS を実体化していない (遅延読込方針)
     expect(await page.evaluate(() => window.__gisRenderCount)).toBe(0);
-    // ハブパネルを開いて初めて実体化される
+    // 設定を開いて、アカウントのログインの欄へ行くと実体化される (1回だけ)
     await openSettingsByClick(page, 'sync-method-select');
     await page.selectOption('#sync-method-select', 'hub');
+    await page.locator('#hub-goto-account').click();
     await expect.poll(() => page.evaluate(() => window.__gisRenderCount)).toBe(1);
 });
 
@@ -170,5 +173,7 @@ test('H-3: 未ログイン・規約未同意ならアカウント節への誘導
     await openSettingsByClick(page, 'sync-method-select');
     await page.selectOption('#sync-method-select', 'hub');
     await expect(page.locator('#hub-goto-account')).toBeVisible();
-    await expect(page.locator('#hub-gsi-button')).toBeHidden();
+    await page.locator('#hub-goto-account').click();
+    await expect(page.locator('#account-consent-check')).not.toBeChecked();
+    await expect(page.locator('#account-gsi-button')).toBeHidden();
 });

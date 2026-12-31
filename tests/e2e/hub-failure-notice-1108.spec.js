@@ -61,30 +61,32 @@ for (const b of BILLING) {
     });
 }
 
-/** 未ログインでアカウントを開き、規約に同意して、Google のボタン (模擬) を押す。host = 描かれる所 (アカウント／同期のハブの欄) */
-async function pressGoogle(page, reply, host) {
-    // ボタンが2か所に描かれると、知らせは後から描いた側 (ハブの欄) の道を通る。保存先を「この端末」に決めておくと、
-    // ハブの欄は隠れてアカウントの側だけになる = 2つの道を別々に通せる
-    if (host === '#account-gsi-button') await page.addInitScript(() => localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', methodChosen: true })));
+/** 未ログインでアカウントを開き、規約に同意して、Google のボタン (模擬) を押す。from = 'sync' の時は、同期の「ログイン」の行から来る */
+async function pressGoogle(page, reply, from) {
+    // Google のボタンはアカウントの1か所だけ (イシュー#1113)。同期からは「ログイン」の行でここへ来る
+    if (from !== 'sync') await page.addInitScript(() => localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', methodChosen: true })));
     await mockGoogleSignInForTest(page);
     await page.route(`${HUB_LOGIN_BASE}/session`, (route) => answer(route, reply));
     await bootAppForTest(page);
-    await openSettingsByClick(page, 'account-section');
+    if (from === 'sync') {
+        await openSettingsByClick(page, 'sync-section');
+        await page.locator('#sync-method-select').selectOption('hub');
+        await page.locator('#hub-goto-account').click();
+    } else await openSettingsByClick(page, 'account-section');
     await page.locator('#account-consent-check').check();
-    if (host === '#hub-gsi-button') await openSettingsByClick(page, 'sync-section');
-    await page.locator(`${host} button`).click();
+    await page.locator('#account-gsi-button button').click();
 }
 
 for (const [name, reply, text] of casesOf('ログインできませんでした。')) {
     test(`Google ログインの失敗の知らせは読める文だけ: ${name}`, async ({ page }) => {
-        await pressGoogle(page, reply, '#account-gsi-button');
+        await pressGoogle(page, reply);
         await expect(notice(page)).toHaveText(text);
         await expect(page.locator('#account-connected')).toBeHidden();
     });
 }
 
-test('同期のハブの欄からログインに失敗した時も、同じ文だけが出る', async ({ page }) => {
-    await pressGoogle(page, { status: 500, json: { error: 'internal error' } }, '#hub-gsi-button');
+test('同期の「ログイン」の行から来てログインに失敗した時も、同じ文だけが出る', async ({ page }) => {
+    await pressGoogle(page, { status: 500, json: { error: 'internal error' } }, 'sync');
     await expect(notice(page)).toHaveText('ログインできませんでした。時間をおいて、もう一度お試しください。');
 });
 

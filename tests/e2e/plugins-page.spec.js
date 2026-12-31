@@ -113,9 +113,7 @@ for (const width of [390, 1280]) {
     test(`更新が1件の時、ページの見出しの横と設定の行に出る (${width})`, async ({ page }) => {
         const errors = await boot(page, { width });
         await openSettingsByClick(page);
-        const badge = row(page).locator('.settings-cat-badge');
-        await expect(badge).toBeVisible();
-        await expect(badge).toContainText('1');
+        await expect(row(page).locator('.settings-cat-ds')).toHaveText('更新 1件'); // 件数は行の2段目の字 (イシュー#1113)
         await row(page).click();
         await expect(page.locator('#plugins-page')).toHaveClass(/show/);
         const link = page.locator('[data-plugin-group="official"] [data-jump-update]');
@@ -128,10 +126,10 @@ for (const width of [390, 1280]) {
     });
 }
 
-test('更新が0件の時は、設定の行の札も見出しの横の知らせも出ない (390)', async ({ page }) => {
+test('更新が0件の時は、設定の行の件数も見出しの横の知らせも出ない (390)', async ({ page }) => {
     const errors = await boot(page, { width: 390, update: false });
     await openSettingsByClick(page);
-    await expect(row(page).locator('.settings-cat-badge')).toBeHidden();
+    await expect(row(page).locator('.settings-cat-ds')).toHaveText('追加・削除・有効化');
     await row(page).click();
     await expect(page.locator('#plugins-page')).toHaveClass(/show/);
     await expect(page.locator('[data-jump-update]')).toHaveCount(0);
@@ -201,7 +199,7 @@ test('切り替え bookshelf.flag.pluginsPage=0 の時は、行を押すと今�
     const errors = await boot(page, { width: 1280 });
     await openSettingsByClick(page);
     await row(page).click();
-    await expect(page.locator('#plugins-section')).toHaveJSProperty('open', true);
+    await expect(page.locator('#plugins-section')).toHaveClass(/pane-active/);
     await expect(page.locator('#plugins-section #plugin-list-section')).toBeVisible();
     await expect(page.locator('#plugins-page')).not.toHaveClass(/show/);
     // イシュー#950: 設定の節は今のまま (入れる道の畳みは一覧の後ろ・今の字・開発ガイドの行は節の末尾)

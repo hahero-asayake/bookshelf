@@ -127,15 +127,12 @@ test.describe('直リンク着地した面を閉じた時の URL と戻る', () 
     });
 
     test('アプリ内で #/settings へ移って閉じると URL と画面が揃い 戻る1回で設定が開き直らない', async ({ page }) => {
-        // 設定の出口 ← ホーム は狭幅だけに出る (PC は行き先の1つで←も×も無い・index.html settings-modal-close)
+        // 狭い幅の設定の一覧は「←」も×も無い (イシュー#1113)。閉じるのは Esc (下のメニューは別の行き先へ移る)
         await page.setViewportSize({ width: 390, height: 844 });
         await bootFromHomeToShelf(page);
         await page.evaluate(() => { location.hash = '#/settings'; });
         await expect.poll(() => isShown(page, 'settings-modal')).toBe(true);
-        await page.evaluate(() => {
-            const b = document.getElementById('settings-modal-close');
-            if (b) b.click();
-        });
+        await page.keyboard.press('Escape');
         await expect.poll(() => isShown(page, 'settings-modal')).toBe(false);
         await page.waitForTimeout(300);
         expect(await page.evaluate(() => location.hash)).not.toBe('#/settings');
@@ -164,11 +161,12 @@ test.describe('SW 登録の後処理', () => {
 test.describe('モーダルの Tab が背後へ漏れない 狭幅', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test('狭幅で設定を開いて Tab 20回でフォーカスが設定の外へ出ない', async ({ page }) => {
+    test('狭幅で設定を開いて Tab 20回でフォーカスが設定と下のメニューの外へ出ない', async ({ page }) => {
         await bootApp(page);
         await openSettingsByClick(page);
         await expect(page.locator('#settings-modal')).toBeVisible();
-        const r = await tabLeaks(page, '#settings-modal', 20);
+        // 下のメニューは設定を開いている間も押せる出口なので、Tab で届いてよい (イシュー#1113)。ほかの背後の物へは出ない
+        const r = await tabLeaks(page, '#settings-modal', 20, '#mobile-bottom-nav');
         expect(r.leaks, '外へ出た先: ' + r.outside.join(' / ')).toBe(0);
     });
 

@@ -507,6 +507,8 @@
             // 設定モーダルの × / Esc / 戻る閉じ専用 (settings-cat が残っていれば一括除去・イシュー#494)。
             // unwind:true は closePublish と同じ理由 (イシュー#495)
             closeSettings(route, meta) { return this.apply({ type: 'closeSettings3', route }, Object.assign({ replace: true, unwind: true }, meta || {})); },
+            // 面の「←」がブラウザの「戻る」と同じ所へ着く時 (イシュー#1113)。着地の後片付けは popstate の聞き手がする
+            back() { try { H.go(-1); } catch (_) { /* no-op: 履歴を動かせない環境 */ } },
             setExtra(id, extra) {
                 const faces = this.state.faces.map((f) => (f.id === id ? { ...f, extra: Object.assign({}, f.extra || {}, extra || {}) } : f));
                 this.state = { ...this.state, faces };

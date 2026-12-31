@@ -220,7 +220,8 @@ class HubAuth {
             body: JSON.stringify({ username })
         });
         if (res.status === 401) throw new HubAuthError('Asayake アカウントのログインが切れました。ログインし直してください');
-        if (res.status === 400) throw new Error('このユーザー名は使えません（半角英数字とハイフンで3〜30字）');
+        // 400 は形の間違いと、使えない言葉の2つ。使えない文字が在る時だけ、それを名指しする
+        if (res.status === 400) throw new Error(/[^a-z0-9-]/i.test(username) ? 'ユーザー名に使用できない文字が含まれています。' : 'このユーザー名は使えません（半角英数字とハイフンで3〜30字）');
         if (res.status === 409) throw new Error('このユーザー名は既に使われています');
         if (!res.ok) throw new Error(`ユーザー名を設定できませんでした（${res.status}）`);
         const data = await res.json();

@@ -75,8 +75,9 @@ test('P2: フッターの「閉じる」は廃止。PC(行き先の1つ)は←�
     await expect(page.locator('#settings-modal')).toHaveClass(/show/);
     await expect(page.locator('#settings-modal-done')).toHaveCount(0);
     // イシュー#511 X1 §4-2: PC(901px以上)は設定が「行き先」の1つなので、既定(デスクトップ)viewportでは
-    // ← ホーム(旧×)も← 設定も出ない(左ナビ/戻るで出る)
-    await expect(page.locator('#settings-modal-close')).toBeHidden();
+    // 「←」も×も出ない(左ナビ/戻るで出る)
+    await expect(page.locator('#settings-back')).toBeHidden();
+    await expect(page.locator('.settings-md-header button:visible')).toHaveCount(0);
     // 閉じ方は ESC (モーダルの技術基盤=overlays.open/NavStateは維持しているため従来どおり効く)
     await page.keyboard.press('Escape');
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
@@ -172,29 +173,28 @@ test('P2 (イシュー#435): 390でカードの左右余白が過大でない(�
     expect(errors).toEqual([]);
 });
 
-test('P2 (イシュー#511 X1): 390の一覧(master)は「← ホーム」で閉じられること', async ({ page }) => {
+test('P2 (イシュー#511 X1): 390の一覧(master)は「←」も×も無く、下のメニューの「ホーム」で出られること', async ({ page }) => {
     const errors = await bootApp(page);
     await page.setViewportSize({ width: 390, height: 844 });
     const content = page.locator('.settings-modal-content');
     await openSettingsByClick(page);
     await expect(content).toHaveAttribute('data-settings-view', 'master');
-    // 一覧では「← 設定」(詳細へ戻る方)は出ない。「← ホーム」(親へ)が出る(イシュー#511 X1 §4-2)
+    // 一覧の頭には押す物が無い。出口は下のメニュー(イシュー#1113)
     await expect(page.locator('#settings-back')).toBeHidden();
-    await expect(page.locator('#settings-modal-close')).toBeVisible();
-    await page.locator('#settings-modal-close').click();
+    await expect(page.locator('.settings-md-header button:visible')).toHaveCount(0);
+    await page.locator('[data-mobile-nav="home"]').click();
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
     expect(errors).toEqual([]);
 });
 
-test('P2 (イシュー#511 X1): 390の節(detail)は「← 設定」で一覧に戻れ、「← ホーム」は出ない', async ({ page }) => {
+test('P2 (イシュー#511 X1): 390の節(detail)は「←」で一覧に戻れ、頭の押す物はその1つだけ', async ({ page }) => {
     const errors = await bootApp(page);
     await page.setViewportSize({ width: 390, height: 844 });
     const content = page.locator('.settings-modal-content');
     await openSettingsByClick(page, 'account-section');
     await expect(content).toHaveAttribute('data-settings-view', 'detail');
     await expect(page.locator('#settings-back')).toBeVisible();
-    // 詳細では「← ホーム」(一覧でだけ出す方)は出ない(イシュー#511 X1 §4-2。一段ずつ戻る)
-    await expect(page.locator('#settings-modal-close')).toBeHidden();
+    await expect(page.locator('.settings-md-header button:visible')).toHaveCount(1); // 出口は1つ(一段ずつ戻る)
     await page.locator('#settings-back').click();
     await expect(content).toHaveAttribute('data-settings-view', 'master');
     expect(errors).toEqual([]);

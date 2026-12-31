@@ -36,7 +36,9 @@ async function recordSyncStatusForTest(page) {
         let last = null;
         const read = () => {
             const el = document.getElementById('obsidian-sync-status');
-            const text = el ? el.textContent : null;
+            // 失敗の文は値の欄でなく説明の欄に出るので、2つをつないで残す (イシュー#1113)
+            const desc = document.getElementById('sync-state-desc');
+            const text = el ? el.textContent + (desc ? desc.textContent : '') : null;
             if (text !== null && text !== last) {
                 last = text;
                 texts.push(text);
@@ -133,7 +135,7 @@ for (const target of [
         await expect(initDialog(page)).toBeVisible({ timeout: 15_000 });
         await initDialog(page).locator('.cfm-cancel').click();
         await expect(initDialog(page)).toBeHidden();
-        await expect(syncStatus(page)).toHaveText(SAVE_FAILED);
+        await expect(page.locator('#sync-state-desc .ui-row-error')).toHaveText(SAVE_FAILED);
         await expect(syncPath(page)).toHaveText(`${target.name === 'ハブ' ? 'Asayake アカウント' : GITHUB_LABEL} (空)（要再接続）`);
         if (target.name === 'ハブ') {
             // ハブは状態バーにも、初期化していないことを出す (今までどおり)
@@ -161,7 +163,7 @@ test('ハブ: 初期化の途中で保存先を「この端末のフォルダ」
         const switchDialog = page.locator('.cfm-overlay', { hasText: '切り替えますか' });
         await expect(switchDialog).toBeVisible();
         await expect(syncStatus(page)).toBeVisible();
-        await expect(syncStatus(page)).not.toContainText(SAVE_FAILED);
+        await expect(page.locator('#sync-state-row')).not.toContainText(SAVE_FAILED);
         await expect(syncStatus(page)).toHaveText(LOADING);
         // 切り替えない (ハブのまま)
         await switchDialog.locator('.cfm-cancel').click();
@@ -175,7 +177,7 @@ test('ハブ: 初期化の途中で保存先を「この端末のフォルダ」
     expectLoadingThenDone(await syncStatusTexts(page), '保存済', 'ハブ・切替');
 });
 
-test('ローカルのフォルダ: 空のフォルダを選んで初期化する間、状態の欄は「読み込み中」で、読込の後に「同期済」になり、「保存できませんでした」は出ない', async ({ page }) => {
+test('ローカルのフォルダ: 空のフォルダを選んで初期化する間、状態の欄は「読み込み中」で、読込の後に「保存済」になり、「保存できませんでした」は出ない', async ({ page }) => {
     test.setTimeout(90_000);
     await recordSyncStatusForTest(page);
     await installFakeLocalFolder(page, { dirName: 'first-run-init-status' });
@@ -202,6 +204,6 @@ test('ローカルのフォルダ: 空のフォルダを選んで初期化する
     await expect.soft(syncStatus(page), '初期化中').toHaveText(LOADING);
     await page.evaluate(() => window.__releaseLocalWrites());
 
-    await expect(syncStatus(page)).toContainText('同期済', { timeout: 30_000 });
-    expectLoadingThenDone(await syncStatusTexts(page), '同期済', 'ローカルのフォルダ');
+    await expect(syncStatus(page)).toContainText('保存済', { timeout: 30_000 });
+    expectLoadingThenDone(await syncStatusTexts(page), '保存済', 'ローカルのフォルダ');
 });

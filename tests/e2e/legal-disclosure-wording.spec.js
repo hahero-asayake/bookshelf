@@ -59,7 +59,7 @@ const ERR_REPORT_WORDS = ['アプリの更新の番号', '画面の種類', 'エ
 test('エラー情報で送る中身の語が、設定の説明とプライバシーポリシーで同じ (イシュー#915)', async ({ page }) => {
     await bootApp(page);
     await openSettingsByClick(page, 'about-section');
-    const hint = page.locator('#err-report-row .memo-config-hint');
+    const hint = page.locator('#err-report-row .ui-row-desc');
     for (const w of ERR_REPORT_WORDS) await expect(hint).toContainText(w);
     await expect(hint).not.toContainText('アプリの版');
     await page.goto('legal/privacy.html');
