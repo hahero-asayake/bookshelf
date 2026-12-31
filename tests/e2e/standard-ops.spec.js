@@ -73,6 +73,33 @@ test('ESC: プラグインの専用ページはページだけ閉じ、設定の
     expect(errors).toEqual([]);
 });
 
+// 本を選択している状態 (イシュー#1125)。終わり方の全部は shelf-select-bar-1125.spec.js が見る
+async function startSelecting(page) {
+    await page.evaluate(() => window.bookshelf.switchBookshelf('all'));
+    await page.locator('#toggle-select-mode').click();
+    await page.locator('#bookshelf .book-item').first().click();
+    await expect(page.locator('#bulk-count')).toHaveText('1冊を選択中');
+}
+
+test('ESC/枠外クリック: 選択の帯の小窓は自分だけ閉じ、次の ESC で選択の状態だけが終わる (イシュー#1125)', async ({ page }) => {
+    const errors = await bootApp(page);
+    await startSelecting(page);
+    const pop = page.locator('#bulk-shelf-popover');
+    await page.locator('#bulk-add-shelf').click();
+    await expect(pop).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(pop).toBeHidden();
+    await page.locator('#bulk-add-shelf').click();
+    await expect(pop).toBeVisible();
+    await page.locator('#current-bookshelf-title').click();
+    await expect(pop).toBeHidden();
+    await expect(page.locator('#bulk-count')).toHaveText('1冊を選択中');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#bulk-bar')).toBeHidden();
+    await expect(page.locator('body')).toHaveClass(/app-view-bookshelf/);
+    expect(errors).toEqual([]);
+});
+
 test('ESC/枠外クリック: 衝突ダイアログは選ばずに閉じる (破壊選択を既定にしない)', async ({ page }) => {
     const errors = await bootApp(page);
     await triggerSyncConflict(page, 'GitHub');
@@ -679,6 +706,24 @@ test.describe('スマホ戻る (履歴統合)', () => {
         await page.goBack();
         await expect(page.locator('#command-palette')).toBeHidden();
         expect(page.url()).toContain('index.html');
+        expect(errors).toEqual([]);
+    });
+
+    test('本を選択している時の帯: 「…」のメニューは ESC で自分だけ閉じ、戻るは選択の状態だけを終える (イシュー#1125)', async ({ page }) => {
+        const errors = await bootApp(page);
+        await page.setViewportSize({ width: 340, height: 844 }); // 幅360未満は、3つ目からの操作が「…」に入る
+        await page.evaluate(() => { const s = document.getElementById('sort-order'); s.value = 'custom'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+        await startSelecting(page);
+        const url = page.url();
+        await page.locator('#bulk-more').click();
+        await expect(page.locator('#bulk-more-menu')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#bulk-more-menu')).toHaveCount(0);
+        await expect(page.locator('#bulk-count')).toHaveText('1冊を選択中');
+        await page.goBack();
+        await expect(page.locator('#bulk-bar')).toBeHidden();
+        await expect(page.locator('body')).toHaveClass(/app-view-bookshelf/);
+        expect(page.url()).toBe(url);
         expect(errors).toEqual([]);
     });
 

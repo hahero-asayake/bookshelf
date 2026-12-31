@@ -13,8 +13,8 @@
 
 - 一覧の正本は `tests/audit/screens.js`。1件は、画面ID・開き方・当てる幅・対応する面（下の2つ）を持つ。
 - 網羅は機械で確かめる。次の2つの全件が、一覧の「対応する面」か、一覧の末尾の「対象外（理由つき）」のどちらかに載っていること。載っていないものが1つでもあれば検査が落ちる。
-  1. `js/bookshelf.js` の `_defineSurfaces` にある `S.define` の全ID（今は29）
-  2. `docs/ui-standards/ops-table.md` の表の全行（今は38。「面」の列の文字で突き合わせる）
+  1. `js/bookshelf.js` の `_defineSurfaces` にある `S.define` の全ID（今は39）
+  2. `docs/ui-standards/ops-table.md` の表の全行（今は39。「面」の列の文字で突き合わせる）
 - `index.html` にあるのに上の2つのどちらにも無い面は、一覧に手で載せる（今は `bulk-shelf-popover`・`mobile-setup-banner`・`art-drawer-shelf-popover`）。
 - 片方にしか無い面（今は `dashboard-edit` が `S.define` にだけある）は、検査の結果に名前を出す。落とさない。
 - 開き方の正本は `tests/audit/open.js` と `open-*.js`。次の順で最初に使えるもので書く。①利用者の操作（クリック・タップ・キー）②`tests/e2e/helpers/` の関数 ③公開の窓口（`window.bookshelf.` の、先頭に `_` の無いメソッド）。
@@ -34,6 +34,7 @@
 | shelf-tree-menu | 本棚ツリーの「…」メニュー | — | 本棚ツリーの「…」メニュー | 全部 |
 | sidebar-add-menu | 見出し「本棚」の「＋」のメニュー | — | 見出し「本棚」の「＋」のメニュー | 全部 |
 | popover-filter / popover-display / popover-search | ヘッダーのポップオーバー3種 | — | ヘッダーのポップオーバー 3 種 | 全部 |
+| bulk-bar | 本を選択している時の帯（その帯の中だけを測る） | bulk-bar | 本を選択している時の帯 | 全部 |
 | bulk-shelf-popover | まとめて本棚に入れるポップオーバー | — | — | 全部 |
 | book-detail | 本の詳細（PCは右ペイン・スマホはシート） | — | 本詳細シート (SP) | 全部 |
 | book-memo | 長文メモエディタ | book-memo-modal | 長文メモエディタ | 全部 |
@@ -87,6 +88,7 @@
 | home-edit | `#dashboard-edit-toggle` を押す |
 | shelf | 左ナビの本棚を押す（左ナビが畳まれている幅は、先にドロワーを開く） |
 | book-detail | 本棚の一覧で本を押す |
+| bulk-bar | 本棚の一覧で `#toggle-select-mode`（選択）を押す |
 | book-memo | `openBookMemoInAppEditor`（helpers/book-memo.js） |
 | drawer | `openDrawer`（helpers/nav.js） |
 | command-palette | `openCommandPalette`（helpers/nav.js） |
