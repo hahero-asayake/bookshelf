@@ -78,6 +78,7 @@
         // イシュー#468: 公開にURLを持たせる(#/settingsは見送り→イシュー#494で対応)
         if (c.view === 'publish') return c.id ? `#/publish/${encodeURIComponent(c.id)}` : '#/publish';
         if (c.view === 'settings') return '#/settings'; // イシュー#494: 本体設定モーダル
+        if (c.view === 'shelves') return '#/shelves'; // イシュー#1114: 本棚管理のページ
         if (c.view === 'plugins') return '#/plugins'; // イシュー#943: プラグインの専用ページ
         return '';
     }
@@ -221,7 +222,7 @@
     const OVERLAY_FACES = ['drawer', 'command-palette'];
     // イシュー#568: 面としてだけ存在する route (直リンク・ブックマーク・hash 変更・起動で「着地」しうる)。
     // この route に居て面が1つも無い = ブラウザか起動処理が段の無いエントリを既に作った状態 = 着地
-    const LANDING_VIEWS = ['publish', 'settings', 'plugins']; // hash 遷移で静かに閉じる面 (旧 _closeOverlayFacesSilently)
+    const LANDING_VIEWS = ['publish', 'settings', 'plugins', 'shelves']; // hash 遷移で静かに閉じる面 (旧 _closeOverlayFacesSilently)
     // 本詳細を開いたまま UI から本棚を切り替えた時の扱い (②指示=C。A/B は定数1つで切替・ハヘロ決裁待ち)
     //   C: route は本棚・book はそのまま (現状)  A: book を閉じる  B: route を #book/asin?from=新本棚 に保つ
     const SHELF_SWITCH_WITH_BOOK = 'C';
@@ -645,6 +646,16 @@
                         this.seq = snapIn.seq | 0;
                         if (this.onFaceReopenedByHistory) { for (const f of this.state.faces) { try { this.onFaceReopenedByHistory(f.id, f.extra || null); } catch (_) {} } }
                         return { op: 'adopt', keep: true };
+                    }
+                    // イシュー#1114: 上に載った小さい面だけを戻せば残せる時は、下の面の写しを採用して、その段の数だけ戻る (着く写しは採用した物と同じ)
+                    const trim = snapIn && snapIn.faces && typeof o.trimOnReload === 'function' ? o.trimOnReload(snapIn) : 0;
+                    const rest = trim > 0 ? { ...snapIn, faces: snapIn.faces.slice(0, -trim) } : null;
+                    if (rest && o.keepOnReload(rest, { first: atFirst })) {
+                        this.state = { ...fromSnapshot(rest), view, source: 'boot' };
+                        this.seq = snapIn.seq | 0;
+                        if (this.onFaceReopenedByHistory) { for (const f of this.state.faces) { try { this.onFaceReopenedByHistory(f.id, f.extra || null); } catch (_) {} } }
+                        try { H.go(-trim); } catch (_) {}
+                        return { op: 'adopt', keep: true, trim };
                     }
                     const canReload = top && typeof o.canReloadReopen === 'function' && o.canReloadReopen(top.id);
                     const reopen = canReload && (typeof this.reopeners === 'function'

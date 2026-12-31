@@ -79,6 +79,9 @@
         { id: 'art.blockMove', keys: ['Alt+ArrowUp', 'Alt+ArrowDown'], screens: ['article-editor'], context: 'ブロックのつまみ', label: 'ブロックを上下へ動かす', inInput: false, src: 'js/screens/article-editor.js' },
         { id: 'art.tagAdd', keys: ['Enter'], screens: ['article-editor'], context: 'タグの欄', label: 'タグを足す', inInput: true, src: 'js/screens/article-editor.js' },
 
+        // 本棚管理 (イシュー#1114)
+        { id: 'shelves.name', keys: ['Enter'], screens: ['shelves'], context: '本棚の名前の欄', label: '本棚の名前を保存する', inInput: true, src: 'js/screens/shelves-page.js' },
+
         // 設定
         { id: 'settings.username', keys: ['Enter'], screens: ['settings'], context: 'ユーザー名の欄', label: 'ユーザー名を保存する', inInput: true, src: 'js/screens/settings.js' },
 
@@ -94,13 +97,14 @@
         'publish-pages-modal': 'publish', // 記事エディタは .art-editing で分ける (currentScreens)
         'art-publish-modal': 'publish',
         'settings-modal': 'settings',
+        'shelves-page': 'shelves',
         'plugins-modal': 'settings',
     };
 
     // 画面の名前 (一覧の「この画面」の見出し)
     const SCREEN_NAMES = {
         'home': 'ホーム', 'book-list': '本の一覧', 'book-detail': '本の詳細', 'memo': '長文メモ',
-        'article-editor': '記事エディタ', 'publish': '記事エディタ', 'settings': '設定', 'palette': '検索（⌘K）',
+        'article-editor': '記事エディタ', 'publish': '記事エディタ', 'settings': '設定', 'shelves': '本棚管理', 'palette': '検索（⌘K）',
         'confirm': '確認', 'other': 'この画面',
     };
 

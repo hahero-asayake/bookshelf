@@ -19,6 +19,8 @@
 // 乗るため、移動先ファイルが分かれても this._bindPointerReorder(...) の呼び出しは無変更で動く
 // (book-detail.js・dashboard.js・settings.jsの既存3箇所も同じ形で動いている)。
 //
+// 本棚の一覧画面と作成編集フォームは、イシュー#1114 で1つのページ (js/screens/shelves-page.js) に作り直し、ここからは外した。
+//
 // 移さなかったもの(実測の結果、依頼の想定と異なり共通部品/データ操作主体と判明したもの含む)は
 // docs/char/u8d-step1-scope.md §2 参照(saveBookshelfForm・deleteBookshelf・addBookToBookshelf・
 // updateDisplay系・_renderBookshelfCard・_bindBookshelfOverviewEvents・_bookshelvesInTreeOrder・
@@ -152,91 +154,61 @@ class _BookshelfListMethods {
         if (!dragged || !target || dragged.isSpecial) return;
         const allId = bm.getAllInternalId();
 
-        let newParent, beforeId = null;
-        if (zone === 'inside') {
-            newParent = bm._keyOf(target);                 // target の子にする
-        } else {
-            newParent = target.isSpecial ? allId : (target.parent || allId);
-            // 位置計算は必ず _keyOf (internalId||id) で行う。
-            // 実データは internalId 欠落 (undefined) のため、.internalId 直参照だと
-            // beforeId が常に undefined → reorderSibling が末尾追加になり「並べても末尾に飛ぶ」バグになる。
-            if (zone === 'before') {
-                beforeId = bm._keyOf(target);
-            } else { // after
-                const sibs = bm.getBookshelves().filter(b => (b.parent || allId) === newParent && bm._keyOf(b) !== draggedId);
-                const idx = sibs.findIndex(b => bm._keyOf(b) === targetId);
-                beforeId = (idx >= 0 && idx + 1 < sibs.length) ? bm._keyOf(sibs[idx + 1]) : null;
-            }
+        // 親が無い本棚と、親が「すべての本」の本棚は、どちらも一番上 (イシュー#1114)
+        const inside = zone === 'inside';
+        const parent = inside ? bm._keyOf(target) : (bm.placeKeyOf(target) || allId);
+        let before = null;
+        if (!inside) {
+            const sibs = bm.siblingsOf(targetId).filter(b => b !== dragged);
+            before = zone === 'before' ? target : sibs[sibs.indexOf(target) + 1];
         }
-        if (!newParent) newParent = allId;
-
-        if (!bm.canSetParent(draggedId, newParent)) {
+        if (!bm.canSetParent(draggedId, parent)) {
             toast('本棚を自分の中の本棚へは移せません。');
             return;
         }
-
-        const sameParent = (dragged.parent || allId) === newParent;
-        if (sameParent) {
-            if (beforeId === draggedId) return;            // 変化なし
-            bm.reorderSibling(draggedId, beforeId);
-        } else {
-            if (!(await this._applyReparentWithConfirm(draggedId, newParent))) return;
-            bm.reorderSibling(draggedId, beforeId);
-            // 親に入れたら展開して結果を見せる
-            if (zone === 'inside') {
-                try {
-                    const key = 'bookshelf_treeExpanded_v1';
-                    const set = new Set(JSON.parse(localStorage.getItem(key) || '[]'));
-                    set.add(newParent);
-                    localStorage.setItem(key, JSON.stringify([...set]));
-                } catch (_) {}
-            }
-        }
-
-        this.saveUserData();
-        if (typeof this.updateBookshelfSelector === 'function') this.updateBookshelfSelector();
-        else this._renderSidebarTree();
-        if (typeof this.renderBookshelfOverview === 'function') this.renderBookshelfOverview();
-        if (typeof this._updateBookshelfViewTitle === 'function') this._updateBookshelfViewTitle();
-        // 本棚管理モーダルが開いていれば同じ並びに更新 (左ペインと共通の挙動)
-        const bsModal = document.getElementById('bookshelf-modal');
-        if (bsModal && bsModal.classList.contains('show') && typeof this.renderBookshelfList === 'function') {
+        const moved = await this._moveShelf(draggedId, { parent, before: before ? bm._keyOf(before) : null });
+        // 親に入れたら展開して結果を見せる
+        if (moved && inside) {
+            this._shelvesFolded?.delete(parent);
+            try {
+                const key = 'bookshelf_treeExpanded_v1';
+                const set = new Set(JSON.parse(localStorage.getItem(key) || '[]'));
+                set.add(parent);
+                localStorage.setItem(key, JSON.stringify([...set]));
+            } catch (_) {}
+            this._renderSidebarTree();
             this.renderBookshelfList();
         }
-        // 開いている詳細の本棚のチップと選択肢へ反映する。親を付け替えた時は、その本棚と子の本棚の本が新しい親へ補充される (イシュー#623)。
-        // 同じ親の中の並べ替えでも、詳細のチップは本棚の並び (userData.bookshelves の順) で描くので書き換える (イシュー#638)
-        this._applyShelfChangeToDetail([dragged, ...bm.getDescendants(draggedId)]);
     }
 
     /**
      * ツリーノードの操作メニュー (Phase G): 編集 / 子の本棚を追加 / 削除。
      */
-    _openTreeNodeMenu(bs, anchorEl) {
+    _openTreeNodeMenu(bs, anchorEl, { page = false } = {}) {
         document.getElementById('tree-node-menu')?.remove();
         const ico = (n) => window.renderIcon(n, { size: 14 });
         const menu = document.createElement('div');
         menu.id = 'tree-node-menu';
-        menu.className = 'tree-node-menu';
+        menu.className = page ? 'tree-node-menu shelf-menu' : 'tree-node-menu';
         menu.setAttribute('role', 'menu');
         menu.setAttribute('aria-label', `「${bs.name || ''}」の操作`);
         // 特殊本棚(ALL)は編集のみ (slug/親はフォーム側でロック、削除・子追加は不可)
-        menu.innerHTML = bs.isSpecial
-            ? `<button type="button" role="menuitem" data-act="edit">${ico('pencil')}<span>編集</span></button>`
-            : `
-            <button type="button" role="menuitem" data-act="edit">${ico('pencil')}<span>編集</span></button>
-            <button type="button" role="menuitem" data-act="add-child">${ico('plus')}<span>子の本棚を追加</span></button>
-            <button type="button" role="menuitem" data-act="delete" class="is-danger">${ico('trash-2')}<span>削除</span></button>
-        `;
+        const bm = this.bookshelfManager, key = bm._keyOf(bs), sib = bm.siblingsOf(key), at = sib.indexOf(bs);
+        const item = (act, icon, label, off = false, cls = '') => `<button type="button" role="menuitem" data-act="${act}"${cls}${off ? ' aria-disabled="true"' : ''}>${ico(icon)}<span>${label}</span></button>`;
+        const line = page ? '<hr>' : '';
+        // 「すべての本」は 開く と 編集 だけ (移動・子の追加・削除は無い)
+        menu.innerHTML = (page ? item('open', 'library', 'この本棚を開く') + line : '') + item('edit', 'pencil', '編集')
+            + (bs.isSpecial ? '' : item('add-child', 'plus', '子の本棚を追加') + item('up', 'arrow-up', '上へ移動', at <= 0) + item('down', 'arrow-down', '下へ移動', at >= sib.length - 1)
+                + line + item('delete', 'trash-2', '削除', false, ' class="is-danger"'));
         document.body.appendChild(menu);
-        const r = anchorEl.getBoundingClientRect();
-        const menuW = 180;
-        menu.style.top = `${r.bottom + 4}px`;
-        menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - menuW - 8))}px`;
+        anchorEl.setAttribute('aria-expanded', 'true');
+        this._placeAnchoredMenu(anchorEl, menu, page ? { align: 'end', gap: 4 } : { align: 'start', gap: 4 });
 
         let offOutside = () => {};
         const cleanup = () => {
             if (!menu.isConnected) return; // 管理役の onClose 経由と二重に呼ばれても 1 回だけ
             menu.remove();
+            anchorEl.setAttribute('aria-expanded', 'false');
             offOutside();
             document.removeEventListener('keydown', onKey, true);
             this._overlays().close('tree-node-menu', { reason: 'button' });
@@ -245,9 +217,13 @@ class _BookshelfListMethods {
         this._overlays().open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => cleanup() });
         const onOutside = (e) => { if (window.Surface.isOutside(e, menu)) cleanup(); };
         const onKey = (e) => { if (window.Surface.isEsc(e)) cleanup(); };
-        menu.querySelector('[data-act="edit"]')?.addEventListener('click', () => { cleanup(); this.editBookshelf(bs.id); });
-        menu.querySelector('[data-act="add-child"]')?.addEventListener('click', () => { cleanup(); this.showBookshelfForm(null, bs.internalId); });
-        menu.querySelector('[data-act="delete"]')?.addEventListener('click', () => { cleanup(); this.deleteBookshelf(bs.id); });
+        const on = (act, fn) => menu.querySelector(`[data-act="${act}"]`)?.addEventListener('click', (e) => { if (e.currentTarget.getAttribute('aria-disabled') === 'true') return; cleanup(); fn(); });
+        on('open', () => { this._noteRecent('shelf', bs.id); this.switchBookshelf(bs.id); this._focusAfterPalette('shelf'); });
+        on('edit', () => this.editBookshelf(bs.id));
+        on('add-child', () => this.showBookshelfForm(null, key));
+        on('up', () => this._stepShelf(key, -1));
+        on('down', () => this._stepShelf(key, 1));
+        on('delete', () => (page ? this._deleteShelfRow(bs) : this.deleteBookshelf(bs.id)));
         setTimeout(() => {
             offOutside = window.Surface.onOutside(onOutside, true);
             document.addEventListener('keydown', onKey, true);
@@ -331,8 +307,8 @@ class _BookshelfListMethods {
 
     // 左の列で色を付ける所 (1か所だけ・ADR-268 決定5)。プラグインの画面は設定の上に載るので「設定」
     _sidebarPlace() {
-        const settings = document.getElementById('settings-modal');
-        if (settings && settings.classList.contains('show')) return 'settings';
+        const page = this._topPageFace();
+        if (page) return page === 'shelves-page' ? 'manage' : 'settings';
         return document.body.classList.contains('app-view-main') ? 'home' : 'shelf';
     }
 
@@ -340,6 +316,8 @@ class _BookshelfListMethods {
         const place = this._sidebarPlace();
         const settingsBtn = document.getElementById('sidebar-settings');
         if (settingsBtn) settingsBtn.classList.toggle('is-active', place === 'settings');
+        const manageBtn = document.getElementById('sidebar-manage-bookshelves');
+        if (manageBtn) manageBtn.classList.toggle('is-active', place === 'manage');
         const tree = document.getElementById('sidebar-bookshelf-tree');
         if (tree) tree.querySelectorAll('.tree-node').forEach(node => {
             const id = node.dataset.bookshelfId;
@@ -352,226 +330,11 @@ class _BookshelfListMethods {
         const nav = document.getElementById('mobile-bottom-nav');
         if (nav) nav.querySelectorAll('[data-mobile-nav]').forEach(btn => {
             const a = btn.dataset.mobileNav;
-            const active = a === (place === 'shelf' ? 'shelves' : place);
+            const active = a === (place === 'shelf' || place === 'manage' ? 'shelves' : place);
             btn.classList.toggle('is-active', active);
         });
     }
 
-    showBookshelfManager() {
-        const modal = document.getElementById('bookshelf-modal');
-        this._overlays().open(modal, { kind: 'modal', size: 'lg', hist: false }); // 重なり管理役 (イシュー#367 step5): lg
-        this.renderBookshelfList();
-        this._surface().open('bookshelf-modal', { close: (o) => this.closeBookshelfModal(o) });
-    }
-
-    closeBookshelfModal({ fromHistory = false } = {}) {
-        const modal = document.getElementById('bookshelf-modal');
-        this._overlays().close('bookshelf-modal', { reason: fromHistory ? 'history' : 'button' });
-        this._surface().close('bookshelf-modal', { fromHistory });
-    }
-
-    renderBookshelfList() {
-        const container = document.getElementById('bookshelves-list');
-        if (!this.userData.bookshelves) {
-            this.userData.bookshelves = [];
-        }
-        const bm = this.bookshelfManager;
-
-        // 左ペインツリーと同じ階層構造で並べる (parent||null でグループ化、ALL を先頭、深さ優先)。
-        // これにより並び替え時も子は親の下にまとまって表示される。
-        const byParent = new Map();
-        this.userData.bookshelves.forEach(bs => {
-            const key = bs.parent || null;
-            if (!byParent.has(key)) byParent.set(key, []);
-            byParent.get(key).push(bs);
-        });
-        const rows = [];
-        const walk = (bs, depth) => {
-            rows.push({ bs, depth });
-            (byParent.get(bm._keyOf(bs)) || []).forEach(c => walk(c, depth + 1));
-        };
-        const roots = (byParent.get(null) || []).slice().sort((a, b) => {
-            if (a.isSpecial && !b.isSpecial) return -1;
-            if (!a.isSpecial && b.isSpecial) return 1;
-            return 0;
-        });
-        roots.forEach(r => walk(r, 0));
-
-        let html = '';
-        rows.forEach(({ bs: bookshelf, depth }) => {
-            const bookCount = this.shelfVisibleAsins(bookshelf).length; // 見える本だけ数える (イシュー#670)
-            const isSpecial = bookshelf.isSpecial || false;
-            const specialBadge = isSpecial
-                ? `<span class="special-badge"><span class="h-icon">${window.renderIcon('lock', { size: 12 })}</span>特殊</span>`
-                : '';
-            const dragHandle = isSpecial
-                ? window.renderIcon('lock', { size: 14 })
-                : window.renderIcon('grip-vertical', { size: 14 });
-            const bsEffectiveIcon = bookshelf.iconName || 'library';
-            const bsIconSvg = window.renderIcon(bsEffectiveIcon, { size: 16 });
-            html += `
-                <div class="bookshelf-item" data-id="${bookshelf.id}" data-internal-id="${bm._keyOf(bookshelf)}" data-special="${isSpecial ? '1' : '0'}" style="margin-left:${depth * 1.5}rem;">
-                    <div class="bookshelf-drag-handle">${dragHandle}</div>
-                    <div class="bookshelf-info">
-                        <h4><span class="bookshelf-list-icon" data-icon-value="${bsEffectiveIcon.replace(/"/g,'&quot;')}">${bsIconSvg}</span>${bookshelf.name} ${specialBadge}</h4>
-                        <p>${bookshelf.description || ''}</p>
-                        <span class="book-count">${bookCount}冊</span>
-                    </div>
-                    <div class="bookshelf-actions">
-                        <button class="btn btn-secondary edit-bookshelf" data-id="${bookshelf.id}">編集</button>
-                        ${isSpecial ? '' : `<button class="btn btn-danger delete-bookshelf" data-id="${bookshelf.id}">削除</button>`}
-                    </div>
-                </div>
-            `;
-        });
-
-        container.innerHTML = html;
-
-        // Remove existing event listeners to prevent duplicates
-        const oldContainer = container.cloneNode(true);
-        container.parentNode.replaceChild(oldContainer, container);
-        
-        // Add event listeners for edit/delete/share buttons
-        oldContainer.addEventListener('click', (e) => {
-            if (e.target.classList.contains('edit-bookshelf')) {
-                this.editBookshelf(e.target.dataset.id);
-            } else if (e.target.classList.contains('delete-bookshelf')) {
-                this.deleteBookshelf(e.target.dataset.id);
-            }
-        });
-
-        // Add drag and drop functionality for bookshelf reordering
-        this.setupBookshelfDragAndDrop(oldContainer);
-    }
-
-    addBookshelf() {
-        this.showBookshelfForm();
-    }
-
-    showBookshelfForm(bookshelfToEdit = null, presetParentInternalId = null) {
-        const modal = document.getElementById('bookshelf-form-modal');
-        const title = document.getElementById('bookshelf-form-title');
-        const nameInput = document.getElementById('bookshelf-name');
-        const parentSelect = document.getElementById('bookshelf-parent');
-        const iconNameInput = document.getElementById('bookshelf-icon-name');
-        const iconLabel = document.getElementById('bookshelf-icon-label');
-        const iconPreview = document.getElementById('bookshelf-icon-preview');
-        const iconTrigger = document.getElementById('bookshelf-icon-trigger');
-        const descriptionInput = document.getElementById('bookshelf-description');
-
-        // 親本棚ドロップダウン構築（編集中は自身と子孫を除外）。
-        // 実データは internalId 欠落のため _keyOf(=internalId||id) をキーに使う。
-        // 先頭に「トップ階層」(=ルート直下, value="") を置く。ALL(特殊)は候補に出さない。
-        const bm = this.bookshelfManager;
-        const editKey = bookshelfToEdit ? bm._keyOf(bookshelfToEdit) : null;
-        const excludedIds = bookshelfToEdit
-            ? new Set([editKey, ...bm.getDescendants(editKey).map(b => bm._keyOf(b))])
-            : new Set();
-        const candidates = bm.getBookshelves().filter(b => !b.isSpecial && !excludedIds.has(bm._keyOf(b)));
-        parentSelect.innerHTML = '<option value="">（トップ階層）</option>' + candidates
-            .map(b => `<option value="${bm._keyOf(b)}">${BookshelfEscape.escapeHtml(bm.getShelfLabel(b))}</option>`)
-            .join('');
-
-        const setIcon = (name) => {
-            const effective = name || 'library';
-            iconNameInput.value = effective;
-            iconLabel.textContent = effective;
-            iconPreview.dataset.iconValue = effective;
-            iconPreview.innerHTML = window.renderIcon(effective, { size: 18 });
-        };
-
-        const titleIcon = `<span class="h-icon" data-icon="library" data-icon-size="20"></span>`;
-        if (bookshelfToEdit) {
-            title.innerHTML = `${titleIcon}本棚を編集`;
-            if (typeof window.applyIcons === 'function') window.applyIcons(title);
-            nameInput.value = bookshelfToEdit.name;
-            parentSelect.value = bookshelfToEdit.parent || '';
-            setIcon(bookshelfToEdit.iconName);
-            descriptionInput.value = bookshelfToEdit.description || '';
-            // 特殊本棚（all）は親変更不可。slug は自動採番・不変 (UI なし)
-            if (bookshelfToEdit.isSpecial) {
-                parentSelect.disabled = true;
-                parentSelect.title = '特殊本棚は親を持てません';
-            } else {
-                parentSelect.disabled = false;
-                parentSelect.title = '';
-            }
-        } else {
-            title.innerHTML = `${titleIcon}新しい本棚`;
-            if (typeof window.applyIcons === 'function') window.applyIcons(title);
-            nameInput.value = '';
-            // Phase G: ツリーから「子の本棚を追加」した場合は親を事前選択
-            parentSelect.value = presetParentInternalId || '';
-            setIcon('library');
-            descriptionInput.value = '';
-        }
-
-        // IconPicker トリガ (1 回だけ bind)
-        if (iconTrigger && !iconTrigger._bound) {
-            iconTrigger._bound = true;
-            iconTrigger.addEventListener('click', async () => {
-                const picked = await this.openIconPicker({
-                    title: '本棚のアイコンを選択',
-                    current: iconNameInput.value || 'library'
-                });
-                if (picked === null) return; // キャンセル
-                setIcon(picked || 'library'); // 空文字 (クリア) なら library
-            });
-        }
-
-        this.currentEditingBookshelf = bookshelfToEdit;
-
-        this._overlays().open(modal, { kind: 'modal', size: 'md', hist: false }); // 重なり管理役 (イシュー#367 step5): md
-        this._surface().open('bookshelf-form-modal', { close: (o) => this._formBackGuard('bookshelf-form-modal', o, (oo) => this.closeBookshelfForm(oo)), extra: { bsKey: editKey } });
-        this._formSnapTake('bookshelf-form-modal');
-        nameInput.focus();
-    }
-
-    closeBookshelfForm({ fromHistory = false } = {}) {
-        const modal = document.getElementById('bookshelf-form-modal');
-        this._overlays().close('bookshelf-form-modal', { reason: fromHistory ? 'history' : 'button' });
-        this.currentEditingBookshelf = null;
-        this._surface().close('bookshelf-form-modal', { fromHistory });
-    }
-
-    editBookshelf(bookshelfId) {
-        const bookshelf = this.userData.bookshelves.find(b => b.id === bookshelfId);
-        if (!bookshelf) return;
-        
-        this.showBookshelfForm(bookshelf);
-    }
-
-    // 本棚管理モーダルの D&D 並び替え (Pointer Events化=イシュー#337)。
-    // .bookshelf-drag-handle 上の pointerdown で開始 (本カードと同じ型)。ゾーン判定は左ペインツリーと共用。
-    setupBookshelfDragAndDrop(container) {
-        this._bindPointerReorder(container, {
-            itemSelector: '.bookshelf-item',
-            handleSelector: '.bookshelf-drag-handle',
-            canDrag: (el) => el.dataset.special !== '1',
-            dragClass: 'dragging',
-            zoneMode: 'segment',
-            zoneClassPrefix: 'bsm-drop-',
-            computeZone: (targetEl, clientY) => {
-                if (targetEl.dataset.special === '1') return 'inside';
-                const rect = targetEl.getBoundingClientRect();
-                const y = clientY - rect.top;
-                return y < rect.height * 0.3 ? 'before' : (y > rect.height * 0.7 ? 'after' : 'inside');
-            },
-            getKey: (el) => el.dataset.internalId,
-            // 左ペインと同じ並び替え/親子整合ロジックを共用 (子は親に追従、reparent は確認ダイアログ)
-            onDrop: (draggedKey, targetKey, zone) => {
-                if (targetKey && targetKey !== draggedKey) this._onTreeDrop(draggedKey, targetKey, zone);
-            },
-        });
-    }
-
-    // イシュー#291: 本棚フォーム(bookshelf-form-modal)を開き直す。state.bsKey から対象本棚を特定。
-    _reopenBookshelfForm(state) {
-        const key = state && state.bsKey;
-        if (!key) { this.showBookshelfForm(); return; }
-        const bs = this.bookshelfManager.getBookshelves().find((b) => this.bookshelfManager._keyOf(b) === key);
-        this.showBookshelfForm(bs || null);
-    }
 }
 
 const _bookshelfListDescriptors = Object.getOwnPropertyDescriptors(_BookshelfListMethods.prototype);

@@ -119,6 +119,10 @@ class BookshelfRouter {
             return { view: 'settings' };
         }
         // #/plugins (イシュー#943: プラグインの専用ページ)
+        // #/shelves (イシュー#1114: 本棚管理のページ)
+        if (/^\/shelves\/?$/.test(stripped)) {
+            return { view: 'shelves' };
+        }
         if (/^\/plugins\/?$/.test(stripped)) {
             return { view: 'plugins' };
         }

@@ -152,7 +152,7 @@ class BookshelfManager {
         return String(name == null ? '' : name).normalize('NFKC').trim().toLowerCase();
     }
 
-    // 親の参照を同じ鍵に畳む。null・''・'all'・ALL (特殊本棚) の internalId/slug は null (トップ階層)。
+    // 親の参照を同じ鍵に畳む。null・''・'all'・ALL (特殊本棚) の internalId/slug は null (最上位)。
     // slug 参照と internalId 参照は getById で同じ本棚を引いて _keyOf に揃える。引けない参照はそのまま返す。
     _parentKeyOf(ref) {
         if (ref == null || ref === '' || ref === 'all') return null;
@@ -177,7 +177,7 @@ class BookshelfManager {
     // 止めた時の文言。kind: 'name' = 作る・名前を変える / 'move' = 移す。親は階層パスで出す。
     nameConflictMessage(name, parentRef, kind = 'name') {
         const parentKey = this._parentKeyOf(parentRef);
-        const where = parentKey == null ? 'トップ階層に' : `「${this.getPathLabel(parentKey) || parentKey}」の下に`;
+        const where = parentKey == null ? '最上位に' : `「${this.getPathLabel(parentKey) || parentKey}」の下に`;
         if (kind === 'move') return `${where}「${name}」という本棚がすでにあり、移せません。先にどちらかの名前を変えてください。`;
         return `${where}「${name}」という本棚がすでにあります。別の名前にしてください。`;
     }
@@ -394,6 +394,60 @@ class BookshelfManager {
                 }
             }
         }
+        return bs;
+    }
+
+    // ===== 並びと移動 (イシュー#1114) =====
+    // 並べる時の親の鍵。親が無い・「すべての本」・もう無い本棚を指す時は、どれも null (一番上)
+    placeKeyOf(bs) {
+        const k = this._parentKeyOf(bs && bs.parent);
+        return k != null && this.getById(k) ? k : null;
+    }
+
+    // 同じ親の中の並び (自分も入る・bookshelves の順)。「すべての本」は入れない
+    siblingsOf(key) {
+        const bs = this.getById(key);
+        if (!bs || bs.isSpecial) return [];
+        const p = this.placeKeyOf(bs);
+        return this.getBookshelves().filter(b => !b.isSpecial && this.placeKeyOf(b) === p);
+    }
+
+    // 動かす前に取る控え。restore() は、この移動で変わった所だけを戻す (後から足した本や、ほかの本棚の変更は消さない)
+    snapshotMove(key, newParent) {
+        const bs = this.getById(key), oldParent = bs.parent, sib = this.siblingsOf(key);
+        const next = sib[sib.indexOf(bs) + 1], nextKey = next ? this._keyOf(next) : null;
+        const chain = newParent === undefined ? [] : this._parentChainShelves(newParent || this.getAllInternalId());
+        const had = new Map(chain.map(s => [s, new Set(s.books || [])]));
+        const added = () => chain.map(s => [s, (s.books || []).filter(a => !had.get(s).has(a))]);
+        let moved = null;
+        return {
+            changed: () => { moved = added(); const now = this.siblingsOf(key); return bs.parent !== oldParent || now.some((b, i) => b !== sib[i]); },
+            restore: () => {
+                if (!this.getBookshelves().includes(bs)) return false; // もう削除した
+                bs.parent = oldParent; bs.lastUpdated = new Date().toISOString();
+                for (const [s, asins] of moved || []) for (const a of asins) {
+                    s.books = (s.books || []).filter(x => x !== a);
+                    const o = this.app.userData.bookOrder && this.app.userData.bookOrder[s.id];
+                    if (Array.isArray(o)) this.app.userData.bookOrder[s.id] = o.filter(x => x !== a);
+                    this.removeFromReverseIndex(s.internalId, a);
+                }
+                this.reorderSibling(key, nextKey);
+                return true;
+            },
+        };
+    }
+
+    // 作っている途中の本棚の親を替える。本は、新しい親の本で始め直す (create で親を選んだ時と同じ中身)
+    restartUnder(key, parentRef) {
+        const bs = this.getById(key);
+        for (const a of (bs.books || [])) this.removeFromReverseIndex(bs.internalId, a);
+        const parent = this._parentKeyOf(parentRef) == null ? null : this.getById(parentRef);
+        bs.parent = parent ? this._keyOf(parent) : this.getAllInternalId();
+        bs.books = parent ? [...(parent.books || [])] : [];
+        if (!this.app.userData.bookOrder) this.app.userData.bookOrder = {};
+        const order = parent && this.app.userData.bookOrder[parent.id];
+        this.app.userData.bookOrder[bs.id] = Array.isArray(order) ? [...order] : [...bs.books];
+        for (const a of bs.books) this.addToReverseIndex(bs.internalId, a);
         return bs;
     }
 

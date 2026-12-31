@@ -194,11 +194,11 @@ describe('同じ親の下の同名を止める (イシュー#745: 一意なの�
     });
     it('作る: トップ階層同士は parent 未指定・allId・"all"・ALL の slug を同じに数える', () => {
         for (const parent of [undefined, 'allid', 'all']) {
-            expect(() => mgr.create({ name: '親', slug: `top-${parent}`, parent }), String(parent)).toThrow('トップ階層に「親」という本棚がすでにあります。別の名前にしてください。');
+            expect(() => mgr.create({ name: '親', slug: `top-${parent}`, parent }), String(parent)).toThrow('最上位に「親」という本棚がすでにあります。別の名前にしてください。');
         }
         // 既存の parent が null (旧データ) でもトップ階層として数える
         app.userData.bookshelves.find(b => b.id === 'other').parent = null;
-        expect(() => mgr.create({ name: '別系統', slug: 'top-null' })).toThrow(/トップ階層に/);
+        expect(() => mgr.create({ name: '別系統', slug: 'top-null' })).toThrow(/最上位に/);
     });
     it('作る: 親を slug で参照する子と internalId で参照する子を同じ親として数える', () => {
         app.userData.bookshelves.push({ id: 'slugchild', name: 'スラッグ参照の子', parent: 'parent', books: [], notes: {} });
@@ -253,7 +253,7 @@ describe('同じ親の下の同名を止める (イシュー#745: 一意なの�
         expect(mgr.getById('p1').books).toEqual(parentBooks);
         // トップ階層へ移す時も数える (トップに「親」がある)
         app.userData.bookshelves.push({ id: 'p-dup', internalId: 'pd1', name: '親', parent: 'o1', books: [], notes: {} });
-        expect(mgr.previewReparent('pd1', null)).toMatchObject({ valid: false, reason: 'トップ階層に「親」という本棚がすでにあり、移せません。先にどちらかの名前を変えてください。' });
+        expect(mgr.previewReparent('pd1', null)).toMatchObject({ valid: false, reason: '最上位に「親」という本棚がすでにあり、移せません。先にどちらかの名前を変えてください。' });
         // 衝突しなければ今までどおり移せる (移す先は slug 参照の本棚)
         expect(mgr.previewReparent('c1', 'noiid').valid).toBe(true);
         mgr.reparent('c1', 'noiid');

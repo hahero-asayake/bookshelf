@@ -4053,51 +4053,10 @@ html.bs-likely-has-data #dashboard-welcome {
     margin-left: auto;
 }
 
-.bookshelf-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 0.85rem 1rem;
-    margin-bottom: 0.5rem;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--panel);
-    box-shadow: 0 1px 3px rgba(0,0,0,.08);
-    transition: border-color 0.12s, box-shadow 0.12s;
-}
-.bookshelf-item:hover {
-    border-color: var(--line);
-    box-shadow: 0 2px 6px rgba(0,0,0,0.04);
-}
-
-.bookshelf-info h4 {
-    margin: 0 0 0.5rem 0;
-    color: var(--primary-color);
-}
-
-.bookshelf-info p {
-    margin: 0 0 0.5rem 0;
-    color: var(--muted);
-    font-size: 0.9rem;
-}
-
 .book-count {
     font-size: 0.8rem;
     color: var(--secondary-color);
     font-weight: bold;
-}
-
-.bookshelf-actions {
-    display: flex;
-    gap: 0.5rem;
-}
-
-.bookshelf-actions select {
-    padding: 0.25rem;
-    margin-right: 0.5rem;
-    border: 1px solid var(--border-color);
-    border-radius: 3px;
-    font-size: 0.85rem;
 }
 
 .bookshelf-select {
@@ -7109,12 +7068,6 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
     }
 }
 
-/* Bookshelf Edit Button Styles (let .btn / .btn-danger from base apply) */
-.bookshelf-item .edit-bookshelf,
-.bookshelf-item .delete-bookshelf {
-    padding: 0.35rem 0.7rem;
-}
-
 /* Drag Handle Styles (Pointer Events D&D) */
 .drag-handle {
     position: absolute;
@@ -7423,98 +7376,10 @@ input.art-shelf-select-all.is-mixed::after {
 }
 /* ポップアップ内の星は暗背景用 (overlay と同じ白縁取り。stars-overlay クラスで適用済) */
 
-/* Bookshelf Management - Drag and Drop Styles */
-.bookshelf-item {
-    display: flex;
-    align-items: center;
-    padding: 1rem;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    margin-bottom: 0.5rem;
-    background-color: var(--line2);
-    cursor: grab;
-    transition: all 0.2s ease;
-}
-
-.bookshelf-item:hover {
-    background-color: #f0f0f0;
-    border-color: #bbb;
-}
-
-.bookshelf-item.dragging {
-    opacity: 0.5;
-    cursor: grabbing;
-}
-
-/* 本棚管理モーダルの D&D ドロップ位置インジケータ (左ペインツリーと同挙動) */
-.bookshelf-item.bsm-drop-before { box-shadow: 0 -3px 0 0 var(--accent, #3d52ff); }
-.bookshelf-item.bsm-drop-after  { box-shadow: 0 3px 0 0 var(--accent, #3d52ff); }
-.bookshelf-item.bsm-drop-inside {
-    outline: 2px dashed var(--accent, #3d52ff);
-    outline-offset: -2px;
-    background-color: var(--accent-bg, #eef0ff);
-}
-
-.bookshelf-drag-handle {
-    color: var(--muted);
-    margin-right: 1rem;
-    cursor: grab;
-    user-select: none;
-    padding: 0.5rem;
-    display: inline-flex;
-    align-items: center;
-    touch-action: none; /* Pointer Events が touch スクロールより優先 (イシュー#337) */
-}
-
-.bookshelf-drag-handle:hover {
-    color: var(--fg);
-}
-
-.bookshelf-list-icon {
-    display: inline-flex;
-    align-items: center;
-    vertical-align: -2px;
-    margin-right: 0.3rem;
-    color: var(--accent-text);
-}
-
-.bookshelf-info {
-    flex: 1;
-}
-
-.bookshelf-actions {
-    display: flex;
-    gap: 0.5rem;
-}
-
-.bookshelf-item h4 {
-    margin: 0 0 0.25rem 0;
-    font-size: 1.1rem;
-}
-
-.bookshelf-item p {
-    margin: 0 0 0.25rem 0;
-    color: var(--muted);
-    font-size: 0.9rem;
-}
-
 .book-count {
     font-size: 0.8rem;
     color: var(--muted);
     font-weight: bold;
-}
-
-.special-badge {
-    background: #fff7e0;
-    color: var(--warning);
-    font-size: 0.7rem;
-    padding: 2px 8px;
-    border-radius: 999px;
-    margin-left: 0.4rem;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
 }
 
 /* 「近日対応」バッジ (coming soon) */
@@ -9369,3 +9234,114 @@ button.ui-row:hover, a.ui-row:hover, label.ui-row:hover { background: var(--line
     .ui-row-tight:not(:has(> .ui-row-end > .ui-row-value:not(:empty))) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding-bottom: 12px; }
     .ui-row-tight:not(:has(> .ui-row-end > .ui-row-value:not(:empty))) > .ui-row-end { justify-content: flex-start; }
 }
+
+/* ===== 本棚管理のページ (#/shelves・イシュー#1114・ADR-269)。値は設計書24 の J-2・H-2 =====
+   --g つまみの幅・--s 1段の字下げ・--d その行の段・--k 線を引く段 (k 段目の線は k-1 段目のアイコンの真ん中を通る) */
+#shelves-page { --tree-line: #b9bfca; --saved: #1a7f3c; --off-fg: #8a919d; }
+body.plugin-dark #shelves-page { --tree-line: #5a6272; --saved: #6fcf8f; --off-fg: #7f8796; }
+#shelves-page { left: var(--left-col, 220px); width: calc(100% - var(--left-col, 220px)); padding: 0; background: var(--bg); }
+#shelves-page .shelves-page-content { display: flex; flex-direction: column; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border-radius: 0; background: var(--bg); box-shadow: none; font-size: 14px; line-height: 1.5; }
+.shelves-head { display: flex; align-items: center; gap: 12px; flex: none; box-sizing: border-box; height: 52px; padding: 0 24px 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.shelves-head-icon { display: inline-flex; color: var(--accent-text); }
+.shelves-head-title { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.shelves-head h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; color: var(--fg); white-space: nowrap; }
+#shelves-page-back { display: none; place-items: center; width: 36px; height: 36px; padding: 0; border: none; border-radius: 8px; background: none; color: var(--fg); }
+.shelf-save { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.shelf-save svg { color: var(--saved); }
+.shelf-save.is-error { color: var(--danger); }
+.shelf-retry { padding: 4px 8px; border: none; background: none; color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+#add-bookshelf { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; height: 36px; margin: 0; padding: 0 16px; border-radius: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+#add-bookshelf .h-icon { margin: 0; }
+#shelves-page .shelf-act-delete { margin-left: auto; }
+#shelves-page-body { flex: 1; min-height: 0; overflow-y: auto; }
+#bookshelves-list { --g: 40px; --s: min(28px, calc(224px / var(--deep, 1))); --i: 12px; max-width: 760px; box-sizing: border-box; margin: 24px auto 48px; }
+.shelf-row { position: relative; display: grid; align-items: center; grid-template-columns: var(--g) calc(var(--d) * var(--s) + 20px) minmax(0, 1fr) auto 56px 36px 32px; min-height: 44px; padding-right: 8px; }
+.shelf-row::before { content: ""; position: absolute; top: 0; right: 0; left: calc(var(--g) + var(--d) * var(--s) + 32px); border-top: 1px solid var(--line); }
+.shelf-row:first-child::before { display: none; }
+.shelf-row.is-open, .shelf-editor { background: var(--accent-bg); }
+.shelf-grip { display: grid; align-self: start; place-items: center; width: var(--g); height: 44px; color: var(--off-fg); cursor: grab; touch-action: none; user-select: none; }
+.shelf-row[data-special="1"] .shelf-grip { cursor: default; }
+.shelf-icon { display: inline-flex; align-self: start; justify-self: end; padding-top: 14px; color: var(--fg2); }
+.shelf-row.is-top .shelf-icon { color: var(--accent-text); }
+.shelf-name { align-self: start; min-height: 44px; padding: 10px 16px 10px 12px; border: none; background: none; color: var(--fg); font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.5; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.shelf-name b { display: block; font-weight: inherit; }
+.shelf-row.is-top .shelf-name { font-weight: 600; }
+.shelf-name small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.shelf-covers { display: grid; grid-template-columns: repeat(3, 20px); gap: 4px; }
+.shelf-covers span { height: 29px; border-radius: 2px; background: var(--line2); box-shadow: 0 0 0 1px rgba(28, 31, 36, .08); overflow: hidden; }
+.shelf-covers img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shelf-count.book-count { font-size: 13px; font-weight: 400; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shelf-more, .shelf-fold { display: grid; justify-self: end; place-items: center; width: 36px; height: 36px; padding: 0; border: none; border-radius: 8px; background: none; color: var(--fg2); cursor: pointer; }
+.shelf-fold { width: 32px; }
+.shelf-more:hover, .shelf-fold:hover, .shelf-more[aria-expanded="true"] { background: var(--accent-bg); color: var(--accent-text); }
+.shelf-line { position: absolute; z-index: 1; left: calc(var(--g) + (var(--k) - 1) * var(--s) + var(--i) - 1px); width: 0; border-left: 2px solid var(--tree-line); pointer-events: none; }
+.shelf-line.is-all, .shelf-line.is-mid { top: 0; bottom: 0; }
+.shelf-line.is-end { top: 0; height: 22px; }
+.shelf-line.is-arm { top: 21px; width: calc(var(--s) - 13px); height: 0; border-top: 2px solid var(--tree-line); border-left: 0; }
+.shelf-line.is-stem { top: 33px; bottom: 0; }
+.shelf-line.is-on { z-index: 2; border-color: var(--accent-text); }
+.shelf-row.is-dragging { opacity: .35; }
+.shelf-row.shelf-drop-before { box-shadow: inset 0 3px 0 0 var(--accent-text); }
+.shelf-row.shelf-drop-after { box-shadow: inset 0 -3px 0 0 var(--accent-text); }
+.shelf-row.shelf-drop-inside { background: var(--accent-bg); outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.shelf-editor { position: relative; display: grid; gap: 20px; padding: 16px 16px 12px calc(var(--g) + (var(--d) + 1) * var(--s) + 4px); }
+.shelf-lines { display: contents; }
+.shelf-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.shelf-field { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.shelf-field .shelf-label, .shelf-field small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.shelf-name-line { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 8px; }
+.shelf-icon-btn { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0; border: 1px solid var(--line-ctl); border-radius: 8px; background: var(--panel); color: var(--accent-text); cursor: pointer; }
+.shelf-icon-btn svg + svg { color: var(--fg2); }
+#shelves-page .ui-select { width: 100%; max-width: none; }
+#shelves-page .ui-select > select { text-align: left; }
+#shelves-page .ui-select > select:disabled { border-color: var(--line); background: var(--bg); color: var(--muted); cursor: default; }
+/* 打つ欄。白い箱の部品には textarea の形が無いので、線・角・字をここで決める */
+#shelves-page textarea { appearance: none; display: block; box-sizing: border-box; width: 100%; height: 60px; margin: 0; padding: 7px 12px; border: 1px solid var(--line-ctl); border-radius: 8px; background: var(--panel); color: var(--fg); font: inherit; font-size: 14px; line-height: 1.5; resize: none; }
+.shelf-name-field { display: grid; min-width: 0; font-size: 14px; }
+.shelf-name-field::after { content: attr(data-value) ' '; visibility: hidden; }
+#shelves-page .shelf-name-field > textarea, .shelf-name-field::after { grid-area: 1 / 1; box-sizing: border-box; min-width: 0; height: auto; min-height: 36px; padding: 6px 12px; border: 1px solid var(--line-ctl); font: inherit; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+#shelves-page textarea[aria-invalid="true"] { border-color: var(--danger); }
+.shelf-error { margin: 0; font-size: 13px; color: var(--danger); }
+.shelf-error:empty { display: none; }
+.shelf-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.shelf-kids-title { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--fg2); }
+.shelf-menu { width: 208px; box-sizing: border-box; padding: 4px; border-radius: 12px; }
+.shelf-menu button { gap: 12px; min-height: 40px; padding: 0 12px; border-radius: 8px; font-size: 14px; }
+.shelf-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+.tree-node-menu button[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.tree-node-menu button[aria-disabled="true"]:hover { background: none; }
+@media (max-width: 900px) {
+    #shelves-page { left: 0; width: 100%; height: calc(100% - 50px - env(safe-area-inset-bottom) - var(--status-urgent-h, 0px)); }
+    #shelves-page-back { display: grid; }
+    .shelves-head { gap: 8px; height: 56px; padding: 0 16px 0 8px; }
+    .shelves-head-icon { display: none; }
+    .shelves-head-title { display: grid; justify-content: start; gap: 0; }
+    .shelf-save { line-height: 1.3; }
+    #add-bookshelf { gap: 4px; padding: 0 12px; }
+    #bookshelves-list { --g: 34px; --s: min(20px, calc(120px / var(--deep, 1))); margin: 16px 16px 48px; }
+    .shelf-row { grid-template-columns: var(--g) calc(var(--d) * var(--s) + 18px) minmax(0, 1fr) 40px 36px 28px; min-height: 45px; padding-right: 4px; }
+    .shelf-row::before { left: calc(var(--g) + var(--d) * var(--s) + 28px); }
+    .shelf-covers { display: none; }
+    .shelf-name { padding: 11px 8px 11px 10px; }
+    .shelf-more { height: 44px; }
+    .shelf-fold { width: 28px; height: 44px; }
+    .shelf-editor { gap: 16px; padding: 12px 12px 12px calc(var(--g) + (var(--d) + 1) * var(--s) - 2px); }
+    .shelf-fields { grid-template-columns: minmax(0, 1fr); }
+    #shelves-page textarea { font-size: 16px; }
+    #shelves-page .ui-select > select { field-sizing: fixed; }
+    .shelf-name-field { font-size: 16px; }
+    #shelves-page .shelf-name-field > textarea, .shelf-name-field::after { padding: 5px 12px; }
+    .shelf-actions { display: grid; grid-template-columns: 1fr 1fr; }
+    #shelves-page .shelf-actions .btn { padding: 0 6px; }
+    #shelves-page .shelf-act-child, #shelves-page .shelf-act-delete { grid-column: 1 / -1; margin-left: 0; }
+}
+@media (max-width: 340px) {
+    #bookshelves-list { --g: 28px; --s: min(12px, calc(72px / var(--deep, 1))); }
+    .shelf-row { grid-template-columns: var(--g) calc(var(--d) * var(--s) + 18px) minmax(0, 1fr) 36px 30px 26px; }
+    .shelf-more { width: 30px; } .shelf-fold { width: 26px; }
+    .shelf-name { padding-right: 4px; padding-left: 6px; }
+    .shelf-line.is-arm { width: 2px; }
+    .shelf-actions svg { display: none; }
+}
+
+.sidebar-title-btn.is-active { background: var(--accent-bg); color: var(--accent-text); }

@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026123193">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026123196">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -688,57 +688,16 @@
         </div>
     </div>
 
-    <!-- Bookshelf Management Modal -->
-    <div id="bookshelf-modal" class="modal">
-        <div class="modal-content">
-            <button class="modal-close" id="bookshelf-modal-close">×</button>
-            <div class="modal-header">
-                <h2><span class="h-icon" data-icon="library" data-icon-size="20"></span>本棚管理</h2>
-                <button id="add-bookshelf" class="btn btn-primary"><span class="h-icon" data-icon="plus" data-icon-size="14"></span>新しい本棚</button>
+    <!-- 本棚管理のページ (#/shelves・イシュー#1114)。中身は js/screens/shelves-page.js -->
+    <div id="shelves-page" class="modal">
+        <div class="modal-content shelves-page-content">
+            <div class="shelves-head">
+                <button id="shelves-page-back" type="button" aria-label="前の画面へ戻る" data-icon="arrow-left" data-icon-size="20"></button>
+                <span class="shelves-head-icon" data-icon="library" data-icon-size="20"></span>
+                <div class="shelves-head-title"><h2>本棚管理</h2><span id="shelves-save-state" class="shelf-save" role="status"></span></div>
+                <button id="add-bookshelf" class="btn btn-primary" type="button"><span class="h-icon" data-icon="plus" data-icon-size="16"></span>本棚を追加</button>
             </div>
-            <div id="bookshelves-list">
-                <!-- Bookshelves will be inserted here -->
-            </div>
-        </div>
-    </div>
-
-    <!-- Bookshelf Form Modal -->
-    <div id="bookshelf-form-modal" class="modal">
-        <div class="modal-content">
-            <button class="modal-close" id="bookshelf-form-modal-close">×</button>
-            <div class="modal-header">
-                <h2 id="bookshelf-form-title"><span class="h-icon" data-icon="library" data-icon-size="20"></span>新しい本棚</h2>
-            </div>
-            <div class="modal-body">
-                <div class="form-group">
-                    <label for="bookshelf-name">本棚の名前 *</label>
-                    <input type="text" id="bookshelf-name" placeholder="本棚の名前" required>
-                </div>
-                <div class="form-group">
-                    <label for="bookshelf-parent">親の本棚</label>
-                    <select id="bookshelf-parent"></select>
-                    <small style="color: #888;">子は親のサブセットになります（親に無い本は追加できません）</small>
-                </div>
-                <div class="form-group">
-                    <label>アイコン</label>
-                    <div>
-                        <button type="button" id="bookshelf-icon-trigger" class="icon-picker-trigger">
-                            <span class="icon-picker-trigger-preview" id="bookshelf-icon-preview"></span>
-                            <span id="bookshelf-icon-label">library</span>
-                            <span style="color:#9ca3af;font-size:0.8rem;">クリックで変更</span>
-                        </button>
-                        <input type="hidden" id="bookshelf-icon-name" value="library">
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label for="bookshelf-description">説明</label>
-                    <textarea id="bookshelf-description" placeholder="本棚の説明（任意）" rows="3"></textarea>
-                </div>
-                <div class="form-actions" style="margin-top: 2rem; display: flex; gap: 1rem; justify-content: flex-end;">
-                    <button id="cancel-bookshelf-form" class="btn btn-secondary">キャンセル</button>
-                    <button id="save-bookshelf-form" class="btn btn-primary">保存</button>
-                </div>
-            </div>
+            <div id="shelves-page-body"><div id="bookshelves-list" class="ui-box"></div></div>
         </div>
     </div>
 
@@ -1514,7 +1473,7 @@
     </div>
 
     <!-- Icon Picker Modal (Lucide + 任意文字)。
-         DOM 位置は親になり得るモーダル (bookshelf-form-modal 等) より後ろに置く:
+         DOM 位置は親になり得る面 (shelves-page 等) より後ろに置く:
          共通 ESC ハンドラは「.modal.show の最後」を最前面とみなすため、前に置くと
          ピッカーの上で ESC したとき親の × が押される (C-281 で発見・修正) -->
     <div id="icon-picker-modal" class="modal icon-picker-modal">
@@ -1600,7 +1559,7 @@
     <script defer src="js/overlay-manager.js?v=2026123001"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
     <script defer src="js/ui/surface.js?v=2026123190"></script>
-    <script defer src="js/ui/shortcuts.js?v=2026123020"></script>
+    <script defer src="js/ui/shortcuts.js?v=2026123196"></script>
     <script defer src="js/ui/key-nav.js?v=2026123020"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
     <script defer src="js/ui/palette-recent.js?v=2026120680"></script>
@@ -1630,7 +1589,7 @@
     <script defer src="js/hub-auth.js?v=2026123193"></script>
     <script defer src="js/storage.js?v=2026120704"></script>
     <script defer src="js/book-manager.js?v=2026121761"></script>
-    <script defer src="js/bookshelf-manager.js?v=2026121761"></script>
+    <script defer src="js/bookshelf-manager.js?v=2026123196"></script>
     <script defer src="js/publish-article-merge.js?v=2026112902"></script>
     <script defer src="js/publish-article-list.js?v=2026113005"></script>
     <script defer src="js/publish-article-store.js?v=2026122831"></script>
@@ -1647,15 +1606,15 @@
     <script defer src="js/plugin-api.js?v=2026123110"></script>
     <script defer src="js/plugin-loader.js?v=2026122831"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
-    <script defer src="js/router.js?v=2026123180"></script>
-    <script defer src="js/nav-state.js?v=2026123193"></script>
+    <script defer src="js/router.js?v=2026123196"></script>
+    <script defer src="js/nav-state.js?v=2026123196"></script>
     <script defer src="js/dashboard.js?v=2026123190"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026123193"></script>
     <script defer src="js/filter-items.js?v=2026123193"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2026123193"></script>
+    <script defer src="js/bookshelf.js?v=2026123196"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1668,7 +1627,7 @@
     <script defer src="js/screens/article-editor.js?v=2026123190"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026123193"></script>
+    <script defer src="js/screens/settings.js?v=2026123196"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026123180"></script>
@@ -1679,7 +1638,9 @@
     <!-- イシュー#545 (U8d): 本棚の一覧とツリー(サイドバーツリー・本棚一覧モーダル・作成編集フォームの
          画面部分)。article-editor.js/settings.js/book-detail.js/import.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/bookshelf-list.js?v=2026123190"></script>
+    <script defer src="js/screens/bookshelf-list.js?v=2026123196"></script>
+    <!-- イシュー#1114: 本棚管理のページ。bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に取り付ける -->
+    <script defer src="js/screens/shelves-page.js?v=2026123196"></script>
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->

@@ -293,11 +293,16 @@ class VirtualBookshelf {
                 canReloadReopen: (id) => { const def = this._surface().get(id); return !!(def && def.reloadReopen); },
                 // イシュー#1110: 読み直しても履歴を動かさず、写しの面をそのまま開き直してよいか。段の数だけ戻るとアプリの外へ出る時
                 // (first＝着地の面がアプリの最初のエントリ) と、設定に残る読み直し (ログアウト・支払いの戻り) だけ
-                // イシュー#1113: 設定から始まる段 (設定・節・プラグイン) は、どこから開いた時も同じ節に残す
-                keepOnReload: (snap, { first }) => (first || !!this._settingsReturn || (!!snap.faces[0] && snap.faces[0].id === 'settings-modal')) && snap.faces.every((f) => {
+                // イシュー#1113・#1114: 設定か本棚管理から始まる段は、どこから開いた時も同じ画面に残す
+                keepOnReload: (snap, { first }) => (first || !!this._settingsReturn || (!!snap.faces[0] && ['settings-modal', 'shelves-page'].includes(snap.faces[0].id))) && snap.faces.every((f) => {
                     const def = this._surface().get(f.id);
                     return !!(def && def.reloadKeep) && (f.id !== 'settings-cat' || !!(f.extra && f.extra.cat));
                 }),
+                // イシュー#1114: 本棚管理の上の小さい面 (アイコン選び) だけは残せない時、その分だけを戻してページを残す。戻す段の数を返す
+                trimOnReload: (snap) => {
+                    const i = snap.faces.findIndex((f) => { const def = this._surface().get(f.id); return !(def && def.reloadKeep); });
+                    return i > 0 && snap.faces[i - 1].id === 'shelves-page' ? snap.faces.length - i : 0;
+                },
             });
             // 本詳細の段の閉じ方 (戻る由来はアニメ無し=ADR-125)
             this.nav.closers['book-detail'] = (o) => { if (o && o.fromHistory) this._histNoAnimOnce(document.getElementById('app-detail')); this._closeBookModalDom(); return true; };
@@ -818,13 +823,6 @@ class VirtualBookshelf {
 
         // manage-bookshelves は上記 delegation で処理 (複製配置可能なため)
 
-        // Add bookshelf button
-        const addBookshelfBtn = document.getElementById('add-bookshelf');
-        if (addBookshelfBtn) {
-            addBookshelfBtn.addEventListener('click', () => {
-                this.addBookshelf();
-            });
-        }
 
         // Library management buttons - use correct IDs
         document.getElementById('import-kindle').addEventListener('click', () => {
@@ -923,11 +921,6 @@ class VirtualBookshelf {
             bookModalClose.addEventListener('click', () => this.closeModal());
         }
 
-        const bookshelfModalClose = document.getElementById('bookshelf-modal-close');
-        if (bookshelfModalClose) {
-            bookshelfModalClose.addEventListener('click', () => this.closeBookshelfModal());
-        }
-
         const importModalClose = document.getElementById('import-modal-close');
         if (importModalClose) {
             importModalClose.addEventListener('click', () => this.closeImportModal());
@@ -936,33 +929,6 @@ class VirtualBookshelf {
         const addBookModalClose = document.getElementById('add-book-modal-close');
         if (addBookModalClose) {
             addBookModalClose.addEventListener('click', () => this.closeAddBookModal());
-        }
-
-        const bookshelfFormModalClose = document.getElementById('bookshelf-form-modal-close');
-        if (bookshelfFormModalClose) {
-            bookshelfFormModalClose.addEventListener('click', () => this.closeBookshelfForm());
-        }
-
-        const cancelBookshelfForm = document.getElementById('cancel-bookshelf-form');
-        if (cancelBookshelfForm) {
-            cancelBookshelfForm.addEventListener('click', () => this.closeBookshelfForm());
-        }
-
-        const saveBookshelfForm = document.getElementById('save-bookshelf-form');
-        if (saveBookshelfForm) {
-            saveBookshelfForm.addEventListener('click', () => this.saveBookshelfForm());
-        }
-
-        // Enter key to submit bookshelf form
-        const bookshelfNameInput = document.getElementById('bookshelf-name');
-        if (bookshelfNameInput) {
-            bookshelfNameInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' && !window.Surface.isComposing(e)) {
-                    // 保存で画面が閉じてフォーカスが戻った先のボタンを、同じ Enter の続き (click) が押さないようにする
-                    e.preventDefault();
-                    this.saveBookshelfForm();
-                }
-            });
         }
 
         // 手動追加ボタン
@@ -3985,6 +3951,7 @@ class VirtualBookshelf {
                 this._recoveryKickQueued = false;
                 if (this._syncFail && this._syncFail.retryable && !this._pendingSync) this._retrySyncNow();
             }
+            this._renderShelfSaveState(); // 本棚管理の頭の「保存中…」を「保存済」へ (イシュー#1114)
         }
     }
 
@@ -5556,7 +5523,7 @@ class VirtualBookshelf {
         if (!prev.valid) { toast('' + (prev.reason || '移動できません。')); return false; }
         const bs = bm.getById(internalId);
         const parent = bm.getById(newParentId);
-        const parentName = parent ? bm.getShelfTextLabel(parent) : '(ルート)';
+        const parentName = parent ? bm.getShelfTextLabel(parent) : ((bm.getBySlug('all') || {}).name || 'すべての本');
         const bsLabel = bm.getShelfTextLabel(bs); // イシュー#746: 確認の文は親からのパス
         let msg = `「${bsLabel}」を「${parentName}」の下へ移動します。\n`;
         if (prev.targetShelves && prev.targetShelves.length > 0) {
@@ -6114,6 +6081,7 @@ class VirtualBookshelf {
     // 設定の「保存状態」の行 (3つの保存先に共通・イシュー#657)。何を出すかは _syncStateView (js/screens/settings.js) の1か所で決め、
     // ここは描くだけ。ボタンは状態バーと同じ操作 (data-status-action)。設定の同期を開くボタンは、もう同期の画面にいるので出さない
     _renderSyncState() {
+        this._renderShelfSaveState(); // 本棚管理の頭の保存状態 (イシュー#1114)
         const row = document.getElementById('sync-state-row');
         const status = document.getElementById('obsidian-sync-status');
         const desc = document.getElementById('sync-state-desc');
@@ -6504,6 +6472,8 @@ class VirtualBookshelf {
                     // イシュー#942 (§4): 再読込ではプラグインの読込より先に router が走る＝登録がまだ無い。
                     // URL を書き換えずに控え、_runStartupTail の末尾でもう1回決める
                     this._pendingSmartRoute = route.slug;
+                } else if (this._shelvesRemovedOnPage && this._shelvesRemovedOnPage.has(route.slug)) {
+                    this.switchBookshelf('all', { replace: true }); // 本棚管理で消した本棚 (イシュー#1114)
                 } else {
                     // slug 解決できなければメインに戻す
                     this.router.navigateMain({ replace: true });
@@ -6555,6 +6525,10 @@ class VirtualBookshelf {
                 const modal = document.getElementById('settings-modal');
                 const already = modal && modal.classList.contains('show');
                 if (!already) { const cat = this._takeSettingsLandCat(); this._openSettingsModal(cat || undefined, { reopen: !!(this.nav && this.nav.hasFace('settings-cat')) }); }
+            } else if (route.view === 'shelves') {
+                // イシュー#1114: #/shelves への直リンク・起動時の着地・リロード (開いていた編集の欄も開く)
+                const f = this.nav && this.nav.state.faces.find((x) => x.id === 'shelves-page');
+                if (!this._overlays().has('shelves-page')) this.showBookshelfManager({ edit: (f && f.extra && f.extra.edit) || null });
             } else if (route.view === 'plugins') {
                 // イシュー#943: #/plugins への直リンク・起動時の着地・リロード (親の設定の一覧を先に開く)
                 this._openPluginsPage().catch(() => {});
@@ -6584,7 +6558,7 @@ class VirtualBookshelf {
             window.addEventListener('popstate', onPop);
             setTimeout(once, 400); // 着地の知らせが来ない時の上限
         };
-        const pageOpen = this._overlays().has('settings-modal') || this._overlays().has('plugins-page');
+        const pageOpen = ['settings-modal', 'plugins-page', 'shelves-page'].some((id) => this._overlays().has(id));
         // イシュー#760: 設定 (exit:'page' の面) が開いていれば閉じてから移る。イシュー#1113: 節のページから閉じると段を2つ戻る予約が
         // 出るので、その着地も待つ (待たずに移ると、移った先が戻りで消えて元の画面に残った・下のメニューの「ホーム」)
         if (pageOpen) afterLanding(() => { this._closePageFacesForNav(); afterLanding(go); });
@@ -6602,6 +6576,7 @@ class VirtualBookshelf {
         // イシュー#943: プラグインのページは親の設定ごと閉じる (見た目だけ先に外し、段は設定の閉じ方で畳む)
         if (ov.has('plugins-page')) { ov.close('plugins-page', { reason: 'program' }); this._surface().close('plugins-page', { hist: false }); closed = true; }
         if (ov.has('settings-modal')) { this._closeSettingsModal(); closed = true; }
+        if (ov.has('shelves-page')) { this._closeShelvesPage(); closed = true; }
         return closed;
     }
 
@@ -6646,120 +6621,6 @@ class VirtualBookshelf {
         return true;
     }
 
-    async saveBookshelfForm() {
-        const nameInput = document.getElementById('bookshelf-name');
-        const parentSelect = document.getElementById('bookshelf-parent');
-        const iconNameInput = document.getElementById('bookshelf-icon-name');
-        const descriptionInput = document.getElementById('bookshelf-description');
-
-        const name = nameInput.value.trim();
-        if (!name) {
-            toast('本棚の名前が空です。');
-            nameInput.focus();
-            return;
-        }
-
-        // slug は URL・ファイル名の正本キー (ADR-009)。手動入力 UI は廃止し自動採番に一本化。
-        // 編集時は既存 slug を維持 (リネームしない)、新規は bookshelf1, bookshelf2 ... を自動付与。
-        const slug = this.currentEditingBookshelf
-            ? (this.currentEditingBookshelf.id || this._generateDefaultSlug())
-            : this._generateDefaultSlug();
-
-        const parentId = parentSelect.value || null;   // "" = トップ階層(ルート)
-        const meta = {
-            name,
-            slug,
-            iconName: iconNameInput.value.trim() || 'library',
-            description: descriptionInput.value.trim()
-        };
-
-        // 同じ親の下の同名は、書き換える前に止める (イシュー#745)。フォームは開いたまま・何も保存しない
-        // (空の名前と同じ出し方)。作る＝(名前, 選んだ親)。編集＝名前が変わる時は (新しい名前, 今の親)、親が変わる時は
-        // (新しい名前, 新しい親)。移す確認でキャンセルすると今の親に残るので、両方を保つ。manager 側の throw は保険。
-        const conflictMsg = this._shelfFormNameConflict(name, parentId);
-        if (conflictMsg) {
-            toast(conflictMsg);
-            nameInput.focus();
-            return;
-        }
-
-        let _emitCreated = null, _emitUpdated = null;
-        let _reparented = false;
-        try {
-            if (this.currentEditingBookshelf) {
-                const editing = this.currentEditingBookshelf;
-                const editKey = this.bookshelfManager._keyOf(editing);
-                const _prevMeta = { ...editing };
-                // 親以外のフィールドを更新 (parent は meta に含めず update では触らない)
-                this.bookshelfManager.update(editKey, meta);
-                _emitUpdated = { prev: _prevMeta, key: editKey };
-                // 親変更は確認ダイアログ + 本の補充フロー経由 (H2-2 と共用)。
-                // ルートを表す値 (null/''/allInternalId/'all') は正規化して比較し、
-                // 親が実際に変わった時だけ確認を出す (無変更編集で警告が出るのを防ぐ)。
-                const curParent = this._normalizeParentKey(editing.parent);
-                const newParent = this._normalizeParentKey(parentId);
-                if (newParent !== curParent) {
-                    _reparented = await this._applyReparentWithConfirm(editKey, newParent);
-                    // キャンセル時は親のみ据え置き (他フィールドは保存済み)
-                }
-                // slug 変更があれば rename（ファイル削除も走る）
-                if (slug !== editing.id) {
-                    await this.bookshelfManager.rename(editKey, slug);
-                }
-            } else {
-                const created = this.bookshelfManager.create({ ...meta, parent: parentId || undefined });
-                _emitCreated = created || { ...meta, id: slug };
-            }
-        } catch (e) {
-            toast(`${e.message}`);
-            return;
-        }
-
-        await this.saveUserData();
-        // プラグイン通知 (保存確定後)
-        if (this.pluginAPI) {
-            if (_emitCreated) this.pluginAPI._emit('bookshelf:created', { meta: _emitCreated });
-            if (_emitUpdated) {
-                const cur = this.bookshelfManager.getBySlug(slug) || this.bookshelfManager.getByInternalId(_emitUpdated.key);
-                this.pluginAPI._emit('bookshelf:updated', { meta: cur ? { ...cur } : { ...meta }, prev: _emitUpdated.prev });
-            }
-        }
-        this.updateBookshelfSelector();    // popover + サイドバーツリー再描画
-        this.renderBookshelfList();        // 本棚管理モーダル
-        this.renderBookshelfOverview();    // ホーム本棚カード
-        this._updateBookshelfViewTitle();  // 現在開いている本棚のタイトル
-        // 開いている詳細の本棚のチップと選択肢 (イシュー#623)。親を付け替えた時は、子の本棚の本まで新しい親へ補充される
-        const changed = _emitUpdated
-            ? (this.bookshelfManager.getBySlug(slug) || this.bookshelfManager.getById(_emitUpdated.key))
-            : _emitCreated;
-        const changedShelves = changed ? [changed] : [];
-        if (changed && _reparented) changedShelves.push(...this.bookshelfManager.getDescendants(this.bookshelfManager._keyOf(changed)));
-        this._applyShelfChangeToDetail(changedShelves);
-        this.closeBookshelfForm();
-    }
-
-    // 本棚フォームの保存前の同名の検査 (イシュー#745)。止める時は文言、通す時は null。
-    _shelfFormNameConflict(name, parentId) {
-        const bm = this.bookshelfManager;
-        const editing = this.currentEditingBookshelf;
-        if (!editing) {
-            const c = bm.findSiblingNameConflict(name, parentId || null);
-            return c ? bm.nameConflictMessage(c.name, parentId || null, 'name') : null;
-        }
-        const editKey = bm._keyOf(editing);
-        const norm = bm.constructor.normalizeShelfName;
-        const nameChanged = norm(name) !== norm(editing.name);
-        if (nameChanged) {
-            const c = bm.findSiblingNameConflict(name, editing.parent, editKey);
-            if (c) return bm.nameConflictMessage(c.name, editing.parent, 'name');
-        }
-        if (this._normalizeParentKey(parentId) !== this._normalizeParentKey(editing.parent)) {
-            const c = bm.findSiblingNameConflict(name, parentId || null, editKey);
-            if (c) return bm.nameConflictMessage(c.name, parentId || null, nameChanged ? 'name' : 'move');
-        }
-        return null;
-    }
-
     // 本棚そのものの変更 (名前・アイコンの変更・作成・親の付け替え・削除) を、開いている本の詳細の本棚セクションへ反映する
     // (イシュー#623)。渡す本は、変わった本棚に入っている本と、開いている詳細の本。所属ではなく本棚そのものが変わるので、
     // 開いている本がその本棚に入っていなくても書き換える (編集モードの「本棚を追加」の選択肢には、入っていない本棚が並ぶ)。
@@ -6802,6 +6663,7 @@ class VirtualBookshelf {
         if (!result) return;
 
         await this.saveUserData();
+        this._shelfSavedAt = Date.now();
         // 削除された本棚 (カスケード分も含む)。消す前に受け取った本棚なので、入っていた本 (books) はそのまま残っている
         const removed = _removedTargets.length ? _removedTargets : [bookshelf];
         // プラグイン通知
@@ -6827,6 +6689,14 @@ class VirtualBookshelf {
         const cur = this.currentBookshelf;
         if (!cur || !removed.some(t => t.id === cur || t.internalId === cur)) return;
         if (!document.body.classList.contains('app-view-bookshelf')) {
+            this.currentBookshelf = 'all';
+            this.applyFilters();
+            return;
+        }
+        // 本棚管理のページから消した時は、ページを残したまま、下の行き先だけ「すべての本」にする (イシュー#1114)。
+        // 下の段の URL は消えた本棚を指しているので、戻って着いた時に _applyRoute が「すべての本」へ替える
+        if (this._overlays().has('shelves-page')) {
+            removed.forEach((t) => (this._shelvesRemovedOnPage || (this._shelvesRemovedOnPage = new Set())).add(t.id));
             this.currentBookshelf = 'all';
             this.applyFilters();
             return;
@@ -7868,14 +7738,13 @@ class VirtualBookshelf {
             'book-memo-modal': () => this._reopenBookMemo(st.asin),
             'art-fs': () => this._reopenArtFs(st),
             'command-palette': () => this._openPalette(),
-            'bookshelf-modal': () => this.showBookshelfManager(),
+            'shelves-page': () => this.showBookshelfManager({ edit: st.edit || null }),
             'exclusions-modal': () => this.showExclusionsModal(),
             'shortcut-help-modal': () => this.showShortcutHelp(),
             'import-modal': () => this.showImportModal(),
             'add-book-modal': () => this.showAddBookModal(),
             'report-modal': () => this.openReportModal(st.url),
             'plugin-settings-modal': () => this._openPluginSettings(st.pluginId),
-            'bookshelf-form-modal': () => this._reopenBookshelfForm(st),
             'icon-picker-modal': () => this.openIconPicker({ title: st.pickerTitle, current: st.pickerCurrent }),
             'descendants-pick-modal': () => this._reopenDescendantsPick(st),
             'art-viewing': () => this._reopenArtViewing(st),
@@ -7957,7 +7826,7 @@ class VirtualBookshelf {
         S.define('art-fs', Object.assign({}, artFace, { overlay: false }));
         // 段だけ Surface 経由にする面 (overlays へは各画面が今どおり hist:false で載せる・または overlays を使わない面)。
         // 載せ替え前の _modalHistPush/_modalHistPop と同じ判定・同じ呼び順 (イシュー#509 U3 step3)
-        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'bookshelf-form-modal', 'bookshelf-modal', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'publish-pages-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
+        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'publish-pages-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
         S.define('settings-cat', { overlay: false, reloadKeep: true }); // イシュー#1110: reloadKeep = 読み直しても写しのまま開き直せる (設定・節・プラグイン)
         // イシュー#513 S6: report-modal だけ reloadReopen:true(リロードでも開き直してよい・
         // nav-state.js boot() の o.canReloadReopen が見る)。sessionStorage の pendingReport から
@@ -7974,6 +7843,8 @@ class VirtualBookshelf {
         S.define('settings-modal', { overlay: false, exit: 'page', bottomNav: true, reloadKeep: true, parent: () => this._settingsParentRoute() }); // 行き先の1つ (PCは←無し・§4-2)
         // イシュー#943: プラグインの専用ページ。親は設定の一覧 (直に開いた時も同じ)。再読み込みは URL の着地で開き直す。
         // close は ESC (.modal-close を持たない面) と戻るの閉じ方
+        // イシュー#1114: 本棚管理のページ。親は「すべての本」(直に開いた時の←の行き先)
+        S.define('shelves-page', { overlay: false, exit: 'page', reloadKeep: true, bottomNav: true, unwind: true, parent: { view: 'bookshelf', slug: 'all' }, close: (o) => this._closeShelvesPage(o || {}) });
         S.define('plugins-page', { overlay: false, exit: 'page', reloadKeep: true, unwind: true, parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });
         // ホームの編集モード (イシュー#511 X1 W8): overlay(DOM)を持たない状態トグル。exit:'edit'=Esc/戻るは
         // 完了と同じ(_exitEditMode)。hist は既定のまま=どの幅でも段を積み、戻るで抜けられる
