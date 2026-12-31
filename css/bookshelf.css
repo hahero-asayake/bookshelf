@@ -9261,6 +9261,7 @@ body.plugin-dark #shelves-page { --tree-line: #5a6272; --saved: #6fcf8f; --off-f
 .shelf-row.is-open, .shelf-editor { background: var(--accent-bg); }
 .shelf-grip { display: grid; align-self: start; place-items: center; width: var(--g); height: 44px; color: var(--off-fg); cursor: grab; touch-action: none; user-select: none; }
 .shelf-row[data-special="1"] .shelf-grip { cursor: default; }
+.shelf-row.is-open .shelf-grip { color: var(--line-ctl); } /* 開いた行の薄い青の地では、--off-fg だと濃さが 3:1 に届かない (ui-standards AC) */
 .shelf-icon { display: inline-flex; align-self: start; justify-self: end; padding-top: 14px; color: var(--fg2); }
 .shelf-row.is-top .shelf-icon { color: var(--accent-text); }
 .shelf-name { align-self: start; min-height: 44px; padding: 10px 16px 10px 12px; border: none; background: none; color: var(--fg); font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.5; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
