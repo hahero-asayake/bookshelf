@@ -133,7 +133,7 @@ for (const mobile of [false, true]) {
             await expect(chips).not.toContainText('お気に入り');
         });
 
-        test('自動の本棚の一括バーに「先頭に移動」「本棚から外す」は出ず、追加先・本の詳細の「本棚を追加」に自動の本棚は無い', async ({ page }) => {
+        test('自動の本棚の一括バーに「先頭へ移動」「本棚から外す」は出ず、追加先・本の詳細の「本棚を追加」に自動の本棚は無い', async ({ page }) => {
             await boot(page);
             const tree = await showTree(page, mobile);
             await tree.locator('.tree-node[data-smart="1"]').click();

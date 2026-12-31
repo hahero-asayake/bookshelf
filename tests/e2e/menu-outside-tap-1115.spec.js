@@ -72,7 +72,7 @@ const MENUS = [
     ['本棚の検索', bootShelf, '#toggle-search', '#search-popover', '#current-bookshelf-title'],
     ['本棚のしぼり込み', bootShelf, '#toggle-filter', '#filter-popover', '#current-bookshelf-title'],
     ['本棚の表示', bootShelf, '#toggle-display', '#display-popover', '#current-bookshelf-title'],
-    ['複数選択の「本棚に追加」', bootBulk, '#bulk-add-shelf', '#bulk-shelf-popover', '#current-bookshelf-title'],
+    ['本を選択している時の「本棚に追加」', bootBulk, '#bulk-add-shelf', '#bulk-shelf-popover', '#current-bookshelf-title'],
     ['記事の行の ⋯', bootList, '#art-list .pp-row-more', '#art-row-menu', '#publish-pages-modal .modal-header h2'],
     ['記事の ⋯', bootEditor, '#art-more-btn', '#art-more-menu', '#art-needs'],
     ['記事のブロックの ⋯', bootEditor, 'IFRAME .art-cv-more', '#art-blk-menu', '#art-needs', true],

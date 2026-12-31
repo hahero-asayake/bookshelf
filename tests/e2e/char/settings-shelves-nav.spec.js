@@ -140,7 +140,7 @@ const L_WIDTHS = ['char-390', 'char-768', 'char-1024', 'char-1440', 'char-1920']
 
 test.describe('L: 本棚', () => {
     for (const name of L_WIDTHS) {
-        test(`L1@${name}: 一覧で複数選択→一括で本棚に追加できる`, async ({ page }, testInfo) => {
+        test(`L1@${name}: 一覧で本を選択→一括で本棚に追加できる`, async ({ page }, testInfo) => {
             test.skip(testInfo.project.name !== name, `この端末専用`);
             await bootApp(page);
             await openAllShelf(page);
@@ -148,7 +148,7 @@ test.describe('L: 本棚', () => {
             await expect(page.locator('body')).toHaveClass(/select-mode/);
             await page.locator('.book-item').first().click();
             await expect(page.locator('#bulk-bar')).toBeVisible();
-            await expect(page.locator('#bulk-count')).toHaveText('1 冊選択中');
+            await expect(page.locator('#bulk-count')).toHaveText('1冊を選択中');
             await page.click('#bulk-add-shelf');
             await expect(page.locator('#bulk-shelf-popover')).toBeVisible();
             const target = page.locator('#bulk-shelf-popover [data-bookshelf-id], #bulk-shelf-popover button, #bulk-shelf-popover .tree-node').filter({ hasText: 'テスト本棚' }).first();

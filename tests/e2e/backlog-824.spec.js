@@ -60,23 +60,25 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
         test.use({ viewport: vp });
         test('本を選んで一番下まで流しても、一括バーが画面の中に見えていて押せる', async ({ page }) => {
             await boot(page);
-            // 「すべての本」(150冊) を開く (ホームでは複数選択のボタンが出ない)
+            // 「すべての本」(150冊) を開く (ホームでは「選択」のボタンが出ない)
             await page.evaluate(() => window.bookshelf.switchBookshelf(window.bookshelf.userData.bookshelves.find((b) => b.isSpecial).id));
             await page.locator('#toggle-select-mode').filter({ visible: true }).first().click();
             const items = page.locator('#bookshelf .book-item');
             await expect(items.first()).toBeVisible();
             await items.nth(0).click();
             await expect(page.locator('#bulk-bar')).toBeVisible();
-            await expect(page.locator('#bulk-count')).toHaveText('1 冊選択中');
+            await expect(page.locator('#bulk-count')).toHaveText('1冊を選択中');
             // 本の一覧が流れる箱を一番下まで流す (人の操作に近いよう、最後の本を画面へ出す)
             await items.last().scrollIntoViewIfNeeded();
             await expect.poll(async () => {
                 const s = await barState(page);
                 return s.top >= 0 && s.bottom <= s.vh + 0.5 && s.onTop;
             }).toBe(true);
-            // 流した後もバーのボタンで操作できる (選択解除で選ぶ数が0になる)
-            await page.locator('#bulk-clear').click();
-            await expect(page.locator('#bulk-count')).toHaveText('0 冊選択中');
+            // 流した後もバーのボタンで操作できる ([すべて選択] → [選択をすべて解除] で選ぶ数が0になる)
+            await page.locator('#bulk-all').click();
+            await expect(page.locator('#bulk-all')).toHaveText('選択をすべて解除');
+            await page.locator('#bulk-all').click();
+            await expect(page.locator('#bulk-count')).toHaveText('0冊');
             await expect(page.locator('#bookshelf .book-item.selected')).toHaveCount(0);
         });
     });

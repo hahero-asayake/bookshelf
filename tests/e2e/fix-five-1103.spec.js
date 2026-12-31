@@ -1,5 +1,5 @@
 // イシュー#1103: 使い始めの人の点検で見つかった不具合5件の再発防止。幅1280 と 390 の両方で、画面の操作で見る。
-//   72 本棚の選び … 画面の印・「N 冊選択中」・操作の対象が合う (検索や絞り込みで隠れた本も選びに残り、消す確かめに何冊かを書く)
+//   72 本棚の選び … 画面の印・「N冊を選択中」・操作の対象が合う (検索や絞り込みで隠れた本も選びに残り、消す確かめに何冊かを書く)
 //   18 確かめの箱 … 消す確かめは［キャンセル］から始まり、開いてそのままの Enter では消えない
 //   79 「すべて見る」… プラグインが絞った一覧は、「すべての本」を開き直すと外れる
 //   59 取り込みの数 … 新規・取込済・除外済が、貼ったデータの中の冊数になる
@@ -61,10 +61,11 @@ async function search(page, text) {
     if (!await box.isVisible()) await page.locator('#toggle-search').click();
     await box.fill(text);
 }
-// 画面の印の数と「N 冊選択中」。hidden = 選んだ中の、いま見えていない冊数
+// 画面の印の数と「N冊を選択中」(0冊の時は「0冊」)。hidden = 選んだ中の、いま見えていない冊数
 async function expectSelection(page, { marks, hidden = 0 }) {
     await expect(marked(page)).toHaveCount(marks);
-    await expect(page.locator('#bulk-count')).toHaveText(`${marks + hidden} 冊選択中`);
+    const n = marks + hidden;
+    await expect(page.locator('#bulk-count')).toHaveText(n ? `${n}冊を選択中` : '0冊');
 }
 const cfm = (page) => page.locator('.cfm-overlay');
 const HIDDEN_NOTE = 'いま見えていない本を';
@@ -84,7 +85,7 @@ for (const width of [1280, 390]) {
             await pick(page, 2);
             await expectSelection(page, { marks: 2 });
             await page.locator('#bulk-exclude').click();
-            await expect(cfm(page).locator('.cfm-message')).toContainText('選択した 2 冊');
+            await expect(cfm(page).locator('.cfm-message')).toContainText('選択した2冊');
             await expect(cfm(page).locator('.cfm-message')).not.toContainText(HIDDEN_NOTE);
             await cfm(page).locator('.cfm-ok').click();
             await expect(cards(page)).toHaveCount(TOTAL - 2);
@@ -108,8 +109,8 @@ for (const width of [1280, 390]) {
             await pick(page, 9);
             await expectSelection(page, { marks: 1, hidden: 2 });
             await page.locator('#bulk-exclude').click();
-            await expect(cfm(page).locator('.cfm-message')).toContainText('選択した 3 冊');
-            await expect(cfm(page).locator('.cfm-message')).toContainText('いま見えていない本を 2 冊含みます。');
+            await expect(cfm(page).locator('.cfm-message')).toContainText('選択した3冊');
+            await expect(cfm(page).locator('.cfm-message')).toContainText('いま見えていない本を2冊含みます。');
             await page.keyboard.press('Escape');
             await expect(cfm(page)).toHaveCount(0);
             // 検索を消すと印が戻り、見えない本が無いので1行も出ない
@@ -117,7 +118,7 @@ for (const width of [1280, 390]) {
             await expect(cards(page)).toHaveCount(TOTAL);
             await expectSelection(page, { marks: 3 });
             await page.locator('#bulk-exclude').click();
-            await expect(cfm(page).locator('.cfm-message')).toContainText('選択した 3 冊');
+            await expect(cfm(page).locator('.cfm-message')).toContainText('選択した3冊');
             await expect(cfm(page).locator('.cfm-message')).not.toContainText(HIDDEN_NOTE);
             await page.keyboard.press('Escape');
         });
@@ -135,8 +136,8 @@ for (const width of [1280, 390]) {
             await expect(cards(page)).toHaveCount(3);
             await expectSelection(page, { marks: 1, hidden: 1 });
             await page.locator('#bulk-remove-shelf').click();
-            await expect(cfm(page).locator('.cfm-message')).toContainText('選択した 2 冊');
-            await expect(cfm(page).locator('.cfm-message')).toContainText('いま見えていない本を 1 冊含みます。');
+            await expect(cfm(page).locator('.cfm-message')).toContainText('選択した2冊');
+            await expect(cfm(page).locator('.cfm-message')).toContainText('いま見えていない本を1冊含みます。');
             await cfm(page).locator('.cfm-ok').click();
             await expectSelection(page, { marks: 0 });
             await search(page, '');
@@ -159,7 +160,7 @@ for (const width of [1280, 390]) {
             await expect(card(page, 1)).toHaveClass(/selected/);
         });
 
-        test('72 並び替え・「先頭に移動」の後も、印と冊数が残る', async ({ page }) => {
+        test('72 並び替えの後は印と冊数が残り、「先頭へ移動」の後は0冊に戻って選択の状態が続く', async ({ page }) => {
             await boot(page, width);
             await openShelf(page, '見本の本棚');
             await page.locator('#toggle-select-mode').click();
@@ -170,7 +171,8 @@ for (const width of [1280, 390]) {
             await goHome(page); await openShelf(page, '見本の本棚');
             await page.locator('#bulk-move-front').click();
             await expect(cards(page).first()).toHaveAttribute('data-asin', books[3].asin);
-            await expectSelection(page, { marks: 1 });
+            await expectSelection(page, { marks: 0 }); // イシュー#1125: 4つの操作の後は0冊 (設計書24 K-2)
+            await expect(page.locator('#bulk-bar')).toBeVisible();
         });
 
         test('18 消す確かめは［キャンセル］から始まり、そのままの Enter では消えない', async ({ page }) => {

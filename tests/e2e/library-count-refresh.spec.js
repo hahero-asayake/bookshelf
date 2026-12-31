@@ -171,7 +171,7 @@ test('冊数が変わる操作のあと、再読込なしで左ツリーの「�
         await expect(page.locator('#exclusions-modal')).not.toHaveClass(/show/);
     });
 
-    await test.step('一括除外 (複数選択で2冊): 左ツリーが 1', async () => {
+    await test.step('一括除外 (本を2冊選択): 左ツリーが 1', async () => {
         await openAllShelf(page);
         await page.locator('#toggle-select-mode').click();
         await page.locator(`#bookshelf .book-item[data-asin="${ASINS[1]}"]`).first().click();
@@ -254,7 +254,7 @@ test('評価・本棚の所属を変えたあと、再読込なしでホーム�
         await page.locator(`#bookshelf .book-item[data-asin="${B}"]`).first().click();
         await page.locator('#bulk-add-shelf').click();
         await page.locator(`#bulk-shelf-list [data-bs-internal="${SHELF.internalId}"]`).click();
-        await expect(page.locator('.toast-success', { hasText: `1 冊を「${SHELF.name}」に追加しました` })).toBeVisible();
+        await expect(page.locator('.toast-success', { hasText: `1冊を「${SHELF.name}」に追加しました` })).toBeVisible();
         await expect(sidebarShelfCount(page)).toHaveText('2');
         await page.locator('#toggle-select-mode').click();
         await expect(page.locator('body')).not.toHaveClass(/select-mode/);

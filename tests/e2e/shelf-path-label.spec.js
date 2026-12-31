@@ -172,7 +172,7 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
 
         test('H2・H4・H7・H5・M6・M7：一括の一覧・通知・確認と、削除・親の選択・移動の文がパスで出る', async ({ page }) => {
             await boot(page);
-            // H2・H4・H7: 「漫画 / SF」を開き、複数選択で2冊を選ぶ (画面のボタンと本のクリック)
+            // H2・H4・H7: 「漫画 / SF」を開き、本を2冊選択する (画面のボタンと本のクリック)
             await page.evaluate(() => window.bookshelf.switchBookshelf('s09'));
             await page.locator('#toggle-select-mode').filter({ visible: true }).first().click();
             const items = page.locator('#bookshelf .book-item');
@@ -197,10 +197,13 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
             await page.locator('#bulk-shelf-list .bookshelf-popover-item').last().click({ trial: true, timeout: 5000 });
             // H4: 「漫画 / SF」へ追加 → 通知
             await page.locator('#bulk-shelf-list [data-bs-internal="s09x"]').click();
-            await expect(toastText(page, '2 冊を「漫画 / SF」と親の本棚（')).toBeVisible();
-            // H7: 「本棚から外す」→ 確認の文
+            await expect(toastText(page, '2冊を「漫画 / SF」と親の本棚（')).toBeVisible();
+            // H7: 「本棚から外す」→ 確認の文。操作の後は0冊に戻る (イシュー#1125・設計書24 K-2) ので、選び直す
+            await expect(page.locator('#bulk-count')).toHaveText('0冊');
+            await items.nth(0).click();
+            await items.nth(1).click();
             await page.locator('#bulk-remove-shelf').click();
-            await expect.poll(() => page.evaluate(() => window.__confirms.join('\n'))).toContain('冊を「漫画 / SF」から外しますか？');
+            await expect.poll(() => page.evaluate(() => window.__confirms.join('\n'))).toContain('選択した2冊を「漫画 / SF」から外しますか？');
             // H5: 小説 / SF の削除の確認 (木の「…」が呼ぶ関数)・子孫の一覧もパス
             await page.evaluate(() => window.bookshelf.deleteBookshelf('s07'));
             await expect.poll(() => page.evaluate(() => window.__confirms.join('\n'))).toContain('本棚「小説 / SF」を削除しますか？');

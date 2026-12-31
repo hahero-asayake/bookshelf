@@ -100,7 +100,7 @@ describe('importSelectedBooks: 新フィールドの保存 (イシュー#41)', (
         expect(after.lendingStatus).toBe('Terminated');
     });
 
-    it('同一 ASIN 再取込で並び順に影響する books 配列の位置が変わらない (先頭に移動しない)', async () => {
+    it('同一 ASIN 再取込で並び順に影響する books 配列の位置が変わらない (先頭へ移動しない)', async () => {
         await bm.importSelectedBooks([makePayloadBook({ asin: 'B1', title: '本1' })]);
         await bm.importSelectedBooks([makePayloadBook({ asin: 'B2', title: '本2' })]);
         await bm.importSelectedBooks([makePayloadBook({ asin: 'B1', title: '本1(更新)', statusFromPlatformSearch: 'Revoked' })]);
