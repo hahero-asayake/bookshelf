@@ -6565,21 +6565,47 @@ class VirtualBookshelf {
         }
         const html = rows.join('');
         if (bar._statusHtml !== html) {
-            // 中身が変わった時だけ作り直す (30秒ごと・focus の再評価で、開いている面の背後の inert や帯を作り直さない)
+            // 中身が変わった時だけ描き直す (30秒ごと・focus の再評価で、開いている面の背後の inert や帯を作り直さない)
             bar._statusHtml = html;
-            bar.innerHTML = html;
-            // 保存の失敗・未保存の行 (data-sync-failure の有無だけで決める・イシュー#660) は、面より前の帯にまとめる
-            const urgent = bar.querySelectorAll(':scope > .status-row[data-sync-failure]');
-            if (urgent.length) {
-                const wrap = document.createElement('div');
-                wrap.className = 'status-urgent';
-                wrap.setAttribute('data-ov-above', '');
-                urgent.forEach((r) => wrap.appendChild(r));
-                bar.prepend(wrap);
-            }
+            this._patchStatusRows(bar, rows);
         }
         bar.hidden = rows.length === 0;
         this._syncStatusUrgent(bar);
+    }
+
+    // 状態バーの行を、変わった行だけ入れ替える。変わらない行と帯 (.status-urgent) は外しも動かしもしない (イシュー#1128):
+    // 押している間に別の行 (「最新のデータを確認中」等) が出入りしても、押したボタンが残って click が届く
+    _patchStatusRows(bar, rows) {
+        // 行は _updateStatusBar が決めた順に並び、同じ行は2つ出ない＝要らない行を消し、足りない行を差し込めば揃う
+        const patch = (parent, list) => {
+            const want = new Set(list.map((r) => r.html));
+            const rowsNow = () => [...parent.children].filter((c) => c.classList.contains('status-row'));
+            rowsNow().forEach((c) => { if (!want.has(c._rowHtml)) c.remove(); });
+            let at = rowsNow()[0] || null;
+            for (const r of list) {
+                if (at && at._rowHtml === r.html) { at = at.nextElementSibling; continue; }
+                r.el._rowHtml = r.html;
+                parent.insertBefore(r.el, at);
+            }
+        };
+        const made = rows.map((html) => {
+            const t = document.createElement('template');
+            t.innerHTML = html;
+            return { html, el: t.content.firstElementChild };
+        });
+        // 保存の失敗・未保存の行 (data-sync-failure の有無だけで決める・イシュー#660) は、面より前の帯にまとめる
+        const isUrgent = (r) => r.el.hasAttribute('data-sync-failure');
+        const urgent = made.filter(isUrgent);
+        let wrap = bar.querySelector(':scope > .status-urgent');
+        if (urgent.length && !wrap) {
+            wrap = document.createElement('div');
+            wrap.className = 'status-urgent';
+            wrap.setAttribute('data-ov-above', '');
+            bar.prepend(wrap);
+        }
+        if (urgent.length) patch(wrap, urgent);
+        else if (wrap) wrap.remove();
+        patch(bar, made.filter((r) => !isUrgent(r)));
     }
 
     // 保存の失敗・未保存の帯 (イシュー#660): 帯の高さを --status-urgent-h へ書き (外枠と全画面の面を下げる・css)、

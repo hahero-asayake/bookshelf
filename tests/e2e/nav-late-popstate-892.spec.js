@@ -2,7 +2,10 @@
 // 開き直した面を閉じない (js/nav-state.js の着地待ちの印 _goInFlight)。
 // 遅れて届く形を毎回作る: history.go を一度だけ預かり、次の pushState の直後に本物の go(n-1) を出す
 // (= 行き先は go を出した時点のエントリ・着地は push の後。WebKit・Chromium で実測した逆順と同じ履歴の形)。
+// イシュー#1128: 閉じた時の go(-k) の着地の前に、もう1つ閉じる・起動が終わって URL を読む、の2つの順でも、閉じた設定を開き直さない。
 import { test, expect } from './helpers/test-base.js';
+import { openSettingsByClick } from './helpers/settings.js';
+import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, HUB_BASE } from './helpers/gate-hub.js';
 import { devices } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -86,5 +89,74 @@ test.describe('イシュー#892 遅れて届く閉じた時の戻るで、開き
             await window.bookshelf.openPublishPagesModal();
         });
         await expectKeptThenBackForward(page);
+    });
+});
+
+// 設定の面が閉じた後に、もう一度開いた回数を数える (chromium は途中で開き直しても最後は閉じるので、終わりの形だけでは分からない)
+const watchReopen = (page) => page.evaluate(() => {
+    const el = document.querySelector('#settings-modal');
+    const w = window.__settings1128 = { closed: 0, reopened: 0 };
+    let shown = el.classList.contains('show');
+    new MutationObserver(() => {
+        const s = el.classList.contains('show');
+        if (s !== shown) { shown = s; if (s) w.reopened++; else w.closed++; }
+    }).observe(el, { attributes: true, attributeFilter: ['class'] });
+});
+async function expectSettingsStayedClosed(page) {
+    // 戻るが全部着地した形 = 起動の時のエントリ (ホーム・段なし)
+    await expect.poll(() => page.evaluate(() => [location.hash, history.state])).toEqual(['', null]);
+    await expect(page.locator('#settings-modal')).toBeHidden();
+    expect(await page.evaluate(() => window.__settings1128)).toEqual({ closed: 1, reopened: 0 });
+    expect(await page.evaluate(() => window.bookshelf.nav.state.faces)).toEqual([]);
+}
+
+test.describe('イシュー#1128 閉じた時の戻るが着地する前に次の事が起きても、閉じた設定を開き直さない', () => {
+    test('① 「手動で追加」を×で閉じ、着地の前に Esc で設定を閉じる', async ({ page }) => {
+        await boot(page);
+        await openSettingsByClick(page, 'library-section');
+        await page.locator('#add-book-manually').click();
+        await expect(page.locator('#add-book-modal')).toHaveClass(/show/);
+        await watchReopen(page);
+        await page.evaluate(async () => {
+            document.querySelector('#add-book-modal-close').click();
+            await Promise.resolve(); await Promise.resolve(); // 1つ目の go は microtask で出る。着地 (popstate) はまだ来ない
+            document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        });
+        await expectSettingsStayedClosed(page);
+    });
+
+    test('② 端末にデータの無い起動で、設定を閉じた戻るの着地の前に起動が終わる', async ({ page }) => {
+        const hub = createHubStateForTest();
+        seedHubDataForTest(hub);
+        await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
+        await mockHubForTest(page, hub);
+        // 起動の終わりの直前 (プラグインの一覧の応答) で止める。蔵書はもう読めていて、画面は押せる
+        let release, reached;
+        const held = new Promise((r) => { release = r; });
+        const atPlugins = new Promise((r) => { reached = r; });
+        await page.route((url) => url.origin === HUB_BASE && url.pathname === '/data/plugins', async (route) => {
+            if (route.request().method() === 'GET') { reached(); await held; }
+            return route.fallback();
+        });
+        // 閉じた時の go を預かり、後で出す (着地が起動の終わりより遅い形を毎回作る)
+        await page.addInitScript(() => {
+            const s = window.__go1128 = { hold: false, held: [] };
+            const og = window.history.go.bind(window.history);
+            window.history.go = (n) => { if (s.hold) s.held.push(n); else og(n); };
+            s.release = () => { s.hold = false; s.held.splice(0).forEach((n) => og(n)); };
+        });
+        await page.goto('index.html');
+        await atPlugins;
+        await openSettingsByClick(page, 'library-section');
+        await watchReopen(page);
+        await expect(page.locator('#loading')).toBeVisible(); // まだ起動の途中
+        await page.evaluate(() => { window.__go1128.hold = true; });
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#settings-modal')).toBeHidden();
+        expect(await page.evaluate(() => [window.__go1128.held.length, location.hash])).toEqual([1, '#/settings']);
+        release();
+        await expect(page.locator('#loading')).toBeHidden(); // 起動の終わり = URL を読んだ後
+        await page.evaluate(() => window.__go1128.release());
+        await expectSettingsStayedClosed(page);
     });
 });

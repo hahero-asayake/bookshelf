@@ -352,3 +352,93 @@ describe('createNav: 直に開いた本と、着地の面の読み直し (イシ
         expect(closed).toEqual(['plugins-page', 'settings-modal']); expect(nav.state.faces).toEqual([]); expect(L.hash).toBe('#/bookshelf/all');
     });
 });
+
+// イシュー#1128: 前の自分の go が着地するまで、次の go を出さない (js/nav-state.js の _awaitingLanding・GO_LANDING_MS)
+describe('createNav: 閉じた戻るの着地の前に、続けて閉じる (イシュー#1128)', () => {
+    // 時計は偽物: advance(ms) で進めた分だけ、時刻の来たタイマーが動く
+    function fakeClock() {
+        let t = 0, seq = 0; const timers = new Map();
+        return {
+            now: () => t,
+            setTimeout: (fn, ms) => { timers.set(++seq, { at: t + ms, fn }); return seq; },
+            clearTimeout: (id) => { timers.delete(id); },
+            advance(ms) { t += ms; for (const [id, x] of [...timers]) if (x.at <= t) { timers.delete(id); x.fn(); } },
+            get size() { return timers.size; }
+        };
+    }
+    function setup() {
+        const { H, L, D } = lateEnv('');
+        const clock = fakeClock(), closed = [], reopened = [];
+        const nav = N.createNav(null, { history: H, location: L, document: D, parse: parse1110, reopeners: (id) => () => { reopened.push(id); }, now: clock.now, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
+        const closer = (id) => () => { closed.push(id); return true; };
+        nav.boot();
+        nav.openRoute('settings-modal', null, closer('settings-modal'), { view: 'settings' });
+        nav.open('settings-cat', { cat: 'library-section' }, closer('settings-cat'));
+        nav.open('add-book-modal', null, closer('add-book-modal'));
+        expect(H.idx).toBe(3);
+        return { H, L, nav, clock, closed, reopened, closer };
+    }
+    const gos = (H) => H.calls.filter((c) => c[0] === 'go').map((c) => c[1]);
+    const ids = (nav) => nav.state.faces.map((f) => f.id);
+    const landAll = async (H, nav) => { for (let i = 0; i < 6 && H.pending !== null; i++) { await nav.onPopstate(H.land()); await tick(); } };
+
+    it('上の面を閉じ、着地の前に親ごと閉じる: 2つ目の go は着地してから出て、設定を開き直さない', async () => {
+        const { H, L, nav, clock, closed, reopened } = setup();
+        nav.close('add-book-modal'); await tick();
+        nav.closeSettings({ view: 'main' }); await tick();
+        expect(gos(H)).toEqual([-1]); // まだ1つ目だけ
+        await nav.onPopstate(H.land());
+        expect(gos(H)).toEqual([-1, -2]);
+        await nav.onPopstate(H.land());
+        expect(H.idx).toBe(0); expect(L.hash).toBe(''); expect(ids(nav)).toEqual([]);
+        expect(closed).toEqual([]); expect(reopened).toEqual([]); // 閉じ手・開き手を呼ばない = 画面を触らない
+        clock.advance(10_000); await tick();
+        expect(gos(H)).toEqual([-1, -2]); expect(clock.size).toBe(0); // 着地が来たので、上限のタイマーは残らない
+    });
+    it('着地の前に別の面を開く・開いて閉じる: 今の面だけが残り、戻りすぎない', async () => {
+        const a = setup();
+        a.nav.close('add-book-modal'); await tick(); a.nav.closeSettings({ view: 'main' }); await tick();
+        a.nav.open('command-palette', null, a.closer('command-palette')); await tick();
+        await landAll(a.H, a.nav);
+        expect(ids(a.nav)).toEqual(['command-palette']); expect(a.closed).toEqual([]); expect(a.reopened).toEqual([]);
+        expect(a.H.idx).toBe(1); expect(a.H.entries[0].state).toBeNull(); expect(a.H.state.nav.faces.map((f) => f.id)).toEqual(['command-palette']);
+        a.H.back(); await a.nav.onPopstate(a.H.land()); // 戻る1回で閉じてホーム
+        expect(a.closed).toEqual(['command-palette']); expect(ids(a.nav)).toEqual([]); expect(a.H.idx).toBe(0);
+        // 1つ目の go の着地の前に、別の面を開いて閉じる: 積んだ段は着地で消えているので、続きの go は出さない
+        const b = setup();
+        b.nav.close('add-book-modal'); await tick();
+        b.nav.open('command-palette', null, b.closer('command-palette')); b.nav.close('command-palette'); await tick();
+        await landAll(b.H, b.nav);
+        expect(gos(b.H)).toEqual([-1]); expect(b.H.idx).toBe(2); expect(ids(b.nav)).toEqual(['settings-modal', 'settings-cat']);
+        expect(b.closed).toEqual([]); expect(b.reopened).toEqual([]); expect(b.nav.goPending()).toBe(false);
+        // 開く方が1つ多い時は、着地点の上に今の面を1段だけ積み直す
+        const c = setup();
+        c.nav.close('add-book-modal'); await tick();
+        c.nav.open('command-palette', null, c.closer('command-palette')); c.nav.open('icon-picker', null, c.closer('icon-picker')); c.nav.close('icon-picker'); await tick();
+        await landAll(c.H, c.nav);
+        expect(gos(c.H)).toEqual([-1]); expect(c.H.idx).toBe(3); expect(c.H.entries.length).toBe(4);
+        expect(ids(c.nav)).toEqual(['settings-modal', 'settings-cat', 'command-palette']); expect(c.closed).toEqual([]);
+    });
+    it('着地が来ないまま上限を過ぎたら、次の操作をしなくても続きの go が1回だけ出る。その後 goPending は偽になる', async () => {
+        const { H, nav, clock } = setup();
+        nav.close('add-book-modal'); await tick();
+        clock.advance(1000);
+        nav.closeSettings({ view: 'main' }); await tick();
+        clock.advance(1999); expect(gos(H)).toEqual([-1]); expect(nav.goPending()).toBe(true);
+        clock.advance(1); expect(gos(H)).toEqual([-1, -2]); expect(nav.goPending()).toBe(true); // 上限の時刻に出る (続きの着地待ち)
+        clock.advance(2999); expect(nav.goPending()).toBe(true);
+        clock.advance(1); expect(nav.goPending()).toBe(false);
+        clock.advance(10_000); await tick();
+        expect(gos(H)).toEqual([-1, -2]); expect(clock.size).toBe(0);
+    });
+    it('goPending: 閉じた時から着地までが真。閉じていない時・着地の後・着地が来ないまま上限を過ぎた後は偽', async () => {
+        const { H, nav, clock } = setup();
+        expect(nav.goPending()).toBe(false);
+        nav.close('add-book-modal'); expect(nav.goPending()).toBe(true); // go を出す前 (microtask の前) から
+        await tick(); expect(nav.goPending()).toBe(true);
+        await nav.onPopstate(H.land()); expect(nav.goPending()).toBe(false);
+        nav.close('settings-cat'); await tick(); expect(nav.goPending()).toBe(true);
+        clock.advance(2999); expect(nav.goPending()).toBe(true);
+        clock.advance(1); expect(nav.goPending()).toBe(false);
+    });
+});

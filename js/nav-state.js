@@ -401,9 +401,15 @@
 
     // ===== 段階③ 骨組み: 履歴の唯一の書き手・popstate の唯一の聞き手 (未接続・bookshelf.js からの呼び出しは次の commit) =====
     // 設計: tmp/359/stage3/design.md §3-4。opts は単体テスト用に差し替え可:
-    //   { history, location, document, parse(hash), reopeners: {id: (extra, snap) => void|Promise}, onLanded(snap, {animate:false,...}) }
+    //   { history, location, document, parse(hash), reopeners: {id: (extra, snap) => void|Promise}, onLanded(snap, {animate:false,...}),
+    //     now, setTimeout, clearTimeout }
+    // 自分の go の着地を待つ上限 (ミリ秒・イシュー#1128)。着地の来ない go (履歴の端で空振り) の後に、次の go を止めたままにしない
+    const GO_LANDING_MS = 3000;
     function createNav(app, opts) {
         const o = opts || {};
+        const now = o.now || (() => performance.now());
+        const later = o.setTimeout || ((fn, ms) => setTimeout(fn, ms));
+        const cancelLater = o.clearTimeout || ((id) => clearTimeout(id));
         const H = o.history || window.history;
         const L = o.location || window.location;
         const D = o.document || (typeof document !== 'undefined' ? document : null);
@@ -415,7 +421,10 @@
             url(route) { return `${L.pathname}${L.search}${formatRoute(route)}`; },
             _write(op, st, first) {
                 // イシュー#892: 自分の go が着地する前の書き込みを控える (push が1つでもあれば push)。着地の popstate で見分ける
-                if (this._goInFlight) this._goInFlight.wrote = (op === 'push' || this._goInFlight.wrote === 'push') ? 'push' : 'replace';
+                if (this._goInFlight) {
+                    this._goInFlight.wrote = (op === 'push' || this._goInFlight.wrote === 'push') ? 'push' : 'replace';
+                    if (op === 'push') this._goInFlight.pushes++;
+                }
                 const snap = snapshot(st || this.state, ++this.seq);
                 // 段の無いエントリ (ホーム/本棚/PC の本詳細) は旧と同じく state=null (旧 router._setHash の replaceState(null) /
                 // location.hash 代入と同じ。E2E は「行き先の無い段が残らない」を history.state===null で見る)。着地時は hash から復元する
@@ -427,14 +436,30 @@
             },
             // × / ESC で閉じた段の go(-k) は microtask で1回にまとめる (旧 _modalHistScheduleSync と同じ)。同じ操作の中で
             // 別の面を開いたら、閉じた段を新しい面へ引き継ぐ (push → replace・旧 _modalHistPush の excess と同じ・#259/#284 K2)
-            _pendingGo: 0, _goScheduled: false,
+            _pendingGo: 0, _goScheduled: false, _goTimer: null,
             _scheduleGo() {
                 if (this._goScheduled) return;
                 this._goScheduled = true;
                 const micro = (typeof queueMicrotask === 'function') ? queueMicrotask : ((fn) => Promise.resolve().then(fn));
                 // イシュー#892: go の行き先はブラウザが出した時点で決める (WebKit・Chromium で実測)。着地の popstate は後から届くので、
                 // 着地待ちの印に「出した時の写し」を控える (_write が着地前の書き込みを wrote に記す・onPopstate が1回で消す)
-                micro(() => { this._goScheduled = false; const n = this._pendingGo; this._pendingGo = 0; if (n < 0) { this._goInFlight = { wrote: null, expect: this.state, rag: !!this._replaceAfterGo }; try { H.go(n); } catch (_) { this._goInFlight = null; } } });
+                // イシュー#1128: 前の自分の go が着地するまで次の go は出さない。着地の前に出すと、行き先が閉じる前の段から数えられて手前で
+                // 止まり (WebKit)、その着地を「戻るで面が開いた」と読んで閉じた面を開き直す。続きは着地 (onPopstate) か、上限の時刻に出す
+                micro(() => {
+                    this._goScheduled = false;
+                    if (!this._awaitingLanding()) { this._issueGo(); return; }
+                    if (this._goTimer === null) this._goTimer = later(() => { this._goTimer = null; this._issueGo(); }, GO_LANDING_MS - (now() - this._goInFlight.at));
+                });
+            },
+            _awaitingLanding() { return !!this._goInFlight && now() - this._goInFlight.at < GO_LANDING_MS; },
+            _clearGoTimer() { if (this._goTimer !== null) { cancelLater(this._goTimer); this._goTimer = null; } },
+            _issueGo() {
+                this._clearGoTimer();
+                const n = this._pendingGo;
+                this._pendingGo = 0;
+                if (n >= 0) return;
+                this._goInFlight = { wrote: null, pushes: 0, expect: this.state, rag: !!this._replaceAfterGo, at: now() };
+                try { H.go(n); } catch (_) { this._goInFlight = null; }
             },
             // UI 入力の唯一の入口: reduce3 → historyOp → pushState / replaceState / go。履歴の操作が無くても写しが変わったら
             // (編集モード・extra 等) 現在のエントリを replace = エントリは常に「今」を映す (進む/戻るで開き直しても値が保たれる・R08i)
@@ -523,6 +548,8 @@
                 this._write('replace');
             },
             setView(view) { if (this.state.view !== view) this.state = { ...this.state, view }; }, // body の app-view-* (履歴は書かない)
+            // 自分の go がまだ着地していない = URL は閉じる前の段のまま。URL を読む所は、この間は state.route を使う (イシュー#1128)
+            goPending() { return this._pendingGo < 0 || this._awaitingLanding(); },
             hasFace(id) { return this.state.faces.some((f) => f.id === id); },
             // イシュー#1110: 今のエントリがアプリの最初のエントリか (直に開いた本)。真なら1つ前はアプリの外＝history.back() で閉じない
             atFirstEntry() { return !!(H.state && H.state.bsFirst); },
@@ -535,12 +562,35 @@
                 // 着地点が go を出した時の写しと違えば自分の go ではない (go が端で空振りした後の利用者の戻る等) = 今までどおり扱う
                 const inflight = this._goInFlight;
                 this._goInFlight = null;
-                if (inflight && inflight.wrote) {
+                this._clearGoTimer();
+                const waiting = this._pendingGo < 0; // 着地を待っていた続きの go が在る (イシュー#1128)
+                if (inflight && (inflight.wrote || waiting)) {
                     const exp = inflight.expect;
                     const landedRoute = canonRoute(snapIn ? snapIn.route : parse(L.hash));
                     const ids = (faces) => (faces || []).map((f) => f.id).join('+');
                     // #568 の go (rag) の着地点は着地の面のエントリ (閉じた後の写しとは違う) = 印だけで自分の go と見なす
-                    if (inflight.rag || (ids(snapIn && snapIn.faces) === ids(exp.faces) && sameRoute(landedRoute, canonRoute(exp.route)))) {
+                    const own = inflight.rag || (ids(snapIn && snapIn.faces) === ids(exp.faces) && sameRoute(landedRoute, canonRoute(exp.route)));
+                    // 途中の段: 画面は触らず続きの go を出す。待つ間に積んだ段は着地点より上に在る物なので、続きの段数から引く
+                    // (引かないと戻りすぎてアプリの外へ出る)。積んだ分の方が多ければ、続きは無しで下の積み直しへ進む
+                    if (own && waiting) {
+                        const net = inflight.pushes + this._pendingGo;
+                        this._pendingGo = Math.min(net, 0);
+                        if (net <= 0) {
+                            if (this.log.length < 400) this.log.push({ type: 'popstate', id: null, op: 'chained-go' });
+                            if (net < 0) {
+                                // 待つ間に書いた物が在れば、続きの着地点も #568 と同じく今の写しで上書きする (_replaceAfterGo)
+                                if (inflight.wrote || inflight.rag) { this._write('replace'); this._replaceAfterGo = this._replaceAfterGo || true; }
+                                this._issueGo();
+                            } else {
+                                const back = this._replaceAfterGo === 'back';
+                                this._replaceAfterGo = false;
+                                this._write('replace');
+                                if (back) { try { H.go(-1); } catch (_) {} }
+                            }
+                            return { landed: true, same: true, chained: true };
+                        }
+                    }
+                    if (own && inflight.wrote) {
                         // #568 の着地の面を閉じた go (_replaceAfterGo) なら、着地点はまず閉じた後の写しで上書きする (戻るで着地の面が
                         // 開き直らない)。'back' の続けての go(-1) は出さない (もう新しい段を積むので、下に同じ画面のエントリが1つ残るだけ)
                         const rag = this._replaceAfterGo;
@@ -550,6 +600,7 @@
                         if (this.log.length < 400) this.log.push({ type: 'popstate', id: null, op: 'stale-go' });
                         return { landed: true, same: true, staleGo: true };
                     }
+                    if (waiting) this._scheduleGo(); // 自分の go の着地ではない: 待っていた go は今までどおり出す
                 }
                 // イシュー#568: 着地の面の上に積まれた段を go で外した着地点 = 今の写し (閉じた後) でそのエントリを上書きする
                 if (this._replaceAfterGo) {

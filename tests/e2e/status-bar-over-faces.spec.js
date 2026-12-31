@@ -203,7 +203,9 @@ function otherDeviceUpdateHub(state) {
     state.files.set('private/library.json', { content: JSON.stringify(lib), etag: `"v${state.seq}"` });
 }
 
-async function setupUnsavedHold(page) {
+// holdStartupTail: 再読込の後の起動の後半を、プラグインの一覧の応答を止めて終わらせない (「最新のデータを確認中」の行が残る・
+// イシュー#1128)。戻り値の releaseStartupTail() で放す
+async function setupUnsavedHold(page, { holdStartupTail = false } = {}) {
     const state = createHubStateForTest({ usedBytes: 0, email: 'sbf-660@example.com' });
     await mockHubForTest(page, state);
     const store = hubStoreForTest(state);
@@ -239,6 +241,14 @@ async function setupUnsavedHold(page) {
     await expect.poll(() => page.evaluate(() => localStorage.getItem('virtualBookshelf_pendingSync'))).not.toBeNull();
     otherDeviceUpdateHub(state);
 
+    let releaseStartupTail = () => {};
+    if (holdStartupTail) {
+        const held = new Promise((resolve) => { releaseStartupTail = resolve; });
+        await page.route((url) => url.origin === HUB_BASE && url.pathname === '/data/plugins', async (route) => {
+            if (route.request().method() === 'GET') await held;
+            return route.fallback();
+        });
+    }
     await page.reload();
     const dlg = page.locator('#load-conflict-dialog');
     await expect(dlg).toBeVisible({ timeout: 15_000 });
@@ -249,7 +259,7 @@ async function setupUnsavedHold(page) {
     await page.keyboard.press('Escape');
     await expect(dlg).toBeHidden();
     await expect(rowButton(page, '選ぶ')).toHaveCount(1, { timeout: 10_000 });
-    return { state, store };
+    return { state, store, releaseStartupTail };
 }
 
 for (const face of FACES) {
@@ -273,6 +283,21 @@ for (const face of FACES) {
         }, { message: 'この端末の内容 (本B) が保存先へ書かれる', timeout: 15_000 }).toContain(ASIN_B);
     });
 }
+
+// イシュー#1128: 押している間に起動の後半が終わり、「最新のデータを確認中」の行が消えて状態バーが描き直されても、押したボタンは残る
+test('(b) 未保存: 「選ぶ」を押している間に「確認中」の行が消えても、3択が開く', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { releaseStartupTail } = await setupUnsavedHold(page, { holdStartupTail: true });
+    const checking = page.locator('#app-status-bar .status-checking');
+    await expect(checking).toHaveCount(1);
+    const box = await rowButton(page, '選ぶ').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    releaseStartupTail();
+    await expect(checking).toHaveCount(0);
+    await page.mouse.up();
+    await expect(page.locator('#load-conflict-dialog')).toBeVisible();
+});
 
 // ---- (c) 作り直し: 面を開いたまま状態バーが作り直されても、帯は押せて、帯以外は背後で押せないまま ----
 test('(c) 設定を開いたまま、版の検知と focus で状態バーが作り直されても、帯は押せて帯以外は背後で押せない', async ({ page }) => {

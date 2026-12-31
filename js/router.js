@@ -42,7 +42,10 @@ class BookshelfRouter {
     start() {
         // イシュー#359: 履歴の唯一の聞き手は NavState (this._nav.start() が popstate を購読)。hashchange は
         // 購読しない (nav.onPopstate → onLanded → _applyRoute)。(イシュー#407で旧経路・kill-switchを物理撤去)
-        this._dispatch(this.parse(window.location.hash));
+        // イシュー#1128: 端末にデータが無い起動では、ここに来るまでに利用者が面を開け閉めしていることがある。閉じた時の戻る (go) が
+        // 着地するまで URL は閉じる前の段のまま＝読むと閉じた面を開き直すので、その間は台帳の route を使う
+        const nav = this._nav;
+        this._dispatch(nav && nav.goPending() ? nav.state.route : this.parse(window.location.hash));
     }
 
     onChange(handler) {
