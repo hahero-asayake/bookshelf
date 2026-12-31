@@ -173,10 +173,22 @@ test('900冊：下の方まで送ってから絞り、全部外すと元の本�
     near(await yOf(page, before.asin), before.y);
 });
 
-// 本が出てくる動きを延ばす (本番は 0.6 秒)。混んだ機械でも、送る時が動きの途中に当たるようにする。見張りの上限 (1.5 秒) より短くする
-const slowAppear = (page, sec) => page.addStyleTag({ content: `.book-item { animation-duration: ${sec}s; }` });
-// 段取り (動きの途中で手を出す) が外れたら { missed: true } を返す試し方を、当たるまで繰り返す。混んだ機械では画面が1秒以上止まり、
-// 手を出す前に動きが終わってしまう。やり直すのは手を出す前に外れた回だけで、手を出した後の結果ではやり直さない
+// 動きの途中で手を出す試験の下ごしらえ。混んだ機械で画面が何度も止まっても、手を出す時が動きの途中に当たるようにする。
+// window.__midway(true) から (false) まで、本が出てくる動きを 6 秒に延ばし (本番は 0.6 秒)、
+// requestAnimationFrame が渡す時刻を1コマ 16 ミリ秒で進める (見張りの上限 1.5 秒を、実際の時間でなくコマの数で数えさせる)
+async function prepareMidway(page) {
+    await page.addStyleTag({ content: 'body.slow-appear .book-item { animation-duration: 6s; }' });
+    await page.evaluate(() => {
+        const raf = window.requestAnimationFrame;
+        window.__midway = (on) => {
+            document.body.classList.toggle('slow-appear', on);
+            let clock = performance.now(), last = 0;
+            window.requestAnimationFrame = on ? (cb) => raf.call(window, (t) => { if (t !== last) { last = t; clock += 16; } cb(clock); }) : raf;
+        };
+    });
+}
+// 段取り (動きの途中で手を出す) が外れたら { missed: true } を返す試し方を、当たるまで繰り返す。画面が長く止まって、
+// 手を出す前に動きが終わってしまった回。やり直すのは手を出す前に外れた回だけで、手を出した後の結果ではやり直さない
 async function untilMidway(attempt) {
     for (let n = 0; n < 6; n++) {
         const r = await attempt();
@@ -200,17 +212,18 @@ async function narrowed(page, top = 1700) {
 for (const [name, after] of [['すぐ', 1], ['少し経ってから', 14]]) {
     test(`戻している途中で人が送る・触る・押す・打つと、そこでやめて送った先から動かない（${name}）`, async ({ page }) => {
         await boot(page, { width: 390 });
-        await slowAppear(page, 1.4);
+        await prepareMidway(page);
         for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
             const r = await untilMidway(async () => {
                 await narrowed(page);
                 return page.evaluate(async ({ type, after }) => {
                     const sc = document.getElementById('view-bookshelf'), list = document.getElementById('bookshelf');
                     const frame = () => new Promise((ok) => requestAnimationFrame(ok));
+                    window.__midway(true);
                     document.querySelector('#shelf-cond .sc-all').click();
                     const anim = list.getAnimations({ subtree: true }).find((a) => a.animationName === 'fadeInUp');
                     for (let i = 0; i < after; i++) await frame();
-                    if (anim.playState !== 'running') return { missed: true };
+                    if (anim.playState !== 'running') { window.__midway(false); return { missed: true }; }
                     const during = sc.style.overflowAnchor;
                     sc.dispatchEvent(new Event(type, { bubbles: true }));
                     const now = sc.style.overflowAnchor;
@@ -222,6 +235,7 @@ for (const [name, after] of [['すぐ', 1], ['少し経ってから', 14]]) {
                     const sent = sc.style.overflowAnchor, y = el.getBoundingClientRect().top;
                     let moved = Math.abs(sc.scrollTop - 300);
                     for (let i = 0; i < 30; i++) { await frame(); moved = Math.max(moved, Math.abs(el.getBoundingClientRect().top - y)); }
+                    window.__midway(false);
                     return { during, now, sent, moved };
                 }, { type, after });
             });
@@ -291,7 +305,7 @@ test('戻した後の見張りは、動きが無い・消えた・終わらな�
 
 test('本が出てくる動きの途中に、本の下端の近くを押しても、隣でなく押した本が開く', async ({ page, hasTouch }) => {
     await boot(page, { width: 390 });
-    await slowAppear(page, 1.4);
+    await prepareMidway(page);
     // 押した瞬間の動きの残り (px) と、押した本・click が届いた本。残りが少ない回は段取り外れとして、本を開かせない
     await page.evaluate(() => {
         const at = (e) => e.target.closest?.('.book-item')?.dataset.asin || '本の外';
@@ -312,7 +326,7 @@ test('本が出てくる動きの途中に、本の下端の近くを押して�
         const bottom = await page.evaluate(() => [...document.querySelectorAll('#bookshelf .book-item')].map((e) => e.getBoundingClientRect())
             .find((q) => q.left < 90 && q.right > 90 && q.bottom > 250 && q.bottom < 640).bottom);
         await narrowed(page);
-        await page.evaluate(async () => { document.querySelector('#shelf-cond .sc-all').click(); window.__press = null; window.__armed = true; await new Promise((r) => requestAnimationFrame(r)); });
+        await page.evaluate(async () => { window.__midway(true); document.querySelector('#shelf-cond .sc-all').click(); window.__press = null; window.__armed = true; await new Promise((r) => requestAnimationFrame(r)); });
         // 動きの途中は下へずれて見えている分 (最大30px) の中を押す。動きがそこで終わると、指の下は隣の本になる所
         if (hasTouch) await page.touchscreen.tap(90, bottom + 12);
         else {
@@ -322,6 +336,7 @@ test('本が出てくる動きの途中に、本の下端の近くを押して�
             await page.mouse.up();
         }
         await expect.poll(() => page.evaluate(() => window.__press?.click)).toBeTruthy();
+        await page.evaluate(() => window.__midway(false));
         return page.evaluate(() => (window.__press.rest < 20 ? { missed: true } : window.__press));
     });
     expect(press.down).not.toBe('本の外');
@@ -331,14 +346,15 @@ test('本が出てくる動きの途中に、本の下端の近くを押して�
 
 test('戻している途中で別の本棚へ移る・もう一度絞ると、合わせ直しは終わり、前の位置へ引き戻さない', async ({ page }) => {
     await boot(page, { width: 1280 });
-    await slowAppear(page, 1.4);
+    await prepareMidway(page);
     // 押す・打つの合図を出さずに移る (「戻る」や、ほかの所からの描き直しと同じ形)。移った後にアプリが送った量を書いた数を見る
     const leave = (what) => page.evaluate(async (w) => {
         const sc = document.getElementById('view-bookshelf'), frame = () => new Promise((ok) => requestAnimationFrame(ok));
+        window.__midway(true);
         document.querySelector('#shelf-cond .sc-all').click();
         const anim = document.getElementById('bookshelf').getAnimations({ subtree: true }).find((a) => a.animationName === 'fadeInUp');
         for (let i = 0; i < 12; i++) await frame();
-        if (anim.playState !== 'running') return { missed: true };
+        if (anim.playState !== 'running') { window.__midway(false); return { missed: true }; }
         const during = sc.style.overflowAnchor;
         if (w === '本棚') [...document.querySelectorAll('#sidebar-bookshelf-tree .tree-node')].find((e) => e.textContent.includes('見本の本棚')).click();
         else { const i = document.getElementById('search-input'); i.value = '霧島'; i.dispatchEvent(new Event('input', { bubbles: true })); }
@@ -348,6 +364,7 @@ test('戻している途中で別の本棚へ移る・もう一度絞ると、�
         Object.defineProperty(sc, 'scrollTop', { configurable: true, get: () => d.get.call(sc), set: (v) => { wrote++; d.set.call(sc, v); } });
         for (let i = 0; i < 30; i++) await frame();
         delete sc.scrollTop;
+        window.__midway(false);
         return { during, wrote, left: sc.style.overflowAnchor };
     }, what);
     await scrollTo(page, 1700);
