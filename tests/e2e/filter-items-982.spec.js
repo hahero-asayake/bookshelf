@@ -1,5 +1,5 @@
 // イシュー#982: 本棚のしぼり込みの項目を設定＞表示で出し入れする・新しい6つの項目 (読了・メモ・ハイライト・追加の仕方・本棚・購入日の期間)。
-// 画面の経路 (ポップオーバーの押し・設定のチェック・「項目を選ぶ」・空の時の「すべて解除」) を通して確かめる。
+// 画面の経路 (ポップオーバーの押し・設定のチェック・「表示項目を選択」・空の時の「すべて解除」) を通して確かめる。
 import { test, expect } from './helpers/test-base.js';
 import { escapeOutOfSettings, openSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
@@ -72,7 +72,7 @@ async function openFilter(page) {
 async function visibleItems(page) {
     return page.locator('#filter-popover .fp-section[data-filter-item]').evaluateAll(els => els.filter(e => !e.hidden).map(e => e.dataset.filterItem));
 }
-// 「項目を選ぶ」から設定＞表示の行へ着いて、項目のチェックを切り替える
+// 「表示項目を選択」から設定＞表示の行へ着いて、項目のチェックを切り替える
 async function toggleInSettings(page, id) {
     await openFilter(page);
     await page.click('#filter-items-open');
@@ -269,7 +269,7 @@ test('0冊の空の時の字と「すべて解除」で全部外れる・本棚�
     await expect(sec(page, 'read')).toBeVisible();
 });
 
-test('入口「項目を選ぶ」でポップオーバーが閉じ、設定＞表示の行へ着く', async ({ page }) => {
+test('入口「表示項目を選択」でポップオーバーが閉じ、設定＞表示の行へ着く', async ({ page }) => {
     await boot(page);
     await openFilter(page);
     await page.click('#filter-items-open');
@@ -284,14 +284,14 @@ test('見出しの選んだ数・下端の帯の冊数と「すべて解除」(�
     const count = (id) => page.locator(`#filter-popover [data-filter-count="${id}"]`);
     const result = page.locator('#filter-result-count');
     const resetAll = page.locator('#filter-reset-all');
-    await expect(result).toHaveText('5 冊');
+    await expect(result).toHaveText('5冊');
     await expect(resetAll).toBeHidden();
     await expect(count('memo')).toBeHidden();
     // メモ: 短文あり＋長文あり → 札は 2・2冊
     await (await openSeg(page, 'memo', 'short')).click();
     await (await openSeg(page, 'memo', 'long')).click();
     await expect(count('memo')).toHaveText('2');
-    await expect(result).toHaveText('2 冊');
+    await expect(result).toHaveText('2冊');
     await expect(resetAll).toBeVisible();
     // 評価の札も同じ形で出る
     await openRow(page, 'rating');
@@ -304,7 +304,7 @@ test('見出しの選んだ数・下端の帯の冊数と「すべて解除」(�
     // すべて解除 → 札も印も消え、全5冊に戻る (ポップオーバーは開いたまま)
     await resetAll.click();
     await expect(books(page)).toHaveCount(5);
-    await expect(result).toHaveText('5 冊');
+    await expect(result).toHaveText('5冊');
     for (const id of ['rating', 'memo', 'acquired']) await expect(count(id)).toBeHidden();
     await expect(resetAll).toBeHidden();
     await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
@@ -370,7 +370,7 @@ test.describe('ハイライト (標準機能が足す項目)', () => {
         await bootStore(page);
         await openFilter(page);
         await expect(seg(page, 'highlight', 'yes')).toHaveAttribute('aria-disabled', 'true');
-        await expect(page.locator('#filter-popover [data-filter-reason="highlight"]')).toHaveText('取り込むと選べます');
+        await expect(page.locator('#filter-popover [data-filter-reason="highlight"]')).toHaveText('取り込み後に選択できます');
         await (await openSeg(page, 'highlight', 'yes')).click({ force: true });
         await expect(seg(page, 'highlight', 'yes')).not.toHaveClass(/\bon\b/);
         await expect(books(page)).toHaveCount(5);

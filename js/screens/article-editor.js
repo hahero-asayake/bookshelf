@@ -3505,7 +3505,7 @@ class _ArticleEditorMethods {
         html += this._artRenderLookBlock();
         html += addHtml;
         if (!blocks.length) {
-            html += '<p class="pp-empty art-empty">まだブロックがありません。「＋ ブロックを追加」から文章・本棚・本を選んで積み上げ、本は「本の引き出し」から配置できます。</p>';
+            html += '<p class="pp-empty art-empty">まだブロックがありません。「＋ ブロックを追加」から文章・本棚・本を選んで積み上げ、本は「本の引き出し」から配置します。</p>';
         }
         blocks.forEach((b, i) => { html += this._artRenderBlock(b, i); html += addHtml; });
         host.innerHTML = html;

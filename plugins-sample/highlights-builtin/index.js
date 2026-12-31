@@ -108,7 +108,7 @@ export function activate(api) {
             // Kindle から入った本が在る蔵書だけ既定で出す (Kindle区分と同じ)
             defaultShown: (ctx) => !!ctx.hasNonManual,
             // 選べない時の理由は見出しの右に短く出る (空なら選べる)
-            disabledReason: () => hl.state === 'ok' ? '' : hl.state === 'none' ? '取り込むと選べます'
+            disabledReason: () => hl.state === 'ok' ? '' : hl.state === 'none' ? '取り込み後に選択できます'
                 : hl.state === 'error' ? '読めませんでした' : '読み込み中',
             onOpen: () => { loadFilterSet(); },
             match: (book, sel) => sel.has(hl.asins && hl.asins.has(book.asin) ? 'yes' : 'no'),

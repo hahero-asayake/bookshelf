@@ -78,13 +78,15 @@ test('取込でバッジが出る／絞り込みで件数が変わる／解除�
     await page.locator('#toggle-filter').click();
     await expect(page.locator('#filter-popover')).toBeVisible();
     await page.locator('#filter-popover [data-filter-item="kindle"] > summary').click(); // Kindle区分の行を開く (項目は1行・イシュー#982)
+    // 面の字は略さない (設計書24 K-3)。本の札は「KU」「利用終了」のまま
+    await expect(page.locator('#kindle-seg .rseg')).toHaveText(['購入', 'Kindle Unlimited・Prime Reading', '利用終了（読み放題の期限切れ・返却済み）']);
     await page.locator('#kindle-seg .rseg[data-kindle="revoked"]').click();
     await expect(page.locator('#bookshelf .book-item')).toHaveCount(1);
     await expect(page.locator('#bookshelf .book-item[data-asin="B0KUITEM02"]')).toHaveCount(1);
     await expect(page.locator('#kindle-filter-reset')).toBeVisible();
     await expect(page.locator('#toggle-filter')).toHaveClass(/has-active-filter/);
 
-    // 「KU/Prime」も追加選択すると OR で2件 (借用中KU + 返却済みKU)
+    // 「Kindle Unlimited・Prime Reading」も追加選択すると OR で2件 (借用中KU + 返却済みKU)
     await page.locator('#kindle-seg .rseg[data-kindle="kuprime"]').click();
     await expect(page.locator('#bookshelf .book-item')).toHaveCount(2);
 

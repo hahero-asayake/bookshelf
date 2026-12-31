@@ -43,7 +43,7 @@ class _ShelfFilterBandMethods {
             const it = FI.byId(id);
             let value;
             if (it.kind === 'range') {
-                const preset = (it.presets || []).find((p) => p.value === FI.presetOf(set, c.now));
+                const preset = (it.presets || []).find((p) => p.value === FI.presetOf(set, c.now, this._rangePreset[id]));
                 value = preset ? preset.label : FI.rangeLabel(set);
             } else {
                 // Kindle区分の選択肢は index.html に直書き。字を2か所に持たず、面のボタンから読む

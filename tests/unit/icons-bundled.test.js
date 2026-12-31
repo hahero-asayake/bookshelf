@@ -33,13 +33,14 @@ function pluginSourceFiles() {
 }
 
 // アイコン名を渡す書き方 (data-icon 属性・icon()/renderIcon()/resolveIcon() 呼び出し・
-// { icon: '…' } の定義・dataset.icon 代入・manifest.json の "icon")
+// { icon: '…' } の定義・dataset.icon 代入・manifest.json の "icon"・空の時の画面の head('…'))
 const PATTERNS = [
     /data-icon="([a-z][a-z0-9-]*)"/g,
     /\b(?:icon|renderIcon|resolveIcon)\(\s*['"]([a-z][a-z0-9-]*)['"]/g,
     /\bicon:\s*['"]([a-z][a-z0-9-]*)['"]/g,
     /dataset\.icon\s*=\s*['"]([a-z][a-z0-9-]*)['"]/g,
     /"icon"\s*:\s*"([a-z][a-z0-9-]*)"/g,
+    /\bhead\((?:[\w.]+\s*\|\|\s*)?\s*['"]([a-z][a-z0-9-]*)['"]/g,
 ];
 
 function collectIcons(files) {
@@ -60,6 +61,7 @@ describe('Lucide アイコンの同梱 (外部取得なし)', () => {
         const app = collectIcons(appSourceFiles());
         expect(app.size).toBeGreaterThan(50);
         expect(app.has('settings')).toBe(true);
+        for (const n of ['search', 'book-plus', 'sparkles']) expect(collectIcons(['js/bookshelf.js']).has(n), n).toBe(true); // head('…') の名前
         const plugins = collectIcons(pluginSourceFiles());
         expect(plugins.has('moon')).toBe(true); // dark-theme の manifest.json
     });

@@ -246,22 +246,22 @@
                             <!-- 本棚ツールバー (ADR-023, 4動詞): 検索 / 絞り込み / 表示 / 選択 -->
                             <div class="bookshelf-toolbar" id="bookshelf-toolbar">
                                 <span class="popover-host">
-                                    <button id="toggle-search" class="btn-icon-square" title="この本棚を検索" data-icon="search"></button>
+                                    <button id="toggle-search" class="btn-icon-square" title="この本棚を検索" aria-expanded="false" aria-controls="search-popover" data-icon="search"></button>
                                     <div class="popover popover-search" id="search-popover" hidden>
-                                        <input type="text" id="search-input" placeholder="タイトル/著者で検索…">
+                                        <span class="clear-field"><input type="text" id="search-input" placeholder="この本棚の本を検索" aria-label="この本棚の本を検索"><button type="button" class="clear-x" id="search-input-clear" title="検索の語を消去" aria-label="検索の語を消去" data-icon="x" data-icon-size="16"></button></span>
                                     </div>
                                 </span>
                                 <span class="popover-host">
-                                    <button id="toggle-filter" class="btn-icon-square" title="絞り込み" data-icon="funnel"></button>
+                                    <button id="toggle-filter" class="btn-icon-square" title="絞り込み" aria-expanded="false" aria-controls="filter-popover" data-icon="funnel"></button>
                                     <div class="popover popover-filter" id="filter-popover" hidden>
-                                        <!-- 項目＝1行 (details・一度に開くのは1つ・右に今の選び)。開くとチェックの一覧。下端の帯 (冊数・すべて解除・項目を選ぶ) はスクロールの外 (イシュー#982) -->
+                                        <!-- 項目＝1行 (details・開け閉めは js/screens/shelf-filter-panel.js・右に今の選び)。開くとチェックの一覧。下端の帯 (冊数・すべて解除・表示項目を選択) はスクロールの外 (イシュー#982) -->
                                         <div class="fp-body">
                                         <!-- 評価は開かない1行 (未評価と★1〜5を1行に並べる連結セグメント＝#982 の前の形・ハヘロ 07:05) -->
                                         <div class="fp-section fp-section-fixed" data-filter-row="rating">
                                             <div class="fp-section-titlerow">
                                                 <div class="fp-section-title">評価</div>
                                                 <span class="fp-count" data-filter-count="rating" hidden></span>
-                                                <button type="button" id="rating-filter-reset" class="fp-reset" title="絞り込みを解除" hidden><span class="h-icon" data-icon="rotate-ccw" data-icon-size="13"></span></button>
+                                                <button type="button" id="rating-filter-reset" class="fp-reset" title="評価を解除" aria-label="評価を解除" hidden><span class="h-icon" data-icon="rotate-ccw" data-icon-size="13"></span></button>
                                             </div>
                                             <!-- タップした評価だけ表示 / 無選択=全部。連結セグメント (案A) -->
                                             <div class="rating-seg" id="rating-seg" role="group" aria-label="評価">
@@ -273,31 +273,31 @@
                                                 <button type="button" class="rseg" data-rating="5"><span class="h-icon" data-icon="star" data-icon-size="12"></span>5</button>
                                             </div>
                                         </div>
-                                        <details class="fp-section" name="fp-items" data-filter-item="kindle">
+                                        <details class="fp-section" data-filter-item="kindle">
                                             <summary class="fp-section-titlerow">
                                                 <div class="fp-section-title">Kindle区分</div>
                                                 <span class="fp-count" data-filter-count="kindle" hidden></span>
                                                 <span class="fp-sum" data-filter-sum="kindle"></span>
-                                                <button type="button" id="kindle-filter-reset" class="fp-reset" title="絞り込みを解除" hidden><span class="h-icon" data-icon="rotate-ccw" data-icon-size="13"></span></button>
+                                                <button type="button" id="kindle-filter-reset" class="fp-reset" title="Kindle区分を解除" aria-label="Kindle区分を解除" hidden><span class="h-icon" data-icon="rotate-ccw" data-icon-size="13"></span></button>
                                                 <span class="fp-chev h-icon" data-icon="chevron-down" data-icon-size="14" aria-hidden="true"></span>
                                             </summary>
                                             <!-- 選んだ区分だけ表示 / 無選択=全部。評価セグメントと同じ複数選択パターン -->
                                             <div class="rating-seg" id="kindle-seg" role="group" aria-label="Kindle区分">
                                                 <button type="button" class="rseg" data-kindle="purchase">購入</button>
-                                                <button type="button" class="rseg" data-kindle="kuprime">KU/Prime</button>
-                                                <button type="button" class="rseg" data-kindle="revoked">利用終了</button>
+                                                <button type="button" class="rseg" data-kindle="kuprime">Kindle Unlimited・Prime Reading</button>
+                                                <button type="button" class="rseg" data-kindle="revoked">利用終了（読み放題の期限切れ・返却済み）</button>
                                             </div>
                                         </details>
                                         </div>
                                         <div class="fp-foot fp-items-foot">
                                             <span class="fp-result" id="filter-result-count"></span>
                                             <button type="button" id="filter-reset-all" class="btn btn-secondary btn-small" hidden>すべて解除</button>
-                                            <button type="button" id="filter-items-open" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="settings" data-icon-size="13"></span>項目を選ぶ</button>
+                                            <button type="button" id="filter-items-open" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="settings" data-icon-size="13"></span>表示項目を選択</button>
                                         </div>
                                     </div>
                                 </span>
                                 <span class="popover-host">
-                                    <button id="toggle-display" class="btn-icon-square" title="表示" data-icon="sliders-horizontal"></button>
+                                    <button id="toggle-display" class="btn-icon-square" title="表示" aria-expanded="false" aria-controls="display-popover" data-icon="sliders-horizontal"></button>
                                     <div class="popover popover-filter" id="display-popover" hidden>
                                         <div class="fp-section">
                                             <div class="fp-section-title">表示形式</div>
@@ -388,7 +388,7 @@
                 <div class="detail-body" id="book-detail-pane">
                     <div class="detail-placeholder">
                         <p class="detail-placeholder-icon" data-icon="book-open" data-icon-size="36"></p>
-                        <p>本を選ぶと、ここに詳細が出ます。</p>
+                        <p>選択した本の詳細を表示します。</p>
                     </div>
                 </div>
             </aside>
@@ -1207,7 +1207,7 @@
                             <span data-relay-wait-text>Amazon のページで押すのを待っています（15分まで）。届くと本の一覧が出ます。</span>
                         </div>
                         <div class="relay-url-row">
-                            <span class="relay-url-label">取込リンク（コピー済み。タップでも開けます）:</span>
+                            <span class="relay-url-label">取込リンク（コピー済。タップでも開けます）:</span>
                             <a class="relay-url-copy" target="_blank" rel="noopener"></a>
                         </div>
                         <button type="button" id="cancel-relay-wait" class="btn btn-secondary btn-small" data-relay-waiting hidden>待機をやめる</button>
@@ -1621,7 +1621,7 @@
     <script defer src="js/dashboard.js?v=2026123190"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026123193"></script>
-    <script defer src="js/filter-items.js?v=2026123193"></script>
+    <script defer src="js/filter-items.js?v=2026123199"></script>
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
@@ -1635,13 +1635,13 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026123190"></script>
+    <script defer src="js/screens/article-editor.js?v=2026123199"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026123196"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/book-detail.js?v=2026123198"></script>
+    <script defer src="js/screens/book-detail.js?v=2026123199"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
@@ -1652,6 +1652,8 @@
     <script defer src="js/screens/bookshelf-list.js?v=2026123198"></script>
     <!-- イシュー#1127: 本棚の、効いている条件の帯。bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に取り付ける -->
     <script defer src="js/screens/shelf-filter-band.js?v=2026123199"></script>
+    <!-- イシュー#1127: 絞り込みの面の置き方と、項目の行の開け閉め -->
+    <script defer src="js/screens/shelf-filter-panel.js?v=2026123199"></script>
     <!-- イシュー#1114: 本棚管理のページ。bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に取り付ける -->
     <script defer src="js/screens/shelves-page.js?v=2026123198"></script>
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/

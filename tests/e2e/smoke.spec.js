@@ -118,8 +118,9 @@ test('本棚: 絞り込みで0件になると空状態が出る (D)', async ({ p
     await page.evaluate(() => window.bookshelf.search('zzz該当なしzzz'));
     await expect(page.locator('#bookshelf .bookshelf-empty')).toBeVisible();
     await expect(page.locator('#bookshelf .bse-title')).toContainText('条件に合う本がありません');
-    // 「絞り込みを解除」で戻る
-    await page.locator('#bookshelf .bookshelf-empty .btn').click();
+    // 絵は在る名前 (無い名前だと空になる)・「すべて解除」で戻る (設計書24 K-3・目3)
+    await expect(page.locator('#bookshelf .bse-icon svg')).toBeVisible();
+    await page.locator('#bookshelf .bookshelf-empty').getByRole('button', { name: 'すべて解除' }).click();
     await expect(page.locator('#bookshelf .book-item')).toHaveCount(3);
     expect(errors).toEqual([]);
 });

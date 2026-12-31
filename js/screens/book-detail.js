@@ -944,7 +944,7 @@ class _BookDetailMethods {
             pane.innerHTML = `
                 <div class="detail-placeholder">
                     <p></p>
-                    <p>本を選ぶと、ここに詳細が出ます。</p>
+                    <p>選択した本の詳細を表示します。</p>
                 </div>
             `;
         }

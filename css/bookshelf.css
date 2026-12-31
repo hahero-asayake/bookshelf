@@ -2666,11 +2666,15 @@ html.bs-likely-has-data #dashboard-welcome {
     background: var(--side);
 }
 /* しぼり込みのポップオーバー (イシュー#982): 評価＋7項目を画面1枚に収める。
-   中身 (.fp-body) だけをスクロールし、下端の帯 (.fp-foot: 冊数・すべて解除・項目を選ぶ) はいつも見える。
-   180px = 開く位置の上端 (約107px) ＋スマホの下の帯 (約60px) ＋余白。
+   中身 (.fp-body) だけをスクロールし、下端の帯 (.fp-foot: 冊数・すべて解除・表示項目を選択) はいつも見える。
+   画面に対して置く。上端・高さの上限・パソコンの左の位置は js/screens/shelf-filter-panel.js (イシュー#1127・設計書24 K-3)。
    ここから下の #filter-popover の規則は、表示のポップオーバー (同じ .popover-filter) には当てない */
 #filter-popover.popover-filter {
-    max-height: calc(100dvh - 180px);
+    position: fixed;
+    right: auto;
+    box-sizing: border-box;
+    width: 340px;
+    border-radius: 12px;
     overflow: hidden;
     flex-direction: column;
 }
@@ -2680,6 +2684,7 @@ html.bs-likely-has-data #dashboard-welcome {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    overflow-anchor: none; /* 行の開け閉めで送る量は自分で決める */
     padding: 0.25rem 0;
 }
 /* 節の区切りは余白だけ (罫線・影・地の色を入れ替えない・21_UIUX方針 (e)) */
@@ -2723,14 +2728,14 @@ html.bs-likely-has-data #dashboard-welcome {
     text-overflow: ellipsis;
     min-width: 0;
 }
-#filter-popover .fp-reset { flex: 0 0 auto; width: 22px; height: 22px; }
-/* 選ぶ所はチェックの一覧 (ピル型のチップはやめた・ハヘロ 06:16)。2列の揃った格子に並べ、
-   各行の頭に共通の .checkbox-label と同じ四角 (16px・角丸4・on は --accent の地に白の印) を描く。
+#filter-popover .fp-reset { flex: 0 0 auto; width: 24px; height: 24px; }
+#filter-popover .fp-reset + .fp-chev { margin-left: calc(8px - 0.35rem); } /* 解除の印と開閉の印の間を8にする */
+/* 選ぶ所はチェックの一覧 (ピル型のチップはやめた・ハヘロ 06:16)。1行に1つ並べ、
+   各行の頭に四角 (20px・角丸5・線 --line-ctl・on は --accent の地に白の印) を描く (設計書24 K-3)。
    ボタン (.rseg・aria-pressed) のまま＝今の名前 (data-rating・data-kindle・data-value) と押し方は変えない */
 #filter-popover .rating-seg:not(#rating-seg) {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 0.25rem;
+    grid-template-columns: 1fr;
     border: 0;
     border-radius: 0;
     overflow: visible;
@@ -2738,29 +2743,30 @@ html.bs-likely-has-data #dashboard-welcome {
 #filter-popover .rating-seg:not(#rating-seg) .rseg {
     justify-content: flex-start;
     gap: 0.45rem;
-    height: 36px;
+    min-height: 36px;
     min-width: 0;
-    padding: 0 0.35rem;
+    padding: 0 0 0 0.35rem;
     border: 0;
     border-radius: 6px;
     background: transparent;
     color: var(--fg);
-    font-size: 0.84rem;
+    font-size: 14px;
     font-weight: 400;
+    line-height: 1.3;
     text-align: left;
-    white-space: nowrap;
+    white-space: normal; /* 幅320 で入らない字だけ、2行に折る */
 }
 #filter-popover .rating-seg:not(#rating-seg) .rseg:first-child { border-left: 0; }
 #filter-popover .rating-seg:not(#rating-seg) .rseg:hover { background: var(--line2); }
 #filter-popover .rating-seg:not(#rating-seg) .rseg::before {
     content: '';
     flex: 0 0 auto;
-    width: 16px;
-    height: 16px;
+    width: 20px;
+    height: 20px;
     box-sizing: border-box;
-    border: 1.5px solid var(--line);
-    border-radius: 4px;
-    background: var(--panel) center / 12px 12px no-repeat;
+    border: 1.5px solid var(--line-ctl);
+    border-radius: 5px;
+    background: var(--panel) center / 14px 14px no-repeat;
 }
 #filter-popover .rating-seg:not(#rating-seg) .rseg.on { background: transparent; color: var(--fg); font-weight: 400; border-color: transparent; }
 #filter-popover .rating-seg:not(#rating-seg) .rseg.on::before {
@@ -2770,6 +2776,7 @@ html.bs-likely-has-data #dashboard-welcome {
 }
 /* 評価は開かない1行: 見出しの下に、未評価と★1〜5の連結セグメント (.rating-seg の今の形・#982 の前と同じ) を1行で (ハヘロ 07:05) */
 #filter-popover .fp-section-fixed { padding-bottom: 0.6rem; }
+#filter-popover #rating-seg { border-color: var(--line-ctl); border-radius: 8px; }
 #filter-popover .fp-section-fixed > .fp-section-titlerow { cursor: default; }
 /* 評価は面の先頭: .fp-body の上の余白 (0.25rem) を打ち消して、見出しの字の上の空きを他の行 (罫線の下から11px) と揃える (ハヘロ 07:13 の承認時の指示・#982 step6) */
 #filter-popover .fp-body > .fp-section-fixed:first-child { margin-top: -0.25rem; }
@@ -2784,8 +2791,7 @@ html.bs-likely-has-data #dashboard-welcome {
     background: var(--panel);
 }
 #filter-popover .fp-result { font-size: 0.8rem; font-weight: 700; color: var(--fg); white-space: nowrap; margin-right: auto; }
-/* 帯のボタンは今の .btn-small (padding 1rem・高さ36) より小さく、冊数と2つが幅260に1行で入るようにする */
-#filter-popover .fp-foot .btn { white-space: nowrap; min-height: 30px; padding: 0 0.6rem; font-size: 0.78rem; gap: 0.25rem; }
+#filter-popover .fp-foot .btn { white-space: nowrap; height: 36px; min-height: 36px; padding: 0 0.7rem; border-color: var(--line-ctl); border-radius: 8px; font-size: 14px; gap: 0.35rem; }
 /* 選べない項目 (ハイライトのデータが無い等・イシュー#982 K5): 出したまま押せない形にする。理由は .fp-hint の1行 */
 .popover-filter .rseg[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .popover-filter .rseg[aria-disabled="true"]:hover { background: var(--panel); }
@@ -2815,14 +2821,14 @@ html.bs-likely-has-data #dashboard-welcome {
 /* 購入日の期間 (イシュー#982): 候補の下に今の期間の字と、範囲カレンダー (cally <calendar-range>・1か月)。
    色は tokens を ::part で渡す (素の date/select は出さない) */
 #filter-popover .fp-range-label { margin: 0.25rem 0 0.1rem; padding: 0 0.35rem; font-size: 0.8rem; color: var(--fg2); }
-#filter-popover .fp-cal { display: block; margin-top: 0.15rem; color: var(--fg); font-size: 0.8rem; }
+#filter-popover .fp-cal { display: block; width: min(100%, 360px); margin-top: 0.15rem; color: var(--fg); font-size: 0.8rem; }
 #filter-popover .fp-cal::part(container) { display: flex; flex-direction: column; gap: 0.25rem; }
 #filter-popover .fp-cal::part(header) { display: flex; align-items: center; justify-content: space-between; }
 #filter-popover .fp-cal::part(heading) { font-weight: 700; font-size: 0.84rem; }
 #filter-popover .fp-cal::part(button) {
     display: inline-flex; align-items: center; justify-content: center;
-    width: 28px; height: 28px; padding: 0;
-    border: 1px solid var(--line); border-radius: 6px;
+    width: 36px; height: 36px; padding: 0;
+    border: 1px solid var(--line-ctl); border-radius: 8px;
     background: var(--panel); color: var(--fg); cursor: pointer;
 }
 #filter-popover .fp-cal::part(disabled) { opacity: 0.4; cursor: default; }
@@ -2849,17 +2855,17 @@ html.bs-likely-has-data #dashboard-welcome {
 #filter-popover #filter-preset-acquired.rating-seg.fp-radio { grid-template-columns: 1fr 1fr 1fr; }
 /* 候補はラジオ: チェックと同じ大きさの丸 (on は --accent の縁と中の点) */
 #filter-popover .rating-seg.fp-radio:not(#rating-seg) .rseg::before { border-radius: 50%; }
-#filter-popover .rating-seg.fp-radio:not(#rating-seg) .rseg.on::before { border-color: var(--accent); background-color: var(--panel); background-image: radial-gradient(circle, var(--accent) 0 4px, transparent 4.5px); }
+#filter-popover .rating-seg.fp-radio:not(#rating-seg) .rseg.on::before { border-color: var(--accent); background-color: var(--panel); background-image: radial-gradient(circle, var(--accent) 0 5px, transparent 5.5px); }
 /* カレンダーの見出し: 年と月を選ぶ欄 (cally の select を ::part で今の欄の見た目に寄せる)。月ごとの見出し (11月) は重なるので出さない */
 #filter-popover .fp-cal-ym { display: flex; gap: 0.35rem; align-items: center; }
 #filter-popover .fp-cal-ym ::part(label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #filter-popover .fp-cal-ym calendar-select-year::part(select),
 #filter-popover .fp-cal-ym calendar-select-month::part(select) {
     appearance: none;
-    height: 30px;
+    height: 36px;
     padding: 0 1.5rem 0 0.55rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
+    border: 1px solid var(--line-ctl);
+    border-radius: 8px;
     background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 0.4rem center / 12px 12px no-repeat;
     color: var(--fg);
     font: inherit;
@@ -5555,7 +5561,8 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
     background: var(--accent-bg);
 }
 
-.btn-icon-square.is-active {
+.btn-icon-square.is-active,
+.bookshelf-toolbar .btn-icon-square[aria-expanded="true"] {
     background: var(--accent-bg);
     color: var(--accent-text);
     border-color: var(--accent);
@@ -5725,11 +5732,15 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
     margin-bottom: 0.5rem;
 }
 
+/* 欄の中の ×: 字が在る間だけ出す (欄は placeholder を必ず持つ)。押せる範囲は36 */
+.clear-field { position: relative; display: block; }
+.clear-x { position: absolute; top: 50%; right: 1px; width: 36px; height: 36px; margin-top: -18px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: none; color: var(--fg2); cursor: pointer; }
+.clear-field > input:placeholder-shown + .clear-x { display: none; }
 /* 検索 popover */
 .popover-search { min-width: 280px; }
 .popover-search input {
     width: 100%;
-    padding: 0.5rem 0.7rem;
+    padding: 0.5rem 38px 0.5rem 0.7rem; /* 右は × の分 */
     border: 1px solid var(--line);
     border-radius: 6px;
     font-size: 0.95rem;
@@ -8303,6 +8314,7 @@ body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var
            が base に上書きされ bottom:0 残留で潰れていた問題の正しい後追い指定。 --- */
     .popover { max-height: 78vh; overflow-y: auto; }
     .popover.popover-filter { max-height: 78vh; overflow-y: auto; }
+    #filter-popover.popover-filter { left: 14px; right: 14px; width: auto; overflow: hidden; } /* 送るのは中 (.fp-body) だけ */
 
     /* --- モーダル: モバイルは全画面シート + 余白圧縮 (中身の横溢れ解消) --- */
     .modal.show { padding: 0; align-items: stretch; }

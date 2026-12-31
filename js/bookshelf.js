@@ -644,6 +644,15 @@ class VirtualBookshelf {
         document.getElementById('search-input').addEventListener('input', (e) => {
             this.search(e.target.value);
         });
+        // 欄の中の ×: 押してもフォーカスを欄に残す (スマホのキーボードを閉じない)。出し入れは CSS (字が在る間だけ)
+        const searchClear = document.getElementById('search-input-clear');
+        searchClear.addEventListener('pointerdown', (e) => e.preventDefault());
+        searchClear.addEventListener('mousedown', (e) => e.preventDefault());
+        searchClear.addEventListener('click', () => {
+            this._clearSearchState();
+            this.applyFilters();
+            document.getElementById('search-input').focus({ preventScroll: true });
+        });
 
         // 評価でしぼり込み (連結セグメント): タップした評価だけ表示 / 無選択=全部。
         const ratingSeg = document.getElementById('rating-seg');
@@ -692,7 +701,7 @@ class VirtualBookshelf {
             });
         }
         this._updateKindleFilterUI();
-        // ポップオーバーの下端の入口「項目を選ぶ」: 設定＞表示の「しぼり込みに出す項目」の行へ着地 (イシュー#982)
+        // ポップオーバーの下端の入口「表示項目を選択」: 設定＞表示の「しぼり込みに出す項目」の行へ着地 (イシュー#982)
         const filterItemsLink = document.getElementById('filter-items-open');
         if (filterItemsLink) {
             filterItemsLink.addEventListener('click', () => {
@@ -706,6 +715,7 @@ class VirtualBookshelf {
         const filterResetAll = document.getElementById('filter-reset-all');
         if (filterResetAll) filterResetAll.addEventListener('click', () => this._clearAllConditions());
         this._setupShelfCondBand();
+        this._setupFilterPanel();
         // 新しい項目 (読了・メモ・追加の仕方・本棚・購入日の期間) の節と設定のチェックを表から描く (イシュー#982)
         this._renderFilterItemSections();
         this._syncFilterItems();
@@ -1221,7 +1231,7 @@ class VirtualBookshelf {
      */
     _setupPopovers() {
         const pairs = [
-            { btnId: 'toggle-filter',           popId: 'filter-popover',     onOpen: () => this._onFilterPopoverOpen() },
+            { btnId: 'toggle-filter',           popId: 'filter-popover',     onOpen: () => { this._placeFilterPanel(); this._onFilterPopoverOpen(); } },
             { btnId: 'toggle-display',          popId: 'display-popover',    onOpen: () => this._updateViewSegUI() },
             { btnId: 'toggle-search',           popId: 'search-popover',     onOpen: () => {
                 const input = document.getElementById('search-input');
@@ -1231,7 +1241,9 @@ class VirtualBookshelf {
 
         // 重なり管理役 (イシュー#367 step5): popover は「移る前に閉じる」側 (kind:'popover'・onOpen:'closeOthers'・履歴に積まない)。
         // 表示は hidden 属性のまま (showClass:null)。管理役から閉じられた時 (別の面を開いた等) も onClose で hidden に戻す
-        const hide = (pop, reason) => { if (!pop) return; pop.hidden = true; this._overlays().close(pop.id, { reason: reason || 'button' }); };
+        // 開いている間は、ボタンを押した形にする (枠と地。点は「効いている印」だけに使う・目34)
+        const pressed = (pop, on) => document.getElementById(pairs.find(p => p.popId === pop.id).btnId)?.setAttribute('aria-expanded', String(on));
+        const hide = (pop, reason) => { if (!pop) return; pop.hidden = true; pressed(pop, false); this._overlays().close(pop.id, { reason: reason || 'button' }); };
         const closeAll = (except) => {
             pairs.forEach(p => {
                 const pop = document.getElementById(p.popId);
@@ -1249,7 +1261,8 @@ class VirtualBookshelf {
                 closeAll(wasHidden ? pop : null);
                 if (wasHidden) {
                     pop.hidden = false;
-                    this._overlays().open(pop, { kind: 'popover', hist: false, showClass: null, onOpen: 'closeOthers', size: 'none', onClose: () => { pop.hidden = true; } });
+                    pressed(pop, true);
+                    this._overlays().open(pop, { kind: 'popover', hist: false, showClass: null, onOpen: 'closeOthers', size: 'none', onClose: () => { pop.hidden = true; pressed(pop, false); } });
                     if (typeof onOpen === 'function') onOpen();
                 } else {
                     hide(pop, 'button');
@@ -2315,7 +2328,6 @@ class VirtualBookshelf {
             const title = it.label; // 見出しは短く (「〜でしぼり込み」をくり返さない・イシュー#982)
             const sec = document.createElement('details');
             sec.className = 'fp-section';
-            sec.setAttribute('name', 'fp-items');
             sec.dataset.filterItem = it.id;
             // 期間 (購入日): すぐ選べる候補 (data-preset) と、今の期間の字と範囲カレンダー (data-filter-cal)
             const inner = it.kind === 'range'
@@ -2337,7 +2349,7 @@ class VirtualBookshelf {
                 + `<span class="fp-count" data-filter-count="${esc(it.id)}" hidden></span>`
                 + (it.disabledReason ? `<span class="fp-hint" data-filter-reason="${esc(it.id)}" hidden></span>` : '')
                 + `<span class="fp-sum" data-filter-sum="${esc(it.id)}"></span>`
-                + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="絞り込みを解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button>`
+                + `<button type="button" class="fp-reset" data-filter-reset="${esc(it.id)}" title="${esc(title)}を解除" aria-label="${esc(title)}を解除" hidden><span class="h-icon">${icon('rotate-ccw', 13)}</span></button>`
                 + `<span class="fp-chev h-icon" aria-hidden="true">${icon('chevron-down', 14)}</span></summary>${inner}`;
             if (foot && foot.parentNode === body) body.insertBefore(sec, foot); else body.appendChild(sec);
             const cal = sec.querySelector('calendar-range[data-filter-cal]');
@@ -2389,8 +2401,9 @@ class VirtualBookshelf {
                 if (!set || !FI2) return;
                 // 今の期間がこの候補と同じなら外す (押し直しで解除)。違えば始めと終わりに候補の値を入れる
                 const now = new Date();
-                const on = FI2.presetOf(set, now) === preset.dataset.preset;
+                const on = FI2.presetOf(set, now, this._rangePreset[id]) === preset.dataset.preset;
                 set.clear();
+                this._rangePreset[id] = on ? '' : preset.dataset.preset; // 期間が同じ候補が2つ在る日も、押した方に印を付ける (目1)
                 if (!on) {
                     const r = FI2.presetRange(preset.dataset.preset, now);
                     if (r) { set.add('from:' + r.from); set.add('to:' + r.to); }
@@ -2424,6 +2437,7 @@ class VirtualBookshelf {
         const FI = window.FilterItems;
         if (!set || !FI) return;
         set.clear();
+        this._rangePreset[id] = '';
         if (from) set.add('from:' + from);
         if (to) set.add('to:' + to);
         const r = FI.rangeOf(set);
@@ -2455,7 +2469,7 @@ class VirtualBookshelf {
                     if (v && cal.value !== v) { cal.value = v; cal.focusedDate = r.from; }
                     else if (!r.from && !r.to && cal.value) cal.value = '';
                 }
-                const preset = FI.presetOf(set, c.now);
+                const preset = FI.presetOf(set, c.now, this._rangePreset[it.id]);
                 sec.querySelectorAll('.rseg[data-preset]').forEach(b => {
                     b.classList.toggle('on', b.dataset.preset === preset);
                     b.setAttribute('aria-checked', b.dataset.preset === preset ? 'true' : 'false');
@@ -2480,6 +2494,7 @@ class VirtualBookshelf {
     _filterSelections() {
         const FI = window.FilterItems;
         if (!this.itemFilters) this.itemFilters = {};
+        if (!this._rangePreset) this._rangePreset = {}; // 項目の id → 押した候補 (今年・去年・過去1年)
         if (FI) for (const it of FI.ITEMS) if (!it.static && !this.itemFilters[it.id]) this.itemFilters[it.id] = new Set();
         return { kindle: this.kindleFilter, ...this.itemFilters };
     }
@@ -2626,7 +2641,7 @@ class VirtualBookshelf {
         }
         // しぼり込みの下端の帯に、今出る冊数を出す (イシュー#982)
         const resultCount = document.getElementById('filter-result-count');
-        if (resultCount) resultCount.textContent = `${this.filteredBooks.length} 冊`;
+        if (resultCount) resultCount.textContent = `${this.filteredBooks.length}冊`;
 
         this.applySorting();
         this._endShelfHold(hold);
@@ -3309,7 +3324,7 @@ class VirtualBookshelf {
         };
 
         if (filterActive) {
-            head('search-x', '条件に合う本がありません', '検索や絞り込みを外すと表示されます。');
+            head('search', '条件に合う本がありません', '検索や絞り込みを外すと表示されます。');
             action('すべて解除', false, () => this._clearAllConditions({ emptyScreen: true }));
         } else if (smartEntry && (this.books || []).length > 0) {
             // イシュー#942 (表 #7): 自動の本棚の空は、プラグインが渡す入れ方の文 (emptyText)。「追加できます」は出さない

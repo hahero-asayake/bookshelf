@@ -160,18 +160,34 @@ describe('新しい5つ (読了・メモ・追加の仕方・本棚・購入日�
         expect(pick({ acquired: R('2000-01-01', '') })).toEqual(['A', 'B', 'C']);
         expect(pick({ acquired: new Set() })).toEqual(['A', 'B', 'C', 'D']);
     });
-    it('購入日の候補: 今年 (1/1〜今日)・去年 (1/1〜12/31)・過去1年 (11か月前の1日〜今日)・合う候補を返す', () => {
+    it('購入日の候補: 今年 (1/1〜今日)・去年 (1/1〜12/31)・過去1年 (去年の同じ日の次の日〜今日・設計書24 K-5 目1)・合う候補を返す', () => {
         const now = new Date(2026, 11, 20);
         expect(FI.presetRange('this-year', now)).toEqual({ from: '2026-01-01', to: '2026-12-20' });
         expect(FI.presetRange('last-year', now)).toEqual({ from: '2025-01-01', to: '2025-12-31' });
-        expect(FI.presetRange('past-year', now)).toEqual({ from: '2026-01-01', to: '2026-12-20' });
+        expect(FI.presetRange('past-year', now)).toEqual({ from: '2025-12-21', to: '2026-12-20' });
         const may = new Date(2026, 4, 3);
         expect(FI.presetRange('this-year', may)).toEqual({ from: '2026-01-01', to: '2026-05-03' });
-        expect(FI.presetRange('past-year', may)).toEqual({ from: '2025-06-01', to: '2026-05-03' });
+        expect(FI.presetRange('past-year', may)).toEqual({ from: '2025-05-04', to: '2026-05-03' });
         expect(FI.presetOf(R('2025-01-01', '2025-12-31'), now)).toBe('last-year');
         expect(FI.presetOf(R('2025-01-01', '2025-12-30'), now)).toBe('');
         expect(FI.presetOf(R('2025-01-01', ''), now)).toBe('');
         expect(pick({ acquired: R(FI.presetRange('last-year', now).from, FI.presetRange('last-year', now).to) })).toEqual(['B', 'C']);
+    });
+    it('過去1年: 2/29 は去年の 2/28 とみなす・月と年をまたぐ日・うるう年の 2/28', () => {
+        const from = (y, m, d) => FI.presetRange('past-year', new Date(y, m - 1, d)).from;
+        expect(from(2028, 2, 29)).toBe('2027-03-01');
+        expect(from(2029, 2, 28)).toBe('2028-02-29');
+        expect(from(2026, 12, 31)).toBe('2026-01-01');
+        expect(from(2026, 1, 31)).toBe('2025-02-01');
+    });
+    it('12月31日は今年と過去1年が同じ期間になる: 押した方を返す。押していない・期間が違う時は先に在る方', () => {
+        const now = new Date(2026, 11, 31);
+        const sel = R('2026-01-01', '2026-12-31');
+        expect(FI.presetOf(sel, now)).toBe('this-year');
+        expect(FI.presetOf(sel, now, 'past-year')).toBe('past-year');
+        expect(FI.presetOf(sel, now, 'this-year')).toBe('this-year');
+        expect(FI.presetOf(sel, now, 'last-year')).toBe('this-year');
+        expect(FI.presetOf(R('2026-02-01', '2026-12-31'), now, 'past-year')).toBe('');
     });
     it('購入日の期間の字: 「2023/11/1〜2023/12/31」・片方だけ・無い時は空', () => {
         expect(FI.rangeLabel(R('2023-11-01', '2023-12-31'))).toBe('2023/11/1〜2023/12/31');

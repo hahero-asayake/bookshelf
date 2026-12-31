@@ -116,6 +116,34 @@
       "avoid": [{ "pattern": "しぼり込" }]
     },
     {
+      "id": "kindle-kuprime",
+      "table": { "preferred": "Kindle Unlimited・Prime Reading / 利用終了（読み放題の期限切れ・返却済み）（絞り込みの選択肢）", "avoid": "KU/Prime", "note": "本の札は幅が無いので「KU」「Prime」「利用終了」のまま。取り込みの画面の内訳の1か所は、取り込みの回で直す" },
+      "preferred": ["Kindle Unlimited・Prime Reading"],
+      "comment": "設計書24 K-3 (イシュー#1127)。",
+      "avoid": [{ "pattern": "KU/Prime", "notInside": ["KU/Prime:"] }]
+    },
+    {
+      "id": "filter-shown-items",
+      "table": { "preferred": "表示項目を選択（絞り込みの面の下のボタン）", "avoid": "項目を選ぶ" },
+      "preferred": ["表示項目を選択"],
+      "comment": "設計書24 K-3 (イシュー#1127)。",
+      "avoid": [{ "pattern": "項目を選ぶ" }]
+    },
+    {
+      "id": "after-import",
+      "table": { "preferred": "取り込み後に選択できます（取り込むまで押せない項目の理由）", "avoid": "取り込むと選べます" },
+      "preferred": ["取り込み後に選択できます"],
+      "comment": "設計書24 K-3 (イシュー#1127)。",
+      "avoid": [{ "pattern": "取り込むと選べます" }]
+    },
+    {
+      "id": "book-detail-empty",
+      "table": { "preferred": "選択した本の詳細を表示します。（右の列に本が無い時）", "avoid": "ここに詳細が出ます" },
+      "preferred": ["選択した本の詳細を表示します。"],
+      "comment": "設計書24 K-3 (イシュー#1127)。",
+      "avoid": [{ "pattern": "ここに詳細が出ます" }]
+    },
+    {
       "id": "select-books",
       "table": { "preferred": "本を選択（本棚の画面の入口。ボタンに出す字は「選択」）", "avoid": "複数選択・選択モード", "note": "選択している間の事は「選択中」と書く。記事の一覧の「選ぶ」は、記事の一覧の回で決める" },
       "preferred": ["本を選択"],

@@ -1,7 +1,7 @@
 {
     "id": "highlights-builtin",
     "name": "Kindle ハイライト表示",
-    "version": "0.3.2",
+    "version": "0.3.3",
     "description": "本の詳細に Kindle のハイライトを出します とハイライトのしぼり込み (registerDetailSection, registerFilterItem, api.getHighlights)。取り込み直すとすぐ反映します。",
     "icon": "highlighter",
     "publishable": true,

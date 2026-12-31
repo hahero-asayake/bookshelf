@@ -84,7 +84,7 @@
         if (to && k > to) return false;
         return true;
     }
-    /** すぐ選べる候補の期間: 'this-year' 今年1月1日〜今日／'last-year' 去年1月1日〜12月31日／'past-year' 11か月前の1日〜今日 */
+    /** すぐ選べる候補の期間: 'this-year' 今年1月1日〜今日／'last-year' 去年1月1日〜12月31日／'past-year' 去年の同じ日の次の日〜今日 (ちょうど1年分) */
     const RANGE_PRESETS = [
         { value: 'this-year', label: '今年' },
         { value: 'last-year', label: '去年' },
@@ -92,17 +92,23 @@
     ];
     function presetRange(name, now) {
         const d = now instanceof Date ? now : new Date();
-        const y = d.getFullYear(), cur = monthKey(y, d.getMonth()), today = dayKey(d);
+        const y = d.getFullYear(), today = dayKey(d);
         if (name === 'this-year') return { from: `${y}-01-01`, to: today };
         if (name === 'last-year') return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
-        if (name === 'past-year') return { from: `${shiftMonth(cur, -11)}-01`, to: today };
+        if (name === 'past-year') {
+            // 2/29 は去年に無いので 2/28 とみなす (始めは 3/1)
+            const same = Math.min(d.getDate(), new Date(y - 1, d.getMonth() + 1, 0).getDate());
+            return { from: dayKey(new Date(y - 1, d.getMonth(), same + 1)), to: today };
+        }
         return null;
     }
-    /** 今の期間に合う候補 (無ければ '') */
-    function presetOf(sel, now) {
+    /** 今の期間に合う候補 (無ければ '')。期間が同じ候補が2つ在る日 (12月31日の今年と過去1年) は、押した方 (pressed) を先に見る */
+    function presetOf(sel, now, pressed) {
         const { from, to } = rangeOf(sel);
         if (!from || !to) return '';
-        const hit = RANGE_PRESETS.find(p => { const r = presetRange(p.value, now); return r.from === from && r.to === to; });
+        const same = (name) => { const r = presetRange(name, now); return !!r && r.from === from && r.to === to; };
+        if (pressed && same(pressed)) return pressed;
+        const hit = RANGE_PRESETS.find(p => same(p.value));
         return hit ? hit.value : '';
     }
     /** 'YYYY-MM-DD' → 'YYYY/M/D' (行の右の要約・カレンダーの下の字) */
