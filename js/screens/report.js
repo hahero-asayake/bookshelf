@@ -181,6 +181,8 @@ class _ReportMethods {
             return row;
         };
         const reports = data.reports || [], hidden = data.hidden || [];
+        this._reportPendingCount = reports.length; // 設定の節の一覧の「未審査の通報 N件」
+        this._refreshSettingsNow();
         if (!reports.length && !hidden.length) { list.appendChild(mk('p', 'account-admin-hint', '未対応の通報はありません。')); return; }
         for (const a of reports) list.appendChild(item(a, false));
         for (const h of hidden) list.appendChild(item(h, true));

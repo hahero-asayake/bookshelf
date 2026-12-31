@@ -85,6 +85,7 @@
     /* 文字色としてのアクセント (イシュー#565)。ライトは --accent と同じ。ダークは --accent が白文字ボタンの背景用に暗いため
        (文字に使うと #1d2026 上で 3.04)、dark-theme.js で明るい値に上書きする。文字には --accent でなくこちらを使う */
     --accent-text: var(--accent);
+    --line-ctl: #7d8594; /* 欄・枠つきのボタン・オフの切り替えの線。白い箱でも暗い面でも、隣の色と 3:1 以上 (イシュー#1113) */
     --danger: #c23a3a;
     --warning: #a06800;
     /* ホバー背景専用トークン (イシュー#247 決裁1・2 ダーク対応)。--accent-strong はテキスト用途
@@ -4250,156 +4251,84 @@ html.bs-likely-has-data #dashboard-welcome {
     z-index: 5;
 }
 
-/* Collapsible settings sections (details/summary) */
-.settings-section {
-    margin-bottom: 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--line2);
-    overflow: hidden;
-}
-.settings-section:last-child {
-    margin-bottom: 0;
-}
-.settings-section > summary.settings-section-title {
-    list-style: none;
-    cursor: pointer;
-    margin: 0;
-    padding: 0.7rem 1rem;
-    background: var(--bg);
-    color: var(--fg);
-    font-size: 1rem;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    user-select: none;
-    transition: background 0.12s;
-}
-.settings-section > summary.settings-section-title::-webkit-details-marker { display: none; }
-.settings-section > summary.settings-section-title::marker { content: ''; }
-.settings-section > summary.settings-section-title::before {
-    content: '▶';
-    font-size: 0.65rem;
-    color: var(--muted);
-    transition: transform 0.18s;
-    width: 0.9rem;
-    text-align: center;
-    flex-shrink: 0;
-}
-.settings-section[open] > summary.settings-section-title::before {
-    transform: rotate(90deg);
-}
-.settings-section > summary.settings-section-title:hover {
-    background: var(--line);
-}
-.settings-section[open] > summary.settings-section-title {
-    border-bottom: 1px solid var(--line);
-}
-.settings-section-body {
-    padding: 1rem;
-}
-
-/* ===== 設定 master-detail (ADR-047 P2) =====
-   iOS設定アプリ型: 一覧 (#settings-master) → カテゴリを押すと全画面 detail。
-   PC では左レール (master) + 右ペイン (detail) の 2 ペインに化ける。
-   ‹戻る=一覧へ1段 / ×=閉じる。フッターの「閉じる」は廃止。 */
+/* ===== 設定の節の一覧と中身 (ADR-047 P2・形は ADR-269・イシュー#1113) =====
+   スマホ: 節の一覧 (#settings-master) → 押すと節のページ (#settings-detail) の2段。パソコン: 左に一覧・右に中身。
+   箱・行・選ぶ欄は、このファイルの末尾の共通の部品 (.ui-*)。ここには置き場所と一覧の見た目だけを書く */
 .settings-md-header {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0 0.5rem 0 0.9rem;
-    min-height: 52px;
-    border-bottom: 1px solid var(--line);
-    margin: 0;
+    display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+    box-sizing: border-box; min-height: 52px; margin: 0; padding: 0 16px;
+    background: var(--panel); border-bottom: 1px solid var(--line);
 }
-.settings-md-header h2 { flex: 1 1 auto; margin: 0; min-width: 0; }
-/* ←戻り先の名前 (イシュー#511 X1・ui-standards NV-01): #settings-back(← 設定)・#settings-modal-close
-   (← ホーム) の両方がこのクラス。アイコン+文字・タップ領域44px以上。PC(901px超)はどちらも出さない (下の
-   @media min-width:901px で非表示)。旧 × (.modal-close) はここでは使わない。
-   ②差し戻し(2026-11-03 step4): #settings-modal-close はDOM順ではh2の後ろ(帯の右端)にあったため、
-   order:-1で見出しの帯の左端に出す(記事の編集の「← 記事の一覧」と同じ位置に揃える・#497 B1) */
+.settings-md-header h2 {
+    flex: 1 1 auto; display: flex; align-items: center; gap: 12px; min-width: 0; margin: 0;
+    font-size: 18px; font-weight: 600; line-height: 1.3;
+}
+/* 「←」。#settings-back は字なしの36の矢印 (スマホの節のページだけ)。#plugins-page-back は「← 設定」の字つき */
 .settings-md-back {
-    order: -1;
-    flex: 0 0 auto;
-    min-height: 44px; padding: 0 0.7rem; gap: 0.3rem;
-    display: inline-flex; align-items: center; justify-content: center;
-    border: none; background: transparent; color: var(--fg2);
-    border-radius: 8px; cursor: pointer; font-size: 0.9rem; white-space: nowrap;
+    order: -1; flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;
+    min-height: 44px; padding: 0 0.7rem;
+    border: none; border-radius: 8px; background: transparent; color: var(--fg2);
+    font-size: 0.9rem; white-space: nowrap; cursor: pointer;
 }
+#settings-back { position: relative; width: 36px; min-height: 36px; margin-left: -8px; padding: 0; color: var(--fg); }
+#settings-back::after { content: ''; position: absolute; inset: -4px; } /* 指で押せる範囲は44 */
 .settings-md-back .h-icon { color: inherit; }
 .settings-md-back:hover { background: var(--line2); color: var(--fg); }
-/* hidden 属性を尊重 (.btn 同様 display 明示が UA の [hidden] を上書きするため) */
-.settings-md-back[hidden] { display: none; }
 
-/* 本文ラッパー (modal-body は付けず padding を自前管理) */
 .settings-md-body { padding: 0; }
 
-/* 一覧 (master) */
-.settings-master { display: block; padding: 0.3rem 0; }
+/* 節の一覧。まとまり3つは、パソコンは線・スマホは箱で分ける */
 .settings-cat {
-    display: flex; align-items: center; gap: 0.75rem; width: 100%;
-    padding: 0.7rem 1rem; background: transparent; border: none;
-    border-top: 1px solid var(--line2); box-shadow: inset 0 2px 3px -2px rgba(0,0,0,.12); cursor: pointer; text-align: left;
-    color: var(--fg); font: inherit;
+    position: relative; display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%;
+    border: none; background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer;
 }
-.settings-master .settings-cat:first-child { border-top: none; }
 .settings-cat:hover { background: var(--line2); }
-.settings-cat-ic {
-    flex: 0 0 auto; width: 32px; height: 32px; border-radius: 9px;
-    background: var(--accent-bg); color: var(--accent-text);
-    display: flex; align-items: center; justify-content: center;
-}
-.settings-cat-ic .h-icon { color: var(--accent-text); }
+.settings-cat:focus-visible { outline-offset: -2px; }
+.settings-cat-ic { flex: 0 0 auto; display: inline-flex; width: 20px; height: 20px; color: var(--fg2); }
+.settings-cat-ic .h-icon { color: inherit; }
 .settings-cat-tx { flex: 1 1 auto; min-width: 0; }
-.settings-cat-tt { display: block; font-size: 0.95rem; font-weight: 600; line-height: 1.25; }
-.settings-cat-ds { display: block; font-size: 0.74rem; color: var(--muted); margin-top: 2px; line-height: 1.25; }
-.settings-cat-chev { flex: 0 0 auto; color: #c4c9d2; }
+.settings-cat-tt { display: block; }
+.settings-cat-ds { display: block; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.settings-cat-ds.is-error { color: var(--danger); }
+.settings-cat-chev { flex: 0 0 auto; display: inline-flex; color: var(--muted); }
+.settings-cat .h-icon, .settings-md-header .h-icon { margin: 0; }
+.settings-cat-chev .h-icon { color: inherit; }
 
-/* 詳細 (各 details を pane として 1 つだけ表示) */
+/* 中身。節は1つだけ出す */
 .settings-detail { min-width: 0; }
-.settings-detail > .settings-section {
-    display: none;
-    margin: 0; border: none; border-radius: 0; background: var(--panel); overflow: visible;
-}
-.settings-detail > .settings-section.pane-active { display: block; }
-/* 節見出し (アコーディオン summary) は非表示。タイトルはヘッダー/レールが担う */
-.settings-detail > .settings-section > summary.settings-section-title { display: none; }
-.settings-detail > .settings-section > .settings-section-body { padding: 1rem 1.1rem 1.4rem; }
+.settings-detail > .settings-section { display: none; }
+.settings-detail > .settings-section.pane-active { display: grid; gap: 24px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.settings-section-title { margin: 0 0 -4px; padding: 0 16px; font-size: 18px; font-weight: 600; line-height: 1.4; color: var(--fg); }
 
-/* PC (>=901px): 左レール + 右ペインの 2 ペイン（独立スクロール）。境目はjs/ui/viewport.js(900px)と揃える(イシュー#505)。 */
+/* 境目は js/ui/viewport.js (900px) と揃える (イシュー#505) */
 @media (min-width: 901px) {
-    .settings-md-header { flex-shrink: 0; }
     .settings-md-body { display: flex; align-items: stretch; flex: 1 1 auto; min-height: 0; overflow: hidden; }
     .settings-master {
-        flex: 0 0 210px; padding: 0.6rem 0.5rem; overflow-y: auto;
-        border-right: 1px solid var(--line); background: var(--line2);
+        flex: 0 0 256px; box-sizing: border-box; padding: 16px 12px; overflow-y: auto;
+        background: var(--panel); border-right: 1px solid var(--line);
     }
-    .settings-cat {
-        border-top: none; border-radius: 9px; padding: 0.55rem 0.6rem; gap: 0.55rem;
-        margin-bottom: 2px;
-    }
-    .settings-master .settings-cat:first-child { border-top: none; }
-    .settings-cat-ic { width: 26px; height: 26px; border-radius: 7px; background: transparent; color: var(--muted); }
-    .settings-cat-ic .h-icon { color: inherit; }
-    .settings-cat-tt { font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .settings-cat-ds, .settings-cat-chev { display: none; }
+    .settings-cat-group + .settings-cat-group::before { content: ''; display: block; margin: 12px; border-top: 1px solid var(--line); }
+    .settings-cat { min-height: 48px; padding: 5px 12px; border-radius: 8px; }
+    .settings-cat-tt { font-size: 14px; font-weight: 600; line-height: 1.4; }
+    .settings-cat-ds { line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* 中身は右に出るので「›」は付けない。別のページへ移る「プラグイン」だけ付ける */
+    .settings-cat-chev { display: none; }
+    .settings-cat[data-cat="plugins-section"] .settings-cat-chev { display: inline-flex; }
     .settings-cat.cat-active { background: var(--accent-bg); }
-    .settings-cat.cat-active .settings-cat-tt { color: var(--accent-text); }
-    .settings-cat.cat-active .settings-cat-ic,
-    .settings-cat.cat-active .settings-cat-ic .h-icon { color: var(--accent-text); }
+    .settings-cat.cat-active .settings-cat-tt,
+    .settings-cat.cat-active .settings-cat-ic { color: var(--accent-text); }
     .settings-detail { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
     .settings-md-back { display: none !important; }
     /* イシュー#943: プラグインの専用ページは親 (設定の一覧) へ戻る ← を PC でも出す (設定そのものは行き先の1つなので出さない) */
     #plugins-page .settings-md-back { display: inline-flex !important; }
 }
 
-/* スマホ (<=900px): 一覧 or 詳細 を data-settings-view で全画面切替。境目はjs/ui/viewport.js(900px)と揃える(イシュー#505)。 */
 @media (max-width: 900px) {
     .settings-modal-content[data-settings-view="master"] .settings-detail { display: none; }
     .settings-modal-content[data-settings-view="detail"] .settings-master { display: none; }
-    /* 一覧=← ホーム・詳細=← 設定 (#settings-back) のみ。詳細では←ホームを出さない (イシュー#511 X1 §4-2) */
-    .settings-modal-content[data-settings-view="detail"] #settings-modal-close { display: none; }
+    #settings-md-title .h-icon { display: none; }
+    .settings-section-title { display: none; } /* 節の名前は頭に出ている */
     /* 縦スクロールの受け皿。無指定だと .settings-modal-content の overflow:hidden で
        中身が切り捨てられ、スクロールできない (2026-07-28 本人実機報告) */
     .settings-md-body {
@@ -4408,6 +4337,13 @@ html.bs-likely-has-data #dashboard-welcome {
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
     }
+    .settings-master { display: grid; gap: 24px; padding: 16px 12px 40px; }
+    .settings-cat-group { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    .settings-cat { min-height: 60px; padding: 8px 16px; }
+    .settings-cat + .settings-cat::before { content: ''; position: absolute; top: 0; left: 48px; right: 0; border-top: 1px solid var(--line); }
+    .settings-cat-ic { color: var(--accent-text); }
+    .settings-cat-tt { font-size: 15px; line-height: 1.5; }
+    .settings-cat-ds { margin-top: 2px; line-height: 1.5; overflow-wrap: anywhere; }
 }
 
 /* ===== 設定画面 整列 (ADR-047 P5) =====
@@ -4438,24 +4374,6 @@ html.bs-likely-has-data #dashboard-welcome {
     margin-top: 0.4rem;
     font-weight: 400;
 }
-/* 設定＞表示「しぼり込みに出す項目」(イシュー#982): 項目ごとに1行 (字が左・.toggle-switch が右・高さ40・行の間は罫線1本)。
-   設定＞プラグインの一覧と同じトグル。行の幅は他の行の select と同じ上限 */
-.settings-section-body #setting-filter-items { display: flex; flex-direction: column; margin-top: 0.25rem; max-width: 360px; }
-.settings-section-body #setting-filter-items .fi-trow {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    min-height: 40px;
-    margin: 0;
-    border-bottom: 1px solid var(--line);
-    font-size: 0.88rem;
-    font-weight: 400;
-    color: var(--fg);
-    cursor: pointer;
-}
-.settings-section-body #setting-filter-items .fi-trow:last-child { border-bottom: 0; }
-
 /* --- コントロール幅の上限を全セクションで統一 (横ガタつきを抑える) --- */
 .settings-section-body .memo-config-row select,
 .settings-section-body .memo-config-row input[type="text"],
@@ -4618,7 +4536,6 @@ html.bs-likely-has-data #dashboard-welcome {
 
 /* Asayake ハブ (ADR-032/033): Google ログインボタン・使用量バー・プランバッジ */
 .hub-gsi-button {
-    margin: 0.2rem 0 0.7rem;
     min-height: 40px;
 }
 /* ログイン済み⇄保存先として使用中 の差を明示するラベル (H-3) */
@@ -4681,12 +4598,16 @@ html.bs-likely-has-data #dashboard-welcome {
     font-variant-numeric: tabular-nums;
 }
 .hub-usage-bar {
-    height: 8px;
+    display: block;
+    height: 6px;
+    margin-top: 8px;
     border-radius: 999px;
-    background: var(--bg3, #eef0f5);
+    background: var(--line);
     overflow: hidden;
 }
+.ui-row:has(.hub-usage-bar) { padding-top: 12px; padding-bottom: 14px; }
 .hub-usage-fill {
+    display: block;
     height: 100%;
     width: 0%;
     border-radius: 999px;
@@ -6832,7 +6753,7 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
     width: 38px;
     height: 22px;
     border-radius: 999px;
-    background: var(--line);
+    background: var(--line-ctl);
     transition: background 0.15s ease;
 }
 .toggle-switch-thumb {
@@ -9437,23 +9358,14 @@ body.select-mode .drag-handle { display: none; }
     padding: 0;
 }
 #settings-modal.settings-fullpage .settings-modal-content {
-    max-width: none; width: 100%; height: 100%; max-height: none; border-radius: 0; margin: 0;
+    max-width: none; width: 100%; height: 100%; max-height: none; border-radius: 0; margin: 0; background: var(--bg);
 }
-/* ×は全幅で出す(イシュー#497 step0)。PCの一覧/詳細では左ナビ以外に設定から出る手段が無かったため。閉じる/戻るの作法の確定は#497の設計に従う */
 #settings-modal.settings-fullpage .modal-header { box-shadow: none; } /* .modal-header既定の「ポップアップが浮いている」影はページ化後は不要な名残(②指摘) */
-@media (min-width: 901px) {
-    #settings-modal.settings-fullpage .settings-detail > .settings-section.pane-active {
-        /* margin-top: ヘッダー直下に白背景のカードが密着すると、ヘッダーのborder-bottomと継ぎ目のように
-           見える「線の切れ端」が出る(②指摘)。余白を空けて切り離す */
-        max-width: 760px; margin: 1.5rem auto 0; padding: 2rem 2rem 6rem; box-sizing: border-box;
-    }
-}
+#settings-modal.settings-fullpage .settings-section.pane-active { box-sizing: border-box; max-width: 792px; margin: 0 auto; padding: 24px 16px 48px; }
 @media (max-width: 900px) {
-    /* サイドバーはモバイルでは常設表示ではない(ドロワー等)ため、左右とも画面幅いっぱいを使う */
-    #settings-modal.settings-fullpage { left: 0; width: 100%; }
-    #settings-modal.settings-fullpage .settings-detail > .settings-section.pane-active {
-        padding: 1rem 1rem 3rem; box-sizing: border-box; /* スマホはカード左右余白を16px前後に (②指摘) */
-    }
+    /* 下のメニュー (.mobile-bottom-nav と同じ高さ) を残す = 設定はその上で終わる。押せるようにするのは define の bottomNav (イシュー#1113) */
+    #settings-modal.settings-fullpage { left: 0; width: 100%; height: calc(100% - 50px - env(safe-area-inset-bottom)); }
+    #settings-modal.settings-fullpage .settings-section.pane-active { max-width: none; padding: 16px 12px 40px; }
 }
 
 /* イシュー#943: プラグインの専用ページ (#/plugins)。設定と同じ全画面の大きさ (.settings-fullpage)・中身は設定の節の中身を付け替えた物 */
@@ -9502,11 +9414,6 @@ body.select-mode .drag-handle { display: none; }
 .pcard-more-desc { font-size: 0.82rem; line-height: 1.45; color: var(--fg2, #4b5460); }
 @media (min-width: 901px) {
     .plugin-group-grid { grid-template-columns: 1fr 1fr; }
-}
-/* 設定の一覧のプラグインの行: 更新の札 (PC は説明を出さないので札で知らせる・0件は hidden) */
-.settings-cat-badge {
-    flex: 0 0 auto; font-size: 0.72rem; font-weight: 700; color: var(--accent-text);
-    background: var(--accent-bg); border-radius: 999px; padding: 0.1rem 0.5rem; white-space: nowrap;
 }
 
 /* イシュー#521 X2: 「選んで置く」。つまみは button (フォーカスが当たる＝W6)。選んだ部品は枠を強調し、
@@ -9736,3 +9643,93 @@ body.select-mode .drag-handle { display: none; }
 .art-target-links .art-more-item { min-height: 44px; }
 .art-target-links .pp-head-free-note { max-width: none; }
 .art-publish-modal.is-finish #art-pub-target-h { display: none; }
+
+/* ===== 共通の部品: 白い箱・行・選ぶ欄 (イシュー#1113・設定で作り、ほかの画面でも使う) =====
+   行の形は4つ: 名前＋切り替え (.toggle-switch)／名前＋選ぶ欄 (.ui-row-select)／名前＋今の値＋› (.ui-row-go)／名前＋ボタン。
+   名前は左、変える所 (.ui-row-end) は右の端。画面ごとの選び方 (#settings-… など) をここに混ぜない */
+.ui-stack { display: grid; gap: 24px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.ui-group { min-width: 0; }
+.ui-group-title { margin: 0 0 8px; padding: 0 16px; font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--fg); }
+.ui-group-lead { margin: -4px 0 8px; padding: 0 16px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.ui-box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+
+.ui-row {
+    position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px;
+    box-sizing: border-box; width: 100%; min-height: 52px; margin: 0; padding: 8px 16px;
+    border: 0; background: none; color: var(--fg); font: inherit; text-align: left; text-decoration: none;
+}
+/* 行の間の線は、名前の左端から箱の右端まで。隠れた行の分は引かない (見えている前の行が在る時だけ) */
+.ui-row:not([hidden]) ~ .ui-row::before,
+.ui-row:not([hidden]) ~ .ui-rows:not([hidden]) > .ui-row::before,
+.ui-rows:not([hidden]) ~ .ui-row::before,
+.ui-row-edit:not([hidden]) ~ .ui-row::before {
+    content: ''; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line);
+}
+button.ui-row, a.ui-row, label.ui-row { cursor: pointer; }
+button.ui-row:hover, a.ui-row:hover, label.ui-row:hover { background: var(--line2); }
+.ui-row:focus-visible { outline-offset: -2px; }
+.ui-row-main { display: block; min-width: 0; }
+.ui-row-name { display: block; font-size: 15px; font-weight: 400; line-height: 1.5; color: var(--fg); overflow-wrap: anywhere; }
+.ui-row-desc { display: block; margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.ui-row-desc:empty { display: none; }
+.ui-row-desc.is-error, .ui-row-error { color: var(--danger); }
+.ui-row-error { margin: 0; font-size: 13px; line-height: 1.5; }
+.ui-row-end {
+    display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0;
+    font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.ui-row-value { font-size: 14px; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+.ui-row-end.ui-row-value { color: var(--fg); } /* 見るだけの行 (バージョンなど) の値 */
+.ui-row-end > .h-icon { margin: 0; color: inherit; } /* 行の右端の › と ↗ */
+/* 名前＋選ぶ欄。説明は、パソコンは名前の下・スマホは下の段に全幅 */
+.ui-row-select > .ui-row-main { grid-column: 1; grid-row: 1; }
+.ui-row-select > .ui-row-desc { grid-column: 1; grid-row: 2; }
+.ui-row-select > .ui-row-end { grid-column: 2; grid-row: 1 / span 2; }
+.ui-row-select > .ui-row-main:nth-last-child(2) { grid-row: 1 / span 2; }
+/* 規約への同意 (チェックが左) */
+.ui-row-check { grid-template-columns: 20px minmax(0, 1fr); column-gap: 12px; }
+.ui-check { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+/* 行の下に開く欄 */
+.ui-row-edit { display: grid; gap: 12px; padding: 4px 16px 16px; }
+.ui-row-edit:first-child { padding-top: 16px; }
+.ui-row-edit-line { display: flex; gap: 8px; }
+.ui-row-edit-line > input { flex: 1 1 auto; }
+.ui-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui-box .btn .h-icon { margin: 0; }
+
+/* 箱の中のボタンと欄: 高さ36・角8・線 --line-ctl */
+.ui-box .btn {
+    position: relative; box-sizing: border-box; height: 36px; min-height: 0; padding: 0 16px; border-radius: 8px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    font-size: 14px; font-weight: 600; white-space: nowrap; box-shadow: none;
+}
+.ui-box .btn-secondary { background: var(--panel); border: 1px solid var(--line-ctl); color: var(--fg); }
+.ui-box .btn-danger { background: var(--panel); border: 1px solid var(--danger); color: var(--danger); }
+.ui-box .btn[aria-disabled="true"] { background: var(--bg); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+.ui-box input[type="text"], .ui-box input[type="email"], .ui-select > select {
+    box-sizing: border-box; width: 100%; max-width: none; min-width: 0; height: 36px; margin: 0; padding: 0 12px;
+    border: 1px solid var(--line-ctl); border-radius: 8px; background: var(--panel); color: var(--fg); font: inherit; font-size: 14px;
+}
+/* 選ぶ欄: <span class="ui-select"><select>…</select></span>。矢印は字の色に付いてくる (暗い配色でも見える) */
+.ui-select { position: relative; display: inline-flex; width: 216px; max-width: 100%; color: var(--fg2); }
+.ui-select > select { appearance: none; -webkit-appearance: none; padding-right: 34px; text-overflow: ellipsis; cursor: pointer; }
+.ui-select::after {
+    content: ''; position: absolute; top: 10px; right: 10px; width: 16px; height: 16px; background: currentColor; pointer-events: none;
+    --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    -webkit-mask: var(--chev) center / 16px no-repeat; mask: var(--chev) center / 16px no-repeat;
+}
+
+@media (max-width: 900px) {
+    /* 16未満だと、iPhone で欄を押した時に画面が拡大される (ADR-047 決定5) */
+    .ui-box input[type="text"], .ui-box input[type="email"], .ui-select > select { font-size: 16px; }
+    .ui-select { width: auto; max-width: 232px; }
+    .ui-select > select { field-sizing: content; }
+    .ui-row-select > .ui-row-desc { grid-column: 1 / -1; margin-top: 4px; }
+    .ui-row-select > .ui-row-end { grid-row: 1; }
+    .ui-row-select > .ui-row-main:nth-last-child(2) { grid-row: 1; }
+    /* ボタンが2つ在る行は、名前の下の段にボタンを並べる */
+    .ui-row-wrap { grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding-bottom: 12px; }
+    .ui-row-wrap > .ui-row-end { justify-content: flex-start; }
+    .ui-row-wrap > .ui-row-end > .btn { flex: 1; }
+    .ui-box .btn::after { content: ''; position: absolute; inset: -4px 0; } /* 見た目は36・指で押せる範囲は44 */
+}

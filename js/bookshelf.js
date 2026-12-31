@@ -760,10 +760,6 @@ class VirtualBookshelf {
         // 複数選択モード + 一括操作 (Phase E)
         this._setupSelectMode();
 
-        const closeSettings = document.getElementById('settings-modal-close');
-        if (closeSettings) {
-            closeSettings.addEventListener('click', () => this._closeSettingsModal());
-        }
         const settingsModal = document.getElementById('settings-modal');
         if (settingsModal) {
             settingsModal.addEventListener('click', (e) => {
@@ -1132,6 +1128,7 @@ class VirtualBookshelf {
                 this.userData.settings.defaultView = defaultViewSel.value;
                 this.saveUserData({ deviceOnly: true });
                 this.setView(defaultViewSel.value);
+                this._refreshSettingsNow();
             });
         }
         const starVisSel = document.getElementById('setting-star-visibility');
@@ -2192,9 +2189,9 @@ class VirtualBookshelf {
             if (box) {
                 // 1行＝字が左・トグル (.toggle-switch) が右。行のどこを押しても切り替わる (素の checkbox を見せない・イシュー#982 再差し戻し)
                 const lab = document.createElement('label');
-                lab.className = 'fi-trow';
-                lab.innerHTML = `<span class="fi-trow-label">${esc(it.label)}</span>`
-                    + `<span class="toggle-switch"><input type="checkbox" data-filter-item="${esc(it.id)}"><span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span></span>`;
+                lab.className = 'ui-row';
+                lab.innerHTML = `<span class="ui-row-main"><span class="ui-row-name">${esc(it.label)}</span></span>`
+                    + `<span class="ui-row-end"><span class="toggle-switch"><input type="checkbox" role="switch" data-filter-item="${esc(it.id)}"><span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span></span></span>`;
                 box.appendChild(lab);
             }
         }
@@ -5045,6 +5042,8 @@ class VirtualBookshelf {
             state = 'held';
             detail = window.SyncFailure.classify(window.SyncFailure.holdError(holdReason), this.syncMethod).message;
         }
+        this._syncStateKind = state; // 設定の節の一覧に出す今の値 (_settingsNow) が読む
+        if (state === 'synced') this._syncSavedAt = Date.now();
         if (state === 'held') {
             pathEl.textContent = folderName;
             pathEl.title = folderName || '';
@@ -5175,6 +5174,7 @@ class VirtualBookshelf {
     // (2) 左ツリーと、ホーム表示中ならダッシュボード (蔵書 N 冊・蔵書数・蔵書0の案内) を描き直す。
     _onLibraryChanged() {
         this._ensureAllShelf();
+        this._refreshSettingsNow(); // 設定の節の一覧の「登録 N冊・除外 N冊」(イシュー#1113)
         // イシュー#942 (K3): 蔵書・★が変わったら自動の本棚の控えを捨て、開いていれば一覧を描き直す (★を5から外すと即座に外れる・§5)
         const reg = this._smartShelves();
         if (reg && typeof reg.invalidate === 'function') reg.invalidate();
@@ -5880,14 +5880,15 @@ class VirtualBookshelf {
         empty: 'プラグインはまだありません。',
     };
     static SETTINGS_CATEGORIES = [
-        { id: 'account-section',  icon: 'user-circle',      label: 'アカウント',        desc: 'ログイン・プラン・使用量' },
-        { id: 'sync-section',     icon: 'folder-cog',       label: '同期',              desc: '保存先: この端末 / GitHub / Asayake アカウント' },
-        { id: 'library-section',  icon: 'library',          label: '蔵書',              desc: '取り込み・手動追加・除外一覧' },
-        { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',         desc: '公式と拡張の管理' },
-        { id: 'longmemo-section', icon: 'notebook-pen',     label: '長文メモ',           desc: 'エディタの選択・テンプレート' },
-        { id: 'display-section',  icon: 'layout-dashboard', label: '表示',              desc: '星・メモ・しぼり込みの項目・Kindle の開き方' },
-        { id: 'about-section',    icon: 'info',             label: 'このアプリについて',  desc: 'バージョン・各種ポリシー' },
-        { id: 'admin-section',    icon: 'shield',           label: '管理者',            desc: 'プラン手動切替・通報の審査' },
+        { id: 'account-section',  icon: 'user-circle',      label: 'アカウント',        group: 1 },
+        { id: 'sync-section',     icon: 'folder-cog',       label: '同期',              group: 1 },
+        { id: 'library-section',  icon: 'library',          label: '蔵書',              group: 1 },
+        { id: 'display-section',  icon: 'layout-dashboard', label: '表示',              group: 2 },
+        { id: 'longmemo-section', icon: 'notebook-pen',     label: 'Kindle・読書ノート', group: 2 },
+        { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',        group: 2 },
+        { id: 'guide-section',    icon: 'book-open',        label: 'ヘルプ・開発資料',  group: 3 },
+        { id: 'about-section',    icon: 'info',             label: 'アプリ情報',        group: 3 },
+        { id: 'admin-section',    icon: 'shield',           label: '管理者',            group: 3 },
     ];
 
     // ===== ハブ容量アラート (WP-B3/B4) =====
@@ -6188,6 +6189,7 @@ class VirtualBookshelf {
         // 保存できていない間は「この保存先を使用中です。」の帯を出さない (_renderHubAuthState と同じ条件・イシュー#657)
         const band = document.getElementById('hub-active-state');
         if (band && band.classList.contains('is-active')) band.hidden = !!f;
+        this._refreshSettingsNow();
     }
 
     // 状態バーの「選ぶ」: 保存先へ書くのを止めている理由の3択を開き直す (イシュー#639)
@@ -7974,12 +7976,13 @@ class VirtualBookshelf {
             ov._histBound = true;
             ov.hooks.onOpen = (id, { closeFn, route }) => this._modalHistPush(id, closeFn, { route }); // route: イシュー#468
             ov.hooks.onClose = (id, { fromHistory, route }) => this._modalHistPop(id, { fromHistory: !!fromHistory, route });
-            // イシュー#568: 背後の inert の例外。PC で「行き先」の面 (Surface exit:'page' = 設定・プラグイン) はサイドバーから
-            // 出る設計 (docs/char/x1-exits.md §4-2) なので、サイドバーは操作できるまま残す。狭幅は全画面の面なので残さない
+            // イシュー#568: 背後の inert の例外。「行き先」の面 (Surface exit:'page' = 設定・プラグイン) はメニューから出る設計なので、
+            // メニューは操作できるまま残す。広い幅は左の列。狭い幅は、下のメニューの上で終わる面 (define の bottomNav:true) だけ下のメニュー (イシュー#1113)
             ov.hooks.inertKeep = (id) => {
                 const d = this._surface().get(id);
-                if (!d || d.exit !== 'page' || !(window.viewport && window.viewport.isWide())) return [];
-                return [document.getElementById('app-sidebar')];
+                if (!d || d.exit !== 'page' || !window.viewport) return [];
+                if (window.viewport.isWide()) return [document.getElementById('app-sidebar')];
+                return d.bottomNav ? [document.getElementById('mobile-bottom-nav')] : [];
             };
         }
         return ov;
@@ -8028,7 +8031,7 @@ class VirtualBookshelf {
         S.define('drawer', { overlay: false, close: (o) => this._closeDrawer(o || {}) });
         // 出口の決まり (イシュー#511 X1): ページとして開く面は exit:'page' + parent (←の行き先)。
         // ×の代わりに←を出す/PCでは←も置かない、の見た目は各画面側 (index.html・CSS)。親は1か所 (ここ) で決める
-        S.define('settings-modal', { overlay: false, exit: 'page', reloadKeep: true, parent: () => this._settingsParentRoute() }); // 行き先の1つ (PCは←無し・§4-2)
+        S.define('settings-modal', { overlay: false, exit: 'page', bottomNav: true, reloadKeep: true, parent: () => this._settingsParentRoute() }); // 行き先の1つ (PCは←無し・§4-2)
         // イシュー#943: プラグインの専用ページ。親は設定の一覧 (直に開いた時も同じ)。再読み込みは URL の着地で開き直す。
         // close は ESC (.modal-close を持たない面) と戻るの閉じ方
         S.define('plugins-page', { overlay: false, exit: 'page', reloadKeep: true, unwind: true, parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });

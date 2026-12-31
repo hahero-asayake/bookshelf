@@ -1000,6 +1000,7 @@ class _SettingsMethods {
         }
         this._reflectAdminSection(connected ? hub : null);
         this._reflectAccountChip(hub, connected);
+        this._refreshSettingsNow();
     }
 
     _renderAccountUsageBar(hub) {
@@ -1051,7 +1052,7 @@ class _SettingsMethods {
     }
 
     // 設定の「管理者」カテゴリ (admin-section) の出し分け (ADR-038/#409)。左の項目一覧 (settings-master) の
-    // ボタンと details 自体の hidden をここ1か所で同期する。_renderAccountSection から常に (connected でなくても)
+    // ボタンと節自体の hidden をここ1か所で同期する。_renderAccountSection から常に (connected でなくても)
     // 呼ばれるので、ログアウト・非管理者に戻った再描画で確実に hidden へ戻る。
     _reflectAdminSection(hub) {
         const isAdmin = !!(hub && hub.isAdmin);
@@ -1562,18 +1563,86 @@ class _SettingsMethods {
             btn.type = 'button';
             btn.className = 'settings-cat';
             btn.dataset.cat = cat.id;
-            // イシュー#943: 専用ページへ移る行 (プラグイン) は印を ↗ にする (節を開くのでなく別のページへ行く)
-            const chev = (cat.id === 'plugins-section' && this._pluginsPageOn()) ? 'arrow-up-right' : 'chevron-right';
             btn.innerHTML =
-                `<span class="settings-cat-ic"><span class="h-icon" data-icon="${cat.icon}" data-icon-size="17"></span></span>` +
+                `<span class="settings-cat-ic"><span class="h-icon" data-icon="${cat.icon}" data-icon-size="20"></span></span>` +
                 `<span class="settings-cat-tx"><span class="settings-cat-tt"></span><span class="settings-cat-ds"></span></span>` +
-                `<span class="settings-cat-chev"><span class="h-icon" data-icon="${chev}" data-icon-size="16"></span></span>`;
+                `<span class="settings-cat-chev"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span>`;
             btn.querySelector('.settings-cat-tt').textContent = cat.label;
-            btn.querySelector('.settings-cat-ds').textContent = cat.desc;
             btn.addEventListener('click', () => this._activateSettingsCategory(cat.id, { push: true }));
-            host.appendChild(btn);
+            let group = host.querySelector(`[data-group="${cat.group}"]`);
+            if (!group) {
+                group = document.createElement('div');
+                group.className = 'settings-cat-group';
+                group.dataset.group = cat.group;
+                host.appendChild(group);
+            }
+            group.appendChild(btn);
         }
         if (typeof window.applyIcons === 'function') window.applyIcons(host);
+    }
+
+    // 節の一覧の2段目に出す今の値 (イシュー#1113)。値を作る所はここ1つ。error = 赤い字で出す
+    _settingsNow(id) {
+        switch (id) {
+            case 'account-section': {
+                const hub = SyncConfigManager.load().hub || {};
+                if (!(hub.key && hub.apiBase)) return { text: '未ログイン' };
+                const size = (n) => this._formatBytes(n).replace(/\.0+ /, ' '); // 12.0 MB → 12 MB
+                const plan = hub.plan === 'plus' ? 'Plus' : '無料';
+                return { text: Number(hub.quotaBytes) ? `${plan}・${size(hub.usedBytes)} / ${size(hub.quotaBytes)}` : plan };
+            }
+            case 'sync-section': return this._syncStateNow();
+            case 'library-section': {
+                const st = (this.userData && this.userData._storage) || {};
+                return { text: `登録 ${(this.books || []).length}冊・除外 ${(st.exclusions || []).length}冊` };
+            }
+            case 'display-section': {
+                const sel = document.getElementById('setting-default-view');
+                const opt = sel && sel.selectedOptions[0];
+                return { text: opt ? `本棚の表示形式：${opt.textContent}` : '' };
+            }
+            case 'longmemo-section': return { text: '起動先・エディタ' };
+            case 'plugins-section': {
+                const L = this.pluginLoader;
+                const n = L && typeof L.getStandardUpdateCount === 'function' ? L.getStandardUpdateCount() : 0;
+                return { text: n > 0 ? `更新 ${n}件` : '追加・削除・有効化' };
+            }
+            case 'guide-section': return { text: '使用方法・開発ガイド' };
+            case 'about-section': {
+                const rel = document.querySelector('[data-app-release]');
+                return { text: `${rel ? `${rel.textContent}・` : ''}規約・問い合わせ` };
+            }
+            case 'admin-section': return { text: Number.isInteger(this._reportPendingCount) ? `未審査の通報 ${this._reportPendingCount}件` : '' };
+            default: return { text: '' };
+        }
+    }
+
+    // 保存状態の短い字。保存できていない理由の文は、同期の節の「保存状態」の行が出す
+    _syncStateNow() {
+        const failed = { text: '保存できませんでした', error: true };
+        const f = this._syncError ? this._syncFail : null;
+        if (f) return f.phase === 'quiet' || f.phase === 'retrying' ? { text: window.SyncFailure.RETRYING_MESSAGE } : failed;
+        const kind = this._syncStateKind;
+        if (kind === 'loading') return { text: '読み込み中' };
+        if (kind === 'synced') {
+            const d = new Date(this._syncSavedAt);
+            return { text: `保存済 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` };
+        }
+        if (kind === 'held' || kind === 'failed' || kind === 'reconnect') return failed;
+        return { text: '保存先 未設定' };
+    }
+
+    // 節の一覧の2段目を今の値に描き直す。一覧をまだ作っていない (設定を開いていない) 時は何もしない
+    _refreshSettingsNow() {
+        const host = document.getElementById('settings-master');
+        if (!host || !host._built) return;
+        host.querySelectorAll('.settings-cat').forEach((btn) => {
+            const ds = btn.querySelector('.settings-cat-ds');
+            const now = this._settingsNow(btn.dataset.cat);
+            ds.textContent = now.text;
+            ds.hidden = !now.text;
+            ds.classList.toggle('is-error', !!now.error);
+        });
     }
 
     // イシュー#762: 設定の外から「設定の中の画面(節)」へ直接開いた時、戻る1回で設定ごと閉じるかの切り替え
@@ -1712,6 +1781,7 @@ class _SettingsMethods {
         // イシュー#762: 開く前に設定が開いていたか (外から開くのか・設定の中からの移動か)
         const wasOpen = modal.classList.contains('show');
         this._buildSettingsMaster();
+        this._refreshSettingsNow();
         // 標準機能の更新の件数を入口 (プラグインの行の説明) に出す。判定を待たない (イシュー#815・ハヘロ決裁「2イ」)
         this._refreshPluginUpdateHint().catch(e => console.warn('plugin update hint failed', e));
         // 設定は「別の仕事」= 公開まわりの面を閉じてから開く (§6-4「移る前に閉じる」・イシュー#367)。入口ごとの
@@ -1772,20 +1842,21 @@ class _SettingsMethods {
         }
     }
 
-    // イシュー#584: 「エラー情報を送らない」(このアプリについて節)。端末ごとの設定で、押したらすぐ効く。
+    // イシュー#584: 「エラー情報を運営に送信」(アプリ情報の節)。端末ごとの設定で、押したらすぐ効く。
+    // 見せ方はオン＝送る。保存する値は「送らない」の印のまま (イシュー#1113 で見せ方だけ逆にした)。
     // エラーは起動の途中でも起きるので userData (同期) には乗せず localStorage 直書き ('1'=送らない・戻したらキーを消す)。
     // 送ってよいかの判定は js/ui-feedback.js errorReportEnabled() の1か所 (このキーが '1' なら必ず送らない)。
     _setupErrReportSwitch() {
-        const cb = document.getElementById('setting-err-report-off');
+        const cb = document.getElementById('setting-err-report-on');
         if (!cb) return;
         const KEY = 'bookshelf_errReportOff';
-        try { cb.checked = localStorage.getItem(KEY) === '1'; } catch (_) { cb.checked = false; }
+        try { cb.checked = localStorage.getItem(KEY) !== '1'; } catch (_) { cb.checked = true; }
         if (cb.dataset.bound) return;
         cb.dataset.bound = '1';
         cb.addEventListener('change', () => {
             try {
-                if (cb.checked) localStorage.setItem(KEY, '1');
-                else localStorage.removeItem(KEY);
+                if (cb.checked) localStorage.removeItem(KEY);
+                else localStorage.setItem(KEY, '1');
             } catch (_) { /* localStorage 不可の端末はそもそも送らない (ui-feedback.js markErrorReported) */ }
         });
     }
@@ -1830,7 +1901,6 @@ class _SettingsMethods {
         // スマホは一覧→詳細で1段積む (戻る=一覧へ)。詳細から別の詳細へは積み増さない
         if (mobile && push) this._surface().open('settings-cat', { extra: { cat: id }, close: () => this._showSettingsMaster() });
         detail.querySelectorAll('.settings-section.pane-active').forEach(el => el.classList.remove('pane-active'));
-        target.open = true;
         target.classList.add('pane-active');
         const master = document.getElementById('settings-master');
         if (master) master.querySelectorAll('.settings-cat').forEach(b => b.classList.toggle('cat-active', b.dataset.cat === id));
@@ -1838,17 +1908,18 @@ class _SettingsMethods {
         const titleEl = document.getElementById('settings-md-title');
         const backBtn = document.getElementById('settings-back');
         content.dataset.settingsView = 'detail';
-        // スマホはヘッダーに「‹戻る + カテゴリ名」。PC はヘッダー「設定」固定でカテゴリはレールが示す。
-        if (titleEl) {
-            const icon = (mobile && cat) ? cat.icon : 'settings';
-            const label = (mobile && cat) ? cat.label : '設定';
-            titleEl.innerHTML = `<span class="h-icon" data-icon="${icon}" data-icon-size="20"></span>`;
-            titleEl.appendChild(document.createTextNode(label));
-            if (typeof window.applyIcons === 'function') window.applyIcons(titleEl);
-        }
+        // スマホの頭は「←」と節の名前。パソコンの頭は「設定」のままで、どの節かは左の一覧が示す
+        if (titleEl) this._setSettingsTitle(titleEl, (mobile && cat) ? cat.label : '設定');
         if (backBtn) backBtn.hidden = !mobile;
         this._renderSettingsCategory(id);
         detail.scrollTop = 0;
+    }
+
+    // 頭の題。アイコンはパソコンだけ出す (狭い幅は css が隠す)
+    _setSettingsTitle(titleEl, label) {
+        titleEl.innerHTML = '<span class="h-icon" data-icon="settings" data-icon-size="20"></span>';
+        titleEl.appendChild(document.createTextNode(label));
+        if (typeof window.applyIcons === 'function') window.applyIcons(titleEl);
     }
 
     // 一覧 (master) ビューへ戻す。
@@ -1861,11 +1932,7 @@ class _SettingsMethods {
         const master = document.getElementById('settings-master');
         if (master) master.querySelectorAll('.settings-cat.cat-active').forEach(b => b.classList.remove('cat-active'));
         const titleEl = document.getElementById('settings-md-title');
-        if (titleEl) {
-            titleEl.innerHTML = '<span class="h-icon" data-icon="settings" data-icon-size="20"></span>';
-            titleEl.appendChild(document.createTextNode('設定'));
-            if (typeof window.applyIcons === 'function') window.applyIcons(titleEl);
-        }
+        if (titleEl) this._setSettingsTitle(titleEl, '設定');
         const backBtn = document.getElementById('settings-back');
         if (backBtn) backBtn.hidden = true;
     }
@@ -1879,14 +1946,14 @@ class _SettingsMethods {
     }
 
     // 設定モーダル内の特定要素/節へジャンプ (該当カテゴリを開いて要素へフォーカス)。
-    // 引数 targetId は要素 id (details 自身でも、節内の要素でも可)。
+    // 引数 targetId は要素 id (節そのものでも、節の中の要素でも可)。
     // push=false はスマホで詳細の段を積まない (外から直接開いた時・イシュー#762)。
     _scrollSettingsTo(targetId, { push = true } = {}) {
         const el = targetId && document.getElementById(targetId);
         if (!el) return;
-        const det = (el.tagName === 'DETAILS') ? el : el.closest('details.settings-section');
-        if (det && det.id) this._activateSettingsCategory(det.id, { push });
-        if (el !== det) {
+        const section = el.closest('.settings-section');
+        if (section && section.id) this._activateSettingsCategory(section.id, { push });
+        if (el !== section) {
             // 折りたたみ (details) の中の項目へ案内するときは、祖先を開いてから見せる (例: 公開先の変更)
             for (let d = el.parentElement && el.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
             el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2200,25 +2267,10 @@ class _SettingsMethods {
         return Array.isArray(L.standardUpdates) ? L.standardUpdates : [];
     }
 
-    // 設定の入口のプラグインの行の説明に、標準機能の更新の件数を出す (0件なら元の説明)
+    // 標準機能の更新の判定を待ってから、節の一覧の今の値 (プラグインの行の「更新 N件」) を描き直す
     async _refreshPluginUpdateHint() {
         await this._ensureStandardUpdates();
-        const ds = document.querySelector('#settings-master .settings-cat[data-cat="plugins-section"] .settings-cat-ds');
-        if (!ds) return;
-        const cat = VirtualBookshelf.SETTINGS_CATEGORIES.find(c => c.id === 'plugins-section');
-        const n = this.pluginLoader && typeof this.pluginLoader.getStandardUpdateCount === 'function'
-            ? this.pluginLoader.getStandardUpdateCount() : 0;
-        ds.textContent = n > 0 ? `更新が${n}件あります` : (cat ? cat.desc : ds.textContent);
-        ds.classList.toggle('has-plugin-update', n > 0);
-        // イシュー#943: PC は行の説明を出さない (css .settings-cat-ds) ので、行の右に札も出す。0件なら出さない
-        const row = ds.closest('.settings-cat');
-        let badge = row && row.querySelector('.settings-cat-badge');
-        if (row && n > 0 && !badge) {
-            badge = document.createElement('span');
-            badge.className = 'settings-cat-badge';
-            row.insertBefore(badge, row.querySelector('.settings-cat-chev'));
-        }
-        if (badge) { badge.textContent = n > 0 ? `更新${n}件` : ''; badge.hidden = !(n > 0); }
+        this._refreshSettingsNow();
     }
 
     // 「更新する」を押した時。書き換えたか分からない・書き換えた物は確かめを出す。見送りでは何も書かない

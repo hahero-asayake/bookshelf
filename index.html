@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026123170">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026123190">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -399,264 +399,187 @@
     <!-- Settings Modal -->
     <div id="settings-modal" class="modal">
         <div class="modal-content settings-modal-content" data-settings-view="master">
-            <!-- master-detail (ADR-047 P2 → イシュー#511 X1 で出口を←に統一): 狭幅の一覧=← ホーム(親)・詳細=← 設定。
-                 PC (901px超) は「行き先」の1つなので←も×も置かない(左のナビ/戻るで出る・§4-2)。フッターの「閉じる」は廃止。
-                 一覧 (#settings-master) と各カテゴリ pane (#settings-detail 内の details) を JS が出し分ける。 -->
+            <!-- 節の一覧 (#settings-master) と、節ごとの中身 (#settings-detail 内の section)。パソコンは並べて、スマホは一覧→節の2段で出す。
+                 「←」(#settings-back) はスマホの節のページだけに出す。一覧とパソコンは、メニューに自分の口が在るので置かない (イシュー#1113)。 -->
             <div class="modal-header settings-md-header">
-                <button class="settings-md-back" id="settings-back" type="button" aria-label="← 設定" hidden><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span>設定</button>
+                <button class="settings-md-back" id="settings-back" type="button" aria-label="前の画面へ戻る" hidden><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span></button>
                 <h2 id="settings-md-title"><span class="h-icon" data-icon="settings" data-icon-size="20"></span>設定</h2>
-                <button class="settings-md-back" id="settings-modal-close" type="button" aria-label="← ホーム"><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span>ホーム</button>
             </div>
             <div class="settings-md-body">
-                <nav class="settings-master" id="settings-master" aria-label="設定カテゴリ"></nav>
+                <nav class="settings-master" id="settings-master" aria-label="設定の項目"></nav>
                 <div class="settings-detail" id="settings-detail">
 
-                <details class="settings-section" id="account-section" open>
-                    <summary class="settings-section-title"><span class="h-icon" data-icon="user-circle" data-icon-size="16"></span>アカウント</summary>
-                    <div class="settings-section-body">
-                    <div class="path-card">
-                        <div id="account-disconnected" class="path-card-body">
-                            <p class="github-auth-msg">ログインすると、Asayake アカウントへの保存と公開・プラン管理が使えます。</p>
-                            <label class="account-consent"><input type="checkbox" id="account-consent-check"><span><a href="legal/terms.html" target="_blank" rel="noopener">利用規約</a>と<a href="legal/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>に同意します</span></label>
-                            <div id="account-gsi-button" class="hub-gsi-button" hidden></div>
-                            <p id="account-consent-hint" class="account-legal-note">同意にチェックすると、Google ログインボタンが表示されます。</p>
-                            <p class="hub-plan-note"><span class="h-icon" data-icon="info" data-icon-size="13"></span><span>無料は <strong>100MB</strong>、Plus（月 $2／年 $5）は <strong>3GB</strong> です。</span></p>
-                        </div>
-                        <div id="account-connected" class="path-card-body" hidden>
-                            <p class="github-auth-connected-msg">
-                                <span class="h-icon" data-icon="check-circle" data-icon-size="14" style="color: var(--accent);"></span><span class="acc-id"><strong id="account-email">(unknown)</strong> でログイン中</span>
-                                <span id="account-plan-badge" class="hub-plan-badge">無料</span>
-                            </p>
-                            <div class="hub-usage">
-                                <div class="hub-usage-head">
-                                    <span class="hub-usage-text"><span id="account-usage-used">—</span> / <span id="account-usage-quota">—</span></span>
-                                    <button id="account-usage-refresh" class="btn btn-secondary btn-small" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="13"></span>更新</button>
-                                </div>
-                                <div class="hub-usage-bar"><div id="account-usage-fill" class="hub-usage-fill"></div></div>
-                            </div>
-                            <div id="account-username" class="account-username">
-                                <p class="account-username-label"><span class="h-icon" data-icon="link" data-icon-size="13"></span>公開URLのユーザー名</p>
-                                <p id="account-username-current" class="account-username-current">未設定（本棚を公開する前に設定してください）</p>
-                                <div class="account-username-row">
-                                    <input id="account-username-input" type="text" placeholder="例: taro-books" autocomplete="off" spellcheck="false" maxlength="30">
-                                    <button id="account-username-save" class="btn btn-primary btn-small" type="button">設定する</button>
-                                </div>
-                                <p id="account-username-error" class="account-username-error" hidden></p>
-                                <p class="account-username-hint">半角英数字とハイフンのみ・3〜30文字。<code>bookshelf.asayake.org/&lt;ユーザー名&gt;/</code> で公開されます（変更後は前のURLからも自動転送されます）。</p>
-                            </div>
-                            <div id="account-billing" class="account-billing" hidden>
-                                <div id="account-plan-detail" class="account-plan-detail" hidden>
-                                    <span id="account-plan-period" class="account-plan-period"></span>
-                                    <span id="account-plan-cancel" class="account-plan-cancel" hidden></span>
-                                </div>
-                                <p id="account-comp-notice" class="account-comp-notice" hidden><span class="h-icon" data-icon="info" data-icon-size="13"></span><span>運営が付けた Plus です（<a href="mailto:asayake.hahero@gmail.com?subject=AsayakeBookshelf%20%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B">問い合わせ</a>）。</span></p>
-                                <p id="account-stale-notice" class="account-comp-notice" hidden><span class="h-icon" data-icon="info" data-icon-size="13"></span><span>お支払い情報との連携が確認できない Plus です（<a href="mailto:asayake.hahero@gmail.com?subject=AsayakeBookshelf%20%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B">問い合わせ</a>）。</span></p>
-                                <p id="account-past-due-notice" class="account-past-due-notice" hidden><span class="h-icon" data-icon="alert-triangle" data-icon-size="13"></span><span>お支払いが未確認です。「プラン変更・支払い・解約」で支払い方法を直してください。</span></p>
-                                <div id="account-upgrade" class="account-upgrade" hidden>
-                                    <p class="account-upgrade-lead">Plus は 3GB、アフィリエイトの収益は自分に入ります。</p>
-                                    <div class="account-upgrade-actions">
-                                        <button id="account-upgrade-yearly" class="btn btn-primary btn-small" type="button">年額で Plus にする（$5）<span class="upgrade-rec-badge">おすすめ</span></button>
-                                        <button id="account-upgrade-monthly" class="btn btn-secondary btn-small" type="button">月額（$2 / 月）<span class="upgrade-costly-badge">年換算 $24</span></button>
-                                    </div>
-                                </div>
-                                <button id="account-manage-billing" class="btn btn-secondary btn-small" type="button" hidden><span class="h-icon" data-icon="credit-card" data-icon-size="14"></span>プラン変更・支払い・解約</button>
-                            </div>
-                            <div class="account-actions">
-                                <button id="account-logout-btn" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="log-out" data-icon-size="14"></span>ログアウト</button>
-                                <button id="account-delete-btn" class="btn btn-danger btn-small"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>アカウントを削除</button>
-                            </div>
-                            <p class="account-legal-note"><a href="legal/index.html" target="_blank" rel="noopener">各種ポリシー</a></p>
-                        </div>
-                    </div>
-                    </div>
-                </details>
-
-                <details class="settings-section" id="sync-section">
-                    <summary class="settings-section-title"><span class="h-icon" data-icon="folder-cog" data-icon-size="16"></span>同期</summary>
-                    <div class="settings-section-body">
-
-                    <div class="sync-method-row">
-                        <label for="sync-method-select">本のデータの保存先:</label>
-                        <select id="sync-method-select">
-                            <option value="hub">Asayake アカウントに保存（Google ログインだけ・おすすめ）</option>
-                            <option value="local">この端末のフォルダに保存（PC専用）</option>
-                            <option value="github">自分の GitHub リポジトリに保存（上級者向け）</option>
-                        </select>
-                    </div>
-
-                    <!-- 保存の状態の行: 3つの保存先に共通で、保存先の欄の外に置く (ハブ・GitHub でも見える)。
-                         保存の失敗・保存先へ書くのを止めている間は、状態バーと同じ文と同じボタンを出す (イシュー#657) -->
-                    <div id="sync-state-row" class="sync-state-row" hidden>
-                        <span id="obsidian-sync-status" class="path-status"></span>
-                        <span id="sync-state-actions" class="sync-state-actions"></span>
-                    </div>
-
-                    <div id="sync-config-local" class="sync-config-panel">
-                        <div class="path-card">
-                            <div class="path-card-header">
-                                <span class="path-card-icon" data-icon="folder" data-icon-size="16"></span>
-                                <span class="path-card-label">この端末のフォルダ</span>
-                            </div>
-                            <div class="path-card-body">
-                                <code class="path-display" id="obsidian-sync-path" title="">（まだ選んでいません）</code>
-                            </div>
-                            <div class="path-card-footer">
-                                <button id="obsidian-sync-btn" class="btn btn-primary btn-small"><span class="h-icon" data-icon="folder-open" data-icon-size="14"></span>フォルダを選ぶ</button>
-                            </div>
-                        </div>
-
-                    </div>
-
-                    <div id="sync-config-github" class="sync-config-panel" hidden>
-                        <div class="path-card">
-                            <div class="path-card-header">
-                                <span class="path-card-icon" data-icon="github" data-icon-size="16"></span>
-                                <span class="path-card-label">GitHub に保存</span>
-                                <span class="path-card-hint">GitHub の画面で承認するだけ（パスワードやトークンの入力は不要）</span>
-                            </div>
-
-                            <div id="github-auth-disconnected" class="path-card-body">
-                                <p class="github-auth-msg">GitHub アカウントと接続します。<br>「接続」を押すと、github.com でコードを入れる画面が開きます。</p>
-                                <button id="github-connect-btn" class="btn btn-primary"><span class="h-icon" data-icon="plug" data-icon-size="14"></span>GitHub に接続</button>
-                            </div>
-
-                            <div id="github-auth-pending" class="path-card-body" hidden>
-                                <p class="github-auth-msg">下のコードを、GitHub の認証ページに入れます。</p>
-                                <div class="github-device-code-box">
-                                    <code id="github-user-code">────────</code>
-                                    <button id="github-copy-code-btn" class="btn btn-secondary btn-small" type="button"><span class="h-icon" data-icon="clipboard" data-icon-size="14"></span>コピー</button>
-                                </div>
-                                <p class="github-auth-msg">
-                                    <a id="github-verification-link" href="#" target="_blank" rel="noopener noreferrer"><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>GitHub 認証ページを開く</a>
-                                </p>
-                                <p class="github-auth-status" id="github-auth-pending-status"><span class="h-icon" data-icon="loader" data-icon-size="14"></span>認証待ち…</p>
-                                <button id="github-cancel-auth-btn" class="btn btn-secondary btn-small">キャンセル</button>
-                            </div>
-
-                            <div id="github-auth-connected" class="path-card-body" hidden>
-                                <p class="github-auth-connected-msg">
-                                    <span class="h-icon" data-icon="check-circle" data-icon-size="14" style="color: var(--accent);"></span><strong id="github-connected-login">(unknown)</strong> として接続中
-                                    <button id="github-disconnect-btn" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="plug" data-icon-size="14"></span>切断</button>
-                                </p>
-
-                                <div id="github-install-prompt" class="github-install-prompt" hidden>
-                                    <span class="h-icon" data-icon="alert-triangle" data-icon-size="14" style="color: var(--warning);"></span>保存先のリポジトリが選ばれていません。<br>
-                                    <a id="github-install-link" href="#" target="_blank" rel="noopener noreferrer"><span class="h-icon" data-icon="package" data-icon-size="14"></span>GitHub でアプリをインストール / 設定</a>
-                                    で保存先を選び、
-                                    <button id="github-reload-after-install-btn" class="btn btn-secondary btn-small" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="14"></span>もう一度読み込む</button>
-                                    を押します。
-                                    <br>
-                                    <span class="github-install-hint"><span class="h-icon" data-icon="clock" data-icon-size="14"></span>反映に数十秒〜数分かかる場合あり。うまくいかなければ切断→再接続。</span>
-                                </div>
-
-                                <div class="github-form">
-                                    <label><span class="form-label">保存先（リポジトリ）</span>
-                                        <select id="github-repo-select">
-                                            <option value="">（接続後に選べます）</option>
-                                        </select>
-                                    </label>
-                                    <label><span class="form-label">ブランチ</span>
-                                        <select id="github-branch-select">
-                                            <option value="">（保存先を選ぶと出ます）</option>
-                                        </select>
-                                    </label>
-                                    <label><span class="form-label">フォルダ（リポジトリ内の保存場所）</span>
-                                        <span class="basepath-row">
-                                            <input id="github-base-path" placeholder="（一番上の階層に置くなら空欄でOK）">
-                                            <button id="github-basepath-browse-btn" class="btn btn-secondary btn-small" type="button"><span class="h-icon" data-icon="folder-open" data-icon-size="14"></span>選択</button>
-                                        </span>
-                                    </label>
-                                </div>
-
-                                <details id="github-basepath-browser" class="github-basepath-browser" hidden>
-                                    <summary><span class="h-icon" data-icon="folder-tree" data-icon-size="14"></span>中を見てフォルダを選ぶ</summary>
-                                    <div class="basepath-browser-body">
-                                        <div class="basepath-browser-current"><span class="h-icon" data-icon="map-pin" data-icon-size="14"></span><code id="basepath-current">/</code></div>
-                                        <div class="basepath-browser-controls">
-                                            <button id="basepath-up-btn" class="btn btn-secondary btn-small" type="button"><span class="h-icon" data-icon="arrow-up" data-icon-size="14"></span>1つ上へ</button>
-                                            <button id="basepath-apply-btn" class="btn btn-primary btn-small" type="button"><span class="h-icon" data-icon="check" data-icon-size="14"></span>このフォルダに保存する</button>
-                                        </div>
-                                        <ul id="basepath-browser-list" class="basepath-browser-list"></ul>
-                                    </div>
-                                </details>
-
-                                <div class="path-card-footer">
-                                    <button id="github-reload-repos-btn" class="btn btn-secondary btn-small" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="14"></span>一覧を更新</button>
-                                    <button id="github-save-repo-btn" class="btn btn-primary btn-small"><span class="h-icon" data-icon="check" data-icon-size="14"></span>この設定で使う</button>
-                                    <span id="github-status" class="path-status"></span>
+                <section class="settings-section" id="account-section" aria-labelledby="account-section-title">
+                    <h3 class="settings-section-title" id="account-section-title">アカウント</h3>
+                    <div id="account-disconnected" class="ui-stack">
+                        <div class="ui-group">
+                            <h4 class="ui-group-title">ログイン</h4>
+                            <p class="ui-group-lead">Asayake アカウントへの保存、公開、プラン管理にはログインが必要です。</p>
+                            <div class="ui-box">
+                                <label class="ui-row ui-row-check"><input type="checkbox" class="ui-check" id="account-consent-check"><span class="ui-row-main"><span class="ui-row-name"><a href="legal/terms.html" target="_blank" rel="noopener">利用規約</a>と<a href="legal/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>に同意する</span></span></label>
+                                <div class="ui-row">
+                                    <span class="ui-row-main"><span class="ui-row-name">Google でログイン</span><span class="ui-row-desc" id="account-consent-hint">ログインには、利用規約とプライバシーポリシーへの同意が必要です。</span></span>
+                                    <span class="ui-row-end"><button id="account-login-locked" class="btn btn-secondary" type="button" aria-disabled="true" aria-describedby="account-consent-hint">ログイン</button><span id="account-gsi-button" class="hub-gsi-button" hidden></span></span>
                                 </div>
                             </div>
                         </div>
+                        <div class="ui-group">
+                            <h4 class="ui-group-title">プラン</h4>
+                            <div class="ui-box">
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">無料</span></span><span class="ui-row-end ui-row-value">保存容量 100 MB</span></div>
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">Plus</span><span class="ui-row-desc">年 $5 または 月 $2</span></span><span class="ui-row-end ui-row-value">保存容量 3 GB</span></div>
+                            </div>
+                        </div>
                     </div>
-
-                    <div id="sync-config-hub" class="sync-config-panel" hidden>
-                        <div class="path-card">
-                            <div class="path-card-header">
-                                <span class="path-card-icon" data-icon="cloud" data-icon-size="16"></span>
-                                <span class="path-card-label">Asayake アカウントに保存</span>
-                                <span class="path-card-hint">Google でログインし、hahero 運営のクラウドに保存します。</span>
-                            </div>
-
-                            <div id="hub-auth-disconnected" class="path-card-body">
-                                <p class="github-auth-msg" id="hub-disc-msg">ログインすると、この端末で Asayake アカウントのデータを使えます。</p>
-                                <div id="hub-gsi-button" class="hub-gsi-button" hidden></div>
-                                <button id="hub-goto-account" class="btn btn-secondary btn-small" type="button" hidden><span class="h-icon" data-icon="user-circle" data-icon-size="14"></span>アカウントでログイン</button>
-                            </div>
-
-                            <div id="hub-auth-connected" class="path-card-body" hidden>
-                                <p class="github-auth-connected-msg">
-                                    <span class="h-icon" data-icon="check-circle" data-icon-size="14" style="color: var(--accent);"></span><span class="acc-id"><strong id="hub-connected-email">(unknown)</strong> でログイン中</span>
-                                    <span id="hub-plan-badge" class="hub-plan-badge">無料</span>
-                                    <button id="hub-disconnect-btn" class="btn btn-secondary btn-small"><span class="h-icon" data-icon="log-out" data-icon-size="14"></span>ログアウト</button>
-                                </p>
-                                <div id="hub-active-state" class="hub-active-state" hidden></div>
-                                <div class="hub-usage">
-                                    <div class="hub-usage-head">
-                                        <span class="hub-usage-text"><span id="hub-usage-used">—</span> / <span id="hub-usage-quota">—</span></span>
-                                        <button id="hub-usage-refresh" class="btn btn-secondary btn-small" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="13"></span>更新</button>
-                                    </div>
-                                    <div class="hub-usage-bar"><div id="hub-usage-fill" class="hub-usage-fill"></div></div>
+                    <div id="account-connected" class="ui-stack" hidden>
+                        <div class="ui-group">
+                            <h4 class="ui-group-title">ログイン</h4>
+                            <div class="ui-box">
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name" id="account-email">(unknown)</span><span class="ui-row-desc">ログイン中</span></span></div>
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">プラン</span></span><span class="ui-row-end ui-row-value" id="account-plan-badge">無料</span></div>
+                                <div class="ui-row">
+                                    <span class="ui-row-main"><span class="ui-row-name">保存容量の使用量</span><span class="ui-row-desc"><span id="account-usage-used">—</span> / <span id="account-usage-quota">—</span></span><span class="hub-usage-bar"><span id="account-usage-fill" class="hub-usage-fill"></span></span></span>
+                                    <span class="ui-row-end"><button id="account-usage-refresh" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="16"></span>更新</button></span>
                                 </div>
-                                <div class="path-card-footer">
-                                    <button id="hub-use-btn" class="btn btn-primary btn-small"><span class="h-icon" data-icon="check" data-icon-size="14"></span>この設定で使う</button>
-                                    <span id="hub-status" class="path-status"></span>
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">ログアウト</span><span class="ui-row-desc">ログアウト後も、Asayake アカウントに保存したデータは削除されません。</span></span><span class="ui-row-end"><button id="account-logout-btn" class="btn btn-secondary" type="button">ログアウト</button></span></div>
+                            </div>
+                        </div>
+                        <div class="ui-group" id="account-username">
+                            <h4 class="ui-group-title">公開</h4>
+                            <div class="ui-box">
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">公開URLのユーザー名</span><span class="ui-row-desc" id="account-username-current">未設定（公開には設定が必要です）</span></span><span class="ui-row-end"><button id="account-username-edit" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="account-username-form">変更</button></span></div>
+                                <div class="ui-row-edit" id="account-username-form" hidden>
+                                    <div class="ui-row-edit-line"><input id="account-username-input" type="text" aria-label="公開URLのユーザー名" autocomplete="off" spellcheck="false" maxlength="30"><button id="account-username-save" class="btn btn-primary" type="button">変更</button></div>
+                                    <p id="account-username-error" class="ui-row-error" hidden></p>
+                                    <p class="ui-row-desc">半角英数字とハイフン、3〜30文字。変更前のURLは新しいURLへ自動転送されます。</p>
                                 </div>
                             </div>
                         </div>
-                    </div>
-
-                    <div class="settings-action-row">
-                        <button id="export-unified" class="btn btn-secondary"><span class="h-icon" data-icon="download" data-icon-size="14"></span>バックアップを保存</button>
-                    </div>
-                    </div>
-                </details>
-
-                <!-- 送り先と自分のアソシエイトのタグは公開パネル (push) に在る (イシュー#1022)。ここには入口を残さない(二重入口防止) -->
-
-                <details class="settings-section" id="library-section">
-                    <summary class="settings-section-title"><span class="h-icon" data-icon="library" data-icon-size="16"></span>蔵書</summary>
-                    <div class="settings-section-body">
-                    <!-- アクション中心のセクションは「ボタン + 一言説明」の縦積み (C-277)。
-                         ボタンだけの横並びは何をするものか伝わらず、スマホで折り返して不揃いになる -->
-                    <div class="settings-action-stack">
-                        <div class="action-stack-item">
-                            <button id="import-kindle" class="btn btn-primary"><span class="h-icon" data-icon="download" data-icon-size="14"></span>Kindleの本を取り込む</button>
-                            <p class="action-stack-desc">Amazon の蔵書一覧から、持っている本をまとめて登録します。</p>
+                        <div id="account-billing" class="ui-stack" hidden>
+                            <div class="ui-group" id="account-plus" hidden>
+                                <h4 class="ui-group-title">Plus</h4>
+                                <div class="ui-box">
+                                    <div class="ui-row" id="account-comp-notice" hidden><span class="ui-row-main"><span class="ui-row-name">運営が付与した Plus プラン</span></span><span class="ui-row-end"><a class="btn btn-secondary" href="mailto:asayake.hahero@gmail.com?subject=AsayakeBookshelf%20%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B">問い合わせ</a></span></div>
+                                    <div class="ui-row" id="account-stale-notice" hidden><span class="ui-row-main"><span class="ui-row-name">支払い情報を確認できません</span></span><span class="ui-row-end"><a class="btn btn-secondary" href="mailto:asayake.hahero@gmail.com?subject=AsayakeBookshelf%20%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B">問い合わせ</a></span></div>
+                                    <div class="ui-row" id="account-past-due-notice" hidden><span class="ui-row-main"><span class="ui-row-name">支払いを確認できません</span><span class="ui-row-desc is-warn">「支払いの管理」で支払い方法を更新してください。</span></span></div>
+                                    <div class="ui-row" id="account-plan-detail" hidden><span class="ui-row-main"><span class="ui-row-name">次の更新日</span></span><span class="ui-row-end ui-row-value" id="account-plan-period"></span></div>
+                                    <div class="ui-row" id="account-plan-cancel" hidden><span class="ui-row-main"><span class="ui-row-name">解約予約済</span><span class="ui-row-desc">次の更新日に無料プランへ移行します。</span></span></div>
+                                    <button class="ui-row ui-row-go" id="account-manage-billing" type="button" hidden><span class="ui-row-main"><span class="ui-row-name">支払いの管理</span><span class="ui-row-desc">プランの変更・支払い方法・解約</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></button>
+                                </div>
+                            </div>
+                            <div class="ui-group" id="account-upgrade" hidden>
+                                <h4 class="ui-group-title">Plus プランの申し込み</h4>
+                                <p class="ui-group-lead account-upgrade-lead">保存容量は 3 GB です。公開ページの商品リンクに、本人の Amazon アソシエイト ID を設定できます。設定した商品リンクのアフィリエイト収益は、記事を公開した本人に帰属します。</p>
+                                <div class="ui-box">
+                                    <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">年額 $5</span><span class="ui-row-desc">月額の12か月分より $19 低額です。</span></span><span class="ui-row-end"><button id="account-upgrade-yearly" class="btn btn-primary" type="button">年額で申し込む</button></span></div>
+                                    <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">月額 $2</span><span class="ui-row-desc">12か月分の合計は $24 です。</span></span><span class="ui-row-end"><button id="account-upgrade-monthly" class="btn btn-secondary" type="button">月額で申し込む</button></span></div>
+                                </div>
+                            </div>
                         </div>
-                        <div class="action-stack-item">
-                            <button id="add-book-manually" class="btn btn-secondary"><span class="h-icon" data-icon="plus" data-icon-size="14"></span>手動で追加</button>
-                            <p class="action-stack-desc">Kindle 以外の本や紙の本を、1 冊ずつ入力して追加します。</p>
-                        </div>
-                        <div class="action-stack-item">
-                            <button id="show-exclusions" class="btn btn-secondary"><span class="h-icon" data-icon="ban" data-icon-size="14"></span>除外した本</button>
-                            <p class="action-stack-desc">本棚に置かないことにした本を見て、元に戻します。</p>
+                        <div class="ui-box">
+                            <a class="ui-row ui-row-go" href="legal/index.html" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">規約・ポリシーの一覧</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
+                            <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">アカウントを削除</span><span class="ui-row-desc">Asayake アカウントのデータと公開ページを削除します。削除後は復元できません。</span></span><span class="ui-row-end"><button id="account-delete-btn" class="btn btn-danger" type="button">削除</button></span></div>
                         </div>
                     </div>
-                    </div>
-                </details>
+                </section>
 
-                <details class="settings-section" id="plugins-section">
-                    <summary class="settings-section-title"><span class="h-icon" data-icon="puzzle" data-icon-size="16"></span>プラグイン</summary>
+                <section class="settings-section" id="sync-section" aria-labelledby="sync-section-title">
+                    <h3 class="settings-section-title" id="sync-section-title">同期</h3>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">データの保存</h4>
+                        <div class="ui-box">
+                            <div class="ui-row ui-row-select"><label class="ui-row-main" for="sync-method-select"><span class="ui-row-name">保存先</span></label><span class="ui-row-desc" id="sync-method-desc">Asayake アカウントの使用には、Google アカウントでのログインが必要です。</span><span class="ui-row-end"><span class="ui-select"><select id="sync-method-select"><option value="hub">Asayake アカウント</option><option value="local">この端末のフォルダ</option><option value="github">GitHub</option></select></span></span></div>
+                            <div id="sync-state-row" class="ui-row" hidden><span class="ui-row-main"><span class="ui-row-name">保存状態</span><span class="ui-row-desc" id="sync-state-desc"></span></span><span class="ui-row-end"><span id="obsidian-sync-status" class="ui-row-value"></span><span id="sync-state-actions"></span></span></div>
+                            <div id="sync-config-local" class="ui-row"><span class="ui-row-main"><span class="ui-row-name">フォルダ</span><span class="ui-row-desc" id="obsidian-sync-path" title="">未選択</span></span><span class="ui-row-end"><button id="obsidian-sync-btn" class="btn btn-secondary" type="button">フォルダを選択</button></span></div>
+                            <div id="sync-config-hub" class="ui-rows" hidden>
+                                <button class="ui-row ui-row-go" id="hub-goto-account" type="button"><span class="ui-row-main"><span class="ui-row-name">ログイン</span><span class="ui-row-desc">「アカウント」でログインします。</span></span><span class="ui-row-end"><span class="ui-row-value">未ログイン</span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
+                                <button class="ui-row ui-row-go" id="hub-account-row" type="button" hidden><span class="ui-row-main"><span class="ui-row-name">ログイン中のアカウント</span></span><span class="ui-row-end"><span class="ui-row-value" id="hub-connected-email"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
+                                <div class="ui-row" id="hub-use-row" hidden><span class="ui-row-main"><span class="ui-row-name">保存先を Asayake アカウントに変更</span><span class="ui-row-desc" id="hub-use-desc">現在の保存先は「この端末のフォルダ」です。</span></span><span class="ui-row-end"><button id="hub-use-btn" class="btn btn-primary" type="button">変更を適用</button></span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ui-group" id="sync-config-github" hidden>
+                        <h4 class="ui-group-title">GitHub</h4>
+                        <div class="ui-box">
+                            <div class="ui-row" id="github-auth-disconnected"><span class="ui-row-main"><span class="ui-row-name">GitHub に接続</span><span class="ui-row-desc">GitHub の認証画面でコードを入力し、承認します。</span></span><span class="ui-row-end"><button id="github-connect-btn" class="btn btn-primary" type="button">接続</button></span></div>
+                            <div id="github-auth-pending" hidden>
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">GitHub の認証画面に入力するコード</span><span class="ui-row-desc" id="github-auth-pending-status">GitHub での承認待ち</span></span></div>
+                                <div class="ui-row-edit"><code id="github-user-code" class="ui-code">────────</code><div class="ui-row-actions"><a id="github-verification-link" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span>GitHub を開く</a><button id="github-copy-code-btn" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="clipboard" data-icon-size="16"></span>コピー</button><button id="github-cancel-auth-btn" class="btn btn-secondary" type="button">中止</button></div></div>
+                            </div>
+                            <div id="github-auth-connected" class="ui-rows" hidden>
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name"><span id="github-connected-login">(unknown)</span> で接続中</span></span><span class="ui-row-end"><button id="github-disconnect-btn" class="btn btn-secondary" type="button">切断</button></span></div>
+                                <div class="ui-row ui-row-wrap" id="github-install-prompt" hidden><span class="ui-row-main"><span class="ui-row-name">利用可能なリポジトリがありません</span><span class="ui-row-desc">GitHub で本アプリをインストールし、対象のリポジトリを選択します。反映に数分かかる場合があります。</span></span><span class="ui-row-end"><button id="github-reload-after-install-btn" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="16"></span>再読み込み</button><a id="github-install-link" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span>GitHub で選択</a></span></div>
+                                <div class="ui-row ui-row-select"><label class="ui-row-main" for="github-repo-select"><span class="ui-row-name">リポジトリ</span></label><span class="ui-row-end"><span class="ui-select"><select id="github-repo-select"><option value="">選択不可</option></select></span></span></div>
+                                <div class="ui-row ui-row-select"><label class="ui-row-main" for="github-branch-select"><span class="ui-row-name">ブランチ</span></label><span class="ui-row-end"><span class="ui-select"><select id="github-branch-select"><option value="">選択不可</option></select></span></span></div>
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">フォルダ</span><span class="ui-row-desc" id="github-base-path-now">最上位の階層</span></span><span class="ui-row-end"><button id="github-basepath-browse-btn" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="github-basepath-browser">選択</button></span></div>
+                                <div class="ui-row-edit" id="github-basepath-browser" hidden>
+                                    <input id="github-base-path" type="text" aria-label="フォルダ" placeholder="フォルダ名を入力、または一覧から選択" autocomplete="off" spellcheck="false">
+                                    <div class="ui-sublist"><p class="ui-row-desc"><code id="basepath-current">/</code></p><button id="basepath-up-btn" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">1つ上の階層</span></span><span class="ui-row-end"><span class="h-icon" data-icon="arrow-up" data-icon-size="16"></span></span></button><ul id="basepath-browser-list" class="basepath-browser-list"></ul></div>
+                                    <div class="ui-row-actions"><button id="basepath-apply-btn" class="btn btn-secondary" type="button">このフォルダを指定</button></div>
+                                </div>
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">リポジトリの一覧</span><span class="ui-row-desc">新規作成したリポジトリを一覧に反映します。</span></span><span class="ui-row-end"><button id="github-reload-repos-btn" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="16"></span>更新</button></span></div>
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">保存先を GitHub に変更</span><span class="ui-row-desc" id="github-status">適用後、保存先が GitHub に変わります。</span></span><span class="ui-row-end"><button id="github-save-repo-btn" class="btn btn-primary" type="button">変更を適用</button></span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">データの書き出し</h4>
+                        <div class="ui-box"><div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">全データを書き出す</span><span class="ui-row-desc">全データを1つのファイルとしてこの端末に保存します。</span></span><span class="ui-row-end"><button id="export-unified" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="download" data-icon-size="16"></span>書き出す</button></span></div></div>
+                    </div>
+                </section>
+
+                <section class="settings-section" id="library-section" aria-labelledby="library-section-title">
+                    <h3 class="settings-section-title" id="library-section-title">蔵書</h3>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">本の登録</h4>
+                        <div class="ui-box">
+                            <button id="import-kindle" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">本を取り込む</span><span class="ui-row-desc">Amazon の蔵書一覧から一括で登録します。</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
+                            <button id="add-book-manually" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">手動で追加</span><span class="ui-row-desc">Kindle 以外の電子書籍と紙の本を1冊ずつ登録します。</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
+                        </div>
+                    </div>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">本の除外</h4>
+                        <div class="ui-box"><button id="show-exclusions" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">除外した本</span><span class="ui-row-desc">除外した本の確認と、除外の解除を行います。</span></span><span class="ui-row-end"><span class="ui-row-value" id="exclusions-count"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button></div>
+                    </div>
+                </section>
+
+                <section class="settings-section" id="display-section" aria-labelledby="display-section-title">
+                    <h3 class="settings-section-title" id="display-section-title">表示</h3>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">本棚の表示</h4>
+                        <div class="ui-box">
+                            <div class="ui-row ui-row-select"><label class="ui-row-main" for="setting-default-view"><span class="ui-row-name">起動時の表示形式</span></label><span class="ui-row-end"><span class="ui-select"><select id="setting-default-view"><option value="covers">表紙</option><option value="images">画像のみ</option><option value="list">リスト</option></select></span></span></div>
+                            <div class="ui-row ui-row-select"><label class="ui-row-main" for="setting-star-visibility"><span class="ui-row-name">星評価の表示</span></label><span class="ui-row-end"><span class="ui-select"><select id="setting-star-visibility"><option value="always">常に表示</option><option value="hover">カーソル位置の本のみ</option><option value="hidden">非表示</option></select></span></span></div>
+                            <label class="ui-row"><span class="ui-row-main"><span class="ui-row-name">星評価を表紙に重ねて表示</span></span><span class="ui-row-end"><span class="toggle-switch"><input type="checkbox" role="switch" id="setting-star-overlay" checked><span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span></span></span></label>
+                            <div class="ui-row ui-row-select"><label class="ui-row-main" for="setting-memo-visibility"><span class="ui-row-name">ひとことの表示</span></label><span class="ui-row-end"><span class="ui-select"><select id="setting-memo-visibility"><option value="always">常に表示</option><option value="hover">カーソル位置の本のみ</option><option value="hidden">非表示</option></select></span></span></div>
+                        </div>
+                    </div>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title" id="setting-filter-items-label">絞り込みの対象項目</h4>
+                        <p class="ui-group-lead">オフの項目は絞り込みに表示されません。「評価」は常に表示されます。</p>
+                        <div class="ui-box" id="setting-filter-items" role="group" aria-labelledby="setting-filter-items-label">
+                            <label class="ui-row"><span class="ui-row-main"><span class="ui-row-name">Kindle区分</span></span><span class="ui-row-end"><span class="toggle-switch"><input type="checkbox" role="switch" data-filter-item="kindle"><span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span></span></span></label>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="settings-section" id="longmemo-section" aria-labelledby="longmemo-section-title">
+                    <h3 class="settings-section-title" id="longmemo-section-title">Kindle・読書ノート</h3>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">Kindle</h4>
+                        <div class="ui-box"><div class="ui-row ui-row-select"><label class="ui-row-main" for="setting-kindle-open-with"><span class="ui-row-name">「Kindleで読む」の起動先</span></label><span class="ui-row-desc">スマートフォンの Kindle アプリでは、該当の本は開きません。</span><span class="ui-row-end"><span class="ui-select"><select id="setting-kindle-open-with"><option value="web">ブラウザ</option><option value="app">Kindle アプリ</option></select></span></span></div></div>
+                    </div>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">読書ノート</h4>
+                        <div class="ui-box">
+                            <div class="ui-row ui-row-select"><label class="ui-row-main" for="book-memo-open-with"><span class="ui-row-name">使用するエディタ</span></label><span class="ui-row-desc">Obsidian と外部エディタは、保存先が「この端末のフォルダ」の場合に選択可能です。</span><span class="ui-row-end"><span class="ui-select"><select id="book-memo-open-with"><option value="app-editor">アプリ内エディタ</option><option value="obsidian">Obsidian</option><option value="system">外部エディタ（手動）</option></select></span></span></div>
+                            <div id="longmemo-tpl-row" class="ui-rows" hidden><button id="longmemo-tpl-open" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">読書ノートのテンプレート</span><span class="ui-row-desc">読書ノートの新規作成時に挿入する書式を登録します。</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button></div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="settings-section" id="plugins-section" aria-labelledby="plugins-section-title">
+                    <h3 class="settings-section-title" id="plugins-section-title">プラグイン</h3>
                     <div class="settings-section-body">
 
                     <!-- マーケット (公式カタログ) は C-251 (2026-07-27) で撤去。hub カタログ API・seed・_renderMarketSection は温存 (再追加時に戻す) -->
@@ -700,137 +623,65 @@
                     <!-- 内部用 hidden プラグイン UI ボタン受け皿 -->
                     <div id="plugin-buttons" class="plugin-buttons-host" hidden></div>
                     </div>
-                </details>
+                </section>
 
-                <details class="settings-section" id="longmemo-section">
-                    <summary class="settings-section-title"><span class="h-icon" data-icon="notebook-pen" data-icon-size="16"></span>長文メモ</summary>
-                    <div class="settings-section-body">
-                        <div class="memo-config-row">
-                            <label for="book-memo-open-with">「長文メモを書く」で開くエディタ:</label>
-                            <select id="book-memo-open-with">
-                                <option value="app-editor">アプリ内エディタ（おすすめ）</option>
-                                <option value="obsidian">Obsidian で開く</option>
-                                <option value="system">この端末のフォルダで自分で開く</option>
-                            </select>
-                            <p class="memo-config-hint">Obsidian・自分で開くは、保存先がこの端末のフォルダの時だけです。</p>
-                        </div>
-                        <!-- イシュー#819: テンプレートを登録したプラグインが設定の画面を持つ時だけ出す (_renderLongmemoTplRow) -->
-                        <div class="memo-config-row longmemo-tpl-row" id="longmemo-tpl-row" hidden>
-                            <span class="longmemo-tpl-title">テンプレート</span>
-                            <p class="memo-config-hint">新しい長文メモの型と、エディタの「テンプレート」で選ぶ型を作ります。</p>
-                            <div id="longmemo-tpl-manage" class="book-memo-tpl-manage"></div>
+                <section class="settings-section" id="guide-section" aria-labelledby="guide-section-title">
+                    <h3 class="settings-section-title" id="guide-section-title">ヘルプ・開発資料</h3>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">ヘルプ</h4>
+                        <div class="ui-box"><a id="guide-link-writing" class="ui-row ui-row-go" href="https://bookshelf.asayake.org/about/writing" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">記事の作成・公開方法</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a></div>
+                    </div>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">開発資料</h4>
+                        <div class="ui-box">
+                            <a id="guide-link-plugin-dev" class="ui-row ui-row-go" href="https://github.com/hahero-asayake/bookshelf/blob/main/docs/plugin-dev.md" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">プラグイン開発ガイド</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
+                            <a id="guide-link-github" class="ui-row ui-row-go" href="https://github.com/hahero-asayake/bookshelf" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">GitHub</span><span class="ui-row-desc">アプリのソースコード</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
                         </div>
                     </div>
-                </details>
+                </section>
 
-                <details class="settings-section" id="display-section">
-                    <summary class="settings-section-title"><span class="h-icon" data-icon="layout-dashboard" data-icon-size="16"></span>表示</summary>
-                    <div class="settings-section-body">
-                        <div class="memo-config-row">
-                            <label for="setting-default-view">起動時の表示形式</label>
-                            <select id="setting-default-view">
-                                <option value="covers">表紙</option>
-                                <option value="images">画像のみ</option>
-                                <option value="list">リスト</option>
-                            </select>
-                        </div>
-                        <div class="memo-config-row">
-                            <label for="setting-star-visibility">星評価の表示</label>
-                            <select id="setting-star-visibility">
-                                <option value="always">常に表示</option>
-                                <option value="hover">カーソルを乗せた時だけ</option>
-                                <option value="hidden">非表示</option>
-                            </select>
-                            <label class="checkbox-label">
-                                <input type="checkbox" id="setting-star-overlay" checked>
-                                <span>星を表紙に重ねる</span>
-                            </label>
-                        </div>
-                        <div class="memo-config-row">
-                            <span class="memo-config-label" id="setting-filter-items-label">しぼり込みに出す項目</span>
-                            <div id="setting-filter-items" role="group" aria-labelledby="setting-filter-items-label">
-                                <label class="fi-trow">
-                                    <span class="fi-trow-label">Kindle区分</span>
-                                    <span class="toggle-switch"><input type="checkbox" data-filter-item="kindle"><span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span></span>
-                                </label>
-                            </div>
-                            <p class="memo-config-hint">オフにした項目は本棚のしぼり込みに出ません。評価はいつも出ます。</p>
-                        </div>
-                        <div class="memo-config-row">
-                            <label for="setting-memo-visibility">短文メモの表示</label>
-                            <select id="setting-memo-visibility">
-                                <option value="always">常に表示</option>
-                                <option value="hover">カーソルを乗せた時だけ</option>
-                                <option value="hidden">非表示</option>
-                            </select>
-                        </div>
-                        <div class="memo-config-row">
-                            <label for="setting-kindle-open-with">「Kindleで読む」の開き方</label>
-                            <select id="setting-kindle-open-with">
-                                <option value="web">ブラウザ（その本が開く・おすすめ）</option>
-                                <option value="app">アプリ（Kindle アプリで開く）</option>
-                            </select>
-                            <p class="memo-config-hint">スマホの Kindle アプリでは本まで開けません。「ブラウザ」がおすすめです。</p>
+                <section class="settings-section" id="about-section" aria-labelledby="about-section-title">
+                    <h3 class="settings-section-title" id="about-section-title">アプリ情報</h3>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">AsayakeBookshelf</h4>
+                        <div class="ui-box">
+                            <div class="ui-row about-version"><span class="ui-row-main"><span class="ui-row-name">バージョン</span></span><span class="ui-row-end ui-row-value"><span data-app-release>v1.0.0</span></span></div>
+                            <a class="ui-row ui-row-go" href="https://github.com/hahero-asayake" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">作者</span></span><span class="ui-row-end"><span class="ui-row-value">hahero</span><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
+                            <a class="ui-row ui-row-go" href="https://github.com/karaage0703/karaage-virtual-bookshelf" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">派生元のソフトウェア</span></span><span class="ui-row-end"><span class="ui-row-value">karaage-virtual-bookshelf</span><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
+                            <a class="ui-row ui-row-go" href="mailto:asayake.hahero@gmail.com?subject=AsayakeBookshelf%20%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B"><span class="ui-row-main"><span class="ui-row-name">お問い合わせ</span></span><span class="ui-row-end"><span class="ui-row-value">メール</span><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
                         </div>
                     </div>
-                </details>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">規約・法定表記</h4>
+                        <div class="ui-box">
+                            <a class="ui-row ui-row-go" href="legal/terms.html" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">利用規約</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
+                            <a class="ui-row ui-row-go" href="legal/privacy.html" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">プライバシーポリシー</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
+                            <a class="ui-row ui-row-go" href="legal/tokushoho.html" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">特定商取引法に基づく表記</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
+                            <div class="ui-row about-affiliate"><span class="ui-row-main"><span class="ui-row-name">アフィリエイト開示</span><span class="ui-row-desc">AsayakeBookshelf（運営: hahero）は Amazon.co.jp アソシエイトとして適格販売により収入を得ています。無料プランで公開したページの商品リンクには運営のアソシエイト ID が付きます。</span></span></div>
+                        </div>
+                    </div>
+                    <div class="ui-group" id="err-report-row">
+                        <h4 class="ui-group-title">エラー情報の送信</h4>
+                        <div class="ui-box"><label class="ui-row"><span class="ui-row-main"><span class="ui-row-name">エラー情報を運営に送信</span><span class="ui-row-desc">送信対象は、アプリの更新番号・画面の種類・エラーの1行目のみです。</span></span><span class="ui-row-end"><span class="toggle-switch"><input type="checkbox" role="switch" id="setting-err-report-on"><span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span></span></span></label></div>
+                    </div>
+                </section>
 
-                <details class="settings-section" id="about-section">
-                    <summary class="settings-section-title"><span class="h-icon" data-icon="info" data-icon-size="16"></span>このアプリについて</summary>
-                    <div class="settings-section-body">
-                    <p class="about-credit"><span class="h-icon" data-icon="library" data-icon-size="14"></span><strong>AsayakeBookshelf</strong> — by <a href="https://github.com/hahero-asayake" target="_blank" rel="noopener">hahero</a></p>
-                    <p class="about-version">バージョン <span data-app-release>v1.0.0</span></p>
-                    <p class="about-affiliate">
-                        <span class="h-icon" data-icon="info" data-icon-size="14"></span><strong>アフィリエイト開示:</strong> AsayakeBookshelf（運営: hahero）は Amazon.co.jp アソシエイトとして適格販売により収入を得ています。無料プランで公開したページの商品リンクには運営のアソシエイト ID が付きます。
-                    </p>
-                    <p class="about-links">
-                        <a href="legal/terms.html" target="_blank" rel="noopener">利用規約</a>
-                        ｜ <a href="legal/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>
-                        ｜ <a href="legal/tokushoho.html" target="_blank" rel="noopener">特定商取引法に基づく表記</a>
-                    </p>
-                    <p class="about-links">
-                        <a href="https://github.com/hahero-asayake/bookshelf" target="_blank" rel="noopener">GitHub Repository</a>
-                        ｜ Forked from <a href="https://github.com/karaage0703/karaage-virtual-bookshelf" target="_blank" rel="noopener">karaage0703/karaage-virtual-bookshelf</a>
-                    </p>
-                    <p class="about-links">
-                        <span class="h-icon" data-icon="mail" data-icon-size="14"></span><a href="mailto:asayake.hahero@gmail.com?subject=AsayakeBookshelf%20%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B">お問い合わせ（メール）</a>
-                    </p>
-                    <!-- イシュー#584: 匿名のエラー報告を止める。端末ごと (localStorage bookshelf_errReportOff='1')・押したらすぐ効く。
-                         送ってよいかの判定は js/ui-feedback.js errorReportEnabled()、切り替えは js/screens/settings.js _setupErrReportSwitch()。 -->
-                    <div class="memo-config-row" id="err-report-row">
-                        <label class="checkbox-label">
-                            <input type="checkbox" id="setting-err-report-off">
-                            <span>エラー情報を送らない</span>
-                        </label>
-                        <p class="memo-config-hint">エラーの時、アプリの更新の番号・画面の種類・エラーの1行目だけを運営へ送ります。</p>
+                <section class="settings-section" id="admin-section" aria-labelledby="admin-section-title" hidden>
+                    <h3 class="settings-section-title" id="admin-section-title">管理者</h3>
+                    <div class="ui-group" id="account-admin">
+                        <h4 class="ui-group-title">プランの手動変更</h4>
+                        <p class="ui-group-lead">ログイン履歴のある利用者のプランを、支払いなしで変更します。</p>
+                        <div class="ui-box"><div class="ui-row-edit">
+                            <input id="account-admin-email" type="email" aria-label="対象のメールアドレス" placeholder="対象のメールアドレス" autocomplete="off" spellcheck="false">
+                            <div class="ui-row-actions"><button id="account-admin-plus" class="btn btn-secondary" type="button">Plus に変更</button><button id="account-admin-free" class="btn btn-secondary" type="button">無料に変更</button><button id="account-admin-reset" class="btn btn-secondary" type="button">Stripe の連携を解除し、無料に変更</button></div>
+                            <p id="account-admin-result" class="ui-row-desc" hidden></p>
+                        </div></div>
                     </div>
+                    <div class="ui-group" id="account-admin-reports">
+                        <h4 class="ui-group-title">通報の審査</h4>
+                        <div class="ui-box"><div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">通報の一覧</span></span><span class="ui-row-end"><button id="report-review-refresh" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="16"></span>更新</button></span></div><div id="report-review-list" class="report-review-list"></div></div>
                     </div>
-                </details>
-
-                <details class="settings-section" id="admin-section" hidden>
-                    <summary class="settings-section-title"><span class="h-icon" data-icon="shield" data-icon-size="16"></span>管理者</summary>
-                    <div class="settings-section-body">
-                    <div id="account-admin" class="account-admin">
-                        <p class="account-admin-title"><span class="h-icon" data-icon="shield" data-icon-size="13"></span>プラン手動切替</p>
-                        <p class="account-admin-hint">一度ログインした人の無料↔Plus を、Stripe を通さず切り替えます。</p>
-                        <div class="account-admin-row">
-                            <input id="account-admin-email" type="email" placeholder="対象のメール" autocomplete="off" spellcheck="false">
-                            <button id="account-admin-plus" class="btn btn-primary btn-small" type="button">Plus にする</button>
-                            <button id="account-admin-free" class="btn btn-secondary btn-small" type="button">無料にする</button>
-                            <button id="account-admin-reset" class="btn btn-warning btn-small" type="button" title="Stripe の課金リンクを外し、無料に戻します（test→live の復旧用）。">課金リンクをリセット</button>
-                        </div>
-                        <p id="account-admin-result" class="account-admin-result" hidden></p>
-                    </div>
-                    <div id="account-admin-reports" class="account-admin">
-                        <p class="account-admin-title"><span class="h-icon" data-icon="shield" data-icon-size="13"></span>通報の審査</p>
-                        <p class="account-admin-hint">通報された記事を確認し、公開の一覧から外すか却下します。記事の実体は変わりません。</p>
-                        <div class="account-admin-row">
-                            <button id="report-review-refresh" class="btn btn-secondary btn-small" type="button">一覧を更新</button>
-                        </div>
-                        <div id="report-review-list" class="report-review-list"></div>
-                    </div>
-                    </div>
-                </details>
+                </section>
 
                 </div><!-- /#settings-detail -->
             </div>
@@ -1817,7 +1668,7 @@
     <script defer src="js/screens/article-editor.js?v=2026123190"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2026123180"></script>
+    <script defer src="js/screens/settings.js?v=2026123190"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2026123180"></script>
@@ -1832,7 +1683,7 @@
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/report.js?v=2026123020"></script>
+    <script defer src="js/screens/report.js?v=2026123190"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->
     <script>
         if ('serviceWorker' in navigator) {
