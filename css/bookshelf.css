@@ -953,7 +953,7 @@ a.sidebar-nav-item { box-sizing: border-box; line-height: normal; text-decoratio
 }
 .tree-node-menu button:hover { background: var(--line2); }
 .tree-node-menu button.is-danger { color: var(--danger); }
-.tree-node-menu button.is-danger:hover { background: #fce8e8; }
+.tree-node-menu button.is-danger:hover { background: var(--btn-danger-hover-bg); }
 /* 「＋」のメニュー: 行36 (狭い幅は44)・箱の角12 (設計書24 H-2) */
 .sidebar-add-menu { width: 200px; box-sizing: border-box; padding: 8px; border-radius: 12px; }
 .sidebar-add-menu button { gap: 12px; min-height: 36px; padding: 0 8px; border-radius: 8px; font-size: 14px; }

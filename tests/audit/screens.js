@@ -14,6 +14,8 @@ export const SCREENS = [
     { id: 'widget-picker', scope: true, title: 'ウィジェットピッカー', group: 'main', std1: ['ウィジェットピッカー'] },
     { id: 'shelf', title: '本棚の一覧', group: 'main' },
     { id: 'shelf-empty', title: '空の本棚', group: 'empty' },
+    { id: 'shelf-own-empty', scope: true, title: '自分で作った0冊の本棚', group: 'main' }, // #1129
+    { id: 'shelf-more-menu', scope: true, title: '本棚の画面の右上の「…」メニュー', group: 'main', std1: ['本棚の画面の右上の「…」メニュー'] }, // #1129
     { id: 'shelf-tree-menu', scope: true, title: '本棚ツリーの「…」メニュー', group: 'main', std1: ['本棚ツリーの「…」メニュー'] },
     { id: 'sidebar-add-menu', scope: true, title: '見出し「本棚」の「＋」のメニュー', group: 'main', std1: ['見出し「本棚」の「＋」のメニュー'] },
     { id: 'popover-filter', scope: true, title: 'フィルターのポップオーバー', group: 'main', std1: ['ヘッダーのポップオーバー'] },

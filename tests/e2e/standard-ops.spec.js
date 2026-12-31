@@ -100,6 +100,36 @@ test('ESC/枠外クリック: 選択の帯の小窓は自分だけ閉じ、次�
     expect(errors).toEqual([]);
 });
 
+test('ESC/枠外クリック/戻る: 本棚の画面の右上の「…」は自分だけ閉じ、戻るでは画面と一緒に閉じる (0冊の本棚でも同じ・イシュー#1129)', async ({ page }) => {
+    const errors = await bootApp(page);
+    const menu = page.locator('#shelf-more-menu');
+    const more = page.locator('#shelf-more');
+    for (const empty of [false, true]) {
+        // 0冊の本棚は、この試験の中で1つ作る
+        await page.evaluate((e) => {
+            const bs = window.bookshelf;
+            bs.switchBookshelf(e ? bs.bookshelfManager.create({ slug: 'ops-empty', name: '0冊の本棚' }).id : 'all');
+        }, empty);
+        await expect(page.locator('#shelf-empty-note')).toBeVisible({ visible: empty });
+        await more.click();
+        await expect(menu).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+        await expect(more).toBeFocused();
+        await more.click();
+        await expect(menu).toBeVisible();
+        await page.locator('#current-bookshelf-title').click();
+        await expect(menu).toHaveCount(0);
+        await expect(page.locator('body')).toHaveClass(/app-view-bookshelf/);
+    }
+    await more.click();
+    await expect(menu).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('#current-bookshelf-title')).not.toHaveText('0冊の本棚');
+    await expect(menu).toHaveCount(0);
+    expect(errors).toEqual([]);
+});
+
 test('ESC/枠外クリック: 衝突ダイアログは選ばずに閉じる (破壊選択を既定にしない)', async ({ page }) => {
     const errors = await bootApp(page);
     await triggerSyncConflict(page, 'GitHub');

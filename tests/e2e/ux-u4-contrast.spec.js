@@ -2,6 +2,7 @@
 //  - コントラスト比は目視ではなく getComputedStyle(実背景/実文字色) から WCAG 相対輝度式で実測する
 //  - ライト(既定)とダーク(dark-theme プラグイン)の両方で検証する (片方だけ通る配色が典型的な穴)
 import { test, expect } from './helpers/test-base.js';
+import { bootWithPluginStore } from './helpers/plugin-store.js';
 import { pressAddShelf } from './helpers/add-shelf.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -209,6 +210,56 @@ test.describe('U-4: --line/--line2 文字色流用の再発防止 (実測)', () 
             seen[`${theme} 帯の上の区切り`] = await contrastOf(cond, { line: true });
         }
         console.log(`[条件の帯の濃さ] ${JSON.stringify(seen)}`);
+    });
+
+    test('右上の「…」のメニュー・「本の追加が必要です」・左の列の下のボタン: 字は AA(4.5) を満たす (ライト/ダーク, イシュー#1129)', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        // 左の列の下のボタンは標準プラグインが足すので、保存先の模擬から起動する。0冊の本棚と、暗い配色への切り替えは画面の操作で
+        await bootWithPluginStore(page, { files: {
+            'private/bookshelves.json': JSON.stringify({ bookshelves: [
+                { internalId: 'psall001', slug: 'all', name: 'すべて', isSpecial: true },
+                { internalId: 'u41129a', slug: 'novel', name: '小説', parent: 'psall001' },
+            ] }),
+            'private/bookshelves/novel.json': JSON.stringify({ books: [] }),
+        } });
+        await page.locator('#sidebar-bookshelf-tree .tree-node[data-bookshelf-id="novel"] .bsr-label').click();
+        await expect(page.locator('#shelf-empty-note')).toBeVisible();
+        const seen = {};
+        const text = async (name, loc, opt) => { const v = await contrastOf(loc, opt); seen[name] = v; expect.soft(v, `${name}=${v}`).toBeGreaterThanOrEqual(TEXT_MIN); };
+        const settle = async () => { await page.mouse.move(0, 0); await page.waitForTimeout(250); }; // 地の色の移り変わりが終わるのを待つ
+        const menu = page.locator('#shelf-more-menu');
+        const feet = page.locator('.sidebar-utility .plugin-ui-button');
+        await expect(feet).toHaveText(['ダークテーマ', 'シリーズまとめ']);
+        for (const theme of ['light', 'dark']) {
+            if (theme === 'dark') {
+                await feet.first().click();
+                await expect(page.locator('body')).toHaveClass(/plugin-dark/);
+            }
+            await settle();
+            await text(`${theme} 本の追加が必要です`, page.locator('#shelf-empty-note'));
+            await page.locator('#shelf-more').click();
+            await expect(menu).toBeVisible();
+            await settle();
+            await text(`${theme} メニューの行`, menu.locator('[data-act="edit"]'), { own: true });
+            await text(`${theme} 本棚を削除`, menu.locator('[data-act="delete"]'), { own: true });
+            await menu.locator('[data-act="delete"]').hover();
+            await page.waitForTimeout(250);
+            await text(`${theme} 本棚を削除 (載せた時)`, menu.locator('[data-act="delete"]'), { own: true });
+            await page.keyboard.press('Escape');
+            await expect(menu).toHaveCount(0);
+            await expect(feet.first()).toBeVisible();
+            const n = await feet.count();
+            for (let i = 0; i < n; i++) {
+                const b = feet.nth(i);
+                const name = (await b.innerText()).trim();
+                await settle();
+                await text(`${theme} 下のボタン ${name} (${await b.getAttribute('aria-pressed')})`, b, { own: true });
+                await b.hover();
+                await page.waitForTimeout(250);
+                await text(`${theme} 下のボタン ${name} (載せた時)`, b, { own: true });
+            }
+        }
+        console.log(`[本棚の右上と左の列の濃さ] ${JSON.stringify(seen)}`);
     });
 
     test('widget-grip: ダッシュボード編集モードのグリップが UI部品基準(3.0)を満たす (ライト/ダーク)', async ({ page }) => {

@@ -34,6 +34,22 @@ export const OPENERS_MAIN = {
             await page.locator('#sidebar-bookshelf-tree .tree-node').first().click();
         },
     },
+    'shelf-own-empty': { // イシュー#1129: 蔵書は在って、この本棚だけ0冊。頭のボタンが押せない形で、理由の字が出る
+        root: '#view-bookshelf',
+        open: async (page) => {
+            await page.evaluate(() => {
+                const bs = window.bookshelf;
+                bs.switchBookshelf(bs.bookshelfManager.create({ slug: 'audit-empty', name: '監査の0冊の本棚' }).id);
+            });
+            await expect(page.locator('#bookshelf .bookshelf-empty')).toBeVisible();
+            await expect(page.locator('#shelf-empty-note')).toBeVisible();
+        },
+    },
+    'shelf-more-menu': { // イシュー#1129: 自分で作った本棚の「…」(中身が一番多い形)
+        after: 'shelf',
+        root: '#shelf-more-menu',
+        open: async (page) => { await page.locator('#shelf-more').click(); },
+    },
     'shelf-tree-menu': {
         root: '#tree-node-menu',
         open: async (page, ctx) => {
