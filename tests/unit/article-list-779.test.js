@@ -285,18 +285,28 @@ describe('⑧ 件数に対して跳ねない', () => {
         published: i % 3 === 0,
         blocks: [txt('段落 '.repeat(40) + i), book(i % 2 ? 'B1' : 'B2'), shelf('S1', ['B1', 'B2', 'B3'])],
     }));
-    const run = (list) => {
-        const states = [{ query: 'あめ 記事', sort: 'updated', filter: 'unpublished' }, { sort: 'title' }, { query: 'kotlin', sort: 'created', filter: 'empty' }];
+    const STATES = [{ query: 'あめ 記事', sort: 'updated', filter: 'unpublished' }, { sort: 'title' }, { query: 'kotlin', sort: 'created', filter: 'empty' }];
+    const once = (list, state) => {
         const t0 = performance.now();
-        for (let k = 0; k < 5; k++) for (const s of states) L.apply(list, s, ctx);
-        return (performance.now() - t0) / 15;
+        L.apply(list, state, ctx);
+        return performance.now() - t0;
     };
     it('600件は60件の約10倍の範囲 (固定の秒数でなく比で見る)', () => {
         const small = make(60);
         const big = make(600);
-        run(small); run(big); // 温める
-        const tSmall = Math.max(run(small), 0.05);
-        const tBig = run(big);
+        // 適用1回ずつの時間を60件と600件で交互に20回測り、最小値を比べる (イシュー#1117)。何回分かをまとめて測ると、
+        // 機械が混んだ時に600件の側だけが途中で CPU を他へ譲り、待った時間が比に乗る (15回分＝約12msをまとめた時は、
+        // 最小値や中央値にしても40倍を超えた)。1回は1ms前後なので、途切れずに終わる回が混じる。温める前の遅い回も最小値で落ちる
+        let tSmall = 0, tBig = 0;
+        for (const state of STATES) {
+            let s = Infinity, b = Infinity;
+            for (let k = 0; k < 20; k++) {
+                s = Math.min(s, once(small, state));
+                b = Math.min(b, once(big, state));
+            }
+            tSmall += s;
+            tBig += b;
+        }
         // 線形なら約10倍。n log n の並べ替えと揺れを見込んで 40倍を上限にする (2乗なら約100倍で落ちる)
         expect(tBig / tSmall).toBeLessThan(40);
         expect(L.apply(big, { sort: 'updated' }, ctx).rows).toHaveLength(600);
