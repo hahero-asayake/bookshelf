@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026123199">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026123200">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -332,8 +332,8 @@
                                 </span>
                                 <span class="bstb-divider"></span>
                                 <button id="toggle-select-mode" class="btn-icon-square btn-select" type="button" title="本を選択" aria-label="本を選択" aria-pressed="false"><span class="h-icon" data-icon="check-square"></span><span class="btn-select-lbl">選択</span></button>
-                                <!-- イシュー#770 ⑤ writeEntry (#768 の9): この本棚で記事を書く。すべての本では出さない (_updateBookshelfViewTitle が出し分ける) -->
-                                <button id="shelf-write-article" class="btn-icon-square" type="button" title="この本棚で記事を書く" aria-label="この本棚で記事を書く" data-icon="pencil" hidden></button>
+                                <!-- 本棚の操作 (イシュー#1129・設計書24 K-4)。中身は本棚の種類で3通り (_toggleShelfMoreMenu)。どの本棚でも同じ場所に出す -->
+                                <button id="shelf-more" class="btn-icon-square" type="button" title="この本棚の操作" aria-label="この本棚の操作" aria-haspopup="menu" aria-expanded="false" data-icon="more-horizontal"></button>
                             </div>
                         </div>
                         <!-- 効いている条件の帯 (イシュー#1127・設計書24 K-3)。検索か絞り込みが効いている間だけ出る。中身は js/screens/shelf-filter-band.js -->
@@ -1289,8 +1289,8 @@
                                 <span><span class="h-icon" data-icon="eye-off" data-icon-size="14"></span>取込済の本を非表示にする</span>
                             </label>
                         </div>
-                        <button id="select-all-books" class="btn btn-secondary btn-small">全て選択</button>
-                        <button id="deselect-all-books" class="btn btn-secondary btn-small">全て解除</button>
+                        <button id="select-all-books" class="btn btn-secondary btn-small">すべて選択</button>
+                        <button id="deselect-all-books" class="btn btn-secondary btn-small">すべて解除</button>
                         <span class="selected-count">選択: <span id="selected-count">0</span>冊</span>
                     </div>
                     <div id="book-list" class="book-selection-list">
@@ -1619,7 +1619,7 @@
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2027010101"></script>
     <script defer src="js/nav-state.js?v=2027010101"></script>
-    <script defer src="js/dashboard.js?v=2026123190"></script>
+    <script defer src="js/dashboard.js?v=2026123200"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026123193"></script>
     <script defer src="js/filter-items.js?v=2026123199"></script>
@@ -1636,13 +1636,13 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2026123199"></script>
+    <script defer src="js/screens/article-editor.js?v=2026123200"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2026123196"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/book-detail.js?v=2026123199"></script>
+    <script defer src="js/screens/book-detail.js?v=2026123200"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
@@ -1650,7 +1650,7 @@
     <!-- イシュー#545 (U8d): 本棚の一覧とツリー(サイドバーツリー・本棚一覧モーダル・作成編集フォームの
          画面部分)。article-editor.js/settings.js/book-detail.js/import.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/bookshelf-list.js?v=2026123198"></script>
+    <script defer src="js/screens/bookshelf-list.js?v=2026123200"></script>
     <!-- イシュー#1127: 本棚の、効いている条件の帯。bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に取り付ける -->
     <script defer src="js/screens/shelf-filter-band.js?v=2026123199"></script>
     <!-- イシュー#1127: 絞り込みの面の置き方と、項目の行の開け閉め -->

@@ -110,7 +110,7 @@ test('クリティカルパス: 初回→取込→公開→課金→退会 が�
         await page.locator('#import-from-paste').click();
         await expect(page.locator('#book-selection')).toBeVisible();
         await expect(page.locator('#book-list .book-selection-item')).toHaveCount(2);
-        await page.getByRole('button', { name: '全て選択' }).click();
+        await page.getByRole('button', { name: 'すべて選択' }).click();
         // 意地悪: 確定ボタンを素早く2回 (二重取込防止)
         const confirmBtn = page.getByRole('button', { name: '選択した本を取り込む' });
         await confirmBtn.click();

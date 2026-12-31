@@ -214,6 +214,7 @@ class _ArticleEditorMethods {
         this._closeDrawer();
         // 重なり管理役 (イシュー#367): 一覧は大 (lg)・編集に入ると全画面 (full・_artOpenEditor で setSize)。履歴は従来どおり _modalHistPush/Pop (hist:false)
         // 最初の行き先: 一覧なら最初の記事の行・記事が無ければ「新規作成」 (編集の段で開いた時は管理役の既定)
+        this._closeFloatingFaces(); // 開くのを待つ間に開き直した「…」を、上に残さない (イシュー#1129)
         this._overlays().open(modal, { kind: 'modal', size: this._artMode === 'edit' || this._artMode === 'form' ? 'full' : this._artListSize(), hist: false, focus: (root) => this._artListFocusTarget(root) });
         if (typeof window.applyIcons === 'function') window.applyIcons(modal);
         // イシュー#468: #/publish を持たせる。閉じた時に戻す route (開く前にいた画面) を控える
@@ -5011,13 +5012,13 @@ class _ArticleEditorMethods {
         return s && !s.isSpecial ? (s.internalId || s.id) : null;
     }
 
-    // イシュー#908 (ADR-210 案A＋C): 記事を書く入口 (本の詳細「この本で記事を書く」・本棚の角「この本棚で記事を書く」) の開く途中。
+    // イシュー#908 (ADR-210 案A＋C): 記事を書く入口 (本の詳細「この本で記事を書く」・本棚の「…」の「この本棚の記事を作成」) の開く途中。
     // 上げ下げはここだけ。見た目は _artApplyStartBusy の1か所で当てる (描き直された入口にも当たるよう、描く所からも呼ぶ)
     _artSetStartBusy(on) {
         this._artStartBusy = !!on;
         this._artApplyStartBusy();
     }
-    // 開く途中は押せない見た目 (aria-disabled＋aria-busy・本の詳細は字、本棚の角は title)。終わったら元に戻す。
+    // 開く途中は押せない見た目 (aria-disabled＋aria-busy・どちらも字を替える)。終わったら元に戻す。
     // disabled にしない (<a href="#"> に効かない・押下を届けて知らせを出す・フォーカスを落とさない)
     _artApplyStartBusy() {
         const busy = !!this._artStartBusy;
@@ -5030,8 +5031,8 @@ class _ArticleEditorMethods {
             const lbl = a.querySelector('.bd-write-lbl');
             if (lbl) lbl.textContent = busy ? ART_START_BUSY_LABEL : 'この本で記事を書く';
         });
-        const btn = document.getElementById('shelf-write-article');
-        if (btn) { set(btn); btn.title = busy ? ART_START_BUSY_LABEL : 'この本棚で記事を書く'; }
+        const row = document.querySelector('#shelf-more-menu [data-act="write"]');
+        if (row) { set(row); row.querySelector(':scope > span:last-child').textContent = busy ? ART_START_BUSY_LABEL : 'この本棚の記事を作成'; }
     }
     // 開く途中に届いた押下は捨てずに知らせる (「もう一度押して」と書かない＝1回目の記事がこのあと開くので、押し直すと2本になる)
     _artStartRefuse() {
@@ -5057,7 +5058,7 @@ class _ArticleEditorMethods {
         } finally { this._artSetStartBusy(false); }
     }
 
-    // ⑤ 本棚の画面の角ボタン「この本棚で記事を書く」(#768 の 9・shelf754 と同じ結果): その本棚の本を全部入れた本棚ブロック1つ。
+    // ⑤ 本棚の画面の「…」の「この本棚の記事を作成」(#768 の 9・#1129・shelf754 と同じ結果): その本棚の本を全部入れた本棚ブロック1つ。
     // 51冊以上の確認は出さない (モックのまま・②承認)。引き出しがシートなら閉じる
     async _artStartFromShelf(key) {
         if (!key) return;

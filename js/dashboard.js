@@ -1699,7 +1699,7 @@ class BookshelfDashboard {
         const cards = [];
         // 実データに特殊本棚(ALL)が無い場合は擬似 ALL を先頭に合成 (本棚ヘッダーと表示を揃える)
         if (!hasAll) {
-            const synthAll = { id: 'all', name: '全ての本', isSpecial: true, iconName: 'library', description: '', books: [] };
+            const synthAll = { id: 'all', name: 'すべての本', isSpecial: true, iconName: 'library', description: '', books: [] };
             cards.push(app._renderBookshelfCard(synthAll, textOnlyClass, bookByAsin));
         }
         if (ordered.length === 0 && cards.length === 0) {

@@ -6464,6 +6464,8 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
     min-width: 0;
     flex: 1 1 auto;
 }
+/* 名前の幅が「日本の小説」(78px) に足りない間だけ、左の飾りの絵を出さない (125 = 絵38＋間8.8＋78・幅320 とパソコンの920前後・イシュー#1129) */
+.bvh-title { container: bvh-title / inline-size; }
 .bvh-icon {
     /* Phase H2-8: 以前の本棚アイコンのように四角い枠で囲う */
     display: inline-flex;
@@ -6477,6 +6479,7 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
     border-radius: 9px;
     color: var(--accent-text);
 }
+@container bvh-title (max-width: 124.9px) { .bvh-icon { display: none; } }
 .bvh-text {
     display: flex;
     flex-direction: column;
@@ -7825,16 +7828,19 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
     margin: 0 0.15rem;
 }
 .bookshelf-toolbar .popover-host { position: relative; }
+/* 見た目は36・角8。押せる範囲は縦44×横40.8 (横は隣と重ならない上限)。::after は絞り込み中の点が使うので ::before で広げる (イシュー#1129) */
+.bookshelf-toolbar .btn-icon-square { position: relative; width: 36px; height: 36px; border-radius: 8px; }
+.bookshelf-toolbar .btn-icon-square::before { content: ""; position: absolute; inset: -5px -3.4px; }
 #toggle-select-mode.is-active {
     background: var(--accent);
     border-color: var(--accent);
     color: #fff;
 }
 /* 入口: 広い幅は印と字「選択」、狭い幅は印だけ (読み上げの名前はどちらも「本を選択」) */
-.btn-select { width: auto; padding: 0 10px; gap: 6px; font-size: 14px; font-family: inherit; white-space: nowrap; }
+.bookshelf-toolbar .btn-select { width: auto; padding: 0 10px; gap: 6px; font-size: 14px; font-family: inherit; white-space: nowrap; }
 .btn-select .h-icon { margin: 0; color: inherit; }
 @media (max-width: 900px) {
-    .btn-select { width: 32px; padding: 0; }
+    .bookshelf-toolbar .btn-select { width: 36px; padding: 0; }
     .btn-select-lbl { display: none; }
 }
 
@@ -8475,8 +8481,8 @@ body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var
 .art-more-item:disabled { opacity: 0.45; cursor: not-allowed; }
 .art-more-item:disabled:hover { background: none; }
 /* イシュー#908 案A: 記事を開く途中の入口・まとめ操作の途中のカードを押せない見た目 (#906 の ⋯ と同じ値・押下は届けて知らせる) */
-.bd-write-article[aria-disabled="true"], #shelf-write-article[aria-disabled="true"], #art-list [data-bulk-busy] { opacity: 0.45; cursor: not-allowed; }
-.bd-actions .bd-write-article[aria-disabled="true"]:hover, #shelf-write-article[aria-disabled="true"]:hover { background: var(--panel); color: var(--fg2); border-color: var(--line); }
+.bd-write-article[aria-disabled="true"], #art-list [data-bulk-busy] { opacity: 0.45; cursor: not-allowed; }
+.bd-actions .bd-write-article[aria-disabled="true"]:hover { background: var(--panel); color: var(--fg2); border-color: var(--line); }
 .art-more-item.is-danger:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 /* イシュー#931 案ア: 記事の「⋯」(.art-more-item)・見出しの3択の行の高さと字を本棚の木の「…」(.tree-node-menu button) にそろえる (PC 31.4px・900px 以下 44px) */
 .mde-heading-item, .art-more-item { padding: 0.45rem 0.6rem; font-size: 0.85rem; line-height: 1.25; }
@@ -9431,6 +9437,9 @@ body.plugin-dark #shelves-page { --tree-line: #5a6272; --saved: #6fcf8f; --off-f
 .shelf-kids-title { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--fg2); }
 .shelf-menu { width: 208px; box-sizing: border-box; padding: 4px; border-radius: 12px; }
 .shelf-menu button { gap: 12px; min-height: 40px; padding: 0 12px; border-radius: 8px; font-size: 14px; }
+/* 本棚の画面の右上の「…」(イシュー#1129): 幅は一番長い字に合わせる。低い画面では中を送れる */
+.shelf-more-menu { width: max-content; overflow-y: auto; }
+.shelf-more-menu button { flex: none; white-space: nowrap; }
 .shelf-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .tree-node-menu button[aria-disabled="true"] { color: var(--muted); cursor: default; }
 .tree-node-menu button[aria-disabled="true"]:hover { background: none; }

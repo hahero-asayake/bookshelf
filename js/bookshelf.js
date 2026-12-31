@@ -287,6 +287,7 @@ class VirtualBookshelf {
         if (window.NavState && typeof window.NavState.createNav === 'function') {
             this.nav = window.NavState.createNav(this, {
                 reopeners: (id, extra, snap) => this._navReopen(id, extra, snap),
+                onLeave: () => this._closeFloatingFaces(), // イシュー#1129: 戻る・進むで画面が替わる前
                 onLanded: (snap, m) => this._navOnLanded(snap, m),
                 onSettled: () => this._syncSelectFace(),
                 // イシュー#513 S6: boot()がreload時に開き直してよい面をSurfaceのdefine(reloadReopen)
@@ -984,10 +985,7 @@ class VirtualBookshelf {
         });
 
         // 公開ページ管理を開く (静的SSG, ADR-030)。左ペインの「公開」ボタンから (設定からは分離)
-        const shelfWriteBtn = document.getElementById('shelf-write-article');
-        if (shelfWriteBtn) shelfWriteBtn.addEventListener('click', () => {
-            if (shelfWriteBtn.dataset.shelfKey) this._artStartFromShelf(shelfWriteBtn.dataset.shelfKey);
-        });
+        document.getElementById('shelf-more')?.addEventListener('click', (e) => this._toggleShelfMoreMenu(e.currentTarget));
 
         const publishBtn = document.getElementById('sidebar-publish');
         if (publishBtn) {
@@ -1263,6 +1261,7 @@ class VirtualBookshelf {
                     pop.hidden = false;
                     pressed(pop, true);
                     this._overlays().open(pop, { kind: 'popover', hist: false, showClass: null, onOpen: 'closeOthers', size: 'none', onClose: () => { pop.hidden = true; pressed(pop, false); } });
+                    if (popId !== 'filter-popover') this._keepPopoverInView(pop); // 絞り込みの面は自分で置く (_placeFilterPanel)
                     if (typeof onOpen === 'function') onOpen();
                 } else {
                     hide(pop, 'button');
@@ -1290,6 +1289,16 @@ class VirtualBookshelf {
                 if (pop && !pop.hidden) { hide(pop, 'esc'); e.preventDefault(); } // 1回の Esc で閉じるのは1つ (選択の状態まで終えない・イシュー#1125)
             });
         });
+    }
+
+    // ボタンの真下に置いた面が、一覧の箱か画面の端からはみ出す分だけ横へずらす (イシュー#1129)。箱の外へ出た分は切れて見えないため
+    _keepPopoverInView(pop) {
+        const edge = 8;
+        pop.style.translate = '';
+        const r = pop.getBoundingClientRect(), v = document.getElementById('view-bookshelf').getBoundingClientRect();
+        const min = Math.max(v.left, 0) + edge, max = Math.min(v.right, window.innerWidth) - edge;
+        const dx = r.left < min ? min - r.left : Math.min(0, max - r.right);
+        if (dx) pop.style.translate = `${dx}px`;
     }
 
     // ===== ⌘K コマンドパレット (Phase D) =====
@@ -1425,6 +1434,7 @@ class VirtualBookshelf {
         const pal = document.getElementById('command-palette');
         const input = document.getElementById('cmdk-input');
         if (!pal || !input) return;
+        this._closeFloatingFaces(); // キーで開くと外を押さない＝開いていた「…」や絞り込みの面が後ろに残る (イシュー#1129)
         pal.hidden = false;
         // 重なり管理役 (イシュー#367 step5): 中 (md・ハヘロ 05:40「検索は中」)。表示は hidden 制御のまま (showClass:null)・旧 CSS の z-index 1100 は撤去
         this._overlays().open(pal, { kind: 'modal', size: 'md', hist: false, showClass: null, sizeTarget: '.cmdk-panel' });
@@ -2096,25 +2106,28 @@ class VirtualBookshelf {
         if (!asins.length) { toast('本が選ばれていません。'); return; }
         const shelf = this.bookshelfManager.getById(internalId);
         if (!shelf) return;
-        const ancestors = this.bookshelfManager.getAncestors(internalId) || [];
-        const targetIds = [...ancestors.map(a => a.internalId || a.id), internalId];
-        let added = 0;
-        for (const asin of asins) {
-            for (const id of targetIds) {
-                const bs = this.bookshelfManager.getById(id);
-                if (bs && !(bs.books || []).includes(asin)) this.bookshelfManager.addBookToBookshelf(id, asin);
-            }
-            added++;
-        }
+        const dest = this._addToShelfWithParents(asins, internalId);
         await this.saveUserData();
         this._applyDetailShelvesEverywhere(asins); // 開いている詳細の本棚のチップ (イシュー#620)
         this._afterBulkOp(); // 小窓もここで閉じる
         if (typeof this.renderBookshelfList === 'function') this.renderBookshelfList();
         if (typeof this._renderSidebarTree === 'function') this._renderSidebarTree();
-        // 知らせに出す親の本棚は「すべての本」等の特殊な本棚を除く (どの本も入っている＝言う意味が無い・イシュー#964)
-        const ancShown = ancestors.filter(a => !a.isSpecial);
-        const ancMsg = ancShown.length ? `と親の本棚（${ancShown.map(a => this.bookshelfManager.getShelfTextLabel(a)).join('、')}）` : '';
-        toast(`${added}冊を「${this.bookshelfManager.getShelfTextLabel(shelf)}」${ancMsg}に追加しました。`);
+        toast(`${asins.length}冊を${dest}に追加しました。`);
+    }
+
+    // 本を本棚に入れる口 (選択の「本棚に追加」と、本棚の画面からの手動の追加で共通・イシュー#1129)。親の本棚にも入れる (子は親の一部)。
+    // 返り値は知らせに出す行き先の字。親のうち「すべての本」等の特殊な本棚は出さない (どの本も入っている＝言う意味が無い・イシュー#964)
+    _addToShelfWithParents(asins, internalId) {
+        const bm = this.bookshelfManager;
+        const ancestors = bm.getAncestors(internalId) || [];
+        for (const asin of asins) {
+            for (const id of [...ancestors.map(a => a.internalId || a.id), internalId]) {
+                const bs = bm.getById(id);
+                if (bs && !(bs.books || []).includes(asin)) bm.addBookToBookshelf(id, asin);
+            }
+        }
+        const shown = ancestors.filter(a => !a.isSpecial);
+        return `「${bm.getShelfTextLabel(bm.getById(internalId))}」${shown.length ? `と親の本棚（${shown.map(a => bm.getShelfTextLabel(a)).join('、')}）` : ''}`;
     }
 
     async _bulkExclude() {
@@ -5414,6 +5427,7 @@ class VirtualBookshelf {
         // 同じ本棚を既に表示中 (本詳細から「戻る」で来た hashchange 等) なら一覧を作り直さない
         // (800冊で約400ms = step2 の最重項目)。絞り込み・並び替えの変更は別経路 (applyFilters 直呼び) なので影響しない。
         const inShelf = bookshelfId === this.currentBookshelf && document.body.classList.contains('app-view-bookshelf');
+        if (!inShelf) this._closeFloatingFaces(); // 前の本棚で開いた「…」や絞り込みの面を残さない (イシュー#1129)
         // イシュー#1103: プラグインが api.openBookshelf で開いて絞った一覧は、その時だけの物。利用者が本棚を開き直したら
         // (ホームから戻る・左の「すべての本」を押す) そのプラグインの絞り込みを外す。本の詳細から戻った時 (URL 由来で同じ一覧) は残す
         const opener = this._shelfOpenedBy;
@@ -5559,6 +5573,7 @@ class VirtualBookshelf {
     _closeDrawer({ fromHistory = false, silent = false } = {}) {
         // ビュー切替 (_setBodyView) から無条件に呼ばれるため、開いていない時は何もしない
         if (!document.body.classList.contains('drawer-open')) return;
+        this._closeFloatingFaces(); // 引き出しの中のボタンから開いたメニューを残さない (イシュー#1129)
         // イシュー#330: 「戻る」で閉じ直す時(fromHistory)だけ、閉じるtransitionを無効化する
         // (iOSは戻るでもスナップショットを見せるため、スライドアウトも二重に見える・②決裁2026-10-23)。
         if (fromHistory) {
@@ -6088,13 +6103,22 @@ class VirtualBookshelf {
     // ===== プラグイン分類キャッシュ (無効でも分類バッジを出すため、ロード時の推定を保存) =====
     static PLUGIN_CONTRIB_CACHE_KEY = 'pluginContribCacheV1';
 
+    // 画面が替わる時に、浮く物 (メニューと、絞り込み・表示・検索の面) を全部閉じる口 (イシュー#1129)。戻る・進むの着地、ホームや別の本棚へ
+    // 移る時、引き出しを閉じる時、設定・記事の画面を開く時に呼ぶ。閉じるのは履歴に段の無い popover・menu だけ
+    // (段の在る面は台帳が閉じる。確認の箱や打ちかけの小窓は触らない)
+    _closeFloatingFaces() {
+        const ov = this._overlays(), staged = new Set((this.nav ? this.nav.state.faces : []).map((f) => f.id));
+        ov.stack.filter((f) => ['popover', 'menu'].includes(f.kind) && !staged.has(f.id)).reverse()
+            .forEach((f) => ov.close(f.id, { reason: 'closeOthers' }));
+    }
+
     // 設定等の面を開く前に「移る前に閉じる」側の面を畳む (設計案 19 §6-4・イシュー#367)。閉じるのは一時的な面
     // (管理役の popover/menu・未移行の公開パネル=記事エディタの上の 1 段) だけで、公開記事モーダル (多段) は閉じずに
     // 設定を上に積む: 管理役の面は data-layer で未移行の .modal より上に出るので、どの入口から来ても設定が最前面になる。
     // (多段をまとめて閉じてから開くと、NavState の go(-k) 合流が 1 段しか引き継げず着地時に設定が巻き戻される = SP390 で実測)。
     // 同じパターン (設定へ移る入口) は全て _openSettingsModal を通るので、閉じ方はここだけ
     _closeOverlaysForTransition() {
-        this._overlays().closeAll({ kinds: ['popover', 'menu'], reason: 'closeOthers' });
+        this._closeFloatingFaces();
         // イシュー#760: ドロワー (本棚) から設定へ移る時もドロワーを閉じる (下のナビの「設定」と同じ・段は設定へ引き継がれる
         // #284 K2)。閉じずに設定を重ねると、← ホームで閉じた時にドロワーが開いたまま残っていた
         this._closeDrawer();
@@ -6109,7 +6133,7 @@ class VirtualBookshelf {
      */
     _bookshelfDescription(bs) {
         if (!bs) return '';
-        return bs.description || (bs.isSpecial ? '除外していない全ての蔵書' : '');
+        return bs.description || (bs.isSpecial ? '除外した本を除く' : '');
     }
 
     /**
@@ -6137,8 +6161,8 @@ class VirtualBookshelf {
             title = bs.name || '';
             desc = this._bookshelfDescription(bs);
         } else if (id === 'all') {
-            title = '全ての本';
-            desc = '除外していない全ての蔵書';
+            title = 'すべての本';
+            desc = '除外した本を除く';
         }
         // アイコンは名前(上)＋説明(下)の左に立ててヘッダー高さに渡す (icon 左 / text 右の縦積み)
         const effectiveTitleIcon = (bs && bs.iconName) || (smartEntry && smartEntry.icon) || 'library';
@@ -6167,19 +6191,12 @@ class VirtualBookshelf {
         }
         const changed = titleEl.textContent !== title || (descEl && descEl.textContent !== desc);
         titleEl.textContent = title;
+        titleEl.title = title; // 2行に入らない名前は「…」で止まる＝全文はここ (読み上げは中の字がそのまま全文・イシュー#1129)
         if (descEl) {
             descEl.textContent = desc;
             descEl.style.display = desc ? '' : 'none';
         }
         if (changed || !this._marqueeInitDone) { this._marqueeInitDone = true; this._refreshMarquees(); }
-        // イシュー#770 ⑤ writeEntry (#768 の9): 帯の右の道具の列の末尾の「この本棚で記事を書く」。すべての本 (isSpecial) では出さない
-        const writeBtn = document.getElementById('shelf-write-article');
-        if (writeBtn) {
-            writeBtn.hidden = !(bs && !bs.isSpecial && typeof this._artWriteEntryOn === 'function' && this._artWriteEntryOn());
-            writeBtn.dataset.shelfKey = writeBtn.hidden ? '' : (bs.internalId || bs.id);
-            // イシュー#908: 記事を開く途中なら押せない見た目を当て直す
-            if (typeof this._artApplyStartBusy === 'function') this._artApplyStartBusy();
-        }
     }
 
     /**
@@ -6856,6 +6873,7 @@ class VirtualBookshelf {
     // ビューの上に重なる面 (ドロワー/パレット) を、履歴を動かさず静かに閉じる (silent オプションは #259 で既設)。
     // 他のモーダルは hash 遷移の対象外 (従来どおり開いたまま) = 挙動を変えない。
     _closeOverlayFacesSilently() {
+        this._closeFloatingFaces();
         if (document.body.classList.contains('drawer-open')) this._closeDrawer({ silent: true });
         const pal = document.getElementById('command-palette');
         if (pal && !pal.hidden) this._closePalette({ silent: true });
@@ -7062,7 +7080,7 @@ class VirtualBookshelf {
             list.innerHTML = `
                 <label style="display: block; padding: 0.25rem 0; font-weight: bold;">
                     <input type="checkbox" id="descendants-pick-all">
-                    全て選択
+                    すべて選択
                 </label>
                 <hr style="margin: 0.5rem 0;">
             ` + descendants.map(d => `
@@ -8016,7 +8034,7 @@ class VirtualBookshelf {
             'exclusions-modal': () => this.showExclusionsModal(),
             'shortcut-help-modal': () => this.showShortcutHelp(),
             'import-modal': () => this.showImportModal(),
-            'add-book-modal': () => this.showAddBookModal(),
+            'add-book-modal': () => this.showAddBookModal(st), // 足す先の本棚も覚えている (イシュー#1129)
             'report-modal': () => this.openReportModal(st.url),
             'plugin-settings-modal': () => this._openPluginSettings(st.pluginId),
             'icon-picker-modal': () => this.openIconPicker({ title: st.pickerTitle, current: st.pickerCurrent }),
@@ -8599,12 +8617,14 @@ class VirtualBookshelf {
     }
 
     /**
-     * 手動追加モーダルを表示
+     * 手動追加モーダルを表示。本棚の画面の「…」から開いた時は、足した本の行き先を渡す (イシュー#1129)。
+     * shelfKey: 自分の本棚 (親の本棚にも入れる)／smartKey: 自動の本棚 (条件で決まるので入れず、行き先だけ知らせる)
      */
-    showAddBookModal() {
+    showAddBookModal({ shelfKey = null, smartKey = null } = {}) {
         const modal = document.getElementById('add-book-modal');
+        this._addBookDest = shelfKey || smartKey ? { shelfKey, smartKey } : null; // 閉じたら忘れる
         this._overlays().open(modal, { kind: 'modal', size: 'md', hist: false }); // 重なり管理役 (イシュー#367 step5): md
-        this._surface().open('add-book-modal', { close: (o) => this._formBackGuard('add-book-modal', o, (oo) => this.closeAddBookModal(oo)) });
+        this._surface().open('add-book-modal', { extra: this._addBookDest, close: (o) => this._formBackGuard('add-book-modal', o, (oo) => this.closeAddBookModal(oo)) });
         this._formSnapTake('add-book-modal');
     }
 
@@ -8613,6 +8633,7 @@ class VirtualBookshelf {
      */
     closeAddBookModal({ fromHistory = false } = {}) {
         const modal = document.getElementById('add-book-modal');
+        this._addBookDest = null;
         this._overlays().close('add-book-modal', { reason: fromHistory ? 'history' : 'button' });
         this._surface().close('add-book-modal', { fromHistory });
 
@@ -8844,7 +8865,12 @@ class VirtualBookshelf {
                 this.userData.bookOrder.all.unshift(newBook.asin);
             }
 
-            this.showAddBookSuccess(newBook);
+            // 本棚の画面から開いた時の行き先 (開いている間に消された本棚には入れない)
+            const { shelfKey, smartKey } = this._addBookDest || {};
+            const smart = smartKey ? this._smartShelfOf(smartKey) : null;
+            const dest = shelfKey && this.bookshelfManager.getById(shelfKey) ? this._addToShelfWithParents([newBook.asin], shelfKey)
+                : (this._addBookDest ? 'すべての本' : '');
+            this.showAddBookSuccess(newBook, dest, smart ? `「${smart.label}」には条件に合う本だけが入ります。` : '');
 
             // 表示を更新
             this.books = this.bookManager.getAllBooks();
@@ -8875,7 +8901,8 @@ class VirtualBookshelf {
     /**
      * 書籍追加成功を表示
      */
-    showAddBookSuccess(book) {
+    showAddBookSuccess(book, dest = '', note = '') {
+        const esc = BookshelfEscape.escapeHtml;
         const resultsDiv = document.getElementById('add-book-results');
         resultsDiv.innerHTML = `
             <div class="add-success">
@@ -8884,6 +8911,8 @@ class VirtualBookshelf {
                     <p><strong>タイトル:</strong> ${book.title}</p>
                     <p><strong>著者:</strong> ${book.authors}</p>
                     <p><strong>ASIN:</strong> ${book.asin}</p>
+                    ${dest ? `<p class="added-book-dest"><strong>追加先:</strong> ${esc(dest)}</p>` : ''}
+                    ${note ? `<p class="added-book-note">${esc(note)}</p>` : ''}
                 </div>
             </div>
         `;

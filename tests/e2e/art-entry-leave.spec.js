@@ -127,7 +127,8 @@ const ENTRIES = {
         open: async (page) => {
             await openDrawerShelf(page, SHELF_NAME);
             await expect(page.locator('#current-bookshelf-title')).toContainText(SHELF_NAME);
-            await page.locator('#shelf-write-article').click();
+            await page.locator('#shelf-more').click();
+            await page.locator('#shelf-more-menu [data-act="write"]').click();
         },
         expectBack: async (page) => {
             await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/, { timeout: 10000 });

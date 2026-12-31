@@ -2,7 +2,7 @@
 // shelf754.js・two768.js、台本 _vault-work/768/harness/check768.mjs・smoke768.mjs) で確かめた形をアプリで見る。
 //   本の詳細：.bd-actions の Amazon の右隣に「この本で記事を書く」。押すと本ブロック1つ (show は全部 false) の新しい記事が編集の状態で開く。
 //     本棚の画面から開いた詳細なら、その本棚が記事の元の本棚 (sourceShelfId) になる
-//   本棚の画面：帯の右の道具の列の末尾に pencil の角ボタン「この本棚で記事を書く」(すべての本では出さない)。
+//   本棚の画面：右上の「…」の一番上の「この本棚の記事を作成」(すべての本では出さない・イシュー#1129 で鉛筆から移した)。
 //     押すとその本棚の本を全部入れた本棚ブロック1つの新しい記事が開く (引き出しは閉じている)
 //   localStorage 'bookshelf.flag.writeEntry' = '0' でどちらも出ない。
 // 390幅 (iPhone 相当) の webkit は playwright.config の webkit / gate-webkit が流す。
@@ -49,6 +49,14 @@ async function openShelf(page, name) {
     await expect(page.locator('#bookshelf .book-item').first()).toBeVisible();
 }
 
+const moreMenu = (page) => page.locator('#shelf-more-menu');
+const writeRow = (page) => moreMenu(page).locator('[data-act="write"]');
+// 本棚の画面の右上の「…」を開く
+async function openMore(page) {
+    await page.locator('#shelf-more').click();
+    await expect(moreMenu(page)).toBeVisible();
+}
+
 const shelfBooks = (page) => page.evaluate(() => [...document.querySelectorAll('#bookshelf .book-item')].map((el) => el.dataset.asin));
 
 async function expectEditorOpen(page) {
@@ -63,16 +71,17 @@ for (const dev of [
     test.describe(`${dev.name}: 記事を書く入口 (既定＝on)`, () => {
         test.use(dev.use);
 
-        test('9: 本棚の画面の角ボタンで、その本棚の本を全部入れた本棚ブロックの記事が開く・すべての本では出ない', async ({ page }) => {
+        test('9: 本棚の画面の「…」の「この本棚の記事を作成」で、その本棚の本を全部入れた本棚ブロックの記事が開く・すべての本では出ない', async ({ page }) => {
             await boot(page);
             await openShelf(page, SHELF_NAME);
-            const btn = page.locator('#shelf-write-article');
-            await expect(btn).toBeVisible();
-            await expect(btn).toHaveAttribute('aria-label', 'この本棚で記事を書く');
+            await expect(page.locator('#shelf-more')).toHaveAttribute('aria-label', 'この本棚の操作');
             // 帯の右の道具の列の末尾
-            expect(await page.evaluate(() => document.querySelector('#bookshelf-toolbar > :last-child').id)).toBe('shelf-write-article');
+            expect(await page.evaluate(() => document.querySelector('#bookshelf-toolbar > :last-child').id)).toBe('shelf-more');
             const asins = await shelfBooks(page);
-            await btn.click();
+            await openMore(page);
+            await expect(moreMenu(page).locator('button').first()).toHaveText('この本棚の記事を作成');
+            await writeRow(page).click();
+            await expect(moreMenu(page)).toHaveCount(0);
             await expectEditorOpen(page);
             await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
             const d = await getArtDraft(page);
@@ -85,12 +94,15 @@ for (const dev of [
             await expect(page.locator('.bvh-text .amazon-link')).toHaveCount(0);
         });
 
-        test('9: すべての本では角ボタンを出さない', async ({ page }) => {
+        test('9: すべての本の「…」には、記事を作成を出さない', async ({ page }) => {
             await boot(page);
             await openShelf(page, SHELF_NAME);
-            await expect(page.locator('#shelf-write-article')).toBeVisible();
+            await openMore(page);
+            await expect(writeRow(page)).toBeVisible();
+            await page.keyboard.press('Escape');
             await openShelf(page, 'すべて');
-            await expect(page.locator('#shelf-write-article')).toBeHidden();
+            await openMore(page);
+            await expect(writeRow(page)).toHaveCount(0);
         });
 
         test('#758: 本棚の画面から開いた本の詳細の「この本で記事を書く」で、本ブロック1つの記事が開く (元の本棚＝その本棚)', async ({ page }) => {
@@ -115,10 +127,13 @@ for (const dev of [
 test.describe('PC 1280: writeEntry=0 で入口を出さない', () => {
     test.use({ viewport: { width: 1280, height: 800 } });
 
-    test('本棚の画面の角ボタンも、本の詳細の「この本で記事を書く」も無い', async ({ page }) => {
+    test('本棚の「…」の記事を作成も、本の詳細の「この本で記事を書く」も無い', async ({ page }) => {
         await boot(page, { flag: '0' });
         await openShelf(page, SHELF_NAME);
-        await expect(page.locator('#shelf-write-article')).toBeHidden();
+        await openMore(page);
+        await expect(moreMenu(page).locator('button').first()).toHaveText('本棚を編集');
+        await expect(writeRow(page)).toHaveCount(0);
+        await page.keyboard.press('Escape');
         const asin = (await shelfBooks(page))[0];
         await page.locator(`#bookshelf .book-item[data-asin="${asin}"]`).first().click();
         await expect(page.locator('.bd-actions .amazon-link').first()).toBeVisible();

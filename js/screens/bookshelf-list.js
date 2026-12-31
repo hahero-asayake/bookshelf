@@ -181,53 +181,113 @@ class _BookshelfListMethods {
         }
     }
 
-    /**
-     * ツリーノードの操作メニュー (Phase G): 編集 / 子の本棚を追加 / 削除。
-     */
-    _openTreeNodeMenu(bs, anchorEl, { page = false } = {}) {
-        document.getElementById('tree-node-menu')?.remove();
-        const ico = (n) => window.renderIcon(n, { size: 14 });
+    // 本棚の操作のメニューの部品 (左の列の「…」・本棚管理の「…」・本棚の画面の右上の「…」で共通・イシュー#1129)。
+    // items は { act, icon, label, off, danger, run, refuse } の並びで、null は区切りの線。off の行は押せない見た目で、押しても run を呼ばない
+    // (refuse が在れば、閉じてから呼ぶ)。閉じるのは 項目・外・Esc・Tab と、管理役からの片付け (画面が替わる時)。
+    // toggle: 開いた元のボタンをもう一度押すと閉じる (閉じる口を this._shelfMenuClose[id] に控える)
+    _openShelfActionMenu(anchorEl, { id, className, label, items, place, toggle = false }) {
+        const closers = this._shelfMenuClose || (this._shelfMenuClose = {});
+        if (toggle && closers[id]) { closers[id](); return; }
+        document.getElementById(id)?.remove();
         const menu = document.createElement('div');
-        menu.id = 'tree-node-menu';
-        menu.className = page ? 'tree-node-menu shelf-menu' : 'tree-node-menu';
+        menu.id = id;
+        menu.className = className;
         menu.setAttribute('role', 'menu');
-        menu.setAttribute('aria-label', `「${bs.name || ''}」の操作`);
-        // 特殊本棚(ALL)は編集のみ (slug/親はフォーム側でロック、削除・子追加は不可)
-        const bm = this.bookshelfManager, key = bm._keyOf(bs), sib = bm.siblingsOf(key), at = sib.indexOf(bs);
-        const item = (act, icon, label, off = false, cls = '') => `<button type="button" role="menuitem" data-act="${act}"${cls}${off ? ' aria-disabled="true"' : ''}>${ico(icon)}<span>${label}</span></button>`;
-        const line = page ? '<hr>' : '';
-        // 「すべての本」は 開く と 編集 だけ (移動・子の追加・削除は無い)
-        menu.innerHTML = (page ? item('open', 'library', 'この本棚を開く') + line : '') + item('edit', 'pencil', '編集')
-            + (bs.isSpecial ? '' : item('add-child', 'plus', '子の本棚を追加') + item('up', 'arrow-up', '上へ移動', at <= 0) + item('down', 'arrow-down', '下へ移動', at >= sib.length - 1)
-                + line + item('delete', 'trash-2', '削除', false, ' class="is-danger"'));
+        menu.setAttribute('aria-label', label);
+        menu.innerHTML = items.map((it) => (it ? `<button type="button" role="menuitem" data-act="${it.act}"${it.danger ? ' class="is-danger"' : ''}${it.off ? ' aria-disabled="true"' : ''}>${window.renderIcon(it.icon, { size: 14 })}<span>${it.label}</span></button>` : '<hr>')).join('');
         document.body.appendChild(menu);
         anchorEl.setAttribute('aria-expanded', 'true');
-        this._placeAnchoredMenu(anchorEl, menu, page ? { align: 'end', gap: 4 } : { align: 'start', gap: 4 });
+        this._placeAnchoredMenu(anchorEl, menu, place);
 
         let offOutside = () => {};
         const cleanup = () => {
             if (!menu.isConnected) return; // 管理役の onClose 経由と二重に呼ばれても 1 回だけ
+            if (closers[id] === cleanup) delete closers[id];
             menu.remove();
             anchorEl.setAttribute('aria-expanded', 'false');
             offOutside();
             document.removeEventListener('keydown', onKey, true);
-            this._overlays().close('tree-node-menu', { reason: 'button' });
+            this._overlays().close(id, { reason: 'button' });
         };
+        closers[id] = cleanup;
         // 重なり管理役 (イシュー#367 step5): メニューは「移る前に閉じる」側 (kind:'menu'・closeOthers・履歴に積まない・旧 z-index 1200 は撤去)
         this._overlays().open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => cleanup() });
-        const onOutside = (e) => { if (window.Surface.isOutside(e, menu)) cleanup(); };
+        const onOutside = (e) => { if (window.Surface.isOutside(e, menu, toggle ? anchorEl : null)) cleanup(); };
         const onKey = (e) => { if (window.Surface.isEsc(e)) { e.preventDefault(); cleanup(); } }; // 1回の Esc で閉じるのは1つ
-        const on = (act, fn) => menu.querySelector(`[data-act="${act}"]`)?.addEventListener('click', (e) => { if (e.currentTarget.getAttribute('aria-disabled') === 'true') return; cleanup(); fn(); });
-        on('open', () => { this._noteRecent('shelf', bs.id); this.switchBookshelf(bs.id); this._focusAfterPalette('shelf'); });
-        on('edit', () => this.editBookshelf(bs.id));
-        on('add-child', () => this.showBookshelfForm(null, key));
-        on('up', () => this._stepShelf(key, -1));
-        on('down', () => this._stepShelf(key, 1));
-        on('delete', () => (page ? this._deleteShelfRow(bs) : this.deleteBookshelf(bs.id)));
+        menu.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-act]');
+            const it = btn && items.find((x) => x && x.act === btn.dataset.act);
+            if (!it) return;
+            const off = btn.getAttribute('aria-disabled') === 'true';
+            if (off && !it.refuse) return;
+            cleanup();
+            if (toggle) anchorEl.focus({ preventScroll: true }); // 開いた小窓を閉じた後に、ここへ戻る (#935 と同じ)
+            (off ? it.refuse : it.run)();
+        });
         setTimeout(() => {
+            if (!menu.isConnected) return;
             offOutside = window.Surface.onOutside(onOutside, true);
             document.addEventListener('keydown', onKey, true);
         }, 0);
+    }
+
+    /**
+     * ツリーノードの操作メニュー (Phase G): 編集 / 子の本棚を追加 / 削除。
+     */
+    _openTreeNodeMenu(bs, anchorEl, { page = false } = {}) {
+        const bm = this.bookshelfManager, key = bm._keyOf(bs);
+        const line = page ? [null] : [];
+        // 「すべての本」は 開く と 編集 だけ (移動・子の追加・削除は無い。slug/親はフォーム側でロック)
+        this._openShelfActionMenu(anchorEl, {
+            id: 'tree-node-menu',
+            className: page ? 'tree-node-menu shelf-menu' : 'tree-node-menu',
+            label: `「${bs.name || ''}」の操作`,
+            place: page ? { align: 'end', gap: 4 } : { align: 'start', gap: 4 },
+            items: [
+                ...(page ? [{ act: 'open', icon: 'library', label: 'この本棚を開く', run: () => { this._noteRecent('shelf', bs.id); this.switchBookshelf(bs.id); this._focusAfterPalette('shelf'); } }, null] : []),
+                { act: 'edit', icon: 'pencil', label: '編集', run: () => this.editBookshelf(bs.id) },
+                ...(bs.isSpecial ? [] : [
+                    ...this._shelfPlaceItems(key), ...line,
+                    { act: 'delete', icon: 'trash-2', label: '削除', danger: true, run: () => (page ? this._deleteShelfRow(bs) : this.deleteBookshelf(bs.id)) },
+                ]),
+            ],
+        });
+    }
+
+    // 子の本棚を追加・上へ移動・下へ移動 (端の本棚は、動かせない向きを押せない形にする)
+    _shelfPlaceItems(key) {
+        const sib = this.bookshelfManager.siblingsOf(key), at = sib.findIndex((b) => this.bookshelfManager._keyOf(b) === key);
+        return [
+            { act: 'add-child', icon: 'plus', label: '子の本棚を追加', run: () => this.showBookshelfForm(null, key) },
+            { act: 'up', icon: 'arrow-up', label: '上へ移動', off: at <= 0, run: () => this._stepShelf(key, -1) },
+            { act: 'down', icon: 'arrow-down', label: '下へ移動', off: at >= sib.length - 1, run: () => this._stepShelf(key, 1) },
+        ];
+    }
+
+    // 本棚の画面の右上の「…」(イシュー#1129・設計書24 K-4・ADR-270 決定4)。中身は、開いている本棚の種類で3通り。
+    // 自動の本棚 (登録簿の物) は蔵書の本棚ではない＝編集・移動・削除が無い
+    _toggleShelfMoreMenu(btn) {
+        const id = this.currentBookshelf, bm = this.bookshelfManager;
+        const bs = id ? (bm.getBySlug(id) || bm.getById(id)) : null;
+        const own = !!bs && !bs.isSpecial, key = bs ? bm._keyOf(bs) : null;
+        const edit = { act: 'edit', icon: 'pencil', label: '本棚を編集', run: () => this.editBookshelf(bs.id) };
+        const books = [
+            { act: 'manual', icon: 'book-plus', label: own ? 'この本棚に本を手動で追加' : '本を手動で追加', run: () => this.showAddBookModal(own ? { shelfKey: key } : (bs || id === 'all' ? {} : { smartKey: id })) },
+            { act: 'import', icon: 'download', label: '本を取り込む', run: () => this.showImportModal() },
+        ];
+        const write = own && this._artWriteEntryOn()
+            ? [{ act: 'write', icon: 'file-text', label: 'この本棚の記事を作成', run: () => this._artStartFromShelf(key), refuse: () => this._artStartRefuse() }, null] : [];
+        this._openShelfActionMenu(btn, {
+            id: 'shelf-more-menu',
+            className: 'tree-node-menu shelf-menu shelf-more-menu',
+            label: 'この本棚の操作',
+            place: { align: 'end', gap: 4 },
+            toggle: true,
+            items: own
+                ? [...write, edit, ...this._shelfPlaceItems(key), null, ...books, null, { act: 'delete', icon: 'trash-2', label: '本棚を削除', danger: true, run: () => this.deleteBookshelf(bs.id) }]
+                : (bs ? [edit, null, ...books] : books),
+        });
+        this._artApplyStartBusy(); // 記事を開いている途中なら、一番上の行を押せない見た目にする
     }
 
     // 見出し「本棚」の「＋」のメニュー (イシュー#1111・ADR-268): 本棚を追加・本を取り込む・本を手動で追加。

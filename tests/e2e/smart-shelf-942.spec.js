@@ -58,8 +58,11 @@ for (const mobile of [false, true]) {
             // 題の下の説明はプラグインが渡した description (なぜこの本が入ったか)
             await expect(page.locator('#current-bookshelf-desc')).toHaveText('★5 を付けた本が自動で入ります。');
             await expect.poll(() => listedAsins(page)).toEqual(['B0PS000004', 'B0PS000001']);
-            // 記事を書く入口 (鉛筆) は出さない
-            await expect(page.locator('#shelf-write-article')).toBeHidden();
+            // 「…」は本を足す2つだけ (記事・編集・移動・削除は無い・イシュー#1129)
+            await page.locator('#shelf-more').click();
+            await expect(page.locator('#shelf-more-menu [role="menuitem"]')).toHaveText(['本を手動で追加', '本を取り込む']);
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#shelf-more-menu')).toHaveCount(0);
             // カスタム順に切り替えても、ドラッグのつまみ (is-custom-order) は出さず、並びは自動の並び
             // (並び順の選びを UI で押す。既定がカスタム順なので、一度タイトル順にしてからカスタム順へ戻す)
             await page.click('#toggle-display');

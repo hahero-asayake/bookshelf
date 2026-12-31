@@ -1,5 +1,5 @@
 // 押下を黙って捨てる残り2か所を #906 と同じ決まり (ADR-210・案A＋C) で直す (イシュー#908)
-//  (a)(b) 記事を書く入口 (本の詳細「この本で記事を書く」・本棚の画面の角「この本棚で記事を書く」):
+//  (a)(b) 記事を書く入口 (本の詳細「この本で記事を書く」・本棚の画面の「…」の「この本棚の記事を作成」):
 //      記事を開く途中は押せない見た目 (aria-disabled＋字/title「記事を開いています…」)。それでも届いた押下は
 //      warn の知らせ「記事を開いています。」。新しい記事は1本だけ。終わると (失敗でも) 元に戻る。
 //  (c)(d) まとめ操作 (公開・削除) の途中のカード: aria-disabled＋title「前の操作が終わるまで押せません」。
@@ -250,26 +250,36 @@ test('(a-失敗) 本の詳細「この本で記事を書く」: 読みが失敗�
     await expect(after).toHaveText('この本で記事を書く');
     await expect(after).not.toHaveAttribute('aria-disabled', /.*/);
     await expect(after).not.toHaveAttribute('aria-busy', 'true');
-    await expect(page.locator('#shelf-write-article')).not.toHaveAttribute('aria-disabled', /.*/);
 });
 
-test('(b) 本棚の角「この本棚で記事を書く」: 開く途中は押せない見た目と理由・2回目は知らせ・記事は1本→終わると戻る', async ({ page }) => {
+test('(b) 本棚の「…」の「この本棚の記事を作成」: 開く途中は押せない見た目と理由・2回目は知らせ・記事は1本→終わると戻る', async ({ page }) => {
     test.setTimeout(120000);
     const { errors } = await bootApp(page);
     await openShelf(page, SHELF_NAME);
     M.holdGetPath = ARTICLES_PATH;
-    const btn = page.locator('#shelf-write-article');
+    const more = page.locator('#shelf-more');
+    const btn = page.locator('#shelf-more-menu [data-act="write"]');
+    await more.click();
     await btn.click();
     await expect.poll(() => M.held, { timeout: 30000 }).toBe(true);
+    await more.click(); // 開いている途中に「…」を開き直す
     await expect(btn).toHaveAttribute('aria-disabled', 'true');
-    await expect(btn).toHaveAttribute('title', OPENING);
+    await expect(btn).toHaveText(OPENING);
     await btn.click({ force: true }); // aria-disabled の間は force で押す ((a) と同じ)
+    await expect(btn).toHaveCount(0);
     await expect(warnToast(page, OPENING_MSG)).toBeVisible();
+    await more.click(); // もう一度開いたまま記事が開いても、メニューは上に残らない
+    await expect(btn).toBeVisible();
     M.holdGetPath = null; M.release();
     await expectEditorOpen(page);
+    await expect(btn).toHaveCount(0);
     await expect.poll(() => articleCount(page), { timeout: 15000 }).toBe(1);
+    // 本棚へ戻って「…」を開き直すと、元の字・押せる見た目に戻っている
+    await page.goBack();
+    await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
+    await more.click();
+    await expect(btn).toHaveText('この本棚の記事を作成');
     await expect(btn).not.toHaveAttribute('aria-disabled', /.*/);
-    await expect(btn).not.toHaveAttribute('title', OPENING);
     expect(errors).toEqual([]);
 });
 

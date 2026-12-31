@@ -186,6 +186,20 @@
       "avoid": [{ "pattern": "all から除外" }]
     },
     {
+      "id": "all-kana",
+      "table": { "preferred": "すべて（すべての本・すべて選択）", "avoid": "全て", "note": "ひらがなで書く。題の下の行は「除外した本を除く」" },
+      "preferred": ["すべて", "除外した本を除く"],
+      "comment": "設計書24 K-5 言5 (イシュー#1129)。",
+      "avoid": [{ "pattern": "全て" }, { "pattern": "除外していない" }]
+    },
+    {
+      "id": "shelf-more",
+      "table": { "preferred": "この本棚の操作（本棚の画面の右上の「…」）/ この本棚の記事を作成", "avoid": "この本棚で記事を書く" },
+      "preferred": ["この本棚の操作", "この本棚の記事を作成"],
+      "comment": "設計書24 K-4 (イシュー#1129)。",
+      "avoid": [{ "pattern": "この本棚で記事を書く" }]
+    },
+    {
       "id": "filter-source",
       "table": { "preferred": "登録方法（本を登録した道）", "avoid": "追加の仕方" },
       "preferred": ["登録方法"],

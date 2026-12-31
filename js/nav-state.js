@@ -626,6 +626,7 @@
                     this._write('push');
                     return { landed: false, reason: 'confirm' };
                 }
+                if (o.onLeave) { try { o.onLeave(); } catch (_) {} } // 段の無い浮く物を先に片付ける (イシュー#1129)
                 // 1) 閉じる (末尾から)。close が false = まだ開いている → 今の写しを積み直して終える (旧 L12365-12369)
                 for (const f of diff.close) {
                     this.state = { ...this.state, faces: this.state.faces.filter((x) => x.id !== f.id), source: 'history' };
