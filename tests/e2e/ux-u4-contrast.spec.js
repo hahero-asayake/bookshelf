@@ -32,8 +32,9 @@ async function bootApp(page) {
 
 // getComputedStyle の color を実際の背景 (親を遡って最初の不透明背景) に対して比較し、
 // WCAG 相対輝度式でコントラスト比を返す。
-async function contrastOf(locator) {
-    return locator.evaluate((el) => {
+// line: 枠の線の濃さを、箱の外の地に対して見る。own: 部品が自分の地を持つ (塗りのボタン・押している印) 時に、その地に対して見る。
+async function contrastOf(locator, { line = false, own = false } = {}) {
+    return locator.evaluate((el, { line, own }) => {
         const parseRgb = (str) => {
             const m = str.match(/rgba?\(([^)]+)\)/);
             if (!m) return null;
@@ -58,10 +59,10 @@ async function contrastOf(locator) {
             }
             return { r: 255, g: 255, b: 255, a: 1 }; // フォールバック (通常到達しない)
         };
-        const color = parseRgb(getComputedStyle(el).color);
-        const bg = findBg(el.parentElement || el);
+        const color = parseRgb(line ? getComputedStyle(el).borderTopColor : getComputedStyle(el).color);
+        const bg = findBg(own ? el : el.parentElement || el);
         return Number(ratio(color, bg).toFixed(2));
-    });
+    }, { line, own });
 }
 
 async function enableDarkTheme(page) {
@@ -129,6 +130,37 @@ test.describe('U-4: --line/--line2 文字色流用の再発防止 (実測)', () 
         await cellName.locator('..').hover();
         cellRatio = await contrastOf(cellName);
         expect(cellRatio, `dark cell-name hover=${cellRatio}`).toBeGreaterThanOrEqual(TEXT_MIN);
+    });
+
+    test('本を選択している時の帯: 字は AA(4.5)、枠のあるボタンの線は 3.0 を満たす (0冊・選択中・小窓・ライト/ダーク, イシュー#1125)', async ({ page }) => {
+        await bootApp(page);
+        await page.evaluate(() => window.bookshelf.switchBookshelf('all'));
+        await page.locator('#toggle-select-mode').click();
+        const seen = {};
+        const text = async (name, loc, opt) => { const v = await contrastOf(loc, opt); seen[name] = v; expect.soft(v, `${name}=${v}`).toBeGreaterThanOrEqual(TEXT_MIN); };
+        const line = async (name, loc) => { const v = await contrastOf(loc, { line: true }); seen[name] = v; expect.soft(v, `${name}=${v}`).toBeGreaterThanOrEqual(UI_MIN); };
+        for (const theme of ['light', 'dark']) {
+            if (theme === 'dark') await enableDarkTheme(page);
+            await expect(page.locator('#bulk-count')).toHaveText('0冊');
+            await text(`${theme} 0冊の件数`, page.locator('#bulk-count'));
+            await text(`${theme} 0冊の案内`, page.locator('#bulk-note'));
+            await page.locator('#bookshelf .book-item').first().click();
+            await expect(page.locator('#bulk-count')).toHaveText('1冊を選択中');
+            await page.mouse.move(0, 0);
+            await page.waitForTimeout(200); // 地の色の移り変わり (transition) が終わるのを待つ
+            await text(`${theme} 件数`, page.locator('#bulk-count'));
+            await text(`${theme} 本棚に追加`, page.locator('#bulk-add-shelf'), { own: true });
+            await text(`${theme} 除外`, page.locator('#bulk-exclude'), { own: true });
+            await line(`${theme} 除外の線`, page.locator('#bulk-exclude'));
+            await text(`${theme} すべて選択`, page.locator('#bulk-all'));
+            await text(`${theme} 終了`, page.locator('#bulk-end'));
+            await text(`${theme} 入口`, page.locator('#toggle-select-mode'), { own: true });
+            await page.locator('#bulk-add-shelf').click();
+            await text(`${theme} 小窓の本棚を追加`, page.locator('#bulk-shelf-new'), { own: true });
+            await page.keyboard.press('Escape');
+            await page.locator('#bookshelf .book-item').first().click();
+        }
+        console.log(`[帯の濃さ] ${JSON.stringify(seen)}`);
     });
 
     test('widget-grip: ダッシュボード編集モードのグリップが UI部品基準(3.0)を満たす (ライト/ダーク)', async ({ page }) => {
