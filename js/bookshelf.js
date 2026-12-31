@@ -3083,6 +3083,10 @@ class VirtualBookshelf {
         // イシュー#402: is-custom-order はカードの中身に影響しない (つまみの表示・カーソルは CSS、ドラッグ開始は sortOrder で判定)。
         // これだけが変わった時 (カスタム順への切替/カスタム順からの切替) は class を付け替えて差分描画に回す
         // (全件作り直しに落ちて x6・913冊で 1.1〜1.2秒固まっていた)。
+        // 出てくる動きを付けるのは、本棚を開いた描画と、起動して初めて本を描く時だけ。どちらでもない描画で作る札は、
+        // 初めから動きの無い札 (bk-settled) にする。段階描画の残りも、同じ描画で先に作ってあるので同じ扱いになる (設計書24 K-5 目28・イシュー#1132)
+        this._entering = !!this._shelfOpening || !this._cardsDrawn;
+        if (this.filteredBooks.length) this._cardsDrawn = true;
         const canDiff = bookshelf.className.replace(/\s*\bis-custom-order\b/, '') === baseCls
             && !!bookshelf.querySelector(':scope > .book-item[data-asin]');
         if (canDiff) {
@@ -3098,6 +3102,19 @@ class VirtualBookshelf {
         this.setupPagination();
         this._updateViewSegUI();
         this._syncEmptyShelfTools();
+    }
+
+    // 一覧に新しく置く札。動きを付けるかは updateDisplay が描画ごとに決めた _entering に従う
+    _newListCard(book) {
+        const el = this.createBookElement(book, this.currentView);
+        if (!this._entering) el.classList.add('bk-settled');
+        return el;
+    }
+
+    // 本棚を開いた時の描き直し。表示・並び順・絞り込みを替えた時は applyFilters を直に呼ぶ
+    _applyFiltersOnOpen() {
+        this._shelfOpening = true;
+        try { this.applyFilters(); } finally { this._shelfOpening = false; }
     }
 
     // 一覧に描く順 (カスタム順は bookOrder に従い、未登録は末尾)。renderStandardView と _renderListDiff で共通
@@ -3254,7 +3271,7 @@ class VirtualBookshelf {
                     el.style.borderLeft = '';
                 } else {
                     if (el) removed++; // 既存要素はあったが内容が変わったので作り直す
-                    el = this.createBookElement(book, this.currentView);
+                    el = this._newListCard(book);
                     el.dataset.rkey = key;
                     el.dataset.dedupKey = dk; // イシュー#480
                     created++;
@@ -3298,7 +3315,7 @@ class VirtualBookshelf {
                     if (keepSet.has(idx)) { anchor = el; continue; } // 動かさない
                 } else {
                     if (el) { old.delete(dk); el.remove(); removed++; }
-                    el = this.createBookElement(book, this.currentView);
+                    el = this._newListCard(book);
                     el.dataset.rkey = key;
                     el.dataset.dedupKey = dk; // イシュー#480
                     created++;
@@ -3389,7 +3406,7 @@ class VirtualBookshelf {
         const dedupKeys = this._dedupKeysFor(booksToRender); // イシュー#480: _renderListDiff が次回読む
         for (let idx = 0; idx < booksToRender.length; idx++) {
             const book = booksToRender[idx];
-            const el = this.createBookElement(book, this.currentView);
+            const el = this._newListCard(book);
             el.dataset.rkey = this._bookCardKey(book, this.currentView); // 段階④: 次回の差分更新で使い回す判定に使う
             el.dataset.dedupKey = dedupKeys[idx]; // イシュー#480
             frag.appendChild(el);
@@ -5494,7 +5511,9 @@ class VirtualBookshelf {
         if (reopened) { this._shelfOpenedBy = null; this.pluginAPI?.resetActiveFilters?.(opener); }
         const sameShelf = inShelf && !reopened;
         this.currentBookshelf = bookshelfId;
-        if (!sameShelf) this.applyFilters();
+        // 開いている本棚を開き直して絞りを外しただけなら、開いた時の動きは付けない
+        if (!inShelf) this._applyFiltersOnOpen();
+        else if (!sameShelf) this.applyFilters();
         // 本棚ビューに切替
         this._setBodyView('bookshelf');
         if (!sameShelf) this._updateBookshelfViewTitle();
@@ -5539,6 +5558,7 @@ class VirtualBookshelf {
             if (hidden) shelfView.setAttribute('aria-hidden', 'true');
             else shelfView.removeAttribute('aria-hidden');
         }
+        this._placeCheckingRow?.(); // 重ねている「確認中」の行を、替えた先の画面の頭へ合わせる
         // 左サイドバーの選択ハイライトを更新
         this._updateSidebarActive();
     }
@@ -6659,6 +6679,34 @@ class VirtualBookshelf {
         }
         bar.hidden = rows.length === 0;
         this._syncStatusUrgent(bar);
+        this._syncCheckingRow(bar);
+    }
+
+    // 「最新のデータを確認中」の行 (押す物が無い行) は、今見えている画面の頭のすぐ下へ、中身の上に重ねる (css)。
+    // 出ても消えても下の物を動かさない (設計書24 K-5 N11・イシュー#1132)。頭の高さは条件の帯や折り返しで変わり、
+    // ホームの頭は送ると上へ抜けるので、行が在る間だけ測り直す
+    _syncCheckingRow(bar) {
+        const row = bar.querySelector(':scope > .status-checking');
+        if (this._checkingRow === row) return;
+        this._checkingRowOff?.();
+        this._checkingRow = row;
+        this._checkingRowOff = this._placeCheckingRow = null;
+        if (!row) return;
+        const home = document.getElementById('view-main');
+        const shelf = document.getElementById('view-bookshelf');
+        const place = () => {
+            const view = document.body.classList.contains('app-view-bookshelf') ? shelf : home;
+            const head = view.querySelector('.bookshelf-view-header, .dashboard-toolbar');
+            const top = view.getBoundingClientRect().top;
+            const y = head ? Math.max(top, head.getBoundingClientRect().bottom) : top;
+            row.style.top = `${y - bar.parentElement.getBoundingClientRect().top}px`;
+        };
+        const ro = new ResizeObserver(place);
+        [home, shelf, shelf.querySelector('.bookshelf-view-header'), home.querySelector('.dashboard-toolbar')].forEach((e) => { if (e) ro.observe(e); });
+        home.addEventListener('scroll', place, { passive: true });
+        this._placeCheckingRow = place;
+        this._checkingRowOff = () => { ro.disconnect(); home.removeEventListener('scroll', place); };
+        place();
     }
 
     // 状態バーの行を、変わった行だけ入れ替える。変わらない行と帯 (.status-urgent) は外しも動かしもしない (イシュー#1128):
@@ -6846,8 +6894,10 @@ class VirtualBookshelf {
                             || this.bookshelfManager?.getById?.(route.from);
                     if (bs) {
                         const id = bs.id || bs.internalId;
+                        const inShelf = id === this.currentBookshelf && document.body.classList.contains('app-view-bookshelf');
                         this.currentBookshelf = id;
-                        this.applyFilters();
+                        if (inShelf) this.applyFilters();
+                        else this._applyFiltersOnOpen();
                         this._setBodyView('bookshelf');
                         this._updateBookshelfViewTitle();
                     }

@@ -3981,7 +3981,8 @@ html.bs-likely-has-data #dashboard-welcome {
 .book-item {
     animation: fadeInUp 0.6s ease-out;
 }
-/* 差分描画で使い回したカードは登場アニメをやり直さない。並び替えで800枚が一斉に出直し約1秒固まっていた (イシュー#387) */
+/* 動くのは、本棚を開いた時に新しく作った札だけ。表示・並び順・絞り込みを替えた時に作る札にも bk-settled が付く (イシュー#1132)。
+   差分描画で使い回したカードは登場アニメをやり直さない。並び替えで800枚が一斉に出直し約1秒固まっていた (イシュー#387) */
 .book-item.bk-settled {
     animation: none;
 }
@@ -7562,7 +7563,7 @@ input.art-shelf-select-all.is-mixed::after {
 @media (prefers-reduced-motion: reduce) {
     .auto-marquee.is-marquee > .amq-inner { animation: none; }
     /* 入場アニメを切る (animation が 0% で凍結し opacity:0 のまま残るのを防ぐ) */
-    .toast, .toast-out, .cfm-overlay { animation: none !important; }
+    .toast, .toast-out, .cfm-overlay, .book-item { animation: none !important; }
     .toast-out { opacity: 0; }
 }
 
@@ -7641,6 +7642,17 @@ body.has-status-urgent [data-ov-below-notice] > .ov-full { height: 100%; }
 .status-row.status-update { background: var(--accent-bg); color: var(--accent-strong, var(--accent)); }
 /* 裏同期の確認中 (C-277): 目立たせない。ニュートラル色 + アイコンだけ回す */
 .status-row.status-checking { background: transparent; color: var(--muted); }
+/* 押す物の無い「最新のデータを確認中」だけは流れから外し、画面の頭のすぐ下へ重ねる＝出ても消えても下を動かさない (イシュー#1132)。
+   上端は _syncCheckingRow が頭の実際の高さから書く。頭 (z-index 20) とその中の面より下、本より上。下の本はそのまま押せる。
+   再試行の行 (data-sync-failure) は .status-urgent の中に入るので、ここには当たらない */
+.app-status-bar > .status-row.status-checking {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 19;
+    background: var(--panel);
+    pointer-events: none;
+}
 .status-row.status-checking .status-ico { animation: bs-spin 1.2s linear infinite; }
 body.plugin-dark .status-row.status-warn   { background: rgba(212, 145, 0, 0.16); color: #f0c869; }
 body.plugin-dark .status-row.status-update { background: var(--accent-bg); }

@@ -12,7 +12,6 @@
 
 const _SHELF_FIT_MAX_FRAMES = 40; // 合わせ直しの上限 (コマ)
 const _SHELF_FIT_STILL = 6;       // この数だけ続けて動かなければ終わり
-const _SHELF_FIT_WATCH_MS = 1500; // 本が出てくる動き (0.6秒) を待つ上限。終わりが分からない時も、ここで見張りを外す
 const _SHELF_FIT_EPS = 0.4;       // px。これ以下のずれは合っていると見る
 const _SHELF_FIT_STOP_EVENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown']; // 人が動かした印
 
@@ -251,9 +250,9 @@ class _ShelfFilterBandMethods {
      * 覚えた位置へ戻す。覚えた本が無くなっていたら (除外した後など) 送った量の数で戻す。
      * 画面に入った本は次の描画で見積もりの高さが本当の高さに替わるので、動かなくなるまで毎コマ合わせ直す。
      * 人が送る・押す・打つをしたら、その場でやめる。
-     * 本が出てくる動き (下から30px) の途中で自動の位置合わせを戻すと、WebKit は動きの分を並びのずれと読み違え、
-     * 人が送った先から動かす (イシュー#1130)。送る・打つは動きもそこで終え、触る・押すは送り始めた時に終え、何も無ければ動きが終わるまで待ってから戻す。
-     * 高さは offsetTop で測る (getBoundingClientRect は、本が出てくる動きの途中の値を拾う)
+     * ここで描き直した本には、出てくる動き (下から30px) が付かない (イシュー#1132)。付けると WebKit は、自動の位置合わせを戻した時に
+     * 動きの分を並びのずれと読み違え、人が送った先から動かす (イシュー#1130)。
+     * 高さは offsetTop で測る
      */
     _restoreShelfPos(back) {
         const scroller = document.getElementById('view-bookshelf');
@@ -265,44 +264,26 @@ class _ShelfFilterBandMethods {
         }
         scroller.style.overflowAnchor = 'none';
         scroller.scrollTop = back.top;
-        const list = document.getElementById('bookshelf');
-        // 新しく置いた本は同じコマで動き始めるので、最後の1冊だけを見る
-        let last = list.lastElementChild;
-        while (last?.classList.contains('bk-settled')) last = last.previousElementSibling;
-        const appearing = last?.getAnimations() || [];
         let raf = 0;
-        const stop = (e) => {
-            if (e) for (const c of list.children) c.classList.add('bk-settled'); // 人が動かした時 (イベントで呼ばれた時) だけ
+        const stop = () => {
             cancelAnimationFrame(raf);
-            _SHELF_FIT_STOP_EVENTS.forEach((v) => window.removeEventListener(v, touched, true));
-            scroller.removeEventListener('scroll', scrolled);
+            _SHELF_FIT_STOP_EVENTS.forEach((v) => window.removeEventListener(v, stop, true));
             scroller.style.overflowAnchor = '';
             this._stopShelfFit = null;
         };
-        // 押した・触っただけなら、合わせ直しだけをやめる (動きをその場で終えると本が最大30px 上がり、押した本の下から外れる)。送り始めたら動きも終える
-        let heldAt = null;
-        const touched = (e) => {
-            if (e.type === 'wheel' || e.type === 'keydown') { stop(e); return; }
-            heldAt ??= scroller.scrollTop;
-        };
-        const scrolled = (e) => { if (heldAt !== null && scroller.scrollTop !== heldAt) stop(e); };
-        scroller.addEventListener('scroll', scrolled, { passive: true });
         this._stopShelfFit = stop;
         this._shelfFitTo = back;
-        _SHELF_FIT_STOP_EVENTS.forEach((v) => window.addEventListener(v, touched, { capture: true, passive: true }));
+        _SHELF_FIT_STOP_EVENTS.forEach((v) => window.addEventListener(v, stop, { capture: true, passive: true }));
         const fit = () => {
-            if (!el?.isConnected || heldAt !== null) return 0;
+            if (!el?.isConnected) return 0;
             const d = el.offsetTop - scroller.scrollTop - back.y;
             if (Math.abs(d) > _SHELF_FIT_EPS) scroller.scrollTop += d;
             return d;
         };
         fit();
-        let frames = 0, still = 0, since = 0;
-        const again = (now) => {
-            since ||= now;
+        let frames = 0, still = 0;
+        const again = () => {
             still = Math.abs(fit()) > _SHELF_FIT_EPS ? 0 : still + 1;
-            const moving = now - since < _SHELF_FIT_WATCH_MS && appearing.some((a) => a.playState === 'running');
-            if (moving) { raf = requestAnimationFrame(again); return; }
             if (!el?.isConnected || still >= _SHELF_FIT_STILL || ++frames >= _SHELF_FIT_MAX_FRAMES) { stop(); return; }
             raf = requestAnimationFrame(again);
         };
