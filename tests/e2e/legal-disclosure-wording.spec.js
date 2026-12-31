@@ -54,8 +54,8 @@ for (const [file, title] of [
 
 // イシュー#915: エラー情報で送る中身の語は、設定の説明 (index.html #err-report-row) と
 // プライバシーポリシー (legal/privacy.html「エラー情報」の行) で同じにする。?v= の番号は
-// 「アプリの更新の番号」と書き、「アプリの版」(=バージョン v1.0.0 の方・docs/ui-terms.json app-release) とは書かない。
-const ERR_REPORT_WORDS = ['アプリの更新の番号', '画面の種類', 'エラーの1行目'];
+// 「アプリの更新番号」と書き、「アプリの版」(=バージョン v1.0.0 の方・docs/ui-terms.json app-release) とは書かない。
+const ERR_REPORT_WORDS = ['アプリの更新番号', '画面の種類', 'エラーの1行目'];
 test('エラー情報で送る中身の語が、設定の説明とプライバシーポリシーで同じ (イシュー#915)', async ({ page }) => {
     await bootApp(page);
     await openSettingsByClick(page, 'about-section');

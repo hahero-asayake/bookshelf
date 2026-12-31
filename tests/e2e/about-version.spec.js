@@ -1,7 +1,7 @@
 // 設定「アプリ情報」のバージョンの行 (イシュー#875・ADR-013 案A)。
 //  1. アプリ名の行の直後に「バージョン v1.0.0」が見え、字が index.html の data-app-release と同じ
 //     (字の置き場は index.html の1か所だけ・tag との照合は npm run lint:app-release)。
-//  2. エラー情報の説明は「アプリの更新の番号」と書き、「アプリの版」と書かない (送る中身は変えない)。
+//  2. エラー情報の説明は「アプリの更新番号」と書き、「アプリの版」と書かない (送る中身は変えない)。
 import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

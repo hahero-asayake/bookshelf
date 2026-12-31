@@ -60,7 +60,7 @@
             }
             if (name === 'NotAllowedError' || name === 'SecurityError') {
                 return { kind: 'permission', retryable: false, reconnect: true, actionLabel: '確認',
-                    message: 'フォルダに書き込めません。設定の「フォルダを選ぶ」から許可してください。',
+                    message: 'フォルダに書き込めません。設定の「フォルダを選択」から許可してください。',
                     detail: 'フォルダに書き込めません。「フォルダを選択」から許可してください。' };
             }
             return { kind: 'write', retryable: true, reconnect: false, actionLabel: '確認',
