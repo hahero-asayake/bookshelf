@@ -7761,7 +7761,7 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
 }
 .shortcut-peek .shortcut-row { border-top-color: color-mix(in srgb, var(--line) 70%, transparent); }
 
-/* ===== 本棚ツールバー + 複数選択 (Phase E) ===== */
+/* ===== 本棚のツールバーと、本を選択している時の印 (Phase E) ===== */
 .bookshelf-toolbar {
     display: inline-flex;
     align-items: center;
@@ -7884,7 +7884,7 @@ body.shelf-bar-two { --sb-h: 98px; }
 .shelf-bulk-bar .btn-secondary { border-color: var(--line-ctl); color: var(--fg); }
 .shelf-bulk-bar .sb-op:disabled { background: var(--bg); border-color: var(--line); color: var(--muted); opacity: 0.75; }
 .shelf-bulk-bar .sb-txt { border-color: transparent; background: none; color: var(--accent-text); }
-.shelf-bulk-bar .sb-txt:not(:disabled):hover { text-decoration: underline; }
+@media (hover: hover) { .shelf-bulk-bar .sb-txt:not(:disabled):hover { text-decoration: underline; } } /* 指で押した後に下線が残らないよう、マウスの時だけ */
 .shelf-bulk-bar .sb-end { padding-right: 0; border-right: 0; }
 /* 「…」: 操作が4つの時は4つ目を、幅360未満では3つ目からを中へ入れる (data-pos は _updateBulkBar が付ける並びの番号) */
 .shelf-bulk-bar .sb-more { display: none; width: 36px; padding: 0; }

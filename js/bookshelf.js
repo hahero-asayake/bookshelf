@@ -764,7 +764,7 @@ class VirtualBookshelf {
         // ⌘K コマンドパレット (Phase D)
         this._setupCommandPalette();
 
-        // 複数選択モード + 一括操作 (Phase E)
+        // 本を選択している状態と、選択した本の操作 (Phase E)
         this._setupSelectMode();
 
         const settingsModal = document.getElementById('settings-modal');
@@ -1726,7 +1726,7 @@ class VirtualBookshelf {
         setTimeout(() => go(20), 0);
     }
 
-    // ===== 複数選択モード + 一括操作 (Phase E) =====
+    // ===== 本を選択している状態と、選択した本の操作 (Phase E) =====
 
     _setupSelectMode() {
         if (this._selectModeBound) return;
@@ -5403,7 +5403,7 @@ class VirtualBookshelf {
             // (戻ると #book/ の着地でまた開く)。広い幅では詳細は右の列に残す (今までどおり)
             if (window.viewport?.isNarrow?.() && document.body.classList.contains('book-detail-pinned')) this._closeBookModalDom();
         }
-        // 複数選択中なら一括バーのボタン表示 (本棚から外す等) を本棚に合わせて更新
+        // 本を選択している間は、帯のボタンの表示 (本棚から外す等) を本棚に合わせて更新
         if (this.selectMode) { this._updateBulkBar(); if (!this._suppressRouterUpdate) this._syncSelectFace(); }
     }
 
