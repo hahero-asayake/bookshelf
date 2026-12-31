@@ -35,6 +35,12 @@ class _ShelvesPageMethods {
             // もう下に在る = 上に載っているページ (設定) の段の数だけ戻る
             const f = this.nav.state.faces, i = f.findIndex((x) => x.id === 'shelves-page');
             if (i >= 0 && i < f.length - 1) history.go(i - (f.length - 1));
+        } else if (this.nav && this.nav.hasFace('drawer')) {
+            // もう開いているページの上の引き出しから来た = 引き出しだけを閉じる。段が戻ると、段に覚えた編集の欄も前の物に戻るので書き直す
+            this._closeDrawer();
+            window.addEventListener('popstate', () => setTimeout(() => {
+                if (this.nav.hasFace('shelves-page')) this.nav.setExtra('shelves-page', { edit: this._shelfEditKey });
+            }, 0), { once: true });
         }
         this._updateSidebarActive();
         if (add) { this._addShelfAndEdit(parent); return; }

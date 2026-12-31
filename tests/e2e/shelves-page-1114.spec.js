@@ -586,6 +586,29 @@ for (const width of [1280, 390]) {
                 await expect(page.locator('body')).toHaveClass(/app-view-main/);
             });
         } else {
+            test('本棚管理の上の引き出しから: 「管理」と「…→編集」を押すと引き出しが閉じ、戻ると前の画面が出る', async ({ page }) => {
+                await start(page);
+                await openPage(page);
+                const drawer = page.locator('[data-mobile-nav="shelves"]');
+                await drawer.click();
+                await expect(page.locator('body')).toHaveClass(/drawer-open/);
+                await page.locator('#sidebar-manage-bookshelves').click();
+                await expect(page.locator('body')).not.toHaveClass(/drawer-open/);
+                await expect(face(page)).toBeVisible();
+                await drawer.click();
+                await page.locator('#sidebar-bookshelf-tree .tree-node', { hasText: 'SF' }).locator('.tree-more').click();
+                await pick(page, '編集');
+                await expect(page.locator('body')).not.toHaveClass(/drawer-open/);
+                await expect(nameField(page)).toHaveValue('SF');
+                await expect.poll(() => page.evaluate(() => JSON.stringify(history.state) || '')).not.toContain('drawer');
+                await page.waitForTimeout(200);
+                await page.reload();
+                await expect(nameField(page)).toHaveValue('SF'); // 読み直しても同じ欄が開く
+                await page.goBack(); // 段が余らない
+                await expect(face(page)).toBeHidden();
+                await expect(page.locator('body')).toHaveClass(/app-view-main/);
+            });
+
             test('下のメニューの4つ: 本棚管理の上で全部押せる', async ({ page }) => {
                 await boot(page);
                 const nav = (k) => page.locator(`[data-mobile-nav="${k}"]`);
