@@ -44,6 +44,17 @@ async function setShow(page, { view, order }) {
 const settle = async (page) => {
     await expect(page.locator('.status-checking')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.animationName === 'fadeInUp' && a.playState === 'running').length)).toBe(0);
+    // 表示を替えた最初のコマは、見えている行も見積もりの高さ (メモ付きの行も78) で並び、次のコマで本当の高さになる。
+    // 測ってから押すまでの間に行がずれないように、並びが5コマ続けて同じになるまで待つ
+    await page.evaluate(async () => {
+        const tops = () => [...document.querySelectorAll('#bookshelf > .book-item')].slice(0, 12).map((e) => e.getBoundingClientRect().top).join();
+        for (let same = 0, last = '', n = 0; same < 5 && n < 300; n++) {
+            await new Promise((r) => requestAnimationFrame(r));
+            const now = tops();
+            same = now === last ? same + 1 : 0;
+            last = now;
+        }
+    });
 };
 const rowOf = (page, i) => card(page, i).evaluate((el) => {
     const r = (s) => { const e = el.querySelector(s); if (!e) return null; const q = e.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom, w: q.width, h: q.height }; };
