@@ -18,6 +18,8 @@ function collect(arg) {
         // 「<題> を開く」が題の数だけ揺れに数えられないようにする。名前が中の文字そのものの時は置き換えない
         const inner = el.tagName === 'INPUT' ? '' : H.text(el.textContent);
         if (name && inner && name !== inner && name.includes(inner)) name = name.split(inner).join('{中の文字}');
+        // 「〇〇」の操作 のように、行ごとの名前をかぎ括弧で入れた時も同じ (中の文字はアイコンだけのボタン・イシュー#1114)
+        name = name.replace(/「[^」]*」/g, '「{行の名前}」');
         const id = el.id || '';
         const classes = [...el.classList];
         // 操作キーは、上から順に最初に当たったもの

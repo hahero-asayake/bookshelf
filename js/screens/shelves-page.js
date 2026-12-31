@@ -208,7 +208,7 @@ class _ShelvesPageMethods {
         row.innerHTML = `${this._shelfLines(node, { path, cur, folded })}
             <span class="shelf-grip" ${bs.isSpecial ? 'title="移動不可"' : `title="「${name}」を移動"`} aria-hidden="true">${ico(bs.isSpecial ? 'lock' : 'grip-vertical', bs.isSpecial ? 14 : 16)}</span>
             <span class="shelf-icon" data-icon-value="${esc(bs.iconName || 'library')}" data-icon-size="16" aria-hidden="true">${ico(bs.iconName || 'library', 16)}</span>
-            <button type="button" class="shelf-name" data-act="toggle-edit" aria-expanded="${node === cur}"><b>${name}</b>${folded ? `<small>子の本棚 ${node.kids.length}</small>` : ''}</button>
+            <button type="button" class="shelf-name" data-act="toggle-edit" aria-expanded="${node === cur}" aria-label="「${name}」を編集${folded ? `（子の本棚 ${node.kids.length}）` : ''}"><b>${name}</b>${folded ? `<small>子の本棚 ${node.kids.length}</small>` : ''}</button>
             <span class="shelf-covers" aria-hidden="true">${covers}</span>
             <span class="shelf-count book-count">${asins.length}冊</span>
             <button type="button" class="shelf-more" data-act="menu" aria-haspopup="menu" aria-expanded="false" aria-label="「${name}」の操作">${ico('more-horizontal', 16)}</button>
