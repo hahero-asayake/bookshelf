@@ -56,6 +56,13 @@ for (const width of [320, 390, 900, 920, 1280]) {
         // 面そのものは送れず、下の帯はいつも見える
         expect(await panel(page).evaluate((e) => [e.scrollWidth <= e.clientWidth, e.scrollHeight <= e.clientHeight])).toEqual([true, true]);
         await expect(page.locator('#filter-items-open')).toBeInViewport({ ratio: 1 });
+        // 見出しは確定した絵の15。下の帯は、条件が効いて冊数が3桁でも右の余白12を残す (4桁でも面の外へ出ない)
+        expect(await page.locator('#filter-popover .fp-section-title').first().evaluate((e) => [getComputedStyle(e).fontSize, getComputedStyle(e).fontWeight])).toEqual(['15px', '600']);
+        await page.locator('#rating-seg .rseg[data-rating="0"]').click();
+        await expect(page.locator('#filter-reset-all')).toBeVisible();
+        const room = (text) => panel(page).evaluate((el, t) => { el.querySelector('.fp-result').textContent = t; return el.getBoundingClientRect().right - el.querySelector('#filter-items-open').getBoundingClientRect().right; }, text);
+        expect(await room('999冊')).toBeGreaterThanOrEqual(12);
+        expect(await room('9999冊')).toBeGreaterThanOrEqual(4);
     });
 }
 

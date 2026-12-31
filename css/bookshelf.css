@@ -2703,7 +2703,7 @@ html.bs-likely-has-data #dashboard-welcome {
     cursor: pointer;
 }
 #filter-popover .fp-section-titlerow::-webkit-details-marker { display: none; }
-#filter-popover .fp-section-title { margin: 0; font-size: 0.86rem; font-weight: 700; letter-spacing: 0; color: var(--fg); white-space: nowrap; }
+#filter-popover .fp-section-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: 0; color: var(--fg); white-space: nowrap; }
 /* 行の右の今の選び (長い時は … で切る) と開閉の印 */
 #filter-popover .fp-sum { flex: 1 1 auto; min-width: 0; margin-left: auto; text-align: right; font-size: 0.78rem; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #filter-popover .fp-chev { display: inline-flex; flex: 0 0 auto; color: var(--muted); transition: transform 0.15s; }
@@ -2791,7 +2791,11 @@ html.bs-likely-has-data #dashboard-welcome {
     background: var(--panel);
 }
 #filter-popover .fp-result { font-size: 0.8rem; font-weight: 700; color: var(--fg); white-space: nowrap; margin-right: auto; }
-#filter-popover .fp-foot .btn { white-space: nowrap; height: 36px; min-height: 36px; padding: 0 0.7rem; border-color: var(--line-ctl); border-radius: 8px; font-size: 14px; gap: 0.35rem; }
+#filter-popover .fp-foot .btn { white-space: nowrap; height: 36px; min-height: 36px; padding: 0 0.6rem; border-color: var(--line-ctl); border-radius: 8px; font-size: 14px; gap: 0.25rem; }
+/* 幅360未満: 冊数が3桁以上になると右のボタンが面の外へ出るので、ボタンの左右の余白だけを詰める (イシュー#1127) */
+@media (max-width: 359px) {
+    #filter-popover .fp-foot .btn { padding: 0 0.35rem; }
+}
 /* 選べない項目 (ハイライトのデータが無い等・イシュー#982 K5): 出したまま押せない形にする。理由は .fp-hint の1行 */
 .popover-filter .rseg[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .popover-filter .rseg[aria-disabled="true"]:hover { background: var(--panel); }
