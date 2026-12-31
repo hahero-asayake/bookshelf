@@ -17,6 +17,8 @@
 //   Shortcuts.list(screens)     … その画面の行 (どの画面でもの行は別に 'global' で引く)
 //   Shortcuts.currentScreens()  … 今の画面 (一番上の面→無ければ本文の画面)
 //   Shortcuts.keyText(keys)     … 表示の字 (Mac は ⌘・ほかは Ctrl)
+//   Shortcuts.hint(id)          … 画面に添えるキーの字。幅900以下では空 (キーを出さない)
+//   Shortcuts.paintHints(root)  … data-key-hint="行の id" の要素へキーの字を書く。data-key-title が在れば title に「名前（キー）」を書く
 //   Shortcuts.SCREEN_NAMES       … 画面の名前 (一覧の見出し)
 //   Shortcuts.easymdeShortcuts() … EasyMDE の shortcuts に渡す値
 (function () {
@@ -39,6 +41,12 @@
         { id: 'menu.ends', keys: ['Home', 'End'], screens: ['global'], context: 'メニュー', label: 'メニューの先頭・末尾の項目へ', inInput: false, src: 'js/ui/key-nav.js' },
         { id: 'menu.leave', keys: ['Tab', 'Shift+Tab'], screens: ['global'], context: 'メニュー', label: 'メニューを閉じて開いたボタンへ戻る', inInput: false, src: 'js/overlay-manager.js' },
 
+        // 左の列の本棚の木 (イシュー#1129。APG の Tree View の型)
+        { id: 'tree.move', keys: ['ArrowUp', 'ArrowDown'], screens: ['global'], context: '左の列の本棚', label: '本棚を移る', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'tree.fold', keys: ['ArrowRight', 'ArrowLeft'], screens: ['global'], context: '左の列の本棚', label: '子の本棚を開く・閉じる', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'tree.ends', keys: ['Home', 'End'], screens: ['global'], context: '左の列の本棚', label: '先頭・末尾の本棚へ', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'tree.open', keys: ['Enter', 'Space'], screens: ['global'], context: '左の列の本棚', label: '本棚を開く', inInput: false, src: 'js/ui/key-nav.js' },
+
         // ⌘K
         { id: 'palette.move', keys: ['ArrowUp', 'ArrowDown'], screens: ['palette'], label: '行を移る', inInput: true, src: 'js/bookshelf.js' },
         { id: 'palette.run', keys: ['Enter'], screens: ['palette'], label: '選んだ行を実行する', inInput: true, src: 'js/bookshelf.js' },
@@ -57,7 +65,11 @@
         // 本の詳細
         { id: 'rating.step', keys: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'], screens: ['book-detail'], context: '星', label: '評価を1つ下げる・上げる', inInput: false, src: 'js/ui/key-nav.js' },
         { id: 'rating.ends', keys: ['Home', 'End'], screens: ['book-detail'], context: '星', label: '評価をなし・最大にする', inInput: false, src: 'js/ui/key-nav.js' },
-        { id: 'detail.shelfInput', keys: ['Enter'], screens: ['book-detail'], context: '所属本棚の欄', label: '決める', inInput: true, src: 'js/screens/book-detail.js' },
+        { id: 'detail.readDate', keys: ['Enter'], screens: ['book-detail'], context: '読了日の欄', label: '読了日を決める', inInput: true, src: 'js/screens/book-detail.js' },
+
+        // 本を手動で追加・アイコンの選択
+        { id: 'addBook.asin', keys: ['Enter'], screens: ['add-book'], context: 'ASIN の欄', label: '本の情報を取得する', inInput: true, src: 'js/bookshelf.js' },
+        { id: 'icon.use', keys: ['Enter'], screens: ['icon-picker'], context: 'アイコンの欄', label: '入力したアイコンを使う', inInput: true, src: 'js/bookshelf.js' },
 
         // 長文メモ・文章ブロック (EasyMDE)。リンクの Mod+K は割り当てない (どの画面でも Mod+K は検索)
         { id: 'md.bold', keys: ['Mod+B'], screens: ['memo'], label: '太字', inInput: true, src: 'js/bookshelf.js', easymde: 'toggleBold' },
@@ -99,13 +111,15 @@
         'settings-modal': 'settings',
         'shelves-page': 'shelves',
         'plugins-modal': 'settings',
+        'add-book-modal': 'add-book',
+        'icon-picker-modal': 'icon-picker',
     };
 
     // 画面の名前 (一覧の「この画面」の見出し)
     const SCREEN_NAMES = {
         'home': 'ホーム', 'book-list': '本の一覧', 'book-detail': '本の詳細', 'memo': '長文メモ',
-        'article-editor': '記事エディタ', 'publish': '記事エディタ', 'settings': '設定', 'shelves': '本棚管理', 'palette': '検索（⌘K）',
-        'confirm': '確認', 'other': 'この画面',
+        'article-editor': '記事エディタ', 'publish': '記事エディタ', 'settings': '設定', 'shelves': '本棚管理', get 'palette'() { return '検索' + hintParen('palette.toggle'); },
+        'add-book': '本を手動で追加', 'icon-picker': 'アイコンの選択', 'confirm': '確認', 'other': 'この画面',
     };
 
     const isMac = () => /Mac/.test((typeof navigator !== 'undefined' && navigator.platform) || '');
@@ -233,6 +247,20 @@
         });
     }
 
+    // 画面に添えるキーの字 (イシュー#1129)。キーの字を画面に書く所は、直に書かずここを通す
+    function hint(id) {
+        const narrow = typeof window !== 'undefined' && window.viewport && window.viewport.isNarrow();
+        return narrow || !byId.has(id) ? '' : keyText(byId.get(id).keys[0])[0];
+    }
+    function hintParen(id) { const t = hint(id); return t ? '（' + t + '）' : ''; }
+    function paintHints(root) {
+        (root || document).querySelectorAll('[data-key-hint]').forEach((el) => {
+            const id = el.dataset.keyHint;
+            if (el.dataset.keyTitle) el.title = el.dataset.keyTitle + hintParen(id);
+            else { el.textContent = hint(id); el.hidden = !el.textContent; }
+        });
+    }
+
     // EasyMDE の書き方 ('Shift-Cmd-H')。Cmd は EasyMDE が Mac 以外で Ctrl に直す
     function easymdeShortcuts() {
         const out = { drawLink: null }; // Mod+K はどの画面でも検索 (リンクはツールバーのボタン)
@@ -243,7 +271,7 @@
         return out;
     }
 
-    const Shortcuts = { DEFS, SURFACE_SCREENS, SCREEN_NAMES, isMac, match, on, onKeyUp, attach, list, currentScreens, keyText, easymdeShortcuts, isTyping };
+    const Shortcuts = { DEFS, SURFACE_SCREENS, SCREEN_NAMES, isMac, match, on, onKeyUp, attach, list, currentScreens, keyText, hint, hintParen, paintHints, easymdeShortcuts, isTyping };
     if (typeof window !== 'undefined') window.Shortcuts = Shortcuts;
     if (typeof module !== 'undefined' && module.exports) module.exports = Shortcuts;
 })();

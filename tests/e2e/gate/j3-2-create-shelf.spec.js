@@ -26,8 +26,10 @@ test('@gate J3-2 「本棚を追加」で本棚を作り、選択した本を「
         await leaveShelves(page);
     });
 
-    await test.step('操作: 本棚ツリーの「すべての本」の開閉ボタンを押して、下の本棚を開く', async () => {
-        await tree(page).locator('[data-bookshelf-id="all"] .tree-toggle').click();
+    await test.step('操作: 本棚ツリーの「すべての本」が閉じていれば開いて、下の本棚を見る', async () => {
+        // 直下の本棚が7つ以下なら初めから開いている (イシュー#1129)。閉じていれば開く
+        const closed = tree(page).locator('[data-bookshelf-id="all"][aria-expanded="false"] .tree-toggle');
+        if (await closed.count()) await closed.click();
     });
 
     await test.step('確認: 本棚ツリーに新しい本棚が出る (0冊)', async () => {

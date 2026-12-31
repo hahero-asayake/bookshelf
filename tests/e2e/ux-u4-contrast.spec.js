@@ -233,8 +233,9 @@ test.describe('U-4: --line/--line2 文字色流用の再発防止 (実測)', () 
         await page.locator('#bookshelf-name').fill('U4空本棚');
         await leaveShelves(page);
 
-        // 新規本棚は「すべての本」の子として作られる。ツリーは既定で折りたたまれているため展開する。
-        await page.locator('#sidebar-bookshelf-tree .tree-toggle').first().click();
+        // 新規本棚は「すべての本」の子として作られる。直下が7つ以下なら初めから開いている (イシュー#1129)。閉じていれば開く。
+        const closed = page.locator('#sidebar-bookshelf-tree .tree-node[data-bookshelf-id="all"][aria-expanded="false"] .tree-toggle');
+        if (await closed.count()) await closed.click();
         await page.locator('#sidebar-bookshelf-tree .tree-node', { hasText: 'U4空本棚' }).click();
         const icon = page.locator('.bookshelf-empty .bse-icon');
         await expect(icon).toBeVisible();

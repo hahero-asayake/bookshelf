@@ -2143,13 +2143,22 @@ class _SettingsMethods {
             span.dataset.placementId = placementId;
             const btn = document.createElement('button');
             btn.className = 'btn-icon-square plugin-ui-button';
-            if (entry.active) btn.classList.add('is-on'); // ON/OFF 型ボタンの現在状態 (再描画後も復元)
+            // ON/OFF 型ボタンの現在状態 (再描画後も復元)。入っている間は押した形にする
+            if (entry.active) btn.classList.add('is-on');
+            if (entry.active !== undefined) btn.setAttribute('aria-pressed', String(!!entry.active));
+            // 絵の右に短い字を付ける (イシュー#1129・設計書24 外75)。絵は後から差し替わるので、字と別の箱に入れる
+            const ico = document.createElement('span');
+            ico.className = 'plugin-ui-icon';
             // pluginAPI 側に icon 適用を委譲 (override 優先, manifest.icon, emoji の順)
             if (typeof this.pluginAPI?._applyIconToButton === 'function') {
-                this.pluginAPI._applyIconToButton(btn, entry);
+                this.pluginAPI._applyIconToButton(ico, entry);
             } else {
-                btn.textContent = entry.emoji || '🧩';
+                ico.textContent = entry.emoji || '🧩';
             }
+            const label = document.createElement('span');
+            label.className = 'plugin-ui-label';
+            label.textContent = entry.label || entry.title || '';
+            btn.append(ico, label);
             btn.title = entry.title || entry.label;
             btn.addEventListener('click', () => {
                 try { entry.onClick(); }
@@ -2554,7 +2563,7 @@ class _SettingsMethods {
     /** 拡張点カテゴリ → 表示メタ (バッジ + 説明)。一般ユーザ向けに「何をする種類か」を説明。 */
     _pluginCategoryMeta() {
         return {
-            command:  { label: 'コマンド',     icon: 'terminal',          desc: 'コマンドパレット（⌘K / Ctrl+K）から呼び出せる操作を追加します。' },
+            command:  { label: 'コマンド',     icon: 'terminal',          desc: `コマンドパレット${window.Shortcuts.hintParen('palette.toggle')}から呼び出せる操作を追加します。` },
             widget:   { label: 'ウィジェット', icon: 'layout-dashboard',  desc: 'ホーム画面に置けるカード（パネル）を追加します。' },
             detail:   { label: '本の詳細',     icon: 'panel-right',       desc: '本を開いたときの詳細パネルに情報や項目を追加します。' },
             memo:     { label: '長文メモ',     icon: 'notebook-pen',      desc: '新しく作る長文メモのテンプレート（雛形）を追加します。' },
@@ -2986,7 +2995,7 @@ class _SettingsMethods {
     _pluginInstalledMessage(id, base, manifest = null) {
         const PLACE = {
             widget: 'ホームの「ウィジェットを追加」',
-            command: 'コマンドパレット（⌘K）',
+            command: `コマンドパレット${window.Shortcuts.hintParen('palette.toggle')}`,
             detail: '本の詳細',
             memo: '長文メモのテンプレート',
             filter: '本棚の絞り込み',

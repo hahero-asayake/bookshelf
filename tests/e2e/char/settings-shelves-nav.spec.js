@@ -218,10 +218,7 @@ test.describe('L3: ツリーで並べ替え・項目メニュー', () => {
     test(`L3@${name}: 項目メニュー(編集)で名前を変える`, async ({ page }, testInfo) => {
         test.skip(testInfo.project.name !== name, `この端末専用`);
         await bootApp(page);
-        // テスト本棚(fixshelf)は"all"の子で、既定(localStorage未設定)では折りたたまれて非表示(実測)。
-        // "all"ノードの.tree-toggleを先に押して展開する。
-        const allNode = page.locator('#sidebar-bookshelf-tree .tree-node[data-bookshelf-id="all"]');
-        await allNode.locator('.tree-toggle').click();
+        // テスト本棚(fixshelf)は"all"の子。直下が7つ以下なので初めから開いている (イシュー#1129)
         const node = page.locator('#sidebar-bookshelf-tree .tree-node').filter({ hasText: 'テスト本棚' }).first();
         await expect(node).toBeVisible();
         await node.hover();

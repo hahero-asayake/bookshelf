@@ -74,7 +74,7 @@ for (const [name, use] of SIZES) {
         test('手動の追加に字を入れて戻ると、破棄の確認が出る', async ({ page }) => {
             await start(page);
             await page.locator('#sidebar-search').click();
-            await page.locator('#command-palette input').fill('本を手動追加');
+            await page.locator('#command-palette input').fill('本を手動で追加');
             await expect(page.locator('#command-palette .cmdk-item').first()).toContainText('手動');
             await page.keyboard.press('Enter');
             await expect(page.locator('#add-book-modal')).toHaveClass(/show/);

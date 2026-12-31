@@ -221,7 +221,7 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         });
         const items = page.locator('#bookshelf .book-item');
         await expect(items).toHaveCount(5);
-        await page.getByRole('button', { name: 'シリーズの第2巻以降を折りたたむ' }).first().click();
+        await page.getByRole('button', { name: 'シリーズまとめ', exact: true }).first().click();
         await expect(items).toHaveCount(3);
         // 検索 (「テスト漫画」) と一緒: シリーズ3冊 → 1冊
         await page.locator('#toggle-search').click();
@@ -237,7 +237,7 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await sort.selectOption(opts[opts.length - 1]);
         await expect(items).toHaveCount(3);
         await page.keyboard.press('Escape');
-        await page.getByRole('button', { name: 'シリーズの第2巻以降を折りたたむ' }).first().click();
+        await page.getByRole('button', { name: 'シリーズまとめ', exact: true }).first().click();
         await expect(items).toHaveCount(5);
     });
 

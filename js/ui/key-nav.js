@@ -113,6 +113,10 @@
      *   onSpace    … Space で呼ぶ (既定は onActivate と同じ)
      *   beforeMove … 移る前に呼ぶ (段階描画の残りを置く等)。引数は 'next' | 'end' 等
      *   label      … 項目の読み上げの名前を返す関数 (aria-label)
+     *   tree       … 木 (APG の Tree View) として動かす: { expanded(el), toggle(el), level(el), prefer(list), extra }
+     *                ↑↓ は1行ずつ・→ は開く (開いていれば最初の子へ)・← は閉じる (閉じていれば親へ)。
+     *                expanded は true / false / null (子が無い)。prefer は、中に居ない間に Tab で止まる行を返す。
+     *                extra は行の中のボタンのセレクタで、今の行の物だけ Tab で止まる
      * 描き直しは MutationObserver で拾う: 今の項目が消えたら同じ識別子の項目へ印を移し、
      * フォーカスが一覧の中にあった時はそこへ入れ直す。項目が0になった時は入れ物へ (BODY に落とさない)
      */
@@ -122,7 +126,13 @@
         const keyOf = o.key || ((el) => el.dataset.key);
         const items = () => [...container.querySelectorAll(o.item)];
         const findByKey = o.find || ((k) => items().find((el) => keyOf(el) === k) || null);
+        const tree = o.tree || null;
         const state = { current: null, focused: false };
+        // 木: 行の中のボタンは、今の行の物だけ Tab で止まる
+        const markExtra = () => {
+            if (!tree || !tree.extra) return;
+            container.querySelectorAll(tree.extra).forEach((b) => b.setAttribute('tabindex', state.current && state.current.contains(b) ? '0' : '-1'));
+        };
 
         const mark = (el) => {
             if (!el) return;
@@ -130,6 +140,7 @@
             el.setAttribute('tabindex', '0');
             state.current = el;
             state.key = keyOf(el);
+            markExtra();
         };
         const prep = (el) => {
             if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
@@ -141,6 +152,7 @@
             list.forEach(prep);
             let cur = state.current && state.current.isConnected && container.contains(state.current) ? state.current : null;
             if (!cur && state.key != null) cur = findByKey(state.key);
+            if (tree && tree.prefer && !state.focused) cur = tree.prefer(list) || cur;
             if (!cur) cur = list[0] || null;
             list.forEach((el) => { if (el !== cur && el.getAttribute('tabindex') === '0') el.setAttribute('tabindex', '-1'); });
             if (cur) mark(cur); else state.current = null;
@@ -169,6 +181,8 @@
         container.addEventListener('focusout', (e) => {
             // 項目が描き直しで消えた時は relatedTarget が null のまま＝印を残して入れ直す。外へ移った時だけ外す
             if (e.relatedTarget && !container.contains(e.relatedTarget)) state.focused = false;
+            // 木は、行き先が無いまま外れた時 (何も無い所を押した) も外れた事にする。描き直しで消えた時は、元の要素がもう無い
+            else if (tree && !e.relatedTarget) queueMicrotask(() => { if (e.target.isConnected && !container.contains(document.activeElement)) state.focused = false; });
         });
 
         const go = (el) => {
@@ -196,6 +210,13 @@
             const list = items().filter(visible);
             const i = list.indexOf(it);
             if (i === -1 || !list.length) return;
+            if (tree && (k === 'ArrowRight' || k === 'ArrowLeft')) {
+                const open = tree.expanded(it), lv = tree.level(it);
+                if (k === 'ArrowRight' ? open === false : open === true) tree.toggle(it);
+                else if (k === 'ArrowRight') { if (open === true && list[i + 1]) go(list[i + 1]); }
+                else for (let p = i - 1; p >= 0; p--) if (tree.level(list[p]) < lv) { go(list[p]); break; }
+                return;
+            }
             const cols = (k === 'ArrowDown' || k === 'ArrowUp') ? columnsOf(list) : 1;
             let j = i;
             if (k === 'ArrowRight') j = i + 1;

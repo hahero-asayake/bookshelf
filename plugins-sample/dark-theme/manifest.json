@@ -1,7 +1,7 @@
 {
     "id": "dark-theme",
     "name": "ダークテーマ",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "description": "アプリの色を暗くするテーマです (injectCSS)。⌘K かヘッダーのボタンで切り替えます。",
     "icon": "moon",
     "publishable": true,

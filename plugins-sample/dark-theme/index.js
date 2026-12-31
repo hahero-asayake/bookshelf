@@ -58,7 +58,7 @@ export function activate(api, manifest) {
     });
     const btn = api.addUIButton({
         id: 'dark-theme-toggle-btn',
-        label: 'ダーク',
+        label: 'ダークテーマ',
         title: 'ダークテーマの ON/OFF',
         iconName: 'moon',
         onClick: toggle

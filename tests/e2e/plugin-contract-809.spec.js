@@ -116,7 +116,7 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--probe809').trim())).toBe('1');
         expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--probe809gone').trim())).toBe('');
         // ボタン (1280幅)
-        const btn = page.getByRole('button', { name: '試験ボタン809' });
+        const btn = page.getByRole('button', { name: '試験ボタン', exact: true });
         await expect(btn).toBeVisible();
         await expect(page.getByRole('button', { name: '消すボタン809' })).toHaveCount(0);
         await btn.click();
@@ -147,7 +147,7 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         await page.setViewportSize({ width: 390, height: 844 });
         await boot(page, { plugins: { [PROBE]: { 'manifest.json': manifest(), 'index.js': PROBE_JS } } });
         await expect.poll(async () => (await probe(page))?.ready).toBe(true);
-        const btn = page.getByRole('button', { name: '試験ボタン809' });
+        const btn = page.getByRole('button', { name: '試験ボタン', exact: true });
         const visibleNow = await btn.isVisible();
         if (!visibleNow) {
             const drawer = page.locator('[data-mobile-nav="shelves"]');

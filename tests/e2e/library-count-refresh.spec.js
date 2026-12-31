@@ -220,7 +220,9 @@ test('評価・本棚の所属を変えたあと、再読込なしでホーム�
         await pasteAndImport(page, BOOKS, 4);
         await expectHomeCounts(page, 4);
         // 子の本棚の行は親を開いている時だけ出る。開閉は左ツリーを描き直すので、数を変える操作の前に済ませておく
-        await page.locator('#sidebar-bookshelf-tree [data-bookshelf-id="all"] .tree-toggle').click();
+        // 直下の本棚が7つ以下なら初めから開いている (イシュー#1129)。閉じていれば開く
+        const closed = page.locator('#sidebar-bookshelf-tree').locator('[data-bookshelf-id="all"][aria-expanded="false"] .tree-toggle');
+        if (await closed.count()) await closed.click();
         await expect(sidebarShelfCount(page)).toHaveText('0');
         await expectHomeRatingAndShelf(page, { unrated: 4, shelf: 0 }, expect);
     });

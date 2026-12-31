@@ -35,20 +35,21 @@ class _BookshelfListMethods {
             container.innerHTML = '<p class="tree-empty">本棚がありません。</p>';
             return;
         }
-        // 展開状態を localStorage から復元
-        const expandedKey = 'bookshelf_treeExpanded_v1';
-        let expanded;
-        try {
-            expanded = new Set(JSON.parse(localStorage.getItem(expandedKey) || '[]'));
-        } catch { expanded = new Set(); }
-        this._treeExpanded = expanded;
-
         const byParent = new Map(); // parent internalId -> [bookshelf]
         bookshelves.forEach(bs => {
             const key = bs.parent || null;
             if (!byParent.has(key)) byParent.set(key, []);
             byParent.get(key).push(bs);
         });
+        const expanded = this._treeExpanded = this._readTreeExpanded(byParent);
+
+        // 開け閉め (矢印のボタンと、キーの ← → で共通)。初めて開け閉めした時は、見えている状態にその変化を足して保存する
+        const toggleNode = (nodeKey) => {
+            if (expanded.has(nodeKey)) expanded.delete(nodeKey);
+            else expanded.add(nodeKey);
+            this._saveTreeExpanded(expanded);
+            this._renderSidebarTree();
+        };
 
         const renderNode = (bs, depth) => {
             const nodeKey = this.bookshelfManager._keyOf(bs);  // internalId||id (実データは slug)
@@ -63,19 +64,18 @@ class _BookshelfListMethods {
             node.dataset.bookshelfId = bs.id;
             node.dataset.internalId = bs.internalId;
             node.dataset.special = bs.isSpecial ? '1' : '0';
+            this._markTreeItem(node, { name: bs.name || bs.id, level: depth + 1, expanded: hasChildren ? isExpanded : null, active: isActive });
             const toggleIconName = isExpanded ? 'chevron-down' : 'chevron-right';
             // 本棚の「アイコン+名前+冊数」は共通コンポーネントで描画 (ツリー固有の indent/more/toggle だけ付加)
             node.innerHTML = `
                 <span class="tree-indent"></span>
                 ${window.BookshelfUI.rowCore(bs, { count: bookCount })}
-                <button class="tree-more" type="button" title="${bs.isSpecial ? '本棚の操作 (編集)' : '本棚の操作 (編集 / 子追加 / 削除)'}">${window.renderIcon('more-horizontal', { size: 14 })}</button>
+                <button class="tree-more" type="button" tabindex="-1" title="${bs.isSpecial ? '本棚の操作 (編集)' : '本棚の操作 (編集 / 子追加 / 削除)'}">${window.renderIcon('more-horizontal', { size: 14 })}</button>
                 ${hasChildren
-                    ? `<button class="tree-toggle" type="button" title="${isExpanded ? '折りたたむ' : '展開'}">${window.renderIcon(toggleIconName, { size: 12 })}</button>`
+                    ? `<button class="tree-toggle" type="button" tabindex="-1" title="${isExpanded ? '折りたたむ' : '展開'}">${window.renderIcon(toggleIconName, { size: 12 })}</button>`
                     : '<span class="tree-toggle-placeholder"></span>'}
             `;
-            // 本棚選択。Tab で止まり Enter/Space で選べる (js/ui/key-nav.js・中の ⋯ と開閉のボタンのキーは横取りしない)
-            // キーで選んだ時の行き先は ⌘K で本棚を選んだ時と同じ＝本の一覧 (_focusAfterPalette の1か所で決める)
-            if (window.KeyNav) window.KeyNav.pressable(node, { label: bs.name || bs.id, onActivate: () => { this._noteRecent('shelf', bs.id); this.switchBookshelf(bs.id); this._focusAfterPalette('shelf'); } });
+            // 本棚選択。キーは木の全体で受ける (_bindTreeKeys)
             node.addEventListener('click', (e) => {
                 if (e.target.closest('.tree-toggle') || e.target.closest('.tree-more')) return;
                 this._noteRecent('shelf', bs.id);
@@ -96,10 +96,7 @@ class _BookshelfListMethods {
                     e.stopPropagation();
                     // 描き直しで押したボタンが消える＝描き直した同じ本棚の開閉ボタンへ移す (キーで続けて辿れるように)
                     this._overlays().handoffFocus(toggleBtn, () => container.querySelector(`.tree-node[data-internal-id="${CSS.escape(String(bs.internalId))}"] .tree-toggle`));
-                    if (expanded.has(nodeKey)) expanded.delete(nodeKey);
-                    else expanded.add(nodeKey);
-                    try { localStorage.setItem(expandedKey, JSON.stringify([...expanded])); } catch {}
-                    this._renderSidebarTree();
+                    toggleNode(nodeKey);
                 });
             }
             // ===== D&D: 並び替え (同階層) + 親変更 (Phase H2-2, Pointer Events化=イシュー#337) =====
@@ -125,6 +122,7 @@ class _BookshelfListMethods {
             if (bs.isSpecial) this._renderSmartShelfRows(container);
         });
         if (!roots.some(bs => bs.isSpecial)) this._renderSmartShelfRows(container, true);
+        this._bindTreeKeys(container);
 
         this._bindPointerReorder(container, {
             itemSelector: '.tree-node',
@@ -141,6 +139,53 @@ class _BookshelfListMethods {
             getKey: (el) => el.dataset.internalId,
             onDrop: (draggedId, targetId, zone) => this._onTreeDrop(draggedId, targetId, zone),
         });
+    }
+
+    // 木の開き具合 (端末ごと)。保存値が無い人だけ、「すべての本」の直下が7つ以下なら開いて見せる (イシュー#1129・設計書24 既38。
+    // 「すべての本」「お気に入り」と合わせて9行＝高さ800のパソコンで、送らずに見える数)。見せるだけで、ここでは保存しない
+    _readTreeExpanded(byParent) {
+        try {
+            const raw = localStorage.getItem('bookshelf_treeExpanded_v1');
+            if (raw !== null) return new Set(JSON.parse(raw));
+        } catch { return new Set(); }
+        const all = [...byParent.values()].flat().find((bs) => bs.isSpecial);
+        const allKey = all && this.bookshelfManager._keyOf(all);
+        const under = (allKey && byParent.get(allKey) || []).length;
+        return new Set(under > 0 && under <= 7 ? [allKey] : []);
+    }
+
+    _saveTreeExpanded(set) {
+        try { localStorage.setItem('bookshelf_treeExpanded_v1', JSON.stringify([...set])); } catch { /* 保存できない端末でも、開け閉めはできる */ }
+    }
+
+    // 木の1行の読み上げの名前と状態 (W3C APG の Tree View)
+    _markTreeItem(node, { name, level, expanded, active }) {
+        node.setAttribute('role', 'treeitem');
+        node.setAttribute('aria-label', name);
+        node.setAttribute('aria-level', String(level));
+        node.setAttribute('aria-selected', String(!!active));
+        if (expanded !== null) node.setAttribute('aria-expanded', String(expanded));
+    }
+
+    // 木のキー (イシュー#1129・設計書24 候22): Tab で1回止まり、↑↓ で移り、→ ← で開け閉め、「…」は今の行だけもう1つの Tab で止まる。
+    // 選んだ時の行き先は ⌘K で本棚を選んだ時と同じ＝本の一覧 (_focusAfterPalette の1か所で決める)
+    _bindTreeKeys(container) {
+        if (!window.KeyNav) return;
+        container.setAttribute('role', 'tree');
+        container.setAttribute('aria-label', '本棚');
+        const open = (el) => (el.hasAttribute('aria-expanded') ? el.getAttribute('aria-expanded') === 'true' : null);
+        window.KeyNav.rove(container, {
+            item: '.tree-node',
+            key: (el) => el.dataset.internalId,
+            onActivate: (el) => { el.click(); this._focusAfterPalette('shelf'); },
+            tree: {
+                expanded: open,
+                level: (el) => Number(el.getAttribute('aria-level')),
+                toggle: (el) => el.querySelector('.tree-toggle')?.click(),
+                prefer: (list) => list.find((el) => el.classList.contains('is-active')),
+                extra: '.tree-more',
+            },
+        }).sync();
     }
 
     // ツリー D&D のドロップ処理 (Phase H2-2)
@@ -166,17 +211,15 @@ class _BookshelfListMethods {
             toast('本棚を自分の中の本棚へは移せません。');
             return;
         }
+        const shown = new Set(this._treeExpanded || []); // 動かす前に見えていた開き具合
         const moved = await this._moveShelf(draggedId, { parent, before: before ? bm._keyOf(before) : null });
-        // 親に入れたら展開して結果を見せる
-        if (moved && inside) {
+        if (!moved) return;
+        // 並べ替えたら、見えていた開き具合を保存する。親に入れた時は、そこを開いて結果を見せる
+        if (inside) shown.add(parent);
+        this._saveTreeExpanded(shown);
+        this._renderSidebarTree();
+        if (inside) {
             this._shelvesFolded?.delete(parent);
-            try {
-                const key = 'bookshelf_treeExpanded_v1';
-                const set = new Set(JSON.parse(localStorage.getItem(key) || '[]'));
-                set.add(parent);
-                localStorage.setItem(key, JSON.stringify([...set]));
-            } catch (_) {}
-            this._renderSidebarTree();
             this.renderBookshelfList();
         }
     }
@@ -352,13 +395,13 @@ class _BookshelfListMethods {
             node.dataset.internalId = entry.key;
             node.dataset.special = '1';
             node.dataset.smart = '1';
+            this._markTreeItem(node, { name: entry.label, level: 1, expanded: null, active: isActive });
             node.innerHTML = `
                 <span class="tree-indent"></span>
                 ${window.BookshelfUI.rowCore({ name: entry.label, iconName: entry.icon }, { count: reg.asinsOf(entry.key).length })}
                 <span class="tree-toggle-placeholder"></span>
             `;
             const open = () => { this._noteRecent('shelf', entry.key); this.switchBookshelf(entry.key); };
-            if (window.KeyNav) window.KeyNav.pressable(node, { label: entry.label, onActivate: () => { open(); this._focusAfterPalette('shelf'); } });
             node.addEventListener('click', open);
             if (atTop && first) container.insertBefore(node, first);
             else container.appendChild(node);
@@ -384,7 +427,9 @@ class _BookshelfListMethods {
             const internalId = node.dataset.internalId;
             const matches = place === 'shelf' && (this.currentBookshelf === id || this.currentBookshelf === internalId);
             node.classList.toggle('is-active', !!matches);
+            node.setAttribute('aria-selected', String(!!matches));
         });
+        tree?._kbRove?.sync(); // 木の中に居ない間は、開いている本棚の行で Tab が止まる
         // 下部フッターの現在地ハイライト (ADR-047 P1)。ホーム=main ビュー / 本棚=本棚ビュー。
         // 検索は小窓なので付けない。設定は開いている間だけ (イシュー#1110)。
         const nav = document.getElementById('mobile-bottom-nav');

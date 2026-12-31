@@ -126,7 +126,7 @@ test('8つの画面で押している間だけ一覧が出て、その画面の�
     await page.keyboard.press('Enter');
     await expect(page.locator('body')).toHaveClass(/book-detail-pinned/);
     await expectFocusIn(page, '#app-detail', '本の詳細');
-    await expectHelp(page, '?', ['rating.step', 'rating.ends', 'detail.shelfInput'], '本の詳細');
+    await expectHelp(page, '?', ['rating.step', 'rating.ends', 'detail.readDate'], '本の詳細');
 
     // 長文メモ (本文は文字の欄＝Mod+/)
     await tabTo(page, '#app-detail .memo-file-btn', { max: 8, label: '詳細の「長文メモ」' });

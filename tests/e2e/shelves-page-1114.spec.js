@@ -561,7 +561,7 @@ for (const width of [1280, 390]) {
             await expect(toast(page, '「SF」を先頭へ移動しました')).toBeVisible();
         });
 
-        test('左の列の「＋→本棚を追加」と ⌘K の「本棚を新規作成」が、このページで編集の欄を開く', async ({ page }) => {
+        test('左の列の「＋→本棚を追加」と ⌘K の「本棚を追加」が、このページで編集の欄を開く', async ({ page }) => {
             await start(page);
             if (phone) await page.locator('[data-mobile-nav="shelves"]').click();
             await page.getByRole('button', { name: '本棚または本を追加' }).click();
@@ -573,7 +573,7 @@ for (const width of [1280, 390]) {
             await expect(face(page)).toBeHidden();
             await expect(page.locator('body')).toHaveClass(/app-view-main/);
             await page.keyboard.press('Control+k');
-            await page.locator('#cmdk-input').fill('本棚を新規作成');
+            await page.locator('#cmdk-input').fill('本棚を追加');
             await page.keyboard.press('Enter');
             await expect(nameField(page)).toHaveValue('新しい本棚 2');
             await page.goBack();

@@ -67,12 +67,12 @@ test.describe('P11: PCの本の詳細は×とEscで閉じる(手元の資料・�
 test.describe('P10: 1024幅で手動追加の破棄確認', () => {
     // イシュー#513 S6で期待を書き換え: 1024幅も段を積むため、戻るは履歴の1段を消費し _formBackGuard が発火、
     // 破棄の確認(.cfm-overlay)が出る。
-    test('1024(タッチ)で本を手動追加→入力→戻る。破棄の確認(.cfm-overlay)が出る // CHAR: 新しい振る舞い(S6・旧はP10)', async ({ page }, testInfo) => {
+    test('1024(タッチ)で本を手動で追加→入力→戻る。破棄の確認(.cfm-overlay)が出る // CHAR: 新しい振る舞い(S6・旧はP10)', async ({ page }, testInfo) => {
         test.skip(testInfo.project.name !== 'char-1024', 'P10は1024幅が対象(499-step4-plan.md 198行目)');
         await bootApp(page);
-        // ⌘K から「本を手動追加」を実行(クリック+入力のみ。内部メソッド不使用)
+        // ⌘K から「本を手動で追加」を実行(クリック+入力のみ。内部メソッド不使用)
         await page.locator('#sidebar-search').click();
-        await page.fill('#command-palette input', '本を手動追加');
+        await page.fill('#command-palette input', '本を手動で追加');
         await page.waitForTimeout(200);
         await page.keyboard.press('Enter');
         await expect(page.locator('#add-book-modal')).toHaveClass(/show/);

@@ -1315,6 +1315,10 @@ class VirtualBookshelf {
         const trigger = document.getElementById('palette-trigger');
         if (trigger) trigger.addEventListener('click', () => this._openPaletteFromUi());
 
+        // 画面に添えるキーの字 (Mac は ⌘・ほかは Ctrl・幅900以下では出さない)。幅が境を越えたら書き直す
+        window.Shortcuts.paintHints();
+        window.viewport.onChange(() => window.Shortcuts.paintHints());
+
         // ⌘K / Ctrl+K でトグル (キーは js/ui/shortcuts.js の表)
         window.Shortcuts.on('palette.toggle', () => {
             const pal = document.getElementById('command-palette');
@@ -1605,9 +1609,9 @@ class VirtualBookshelf {
             { id: 'view-images', icon: 'images',            title: '表示形式: 画像のみ',             keywords: 'view 表示 画像 表紙ウォール images がぞう', run: () => this.setView('images') },
             { id: 'view-list', icon: 'list',              title: '表示形式: リスト',               keywords: 'view 表示 リスト list', run: () => this.setView('list') },
             { id: 'shelf-manage', icon: 'pen-line',          title: '本棚を管理',                     keywords: '本棚 管理 manage bookshelf へんしゅう', run: () => this.showBookshelfManager() },
-            { id: 'shelf-new', icon: 'plus',              title: '本棚を新規作成',                 keywords: '本棚 新規 作成 add new create', run: () => this.showBookshelfForm() },
-            { id: 'import-kindle', icon: 'download',          title: 'Kindleの本を取り込む',           keywords: 'import kindle 取込 取り込み インポート', run: () => this.showImportModal() },
-            { id: 'book-add', icon: 'plus',              title: '本を手動追加',                   keywords: '手動 追加 add book マニュアル', run: () => this.showAddBookModal() },
+            { id: 'shelf-new', icon: 'plus',              title: '本棚を追加',                     keywords: '本棚 新規 作成 add new create', run: () => this.showBookshelfForm() },
+            { id: 'import-kindle', icon: 'download',          title: '本を取り込む',                   keywords: 'import Kindleの本を取り込む 取込 取り込み インポート', run: () => this.showImportModal() },
+            { id: 'book-add', icon: 'plus',              title: '本を手動で追加',                 keywords: '手動 追加 add book マニュアル', run: () => this.showAddBookModal() },
             { id: 'exclusions', icon: 'ban',               title: '除外一覧を開く',                 keywords: '除外 exclusion じょがい', run: () => this.showExclusionsModal() },
             { id: 'settings', icon: 'settings',          title: '設定を開く',                     keywords: 'settings 設定 config せってい', run: () => this._openSettingsModal() },
             { id: 'plugins', icon: 'puzzle',            title: 'プラグインを開く',               keywords: 'plugin プラグイン 公式 拡張 ぷらぐいん', run: () => this._openSettingsModal('plugins-section') }, // #943: 専用ページ (切り替えオフの時は設定の節)
@@ -1631,8 +1635,8 @@ class VirtualBookshelf {
         // ペイン開閉は PC のみ (モバイルはドロワー/フルシートで概念が異なり矛盾するため出さない)
         if (!isMobile) {
             cmds.push(
-                { id: 'pane-left', icon: 'panel-left',  title: '左サイドバーを開閉',     keywords: 'sidebar pane left ペイン 折りたたみ', run: () => this._togglePane('left') },
-                { id: 'pane-right', icon: 'panel-right', title: '右の本詳細ペインを開閉', keywords: 'detail pane right ペイン 折りたたみ', run: () => this._togglePane('right') }
+                { id: 'pane-left', icon: 'panel-left',  title: '左の列を開閉',           keywords: 'sidebar pane left ペイン 折りたたみ', run: () => this._togglePane('left') },
+                { id: 'pane-right', icon: 'panel-right', title: '右の列を開閉', keywords: 'detail pane right ペイン 折りたたみ', run: () => this._togglePane('right') }
             );
         }
         return cmds;

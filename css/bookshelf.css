@@ -629,12 +629,12 @@ body.app-view-bookshelf .view-bookshelf {
     position: absolute;
     inset: 50% auto auto 50%;
     width: 44px;
-    height: 44px;
+    height: 40px; /* 44 だと木の初めの行と重なる (イシュー#1129) */
     transform: translate(-50%, -50%);
 }
 .sidebar-add-btn:hover { background: rgba(0, 0, 0, 0.06); color: var(--accent-text); }
-/* 見出し「本棚」の「管理」と「＋」(イシュー#1111・ADR-268)。押せる範囲は ::after で高さ44まで広げる */
-.sidebar-title-actions { display: inline-flex; align-items: center; gap: 16px; margin-right: -2px; }
+/* 見出し「本棚」の「管理」と「＋」(イシュー#1111・ADR-268)。押せる範囲は ::after で高さ40まで広げる (木の初めの行と重ならない上限) */
+.sidebar-title-actions { display: inline-flex; align-items: center; gap: 16px; min-height: 24px; margin-right: -2px; }
 .sidebar-title-actions .sidebar-add-btn { padding: 4px; border-radius: 8px; }
 .sidebar-title-btn {
     position: relative;
@@ -655,7 +655,7 @@ body.app-view-bookshelf .view-bookshelf {
     position: absolute;
     inset: 50% auto auto 50%;
     width: 100%;
-    height: 44px;
+    height: 40px;
     transform: translate(-50%, -50%);
 }
 .sidebar-title-btn:hover { background: rgba(0, 0, 0, 0.06); }
@@ -736,6 +736,7 @@ a.sidebar-nav-item { box-sizing: border-box; line-height: normal; text-decoratio
     border: 1px solid transparent;
     line-height: 1.2;
     position: relative;
+    flex: none;
 }
 
 /* ===== ツリー D&D (Phase H2-2): 並び替え + 親変更 ===== */
@@ -837,10 +838,11 @@ a.sidebar-nav-item { box-sizing: border-box; line-height: normal; text-decoratio
 }
 .bs-pick-row.is-selected .bsr-check { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-/* ::after でタップ領域のみ拡張 (見た目は18pxのまま・密なツリー行の間隔は変えない)。
-   #225 P7・#223 A8・イシュー#232 step2・ui-standards AC-01 */
+/* 「…」と矢印の押せる範囲は ::after で広げる (見た目は 20 と 18 のまま)。パソコンは 24×行の高さ、幅900以下は 40×44。
+   隣どうしと上下の行で重ねない (イシュー#1129・設計書24 N4・ui-standards AC-01) */
 .tree-toggle {
     position: relative;
+    margin-left: 0.2px; /* 「…」と矢印の中心の間を 24 にする */
     grid-column: 6;
     width: 18px;
     height: 18px;
@@ -859,7 +861,7 @@ a.sidebar-nav-item { box-sizing: border-box; line-height: normal; text-decoratio
     content: "";
     position: absolute;
     inset: 50% auto auto 50%;
-    width: 36px;
+    width: 24px;
     height: 36px;
     transform: translate(-50%, -50%);
 }
@@ -873,6 +875,7 @@ a.sidebar-nav-item { box-sizing: border-box; line-height: normal; text-decoratio
     grid-column: 6;
     width: 18px;
     height: 18px;
+    margin-left: 0.2px;
 }
 
 /* 本棚操作メニュー起動ボタン (Phase G) — 常時表示 (タッチでも届くように。旧: hover 限定で隠れていた) */
@@ -895,9 +898,27 @@ a.sidebar-nav-item { box-sizing: border-box; line-height: normal; text-decoratio
     content: "";
     position: absolute;
     inset: 50% auto auto 50%;
-    width: 36px;
+    width: 24px;
     height: 36px;
     transform: translate(-50%, -50%);
+}
+/* 幅900以下: 行の範囲を44にする (見た目は36＝上下4の透明の線。間は空けず、行どうしをくっつける) */
+@media (max-width: 900px) {
+    .sidebar-bookshelf-tree { gap: 0; }
+    .tree-node, .sidebar-nav-item {
+        height: 44px;
+        box-sizing: border-box;
+        border-block-width: 4px;
+        border-radius: 7px / 10px;
+        background-clip: padding-box;
+    }
+    .tree-node { padding-right: 11px; }
+    .sidebar-section > .sidebar-nav-item, .sidebar-section > .sidebar-nav-item + .sidebar-nav-item, #sidebar-publish { margin-top: 0; }
+    .tree-more { margin-left: 5px; }
+    .tree-toggle, .tree-toggle-placeholder { margin-left: 16.2px; }
+    .tree-more::after, .tree-toggle::after { width: 40px; height: 44px; }
+    .tree-node.tree-drop-before::before { top: -5px; }
+    .tree-node.tree-drop-after::after { bottom: -5px; }
 }
 .tree-node:hover .tree-more,
 .tree-node.is-active .tree-more { color: var(--fg2); }
@@ -2055,7 +2076,7 @@ html.bs-likely-has-data #dashboard-welcome {
 /* 初回オンボーディング (蔵書0のときだけ) */
 .dashboard-welcome {
     position: relative;
-    background: linear-gradient(160deg, var(--panel, #fff), var(--surface-2, #f4f1f7));
+    background: var(--panel, #fff);
     border: 1px solid var(--line, #ece7ef);
     border-radius: 14px;
     padding: 1.1rem 1.3rem 1.3rem;
@@ -2066,7 +2087,7 @@ html.bs-likely-has-data #dashboard-welcome {
     width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
     border: 0; background: transparent; border-radius: 6px; cursor: pointer; color: var(--muted, #6b6675);
 }
-.dashboard-welcome .dw-close:hover { background: var(--surface-3, #ece7f1); }
+.dashboard-welcome .dw-close:hover { background: var(--line2); }
 .dashboard-welcome .dw-title { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.15rem; font-size: 1.1rem; }
 .dashboard-welcome .dw-title .h-icon { color: var(--accent, #3d52ff); }
 .dashboard-welcome .dw-sub { margin: 0 0 0.9rem; color: var(--muted, #6b6675); font-size: 0.86rem; }
@@ -4471,11 +4492,11 @@ html.bs-likely-has-data #dashboard-welcome {
 .sidebar-account-chip {
     display: flex; align-items: center; gap: 0.5rem; width: 100%;
     padding: 0.5rem 0.6rem; margin-bottom: 0.4rem;
-    background: var(--surface-2, #f4f1f7); border: 1px solid var(--line, #ece7ef);
-    border-radius: 9px; cursor: pointer; color: var(--text, #241f2b);
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 9px; cursor: pointer; color: var(--fg);
     font-size: 0.82rem; text-align: left; transition: background 0.15s, border-color 0.15s;
 }
-.sidebar-account-chip:hover { background: var(--surface-3, #ece7f1); }
+.sidebar-account-chip:hover { background: var(--line2); }
 .sidebar-account-chip.is-connected { border-color: var(--accent, #3d52ff); }
 .sidebar-account-chip .sac-icon { color: var(--muted); flex: 0 0 auto; display: inline-flex; }
 .sidebar-account-chip.is-connected .sac-icon { color: var(--accent, #3d52ff); }
@@ -5582,7 +5603,7 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
     border-color: var(--accent);
 }
 .plugin-ui-button.is-on:hover {
-    background: var(--accent-strong, var(--accent));
+    background: var(--accent); /* 暗い配色の --accent-strong は薄い色で、白い字が読めない (イシュー#1129) */
     color: #fff;
     border-color: var(--accent-strong, var(--accent));
 }
@@ -5678,6 +5699,13 @@ body.right-collapsed .app-detail { border-left: none; }
     justify-content: flex-start;
     position: relative;
 }
+/* 下のボタンは 絵＋短い字 (イシュー#1129・設計書24 外75)。入りきらない分は次の段へ折り返す */
+.sidebar-utility .plugin-button-item { width: auto; max-width: 100%; }
+.sidebar-utility .plugin-ui-button { width: auto; max-width: 100%; gap: 6px; padding: 0 8px; }
+.plugin-ui-icon { display: inline-flex; flex: none; }
+.plugin-ui-icon svg { width: 16px; height: 16px; }
+.plugin-ui-label { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+@media (max-width: 900px) { .sidebar-utility .plugin-ui-button { gap: 4px; padding: 0 6px; } } /* 幅320でも2つが1段に収まり、木の見える行が減らない */
 /* サイドバーユーティリティのボタンを D&D 並び替え (ヘッダーカスタマイザ廃止後、Pointer Events化=イシュー#337) */
 .sidebar-utility .header-item {
     cursor: grab;
@@ -9103,6 +9131,8 @@ body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var
 .book-item:focus-visible,
 .tree-node:focus-visible,
 .sidebar-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 木の行は送る箱の端まで在る＝外へ出すと左右の線が切れる (イシュー#1129) */
+.tree-node:focus-visible { outline-offset: -2px; }
 
 /* イシュー#990: 保存先が無い間の URL から入れる欄 (aria-disabled の作法・押すと理由の toast) */
 #plugin-repo-url[aria-disabled="true"], #install-plugin-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }

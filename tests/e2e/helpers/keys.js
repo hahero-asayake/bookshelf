@@ -52,6 +52,23 @@ export async function tabTo(page, selector, { max = 30, key = 'Tab', label = sel
     return -1;
 }
 
+// 左の列の本棚の木へ Tab で入り (木は Tab で1回だけ止まる)、矢印だけで id の本棚の行へ行く。畳まれた親は → で開く
+export async function treeKeysTo(page, id) {
+    const at = () => page.evaluate(() => { const n = document.activeElement?.closest('#sidebar-bookshelf-tree .tree-node'); return n && { id: n.dataset.bookshelfId, closed: n.getAttribute('aria-expanded') === 'false' }; });
+    await tabTo(page, '#sidebar-bookshelf-tree .tree-node', { max: 40, label: '左の列の本棚の木' });
+    await page.keyboard.press('Home');
+    for (let i = 0; i < 40; i++) {
+        const cur = await at();
+        if (cur && cur.id === id) return;
+        if (cur && cur.closed) {
+            await page.keyboard.press('ArrowRight');
+            await expect.poll(async () => { const c = await at(); return c && c.id === cur.id && !c.closed; }).toBe(true);
+        }
+        await page.keyboard.press('ArrowDown');
+    }
+    expect(false, `矢印で本棚 ${id} の行に届かない`).toBe(true);
+}
+
 // フォーカスが selector の中に来るまで待つ (面を開いた直後のフォーカスを見る)
 export async function expectFocusIn(page, selector, label = selector) {
     await expect.poll(async () => (await focusIn(page, selector)) ? 'ok' : await focusDesc(page), { message: `フォーカスが ${label} に無い`, timeout: 3000 }).toBe('ok');

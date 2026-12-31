@@ -40,9 +40,9 @@ export const OPENERS_MAIN = {
             await showSidebar(page);
             const tree = page.locator('#sidebar-bookshelf-tree');
             const node = tree.locator(`.tree-node[data-bookshelf-id="${ctx.anchors.shelfId}"]`);
-            // 親の段が畳まれていて見えない時は、上の段から順に開く
+            // 親の段が畳まれていて見えない時は、閉じている段を上から順に開く
             for (let k = 0; k < 4 && !(await node.isVisible()); k++) {
-                await tree.locator('.tree-node .tree-toggle').nth(k).click();
+                await tree.locator('.tree-node[aria-expanded="false"] .tree-toggle').first().click();
             }
             await node.locator('.tree-more').click();
         },

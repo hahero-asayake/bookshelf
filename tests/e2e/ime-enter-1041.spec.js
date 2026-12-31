@@ -123,7 +123,7 @@ const FIELDS = [
         name: 'ASIN', sel: '#manual-asin', half: 'B01', full: 'B0123',
         open: async (page) => {
             await boot(page);
-            await runCommand(page, '本を手動追加');
+            await runCommand(page, '本を手動で追加');
             await expect(page.locator('#add-book-modal')).toHaveClass(/show/);
             await page.evaluate(() => {
                 window.__asinNotes = [];

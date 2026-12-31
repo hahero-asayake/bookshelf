@@ -8,7 +8,7 @@
 // - 道と期待は「フォーカスがどこにあるか」を見る (画面が開いた事だけでは通さない)。
 import { test as base, expect } from './helpers/test-base.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
-import { focusDesc, focusIn, tabTo, expectFocusIn } from './helpers/keys.js';
+import { focusDesc, focusIn, tabTo, expectFocusIn, treeKeysTo } from './helpers/keys.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -133,17 +133,11 @@ test('本棚から: ⌘K で本棚へ→矢印で本を選ぶ→Enter で詳細�
     await memoFromDetail(page);
 });
 
-test('本棚から: Tab だけで左ナビの本棚の行→Enter→本の一覧へ入る', async ({ page }) => {
+test('本棚から: Tab と矢印だけで左の列の本棚の行→Enter→本の一覧へ入る', async ({ page }) => {
     await boot(page);
     const shelf = await firstShelf(page);
-    // 本棚が畳まれた親の下にあれば、親の「展開」を Enter で開く (開いた後もフォーカスは同じ開閉ボタン)
-    const hidden = await page.evaluate((id) => !document.querySelector(`#sidebar-bookshelf-tree [data-bookshelf-id="${id}"]`), shelf.id);
-    if (hidden) {
-        await tabTo(page, '#sidebar-bookshelf-tree .tree-toggle', { max: 30, exact: true, label: '左ナビの「展開」' });
-        await page.keyboard.press('Enter');
-        await expectFocusIn(page, '#sidebar-bookshelf-tree .tree-toggle', '開いた後の開閉ボタン');
-    }
-    await tabTo(page, `#sidebar-bookshelf-tree [data-bookshelf-id="${shelf.id}"]`, { max: 30, exact: true, label: '左ナビの本棚の行' });
+    // 木は Tab で1回だけ止まり、中は矢印で移る (イシュー#1129)。畳まれた親は → で開く
+    await treeKeysTo(page, shelf.id);
     await page.keyboard.press('Enter');
     await expect(page.locator('body')).toHaveClass(/app-view-bookshelf/);
     await tabTo(page, '#bookshelf .book-item', { max: 6, label: '本の一覧の本' });

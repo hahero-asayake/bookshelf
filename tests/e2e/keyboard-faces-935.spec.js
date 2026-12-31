@@ -11,7 +11,7 @@
 // - role=menu のメニュー (重なり管理役の menuKeys) は、開くと先頭の項目へ入り、↑↓・Home/End で移り、Tab で閉じて開いたボタンへ戻る
 import { test as base, expect } from './helpers/test-base.js';
 import { mockSyncReady, stubScheduleSync } from './helpers/sync.js';
-import { focusDesc, focusIn, tabTo, expectFocusIn } from './helpers/keys.js';
+import { focusDesc, focusIn, tabTo, expectFocusIn, treeKeysTo } from './helpers/keys.js';
 import { openArtPreview, enterArtEdit } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -152,13 +152,9 @@ test('ウィジェットの設定の面: 中へ入り、Tab が背後へ漏れ�
 test('左ナビの本棚の「…」: role=menu を名乗り、先頭の項目へ入り、↓ で移り、Tab で閉じて「…」へ戻る', async ({ page }) => {
     await boot(page);
     const shelf = await page.evaluate(() => window.bookshelf.userData.bookshelves.find((b) => !b.isSpecial && b.id !== 'all').id);
-    const hidden = await page.evaluate((id) => !document.querySelector(`#sidebar-bookshelf-tree [data-bookshelf-id="${id}"]`), shelf);
-    if (hidden) {
-        await tabTo(page, '#sidebar-bookshelf-tree .tree-toggle', { max: 30, exact: true, label: '左ナビの「展開」' });
-        await page.keyboard.press('Enter');
-    }
     const more = `#sidebar-bookshelf-tree .tree-node[data-bookshelf-id="${shelf}"] .tree-more`;
-    await tabTo(page, more, { max: 30, exact: true, label: '本棚の「…」' });
+    await treeKeysTo(page, shelf);
+    await tabTo(page, more, { max: 1, exact: true, label: '本棚の「…」' });
     await page.keyboard.press('Enter');
     await expect(page.locator('#tree-node-menu[role="menu"]')).toBeVisible();
     await expectFocusIn(page, '#tree-node-menu [data-act="edit"]', '先頭の「編集」');

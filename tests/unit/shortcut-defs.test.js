@@ -112,7 +112,7 @@ describe('キーの割り当ての表 (js/ui/shortcuts.js)', () => {
     it('④ id が重ならず、label が空でなく、画面の名前が決まった物だけ', () => {
         const ids = S.DEFS.map((d) => d.id);
         expect(new Set(ids).size).toBe(ids.length);
-        const okScreens = new Set(['global', 'home', 'book-list', 'book-detail', 'memo', 'article-editor', 'publish', 'settings', 'shelves', 'palette', 'confirm']);
+        const okScreens = new Set(['global', 'home', 'book-list', 'book-detail', 'memo', 'article-editor', 'publish', 'settings', 'shelves', 'palette', 'confirm', 'add-book', 'icon-picker']);
         for (const d of S.DEFS) {
             expect(d.label && d.label.trim(), d.id).toBeTruthy();
             expect(d.keys.length, d.id).toBeGreaterThan(0);

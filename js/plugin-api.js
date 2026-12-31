@@ -659,6 +659,7 @@ class BookshelfPluginAPI {
         // サイドバー配置済みボタン + 内部 pool の両方に反映 (DOM が再生成される前提で都度走査)
         document.querySelectorAll(`[data-header-item="plugin:${CSS.escape(id)}"] .plugin-ui-button`).forEach(btn => {
             btn.classList.toggle('is-on', entry.active);
+            btn.setAttribute('aria-pressed', String(entry.active));
         });
     }
 
