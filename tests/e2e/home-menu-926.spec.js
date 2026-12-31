@@ -46,6 +46,7 @@ async function bootApp(page) {
     if (vw <= 900 && await page.evaluate(() => document.body.classList.contains('drawer-open'))) {
         await page.mouse.click(vw - 8, 400);
         await expect(page.locator('body')).not.toHaveClass(/drawer-open/);
+        await expect(page.locator('#app-sidebar')).not.toBeInViewport({ ratio: 0.01 }); // 滑って消える間は画面の左に重なる
     }
     return errors;
 }

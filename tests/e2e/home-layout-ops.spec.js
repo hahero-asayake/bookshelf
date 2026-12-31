@@ -43,13 +43,15 @@ async function bootApp(page, { flag, ud = userData } = {}) {
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
     await mockSyncRouteAndMobileCompat(page);
     await page.waitForSelector('#dashboard-grid .dashboard-widget');
-    // 900px 以下では起動の後に左の引き出しが開いていることがある (ホームの操作の前に閉じる)
+    // 900px 以下では上の補助が左の引き出しを開く (ホームの操作の前に閉じる)
     const vw = page.viewportSize().width;
     if (vw <= 900 && await page.evaluate(() => document.body.classList.contains('drawer-open'))) {
         await page.mouse.click(vw - 8, 400); // 引き出しの外 (暗い幕) を押して閉じる
         await expect(page.locator('body')).not.toHaveClass(/drawer-open/);
+        // 引き出しは 0.25 秒かけて滑って消える。class が外れた時はまだ画面に在り、左端のつまみに重なる (押すと引き出しに当たる)
+        await expect(page.locator('#app-sidebar')).not.toBeInViewport({ ratio: 0.01 });
     }
-    // つまみの上で起きた pointercancel を数える (送りに取られてドラッグが切れた印)
+    // 画面のどこかで起きた pointercancel を数える (送りに取られてドラッグが切れた印)
     await page.evaluate(() => {
         window.__hloCancels = 0;
         document.addEventListener('pointercancel', () => { window.__hloCancels++; }, true);
