@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2026123197">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2026123198">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -331,7 +331,7 @@
                                     </div>
                                 </span>
                                 <span class="bstb-divider"></span>
-                                <button id="toggle-select-mode" class="btn-icon-square" title="複数選択" data-icon="check-square"></button>
+                                <button id="toggle-select-mode" class="btn-icon-square btn-select" type="button" title="本を選択" aria-label="本を選択" aria-pressed="false"><span class="h-icon" data-icon="check-square"></span><span class="btn-select-lbl">選択</span></button>
                                 <!-- イシュー#770 ⑤ writeEntry (#768 の9): この本棚で記事を書く。すべての本では出さない (_updateBookshelfViewTitle が出し分ける) -->
                                 <button id="shelf-write-article" class="btn-icon-square" type="button" title="この本棚で記事を書く" aria-label="この本棚で記事を書く" data-icon="pencil" hidden></button>
                             </div>
@@ -342,22 +342,25 @@
                         <!-- Books will be dynamically loaded here -->
                     </div>
 
-                    <!-- 複数選択時の一括操作バー (Phase E)。イシュー#824 U-2: 記事一覧の帯 (#art-bulk-bar) と同じく本の一覧の後ろに置き、画面の下に固定する (sticky bottom は後ろに置かないと効かない) -->
-                    <div class="bulk-bar" id="bulk-bar" role="region" aria-label="選んだ本の操作" hidden>
-                        <span class="bulk-count" id="bulk-count">0 冊選択中</span>
-                        <div class="bulk-actions">
+                    <!-- 本を選択している時の帯 (設計書24 K-2・ADR-270)。本の一覧の後ろに置き、画面の下に固定する。
+                         操作の出し分けと「…」の中身は _updateBulkBar / _toggleBulkMoreMenu。並び順は DOM がパソコン、スマホは CSS の order で操作を2段目へ送る -->
+                    <div class="shelf-bulk-bar" id="bulk-bar" role="region" aria-label="選択した本の操作" hidden>
+                        <span class="sb-head"><span class="sb-count" id="bulk-count" role="status">0冊</span><span class="sb-note" id="bulk-note">本の選択が必要です</span></span>
+                        <div class="sb-ops">
                             <span class="popover-host">
-                                <button class="btn btn-small btn-secondary" id="bulk-add-shelf"><span class="h-icon" data-icon="library" data-icon-size="14"></span>本棚に追加</button>
+                                <button type="button" class="btn btn-primary sb-op" id="bulk-add-shelf"><span class="h-icon" data-icon="library" data-icon-size="16"></span>本棚に追加</button>
                                 <div class="popover popover-bulk-shelf" id="bulk-shelf-popover" hidden>
                                     <div class="popover-title">追加先の本棚</div>
                                     <div id="bulk-shelf-list" class="bookshelf-popover-list"></div>
                                 </div>
                             </span>
-                            <button class="btn btn-small btn-secondary" id="bulk-move-front" hidden><span class="h-icon" data-icon="arrow-up-to-line" data-icon-size="14"></span>先頭に移動</button>
-                            <button class="btn btn-small btn-secondary" id="bulk-remove-shelf" hidden><span class="h-icon" data-icon="folder-minus" data-icon-size="14"></span>本棚から外す</button>
-                            <button class="btn btn-small btn-warning" id="bulk-exclude"><span class="h-icon" data-icon="ban" data-icon-size="14"></span>すべての本から除外</button>
-                            <button class="btn btn-small btn-secondary" id="bulk-clear">選択解除</button>
+                            <button type="button" class="btn btn-secondary sb-op" id="bulk-move-front" hidden>先頭へ移動</button>
+                            <button type="button" class="btn btn-secondary sb-op" id="bulk-remove-shelf" hidden>本棚から外す</button>
+                            <button type="button" class="btn btn-secondary sb-op" id="bulk-exclude">すべての本から除外</button>
+                            <button type="button" class="btn btn-secondary sb-op sb-more" id="bulk-more" title="その他の操作" aria-label="その他の操作" aria-haspopup="menu" aria-expanded="false" data-icon="more-horizontal" data-icon-size="16"></button>
                         </div>
+                        <button type="button" class="btn sb-txt" id="bulk-all">すべて選択</button>
+                        <button type="button" class="btn sb-txt sb-end" id="bulk-end">終了</button>
                     </div>
 
                     <div class="pagination" id="pagination">
@@ -1559,7 +1562,7 @@
     <script defer src="js/overlay-manager.js?v=2026123001"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
     <script defer src="js/ui/surface.js?v=2026123190"></script>
-    <script defer src="js/ui/shortcuts.js?v=2026123196"></script>
+    <script defer src="js/ui/shortcuts.js?v=2026123198"></script>
     <script defer src="js/ui/key-nav.js?v=2026123020"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
     <script defer src="js/ui/palette-recent.js?v=2026120680"></script>
@@ -1614,7 +1617,7 @@
     <script defer src="js/filter-items.js?v=2026123193"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2026123196"></script>
+    <script defer src="js/bookshelf.js?v=2026123198"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成

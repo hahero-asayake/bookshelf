@@ -722,7 +722,7 @@ class VirtualBookshelf {
             this.sortOrder = e.target.value;
             this.updateSortDirectionButton();
             this.applySorting();
-            this._updateBulkBar(); // 「先頭に移動」ボタンの表示可否を更新
+            this._updateBulkBar(); // 「先頭へ移動」ボタンの表示可否を更新
             this._saveSortPrefs();
         });
 
@@ -1736,8 +1736,11 @@ class VirtualBookshelf {
         const toggleBtn = document.getElementById('toggle-select-mode');
         if (toggleBtn) toggleBtn.addEventListener('click', () => this._toggleSelectMode());
 
-        const clearBtn = document.getElementById('bulk-clear');
-        if (clearBtn) clearBtn.addEventListener('click', () => this._clearSelection());
+        const bar = document.getElementById('bulk-bar');
+        if (bar && window.ResizeObserver) new ResizeObserver(() => this._syncBulkBarRows()).observe(bar);
+        document.getElementById('bulk-all')?.addEventListener('click', () => this._bulkSelectAll());
+        document.getElementById('bulk-end')?.addEventListener('click', () => { if (this.selectMode) this._toggleSelectMode(); });
+        document.getElementById('bulk-more')?.addEventListener('click', (e) => this._toggleBulkMoreMenu(e.currentTarget));
 
         const exclBtn = document.getElementById('bulk-exclude');
         if (exclBtn) exclBtn.addEventListener('click', () => this._bulkExclude());
@@ -1777,7 +1780,7 @@ class VirtualBookshelf {
         this.selectMode = !this.selectMode;
         document.body.classList.toggle('select-mode', this.selectMode);
         const btn = document.getElementById('toggle-select-mode');
-        if (btn) btn.classList.toggle('is-active', this.selectMode);
+        if (btn) { btn.classList.toggle('is-active', this.selectMode); btn.setAttribute('aria-pressed', String(this.selectMode)); }
         if (!this.selectMode) {
             this._clearSelection();
         } else {
@@ -1832,24 +1835,113 @@ class VirtualBookshelf {
         this._updateBulkBar();
     }
 
+    /** いま表示している本 (検索・絞り込み・シリーズまとめの後) の ASIN の全部。まだ描いていない下の方の本も入る */
+    _shownAsins() { return [...new Set((this.filteredBooks || []).map((b) => b.asin))]; }
+
+    _allShownSelected(shown = this._shownAsins()) {
+        const sel = this.selectedAsins;
+        return !!sel && shown.length > 0 && sel.size >= shown.length && shown.every((a) => sel.has(a));
+    }
+
+    /** 帯の［すべて選択］⇔［選択をすべて解除］。足す・外すのは表示している本だけで、見えていない本の選択は残す (ADR-267 決定2) */
+    _bulkSelectAll() {
+        const shown = this._shownAsins();
+        if (!shown.length) return;
+        const off = this._allShownSelected(shown);
+        this._selectionShelf = this.currentBookshelf || 'all';
+        shown.forEach((a) => { if (off) this.selectedAsins.delete(a); else this.selectedAsins.add(a); });
+        this._flushListTail(); // 段階描画でまだ置いていないカードの印も合わせる (イシュー#1103)
+        document.querySelectorAll('#bookshelf .book-item').forEach((el) => el.classList.toggle('selected', this.selectedAsins.has(el.dataset.asin)));
+        this._updateBulkBar();
+    }
+
+    // 帯 (設計書24 K-2): 件数・操作の出し分け・［すべて選択］の字。並びの番号 (data-pos) から、「…」へ入れる物を css が決める
     _updateBulkBar() {
         const bar = document.getElementById('bulk-bar');
-        const count = document.getElementById('bulk-count');
+        if (!bar) return;
+        const opened = bar.hidden && this.selectMode;
+        bar.hidden = !this.selectMode;
+        if (opened) this._syncBulkBarRows();
         const n = this.selectedAsins ? this.selectedAsins.size : 0;
-        if (count) count.textContent = `${n} 冊選択中`;
-        if (bar) bar.hidden = !this.selectMode;
+        const el = (id) => document.getElementById(id);
+        el('bulk-count').textContent = n ? `${n}冊を選択中` : '0冊';
+        el('bulk-note').hidden = n > 0;
 
-        // 文脈に応じて表示するボタンを切り替え
         const curShelf = (this.userData.bookshelves || []).find(b => b.id === this.currentBookshelf);
         const isUserShelf = !!curShelf && !curShelf.isSpecial;     // ALL/ホーム以外
-        // イシュー#942: 自動の本棚は手で並べ替えない＝「先頭に移動」も出さない
+        // イシュー#942: 自動の本棚は手で並べ替えない＝「先頭へ移動」も出さない
         const isCustom = this.sortOrder === 'custom' && !this._smartShelfOf(this.currentBookshelf);
-        const moveFrontBtn = document.getElementById('bulk-move-front');
-        const removeShelfBtn = document.getElementById('bulk-remove-shelf');
-        // 先頭に移動: カスタム順のときだけ
-        if (moveFrontBtn) moveFrontBtn.hidden = !isCustom;
-        // 本棚から外す: ユーザー本棚を表示中のときだけ (ALL は「除外」を使う)
-        if (removeShelfBtn) removeShelfBtn.hidden = !isUserShelf;
+        const ops = [
+            ['bulk-add-shelf', true],
+            ['bulk-move-front', isCustom],       // カスタム順のときだけ
+            ['bulk-remove-shelf', isUserShelf],  // ユーザー本棚を表示中のときだけ (ALL は「除外」を使う)
+            ['bulk-exclude', true],
+        ];
+        let pos = 0;
+        ops.forEach(([id, on]) => {
+            el(id).hidden = !on;
+            if (on) el(id).dataset.pos = String(++pos); else delete el(id).dataset.pos;
+        });
+        bar.dataset.ops = String(pos);
+        bar.querySelectorAll('.sb-op').forEach((b) => { b.disabled = !n; });
+
+        const shown = this._shownAsins();
+        el('bulk-all').textContent = this._allShownSelected(shown) ? '選択をすべて解除' : 'すべて選択';
+        el('bulk-all').disabled = !shown.length;
+    }
+
+    // 帯の段: 狭い幅は2段。広い幅は1段で、帯の幅が1段に要る幅に足りない間 (左右の列を開いた幅1240ほどまで) だけ2段。
+    // 1段に要る幅は操作が4つで0冊の時が一番長い。選ぶたびに段が変わらないよう、その幅で決める
+    _syncBulkBarRows() {
+        const bar = document.getElementById('bulk-bar');
+        if (!bar || bar.hidden || !bar.offsetWidth) return;
+        const ONE_ROW_MIN = 706;
+        document.body.classList.toggle('shelf-bar-two', window.viewport.isNarrow() || bar.offsetWidth < ONE_ROW_MIN);
+    }
+
+    // 帯の「…」のメニュー: 帯に出し切れない操作を、帯と同じ順で並べる。作りは左の列の「＋」と同じ (押すたびに作り、閉じたら消す)
+    _toggleBulkMoreMenu(btn) {
+        if (this._bulkMoreMenuClose) { this._bulkMoreMenuClose(); return; }
+        const ACTS = {
+            'bulk-remove-shelf': ['folder-minus', () => this._bulkRemoveFromShelf()],
+            'bulk-exclude': ['ban', () => this._bulkExclude()],
+        };
+        const items = Object.keys(ACTS).map((id) => document.getElementById(id)).filter((b) => b && !b.hidden && !b.getClientRects().length);
+        if (!items.length) return;
+        const menu = document.createElement('div');
+        menu.id = 'bulk-more-menu';
+        menu.className = 'tree-node-menu shelf-bulk-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', '選択した本のその他の操作');
+        menu.innerHTML = items.map((b) => `<button type="button" role="menuitem" data-act="${b.id}">${window.renderIcon(ACTS[b.id][0], { size: 16 })}<span>${b.textContent.trim()}</span></button>`).join('');
+        document.body.appendChild(menu);
+        let offOutside = () => {};
+        const cleanup = () => {
+            if (this._bulkMoreMenuClose !== cleanup) return; // 管理役の onClose 経由と二重に呼ばれても1回だけ
+            this._bulkMoreMenuClose = null;
+            btn.setAttribute('aria-expanded', 'false');
+            offOutside();
+            document.removeEventListener('keydown', onKey, true);
+            menu.remove();
+            this._overlays().close('bulk-more-menu', { reason: 'button' });
+        };
+        // 「…」の押しは上の切り替えが閉じるので、ここでは見ない
+        const onOutside = (e) => { if (window.Surface.isOutside(e, menu) && !btn.contains(e.target)) cleanup(); };
+        const onKey = (e) => { if (window.Surface.isEsc(e)) cleanup(); };
+        this._bulkMoreMenuClose = cleanup;
+        btn.setAttribute('aria-expanded', 'true');
+        this._overlays().open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => cleanup() });
+        this._placeAnchoredMenu(btn, menu, { align: 'end', gap: 4 });
+        menu.addEventListener('click', (e) => {
+            const act = e.target.closest('[data-act]')?.dataset.act;
+            if (!act) return;
+            cleanup();
+            btn.focus({ preventScroll: true }); // 確認の箱を閉じた後に「…」へ戻るよう、先にフォーカスを戻す
+            ACTS[act][1]();
+        });
+        offOutside = window.Surface.onOutside(onOutside, true);
+        document.addEventListener('keydown', onKey, true);
+        menu.querySelector('button').focus({ preventScroll: true });
     }
 
     _renderBulkShelfList() {
@@ -1985,7 +2077,7 @@ class VirtualBookshelf {
         await this.saveUserData();
         this.applyFilters();
         this.updateDisplay();
-        toast(`${selSet.size} 冊を先頭に移動しました。`);
+        toast(`${selSet.size} 冊を先頭へ移動しました。`);
     }
 
     /** 選択した本を現在の (ユーザー) 本棚から外す。本自体は削除しない。子孫からもカスケード。 */
@@ -2760,6 +2852,7 @@ class VirtualBookshelf {
 
     updateDisplay() {
         this._pruneSelection(); // この本棚に無い本の選びを外してから描く (イシュー#1103)
+        if (this.selectMode) this._updateBulkBar(); // 絞り込み・検索で表示する本が変わると［すべて選択］の字も変わる
         const bookshelf = document.getElementById('bookshelf');
         // Apply view and cover size classes
         const coverSize = this.userData.settings?.coverSize || 'medium';

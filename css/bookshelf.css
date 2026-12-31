@@ -4703,8 +4703,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-card.is-picked .pp-card-art { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pp-card-unpickable { opacity: 0.45; }
 .pp-card-unpickable .pp-card-art { cursor: not-allowed; }
-/* イシュー#824 U-2: 本の一覧の一括バー (#bulk-bar) も同じ帯の型＝選んでいる間は画面の下に固定 */
-.pp-bulk-bar, #bulk-bar { position: sticky; bottom: 0; z-index: 4; margin: 0.7rem 0 0; background: var(--panel); border-color: var(--line); box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.12); justify-content: space-between; }
+.pp-bulk-bar { position: sticky; bottom: 0; z-index: 4; margin: 0.7rem 0 0; background: var(--panel); border-color: var(--line); box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.12); justify-content: space-between; }
 .pp-bulk-bar .bulk-count { color: var(--fg); }
 .pp-bulk-bar .bulk-actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .pp-bulk-slot:empty { display: none; }
@@ -7781,6 +7780,13 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
     border-color: var(--accent);
     color: #fff;
 }
+/* 入口: 広い幅は印と字「選択」、狭い幅は印だけ (読み上げの名前はどちらも「本を選択」) */
+.btn-select { width: auto; padding: 0 10px; gap: 6px; font-size: 14px; font-family: inherit; white-space: nowrap; }
+.btn-select .h-icon { margin: 0; color: inherit; }
+@media (max-width: 900px) {
+    .btn-select { width: 32px; padding: 0; }
+    .btn-select-lbl { display: none; }
+}
 
 /* カードの選択チェック */
 .book-select-check {
@@ -7848,6 +7854,60 @@ body.select-mode .drag-handle { display: none; }
    (left:50%・translateX) は打ち消す。幅の上限が無いと、1行のパス (.shelf-path・nowrap) で箱が一番長い行まで広がり、
    T1 (fitShelfPaths) が効かない＝上限を付けて、収まらない行は T1 で親の側を省く。先例 .popover.art-drawer-shelf-popover */
 .popover.popover-bulk-shelf { position: fixed; left: auto; top: auto; transform: none; max-width: min(360px, calc(100vw - 16px)); }
+
+/* 本を選択している時の帯 (設計書24 K-2・ADR-270)。広い幅は1段 (高さ54)、狭い幅は2段 (高さ98)。
+   広い幅でも、左右の列に挟まれて1段に入らない間は2段にする。段は js の _syncBulkBarRows が body.shelf-bar-two で決める
+   (帯の中に position:fixed の小窓が在るので、container query の入れ物にはできない)。
+   top も指定するのは、本が少なくて一覧が短い時も画面の下に出すため (sticky の bottom だけだと本のすぐ下に出る)。
+   枠のあるボタンは操作だけ。「すべて選択」「終了」は枠も地も無い字 */
+body { --sb-h: 54px; }
+body.shelf-bar-two { --sb-h: 98px; }
+.shelf-bulk-bar {
+    position: sticky; top: calc(100% - var(--sb-h)); bottom: 0; z-index: 5;
+    display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: var(--sb-h);
+    margin: 12px 0 0; padding: 8px 12px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.12);
+}
+.sb-head { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.sb-count { font-size: 14px; font-weight: 600; color: var(--fg); }
+.sb-note { font-size: 13px; color: var(--muted); }
+.sb-ops { display: flex; align-items: center; gap: 8px; }
+.sb-ops .popover-host { position: relative; display: flex; }
+.shelf-bulk-bar .btn {
+    position: relative; box-sizing: border-box; flex: none; height: 36px; padding: 0 12px; border-radius: 8px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    font-size: 14px; font-weight: 400; line-height: 1; white-space: nowrap; box-shadow: none;
+}
+.shelf-bulk-bar .btn .h-icon { margin: 0; }
+.shelf-bulk-bar .btn-secondary { border-color: var(--line-ctl); color: var(--fg); }
+.shelf-bulk-bar .sb-op:disabled { background: var(--bg); border-color: var(--line); color: var(--muted); opacity: 0.75; }
+.shelf-bulk-bar .sb-txt { border-color: transparent; background: none; color: var(--accent-text); }
+.shelf-bulk-bar .sb-txt:not(:disabled):hover { text-decoration: underline; }
+.shelf-bulk-bar .sb-end { padding-right: 0; border-right: 0; }
+/* 「…」: 操作が4つの時は4つ目を、幅360未満では3つ目からを中へ入れる (data-pos は _updateBulkBar が付ける並びの番号) */
+.shelf-bulk-bar .sb-more { display: none; width: 36px; padding: 0; }
+.shelf-bulk-bar[data-ops="4"] .sb-more { display: inline-flex; }
+.shelf-bulk-bar[data-ops="4"] [data-pos="4"] { display: none; }
+.shelf-bulk-menu { box-sizing: border-box; padding: 8px; border-radius: 12px; }
+.shelf-bulk-menu button { gap: 12px; min-height: 36px; padding: 0 8px; border-radius: 8px; font-size: 14px; white-space: nowrap; }
+.shelf-bulk-menu button svg { color: var(--muted); }
+/* 知らせは帯の上端より上に出す (帯の下の余白1.4rem・帯の高さ・間8) */
+body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var(--sb-h) + 8px); }
+.shelf-bar-two .shelf-bulk-bar { flex-wrap: wrap; padding: 8px; }
+.shelf-bar-two .sb-ops { order: 1; flex: 1 0 100%; }
+.shelf-bar-two .sb-ops .popover-host, .shelf-bar-two .shelf-bulk-bar .sb-op { flex: 1 1 auto; }
+.shelf-bar-two .shelf-bulk-bar .sb-op { padding: 0 6px; font-size: 13px; }
+.shelf-bar-two .shelf-bulk-bar .sb-op .h-icon { display: none; }
+.shelf-bar-two .shelf-bulk-bar .sb-more { flex: none; padding: 0; }
+@media (max-width: 900px) {
+    .shelf-bulk-bar .btn::after { content: ''; position: absolute; inset: -4px 0; } /* 見た目は36・指で押せる範囲は44 */
+    .shelf-bulk-menu button { min-height: 44px; }
+    body.select-mode.app-view-bookshelf #toast-container { bottom: calc(50px + env(safe-area-inset-bottom, 0px) + 1.4rem + var(--sb-h) + 8px); }
+}
+@media (max-width: 359px) {
+    .shelf-bulk-bar[data-ops="3"] .sb-more { display: inline-flex; }
+    .shelf-bulk-bar [data-pos="3"], .shelf-bulk-bar [data-pos="4"] { display: none; }
+}
 
 /* =====================================================================
    モバイル本格 UI (<=900px): 単一ペイン + 左ドロワー + 詳細フルシート + 下部ナビ

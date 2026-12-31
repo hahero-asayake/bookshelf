@@ -50,8 +50,8 @@
         // 本の一覧
         { id: 'list.move', keys: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'], screens: ['book-list'], label: '本を移る', inInput: false, src: 'js/ui/key-nav.js' },
         { id: 'list.ends', keys: ['Home', 'End'], screens: ['book-list'], label: '先頭・末尾の本へ', inInput: false, src: 'js/ui/key-nav.js' },
-        { id: 'list.open', keys: ['Enter'], screens: ['book-list'], label: '本の詳細を開く', inInput: false, src: 'js/ui/key-nav.js' },
-        { id: 'list.space', keys: ['Space'], screens: ['book-list'], label: '本の詳細を開く（選択モードでは本を選ぶ）', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'list.open', keys: ['Enter'], screens: ['book-list'], label: '本の詳細を開く（選択中は無効）', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'list.space', keys: ['Space'], screens: ['book-list'], label: '本の詳細を開く（選択中は本を選択）', inInput: false, src: 'js/ui/key-nav.js' },
         { id: 'reorder.cancel', keys: ['Escape'], screens: ['book-list'], context: 'ドラッグ中', label: '並べ替えを取り消す', inInput: false, src: 'js/ui/reorder.js' },
 
         // 本の詳細

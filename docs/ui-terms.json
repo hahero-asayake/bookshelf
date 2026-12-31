@@ -116,6 +116,34 @@
       "avoid": [{ "pattern": "しぼり込" }]
     },
     {
+      "id": "select-books",
+      "table": { "preferred": "本を選択（本棚の画面の入口。ボタンに出す字は「選択」）", "avoid": "複数選択・選択モード", "note": "選択している間の事は「選択中」と書く。記事の一覧の「選ぶ」は、記事の一覧の回で決める" },
+      "preferred": ["本を選択"],
+      "comment": "設計書24 K-2・K-5 (イシュー#1125)。",
+      "avoid": [{ "pattern": "複数選択" }, { "pattern": "選択モード" }]
+    },
+    {
+      "id": "selected-count",
+      "table": { "preferred": "N冊を選択中（件数の字）", "avoid": "N 冊選択中" },
+      "preferred": ["冊を選択中"],
+      "comment": "設計書24 K-2・K-5 (イシュー#1125)。",
+      "avoid": [{ "pattern": "冊選択中" }]
+    },
+    {
+      "id": "deselect-all",
+      "table": { "preferred": "すべて選択 / 選択をすべて解除（本の選択）", "avoid": "すべて選択解除", "note": "絞り込みの「すべて解除」と分けるため「選択を」を付ける。外すのは、表示している本だけ" },
+      "preferred": ["選択をすべて解除"],
+      "comment": "設計書24 K-2・K-5 (イシュー#1125)。",
+      "avoid": [{ "pattern": "すべて選択解除" }]
+    },
+    {
+      "id": "move-to-front",
+      "table": { "preferred": "先頭へ移動", "avoid": "先頭に移動" },
+      "preferred": ["先頭へ移動"],
+      "comment": "設計書24 K-2・K-5 (イシュー#1125)。",
+      "avoid": [{ "pattern": "先頭に移動" }]
+    },
+    {
       "id": "filter-source",
       "table": { "preferred": "登録方法（本を登録した道）", "avoid": "追加の仕方" },
       "preferred": ["登録方法"],
