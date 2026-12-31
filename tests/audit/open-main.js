@@ -81,6 +81,21 @@ export const OPENERS_MAIN = {
         applies: (page) => page.evaluate(() => navigator.maxTouchPoints > 0),
         open: async (page) => { await expect(page.locator('#mobile-setup-banner')).toBeVisible(); },
     },
+    'shelf-cond': { // イシュー#1127: 検索と絞り込みを効かせて、頭の下に条件の帯が出ている状態
+        after: 'shelf',
+        root: '#shelf-cond',
+        open: async (page) => {
+            await page.locator('#toggle-search').click();
+            await page.locator('#search-input').fill('の');
+            await page.keyboard.press('Escape');
+            await page.locator('#toggle-filter').click();
+            await page.locator('#rating-seg .rseg[data-rating="0"]').click();
+            await page.locator('#rating-seg .rseg[data-rating="4"]').click();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#filter-popover')).toBeHidden();
+            await expect(page.locator('#shelf-cond .sc-tag').first()).toBeVisible();
+        },
+    },
     'bulk-bar': { // イシュー#1125: 本を選択している状態
         after: 'shelf',
         root: '#bulk-bar',

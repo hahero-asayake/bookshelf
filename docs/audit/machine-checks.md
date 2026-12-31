@@ -34,6 +34,7 @@
 | shelf-tree-menu | 本棚ツリーの「…」メニュー | — | 本棚ツリーの「…」メニュー | 全部 |
 | sidebar-add-menu | 見出し「本棚」の「＋」のメニュー | — | 見出し「本棚」の「＋」のメニュー | 全部 |
 | popover-filter / popover-display / popover-search | ヘッダーのポップオーバー3種 | — | ヘッダーのポップオーバー 3 種 | 全部 |
+| shelf-cond | 効いている条件の帯（その帯の中だけを測る） | — | — | 全部 |
 | bulk-bar | 本を選択している時の帯（その帯の中だけを測る） | bulk-bar | 本を選択している時の帯 | 全部 |
 | bulk-shelf-popover | まとめて本棚に入れるポップオーバー | — | — | 全部 |
 | book-detail | 本の詳細（PCは右ペイン・スマホはシート） | — | 本詳細シート (SP) | 全部 |
@@ -88,6 +89,7 @@
 | home-edit | `#dashboard-edit-toggle` を押す |
 | shelf | 左ナビの本棚を押す（左ナビが畳まれている幅は、先にドロワーを開く） |
 | book-detail | 本棚の一覧で本を押す |
+| shelf-cond | 本棚の一覧で検索に「の」を打ち、絞り込みで評価の「未評価」と「4」を押して、両方の面を閉じる |
 | bulk-bar | 本棚の一覧で `#toggle-select-mode`（選択）を押す |
 | book-memo | `openBookMemoInAppEditor`（helpers/book-memo.js） |
 | drawer | `openDrawer`（helpers/nav.js） |

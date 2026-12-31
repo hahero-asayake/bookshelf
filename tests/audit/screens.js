@@ -19,6 +19,7 @@ export const SCREENS = [
     { id: 'popover-filter', scope: true, title: 'フィルターのポップオーバー', group: 'main', std1: ['ヘッダーのポップオーバー'] },
     { id: 'popover-display', scope: true, title: '表示のポップオーバー', group: 'main', std1: ['ヘッダーのポップオーバー'] },
     { id: 'popover-search', scope: true, title: '検索のポップオーバー', group: 'main', std1: ['ヘッダーのポップオーバー'] },
+    { id: 'shelf-cond', scope: true, title: '効いている条件の帯', group: 'main' }, // #1127
     { id: 'bulk-bar', scope: true, title: '本を選択している時の帯', group: 'main', surfaces: ['bulk-bar'], std1: ['本を選択している時の帯'] },
     { id: 'bulk-shelf-popover', scope: true, title: 'まとめて本棚に入れるポップオーバー', group: 'main' },
     { id: 'book-detail', scope: true, title: '本の詳細（PCは右ペイン・スマホはシート）', group: 'main', std1: ['本詳細シート'] },

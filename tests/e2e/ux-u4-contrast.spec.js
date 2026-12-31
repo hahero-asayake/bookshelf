@@ -163,6 +163,54 @@ test.describe('U-4: --line/--line2 文字色流用の再発防止 (実測)', () 
         console.log(`[帯の濃さ] ${JSON.stringify(seen)}`);
     });
 
+    test('効いている条件の帯と絞り込みの面: 字は AA(4.5)、×の印と、枠のある部品の線は 3.0 を満たす (ライト/ダーク, イシュー#1127)', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await bootApp(page);
+        await page.evaluate(() => window.bookshelf.switchBookshelf('all'));
+        const seen = {};
+        const text = async (name, loc, opt) => { const v = await contrastOf(loc, opt); seen[name] = v; expect.soft(v, `${name}=${v}`).toBeGreaterThanOrEqual(TEXT_MIN); };
+        const line = async (name, loc) => { const v = await contrastOf(loc, { line: true }); seen[name] = v; expect.soft(v, `${name}=${v}`).toBeGreaterThanOrEqual(UI_MIN); };
+        // 画面の操作で効かせる: 検索 → 評価。札が並ぶ形と、入らずに「ほかN件」になる形の両方を見る
+        const word = async (v) => {
+            if (!(await page.locator('#search-input').isVisible())) await page.locator('#toggle-search').click();
+            await page.locator('#search-input').fill(v);
+            await page.keyboard.press('Escape');
+        };
+        const settle = async () => { await page.mouse.move(0, 0); await page.waitForTimeout(200); }; // 地の色の移り変わりが終わるのを待つ
+        const cond = page.locator('#shelf-cond');
+        const panel = page.locator('#filter-popover');
+        await page.locator('#toggle-filter').click();
+        await page.locator('#rating-seg .rseg[data-rating="0"]').click();
+        await page.keyboard.press('Escape');
+        for (const theme of ['light', 'dark']) {
+            if (theme === 'dark') await enableDarkTheme(page);
+            await word('a');
+            await expect(cond.locator('.sc-tag')).toHaveCount(2);
+            await settle();
+            await text(`${theme} 冊数`, page.locator('#shelf-cond-count'));
+            await text(`${theme} 札の字`, cond.locator('.sc-label').first());
+            await text(`${theme} ×の印`, cond.locator('.sc-x').first());
+            await text(`${theme} すべて解除`, cond.locator('.sc-all'));
+            await word('長い検索の字'.repeat(20));
+            await expect(cond.locator('.sc-more')).toHaveText('ほか1件');
+            await settle();
+            await text(`${theme} ほかN件`, cond.locator('.sc-more'), { own: true });
+            await page.locator('#toggle-filter').click();
+            await expect(panel).toBeVisible();
+            await settle();
+            await line(`${theme} 評価の枠の線`, page.locator('#rating-seg'));
+            await text(`${theme} 面のすべて解除`, page.locator('#filter-reset-all'), { own: true });
+            await line(`${theme} 面のすべて解除の線`, page.locator('#filter-reset-all'));
+            await text(`${theme} 表示項目を選択`, page.locator('#filter-items-open'), { own: true });
+            await line(`${theme} 表示項目を選択の線`, page.locator('#filter-items-open'));
+            await page.keyboard.press('Escape');
+            // 帯の上の線と面の外枠は、領域の区切り (--line)。押す部品の形を示す線ではないので、値を残すだけにする
+            seen[`${theme} 面の外枠`] = await contrastOf(panel, { line: true });
+            seen[`${theme} 帯の上の区切り`] = await contrastOf(cond, { line: true });
+        }
+        console.log(`[条件の帯の濃さ] ${JSON.stringify(seen)}`);
+    });
+
     test('widget-grip: ダッシュボード編集モードのグリップが UI部品基準(3.0)を満たす (ライト/ダーク)', async ({ page }) => {
         await bootApp(page);
         // 新しい形(既定)は編集モードに入らずにつまみが出ている
