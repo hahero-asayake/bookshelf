@@ -4,6 +4,7 @@
 //   後始末   … 4つの操作の後は0冊で、選択の状態は続く。並びを動かしたら［元に戻す］
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore } from './helpers/plugin-store.js';
+import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const OLD = 5; // 題に「古い」が付く本の数
 const makeBooks = (total) => Array.from({ length: total }, (_, i) => ({
@@ -307,6 +308,22 @@ test.describe('並びを動かす', () => {
             await expect.poll(() => order(page)).toEqual(before);
             expect(await state()).toEqual(was);
             await expectCount(page, 0);
+        });
+
+        test(`先頭へ移動した並びは、保存して読み直しても残る (${name})`, async ({ page }) => {
+            await boot(page, { shelf });
+            await sortBy(page, 'custom');
+            const before = await order(page);
+            await start(page);
+            await pick(page, 3, 5);
+            await page.locator('#bulk-move-front').click();
+            const want = [before[3], before[5], ...before.filter((_, i) => i !== 3 && i !== 5)];
+            await expect.poll(() => order(page)).toEqual(want);
+            await page.evaluate(() => window.bookshelf.flushSync());
+            await page.reload();
+            await waitForHubStartupForTest(page);
+            await expect(page.locator('body')).toHaveClass(/app-view-bookshelf/);
+            await expect.poll(() => order(page)).toEqual(want);
         });
     }
 

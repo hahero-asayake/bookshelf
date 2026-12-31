@@ -2125,12 +2125,20 @@ class VirtualBookshelf {
         if (!selSet.size) return;
         const newOrder = [...ordered.filter(a => selSet.has(a)), ...ordered.filter(a => !selSet.has(a))];
         const undo = this._snapshotBookOrder(key);
-        if (!this.userData.bookOrder) this.userData.bookOrder = {};
-        this.userData.bookOrder[key] = newOrder;
+        this._writeBookOrder(key, newOrder);
         await this.saveUserData();
         this.applyFilters();
         this._afterBulkOp();
         this._showBookOrderUndo(`${selSet.size}冊を先頭へ移動しました。`, undo);
+    }
+
+    // 並びの書き口 (つまみ・先頭へ移動)。自分の本棚の並びの正本は shelf.books で、読み込みは bookOrder をそこから作り直す＝
+    // bookOrder だけを書くと、保存して読み直した時に元の並びへ戻る。両方へ同じ並びを書く (理由の全文は reorderBooks・イシュー#1125)
+    _writeBookOrder(key, order) {
+        const shelf = (this.userData.bookshelves || []).find((b) => b.id === key);
+        if (shelf && !shelf.isSpecial) shelf.books = [...order];
+        if (!this.userData.bookOrder) this.userData.bookOrder = {};
+        this.userData.bookOrder[key] = [...order];
     }
 
     // 並びを動かす前の写し (イシュー#1125): 並び・本棚の本の順・並び順の3つ。戻すのは順だけで、
@@ -3655,8 +3663,7 @@ class VirtualBookshelf {
 
         // 正本へ書き戻し + 描画用を完全一致 (齟齬ゼロ)
         const undo = this._snapshotBookOrder(currentBookshelfId);
-        if (useShelfBooks) shelf.books = [...order];
-        this.userData.bookOrder[currentBookshelfId] = [...order];
+        this._writeBookOrder(currentBookshelfId, order);
 
         // Switch to custom order automatically when manually reordering
         this.sortOrder = 'custom';
