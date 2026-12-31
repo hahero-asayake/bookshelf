@@ -10,12 +10,22 @@ function detect({ allow, tolerance, scope }) {
     const H = window.__auditH;
     const findings = [];
     const used = new Set();
-    // 除外リストに当たるか。extraOk が偽の時は、載っていても除外しない
-    const allowed = (kind, el, extraOk) => {
+    // 要素に付いている動き (animation) の名前。検査は動きを止める CSS (boot.js の audit-pin-style) を入れるので、
+    // 読む間だけその CSS を外し、同じ処理の中で戻す (描画は挟まらない)
+    const animationOf = (el) => {
+        const pin = document.getElementById('audit-pin-style');
+        if (pin) pin.disabled = true;
+        try { return getComputedStyle(el).animationName; } finally { if (pin) pin.disabled = false; }
+    };
+    // 除外リストに当たるか。extraOk が偽の時は、載っていても除外しない。
+    // axis のある行は、はみ出しがその向きだけの時に効く。animation のある行は、その名前の動きが実際に付いている時だけ効く
+    const allowed = (kind, el, extraOk, axis = null) => {
         for (let k = 0; k < allow.length; k++) {
             if (allow[k].kind !== kind) continue;
+            if (allow[k].axis && allow[k].axis !== axis) continue;
             let hit = false;
             try { hit = el.matches(allow[k].selector); } catch { hit = false; }
+            if (hit && allow[k].animation && animationOf(el) !== allow[k].animation) hit = false;
             if (hit && extraOk) { used.add(k); return true; }
         }
         return false;
@@ -63,7 +73,7 @@ function detect({ allow, tolerance, scope }) {
             const p = parent.getBoundingClientRect();
             const outX = !scrolls(ps.overflowX) && (r.left < p.left - tolerance || r.right > p.right + tolerance);
             const outY = !scrolls(ps.overflowY) && (r.top < p.top - tolerance || r.bottom > p.bottom + tolerance);
-            if ((outX || outY) && !allowed('overflow', el, true)) {
+            if ((outX || outY) && !allowed('overflow', el, true, `${outX ? 'x' : ''}${outY ? 'y' : ''}`)) {
                 findings.push({ kind: 'overflow', ident: H.ident(el), detail: `${outX ? 'x' : ''}${outY ? 'y' : ''} 子 ${px(r.left)},${px(r.top)} ${px(r.width)}x${px(r.height)} / 親 ${px(p.left)},${px(p.top)} ${px(p.width)}x${px(p.height)}` });
             }
         }
@@ -102,7 +112,7 @@ function detect({ allow, tolerance, scope }) {
 
 /**
  * ページと除外リストを受け取り、表示崩れの一覧を返す。
- * allowlist = [{ kind, selector, screens?, reason }] (tests/audit/layout-allowlist.json)。
+ * allowlist = [{ kind, selector, screens?, axis?, animation?, reason }] (tests/audit/layout-allowlist.json)。
  * 戻り値の usedAllow は、今回どれかの要素に当たった除外 (当たらなかった除外を警告に出すため)。
  */
 export async function detectLayout(page, { allowlist = [], screen = null, tolerance = 1, scope = null } = {}) {

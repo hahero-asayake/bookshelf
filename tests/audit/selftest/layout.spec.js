@@ -1,5 +1,6 @@
 // 表示崩れの検出器 (tests/audit/detectors/layout.js) の変異検査。
 // 誤りを入れた見本で種類ごとに入れた数と同じ件数を検出し、崩れの無い見本で0件であること。6幅のどれでも同じ結果。
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { pinEnvironment, platformFonts, AUDIT_FONT } from '../boot.js';
 import { detectLayout } from '../detectors/layout.js';
@@ -39,4 +40,20 @@ test('崩れの無い見本では0件', async ({ page }) => {
     await pinEnvironment(page);
     const { findings } = await detectLayout(page, { allowlist: ALLOW });
     expect(findings).toEqual([]);
+});
+
+// 流れる題と説明の除外は、監査が使う除外リストの行そのものと、アプリの CSS で確かめる
+const REAL_ALLOW = JSON.parse(readFileSync(new URL('../layout-allowlist.json', import.meta.url), 'utf-8'));
+
+test('流れている題の横のはみ出しだけを除外し、縦のはみ出しと、流れていない題のはみ出しは検出する', async ({ page }) => {
+    await page.goto('tests/fixtures/audit/layout-marquee.html');
+    await pinEnvironment(page);
+    const overflowOf = (r) => r.findings.filter((f) => f.kind === 'overflow').map((f) => f.ident).sort();
+    const listed = await detectLayout(page, { allowlist: REAL_ALLOW });
+    expect(overflowOf(listed)).toEqual(['#flowing-tall', '#not-flowing', '#stopped']);
+    expect(listed.usedAllow.map((a) => a.selector)).toEqual(['.auto-marquee.is-marquee > .amq-inner']);
+    // 除外リストが無ければ4つとも検出する (見本が本当にはみ出している事の確かめ)
+    expect(overflowOf(await detectLayout(page, { allowlist: [] }))).toEqual(['#flowing', '#flowing-tall', '#not-flowing', '#stopped']);
+    // 検査のために止めた動きは、測った後も止まったまま
+    expect(await page.locator('#flowing').evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
 });

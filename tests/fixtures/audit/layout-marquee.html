@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流れる字の見本（アプリの CSS を使う）</title>
+<link rel="stylesheet" href="../../../css/bookshelf.css">
+<style>
+.box { width: 200px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<!-- 検出しない: 流れる動きが付いていて、はみ出しが横だけ -->
+<div class="box auto-marquee is-marquee"><span class="amq-inner" id="flowing">一行に入らないとても長い本棚の題を往復して流しています</span></div>
+<!-- 検出する: 流れているが、縦にもはみ出している -->
+<div class="box auto-marquee is-marquee" style="height:20px"><span class="amq-inner" id="flowing-tall" style="height:60px">一行に入らないとても長い本棚の題を往復して流しています</span></div>
+<!-- 検出する: 流れる印 (is-marquee) が無いのに、はみ出している -->
+<div class="box auto-marquee"><span class="amq-inner" id="not-flowing" style="max-width:none">一行に入らないとても長い本棚の題を往復して流しています</span></div>
+<!-- 検出する: 流れる印は在るが、動きが付いていない -->
+<div class="box auto-marquee is-marquee"><span class="amq-inner" id="stopped" style="animation:none">一行に入らないとても長い本棚の題を往復して流しています</span></div>
+</body>
+</html>
