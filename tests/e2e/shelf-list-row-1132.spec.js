@@ -139,6 +139,19 @@ test.describe('つまみ', () => {
         });
     }
 
+    test('選択モードの間は、どの表示でもつまみを出さない', async ({ page }) => {
+        await boot(page, { view: 'covers' });
+        for (const view of ['covers', 'images', 'list']) {
+            await setShow(page, { view });
+            await expect(card(page, 3).locator('.drag-handle')).toBeVisible();
+            await page.locator('#toggle-select-mode').click();
+            await expect(page.locator('body')).toHaveClass(/select-mode/);
+            await expect(page.locator('#bookshelf .drag-handle:visible')).toHaveCount(0);
+            await page.locator('#toggle-select-mode').click();
+            await expect(page.locator('body')).not.toHaveClass(/select-mode/);
+        }
+    });
+
     test('リストで、つまみのすぐ隣の表紙と題を押すと詳細が開く', async ({ page }) => {
         await boot(page);
         for (const side of ['cover', 'title']) {
@@ -191,7 +204,13 @@ test.describe('長い題の巻の字', () => {
         const t = el.querySelector('.vol-tail');
         const b = el.getBoundingClientRect();
         const q = t && t.getClientRects().length ? t.getBoundingClientRect() : null;
-        return { cut: el.classList.contains('vol-cut'), text: el.textContent, h: b.height, lh: parseFloat(getComputedStyle(el).lineHeight),
+        // 題の字が見えている行 (上・右の端)。巻の字だけが残って題が消えていないかを見る
+        const r = document.createRange();
+        r.selectNodeContents(el.lastChild);
+        const rows = [...r.getClientRects()].filter((c) => c.width > 1 && c.top >= b.top - 2 && c.bottom <= b.bottom + 2);
+        const lastTop = Math.max(...rows.map((c) => c.top));
+        return { cut: el.classList.contains('vol-cut'), rows: new Set(rows.map((c) => Math.round(c.top))).size, head: rows.length ? rows[0].top - b.top : null,
+            gap: q && q.left - Math.max(...rows.filter((c) => c.top > lastTop - 2).map((c) => c.right)), em: parseFloat(getComputedStyle(el).fontSize), text: el.textContent, h: b.height, lh: parseFloat(getComputedStyle(el).lineHeight),
             vol: q && { text: t.dataset.vol, inside: q.right <= b.right + 0.5 && q.bottom <= b.bottom + 1 && q.top >= b.top - 1, last: b.bottom - q.bottom < 3, w: q.width } };
     });
     async function expectTail(loc, vol, lines) {
@@ -199,6 +218,11 @@ test.describe('長い題の巻の字', () => {
         const m = await tail(loc);
         expect(m.vol, JSON.stringify(m)).toMatchObject({ text: vol, inside: true, last: true });
         expect(m.vol.w).toBeGreaterThan(8);
+        // 題は1行目の頭から出て、決めた行数を使い切り、最後の行は巻の字のすぐ左まで続く (重ならない)
+        expect(m.head, JSON.stringify(m)).toBeLessThan(4);
+        expect(m.rows, JSON.stringify(m)).toBe(lines);
+        expect(m.gap, JSON.stringify(m)).toBeGreaterThanOrEqual(-0.5);
+        expect(m.gap, JSON.stringify(m)).toBeLessThan(m.em * 2);
         expect(m.h, JSON.stringify(m)).toBeLessThanOrEqual(m.lh * lines + 1);
     }
 

@@ -3301,10 +3301,15 @@ html.bs-likely-has-data #dashboard-welcome {
     --vol-line: 1.3em;
 }
 
-/* 題の終わりの巻の字 (js/ui/vol-tail.js)。題が切れた時だけ、最後の行の右に浮かせる。
-   ::before は巻の字を最後の行まで下げる支え。max-height は、浮かせた分だけ WebKit が箱を伸ばすのを止める */
+/* 題の終わりの巻の字 (js/ui/vol-tail.js)。題が切れた時だけ、最後の行の右に「…（下）」の形で浮かせる。
+   行数で切る箱 (-webkit-box) のままだと、WebKit は浮かせた字と題を縦に積み、題が消える。
+   そのため切れた時は普通の箱にして高さで切り、「…」も巻の字の側に付ける。::before は巻の字を最後の行まで下げる支え */
 .vol-tail { display: none; }
-.vol-cut { max-height: calc(var(--vol-lines) * var(--vol-line)); }
+.book-title.vol-cut,
+.cmdk-book .cmdk-item-title.vol-cut {
+    display: block;
+    max-height: calc(var(--vol-lines) * var(--vol-line));
+}
 .vol-cut::before {
     content: "";
     float: right;
@@ -3312,13 +3317,12 @@ html.bs-likely-has-data #dashboard-welcome {
     height: calc((var(--vol-lines) - 1) * var(--vol-line));
 }
 .vol-cut > .vol-tail {
-    display: inline;
+    display: block;
     float: right;
     clear: both;
-    padding-left: 2px;
     white-space: nowrap;
 }
-.vol-tail::after { content: attr(data-vol); }
+.vol-tail::after { content: "…" attr(data-vol); }
 
 .book-author {
     font-size: 0.75rem;
@@ -3448,6 +3452,7 @@ html.bs-likely-has-data #dashboard-welcome {
     -webkit-line-clamp: 1;
     --vol-lines: 1;
 }
+.bookshelf.view-list .book-title.vol-cut { word-break: break-all; } /* 1行なので、英語の題も「…」のすぐ左まで出す */
 
 .bookshelf.view-list .book-author {
     grid-column: 1;
@@ -7980,7 +7985,7 @@ body.select-mode .book-item.selected {
     border-radius: 8px;
 }
 /* select mode 中は drag-handle を隠し誤操作を防ぐ */
-body.select-mode .drag-handle { display: none; }
+body.select-mode .bookshelf .drag-handle { display: none; }
 
 /* 一括操作バー */
 .bulk-bar {
