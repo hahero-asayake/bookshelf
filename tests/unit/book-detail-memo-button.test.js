@@ -51,7 +51,7 @@ function makeApp({ writeBookMemo = async () => {}, readBookMemo = async () => nu
         },
         written,
         saveUserData: async () => {},
-        _savePaneState() {},
+        _syncRightPane() {},
         _closeOverlayFacesSilently() {},
         _dupAsinInfo: () => new Map(),
         _getStarOverlay: () => false,

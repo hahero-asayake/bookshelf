@@ -38,7 +38,7 @@
 //  - nav/overlay/Surfaceの共通基盤(画面ではない・bookshelf.js側に残る・今回は移さない):
 //    setupEventListeners/_isHistMobile/_formSnapOf/_formSnapTake/_formBackGuard/
 //    _navReopen/_navOnLanded/_overlays/_modalHistPush/_defineSurfaces/_surface/_modalHistPop/
-//    _applyRoute/_savePaneState/_closeOverlayFacesSilently/_navigateFromUi 等。_navReopenのマップに
+//    _applyRoute/_syncRightPane/_closeOverlayFacesSilently/_navigateFromUi 等。_navReopenのマップに
 //    'book-memo-modal': () => this._reopenBookMemo(st.asin) のように、移動後の名前を呼ぶ行があるが、
 //    Plan Aではthis.経由なのでファイルを移しても無変更で動く
 //  - 本棚・本のドメイン操作(bookshelf.js側に残る・showBookDetailのボタンから呼ぶ):
@@ -539,7 +539,11 @@ class _BookDetailMethods {
         // (「進む」で開く処理が2回走っても、2回目はここで止まり二重アニメーションにならない)。
         if (book && this._lastDetailBook && this._lastDetailBook.asin === book.asin
             && !!this._lastDetailEditMode === !!isEditMode
-            && document.body.classList.contains('book-detail-pinned')) return;
+            && document.body.classList.contains('book-detail-pinned')) {
+            // 開いたまま右の列を畳んだ後に、同じ本を押した時は列を開く。戻る・進むの着地では開かない (イシュー#1129)
+            if (!this._suppressRouterUpdate) this._syncRightPane();
+            return;
+        }
         // イシュー#757: 所属本棚の木の開閉は、同じ本の詳細を開いている間だけ覚える (閉じた後・別の本は既定から)
         if (!document.body.classList.contains('book-detail-pinned') || !book || !this._lastDetailBook
             || this._lastDetailBook.asin !== book.asin) this._detailShelfTree = null;
@@ -561,11 +565,8 @@ class _BookDetailMethods {
         const modal = document.getElementById('book-modal');
         if (modal) modal.classList.remove('show'); // 念のため閉じる
         document.body.classList.add('book-detail-pinned');
-        // 右ペインが折りたたまれていたら展開
-        if (document.body.classList.contains('right-collapsed')) {
-            document.body.classList.remove('right-collapsed');
-            this._savePaneState();
-        }
+        // 右の列を畳んでいても、本を開いている間は開く。利用者の選び (保存する値) は変えない (イシュー#1129)
+        this._syncRightPane();
         const modalBody = document.getElementById('book-detail-pane');
         if (!modalBody) return;
         this._lastDetailBook = book;
@@ -910,7 +911,7 @@ class _BookDetailMethods {
     // D03: #book/ で開いている時は履歴で戻す (ハッシュの段を残さない)。それ以外 (ホームの右ペイン等) は従来どおり
     // イシュー#1110: URL を直に開いた本 (アプリの中に前の画面が無い) は、戻るとアプリの外へ出る。親の本棚を見せる
     _exitBookDetail() {
-        if (!location.hash.startsWith('#book/')) { document.body.classList.remove('book-detail-pinned'); return; }
+        if (!location.hash.startsWith('#book/')) { document.body.classList.remove('book-detail-pinned'); this._syncRightPane(); return; }
         if (!(this.nav && this.nav.atFirstEntry())) { history.back(); return; }
         const route = this._bookParentRoute();
         this._closeBookModalDom();
@@ -950,6 +951,7 @@ class _BookDetailMethods {
         }
         // 詳細ピン留め解除 (ホームでは右ペインが消える)
         document.body.classList.remove('book-detail-pinned');
+        this._syncRightPane();
         // 旧 modal-body も互換のためクリア
         const oldBody = document.getElementById('modal-body');
         if (oldBody) oldBody.innerHTML = '';

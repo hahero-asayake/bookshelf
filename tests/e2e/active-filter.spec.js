@@ -77,9 +77,9 @@ test('元から空の本棚では、フィルタプラグインが有効でも�
 
     await expect(page.locator('#bookshelf .book-item')).toHaveCount(0);
     await expect(page.locator('#bookshelf .bookshelf-empty')).toBeVisible();
-    // 絞り込み版 ('条件に合う本がありません') ではなく、本棚が空の文言＋「すべての本を見る」
+    // 絞り込み版 ('条件に合う本がありません') ではなく、本棚が空の文言＋「すべての本を見る」「本を手動で追加」
     await expect(page.locator('#bookshelf .bse-title')).toContainText('にはまだ本がありません');
-    await expect(page.locator('#bookshelf .bookshelf-empty .btn')).toHaveText('すべての本を見る');
+    await expect(page.locator('#bookshelf .bookshelf-empty .btn')).toHaveText(['すべての本を見る', '本を手動で追加']);
     // プラグインは依然 ON のまま (誤解除されていない)
     expect(await page.evaluate(() => window.__af2.on)).toBe(true);
 

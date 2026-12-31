@@ -3147,7 +3147,7 @@ html.bs-likely-has-data #dashboard-welcome {
 /* 純装飾アイコンだが視認性のため罫線色(--line2)は使わない。--muted は薄さを残しつつ AA 装飾基準(3:1)を満たす */
 .bookshelf-empty .bse-icon { color: var(--muted, #6b7280); line-height: 0; margin-bottom: 0.3rem; }
 .bookshelf-empty .bse-icon svg { width: 32px; height: 32px; }
-.bookshelf-empty .bse-title { font-size: 1rem; font-weight: 600; color: var(--text, #241f2b); margin: 0; }
+.bookshelf-empty .bse-title { font-size: 1rem; font-weight: 600; color: var(--fg); margin: 0; }
 .bookshelf-empty .bse-sub { font-size: 0.85rem; margin: 0; max-width: 26rem; line-height: 1.6; }
 .bookshelf-empty .btn { margin-top: 0.7rem; }
 
@@ -7833,6 +7833,11 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
 /* 見た目は36・角8。押せる範囲は縦44×横40.8 (横は隣と重ならない上限)。::after は絞り込み中の点が使うので ::before で広げる (イシュー#1129) */
 .bookshelf-toolbar .btn-icon-square { position: relative; width: 36px; height: 36px; border-radius: 8px; }
 .bookshelf-toolbar .btn-icon-square::before { content: ""; position: absolute; inset: -5px -3.4px; }
+/* 0冊の本棚 (イシュー#1129): 検索・絞り込み・選択は押せない形。理由はボタンの列のすぐ下 */
+.bookshelf-toolbar .btn-icon-square[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.bookshelf-toolbar .btn-icon-square[aria-disabled="true"]:is(:hover, :active) { background: var(--panel); border-color: var(--line); color: var(--fg2); }
+.shelf-empty-note { margin: 0.35rem 0 0; text-align: right; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.shelf-empty-note[hidden] { display: none; }
 #toggle-select-mode.is-active {
     background: var(--accent);
     border-color: var(--accent);

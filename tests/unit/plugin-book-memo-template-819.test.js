@@ -132,7 +132,7 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
             pluginAPI,
             storage: Object.assign(Object.create(window.BookshelfStorage.prototype), { readBookMemo, writeBookMemo: async () => {} }),
             saveUserData: async () => {},
-            _savePaneState() {},
+            _syncRightPane() {},
             _closeOverlayFacesSilently() {},
             _dupAsinInfo: () => new Map(),
             _getStarOverlay: () => false,

@@ -53,7 +53,7 @@ function makeApp() {
         pluginAPI: { _runDetailSections: () => [], _emit: () => {} },
         storage: { readBookMemo: async () => null, buildBookMemoTemplate: () => '', writeBookMemo: async () => {} },
         saveUserData: async () => {},
-        _savePaneState() {},
+        _syncRightPane() {},
         _closeOverlayFacesSilently() {},
         _dupAsinInfo: () => new Map(),
         _getStarOverlay: () => false,

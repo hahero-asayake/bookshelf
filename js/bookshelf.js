@@ -1082,7 +1082,8 @@ class VirtualBookshelf {
         // 一覧カードの表示設定: 星 visibility + 星 overlay + メモ visibility (全て全体設定)
         const reRenderForDisplay = () => {
             this.updateDisplay();
-            if (this._lastDetailBook && document.body.classList.contains('book-detail-pinned')) {
+            // 詳細を開いたまま右の列を畳んでいる時は、設定を変えただけで列を開かない (イシュー#1129)
+            if (this._lastDetailBook && document.body.classList.contains('book-detail-pinned') && !document.body.classList.contains('right-collapsed')) {
                 this.showBookDetail(this._lastDetailBook, !!this._lastDetailEditMode);
             }
         };
@@ -1256,6 +1257,7 @@ class VirtualBookshelf {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const wasHidden = pop.hidden;
+                if (wasHidden && btn.getAttribute('aria-disabled') === 'true') return; // 0冊の本棚 (_syncEmptyShelfTools)
                 closeAll(wasHidden ? pop : null);
                 if (wasHidden) {
                     pop.hidden = false;
@@ -1849,7 +1851,7 @@ class VirtualBookshelf {
     _toggleSelectMode() { if (this.selectMode) this._exitSelectMode(); else this._enterSelectMode(); }
 
     _enterSelectMode() {
-        if (this.selectMode) return;
+        if (this.selectMode || this._isShelfEmpty()) return;
         this.selectMode = true;
         this._markSelectMode();
         this._updateBulkBar();
@@ -1871,6 +1873,28 @@ class VirtualBookshelf {
         document.body.classList.toggle('select-mode', this.selectMode);
         const btn = document.getElementById('toggle-select-mode');
         if (btn) { btn.classList.toggle('is-active', this.selectMode); btn.setAttribute('aria-pressed', String(this.selectMode)); }
+        this._syncEmptyShelfTools();
+    }
+
+    // 本棚に本が1冊も無い (検索・絞り込みで0件になっただけの時は当たらない)
+    _isShelfEmpty() { return !(this.filteredBooks || []).length && !this._currentShelfAsins().length; }
+
+    // 0冊の本棚では、検索・絞り込み・選択を押せない形にし、理由をボタンの下に出す (イシュー#1129・設計書24 K-4)。
+    // 条件で決まる自動の本棚は、本を足しても入らないので、理由は一覧の所の文 (入れ方) に任せる。
+    // 選択の状態が続いている間は、入口が「終える」口なので押せるままにする
+    _syncEmptyShelfTools() {
+        const empty = this._isShelfEmpty();
+        const smartOnly = empty && (this.books || []).length > 0 && !!this._smartShelfOf(this.currentBookshelf);
+        const note = document.getElementById('shelf-empty-note');
+        if (note) note.hidden = !empty || smartOnly;
+        for (const id of ['toggle-search', 'toggle-filter', 'toggle-select-mode']) {
+            const btn = document.getElementById(id);
+            if (!btn) continue;
+            if (empty && !(id === 'toggle-select-mode' && this.selectMode)) {
+                btn.setAttribute('aria-disabled', 'true');
+                btn.setAttribute('aria-describedby', smartOnly ? 'bookshelf-empty-sub' : 'shelf-empty-note');
+            } else { btn.removeAttribute('aria-disabled'); btn.removeAttribute('aria-describedby'); }
+        }
     }
 
     // 選択の状態の段 (イシュー#1125): 本棚が見えている間だけ、履歴の一番上に1段積む。ほかの画面・別の本棚へ移る時は台帳が畳む
@@ -3048,6 +3072,7 @@ class VirtualBookshelf {
 
         this.setupPagination();
         this._updateViewSegUI();
+        this._syncEmptyShelfTools();
     }
 
     // 一覧に描く順 (カスタム順は bookOrder に従い、未登録は末尾)。renderStandardView と _renderListDiff で共通
@@ -3349,7 +3374,7 @@ class VirtualBookshelf {
         if (this.pluginAPI) this.pluginAPI._emit('ui:books-rendered', { view: this.currentView });
     }
 
-    // 一覧 0 件のときの空状態。絞り込み中 / all が空 / 通常本棚が空 で文言と導線を変える。
+    // 一覧 0 件のときの空状態。絞り込み中 / 蔵書が0冊 / 自動の本棚が空 / 自分の本棚が空 で文言と導線を変える (設計書24 K-4)。
     _buildBookshelfEmptyState() {
         const wrap = document.createElement('div');
         wrap.className = 'bookshelf-empty';
@@ -3368,7 +3393,7 @@ class VirtualBookshelf {
         const head = (iconName, title, sub) => {
             const i = document.createElement('div'); i.className = 'bse-icon'; i.innerHTML = icon(iconName);
             const t = document.createElement('p'); t.className = 'bse-title'; t.textContent = title;
-            const s = document.createElement('p'); s.className = 'bse-sub'; s.textContent = sub;
+            const s = document.createElement('p'); s.className = 'bse-sub'; s.id = 'bookshelf-empty-sub'; s.textContent = sub;
             wrap.append(i, t, s);
         };
         const action = (label, primary, fn) => {
@@ -3377,18 +3402,24 @@ class VirtualBookshelf {
             b.textContent = label; b.addEventListener('click', fn); wrap.appendChild(b);
         };
 
-        if (filterActive) {
+        // 本を手動で追加: 右上の「…」と同じ道。自分の本棚で足した本はその本棚に入る
+        const addManual = () => action('本を手動で追加', false, () => this.showAddBookModal(
+            smartEntry ? { smartKey: this.currentBookshelf } : isAll ? {} : { shelfKey: this.currentBookshelf }));
+
+        if (filterActive && !this._isShelfEmpty()) {
             head('search', '条件に合う本がありません', '検索や絞り込みを外すと表示されます。');
             action('すべて解除', false, () => this._clearAllConditions({ emptyScreen: true }));
         } else if (smartEntry && (this.books || []).length > 0) {
             // イシュー#942 (表 #7): 自動の本棚の空は、プラグインが渡す入れ方の文 (emptyText)。「追加できます」は出さない
             head(smartEntry.icon || 'sparkles', `「${smartEntry.label}」にはまだ本がありません`, smartEntry.emptyText);
-        } else if (isAll || smartEntry) {
-            head('book-plus', 'まだ本がありません', 'Kindle から取り込むか、ASIN を手動で追加すると、ここに本が並びます。');
+        } else if (isAll || !(this.books || []).length) {
+            head('book-plus', 'まだ本がありません', 'Kindle から取り込むか、本を手動で追加します。');
             action('本を取り込む', true, () => this.showImportModal());
+            addManual();
         } else {
             head('book-plus', `「${shelf ? shelf.name : 'この本棚'}」にはまだ本がありません`, '「すべての本」で本を選び、この本棚に追加します。');
             action('すべての本を見る', false, () => this.switchBookshelf('all'));
+            addManual();
         }
         return wrap;
     }
@@ -5466,6 +5497,7 @@ class VirtualBookshelf {
         // ホームに戻ったら右ペインのピン留めも解除
         if (view === 'main') {
             document.body.classList.remove('book-detail-pinned');
+            this._syncRightPane();
         }
         // イシュー#371/#373(案D): CSS側は display:none をやめ、ホーム表示中は transform で画面外へ
         // 移動するだけにした (切替コスト対策)。display:none 相当のアクセシビリティ挙動
@@ -5486,9 +5518,8 @@ class VirtualBookshelf {
     // ===== PC v2: ペイン制御 (UI-4) =====
     _initPaneControls() {
         // 永続化された折りたたみ状態を復元
-        const paneState = (this.userData?.settings?.paneState) || {};
-        if (paneState.left)  document.body.classList.add('left-collapsed');
-        if (paneState.right) document.body.classList.add('right-collapsed');
+        if (this._paneState().left) document.body.classList.add('left-collapsed');
+        this._syncRightPane();
 
         // 折りたたみボタン
         const sidebarToggle = document.getElementById('sidebar-toggle-btn');
@@ -5749,17 +5780,29 @@ class VirtualBookshelf {
                 body.classList.add('left-collapsed', 'right-collapsed');
             }
         }
-        this._savePaneState();
+        this._savePaneState(which === 'both' ? ['left', 'right'] : [which]);
     }
 
-    _savePaneState() {
+    // 利用者が選んだ左右の列の開閉 (true = 畳む)。body の class は「今の見た目」で、右の列は本を開いている間だけ選びと違う事がある (イシュー#1129)
+    _paneState() {
+        const s = this.userData?.settings?.paneState || {};
+        return { left: !!s.left, right: !!s.right };
+    }
+
+    // 利用者が開閉した側だけを覚える。呼ぶのは _togglePane (つまみ・キー・⌘K) だけ
+    _savePaneState(sides) {
         if (!this.userData) return;
         if (!this.userData.settings) this.userData.settings = {};
-        this.userData.settings.paneState = {
-            left:  document.body.classList.contains('left-collapsed'),
-            right: document.body.classList.contains('right-collapsed')
-        };
+        const next = this._paneState();
+        for (const side of sides) next[side] = document.body.classList.contains(`${side}-collapsed`);
+        this.userData.settings.paneState = next;
         this.saveUserData({ deviceOnly: true });
+    }
+
+    // 右の列の見た目を合わせる: 本を開いている間は開く・開いていなければ利用者の選びに戻す (設計書24 K-4)
+    _syncRightPane() {
+        const reading = document.body.classList.contains('book-detail-pinned');
+        document.body.classList.toggle('right-collapsed', !reading && this._paneState().right);
     }
 
     // ===== PC v2: 本棚ツリー (UI-1 + UI-2) =====
