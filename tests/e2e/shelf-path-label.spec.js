@@ -207,10 +207,10 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
             const c = await page.evaluate(() => window.__confirms.join('\n'));
             expect(c).toContain('・小説 / SF / 海外');
             expect(await page.evaluate(() => window.bookshelf.userData.bookshelves.some((b) => b.id === 's07'))).toBe(true);
-            // M6: 本棚の作成の「親」の選択肢
+            // M6: 本棚の作成の「親」の選択肢 (ここだけは名前が先・道筋が後ろ)
             await page.evaluate(() => window.bookshelf.showBookshelfForm());
             const parents = await page.locator('#bookshelf-parent option').allTextContents();
-            expect(parents).toEqual(expect.arrayContaining(['小説 / SF', '漫画 / SF', 'すべての本（最上位）']));
+            expect(parents).toEqual(expect.arrayContaining(['SF（小説）', 'SF（漫画）', 'すべての本（最上位）']));
             await leaveShelves(page);
             // M7: 海外 の編集で親を「漫画 / SF」に変える → 移動の確認の文
             await page.evaluate(() => window.bookshelf.showBookshelfForm(window.bookshelf.bookshelfManager.getById('s16x')));

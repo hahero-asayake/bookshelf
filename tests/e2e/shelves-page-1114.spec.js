@@ -312,6 +312,40 @@ for (const width of [1280, 390]) {
             expect(await page.evaluate(() => { const b = document.querySelector('#shelves-page-body'); return b.scrollWidth - b.clientWidth; })).toBe(0);
         });
 
+        test('F03 親の本棚の欄: 親の名前が先で、道筋が後ろ。4段目でも親の名前が見える', async ({ page }) => {
+            await boot(page);
+            await openEdit(page, '長編');
+            await act(page, 'add-child').click(); // 4段目
+            const sel = page.locator('#bookshelf-parent');
+            await expect(sel.locator('option:checked')).toHaveText('長編（小説 / 日本の小説）');
+            expect(await sel.locator('option').allTextContents()).toEqual(['すべての本（最上位）', '小説', '日本の小説（小説）', '短編集（小説 / 日本の小説）', '長編（小説 / 日本の小説）', '海外の小説（小説）', 'SF', '散歩の本']);
+            // 欄の中の幅に、親の名前と「（」までが入る (後ろは「…」で切れてよい)
+            const w = await sel.evaluate((el) => {
+                const cs = getComputedStyle(el), c = document.createElement('canvas').getContext('2d');
+                c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+                return { room: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), need: c.measureText('長編（…').width };
+            });
+            expect(w.need).toBeLessThanOrEqual(w.room);
+        });
+
+        test('本棚を追加した直後: 編集の欄の全体が見える所まで送る。欄が画面より高い時は、名前の欄が見える', async ({ page }) => {
+            const inView = (sel) => page.locator(sel).evaluate((el) => {
+                const r = el.getBoundingClientRect(), v = document.querySelector('#shelves-page-body').getBoundingClientRect();
+                return r.top >= v.top - 1 && r.bottom <= Math.min(v.bottom, innerHeight) + 1;
+            });
+            await page.setViewportSize({ width, height: 800 });
+            await boot(page);
+            for (let i = 0; i < 4; i++) await page.locator('#add-bookshelf').click(); // 一覧が画面より長くなるまで足す
+            await expect(nameField(page)).toBeFocused();
+            expect(await inView('#shelves-page .shelf-editor')).toBe(true);
+            expect(await page.locator('#shelves-page-body').evaluate((b) => b.scrollTop)).toBeGreaterThan(0);
+            await page.setViewportSize({ width, height: phone ? 330 : 260 });
+            await page.locator('#add-bookshelf').click();
+            await expect(nameField(page)).toBeFocused();
+            expect(await page.evaluate(() => document.querySelector('#shelves-page .shelf-editor').offsetHeight > document.querySelector('#shelves-page-body').clientHeight)).toBe(true);
+            expect(await inView('#bookshelf-name')).toBe(true);
+        });
+
         test('F03 F04 親の本棚: 直下は「すべての本（最上位）」。替えると確かめの箱を通って移る', async ({ page }) => {
             await boot(page);
             await openEdit(page, 'SF');

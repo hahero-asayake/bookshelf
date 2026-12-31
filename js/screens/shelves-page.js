@@ -281,7 +281,7 @@ class _ShelvesPageMethods {
         if (bs.isSpecial) { sel.innerHTML = '<option value="">なし</option>'; sel.disabled = true; } else {
             const out = new Set([key, ...bm.getDescendants(key).map((b) => bm._keyOf(b))]);
             sel.innerHTML = `<option value="">${allName}（最上位）</option>` + bm.getBookshelves().filter((b) => !b.isSpecial && !out.has(bm._keyOf(b)))
-                .map((b) => `<option value="${esc(bm._keyOf(b))}">${esc(bm.getShelfLabel(b))}</option>`).join('');
+                .map((b) => `<option value="${esc(bm._keyOf(b))}">${esc(this._shelfParentLabel(b))}</option>`).join('');
             sel.value = bm.placeKeyOf(bs) || '';
             const sib = bm.siblingsOf(key), i = sib.indexOf(bs);
             this._setShelfActOff(el.querySelector('[data-act="up"]'), i <= 0);
@@ -291,6 +291,12 @@ class _ShelvesPageMethods {
         cap.hidden = !node.kids.length;
         cap.textContent = node.kids.length ? `「${bs.name || ''}」の子の本棚（${node.kids.length}）` : '';
         return el;
+    }
+
+    // 親の本棚の選択肢の字。狭い幅で後ろが切れても親が分かるように、名前を先に、そこまでの道筋を後ろに置く
+    _shelfParentLabel(bs) {
+        const bm = this.bookshelfManager, up = bm.shelfPathOn() ? bm.getShelfPath(bs).slice(0, -1) : [];
+        return `${bs.name || ''}${up.length ? `（${up.join(' / ')}）` : ''}`;
     }
 
     // 押せない向き。disabled だと、押した直後に端へ着いた時にフォーカスが落ちるので aria-disabled にする
@@ -312,9 +318,20 @@ class _ShelvesPageMethods {
         this.renderBookshelfList();
         if (this.nav && this.nav.hasFace('shelves-page')) this.nav.setExtra('shelves-page', { edit: key }); // 読み直しても同じ欄が開く
         if (!focus) return;
-        this._shelfRow(key)?.scrollIntoView({ block: 'nearest' });
         const name = document.getElementById('bookshelf-name');
-        if (name) { name.focus(); name.select(); name.scrollIntoView({ block: 'nearest' }); }
+        if (name) { name.focus({ preventScroll: true }); name.select(); }
+        this._revealShelfEditor(key);
+    }
+
+    // 編集の欄の全体が見える所まで送る。欄が画面より高い時は、名前の欄が見える所で止める
+    _revealShelfEditor(key) {
+        const body = document.getElementById('shelves-page-body'), row = this._shelfRow(key), el = this._shelfEditor;
+        if (!body || !row || !el || !el.isConnected) return;
+        const view = body.getBoundingClientRect();
+        const above = row.getBoundingClientRect().top - view.top;
+        const below = el.getBoundingClientRect().bottom - view.bottom;
+        if (above < 0) body.scrollTop += above;
+        else if (below > 0) body.scrollTop += Math.min(below, el.querySelector('.shelf-label').getBoundingClientRect().top - view.top - 8);
     }
 
     _closeShelfEditor({ render = true } = {}) {
