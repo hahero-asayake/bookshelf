@@ -1747,7 +1747,7 @@ class VirtualBookshelf {
         window.Surface.onEsc(document, (e) => {
             if (e.defaultPrevented || !this.selectMode || !document.body.classList.contains('app-view-bookshelf')) return;
             const pop = document.getElementById('bulk-shelf-popover');
-            if (pop && !pop.hidden) { pop.hidden = true; document.getElementById('bulk-add-shelf').focus({ preventScroll: true }); e.preventDefault(); return; }
+            if (pop && !pop.hidden) { this._closeBulkShelfPopover(); document.getElementById('bulk-add-shelf').focus({ preventScroll: true }); e.preventDefault(); return; }
             if (((this._overlays() && this._overlays().stack) || []).length || !this._selectFaceOnTop()) return;
             this._exitSelectMode();
             e.preventDefault();
@@ -1769,10 +1769,12 @@ class VirtualBookshelf {
                 e.stopPropagation();
                 const willShow = addPop.hidden;
                 addPop.hidden = !willShow;
+                this._markBulkFace(willShow);
                 if (willShow) { this._renderBulkShelfList(); this._placeBulkShelfPopover(); }
             });
+            document.getElementById('bulk-shelf-new').addEventListener('click', () => this._bulkAddNewShelf());
             window.Surface.onOutside((e) => {
-                if (!addPop.hidden && window.Surface.isOutside(e, addPop, addBtn)) addPop.hidden = true;
+                if (!addPop.hidden && window.Surface.isOutside(e, addPop, addBtn)) this._closeBulkShelfPopover();
             });
             // 位置は fixed (イシュー#749)。開いている間は、画面の幅が変わった時と外側がスクロールした時に置き直す
             // (前の absolute と同じく、ボタンについて動く)。吹き出しの中のスクロールは除く。rAF でまとめる。
@@ -1835,8 +1837,7 @@ class VirtualBookshelf {
         this._flushListTail(); // 段階描画でまだ置いていないカードの印も外す (イシュー#1103)
         if (this.selectedAsins) this.selectedAsins.clear();
         document.querySelectorAll('.book-item.selected').forEach(el => el.classList.remove('selected'));
-        const pop = document.getElementById('bulk-shelf-popover');
-        if (pop) pop.hidden = true;
+        this._closeBulkShelfPopover();
         this._updateBulkBar();
     }
 
@@ -1876,7 +1877,7 @@ class VirtualBookshelf {
     _hiddenSelectionNote(asins) {
         const shown = new Set((this.filteredBooks || []).map((b) => b.asin));
         const n = asins.filter((a) => !shown.has(a)).length;
-        return n ? `\nいま見えていない本を ${n} 冊含みます。` : '';
+        return n ? `\nいま見えていない本を${n}冊含みます。` : '';
     }
 
     _toggleBookSelected(asin, el) {
@@ -1971,6 +1972,7 @@ class VirtualBookshelf {
         const cleanup = () => {
             if (this._bulkMoreMenuClose !== cleanup) return; // 管理役の onClose 経由と二重に呼ばれても1回だけ
             this._bulkMoreMenuClose = null;
+            this._markBulkFace(false);
             btn.setAttribute('aria-expanded', 'false');
             offOutside();
             document.removeEventListener('keydown', onKey, true);
@@ -1981,6 +1983,7 @@ class VirtualBookshelf {
         const onOutside = (e) => { if (window.Surface.isOutside(e, menu) && !btn.contains(e.target)) cleanup(); };
         const onKey = (e) => { if (window.Surface.isEsc(e)) { e.preventDefault(); cleanup(); } };
         this._bulkMoreMenuClose = cleanup;
+        this._markBulkFace(true);
         btn.setAttribute('aria-expanded', 'true');
         this._overlays().open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => cleanup() });
         this._placeAnchoredMenu(btn, menu, { align: 'end', gap: 4 });
@@ -1994,6 +1997,16 @@ class VirtualBookshelf {
         offOutside = window.Surface.onOutside(onOutside, true);
         document.addEventListener('keydown', onKey, true);
         menu.querySelector('button').focus({ preventScroll: true });
+    }
+
+    // 帯の「…」・小窓が開いている印。知らせと同じ場所に開くので、css が開いている間だけ知らせを隠す
+    _markBulkFace(on) { document.body.classList.toggle('bulk-face-open', on); }
+
+    _closeBulkShelfPopover() {
+        const pop = document.getElementById('bulk-shelf-popover');
+        if (!pop || pop.hidden) return;
+        pop.hidden = true;
+        this._markBulkFace(false);
     }
 
     _renderBulkShelfList() {
@@ -2024,6 +2037,13 @@ class VirtualBookshelf {
         this._placeAnchoredMenu(btn, pop);
     }
 
+    // 小窓の［本棚を追加］(設計書24 K-5 候95): 左の列の「＋」と同じ道。戻った時に選択は残る
+    _bulkAddNewShelf() {
+        this._closeBulkShelfPopover();
+        document.getElementById('bulk-add-shelf').focus({ preventScroll: true }); // 追加の画面を閉じた後に戻る所
+        this.showBookshelfForm();
+    }
+
     async _bulkAddToShelf(internalId) {
         const asins = [...(this.selectedAsins || [])];
         if (!asins.length) { toast('本が選ばれていません。'); return; }
@@ -2047,7 +2067,7 @@ class VirtualBookshelf {
         // 知らせに出す親の本棚は「すべての本」等の特殊な本棚を除く (どの本も入っている＝言う意味が無い・イシュー#964)
         const ancShown = ancestors.filter(a => !a.isSpecial);
         const ancMsg = ancShown.length ? `と親の本棚（${ancShown.map(a => this.bookshelfManager.getShelfTextLabel(a)).join('、')}）` : '';
-        toast(`${added} 冊を「${this.bookshelfManager.getShelfTextLabel(shelf)}」${ancMsg}に追加しました。`);
+        toast(`${added}冊を「${this.bookshelfManager.getShelfTextLabel(shelf)}」${ancMsg}に追加しました。`);
     }
 
     async _bulkExclude() {
@@ -2057,7 +2077,7 @@ class VirtualBookshelf {
         const pubNote = this._artPublishedNoteFor ? await this._artPublishedNoteFor(asins) : '';
         const okBulkExclude = await confirmDialog({
             title: 'すべての本から除外',
-            message: `選択した ${asins.length} 冊を all から除外しますか？${this._hiddenSelectionNote(asins)}\n\n取り込み直しても戻りません。除外一覧で解除すると戻ります。${pubNote}`,
+            message: `選択した${asins.length}冊を『すべての本』から除外しますか？${this._hiddenSelectionNote(asins)}\n\n取り込み直しても戻りません。除外一覧で解除すると戻ります。${pubNote}`,
             okLabel: '除外する',
             danger: true
         });
@@ -2074,7 +2094,7 @@ class VirtualBookshelf {
         this._afterBulkOp();
         this.updateStats();
         this._onLibraryChanged();
-        toast(`${asins.length} 冊を除外しました。`);
+        toast(`${asins.length}冊を除外しました。`);
     }
 
     /**
@@ -2187,7 +2207,7 @@ class VirtualBookshelf {
         }
         const asins = [...(this.selectedAsins || [])].filter(a => (curShelf.books || []).includes(a));
         if (!asins.length) { toast('この本棚の本が選ばれていません。'); return; }
-        if (!(await window.confirmDialog({ message: `選択した ${asins.length} 冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しますか？${this._hiddenSelectionNote(asins)}\n\n本自体は削除されません（子の本棚に入っている場合はそこからも外れます）。`, danger: true, okLabel: '外す' }))) return;
+        if (!(await window.confirmDialog({ message: `選択した${asins.length}冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しますか？${this._hiddenSelectionNote(asins)}\n\n本自体は削除されません（子の本棚に入っている場合はそこからも外れます）。`, danger: true, okLabel: '外す' }))) return;
         for (const asin of asins) {
             this.bookshelfManager.removeBookFromBookshelf(curShelf.internalId, asin);
         }
@@ -2198,7 +2218,7 @@ class VirtualBookshelf {
         this.updateDisplay();
         this._afterBulkOp();
         if (typeof this._renderSidebarTree === 'function') this._renderSidebarTree();
-        toast(`${asins.length} 冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しました。`);
+        toast(`${asins.length}冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しました。`);
     }
 
     search(query) {
@@ -7180,7 +7200,7 @@ class VirtualBookshelf {
         const pubNote = this._artPublishedNoteFor ? await this._artPublishedNoteFor([asin]) : '';
         const okExclude = await confirmDialog({
             title: 'すべての本から除外',
-            message: `「${book.title}」を all から除外しますか？\n\n取り込み直しても戻りません。\n除外一覧で解除すると戻ります。${pubNote}`,
+            message: `「${book.title}」を『すべての本』から除外しますか？\n\n取り込み直しても戻りません。\n除外一覧で解除すると戻ります。${pubNote}`,
             okLabel: '除外する',
             danger: true
         });

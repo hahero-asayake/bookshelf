@@ -91,6 +91,28 @@ test.describe('#401 並べ替えの段階描画（913冊）', () => {
         expect(errors).toEqual([]);
     });
 
+    test('途中で［すべて選択］を押す: まだ置いていない本も選択に入り、置き終えた本に印が付く (イシュー#1125)', async ({ page }) => {
+        const errors = await setup(page);
+        const r = await page.evaluate(() => {
+            const count = () => document.querySelectorAll('#bookshelf > .book-item').length;
+            const text = (id) => document.getElementById(id).textContent;
+            document.getElementById('toggle-select-mode').click();
+            document.getElementById('sort-direction').click();
+            const drawn = count();
+            document.getElementById('bulk-all').click();
+            const on = { size: window.bookshelf.selectedAsins.size, marks: document.querySelectorAll('#bookshelf > .book-item.selected').length, count: text('bulk-count'), all: text('bulk-all') };
+            document.getElementById('sort-direction').click();
+            const drawn2 = count();
+            document.getElementById('bulk-all').click();
+            return { drawn, on, drawn2, off: { size: window.bookshelf.selectedAsins.size, marks: document.querySelectorAll('#bookshelf > .book-item.selected').length, count: text('bulk-count'), all: text('bulk-all') } };
+        });
+        expect(r.drawn, '段階描画の経路を通っていない').toBeLessThan(N);
+        expect(r.on).toEqual({ size: N, marks: N, count: `${N}冊を選択中`, all: '選択をすべて解除' });
+        expect(r.drawn2).toBeLessThan(N);
+        expect(r.off).toEqual({ size: 0, marks: 0, count: '0冊', all: 'すべて選択' });
+        expect(errors).toEqual([]);
+    });
+
     test('途中で並び順を変える: 残りを置き切ってから差分を取り、重複・欠け・順序ずれが無い', async ({ page }) => {
         const errors = await setup(page);
         await page.evaluate(() => {

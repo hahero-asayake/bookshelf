@@ -144,6 +144,13 @@
       "avoid": [{ "pattern": "先頭に移動" }]
     },
     {
+      "id": "exclude-from-all",
+      "table": { "preferred": "『すべての本』から除外（確かめる箱の文）", "avoid": "all から除外", "note": "ボタンと箱の題は「すべての本から除外」。冊数は間を空けずに「2冊」と書く" },
+      "preferred": ["『すべての本』から除外"],
+      "comment": "設計書24 K-5 この回2・候52 (イシュー#1125)。",
+      "avoid": [{ "pattern": "all から除外" }]
+    },
+    {
       "id": "filter-source",
       "table": { "preferred": "登録方法（本を登録した道）", "avoid": "追加の仕方" },
       "preferred": ["登録方法"],

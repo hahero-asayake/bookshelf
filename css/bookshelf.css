@@ -7854,6 +7854,8 @@ body.select-mode .drag-handle { display: none; }
    (left:50%・translateX) は打ち消す。幅の上限が無いと、1行のパス (.shelf-path・nowrap) で箱が一番長い行まで広がり、
    T1 (fitShelfPaths) が効かない＝上限を付けて、収まらない行は T1 で親の側を省く。先例 .popover.art-drawer-shelf-popover */
 .popover.popover-bulk-shelf { position: fixed; left: auto; top: auto; transform: none; max-width: min(360px, calc(100vw - 16px)); }
+/* ［本棚を追加］(イシュー#1125) は、本棚が多くて小窓の中を送る時も下に見えたままにする。小窓の下の余白 (0.8rem) まで地を敷く */
+.bulk-shelf-foot { position: sticky; bottom: -0.8rem; margin: 0.4rem -0.8rem -0.8rem; padding: 0.4rem 0.8rem 0.8rem; background: var(--panel); border-top: 1px solid var(--line); }
 
 /* 本を選択している時の帯 (設計書24 K-2・ADR-270)。広い幅は1段 (高さ54)、狭い幅は2段 (高さ98)。
    広い幅でも、左右の列に挟まれて1段に入らない間は2段にする。段は js の _syncBulkBarRows が body.shelf-bar-two で決める
@@ -7893,6 +7895,8 @@ body.shelf-bar-two { --sb-h: 98px; }
 .shelf-bulk-menu button svg { color: var(--muted); }
 /* 知らせは帯の上端より上に出す (帯の下の余白1.4rem・帯の高さ・間8) */
 body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var(--sb-h) + 8px); }
+/* 帯の「…」と小窓は知らせと同じ場所に開く。開いている間は知らせを隠す (上に重なって押せなくなるため)。印は js の _markBulkFace */
+.bulk-face-open #toast-container { visibility: hidden; }
 .shelf-bar-two .shelf-bulk-bar { flex-wrap: wrap; padding: 8px; }
 .shelf-bar-two .sb-ops { order: 1; flex: 1 0 100%; }
 .shelf-bar-two .sb-ops .popover-host, .shelf-bar-two .shelf-bulk-bar .sb-op { flex: 1 1 auto; }
@@ -7905,6 +7909,8 @@ body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var
     body.select-mode.app-view-bookshelf #toast-container { bottom: calc(50px + env(safe-area-inset-bottom, 0px) + 1.4rem + var(--sb-h) + 8px); }
 }
 @media (max-width: 359px) {
+    /* 1段目に入り切らない時は、件数と案内の字を2行に折る (折らないと「終了」が下の段へ落ちて帯が3段になる) */
+    .shelf-bar-two .sb-head { flex-basis: 0; white-space: normal; line-height: 1.2; }
     .shelf-bulk-bar[data-ops="3"] .sb-more { display: inline-flex; }
     .shelf-bulk-bar [data-pos="3"], .shelf-bulk-bar [data-pos="4"] { display: none; }
 }
