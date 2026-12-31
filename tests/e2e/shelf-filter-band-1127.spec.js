@@ -196,13 +196,16 @@ async function untilMidway(attempt) {
     }
     throw new Error('段取りが外れた: 6回とも、手を出す前に本の出てくる動きが終わっていた (アプリの赤ではない)');
 }
-// 1700 まで送って6冊に絞り、［すべて解除］を押せる所まで進める
+// 1700 まで送って6冊に絞り、［すべて解除］を押せる所まで進める。絞る直前に見えていた本 (アプリが覚える位置と同じ時) を返す。
+// 先に測っておいた値と比べない＝送った後に 1px 動く回が在り、送り直すと測った時と位置が変わる
 async function narrowed(page, top = 1700) {
     await scrollTo(page, top);
+    const seen = await firstBook(page);
     await search(page, '霧島');
     await expect(cards(page)).toHaveCount(6);
     await settled(page);
     await closePopovers(page);
+    return seen;
 }
 
 // 送った数 (scrollTop) でなく、送った先に見えている本の画面の上の位置で見る (イシュー#1130)。
@@ -367,9 +370,8 @@ test('戻している途中で別の本棚へ移る・もう一度絞ると、�
         window.__midway(false);
         return { during, wrote, left: sc.style.overflowAnchor };
     }, what);
-    await scrollTo(page, 1700);
-    const before = await firstBook(page);
-    const midway = (what) => untilMidway(async () => { await narrowed(page); return leave(what); });
+    let before;
+    const midway = (what) => untilMidway(async () => { before = await narrowed(page); return leave(what); });
     expect(await midway('絞る')).toEqual({ during: 'none', wrote: 0, left: '' });
     await expect(cards(page)).toHaveCount(6);
     // 戻している途中でまた絞った時も、全部外せば初めの本へ戻る
