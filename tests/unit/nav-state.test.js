@@ -82,6 +82,44 @@ describe('reduce3 / historyOp (段階③)', () => {
         expect(next.book).toBeNull(); expect(next.faces).toEqual([]);
         expect(N.historyOp(prev, next, { source: 'ui' })).toEqual({ op: 'push' });
     });
+    // イシュー#1125: 本を選択している状態の段 (bulk-bar) は、本棚が見えている間だけ一番上に在る
+    const SHELF = { view: 'bookshelf', slug: 'all' };
+    const selecting = (over = {}) => st({ view: 'bookshelf', route: SHELF, faces: [{ id: 'bulk-bar' }], ...over });
+    it('選択の段: 別の本棚・ホーム・本の詳細へ移る時は畳み、移った先で置き換える (戻るの予約が在れば引き継ぐ印つき)', () => {
+        for (const input of [
+            { type: 'navigate', route: { view: 'bookshelf', slug: 'novel' } },
+            { type: 'navigate', route: { view: 'main' } },
+            { type: 'openBook3', asin: 'A', from: 'all' },
+        ]) {
+            const prev = selecting();
+            const next = N.reduce3(prev, input);
+            expect(next.faces.map((f) => f.id)).toEqual(input.type === 'openBook3' ? ['book-detail'] : []);
+            expect(N.historyOp(prev, next, { source: 'ui' })).toEqual({ op: 'replace', takeover: true });
+        }
+    });
+    it('選択の段: 「終了」は1段戻る・上に開いた面は段を残して積む', () => {
+        const prev = selecting();
+        expect(N.historyOp(prev, N.reduce3(prev, { type: 'close', id: 'bulk-bar' }), { source: 'ui' })).toEqual({ op: 'go', n: -1 });
+        const over = N.reduce3(prev, { type: 'openRoute3', id: 'shelves-page', route: { view: 'shelves' } });
+        expect(over.faces.map((f) => f.id)).toEqual(['bulk-bar', 'shelves-page']);
+        expect(N.historyOp(prev, over, { source: 'ui' })).toEqual({ op: 'push' });
+    });
+    it('選択の段: 引き出しから別の本棚へ移る時は、引き出しの段を置き換える', () => {
+        const prev = selecting({ faces: [{ id: 'bulk-bar' }, { id: 'drawer' }] });
+        const next = N.reduce3(prev, { type: 'navigate', route: { view: 'bookshelf', slug: 'novel' } });
+        expect(next.faces).toEqual([]);
+        expect(N.historyOp(prev, next, { source: 'ui' })).toEqual({ op: 'replace' });
+    });
+    it('選択の段: 開いている同じ本の編集モードの切替では残す・別の本なら畳む', () => {
+        const prev = selecting({ book: { asin: 'A', edit: false }, route: { view: 'book', asin: 'A', from: 'all' }, faces: [{ id: 'book-detail' }, { id: 'bulk-bar' }] });
+        const same = N.reduce3(prev, { type: 'openBook3', asin: 'A', edit: true, from: 'all' });
+        expect(same.faces.map((f) => f.id)).toEqual(['book-detail', 'bulk-bar']);
+        expect(same.book).toEqual({ asin: 'A', edit: true });
+        expect(N.historyOp(prev, same, { source: 'ui' })).toEqual({ op: 'none' });
+        const other = N.reduce3(prev, { type: 'openBook3', asin: 'B', edit: false, from: 'all' });
+        expect(other.faces.map((f) => f.id)).toEqual(['book-detail']);
+        expect(N.historyOp(prev, other, { source: 'ui' })).toEqual({ op: 'replace', takeover: true });
+    });
     it('履歴由来の入力は履歴を書かない', () => {
         const prev = st({ faces: [{ id: 'drawer' }] });
         const next = N.reduce3(prev, { type: 'close', id: 'drawer', source: 'history' });

@@ -94,6 +94,30 @@ describe('createNav: 書き手 (UI 入力 → 履歴)', () => {
     });
 });
 
+describe('createNav: 本を選択している状態の段 (イシュー#1125)', () => {
+    const mk = (o = {}) => { const e = env('#/bookshelf/all'); const nav = N.createNav(null, { history: e.H, location: e.L, document: e.D, parse, ...o }); nav.boot(); return { ...e, nav }; };
+    it('引き出しを閉じた直後に別の本棚へ移る: 戻りの予約を打ち消し、go は出ない', async () => {
+        const { H, nav } = mk();
+        nav.open('bulk-bar', null, () => true); nav.open('drawer', null, () => true);
+        H.calls.length = 0;
+        nav.close('drawer');
+        expect(nav.navigate({ view: 'bookshelf', slug: 'novel' })).toEqual({ op: 'replace', reused: true });
+        expect(nav.open('bulk-bar', null, () => true).op).toBe('push');
+        await Promise.resolve();
+        expect(H.calls.map((c) => c[0])).toEqual(['replace', 'push']);
+        expect(H.state.nav.route).toEqual({ view: 'bookshelf', slug: 'novel' });
+        expect(H.state.nav.faces).toEqual([{ id: 'bulk-bar', extra: null }]);
+    });
+    it('着地が終わってから1回だけ知らせる (写しを採用した後に呼ぶ)', async () => {
+        const seen = [];
+        const { H, nav } = mk({ onSettled: () => seen.push(nav.state.faces.map((f) => f.id)) });
+        const base = H.state;
+        nav.open('bulk-bar', null, () => true);
+        await nav.onPopstate({ state: base });
+        expect(seen).toEqual([[]]);
+    });
+});
+
 describe('createNav: 聞き手 (popstate → 着地した写しに合わせる)', () => {
     it('戻るで面を閉じる: closer が fromHistory で呼ばれ、写しをそのまま採用', async () => {
         const { H, L, D } = env('');

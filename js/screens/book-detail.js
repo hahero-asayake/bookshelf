@@ -861,6 +861,7 @@ class _BookDetailMethods {
                 }
                 this.nav.closeBook(route);
                 if (this.router) this.router._dispatch(route);
+                this._syncSelectFace(); // 選択の状態の段を積み直す (イシュー#1125)
             }
             return;
         }
@@ -915,6 +916,7 @@ class _BookDetailMethods {
         this._closeBookModalDom();
         this.nav.closeBook(route);
         if (this.router) this.router._dispatch(route);
+        this._syncSelectFace(); // 選択の状態の段を積み直す (イシュー#1125)
     }
 
     // 本の詳細の親 (ADR-268 決定2)。URL の from の本棚が在ればそれ (パソコンではもう左に見えている)・無ければ「すべての本」

@@ -288,6 +288,7 @@ class VirtualBookshelf {
             this.nav = window.NavState.createNav(this, {
                 reopeners: (id, extra, snap) => this._navReopen(id, extra, snap),
                 onLanded: (snap, m) => this._navOnLanded(snap, m),
+                onSettled: () => this._syncSelectFace(),
                 // イシュー#513 S6: boot()がreload時に開き直してよい面をSurfaceのdefine(reloadReopen)
                 // をたどって判定する(個別のif文をboot()に増やさない・1つの規則)
                 canReloadReopen: (id) => { const def = this._surface().get(id); return !!(def && def.reloadReopen); },
@@ -1280,7 +1281,7 @@ class VirtualBookshelf {
         window.Surface.onEsc(document, (e) => {
             pairs.forEach(({ popId }) => {
                 const pop = document.getElementById(popId);
-                if (pop && !pop.hidden) hide(pop, 'esc');
+                if (pop && !pop.hidden) { hide(pop, 'esc'); e.preventDefault(); } // 1回の Esc で閉じるのは1つ (選択の状態まで終えない・イシュー#1125)
             });
         });
     }
@@ -1739,8 +1740,18 @@ class VirtualBookshelf {
         const bar = document.getElementById('bulk-bar');
         if (bar && window.ResizeObserver) new ResizeObserver(() => this._syncBulkBarRows()).observe(bar);
         document.getElementById('bulk-all')?.addEventListener('click', () => this._bulkSelectAll());
-        document.getElementById('bulk-end')?.addEventListener('click', () => { if (this.selectMode) this._toggleSelectMode(); });
+        document.getElementById('bulk-end')?.addEventListener('click', () => this._exitSelectMode());
         document.getElementById('bulk-more')?.addEventListener('click', (e) => this._toggleBulkMoreMenu(e.currentTarget));
+
+        // Esc は1回で1つ: 帯の小窓 → 選択の状態。上に開いた面・絞り込みの面・本の詳細が在る間は、そちらの Esc に任せる (イシュー#1125)
+        window.Surface.onEsc(document, (e) => {
+            if (e.defaultPrevented || !this.selectMode || !document.body.classList.contains('app-view-bookshelf')) return;
+            const pop = document.getElementById('bulk-shelf-popover');
+            if (pop && !pop.hidden) { pop.hidden = true; document.getElementById('bulk-add-shelf').focus({ preventScroll: true }); e.preventDefault(); return; }
+            if (((this._overlays() && this._overlays().stack) || []).length || !this._selectFaceOnTop()) return;
+            this._exitSelectMode();
+            e.preventDefault();
+        });
 
         const exclBtn = document.getElementById('bulk-exclude');
         if (exclBtn) exclBtn.addEventListener('click', () => this._bulkExclude());
@@ -1776,16 +1787,48 @@ class VirtualBookshelf {
         }
     }
 
-    _toggleSelectMode() {
-        this.selectMode = !this.selectMode;
+    _toggleSelectMode() { if (this.selectMode) this._exitSelectMode(); else this._enterSelectMode(); }
+
+    _enterSelectMode() {
+        if (this.selectMode) return;
+        this.selectMode = true;
+        this._markSelectMode();
+        this._updateBulkBar();
+        this._syncSelectFace();
+    }
+
+    // 選択の状態だけを終える (「終了」・入口をもう一度・Esc・戻る)。画面は移らない
+    _exitSelectMode({ fromHistory = false } = {}) {
+        if (!this.selectMode) return;
+        const inBar = !!document.getElementById('bulk-bar')?.contains(document.activeElement);
+        this.selectMode = false;
+        this._markSelectMode();
+        this._clearSelection();
+        this._surface().pop('bulk-bar', { fromHistory });
+        if (inBar) document.getElementById('toggle-select-mode')?.focus({ preventScroll: true }); // 帯ごと消えるので、入口へ戻す
+    }
+
+    _markSelectMode() {
         document.body.classList.toggle('select-mode', this.selectMode);
         const btn = document.getElementById('toggle-select-mode');
         if (btn) { btn.classList.toggle('is-active', this.selectMode); btn.setAttribute('aria-pressed', String(this.selectMode)); }
-        if (!this.selectMode) {
-            this._clearSelection();
-        } else {
-            this._updateBulkBar();
-        }
+    }
+
+    // 選択の状態の段 (イシュー#1125): 本棚が見えている間だけ、履歴の一番上に1段積む。ほかの画面・別の本棚へ移る時は台帳が畳む
+    // (js/nav-state.js の SHELF_FACES) ので、移った後と戻った後にここで積み直す。選んだ印と状態は段と別に持つ (ADR-267)
+    _syncSelectFace() {
+        if (!this.selectMode || !this.nav || this.nav.hasFace('bulk-bar')) return;
+        const body = document.body.classList;
+        if (!body.contains('app-view-bookshelf')) return;
+        // 上に面が在る間は積まない。狭い幅の本の詳細は本棚を隠すので、閉じて戻った時に積む
+        if (this.nav.state.faces.some((f) => f.id !== 'book-detail')) return;
+        if (window.viewport.isNarrow() && body.contains('book-detail-pinned')) return;
+        this._surface().open('bulk-bar');
+    }
+
+    _selectFaceOnTop() {
+        const faces = this.nav ? this.nav.state.faces : [];
+        return !faces.length || faces[faces.length - 1].id === 'bulk-bar';
     }
 
     _clearSelection() {
@@ -1927,7 +1970,7 @@ class VirtualBookshelf {
         };
         // 「…」の押しは上の切り替えが閉じるので、ここでは見ない
         const onOutside = (e) => { if (window.Surface.isOutside(e, menu) && !btn.contains(e.target)) cleanup(); };
-        const onKey = (e) => { if (window.Surface.isEsc(e)) cleanup(); };
+        const onKey = (e) => { if (window.Surface.isEsc(e)) { e.preventDefault(); cleanup(); } };
         this._bulkMoreMenuClose = cleanup;
         btn.setAttribute('aria-expanded', 'true');
         this._overlays().open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => cleanup() });
@@ -5283,7 +5326,7 @@ class VirtualBookshelf {
             if (window.viewport?.isNarrow?.() && document.body.classList.contains('book-detail-pinned')) this._closeBookModalDom();
         }
         // 複数選択中なら一括バーのボタン表示 (本棚から外す等) を本棚に合わせて更新
-        if (this.selectMode) this._updateBulkBar();
+        if (this.selectMode) { this._updateBulkBar(); if (!this._suppressRouterUpdate) this._syncSelectFace(); }
     }
 
     /**
@@ -7831,6 +7874,7 @@ class VirtualBookshelf {
             'book-memo-modal': () => this._reopenBookMemo(st.asin),
             'art-fs': () => this._reopenArtFs(st),
             'command-palette': () => this._openPalette(),
+            'bulk-bar': this.selectMode ? () => {} : null, // 進むでは選択を始め直さない (イシュー#1125)
             'shelves-page': () => this.showBookshelfManager({ edit: st.edit || null }),
             'exclusions-modal': () => this.showExclusionsModal(),
             'shortcut-help-modal': () => this.showShortcutHelp(),
@@ -7930,6 +7974,7 @@ class VirtualBookshelf {
         // イシュー#565: ⌘K パレットと引き出しは閉じ方 (close) も登録する = 共通 Esc が最前面のこの面1枚だけを
         // この close で閉じる (段の外しも close の中の1回だけ・二重に戻らない)
         S.define('command-palette', { overlay: false, close: (o) => this._closePalette(o || {}) });
+        S.define('bulk-bar', { overlay: false, close: (o) => this._exitSelectMode(o || {}) }); // イシュー#1125: 本を選択している状態
         S.define('drawer', { overlay: false, close: (o) => this._closeDrawer(o || {}) });
         // 出口の決まり (イシュー#511 X1): ページとして開く面は exit:'page' + parent (←の行き先)。
         // ×の代わりに←を出す/PCでは←も置かない、の見た目は各画面側 (index.html・CSS)。親は1か所 (ここ) で決める

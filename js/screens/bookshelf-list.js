@@ -216,7 +216,7 @@ class _BookshelfListMethods {
         // 重なり管理役 (イシュー#367 step5): メニューは「移る前に閉じる」側 (kind:'menu'・closeOthers・履歴に積まない・旧 z-index 1200 は撤去)
         this._overlays().open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => cleanup() });
         const onOutside = (e) => { if (window.Surface.isOutside(e, menu)) cleanup(); };
-        const onKey = (e) => { if (window.Surface.isEsc(e)) cleanup(); };
+        const onKey = (e) => { if (window.Surface.isEsc(e)) { e.preventDefault(); cleanup(); } }; // 1回の Esc で閉じるのは1つ
         const on = (act, fn) => menu.querySelector(`[data-act="${act}"]`)?.addEventListener('click', (e) => { if (e.currentTarget.getAttribute('aria-disabled') === 'true') return; cleanup(); fn(); });
         on('open', () => { this._noteRecent('shelf', bs.id); this.switchBookshelf(bs.id); this._focusAfterPalette('shelf'); });
         on('edit', () => this.editBookshelf(bs.id));
@@ -257,7 +257,7 @@ class _BookshelfListMethods {
         };
         // 「＋」の押しは上の切り替えが閉じるので、ここでは見ない
         const onOutside = (e) => { if (window.Surface.isOutside(e, menu) && !btn.contains(e.target)) cleanup(); };
-        const onKey = (e) => { if (window.Surface.isEsc(e)) cleanup(); };
+        const onKey = (e) => { if (window.Surface.isEsc(e)) { e.preventDefault(); cleanup(); } }; // 1回の Esc で閉じるのは1つ
         this._sidebarAddMenuClose = cleanup;
         btn.setAttribute('aria-expanded', 'true');
         this._overlays().open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', onClose: () => cleanup() });

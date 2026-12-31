@@ -220,6 +220,8 @@
     // ===== 段階③ (イシュー#365 step2) の核: 純関数のみ・まだ bookshelf.js からは呼ばれていない (接続は次の commit) =====
     // 設計: tmp/359/stage3/design.md §2-3・§6。
     const OVERLAY_FACES = ['drawer', 'command-palette'];
+    // イシュー#1125: 本棚が見えている間だけ在る段 (本を選択している状態)。ほかの画面・別の本棚・本の詳細へ移る時は畳んで、移った先のエントリで置き換える
+    const SHELF_FACES = ['bulk-bar'];
     // イシュー#568: 面としてだけ存在する route (直リンク・ブックマーク・hash 変更・起動で「着地」しうる)。
     // この route に居て面が1つも無い = ブラウザか起動処理が段の無いエントリを既に作った状態 = 着地
     const LANDING_VIEWS = ['publish', 'settings', 'plugins', 'shelves']; // hash 遷移で静かに閉じる面 (旧 _closeOverlayFacesSilently)
@@ -262,7 +264,7 @@
         const s = state || EMPTY;
         switch (input.type) {
             case 'navigate': { // ホーム/本棚へ (UI)。overlay を閉じ、本詳細の扱いは SHELF_SWITCH_WITH_BOOK
-                let faces = s.faces.filter((f) => !OVERLAY_FACES.includes(f.id));
+                let faces = s.faces.filter((f) => !OVERLAY_FACES.includes(f.id) && !SHELF_FACES.includes(f.id));
                 let book = s.book;
                 let route = canonRoute(input.route);
                 if (book && route.view === 'main') {
@@ -277,7 +279,9 @@
                 return { ...s, faces, book, route, source: 'ui' };
             }
             case 'openBook3': { // showBookDetail (UI)。book-detail を faces の末尾へ (既にあれば付け替え=旧 adopt)
-                const faces = [...s.faces.filter((f) => f.id !== 'book-detail'), { id: 'book-detail', extra: null, close: input.close || null }];
+                // イシュー#1125: 開いている同じ本の編集モードの切替では、上に積んだ選択の段を残す (段を外すと戻りの予約が出て、切替が消える)
+                const sameBook = !!s.book && s.book.asin === input.asin && s.faces.some((f) => f.id === 'book-detail') && s.faces.some((f) => SHELF_FACES.includes(f.id));
+                const faces = sameBook ? s.faces : [...s.faces.filter((f) => f.id !== 'book-detail' && !SHELF_FACES.includes(f.id)), { id: 'book-detail', extra: null, close: input.close || null }];
                 return { ...s, route: canonRoute({ view: 'book', asin: input.asin, from: input.from }), book: { asin: input.asin || null, edit: !!input.edit }, faces, source: 'ui' };
             }
             case 'closeBook3': { // closeModal (× で閉じる)。route は from の本棚かホーム (旧 closeModal と同じ)
@@ -372,8 +376,11 @@
         // hash 遷移で overlay (ドロワー/パレット) を閉じた = その段を遷移先で置き換える (旧 _navigateFromUi の replace・①-0)。
         // 本詳細 (book-detail) が外れる遷移 (ホームへ) は旧と同じく新エントリ (戻るで本詳細に戻れる)
         const closedOverlay = prev.faces.some((f) => OVERLAY_FACES.includes(f.id) && !nextIds.has(f.id));
+        const leftShelf = prev.faces.some((f) => SHELF_FACES.includes(f.id) && !nextIds.has(f.id));
         if (dFaces > 0) return { op: 'push' };
         if (dFaces < 0 && (m.unwind || !routeChanged)) return { op: 'go', n: dFaces };
+        // イシュー#1125: 選択の段から移った。takeover = 直前に閉じた面の戻りの予約が残っていれば、push と同じくその段を引き継ぐ (apply が見る)
+        if (routeChanged && leftShelf && !closedOverlay && !m.replace) return { op: 'replace', takeover: true };
         if (routeChanged) return { op: (closedOverlay || m.replace) ? 'replace' : 'push' };
         if (m.extraChanged || m.renamed) return { op: 'replace' };
         return { op: 'none' };
@@ -472,7 +479,7 @@
                 if (op.thenReplace) this._replaceAfterGo = op.back ? 'back' : true;
                 else if (op.landed && op.back) { this._write('replace'); op = { op: 'go', n: -1, landed: true }; }
                 if (op.op === 'none' && m.source !== 'history' && JSON.stringify(snapshot(prev, 0)) !== JSON.stringify(snapshot(next, 0))) op = { op: 'replace' };
-                if (op.op === 'push' && this._pendingGo < 0) { this._pendingGo += 1; op = { op: 'replace', reused: true }; }
+                if ((op.op === 'push' || op.takeover) && this._pendingGo < 0) { this._pendingGo += 1; op = { op: 'replace', reused: true }; }
                 if (op.op === 'push' || op.op === 'replace') this._write(op.op);
                 else if (op.op === 'go') { this._pendingGo += op.n; this._scheduleGo(); }
                 if (this.log.length < 400) this.log.push({ type: input.type, id: input.id || input.asin || null, op: op.op });
@@ -609,6 +616,7 @@
                 this.state = { ...fromSnapshot(snap), source: 'history' };
                 if (landedNow.length) this.state = { ...this.state, route: canonRoute(routeNow), faces: [...this.state.faces, ...landedNow] };
                 this.seq = Math.max(this.seq, snap.seq | 0);
+                if (o.onSettled) { try { o.onSettled(snap); } catch (_) {} } // イシュー#1125: 着地が終わった後 (選択の段を積み直す)
                 return { landed: true, diff };
             },
             // 起動: URL と body から初期状態。再読込で段が残っていれば旧 _modalHistNormalizeOnBoot と同じ結果 (D06・本詳細は採用)
@@ -688,6 +696,6 @@
     }
 
     const NavState = { EMPTY, reduce, project, canonRoute, formatRoute, install,
-        OVERLAY_FACES, SHELF_SWITCH_WITH_BOOK, snapshot, historyState, fromSnapshot, reduce3, historyOp, screenDiff, createNav };
+        OVERLAY_FACES, SHELF_FACES, SHELF_SWITCH_WITH_BOOK, snapshot, historyState, fromSnapshot, reduce3, historyOp, screenDiff, createNav };
     window.NavState = NavState;
 })();
