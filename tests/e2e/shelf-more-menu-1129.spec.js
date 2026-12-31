@@ -71,7 +71,7 @@ for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]
             await expect(items(page)).toHaveText(['この本棚の記事を作成', '本棚を編集', '子の本棚を追加', '上へ移動', '下へ移動', 'この本棚に本を手動で追加', '本を取り込む', '本棚を削除']);
             // 区切りの線の場所
             expect(await menu(page).evaluate((m) => [...m.children].map((c) => (c.tagName === 'HR' ? '/' : c.dataset.act)).join(' ')))
-                .toBe('write / edit add-child up down / manual import / delete');
+                .toBe('write / edit add-child up down / manual-here import / delete');
             await expect(menu(page).locator('[aria-disabled="true"]')).toHaveCount(0);
             await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
             await more(page).click(); // もう一度押すと閉じる
@@ -167,7 +167,7 @@ for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]
             await openShelf(page, 'jp', '日本の小説');
             await expect(page.locator('#bookshelf .book-item')).toHaveCount(3);
             await openMore(page);
-            await act(page, 'manual').click();
+            await act(page, 'manual-here').click();
             await expect(page.locator('#add-book-modal')).toBeVisible();
             await page.locator('#manual-asin').fill('B0NEW11290');
             await page.locator('#manual-title').fill('手で足した本');
@@ -216,7 +216,7 @@ test('画面が替わる時に閉じるのは浮く物だけ＝打ちかけの�
     await boot(page, DESK);
     await openShelf(page, 'mid', '海外の小説');
     await openMore(page);
-    await act(page, 'manual').click();
+    await act(page, 'manual-here').click();
     await page.locator('#manual-title').fill('打ちかけ');
     await page.goBack(); // 打った物が在る＝確かめる箱が出る
     await expect(page.locator('.cfm-overlay')).toContainText('入力した内容を破棄しますか？');

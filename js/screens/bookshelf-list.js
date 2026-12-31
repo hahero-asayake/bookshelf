@@ -315,7 +315,7 @@ class _BookshelfListMethods {
         const own = !!bs && !bs.isSpecial, key = bs ? bm._keyOf(bs) : null;
         const edit = { act: 'edit', icon: 'pencil', label: '本棚を編集', run: () => this.editBookshelf(bs.id) };
         const books = [
-            { act: 'manual', icon: 'book-plus', label: own ? 'この本棚に本を手動で追加' : '本を手動で追加', run: () => this.showAddBookModal(own ? { shelfKey: key } : (bs || id === 'all' ? {} : { smartKey: id })) },
+            { act: own ? 'manual-here' : 'manual', icon: 'book-plus', label: own ? 'この本棚に本を手動で追加' : '本を手動で追加', run: () => this.showAddBookModal(own ? { shelfKey: key } : (bs || id === 'all' ? {} : { smartKey: id })) },
             { act: 'import', icon: 'download', label: '本を取り込む', run: () => this.showImportModal() },
         ];
         const write = own && this._artWriteEntryOn()
