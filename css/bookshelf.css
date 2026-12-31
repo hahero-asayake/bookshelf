@@ -7911,6 +7911,7 @@ body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var
 @media (max-width: 359px) {
     /* 1段目に入り切らない時は、件数と案内の字を2行に折る (折らないと「終了」が下の段へ落ちて帯が3段になる) */
     .shelf-bar-two .sb-head { flex-basis: 0; white-space: normal; line-height: 1.2; }
+    .sb-count:has(+ .sb-note:not([hidden])) { flex: none; } /* 「0冊」は折らず、案内の字だけを折る */
     .shelf-bulk-bar[data-ops="3"] .sb-more { display: inline-flex; }
     .shelf-bulk-bar [data-pos="3"], .shelf-bulk-bar [data-pos="4"] { display: none; }
 }

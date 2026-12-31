@@ -81,6 +81,11 @@ export const OPENERS_MAIN = {
         applies: (page) => page.evaluate(() => navigator.maxTouchPoints > 0),
         open: async (page) => { await expect(page.locator('#mobile-setup-banner')).toBeVisible(); },
     },
+    'bulk-bar': { // イシュー#1125: 本を選択している状態
+        after: 'shelf',
+        root: '#bulk-bar',
+        open: async (page) => { await page.locator('#toggle-select-mode').click(); },
+    },
     'bulk-shelf-popover': {
         after: 'shelf',
         root: '#bulk-shelf-popover',

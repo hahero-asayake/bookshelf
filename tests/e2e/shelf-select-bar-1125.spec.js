@@ -6,6 +6,7 @@ import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore } from './helpers/plugin-store.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { openSettingsForTest } from './helpers/settings.js';
+import { openCommandPalette } from './helpers/nav.js';
 
 const OLD = 5; // 題に「古い」が付く本の数
 const TOTAL = 30;
@@ -15,13 +16,14 @@ const books = Array.from({ length: TOTAL }, (_, i) => ({
 }));
 const IN_SHELF = 12;
 
-async function boot(page, { width = 1280, shelf = 'all' } = {}) {
+async function boot(page, { width = 1280, shelf = 'all', titles = {}, notes = {} } = {}) {
     await page.setViewportSize({ width, height: 844 });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     await bootWithPluginStore(page, {
-        books,
+        books: books.map((b, i) => (titles[i] ? { ...b, title: titles[i] } : b)),
         files: {
+            'private/notes.json': JSON.stringify({ notes }),
             'private/bookshelves.json': JSON.stringify({ bookshelves: [
                 { internalId: 'sball001', slug: 'all', name: 'すべて', isSpecial: true },
                 { internalId: 'sb1125s1', slug: 'shelf-a', name: '見本の本棚' }, { internalId: 'sb1125s2', slug: 'shelf-b', name: '別の本棚' }] }),
@@ -75,6 +77,10 @@ for (const width of [1280, 390]) {
                 await end();
                 await expectEnded(page, url);
             }
+            // 進むでは選択を始め直さない
+            await page.goForward();
+            await expectEnded(page, url);
+            await expect(page.locator('body')).not.toHaveClass(/select-mode/);
             await page.goBack();
             await expect(page.locator('body')).toHaveClass(/app-view-main/);
             expect(errors).toEqual([]);
@@ -236,6 +242,35 @@ test.describe('すべて選択の対象', () => {
         const left = await page.evaluate(() => window.bookshelf.books.map((b) => b.title));
         expect(left.filter((t) => t.startsWith('古い本'))).toEqual([]);
         expect(left).toHaveLength(TOTAL - OLD);
+    });
+
+    test('シリーズまとめの間は、見えている札の本だけが入る', async ({ page }) => {
+        await boot(page, { titles: { 20: '見本の漫画 1巻', 21: '見本の漫画 2巻', 22: '見本の漫画 3巻' } });
+        await openCommandPalette(page);
+        await page.locator('#command-palette input').fill('シリーズまとめ');
+        await page.keyboard.press('Enter');
+        await expect(cards(page)).toHaveCount(3); // 古い本・見本の本・見本の漫画の、どれも番号の付いた題＝1枚ずつにまとまる
+        const shown = await order(page);
+        await start(page);
+        await page.locator('#bulk-all').click();
+        await expectCount(page, 3);
+        const sel = await selected(page);
+        expect(sel.sort()).toEqual(shown.sort());
+        expect(sel).toContain(books[20].asin);
+        expect(sel).not.toContain(books[21].asin);
+        expect(sel).not.toContain(books[22].asin);
+    });
+
+    test('自動の本棚では、カスタム順でも「本棚に追加」と「すべての本から除外」だけが並ぶ', async ({ page }) => {
+        await boot(page, { notes: { [books[1].asin]: { rating: 5 }, [books[4].asin]: { rating: 5 } } });
+        await sortBy(page, 'custom');
+        await page.locator('#sidebar-bookshelf-tree .tree-node[data-smart="1"]').first().click();
+        await expect(cards(page)).toHaveCount(2);
+        await start(page);
+        await expect(page.locator('#bulk-bar .sb-op:visible')).toHaveText(['本棚に追加', 'すべての本から除外']);
+        await page.locator('#bulk-all').click();
+        await expectCount(page, 2);
+        expect((await selected(page)).sort()).toEqual([books[1].asin, books[4].asin]);
     });
 });
 
