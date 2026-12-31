@@ -2794,7 +2794,9 @@ html.bs-likely-has-data #dashboard-welcome {
 #filter-popover .fp-foot .btn { white-space: nowrap; height: 36px; min-height: 36px; padding: 0 0.6rem; border-color: var(--line-ctl); border-radius: 8px; font-size: 14px; gap: 0.25rem; }
 /* 幅360未満: 冊数が3桁以上になると右のボタンが面の外へ出るので、ボタンの左右の余白だけを詰める (イシュー#1127) */
 @media (max-width: 359px) {
-    #filter-popover .fp-foot .btn { padding: 0 0.35rem; }
+    #filter-popover .fp-foot { gap: 0.25rem; }
+    #filter-popover .fp-foot .btn { padding: 0 0.2rem; } /* 字の幅が広い書体でも、右の余白12を残す */
+    .cmdk-input-row .cmdk-input-icon { display: none; } /* 検索の窓: 欄の案内の字を全部見せる (飾りの絵の分を欄に回す) */
 }
 /* 選べない項目 (ハイライトのデータが無い等・イシュー#982 K5): 出したまま押せない形にする。理由は .fp-hint の1行 */
 .popover-filter .rseg[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
