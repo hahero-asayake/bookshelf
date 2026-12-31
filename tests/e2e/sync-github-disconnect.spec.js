@@ -252,6 +252,10 @@ test.describe('GitHub を保存先にする人', () => {
         // 再読込しても決めていない扱い = ホームの案内の手順1 は済みにならず、保存先セレクトはハブを最初に見せる
         await page.reload();
         await waitAppReady(page);
+        // 設定は読み直しても同じ節で開いたまま (イシュー#1113)。閉じてホームの案内を見る
+        await expect(page.locator('#sync-section')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#settings-modal')).toBeHidden();
         const step1 = page.locator('#dashboard-welcome button[data-dw="sync"]');
         await expect(step1).toHaveText('保存先を選ぶ');
         await step1.click();

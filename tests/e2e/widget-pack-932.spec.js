@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { test, expect, blockExternalForTest } from './helpers/test-base.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
 import { writePinnedMemo } from './helpers/pinned-memo.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
@@ -182,6 +182,7 @@ test('M4 widget-pack を切ると出ないが行と本文は残り、戻すと�
     await expect.poll(() => JSON.parse(mock.store.get('private/settings.json') || '{}').disabledPlugins || [], { timeout: 15_000 }).toContain('widget-pack');
     await page.reload();
     await startupDone(page);
+    await escapeOutOfSettings(page); // 読み直してもプラグインのページは開いたまま (イシュー#1113)
     await expect(memoBox(page)).toHaveCount(0);
     expect(storedRows(mock).map((w) => w.id)).toEqual(['counter-total', 'pinned-memo', 'today-pick']);
     expect(await readLocal(page, MEMO_KEY)).toBe('切る前の本文');
@@ -190,6 +191,7 @@ test('M4 widget-pack を切ると出ないが行と本文は残り、戻すと�
     await expect.poll(() => JSON.parse(mock.store.get('private/settings.json') || '{}').disabledPlugins || [], { timeout: 15_000 }).not.toContain('widget-pack');
     await page.reload();
     await startupDone(page);
+    await escapeOutOfSettings(page); // 読み直してもプラグインのページは開いたまま (イシュー#1113)
     await expect(memoBox(page)).toHaveValue('切る前の本文', { timeout: 20_000 });
     expect(await cards(page)).toEqual([['counter-total', 'span-3'], ['pinned-memo', 'span-6'], ['today-pick', 'span-3']]);
 });
