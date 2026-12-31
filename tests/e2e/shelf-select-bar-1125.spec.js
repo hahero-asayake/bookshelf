@@ -192,6 +192,35 @@ test.describe('Esc は1回で1つ', () => {
     });
 });
 
+test.describe('スマホで本の詳細を重ねる', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    test('1回目の戻るは詳細だけを閉じて印が残り、2回目で選択だけが終わる', async ({ page }) => {
+        const errors = await boot(page, { width: 390 });
+        const url = await hash(page);
+        await start(page);
+        await pick(page, 0, 1);
+        const before = await selected(page);
+        // 選択中は札を押しても詳細は開かない。下のメニューの「検索」から本を開く
+        await page.locator('[data-mobile-nav="search"]').click();
+        await page.locator('#command-palette input').fill(books[9].title);
+        await page.locator('#command-palette .cmdk-item', { hasText: books[9].title }).first().click();
+        await expect(page.locator('#command-palette')).toBeHidden();
+        await expect(page.locator('body')).toHaveClass(/book-detail-pinned/);
+        await expect(page.locator('#book-detail-pane')).toBeInViewport();
+        await page.goBack();
+        await expect(page.locator('body')).not.toHaveClass(/book-detail-pinned/);
+        await expect(page.locator('body')).toHaveClass(/app-view-bookshelf/);
+        await expectCount(page, 2);
+        await expect(marked(page)).toHaveCount(2);
+        expect(await selected(page)).toEqual(before);
+        expect(await hash(page)).toBe(url);
+        await page.goBack();
+        await expectEnded(page, url);
+        await expect(cards(page).first()).toBeVisible();
+        expect(errors).toEqual([]);
+    });
+});
+
 const sortBy = async (page, value) => {
     await page.locator('#toggle-display').click();
     await page.locator('#sort-order').selectOption(value);
