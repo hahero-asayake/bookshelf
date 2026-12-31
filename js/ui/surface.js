@@ -184,6 +184,44 @@
     // 枠外クリック: 渡した要素 (面・開いたボタン) のどれにも含まれない所を押した
     Surface.isOutside = (e, ...els) => !!e && els.every((el) => !el || !el.contains(e.target));
 
+    // click が来なかったタップを受ける (イシュー#1115)。iPhone の Safari は、押す物でない所 (見出しの字・余白) のタップでは
+    // document へ click を送らない (pointerup までは届く)。指を離した後に click が来なければ、その pointerup を fn へ渡す。
+    // click を作って流すことはしない＝後から本物の click が来ても、押した物の動きは1回だけ。
+    // 浮くメニューは下の onOutside を使う。ここを直に呼ぶのは iframe の中を見る時だけ (書き直されると見張りも消えるので、そのたびに呼ぶ)
+    const TAP_SLOP = 10;    // px。これより動いた指はタップと見ない (スクロール・なぞり)
+    const TAP_HOLD = 500;   // ms。これより長い押しはタップと見ない (長押し)
+    // 離してから click を待つ時間 (ms)。等倍では click は遅れずに来る。画面を拡大している間だけ、iOS が2度押しを 350ms 待つ
+    const clickWait = () => ((window.visualViewport && window.visualViewport.scale > 1) ? 400 : 100);
+    Surface.onMissedClick = (doc, fn) => {
+        let tap = null, timer = null;
+        const drop = () => { tap = null; clearTimeout(timer); };
+        doc.addEventListener('pointerdown', (e) => {
+            drop(); // 2本目の指 (つまむ操作) が触れた時も、ここで前の指を捨てる
+            if (e.pointerType !== 'mouse' && e.isPrimary) tap = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp };
+        }, true);
+        doc.addEventListener('pointercancel', drop, true); // スクロールが始まった
+        doc.addEventListener('click', drop, true);         // click が来た
+        doc.addEventListener('pointerup', (e) => {
+            const t = tap;
+            tap = null;
+            if (!t || t.id !== e.pointerId || e.timeStamp - t.at > TAP_HOLD) return;
+            if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > TAP_SLOP) return;
+            timer = setTimeout(() => fn(e), clickWait());
+        }, true);
+    };
+    // 外の押しを受ける。浮くメニューは document の click を直に張らず、ここを通す (イシュー#1115)。
+    // fn は document の click と、click が来なかったタップの両方で呼ばれる。外かどうかは fn の中で isOutside で見る。返り値を呼ぶと外れる
+    let outsideFns = null;
+    Surface.onOutside = (fn, capture = false) => {
+        if (!outsideFns) {
+            outsideFns = new Set();
+            Surface.onMissedClick(document, (e) => [...outsideFns].forEach((f) => f(e)));
+        }
+        outsideFns.add(fn);
+        document.addEventListener('click', fn, capture);
+        return () => { outsideFns.delete(fn); document.removeEventListener('click', fn, capture); };
+    };
+
     window.Surface = Surface;
     if (!window.surface) window.surface = new Surface();
 })();

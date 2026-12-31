@@ -53,6 +53,7 @@
 
 - （旧 §1・U011）**この表はアプリの全面（モーダル・シート・オーバーレイ）を網羅する** — 対応済みの面だけを載せる表ではない。載っていない面がある＝棚卸しの漏れ（再発事例: 表に「対応した面」しか無かったため、未対応 9 面が視界の外だった 2026-07-29 C-281）。
 - （旧 §1・U055a）**Esc の判定は `Surface.isEsc` / `Surface.onEsc` だけ**（`npm run lint:esc` が直比較を検出・イシュー#565）。共通 Esc は最前面の1枚だけを閉じ `preventDefault` する。後から動く Esc 処理は `e.defaultPrevented` を見て二重に戻らない（引き出しの Esc が二重に履歴を戻し、幅900px以下でアプリの外へ出た実例）。`.modal-close` を持たない面は `S.define(id, { close })` に閉じ方を登録すれば共通 Esc がそれを1回呼ぶ（⌘K パレット・引き出し）。閉じた後のフォーカスは重なり管理役が開いた元へ戻す。打鍵は `tests/e2e/esc-focus.spec.js`
+- **外の押しは `Surface.onOutside(fn)` を通す**（浮くメニューの「外を押したら閉じる」。`document` の click を直に張らない。iPhone は押す物でない所のタップで click が来ないため）。外かどうかは fn の中で `Surface.isOutside` で見て、外す時は返り値を呼ぶ。直に張る所が増えると `tests/unit/outside-tap-1115.test.js` が落ちる
 - （旧 §1・U056b）**日本語入力の変換中のキーは `Surface.isComposing(e)` で見る**（イシュー#1041）: 入力欄で Enter・↑↓ を受ける所は、先にこれを見て、変換中は何もしない（変換を確定する Enter・候補を選ぶ ↑↓ で、保存や行の選択を動かさない）。`e.isComposing`・`e.keyCode === 229` を直に書かない（Safari は変換を確定した後の Enter を isComposing:false・keyCode 229 で届けるので、両方を見る）。変換を取り消す Esc は `Surface.isEsc` が Esc と見ない＝面は閉じない。Enter は `keypress` でなく `keydown` で受け、面が閉じる・フォーカスが移る時は `preventDefault` する（同じ Enter の続きが、移った先のボタンを押す）。`npm run lint:ime` が直書きと、近くに判定の無い Enter を検出する。打鍵は `tests/e2e/ime-enter-1041.spec.js`
 - （旧 §2-1・U080a）**ボタンは必ず `btn` 基底クラス**＋色クラス（`btn-primary`=主アクション1つ/`btn-secondary`/`btn-danger`/`btn-warning`）。色の直接指定禁止（CLAUDE.md 色規約）。
   - 再発事例: 容量バナーのボタンが `btn-secondary` 単独でスタイル欠落（2026-07-27 `04acf52`）

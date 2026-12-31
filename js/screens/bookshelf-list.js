@@ -233,10 +233,11 @@ class _BookshelfListMethods {
         menu.style.top = `${r.bottom + 4}px`;
         menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - menuW - 8))}px`;
 
+        let offOutside = () => {};
         const cleanup = () => {
             if (!menu.isConnected) return; // 管理役の onClose 経由と二重に呼ばれても 1 回だけ
             menu.remove();
-            document.removeEventListener('click', onOutside, true);
+            offOutside();
             document.removeEventListener('keydown', onKey, true);
             this._overlays().close('tree-node-menu', { reason: 'button' });
         };
@@ -248,7 +249,7 @@ class _BookshelfListMethods {
         menu.querySelector('[data-act="add-child"]')?.addEventListener('click', () => { cleanup(); this.showBookshelfForm(null, bs.internalId); });
         menu.querySelector('[data-act="delete"]')?.addEventListener('click', () => { cleanup(); this.deleteBookshelf(bs.id); });
         setTimeout(() => {
-            document.addEventListener('click', onOutside, true);
+            offOutside = window.Surface.onOutside(onOutside, true);
             document.addEventListener('keydown', onKey, true);
         }, 0);
     }
@@ -268,11 +269,12 @@ class _BookshelfListMethods {
             <button type="button" role="menuitem" data-act="import">${ico('download')}<span>本を取り込む</span></button>
             <button type="button" role="menuitem" data-act="manual">${ico('book-plus')}<span>本を手動で追加</span></button>`;
         document.body.appendChild(menu);
+        let offOutside = () => {};
         const cleanup = () => {
             if (this._sidebarAddMenuClose !== cleanup) return; // 管理役の onClose 経由と二重に呼ばれても1回だけ
             this._sidebarAddMenuClose = null;
             btn.setAttribute('aria-expanded', 'false');
-            document.removeEventListener('click', onOutside, true);
+            offOutside();
             document.removeEventListener('keydown', onKey, true);
             menu.remove();
             this._overlays().close('sidebar-add-menu', { reason: 'button' });
@@ -294,7 +296,7 @@ class _BookshelfListMethods {
             else if (act === 'import') this.showImportModal();
             else this.showAddBookModal();
         });
-        document.addEventListener('click', onOutside, true);
+        offOutside = window.Surface.onOutside(onOutside, true);
         document.addEventListener('keydown', onKey, true);
         menu.querySelector('button').focus({ preventScroll: true });
     }

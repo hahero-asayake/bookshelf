@@ -1052,7 +1052,7 @@ class VirtualBookshelf {
         // document から開いているメニューを探して閉じる (art-more-menu・8236行と同型)。下の
         // 長文メモEscハンドラより**先に**登録する(同じdocumentのcaptureフェーズは登録順に実行
         // される=メニューが開いていればエディタ全体を閉じる前にメニューだけを閉じて消費したい)。
-        document.addEventListener('click', (e) => {
+        window.Surface.onOutside((e) => {
             const menu = document.querySelector('.mde-heading-menu');
             if (!menu) return;
             const btn = menu._mdeAnchorBtn;
@@ -1066,7 +1066,7 @@ class VirtualBookshelf {
             e.preventDefault();
         }, true);
         // イシュー#770 (#759-6): 表の欄も同じ (枠外のクリック・Esc で欄だけ閉じる)
-        document.addEventListener('click', (e) => {
+        window.Surface.onOutside((e) => {
             const menu = document.querySelector('.mde-table-menu');
             if (!menu) return;
             if (window.Surface.isOutside(e, menu, menu._mdeAnchorBtn)) this._mdeCloseTableMenu();
@@ -1301,7 +1301,7 @@ class VirtualBookshelf {
         }
 
         // 外側クリックで閉じる
-        document.addEventListener('click', (e) => {
+        window.Surface.onOutside((e) => {
             for (const { btnId, popId } of pairs) {
                 const pop = document.getElementById(popId);
                 const btn = document.getElementById(btnId);
@@ -1793,7 +1793,7 @@ class VirtualBookshelf {
                 addPop.hidden = !willShow;
                 if (willShow) { this._renderBulkShelfList(); this._placeBulkShelfPopover(); }
             });
-            document.addEventListener('click', (e) => {
+            window.Surface.onOutside((e) => {
                 if (!addPop.hidden && window.Surface.isOutside(e, addPop, addBtn)) addPop.hidden = true;
             });
             // 位置は fixed (イシュー#749)。開いている間は、画面の幅が変わった時と外側がスクロールした時に置き直す

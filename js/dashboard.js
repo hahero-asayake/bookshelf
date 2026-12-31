@@ -879,15 +879,13 @@ class BookshelfDashboard {
         });
         // 枠の外を押したら閉じる (同じ「…」の押しは grid の click が閉じるので、ここでは見ない)
         const onOutside = (e) => {
-            if (!menu.isConnected) { document.removeEventListener('click', onOutside, true); return; }
-            if (!window.Surface.isOutside(e, menu)) return;
+            if (!menu.isConnected || !window.Surface.isOutside(e, menu)) return;
             if (e.target.closest?.('.widget-menu-btn')?.closest('.dashboard-widget')?.dataset.widgetId === uid) return;
             this._closeWidgetMenu({ focus: false });
         };
         // 開いた押し (grid の click の途中) は document の capture を過ぎているので、すぐ付けても自分では閉じない
         // (setTimeout で遅らせると、時計を止めた E2E で付かない)
-        this._widgetMenuOutside = onOutside;
-        document.addEventListener('click', onOutside, true);
+        this._widgetMenuOutside = window.Surface.onOutside(onOutside, true);
         menu.querySelector('button')?.focus();
     }
 
@@ -912,7 +910,7 @@ class BookshelfDashboard {
     // 浮くメニューの箱だけを外す (状態 _menuOpen と描き直しは呼ぶ側)
     _removeWidgetMenu() {
         const menu = document.getElementById('widget-op-menu');
-        if (this._widgetMenuOutside) { document.removeEventListener('click', this._widgetMenuOutside, true); this._widgetMenuOutside = null; }
+        if (this._widgetMenuOutside) { this._widgetMenuOutside(); this._widgetMenuOutside = null; }
         if (!menu) return;
         menu.remove();
         if (window.overlays) window.overlays.close('widget-op-menu', { reason: 'button' });
@@ -962,20 +960,18 @@ class BookshelfDashboard {
             else if (b.id === 'dashboard-menu-reset') this._resetLayout();
         });
         const onOutside = (e) => {
-            if (!menu.isConnected) { document.removeEventListener('click', onOutside, true); return; }
-            if (!window.Surface.isOutside(e, menu)) return;
+            if (!menu.isConnected || !window.Surface.isOutside(e, menu)) return;
             // 同じ「…」の押しは toolbar の click が閉じる
             if (e.target.closest?.('#dashboard-home-menu-btn')) return;
             this._closeHomeMenu({ focus: false });
         };
         // 開いた押しは document の capture を過ぎている＝同期で付けても自分では閉じない (#926 step4 と同じ)
-        this._homeMenuOutside = onOutside;
-        document.addEventListener('click', onOutside, true);
+        this._homeMenuOutside = window.Surface.onOutside(onOutside, true);
         menu.querySelector('button')?.focus();
     }
 
     _removeHomeMenu() {
-        if (this._homeMenuOutside) { document.removeEventListener('click', this._homeMenuOutside, true); this._homeMenuOutside = null; }
+        if (this._homeMenuOutside) { this._homeMenuOutside(); this._homeMenuOutside = null; }
         const menu = document.getElementById('dashboard-home-menu');
         if (!menu) return;
         menu.remove();

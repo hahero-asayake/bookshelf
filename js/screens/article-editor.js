@@ -346,7 +346,7 @@ class _ArticleEditorMethods {
                 // 項目 (管理画面を開く) はリンクそのものが新しいタブで開く
                 if (e.target.closest('.art-more-item')) this._artCloseHeadMenu();
             });
-            document.addEventListener('click', (e) => {
+            window.Surface.onOutside((e) => {
                 if (headMenu.hidden) return;
                 if (window.Surface.isOutside(e, headMenu, document.getElementById('art-head-more'))) this._artCloseHeadMenu();
             }, true);
@@ -368,7 +368,7 @@ class _ArticleEditorMethods {
                 const b = e.target.closest('[data-row-act]');
                 if (b && !b.disabled) this._artRowMenuAction(b.dataset.rowAct);
             });
-            document.addEventListener('click', (e) => {
+            window.Surface.onOutside((e) => {
                 if (rowMenu.hidden) return;
                 if (window.Surface.isOutside(e, rowMenu, this._artRowMenuBtn)) this._artCloseRowMenu();
             }, true);
@@ -432,7 +432,7 @@ class _ArticleEditorMethods {
         if (pubModal) pubModal.addEventListener('click', (e) => { if (window.Surface.isBackdrop(e, pubModal)) this._artClosePublishPanel(); });
         // ⋯ メニュー (複製・公開の取消・削除)。ESC と枠外クリックはメニューだけを閉じる (エディタは閉じない)
         on('art-more-btn', 'click', (e) => { e.stopPropagation(); this._artToggleMoreMenu(); });
-        document.addEventListener('click', (e) => {
+        window.Surface.onOutside((e) => {
             const menu = document.getElementById('art-more-menu');
             const btn = document.getElementById('art-more-btn');
             if (!menu || menu.hidden) return;
@@ -535,7 +535,7 @@ class _ArticleEditorMethods {
             if (b && !b.disabled) this._artBlkMenuAction(b.dataset.blkAct);
         });
         // モーダル内の要素がクリックの伝播を止めることがあるため、キャプチャ段階で枠外クリックを拾う
-        document.addEventListener('click', (e) => {
+        window.Surface.onOutside((e) => {
             if (blkMenu && !blkMenu.hidden && window.Surface.isOutside(e, blkMenu)) this._artCloseBlkMenu();
         }, true);
         on('art-dup', 'click', async () => { if (!this._artEditingId) return; await this._artDuplicate(this._artEditingId); this._artToggleMoreMenu(false); this._artShowList(); }); // メニューの段も同じ操作の中で畳む (後から document の click が畳むと戻るが2回に割れ、webkit で一覧へ着かない)
@@ -547,7 +547,7 @@ class _ArticleEditorMethods {
         on('art-tag-input', 'input', () => this._artRenderTagSuggest());
         on('art-tag-input', 'focus', () => this._artRenderTagSuggest());
         on('art-tag-input', 'keydown', (e) => this._artOnTagInputKeydown(e));
-        document.addEventListener('click', (e) => {
+        window.Surface.onOutside((e) => {
             const wrap = document.querySelector('.art-tag-input-wrap');
             if (wrap && window.Surface.isOutside(e, wrap)) this._artHideTagSuggest();
             document.querySelectorAll('.art-add-menu').forEach(m => { if (window.Surface.isOutside(e, m.parentElement)) m.hidden = true; });
@@ -2368,6 +2368,8 @@ class _ArticleEditorMethods {
                     doc.addEventListener('pointermove', onMove);
                     doc.addEventListener('pointerup', onUp);
                 });
+                // 記事の絵の余白のタップでも ⋯ のメニューを閉じる (iPhone は余白で click が来ない・イシュー#1115)
+                window.Surface.onMissedClick(doc, () => this._artCloseBlkMenu());
                 doc.addEventListener('click', (e) => {
                     const ins = e.target.closest('.art-cv-ins-btn');
                     if (ins) { e.preventDefault(); this._artOpenAddSheet(Number(ins.dataset.insIndex)); return; }
@@ -4518,7 +4520,7 @@ class _ArticleEditorMethods {
             btn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
             if (willShow) this._placeAnchoredMenu(btn, pop);
         });
-        document.addEventListener('click', (e) => {
+        window.Surface.onOutside((e) => {
             if (!pop.hidden && window.Surface.isOutside(e, pop, btn)) {
                 pop.hidden = true;
                 btn.setAttribute('aria-expanded', 'false');
