@@ -226,6 +226,24 @@ test('画面が替わる時に閉じるのは浮く物だけ＝打ちかけの�
     await expect(title(page)).toHaveText('海外の小説');
 });
 
+// ホームのメニューも同じ口で閉じる (設計書24 K-5 の 消7)
+for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]]) {
+    test(`${label}: ホームの「…」を開いて戻る・進むと、メニューが残らない`, async ({ page }) => {
+        await boot(page, size);
+        await openShelf(page, 'mid', '海外の小説');
+        await page.locator(size === PHONE ? '#mobile-bottom-nav [data-mobile-nav="home"]' : '.sidebar-brand').click();
+        const home = page.locator('#dashboard-home-menu');
+        for (const go of ['goBack', 'goForward']) {
+            if (go === 'goForward') await page.goForward();
+            await page.locator('#dashboard-home-menu-btn').click();
+            await expect(home).toBeVisible();
+            await page.goBack();
+            await expect(title(page)).toBeVisible();
+            await expect(home).toHaveCount(0);
+        }
+    });
+}
+
 test('スマホ: 引き出しの本棚の「…」を開いて戻ると、メニューも引き出しも残らない', async ({ page }) => {
     await boot(page, PHONE);
     await openDrawer(page);
