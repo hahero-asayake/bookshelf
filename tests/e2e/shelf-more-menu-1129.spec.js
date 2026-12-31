@@ -71,7 +71,7 @@ for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]
             await expect(items(page)).toHaveText(['この本棚の記事を作成', '本棚を編集', '子の本棚を追加', '上へ移動', '下へ移動', 'この本棚に本を手動で追加', '本を取り込む', '本棚を削除']);
             // 区切りの線の場所
             expect(await menu(page).evaluate((m) => [...m.children].map((c) => (c.tagName === 'HR' ? '/' : c.dataset.act)).join(' ')))
-                .toBe('write / edit add-child up down / manual-here import / delete');
+                .toBe('write / shelf-edit add-child up down / manual-here import / shelf-delete');
             await expect(menu(page).locator('[aria-disabled="true"]')).toHaveCount(0);
             await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
             await more(page).click(); // もう一度押すと閉じる
@@ -102,12 +102,12 @@ for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]
             await expect(page.locator('.toast', { hasText: '「日本の小説」を「海外の小説」の下へ移動しました' })).toBeVisible();
             await openMore(page);
             await expect(act(page, 'up')).not.toHaveAttribute('aria-disabled', /.*/);
-            await act(page, 'delete').click();
+            await act(page, 'shelf-delete').click();
             await expect(page.locator('.cfm-overlay')).toContainText('日本の小説');
             await page.locator('.cfm-cancel').click();
             await expect(title(page)).toHaveText('日本の小説');
             await openMore(page);
-            await act(page, 'edit').click();
+            await act(page, 'shelf-edit').click();
             await expect(page.locator('#shelves-page')).toBeVisible();
             await expect(page.locator('#shelves-page #bookshelf-name')).toHaveValue('日本の小説');
         });

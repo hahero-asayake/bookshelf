@@ -313,7 +313,7 @@ class _BookshelfListMethods {
         const id = this.currentBookshelf, bm = this.bookshelfManager;
         const bs = id ? (bm.getBySlug(id) || bm.getById(id)) : null;
         const own = !!bs && !bs.isSpecial, key = bs ? bm._keyOf(bs) : null;
-        const edit = { act: 'edit', icon: 'pencil', label: '本棚を編集', run: () => this.editBookshelf(bs.id) };
+        const edit = { act: 'shelf-edit', icon: 'pencil', label: '本棚を編集', run: () => this.editBookshelf(bs.id) };
         const books = [
             { act: own ? 'manual-here' : 'manual', icon: 'book-plus', label: own ? 'この本棚に本を手動で追加' : '本を手動で追加', run: () => this.showAddBookModal(own ? { shelfKey: key } : (bs || id === 'all' ? {} : { smartKey: id })) },
             { act: 'import', icon: 'download', label: '本を取り込む', run: () => this.showImportModal() },
@@ -327,7 +327,7 @@ class _BookshelfListMethods {
             place: { align: 'end', gap: 4 },
             toggle: true,
             items: own
-                ? [...write, edit, ...this._shelfPlaceItems(key), null, ...books, null, { act: 'delete', icon: 'trash-2', label: '本棚を削除', danger: true, run: () => this.deleteBookshelf(bs.id) }]
+                ? [...write, edit, ...this._shelfPlaceItems(key), null, ...books, null, { act: 'shelf-delete', icon: 'trash-2', label: '本棚を削除', danger: true, run: () => this.deleteBookshelf(bs.id) }]
                 : (bs ? [edit, null, ...books] : books),
         });
         this._artApplyStartBusy(); // 記事を開いている途中なら、一番上の行を押せない見た目にする

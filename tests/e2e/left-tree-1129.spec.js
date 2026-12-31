@@ -18,6 +18,7 @@ const shelves = (n) => [
     { internalId: 'ltc0', slug: 'child0', name: '子の本棚0', parent: 'lt0' },
     { internalId: 'ltc1', slug: 'child1', name: '子の本棚1', parent: 'lt0' },
 ];
+const LONG = 'とても長い名前の本棚を作った時に左の列の木でどう見えるかを確かめるための見本の名前';
 const PHONE = { width: 390, height: 844 };
 const DESK = { width: 1280, height: 800 };
 const tree = (page) => page.locator('#sidebar-bookshelf-tree');
@@ -25,10 +26,11 @@ const node = (page, id) => tree(page).locator(`.tree-node[data-bookshelf-id="${i
 const saved = (page) => page.evaluate((k) => localStorage.getItem(k), KEY);
 const shot = (page, name) => (process.env.SHOT_DIR ? page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` }) : null);
 
-async function boot(page, { n = 7, size = DESK, keep } = {}) {
+async function boot(page, { n = 7, size = DESK, keep, longName } = {}) {
     await page.setViewportSize(size);
     if (keep !== undefined) await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('lt-seeded')) { sessionStorage.setItem('lt-seeded', '1'); localStorage.setItem(k, v); } }, [KEY, keep]);
     const list = shelves(n);
+    if (longName) list.find((s) => s.slug === 'top1').name = longName;
     const files = { 'private/bookshelves.json': JSON.stringify({ bookshelves: list }) };
     list.slice(1).forEach((s) => { files[`private/bookshelves/${s.slug}.json`] = JSON.stringify({ books: [BOOKS[0].asin] }); });
     await bootWithPluginStore(page, { books: BOOKS, files });
@@ -190,6 +192,14 @@ for (const [w, h] of [[320, 568], [390, 844], [1280, 800]]) {
         await shot(page, `hit-${w}`);
     });
 }
+
+test('長い名前: 木では1行で「…」に省き、全文は title に在る', async ({ page }) => {
+    await boot(page, { n: 7, longName: LONG });
+    const label = node(page, 'top1').locator('.bsr-label');
+    await expect(label).toHaveAttribute('title', LONG);
+    const m = await label.evaluate((e) => ({ cut: e.scrollWidth > e.clientWidth + 1, dots: getComputedStyle(e).textOverflow, wrap: getComputedStyle(e).whiteSpace }));
+    expect(m).toEqual({ cut: true, dots: 'ellipsis', wrap: 'nowrap' }); // 監査の除外 (tests/audit/layout-allowlist.json) は、省略表示が付いている時だけ効く
+});
 
 test('下のボタン: 絵の右に字が付き、入っている間は押した形になる', async ({ page }) => {
     await boot(page, { n: 7 });

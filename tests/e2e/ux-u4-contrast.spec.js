@@ -240,11 +240,11 @@ test.describe('U-4: --line/--line2 文字色流用の再発防止 (実測)', () 
             await page.locator('#shelf-more').click();
             await expect(menu).toBeVisible();
             await settle();
-            await text(`${theme} メニューの行`, menu.locator('[data-act="edit"]'), { own: true });
-            await text(`${theme} 本棚を削除`, menu.locator('[data-act="delete"]'), { own: true });
-            await menu.locator('[data-act="delete"]').hover();
+            await text(`${theme} メニューの行`, menu.locator('[data-act="shelf-edit"]'), { own: true });
+            await text(`${theme} 本棚を削除`, menu.locator('[data-act="shelf-delete"]'), { own: true });
+            await menu.locator('[data-act="shelf-delete"]').hover();
             await page.waitForTimeout(250);
-            await text(`${theme} 本棚を削除 (載せた時)`, menu.locator('[data-act="delete"]'), { own: true });
+            await text(`${theme} 本棚を削除 (載せた時)`, menu.locator('[data-act="shelf-delete"]'), { own: true });
             await page.keyboard.press('Escape');
             await expect(menu).toHaveCount(0);
             await expect(feet.first()).toBeVisible();
