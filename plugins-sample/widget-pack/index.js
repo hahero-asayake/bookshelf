@@ -326,7 +326,7 @@ export function activate(api) {
         api.addUIButton({
             id: BTN_ID,
             label: `${KINDS[kind].label}で絞り込み中（解除）`,
-            title: '絞り込みを解除',
+            title: `「${KINDS[kind].label}」を解除`,
             iconName: 'filter',
             onClick: () => { clearMode(); api.refreshUI(); }
         });
@@ -340,7 +340,8 @@ export function activate(api) {
         if (cur && !(cur.isSpecial || cur.slug === 'all')) { clearMode(); return books; }
         return books.filter(b => pickSet.has(b.asin || b.bookId));
     });
-    api.registerActiveFilter({ isActive: () => !!mode, reset: () => clearMode() });
+    // label: 本棚の頭の下の「効いている条件」に、この名前の札が出る (label を知らない古い本体では無視される)
+    api.registerActiveFilter({ isActive: () => !!mode, reset: () => clearMode(), label: () => (mode ? KINDS[mode].label : '') });
 
     // ===== 描画 =====
     const hosts = new Map(); // 描いた host -> { id, config } (イベントで描き直す。同じウィジェットを2つ置いても別々に持つ)

@@ -162,7 +162,7 @@ test.describe('U-3(a) 検索で「本棚」と打つと本棚を全部出す', (
         const shelfRows = () => page.evaluate(() => {
             let g = null; const out = [];
             for (const el of document.querySelectorAll('#cmdk-results > *')) {
-                if (el.classList.contains('cmdk-group')) g = el.textContent.trim();
+                if (el.classList.contains('cmdk-group')) g = el.dataset.group;
                 else if (el.classList.contains('cmdk-item') && g === '本棚') out.push(el.textContent.replace(/\s+/g, ' ').trim());
             }
             return out;

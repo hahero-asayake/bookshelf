@@ -44,7 +44,8 @@
 //       それ以外の色とレイアウトは一覧に出るが選べない (公開側の描画は未対応=07)
 //   injectCSS(id, css) / removeCSS(id)     スコープ付き <style> 注入 (unload で自動除去)
 //   registerBookFilter(fn) / registerExportTransform(fn)  蔵書フィルタ / エクスポート変換
-//   registerActiveFilter({ isActive, reset? })  「自分は今フィルタ中」をコアに申告 (空状態判定が参照)
+//   registerActiveFilter({ isActive, reset?, label? })  「自分は今フィルタ中」をコアに申告 (空状態判定が参照)。
+//       label (字か、字を返す関数) と reset の両方が在れば、効いている条件の帯に札を出す (イシュー#1127)
 //   registerFilterItem({ id, label, options, match, defaultShown?, disabledReason?, onOpen? })  しぼり込みの項目を足す (加算スロット・#982)
 //     → 戻り値 { id, refilter() }。データが変わったら refilter() を呼ぶ (その項目で絞っている時だけコアが当て直す)
 //   getHighlightAsins()   Promise<Set<asin> | null>  ハイライトが1件以上在る本 (データが無い時 null・#982)
@@ -1170,22 +1171,43 @@ class BookshelfPluginAPI {
 
     // ===== アクティブフィルタ宣言フック（属性プロバイダ。ADR-041/043） =====
     // プラグインが「自分は今、表示を絞り込んでいる」とコアに申告する。コアの空状態判定
-    // (filterActive) が登録プロバイダにも尋ね、0 件時の文言と「絞り込みを解除」導線を正す。
-    // { isActive: () => boolean, reset?: () => void }
+    // (filterActive) が登録プロバイダにも尋ね、0 件時の文言と「すべて解除」の導線を正す。
+    // { isActive: () => boolean, reset?: () => void, label?: string | () => string }
+    //  - label と reset の両方が在れば、効いている間だけ条件の帯に札が出る。× は、その reset だけを呼ぶ。
+    //    表示の切り替え (シリーズまとめ等) は label を渡さない (いつも帯が出たままになるため)。
     //  - reset() の契約: 状態クリアのみに留め、再描画 (refreshUI/applyFilters) は呼ばない。
-    //    再描画はコアが「絞り込みを解除」押下時に applyFilters で 1 回だけ行う (二重描画回避)。
+    //    再描画はコアが「すべて解除」押下時に applyFilters で 1 回だけ行う (二重描画回避)。
     //  - reset() は冪等であること (複数回呼ばれても安全)。
-    registerActiveFilter({ isActive, reset } = {}, pluginId = this._pluginId) {
+    registerActiveFilter({ isActive, reset, label } = {}, pluginId = this._pluginId) {
         if (typeof isActive !== 'function') {
             console.warn('[pluginAPI] registerActiveFilter: isActive() function required');
             return null;
         }
-        const entry = { isActive, reset: typeof reset === 'function' ? reset : null, pluginId };
+        this._activeFilterSeq = (this._activeFilterSeq || 0) + 1;
+        const entry = { isActive, reset: typeof reset === 'function' ? reset : null, label: label ?? null, pluginId, id: `plugin:${this._activeFilterSeq}` };
         this._activeFilters.push(entry);
         return entry;
     }
     removeActiveFilter(entry) {
         this._activeFilters = this._activeFilters.filter(e => e !== entry);
+    }
+    /**
+     * 条件の帯に札を出す申告 (イシュー#1127)。[{ id, text, clear() }]
+     * openedBy: いまの一覧を openBookshelf で開いたプラグイン。label を渡さない古い写しでも、その分は「プラグインの絞り込み」と出す
+     * (利用者が押した物で絞られているのに、印が何も出ないのを防ぐ)
+     */
+    namedActiveFilters(openedBy = null) {
+        const list = [];
+        for (const e of this._activeFilters) {
+            if (!e.reset) continue; // 外せない物に × は出さない
+            try {
+                if (!e.isActive()) continue;
+                const text = String((typeof e.label === 'function' ? e.label() : e.label) ?? '').trim()
+                    || (openedBy && e.pluginId === openedBy ? 'プラグインの絞り込み' : '');
+                if (text) list.push({ id: e.id, text, clear: () => { try { e.reset(); } catch (err) { console.error('[activeFilter] reset error:', err); } } });
+            } catch (err) { console.error('[activeFilter] label error:', err); }
+        }
+        return list;
     }
     /** コアの空状態判定が呼ぶ: いずれかのプラグインが現在フィルタ中か */
     isAnyFilterActive() {
@@ -1194,7 +1216,7 @@ class BookshelfPluginAPI {
             catch (err) { console.error('[activeFilter] isActive error:', err); return false; }
         });
     }
-    /** コアの「絞り込みを解除」導線が呼ぶ: 登録プロバイダの reset を一括実行
+    /** コアの「すべて解除」導線が呼ぶ: 登録プロバイダの reset を一括実行
      *  (再描画はコア側で 1 回だけ行う前提。各 reset は状態クリアのみに留める)。pluginId を渡すとそのプラグインの分だけ */
     resetActiveFilters(pluginId = null) {
         for (const e of this._activeFilters) {

@@ -22,7 +22,7 @@ class _ShelfFilterBandMethods {
     }
 
     /**
-     * いま効いている条件。並びは 検索 → 評価 → 項目の表の順。
+     * いま効いている条件。並びは 検索 → 評価 → 項目の表の順 → 名前つきのプラグインの条件。
      * [{ id, text, clear() }]。clear は状態だけを変える (描き直しは呼ぶ側の applyFilters)
      */
     _activeConditions(ctx) {
@@ -54,6 +54,7 @@ class _ShelfFilterBandMethods {
             }
             list.push({ id: `item:${id}`, text: `${it.label} ${value}`, clear: () => { set.clear(); this._updateKindleFilterUI(); this._updateItemFilterUI(); } });
         }
+        list.push(...(this.pluginAPI?.namedActiveFilters?.(this._shelfOpenedBy) || []));
         return list;
     }
 
@@ -63,11 +64,12 @@ class _ShelfFilterBandMethods {
         if (input) input.value = '';
     }
 
-    /** 検索・評価・項目の選びを全部外す (状態と欄だけ)。効いていない項目の選びも残さない (イシュー#982) */
+    /** 検索・評価・項目・名前つきのプラグインの条件を全部外す (状態と欄だけ)。効いていない項目の選びも残さない (イシュー#982) */
     _clearConditionState() {
         this._clearSearchState();
         if (this.ratingFilter) this.ratingFilter.clear();
         Object.values(this._filterSelections()).forEach((s) => { if (s) s.clear(); });
+        (this.pluginAPI?.namedActiveFilters?.(this._shelfOpenedBy) || []).forEach((c) => c.clear());
         this._updateRatingFilterUI();
         this._updateKindleFilterUI();
         this._updateItemFilterUI();

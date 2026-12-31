@@ -98,9 +98,11 @@ test('項目を開くと、押した行は同じ高さに残る。送り切れ�
     // 送る余地が無い (一番上・中身が全部入る) 時: 前の行は開いたまま、押した行は動かない
     await page.setViewportSize({ width: 1280, height: 1000 });
     await expect.poll(async () => Math.round((await box(panel(page))).w)).toBe(340);
-    const y2 = (await box(row(page, 'source'))).y;
+    // 幅を変えた後は、上の知らせの帯が出入りして面ごと動く事が在る＝面の上端からの高さで比べる
+    const inPanel = async () => (await box(row(page, 'source'))).y - (await box(panel(page))).y;
+    const y2 = await inPanel();
     await row(page, 'source').click();
-    expect(Math.abs((await box(row(page, 'source'))).y - y2)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(await inPanel() - y2)).toBeLessThanOrEqual(0.5);
     await expect(sec(page, 'read')).toHaveAttribute('open', '');
     await expect(sec(page, 'source')).toHaveAttribute('open', '');
     // もう一度押すと閉じる

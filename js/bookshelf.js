@@ -1381,6 +1381,20 @@ class VirtualBookshelf {
             input.addEventListener('input', () => this._renderPaletteResults(input.value));
             input.addEventListener('keydown', (e) => this._onPaletteKeydown(e));
         }
+        document.getElementById('cmdk-close')?.addEventListener('click', () => this._closePalette());
+
+        // 欄の × と、0件の［検索の語を消去］。押してもフォーカスを欄に残す (スマホのキーボードを閉じない)
+        const clearSel = '#cmdk-input-clear, .cmdk-clear';
+        const keepFocus = (e) => { if (e.target.closest(clearSel)) e.preventDefault(); };
+        const pal = document.getElementById('command-palette');
+        pal?.addEventListener('pointerdown', keepFocus);
+        pal?.addEventListener('mousedown', keepFocus);
+        pal?.addEventListener('click', (e) => {
+            if (!e.target.closest(clearSel)) return;
+            input.value = '';
+            this._renderPaletteResults('');
+            input.focus({ preventScroll: true });
+        });
 
         const results = document.getElementById('cmdk-results');
         if (results) {
@@ -1418,15 +1432,36 @@ class VirtualBookshelf {
         input.value = '';
         this._renderPaletteResults('');
         this._surface().open('command-palette', { close: (o) => this._closePalette(o) });
+        this._paletteKbOff?.();
+        this._paletteKbOff = this._watchPaletteKeyboard(pal);
         // その場で入れる (開いた直後に打った字を落とさない)。後から別の口が取った時のために次の番でも入れ直す。
         // 欄は空にしてあるので select() はしない (次の番で select すると、その間に打った字が次の字で消える)
         input.focus();
         setTimeout(() => { if (document.activeElement !== input && !pal.hidden) input.focus(); }, 0);
     }
 
+    // スマホのキーボードが出ている間、窓の下端をキーボードの上端より上に収める (設計書24 K-5 の目25)。
+    // 残りが少ない時 (横向きなど) は、上の余白も詰める。閉じる時に返り値で外す
+    _watchPaletteKeyboard(pal) {
+        const panel = pal.querySelector('.cmdk-panel');
+        const reset = () => { panel.style.marginTop = ''; panel.style.maxHeight = ''; };
+        const off = window.viewport.watchKeyboard((kb) => {
+            const ih = window.innerHeight;
+            if (kb.visTop <= 0 && kb.visBottom >= ih) { reset(); return; }
+            const base = pal.getBoundingClientRect().top; // 保存の失敗の帯が出ている間は 0 より下
+            const from = Math.max(base, kb.visTop);
+            const room = (gap) => kb.visBottom - from - gap - 8;
+            const gap = room(ih * 0.12) < 200 ? 8 : ih * 0.12;
+            panel.style.marginTop = `${Math.round(from - base + gap)}px`;
+            panel.style.maxHeight = `${Math.floor(Math.max(0, Math.min(ih * 0.7, room(gap))))}px`;
+        }, { box: pal });
+        return () => { off(); reset(); };
+    }
+
     _closePalette({ fromHistory = false, silent = false } = {}) {
         const pal = document.getElementById('command-palette');
         if (!pal) return;
+        this._paletteKbOff?.(); this._paletteKbOff = null;
         // 隠す前に入力欄のフォーカスを外す (持ったまま隠すと WebKit で次の Tab が動かない)。
         // 戻し先は重なり管理役の close が開く前の所へ戻す。本・本棚の行き先は _runPaletteIndex が決める
         const ae = document.activeElement;
@@ -1594,10 +1629,11 @@ class VirtualBookshelf {
     _renderPaletteResults(query) {
         const results = document.getElementById('cmdk-results');
         if (!results) return;
-        const q = (query || '').trim().toLowerCase();
+        const sq = window.SearchText.query(query); // 本棚の検索と同じ比べ方 (空白・全角と半角・大小を区別しない)
+        const q = window.SearchText.norm(query);
         const items = [];
 
-        const matches = (text) => !q || (text || '').toLowerCase().includes(q);
+        const matches = (text) => sq.empty || sq.hit(text);
 
         // 0) 最近使ったもの (何も打っていない時だけ・一番上)。下の群からは消さない
         const cmds = this._paletteCommands();
@@ -1627,14 +1663,16 @@ class VirtualBookshelf {
             if (shelfCategory || matches(entry.label) || matches(entry.id)) items.push(this._paletteSmartItem(entry));
         }
 
-        // 3) 本 (query があるときのみ、上位 30 件)。除外済みの本は出さない。
+        // 3) 本 (query があるときのみ、上位 30 件)。除外済みの本は出さない。31冊目が在ったら見出しにそう書く
+        const BOOK_MAX = 30;
+        let moreBooks = false;
         if (q) {
             let count = 0;
             const excludedSet = new Set((this.userData._storage && this.userData._storage.exclusions) || []);
             for (const book of (this.books || [])) {
-                if (count >= 30) break;
                 if (excludedSet.has(book.asin)) continue;
-                if (matches(book.title) || matches(book.authors) || matches(book.asin)) {
+                if (sq.hitBook(book) || matches(book.asin)) {
+                    if (count >= BOOK_MAX) { moreBooks = true; break; }
                     items.push(this._paletteBookItem(book));
                     count++;
                 }
@@ -1645,15 +1683,18 @@ class VirtualBookshelf {
         this._paletteActive = 0;
 
         if (items.length === 0) {
-            results.innerHTML = `<div class="cmdk-empty">該当なし</div>`;
+            results.innerHTML = `<div class="cmdk-empty"><div>該当なし</div><button type="button" class="btn btn-secondary cmdk-clear">検索の語を消去</button></div>`;
             return;
         }
 
+        const counts = {};
+        items.forEach((it) => { counts[it.group] = (counts[it.group] || 0) + 1; });
+        const bookGroup = moreBooks ? items[items.length - 1].group : null; // 本はいつも最後の群
         let html = '';
         let lastGroup = null;
         items.forEach((it, idx) => {
             if (it.group !== lastGroup) {
-                html += `<div class="cmdk-group">${it.group}</div>`;
+                html += `<div class="cmdk-group" data-group="${it.group}">${it.group} <span>${counts[it.group]}件${it.group === bookGroup ? 'まで表示' : ''}</span></div>`;
                 lastGroup = it.group;
             }
             const iconHtml = it.iconValue

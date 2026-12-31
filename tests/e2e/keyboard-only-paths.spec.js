@@ -224,7 +224,7 @@ test('⌘K の最近使ったもの: 空で開くと一番上に新しい順で�
         const out = [];
         let group = null;
         document.querySelectorAll('#cmdk-results > *').forEach((el) => {
-            if (el.classList.contains('cmdk-group')) { group = { name: el.textContent.trim(), items: [] }; out.push(group); }
+            if (el.classList.contains('cmdk-group')) { group = { name: el.dataset.group, items: [] }; out.push(group); }
             else if (el.classList.contains('cmdk-item') && group) group.items.push(el.textContent.trim().replace(/\s+/g, ' '));
         });
         return out;

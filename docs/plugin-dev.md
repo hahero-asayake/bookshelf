@@ -555,7 +555,7 @@ api.registerCommand({
 | `setWidgetConfig(el, partial)` | 自分のウィジェットの、置いた1枚（並びの行）の `config` に `partial`（素のオブジェクト）を混ぜて保存する。描き直さない。同じウィジェットを2枚置けば別々の `config` を持つ。戻り値は `Promise<boolean>`（自分のウィジェットでない・保存できない時は `false`）。 |
 | `removeWidget(id)` | ウィジェットを外す。 |
 | `registerBookFilter(fn)` | 蔵書の一覧を絞り込む関数を足す。 |
-| `registerActiveFilter({ isActive, reset? })` | 「いま絞り込み中か」をアプリに伝える。 |
+| `registerActiveFilter({ isActive, reset?, label? })` | 「いま絞り込み中か」をアプリに伝える。`label` を渡すと、本棚の頭の下に条件の札が出る。 |
 | `removeActiveFilter(entry)` | `registerActiveFilter` の返り値を渡して外す。 |
 | `registerFilterItem({ id, label, options, match, defaultShown?, disabledReason?, onOpen? })` | 本棚のしぼり込みに項目を足す。返り値は `{ id, refilter() }`。 |
 | `removeFilterItem(id)` | 足した項目を外す。 |
@@ -576,7 +576,7 @@ api.registerCommand({
 - `registerWidget`: `render(host, app, config)`。ホームがまだ無い時と、id が使われている時は `null` を返します。`allowedSizes` は `'sm'`（3列）・`'md'`（6列）・`'lg'`（9列）・`'xl'`（12列）から選びます（古い `allowedSpans` の列数の配列も受け付け、近い大きさに読み替えます）。プラグインを無効にしている間も、ホームに置いた位置は残ります。`defaultLayout` は並びを一度も保存していない人と「最初の並びに戻す」だけに効きます。
 - `renderMarkdown`: 返りは HTML の文字列（空・`null` は `''`）。包みに class `md-body` を付けて `innerHTML` に入れます。
 - `registerBookFilter`: `fn(books) => books` を絞り込みの最後に順に当てます。配列以外を返す・例外を投げると、その関数は無視されます。1つずつ外す口は無く、無効にした時にまとめて外れます。
-- `registerActiveFilter`: 絞り込みで0件になった時の文言と「すべて解除」が正しく出ます。`reset()` は状態を戻すだけにし、描き直さず、何度呼ばれても同じ結果にします。別の本棚へ移った時・利用者が「絞り込みを解除」を押した時のほか、自分が `openBookshelf` で開いた本棚を利用者が開き直した時（ホームから戻る・左の列で押す）にも、自分の分だけ呼ばれます。本の詳細から戻った時は呼ばれません。
+- `registerActiveFilter`: 絞り込みで0件になった時の文言と「すべて解除」が正しく出ます。`reset()` は状態を戻すだけにし、描き直さず、何度呼ばれても同じ結果にします。別の本棚へ移った時・利用者が「すべて解除」を押した時のほか、自分が `openBookshelf` で開いた本棚を利用者が開き直した時（ホームから戻る・左の列で押す）にも、自分の分だけ呼ばれます。本の詳細から戻った時は呼ばれません。`label`（字か、字を返す関数）と `reset` の両方を渡すと、効いている間だけ条件の札が出て、× はその `reset` だけを呼びます。まとめ表示のような表示の切り替えでは `label` を渡しません（札がいつも出たままになるため）。
 - `registerFilterItem`: 項目はアプリの項目の後ろに並び、設定 → 表示「しぼり込みに出す項目」にも行が出ます。`options` は `[{ value, label }]`、`match(book, selected)` は選んだ値（Set）のどれかに当たれば `true` を返します（項目の中は「どれか」、項目どうしは「全部」）。`defaultShown({ hasNonManual })` は設定で選ぶ前に出すか。`disabledReason()` が空でない字を返す間は選べず、その字が見出しの右に出て、絞り込みは効きません。`onOpen()` は絞り込みを開いた時に呼ばれます（データはここで読む）。データが変わったら `refilter()` を呼びます（その項目で絞っている時だけ描き直ります）。id がアプリの項目と同じ・形が足りない時は `null` です。無効にすると項目は外れ、選んでいた値も外れます。
 - `registerExportTransform`: `fn(state) => state` を順に当てます。効くのは設定からのバックアップの書き出しだけで、公開ページには効きません。
 - `registerBookMemoTemplate`: 決まりは [5章の長文メモのテンプレート](#長文メモのテンプレート)。登録済みの id は `null`。

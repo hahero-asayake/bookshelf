@@ -7648,12 +7648,14 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
     display: flex;
     align-items: center;
     gap: 0.55rem;
-    padding: 0.8rem 0.95rem;
+    padding: 0.4rem 0.95rem;
     border-bottom: 1px solid var(--line2, #eef0f4);
 }
 .cmdk-input-icon { color: var(--muted, #8a90a0); display: inline-flex; }
+.cmdk-input-row > .clear-field { flex: 1; min-width: 0; }
 .cmdk-input {
-    flex: 1;
+    width: 100%;
+    padding: 0.4rem 38px 0.4rem 0; /* 右は × の分 */
     border: none;
     outline: none;
     background: none;
@@ -7661,6 +7663,8 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
     font-family: inherit;
     color: var(--fg, #1c1e26);
 }
+.cmdk-input:placeholder-shown { padding-right: 0; }
+.cmdk-close { display: none; } /* 狭い幅だけ (「Esc」の字の代わり) */
 .cmdk-esc-kbd {
     font-size: 0.7rem;
     color: var(--muted, #8a90a0);
@@ -7718,6 +7722,7 @@ body.plugin-dark .status-row.status-update { background: var(--accent-bg); }
     color: var(--muted, #8a90a0);
     font-size: 0.85rem;
 }
+.cmdk-empty .btn { margin-top: 0.8rem; }
 .cmdk-footer {
     display: flex;
     gap: 1rem;
@@ -8364,6 +8369,9 @@ body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var
     /* ⌘K パレット: タッチ端末ではキーボード操作ヒント (↑↓/↵/Esc) を隠す */
     .cmdk-footer,
     .cmdk-esc-kbd { display: none; }
+    .cmdk-close { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-height: 36px; padding: 0 0.6rem; font-size: 0.85rem; }
+    .cmdk-input-row { gap: 0.4rem; padding: 0.4rem 0.5rem 0.4rem 0.7rem; }
+    .cmdk-input::placeholder { font-size: 14px; } /* 幅320 でも欄の案内の字が切れない */
 
     /* iOS は font-size<16px の入力に focus すると自動ズームする (viewport の maximum-scale は
        a11y のため設定しない方針)。全フォームコントロールを 16px に統一してズームを止める。

@@ -106,3 +106,35 @@ describe('スコープ登録と unregisterPlugin での解除', () => {
         expect(api.getPluginContributions('p2')).not.toContain('filter');
     });
 });
+
+describe('namedActiveFilters (条件の帯の札・イシュー#1127)', () => {
+    it('label と reset の両方が在り、効いている物だけを返す。label は字でも関数でもよい', () => {
+        const api = new window.BookshelfPluginAPI({});
+        const reset = vi.fn();
+        api.registerActiveFilter({ isActive: () => true, reset, label: 'A' });
+        api.registerActiveFilter({ isActive: () => true, reset: () => {}, label: () => ' B ' });
+        api.registerActiveFilter({ isActive: () => false, reset: () => {}, label: 'C' });
+        api.registerActiveFilter({ isActive: () => true, label: 'D' });
+        api.registerActiveFilter({ isActive: () => true, reset: () => {} });
+        const list = api.namedActiveFilters();
+        expect(list.map((c) => c.text)).toEqual(['A', 'B']);
+        expect(new Set(list.map((c) => c.id)).size).toBe(2);
+        list[0].clear();
+        expect(reset).toHaveBeenCalledTimes(1);
+    });
+    it('label が無くても、いまの一覧を開いたプラグインの分だけは出す', () => {
+        const api = new window.BookshelfPluginAPI({});
+        api.forPlugin('p1').registerActiveFilter({ isActive: () => true, reset: () => {} });
+        api.forPlugin('p2').registerActiveFilter({ isActive: () => true, reset: () => {} });
+        expect(api.namedActiveFilters('p1').map((c) => c.text)).toEqual(['プラグインの絞り込み']);
+        expect(api.namedActiveFilters()).toEqual([]);
+    });
+    it('例外を投げる申告が在っても、ほかの札は出る', () => {
+        const api = new window.BookshelfPluginAPI({});
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        api.registerActiveFilter({ isActive: () => { throw new Error('x'); }, reset: () => {}, label: 'A' });
+        api.registerActiveFilter({ isActive: () => true, reset: () => {}, label: 'B' });
+        expect(api.namedActiveFilters().map((c) => c.text)).toEqual(['B']);
+        spy.mockRestore();
+    });
+});
