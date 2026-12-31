@@ -6403,6 +6403,36 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
     margin: 0 -0.9rem 0.8rem;
     font-size: 0.85rem;
 }
+/* 効いている条件の帯 (イシュー#1127・設計書24 K-3・ADR-270)。頭の下の余白を負の margin で打ち消し、幅いっぱいに置く。
+   高さ45 (上の線を入れて)。札は .sc-tag、入らない時は「ほかN件」(.sc-more)。1つ目の札でも入らない時だけ字を切る (.is-tight) */
+.shelf-cond {
+    display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: 45px;
+    margin: 0.4rem -0.9rem -0.4rem; padding: 0 14px;
+    border-top: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: 13px; line-height: 1;
+}
+.shelf-cond[hidden] { display: none; }
+.sc-count { flex: none; font-weight: 600; white-space: nowrap; }
+.sc-tags { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.sc-tag {
+    flex: none; display: inline-flex; align-items: center; height: 28px; padding-left: 8px;
+    border-radius: 4px; background: var(--accent-bg); white-space: nowrap;
+}
+.sc-label { line-height: 28px; }
+.sc-x, .sc-more, .sc-all { position: relative; flex: none; border: 0; background: none; color: inherit; font: inherit; line-height: 1; white-space: nowrap; cursor: pointer; }
+.sc-x { width: 26px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.sc-more { height: 28px; padding: 0 8px; border-radius: 4px; background: var(--bg); }
+.sc-all { height: 28px; padding: 0 4px; color: var(--accent-text); font-size: 14px; }
+.sc-x::after, .sc-more::after, .sc-all::after { content: ""; position: absolute; inset: -8px 0; } /* 押せる範囲は帯の高さいっぱい */
+.sc-x:focus-visible, .sc-more:focus-visible { outline-offset: -2px; } /* .sc-tags の端で枠が切れない */
+.sc-tags.is-tight .sc-tag:first-child { flex: 0 1 auto; min-width: 0; }
+.sc-tags.is-tight .sc-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (hover: hover) { .sc-all:hover { text-decoration: underline; } }
+@media (max-width: 900px) {
+    .shelf-cond { gap: 6px; padding: 0 10px; margin-left: -0.6rem; margin-right: -0.6rem; }
+    .sc-tags { gap: 6px; }
+    .sc-all { font-size: 13px; }
+}
+
 /* タイトル(アイコン+名前/説明) + ツールバーの行 */
 .bvh-main {
     display: flex;

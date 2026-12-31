@@ -702,18 +702,10 @@ class VirtualBookshelf {
                 this._openSettingsModal('setting-filter-items');
             });
         }
-        // 下端の帯の「すべて解除」: ポップオーバーの選び (評価と各項目) を全部外す。検索欄はポップオーバーの外なので残す (イシュー#982)
+        // 面の下端の「すべて解除」: 検索まで外す (条件の帯の「すべて解除」と同じ範囲・ADR-270)
         const filterResetAll = document.getElementById('filter-reset-all');
-        if (filterResetAll) {
-            filterResetAll.addEventListener('click', () => {
-                if (this.ratingFilter) this.ratingFilter.clear();
-                Object.values(this._filterSelections()).forEach(s => { if (s) s.clear(); });
-                this._updateRatingFilterUI();
-                this._updateKindleFilterUI();
-                this._updateItemFilterUI();
-                this.applyFilters();
-            });
-        }
+        if (filterResetAll) filterResetAll.addEventListener('click', () => this._clearAllConditions());
+        this._setupShelfCondBand();
         // 新しい項目 (読了・メモ・追加の仕方・本棚・購入日の期間) の節と設定のチェックを表から描く (イシュー#982)
         this._renderFilterItemSections();
         this._syncFilterItems();
@@ -1273,6 +1265,7 @@ class VirtualBookshelf {
                 if (!pop || pop.hidden) continue;
                 if (pop.contains(e.target)) continue;
                 if (btn && btn.contains(e.target)) continue;
+                if (popId === 'filter-popover' && e.target.closest?.('.sc-more')) continue; // 条件の帯の「ほかN件」も、この面を開くボタン
                 hide(pop, 'backdrop');
             }
         });
@@ -2222,7 +2215,7 @@ class VirtualBookshelf {
     }
 
     search(query) {
-        this.searchQuery = query.toLowerCase();
+        this.searchQuery = query; // 打った字のまま持つ (帯の札に出す)。そろえて比べるのは SearchText
         this.applyFilters();
     }
 
@@ -2250,20 +2243,12 @@ class VirtualBookshelf {
     }
 
     /**
-     * 検索・評価・プラグイン由来の絞り込みをまとめて解除する共通ヘルパ。
+     * 本棚を移る時に、検索・評価・項目・プラグイン由来の絞り込みをまとめて解除する。
      * 状態クリアと入力欄/インジケータの同期のみで、再描画は呼び出し側の applyFilters() に任せる。
-     * 利用元: 本棚切替 (switchBookshelf) / 空状態の「絞り込みを解除」ボタン。
+     * 利用者が押す「すべて解除」は _clearAllConditions (js/screens/shelf-filter-band.js)。
      */
     _resetFilters() {
-        this.searchQuery = '';
-        if (this.ratingFilter) this.ratingFilter.clear();
-        // 項目の選びは全部消す (効いていない項目の選びも残さない・イシュー#982)
-        Object.values(this._filterSelections()).forEach(s => { if (s) s.clear(); });
-        const si = document.getElementById('search-input');
-        if (si) si.value = '';
-        if (typeof this._updateRatingFilterUI === 'function') this._updateRatingFilterUI();
-        if (typeof this._updateKindleFilterUI === 'function') this._updateKindleFilterUI();
-        if (typeof this._updateItemFilterUI === 'function') this._updateItemFilterUI();
+        this._clearConditionState();
         // プラグイン由来のフィルタ (registerActiveFilter) も解除。各 reset は状態クリアのみの契約。
         if (this.pluginAPI && typeof this.pluginAPI.resetActiveFilters === 'function') this.pluginAPI.resetActiveFilters();
     }
@@ -2599,6 +2584,8 @@ class VirtualBookshelf {
         const fActive = this._activeFilterItems(fCtx);
         const fSel = this._filterSelections();
         const fAny = window.FilterItems ? window.FilterItems.anySelected(fSel, fActive) : false;
+        const search = window.SearchText.query(this.searchQuery);
+        const hold = this._beginShelfHold(fCtx); // 条件の帯の出し入れで、見ていた本を動かさない (イシュー#1127)
         this.filteredBooks = this.books.filter(book => {
             if (smartSet && !smartSet.has(book.asin)) return false;
             // Bookshelf filter: 特殊本棚 (all) は全件、それ以外は books 配列で絞り込み
@@ -2625,13 +2612,8 @@ class VirtualBookshelf {
             }
 
             // Search filter
-            if (this.searchQuery) {
-                const searchText = `${book.title} ${book.authors}`.toLowerCase();
-                if (!searchText.includes(this.searchQuery)) {
-                    return false;
-                }
-            }
-            
+            if (!search.empty && !search.hitBook(book)) return false;
+
             return true;
         });
         
@@ -2647,6 +2629,7 @@ class VirtualBookshelf {
         if (resultCount) resultCount.textContent = `${this.filteredBooks.length} 冊`;
 
         this.applySorting();
+        this._endShelfHold(hold);
     }
 
     // イシュー#398: 本棚一覧 (applySorting) とホームの本棚ハイライト (_getLibrarySortedAsins) が
@@ -2920,19 +2903,16 @@ class VirtualBookshelf {
         if (!pop) return;
         const FI = window.FilterItems;
         const sels = { rating: this.ratingFilter, ...this._filterSelections() };
-        let any = false;
         pop.querySelectorAll('[data-filter-count]').forEach(el => {
             const set = sels[el.dataset.filterCount];
             const it = FI && FI.byId ? FI.byId(el.dataset.filterCount) : null;
             let n = set ? set.size : 0;
             if (n && it && it.kind === 'range' && FI.rangeOf) { const r = FI.rangeOf(set); n = (r.from || r.to) ? 1 : 0; }
-            const sec = el.closest('.fp-section');
-            if (n && !(sec && sec.hidden)) any = true;
             el.textContent = n ? String(n) : '';
             el.hidden = !n;
         });
         const all = document.getElementById('filter-reset-all');
-        if (all) all.hidden = !any;
+        if (all) all.hidden = this._activeConditions().length === 0;
         // 行の右の「今の選び」の要約 (選んだ字を「・」でつなぐ・購入日は期間の字)。選びが無ければ空
         pop.querySelectorAll('[data-filter-sum]').forEach(el => {
             const id = el.dataset.filterSum;
@@ -3311,7 +3291,7 @@ class VirtualBookshelf {
         // 本棚が元から空のケース ((a) が false) は通常の空状態に落とす。
         const pluginFilterActive = (this._countBeforePluginFilters || 0) > 0
             && !!(this.pluginAPI && typeof this.pluginAPI.isAnyFilterActive === 'function' && this.pluginAPI.isAnyFilterActive());
-        const filterActive = !!this.searchQuery || (this.ratingFilter && this.ratingFilter.size > 0) || this._itemFiltersActive() || pluginFilterActive;
+        const filterActive = this._activeConditions().length > 0 || pluginFilterActive;
         const shelf = this.userData.bookshelves?.find(b => b.id === this.currentBookshelf);
         const smartEntry = this._smartShelfOf(this.currentBookshelf);
         const isAll = !smartEntry && (!this.currentBookshelf || (shelf && shelf.isSpecial));
@@ -3330,10 +3310,7 @@ class VirtualBookshelf {
 
         if (filterActive) {
             head('search-x', '条件に合う本がありません', '検索や絞り込みを外すと表示されます。');
-            action('絞り込みを解除', false, () => {
-                this._resetFilters();
-                this.applyFilters();
-            });
+            action('すべて解除', false, () => this._clearAllConditions({ emptyScreen: true }));
         } else if (smartEntry && (this.books || []).length > 0) {
             // イシュー#942 (表 #7): 自動の本棚の空は、プラグインが渡す入れ方の文 (emptyText)。「追加できます」は出さない
             head(smartEntry.icon || 'sparkles', `「${smartEntry.label}」にはまだ本がありません`, smartEntry.emptyText);

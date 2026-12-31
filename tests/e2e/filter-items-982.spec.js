@@ -1,5 +1,5 @@
 // イシュー#982: 本棚のしぼり込みの項目を設定＞表示で出し入れする・新しい6つの項目 (読了・メモ・ハイライト・追加の仕方・本棚・購入日の期間)。
-// 画面の経路 (ポップオーバーの押し・設定のチェック・「項目を選ぶ」・空の時の「絞り込みを解除」) を通して確かめる。
+// 画面の経路 (ポップオーバーの押し・設定のチェック・「項目を選ぶ」・空の時の「すべて解除」) を通して確かめる。
 import { test, expect } from './helpers/test-base.js';
 import { escapeOutOfSettings, openSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
@@ -242,7 +242,7 @@ test('項目どうしは AND・選んだまま設定で隠すと本が戻り印�
     await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
 });
 
-test('0冊の空の時の字と「絞り込みを解除」で全部外れる・本棚の切り替えで外れる', async ({ page }) => {
+test('0冊の空の時の字と「すべて解除」で全部外れる・本棚の切り替えで外れる', async ({ page }) => {
     await boot(page);
     await openFilter(page);
     await (await openSeg(page, 'source', 'manual')).click();
@@ -251,7 +251,7 @@ test('0冊の空の時の字と「絞り込みを解除」で全部外れる・�
     await page.keyboard.press('Escape');
     await expect(page.locator('#bookshelf .bse-title')).toContainText('条件に合う本がありません');
     await expect(page.locator('#bookshelf .bookshelf-empty')).toContainText('検索や絞り込みを外すと表示されます。');
-    await page.locator('#bookshelf .bookshelf-empty .btn', { hasText: '絞り込みを解除' }).click();
+    await page.locator('#bookshelf .bookshelf-empty .btn', { hasText: 'すべて解除' }).click();
     await expect(books(page)).toHaveCount(5);
     await expect(page.locator('#toggle-filter')).not.toHaveClass(/has-active-filter/);
     await openFilter(page);
