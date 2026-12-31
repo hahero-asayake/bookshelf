@@ -108,7 +108,8 @@ test('★無し・READ でない本に「なし」の行 → 日付を入れる�
     const input = row(page).locator('input[type="date"]');
     await expect(radio(page, 'なし')).toBeFocused();
     await expect(row(page).getByRole('button', { name: '消す' })).toHaveCount(0);
-    const day = `${thisYear}-01-02`;
+    // いつ流しても今日以前で、今年に数える日は1月1日だけ (1月2日だと、1月1日に流した時に未来の日として断られる)
+    const day = `${thisYear}-01-01`;
     await input.fill(day);
     await row(page).getByRole('button', { name: '決定' }).click();
     await expect(row(page).locator('.bd-readdate-v')).toHaveText(label(day));
