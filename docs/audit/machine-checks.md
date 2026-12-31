@@ -46,8 +46,8 @@
 | import | 取込（最初の表示と、折りたたみを全部開いた状態） | import-modal | 取込モーダル | 全部 |
 | add-book | 本の手動追加 | add-book-modal | 手動追加モーダル | 全部 |
 | exclusions | 除外一覧 | exclusions-modal | 除外一覧モーダル | 全部 |
-| shelves-manage | 本棚管理 | bookshelf-modal | 本棚管理モーダル | 全部 |
-| shelf-form | 本棚フォーム | bookshelf-form-modal | 本棚フォームモーダル | 全部 |
+| shelves-manage | 本棚管理（一覧だけ） | shelves-page | 本棚管理のページ | 全部 |
+| shelf-form | 本棚管理の編集の欄（本棚を1つ足して、その欄を開いた状態） | shelves-page | 本棚管理のページ | 全部 |
 | icon-picker | アイコンピッカー | icon-picker-modal | アイコンピッカー | 全部 |
 | descendants-pick | 子孫選択 | descendants-pick-modal | 子孫選択モーダル | 全部 |
 | publish-list | 記事の一覧 | publish-pages-modal | 公開記事モーダル (一覧＋エディタ) | 全部 |
@@ -97,7 +97,7 @@
 | exclusions | `showExclusionsModal()` |
 | shelves-manage | `showBookshelfManager()` |
 | shelf-form | `#add-bookshelf` を押す。または `showBookshelfForm()` |
-| icon-picker | 本棚フォームのアイコンのボタンを押す。または `openIconPicker()` |
+| icon-picker | 本棚管理の編集の欄のアイコンのボタンを押す。または `openIconPicker()` |
 | publish-list | `openPublishPagesModal()`（記事0件） |
 | publish-list-filled | 記事の見本を保存先に入れて `openPublishPagesModal()`。見張りの範囲のカードの絵が出そろうまで待つ |
 | art-list-sheet | 記事のある一覧で `#art-list-sort-btn`（並び順と絞り込み）を押す |

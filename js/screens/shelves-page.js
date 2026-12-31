@@ -207,7 +207,7 @@ class _ShelvesPageMethods {
         row.style.setProperty('--d', node.depth);
         row.innerHTML = `${this._shelfLines(node, { path, cur, folded })}
             <span class="shelf-grip" ${bs.isSpecial ? 'title="移動不可"' : `title="「${name}」を移動"`} aria-hidden="true">${ico(bs.isSpecial ? 'lock' : 'grip-vertical', bs.isSpecial ? 14 : 16)}</span>
-            <span class="shelf-icon" aria-hidden="true">${ico(bs.iconName || 'library', 16)}</span>
+            <span class="shelf-icon" data-icon-value="${esc(bs.iconName || 'library')}" data-icon-size="16" aria-hidden="true">${ico(bs.iconName || 'library', 16)}</span>
             <button type="button" class="shelf-name" data-act="toggle-edit" aria-expanded="${node === cur}"><b>${name}</b>${folded ? `<small>子の本棚 ${node.kids.length}</small>` : ''}</button>
             <span class="shelf-covers" aria-hidden="true">${covers}</span>
             <span class="shelf-count book-count">${asins.length}冊</span>
@@ -269,7 +269,7 @@ class _ShelvesPageMethods {
         }
         el.style.setProperty('--d', node.depth);
         el.setAttribute('aria-label', `「${bs.name || ''}」の編集`);
-        el.querySelector('#bookshelf-icon-trigger').innerHTML = `${ico(bs.iconName || 'library', 18)}${ico('chevron-down', 12)}`;
+        el.querySelector('#bookshelf-icon-trigger').innerHTML = `<span data-icon-value="${esc(bs.iconName || 'library')}" data-icon-size="18">${ico(bs.iconName || 'library', 18)}</span>${ico('chevron-down', 12)}`; // data-icon-value: 後から読み込む形のアイコンが、そろったら差し替わる (js/icons.js)
         const sel = el.querySelector('#bookshelf-parent');
         const allName = esc((bm.getBySlug('all') || {}).name || 'すべての本');
         if (bs.isSpecial) { sel.innerHTML = '<option value="">なし</option>'; sel.disabled = true; } else {
@@ -401,10 +401,11 @@ class _ShelvesPageMethods {
             if (conflict) { toast(bm.nameConflictMessage(conflict.name, parent, 'move')); this.renderBookshelfList(); return; }
             bm.restartUnder(key, parent);
             this._afterShelfChange([bs]);
-            return;
-        }
-        await this._moveShelf(key, { parent, before: null });
+        } else await this._moveShelf(key, { parent, before: null });
         this.renderBookshelfList(); // やめた時に、欄を元の親へ戻す
+        // 同じ名前で保存を止めていた時は、新しい親で見直す (通れば保存し、赤い字を消す)
+        const field = this._shelfEditor && this._shelfEditor.querySelector('#bookshelf-name');
+        if (this._shelfEditKey === key && field && field.getAttribute('aria-invalid')) this._commitShelfText(key, 'parent');
     }
 
     _stepShelf(key, dir) {

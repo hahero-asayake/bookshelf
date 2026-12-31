@@ -159,7 +159,7 @@ test.describe('#670 除外した本と自作の本棚', () => {
         await expect.poll(readStats, { message: '読書統計の本棚別 Top5' }).toMatchObject({ '親の本棚': '2', '子の本棚': '1' });
         // 本棚の管理一覧
         await page.evaluate(() => window.bookshelf.showBookshelfManager());
-        await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
+        await expect(page.locator('#shelves-page')).toHaveClass(/show/);
         await expect.poll(() => readCounts('#bookshelves-list'), { message: '管理一覧の冊数' }).toEqual({ p: '2冊', c: '1冊' });
     });
 

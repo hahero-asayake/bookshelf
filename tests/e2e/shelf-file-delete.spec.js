@@ -13,6 +13,7 @@ import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder } from './helper
 import { pinnedMemoLanded } from './helpers/plugin-store.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
+import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
 // 画面の操作が詰まった時に、テスト全体の制限時間 (60秒) まで待たずに落とす
 test.use({ actionTimeout: 10_000 });
@@ -110,10 +111,9 @@ async function createShelf(page, remote, name, { parentSlug } = {}) {
     } else {
         await pressAddShelf(page);
     }
-    await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+    await expect(shelfEditor(page)).toBeVisible();
     await page.locator('#bookshelf-name').fill(name);
-    await page.locator('#save-bookshelf-form').click();
-    await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+    await leaveShelves(page);
     let slug;
     await expect.poll(async () => {
         slug = (await remoteSlugs(remote)).find((s) => !before.includes(s));
@@ -186,10 +186,9 @@ for (const { name, boot } of BACKENDS) {
 
             await openTreeMenu(page, slug);
             await page.locator('#tree-node-menu [data-act="edit"]').click();
-            await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+            await expect(shelfEditor(page)).toBeVisible();
             await page.locator('#bookshelf-name').fill('改名後');
-            await page.locator('#save-bookshelf-form').click();
-            await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+            await leaveShelves(page);
 
             await expect.poll(async () => ((await remote.readJSON(shelfFile(slug))) || {}).name, { message: '新しい名前が保存先に届く' }).toBe('改名後');
             expect(await remote.list('private/bookshelves')).toEqual(['all.json', `${slug}.json`]);
@@ -219,8 +218,7 @@ for (const { name, boot } of BACKENDS.filter((b) => b.name !== 'ローカルフ�
             await openTreeMenu(page, keeper);
             await page.locator('#tree-node-menu [data-act="edit"]').click();
             await page.locator('#bookshelf-name').fill('残す本棚 (改名)');
-            await page.locator('#save-bookshelf-form').click();
-            await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+            await leaveShelves(page);
             await expect.poll(() => (remote.readJSON(shelfFile(keeper)) || {}).name, { message: '次の保存が届く' }).toBe('残す本棚 (改名)');
             expect(remote.has(shelfFile(slug)), '次の保存で消える').toBe(false);
         });
@@ -235,8 +233,7 @@ for (const { name, boot } of BACKENDS.filter((b) => b.name !== 'ローカルフ�
             remote.failNextWrites(1, { path: shelfFile(ghost) });
             await pressAddShelf(page);
             await page.locator('#bookshelf-name').fill('届かない本棚');
-            await page.locator('#save-bookshelf-form').click();
-            await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+            await leaveShelves(page);
             await expect.poll(() => remote.failuresLeft(), { message: '作成後の保存が失敗する' }).toBe(0);
             await page.waitForTimeout(1500);
             expect(remote.has(shelfFile(ghost)), '保存先にはまだ無い').toBe(false);
@@ -247,8 +244,7 @@ for (const { name, boot } of BACKENDS.filter((b) => b.name !== 'ローカルフ�
             await openTreeMenu(page, keeper);
             await page.locator('#tree-node-menu [data-act="edit"]').click();
             await page.locator('#bookshelf-name').fill('残す本棚 (改名)');
-            await page.locator('#save-bookshelf-form').click();
-            await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+            await leaveShelves(page);
             await expect.poll(() => (remote.readJSON(shelfFile(keeper)) || {}).name, { message: '削除後の保存が成功する (次の変更が届く)' }).toBe('残す本棚 (改名)');
             expect(remote.has(shelfFile('bookshelf1'))).toBe(true);
             expect(await remoteSlugs(remote)).toEqual(['all', 'bookshelf1']);
@@ -266,8 +262,7 @@ for (const { name, boot } of BACKENDS.filter((b) => b.name !== 'ローカルフ�
             // 同じ slug (空いている一番小さい番号) で作り直す
             await pressAddShelf(page);
             await page.locator('#bookshelf-name').fill('作り直した本棚');
-            await page.locator('#save-bookshelf-form').click();
-            await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+            await leaveShelves(page);
             await expect.poll(() => (remote.readJSON(shelfFile(slug)) || {}).name, { message: '作り直した本棚が同じ slug で保存される' }).toBe('作り直した本棚');
 
             // もう1回保存しても消えない

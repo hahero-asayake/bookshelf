@@ -162,11 +162,11 @@ const BASE = {
         open: async (page) => { await page.evaluate(() => window.bookshelf.showShortcutHelp()); },
     },
     'shelves-manage': {
-        root: '#bookshelf-modal',
+        root: '#shelves-page',
         open: async (page) => { await page.evaluate(() => window.bookshelf.showBookshelfManager()); },
     },
     'shelf-form': {
-        root: '#bookshelf-form-modal',
+        root: '#shelves-page',
         open: async (page) => { await page.evaluate(() => window.bookshelf.showBookshelfForm()); },
     },
     'sync-conflict': {

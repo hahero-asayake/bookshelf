@@ -112,12 +112,12 @@ describe('createNav: 聞き手 (popstate → 着地した写しに合わせる)'
         const { H, L, D } = env('');
         const nav = N.createNav(null, { history: H, location: L, document: D, parse });
         nav.boot(); const base = H.state;
-        nav.open('bookshelf-form-modal', { bsKey: 'k' }, () => false);
+        nav.open('report-modal', { bsKey: 'k' }, () => false);
         H.calls.length = 0;
         const r = await nav.onPopstate({ state: base });
-        expect(r).toMatchObject({ landed: false, reason: 'close-refused', id: 'bookshelf-form-modal' });
-        expect(last(H)[0]).toBe('push'); expect(H.state.nav.faces.map((f) => f.id)).toEqual(['bookshelf-form-modal']); expect(H.state.bsKey).toBe('k');
-        expect(nav.state.faces.map((f) => f.id)).toEqual(['bookshelf-form-modal']);
+        expect(r).toMatchObject({ landed: false, reason: 'close-refused', id: 'report-modal' });
+        expect(last(H)[0]).toBe('push'); expect(H.state.nav.faces.map((f) => f.id)).toEqual(['report-modal']); expect(H.state.bsKey).toBe('k');
+        expect(nav.state.faces.map((f) => f.id)).toEqual(['report-modal']);
     });
     it('進むで面を開き直す: reopen 表を extra 付きで呼ぶ。表に無い面は back()', async () => {
         const { H, L, D } = env('');

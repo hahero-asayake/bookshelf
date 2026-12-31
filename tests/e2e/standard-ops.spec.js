@@ -10,6 +10,7 @@ import { openBookMemoInAppEditor, setBookMemoValue, getBookMemoValue, waitForBoo
 import { flushArtSave, getArtBlocks, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheet, closeArtSheet, enterArtEdit, fillArtTitle, openArtLook, openArtPreview } from './helpers/art-editor.js';
 import { mockSyncReady, triggerSyncConflict } from './helpers/sync.js';
 import { openDrawer, openCommandPalette } from './helpers/nav.js';
+import { shelfEditor } from './helpers/shelves-page.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -651,17 +652,22 @@ test.describe('スマホ戻る (履歴統合)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('本棚管理→フォーム: 戻るはフォーム→管理→閉の順に1段ずつ (C-281)', async ({ page }) => {
+    test('本棚管理: Esc は編集の欄→ページの順に1つずつ、戻るはページごと閉じる (イシュー#1114)', async ({ page }) => {
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.showBookshelfManager());
-        await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
+        await expect(page.locator('#shelves-page')).toHaveClass(/show/);
         await page.click('#add-bookshelf');
-        await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+        await expect(shelfEditor(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(shelfEditor(page)).toHaveCount(0);
+        await expect(page.locator('#shelves-page')).toHaveClass(/show/);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#shelves-page')).not.toHaveClass(/show/);
+        await page.evaluate(() => window.bookshelf.showBookshelfManager());
+        await page.locator('#shelves-page .shelf-name').first().click();
+        await expect(shelfEditor(page)).toBeVisible();
         await page.goBack();
-        await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
-        await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
-        await page.goBack();
-        await expect(page.locator('#bookshelf-modal')).not.toHaveClass(/show/);
+        await expect(page.locator('#shelves-page')).not.toHaveClass(/show/);
         expect(page.url()).toContain('index.html');
         expect(errors).toEqual([]);
     });

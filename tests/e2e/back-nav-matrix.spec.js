@@ -14,6 +14,7 @@ import { setBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js'
 import { getArtDraft, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheetInternal, enterArtEdit, fillArtTitle, openArtLook, openArtPreview } from './helpers/art-editor.js';
 import { mockSyncReady, showConflictDialogForTest } from './helpers/sync.js';
 import { openDrawer } from './helpers/nav.js';
+import { shelfEditor } from './helpers/shelves-page.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -644,26 +645,23 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
     });
 
     // ===== 汎用モーダルの3段入れ子 =====
-    test('G15 本棚管理→フォーム→アイコンピッカー を戻る1回ずつ', async ({ page }, ti) => {
+    test('G15 本棚管理→編集の欄→アイコンピッカー を戻る1回ずつ', async ({ page }, ti) => {
         const errors = await bootApp(page);
         const r = recorder(ti, 'G15');
         const before = await snap(page);
         await page.evaluate(() => window.bookshelf.showBookshelfManager ? window.bookshelf.showBookshelfManager() : null);
-        if (!(await page.locator('#bookshelf-modal').evaluate((m) => m.classList.contains('show')).catch(() => false))) {
-            // _modalHistPushは常にwindow.bookshelf上に定義済みのメソッドで、存在確認は常にtrueだった
-            // (イシュー#554 step3確認)。実際に呼ばれる公開APIのみ残す。
-            await page.evaluate(() => document.getElementById('bookshelf-modal') && window.bookshelf.openBookshelfModal && window.bookshelf.openBookshelfModal());
-        }
-        const mgrOpen = await page.locator('#bookshelf-modal.show').count();
+        const mgrOpen = await page.locator('#shelves-page.show').count();
         await page.evaluate(() => window.bookshelf.showBookshelfForm());
-        await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
-        const iconBtn = page.locator('#bookshelf-form-modal [id*="icon"]:visible').first();
+        await expect(shelfEditor(page)).toBeVisible();
+        const iconBtn = page.locator('#shelves-page #bookshelf-icon-trigger').first();
         let pickerOpen = 0;
         if (await iconBtn.count()) { await iconBtn.tap(); await settle(page); pickerOpen = await page.locator('#icon-picker-modal.show').count(); }
         await r.step(page, 'stacked');
         r.rec.note = `manager=${mgrOpen} picker=${pickerOpen}`;
-        const n = (await snap(page)).stack.length;
-        for (let i = 0; i < n; i++) { await back(page); await r.step(page, `back${i + 1}`); }
+        expect.soft((await snap(page)).stack, '編集の欄は段を積まない').toEqual(['shelves-page', 'icon-picker-modal']);
+        await back(page); await r.step(page, 'back1');
+        expect.soft((await snap(page)).openModals, '1回目＝ピッカーだけ').toEqual(['shelves-page']);
+        await back(page); await r.step(page, 'back2');
         const s = await snap(page);
         expect.soft(s.openModals).toEqual([]);
         expectSameHistory(before, s);
@@ -1336,58 +1334,50 @@ test.describe('戻る網羅マトリクス 残り3 管理系・確認 (イシュ
             await openMgr(page); await settle(page);
             if (how === 'back') await back(page);
             else if (how === 'history') { await page.evaluate(() => history.back()); await settle(page); }
-            else if (how === 'close') { await tap(page, '#bookshelf-modal .modal-close'); await settle(page); }
+            else if (how === 'close') { await tap(page, '#shelves-page-back'); await settle(page); }
             else { await page.keyboard.press('Escape'); await settle(page); }
             const s = await snap(page); await r.step(page, how);
-            expect.soft(s.openModals).not.toContain('bookshelf-modal');
+            expect.soft(s.openModals).not.toContain('shelves-page');
             expectSameHistory(before, s);
         }));
     }
     for (const [cid, how] of [['G08', 'close'], ['G09', 'esc']]) {
-        test(`${cid} 本棚管理→フォーム ${how}＝フォームだけ閉じる`, async ({ page }, ti) => caseRun(page, ti, cid, async (r) => {
+        test(`${cid} 本棚管理→編集の欄 ${how}＝欄だけ閉じる`, async ({ page }, ti) => caseRun(page, ti, cid, async (r) => {
             await openMgr(page);
             await page.evaluate(() => window.bookshelf.showBookshelfForm()); await settle(page);
-            if (how === 'close') await tap(page, '#bookshelf-form-modal .modal-close'); else await page.keyboard.press('Escape');
+            await expect(shelfEditor(page)).toBeVisible();
+            if (how === 'close') await tap(page, '#shelves-page .shelf-row.is-open .shelf-name'); else await page.keyboard.press('Escape');
             await settle(page);
+            await expect(shelfEditor(page)).toHaveCount(0);
             const s = await snap(page); await r.step(page, how);
-            expect.soft(s.openModals).toEqual(['bookshelf-modal']);
-            expect.soft(s.stack).toEqual(['bookshelf-modal']);
+            expect.soft(s.openModals).toEqual(['shelves-page']);
+            expect.soft(s.stack).toEqual(['shelves-page']);
         }));
     }
-    test('G10 フォーム(名前入力あり)→戻る＝破棄確認 (D13)。続ける＝留まる／破棄＝閉じる', async ({ page }, ti) => caseRun(page, ti, 'G10', async (r) => {
+    // 保存ボタンが無くなったので、破棄の確認 (D13) は出ない。打った名前は、戻った時に保存される (イシュー#1114)。
+    // 破棄の確認そのものは、G28 (本の手動追加) が見る
+    test('G10 編集の欄(名前入力あり)→戻る＝確認は出ず、ページが閉じ、打った名前が残る', async ({ page }, ti) => caseRun(page, ti, 'G10', async (r, before) => {
         await openMgr(page);
         await page.evaluate(() => window.bookshelf.showBookshelfForm()); await settle(page);
         await page.fill('#bookshelf-name', '入力途中284');
         await back(page);
-        let s = await snap(page); await r.step(page, 'confirm');
-        expect.soft(s.menus.confirm, '破棄確認が出る').toBe(true);
-        expect.soft(s.openModals, 'フォームは開いたまま').toContain('bookshelf-form-modal');
-        r.rec.overlays = await page.locator('.cfm-overlay').count();
-        await tap(page, '.cfm-overlay .cfm-cancel'); await settle(page, 600);
-        s = await snap(page); await r.step(page, 'keep');
-        expect.soft(s.openModals, '続ける＝留まる').toContain('bookshelf-form-modal');
-        expect.soft(s.stack, '続ける＝段は2つ').toEqual(['bookshelf-modal', 'bookshelf-form-modal']);
-        expect.soft(await page.inputValue('#bookshelf-name')).toBe('入力途中284');
-        await back(page);
-        await tap(page, '.cfm-overlay .cfm-ok'); await settle(page, 600);
-        s = await snap(page); await r.step(page, 'discard');
-        expect.soft(s.openModals, '破棄＝フォームだけ閉じる').toEqual(['bookshelf-modal']);
-        expect.soft(s.stack).toEqual(['bookshelf-modal']);
-        await back(page);
-        s = await snap(page); await r.step(page, 'back-mgr');
-        expect.soft(s.openModals, 'もう1回で管理も閉じる').toEqual([]);
-        expect.soft(s.state).toBeNull();
+        const s = await snap(page); await r.step(page, 'back');
+        expect.soft(s.menus.confirm, '確認は出ない').toBe(false);
+        expect.soft(s.openModals).toEqual([]);
+        expectSameHistory(before, s);
+        expect.soft(await page.evaluate(() => window.bookshelf.userData.bookshelves.map((b) => b.name))).toContain('入力途中284');
     }));
     for (const [cid, how] of [['G13', 'close'], ['G14', 'esc']]) {
-        test(`${cid} フォーム→アイコンピッカー ${how}＝ピッカーだけ閉じる`, async ({ page }, ti) => caseRun(page, ti, cid, async (r) => {
+        test(`${cid} 編集の欄→アイコンピッカー ${how}＝ピッカーだけ閉じる`, async ({ page }, ti) => caseRun(page, ti, cid, async (r) => {
             await page.evaluate(() => window.bookshelf.showBookshelfForm()); await settle(page);
-            await page.locator('#bookshelf-form-modal [id*="icon"]:visible').first().tap(); await settle(page);
+            await page.locator('#shelves-page #bookshelf-icon-trigger').first().tap(); await settle(page);
             expect.soft(await page.locator('#icon-picker-modal.show').count()).toBe(1);
             if (how === 'close') await tap(page, '#icon-picker-modal .modal-close'); else await page.keyboard.press('Escape');
             await settle(page);
             const s = await snap(page); await r.step(page, how);
-            expect.soft(s.openModals).toEqual(['bookshelf-form-modal']);
-            expect.soft(s.stack).toEqual(['bookshelf-form-modal']);
+            await expect(shelfEditor(page)).toBeVisible();
+            expect.soft(s.openModals).toEqual(['shelves-page']);
+            expect.soft(s.stack).toEqual(['shelves-page']);
         }));
     }
     for (const [cid, how] of [['G16', 'back'], ['G18', 'close'], ['G19', 'esc']]) {
@@ -1403,13 +1393,19 @@ test.describe('戻る網羅マトリクス 残り3 管理系・確認 (イシュ
             expectSameHistory(before, s);
         }));
     }
-    test('G28 手動追加(入力途中)→戻る＝破棄確認 (D13)', async ({ page }, ti) => caseRun(page, ti, 'G28', async (r, before) => {
+    test('G28 手動追加(入力途中)→戻る＝破棄確認 (D13)。続ける＝留まる／破棄＝閉じる', async ({ page }, ti) => caseRun(page, ti, 'G28', async (r, before) => {
         await page.evaluate(() => window.bookshelf.showAddBookModal()); await settle(page);
         const input = page.locator('#add-book-modal input:visible').first();
         await input.fill('B0TEST2840');
         await back(page);
         let s = await snap(page); await r.step(page, 'confirm');
         expect.soft(s.menus.confirm).toBe(true);
+        expect.soft(s.openModals, '小窓は開いたまま').toContain('add-book-modal');
+        await tap(page, '.cfm-overlay .cfm-cancel'); await settle(page, 600);
+        s = await snap(page); await r.step(page, 'keep');
+        expect.soft(s.stack, '続ける＝留まる').toEqual(['add-book-modal']);
+        expect.soft(await input.inputValue()).toBe('B0TEST2840');
+        await back(page);
         await tap(page, '.cfm-overlay .cfm-ok'); await settle(page, 600);
         s = await snap(page); await r.step(page, 'discard');
         expect.soft(s.openModals).toEqual([]);
@@ -1698,18 +1694,18 @@ test.describe('進む 網羅 (イシュー#291)', () => {
             (s) => expect.soft(s.artMode, '進むと全画面が開く').toBe('form'));
     });
 
-    test('G36f 本棚フォーム: 戻った後に進むと開き直る (#291・開き直す方針・stateにbsKey)', async ({ page }, ti) => {
+    test('G36f 本棚の編集の欄: 戻った後に進むと、ページと同じ本棚の欄が開き直る (#291・開き直す方針)', async ({ page }, ti) => {
         await forwardCheck(page, ti, 'G36f',
             async (p) => { await p.evaluate(() => window.bookshelf.showBookshelfForm()); await settle(p); },
-            (s) => expect.soft(s.openModals).not.toContain('bookshelf-form-modal'),
-            (s) => expect.soft(s.openModals, '進むと開く').toContain('bookshelf-form-modal'));
+            (s) => expect.soft(s.openModals).not.toContain('shelves-page'),
+            async (s) => { expect.soft(s.openModals, '進むと開く').toContain('shelves-page'); await expect.soft(page.locator('#bookshelf-name')).toHaveValue('新しい本棚'); });
     });
 
     test('G37f アイコンピッカー: 戻った後に進むと開き直る (#291・開き直す方針・stateにtitle/current)', async ({ page }, ti) => {
         await forwardCheck(page, ti, 'G37f',
             async (p) => {
                 await p.evaluate(() => window.bookshelf.showBookshelfForm()); await settle(p);
-                await p.locator('#bookshelf-form-modal [id*="icon"]:visible').first().tap(); await settle(p);
+                await p.locator('#shelves-page #bookshelf-icon-trigger').first().tap(); await settle(p);
                 await expect(p.locator('#icon-picker-modal')).toHaveClass(/show/);
             },
             (s) => expect.soft(s.openModals).not.toContain('icon-picker-modal'),

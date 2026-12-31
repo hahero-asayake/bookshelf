@@ -149,7 +149,7 @@ async function shelfCounts(page) {
     await expect.poll(() => readCounts(page, 'body'), { message: 'ホームのカードの冊数' }).toEqual({ p: expect.any(String), c: expect.any(String) });
     const home = await readCounts(page, 'body');
     await page.evaluate(() => window.bookshelf.showBookshelfManager());
-    await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
+    await expect(page.locator('#shelves-page')).toHaveClass(/show/);
     await expect.poll(() => readCounts(page, '#bookshelves-list'), { message: '管理一覧の冊数' }).toEqual({ p: expect.any(String), c: expect.any(String) });
     const manager = await readCounts(page, '#bookshelves-list');
     await page.keyboard.press('Escape');

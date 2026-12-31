@@ -6,6 +6,7 @@ import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './help
 import { openCommandPalette } from './helpers/nav.js';
 import { addBlock, openArtSheet, closeArtSheet, enterArtEdit, fillArtTitle } from './helpers/art-editor.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
+import { leaveShelves } from './helpers/shelves-page.js';
 
 const PROBE = 'probe-809';
 const EVENTS = ['book:added', 'book:updated', 'book:removed', 'books:changed', 'bookshelf:created', 'bookshelf:updated', 'bookshelf:removed',
@@ -172,7 +173,7 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
     });
 
     test('イベント (step3): 本棚の作成・変更・削除、除外と取り消し、JSON の書き出しで、それぞれのイベントが出る', async ({ page }) => {
-        // コアの入口 (左ナビの「本棚を追加」と同じ showBookshelfForm→saveBookshelfForm・deleteBookshelf・excludeBook・unexcludeBook・exportUnifiedData) を呼ぶ。
+        // コアの入口 (左ナビの「本棚を追加」と同じ showBookshelfForm・deleteBookshelf・excludeBook・unexcludeBook・exportUnifiedData) を呼ぶ。
         // 確認の箱 (.cfm-ok) は人の操作で押す。
         await boot(page, { plugins: { [PROBE]: { 'manifest.json': manifest(), 'index.js': PROBE_JS } }, files: SHELVES });
         await expect.poll(async () => (await probe(page))?.ready).toBe(true);
@@ -182,16 +183,18 @@ test.describe('プラグイン API・イベントを試験用プラグインで�
         // 作成
         await page.evaluate(() => window.bookshelf.showBookshelfForm());
         await page.locator('#bookshelf-name').fill('試験の本棚809');
-        await page.evaluate(() => window.bookshelf.saveBookshelfForm());
+        await leaveShelves(page);
         await expect.poll(() => evNames(page)).toContain('bookshelf:created');
         const created = (await probe(page)).events.find((e) => e.ev === 'bookshelf:created').payload.meta;
-        expect(created.name).toBe('試験の本棚809');
+        // 本棚は「新しい本棚」という名前でその場で作られ、打った名前は変更として届く (イシュー#1114)
+        expect(created.name).toBe('新しい本棚');
+        await expect.poll(async () => (await probe(page)).events.filter((e) => e.ev === 'bookshelf:updated').map((e) => [e.payload.prev.name, e.payload.meta.name])).toEqual([['新しい本棚', '試験の本棚809']]);
         const slug = created.slug || created.id;
         // 変更
         await page.evaluate((slug) => window.bookshelf.showBookshelfForm(window.bookshelf.bookshelfManager.getBySlug(slug)), slug);
         await page.locator('#bookshelf-name').fill('試験の本棚809改');
-        await page.evaluate(() => window.bookshelf.saveBookshelfForm());
-        await expect.poll(() => evNames(page)).toContain('bookshelf:updated');
+        await leaveShelves(page);
+        await expect.poll(async () => (await probe(page)).events.filter((e) => e.ev === 'bookshelf:updated').map((e) => e.payload.meta.name)).toEqual(['試験の本棚809', '試験の本棚809改']);
         // 削除
         const del = page.evaluate((sl) => window.bookshelf.deleteBookshelf(sl), slug);
         await okIfAsked();

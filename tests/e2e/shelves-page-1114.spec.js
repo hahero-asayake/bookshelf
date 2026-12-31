@@ -357,13 +357,14 @@ for (const width of [1280, 390]) {
             await boot(page);
             await openEdit(page, 'SF');
             await act(page, 'up').click();
-            await openEdit(page, '散歩の本');
-            await nameField(page).fill('街歩き');
+            await page.keyboard.press('Escape'); // 欄を閉じて、次に押す行を画面の上の方に出す (下の方の行は知らせに重なる)
+            await openEdit(page, '小説');
+            await nameField(page).fill('物語');
             await page.keyboard.press('Enter');
-            await expect(row(page, '街歩き')).toBeVisible();
+            await expect(row(page, '物語')).toBeVisible();
             await toast(page, '「SF」を').getByRole('button', { name: '元に戻す' }).click();
-            await expect.poll(() => names(page)).toEqual([...ORDER.slice(0, -1), '街歩き']);
-            expect((await savedShelf(page, 'walk')).name).toBe('街歩き');
+            await expect.poll(() => names(page)).toEqual(ORDER.map((n) => (n === '小説' ? '物語' : n)));
+            expect((await savedShelf(page, 'nov')).name).toBe('物語');
         });
 
         test('F08 すぐ保存: 打っている間は保存先へ書かず、止めると1回にまとまる。頭に時刻が出る', async ({ page }) => {

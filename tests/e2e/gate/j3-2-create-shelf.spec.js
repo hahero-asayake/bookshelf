@@ -4,6 +4,7 @@
 import { test, expect } from '../helpers/test-base.js';
 import { pressAddShelf } from '../helpers/add-shelf.js';
 import { seedLibraryForTest, bootAppForTest, stubStorageForTest } from '../helpers/gate-setup.js';
+import { leaveShelves } from '../helpers/shelves-page.js';
 
 const SHELF = '門の本棚';
 const tree = (page) => page.locator('#sidebar-bookshelf-tree');
@@ -18,11 +19,11 @@ test('@gate J3-2 「本棚を追加」で本棚を作り、複数選択の「本
         await stubStorageForTest(page);
     });
 
-    await test.step('操作: 左の本棚ツリーの「本棚を追加」を押し、名前を入れて保存する', async () => {
+    await test.step('操作: 左の本棚ツリーの「本棚を追加」を押し、名前を入れて本棚管理を閉じる', async () => {
         await pressAddShelf(page);
         await expect(page.locator('#bookshelf-name')).toBeVisible();
         await page.locator('#bookshelf-name').fill(SHELF);
-        await page.locator('#save-bookshelf-form').click();
+        await leaveShelves(page);
     });
 
     await test.step('操作: 本棚ツリーの「すべての本」の開閉ボタンを押して、下の本棚を開く', async () => {

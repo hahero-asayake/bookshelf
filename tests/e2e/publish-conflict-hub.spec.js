@@ -13,6 +13,7 @@ import { canvas, addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTex
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -359,10 +360,9 @@ test.describe('保存できていない変更があると公開を止める (イ
         });
         // 保存が要る変更を画面から作る (本棚を1つ足す) → まとめ保存が失敗する
         await pressAddShelf(page);
-        await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+        await expect(shelfEditor(page)).toBeVisible();
         await page.locator('#bookshelf-name').fill('保存できない本棚');
-        await page.locator('#save-bookshelf-form').click();
-        await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+        await leaveShelves(page);
         await expect.poll(() => batchFails, { timeout: 15_000, message: 'まとめ保存が失敗する' }).toBeGreaterThan(0);
 
         const id = await createArticleWithBook(page, '公開前の確認の記事');
@@ -398,10 +398,9 @@ test.describe('ハブの起動の読込が失敗している間は公開を止�
             return route.fallback();
         });
         await pressAddShelf(page);
-        await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+        await expect(shelfEditor(page)).toBeVisible();
         await page.locator('#bookshelf-name').fill('保存できない本棚');
-        await page.locator('#save-bookshelf-form').click();
-        await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+        await leaveShelves(page);
         await expect.poll(() => batchFails, { timeout: 15_000, message: 'まとめ保存が失敗する' }).toBeGreaterThan(0);
         const id = await createArticleWithBook(page, '読込の失敗中の公開の記事');
 

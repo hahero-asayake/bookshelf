@@ -17,6 +17,7 @@ import {
 import { pinnedMemoLanded } from './helpers/plugin-store.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
+import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
 test.use({ actionTimeout: 10_000 });
 
@@ -108,10 +109,9 @@ async function openTreeMenu(page, slug) {
 async function createShelf(page, remote, name) {
     const before = await remoteSlugs(remote);
     await pressAddShelf(page);
-    await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+    await expect(shelfEditor(page)).toBeVisible();
     await page.locator('#bookshelf-name').fill(name);
-    await page.locator('#save-bookshelf-form').click();
-    await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+    await leaveShelves(page);
     let slug;
     await expect.poll(async () => {
         slug = (await remoteSlugs(remote)).find((s) => !before.includes(s));
@@ -125,8 +125,7 @@ async function renameShelf(page, slug, name) {
     await openTreeMenu(page, slug);
     await page.locator('#tree-node-menu [data-act="edit"]').click();
     await page.locator('#bookshelf-name').fill(name);
-    await page.locator('#save-bookshelf-form').click();
-    await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+    await leaveShelves(page);
 }
 
 async function deleteShelf(page, slug) {

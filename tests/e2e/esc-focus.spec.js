@@ -3,7 +3,6 @@
 // - ⌘K パレットは結果欄へ Tab で移った後も Esc で閉じる
 // - 面を閉じたらフォーカスは開いた元へ戻る (js/overlay-manager.js _restoreFocus)
 import { test, expect } from './helpers/test-base.js';
-import { pressAddShelf } from './helpers/add-shelf.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -76,10 +75,11 @@ test.describe('引き出しの上の面を Esc で閉じる (幅900px以下 Chro
         const appUrl = page.url().split('#')[0];
         await openDrawer(page);
         expect(await drawerOpen(page)).toBe(true);
-        // 引き出しの上に積む面は「本棚を追加」のフォーム (イシュー#765 で ⌘K・検索は引き出しを閉じてから開くようになり
-        // 引き出しの上に積まなくなった＝17表 R33k。⌘K の側は back-nav-matrix の R33k が見る)
-        const form = page.locator('#bookshelf-form-modal');
-        await pressAddShelf(page);
+        // 引き出しの上に積む面は「本を手動で追加」の小窓 (⌘K・検索と「本棚を追加」のページは、引き出しを閉じてから開く＝
+        // 引き出しの上に積まない。⌘K の側は back-nav-matrix の R33k・本棚管理の側は shelves-page-1114 が見る)
+        const form = page.locator('#add-book-modal');
+        await page.locator('#sidebar-add-bookshelf').click();
+        await page.locator('#sidebar-add-menu [data-act="manual"]').click();
         await expect(form).toBeVisible();
 
         await page.keyboard.press('Escape');

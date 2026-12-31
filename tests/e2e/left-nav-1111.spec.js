@@ -75,13 +75,13 @@ for (const [label, mobile, use] of [
             // 引き出しが滑り終わるまでは中心が別の物に当たるので、そろうまで測り直す
             await expect.poll(async () => { const h = await hit(page.locator('#sidebar-manage-bookshelves')); return h.w >= 24 && h.h >= (mobile ? 36 : 24); }).toBe(true);
             await press(page.locator('#sidebar-manage-bookshelves'));
-            await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
-            await press(page.locator('#bookshelf-modal .modal-close'));
-            await expect(page.locator('#bookshelf-modal')).not.toHaveClass(/show/);
+            await expect(page.locator('#shelves-page')).toHaveClass(/show/);
+            if (mobile) await press(page.locator('#shelves-page-back')); else await page.keyboard.press('Escape');
+            await expect(page.locator('#shelves-page')).not.toHaveClass(/show/);
         });
 
-        for (const [act, text, modal] of [['shelf', '本棚を追加', '#bookshelf-form-modal'], ['import', '本を取り込む', '#import-modal'], ['manual', '本を手動で追加', '#add-book-modal']]) {
-            test(`「＋」の「${text}」で、その小窓が開く`, async ({ page }) => {
+        for (const [act, text, modal] of [['shelf', '本棚を追加', '#shelves-page'], ['import', '本を取り込む', '#import-modal'], ['manual', '本を手動で追加', '#add-book-modal']]) {
+            test(`「＋」の「${text}」で、その画面が開く`, async ({ page }) => {
                 await boot(page);
                 await openNav(page);
                 const plus = page.locator('#sidebar-add-bookshelf');

@@ -8,6 +8,7 @@ import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { leaveShelves } from './helpers/shelves-page.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -209,12 +210,11 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
             // M6: 本棚の作成の「親」の選択肢
             await page.evaluate(() => window.bookshelf.showBookshelfForm());
             const parents = await page.locator('#bookshelf-parent option').allTextContents();
-            expect(parents).toEqual(expect.arrayContaining(['小説 / SF', '漫画 / SF', '（トップ階層）']));
-            await page.keyboard.press('Escape');
-            // M7: 海外 の編集で親を「漫画 / SF」に変えて保存 → 移動の確認の文
+            expect(parents).toEqual(expect.arrayContaining(['小説 / SF', '漫画 / SF', 'すべての本（最上位）']));
+            await leaveShelves(page);
+            // M7: 海外 の編集で親を「漫画 / SF」に変える → 移動の確認の文
             await page.evaluate(() => window.bookshelf.showBookshelfForm(window.bookshelf.bookshelfManager.getById('s16x')));
             await page.locator('#bookshelf-parent').selectOption('s09x');
-            await page.locator('#save-bookshelf-form').click();
             await expect.poll(() => page.evaluate(() => window.__confirms.join('\n'))).toContain('「小説 / SF / 海外」を「漫画 / SF」の下へ移動します');
             expect(await page.evaluate(() => window.__confirms.join('\n'))).toContain('・漫画 / SF: +');
         });

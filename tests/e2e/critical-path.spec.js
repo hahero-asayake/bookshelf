@@ -6,6 +6,7 @@ import { test, expect } from './helpers/test-base.js';
 import { canvas, addBlock, closeArtSheet, openArtPreview as openPreview, enterArtEdit } from './helpers/art-editor.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { mockSyncReady } from './helpers/sync.js';
+import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
 // イシュー#268: 見たまま編集UI。ブロック追加はキャンバス(iframe)の＋→#art-add-sheet (publish-article-editor.spec.js の手本と同じ)。
 // 全画面編集(form)中ならヘッダー操作の前に「完了」で編集状態へ戻す
@@ -129,11 +130,10 @@ test('クリティカルパス: 初回→取込→公開→課金→退会 が�
     });
 
     await test.step('本棚作成: 新しい本棚を作り、取り込んだ本を入れる', async () => {
-        await page.evaluate(() => window.bookshelf.addBookshelf());
-        await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+        await page.evaluate(() => window.bookshelf.showBookshelfForm());
+        await expect(shelfEditor(page)).toBeVisible();
         await page.locator('#bookshelf-name').fill('旅の本棚');
-        await page.click('#save-bookshelf-form');
-        await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+        await leaveShelves(page);
         // 本の投入は API で (詳細画面からの操作は standard-ops 側で担保)
         await page.evaluate(() => {
             const bm = window.bookshelf.bookshelfManager;

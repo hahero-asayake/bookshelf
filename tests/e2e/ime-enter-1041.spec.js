@@ -10,6 +10,7 @@ import { seedLibraryForTest, bootAppForTest } from './helpers/gate-setup.js';
 import { openSettingsByClick } from './helpers/settings.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { enterArtEdit, openArtPublishFace } from './helpers/art-editor.js';
+import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
 const PC = { width: 1280, height: 800 };
 
@@ -62,9 +63,10 @@ async function pressSafariEnter(page, sel) {
 // open: 欄が出る所まで画面の操作で進める / half: 変換中の字 / full: 最後に打つ字 / ready: Enter を押せる所まで待つ
 // untouched: 何も動いていない / done: full で1回だけ動いた。ctx は open が返す控え (通信・表示の記録)
 
-const formModal = (page) => page.locator('#bookshelf-form-modal');
 const shelfNames = (page) => page.evaluate(() => window.bookshelf.userData.bookshelves.map((b) => b.name));
 const SHELVES = ['すべての本', 'テスト本棚'];   // 見本 (fixture-userdata.json) の本棚
+const NEW = '新しい本棚';   // 「本棚を追加」はこの名前でその場で作り、名前の欄を選んだ状態で開く (#1114)
+const shelfIcon = (page) => page.evaluate(() => window.bookshelf.userData.bookshelves.at(-1).iconName);
 
 async function openIconPicker(page, tab) {
     await boot(page);
@@ -72,16 +74,16 @@ async function openIconPicker(page, tab) {
     await page.locator('#bookshelf-icon-trigger').click();
     await expect(page.locator('#icon-picker-modal')).toHaveClass(/show/);
     await page.locator(`#icon-picker-modal .icon-picker-tab[data-tab="${tab}"]`).click();
-    await expect(page.locator('#bookshelf-icon-label')).toHaveText('library');
+    expect(await shelfIcon(page)).toBe('library');
 }
 const iconUntouched = async (page) => {
     await expect(page.locator('#icon-picker-modal')).toHaveClass(/show/);
-    await expect(page.locator('#bookshelf-icon-label')).toHaveText('library');
+    expect(await shelfIcon(page)).toBe('library');
 };
 const iconDone = (value) => async (page) => {
     await expect(page.locator('#icon-picker-modal')).not.toHaveClass(/show/);
-    await expect(page.locator('#bookshelf-icon-label')).toHaveText(value);
-    await expect(formModal(page)).toHaveClass(/show/);   // 下の本棚の画面は開いたまま
+    await expect.poll(() => shelfIcon(page)).toBe(value);
+    await expect(shelfEditor(page)).toBeVisible();   // 下の編集の欄は開いたまま
 };
 
 const FIELDS = [
@@ -95,7 +97,7 @@ const FIELDS = [
         },
         done: async (page) => {
             await expect(page.locator('#command-palette')).toBeHidden();
-            await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
+            await expect(page.locator('#shelves-page')).toHaveClass(/show/);
             await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
         }
     },
@@ -104,15 +106,16 @@ const FIELDS = [
         open: async (page) => {
             await boot(page);
             await pressAddShelf(page);
-            await expect(formModal(page)).toHaveClass(/show/);
+            await expect(shelfEditor(page)).toBeVisible();
         },
         untouched: async (page) => {
-            await expect(formModal(page)).toHaveClass(/show/);
-            expect(await shelfNames(page)).toEqual(SHELVES);
+            await expect(shelfEditor(page)).toBeVisible();
+            expect(await shelfNames(page)).toEqual([...SHELVES, NEW]);
         },
         done: async (page) => {
-            await expect(formModal(page)).not.toHaveClass(/show/);
-            expect(await shelfNames(page)).toEqual([...SHELVES, 'ほんだな1041']);
+            await expect.poll(() => shelfNames(page)).toEqual([...SHELVES, 'ほんだな1041']);
+            await expect(shelfEditor(page)).toBeVisible();   // Enter は保存だけ。欄は閉じない
+            await expect(page.locator('#bookshelf-name')).toHaveValue('ほんだな1041');   // 改行も入らない
         }
     },
     {
@@ -303,64 +306,77 @@ test.describe('⌘K の欄の ↑↓ と Esc', () => {
 // ===== 本棚の名前の画面 =====
 
 test.describe('本棚の名前の画面', () => {
-    test('変換中の Esc で画面が閉じず、確定した後の Esc で閉じる', async ({ page }) => {
+    test('変換中の Esc で欄が閉じず、確定した後の Esc で欄だけ閉じて、打った名前が残る', async ({ page }) => {
         await boot(page);
         await pressAddShelf(page);
-        await expect(formModal(page)).toHaveClass(/show/);
+        await expect(shelfEditor(page)).toBeVisible();
         const ime = await compose(page, '#bookshelf-name', 'ほん');
         await page.keyboard.press('Escape');
-        await expect(formModal(page)).toHaveClass(/show/);
+        await expect(shelfEditor(page)).toBeVisible();
         await expect(page.locator('#bookshelf-name')).toBeFocused();
         await ime.commit();
         await page.keyboard.press('Escape');
-        await expect(formModal(page)).not.toHaveClass(/show/);
-        expect(await shelfNames(page)).toEqual(SHELVES);
+        await expect(shelfEditor(page)).toHaveCount(0);
+        await expect(page.locator('#shelves-page')).toHaveClass(/show/);
+        expect(await shelfNames(page)).toEqual([...SHELVES, 'ほん']);
     });
 
-    // 保存で画面が閉じるとフォーカスは開いたボタンへ戻る。同じ Enter の続きがそのボタンを押すと、画面がまた開く
-    test('キーで開いて Enter で保存 → 1つだけ増え、画面は閉じたまま', async ({ page }) => {
+    // ページが閉じるとフォーカスは開いたボタンへ戻る
+    test('キーで開いて Enter で保存 → 1つだけ増える。Esc で閉じると「＋」へ戻る', async ({ page }) => {
         await boot(page);
         const opener = page.locator('#sidebar-add-bookshelf');
         await opener.focus();
         await page.keyboard.press('Enter');   // 「＋」のメニュー (#1111)。1つ目の「本棚を追加」にフォーカスが在る
         await expect(page.locator('#sidebar-add-menu [data-act="shelf"]')).toBeFocused();
         await page.keyboard.press('Enter');
-        await expect(formModal(page)).toHaveClass(/show/);
+        await expect(shelfEditor(page)).toBeVisible();
         await expect(page.locator('#bookshelf-name')).toBeFocused();
         await page.keyboard.type('キーの本棚');
         await page.keyboard.press('Enter');
         await expect.poll(() => shelfNames(page)).toEqual([...SHELVES, 'キーの本棚']);
-        await expect(opener).toBeFocused();   // 閉じ終わってフォーカスが戻った (開き直していれば名前の欄に在る)
-        await expect(formModal(page)).not.toHaveClass(/show/);
+        await leaveShelves(page);
+        await expect(opener).toBeFocused();
         expect(await shelfNames(page)).toEqual([...SHELVES, 'キーの本棚']);
     });
 
-    // 親を変えた保存は、移す確認の箱を出す。箱を出した Enter の続きが [移動する] を押すと、聞かずに移る
-    test('親を変えて名前の欄で Enter → 移す確認の箱が残り、同じ Enter で返事が決まらない', async ({ page }) => {
+    // 確認の箱を出した Enter の続きが箱の [削除] を押すと、聞かずに消える
+    test('「削除」で Enter を押したままにしても、確認の箱が残り、同じ Enter で返事が決まらない', async ({ page }) => {
         await boot(page);
-        await pressAddShelf(page);   // 移す先の本棚を足す
-        await page.locator('#bookshelf-name').fill('移す先');
-        await page.locator('#save-bookshelf-form').click();
-        await expect(formModal(page)).not.toHaveClass(/show/);
-
         await runCommand(page, '本棚を管理');
-        await page.locator('#bookshelf-modal .bookshelf-item[data-internal-id="fixshelf01"] .edit-bookshelf').click();
-        await expect(formModal(page)).toHaveClass(/show/);
-        await page.locator('#bookshelf-parent').selectOption({ label: '移す先' });
-        await page.locator('#bookshelf-name').focus();
+        await page.locator('#shelves-page .shelf-row[data-internal-id="fixshelf01"] .shelf-name').click();
+        await shelfEditor(page).locator('[data-act="delete"]').focus();
         await page.keyboard.down('Enter');
         await page.keyboard.down('Enter');   // 押したままの続き (repeat)
         await page.keyboard.up('Enter');
+        const box = page.locator('.cfm-overlay');
+        await expect(box).toHaveCount(1);
+        expect(await shelfNames(page)).toEqual(SHELVES);
+        await box.locator('.cfm-cancel').click();
+        await expect(box).toHaveCount(0);
+        await expect(shelfEditor(page)).toBeVisible();
+        expect(await shelfNames(page)).toEqual(SHELVES);
+    });
 
+    // 親の本棚は、選ぶとその場で確認の箱が出る。名前の欄の Enter が、その返事にならない
+    test('親を選ぶと移す確認の箱が残り、やめると元の親のまま・欄も元の親へ戻る', async ({ page }) => {
+        await boot(page);
+        await pressAddShelf(page);   // 移す先の本棚を足す
+        await page.locator('#bookshelf-name').fill('移す先');
+        await leaveShelves(page);
+
+        await runCommand(page, '本棚を管理');
+        await page.locator('#shelves-page .shelf-row[data-internal-id="fixshelf01"] .shelf-name').click();
+        await page.locator('#bookshelf-parent').selectOption({ label: '移す先' });
         const box = page.locator('.cfm-overlay');
         await expect(box.locator('.cfm-message')).toContainText('「移す先」の下へ移動します');
         await expect(box).toHaveCount(1);
-        await expect(formModal(page)).toHaveClass(/show/);   // 返事が決まれば保存まで進んで閉じる
         const parent = () => page.evaluate(() => window.bookshelf.userData.bookshelves.find((b) => b.id === 'fixshelf').parent);
         expect(await parent()).toBe('fixall001');
 
         await box.locator('.cfm-cancel').click();
-        await expect(formModal(page)).not.toHaveClass(/show/);
+        await expect(box).toHaveCount(0);
+        await expect(shelfEditor(page)).toBeVisible();
+        await expect(page.locator('#bookshelf-parent option:checked')).toHaveText('すべての本（最上位）');
         expect(await parent()).toBe('fixall001');
     });
 });

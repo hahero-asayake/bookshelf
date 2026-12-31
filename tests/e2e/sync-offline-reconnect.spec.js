@@ -14,6 +14,7 @@ import { createHubStateForTest, mockHubForTest, hubStoreForTest, HUB_BASE } from
 import { openSettingsByClick } from './helpers/settings.js';
 import { waitForBookMemoEditor, setBookMemoValue } from './helpers/book-memo.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
+import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
 // 画面の操作が詰まった時に、テスト全体の制限時間 (60秒) まで待たずに落とす
 test.use({ actionTimeout: 10_000 });
@@ -63,10 +64,9 @@ async function openTreeMenu(page, slug) {
 async function createShelf(page, remote, name) {
     const before = await remoteSlugs(remote);
     await pressAddShelf(page);
-    await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+    await expect(shelfEditor(page)).toBeVisible();
     await page.locator('#bookshelf-name').fill(name);
-    await page.locator('#save-bookshelf-form').click();
-    await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+    await leaveShelves(page);
     let slug;
     await expect.poll(async () => {
         slug = (await remoteSlugs(remote)).find((s) => !before.includes(s));

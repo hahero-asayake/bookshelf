@@ -4,6 +4,7 @@
 // 試験用のプラグインは保存先に置き、起動の読込から動かす (関数の直呼びで activate しない)。
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_HUB } from './helpers/plugin-store.js';
+import { leaveShelves } from './helpers/shelves-page.js';
 
 const ID = 'sync-completed-probe';
 const PROBE_JS = `
@@ -26,11 +27,11 @@ async function boot(page) {
 }
 const count = (page) => page.evaluate(() => window.__syncCompletedProbe.n);
 const shelfNames = (mock) => JSON.parse(mock.store.get('private/bookshelves.json')).bookshelves.map((b) => b.name);
-// コアの入口 (左ナビの「本棚を追加」と同じ showBookshelfForm→saveBookshelfForm)。plugin-contract-809.spec.js と同じ形
+// コアの入口 (左ナビの「本棚を追加」と同じ showBookshelfForm。本棚管理のページで名前を打って閉じる)。plugin-contract-809.spec.js と同じ形
 async function createShelf(page, name) {
     await page.evaluate(() => window.bookshelf.showBookshelfForm());
     await page.locator('#bookshelf-name').fill(name);
-    await page.evaluate(() => window.bookshelf.saveBookshelfForm());
+    await leaveShelves(page);
 }
 
 test('本棚を作ると、保存先に届いた後で sync:completed が出る', async ({ page }) => {

@@ -174,23 +174,26 @@ test.describe('ツリーで本棚を落とした後もホームのまま (イシ
         await expect(page.locator('body')).not.toHaveClass(/app-view-main/);
     });
 
-    test('8. 本棚管理のモーダルでつまみを運んでも、モーダルは開いたままでホームも離れない (同じ部品の見張り)', async ({ page }) => {
+    test('8. 本棚管理のページでつまみを運んでも、ページは開いたままでホームも離れない (同じ部品の見張り)', async ({ page }) => {
         await bootApp(page);
         await page.keyboard.press('Control+k');
         await page.locator('#cmdk-input').fill('本棚を管理');
         await page.keyboard.press('Enter');
-        await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
-        const item = (key) => page.locator(`#bookshelf-modal .bookshelf-item[data-internal-id="${key}"]`);
-        // 一覧はモーダルの中で縦に流れる。本棚が7つあると下の行が見えていないことがあるので、先に見える所へ出す
+        await expect(page.locator('#shelves-page')).toHaveClass(/show/);
+        const item = (key) => page.locator(`#shelves-page .shelf-row[data-internal-id="${key}"]`);
+        // 一覧はページの中で縦に流れる。本棚が7つあると下の行が見えていないことがあるので、先に見える所へ出す
         await item('s649ciid01').scrollIntoViewIfNeeded();
-        const from = await item('s649biid01').locator('.bookshelf-drag-handle').boundingBox();
+        const from = await item('s649biid01').locator('.shelf-grip').boundingBox();
         const to = await item('s649ciid01').boundingBox();
         await mouseDrag(page, from, { x: to.x + to.width / 2, y: to.y + to.height / 2 });
         await page.locator('.cfm-overlay .cfm-ok').click();
         await expect.poll(() => parentOf(page, 's649b')).toBe('s649ciid01');
         await settleAfterDrop(page);
-        await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
-        await expectHome(page);
+        await expect(page.locator('#shelves-page')).toHaveClass(/show/);
+        expect(await hashOf(page)).toBe('#/shelves');   // 本棚の一覧へ移っていない (このページは自分の URL を持つ)
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#shelves-page')).not.toHaveClass(/show/);
+        await expectHome(page);   // 下のホームも離れていない
     });
 
     test('9. ホームの部品をつまみから運んでも、「選んで置く」にならない (同じ部品の見張り)', async ({ page }) => {

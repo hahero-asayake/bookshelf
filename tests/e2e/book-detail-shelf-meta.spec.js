@@ -8,6 +8,7 @@ import { pressAddShelf } from './helpers/add-shelf.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -81,15 +82,11 @@ async function openTreeMenu(page, slug, ancestors = []) {
 async function openEditForm(page, slug, ancestors = []) {
     await openTreeMenu(page, slug, ancestors);
     await page.locator('#tree-node-menu [data-act="edit"]').click();
-    await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+    await expect(shelfEditor(page)).toBeVisible();
 }
 
 async function saveForm(page) {
-    await page.locator('#save-bookshelf-form').click();
-    // 親を付け替えた時だけ確認ダイアログが出る
-    const ok = page.locator('.cfm-overlay .cfm-ok');
-    if (await ok.isVisible().catch(() => false)) await ok.click();
-    await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+    await leaveShelves(page);
 }
 
 async function renameShelf(page, slug, name) {
@@ -98,7 +95,7 @@ async function renameShelf(page, slug, name) {
     await saveForm(page);
 }
 
-// アイコンは本棚フォームの「アイコン」ボタン → アイコン選択の画面で Lucide 名を入れて「使う」
+// アイコンは本棚管理の編集の欄の「アイコン」ボタン → アイコン選択の画面で Lucide 名を入れて「使う」
 async function changeIcon(page, slug, icon) {
     await openEditForm(page, slug);
     await page.locator('#bookshelf-icon-trigger').click();
@@ -106,13 +103,16 @@ async function changeIcon(page, slug, icon) {
     await page.locator('#icon-picker-lucide-input').fill(icon);
     await expect(page.locator('#icon-picker-lucide-use')).toBeEnabled();
     await page.locator('#icon-picker-lucide-use').click();
-    await expect(page.locator('#bookshelf-icon-name')).toHaveValue(icon);
+    await expect(page.locator('#icon-picker-modal')).not.toHaveClass(/show/);
+    await expect.poll(() => page.evaluate((s) => window.bookshelf.userData.bookshelves.find((b) => b.id === s).iconName, slug)).toBe(icon);
     await saveForm(page);
 }
 
 async function reparentShelf(page, slug, parentKey, ancestors = []) {
     await openEditForm(page, slug, ancestors);
     await page.locator('#bookshelf-parent').selectOption(parentKey);
+    await page.locator('.cfm-overlay .cfm-ok').click();   // 親を付け替えると、その場で確認の箱が出る
+    await expect(page.locator('.cfm-overlay')).toHaveCount(0);
     await saveForm(page);
 }
 
@@ -131,7 +131,7 @@ async function createShelf(page, name, { parentSlug } = {}) {
     } else {
         await pressAddShelf(page);
     }
-    await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+    await expect(shelfEditor(page)).toBeVisible();
     await page.locator('#bookshelf-name').fill(name);
     await saveForm(page);
 }
@@ -358,8 +358,8 @@ test.describe('PC 幅・ツリーのドラッグ', () => {
         await expect.poll(() => chipOrder(page)).toEqual(['fixshelf', 'e2e-child', 'e2e-parent']);
     });
 
-    // 本棚管理のモーダル (⌘K の「本棚を管理」) のドラッグも、ツリーと同じ並べ替えを通る
-    test('(l) 本棚管理のモーダルで同じ親の中で前へ並べ替えると、すぐにチップがその順に並び直す（前の形）', async ({ page }) => {
+    // 本棚管理のページ (⌘K の「本棚を管理」) のドラッグも、ツリーと同じ並べ替えを通る
+    test('(l) 本棚管理のページで同じ親の中で前へ並べ替えると、すぐにチップがその順に並び直す（前の形）', async ({ page }) => {
         await bootApp(page);
         await openFromHome(page, { edit: true });
         await expect.poll(() => chipOrder(page)).toEqual(['fixshelf', 'e2e-parent', 'e2e-child']);
@@ -367,11 +367,11 @@ test.describe('PC 幅・ツリーのドラッグ', () => {
         await page.keyboard.press('Control+k');
         await page.locator('#cmdk-input').fill('本棚を管理');
         await page.keyboard.press('Enter');
-        await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
+        await expect(page.locator('#shelves-page')).toHaveClass(/show/);
         await expect(page.locator('body')).toHaveClass(/book-detail-pinned/);
 
-        const item = (key) => page.locator(`#bookshelf-modal .bookshelf-item[data-internal-id="${key}"]`);
-        const from = await item('e2eparent01').locator('.bookshelf-drag-handle').boundingBox();
+        const item = (key) => page.locator(`#shelves-page .shelf-row[data-internal-id="${key}"]`);
+        const from = await item('e2eparent01').locator('.shelf-grip').boundingBox();
         const to = await item('fixshelf01').boundingBox();
         await mouseDrag(page, from, { x: to.x + to.width / 2, y: to.y + to.height * 0.15 });
         await expect.poll(() => memberOrder(page)).toEqual(['e2e-parent', 'fixshelf', 'e2e-child']);

@@ -121,21 +121,21 @@ test.describe('touch-reorder (イシュー#337)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('本棚管理モーダル: ハンドルの長押しで並べ替え (本カードと同じ即時開始)', async ({ page, browserName }) => {
+    test('本棚管理のページ: ハンドルの長押しで並べ替え (本カードと同じ即時開始)', async ({ page, browserName }) => {
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.showBookshelfManager());
-        await page.waitForSelector('.bookshelf-item');
-        const before = await page.evaluate(() => [...document.querySelectorAll('.bookshelf-item')].map(i => i.dataset.internalId));
+        await page.waitForSelector('.shelf-row');
+        const before = await page.evaluate(() => [...document.querySelectorAll('.shelf-row')].map(i => i.dataset.internalId));
         expect(before).toEqual(['all', 'novel', 'sf', 'essay']);
 
-        const handle = page.locator('.bookshelf-item', { hasText: 'SF' }).locator('.bookshelf-drag-handle');
-        const essayItem = page.locator('.bookshelf-item', { hasText: 'エッセイ' });
+        const handle = page.locator('.shelf-row', { hasText: 'SF' }).locator('.shelf-grip');
+        const essayItem = page.locator('.shelf-row', { hasText: 'エッセイ' });
         const hBox = await handle.boundingBox();
         const eBox = await essayItem.boundingBox();
         // ハンドル付きは即時開始なので長押し待ちは不要だが、同じヘルパーで経路を統一する
         await touchLongPressDrag(page, browserName, hBox, { x: eBox.x + eBox.width / 2, y: eBox.y + eBox.height - 3 });
 
-        const after = await page.evaluate(() => [...document.querySelectorAll('.bookshelf-item')].map(i => i.dataset.internalId));
+        const after = await page.evaluate(() => [...document.querySelectorAll('.shelf-row')].map(i => i.dataset.internalId));
         expect(after).toEqual(['all', 'novel', 'essay', 'sf']);
         expect(errors).toEqual([]);
     });

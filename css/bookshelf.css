@@ -9291,7 +9291,8 @@ body.plugin-dark #shelves-page { --tree-line: #5a6272; --saved: #6fcf8f; --off-f
 .shelf-field .shelf-label, .shelf-field small { font-size: 13px; font-weight: 400; color: var(--muted); }
 .shelf-name-line { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 8px; }
 .shelf-icon-btn { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0; border: 1px solid var(--line-ctl); border-radius: 8px; background: var(--panel); color: var(--accent-text); cursor: pointer; }
-.shelf-icon-btn svg + svg { color: var(--fg2); }
+.shelf-icon-btn > span { display: flex; }
+.shelf-icon-btn > svg { color: var(--fg2); }
 #shelves-page .ui-select { width: 100%; max-width: none; }
 #shelves-page .ui-select > select { text-align: left; }
 #shelves-page .ui-select > select:disabled { border-color: var(--line); background: var(--bg); color: var(--muted); cursor: default; }

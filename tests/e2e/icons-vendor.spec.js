@@ -72,7 +72,7 @@ for (const vp of [{ name: 'PC', width: 1280, height: 800 }, { name: 'スマホ�
             await page.evaluate(() => {
                 const bs = window.bookshelf.bookshelfManager.getBookshelves().find((b) => !b.isSpecial);
                 window.bookshelf.bookshelfManager.update(bs.id, { iconName: 'anchor' });
-                window.bookshelf.showBookshelfManager(); // 本棚の管理一覧 (bookshelf-list-icon[data-icon-value])
+                window.bookshelf.showBookshelfManager(); // 本棚管理の一覧 (.shelf-icon[data-icon-value])
             });
             await expect.poll(() => iconShape(page, 'anchor')).toBe('shape');
             expect(external).toEqual([]);

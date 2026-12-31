@@ -104,7 +104,7 @@ for (const [name, setup, openSel, menuSel, spotSel, reopens] of MENUS) {
 }
 
 for (const [name, setup, openSel, menuSel, itemSel, opened] of [
-    ['左の列の ＋ の「本棚を追加」', bootLeft, '#sidebar-add-bookshelf', '#sidebar-add-menu', '[data-act="shelf"]', (page) => page.locator('#bookshelf-form-modal')],
+    ['左の列の ＋ の「本棚を追加」', bootLeft, '#sidebar-add-bookshelf', '#sidebar-add-menu', '[data-act="shelf"]', (page) => page.locator('#shelves-page .shelf-editor')],
     ['ホームの … の「ウィジェットを追加」', boot, '#dashboard-home-menu-btn', '#dashboard-home-menu', '#dashboard-menu-add', (page) => page.getByRole('dialog', { name: 'ウィジェットを追加' })],
     ['記事の ⋯ の「削除」', bootEditor, '#art-more-btn', '#art-more-menu', '#art-del', (page) => page.locator('.cfm-box')],
 ]) {

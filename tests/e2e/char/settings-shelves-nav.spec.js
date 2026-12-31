@@ -4,6 +4,7 @@ import { test, expect } from '../helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { shelfEditor, leaveShelves } from '../helpers/shelves-page.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../../fixtures/fixture-userdata.json'), 'utf-8');
@@ -93,22 +94,23 @@ test.describe('S: 設定', () => {
     }
 
     for (const name of ['char-1440', 'char-1920']) {
-        // イシュー#513 S6で期待を固定(②指示2026-11-03・フラグ新で実測): 本棚管理→本棚フォームの
-        // 2面とも全幅化で段を積むようになったため、戻る(fromHistory)で _formBackGuard が発火し、
-        // 破棄の確認(.cfm-overlay)が出る。
-        test(`S6@${name}: 入力途中で戻ると破棄の確認が出る(全幅化で新たに通る経路・イシュー#513)`, async ({ page }, testInfo) => {
+        // 本棚管理は保存ボタンが無く、打った物はその場で保存する (イシュー#1114)。入力途中で戻っても、破棄の確認は出ず、
+        // 打った名前が残る。入力途中の破棄の確認そのもの (_formBackGuard) は、本の手動追加で back-nav-matrix が見る
+        test(`S6@${name}: 本棚の名前を打っている途中で戻ると、確認は出ず、打った名前が残る`, async ({ page }, testInfo) => {
             test.skip(testInfo.project.name !== name, `この端末専用`);
             await bootApp(page);
             await openSearch(page);
             await page.fill('#command-palette input', '本棚を管理');
             await page.waitForTimeout(200);
             await page.keyboard.press('Enter');
-            await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
+            await expect(page.locator('#shelves-page')).toHaveClass(/show/);
             await page.click('#add-bookshelf');
-            await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
-            await page.fill('#bookshelf-form-modal input[type="text"]', '未保存の本棚名');
+            await expect(shelfEditor(page)).toBeVisible();
+            await page.fill('#bookshelf-name', '打っている途中の本棚名');
             await page.goBack();
-            await expect(page.locator('.cfm-overlay')).toHaveCount(1);
+            await expect(page.locator('#shelves-page')).toBeHidden();
+            await expect(page.locator('.cfm-overlay')).toHaveCount(0);
+            await expect.poll(() => page.evaluate(() => window.bookshelf.userData.bookshelves.some((b) => b.name === '打っている途中の本棚名'))).toBe(true);
         });
     }
 });
@@ -162,19 +164,20 @@ test.describe('L: 本棚', () => {
         test(`L2@${name}: 本棚を作る(名前+アイコン)とツリーに出る`, async ({ page }, testInfo) => {
             test.skip(testInfo.project.name !== name, `この端末専用`);
             await bootApp(page);
-            // #add-bookshelfは#bookshelf-modal(本棚管理)の内側にあり、常時表示ではない(実測)。
+            // #add-bookshelfは#shelves-page(本棚管理のページ)の内側にあり、常時表示ではない(実測)。
             // 本棚管理を開く入口はサイドバーに静的ボタンが無く、コマンドパレット経由のみ(js/bookshelf.js:1265)。
             await openSearch(page);
             await page.fill('#command-palette input', '本棚を管理');
             await page.waitForTimeout(200);
             await page.keyboard.press('Enter');
-            await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
+            await expect(page.locator('#shelves-page')).toHaveClass(/show/);
             await page.click('#add-bookshelf');
-            await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
-            await page.fill('#bookshelf-form-modal input[type="text"]', `U0bテスト本棚-${name}`);
-            await page.click('#save-bookshelf-form');
+            await expect(shelfEditor(page)).toBeVisible();
+            await page.fill('#bookshelf-name', `U0bテスト本棚-${name}`);
+            await page.keyboard.press('Enter');
             await expect.poll(() => page.evaluate((n) => window.bookshelf.userData.bookshelves.some((b) => b.name === n), `U0bテスト本棚-${name}`)).toBe(true);
             await expect(page.locator('#bookshelves-list')).toContainText(`U0bテスト本棚-${name}`, { timeout: 5000 });
+            await leaveShelves(page);
         });
 
         test(`L4@${name}: 表示をリストに切り替え、並べ替え・絞り込みが反映される`, async ({ page }, testInfo) => {
@@ -225,9 +228,9 @@ test.describe('L3: ツリーで並べ替え・項目メニュー', () => {
         await node.locator('.tree-more').click();
         await expect(page.locator('#tree-node-menu')).toBeVisible();
         await page.locator('#tree-node-menu [data-act="edit"]').click();
-        await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+        await expect(shelfEditor(page)).toBeVisible();
         await page.fill('#bookshelf-name', '名前変更後の本棚');
-        await page.click('#save-bookshelf-form');
+        await leaveShelves(page);
         await expect.poll(() => page.evaluate(() => window.bookshelf.userData.bookshelves.some((b) => b.name === '名前変更後の本棚'))).toBe(true);
     });
   }

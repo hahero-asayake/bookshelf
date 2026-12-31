@@ -1,15 +1,16 @@
 // イシュー#745: 同じ親の下に同名の本棚を作れないようにした (一意なのは親を含めた階層パス)。
 // 画面の操作で3つの口を確かめる (関数の直呼びで済ませない):
-//   (1) 作る      : 本棚管理の「新しい本棚」→ フォームで保存
-//   (2) 名前を変える: 本棚管理の「編集」→ フォームで保存
-//   (3) 移す      : PC は左ツリーの D&D・本棚管理のつまみの D&D・フォームの「親本棚」。スマホは左ツリーが無い
-//                   (画面の外) ので、本棚管理のつまみのタッチの D&D とフォームの「親本棚」
+//   (1) 作る      : 本棚管理の「本棚を追加」→ 編集の欄で名前を打つ (止まると欄の下に赤い字)
+//   (2) 名前を変える: 本棚管理の行を押す → 編集の欄で名前を打つ
+//   (3) 移す      : PC は左ツリーの D&D・本棚管理のつまみの D&D・編集の欄の「親の本棚」。スマホは左ツリーが無い
+//                   (画面の外) ので、本棚管理のつまみのタッチの D&D と編集の欄の「親の本棚」
 //   (4) 既存の同名 : 同じ親の下に「SF」が2つある見本で起動する (読み込みでは検査しない)
 // 起動は tests/e2e/tree-drop-stays-home.spec.js と同じ型 (fixture を localStorage に入れる)。
 import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -46,8 +47,8 @@ const shelves = (page) => page.evaluate(() => window.bookshelf.userData.bookshel
 const namesUnder = async (page, parent) => (await shelves(page)).filter((b) => b.parent === parent).map((b) => b.name);
 const shelf = async (page, id) => (await shelves(page)).find((b) => b.id === id);
 const toastWith = (page, text) => page.locator('.toast', { hasText: text });
-const formModal = (page) => page.locator('#bookshelf-form-modal');
-const managerItem = (page, key) => page.locator(`#bookshelf-modal .bookshelf-item[data-internal-id="${key}"]`);
+const nameError = (page) => page.locator('#bookshelf-name-error');
+const managerItem = (page, key) => page.locator(`#shelves-page .shelf-row[data-internal-id="${key}"]`);
 
 async function openManager(page) {
     await page.keyboard.press('Control+k').catch(() => {});
@@ -58,7 +59,7 @@ async function openManager(page) {
     } else {
         await page.evaluate(() => window.bookshelf.showBookshelfManager());
     }
-    await expect(page.locator('#bookshelf-modal')).toHaveClass(/show/);
+    await expect(page.locator('#shelves-page')).toHaveClass(/show/);
 }
 
 async function press(page, locator) {
@@ -69,19 +70,20 @@ async function press(page, locator) {
 async function openCreateForm(page) {
     await openManager(page);
     await press(page, page.locator('#add-bookshelf'));
-    await expect(formModal(page)).toHaveClass(/show/);
+    await expect(shelfEditor(page)).toBeVisible();
 }
 
 async function openEditForm(page, internalId) {
     await openManager(page);
-    const btn = managerItem(page, internalId).locator('.edit-bookshelf');
+    const btn = managerItem(page, internalId).locator('.shelf-name');
     await btn.scrollIntoViewIfNeeded();
     await press(page, btn);
-    await expect(formModal(page)).toHaveClass(/show/);
+    await expect(shelfEditor(page)).toBeVisible();
 }
 
+// 名前の欄の Enter で、今すぐ保存させる (欄は開いたまま)
 async function save(page) {
-    await press(page, page.locator('#save-bookshelf-form'));
+    await page.locator('#bookshelf-name').press('Enter');
 }
 
 // 本棚管理のつまみを運ぶ。マウスは tree-drop-stays-home.spec.js の mouseDrag と同じ手順・タッチは CDP のタッチ
@@ -89,7 +91,7 @@ async function save(page) {
 async function dragHandleTo(page, fromKey, toKey, touch) {
     await managerItem(page, toKey).scrollIntoViewIfNeeded();
     await managerItem(page, fromKey).scrollIntoViewIfNeeded();
-    const h = await managerItem(page, fromKey).locator('.bookshelf-drag-handle').boundingBox();
+    const h = await managerItem(page, fromKey).locator('.shelf-grip').boundingBox();
     const t = await managerItem(page, toKey).boundingBox();
     const from = { x: h.x + h.width / 2, y: h.y + h.height / 2 };
     const to = { x: t.x + t.width / 2, y: t.y + t.height / 2 };
@@ -116,23 +118,22 @@ async function dragHandleTo(page, fromKey, toKey, touch) {
 }
 
 function addCases(label, { touch }) {
-    test(`${label} (1) 作る: 同じ親の下の「SF」は止まり、フォームは開いたまま・本棚は増えない。別の親なら作れる`, async ({ page }) => {
+    test(`${label} (1) 作る: 同じ親の下の「SF」はその名前にならず、欄に赤い字が出る。別の親なら付けられる`, async ({ page }) => {
         await bootApp(page);
         const before = (await shelves(page)).length;
         await openCreateForm(page);
-        await page.locator('#bookshelf-name').fill('ＳＦ');
         await page.locator('#bookshelf-parent').selectOption('n745iid');
+        await page.locator('#bookshelf-name').fill('ＳＦ');
         await save(page);
-        await expect(toastWith(page, MSG_CREATE)).toBeVisible();
-        await expect(formModal(page)).toHaveClass(/show/);
+        await expect(nameError(page)).toHaveText(MSG_CREATE);
+        await expect(shelfEditor(page)).toBeVisible();
         await expect(page.locator('#bookshelf-name')).toBeFocused();
-        expect((await shelves(page)).length).toBe(before);
-        expect(await namesUnder(page, 'n745iid')).toEqual(['SF', 'ミステリー']);
-        await expect(page.locator('#bookshelf-modal .bookshelf-item')).toHaveCount(before);
+        await expect(page.locator('#bookshelf-name')).toHaveValue('ＳＦ');
+        expect(await namesUnder(page, 'n745iid')).toEqual(['SF', 'ミステリー', '新しい本棚']);
+        await expect(page.locator('#shelves-page .shelf-row')).toHaveCount(before + 1);
         // 親を「ミステリー」に変えれば作れる (別の親の下の同名は今どおり)
         await page.locator('#bookshelf-parent').selectOption('y745iid');
-        await save(page);
-        await expect(formModal(page)).not.toHaveClass(/show/);
+        await expect(nameError(page)).toHaveText('');
         expect(await namesUnder(page, 'y745iid')).toEqual(['ＳＦ']);
         expect((await shelves(page)).length).toBe(before + 1);
     });
@@ -143,13 +144,15 @@ function addCases(label, { touch }) {
         await page.locator('#bookshelf-name').fill(' sf ');
         await page.locator('#bookshelf-description').fill('変えた説明');
         await save(page);
-        await expect(toastWith(page, MSG_CREATE)).toBeVisible();
-        await expect(formModal(page)).toHaveClass(/show/);
-        expect(await shelf(page, 'y745')).toMatchObject({ name: 'ミステリー', description: '' });
-        // 名前を戻して説明だけ変える → 保存できる
+        await expect(nameError(page)).toHaveText(MSG_CREATE);
+        await expect(shelfEditor(page)).toBeVisible();
+        // 止まるのは名前だけ。説明は欄ごとに保存される
+        expect(await shelf(page, 'y745')).toMatchObject({ name: 'ミステリー', description: '変えた説明' });
+        // 名前を戻すと、赤い字が消える
         await page.locator('#bookshelf-name').fill('ミステリー');
         await save(page);
-        await expect(formModal(page)).not.toHaveClass(/show/);
+        await expect(nameError(page)).toHaveText('');
+        await leaveShelves(page);
         expect(await shelf(page, 'y745')).toMatchObject({ name: 'ミステリー', description: '変えた説明' });
     });
 
@@ -170,21 +173,18 @@ function addCases(label, { touch }) {
         await expect.poll(async () => (await shelf(page, 'y745')).parent).toBe('m745iid');
     });
 
-    test(`${label} (3b) 移す (フォームの「親本棚」): 衝突する親へは止まり、何も保存しない`, async ({ page }) => {
+    test(`${label} (3b) 移す (編集の欄の「親の本棚」): 衝突する親へは止まり、何も変わらず、欄は元の親へ戻る`, async ({ page }) => {
         await bootApp(page);
         await openEditForm(page, 'sfm745iid');
         await page.locator('#bookshelf-parent').selectOption('n745iid');
-        await page.locator('#bookshelf-description').fill('変えない');
-        await save(page);
         await expect(toastWith(page, MSG_MOVE)).toBeVisible();
-        await expect(formModal(page)).toHaveClass(/show/);
+        await expect(shelfEditor(page)).toBeVisible();
+        await expect(page.locator('#bookshelf-parent')).toHaveValue('m745iid');
         await expect(page.locator('.cfm-overlay')).toHaveCount(0);
         expect(await shelf(page, 'sfm745')).toMatchObject({ parent: 'm745iid', description: '' });
-        // 衝突しない親 (トップ階層) へは確認の後に移る
+        // 衝突しない親 (最上位) へは確認の後に移る
         await page.locator('#bookshelf-parent').selectOption('');
-        await save(page);
         await press(page, page.locator('.cfm-overlay .cfm-ok'));
-        await expect(formModal(page)).not.toHaveClass(/show/);
         await expect.poll(async () => (await shelf(page, 'sfm745')).parent).toBe(ALL);
     });
 
@@ -197,8 +197,7 @@ function addCases(label, { touch }) {
         await expect(managerItem(page, 'sfd745iid')).toBeVisible();
         await openEditForm(page, 'sfd745iid');
         await page.locator('#bookshelf-description').fill('既存の同名の片方');
-        await save(page);
-        await expect(formModal(page)).not.toHaveClass(/show/);
+        await leaveShelves(page);
         await expect(page.locator('.toast', { hasText: 'すでにあります' })).toHaveCount(0);
         await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('virtualBookshelf_userData') || '{}').bookshelves || []).find((b) => b.id === 'sfd745')?.description)).toBe('既存の同名の片方');
         await page.reload();
@@ -208,8 +207,7 @@ function addCases(label, { touch }) {
         // 片方の名前を別にすれば通る
         await openEditForm(page, 'sfd745iid');
         await page.locator('#bookshelf-name').fill('SF2');
-        await save(page);
-        await expect(formModal(page)).not.toHaveClass(/show/);
+        await leaveShelves(page);
         expect(await namesUnder(page, 'n745iid')).toEqual(['SF', 'ミステリー', 'SF2']);
     });
 }
@@ -247,7 +245,7 @@ test.describe('同じ親の下の同名を止める (イシュー#745) 390 幅 (
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     addCases('390', { touch: true });
 
-    test('390 左ツリーはスマホに出ない (移す口は本棚管理のつまみとフォームの「親本棚」)', async ({ page }) => {
+    test('390 左ツリーはスマホに出ない (移す口は本棚管理のつまみと編集の欄の「親の本棚」)', async ({ page }) => {
         await bootApp(page);
         const visible = await page.evaluate(() => {
             const el = document.querySelector('.app-sidebar');

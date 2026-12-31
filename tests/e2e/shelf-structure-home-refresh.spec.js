@@ -13,6 +13,7 @@ import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -123,16 +124,15 @@ const shelfOf = (page, slug) => page.evaluate((s) => {
     return bs ? { parent: bs.parent || null, count: (bs.books || []).length } : null;
 }, slug);
 
-// ① 本棚フォーム (ツリーの「…」→「編集」) で親を選んで保存する。親が変わる時は確認ダイアログが出る
+// ① 本棚管理の編集の欄 (ツリーの「…」→「編集」) で親を選ぶ。親が変わる時は確認ダイアログが出る
 async function reparentByForm(page, slug, parentKey) {
     await openTreeMenu(page, slug);
     await page.locator('#tree-node-menu [data-act="edit"]').click();
-    await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+    await expect(shelfEditor(page)).toBeVisible();
     await page.locator('#bookshelf-parent').selectOption(parentKey);
-    await page.locator('#save-bookshelf-form').click();
     await page.locator('.cfm-overlay .cfm-ok').click();
-    await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
     await expect.poll(async () => (await shelfOf(page, slug))?.parent).toBe(parentKey);
+    await leaveShelves(page);
 }
 
 // ② ツリーで本棚を別の本棚の行の真ん中へ落とす = その本棚の子にする (確認ダイアログが出る)

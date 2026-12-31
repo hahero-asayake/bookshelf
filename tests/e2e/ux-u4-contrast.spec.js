@@ -6,6 +6,7 @@ import { pressAddShelf } from './helpers/add-shelf.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -98,7 +99,7 @@ test.describe('U-4: --line/--line2 文字色流用の再発防止 (実測)', () 
 
         // 実際のユーザ経路: 本棚を新規作成→アイコン選択トリガをクリックしてピッカーを開く
         await pressAddShelf(page);
-        await expect(page.locator('#bookshelf-form-modal')).toHaveClass(/show/);
+        await expect(shelfEditor(page)).toBeVisible();
         await page.locator('#bookshelf-icon-trigger').click();
         const modal = page.locator('#icon-picker-modal');
         await expect(modal).toHaveClass(/show/);
@@ -150,8 +151,7 @@ test.describe('U-4: --line/--line2 文字色流用の再発防止 (実測)', () 
         // 実際のユーザ経路: 新規本棚を作成 (0冊) → そのまま画面遷移して空状態を表示
         await pressAddShelf(page);
         await page.locator('#bookshelf-name').fill('U4空本棚');
-        await page.locator('#save-bookshelf-form').click();
-        await expect(page.locator('#bookshelf-form-modal')).not.toHaveClass(/show/);
+        await leaveShelves(page);
 
         // 新規本棚は「すべての本」の子として作られる。ツリーは既定で折りたたまれているため展開する。
         await page.locator('#sidebar-bookshelf-tree .tree-toggle').first().click();
