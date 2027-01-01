@@ -4282,7 +4282,7 @@ html.bs-likely-has-data #dashboard-welcome {
 }
 
 /* ===== 設定の節の一覧と中身 (ADR-047 P2・形は ADR-269・イシュー#1113) =====
-   スマホ: 節の一覧 (#settings-master) → 押すと節のページ (#settings-detail) の2段。パソコン: 左に一覧・右に中身。
+   どの幅でも、項目の一覧 (#settings-master) → 押すと項目のページ (#settings-detail) の2段 (ADR-273・イシュー#1147)。
    箱・行・選ぶ欄は、このファイルの末尾の共通の部品 (.ui-*)。ここには置き場所と一覧の見た目だけを書く */
 .settings-md-header {
     display: flex; align-items: center; gap: 12px; flex-shrink: 0;
@@ -4293,7 +4293,7 @@ html.bs-likely-has-data #dashboard-welcome {
     flex: 1 1 auto; display: flex; align-items: center; gap: 12px; min-width: 0; margin: 0;
     font-size: 18px; font-weight: 600; line-height: 1.3;
 }
-/* 「←」。#settings-back は字なしの36の矢印 (スマホの節のページだけ)。#plugins-page-back は「← 設定」の字つき */
+/* 「←」。#settings-back は字なしの36の矢印 (項目のページだけ)。#plugins-page-back は「← 設定」の字つき */
 .settings-md-back {
     order: -1; flex: 0 0 auto;
     display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;
@@ -4307,6 +4307,9 @@ html.bs-likely-has-data #dashboard-welcome {
 .settings-md-back:hover { background: var(--line2); color: var(--fg); }
 
 .settings-md-body { padding: 0; }
+/* 一覧と項目のページは、どちらか一方だけを出す */
+.settings-modal-content[data-settings-view="master"] .settings-detail,
+.settings-modal-content[data-settings-view="detail"] .settings-master { display: none; }
 
 /* 節の一覧。まとまり3つは、パソコンは線・スマホは箱で分ける */
 .settings-cat {
@@ -4349,14 +4352,9 @@ html.bs-likely-has-data #dashboard-welcome {
     .settings-cat.cat-active .settings-cat-tt,
     .settings-cat.cat-active .settings-cat-ic { color: var(--accent-text); }
     .settings-detail { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
-    .settings-md-back { display: none !important; }
-    /* イシュー#943: プラグインの専用ページは親 (設定の一覧) へ戻る ← を PC でも出す (設定そのものは行き先の1つなので出さない) */
-    #plugins-page .settings-md-back { display: inline-flex !important; }
 }
 
 @media (max-width: 900px) {
-    .settings-modal-content[data-settings-view="master"] .settings-detail { display: none; }
-    .settings-modal-content[data-settings-view="detail"] .settings-master { display: none; }
     #settings-md-title .h-icon { display: none; }
     .settings-section-title { display: none; } /* 節の名前は頭に出ている */
     /* 縦スクロールの受け皿。無指定だと .settings-modal-content の overflow:hidden で

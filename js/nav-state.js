@@ -541,7 +541,13 @@
             // unwind:true は closePublish と同じ理由 (イシュー#495)
             closeSettings(route, meta) { return this.apply({ type: 'closeSettings3', route }, Object.assign({ replace: true, unwind: true }, meta || {})); },
             // 面の「←」がブラウザの「戻る」と同じ所へ着く時 (イシュー#1113)。着地の後片付けは popstate の聞き手がする
-            back() { try { H.go(-1); } catch (_) { /* no-op: 履歴を動かせない環境 */ } },
+            // 着地の前にもう1度呼ばれても1段だけ戻る (Esc の押しっぱなし・2度押しで前の画面まで越えない・イシュー#1147)
+            _backAt: null,
+            back() {
+                if (this._backAt !== null && now() - this._backAt < GO_LANDING_MS) return;
+                this._backAt = now();
+                try { H.go(-1); } catch (_) { this._backAt = null; /* 履歴を動かせない環境 */ }
+            },
             setExtra(id, extra) {
                 const faces = this.state.faces.map((f) => (f.id === id ? { ...f, extra: Object.assign({}, f.extra || {}, extra || {}) } : f));
                 this.state = { ...this.state, faces };
@@ -556,6 +562,7 @@
             // 唯一の聞き手。着地したエントリの写しに画面を合わせ、その写しをそのまま採用する (数え合わせ無し)
             async onPopstate(ev) {
                 const snapIn = ev && ev.state && ev.state.nav;
+                this._backAt = null;
                 // イシュー#892: 自分の go(-k) の着地が、その後の書き込み (閉じてすぐ開いた面の push 等) より遅れて届いた。
                 // 着地したのは go を出した時点の行き先 (開き直した面の無いエントリ) = 画面は触らない (閉じ手も開き手も呼ばない)。
                 // 今の写しを着地点に積み直す (push があれば push・replace だけなら replace) = 戻る1回で今の面が閉じ、進むで開き直す。

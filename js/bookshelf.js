@@ -804,6 +804,7 @@ class VirtualBookshelf {
                     const btn = topFace.el.querySelector('.modal-close');
                     const def = this._surface() && this._surface().get(topFace.id);
                     if (btn) btn.click();
+                    else if (topFace.id === 'settings-modal' && this._inSettingsDetail()) this._settingsBack(); // 項目のページ＝「←」と同じ (イシュー#1147)
                     else if (def && typeof def.close === 'function') {
                         // イシュー#565: Surface に閉じ方 (close) を登録した面 (⌘K パレット・引き出し) はその1つを呼ぶ
                         // (管理役だけ閉じると hidden/body クラスが戻らず閉じない・段の外しも close が1回だけ行う)
@@ -1006,7 +1007,11 @@ class VirtualBookshelf {
 
         // 左ペイン「設定」ボタン → 設定モーダル
         const settingsSideBtn = document.getElementById('sidebar-settings');
-        if (settingsSideBtn) settingsSideBtn.addEventListener('click', () => this._openSettingsModal());
+        if (settingsSideBtn) settingsSideBtn.addEventListener('click', () => {
+            // 項目のページを見ている時は一覧へ (下のメニューの「設定」と同じ・イシュー#1147)
+            if (this._topPageFace() === 'settings-modal' && this._inSettingsDetail()) this._settingsToList();
+            else this._openSettingsModal();
+        });
 
         // 長文メモ モーダル: 外枠をB型(#art-fs-hd)に統一(イシュー#282・②決裁B)。ヘッダーDOMは
         // _mountFsHeader が生成(文章ブロック等と同じCSSクラスを流用・二重実装を避ける)。
@@ -8275,7 +8280,7 @@ class VirtualBookshelf {
         S.define('drawer', { overlay: false, close: (o) => this._closeDrawer(o || {}) });
         // 出口の決まり (イシュー#511 X1): ページとして開く面は exit:'page' + parent (←の行き先)。
         // ×の代わりに←を出す/PCでは←も置かない、の見た目は各画面側 (index.html・CSS)。親は1か所 (ここ) で決める
-        S.define('settings-modal', { overlay: false, exit: 'page', bottomNav: true, reloadKeep: true, parent: () => this._settingsParentRoute() }); // 行き先の1つ (PCは←無し・§4-2)
+        S.define('settings-modal', { overlay: false, exit: 'page', bottomNav: true, reloadKeep: true, parent: () => this._settingsParentRoute() }); // 行き先の1つ (一覧に「←」は無い・§4-2)
         // イシュー#943: プラグインの専用ページ。親は設定の一覧 (直に開いた時も同じ)。再読み込みは URL の着地で開き直す。
         // close は ESC (.modal-close を持たない面) と戻るの閉じ方
         // イシュー#1114: 本棚管理のページ。親は「すべての本」(直に開いた時の←の行き先)

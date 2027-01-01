@@ -855,6 +855,13 @@ class _SettingsMethods {
         if (locked) locked.addEventListener('click', () => document.getElementById('account-consent-check')?.focus());
         const usernameInput = document.getElementById('account-username-input');
         if (usernameInput) usernameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !window.Surface.isComposing(e)) this._saveAccountUsername(); });
+        // 変更の欄を開いている間の Esc は欄だけを閉じる (項目のページは閉じない・イシュー#1147)
+        window.Surface.onEsc(document.getElementById('account-username') || document.createElement('div'), (e) => {
+            if (e.defaultPrevented || document.getElementById('account-username-form')?.hidden !== false) return;
+            e.preventDefault();
+            this._toggleAccountUsernameForm(false);
+            usernameEdit?.focus();
+        });
         // 課金 (Stripe, ADR-035): アップグレード / 支払い管理 (解約)
         const upM = document.getElementById('account-upgrade-monthly');
         if (upM) upM.addEventListener('click', () => this._startCheckout('monthly'));
@@ -1510,11 +1517,7 @@ class _SettingsMethods {
         return this.getHeaderIconOverride(`plugin:${pluginId}`);
     }
 
-    _isSettingsMobile() {
-        return window.viewport.isNarrow(); // 境目はjs/ui/viewport.js(900px)に一本化(イシュー#505)
-    }
-
-    // 一覧 (master) を 1 度だけ構築。スマホでは縦リスト、PC では左レールとして使う。
+    // 項目の一覧 (master) を 1 度だけ構築。どの幅でも「一覧 → 項目のページ」の2段 (ADR-273・イシュー#1147)
     _buildSettingsMaster() {
         const host = document.getElementById('settings-master');
         if (!host || host._built) return;
@@ -1736,7 +1739,13 @@ class _SettingsMethods {
     _settingsParentRoute() {
         if (this._overlays().has('shelves-page')) return { view: 'shelves' };
         const ov = this._overlays();
-        if (!(ov && ov.has && ov.has('publish-pages-modal'))) return { view: 'main' };
+        if (!(ov && ov.has && ov.has('publish-pages-modal'))) {
+            // 下に見えている本棚へ戻す (イシュー#1147)。slug の決め方は switchBookshelf と同じ
+            const id = this.currentBookshelf;
+            if (!id || !document.body.classList.contains('app-view-bookshelf')) return { view: 'main' };
+            const bs = this.bookshelfManager?.getById?.(id) || this.bookshelfManager?.getByInternalId?.(id);
+            return { view: 'bookshelf', slug: (bs && bs.slug) || id };
+        }
         const ev = document.getElementById('art-edit-view');
         return ev && !ev.hidden && this._artEditingId ? { view: 'publish', id: this._artEditingId } : { view: 'publish' };
     }
@@ -1808,16 +1817,14 @@ class _SettingsMethods {
         this._renderPluginCategoryLegend();
         const urlInput = document.getElementById('plugin-repo-url');
         if (urlInput) urlInput.value = '';
-        // 初期表示: targetId があればその節へ / 無ければ スマホ=一覧・PC=先頭(アカウント)
+        // 初期表示: targetId があればその節へ / 無ければ一覧
         if (targetId) {
             // イシュー#762: 外から節へ直接開いた時は詳細の段 (settings-cat) を積まない＝戻る1回で設定ごと閉じる。
-            // 進むの開き直し (reopen) と設定の中からの移動は今どおり積む。PC は元々積まない (_activateSettingsCategory)。
+            // 進むの開き直し (reopen) と設定の中からの移動は今どおり積む。
             const jump = !wasOpen && !reopen && this._settingsJumpCloseOn();
             this._scrollSettingsTo(targetId, { push: !jump });
-        } else if (this._isSettingsMobile()) {
-            this._showSettingsMaster();
         } else {
-            this._activateSettingsCategory('account-section', { push: false });
+            this._showSettingsMaster();
         }
     }
 
@@ -1876,8 +1883,7 @@ class _SettingsMethods {
         row.hidden = ids.length === 0;
     }
 
-    // カテゴリを有効化 (pane 表示 + レール active + ヘッダー差し替え + 遅延描画)。
-    // スマホでは一覧→詳細で履歴を 1 段積む (戻る/スワイプで一覧へ)。
+    // 項目のページを開く (pane 表示 + ヘッダー差し替え + 遅延描画)。一覧→項目で履歴を 1 段積む (戻る/スワイプで一覧へ)。
     _activateSettingsCategory(id, { push = true } = {}) {
         // イシュー#943: プラグインは専用ページ #/plugins へ移る (切り替えオフの時は今の設定の節)
         if (id === 'plugins-section' && this._pluginsPageOn()) { this._openPluginsPage(); return; }
@@ -1885,9 +1891,8 @@ class _SettingsMethods {
         const detail = document.getElementById('settings-detail');
         const target = document.getElementById(id);
         if (!content || !detail || !target || !detail.contains(target)) return;
-        const mobile = this._isSettingsMobile();
-        // スマホは一覧→詳細で1段積む (戻る=一覧へ)。詳細から別の詳細へは積み増さない
-        if (mobile && push) {
+        // 一覧→項目で1段積む (戻る=一覧へ)。項目から別の項目へは積み増さない
+        if (push) {
             this._surface().open('settings-cat', { extra: { cat: id }, close: () => this._showSettingsMaster() });
             // 節から別の節へ移った時は段を積み増さないので、控えだけ今の節に替える (読み直しで前の節が開かないように)
             const face = this.nav && this.nav.state.faces.find((f) => f.id === 'settings-cat');
@@ -1902,16 +1907,16 @@ class _SettingsMethods {
         const titleEl = document.getElementById('settings-md-title');
         const backBtn = document.getElementById('settings-back');
         content.dataset.settingsView = 'detail';
-        // スマホの頭は「←」と節の名前。パソコンの頭は「設定」のままで、どの節かは左の一覧が示す
-        if (titleEl) this._setSettingsTitle(titleEl, (mobile && cat) ? cat.label : '設定');
-        if (backBtn) backBtn.hidden = !mobile;
+        // 頭は「←」と、その項目の絵と名前
+        if (titleEl) this._setSettingsTitle(titleEl, cat ? cat.label : '設定', cat ? cat.icon : 'settings');
+        if (backBtn) backBtn.hidden = false;
         this._renderSettingsCategory(id);
         detail.scrollTop = 0;
     }
 
     // 頭の題。アイコンはパソコンだけ出す (狭い幅は css が隠す)
-    _setSettingsTitle(titleEl, label) {
-        titleEl.innerHTML = '<span class="h-icon" data-icon="settings" data-icon-size="20"></span>';
+    _setSettingsTitle(titleEl, label, icon = 'settings') {
+        titleEl.innerHTML = `<span class="h-icon" data-icon="${icon}" data-icon-size="20"></span>`;
         titleEl.appendChild(document.createTextNode(label));
         if (typeof window.applyIcons === 'function') window.applyIcons(titleEl);
     }
@@ -1931,7 +1936,13 @@ class _SettingsMethods {
         if (backBtn) backBtn.hidden = true;
     }
 
-    // 節のページの「←」(スマホ・イシュー#1113)。ブラウザの「戻る」と同じ所へ着く:
+    // 設定の、項目のページを見ている間か (上に別のページや窓が載っていない事は呼び手が見る)
+    _inSettingsDetail() {
+        const content = document.querySelector('.settings-modal-content');
+        return this._overlays().has('settings-modal') && !!content && content.dataset.settingsView === 'detail';
+    }
+
+    // 項目のページの「←」と Esc (イシュー#1113・#1147)。ブラウザの「戻る」と同じ所へ着く:
     // 一覧から入った時は一覧へ、外から節へ直に入った時は設定ごと閉じて元の画面へ。URL を直に開いて前の画面が無い時だけ一覧へ
     _settingsBack() {
         const nav = this.nav;
@@ -1940,7 +1951,7 @@ class _SettingsMethods {
         this._settingsToList();
     }
 
-    // 節のページから設定の一覧へ。節の段が在れば外す (「←」と下のメニューの「設定」)
+    // 節のページから設定の一覧へ。節の段が在れば外す (「←」・Esc と、左の列・下のメニューの「設定」)
     _settingsToList() {
         if (this.nav && this.nav.hasFace('settings-cat')) this._surface().close('settings-cat');
         else this._rememberSettingsCat(null);
@@ -1953,7 +1964,7 @@ class _SettingsMethods {
         if (face && ((face.extra && face.extra.cat) || null) !== cat) this.nav.setExtra('settings-modal', { cat });
     }
 
-    // 戻るボタン (スマホ) を 1 度だけ配線。popstate は NavState (nav.start()) が唯一の聞き手 (イシュー#407)。
+    // 「←」を 1 度だけ配線。popstate は NavState (nav.start()) が唯一の聞き手 (イシュー#407)。
     _bindSettingsPopstate() {
         if (this._settingsPopstateBound) return;
         this._settingsPopstateBound = true;
@@ -1963,7 +1974,7 @@ class _SettingsMethods {
 
     // 設定モーダル内の特定要素/節へジャンプ (該当カテゴリを開いて要素へフォーカス)。
     // 引数 targetId は要素 id (節そのものでも、節の中の要素でも可)。
-    // push=false はスマホで詳細の段を積まない (外から直接開いた時・イシュー#762)。
+    // push=false は項目の段を積まない (外から直接開いた時・イシュー#762)。
     _scrollSettingsTo(targetId, { push = true } = {}) {
         const el = targetId && document.getElementById(targetId);
         if (!el) return;

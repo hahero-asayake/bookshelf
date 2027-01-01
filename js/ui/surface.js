@@ -151,7 +151,9 @@
             // settings-cat 単独の「‹戻る」(_bindSettingsPopstate) はここを通らない(変更なし)
             // イシュー#943: 上に積んだプラグインのページ (plugins-page) が残っていても同じく1回で畳む
             // イシュー#1065: 記事エディタの上に積んだ設定も、書き換え (replace) でなく1段戻る。書き換えだと同じ面の並びの段が2つ残り、次の ← が一覧へ着かない
-            if (id === 'settings-modal' && (h.nav.hasFace('settings-cat') || h.nav.hasFace('plugins-page') || (route && route.view === 'publish'))) { h.nav.closeSettings(route); return; }
+            // イシュー#1147: 設定は、どこから開いた時も書き換えずに戻る＝「戻る」と同じ所に着く。書き換えると、開く前の画面の段が2つ並び、
+            // 読み直した後 (下の画面がまだ組まれていない時) は URL がホームになる
+            if (id === 'settings-modal') { h.nav.closeSettings(route); return; }
             // イシュー#1110: unwind の面 (プラグイン) は必ず自分の段を親の上に積んでいる＝書き換えず1段戻る (親のエントリが2つ並ばない・戻ると同じ所に着く)
             const def = this.get(id);
             if (route) h.nav.closeFace(id, route, def && def.unwind ? { unwind: true } : undefined); // イシュー#468: face除去+route復元を1 apply
