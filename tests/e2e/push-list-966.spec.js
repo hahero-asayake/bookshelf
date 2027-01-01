@@ -116,9 +116,9 @@ test.describe('push の道 (イシュー#966)', () => {
         const before = hub.publishes.length;
         await page.click('#art-bulk-publish');
         const dlg = page.locator('.cfm-overlay');
-        await expect(dlg).toContainText('選んだ2本をpushします。');
+        await expect(dlg).toContainText('選択した2件をpushします。');
         await okUntilSent(page, hub, before);
-        await expect(page.locator('.toast', { hasText: '2本をpushしました。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '2件をpushしました。' })).toBeVisible();
         await expect(badge(page, a)).toHaveText('push済');
         await expect(badge(page, b)).toHaveText('push済');
         // #795 の決まり: 未push は1件ずつ (1回)・変更ありの分は1回の /publish にまとめる＝計2回

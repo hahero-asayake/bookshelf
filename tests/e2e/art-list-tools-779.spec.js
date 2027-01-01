@@ -91,7 +91,7 @@ async function search(page, q, expected) {
 }
 
 test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー#779)', () => {
-    test('① 題・本文・本の題名・著者・本棚名で当たる。当たらない語は0件の文と［条件を消す］', async ({ page }) => {
+    test('① 題・本文・本の題名・著者・本棚名で当たる。当たらない語は0件の文と［すべて解除］', async ({ page }) => {
         await boot(page);
         await expect(rows(page)).toHaveCount(60);
         await search(page, '雨の日', ['雨の日の読書']);
@@ -104,7 +104,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await search(page, 'どこにも無い語', []);
         const empty = page.locator('#art-list .pp-empty-filtered');
         await expect(empty).toContainText('条件に合う記事がありません。');
-        await empty.getByRole('button', { name: '条件を消す' }).click();
+        await empty.getByRole('button', { name: 'すべて解除' }).click();
         await expect(rows(page)).toHaveCount(60);
         await expect(page.locator('#art-list-search')).toHaveValue('');
     });
@@ -239,7 +239,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
     const pick = async (page, ids) => { for (const id of ids) await cardOf(page, id).locator('.pp-card-art').click(); };
     const bulkCount = (page) => page.locator('#art-bulk-count');
 
-    test('⑦a push済も選べる (削除は未pushだけに効く・#795 push は push済にも効く)。検索で絞っても選んだ数は残る。Esc・戻る・上の［選ぶ］は選ぶ状態だけやめる', async ({ page }) => {
+    test('⑦a push済も選べる (削除は未pushだけに効く・#795 push は push済にも効く)。検索で絞っても選んだ数は残る。Esc・戻る・上の［選択］は選択の状態だけを終える', async ({ page }) => {
         await boot(page, { articles: few() });
         const sel = page.locator('#art-list-select');
         await expect(sel).toHaveAttribute('aria-pressed', 'false');
@@ -247,38 +247,38 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await sel.click();
         await expect(sel).toHaveAttribute('aria-pressed', 'true');
         await expect(page.locator('#art-bulk-bar')).toBeVisible();
-        await expect(bulkCount(page)).toHaveText('0本を選択中');
+        await expect(bulkCount(page)).toHaveText('0件');
         await expect(page.locator('#art-bulk-delete')).toBeDisabled();
         await expect(page.locator('#art-list [data-act=more]')).toHaveCount(0); // 選ぶ間は ⋯ を出さない
         // push済の記事も選べる (#795 もう一度 push できる)。削除は未pushだけに効くので押せない。まとめての取消は無い
         await expect(page.locator('#art-list .pp-card-check')).toHaveCount(8);
         await cardOf(page, 'a05').locator('.pp-card-art').click();
-        await expect(bulkCount(page)).toHaveText('1本を選択中');
+        await expect(bulkCount(page)).toHaveText('1件を選択中');
         await expect(page.locator('#art-bulk-delete')).toBeDisabled();
         await expect(page.locator('#art-bulk-publish')).toBeEnabled();
         await expect(page.locator('#art-bulk-unpublish')).toBeHidden();
-        // イシュー#789: 説明の1行は未pushとpush済が混ざった時だけ出す (push済だけ→出さない／混ざる→出す／片方を外す→出さない)
+        // イシュー#1136: 削除できない理由は、push済が1件でも入っている間だけ出す (push済だけ→出す／混ざる→出す／push済を外す→出さない)
         const note = page.locator('#art-bulk-note');
-        await expect(note).toBeHidden();
-        await pick(page, ['a01']);
-        await expect(bulkCount(page)).toHaveText('2本を選択中');
         await expect(note).toBeVisible();
-        await expect(note).toHaveText('削除は未pushの記事に効きます。');
         await pick(page, ['a01']);
-        await expect(note).toBeHidden();
+        await expect(bulkCount(page)).toHaveText('2件を選択中');
+        await expect(note).toBeVisible();
+        await expect(note).toHaveText('push済の記事は、まとめて削除できません。');
+        await pick(page, ['a01']);
+        await expect(note).toBeVisible();
         await cardOf(page, 'a05').locator('.pp-card-art').click();
-        await expect(bulkCount(page)).toHaveText('0本を選択中');
+        await expect(bulkCount(page)).toHaveText('0件');
         await expect(note).toBeHidden();
         // 絵を押すと選ぶ／外す (記事は開かない)
         await pick(page, ['a01', 'a02', 'a07']);
-        await expect(bulkCount(page)).toHaveText('3本を選択中');
+        await expect(bulkCount(page)).toHaveText('3件を選択中');
         await expect(page.locator('#art-back')).toBeHidden();
         await expect(cardOf(page, 'a02').locator('.pp-card-art')).toHaveAttribute('aria-pressed', 'true');
         await pick(page, ['a02']);
-        await expect(bulkCount(page)).toHaveText('2本を選択中');
+        await expect(bulkCount(page)).toHaveText('2件を選択中');
         // 検索で見えなくなっても数える。戻すと印も残っている
         await search(page, '雨の日', ['雨の日の読書']);
-        await expect(bulkCount(page)).toHaveText('2本を選択中');
+        await expect(bulkCount(page)).toHaveText('2件を選択中');
         await page.fill('#art-list-search', '');
         await expect(rows(page)).toHaveCount(8);
         await expect(page.locator('#art-list .pp-card.is-picked')).toHaveCount(2);
@@ -289,7 +289,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect(page.locator('#publish-pages-modal')).toBeVisible();
         await expect(page.locator('#art-list [data-act=more]')).toHaveCount(8);
         await sel.click();
-        await expect(bulkCount(page)).toHaveText('0本を選択中');
+        await expect(bulkCount(page)).toHaveText('0件');
         // 戻る
         await pick(page, ['a01']);
         await page.goBack();
@@ -315,26 +315,29 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         const cachedBefore = await page.evaluate(async () => window.PublishOgpCache.shared().keys());
         await page.click('#art-list-select');
         await pick(page, ids);
-        await expect(bulkCount(page)).toHaveText('6本を選択中');
+        await expect(bulkCount(page)).toHaveText('6件を選択中');
         const before = await page.evaluate(() => window.writes779);
         await page.click('#art-bulk-delete');
         const dlg = page.locator('.cfm-overlay');
         await expect(dlg).toHaveCount(1);
-        await expect(dlg).toContainText('6本の記事を削除します。');
+        await expect(dlg).toContainText('6件の記事を削除します。取り消せません。');
         for (const t of ['記事01', '記事02', '記事03', '記事04', '記事06']) await expect(dlg).toContainText('・' + t);
         await expect(dlg).toContainText('ほか 1件');
         await expect(dlg).not.toContainText('雨の日の読書'); // 6件目 (a07) は「ほか」に入る
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '6本の記事を削除しました。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '6件を削除しました。' })).toBeVisible();
         await expect(page.locator('.cfm-overlay')).toHaveCount(0); // 確認は1回だけ
         expect(await savedIds(page)).toEqual(['a05', 'a08']);
         expect((await page.evaluate(() => window.writes779)) - before).toBe(1);
-        await expect(page.locator('#art-bulk-bar')).toBeHidden();
-        await expect(page.locator('#art-list-select')).toHaveAttribute('aria-pressed', 'false');
+        await expect(bulkCount(page)).toHaveText('0件'); // 操作の後は0件で、選択の状態は続く (#1136)
+        await expect(page.locator('#art-list-select')).toHaveAttribute('aria-pressed', 'true');
         await expect(rows(page)).toHaveCount(2);
         expect(cachedBefore.some((k) => ids.includes(k))).toBe(true);
         await expect.poll(() => page.evaluate(async (ids) => (await window.PublishOgpCache.shared().keys()).filter((k) => ids.includes(k)), ids)).toEqual([]);
-        // 開き直しても戻らない (保存先から読み直す)
+        // 開き直しても戻らない (保存先から読み直す)。「←」は1回目で選択、2回目で一覧を閉じる
+        await page.click('#publish-pages-close');
+        await expect(page.locator('#art-bulk-bar')).toBeHidden();
+        await expect(page.locator('#publish-pages-modal')).toBeVisible();
         await page.click('#publish-pages-close');
         await expect(page.locator('#publish-pages-modal')).toBeHidden();
         await openList(page);
@@ -354,7 +357,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         expect(await page.evaluate(() => window.bookshelf.publishArticleStore.articles().map((a) => a.id))).toEqual(few().map((a) => a.id)); // 順も元どおり
         expect(await savedIds(page)).toHaveLength(8);
         await expect(page.locator('#art-bulk-bar')).toBeVisible();
-        await expect(bulkCount(page)).toHaveText('2本を選択中');
+        await expect(bulkCount(page)).toHaveText('2件を選択中');
         await expect(page.locator('#art-list .pp-card.is-picked')).toHaveCount(2);
         // つながり直せば、そのままもう一度消せる
         await page.evaluate(() => { window.failWrite779 = false; });
@@ -382,15 +385,15 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await pick(page, ['a01', 'a02', 'a05']);
         await page.click('#art-bulk-publish');
         const dlg = page.locator('.cfm-overlay');
-        await expect(dlg).toContainText('選んだ3本をpushします。');
+        await expect(dlg).toContainText('選択した3件をpushします。');
         for (const t of ['記事01', '記事02', '記事05']) await expect(dlg).toContainText('・' + t);
         // この stub は lastBuiltAt を書かない＝push済の a05 は反映もれ扱いになる
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '1本をpushできませんでした（残りは選んだまま）。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '1件をpushできませんでした（残りは選択したまま）。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(true);
         expect(await page.evaluate(() => window.publishExports)).toBe(3); // #896: 未pushの2件は1件ずつ・push済の1件も1回 (選んだ記事だけを出す)
-        await expect(bulkCount(page)).toHaveText('1本を選択中'); // 反映できなかった a05 だけ残る
+        await expect(bulkCount(page)).toHaveText('1件を選択中'); // 反映できなかった a05 だけ残る
     });
 
     test('⑦g まとめて push の途中で失敗したら、そこで止めて「N件中M件」と出し、残りは選んだまま', async ({ page }) => {
@@ -400,13 +403,13 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await pick(page, ['a01', 'a02', 'a03']);
         await page.click('#art-bulk-publish');
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '3件中1件をpushし、「記事02」で止まりました（残りは選んだまま）。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '3件中1件をpushし、「記事02」で止まりました（残りは選択したまま）。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(false);
         expect((await saved(page, 'a03')).published).toBe(false);
         expect(await page.evaluate(() => window.publishExports)).toBe(2); // 3件目は出さない
         await expect(page.locator('#art-bulk-bar')).toBeVisible();
-        await expect(bulkCount(page)).toHaveText('2本を選択中');
+        await expect(bulkCount(page)).toHaveText('2件を選択中');
     });
 
     test('⑦d 切り替え artListBulk 0 は［選ぶ］なし (ほかのボタンと ⋯ はそのまま)', async ({ page }) => {
@@ -437,7 +440,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
     });
 
     // イシュー#789: px の絶対値は書かず、同じ実行の中の (a)(b)(c) を比べる (#748)
-    test('⑦i 390px：ふだんの帯は2行・混ざった時だけ説明の1行が増える', async ({ page }) => {
+    test('⑦i 390px：ふだんの帯は2行・push済が入った時だけ理由の1行が増える', async ({ page }) => {
         await boot(page, { articles: few() });
         await page.click('#art-list-select');
         const note = page.locator('#art-bulk-note');
@@ -445,7 +448,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         const btns = ['#art-bulk-publish', '#art-bulk-delete']; // #795: ［×やめる］は無い
         // (a) 未pushだけ＝説明なし・ボタンは1段・件数はボタンより上
         await pick(page, ['a01']);
-        await expect(bulkCount(page)).toHaveText('1本を選択中');
+        await expect(bulkCount(page)).toHaveText('1件を選択中');
         await expect(note).toBeHidden();
         const tops = [];
         for (const id of btns) tops.push((await box(id)).t);
@@ -455,14 +458,13 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         const cnt = await box('#art-bulk-count');
         expect(cnt.b <= btnTop + 0.5 || cnt.r <= (await box(btns[0])).l + 0.5).toBe(true);
         const barA = await box('#art-bulk-bar');
-        // (b) push済を足して混ざる＝説明が出て、ボタンの下に1行ぶん増える。横には溢れない
+        // (b) push済を足して混ざる＝理由が件数の行とボタンの間に出て、1行ぶん増える。横には溢れない
         await cardOf(page, 'a05').locator('.pp-card-art').click();
-        await expect(bulkCount(page)).toHaveText('2本を選択中');
+        await expect(bulkCount(page)).toHaveText('2件を選択中');
         await expect(note).toBeVisible();
         const n = await box('#art-bulk-note');
-        let btnBottom = 0;
-        for (const id of btns) btnBottom = Math.max(btnBottom, (await box(id)).b);
-        expect(n.t).toBeGreaterThanOrEqual(btnBottom - 0.5);
+        expect(n.t).toBeGreaterThanOrEqual((await box('#art-bulk-count')).b - 0.5);
+        for (const id of btns) expect(n.b).toBeLessThanOrEqual((await box(id)).t + 0.5);
         const barB = await box('#art-bulk-bar');
         expect(barB.h).toBeGreaterThanOrEqual(barA.h + n.h - 0.5);
         const ov = await page.locator('#art-bulk-bar').evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));

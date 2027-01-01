@@ -53,7 +53,7 @@ const savedTags = (page) => page.evaluate((p) => Object.fromEntries((window.mem7
 const pickAll = async (page) => {
     await page.click('#art-list-select');
     for (const id of ['a01', 'a02', 'a03', 'a04']) await page.locator(`#art-list .pp-card[data-id="${id}"] .pp-card-art`).first().click();
-    await expect(page.locator('#art-bulk-count')).toHaveText('4本を選択中');
+    await expect(page.locator('#art-bulk-count')).toHaveText('4件を選択中');
 };
 const chooseTags = async (page) => {
     await page.click('#art-bulk-tag');
@@ -64,45 +64,39 @@ const chooseTags = async (page) => {
     await page.locator('#art-tag-new').fill('旅');
     await page.locator('#art-tag-new').press('Enter');
     await expect(page.locator('#art-tag-sheet-count')).toHaveText('2/5個');
-    await expect(page.locator('#art-tag-bulk-apply')).toHaveText('4本に付ける');
+    await expect(page.locator('#art-tag-bulk-apply')).toHaveText('4件に付ける');
 };
 
-test('選んだ記事にまとめて付ける・入りきらない記事は付けず、件数と題を箱で出す・書き込みは1回', async ({ page }) => {
+test('選んだ記事にまとめて付ける・入りきらない記事は付けず、件数と題を知らせで出す・書き込みは1回', async ({ page }) => {
     await boot(page);
     await pickAll(page);
     await expect(page.locator('#art-bulk-tag')).toBeVisible();
     await chooseTags(page);
     const before = await page.evaluate(() => window.writes784);
     await page.click('#art-tag-bulk-apply');
-    const box = page.locator('.cfm-overlay');
-    await expect(box).toBeVisible();
-    await expect(box).toContainText('3本に付けました');
-    await expect(box).toContainText('1本は上限を超えるので付けていません');
-    await expect(box).toContainText('記事03');
-    await expect(box.locator('.cfm-cancel')).toHaveCount(0); // ボタンは1つ
-    await box.locator('.cfm-ok').click();
+    const note = page.locator('.toast', { hasText: '3件にタグを付けました（上限を超える1件を除く）。' });
+    await expect(note).toBeVisible();
+    await expect(note).toContainText('記事03');
+    await expect(page.locator('.cfm-overlay')).toHaveCount(0); // 箱は出さない (#1136)
     await expect(page.locator('#art-tag-sheet')).toBeHidden();
-    await expect(page.locator('#art-bulk-bar')).toBeHidden(); // 選ぶ状態の後始末 (まとめて消すと同じ)
+    await expect(page.locator('#art-bulk-count')).toHaveText('0件'); // 操作の後は0件で、選択の状態は続く (まとめての削除と同じ)
     expect(await page.evaluate(() => window.writes784) - before).toBe(1);
     expect(await savedTags(page)).toEqual({ a01: ['小説', '旅'], a02: ['小説', '旅'], a03: ['一', '二', '三', '四', '五'], a04: ['旅', '小説'] });
 });
 
-// イシュー#1036: ボタンが1つの箱 (cancelLabel:null) を通る実際の入口はここだけ＝Enter で閉じられる事を守る。
-// 閉じるとフォーカスは [選ぶ] へ戻る。同じ Enter でそこがもう一度押されると、選ぶ状態に入り直してしまう (帯が残る)
-test('付けた件数の箱 (ボタン1つ) は Enter で閉じ、選ぶ状態も片付く', async ({ page }) => {
+// イシュー#1136: 付けた件数は箱でなく知らせで出す＝押して閉じる物が無い。付けた後のフォーカスは帯の［すべて選択］へ移る。
+// 同じ Enter でそこがもう一度押されると、全部が選択されてしまう (#1036 で守っていた「同じ Enter の押し直し」の事故)
+test('［付ける］を Enter で押すと、0件のまま選択が続き、同じ Enter で次のボタンは押されない', async ({ page }) => {
     await boot(page);
     await pickAll(page);
     await chooseTags(page);
     const before = await page.evaluate(() => window.writes784);
-    await page.click('#art-tag-bulk-apply');
-    const box = page.locator('.cfm-overlay');
-    await expect(box).toContainText('3本に付けました');
-    await expect(box.locator('.cfm-cancel')).toHaveCount(0);
-    await expect(box.locator('.cfm-ok')).toBeFocused();
+    await page.locator('#art-tag-bulk-apply').focus();
     await page.keyboard.press('Enter');
-    await expect(box).toHaveCount(0);
+    await expect(page.locator('.toast', { hasText: '3件にタグを付けました' })).toBeVisible();
     await expect(page.locator('#art-tag-sheet')).toBeHidden();
-    await expect(page.locator('#art-bulk-bar')).toBeHidden();
+    await expect(page.locator('#art-bulk-all')).toBeFocused();
+    await expect(page.locator('#art-bulk-count')).toHaveText('0件');
     expect(await page.evaluate(() => window.writes784) - before).toBe(1);
     expect(await savedTags(page)).toEqual({ a01: ['小説', '旅'], a02: ['小説', '旅'], a03: ['一', '二', '三', '四', '五'], a04: ['旅', '小説'] });
 });
@@ -118,7 +112,7 @@ test('書き込みが失敗したら何も付けず知らせ、画面と選ん�
     expect(await page.evaluate(() => window.bookshelf.publishArticleStore.articles().map((a) => a.tags))).toEqual(four().map((a) => a.tags));
     await page.click('#art-tag-sheet-done'); // 「閉じる」＝付けずに閉じる
     await expect(page.locator('#art-tag-sheet')).toBeHidden();
-    await expect(page.locator('#art-bulk-count')).toHaveText('4本を選択中');
+    await expect(page.locator('#art-bulk-count')).toHaveText('4件を選択中');
 });
 
 test("切り替え artTagRow '0' では帯に［タグ］を出さない", async ({ page }) => {
@@ -144,7 +138,8 @@ test('端末の下書きがある記事にまとめて付けても、開いた�
     await page.locator('#art-tag-new').fill('旅');
     await page.locator('#art-tag-new').press('Enter');
     await page.click('#art-tag-bulk-apply');
-    await expect(page.locator('.toast', { hasText: '1本に付けました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: '1件にタグを付けました。' })).toBeVisible();
+    await page.click('#art-bulk-end'); // 選択は続いている＝終えてから記事を開く
     expect((await savedTags(page)).a01).toEqual(['旅']);
     await page.locator('#art-list .pp-card[data-id="a01"] .pp-card-art').first().click();
     await expect(page.locator('#art-edit-view')).toBeVisible();

@@ -8068,7 +8068,12 @@ body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var
 .art-fin-list:not(.art-editing) > #art-list-view:not([hidden]) { flex: 1 0 auto; box-sizing: border-box; display: flex; flex-direction: column; }
 #art-list-view.pp-bulk-on { padding-bottom: 22px; }
 .pp-bulk-on #art-list { margin-bottom: 12px; }
-@media (max-width: 900px) { #art-list-view.pp-bulk-on { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); } }
+/* 知らせは帯の上に出す (帯のボタンに重ねない)。--ab-h は js が測った帯の高さ */
+body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8px); }
+@media (max-width: 900px) {
+    #art-list-view.pp-bulk-on { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+    body.art-selecting #toast-container { bottom: calc(14px + env(safe-area-inset-bottom, 0px) + var(--ab-h, 98px) + 8px); }
+}
 
 /* =====================================================================
    モバイル本格 UI (<=900px): 単一ペイン + 左ドロワー + 詳細フルシート + 下部ナビ

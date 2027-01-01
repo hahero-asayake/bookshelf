@@ -196,6 +196,32 @@ test.describe('見出しボタンの3択メニュー (イシュー#282)', () => 
         expect(errors).toEqual([]);
     });
 
+    test('キーで開くと最初の項目に入り、↑↓ で動く。Tab で閉じてボタンへ戻り、Enter で決めると本文へ戻る (イシュー#1136)', async ({ page }) => {
+        const errors = await bootApp(page);
+        await openMemo(page);
+        await setBookMemoValue(page, '本文行');
+        const btn = page.locator('#book-memo-modal .editor-toolbar button[title="見出し"]');
+        const items = page.locator('.mde-heading-item');
+        for (let i = 0; i < 2; i++) { // 2回目に開いた時も同じ
+            await btn.focus();
+            await page.keyboard.press('Enter');
+            await expect(items.nth(0)).toBeFocused();
+            await page.keyboard.press('ArrowDown');
+            await expect(items.nth(1)).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(page.locator('.mde-heading-menu')).toHaveCount(0);
+            await expect(btn).toBeFocused();
+        }
+        await page.keyboard.press('Enter');
+        await expect(items.nth(0)).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        expect(await getBookMemoValue(page)).toBe('### 本文行');
+        await expect(page.locator('.mde-heading-menu')).toHaveCount(0);
+        expect(await page.evaluate(() => !!document.activeElement.closest('.CodeMirror'))).toBe(true);
+        expect(errors).toEqual([]);
+    });
+
     test('ESC/枠外クリック: メニューは自分だけ閉じ、エディタは残る (長文メモ・文章ブロック共通)', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const errors = await bootApp(page);

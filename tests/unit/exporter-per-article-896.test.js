@@ -158,7 +158,7 @@ describe('ハブ: 記事の公開 publishArticles', () => {
 
     it('非公開のままの知らせの字 pushPrivateMessage: 1件・まとめて・0本は null (イシュー#1086)', () => {
         expect(BookshelfExporter.pushPrivateMessage(1)).toBe('非公開のままです（管理画面で「公開する」を選ぶと公開されます）。');
-        expect(BookshelfExporter.pushPrivateMessage(2, { bulk: true })).toBe('2本は非公開のままです（管理画面で「公開する」を選ぶと公開されます）。');
+        expect(BookshelfExporter.pushPrivateMessage(2, { bulk: true })).toBe('2件は非公開のままです（管理画面で「公開する」を選ぶと公開されます）。');
         expect(BookshelfExporter.pushPrivateMessage(0)).toBeNull();
         expect(BookshelfExporter.pushPrivateMessage(0, { bulk: true })).toBeNull();
     });

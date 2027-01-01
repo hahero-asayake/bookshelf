@@ -140,7 +140,7 @@ class BookshelfExporter {
     /** push した記事が非公開のままの時の知らせの字 (イシュー#1086)。n は非公開のままの本数。まとめて push は bulk: true で本数を頭に付ける。0本なら null */
     static pushPrivateMessage(n, { bulk = false } = {}) {
         if (!(n > 0)) return null;
-        return `${bulk ? `${n}本は` : ''}非公開のままです（管理画面で「公開する」を選ぶと公開されます）。`;
+        return `${bulk ? `${n}件は` : ''}非公開のままです（管理画面で「公開する」を選ぶと公開されます）。`;
     }
 
     /** 一覧 (generator._indexHtml の出力) から { publicId: 題 } を読む。形が合わなければ null */

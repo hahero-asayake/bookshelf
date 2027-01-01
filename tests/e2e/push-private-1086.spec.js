@@ -136,11 +136,11 @@ test.describe('非公開のままの記事を push した時の知らせ (イシ
         const before = (hub.publishes || []).length;
         await page.click('#art-bulk-publish');
         await waitForPushes(page, hub, before, 2);
-        await expect(page.locator('.toast', { hasText: '2本をpushしました。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '2件をpushしました。' })).toBeVisible();
         const t = privateToasts(page);
         await expect(t).toHaveCount(1);
         await expect(t).toHaveClass(/toast-warn/);
-        await expect(t).toContainText(`1本は${PRIVATE_ONE}`);
+        await expect(t).toContainText(`1件は${PRIVATE_ONE}`);
         await expect(t).toContainText('・記事C1086');
         await expect(t).not.toContainText('記事D1086');
     });

@@ -89,7 +89,7 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         await openList(page);
         await page.locator('#art-list-select').click();
         for (const id of ids) await page.locator(`#art-list .pp-card[data-id="${id}"] .pp-card-art`).click();
-        await expect(page.locator('#art-bulk-count')).toHaveText('3本を選択中');
+        await expect(page.locator('#art-bulk-count')).toHaveText('3件を選択中');
         failHubWritesForTest(hub, undefined, { status: 429 });
         await page.click('#art-bulk-publish');
         // 確かめの箱 (まとめて公開・無料プランの同意) を押し進める
@@ -98,9 +98,9 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
             if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
             return stop.isVisible();
         }).toBe(true);
-        await expect(page.locator('.toast', { hasText: '（残りは選んだまま）。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '（残りは選択したまま）。' })).toBeVisible();
         expect((hub.publishes || []).length).toBe(0);
-        await expect(page.locator('#art-bulk-count')).toHaveText('3本を選択中');
+        await expect(page.locator('#art-bulk-count')).toHaveText('3件を選択中');
     });
 
     // ④ GitHub の公開先 (gate-github.js の模擬・公開先のリポジトリは保存先と同じ模擬のリポジトリ)。A の公開で B のページが変わらない・一覧のページは置かない

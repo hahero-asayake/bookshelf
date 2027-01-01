@@ -124,7 +124,7 @@ async function pushAll(page, hub, colors) {
     for (const c of colors) await card(page, `art-${c}`).locator('.pp-card-art').click();
     await page.click('#art-bulk-publish');
     await okUntil(page, () => Object.values(siteColors(hub, colors)).every(Boolean));
-    await expect(page.locator('.toast', { hasText: `${colors.length}本をpushしました。` })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.toast', { hasText: `${colors.length}件をpushしました。` })).toBeVisible({ timeout: 20_000 });
 }
 async function pushRow(page, hub, id) {
     const before = (hub.publishes || []).length;

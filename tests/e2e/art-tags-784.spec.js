@@ -239,7 +239,7 @@ test('⑧ 絵: 上限いっぱいの記事は版5・タグ5個が1行、まと�
     await page.locator('#art-tag-new').fill('旅');
     await page.locator('#art-tag-new').press('Enter');
     await page.click('#art-tag-bulk-apply');
-    await expect(page.locator('.toast', { hasText: '1本に付けました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: '1件にタグを付けました。' })).toBeVisible();
     expect((await savedTags(page)).a01).toEqual(['旅']);
     const after = await layoutOf(page, 'a01');
     expect(after.tags).toEqual(['旅']);

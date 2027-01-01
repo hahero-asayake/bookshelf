@@ -87,6 +87,11 @@
         { id: 'md.side', keys: ['F9'], screens: ['memo'], label: '横に並べてプレビュー', inInput: true, src: 'js/bookshelf.js', easymde: 'toggleSideBySide' },
         { id: 'md.full', keys: ['F11'], screens: ['memo'], label: '全画面', inInput: true, src: 'js/bookshelf.js', easymde: 'toggleFullScreen' },
 
+        // 記事の一覧
+        { id: 'artList.move', keys: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'], screens: ['publish'], context: '記事の一覧', label: '記事を移る', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'artList.ends', keys: ['Home', 'End'], screens: ['publish'], context: '記事の一覧', label: '先頭・末尾の記事へ', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'artList.open', keys: ['Enter', 'Space'], screens: ['publish'], context: '記事の一覧', label: '記事を開く（選択中は記事を選択）', inInput: false, src: 'js/ui/key-nav.js' },
+
         // 記事エディタ
         { id: 'art.blockMove', keys: ['Alt+ArrowUp', 'Alt+ArrowDown'], screens: ['article-editor'], context: 'ブロックのつまみ', label: 'ブロックを上下へ動かす', inInput: false, src: 'js/screens/article-editor.js' },
         { id: 'art.tagAdd', keys: ['Enter'], screens: ['article-editor'], context: 'タグの欄', label: 'タグを足す', inInput: true, src: 'js/screens/article-editor.js' },

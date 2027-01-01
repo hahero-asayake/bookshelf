@@ -7435,7 +7435,7 @@ class VirtualBookshelf {
         if (!book) {
             // 書誌が端末に無い時 (この決まりより前に、保存先なしで除外して再読込した控え) は、除外を外さずに知らせる。
             // 外すと除外一覧にも蔵書にも出ない本になる (イシュー#675)。取込で書誌を補うと戻せる (_fillExcludedBooksFrom)
-            toast('書誌が端末に無いため、Kindle から取り込み直すまで戻せません。', { type: 'warning' });
+            toast('書誌が端末に無いため、Kindle から取り込み直すまで戻せません。', { type: 'warn' });
             return;
         }
 
@@ -7874,7 +7874,7 @@ class VirtualBookshelf {
                 <span>${esc(it.label)}</span><span class="mde-heading-check">${checkSvg}</span></button>`;
         }).join('');
         document.body.appendChild(menu);
-        this._surface().open('mde-heading-menu', { close: (o) => this._mdeCloseHeadingMenu(o), extra: { articleId: this._artEditingId } }); // D01
+        this._surface().open('mde-heading-menu', { opener: btn, close: (o) => this._mdeCloseHeadingMenu(o), extra: { articleId: this._artEditingId } }); // D01
         menu.querySelectorAll('.mde-heading-item').forEach((item) => {
             item.addEventListener('click', () => {
                 this._mdeApplyHeadingLevel(easymde, Number(item.dataset.level));
@@ -7890,8 +7890,8 @@ class VirtualBookshelf {
         const menu = document.querySelector('.mde-heading-menu');
         if (!menu) return;
         if (menu._mdeAnchorBtn) menu._mdeAnchorBtn.setAttribute('aria-expanded', 'false');
+        this._surface().close('mde-heading-menu', { fromHistory }); // D01。消す前に外す (フォーカスを開いたボタンへ戻すため)
         menu.remove();
-        this._surface().close('mde-heading-menu', { fromHistory }); // D01
     }
 
     // イシュー#770 (#759-6): 「表」の欄。行 (見出しの行を含む) 2〜20・既定3、列 1〜8・既定2 を選んで入れる。
@@ -8237,12 +8237,13 @@ class VirtualBookshelf {
         S.define('art-target-sheet', Object.assign({}, artFace)); // イシュー#1065: 送り先の設定 (一覧と「仕上げとpush」の両方から開く)
         S.define('art-bulk-bar', Object.assign({}, artFace)); // イシュー#785 step6: 一覧の選ぶ状態 (戻る・Esc は選ぶ状態だけやめる)
         S.define('art-sheet', Object.assign({ el: '#art-drawer' }, artFace));
-        S.define('art-more-menu', Object.assign({}, artFace));
+        S.define('art-more-menu', Object.assign({ menuKeys: true }, artFace));
+        S.define('mde-heading-menu', Object.assign({ el: '.mde-heading-menu', menuKeys: true }, artFace)); // 文章の道具の列の「見出し」の3択
         // 全面編集 (art-fs) は1枚の root を持たない (編集ビューの中の状態) = 段だけ Surface 経由。overlays には載せない
         S.define('art-fs', Object.assign({}, artFace, { overlay: false }));
         // 段だけ Surface 経由にする面 (overlays へは各画面が今どおり hist:false で載せる・または overlays を使わない面)。
         // 載せ替え前の _modalHistPush/_modalHistPop と同じ判定・同じ呼び順 (イシュー#509 U3 step3)
-        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
+        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
         S.define('settings-cat', { overlay: false, reloadKeep: true }); // イシュー#1110: reloadKeep = 読み直しても写しのまま開き直せる (設定・節・プラグイン)
         // イシュー#513 S6: report-modal だけ reloadReopen:true(リロードでも開き直してよい・
         // nav-state.js boot() の o.canReloadReopen が見る)。sessionStorage の pendingReport から

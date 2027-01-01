@@ -71,7 +71,7 @@ test.describe('push の道の公開待ちの知らせ (イシュー#973)', () =>
             if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
             return (hub.publishes || []).length - before;
         }).toBe(2);
-        await expect(page.locator('.toast', { hasText: '2本をpushしました。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '2件をpushしました。' })).toBeVisible();
         await expect(page.locator('.toast', { hasText: PENDING_NAME })).toBeVisible();
         await expect(page.locator('.toast', { hasText: '公開待ち' })).toHaveCount(1);
     });

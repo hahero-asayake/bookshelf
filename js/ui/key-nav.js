@@ -103,6 +103,20 @@
         return Math.max(1, n);
     }
 
+    // 1つ下 (down=false なら上) の行の、左端が一番近い項目。その向きに行が無ければ null
+    function inNextRow(items, from, down) {
+        const at = from.getBoundingClientRect();
+        let best = null, bestTop = 0, bestDx = 0;
+        for (const el of items) {
+            const r = el.getBoundingClientRect();
+            const dy = down ? r.top - at.top : at.top - r.top;
+            if (dy <= 2) continue;
+            const dx = Math.abs(r.left - at.left);
+            if (!best || dy < bestTop - 2 || (dy <= bestTop + 2 && dx < bestDx)) { best = el; bestTop = dy; bestDx = dx; }
+        }
+        return best;
+    }
+
     /**
      * 一覧の中を矢印で動く口。入れ物に keydown を1つだけ付ける。
      * opts:
@@ -113,6 +127,8 @@
      *   onSpace    … Space で呼ぶ (既定は onActivate と同じ)
      *   beforeMove … 移る前に呼ぶ (段階描画の残りを置く等)。引数は 'next' | 'end' 等
      *   label      … 項目の読み上げの名前を返す関数 (aria-label)
+     *   host, extra … 項目とボタンが並んで入っている入れ物 (カード) と、その中のボタンのセレクタ。ボタンは今の項目の物だけ Tab で止まる
+     *   rows       … true なら ↑↓ を画面の上の行で動かす (見出しで段が分かれ、行ごとの数が違う一覧)。1つ上・下の行の、左端が一番近い項目へ
      *   tree       … 木 (APG の Tree View) として動かす: { expanded(el), toggle(el), level(el), prefer(list), extra }
      *                ↑↓ は1行ずつ・→ は開く (開いていれば最初の子へ)・← は閉じる (閉じていれば親へ)。
      *                expanded は true / false / null (子が無い)。prefer は、中に居ない間に Tab で止まる行を返す。
@@ -130,8 +146,10 @@
         const state = { current: null, focused: false };
         // 木: 行の中のボタンは、今の行の物だけ Tab で止まる
         const markExtra = () => {
-            if (!tree || !tree.extra) return;
-            container.querySelectorAll(tree.extra).forEach((b) => b.setAttribute('tabindex', state.current && state.current.contains(b) ? '0' : '-1'));
+            const sel = tree ? tree.extra : o.extra;
+            if (!sel) return;
+            const host = state.current && o.host ? state.current.closest(o.host) : state.current;
+            container.querySelectorAll(sel).forEach((b) => b.setAttribute('tabindex', host && host.contains(b) ? '0' : '-1'));
         };
 
         const mark = (el) => {
@@ -175,7 +193,8 @@
 
         container.addEventListener('focusin', (e) => {
             state.focused = true;
-            const it = e.target.closest && e.target.closest(o.item);
+            const host = o.host && e.target.closest ? e.target.closest(o.host) : null;
+            const it = (e.target.closest && e.target.closest(o.item)) || (host && host.querySelector(o.item));
             if (it && container.contains(it)) mark(it);
         });
         container.addEventListener('focusout', (e) => {
@@ -217,6 +236,7 @@
                 else for (let p = i - 1; p >= 0; p--) if (tree.level(list[p]) < lv) { go(list[p]); break; }
                 return;
             }
+            if (o.rows && (k === 'ArrowDown' || k === 'ArrowUp')) { go(inNextRow(list, it, k === 'ArrowDown')); return; }
             const cols = (k === 'ArrowDown' || k === 'ArrowUp') ? columnsOf(list) : 1;
             let j = i;
             if (k === 'ArrowRight') j = i + 1;

@@ -270,19 +270,21 @@
             t.addEventListener('blur', off);
         }
 
-        // イシュー#935: メニューのキー。項目は [role=menuitem] (見えている物)。Tab で外へ出る代わりに閉じて開いた元へ戻す
+        // イシュー#935: メニューのキー。項目は role が menuitem・menuitemradio・menuitemcheckbox の、見えている物。Tab で外へ出る代わりに閉じて開いた元へ戻す
         _wireMenu(face) {
             const el = face.el;
             if (window.KeyNav && !el._kbRove) {
                 // イシュー#952: 押せない項目 (disabled) は飛ばす (フォーカスが入らず止まるため)。隠れた項目は rove が飛ばす
-                window.KeyNav.rove(el, { item: '[role="menuitem"]:not([disabled])', key: (it) => it.id || it.getAttribute('aria-label') || it.textContent.trim() });
+                window.KeyNav.rove(el, { item: '[role^="menuitem"]:not([disabled])', key: (it) => it.id || it.getAttribute('aria-label') || it.textContent.trim() });
             }
             if (el._ovMenuTab) return;
             el._ovMenuTab = true;
             el.addEventListener('keydown', (e) => {
-                if (e.key !== 'Tab' || e.defaultPrevented || !this.stack.includes(face)) return;
+                // 聞き手は要素に1回だけ付くので、今開いている面を要素から引く (最初に開いた時の face を覚えると、2回目から効かない)
+                const now = this.stack.find((f) => f.el === el);
+                if (e.key !== 'Tab' || e.defaultPrevented || !now) return;
                 e.preventDefault();
-                this.requestClose(face.id, 'tab');
+                this.requestClose(now.id, 'tab');
             });
         }
 

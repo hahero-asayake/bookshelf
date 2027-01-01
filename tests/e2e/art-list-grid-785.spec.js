@@ -244,7 +244,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
     test('⑨ 下から出る画面：並び順3種と絞り込み5種 (件数つき) が効く。Esc・枠外・戻るは画面だけ閉じ、一覧は残る', async ({ page }) => {
         await boot(page, { articles: tagArticles() });
         const sheet = page.locator('#art-list-sheet');
-        await page.locator('#art-list-sort-btn').click(); // #1065: 並びも絞り込みも［並べ方］の1つから
+        await page.locator('#art-list-sort-btn').click(); // #1065: 並びも絞り込みも［並び順］の1つから
         await expect(sheet).toBeVisible();
         const texts = await sheet.locator('.art-ls-item[data-filter]').evaluateAll(els => els.map(el => el.querySelector('.art-ls-name').textContent + el.querySelector('.art-ls-n').textContent));
         expect(texts).toEqual(['すべて6', 'push済1', '未push5', '中身が空0', '別の版あり0']);
@@ -255,7 +255,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await expect.poll(ids).toBe('t01 t02 t03 t04 t05 t06');
         await sheet.locator('.art-ls-item[data-sort="updated"]').click();
         await expect.poll(ids).toBe('t06 t05 t04 t03 t02 t01');
-        await expect(page.locator('#art-list-sort-label')).toHaveText('並べ方');
+        await expect(page.locator('#art-list-sort-label')).toHaveText('並び順');
         await expect(page.locator('#art-list-meta-sort')).toHaveText('更新が新しい順'); // 今の並びは件数の行に出る
         for (const [f, want] of [['published', 't02'], ['unpublished', 't06 t05 t04 t03 t01'], ['all', 't06 t05 t04 t03 t02 t01']]) {
             await sheet.locator(`.art-ls-item[data-filter="${f}"]`).click();
@@ -289,13 +289,13 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await expect(page.locator('#publish-pages-modal')).toBeHidden();
     });
 
-    test('⑩ 390px：検索欄と［並べ方］［選ぶ］が1行に並んで左右がカードと揃い、ボタンと画面が横に溢れない', async ({ page }) => {
+    test('⑩ 390px：検索欄と［並び順］［選択］が1行に並んで左右がカードと揃い、ボタンと画面が横に溢れない', async ({ page }) => {
         await boot(page, { articles: tagArticles() });
         const r = await page.evaluate(() => {
             const b = (sel) => { const e = document.querySelector(sel); const x = e.getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom, w: x.width }; };
             return { search: b('#art-list-search'), sort: b('#art-list-sort-btn'), slot: b('#art-list-select'), card: b('#art-list .pp-card'), sw: document.documentElement.scrollWidth };
         });
-        // #1065: 道具は検索欄と同じ1行。左端は検索欄・右端は［選ぶ］が、カードの左右と揃う
+        // #1065: 道具は検索欄と同じ1行。左端は検索欄・右端は［選択］が、カードの左右と揃う
         expect(Math.abs(r.card.l - r.search.l)).toBeLessThan(1);
         expect(Math.abs(r.card.r - r.slot.r)).toBeLessThan(1);
         const mid = (x) => (x.t + x.b) / 2;
@@ -311,7 +311,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
             return { t: l.textContent, cut: l.scrollWidth > l.clientWidth + 0.5 || lb.left < bb.left - 0.5 || lb.right > bb.right + 0.5 };
         }));
         expect(cut.filter((c) => c.cut)).toEqual([]);
-        expect(cut.map((c) => c.t)).toEqual(['並べ方', '選ぶ']);
+        expect(cut.map((c) => c.t)).toEqual(['並び順', '選択']);
         await page.locator('#art-list-sort-btn').click();
         const p = await page.locator('#art-list-sheet .art-add-sheet-panel').boundingBox();
         expect(p.x).toBeGreaterThanOrEqual(0);

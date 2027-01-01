@@ -125,7 +125,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await tap('1本目', cards(page).nth(0).locator('.pp-card-art'));
             await tap('2本目', cards(page).nth(1).locator('.pp-card-art'));
             await tap('push', page.locator('#art-bulk-publish'));
-            await expect(page.locator('.cfm-box')).toContainText('2本');
+            await expect(page.locator('.cfm-box')).toContainText('2件');
             await tap('確かめの箱', page.locator('.cfm-ok'));
             await page.getByRole('button', { name: '同意してpush' }).click(); // 初めての push の1回だけ出る確かめ (2回目からは無い＝数えない)
             await expect.poll(() => published(hub), { timeout: 15000 }).toBe(2);

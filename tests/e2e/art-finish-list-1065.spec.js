@@ -72,37 +72,46 @@ const centerGap = (loc) => loc.evaluate((b) => {
     return { x: (l + lbl.right) / 2 - (r.left + r.width / 2), y: (lbl.top + lbl.bottom) / 2 - (r.top + r.height / 2), h: r.height, cut: b.querySelector('.pp-list-btn-label').scrollWidth > b.querySelector('.pp-list-btn-label').clientWidth };
 });
 
+// 見た目は36でも、指で押せる範囲は上下に4ずつ広い (44)。箱の外の点を押した時に、そのボタンへ届くかで見る
+const hit44 = (loc) => loc.evaluate((b) => {
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2;
+    return [r.top - 3.5, r.bottom + 3.5].every((y) => { const e = document.elementFromPoint(x, y); return !!e && (e === b || b.contains(e)); });
+});
+
 for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマホ 390', width: 390, height: 844 }]) {
     test.describe(`一覧の頭と「送り先の設定」 (イシュー#1065 artFinish・${vp.name})`, () => {
         test.use({ viewport: { width: vp.width, height: vp.height } });
 
-        test('頭は［新しい記事］と送り先。道具は検索・並べ方・選ぶの1行で、字が枠の中央に在る', async ({ page }) => {
+        test('頭は［新しい記事］と送り先。道具は検索・並び順・選択の1行で、字が枠の中央に在る', async ({ page }) => {
             await boot(page, FIN, HUB);
             await expect(page.locator('#art-new')).toHaveText('新しい記事', { useInnerText: true });
             await expect(page.locator('#art-head-more')).toBeHidden();
             await expect(page.locator('#art-admin-open')).toBeHidden();
             await expect(page.locator('#art-push-dest')).toHaveText('送り先：Asayake Reads');
-            await expect(page.locator('#art-list-tools button:visible')).toHaveText(['並べ方', '選ぶ']);
+            await expect(page.locator('#art-list-tools button:visible')).toHaveText(['並び順', '選択']);
             const s = await page.locator('#art-list-search').boundingBox();
             for (const id of ['#art-list-sort-btn', '#art-list-select']) {
                 const b = await page.locator(id).boundingBox();
                 expect(Math.abs((b.y + b.height / 2) - (s.y + s.height / 2))).toBeLessThanOrEqual(1); // 同じ1行
                 const g = await centerGap(page.locator(id));
-                expect(g.h).toBeGreaterThanOrEqual(44);
+                expect(g.h).toBe(36);
+                if (vp.width < 900) expect(await hit44(page.locator(id)), id).toBe(true);
                 expect(Math.abs(g.x)).toBeLessThanOrEqual(1);
                 expect(Math.abs(g.y)).toBeLessThanOrEqual(1);
                 expect(g.cut).toBe(false);
             }
-            for (const id of ['#art-new', '#art-dest-open']) expect((await page.locator(id).boundingBox()).height).toBeGreaterThanOrEqual(44);
+            expect((await page.locator('#art-new').boundingBox()).height).toBe(36);
+            if (vp.width < 900) expect(await hit44(page.locator('#art-new'))).toBe(true);
+            expect((await page.locator('#art-dest-open').boundingBox()).height).toBeGreaterThanOrEqual(44);
             expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
         });
 
-        test('［並べ方］で絞ると件数の行に出て、［条件を消す］で戻る。タグごとに分けられる', async ({ page }) => {
+        test('［並び順］で絞ると件数の行に出て、［すべて解除］で戻る。タグごとに分けられる', async ({ page }) => {
             await boot(page, FIN, HUB);
             await page.locator('#art-list-sort-btn').click();
             const ls = page.locator('#art-list-sheet');
             await expect(ls).toBeVisible();
-            await expect(ls.locator('.art-add-sheet-hd')).toHaveText('並べ方');
+            await expect(ls.locator('.art-add-sheet-hd')).toHaveText('並び順と絞り込み');
             await ls.locator('[data-filter="unpublished"]').click();
             await page.locator('#art-list-sheet-done').click();
             await expect(ls).toBeHidden();
