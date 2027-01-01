@@ -8220,14 +8220,16 @@ class VirtualBookshelf {
             ov.hooks.onOpen = (id, { closeFn, route }) => this._modalHistPush(id, closeFn, { route }); // route: イシュー#468
             ov.hooks.onClose = (id, { fromHistory, route }) => this._modalHistPop(id, { fromHistory: !!fromHistory, route });
             // イシュー#568: 背後の inert の例外。「行き先」の面 (Surface exit:'page' = 設定・プラグイン) はメニューから出る設計なので、
-            // メニューは操作できるまま残す。広い幅は左の列。狭い幅は、下のメニューの上で終わる面 (define の bottomNav:true) だけ下のメニュー (イシュー#1113)
+            // メニューは操作できるまま残す。広い幅は左の列と、その開け閉めのつまみ。狭い幅は、下のメニューの上で終わる面 (define の bottomNav:true) だけ下のメニュー (イシュー#1113)
             ov.hooks.inertKeep = (id) => {
                 const d = this._surface().get(id);
                 if (!d || d.exit !== 'page' || !window.viewport) return [];
-                if (window.viewport.isWide()) return [document.getElementById('app-sidebar')];
+                if (window.viewport.isWide()) return [document.getElementById('app-sidebar'), document.getElementById('sidebar-toggle-btn')];
                 // 引き出しの後ろの幕も残す＝外を押したら引き出しだけが閉じ、下の設定は押されない
                 return d.bottomNav ? [document.getElementById('mobile-bottom-nav'), document.getElementById('mobile-scrim')] : [];
             };
+            // 面を開いたまま幅が境目をまたいだら、残す物 (左の列・下のメニュー) を決め直す (イシュー#1147)
+            if (window.viewport && typeof window.viewport.onChange === 'function') window.viewport.onChange(() => ov.refreshInert());
         }
         return ov;
     }

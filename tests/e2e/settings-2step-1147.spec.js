@@ -219,3 +219,190 @@ for (const width of [1280, 390]) {
         });
     });
 }
+
+// ===== パソコンの形 (値は設計書24 M-2)。並べて見る画面どうしは、同じ実行の中で測って比べる =====
+test.describe('設定の形 幅1280×800', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+    const cat = (page, id) => page.locator(`#settings-master .settings-cat[data-cat="${id}-section"]`);
+    const rect = (loc) => loc.evaluate((e) => { const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height }; });
+    const near = (got, want, name, tol = 1) => expect(Math.abs(got - want), `${name}: ${got} (決めは ${want})`).toBeLessThanOrEqual(tol);
+    async function start(page) {
+        resetHubStateForTest(hub, {});
+        seedHubDataForTest(hub);
+        await seedHubLoginForTest(page, hub, { method: 'hub' });
+        await mockHubForTest(page, hub);
+        await mockBillingPagesForTest(page, hub);
+        await page.goto(`index.html${SHELF}`);
+        await waitForAppLoaded(page);
+        await waitForHubStartupForTest(page);
+    }
+    // つまみが四隅まで画面の中に在り、どこも他の物に隠れていないか
+    const tabShown = (page) => page.locator('#sidebar-toggle-btn').evaluate((e) => {
+        const b = e.getBoundingClientRect();
+        const inside = b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && b.width > 0;
+        const own = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && e.contains(t); };
+        return inside && own(b.left + b.width / 2, b.top + b.height / 2) && own(b.left + 2, b.top + 10) && own(b.right - 2, b.top + 10) && own(b.left + 2, b.bottom - 10) && own(b.right - 2, b.bottom - 10);
+    });
+
+    test('箱の左端と幅が、一覧・項目のページ・プラグイン・本棚管理で同じ。一覧の8つは送らずに全部見える', async ({ page }) => {
+        await start(page);
+        await page.locator('#sidebar-settings').click();
+        await expect(cat(page, 'account')).toBeVisible();
+        const groups = page.locator('#settings-master .settings-cat-group');
+        await expect(groups).toHaveCount(3);
+        const boxes = { 一覧: await rect(groups.first()) };
+        near(boxes.一覧.left, 370, '一覧の箱の左端'); near(boxes.一覧.width, 760, '一覧の箱の幅');
+        near(boxes.一覧.top, 76, '一覧の初めの箱の上端');
+        near((await rect(groups.last())).bottom, 594, '一覧の下端');
+        const rows = page.locator('#settings-master .settings-cat:visible');
+        await expect(rows).toHaveCount(8);
+        for (let i = 0; i < 8; i++) { const b = await rect(rows.nth(i)); near(b.height, 58, `${i + 1}行目の高さ`); expect(b.bottom).toBeLessThanOrEqual(800); }
+        expect(await page.locator('.settings-md-body').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
+        near((await rect(page.locator('.settings-md-header'))).height, 52, '帯の高さ');
+        near((await rect(page.locator('#settings-md-title'))).left, 236, '一覧の題の左端');
+
+        for (const id of Object.keys(CATS)) {
+            await cat(page, id).click();
+            const box = page.locator(`#${id}-section .ui-box:visible`).first();
+            await expect(box).toBeVisible();
+            await expect(page.locator(`#${id}-section-title`)).toBeHidden(); // 名前は帯に出ている
+            boxes[CATS[id]] = await rect(box);
+            if (id === 'display') near(boxes[CATS[id]].top, 106.5, '項目のページの初めの箱の上端');
+            near((await rect(page.locator('#settings-md-title'))).left, 276, '「←」の在るページの題の左端');
+            await page.locator('#settings-back').click();
+            await expect(cat(page, 'account')).toBeVisible();
+        }
+        await cat(page, 'plugins').click();
+        await expect(page.locator('#plugins-page .plugin-group-grid').first()).toBeVisible();
+        boxes.プラグイン = await rect(page.locator('#plugins-page .plugin-group-grid').first());
+        await page.locator('#sidebar-manage-bookshelves').click();
+        await expect(page.locator('#bookshelves-list')).toBeVisible();
+        boxes.本棚管理 = await rect(page.locator('#bookshelves-list'));
+        for (const [name, b] of Object.entries(boxes)) { near(b.left, boxes.一覧.left, `${name}の箱の左端`); near(b.width, boxes.一覧.width, `${name}の箱の幅`); }
+    });
+
+    test('左の列のつまみは、設定・プラグイン・本棚管理でも全部見えて押せる。上に開いた面より前には出ない', async ({ page }) => {
+        await start(page);
+        const tab = page.locator('#sidebar-toggle-btn');
+        expect(await tabShown(page)).toBe(true); // 本棚の画面 (比べる元)
+        const home = await rect(tab);
+        await page.locator('#sidebar-settings').click();
+        await expect(cat(page, 'account')).toBeVisible();
+        expect(await tabShown(page)).toBe(true);
+        expect(await rect(tab)).toEqual(home);
+        // 押すと左の列が閉じ、設定は開いたまま。もう1回で元に戻る
+        await tab.click();
+        await expect(page.locator('body')).toHaveClass(/left-collapsed/);
+        await expect(cat(page, 'account')).toBeVisible();
+        await expect.poll(() => tabShown(page)).toBe(true);
+        await tab.click();
+        await expect(page.locator('body')).not.toHaveClass(/left-collapsed/);
+        await expect.poll(() => rect(tab)).toEqual(home);
+        // ⌘K
+        await page.keyboard.press('Control+k');
+        await expect(page.locator('#command-palette')).toBeVisible();
+        expect(await tabShown(page)).toBe(false);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#command-palette')).toBeHidden();
+        expect(await tabShown(page)).toBe(true);
+        // 確認の箱
+        await cat(page, 'account').click();
+        await page.locator('#account-section .ui-row', { hasText: 'ログアウト' }).getByRole('button').click();
+        await expect(page.locator('.cfm-overlay')).toBeVisible();
+        expect(await tabShown(page)).toBe(false);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.cfm-overlay')).toHaveCount(0);
+        await page.locator('#settings-back').click();
+        // 窓 (本を取り込む)
+        await cat(page, 'library').click();
+        await page.locator('#library-section .ui-row', { hasText: '手動で追加' }).first().click();
+        await expect(page.locator('#add-book-modal')).toBeVisible();
+        expect(await tabShown(page)).toBe(false);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#add-book-modal')).toBeHidden();
+        await page.locator('#settings-back').click();
+        // プラグイン・本棚管理
+        await cat(page, 'plugins').click();
+        await expect(page.locator('#plugins-page')).toBeVisible();
+        expect(await tabShown(page)).toBe(true);
+        await page.locator('#sidebar-manage-bookshelves').click();
+        await expect(page.locator('#shelves-page')).toBeVisible();
+        expect(await tabShown(page)).toBe(true);
+        // 全部閉じると、本棚の画面の元の重なりに戻る
+        await page.locator('#sidebar-bookshelf-tree .tree-node').first().click();
+        await expect(page.locator('#shelves-page')).toBeHidden();
+        expect(await tab.evaluate((e) => getComputedStyle(e).zIndex)).toBe('60');
+        expect(await tabShown(page)).toBe(true);
+    });
+
+    for (const id of [null, 'display']) {
+        test(`窓の幅を変えても、${id ? '項目のページ' : '一覧'}が崩れず、開いている所が変わらない`, async ({ page }) => {
+            await start(page);
+            await page.locator('#sidebar-settings').click();
+            await expect(cat(page, 'account')).toBeVisible();
+            if (id) { await cat(page, id).click(); await expect(page.locator(`#${id}-section`)).toBeVisible(); }
+            const box = id ? page.locator(`#${id}-section .ui-box`).first() : page.locator('#settings-master .settings-cat-group').first();
+            const first = await rect(box);
+            for (const width of [1280, 1000, 901, 900, 600, 390, 1280]) {
+                await page.setViewportSize({ width, height: 800 });
+                await expect(page.locator('#settings-md-title')).toHaveText(id ? CATS[id] : '設定');
+                await expect(page.locator('#settings-master')).toBeVisible({ visible: !id });
+                await expect(page.locator('#settings-detail')).toBeVisible({ visible: !!id });
+                await expect.poll(() => page.evaluate((id) => {
+                    const out = [], body = document.querySelector('.settings-md-body');
+                    if (document.documentElement.scrollWidth > innerWidth) out.push('ページが横に送れる');
+                    if (body.scrollWidth > body.clientWidth) out.push('設定が横に送れる');
+                    const seen = (e) => e.getClientRects().length > 0;
+                    const boxes = [...document.querySelectorAll(id ? `#${id}-section .ui-box` : '#settings-master .settings-cat-group')].filter(seen).map((e) => e.getBoundingClientRect());
+                    const area = body.getBoundingClientRect();
+                    boxes.forEach((b, i) => { if (b.left < area.left + 11 || b.right > area.right - 11) out.push(`箱${i + 1}が端に付いている`); if (i && b.top < boxes[i - 1].bottom) out.push(`箱${i + 1}が重なっている`); });
+                    for (const row of document.querySelectorAll(id ? `#${id}-section .ui-row` : '#settings-master .settings-cat')) {
+                        if (!seen(row)) continue;
+                        const kids = [...row.children].filter(seen).map((e) => e.getBoundingClientRect());
+                        const b = row.getBoundingClientRect();
+                        if (kids.some((k) => k.left < b.left || k.right > b.right + 0.5)) out.push(`はみ出し: ${row.textContent.trim().slice(0, 20)}`);
+                        for (let i = 1; i < kids.length; i++) if (kids[i].left < kids[i - 1].right - 0.5 && kids[i].top < kids[i - 1].bottom - 0.5) out.push(`重なり: ${row.textContent.trim().slice(0, 20)}`);
+                    }
+                    return out;
+                }, id), { message: `幅${width}` }).toEqual([]);
+            }
+            await expect.poll(async () => JSON.stringify(await rect(box))).toBe(JSON.stringify(first));
+            // 幅を戻した後も、左の列とつまみが押せる
+            await expect.poll(() => tabShown(page)).toBe(true);
+            await page.locator('#sidebar-settings').click();
+            await expect(cat(page, 'account')).toBeVisible();
+        });
+    }
+
+    test('狭い幅で設定を開いてから広げても、左の列とつまみが押せる。狭めると下のメニューが押せる', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 800 });
+        await start(page);
+        await page.locator('[data-mobile-nav="settings"]').click();
+        await cat(page, 'display').click();
+        await expect(page.locator('#display-section')).toBeVisible();
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await expect.poll(() => tabShown(page)).toBe(true);
+        await page.locator('#sidebar-settings').click();
+        await expect(cat(page, 'account')).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 800 });
+        await page.locator('[data-mobile-nav="home"]').click();
+        await expect(page.locator('#settings-modal')).toBeHidden();
+    });
+
+    test('窓が低くて一覧を下へ送った時、項目のページは上から出て、一覧は元の位置に戻る', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 420 });
+        await start(page);
+        await page.locator('#sidebar-settings').click();
+        await expect(cat(page, 'account')).toBeVisible();
+        const body = page.locator('.settings-md-body');
+        const top = () => body.evaluate((e) => Math.round(e.scrollTop));
+        await body.evaluate((e) => { e.scrollTop = 150; });
+        await cat(page, 'display').click();
+        await expect(page.locator('#display-section')).toBeVisible();
+        expect(await top()).toBe(0);
+        await body.evaluate((e) => { e.scrollTop = 90; });
+        await page.locator('#settings-back').click();
+        await expect(cat(page, 'account')).toBeVisible();
+        expect(await top()).toBe(150);
+    });
+});

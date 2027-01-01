@@ -43,11 +43,11 @@ async function tabLeaks(page, sel, n, allowSel) {
         await page.keyboard.press('Tab');
         const r = await page.evaluate(([s, a]) => {
             const root = document.querySelector(s);
-            const allow = a ? document.querySelector(a) : null;
+            const allow = a ? [...document.querySelectorAll(a)] : [];
             const ae = document.activeElement;
             // body = 面の最後の要素から Tab でページの外 (ブラウザの UI) へ出た状態。背後の要素ではないので漏れに数えない
             // (dialog.showModal と同じ振る舞い。次の Tab で面の最初の要素へ戻る)
-            const inside = !!(ae && (ae === document.body || (root && root.contains(ae)) || (allow && allow.contains(ae))));
+            const inside = !!(ae && (ae === document.body || (root && root.contains(ae)) || allow.some((e) => e.contains(ae))));
             return { inside, at: ae ? (ae.id || ae.className || ae.tagName) : null };
         }, [sel, allowSel || null]);
         if (!r.inside) { leaks++; outside.push(String(r.at).slice(0, 40)); }
@@ -65,7 +65,7 @@ test.describe('モーダルの Tab が背後へ漏れない PC', () => {
         await btn.focus();
         await page.keyboard.press('Enter');
         await expect(page.locator('#settings-modal')).toBeVisible();
-        const r = await tabLeaks(page, '#settings-modal', 20, '#app-sidebar');
+        const r = await tabLeaks(page, '#settings-modal', 20, '#app-sidebar, #sidebar-toggle-btn'); // つまみは左の列の開け閉め (設定を開いたまま押せる)
         expect(r.leaks, '外へ出た先: ' + r.outside.join(' / ')).toBe(0);
     });
 

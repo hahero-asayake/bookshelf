@@ -1901,17 +1901,18 @@ class _SettingsMethods {
         else this._rememberSettingsCat(id);
         detail.querySelectorAll('.settings-section.pane-active').forEach(el => el.classList.remove('pane-active'));
         target.classList.add('pane-active');
-        const master = document.getElementById('settings-master');
-        if (master) master.querySelectorAll('.settings-cat').forEach(b => b.classList.toggle('cat-active', b.dataset.cat === id));
         const cat = VirtualBookshelf.SETTINGS_CATEGORIES.find(c => c.id === id);
         const titleEl = document.getElementById('settings-md-title');
         const backBtn = document.getElementById('settings-back');
+        // 縦に送る所は一覧と共通 (.settings-md-body)。項目のページは上から出し、一覧へ戻った時は元の位置に戻す
+        const body = content.querySelector('.settings-md-body');
+        if (body && content.dataset.settingsView === 'master') this._settingsListTop = body.scrollTop;
         content.dataset.settingsView = 'detail';
         // 頭は「←」と、その項目の絵と名前
         if (titleEl) this._setSettingsTitle(titleEl, cat ? cat.label : '設定', cat ? cat.icon : 'settings');
         if (backBtn) backBtn.hidden = false;
         this._renderSettingsCategory(id);
-        detail.scrollTop = 0;
+        if (body) body.scrollTop = 0;
     }
 
     // 頭の題。アイコンはパソコンだけ出す (狭い幅は css が隠す)
@@ -1925,11 +1926,12 @@ class _SettingsMethods {
     _showSettingsMaster() {
         const content = document.querySelector('.settings-modal-content');
         if (!content) return;
+        const wasDetail = content.dataset.settingsView === 'detail';
         content.dataset.settingsView = 'master';
+        const body = content.querySelector('.settings-md-body');
+        if (body && wasDetail) body.scrollTop = this._settingsListTop || 0;
         const detail = document.getElementById('settings-detail');
         if (detail) detail.querySelectorAll('.settings-section.pane-active').forEach(el => el.classList.remove('pane-active'));
-        const master = document.getElementById('settings-master');
-        if (master) master.querySelectorAll('.settings-cat.cat-active').forEach(b => b.classList.remove('cat-active'));
         const titleEl = document.getElementById('settings-md-title');
         if (titleEl) this._setSettingsTitle(titleEl, '設定');
         const backBtn = document.getElementById('settings-back');

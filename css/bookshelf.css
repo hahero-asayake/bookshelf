@@ -136,8 +136,7 @@ summary .h-icon,
     color: inherit;
 }
 /* 見出しに使うときは accent 色 (オーバーライド) */
-.modal-header h2 .h-icon,
-.settings-section-title .h-icon { color: var(--accent-text); }
+.modal-header h2 .h-icon { color: var(--accent-text); }
 
 /* Cover Size Variants */
 .bookshelf.size-small {
@@ -4306,72 +4305,52 @@ html.bs-likely-has-data #dashboard-welcome {
 .settings-md-back .h-icon { color: inherit; }
 .settings-md-back:hover { background: var(--line2); color: var(--fg); }
 
-.settings-md-body { padding: 0; }
 /* 一覧と項目のページは、どちらか一方だけを出す */
 .settings-modal-content[data-settings-view="master"] .settings-detail,
 .settings-modal-content[data-settings-view="detail"] .settings-master { display: none; }
 
-/* 節の一覧。まとまり3つは、パソコンは線・スマホは箱で分ける */
+/* 縦に送るのは一覧・項目のページとも .settings-md-body の1つ。無指定だと .settings-modal-content の overflow:hidden で
+   中身が切り捨てられ、送れない (2026-07-28 本人実機報告) */
+.settings-md-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+/* 項目の一覧。まとまり3つを、白い箱3つに分ける。箱の左端と幅は、パソコンは項目のページ・プラグイン・本棚管理と同じ (中央・幅760) */
+.settings-master { display: grid; gap: 24px; align-content: start; grid-template-columns: minmax(0, 1fr); box-sizing: border-box; max-width: 792px; margin: 0 auto; padding: 24px 16px 48px; }
+.settings-cat-group { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .settings-cat {
-    position: relative; display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%;
+    position: relative; display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 58px; padding: 8px 16px;
     border: none; background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer;
 }
+.settings-cat + .settings-cat::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line); }
 .settings-cat:hover { background: var(--line2); }
 .settings-cat:focus-visible { outline-offset: -2px; }
-.settings-cat-ic { flex: 0 0 auto; display: inline-flex; width: 20px; height: 20px; color: var(--fg2); }
+.settings-cat-ic { flex: 0 0 auto; display: inline-flex; width: 20px; height: 20px; color: var(--accent); }
 .settings-cat-ic .h-icon { color: inherit; }
 .settings-cat-tx { flex: 1 1 auto; min-width: 0; }
-.settings-cat-tt { display: block; }
-.settings-cat-ds { display: block; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.settings-cat-tt { display: block; font-size: 15px; line-height: 1.5; }
+.settings-cat-ds { display: block; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; color: var(--muted); font-variant-numeric: tabular-nums; }
 .settings-cat-ds.is-error { color: var(--danger); }
 .settings-cat-chev { flex: 0 0 auto; display: inline-flex; color: var(--muted); }
 .settings-cat .h-icon, .settings-md-header .h-icon { margin: 0; }
 .settings-cat-chev .h-icon { color: inherit; }
 
-/* 中身。節は1つだけ出す */
+/* 項目のページ。節は1つだけ出す */
 .settings-detail { min-width: 0; }
 .settings-detail > .settings-section { display: none; }
 .settings-detail > .settings-section.pane-active { display: grid; gap: 24px; align-content: start; grid-template-columns: minmax(0, 1fr); }
-.settings-section-title { margin: 0 0 -4px; padding: 0 16px; font-size: 18px; font-weight: 600; line-height: 1.4; color: var(--fg); }
+.settings-section-title { display: none; } /* 項目の名前は頭に出ている。読み上げの名前 (aria-labelledby) の元として残す */
 
 /* 境目は js/ui/viewport.js (900px) と揃える (イシュー#505) */
 @media (min-width: 901px) {
-    .settings-md-body { display: flex; align-items: stretch; flex: 1 1 auto; min-height: 0; overflow: hidden; }
-    .settings-master {
-        flex: 0 0 256px; box-sizing: border-box; padding: 16px 12px; overflow-y: auto;
-        background: var(--panel); border-right: 1px solid var(--line);
-    }
-    .settings-cat-group + .settings-cat-group::before { content: ''; display: block; margin: 12px; border-top: 1px solid var(--line); }
-    .settings-cat { min-height: 48px; padding: 5px 12px; border-radius: 8px; }
-    .settings-cat-tt { font-size: 14px; font-weight: 600; line-height: 1.4; }
-    .settings-cat-ds { line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* 中身は右に出るので「›」は付けない。別のページへ移る「プラグイン」だけ付ける */
-    .settings-cat-chev { display: none; }
-    .settings-cat[data-cat="plugins-section"] .settings-cat-chev { display: inline-flex; }
-    .settings-cat.cat-active { background: var(--accent-bg); }
-    .settings-cat.cat-active .settings-cat-tt,
-    .settings-cat.cat-active .settings-cat-ic { color: var(--accent-text); }
-    .settings-detail { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+    /* スクロールバーの有る無しで箱が横にずれないように、左右に同じ幅を空けておく */
+    .settings-md-body, #shelves-page-body { scrollbar-gutter: stable both-edges; }
 }
-
 @media (max-width: 900px) {
     #settings-md-title .h-icon { display: none; }
-    .settings-section-title { display: none; } /* 節の名前は頭に出ている */
-    /* 縦スクロールの受け皿。無指定だと .settings-modal-content の overflow:hidden で
-       中身が切り捨てられ、スクロールできない (2026-07-28 本人実機報告) */
-    .settings-md-body {
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
-    }
-    .settings-master { display: grid; gap: 24px; padding: 16px 12px 40px; }
-    .settings-cat-group { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-    .settings-cat { min-height: 60px; padding: 8px 16px; }
-    .settings-cat + .settings-cat::before { content: ''; position: absolute; top: 0; left: 48px; right: 0; border-top: 1px solid var(--line); }
+    .settings-master { max-width: none; padding: 16px 12px 40px; }
+    .settings-cat { min-height: 60px; }
+    .settings-cat + .settings-cat::before { left: 48px; }
     .settings-cat-ic { color: var(--accent-text); }
-    .settings-cat-tt { font-size: 15px; line-height: 1.5; }
-    .settings-cat-ds { margin-top: 2px; line-height: 1.5; overflow-wrap: anywhere; }
+    .settings-cat-ds { margin-top: 2px; }
 }
 
 /* ===== 設定画面 整列 (ADR-047 P5) =====
@@ -9027,6 +9006,9 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 }
 [data-layer] { z-index: calc(var(--ov-z-base) + var(--layer, 0)); }
 [data-layer][data-ov-kind="dialog"] { z-index: calc(var(--ov-z-dialog) + var(--layer, 0)); }
+/* 左の列を残すページ (設定・プラグイン・本棚管理) の縁にかかる、左の列のつまみ。--layer は管理役が「そのページ + 1」を書く =
+   ページの上・次に開く面の下 (同じ値でも、面は HTML で後ろに在るので面が上になる)。イシュー#1147 */
+[data-ov-edge="on"] { z-index: calc(var(--ov-z-base) + var(--layer, 0)); }
 /* 狭い幅で、設定の上に引き出しを出している間 (イシュー#1113): 後ろの幕を設定の前・引き出しの後ろに置く */
 @media (max-width: 900px) {
     body.drawer-open .mobile-scrim { z-index: calc(var(--ov-z-base) - 1); }
@@ -9076,9 +9058,7 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 /* ===== イシュー#435: 設定を「アプリのページ」として開く (#430 の統一方針の横展開・案A採用) =====
    技術基盤 (overlays.open/NavState・ADR-131/129) はそのまま使う。見た目だけ「ページ」にする:
    backdropを消しサイドバー(--left-col)の右側だけを覆う・×を消す・読み物幅は中央寄せ。
-   PC は既存の「左レール(settings-master)+右ペイン(settings-detail、1 pane だけ表示)」構造
-   (§3779〜) をそのまま使い、全画面に広げるだけで案A(#430と同じ骨格)になる。
-   スマホは既存の data-settings-view 出し分け(一覧→詳細、戻るで一覧)をそのまま使う。
+   中は、どの幅でも data-settings-view の出し分け (一覧→項目のページ・ADR-273)。
    publish-section はこの節の対象外 (DOM/ID は不変・#430後続イシューが #/publish/settings へ移す)。 */
 #settings-modal.settings-fullpage {
     left: var(--left-col, 220px);
@@ -9110,10 +9090,10 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     display: flex; flex-direction: column;
 }
 #plugins-page.settings-fullpage .modal-header { box-shadow: none; display: flex; align-items: center; gap: .5rem; }
-#plugins-page .plugins-page-body { flex: 1; overflow-y: auto; max-width: 760px; width: 100%; margin: 0 auto; padding: 1.5rem 2rem 6rem; box-sizing: border-box; }
+#plugins-page .plugins-page-body { flex: 1; overflow-y: auto; max-width: 792px; width: 100%; margin: 0 auto; padding: 1.5rem 16px 6rem; box-sizing: border-box; }
 @media (max-width: 900px) {
     #plugins-page.settings-fullpage { left: 0; width: 100%; }
-    #plugins-page .plugins-page-body { padding: 1rem 1rem 3rem; }
+    #plugins-page .plugins-page-body { max-width: 760px; padding: 1rem 1rem 3rem; }
 }
 /* イシュー#943 案A の中身: 頭の畳み「プラグインを入れる」(入れる道と開発ガイド) → 公式の物 → 自分で入れた物。
    イシュー#950: 入れる入口は頭の畳み1つ (#plugin-add-advanced をページの先頭へ移す・_mountPluginsPage)。

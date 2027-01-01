@@ -344,7 +344,7 @@
         get(id) { return this.stack.find((f) => f.id === id) || null; }
         stackInfo() { return this.stack.map((f, n) => ({ id: f.id, kind: f.kind, size: f.size, layer: n, owner: f.owner })); }
         // 背後の inert を今の DOM で付け直す。面より前に出す帯 ([data-ov-above]) を出し入れ・作り直した時に呼ぶ (イシュー#660)
-        refreshInert() { this._applyInert(); }
+        refreshInert() { this._applyEdge(); this._applyInert(); }
 
         // スタック内の位置 n を data-layer と --layer (CSS 変数) に書く。z-index は CSS 側が calc(帯 + n) で決める。
         // 帯の下から始める面には data-ov-below-notice も書く (data-layer と同じ時に書き、close で一緒に消す・イシュー#671)
@@ -357,7 +357,26 @@
                 if (f.belowNotice) f.el.dataset.ovBelowNotice = '';
                 n++;
             });
+            this._applyEdge();
             this._applyInert();
+        }
+
+        // 左の列を残すページ (hooks.inertKeep が返す要素に入っている) の縁にかかる部品 (HTML の [data-ov-edge]・左の列のつまみ) を、
+        // そのページのすぐ上に出す。ページが無い時は元の重なりに戻す (イシュー#1147)
+        _applyEdge() {
+            if (typeof document === 'undefined') return;
+            document.querySelectorAll('[data-ov-edge]').forEach((el) => {
+                const page = this.stack.filter((f) => f.layer !== false && this._inertKeep(f.id).includes(el)).pop();
+                el.dataset.ovEdge = page ? 'on' : '';
+                if (page) el.style.setProperty('--layer', String(Number(page.el.dataset.layer) + 1));
+                else el.style.removeProperty('--layer');
+            });
+        }
+
+        // 面を開いている間も押せるまま残す要素
+        _inertKeep(id) {
+            if (typeof this.hooks.inertKeep !== 'function') return [];
+            try { return this.hooks.inertKeep(id) || []; } catch (e) { console.error('[overlays] hooks.inertKeep', e); return []; }
         }
 
         // 背後の inert (イシュー#568・#556 報告の4)。全部の面がここを通るので、面ごとに書かない:
@@ -379,9 +398,7 @@
             // (ダイアログの背後は全部押せない = ダイアログで選ぶのが先)
             if (top.kind !== 'dialog') document.querySelectorAll('[data-ov-above]').forEach((el) => keep.push(el));
             this.stack.slice(ti + 1).forEach((f) => keep.push(f.el));
-            if (typeof this.hooks.inertKeep === 'function') {
-                try { (this.hooks.inertKeep(top.id) || []).forEach((el) => keep.push(el)); } catch (e) { console.error('[overlays] hooks.inertKeep', e); }
-            }
+            this._inertKeep(top.id).forEach((el) => keep.push(el));
             const keepSet = new Set(keep.filter((el) => el && el.isConnected));
             const path = new Set();
             keepSet.forEach((el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) path.add(p); });
