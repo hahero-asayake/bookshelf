@@ -4781,8 +4781,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-tag-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .pp-tag-n { font-weight: 400; font-size: 0.8rem; color: var(--fg2); margin-left: 0.3rem; }
 .pp-tag-cur { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 700; min-width: 0; }
-/* イシュー#785 step6: 選ぶ状態。四角 (選ぶ印) は絵の左上。公開中は選べない＝薄くする。帯は一覧の終わりに置き、送っている間は下に付いてくる
-   (sticky＝一覧の終わりでは帯が自分の場所に収まるので、最後のカードを隠さない) */
+/* イシュー#785 step6: 選ぶ状態。四角 (選ぶ印) は絵の左上。公開中は選べない＝薄くする。帯は .art-bulk-bar */
 .pp-list-btn.is-off { visibility: hidden; }
 .pp-card-check { position: absolute; left: 8px; top: 8px; width: 26px; height: 26px; border-radius: 6px; border: 2px solid var(--line2); background: var(--panel);
     display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
@@ -4792,27 +4791,6 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-card.is-picked .pp-card-art { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pp-card-unpickable { opacity: 0.45; }
 .pp-card-unpickable .pp-card-art { cursor: not-allowed; }
-.pp-bulk-bar { position: sticky; bottom: 0; z-index: 4; margin: 0.7rem 0 0; background: var(--panel); border-color: var(--line); box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.12); justify-content: space-between; }
-.pp-bulk-bar .bulk-count { color: var(--fg); }
-.pp-bulk-bar .bulk-actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-.pp-bulk-slot:empty { display: none; }
-.pp-bulk-note { flex: 1 0 100%; margin: 0; font-size: 0.75rem; color: var(--fg2); }
-/* #785 step8: スマホでも帯のボタンは1段 (字を詰め、［やめる］は × だけ・読み上げの名前は aria-label) */
-@media (max-width: 600px) {
-    .pp-bulk-bar { gap: 0.5rem; padding: 0.5rem 0.6rem; }
-    .pp-bulk-bar .bulk-count { font-size: 0.8rem; }
-    .pp-bulk-bar .bulk-actions { flex-wrap: nowrap; gap: 0.3rem; }
-    .pp-bulk-bar .bulk-actions .btn { padding: 0.3rem 0.5rem; font-size: 0.78rem; white-space: nowrap; }
-}
-/* イシュー#795: 1行目＝件数と［すべて選択］。スマホは必ず2行 (1行目＝件数｜すべて選択・2行目＝操作を幅いっぱい)、PC は1行。帯のボタンはアイコン＋ラベル */
-.pp-bulk-head { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; }
-@media (max-width: 600px) {
-    .pp-bulk-head { flex: 1 0 100%; justify-content: space-between; }
-    #art-bulk-all { padding: 0.3rem 0.5rem; font-size: 0.78rem; white-space: nowrap; }
-    .pp-bulk-bar .bulk-actions { margin-left: 0; flex: 1 0 100%; }
-    /* 左右の余白 0.4rem で、390px でも1行に収まる */
-    .pp-bulk-bar .bulk-actions .btn { flex: 1 1 auto; justify-content: center; padding-left: 0.4rem; padding-right: 0.4rem; }
-}
 /* 並び順と絞り込みの下から出る画面 (見た目のシートと同じ .art-add-sheet の型)。行は左に印・名前・右に件数 */
 .art-list-sheet .art-add-sheet-panel { max-width: 440px; max-height: 88dvh; overflow-y: auto; box-sizing: border-box; }
 .art-ls-sec { font-size: 12px; color: var(--fg2); margin: 10px 4px 4px; }
@@ -4872,9 +4850,8 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-cards-on.pp-scrolled .pp-list-tools { border-bottom: 1px solid var(--line); box-shadow: 0 2px 3px -1px rgba(0,0,0,.1); }
 /* #785 step8: 格子の PC の一覧は全画面 (記事を書く画面 .art-editing と同じ作り・JS が >900px の時だけ付ける) */
 .art-modal-content.art-list-full { width: 100vw; max-width: none; max-height: none; margin: 0; border-radius: 0; }
-/* 全画面の一覧は見出しも上に付いてくる (スマホの全画面シートの .modal-header と同じ作り)・× も届く位置に留める */
+/* 全画面の一覧は見出しも上に付いてくる (スマホの全画面シートの .modal-header と同じ作り) */
 .art-modal-content.art-list-full:not(.art-editing) > .modal-header { position: sticky; top: 0; z-index: 5; background: var(--panel); margin-bottom: 0; }
-.art-modal-content.art-list-full:not(.art-editing) > .modal-close { position: fixed; z-index: 6; }
 
 a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .pp-lbl-short, .pp-head-more { display: none; }
@@ -7999,32 +7976,6 @@ body.select-mode .book-item.selected {
 /* select mode 中は drag-handle を隠し誤操作を防ぐ */
 body.select-mode .bookshelf .drag-handle { display: none; }
 
-/* 一括操作バー */
-.bulk-bar {
-    display: flex;
-    align-items: center;
-    gap: 0.8rem;
-    margin: 0 0 0.7rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--accent-bg);
-    border: 1px solid var(--accent);
-    border-radius: 8px;
-    flex-wrap: wrap;
-}
-.bulk-bar[hidden] { display: none; }
-.bulk-count {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--accent-text);
-    flex-shrink: 0;
-}
-.bulk-actions {
-    display: flex;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-    align-items: center;
-}
-.bulk-actions .popover-host { position: relative; }
 .popover-bulk-shelf {
     min-width: 210px;
     max-height: 320px;
@@ -8039,10 +7990,11 @@ body.select-mode .bookshelf .drag-handle { display: none; }
 .bulk-shelf-foot { position: sticky; bottom: -0.8rem; margin: 0.4rem -0.8rem -0.8rem; padding: 0.4rem 0.8rem 0.8rem; background: var(--panel); border-top: 1px solid var(--line); }
 
 /* 本を選択している時の帯 (設計書24 K-2・ADR-270)。広い幅は1段 (高さ54)、狭い幅は2段 (高さ98)。
-   広い幅でも、左右の列に挟まれて1段に入らない間は2段にする。段は js の _syncBulkBarRows が body.shelf-bar-two で決める
+   広い幅でも、左右の列に挟まれて1段に入らない間は2段にする。段は js の _syncBulkBarRows が帯の .is-two で決める
    (帯の中に position:fixed の小窓が在るので、container query の入れ物にはできない)。
    top も指定するのは、本が少なくて一覧が短い時も画面の下に出すため (sticky の bottom だけだと本のすぐ下に出る)。
    枠のあるボタンは操作だけ。「すべて選択」「終了」は枠も地も無い字 */
+/* body の印は、知らせの位置 (--sb-h) だけが読む */
 body { --sb-h: 54px; }
 body.shelf-bar-two { --sb-h: 98px; }
 .shelf-bulk-bar {
@@ -8078,24 +8030,45 @@ body.shelf-bar-two { --sb-h: 98px; }
 body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var(--sb-h) + 8px); }
 /* 帯の「…」と小窓は知らせと同じ場所に開く。開いている間は知らせを隠す (上に重なって押せなくなるため)。印は js の _markBulkFace */
 .bulk-face-open #toast-container { visibility: hidden; }
-.shelf-bar-two .shelf-bulk-bar { flex-wrap: wrap; padding: 8px; }
-.shelf-bar-two .sb-ops { order: 1; flex: 1 0 100%; }
-.shelf-bar-two .sb-ops .popover-host, .shelf-bar-two .shelf-bulk-bar .sb-op { flex: 1 1 auto; }
-.shelf-bar-two .shelf-bulk-bar .sb-op { padding: 0 6px; font-size: 13px; }
-.shelf-bar-two .shelf-bulk-bar .sb-op .h-icon { display: none; }
-.shelf-bar-two .shelf-bulk-bar .sb-more { flex: none; padding: 0; }
+.shelf-bulk-bar.is-two { flex-wrap: wrap; padding: 8px; }
+.shelf-bulk-bar.is-two .sb-ops { order: 1; flex: 1 0 100%; }
+.shelf-bulk-bar.is-two .sb-ops .popover-host, .shelf-bulk-bar.is-two .sb-op { flex: 1 1 auto; }
+.shelf-bulk-bar.is-two .sb-op { padding: 0 6px; font-size: 13px; }
+.shelf-bulk-bar.is-two .sb-op .h-icon { display: none; }
+.shelf-bulk-bar.is-two .sb-more { flex: none; padding: 0; }
 @media (max-width: 900px) {
-    .shelf-bulk-bar .btn::after { content: ''; position: absolute; inset: -4px 0; } /* 見た目は36・指で押せる範囲は44 */
+    .shelf-bulk-bar .btn::after { content: ''; position: absolute; inset: -5px 0; } /* 見た目は36・指で押せる範囲は44 (-5 は枠線1の内側から数えるため) */
     .shelf-bulk-menu button { min-height: 44px; }
     body.select-mode.app-view-bookshelf #toast-container { bottom: calc(50px + env(safe-area-inset-bottom, 0px) + 1.4rem + var(--sb-h) + 8px); }
 }
 @media (max-width: 359px) {
     /* 1段目に入り切らない時は、件数と案内の字を2行に折る (折らないと「終了」が下の段へ落ちて帯が3段になる) */
-    .shelf-bar-two .sb-head { flex-basis: 0; white-space: normal; line-height: 1.2; }
+    .shelf-bulk-bar.is-two .sb-head { flex-basis: 0; white-space: normal; line-height: 1.2; }
     .sb-count:has(+ .sb-note:not([hidden])) { flex: none; } /* 「0冊」は折らず、案内の字だけを折る */
     .shelf-bulk-bar[data-ops="3"] .sb-more { display: inline-flex; }
     .shelf-bulk-bar [data-pos="3"], .shelf-bulk-bar [data-pos="4"] { display: none; }
 }
+
+/* 記事を選択している時の帯 (設計書24 L-2・ADR-272)。形は本の帯 (.shelf-bulk-bar) と同じ。違うのは、削除できない理由の行・
+   赤い枠の［削除］・「すべて選択」と「終了」の間・置き場所 (左右はカードの並び、下は画面の端から22、スマホは14)。
+   理由の行で高さが変わるので top は使わず、margin-top:auto と bottom で下に置く */
+.art-bulk-bar { --sb-h: 54px; --ab-gap: 22px; top: auto; bottom: var(--ab-gap); margin-top: auto; }
+.shelf-bulk-bar .sb-danger { border-color: var(--danger); color: var(--danger); }
+.art-bulk-bar .sb-txt { padding: 0 4px; }
+.art-bulk-bar .sb-end { padding-right: 0; }
+.art-bulk-bar .sb-head { flex: none; }
+.art-bulk-bar .sb-why { flex: 1 1 0; min-width: 0; margin: 0; line-height: 1.25; }
+.art-bulk-bar:not(.is-two):has(.sb-why[hidden]) .sb-head { flex: 1 1 auto; }
+.art-bulk-bar.is-two { --sb-h: 98px; --ab-gap: calc(14px + env(safe-area-inset-bottom, 0px)); }
+.art-bulk-bar.is-two .sb-head { flex: 1 1 0; white-space: normal; line-height: 1.2; }
+.art-bulk-bar.is-two .sb-count:has(+ .sb-note:not([hidden])) { flex: none; } /* 「0件」は折らず、案内の字だけを折る */
+.art-bulk-bar.is-two .sb-why { order: 1; flex: 1 0 100%; margin-top: -4px; font-size: 12px; }
+/* 一覧の中身が短い時も帯が画面の下に来るよう、一覧を画面の下の端まで伸ばす */
+.art-fin-list:not(.art-editing) { display: flex; flex-direction: column; }
+.art-fin-list:not(.art-editing) > #art-list-view:not([hidden]) { flex: 1 0 auto; box-sizing: border-box; display: flex; flex-direction: column; }
+#art-list-view.pp-bulk-on { padding-bottom: 22px; }
+.pp-bulk-on #art-list { margin-bottom: 12px; }
+@media (max-width: 900px) { #art-list-view.pp-bulk-on { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); } }
 
 /* =====================================================================
    モバイル本格 UI (<=900px): 単一ペイン + 左ドロワー + 詳細フルシート + 下部ナビ
@@ -9331,16 +9304,41 @@ body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var
 }
 
 /* ===== イシュー#1065 artFinish: 一覧の頭と道具・「送り先の設定」 =====
-   頭は［新しい記事］の1つ。道具は1行 (検索・並べ方・選ぶ)。切り替えが切の時は .art-fin-list が付かない */
+   頭は「←」・見出し・［新しい記事］。道具は1行 (検索・並び順・選択)。切り替えが切の時は .art-fin-list が付かない */
 .art-fin-list #art-head-more, .art-fin-list #art-admin-open,
 .art-fin-list #art-list-tag, .art-fin-list #art-list-filter-btn,
 #art-list-sheet .art-fin-arr { display: none; }
 .art-fin-list #art-list-sheet .art-fin-arr { display: block; }
-.art-fin-list #art-new { min-height: 44px; }
-.art-fin-list .pp-list-tools { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.art-fin-list .pp-list-tools .art-drawer-search { flex: 1 1 0; width: auto; min-width: 0; min-height: 44px; }
+/* 頭 (設計書24 L-2): 高さ52。左右はカードの並びと同じ線。下の線と影は、送った時だけ出す (.is-scrolled は js の _artSyncScrolledEdge) */
+.art-fin-list > .art-list-hd { flex: none; box-sizing: border-box; height: 52px; margin-bottom: 0; padding: 0 2rem; gap: 16px; border-bottom-color: transparent; box-shadow: none; }
+.art-fin-list.is-scrolled > .art-list-hd { border-bottom-color: var(--line); box-shadow: 0 2px 3px -1px rgba(0, 0, 0, 0.1); }
+.art-list-hd h2 { font-size: 18px; line-height: 1.3; white-space: nowrap; }
+.art-list-back { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 0 0 -10px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--accent-text); cursor: pointer; }
+.art-list-back::after { content: ''; position: absolute; inset: -4px; } /* 見た目は36・押せる範囲は44 */
+@media (hover: hover) { .art-list-back:hover { background: var(--line2); } }
+.art-fin-list .art-list-hd #art-new { position: relative; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 8px; font-size: 14px; }
+@media (max-width: 900px) { .art-fin-list .art-list-hd #art-new::after { content: ''; position: absolute; inset: -5px 0; } }
+@media (max-width: 359px) { /* 見出しを1行に保つ */
+    .art-list-hd { gap: 8px; }
+    .art-fin-list .art-list-hd #art-new { padding: 0 8px; }
+    .art-fin-list .art-list-hd #art-new .h-icon { display: none; }
+}
+/* 付いてくる段は、画面の幅いっぱいまで地を敷く (選択の印と選択の枠が、カードの並びの左右へはみ出すため) */
+.art-fin-list .pp-list-tools { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-inline: -2rem; padding-inline: 2rem; }
+.pp-search-hit { flex: 1 1 0; min-width: 0; }
+.art-fin-list .pp-list-tools .art-drawer-search { display: block; height: 36px; border-color: var(--line-ctl); border-radius: 8px; }
 .art-fin-list .pp-list-btns { display: flex; flex: none; gap: 0.5rem; }
-.art-fin-list .pp-list-btn { min-height: 44px; padding: 0 0.9rem; font-size: 0.85rem; }
+.art-fin-list .pp-list-btn { position: relative; height: 36px; padding: 0 0.9rem; border-color: var(--line-ctl); border-radius: 8px; font-size: 0.85rem; }
+.art-fin-list .pp-list-btn.is-active { border-color: var(--accent); }
+@media (max-width: 900px) { /* 見た目は36・指で押せる範囲は44 (-5 は枠線1の内側から数えるため)。検索は label が上下4ずつ受ける */
+    .pp-search-hit { padding: 4px 0; margin: -4px 0; }
+    .art-fin-list .pp-list-btn::after { content: ''; position: absolute; inset: -5px 0; }
+}
+/* 選択の印 (設計書24 L-2): 24×24・角6。絵の左上の角から、左と上に8ずつ出す (-9 は絵の枠線1の分) */
+.pp-bulk-on .pp-card-art { overflow: visible; }
+.pp-bulk-on .pp-card-img { border-radius: 7px; }
+.pp-bulk-on .pp-card-check { left: -9px; top: -9px; width: 24px; height: 24px; border: 1.5px solid var(--line-ctl); }
+.pp-bulk-on .pp-card-check .h-icon { margin: 0; }
 .art-fin-list .pp-list-btn > .h-icon { margin-right: 0; }
 @media (max-width: 480px) { .art-fin-list .pp-list-btn { padding: 0 0.75rem; } }
 .art-fin-list .pp-card .pp-row-more { min-width: 44px; min-height: 44px; justify-content: center; }

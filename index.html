@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010106">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010201">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -725,9 +725,9 @@
     <!-- 公開ページ管理モーダル (P1 静的SSG, ADR-030) -->
     <div id="publish-pages-modal" class="modal">
         <div class="modal-content publish-pages-content art-modal-content">
-            <button class="modal-close" id="publish-pages-close">×</button>
-            <div class="modal-header">
-                <h2><span class="h-icon" data-icon="globe" data-icon-size="20"></span>記事エディタ</h2>
+            <div class="modal-header art-list-hd">
+                <button type="button" class="art-list-back" id="publish-pages-close" aria-label="戻る" title="戻る" data-icon="arrow-left" data-icon-size="20"></button>
+                <h2>記事エディタ</h2>
             </div>
 
             <!-- 一覧ビュー -->
@@ -750,16 +750,16 @@
                 <p id="art-store-notice" class="pp-free-notice pp-store-notice" hidden><span class="h-icon" data-icon="alert-triangle" data-icon-size="13"></span><span id="art-store-notice-text" class="pp-free-notice-text"></span><button id="art-store-notice-btn" class="btn btn-secondary btn-small" type="button" hidden></button></p>
                 <!-- イシュー#779: 一覧の検索・並べ替え・絞り込み (切り替え bookshelf.flag.artListTools)。検索の語と絞り込みは閉じると消え、並び順だけ端末が覚える -->
                 <div id="art-list-tools" class="pp-list-tools" hidden>
-                    <input id="art-list-search" class="art-drawer-search" type="search" placeholder="題・本文・本・本棚・タグで探す" aria-label="記事を探す" autocomplete="off">
-                    <!-- イシュー#785 step5: 検索の下は4等分のボタン (［選ぶ］の列は step6 で入る＝列の幅は今から4等分)。並び順と絞り込みは同じ下から出る画面 #art-list-sheet -->
+                    <label class="pp-search-hit"><input id="art-list-search" class="art-drawer-search" type="search" placeholder="題・本文・本・本棚・タグで探す" aria-label="記事を探す" autocomplete="off"></label>
+                    <!-- イシュー#785 step5: 検索の横のボタン。並び順と絞り込みは同じ下から出る画面 #art-list-sheet -->
                     <div class="pp-list-tools-row pp-list-btns">
                         <button id="art-list-tag" class="pp-list-btn" type="button" aria-pressed="false"><span class="h-icon" data-icon="tag" data-icon-size="16"></span><span class="pp-list-btn-label">タグ</span></button>
                         <button id="art-list-sort-btn" class="pp-list-btn" type="button" aria-haspopup="dialog" aria-controls="art-list-sheet"><span class="h-icon" data-icon="arrow-up-down" data-icon-size="16"></span><span class="pp-list-btn-label" id="art-list-sort-label">更新順</span></button>
                         <button id="art-list-filter-btn" class="pp-list-btn" type="button" aria-haspopup="dialog" aria-controls="art-list-sheet"><span class="h-icon" data-icon="filter" data-icon-size="16"></span><span class="pp-list-btn-label">絞り込み</span></button>
-                        <button id="art-list-select" class="pp-list-btn" type="button" aria-pressed="false"><span class="h-icon" data-icon="check-square" data-icon-size="16"></span><span class="pp-list-btn-label">選ぶ</span></button>
+                        <button id="art-list-select" class="pp-list-btn" type="button" aria-pressed="false" aria-label="記事を選択"><span class="h-icon" data-icon="check-square" data-icon-size="16"></span><span class="pp-list-btn-label">選択</span></button>
                     </div>
                     <p id="art-list-meta" class="pp-list-meta"><span id="art-list-meta-count"></span><span id="art-list-meta-sort"></span></p>
-                    <p id="art-list-count" class="pp-list-count" hidden><span id="art-list-count-text"></span><button id="art-list-clear" class="btn btn-secondary btn-small" type="button">条件を消す</button></p>
+                    <p id="art-list-count" class="pp-list-count" hidden><span id="art-list-count-text"></span><button id="art-list-clear" class="btn btn-secondary btn-small" type="button">すべて解除</button></p>
                 </div>
                 <ul id="art-list" class="pp-list"></ul>
                 <!-- イシュー#785 step5: 並び順と絞り込みの下から出る画面 (見た目のシート #art-look-sheet と同じ型・Surface の art-list-sheet)。選ぶとすぐ効く・［完了］で閉じる -->
@@ -795,20 +795,17 @@
                     <a class="art-more-item" role="menuitem" data-row-act="admin" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>管理画面で開く</a>
                     <button class="art-more-item is-danger" type="button" role="menuitem" data-row-act="del"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
                 </div>
-                <!-- イシュー#785 step6: 選ぶ状態の間だけ出る下の帯 (部品は本の一覧の .bulk-bar)。#art-bulk-slot は #784 の［タグ］の置き場 -->
-                <div class="bulk-bar pp-bulk-bar" id="art-bulk-bar" role="region" aria-label="選んだ記事の操作" hidden>
-                    <!-- イシュー#795: 1行目＝件数と［すべて選択］ -->
-                    <div class="pp-bulk-head" id="art-bulk-head">
-                        <span class="bulk-count" id="art-bulk-count">0本を選択中</span>
-                        <button class="btn btn-small btn-secondary" id="art-bulk-all" type="button" aria-pressed="false"><span class="h-icon" data-icon="list-checks" data-icon-size="14"></span><span class="pp-bulk-all-lbl">すべて選択</span></button>
+                <!-- 記事を選択している間だけ出る下の帯 (設計書24 L-2・ADR-272)。形は本の一覧の帯 (.shelf-bulk-bar) と同じ -->
+                <div class="shelf-bulk-bar art-bulk-bar" id="art-bulk-bar" role="region" aria-label="選択した記事の操作" hidden>
+                    <span class="sb-head"><span class="sb-count" id="art-bulk-count" role="status">0件</span><span class="sb-note" id="art-bulk-none">記事の選択が必要です</span></span>
+                    <p class="sb-note sb-why" id="art-bulk-note" hidden>push済の記事は、まとめて削除できません。</p>
+                    <div class="sb-ops">
+                        <button type="button" class="btn btn-secondary sb-op" id="art-bulk-tag"><span class="h-icon" data-icon="tag" data-icon-size="16"></span>タグを付ける</button>
+                        <button type="button" class="btn btn-primary sb-op" id="art-bulk-publish"><span class="h-icon" data-icon="upload-cloud" data-icon-size="16"></span>pushする</button>
+                        <button type="button" class="btn btn-secondary sb-op sb-danger" id="art-bulk-delete"><span class="h-icon" data-icon="trash-2" data-icon-size="16"></span>削除</button>
                     </div>
-                    <div class="bulk-actions">
-                        <span id="art-bulk-slot" class="pp-bulk-slot"></span>
-                        <button class="btn btn-small btn-secondary" id="art-bulk-tag" type="button" hidden><span class="h-icon" data-icon="tag" data-icon-size="14"></span>タグ</button>
-                        <button class="btn btn-small btn-primary" id="art-bulk-publish" type="button"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>push</button>
-                        <button class="btn btn-small btn-danger" id="art-bulk-delete" type="button"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
-                    </div>
-                    <p class="pp-bulk-note" id="art-bulk-note" hidden>削除は未pushの記事に効きます。</p>
+                    <button type="button" class="btn sb-txt" id="art-bulk-all">すべて選択</button>
+                    <button type="button" class="btn sb-txt sb-end" id="art-bulk-end">終了</button>
                 </div>
             </div>
 
@@ -855,7 +852,7 @@
                      複製・削除は ⋯ メニューへ。タグは公開パネルへ移設 -->
                 <div class="art-hd">
                     <!-- X3(イシュー#528): 左は「← 記事の一覧」。狭幅はart-hd-lbl(8114行)が隠れアイコンのみになる -->
-                    <button id="art-back" class="btn btn-secondary btn-small" title="記事の一覧へ戻る" aria-label="記事の一覧へ戻る"><span class="h-icon" data-icon="arrow-left" data-icon-size="15"></span><span class="art-hd-lbl">記事の一覧</span></button>
+                    <button id="art-back" class="btn btn-secondary btn-small" title="戻る" aria-label="戻る"><span class="h-icon" data-icon="arrow-left" data-icon-size="15"></span></button>
                     <div class="art-hd-title">
                         <input id="art-title" class="art-title-input" type="text" placeholder="記事タイトル">
                         <!-- イシュー#1065 artFinish: 頭の題は読むだけ (打つ所は記事の中)。切り替えが入の時だけ出し、上の入力欄は隠して値の受け渡しに使う -->
@@ -1639,7 +1636,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010106"></script>
+    <script defer src="js/bookshelf.js?v=2027010201"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1649,7 +1646,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2027010102"></script>
+    <script defer src="js/screens/article-editor.js?v=2027010201"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2027010102"></script>

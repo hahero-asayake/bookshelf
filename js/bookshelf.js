@@ -2041,7 +2041,10 @@ class VirtualBookshelf {
         const bar = document.getElementById('bulk-bar');
         if (!bar || bar.hidden || !bar.offsetWidth) return;
         const ONE_ROW_MIN = 706;
-        document.body.classList.toggle('shelf-bar-two', window.viewport.isNarrow() || bar.offsetWidth < ONE_ROW_MIN);
+        // body の印は --sb-h (知らせの位置) が、帯の印は帯の中の並びが読む
+        const two = window.viewport.isNarrow() || bar.offsetWidth < ONE_ROW_MIN;
+        document.body.classList.toggle('shelf-bar-two', two);
+        bar.classList.toggle('is-two', two);
     }
 
     // 帯の「…」のメニュー: 帯に出し切れない操作を、帯と同じ順で並べる。作りは左の列の「＋」と同じ (押すたびに作り、閉じたら消す)
@@ -8239,7 +8242,7 @@ class VirtualBookshelf {
         S.define('art-fs', Object.assign({}, artFace, { overlay: false }));
         // 段だけ Surface 経由にする面 (overlays へは各画面が今どおり hist:false で載せる・または overlays を使わない面)。
         // 載せ替え前の _modalHistPush/_modalHistPop と同じ判定・同じ呼び順 (イシュー#509 U3 step3)
-        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'publish-pages-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
+        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-heading-menu', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
         S.define('settings-cat', { overlay: false, reloadKeep: true }); // イシュー#1110: reloadKeep = 読み直しても写しのまま開き直せる (設定・節・プラグイン)
         // イシュー#513 S6: report-modal だけ reloadReopen:true(リロードでも開き直してよい・
         // nav-state.js boot() の o.canReloadReopen が見る)。sessionStorage の pendingReport から
@@ -8249,6 +8252,9 @@ class VirtualBookshelf {
         S.define('report-modal', { overlay: false, reloadReopen: true });
         // イシュー#565: ⌘K パレットと引き出しは閉じ方 (close) も登録する = 共通 Esc が最前面のこの面1枚だけを
         // この close で閉じる (段の外しも close の中の1回だけ・二重に戻らない)
+        // 記事の一覧の閉じ方は「←」(.modal-close が無い) なので、Esc の行き先をここに登録する。exit:'page' は付けない
+        // (付けると背後の左の列が触れる状態で残り、Tab が面の外へ出る)
+        S.define('publish-pages-modal', { overlay: false, close: (o) => this.closePublishPagesModal(o || {}) });
         S.define('command-palette', { overlay: false, close: (o) => this._closePalette(o || {}) });
         S.define('bulk-bar', { overlay: false, close: (o) => this._exitSelectMode(o || {}) }); // イシュー#1125: 本を選択している状態
         S.define('drawer', { overlay: false, close: (o) => this._closeDrawer(o || {}) });
