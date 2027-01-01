@@ -314,6 +314,19 @@ test.describe('キーだけで動かす', () => {
         await expect.poll(() => at(page)).toBe(`${sec}/a1/絵`);
     });
 
+    test('検索で絞っている間も、検索の欄はつぶれず、「並び順」「選択」と同じ行に在る', async ({ page }) => {
+        await boot(page);
+        await page.locator('#art-list-search').fill('記事1');
+        await expect(page.locator('#art-list-clear')).toBeVisible();
+        for (const width of [1280, 768, 390, 360, 320]) {
+            await page.setViewportSize({ width, height: 844 });
+            const [s, b] = [await box(page.locator('#art-list-search')), await box(page.locator('#art-list-select'))];
+            expect(s.r - s.l, `幅${width}`).toBeGreaterThanOrEqual(90);
+            expect(Math.abs((s.t + s.b) - (b.t + b.b)) / 2, `幅${width}`).toBeLessThanOrEqual(1);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `幅${width}`).toBeLessThanOrEqual(0);
+        }
+    });
+
     test('書く画面の字の無い「←」は、印が箱の中央に在る', async ({ page }) => {
         await boot(page);
         await page.locator('#art-new').click();

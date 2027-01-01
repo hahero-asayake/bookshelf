@@ -9338,7 +9338,7 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .art-fin-list .pp-list-btn { position: relative; height: 36px; padding: 0 0.9rem; border-color: var(--line-ctl); border-radius: 8px; font-size: 0.85rem; }
 .art-fin-list .pp-list-btn.is-active { border-color: var(--accent); }
 @media (max-width: 900px) { /* 見た目は36・指で押せる範囲は44 (-5 は枠線1の内側から数えるため)。検索は label が上下4ずつ受ける */
-    .pp-search-hit { padding: 4px 0; margin: -4px 0; }
+    .pp-search-hit { flex-basis: 96px; padding: 4px 0; margin: -4px 0; } /* 96 = 絞っている間に、件数と［すべて解除］が同じ行へ入って欄がつぶれないようにする */
     .art-fin-list .pp-list-btn::after { content: ''; position: absolute; inset: -5px 0; }
 }
 /* 選択の印 (設計書24 L-2): 24×24・角6。絵の左上の角から、左と上に8ずつ出す (-9 は絵の枠線1の分) */
