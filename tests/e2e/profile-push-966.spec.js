@@ -123,7 +123,7 @@ test.describe('名前が未設定でも、入口は読む場の管理画面を�
     for (const { name, opts, row, line } of [
         { name: 'URL の名前が未設定・公開名義は在る', opts: { username: null }, row: 'Asayake Reads（テスト太郎）', line: 'テスト太郎' },
         { name: 'アプリの公開名義と、管理画面の名前が違う (管理画面の名前を出す・イシュー#1137)', opts: { hubName: '朝焼けの人' }, row: 'Asayake Reads（朝焼けの人）', line: '朝焼けの人' },
-        { name: '管理画面の名前を読めない (イシュー#1137)', opts: { hubName: null }, row: 'Asayake Reads（名前は管理画面で確認）', line: '名前は管理画面で確認' },
+        { name: '管理画面の名前を読めない (イシュー#1137)', opts: { hubName: null }, row: 'Asayake Reads', line: '名前は管理画面で確認' },
         { name: 'URL の名前は在る・公開名義が未設定', opts: { publicName: false }, row: 'Asayake Reads（名前は未設定）', line: '名前は未設定' },
         { name: 'どちらも未設定', opts: { username: null, publicName: false }, row: 'Asayake Reads（名前は未設定）', line: '名前は未設定' },
     ]) {

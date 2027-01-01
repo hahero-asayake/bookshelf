@@ -266,7 +266,7 @@ test.describe('記事の一覧の公開待ちの知らせ (イシュー#1137)', 
         const q = more.getBoundingClientRect(), x = q.left + q.width / 2;
         return {
             id: c.dataset.id, gap: m.left - Math.max(...rects.map((r) => r.right)), below: Math.max(...rects.map((r) => r.bottom)) - box.bottom,
-            left: Math.min(...rects.map((r) => r.left)) - box.left, height: Math.round(box.height * 10) / 10, more: [m.width, m.height],
+            left: Math.min(...rects.map((r) => r.left)) - box.left, top: c.offsetTop, height: Math.round(box.height * 10) / 10, more: [m.width, m.height],
             hit44: [q.top - 3.5, q.bottom + 3.5].every((y) => more.contains(document.elementFromPoint(x, y)))
         };
     }));
@@ -285,7 +285,8 @@ test.describe('記事の一覧の公開待ちの知らせ (イシュー#1137)', 
                 expect(c.more, c.id).toEqual([36, 36]);
                 expect(c.hit44, c.id).toBe(true);
             }
-            expect(new Set(cs.map((c) => c.height)).size).toBe(1);
+            // 高さは、横に並んだカードどうしで揃える (1列の時は、字の広い書体で札が2行になると、そのカードだけ高くなる)
+            for (const c of cs) expect(c.height, c.id).toBe(cs.find((o) => o.top === c.top).height);
             expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
             const n = await note(page).evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, innerWidth - r.right, el.scrollWidth - el.clientWidth]; });
             expect(Math.min(n[0], n[1])).toBeGreaterThanOrEqual(0);

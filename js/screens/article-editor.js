@@ -1732,8 +1732,10 @@ class _ArticleEditorMethods {
         if (typeof this._artHubName !== 'string') return '名前は管理画面で確認';
         return this._artHubName || '名前は未設定';
     }
+    // 「仕上げとpush」の送り先の行。名前を読めていない間は括弧ごと出さない (「名前は管理画面で確認」は幅390の1行に入りきらない。「送り先の設定」には出る)
     _artTargetText(target) {
-        return target === 'github' ? '自分の GitHub' : `Asayake Reads（${this._artHubNameText()}）`;
+        if (target === 'github') return '自分の GitHub';
+        return typeof this._artHubName === 'string' ? `Asayake Reads（${this._artHubNameText()}）` : 'Asayake Reads';
     }
 
     // イシュー#785: 一覧の格子のカード。li は .pp-row と data-id を残す (既存の取り方を保つ)。
