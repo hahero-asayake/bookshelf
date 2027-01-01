@@ -48,8 +48,8 @@ async function boot(page, { target = 'hub', plan = 'free', github = false, affil
     };
     // 起動時にプランを取り直す (イシュー#604) ので、/usage は入れた接続情報と同じ中身を返す (実ハブへ出さない)
     await page.route('https://hub.example.test/usage', (route) => route.fulfill({ json: sync.hub }));
-    // 公開の記事一覧を開くと閲覧数の口を読む (イシュー#914)。実ハブへ出さず空の数を返す
-    await page.route('https://hub.example.test/community/me/article-stats', (route) => route.fulfill({ json: { articles: [] } }));
+    // 「仕上げとpush」と「送り先の設定」を開くと、管理画面で決めた名前を読む (イシュー#1137)
+    await page.route('https://hub.example.test/me/settings', (route) => route.fulfill({ json: { name: 'テスト太郎' } }));
     // 設定の同期欄は token があると GitHub App の入れ先を照会する (js/screens/settings.js _fetchAccessibleRepos)。
     // 本物の GitHub へは出さず、ダミー token に本物が返すのと同じ 401 を返す (イシュー#647・画面の経路は変えない)
     if (github) {

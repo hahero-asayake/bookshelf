@@ -63,7 +63,7 @@ test.describe('push の道 (イシュー#966)', () => {
         await openList(page);
         await expect(badge(page, a)).toHaveText('未push');
         await expect(page.locator('#art-push-dest')).toHaveText('送り先：Asayake Reads');
-        await expect(page.locator('.art-ls-item[data-filter="unpublished"] .art-ls-name')).toHaveText('未push', { useInnerText: false });
+        await expect(page.locator('.art-ls-item[data-filter="unpushed"] .art-ls-name')).toHaveText('未push', { useInnerText: false });
 
         await expect(page.locator('#publish-pages-modal .modal-header h2')).toHaveText('記事エディタ');
         await openRowMenu(page, a);

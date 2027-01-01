@@ -1,5 +1,5 @@
 // イシュー#779: 公開の記事一覧の検索・並べ替え・絞り込み・行の ⋯ (切り替え bookshelf.flag.artListTools)。
-// iPhone 13 の画面 (390px) で、60件の見本 (題・本文・本・本棚・push済/未push・中身が空・別の版を混ぜる・時刻は固定) を使う。
+// iPhone 13 の画面 (390px) で、60件の見本 (題・本文・本・本棚・push済/未push・題も文章も無い記事・2台で変更を混ぜる・時刻は固定) を使う。
 // 保存先は adapter の readJSON/writeJSON を手元の入れ物に差し替える (articles.json の中身で結果を見る)。
 // まとめて消す (artListBulk) はまだ入っていない＝ここには書かない。
 import { test, expect } from './helpers/test-base.js';
@@ -39,10 +39,10 @@ function sampleArticles() {
     at(13).blocks[0].markdown = '湖のほとりで読む';
     at(21).blocks = [{ id: 'bk21', type: 'book', asin: 'B000000003', show: { memo: true } }];
     at(33).blocks = [{ id: 'sh33', type: 'shelf', shelfId: 'fixshelf', items: [{ asin: 'B000000001' }] }];
-    // 中身が空: 一覧の新規作成の既定の題でブロック無し／本の入口が入れた形 (題＝本の題名・show が全部 false)
+    // 題も文章も無い記事: 一覧の新規作成の既定の題でブロック無し／本の入口が入れた形 (題＝本の題名・show が全部 false)
     Object.assign(at(39), { title: '無題の記事', blocks: [] });
     Object.assign(at(41), { title: 'フィクスチャの本 2', blocks: [{ id: 'bk41', type: 'book', asin: 'B000000002', show: { memo: false } }] });
-    // 別の版 (#778 の印)
+    // 2台で変更 (#778 の印)
     at(50).mergeNote = { role: 'original', pair: 'a51', at: BASE };
     at(51).mergeNote = { role: 'variant', pair: 'a50', at: BASE };
     return out;
@@ -136,31 +136,32 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect.poll(() => titles(page)).toEqual(byTitle);
     });
 
-    test('③ 絞り込みごとの件数。「別の版あり」は #778 の印の付いた記事だけ', async ({ page }) => {
+    test('③ 絞り込みごとの件数。後ろの3つの合計は「すべて」と同じ。題も文章も無い記事は「未push」に入り、「2台で変更」の札は #778 の印の付いた記事だけ', async ({ page }) => {
         await boot(page);
         await expect(rows(page)).toHaveCount(60);
         const optText = () => artListFilterTexts(page);
-        await expect.poll(optText).toEqual(['すべて（60）', 'push済（12）', '未push（48）', '中身が空（2）', '別の版あり（2）']);
+        await expect.poll(optText).toEqual(['すべて（60）', '未push（48）', 'push後に変更あり（0）', 'push済（12）']);
         const expectFilter = async (v, n) => { await pickArtListOption(page, 'filter', v); await expect(rows(page)).toHaveCount(n); };
-        await expectFilter('published', 12);
-        await expectFilter('unpublished', 48);
-        await expectFilter('empty', 2);
-        expect((await titles(page)).sort()).toEqual(['フィクスチャの本 2', '無題の記事']);
-        await expectFilter('variant', 2);
-        expect((await titles(page)).sort()).toEqual(['記事50', '記事51']);
+        await expectFilter('pushed', 12);
+        await expectFilter('changed', 0);
+        await expectFilter('unpushed', 48);
+        expect(await titles(page)).toEqual(expect.arrayContaining(['フィクスチャの本 2', '無題の記事']));
+        await expectFilter('all', 60);
+        const ver = page.locator('#art-list .pp-card', { has: page.locator('.pp-status-ver', { hasText: /^2台で変更$/ }) });
+        expect((await ver.locator('.pp-row-title').allTextContents()).sort()).toEqual(['記事50', '記事51']);
         await expect(page.locator('#art-list .pp-status-ver')).toHaveCount(2);
     });
 
     test('④ 検索の語と絞り込みは、記事を開いて戻ると保ち、一覧を閉じて開くと消える', async ({ page }) => {
         await boot(page);
-        await pickArtListOption(page, 'filter', 'unpublished');
+        await pickArtListOption(page, 'filter', 'unpushed');
         await search(page, '雨の日', ['雨の日の読書']);
         await rowOf(page, '雨の日の読書').locator('[data-act=edit]').click();
         await expect(page.locator('#art-back')).toBeVisible();
         await page.click('#art-back');
         await expect.poll(() => titles(page)).toEqual(['雨の日の読書']);
         await expect(page.locator('#art-list-search')).toHaveValue('雨の日');
-        await expect.poll(() => artListOptionValue(page, 'filter')).toBe('unpublished');
+        await expect.poll(() => artListOptionValue(page, 'filter')).toBe('unpushed');
         await page.click('#publish-pages-close');
         await expect(page.locator('#publish-pages-modal')).toBeHidden();
         await openList(page);
@@ -171,7 +172,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
 
     test('⑤ 新規作成・複製の後は条件が消え、複製した記事が見える', async ({ page }) => {
         await boot(page);
-        await pickArtListOption(page, 'filter', 'published');
+        await pickArtListOption(page, 'filter', 'pushed');
         await search(page, '記事05', ['記事05']);
         // 複製は記事を開いた時の ⋯ から (行の ⋯ には無い・⑥)。押すと一覧へ戻る
         await rowOf(page, '記事05').locator('[data-act=edit]').click();

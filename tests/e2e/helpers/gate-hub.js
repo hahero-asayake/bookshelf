@@ -53,6 +53,7 @@ function initialHubState(overrides) {
         plan: 'free', billingManaged: false, planSource: null, subStatus: null,
         interval: null, currentPeriodEnd: null, cancelAtPeriodEnd: false,
         usedBytes: 10 * MB,
+        name: 'テスト太郎',     // 管理画面で決めた名前 (GET /me/settings の name)。pushGate に 'name' が在る間は、未設定として空を返す
         username: 'hahero',    // 公開の名義。公開URL は https://bookshelf.asayake.org/<username>/<publicId>/
         affiliateTag: '',      // 本人の Amazon のタグ (公開の時にアプリが送る。/go が Plus の時だけ使う)
         deleted: false,        // DELETE /account (退会) を受けたか
@@ -63,6 +64,8 @@ function initialHubState(overrides) {
         failNextWrites: 0,     // 1以上の間は書き込みを 500 で失敗させ、1回ごとに1減らす (failWrites が true ならそちらが優先)
         failStatus: 500,       // 失敗させる時の状態コード (failHubWritesForTest の第3引数で選ぶ。413 なら本物と同じ {error:'quota exceeded'})
         holdArticleWrites: false, // true の間は記事のファイル (ARTICLES_PATH) への書き込みに応答を返さない (宙づり)
+        failArticleStates: false, // true の間は GET /publish/articles を 500 で失敗させる (公開の状態を読めない時)
+        moderatedIds: [],      // 運営が止めた記事の publicId (GET /publish/articles の moderated)
         requests: [],          // 届いた通信の記録 ({ method, path })。模擬に無い道を見つける時に読む
         writes: [],            // 中身が実際に変わった書き込み ({ op: 'put'|'delete', path, via: 'single'|'batch' })
         deleteRequests: [],    // 届いた削除の要求 ({ path, via, existed })。ハブに無いファイルへの要求も残す
@@ -143,9 +146,9 @@ export function seedHubDataForTest(state, { exportDate } = {}) {
  * 再読込をまたいで確かめるテストでは、こちらだけを使う (併用しない)。
  * @param {import('@playwright/test').Page} page
  * @param {ReturnType<typeof createHubStateForTest>} state
- * @param {{ method?: 'local'|'hub', library?: boolean }} [opts] method: データの保存先 (既定はローカル)。library: 端末内の蔵書の見本も入れるか (既定 true) */
+ * @param {{ method?: 'local'|'hub', library?: boolean, target?: 'hub'|'github' }} [opts] method: データの保存先 (既定はローカル)。target: 記事の送り先 (既定はハブ)。library: 端末内の蔵書の見本も入れるか (既定 true) */
 export async function seedHubLoginForTest(page, state, opts = {}) {
-    const { method = 'local', library = true } = opts;
+    const { method = 'local', library = true, target = 'hub' } = opts;
     // ログインした時にアプリが端末へ保存する項目と同じにする (js/hub-auth.js のログインの応答の保存・課金の周期と次回更新日と解約予約も入る)
     const hub = {
         apiBase: HUB_BASE, key: state.key, uid: state.uid, siteId: state.siteId, email: state.email,
@@ -154,13 +157,13 @@ export async function seedHubLoginForTest(page, state, opts = {}) {
         billingManaged: state.billingManaged, planSource: state.planSource, subStatus: state.subStatus,
         publicBase: `${HUB_BASE}/public/${state.siteId}/`, username: state.username || null, bookshelfBase: publicBaseOf(state)
     };
-    await page.addInitScript(([hub, method, userData, libraryJson]) => {
+    await page.addInitScript(([hub, method, target, userData, libraryJson]) => {
         if (sessionStorage.getItem('gateHubSeeded')) return;
         sessionStorage.setItem('gateHubSeeded', '1');
         if (userData) localStorage.setItem('virtualBookshelf_userData', userData);
         if (libraryJson) localStorage.setItem('virtualBookshelf_library', libraryJson);
-        localStorage.setItem('bookshelf_sync', JSON.stringify({ method, hub, publish: { target: 'hub' } }));
-    }, [hub, method, library ? fixture('fixture-userdata.json') : null, library ? fixture('fixture-library.json') : null]);
+        localStorage.setItem('bookshelf_sync', JSON.stringify({ method, hub, publish: { target } }));
+    }, [hub, method, target, library ? fixture('fixture-userdata.json') : null, library ? fixture('fixture-library.json') : null]);
 }
 
 /** ハブからの読み込み (起動の後半・js/bookshelf.js:462-479) が終わるまで待つ。bootAppForTest の後に呼ぶ。
@@ -504,6 +507,24 @@ function runPublish(state, body) {
     return { ok: true, siteId: state.siteId, siteUrl, published: files.length, indexed: 0, states, gate };
 }
 
+// 公開の門 (足りない物)。state.pushGate から作る (runPublish の gate と同じ物を見る)
+function gateOf(state) {
+    const missing = Array.isArray(state.pushGate) ? state.pushGate.slice() : [];
+    return { username: !missing.includes('username'), name: !missing.includes('name'), missing };
+}
+
+// GET /publish/articles の応答 (本物の形)。push した記事ごとの状態。pushGate を空にすると (名前を入力した)、公開待ちは公開中になる。
+// 閲覧・スキ・ブックマークの数も本物と同じく入っている (アプリの一覧はこの数を出さない・イシュー#1137)
+function articleStatesOf(state) {
+    const gate = gateOf(state);
+    const rows = state.articleStates || {};
+    const stateOf = (id) => (rows[id] && !(rows[id] === 'pending' && !gate.missing.length) ? rows[id] : (gate.missing.length ? 'pending' : 'published'));
+    const articles = [...(state.pushedIds || [])].sort().map((publicId) => ({
+        publicId, state: stateOf(publicId), moderated: state.moderatedIds.includes(publicId), title: '', views: 7531, likes: 642, bookmarks: 8642
+    }));
+    return { autoPublish: state.autoPublish !== false, gate, articles };
+}
+
 /** 模擬のハブが /go で付ける運営のタグ (本物はサーバの設定の OPERATOR_AFFILIATE_TAG)。 */
 export const OPERATOR_TAG_FOR_TEST = 'gate-operator-22';
 // 本物の配信 Worker が /go を送る先 (サーバの設定の HUB_API_ORIGIN)
@@ -602,11 +623,13 @@ export async function mockHubForTest(page, state) {
             state.files.clear();
             return route.fulfill({ json: { ok: true, deleted: true } });
         }
-        // 閲覧数の口 (イシュー#914・GET /community/me/article-stats)。模擬では誰も読まない＝空の数
-        if (path === '/community/me/article-stats' && method === 'GET') return route.fulfill({ json: { articles: [] } });
-        // 公開の状態 (イシュー#958・GET /publish/articles)。模擬は本物の形の空の一覧を返す
+        // 公開の状態と、管理画面の設定 (どちらも本物の形・イシュー#1137)
         if (path === '/publish/articles' && method === 'GET') {
-            return route.fulfill({ json: { autoPublish: false, gate: { ok: true }, articles: [] } });
+            return state.failArticleStates ? route.fulfill({ status: 500, json: { error: 'gate-hub.js の模擬: 読み取りの失敗' } }) : route.fulfill({ json: articleStatesOf(state) });
+        }
+        if (path === '/me/settings' && method === 'GET') {
+            const gate = gateOf(state);
+            return route.fulfill({ json: { autoPublish: state.autoPublish !== false, affiliateTag: state.affiliateTag, username: state.username, unlisted: false, gate, name: gate.name ? state.name : '', bio: '', links: [], hidden: false, avatarUrl: null } });
         }
         // 公開したファイルを読む口 (イシュー#896・GET /publish/file?path=…・本物は文字のファイルだけ・no-store)
         if (path === '/publish/file' && method === 'GET') {

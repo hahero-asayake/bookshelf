@@ -117,17 +117,17 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await expect.poll(() => shownCount(page)).toBe(60);
         await expect(count(page)).toHaveText('1件を選択中');
         await expect(allBtn(page)).toHaveText('すべて選択');
-        // 絞り込み（push済＝12件）で2回目＝足し合わさって13本
-        await pickArtListOption(page, 'filter', 'published');
-        await expect.poll(() => shownCount(page)).toBe(12);
+        // 絞り込み（push済＝6件）で2回目＝足し合わさって7本
+        await pickArtListOption(page, 'filter', 'pushed');
+        await expect.poll(() => shownCount(page)).toBe(6);
         await allBtn(page).click();
-        await expect(count(page)).toHaveText('13件を選択中');
+        await expect(count(page)).toHaveText('7件を選択中');
         await expect(allBtn(page)).toHaveText('選択をすべて解除');
-        // 解除は表示中の12本だけ＝見えていない a07 は残る (件数に出る)
+        // 解除は表示中の6本だけ＝見えていない a07 は残る (件数に出る)
         await allBtn(page).click();
         await expect(count(page)).toHaveText('1件を選択中');
         // 絞り込み（未push＝48件）
-        await pickArtListOption(page, 'filter', 'unpublished');
+        await pickArtListOption(page, 'filter', 'unpushed');
         await expect.poll(() => shownCount(page)).toBe(48);
         await allBtn(page).click();
         await expect(count(page)).toHaveText('48件を選択中'); // a07 は未pushの48件に入る＝重ねて数えない
@@ -223,7 +223,7 @@ test.describe('記事一覧のまとめ操作 (イシュー#795)', () => {
         await expect(count(page)).toHaveText('0件'); // 操作の後は0件で、選択の状態は続く (#1136)
         await expect(sel(page)).toHaveAttribute('aria-pressed', 'true');
         // 変更ありの印が消える (a10 も送られた)
-        for (const id of ['a01', 'a05', 'a10']) await expect(cardOf(page, id).locator('.pp-status')).toHaveText('push済');
+        for (const id of ['a01', 'a05', 'a10']) await expect(cardOf(page, id).locator('.pp-status:visible')).toHaveText(['push済']);
         await expect.poll(() => page.evaluate(() => { const a = window.bookshelf.publishArticleStore.articles().find((x) => x.id === 'a10'); return window.PublishArticleList.isStale(a); })).toBe(false);
     });
 

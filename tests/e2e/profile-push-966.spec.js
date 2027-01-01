@@ -5,9 +5,10 @@ import { bootAppForTest } from './helpers/gate-setup.js';
 import { openPublishPanelOfNewArticle, openPublishTargetEdit } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, plusStateForTest, READS_ADMIN_URL } from './helpers/gate-hub.js';
 
-// username=null: URL の名前が未設定 (bookshelfBase が null)。publicName=false: 公開名義が未設定
-async function setup(page, { plus = false, username = 'hahero', publicName = true } = {}) {
-    const hub = createHubStateForTest({ username });
+// username=null: URL の名前が未設定 (bookshelfBase が null)。publicName=false: 管理画面の名前とアプリの公開名義が未設定
+async function setup(page, { plus = false, username = 'hahero', publicName = true, hubName = publicName ? 'テスト太郎' : '' } = {}) {
+    const hub = createHubStateForTest({ username, name: hubName || '' });
+    if (hubName === null) await page.route('https://mockhub.test/me/settings', (route) => route.fulfill({ status: 500, json: {} })); // 名前を読めない
     seedHubDataForTest(hub);
     if (!publicName) hub.files.set('private/settings.json', { content: '{}', etag: '"noname"' });
     // タグの欄 (#publish-affiliate) は Plus か GitHub の時に出る＝欄が残る事は Plus で見る
@@ -121,8 +122,10 @@ test.describe('名前が未設定でも、入口は読む場の管理画面を�
 
     for (const { name, opts, row, line } of [
         { name: 'URL の名前が未設定・公開名義は在る', opts: { username: null }, row: 'Asayake Reads（テスト太郎）', line: 'テスト太郎' },
-        { name: 'URL の名前は在る・公開名義が未設定', opts: { publicName: false }, row: 'Asayake Reads（名前は未設定）', line: '未設定（管理画面で決めます）' },
-        { name: 'どちらも未設定', opts: { username: null, publicName: false }, row: 'Asayake Reads（名前は未設定）', line: '未設定（管理画面で決めます）' },
+        { name: 'アプリの公開名義と、管理画面の名前が違う (管理画面の名前を出す・イシュー#1137)', opts: { hubName: '朝焼けの人' }, row: 'Asayake Reads（朝焼けの人）', line: '朝焼けの人' },
+        { name: '管理画面の名前を読めない (イシュー#1137)', opts: { hubName: null }, row: 'Asayake Reads（名前は管理画面で確認）', line: '名前は管理画面で確認' },
+        { name: 'URL の名前は在る・公開名義が未設定', opts: { publicName: false }, row: 'Asayake Reads（名前は未設定）', line: '名前は未設定' },
+        { name: 'どちらも未設定', opts: { username: null, publicName: false }, row: 'Asayake Reads（名前は未設定）', line: '名前は未設定' },
     ]) {
         test(`「仕上げとpush」の送り先の行と「送り先の設定」の名前・管理画面の入口: ${name}`, async ({ page }) => {
             await setup(page, opts);

@@ -112,8 +112,8 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             const ls = page.locator('#art-list-sheet');
             await expect(ls).toBeVisible();
             await expect(ls.locator('.art-add-sheet-hd')).toHaveText('並び順と絞り込み');
-            await ls.locator('[data-filter="unpublished"]').click();
-            await page.locator('#art-list-sheet-done').click();
+            await ls.locator('[data-filter="unpushed"]').click();
+            await page.locator('#art-list-sheet-close').click();
             await expect(ls).toBeHidden();
             await expect(page.locator('#art-list-count-text')).toHaveText('2件中 1件・未push');
             await expect(page.locator('#art-list .pp-card')).toHaveCount(1);

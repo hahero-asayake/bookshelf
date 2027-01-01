@@ -8,6 +8,8 @@ import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHub
 
 const PRIVATE_ONE = '非公開のままです（管理画面で「公開する」を選ぶと公開されます）。';
 const PRIVATE_NOTE = '非公開のままです。公開するには、管理画面で「公開する」を選びます。';
+const WAITING_NOTE = '公開待ち：Asayake Reads での名前が未設定です。管理画面で名前を入力すると公開されます。';
+const READS_SETTINGS_URL = READS_ADMIN_URL.replace('tab=posts', 'tab=settings');
 const ADMIN_NOTE = '公開する・やめるは管理画面で決めます。';
 
 async function setup(page, { hub: opts = {}, artFinish = null } = {}) {
@@ -88,7 +90,16 @@ async function expectPrivateBox(page) {
     for (const gone of ['.art-pub-done-label', '#art-pub-url', '#art-pub-copy', '#art-fin-admin']) await expect(page.locator(`#art-pub-done ${gone}`)).toBeHidden();
     await expect(page.locator('#art-pub-url')).toHaveAttribute('href', /^https:\/\/bookshelf\.asayake\.org\/hahero\/[^/]+\/$/);
 }
-// 公開中・公開待ちの時の箱 (URL・［コピー］・管理画面の案内)
+// 公開待ちの時の箱 (理由と、名前を入力する所へのリンク・イシュー#1137)
+async function expectWaitingBox(page) {
+    const row = page.locator('#art-pub-done #art-pub-private');
+    await expect(row).toBeVisible();
+    await expect(row).toHaveText(WAITING_NOTE);
+    await expect(row.locator('a')).toHaveAttribute('href', READS_SETTINGS_URL);
+    for (const gone of ['.art-pub-done-label', '#art-pub-url', '#art-pub-copy', '#art-fin-admin']) await expect(page.locator(`#art-pub-done ${gone}`)).toBeHidden();
+    await expect(page.locator('#art-pub-done')).not.toContainText('非公開');
+}
+// 公開中の時の箱 (URL・［コピー］・管理画面の案内)
 async function expectUsualBox(page) {
     await expect(page.locator('#art-pub-url')).toBeVisible();
     await expect(page.locator('#art-pub-url')).toHaveText(/^https:\/\/bookshelf\.asayake\.org\/hahero\/[^/]+\/$/);
@@ -169,13 +180,19 @@ test.describe('非公開のままの記事を push した時の知らせ (イシ
         await expect(privateToasts(page)).toHaveCount(0);
     });
 
-    test('⑥ 公開待ち (名前が未設定) の時の箱と知らせは変わらない', async ({ page }) => {
+    test('⑥ 公開待ち (名前が未設定) の時は、箱に URL を出さず理由と名前を入力する所を出す。名前が入って push すると元の箱に戻る (イシュー#1137)', async ({ page }) => {
         const hub = await setup(page, { hub: { pushGate: ['name'] } });
         const a = await createArticle(page, hub, '記事G1086');
         await pushFromFace(page, hub, a);
         await expect(page.locator('.toast', { hasText: '公開待ち' })).toHaveCount(1);
-        await expectUsualBox(page);
+        await expectWaitingBox(page);
         await expect(privateToasts(page)).toHaveCount(0);
+        await page.locator('#art-fin-to-list').click();
+        await expect(page.locator('#art-publish-modal')).toBeHidden();
+        hub.pushGate = []; // 管理画面で名前を入力した
+        await clearToasts(page);
+        await pushFromFace(page, hub, a);
+        await expectUsualBox(page);
     });
 
     test('⑦ 前の形 (artFinish=0) のパネルでも、箱に非公開のままの行を出す', async ({ page }) => {

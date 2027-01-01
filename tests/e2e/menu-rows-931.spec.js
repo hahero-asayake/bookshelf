@@ -32,10 +32,10 @@ function sampleArticles() {
     at(13).blocks[0].markdown = '湖のほとりで読む';
     at(21).blocks = [{ id: 'bk21', type: 'book', asin: 'B000000003', show: { memo: true } }];
     at(33).blocks = [{ id: 'sh33', type: 'shelf', shelfId: 'fixshelf', items: [{ asin: 'B000000001' }] }];
-    // 中身が空: 一覧の新規作成の既定の題でブロック無し／本の入口が入れた形 (題＝本の題名・show が全部 false)
+    // 題も文章も無い記事: 一覧の新規作成の既定の題でブロック無し／本の入口が入れた形 (題＝本の題名・show が全部 false)
     Object.assign(at(39), { title: '無題の記事', blocks: [] });
     Object.assign(at(41), { title: 'フィクスチャの本 2', blocks: [{ id: 'bk41', type: 'book', asin: 'B000000002', show: { memo: false } }] });
-    // 別の版 (#778 の印)
+    // 2台で変更 (#778 の印)
     at(50).mergeNote = { role: 'original', pair: 'a51', at: BASE };
     at(51).mergeNote = { role: 'variant', pair: 'a50', at: BASE };
     return out;

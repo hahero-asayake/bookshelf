@@ -207,12 +207,12 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await expect(page.locator('#art-list-count-text')).toHaveText('6件中 2件・旅');
         // 検索・絞り込みはそのタグの中でも効く
         await page.locator('#art-list-sort-btn').click();
-        await page.locator('#art-list-sheet .art-ls-item[data-filter="published"]').click();
-        await page.locator('#art-list-sheet-done').click();
+        await page.locator('#art-list-sheet .art-ls-item[data-filter="pushed"]').click();
+        await page.locator('#art-list-sheet-close').click();
         await expect.poll(() => gridIds(page)).toBe('| t02');
         await page.locator('#art-list-sort-btn').click();
         await page.locator('#art-list-sheet .art-ls-item[data-filter="all"]').click();
-        await page.locator('#art-list-sheet-done').click();
+        await page.locator('#art-list-sheet-close').click();
         // すべてのタグへ戻す
         await page.locator('#art-list .pp-tag-head-btn[data-tag-all]').click();
         await expect.poll(() => heads(page)).toEqual(['料理1件', '小説2件', '旅2件', 'タグなし2件']);
@@ -241,13 +241,13 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /tag/i.test(k) && /art/i.test(k)))).toEqual([]);
     });
 
-    test('⑨ 下から出る画面：並び順3種と絞り込み5種 (件数つき) が効く。Esc・枠外・戻るは画面だけ閉じ、一覧は残る', async ({ page }) => {
+    test('⑨ 下から出る画面：並び順3種と絞り込み4種 (件数つき) が効く。Esc・枠外・戻るは画面だけ閉じ、一覧は残る', async ({ page }) => {
         await boot(page, { articles: tagArticles() });
         const sheet = page.locator('#art-list-sheet');
         await page.locator('#art-list-sort-btn').click(); // #1065: 並びも絞り込みも［並び順］の1つから
         await expect(sheet).toBeVisible();
         const texts = await sheet.locator('.art-ls-item[data-filter]').evaluateAll(els => els.map(el => el.querySelector('.art-ls-name').textContent + el.querySelector('.art-ls-n').textContent));
-        expect(texts).toEqual(['すべて6', 'push済1', '未push5', '中身が空0', '別の版あり0']);
+        expect(texts).toEqual(['すべて6', '未push5', 'push後に変更あり0', 'push済1']);
         const ids = () => page.locator('#art-list .pp-card').evaluateAll(els => els.map(el => el.dataset.id).join(' '));
         await sheet.locator('.art-ls-item[data-sort="created"]').click();
         await expect.poll(ids).toBe('t01 t02 t03 t04 t05 t06');
@@ -257,15 +257,13 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await expect.poll(ids).toBe('t06 t05 t04 t03 t02 t01');
         await expect(page.locator('#art-list-sort-label')).toHaveText('並び順');
         await expect(page.locator('#art-list-meta-sort')).toHaveText('更新が新しい順'); // 今の並びは件数の行に出る
-        for (const [f, want] of [['published', 't02'], ['unpublished', 't06 t05 t04 t03 t01'], ['all', 't06 t05 t04 t03 t02 t01']]) {
+        for (const [f, want] of [['pushed', 't02'], ['unpushed', 't06 t05 t04 t03 t01'], ['all', 't06 t05 t04 t03 t02 t01']]) {
             await sheet.locator(`.art-ls-item[data-filter="${f}"]`).click();
             await expect.poll(ids).toBe(want);
         }
-        await sheet.locator('.art-ls-item[data-filter="empty"]').click();
+        await sheet.locator('.art-ls-item[data-filter="changed"]').click(); // 0件の項目も選べる
         await expect(page.locator('#art-list .pp-empty-filtered')).toBeVisible();
-        await sheet.locator('.art-ls-item[data-filter="variant"]').click();
-        await expect(page.locator('#art-list .pp-empty-filtered')).toBeVisible();
-        await sheet.locator('.art-ls-item[data-filter="unpublished"]').click();
+        await sheet.locator('.art-ls-item[data-filter="unpushed"]').click();
         await expect(page.locator('#art-list-count-text')).toHaveText('6件中 5件・未push'); // 絞っている間は件数の行に条件が出る
         // Esc は画面だけ
         await page.keyboard.press('Escape');

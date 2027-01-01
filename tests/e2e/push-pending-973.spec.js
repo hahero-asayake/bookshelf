@@ -5,7 +5,7 @@ import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
-const PENDING_NAME = '名前が未設定のため公開待ちです（管理画面で名前を入れると公開されます）。';
+const PENDING_NAME = '名前が未設定のため公開待ちです（管理画面で名前を入力すると公開されます）。';
 
 async function setup(page, { pushGate = [] } = {}) {
     const hub = createHubStateForTest();

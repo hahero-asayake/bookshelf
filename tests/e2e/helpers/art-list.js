@@ -35,7 +35,7 @@ export async function closeArtRowMenu(page) {
     if (await menu.isVisible()) { await page.keyboard.press('Escape'); await expect(menu).toBeHidden(); }
 }
 
-// イシュー#785 step5: 並び順・絞り込みは下から出る画面 #art-list-sheet で選ぶ (選ぶとすぐ効く・［完了］で閉じる)
+// イシュー#785 step5: 並び順・絞り込みは下から出る画面 #art-list-sheet で選ぶ (選ぶとすぐ効く・右上の × で閉じる)
 export async function pickArtListOption(page, kind, value) {
     const sheet = page.locator('#art-list-sheet');
     if (!(await sheet.isVisible())) {
@@ -46,7 +46,7 @@ export async function pickArtListOption(page, kind, value) {
     }
     await sheet.locator(`.art-ls-item[data-${kind}="${value}"]`).click();
     await expect(sheet.locator(`.art-ls-item[data-${kind}="${value}"]`)).toHaveAttribute('aria-checked', 'true');
-    await sheet.locator('#art-list-sheet-done').click();
+    await sheet.locator('#art-list-sheet-close').click();
     await expect(sheet).toBeHidden();
 }
 
@@ -68,7 +68,7 @@ export async function toggleArtListByTag(page) {
     await page.locator('#art-list-sort-btn').click();
     await byTagItem(page).click();
     await expect(byTagItem(page)).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
-    await page.locator('#art-list-sheet-done').click();
+    await page.locator('#art-list-sheet-close').click();
     await expect(page.locator('#art-list-sheet')).toBeHidden();
 }
 export const expectArtListByTag = (page, on) => expect(byTagItem(page)).toHaveAttribute('aria-checked', on ? 'true' : 'false');
