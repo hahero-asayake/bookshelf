@@ -4720,6 +4720,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-list-tools .fp-select { flex: 1 1 0; min-width: 0; padding: 0.4rem 0.55rem; border: 1px solid var(--line); border-radius: 7px; font-size: 0.9rem; background: var(--panel); color: var(--fg); }
 .pp-list-count { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.8rem; color: var(--muted); }
 .pp-empty-filtered { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; }
+.pp-empty-new { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; } /* 文の下に［新しい記事］ (#1136) */
 .pp-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; max-height: 52vh; overflow: auto; }
 .pp-empty { color: var(--muted); padding: 1.6rem; text-align: center; border: 1px dashed var(--line); border-radius: 10px; font-size: 0.9rem; }
 .pp-empty.pp-error { color: var(--danger); border-color: var(--danger); display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; }
@@ -9318,6 +9319,7 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .art-fin-list > .art-list-hd { flex: none; box-sizing: border-box; height: 52px; margin-bottom: 0; padding: 0 2rem; gap: 16px; border-bottom-color: transparent; box-shadow: none; }
 .art-fin-list.is-scrolled > .art-list-hd { border-bottom-color: var(--line); box-shadow: 0 2px 3px -1px rgba(0, 0, 0, 0.1); }
 .art-list-hd h2 { font-size: 18px; line-height: 1.3; white-space: nowrap; }
+#art-back .h-icon { margin: 0; } /* 字の無い「←」なので、印を箱の中央に置く */
 .art-list-back { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 0 0 -10px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--accent-text); cursor: pointer; }
 .art-list-back::after { content: ''; position: absolute; inset: -4px; } /* 見た目は36・押せる範囲は44 */
 @media (hover: hover) { .art-list-back:hover { background: var(--line2); } }

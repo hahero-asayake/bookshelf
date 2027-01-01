@@ -27,7 +27,7 @@ export const OPENERS_ARTICLE = {
         root: '#art-target-sheet',
         open: async (page) => { await page.locator('#art-dest-open').click(); },
     },
-    'art-bulk-bar': { // #785 step6: 一覧の選ぶ状態の下の帯 (同上)
+    'art-bulk-bar': { // #1136: 記事を選択している状態の下の帯 (入口は記事が1件以上の時だけ押せる)
         after: 'publish-list-filled',
         root: '#art-bulk-bar',
         open: async (page) => { await page.locator('#art-list-select').click(); },

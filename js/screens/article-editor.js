@@ -1525,7 +1525,7 @@ class _ArticleEditorMethods {
         const hubTopUrl = isHubTarget ? this._artPublicBase() : '';
         if (!allArticles.length) {
             // ボタンの文言に合わせる (格子の時は見出しの［＋新規］・イシュー#785 step7)
-            ul.innerHTML = '<li class="pp-empty">まだ記事がありません。<br><button class="btn btn-primary btn-small" data-act="new" type="button">新しい記事</button></li>';
+            ul.innerHTML = '<li class="pp-empty pp-empty-new">まだ記事がありません。<button class="btn btn-primary btn-small" data-act="new" type="button">新しい記事</button></li>';
             const mk = ul.querySelector('[data-act="new"]');
             if (mk) { mk.disabled = notConnected; mk.addEventListener('click', () => { const t = document.getElementById('art-new'); if (t) t.click(); }); }
         } else if (!articles.length) {

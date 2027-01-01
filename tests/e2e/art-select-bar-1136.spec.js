@@ -169,6 +169,9 @@ for (const width of [1280, 390]) {
             await expectEnded(page, url);
             await expect(page.locator('#art-list .pp-empty')).toContainText('まだ記事がありません。');
             await expect(page.locator('#art-list .pp-empty [data-act="new"]')).toBeEnabled();
+            // ボタンは文の下で、左右の中央は枠とそろう
+            const [li, mk] = [await box(page.locator('#art-list .pp-empty')), await box(page.locator('#art-list .pp-empty [data-act="new"]'))];
+            expect(Math.abs((li.l + li.r) - (mk.l + mk.r)) / 2).toBeLessThanOrEqual(1);
             await expect(page.locator('#art-new')).toBeFocused();
             // 段も外れている＝もう1回の戻るでホーム
             await page.goBack();
@@ -309,6 +312,15 @@ test.describe('キーだけで動かす', () => {
         await page.keyboard.press('Escape');
         await expect(bar(page)).toBeHidden();
         await expect.poll(() => at(page)).toBe(`${sec}/a1/絵`);
+    });
+
+    test('書く画面の字の無い「←」は、印が箱の中央に在る', async ({ page }) => {
+        await boot(page);
+        await page.locator('#art-new').click();
+        const back = page.locator('#art-back');
+        await expect(back).toBeVisible();
+        const [b, i] = [await box(back), await box(back.locator('svg'))];
+        expect(Math.abs((b.l + b.r) - (i.l + i.r)) / 2).toBeLessThanOrEqual(1);
     });
 
     test('書く画面の「…」は矢印で動き、Esc と Tab で閉じて「…」へ戻る', async ({ page }) => {

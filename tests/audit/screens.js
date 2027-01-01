@@ -47,7 +47,7 @@ export const SCREENS = [
     { id: 'art-list-sheet', scope: true, title: '記事の一覧の並び順と絞り込み', group: 'publish', surfaces: ['art-list-sheet'], std1: ['公開記事モーダル'] },
     { id: 'art-ad-sheet', scope: true, title: '広告の1枚（仕上げとpush）', group: 'publish', surfaces: ['art-ad-sheet'], std1: ['広告 (「仕上げとpush」'] },
     { id: 'art-target-sheet', scope: true, title: '送り先の設定', group: 'publish', surfaces: ['art-target-sheet'], std1: ['送り先の設定'] },
-    { id: 'art-bulk-bar', scope: true, title: '記事の一覧の選ぶ状態の帯', group: 'publish', surfaces: ['art-bulk-bar'], std1: ['公開記事モーダル'] },
+    { id: 'art-bulk-bar', scope: true, title: '記事を選択している時の帯', group: 'publish', surfaces: ['art-bulk-bar'], std1: ['記事を選択している時の帯'] },
     // #1065: 開いたらすぐ書ける (閲覧の状態は無い)＝2つの段は同じ1つの画面
     { id: 'art-edit', title: '記事エディタ', group: 'publish', surfaces: ['art-viewing', 'art-edit-mode'], std1: ['記事エディタの多段'] },
     { id: 'art-fs', title: 'ブロックの全画面・PCの文章ブロック右ペイン', group: 'publish', surfaces: ['art-fs'], std1: ['記事エディタのブロック全画面'] },
