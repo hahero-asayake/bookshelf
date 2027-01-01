@@ -246,6 +246,24 @@
       "avoid": [{ "pattern": "プッシュ" }]
     },
     {
+      "id": "article-waiting",
+      "table": { "preferred": "公開待ち（pushしたのに、名前が未設定のため公開されない記事）", "avoid": "—", "note": "記事の札と、一覧の上の1行で知らせる。絞り込みの項目には置かない。「公開中」「非公開」は記事の一覧に出さない（イシュー#1137・ハヘロの指示 2027-01-02）" },
+      "preferred": ["公開待ち"],
+      "avoid": []
+    },
+    {
+      "id": "article-two-devices",
+      "table": { "preferred": "2台で変更（記事の札）", "avoid": "別の版あり", "note": "2台で同じ段落を直したため、2つに分けて残した記事の札。記事の題に付く「別の版」はそのまま（イシュー#1137）" },
+      "preferred": ["2台で変更"],
+      "avoid": [{ "pattern": "別の版あり" }]
+    },
+    {
+      "id": "article-filter",
+      "table": { "preferred": "すべて / 未push / push後に変更あり / push済（記事の絞り込み）", "avoid": "中身が空・未編集", "note": "どの記事も後ろの3つのどれか1つに入り、合計は「すべて」と合う。数え方の違う項目を混ぜない（イシュー#1137・ハヘロの指摘 2027-01-02）" },
+      "preferred": ["未push"],
+      "avoid": [{ "pattern": "中身が空" }, { "pattern": "未編集" }]
+    },
+    {
       "id": "push-dest",
       "table": { "preferred": "送り先（push の送り先：Asayake Reads / GitHub）", "avoid": "送信先・push先", "note": "記事一覧の「送り先：Asayake Reads」の行（イシュー#966）" },
       "preferred": ["送り先"],

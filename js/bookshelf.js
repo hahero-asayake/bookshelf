@@ -7576,6 +7576,8 @@ class VirtualBookshelf {
                     if (msg) { try { toast(msg, { type: 'warn' }); } catch (_) {} }
                 }
             }
+            // 送った記事の公開の状態を、一覧の札と push の後の箱にすぐ映す (イシュー#1137)
+            if (toPublish.length && result && result.states) this._artNotePushStates(result);
             // 非公開のままの記事がある時も1回知らせる (イシュー#1086)。字は pushPrivateMessage の1か所。まとめて push の間は公開待ちと同じく溜める。
             // _pushedPrivateIds は、最後の push の時に非公開のままだった記事の id (この起動の間だけ)。push の後の箱 (_artRenderPublishPanel) が読む
             if (toPublish.length && result) {

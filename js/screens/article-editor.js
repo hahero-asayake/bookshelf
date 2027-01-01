@@ -300,7 +300,7 @@ class _ArticleEditorMethods {
                     try { window.localStorage.setItem(ART_LIST_SORT_KEY, st.sort); } catch (_) { /* no-op: 覚えられなくても並べ替えは効く */ }
                 } else if (it.dataset.filter) st.filter = it.dataset.filter;
                 else if (it.dataset.group) { st.byTag = !st.byTag; if (!st.byTag) st.tag = ''; } // artFinish: ［タグ］のボタンの役目 (段で分ける) はここ
-                this._artRenderList(); // 選ぶとすぐ一覧に効く (画面は開いたまま＝［完了］で閉じる)
+                this._artRenderList(); // 選ぶとすぐ一覧に効く (画面は開いたまま＝右上の × で閉じる)
                 return;
             }
             if (e.target.closest('[data-close]')) this._artCloseListSheet();
@@ -388,7 +388,10 @@ class _ArticleEditorMethods {
         const settleOnLeave = () => this._artSettleOnLeave();
         window.addEventListener('pagehide', settleOnLeave);
         window.addEventListener('beforeunload', settleOnLeave);
-        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') settleOnLeave(); });
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') settleOnLeave();
+            else this._artRecheckWaiting();
+        });
         this._artSetupDrawerShelfPicker();
         this._artBindViewportScroll(); // K-B (イシュー#276)
         // capture フェーズ + stopImmediatePropagation: 全モーダル共通の Esc ハンドラ (502行, bubbling
@@ -637,7 +640,7 @@ class _ArticleEditorMethods {
     // 編集中の変更はここで保存してから一覧へ戻す (②指示「編集中に一覧へ戻る時は保存してから戻る」)。
     // skipSave: 削除直後 (_artEditingId が既に削除済みの記事を指す) は保存するとエラーになるため呼び出し元が true を渡す。
     _artShowList({ skipSave = false } = {}) {
-        this._artViewStats = undefined; // イシュー#914: 閲覧数は一覧を開くたびに1回読み直す
+        this._artStatesStale = true; // 公開待ちの記事は、一覧を開くたびに1回読み直す (イシュー#1137)
         this._artEntryRoute = null; // イシュー#771 ②: 一覧に出たら入口の控えは消す (以後は一覧から開いた記事と同じ)
         this._artCloseSheet(); // ビュー切替でボトムシートも畳む (開いていなければ no-op)
         // イシュー#595: 戻る操作など await できない経路でも、保留中の保存を確定してから一覧を描き直す
@@ -1256,7 +1259,6 @@ class _ArticleEditorMethods {
                 return s.excluded || !s.book ? null : { title: s.book.title || '', author: s.book.authors || '' };
             },
             shelfNameOf: (id) => { const sh = this.bookshelfManager && this.bookshelfManager.getById(id); return (sh && sh.name) || ''; },
-            emptyTitle: '無題の記事',
         };
         const res = L.apply(allArticles, st, ctx);
         const tools = document.getElementById('art-list-tools');
@@ -1275,7 +1277,7 @@ class _ArticleEditorMethods {
         const count = document.getElementById('art-list-count');
         if (count) count.hidden = !narrowed || !res.rows.length;
         const countText = document.getElementById('art-list-count-text');
-        const FILTER_NAME = { published: 'push済', unpublished: '未push', empty: '中身が空', variant: '別の版あり' };
+        const FILTER_NAME = { unpushed: '未push', changed: 'push後に変更あり', pushed: 'push済' };
         const cond = fin ? [FILTER_NAME[st.filter], st.tag].filter(Boolean).join('・') : '';
         if (countText) countText.textContent = `${res.total}件中 ${res.rows.length}件${cond ? `・${cond}` : ''}`;
         if (tools) tools.classList.toggle('is-narrowed', !!count && !count.hidden);
@@ -1322,26 +1324,29 @@ class _ArticleEditorMethods {
         const cfg = SyncConfigManager.load();
         return ((cfg.publish || {}).target) === 'github' ? 'github' : 'hub';
     }
-    // 札の3つ (未push・push済・push後に変更あり)。push の印は publicId と lastBuiltAt
+    // 札の3つ (未push・push済・push後に変更あり)。判定は絞り込みと同じ PublishArticleList.pushState
     _artPushState(a) {
-        if (!a || !a.publicId || !a.lastBuiltAt) return 'none';
-        return (Number(a.updatedAt) || 0) > (Number(a.lastBuiltAt) || 0) ? 'changed' : 'pushed';
+        return window.PublishArticleList.pushState(a);
     }
     _artPushBadge(a) {
         const k = this._artPushState(a);
-        if (k === 'none') return '<span class="pp-status pp-status-off"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>未push</span>';
+        if (k === 'unpushed') return '<span class="pp-status pp-status-off"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>未push</span>';
         if (k === 'changed') return '<span class="pp-status pp-status-stale"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>push後に変更あり</span>';
         return '<span class="pp-status pp-status-on"><span class="h-icon" data-icon="check" data-icon-size="14"></span>push済</span>';
+    }
+    // イシュー#778: 2台で同じ段落がぶつかって残した2つの記事 (元の記事・別の版) の印
+    _artVersionBadge(a) {
+        return a.mergeNote ? '<span class="pp-status pp-status-ver"><span class="h-icon" data-icon="copy" data-icon-size="14"></span>2台で変更</span>' : '';
     }
     // push の確認に足す1行 (送り先が自前 GitHub の時だけ・字は #966 step6 で確定)
     _artPushConfirmLine() {
         return this._artPushTarget() === 'github' ? '\nGitHub では、pushした記事がそのまま公開されます。' : '';
     }
     // 管理画面 (読む場のホストの /me?tab=posts・#962)。入口は全部ここを通る。API のホスト (apiBase) に /me は無い (イシュー#1058)。
-    // apiBase は「ログインしているか」を見るだけ＝ログインしていなければ空
-    _artHubAdminUrl() {
+    // apiBase は「ログインしているか」を見るだけ＝ログインしていなければ空。tab は開くタブ (posts＝記事・settings＝名前などの設定)
+    _artHubAdminUrl(tab = 'posts') {
         const hub = (SyncConfigManager.load().hub || {});
-        return hub.apiBase ? `${HubAuth.readsOrigin()}/me?tab=posts` : '';
+        return hub.apiBase ? `${HubAuth.readsOrigin()}/me?tab=${tab}` : '';
     }
     // 印 html[data-art-push] (常時テストが読む・常に付ける) と、送り先の1行・管理画面の入口 (送り先で変わる) を合わせる。
     // Reads の字は自分のページへのリンク (公開 URL)。管理画面は送り先がハブの時だけ (自前 GitHub には無い・行の ⋯ と同じ決まり)
@@ -1389,6 +1394,7 @@ class _ArticleEditorMethods {
         const sheet = document.getElementById('art-target-sheet');
         if (!sheet || !sheet.hidden) return;
         this._artSetupTargetSheet();
+        this._artLoadHubName();
         this._artCloseRowMenu();
         // 開いた所 (一覧か「仕上げとpush」) の中に置く＝その面の上に重なる
         const face = document.getElementById('art-publish-modal');
@@ -1446,7 +1452,7 @@ class _ArticleEditorMethods {
             if (document.activeElement !== ogpName) ogpName.value = s.ogpSiteName || '';
         }
         const nm = document.getElementById('art-target-name');
-        if (nm) nm.textContent = ctx.name || '未設定（管理画面で決めます）';
+        if (nm) nm.textContent = this._artHubNameText();
         const page = document.getElementById('art-target-page');
         const base = isHub ? (hub.bookshelfBase || hub.publicBase || '') : '';
         if (page) { page.hidden = !base; if (base) page.setAttribute('href', base); else page.removeAttribute('href'); }
@@ -1481,6 +1487,7 @@ class _ArticleEditorMethods {
         const esc = BookshelfEscape.escapeHtml;
 
         this._artRenderStoreNotice();
+        this._artRenderWaitNote();
 
         const notConnected = !this._isSyncReady();
         const newBtn = document.getElementById('art-new');
@@ -1547,8 +1554,7 @@ class _ArticleEditorMethods {
                 // updatedAt > lastBuiltAt を一覧側にも適用する(新しい判定基準は作らない)。
                 const stale = pub && (a.updatedAt || 0) > (a.lastBuiltAt || 0);
                 const badge = this._artPushBadge(a);
-                // イシュー#778: 2台で同じ段落がぶつかって残した2つの記事 (元の記事・別の版) の印
-                const verBadge = a.mergeNote ? '<span class="pp-status pp-status-ver">別の版あり</span>' : '';
+                const verBadge = this._artVersionBadge(a);
                 const bookCount = this._artCountBooks(a.blocks);
                 const tagsMeta = (a.tags || []).length ? ' ・ ' + a.tags.map(esc).join(', ') : '';
                 // data-act="republish" のセレクタ・クリックハンドラは変更なし(既存E2E互換)。
@@ -1573,8 +1579,8 @@ class _ArticleEditorMethods {
                   <div class="pp-row-main">
                     <span class="pp-row-title">${esc(a.title)}</span>
                     <div class="pp-row-status-line">
-                      ${badge}${verBadge}
-                      <span class="pp-row-meta">本 ${bookCount} 冊${tagsMeta}</span>${this._artViewsSlot(a)}
+                      ${badge}${this._artWaitSlot(a)}${verBadge}
+                      <span class="pp-row-meta">本 ${bookCount} 冊${tagsMeta}</span>
                     </div>
                     ${urlRow}
                   </div>
@@ -1614,56 +1620,126 @@ class _ArticleEditorMethods {
         }
         // イシュー#795: 検索・絞り込み・段を変えた後も［すべて選択］のラベルを表示中の記事に合わせる
         this._artSyncBulkAllBtn();
-        // イシュー#914: 公開中の記事に閲覧数を入れる (届くまで・届かなければ何も出さない)
-        if (!notConnected && !this._artLoadError) this._artApplyViews(ul);
+        if (!notConnected) this._artLoadStates(); // 公開待ちの札と1行は、読めてから出す (イシュー#1137)
+    }
+
+    // ===== 公開待ち (イシュー#1137): push したのに、名前が未設定のため公開されない記事だけを知らせる =====
+    // this._artStates: undefined＝まだ読んでいない・null＝読めない (何も出さない)・{ waiting, priv, missing }＝読めた (HubAuth.fetchArticleStates)
+    _artIsWaiting(a) {
+        return this._artHasState(a, 'waiting');
+    }
+    _artIsPrivate(a) {
+        return this._artHasState(a, 'priv');
+    }
+    _artHasState(a, kind) {
+        return !!this._artStates && this._artPushTarget() === 'hub' && this._artPushState(a) !== 'unpushed' && this._artStates[kind].has(a.publicId);
+    }
+    _artWaitingCount() {
+        return this.publishArticleStore.articles().filter(a => this._artIsWaiting(a)).length;
+    }
+
+    // 札の「公開待ち」。読めた時は、この出し入れだけを変える (一覧は描き直さない)
+    _artWaitSlot(a) {
+        if (this._artPushState(a) === 'unpushed') return '';
+        return `<span class="pp-status pp-status-wait" data-wait-id="${BookshelfEscape.escapeHtml(a.id)}"${this._artIsWaiting(a) ? '' : ' hidden'}><span class="h-icon" data-icon="clock" data-icon-size="14"></span>公開待ち</span>`;
+    }
+
+    // 状態を1回読む (読んだ後・送り先が GitHub・push した記事が無い時は読まない)。読んでいる途中なら、その終わりを待つ
+    _artLoadStates() {
+        if (this._artStatesLoading) return this._artStatesLoading;
+        if (this._artStatesStale === false || this._artPushTarget() !== 'hub') return Promise.resolve();
+        if (!this.publishArticleStore.articles().some(a => this._artPushState(a) !== 'unpushed')) return Promise.resolve();
+        this._artStatesStale = false;
+        this._artStatesLoading = window.HubAuth.fetchArticleStates().then((states) => {
+            this._artStatesLoading = null;
+            if (this._artStatesStale) return this._artLoadStates(); // 読んでいる間に push した＝届いた物は古い
+            this._artStates = states;
+            this._artApplyStates();
+            return undefined;
+        });
+        return this._artStatesLoading;
+    }
+
+    // push の応答に在る状態 (publicId → 状態) を、読み直す前に映す
+    _artNotePushStates({ states, missing }) {
+        const now = this._artStates || { waiting: new Set(), priv: new Set(), missing: [] };
+        for (const [publicId, state] of Object.entries(states)) {
+            now.waiting.delete(publicId);
+            now.priv.delete(publicId);
+            if (state === 'pending') now.waiting.add(publicId);
+            else if (state === 'private') now.priv.add(publicId);
+        }
+        if (Array.isArray(missing)) now.missing = missing;
+        this._artStates = now;
+        if (this._artStatesLoading) this._artStatesStale = true;
+    }
+
+    // 管理画面で名前を入力して戻った時に、札と1行が消えるようにする。読み直すのは、公開待ちの記事が在る間だけ
+    _artRecheckWaiting() {
+        const list = document.getElementById('publish-pages-modal');
+        if (this._artStatesLoading || !list || !list.classList.contains('show') || !this._artWaitingCount()) return;
+        this._artStatesStale = true;
+        this._artLoadStates();
+    }
+
+    _artApplyStates() {
+        const view = document.getElementById('art-list-view');
+        if (view && !view.hidden) {
+            view.querySelectorAll('[data-wait-id]').forEach(el => { el.hidden = !this._artIsWaiting(this.publishArticleStore.get(el.dataset.waitId)); });
+            this._artRenderWaitNote();
+        }
+        const panel = document.getElementById('art-publish-modal');
+        const done = document.getElementById('art-pub-done');
+        if (panel && panel.classList.contains('show') && done && !done.hidden) this._artRenderPublishPanel();
+    }
+
+    // 公開に足りない物の字 (一覧の上の1行と、push の後の箱で同じ)
+    _artMissingText() {
+        const missing = (this._artStates && this._artStates.missing) || [];
+        return [missing.includes('username') ? 'ユーザー名' : '', missing.includes('name') ? '名前' : ''].filter(Boolean).join('と');
+    }
+    _artAdminLink(tab, label = '管理画面') {
+        const url = this._artHubAdminUrl(tab);
+        return url ? `<a href="${BookshelfEscape.escapeHtml(url)}" target="_blank" rel="noopener" class="art-pub-link">${label}</a>` : label;
+    }
+
+    // 一覧の上の1行。数えるのは今の一覧に在る記事だけ (札の数と同じ)
+    _artRenderWaitNote() {
+        const note = document.getElementById('art-wait-note');
+        const text = document.getElementById('art-wait-note-text');
+        if (!note || !text) return;
+        const n = this._artLoadError || !this._isSyncReady() ? 0 : this._artWaitingCount();
+        note.hidden = !n;
+        if (!n) { text.textContent = ''; return; }
+        const what = this._artMissingText();
+        text.innerHTML = `公開待ちの記事が${n}件あります。`
+            + (what ? `Asayake Reads での${what}を入力すると公開されます。` : '理由は管理画面で確認します。')
+            + ` ${this._artAdminLink(what ? 'settings' : 'posts', '管理画面を開く')}`;
+    }
+
+    // 管理画面で決めた名前 (this._artHubName)。undefined＝まだ・null＝読めない・''＝未設定
+    _artLoadHubName() {
+        if (this._artPushTarget() !== 'hub') return;
+        window.HubAuth.fetchPublicName().then((name) => {
+            this._artHubName = name;
+            const inSheet = document.getElementById('art-target-name');
+            if (inSheet) inSheet.textContent = this._artHubNameText();
+            const inRow = document.querySelector('#art-pub-target .art-tag-row-val');
+            if (inRow) inRow.textContent = this._artTargetText(this._artPushTarget());
+        });
+    }
+    _artHubNameText() {
+        if (typeof this._artHubName !== 'string') return '名前は管理画面で確認';
+        return this._artHubName || '名前は未設定';
+    }
+    _artTargetText(target) {
+        return target === 'github' ? '自分の GitHub' : `Asayake Reads（${this._artHubNameText()}）`;
     }
 
     // イシュー#785: 一覧の格子のカード。li は .pp-row と data-id を残す (既存の取り方を保つ)。
     // 上＝絵のボタン (data-act=edit・押すと開く)。絵は OGP の og.png と同じ PNG (PublishOgpCache・引数は ogpArgs の1か所)。
     // 題の文字 .pp-row-title は常に DOM に置き、絵が出ている間は読み上げだけ (.pp-card-has-img)。絵が無い間・作れない端末は枠に題を出す。
-    // 下＝状態 (アイコン＋短いラベル) と「別の版あり」・右に ⋯。本 N 冊・タグ・URL・公開/編集のボタンは一覧に出さない。
-    // ===== 閲覧数 (イシュー#914・書いた人だけに見せる) =====
-    // 公開中で publicId のある記事に入れ物だけ置き、数が届いたら入れ物の中だけ書く (一覧は描き直さない)。
-    // 口が無い (404)・失敗・未接続の間は入れ物は hidden のまま＝何も出さない。
-    _artViewsSlot(a) {
-        if (!a || !a.published || !a.publicId) return '';
-        const esc = BookshelfEscape.escapeHtml;
-        return `<span class="pp-views" data-views-pid="${esc(a.publicId)}" hidden></span>`;
-    }
-
-    _artApplyViews(root) {
-        const box = root || document.getElementById('art-list');
-        if (!box) return;
-        const stats = this._artViewStats;
-        if (stats === undefined) { this._artLoadViews(); return; }
-        if (!stats) return;
-        // ブックマークされた数 (#914 step6): 口が bookmarks の欄を返す時だけ出す (古い口の間は閲覧数だけ)
-        const hasBm = [...stats.values()].some(x => x && typeof x.bookmarks === 'number');
-        box.querySelectorAll('[data-views-pid]').forEach(el => {
-            const n = stats.get(el.getAttribute('data-views-pid'));
-            const views = n ? n.views : 0;
-            const bm = n && typeof n.bookmarks === 'number' ? n.bookmarks : 0;
-            el.textContent = `閲覧 ${views.toLocaleString('ja-JP')}` + (hasBm ? `・ブックマーク ${bm.toLocaleString('ja-JP')}` : '');
-            el.title = (n ? `この記事が開かれた回数（今日 ${n.today}・7日 ${n.last7}）` : 'この記事が開かれた回数')
-                + (hasBm ? '・ブックマークされた数（自分で付けた分は数えません）' : '');
-            el.hidden = false;
-        });
-    }
-
-    _artLoadViews() {
-        if (this._artViewStatsLoading) return;
-        const H = window.HubAuth;
-        if (!H || typeof H.fetchArticleStats !== 'function') { this._artViewStats = null; return; }
-        this._artViewStatsLoading = true;
-        H.fetchArticleStats().then((m) => {
-            this._artViewStats = m || null;
-        }).catch(() => { this._artViewStats = null; }).finally(() => {
-            this._artViewStatsLoading = false;
-            const lv = document.getElementById('art-list-view');
-            if (lv && !lv.hidden) this._artApplyViews();
-        });
-    }
-
+    // 下＝状態 (アイコン＋短いラベル。公開待ち・2台で変更は在る時だけ) ・右に ⋯。本 N 冊・タグ・URL・公開/編集のボタンは一覧に出さない。
     _artRenderCards(ul, articles, notConnected) {
         const esc = BookshelfEscape.escapeHtml;
         ul.classList.add('pp-grid');
@@ -1676,7 +1752,7 @@ class _ArticleEditorMethods {
         const bulk = this._artBulkState();
         const card = (a, sec = '') => {
             const badge = this._artPushBadge(a);
-            const verBadge = a.mergeNote ? '<span class="pp-status pp-status-ver">別の版あり</span>' : '';
+            const verBadge = this._artVersionBadge(a);
             const known = urls.get(String(a.id));
             const hash = this._artOgpHashOf(a);
             const img = known && known.hash === hash ? known.url : '';
@@ -1695,7 +1771,7 @@ class _ArticleEditorMethods {
                 ${pickable ? '<span class="pp-card-check" aria-hidden="true"><span class="h-icon" data-icon="check" data-icon-size="16"></span></span>' : ''}
               </button>
               <div class="pp-card-foot">
-                <span class="pp-card-status">${badge}${verBadge}${this._artViewsSlot(a)}</span>
+                <span class="pp-card-status">${badge}${this._artWaitSlot(a)}${verBadge}</span>
                 ${more}
               </div>
             </li>`;
@@ -5892,7 +5968,7 @@ class _ArticleEditorMethods {
         const wasOpen = !menu.hidden;
         menu.hidden = !open;
         btn.setAttribute('aria-expanded', String(open));
-        if (open) { this._artSyncMoreMenu(); this._placeAnchoredMenu(btn, menu); }
+        if (open) { this._artSyncMoreMenu(); this._artLoadStates(); this._placeAnchoredMenu(btn, menu); } // 公開の状態は「記事の URL をコピー」が使う
         // 戻る=メニューだけ閉じる (D01)。開いた時だけ1段積み、閉じたら畳む
         if (open && !wasOpen) this._surface().open('art-more-menu', { opener: btn, close: (o) => this._artToggleMoreMenu(false, o), extra: { articleId: this._artEditingId } });
         else if (!open && wasOpen) this._surface().close('art-more-menu', { fromHistory: !!(arguments[1] && arguments[1].fromHistory) });
@@ -5908,7 +5984,7 @@ class _ArticleEditorMethods {
         if (copy) copy.hidden = !url;
         const admin = document.getElementById('art-open-admin');
         if (admin) {
-            const href = fin && this._artPushState(a) !== 'none' && this._artPushTarget() === 'hub' ? this._artHubAdminUrl() : '';
+            const href = fin && this._artPushState(a) !== 'unpushed' && this._artPushTarget() === 'hub' ? this._artHubAdminUrl() : '';
             admin.hidden = !href;
             if (href) admin.setAttribute('href', href); else admin.removeAttribute('href');
         }
@@ -5923,7 +5999,7 @@ class _ArticleEditorMethods {
 
     // push 済みの記事の URL (今の送り先のサイト＋publicId)。push していない・送り先のサイトが分からない時は空
     _artPushedUrl(a) {
-        if (this._artPushState(a) === 'none') return '';
+        if (this._artPushState(a) === 'unpushed') return '';
         let base = '';
         if (this._artPushTarget() === 'hub') {
             const hub = SyncConfigManager.load().hub || {};
@@ -5936,8 +6012,17 @@ class _ArticleEditorMethods {
     }
 
     async _artCopyArticleUrl(id = this._artEditingId) {
-        const url = this._artPushedUrl(id ? this.publishArticleStore.get(id) : null);
+        const a = id ? this.publishArticleStore.get(id) : null;
+        const url = this._artPushedUrl(a);
         if (!url) return;
+        // 開けない URL は渡さない (イシュー#1137)。状態を読めない時は、そのままコピーする
+        await this._artLoadStates();
+        const waiting = this._artIsWaiting(a);
+        if (waiting || this._artIsPrivate(a)) {
+            this._artStatesStale = true; // 管理画面で公開した後にもう一度押した時は、読み直してから決める
+            toast(waiting ? '公開待ちのため、記事の URL はまだ開けません。' : '非公開のため、記事の URL は開けません。', { type: 'info' });
+            return;
+        }
         try { await navigator.clipboard.writeText(url); toast('記事の URL をコピーしました。', { type: 'success' }); }
         catch (_) { toast(`コピーできませんでした。\n${url}`, { type: 'error' }); }
     }
@@ -6183,11 +6268,18 @@ class _ArticleEditorMethods {
         const priv = document.getElementById('art-pub-private');
         if (pubDone && priv) {
             const isPrivate = !pubDone.hidden && !!this._pushedPrivateIds && this._pushedPrivateIds.has(String(this._artEditingId));
-            pubDone.classList.toggle('is-private', isPrivate);
-            priv.hidden = !isPrivate;
-            const url = isPrivate ? this._artHubAdminUrl() : '';
-            const admin = url ? `<a href="${esc(url)}" target="_blank" rel="noopener" class="art-pub-link">管理画面</a>` : '管理画面';
-            priv.innerHTML = isPrivate ? `非公開のままです。公開するには、${admin}で「公開する」を選びます。` : '';
+            // 公開待ち (イシュー#1137) も同じ箱で、公開されない理由を出す
+            const isWaiting = !pubDone.hidden && !isPrivate && this._artIsWaiting(this.publishArticleStore.get(this._artEditingId));
+            pubDone.classList.toggle('is-private', isPrivate || isWaiting);
+            priv.hidden = !(isPrivate || isWaiting);
+            if (isPrivate) priv.innerHTML = `非公開のままです。公開するには、${this._artAdminLink('posts')}で「公開する」を選びます。`;
+            else if (isWaiting) {
+                const what = this._artMissingText();
+                priv.innerHTML = what
+                    ? `公開待ち：Asayake Reads での${what}が未設定です。`
+                        + `${this._artAdminLink('settings')}で${what}を入力すると公開されます。`
+                    : `公開待ちです。理由は${this._artAdminLink('posts')}で確認します。`;
+            } else priv.innerHTML = '';
         }
 
         const ctx = this._artPublishContext();
@@ -6205,7 +6297,7 @@ class _ArticleEditorMethods {
                 ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の一覧・タグ検索に載りません。</p>' : ''}
                 <p class="art-pub-note art-pub-name-line">${nameLine}</p>`;
             // artFinish: 送り先は1行 (押すと「送り先の設定」)。切り替えの欄と名前の変え方はその中に在る
-            if (finFace) tgt.innerHTML = `<button type="button" id="art-pub-target-change" class="art-tag-row art-fin-target" aria-haspopup="dialog"><span class="h-icon" data-icon="send" data-icon-size="16"></span><span class="art-tag-row-lbl">送り先</span><span class="art-tag-row-val">${label}（${ctx.name ? esc(ctx.name) : '名前は未設定'}）</span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></button>`;
+            if (finFace) tgt.innerHTML = `<button type="button" id="art-pub-target-change" class="art-tag-row art-fin-target" aria-haspopup="dialog"><span class="h-icon" data-icon="send" data-icon-size="16"></span><span class="art-tag-row-lbl">送り先</span><span class="art-tag-row-val">${esc(this._artTargetText(ctx.target))}</span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></button>`;
             document.getElementById('art-pub-target-change').addEventListener('click', () => this._artTogglePubTarget());
         }
         // イシュー#1022: 送り先の切り替え (前は公開の設定の画面)。GitHub の連携の案内は、送り先に GitHub を選んでいて未連携の時だけ
@@ -6326,6 +6418,7 @@ class _ArticleEditorMethods {
         const m = document.getElementById('art-publish-modal');
         if (!m) return;
         const done = document.getElementById('art-pub-done'); if (done) done.hidden = true;
+        this._artLoadHubName();
         this._artPubTargetOpen = this._artPubTargetMissing(); // 送り先の切り替えは畳んで開く。GitHub で決め残しがある時だけ初めから開く
         m.removeAttribute('data-ov-kb-open'); // イシュー#742: 前に開いた時のキーボード中の印を残さない
         this._artRenderTags();
@@ -6421,7 +6514,7 @@ class _ArticleEditorMethods {
         const adminItem = menu.querySelector('[data-row-act="admin"]');
         if (adminItem) {
             // artFinish: push 済みの記事だけに出す (未push の記事は管理画面に無い)
-            const url = this._artPushTarget() === 'hub' && (!this._artFinishOn() || this._artPushState(a) !== 'none') ? this._artHubAdminUrl() : '';
+            const url = this._artPushTarget() === 'hub' && (!this._artFinishOn() || this._artPushState(a) !== 'unpushed') ? this._artHubAdminUrl() : '';
             adminItem.hidden = !url;
             if (url) adminItem.setAttribute('href', url); else adminItem.removeAttribute('href');
         }

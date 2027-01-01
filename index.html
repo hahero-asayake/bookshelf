@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010201">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010203">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -748,6 +748,8 @@
                 </div>
                 <p id="art-free-notice" class="pp-free-notice" hidden><span class="h-icon" data-icon="info" data-icon-size="13"></span><span class="pp-free-notice-text">無料プランの記事は、商品リンクに運営（Asayake）のアソシエイト ID が付きます（読者の購入価格は変わりません）。自分の ID にする・広告なしにするには <strong>Plus</strong> をご利用ください。</span></p>
                 <p id="art-store-notice" class="pp-free-notice pp-store-notice" hidden><span class="h-icon" data-icon="alert-triangle" data-icon-size="13"></span><span id="art-store-notice-text" class="pp-free-notice-text"></span><button id="art-store-notice-btn" class="btn btn-secondary btn-small" type="button" hidden></button></p>
+                <!-- イシュー#1137: push したのに公開待ちの記事が在る時だけ出す。0件になったら消える (閉じるボタンは無い) -->
+                <p id="art-wait-note" class="pp-free-notice pp-store-notice pp-wait-note" hidden><span class="h-icon" data-icon="clock" data-icon-size="14"></span><span id="art-wait-note-text" class="pp-free-notice-text"></span></p>
                 <!-- イシュー#779: 一覧の検索・並べ替え・絞り込み (切り替え bookshelf.flag.artListTools)。検索の語と絞り込みは閉じると消え、並び順だけ端末が覚える -->
                 <div id="art-list-tools" class="pp-list-tools" hidden>
                     <label class="pp-search-hit"><input id="art-list-search" class="art-drawer-search" type="search" placeholder="題・本文・本・本棚・タグで探す" aria-label="記事を探す" autocomplete="off"></label>
@@ -762,11 +764,11 @@
                     <p id="art-list-count" class="pp-list-count" hidden><span id="art-list-count-text"></span><button id="art-list-clear" class="btn btn-secondary btn-small" type="button">すべて解除</button></p>
                 </div>
                 <ul id="art-list" class="pp-list"></ul>
-                <!-- イシュー#785 step5: 並び順と絞り込みの下から出る画面 (見た目のシート #art-look-sheet と同じ型・Surface の art-list-sheet)。選ぶとすぐ効く・［完了］で閉じる -->
+                <!-- イシュー#785 step5: 並び順と絞り込みの下から出る画面 (見た目のシート #art-look-sheet と同じ型・Surface の art-list-sheet)。選ぶとすぐ効く・右上の × で閉じる (設計書24 L-3) -->
                 <div id="art-list-sheet" class="art-add-sheet art-list-sheet" role="dialog" aria-modal="true" aria-label="並び順と絞り込み" hidden>
                     <div class="art-add-sheet-backdrop" data-close></div>
                     <div class="art-add-sheet-panel">
-                        <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">並び順と絞り込み</span><button type="button" id="art-list-sheet-done" class="btn btn-primary btn-small" data-close>完了</button></div>
+                        <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">並び順と絞り込み</span><button type="button" id="art-list-sheet-close" class="art-look-sheet-close" data-close title="閉じる" aria-label="閉じる"><span class="h-icon" data-icon="x" data-icon-size="16"></span></button></div>
                         <div class="art-ls-sec">並び順</div>
                         <div class="art-ls-group" role="radiogroup" aria-label="並び順">
                             <button type="button" class="art-ls-item" role="radio" data-sort="updated" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">更新が新しい順</span></button>
@@ -775,11 +777,10 @@
                         </div>
                         <div class="art-ls-sec">絞り込み</div>
                         <div class="art-ls-group" role="radiogroup" aria-label="絞り込み">
-                            <button type="button" class="art-ls-item" role="radio" data-filter="all" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">すべて</span><span class="art-ls-n"></span></button>
-                            <button type="button" class="art-ls-item" role="radio" data-filter="published" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">push済</span><span class="art-ls-n"></span></button>
-                            <button type="button" class="art-ls-item" role="radio" data-filter="unpublished" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">未push</span><span class="art-ls-n"></span></button>
-                            <button type="button" class="art-ls-item" role="radio" data-filter="empty" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">中身が空</span><span class="art-ls-n"></span></button>
-                            <button type="button" class="art-ls-item" role="radio" data-filter="variant" aria-checked="false"><span class="art-ls-mark"></span><span class="art-ls-name">別の版あり</span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="all" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-off" data-icon="list" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">すべて</span></span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="unpushed" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-off" data-icon="upload-cloud" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">未push</span><span class="art-ls-desc">まだ送っていない記事</span></span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="changed" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-warn" data-icon="upload-cloud" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">push後に変更あり</span><span class="art-ls-desc">送った後に書き直した記事</span></span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="pushed" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-on" data-icon="check" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">push済</span><span class="art-ls-desc">今の内容を送ってある記事</span></span><span class="art-ls-n"></span></button>
                         </div>
                         <!-- イシュー#1065 artFinish: ［タグ］のボタンの役目 (タグの段で分ける) -->
                         <div class="art-ls-sec art-fin-arr">まとめ方</div>
@@ -1607,19 +1608,19 @@
     <script defer src="js/github-auth.js?v=2026122810"></script>
     <script defer src="js/hub-adapter.js?v=2026122822"></script>
     <script defer src="js/sync-config.js?v=2026123193"></script>
-    <script defer src="js/hub-auth.js?v=2026123193"></script>
+    <script defer src="js/hub-auth.js?v=2027010203"></script>
     <script defer src="js/storage.js?v=2026120704"></script>
     <script defer src="js/book-manager.js?v=2026121761"></script>
     <script defer src="js/bookshelf-manager.js?v=2026123196"></script>
     <script defer src="js/publish-article-merge.js?v=2026112902"></script>
-    <script defer src="js/publish-article-list.js?v=2026113005"></script>
+    <script defer src="js/publish-article-list.js?v=2027010203"></script>
     <script defer src="js/publish-article-store.js?v=2026122831"></script>
     <script defer src="js/vendor/marked.umd.js?v=2026081501"></script>
     <script defer src="js/publish-ogp-image.js?v=2026123004"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
     <script defer src="js/public-profile.js?v=2026122820"></script>
     <script defer src="js/publish-article-generator.js?v=2026123020"></script>
-    <script defer src="js/exporter.js?v=2027010201"></script>
+    <script defer src="js/exporter.js?v=2027010203"></script>
     <script defer src="js/highlights-store.js?v=2026121768"></script>
     <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
@@ -1636,7 +1637,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010201"></script>
+    <script defer src="js/bookshelf.js?v=2027010203"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1646,7 +1647,7 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2027010201"></script>
+    <script defer src="js/screens/article-editor.js?v=2027010203"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2027010102"></script>

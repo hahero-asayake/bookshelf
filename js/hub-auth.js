@@ -143,31 +143,35 @@ class HubAuth {
         return cfg.hub;
     }
 
-    /**
-     * 自分の記事の閲覧数 (イシュー#914・書いた人だけに見せる)。GET /community/me/article-stats。
-     * 未接続・口が無い (404)・失敗・認証切れは全部 null (一覧には何も出さない＝エラーの知らせも出さない)。
-     * @returns {Promise<Map<string,{views:number,today:number,last7:number}>|null>} publicId → 数
-     */
-    static async fetchArticleStats() {
+    // ログイン中の本人の情報を読む (読むだけ)。未接続・失敗・認証切れは null
+    static async _readMine(path) {
         try {
             const hub = (SyncConfigManager.load().hub) || {};
             if (!hub.key || !hub.apiBase) return null;
-            const res = await fetch(`${hub.apiBase}/community/me/article-stats`, {
-                headers: { 'Authorization': `Bearer ${hub.key}` }
-            });
-            if (!res.ok) return null;
-            const data = await res.json();
-            if (!data || !Array.isArray(data.articles)) return null;
-            const map = new Map();
-            for (const a of data.articles) {
-                if (a && typeof a.publicId === 'string') {
-                    map.set(a.publicId, { views: Number(a.views) || 0, today: Number(a.today) || 0, last7: Number(a.last7) || 0, ...(a.bookmarks != null ? { bookmarks: Number(a.bookmarks) || 0 } : {}) });   // bookmarks は口が返す時だけ (#914 step6)
-                }
-            }
-            return map;
+            const signal = AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined; // 返事が来ない時も、待つ側 (URL のコピー) を止めたままにしない
+            const res = await fetch(`${hub.apiBase}${path}`, { headers: { 'Authorization': `Bearer ${hub.key}` }, signal });
+            return res.ok ? await res.json() : null;
         } catch (_) {
             return null;
         }
+    }
+
+    /**
+     * push した記事のうち、公開待ちと非公開の物 (イシュー#1137)。読めない時は null (画面には何も出さない)。
+     * 運営が止めた記事 (moderated) は、名前を入力しても公開されないので公開待ちに数えない。
+     * @returns {Promise<{waiting:Set<string>, priv:Set<string>, missing:string[]}|null>} 中身は publicId。missing は公開に足りない物 ('name'・'username')
+     */
+    static async fetchArticleStates() {
+        const d = await HubAuth._readMine('/publish/articles');
+        if (!d || !Array.isArray(d.articles)) return null;
+        const idsOf = (match) => new Set(d.articles.filter(a => a && typeof a.publicId === 'string' && match(a)).map(a => a.publicId));
+        return { waiting: idsOf(a => a.state === 'pending' && !a.moderated), priv: idsOf(a => a.state === 'private'), missing: d.gate && Array.isArray(d.gate.missing) ? d.gate.missing : [] };
+    }
+
+    /** 管理画面で決めた名前 (イシュー#1137)。読めない時は null・空の文字列は未設定 */
+    static async fetchPublicName() {
+        const d = await HubAuth._readMine('/me/settings');
+        return d && typeof d.name === 'string' ? d.name : null;
     }
 
     /**

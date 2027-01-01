@@ -131,6 +131,7 @@ describe('ハブ: 記事の公開 publishArticles', () => {
         const r = await new BookshelfExporter(makeApp({ published: PUBLISHED })).publishArticles(['A']);
         expect(r.pendingIds).toEqual(['A']);
         expect(r.gate).toEqual(['name']);
+        expect([r.states, r.missing]).toEqual([{ pidA: 'pending' }, ['name']]); // 画面がすぐ映す分 (イシュー#1137)
         expect(r.siteUrl).toBe('https://bookshelf.example/alice/');
         hub.resp = { states: { pidA: 'published' }, gate: [] };
         const r2 = await new BookshelfExporter(makeApp({ published: PUBLISHED })).publishArticles(['A']);
@@ -138,7 +139,7 @@ describe('ハブ: 記事の公開 publishArticles', () => {
     });
 
     it('公開待ちの知らせの字 pushPendingMessage: username を先に・name・どちらも無ければ null (イシュー#973)', () => {
-        expect(BookshelfExporter.pushPendingMessage(['name'])).toBe('名前が未設定のため公開待ちです（管理画面で名前を入れると公開されます）。');
+        expect(BookshelfExporter.pushPendingMessage(['name'])).toBe('名前が未設定のため公開待ちです（管理画面で名前を入力すると公開されます）。');
         expect(BookshelfExporter.pushPendingMessage(['name', 'username'])).toMatch(/^ユーザー名が未設定のため公開待ちです/);
         expect(BookshelfExporter.pushPendingMessage([])).toBeNull();
         expect(BookshelfExporter.pushPendingMessage(null)).toBeNull();

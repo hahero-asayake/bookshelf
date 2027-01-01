@@ -133,7 +133,7 @@ class BookshelfExporter {
     static pushPendingMessage(gate) {
         const g = Array.isArray(gate) ? gate : [];
         if (g.includes('username')) return 'ユーザー名が未設定のため公開待ちです（設定の「アカウント」で決めます）。';
-        if (g.includes('name')) return '名前が未設定のため公開待ちです（管理画面で名前を入れると公開されます）。';
+        if (g.includes('name')) return '名前が未設定のため公開待ちです（管理画面で名前を入力すると公開されます）。';
         return null;
     }
 
@@ -341,6 +341,7 @@ class BookshelfExporter {
             ...(topPageRemoved ? { topPageRemoved: true } : {}),
             ...(pendingIds.length ? { pendingIds, gate: sent.gate || [] } : {}),
             ...(privateIds.length ? { privateIds } : {}),
+            ...(sent.states ? { states: sent.states, missing: sent.gate } : {}), // 送った記事の公開の状態 (publicId → 状態) と足りない物 (イシュー#1137)
             ...(seed.seeded ? { seeded: seed.seedSource, seedStale: seed.seedStale } : {})
         };
     }

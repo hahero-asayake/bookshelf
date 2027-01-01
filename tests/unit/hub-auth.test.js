@@ -166,3 +166,50 @@ describe('disconnect', () => {
         expect(HubAuth.isConnected()).toBe(false);
     });
 });
+
+// イシュー#1137: 一覧に出すのは公開待ちだけ。閲覧数は読まない
+describe('fetchArticleStates (公開待ち・非公開の記事を読む)', () => {
+    const login = () => SyncConfigManager.save({ hub: { key: 'hk_1', apiBase: 'https://hub.example' } });
+    it('公開待ちと非公開を publicId で返す。運営が止めた記事は公開待ちに数えない', async () => {
+        login();
+        globalThis.fetch.mockResolvedValueOnce(jsonRes({
+            gate: { name: false, username: true, missing: ['name'] },
+            articles: [
+                { publicId: 'w1', state: 'pending', moderated: false, views: 9 },
+                { publicId: 'w2', state: 'pending', moderated: true },
+                { publicId: 'p1', state: 'published', moderated: false },
+                { publicId: 'v1', state: 'private', moderated: false },
+                { state: 'pending' }, null,
+            ],
+        }));
+        expect(await HubAuth.fetchArticleStates()).toEqual({ waiting: new Set(['w1']), priv: new Set(['v1']), missing: ['name'] });
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        const [url, init] = globalThis.fetch.mock.calls[0];
+        expect(url).toBe('https://hub.example/publish/articles');
+        expect(init.headers).toEqual({ Authorization: 'Bearer hk_1' });
+    });
+    it('読めない時 (未接続・口が無い・認証切れ・通信の失敗・形が違う) は null', async () => {
+        expect(await HubAuth.fetchArticleStates()).toBeNull();
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+        login();
+        for (const status of [404, 401, 500]) {
+            globalThis.fetch.mockResolvedValueOnce(jsonRes({ error: 'x' }, status));
+            expect(await HubAuth.fetchArticleStates()).toBeNull();
+        }
+        globalThis.fetch.mockRejectedValueOnce(new TypeError('offline'));
+        expect(await HubAuth.fetchArticleStates()).toBeNull();
+        globalThis.fetch.mockResolvedValueOnce(jsonRes({ ok: true }));
+        expect(await HubAuth.fetchArticleStates()).toBeNull();
+    });
+});
+
+describe('fetchPublicName (管理画面で決めた名前)', () => {
+    it('名前・未設定 (空)・読めない時 (null) を分ける', async () => {
+        SyncConfigManager.save({ hub: { key: 'hk_1', apiBase: 'https://hub.example' } });
+        globalThis.fetch.mockResolvedValueOnce(jsonRes({ name: 'さくら' })).mockResolvedValueOnce(jsonRes({ name: '' })).mockResolvedValueOnce(jsonRes({}, 500));
+        expect(await HubAuth.fetchPublicName()).toBe('さくら');
+        expect(globalThis.fetch.mock.calls[0][0]).toBe('https://hub.example/me/settings');
+        expect(await HubAuth.fetchPublicName()).toBe('');
+        expect(await HubAuth.fetchPublicName()).toBeNull();
+    });
+});

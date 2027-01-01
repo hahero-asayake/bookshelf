@@ -4,22 +4,22 @@
 //   PublishArticleList.apply(articles, { query, sort, filter, tag }, ctx) → { rows, total, counts }
 //   - rows   … 残った記事を並べた新しい配列 (元の配列も記事も書き換えない・記事は同じ物を指す)
 //   - total  … 渡された記事の数 (絞る前)
-//   - counts … 絞り込みの項目ごとの件数 { all, published, unpublished, empty, variant }
+//   - counts … 絞り込みの項目ごとの件数 { all, unpushed, changed, pushed }。どの記事も後ろの3つのどれか1つに入る＝3つの合計は all と同じ
 //              (検索語とタグで絞った後・絞り込みを掛ける前の数＝その項目を選んだら残る数)
-//   ctx = { bookOf(asin) → { title, author } | null, shelfNameOf(shelfId) → 名前 | '', emptyTitle }
+//   ctx = { bookOf(asin) → { title, author } | null, shelfNameOf(shelfId) → 名前 | '' }
 //     bookOf が null を返す本 (除外中・蔵書に無い) は探す所から外すだけで例外にしない。
 // groupByTag(rows) → [{ key, label, rows }] … タグごとの段 (タグ無しの記事は最後の段 key='')。
+// pushState(a) → 'unpushed' | 'changed' | 'pushed' … push の状態。一覧の札と絞り込みは、どちらもこれで決める
 // isStale(a) → 公開中で変更あり か / bulkPublishPlan(articles, pickedIds) → { fresh, changed, same } (イシュー#795・まとめて公開の内訳)。
 //
 // 決まり:
 // - DOM・storage・時刻に触らない。index.html への読み込みと画面への組み込みは呼び手 (article-editor.js)。
-// - 文字の揃え (normalize) と「別の版」の印の判定 (isVariant)・「中身が空」の判定 (isEmpty) は
-//   ここの1か所だけに書く (項目名や定義が変わっても直す所は1つ)。
+// - 文字の揃え (normalize) と push の状態の判定 (pushState) は、ここの1か所だけに書く (定義が変わっても直す所は1つ)。
 (function () {
     'use strict';
 
     const SORTS = ['updated', 'created', 'title'];
-    const FILTERS = ['all', 'published', 'unpublished', 'empty', 'variant'];
+    const FILTERS = ['all', 'unpushed', 'changed', 'pushed'];
 
     // 検索の文字の揃え: NFKC (全角英数→半角・半角カナ→全角) → 小文字 → カタカナをひらがなへ。
     // 既存の検索は toLowerCase の部分一致だけで、かなを揃える関数は無い (#779 step1) ＝ここに1か所で書く。
@@ -71,51 +71,14 @@
         return normalize(parts.join('\n'));
     }
 
-    // 「別の版あり」の印 (イシュー#778: mergeNote { role:'kept'|'copy', pair, at })。一覧の札と同じく有るか無いかで見る
-    function isVariant(a) {
-        return !!(a && a.mergeNote && typeof a.mergeNote === 'object');
+    // push の状態。push の印は publicId と lastBuiltAt (公開するかどうかは送り先が決める＝ここでは見ない)
+    //   unpushed＝まだ送っていない・changed＝送った後に書き直した・pushed＝今の内容を送ってある
+    function pushState(a) {
+        if (!a || !a.publicId || !a.lastBuiltAt) return 'unpushed';
+        return (Number(a.updatedAt) || 0) > (Number(a.lastBuiltAt) || 0) ? 'changed' : 'pushed';
     }
 
-    // 「中身が空」(2026-11-29 承認・#779 step1 の書かずに戻った記事の形):
-    //   公開していない・タグが無い・文章の字が無い、かつ
-    //   ブロックが「無し」か「入口が入れた1つだけ」(本1つで show が全部 false／本棚1つ)、かつ
-    //   題が既定 (空・ctx.emptyTitle・その本の題名・その本棚の名前)。
-    // 本棚の名前を後で変えた記事は題が一致しなくなり空に数えない (消す候補に出さない側に倒す・記事に項目は足さない)。
-    function isEmpty(a, ctx) {
-        if (!a || typeof a !== 'object' || a.published) return false;
-        if (tagsOf(a).length) return false;
-        const blocks = blocksOf(a);
-        if (blocks.some((b) => b.type === 'text' && str(b.markdown).trim())) return false;
-        const others = blocks.filter((b) => b.type !== 'text');
-        const title = str(a.title).trim();
-        const defaults = new Set(['', str(ctx && ctx.emptyTitle).trim()]);
-        if (others.length === 0) return defaults.has(title);
-        if (others.length !== 1) return false;
-        const b = others[0];
-        if (b.type === 'book') {
-            const show = b.show && typeof b.show === 'object' ? b.show : {};
-            if (Object.keys(show).some((k) => show[k])) return false;
-            const bk = safeBook(ctx, b.asin);
-            if (bk && str(bk.title).trim()) defaults.add(str(bk.title).trim());
-            return defaults.has(title);
-        }
-        if (b.type === 'shelf') {
-            const name = safeShelfName(ctx, b.shelfId).trim();
-            if (name) defaults.add(name);
-            return defaults.has(title);
-        }
-        return false;
-    }
-
-    function matchesFilter(key, a, ctx) {
-        switch (key) {
-            case 'published': return !!(a && a.published);
-            case 'unpublished': return !(a && a.published);
-            case 'empty': return isEmpty(a, ctx);
-            case 'variant': return isVariant(a);
-            default: return true;
-        }
-    }
+    const matchesFilter = (key, a) => key === 'all' || pushState(a) === key;
 
     const tagKey = (t) => {
         const S = globalThis.PublishArticleStore;
@@ -161,9 +124,9 @@
         });
         const counts = {};
         for (const k of FILTERS) counts[k] = 0;
-        for (const a of matched) for (const k of FILTERS) if (matchesFilter(k, a, ctx)) counts[k]++;
+        for (const a of matched) for (const k of FILTERS) if (matchesFilter(k, a)) counts[k]++;
 
-        const rows = sortRows(matched.filter((a) => matchesFilter(filter, a, ctx)), st.sort);
+        const rows = sortRows(matched.filter((a) => matchesFilter(filter, a)), st.sort);
         return { rows, total: Array.isArray(articles) ? articles.length : 0, counts };
     }
 
@@ -207,7 +170,7 @@
         return plan;
     }
 
-    const PublishArticleList = { apply, groupByTag, normalize, terms, isEmpty, isVariant, isStale, bulkPublishPlan, SORTS, FILTERS };
+    const PublishArticleList = { apply, groupByTag, normalize, terms, pushState, isStale, bulkPublishPlan, SORTS, FILTERS };
     if (typeof window !== 'undefined') window.PublishArticleList = PublishArticleList;
     globalThis.PublishArticleList = PublishArticleList;
 })();

@@ -15,7 +15,7 @@ body.${BODY_CLASS} {
     --accent: #4d5fd6; --accent-bg: #232842; --accent-strong: #9aa6ff;
     /* イシュー#565: 文字のアクセント・プラン表示の面・--bg3 (ライト固定値のままだと暗い面で 4.5 を割る・axe実測) */
     --accent-text: #9aa6ff; --plan-badge-bg: #2a2733; --bg3: #242831;
-    --danger: #ff6b6b; --warning: #e0a930;
+    --danger: #ff6b6b; --warning: #e0a930; --success-text: #5cc08d;
     /* ホバー背景専用トークン(イシュー#247 決裁1・2 スコープ外指摘の解消)。--accent-strong は
        --accent-bg上の文字色にも使う明るい値のため、そのまま.btn-primary:hoverの背景に使うと
        白文字コントラストが2.26まで落ちる(実測)。--danger/--warningもテキスト用に明るく調整した値

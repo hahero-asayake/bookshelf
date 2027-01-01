@@ -85,6 +85,7 @@
     /* 文字色としてのアクセント (イシュー#565)。ライトは --accent と同じ。ダークは --accent が白文字ボタンの背景用に暗いため
        (文字に使うと #1d2026 上で 3.04)、dark-theme.js で明るい値に上書きする。文字には --accent でなくこちらを使う */
     --accent-text: var(--accent);
+    --success-text: #1f7a4d; /* 済んだ事を示す字と絵。ダークは dark-theme で明るい値に上書きする (イシュー#1137) */
     --line-ctl: #7d8594; /* 欄・枠つきのボタン・オフの切り替えの線。白い箱でも暗い面でも、隣の色と 3:1 以上 (イシュー#1113) */
     --danger: #c23a3a;
     --warning: #a06800;
@@ -4707,6 +4708,10 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .pp-free-notice-text { flex: 1 1 auto; min-width: 0; }
 .pp-store-notice { align-items: center; }
 .pp-store-notice #art-store-notice-btn { flex: 0 0 auto; }
+/* 公開待ちの1行 (イシュー#1137): 絵とリンクは字の色を継ぐ (地の色は暗い配色でも変わらないため) */
+.pp-wait-note { align-items: flex-start; }
+.pp-wait-note .h-icon { color: inherit; margin-right: 0; }
+.pp-wait-note a { color: inherit; font-size: inherit; white-space: nowrap; }
 /* hidden 属性を尊重 (.btn-small の重複定義の display:flex が UA の [hidden] を上書きしてしまう罠。docs/ui-standards/implementation.md。
    通知本体は表示のままボタンだけ隠す状態がある = 親の .pp-free-notice[hidden] では救えない) */
 #art-store-notice-btn[hidden] { display: none; }
@@ -4746,11 +4751,11 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 /* イシュー#779: 行の ⋯ (複製・公開の取消・削除)。字の無いボタン＝左右を詰めて題の幅を食わない */
 .pp-row-actions .pp-row-more { padding-left: 0.45rem; padding-right: 0.45rem; }
 .pp-status { font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px; white-space: nowrap; }
-.pp-status-on { color: #1f7a4d; background: #e3f5ec; }
+.pp-status-on { color: var(--success-text); background: #e3f5ec; }
 .pp-status-off { color: var(--muted); background: var(--line2); }
 /* イシュー#430: 未公開の変更あり(stale)。warning色規約(ui-standards VS-01・CLAUDE.md)に合わせる。 */
 .pp-status-stale { color: var(--warning, #a06800); background: #fdf3e0; }
-/* イシュー#778: 2台で同じ段落がぶつかって残した2つの記事の印「別の版あり」(warning 色・step2 で承認された形) */
+/* イシュー#778: 2台で同じ段落がぶつかって残した2つの記事の印「2台で変更」(warning 色・step2 で承認された形) */
 .pp-status-ver { color: var(--warning, #a06800); background: #fdf3e0; margin-left: 0.4rem; }
 /* イシュー#785: 公開の記事一覧の格子のカード (切り替え artListTools が on の時)。スマホ (≤900px) 1列・それより広い幅は4列・間 16px。
    カードの左端＝絵の左端＝状態の左端、⋯ の右端＝絵の右端 (下の行は絵と同じ幅で左右に寄せる)。 */
@@ -4802,6 +4807,13 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .art-ls-item[aria-checked="true"] { font-weight: 700; }
 .art-ls-item[aria-checked="true"] .art-ls-mark { border: 5px solid var(--accent); }
 .art-ls-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-ls-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.art-ls-desc { font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--fg2); }
+/* 絞り込みの絵と色は、一覧の札と同じ */
+.art-ls-ic { flex: none; margin: 0; }
+.art-ls-ic.is-off { color: var(--fg2); }
+.art-ls-ic.is-warn { color: var(--warning); }
+.art-ls-ic.is-on { color: var(--success-text); }
 .art-ls-n { flex: none; font-size: 13px; color: var(--fg2); }
 /* イシュー#784: 題の下のタグの行 (#art-tag-row) とタグを選ぶ画面 (#art-tag-sheet＝並び順と絞り込みの画面と同じ部品 .art-ls-*)。
    押す所は 44px 以上・色は既存の変数だけ。編集の状態だけ出す (.art-edit-only)・全画面の編集 (form) では隠す */
@@ -4876,11 +4888,14 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .pp-card.pp-card-has-img .pp-row-title { width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; inset: auto; }
 .pp-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; min-width: 0; }
 .pp-card-status { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
-/* 閲覧数 (イシュー#914・書いた人だけ)。数が届くまで hidden */
-.pp-views { font-size: 0.78rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pp-row-status-line .pp-views { margin-left: 4px; }
+/* 公開待ち (イシュー#1137)。状態が読めるまで hidden */
+.pp-status-wait { color: var(--warning); }
+.pp-status-wait[hidden], .pp-card .pp-status-wait[hidden] { display: none; }
 .pp-card .pp-status { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; font-size: 0.8rem; }
-.pp-card .pp-status-ver { margin-left: 0; padding: 0.05rem 0.45rem; }
+.pp-card .pp-status .h-icon { color: inherit; margin: 0; }
+.pp-card .pp-status-ver { margin-left: 0; }
+.pp-card .pp-status-off { color: var(--fg2); }
+.pp-card .pp-status:has(+ .pp-status-wait:not([hidden]))::after { content: '・'; margin: 0 -3px 0 -4px; } /* 前の札の終わりに付ける＝折れた時に行の頭に来ない */
 .pp-card .pp-row-more { flex-shrink: 0; padding-left: 0.45rem; padding-right: 0.45rem; }
 @media (max-width: 900px) {
     .pp-list.pp-grid { grid-template-columns: minmax(0, 1fr); }
@@ -9348,22 +9363,23 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .pp-bulk-on .pp-card-check .h-icon { margin: 0; }
 .art-fin-list .pp-list-btn > .h-icon { margin-right: 0; }
 @media (max-width: 480px) { .art-fin-list .pp-list-btn { padding: 0 0.75rem; } }
-.art-fin-list .pp-card .pp-row-more { min-width: 44px; min-height: 44px; justify-content: center; }
+/* 見た目は36・押せる範囲は44 (-5 は枠線1の内側から数えるため) */
+.art-fin-list .pp-card .pp-row-more { position: relative; width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; justify-content: center; }
+.art-fin-list .pp-card .pp-row-more::after { content: ''; position: absolute; inset: -5px; }
 .art-fin-list .pp-card .pp-row-more .h-icon { margin: 0; }
-/* イシュー#1076: 1列の幅 (≤900px) では、数が状態の横に入らない時だけ (「push後に変更あり」と4桁の数など) 次の行へ送る */
+/* 札が1行に入らない時は「・」の後で次の行へ送る */
 .art-fin-list .pp-card-status { flex-wrap: wrap; row-gap: 0; }
-/* 列が並ぶ幅では、⋯ (44px) の横に状態と閲覧の数が1行で入らず、末尾の数が切れる。
-   数は2行目に置く (44px の中に2行入る＝カードの高さは同じ)。状態は上に揃え、数の無いカードとも行の位置が揃う。
-   カードの最小幅 226px は、4桁どうし「閲覧 1,234・ブックマーク 1,234」が全角の字の形でも入る幅 (字 約180px＋⋯ 44px)。
-   もっと長い数は「・」の後で折り返し、欠けさせない。.pp-views に display を書かない (届くまでの hidden が負けるため) */
+/* 列が並ぶ幅では、長い札は2行になる (44px の中に2行入る＝カードの高さは同じ) */
 @media (min-width: 901px) {
     .art-fin-list .pp-list.pp-grid { grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); }
-    .art-fin-list .pp-card-foot { align-items: flex-start; min-height: 44px; gap: 0; }
-    .art-fin-list .pp-card-status .pp-status-ver { margin-block: -0.05rem; } /* 札の上下の余白の分だけ、状態の行が下がらないようにする */
+    .art-fin-list .pp-card-foot { min-height: 44px; gap: 6px; }
     .art-fin-list .pp-card-status { flex: 1 1 0; overflow: visible; }
-    .art-fin-list .pp-card-status .pp-views { flex: 0 0 100%; white-space: normal; word-break: keep-all; text-wrap: balance; }
 }
-.art-fin-list #art-list-sheet-done, #art-target-sheet-done { min-height: 44px; }
+#art-target-sheet-done { min-height: 44px; }
+/* 面の × は見た目36・押せる範囲44 */
+#art-list-sheet-close { position: relative; flex: none; width: 36px; height: 36px; background: none; }
+#art-list-sheet-close::after { content: ''; position: absolute; inset: -4px; }
+#art-list-sheet-close .h-icon { margin: 0; }
 .art-fin-list .pp-list-meta { order: 2; flex: 1 1 100%; }
 .art-fin-list .pp-list-count { order: 1; flex: 1 1 auto; }
 .art-fin-list .is-narrowed .pp-list-meta { flex: none; }
@@ -9372,6 +9388,8 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .art-dest-open b { color: var(--accent-text); }
 .art-fin-list .pp-list-head { margin-bottom: 0.2rem; }
 .art-fin-list #art-list-sheet .art-ls-item { min-height: 44px; }
+.art-fin-list #art-list-sheet .art-ls-sec { font-size: 14px; font-weight: 700; color: var(--fg); }
+@media (min-width: 901px) { .art-fin-list #art-list-sheet .art-ls-item { min-height: 36px; padding-block: 7px; } }
 .art-ls-mark.is-box { border-radius: 4px; }
 .art-target-lead { margin: 0 4px 8px; font-size: 0.82rem; color: var(--fg2); }
 .art-target-sheet .publish-config { margin: 0 4px 12px; }

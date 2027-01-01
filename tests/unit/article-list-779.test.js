@@ -23,7 +23,6 @@ const SHELVES = { S1: 'ミステリー棚', S2: '旅の本' };
 const ctx = {
     bookOf: (asin) => (EXCLUDED.has(asin) ? null : BOOKS[asin] || null),
     shelfNameOf: (id) => SHELVES[id] || '',
-    emptyTitle: '無題の記事',
 };
 
 let seq = 0;
@@ -83,7 +82,7 @@ describe('① 探す所', () => {
     it('ctx が無い・bookOf が投げても例外にしない', () => {
         expect(() => L.apply(all, { query: '雨' })).not.toThrow();
         const bad = { bookOf: () => { throw new Error('x'); }, shelfNameOf: () => { throw new Error('y'); } };
-        expect(() => L.apply(all, { query: '雨', filter: 'empty' }, bad)).not.toThrow();
+        expect(() => L.apply(all, { query: '雨', filter: 'unpushed' }, bad)).not.toThrow();
     });
 });
 
@@ -145,61 +144,59 @@ describe('③ 並べ替え', () => {
 });
 
 describe('④ 絞り込みと counts', () => {
-    const pub = art({ published: true, publicId: 'P1', blocks: [txt('本文')] });
-    const stale = art({ published: true, publicId: 'P2', updatedAt: 9999, lastBuiltAt: 1, blocks: [txt('本文')] });
+    // 題も文章も無い記事・2台で変更の記事・公開待ちの記事が混ざった一覧 (公開待ちかどうかは、ここでは見ない＝push の状態だけで分ける)
+    const pushed = art({ published: true, publicId: 'P1', updatedAt: 5, lastBuiltAt: 5, blocks: [txt('本文')] });
+    const pushedTwo = art({ published: true, publicId: 'P2', updatedAt: 4, lastBuiltAt: 5, mergeNote: { role: 'kept', pair: 'c1', at: 1 } });
+    const changed = art({ published: true, publicId: 'P3', updatedAt: 9999, lastBuiltAt: 1, blocks: [txt('本文')] });
     const draft = art({ blocks: [txt('書きかけ')] });
-    const emptyNew = art({ title: '無題の記事' });
-    const emptyBook = art({ title: '雨の日の本', blocks: [book('B1')] });
-    const emptyShelf = art({ title: 'ミステリー棚', blocks: [shelf('S1', ['B1', 'B2'])] });
-    const emptyWithBlankText = art({ title: '', blocks: [txt('  \n '), book('B2')] });
-    // 空に数えないもの
-    const bookShown = art({ title: '雨の日の本', blocks: [book('B1', { shortMemo: true, rating: false, longMemo: false })] });
-    const renamed = art({ title: '雨の日の本 を読んだ', blocks: [book('B1')] });
-    const shelfRenamed = art({ title: '旧い棚の名前', blocks: [shelf('S1')] });
-    const tagged = art({ title: '無題の記事', tags: ['メモ'] });
-    const twoBlocks = art({ title: '無題の記事', blocks: [book('B1'), book('B2')] });
-    const pubEmpty = art({ title: '無題の記事', published: true, publicId: 'P3' });
-    const kept = art({ mergeNote: { role: 'kept', pair: 'c1', at: 1 }, blocks: [txt('元')] });
-    const copy = art({ title: '題（別の版 11/29 9:05）', mergeNote: { role: 'copy', pair: kept.id, at: 1 }, blocks: [txt('別')] });
-    const list = [pub, stale, draft, emptyNew, emptyBook, emptyShelf, emptyWithBlankText, bookShown, renamed, shelfRenamed, tagged, twoBlocks, pubEmpty, kept, copy];
+    const noContent = art({ title: '無題の記事' });
+    const draftTwo = art({ title: '題（別の版 11/29 9:05）', mergeNote: { role: 'copy', pair: 'x', at: 1 }, blocks: [txt('別')] });
+    // push の途中で止まった記事: 公開の印は在るが、送った時刻が無い＝札も絞り込みも「未push」
+    const stopped = art({ published: true, publicId: 'P4' });
+    const list = [pushed, pushedTwo, changed, draft, noContent, draftTwo, stopped];
     const f = (filter) => ids(L.apply(list, { filter }, ctx).rows);
-    it('published / unpublished (未公開の変更ありも公開中)', () => {
-        expect(f('published')).toEqual([pub.id, stale.id, pubEmpty.id]);
-        expect(f('unpublished')).toEqual(ids(list.filter((a) => !a.published)));
+    it('項目は4つだけ (未編集・公開待ち・2台で変更の項目は無い)', () => {
+        expect(L.FILTERS).toEqual(['all', 'unpushed', 'changed', 'pushed']);
     });
-    it('empty＝書かずに戻った記事の形だけ (公開中・タグあり・本の表示あり・題を変えた・2ブロック は外す)', () => {
-        expect(f('empty')).toEqual([emptyNew.id, emptyBook.id, emptyShelf.id, emptyWithBlankText.id]);
-        expect(L.isEmpty(bookShown, ctx)).toBe(false);
-        expect(L.isEmpty(shelfRenamed, ctx)).toBe(false);
+    it('どの記事も、札と同じ1つの項目だけに入る', () => {
+        expect(f('unpushed')).toEqual([draft.id, noContent.id, draftTwo.id, stopped.id]);
+        expect(f('changed')).toEqual([changed.id]);
+        expect(f('pushed')).toEqual([pushed.id, pushedTwo.id]);
+        for (const a of list) expect(L.FILTERS.filter((k) => k !== 'all' && f(k).includes(a.id))).toEqual([L.pushState(a)]);
     });
-    it('variant＝#778 の印 mergeNote がある記事 (元の記事・別の版の両方)', () => {
-        expect(f('variant')).toEqual([kept.id, copy.id]);
-        expect(L.isVariant({ mergeNote: null })).toBe(false);
-        expect(L.isVariant(null)).toBe(false);
+    it('未push＋push後に変更あり＋push済＝すべて (0件の項目も数に出す・検索で絞っても同じ)', () => {
+        for (const [arr, query] of [[list, ''], [list, '別'], [[draft], ''], [[], '']]) {
+            const c = L.apply(arr, { query }, ctx).counts;
+            expect(Object.keys(c)).toEqual(L.FILTERS);
+            expect(c.unpushed + c.changed + c.pushed).toBe(c.all);
+        }
+        expect(L.apply([draft], {}, ctx).counts).toEqual({ all: 1, unpushed: 1, changed: 0, pushed: 0 });
     });
     it('all と知らない filter は全部', () => {
         expect(f('all')).toEqual(ids(list));
         expect(f('nope')).toEqual(ids(list));
+        expect(f('empty')).toEqual(ids(list));
     });
     it('counts は各項目を選んだ時の件数と一致・total は渡した数', () => {
         const res = L.apply(list, {}, ctx);
         expect(res.total).toBe(list.length);
-        expect(Object.keys(res.counts).sort()).toEqual([...L.FILTERS].sort());
         for (const k of L.FILTERS) expect(res.counts[k]).toBe(f(k).length);
-        expect(res.counts.published + res.counts.unpublished).toBe(res.counts.all);
+    });
+    it('記事でない物の push の状態は「未push」', () => {
+        expect([null, undefined, {}].map(L.pushState)).toEqual(['unpushed', 'unpushed', 'unpushed']);
     });
 });
 
 describe('⑤ 組み合わせ', () => {
-    const a = art({ title: '雨の記録 1', tags: ['日記'], published: true, publicId: 'X', updatedAt: 10, createdAt: 3 });
+    const a = art({ title: '雨の記録 1', tags: ['日記'], published: true, publicId: 'X', updatedAt: 10, lastBuiltAt: 10, createdAt: 3 });
     const b = art({ title: '雨の記録 2', tags: ['ニッキ'], updatedAt: 30, createdAt: 1 });
     const c = art({ title: '晴れの記録', tags: ['日記'], updatedAt: 20, createdAt: 2 });
     const d = art({ title: '雨の詩', updatedAt: 40, createdAt: 4 });
     const list = [a, b, c, d];
     it('検索＋絞り込み＋並べ替え', () => {
-        const r = L.apply(list, { query: '雨', filter: 'unpublished', sort: 'updated' }, ctx);
+        const r = L.apply(list, { query: '雨', filter: 'unpushed', sort: 'updated' }, ctx);
         expect(ids(r.rows)).toEqual([d.id, b.id]);
-        expect(r.counts).toEqual({ all: 3, published: 1, unpublished: 2, empty: 0, variant: 0 });
+        expect(r.counts).toEqual({ all: 3, unpushed: 2, changed: 0, pushed: 1 });
         expect(r.total).toBe(4);
     });
     it('タグで絞る (表記ゆれは normalizeTagKey と同じ扱い)＋検索＋並べ替え', () => {
@@ -266,14 +263,8 @@ describe('⑦ 欠けた・古い・知らない項目', () => {
         expect(ids(L.apply(odd, { query: 'ok' }, ctx).rows)).toEqual(['o3']);
     });
     it('記事の配列でない・状態が無い時も空で返す', () => {
-        expect(L.apply(undefined, undefined, undefined)).toEqual({ rows: [], total: 0, counts: { all: 0, published: 0, unpublished: 0, empty: 0, variant: 0 } });
+        expect(L.apply(undefined, undefined, undefined)).toEqual({ rows: [], total: 0, counts: { all: 0, unpushed: 0, changed: 0, pushed: 0 } });
         expect(L.apply({}, null, ctx).rows).toEqual([]);
-    });
-    it('中身が空の判定: 題が無い古い記事は空・show が null の本1つで題が既定なら空・知らない種のブロックは空にしない', () => {
-        expect(L.isEmpty({ id: 'o1' }, ctx)).toBe(true);
-        expect(L.isEmpty(odd[8], ctx)).toBe(true);
-        expect(L.isEmpty(odd[7], ctx)).toBe(false);
-        expect(L.isEmpty({ title: '雨の日の本', blocks: [book('B1')] }, undefined)).toBe(false);
     });
 });
 
@@ -285,7 +276,7 @@ describe('⑧ 件数に対して跳ねない', () => {
         published: i % 3 === 0,
         blocks: [txt('段落 '.repeat(40) + i), book(i % 2 ? 'B1' : 'B2'), shelf('S1', ['B1', 'B2', 'B3'])],
     }));
-    const STATES = [{ query: 'あめ 記事', sort: 'updated', filter: 'unpublished' }, { sort: 'title' }, { query: 'kotlin', sort: 'created', filter: 'empty' }];
+    const STATES = [{ query: 'あめ 記事', sort: 'updated', filter: 'unpushed' }, { sort: 'title' }, { query: 'kotlin', sort: 'created', filter: 'changed' }];
     const once = (list, state) => {
         const t0 = performance.now();
         L.apply(list, state, ctx);
