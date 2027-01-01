@@ -9323,7 +9323,7 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .art-list-back { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 0 0 -10px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--accent-text); cursor: pointer; }
 .art-list-back::after { content: ''; position: absolute; inset: -4px; } /* 見た目は36・押せる範囲は44 */
 @media (hover: hover) { .art-list-back:hover { background: var(--line2); } }
-.art-fin-list .art-list-hd #art-new { position: relative; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 8px; font-size: 14px; }
+.art-fin-list .art-list-hd #art-new { position: relative; height: 36px; min-height: 36px; padding: 0 16px; border-radius: 8px; font-size: 14px; font-weight: 600; }
 @media (max-width: 900px) { .art-fin-list .art-list-hd #art-new::after { content: ''; position: absolute; inset: -5px 0; } }
 @media (max-width: 359px) { /* 見出しを1行に保つ */
     .art-list-hd { gap: 8px; }
