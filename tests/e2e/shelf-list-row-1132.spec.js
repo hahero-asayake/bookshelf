@@ -268,14 +268,17 @@ test.describe('長い題の巻の字', () => {
         }
     });
 
+    // 題の箱は 1280 で600px・390 で250px。字の幅は環境の書体で変わる (LONG の40字は585〜648px) ので、
+    // 書体が違っても 1280 では1行に入り、390 では入らない長さの題を使う (この29字は、確かめた4つの環境で428〜469px)
     test('画面の幅を変えると測り直す', async ({ page }) => {
-        await boot(page, { width: 1280, height: 800 });
+        const title = '港の灯台から海を見て暮らした家族の長い物語を読み返す（下）';
+        await boot(page, { width: 1280, height: 800, list: books.map((b, i) => (i === 1 ? { ...b, title } : b)) });
         const t = card(page, 1).locator('.book-title');
-        await expect.poll(async () => (await tail(t)).cut).toBe(false);
+        await expect.poll(async () => (await tail(t)).cut, { message: '1280 では題が1行に入る' }).toBe(false);
         await page.setViewportSize({ width: 390, height: 844 });
         await expectTail(t, '（下）', 1);
         await page.setViewportSize({ width: 1280, height: 800 });
-        await expect.poll(async () => (await tail(t)).cut).toBe(false);
+        await expect.poll(async () => (await tail(t)).cut, { message: '1280 へ戻すと、題が元の形に戻る' }).toBe(false);
     });
 
     test('題は読み上げで1回だけ読まれる', async ({ page }) => {
