@@ -174,9 +174,12 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             await expect(moved(old), '打つ前に気づける').toBeVisible(WAIT);
             await expect(moved(page), '決めた方のタブには出ない').toHaveCount(0);
             const device = await deviceCopy(page);
+            // 閉じるまで残る知らせは、スマホの幅では小窓の［追加する］に重なる。利用者と同じく × で閉じてから押す
+            await moved(old).locator('.toast-close').click();
+            await expect(moved(old)).toHaveCount(0);
             await typeBook(old);
+            await expect(moved(old), '押すと、もう1度知らせる').toBeVisible();
             await settle(old);
-            await expect(moved(old)).toBeVisible();
             await expect(old.locator('.toast-success'), '保存されないのに「追加しました」と言わない').toHaveCount(0);
             await expect(old.locator('#manual-title'), '打った字は残る').toHaveValue('手で足した本');
             expect(await deviceCopy(old), '端末の控え').toEqual(device);
