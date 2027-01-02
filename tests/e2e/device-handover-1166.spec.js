@@ -4,8 +4,10 @@
 import { test, expect } from './helpers/test-base.js';
 import { MARK, asinOf, prepare, login, logout, applyHub, box, star, ratingIn, settle, destination, toastsOf, filesOf, writesOf, switchAccount, fillAccount } from './helpers/login-destination.js';
 import { escapeOutOfSettings } from './helpers/settings.js';
+import { writePinnedMemo } from './helpers/pinned-memo.js';
 
-test.setTimeout(180_000);
+test.setTimeout(150_000);
+test.use({ actionTimeout: 30_000 });
 const WAIT = { timeout: 30_000 };
 const SHELF = 'bookshelf_shelved_v1:';
 const DRAFT = 'bookshelf_art_draft_aaaaaaaa01';
@@ -38,8 +40,7 @@ async function lookAround(page) {
     await page.evaluate(() => { location.hash = '#/'; });
     await expect(page.locator('.widget-pinned-memo').first()).toBeAttached(WAIT);
     await page.waitForTimeout(3000);
-    const phone = page.viewportSize().width < 901;
-    await page.locator(phone ? '[data-mobile-nav]:has-text("記事")' : 'text=記事エディタ').first().click();
+    await page.evaluate(() => { location.hash = '#/publish'; });
     await expect(page.locator('#art-list-view')).toBeVisible(WAIT);
     await page.waitForTimeout(3000);
 }
@@ -171,6 +172,30 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             for (const k of ['bookshelf_sync', 'bookshelf_syncPrev', 'bookshelf_errReport_v1']) { delete before[k]; delete after[k]; }
             expect(after).toEqual(before);
             expect(writesOf(hub)).toBe(0);
+        });
+
+        test('開いたままのページで別のアカウントに替わった時: 欄に残った前の人の本文が入らず、読み直すとよける', async ({ page }) => {
+            const { hub } = await prepare(page, { mark: 'same', ownBooks: 0, account: 'data' });
+            await login(page);
+            await expect.poll(() => destination(page).catch(() => null), WAIT).toBe('hub');
+            await settle(page);
+            if (await page.locator('#settings-modal').isVisible()) await escapeOutOfSettings(page);
+            await page.evaluate(() => { location.hash = '#/'; });
+            const card = page.locator('#dashboard-grid .dashboard-widget[data-widget-id^="pinned-memo"]').first();
+            await expect(card).toBeVisible(WAIT);
+            // ログインが切れたページで、別の人が入り直した形 (接続の控えだけが替わり、ページは開いたまま)
+            switchAccount(hub, 'B', new Map());
+            fillAccount(hub, 'B', 3);
+            await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('bookshelf_sync')); Object.assign(c.hub, { uid: 'uid-b', siteId: 's-b', key: 'hk_b', email: 'b@example.com' }); localStorage.setItem('bookshelf_sync', JSON.stringify(c)); });
+            await writePinnedMemo(page, card, 'A-MEMO');
+            await expect.poll(async () => (await keysOf(page))[MEMO], WAIT).toBe('A-MEMO');
+            await page.waitForTimeout(4000);
+            expect(placesOf(hub, 'A-MEMO'), '読み直す前').toEqual([]);
+            await page.reload();
+            await settle(page);
+            await lookAround(page);
+            expect(placesOf(hub, 'A-MEMO'), '読み直した後').toEqual([]);
+            expect((await shelfOf(page, MARK.account)).items[MEMO]).toBe('A-MEMO');
         });
 
         for (const [mark, name] of [['same', '同じアカウントに入り直した人'], ['none', '印の無い人']]) {

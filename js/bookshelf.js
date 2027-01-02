@@ -4130,7 +4130,9 @@ class VirtualBookshelf {
     // ===== 前の人の控え (記事の下書き・拡張が端末に置く本文・届いていない削除)。イシュー#1166 =====
     // 鍵の台帳と、よける・戻す仕組みは js/device-keys.js。ここは、いつ呼ぶかだけを決める。よけるのは Asayake アカウントに決まる時だけ
     _deviceClaim(accepted = false) {
-        return { to: this._syncBaseTarget(), mark: SyncConfigManager.deviceMark(), shelve: this.syncMethod === 'hub', accepted };
+        // 読込が通らないまま、このページで書いた記事の下書きは、今の人の物 (保存先を切り替える時は必ず読み直すので、前の人の分は混ざらない)
+        const keep = [...this._artSessionDraftIds()].map((id) => this._artLocalDraftKey(id));
+        return { to: this._syncBaseTarget(), mark: SyncConfigManager.deviceMark(), shelve: this.syncMethod === 'hub', accepted, keep };
     }
 
     /** 前の人の控えが、まだ端末の元の鍵に在るか (この間は、読んだり送ったりしない) */

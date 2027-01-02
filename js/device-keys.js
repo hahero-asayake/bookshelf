@@ -70,11 +70,12 @@
         // これからよける鍵と、その持ち主の印。無ければ null。
         //   to = 決まる保存先の印 / mark = 端末の印 (無ければ null) / shelve = よける保存先か (Asayake アカウントだけ) /
         //   accepted = 中身の無いアカウントに入れると本人が箱で答えた。前が GitHub・フォルダなら本人の引っ越しなので、届いていない削除だけをよける
-        static _toShelve({ to, mark, shelve, accepted = false }) {
+        //   keep = このページで書いた鍵 (保存先を切り替えた後に書いた物なので、前の人の物ではない)
+        static _toShelve({ to, mark, shelve, accepted = false, keep = [] }) {
             const from = read(OWNER_KEY) || mark;
             if (!shelve || !from || from === to) return null;
             const moves = accepted && !from.startsWith('hub|');
-            return { from, keys: DeviceKeys.contentKeys().filter((k) => !moves || isOrder(k)) };
+            return { from, keys: DeviceKeys.contentKeys().filter((k) => !keep.includes(k) && (!moves || isOrder(k))) };
         }
 
         /** よける物がまだ端末に残っているか (前の人の控えを、読んだり送ったりしてはいけない間) */
@@ -85,7 +86,7 @@
 
         /** 保存先が to に決まった: 前の人の控えをよけ、to の人の控えが在れば戻す。
          *  よけられなかった時 (容量がいっぱいなど) は、1つも動かさずに false を返す
-         * @param {{ to: string, mark: string|null, shelve: boolean, accepted?: boolean }} a
+         * @param {{ to: string, mark: string|null, shelve: boolean, accepted?: boolean, keep?: string[] }} a
          * @returns {boolean} */
         static claim(a) {
             const s = DeviceKeys._toShelve(a);

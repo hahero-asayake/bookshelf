@@ -125,6 +125,14 @@ describe('よける・戻す', () => {
         expect(shelf(B).items).toEqual({ [DRAFT]: 'B draft' });
         expect(store.has(DeviceKeys.OWNER_KEY)).toBe(false);
     });
+    it('このページで書いた下書きは、今の人の物なのでよけない', () => {
+        put({ ...mine, bookshelf_art_draft_now: 'B draft' });
+        claim({ keep: ['bookshelf_art_draft_now'] });
+        expect(store.get('bookshelf_art_draft_now')).toBe('B draft');
+        expect(shelf(A).items).toEqual(mine);
+        claim(); // 読み直した後 (印はまだ A) も、よけない
+        expect(store.get('bookshelf_art_draft_now')).toBe('B draft');
+    });
     it('GitHub から本人が引っ越す: 届いていない削除だけをよける。前が別のアカウントなら、答えても渡さない', () => {
         put(mine);
         claim({ mark: GH, accepted: true });
