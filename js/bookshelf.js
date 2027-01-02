@@ -4590,6 +4590,9 @@ class VirtualBookshelf {
     async _initCloudSyncLoad(method) {
         let accepted = false; // 空か中身の無いアカウントに、端末の物を入れると箱で答えた
         let answered = false; // 端末の物をこのアカウントに入れるかを、この読込の中で既に聞いた (聞き直さない)
+        // 読込を始めた時に端末に何も無かった。その後に在る物は、この人が読込の間 (空のアカウントの初期化の間を含む) に
+        // 足した物なので、入れるかを聞かない。聞くと、自分で足したばかりの本で起動が止まる (イシュー#1166)
+        const startedEmpty = !!this.userData && !this._localHasData();
         const adapter = this.storage.adapter;
         if (!(adapter instanceof HubStorageAdapter)) {
             console.warn(`initCloudSync(${method}): adapter type mismatch`);
@@ -4640,7 +4643,7 @@ class VirtualBookshelf {
             let state = await this.storage.loadAll();
             // 初期化だけ済んで中身の無いアカウントに、端末の物を黙って入れない。空のアカウントと同じ箱で聞く (イシュー#1166)。
             // 進んだ時は、アカウントに在るファイルを消さず、端末の物をふだんの保存の道で足す (初期化はやり直さない)
-            if (!answered && this._needsBlankAccountConfirm(state)) {
+            if (!answered && !startedEmpty && this._needsBlankAccountConfirm(state)) {
                 this.storage.holdWrites('empty-unconfirmed');
                 const hub = SyncConfigManager.load().hub || {};
                 const ok = await window.confirmDialog(SyncConfigManager.destinationPrompt({
