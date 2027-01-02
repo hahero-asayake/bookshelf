@@ -130,7 +130,7 @@ test('空のハブの初期化中に本を足しても、初期化は1回だけ�
     const afterReload = { ...countHub(store), dialogs: dialogAfterReload, status: statusAfterReload.trim() };
     console.log(`[643] after-reload ${JSON.stringify(afterReload)}`);
     expect.soft(dialogAfterReload, '開き直した時の確認・3択の数').toBe(0);
-    await expect.soft(page.locator('.dashboard-widget').filter({ hasText: '蔵書数' }).locator('.bn-value')).toHaveText('1');
+    await expect.soft(page.locator('#dashboard .rs-total')).toHaveText('蔵書 1 冊');
     expect.soft(distinct(afterReload.ids), '開き直した後の「すべての本」の id').toHaveLength(1);
     expect.soft(afterReload.ids, '開き直した後も id が変わらない').toEqual(afterFirst.ids);
 
@@ -143,5 +143,5 @@ test('空のハブの初期化中に本を足しても、初期化は1回だけ�
     expect.soft(afterSecond.ids, '2冊目の保存の後も id が変わらない').toEqual(afterFirst.ids);
     expect.soft(afterSecond.libraryAsins, '2冊目の保存の後の library.json の本').toEqual([BOOK1.asin, BOOK2.asin].sort());
     expect.soft(afterSecond.allAsins, '2冊目の保存の後の all.json の本').toEqual([BOOK1.asin, BOOK2.asin].sort());
-    await expect.soft(page.locator('.dashboard-widget').filter({ hasText: '蔵書数' }).locator('.bn-value')).toHaveText('2');
+    await expect.soft(page.locator('#dashboard .rs-total')).toHaveText('蔵書 2 冊');
 });

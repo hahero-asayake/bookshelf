@@ -64,9 +64,9 @@ test('空のハブを初期化した直後、読込が終わる前に手で足�
         release();
     }
 
-    // 初期化→読込が終わるのを待つ (読み込み中の表示が消える)。読込の後も、足した本が手元に残っている (ホームの蔵書数)
+    // 初期化→読込が終わるのを待つ (読み込み中の表示が消える)。読込の後も、足した本が手元に残っている (ホームの読書統計の冊数)
     await waitForHubStartupForTest(page);
-    await expect(page.locator('.dashboard-widget').filter({ hasText: '蔵書数' }).locator('.bn-value')).toHaveText('1');
+    await expect(page.locator('#dashboard .rs-total')).toHaveText('蔵書 1 冊');
 
     // 保存先 (模擬のハブの中身) にも残る: 蔵書とすべての本の本棚に、足した本が1冊だけ
     const store = hubStoreForTest(hub);

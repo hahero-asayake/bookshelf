@@ -15,6 +15,7 @@ const savedLayout = JSON.parse(readFileSync(join(here, '../../fixtures/x2-saved-
 // 既定の並びには空き (穴) が無くなった。空きの振る舞いを見る特性テストは、#986 より前の既定の並び (recent-books 9 の右に
 // 3列・today-pick 6 の右に 6列の空き・スマホは today-pick の隣に半分の空き) を保存済みの並びとして置いて始める
 // (期待値は前のまま＝見ている振る舞いは変えていない。変えたのは始めの並びの出どころだけ)。
+// イシュー#1188: 初めの並びから小さい部品 (数だけの4つ) を外したので、「小の隣に小」を見る試験も HOLE_LAYOUT (先頭が小4つ) で始める。
 const HOLE_LAYOUT = [
     { id: 'counter-total', span: 3 }, { id: 'counter-shelves', span: 3 }, { id: 'counter-this-month', span: 3 }, { id: 'counter-unrated', span: 3 },
     { id: 'recent-books', span: 9 }, { id: 'today-pick', span: 6 }, { id: 'bookshelf-highlights', span: 12 }, { id: 'reading-stats', span: 12 },
@@ -78,7 +79,7 @@ test.describe('X2: 空きの枠と、小の隣に小 (2手以内)', () => {
     });
 
     test('W1: 小の＋→候補 (2手) で、既存の小の隣に新しい小が入る', async ({ page }) => {
-        await bootApp(page);
+        await bootApp(page, withHoleLayout(fixtureUserData));
         await enterEditMode(page);
         // 2列の端末では小の行が2つで埋まるので、行の頭の小 (先頭) の後ろに入れる (どの端末でも同じ行の隣になる)
         await page.locator('#dashboard-grid .dashboard-widget').nth(0).locator('.widget-insert-btn').click(); // 1手目
@@ -90,7 +91,7 @@ test.describe('X2: 空きの枠と、小の隣に小 (2手以内)', () => {
     });
 
     test('選んで置く: つまみ→置きたい部品で、その前へ移る。Esc は取り消しだけ (編集モードは続く)', async ({ page }) => {
-        await bootApp(page);
+        await bootApp(page, withHoleLayout(fixtureUserData));
         await enterEditMode(page);
         const cards = page.locator('#dashboard-grid .dashboard-widget');
         await cards.nth(3).locator('.widget-grip').click();

@@ -198,12 +198,13 @@ describe('ピン留めメモ (#986): 置いた1枚ごとの本文 — activate �
         vi.useRealTimers();
     });
 
-    it('既定の並びへの申告: 「今日の一冊」の後ろ・全幅 (12・スマホも全幅)・config は初めの本文の印と主の鍵', () => {
+    it('既定の並びへの申告: 「今日の一冊」・年間読書目標の後ろ・半分 (6・スマホは全幅)・config は初めの本文の印と主の鍵', () => {
         const d = device({});
         const rows = d.app.dashboard.defaultLayout();
         const i = rows.findIndex(w => w.id === 'pinned-memo');
-        expect(rows[i - 1].id).toBe('today-pick');
-        expect(rows[i]).toEqual({ id: 'pinned-memo', span: 12, spanMobile: 'full', config: { starter: true, memo: 'main' } });
+        expect(rows[i - 2].id).toBe('today-pick');
+        expect(rows[i - 1]).toEqual({ id: 'year-goal', span: 6, spanMobile: 'full' });
+        expect(rows[i]).toEqual({ id: 'pinned-memo', span: 6, spanMobile: 'full', config: { starter: true, memo: 'main' } });
         expect(d.app.dashboard._registry['pinned-memo'].defaultSpan).toBe(6); // 足す時の幅は変えない
     });
 

@@ -228,7 +228,7 @@ const boxes = (page) => page.locator('#dashboard-grid .dashboard-widget').evalua
     return { id: String(c.dataset.widgetId || '').split('#')[0], x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
 }));
 
-test('(7)(8) 空の保存先・幅1280: recent-books と today-pick が同じ行・ピン留めメモは全幅で横に他のカードが無い。初めの本文の字とリンクが /top を新しいタブで開く', async ({ page, context }) => {
+test('(7)(8) 空の保存先・幅1280: recent-books と today-pick が同じ行・ピン留めメモは年間読書目標の右に半分ずつ並ぶ (イシュー#1188)。初めの本文の字とリンクが /top を新しいタブで開く', async ({ page, context }) => {
     const opened = [];
     await context.route('https://bookshelf.asayake.org/**', (route) => { opened.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>top</title>' }); });
     const mock = await bootWithPluginStore(page, {});
@@ -241,8 +241,11 @@ test('(7)(8) 空の保存先・幅1280: recent-books と today-pick が同じ行
     expect(rb.y).toBe(tp.y);
     expect(tp.x).toBeGreaterThan(rb.x);
     const grid = await page.locator('#dashboard-grid').evaluate((g) => { const r = g.getBoundingClientRect(); const s = getComputedStyle(g); return { x: Math.round(r.left + parseFloat(s.paddingLeft)), w: Math.round(r.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) }; });
-    expect(Math.abs(pm.w - grid.w)).toBeLessThanOrEqual(2);
-    expect(bs.filter((b) => b.id !== 'pinned-memo' && b.y < pm.y + pm.h && b.y + b.h > pm.y)).toEqual([]);
+    const yg = bs.find((b) => b.id === 'year-goal');
+    expect(Math.abs(pm.x + pm.w - (grid.x + grid.w))).toBeLessThanOrEqual(2);
+    expect(Math.abs(yg.x - grid.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(pm.w - yg.w)).toBeLessThanOrEqual(1);
+    expect(bs.filter((b) => b.id !== 'pinned-memo' && b.y < pm.y + pm.h && b.y + b.h > pm.y).map((b) => b.id)).toEqual(['year-goal']);
     expect(storedRows(mock).length === 0 || memoKeys(mock).every((k) => k === 'main')).toBe(true);
 
     // (8) 字とリンク

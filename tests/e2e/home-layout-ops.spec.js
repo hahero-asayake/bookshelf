@@ -18,6 +18,13 @@ const userData = {
     notes: {}, settings: {}, bookOrder: {}, stats: {}, version: 2,
 };
 
+// 初めの並びに無い数だけのウィジェット (イシュー#1188 で初めの並びから外した) は、置いた人の並びとして保存済みの形で始める
+const COUNTERS_HOME = { main: { home: { widgets: [
+    { id: 'counter-total', span: 3 }, { id: 'counter-shelves', span: 3 }, { id: 'counter-this-month', span: 3 }, { id: 'counter-unrated', span: 3 },
+    { id: 'recent-books', span: 9, spanMobile: 'full' }, { id: 'today-pick', span: 3, spanMobile: 'full' }, { id: 'bookshelf-highlights', span: 12 }, { id: 'reading-stats', span: 12 },
+] } } };
+const WITH_COUNTERS = { ...userData, _storage: COUNTERS_HOME };
+
 async function bootApp(page, { flag, ud = userData } = {}) {
     const errors = [];
     page.on('console', (msg) => {
@@ -114,7 +121,8 @@ for (const W of WIDTHS) {
 
         test(`${W.name}: 編集モードに入らずに、つまみで3番目を先頭へ動かせる (T1)`, async ({ page, browserName }) => {
             test.skip(browserName !== 'chromium', 'CDP のタッチは chromium だけ');
-            const errors = await bootApp(page);
+            // 820 の初めの並びは3番目のカードが画面の下に出るので、小さいカードの並びで始める
+            const errors = await bootApp(page, W.width === 820 ? { ud: WITH_COUNTERS } : {});
             await expect(page.locator('#dashboard-grid')).toHaveClass(/is-layout-ops/);
             await expect(page.locator('#dashboard-grid')).not.toHaveClass(/is-edit-mode/);
             const before = await ids(page);
@@ -130,7 +138,7 @@ for (const W of WIDTHS) {
 
         test(`${W.name}: 画面を送った位置で、下の方のカードを2つ上へ動かせる (T2)`, async ({ page, browserName }) => {
             test.skip(browserName !== 'chromium', 'CDP のタッチは chromium だけ');
-            const errors = await bootApp(page);
+            const errors = await bootApp(page, { ud: WITH_COUNTERS });
             const before = await ids(page);
             const n = before.length;
             expect(n).toBeGreaterThanOrEqual(5);
@@ -162,7 +170,7 @@ test.describe('ホームの置き方 案A 390 の止まる所', () => {
 
     test('390: 先頭のつまみを長押しせずに下へ引いても、再読込されない (引っぱって更新が働かない)', async ({ page, browserName }) => {
         test.skip(browserName !== 'chromium', 'CDP のタッチは chromium だけ');
-        const errors = await bootApp(page);
+        const errors = await bootApp(page, { ud: WITH_COUNTERS });
         expect(await page.evaluate(() => window.scrollY)).toBe(0);
         const before = await ids(page);
         const g = await gripCenter(page, 0);
@@ -195,6 +203,7 @@ test.describe('ホームの置き方 切り替え', () => {
 });
 
 // ===== 足す・大きさ・外す・残る・最初の並びに戻す (T3〜T6)。編集モードに入らず、「…」と右下の角から =====
+const FIRST = ['recent-books', 'today-pick', 'reading-stats', 'bookshelf-highlights']; // 標準機能の無い端末の初めの並び
 const cardOf = (page, wid) => page.locator(`#dashboard-grid .dashboard-widget[data-widget-id^="${wid}#"]`);
 const savedRows = (page) => page.evaluate(() => (window.bookshelf.userData._storage?.main?.home?.widgets || []).map(w => ({ ...w })));
 async function openMenu(page, wid) {
@@ -208,7 +217,7 @@ for (const W of WIDTHS) {
         test.use({ viewport: { width: W.width, height: W.height }, ...(W.touch ? { hasTouch: true } : {}) });
 
         test(`${W.name}: 上の行は「…」1つだけ (中に「ウィジェットを追加」「最初の並びに戻す」・レイアウト編集・完了は無い)`, async ({ page }) => {
-            const errors = await bootApp(page);
+            const errors = await bootApp(page, { ud: WITH_COUNTERS });
             // イシュー#926 Q2=案ア: 見出し横の入口は「…」1つ
             await expect(page.locator('.dashboard-toolbar-actions button')).toHaveCount(1);
             await expect(page.locator('#dashboard-home-menu-btn')).toBeVisible();
@@ -229,7 +238,7 @@ for (const W of WIDTHS) {
         });
 
         test(`${W.name}: 蔵書数の「…」→この後ろに追加 で、小の隣に小を足せる (T3)`, async ({ page }) => {
-            const errors = await bootApp(page);
+            const errors = await bootApp(page, { ud: WITH_COUNTERS });
             await openMenu(page, 'counter-total');
             await page.locator('#widget-op-menu .widget-insert-btn').click();
             await page.locator('#widget-picker-overlay .widget-picker-item[data-wid="counter-unrated"]').click();
@@ -240,7 +249,7 @@ for (const W of WIDTHS) {
         });
 
         test(`${W.name}: 「…」の中は「後ろに追加」「外す」だけ (大きさのプルダウンは無い)・マウスの幅は本棚の木の「…」と同じ高さ・タッチの幅で44px以上、開いている間カウンターは反転しない`, async ({ page }) => {
-            const errors = await bootApp(page);
+            const errors = await bootApp(page, { ud: WITH_COUNTERS });
             await openMenu(page, 'counter-total');
             const card = cardOf(page, 'counter-total').first();
             const menu = page.locator('#widget-op-menu');
@@ -315,7 +324,7 @@ for (const W of WIDTHS) {
         });
 
         test(`${W.name}: 「最初の並びに戻す」は確認を1回出し、戻した後に「元に戻す」で1段戻せる`, async ({ page }) => {
-            const errors = await bootApp(page);
+            const errors = await bootApp(page, { ud: WITH_COUNTERS });
             await openMenu(page, 'counter-total');
             await page.locator('#widget-op-menu .widget-remove-btn').click();
             await expect(cardOf(page, 'counter-total')).toHaveCount(0);
@@ -331,7 +340,7 @@ for (const W of WIDTHS) {
             await page.locator('#dashboard-menu-reset').click();
             await expect(page.locator('.cfm-ok')).toHaveText('戻す');
             await page.locator('.cfm-ok').click();
-            await expect.poll(async () => (await ids(page))[0]).toBe('counter-total');
+            await expect.poll(() => ids(page)).toEqual(FIRST);
             await page.locator('.toast-action', { hasText: '元に戻す' }).last().click();
             await expect.poll(() => savedRows(page)).toEqual(moved);
             await expect(cardOf(page, 'counter-total')).toHaveCount(0);

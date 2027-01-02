@@ -18,6 +18,11 @@ const library = {
     books: BOOKS.map(([asin, title, authors], i) => ({ asin, title, authors, acquiredTime: 1727000000000 + i, readStatus: 'READ', productImage: '', source: 'fixture', addedDate: 1727000000000 })),
     metadata: { lastImportDate: 1727000000000, totalBooks: 1 },
 };
+// 初めの並びに無い数だけのウィジェット (イシュー#1188 で初めの並びから外した) は、置いた人の並びとして保存済みの形で始める
+const COUNTERS_HOME = { main: { home: { widgets: [
+    { id: 'counter-total', span: 3 }, { id: 'counter-shelves', span: 3 }, { id: 'counter-this-month', span: 3 }, { id: 'counter-unrated', span: 3 },
+    { id: 'recent-books', span: 9, spanMobile: 'full' }, { id: 'today-pick', span: 3, spanMobile: 'full' }, { id: 'bookshelf-highlights', span: 12 }, { id: 'reading-stats', span: 12 },
+] } } };
 const userData = {
     bookshelves: [
         { id: 'all', name: 'すべての本', books: [BOOKS[0][0]], isSpecial: true, internalId: 'all' },
@@ -25,7 +30,7 @@ const userData = {
         { id: 'sf', name: 'SF', books: [BOOKS[0][0]], isSpecial: false, internalId: 'sf', parent: null },
         { id: 'essay', name: 'エッセイ', books: [], isSpecial: false, internalId: 'essay', parent: null },
     ],
-    notes: {}, settings: {}, bookOrder: {}, stats: {}, version: 2,
+    notes: {}, settings: {}, bookOrder: {}, stats: {}, version: 2, _storage: COUNTERS_HOME,
 };
 
 async function bootApp(page) {
@@ -226,7 +231,7 @@ test.describe('touch-reorder (イシュー#337)', () => {
     test('ホームのウィジェット: 長押しで並べ替え、順序が保存される', async ({ page, browserName }) => {
         const errors = await bootApp(page);
         const before = await widgetOrder(page);
-        expect(before.length).toBeGreaterThanOrEqual(3); // DEFAULT_LAYOUT (counter-total/shelves/this-month/unrated/...)
+        expect(before.length).toBeGreaterThanOrEqual(3); // COUNTERS_HOME (counter-total/shelves/this-month/unrated/...)
         await enterDashboardEditMode(page);
 
         const cards = page.locator('#dashboard-grid .dashboard-widget');

@@ -115,12 +115,12 @@ describe('ピン留めメモ (#978): activate から保存先の模擬まで', (
         vi.useRealTimers();
     });
 
-    it('既定の並びに「今日の一冊」の後ろで申告され、行の config は starter', () => {
+    it('既定の並びに「今日の一冊」・年間読書目標の後ろで申告され、行の config は starter', () => {
         const d = device({});
         const rows = d.app.dashboard.defaultLayout();
         const i = rows.findIndex(w => w.id === 'pinned-memo');
         expect(i).toBeGreaterThan(0);
-        expect(rows[i - 1].id).toBe('today-pick');
+        expect(rows.slice(i - 2, i).map(w => w.id)).toEqual(['today-pick', 'year-goal']);
         expect(rows[i].config).toEqual({ starter: true, memo: 'main' });
     });
 

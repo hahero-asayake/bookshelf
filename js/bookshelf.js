@@ -6613,6 +6613,7 @@ class VirtualBookshelf {
         }
         // イシュー#942 (§4): プラグインの読込が済んだ印。控えた自動の本棚の URL をもう1回決める
         this._pluginsLoadedOnce = true;
+        if (this.dashboard?._emptyWaiting) this.dashboard.render(); // ウィジェットが1つも無いホームは、ここで空の形を出す (イシュー#1188)
         this._onPluginsLoaded(); // 先に開いていたプラグインのページを描き直す (イシュー#1165)
         this._retryPendingSmartRoute();
     }

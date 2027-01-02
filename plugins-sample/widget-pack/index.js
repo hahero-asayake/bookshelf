@@ -793,9 +793,9 @@ export function activate(api) {
     if (typeof api.schedulePendingSave === 'function') {
         api.registerWidget({
             id: 'pinned-memo', label: 'ピン留めメモ', icon: 'pin', defaultSpan: 6, allowedSizes: ['md', 'lg', 'xl'], render: renderPinnedMemo,
-            // 既定の並び (並びを一度も保存していない人のホーム) の「今日の一冊」の後ろに、1行を使って置く (全幅・イシュー#986)。
+            // 既定の並び (並びを一度も保存していない人のホーム) の「今日の一冊」の後ろに置く。年間読書目標 (後で登録する方が「今日の一冊」の直後に入る) の右に並ぶ半分の幅 (イシュー#1188)。
             // config = 初めの本文を入れる印 (イシュー#978) と、主のメモの鍵 (既定の並びの行は鍵を持って始まる＝行に書かない)
-            defaultLayout: { after: 'today-pick', span: 12, spanMobile: 'full', config: { starter: true, memo: PINNED_MEMO_MAIN } },
+            defaultLayout: { after: 'today-pick', span: 6, spanMobile: 'full', config: { starter: true, memo: PINNED_MEMO_MAIN } },
             // カードの「…」の「編集」(イシュー#1000・口の無い本体は黙って捨てる＝カードの中の「編集」のボタンのまま)
             menuItems: [{ id: 'edit', label: '編集', icon: 'pencil', onSelect: ({ host }) => { const open = pmEditOf.get(host); if (open) open(); } }],
         });
@@ -804,6 +804,7 @@ export function activate(api) {
     api.registerWidget({ id: 'unshelved', label: '本棚に入っていない本', icon: 'inbox', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderUnshelved });
     api.registerWidget({
         id: 'year-goal', label: '年間読書目標', icon: 'target', defaultSpan: 6, allowedSizes: ['sm', 'md', 'lg', 'xl'], render: renderYearGoal,
+        defaultLayout: { after: 'today-pick', span: 6, spanMobile: 'full' },
         // 「…」→「設定」で出す欄 (面・検め・保存は本体が持つ)。空＝目標なし
         settings: { fields: [{ key: 'goal', type: 'number', label: '目標の冊数', min: 1, max: 100000, allowEmpty: true, unit: '冊', help: '空にすると目標なしになります。' }] },
     });

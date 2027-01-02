@@ -119,13 +119,14 @@ describe('saveLayout: 切っている間の行を元の位置に残す', () => {
         await dash.saveLayout(dash.getLayout());
         expect(app.userData._storage.main.home.widgets[1]).toEqual({ id: 'gone', span: 4, spanMobile: 'full', config: { a: 1 } });
     });
-    it('空 (既定の配置) の時は何も足さない・全部外すと空 (=既定へ戻る)', async () => {
+    it('既定の並びの時は何も足さない・見える物を全部外しても隠れた行は残る (イシュー#1188)', async () => {
         const a = makeApp();
         await a.dash.saveLayout(a.dash.getLayout().slice(1));
         expect(ids(a.app)).not.toContain('gone');
         const b = makeApp(L('gone', 'counter-total'));
         await b.dash._removeWidget('counter-total#0');
-        expect(ids(b.app)).toEqual([]);
+        expect(ids(b.app)).toEqual(['gone']);
+        expect(b.dash.getLayout()).toEqual([]);
     });
     it('廃止 id (heatmap 等) は残さず読み替えのまま', async () => {
         const { app, dash } = makeApp(L('heatmap', 'counter-total', 'gone'));

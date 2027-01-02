@@ -18,6 +18,7 @@ const fixtureLibrary = readFileSync(join(here, '../../fixtures/fixture-library.j
 // 既定の並びには空き (穴) が無くなった。空きの振る舞いを見る特性テストは、#986 より前の既定の並び (recent-books 9 の右に
 // 3列・today-pick 6 の右に 6列の空き・スマホは today-pick の隣に半分の空き) を保存済みの並びとして置いて始める
 // (期待値は前のまま＝見ている振る舞いは変えていない。変えたのは始めの並びの出どころだけ)。
+// イシュー#1188: 初めの並びから小さい部品 (数だけの4つ) を外したので、「小の隣に小」を見る試験も HOLE_LAYOUT (先頭が小4つ) で始める。
 const HOLE_LAYOUT = [
     { id: 'counter-total', span: 3 }, { id: 'counter-shelves', span: 3 }, { id: 'counter-this-month', span: 3 }, { id: 'counter-unrated', span: 3 },
     { id: 'recent-books', span: 9 }, { id: 'today-pick', span: 6 }, { id: 'bookshelf-highlights', span: 12 }, { id: 'reading-stats', span: 12 },
@@ -87,10 +88,10 @@ async function dragWidget(page, project, fromLocator, toBox) {
 
 test.describe('W1/W2: ウィジェットの追加先 (X2で隣・空きに置けるようにした)', () => {
     test('W1: 編集モードで先頭の小の＋→候補で、小の隣に小が入る(2手) // CHAR→X2: 直した(step2 W1)', async ({ page }, testInfo) => {
-        await bootApp(page);
+        await bootApp(page, withHoleLayout(fixtureUserData));
         await enterEditMode(page);
         const before = await widgetIds(page);
-        expect(before[0]).toBe('counter-total'); // 既定レイアウトの先頭(小)
+        expect(before[0]).toBe('counter-total'); // HOLE_LAYOUT の先頭(小)
         const cards = page.locator('#dashboard-grid .dashboard-widget');
         await cards.first().locator('.widget-insert-btn').click();                    // 1手目
         await expect(page.locator('.widget-picker-panel')).toBeVisible();
@@ -184,7 +185,7 @@ test.describe('W3: 並べ替えで狙った位置に入らない (77件表・cha
 
 test.describe('W4: 大きさ変更', () => {
     test('W4: 小→中に変更しても個数は変わらない(今の振る舞い。直す対象ではない)', async ({ page }) => {
-        await bootApp(page);
+        await bootApp(page, withHoleLayout(fixtureUserData));
         await enterEditMode(page);
         const card = page.locator('#dashboard-grid .dashboard-widget').first();
         const beforeClass = await card.getAttribute('class');

@@ -158,10 +158,10 @@ test('昔の単体 reading-goal が有効で残っていても、エラーが出
 // ===== step5: 標準に足した後の道 (種まき・最初のホーム・切る/消す・更新あり) =====
 const sha = (t) => 'sha256:' + createHash('sha256').update(t, 'utf8').digest('hex');
 const pluginCard = (page, id) => page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${id}"]`);
-const DEFAULT_HOME_COUNT = 9; // js/dashboard.js の DEFAULT_LAYOUT の8個＋widget-pack が既定の並びへ申告するピン留めメモ (#978・today-pick の後ろ)
+const DEFAULT_HOME_COUNT = 6; // js/dashboard.js の DEFAULT_LAYOUT の4個＋widget-pack が既定の並びへ申告する年間読書目標・ピン留めメモ (#978・#1188・today-pick の後ろ)
 
 test.describe('標準に足した widget-pack (#830 step5)', () => {
-    test('新しい利用者: 起動だけで保存先に manifest・index.js・.seed が書かれ、有効になり、追加の一覧に出る。最初のホームは既定の8個＋ピン留めメモ', async ({ page }) => {
+    test('新しい利用者: 起動だけで保存先に manifest・index.js・.seed が書かれ、有効になり、追加の一覧に出る。最初のホームは既定の4個＋年間読書目標・ピン留めメモ', async ({ page }) => {
         const mock = await bootWithPluginStore(page, { books: mkBooks(5) });
         await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual(STD);
         const d = samplePlugin('widget-pack');
@@ -174,7 +174,7 @@ test.describe('標準に足した widget-pack (#830 step5)', () => {
         await expect(page.locator('#dashboard')).toBeVisible();
         await expect(page.locator('#dashboard .dashboard-widget')).toHaveCount(DEFAULT_HOME_COUNT);
         const homeIds = await page.locator('#dashboard .dashboard-widget').evaluateAll((cs) => cs.map((c) => String(c.dataset.widgetId || '').split('#')[0]));
-        expect(homeIds[homeIds.indexOf('today-pick') + 1]).toBe('pinned-memo');
+        expect(homeIds.slice(homeIds.indexOf('today-pick') + 1, homeIds.indexOf('today-pick') + 3)).toEqual(['year-goal', 'pinned-memo']);
         await expect(card(page, UNSHELVED)).toHaveCount(0);
         await expect(card(page, MEMO)).toHaveCount(0);
         await page.locator('#dashboard-home-menu-btn').click();

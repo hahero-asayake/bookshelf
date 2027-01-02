@@ -109,9 +109,9 @@ test('ローカル: 本を手動で追加した直後に再読込しても、蔵
     await expectManualAddToast(page, '再読込で確かめる手動追加の本');
     await page.reload();
     await expectLocalKept(page, dirName, [...ASINS, MANUAL_ASIN]);
-    // 冊数はホームの「蔵書数」で見る。「すべての本」の冊数は、手動追加の直後の再読込で3冊のまま残る別の不具合がある
+    // 冊数はホームの読書統計で見る。「すべての本」の冊数は、手動追加の直後の再読込で3冊のまま残る別の不具合がある
     // (R2・#662 で直す) ので、ここでは条件にしない (下の fixme が受け持つ)
-    await expect(page.locator('.dashboard-widget').filter({ hasText: '蔵書数' }).locator('.bn-value')).toHaveText('4');
+    await expect(page.locator('#dashboard .rs-total')).toHaveText('蔵書 4 冊');
 });
 
 test.fixme('ローカル: 本を手動で追加した直後に再読込しても、「すべての本」の冊数が4冊 (R2・#662 で直す)', async () => {});
@@ -136,8 +136,8 @@ test('ローカル: 本を除外した直後に再読込しても、除外が残
     await expect(syncStatus(page)).toContainText('保存済', { timeout: 15000 });
     await expect.poll(async () => ((await readFolderJSON(page, dirName, 'private/exclusions.json')) || {}).excludedASINs || [], { timeout: 10000 }).toContain(asin);
     await expect(conflictDialogs(page)).toHaveCount(0);
-    // 冊数はホームの「蔵書数」で見る。「すべての本」の冊数は、除外の直後の再読込で3冊のまま残る (手動追加と同じ R2・#662)
-    await expect(page.locator('.dashboard-widget').filter({ hasText: '蔵書数' }).locator('.bn-value')).toHaveText('2');
+    // 冊数はホームの読書統計で見る。「すべての本」の冊数は、除外の直後の再読込で3冊のまま残る (手動追加と同じ R2・#662)
+    await expect(page.locator('#dashboard .rs-total')).toHaveText('蔵書 2 冊');
 });
 
 test.fixme('ローカル: 本を除外した直後に再読込しても、「すべての本」の冊数が2冊 (R2・#662 で直す)', async () => {});

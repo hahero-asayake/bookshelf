@@ -25,6 +25,8 @@ function buildEmptyFixtures() {
     if (allShelf) allShelf.books = [];
     userData.bookOrder = { all: [] };
     userData.stats = { totalBooks: 0, notesCount: 0 };
+    // 初めの並びに無い数だけのウィジェット (イシュー#1188 で初めの並びから外した) は、置いた人の並びとして保存済みの形で始める
+    userData._storage = { ...(userData._storage || {}), main: { home: { widgets: [{ id: 'counter-total', span: 3 }, { id: 'recent-books', span: 9 }] } } };
     return { userData: JSON.stringify(userData), library: JSON.stringify(library) };
 }
 

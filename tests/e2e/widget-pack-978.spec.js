@@ -15,7 +15,7 @@ const REMOTE = 'plugins/widget-pack/data/pinned-memo.json';
 const MEMO_KEY = 'bookshelf_pinnedMemo_v1';
 const TOP = 'https://bookshelf.asayake.org/top';
 const STARTER = `Asayake Reads で、ほかの人の記事を読めます。\n\n[ほかの人が公開した記事を見る](${TOP})`;
-const DEFAULT_CORE_COUNT = 8; // js/dashboard.js の DEFAULT_LAYOUT
+const DEFAULT_CORE_COUNT = 4; // js/dashboard.js の DEFAULT_LAYOUT
 
 const memoBox = (page) => page.locator('#dashboard-grid textarea.widget-pinned-memo');
 const memoWrap = (page) => page.locator('#dashboard-grid .wp-pm');
@@ -123,8 +123,8 @@ test('(2) 空の保存先でホームを開くと、today-pick の直後にハ�
     await goHome(page);
     await expect(memoView(page)).toBeVisible({ timeout: 20_000 });
     const ids = await homeIds(page);
-    expect(ids).toHaveLength(DEFAULT_CORE_COUNT + 1);
-    expect(ids[ids.indexOf('today-pick') + 1]).toBe('pinned-memo');
+    expect(ids).toHaveLength(DEFAULT_CORE_COUNT + 2);
+    expect(ids.slice(ids.indexOf('today-pick') + 1, ids.indexOf('today-pick') + 3)).toEqual(['year-goal', 'pinned-memo']);
 
     const link = memoView(page).locator('a');
     await expect(link).toHaveText('ほかの人が公開した記事を見る');
@@ -200,7 +200,7 @@ test('(4) ピン留めメモを空で置いている保存先には初めの本�
 });
 
 // ===== (5) 切る・外す =====
-test('(5) widget-pack を切った保存先では既定のホームが前と同じ8枚', async ({ page }) => {
+test('(5) widget-pack を切った保存先では既定のホームが本体の4枚', async ({ page }) => {
     await bootWithPluginStore(page, { files: { 'private/settings.json': JSON.stringify({ disabledPlugins: ['widget-pack'] }) } });
     await goHome(page);
     await expect(page.locator('#dashboard-grid .dashboard-widget').first()).toBeVisible();
@@ -208,6 +208,7 @@ test('(5) widget-pack を切った保存先では既定のホームが前と同�
     const ids = await homeIds(page);
     expect(ids).toHaveLength(DEFAULT_CORE_COUNT);
     expect(ids).not.toContain('pinned-memo');
+    expect(ids).not.toContain('year-goal');
 });
 
 test('(5) ピン留めメモを外すと並びから消え本文は残り、「ウィジェット追加」で足すと同じ本文が出る', async ({ page }) => {

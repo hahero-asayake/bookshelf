@@ -16,7 +16,8 @@
  *    saveLayout の _keepHiddenRows が残す＝MIGRATE_WIDGETS には入れない)
  *   既定の並び = defaultLayout() = DEFAULT_LAYOUT に、registerWidget の defaultLayout で申告した
  *   プラグインの部品を after の直後へ差した物 (イシュー#978・本体は id を名指ししない)。並びを一度も
- *   保存していない人 (home.widgets が空) と「最初の並びに戻す」だけが使う＝既に並びを持つ人には足さない。
+ *   保存していない人 (home.widgets の欄が無い) と「最初の並びに戻す」だけが使う＝既に並びを持つ人には足さない。
+ *   空の並び [] は全部外した人の形＝既定の並びに戻さず、空の形 (_emptyHomeEl) を出す (イシュー#1188)。
  *   (reading-stats は旧プラグインを既定機能化。heatmap/monthly-additions/rating-dist は
  *    reading-stats に集約して廃止 — MIGRATE_WIDGETS で旧レイアウトを移行)
  */
@@ -80,15 +81,11 @@ class BookshelfDashboard {
     }
 
     static DEFAULT_LAYOUT = [
-        { id: 'counter-total',        span: 3 },
-        { id: 'counter-shelves',      span: 3 },
-        { id: 'counter-this-month',   span: 3 },
-        { id: 'counter-unrated',      span: 3 },
         // recent-books と today-pick は PC は同じ行 (9+3)・スマホは縦に積む (全幅・イシュー#986→#990)。registry の defaultSpan (足す時の幅) は別
         { id: 'recent-books',         span: 9, spanMobile: 'full' },
         { id: 'today-pick',           span: 3, spanMobile: 'full' },
-        { id: 'bookshelf-highlights', span: 12 },
-        { id: 'reading-stats',        span: 12 }
+        { id: 'reading-stats',        span: 12 },
+        { id: 'bookshelf-highlights', span: 12 }
     ];
 
     // 「最近追加した本」で一緒に入れた本とみなす、隣同士の入れた時刻の差の上限 (ms)。1回の取り込みの実測の最大は 51ms (3000冊・遅い CPU)。
@@ -162,7 +159,7 @@ class BookshelfDashboard {
     }
 
     /**
-     * userData._storage.main.home.widgets を返す (空なら既定の並び defaultLayout()・イシュー#978)。
+     * userData._storage.main.home.widgets を返す (欄が無い時だけ既定の並び defaultLayout()・イシュー#978・#1188)。
      * 各エントリには配置インスタンスを一意に指す `uid` (= `id#index`) を付与する。
      * これで同一ウィジェットを複数配置しても、削除・幅変更・並び替えが正しいインスタンスに効く。
      * (uid は派生値で保存しない。ストアの並びが安定している限り getLayout 間で一致する)
@@ -170,7 +167,7 @@ class BookshelfDashboard {
      */
     getLayout() {
         const home = this.app.userData?._storage?.main?.home;
-        const src = (home && Array.isArray(home.widgets) && home.widgets.length > 0)
+        const src = (home && Array.isArray(home.widgets))
             ? home.widgets
             : this.defaultLayout();
         // 廃止ウィジェットの移行 + 未知 id 除去。移行先 (読書統計) は重複生成しないよう 1 つに寄せる。
@@ -233,10 +230,10 @@ class BookshelfDashboard {
     /**
      * イシュー#830: 今は描けない行 (registry に無く廃止 id でもない＝切っている/消したプラグインの部品) を、
      * 保存済みの並びで直前に在った描ける行の後ろ (無ければ先頭) へ戻す。プラグインを戻すと元の位置に出る。
-     * 描ける行が1つも無い時 (全部外した) は既定の配置へ戻る今の動きを保つため何も足さない。
+     * 描ける行が1つも無い時 (全部外した) も残す (イシュー#1188)。
      */
     _keepHiddenRows(stored, rows) {
-        if (!stored.length || !rows.length) return rows;
+        if (!stored.length) return rows;
         const D = BookshelfDashboard;
         const hidden = (w) => w && w.id && !this._registry[w.id] && !D.MIGRATE_WIDGETS[w.id];
         if (!stored.some(hidden)) return rows;
@@ -432,6 +429,12 @@ class BookshelfDashboard {
 
         appendHoles(layout.length); // 最後の行の残り
 
+        // 描ける行が1つも無い時は空の形。プラグインを読み終える前は、後から出る部品が在るかもしれないので出さず、
+        // 読み終えた所 (app._runStartupTail) がこの印を見て描き直す (イシュー#1188)。編集モードは下の追加カードが在る
+        const noCards = !layout.length && !this.editMode;
+        this._emptyWaiting = noCards && !this.app._pluginsLoadedOnce;
+        if (noCards && !this._emptyWaiting) grid.appendChild(this._emptyHomeEl());
+
         // 編集モード中、末尾に「+ ウィジェット追加」dashed カードを追加 (モックアップ準拠)。
         // 同一ウィジェットを複数置けるので、配置済みかどうかに関わらず常に表示する。
         if (this.editMode) {
@@ -452,6 +455,16 @@ class BookshelfDashboard {
         this._bindEvents();
         // イシュー#931: 設定の面が開いている間はカードが作り直されても面を置き直す (高さが変わるとすぐ下がずれる)
         this._settingsReplace?.();
+    }
+
+    // 全部外した時の空の形。本棚の空の形 (_buildBookshelfEmptyState) と同じ class を使う
+    _emptyHomeEl() {
+        const el = document.createElement('div');
+        el.className = 'bookshelf-empty dashboard-empty';
+        el.innerHTML = `<p class="bse-title">ウィジェットはありません。</p>
+            <button type="button" class="btn btn-primary btn-small" aria-haspopup="dialog">ウィジェットを追加</button>`;
+        el.querySelector('button').addEventListener('click', () => this._openWidgetPicker());
+        return el;
     }
 
     // 部品1つの、今の格子での幅 (列数)。PC は span (12列)、スマホは half=1 / full=2 (2列)。
@@ -997,6 +1010,17 @@ class BookshelfDashboard {
         if (focus) btn?.focus();
     }
 
+    // ［元に戻す］を出した時の保存先を控え、押した時も同じ保存先かを答える関数を返す。替わった保存先へ前の並びを書かないため
+    // (端末のフォルダの選び直しは、ページを読み直さずに替わる・イシュー#1188)
+    _sameStoreCheck() {
+        const now = () => {
+            const S = window.SyncConfigManager;
+            return [S ? S.destinationKey(S.load()) : '', this.app.obsidianDirHandle || null];
+        };
+        const [key, dir] = now();
+        return () => { const [k, d] = now(); return k === key && d === dir; };
+    }
+
     // 案A: 「最初の並びに戻す」。確認を1回出し、既定の並びへ。UndoToast で1段戻せる (保存の行をそのまま戻す)。
     // 切っているプラグインの部品の行は saveLayout (#830 の _keepHiddenRows) が残す＝プラグインを戻すと出る。
     async _resetLayout() {
@@ -1007,7 +1031,9 @@ class BookshelfDashboard {
         });
         if (!ok) return;
         const home = this.app.userData?._storage?.main?.home;
-        const before = (home && Array.isArray(home.widgets)) ? home.widgets.map(w => ({ ...w })) : [];
+        // null = 欄が無い (まだ変えていない人)。全部外した人の [] と分ける (イシュー#1188)
+        const before = (home && Array.isArray(home.widgets)) ? home.widgets.map(w => ({ ...w })) : null;
+        const sameStore = this._sameStoreCheck();
         this._picking = null;
         this._menuOpen = null;
         this._removeWidgetMenu();
@@ -1017,7 +1043,13 @@ class BookshelfDashboard {
         if (window.UndoToast) {
             window.UndoToast.show('最初の並びに戻しました。', {
                 onUndo: async () => {
-                    this.app.userData._storage.main.home.widgets = before;
+                    if (!sameStore()) return;
+                    const main = this.app.userData._storage.main;
+                    if (before) main.home = { ...main.home, widgets: before };
+                    else if (main.home) {
+                        delete main.home.widgets;
+                        if (!Object.keys(main.home).length) delete main.home; // 変える前の main.json と同じ形にする
+                    }
                     await this.app.saveUserData();
                     this.render();
                     this._announce('前の並びに戻しました。');
@@ -1095,6 +1127,7 @@ class BookshelfDashboard {
         if (index < 0) return;
         const { uid: _u, ...removed } = all[index];
         const layout = all.filter(w => w.uid !== uid);
+        const sameStore = this._sameStoreCheck();
         await this.saveLayout(layout);
         this.render();
         const label = this._registry[removed.id]?.label || removed.id;
@@ -1102,6 +1135,7 @@ class BookshelfDashboard {
         if (window.UndoToast) {
             window.UndoToast.show(`「${label}」を外しました。`, {
                 onUndo: async () => {
+                    if (!sameStore()) return;
                     const cur = this.getLayout();
                     cur.splice(Math.min(index, cur.length), 0, removed);
                     await this.saveLayout(cur);
