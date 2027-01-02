@@ -1683,7 +1683,12 @@ class _BookDetailMethods {
             else { modal.style.removeProperty('--fs-kb'); modal.removeAttribute('data-fs-kb'); }
             const ed = typeof getEditor === 'function' ? getEditor() : null;
             const cm = ed && ed.codemirror;
-            if (cm) { try { cm.refresh(); if (cm.hasFocus()) cm.scrollIntoView(null); } catch (_) { /* 測り直せなくても止めない */ } }
+            if (!cm) return;
+            // 測り直しは画面の字を値から描き直す＝まだ値へ写っていない字 (打って80ms 以内) が消える。先に写す (イシュー#1189)
+            const remeasure = () => { try { this._mdeFlushPending(ed); cm.refresh(); if (cm.hasFocus()) cm.scrollIntoView(null); } catch (_) { /* 測り直せなくても止めない */ } };
+            const composing = cm.display.input.composing;
+            if (!composing || composing.done) remeasure();
+            else cm.getInputField().addEventListener('compositionend', remeasure, { once: true }); // 変換の途中は描き直さず、決まってから
         });
         return () => { off(); modal.style.removeProperty('--fs-kb'); modal.removeAttribute('data-fs-kb'); };
     }

@@ -2904,20 +2904,27 @@ class _ArticleEditorMethods {
             e.preventDefault();
             inp.blur();
         });
+        // まとめて入った字 (貼り付け・音声入力など) の改行を空白にするのは、全部が入り終わってから。
+        // WebKit は、字と改行を1つずつ、そのつど input を出しながら入れる事が在り、途中で欄を書き換えると残りの字が入らない
+        let tidy = 0;
         // 画面のキーボードには、Enter の keydown が届かず改行だけが来る物が在る
         inp.addEventListener('beforeinput', (e) => {
             if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
+            if (tidy) return; // 改行を含む字がまとめて入っている途中 (下の tidy)
             e.preventDefault();
             if (!window.Surface.isComposing(e)) inp.blur();
         });
         inp.addEventListener('input', () => {
-            if (/[\r\n]/.test(inp.value)) { // 貼り付けで入った改行
+            if (!tidy) tidy = setTimeout(() => {
+                tidy = 0;
+                if (!/[\r\n]/.test(inp.value)) return;
                 const at = oneLine(inp.value.slice(0, inp.selectionStart) + '|').length - 1;
                 inp.value = oneLine(inp.value);
                 inp.setSelectionRange(at, at);
-            }
+                fit();
+            }, 0);
             fit();
-            src.value = inp.value;
+            src.value = oneLine(inp.value);
             src.dispatchEvent(new Event('input', { bubbles: true }));
         });
         let width = 0;

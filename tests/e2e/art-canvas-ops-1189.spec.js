@@ -64,10 +64,11 @@ for (const w of [1280, 390, 360]) {
             expect((await box()).h).toBeLessThan(60);
             // 貼り付けの改行は空白1つ・終わりの改行は捨てる。カーソルは貼った字の後ろ
             await page.keyboard.insertText('の一行目\r\n二行目\n');
-            expect(await title(page).evaluate((e) => [e.value, e.selectionStart])).toEqual(['短い題の一行目 二行目', 11]);
+            const now = () => title(page).evaluate((e) => [e.value, e.selectionStart]);
+            await expect.poll(now).toEqual(['短い題の一行目 二行目', 11]);
             await page.keyboard.press('Home');
             await page.keyboard.insertText('前\n');
-            expect(await title(page).evaluate((e) => [e.value, e.selectionStart])).toEqual(['前 短い題の一行目 二行目', 2]);
+            await expect.poll(now).toEqual(['前 短い題の一行目 二行目', 2]);
             await expect(page.locator('#art-title')).toHaveValue('前 短い題の一行目 二行目');
             // 変換を決める Enter では終わらない
             const go = (o) => title(page).evaluate((e, x) => { e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...x })); }, o);
@@ -152,8 +153,27 @@ for (const w of [1280, 390, 360]) {
             await page.evaluate(() => { const vv = window.visualViewport; Object.defineProperty(vv, 'height', { configurable: true, get: () => 460 }); vv.dispatchEvent(new Event('resize')); });
             await expect.poll(bottom).toBeLessThanOrEqual(460);
             expect(await bottom()).toBeGreaterThan(380);
-            const caret = await page.locator('#art-edit-view .CodeMirror-cursor').first().boundingBox();
-            expect(caret.y + caret.height).toBeLessThanOrEqual(await bottom() + 1);
+            // カーソルの居る行の下の端 (スマホの入力は contenteditable で、カーソルの要素が無い)
+            const caret = () => cm.evaluate((e) => {
+                const cur = e.querySelector('.CodeMirror-cursor'); const n = window.getSelection().anchorNode;
+                return (cur || (n.nodeType === 1 ? n : n.parentElement).closest('.CodeMirror-line')).getBoundingClientRect().bottom;
+            });
+            await expect.poll(async () => await caret() - await bottom()).toBeLessThanOrEqual(1);
+            expect(await caret()).toBeGreaterThan(0);
+            // 打った直後 (値へ写る前) と変換の途中にキーボードの高さが変わっても、字が残る
+            await cm.evaluate((e) => {
+                const vv = window.visualViewport; const c = e.CodeMirror; const inp = c.getInputField();
+                const kb = (h) => { Object.defineProperty(vv, 'height', { configurable: true, get: () => h }); vv.dispatchEvent(new Event('resize')); };
+                document.execCommand('insertText', false, '直後の字');
+                kb(440);
+                if (!inp.isContentEditable) return;
+                inp.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+                document.execCommand('insertText', false, '変換の字');
+                kb(430);
+                inp.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '変換の字' }));
+            });
+            const typed = () => cm.evaluate((e) => [e.CodeMirror.getValue().split('直後の字').length - 1, e.CodeMirror.getValue().split('変換の字').length - 1, e.querySelector('[contenteditable="true"]') ? 1 : 0]);
+            await expect.poll(async () => { const [x, y, ce] = await typed(); return [x, y === ce]; }).toEqual([1, true]);
             await page.evaluate(() => { const vv = window.visualViewport; delete vv.height; document.activeElement.blur(); vv.dispatchEvent(new Event('resize')); });
             await expect.poll(async () => Math.round(800 - await bottom())).toBe(Math.round(gap));
             await page.locator('#art-fs-done').click();

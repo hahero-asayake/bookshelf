@@ -8601,12 +8601,12 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 /* 帯 (設計書24 L-7・O-10・イシュー#1189): どの幅でも高さ52・1段。「←」と「…」は見た目36・押せる範囲44。
    縮むのは題だけで、保存の状態と「あと n つ」は切らない (失敗の長い文だけ2行に折る) */
 #art-edit-view.is-finish[data-art-mode="edit"] { padding-top: 0; } /* 帯は画面の一番上から */
-#art-edit-view.is-finish .art-hd { box-sizing: border-box; height: 52px; flex: none; flex-wrap: nowrap; gap: 12px; }
+#art-edit-view.is-finish .art-hd { box-sizing: border-box; height: 52px; flex: none; flex-wrap: nowrap; gap: 12px; margin-left: -8px; } /* 左へ8＝「←」の絵の端を、下の中身の左端にそろえる */
 #art-edit-view.is-finish .art-hd .art-hd-title { flex: 1 1 0; order: 0; gap: 0; }
 #art-edit-view.is-finish .art-hd #art-publish-header .art-hd-lbl { display: inline; }
 #art-edit-view.is-finish .art-hd #art-back,
 #art-edit-view.is-finish .art-hd #art-more-btn { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: 36px; height: 36px; min-width: 0; min-height: 0; padding: 0; }
-#art-edit-view.is-finish .art-hd #art-back { margin-left: -8px; border: 0; background: none; color: var(--accent-text); }
+#art-edit-view.is-finish .art-hd #art-back { border: 0; background: none; color: var(--accent-text); }
 #art-edit-view.is-finish .art-hd #art-back svg { width: 20px; height: 20px; }
 #art-edit-view.is-finish .art-hd #art-more-btn .h-icon { margin: 0; }
 #art-edit-view.is-finish .art-hd #art-back::after,
@@ -8638,8 +8638,7 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     #art-edit-view.is-finish[data-art-mode="edit"] .art-hd .art-hd-publish-group { display: block; }
     #art-edit-view.is-finish .art-hd #art-publish-header .art-hd-lbl { display: inline; }
     #art-edit-view.is-finish .art-hd #art-publish-header { min-height: 44px; white-space: nowrap; }
-    #publish-pages-modal .art-modal-content.art-editing #art-edit-view.is-finish .art-hd { padding: 0 10px 0 8px; gap: 8px; }
-    #art-edit-view.is-finish .art-hd #art-back { margin-left: 0; } /* 箱の左端8・絵の左端16＝本の詳細と読書ノートの帯と同じ線 */
+    #publish-pages-modal .art-modal-content.art-editing #art-edit-view.is-finish .art-hd { padding: 0 10px 0 8px; gap: 8px; margin-left: 0; } /* 「←」の箱の左端8・絵の左端16＝本の詳細と読書ノートの帯と同じ線 */
     /* 1行目＝題・2行目＝「保存済み・あと1つ」 */
     #art-edit-view.is-finish[data-art-mode] .art-hd .art-hd-title { flex-flow: row wrap; align-content: center; align-items: center; gap: 0; }
     #art-edit-view.is-finish .art-hd .art-title-text { flex: 0 0 100%; font-size: 0.95rem; line-height: 1.35; padding: 0; }
@@ -8665,6 +8664,9 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     #art-edit-view.is-finish .art-hd .art-hd-title.is-tight .art-save-status ~ .art-needs:not(.is-probe)::before { content: none; }
     /* 失敗と操作の途中は、いつもそちらだけ */
     #art-edit-view.is-finish .art-hd-title:has(.art-save-status:is(.is-error, .is-busy)) .art-needs { display: none; }
+}
+@media (max-width: 380px) { /* 360: 失敗の文「保存できませんでした（再ログインが必要）」を2行に収める (3行だと帯の上下へ出る) */
+    #art-edit-view.is-finish .art-hd .art-save-status.is-error { letter-spacing: -0.06em; }
 }
 
 /* 構成A: キーボード表示中の補助バー (イシュー#276 step3・モック pair-A-kb)。
