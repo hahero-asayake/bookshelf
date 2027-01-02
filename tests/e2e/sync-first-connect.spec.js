@@ -70,7 +70,7 @@ test('初回に設定画面からフォルダをつなぐと、保存先の設�
     await connectFolderFromWelcome(page);
     expect.soft((await readSyncConfig(page))?.method ?? null, '保存先の設定 (bookshelf_sync) の method').toBe('local');
 
-    await expect(page.locator('.status-checking')).toHaveCount(0); // 起動が終わってから閉じる
+    await expect(page.locator('#settings-modal')).toBeVisible(); // 読み直した後に設定が開き直ってから閉じる (起動の画面の間の Esc は効かない)
     await page.keyboard.press('Escape'); // 節へ直に入ったので、1回で設定ごと閉じる
     await expect(page.locator('#settings-modal')).toBeHidden();
     await expect(page).not.toHaveURL(/#\/settings/); // 戻り切る前に読み直すと、設定が開き直る
@@ -85,7 +85,7 @@ test('修正前にフォルダをつないだ人 (フォルダは残り、保存
     await mockFolderPicker(page, FOLDER);
     await openApp(page);
     await connectFolderFromWelcome(page);
-    await expect(page.locator('.status-checking')).toHaveCount(0); // 起動が終わってから閉じる
+    await expect(page.locator('#settings-modal')).toBeVisible(); // 読み直した後に設定が開き直ってから閉じる (起動の画面の間の Esc は効かない)
     await page.keyboard.press('Escape'); // 節へ直に入ったので、1回で設定ごと閉じる
     await expect(page.locator('#settings-modal')).toBeHidden();
     await expect(page).not.toHaveURL(/#\/settings/); // 戻り切る前に読み直すと、設定が開き直る
@@ -105,7 +105,7 @@ for (const method of ['hub', 'github']) {
         await mockFolderPicker(page, FOLDER);
         await openApp(page);
         await connectFolderFromWelcome(page);
-        await expect(page.locator('.status-checking')).toHaveCount(0); // 起動が終わってから閉じる
+        await expect(page.locator('#settings-modal')).toBeVisible(); // 読み直した後に設定が開き直ってから閉じる (起動の画面の間の Esc は効かない)
         await page.keyboard.press('Escape'); // 節へ直に入ったので、1回で設定ごと閉じる
         await expect(page.locator('#settings-modal')).toBeHidden();
         await expect(page).not.toHaveURL(/#\/settings/); // 戻り切る前に読み直すと、設定が開き直る
@@ -126,7 +126,6 @@ test('何もつないでいない初回は、保存先セレクトの初期表�
     await expect(methodSelect(page)).toBeVisible();
     await expect(methodSelect(page)).toHaveValue('hub');
 
-    await expect(page.locator('.status-checking')).toHaveCount(0); // 起動が終わってから閉じる
     await page.keyboard.press('Escape'); // 節へ直に入ったので、1回で設定ごと閉じる
     await expect(page.locator('#settings-modal')).toBeHidden();
     await expect(page).not.toHaveURL(/#\/settings/); // 戻り切る前に読み直すと、設定が開き直る

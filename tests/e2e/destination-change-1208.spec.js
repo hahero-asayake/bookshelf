@@ -176,6 +176,7 @@ test.describe('フォルダ', () => {
         const before = [JSON.stringify(filesOf(hub)), await device(page), await keptHandles(page)];
         await pickFolder(page, null);
         expect(await destination(page)).toBe('hub');
+        await expect(page.locator('#obsidian-sync-path')).toHaveText('未選択'); // 今の保存先の名前 (Asayake アカウント) をフォルダの名前として出さない
         expect([JSON.stringify(filesOf(hub)), await device(page), await keptHandles(page)]).toEqual(before);
         expect(await boxesOf(page)).toEqual([]);
     });

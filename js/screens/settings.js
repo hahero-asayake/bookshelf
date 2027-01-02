@@ -267,7 +267,13 @@ class _SettingsMethods {
         const current = SyncConfigManager.isConfigured() && SyncConfigManager.load().method === 'local';
         desc.textContent = picked ? '適用後、保存先がこの端末のフォルダに変わります。'
             : current && this.obsidianDirHandle ? '現在の保存先は「この端末のフォルダ」です。' : 'フォルダの選択が必要です。';
-        if (picked) { path.textContent = picked.name; path.title = picked.name; path.classList.remove('is-error'); }
+        // ほかの保存先を使っている間にこの欄を見ている時は、その保存先の名前 (「Asayake アカウント」など) をフォルダの名前として出さない
+        const fromOther = this.syncMethod !== 'local' && document.getElementById('sync-method-select')?.value === 'local';
+        if (picked || fromOther) {
+            path.textContent = picked ? picked.name : '未選択';
+            path.title = picked ? picked.name : '';
+            path.classList.remove('is-error');
+        }
     }
 
     async _loadBasepathBrowser(path) {

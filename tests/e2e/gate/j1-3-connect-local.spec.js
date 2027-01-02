@@ -34,7 +34,7 @@ test('@gate J1-3 J1-4 PC で保存先を「この端末のフォルダ」にし�
     });
 
     await test.step('操作: Esc で設定を閉じてホームに戻る', async () => {
-        await expect(page.locator('.status-checking')).toHaveCount(0); // 起動が終わってから閉じる
+        await expect(page.locator('#settings-modal')).toBeVisible(); // 読み直した後に設定が開き直ってから閉じる (起動の画面の間の Esc は効かない)
         await page.keyboard.press('Escape'); // 節へ直に入ったので、1回で設定ごと閉じる
         await expect(page.locator('#settings-modal')).toBeHidden();
         await expect(page).not.toHaveURL(/#\/settings/); // 戻り切る前に読み直すと、設定が開き直る

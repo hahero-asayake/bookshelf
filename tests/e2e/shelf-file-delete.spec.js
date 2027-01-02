@@ -76,7 +76,6 @@ async function bootWithLocalFolder(page) {
     await openSettingsByClick(page, 'sync-section');
     await chooseFolderForTest(page);
     await expect.poll(() => local.has(shelfFile('all')), { message: '選んだフォルダが初期化される' }).toBe(true);
-    await expect(page.locator('.status-checking')).toHaveCount(0); // 起動の後半の描き直しで、開いたメニューが閉じないように
     await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
     return local;

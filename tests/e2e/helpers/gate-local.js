@@ -129,6 +129,9 @@ export async function chooseFolderForTest(page) {
     if (!(await reloaded())) await save.click();
     await expect.poll(reloaded, { message: '読み直す', timeout: 30_000 }).toBe(true);
     await waitForAppLoaded(page);
+    // 起動の画面が消えるまで待つ: 適用した直後の端末は空なので、フォルダを読み終えてから画面 (開いていた設定) が出る。
+    // 字は隠れている間に先に入るため、字だけを待って Esc を押すと、効かないまま後から設定が開く (イシュー#1208)
+    await page.locator('#loading').waitFor({ state: 'hidden', timeout: 30_000 });
 }
 
 // ---- イシュー#590 (門のE2E J1〜J4) で足した分 ----

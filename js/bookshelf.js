@@ -5931,11 +5931,10 @@ class VirtualBookshelf {
         const pathEl = document.getElementById('obsidian-sync-path');
         if (!pathEl) return;
         const reconnect = state === 'reconnect';
-        this._reflectFolderUseRow();
-        if (this._pickedFolder) return; // 選んで、まだ適用していないフォルダの名前を出している (_reflectFolderUseRow)
         pathEl.textContent = state === 'disconnected' ? '未選択' : reconnect ? `${folderName || ''}（要再接続）` : folderName;
         pathEl.title = state === 'disconnected' ? '' : (folderName || '');
         pathEl.classList.toggle('is-error', reconnect);
+        this._reflectFolderUseRow(); // 保存先をこの端末のフォルダに変える途中なら、選んだフォルダの名前か「未選択」に直す
     }
 
     // 旧 _updateExportDirDisplay は R-2 で廃止 (公開出力先は同期先の public/ に統合)
