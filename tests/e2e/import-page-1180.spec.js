@@ -4,6 +4,8 @@
 import { test, expect, blockExternalForTest } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { waitForAppLoaded } from './helpers/app-misc.js';
+import { mockAmazonLibraryForTest } from './helpers/gate-amazon.js';
+import { bootWithPluginStore, PLUGIN_STORE_HUB } from './helpers/plugin-store.js';
 
 const read = (f) => readFileSync(new URL(`../fixtures/${f}`, import.meta.url), 'utf8');
 const ITEMS = ['霧の港の地図職人', '駅前の古い時計店', '夜明けまでの航海日誌'].map((title, i) => ({ title, authors: '見本', acquiredTime: Date.UTC(2026, 4, 1 + i), readStatus: 'UNKNOWN', asin: `B0TORI000${i + 1}`, productImage: '' }));
@@ -142,7 +144,7 @@ for (const width of [1280, 390]) {
             const box = (kind) => page.evaluate((p) => {
                 const r = (e) => { if (!e || !e.getClientRects().length) return null; const q = e.getBoundingClientRect(); return [q.left, q.top, q.width].map(Math.round); };
                 const f = document.querySelector(p.face), h = f.querySelector('.shelves-head');
-                return { 面: r(f), 帯: [...r(h), Math.round(h.getBoundingClientRect().height)], 戻る: r(document.querySelector(p.back)), 印: r(h.querySelector('.shelves-head-icon')), 題の左: r(h.querySelector('h2'))[0], 箱: r([...document.querySelectorAll(`${p.body} > div, ${p.body} > div > div`)].find((e) => getComputedStyle(e).borderTopWidth === '1px')) };
+                return { 面: r(f), 帯: [...r(h), Math.round(h.getBoundingClientRect().height)], 戻る: r(document.querySelector(p.back)), 印: r(h.querySelector('.shelves-head-icon')), 題の左: r(h.querySelector('h2'))[0], 箱: r([...document.querySelectorAll(`${p.body} *`)].find((e) => e.checkVisibility() && getComputedStyle(e).borderTopWidth === '1px')) };
             }, PAGES[kind]);
             await start(page);
             await leftColumn(page, 'shelves');
@@ -292,3 +294,233 @@ for (const width of [1280, 390]) {
         });
     });
 }
+
+// ---- 中身 (手順2つ・畳む行・待ちの箱・青いボタン) とスマホの入口。スマホかパソコンかは端末 (UA) で分かれる
+const HUB = 'https://hub.example.test';
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+const HIGHLIGHTS = [{ asin: 'B0PS000001', title: '見本の本', author: '見本', items: [{ text: '作り物の一文。', location: '10' }, { text: '作り物の二文目。', location: '20' }] }];
+
+async function seed(page, { hash = '#/home', hub = null } = {}) {
+    await page.addInitScript(([u, l, h]) => {
+        if (sessionStorage.getItem('s1180')) return;
+        sessionStorage.setItem('s1180', '1');
+        localStorage.setItem('virtualBookshelf_userData', u);
+        localStorage.setItem('virtualBookshelf_library', l);
+        localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', methodChosen: true, ...(h ? { hub: { apiBase: h } } : {}) }));
+    }, [read('fixture-userdata.json'), read('fixture-library.json'), hub]);
+    await page.goto(`index.html${hash}`);
+    await waitForAppLoaded(page);
+}
+/** 中継の模擬 (1回読むと消える)。コンテキストに掛けると、アプリと開いたタブの両方に効く */
+async function relayBox(context, base) {
+    const box = new Map();
+    await context.route((u) => u.href.startsWith(`${base}/kindle/relay`), (r) => {
+        const q = r.request();
+        if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+        if (q.method() === 'POST') { const b = JSON.parse(q.postData()); box.set(b.id, b.items); return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: '{"ok":true}' }); }
+        const id = new URL(q.url()).pathname.split('/').pop(), items = box.get(id) || null;
+        box.delete(id);
+        return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ items }) });
+    });
+    return box;
+}
+const openFromPlus = async (page) => { await page.locator('#sidebar-add-bookshelf').click(); await page.locator('#sidebar-add-menu [data-act="import"]').click(); await expect(page.locator('#import-modal')).toBeVisible(); };
+const isOpen = (page, sel) => page.locator(sel).evaluate((e) => e.open);
+// ページの中で、見えている青いボタンの id
+const blue = (page) => page.evaluate(() => [...document.querySelectorAll('#import-modal .btn-primary')].filter((e) => e.checkVisibility()).map((e) => e.id));
+// 待ちの箱が、ボタンのすぐ下 (間20以内・同じ左端) に見えているか
+const underButton = (page, btn) => page.evaluate((b) => {
+    const s = document.querySelector('#import-relay-status'), q = document.querySelector(b);
+    if (!s.checkVisibility() || !q.checkVisibility()) return 'hidden';
+    const a = q.getBoundingClientRect(), c = s.getBoundingClientRect(), d = c.top - a.bottom;
+    return d >= 0 && d <= 20 && Math.abs(c.left - a.left) <= 1 ? 'ok' : `${Math.round(d)} ${Math.round(c.left - a.left)}`;
+}, btn);
+const pickAndImport = async (page) => {
+    await expect(page.locator('#book-list .book-selection-item')).toHaveCount(3, { timeout: 20_000 });
+    await page.locator('#book-0').check();
+    await page.locator('#book-2').check();
+    await page.locator('#import-selected-books').click();
+    await expect(page.locator('#import-results .stat-value.success')).toHaveText('2');
+    const titles = () => page.evaluate(() => JSON.parse(localStorage.getItem('virtualBookshelf_library')).books.map((b) => b.title));
+    await expect.poll(titles).toEqual(expect.arrayContaining([ITEMS[0].title, ITEMS[2].title]));
+    await page.reload();
+    await waitForAppLoaded(page);
+    expect(await titles()).toEqual(expect.arrayContaining([ITEMS[0].title, ITEMS[2].title]));
+    expect(await titles()).not.toContain(ITEMS[1].title);
+};
+
+test.describe('本を取り込むページの中身 パソコン', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test('初めての人: 本の手順だけが開き、2つの行は畳まれ、青いボタンは1つ', async ({ page }) => {
+        await seed(page);
+        await openFromPlus(page);
+        await expect(page.locator('#import-lane-pc .import-steps > li')).toHaveCount(2);
+        expect(await isOpen(page, '#import-setup-pc')).toBe(true);
+        expect(await isOpen(page, '#import-hl-lane')).toBe(false);
+        expect(await isOpen(page, '#import-method-data')).toBe(false);
+        expect(await blue(page)).toEqual(['open-amazon-for-import']);
+        await expect(page.locator('#import-hl-lane > summary')).toContainText('まだ取り込んでいません。');
+        await expect(page.locator('#import-method-data > summary')).toContainText('ブックマークが使えない時はこちら');
+        await expect(page.locator('#import-mobile-note')).toBeHidden();
+        await expect(page.locator('#import-relay-status')).toBeHidden();
+        const size = (s) => page.locator(s).evaluate((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)]);
+        expect(await size('#import-hl-lane')).toEqual([760, 54]);
+        expect(await size('#import-method-data')).toEqual([760, 54]);
+        expect((await size('#open-amazon-for-import'))[1]).toBe(36);
+        // 2つの行を開いても、青は増えない
+        await page.locator('#import-hl-lane > summary').click();
+        await expect(page.locator('#open-notebook-for-highlights')).toBeVisible();
+        await page.locator('#import-method-data > summary').click();
+        await expect(page.locator('#import-from-paste')).toBeVisible();
+        expect(await blue(page)).toEqual(['open-amazon-for-import']);
+    });
+
+    for (const relay of [false, true]) {
+        test(`${relay ? '中継' : '直接'}: 開く → 届く → 選ぶ → 取り込み終える → 読み直しても残る。待ちの箱は押したボタンのすぐ下`, async ({ page, context }) => {
+            await mockAmazonLibraryForTest(page, ITEMS);
+            if (relay) await relayBox(context, HUB);
+            await seed(page, { hub: relay ? HUB : null });
+            await openFromPlus(page);
+            const popupP = page.waitForEvent('popup');
+            await page.locator('#open-amazon-for-import').click();
+            const popup = await popupP;
+            await expect.poll(() => underButton(page, '#open-amazon-for-import')).toBe('ok');
+            await popup.locator('#gate-bookmarklet').click();
+            await pickAndImport(page);
+            expect(await isOpen(page, '#import-setup-pc')).toBe(false); // 取り込めた人は手順1が畳まれている
+            expect(await isOpen(page, '#import-method-data')).toBe(false);
+        });
+    }
+
+    test('待っている間に読み直しても、待ちの箱は押したボタンのすぐ下', async ({ page, context }) => {
+        await mockAmazonLibraryForTest(page, ITEMS);
+        await relayBox(context, HUB);
+        await seed(page, { hub: HUB });
+        await openFromPlus(page);
+        const popupP = page.waitForEvent('popup');
+        await page.locator('#open-amazon-for-import').click();
+        await (await popupP).close();
+        await page.reload();
+        await waitForAppLoaded(page);
+        await expect.poll(() => underButton(page, '#open-amazon-for-import')).toBe('ok');
+        await page.locator('#cancel-relay-wait').click();
+        await expect(page.locator('#import-relay-status')).toBeHidden();
+    });
+
+    for (const way of ['中継', '直接', '貼り付け']) {
+        test(`ハイライト (${way}): 確かめの欄が見え、その間だけ青は欄の［取り込む］`, async ({ page, context }) => {
+            await context.route('https://read.amazon.co.jp/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<title>模擬のノートブック</title>' }));
+            await bootWithPluginStore(page);
+            await waitForAppLoaded(page);
+            const box = await relayBox(page, PLUGIN_STORE_HUB); // ハブの模擬 (ページに掛かる) より先に当たるよう、後から掛ける
+            await openFromPlus(page);
+            const confirm = page.locator('#hl-import-confirm');
+            const deliver = async () => {
+                if (way === '貼り付け') {
+                    if (!(await isOpen(page, '#import-method-data'))) await page.locator('#import-method-data > summary').click();
+                    await page.locator('#kindle-paste-input').fill(JSON.stringify({ type: 'kindleHighlightsExport', items: HIGHLIGHTS }));
+                    await page.locator('#import-from-paste').click();
+                    return;
+                }
+                if (!(await isOpen(page, '#import-hl-lane'))) await page.locator('#import-hl-lane > summary').click();
+                const popupP = page.waitForEvent('popup');
+                await page.locator('#open-notebook-for-highlights').click();
+                const popup = await popupP;
+                await popup.waitForURL(/bs_relay=/);
+                await expect.poll(() => underButton(page, '#open-notebook-for-highlights')).toBe('ok');
+                await page.locator('#import-hl-lane > summary').click(); // 待つ間に畳んでも、届いたら開く
+                if (way === '中継') box.set(new URL(popup.url()).searchParams.get('bs_relay'), HIGHLIGHTS);
+                else await popup.evaluate((items) => window.opener.postMessage({ type: 'kindleHighlightsExport', ok: true, items }, '*'), HIGHLIGHTS);
+                await popup.close();
+            };
+            await deliver();
+            await expect(confirm).toBeVisible({ timeout: 20_000 });
+            await expect(confirm).toBeInViewport();
+            expect(await blue(page)).toEqual(['hl-import-apply']);
+            // 欄をしまう・行を畳むと、青は［Amazon の蔵書一覧を開く］へ戻る
+            await page.locator('#import-hl-lane > summary').click();
+            await expect.poll(() => blue(page)).toEqual(['open-amazon-for-import']);
+            await page.locator('#import-hl-lane > summary').click();
+            await expect.poll(() => blue(page)).toEqual(['hl-import-apply']);
+            // ほかの画面へ移って開き直しても、確かめ待ちは見える
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#import-modal')).toBeHidden();
+            await openFromPlus(page);
+            await expect(confirm).toBeVisible();
+            expect(await blue(page)).toEqual(['hl-import-apply']);
+            await page.locator('#hl-import-cancel').click();
+            await expect(confirm).toBeHidden();
+            expect(await blue(page)).toEqual(['open-amazon-for-import']);
+            await deliver();
+            await expect(confirm).toBeVisible({ timeout: 20_000 });
+            await page.locator('#hl-import-apply').click();
+            await expect(page.locator('#hl-import-result')).toBeVisible();
+            await expect(page.locator('#hl-import-last')).toContainText('（1冊・2件）');
+            expect(await blue(page)).toEqual(['open-amazon-for-import']);
+        });
+    }
+});
+
+test.describe('本を取り込むページの中身 スマホ', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, userAgent: IPHONE });
+    const fromSettings = async (page) => {
+        await page.locator('[data-mobile-nav="settings"]').click();
+        await page.locator('#settings-master .settings-cat[data-cat="library-section"]').click();
+        await page.locator('#import-kindle').click();
+        await expect(page.locator('#import-modal')).toBeVisible();
+    };
+    const phoneForm = async (page) => {
+        await expect(page.locator('#import-mobile-note')).toHaveText('Amazon からの取り込みは、パソコンで行います。スマホでは、保存した取り込みデータを読み込めます。');
+        await expect(page.locator('#import-lane-pc')).toBeHidden();
+        await expect(page.locator('#import-hl-lane')).toBeHidden();
+        expect(await isOpen(page, '#import-method-data')).toBe(true);
+        await expect(page.locator('#import-method-data > summary')).toHaveText('取り込みデータを渡す');
+    };
+
+    test('［本を取り込む］は設定の「蔵書」だけ。「＋」・「…」・検索の窓には無い', async ({ page }) => {
+        await seed(page, { hash: '#/bookshelf/all' });
+        await page.locator('#shelf-more').click();
+        await expect(page.locator('#shelf-more-menu [data-act="manual"]')).toBeVisible();
+        await expect(page.locator('#shelf-more-menu [data-act="import"]')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await page.locator('[data-mobile-nav="shelves"]').click();
+        await page.locator('#sidebar-add-bookshelf').click();
+        await expect(page.locator('#sidebar-add-menu [role="menuitem"]')).toHaveText(['本棚を追加', '本を手動で追加']);
+        await page.keyboard.press('Escape'); // メニュー
+        await page.keyboard.press('Escape'); // 引き出し
+        await expect(page.locator('body')).not.toHaveClass(/drawer-open/);
+        await page.locator('[data-mobile-nav="search"]').click();
+        await page.locator('#cmdk-input').fill('手動で追加');
+        await expect(page.locator('.cmdk-item', { hasText: '本を手動で追加' })).toBeVisible();
+        await page.locator('#cmdk-input').fill('取り込む');
+        await expect(page.locator('.cmdk-item', { hasText: '本を手動で追加' })).toHaveCount(0);
+        await expect(page.locator('.cmdk-item', { hasText: '本を取り込む' })).toHaveCount(0);
+        await page.goto('index.html#/home');
+        await waitForAppLoaded(page);
+        await fromSettings(page);
+        await phoneForm(page);
+    });
+
+    test('URL を直に開いても手順は出ない', async ({ page }) => {
+        await seed(page, { hash: '#/import' });
+        await expect(page.locator('#import-modal')).toBeVisible();
+        await phoneForm(page);
+    });
+
+    for (const way of ['貼り付け', 'ファイル']) {
+        test(`${way}: 開く → 渡す → 選ぶ → 取り込み終える → 読み直しても残る`, async ({ page }) => {
+            await seed(page);
+            await fromSettings(page);
+            if (way === '貼り付け') {
+                await page.locator('#kindle-paste-input').fill(JSON.stringify(ITEMS));
+                await page.locator('#import-from-paste').click();
+            } else {
+                await page.locator('#kindle-file-input').setInputFiles({ name: 'kindle.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(ITEMS)) });
+                await page.locator('#import-from-file').click();
+            }
+            await pickAndImport(page);
+        });
+    }
+});

@@ -316,7 +316,8 @@ class _BookshelfListMethods {
         const edit = { act: 'shelf-edit', icon: 'pencil', label: '本棚を編集', run: () => this.editBookshelf(bs.id) };
         const books = [
             { act: own ? 'manual-here' : 'manual', icon: 'book-plus', label: own ? 'この本棚に本を手動で追加' : '本を手動で追加', run: () => this.showAddBookModal(own ? { shelfKey: key } : (bs || id === 'all' ? {} : { smartKey: id })) },
-            { act: 'import', icon: 'download', label: '本を取り込む', run: () => this.showImportModal({ keep: true }) },
+            // スマホの［本を取り込む］は設定の「蔵書」だけ (ADR-280)。「＋」のメニューと検索の窓も同じ
+            ...(this._envFlags().sp ? [] : [{ act: 'import', icon: 'download', label: '本を取り込む', run: () => this.showImportModal({ keep: true }) }]),
         ];
         const write = own && this._artWriteEntryOn()
             ? [{ act: 'write', icon: 'file-text', label: 'この本棚の記事を作成', run: () => this._artStartFromShelf(key), refuse: () => this._artStartRefuse() }, null] : [];
@@ -333,7 +334,7 @@ class _BookshelfListMethods {
         this._artApplyStartBusy(); // 記事を開いている途中なら、一番上の行を押せない見た目にする
     }
 
-    // 見出し「本棚」の「＋」のメニュー (イシュー#1111・ADR-268): 本棚を追加・本を取り込む・本を手動で追加。
+    // 見出し「本棚」の「＋」のメニュー (イシュー#1111・ADR-268): 本棚を追加・本を取り込む (パソコンだけ・ADR-280)・本を手動で追加。
     // 作りは木の「⋯」と同じ (押すたびに作り、閉じたら消す・キーは重なり管理役の menuKeys)。もう一度押すと閉じる
     _toggleSidebarAddMenu(btn) {
         if (this._sidebarAddMenuClose) { this._sidebarAddMenuClose(); return; }
@@ -345,7 +346,7 @@ class _BookshelfListMethods {
         const ico = (n) => window.renderIcon(n, { size: 16 });
         menu.innerHTML = `
             <button type="button" role="menuitem" data-act="shelf">${ico('plus')}<span>本棚を追加</span></button>
-            <button type="button" role="menuitem" data-act="import">${ico('download')}<span>本を取り込む</span></button>
+            ${this._envFlags().sp ? '' : `<button type="button" role="menuitem" data-act="import">${ico('download')}<span>本を取り込む</span></button>`}
             <button type="button" role="menuitem" data-act="manual">${ico('book-plus')}<span>本を手動で追加</span></button>`;
         document.body.appendChild(menu);
         let offOutside = () => {};

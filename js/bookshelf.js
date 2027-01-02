@@ -894,12 +894,6 @@ class VirtualBookshelf {
                 const action = e.target.closest('[data-import-action]');
                 if (action) {
                     const kind = action.dataset.importAction;
-                    if (kind === 'open-paste') {
-                        const d = document.getElementById('import-method-data');
-                        if (d) d.open = true;
-                        const ta = document.getElementById('kindle-paste-input');
-                        if (ta) { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); ta.focus(); }
-                    }
                     if (kind === 'copy-bookmarklet') this.copyKindleBookmarklet();
                     // Kindle のハイライトの取込 (イシュー#934)
                     if (kind === 'open-notebook') this.openNotebookForHighlights();
@@ -916,6 +910,7 @@ class VirtualBookshelf {
                 }
                 if (e.target.closest('#cancel-relay-wait')) this._cancelKindleImportWait();
             });
+            document.getElementById('import-hl-lane').addEventListener('toggle', () => this._syncImportPrimary());
             // タイマー凍結対策: 画面復帰時にリレーポーリングを即 1 回実行
             document.addEventListener('visibilitychange', () => {
                 // 待ちが終わった後なら、Amazon 側で押された分を1回だけ拾う (イシュー#983)
@@ -1661,7 +1656,7 @@ class VirtualBookshelf {
             { id: 'view-list', icon: 'list',              title: '表示形式: リスト',               keywords: 'view 表示 リスト list', run: () => this.setView('list') },
             { id: 'shelf-manage', icon: 'pen-line',          title: '本棚を管理',                     keywords: '本棚 管理 manage bookshelf へんしゅう', run: () => this.showBookshelfManager() },
             { id: 'shelf-new', icon: 'plus',              title: '本棚を追加',                     keywords: '本棚 新規 作成 add new create', run: () => this.showBookshelfForm() },
-            { id: 'import-kindle', icon: 'download',          title: '本を取り込む',                   keywords: 'import Kindleの本を取り込む 取込 取り込み インポート', run: () => this.showImportModal({ keep: true }) },
+            ...(this._envFlags().sp ? [] : [{ id: 'import-kindle', icon: 'download',          title: '本を取り込む',                   keywords: 'import Kindleの本を取り込む 取込 取り込み インポート', run: () => this.showImportModal({ keep: true }) }]), // スマホの入口は設定の「蔵書」だけ (ADR-280)
             { id: 'book-add', icon: 'plus',              title: '本を手動で追加',                 keywords: '手動 追加 add book マニュアル', run: () => this.showAddBookModal() },
             { id: 'exclusions', icon: 'ban',               title: '除外した本を開く',               keywords: '除外 除外一覧 exclusion じょがい', run: () => this.showExclusionsModal() },
             { id: 'settings', icon: 'settings',          title: '設定を開く',                     keywords: 'settings 設定 config せってい', run: () => this._openSettingsModal() },

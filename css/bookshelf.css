@@ -6267,12 +6267,21 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
 /* 本を取り込むページの中身。枠・頭・「←」は本棚管理のページと同じ宣言 (下の「本棚管理のページ」の節・イシュー#1180) */
 #import-page-body { scroll-padding: 16px; } /* 確かめの欄を見える所まで送った時に、画面の端へくっつけない */
 .import-page-col { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
-.import-page-col > div { box-sizing: border-box; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.import-options {
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-}
+#book-selection, #import-results, .import-box { box-sizing: border-box; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.import-options { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+/* 畳む行 (ハイライト・取り込みデータを渡す): 高さ54・右に一言と開く印 */
+.import-fold > summary { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 52px; padding: 6px 16px; list-style: none; cursor: pointer; }
+.import-fold > summary::-webkit-details-marker { display: none; }
+.import-fold > summary:hover { background: var(--line2); }
+.import-fold > summary:focus-visible { outline-offset: -2px; }
+.import-fold > summary > .pp-advanced-caret { flex: none; margin: 0; }
+.import-fold[open] > summary > .pp-advanced-caret { transform: rotate(180deg); }
+.import-fold-text { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 0 16px; }
+.import-fold-title { flex: none; font-size: 15px; font-weight: 600; color: var(--fg); }
+.import-fold-note { min-width: 0; font-size: 12px; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+.import-fold-body { padding: 8px 16px 16px; }
+.import-hl-confirm > .import-option-actions { margin-top: 12px; }
+.import-fold-body > .import-steps:first-child, .import-fold-body > [hidden] + .import-steps { margin-top: 0; }
 
 .import-option {
     padding: 1.5rem;
@@ -6318,7 +6327,8 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
 }
 
 .import-relay-status {
-    margin-top: 1rem;
+    margin: 0;
+    align-items: flex-start;
     padding: 0.75rem 1rem;
     background: var(--accent-bg);
     border: 1px solid var(--accent);
@@ -6408,14 +6418,9 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
 .bml-chip-note { font-size: 0.75rem; font-weight: 400; color: var(--muted, #888); }
 .import-option-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
 .import-option-actions > * { white-space: nowrap; }
-/* イシュー#453・②決裁2026-11-02: ui-standards FL-05(1行1内容)。説明文とボタンを同じ行に
-   並べていた旧実装を縦積みに変更(直し方は tmp/453/453-step1-notes.md §(c)) */
-.import-fallback-note { font-size: 0.82rem; color: var(--muted); display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; margin: 0.3rem 0 0; }
-.import-fallback-note p { margin: 0; }
-/* 「取込データを直接渡す」節: 「貼り付けて取り込む」/「ファイルから取り込む」の2系統を
-   視覚的に分割するブロック (イシュー#89)。細い区切り線だけでは2系統が伝わらなかった。 */
-.import-method-block { padding: 0.85rem 0.9rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: flex; flex-direction: column; gap: 0.6rem; }
-.import-method-block + .import-method-block { margin-top: 0.9rem; }
+/* 「取り込みデータを渡す」の中の2つ (貼り付け・ファイル)。枠は付けず、線で分ける */
+.import-method-block { margin-top: 16px; display: flex; flex-direction: column; gap: 0.6rem; }
+.import-method-block + .import-method-block { padding-top: 16px; border-top: 1px solid var(--line); }
 .import-method-block-title { margin: 0; font-size: 0.85rem; font-weight: 700; color: var(--fg); }
 .import-file-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .import-file-row > label, .import-file-row > button { white-space: nowrap; }
@@ -6634,9 +6639,9 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
 
 /* Responsive Modal Improvements */
 @media (max-width: 900px) {
-    .import-options {
-        gap: 1rem;
-    }
+    .import-fold-text { flex-direction: column; align-items: flex-start; }
+    .import-fold-title, .import-fold-note { line-height: 1.35; }
+    .import-fold-note { text-align: left; }
 
     .import-option {
         padding: 1rem;
