@@ -6336,6 +6336,7 @@ class VirtualBookshelf {
             const lucideInput = document.getElementById('icon-picker-lucide-input');
             const lucidePreview = document.getElementById('icon-picker-lucide-preview');
             const lucideUseBtn = document.getElementById('icon-picker-lucide-use');
+            const lucidePane = lucideInput.closest('.icon-picker-tab-content');
             // Text tab
             const textGrid = document.getElementById('icon-picker-text-grid');
             const textInput = document.getElementById('icon-picker-text-input');
@@ -6383,7 +6384,9 @@ class VirtualBookshelf {
             `;
 
             // ===== Lucide tab: 履歴 (Lucide 名のみ) + おすすめ =====
-            const renderLucideGrid = (filter) => {
+            // exact = 打った名前がそのまま絵の名前に当たるかの確かめの結果: 当たった名前 / null = 当たらない / undefined = 確かめの途中
+            let lucideHtml = null;
+            const renderLucideGrid = (filter, exact) => {
                 const q = (filter || '').trim().toLowerCase();
                 const recents = (window.getIconRecents ? window.getIconRecents() : [])
                     .filter(v => /^[a-z][a-z0-9-]*$/.test(v)); // Lucide 名のみ
@@ -6391,6 +6394,10 @@ class VirtualBookshelf {
                 const recentList = recents.filter(filterFn);
                 const candList = candidates.filter(filterFn).filter(v => !recents.includes(v));
                 let html = '';
+                // 見本に絵が出ている名前は、履歴とおすすめに無くても下の並びから選べるようにする
+                if (exact && !recentList.includes(exact) && !candList.includes(exact)) {
+                    html += `<div class="icon-picker-section">${cellHtml(exact, exact === current)}</div>`;
+                }
                 if (recentList.length > 0) {
                     html += `<div class="icon-picker-section-label">履歴</div>`;
                     html += `<div class="icon-picker-section">${recentList.map(v => cellHtml(v, v === current)).join('')}</div>`;
@@ -6399,49 +6406,47 @@ class VirtualBookshelf {
                     html += `<div class="icon-picker-section-label">★ おすすめ</div>`;
                     html += `<div class="icon-picker-section">${candList.map(v => cellHtml(v, v === current)).join('')}</div>`;
                 }
-                if (!html) html = '<p style="color:var(--muted);padding:0.5rem;">該当なし</p>';
+                // 確かめの途中は空のまま待つ (「該当なし」が出てすぐ絵に替わるのを防ぐ)
+                if (!html && exact === null) html = '<div class="cmdk-empty"><div>該当なし</div><button type="button" class="btn btn-secondary icon-picker-search-clear">検索の語を消去</button></div>';
+                if (html === lucideHtml) return; // 確かめが終わっても中身が同じなら描き直さない (押している途中のボタンを作り直さない)
+                lucideHtml = html;
                 lucideGrid.innerHTML = html;
             };
             renderLucideGrid('');
 
-            // Lucide 直接入力プレビュー
+            // Lucide 直接入力プレビュー (見本は絵と名前だけ。当たらない事は下の並びの「該当なし」が言う)
             let lucideTimer = null;
             let lucideSeq = 0;
             const updateLucidePreview = () => {
                 clearTimeout(lucideTimer);
+                const mySeq = ++lucideSeq; // 前の字の確かめが後から届いても描かない
                 const raw = lucideInput.value.trim().toLowerCase();
-                if (!raw) {
-                    lucidePreview.innerHTML = '';
-                    lucideUseBtn.disabled = true;
-                    lucideUseBtn.dataset.pendingValue = '';
-                    renderLucideGrid('');
-                    return;
-                }
+                lucidePreview.innerHTML = '';
+                lucideUseBtn.disabled = true;
+                lucideUseBtn.dataset.pendingValue = '';
+                if (!raw) { renderLucideGrid(''); return; }
+                // Lucide 名の形でない字 (日本語など) は、確かめるまでもなく当たらない
+                if (!/^[a-z][a-z0-9-]*$/.test(raw)) { renderLucideGrid(raw, null); return; }
                 // 検索フィルタはリアルタイム
                 renderLucideGrid(raw);
-                // Lucide 名パターンで同梱一覧をチェック
-                if (!/^[a-z][a-z0-9-]*$/.test(raw)) {
-                    lucidePreview.innerHTML = `<span style="color:var(--danger);font-size:0.75rem;">英小文字/数字/ハイフンのみ。文字アイコンタブへ →</span>`;
-                    lucideUseBtn.disabled = true;
-                    lucideUseBtn.dataset.pendingValue = '';
-                    return;
-                }
-                lucidePreview.innerHTML = '<span style="color:var(--muted);font-size:0.75rem;">確認中…</span>';
-                lucideUseBtn.disabled = true;
-                const mySeq = ++lucideSeq;
                 lucideTimer = setTimeout(async () => {
                     const inner = await window.resolveIcon(raw);
                     if (mySeq !== lucideSeq) return;
-                    if (inner) {
-                        lucidePreview.innerHTML = window.icon(raw, { size: 24 }) + `<span style="color:var(--fg2);font-size:0.8rem;">${raw}</span>`;
-                        lucideUseBtn.disabled = false;
-                        lucideUseBtn.dataset.pendingValue = raw;
-                    } else {
-                        lucidePreview.innerHTML = `<span style="color:var(--danger);font-size:0.75rem;">"${raw}" は Lucide に見つかりません</span>`;
-                        lucideUseBtn.disabled = true;
-                        lucideUseBtn.dataset.pendingValue = '';
-                    }
+                    renderLucideGrid(raw, inner ? raw : null);
+                    if (!inner) return;
+                    lucidePreview.innerHTML = window.icon(raw, { size: 24 }) + `<span class="icon-picker-preview-name">${raw}</span>`;
+                    lucideUseBtn.disabled = false;
+                    lucideUseBtn.dataset.pendingValue = raw;
                 }, 250);
+            };
+            // 欄の × と、0件の［検索の語を消去］。押してもフォーカスを欄に残す (スマホのキーボードを閉じない)
+            const clearSel = '.clear-x, .icon-picker-search-clear';
+            const keepLucideFocus = (e) => { if (e.target.closest(clearSel)) e.preventDefault(); };
+            const onLucideSearchClear = (e) => {
+                if (!e.target.closest(clearSel)) return;
+                lucideInput.value = '';
+                updateLucidePreview();
+                lucideInput.focus({ preventScroll: true });
             };
 
             // ===== Text tab: 履歴 (任意文字のみ) =====
@@ -6468,7 +6473,7 @@ class VirtualBookshelf {
                     return;
                 }
                 const v = raw.trim();
-                textPreview.innerHTML = window.renderTextIcon(v, { size: 28 }) + `<span style="color:var(--fg2);font-size:0.8rem;">${BookshelfEscape.escapeHtml(v)}</span>`;
+                textPreview.innerHTML = window.renderTextIcon(v, { size: 28 }) + `<span class="icon-picker-preview-name">${BookshelfEscape.escapeHtml(v)}</span>`;
                 textUseBtn.disabled = false;
                 textUseBtn.dataset.pendingValue = v;
             };
@@ -6479,6 +6484,8 @@ class VirtualBookshelf {
                 this._surface().close('icon-picker-modal', { fromHistory });
                 lucideGrid.removeEventListener('click', onLucideGridClick);
                 textGrid.removeEventListener('click', onTextGridClick);
+                ['pointerdown', 'mousedown'].forEach((t) => lucidePane.removeEventListener(t, keepLucideFocus));
+                lucidePane.removeEventListener('click', onLucideSearchClear);
                 lucideInput.removeEventListener('input', updateLucidePreview);
                 lucideInput.removeEventListener('keydown', onLucideKey);
                 lucideUseBtn.removeEventListener('click', onLucideUse);
@@ -6489,7 +6496,8 @@ class VirtualBookshelf {
                 cancelBtn.removeEventListener('click', onCancel);
                 closeBtn.removeEventListener('click', onCancel);
                 clearBtn.removeEventListener('click', onClear);
-                if (lucideTimer) clearTimeout(lucideTimer);
+                clearTimeout(lucideTimer);
+                lucideSeq++; // 閉じた後に届いた確かめの結果で、次に開いた画面を書き換えない
             };
             const finish = (value) => {
                 cleanup();
@@ -6523,6 +6531,8 @@ class VirtualBookshelf {
 
             lucideGrid.addEventListener('click', onLucideGridClick);
             textGrid.addEventListener('click', onTextGridClick);
+            ['pointerdown', 'mousedown'].forEach((t) => lucidePane.addEventListener(t, keepLucideFocus));
+            lucidePane.addEventListener('click', onLucideSearchClear);
             lucideInput.addEventListener('input', updateLucidePreview);
             lucideInput.addEventListener('keydown', onLucideKey);
             lucideUseBtn.addEventListener('click', onLucideUse);

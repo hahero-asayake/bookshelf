@@ -95,7 +95,7 @@ async function renameShelf(page, slug, name) {
     await saveForm(page);
 }
 
-// アイコンは本棚管理の編集の欄の「アイコン」ボタン → アイコン選択の画面で Lucide 名を入れて「使う」
+// アイコンは本棚管理の編集の欄の「アイコン」ボタン → アイコン選択の画面で英語の名前を入れて「選択」
 async function changeIcon(page, slug, icon) {
     await openEditForm(page, slug);
     await page.locator('#bookshelf-icon-trigger').click();

@@ -1681,14 +1681,14 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     flex-shrink: 0;
 }
 
+/* 欄の中に字を消す × が在る方。× の下に字が潜らないように右を空ける */
+.icon-picker-direct-row > .clear-field { flex: 1; min-width: 0; }
+.icon-picker-direct-row > .clear-field > input { width: 100%; height: 100%; padding-right: 37px; box-sizing: border-box; }
+
 .icon-picker-direct-hint {
     font-size: 0.75rem;
     color: var(--muted);
     margin-bottom: 0.5rem;
-}
-
-.icon-picker-direct-hint a {
-    color: var(--accent-text);
 }
 
 .icon-picker-direct-preview {
@@ -1700,7 +1700,19 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     max-width: 200px;
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
+}
+.icon-picker-direct-preview > :first-child { flex-shrink: 0; }
+.icon-picker-preview-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg2); font-size: 0.8rem; }
+
+/* スマホ: 見本の欄を幅40に縮めて、［選択］まで1行に収める。横に並べると名前が読めないので、下の並びと同じく絵の下に名前を置く */
+@media (max-width: 600px) {
+    .icon-picker-direct-row > .clear-field,
+    .icon-picker-direct-row > input { flex: 1 1 0; min-width: 0; }
+    .icon-picker-direct-preview { flex: none; width: 40px; min-width: 0; flex-direction: column; justify-content: center; gap: 0; }
+    .icon-picker-direct-preview > svg { width: 20px; height: 20px; }
+    .icon-picker-preview-name { max-width: 100%; font-size: 0.6rem; line-height: 1.3; }
+    #icon-picker-text-preview > .icon-picker-preview-name { display: none; } /* 文字アイコンは、絵がその字 */
+    .icon-picker-direct-row .btn { min-width: 61px; }
 }
 
 .icon-picker-search input {
@@ -1721,6 +1733,8 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     border-radius: 6px;
     background: var(--line2);
 }
+
+.icon-picker-grid > .cmdk-empty { color: var(--fg2); } /* 灰色の面では --muted だと薄い */
 
 .icon-picker-section-label {
     font-size: 0.7rem;

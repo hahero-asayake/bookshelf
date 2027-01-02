@@ -1521,19 +1521,19 @@
             <div class="modal-body">
 
                 <div class="icon-picker-tabs" role="tablist">
-                    <button type="button" class="icon-picker-tab is-active" data-tab="lucide" role="tab"><span class="h-icon" data-icon="search" data-icon-size="14"></span>Lucide アイコン</button>
+                    <button type="button" class="icon-picker-tab is-active" data-tab="lucide" role="tab"><span class="h-icon" data-icon="search" data-icon-size="14"></span>アイコン</button>
                     <button type="button" class="icon-picker-tab" data-tab="text" role="tab"><span class="h-icon" data-icon="pencil" data-icon-size="14"></span>文字アイコン</button>
                 </div>
 
                 <!-- Tab: Lucide -->
                 <section class="icon-picker-tab-content" data-tab-content="lucide">
                     <div class="icon-picker-direct-row">
-                        <input type="text" id="icon-picker-lucide-input" placeholder="Lucide 名で検索（例: rocket, calendar-days）" autocomplete="off" />
+                        <span class="clear-field"><input type="text" id="icon-picker-lucide-input" placeholder="英語の名前" aria-label="英語の名前" autocomplete="off" /><button type="button" class="clear-x" title="検索の語を消去" aria-label="検索の語を消去" data-icon="x" data-icon-size="16"></button></span>
                         <span class="icon-picker-direct-preview" id="icon-picker-lucide-preview"></span>
-                        <button class="btn btn-primary btn-small" id="icon-picker-lucide-use" type="button" disabled>使う</button>
+                        <button class="btn btn-primary btn-small" id="icon-picker-lucide-use" type="button" disabled>選択</button>
                     </div>
                     <p class="icon-picker-direct-hint">
-                        1500+ の <a href="https://lucide.dev/icons/" target="_blank" rel="noopener">Lucide</a> から選択。入力 → Enter か「使う」で確定（初回は CDN 取得）。
+                        名前は英語で検索します（例: book）。
                     </p>
                     <div class="icon-picker-grid" id="icon-picker-grid">
                         <!-- 履歴 + おすすめは JS で描画 -->
@@ -1545,7 +1545,7 @@
                     <div class="icon-picker-direct-row">
                         <input type="text" id="icon-picker-text-input" placeholder="例: ★  📕  A  漢" autocomplete="off" maxlength="6" />
                         <span class="icon-picker-direct-preview" id="icon-picker-text-preview"></span>
-                        <button class="btn btn-primary btn-small" id="icon-picker-text-use" type="button" disabled>使う</button>
+                        <button class="btn btn-primary btn-small" id="icon-picker-text-use" type="button" disabled>選択</button>
                     </div>
                     <p class="icon-picker-direct-hint">
                         絵文字・漢字など1〜4文字。字の大きさは文字数で決まります。
@@ -1556,7 +1556,7 @@
                 </section>
 
                 <div class="form-actions" style="margin-top: 1rem; display: flex; gap: 0.5rem; justify-content: flex-end;">
-                    <button id="icon-picker-clear" class="btn btn-secondary btn-small" type="button">クリア（デフォルト）</button>
+                    <button id="icon-picker-clear" class="btn btn-secondary btn-small" type="button">標準のアイコンに戻す</button>
                     <button id="icon-picker-cancel" class="btn btn-secondary" type="button">キャンセル</button>
                 </div>
             </div>
