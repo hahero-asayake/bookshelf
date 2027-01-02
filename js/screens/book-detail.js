@@ -1084,7 +1084,8 @@ class _BookDetailMethods {
             free();
             return closed;
         } catch (e) {
-            const note = this._bookMemoSaveFailed(e);
+            const note = this._bookMemoSaveFailed(e, editor);
+            if (this._bookMemoEditor !== editor) { free(); return true; } // 保存の途中に「変更を破棄」で閉じてある
             // 箱は待たずに返す: 戻るで来た時も、先に段を積み直してから選んでもらう
             if (StorageAdapter.isRemoteConflict(e)) this._askBookMemoConflict(ctx, editor, note);
             else free();
@@ -1092,7 +1093,8 @@ class _BookDetailMethods {
         }
     }
 
-    // 長文メモ: 今の本文を保存先へ書いて閉じる。書けなければ例外のまま返す (閉じない)
+    // 長文メモ: 今の本文を保存先へ書いて閉じる。書けなければ例外のまま返す (閉じない)。
+    // 保存の途中に「変更を破棄」で閉じ、別の長文メモを開いていることがある。その時は後から開いた方に触らない (イシュー#1157)
     async _bookMemoSave(ctx, editor, { fromHistory = false } = {}) {
         window.SaveStatus.set(document.getElementById('book-memo-status'), '保存中'); // イシュー#518: SaveStatus経由(長文メモ)
         // body のみ編集させ、保持していた frontmatter (updated を自動更新) と再結合 (ADR-024)
@@ -1104,17 +1106,20 @@ class _BookDetailMethods {
         this.userData.notes[ctx.asin].hasDetailMemo = true;
         NoteFields.stamp(ctx.asin, prevNote, this.userData.notes[ctx.asin]); // 長文メモの日付は写さない (イシュー#853・ADR)
         await this.saveUserData();
-        this._bookMemoInitial = body;
-        const closed = this._bookMemoFsClose({ fromHistory });
+        let closed = true;
+        if (this._bookMemoEditor === editor) {
+            this._bookMemoInitial = body;
+            closed = this._bookMemoFsClose({ fromHistory });
+        }
         this._applyDetailMemoEverywhere(ctx.asin); // イシュー#611: 詳細のボタンを「長文メモを開く」へ
         return closed;
     }
 
-    // 長文メモ: 保存の失敗を題の下に出す。出した字を返す
-    _bookMemoSaveFailed(e) {
+    // 長文メモ: 保存の失敗を題の下に出す (もう閉じてあれば出さない)。出した字を返す
+    _bookMemoSaveFailed(e, editor) {
         console.error('長文メモ保存失敗:', e);
         const note = `${e.message}`;
-        window.SaveStatus.set(document.getElementById('book-memo-status'), note);
+        if (this._bookMemoEditor === editor) window.SaveStatus.set(document.getElementById('book-memo-status'), note);
         return note;
     }
 
@@ -1152,8 +1157,8 @@ class _BookDetailMethods {
                     await this._bookMemoSave(ctx, editor);
                     return;
                 } catch (e) {
-                    note = this._bookMemoSaveFailed(e);
-                    if (!StorageAdapter.isRemoteConflict(e)) return;
+                    note = this._bookMemoSaveFailed(e, editor);
+                    if (gone() || !StorageAdapter.isRemoteConflict(e)) return;
                 }
             }
         } finally {

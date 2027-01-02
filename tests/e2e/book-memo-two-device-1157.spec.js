@@ -69,10 +69,14 @@ async function startConflict(page, kind, other = (store) => store.write(THEIRS))
 
 // この読書ノートへの通信だけを数える・止める・落とす
 async function watchMemoTraffic(page) {
-    const t = { puts: 0, failReads: false, hold: null };
+    const t = { puts: 0, failReads: false, hold: null, holdPut: null, failPut: false };
     await page.route((url) => decodeURIComponent(url.href).includes(FILE), async (route) => {
         const m = route.request().method();
-        if (m === 'PUT') t.puts += 1;
+        if (m === 'PUT') {
+            t.puts += 1;
+            if (t.holdPut) await t.holdPut;
+            if (t.failPut) return route.abort();
+        }
         if (m === 'GET') {
             if (t.hold) await t.hold;
             if (t.failReads) return route.abort();
@@ -261,5 +265,65 @@ for (const [kind, width, height] of [['hub', 390, 844], ['github', 1280, 900]]) 
             await expect.poll(() => hasBookMemoEditor(page)).toBe(false);
             expect(bodyOf(store.read())).toBe(MINE);
         });
+    });
+}
+
+// 保存の通信の間に「変更を破棄」で閉じて別の本の読書ノートを開いた時、前の保存の終わりが後から開いた方に触らない
+const ASIN2 = 'B000000002';
+const SECOND = '2冊目に書いた字';
+for (const [kind, width, height] of [['hub', 390, 844], ['github', 1280, 900]]) {
+    test.describe(`読書ノートの保存の途中に別の本を開く ${kind}・幅${width}`, () => {
+        test.use({ viewport: { width, height } });
+
+        // 1冊目の保存を通信の途中で止めたまま閉じ、2冊目を開いて書いた所まで。続きは release で流す
+        async function openSecondWhileSaving(page, other) {
+            const store = await startConflict(page, kind, other);
+            const t = await watchMemoTraffic(page);
+            let release;
+            t.holdPut = new Promise((r) => { release = r; });
+            await done(page);
+            await expect.poll(() => t.puts).toBe(1);
+            await page.locator('#book-memo-fs-cancel').click();
+            await page.getByRole('button', { name: '変更を破棄', exact: true }).click();
+            await expect.poll(() => hasBookMemoEditor(page)).toBe(false);
+            await openBookMemoInAppEditor(page, ASIN2);
+            await waitForBookMemoEditor(page);
+            await setBookMemoValue(page, SECOND);
+            await expect(status(page)).toHaveText(`1行・${SECOND.length}字`);
+            return { store, t, release };
+        }
+        const expectSecondUntouched = async (page) => {
+            await expectOpenWith(page, SECOND);
+            await expect(page.locator('#book-memo-modal')).toBeVisible();
+            await expect(status(page)).toHaveText(`1行・${SECOND.length}字`);
+            await expect(box(page)).toHaveCount(0);
+            // 書きかけの印も残っている: 「キャンセル」で破棄の確認が出る
+            await page.locator('#book-memo-fs-cancel').click();
+            await page.getByRole('button', { name: '編集を続ける', exact: true }).click();
+            // 2冊目の「完了」はふつうに保存して閉じる
+            await done(page);
+            await expect.poll(() => hasBookMemoEditor(page)).toBe(false);
+        };
+
+        test('前の保存が通っても、後から開いた方は閉じず、書いた字も残る', async ({ page }) => {
+            const { store, release } = await openSecondWhileSaving(page, () => {});
+            release();
+            await expect.poll(() => bodyOf(store.read())).toBe(MINE);
+            await expect.poll(() => page.evaluate((a) => !!window.bookshelf.userData.notes[a]?.hasDetailMemo, ASIN)).toBe(true);
+            await page.waitForTimeout(1000); // 「何も起きない」を見るための間
+            await expectSecondUntouched(page);
+        });
+
+        for (const [name, other, failPut] of [['失敗して', () => {}, true], ['別の端末の変更で止まって', (s) => s.write(THEIRS), false]]) {
+            test(`前の保存が${name}も、後から開いた方の題の下に字を出さず、箱も出さない`, async ({ page }) => {
+                const { t, release } = await openSecondWhileSaving(page, other);
+                t.failPut = failPut;
+                const failed = page.waitForEvent('console', { predicate: (m) => m.text().includes('長文メモ保存失敗'), timeout: 40_000 });
+                release();
+                await failed;
+                await page.waitForTimeout(500); // 「何も起きない」を見るための間
+                await expectSecondUntouched(page);
+            });
+        }
     });
 }
