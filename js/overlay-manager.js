@@ -42,7 +42,7 @@
     class OverlayManager {
         constructor() {
             this.stack = [];          // [{ id, el, content, kind, size, hist, esc, backdrop, onRequestClose, onClose, owner, showClass, handle }]
-            this.hooks = { onOpen: null, onClose: null };   // NavState (履歴) 側が結ぶ
+            this.hooks = { onOpen: null, onClose: null, beforeFace: null };   // 前の2つは NavState (履歴) 側が結ぶ。beforeFace は、どの面でも開く直前に呼ぶ (イシュー#1205)
             this._seq = 0;
         }
 
@@ -77,6 +77,7 @@
             const id = s.id || el.id || ('ov-' + (++this._seq));
             const existing = this.stack.find((f) => f.id === id);
             if (existing) { this._applyLayers(); return existing.handle; }
+            if (typeof this.hooks.beforeFace === 'function') { try { this.hooks.beforeFace(id); } catch (e) { console.error('[overlays] hooks.beforeFace', e); } }
 
             const kind = KINDS.includes(s.kind) ? s.kind : 'modal';
             // size:'none' = 段階を付けない (アンカー付きの popover/menu・自前の寸法を持つ面)。重なり順だけ管理役が決める

@@ -59,8 +59,9 @@
     // opts.action = { label, onClick } で Undo 等のボタンをトーストに1つ付けられる (押下で onClick→自身を閉じる)。
     // opts.duration (ms) で自動消去までの時間を上書きできる (Undo 付きは既定より長めに呼び出し側で指定する)。
     // Infinity を渡すと自動では消えず、「閉じる」を押すまで残る (type を問わず「閉じる」が付く・イシュー#1107)。
+    // opts.closeButton = false で「閉じる」を付けない (呼んだ側が消す知らせ。action のボタンが閉じる役をする・イシュー#1205)。
     window.toast = function toast(message, opts = {}) {
-        const { type, action, duration } = opts;
+        const { type, action, duration, closeButton = true } = opts;
         let msg = String(message ?? '');
         let resolved = type || null;
         for (const [re, t] of EMOJI_TYPE) {
@@ -94,7 +95,7 @@
             item.appendChild(actionBtn);
         }
         const stays = duration === Infinity;
-        if (resolved === 'error' || stays) {
+        if (closeButton && (resolved === 'error' || stays)) {
             const close = document.createElement('button');
             close.type = 'button';
             close.className = 'toast-close';

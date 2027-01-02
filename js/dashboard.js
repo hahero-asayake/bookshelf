@@ -92,6 +92,8 @@ class BookshelfDashboard {
     // 長くすると、続けて手動で足した本が1つにまとまり、後に足した本が先頭に来なくなる (イシュー#1188)
     static ADDED_TOGETHER_MS = 1000;
 
+    static PICK_GUIDE = '移動先を押してください。';
+
     // 廃止したウィジェット → 置換先。既存レイアウトに残っていても読み込み時に読書統計へ寄せる。
     // (追加カレンダー heatmap / 月別の追加数 monthly-additions / 評価分布 rating-dist は廃止し
     //  「読書統計」reading-stats に集約。reading-stats は旧プラグインを既定機能化したもの)
@@ -225,6 +227,72 @@ class BookshelfDashboard {
         }));
         home.widgets = this._keepHiddenRows(Array.isArray(home.widgets) ? home.widgets : [], rows);
         await this.app.saveUserData();
+    }
+
+    /**
+     * 並びを変える操作 (足す・動かす・大きさ・外す・最初の並びに戻す) は全部ここを通る (イシュー#1205)。保存して描き直し、［元に戻す］の
+     * 付いた知らせを出す。戻せるのは最後の1回だけ。戻す時は、操作の前に保存してあった home.widgets をそのまま書き戻す
+     * (欄が無かった人は欄ごと消す。切っているプラグインの行・設定も前のまま)。場所も大きさも変わらない時は、保存も知らせも無い。
+     * opts: message=知らせの字 / undone=戻した後の読み上げ / focusUid=戻した後にフォーカスを入れる行 (無ければ見出し横の「…」)
+     *       added=足した行の rows の中の位置 / always=変わっていなくても保存する
+     */
+    async _applyLayout(rows, { message, undone, focusUid = null, added = null, always = false }) {
+        const bare = (list) => JSON.stringify(list.map(({ uid, ...w }) => w));
+        if (!always && bare(rows) === bare(this.getLayout())) { this.render(); return false; }
+        this._dropUndo();
+        const stored = () => this.app.userData?._storage?.main?.home?.widgets;
+        const copy = (v) => (Array.isArray(v) ? JSON.parse(JSON.stringify(v)) : null);
+        const before = copy(stored());
+        const sameStore = this._sameStoreCheck();
+        const saving = this.saveLayout(rows);
+        const after = copy(stored());
+        // 足した行の設定だけは比べない (ピン留めメモは、描いた後に自分のメモの鍵を config へ書く)
+        let skip = -1;
+        if (added !== null) {
+            const id = rows[added].id, nth = rows.slice(0, added).filter(w => w.id === id).length;
+            skip = after.map((w, i) => (w.id === id ? i : -1)).filter(i => i >= 0)[nth];
+        }
+        const sig = (list) => JSON.stringify((list || []).map((w, i) => (i === skip ? { ...w, config: null } : w)));
+        const want = sig(after);
+        const undo = { toast: null, valid: () => sameStore() && Array.isArray(stored()) && sig(stored()) === want };
+        this._undo = undo;
+        await saving;
+        this.render();
+        if (this._undo !== undo || !window.UndoToast) return true; // 保存を待つ間に次の操作が来た・並びが替わった
+        undo.toast = window.UndoToast.show(message, {
+            onUndo: async () => {
+                if (!undo.valid()) return; // 保存先か並びが替わっていたら、何も書かない
+                const btn = document.activeElement;
+                const focused = !!btn?.closest?.('.toast-action');
+                const byKey = focused && btn.matches(':focus-visible');
+                this._undo = null;
+                const main = this.app.userData._storage.main;
+                if (before) main.home.widgets = before;
+                else {
+                    delete main.home.widgets;
+                    if (!Object.keys(main.home).length) delete main.home; // 変える前の main.json と同じ形にする
+                }
+                await this.app.saveUserData();
+                this.render();
+                this._announce(undone);
+                if (focused) {
+                    const grip = focusUid && document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-id="${CSS.escape(focusUid)}"] .widget-grip`);
+                    (grip || document.getElementById('dashboard-home-menu-btn'))?.focus({ preventScroll: !byKey });
+                }
+            },
+        });
+        return true;
+    }
+
+    // 前の［元に戻す］の知らせを消す
+    _dropUndo() {
+        this._undo?.toast?.remove();
+        this._undo = null;
+    }
+
+    // 並びか保存先が、知らせを出した時から替わっていたら知らせを消す (押しても何も戻らないため)
+    _checkUndo() {
+        if (this._undo && !this._undo.valid()) this._dropUndo();
     }
 
     /**
@@ -370,6 +438,7 @@ class BookshelfDashboard {
         grid.querySelectorAll('.dashboard-widget .widget-book-row').forEach(r => {
             if (r.scrollLeft > 0) rowLefts.set(r.closest('.dashboard-widget').dataset.widgetId, r.scrollLeft);
         });
+        this._keepRoveKeys(grid);
         grid.innerHTML = '';
         // イシュー#521 X2 (G3): 編集モードの時だけ、流し方で残る穴に「＋ここに追加」の枠を出す。
         // 枠は穴の幅ぴったりなので、差し込んでも他の部品の位置は変わらない。穴の位置は保存しない。
@@ -453,8 +522,28 @@ class BookshelfDashboard {
         });
 
         this._bindEvents();
+        this._checkUndo();
+        this._syncPickGuide();
         // イシュー#931: 設定の面が開いている間はカードが作り直されても面を置き直す (高さが変わるとすぐ下がずれる)
         this._settingsReplace?.();
+    }
+
+    // 表紙の並び・本棚の並びは Tab で1回だけ止まり、中は矢印で動く (ui-standards KB-08・イシュー#1205)。描き直すと入れ物ごと替わるので、
+    // 矢印で動いた先を、ウィジェットの id と何個目かで控えて、次の並びの始まりに渡す
+    static ROVE = '.widget-book-row, .widget-bookshelves-grid';
+
+    _keepRoveKeys(grid) {
+        this._roveKeys = {};
+        grid.querySelectorAll(BookshelfDashboard.ROVE).forEach(el => {
+            const id = el.closest('.dashboard-widget').dataset.widgetId.split('#')[0];
+            (this._roveKeys[id] ||= []).push(el._kbRove ? el._kbRove.movedKey() : null);
+        });
+    }
+
+    _rove(el, item, key) {
+        if (!el || !window.KeyNav) return;
+        const id = el.closest('.dashboard-widget')?.dataset.widgetId.split('#')[0];
+        window.KeyNav.rove(el, { item, key: (it) => it.dataset[key], rows: true, startKey: this._roveKeys?.[id]?.shift() });
     }
 
     // 全部外した時の空の形。本棚の空の形 (_buildBookshelfEmptyState) と同じ class を使う
@@ -653,6 +742,7 @@ class BookshelfDashboard {
             // 選んでいる間でも、「…」・操作欄 (大きさ・＋・×) の押しは置き先にしない＝選ぶのをやめて、その操作へ通す
             if (e.target.closest('.widget-menu-btn, .widget-actions, .widget-resize')) {
                 this._picking = null;
+                if (e.target.closest('.widget-resize')) this.render(); else this._syncPickGuide(); // 大きさの選ぶ欄は、描き直すと開いている途中で消える
                 return;
             }
             e.preventDefault(); e.stopPropagation();
@@ -763,13 +853,13 @@ class BookshelfDashboard {
             canDrag: (el, e) => this.editMode || (this._layoutOpsOn() && !!(e && e.target.closest('.widget-grip'))),
             // 案A: つまみから始めたタッチは長押しを待たない (つまみは CSS で touch-action:none)
             immediateSelector: () => (this._layoutOpsOn() ? '.widget-grip' : null),
-            // Home (#dashboard) はページ自体がスクロールする (本棚一覧の.view-bookshelfのような
-            // 専用スクロール容器が無い) ため、window をスクロール対象とする薄いアダプタを渡す。
-            scrollContainer: () => ({
-                getBoundingClientRect: () => ({ top: 0, bottom: window.innerHeight }),
-                get scrollTop() { return window.scrollY || document.documentElement.scrollTop; },
-                set scrollTop(v) { window.scrollTo(0, v); },
-            }),
+            // 引いたまま端で止めた時に送る箱。スマホの下の端は、箱に重なっている下のメニューの上端
+            scrollContainer: () => this._scrollBoxOf(grid),
+            scrollBottom: () => {
+                const r = document.querySelector('.mobile-bottom-nav')?.getBoundingClientRect();
+                return r && r.height ? r.top : null;
+            },
+            dropNearestAtEdge: true,
         });
         this._bindResize(grid);
     }
@@ -955,6 +1045,7 @@ class BookshelfDashboard {
      */
     _openHomeMenu() {
         this._removeHomeMenu();
+        this.stopPicking();
         const btn = document.getElementById('dashboard-home-menu-btn');
         if (!btn) return;
         // カードの「…」が開いていれば先に閉じる (浮くメニューは同時に1つ)
@@ -1030,32 +1121,11 @@ class BookshelfDashboard {
             okLabel: '戻す',
         });
         if (!ok) return;
-        const home = this.app.userData?._storage?.main?.home;
-        // null = 欄が無い (まだ変えていない人)。全部外した人の [] と分ける (イシュー#1188)
-        const before = (home && Array.isArray(home.widgets)) ? home.widgets.map(w => ({ ...w })) : null;
-        const sameStore = this._sameStoreCheck();
         this._picking = null;
         this._menuOpen = null;
         this._removeWidgetMenu();
-        await this.saveLayout(this.defaultLayout());
-        this.render();
         this._announce('最初の並びに戻しました。');
-        if (window.UndoToast) {
-            window.UndoToast.show('最初の並びに戻しました。', {
-                onUndo: async () => {
-                    if (!sameStore()) return;
-                    const main = this.app.userData._storage.main;
-                    if (before) main.home = { ...main.home, widgets: before };
-                    else if (main.home) {
-                        delete main.home.widgets;
-                        if (!Object.keys(main.home).length) delete main.home; // 変える前の main.json と同じ形にする
-                    }
-                    await this.app.saveUserData();
-                    this.render();
-                    this._announce('前の並びに戻しました。');
-                },
-            });
-        }
+        await this._applyLayout(this.defaultLayout(), { message: '最初の並びに戻しました。', undone: '前の並びに戻しました。', always: true });
     }
 
     // grid (12列CSS grid) 上のドラッグ位置から挿入先インデックスを決める。単純な縦1列ではなく
@@ -1063,6 +1133,7 @@ class BookshelfDashboard {
     // indexを返す (旧実装の「ドロップ先カードの位置に挿入」を踏襲)。
     _computeWidgetInsertIndex(container, clientX, clientY) {
         const items = Array.from(container.querySelectorAll('.dashboard-widget')).filter(el => !el.classList.contains('is-dragging'));
+        if (items.length && clientY > Math.max(...items.map(el => el.getBoundingClientRect().bottom))) return items.length; // 一番下の物より下 = 末尾
         let best = items.length, bestDist = Infinity;
         for (let i = 0; i < items.length; i++) {
             const r = items[i].getBoundingClientRect();
@@ -1082,8 +1153,7 @@ class BookshelfDashboard {
         const [moved] = layout.splice(fromIdx, 1);
         const insertIdx = Math.max(0, Math.min(idx, layout.length));
         layout.splice(insertIdx, 0, moved);
-        await this.saveLayout(layout);
-        this.render();
+        await this._applyMoved(layout, uid);
     }
 
     // イシュー#521 X2: 部品を穴へ移す。holeIndex は「今の並び」での挿入位置なので、前から後ろへ
@@ -1104,8 +1174,7 @@ class BookshelfDashboard {
         const insertIdx = Math.max(0, Math.min(fromIdx < holeIndex ? holeIndex - 1 : holeIndex, layout.length));
         layout.splice(insertIdx, 0, moved);
         this._lastMovedIndex = insertIdx;
-        await this.saveLayout(layout);
-        this.render();
+        await this._applyMoved(layout, uid);
     }
 
     // 編集モードを終える(完了・Esc・戻るの共通の閉じ手・イシュー#511 X1 W8)。配置は都度保存済みのため
@@ -1125,25 +1194,16 @@ class BookshelfDashboard {
         const all = this.getLayout();
         const index = all.findIndex(w => w.uid === uid);
         if (index < 0) return;
-        const { uid: _u, ...removed } = all[index];
-        const layout = all.filter(w => w.uid !== uid);
-        const sameStore = this._sameStoreCheck();
-        await this.saveLayout(layout);
-        this.render();
-        const label = this._registry[removed.id]?.label || removed.id;
+        const label = this._labelOfUid(uid);
         this._announce(`「${label}」を外しました。`);
-        if (window.UndoToast) {
-            window.UndoToast.show(`「${label}」を外しました。`, {
-                onUndo: async () => {
-                    if (!sameStore()) return;
-                    const cur = this.getLayout();
-                    cur.splice(Math.min(index, cur.length), 0, removed);
-                    await this.saveLayout(cur);
-                    this.render();
-                    this._announce(`「${label}」を元に戻しました。`);
-                },
-            });
-        }
+        await this._applyLayout(all.filter(w => w.uid !== uid), { message: `「${label}」を外しました。`, undone: this._undoneText(uid), focusUid: uid });
+    }
+
+    _undoneText(uid) { return `「${this._labelOfUid(uid)}」を元に戻しました。`; }
+
+    // 動かした並びを保存する (動かす4つの道の終わり)
+    _applyMoved(layout, uid) {
+        return this._applyLayout(layout, { message: `「${this._labelOfUid(uid)}」を移動しました。`, undone: this._undoneText(uid), focusUid: uid });
     }
 
     // --- イシュー#521 X2: 「選んで置く」と ↑↓ ---
@@ -1151,9 +1211,29 @@ class BookshelfDashboard {
         if (!uid || !this._canMove()) return;
         this._picking = uid;
         this.render();
-        const label = this._labelOfUid(uid);
-        this._announce(`「${label}」を選びました。置きたい所を押すと移ります（Esc で取り消し）。`);
+        this._announce(BookshelfDashboard.PICK_GUIDE);
         this._focusGripOf(uid);
+    }
+
+    // 選ぶのを黙ってやめる。ほかの画面へ移る時 (app._setBodyView) と、上に面を開く時 (設定・検索・メニュー等) に呼ぶ
+    stopPicking() {
+        const uid = this._picking;
+        if (!uid) return;
+        const onGrip = !!document.activeElement?.closest?.('#dashboard-grid .widget-grip');
+        this._picking = null;
+        this.render();
+        if (onGrip) this._focusGripOf(uid); // 面を閉じた時に戻る先を残す
+    }
+
+    // 移動先を選んでいる間だけ、案内と［やめる］を知らせと同じ所に出す (イシュー#1205)。描き直しの終わりで今の状態に合わせる
+    _syncPickGuide() {
+        if (window.overlays) window.overlays.hooks.beforeFace = this._picking ? () => this.stopPicking() : null;
+        if (!this._picking) { this._pickGuide?.remove(); this._pickGuide = null; return; }
+        if (this._pickGuide?.isConnected) return;
+        this._pickGuide = window.toast(BookshelfDashboard.PICK_GUIDE, {
+            type: 'info', duration: Infinity, closeButton: false,
+            action: { label: 'やめる', onClick: () => this._cancelPicking() },
+        });
     }
 
     _cancelPicking() {
@@ -1225,9 +1305,13 @@ class BookshelfDashboard {
         if (!uid) return;
         const layout = this.getLayout();
         const target = layout.find(w => w.uid === uid);
-        if (target) target.span = span;
-        await this.saveLayout(layout);
-        this.render();
+        if (!target) return;
+        target.span = span;
+        await this._applyResized(layout, uid);
+    }
+
+    _applyResized(layout, uid) {
+        return this._applyLayout(layout, { message: `「${this._labelOfUid(uid)}」の大きさを変えました。`, undone: this._undoneText(uid), focusUid: uid });
     }
 
     // スマホ専用の大きさ ('half'|'full') を変更。PC の span には影響しない。
@@ -1235,9 +1319,9 @@ class BookshelfDashboard {
         if (!uid || (size !== 'half' && size !== 'full')) return;
         const layout = this.getLayout();
         const target = layout.find(w => w.uid === uid);
-        if (target) target.spanMobile = size;
-        await this.saveLayout(layout);
-        this.render();
+        if (!target) return;
+        target.spanMobile = size;
+        await this._applyResized(layout, uid);
     }
 
     // opts (イシュー#521 X2): insertAt=並びへの挿入位置 (省略=末尾)、holeWidth=穴の幅 (列数。穴の枠から開いた時だけ)。
@@ -1342,8 +1426,7 @@ class BookshelfDashboard {
                 close();
                 // 置いたカードの「…」へ入れる (#935: 面を閉じた後に BODY へ落とさない)
                 const at = insertAt === null ? layout.length - 1 : Math.max(0, Math.min(insertAt, layout.length - 1));
-                this.saveLayout(layout).then(() => {
-                    this.render();
+                this._applyLayout(layout, { message: `「${entry.label}」を追加しました。`, undone: '前の並びに戻しました。', added: at, always: true }).then(() => {
                     document.querySelector(`#dashboard-grid .dashboard-widget[data-widget-index="${at}"] .widget-menu-btn`)?.focus();
                 });
             });
@@ -1582,6 +1665,7 @@ class BookshelfDashboard {
             return false;
         }
         row.config = { ...(row.config || {}), ...partial };
+        this._dropUndo(); // 前の操作を元に戻すと、変えた設定ごと戻ってしまう
         await this.saveLayout(layout);
         this.render();
         return true;
@@ -1610,6 +1694,7 @@ class BookshelfDashboard {
             input.value = text;
             input.addEventListener('change', () => {
                 const card = host.closest('.dashboard-widget');
+                this._dropUndo();
                 this._setWidgetConfig(card, { text: input.value });
             });
             // クリックで詳細遷移などを防ぐ
@@ -1631,7 +1716,9 @@ class BookshelfDashboard {
         const layout = this.getLayout();
         if (!layout[Number(n)] || layout[Number(n)].id !== id) return Promise.resolve(false);
         layout[Number(n)].config = { ...(layout[Number(n)].config || {}), ...partial };
-        return this.saveLayout(layout).then(() => true, (e) => { console.warn('[dashboard] _setWidgetConfig: 保存できませんでした', e); return false; });
+        const saving = this.saveLayout(layout);
+        this._checkUndo();
+        return saving.then(() => true, (e) => { console.warn('[dashboard] _setWidgetConfig: 保存できませんでした', e); return false; });
     }
 
     _renderCounterTotal(host, app) {
@@ -1701,6 +1788,7 @@ class BookshelfDashboard {
                 app.showBookDetail(book, false);
             });
         });
+        this._rove(host.querySelector('.widget-book-row'), '.widget-book-cell', 'asin');
     }
 
     _renderTodayPick(host, app) {
@@ -1775,6 +1863,7 @@ class BookshelfDashboard {
         if (typeof app._bindBookshelfOverviewEvents === 'function') {
             app._bindBookshelfOverviewEvents(gridHost);
         }
+        this._rove(gridHost, '.bookshelf-preview', 'bookshelfId'); // Enter は上の口が先に受ける
     }
 
     _renderReadingStats(host, app) {

@@ -5965,6 +5965,7 @@ class VirtualBookshelf {
     _setBodyView(view) {
         document.body.classList.remove('app-view-main', 'app-view-bookshelf');
         document.body.classList.add(`app-view-${view}`);
+        if (view !== 'main') this.dashboard?.stopPicking?.(); // ホームの「移動先を押してください。」を残さない
         if (this.nav) this.nav.setView(view); // 段階③: 台帳の view (履歴は書かない)
         // モバイル: ビュー切替時はドロワーを閉じる
         this._closeDrawer();   // ビュー切替でドロワーを畳む (開いていなければ no-op)

@@ -53,6 +53,8 @@
 
         // ホーム
         { id: 'card.open', keys: ['Enter', 'Space'], screens: ['home'], label: '本棚のカードを開く', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'homeRow.move', keys: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'], screens: ['home'], context: '表紙・本棚の並び', label: '並びの中の本・本棚を移る', inInput: false, src: 'js/ui/key-nav.js' },
+        { id: 'homeRow.ends', keys: ['Home', 'End'], screens: ['home'], context: '表紙・本棚の並び', label: '並びの先頭・末尾の本・本棚へ', inInput: false, src: 'js/ui/key-nav.js' },
         { id: 'widget.move', keys: ['ArrowUp', 'ArrowDown'], screens: ['home'], context: 'ウィジェットのつまみ', label: 'ウィジェットを上下へ動かす（編集中）', inInput: false, src: 'js/dashboard.js' },
 
         // 本の一覧

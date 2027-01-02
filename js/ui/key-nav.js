@@ -129,6 +129,7 @@
      *   label      … 項目の読み上げの名前を返す関数 (aria-label)
      *   host, extra … 項目とボタンが並んで入っている入れ物 (カード) と、その中のボタンのセレクタ。ボタンは今の項目の物だけ Tab で止まる
      *   rows       … true なら ↑↓ を画面の上の行で動かす (見出しで段が分かれ、行ごとの数が違う一覧)。1つ上・下の行の、左端が一番近い項目へ
+     *   startKey   … 初めに Tab で止まる項目の識別子 (入れ物ごと描き直す画面が、前に居た項目へ戻すため。無ければ先頭)
      *   tree       … 木 (APG の Tree View) として動かす: { expanded(el), toggle(el), level(el), prefer(list), extra }
      *                ↑↓ は1行ずつ・→ は開く (開いていれば最初の子へ)・← は閉じる (閉じていれば親へ)。
      *                expanded は true / false / null (子が無い)。prefer は、中に居ない間に Tab で止まる行を返す。
@@ -143,7 +144,7 @@
         const items = () => [...container.querySelectorAll(o.item)];
         const findByKey = o.find || ((k) => items().find((el) => keyOf(el) === k) || null);
         const tree = o.tree || null;
-        const state = { current: null, focused: false };
+        const state = { current: null, focused: false, key: o.startKey ?? null };
         // 木: 行の中のボタンは、今の行の物だけ Tab で止まる
         const markExtra = () => {
             const sel = tree ? tree.extra : o.extra;
@@ -255,6 +256,8 @@
             keyOf: (el) => { const it = el && el.closest && el.closest(o.item); return it && container.contains(it) ? keyOf(it) : null; },
             /** 今の項目 (印のある物)。無ければ先頭 */
             current: () => { sync(); return state.current; },
+            /** 先頭から動いている時だけ、今の項目の識別子 (先頭のままなら null)。startKey に渡す */
+            movedKey: () => (state.current && state.current !== items()[0] ? state.key : null),
             /** 識別子の項目に印を付けてフォーカスする (詳細を閉じた後に元の本へ戻す等) */
             focusKey: (k) => { const el = findByKey(k); if (el) { go(el); return true; } return false; },
         };
