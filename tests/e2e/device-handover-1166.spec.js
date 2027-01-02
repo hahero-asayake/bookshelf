@@ -263,7 +263,9 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
                 Storage.prototype.setItem = function (k, v) { if (String(k).startsWith(head)) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };
             }, SHELF);
             await login(page);
-            await expect.poll(async () => (await toastsOf(page)).some((t) => t.startsWith('端末の空き容量が足りない')), WAIT).toBe(true);
+            await expect.poll(async () => (await toastsOf(page)).some((t) => t.startsWith('端末の空き容量が足りない')), { ...WAIT, intervals: [100] }).toBe(true);
+            await page.waitForTimeout(300); // 前の状態へ戻すための読み直しの後に、見えている
+            await expect(page.locator('.toast', { hasText: '端末の空き容量が足りない' }).first()).toBeVisible();
             await settle(page);
             expect(await destination(page)).toBe(null);
             expect(await keysOf(page)).toMatchObject({ ...controls('A'), ...LIKES });

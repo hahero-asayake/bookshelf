@@ -48,7 +48,12 @@ async function expectBox(page, [title, message], [no, yes]) {
     if (page.viewportSize().width === 390) await expect.poll(async () => { const r = await box(page).boundingBox(); return [Math.round(r.x), Math.round(r.x + r.width)]; }).toEqual([16, 374]);
 }
 const conflict = (page) => page.locator('#load-conflict-dialog');
-const expectToast = (page, text) => expect.poll(async () => (await toastsOf(page)).some((t) => t.startsWith(text)), { ...WAIT, message: `知らせ「${text}」が出る` }).toBe(true);
+/** 知らせが出て、画面に見えている (読み直す直前のページに一瞬だけ出て消える物は、見えた事にしない) */
+async function expectToast(page, text) {
+    await expect.poll(async () => (await toastsOf(page)).some((t) => t.startsWith(text)), { ...WAIT, intervals: [100], message: `知らせ「${text}」が出る` }).toBe(true);
+    await page.waitForTimeout(300); // 読み直しが始まっていれば、前のページはもう無い
+    await expect(page.locator('.toast', { hasText: text }).first(), `知らせ「${text}」が見える`).toBeVisible();
+}
 const countToast = async (page, text) => (await toastsOf(page)).filter((t) => t.startsWith(text)).length;
 
 /** 保存先がアカウントに決まった。知らせは1つだけで、「ログインしました」と2つ並べない */
