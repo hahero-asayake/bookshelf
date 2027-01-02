@@ -543,6 +543,23 @@ class _BookDetailMethods {
         }
     }
 
+    /** 「Kindleで読む」の行き先と開き方 (設定 settings.kindleOpenWith: 'web' 既定 / 'app')。app は別タブにしない (今のタブのまま外部アプリが起動する) */
+    _kindleLinkAttrs(book) {
+        const app = this.userData?.settings?.kindleOpenWith === 'app';
+        const href = this.bookManager.getKindleReadUrl(book, app ? 'app' : 'web');
+        return app
+            ? { href, title: 'Kindle アプリで開きます。スマホはアプリが開くだけです。' }
+            : { href, target: '_blank', rel: 'noopener', title: 'Kindle Cloud Reader で開く（所有していればその本が開きます）' };
+    }
+
+    /** 開き方の設定を変えた時: 開いている詳細のリンクだけを替える。全体を描き直すと、編集中に打った字が消える (イシュー#1215) */
+    _applyKindleOpenWith() {
+        const link = document.querySelector('#book-detail-pane .kindle-link');
+        if (!link || !this._lastDetailBook) return;
+        ['target', 'rel'].forEach((k) => link.removeAttribute(k));
+        Object.entries(this._kindleLinkAttrs(this._lastDetailBook)).forEach(([k, v]) => link.setAttribute(k, v));
+    }
+
     showBookDetail(book, isEditMode = false) {
         // イシュー#330: 冪等化(安全策)。既に同じ本が同じモードで開いていれば何もしない
         // (「進む」で開く処理が2回走っても、2回目はここで止まり二重アニメーションにならない)。
@@ -608,11 +625,9 @@ class _BookDetailMethods {
         const ico = (n, s = 14) => `<span class="h-icon">${window.renderIcon(n, { size: s })}</span>`;
         const esc = BookshelfEscape.escapeHtml;
 
-        // Kindleで読む (タイトル直下)。開き方は設定 settings.kindleOpenWith ('web' 既定 / 'app')。
-        // 紙書籍 (ISBN ASIN) では出さない。app スキームは別タブ不要 (現タブのまま外部アプリ起動)。
-        const kindleMethod = (this.userData?.settings?.kindleOpenWith === 'app') ? 'app' : 'web';
+        // Kindleで読む (タイトル直下)。紙書籍 (ISBN ASIN) では出さない
         const kindleReadHtml = this.bookManager.isKindleBook(book)
-            ? `<div class="bd-read"><a class="kindle-link" href="${esc(this.bookManager.getKindleReadUrl(book, kindleMethod))}"${kindleMethod === 'web' ? ' target="_blank" rel="noopener"' : ''} title="${kindleMethod === 'app' ? 'Kindle アプリで開きます。スマホはアプリが開くだけです。' : 'Kindle Cloud Reader で開く（所有していればその本が開きます）'}">${ico('book-open')}Kindleで読む</a></div>`
+            ? `<div class="bd-read"><a class="kindle-link"${Object.entries(this._kindleLinkAttrs(book)).map(([k, v]) => ` ${k}="${esc(v)}"`).join('')}>${ico('book-open')}Kindleで読む</a></div>`
             : '';
 
         // 短文メモ section (2026-06-20: 本棚 override 廃止 → ALL 1段のみ。閲覧/編集どちらでも直接編集可)

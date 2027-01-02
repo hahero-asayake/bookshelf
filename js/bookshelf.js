@@ -1212,7 +1212,7 @@ class VirtualBookshelf {
                 if (!this.userData.settings) this.userData.settings = {};
                 this.userData.settings.kindleOpenWith = kindleOpenSel.value;
                 this.saveUserData();
-                reRenderForDisplay();   // 開いている本詳細のリンクを更新
+                this._applyKindleOpenWith();
             });
         }
 
