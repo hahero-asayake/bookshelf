@@ -1609,7 +1609,7 @@ class _BookDetailMethods {
             return !!book && (sending.has(book.asin) || this.storage.bookMemoFullPath(book.asin, book.title) !== r.from);
         });
         if (!held.length) return { entries, records };
-        const paths = new Set(held.flatMap((r) => [r.from, r.to]));
+        const paths = new Set(held.flatMap((r) => [r.from, r.to, ...(r.via || [])]));
         return { entries: entries.filter((e) => !paths.has(e.path)), records: records.filter((r) => !held.includes(r)) };
     }
 

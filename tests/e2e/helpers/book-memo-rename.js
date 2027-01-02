@@ -111,3 +111,31 @@ export async function holdNewTitleWrite(page, store) {
     });
     return { held: async () => held, end: async (how) => end(how) };
 }
+
+/** 変えた題 (NEW_TITLE) のファイルを載せたまとめ保存を、end() まで1回だけ止める。
+ *  when: 'before' = 保存先に届く前・'after' = 届いた後、アプリが応答を受け取る前 (フォルダは、移し終わって最後の1つを書く前)。読み直すと止めた物は消える */
+export async function holdMoveBatch(page, when) {
+    await page.evaluate(([title, after, fileName]) => {
+        const hold = window.__batchHold = { held: false };
+        const gate = new Promise((r) => { hold.end = r; });
+        const stop = () => { hold.held = true; return gate; };
+        const real = window.fetch; let tree = false;
+        window.fetch = async function (...args) {
+            const method = String((args[1] && args[1].method) || 'GET').toUpperCase(); const body = String((args[1] && args[1].body) || '');
+            const url = decodeURIComponent(String(args[0] && args[0].url ? args[0].url : args[0]));
+            if (/\/git\/trees$/.test(url) && method === 'POST' && body.includes(title)) tree = true;
+            const mine = !hold.held && ((/\/data\/batch$/.test(url) && body.includes(title)) || (tree && /\/git\/refs\//.test(url) && method === 'PATCH'));
+            if (mine && !after) await stop();
+            const res = await real.apply(this, args);
+            if (mine && after) await stop();
+            return res;
+        };
+        const proto = FileSystemFileHandle.prototype; const write = proto.createWritable; let moved = false;
+        if (write) proto.createWritable = async function (...args) {
+            if (this.name === fileName) moved = true;
+            if (!hold.held && moved && this.name === (after ? 'sync-stamp.json' : fileName)) await stop();
+            return write.apply(this, args);
+        };
+    }, [NEW_TITLE, when === 'after', NEW_PATH.split('/').pop()]);
+    return { held: () => page.evaluate(() => window.__batchHold.held), end: () => page.evaluate(() => window.__batchHold.end()) };
+}

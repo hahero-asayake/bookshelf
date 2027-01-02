@@ -179,7 +179,7 @@ describe.each([['題を戻さない (A を消す記録)', 'B'], ['題を戻し�
         const err = await s.syncBatch([{ op: 'put', path: file, data: { v: '自分' } }, ...ops.entries], { message: 'x' }).then(() => null, (e) => e);
         expect(window.StorageAdapter.isRemoteConflict(err)).toBe(true);
         expect([R.text(file), R.text(A), R.text(B)]).toEqual(['{"v":"相手"}', OLD, MINE]);
-        expect(records()).toEqual(before);
+        expect(records(), '記録は残る (移動には、載せた印が付く・#1212)').toEqual(before.map((r) => (r.kind === 'memo-move' ? { ...r, sent: true } : r)));
     });
     it('一覧の取り直しに失敗しても (ref の GET が失敗)、ほかの端末が A に書いた字を消さない・上書きしない', async () => {
         await start();

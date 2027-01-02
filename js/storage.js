@@ -41,16 +41,22 @@ const PENDING_SHELF_DELETES_KEY = 'virtualBookshelf_pendingShelfDeletes';
 
 // 記録は1つの配列。文字列＝本棚の slug (イシュー#587 の形のまま)、オブジェクト＝長文メモの記録 (イシュー#594):
 //   { kind: 'memo-delete', path, stale? }      要らなくなったメモのファイル (本の削除・移動した後に残る元のファイル)
-//   { kind: 'memo-move', from, to, staleTo?, stale? }  題名・ASIN の変更でファイル名が変わったメモ (保存時に中身を移す)
+//   { kind: 'memo-move', from, to, staleTo?, stale?, sent?, via? }  題名・ASIN の変更でファイル名が変わったメモ (保存時に中身を移す)
 // stale・staleTo は「path・to の中身がこの印 (memoTextMark) なら、自分の移動で残った古い写し」(イシュー#1198)。印が同じ時だけ、消す・上書きする。
 // memo-move の stale は「from の中身がこの印なら、自分が書いた字」(イシュー#1207)。この移動が「元を消す」に替わる時に、memo-delete の stale へ引き継ぐ。
 // 違う時は、ほかで書かれた字として残す。印の無い記録は、中身を見ずに消す・移す先に字が在れば移さない
+// sent: true は「この移動をまとめ保存に載せた」(イシュー#1212)。記録が残っている間は、届いたかどうかが分からない (送っている途中・応答が無い・読み直した)。
+// その間に題がまた変わると、字は from か、前の移す先 (届いていた時) のどちらかに在る。前の移す先を via に並べて覚え、from に無ければ via から読む・移す。
+//   { kind: 'memo-return', to, via, stale?, sent? }  元の題へ戻した時の形。画面の中では from と to が同じ memo-move として扱う。
+// 端末に書く時だけ名前を変えるのは、前の版 (別のタブ・版を戻した時) に読み飛ばさせるため。from と to が同じ memo-move を前の版が読むと、
+// 「元を消す」記録に替えて、今の題のファイルを消すことがある
 // キー名は本棚の時のまま (中身に長文メモの記録も入る)。
 function isPendingRecord(r) {
     if (typeof r === 'string') return !!r;
     if (!r || typeof r !== 'object') return false;
     if (r.kind === 'memo-delete') return typeof r.path === 'string' && !!r.path;
     if (r.kind === 'memo-move') return typeof r.from === 'string' && !!r.from && typeof r.to === 'string' && !!r.to;
+    if (r.kind === 'memo-return') return typeof r.to === 'string' && !!r.to && Array.isArray(r.via);
     return false;
 }
 
@@ -84,7 +90,11 @@ function writePendingShelfDeletes(slugs) {
 }
 
 function readPendingMemoRecords() {
-    return readPendingRecords().filter(r => typeof r !== 'string');
+    return readPendingRecords().filter(r => typeof r !== 'string').map(r => {
+        if (r.kind !== 'memo-return') return r;
+        const { kind: _kind, to, ...rest } = r;
+        return { kind: 'memo-move', from: to, to, ...rest };
+    });
 }
 
 // 長文メモの分だけを書き換える (本棚の slug は残す)。同じ記録は1つにまとめる
@@ -96,10 +106,17 @@ function writePendingMemoRecords(records) {
         seen.add(k);
         return true;
     });
-    writePendingRecords([...readPendingShelfDeletes(), ...uniq]);
+    writePendingRecords([...readPendingShelfDeletes(), ...uniq.map(r => {
+        if (r.kind !== 'memo-move' || r.from !== r.to) return r;
+        const { kind: _kind, from: _from, ...rest } = r;
+        return { kind: 'memo-return', ...rest };
+    })]);
 }
 
 const memoRecordKey = (r) => JSON.stringify(r);
+
+// 移動待ちのメモの字が在るかもしれない所を、読む順に並べる (from → via → to)
+const memoMovePaths = (r) => [...new Set([r.from, ...(r.via || []), r.to])];
 
 // 長文メモのファイルの全文の印 ('sha256:<16進64字>')。js/plugin-loader.js の _sha256Hex と同じ作り。
 // 全文が無い・取れない環境 (crypto.subtle が無い) では null ＝ 印を付けない
@@ -680,12 +697,26 @@ class BookshelfStorage {
     // まだ済んでいない移動 (memo-move) の to なら from を返す＝題名・ASIN を変えた直後、次の保存で
     // ファイルが移るまでの間も、新しい題名のまま元のメモを読める (イシュー#594)
     _resolveBookMemoPath(path) {
-        const mv = readPendingMemoRecords().find(r => r.kind === 'memo-move' && r.to === path);
+        const mv = this._bookMemoMove(path);
         return mv ? mv.from : path;
     }
 
-    readBookMemo(asin, title, hooks) {
-        return this.adapter.readText(this._resolveBookMemoPath(this.bookMemoPath(asin, title)), hooks);
+    _bookMemoMove(path) {
+        return readPendingMemoRecords().find(r => r.kind === 'memo-move' && r.to === path) || null;
+    }
+
+    // 移動待ちなら、字が在るかもしれない所を順に読む (イシュー#1212)。届いたか分からない移動がある時は、先に一覧の控えを捨てる
+    // (GitHub は控えの版で、もう無いファイルの写しを返す)。書き込みの照合の版は動かさないので、見るだけの読み (hooks.peek) でも同じでよい
+    async readBookMemo(asin, title, hooks) {
+        const path = this.bookMemoPath(asin, title);
+        const mv = this._bookMemoMove(path);
+        if (!mv) return this.adapter.readText(path, hooks);
+        if ((mv.sent || mv.via) && typeof this.adapter.forgetRemoteListing === 'function') this.adapter.forgetRemoteListing();
+        for (const p of memoMovePaths(mv)) {
+            const text = await this.adapter.readText(p, hooks);
+            if (text != null) return text;
+        }
+        return null;
     }
 
     // seen: 書く側が、書く前に読んで元のままだと確かめたファイルの全文 (イシュー#1198)。移動待ちの from に残る古い写しの印にする。
@@ -716,21 +747,32 @@ class BookshelfStorage {
         if (moved && moved.to !== path) {
             // 書いている間に題が変わった: 書けた後に変えた時と同じ記録にする (イシュー#1207)
             for (const o of this._memoWriting) if (o.path === path) o.moved = null; // 同じファイルへの次の書き込みには、替えた後の記録がそのまま合う
-            recs = recs.filter(r => !(r.kind === 'memo-move' && r.from === moved.from && r.to === moved.to));
+            const mine = (r) => r.kind === 'memo-move' && r.from === moved.from && r.to === moved.to;
+            const vias = recs.filter(mine).flatMap(r => r.via || []);
+            recs = recs.filter(r => !mine(r));
             if (moved.gone) { writePendingMemoRecords([...recs, del(path)]); return; }
-            writePendingMemoRecords([...recs, del(moved.from, stale)]);
+            writePendingMemoRecords([...recs, ...vias.filter(p => p !== path && p !== moved.to).map(p => del(p, stale)), del(moved.from, stale)]);
             this.queueBookMemoMove(path, moved.to);
             recs = readPendingMemoRecords();
         }
         // 移動待ちの to に書いた＝その移動は from を消すだけに変える。from から移す記録には、今書いた中身の印を付ける
         // (届く前に開き直した側は、古い中身を読んだまま書く。その時も from を自分の古い写しと見分ける)
-        const next = recs.map(r => r.kind !== 'memo-move' ? r : r.to === path ? del(r.from, r.stale || stale)
-            : r.from === path && sent ? { ...r, stale: sent } : r);
-        if (next.some((r, i) => r !== recs[i])) writePendingMemoRecords(next);
+        const next = recs.flatMap(r => r.kind !== 'memo-move' ? [r]
+            : r.to === path ? memoMovePaths(r).filter(p => p !== path).map(p => del(p, r.stale || stale))
+                : [r.from === path && sent ? { ...r, stale: sent } : r]);
+        if (next.length !== recs.length || next.some((r, i) => r !== recs[i])) writePendingMemoRecords(next);
     }
 
-    bookMemoExists(asin, title) {
-        return this.adapter.fileExists(this._resolveBookMemoPath(this.bookMemoPath(asin, title)));
+    async bookMemoExists(asin, title) {
+        return (await this.findBookMemoPath(asin, title)) !== null;
+    }
+
+    // 今、字が在るファイルのパス (移動待ちなら from → via → to の順に見る)。無ければ null
+    async findBookMemoPath(asin, title) {
+        const path = this.bookMemoPath(asin, title);
+        const mv = this._bookMemoMove(path);
+        for (const p of mv ? memoMovePaths(mv) : [path]) if (await this.adapter.fileExists(p)) return p;
+        return null;
     }
 
     bookMemoFullPath(asin, title) {
@@ -741,26 +783,30 @@ class BookshelfStorage {
     // 本棚ファイルの削除待ち (イシュー#587) と同じ記録に積み、次の保存のまとめ保存に載せる。
     // 保存が成功するまで残るので、未接続・通信失敗・再読込をまたいでも次の保存で再試行される。
 
-    // 本の削除: そのメモのファイルを消す。移動待ちの to を消すなら、元の from を消す
+    // 本の削除: そのメモのファイルを消す。移動待ちの to を消すなら、元の from と via も消す
     queueBookMemoDelete(path) {
         if (!path) return;
         for (const w of this._memoWriting) if (w.moved && w.moved.to === path) w.moved.gone = true;
-        const out = readPendingMemoRecords().map(r => (r.kind === 'memo-move' && r.to === path) ? { kind: 'memo-delete', path: r.from } : r);
+        const out = readPendingMemoRecords().flatMap(r => (r.kind === 'memo-move' && r.to === path)
+            ? memoMovePaths(r).filter(p => p !== path).map(p => ({ kind: 'memo-delete', path: p })) : [r]);
         out.push({ kind: 'memo-delete', path });
         writePendingMemoRecords(out);
     }
 
-    // 題名・ASIN の変更: from のメモを to へ移す。続けて変えた分はまとめる (A→B→C は A→C、A→B→A は取り消し)
+    // 題名・ASIN の変更: from のメモを to へ移す。続けて変えた分はまとめる (A→B→C は A→C、A→B→A は取り消し)。
+    // A→B をもうまとめ保存に載せていた時は、字が B に在るかもしれないので via に残す (A→C・via B、A→A・via B。イシュー#1212)
     queueBookMemoMove(from, to) {
         if (!from || !to || from === to) return;
         let src = from;
         let staleTo = null;
         let stale = null;
+        let via = [];
         const out = [];
         for (const r of readPendingMemoRecords()) {
             if (r.kind === 'memo-move' && r.to === from) {
                 src = r.from;
                 stale = r.stale;
+                via = [...(r.sent ? [from] : []), ...(r.via || [])];
                 // まとめて無くなる移動が印を持っていた＝移す先だったファイルには古い写しが残っている。消す記録へ戻す
                 if (r.staleTo) out.push({ kind: 'memo-delete', path: r.to, stale: r.staleTo });
                 continue;
@@ -769,7 +815,9 @@ class BookshelfStorage {
             if (r.kind === 'memo-delete' && r.path === to) { staleTo = r.stale; continue; }
             out.push(r);
         }
-        if (src !== to) out.push({ kind: 'memo-move', from: src, to, ...(staleTo ? { staleTo } : {}), ...(stale ? { stale } : {}) });
+        via = [...new Set(via)].filter(p => p !== src && p !== to);
+        if (src === to) staleTo = null; // 元の題へ戻した: to は字の在る所で、上書きしてよい古い写しではない
+        if (src !== to || via.length) out.push({ kind: 'memo-move', from: src, to, ...(staleTo ? { staleTo } : {}), ...(stale ? { stale } : {}), ...(via.length ? { via } : {}) });
         // 今書いている途中のファイルの題が変わった。届いたかどうかで記録が変わるので、届くまで覚えておく (_memoArrived)
         for (const w of this._memoWriting) {
             if (w.moved ? w.moved.to === from : w.path === from && src !== from) w.moved = { from: w.moved ? w.moved.from : src, to };
@@ -793,13 +841,17 @@ class BookshelfStorage {
         const pending = readPendingMemoRecords();
         // 印と比べるのは、保存先の今の中身。GitHub の読みは前に取った一覧の版で端末の写しを返すため、その後にほかの端末が書いた字を
         // 見落として消してしまう。先に一覧の控えを捨てる (loadAll の入口と同じ口)
-        if (pending.some(r => r.stale || r.staleTo) && typeof this.adapter.forgetRemoteListing === 'function') this.adapter.forgetRemoteListing();
+        if (pending.some(r => r.stale || r.staleTo || r.sent || r.via) && typeof this.adapter.forgetRemoteListing === 'function') this.adapter.forgetRemoteListing();
         // 書いている途中のファイルに関わる記録は、届いた後で決まる。次の保存へ回す (イシュー#1207)
         const writing = (path) => this._memoWriting.some(w => w.path === path);
         const moving = (r) => this._memoWriting.some(w => w.moved && w.moved.from === r.from && w.moved.to === r.to);
+        const later = (r) => (openPath && r.to === openPath) || writing(r.from) || (r.via || []).some(writing) || moving(r);
+        // 次の保存へ回す移動の via は、字の在る所かもしれない。同じファイルを消す記録も一緒に回す (イシュー#1212)
+        const laterVia = new Set(pending.filter(r => r.kind === 'memo-move' && r.via && later(r)).flatMap(r => r.via));
+        const sameFile = (a, b) => a === b || (caseInsensitiveDeletes && a.toLowerCase() === b.toLowerCase());
         // 大文字・小文字だけ違う名前で、今の本の (か、これから移す) ファイルが在る: 区別しないフォルダでは同じファイルを指す。
         // 一覧に2つとも在る時だけ、別のファイルと見て消す。1つしか無い・一覧を読めない時は残す (イシュー#1207)
-        const inUse = caseInsensitiveDeletes ? [...keep, ...pending.filter(r => r.kind === 'memo-move').map(r => r.from)] : [];
+        const inUse = caseInsensitiveDeletes ? [...keep, ...pending.filter(r => r.kind === 'memo-move').flatMap(r => [r.from, ...(r.via || [])])] : [];
         const baseName = (p) => p.slice(p.lastIndexOf('/') + 1);
         const maybeSameFile = async (path) => {
             const twins = inUse.filter(p => p !== path && p.toLowerCase() === path.toLowerCase());
@@ -811,7 +863,7 @@ class BookshelfStorage {
         for (const r of pending) {
             if (r.kind === 'memo-delete') {
                 if (keep.has(r.path)) { dropped.push(r); continue; }
-                if (r.stale && writing(r.path)) continue;
+                if ((r.stale && writing(r.path)) || laterVia.has(r.path)) continue;
                 if (await maybeSameFile(r.path)) { dropped.push(r); continue; }
                 if (r.stale) {
                     // readText は、無い時も読めない時も null。もう無い時だけ、そのまま済みにする
@@ -826,13 +878,35 @@ class BookshelfStorage {
                 continue;
             }
             if (!keep.has(r.to)) { dropped.push(r); continue; }
-            if (openPath && r.to === openPath) continue;
-            if (writing(r.from) || moving(r)) continue;
-            const content = await this.adapter.readText(r.from);
+            if (later(r)) continue;
+            // 字の在る所: 元、無ければ途中で移した先 (前のまとめ保存が届いていた時・イシュー#1212)
+            let src = null;
+            let content = null;
+            for (const p of memoMovePaths(r).filter(p => p !== r.to || p === r.from)) {
+                content = await this.adapter.readText(p);
+                if (content != null) { src = p; break; }
+            }
             if (content == null) { dropped.push(r); continue; }
+            // 途中で切れて両方に在る写し。中身が同じ物と、作った直後で切れた0文字の物だけを消す
+            const copies = [];
+            for (const p of r.via || []) {
+                if (keep.has(p) || sameFile(p, src) || sameFile(p, r.to)) continue;
+                const text = await this.adapter.readText(p);
+                if (text === content || text === '') copies.push({ op: 'delete', path: p });
+            }
+            if (src === r.to) { // 元の題へ戻した・前の移動は届いていなかった
+                if (copies.length) taken.push({ r, entries: copies });
+                else dropped.push(r);
+                continue;
+            }
             // 移す先が0文字なら、前の移動が「作った直後・中身を書く前」で切れた跡と見て移動を続ける (失う字が無い・イシュー#1176)。
             // 字があっても、印と同じなら上書きして移す。それ以外の字がある時・在るのに読めない時 (null) は、上書きも元の削除もしない
             const there = await this.adapter.fileExists(r.to) ? await this.adapter.readText(r.to) : '';
+            // 書いた後・元を消す前に切れた跡 (中身が同じ)。もう移っているので、元を消すだけにする (イシュー#1212)
+            if (there === content && content !== '' && !keep.has(src) && !sameFile(src, r.to)) {
+                taken.push({ r, entries: [{ op: 'delete', path: src }, ...copies] });
+                continue;
+            }
             if (there !== '' && !(r.staleTo && await memoTextMark(there) === r.staleTo)) {
                 // 今ちょうど書いている途中なら、移す先の字は自分の物。記録は捨てず、書き終わった側 (writeBookMemo) が「元を消す」に替えるのに任せる
                 if (writing(r.to)) continue;
@@ -841,9 +915,8 @@ class BookshelfStorage {
                 continue;
             }
             const entries = [{ op: 'put', kind: 'text', path: r.to, data: content }];
-            const caseOnly = r.from.toLowerCase() === r.to.toLowerCase();
-            if (!keep.has(r.from) && !(caseInsensitiveDeletes && caseOnly)) entries.push({ op: 'delete', path: r.from });
-            taken.push({ r, entries });
+            if (!keep.has(src) && !sameFile(src, r.to)) entries.push({ op: 'delete', path: src });
+            taken.push({ r, entries: [...entries, ...copies] });
         }
         if (dropped.length) this.clearBookMemoOps(dropped);
         // 読んでいる間に題がまた変わった・読書ノートが書かれた記録は、もう在るとは限らない。その分は載せない (今の題のファイルに
@@ -853,7 +926,10 @@ class BookshelfStorage {
         // 同じファイルを消す記録は、印の有無で2つになることがある。載せるのは1つ
         const deletes = new Set();
         const entries = live.flatMap(t => t.entries).filter(e => e.op !== 'delete' || (!deletes.has(e.path) && !!deletes.add(e.path)));
-        return { entries, records: live.map(t => t.r) };
+        // 載せた移動に印を付ける。届いた後に外れるまで残る (端末にも書くので、応答を待つ間に読み直しても分かる・イシュー#1212)
+        const marked = new Map(live.filter(t => t.r.kind === 'memo-move').map(t => [memoRecordKey(t.r), { ...t.r, sent: true }]));
+        if (marked.size) writePendingMemoRecords(readPendingMemoRecords().map(r => marked.get(memoRecordKey(r)) || r));
+        return { entries, records: live.map(t => marked.get(memoRecordKey(t.r)) || t.r) };
     }
 
     // 保存が成功した分を外す (保存中に新しく積まれた分は残る)

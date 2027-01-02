@@ -8193,7 +8193,7 @@ class VirtualBookshelf {
             return;
         }
 
-        const fullPath = this.storage.bookMemoFullPath(asin, book.title); // private/books/...
+        const fullPath = await this.storage.findBookMemoPath(asin, book.title) || this.storage.bookMemoFullPath(asin, book.title); // private/books/...
         const folderName = (this.obsidianDirHandle && this.obsidianDirHandle.name) || '(この端末のフォルダ)';
         try { await navigator.clipboard.writeText(fullPath); } catch (_) {}
 
