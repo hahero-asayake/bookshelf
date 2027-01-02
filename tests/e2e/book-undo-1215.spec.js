@@ -1,6 +1,7 @@
 // 1冊を本棚から外す・除外する・読了日を消す・キーで★を外す、の4つに［元に戻す］が出て、操作の前の姿の全部が戻る (イシュー#1215)。
 // 編集中に外しても詳細と打った字が残る事と、ASIN を打ったまま除外した時に確かめの箱が先に出る事も見る。
 import { test, expect } from './helpers/test-base.js';
+import { addByDetailPicker } from './helpers/shelf-picker.js';
 import { readFileSync } from 'node:fs';
 
 const USERDATA = JSON.parse(readFileSync(new URL('../fixtures/fixture-userdata.json', import.meta.url), 'utf-8'));
@@ -71,8 +72,57 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
                 await expect(undo(page)).toBeVisible();
                 await undo(page).click();
                 await expect.poll(() => shape(page)).toEqual(before);
+                // 読み直した後も同じ (端末の中の控えに書けている)
+                await page.reload();
+                await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData && (window.bookshelf.books || []).length > 0);
+                expect(await shape(page)).toEqual(before);
             });
         }
+
+        test('［元に戻す］のすぐ後に付けた★と、同じ本棚へ足した本が残る', async ({ page }) => {
+            await boot(page);
+            const before = await shape(page);
+            await OPS.外す(page);
+            await undo(page).click();
+            await pane(page).locator('.star-rating .star[data-rating="2"]').click();
+            await page.evaluate(() => { const b = window.bookshelf; b.showBookDetail(b.books.find((x) => x.asin === 'B000000004')); });
+            await edit(page);
+            await addByDetailPicker(page, 'fixshelf');
+            const now = await shape(page);
+            const books = (s, id) => s.shelves.find(([k]) => k === id)[1];
+            expect(books(now, 'fixshelf')).toContain('B000000004');
+            expect(books(now, 'fixshelf').filter((a) => a !== 'B000000004')).toEqual(books(before, 'fixshelf'));
+            expect(books(now, 'child')).toEqual(books(before, 'child'));
+            expect(now.note).toMatchObject({ memo: '元のひとこと', hasDetailMemo: true, rating: 2 });
+        });
+
+        test('★: 続けて下げている間に、ほかの道で★が変わると、続きが切れて、変わった後の★へ戻る', async ({ page }) => {
+            await boot(page);
+            const star = pane(page).locator('.star-rating');
+            await star.focus();
+            await page.keyboard.press('ArrowLeft'); // 5→4
+            // 別の端末の★3 が届いた形 (画面のフォーカスは動かない)
+            await page.evaluate((a) => { const b = window.bookshelf; b.userData.notes[a] = { ...b.userData.notes[a], rating: 3 }; b._applyRatingEverywhere(a, 3); }, ASIN);
+            await expect(star).toBeFocused();
+            await expect(star).toHaveAttribute('aria-valuenow', '3');
+            for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowLeft');
+            await undo(page).click();
+            await expect.poll(async () => (await shape(page)).note).toMatchObject({ rating: 3, memo: '元のひとこと' });
+            await expect(star).toHaveAttribute('aria-valuenow', '3');
+        });
+
+        test('本棚の一覧から開いた本を除外すると、その本棚に残る', async ({ page }) => {
+            await boot(page);
+            await page.evaluate(() => { location.hash = '#/bookshelf/fixshelf'; });
+            await expect(page.locator('#bookshelf .book-item')).toHaveCount(3);
+            await page.locator(`#bookshelf .book-item[data-asin="${ASIN}"]`).first().click();
+            await OPS.除外(page);
+            await expect(undo(page)).toBeVisible();
+            await expect(page.locator('#bookshelf .book-item')).toHaveCount(2);
+            await expect(page.locator('#bookshelf .book-item').first()).toBeVisible();
+            await undo(page).click();
+            await expect(page.locator('#bookshelf .book-item')).toHaveCount(3);
+        });
 
         test('編集中に外しても、詳細と打った字が残る', async ({ page }) => {
             await boot(page);
