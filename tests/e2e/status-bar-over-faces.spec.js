@@ -165,13 +165,6 @@ const ASIN_A = 'B0SBOF6601';
 const ASIN_B = 'B0SBOF6602';
 const ASIN_C = 'B0SBOF6603';
 
-const confirmOk = async (page) => {
-    const cfm = page.locator('.cfm-overlay');
-    await cfm.waitFor({ state: 'visible' });
-    await cfm.locator('.cfm-ok').click();
-    await cfm.waitFor({ state: 'hidden' });
-};
-
 async function addBook(page, asin, title) {
     await openSettingsByClick(page, 'library-section');
     await page.locator('#add-book-manually').click();
@@ -225,7 +218,7 @@ async function setupUnsavedHold(page, { holdStartupTail = false } = {}) {
         localStorage.setItem('bookshelf_sync', JSON.stringify(c));
     }, cfg);
     await page.goto('index.html');
-    await confirmOk(page); // 空の保存先の「新規データで初期化しますか？」
+    // 端末にもアカウントにも何も無い時は、聞かずに始まる (イシュー#1166)
     await expect.poll(() => store.has('private/bookshelves/all.json')).toBe(true);
     await addBook(page, ASIN_A, '書ける間に足した本');
     await expect.poll(async () => {

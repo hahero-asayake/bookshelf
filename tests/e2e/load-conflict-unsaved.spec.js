@@ -31,13 +31,6 @@ const remoteAsins = async (remote) => {
     return lib && Array.isArray(lib.books) ? lib.books.map((b) => b.asin) : [];
 };
 
-const confirmOk = async (page) => {
-    const cfm = page.locator('.cfm-overlay');
-    await cfm.waitFor({ state: 'visible' });
-    await cfm.locator('.cfm-ok').click();
-    await cfm.waitFor({ state: 'hidden' });
-};
-
 /** 設定 → 蔵書 →「本を手動で追加」で本を1冊足す */
 async function addBook(page, asin, title) {
     await openSettingsByClick(page, 'library-section');
@@ -328,7 +321,7 @@ test.describe('Asayake アカウント: 読込時の3択を選ばずに閉じた
         });
 
         await page.goto('index.html');
-        await confirmOk(page); // 空の保存先の「新規データで初期化しますか？」
+        // 端末にもアカウントにも何も無い時は、聞かずに始まる (イシュー#1166)
         await expect.poll(() => store.has(shelfFile('all'))).toBe(true);
         await addBook(page, ASIN_A, '書ける間に足した本');
         await expect.poll(() => remoteAsins(store), { message: '本Aが保存先に届く' }).toContain(ASIN_A);
