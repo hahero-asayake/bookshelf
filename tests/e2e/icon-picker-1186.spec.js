@@ -123,6 +123,22 @@ for (const width of [1280, 390]) {
             await expect.poll(() => savedIcon(page)).toBe('ship');
         });
 
+        test('1字ずつ打つ間、下の並びが空にならない（「ship」と、当たらない「zzzz」）', async ({ page }) => {
+            await start(page);
+            await grid(page).evaluate((g) => {
+                window.__empty = 0;
+                new MutationObserver(() => { if (!g.children.length) window.__empty++; }).observe(g, { childList: true });
+            });
+            await input(page).pressSequentially('ship', { delay: 60 });
+            await expect(cell(page, 'ship')).toBeVisible();
+            await expect(grid(page).locator('.icon-picker-cell')).toHaveCount(1);
+            await input(page).fill('');
+            await input(page).pressSequentially('zzzz', { delay: 60 });
+            await expect(none(page)).toBeVisible();
+            await expect(grid(page).locator('.icon-picker-cell')).toHaveCount(0);
+            expect(await page.evaluate(() => window.__empty)).toBe(0);
+        });
+
         for (const word of ['zzzz', '船']) {
             test(`「${word}」: 「該当なし」と［検索の語を消去］が出て、押すと初めの並びに戻る`, async ({ page }) => {
                 await start(page);
@@ -161,7 +177,8 @@ for (const width of [1280, 390]) {
             await start(page);
             await input(page).fill('ship');
             await expect.poll(() => asked).toBe(1);
-            await expect(grid(page)).toHaveText('');
+            await expect(cell(page, 'ship')).toHaveCount(0);
+            await expect(grid(page).getByText('該当なし')).toHaveCount(0);
             await inX(page).click();
             await page.locator('#icon-picker-cancel').click();
             await openPicker(page);

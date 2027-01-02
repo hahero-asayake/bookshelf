@@ -6406,7 +6406,8 @@ class VirtualBookshelf {
                     html += `<div class="icon-picker-section-label">★ おすすめ</div>`;
                     html += `<div class="icon-picker-section">${candList.map(v => cellHtml(v, v === current)).join('')}</div>`;
                 }
-                // 確かめの途中は空のまま待つ (「該当なし」が出てすぐ絵に替わるのを防ぐ)
+                // 確かめの途中で当たりが無い間は、前の並びを残す (空にすると並びが縮み、下のボタンが上下に動く)
+                if (!html && exact === undefined) return;
                 if (!html && exact === null) html = '<div class="cmdk-empty"><div>該当なし</div><button type="button" class="btn btn-secondary icon-picker-search-clear">検索の語を消去</button></div>';
                 if (html === lucideHtml) return; // 確かめが終わっても中身が同じなら描き直さない (押している途中のボタンを作り直さない)
                 lucideHtml = html;
