@@ -5,7 +5,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { setBookMemoValue, getBookMemoValue, closeBookMemo } from './helpers/book-memo.js';
-import { TITLE, NEW_TITLE, PATH, NEW_PATH, OLD, STORES, pendingSync, pendingMoves, openDetail, rename, openMemo } from './helpers/book-memo-rename.js';
+import { TITLE, NEW_TITLE, PATH, NEW_PATH, OLD, STORES, pendingSync, pendingMoves, openDetail, stopClock, rename, openMemo } from './helpers/book-memo-rename.js';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -20,7 +20,7 @@ for (const [store, boot] of Object.entries(STORES)) {
                 await expect.poll(() => pendingSync(page), { timeout: 15_000, message: '起動の後の保存が済む' }).toBeNull();
                 await openDetail(page);
 
-                await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000)); // 先の時刻でないと止められない (間に積まれた予定はここで流れる)
+                await stopClock(page);
                 await rename(page, NEW_TITLE);
                 await openMemo(page);
                 expect(await getBookMemoValue(page), '題を変えても元の中身から書き始める').toBe(OLD);

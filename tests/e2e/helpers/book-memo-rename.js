@@ -71,6 +71,12 @@ export async function openDetail(page) {
     if (!await topBar(page).locator(`.edit-mode-btn[data-asin="${ASIN}"]`).isVisible()) await page.evaluate((a) => { location.hash = `#book/${a}`; }, ASIN);
     await expect(topBar(page).locator(`.edit-mode-btn[data-asin="${ASIN}"]`)).toBeVisible();
 }
+/** 詳細が読書ノートを読み終わってから、時計を10秒先で止める (先の時刻でないと止められない。間に積まれた予定はここで流れる)。
+ *  読んでいる途中に飛ばすと、読みの10秒の時間切れがその場で来て「読み込めませんでした」になり、読書ノートのボタンが出ない */
+export async function stopClock(page) {
+    await expect(pane(page).locator(`.memo-file-btn[data-asin="${ASIN}"]`)).toBeVisible();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
+}
 /** 詳細の編集で題の欄を直し、欄を離れて保存する (編集の形のまま・イシュー#1212) */
 export async function rename(page, title) {
     if (!await endEdit(page).isVisible()) {

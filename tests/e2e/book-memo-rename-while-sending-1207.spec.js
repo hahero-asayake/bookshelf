@@ -5,7 +5,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { setBookMemoValue, getBookMemoValue, closeBookMemo } from './helpers/book-memo.js';
-import { ASIN, TITLE, NEW_TITLE, PATH, NEW_PATH, OLD, STORES, pendingSync, pendingMoves, openDetail, rename, openMemo, holdNewTitleWrite } from './helpers/book-memo-rename.js';
+import { ASIN, TITLE, NEW_TITLE, PATH, NEW_PATH, OLD, STORES, pendingSync, pendingMoves, openDetail, stopClock, rename, openMemo, holdNewTitleWrite } from './helpers/book-memo-rename.js';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -14,7 +14,6 @@ const THIRD = 'さらに変えた題';
 const fileOf = (title) => `private/books/${ASIN}__${title}.md`;
 const TO = [['元へ戻す', TITLE, PATH], ['別の題にする', THIRD, fileOf(THIRD)]];
 const synced = (page) => expect.poll(() => pendingSync(page), { timeout: 15_000, message: 'まとめ保存が済む' }).toBeNull();
-const stopClock = async (page) => page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000)); // 先の時刻でないと止められない
 const noDialog = (page) => expect(page.locator('#memo-conflict-dialog, #sync-conflict-dialog, #load-conflict-dialog')).toHaveCount(0);
 
 /** 題を変えて読書ノートを書いて閉じ、変えた題のファイルへ送っている途中で止め、題を title に変える */

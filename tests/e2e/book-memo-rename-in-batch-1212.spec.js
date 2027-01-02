@@ -3,7 +3,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { setBookMemoValue, getBookMemoValue, closeBookMemo } from './helpers/book-memo.js';
-import { ASIN, TITLE, NEW_TITLE, PATH, NEW_PATH, OLD, STORES, pendingSync, pendingMoves, openDetail, rename, openMemo, holdMoveBatch } from './helpers/book-memo-rename.js';
+import { ASIN, TITLE, NEW_TITLE, PATH, NEW_PATH, OLD, STORES, pendingSync, pendingMoves, openDetail, stopClock, rename, openMemo, holdMoveBatch } from './helpers/book-memo-rename.js';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -12,7 +12,6 @@ const THIRD = 'さらに変えた題';
 const FOURTH = 'もっと変えた題';
 const fileOf = (title) => (title === TITLE ? PATH : `private/books/${ASIN}__${title}.md`);
 const synced = (page) => expect.poll(() => pendingSync(page), { timeout: 15_000, message: 'まとめ保存が済む' }).toBeNull();
-const stopClock = async (page) => page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000)); // 先の時刻でないと止められない
 
 /** 題を変え、その移動を載せたまとめ保存を途中で止める */
 async function renameAndHold(page, boot, when) {
