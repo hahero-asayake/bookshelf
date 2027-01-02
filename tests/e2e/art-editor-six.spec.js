@@ -207,12 +207,12 @@ for (const dev of [
     test.describe(`${dev.name}: #759 の4〜6 (既定＝on)`, () => {
         test.use(dev.use);
 
-        test('4: 本棚の全画面の一覧の上に「全部の本で」の段があり、押すと全部の本の短文メモがそろう (一部なら混在)', async ({ page }) => {
+        test('4: 本棚の全画面の一覧の上に「記事に載せる項目」の行があり、押すと全部の本のひとことがそろう (一部なら混在)', async ({ page }) => {
             await openEditor(page);
             await shelfBlockWithBooks(page, 2);
             const row = page.locator('#art-blocks .art-fs-bulk');
             await expect(row).toBeVisible();
-            await expect(row).toContainText('全部の本で：');
+            await expect(row).toContainText('記事に載せる項目すべての本');
             // 段は一覧より上
             const order = await page.evaluate(() => {
                 const r = document.querySelector('#art-blocks .art-fs-bulk').getBoundingClientRect();
@@ -220,20 +220,20 @@ for (const dev of [
                 return r.bottom <= l.top + 1;
             });
             expect(order).toBe(true);
-            const memoChip = () => page.locator('#art-blocks .art-bulk-chip[data-show-key="shortMemo"]');
-            await expect(memoChip()).toHaveAttribute('aria-pressed', 'false');
-            await memoChip().click();
+            const memoCk = () => page.locator('#art-blocks .art-fs-ck-all[data-show-key="shortMemo"]');
+            await expect(memoCk()).toHaveAttribute('aria-checked', 'false');
+            await memoCk().click();
             await expect.poll(() => shelfShows(page, 'shortMemo')).toEqual([true, true]);
-            await expect(memoChip()).toHaveAttribute('aria-pressed', 'true');
+            await expect(memoCk()).toHaveAttribute('aria-checked', 'true');
             // 1冊だけ外すと混在
             await page.locator('#art-blocks .art-fs-row').first().locator('.art-item-show-toggle[data-show-key="shortMemo"]').click();
-            await expect(memoChip()).toHaveAttribute('aria-pressed', 'mixed');
+            await expect(memoCk()).toHaveAttribute('aria-checked', 'mixed');
             // 混在で押すと全部 on・全部 on で押すと全部 off
-            await memoChip().click();
+            await memoCk().click();
             await expect.poll(() => shelfShows(page, 'shortMemo')).toEqual([true, true]);
-            await memoChip().click();
+            await memoCk().click();
             await expect.poll(() => shelfShows(page, 'shortMemo')).toEqual([false, false]);
-            await page.locator('#art-blocks .art-bulk-chip[data-show-key="rating"]').click();
+            await page.locator('#art-blocks .art-fs-ck-all[data-show-key="rating"]').click();
             await expect.poll(() => shelfShows(page, 'rating')).toEqual([true, true]);
         });
 
@@ -330,7 +330,7 @@ test.describe('PC 1280: artSix=0 で 5・6 も前の形', () => {
 test.describe('スマホ390: artSix=0 で 4 も前の形', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IPHONE_UA });
 
-    test('本棚の全画面に「全部の本で」の段が出ない', async ({ page }) => {
+    test('本棚の全画面に「記事に載せる項目」の行が出ない', async ({ page }) => {
         await openEditor(page, { flag: '0' });
         await shelfBlockWithBooks(page, 2);
         await expect(page.locator('#art-blocks .art-fs-row')).toHaveCount(2);

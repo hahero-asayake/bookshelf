@@ -1,0 +1,267 @@
+// イシュー#1163 (設計書24 L-4): 記事の本棚ブロックの全画面 (art-fs) の、1冊の行・見出しの行・チェック・ひとことの欄。
+//   形: 行の高さ105・段 20/28/36・見出しと各行のチェックの左端・「…」と欄の右端・押せる範囲の高さ44 (px は同じ実行の相手と比べる)
+//   チェック: 記事に載せるか (show) だけが変わり、蔵書のひとこと・評価は残る
+//   ひとこと: 打ってすぐ描き直しても消えない・別の端末の変更が欄に出る・打っている途中の字と食い違えば衝突の箱で選ぶ
+import { test, expect } from './helpers/test-base.js';
+import { bootAppForTest } from './helpers/gate-setup.js';
+import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { prepareOtherDeviceForTest, closeOtherDeviceForTest } from './helpers/gate-device.js';
+import { addBlock, openArtSheet, closeArtSheet, fillArtTitle, getArtBlocks } from './helpers/art-editor.js';
+
+const notesOf = (hub) => JSON.parse(hub.files.get('private/notes.json').content).notes || {};
+const memoOf = (hub, asin) => (notesOf(hub)[asin] || {}).memo ?? '';
+const box = (page, asin) => page.locator(`.art-fs-memo[data-asin="${asin}"]`);
+const row = (page, asin) => page.locator('.art-fs-row', { has: box(page, asin) });
+const ck = (scope, key) => scope.locator(`.art-fs-ck[data-show-key="${key}"]`);
+const head = (page) => page.locator('#art-blocks .art-fs-bulk');
+const conflictDialog = (page) => page.locator('#sync-conflict-dialog');
+const typeEnd = async (page, asin, s) => { await box(page, asin).press('End'); await box(page, asin).pressSequentially(s); };
+const shows = (page, key) => getArtBlocks(page).then((bs) => bs.find((b) => b.type === 'shelf').items.map((it) => !!(it.show && it.show[key])));
+
+/** 本を n 冊入れた本棚ブロックの全画面を開く。memo: 全冊に「元1」「元2」… を入れて保存先に届かせておく */
+async function openFs(page, { n = 3, memo = false } = {}) {
+    const hub = createHubStateForTest();
+    seedHubDataForTest(hub);
+    await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
+    await mockHubForTest(page, hub);
+    await bootAppForTest(page);
+    await waitForHubStartupForTest(page);
+    await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+    await page.click('#art-new');
+    await fillArtTitle(page, '1163 の記事');
+    await addBlock(page, 'shelf', 'first');
+    await openArtSheet(page);
+    for (let i = 0; i < n; i++) {
+        await page.locator('#art-drawer-list .art-drawer-item').nth(i).click();
+        await expect(page.locator('.art-fs-memo')).toHaveCount(i + 1);
+    }
+    await closeArtSheet(page);
+    await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
+    const asins = await page.locator('.art-fs-memo').evaluateAll((els) => els.map((e) => e.dataset.asin));
+    if (memo) {
+        for (const [i, a] of asins.entries()) await box(page, a).fill(`元${i + 1}`);
+        await expect.poll(() => asins.map((a) => memoOf(hub, a)), { timeout: 20_000 }).toEqual(asins.map((_, i) => `元${i + 1}`));
+        await expect(page.locator('.status-checking')).toHaveCount(0);
+    }
+    return { hub, asins };
+}
+
+test.describe('形', () => {
+    for (const width of [320, 360, 390, 1280]) {
+        test(`幅${width}: 行の高さ・段・左右の端・押せる範囲`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await openFs(page);
+            const g = await page.evaluate(() => {
+                const r = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
+                const one = (host) => Object.fromEntries(['shortMemo', 'rating'].map((k) => {
+                    const c = host.querySelector(`.art-fs-ck[data-show-key="${k}"]`);
+                    return [k, { hit: r(c), box: r(c.querySelector('.art-fs-ck-box')) }];
+                }));
+                // 横に送れてしまう入れ物 (「…」の押せる範囲は見える形より4 右へ出る＝面の余白に収まる)
+                const wide = [];
+                for (let e = document.querySelector('.art-fs-list'); e; e = e.parentElement) {
+                    if (/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth) wide.push(`${e.id || e.className}: ${e.scrollWidth - e.clientWidth}`);
+                }
+                return {
+                    over: document.documentElement.scrollWidth - innerWidth, wide,
+                    bulk: r(document.querySelector('.art-fs-bulk')), lbl: r(document.querySelector('.art-fs-bulk-lbl')), lblIn: document.querySelector('.art-fs-bulk-lbl').scrollWidth,
+                    head: one(document.querySelector('.art-fs-bulk')),
+                    rows: [...document.querySelectorAll('.art-fs-row')].map((x) => ({
+                        row: r(x), t: r(x.querySelector('.art-fs-t')), l2: r(x.querySelector('.art-fs-l2')), inp: r(x.querySelector('.art-fs-memo')),
+                        grip: r(x.querySelector('.art-fs-grip')), more: r(x.querySelector('.art-fs-more')), ck: one(x),
+                        font: getComputedStyle(x.querySelector('.art-fs-memo')).fontSize, au: getComputedStyle(x.querySelector('.art-fs-au')).visibility,
+                    })),
+                };
+            });
+            const near = (a, b, what) => expect.soft(Math.abs(a - b), `${what}: ${a} と ${b}`).toBeLessThanOrEqual(1);
+            expect(g.over).toBeLessThanOrEqual(0);
+            expect(g.wide).toEqual([]);
+            expect(g.rows).toHaveLength(3);
+            near(g.bulk.h, 44, '見出しの行の高さ');
+            expect.soft(g.lblIn, '見出しの字が入る').toBeLessThanOrEqual(Math.ceil(g.lbl.w));
+            for (const x of g.rows) {
+                near(x.row.h, 105, '行の高さ');
+                near(x.t.h, 20, '段1'); near(x.l2.h, 28, '段2'); near(x.inp.h, 36, '段3');
+                near(x.l2.t - x.t.b, 2, '段の間'); near(x.inp.t - x.l2.b, 2, '段の間');
+                near(x.grip.w, 24, 'つまみの幅'); near(x.grip.h, 88, 'つまみの高さ');
+                near(x.more.r, x.inp.r, '「…」と欄の右端');
+                expect.soft(x.font).toBe('16px');
+                expect.soft(x.au).toBe(width < 360 ? 'hidden' : 'visible');
+                for (const k of ['shortMemo', 'rating']) {
+                    near(x.ck[k].box.l, g.head[k].box.l, `${k} の左端 (見出しと行)`);
+                    near(x.ck[k].box.w, 20, 'チェックの四角');
+                    near(x.ck[k].hit.h, 44, '押せる範囲の高さ');
+                    near(g.head[k].hit.h, 44, '押せる範囲の高さ (見出し)');
+                    expect.soft(x.ck[k].hit.b, '押せる範囲は欄に掛からない').toBeLessThanOrEqual(x.inp.t + 0.5);
+                }
+                expect.soft(x.ck.shortMemo.hit.r, '押せる範囲が隣と重ならない').toBeLessThanOrEqual(x.ck.rating.hit.l + 0.1);
+                near(x.more.l - 4 - x.ck.rating.hit.r, 2, '「…」の押せる範囲との間');
+            }
+        });
+    }
+});
+
+test('チェック: 入・切・混ざった時が動き、外しても蔵書のひとことと評価は残る', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { hub, asins } = await openFs(page, { memo: true });
+    const before = JSON.stringify(asins.map((a) => notesOf(hub)[a]));
+    await expect(ck(head(page), 'shortMemo')).toHaveAttribute('aria-checked', 'false');
+    await ck(head(page), 'shortMemo').click();
+    await expect(ck(head(page), 'shortMemo')).toHaveAttribute('aria-checked', 'true');
+    expect(await shows(page, 'shortMemo')).toEqual([true, true, true]);
+    await ck(row(page, asins[0]), 'shortMemo').click();
+    await expect(ck(row(page, asins[0]), 'shortMemo')).toHaveAttribute('aria-checked', 'false');
+    await expect(ck(head(page), 'shortMemo')).toHaveAttribute('aria-checked', 'mixed');
+    await ck(head(page), 'shortMemo').click(); // 混ざっている時は全部入
+    expect(await shows(page, 'shortMemo')).toEqual([true, true, true]);
+    await ck(head(page), 'shortMemo').click(); // 全部入なら全部切
+    expect(await shows(page, 'shortMemo')).toEqual([false, false, false]);
+    await ck(head(page), 'rating').click();
+    await ck(head(page), 'rating').click();
+    expect(await shows(page, 'rating')).toEqual([false, false, false]);
+    // キーで押すと、描き直した後も同じチェックに居る
+    await ck(row(page, asins[1]), 'rating').focus();
+    await page.keyboard.press('Space');
+    await expect(ck(row(page, asins[1]), 'rating')).toHaveAttribute('aria-checked', 'true');
+    await expect(ck(row(page, asins[1]), 'rating')).toBeFocused();
+    await expect(page.locator('.art-fs-memo').first()).toHaveValue('元1');
+    expect(JSON.stringify(asins.map((a) => notesOf(hub)[a]))).toBe(before);
+});
+
+const OPS = {
+    '同じ行のチェック「評価」': (page, a) => ck(row(page, a), 'rating').click(),
+    '見出しの「評価」': (page) => ck(head(page), 'rating').click(),
+    '並び順を揃える': async (page) => { await page.locator('.art-fs-sort-btn').click(); await page.locator('.art-fs-sort-opt[data-sort="title"]').click(); },
+    '本の追加': async (page) => {
+        await page.locator('#art-blocks .art-shelf-add').click();
+        await page.locator('#art-drawer-list .art-drawer-item').nth(3).click();
+        await expect(page.locator('.art-fs-memo')).toHaveCount(4);
+        await closeArtSheet(page);
+        await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
+    },
+};
+for (const [how, op] of Object.entries(OPS)) {
+    test(`ひとこと: 打ってすぐ「${how}」で描き直しても、打った字が欄と保存データに残る`, async ({ page }) => {
+        const { hub, asins: [a] } = await openFs(page, { memo: true });
+        // 最初に押した瞬間に、打った字がまだ保存データに無かった事も見る (在れば、この試験は何も見ていない)
+        await page.evaluate(() => document.addEventListener('click', () => {
+            if (window.__pend === undefined) window.__pend = !localStorage.getItem('virtualBookshelf_userData').includes('元1X');
+        }, { capture: true }));
+        await typeEnd(page, a, 'X');
+        await op(page, a);
+        await expect(box(page, a)).toHaveValue('元1X');
+        expect(await page.evaluate(() => window.__pend)).toBe(true);
+        await typeEnd(page, a, 'Y');
+        await expect(box(page, a)).toHaveValue('元1XY');
+        await expect.poll(() => memoOf(hub, a), { timeout: 15_000 }).toBe('元1XY');
+    });
+}
+
+test('ひとこと: 同じ本を2行に置いた時は、片方に打つともう片方の欄も同じ字になる', async ({ page }) => {
+    const { hub, asins: [a] } = await openFs(page, { n: 1, memo: true });
+    await page.locator('#art-blocks .art-shelf-add').click();
+    await page.locator('#art-drawer-list .art-drawer-item').nth(0).click();
+    await expect(box(page, a)).toHaveCount(2);
+    await closeArtSheet(page);
+    await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
+    await box(page, a).first().press('End');
+    await box(page, a).first().pressSequentially('X');
+    await expect(box(page, a).last()).toHaveValue('元1X');
+    await box(page, a).last().press('End');
+    await box(page, a).last().pressSequentially('Y');
+    await expect.poll(() => memoOf(hub, a), { timeout: 15_000 }).toBe('元1XY');
+});
+
+test.describe('別の端末 (ハブ)', () => {
+    test.use({ viewport: { width: 1280, height: 900 } });
+    test.describe.configure({ timeout: 90_000 });
+
+    /** 相手の端末が、本の詳細の欄で asin のひとことを直して保存先に届かせる */
+    async function otherWrites(page, hub, asin, text) {
+        const other = await prepareOtherDeviceForTest(page, hub);
+        await other.goto('index.html');
+        await expect(other.locator('#loading')).toBeHidden({ timeout: 15_000 });
+        await waitForHubStartupForTest(other);
+        const title = await row(page, asin).locator('.art-fs-ttl').innerText();
+        await other.getByRole('button', { name: title, exact: true }).first().click();
+        await other.locator('.note-textarea[data-scope="all"]:visible').first().fill(text);
+        await expect.poll(() => memoOf(hub, asin), { timeout: 20_000 }).toBe(text);
+        return other;
+    }
+    /** 次の保存の書き込みを、open() を呼ぶまで保存先の手前で止める */
+    async function holdNextSave(page) {
+        let open; let arrived;
+        const gate = new Promise((r) => { open = r; });
+        const reached = new Promise((r) => { arrived = r; });
+        await page.route('**/data/batch*', async (route) => {
+            if (route.request().method() !== 'GET') { arrived(); await gate; }
+            await route.fallback();
+        });
+        return { open, reached };
+    }
+
+    test('ほかの行に打つと相手の字が欄に出て、そこへ1字打っても相手の字が残る', async ({ page }) => {
+        const { hub, asins: [a, b] } = await openFs(page, { memo: true });
+        const other = await otherWrites(page, hub, a, '相手の字');
+        await typeEnd(page, b, 'X');
+        await expect(box(page, a)).toHaveValue('相手の字', { timeout: 15_000 });
+        await expect(box(page, b)).toHaveValue('元2X');
+        await typeEnd(page, a, 'Y');
+        await expect.poll(() => memoOf(hub, a), { timeout: 15_000 }).toBe('相手の字Y');
+        expect(memoOf(hub, b)).toBe('元2X');
+        await expect(conflictDialog(page)).toHaveCount(0);
+        await closeOtherDeviceForTest(other);
+    });
+
+    test('カーソルが在るだけの欄も相手の字になり、カーソルは欄に残る', async ({ page }) => {
+        const { hub, asins: [a, b] } = await openFs(page, { memo: true });
+        const other = await otherWrites(page, hub, a, '相手の字');
+        await typeEnd(page, b, 'X');
+        await box(page, a).focus();
+        await box(page, a).press('End');
+        await expect(box(page, a)).toHaveValue('相手の字', { timeout: 15_000 });
+        await expect(box(page, a)).toBeFocused();
+        await page.keyboard.type('Y'); // カーソルは末尾のまま
+        await expect(box(page, a)).toHaveValue('相手の字Y');
+        await expect.poll(() => memoOf(hub, a), { timeout: 15_000 }).toBe('相手の字Y');
+        await closeOtherDeviceForTest(other);
+    });
+
+    test('保存の途中に打った字は置き換えず、衝突の箱で選ぶ', async ({ page }) => {
+        const { hub, asins: [a, b] } = await openFs(page, { memo: true });
+        const other = await otherWrites(page, hub, a, '相手の字');
+        const save = await holdNextSave(page);
+        await typeEnd(page, b, 'X');
+        await save.reached;
+        await typeEnd(page, a, 'Y');
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('virtualBookshelf_userData').includes('元1Y'))).toBe(true); // 300ms の予約は済んだ後
+        save.open();
+        await expect(conflictDialog(page)).toBeVisible({ timeout: 15_000 });
+        await expect(box(page, a)).toHaveValue('元1Y');
+        expect(memoOf(hub, a), '選ぶまで相手の字は上書きしない').toBe('相手の字');
+        await closeOtherDeviceForTest(other);
+    });
+
+    test('日本語の変換の途中は箱を出さず、変換が終わったら衝突の箱で選ぶ', async ({ page, browserName }) => {
+        test.skip(browserName !== 'chromium', '変換の途中を作る口 (Input.imeSetComposition) が chromium だけに在る');
+        const { hub, asins: [a, b] } = await openFs(page, { memo: true });
+        const other = await otherWrites(page, hub, a, '相手の字');
+        const save = await holdNextSave(page);
+        await typeEnd(page, b, 'X');
+        await save.reached;
+        await box(page, a).press('End');
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Input.imeSetComposition', { text: 'かん', selectionStart: 2, selectionEnd: 2 });
+        await expect(box(page, a)).toHaveValue('元1かん');
+        save.open();
+        await expect.poll(() => page.evaluate(() => !!localStorage.getItem('virtualBookshelf_syncConflict')), { timeout: 15_000 }).toBe(true);
+        await page.waitForTimeout(1500); // 変換中に次の保存が来ても箱は出ない
+        await expect(conflictDialog(page)).toHaveCount(0);
+        await expect(box(page, a)).toHaveValue('元1かん');
+        await cdp.send('Input.insertText', { text: '感' });
+        await expect(conflictDialog(page)).toBeVisible({ timeout: 5_000 });
+        await expect(box(page, a)).toHaveValue('元1感');
+        expect(memoOf(hub, a)).toBe('相手の字');
+        await closeOtherDeviceForTest(other);
+    });
+});

@@ -2079,11 +2079,17 @@ class _ArticleEditorMethods {
             && el.closest('#art-edit-view, #art-publish-modal'));
         const findScrollParent = (el) => {
             let node = el && el.parentElement;
+            let fits = null; // 送れる入れ物だが、今は中身が全部入っている
             while (node && node !== document.body) {
                 const cs = getComputedStyle(node);
-                if (/(auto|scroll)/.test(cs.overflowY) && node.scrollHeight > node.clientHeight) return node;
+                if (/(auto|scroll)/.test(cs.overflowY)) {
+                    if (node.scrollHeight > node.clientHeight) return node;
+                    fits = fits || node;
+                }
                 node = node.parentElement;
             }
+            // 本棚・本の全画面は、冊数が少ないと1画面に全部入る。それでもキーボードの分だけ縮めれば送れる (イシュー#1163・行が低くなって出やすくなった)
+            if (fits && el.closest('.art-fs-block')) return fits;
             return document.scrollingElement || document.documentElement;
         };
         // 構成A (イシュー#276 step3): キーボード表示中はキーボード直上に補助バーを出し、下部アクションバーを隠す。
@@ -2758,7 +2764,7 @@ class _ArticleEditorMethods {
             if (changed) {
                 const type = blocks[i].type;
                 const message = type === 'shelf'
-                    ? 'この本棚で行った変更（並び替え・追加・削除）を取り消します。\n短文メモは本ごとに保存済のため残ります。'
+                    ? 'この本棚で行った変更（並び替え・追加・削除）を取り消します。\nひとことは本ごとに保存済みのため残ります。'
                     : type === 'book'
                         ? 'この本で行った変更を取り消します。'
                         : 'この文章で行った変更を取り消します。'; // イシュー#276 step3: 文章ブロック (EasyMDE) も同じ確認に揃える
@@ -3787,7 +3793,7 @@ class _ArticleEditorMethods {
     // --art-cols 自体は変えず .art-chips 側だけ2列に絞る。実測は tmp/verify-shots/238)。
     _artChips(show, cls, extraAttrs = '', full = true) {
         const one = (key, label) => `<button type="button" class="art-chip-toggle ${cls}${show[key] ? ' is-on' : ''}" data-show-key="${key}"${extraAttrs} aria-pressed="${show[key] ? 'true' : 'false'}">${label}</button>`;
-        return `<div class="art-chips art-shelf-item-toggles">${one('shortMemo', '短文メモ')}${one('rating', '評価')}${full ? one('longMemo', '長文メモ') : ''}</div>`;
+        return `<div class="art-chips art-shelf-item-toggles">${one('shortMemo', 'ひとこと')}${one('rating', '評価')}${full ? one('longMemo', '読書ノート') : ''}</div>`;
     }
 
     _artRenderBlock(b, index) {
@@ -3832,7 +3838,7 @@ class _ArticleEditorMethods {
                     <div class="art-block-book-info">
                         <div class="art-item-title">${esc(title)}</div>
                         <div class="art-item-author">${esc(author)}</div>
-                        ${fsBook ? `<input type="text" class="art-fs-memo" data-asin="${esc(b.asin)}" value="${esc(this._artMemoShown(b.asin))}" placeholder="短文メモを書く" aria-label="${esc(title)}の短文メモ">` : ''}
+                        ${fsBook ? `<input type="text" class="art-fs-memo" data-asin="${esc(b.asin)}" value="${esc(this._artMemoShown(b.asin))}" placeholder="ひとことを入力" aria-label="${esc(title)}のひとこと">` : ''}
                         ${excluded ? this._artExcludedMark() : ''}
                     </div>
                     ${this._artChips(show, 'art-book-show-toggle')}
@@ -3899,46 +3905,48 @@ class _ArticleEditorMethods {
 
     // 表示は1行1冊のリストのみ (密度トグルはチップ固定幅と両立しないため撤去・イシュー#230)。
     // 一括操作 (短文/長文メモの表示・並び順) は選択式 (イシュー#55): 1件以上選択したときだけ選択バーを出す。
-    // イシュー#268 step4: 本棚の全画面 (承認モック shot-2-shelf-sp-390 の並び)。
-    // 行 = 書影サムネ・書名・著者・短文メモ入力 (その場で入力)・チップ「短文メモ/評価」、右端に ↑ ↓ ×。
-    // チェックボックス一括操作と grip ドラッグは出さない (上へ・下へに一本化・②決裁)。
-    // イシュー#770 (#759-4): 本棚の全画面の一覧の上に常に置く「全部の本で：［短文メモ］［評価］」の段 (① artSix・1冊以上の時)。
-    // チップは選択バーと同じ art-chip-toggle・同じ3つの態 (全部 on＝押下・一部＝混在・押すと全部 on／全部 on なら全部 off)。
-    _artFsBulkRowHtml(items) {
-        const chip = (key, label) => {
-            const n = items.filter(it => it.show && it.show[key]).length;
-            const all = n === items.length;
-            const mixed = n > 0 && !all;
-            return `<button type="button" class="art-chip-toggle art-bulk-chip${all ? ' is-on' : ''}${mixed ? ' is-mixed' : ''}" data-show-key="${key}" aria-pressed="${all ? 'true' : (mixed ? 'mixed' : 'false')}">${label}</button>`;
-        };
-        return `<div class="art-fs-bulk"><span class="art-fs-bulk-lbl">全部の本で：</span><div class="art-chips">${chip('shortMemo', '短文メモ')}${chip('rating', '評価')}</div></div>`;
+    // 本棚の全画面のチェック1つ (イシュー#1163・設計書24 L-4)。state は 'true' / 'false' / 'mixed' (見出しの行だけ)。
+    // 押しても変わるのは記事に載せるか (show) だけで、蔵書のひとこと・評価には触らない
+    _artFsCheck(key, state, cls, ariaLabel, attrs = '') {
+        const label = key === 'shortMemo' ? 'ひとこと' : '評価';
+        const mark = state === 'true' ? '<span class="h-icon" data-icon="check" data-icon-size="14"></span>' : '';
+        return `<button type="button" role="checkbox" class="art-fs-ck ${cls}${state === 'true' ? ' is-on' : ''}${state === 'mixed' ? ' is-mixed' : ''}" data-show-key="${key}" aria-checked="${state}" aria-label="${BookshelfEscape.escapeHtml(ariaLabel(label))}"${attrs}><span class="art-fs-ck-box" aria-hidden="true">${mark}</span>${label}</button>`;
     }
 
+    // 本棚の全画面の見出しの行「記事に載せる項目」(イシュー#770 の「全部の本で」の段の作り直し・イシュー#1163)。
+    // 全部入＝✓・一部＝横線。押すと全部入、全部入なら全部切 (① artSix・1冊以上の時)
+    _artFsBulkRowHtml(items) {
+        const ck = (key) => {
+            const n = items.filter(it => it.show && it.show[key]).length;
+            const state = n === items.length ? 'true' : (n > 0 ? 'mixed' : 'false');
+            return this._artFsCheck(key, state, 'art-fs-ck-all', (label) => `${label}：すべての本`);
+        };
+        return `<p class="art-fs-desc">チェックの無い項目は記事に載りません。蔵書のひとこと・評価は残ります。<br>ひとことの文を変更すると、蔵書にも反映されます。</p>
+            <div class="art-fs-bulk" role="group" aria-label="記事に載せる項目"><span class="art-fs-bulk-lbl"><b>記事に載せる項目</b><span>すべての本</span></span>${ck('shortMemo')}${ck('rating')}</div>`;
+    }
+
+    // 本棚の全画面 (イシュー#268・形は設計書24 L-4・イシュー#1163)。1冊の行＝表紙・つまみ・題／著者とチェック2つ／ひとことの欄・「…」
     _artRenderShelfFs(b, index) {
         const esc = BookshelfEscape.escapeHtml;
         const items = (b.items || []).slice().sort((x, y) => x.order - y.order);
         const ic = (name, size) => `<span class="h-icon" data-icon="${name}" data-icon-size="${size}"></span>`;
-        const rows = items.map((it, i) => {
+        const rows = items.map((it) => {
             const { book, excluded } = this._artBookState(it.asin);
             const title = book ? book.title : it.asin;
             const author = book ? (book.authors || book.author || '') : '';
             const cover = book && book.productImage ? `<img src="${esc(book.productImage)}" alt="">` : `<span>${esc(title)}</span>`;
             const memo = this._artMemoShown(it.asin);
             const show = it.show || { shortMemo: false, rating: false };
+            const au = Array.isArray(author) ? author.join('、') : author;
+            const ck = (key) => this._artFsCheck(key, show[key] ? 'true' : 'false', 'art-item-show-toggle',
+                (label) => `${label}：${title}`, ` data-asin="${esc(it.asin)}" aria-describedby="art-item-tooltip"`);
             return `<div class="art-shelf-item art-fs-row" data-item-id="${esc(it.id)}">
                 <div class="art-fs-cover">${cover}</div>
-                <div class="art-fs-body">
-                    <div class="art-fs-ttl">${esc(title)}</div>
-                    ${excluded ? this._artExcludedMark() : ''}
-                    ${author ? `<div class="art-fs-au">${esc(Array.isArray(author) ? author.join('、') : author)}</div>` : ''}
-                    <input type="text" class="art-fs-memo" data-asin="${esc(it.asin)}" value="${esc(memo)}" placeholder="短文メモを書く" aria-label="${esc(title)}の短文メモ">
-                    ${this._artChips(show, 'art-item-show-toggle', ` data-asin="${esc(it.asin)}" aria-describedby="art-item-tooltip"`, false)}
-                </div>
-                <div class="art-fs-ops">
-                    <button type="button" class="art-fs-ic art-fs-up" title="上へ" aria-label="上へ"${i === 0 ? ' disabled' : ''}>${ic('chevron-up', 16)}</button>
-                    <button type="button" class="art-fs-ic art-fs-down" title="下へ" aria-label="下へ"${i === items.length - 1 ? ' disabled' : ''}>${ic('chevron-down', 16)}</button>
-                    <button type="button" class="art-fs-ic art-shelf-item-remove" title="外す" aria-label="外す">${ic('x', 16)}</button>
-                </div>
+                <button type="button" class="art-fs-grip" title="並べ替え" aria-label="${esc(title)}を並べ替え">${ic('grip-vertical', 14)}</button>
+                <div class="art-fs-t"><div class="art-fs-ttl">${esc(title)}</div>${excluded ? this._artExcludedMark() : ''}</div>
+                <div class="art-fs-l2"><span class="art-fs-au">${esc(au)}</span>${ck('shortMemo')}${ck('rating')}</div>
+                <button type="button" class="art-fs-more" title="操作" aria-label="${esc(title)}の操作">${ic('more-horizontal', 16)}</button>
+                <div class="art-fs-in"><input type="text" class="art-fs-memo" data-asin="${esc(it.asin)}" value="${esc(memo)}" placeholder="ひとことを入力" aria-label="${esc(title)}のひとこと"></div>
             </div>`;
         }).join('');
         // イシュー#530(1)でのis-single(1冊だけを旧「本」ブロックと同じ大きさで見せるCSS分岐)撤去は残す
@@ -3958,32 +3966,16 @@ class _ArticleEditorMethods {
                 <button type="button" class="art-fs-sort-opt" data-sort="rating">評価順</button>
                 <button type="button" class="art-fs-sort-opt" data-sort="title">タイトル順</button>
             </div>
-            <p class="art-fs-note">長文メモは本棚では選べません。1冊を詳しく紹介するときは「本」ブロックを使います。</p>
+            <p class="art-fs-note">読書ノートは、本棚ブロックには載せられません。「本」ブロックで載せられます。</p>
         </div>`;
     }
 
-    // 全画面の行の ↑↓ と短文メモ入力。短文メモは本ごとの1つ (ALL 1段・ADR-007) なので saveNote で保存する
+    // 全画面の並び順とひとことの入力。ひとことは本ごとの1つ (ALL 1段・ADR-007) なので saveNote で保存する
     _artBindShelfFs(host) {
         const el = host.querySelector('.art-fs-block');
         if (!el) return;
         const block = (this._artDraft.blocks || []).find(x => x.id === el.dataset.blockId);
         if (!block) return;
-        const move = (itemId, dir) => {
-            const items = (block.items || []).slice().sort((x, y) => x.order - y.order);
-            const i = items.findIndex(it => it.id === itemId);
-            const j = i + dir;
-            if (i < 0 || j < 0 || j >= items.length) return;
-            [items[i], items[j]] = [items[j], items[i]];
-            items.forEach((it, k) => { it.order = k; });
-            block.items = items;
-            this._artRenderBlocks();
-            this._artScheduleSave();
-        };
-        el.querySelectorAll('.art-fs-row').forEach(row => {
-            const id = row.dataset.itemId;
-            row.querySelector('.art-fs-up')?.addEventListener('click', () => move(id, -1));
-            row.querySelector('.art-fs-down')?.addEventListener('click', () => move(id, 1));
-        });
         // 並び順を揃える (旧: チェックボックス一括バーのセレクト)。全画面では本棚の全冊が対象
         const sortBtn = el.querySelector('.art-fs-sort-btn');
         const sortOpts = el.querySelector('.art-fs-sort-opts');
@@ -4081,7 +4073,7 @@ class _ArticleEditorMethods {
                     <input type="checkbox" class="art-shelf-select-all"${allSelected ? ' checked' : ''} aria-label="すべて選択">
                     <span>${selCount}冊を選択中</span>
                 </label>
-                <div class="art-chips">${selChip('shortMemo', '短文メモ')}${selChip('rating', '評価')}</div>
+                <div class="art-chips">${selChip('shortMemo', 'ひとこと')}${selChip('rating', '評価')}</div>
                 <div class="art-shelf-selbar-ops">
                     <select class="art-shelf-sort-sel" title="選択した本の並び順を揃える">
                         <option value="">並び順で揃える…</option>
@@ -4134,9 +4126,9 @@ class _ArticleEditorMethods {
         // (イシュー#238) ため key は shortMemo/rating のみ・longMemo 分岐は持たない (本ブロックの
         // 長文メモチップ (.art-book-show-toggle) はこのツールチップを使わない)。
         if (key === 'shortMemo') {
-            title = `短文メモを${isOn ? '非表示にする' : '表示する'}`;
+            title = `ひとことを${isOn ? '非表示にする' : '表示する'}`;
             const memo = this.bookshelfManager.resolveMemo(asin);
-            body = memo ? memo : '短文メモなし';
+            body = memo ? memo : 'ひとことなし';
         } else {
             title = `評価を${isOn ? '非表示にする' : '表示する'}`;
             const rating = this.bookshelfManager.resolveRating(asin);
@@ -4246,18 +4238,19 @@ class _ArticleEditorMethods {
                 this._artRenderBlocks();
             });
             // イシュー#770 (#759-4): 全部の本で一括 (選択バーのチップと同じ順で呼ぶ)
-            el.querySelectorAll('.art-bulk-chip').forEach(chip => {
+            el.querySelectorAll('.art-fs-ck-all').forEach(chip => {
                 chip.addEventListener('click', (e) => {
                     e.stopPropagation();
                     const key = chip.dataset.showKey;
                     const targets = block.items || [];
-                    const next = chip.getAttribute('aria-pressed') !== 'true';
+                    const next = chip.getAttribute('aria-checked') !== 'true';
                     this._artSnapshotBulk(blockId, block);
                     targets.forEach(it => {
                         it.show = it.show || { shortMemo: false, rating: false };
                         it.show[key] = next;
                     });
                     this._artRenderBlocks();
+                    if (e.detail === 0) document.querySelector(`#art-blocks .art-fs-ck-all[data-show-key="${key}"]`)?.focus(); // キーで押した時
                     this._artScheduleSave();
                     this._artToastBulkApplied(targets.length);
                 });
@@ -4291,7 +4284,7 @@ class _ArticleEditorMethods {
                     this._artRenderBlocks();
                 });
                 itemEl.querySelectorAll('.art-item-show-toggle').forEach(btn => {
-                    btn.addEventListener('click', () => {
+                    btn.addEventListener('click', (e) => {
                         const key = btn.dataset.showKey;
                         item.show = item.show || { shortMemo: false, rating: false };
                         item.show[key] = !item.show[key];
@@ -4300,6 +4293,8 @@ class _ArticleEditorMethods {
                         // タッチでは touchstart で表示した直後に click が発火してタイマーより先に消えてしまう)。
                         if (!this._artItemTooltipTouchTimer) this._artHideItemTooltip();
                         this._artRenderBlocks();
+                        // キーで押した時は、描き直した後も同じチェックに居る (イシュー#1163)
+                        if (e.detail === 0) document.querySelector(`#art-blocks .art-shelf-item[data-item-id="${CSS.escape(itemId)}"] .art-fs-ck[data-show-key="${key}"]`)?.focus();
                         this._artScheduleSave();
                     });
                     // #133 項目6: 短/長が何の話か分からない (本人指摘) への説明+メモ内容。hover/focus 両方から
@@ -6111,7 +6106,7 @@ class _ArticleEditorMethods {
         const draft = this._artDraft;
         const ok = await confirmDialog({
             title: '開いた時の姿に戻す',
-            message: 'この記事を開いてから変えた、タイトル・ブロック・見た目・タグが全部消えます。\n本の短文メモと、別の端末で変えた所は残ります。',
+            message: 'この記事を開いてから変えた、タイトル・ブロック・見た目・タグが全部消えます。\n本のひとことと、別の端末で変えた所は残ります。',
             okLabel: '戻す', danger: true
         });
         if (!ok || this._artDraft !== draft) return;
@@ -6849,7 +6844,7 @@ class _ArticleEditorMethods {
                 // 長文メモの読み込みに失敗があっても生成は続行する (haltOnReadFailure を渡していない)。
                 // 公開HTMLの中身は変えず、アプリ側の通知だけで気づけるようにする (イシュー#134)。
                 if (result.articles[0] && result.articles[0].memoReadFailed) {
-                    toast('一部の長文メモを読み込めず、空欄で表示しています。', { type: 'warn' });
+                    toast('一部の読書ノートを読み込めず、空欄で表示しています。', { type: 'warn' });
                 }
                 // 強調記号の解析が上限を超えた場合、一部が装飾なしで表示される (イシュー#153)。
                 // console.warnだけでは本人が気づけないため、memoReadFailedと同じ作法でtoastも出す

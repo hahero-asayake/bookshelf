@@ -1539,8 +1539,8 @@ test.describe('記事エディタ: 表示密度改善 (B, イシュー#29)', () 
 
         await expect(page.locator('.art-shelf-list')).toBeVisible();
         await expect(page.locator('.art-shelf-grid')).toHaveCount(0);
-        // イシュー#230: 密度トグルは撤去。チップは常に「短文メモ」表記・固定幅
-        await expect(page.locator('.art-shelf-item').first().locator('.art-item-show-toggle').first()).toHaveText('短文メモ');
+        // イシュー#230: 密度トグルは撤去。本棚の全画面のチェックは「ひとこと」表記 (イシュー#1163)
+        await expect(page.locator('.art-shelf-item').first().locator('.art-item-show-toggle').first()).toHaveText('ひとこと');
         expect(errors).toEqual([]);
     });
 
@@ -1720,28 +1720,27 @@ test.describe('本棚ブロックの操作整理 (イシュー#55)', () => {
         await closeArtSheet(page); // イシュー#770 (#759-1): PC の真ん中のシートの幕を閉じてから行の操作へ
     }
 
-    test('各行の短/長トグルは.art-chip-toggleで、オン時に aria-pressed と太字・背景色 (色以外の手掛かり) が付く (イシュー#170: .art-icon-toggle廃止・chip-toggleへ統一)', async ({ page }) => {
+    test('本棚の各行のチェックは role=checkbox で、オン時に aria-checked と四角の中の ✓・背景色 (色以外の手掛かり) が付く (イシュー#1163: 札の形からチェックへ)', async ({ page }) => {
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
         await addShelfWithBooks(page, 1);
 
         const toggle = page.locator('.art-item-show-toggle').first();
-        await expect(toggle).toHaveClass(/art-chip-toggle/);
-        const off = await toggle.evaluate(el => {
-            const s = getComputedStyle(el);
-            return { fontWeight: s.fontWeight, background: s.backgroundColor, pressed: el.getAttribute('aria-pressed') };
+        await expect(toggle).toHaveRole('checkbox');
+        const look = () => toggle.evaluate(el => {
+            const b = el.querySelector('.art-fs-ck-box');
+            return { mark: !!b.querySelector('.h-icon'), background: getComputedStyle(b).backgroundColor, checked: el.getAttribute('aria-checked') };
         });
-        expect(off.pressed).toBe('false');
+        const off = await look();
+        expect(off.checked).toBe('false');
 
         await toggle.click();
-        const on = await toggle.evaluate(el => {
-            const s = getComputedStyle(el);
-            return { fontWeight: s.fontWeight, background: s.backgroundColor, pressed: el.getAttribute('aria-pressed') };
-        });
-        expect(on.pressed).toBe('true');
-        // 色以外の手掛かり: on/off で太字・背景の有無そのものが切り替わっている (.art-chip-toggle.is-on)
-        expect(on.fontWeight).not.toBe(off.fontWeight);
+        const on = await look();
+        expect(on.checked).toBe('true');
+        // 色以外の手掛かり: ✓ の有無が切り替わる
+        expect(off.mark).toBe(false);
+        expect(on.mark).toBe(true);
         expect(on.background).not.toBe(off.background);
         expect(errors).toEqual([]);
     });
@@ -1868,7 +1867,7 @@ test.describe('記事エディタ: 短/長トグルの説明+メモ内容 (イ�
         await shortToggle.focus();
         const tip = page.locator('#art-item-tooltip');
         await expect(tip).toBeVisible();
-        await expect(tip).toContainText('短文メモを表示する');
+        await expect(tip).toContainText('ひとことを表示する');
         await expect(tip).toContainText('テストメモ');
 
         // Esc で閉じる (title 属性だけでなく、フォーカス経由でも同じ内容に到達できたことの確認込み)
@@ -1891,7 +1890,7 @@ test.describe('記事エディタ: 短/長トグルの説明+メモ内容 (イ�
         expect(errors).toEqual([]);
     });
 
-    test('短文メモが空の本は「短文メモなし」、評価がある本は星で内容が出る', async ({ page }) => {
+    test('ひとことが空の本は「ひとことなし」、評価がある本は星で内容が出る', async ({ page }) => {
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -1901,7 +1900,7 @@ test.describe('記事エディタ: 短/長トグルの説明+メモ内容 (イ�
         const tip = page.locator('#art-item-tooltip');
 
         await item.locator('.art-item-show-toggle[data-show-key="shortMemo"]').focus();
-        await expect(tip).toContainText('短文メモなし');
+        await expect(tip).toContainText('ひとことなし');
 
         await item.locator('.art-item-show-toggle[data-show-key="rating"]').focus();
         await expect(tip).toContainText('★★★★★');

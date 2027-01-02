@@ -8697,14 +8697,23 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     /* 右ペイン (幅416px) のツールバーはスマホと同じ7ボタンに絞る (_mdeToolbarConfig compact)。
        詰め方 (flex: 1 1 0 で1段に収める) は .editor-toolbar.mde-iconized 側で共通化済み (イシュー#281)。 */
 }
-/* イシュー#770 (#759-4): 本棚の全画面の「全部の本で：［短文メモ］［評価］」の段 (チップは選択バーと同じ art-chip-toggle)。全幅で同じ */
-.art-fs-bulk {
-    display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
-    margin: 0 0 0.6rem; padding: 0.5rem 0.6rem;
-    border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
-}
-.art-fs-bulk-lbl { font-size: 0.8rem; color: var(--fg2); font-weight: 600; }
-.art-fs-bulk .art-chips { grid-template-columns: repeat(2, var(--art-chip-w, auto)); }
+/* イシュー#1163 (設計書24 L-4): 本棚の全画面の見出しの行「記事に載せる項目」。右の余白48は行の「…」の列の分＝チェックの左端が各行とそろう */
+.art-fs-desc { margin: 0 0 6px; font-size: 12px; line-height: 1.6; color: var(--fg2); }
+.art-fs-bulk { display: flex; align-items: center; gap: 12px; height: 44px; box-sizing: border-box; padding-right: 48px;
+    border-bottom: 1px solid var(--line); color: var(--fg); }
+.art-fs-bulk-lbl { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 4px; line-height: 1.35; white-space: nowrap; }
+.art-fs-bulk-lbl b { font-size: 13px; font-weight: 700; }
+.art-fs-bulk-lbl span { font-size: 12px; color: var(--fg2); }
+/* チェック。見える形は高さ28、押せる範囲は左右に6・上に14・下に2 広げて高さ44 (広げた分は負の margin で返す＝並びは見える形で決まる)。
+   隣との間12 の真ん中で境を分けるので重ならない。見出しの行は上下に8ずつ */
+.art-fs-ck { flex: none; display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 44px; margin: -14px -6px -2px;
+    padding: 14px 6px 2px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 13px; line-height: 28px; white-space: nowrap; cursor: pointer; }
+.art-fs-bulk .art-fs-ck { margin: -8px -6px; padding: 8px 6px; }
+.art-fs-ck-box { flex: none; width: 20px; height: 20px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+    border: 1.5px solid var(--line-ctl); border-radius: 5px; background: var(--panel); color: #fff; }
+.art-fs-ck.is-on .art-fs-ck-box,
+.art-fs-ck.is-mixed .art-fs-ck-box { background: var(--accent); border-color: var(--accent); }
+.art-fs-ck.is-mixed .art-fs-ck-box::after { content: ""; width: 10px; height: 2px; background: #fff; }
 /* イシュー#770 (#759 の1・2・切り替え① artSix＝#art-edit-view.is-six・_artApplyFlagClasses が付ける)。900px超だけ。
    1：PC の右の列をやめ、引き出しは開いた時だけ画面の真ん中のシートで出す (開く道はスマホと同じ _artOpenSheet → is-open＋幕＋Surface 'art-sheet')。
       transform は使わない (#756：transform のある面の中では fixed の吹き出しの基準が面になってずれる)＝inset:0＋margin:auto で真ん中に置く。
@@ -8777,20 +8786,11 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 #art-edit-view[data-art-mode="form"] .art-block.is-fs-target > .art-block-bar { background: none; border: 0; padding: 0; min-height: 0; }
 .art-fs-block .art-shelf-list.art-fs-list { display: block; }
 .art-fs-sec { font-size: 12px; font-weight: 700; color: var(--fg2); margin: 4px 0 8px; }
-.art-fs-row { display: grid; grid-template-columns: 48px 1fr 34px; gap: 10px; align-items: start; padding: 10px 0;
-    border-bottom: 1px solid var(--line2); }
 .art-fs-cover { width: 48px; height: 72px; border-radius: 3px; overflow: hidden; background: var(--bg); display: flex;
     align-items: center; justify-content: center; font-size: 0; }
 .art-fs-cover img { width: 100%; height: 100%; object-fit: cover; }
-.art-fs-ttl { font-size: 14px; font-weight: 700; color: var(--fg); line-height: 1.35; }
-.art-fs-au { font-size: 12px; color: var(--fg2); }
 .art-fs-memo { display: block; width: 100%; height: 34px; margin-top: 6px; border: 1px solid var(--line); border-radius: 7px;
     padding: 0 9px; font-size: 13px; color: var(--fg); background: var(--panel); }
-.art-fs-body .art-chips { margin-top: 6px; }
-.art-fs-ops { display: flex; flex-direction: column; gap: 4px; }
-.art-fs-ic { width: 34px; height: 34px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--fg2);
-    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
-.art-fs-ic[disabled] { opacity: 0.4; cursor: default; }
 .art-fs-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 44px; margin-top: 12px;
     border: 1.5px dashed var(--accent); border-radius: 9px; background: var(--panel); color: var(--accent-text); font-size: 14px;
     font-weight: 700; cursor: pointer; }
@@ -8965,10 +8965,34 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     #art-kb-bar #art-kb-bar-done { min-height: 44px; }
 }
 
-/* 既存 .art-shelf-list .art-shelf-item (グリッド領域指定) より強く、全画面の行の並びに置き換える */
-#art-edit-view .art-shelf-list.art-fs-list .art-shelf-item.art-fs-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) 34px;
-    grid-template-areas: none; gap: 10px; align-items: start; padding: 10px 0; min-height: 0; background: none; }
-#art-edit-view .art-shelf-list.art-fs-list .art-fs-row > * { grid-area: auto; }
+/* 1冊の行 (イシュー#1163・設計書24 L-4): 列＝表紙48・つまみ28・字・「…」48、段＝題20・著者とチェック28・ひとことの欄36、段の間2。
+   上下の余白8と下の線1で高さ105。既存の .art-shelf-list .art-shelf-item (グリッド領域指定) より強くして置き換える */
+#art-edit-view .art-shelf-list.art-fs-list .art-shelf-item.art-fs-row { display: grid; grid-template-columns: 48px 28px minmax(0, 1fr) 48px;
+    grid-template-rows: 20px 28px 36px; grid-template-areas: none; gap: 2px 0; align-items: stretch; padding: 8px 0; min-height: 0;
+    border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+#art-edit-view .art-fs-row > .art-fs-cover { grid-area: 1 / 1 / 4 / 2; align-self: center; }
+#art-edit-view .art-fs-row > .art-fs-grip { grid-area: 1 / 2 / 4 / 3; }
+#art-edit-view .art-fs-row > .art-fs-t { grid-area: 1 / 3 / 2 / 4; }
+#art-edit-view .art-fs-row > .art-fs-l2 { grid-area: 2 / 3 / 3 / 4; }
+#art-edit-view .art-fs-row > .art-fs-more { grid-area: 1 / 4 / 3 / 5; }
+#art-edit-view .art-fs-row > .art-fs-in { grid-area: 3 / 3 / 4 / 5; }
+.art-fs-grip { width: 24px; height: 100%; padding: 0; border: 0; background: none; color: var(--muted); display: flex; align-items: center;
+    justify-content: center; cursor: grab; }
+.art-fs-ck-box .h-icon, .art-fs-grip .h-icon, .art-fs-more .h-icon { margin: 0; color: inherit; }
+.art-fs-t { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.art-fs-ttl { min-width: 0; font-size: 14px; font-weight: 700; line-height: 20px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.art-fs-t .art-item-excluded { flex: none; font-size: 12px; line-height: 20px; margin: 0; padding-block: 0; }
+.art-fs-l2 { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.art-fs-au { flex: 1; min-width: 0; font-size: 12px; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 「…」は見える形36・押せる範囲44 (チェックの範囲と2 空く) */
+.art-fs-more { position: relative; justify-self: end; align-self: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line-ctl);
+    border-radius: 8px; background: var(--panel); color: var(--fg); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.art-fs-more::after { content: ""; position: absolute; inset: -5px; }
+.art-fs-in .art-fs-memo { height: 36px; margin: 0; box-sizing: border-box; border-color: var(--line-ctl); border-radius: 8px; padding: 0 10px; font-size: 16px; font-family: inherit; }
+@media (max-width: 359.98px) {
+    .art-fs-au { visibility: hidden; } /* 入る幅が約22 で読めない。場所は残す＝チェックの左端を見出しとそろえる */
+    .art-fs-bulk-lbl b { font-size: 12px; }
+}
 /* 並び順を揃える: 「＋本を追加」の隣の小さいテキストボタン (②決裁 step5) */
 .art-fs-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .art-fs-actions .art-fs-add { flex: 1; margin-top: 0; }

@@ -101,7 +101,7 @@ for (const dev of [
             await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
             const memo = target(page).locator('.art-block-book-info > .art-fs-memo');
             await expect(memo).toBeVisible();
-            await expect(memo).toHaveAttribute('placeholder', '短文メモを書く');
+            await expect(memo).toHaveAttribute('placeholder', 'ひとことを入力');
             const asin = await memo.getAttribute('data-asin');
             const text = `本ブロックのメモ${Date.now() % 100000}`;
             await memo.fill(text);
