@@ -442,20 +442,23 @@ class BookshelfDashboard {
         grid.innerHTML = '';
         // イシュー#521 X2 (G3): 編集モードの時だけ、流し方で残る穴に「＋ここに追加」の枠を出す。
         // 枠は穴の幅ぴったりなので、差し込んでも他の部品の位置は変わらない。穴の位置は保存しない。
+        const items = this._withReserve(layout);
         const holesAt = new Map();
         // 案A: 空きの枠は、編集モードの外では「選んで置く」の間だけ出す
         if (this.editMode || (ops && this._picking)) {
-            for (const h of this._computeHoles(layout)) {
+            for (const h of this._computeHoles(items.map(it => it.reserve || layout[it.index]))) {
                 if (!holesAt.has(h.index)) holesAt.set(h.index, []);
                 holesAt.get(h.index).push(h);
             }
         }
-        const appendHoles = (idx) => (holesAt.get(idx) || []).forEach(h => grid.appendChild(this._holeEl(h)));
-        for (let i = 0; i < layout.length; i++) {
+        // 穴の番号は、場所取りの枠を数えない今の並びの番号に直して渡す
+        const appendHoles = (at) => (holesAt.get(at) || []).forEach(h => grid.appendChild(this._holeEl({ ...h, index: items.slice(0, at).filter(it => !it.reserve).length })));
+        for (let at = 0; at < items.length; at++) {
+            appendHoles(at);
+            if (items[at].reserve) { grid.appendChild(this._reserveEl(items[at].reserve)); continue; }
+            const i = items[at].index;
             const w = layout[i];
             const entry = this._registry[w.id];
-            if (!entry) continue;
-            appendHoles(i);
             const card = document.createElement('div');
             // #4: 常時 accent 反転はやめ、カウンターは hover/focus 時のみ accent (CSS 側)
             const markerClass = entry.counter ? ' is-counter' : (entry.heading || w.id === 'heading' ? ' is-heading' : '');
@@ -496,7 +499,7 @@ class BookshelfDashboard {
             }
         }
 
-        appendHoles(layout.length); // 最後の行の残り
+        appendHoles(items.length); // 最後の行の残り
 
         // 描ける行が1つも無い時は空の形。プラグインを読み終える前は、後から出る部品が在るかもしれないので出さず、
         // 読み終えた所 (app._runStartupTail) がこの印を見て描き直す (イシュー#1188)。編集モードは下の追加カードが在る
@@ -524,6 +527,7 @@ class BookshelfDashboard {
         this._bindEvents();
         this._checkUndo();
         this._syncPickGuide();
+        this._watchReserve();
         // イシュー#931: 設定の面が開いている間はカードが作り直されても面を置き直す (高さが変わるとすぐ下がずれる)
         this._settingsReplace?.();
     }
@@ -566,7 +570,104 @@ class BookshelfDashboard {
     // 今の格子の列の数と、並びから計算した穴 (js/ui/widget-holes.js)。
     _computeHoles(layout) {
         const C = this._isMobile() ? 2 : 12;
-        return window.WidgetHoles.compute(layout.filter(w => this._registry[w.id]).map(w => this._colsOf(w)), C);
+        return window.WidgetHoles.compute(layout.map(w => this._colsOf(w)), C);
+    }
+
+    // ===== 遅れて出るウィジェットの場所取り (js/ui/widget-reserve.js・イシュー#1205) =====
+    // プラグインを読み終えるまでの間だけ、前に開いた時の高さの空の枠を、並びの間に描く。getLayout・saveLayout には混ぜない。
+
+    // 枠を待つ上限。保存先の読みの1回の上限で一番長い物 (ハブのまとめ読み 30秒) に合わせる
+    static RESERVE_MAX_MS = 30000;
+
+    _reserveBand() { return this._isMobile() ? 'narrow' : 'wide'; }
+
+    // 今の並びに枠を差した並び ([{ index } | { reserve }])。置かない時は今の並びのまま
+    _withReserve(layout) {
+        const plain = layout.map((_, index) => ({ index }));
+        const WR = window.WidgetReserve, SCM = window.SyncConfigManager;
+        if (!WR || !SCM || this._reserveOff || this.app._pluginsLoadedOnce) return plain;
+        const rec = WR.load();
+        if (!rec || !rec.ok) return plain;
+        const cfg = SCM.load();
+        if (rec.dest !== SCM.destinationKey(cfg)) return plain;
+        if (navigator.onLine === false && (cfg.method === 'hub' || cfg.method === 'github')) return plain;
+        const items = WR.place({
+            layout, rec, band: this._reserveBand(), registry: this._registry,
+            stored: this.app.userData?._storage?.main?.home?.widgets,
+            core: BookshelfDashboard.DEFAULT_LAYOUT, migrate: BookshelfDashboard.MIGRATE_WIDGETS,
+            disabled: this.app.userData?.settings?.disabledPlugins || [],
+        });
+        if (!this._reserveTimer && items.some(it => it.reserve)) {
+            this._reserveTimer = setTimeout(() => this.dropReserve({ failed: true }), BookshelfDashboard.RESERVE_MAX_MS);
+        }
+        return items;
+    }
+
+    // .dashboard-widget は付けない (並べ替えの挿入位置の計算が、このクラスで部品を数えるため)
+    _reserveEl(r) {
+        const el = document.createElement('div');
+        el.className = 'widget-reserve';
+        el.dataset.homeReserve = '';
+        el.setAttribute('aria-hidden', 'true');
+        el.style.gridColumn = `span ${this._colsOf(r)}`;
+        el.style.minHeight = `${r.height}px`;
+        return el;
+    }
+
+    // プラグインを待つのをやめて枠を消す。failed = 最後まで読めなかった (次に開いた時は枠を出さない)
+    dropReserve({ failed = false } = {}) {
+        clearTimeout(this._reserveTimer);
+        this._reserveOff = true;
+        const WR = window.WidgetReserve, rec = failed && WR ? WR.load() : null;
+        if (rec && rec.ok) WR.save({ ...rec, ok: false });
+        if (document.querySelector('#dashboard-grid [data-home-reserve]')) this.render();
+    }
+
+    // プラグインを読み終えた所 (app._runStartupTail)。read = 一覧まで読めた。残った枠と、出すのを待っていた空の形をここで片づける
+    onPluginsLoaded({ read }) {
+        const waiting = this._emptyWaiting;
+        this._reserveKeep = !!read;
+        this.dropReserve({ failed: !read && !!this.app.pluginLoader?.lastListFailed });
+        if (waiting && this._emptyWaiting) this.render();
+        this._watchReserve();
+    }
+
+    // 読み終えた後、プラグインのカードの高さが落ち着いたら控える。描き直すとカードが替わるので、描くたびに見直す
+    _watchReserve() {
+        if (!this._reserveKeep) return;
+        const later = () => { clearTimeout(this._reserveSave); this._reserveSave = setTimeout(() => this._saveReserve(), 300); };
+        this._reserveObs?.disconnect();
+        if (typeof ResizeObserver === 'function') {
+            this._reserveObs = new ResizeObserver(later);
+            document.querySelectorAll('#dashboard-grid .dashboard-widget').forEach(el => {
+                if (this._registry[el.dataset.widgetId.split('#')[0]]?.plugin) this._reserveObs.observe(el);
+            });
+        }
+        later();
+    }
+
+    _saveReserve() {
+        const WR = window.WidgetReserve, SCM = window.SyncConfigManager;
+        if (!WR || !SCM || this._picking || this._resizing || this.editMode || SCM.pageMoved({ quiet: true })) return;
+        const dest = SCM.destinationKey(SCM.load());
+        const widgets = Object.entries(this._registry).filter(([, e]) => e.plugin && e.pluginId).map(([id, e]) => ({
+            id, pluginId: e.pluginId, span: e.defaultLayout?.span || e.defaultSpan,
+            dl: e.defaultLayout ? { after: e.defaultLayout.after || null, spanMobile: e.defaultLayout.spanMobile || null } : null,
+        }));
+        const prev = WR.load();
+        const heights = { ...(prev && prev.dest === dest ? prev.heights : {}) };
+        // ホームが見えていない間 (高さ0) は、前の高さのまま
+        if (document.getElementById('dashboard-grid')?.offsetParent) {
+            const now = {}, nth = {};
+            document.querySelectorAll('#dashboard-grid .dashboard-widget').forEach(el => {
+                const id = el.dataset.widgetId.split('#')[0];
+                nth[id] = (nth[id] || 0) + 1;
+                const h = el.getBoundingClientRect().height;
+                if (this._registry[id]?.plugin && h > 0) now[`${id}#${nth[id]}`] = Math.round(h * 100) / 100;
+            });
+            heights[this._reserveBand()] = now;
+        }
+        WR.save({ dest, ok: true, widgets, heights });
     }
 
     // 「＋ここに追加」の枠。押すと穴の幅に入る候補が出る。ドラッグの落とす先にもなる (holeSelector)。

@@ -2119,6 +2119,14 @@ html.bs-likely-has-data #dashboard-welcome {
     background: var(--accent-bg);
 }
 
+/* 標準機能を読み終えてから出るウィジェットの場所取り (幅と高さは dashboard.js の _reserveEl) */
+.widget-reserve {
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    opacity: 0.6;
+}
+
 /* 追加の一覧の「大きさ」欄 */
 .widget-picker-sizes {
     display: flex;
