@@ -101,6 +101,14 @@ describe('操作の前の姿の全部が戻る', () => {
         exclude('B').restore();
         expect(titles()).toEqual(before);
     });
+    it('除外の前に直した題は、写しが古いままでも、除外した本の書誌と戻した本の両方に残る', () => {
+        app._restoreLibraryCopy(true);
+        app.books.find((b) => b.asin === 'B').title = '直した題';
+        const undo = exclude('B');
+        expect(u._storage.libraryBooks.filter((b) => b.asin === 'B').map((b) => b.title)).toEqual(['直した題']);
+        undo.restore();
+        expect(app.books.find((b) => b.asin === 'B').title).toBe('直した題');
+    });
     it('何も変わらない操作は null', () => {
         expect(act(['A', 'B'], () => {})).toBeNull();
         expect(remove('hoka', 'A')).toBeNull();

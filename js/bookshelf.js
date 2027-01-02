@@ -8070,12 +8070,16 @@ class VirtualBookshelf {
         if (!Array.isArray(this.userData._storage.exclusions)) this.userData._storage.exclusions = [];
         if (!Array.isArray(this.userData._storage.libraryBooks)) this._restoreLibraryCopy(true);
         // 除外する本の書誌は、除外する直前の蔵書から必ず写しに入れる。写しを作った後に取り込んだ本や、再読込の後に
-        // 組み直した写しにも、除外した本の書誌が欠けないようにする (イシュー#675)。既にある書誌 (library.json 由来) は置き換えない
-        // 同じ番号の本が2冊在れば2冊とも除外になるので、写しに足りない時は、その番号の書誌を蔵書の物で入れ直す (イシュー#1211)
+        // 組み直した写しにも、除外した本の書誌が欠けないようにする (イシュー#675)。写しに在る時も、写しを作った後に直した題・著者などを
+        // 残すため今の蔵書の物に替える (写しが古いままだと、除外の後の保存で前の題に戻る・イシュー#1215)
+        // 同じ番号の本が2冊在れば2冊とも除外になるので、その番号の書誌は蔵書に在る分を全部入れる (イシュー#1211)
         const lib = this.userData._storage.libraryBooks;
         const current = (this.books || []).filter(b => b.asin === asin);
-        if (current.length > lib.filter(b => b.asin === asin).length) {
-            this.userData._storage.libraryBooks = [...lib.filter(b => b.asin !== asin), ...current.map(b => this._libraryRecordOf(b))];
+        if (current.length) {
+            const at = lib.findIndex(b => b.asin === asin);
+            const rest = lib.filter(b => b.asin !== asin);
+            rest.splice(at < 0 ? rest.length : at, 0, ...current.map(b => this._libraryRecordOf(b)));
+            this.userData._storage.libraryBooks = rest;
         }
         if (!this.userData._storage.exclusions.includes(asin)) {
             this.userData._storage.exclusions.push(asin);
