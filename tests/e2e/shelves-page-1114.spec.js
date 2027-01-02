@@ -168,6 +168,27 @@ for (const width of [1280, 390]) {
             expect((await savedShelf(page, 'sf')).parent).toBe('jpiid');
         });
 
+        // イシュー#1205: 送っている間に指を止めたまま離すと、送る前に指の下に在った行へ落ちていた
+        test('S08 上の端で止めて送った後、止めたまま離すと、見えている行の所に落ちる', async ({ page }) => {
+            await boot(page);
+            await page.setViewportSize({ width, height: 420 });
+            const box = page.locator('#shelves-page-body');
+            const top = () => box.evaluate((e) => Math.round(e.scrollTop));
+            await row(page, '散歩の本').locator('.shelf-grip').scrollIntoViewIfNeeded();
+            await box.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+            expect(await top()).toBeGreaterThan(40);
+            const g = await row(page, '散歩の本').locator('.shelf-grip').boundingBox();
+            const x = g.x + g.width / 2, y = (await box.boundingBox()).y + 30;
+            await page.mouse.move(x, g.y + g.height / 2); await page.mouse.down();
+            await page.mouse.move(x, y, { steps: 6 });
+            await expect.poll(top).toBe(0);
+            const under = await page.evaluate(([px, py]) => { const r = document.elementsFromPoint(px, py).map((e) => e.closest('.shelf-row:not(.drag-ghost)')).find(Boolean); return r && r.querySelector('.shelf-name b').textContent; }, [x, y]);
+            const mark = page.locator('#shelves-page .shelf-row[data-drop-zone]');
+            expect(under).toBeTruthy();
+            await expect(mark.locator('.shelf-name b')).toHaveText(under);
+            await page.mouse.up();
+        });
+
         test('S09 つまみで別の本棚の中へ入れる: 確かめの箱でやめると動かず、進むと入る', async ({ page }) => {
             await boot(page);
             await drag(page, '散歩の本', 'SF', 0.5);

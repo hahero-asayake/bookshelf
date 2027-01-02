@@ -28,6 +28,10 @@
 //   getKey(itemEl),      // アイテムの識別子
 //   onDrop(dragKey, targetKeyOrIndex, zone),  // ドロップ確定時 (既存の保存/並べ替え関数をそのまま呼ぶ)
 //   scrollContainer,     // 自動スクロール対象 (要素 or 要素を返す関数, 省略可)
+//   scrollBottom,        // (省略可・イシュー#1205) 送る箱の下の端の y を返す関数。箱の下に重なる物 (下のメニュー) が
+//                        // 在る時に使う。null を返すか未指定なら箱の下端
+//   dropNearestAtEdge,   // (省略可・イシュー#1205) true なら、端で送っている間に指の下に項目が無くても、
+//                        // computeInsertIndex の一番近い位置を落とす先にする (index モードだけ)。未指定なら落とさない
 //   holeSelector,        // (省略可・イシュー#517 U4) 落とす先として受け付ける「穴の要素」の選択子。
 //                        // 指定時のみ、指の下に itemSelector に一致するカードが無く、この選択子に
 //                        // 一致する要素がある時、それを落とす先として扱う。未指定なら今まで通り
@@ -135,11 +139,17 @@
                 const scroller = typeof opts.scrollContainer === 'function' ? opts.scrollContainer() : opts.scrollContainer;
                 if (scroller) {
                     const r = scroller.getBoundingClientRect();
+                    const bottom = Math.min(r.bottom, opts.scrollBottom?.() ?? r.bottom);
                     const y = drag.pointerY || 0;
                     let dy = 0;
                     if (y < r.top + EDGE) dy = -Math.ceil(MAX * Math.min(1, (r.top + EDGE - y) / EDGE));
-                    else if (y > r.bottom - EDGE) dy = Math.ceil(MAX * Math.min(1, (y - (r.bottom - EDGE)) / EDGE));
+                    else if (y > bottom - EDGE) dy = Math.ceil(MAX * Math.min(1, (y - (bottom - EDGE)) / EDGE));
+                    const wasEdge = drag.atEdge;
+                    drag.atEdge = dy !== 0 && drag.pointerX >= r.left && drag.pointerX <= r.right;
+                    const was = scroller.scrollTop;
                     if (dy) scroller.scrollTop += dy;
+                    // 指が止まっていても中身は動くので、落とす先を計算し直す (しないと、離した時に送る前の所へ落ちる)
+                    if (scroller.scrollTop !== was || (drag.atEdge !== wasEdge && opts.dropNearestAtEdge)) updateDrop(drag.pointerX, y);
                 }
                 scrollRAF = requestAnimationFrame(step);
             };
@@ -151,34 +161,38 @@
             e.preventDefault();
             drag.ghost.style.left = (e.clientX - drag.offsetX) + 'px';
             drag.ghost.style.top = (e.clientY - drag.offsetY) + 'px';
+            drag.pointerX = e.clientX;
             drag.pointerY = e.clientY;
+            updateDrop(e.clientX, e.clientY);
+        };
 
+        // 指の位置 (x, y) から、落とす先と印を決める
+        const updateDrop = (x, y) => {
             drag.ghost.style.display = 'none';
             void drag.ghost.offsetHeight; // force reflow (display切替を同期反映させる)
-            const el = document.elementFromPoint(e.clientX, e.clientY);
+            const el = document.elementFromPoint(x, y);
             drag.ghost.style.display = '';
             const targetEl = el && el.closest(opts.itemSelector);
 
             clearZoneMarks();
             drag.lastTarget = null; drag.lastZone = null; drag.lastIndex = null; drag.lastHole = null;
-            if (!targetEl) {
+            const onHole = opts.holeSelector && el && el.closest(opts.holeSelector);
+            const nearest = !targetEl && !onHole && drag.atEdge && opts.dropNearestAtEdge && opts.zoneMode !== 'segment';
+            if (!targetEl && !nearest) {
                 // 落とす先として「穴の要素」を受け付ける口 (省略可)。指定時のみ、指の下にカードが
                 // 無い時に穴要素を落とす先として記録する。未指定なら何もしない (今の早期returnを保つ)
-                if (opts.holeSelector) {
-                    const holeEl = el && el.closest(opts.holeSelector);
-                    if (holeEl && container.contains(holeEl)) drag.lastHole = holeEl;
-                }
+                if (onHole && container.contains(onHole)) drag.lastHole = onHole;
                 return;
             }
-            if (targetEl === drag.itemEl || !container.contains(targetEl)) return;
+            if (targetEl && (targetEl === drag.itemEl || !container.contains(targetEl))) return;
 
             if (opts.zoneMode === 'segment') {
-                const zone = opts.computeZone(targetEl, e.clientY);
+                const zone = opts.computeZone(targetEl, y);
                 targetEl.classList.add(`${opts.zoneClassPrefix}${zone}`);
                 targetEl.dataset.dropZone = zone;
                 drag.lastTarget = targetEl; drag.lastZone = zone;
             } else {
-                const idx = opts.computeInsertIndex(container, e.clientX, e.clientY);
+                const idx = opts.computeInsertIndex(container, x, y);
                 const items = Array.from(container.querySelectorAll(opts.itemSelector)).filter(el => el !== drag.itemEl);
                 const indicator = document.createElement('div');
                 indicator.className = opts.indicatorClass;
@@ -256,7 +270,7 @@
             document.body.appendChild(ghost);
             drag = {
                 pointerId: e.pointerId, itemEl, ghost, prevUserSelect, suppressedFormEls,
-                offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, pointerY: e.clientY,
+                offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, pointerX: e.clientX, pointerY: e.clientY, atEdge: false,
                 dragKey: opts.getKey(itemEl), lastTarget: null, lastZone: null, lastIndex: null, lastHole: null,
             };
             document.addEventListener('pointermove', onMove);

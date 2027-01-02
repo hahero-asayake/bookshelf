@@ -251,3 +251,31 @@ test('キー: つまみに合わせて ↑↓・Alt+↑↓ で1つ動き、動�
     await undo(page).click();
     expect(await ids(page)).toEqual(before);
 });
+
+// イシュー#1205: 指を止めていても一覧は送られる。離すと、送る前に指の下に在った行へ落ちていた
+test('下の端で止めて送られている途中に、止めたまま離すと、その時に指の下に見えている行の所に落ちる', async ({ page }) => {
+    const before = await openFs(page, 9);
+    const col = page.locator('#art-edit-view .art-col');
+    await col.evaluate((e) => { e.scrollTop = 0; });
+    const g = await mid(grip(page, 0));
+    const b = await col.boundingBox();
+    const y = Math.min(b.y + b.height, page.viewportSize().height) - 30;
+    await page.mouse.move(g.x, g.y); await page.mouse.down();
+    await page.mouse.move(g.x, y, { steps: 8 });
+    // 行1つ分より多く送られた所で離す。行の位置を読む所と離す所を同じ1コマの中で行う
+    const at = await page.evaluate(([px, py]) => new Promise((done) => {
+        const box = document.querySelector('#art-edit-view .art-col');
+        const tick = () => {
+            if (box.scrollTop < 130) { requestAnimationFrame(tick); return; }
+            const rs = [...document.querySelectorAll('#art-blocks .art-fs-row')];
+            const n = rs.findIndex((r) => { const c = r.getBoundingClientRect(); return py >= c.top && py < c.bottom; });
+            const c = n >= 0 && rs[n].getBoundingClientRect();
+            document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: px, clientY: py }));
+            done({ n, after: n >= 0 && py >= c.top + c.height / 2 });
+        };
+        tick();
+    }), [g.x, y]);
+    await page.mouse.up();
+    expect(at.n).toBeGreaterThan(0);
+    await expect.poll(() => ids(page)).toEqual(moved(before, 0, at.after ? at.n : at.n - 1));
+});
