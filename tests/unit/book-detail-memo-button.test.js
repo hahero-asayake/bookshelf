@@ -17,6 +17,7 @@ beforeAll(async () => {
     await import('../../js/ui/vol-tail.js');
     await import('../../js/ui/book-list.js');
     await import('../../js/ui/save-status.js');
+    await import('../../js/storage-adapter.js'); // 食い違いの判定 (イシュー#1157)
     await import('../../js/storage.js');
     await import('../../js/screens/book-detail.js');
 });

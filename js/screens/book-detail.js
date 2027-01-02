@@ -1075,27 +1075,119 @@ class _BookDetailMethods {
         const ctx = this._bookMemoEditorContext;
         const editor = this._bookMemoEditor;
         if (!ctx || !editor) return this._bookMemoFsClose({ fromHistory });
-        const statusEl = document.getElementById('book-memo-status');
-        window.SaveStatus.set(statusEl, '保存中'); // イシュー#518: SaveStatus経由(長文メモ)
+        // 保存の途中と、食い違いの箱を出している・選んだ後の通信の間に重ねて押されても、二重に書かない・箱を2つ出さない (イシュー#1157)
+        if (this._bookMemoBusy === editor) return false;
+        this._bookMemoBusy = editor;
+        const free = () => { if (this._bookMemoBusy === editor) this._bookMemoBusy = null; };
         try {
-            // body のみ編集させ、保持していた frontmatter (updated を自動更新) と再結合 (ADR-024)
-            const body = this._mdeValue(editor); // 打ってすぐ閉じても最後の字まで (イシュー#1055)
-            const content = BookshelfStorage.joinFrontmatter(this._bookMemoFrontmatter, body);
-            await this.storage.writeBookMemo(ctx.asin, ctx.title, content);
-            if (!this.userData.notes[ctx.asin]) this.userData.notes[ctx.asin] = { memo: '', rating: 0 };
-            const prevNote = { ...this.userData.notes[ctx.asin] };
-            this.userData.notes[ctx.asin].hasDetailMemo = true;
-            NoteFields.stamp(ctx.asin, prevNote, this.userData.notes[ctx.asin]); // 長文メモの日付は写さない (イシュー#853・ADR)
-            await this.saveUserData();
-            this._bookMemoInitial = body;
-            const closed = this._bookMemoFsClose({ fromHistory });
-            this._applyDetailMemoEverywhere(ctx.asin); // イシュー#611: 詳細のボタンを「長文メモを開く」へ
+            const closed = await this._bookMemoSave(ctx, editor, { fromHistory });
+            free();
             return closed;
         } catch (e) {
-            console.error('長文メモ保存失敗:', e);
-            window.SaveStatus.set(statusEl, `${e.message}`);
+            const note = this._bookMemoSaveFailed(e);
+            // 箱は待たずに返す: 戻るで来た時も、先に段を積み直してから選んでもらう
+            if (StorageAdapter.isRemoteConflict(e)) this._askBookMemoConflict(ctx, editor, note);
+            else free();
             return false; // 閉じない (保存失敗時は編集を続けさせる・detail指定どおり)
         }
+    }
+
+    // 長文メモ: 今の本文を保存先へ書いて閉じる。書けなければ例外のまま返す (閉じない)
+    async _bookMemoSave(ctx, editor, { fromHistory = false } = {}) {
+        window.SaveStatus.set(document.getElementById('book-memo-status'), '保存中'); // イシュー#518: SaveStatus経由(長文メモ)
+        // body のみ編集させ、保持していた frontmatter (updated を自動更新) と再結合 (ADR-024)
+        const body = this._mdeValue(editor); // 打ってすぐ閉じても最後の字まで (イシュー#1055)
+        const content = BookshelfStorage.joinFrontmatter(this._bookMemoFrontmatter, body);
+        await this.storage.writeBookMemo(ctx.asin, ctx.title, content);
+        if (!this.userData.notes[ctx.asin]) this.userData.notes[ctx.asin] = { memo: '', rating: 0 };
+        const prevNote = { ...this.userData.notes[ctx.asin] };
+        this.userData.notes[ctx.asin].hasDetailMemo = true;
+        NoteFields.stamp(ctx.asin, prevNote, this.userData.notes[ctx.asin]); // 長文メモの日付は写さない (イシュー#853・ADR)
+        await this.saveUserData();
+        this._bookMemoInitial = body;
+        const closed = this._bookMemoFsClose({ fromHistory });
+        this._applyDetailMemoEverywhere(ctx.asin); // イシュー#611: 詳細のボタンを「長文メモを開く」へ
+        return closed;
+    }
+
+    // 長文メモ: 保存の失敗を題の下に出す。出した字を返す
+    _bookMemoSaveFailed(e) {
+        console.error('長文メモ保存失敗:', e);
+        const note = `${e.message}`;
+        window.SaveStatus.set(document.getElementById('book-memo-status'), note);
+        return note;
+    }
+
+    // 長文メモ: 別の端末が同じ長文メモを変えていて保存を止めた時の選択 (イシュー#1157)。
+    // 箱は蔵書の食い違いと同じ定義 (js/bookshelf.js CONFLICT_DIALOG)。選ばない限り、保存先もこの端末の本文も変えない。
+    // 選ばずに閉じた後にもう一度「完了」を押すと、保存の層が同じ所で止めるので、同じ箱が出る
+    async _askBookMemoConflict(ctx, editor, note) {
+        const statusEl = document.getElementById('book-memo-status');
+        const gone = () => this._bookMemoEditor !== editor; // 通信の間に「変更を破棄」で閉じた
+        try {
+            for (;;) {
+                const choice = await this._showConflictChoiceDialog('memo-conflict-dialog', this._syncLabel(), ['remote', 'local', 'export']);
+                if (gone()) return;
+                if (choice === 'export') {
+                    try { this._exportBookMemo(ctx, editor); toast(CONFLICT_DIALOG.exported, { type: 'success' }); }
+                    catch (e) { toast(`書き出せませんでした（${e.message}）。`, { type: 'error' }); }
+                    continue;
+                }
+                if (choice !== 'remote' && choice !== 'local') return; // 選ばずに閉じた: 題の下の字は残す
+                // どちらも保存先を読み直してから進める。読めなければ何も変えずに選び直してもらう (イシュー#645 と同じ型)
+                window.SaveStatus.set(statusEl, choice === 'remote' ? '読み込み中' : '保存中');
+                let remote;
+                try {
+                    remote = await this.storage.readBookMemo(ctx.asin, ctx.title);
+                } catch (e) {
+                    console.warn('長文メモの読み直しに失敗:', e);
+                    if (gone()) return;
+                    window.SaveStatus.set(statusEl, note);
+                    toast(choice === 'local' ? CONFLICT_DIALOG.overwriteFailed : `読み込めませんでした（${e.message}）。`, { type: 'error' });
+                    continue;
+                }
+                if (gone()) return;
+                if (choice === 'remote') return this._bookMemoAdoptRemote(ctx, editor, remote);
+                try {
+                    await this._bookMemoSave(ctx, editor);
+                    return;
+                } catch (e) {
+                    note = this._bookMemoSaveFailed(e);
+                    if (!StorageAdapter.isRemoteConflict(e)) return;
+                }
+            }
+        } finally {
+            if (this._bookMemoBusy === editor) this._bookMemoBusy = null;
+        }
+    }
+
+    // 長文メモ: 開いたままの本文を、保存先の中身に置き換える。保存先から消えていた時は、開いた時と同じくテンプレートから
+    _bookMemoAdoptRemote(ctx, editor, remote) {
+        this._bookMemoWasNew = remote == null;
+        if (remote == null) {
+            const book = this.books.find((b) => b.asin === ctx.asin) || { asin: ctx.asin, title: ctx.title };
+            remote = this.storage.buildBookMemoTemplate(book, this.pluginAPI?.getBookMemoTemplateBody?.(book));
+        }
+        const { frontmatter, body } = BookshelfStorage.splitFrontmatter(remote);
+        this._mdeFlushPending(editor); // 残った字が、置き換えた後の本文へ遅れて入らないようにする (イシュー#1055)
+        this._bookMemoFrontmatter = frontmatter;
+        this._bookMemoInitial = body;
+        editor.value(body);
+        window.SaveStatus.set(document.getElementById('book-memo-status'), this._bookMemoFsSubText(body));
+    }
+
+    // 長文メモ: この端末の本文を、保存先と同じファイル名の .md で端末に保存する
+    _exportBookMemo(ctx, editor) {
+        const content = BookshelfStorage.joinFrontmatter(this._bookMemoFrontmatter, this._mdeValue(editor));
+        const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = this.storage.bookMemoFileName(ctx.asin, ctx.title);
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
     }
 
     // 長文メモ: キャンセル (変更があれば破棄確認)。文言は _artCloseBlockFs (本棚/本/文章ブロック)

@@ -19,7 +19,7 @@ const DEVICE_SETTINGS_STORAGE_KEY = 'virtualBookshelf_deviceSettings';
 const SORT_START_DIRECTION = Object.freeze({ acquiredTime: 'desc', title: 'asc', authors: 'asc' });
 const ART_LOCAL_DRAFT_PREFIX = 'bookshelf_art_draft_';
 // 保存先とこの端末の両方が変わった時の選択ダイアログの定義 (イシュー#635)。気づいた場面 (読込時＝#load-conflict-dialog・
-// 書き込み時＝#sync-conflict-dialog) によらず、題・本文・ボタン・並び・最初のフォーカスはここから出す (_showConflictChoiceDialog)。
+// 書き込み時＝#sync-conflict-dialog・長文メモ＝#memo-conflict-dialog) によらず、題・本文・ボタン・並び・最初のフォーカスはここから出す (_showConflictChoiceDialog)。
 // 読み込む・上書きはどちらも片方の変更を消すので危険な操作の見た目。最初のフォーカス (Enter) は何も消えない「書き出す」。
 // Esc・枠外クリックは選ばずに閉じる。読込時・書き込み時とも同じ3つを出す (書き込み時の上書きはイシュー#645 から)
 const CONFLICT_DIALOG = Object.freeze({
@@ -4138,7 +4138,7 @@ class VirtualBookshelf {
     }
 
     // 衝突の選択ダイアログを組む (イシュー#635)。題・本文・ボタン・並び・最初のフォーカスは CONFLICT_DIALOG の1つから出す。
-    // id はどの場面で出たか (#load-conflict-dialog＝読込時 / #sync-conflict-dialog＝書き込み時)。choices は出す選択肢の value。
+    // id はどの場面で出たか (#load-conflict-dialog＝読込時 / #sync-conflict-dialog＝書き込み時 / #memo-conflict-dialog＝長文メモの保存)。choices は出す選択肢の value。
     // 選んだ value か、選ばずに閉じた時 (Esc・枠外クリック) は 'cancel' で解決する
     _showConflictChoiceDialog(id, source, choices) {
         const def = CONFLICT_DIALOG;
