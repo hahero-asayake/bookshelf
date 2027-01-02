@@ -5308,6 +5308,35 @@ class VirtualBookshelf {
             const memo = this.bookshelfManager.resolveMemo(ta.dataset.asin);
             if (ta.value !== memo) ta.value = memo;
         });
+        // 記事の本棚ブロック・本ブロックのひとことの欄 (イシュー#1163)。カーソルが在るだけの欄も当て直す。
+        // 打っている途中 (保存の予約が在る・変換中・まだ送っていない編集が在る) の字は置き換えず、相手の字と食い違う時は、
+        // 保存先へ送るのを止めて、書き込みの衝突と同じ箱で選んでもらう
+        document.querySelectorAll('.art-fs-memo[data-asin]').forEach((inp) => {
+            const asin = inp.dataset.asin;
+            const memo = this.bookshelfManager.resolveMemo(asin);
+            if (memo === inp.memoBase || memo === inp.value) { inp.memoBase = memo; return; }
+            const edit = this._artMemoEdits && this._artMemoEdits.get(asin);
+            const unsent = !!edit && edit.seq === (this._syncOkSeq || 0) && inp.memoBase !== edit.from;
+            if (!inp.memoComposing && !unsent && !(this._artMemoTimers && this._artMemoTimers.has(asin))) {
+                const focused = inp === document.activeElement;
+                const at = inp.selectionStart === inp.value.length ? memo.length : Math.min(inp.selectionStart, memo.length);
+                inp.value = memo;
+                inp.memoBase = memo;
+                if (focused) inp.setSelectionRange(at, at);
+                return;
+            }
+            SyncConfigManager.markConflict();
+            const ask = () => {
+                this._conflictNotified = false;
+                this._artScheduleMemoSave(asin, inp.value);
+                this._artSettlePendingMemos(asin);
+                this._handleSyncConflict();
+            };
+            if (!inp.memoComposing) { ask(); return; }
+            // 変換の途中は箱を出さない (変換が切れる)。終わりの input を受けてから出す
+            this._conflictNotified = true;
+            inp.addEventListener('compositionend', () => setTimeout(ask, 0), { once: true });
+        });
     }
 
     // 書き込みで衝突した時の選択 (イシュー#616)。読込時と同じく、読み込む・上書き・書き出すの3つ (保存先の種類によらない)。

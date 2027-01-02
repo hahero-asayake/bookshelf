@@ -3832,7 +3832,7 @@ class _ArticleEditorMethods {
                     <div class="art-block-book-info">
                         <div class="art-item-title">${esc(title)}</div>
                         <div class="art-item-author">${esc(author)}</div>
-                        ${fsBook ? `<input type="text" class="art-fs-memo" data-asin="${esc(b.asin)}" value="${esc(this.bookshelfManager.resolveMemo(b.asin) || '')}" placeholder="短文メモを書く" aria-label="${esc(title)}の短文メモ">` : ''}
+                        ${fsBook ? `<input type="text" class="art-fs-memo" data-asin="${esc(b.asin)}" value="${esc(this._artMemoShown(b.asin))}" placeholder="短文メモを書く" aria-label="${esc(title)}の短文メモ">` : ''}
                         ${excluded ? this._artExcludedMark() : ''}
                     </div>
                     ${this._artChips(show, 'art-book-show-toggle')}
@@ -3923,7 +3923,7 @@ class _ArticleEditorMethods {
             const title = book ? book.title : it.asin;
             const author = book ? (book.authors || book.author || '') : '';
             const cover = book && book.productImage ? `<img src="${esc(book.productImage)}" alt="">` : `<span>${esc(title)}</span>`;
-            const memo = this.bookshelfManager.resolveMemo(it.asin) || '';
+            const memo = this._artMemoShown(it.asin);
             const show = it.show || { shortMemo: false, rating: false };
             return `<div class="art-shelf-item art-fs-row" data-item-id="${esc(it.id)}">
                 <div class="art-fs-cover">${cover}</div>
@@ -3998,8 +3998,27 @@ class _ArticleEditorMethods {
                 this._artScheduleSave();
             }));
         }
-        el.querySelectorAll('.art-fs-memo').forEach(inp => {
-            inp.addEventListener('input', () => this._artScheduleMemoSave(inp.dataset.asin, inp.value));
+        el.querySelectorAll('.art-fs-memo').forEach(inp => this._artBindMemoInput(inp));
+    }
+
+    // ひとことの欄に出す字: まだ保存していない字 (300ms の予約) が在ればそれ、無ければ保存データの字。
+    // 保存データだけを見ると、打ってすぐ描き直した時に打った字が欄から消え、次の1字で保存データからも消える (イシュー#1163)
+    _artMemoShown(asin) {
+        const pending = this._artMemoTimers && this._artMemoTimers.get(asin);
+        return pending ? pending.value : (this.bookshelfManager.resolveMemo(asin) || '');
+    }
+
+    // ひとことの欄 (本棚の行・本ブロック) を保存の予約へ結ぶ。memoBase・memoComposing は、別の端末の変更を欄へ
+    // 当て直す時 (_refreshOpenDetailMemo) に、打っている途中の字を消さないために見る (イシュー#1163)
+    _artBindMemoInput(inp) {
+        const asin = inp.dataset.asin;
+        inp.memoBase = this.bookshelfManager.resolveMemo(asin) || '';
+        inp.addEventListener('compositionstart', () => { inp.memoComposing = true; });
+        inp.addEventListener('compositionend', () => { inp.memoComposing = false; });
+        inp.addEventListener('input', () => {
+            this._artScheduleMemoSave(asin, inp.value);
+            // 同じ本を2行に置いた時は、もう1つの欄も同じ字にする (古い字のまま残すと、そこへ打った時に消える)
+            document.querySelectorAll(`.art-fs-memo[data-asin="${CSS.escape(asin)}"]`).forEach(o => { if (o !== inp) o.value = inp.value; });
         });
     }
 
@@ -4161,9 +4180,7 @@ class _ArticleEditorMethods {
             });
             // ② artBookBlock (#758 memo754): 本ブロックの短文メモの欄は本棚の行と同じ保存予約へ結ぶ (新しい保存の処理は作らない)
             if (block.type === 'book') {
-                el.querySelectorAll('.art-fs-memo').forEach(inp => {
-                    inp.addEventListener('input', () => this._artScheduleMemoSave(inp.dataset.asin, inp.value));
-                });
+                el.querySelectorAll('.art-fs-memo').forEach(inp => this._artBindMemoInput(inp));
             }
             // イシュー#166: 本棚ブロックの「このブロックに追加」入口。バー内クリックは既存の
             // ブロック全体クリック (アクティブ化のみ) とバブリングするため stopPropagation で二重実行を防ぐ。
@@ -5617,7 +5634,13 @@ class _ArticleEditorMethods {
             const { timer, value } = timers.get(asin);
             clearTimeout(timer);
             timers.delete(asin);
+            // まだ保存先へ送っていない編集の控え: seq＝その時の保存の成功の番号・from＝編集の前の字 (イシュー#1163)
+            if (!this._artMemoEdits) this._artMemoEdits = new Map();
+            const seq = this._syncOkSeq || 0;
+            const prev = this._artMemoEdits.get(asin);
+            if (!prev || prev.seq !== seq) this._artMemoEdits.set(asin, { seq, from: this.bookshelfManager.resolveMemo(asin) || '' });
             this.saveNote(asin, value);
+            document.querySelectorAll(`.art-fs-memo[data-asin="${CSS.escape(asin)}"]`).forEach(i => { i.memoBase = value; });
         });
         // 短文メモの有無で絞っている時は当て直す (イシュー#982 K8・後ろの一覧は打っている欄とは別の面)
         if (typeof this._refilterIfUsing === 'function') this._refilterIfUsing(['memo']);
