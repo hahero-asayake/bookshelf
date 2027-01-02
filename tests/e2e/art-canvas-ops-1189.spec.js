@@ -181,6 +181,23 @@ for (const w of [1280, 390, 360]) {
             await expect(page.locator('#art-edit-view')).not.toHaveAttribute('data-fs-kb', /.*/);
         });
 
+        test('文章の全画面の書く欄は、暗い配色では道具の列と同じ暗い地・明るい字になる。明るい配色は白のまま', async ({ page }) => {
+            await boot(page, '題');
+            await editArtBlockViaMenu(page, 0);
+            await waitForArtTextFsEditor(page);
+            const colors = () => page.evaluate(() => {
+                const g = (q) => getComputedStyle(document.querySelector('#art-edit-view .art-fs-text-editor ' + q));
+                return [g('.CodeMirror').backgroundColor, g('.editor-toolbar').backgroundColor, g('.CodeMirror').color, g('.CodeMirror').borderTopColor];
+            });
+            expect((await colors())[0]).toBe('rgb(255, 255, 255)');
+            await page.evaluate(async () => {
+                const mod = await import('/plugins-sample/dark-theme/index.js');
+                mod.activate(window.bookshelf.pluginAPI.forPlugin('dark-theme'), { id: 'dark-theme' });
+                document.body.classList.add('plugin-dark');
+            });
+            await expect.poll(colors).toEqual(['rgb(29, 32, 38)', 'rgb(29, 32, 38)', 'rgb(230, 232, 236)', 'rgb(44, 49, 58)']);
+        });
+
         if (w > 900) test('つまみ: ↑↓ と Alt+↑↓ で1つ動き、描き直しを待たずに続けて押した分も効く。端と Shift では動かない', async ({ page }) => {
             await boot(page, '題');
             const grip = (i) => canvas(page).locator(`.art-cv-grip[data-blk-idx="${i}"]`);

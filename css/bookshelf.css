@@ -8481,6 +8481,16 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     .art-fs-text-editor .editor-toolbar.mde-iconized button:is(.unordered-list, .ordered-list) { flex-basis: 46px !important; }
     .art-fs-text-editor .editor-toolbar.mde-iconized button.preview { flex-basis: 56px !important; }
 }
+/* 暗い配色の書く欄 (イシュー#1189): 読書ノート (#book-memo-modal) と同じ色。部品 (EasyMDE) の色は明るい地の固定値で、書く所だけ白く残る。
+   明るい配色は部品の色のまま。最後の2行は、部品の濃い青・紫 (リンクの題・タグの属性) が暗い地で、灰と緑 (リンク・引用・タグ) が選んだ範囲の上で読めないため */
+body.plugin-dark .art-fs-text-editor .EasyMDEContainer .CodeMirror { background: var(--panel); color: var(--fg); border-color: var(--line); }
+body.plugin-dark .art-fs-text-editor .CodeMirror-cursor { border-left-color: var(--fg); }
+body.plugin-dark .art-fs-text-editor .CodeMirror .CodeMirror-selected,
+body.plugin-dark .art-fs-text-editor .CodeMirror-line::selection, body.plugin-dark .art-fs-text-editor .CodeMirror-line > span::selection,
+body.plugin-dark .art-fs-text-editor .CodeMirror-line > span > span::selection { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
+body.plugin-dark .art-fs-text-editor .editor-toolbar.mde-iconized { border-color: var(--line); background: var(--panel); }
+body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-string:not(.cm-url), .cm-attribute) { color: var(--accent-text); }
+body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-link, .cm-quote, .cm-tag) { color: var(--fg2); }
 /* 見た目シート */
 .art-look-sheet .art-add-sheet-panel { max-width: 440px; max-height: 88dvh; overflow-y: auto; }
 .art-look-sheet-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
