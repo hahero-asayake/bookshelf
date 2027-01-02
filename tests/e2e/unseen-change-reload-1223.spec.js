@@ -163,13 +163,22 @@ test.describe('返事を受けた後、次の変更を送る前に読み直す h
 
 // ===== 見ていない変更を画面に出すための読み直し =====
 test.describe('保存の後の読み直し hub', () => {
-    /** 手元が見ていない変更 (本棚に足す・別の本のひとこと) が在り、手元の字を送る所で止めた画面。読み直しは loadAll を差し替えて手で進める */
-    async function held(page, { same = false } = {}) {
+    /** 手元が見ていない変更が在り、読み直した後の最初の送信で止めた画面。見ていない変更は、ふだんは本棚に足した本。memo = 同じ本のひとこと (手元は本棚だけを変える) */
+    async function held(page, { memo = false } = {}) {
         const store = await start(page, 'hub', {});
-        await byOther(page, store, '足す');
-        await starSaved(page, store);
-        await neverSend(page);
-        await type(page, same ? OTHER : ASIN, MINE);
+        if (memo) {
+            await changeElsewhere(page, 'hub', store, { same: true });
+            await addToShelf(page, SPARE);
+            await expect.poll(async () => (await saved(store)).fixshelf.includes(SPARE), SLOW).toBe(true);
+            await expect.poll(() => pending(page), SLOW).toBe(null);
+            await neverSend(page);
+            await addToShelf(page, ADDED);
+        } else {
+            await byOther(page, store, '足す');
+            await starSaved(page, store);
+            await neverSend(page);
+            await type(page, ASIN, MINE);
+        }
         const gate = { on: true, held: 0 }; let open;
         const wait = new Promise((r) => { open = r; });
         await page.route('https://mockhub.test/data/batch**', async (route) => {
@@ -186,6 +195,12 @@ test.describe('保存の後の読み直し hub', () => {
         s.loadAll = async () => { const state = await real(); w.n += 1; if (w.n === 1) await gate; return state; };
     });
     const loads = (page) => page.evaluate(() => window.__load.n);
+    /** ひとことを打った直後 (保存の予約だけが在る) に、止めていた読み直しを当てる */
+    const typeAndGo = (page) => page.evaluate(() => {
+        const ta = document.querySelector('#book-detail-pane .note-textarea[data-scope="all"]');
+        ta.focus(); ta.value = '打っている途中の字'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+        window.__load.go();
+    });
 
     test('読み直しの間に★を変えた: ★も相手の本も残る', async ({ page }) => {
         const { store, send } = await held(page);
@@ -203,13 +218,20 @@ test.describe('保存の後の読み直し hub', () => {
         send();
         await expect.poll(() => loads(page), SLOW).toBe(1);
         await openDetail(page, ASIN);
-        await page.evaluate(() => { // 打った直後 (保存の予約だけが在る) に当てる
-            const ta = document.querySelector('#book-detail-pane .note-textarea[data-scope="all"]');
-            ta.focus(); ta.value = '打っている途中の字'; ta.dispatchEvent(new Event('input', { bubbles: true }));
-            window.__load.go();
-        });
+        await typeAndGo(page);
         await expectBoth(page, store, { 本棚: [...LIST.fixshelf, ADDED], 手元の字: '打っている途中の字' });
         await expect(memoBox(page)).toHaveValue('打っている途中の字');
+    });
+
+    test('まだ保存されていない字と、相手の字が、同じ本のひとこと: 黙って片方を消さず、今の箱が出る', async ({ page }) => {
+        const { store, send } = await held(page, { memo: true });
+        await stopLoad(page);
+        send();
+        await expect.poll(() => loads(page), SLOW).toBe(1);
+        await openDetail(page, ASIN);
+        await typeAndGo(page);
+        await expect(page.locator('#sync-conflict-dialog .cfm-place')).toContainText('「フィクスチャの本 2」のひとこと', SLOW);
+        expect([(await local(page)).手元の字, (await remote(store)).手元の字]).toEqual(['打っている途中の字', '別の端末のひとこと']);
     });
 
     test('変換の途中は読み直さず、変換が終わった後の保存で読み直す', async ({ page }) => {
