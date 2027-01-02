@@ -1,8 +1,10 @@
 {
     "id": "series-grouping",
     "name": "シリーズまとめ",
-    "version": "0.2.1",
-    "description": "シリーズは第1巻だけを出し、残りを折りたたみます (registerBookFilter)。⌘K かボタンで切り替えます。",
+    "version": "0.2.2",
+    "description": "シリーズの本を第1巻だけ表示",
+    "about": "同じシリーズの本を、一番小さい巻だけにまとめて本棚に表示します。まとめるかどうかは、左の列の下にある「シリーズまとめ」のボタンで切り替えます。",
+    "whenOff": "オフの間、シリーズの本を全部の巻で表示し、「シリーズまとめ」のボタンは表示されません。",
     "icon": "layers",
     "publishable": true,
     "categories": ["filter", "command"],

@@ -1,8 +1,10 @@
 {
     "id": "highlights-builtin",
     "name": "Kindle ハイライト表示",
-    "version": "0.3.3",
-    "description": "本の詳細に Kindle のハイライトを出します とハイライトのしぼり込み (registerDetailSection, registerFilterItem, api.getHighlights)。取り込み直すとすぐ反映します。",
+    "version": "0.3.4",
+    "description": "本の詳細に、線を引いた文を表示",
+    "about": "本の詳細に「ハイライト」の欄を追加し、Kindle で線を引いた文とメモを表示します。表示するのは、ハイライトを取り込んだ本だけです。本棚の絞り込みにも「ハイライト」（あり・なし）を追加します。",
+    "whenOff": "オフの間、本の詳細と本棚の絞り込みに「ハイライト」を表示しません。",
     "icon": "highlighter",
     "publishable": true,
     "categories": ["detail"],

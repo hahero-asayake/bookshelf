@@ -1,8 +1,10 @@
 {
     "id": "dark-theme",
     "name": "ダークテーマ",
-    "version": "0.2.3",
-    "description": "アプリの色を暗くするテーマです (injectCSS)。⌘K かヘッダーのボタンで切り替えます。",
+    "version": "0.2.4",
+    "description": "暗い配色に切り替えるボタンを追加",
+    "about": "アプリの全体を暗い配色で表示します。明るい配色とは、左の列の下にある「ダークテーマ」のボタンで切り替えます。",
+    "whenOff": "オフの間、アプリは明るい配色になり、「ダークテーマ」のボタンは表示されません。",
     "icon": "moon",
     "publishable": true,
     "categories": ["theme", "command"],

@@ -41,7 +41,7 @@
 //    this._isSyncReady / this.storage / this.bookManager / this.bookshelfManager /
 //    this._surface() / SyncConfigManager(static import) / confirmDialog / toast
 //  - プラグインとの橋: window.bookshelfAPI 経由ではなく、plugin-api.js が直接
-//    window.bookshelf._getPluginIconOverride(pluginId) / window.bookshelf._applyHeaderLayout() を
+//    window.bookshelf._applyHeaderLayout() を
 //    呼ぶ(js/plugin-api.js:461-462/491-492)。ファイルを分けても呼び方は変わらないため影響なし
 //  - 他画面からこの一覧の名前を直接読み書きする箇所(bookshelf.js側・js/ui/側に残る・無変更で動く):
 //    js/ui/surface.js:130/145 が h._bindSettingsPopstate() を直接呼ぶ(コメント27行目に明記)。
@@ -2257,6 +2257,7 @@ class _SettingsMethods {
         }
         // 更新の判定 (イシュー#815)。読めない物は結果に無い＝「更新あり」を出さない
         const updates = new Set((list.length ? await this._ensureStandardUpdates() : []).filter(r => r.hasUpdate).map(r => r.id));
+        const dist = new Map(await Promise.all(list.map(async p => [p.id, await this.pluginLoader.getDistManifest(p.id)])));
         if (turn !== this._pluginListTurn) return; // 後から始めた描き直しに任せる
         const official = new Set(BookshelfPluginLoader.STANDARD_PLUGIN_IDS);
         list = list.slice().sort((a, b) => (a.id || '').localeCompare(b.id || ''));
@@ -2266,7 +2267,7 @@ class _SettingsMethods {
         const heldSel = held && `.plugin-row[data-plugin-id="${CSS.escape(held.dataset.pluginId)}"] ${active.matches('input') ? 'input' : '.plugin-row-open'}`;
         const box = (key) => host.querySelector(`[data-plugin-group="${key}"] [data-plugin-rows]`);
         const officialRows = list.filter(p => official.has(p.id));
-        box('official').innerHTML = officialRows.map(p => this._pluginRowHtml(p, updates.has(p.id))).join('');
+        box('official').innerHTML = officialRows.map(p => this._pluginRowHtml(p, updates.has(p.id), dist.get(p.id))).join('');
         box('official').closest('.ui-group').hidden = !officialRows.length;
         box('own').innerHTML = own.map(p => this._pluginRowHtml(p, false)).join('');
         box('own').hidden = !own.length;
@@ -2280,13 +2281,13 @@ class _SettingsMethods {
     }
 
     // 1行。行の全体がページを開くボタンで、切り替えはその上に重ねた別の部品 (押しても行には伝わらない)
-    _pluginRowHtml({ id, manifest }, hasUpdate) {
+    _pluginRowHtml({ id, manifest }, hasUpdate, dist) {
         const m = manifest || {};
         const esc = BookshelfEscape.escapeHtml;
         const name = m.name || id;
         const enabled = this._isPluginEnabled(id);
         const failed = this._isPluginFailed(id);
-        const desc = this._splitPluginDescApis(typeof m.description === 'string' ? m.description : '').text.trim();
+        const desc = this._pluginPageTexts(m, dist).short;
         return `<div class="plugin-row" data-plugin-id="${esc(id)}" data-search-text="${esc(`${name} ${desc}`.toLowerCase())}">`
             + `<button type="button" class="ui-row ui-row-go plugin-row-open">${this._pluginIconHtml(m, 'plugin-row-icon')}`
             + `<span class="ui-row-main"><span class="ui-row-name plugin-row-name"><span>${esc(name)}</span>${hasUpdate ? '<span class="plugin-update-badge">更新あり</span>' : ''}</span>`
@@ -2485,12 +2486,16 @@ class _SettingsMethods {
         if (this._pluginPageId === id) this._renderPluginInfoRows().catch(e => console.warn('plugin page render failed', e));
     }
 
-    // 画面に出す字。about・whenOff は manifest の任意の欄
-    _pluginPageTexts(m) {
+    // 画面に出す説明の字。about・whenOff は manifest の任意の欄。公式の物は配布の manifest (dist) の字を出し、
+    // 読めない時と自分で追加した物は、保存先に入っている manifest (installed) の字を出す
+    _pluginPageTexts(installed, dist = null) {
         const text = (v) => (typeof v === 'string' ? v.trim() : '');
+        const manifest = dist || installed;
+        const short = this._splitPluginDescApis(text(manifest.description)).text.trim();
         return {
-            about: text(m.about) || this._splitPluginDescApis(text(m.description)).text.trim(),
-            whenOff: text(m.whenOff) || 'オフの間、このプラグインの機能は使えません。',
+            short,
+            about: text(manifest.about) || short,
+            whenOff: text(manifest.whenOff) || 'オフの間、このプラグインの機能は使えません。',
         };
     }
 
@@ -2511,6 +2516,7 @@ class _SettingsMethods {
         const host = document.getElementById('plugin-page-body');
         if (!id || !host || !this.pluginLoader) return;
         const rec = (await this.pluginLoader.listInstalledPlugins()).find(p => p.id === id);
+        const dist = rec && await this.pluginLoader.getDistManifest(id);
         if (this._pluginPageId !== id) return; // 待つ間に離れた
         if (!rec) {
             // 起動の途中はまだ一覧が無い。読み終わっても無い id (消した物) なら一覧へ
@@ -2523,7 +2529,7 @@ class _SettingsMethods {
         const enabled = this._isPluginEnabled(id);
         const loaded = this.pluginLoader.loaded.has(id);
         const failed = this._isPluginFailed(id);
-        const texts = this._pluginPageTexts(m);
+        const texts = this._pluginPageTexts(m, dist);
         this._setPluginPageTitle(m, id);
         const held = document.activeElement?.closest?.('#plugin-page-body [data-act]')?.dataset.act; // 描き直した後に同じ所へ戻す
         const isTpl = loaded && this._bookMemoTplManagers(this.pluginAPI?.getBookMemoTemplateList?.() || []).includes(id);
@@ -2771,7 +2777,7 @@ class _SettingsMethods {
     // 見えない旧一覧 #plugins-list を描く _renderPluginsList/_refreshPluginCardStatus も
     // 人が押せない古い入れ物だったため削除した＝イシュー#829。一覧は _renderPluginListSection) =====
 
-    // イシュー#990: 保存先が無い間は URL の欄と［インストール］を押せない形 (aria-disabled) にし、理由の1行を横に出す。
+    // イシュー#990: 保存先が無い間は URL の欄と［追加］を押せない形 (aria-disabled) にし、理由の1行を横に出す。
     // aria-disabled の作法 (フォーカスは残す・押すと installPluginFromInput が同じ意味の toast を出す)
     _syncPluginInstallAvailability() {
         const ready = this._isSyncReady();
@@ -2792,7 +2798,7 @@ class _SettingsMethods {
             widget: 'ホームの「ウィジェットを追加」',
             command: `コマンドパレット${window.Shortcuts.hintParen('palette.toggle')}`,
             detail: '本の詳細',
-            memo: '長文メモのテンプレート',
+            memo: '読書ノートのテンプレート',
             filter: '本棚の絞り込み',
             shelf: '本棚の一覧',
             settings: 'プラグインのページ',
@@ -2834,7 +2840,7 @@ class _SettingsMethods {
         try {
             const manifest = await this.pluginLoader.installFromGitHub(url);
             if (manifest) {
-                toast(this._pluginInstalledMessage(manifest.id, `${manifest.name || manifest.id} v${manifest.version || '?'} をインストールしました。`, manifest));
+                toast(this._pluginInstalledMessage(manifest.id, `${manifest.name || manifest.id} v${manifest.version || '?'} を追加しました。`, manifest));
                 // 新規プラグインをサイドバー(ボタン)と一覧に反映
                 this._applyHeaderLayout();
                 input.value = '';
@@ -2842,7 +2848,7 @@ class _SettingsMethods {
                 else await this._renderPluginListSection();
             }
         } catch (e) {
-            toast(`インストールできませんでした（${e.message}）。`, { type: 'error' });
+            toast(`追加できませんでした（${e.message}）。`, { type: 'error' });
         }
     }
 

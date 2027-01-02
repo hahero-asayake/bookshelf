@@ -221,7 +221,8 @@ class BookshelfPluginLoader {
     }
 
     // 標準機能 (STANDARD_PLUGIN_IDS) のうち保存先に在る物ごとに、配布 (plugins-sample) と現物を sha256 で比べる。
-    // version の数字では判定しない (配布は 0.2.0 のまま中身が変わっている)。無効 (disabledPlugins) の標準も対象。
+    // version の数字では判定しない (配布は 0.2.0 のまま中身が変わっている)。
+    // 説明の字と版の番号だけの違いは「更新あり」にしない (画面は配布の字を出すので、更新しなくても新しい字が見える・イシュー#1165)。無効 (disabledPlugins) の標準も対象。
     // 返り: [{ id, hasUpdate, edited, newVersion }]。newVersion＝配布の版の番号 (読めなければ '')。edited＝.seed が在り現物と同じ→false／違う→true／.seed が無い・読めない形→'unknown'。
     // 読めない・未接続・配布の取得の失敗はその id を入れない (console.warn)。標準でない物は対象外 (コアは名指ししない)。
     // 結果は this.standardUpdates に控える (設定の入口の件数・一覧の印が読む)。
@@ -245,7 +246,8 @@ class BookshelfPluginLoader {
                     return null;
                 }
                 const [dM, dI, cM, cI] = await Promise.all([distManifest, distIndex, curManifest, curIndex].map(_sha256Hex));
-                const hasUpdate = dM !== cM || dI !== cI;
+                this._rememberDistManifest(id, distManifest);
+                const hasUpdate = dI !== cI || (dM !== cM && !_sameExceptTexts(distManifest, curManifest));
                 let edited = 'unknown';
                 if (seedText != null) {
                     try {
@@ -299,6 +301,21 @@ class BookshelfPluginLoader {
             const target = installed.find(p => p.id === id);
             if (target) await this._loadPlugin(target);
         }
+    }
+
+    // 公式のプラグイン (STANDARD_PLUGIN_IDS) の配布の manifest。画面の説明の字はこれを出す (イシュー#1165)。
+    // 公式でない・読めない時は null (呼び出し側は保存先に入っている manifest の字を出す)。読めた物だけ控える
+    async getDistManifest(id) {
+        if (!BookshelfPluginLoader.STANDARD_PLUGIN_IDS.includes(id)) return null;
+        if (!this._distManifests?.has(id)) {
+            try { this._rememberDistManifest(id, await this._fetchSeedFile(id, 'manifest.json')); }
+            catch (e) { console.warn(`[pluginLoader] 公式のプラグイン "${id}" の説明を読めませんでした:`, e); }
+        }
+        return this._distManifests?.get(id) || null;
+    }
+
+    _rememberDistManifest(id, text) {
+        try { (this._distManifests ||= new Map()).set(id, JSON.parse(text)); } catch (_) { /* 壊れた配布は控えない */ }
     }
 
     async _fetchSeedFile(id, filename) {
@@ -407,13 +424,13 @@ class BookshelfPluginLoader {
         if (!manifest.id) throw new Error('manifest.json に "id" がありません');
 
         const confirmMsg =
-            `インストールしますか？\n\n` +
-            `外部のコードが動くため、信頼できる配布元の物だけを入れます。\n\n` +
+            `プラグインを追加しますか？\n\n` +
+            `外部のコードが動くため、信頼できる配布元の物だけを追加します。\n\n` +
             `id: ${manifest.id}\n` +
             `name: ${manifest.name || '(未指定)'}\n` +
             `version: ${manifest.version || '(未指定)'}\n\n` +
             `${manifest.description || ''}`;
-        if (!opts.skipConfirm && !(await window.confirmDialog({ message: confirmMsg, danger: true, okLabel: 'インストールする' }))) return null;
+        if (!opts.skipConfirm && !(await window.confirmDialog({ message: confirmMsg, danger: true, okLabel: '追加する' }))) return null;
 
         if (!this._isReady()) throw new Error('保存先が未接続です');
 
@@ -513,6 +530,19 @@ class BookshelfPluginLoader {
         await this.app.saveUserData();
         this._installed = null;
     }
+}
+
+// 2つの manifest の本文が、画面の説明の字と版の番号を除いて同じか。読めない形なら false (違いとして扱う)
+const TEXT_ONLY_FIELDS = ['description', 'about', 'whenOff', 'version'];
+function _sameExceptTexts(a, b) {
+    const canon = (v) => Array.isArray(v) ? v.map(canon)
+        : v && typeof v === 'object' ? Object.keys(v).sort().map(k => [k, canon(v[k])]) : v;
+    const rest = (text) => {
+        const m = JSON.parse(text);
+        for (const k of TEXT_ONLY_FIELDS) delete m[k];
+        return JSON.stringify(canon(m));
+    };
+    try { return rest(a) === rest(b); } catch (_) { return false; }
 }
 
 // SHA-256 の16進ダイジェストを返す (ensureStandardPlugins の .seed ハッシュ記録用)

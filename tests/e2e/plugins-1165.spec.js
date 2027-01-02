@@ -376,11 +376,12 @@ const LONG = '同じ著者の本と、同じシリーズの本と、同じ出版
 const DESC8 = ['記事で選べる配色を12色追加', '本の詳細に同じ著者の本を表示', '暗い配色に切り替えるボタンを追加', '本の詳細に、線を引いた文を表示', '読書ノートに入れる定型文を登録', 'シリーズの本を第1巻だけ表示', '★5 の本が自動で入る本棚を追加', 'ホームに置ける読書目標などを追加'];
 const openList = async (page) => { await openSettingsByClick(page, 'plugins-section'); await expect(card(page, 'widget-pack')).toBeVisible(); };
 const group = (page, key) => page.locator(`[data-plugin-group="${key}"]`);
-// 説明を確定した8個の字に替えた保存先 (配布の側の字は別の検査で見る)
+// 保存先の8個は説明と版が前の物。うち3個は中身 (index.js) も古い＝「更新あり」は3個だけで、画面の説明は8個とも配布の字
+const OLD_TEXT = { version: '0.0.9', description: '前の説明です (registerDetailSection)。', about: undefined, whenOff: undefined };
 function storeWithDesc(edit = {}) {
     const out = storePlugins({ old: ['dark-theme', 'highlights-builtin', 'widget-pack'], own: false });
-    STANDARD_IDS.slice().sort().forEach((id, i) => {
-        out[id]['manifest.json'] = JSON.stringify({ ...JSON.parse(out[id]['manifest.json']), description: DESC8[i], ...(edit[id] || {}) });
+    STANDARD_IDS.forEach((id) => {
+        out[id]['manifest.json'] = JSON.stringify({ ...JSON.parse(out[id]['manifest.json']), ...OLD_TEXT, ...(edit[id] || {}) });
         out[id]['.seed'] = seedOf(out[id]['manifest.json'], out[id]['index.js']);
     });
     return out;
@@ -390,7 +391,8 @@ for (const width of [1280, 390, 320]) {
     test(`一覧の位置と大きさ・押せる範囲 (${width})`, async ({ page }, ti) => {
         const { errors } = await boot(page, { width, store: storeWithDesc() });
         await openList(page);
-        await expect(page.locator('.plugin-update-badge')).toHaveCount(8); // 説明を替えた見本は全部が配布と違う
+        await expect(page.locator('.plugin-update-badge')).toHaveCount(3);
+        expect(await group(page, 'official').locator('.ui-row-desc').allTextContents()).toEqual(DESC8);
         await expect(group(page, 'official').locator('.plugin-row')).toHaveCount(8);
         expect(await group(page, 'official').locator('.plugin-row').evaluateAll((els) => els.map((e) => e.dataset.pluginId))).toEqual(STANDARD_IDS.slice().sort());
         await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.plugin-row-icon svg text')].length), '絵が字の代わりのまま残らない').toBe(0);
@@ -416,7 +418,7 @@ for (const width of [1280, 390, 320]) {
             return {
                 headH: r('#plugins-page .plugins-page-header').height, boxL: b.left, boxW: b.width, boxT: r('[data-plugin-group="official"] .ui-box').top, groupGap: g[1].top - g[0].bottom,
                 rowH: uniq((x) => r(x).height), iconL: uniq((x) => r(x.querySelector('svg')).left), iconW: uniq((x) => r(x.querySelector('svg')).width), nameL: uniq((x) => r(x.querySelector('.ui-row-name')).left),
-                badgeGap: uniq((x) => { const n = document.createRange(); n.selectNodeContents(x.querySelector('.ui-row-name > span')); const b = r(x.querySelector('.plugin-update-badge')); return b.top > r(x).top + 24 ? 8 : b.left - n.getBoundingClientRect().right; }), togR: uniq((x) => r(x.querySelector('.toggle-switch-track')).right), togW: uniq((x) => r(x.querySelector('.toggle-switch-track')).width), togH: uniq((x) => r(x.querySelector('.toggle-switch-track')).height), chevR: uniq((x) => r(x.querySelector('.ui-row-end svg')).right), chevW: uniq((x) => r(x.querySelector('.ui-row-end svg')).width),
+                badgeGap: rows.filter((x) => x.querySelector('.plugin-update-badge')).map((x) => { const n = document.createRange(); n.selectNodeContents(x.querySelector('.ui-row-name > span')); const b = r(x.querySelector('.plugin-update-badge')); return b.top > r(x).top + 24 ? 8 : b.left - n.getBoundingClientRect().right; }), togR: uniq((x) => r(x.querySelector('.toggle-switch-track')).right), togW: uniq((x) => r(x.querySelector('.toggle-switch-track')).width), togH: uniq((x) => r(x.querySelector('.toggle-switch-track')).height), chevR: uniq((x) => r(x.querySelector('.ui-row-end svg')).right), chevW: uniq((x) => r(x.querySelector('.ui-row-end svg')).width),
                 descH: uniq((x) => r(x.querySelector('.ui-row-desc')).height), cut: rows.filter((x) => { const d = x.querySelector('.ui-row-desc'); return d.scrollWidth > d.clientWidth; }).map((x) => x.dataset.pluginId),
                 addH: r('#plugin-add-open').height, over: document.documentElement.scrollWidth - innerWidth, bodyOver: (() => { const e = document.getElementById('plugins-page-body'); return e.scrollWidth - e.clientWidth; })(), hit,
             };
@@ -432,6 +434,25 @@ for (const width of [1280, 390, 320]) {
             await expect(page.locator('#mobile-bottom-nav')).toBeInViewport({ ratio: 1 });
             await expect(page.locator('[data-mobile-nav="settings"]')).toHaveClass(/is-active/);
         }
+        expect(errors).toEqual([]);
+    });
+}
+
+// イシュー#1165: 説明の字だけが前の物なら「更新あり」にせず、配布の字を出す。配布を読めない時は保存先の字
+for (const broken of [false, true]) {
+    test(`公式の説明と「有効」の文は${broken ? '、配布を読めない時は保存先の字' : '配布の字'}`, async ({ page }) => {
+        if (broken) await page.route('**/plugins-sample/**/manifest.json', (route) => route.fulfill({ status: 503, body: '' }));
+        const { store, errors } = await boot(page, { width: 390, store: storeWithDesc() });
+        const before = store.get('plugins/author-grouping/manifest.json');
+        await openList(page);
+        const dist = JSON.parse(samplePlugin('author-grouping')['manifest.json']);
+        await expect(card(page, 'author-grouping').locator('.ui-row-desc')).toHaveText(broken ? '前の説明です。' : dist.description);
+        await openItem(page, 'author-grouping');
+        const desc = box(page, 'feature').locator('.ui-row-desc');
+        await expect(desc).toHaveText(broken ? ['前の説明です。', 'オフの間、このプラグインの機能は使えません。'] : [dist.about, dist.whenOff]);
+        await expect(box(page, 'info').locator('.ui-row-desc')).toHaveText('0.0.9');
+        await expect(act(page, 'update')).toHaveCount(0);
+        expect(store.get('plugins/author-grouping/manifest.json')).toBe(before); // 開いただけでは書かない
         expect(errors).toEqual([]);
     });
 }

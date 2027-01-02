@@ -73,7 +73,7 @@ test('URL から入れる → 同じ起動で動く → 保存先に残る → �
     expect(storedPluginPaths(mock)).toEqual([]);
     expect(await loadedPluginIds(page)).not.toContain(ID);
     await cfm.locator('.cfm-ok').click();
-    await expect(page.locator('.toast', { hasText: 'URL試験 v1.0.0 をインストールしました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: 'URL試験 v1.0.0 を追加しました' })).toBeVisible();
 
     // 同じ起動で読み込まれる
     await expect.poll(() => loadedPluginIds(page)).toContain(ID);
@@ -124,7 +124,7 @@ test('URL の形ごとに取りに行く先が決まり、確認でやめると�
     }
     expect(storedPluginPaths(mock)).toEqual([]);
     expect(await loadedPluginIds(page)).toEqual(STANDARD_IDS);
-    await expect(page.locator('.toast', { hasText: 'をインストールしました' })).toHaveCount(0);
+    await expect(page.locator('.toast', { hasText: 'を追加しました' })).toHaveCount(0);
 });
 
 test('入らない時は理由を知らせ、保存先に何も書かない', async ({ page }) => {
@@ -140,11 +140,11 @@ test('入らない時は理由を知らせ、保存先に何も書かない', as
 
     await mockRaw(page, base);
     await submitUrl(page, 'https://gitlab.com/example/plugin-repo');
-    await toast('インストールできませんでした（GitHub の repo の URL ではありません）');
+    await toast('追加できませんでした（GitHub の repo の URL ではありません）');
 
     await mockRaw(page, base, { manifest: null });
     await submitUrl(page, REPO);
-    await toast('インストールできませんでした（manifest.json を読めませんでした（HTTP 404');
+    await toast('追加できませんでした（manifest.json を読めませんでした（HTTP 404');
 
     await mockRaw(page, base, { manifest: { name: 'id が無い', version: '1.0.0' } });
     await submitUrl(page, REPO);
@@ -154,7 +154,7 @@ test('入らない時は理由を知らせ、保存先に何も書かない', as
     await mockRaw(page, base, { files: { 'index.js': INDEX_JS } });
     await submitUrl(page, REPO);
     await page.locator('.cfm-overlay .cfm-ok').click();
-    await toast('インストールできませんでした（data/extra.txt を読めませんでした（HTTP 404））');
+    await toast('追加できませんでした（data/extra.txt を読めませんでした（HTTP 404））');
 
     expect(storedPluginPaths(mock)).toEqual([]);
     expect(await loadedPluginIds(page)).toEqual(STANDARD_IDS);
@@ -174,7 +174,7 @@ test('GitHub の保存先: URL から入れる → 同じ起動で動く → リ
     await openUrlInstall(page);
     await submitUrl(page, REPO);
     await page.locator('.cfm-overlay .cfm-ok').click({ timeout: 10_000 });
-    await expect(page.locator('.toast', { hasText: 'URL試験 v1.0.0 をインストールしました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: 'URL試験 v1.0.0 を追加しました' })).toBeVisible();
 
     await expect.poll(() => loadedPluginIds(page)).toContain(ID);
     expect(await activations(page)).toEqual(['1.0.0']);
@@ -207,5 +207,5 @@ export function activate(api) {
     await openUrlInstall(page);
     await submitUrl(page, REPO);
     await page.locator('.cfm-overlay .cfm-ok').click();
-    await expect(page.locator('.toast', { hasText: 'URL試験W v1.0.0 をインストールしました。ホームの「ウィジェットを追加」から使えます。' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: 'URL試験W v1.0.0 を追加しました。ホームの「ウィジェットを追加」から使えます。' })).toBeVisible();
 });

@@ -120,9 +120,45 @@ describe('getStandardUpdateStatus (判定)', () => {
     it('version の数字が同じでも中身が違えば更新あり (version では判定しない)', async () => {
         const f = baseFiles();
         const m = JSON.parse(dist('author-grouping', 'manifest.json'));
-        f['plugins/author-grouping/manifest.json'] = JSON.stringify({ ...m, description: 'old' }, null, 2);
+        f['plugins/author-grouping/manifest.json'] = JSON.stringify({ ...m, icon: 'old' }, null, 2);
         const rows = byId(await makeLoader(makeStore(f)).getStandardUpdateStatus());
         expect(rows['author-grouping'].hasUpdate).toBe(true);
+    });
+
+    // イシュー#1165: 画面は配布の説明を出すので、説明の字と版の番号だけの違いは「更新あり」にしない
+    const DARK = 'plugins/dark-theme/manifest.json';
+    const oldText = (m) => ({ ...m, version: '0.0.1', description: '前の説明', about: undefined, whenOff: '前の文' });
+    for (const [name, manifest, index, want] of [
+        ['説明と版だけ違う', oldText, (i) => i, false],
+        ['欄の順と空白だけ違う', (m) => Object.fromEntries(Object.entries(m).reverse()), (i) => i, false],
+        ['index.js だけ違う', (m) => m, (i) => i + '\n// old', true],
+        ['ほかの欄だけ違う', (m) => ({ ...m, files: ['index.js', 'x.js'] }), (i) => i, true],
+        ['ほかの欄が1つ多い', (m) => ({ ...m, homepage: 'x' }), (i) => i, true],
+        ['説明と index.js が違う', oldText, (i) => i + '\n// old', true],
+        ['説明とほかの欄が違う', (m) => ({ ...oldText(m), name: '別の名前' }), (i) => i, true],
+        ['壊れた manifest', () => null, (i) => i, true],
+    ]) {
+        it(`${name} → hasUpdate=${want}`, async () => {
+            const f = baseFiles();
+            const next = manifest(JSON.parse(dist('dark-theme', 'manifest.json')));
+            const ld = makeLoader(makeStore(f));
+            await ld.listInstalledPlugins(); // 一覧は読めた後に、判定が読む本文だけを替える
+            ld.app.storage.files.set(DARK, next ? JSON.stringify(next) : '{broken');
+            ld.app.storage.files.set('plugins/dark-theme/index.js', index(dist('dark-theme', 'index.js')));
+            expect(byId(await ld.getStandardUpdateStatus())['dark-theme'].hasUpdate).toBe(want);
+            expect(ld.getStandardUpdateCount()).toBe(want ? 3 : 2); // ほかに highlights-builtin と series-grouping が更新あり
+        });
+    }
+
+    it('getDistManifest: 公式は配布の manifest・公式でない物と読めない時は null で、次に読めれば出る', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const ld = makeLoader(makeStore(baseFiles()));
+        const good = globalThis.fetch;
+        vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
+        expect(await ld.getDistManifest('dark-theme')).toBeNull();
+        vi.stubGlobal('fetch', good);
+        expect(await ld.getDistManifest('dark-theme')).toEqual(JSON.parse(dist('dark-theme', 'manifest.json')));
+        expect(await ld.getDistManifest('reading-goal')).toBeNull();
     });
 
     it('読めない (保存先の読み失敗)・配布の取得の失敗の id は結果に出さず console.warn', async () => {

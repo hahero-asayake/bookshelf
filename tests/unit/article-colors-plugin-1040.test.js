@@ -32,7 +32,7 @@ describe('article-colors (#1040)', () => {
 
     it('公式のプラグインとして種まきされ、名前は見た目のシートの案内の字と同じ', () => {
         expect(globalThis.BookshelfPluginLoader.STANDARD_PLUGIN_IDS).toContain('article-colors');
-        expect(manifest).toMatchObject({ id: 'article-colors', name: '記事の配色', version: '0.1.0', categories: ['article'] });
+        expect(manifest).toMatchObject({ id: 'article-colors', name: '記事の配色', categories: ['article'] });
         expect(read('../../js/screens/article-editor.js')).toContain(`設定のプラグイン「${manifest.name}」で選べます`);
     });
 

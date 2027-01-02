@@ -1,8 +1,10 @@
 {
     "id": "author-grouping",
     "name": "同じ著者の本",
-    "version": "0.2.1",
-    "description": "本の詳細に「この著者の他の蔵書」を出します (registerDetailSection)。押すとその本へ移ります。",
+    "version": "0.2.2",
+    "description": "本の詳細に同じ著者の本を表示",
+    "about": "本の詳細に「この著者の他の蔵書」の欄を追加します。同じ著者の本を12冊まで表示し、押すとその本の詳細に移ります。",
+    "whenOff": "オフの間、本の詳細に「この著者の他の蔵書」を表示しません。",
     "icon": "users",
     "publishable": true,
     "categories": ["detail"],
