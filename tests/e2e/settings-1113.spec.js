@@ -395,7 +395,7 @@ for (const width of [1280, 390]) {
         }
 
         test('T78 T91 エディタと「Kindleで読む」の起動先は、読み直しても残る', async ({ page }) => {
-            await start(page, { login: 'local' });
+            await start(page, { login: null }); // 保存先＝この端末のフォルダの人 (ほかの保存先では Obsidian と外部エディタを選べない・イシュー#1216)
             await open(page, 'longmemo');
             await T(page, 'setting-kindle-open-with').selectOption('app');
             await T(page, 'book-memo-open-with').selectOption('system');

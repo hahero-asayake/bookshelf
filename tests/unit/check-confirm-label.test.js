@@ -74,7 +74,7 @@ describe('lint:copy (確認のボタンの字)', () => {
     });
 
     it('画面の文に「OK を押」があれば exit 1 (ボタンの字と食い違う)', () => {
-        const r = run({ 'e.js': '' }, ['保存しました', 'ログアウトしますか？\nOK を押すとページを再読み込みします。']);
+        const r = run({ 'e.js': '' }, ['保存しました', 'ログアウトしますか？\nOK を押すとページを読み直します。']);
         expect(r.out).toContain('js/sample.js:2');
         expect(r.out).toContain('「OK を押」');
         expect(r.status).toBe(1);

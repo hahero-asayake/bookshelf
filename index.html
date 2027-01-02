@@ -136,9 +136,9 @@
             <div class="usage-alert-msg" id="usage-alert-msg"></div>
             <div class="usage-alert-actions">
                 <button type="button" class="btn btn-secondary btn-small" id="usage-alert-export" hidden>全データを書き出す</button>
-                <button type="button" class="btn btn-primary btn-small" id="usage-alert-upgrade" hidden>Plus にする</button>
+                <button type="button" class="btn btn-primary btn-small" id="usage-alert-upgrade" hidden>Plus プランを見る</button>
             </div>
-            <button class="usage-alert-close" id="usage-alert-close" title="閉じる">×</button>
+            <button type="button" class="usage-alert-close" id="usage-alert-close" title="閉じる" aria-label="閉じる"><span class="h-icon" data-icon="x" data-icon-size="18"></span></button>
         </div>
     </div>
 
@@ -513,7 +513,7 @@
                             <div class="ui-box">
                                 <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">公開URLのユーザー名</span><span class="ui-row-desc" id="account-username-current">未設定（公開には設定が必要です）</span></span><span class="ui-row-end"><button id="account-username-edit" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="account-username-form">変更</button></span></div>
                                 <div class="ui-row-edit" id="account-username-form" hidden>
-                                    <div class="ui-row-edit-line"><input id="account-username-input" type="text" aria-label="公開URLのユーザー名" autocomplete="off" spellcheck="false" maxlength="30"><button id="account-username-save" class="btn btn-primary" type="button">変更</button></div>
+                                    <div class="ui-row-edit-line"><input id="account-username-input" type="text" aria-label="公開URLのユーザー名" autocomplete="off" spellcheck="false" aria-describedby="account-username-error"><button id="account-username-save" class="btn btn-primary" type="button">変更</button></div>
                                     <p id="account-username-error" class="ui-row-error" hidden></p>
                                     <p class="ui-row-desc">半角英数字とハイフン、3〜30文字。変更前のURLは新しいURLへ自動転送されます。</p>
                                 </div>
@@ -567,6 +567,7 @@
                     </div>
                     <div class="ui-group" id="sync-config-github" hidden>
                         <h4 class="ui-group-title">GitHub</h4>
+                        <p id="github-link-note" class="ui-group-lead" hidden>接続しても、本のデータの保存先は変わりません。</p>
                         <div class="ui-box">
                             <div class="ui-row" id="github-auth-disconnected"><span class="ui-row-main"><span class="ui-row-name">GitHub に接続</span><span class="ui-row-desc">GitHub の認証画面でコードを入力し、承認します。</span></span><span class="ui-row-end"><button id="github-connect-btn" class="btn btn-primary" type="button">接続</button></span></div>
                             <div id="github-auth-pending" hidden>
@@ -576,16 +577,16 @@
                             <div id="github-auth-connected" class="ui-rows" hidden>
                                 <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name"><span id="github-connected-login">(unknown)</span> で接続中</span></span><span class="ui-row-end"><button id="github-disconnect-btn" class="btn btn-secondary" type="button">切断</button></span></div>
                                 <div class="ui-row ui-row-wrap" id="github-install-prompt" hidden><span class="ui-row-main"><span class="ui-row-name">利用可能なリポジトリがありません</span><span class="ui-row-desc">GitHub で本アプリをインストールし、対象のリポジトリを選択します。反映に数分かかる場合があります。</span></span><span class="ui-row-end"><button id="github-reload-after-install-btn" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="16"></span>再読み込み</button><a id="github-install-link" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span>GitHub で選択</a></span></div>
-                                <div class="ui-row ui-row-select"><label class="ui-row-main" for="github-repo-select"><span class="ui-row-name">リポジトリ</span></label><span class="ui-row-end"><span class="ui-select"><select id="github-repo-select"><option value="">選択不可</option></select></span></span></div>
-                                <div class="ui-row ui-row-select"><label class="ui-row-main" for="github-branch-select"><span class="ui-row-name">ブランチ</span></label><span class="ui-row-end"><span class="ui-select"><select id="github-branch-select"><option value="">選択不可</option></select></span></span></div>
-                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">フォルダ</span><span class="ui-row-desc" id="github-base-path-now">最上位の階層</span></span><span class="ui-row-end"><button id="github-basepath-browse-btn" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="github-basepath-browser">選択</button></span></div>
-                                <div class="ui-row-edit" id="github-basepath-browser" hidden>
+                                <div class="ui-row ui-row-select gh-dest"><label class="ui-row-main" for="github-repo-select"><span class="ui-row-name">リポジトリ</span></label><span class="ui-row-end"><span class="ui-select"><select id="github-repo-select"><option value="">選択不可</option></select></span></span></div>
+                                <div class="ui-row ui-row-select gh-dest"><label class="ui-row-main" for="github-branch-select"><span class="ui-row-name">ブランチ</span></label><span class="ui-row-end"><span class="ui-select"><select id="github-branch-select"><option value="">選択不可</option></select></span></span></div>
+                                <div class="ui-row gh-dest"><span class="ui-row-main"><span class="ui-row-name">フォルダ</span><span class="ui-row-desc" id="github-base-path-now">最上位の階層</span></span><span class="ui-row-end"><button id="github-basepath-browse-btn" class="btn btn-secondary" type="button" aria-expanded="false" aria-controls="github-basepath-browser">選択</button></span></div>
+                                <div class="ui-row-edit gh-dest" id="github-basepath-browser" hidden>
                                     <input id="github-base-path" type="text" aria-label="フォルダ" placeholder="フォルダ名を入力、または一覧から選択" autocomplete="off" spellcheck="false">
                                     <div class="ui-sublist"><p class="ui-row-desc"><code id="basepath-current">/</code></p><button id="basepath-up-btn" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">1つ上の階層</span></span><span class="ui-row-end"><span class="h-icon" data-icon="arrow-up" data-icon-size="16"></span></span></button><ul id="basepath-browser-list" class="basepath-browser-list"></ul></div>
                                     <div class="ui-row-actions"><button id="basepath-apply-btn" class="btn btn-secondary" type="button">このフォルダを指定</button></div>
                                 </div>
-                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">リポジトリの一覧</span><span class="ui-row-desc">新規作成したリポジトリを一覧に反映します。</span></span><span class="ui-row-end"><button id="github-reload-repos-btn" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="16"></span>更新</button></span></div>
-                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">保存先を GitHub に変更</span><span class="ui-row-desc" id="github-status">適用後、保存先が GitHub に変わります。</span></span><span class="ui-row-end"><button id="github-save-repo-btn" class="btn btn-primary" type="button">変更を適用</button></span></div>
+                                <div class="ui-row gh-dest"><span class="ui-row-main"><span class="ui-row-name">リポジトリの一覧</span><span class="ui-row-desc">新規作成したリポジトリを一覧に反映します。</span></span><span class="ui-row-end"><button id="github-reload-repos-btn" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="refresh-cw" data-icon-size="16"></span>更新</button></span></div>
+                                <div class="ui-row gh-dest"><span class="ui-row-main"><span class="ui-row-name">保存先を GitHub に変更</span><span class="ui-row-desc" id="github-status">適用後、保存先が GitHub に変わります。</span></span><span class="ui-row-end"><button id="github-save-repo-btn" class="btn btn-primary" type="button">変更を適用</button></span></div>
                             </div>
                         </div>
                     </div>
@@ -1665,6 +1666,7 @@
     <script defer src="js/hub-adapter.js?v=2027010460"></script>
     <script defer src="js/sync-config.js?v=2027010450"></script>
     <script defer src="js/device-keys.js?v=2027010480"></script>
+    <script defer src="js/usage-alert-closed.js?v=2027010480"></script>
     <script defer src="js/hub-auth.js?v=2027010450"></script>
     <script defer src="js/storage.js?v=2027010403"></script>
     <script defer src="js/book-manager.js?v=2027010410"></script>

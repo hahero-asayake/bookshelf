@@ -65,12 +65,28 @@ class _SettingsMethods {
         const githubPanel = document.getElementById('sync-config-github');
         const hubPanel = document.getElementById('sync-config-hub');
         if (localPanel) localPanel.hidden = (method !== 'local');
-        if (githubPanel) githubPanel.hidden = (method !== 'github');
+        const linkOnly = !!this._githubLinkOnly && method !== 'github';
+        if (githubPanel) {
+            githubPanel.hidden = (method !== 'github') && !linkOnly;
+            githubPanel.classList.toggle('is-link-only', linkOnly);
+        }
+        const linkNote = document.getElementById('github-link-note');
+        if (linkNote) linkNote.hidden = !linkOnly;
         if (hubPanel) hubPanel.hidden = (method !== 'hub');
         if (method === 'hub') this._renderHubAuthState();
         if (method === 'github') this._reflectGitHubUseRow();
         if (method === 'local') this._reflectFolderUseRow();
         this._reflectSyncMethodDesc();
+    }
+
+    // 記事の「設定で連携」から来た時: 保存先の欄は今の値のまま、GitHub の箱を「接続だけ」の形で出す (イシュー#1216)。
+    // 保存先が GitHub の人は普通の形。欄を替えた時・項目を離れた時に戻す
+    _setGitHubLinkOnly(on) {
+        on = on && SyncConfigManager.load().method !== 'github';
+        if (!!this._githubLinkOnly === on) return;
+        this._githubLinkOnly = on;
+        const sel = document.getElementById('sync-method-select');
+        if (sel) this._showSyncPanel(sel.value);
     }
 
     // 保存先の説明。ログイン中の人に「ログインが必要です」とは出さない (イシュー#1113)
@@ -124,7 +140,10 @@ class _SettingsMethods {
         this._setupHubUI();
 
         // 選んだだけでは何も変えない。3つの保存先とも、それぞれの行の［変更を適用］で決まる (イシュー#1208)
-        selector.addEventListener('change', () => showPanel(selector.value));
+        selector.addEventListener('change', () => {
+            if (this._githubLinkOnly) { this._githubLinkOnly = false; this._rememberSettingsCat('sync-section'); }
+            showPanel(selector.value);
+        });
 
         const connectBtn = document.getElementById('github-connect-btn');
         if (connectBtn) connectBtn.addEventListener('click', () => this._connectToGitHub());
@@ -717,7 +736,7 @@ class _SettingsMethods {
             SyncConfigManager.save(merged);
             this._currentDeviceAuth = null;
             this._renderGitHubAuthState();
-            toast(`GitHub に接続しました${user ? ` (${user.login})` : ''}。\nリポジトリを選んで「変更を適用」を押すと、本のデータの保存先になります。`);
+            toast(`GitHub に接続しました${user ? ` (${user.login})` : ''}。\n${this._githubLinkOnly ? 'リポジトリは、記事の「送り先の設定」で選びます。' : 'リポジトリを選んで「変更を適用」を押すと、本のデータの保存先になります。'}`);
         } catch (e) {
             this._currentDeviceAuth = null;
             if (e.message === 'AUTH_CANCELLED') {
@@ -748,14 +767,10 @@ class _SettingsMethods {
         const text = codeEl.textContent.trim();
         try {
             await navigator.clipboard.writeText(text);
-            const copyBtn = document.getElementById('github-copy-code-btn');
-            if (copyBtn) {
-                const orig = copyBtn.textContent;
-                copyBtn.textContent = 'コピー済';
-                setTimeout(() => { copyBtn.textContent = orig; }, 1500);
-            }
+            toast('コードをコピーしました。', { type: 'success' });
         } catch (e) {
             console.warn('clipboard write failed:', e);
+            toast('コピーできませんでした。表示中のコードを入力してください。', { type: 'error' });
         }
     }
 
@@ -924,6 +939,12 @@ class _SettingsMethods {
         if (locked) locked.addEventListener('click', () => document.getElementById('account-consent-check')?.focus());
         const usernameInput = document.getElementById('account-username-input');
         if (usernameInput) usernameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !window.Surface.isComposing(e)) this._saveAccountUsername(); });
+        // 31字目からを黙って切らず、欄の下に理由を出す (イシュー#1216)。変換の途中は出さない。ほかの判定は送った後
+        const usernameTyped = () => this._accountUsernameError(usernameInput.value.trim().length > 30 ? '3〜30字で入力してください。' : '');
+        if (usernameInput) {
+            usernameInput.addEventListener('input', (e) => { if (!window.Surface.isComposing(e)) usernameTyped(); });
+            usernameInput.addEventListener('compositionend', usernameTyped);
+        }
         // 変更の欄を開いている間の Esc は欄だけを閉じる (項目のページは閉じない・イシュー#1147)
         window.Surface.onEsc(document.getElementById('account-username') || document.createElement('div'), (e) => {
             if (e.defaultPrevented || document.getElementById('account-username-form')?.hidden !== false) return;
@@ -1002,6 +1023,7 @@ class _SettingsMethods {
             onConnected: (session) => {
                 this._renderAccountSection();
                 this._renderHubAuthState();
+                this._renderUsageAlert(); // 別の人の容量に替わる
                 this._decideDestinationOnLogin(session);
             },
             onError: (e) => toast(e.message, { type: 'error' })
@@ -1189,33 +1211,34 @@ class _SettingsMethods {
         const form = document.getElementById('account-username-form');
         const btn = document.getElementById('account-username-edit');
         const input = document.getElementById('account-username-input');
-        const err = document.getElementById('account-username-error');
         if (!form || !btn || !input) return;
         const show = open === undefined ? form.hidden : open;
         form.hidden = !show;
         btn.setAttribute('aria-expanded', String(show));
         btn.textContent = show ? '閉じる' : '変更';
-        if (err) { err.hidden = true; err.textContent = ''; }
+        this._accountUsernameError('');
         if (!show) return;
         input.value = (SyncConfigManager.load().hub || {}).username || '';
         input.focus();
         input.select();
     }
 
+    // 欄の下の理由。空なら消す
+    _accountUsernameError(text) {
+        const err = document.getElementById('account-username-error');
+        if (err) { err.textContent = text; err.hidden = !text; }
+        document.getElementById('account-username-input')?.setAttribute('aria-invalid', String(!!text));
+    }
+
     // username 設定/変更フォームの送信 (POST <hub>/username へ接続, S6・ADR-076)。
-    // バリデーション (形式・予約語・重複) は Worker 側の実装済みチェックに任せ、ここでは
-    // 入力とエラー表示だけを担当する (アプリ側で二重バリデーションはしない、brief確定事項)。
+    // ここで見るのは字数だけ (外なら送らない・イシュー#1216)。使える字・予約語・重複は送った先の判定に任せる
     async _saveAccountUsername() {
         const input = document.getElementById('account-username-input');
-        const errEl = document.getElementById('account-username-error');
         const btn = document.getElementById('account-username-save');
         if (!input) return;
         const val = input.value.trim();
-        if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
-        if (!val) {
-            if (errEl) { errEl.textContent = 'ユーザー名を入力してください。'; errEl.hidden = false; }
-            return;
-        }
+        this._accountUsernameError(!val ? 'ユーザー名を入力してください。' : val.length < 3 || val.length > 30 ? '3〜30字で入力してください。' : '');
+        if (!val || val.length < 3 || val.length > 30) return;
         if (typeof HubAuth === 'undefined') return;
         if (btn) btn.disabled = true;
         try {
@@ -1225,7 +1248,7 @@ class _SettingsMethods {
             this._toggleAccountUsernameForm(false);
             document.getElementById('account-username-edit')?.focus();
         } catch (e) {
-            if (errEl) { errEl.textContent = e.message; errEl.hidden = false; }
+            this._accountUsernameError(e.message);
         } finally {
             if (btn) btn.disabled = false;
         }
@@ -1271,7 +1294,7 @@ class _SettingsMethods {
     _initUsageAlert() {
         const close = document.getElementById('usage-alert-close');
         if (close) close.addEventListener('click', () => {
-            this._usageAlertDismissed = this._usageAlertLevelRank(this._usageAlertLevel);
+            if (this._usageAlertWho) window.UsageAlertClosed.close({ who: this._usageAlertWho, rank: this._usageAlertLevelRank(this._usageAlertLevel) });
             const banner = document.getElementById('usage-alert-banner');
             if (banner) banner.hidden = true;
         });
@@ -1294,8 +1317,10 @@ class _SettingsMethods {
         const plus = hub.plan === 'plus';
         const level = connected ? VirtualBookshelf.usageAlertLevel(used, quota, hub.plan) : null;
         this._usageAlertLevel = level;
-        // 閉じた後は、より深刻な段階に上がった時だけ再表示する
-        if (!level || this._usageAlertLevelRank(level) <= (this._usageAlertDismissed || 0)) { banner.hidden = true; return; }
+        // 閉じた段階は端末が覚える。より深刻な段階に上がった時だけ再表示する (js/usage-alert-closed.js・イシュー#1216)
+        this._usageAlertWho = connected ? SyncConfigManager.destinationKey({ method: 'hub', hub }) : null;
+        const known = connected && quota > 0 && hub.usedBytes != null;
+        if (!window.UsageAlertClosed.shows({ who: this._usageAlertWho, rank: this._usageAlertLevelRank(level), known })) { banner.hidden = true; return; }
         const msg = document.getElementById('usage-alert-msg');
         const upgrade = document.getElementById('usage-alert-upgrade');
         const exp = document.getElementById('usage-alert-export');
@@ -1314,7 +1339,7 @@ class _SettingsMethods {
     }
 
     async _logoutAccount() {
-        if (!(await window.confirmDialog({ message: 'ログアウトしますか？\nこの端末の接続を消します（Asayake アカウントのデータは残ります）。\nログアウトすると、ページを再読み込みします。', danger: true, okLabel: 'ログアウトする' }))) return;
+        if (!(await window.confirmDialog({ message: 'ログアウトしますか？\nこの端末の接続を消します（Asayake アカウントのデータは残ります）。\nログアウトすると、ページを読み直します。', okLabel: 'ログアウトする', startOnCancel: true }))) return;
         this._disconnectHub();   // 切断 + 同期=hub なら local に戻す + reload
     }
 
@@ -1345,7 +1370,8 @@ class _SettingsMethods {
         // confirm の前に disabled にする (ネイティブ confirm はブロッキングのため問題化していなかった)。
         if (btn) btn.disabled = true;
         if (this._accountDeleteNotice) this._accountDeleteNotice.remove(); // やり直す時は、前の失敗の知らせを片付ける (重ねない)
-        if (!(await window.confirmDialog({ message: 'アカウントを削除しますか？\n\nAsayake アカウントのデータと公開サイトを全部消します。取り消せません。\nGitHub とこの端末のデータは残ります。\n\n削除すると、ページを再読み込みします。', danger: true, okLabel: '削除する' }))) {
+        const billing = hub.plan === 'plus' && hub.billingManaged ? 'Plus プランの支払いは停止します。\n' : ''; // 支払いの在る人だけ
+        if (!(await window.confirmDialog({ message: `アカウントを削除しますか？\n\nAsayake アカウントのデータと公開サイトを全部消します。取り消せません。\n${billing}GitHub とこの端末のデータは残ります。\n\n削除すると、ページを読み直します。`, danger: true, okLabel: '削除する' }))) {
             if (btn) btn.disabled = false;
             return;
         }
@@ -1359,6 +1385,7 @@ class _SettingsMethods {
         }
         // この人のよけた控え (届いていない下書きなど) も消す。ほかの保存先の人の控えは残す (イシュー#1166)
         DeviceKeys.discard(SyncConfigManager.destinationKey({ method: 'hub', hub }));
+        window.UsageAlertClosed.forget();
         toast('アカウントを削除しました。', { type: 'success' });
         this._disconnectHub({ stay: false }); // ローカル接続情報も消去して再読み込み
     }
@@ -1377,7 +1404,7 @@ class _SettingsMethods {
             }
         } catch (e) {
             console.warn('ハブ使用量の取得に失敗:', e);
-            if (notify) toast(`使用量を読めませんでした（${e.message}）。`, { type: 'warn' });
+            if (notify) toast(`使用量を読めませんでした（${e.message}）。`, { type: 'error' });
         }
     }
 
@@ -1444,7 +1471,7 @@ class _SettingsMethods {
             toast('Plus が有効になりました。', { type: 'success' });
             return;
         }
-        toast('Plus の反映を確かめられませんでした（数分後に読み直してください）。', { type: 'warn' });
+        toast('Plus の反映を確かめられませんでした（数分後に読み直してください）。', { type: 'error' });
     }
 
     // 外の決済のページから戻った後の取り直し (決済・支払い管理で共用・イシュー#604)。delays の間隔で
@@ -1948,7 +1975,18 @@ class _SettingsMethods {
             this._renderHubAuthState();
         } else if (id === 'longmemo-section') {
             this._renderLongmemoTplRow(); // イシュー#819
+            this._reflectBookMemoEditor();
         }
+    }
+
+    // 「使用するエディタ」の欄。Obsidian と外部エディタは、保存先がこの端末のフォルダの間だけ選べる。それ以外の間は、
+    // 実際に効く「アプリ内エディタ」を出し、保存した値は変えない (フォルダに戻すと元の値・イシュー#1216)
+    _reflectBookMemoEditor() {
+        const sel = document.getElementById('book-memo-open-with');
+        if (!sel) return;
+        const folder = SyncConfigManager.isConfigured() && SyncConfigManager.load().method === 'local';
+        for (const o of sel.options) o.disabled = !folder && o.value !== 'app-editor';
+        sel.value = (folder && this.userData?.settings?.bookMemoOpenWith) || 'app-editor';
     }
 
     // 設定→Kindle・読書ノートの「読書ノートのテンプレート」の行 (イシュー#819)。テンプレートを登録したプラグインが設定の画面を
@@ -1971,7 +2009,8 @@ class _SettingsMethods {
     }
 
     // 項目のページを開く (pane 表示 + ヘッダー差し替え + 遅延描画)。一覧→項目で履歴を 1 段積む (戻る/スワイプで一覧へ)。
-    _activateSettingsCategory(id, { push = true } = {}) {
+    // cat = 読み直しで開き直す時の行き先 (節の id か、節の中の要素の id)
+    _activateSettingsCategory(id, { push = true, cat: land = id } = {}) {
         // イシュー#943: プラグインは専用ページ #/plugins へ移る
         if (id === 'plugins-section') { this._openPluginsPage(); return; }
         const content = document.querySelector('.settings-modal-content');
@@ -1980,12 +2019,13 @@ class _SettingsMethods {
         if (!content || !detail || !target || !detail.contains(target)) return;
         // 一覧→項目で1段積む (戻る=一覧へ)。項目から別の項目へは積み増さない
         if (push) {
-            this._surface().open('settings-cat', { extra: { cat: id }, close: () => this._showSettingsMaster() });
+            this._surface().open('settings-cat', { extra: { cat: land }, close: () => this._showSettingsMaster() });
             // 節から別の節へ移った時は段を積み増さないので、控えだけ今の節に替える (読み直しで前の節が開かないように)
             const face = this.nav && this.nav.state.faces.find((f) => f.id === 'settings-cat');
-            if (face && face.extra && face.extra.cat !== id) this.nav.setExtra('settings-cat', { cat: id });
+            if (face && face.extra && face.extra.cat !== land) this.nav.setExtra('settings-cat', { cat: land });
         }
-        else this._rememberSettingsCat(id);
+        else this._rememberSettingsCat(land);
+        this._setGitHubLinkOnly(land === 'sync-config-github');
         detail.querySelectorAll('.settings-section.pane-active').forEach(el => el.classList.remove('pane-active'));
         target.classList.add('pane-active');
         const cat = VirtualBookshelf.SETTINGS_CATEGORIES.find(c => c.id === id);
@@ -2024,6 +2064,7 @@ class _SettingsMethods {
         if (titleEl) this._setSettingsTitle(titleEl, '設定');
         const backBtn = document.getElementById('settings-back');
         if (backBtn) backBtn.hidden = true;
+        this._setGitHubLinkOnly(false);
         this._updateStatusBar(); // 読込の失敗の行の置き場所 (_loadFailureInSettings・イシュー#1166)
     }
 
@@ -2071,7 +2112,7 @@ class _SettingsMethods {
         const el = targetId && document.getElementById(targetId);
         if (!el) return;
         const section = el.closest('.settings-section');
-        if (section && section.id) this._activateSettingsCategory(section.id, { push });
+        if (section && section.id) this._activateSettingsCategory(section.id, { push, cat: targetId === 'sync-config-github' ? targetId : section.id });
         if (el !== section) {
             // 折りたたみ (details) の中の項目へ案内するときは、祖先を開いてから見せる (例: 公開先の変更)
             for (let d = el.parentElement && el.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
@@ -2388,7 +2429,7 @@ class _SettingsMethods {
                 title: `公式のプラグイン「${name}」を更新しますか？`,
                 message: '配布中の新しい版に置き換えます。\n自分で書き換えた所は消えます。',
                 okLabel: '更新する',
-                startOnCancel: true // 自分で書き換えた所が消える (イシュー#1103)
+                danger: true // 自分で書き換えた所が消える (イシュー#1103)
             });
             if (!ok) return;
         }
@@ -3091,7 +3132,7 @@ class _SettingsMethods {
             this._applyHeaderLayout();
             await this._renderPluginListSection();
         } catch (err) {
-            toast(`一覧を読み直せませんでした（${err.message}）。`);
+            toast(`一覧を読み直せませんでした（${err.message}）。`, { type: 'error' });
         }
     }
 

@@ -214,11 +214,26 @@ for (const [width, height] of WIDTHS) test.describe(`外53・幅${width}`, () =>
         // 保存先の欄で GitHub を選ぶと、普通の形
         await page.locator('#sync-method-select').selectOption('github');
         await expect(page.locator('#github-repo-select')).toBeVisible();
-        await expect(github).not.toContainText(KEEP);
+        await expect(page.locator('#github-link-note')).toBeHidden();
         await page.locator('#sync-method-select').selectOption('hub');
         await expect(github).toBeHidden();
         expect(await method(), '保存先').toBe('hub');
     });
+});
+
+test('外53: 読み直した後の「戻る」で、元の記事に着く', async ({ page }) => {
+    await bootFaces(page, { target: 'github' });
+    await openArticle(page);
+    const s = await openSheet(page, 'target');
+    await s.locator('#art-pub-github-link [data-settings]').click();
+    await expect(page.locator('#sync-config-github')).toBeVisible();
+    await page.reload();
+    await waitForHubStartupForTest(page);
+    await expect(page.locator('#sync-config-github')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/publish\/artA$/);
+    await expect(page.locator('#art-publish-modal')).toBeVisible();
+    await expect(page.locator('#settings-modal')).toBeHidden();
 });
 
 test('外53: 設定から普通に「同期」を開くと、GitHub の接続の行は出ない', async ({ page }) => {
@@ -241,6 +256,7 @@ test('外28: ユーザー名は31字目も入力でき、欄の下に理由が�
     await expect(why).toHaveText(REASON);
     await page.locator('#account-username-save').click();
     await expect(why).toHaveText(REASON);
+    await input.press('End'); // 欄の外から press すると、カーソルが先頭に置かれる
     await input.press('Backspace');
     await expect(why).toBeHidden();
     await input.fill('ab');

@@ -7887,37 +7887,47 @@ body.import-picking.import-picking #toast-container { bottom: var(--ip-b); }
     textarea { font-size: 16px !important; }
 }
 
-/* ===== ハブ容量アラートバナー (WP-B3/B4) ===== */
+/* ===== 使用量の帯 (WP-B3/B4)。形は設計書24 の M-6: パソコンは1段53・スマホは文の下にボタンで101 ===== */
 .usage-alert-banner {
     background: color-mix(in srgb, var(--warning) 12%, var(--bg, #fff));
-    border-bottom: 2px solid var(--warning);
+    border-bottom: 1px solid var(--warning);
     color: inherit;
-    padding: 0.6rem 1rem;
-    font-size: 0.92rem;
+    padding: 8px 4px 8px 16px;
+    font-size: 14px;
 }
 .usage-alert-banner.is-critical {
     background: color-mix(in srgb, var(--danger) 12%, var(--bg, #fff));
     border-bottom-color: var(--danger);
 }
 .usage-alert-inner {
-    max-width: 1200px;
-    margin: 0 auto;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 36px;
+    gap: 0 12px;
     align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
 }
-.usage-alert-msg { flex: 1 1 240px; line-height: 1.4; }
-.usage-alert-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.usage-alert-msg { min-width: 0; line-height: 20px; }
+.usage-alert-actions { display: flex; gap: 8px; }
+.usage-alert-banner .usage-alert-actions .btn { height: 36px; min-height: 36px; margin: 0; padding: 0 16px; border-radius: 8px; font-size: 14px; }
 .usage-alert-close {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
     background: transparent;
     border: none;
-    font-size: 1.1rem;
     cursor: pointer;
-    color: inherit;
-    opacity: .6;
+    color: var(--muted);
 }
-.usage-alert-close:hover { opacity: 1; }
+.usage-alert-close::after { content: ''; position: absolute; inset: -4px; } /* 押せる範囲は44 */
+.usage-alert-close:hover { color: var(--fg); }
+.usage-alert-close .h-icon { color: inherit; } /* 絵の色の既定 (青) を使わない */
+@media (max-width: 900px) {
+    .usage-alert-inner { grid-template-columns: 1fr 36px; }
+    .usage-alert-close { grid-row: 1; grid-column: 2; align-self: start; }
+    .usage-alert-actions { grid-row: 2; grid-column: 1 / -1; margin-top: 8px; flex-wrap: wrap; } /* 幅320 は2つが1段に入らない */
+}
 /* hidden 属性を尊重 (.btn の display 明示が UA の [hidden] を上書きするため, ADR-049 と同型) */
 .usage-alert-actions .btn[hidden] { display: none; }
 /* 衝突の選択ダイアログ (読込時・書き込み時の共通・イシュー#635): 2択想定の cfm-box 幅ではボタンが全て2行に折り返すため拡幅＋折返し許容 */
@@ -8943,6 +8953,8 @@ button.ui-row:hover, a.ui-row:hover, label.ui-row:hover { background: var(--line
 .ui-row-name a { color: var(--accent-strong, var(--accent)); }
 .ui-row-desc.is-error, .ui-row-error { color: var(--danger); }
 .ui-row-error { margin: 0; font-size: 13px; line-height: 1.5; }
+/* 記事から GitHub の接続だけをしに来た時は、保存先にするための行を出さない (イシュー#1216) */
+#sync-config-github.is-link-only .gh-dest { display: none; }
 .ui-row-end {
     display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0;
     font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums;

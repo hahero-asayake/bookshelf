@@ -38,6 +38,7 @@ for (const [width, height, H, R] of [[390, 844, 101, 386], [1280, 800, 53, 1276]
         const x = await rect(closeBand(page));
         expect.soft([Math.round(x.width), Math.round(x.height)], '× の大きさ').toEqual([36, 36]);
         expect.soft(Math.round(x.right), '× の右端').toBe(R);
+        expect.soft(await closeBand(page).evaluate((el) => { const t = document.createElement('i'); t.style.color = 'var(--muted)'; el.append(t); const c = [getComputedStyle(el.querySelector('svg')).color, getComputedStyle(t).color]; t.remove(); return c[0] === c[1]; }), '× は灰色').toBe(true);
         const m = await page.locator('#usage-alert-msg').evaluate((el) => { const s = getComputedStyle(el); const r = document.createRange(); r.selectNodeContents(el); const t = r.getBoundingClientRect(); return { size: s.fontSize, left: Math.round(t.left), lines: Math.round(t.height / parseFloat(s.lineHeight)) }; });
         expect.soft(m.size, '字の大きさ').toBe('14px');
         expect.soft(m.left, '字の左端').toBe(16);

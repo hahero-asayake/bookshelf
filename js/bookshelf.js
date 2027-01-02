@@ -343,7 +343,8 @@ class VirtualBookshelf {
                 onSettled: () => this._syncSelectFace(),
                 // イシュー#513 S6: boot()がreload時に開き直してよい面をSurfaceのdefine(reloadReopen)
                 // をたどって判定する(個別のif文をboot()に増やさない・1つの規則)
-                canReloadReopen: (id) => { const def = this._surface().get(id); return !!(def && def.reloadReopen); },
+                // 記事から GitHub の接続だけをしに来た設定は、読み直しても同じ所に残す (記事は1つ前の段に残る・イシュー#1216)
+                canReloadReopen: (id, extra) => { const def = this._surface().get(id); return !!(def && def.reloadReopen) || (id === 'settings-modal' && !!extra && extra.cat === 'sync-config-github'); },
                 // イシュー#1110: 読み直しても履歴を動かさず、写しの面をそのまま開き直してよいか。段の数だけ戻るとアプリの外へ出る時
                 // (first＝着地の面がアプリの最初のエントリ) と、設定に残る読み直し (ログアウト・支払いの戻り) だけ
                 // イシュー#1113・#1114: 設定・本棚管理・本を取り込むページから始まる段は、どこから開いた時も同じ画面に残す
@@ -649,7 +650,7 @@ class VirtualBookshelf {
         const s = this.userData.settings;
         const put = (id, value) => { const el = document.getElementById(id); if (el) el.value = value; };
         put('setting-default-view', this.currentView);
-        put('book-memo-open-with', s.bookMemoOpenWith || 'app-editor');
+        this._reflectBookMemoEditor();
         put('setting-kindle-open-with', s.kindleOpenWith === 'app' ? 'app' : 'web');
         put('setting-plugin-button-label', this._pluginButtonIconOnly() ? 'icon' : 'icon-name');
         const overlay = document.getElementById('setting-star-overlay');
@@ -1143,8 +1144,7 @@ class VirtualBookshelf {
         // 長文メモ: 開き方セレクタ (settings.bookMemoOpenWith)
         const openWithSel = document.getElementById('book-memo-open-with');
         if (openWithSel) {
-            const current = (this.userData?.settings?.bookMemoOpenWith) || 'app-editor';
-            openWithSel.value = current;
+            this._reflectBookMemoEditor();
             openWithSel.addEventListener('change', () => {
                 if (!this.userData.settings) this.userData.settings = {};
                 this.userData.settings.bookMemoOpenWith = openWithSel.value;
@@ -5135,7 +5135,7 @@ class VirtualBookshelf {
         if (e.name === 'SecurityError' || e.name === 'NotAllowedError') {
             toast('フォルダへのアクセスを拒否されました。');
         } else {
-            toast(`フォルダを選べませんでした（${e.message}）。`);
+            toast(`フォルダを選べませんでした（${e.message}）。`, { type: 'error' });
         }
     }
 
@@ -5165,7 +5165,7 @@ class VirtualBookshelf {
                 format = await this._readFolderFormat(handle); // 箱が出ている間に入った物を、空とみなさない
                 if (format !== 'empty') confirmed = false;
             }
-            if (!format) { toast(`「${handle.name}」に library.json が無いか、読めませんでした。`); return; }
+            if (!format) { toast(`「${handle.name}」に library.json が無いか、読めませんでした。`, { type: 'error' }); return; }
             if (SyncConfigManager.pageMoved()) return;
             const undecided = !!(SyncConfigManager.pendingSwitch() || {}).folder;
             SyncConfigManager.setMethod('local', undefined, { via: 'apply', confirmed, folder: handle.name });
@@ -5264,7 +5264,7 @@ class VirtualBookshelf {
             } else {
                 // load 失敗時は同期フォルダの既存データを上書きしないため、ここでは何もしない
                 this.updateSyncStatus('reconnect', handle.name);
-                toast(`「${handle.name}」に library.json が無いか、読めませんでした。`);
+                toast(`「${handle.name}」に library.json が無いか、読めませんでした。`, { type: 'error' });
             }
         } finally {
             if (endBootLoad) endBootLoad();
@@ -8558,7 +8558,7 @@ class VirtualBookshelf {
             this._applyDetailMemoEverywhere(asin); // イシュー#611: 詳細のボタンを「長文メモを開く」へ
         } catch (e) {
             console.error('長文メモ作成エラー:', e);
-            toast(`読書ノートを作れませんでした（${e.message}）。`);
+            toast(`読書ノートを作れませんでした（${e.message}）。`, { type: 'error' });
             return;
         }
 

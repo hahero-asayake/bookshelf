@@ -1802,7 +1802,7 @@ class _BookDetailMethods {
         } catch (e) {
             if (!this._bookMemoDraftFailed) {
                 console.warn('読書ノートの書きかけを端末に残せませんでした:', e);
-                toast('書きかけをこの端末に残せませんでした。', { type: 'warn' }); // 書けない間は1回だけ
+                toast('書きかけをこの端末に残せませんでした。', { type: 'error' }); // 書けない間は1回だけ
             }
             this._bookMemoDraftFailed = true;
             st.draftFailed = true; // 端末に在る書きかけは、在っても古い写し

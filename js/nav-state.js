@@ -730,7 +730,7 @@
                         try { H.go(-trim); } catch (_) {}
                         return { op: 'adopt', keep: true, trim };
                     }
-                    const canReload = top && typeof o.canReloadReopen === 'function' && o.canReloadReopen(top.id);
+                    const canReload = top && typeof o.canReloadReopen === 'function' && o.canReloadReopen(top.id, top.extra || {});
                     const reopen = canReload && (typeof this.reopeners === 'function'
                         ? this.reopeners(top.id, top.extra || {}, snapIn)
                         : this.reopeners[top.id]);

@@ -1595,7 +1595,7 @@ class _ArticleEditorMethods {
         const ghLink = document.getElementById('art-pub-github-link');
         if (ghLink) {
             ghLink.hidden = ctx.githubLinked;
-            ghLink.innerHTML = ctx.githubLinked ? '' : 'GitHub が未連携です。<a href="#" class="art-pub-link" data-settings="sync-section">設定で連携</a>';
+            ghLink.innerHTML = ctx.githubLinked ? '' : 'GitHub が未連携です。<a href="#" class="art-pub-link" data-settings="sync-config-github">設定で連携</a>';
         }
         const repo = document.getElementById('publish-repo-sec');
         if (repo) repo.hidden = !ctx.githubLinked;

@@ -49,6 +49,7 @@
         { key: PLUGIN_IDS_KEY, kind: 'device' },
         { key: 'bookshelf_import_setup', kind: 'device' },
         { key: 'bookshelf_errReportOff', kind: 'device' },
+        { key: 'bookshelf_usageAlertClosed_v1', kind: 'device' }, // 使用量の帯を閉じた段階 (js/usage-alert-closed.js)
         { prefix: 'bookshelf.flag.', kind: 'device' },
         { key: 'navShadow', kind: 'device' }
     ];
