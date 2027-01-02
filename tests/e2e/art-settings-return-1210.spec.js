@@ -8,8 +8,8 @@ const tags = async (page) => (await getArtDraft(page)).tags;
 /** 画面の決まった所に出ている物の入れ物の id (記事の画面が見えているか・下のメニューが見えるか) */
 const shownAt = (page, x, y) => page.evaluate(([x, y]) => {
     const el = document.elementFromPoint(x < 0 ? innerWidth + x : x, y < 0 ? innerHeight + y : y);
-    const h = el && el.closest('#settings-modal, #publish-pages-modal, #art-publish-modal, #mobile-bottom-nav, #sidebar, .sidebar');
-    return h ? (h.id || 'sidebar') : 'ほか';
+    const h = el && el.closest('#settings-modal, #publish-pages-modal, #art-publish-modal, #mobile-bottom-nav, #app-sidebar');
+    return h ? h.id : 'ほか';
 }, [x, y]);
 /** 記事の画面の字が、画面のどこかに見えているか (重なりの裏でなく、描かれているか) */
 const articleVisible = (page) => page.locator('#art-publish-header').isVisible();
@@ -37,7 +37,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
                 await expect(page.locator('#settings-modal')).toBeVisible();
                 await expect(page.locator('#settings-back')).toBeVisible();
                 expect.soft(await articleVisible(page), '記事の画面が描かれていない').toBe(false);
-                if (vp.width > 900) expect.soft(await shownAt(page, 20, 20), '左の列の所').toMatch(/sidebar/);
+                if (vp.width > 900) expect.soft(await shownAt(page, 20, 120), '左の列の所').toBe('app-sidebar');
                 else expect.soft(await shownAt(page, vp.width / 2, -25), '下の50').toBe('mobile-bottom-nav');
                 await leaveSettings(page, how);
                 await expect(face(page)).toBeVisible();
@@ -56,7 +56,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
             await s.locator('.art-tag-item[data-tag-label="読書"]').click();
             await s.locator('#art-tag-sheet-done').click();
             await FROM.広告(page);
-            if (vp.width > 900) await page.locator('#sidebar-nav').getByText('ホーム', { exact: true }).click();
+            if (vp.width > 900) await page.locator('#app-sidebar .sidebar-brand').click();
             else await page.locator('[data-mobile-nav="home"]').click();
             await expect(page.locator('#dashboard')).toBeVisible();
             await expect(page.locator('#settings-modal')).toBeHidden();
@@ -66,6 +66,18 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
             expect(await tags(page)).toEqual(['散歩', '読書']);
             await openFace(page);
             await expect(page.locator('#art-tag-row-val')).toHaveText('散歩・読書');
+        });
+
+        if (vp.width > 900) test('設定から左の列の「記事エディタ」へ行くと、記事の一覧が出て「仕上げと送信」は残らない', async ({ page }) => {
+            await bootFaces(page);
+            await openArticle(page);
+            await FROM.広告(page);
+            await page.locator('#sidebar-publish').click();
+            await expect(page.locator('#settings-modal')).toBeHidden();
+            await expect(page.locator('#art-list-view')).toBeVisible();
+            await page.waitForTimeout(600); // 遅れて開き直す面が無い
+            await expect(face(page)).toBeHidden();
+            await expect(page.locator('#art-list-view')).toBeVisible();
         });
 
         test('設定の間に読み直しが挟まっても、記事を開き直すと、打ちかけのタグと ID の欄の字が残る', async ({ page }) => {

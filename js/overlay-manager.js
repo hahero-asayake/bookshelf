@@ -42,7 +42,7 @@
     class OverlayManager {
         constructor() {
             this.stack = [];          // [{ id, el, content, kind, size, hist, esc, backdrop, onRequestClose, onClose, owner, showClass, handle }]
-            this.hooks = { onOpen: null, onClose: null, beforeFace: null };   // 前の2つは NavState (履歴) 側が結ぶ。beforeFace は、どの面でも開く直前に呼ぶ (イシュー#1205)
+            this.hooks = { onOpen: null, onClose: null, beforeFace: null, onStack: null };   // 前の2つは NavState (履歴) 側が結ぶ。beforeFace は、どの面でも開く直前に呼ぶ (イシュー#1205)
             this._seq = 0;
         }
 
@@ -360,6 +360,8 @@
             });
             this._applyEdge();
             this._applyInert();
+            // 面の重なりが変わった後 (開いた・閉じた) に呼ぶ。履歴の段を積まない面でも呼ばれる (イシュー#1210)
+            if (typeof this.hooks.onStack === 'function') { try { this.hooks.onStack(this.stack); } catch (e) { console.error('[overlays] hooks.onStack', e); } }
         }
 
         // 左の列を残すページ (hooks.inertKeep が返す要素に入っている) の縁にかかる部品 (HTML の [data-ov-edge]・左の列のつまみ) を、

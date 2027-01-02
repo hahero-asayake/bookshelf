@@ -587,6 +587,7 @@ class _ArticleEditorMethods {
         // イシュー#595: 閲覧状態でも同じにする(新規作成は閲覧状態で開き、題名はそのまま打てる。
         // 旧実装は編集/フォーム状態の時だけ確定したため、題名を入れて600ms以内に←で戻ると、
         // 記事がまだ作られていない一覧を描いていた)。失敗した時にとどまるのも編集状態と同じ。
+        this._artTagLeave();
         await this._artSettlePendingSave();
         const r = await this._artFlushRemoteNow();
         if ((!r || !r.ok) && !(ask && this._artFinishOn() && await this._artConfirmLeaveUnsaved(r && r.error))) {
@@ -686,6 +687,7 @@ class _ArticleEditorMethods {
     // 編集中の変更はここで保存してから一覧へ戻す (②指示「編集中に一覧へ戻る時は保存してから戻る」)。
     // skipSave: 削除直後 (_artEditingId が既に削除済みの記事を指す) は保存するとエラーになるため呼び出し元が true を渡す。
     _artShowList({ skipSave = false } = {}) {
+        this._artTagLeave();
         this._artDropUndoToast();
         this._artStatesStale = true; // 公開待ちの記事は、一覧を開くたびに1回読み直す (イシュー#1137)
         this._artEntryRoute = null; // イシュー#771 ②: 一覧に出たら入口の控えは消す (以後は一覧から開いた記事と同じ)
@@ -2953,6 +2955,7 @@ class _ArticleEditorMethods {
 
     _artOpenEditor(id) {
         const fromTop = !id || id !== this._artEditingId; // 別の記事は一番上から出す (同じ記事の開き直しは触らない・イシュー#1189)
+        this._artTagLeave(); // 前の記事の打ちかけのタグを、前の記事に付けてから替える
         this._artResetCanvas();
         this._artEntryRoute = null; // イシュー#771 ②: 別の記事を開いたら入口の控えは消す (_artStartNewArticle が開いた後に入れ直す)
         // イシュー#595: 前の記事の保存予約が残っていれば、下書きを差し替える前に確定する
@@ -3495,9 +3498,9 @@ class _ArticleEditorMethods {
         }
     }
 
-    // from: 'pub' = 公開パネルの行から (公開パネルを閉じて開き、［完了］・Esc で公開パネルへ戻す。戻るは公開パネルを開く前の場所＝Surface.switchTo の決まり)
+    // 「仕上げと送信」の面が開いていれば、その上に重ねる (広告・送り先の設定と同じ)。閉じると下の面がそのまま出る (イシュー#1210)
     // bulk: 一覧でまとめて付ける対象の id (四角は全部空から・付けるだけ・下の［n本に付ける］で書く)
-    _artOpenTagSheet({ from = null, bulk = null } = {}) {
+    _artOpenTagSheet({ bulk = null } = {}) {
         const sheet = document.getElementById('art-tag-sheet');
         const isBulk = Array.isArray(bulk);
         if (!sheet || !sheet.hidden || !this._artTagRowOn() || (isBulk ? !bulk.length : !this._artDraft)) return;
@@ -3509,42 +3512,95 @@ class _ArticleEditorMethods {
         if (!isBulk) (this._artDraft.tags || []).forEach(push);
         const all = this.publishArticleStore ? this.publishArticleStore.allTags() : [];
         all.forEach(t => { counts.set(t.key, t.count); push(t.label); });
-        this._artTagSheet = { order, counts, from, bulk: isBulk ? bulk.slice() : null, pick: [] };
+        this._artTagSheet = { order, counts, bulk: isBulk ? bulk.slice() : null, pick: [] };
         const input = document.getElementById('art-tag-new');
-        if (input) input.value = '';
+        this._artTagComposing = false;
+        if (input) input.value = isBulk ? '' : this._typedTake(this._artTagTypedKey());
+        const face = document.getElementById('art-publish-modal');
+        const host = !isBulk && face && face.classList.contains('show') ? face : document.querySelector('#publish-pages-modal .art-modal-content');
+        if (host && sheet.parentElement !== host) host.appendChild(sheet);
         this._artRenderTagSheet();
         sheet.hidden = false;
-        const opts = { close: (o) => this._artCloseTagSheet(o), extra: isBulk ? null : { articleId: this._artEditingId } };
-        if (from === 'pub' && !isBulk) {
-            // 閉じて開くは1回の履歴操作 (Surface.switchTo・#513)。公開パネルは overlay:false の面なので重なりはここで閉じる
-            const m = document.getElementById('art-publish-modal');
-            if (m) m.removeAttribute('data-ov-kb-open');
-            this._overlays().close('art-publish-modal', { reason: 'program' });
-            this._surface().switchTo(['art-publish-modal'], 'art-tag-sheet', opts);
-        } else {
-            this._surface().open('art-tag-sheet', opts);
-        }
+        this._surface().open('art-tag-sheet', { close: (o) => this._artCloseTagSheet(o), extra: isBulk ? null : { articleId: this._artEditingId } });
     }
 
+    // 閉じる前に、打ちかけの字をタグに付ける。上限を超えていて付けられない時は閉じずに false を返す (「戻る」なら NavState が段を積み直す)。
+    // まとめて付ける形は、付けるのは［n件に付ける］だけ＝打ちかけも付けずに閉じる
     _artCloseTagSheet({ fromHistory = false } = {}) {
         const sheet = document.getElementById('art-tag-sheet');
         if (!sheet || sheet.hidden) return;
-        const from = this._artTagSheet && this._artTagSheet.from;
+        if (!(this._artTagSheet && this._artTagSheet.bulk) && this._artTagSettle() === 'over') return false;
         sheet.hidden = true;
         this._artTagSheet = null;
-        if (from === 'pub' && fromHistory && this._artDraft && this._artFinishOn()) {
-            // artFinish: タグの段は面の上の1段＝戻るでも面へ帰る (段はもう1つ外れているので、面の段を積み直す)
-            this._surface().close('art-tag-sheet', { fromHistory });
-            // 積むのは popstate の処理が終わってから: 処理の中で積むと、着地した段の写しに上書きされて面の段が消え、次の戻るで面が閉じない
-            setTimeout(() => { if (this._artDraft && !document.getElementById('art-edit-view').hidden) this._artOpenPublishPanel(); }, 0);
-            return;
-        }
-        if (from === 'pub' && !fromHistory && this._artDraft) {
-            // ［完了］・Esc: 公開パネルへ戻す (1回の履歴操作)。戻る (fromHistory) は書く画面へ戻るだけ
-            this._artOpenPublishPanel({ switchFrom: 'art-tag-sheet' });
-            return;
-        }
         this._surface().close('art-tag-sheet', { fromHistory });
+        const back = document.getElementById('art-tag-row');
+        if (this._artFinOpen() && back && back.getClientRects().length) back.focus({ preventScroll: true });
+    }
+
+    // 記事から離れる時 (一覧へ・別の記事へ) に開いたままなら、打ちかけを付けて畳む。段は離れる側がまとめて外す。
+    // 付けられない字は控え (_typedKeep) に残り、同じ記事で開き直すと欄に出る
+    _artTagLeave() {
+        const sheet = document.getElementById('art-tag-sheet');
+        if (!sheet || sheet.hidden || !this._artTagSheet || this._artTagSheet.bulk) return;
+        this._artTagSettle();
+        sheet.hidden = true;
+        this._artTagSheet = null;
+        this._surface().close('art-tag-sheet', { hist: false });
+    }
+
+    // 欄に打ちかけの字をタグにする。'none' = 字が無い・'added' = 付けた (もう付いている名前も)・'over' = 上限を超えて付けられない
+    _artTagSettle() {
+        const input = document.getElementById('art-tag-new');
+        if (!input || !this._artTagSheet) return 'none';
+        if (this._artTagComposing) { input.blur(); this._artTagComposing = false; } // 変換の途中で閉じた: 見えている字で確定する
+        const p = this._artTagTyped();
+        if (!p.label) return 'none';
+        if (p.msg) { this._artRenderTagSheet(); input.focus({ preventScroll: true }); return 'over'; }
+        this._artTagNewCommit();
+        return 'added';
+    }
+
+    // 欄の字の判定。label = 付ける名前 (今あるタグと同じ名前ならその書き方)・dup = もう付いている・msg = 付けられない理由 (1つだけ・1個の上限が先)
+    _artTagTyped() {
+        const input = document.getElementById('art-tag-new');
+        const tags = this._artTagSheetTarget();
+        const typed = PublishOgpImage._oneLine(input ? input.value : '');
+        if (!typed || !tags) return { label: '', dup: false, msg: '' };
+        const P = PublishOgpImage, L = P.TAG_LIMITS;
+        const k = this._artTagKey(typed);
+        if (tags.some(t => this._artTagKey(t) === k)) return { label: typed, dup: true, msg: '' };
+        const label = this._artTagSheet.order.find(l => this._artTagKey(l) === k) || typed;
+        const r = P.tagCanAdd(tags, label);
+        const u = P.tagUnits(label);
+        const over = (kind, max, n) => `${kind}${max}字までです（${this._artTagNum(n)}字超過）。`;
+        const msg = r.reason === 'each' ? over('1個', L.each, u - L.each)
+            : r.reason === 'count' ? `${L.count}個までです`
+            : r.reason === 'total' ? over('合計', L.total, P.tagRoom(tags).total + u - L.total) : '';
+        return { label, dup: false, msg };
+    }
+
+    _artTagTypedKey() { return `tag:${this._artEditingId}`; }
+
+    // ===== 打ちかけの字の控え (イシュー#1210) =====
+    // まだ確定していない字を、このタブの sessionStorage に置く。設定へ移る・読み直す、で欄が空になっても戻せる。
+    // uid = 打った時にログインしていた人。ログアウトしている間に書き足しても、前の人の印を保つ
+    // (空で上書きすると、次に入った別の人の欄に前の人の字が出る)。
+    _typedAll() { try { return JSON.parse(sessionStorage.getItem('bookshelf_typed') || '{}') || {}; } catch (_) { return {}; } }
+    _typedUid() { return (SyncConfigManager.load().hub || {}).uid || ''; }
+    _typedKeep(key, text) {
+        const all = this._typedAll();
+        if (!text && !all[key]) return;
+        if (text) all[key] = { text, uid: this._typedUid() || (all[key] || {}).uid || '' };
+        else delete all[key];
+        try { sessionStorage.setItem('bookshelf_typed', JSON.stringify(all)); } catch (_) { /* 書けない端末では、控えが無いだけ */ }
+    }
+    // 控えの字。打った人と今の人が違えば、出さずに消す (どちらかが空なら出す＝ログインして戻ってきた人の字を消さない)
+    _typedTake(key) {
+        const rec = this._typedAll()[key];
+        if (!rec) return '';
+        const uid = this._typedUid();
+        if (rec.uid && uid && rec.uid !== uid) { this._typedKeep(key, ''); return ''; }
+        return String(rec.text || '');
     }
 
     // タグを選ぶ画面が書き換える先 (書く画面＝下書きのタグ・まとめて付ける＝選んだタグの控え)。無ければ null
@@ -3568,27 +3624,22 @@ class _ArticleEditorMethods {
         const room = P.tagRoom(tags);
         const input = document.getElementById('art-tag-new');
         const typed = input ? input.value : '';
-        const typedUnits = P.tagUnits(typed);
         const composing = !!this._artTagComposing;
-        const set = (id, text, over) => { const el = document.getElementById(id); if (el) { el.textContent = text; el.classList.toggle('is-over', !!over); } };
-        set('art-tag-sheet-total', `合計 ${this._artTagNum(room.total)}/${L.total}`, room.total > L.total);
-        set('art-tag-sheet-count', `${room.count}/${L.count}個`, room.count > L.count);
-        // 打てる長さ = 1個の上限と残りの合計の小さい方 (変換中は切らない＝超えている間は警告の色)
-        const maxNew = Math.max(0, Math.min(L.each, L.total - room.total));
-        const newOver = typedUnits > maxNew;
-        set('art-tag-new-each', `1個 ${this._artTagNum(typedUnits)}/${L.each}`, newOver);
+        const pend = this._artTagTyped(); // 打った字は切らず、付けられない理由を欄の下に出す
         const full = room.count >= L.count;
         if (input) {
-            input.disabled = full;
+            input.disabled = full && !typed && !composing; // 字が残っている間は直せるようにする (閉じられなくなるのを防ぐ)
+            input.setAttribute('aria-invalid', String(!!pend.msg));
             input.placeholder = full ? `${L.count}個までです` : '新しいタグ';
         }
         const addBtn = document.getElementById('art-tag-new-add');
-        if (addBtn) addBtn.disabled = full || newOver || !typed.trim() || composing;
+        if (addBtn) addBtn.disabled = !pend.label || !!pend.msg || composing;
         const note = document.getElementById('art-tag-sheet-note');
         if (note) {
-            const msg = room.over ? '上限を超えています。外すと収まります' : (full ? `${L.count}個までです` : '');
+            const msg = pend.msg ? pend.msg : room.over ? '上限を超えています。外すと収まります' : (full ? `${L.count}個までです` : '');
             note.hidden = !msg;
             note.textContent = msg;
+            note.classList.toggle('is-ng', !!pend.msg);
         }
         // 打った字で絞る (今の候補の箱 _artRenderTagSuggest と同じ＝normalizeTagKey の部分一致)
         const q = this._artTagKey(typed.trim());
@@ -3604,35 +3655,57 @@ class _ArticleEditorMethods {
         host.innerHTML = rows;
         const rest = document.getElementById('art-tag-sheet-rest');
         if (rest) rest.textContent = room.over ? '' : `あと ${this._artTagNum(Math.max(0, L.total - room.total))}字・${Math.max(0, L.count - room.count)}個`;
-        // まとめて付ける形: 下に［n本に付ける］・上の［完了］は「閉じる」(付けずに閉じる)
+        // まとめて付ける形: 下に［n本に付ける］・× は付けずに閉じる
         const foot = document.getElementById('art-tag-bulk-foot');
         const apply = document.getElementById('art-tag-bulk-apply');
-        const doneBtn = document.getElementById('art-tag-sheet-done');
         if (foot) foot.hidden = !st.bulk;
-        if (doneBtn) doneBtn.textContent = st.bulk ? '閉じる' : '完了';
         if (apply && st.bulk) {
             apply.textContent = `${st.bulk.length}件に付ける`;
-            apply.disabled = !tags.length || !!st.busy;
+            apply.disabled = !!st.busy || composing || !!pend.msg || !(tags.length || pend.label); // 打ちかけも付けてから送る
         }
         if (typeof window.applyIcons === 'function') window.applyIcons(host);
     }
 
-    // 付いているタグを外す・付いていないタグを付ける (上限を超える物は付けない)。保存の道は _artAddTag と同じ
+    // 付いているタグを外す・付いていないタグを付ける (上限を超える物は付けない)。保存の道は _artAddTag と同じ。
+    // 欄の字は行を絞るために打った物なので、行を押したら空にする (閉じた時に要らないタグにしない・イシュー#1210)
     _artToggleTagFromSheet(label) {
         const target = this._artTagSheetTarget();
         if (!target) return;
         const k = this._artTagKey(label);
         if (!k) return;
         const i = target.findIndex(t => this._artTagKey(t) === k);
-        if (i >= 0) target.splice(i, 1);
+        let removed = null;
+        if (i >= 0) [removed] = target.splice(i, 1);
         else {
             if (!PublishOgpImage.tagCanAdd(target, label).ok) return;
             target.push(PublishOgpImage._oneLine(label));
         }
+        this._artTagClearNew();
         this._artAfterTagChange();
+        if (removed && !(this._artTagSheet && this._artTagSheet.bulk)) this._artToastTagRemoved(removed, i);
+    }
+
+    // 欄と控えを空にする
+    _artTagClearNew() {
+        const input = document.getElementById('art-tag-new');
+        if (input) input.value = '';
+        if (!(this._artTagSheet && this._artTagSheet.bulk)) this._typedKeep(this._artTagTypedKey(), '');
+    }
+
+    // 外したタグを元の位置へ戻せる知らせ。次にタグを付け外ししたら消える (_artAfterTagChange)
+    _artToastTagRemoved(label, at) {
+        const draft = this._artDraft;
+        this._artToastUndo(`${label}を外しました。`, () => {
+            if (this._artDraft !== draft) return;
+            const tags = draft.tags || (draft.tags = []);
+            if (tags.some(t => this._artTagKey(t) === this._artTagKey(label)) || !PublishOgpImage.tagCanAdd(tags, label).ok) return; // その間に別の端末の分が入った
+            tags.splice(Math.min(at, tags.length), 0, label);
+            this._artAfterTagChange();
+        }, 'tag');
     }
 
     _artAfterTagChange() {
+        this._artDropUndoToast('tag');
         // まとめて付ける形は選んだタグの控えだけ (記事へは［n本に付ける］で書く・背後のキャンバスは無い)
         if (this._artTagSheet && this._artTagSheet.bulk) { this._artRenderTagSheet(); return; }
         this._artRenderTags();
@@ -3641,41 +3714,30 @@ class _ArticleEditorMethods {
         this._artRenderBlocks(); // 背後のキャンバスへ即反映 (見た目のシートと同じ)
     }
 
-    // 新しいタグの欄の確定 (Enter・＋)。今あるタグと同じ名前ならその行を付けるだけ
+    // 新しいタグの欄の確定 (Enter・＋・閉じる時)。今あるタグと同じ名前ならその行を付けるだけ
     _artTagNewCommit() {
-        const input = document.getElementById('art-tag-new');
         const st = this._artTagSheet;
         const tags = this._artTagSheetTarget();
-        if (!input || !st || !tags || this._artTagComposing) return;
-        const label = PublishOgpImage._oneLine(input.value);
-        if (!label) return;
-        const k = this._artTagKey(label);
-        const known = st.order.find(l => this._artTagKey(l) === k);
-        if (tags.some(t => this._artTagKey(t) === k)) { input.value = ''; this._artRenderTagSheet(); return; }
-        const use = known || label;
-        if (!PublishOgpImage.tagCanAdd(tags, use).ok) return;
-        if (!known) {
+        if (!st || !tags || this._artTagComposing) return;
+        const p = this._artTagTyped();
+        if (!p.label || p.msg) return;
+        this._artTagClearNew();
+        if (p.dup) { this._artRenderTagSheet(); return; }
+        const k = this._artTagKey(p.label);
+        if (!st.order.some(l => this._artTagKey(l) === k)) {
             // 新しい行は付いているタグの並びの末尾に足す (ほかの行は動かさない)
             const at = st.order.filter(l => tags.some(t => this._artTagKey(t) === this._artTagKey(l))).length;
-            st.order.splice(at, 0, use);
+            st.order.splice(at, 0, p.label);
         }
-        tags.push(use);
-        input.value = '';
+        tags.push(p.label);
         this._artAfterTagChange();
     }
 
-    // 打った字を打てる長さで切る (貼り付けも同じ)。変換中は切らない (iPhone の変換を壊さない)
-    _artTagNewClip() {
+    // 欄に打つたび: 控えに書き、理由と行の絞り込みを描き直す (変換の途中の字も控える)
+    _artTagNewInput() {
         const input = document.getElementById('art-tag-new');
-        const target = this._artTagSheetTarget();
-        if (!input || !target) return;
-        if (!this._artTagComposing) {
-            const L = PublishOgpImage.TAG_LIMITS;
-            const room = PublishOgpImage.tagRoom(target);
-            const max = Math.max(0, Math.min(L.each, L.total - room.total));
-            const clipped = PublishOgpImage.tagClip(input.value, max);
-            if (clipped !== input.value) input.value = clipped;
-        }
+        if (!input || !this._artTagSheet) return;
+        if (!this._artTagSheet.bulk) this._typedKeep(this._artTagTypedKey(), input.value);
         this._artRenderTagSheet();
     }
 
@@ -3685,7 +3747,8 @@ class _ArticleEditorMethods {
         const st = this._artTagSheet;
         const b = this._artBulkState();
         const store = this.publishArticleStore;
-        if (!st || !st.bulk || st.busy || !st.pick.length || !store) return;
+        if (!st || !st.bulk || st.busy || !store) return;
+        if (this._artTagSettle() === 'over' || !st.pick.length) return;
         const arts = st.bulk.map(id => store.get(id)).filter(Boolean);
         const plan = PublishOgpImage.tagBulkPlan(arts, st.pick, (t) => this._artTagKey(t));
         st.busy = true; this._artBulkSetBusy('tag');
@@ -3714,9 +3777,9 @@ class _ArticleEditorMethods {
 
     _artBindTagSheet() {
         const row = document.getElementById('art-tag-row');
-        if (row) row.addEventListener('click', () => this._artOpenTagSheet(this._artFinishOn() ? { from: 'pub' } : {})); // artFinish: タグの行は面に在る＝［完了］で面へ戻る
+        if (row) row.addEventListener('click', () => this._artOpenTagSheet());
         const pubRow = document.getElementById('art-pub-tag-row');
-        if (pubRow) pubRow.addEventListener('click', () => this._artOpenTagSheet({ from: 'pub' }));
+        if (pubRow) pubRow.addEventListener('click', () => this._artOpenTagSheet());
         const sheet = document.getElementById('art-tag-sheet');
         if (sheet) sheet.addEventListener('click', (e) => {
             const it = e.target.closest('.art-tag-item');
@@ -3732,8 +3795,8 @@ class _ArticleEditorMethods {
         const input = document.getElementById('art-tag-new');
         if (input) {
             input.addEventListener('compositionstart', () => { this._artTagComposing = true; });
-            input.addEventListener('compositionend', () => { this._artTagComposing = false; this._artTagNewClip(); });
-            input.addEventListener('input', (e) => { if (e.isComposing) { this._artTagComposing = true; this._artRenderTagSheet(); return; } this._artTagNewClip(); });
+            input.addEventListener('compositionend', () => { this._artTagComposing = false; this._artTagNewInput(); });
+            input.addEventListener('input', (e) => { if (e.isComposing) this._artTagComposing = true; this._artTagNewInput(); });
             input.addEventListener('keydown', (e) => {
                 if (e.key !== 'Enter' || window.Surface.isComposing(e) || this._artTagComposing) return;
                 e.preventDefault();
@@ -3743,7 +3806,7 @@ class _ArticleEditorMethods {
         // 画面が開いている時の Esc は画面だけを閉じる (書く画面・一覧は閉じない)
         window.Surface.onEsc(document, (e) => {
             const sh = document.getElementById('art-tag-sheet');
-            if (!sh || sh.hidden) return;
+            if (!sh || sh.hidden || sh.closest('.is-under-page')) return; // 設定の下に残っている時 (まとめて付ける) は、上の設定の Esc
             this._artCloseTagSheet();
             e.stopImmediatePropagation();
             e.preventDefault();
@@ -5256,6 +5319,7 @@ class _ArticleEditorMethods {
         const t = document.getElementById('art-title'); if (t) t.value = this._artDraft.title || '';
         this._artSyncHeadTitle();
         this._artRenderTags();
+        this._artRenderTagSheet(); // 開いているタグの面も、届いた中身の数と上限で描き直す (開いていなければ何もしない・イシュー#1210)
         this._artRenderBlocks();
         this._artSaveDraftToLocalStorage();
         return true;
@@ -5677,7 +5741,7 @@ class _ArticleEditorMethods {
 
     // 足りない物の行を押した時の直す所。題・本はエディタへ戻る、タグはその場で選ぶ
     _artFinFix(key) {
-        if (key === 'tags') { this._artOpenTagSheet({ from: 'pub' }); return; }
+        if (key === 'tags') { this._artOpenTagSheet(); return; }
         if (key === 'repo') { this._artOpenTargetSheet({ focusRepo: true }); return; }
         if (key === 'username') { this._openSettingsModal('account-section'); return; } // 面を閉じて段を引き継ぐのは _openSettingsModal の側
         this._artClosePublishPanel();
@@ -6756,7 +6820,7 @@ class _ArticleEditorMethods {
         if (repo) repo.focus();
     }
 
-    async _artOpenPublishPanel({ switchFrom = null } = {}) {
+    async _artOpenPublishPanel() {
         const m = document.getElementById('art-publish-modal');
         if (!m) return;
         const done = document.getElementById('art-pub-done'); if (done) done.hidden = true;
@@ -6769,13 +6833,10 @@ class _ArticleEditorMethods {
         // イシュー#742: 狭幅 (<=900px) は中身の高さのシートとして下から出す (narrow:'fit')。切り替えは _artPubSheetOn
         const finFace = this._artFinishOn(); // artFinish: 全画面の面 (下から出るシートにしない)
         m.classList.remove('is-pushed', 'is-looking');
-        if (finFace && !switchFrom && this._artFinOgpOn()) this._artFinSetView('sp'); // 開き直した時は記事の姿から
+        if (finFace && this._artFinOgpOn()) this._artFinSetView('sp'); // 開き直した時は記事の姿から
         this._overlays().open(m, { kind: 'modal', size: finFace ? 'full' : 'md', hist: false, narrow: !finFace && this._artPubSheetOn() ? 'fit' : undefined });
         if (finFace) { this._artRenderTagRow(); this._artRenderPublishPanel(); this._artRenderFinPreview(); }
-        const opts = { close: (o) => this._artClosePublishPanel(o), extra: { articleId: this._artEditingId } };
-        // イシュー#784: タグを選ぶ画面から戻る時は、画面を閉じて公開パネルを開くを1回の履歴操作にする (Surface.switchTo)
-        if (switchFrom) this._surface().switchTo([switchFrom], 'art-publish-modal', opts);
-        else this._surface().open('art-publish-modal', opts);
+        this._surface().open('art-publish-modal', { close: (o) => this._artClosePublishPanel(o), extra: { articleId: this._artEditingId } });
     }
 
     // イシュー#742: スマホの公開パネルを中身の高さで下から出すかの切り替え (ハヘロが iPhone で使って承認するまで残す)。
@@ -7316,7 +7377,7 @@ class _ArticleEditorMethods {
         if (!(await this._reopenArtContext(state))) return;
         this._artOpenLookSheet();
     }
-    // イシュー#784: タグを選ぶ画面(art-tag-sheet)を開き直す (書く画面から開いた時)。
+    // イシュー#784: タグを選ぶ画面(art-tag-sheet)を開き直す。下の「仕上げと送信」は、先に art-publish-modal の段が開き直している。
     async _reopenArtTagSheet(state) {
         if (!(await this._reopenArtContext(state))) return;
         this._artOpenTagSheet();

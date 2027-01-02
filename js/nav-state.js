@@ -755,7 +755,7 @@
                 this._write('replace');
                 return { op: 'replace' };
             },
-            start(win) { (win || o.window || window).addEventListener('popstate', (ev) => { this.onPopstate(ev); }); return this; },
+            start(win) { (win || o.window || window).addEventListener('popstate', (ev) => { this.landing = this.onPopstate(ev); }); return this; }, // landing: 着地の処理が終わるのを待つ所が使う (イシュー#1210)
         };
         return nav;
     }

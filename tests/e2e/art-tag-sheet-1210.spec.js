@@ -38,6 +38,25 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
             await expect(page.locator('#art-edit-view')).toBeVisible();
         });
 
+        test('日本語の変換の途中に × を押しても、見えている字がタグになる', async ({ page, browserName }) => {
+            await bootFaces(page);
+            await openArticle(page);
+            await openSheet(page, 'tag');
+            await input(page).focus();
+            if (browserName === 'chromium') { // 本物の変換
+                const cdp = await page.context().newCDPSession(page);
+                await cdp.send('Input.imeSetComposition', { text: 'ふゆのうみ', selectionStart: 5, selectionEnd: 5 });
+            } else await input(page).evaluate((el) => {
+                el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+                el.value = 'ふゆのうみ';
+                el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+            });
+            await expect(input(page)).toHaveValue('ふゆのうみ');
+            await page.locator('#art-tag-sheet-done').click();
+            await expect(page.locator(S)).toBeHidden();
+            expect(await tags(page)).toEqual(['散歩', 'ふゆのうみ']);
+        });
+
         test('打ちかけの字は、設定へ移って戻っても欄に残り、閉じると付く', async ({ page }) => {
             const st = await bootFaces(page, { plan: 'plus' });
             await openArticle(page);
@@ -198,6 +217,29 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
             await expect(page.locator('.toast', { hasText: '散歩を外しました。' })).toBeVisible();
             await row(page, '散歩').click();
             await expect(page.locator('.toast', { hasText: '散歩を外しました。' })).toHaveCount(0);
+        });
+
+        test('「戻る」で進んだ段は、「進む」でタグの面まで開き直せる。続けて2回「戻る」を押しても、付けられない字は消えない', async ({ page }) => {
+            await bootFaces(page);
+            await openArticle(page);
+            await openSheet(page, 'tag');
+            await page.goBack();
+            await expect(page.locator(S)).toBeHidden();
+            await page.goForward();
+            await expect(page.locator(S)).toBeVisible();
+            await expect(face(page)).toBeVisible();
+            await input(page).fill('あいうえおかきくけこさし');
+            for (let i = 0; i < 2; i++) { await page.goBack(); await expect(page.locator(S)).toBeVisible(); await expect(note(page)).toBeVisible(); }
+            await expect(input(page)).toHaveValue('あいうえおかきくけこさし');
+            await input(page).fill('');
+            await page.goBack();
+            await expect(page.locator(S)).toBeHidden();
+            await expect(face(page)).toBeVisible();
+            await page.goBack();
+            await expect(face(page)).toBeHidden();
+            await expect(page.locator('#art-edit-view')).toBeVisible();
+            await page.goBack();
+            await expect(page.locator('#art-list-view')).toBeVisible();
         });
 
         test('まとめて付ける時は、［2件に付ける］で打ちかけも付き、×では付かない', async ({ page }) => {

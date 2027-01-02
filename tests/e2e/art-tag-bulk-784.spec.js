@@ -63,7 +63,7 @@ const chooseTags = async (page) => {
     await page.locator('.art-tag-item[data-tag-label="小説"]').click();
     await page.locator('#art-tag-new').fill('旅');
     await page.locator('#art-tag-new').press('Enter');
-    await expect(page.locator('#art-tag-sheet-count')).toHaveText('2/5個');
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 27字・3個');
     await expect(page.locator('#art-tag-bulk-apply')).toHaveText('4件に付ける');
 };
 
@@ -110,7 +110,7 @@ test('書き込みが失敗したら何も付けず知らせ、画面と選ん�
     await expect(page.locator('.toast', { hasText: 'タグを付けられませんでした' })).toBeVisible();
     await expect(page.locator('#art-tag-sheet')).toBeVisible();
     expect(await page.evaluate(() => window.bookshelf.publishArticleStore.articles().map((a) => a.tags))).toEqual(four().map((a) => a.tags));
-    await page.click('#art-tag-sheet-done'); // 「閉じる」＝付けずに閉じる
+    await page.click('#art-tag-sheet-done'); // ×＝付けずに閉じる
     await expect(page.locator('#art-tag-sheet')).toBeHidden();
     await expect(page.locator('#art-bulk-count')).toHaveText('4件を選択中');
 });

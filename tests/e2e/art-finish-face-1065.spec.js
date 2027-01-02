@@ -150,7 +150,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             expect(after.lastBuiltAt).toBe(before.lastBuiltAt);
         });
 
-        test('タグは面の行から付け、［完了］で面へ戻る。送信せずにエディタへ戻っても残る。Esc は上の段だけ閉じる', async ({ page }) => {
+        test('タグは面の行から付け、× で面へ戻る。送信せずにエディタへ戻っても残る。Esc は上の段だけ閉じる', async ({ page }) => {
             await boot(page, FIN);
             await openCard(page, 'p1');
             await openFace(page);

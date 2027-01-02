@@ -7363,7 +7363,8 @@ class VirtualBookshelf {
                 const modal = document.getElementById('publish-pages-modal');
                 const already = modal && modal.classList.contains('show');
                 const openArticleIfNeeded = () => {
-                    if (!route.id || this._artEditingId === route.id) return;
+                    // 前に開いた記事の id は一覧へ出ても残る＝編集の画面が出ている時だけ「もう開いている」と見る (イシュー#1210)
+                    if (!route.id || (this._artEditingId === route.id && !document.getElementById('art-edit-view').hidden)) return;
                     const exists = this.publishArticleStore.get(route.id);
                     if (exists) this._artOpenEditor(route.id);
                     // ②指示(a): ストアに無いidは白画面/例外にせず #/publish へ replace して一覧を出す
@@ -7421,8 +7422,27 @@ class VirtualBookshelf {
         const pageOpen = ['settings-modal', 'plugins-page', 'shelves-page', 'import-modal'].some((id) => this._overlays().has(id));
         // イシュー#760: 設定 (exit:'page' の面) が開いていれば閉じてから移る。イシュー#1113: 節のページから閉じると段を2つ戻る予約が
         // 出るので、その着地も待つ (待たずに移ると、移った先が戻りで消えて元の画面に残った・下のメニューの「ホーム」)
-        if (pageOpen) afterLanding(() => { this._closePageFacesForNav(); afterLanding(go); });
+        // ページの下に記事の画面が残っている時は、記事も閉じてから移る (閉じないと、移った先の上に記事が出る・イシュー#1210)
+        if (pageOpen) afterLanding(() => {
+            this._closePageFacesForNav();
+            afterLanding(() => { if (!this._overlays().has('publish-pages-modal')) { go(); return; } this._leaveArticlesForNav().then((ok) => { if (ok) go(); }); });
+        });
         else go();
+        return true;
+    }
+
+    // 記事の画面を、左上の「←」と同じ道 (保存を確かめ、失敗なら聞く) で閉じる。とどまった時は false
+    async _leaveArticlesForNav() {
+        // 閉じた分の「戻る」が着地し、下の面 (「仕上げと送信」) が開き直し終わるのを待ってから、次を閉じる
+        const landed = async () => {
+            for (let i = 0; i < 20 && this.nav && this.nav.goPending(); i++) await new Promise((r) => setTimeout(r, 20));
+            if (this.nav) await this.nav.landing;
+        };
+        await landed();
+        if (!document.getElementById('art-edit-view').hidden && !(await this._artExitEditToList())) return false;
+        await landed();
+        if (this._overlays().has('publish-pages-modal')) this.closePublishPagesModal();
+        await landed();
         return true;
     }
 
@@ -8680,6 +8700,7 @@ class VirtualBookshelf {
             ov._histBound = true;
             ov.hooks.onOpen = (id, { closeFn, route }) => this._modalHistPush(id, closeFn, { route }); // route: イシュー#468
             ov.hooks.onClose = (id, { fromHistory, route }) => this._modalHistPop(id, { fromHistory: !!fromHistory, route });
+            ov.hooks.onStack = (stack) => this._syncFacesUnderPage(stack);
             // イシュー#568: 背後の inert の例外。「行き先」の面 (Surface exit:'page' = 設定・プラグイン) はメニューから出る設計なので、
             // メニューは操作できるまま残す。広い幅は左の列と、その開け閉めのつまみ。狭い幅は、下のメニューの上で終わる面 (define の bottomNav:true) だけ下のメニュー (イシュー#1113)
             ov.hooks.inertKeep = (id) => {
@@ -8693,6 +8714,15 @@ class VirtualBookshelf {
             if (window.viewport && typeof window.viewport.onChange === 'function') window.viewport.onChange(() => ov.refreshInert());
         }
         return ov;
+    }
+
+    // 設定などのページ (Surface exit:'page') の下に在る記事の画面を隠す (イシュー#1210)。ページは左の列と下のメニューを避けて置くので、
+    // 隠さないと、そこに記事の頭や地が出て、左の列も押せない。visibility だけなので、DOM・送った位置・打ちかけの欄は残る
+    _syncFacesUnderPage(stack) {
+        const page = stack.map((f) => (this._surface().get(f.id) || {}).exit === 'page').lastIndexOf(true);
+        const at = stack.findIndex((f) => f.id === 'publish-pages-modal');
+        const el = document.getElementById('publish-pages-modal');
+        if (el) el.classList.toggle('is-under-page', at !== -1 && at < page);
     }
 
     // route: イシュー#468。渡された時だけ face の push/pop と NavState route の変化を1 apply で行う

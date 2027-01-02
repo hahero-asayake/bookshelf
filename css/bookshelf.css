@@ -4700,9 +4700,6 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .art-tag-row-over, .art-tag-sheet-note { margin: 4px 8px 0; font-size: 12px; color: var(--warning); }
 .art-tag-sheet-hd { gap: 8px; }
 .art-tag-sheet-hd .art-add-sheet-hd { flex: 1 1 auto; min-width: 0; margin: 0 4px; }
-.art-tag-sheet-hd .btn { flex: none; min-height: 44px; }
-.art-tag-num { flex: none; font-size: 12px; color: var(--fg2); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.art-tag-num.is-over { color: var(--warning); font-weight: 700; }
 .art-tag-new { display: flex; align-items: center; gap: 8px; margin: 4px 4px 4px; min-width: 0; }
 .art-tag-new-input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 8px;
     background: var(--panel); color: var(--fg); font-size: 16px; box-sizing: border-box; }
@@ -4714,7 +4711,8 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .art-tag-item[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .art-tag-item[aria-disabled="true"]:hover { background: none; }
 .art-tag-units { flex: none; font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
-.art-tag-sheet-rest { margin: 8px 4px 0; font-size: 12px; color: var(--fg2); }
+.art-tag-sheet-rest { margin: 4px 68px 4px 4px; font-size: 12px; color: var(--fg2); text-align: right; font-variant-numeric: tabular-nums; } /* 右の68 = ＋ (44) と間＝欄の右端にそろえる */
+.art-tag-sheet-note.is-ng { color: var(--danger); }
 /* イシュー#784 step4: まとめて付ける形の［n本に付ける］(押す所 44px 以上) */
 .art-tag-bulk-foot { margin-top: 12px; }
 .art-tag-bulk-foot[hidden] { display: none; }
@@ -8695,6 +8693,8 @@ body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-link, .cm-quote, .cm-
    backdropを消しサイドバー(--left-col)の右側だけを覆う・×を消す・読み物幅は中央寄せ。
    中は、どの幅でも data-settings-view の出し分け (一覧→項目のページ・ADR-273)。
    publish-section はこの節の対象外 (DOM/ID は不変・#430後続イシューが #/publish/settings へ移す)。 */
+/* 設定などのページの下に在る記事の画面は、描かない・押せない (js の _syncFacesUnderPage が付け外しする・イシュー#1210) */
+#publish-pages-modal.is-under-page, #publish-pages-modal.is-under-page * { visibility: hidden !important; } /* 中の部品 (選んだ印・引き出し) は自分で visible を持つ */
 #settings-modal.settings-fullpage {
     left: var(--left-col, 220px);
     width: calc(100% - var(--left-col, 220px));
@@ -9004,9 +9004,9 @@ body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-link, .cm-quote, .cm-
 }
 #art-target-sheet-done { min-height: 44px; }
 /* 面の × は見た目36・押せる範囲44 */
-#art-list-sheet-close { position: relative; flex: none; width: 36px; height: 36px; background: none; }
-#art-list-sheet-close::after { content: ''; position: absolute; inset: -4px; }
-#art-list-sheet-close .h-icon { margin: 0; }
+#art-list-sheet-close, #art-tag-sheet-done { position: relative; flex: none; width: 36px; height: 36px; background: none; }
+#art-list-sheet-close::after, #art-tag-sheet-done::after { content: ''; position: absolute; inset: -4px; }
+#art-list-sheet-close .h-icon, #art-tag-sheet-done .h-icon { margin: 0; }
 .art-fin-list .pp-list-meta { order: 2; flex: 1 1 100%; }
 .art-fin-list .pp-list-count { order: 1; flex: 1 1 auto; }
 .art-fin-list .is-narrowed .pp-list-meta { flex: none; }

@@ -92,7 +92,7 @@ test('① 「仕上げとpush」のタグの行: タグなし・あり・上限�
     await expect(page.locator('#art-tag-row-val')).toHaveClass(/is-empty/);
     await expect(page.locator('#art-tag-row-over')).toBeHidden();
     await openSheet(page);
-    await expect(page.locator('#art-tag-sheet-count')).toHaveText('0/5個');
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 30字・5個');
     await page.keyboard.press('Escape');
     await expect(page.locator('#art-tag-sheet')).toBeHidden();
     await backToList(page);
@@ -106,38 +106,39 @@ test('① 「仕上げとpush」のタグの行: タグなし・あり・上限�
     await expect(page.locator('#art-tag-row-over')).toContainText('上限（5個・合計30字・1個10字）を超えています');
 });
 
-test('② 新しいタグ: 全角11字目・半角21字目・貼り付けが切れる、数字が動く、同じ名前は二重にならない', async ({ page }) => {
+test('② 新しいタグ: 全角11字・半角21字・貼り付けは切らずに理由が出る、残りが動く、同じ名前は二重にならない', async ({ page }) => {
     await boot(page);
     await openArt(page, 'a01');
     await openSheet(page);
     const input = page.locator('#art-tag-new');
     await input.fill('あいうえおかきくけこさ');
-    await expect(input).toHaveValue('あいうえおかきくけこ');
-    await expect(page.locator('#art-tag-new-each')).toHaveText('1個 10/10');
+    await expect(input).toHaveValue('あいうえおかきくけこさ');
+    await expect(page.locator('#art-tag-sheet-note')).toHaveText('1個10字までです（1字超過）。');
     await input.fill('a'.repeat(21));
-    await expect(input).toHaveValue('a'.repeat(20));
-    await expect(page.locator('#art-tag-new-each')).toHaveText('1個 10/10');
-    // 貼り付け (inputType insertFromPaste) も切れる
+    await expect(input).toHaveValue('a'.repeat(21));
+    await expect(page.locator('#art-tag-sheet-note')).toHaveText('1個10字までです（0.5字超過）。');
+    // 貼り付け (inputType insertFromPaste) も切らない
     await input.fill('');
     await input.evaluate((el) => {
         el.value = 'かきくけこさしすせそたちつ';
         el.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', bubbles: true }));
     });
-    await expect(input).toHaveValue('かきくけこさしすせそ');
+    await expect(input).toHaveValue('かきくけこさしすせそたちつ');
+    await expect(page.locator('#art-tag-sheet-note')).toHaveText('1個10字までです（3字超過）。');
+    await input.press('Enter'); // 超えている間は Enter でも付かない
+    await expect(input).toHaveValue('かきくけこさしすせそたちつ');
     await input.fill('abc');
-    await expect(page.locator('#art-tag-new-each')).toHaveText('1個 1.5/10');
+    await expect(page.locator('#art-tag-sheet-note')).toBeHidden();
     await input.press('Enter');
-    await expect(page.locator('#art-tag-sheet-total')).toHaveText('合計 1.5/30');
-    await expect(page.locator('#art-tag-sheet-count')).toHaveText('1/5個');
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 28.5字・4個');
     // 今あるタグ (a02 の「小説」) と同じ名前: その行を付けるだけ・2回打っても二重にならない
     await input.fill('小説');
     await input.press('Enter');
-    await expect(page.locator('#art-tag-sheet-count')).toHaveText('2/5個');
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 26.5字・3個');
     await input.fill('小説');
     await input.press('Enter');
-    await expect(page.locator('#art-tag-sheet-count')).toHaveText('2/5個');
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 26.5字・3個');
     await expect(page.locator('#art-tag-sheet .art-tag-item[data-tag-label="小説"]')).toHaveCount(1);
-    await expect(page.locator('#art-tag-sheet-total')).toHaveText('合計 3.5/30');
     await expect.poll(() => getArtDraft(page).then((d) => d && d.tags)).toEqual(['abc', '小説']);
 });
 
@@ -162,7 +163,7 @@ test('③ 今あるタグの行: 付ける・外す、入りきらない行 (1�
     // 合計30字の記事: 「小説」は合計を超えるので選べない
     await openArt(page, 'a05');
     await openSheet(page);
-    await expect(page.locator('#art-tag-sheet-total')).toHaveText('合計 30/30');
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 0字・2個');
     const novel5 = page.locator('.art-tag-item[data-tag-label="小説"]');
     await expect(novel5).toHaveAttribute('aria-disabled', 'true');
     await novel5.click({ force: true });
@@ -170,7 +171,7 @@ test('③ 今あるタグの行: 付ける・外す、入りきらない行 (1�
     await expect.poll(() => getArtDraft(page).then((d) => d && d.tags)).toEqual(THIRTY);
 });
 
-test('④ ［完了］・戻る・Esc で閉じ、保存先の articles.json にタグが入り、再読込の後も残る', async ({ page }) => {
+test('④ ×・戻る・Esc で閉じ、保存先の articles.json にタグが入り、再読込の後も残る', async ({ page }) => {
     await boot(page);
     await openArt(page, 'a01');
     await openSheet(page);
@@ -203,8 +204,7 @@ test('⑤ 上限を超えている今までの記事: 開いて閉じても消�
     expect(lay.tags).toEqual(['一', '二', '三', '四', '五']);
     await openArt(page, 'a03');
     await openSheet(page);
-    await expect(page.locator('#art-tag-sheet-count')).toHaveText('6/5個');
-    await expect(page.locator('#art-tag-sheet-count')).toHaveClass(/is-over/);
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('');
     await expect(page.locator('#art-tag-sheet-note')).toHaveText('上限を超えています。外すと収まります');
     await page.keyboard.press('Escape');
     await expect(page.locator('#art-tag-sheet')).toBeHidden();
@@ -213,8 +213,8 @@ test('⑤ 上限を超えている今までの記事: 開いて閉じても消�
     await expect(page.locator('#art-tag-row-over')).toBeVisible();
     await openSheet(page);
     await page.locator('.art-tag-item[data-tag-label="六"]').click();
-    await expect(page.locator('#art-tag-sheet-count')).toHaveText('5/5個');
-    await expect(page.locator('#art-tag-sheet-count')).not.toHaveClass(/is-over/);
+    await expect(page.locator('#art-tag-sheet-note')).toHaveText('5個までです');
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText(/^あと .+字・0個$/);
     await page.click('#art-tag-sheet-done');
     await expect(page.locator('#art-tag-row-over')).toBeHidden();
     await expect.poll(() => getArtDraft(page).then((d) => d && d.tags)).toEqual(['一', '二', '三', '四', '五']);

@@ -1739,13 +1739,16 @@ class _SettingsMethods {
         return ev && !ev.hidden && this._artEditingId ? { view: 'publish', id: this._artEditingId } : { view: 'publish' };
     }
 
-    // 「仕上げとpush」の上の1枚 (広告・送り先の設定) から設定へ移る時 (イシュー#1065)。1枚と面を続けて閉じると、段の go(-1) が
+    // 「仕上げと送信」の上の1枚 (広告・送り先の設定・タグ・見た目) から設定へ移る時 (イシュー#1065・#1210)。打ちかけのタグは控えに在り、開き直すと欄に出る。
+    //1枚と面を続けて閉じると、段の go(-1) が
     // 設定の段を書いた後に走って設定が閉じる (#513 S6 と同じ競合)。見た目だけここで閉じ、段は switchTo の1回の replace で移す
     _artFacesToSettings() {
         if (!this.nav) return null;
-        const sheets = ['art-target-sheet', 'art-ad-sheet'].filter((id) => this.nav.hasFace(id));
+        const sheets = ['art-target-sheet', 'art-ad-sheet', 'art-tag-sheet', 'art-look-sheet'].filter((id) => this.nav.hasFace(id));
         if (!sheets.length || !this.nav.hasFace('art-publish-modal')) return null;
         for (const id of sheets) document.getElementById(id).hidden = true;
+        this._artTagSheet = null;
+        document.getElementById('art-publish-modal').classList.remove('is-looking');
         document.getElementById('art-publish-modal').removeAttribute('data-ov-kb-open');
         this._overlays().close('art-publish-modal', { reason: 'program' });
         return [...sheets, 'art-publish-modal'];
@@ -2820,7 +2823,11 @@ class _SettingsMethods {
         // 重なり管理役経由 (イシュー#367): .show を外し → onClose (一覧表示へ戻すDOM後片付け) → hooks.onClose
         // (settings-modal の段。settings-cat が残っていれば nav.closeSettings で一括除去・イシュー#494)
         const fromHistory = !!opts.fromHistory;
-        if (this._overlays().close('settings-modal', { reason: fromHistory ? 'history' : 'button', fromHistory })) return;
+        if (this._overlays().close('settings-modal', { reason: fromHistory ? 'history' : 'button', fromHistory })) {
+            // 「仕上げと送信」の上の1枚から移った時は、管理役が段を持っていない (switchTo で積んだ)＝ここで外す。残すと、移った先で URL が変わらない (イシュー#1210)
+            if (!fromHistory && this.nav && this.nav.hasFace('settings-modal')) this._surface().close('settings-modal', { route: this._surface().parent('settings-modal') || { view: 'main' } });
+            return;
+        }
         // 管理役に載っていない (読み込み前等) 時の従来の閉じ方
         modal.classList.remove('show');
         this._surface().close('settings-cat');

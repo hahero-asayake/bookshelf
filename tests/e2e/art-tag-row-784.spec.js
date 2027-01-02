@@ -34,24 +34,23 @@ test('「仕上げとpush」のタグの行から開いて、新しいタグを�
     await row.click();
     const sheet = page.locator('#art-tag-sheet');
     await expect(sheet).toBeVisible();
-    await expect(page.locator('#art-tag-sheet-total')).toHaveText('合計 0/30');
-    await expect(page.locator('#art-tag-sheet-count')).toHaveText('0/5個');
-    // 打てる長さは 10 字 (超える分は入らない)
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 30字・5個');
+    // 1個は10字まで。超えた字は切らず、理由を出して＋を押せなくする (イシュー#1210)
     const input = page.locator('#art-tag-new');
     await input.fill('あいうえおかきくけこさし');
-    await expect(input).toHaveValue('あいうえおかきくけこ');
-    await expect(page.locator('#art-tag-new-each')).toHaveText('1個 10/10');
+    await expect(input).toHaveValue('あいうえおかきくけこさし');
+    await expect(page.locator('#art-tag-sheet-note')).toHaveText('1個10字までです（2字超過）。');
+    await expect(page.locator('#art-tag-new-add')).toBeDisabled();
     await input.fill('エッセイ');
     await input.press('Enter');
     await expect(input).toHaveValue('');
-    await expect(page.locator('#art-tag-sheet-total')).toHaveText('合計 4/30');
-    await expect(page.locator('#art-tag-sheet-count')).toHaveText('1/5個');
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 26字・4個');
     await expect(page.locator('#art-tag-row-val')).toHaveText('エッセイ');
     await expect.poll(() => getArtDraft(page).then(d => d.tags)).toEqual(['エッセイ']);
     // 半角は 0.5 字
     await input.fill('kindle');
     await page.locator('#art-tag-new-add').click();
-    await expect(page.locator('#art-tag-sheet-total')).toHaveText('合計 7/30');
+    await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 23字・3個');
     await expect(page.locator('#art-tag-row-val')).toHaveText('エッセイ・kindle');
     // 行を押すと外れる
     const item = page.locator('.art-tag-item[data-tag-label="エッセイ"]');
@@ -59,14 +58,15 @@ test('「仕上げとpush」のタグの行から開いて、新しいタグを�
     await item.click();
     await expect(item).toHaveAttribute('aria-checked', 'false');
     await expect(page.locator('#art-tag-row-val')).toHaveText('kindle');
-    // 390 幅で見出しの数字と［完了］が重ならず、横に溢れない
+    // 390 幅で見出しと × が重ならず、残りの字が欄と一覧の間に在り、横に溢れない
     const geo = await page.evaluate(() => {
         const r = (id) => document.getElementById(id).getBoundingClientRect();
         const panel = document.querySelector('#art-tag-sheet .art-add-sheet-panel');
-        return { t: r('art-tag-sheet-total'), c: r('art-tag-sheet-count'), d: r('art-tag-sheet-done'), sw: panel.scrollWidth, cw: panel.clientWidth, vw: innerWidth };
+        return { t: panel.querySelector('.art-add-sheet-hd').getBoundingClientRect(), i: r('art-tag-new'), c: r('art-tag-sheet-rest'), l: r('art-tag-sheet-list'), d: r('art-tag-sheet-done'), sw: panel.scrollWidth, cw: panel.clientWidth, vw: innerWidth };
     });
-    expect(geo.t.right).toBeLessThanOrEqual(geo.c.left);
-    expect(geo.c.right).toBeLessThanOrEqual(geo.d.left);
+    expect(geo.t.right).toBeLessThanOrEqual(geo.d.left);
+    expect(geo.c.top).toBeGreaterThanOrEqual(geo.i.bottom);
+    expect(geo.c.bottom).toBeLessThanOrEqual(geo.l.top);
     expect(geo.d.right).toBeLessThanOrEqual(geo.vw);
     expect(geo.sw).toBeLessThanOrEqual(geo.cw);
     await page.keyboard.press('Escape');
@@ -80,7 +80,6 @@ test('5個の時は欄を打てない・上限を超える行は押せない', a
     await page.locator('#art-tag-row').click();
     const input = page.locator('#art-tag-new');
     for (const t of ['一', '二', '三', '四', '五']) { await input.fill(t); await input.press('Enter'); }
-    await expect(page.locator('#art-tag-sheet-count')).toHaveText('5/5個');
     await expect(input).toBeDisabled();
     await expect(page.locator('#art-tag-sheet-note')).toHaveText('5個までです');
     await expect(page.locator('#art-tag-sheet-rest')).toHaveText('あと 25字・0個');
@@ -94,8 +93,8 @@ test("切り替え '0' では行もタグを選ぶ画面も出さない", async 
     await expect(page.locator('#art-tag-sheet')).toBeHidden();
 });
 
-// 「仕上げとpush」のタグの行→タグを選ぶ画面→［完了］で面へ戻る・「戻る」で段が崩れない (イシュー#784 step4 案1・#1065)
-test('仕上げとpush→タグ→完了→仕上げとpush、戻るは タグの画面→面→書く画面→一覧 の順に1つずつ', async ({ page }) => {
+// 「仕上げとpush」のタグの行→タグを選ぶ画面→× で面へ戻る・「戻る」で段が崩れない (イシュー#784 step4 案1・#1065)
+test('仕上げとpush→タグ→×→仕上げとpush、戻るは タグの画面→面→書く画面→一覧 の順に1つずつ', async ({ page }) => {
     await openEditor(page);
     await openArtPublishFace(page);
     const face = page.locator('#art-publish-modal');
