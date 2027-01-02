@@ -400,6 +400,8 @@ class VirtualBookshelf {
             // ページ離脱前に同期未完了分を localStorage に確定（async は保証されないので可能な範囲）
             // 重要な同期は flushSync() を明示的に呼ぶ運用とする
             const flushOnLeave = () => {
+                // 読書ノート: 書きかけを端末に残し、待たずに保存先へ送る (イシュー#1173)
+                if (typeof this._bookMemoLeaveFlush === 'function') this._bookMemoLeaveFlush();
                 if (this._syncDebounceTimer) {
                     clearTimeout(this._syncDebounceTimer);
                     this._syncDebounceTimer = null;
@@ -413,6 +415,7 @@ class VirtualBookshelf {
             window.addEventListener('pagehide', flushOnLeave);
             // ページ非表示時にも flush（モバイル等）
             document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden' && typeof this._bookMemoLeaveFlush === 'function') this._bookMemoLeaveFlush(); // イシュー#1173
                 if (document.visibilityState === 'hidden' && this._pendingSync) {
                     if (this._syncDebounceTimer) {
                         clearTimeout(this._syncDebounceTimer);
@@ -432,6 +435,8 @@ class VirtualBookshelf {
             const finishStartup = async () => {
                 try {
                     await this.initSync();
+                    // 読み直しの前に端末へ残した読書ノートの書きかけを、保存先を読んでから送る (イシュー#1173)
+                    if (!this._initLoadFailed && this._isSyncReady() && typeof this._bookMemoRecoverDrafts === 'function') this._bookMemoRecoverDrafts();
                     // 起動の読込が通信で失敗した時 (_initLoadFailed・イシュー#617) は、ここで「最新のデータを確認中」を下ろす。
                     // この後の公開記事の移行とプラグインの読み込みは、同じ通信の失敗をそれぞれ2秒待って読み直すので、下の finally まで
                     // 待つと、失敗を知らせた後も約6秒「確認中」が残る (GitHub・イシュー#672)。成功の起動は今までどおり finally で下ろす
@@ -6523,6 +6528,8 @@ class VirtualBookshelf {
             }
             // 記事の送信が通信で止まっていれば送り直す (本体の保存中でも落とさない＝下の return より前)
             if (typeof this._artRecoverRemoteSave === 'function') this._artRecoverRemoteSave();
+            // 読書ノートの送信が止まっていれば送り直し、端末に残った書きかけを保存先を読んでから送る (イシュー#1173)
+            if (typeof this._bookMemoRecover === 'function') this._bookMemoRecover();
             // 保存中に来た分は捨てず、その保存が終わった時に拾う (_runPendingSync の finally・イシュー#617)
             if (this._syncInProgress) { this._recoveryKickQueued = true; return; }
             if (this._syncFail && this._syncFail.retryable) this._retrySyncNow();

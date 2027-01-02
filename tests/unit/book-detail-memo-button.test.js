@@ -10,6 +10,7 @@ const book = { asin: ASIN, title: 'テストの本', authors: '著者', acquired
 
 beforeAll(async () => {
     globalThis.VirtualBookshelf = class VirtualBookshelf {};
+    globalThis.ART_REMOTE_FLUSH_DEBOUNCE_MS = 10000; // js/bookshelf.js の定数 (自動の保存の間・イシュー#1173)
     await import('../../js/note-fields.js');
     await import('../../js/ui/escape.js');
     await import('../../js/icons.js');
@@ -70,7 +71,7 @@ function makeApp({ writeBookMemo = async () => {}, readBookMemo = async () => nu
         }),
         _surface: () => ({ open() {}, close() {} }),
         _ensureEasyMDELoaded: async () => {},
-        _openMdEditor: ({ textareaEl }) => ({ value: (v) => { if (v !== undefined) textareaEl.value = v; return textareaEl.value; } }),
+        _openMdEditor: ({ textareaEl, onChange }) => ({ value: (v) => { if (v !== undefined) { textareaEl.value = v; if (onChange) onChange(v); } return textareaEl.value; } }),
         _mdeDestroyEditor() {},
         _mdeFlushInput() {},
         _mdeValue: (ed) => ed.value(),
@@ -94,7 +95,10 @@ async function openAndWrite(app, text) {
 describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
     beforeEach(() => mountDom());
 
-    it.each([['閲覧モード', false], ['編集モード', true]])('%s: 書いて「完了」すると、再読込なしで「長文メモを開く」になる', async (_label, edit) => {
+    beforeEach(() => localStorage.clear());
+
+    // イシュー#1173: 「完了」は無くなり、閉じると待たずに保存先へ送る (_bookMemoFsDone は閉じる口の名前のまま)
+    it.each([['閲覧モード', false], ['編集モード', true]])('%s: 書いて閉じると、再読込なしで「長文メモを開く」になる', async (_label, edit) => {
         const app = makeApp();
         app.showBookDetail(book, edit);
         expect(memoBtn().textContent.trim()).toBe('長文メモを書く');
@@ -102,6 +106,7 @@ describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
         await openAndWrite(app, '1行目\n2行目');
         expect(memoModalOpen()).toBe(true);
         const closed = await app._bookMemoFsDone();
+        await app._bookMemoSettled();
 
         expect(closed).toBe(true);
         expect(memoModalOpen()).toBe(false);
@@ -112,14 +117,16 @@ describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
         expect(memoBtn().querySelector('.h-icon')).not.toBeNull();
     });
 
-    it('保存に失敗したら、閉じずに「長文メモを書く」のまま', async () => {
+    it('保存に失敗したら、閉じても「長文メモを書く」のままで、書いた字は端末の書きかけに残る', async () => {
         const app = makeApp({ writeBookMemo: async () => { throw new Error('書き込めません'); } });
         app.showBookDetail(book, false);
         await openAndWrite(app, '本文');
         const closed = await app._bookMemoFsDone();
+        await app._bookMemoSettled();
 
-        expect(closed).toBe(false);
-        expect(memoModalOpen()).toBe(true);
+        expect(closed).toBe(true); // 送信の終わりを待たずに閉じる (イシュー#1173)
+        expect(memoModalOpen()).toBe(false);
+        expect(Object.keys(localStorage).filter((k) => k.startsWith('bookshelf_memo_draft_')).map((k) => JSON.parse(localStorage.getItem(k)).body)).toEqual(['本文']);
         expect(app.userData.notes[ASIN]?.hasDetailMemo).toBeFalsy();
         expect(memoBtn().textContent.trim()).toBe('長文メモを書く');
     });
