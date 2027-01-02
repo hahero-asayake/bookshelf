@@ -3,16 +3,13 @@
 // 中身を比べずにその上へ書いていた。ここでは2台 (または別の端末の書き込み) が同じ保存先へ書き、2回目も止まる事と、
 // 読み直した後・自分の書き込みの後・初めて書くファイルは今までどおり通る事を見る。
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import worker from './helpers/mock-hub.js';
+import { makeHub, makeGitHub } from './helpers/two-device-stores.js';
 
 await import('../../js/storage-adapter.js');
 await import('../../js/hub-adapter.js');
 await import('../../js/github-adapter.js');
 await import('../../js/storage.js');
-const { HubStorageAdapter, GitHubAdapter } = globalThis;
-const BookshelfStorage = window.BookshelfStorage;
 
-const KEY = 'hk_abc123'; const UID = 'u1';
 const MEMO = 'private/books/B1__本.md';
 const NOTES = 'private/notes.json';
 
@@ -22,82 +19,6 @@ beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 const tryIt = async (fn) => { try { await fn(); return 'ok'; } catch (e) { return e.name; } };
-
-// ===== ハブ (本物と同じ規約の模擬 + R2 の代わり) =====
-function makeHub() {
-    const kv = new Map([[`key:${KEY}`, JSON.stringify({ uid: UID, siteId: 'site1', created: 1 })], [`uid:${UID}`, JSON.stringify({ uid: UID, siteId: 'site1', createdAt: 0 })]]);
-    const KV = {
-        async get(k, t) { const v = kv.get(k); if (v == null) return null; return t === 'json' ? JSON.parse(v) : v; },
-        async put(k, v) { kv.set(k, v); }, async delete(k) { kv.delete(k); },
-        async list({ prefix = '' } = {}) { return { keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; }
-    };
-    const store = new Map(); let seq = 0;
-    const meta = (o) => ({ etag: o.etag, httpEtag: `"${o.etag}"`, size: o.size, writeHttpMetadata() {} });
-    const BUCKET = {
-        async get(k) { const o = store.get(k); return o ? { ...meta(o), body: o.body, text: async () => o.body } : null; },
-        async head(k) { const o = store.get(k); return o ? meta(o) : null; },
-        async put(k, body, opts = {}) {
-            const o = store.get(k);
-            if (opts.onlyIf instanceof Headers) { if (opts.onlyIf.get('If-None-Match') === '*' && o) return null; }
-            else if (opts.onlyIf && opts.onlyIf.etagMatches !== undefined) { if (!o || o.etag !== opts.onlyIf.etagMatches) return null; }
-            const next = { body, etag: `e${++seq}`, size: new TextEncoder().encode(body).length };
-            store.set(k, next); return meta(next);
-        },
-        async delete(k) { store.delete(k); },
-        async list({ prefix = '' } = {}) { return { objects: [...store.entries()].filter(([k]) => k.startsWith(prefix)).map(([key, v]) => ({ key, ...meta(v) })), truncated: false, delimitedPrefixes: [] }; }
-    };
-    const env = { KV, BUCKET, GOOGLE_CLIENT_ID: 'c', HUB_DOMAIN: 'hub.test' };
-    const hub = { log: [], failNextGet: false, stripEtagOnPut: false, host: 0 };
-    globalThis.fetch = async (url, init = {}) => {
-        const u = new URL(String(url)); const method = (init.method || 'GET').toUpperCase();
-        if (method === 'GET' && hub.failNextGet && u.pathname.includes('/books/')) { hub.failNextGet = false; throw new TypeError('Failed to fetch'); }
-        const res = await worker.fetch(new Request(`https://hub.test${u.pathname}${u.search}`, { method, headers: init.headers, body: init.body }), env, {});
-        hub.log.push(`${method} ${res.status}`);
-        if (method === 'PUT' && hub.stripEtagOnPut) { const h = new Headers(res.headers); h.delete('ETag'); return new Response(await res.text(), { status: res.status, headers: h }); }
-        return res;
-    };
-    return Object.assign(hub, {
-        seed: (p, text) => BUCKET.put(`data/${UID}/${p}`, text),
-        remove: (p) => BUCKET.delete(`data/${UID}/${p}`),
-        text: (p) => store.get(`data/${UID}/${p}`)?.body,
-        device() { const adapter = new HubStorageAdapter({ apiBase: `https://hub-${++hub.host}.test`, getKey: () => KEY }); return { adapter, storage: new BookshelfStorage(adapter) }; }
-    });
-}
-
-// ===== GitHub (contents API と、まとめ保存の Trees API) =====
-function makeGitHub() {
-    const b64 = (t) => Buffer.from(t, 'utf-8').toString('base64'); const un = (t) => Buffer.from(t, 'base64').toString('utf-8');
-    const files = new Map(); const blobs = new Map(); const trees = new Map(); let seq = 0; let head = 'c0';
-    const gh = { log: [], failGets: 0 };
-    const put = (p, text) => { const sha = `s${++seq}`; blobs.set(sha, text); files.set(p, { text, sha }); return sha; };
-    const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
-    globalThis.fetch = async (url, init = {}) => {
-        const u = new URL(String(url)); const method = (init.method || 'GET').toUpperCase(); const b = init.body ? JSON.parse(init.body) : {};
-        const p = decodeURIComponent(u.pathname.replace('/repos/o/r/', ''));
-        if (p.startsWith('contents/')) {
-            const path = p.slice('contents/'.length); const cur = files.get(path);
-            if (method === 'GET') {
-                if (gh.failGets > 0) { gh.failGets--; throw new TypeError('Failed to fetch'); }
-                gh.log.push('GET'); return cur ? json({ type: 'file', sha: cur.sha, content: b64(cur.text) }) : json({}, 404);
-            }
-            if ((cur ? cur.sha : undefined) !== b.sha) { gh.log.push(`${method} 409`); return json({ message: 'sha does not match' }, 409); }
-            gh.log.push(`${method} 200`);
-            if (method === 'DELETE') { files.delete(path); return json({}); }
-            return json({ content: { sha: put(path, un(b.content)) } });
-        }
-        if (p.startsWith('git/refs/')) { if (method === 'PATCH') { head = b.sha; for (const t of trees.get(head)) { if (t.sha) files.set(t.path, { sha: t.sha, text: blobs.get(t.sha) }); else files.delete(t.path); } gh.log.push('PATCH'); } return json({ object: { sha: head } }); }
-        if (p === 'git/blobs') { const sha = `s${++seq}`; blobs.set(sha, un(b.content)); return json({ sha }); }
-        if (p === 'git/trees') { const sha = `t${++seq}`; trees.set(sha, b.tree); return json({ sha }); }
-        if (p === 'git/commits') { trees.set(`c${++seq}`, trees.get(b.tree)); return json({ sha: `c${seq}` }); }
-        if (p.startsWith('git/commits/')) return json({ tree: { sha: 'now' } });
-        if (p.startsWith('git/trees/')) return json({ truncated: false, tree: [...files].map(([path, f]) => ({ path, type: 'blob', sha: f.sha })) });
-        return json({}, 404);
-    };
-    return Object.assign(gh, {
-        seed: async (p, text) => { put(p, text); }, remove: async (p) => { files.delete(p); }, text: (p) => files.get(p)?.text,
-        device() { const adapter = new GitHubAdapter({ owner: 'o', repo: 'r', token: 't' }); adapter._shaCacheEnabled = true; return { adapter, storage: new BookshelfStorage(adapter) }; }
-    });
-}
 
 const REMOTES = [['ハブ', makeHub, 'HubRemoteChangedError'], ['GitHub', makeGitHub, 'GitHubRemoteChangedError']];
 

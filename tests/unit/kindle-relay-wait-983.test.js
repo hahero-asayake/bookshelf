@@ -262,6 +262,7 @@ describe('保存先が GitHub の時: replaceAll → syncBatch → commitBatch �
         const batches = [];
         // beginBatch・addBatchEntry は本物。GitHub へ送る直前 (commitBatch) で、溜まった物を写して止める
         adapter.commitBatch = vi.fn(async function (msg) { batches.push({ changes: this._batch.slice(), msg }); this._batch = null; return null; });
+        adapter.readText = async () => null; // 取り込む前の読み直し (イシュー#1162)。まだ取り込んでいない保存先
         const storage = new BookshelfStorage(adapter);
         const store = new HighlightsStore({ getStorage: () => storage, isReady: () => true, onUpdated: () => {} });
         await store.replaceAll({ books: { B000000001: { title: '本', author: '', items: [{ text: 'a' }] } }, source: 'kindle-notebook' });
