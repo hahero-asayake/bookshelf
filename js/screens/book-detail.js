@@ -301,7 +301,7 @@ class _BookDetailMethods {
 
         // 押すと小窓 (_openShelfPicker)。本棚が1つも無い時も、小窓の［本棚を追加］から作れるよう出す (イシュー#1215)
         const addBookshelfHtml = isEditMode
-            ? `<button class="btn btn-secondary bd-shelf-add" type="button" data-asin="${esc(book.asin)}" aria-expanded="false" aria-controls="bulk-shelf-popover">${ico('library', 16)}本棚に追加</button>`
+            ? `<button class="btn btn-secondary bd-btn bd-shelf-add" type="button" data-asin="${esc(book.asin)}" aria-expanded="false" aria-controls="bulk-shelf-popover">${ico('library', 16)}本棚に追加</button>`
             : '';
 
         return `
@@ -553,7 +553,7 @@ class _BookDetailMethods {
             if (!this._suppressRouterUpdate) this._syncRightPane();
             return;
         }
-        this._closeShelfPicker(); // 前の本へ入れる小窓を残さない (イシュー#1215)
+        if (this._shelfPicker) this._closeShelfPicker(); // 前の本へ入れる小窓を残さない (イシュー#1215)
         this._commitBookInfo(); // 描き替える前に、直した欄を保存する (イシュー#1212)
         // 同じ本を編集の形のまま描き直す時は、打った番号を描いた後に欄へ戻す。それ以外は離れた時と同じに確かめる
         const numbers = this._takeNumberEdit();
@@ -1358,7 +1358,7 @@ class _BookDetailMethods {
      * PC v2: モーダルではなく右ペイン (#book-detail-pane) を placeholder に戻す
      */
     _closeBookModalDom() {
-        this._closeShelfPicker();
+        if (this._shelfPicker) this._closeShelfPicker();
         this._leaveBookInfo(); // 消す前に、直した欄を保存する (イシュー#1212)
         this._detailShelfTree = null; // イシュー#757: 木の開閉は閉じたら忘れる
         this._detailMemo = null; // 読書ノートの中身も忘れる。途中の読みは、着いても捨てる (イシュー#1204)

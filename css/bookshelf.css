@@ -985,7 +985,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     padding: 0;
 }
 
-/* 本の詳細の中のボタン (本の情報を編集・編集・読書ノートを書く・すべて表示・もう一度保存)。見た目36・押せる範囲44 (-5 は枠線1の内側から) */
+/* 本の詳細の中のボタン (本の情報を編集・編集・読書ノートを書く・すべて表示・本棚に追加・もう一度保存)。見た目36・押せる範囲44 (-5 は枠線1の内側から) */
 .bd-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-height: 36px;
     padding: 0 12px; border-radius: 8px; font-size: 14px; line-height: 1; white-space: nowrap; }
 .bd-btn .h-icon { margin: 0; }
@@ -1379,8 +1379,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 }
 
 /* 所属本棚の下の［本棚に追加］(編集の形だけ)。押すと選択の帯と同じ小窓が開く (イシュー#1215) */
-.bd-shelf-add { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 36px; min-height: 36px; margin: 8px 0 0; padding: 0 12px; border-radius: 8px; font-size: 14px; line-height: 1; white-space: nowrap; }
-.bd-shelf-add .h-icon { margin: 0; }
+.bd-shelf-add { margin: 8px 0 0; }
 
 /* 旧 .book-detail-* セレクタの app-detail 上書きを撤廃 (.bd-* に置換済み) */
 .app-detail .book-detail-cover-placeholder {

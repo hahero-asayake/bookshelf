@@ -71,7 +71,6 @@ function makeApp() {
         removeCalls: [],
         addBookToBookshelf(asin, shelf) { this.addCalls.push([asin, shelf]); },
         _openShelfPicker(o) { this.picker = o; },
-        _closeShelfPicker() {},
         removeFromBookshelf(asin, bookshelfId) { this.removeCalls.push([asin, bookshelfId]); },
     });
     return app;
