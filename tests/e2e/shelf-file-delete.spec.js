@@ -33,14 +33,13 @@ const confirmOk = async (page) => {
     await cfm.waitFor({ state: 'hidden' });
 };
 
-/** ハブ接続済みで起動する。空のハブでは「新規データで初期化しますか？」が出るので OK で進める */
+/** ハブ接続済みで起動する。端末にもアカウントにも何も無い時は、聞かずに始まる (イシュー#1166) */
 async function bootWithHub(page) {
     const state = createHubStateForTest({ usedBytes: 0, email: 'shelf-delete@example.com' });
     await seedHubLoginForTest(page, state, { method: 'hub', library: false });
     await mockHubForTest(page, state);
     const hub = hubStoreForTest(state);
     await page.goto('index.html');
-    await confirmOk(page);
     await expect.poll(() => hub.has(shelfFile('all'))).toBe(true);
     // 起動の後に1回、widget-pack がピン留めメモの初めの本文を自分の data へ書く。届くまで待ってから返す (path を問わない失敗の注入を遅れた1回が食わないように・イシュー#997)
     await expect.poll(() => pinnedMemoLanded((p) => hub.has(p)), { timeout: 15_000 }).toBe(true);

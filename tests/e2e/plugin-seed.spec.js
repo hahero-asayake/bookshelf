@@ -83,13 +83,8 @@ async function installMockHub(page) {
     return { store, writes };
 }
 
-/** ハブ接続済みの状態でアプリを起動する。空のハブでは「新規データで初期化しますか？」の confirmDialog が
- * 必ず出るので OK を押して承諾する (このテストの検証対象 ensureStandardPlugins は初期化後の経路なので、
- * ここだけは起動時confirmに OK で応答する＝イシュー#519 ②指示どおり、新規データ初期化の経路は
- * ここで確かめる)。文言は DOM の .cfm-message から取る (confirmDialog 化でネイティブ dialog イベントは
- * 発火しないため) */
+/** ハブ接続済みの状態でアプリを起動する。端末にもアカウントにも何も無い時は、聞かずに始まる (イシュー#1166) */
 async function bootWithHub(page) {
-    const dialogs = [];
     const mock = await installMockHub(page);
     await page.addInitScript((hub) => {
         localStorage.setItem('bookshelf_sync', JSON.stringify({
@@ -98,12 +93,7 @@ async function bootWithHub(page) {
         }));
     }, HUB);
     await page.goto('index.html');
-    const cfmOverlay = page.locator('.cfm-overlay');
-    await cfmOverlay.waitFor({ state: 'visible' });
-    dialogs.push(await cfmOverlay.locator('.cfm-message').textContent());
-    await cfmOverlay.locator('.cfm-ok').click();
-    await cfmOverlay.waitFor({ state: 'hidden' });
-    return { ...mock, dialogs };
+    return mock;
 }
 
 const loadedPluginIds = (page) => page.evaluate(() => {
@@ -116,12 +106,11 @@ const seededIds = (store) => [...new Set([...store.keys()].filter((k) => k.start
 
 test.describe('標準プラグインの初回シード・欠損復元 (起動経路・ADR-059)', () => {
     test('新規ユーザー: 起動すると標準機能が plugins/ へ書き込まれ、.seed に配布時ハッシュが記録され、同じ起動で読み込まれる', async ({ page }) => {
-        const { store, dialogs } = await bootWithHub(page);
+        const { store } = await bootWithHub(page);
 
         // 同じ起動サイクルで読み込まれる (ensureStandardPlugins が loadEnabledPlugins より先に走る)
         await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toEqual(SORTED_STANDARD_IDS);
-        expect(dialogs.length, '空のハブでは初期化の確認が1回だけ出る').toBe(1);
-        expect(dialogs[0]).toContain('新規データで初期化');
+        await expect(page.locator('.cfm-overlay'), '端末にもアカウントにも何も無い時は、箱を出さない').toHaveCount(0);
 
         // (a) 標準機能だけが書き戻る (標準外の plugins-sample/reading-goal 等は入らない)
         expect(seededIds(store)).toEqual(SORTED_STANDARD_IDS);

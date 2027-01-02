@@ -157,13 +157,17 @@ export async function seedHubLoginForTest(page, state, opts = {}) {
         billingManaged: state.billingManaged, planSource: state.planSource, subStatus: state.subStatus,
         publicBase: `${HUB_BASE}/public/${state.siteId}/`, username: state.username || null, bookshelfBase: publicBaseOf(state)
     };
-    await page.addInitScript(([hub, method, target, userData, libraryJson]) => {
+    // 保存先がハブで端末にも蔵書が在る人は、前にこのアカウントと合わせた人 = 端末の印も入れる。印が無いと、どこにも合わせた事の無い端末として、
+    // アカウントの中身との3択の窓が出る (イシュー#1166・設計書24 の N-3 の (d1))
+    const base = library && method === 'hub' ? JSON.stringify({ target: ['hub', HUB_BASE, state.uid].join('|'), exportDate: null, stamp: null }) : null;
+    await page.addInitScript(([hub, method, target, userData, libraryJson, base]) => {
         if (sessionStorage.getItem('gateHubSeeded')) return;
         sessionStorage.setItem('gateHubSeeded', '1');
         if (userData) localStorage.setItem('virtualBookshelf_userData', userData);
         if (libraryJson) localStorage.setItem('virtualBookshelf_library', libraryJson);
+        if (base) localStorage.setItem('virtualBookshelf_syncBase', base);
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method, hub, publish: { target } }));
-    }, [hub, method, target, library ? fixture('fixture-userdata.json') : null, library ? fixture('fixture-library.json') : null]);
+    }, [hub, method, target, library ? fixture('fixture-userdata.json') : null, library ? fixture('fixture-library.json') : null, base]);
 }
 
 /** ハブからの読み込み (起動の後半・js/bookshelf.js:462-479) が終わるまで待つ。bootAppForTest の後に呼ぶ。
