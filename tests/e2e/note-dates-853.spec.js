@@ -156,7 +156,7 @@ for (const kind of Object.keys(BACKENDS)) {
         await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
         await waitForBookMemoEditor(page);
         await setBookMemoValue(page, '## 感想\n\n長文の感想\n');
-        await page.locator('#book-memo-fs-done').click();
+        await page.locator('#book-memo-fs-back').click();
         await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
         await expect.poll(async () => !!(await stored(A4)).hasDetailMemo, { timeout: 20000 }).toBe(true);
         expect(noDates(await stored(A4))).toEqual({ ratedAt: undefined, memoAt: undefined });

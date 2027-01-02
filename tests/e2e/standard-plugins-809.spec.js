@@ -249,8 +249,9 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
         await waitForBookMemoEditor(page);
         expect((await getBookMemoValue(page)).trim()).toBe('## 要点\n\n## 感想\n\n## 引用');
-        // #819 (0.4.0): テンプレートを選んで入れる入口が長文メモのヘッダーに出る
-        await expect(page.locator('#book-memo-tpl-btn')).toBeVisible();
+        // #819 (0.4.0): テンプレートを選んで入れる入口が「…」の中に出る
+        await page.locator('#book-memo-more-btn').click();
+        await expect(page.locator('#book-memo-tpl-item')).toBeVisible();
     });
 
     test('widget-pack の年間読書目標（単体の reading-goal の後継・#853）: 置いたウィジェットの「目標を決める」で目標を入れると進捗が出る (#911)', async ({ page }) => {

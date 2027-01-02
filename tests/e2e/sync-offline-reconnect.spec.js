@@ -346,15 +346,16 @@ test.describe('ローカルフォルダ: 未接続の間の編集が、繋ぎ直
         const memoFile = `private/books/${ASIN_A}__${TITLE}.md`;
         await addBook(page, ASIN_A, TITLE);
         await expect.poll(() => remoteAsins(local), { message: '本Aがフォルダに届く' }).toContain(ASIN_A);
-        // 長文メモを書く (本の詳細 →「長文メモを書く」→ 本文 →「完了」)
+        // 長文メモを書く (本の詳細 →「長文メモを書く」→ 本文 →「←」。保存は自動)
         await page.evaluate(() => window.bookshelf.switchBookshelf('all'));
         await page.evaluate((a) => document.querySelector(`#bookshelf > .book-item[data-asin="${a}"]`).click(), ASIN_A);
         await page.locator(`#book-detail-pane .memo-file-btn[data-asin="${ASIN_A}"]`).click();
         await waitForBookMemoEditor(page);
         await setBookMemoValue(page, '長文メモの本文 602');
-        await page.locator('#book-memo-fs-done').click();
+        await page.locator('#book-memo-fs-back').click();
         await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
         await expect.poll(() => local.has(memoFile), { message: '長文メモのファイルがフォルダに書かれる' }).toBe(true);
+        await expect(page.locator(`#book-detail-pane .memo-file-btn[data-asin="${ASIN_A}"]`)).toHaveText(/読書ノートを開く/); // 閉じた後も続く保存が終わった
 
         await perm.promptOnNextReload();
         await page.reload();

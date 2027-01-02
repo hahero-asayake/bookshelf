@@ -10,7 +10,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick, openPluginSettingsByClick } from './helpers/settings.js';
-import { setBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js';
+import { setBookMemoValue, getBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js';
 import { getArtDraft, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheetInternal, enterArtEdit, fillArtTitle, openArtLook, openArtPreview } from './helpers/art-editor.js';
 import { mockSyncReady, showConflictDialogForTest } from './helpers/sync.js';
 import { openDrawer } from './helpers/nav.js';
@@ -562,8 +562,8 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         const s = await snap(page);
         expect.soft(s.openModals).not.toContain('book-memo-modal');
         expectSameHistory(before, s);
-        const saved = await page.evaluate(() => JSON.stringify(Array.from(window.__mem.values())).includes('戻る保存284'));
-        expect.soft(saved, '保存される').toBe(true);
+        // 閉じるのは送信の終わりを待たない (イシュー#1173)
+        await expect.poll(() => page.evaluate(() => JSON.stringify(Array.from(window.__mem.values())).includes('戻る保存284')), { message: '保存される' }).toBe(true);
         await r.save(page);
         expect(errors).toEqual([]);
     });
@@ -584,12 +584,13 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('L10 長文メモ: キャンセルの確認表示中に戻る→確認だけキャンセル (D04)', async ({ page }, ti) => {
+    test('L10 長文メモ: 「開いた時の中身に戻す」の確認表示中に戻る→確認だけキャンセル (D04)', async ({ page }, ti) => {
         const errors = await bootApp(page);
         const r = recorder(ti, 'L10');
         await openMemo(page);
         await setBookMemoValue(page, '確認284');
-        await tap(page, '#book-memo-fs-cancel');
+        await tap(page, '#book-memo-more-btn');
+        await tap(page, '#book-memo-revert');
         await expect(page.locator('.cfm-overlay')).toBeVisible();
         await r.step(page, 'confirm');
         await back(page);
@@ -597,6 +598,7 @@ test.describe('戻る網羅マトリクス (イシュー#284)', () => {
         const s = await snap(page);
         expect.soft(s.menus.confirm, '確認が閉じる').toBe(false);
         expect.soft(s.openModals, '長文メモは残る').toContain('book-memo-modal');
+        expect.soft(await getBookMemoValue(page), '書いた字は残る').toBe('確認284');
         await r.save(page);
         expect(errors).toEqual([]);
     });
@@ -1244,31 +1246,37 @@ test.describe('戻る網羅マトリクス 残り2 長文メモ (イシュー#28
             expectSameHistory(before, s);
         }
     }));
-    test('L06 変更あり→完了＝保存して閉じる・段が余らない', async ({ page }, ti) => caseRun(page, ti, 'L06', async (r, before) => {
+    test('L06 変更あり→「←」＝保存して閉じる・段が余らない', async ({ page }, ti) => caseRun(page, ti, 'L06', async (r, before) => {
         await openMemo2(page);
-        await setMemo(page, '完了284');
-        await tap(page, '#book-memo-fs-done'); await settle(page, 600);
+        await setMemo(page, '閉じる284');
+        await tap(page, '#book-memo-fs-back'); await settle(page, 600);
         const s = await snap(page); await r.step(page, 'done');
-        expect.soft(await memoSaved(page, '完了284')).toBe(true);
+        await expect.poll(() => memoSaved(page, '閉じる284')).toBe(true);
         expectSameHistory(before, s);
     }));
-    test('L07 変更なし→キャンセル＝確認なしで閉じる', async ({ page }, ti) => caseRun(page, ti, 'L07', async (r, before) => {
+    test('L07 変更なし→「←」＝確認なしで閉じる', async ({ page }, ti) => caseRun(page, ti, 'L07', async (r, before) => {
         await openMemo2(page);
-        await tap(page, '#book-memo-fs-cancel'); await settle(page, 600);
+        await tap(page, '#book-memo-fs-back'); await settle(page, 600);
         const s = await snap(page); await r.step(page, 'cancel');
         expect.soft(s.menus.confirm).toBe(false);
         expectSameHistory(before, s);
     }));
-    test('L08/L09 変更あり→キャンセル→確認OK＝破棄／確認キャンセル＝留まる', async ({ page }, ti) => caseRun(page, ti, 'L08', async (r, before) => {
+    test('L08/L09 変更あり→開いた時の中身に戻す→確認OK＝戻って留まる・「←」で段が余らない／確認キャンセル＝字が残って留まる', async ({ page }, ti) => caseRun(page, ti, 'L08', async (r, before) => {
         await openMemo2(page);
         await setMemo(page, '破棄284');
-        await tap(page, '#book-memo-fs-cancel');
+        const revert = async () => { await tap(page, '#book-memo-more-btn'); await tap(page, '#book-memo-revert'); };
+        await revert();
         await tap(page, '.cfm-overlay .cfm-cancel'); await settle(page);
         let s = await snap(page); await r.step(page, 'L09');
         expect.soft(s.openModals, 'L09 留まる').toContain('book-memo-modal');
         expect.soft(s.stack, 'L09 段は1つ').toEqual(['book-memo-modal']);
-        await tap(page, '#book-memo-fs-cancel');
+        expect.soft(await getBookMemoValue(page), 'L09 字が残る').toBe('破棄284');
+        await revert();
         await tap(page, '.cfm-overlay .cfm-ok'); await settle(page, 600);
+        s = await snap(page);
+        expect.soft(s.stack, 'L08 段は1つ').toEqual(['book-memo-modal']);
+        expect.soft(await getBookMemoValue(page), 'L08 戻る').not.toContain('破棄284');
+        await tap(page, '#book-memo-fs-back'); await settle(page, 600);
         s = await snap(page); await r.step(page, 'L08');
         expect.soft(await memoSaved(page, '破棄284'), 'L08 破棄').toBe(false);
         expectSameHistory(before, s);
@@ -1278,18 +1286,20 @@ test.describe('戻る網羅マトリクス 残り2 長文メモ (イシュー#28
         await setMemo(page, 'Esc284');
         await page.keyboard.press('Escape'); await settle(page, 600);
         const s = await snap(page); await r.step(page, 'esc');
-        expect.soft(await memoSaved(page, 'Esc284')).toBe(true);
+        await expect.poll(() => memoSaved(page, 'Esc284')).toBe(true);
         expectSameHistory(before, s);
     }));
-    test('L12 保存失敗で戻る＝閉じず段を積み直す', async ({ page }, ti) => caseRun(page, ti, 'L12', async (r) => {
+    test('L12 保存失敗で戻る＝閉じて段が余らない・知らせが残り、字は端末に残って開き直すと在る', async ({ page }, ti) => caseRun(page, ti, 'L12', async (r, before) => {
         await openMemo2(page);
         await setMemo(page, '失敗284');
         await page.evaluate(() => { window.bookshelf.storage.adapter.writeText = async () => { throw new Error('write fail (test)'); }; });
         await back(page); await settle(page, 600);
         const s = await snap(page); await r.step(page, 'back1');
-        expect.soft(s.openModals).toContain('book-memo-modal');
-        expect.soft(s.stack).toEqual(['book-memo-modal']);
-        expect.soft(s.state && s.state.d).toBe(1);
+        expect.soft(s.openModals).not.toContain('book-memo-modal');
+        expectSameHistory(before, s);
+        await expect(page.locator('.toast', { hasText: '保存できませんでした' })).toBeVisible();
+        await openMemo2(page);
+        await expect.poll(() => getBookMemoValue(page)).toBe('失敗284');
     }));
     test('L13 読込失敗の状態で戻る＝閉じる', async ({ page }, ti) => caseRun(page, ti, 'L13', async (r, before) => {
         await page.evaluate(() => { window.bookshelf.storage.adapter.readText = async () => { throw new Error('read fail (test)'); }; });

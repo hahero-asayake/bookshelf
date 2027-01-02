@@ -118,7 +118,7 @@ test.describe('キーボードが出た時の全画面の面 (イシュー#990)'
         const cm = m.querySelector('.CodeMirror').CodeMirror; // CodeMirror は包みの要素に自分を載せている
         const c = cm.cursorCoords(true, 'window');
         const ed = m.querySelector('.CodeMirror').getBoundingClientRect();
-        return { title: r('.art-fs-title'), done: r('.art-fs-hd .btn-primary'), toolbar: r('.editor-toolbar'), cursor: c.bottom <= vb + 0.5, editorIn: ed.bottom <= vb + 0.5 };
+        return { title: r(root === '#book-memo-modal' ? '.fs-page-title' : '.art-fs-title'), done: r(root === '#book-memo-modal' ? '#book-memo-fs-back' : '.art-fs-hd .btn-primary'), toolbar: r('.editor-toolbar'), cursor: c.bottom <= vb + 0.5, editorIn: ed.bottom <= vb + 0.5 };
     }, root);
     const LONG = Array.from({ length: 40 }, (_, i) => `行${i + 1}`).join('\n');
 
@@ -136,7 +136,7 @@ test.describe('キーボードが出た時の全画面の面 (イシュー#990)'
         await expect(face(page)).not.toHaveClass(/show/);
     });
 
-    test('長文メモの面: 同じ模擬で題・完了・ツールバー・カーソルの行が見える', async ({ page }) => {
+    test('長文メモの面: 同じ模擬で題・「←」・ツールバー・カーソルの行が見える', async ({ page }) => {
         await boot(page, { width: 390, height: 844, fakeVV: true });
         await openBookMemoInAppEditor(page);
         await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);

@@ -47,12 +47,12 @@ async function openMemoFromDetail(page, asin) {
 }
 
 async function closeMemo(page) {
-    await page.locator('#book-memo-fs-done').click();
+    await page.locator('#book-memo-fs-back').click();
     await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
 }
 
 test.describe('長文メモの既定のテンプレート (memo-templates・イシュー#818。0.4.0 で複数にした分は memo-template-819.spec.js)', () => {
-    test('1・4: 長文メモの無い本で開くと見出し3つが入り、1行足して完了すると frontmatter・見出し・足した行が届く。詳細にテンプレのボタンは無い', async ({ page }) => {
+    test('1・4: 長文メモの無い本で開くと見出し3つが入り、1行足して閉じると frontmatter・見出し・足した行が届く。詳細にテンプレのボタンは無い', async ({ page }) => {
         const { store } = await boot(page);
         const value = await openMemoFromDetail(page, 'B0PS000004');
         expect(value.trim()).toBe(TEMPLATE.trim());
@@ -92,7 +92,7 @@ test.describe('長文メモの既定のテンプレート (memo-templates・イ�
         expect(value.trim()).toBe('# 別の本');
     });
 
-    test('3: 既存の長文メモがある本は自分の文のまま開き、キャンセルで閉じればその path へ書かない・完了でもテンプレートは混ざらない', async ({ page }) => {
+    test('3: 既存の長文メモがある本は自分の文のまま開き、何も変えずに閉じればその path へ書かない・書き足してもテンプレートは混ざらない', async ({ page }) => {
         const mine = '---\nasin: B0PS000001\ntitle: "テスト漫画 1"\n---\n\n自分で書いた長文メモ\n';
         const { store, writes } = await boot(page, {
             files: { [OLD_PATH]: mine, 'private/notes.json': JSON.stringify({ notes: { B0PS000001: { memo: '', rating: 0, hasDetailMemo: true } } }) }
@@ -100,17 +100,17 @@ test.describe('長文メモの既定のテンプレート (memo-templates・イ�
         const value = await openMemoFromDetail(page, 'B0PS000001');
         expect(value.trim()).toBe('自分で書いた長文メモ');
         expect(value).not.toContain('## 要点');
-        // キャンセルで閉じると、その path へは1回も書かない
-        await page.locator('#book-memo-fs-cancel').click();
-        await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
-        await page.waitForTimeout(500);
+        // 何も変えずに閉じると、その path へは1回も書かない
+        await closeMemo(page);
+        await page.waitForTimeout(1000);
         expect(writes.filter((w) => w.path === OLD_PATH)).toEqual([]);
         expect(store.get(OLD_PATH)).toBe(mine);
-        // 「完了」はコアの今の動きで書き直す (updated の時刻だけ変わる) が、本文にテンプレートは混ざらない
+        // 1行足して閉じると1回だけ書き、本文にテンプレートは混ざらない
         await openMemoFromDetail(page, 'B0PS000001');
+        await setBookMemoValue(page, `${value.trim()}\n足した行\n`);
         await closeMemo(page);
         await expect.poll(() => writes.filter((w) => w.path === OLD_PATH).length, { timeout: 15_000 }).toBe(1);
-        expect(store.get(OLD_PATH)).toContain('\n自分で書いた長文メモ\n');
+        expect(store.get(OLD_PATH)).toContain('\n自分で書いた長文メモ\n足した行\n');
         expect(store.get(OLD_PATH)).not.toContain('## 要点');
     });
 

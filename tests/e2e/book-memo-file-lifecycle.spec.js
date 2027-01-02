@@ -168,14 +168,15 @@ async function openMemoFromDetail(page, asin) {
     return getBookMemoValue(page);
 }
 
-/** 詳細から長文メモを書き、「完了」(保存して閉じる) で保存して、画面が閉じ保存先にファイルが届くまで待つ */
+/** 詳細から長文メモを書き、「←」で閉じて、保存先にファイルが届き詳細のボタンが「開く」に変わるまで待つ (送信は閉じた後も続く・イシュー#1173) */
 async function writeMemo(page, remote, asin, title) {
     await openMemoFromDetail(page, asin);
     await setBookMemoValue(page, BODY);
-    // 利用者の操作に合わせて「完了」(保存して閉じる) を押す (スマホでは Esc を押せない)。画面が閉じたのを確かめてから進む
-    await page.locator('#book-memo-fs-done').click();
+    // 利用者の操作に合わせて「←」を押す (スマホでは Esc を押せない)。画面が閉じたのを確かめてから進む
+    await page.locator('#book-memo-fs-back').click();
     await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
     await expect.poll(() => remote.has(memoPath(asin, title)), { message: `${memoPath(asin, title)} が保存先に書かれる` }).toBe(true);
+    await expect(page.locator(`#book-detail-pane .memo-file-btn[data-asin="${asin}"]`)).toHaveText(/読書ノートを開く/);
 }
 
 /** 詳細の編集モードで題名・ASIN を書き換え、「編集を終える」(＝保存) を押す */

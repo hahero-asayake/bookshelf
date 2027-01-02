@@ -87,7 +87,8 @@ test.describe('プラグイン開発者向けガイドの見本', () => {
             await waitForBookMemoEditor(page);
             // 辞書順で memo-template が標準の memo-templates より先＝見本の既定の1つが入る
             expect(await getBookMemoValue(page)).toContain('## 別の本 を読んだきっかけ');
-            await page.locator('#book-memo-tpl-btn').click();
+            await page.locator('#book-memo-more-btn').click();
+            await page.locator('#book-memo-tpl-item').click();
             const sheet = page.locator('#book-memo-tpl-modal');
             await expect(sheet).toHaveClass(/show/);
             const names = sheet.locator('.book-memo-tpl-row .book-memo-tpl-name');
@@ -95,7 +96,7 @@ test.describe('プラグイン開発者向けガイドの見本', () => {
             await expect(names.filter({ hasText: '引用だけ' })).toHaveCount(1);
             await page.keyboard.press('Escape');
             await expect(sheet).not.toHaveClass(/show/);
-            await page.locator('#book-memo-fs-done').click();
+            await page.locator('#book-memo-fs-back').click();
             await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
         });
 

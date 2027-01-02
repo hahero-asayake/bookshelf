@@ -1,6 +1,6 @@
 // イシュー#819: 長文メモのテンプレートを複数作って名前を付け、書く時に選んで入れる (memo-templates 0.4.0 + コアの一覧の面)。
 // 起動の読込から通す (保存先＝ハブの模擬・helpers/plugin-store.js)。長文メモは本の詳細の .memo-file-btn から開く。
-// 入口＝長文メモのヘッダーの #book-memo-tpl-btn → 一覧のシート #book-memo-tpl-modal → 「テンプレートを管理」→ プラグインの設定。
+// 入口＝読書ノートの「…」の #book-memo-tpl-item → 一覧のシート #book-memo-tpl-modal → 「テンプレートを管理」→ プラグインの設定。
 // 本文の値の読み書きだけ helpers/book-memo.js (決定性のため)。判定の中身は tests/unit/memo-templates-plugin-819.test.js と
 // tests/unit/plugin-book-memo-template-819.test.js。
 import { readFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { test, expect, blockExternalForTest } from './helpers/test-base.js';
 import { openSettingsByClick, pressOnPluginPage } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
-import { waitForBookMemoEditor, getBookMemoValue, setBookMemoValue } from './helpers/book-memo.js';
+import { waitForBookMemoEditor, getBookMemoValue, setBookMemoValue, closeBookMemo } from './helpers/book-memo.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest, seedLocalLibraryOnceForTest } from './helpers/gate-local.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 
@@ -50,19 +50,26 @@ async function openMemo(page, asin = NEW_ASIN) {
     return getBookMemoValue(page);
 }
 
-async function closeMemo(page, how = 'cancel') {
-    await page.locator(how === 'done' ? '#book-memo-fs-done' : '#book-memo-fs-cancel').click();
-    // 書き換えた後のキャンセルは「捨てるか」の確かめが出る → 捨てる (保存しない)
-    const cfm = page.locator('.cfm-overlay');
-    const modal = page.locator('#book-memo-modal');
-    await expect.poll(async () => (await cfm.isVisible()) || !/\bshow\b/.test((await modal.getAttribute('class')) || '')).toBe(true);
-    if (await cfm.isVisible()) await cfm.locator('.cfm-ok').click();
-    await expect(modal).not.toHaveClass(/show/);
+/** 書いた分を残さずに閉じる: 変えた所が在れば「…」→［開いた時の中身に戻す］で戻してから「←」 (閉じると自動で保存されるため・イシュー#1173) */
+async function closeMemo(page) {
+    const revert = page.locator('#book-memo-revert');
+    await page.locator('#book-memo-more-btn').click();
+    await expect(revert).toBeVisible();
+    if (await revert.getAttribute('aria-disabled') === 'true') {
+        await page.keyboard.press('Escape');
+        await expect(revert).toBeHidden();
+    } else {
+        await revert.click();
+        await page.locator('.cfm-overlay .cfm-ok').click();
+        await expect(page.locator('.cfm-overlay')).toHaveCount(0);
+    }
+    await closeBookMemo(page);
 }
 
 const sheet = (page) => page.locator('#book-memo-tpl-modal');
 async function openSheet(page) {
-    await page.locator('#book-memo-tpl-btn').click();
+    await page.locator('#book-memo-more-btn').click();
+    await page.locator('#book-memo-tpl-item').click();
     await expect(sheet(page)).toHaveClass(/show/);
 }
 const sheetRows = (page) => sheet(page).locator('.book-memo-tpl-row');
@@ -305,7 +312,9 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
             STANDARD_IDS.filter((id) => id !== 'memo-templates'));
         const v = await openMemo(page);
         expect(v.trim()).toBe('# 別の本');
-        await expect(page.locator('#book-memo-tpl-btn')).toBeHidden();
+        await page.locator('#book-memo-more-btn').click();
+        await expect(page.locator('#book-memo-revert')).toBeVisible(); // 「…」は開いている
+        await expect(page.locator('#book-memo-tpl-item')).toBeHidden();
     });
 
     test('9: 外部エディタの設定 (保存先＝この端末のフォルダ・bookMemoOpenWith=system) でも、既定の本文で書かれる', async ({ page, browserName }) => {
@@ -358,8 +367,7 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
 
         const v = await openMemo(page);
         expect(v.trim()).toBe(BUILTIN);
-        await expect(page.locator('#book-memo-tpl-btn')).toBeVisible();
-        await openSheet(page);
+        await openSheet(page); // 「…」の［テンプレートを挿入］から
         expect(await sheetLabels(page)).toEqual(['読書メモ（記事向け）']);
         expect(await starredLabels(page)).toEqual(['読書メモ（記事向け）']);
         await expect(sheet(page).locator('.book-memo-tpl-manage-btn')).toBeVisible();

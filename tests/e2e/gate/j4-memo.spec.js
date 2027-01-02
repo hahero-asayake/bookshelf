@@ -1,7 +1,7 @@
 // 門のE2E (イシュー#590)。観測点 J4-1「短文を保存できる」・J4-2「長文を保存できる」・
 // J4-3「再読込・別の画面から開いても同じ内容」。
 // 保存先のフォルダにつないで本を入れた状態で、本の詳細から短文メモを書き、「長文メモを書く」からアプリ内の
-// エディタで長文メモを書いて「完了」する。再読込のあと、検索 (⌘K) という別の入口から同じ本を開いても、
+// エディタで長文メモを書いて「←」で閉じる (保存は自動・イシュー#1173)。再読込のあと、検索 (⌘K) という別の入口から同じ本を開いても、
 // 短文と長文が同じ内容で見えることを確かめる (内部から開かない・G-5)。書き方は tests/e2e/gate/README.md。
 import { readFileSync } from 'node:fs';
 import { test, expect } from '../helpers/test-base.js';
@@ -44,7 +44,7 @@ test('@gate J4-1 J4-2 J4-3 本の詳細で短文メモと長文メモを書い�
         await expect(shortMemo(page)).toHaveValue(SHORT);
     });
 
-    await test.step('操作: [J4-2] 「長文メモを書く」を押し、エディタに2行書いて「完了」を押す', async () => {
+    await test.step('操作: [J4-2] 「長文メモを書く」を押し、エディタに2行書いて「←」を押す', async () => {
         await expect(longMemoBtn(page)).toHaveText(/読書ノートを書く/);
         await longMemoBtn(page).click();
         await expect(memoEditor(page)).toBeVisible();
@@ -52,7 +52,7 @@ test('@gate J4-1 J4-2 J4-3 本の詳細で短文メモと長文メモを書い�
         await page.keyboard.type(LONG_1);
         await page.keyboard.press('Enter');
         await page.keyboard.type(LONG_2);
-        await page.locator('#book-memo-fs-done').click();
+        await page.locator('#book-memo-fs-back').click();
         await expect(memoModal(page)).toBeHidden();
     });
 
@@ -71,7 +71,7 @@ test('@gate J4-1 J4-2 J4-3 本の詳細で短文メモと長文メモを書い�
     });
 
     await test.step('操作: [J4-3] エディタを閉じて再読込し、左の「検索」から書名で同じ本を開く', async () => {
-        await page.locator('#book-memo-fs-done').click();
+        await page.locator('#book-memo-fs-back').click();
         await expect(memoModal(page)).toBeHidden();
         await page.reload();
         // 「本棚を準備中…」が消える＝読み込みが終わり押す口が付いた後 (消える前の押下は届かない・イシュー#936)

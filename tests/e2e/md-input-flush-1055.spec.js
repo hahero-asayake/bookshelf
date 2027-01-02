@@ -244,22 +244,29 @@ test.describe('打ってすぐ閉じる・離れる (イシュー#1055)', () => 
             await focusEnd(page, MEMO);
             return mock;
         }
-        for (const [name, close] of [['完了', (p) => press(p, 'book-memo-fs-done')], ['Esc', esc], ['戻る', back]]) {
+        for (const [name, close] of [['←', (p) => press(p, 'book-memo-fs-back')], ['Esc', esc], ['戻る', back]]) {
             test(`${name}: 保存先に書かれた本文に足した字が在る`, async ({ page }) => {
                 const mock = await openMemo(page);
                 await page.keyboard.type(ADD);
                 await close(page);
                 await expect(page.locator(MEMO)).not.toHaveClass(/show/);
-                expect(remote(mock)).toContain(ADD);
+                await expect.poll(() => remote(mock), { timeout: 20_000 }).toContain(ADD); // 閉じるのは送信の終わりを待たない (イシュー#1173)
             });
         }
 
-        test('キャンセル: 破棄の確認が出る。破棄した字は保存先に無い', async ({ page }) => {
+        test('開いた時の中身に戻す: 打ってすぐ押しても確かめの箱が出る。戻した字は本文にも保存先にも無い', async ({ page }) => {
             const mock = await openMemo(page);
             await page.keyboard.type(ADD);
-            await press(page, 'book-memo-fs-cancel');
-            await discard(page);
+            await press(page, 'book-memo-revert');
+            const box = page.locator('.cfm-overlay');
+            await expect(box).toContainText('開いてから書いた分が、全部消えます');
+            await box.locator('.cfm-ok').click();
+            await expect.poll(() => getBookMemoValue(page)).not.toContain(ADD);
+            await press(page, 'book-memo-fs-back');
             await expect(page.locator(MEMO)).not.toHaveClass(/show/);
+            await page.waitForTimeout(1500); // 「届かない」を見るための間
+            expect(await getBookMemoValue(page)).toBe(null);
+            expect(remote(mock)).toContain(OLD);
             expect(remote(mock)).not.toContain(ADD);
         });
 
@@ -268,7 +275,7 @@ test.describe('打ってすぐ閉じる・離れる (イシュー#1055)', () => 
             const before = (await getBookMemoValue(page)).length;
             await page.keyboard.type(ADD);
             await page.evaluate(() => {
-                document.getElementById('book-memo-tpl-btn').click();
+                document.getElementById('book-memo-tpl-item').click();
                 document.querySelector('.book-memo-tpl-row').click();
             });
             await expect.poll(async () => (await getBookMemoValue(page)).length).toBeGreaterThan(before + ADD.length); // テンプレートが入った
