@@ -2127,6 +2127,10 @@ class _BookDetailMethods {
         const closed = this._bookMemoAuto;
         if (closed && closed.timer) { clearTimeout(closed.timer); closed.timer = null; }
         this._bookMemoAuto = null; // 送信の途中の分は、送り始めた時の写しで最後まで送る (イシュー#1173 K3)
+        // 開いている間のまとめ保存は、この読書ノートの移動 (題の変更) を見送っている。閉じたら送る (イシュー#1212)
+        const ctx = this._bookMemoEditorContext;
+        if (ctx && typeof this._isSyncReady === 'function' && this._isSyncReady()
+            && this.storage.bookMemoFullPath(ctx.asin, ctx.title) !== this.storage.bookMemoPath(ctx.asin, ctx.title)) this._scheduleSync();
         this._bookMemoEditorContext = null;
         this._bookMemoFrontmatter = null;
         this._bookMemoInitial = null;
