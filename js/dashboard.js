@@ -521,26 +521,32 @@ class BookshelfDashboard {
         if (btn) btn.textContent = syncDone ? '設定済' : '保存先を選ぶ';
     }
 
+    // index.html の静的な箱と同じ形 (食い違うと tests/unit/env-variants-1154.test.js が落ちる)。端末で変わる所は全部の形を
+    // data-env 付きで書き、箱を足した所で app._applyEnvVariants が当たらない形を外す (イシュー#1154)。
+    // 手順3 にボタンは無い: この箱は蔵書 0 の時しか出ず、記事はまだ書けないため、押せないボタンを置かない。
     _welcomeHtml() {
-        const ico = (n, s = 16) => `<span class="h-icon">${window.renderIcon(n, { size: s })}</span>`;
         const syncDone = this._computeSyncDone();
-        const step = (n, done, title, desc, label, primary, act, disabled = false) =>
+        const btn = (act, label, primary) => `<button class="btn ${primary ? 'btn-primary' : 'btn-secondary'}" data-dw="${act}" type="button">${label}</button>`;
+        const step = (n, done, body, actions = '') =>
             `<li class="dw-step${done ? ' is-done' : ''}">
                 <span class="dw-num">${done ? window.renderIcon('check', { size: 14 }) : n}</span>
-                <div class="dw-body"><strong>${title}</strong><span>${desc}</span></div>
-                <button class="btn ${primary ? 'btn-primary' : 'btn-secondary'} btn-small" data-dw="${act}" type="button"${disabled ? ' disabled' : ''}>${label}</button>
+                <div class="dw-body">${body}</div>
+                ${actions}
             </li>`;
-        // welcome は蔵書 0 のときしか出ないので、step3 (公開) は常に無効。
-        // 奥まで進んでから「本がありません」で弾くのではなく、入口で条件を示す。
         return `<div class="dashboard-welcome" id="dashboard-welcome">
             <button class="dw-close" id="dw-close" type="button" title="閉じる">${window.renderIcon('x', { size: 16 })}</button>
-            <h3 class="dw-title">${ico('sparkles', 18)}AsayakeBookshelf へようこそ</h3>
-            <p class="dw-sub">3 ステップで本棚を作って公開できます。</p>
+            <h3 class="dw-title"><span class="h-icon">${window.renderIcon('sparkles', { size: 18 })}</span>AsayakeBookshelf へようこそ</h3>
+            <p class="dw-sub">保存先を決めて、最初の本を入れます。</p>
             <ol class="dw-steps">
-                ${step(1, syncDone, '保存先を選ぶ', '本のデータの保存場所（Asayake アカウント／この端末／GitHub）', syncDone ? '設定済' : '保存先を選ぶ', false, 'sync')}
-                ${step(2, false, '本を取り込む', 'Kindle から取り込むか、ASIN を入れて追加します。', '本を追加・取り込み', true, 'import')}
-                ${step(3, false, '公開ページを作る', '本を取り込むと公開できるようになります', '記事エディタを開く', false, 'publish', true)}
+                ${step(1, syncDone,
+                    '<strong>保存先を選ぶ</strong><span data-env="folder">本のデータの保存場所（Asayake アカウント／この端末のフォルダ／GitHub）</span><span data-env="no-folder">本のデータの保存場所（Asayake アカウント／GitHub）</span>',
+                    `<div class="dw-actions">${btn('sync', syncDone ? '設定済' : '保存先を選ぶ', false)}</div>`)}
+                ${step(2, false,
+                    '<strong data-env="pc">本を取り込む</strong><strong data-env="sp">本を追加する</strong><span data-env="pc">Kindle から取り込むか、本を手動で追加します。</span><span data-env="sp">1冊ずつ登録します。Kindle の本をまとめて取り込む時は、パソコンで開きます。</span>',
+                    `<div class="dw-actions" data-env="pc">${btn('import', '本を取り込む', true)}${btn('manual', '本を手動で追加', false)}</div><div class="dw-actions" data-env="sp">${btn('manual', '本を手動で追加', true)}</div>`)}
+                ${step(3, false, '<strong>記事を書く</strong><span>本を1冊入れると、記事を書いて公開できます。</span>')}
             </ol>
+            <p class="dw-a2hs" data-env="a2hs">ホーム画面に置く時は、Safari の共有ボタンから「ホーム画面に追加」を選びます。</p>
         </div>`;
     }
 
@@ -553,6 +559,7 @@ class BookshelfDashboard {
     _bindWelcome() {
         const wel = document.getElementById('dashboard-welcome');
         if (!wel) return;
+        this.app._applyEnvVariants(wel);
         const close = document.getElementById('dw-close');
         if (close) close.addEventListener('click', () => {
             try { sessionStorage.setItem('bookshelf_welcome_dismissed', '1'); } catch (_) {}
@@ -562,8 +569,8 @@ class BookshelfDashboard {
         wel.querySelectorAll('[data-dw]').forEach((b) => {
             b.addEventListener('click', async () => {
                 const act = b.getAttribute('data-dw');
-                if (act === 'publish') { if (typeof this.app.openPublishPagesModal === 'function') await this.app.openPublishPagesModal(); return; }
                 if (act === 'import') { if (typeof this.app.showImportModal === 'function') this.app.showImportModal(); return; }
+                if (act === 'manual') { if (typeof this.app.showAddBookModal === 'function') this.app.showAddBookModal(); return; }
                 // act === 'sync': 設定の同期方式セレクトへ直接ジャンプ (_scrollSettingsTo が details を開く)
                 if (typeof this.app._openSettingsModal === 'function') await this.app._openSettingsModal('sync-method-select');
             });

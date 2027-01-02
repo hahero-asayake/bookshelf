@@ -341,87 +341,33 @@ class VirtualBookshelf {
         // 公開は静的 SSG (公開ページ生成) へ移行済み (ADR-030)。
         // 旧 ?u= 公開閲覧モードは廃止。アプリは編集モード単一になった。
 
-        // モバイル案内バナー（showDirectoryPicker 非対応端末で表示）
-        this._setupMobileBanner();
+        // 端末で変わる字 ([data-env]) のうち、この端末に当たらない形を外す
+        this._applyEnvVariants();
 
         this.init();
     }
 
     /**
-     * モバイル端末向けセットアップ案内バナー
-     * iOS/Android のブラウザは showDirectoryPicker 非対応 → ローカル保存が使えない。
-     * 配布方針 (iOS=PWA + クラウド同期, CLAUDE.md) に沿って、ローカル前提の旧案内を廃し
-     * 「保存先 (GitHub / Asayake ハブ) を決める」+ iOS は「ホーム画面に追加」へ誘導する。
-     * 表示条件: モバイル かつ showDirectoryPicker 非対応。ただし standalone 起動済み かつ
-     * クラウド同期設定済み なら案内不要 (= 完了済み)。出すことが無ければ何も表示しない。
+     * 端末で変わる字の印 (イシュー#1154)。スマホ / パソコンは幅ではなく、取り込みの画面が「PC専用」を出すのと同じ判定で分ける
+     * (ボタンを押した先で止まらせないため)。index.html の head の inline script と同じ式。
+     * @returns {{sp: boolean, pc: boolean, folder: boolean, 'no-folder': boolean, a2hs: boolean}}
      */
-    _setupMobileBanner() {
-        try {
-            const ua = navigator.userAgent || '';
-            const isIOS = /iPhone|iPad|iPod/.test(ua) && !window.MSStream;
-            const isAndroid = /Android/.test(ua);
-            const hasDirPicker = 'showDirectoryPicker' in window;
+    _envFlags() {
+        const device = this._detectImportDevice();
+        const sp = device !== 'pc';
+        const folder = 'showDirectoryPicker' in window;
+        // ホーム画面のアプリとして開いている時は「ホーム画面に追加」を出さない
+        const standalone = navigator.standalone === true ||
+            !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        return { sp, pc: !sp, folder, 'no-folder': !folder, a2hs: device === 'ios' && !standalone };
+    }
 
-            if (!isIOS && !isAndroid) return; // PC は何もしない
-            if (hasDirPicker) return; // showDirectoryPicker が生えている環境 (iOS の File Picker 拡張など)
-
-            // ホーム画面アプリ (standalone) として起動済みか
-            const standalone = (window.navigator.standalone === true) ||
-                !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-            // GitHub / ハブ のクラウド同期を設定済みか (ローカルのままは未設定扱い)。
-            // 生の永続値でなく実効 method (this.syncConfig.method = adapter 構築失敗時は
-            // コンストラクタで 'local' にフォールバック済み) を見る。
-            // = 「クラウドを選んだが設定不完全」を未同期扱いにし、復旧案内を出す。
-            let method = 'local';
-            try { method = (this.syncConfig && this.syncConfig.method) || (SyncConfigManager.load().method) || 'local'; } catch (_) {}
-            const synced = method !== 'local';
-
-            // 案内する内容を組み立てる。両方とも満たされていれば何も出さない。
-            const lines = [];
-            if (!synced) {
-                lines.push('この端末では、保存先に <strong>GitHub</strong> か <strong>Asayake アカウント</strong>を使います。');
-            }
-            if (isIOS && !standalone) {
-                lines.push('Safari の共有メニューから <strong>「ホーム画面に追加」</strong> でアプリのように使えます。');
-            }
-            if (lines.length === 0) return; // standalone かつ同期済み → 案内不要
-
-            const dismissedKey = 'bookshelf_mobileBanner_dismissed';
-            if (localStorage.getItem(dismissedKey) === '1') return;
-
-            const banner = document.getElementById('mobile-setup-banner');
-            const msg = document.getElementById('mobile-setup-banner-msg');
-            const actions = document.getElementById('mobile-setup-banner-actions');
-            const closeBtn = document.getElementById('mobile-setup-banner-close');
-            if (!banner || !msg || !actions) return;
-
-            msg.innerHTML = lines.join('<br>');
-            actions.innerHTML = '';
-
-            // 保存先未設定なら設定モーダルの同期節へ直行 (外部 App Store/APK 誘導は廃止。
-            // ローカル保存は PC の Chrome/Edge 限定・Android ネイティブ配布も廃止のため、
-            // モバイルの保存先は GitHub / Asayake ハブの 2 択に一本化)
-            if (!synced) {
-                const setupBtn = document.createElement('button');
-                setupBtn.type = 'button';
-                setupBtn.textContent = '保存先を設定する';
-                setupBtn.addEventListener('click', () => {
-                    this._openSettingsModal('sync-method-select');
-                });
-                actions.appendChild(setupBtn);
-            }
-
-            if (closeBtn) {
-                closeBtn.addEventListener('click', () => {
-                    banner.style.display = 'none';
-                    localStorage.setItem(dismissedKey, '1');
-                });
-            }
-
-            banner.style.display = 'block';
-        } catch (e) {
-            console.warn('mobile banner setup failed:', e);
-        }
+    /** root の中の [data-env] のうち、この端末に当たらない形を DOM から外す (残る形は1つ) */
+    _applyEnvVariants(root = document) {
+        const flags = this._envFlags();
+        root.querySelectorAll('[data-env]').forEach((el) => {
+            if (!flags[el.dataset.env]) el.remove();
+        });
     }
 
     async init() {
@@ -3464,7 +3410,7 @@ class VirtualBookshelf {
         };
 
         // 本を手動で追加: 右上の「…」と同じ道。自分の本棚で足した本はその本棚に入る
-        const addManual = () => action('本を手動で追加', false, () => this.showAddBookModal(
+        const addManual = (primary = false) => action('本を手動で追加', primary, () => this.showAddBookModal(
             smartEntry ? { smartKey: this.currentBookshelf } : isAll ? {} : { shelfKey: this.currentBookshelf }));
 
         if (filterActive && !this._isShelfEmpty()) {
@@ -3474,9 +3420,13 @@ class VirtualBookshelf {
             // イシュー#942 (表 #7): 自動の本棚の空は、プラグインが渡す入れ方の文 (emptyText)。「追加できます」は出さない
             head(smartEntry.icon || 'sparkles', `「${smartEntry.label}」にはまだ本がありません`, smartEntry.emptyText);
         } else if (isAll || !(this.books || []).length) {
-            head('book-plus', 'まだ本がありません', 'Kindle から取り込むか、本を手動で追加します。');
-            action('本を取り込む', true, () => this.showImportModal());
-            addManual();
+            // イシュー#1154: 取り込みはパソコンだけ。スマホでは、できる事 (1冊ずつの登録) だけをボタンに出す (ホームの手順の箱と同じ)
+            const sp = this._envFlags().sp;
+            head('book-plus', 'まだ本がありません', sp
+                ? '1冊ずつ登録します。Kindle の本をまとめて取り込む時は、パソコンで開きます。'
+                : 'Kindle から取り込むか、本を手動で追加します。');
+            if (!sp) action('本を取り込む', true, () => this.showImportModal());
+            addManual(sp);
         } else {
             head('book-plus', `「${shelf ? shelf.name : 'この本棚'}」にはまだ本がありません`, '「すべての本」で本を選び、この本棚に追加します。');
             action('すべての本を見る', false, () => this.switchBookshelf('all'));

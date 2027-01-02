@@ -76,21 +76,26 @@
             }
         } catch (_) {}
     </script>
+    <!-- 端末で変わる字 ([data-env]) を、最初の描画から正しい形で出すための印 (イシュー#1154)。html に bs-env-<印> を付け、
+         css が当たらない形を隠す。当たらない要素は、起動の時に bookshelf.js の _applyEnvVariants が DOM から外す。
+         式は bookshelf.js の _envFlags と同じ (食い違うと tests/unit/env-variants-1154.test.js が落ちる)。 -->
+    <script>
+        (function () {
+            var ua = navigator.userAgent || '';
+            var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+            var sp = ios || /Android/.test(ua);
+            var standalone = navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+            var cl = document.documentElement.classList;
+            cl.add(sp ? 'bs-env-sp' : 'bs-env-pc', 'showDirectoryPicker' in window ? 'bs-env-folder' : 'bs-env-no-folder');
+            if (ios && !standalone) cl.add('bs-env-a2hs');
+        })();
+    </script>
 
     <!-- EasyMDE (アプリ内 Markdown エディタ) は起動時に読み込まない。106KB(css+js)が
          初回表示に不要なため、長文メモのアプリ内エディタを開く時だけ動的読み込みする
          (_ensureEasyMDELoaded、js/bookshelf.js。イシュー#247 決裁5)。 -->
 </head>
 <body class="app-view-main has-dash-welcome">
-    <!-- モバイル案内バナー (JS で UA 判定後に表示制御) -->
-    <div id="mobile-setup-banner" class="mobile-setup-banner" style="display: none;">
-        <div class="mobile-setup-banner-inner">
-            <div class="mobile-setup-banner-msg" id="mobile-setup-banner-msg"></div>
-            <div class="mobile-setup-banner-actions" id="mobile-setup-banner-actions"></div>
-            <button class="mobile-setup-banner-close" id="mobile-setup-banner-close" title="閉じる">×</button>
-        </div>
-    </div>
-
     <!-- ハブ容量アラート (使用率 80%↑ / 95%↑ / 降格後の超過。WP-B3/B4) -->
     <div id="usage-alert-banner" class="usage-alert-banner" hidden>
         <div class="usage-alert-inner">
@@ -208,24 +213,25 @@
                         <div class="dashboard-welcome" id="dashboard-welcome">
                             <button class="dw-close" id="dw-close" type="button" title="閉じる"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
                             <h3 class="dw-title"><span class="h-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg></span>AsayakeBookshelf へようこそ</h3>
-                            <p class="dw-sub">3 ステップで本棚を作って公開できます。</p>
+                            <p class="dw-sub">保存先を決めて、最初の本を入れます。</p>
                             <ol class="dw-steps">
                                 <li class="dw-step">
                                     <span class="dw-num">1</span>
-                                    <div class="dw-body"><strong>保存先を選ぶ</strong><span>本のデータの保存場所（Asayake アカウント／この端末／GitHub）</span></div>
-                                    <button class="btn btn-secondary btn-small" data-dw="sync" type="button">保存先を選ぶ</button>
+                                    <div class="dw-body"><strong>保存先を選ぶ</strong><span data-env="folder">本のデータの保存場所（Asayake アカウント／この端末のフォルダ／GitHub）</span><span data-env="no-folder">本のデータの保存場所（Asayake アカウント／GitHub）</span></div>
+                                    <div class="dw-actions"><button class="btn btn-secondary" data-dw="sync" type="button">保存先を選ぶ</button></div>
                                 </li>
                                 <li class="dw-step">
                                     <span class="dw-num">2</span>
-                                    <div class="dw-body"><strong>本を取り込む</strong><span>Kindle から取り込むか、ASIN を入れて追加します。</span></div>
-                                    <button class="btn btn-primary btn-small" data-dw="import" type="button">本を追加・取り込み</button>
+                                    <div class="dw-body"><strong data-env="pc">本を取り込む</strong><strong data-env="sp">本を追加する</strong><span data-env="pc">Kindle から取り込むか、本を手動で追加します。</span><span data-env="sp">1冊ずつ登録します。Kindle の本をまとめて取り込む時は、パソコンで開きます。</span></div>
+                                    <div class="dw-actions" data-env="pc"><button class="btn btn-primary" data-dw="import" type="button">本を取り込む</button><button class="btn btn-secondary" data-dw="manual" type="button">本を手動で追加</button></div>
+                                    <div class="dw-actions" data-env="sp"><button class="btn btn-primary" data-dw="manual" type="button">本を手動で追加</button></div>
                                 </li>
                                 <li class="dw-step">
                                     <span class="dw-num">3</span>
-                                    <div class="dw-body"><strong>公開ページを作る</strong><span>本を取り込むと公開できるようになります</span></div>
-                                    <button class="btn btn-secondary btn-small" data-dw="publish" type="button" disabled>記事エディタを開く</button>
+                                    <div class="dw-body"><strong>記事を書く</strong><span>本を1冊入れると、記事を書いて公開できます。</span></div>
                                 </li>
                             </ol>
+                            <p class="dw-a2hs" data-env="a2hs">ホーム画面に置く時は、Safari の共有ボタンから「ホーム画面に追加」を選びます。</p>
                         </div>
                         <div class="dashboard-grid" id="dashboard-grid"></div>
                     </div>
@@ -554,8 +560,8 @@
                     <div class="ui-group">
                         <h4 class="ui-group-title">本の登録</h4>
                         <div class="ui-box">
-                            <button id="import-kindle" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">本を取り込む</span><span class="ui-row-desc">Amazon の蔵書一覧から一括で登録します。</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
-                            <button id="add-book-manually" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">手動で追加</span><span class="ui-row-desc">Kindle 以外の電子書籍と紙の本を1冊ずつ登録します。</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
+                            <button id="import-kindle" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">本を取り込む</span><span class="ui-row-desc" data-env="pc">Amazon の蔵書一覧から一括で登録します。</span><span class="ui-row-desc" data-env="sp">パソコンで行います。スマホでは、保存した取り込みデータを読み込めます。</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
+                            <button id="add-book-manually" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">手動で追加</span><span class="ui-row-desc">本を1冊ずつ登録します。</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
                         </div>
                     </div>
                     <div class="ui-group">
@@ -656,7 +662,8 @@
                     <h3 class="settings-section-title" id="guide-section-title">ヘルプ・開発資料</h3>
                     <div class="ui-group">
                         <h4 class="ui-group-title">ヘルプ</h4>
-                        <div class="ui-box"><a id="guide-link-writing" class="ui-row ui-row-go" href="https://bookshelf.asayake.org/about/writing" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">記事の作成・公開方法</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a></div>
+                        <div class="ui-box"><a id="guide-link-writing" class="ui-row ui-row-go" href="https://bookshelf.asayake.org/about/writing" target="_blank" rel="noopener"><span class="ui-row-main"><span class="ui-row-name">記事の作成・公開方法</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a>
+                            <div id="guide-a2hs" class="ui-row" data-env="a2hs"><span class="ui-row-main"><span class="ui-row-name">ホーム画面に追加する方法</span><span class="ui-row-desc">Safari の共有ボタンから「ホーム画面に追加」を選びます。</span></span></div></div>
                     </div>
                     <div class="ui-group">
                         <h4 class="ui-group-title">開発資料</h4>
@@ -1640,7 +1647,7 @@
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2027010101"></script>
     <script defer src="js/nav-state.js?v=2027010220"></script>
-    <script defer src="js/dashboard.js?v=2027010102"></script>
+    <script defer src="js/dashboard.js?v=2027010206"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026123193"></script>
     <script defer src="js/filter-items.js?v=2026123199"></script>

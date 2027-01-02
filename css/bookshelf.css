@@ -5,66 +5,13 @@
    true/false だけで表示制御する)。既存の個別 [hidden] ルール群は冗長だが無害なため削除しない。 */
 [hidden] { display: none !important; }
 
-/* ===== モバイル案内バナー ===== */
-.mobile-setup-banner {
-    background: linear-gradient(135deg, #fff7e0 0%, #fff0b8 100%);
-    border-bottom: 2px solid #f0c020;
-    color: #5a4400;
-    padding: 0.75rem 1rem;
-    font-size: 0.95rem;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-}
-.mobile-setup-banner-inner {
-    max-width: 1200px;
-    margin: 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-.mobile-setup-banner-msg {
-    flex: 1 1 200px;
-    line-height: 1.4;
-}
-.mobile-setup-banner-actions {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-}
-.mobile-setup-banner-actions a,
-.mobile-setup-banner-actions button {
-    background: #f0a020;
-    color: white;
-    border: none;
-    padding: 0.45rem 0.9rem;
-    border-radius: 4px;
-    text-decoration: none;
-    font-size: 0.9rem;
-    cursor: pointer;
-    display: inline-block;
-}
-.mobile-setup-banner-actions a:hover,
-.mobile-setup-banner-actions button:hover {
-    background: #d88800;
-}
-/* ::after でタップ領域だけ44pxに拡張 (見た目は変えない・#225 P7 残り・イシュー#258・ui-standards AC-01) */
-.mobile-setup-banner-close {
-    position: relative;
-    background: transparent;
-    border: none;
-    font-size: 1.4rem;
-    cursor: pointer;
-    color: #5a4400;
-    padding: 0 0.3rem;
-}
-.mobile-setup-banner-close::after {
-    content: "";
-    position: absolute;
-    inset: 50% auto auto 50%;
-    width: 44px;
-    height: 44px;
-    transform: translate(-50%, -50%);
-}
+/* 端末で変わる字 (イシュー#1154): HTML に全部の形を data-env 付きで書き、index.html の head の inline script が html に付ける
+   印 bs-env-* に当たらない形を、最初の描画から隠す。起動の時に bookshelf.js の _applyEnvVariants が DOM からも外す */
+html:not(.bs-env-sp) [data-env="sp"] { display: none !important; }
+html:not(.bs-env-pc) [data-env="pc"] { display: none !important; }
+html:not(.bs-env-folder) [data-env="folder"] { display: none !important; }
+html:not(.bs-env-no-folder) [data-env="no-folder"] { display: none !important; }
+html:not(.bs-env-a2hs) [data-env="a2hs"] { display: none !important; }
 
 /* 旧 ?u= 公開閲覧モード (.public-mode) は廃止。公開は静的 SSG (ADR-030) に移行。 */
 
@@ -2090,7 +2037,7 @@ html.bs-likely-has-data #dashboard-welcome {
 .dashboard-welcome .dw-close:hover { background: var(--line2); }
 .dashboard-welcome .dw-title { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.15rem; font-size: 1.1rem; }
 .dashboard-welcome .dw-title .h-icon { color: var(--accent, #3d52ff); }
-.dashboard-welcome .dw-sub { margin: 0 0 0.9rem; color: var(--muted, #6b6675); font-size: 0.86rem; }
+.dashboard-welcome .dw-sub { margin: 0 0 0.9rem; color: var(--muted, #6b6675); font-size: 13px; }
 .dashboard-welcome .dw-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
 /* grid化(イシュー#232 step2): flexだとwrap判定がdw-bodyの内容の自然幅を基準にするため、
    狭幅でdw-num単独が1行目に浮いてdw-bodyだけ2行目へ落ちる(#223 S1=#225 P1)。
@@ -2103,12 +2050,20 @@ html.bs-likely-has-data #dashboard-welcome {
 }
 .dashboard-welcome .dw-step.is-done .dw-num { background: var(--success, #3aa657); }
 .dashboard-welcome .dw-body { min-width: 0; display: flex; flex-direction: column; }
-.dashboard-welcome .dw-body strong { font-size: 0.92rem; }
-.dashboard-welcome .dw-body span { font-size: 0.8rem; color: var(--muted, #6b6675); }
-.dashboard-welcome .dw-step .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.dashboard-welcome .dw-body strong { font-size: 15px; line-height: 1.5; }
+.dashboard-welcome .dw-body span { font-size: 13px; line-height: 1.5; color: var(--muted, #6b6675); }
+.dashboard-welcome .dw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dashboard-welcome .dw-actions .btn {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 16px;
+    border-radius: 8px; font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap;
+}
+.dashboard-welcome .dw-a2hs {
+    margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.5; color: var(--muted);
+}
 @media (max-width: 560px) {
     .dashboard-welcome .dw-step { grid-template-columns: auto 1fr; }
-    .dashboard-welcome .dw-step .btn { grid-column: 1 / -1; margin-left: 36px; margin-top: 0.4rem; }
+    /* 字の左端にそろえる = 番号の丸 26px + 間 0.8rem */
+    .dashboard-welcome .dw-actions { grid-column: 1 / -1; margin-left: calc(26px + 0.8rem); margin-top: 0.4rem; }
 }
 
 .dashboard-widget {
