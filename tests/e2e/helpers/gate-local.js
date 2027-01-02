@@ -111,9 +111,12 @@ export async function clearLocalCacheForTest(page) {
 }
 
 /** 「フォルダを選択」を押し、［変更を適用］で決めて、読み直しが済むまで待つ (イシュー#1208)。空のフォルダで箱が出たら「保存する」を選ぶ。
+ * どことも合わせた印の無い端末に物が在り、フォルダにも物が在る時は「どちらを使うか」の窓が出る。「読み込む」を選び、保存先が決まるまで待つ
+ * (答えないまま URL を変えると、窓が閉じて断った事になり、前の保存先へ戻してもう1回読み直す)。
  * 今と同じフォルダを選び直した時は、その場でつながるので、適用は押さない。設定を開いていなくても使える (ボタンへ直に click を送る)。
- * @param {import('@playwright/test').Page} page */
-export async function chooseFolderForTest(page) {
+ * @param {import('@playwright/test').Page} page
+ * @param {{ decided?: boolean }} [opts] decided: false = 読み直した所で返す (フォルダへの書き込みを止めていて、決まるのを待てない時) */
+export async function chooseFolderForTest(page, { decided = true } = {}) {
     const path = () => page.locator('#obsidian-sync-path').textContent();
     const before = await path();
     await page.locator('#obsidian-sync-btn').dispatchEvent('click');
@@ -129,6 +132,14 @@ export async function chooseFolderForTest(page) {
     if (!(await reloaded())) await save.click();
     await expect.poll(reloaded, { message: '読み直す', timeout: 30_000 }).toBe(true);
     await waitForAppLoaded(page);
+    if (!decided) return;
+    const ask = page.locator('#load-conflict-dialog');
+    const settled = () => page.evaluate(() => !SyncConfigManager.pendingSwitch());
+    await expect.poll(async () => (await settled()) || (await ask.isVisible()), { message: '窓が出るか、保存先が決まる', timeout: 30_000 }).toBe(true);
+    if (!(await settled())) {
+        await ask.locator('.cfm-remote').click();
+        await expect.poll(settled, { message: '「読み込む」で保存先が決まる' }).toBe(true);
+    }
     // 起動の画面が消えるまで待つ: 適用した直後の端末は空なので、フォルダを読み終えてから画面 (開いていた設定) が出る。
     // 字は隠れている間に先に入るため、字だけを待って Esc を押すと、効かないまま後から設定が開く (イシュー#1208)
     await page.locator('#loading').waitFor({ state: 'hidden', timeout: 30_000 });

@@ -115,7 +115,7 @@ test('空のフォルダを初めてつないで、最初の保存の前に本�
     });
     await bootAppForTest(page);
     // 空のフォルダをつなぐ (アプリの「フォルダを選択」→「変更を適用」と同じ処理・初期化が終わるのは待たない)
-    await chooseFolderForTest(page);
+    await chooseFolderForTest(page, { decided: false });
     await expect.poll(() => page.evaluate(() => window.testFolderWriteGate.held)).toBeGreaterThan(0); // 初期化の書き込みが止まっている
     try {
         await addBookByUi(page, BOOK);

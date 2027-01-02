@@ -355,6 +355,25 @@ test.describe('フォルダ', () => {
         expect(await deviceBooks(page)).toEqual(B3);
     });
 
+    test('フォルダへ変えた時の読み直しは1回だけ。選ぶ窓に答えた後も、開いた本が消えない', async ({ page }) => {
+        await boot(page);
+        await logout(page);
+        await dropMarks(page);
+        await fillFolder(page, 'X', 'B', 3);
+        await pickFolder(page, 'X');
+        let loads = 0;
+        page.on('load', () => { loads += 1; });
+        await applyFolder(page).click();
+        await conflict(page).locator('.cfm-remote').click(WAIT);
+        await shown(page, CHANGED.local);
+        await page.evaluate((a) => { location.hash = `#book/${a}`; }, B3[0]);
+        const edit = page.locator(`#app-detail .edit-mode-btn[data-asin="${B3[0]}"]`);
+        await expect(edit).toBeVisible();
+        await page.waitForTimeout(10_000); // 遅れて読み直さない事を見る
+        expect(loads).toBe(1);
+        await expect(edit).toBeVisible();
+    });
+
     test('印の無い端末からフォルダへ変え、「上書き」を選ぶと、端末の本がフォルダに入る', async ({ page }) => {
         await unmarkedToFolder(page);
         await conflict(page).locator('.cfm-local').click();
