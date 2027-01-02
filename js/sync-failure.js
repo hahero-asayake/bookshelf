@@ -16,13 +16,16 @@
     // 自動の再試行の間隔 (1回目の失敗の5秒後・その15秒後・その45秒後の3回)。実測前の仮の値。
     const RETRY_DELAYS_MS = [5000, 15000, 45000];
     const RETRYING_MESSAGE = '保存できていない変更を、自動で保存し直しています。';
+    const PAGE_MOVED_MESSAGE = '別のタブで保存先が変わったため、保存を止めています。';
     // op＝止めた操作の名前 (push 済みの記事の削除も同じ所で止まる・イシュー#1022)
     const holdPublishMessage = (op) => `保存先とこの端末の両方が変わっているため、${op}を止めました。状態バーの「選ぶ」で使う内容を選んでから、もう一度${op}してください。`;
 
     // 保存先へ書くのを止めている間 (利用者が3択で選ぶまで書かない) の印。失敗とは別の名前1つにまとめ、
     // 止めている理由 (reason) で種類を分ける: 'load-conflict' = 読込時の3択 (イシュー#602)・'sync-conflict' = 書き込み時の3択 (イシュー#616)
+    // 'unread' = 読込がまだ通っていない・'page-moved' = 別のタブで保存先が替わった・'empty-unconfirmed' = 空の保存先 (イシュー#1166)
     function holdError(reason) {
-        const e = new Error(`sync hold: ${reason}`); // 利用者には出さない (出す文は classify の message)
+        // 利用者には出さない (出す文は classify の message)。page-moved だけは、失敗の文をそのまま出す所 (記事・読書ノート) が在るので文にする
+        const e = new Error(reason === 'page-moved' ? PAGE_MOVED_MESSAGE : `sync hold: ${reason}`);
         e.name = 'SyncHoldError';
         e.reason = reason;
         return e;
@@ -36,6 +39,14 @@
             if (error.reason === 'empty-unconfirmed') {
                 return { kind: 'empty-unconfirmed', retryable: false, reconnect: false, actionLabel: '確認',
                     message: '保存先にデータが見つからないため、保存を止めています。' };
+            }
+            // 起動の読込が1回も通っていない。見ていない中身を上書きしないよう書かずに止め、読込をやり直す。やり直しは保存の再試行と同じ間隔 (イシュー#1166)
+            if (error.reason === 'unread') {
+                return { kind: 'unread', retryable: true, reconnect: false, actionLabel: '確認',
+                    message: '保存先をまだ読み込めていないため、保存を止めています。' };
+            }
+            if (error.reason === 'page-moved') {
+                return { kind: 'page-moved', retryable: false, reconnect: false, actionLabel: '確認', message: PAGE_MOVED_MESSAGE };
             }
             if (error.reason === 'sync-conflict') {
                 return { kind: 'sync-conflict', retryable: false, reconnect: false, hold: true, actionLabel: '選ぶ',
@@ -97,7 +108,7 @@
         return RETRY_DELAYS_MS;
     }
 
-    const api = { classify, loadFailure, retryDelays, holdError, RETRY_DELAYS_MS, RETRYING_MESSAGE, holdPublishMessage };
+    const api = { classify, loadFailure, retryDelays, holdError, RETRY_DELAYS_MS, RETRYING_MESSAGE, PAGE_MOVED_MESSAGE, holdPublishMessage };
     if (typeof window !== 'undefined') window.SyncFailure = api;
     if (typeof globalThis !== 'undefined') globalThis.SyncFailure = api;
 })();

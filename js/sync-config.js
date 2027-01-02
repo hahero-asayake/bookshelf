@@ -43,6 +43,9 @@ const DESTINATION_NOTICE = {
     kept: '何も送らず、保存先は変わりません。',
     unreadable: 'ログインしました。データを読み込めなかったため、保存先は未設定のままです。'
 };
+// このページを開いた時の保存先 (rememberPage) と、替わったと分かった時に呼ぶ物 (onPageMoved)。イシュー#1166
+let pageDestination = null;
+let pageMovedHook = null;
 const DESTINATION_VIA_NOTICE = { 'login-auto': 'decided', 'login-save': 'decided', 'login-ask': 'decided', 'login-restore': 'restored' };
 
 class SyncConfigManager {
@@ -131,7 +134,7 @@ class SyncConfigManager {
     static setMethod(method, base, opts) {
         const before = SyncConfigManager.load();
         const next = { ...(base || before), method, methodChosen: true };
-        SyncConfigManager.save(next);
+        SyncConfigManager._saveOwn(next);
         const to = SyncConfigManager.destinationKey(next);
         if (SyncConfigManager.destinationKey(before) === to) return;
         // トークンとハブの接続情報は控えない (接続は保存先と別・イシュー#630。トークンは更新されていることがある)
@@ -171,7 +174,7 @@ class SyncConfigManager {
         const { method, methodChosen, github } = pending.prev;
         const next = { ...cfg, method, methodChosen: true, github: { ...(cfg.github || {}), ...github } };
         if (!methodChosen) delete next.methodChosen;
-        SyncConfigManager.save(next);
+        SyncConfigManager._saveOwn(next);
         return 'restored';
     }
 
@@ -280,7 +283,38 @@ class SyncConfigManager {
     static resetMethod(base) {
         const cfg = { ...(base || SyncConfigManager.load()), method: 'local' };
         delete cfg.methodChosen;
-        SyncConfigManager.save(cfg);
+        SyncConfigManager._saveOwn(cfg);
+    }
+
+    // ===== 開いた後に保存先が替わったページ (イシュー#1166) =====
+    // 保存先の設定と端末の控えは、同じ端末のタブで共通。別のタブで保存先 (方式・アカウント) が替わると、開いたままのページの中身は
+    // 前の保存先の物なのに、書く先は新しい保存先になる。書く直前に pageMoved() で比べ、替わっていたら端末にも保存先にも書かない。
+
+    static _destinationNow() {
+        return SyncConfigManager.isConfigured() ? SyncConfigManager.destinationKey(SyncConfigManager.load()) : 'unset';
+    }
+
+    /** このページの保存先を覚える (アプリが起動で1回呼ぶ)。覚えていない間の pageMoved() は false */
+    static rememberPage() { pageDestination = SyncConfigManager._destinationNow(); }
+
+    /** 替わったと分かった時に呼ぶ物を1つ登録する (知らせを出す) */
+    static onPageMoved(fn) { pageMovedHook = typeof fn === 'function' ? fn : null; }
+
+    /** このページを開いた後に、保存先が替わったか。書く前に必ずこれを通す (判定はここの1か所)。
+     *  quiet: 知らせを出さない (ページを離れる時)
+     * @param {{ quiet?: boolean }} [opts] @returns {boolean} */
+    static pageMoved({ quiet = false } = {}) {
+        if (pageDestination === null || pageDestination === SyncConfigManager._destinationNow()) return false;
+        if (!quiet && pageMovedHook) pageMovedHook();
+        return true;
+    }
+
+    // このページの操作で保存先を決めた・戻した・外した時の書き込み。自分で替えた分は「替わった」に数えない。
+    // 既に別のタブで替わっていた時は覚え直さない (前の保存先の中身のまま、書けるようにしない)
+    static _saveOwn(config) {
+        const own = pageDestination !== null && !SyncConfigManager.pageMoved({ quiet: true });
+        SyncConfigManager.save(config);
+        if (own) SyncConfigManager.rememberPage();
     }
 
     static defaults() {

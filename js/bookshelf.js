@@ -240,6 +240,7 @@ class VirtualBookshelf {
         this.itemFilters = { read: new Set(), memo: new Set(), source: new Set(), shelf: new Set(), acquired: new Set() };
         // 同期方式に応じた storage 構築 (LocalFS / GitHub / ...)
         this.syncConfig = SyncConfigManager.load();
+        this._watchPageDestination();
         let initialAdapter = SyncConfigManager.buildAdapter(this.syncConfig);
         // GitHub/ハブ設定が不完全 (未ログイン等) なフォールバック。元は何に繋ごうとしていたかを記録し、
         // 「保存先が未設定です」を出す場面で状況に合った文言 (例:「ハブにログインしていません」) に出し分ける。
@@ -402,6 +403,7 @@ class VirtualBookshelf {
             const flushOnLeave = () => {
                 // 読書ノート: 書きかけを端末に残し、待たずに保存先へ送る (イシュー#1173)
                 if (typeof this._bookMemoLeaveFlush === 'function') this._bookMemoLeaveFlush();
+                if (SyncConfigManager.pageMoved({ quiet: true })) return; // 別のタブで保存先が替わったページは送らない (イシュー#1166)
                 if (this._syncDebounceTimer) {
                     clearTimeout(this._syncDebounceTimer);
                     this._syncDebounceTimer = null;
@@ -2182,7 +2184,7 @@ class VirtualBookshelf {
         });
         if (!okBulkExclude) return;
         asins.forEach(a => this._excludeAsinCore(a));
-        localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.bookManager.library));
+        if (!SyncConfigManager.pageMoved()) localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.bookManager.library)); // イシュー#1166
         this.books = this.bookManager.getAllBooks();
         await this.saveUserData();
         // 1冊ずつの除外 (excludeBook) と同じく、1冊ごとに知らせる (イシュー#670・一括だけ出していなかった)
@@ -3978,6 +3980,7 @@ class VirtualBookshelf {
     // opts.deviceOnly: 端末ごとの見た目の好みだけを変えた時。localStorage には残すが同期は走らせない
     // (同期先へ書く内容が変わらないのに全ファイルを送り直さない・開いたままの別端末の古い内容で上書きしない。イシュー#387)
     async saveUserData(opts = {}) {
+        if (SyncConfigManager.pageMoved()) return; // 別のタブで保存先が替わった: 端末にも保存先にも書かない (イシュー#1166)
         this._stampChangedKeys();
         // 端末ごとの設定は localStorage の専用キーへ (同期しない)
         try {
@@ -4003,6 +4006,31 @@ class VirtualBookshelf {
             // 次に保存先を読んだ時に、手元を黙って捨てずに _decideLoadedState で決めるため (イシュー#602)
             this._markPendingLocal();
         }
+    }
+
+    // ===== 開いた後に保存先が替わったページ (イシュー#1166) =====
+    // 判定は SyncConfigManager.pageMoved の1か所。書く所は、その直前に呼ぶ。替わっていたら書かずに、閉じるまで残る知らせを1つ出す。
+    // 自動では読み直さない (打っている途中の字が画面から消えるため)
+    _watchPageDestination() {
+        SyncConfigManager.rememberPage();
+        SyncConfigManager.onPageMoved(() => this._showPageMoved());
+        const check = () => { if (!SyncConfigManager.pageMoved()) this._hidePageMoved(); };
+        // 打つ前に気づけるように、別のタブで設定が変わった時と、タブが前に出た時にも1回比べる
+        window.addEventListener('storage', (e) => { if (e.key === 'bookshelf_sync' || e.key === null) check(); });
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    }
+
+    _showPageMoved() {
+        if (this._pageMovedToast && this._pageMovedToast.isConnected) return;
+        this._pageMovedToast = toast(window.SyncFailure.PAGE_MOVED_MESSAGE, {
+            type: 'warn', duration: Infinity, action: { label: '読み直す', onClick: () => location.reload() }
+        });
+    }
+
+    // 元の保存先に戻った (別のタブで箱を断ったなど)
+    _hidePageMoved() {
+        if (this._pageMovedToast) this._pageMovedToast.remove();
+        this._pageMovedToast = null;
     }
 
     _markPendingLocal() {
@@ -4070,6 +4098,7 @@ class VirtualBookshelf {
     // exportDate は本の一覧が変わった時だけ進む。印は、書く物がある保存のたびに進む。どちらかが控えと違えば
     // 「保存先は変わった」と見る。exportDate も見続けるのは、印を書かない古い版のアプリの保存に気づくため
     _writeSyncBase(exportDate, stamp) {
+        if (SyncConfigManager.pageMoved()) return; // 送っている間に替わった: 端末の印は新しい保存先の物 (イシュー#1166)
         try {
             localStorage.setItem('virtualBookshelf_syncBase', JSON.stringify({ target: this._syncBaseTarget(), exportDate: exportDate || null, stamp: stamp || null }));
         } catch (e) {}
@@ -4193,6 +4222,7 @@ class VirtualBookshelf {
             // 手元で消した本棚・長文メモの削除待ちは、次の保存の時に「いまある本棚・本のファイルは消さない」で外れる
             // (takeBookshelfFileDeletes の keepSlugs・takeBookMemoOps の keepPaths)
             this._applyLoadedState(state, { adoptRemote: true });
+            this.applyFilters(); // 本棚を開いたまま選んだ時も、並ぶ本を保存先の物に替える (イシュー#1166)
             this.updateDisplay();
             this.updateStats();
             this.updateBookshelfSelector();
@@ -4331,6 +4361,29 @@ class VirtualBookshelf {
         return () => { this._bootLoads.delete(p); end(); };
     }
 
+    _isRemoteSync() {
+        return this.syncMethod === 'hub' || this.syncMethod === 'github';
+    }
+
+    // 保存の口で書かずに止めた時に、起動の読込をやり直す (イシュー#1166)。やり直しは、1回の止めにつき1回だけ。起動の読込が走っている間
+    // (箱が出ている間を含む) は始めない＝保存と読込が互いをやり直し合わない
+    _restartBootLoad() {
+        if (this._bootRecheck) return;
+        this._bootRecheck = true;
+        setTimeout(() => {
+            if (this._bootLoads && this._bootLoads.size > 0) { this._bootRecheck = false; return; }
+            this.initSync().catch((e) => console.error('initSync (保存を止めた後の読み直し):', e)).finally(() => { this._bootRecheck = false; });
+        }, 0);
+    }
+
+    // 今の保存先からの読込が通った。ここを通るまで、ハブと GitHub へは保存しない (syncToObsidianFolder・イシュー#1166)
+    _markLoaded() {
+        this._loadedDestination = this._syncBaseTarget();
+        this._loadAuthError = null;
+        // 読めていない・空だったために止めていた知らせは役目を終えた (この後の保存は、読込の場合分けが予約している)
+        if (this._syncFail && ['unread', 'empty-unconfirmed'].includes(this._syncFail.kind)) this._clearSyncFailure();
+    }
+
     async _waitBootLoads() {
         while (this._bootLoads && this._bootLoads.size > 0) await Promise.all([...this._bootLoads]);
     }
@@ -4359,6 +4412,7 @@ class VirtualBookshelf {
         }
         if (!this._pendingSync) return;
         this._pendingSync = false;
+        if (SyncConfigManager.pageMoved()) { this._lastSyncOk = false; return; } // 知らせは pageMoved が出す (イシュー#1166)
         this._syncInProgress = true;
         try {
             await this._ensureFreshGitHubToken();
@@ -4375,7 +4429,7 @@ class VirtualBookshelf {
             // 進行中に再要求されていれば再度実行
             if (this._pendingSync) {
                 this._scheduleSync();
-            } else if (this._lastSyncOk) {
+            } else if (this._lastSyncOk && !SyncConfigManager.pageMoved()) {
                 // 同期が成功し、保留も無くなったので未同期フラグを解除
                 try { localStorage.removeItem('virtualBookshelf_pendingSync'); } catch (e) {}
             }
@@ -4446,7 +4500,7 @@ class VirtualBookshelf {
         this._clearInitLoadFailed(); // 読み込みをやり直すたびに印を下ろす (失敗したら立て直す・イシュー#617)
         this.updateSyncStatus('loading', label);
         try {
-            const format = await this.storage.detectFormat();
+            let format = await this.storage.detectFormat();
             if (format === 'empty') {
                 // 別端末からの再ログイン直後などにハブが空に見えても、無確認で初期化しない
                 // (GitHub と対称。誤って既存アカウントを空データで上書きする事故を防ぐ)。
@@ -4466,17 +4520,22 @@ class VirtualBookshelf {
                         otherIsAccount: SyncConfigManager.markIsAccount(), email: hub.email
                     }));
                     if (!ok) return this._declineSwitch();
+                    // 箱が出ている間に、ほかの端末がこのアカウントへ入れていないかを読み直す。空でなければ作り直さず、読込の場合分けへ進む (イシュー#1166)
+                    format = await this.storage.detectFormat();
                     this.storage.releaseWrites();
                 }
+            }
+            if (format === 'empty') {
                 this._settledVia = SyncConfigManager.settlePendingSwitch();
                 await this.storage.initEmpty();
             } else {
+                answered = false; // 聞いたのは空のアカウントの時の事
                 this.storage.releaseWrites(); // 空でないと分かった (前の確認が例外で抜けて、止めたままの時・イシュー#1150)
                 if (format === 'pre-notes-split') await this.storage.migrateNotesSplit();
                 else if (format === 'legacy') await this.storage.migrateFromLegacy();
             }
-            const ticket = this._beginLoadRead();
-            const state = await this.storage.loadAll();
+            let ticket = this._beginLoadRead();
+            let state = await this.storage.loadAll();
             // 初期化だけ済んで中身の無いアカウントに、端末の物を黙って入れない。空のアカウントと同じ箱で聞く (イシュー#1166)。
             // 進んだ時は、アカウントに在るファイルを消さず、端末の物をふだんの保存の道で足す (初期化はやり直さない)
             if (!answered && this._needsBlankAccountConfirm(state)) {
@@ -4487,12 +4546,16 @@ class VirtualBookshelf {
                     otherIsAccount: SyncConfigManager.markIsAccount(), email: hub.email
                 }));
                 if (!ok) return this._declineSwitch();
+                // 箱が出ている間に、ほかの端末が入れた物を読み落とさない (イシュー#1166)
+                ticket = this._beginLoadRead();
+                state = await this.storage.loadAll();
                 this.storage.releaseWrites();
             }
             const fpBefore = this._renderFingerprint();
             const loaded = this._applyLoadedState(state, { ticket });
             // 前の保存先の読み・追い越された読み (イシュー#940): 当てていない。表示と同期欄は今の読みに任せる
             if (loaded === 'stale') return;
+            this._markLoaded();
             // イシュー#359 段階①: 同期先の内容が手元と同じなら一覧を作り直さない (800冊で約350ms・裏で走ると
             // スクロール位置や操作中の状態が飛ぶ)。変わった時は従来どおり全件 (差分描画は段階④)。
             if (loaded && fpBefore !== this._renderFingerprint()) {
@@ -4503,7 +4566,6 @@ class VirtualBookshelf {
                 this._refreshOpenDetailMemo();
             }
             this.updateSyncStatus('synced', label);
-            this._emptyRecheck = false; // 読込が通った。保存の口の「空の保存先の確かめ直し」を、次の止めでまた1回できるようにする
             // 読込が通った＝この保存先に決まった (イシュー#1150)。選ぶ窓で止めている間は、まだ決まっていない (イシュー#1166)
             if (!this._loadConflictHold) this._settleDestination();
             // 起動で後半 (移行・プラグイン) を飛ばしていたら、読込が通ったここで1回流す (電波が戻った時・状態バーと同期欄の「再試行」・イシュー#677)
@@ -4513,6 +4575,7 @@ class VirtualBookshelf {
         } catch (e) {
             console.error(`initCloudSync(${method}):`, e);
             const isAuthErr = (e && e.name === 'HubAuthError');
+            this._loadAuthError = isAuthErr ? e : null; // 読めていない間の保存の失敗は、ログイン切れの文で出す (イシュー#1166)
             // 同期欄にも状態バーと同じ文を出す (渡さないと保存の失敗の「保存できませんでした」になる)。
             // 「（要再接続）」は認証切れの時だけ。通信の失敗は電波が戻れば読み直す (_markInitLoadFailed・イシュー#653)
             if (isAuthErr) {
@@ -4618,7 +4681,7 @@ class VirtualBookshelf {
         this._clearInitLoadFailed(); // 読み込みをやり直すたびに印を下ろす (失敗したら立て直す・イシュー#617)
         this.updateSyncStatus('loading', label);
         try {
-            const format = await this.storage.detectFormat();
+            let format = await this.storage.detectFormat();
             if (format === 'empty') {
                 // イシュー#519: confirmDialog は overlay-manager のダイアログ帯 (--ov-z-dialog) に
                 // 載るため、起動中のローディング表示より常に前面に出る (z-index実測・docs/char/boot-flow.md §2)。
@@ -4626,7 +4689,10 @@ class VirtualBookshelf {
                 this.storage.holdWrites('empty-unconfirmed');
                 const ok = await window.confirmDialog({ message: `GitHub リポジトリ ${label} は空です。\n新規データで初期化しますか？`, okLabel: '初期化する' });
                 if (!ok) return this._declineSwitch();
+                format = await this.storage.detectFormat(); // 確認の間に入った物を作り直さない (ハブと同じ・イシュー#1166)
                 this.storage.releaseWrites();
+            }
+            if (format === 'empty') {
                 SyncConfigManager.settlePendingSwitch();
                 await this.storage.initEmpty();
             } else {
@@ -4640,6 +4706,7 @@ class VirtualBookshelf {
             const loaded = this._applyLoadedState(state, { ticket });
             // 前の保存先の読み・追い越された読み (イシュー#940): 当てていない。表示と同期欄は今の読みに任せる
             if (loaded === 'stale') return;
+            this._markLoaded();
             // イシュー#359 段階①: 同期先の内容が手元と同じなら一覧を作り直さない (800冊で約350ms・裏で走ると
             // スクロール位置や操作中の状態が飛ぶ)。変わった時は従来どおり全件 (差分描画は段階④)。
             if (loaded && fpBefore !== this._renderFingerprint()) {
@@ -4650,7 +4717,6 @@ class VirtualBookshelf {
                 this._refreshOpenDetailMemo();
             }
             this.updateSyncStatus('synced', label);
-            this._emptyRecheck = false; // ハブと同じ (イシュー#1166)
             // 読込が通った＝この保存先に決まった (イシュー#1150)。選ぶ窓で止めている間は、まだ決まっていない (イシュー#1166)
             if (!this._loadConflictHold) this._settleDestination();
             // 起動で後半 (移行・プラグイン) を飛ばしていたら、読込が通ったここで1回流す (電波が戻った時・状態バーと同期欄の「再試行」・イシュー#677)
@@ -4660,6 +4726,7 @@ class VirtualBookshelf {
             // 同期欄にも toast と同じ読込の失敗の文を出す (渡さないと保存の失敗の「保存できませんでした」になる)。
             // 「（要再接続）」は認証切れの時だけ。通信の失敗は電波が戻れば読み直す (下の _markInitLoadFailed・イシュー#653)
             const authErr = e instanceof GitHubAuthError;
+            this._loadAuthError = authErr ? e : null; // ハブと同じ (イシュー#1166)
             if (authErr) {
                 const authMsg = 'GitHub に接続できませんでした。\n「切断」してから、もう一度「GitHub に接続」を押してください。';
                 this.updateSyncStatus('reconnect', label, authMsg.replace('\n', ''));
@@ -4844,6 +4911,7 @@ class VirtualBookshelf {
     // opts.ticket: 読み始めの控え (_beginLoadRead)。前の保存先の読み・追い越された読みは当てずに 'stale' を返す
     //   (真の値＝呼び手は「読めなかった」の知らせを出さない。呼び手は 'stale' なら表示も同期欄も触らずに戻る・イシュー#940)
     _applyLoadedState(state, opts = {}) {
+        if (SyncConfigManager.pageMoved()) return 'stale'; // 別のタブで保存先が替わった: 前の保存先の中身を端末に書かない (イシュー#1166)
         if (!state.allBookshelf) return false;
         // 手元に未反映の編集がある時は、ここで保存先の内容を採らない (イシュー#602)。
         // 以前は未反映の印がある時だけ本棚の並び/所属とメモを手元優先にしていたが、本の追加・本棚の作成/削除・
@@ -5071,6 +5139,7 @@ class VirtualBookshelf {
     // 同期先への書き出し (LocalFS / GitHub Adapter 等、storage の adapter に委譲)
     async syncToObsidianFolder() {
         if (!this._isSyncReady()) return;
+        if (SyncConfigManager.pageMoved()) { this._lastSyncOk = false; throw window.SyncFailure.holdError('page-moved'); } // イシュー#1166
         // 起動の読込の途中なら、終わるまで待つ (イシュー#643)。読込で決まる保留・衝突・allInternalId を見てから
         // 下の判定をするため、入口で待つ (initEmpty だけを待つと、allInternalId が無いまま別の id を作る)
         await this._waitBootLoads();
@@ -5091,6 +5160,12 @@ class VirtualBookshelf {
             // 黙って戻ると呼び手 (_runPendingSync) が保存できたとみなして表示を消すので、止めている印のエラーで知らせる。
             // 同期欄は _onSyncFailed が「要再接続」ではなく理由の文にする (イシュー#639)
             throw window.SyncFailure.holdError('sync-conflict');
+        }
+        // 今の保存先からの読込が1回も通っていないページは、見ていない中身を上書きするので書かない (イシュー#1166)。
+        // 端末の控えと未反映の印は残し、起動の読込をやり直す。読めれば、そこの場合分け (箱・選ぶ窓・手元を送る) が決める
+        if (this._isRemoteSync() && this._loadedDestination !== this._syncBaseTarget()) {
+            this._restartBootLoad();
+            throw this._loadAuthError || window.SyncFailure.holdError('unread');
         }
         try {
             // LocalFS 時のみ FS permission を確認 (GitHub Adapter は token ベースなので不要)
@@ -5118,16 +5193,8 @@ class VirtualBookshelf {
             if (format === 'empty' && !vanished) {
                 // ハブと GitHub では、保存の口で空の保存先を初期化しない (読込が通信で失敗した後などに、確認なしで初期化する道を塞ぐ)。
                 // 書かずに止め、起動の読込をやり直す＝空の保存先を使うかは、そこの1か所で決める (イシュー#1166)
-                if (this.syncMethod === 'hub' || this.syncMethod === 'github') {
-                    // やり直しは、1回の止めにつき1回だけ (読込が通るまで、次の保存では始めない)。起動の読込が走っている間
-                    // (箱が出ている間を含む) は始めない＝保存と読込が互いをやり直し合わない
-                    if (!this._emptyRecheck) {
-                        this._emptyRecheck = true;
-                        setTimeout(() => {
-                            if (this._bootLoads && this._bootLoads.size > 0) return;
-                            this.initSync().catch((e) => console.error('initSync (空の保存先の確かめ直し):', e));
-                        }, 0);
-                    }
+                if (this._isRemoteSync()) {
+                    this._restartBootLoad();
                     throw window.SyncFailure.holdError('empty-unconfirmed');
                 }
                 const { allInternalId } = await this.storage.initEmpty();
@@ -7582,7 +7649,7 @@ class VirtualBookshelf {
             return;
         }
         this._excludeAsinCore(asin);
-        localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.bookManager.library));
+        if (!SyncConfigManager.pageMoved()) localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.bookManager.library)); // イシュー#1166
         this.books = this.bookManager.getAllBooks();
 
         await this.saveUserData();
@@ -7629,7 +7696,7 @@ class VirtualBookshelf {
             this.bookManager.library.books.push(book);
         }
         this.bookManager.library.metadata.totalBooks = this.bookManager.library.books.length;
-        localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.bookManager.library));
+        if (!SyncConfigManager.pageMoved()) localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.bookManager.library)); // イシュー#1166
         this.books = this.bookManager.getAllBooks();
 
         if (!this.userData.bookOrder) this.userData.bookOrder = {};

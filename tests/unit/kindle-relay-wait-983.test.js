@@ -12,7 +12,7 @@ let toasts = [];
 beforeAll(async () => {
     globalThis.VirtualBookshelf = class {};
     globalThis.toast = (m, o) => { toasts.push([m, (o && o.type) || '']); };
-    globalThis.SyncConfigManager = { load: () => ({ hub: { apiBase: HUB } }) };
+    globalThis.SyncConfigManager = { load: () => ({ hub: { apiBase: HUB } }), pageMoved: () => false };
     await import('../../js/storage-adapter.js');
     await import('../../js/github-adapter.js');
     await import('../../js/storage.js');

@@ -561,7 +561,8 @@ class BookManager {
      * ライブラリデータをファイルに保存（エクスポート用）
      */
     async saveLibrary() {
-        // LocalStorage に保存
+        // LocalStorage に保存。別のタブで保存先が替わったページは、端末にも書かない (イシュー#1166)
+        if (typeof SyncConfigManager !== 'undefined' && SyncConfigManager.pageMoved()) return this.library;
         localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.library));
         
         // ダウンロード可能な形でエクスポート

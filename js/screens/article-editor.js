@@ -2965,6 +2965,7 @@ class _ArticleEditorMethods {
     }
 
     _artSaveDraftToLocalStorage() {
+        if (SyncConfigManager.pageMoved()) return; // 別のタブで保存先が替わった (イシュー#1166)
         try {
             const payload = {
                 id: this._artEditingId || null,
@@ -3010,6 +3011,7 @@ class _ArticleEditorMethods {
     // イシュー#599: 保存先へ届いた記事 (sentIds) の下書きを片付ける。送り始めた時刻 (sentAt) より後に書かれた下書きは
     // まだ送っていない入力なので残し、新規記事の印だけ外す (印が残ると、別の端末で削除された記事が甦る)
     _artSettleDeliveredDrafts(sentIds, sentAt) {
+        if (SyncConfigManager.pageMoved()) return; // 別のタブで保存先が替わった (イシュー#1166)
         const unsent = this._artNewUnsentIds();
         const written = this._artSessionDraftIds();
         sentIds.forEach((id) => {
@@ -3035,6 +3037,7 @@ class _ArticleEditorMethods {
     // 作り直した記事はすぐ保存先へ送り、届いたら下書きを消す (届かなければ残り、次に開いた時にまた拾う。id が同じなので
     // 二重にはならない)。題名も本文も空の下書きは拾わずに消す。
     async _artRecoverOrphanDrafts() {
+        if (SyncConfigManager.pageMoved()) return 0; // 別のタブで保存先が替わった (イシュー#1166)
         const unsent = this._artNewUnsentIds();
         let recovered = 0;
         try {
@@ -3086,6 +3089,7 @@ class _ArticleEditorMethods {
         // イシュー#599: 保存先でまだ確かめていない新規記事は、ストアの中身が下書きと同じ (同じ下書きから作った) なので
         // 復元しない。下書きも消さない (届く前にまたタブが落ちた時に、ここから作り直す)
         if (id && this._artNewUnsentIds().has(id)) return false;
+        if (SyncConfigManager.pageMoved()) return false; // 別のタブで保存先が替わった (イシュー#1166)
         const key = this._artLocalDraftKey(id);
         let saved;
         try {

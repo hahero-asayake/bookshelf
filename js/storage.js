@@ -60,7 +60,11 @@ function readPendingRecords() {
     }
 }
 
+// 開いた後に、別のタブで保存先が替わったページか (判定は SyncConfigManager.pageMoved の1か所・イシュー#1166)
+const pageMoved = () => typeof SyncConfigManager !== 'undefined' && SyncConfigManager.pageMoved();
+
 function writePendingRecords(records) {
+    if (pageMoved()) return; // 前の保存先の削除を、新しい保存先へ残さない
     try {
         if (records.length) localStorage.setItem(PENDING_SHELF_DELETES_KEY, JSON.stringify(records));
         else localStorage.removeItem(PENDING_SHELF_DELETES_KEY);
@@ -110,6 +114,7 @@ class BookshelfStorage {
     serialWrite(fn) {
         const run = this._writeTail.then(() => {
             if (this._writeHold) throw BookshelfStorage._holdError(this._writeHold);
+            if (pageMoved()) throw BookshelfStorage._holdError('page-moved'); // 本・記事・読書ノート・拡張の書き込みは全部ここを通る (イシュー#1166)
             return fn();
         });
         this._writeTail = run.then(() => {}, () => {});

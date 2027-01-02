@@ -347,7 +347,11 @@ class BookshelfPluginAPI {
         // ms は 0〜60000 に丸める (数でなければ 400)
         let wait = (typeof ms === 'number' && Number.isFinite(ms)) ? ms : 400;
         wait = Math.min(60000, Math.max(0, wait));
-        window.PendingSave.schedule(key, fn, wait);
+        // 別のタブで保存先が替わったページでは走らせない (fn が端末に書く控えは、前の保存先の中身・イシュー#1166)
+        window.PendingSave.schedule(key, (info) => {
+            if (typeof SyncConfigManager !== 'undefined' && SyncConfigManager.pageMoved()) return undefined;
+            return fn(info);
+        }, wait);
         reg.pendingSaveNames.add(name);
         return true;
     }
