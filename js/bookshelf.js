@@ -897,6 +897,7 @@ class VirtualBookshelf {
         if (addManuallyBtn) {
             addManuallyBtn.addEventListener('click', () => this.addBookManually());
             this._bindManualReadKind();
+            this._bindAddBookReasons();
         }
 
         // ASIN自動取得ボタン
@@ -8839,7 +8840,8 @@ class VirtualBookshelf {
 
         this._resetManualReadKind();
 
-        // ASINステータスをリセット
+        // 足せない理由と ASINステータスをリセット
+        this._clearAddBookReasons();
         const asinStatus = document.getElementById('asin-status');
         if (asinStatus) asinStatus.style.display = 'none';
 
@@ -8903,15 +8905,60 @@ class VirtualBookshelf {
         const result = this.bookManager.normalizeBookNumber(input.value);
         const status = document.getElementById('asin-status');
         if (!result.ok) {
-            this.showASINStatus('error', result.error);
-            // ［追加する］は画面の下に在るので、欄と理由が見える所まで戻す
-            input.focus();
-            status.scrollIntoView?.({ block: 'nearest' });
+            this._setAddBookReason(input, result.error);
+            this._focusAddBookReason();
             return null;
         }
+        this._setAddBookReason(input, '');
         if (status.classList.contains('error')) status.style.display = 'none';
         input.value = result.asin;
         return result.asin;
+    }
+
+    /**
+     * 足せない理由を、欄のすぐ下 (欄の data-reason-box が指す所) に出す。空の字を渡すと消す (イシュー#1181)。
+     * 直すまで残す。番号の欄の置き場は［自動取得］の知らせと同じなので、理由が出ていない時は触らない
+     */
+    _setAddBookReason(input, text) {
+        if (!text && !input.hasAttribute('aria-invalid')) return;
+        const box = document.getElementById(input.dataset.reasonBox);
+        if (box.id === 'asin-status') {
+            clearTimeout(this._asinStatusTimer); // ［自動取得］の知らせを5秒で消す時計に、理由を消させない
+            box.className = 'asin-status error';
+        }
+        box.textContent = text;
+        box.style.display = text ? 'block' : 'none';
+        if (text) {
+            input.setAttribute('aria-invalid', 'true');
+            input.setAttribute('aria-describedby', box.id);
+        } else {
+            input.removeAttribute('aria-invalid');
+            input.removeAttribute('aria-describedby');
+        }
+    }
+
+    /** 理由の出ている一番上の欄へ移る。［追加する］は画面の下に在るので、理由が見える所まで戻す。理由が無ければ false */
+    _focusAddBookReason() {
+        const input = document.querySelector('#add-book-modal [aria-invalid="true"]');
+        if (!input) return false;
+        input.focus();
+        document.getElementById(input.dataset.reasonBox).scrollIntoView?.({ block: 'nearest' });
+        return true;
+    }
+
+    _clearAddBookReasons() {
+        document.querySelectorAll('#add-book-modal [data-reason-box]').forEach((input) => this._setAddBookReason(input, ''));
+    }
+
+    /** 欄を打ち直したら、その欄の理由を消す。読了日は、3択を選び直した時も消す */
+    _bindAddBookReasons() {
+        document.querySelectorAll('#add-book-modal [data-reason-box]').forEach((input) => {
+            input.addEventListener('input', () => this._setAddBookReason(input, ''));
+        });
+        const date = document.getElementById('manual-acquired-date');
+        document.querySelectorAll('#add-book-modal input[name="manual-read-kind"]').forEach((radio) => {
+            radio.addEventListener('change', () => this._setAddBookReason(date, ''));
+        });
     }
 
     /**
@@ -8937,6 +8984,7 @@ class VirtualBookshelf {
 
             // フィールドに情報を設定
             titleInput.value = bookData.title;
+            if (bookData.title) this._setAddBookReason(titleInput, '');
             authorsInput.value = bookData.authors;
 
             // 取得結果に応じてメッセージを表示
@@ -8976,7 +9024,7 @@ class VirtualBookshelf {
         }
     }
 
-    /** 手で足す本の「読み終えた日」の3択を初めの「なし」へ戻し、日付の欄を空にする (イシュー#929) */
+    /** 手で足す本の「読了日」の3択を初めの「なし」へ戻し、日付の欄を空にする (イシュー#929) */
     _resetManualReadKind() {
         const d = document.getElementById('manual-acquired-date');
         if (d) d.value = '';
@@ -9001,37 +9049,44 @@ class VirtualBookshelf {
      * 手動入力で書籍を追加
      */
     async addBookManually() {
-        const title = document.getElementById('manual-title').value.trim();
+        const addButton = document.getElementById('add-manually');
+        if (addButton.disabled) return; // ［追加中］
+        const titleInput = document.getElementById('manual-title');
+        const title = titleInput.value.trim();
         const authors = document.getElementById('manual-authors').value.trim();
         const imageUrl = document.getElementById('manual-image-url')?.value.trim() || '';
-        // 「読み終えた日」の3択 (イシュー#929)。radio が正＝「不明」「なし」の時は日付の欄に値が残っていても使わない。
+        // 「読了日」の3択 (イシュー#929)。radio が正＝「不明」「なし」の時は日付の欄に値が残っていても使わない。
         // radio が無い時 (古い画面) は日付の欄の有無で決める
         const kindEl = document.querySelector('#add-book-modal input[name="manual-read-kind"]:checked');
-        const rawDate = document.getElementById('manual-acquired-date')?.value || '';
+        const dateField = document.getElementById('manual-acquired-date');
+        const rawDate = dateField?.value || '';
         const readKind = kindEl ? kindEl.value : (rawDate ? 'date' : 'none');
         const dateInput = readKind === 'date' ? rawDate : '';
 
         this._clearAddBookExcluded();
         const asin = this._takeManualBookNumber();
-        if (!asin) return;
-
-        const excluded = this._excludedBookByNumber(asin);
+        const excluded = asin && this._excludedBookByNumber(asin);
         if (excluded) {
+            this._clearAddBookReasons();
             this._showAddBookExcluded(excluded);
             return;
         }
 
-        if (!title) {
-            toast('タイトルが空です。');
-            return;
+        // 足せない理由は、当たる物を全部、その欄の下に出す (イシュー#1181)
+        if (asin && this.bookManager.library.books.some((b) => b.asin === asin)) {
+            this._setAddBookReason(document.getElementById('manual-asin'), 'この本はすでに蔵書にあります。');
         }
+        this._setAddBookReason(titleInput, title ? '' : 'タイトルが空です。');
+        if (dateField) this._setAddBookReason(dateField, readKind === 'date' && !dateInput ? '読了日が空です。' : '');
+        if (this._focusAddBookReason()) return;
 
-        if (readKind === 'date' && !dateInput) {
-            toast('読了日が空です。');
-            return;
-        }
+        // 行き先は、足している間に小窓を閉じても変えない (閉じると _addBookDest を忘れる)
+        const addBookDest = this._addBookDest;
+        const addButtonHtml = addButton.innerHTML;
+        addButton.disabled = true;
+        addButton.textContent = '追加中';
 
-        // 「読み終えた日」は端末のタイムゾーンの日付として読む (変換は bookManager が唯一の正・イシュー#631)
+        // 「読了日」は端末のタイムゾーンの日付として読む (変換は bookManager が唯一の正・イシュー#631)
         const acquiredTime = (dateInput ? this.bookManager.dateInputToAcquiredTime(dateInput) : null) ?? Date.now();
 
         try {
@@ -9063,15 +9118,15 @@ class VirtualBookshelf {
             }
 
             // 本棚の画面から開いた時の行き先 (開いている間に消された本棚には入れない)
-            const { shelfKey, smartKey } = this._addBookDest || {};
+            const { shelfKey, smartKey } = addBookDest || {};
             const smart = smartKey ? this._smartShelfOf(smartKey) : null;
             const dest = shelfKey && this.bookshelfManager.getById(shelfKey) ? this._addToShelfWithParents([newBook.asin], shelfKey)
-                : (this._addBookDest ? 'すべての本' : '');
+                : (addBookDest ? 'すべての本' : '');
             this.showAddBookSuccess(newBook, dest, smart ? `「${smart.label}」には条件に合う本だけが入ります。` : '');
 
             // 表示を更新
             this.books = this.bookManager.getAllBooks();
-            // 「読み終えた日」は読了の日にも入れる (READ・acquiredTime は今のまま・イシュー#866)。検査は saveReadDate と同じ。
+            // 「読了日」は読了の日にも入れる (READ・acquiredTime は今のまま・イシュー#866)。検査は saveReadDate と同じ。
             // 保存はこの後の saveUserData の1回にまとめる (通らない日は入れない＝読了の日は不明)
             // 「不明」は印 readMark 'unknown' を同じ口で書く。「なし」は何も書かない (印 'none' を書くと後で★を付けても
             // 読了にならない＝★を付けたら読了 (ADR-198) とずれる。新しい本は書かなくても読了でない・イシュー#929)
@@ -9092,6 +9147,13 @@ class VirtualBookshelf {
         } catch (error) {
             console.error('追加エラー:', error);
             toast(`本を追加できませんでした（${error.message}）。`);
+        } finally {
+            // 足す処理はすぐ終わるので、2度押しの2回目を受けないだけの間を置いてから戻す
+            await new Promise((done) => setTimeout(done, 400));
+            addButton.innerHTML = addButtonHtml;
+            addButton.disabled = false;
+            // 押せなくした時に外れたフォーカスを戻す (ほかへ移っていたら触らない)
+            if (document.activeElement === document.body && addButton.offsetParent) addButton.focus();
         }
     }
 

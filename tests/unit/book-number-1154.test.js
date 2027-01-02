@@ -97,7 +97,7 @@ describe('画面の口', () => {
     let toasts;
     beforeAll(() => {
         const src = read('js/bookshelf.js');
-        const body = ['_takeManualBookNumber', 'showASINStatus', 'addBookManually', 'saveBookChanges',
+        const body = ['_takeManualBookNumber', '_setAddBookReason', '_focusAddBookReason', '_clearAddBookReasons', 'showASINStatus', 'addBookManually', 'saveBookChanges',
             '_excludedBookByNumber', '_showAddBookExcluded', '_clearAddBookExcluded'].map((n) => methodSource(src, n)).join('\n');
         App = new Function('toast', `return class { ${body} }`)((m) => toasts.push(m));
     });
@@ -127,9 +127,10 @@ describe('画面の口', () => {
 
     describe('手で足す', () => {
         async function add(app, number) {
-            document.body.innerHTML = '<input id="manual-asin"><div id="asin-status" style="display:none"></div>'
-                + '<input id="manual-title" value="新しい本"><input id="manual-authors" value="">'
-                + '<div id="add-book-results" style="display:none"></div>';
+            document.body.innerHTML = '<div id="add-book-modal"><input id="manual-asin" data-reason-box="asin-status"><div id="asin-status" style="display:none"></div>'
+                + '<input id="manual-title" data-reason-box="manual-title-reason" value="新しい本"><p id="manual-title-reason" style="display:none"></p>'
+                + '<input id="manual-authors" value=""><button id="add-manually">追加する</button>'
+                + '<div id="add-book-results" style="display:none"></div></div>';
             $('#manual-asin').value = number;
             await app.addBookManually();
             return app.bookManager.library.books.map((b) => b.asin);
@@ -141,7 +142,9 @@ describe('画面の口', () => {
         });
         it('978 の13桁の本が10桁で既に在る時は、2冊にならない', async () => {
             expect(await add(makeApp([OWNED]), '9784101010137')).toEqual(['4101010137']);
-            expect(toasts).toEqual(['本を追加できませんでした（この本はすでに蔵書にあります）。']);
+            expect($('#asin-status').textContent).toBe('この本はすでに蔵書にあります。');
+            expect($('#asin-status').style.display).toBe('block');
+            expect(toasts).toEqual([]);
         });
         it.each([['', 'empty'], ['410101013', 'length'], ['9791032700006', 'isbn979'], ['9784101010130', 'checksum']])(
             '「%s」は登録せず、理由を欄の下に出す', async (number, reason) => {

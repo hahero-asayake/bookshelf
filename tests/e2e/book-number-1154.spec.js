@@ -60,7 +60,8 @@ test.describe('パソコン', () => {
         }
         await test.step('登録済みの本を978 の13桁で入れても、2冊にならない', async () => {
             await enter(page, '978-4-10-101013-7', '同じ本');
-            await expect(page.locator('.toast', { hasText: '本を追加できませんでした' })).toBeVisible();
+            await expect(status(page)).toHaveText('この本はすでに蔵書にあります。');
+            await expect(status(page)).toBeVisible();
             expect(await savedAsins(page)).toEqual([...saved].sort());
         });
     });

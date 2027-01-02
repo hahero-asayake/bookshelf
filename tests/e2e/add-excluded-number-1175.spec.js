@@ -342,12 +342,13 @@ test.describe('今までどおり', () => {
         await expect(exclusionRow(page, A.asin).locator('.exclusion-title')).toHaveText(A.title);
     });
 
-    test('1175-T4b 蔵書に在る番号を手動で足すと、今の知らせが出て、断りの箱は出ない', async ({ page }) => {
+    test('1175-T4b 蔵書に在る番号を手動で足すと、番号の欄の下に理由が出て、断りの箱は出ない', async ({ page }) => {
         await bootHub(page);
         await exclude(page, A, 2);
         await openManualAdd(page);
         await addByHand(page, B.asin);
-        await expect(toastOf(page, '本を追加できませんでした（この本はすでに蔵書にあります）。')).toBeVisible();
+        await expect(page.locator('#asin-status')).toHaveText('この本はすでに蔵書にあります。');
+        await expect(page.locator('#asin-status')).toBeVisible();
         await expect(results(page)).not.toContainText(REFUSED);
         await expect(restoreButton(page)).toHaveCount(0);
         await expectCount(page, 2);

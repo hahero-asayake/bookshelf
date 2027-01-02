@@ -178,7 +178,7 @@ for (const width of [1280, 390]) {
         expect(m.tops[0]).toBeLessThan(m.tops[1]);
         expect(m.tops[1]).toBeLessThan(m.tops[2]);
         // 名前: fieldset の legend と日付の欄の aria-label
-        await expect(modal(page).getByRole('group', { name: '読み終えた日（任意）' })).toBeVisible();
-        await expect(modal(page).getByLabel('読み終えた日の日付')).toBeVisible();
+        await expect(modal(page).getByRole('group', { name: '読了日（任意）' })).toBeVisible();
+        await expect(modal(page).getByLabel('読了日の日付')).toBeVisible();
     });
 }

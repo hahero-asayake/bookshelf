@@ -505,7 +505,7 @@ describe('READ_CHOICES と手で足す本の「読み終えた日」の radio', 
         const line = block.slice(block.indexOf('<div class="bd-readdate-line">'), block.indexOf('</div>', block.indexOf('<div class="bd-readdate-line">')));
         expect(line).toContain('value="date"');
         expect(line).toContain('id="manual-acquired-date"');
-        expect(block).toMatch(/<legend>読み終えた日（任意）<\/legend>/);
+        expect(block).toMatch(/<legend>読了日（任意）<\/legend>/);
     });
     it('値は readMark の印と日付の3つ (unknown・none は readMarkValue が読める)', () => {
         expect(NF.READ_CHOICES.map((c) => c.value)).toEqual(['date', 'unknown', 'none']);

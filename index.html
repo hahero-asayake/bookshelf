@@ -1458,42 +1458,44 @@
         <div class="modal-content">
             <button class="modal-close" id="add-book-modal-close">×</button>
             <div class="modal-header">
-                <h2><span class="h-icon" data-icon="plus" data-icon-size="20"></span>手動で本を追加</h2>
+                <h2><span class="h-icon" data-icon="plus" data-icon-size="20"></span>本を手動で追加</h2>
             </div>
             <div class="modal-body">
                 <!-- 灰色カード枠と見出しは廃止 (C-277)。設定と同じ「ラベル→入力→ヒント」の縦積みに -->
                 <div class="form-group">
                     <label for="manual-asin">ASIN（Amazon の商品番号）</label>
                     <div class="asin-input-container">
-                        <input type="text" id="manual-asin" placeholder="B0XXXXXXXX" />
+                        <input type="text" id="manual-asin" data-reason-box="asin-status" placeholder="B0XXXXXXXX" />
                         <button type="button" id="fetch-book-info" class="btn btn-small btn-secondary"><span class="h-icon" data-icon="download" data-icon-size="14"></span>自動取得</button>
                     </div>
-                    <p class="memo-config-hint">商品 URL の10桁か本の ISBN です。「自動取得」でタイトルが入ります。</p>
                     <div class="asin-status" id="asin-status" role="status" style="display: none;"></div>
+                    <p class="memo-config-hint">商品 URL の10桁か本の ISBN です。「自動取得」でタイトルが入ります。</p>
                 </div>
                 <div class="form-group">
                     <label for="manual-title">タイトル</label>
-                    <input type="text" id="manual-title" placeholder="書籍タイトル" />
+                    <input type="text" id="manual-title" data-reason-box="manual-title-reason" placeholder="書籍タイトル" />
+                    <p class="asin-status error" id="manual-title-reason" role="alert" style="display: none;"></p>
                 </div>
                 <div class="form-group">
-                    <label for="manual-authors">著者（空欄可）</label>
+                    <label for="manual-authors">著者（任意）</label>
                     <input type="text" id="manual-authors" placeholder="著者名" />
                 </div>
                 <div class="form-group">
-                    <label for="manual-image-url">表紙画像の URL（空欄可）</label>
+                    <label for="manual-image-url">表紙画像の URL（任意）</label>
                     <input type="url" id="manual-image-url" placeholder="空欄なら ASIN から自動で表示します" />
                 </div>
                 <div class="manual-readdate">
                     <!-- 3択の値と字は NoteFields.READ_CHOICES と同じ (イシュー#929・単体テストで突き合わせる)。並びは本の詳細の読了日の行と同じ -->
                     <fieldset class="bd-readdate-set">
-                        <legend>読み終えた日（任意）</legend>
+                        <legend>読了日（任意）</legend>
                         <div class="bd-readdate-line">
                             <label class="bd-readdate-opt"><input type="radio" class="bd-readdate-radio" name="manual-read-kind" value="date"><span>日付</span></label>
-                            <input type="date" id="manual-acquired-date" class="bd-readdate-input" aria-label="読み終えた日の日付" />
+                            <input type="date" id="manual-acquired-date" data-reason-box="manual-date-reason" class="bd-readdate-input" aria-label="読了日の日付" />
                         </div>
                         <label class="bd-readdate-opt"><input type="radio" class="bd-readdate-radio" name="manual-read-kind" value="unknown"><span>不明（読んだが日は分からない）</span></label>
                         <label class="bd-readdate-opt"><input type="radio" class="bd-readdate-radio" name="manual-read-kind" value="none" checked><span>なし（読んでいない）</span></label>
                     </fieldset>
+                    <p class="asin-status error" id="manual-date-reason" role="alert" style="display: none;"></p>
                     <p class="memo-config-hint">日付か「不明」で読了になります。日付が無い時は追加した日で並びます。</p>
                 </div>
                 <div class="modal-footer-actions">

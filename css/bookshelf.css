@@ -3851,10 +3851,13 @@ html.bs-likely-has-data #dashboard-welcome {
     border: 1px solid #c8e6c9;
 }
 
+/* 足せない理由は、欄のすぐ下の赤い字だけ (イシュー#1181) */
 .asin-status.error {
-    background-color: #ffebee;
-    color: #c62828;
-    border: 1px solid #ffcdd2;
+    margin: 4px 0 0;
+    padding: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--danger);
 }
 
 /* Pagination */
@@ -6451,6 +6454,15 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
     justify-content: flex-end;
     margin-top: 1.2rem;
 }
+
+/* 本を手動で追加・除外した本は、題の左端と中身の余白を16にそろえる (イシュー#1181)。1280×800 で、番号の理由が出ても［追加する］まで収まる */
+#add-book-modal .modal-header,
+#exclusions-modal .modal-header { margin-bottom: 0; padding-left: 16px; }
+#add-book-modal .modal-content .modal-body,
+#exclusions-modal .modal-content .modal-body { padding: 16px; }
+#fetch-book-info { min-height: 36px; border-radius: 8px; }
+/* 字が［追加中］に替わっても、幅を変えない */
+#add-manually { min-width: 105px; min-height: 36px; border-radius: 8px; }
 
 /* 除外一覧 (C-277: インラインスタイルからクラス化) */
 .exclusion-item {
