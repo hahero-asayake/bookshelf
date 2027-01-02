@@ -259,6 +259,20 @@ for (const [name, width, icon, words] of [['縦', 1280, false, ['上', '上へ',
     });
 }
 
+test('ページを開いたままボタンの並びが横から縦に替わると、順番の字も「左から」から「上から」に替わる', async ({ page }) => {
+    const { errors } = await boot(page);
+    await page.addStyleTag({ content: '#header-controls .plugin-button-item { flex: 0 0 auto; width: 40%; overflow: hidden; }' });
+    await openItem(page, 'dark-theme');
+    const order = box(page, 'button').locator('[data-order-rows] .ui-row');
+    await expect(order.locator('.ui-row-desc')).toContainText('左から');
+    await order.locator('.btn').nth(1).focus();
+    await page.addStyleTag({ content: '#header-controls .plugin-button-item { width: 100%; }' });
+    await expect(order.locator('.ui-row-desc')).toContainText('上から');
+    await expect(order.locator('.btn')).toHaveText(['上へ', '下へ']);
+    await expect(order.locator('.btn').nth(1)).toBeFocused();
+    expect(errors).toEqual([]);
+});
+
 test('読み込めない時: 一番上に理由と［再読み込み］。元の英語の文は出さない。読めるようになると消える', async ({ page }) => {
     let down = true;
     const { errors } = await boot(page, { width: 390, failGet: (p) => down && p === 'plugins/my-note/index.js' });
@@ -420,13 +434,13 @@ for (const width of [1280, 390, 320]) {
                 rowH: uniq((x) => r(x).height), iconL: uniq((x) => r(x.querySelector('svg')).left), iconW: uniq((x) => r(x.querySelector('svg')).width), nameL: uniq((x) => r(x.querySelector('.ui-row-name')).left),
                 badgeGap: rows.filter((x) => x.querySelector('.plugin-update-badge')).map((x) => { const n = document.createRange(); n.selectNodeContents(x.querySelector('.ui-row-name > span')); const b = r(x.querySelector('.plugin-update-badge')); return b.top > r(x).top + 24 ? 8 : b.left - n.getBoundingClientRect().right; }), togR: uniq((x) => r(x.querySelector('.toggle-switch-track')).right), togW: uniq((x) => r(x.querySelector('.toggle-switch-track')).width), togH: uniq((x) => r(x.querySelector('.toggle-switch-track')).height), chevR: uniq((x) => r(x.querySelector('.ui-row-end svg')).right), chevW: uniq((x) => r(x.querySelector('.ui-row-end svg')).width),
                 descH: uniq((x) => r(x.querySelector('.ui-row-desc')).height), cut: rows.filter((x) => { const d = x.querySelector('.ui-row-desc'); return d.scrollWidth > d.clientWidth; }).map((x) => x.dataset.pluginId),
-                addH: r('#plugin-add-open').height, over: document.documentElement.scrollWidth - innerWidth, bodyOver: (() => { const e = document.getElementById('plugins-page-body'); return e.scrollWidth - e.clientWidth; })(), hit,
+                addH: r('#plugin-add-open').height, addDescH: r('#plugin-add-open .ui-row-desc').height, over: document.documentElement.scrollWidth - innerWidth, bodyOver: (() => { const e = document.getElementById('plugins-page-body'); return e.scrollWidth - e.clientWidth; })(), hit,
             };
         });
         if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/list-${ti.project.name}-${width}.png` });
         const L = width === 1280 ? 370 : 16, W = width === 1280 ? 760 : width - 32;
         const want = { headH: 52, boxL: L, boxW: W, boxT: width === 1280 ? 106.5 : 98.5, groupGap: 24, iconL: L + 17, iconW: 20, nameL: L + 49, badgeGap: 8, togR: L + W - 45, togW: 38, togH: 22, chevR: L + W - 17, chevW: 16, descH: 19.5, over: 0, bodyOver: 0 };
-        if (width !== 320) Object.assign(want, { rowH: 58, addH: 58 });
+        if (width !== 320) Object.assign(want, { rowH: 58, addH: 58 + (got.addDescH > 30 ? 19.5 : 0) }); // 追加の行の説明は、字の幅が広い書体 (CI) では390で2行に折れる
         for (const [k, v] of Object.entries(want)) for (const x of [].concat(got[k])) expect(Math.abs(x - v), `${k}: ${x} (決めは ${v})`).toBeLessThanOrEqual(1);
         if (width !== 320) expect(got.cut, '説明は1行に入る').toEqual([]);
         for (const h of got.hit) { expect(h.corners).toBe(true); expect(h.miss).toEqual([]); expect(h.n).toBeGreaterThan(30); expect(h.w).toBeGreaterThanOrEqual(44); expect(h.h).toBeGreaterThanOrEqual(44); }

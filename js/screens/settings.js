@@ -2608,6 +2608,22 @@ class _SettingsMethods {
             return `<div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">「${esc(name)}」の順番</span><span class="ui-row-desc">${items.length}個のうち${stacked ? '上' : '左'}から${i + 1}番目</span></span><span class="ui-row-end">${btn(key, 'prev', stacked ? '上へ' : '左へ', i === 0)}${btn(key, 'next', stacked ? '下へ' : '右へ', i === items.length - 1)}</span></div>`;
         }).join('');
         host.hidden = !host.firstChild;
+        host.dataset.stacked = String(stacked);
+        this._watchPluginButtonLayout();
+    }
+
+    // 窓の幅や左の列の開閉でボタンの並びが縦横入れ替わったら、順番の字 (上から／左から) も合わせる
+    _watchPluginButtonLayout() {
+        const controls = document.getElementById('header-controls');
+        if (this._pluginButtonWatch || !controls || typeof ResizeObserver !== 'function') return;
+        this._pluginButtonWatch = new ResizeObserver(() => {
+            const host = document.querySelector('#plugin-page-body [data-order-rows]');
+            if (!this._pluginPageId || !host || host.dataset.stacked === String(this._pluginButtonsStacked(this._pluginButtonItems()))) return;
+            const held = host.contains(document.activeElement) ? document.activeElement.dataset.act : null;
+            this._renderPluginOrderRows();
+            if (held) host.querySelector(`[data-act="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
+        });
+        this._pluginButtonWatch.observe(controls);
     }
 
     _movePluginButton(key, dir) {
