@@ -15,7 +15,7 @@ const pick = (page) => page.locator('#select-all-books');
 const arrive = async (page, data, via) => { await openImport(page); await hand(page, data, via); await expect(picker(page)).toBeVisible(); };
 const libraryAsins = async (page) => (await snapshot(page)).画面の中.蔵書.books.map((b) => b.asin);
 // 明るい配色の字の色 (この回では変えない・直す前に測った値)
-const LIGHT = { 案内: { 字: '117,117,117', 地: '255,255,255', 比: 4.61 }, 点線: { 字: '61,82,255', 地: '255,255,255', 比: 5.46 } };
+const LIGHT = { 案内: { chromium: { 字: '117,117,117', 地: '255,255,255', 比: 4.61 }, webkit: { 字: '169,169,169', 地: '255,255,255', 比: 2.35 } }, 点線: { 字: '61,82,255', 地: '255,255,255', 比: 5.46 } }; // 明るい配色の案内の色は、製品では指定していない (ブラウザの初めの色)
 const ALL_ON = Object.fromEntries(rows(1, 9).map((b) => [b.title, true]));
 
 for (const [name, use] of [['パソコン1280', PC_USE], ['スマホ390', PHONE_USE]]) {
@@ -311,13 +311,13 @@ for (const [name, use] of [['パソコン1280', PC_USE], ['スマホ390', PHONE_
             await expect.poll(async () => Math.abs((await at()) - before)).toBeLessThanOrEqual(1);
         });
 
-        test('⑫⑮ 暗い配色で「選択」・貼る欄の案内・点線のボタンが 4.5 以上。明るい配色の色は前と同じ', async ({ page }) => {
+        test('⑫⑮ 暗い配色で「選択」・貼る欄の案内・点線のボタンが 4.5 以上。明るい配色の色は前と同じ', async ({ page, browserName }) => {
             await bootSelect(page);
             await openImport(page);
             const see = async () => ({ 案内: await contrast(page.locator('#kindle-paste-input'), '::placeholder'), ...(phone ? {} : { 点線: await contrast(page.locator('#kindle-bookmarklet-link')) }) });
             const fold = page.locator('#import-method-data');
             if (!(await fold.evaluate((d) => d.open))) await fold.locator(':scope > summary').click();
-            expect(await see(), '明るい配色').toEqual(phone ? { 案内: LIGHT.案内 } : LIGHT);
+            expect(await see(), '明るい配色').toEqual({ 案内: LIGHT.案内[browserName], ...(phone ? {} : { 点線: LIGHT.点線 }) });
             await goDark(page);
             for (const [k, v] of Object.entries(await see())) expect(v.比, `${k} ${JSON.stringify(v)}`).toBeGreaterThanOrEqual(4.5);
             await hand(page, MIX);
@@ -337,7 +337,7 @@ for (const [name, use] of [['パソコン1280', PC_USE], ['スマホ390', PHONE_
             await expect(done(page)).toContainText('8冊を取り込みました。');
             await page.getByRole('button', { name: 'すべての本を見る', exact: true }).click();
             await expect(page).toHaveURL(/#\/bookshelf\/all$/);
-            const titles = () => page.locator('#bookshelf .book-item .book-title').allInnerTexts();
+            const titles = () => page.locator('#bookshelf .book-item .book-title').allTextContents().then((t) => t.map((x) => x.trim())); // innerText は、まだ描いていない画面の外の本 (content-visibility:auto) で空になる
             await expect.poll(async () => (await titles()).length).toBe(13);
             const seen = await titles();
             expect(seen.slice(0, 8)).toEqual([9, 8, 7, 6, 5, 3, 2, 1].map((n) => `届いた本${n}`));
