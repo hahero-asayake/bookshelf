@@ -260,7 +260,7 @@ test.describe('設定の形 幅1280×800', () => {
         await expect(rows).toHaveCount(8);
         for (let i = 0; i < 8; i++) { const b = await rect(rows.nth(i)); near(b.height, 58, `${i + 1}行目の高さ`); expect(b.bottom).toBeLessThanOrEqual(800); }
         expect(await page.locator('.settings-md-body').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
-        near((await rect(page.locator('.settings-md-header'))).height, 52, '帯の高さ');
+        near((await rect(page.locator('#settings-modal .settings-md-header'))).height, 52, '帯の高さ');
         near((await rect(page.locator('#settings-md-title'))).left, 236, '一覧の題の左端');
 
         for (const id of Object.keys(CATS)) {

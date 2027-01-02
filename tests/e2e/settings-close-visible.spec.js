@@ -62,7 +62,7 @@ for (const width of WIDTHS) {
             const bottom = page.locator('#mobile-bottom-nav [data-mobile-nav]'); // 狭い幅の出口 (一覧に「←」は無い・イシュー#1113)
             const shouldShowBack = view === 'detail';
             expect(await inViewport(page, back)).toBe(shouldShowBack);
-            await expect(page.locator('.settings-md-header button:visible')).toHaveCount(shouldShowBack ? 1 : 0);
+            await expect(page.locator('#settings-modal .settings-md-header button:visible')).toHaveCount(shouldShowBack ? 1 : 0);
             await expect(bottom).toHaveCount(4);
             for (let i = 0; i < 4; i++) expect(await inViewport(page, bottom.nth(i))).toBe(narrow);
             if (SHOT_DIR && (width === 390 || width === 1920)) {

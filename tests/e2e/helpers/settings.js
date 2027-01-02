@@ -54,13 +54,20 @@ export async function openSettingsByClick(page, targetId) {
     });
 }
 
-// (c) プラグイン設定モーダルを開く内部呼び出し(実測#548 step4: back-nav-matrix/standard-opsの
-// fixture-plugin/dark-themeは、設定→プラグイン一覧に実クリックで辿れる[data-settings-plugin]
-// ボタンとして現れない状態のテストもあり、(a)実クリック化だと要素が出ずタイムアウトする。
-// _openPluginSettings(id) はプラグイン一覧の描画に依存せずmanifestから直接モーダルを構築する
-// 自己完結した内部メソッドのため、実クリックを強制せずここに集約する)。
+// (c) プラグイン1件のページ (面 plugin-page・イシュー#1165) を開く内部呼び出し。一覧の札の描画を待たずに開く。
+// 一覧のページが開いていなければ、アプリの側が先に開く (段は 設定 → 一覧 → 1件 の3つ)。
 export async function openPluginSettingsByClick(page, pluginId) {
-    await page.evaluate((id) => window.bookshelf._openPluginSettings(id), pluginId);
+    // 保存先の模擬が無い試験では、入っている物の一覧が空＝ページが「無い id」と見て一覧へ戻る。無い時だけ、見本の manifest を一覧に足す
+    await page.evaluate(async (id) => {
+        const loader = window.bookshelf.pluginLoader;
+        const list = await loader.listInstalledPlugins();
+        if (!list.some((p) => p.id === id)) {
+            const r = await fetch(`plugins-sample/${id}/manifest.json`);
+            const manifest = r.ok ? await r.json() : { id, name: id, version: '0.0.1', description: '見本' };
+            loader.listInstalledPlugins = async () => [...list, { id, manifest }];
+        }
+        await window.bookshelf._openPluginPage(id);
+    }, pluginId);
 }
 
 // (c) 使用量アラートの現在値を直接読む(状態検査・内部参照はここ1か所に集約)。

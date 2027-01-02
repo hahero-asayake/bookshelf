@@ -76,7 +76,7 @@ async function shot(page, name) {
 // maxDiffPixels(絶対px数)で上書きするのは、帯の面積が20,280〜39,936px程度と
 // 小さく、ratio指定だと1px単位のアンチエイリアシング差でも閾値を超えやすいため。
 async function shotHeader(page, name) {
-    await expect(page.locator('.settings-md-header')).toHaveScreenshot(`${name}.png`, { maxDiffPixels: 30 });
+    await expect(page.locator('#settings-modal .settings-md-header')).toHaveScreenshot(`${name}.png`, { maxDiffPixels: 30 });
 }
 
 test('ホーム', async ({ page }) => {

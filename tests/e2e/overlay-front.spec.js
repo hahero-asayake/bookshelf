@@ -63,7 +63,7 @@ function probeFront() {
     const cx = r ? r.left + r.width / 2 : 0;
     const cy = r ? r.top + r.height / 2 : 0;
     const top = r ? document.elementFromPoint(cx, cy) : null;
-    const topModal = top ? top.closest('.modal, .art-publish-modal, .plugin-settings-modal') : null;
+    const topModal = top ? top.closest('.modal, .art-publish-modal') : null;
     return {
         insideSettings: !!(top && top.closest('#settings-modal')),
         topTag: top ? top.tagName : null,

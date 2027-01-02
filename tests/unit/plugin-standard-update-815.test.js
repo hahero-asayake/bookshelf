@@ -106,11 +106,11 @@ describe('getStandardUpdateStatus (判定)', () => {
         const rows = await ld.getStandardUpdateStatus();
         const r = byId(rows);
         expect(Object.keys(r).sort()).toEqual([...STD].sort());
-        expect(r['author-grouping']).toEqual({ id: 'author-grouping', hasUpdate: false, edited: false });
-        expect(r['dark-theme']).toEqual({ id: 'dark-theme', hasUpdate: true, edited: false });
-        expect(r['highlights-builtin']).toEqual({ id: 'highlights-builtin', hasUpdate: true, edited: true });
-        expect(r['series-grouping']).toEqual({ id: 'series-grouping', hasUpdate: true, edited: 'unknown' });
-        expect(r['memo-templates']).toEqual({ id: 'memo-templates', hasUpdate: false, edited: 'unknown' });
+        expect(r['author-grouping']).toMatchObject({ id: 'author-grouping', hasUpdate: false, edited: false });
+        expect(r['dark-theme']).toMatchObject({ id: 'dark-theme', hasUpdate: true, edited: false });
+        expect(r['highlights-builtin']).toMatchObject({ id: 'highlights-builtin', hasUpdate: true, edited: true });
+        expect(r['series-grouping']).toMatchObject({ id: 'series-grouping', hasUpdate: true, edited: 'unknown' });
+        expect(r['memo-templates']).toMatchObject({ id: 'memo-templates', hasUpdate: false, edited: 'unknown' });
         expect(r['reading-goal']).toBeUndefined();
         expect(r['csv-export']).toBeUndefined();
         expect(ld.getStandardUpdateCount()).toBe(3);
@@ -177,7 +177,7 @@ describe('acceptStandardUpdate (受け入れ) → もう一度判定', () => {
         expect(ld.getStandardUpdateCount()).toBe(2);
         // もう一度判定 (保存先から読み直す)
         const r2 = byId(await ld.getStandardUpdateStatus());
-        expect(r2['series-grouping']).toEqual({ id: 'series-grouping', hasUpdate: false, edited: false });
+        expect(r2['series-grouping']).toMatchObject({ id: 'series-grouping', hasUpdate: false, edited: false });
         expect(r2['dark-theme'].hasUpdate).toBe(true);
         expect(r2['highlights-builtin'].hasUpdate).toBe(true);
     });
@@ -189,8 +189,8 @@ describe('acceptStandardUpdate (受け入れ) → もう一度判定', () => {
         await ld.acceptStandardUpdate('dark-theme');
         expect(store.files.get('plugins/dark-theme/data/state.json')).toBe('{"mine":1}');
         const r = byId(await ld.getStandardUpdateStatus());
-        expect(r['highlights-builtin']).toEqual({ id: 'highlights-builtin', hasUpdate: false, edited: false });
-        expect(r['dark-theme']).toEqual({ id: 'dark-theme', hasUpdate: false, edited: false });
+        expect(r['highlights-builtin']).toMatchObject({ id: 'highlights-builtin', hasUpdate: false, edited: false });
+        expect(r['dark-theme']).toMatchObject({ id: 'dark-theme', hasUpdate: false, edited: false });
     });
 
     it('動いている版は有効・無効の切り替えと同じ道 (unloadPlugin → _loadPlugin) で差し替える・無効の物は書くだけ', async () => {
@@ -234,6 +234,6 @@ describe('起動の種 (ensureStandardPlugins) の .seed は _buildSeedText と�
         const seed = JSON.parse(store.files.get('plugins/dark-theme/.seed'));
         expect(seed.version).toBe(JSON.parse(dist('dark-theme', 'manifest.json')).version);
         const r = byId(await ld.getStandardUpdateStatus());
-        for (const id of STD) expect(r[id]).toEqual({ id, hasUpdate: false, edited: false });
+        for (const id of STD) expect(r[id]).toMatchObject({ id, hasUpdate: false, edited: false });
     });
 });

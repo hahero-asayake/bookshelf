@@ -77,7 +77,7 @@ test('P2: フッターの「閉じる」は廃止。PC(行き先の1つ)は←�
     // イシュー#511 X1 §4-2: PC(901px以上)は設定が「行き先」の1つなので、既定(デスクトップ)viewportでは
     // 一覧には「←」も×も出ない(左ナビ/戻るで出る)
     await expect(page.locator('#settings-back')).toBeHidden();
-    await expect(page.locator('.settings-md-header button:visible')).toHaveCount(0);
+    await expect(page.locator('#settings-modal .settings-md-header button:visible')).toHaveCount(0);
     // 閉じ方は ESC (モーダルの技術基盤=overlays.open/NavStateは維持しているため従来どおり効く)
     await page.keyboard.press('Escape');
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
@@ -186,7 +186,7 @@ test('P2 (イシュー#511 X1): 390の一覧(master)は「←」も×も無く�
     await expect(content).toHaveAttribute('data-settings-view', 'master');
     // 一覧の頭には押す物が無い。出口は下のメニュー(イシュー#1113)
     await expect(page.locator('#settings-back')).toBeHidden();
-    await expect(page.locator('.settings-md-header button:visible')).toHaveCount(0);
+    await expect(page.locator('#settings-modal .settings-md-header button:visible')).toHaveCount(0);
     await page.locator('[data-mobile-nav="home"]').click();
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
     expect(errors).toEqual([]);
@@ -199,7 +199,7 @@ test('P2 (イシュー#511 X1): 390の節(detail)は「←」で一覧に戻れ�
     await openSettingsByClick(page, 'account-section');
     await expect(content).toHaveAttribute('data-settings-view', 'detail');
     await expect(page.locator('#settings-back')).toBeVisible();
-    await expect(page.locator('.settings-md-header button:visible')).toHaveCount(1); // 出口は1つ(一段ずつ戻る)
+    await expect(page.locator('#settings-modal .settings-md-header button:visible')).toHaveCount(1); // 出口は1つ(一段ずつ戻る)
     await page.locator('#settings-back').click();
     await expect(content).toHaveAttribute('data-settings-view', 'master');
     expect(errors).toEqual([]);

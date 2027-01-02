@@ -1716,13 +1716,15 @@ class _SettingsMethods {
         if (!(settings && settings.classList.contains('show'))) await this._openSettingsModal();
         if (this._overlays().has('plugins-page')) return;
         modal.classList.add('settings-fullpage');
-        this._overlays().open(modal, { kind: 'modal', size: 'lg', hist: false });
+        this._overlays().open(modal, { kind: 'modal', size: 'lg', hist: false, onClose: () => this._setPluginsView(null) });
         if (typeof window.applyIcons === 'function') window.applyIcons(modal);
         this._surface().open('plugins-page', { close: (o) => this._closePluginsPage(o), route: { view: 'plugins' } });
         if (!modal.dataset.bound) {
             modal.dataset.bound = '1';
             const back = document.getElementById('plugins-page-back');
-            if (back) back.addEventListener('click', () => this._closePluginsPage());
+            if (back) back.addEventListener('click', () => (this._pluginPageId ? this._closePluginPage() : this._closePluginsPage()));
+            // 幅が境目をまたぐと、左の列の下のボタンの並び (縦・横) が変わる
+            window.viewport.onChange(() => this._renderPluginOrderRows());
         }
         this._renderPluginListSection().catch(e => console.warn('plugin list render failed', e));
     }
@@ -1795,6 +1797,7 @@ class _SettingsMethods {
             route: { view: 'settings' }, returnRoute: this._surface().parent('settings-modal') || { view: 'main' }, // イシュー#494・親はSurfaceのdefineで決める(イシュー#511 X1)
             onClose: () => {
                 this._showSettingsMaster();
+                this._landOnRemovedShelf();
                 this._updateSidebarActive(); // 左の列の色を元の本棚へ戻す (イシュー#1110)
             },
         });
@@ -1865,7 +1868,7 @@ class _SettingsMethods {
     }
 
     // 設定→Kindle・読書ノートの「読書ノートのテンプレート」の行 (イシュー#819)。テンプレートを登録したプラグインが設定の画面を
-    // 持つ時だけ出す。押すとそのプラグインの設定 (plugin-settings-modal) を開く (エディタの一覧の下と同じ行き先)。
+    // 持つ時だけ出す。押すとテンプレートのページを開く (エディタの一覧の下と同じ行き先)。
     _renderLongmemoTplRow() {
         const row = document.getElementById('longmemo-tpl-row');
         if (!row) return;
@@ -2329,13 +2332,17 @@ class _SettingsMethods {
             });
             if (!ok) return;
         }
+        this._setPluginBusy(id, 'update');
         try {
             await L.acceptStandardUpdate(id);
             this._applyHeaderLayout();
             toast(`公式のプラグイン「${name}」を更新しました。`);
         } catch (err) {
-            toast(`更新できませんでした（${err.message}）。`);
+            toast(`更新できませんでした（${err.message}）。`, { type: 'error' });
+        } finally {
+            this._setPluginBusy(id, null);
         }
+        await this._renderPluginPage();
         await this._renderPluginListSection();
         await this._refreshPluginUpdateHint();
     }
@@ -2661,173 +2668,254 @@ class _SettingsMethods {
         return (rec && rec.manifest) || {};
     }
 
-    /** プラグインごとの設定モーダルを開く (アイコン変更・有効切替・プラグイン固有設定を集約) */
-    _openPluginSettings(id) {
-        const manifest = this._getPluginManifest(id);
-        const loaded = !!this.pluginLoader?.loaded?.has(id);
-        const enabled = !new Set(this.userData?.settings?.disabledPlugins || []).has(id);
-        const ico = (n, s = 14) => `<span class="h-icon">${window.renderIcon(n, { size: s })}</span>`;
-        const overrideKey = `plugin:${id}`;
+    // ===== プラグイン1件のページ (面 plugin-page・イシュー#1165・設計書24 の M-3) =====
+    // #plugins-page の中で、一覧 (#plugins-page-body) と出し分ける。段は1つ積む (戻る・「←」・Esc で一覧へ)。URL は #/plugins のまま
 
-        let modal = document.getElementById('plugin-settings-modal');
-        if (!modal) {
-            modal = document.createElement('div');
-            modal.id = 'plugin-settings-modal';
-            modal.className = 'plugin-settings-modal';
-            modal.innerHTML = `
-                <div class="psm-backdrop"></div>
-                <div class="psm-panel" role="dialog" aria-modal="true">
-                    <div class="psm-head">
-                        <span class="psm-head-icon"></span>
-                        <div class="psm-head-text">
-                            <h3 class="psm-title"></h3>
-                            <div class="psm-head-sub"></div>
-                        </div>
-                        <button type="button" class="psm-close" title="閉じる"></button>
-                    </div>
-                    <div class="psm-body"></div>
-                </div>`;
-            document.body.appendChild(modal);
-            const close = ({ fromHistory = false } = {}) => {
-                this._overlays().close('plugin-settings-modal', { reason: 'button' });
-                this._surface().close('plugin-settings-modal', { fromHistory });
-            };
-            modal.querySelector('.psm-backdrop').addEventListener('click', () => close());
-            modal.querySelector('.psm-close').addEventListener('click', () => close());
-            this._pluginSettingsModalClose = close;
-            // ESC: .modal でない独自実装のため共通ハンドラの対象外 → 自前で閉じる。
-            // 上にアイコンピッカー等の .modal が開いているときはそちら優先 (最前面だけ閉じる)
-            window.Surface.onEsc(document, (e) => {
-                if (e.defaultPrevented) return;
-                if (!modal.classList.contains('show')) return;
-                // プラグイン設定の上に開き得る .modal はアイコンピッカーだけ (設定モーダルは常に下)。
-                // 「.modal が1つでも開いていれば譲る」だと設定の上では誰も閉じなかった (イシュー#284 X11)
-                if (document.querySelector('#icon-picker-modal.show')) return;
-                close();
-                e.preventDefault();
-            });
+    _isPluginEnabled(id) { return !(this.userData?.settings?.disabledPlugins || []).includes(id); }
+
+    async _openPluginPage(id) {
+        if (!id) return;
+        if (!this._overlays().has('plugins-page')) await this._openPluginsPage();
+        if (!this._overlays().has('plugins-page')) return;
+        this._setPluginsView(id);
+        this._surface().open('plugin-page', { extra: { pluginId: id }, close: () => this._showPluginList() });
+        document.getElementById('plugins-page-back')?.focus({ preventScroll: true });
+        await this._renderPluginPage();
+        // 更新の判定がまだの時は、終わってから情報の箱だけを描き直す
+        if (this.pluginLoader && !Array.isArray(this.pluginLoader.standardUpdates)) {
+            await this._ensureStandardUpdates();
+            await this._renderPluginInfoRows();
         }
-        modal.querySelector('.psm-close').innerHTML = window.renderIcon('x', { size: 18 });
+    }
 
-        const cats = this._getPluginCategories(id, manifest, loaded);
-        // このプラグインがサイドバーに UI ボタンを持つか (持つ場合のみ「アイコンを表示」トグルを出す)
-        const hasButton = !!this.pluginAPI?._uiButtons?.some(b => b.pluginId === id);
-        const iconShown = !this._isPluginButtonHidden(id);
+    // 「←」と Esc。ブラウザの「戻る」は段の close (_showPluginList) だけを呼ぶ
+    _closePluginPage() {
+        this._surface().close('plugin-page');
+        this._showPluginList();
+    }
 
-        const currentIcon = this.getHeaderIconOverride(overrideKey) || manifest.icon || '';
+    _showPluginList() {
+        const id = this._pluginPageId;
+        if (!id) return;
+        this._setPluginsView(null);
+        this._renderPluginListSection().then(() => {
+            if (this._pluginPageId) return;
+            const body = document.getElementById('plugins-page-body');
+            if (body) body.scrollTop = this._pluginListTop || 0;
+            document.querySelector(`#plugin-list-section [data-settings-plugin="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+        }).catch(e => console.warn('plugin list render failed', e));
+    }
 
-        // ヘッダー: アイコン + 名前 + (version, カテゴリバッジ)
-        const headIcon = modal.querySelector('.psm-head-icon');
-        headIcon.className = `psm-head-icon ${enabled ? '' : 'is-off'}`;
-        headIcon.innerHTML = currentIcon
-            ? window.renderIcon(currentIcon, { size: 22 })
-            : window.renderIcon('puzzle', { size: 22 });
-        modal.querySelector('.psm-title').textContent = manifest.name || id;
-        modal.querySelector('.psm-head-sub').innerHTML =
-            `<span class="psm-version">v${BookshelfEscape.escapeHtml(manifest.version || '?')}</span>${this._renderPluginCategoryBadges(cats)}`;
+    // 一覧 (id = null) と1件のページの出し分け
+    _setPluginsView(id) {
+        const content = document.querySelector('.plugins-page-content');
+        const title = document.getElementById('plugins-page-title');
+        const list = document.getElementById('plugins-page-body');
+        const page = document.getElementById('plugin-page-body');
+        if (!content || !title || !list || !page) return;
+        if (id && !this._pluginPageId) this._pluginListTop = list.scrollTop;
+        this._pluginPageId = id || null;
+        content.dataset.view = id ? 'item' : 'list';
+        page.innerHTML = '';
+        page.scrollTop = 0;
+        if (!id) { this._setSettingsTitle(title, 'プラグイン', 'puzzle'); return; }
+        const m = this._getPluginManifest(id);
+        this._setPluginPageTitle(m, id);
+    }
 
-        const stateClass = enabled ? (loaded ? 'ok' : 'warn') : 'muted';
-        const stateText  = enabled ? (loaded ? '有効' : '読み込み失敗') : '無効';
+    _setPluginPageTitle(m, id) {
+        const title = document.getElementById('plugins-page-title');
+        title.innerHTML = `<span class="h-icon">${window.renderIcon(m.icon || 'puzzle', { size: 20 })}</span>`;
+        title.appendChild(document.createTextNode(m.name || id));
+    }
 
-        const body = modal.querySelector('.psm-body');
-        body.innerHTML = `
-            ${manifest.description ? `<p class="psm-desc">${BookshelfEscape.escapeHtml(manifest.description)}</p>` : ''}
+    // 起動のプラグインの読込が済んだ時 (bookshelf.js _runStartupTail)。読み直しで先に開いていたページを、読めた中身で描き直す
+    _onPluginsLoaded() {
+        if (this._pluginPageId) this._renderPluginPage().catch(e => console.warn('plugin page render failed', e));
+    }
 
-            <div class="psm-enable-card ${enabled ? 'is-on' : 'is-off'}">
-                <div class="psm-enable-text">
-                    <div class="psm-enable-title">プラグインを有効にする</div>
-                    <div class="psm-enable-state ${stateClass}">${ico(enabled ? (loaded ? 'circle-check' : 'alert-triangle') : 'circle', 12)}${stateText}</div>
-                </div>
-                <label class="toggle-switch toggle-switch-lg" title="${enabled ? 'クリックで無効化' : 'クリックで有効化'}">
-                    <input type="checkbox" class="psm-toggle-input" ${enabled ? 'checked' : ''}>
-                    <span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span>
-                </label>
-            </div>
+    // 更新中・削除中の印。1件のページを離れて戻っても、走っている間は同じ字を出す
+    _setPluginBusy(id, kind) {
+        if (!this._pluginBusy) this._pluginBusy = new Map();
+        if (kind) this._pluginBusy.set(id, kind); else this._pluginBusy.delete(id);
+        if (this._pluginPageId === id) this._renderPluginInfoRows().catch(e => console.warn('plugin page render failed', e));
+    }
 
-            <div class="psm-section">
-                <div class="psm-section-title">外観</div>
-                <div class="psm-field">
-                    <div class="psm-field-main">
-                        <span class="psm-field-label">アイコン</span>
-                        <span class="psm-field-hint">ヘッダーのボタンと一覧に出ます。</span>
-                    </div>
-                    <span class="psm-icon-preview ${currentIcon ? '' : 'psm-icon-none'}" ${currentIcon ? `data-icon-value="${currentIcon.replace(/"/g, '&quot;')}"` : ''}>${window.renderIcon(currentIcon || 'puzzle', { size: 20 })}</span>
-                    <button type="button" class="btn btn-small psm-icon-change">${ico('palette')}変更</button>
-                    <button type="button" class="btn btn-small btn-secondary psm-icon-reset">既定</button>
-                </div>
-                ${hasButton ? `
-                <div class="psm-field">
-                    <div class="psm-field-main">
-                        <span class="psm-field-label">サイドバーにアイコンを表示</span>
-                        <span class="psm-field-hint">OFF でも、プラグインの機能は動きます。</span>
-                    </div>
-                    <label class="toggle-switch" title="${iconShown ? 'クリックで非表示' : 'クリックで表示'}">
-                        <input type="checkbox" class="psm-show-icon-input" ${iconShown ? 'checked' : ''}>
-                        <span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span>
-                    </label>
-                </div>` : ''}
-            </div>
+    // 画面に出す字。about・whenOff は manifest の任意の欄
+    _pluginPageTexts(m) {
+        const text = (v) => (typeof v === 'string' ? v.trim() : '');
+        return {
+            about: text(m.about) || this._splitPluginDescApis(text(m.description)).text.trim(),
+            whenOff: text(m.whenOff) || 'オフの間、このプラグインの機能は使えません。',
+        };
+    }
 
-            <div class="psm-section">
-                <div class="psm-section-title">プラグイン設定</div>
-                <div id="psm-plugin-custom"></div>
-            </div>`;
+    // 読み込めなかった理由。元の例外の文は console にだけ出す
+    _pluginFailText(id) {
+        const r = this.pluginLoader?.failReasons?.get(id) || {};
+        if (r.kind === 'deps') {
+            const names = r.deps.map((d) => `「${this._getPluginManifest(d).name || d}」`).join('');
+            return `プラグイン${names}が必要です。入っていないか、オフになっています。`;
+        }
+        if (r.kind === 'missing') return 'プラグインのファイルが足りません。';
+        if (r.kind === 'broken') return 'プラグインの中身に誤りがあります。';
+        return '通信の状態を確認し、もう一度読み込んでください。';
+    }
 
-        // アイコン変更
-        body.querySelector('.psm-icon-change').addEventListener('click', async () => {
-            const picked = await this.openIconPicker({
-                title: `プラグイン「${manifest.name || id}」のアイコン`,
-                current: this.getHeaderIconOverride(overrideKey) || manifest.icon || ''
-            });
-            if (picked === null) return;
-            this.setHeaderIconOverride(overrideKey, picked || null);
-            this._openPluginSettings(id);            // モーダル再描画
-            this._renderPluginListSection();         // 一覧のプレビューも更新
+    async _renderPluginPage() {
+        const id = this._pluginPageId;
+        const host = document.getElementById('plugin-page-body');
+        if (!id || !host || !this.pluginLoader) return;
+        const rec = (await this.pluginLoader.listInstalledPlugins()).find(p => p.id === id);
+        if (this._pluginPageId !== id) return; // 待つ間に離れた
+        if (!rec) {
+            // 起動の途中はまだ一覧が無い。読み終わっても無い id (消した物) なら一覧へ
+            if (this._pluginsLoadedOnce) this._closePluginPage();
+            else host.innerHTML = '<div class="ui-stack"><p class="muted-hint">読み込み中</p></div>';
+            return;
+        }
+        const m = rec.manifest || {};
+        const esc = BookshelfEscape.escapeHtml;
+        const enabled = this._isPluginEnabled(id);
+        const loaded = this.pluginLoader.loaded.has(id);
+        const failed = enabled && !loaded && !!this._pluginsLoadedOnce;
+        const texts = this._pluginPageTexts(m);
+        this._setPluginPageTitle(m, id);
+        const held = document.activeElement?.closest?.('#plugin-page-body [data-act]')?.dataset.act; // 描き直した後に同じ所へ戻す
+        const isTpl = loaded && this._bookMemoTplManagers(this.pluginAPI?.getBookMemoTemplateList?.() || []).includes(id);
+        const renderer = loaded && !isTpl ? this.pluginAPI.getPluginSettingsRenderer(id) : null;
+        const hasButton = loaded && !!this.pluginAPI?._uiButtons?.some(b => b.pluginId === id);
+        const row = (name, desc, end = '', descClass = '') => `<div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">${esc(name)}</span><span class="ui-row-desc${descClass}">${esc(desc)}</span></span>${end ? `<span class="ui-row-end">${end}</span>` : ''}</div>`;
+        const toggle = (name, desc, act, on) => `<label class="ui-row"><span class="ui-row-main"><span class="ui-row-name">${esc(name)}</span><span class="ui-row-desc">${esc(desc)}</span></span><span class="ui-row-end"><span class="toggle-switch"><input type="checkbox" role="switch" data-act="${act}"${on ? ' checked' : ''}><span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span></span></span></label>`;
+        const group = (key, title, rows) => `<section class="ui-group" data-plugin-box="${key}"><h3 class="ui-group-title">${title}</h3><div class="ui-box">${rows}</div></section>`;
+        host.innerHTML = `<div class="ui-stack">${group('feature', '機能',
+            (failed ? row('読み込めませんでした', this._pluginFailText(id), '<button type="button" class="btn btn-secondary" data-act="reload">再読み込み</button>', ' is-error') : '')
+            + (texts.about ? row('説明', texts.about) : '')
+            + toggle('有効', texts.whenOff, 'enable', enabled)
+            + (isTpl ? '<button type="button" class="ui-row ui-row-go" data-act="templates"><span class="ui-row-main"><span class="ui-row-name">読書ノートのテンプレート</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>' : '')
+            + (renderer ? '<div class="plugin-page-custom"></div>' : ''))}${hasButton
+            ? group('button', '左の列の下のボタン', `<div class="ui-rows" data-order-rows></div>${toggle('ボタンを表示', 'オフの間も、プラグインの機能は使えます。', 'show-button', !this._isPluginButtonHidden(id))}`) : ''}${group('info', '情報', '')}</div>`;
+        this._renderPluginOrderRows();
+        await this._renderPluginInfoRows();
+        if (this._pluginPageId !== id) return;
+        const custom = host.querySelector('.plugin-page-custom');
+        if (custom) {
+            try { renderer(custom, this.pluginAPI.forPlugin(id)); }
+            catch (e) { console.error('[plugin-page] 設定を描けない:', e); custom.innerHTML = '<p class="ui-row-error">設定を表示できませんでした。</p>'; }
+        }
+        if (typeof window.applyIcons === 'function') window.applyIcons(host);
+        if (!host.dataset.bound) {
+            host.dataset.bound = '1';
+            host.addEventListener('change', (e) => this._onPluginPageAct(e, 'change'));
+            host.addEventListener('click', (e) => this._onPluginPageAct(e, 'click'));
+        }
+        if (held) host.querySelector(`[data-act="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
+    }
+
+    // 情報の箱 (版・更新・削除)。更新の判定と、更新中・削除中の印が変わった時は、ここだけを描き直す
+    async _renderPluginInfoRows() {
+        const id = this._pluginPageId;
+        const box = document.querySelector('#plugin-page-body [data-plugin-box="info"] .ui-box');
+        if (!id || !box) return;
+        const esc = BookshelfEscape.escapeHtml;
+        const m = this._getPluginManifest(id);
+        const busy = this._pluginBusy?.get(id);
+        const isStandard = BookshelfPluginLoader.STANDARD_PLUGIN_IDS.includes(id);
+        const upd = isStandard ? (this.pluginLoader.standardUpdates || []).find(r => r.id === id && r.hasUpdate) : null;
+        const ver = m.version || '不明';
+        const held = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.act : null;
+        box.innerHTML = `<div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">バージョン</span><span class="ui-row-desc">${esc(upd ? `今の版 ${ver}${upd.newVersion ? `・新しい版 ${upd.newVersion}` : ''}` : ver)}</span></span>${upd
+            ? `<span class="ui-row-end"><button type="button" class="btn btn-secondary" data-act="update"${busy ? ' aria-disabled="true"' : ''}>${busy === 'update' ? '更新中' : '更新'}</button></span>` : ''}</div>${isStandard
+            ? '' : `<button type="button" class="ui-row plugin-page-delete" data-act="delete"${busy ? ' aria-disabled="true"' : ''}><span class="ui-row-main"><span class="ui-row-name">${busy === 'delete' ? '削除中' : '削除'}</span></span></button>`}`;
+        if (held) box.querySelector(`[data-act="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
+    }
+
+    // 左の列の下に出ているボタン (出ている順)
+    _pluginButtonItems() {
+        return Array.from(document.querySelectorAll('#header-controls .plugin-button-item'));
+    }
+
+    // ボタンが縦に並んでいるか。字の長さと幅で折り返しが変わるので、実際の位置で見る (1つでも横に並べば横)。左の列を畳んでいて測れない時は、表示の設定から決める
+    _pluginButtonsStacked(items) {
+        const r = items.map((el) => el.getBoundingClientRect());
+        if (r.some((b) => !b.height)) return !this._pluginButtonIconOnly() && window.viewport.isWide();
+        return r.length > 1 ? r.every((b, i) => i === 0 || b.top >= r[i - 1].bottom - 1) : !this._pluginButtonIconOnly() && window.viewport.isWide();
+    }
+
+    _renderPluginOrderRows() {
+        const id = this._pluginPageId;
+        const host = document.querySelector('#plugin-page-body [data-order-rows]');
+        if (!id || !host) return;
+        const esc = BookshelfEscape.escapeHtml;
+        const items = this._pluginButtonItems();
+        const stacked = this._pluginButtonsStacked(items);
+        const own = new Set((this.pluginAPI?._uiButtons || []).filter(b => b.pluginId === id).map(b => `plugin:${b.id}`));
+        const btn = (key, dir, label, off) => `<button type="button" class="btn btn-secondary" data-act="${dir}:${esc(key)}"${off ? ' aria-disabled="true"' : ''}>${label}</button>`;
+        host.innerHTML = items.map((el, i) => {
+            const key = el.dataset.headerItem;
+            if (!own.has(key)) return '';
+            const name = el.querySelector('.plugin-ui-label')?.textContent || '';
+            return `<div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">「${esc(name)}」の順番</span><span class="ui-row-desc">${items.length}個のうち${stacked ? '上' : '左'}から${i + 1}番目</span></span><span class="ui-row-end">${btn(key, 'prev', stacked ? '上へ' : '左へ', i === 0)}${btn(key, 'next', stacked ? '下へ' : '右へ', i === items.length - 1)}</span></div>`;
+        }).join('');
+        host.hidden = !host.firstChild;
+    }
+
+    _movePluginButton(key, dir) {
+        const items = this._pluginButtonItems();
+        const i = items.findIndex((el) => el.dataset.headerItem === key);
+        const other = items[i + (dir === 'prev' ? -1 : 1)];
+        if (i < 0 || !other) return;
+        const layout = this._currentHeaderLayout().items;
+        const at = layout.findIndex((it) => it.id === other.dataset.placementId);
+        if (at < 0) return;
+        this._reorderHeaderPlacement(items[i].dataset.placementId, dir === 'prev' ? at : at + 1);
+        this._renderPluginOrderRows();
+        document.querySelector(`#plugin-page-body [data-act="${CSS.escape(`${dir}:${key}`)}"]`)?.focus({ preventScroll: true });
+    }
+
+    // そのプラグイン1個を読み直す (有効にした時と同じ道)
+    async _loadPluginAgain(id) {
+        const target = (await this.pluginLoader.listInstalledPlugins({ refresh: true })).find(p => p.id === id);
+        if (target) await this.pluginLoader._loadPlugin(target);
+    }
+
+    async _onPluginPageAct(e, type) {
+        const el = e.target.closest?.('[data-act]');
+        const id = this._pluginPageId;
+        if (!el || !id || (type === 'change') !== (el.type === 'checkbox')) return;
+        if (el.getAttribute('aria-disabled') === 'true') return;
+        const act = el.dataset.act;
+        if (act === 'enable') {
+            const next = el.checked;
+            el.disabled = true; // 書き込みの間の連打で、オンとオフが入れ違わない
+            try { await this.togglePlugin(id, next); }
+            catch (err) { toast(`${next ? '有効に' : '無効に'}できませんでした（${err.message}）。`, { type: 'error' }); }
             this._applyHeaderLayout();
-        });
-        body.querySelector('.psm-icon-reset').addEventListener('click', () => {
-            this.setHeaderIconOverride(overrideKey, null);
-            this._openPluginSettings(id);
-            this._renderPluginListSection();
+            await this._renderPluginPage();
+            if (this._pluginPageId === id) document.querySelector('#plugin-page-body [data-act="enable"]')?.focus({ preventScroll: true });
+        } else if (act === 'show-button') {
+            await this._setPluginButtonHidden(id, !el.checked);
+            this._renderPluginOrderRows();
+        } else if (act === 'reload') {
+            el.setAttribute('aria-disabled', 'true');
+            el.textContent = '読み込み中';
+            await this._loadPluginAgain(id);
             this._applyHeaderLayout();
-        });
-
-        // 「サイドバーにアイコンを表示」トグル (有効のままアイコンだけ隠す)
-        const showIconInput = body.querySelector('.psm-show-icon-input');
-        if (showIconInput) {
-            showIconInput.addEventListener('change', async (e) => {
-                await this._setPluginButtonHidden(id, !e.target.checked);
-                this._openPluginSettings(id);    // 状態を反映して再描画
-            });
+            const ok = this.pluginLoader.loaded.has(id);
+            const name = this._getPluginManifest(id).name || id;
+            if (ok) toast(`プラグイン「${name}」を読み込みました。`);
+            else toast(`プラグイン「${name}」を読み込めませんでした。`, { type: 'error' });
+            await this._renderPluginPage();
+        } else if (act === 'templates') {
+            this._openBookMemoTplPage(id);
+        } else if (act === 'update' || act === 'delete') {
+            if (this._pluginActing) return; // 確認が出る前の連打で2つ出さない
+            this._pluginActing = true;
+            try { await (act === 'update' ? this._acceptStandardUpdateFromUi(id) : this.uninstallPluginById(id)); }
+            finally { this._pluginActing = false; }
+        } else if (act.startsWith('prev:') || act.startsWith('next:')) {
+            this._movePluginButton(act.slice(5), act.slice(0, 4));
         }
-
-        // 有効/無効トグル (スイッチ)
-        body.querySelector('.psm-toggle-input').addEventListener('change', async (e) => {
-            const next = e.target.checked;
-            try {
-                await this.togglePlugin(id, next);
-                await this._renderPluginListSection();
-                this._applyHeaderLayout();
-                this._openPluginSettings(id);        // 状態を反映して再描画
-            } catch (err) {
-                toast(`${next ? '有効に' : '無効に'}できませんでした（${err.message}）。`);
-                this._openPluginSettings(id);
-            }
-        });
-
-        // プラグイン固有設定 (有効 + registerSettings 済みのみ)
-        const host = body.querySelector('#psm-plugin-custom');
-        const renderer = loaded ? this.pluginAPI.getPluginSettingsRenderer(id) : null;
-        if (renderer) {
-            try { renderer(host, this.pluginAPI.forPlugin(id)); }
-            catch (e) { host.innerHTML = `<p class="psm-muted">設定を出せませんでした（${BookshelfEscape.escapeHtml(e.message || String(e))}）。</p>`; }
-        } else {
-            host.innerHTML = `<p class="psm-muted">このプラグイン固有の設定はありません${enabled ? '' : '（有効化すると表示される場合があります）'}。</p>`;
-        }
-
-        if (typeof window.applyIcons === 'function') window.applyIcons(body);
-        this._overlays().open(modal, { kind: 'modal', size: 'md', hist: false }); // 重なり管理役 (イシュー#367 step5): md
-        this._surface().open('plugin-settings-modal', { close: (o) => this._pluginSettingsModalClose(o), extra: { pluginId: id } });
     }
 
     _applyPluginSearchFilter() {
@@ -2931,7 +3019,7 @@ class _SettingsMethods {
             const settingsBtn = e.target.closest('[data-settings-plugin]');
             if (settingsBtn) {
                 e.stopPropagation();
-                this._openPluginSettings(settingsBtn.dataset.settingsPlugin);
+                this._openPluginPage(settingsBtn.dataset.settingsPlugin);
                 return;
             }
         }, { signal });
@@ -3081,16 +3169,27 @@ class _SettingsMethods {
         const name = (rec && rec.manifest && rec.manifest.name) || id;
         const ok = await window.confirmDialog({
             title: `プラグイン「${name}」を削除しますか？`,
-            message: `保存先にあるこのプラグインのファイル（plugins/${id}/）も削除されます。`,
+            message: `保存先にあるファイル（plugins/${id}/）も削除されます。取り消せません。`,
             okLabel: '削除する',
             danger: true
         });
         if (!ok) return;
+        let done = false;
+        this._setPluginBusy(id, 'delete');
         try {
             await this.pluginLoader.uninstall(id);
+            done = true;
         } catch (e) {
-            toast(`削除できませんでした（${e.message}）。`);
+            toast(`削除できませんでした（${e.message}）。`, { type: 'error' });
+            // 消す前に止めた物を、ファイルが残っていれば動かし直す
+            if (this._isPluginEnabled(id)) await this._loadPluginAgain(id);
+        } finally {
+            this._setPluginBusy(id, null);
         }
+        if (done) {
+            if (this._pluginPageId === id) this._closePluginPage();
+            toast(`プラグイン「${name}」を削除しました。`);
+        } else await this._renderPluginPage();
         try {
             this._applyHeaderLayout();
             await this._renderPluginListSection();

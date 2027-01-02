@@ -351,6 +351,29 @@ describe('createNav: 直に開いた本と、着地の面の読み直し (イシ
         H.back(); await nav.onPopstate(H.land());
         expect(closed).toEqual(['plugins-page', 'settings-modal']); expect(nav.state.faces).toEqual([]); expect(L.hash).toBe('#/bookshelf/all');
     });
+    it('イシュー#1165: プラグイン1件の段は、親のページ・設定を閉じる時に一緒に畳む。写しに旧い窓の段が在っても例外にならない', async () => {
+        const open3 = () => {
+            const { H, L, D } = lateEnv('#/bookshelf/all');
+            const nav = N.createNav(null, { history: H, location: L, document: D, parse: parse1110, reopeners: () => null });
+            nav.boot();
+            nav.openRoute('settings-modal', null, () => true, { view: 'settings' });
+            nav.openRoute('plugins-page', null, () => true, { view: 'plugins' });
+            nav.open('plugin-page', { pluginId: 'x' }, () => true);
+            return { nav, H };
+        };
+        const ids = (nav) => nav.state.faces.map((f) => f.id);
+        const a = open3();
+        expect(ids(a.nav)).toEqual(['settings-modal', 'plugins-page', 'plugin-page']);
+        a.nav.closeFace('plugins-page', { view: 'settings' }, { unwind: true, also: ['plugin-page'] });
+        expect(ids(a.nav)).toEqual(['settings-modal']);
+        const b = open3();
+        b.nav.closeSettings({ view: 'main' });
+        expect(ids(b.nav)).toEqual([]);
+        // 旧い窓の id の段へ「進む」で着いた形: 開き手が無い id は飛ばす
+        const c = open3();
+        const old = { nav: { v: 1, seq: 9, route: { view: 'plugins' }, book: null, view: 'main', faces: [{ id: 'settings-modal' }, { id: 'plugins-page' }, { id: 'plugin-settings-modal', extra: { pluginId: 'x' } }] } };
+        await expect(c.nav.onPopstate({ state: old })).resolves.toBeTruthy();
+    });
 });
 
 // イシュー#1128: 前の自分の go が着地するまで、次の go を出さない (js/nav-state.js の _awaitingLanding・GO_LANDING_MS)

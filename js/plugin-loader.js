@@ -24,6 +24,8 @@ class BookshelfPluginLoader {
         this.app = app;
         this.loaded = new Map();        // id → { manifest, deactivate, module }
         this.failedToLoad = new Map();  // id → error message
+        // id → { kind: 'network'|'missing'|'deps'|'broken', deps? }。読み込めなかった理由の種類 (画面の字はプラグイン1件のページが決める・イシュー#1165)
+        this.failReasons = new Map();
         this._installed = null;         // キャッシュ（listInstalledPlugins）
     }
 
@@ -110,6 +112,7 @@ class BookshelfPluginLoader {
                 const msg = `依存プラグイン不足: ${missing.join(', ')}`;
                 console.warn(`[pluginLoader] ${p.id} スキップ: ${msg}`);
                 this.failedToLoad.set(p.id, msg);
+                this.failReasons.set(p.id, { kind: 'deps', deps: missing });
                 continue;
             }
             ok.push(p);
@@ -219,7 +222,7 @@ class BookshelfPluginLoader {
 
     // 標準機能 (STANDARD_PLUGIN_IDS) のうち保存先に在る物ごとに、配布 (plugins-sample) と現物を sha256 で比べる。
     // version の数字では判定しない (配布は 0.2.0 のまま中身が変わっている)。無効 (disabledPlugins) の標準も対象。
-    // 返り: [{ id, hasUpdate, edited }]。edited＝.seed が在り現物と同じ→false／違う→true／.seed が無い・読めない形→'unknown'。
+    // 返り: [{ id, hasUpdate, edited, newVersion }]。newVersion＝配布の版の番号 (読めなければ '')。edited＝.seed が在り現物と同じ→false／違う→true／.seed が無い・読めない形→'unknown'。
     // 読めない・未接続・配布の取得の失敗はその id を入れない (console.warn)。標準でない物は対象外 (コアは名指ししない)。
     // 結果は this.standardUpdates に控える (設定の入口の件数・一覧の印が読む)。
     async getStandardUpdateStatus({ useReadCache = false } = {}) {
@@ -253,7 +256,9 @@ class BookshelfPluginLoader {
                         }
                     } catch (_) { /* 壊れた .seed は分からない扱い */ }
                 }
-                return { id, hasUpdate, edited };
+                let newVersion = '';
+                try { newVersion = String(JSON.parse(distManifest).version || ''); } catch (_) { /* 版の番号が読めない時は出さない */ }
+                return { id, hasUpdate, edited, newVersion };
             } catch (e) {
                 console.warn(`[pluginLoader] 標準機能 "${id}" の更新の判定に失敗:`, e);
                 return null;
@@ -336,10 +341,12 @@ class BookshelfPluginLoader {
             }
             this.loaded.set(id, { manifest, deactivate, module: mod });
             this.failedToLoad.delete(id);
+            this.failReasons.delete(id);
             console.log(`[pluginLoader] ${id} v${manifest.version || '?'} 読み込み完了`);
         } catch (e) {
             console.error(`[pluginLoader] ${id} 読み込み失敗:`, e);
             this.failedToLoad.set(id, e.message || String(e));
+            this.failReasons.set(id, { kind: indexJs !== null ? 'broken' : (this._readFailed && this._readFailed.has(id) ? 'network' : 'missing') });
         }
     }
 
@@ -367,9 +374,13 @@ class BookshelfPluginLoader {
 
     async _readPluginFile(id, filename) {
         if (!this._isReady()) return null;
+        if (!this._readFailed) this._readFailed = new Set(); // 読めなかった (無いのではない) id
         try {
-            return await this.app.storage.readText(`plugins/${id}/${filename}`);
+            const text = await this.app.storage.readText(`plugins/${id}/${filename}`);
+            this._readFailed.delete(id);
+            return text;
         } catch {
+            this._readFailed.add(id);
             return null;
         }
     }

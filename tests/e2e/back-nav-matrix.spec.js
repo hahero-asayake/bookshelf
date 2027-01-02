@@ -903,17 +903,17 @@ test.describe('戻る網羅マトリクス 残り1 (イシュー#284 差し戻�
         expect.soft(s.openModals).not.toContain('settings-modal');
         expectSameHistory(before, s);
     }));
-    test('X10/X11 設定→プラグイン設定→戻る/Esc＝プラグイン設定だけ閉じる', async ({ page }, ti) => caseRun(page, ti, 'X10', async (r) => {
+    test('X10/X11 設定→プラグイン1件のページ→戻る/Esc＝1件だけ閉じて一覧へ', async ({ page }, ti) => caseRun(page, ti, 'X10', async (r) => {
         await openSettingsTap(page);
         await tap(page, '#settings-master .settings-cat[data-cat="plugins-section"]');
         for (const how of ['back', 'esc']) {
             await openPluginSettingsByClick(page, 'fixture-plugin');
             await settle(page);
-            const opened = await page.locator('#plugin-settings-modal').isVisible().catch(() => false);
+            const opened = await page.locator('#plugin-page-body').isVisible().catch(() => false);
             r.rec[how] = { opened };
             if (how === 'back') await back(page); else { await page.keyboard.press('Escape'); await settle(page); }
             const s = await snap(page); await r.step(page, how);
-            expect.soft(await page.locator('#plugin-settings-modal').isVisible().catch(() => false), `${how}: プラグイン設定が閉じる`).toBe(false);
+            expect.soft(await page.locator('#plugin-page-body').isVisible().catch(() => false), `${how}: 1件のページが閉じる`).toBe(false);
             expect.soft(s.openModals, `${how}: 設定は残る`).toContain('settings-modal');
             // イシュー#943: プラグインの行は専用ページ (plugins-page) を設定の上に積む (切り替えオフなら今の詳細の段)
             expect.soft(s.stack, `${how}: 設定の段は2つ (一覧+プラグインのページ)`).toEqual(['settings-modal', (await pluginsPageOn(page)) ? 'plugins-page' : 'settings-cat']);
@@ -1453,12 +1453,14 @@ const openReport = (page) => page.evaluate(() => {
         expect.soft(s.openModals).toContain('report-modal');
     }));
     for (const [cid, how] of [['G34', 'back'], ['G35', 'close']]) {
-        test(`${cid} プラグイン設定(単独) ${how}＝閉じる`, async ({ page }, ti) => caseRun(page, ti, cid, async (r, before) => {
+        test(`${cid} プラグイン1件のページ(直に開く) ${how}＝一覧へ、そこから2回で元の所`, async ({ page }, ti) => caseRun(page, ti, cid, async (r, before) => {
             await openPluginSettingsByClick(page, 'fixture-plugin'); await settle(page);
-            if (how === 'back') await back(page); else { await tap(page, '#plugin-settings-modal .psm-close'); await settle(page); }
-            const s = await snap(page); await r.step(page, how);
-            expect.soft(await page.locator('#plugin-settings-modal').isVisible()).toBe(false);
-            expectSameHistory(before, s);
+            if (how === 'back') await back(page); else { await tap(page, '#plugins-page-back'); await settle(page); }
+            await r.step(page, how);
+            expect.soft(await page.locator('#plugin-page-body').isVisible()).toBe(false);
+            expect.soft((await snap(page)).stack).toEqual(['settings-modal', 'plugins-page']);
+            await back(page); await back(page);
+            expectSameHistory(before, await snap(page));
         }));
     }
     test('D01c 記事⋯→削除→確認中に戻る＝確認だけキャンセル (D04)', async ({ page }, ti) => caseRun(page, ti, 'D01c', async (r) => {

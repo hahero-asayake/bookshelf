@@ -60,7 +60,7 @@ for (const v of (COMPOSE_ONLY ? [] : VERSIONS)) {
                 const m = await page.evaluate((sel) => {
                     const box = document.querySelector(sel);
                     const r = box.getBoundingClientRect();
-                    const root = box.closest('.modal, .plugin-settings-modal, #command-palette') || box;
+                    const root = box.closest('.modal, #command-palette') || box;
                     const cs = getComputedStyle(root);
                     return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height),
                         centerDx: Math.round((r.x + r.width / 2) - window.innerWidth / 2),

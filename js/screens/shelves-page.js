@@ -58,13 +58,20 @@ class _ShelvesPageMethods {
         this._closeShelfEditor();
         this._overlays().close('shelves-page', { reason: fromHistory ? 'history' : 'button' });
         // ここで消した本棚が下の段に在った時: 戻って着いた後に「すべての本」へ替える (戻るで閉じた時は _applyRoute が替える)
-        const gone = this._shelvesRemovedOnPage;
-        if (!fromHistory && gone) window.addEventListener('popstate', () => setTimeout(() => {
-            const r = this.router.parse(window.location.hash);
-            if (r.view === 'bookshelf' && gone.has(r.slug)) this.switchBookshelf('all', { replace: true });
-        }, 0), { once: true });
+        if (!fromHistory) this._landOnRemovedShelf();
         if (!fromHistory) this._surface().close('shelves-page', { route: this._surface().parent('shelves-page') || { view: 'main' } });
         this._updateSidebarActive();
+    }
+
+    // ページを閉じて着いた下の段が、そのページの上で消えた本棚だった時に「すべての本」へ替える。プラグインの画面で「自動の本棚」を
+    // 切って、また入れた時 (イシュー#1165) は、着いた本棚が生きているのでそのまま開く
+    _landOnRemovedShelf() {
+        const gone = this._shelvesRemovedOnPage;
+        if (!gone) return;
+        window.addEventListener('popstate', () => setTimeout(() => {
+            const r = this.router.parse(window.location.hash);
+            if (r.view === 'bookshelf' && gone.has(r.slug)) this.switchBookshelf(this._smartShelfOf(r.slug) ? r.slug : 'all', { replace: true });
+        }, 0), { once: true });
     }
 
     // 左の列の「…」「＋」・⌘K から来る口。どれもこのページで開く (編集の小窓は無い)

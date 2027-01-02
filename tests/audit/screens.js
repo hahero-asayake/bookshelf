@@ -34,7 +34,7 @@ export const SCREENS = [
     { id: 'settings', title: '設定の一覧', group: 'settings', surfaces: ['settings-modal'], std1: ['設定モーダル'] },
     { id: 'settings-cat', title: '設定の各節', group: 'settings', surfaces: ['settings-cat'], std1: ['設定モーダル'] },
     { id: 'plugins-page', title: 'プラグインの専用ページ', group: 'settings', surfaces: ['plugins-page'], std1: ['プラグインの専用ページ'] },
-    { id: 'plugin-settings', title: 'プラグイン設定', group: 'settings', surfaces: ['plugin-settings-modal'], std1: ['プラグイン設定モーダル'] },
+    { id: 'plugin-settings', title: 'プラグイン1件のページ', group: 'settings', surfaces: ['plugin-page'], std1: ['プラグイン1件のページ'] },
     { id: 'import', title: '取込', group: 'manage', surfaces: ['import-modal'], std1: ['取込モーダル'] },
     { id: 'add-book', title: '本の手動追加', group: 'manage', surfaces: ['add-book-modal'], std1: ['手動追加モーダル'] },
     { id: 'exclusions', title: '除外一覧', group: 'manage', surfaces: ['exclusions-modal'], std1: ['除外一覧モーダル'] },

@@ -1023,12 +1023,14 @@
     <!-- イシュー#943: プラグインの専用ページ (#/plugins・親は設定の一覧)。中身は設定の #plugins-section の中身を
          起動の時に付け替える (同じノード＝id と結び付けを保つ)。切り替え bookshelf.flag.pluginsPage='0' で付け替えず今の設定の節のまま -->
     <div id="plugins-page" class="modal">
-        <div class="modal-content plugins-page-content">
-            <div class="modal-header plugins-page-header">
-                <button class="settings-md-back" id="plugins-page-back" type="button" aria-label="← 設定"><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span>設定</button>
-                <h2><span class="h-icon" data-icon="puzzle" data-icon-size="20"></span>プラグイン</h2>
+        <div class="modal-content plugins-page-content" data-view="list">
+            <div class="modal-header settings-md-header plugins-page-header">
+                <button class="settings-md-back" id="plugins-page-back" type="button" aria-label="前の画面へ戻る"><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span></button>
+                <h2 id="plugins-page-title"><span class="h-icon" data-icon="puzzle" data-icon-size="20"></span>プラグイン</h2>
             </div>
+            <!-- 一覧と、プラグイン1件のページ (イシュー#1165)。どちらか一方だけを出す (.plugins-page-content の data-view) -->
             <div class="plugins-page-body settings-section-body" id="plugins-page-body"></div>
+            <div id="plugin-page-body"></div>
         </div>
     </div>
 
@@ -1375,7 +1377,7 @@
     <div id="book-memo-tpl-page" class="modal book-memo-tpl-page">
         <div class="modal-content book-memo-tpl-page-content" role="dialog" aria-modal="true" aria-labelledby="book-memo-tpl-page-title">
             <div class="book-memo-tpl-page-hd">
-                <button type="button" class="book-memo-tpl-page-back" id="book-memo-tpl-page-back" aria-label="戻る"><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span>戻る</button>
+                <button type="button" class="book-memo-tpl-page-back" id="book-memo-tpl-page-back" aria-label="前の画面へ戻る"><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span></button>
                 <h2 class="book-memo-tpl-page-title" id="book-memo-tpl-page-title">長文メモのテンプレート</h2>
             </div>
             <div class="book-memo-tpl-page-body" id="book-memo-tpl-page-body"></div>

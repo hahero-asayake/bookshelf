@@ -823,12 +823,13 @@ test.describe('スマホ戻る (履歴統合)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('プラグイン設定モーダル: 戻るで閉じてアプリに留まる (C-281)', async ({ page }) => {
+    test('プラグイン1件のページ: 戻るで一覧へ戻り、アプリに留まる (C-281・イシュー#1165)', async ({ page }) => {
         const errors = await bootApp(page);
         await openPluginSettingsByClick(page, 'dark-theme');
-        await expect(page.locator('#plugin-settings-modal')).toHaveClass(/show/);
+        await expect(page.locator('#plugin-page-body')).toBeVisible();
         await page.goBack();
-        await expect(page.locator('#plugin-settings-modal')).not.toHaveClass(/show/);
+        await expect(page.locator('#plugin-page-body')).toBeHidden();
+        await expect(page.locator('#plugins-page')).toHaveClass(/show/);
         expect(page.url()).toContain('index.html');
         expect(errors).toEqual([]);
     });

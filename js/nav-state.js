@@ -311,7 +311,8 @@
             }
             // 単一 face を除去しつつ route を戻す (設定の × 閉じ。汎用)
             case 'closeFace3': {
-                const faces = s.faces.filter((f) => f.id !== input.id);
+                // also: 一緒に畳む、上に積んだ面 (プラグイン1件のページ・イシュー#1165)
+                const faces = s.faces.filter((f) => f.id !== input.id && !(input.also || []).includes(f.id));
                 const route = input.route ? canonRoute(input.route) : { view: 'main' };
                 return { ...s, faces, route, source: 'ui' };
             }
@@ -349,7 +350,7 @@
             // 2回 individually apply すると実行タイミングが噛み合わず段が余る (#494 step2 で実測)。1回に統合する
             case 'closeSettings3': {
                 // イシュー#943: 上に積んだプラグインのページ (plugins-page) も親の設定と一緒に畳む
-                const faces = s.faces.filter((f) => f.id !== 'settings-cat' && f.id !== 'settings-modal' && f.id !== 'plugins-page');
+                const faces = s.faces.filter((f) => f.id !== 'settings-cat' && f.id !== 'settings-modal' && f.id !== 'plugins-page' && f.id !== 'plugin-page');
                 const route = input.route ? canonRoute(input.route) : { view: 'main' };
                 return { ...s, faces, route, source: 'ui' };
             }
@@ -528,7 +529,7 @@
                 return this.apply({ type: 'switchFace3', fromIds, toId, extra: extra || null, close, route }, Object.assign({ replace: true }, meta || {}));
             },
             // 単一 face の除去 + route 復元を1 apply で (設定の × 閉じ)
-            closeFace(id, route, meta) { return this.apply({ type: 'closeFace3', id, route }, Object.assign({ replace: true }, meta || {})); },
+            closeFace(id, route, meta) { return this.apply({ type: 'closeFace3', id, route, also: (meta && meta.also) || [] }, Object.assign({ replace: true }, meta || {})); },
             // 公開記事モーダルの × 閉じ専用 (記事サブ状態を一括除去)。unwind:true (イシュー#495) =
             // 除去される各faceは開いた時点でそれぞれ実エントリをpushしていた保証があるため、
             // historyOp()にrouteChangedの有無に関わらずgo(dFaces)で物理的に正しい段数戻らせる

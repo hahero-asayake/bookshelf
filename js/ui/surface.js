@@ -16,6 +16,7 @@
 //   surface.define('art-add-sheet', { el: '#art-add-sheet', kind: 'sheet', layer: false, esc: false, close: (o) => ... });
 //   surface.open('art-add-sheet', { extra });  /  surface.close('art-add-sheet', { reason: 'button' });
 //   surface.push(id, close, { isMobile, extra, route }) / surface.pop(id, { fromHistory, route }) … 段だけの操作 (旧 _modalHistPush/Pop)
+//   children: ['plugin-page'] … unwind の面を閉じる時に一緒に畳む、上に積んだ段 (イシュー#1165)
 //   surface.parent('settings-modal') … define の parent を解決した route を返す (無ければ null)
 (function () {
     'use strict';
@@ -156,7 +157,7 @@
             if (id === 'settings-modal') { h.nav.closeSettings(route); return; }
             // イシュー#1110: unwind の面 (プラグイン) は必ず自分の段を親の上に積んでいる＝書き換えず1段戻る (親のエントリが2つ並ばない・戻ると同じ所に着く)
             const def = this.get(id);
-            if (route) h.nav.closeFace(id, route, def && def.unwind ? { unwind: true } : undefined); // イシュー#468: face除去+route復元を1 apply
+            if (route) h.nav.closeFace(id, route, def && def.unwind ? { unwind: true, also: def.children } : undefined); // イシュー#468: face除去+route復元を1 apply
             else h.nav.close(id);
         }
 

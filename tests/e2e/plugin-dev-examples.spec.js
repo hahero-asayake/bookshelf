@@ -102,11 +102,11 @@ test.describe('プラグイン開発者向けガイドの見本', () => {
         await test.step('5章 設定: 設定 → プラグイン → same-author の「設定」で保存すると設定に載る', async () => {
             await openSettingsByClick(page, 'plugins-section');
             await card(page, 'same-author').locator('[data-settings-plugin]').click();
-            await page.locator('#plugin-settings-modal input.limit').fill('3');
-            await page.locator('#plugin-settings-modal button.save').click();
+            await page.locator('#plugin-page-body input.limit').fill('3');
+            await page.locator('#plugin-page-body button.save').click();
             await expect.poll(() => JSON.parse(store.get('private/settings.json') || '{}').pluginConfig?.['same-author']).toEqual({ limit: 3 });
-            await page.locator('#plugin-settings-modal .psm-close').click();
-            await expect(page.locator('#plugin-settings-modal')).toBeHidden();
+            await page.locator('#plugins-page-back').click();
+            await expect(page.locator('#plugin-page-body')).toBeHidden();
         });
 
         await test.step('5章 ウィジェット: ホームの「レイアウト編集」から足すと描かれる', async () => {

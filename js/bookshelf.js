@@ -738,9 +738,6 @@ class VirtualBookshelf {
             this._globalModalEscBound = true;
             window.Surface.onEsc(document, (e) => {
                 if (e.defaultPrevented) return;
-                // プラグイン設定 (.modal でない独自モーダル) が設定の上に開いている時は、そちらの Esc に任せる
-                // (先に登録されたこのハンドラが下の設定を閉じていた・イシュー#284 X11)
-                if (document.querySelector('.plugin-settings-modal.show') && !document.querySelector('#icon-picker-modal.show')) return;
                 // 重なり管理役 (イシュー#367): 管理役に載っている面があれば DOM 順ではなくスタックの最前面 (top) を閉じる
                 // (設定が公開モーダルの上に積まれている時に、DOM が後ろの公開側を閉じない)。確認ダイアログは自前の capture ESC
                 // esc:false の面 (Surface 経由で載せた記事の面・イシュー#509) は自前の Esc を持つ = ここでは無いものとして下の面を見る
@@ -751,6 +748,7 @@ class VirtualBookshelf {
                     const def = this._surface() && this._surface().get(topFace.id);
                     if (btn) btn.click();
                     else if (topFace.id === 'settings-modal' && this._inSettingsDetail()) this._settingsBack(); // 項目のページ＝「←」と同じ (イシュー#1147)
+                    else if (topFace.id === 'plugins-page' && this._pluginPageId) this._closePluginPage(); // プラグイン1件のページ＝「←」と同じ (イシュー#1165)
                     else if (def && typeof def.close === 'function') {
                         // イシュー#565: Surface に閉じ方 (close) を登録した面 (⌘K パレット・引き出し) はその1つを呼ぶ
                         // (管理役だけ閉じると hidden/body クラスが戻らず閉じない・段の外しも close が1回だけ行う)
@@ -955,7 +953,8 @@ class VirtualBookshelf {
         const settingsSideBtn = document.getElementById('sidebar-settings');
         if (settingsSideBtn) settingsSideBtn.addEventListener('click', () => {
             // 項目のページを見ている時は一覧へ (下のメニューの「設定」と同じ・イシュー#1147)
-            if (this._topPageFace() === 'settings-modal' && this._inSettingsDetail()) this._settingsToList();
+            if (this._topPageFace() === 'plugins-page') this._closePluginsPage();
+            else if (this._topPageFace() === 'settings-modal' && this._inSettingsDetail()) this._settingsToList();
             else this._openSettingsModal();
         });
 
@@ -5732,7 +5731,8 @@ class VirtualBookshelf {
                 // 閉じたドロワーの段は設定へ引き継がれる (_modalHistPush・イシュー#284 K2)
                 this._closeDrawer();
                 // 節を開いている時は一覧へ戻す (新しい段は積まない・イシュー#1113)
-                if (this._overlays().has('settings-modal')) this._settingsToList();
+                if (this._topPageFace() === 'plugins-page') this._closePluginsPage();
+                else if (this._overlays().has('settings-modal')) this._settingsToList();
                 else this._openSettingsModal();
             }
         });
@@ -6587,6 +6587,7 @@ class VirtualBookshelf {
         }
         // イシュー#942 (§4): プラグインの読込が済んだ印。控えた自動の本棚の URL をもう1回決める
         this._pluginsLoadedOnce = true;
+        this._onPluginsLoaded(); // 先に開いていたプラグインのページを描き直す (イシュー#1165)
         this._retryPendingSmartRoute();
     }
 
@@ -6980,7 +6981,10 @@ class VirtualBookshelf {
                 if (!this._overlays().has('shelves-page')) this.showBookshelfManager({ edit: (f && f.extra && f.extra.edit) || null });
             } else if (route.view === 'plugins') {
                 // イシュー#943: #/plugins への直リンク・起動時の着地・リロード (親の設定の一覧を先に開く)
-                this._openPluginsPage().catch(() => {});
+                // 写しにプラグイン1件のページの段が残っていれば、そのページまで開く (イシュー#1165)
+                const f = this.nav && this.nav.state.faces.find((x) => x.id === 'plugin-page');
+                const pid = f && f.extra && f.extra.pluginId;
+                (pid ? this._openPluginPage(pid) : this._openPluginsPage()).catch(() => {});
             }
         } finally {
             this._suppressRouterUpdate = false;
@@ -7143,9 +7147,9 @@ class VirtualBookshelf {
             this.applyFilters();
             return;
         }
-        // 本棚管理のページから消した時は、ページを残したまま、下の行き先だけ「すべての本」にする (イシュー#1114)。
+        // 本棚管理のページから消した時と、プラグインの画面で「自動の本棚」を切った時 (イシュー#1165) は、ページを残したまま、下の行き先だけ「すべての本」にする (イシュー#1114)。
         // 下の段の URL は消えた本棚を指しているので、戻って着いた時に _applyRoute が「すべての本」へ替える
-        if (this._overlays().has('shelves-page')) {
+        if (this._overlays().has('shelves-page') || this._overlays().has('plugins-page')) {
             removed.forEach((t) => (this._shelvesRemovedOnPage || (this._shelvesRemovedOnPage = new Set())).add(t.id));
             this.currentBookshelf = 'all';
             this.applyFilters();
@@ -8204,6 +8208,7 @@ class VirtualBookshelf {
             'settings-modal': () => this._openSettingsModal(st.cat || undefined), // cat: 段を積まずに開いていた節 (イシュー#1113)
             'settings-cat': () => this._openSettingsModal(st.cat, { reopen: true }), // イシュー#762: 進むは今の積み方のまま
             'plugins-page': () => this._openPluginsPage(), // イシュー#943
+            'plugin-page': () => this._openPluginPage(st.pluginId), // イシュー#1165
             'drawer': () => { this._histNoAnimOnce(document.getElementById('app-sidebar')); this._histNoAnimOnce(document.querySelector('.mobile-scrim')); this._openDrawer(); },
             'publish-pages-modal': () => this.openPublishPagesModal(),
             'book-memo-modal': () => this._reopenBookMemo(st.asin),
@@ -8216,7 +8221,6 @@ class VirtualBookshelf {
             'import-modal': () => this.showImportModal(),
             'add-book-modal': () => this.showAddBookModal(st), // 足す先の本棚も覚えている (イシュー#1129)
             'report-modal': () => this.openReportModal(st.url),
-            'plugin-settings-modal': () => this._openPluginSettings(st.pluginId),
             'icon-picker-modal': () => this.openIconPicker({ title: st.pickerTitle, current: st.pickerCurrent }),
             'descendants-pick-modal': () => this._reopenDescendantsPick(st),
             'art-viewing': () => this._reopenArtViewing(st),
@@ -8301,7 +8305,7 @@ class VirtualBookshelf {
         S.define('art-fs', Object.assign({}, artFace, { overlay: false }));
         // 段だけ Surface 経由にする面 (overlays へは各画面が今どおり hist:false で載せる・または overlays を使わない面)。
         // 載せ替え前の _modalHistPush/_modalHistPop と同じ判定・同じ呼び順 (イシュー#509 U3 step3)
-        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-table-menu', 'plugin-settings-modal', 'pp-preview-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
+        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-table-menu', 'pp-preview-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
         S.define('settings-cat', { overlay: false, reloadKeep: true }); // イシュー#1110: reloadKeep = 読み直しても写しのまま開き直せる (設定・節・プラグイン)
         // イシュー#513 S6: report-modal だけ reloadReopen:true(リロードでも開き直してよい・
         // nav-state.js boot() の o.canReloadReopen が見る)。sessionStorage の pendingReport から
@@ -8324,7 +8328,9 @@ class VirtualBookshelf {
         // close は ESC (.modal-close を持たない面) と戻るの閉じ方
         // イシュー#1114: 本棚管理のページ。親は「すべての本」(直に開いた時の←の行き先)
         S.define('shelves-page', { overlay: false, exit: 'page', reloadKeep: true, bottomNav: true, unwind: true, parent: { view: 'bookshelf', slug: 'all' }, close: (o) => this._closeShelvesPage(o || {}) });
-        S.define('plugins-page', { overlay: false, exit: 'page', reloadKeep: true, unwind: true, parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });
+        // イシュー#1165: プラグイン1件のページ (plugin-page) は plugins-page の中の出し分けで、段だけを積む (設定の項目のページと同じ)。どの1件かは extra の pluginId
+        S.define('plugin-page', { overlay: false, reloadKeep: true });
+        S.define('plugins-page', { overlay: false, exit: 'page', bottomNav: true, reloadKeep: true, unwind: true, children: ['plugin-page'], parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });
         // ホームの編集モード (イシュー#511 X1 W8): overlay(DOM)を持たない状態トグル。exit:'edit'=Esc/戻るは
         // 完了と同じ(_exitEditMode)。hist は既定のまま=どの幅でも段を積み、戻るで抜けられる
         S.define('dashboard-edit', { overlay: false, exit: 'edit' });

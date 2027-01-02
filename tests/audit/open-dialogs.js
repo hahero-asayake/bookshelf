@@ -73,7 +73,7 @@ export const OPENERS_DIALOGS = {
         },
     },
     'plugin-settings': {
-        root: '.plugin-settings-modal',
+        root: '#plugins-page',
         open: async (page) => { await openPluginSettingsByClick(page, 'dark-theme'); },
     },
 };

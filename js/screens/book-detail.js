@@ -1370,7 +1370,7 @@ class _BookDetailMethods {
 
     // ===== 長文メモのテンプレート (イシュー#819・属性プロバイダの一覧から選ぶ面) =====
     // コアは特定のプラグインを名指ししない: 一覧は pluginAPI.getBookMemoTemplateList()、管理の行き先は
-    // 「テンプレートを登録したプラグインのうち registerSettings を持つ物」の設定 (plugin-settings-modal)。
+    // 「テンプレートを登録したプラグインのうち registerSettings を持つ物」の設定の画面 (_openBookMemoTplPage)。
 
     /** 登録が1つ以上ある時だけ、ヘッダーの完了の左に入口を出す。0個なら DOM は #818 と同じ (入口を置かない)。 */
     _renderBookMemoTplEntry() {

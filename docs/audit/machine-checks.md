@@ -47,7 +47,7 @@
 | command-palette | コマンドパレット | command-palette | コマンドパレット (⌘K) | 全部 |
 | settings | 設定の一覧 | settings-modal | 設定モーダル | 全部 |
 | settings-cat | 設定の各節（画面に出ている節を全部） | settings-cat | 設定モーダル | 全部 |
-| plugin-settings | プラグイン設定 | plugin-settings-modal | プラグイン設定モーダル | 全部 |
+| plugin-settings | プラグイン1件のページ | plugin-page | プラグイン1件のページ | 全部 |
 | import | 取込（最初の表示と、折りたたみを全部開いた状態） | import-modal | 取込モーダル | 全部 |
 | add-book | 本の手動追加 | add-book-modal | 手動追加モーダル | 全部 |
 | exclusions | 除外一覧 | exclusions-modal | 除外一覧モーダル | 全部 |

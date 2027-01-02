@@ -48,7 +48,7 @@ test.describe('#829 プラグインの削除の確認は1回', () => {
         const cfm = page.locator('.cfm-overlay');
         await expect(cfm).toHaveCount(1);
         await expect(cfm.locator('.cfm-title')).toHaveText('プラグイン「CSV エクスポート」を削除しますか？');
-        await expect(cfm.locator('.cfm-message')).toHaveText(`保存先にあるこのプラグインのファイル（plugins/${PID}/）も削除されます。`);
+        await expect(cfm.locator('.cfm-message')).toHaveText(`保存先にあるファイル（plugins/${PID}/）も削除されます。取り消せません。`);
         await expect(cfm.locator('.cfm-ok')).toHaveText('削除する');
         await expect(cfm).not.toContainText('同期フォルダ');
         await expect(cfm).not.toContainText('アンインストール');

@@ -271,8 +271,7 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         const root = await openManage(page);
         const title = page.locator('#book-memo-tpl-page-title');
         await expect(title).toHaveText('長文メモのテンプレート');
-        await expect(page.locator('#plugin-settings-modal.show')).toHaveCount(0);
-        await expect(tplPage(page).locator('.psm-toggle, .psm-version, .psm-icon-change, input[type=checkbox][role=switch]')).toHaveCount(0);
+        await expect(tplPage(page).locator('input[type=checkbox][role=switch], [data-act]')).toHaveCount(0);
         // 編集: 頭が変わり、← 戻るで一覧へ (面は閉じない)
         await root.locator('.mt-row').first().click();
         await expect(title).toHaveText('テンプレートを直す');

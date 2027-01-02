@@ -33,7 +33,7 @@ async function boot(page) {
 }
 
 const faces = (page) => page.evaluate(() => ({
-    pluginSettings: !!document.querySelector('#plugin-settings-modal.show'),
+    pluginSettings: !!document.querySelector('#plugins-page.show .plugins-page-content[data-view="item"]'),
     settings: !!document.querySelector('#settings-modal.show'),
     bookDetail: document.body.classList.contains('book-detail-pinned'),
 }));
@@ -46,7 +46,6 @@ test('本の詳細を開いたまま開いたプラグインの設定は、Esc �
 
     await openSettingsByClick(page, 'plugins-section');
     await page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="probe"] [data-settings-plugin]').click();
-    await expect(page.locator('#plugin-settings-modal')).toHaveClass(/show/);
     await expect.poll(() => faces(page)).toEqual({ pluginSettings: true, settings: true, bookDetail: true });
 
     await page.keyboard.press('Escape');

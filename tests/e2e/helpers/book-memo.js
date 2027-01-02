@@ -9,7 +9,7 @@
 //   まさに戻る/進むの履歴段数を検証するテストのため、本の詳細を開く前段を追加すると履歴が
 //   汚れてテスト前提(「長文メモモーダルだけを単独で開いた状態」)を壊す。既存スイート全体にも
 //   実クリックで長文メモを開く例は無いため、内部呼び出しのままここ1か所に集約する
-//   (G1のu9-classification.md該当行にある_confirmOpenSettings・_openPluginSettingsと同じ理由付け)。
+//   (G1のu9-classification.md該当行にある_confirmOpenSettings・_openPluginPageと同じ理由付け)。
 // - setBookMemoValue/getBookMemoValue 等はエディタの値を即時に読み書きする(保存のフラッシュと
 //   同種・決定性のため(c)・#536の教訓)。実際のキー入力で再現すると、checklist-timing.spec.jsの
 //   デバウンス計測が崩れる。
