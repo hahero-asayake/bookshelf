@@ -4276,10 +4276,14 @@ class VirtualBookshelf {
         // library.json (除外を含む全書誌) に除外した本の書誌が入るようにする (イシュー#675)
         const loaded = (state.library && Array.isArray(state.library.books)) ? state.library.books : [];
         const excluded = new Set(Array.isArray(st.exclusions) ? st.exclusions : []);
-        const byAsin = new Map(loaded.map(b => [b.asin, b]));
-        [...(Array.isArray(st.excludedBooks) ? st.excludedBooks : []), ...(Array.isArray(st.libraryBooks) ? st.libraryBooks : [])]
-            .forEach(b => { if (b && excluded.has(b.asin) && !byAsin.has(b.asin)) byAsin.set(b.asin, b); });
-        st.libraryBooks = [...byAsin.values()];
+        // 番号ごとに、先に在った一覧の物を採る。同じ一覧に同じ番号の別の本が在れば、どちらも残す (イシュー#1211)
+        const have = new Set(loaded.map(b => b.asin));
+        const kept = [st.excludedBooks, st.libraryBooks].flatMap(list => {
+            const more = (Array.isArray(list) ? list : []).filter(b => b && excluded.has(b.asin) && !have.has(b.asin));
+            more.forEach(b => have.add(b.asin));
+            return more;
+        });
+        st.libraryBooks = [...loaded, ...kept];
         if (!st.allInternalId && state.allBookshelf) st.allInternalId = state.allBookshelf.internalId;
         // 手元に「すべての本」があればその id に揃え、無ければ作る (保存先の空の初期化の後でも引き出し等が本棚を見つける・イシュー#636)
         this._ensureAllShelf();
@@ -5110,7 +5114,7 @@ class VirtualBookshelf {
         // 本棚配列: bookshelves.json のエントリ全部
         // all 本棚は state.bookshelfFiles に無いので、state.allBookshelf から構築
         // all.books は常に library - exclusions と一致するよう正規化（保存値の順序は維持）
-        const libraryAsins = libraryBooks.map(b => b.asin);
+        const libraryAsins = [...new Set(libraryBooks.map(b => b.asin))]; // 並びは番号で持つ (同じ番号の本が2冊在っても1つ・イシュー#1211)
         const libraryAsinSet = new Set(libraryAsins);
         const visibleLibraryAsins = libraryAsins.filter(a => !excluded.has(a));
 
@@ -5371,9 +5375,11 @@ class VirtualBookshelf {
 
             // library.json: 全書誌（除外含む全本）を毎回再構築
             const exclusionsSet = new Set((this.userData._storage && this.userData._storage.exclusions) || []);
-            const currentBooksByAsin = new Map((this.books || []).map(b => [b.asin, b]));
+            // 番号で1冊にまとめない。同じ番号の別の本 (上巻・下巻など) が在り、まとめると保存のたびに片方が消える (イシュー#1211)
+            const currentBooks = this.books || [];
+            const currentAsins = new Set(currentBooks.map(b => b.asin));
             const excludedCache = ((this.userData._storage && this.userData._storage.libraryBooks) || [])
-                .filter(b => exclusionsSet.has(b.asin) && !currentBooksByAsin.has(b.asin));
+                .filter(b => exclusionsSet.has(b.asin) && !currentAsins.has(b.asin));
             // 取得日・追加日の無い本は、補った時刻を手元の本にも入れる (イシュー#612)。入れないと保存のたびに今の時刻が入り、
             // 中身が同じでも library.json が毎回変わって毎回送られる
             const fillDates = (b) => {
@@ -5381,7 +5387,7 @@ class VirtualBookshelf {
                 if (!b.addedDate) b.addedDate = Date.now();
                 return b;
             };
-            currentBooksByAsin.forEach(fillDates);
+            currentBooks.forEach(fillDates);
             excludedCache.forEach(fillDates);
             const normalize = (b) => ({
                 asin: b.asin,
@@ -5401,7 +5407,7 @@ class VirtualBookshelf {
                 ...(b.lendingStatus ? { lendingStatus: b.lendingStatus } : {})
             });
             const libraryBooks = [
-                ...Array.from(currentBooksByAsin.values()).map(normalize),
+                ...currentBooks.map(normalize),
                 ...excludedCache.map(normalize)
             ];
             this.userData._storage.libraryBooks = libraryBooks;
@@ -5437,7 +5443,8 @@ class VirtualBookshelf {
             const orderedAll = (this.userData.bookOrder && Array.isArray(this.userData.bookOrder.all))
                 ? this.userData.bookOrder.all
                 : [];
-            const visibleAsins = libraryBooks.map(b => b.asin).filter(a => !exclusionsSet.has(a));
+            // 並びは番号で持つので、同じ番号の本が2冊在っても、足す番号は1つ (イシュー#1211)
+            const visibleAsins = [...new Set(libraryBooks.map(b => b.asin))].filter(a => !exclusionsSet.has(a));
             const visibleSet = new Set(visibleAsins);
             const orderedSet = new Set(orderedAll);
             const allBooksList = [
@@ -7785,10 +7792,15 @@ class VirtualBookshelf {
         if (!st) return st;
         const { libraryBooks, excludedBooks, ...rest } = st;
         const excluded = new Set(Array.isArray(st.exclusions) ? st.exclusions : []);
-        const byAsin = new Map();
-        [...(Array.isArray(excludedBooks) ? excludedBooks : []), ...(Array.isArray(libraryBooks) ? libraryBooks : [])]
-            .forEach(b => { if (b && excluded.has(b.asin)) byAsin.set(b.asin, b); });
-        if (byAsin.size > 0) rest.excludedBooks = [...byAsin.values()];
+        // 番号ごとに、後の一覧 (写し) の物を採る。同じ一覧に同じ番号の別の本が在れば、どちらも残す (イシュー#1211)
+        const byAsin = new Map(); // 番号 → { list: どの一覧の物か, books }
+        [excludedBooks, libraryBooks].forEach(list => (Array.isArray(list) ? list : []).forEach(b => {
+            if (!b || !excluded.has(b.asin)) return;
+            const kept = byAsin.get(b.asin);
+            if (kept && kept.list === list) kept.books.push(b);
+            else byAsin.set(b.asin, { list, books: [b] });
+        }));
+        if (byAsin.size > 0) rest.excludedBooks = [...byAsin.values()].flatMap(k => k.books);
         return rest;
     }
 
@@ -7814,10 +7826,9 @@ class VirtualBookshelf {
         if (excluded.size === 0 || !Array.isArray(books)) return 0;
         if (!Array.isArray(st.libraryBooks)) this._restoreLibraryCopy(true);
         const lib = st.libraryBooks;
-        let filled = 0;
-        books.forEach(b => {
-            if (b && excluded.has(b.asin) && !lib.some(x => x.asin === b.asin)) { lib.push(this._libraryRecordOf(b)); filled++; }
-        });
+        const missing = books.filter(b => b && excluded.has(b.asin) && !lib.some(x => x.asin === b.asin)); // 先に選び終える (同じ番号の2冊目も補う・イシュー#1211)
+        missing.forEach(b => lib.push(this._libraryRecordOf(b)));
+        const filled = missing.length;
         if (filled > 0) {
             await this.saveUserData();
             this.renderExclusionsList();
@@ -7835,9 +7846,12 @@ class VirtualBookshelf {
         if (!Array.isArray(this.userData._storage.libraryBooks)) this._restoreLibraryCopy(true);
         // 除外する本の書誌は、除外する直前の蔵書から必ず写しに入れる。写しを作った後に取り込んだ本や、再読込の後に
         // 組み直した写しにも、除外した本の書誌が欠けないようにする (イシュー#675)。既にある書誌 (library.json 由来) は置き換えない
+        // 同じ番号の本が2冊在れば2冊とも除外になるので、写しに足りない時は、その番号の書誌を蔵書の物で入れ直す (イシュー#1211)
         const lib = this.userData._storage.libraryBooks;
-        const current = (this.books || []).find(b => b.asin === asin);
-        if (current && !lib.some(b => b.asin === asin)) lib.push(this._libraryRecordOf(current));
+        const current = (this.books || []).filter(b => b.asin === asin);
+        if (current.length > lib.filter(b => b.asin === asin).length) {
+            this.userData._storage.libraryBooks = [...lib.filter(b => b.asin !== asin), ...current.map(b => this._libraryRecordOf(b))];
+        }
         if (!this.userData._storage.exclusions.includes(asin)) {
             this.userData._storage.exclusions.push(asin);
         }
@@ -7898,9 +7912,11 @@ class VirtualBookshelf {
         if (!this.userData._storage.exclusions.includes(asin)) return;
         if (SyncConfigManager.pageMoved()) return; // 保存されないので「元に戻しました」と出さない (イシュー#1166)
 
-        const libraryBooks = this.userData._storage.libraryBooks || [];
-        const book = libraryBooks.find(b => b.asin === asin)
-            || (this.userData._storage.excludedBooks || []).find(b => b && b.asin === asin);
+        // 同じ番号の本が2冊在れば、2冊とも戻す (除外は番号で持つので、片方だけを除外のまま残せない・イシュー#1211)
+        const recordsIn = (list) => (list || []).filter(b => b && b.asin === asin);
+        const inCopy = recordsIn(this.userData._storage.libraryBooks);
+        const books = inCopy.length ? inCopy : recordsIn(this.userData._storage.excludedBooks);
+        const book = books[0];
         if (!book) {
             // 書誌が端末に無い時 (この決まりより前に、保存先なしで除外して再読込した控え) は、除外を外さずに知らせる。
             // 外すと除外一覧にも蔵書にも出ない本になる (イシュー#675)。取込で書誌を補うと戻せる (_fillExcludedBooksFrom)
@@ -7911,7 +7927,7 @@ class VirtualBookshelf {
         this.userData._storage.exclusions = this.userData._storage.exclusions.filter(a => a !== asin);
 
         if (!this.bookManager.library.books.some(b => b.asin === asin)) {
-            this.bookManager.library.books.push(book);
+            this.bookManager.library.books.push(...books);
         }
         this.bookManager.library.metadata.totalBooks = this.bookManager.library.books.length;
         if (!SyncConfigManager.pageMoved()) localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.bookManager.library)); // イシュー#1166
