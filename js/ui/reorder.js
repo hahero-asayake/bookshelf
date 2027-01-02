@@ -148,7 +148,11 @@
                     const wasEdge = drag.atEdge;
                     drag.atEdge = dy !== 0 && drag.pointerX >= r.left && drag.pointerX <= r.right;
                     const was = scroller.scrollTop;
-                    if (dy) scroller.scrollTop += dy;
+                    // 速さは時間で決める (描くのが遅い端末で、送りまで遅くしない)。1コマの送りは、60コマ/秒の時の6コマ分まで
+                    const now = performance.now();
+                    const frames = Math.min(6, Math.max(0, now - (drag.scrollAt ?? now - 16.7)) / 16.7);
+                    drag.scrollAt = now;
+                    if (dy) scroller.scrollTop += Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) * frames));
                     // 指が止まっていても中身は動くので、落とす先を計算し直す (しないと、離した時に送る前の所へ落ちる)。
                     // 計算は重く、1コマごとに行うと送りが遅くなるので、送っている間の印は間を空けて直し、離した時 (onUp) に必ず計算する
                     const moved = scroller.scrollTop !== was;
