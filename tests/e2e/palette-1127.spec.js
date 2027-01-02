@@ -53,7 +53,11 @@ test('著者名は、空白なし・全角の空白・半角の空白のどれ�
     }
     await input(page).fill('夜の本棚');
     await expect(groups(page)).toHaveText(['本棚 1件']);
+    // ［本を取り込む］の行は、スマホ (端末の名乗りで決まる) には無い (イシュー#1180・ADR-280)。どちらの端末でも、全角の英字で当たる行を見る
+    const sp = await page.evaluate(() => /iPhone|iPad|iPod|Android/.test(navigator.userAgent));
     await input(page).fill('ＫＩＮＤＬＥの本を');
+    await expect(groups(page)).toHaveText(sp ? [] : ['コマンド 1件']);
+    await input(page).fill('ＥＸＣＬＵＳＩＯＮ');
     await expect(groups(page)).toHaveText(['コマンド 1件']);
 });
 

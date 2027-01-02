@@ -29,6 +29,8 @@ const files = {
 };
 const PHONE = { width: 390, height: 844 };
 const DESK = { width: 1280, height: 800 };
+// スマホ (端末の名乗りで決まる。幅ではない) の［本を取り込む］は、設定の「蔵書」だけに在る (イシュー#1180・ADR-280)
+const onPhone = (page) => page.evaluate(() => /iPhone|iPad|iPod|Android/.test(navigator.userAgent));
 
 const more = (page) => page.locator('#shelf-more');
 const menu = (page) => page.locator('#shelf-more-menu');
@@ -66,12 +68,13 @@ for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]
     test.describe(label, () => {
         test('「…」の中は、自分の本棚・すべての本・自動の本棚の3通り', async ({ page }) => {
             await boot(page, size);
+            const sp = await onPhone(page), IMPORT = sp ? [] : ['本を取り込む'];
             await openShelf(page, 'mid', '海外の小説');
             await openMore(page);
-            await expect(items(page)).toHaveText(['この本棚の記事を作成', '本棚を編集', '子の本棚を追加', '上へ移動', '下へ移動', 'この本棚に本を手動で追加', '本を取り込む', '本棚を削除']);
+            await expect(items(page)).toHaveText(['この本棚の記事を作成', '本棚を編集', '子の本棚を追加', '上へ移動', '下へ移動', 'この本棚に本を手動で追加', ...IMPORT, '本棚を削除']);
             // 区切りの線の場所
             expect(await menu(page).evaluate((m) => [...m.children].map((c) => (c.tagName === 'HR' ? '/' : c.dataset.act)).join(' ')))
-                .toBe('write / shelf-edit add-child up down / manual-here import / shelf-delete');
+                .toBe(`write / shelf-edit add-child up down / manual-here${sp ? '' : ' import'} / shelf-delete`);
             await expect(menu(page).locator('[aria-disabled="true"]')).toHaveCount(0);
             await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
             await more(page).click(); // もう一度押すと閉じる
@@ -81,13 +84,13 @@ for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]
             await openShelf(page, 'all', 'すべて');
             await expect(page.locator('#current-bookshelf-desc')).toHaveText('除外した本を除く');
             await openMore(page);
-            await expect(items(page)).toHaveText(['本棚を編集', '本を手動で追加', '本を取り込む']);
+            await expect(items(page)).toHaveText(['本棚を編集', '本を手動で追加', ...IMPORT]);
             await page.keyboard.press('Escape');
             await expect(more(page)).toBeFocused();
 
             await openShelf(page, '~favorites', 'お気に入り');
             await openMore(page);
-            await expect(items(page)).toHaveText(['本を手動で追加', '本を取り込む']);
+            await expect(items(page)).toHaveText(['本を手動で追加', ...IMPORT]);
         });
 
         test('端の本棚は動かせない向きが押せない。押せる向きは動く・編集はその本棚の欄を開く・削除は確かめる', async ({ page }) => {

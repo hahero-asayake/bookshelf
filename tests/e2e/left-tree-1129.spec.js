@@ -21,6 +21,8 @@ const shelves = (n) => [
 const LONG = 'とても長い名前の本棚を作った時に左の列の木でどう見えるかを確かめるための見本の名前';
 const PHONE = { width: 390, height: 844 };
 const DESK = { width: 1280, height: 800 };
+// スマホ (端末の名乗りで決まる。幅ではない) の［本を取り込む］は、設定の「蔵書」だけに在る (イシュー#1180・ADR-280)
+const onPhone = (page) => page.evaluate(() => /iPhone|iPad|iPod|Android/.test(navigator.userAgent));
 const tree = (page) => page.locator('#sidebar-bookshelf-tree');
 const node = (page, id) => tree(page).locator(`.tree-node[data-bookshelf-id="${id}"]`);
 const saved = (page) => page.evaluate((k) => localStorage.getItem(k), KEY);
@@ -236,13 +238,16 @@ test('キーの字は機械に合わせて1つの書き方で出し、幅900以�
     await expect(page.locator('#sidebar-search .nav-kbd')).toHaveText(key('K'));
 });
 
-test('⌘K の5行の字と、キーの一覧の行', async ({ page }) => {
+test('⌘K の5行の字 (スマホは［本を取り込む］を除く4行) と、キーの一覧の行', async ({ page }) => {
     await boot(page, { n: 7 });
     const mod = await page.evaluate(() => (window.Shortcuts.isMac() ? 'Meta' : 'Control'));
     await page.keyboard.press(`${mod}+k`);
+    const sp = await onPhone(page);
     for (const t of ['本棚を追加', '本を取り込む', '本を手動で追加', '左の列を開閉', '右の列を開閉']) {
         await page.locator('#cmdk-input').fill(t);
-        await expect(page.locator('#command-palette').getByText(t, { exact: true }).first()).toBeVisible();
+        const row = page.locator('#command-palette').getByText(t, { exact: true });
+        if (sp && t === '本を取り込む') await expect(row).toHaveCount(0);
+        else await expect(row.first()).toBeVisible();
     }
     await page.locator('#cmdk-input').fill('本を手動で追加');
     await page.keyboard.press('Enter');
