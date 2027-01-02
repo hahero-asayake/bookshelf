@@ -6936,6 +6936,7 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
 .added-book-info p {
     margin-bottom: 0.5rem;
     color: var(--fg);
+    overflow-wrap: anywhere;
 }
 
 /* 手で足そうとした本が「除外した本」に在る時の断り (イシュー#1175)。足せた時の緑の枠は使わない */
@@ -6949,6 +6950,8 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
     align-items: flex-start;
     gap: 0.5rem;
     color: var(--fg);
+    /* 出した時に、外枠の下の余白まで画面に入れる (ボタンが画面の下の縁に付かない) */
+    scroll-margin-bottom: 2.5rem;
 }
 
 .add-excluded p {
