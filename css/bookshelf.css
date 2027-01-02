@@ -6938,6 +6938,33 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
     color: var(--fg);
 }
 
+/* 手で足そうとした本が「除外した本」に在る時の断り (イシュー#1175)。足せた時の緑の枠は使わない */
+.add-results:has(.add-excluded) {
+    border-color: var(--line);
+}
+
+.add-excluded {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    color: var(--fg);
+}
+
+.add-excluded p {
+    margin: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.add-excluded .add-excluded-book {
+    color: var(--fg2);
+}
+
+.add-excluded .btn {
+    margin-top: 0.25rem;
+}
+
 /* Responsive Modal Improvements */
 @media (max-width: 900px) {
     .import-options {

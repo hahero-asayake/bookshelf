@@ -7423,6 +7423,17 @@ class VirtualBookshelf {
     }
 
     /**
+     * その番号の本が「除外した本」に在れば書誌を返す (書誌が端末に無ければ { asin })。無ければ null (イシュー#1175)。
+     * this.books は除外を引いた後の蔵書なので、番号を蔵書へ入れる前はこちらも見る。入れると読み直しの時に本棚から消える
+     */
+    _excludedBookByNumber(asin) {
+        const st = this.userData?._storage;
+        if (!Array.isArray(st?.exclusions) || !st.exclusions.includes(asin)) return null;
+        const find = (books) => (books || []).find(b => b && b.asin === asin);
+        return find(st.libraryBooks) || find(st.excludedBooks) || { asin };
+    }
+
+    /**
      * 除外を解除（library.json から書誌を取り出して復活）
      */
     async unexcludeBook(asin) {
@@ -8525,6 +8536,11 @@ class VirtualBookshelf {
                 toast('このオリジナルASINはほかの本が使っています。');
                 return;
             }
+            const excluded = this._excludedBookByNumber(newOriginalAsin);
+            if (excluded) {
+                toast(`このオリジナルASINは「除外した本」にある${excluded.title ? `「${excluded.title}」` : '本'}が使っています。`);
+                return;
+            }
         }
 
         try {
@@ -8970,8 +8986,15 @@ class VirtualBookshelf {
         const readKind = kindEl ? kindEl.value : (rawDate ? 'date' : 'none');
         const dateInput = readKind === 'date' ? rawDate : '';
 
+        this._clearAddBookExcluded();
         const asin = this._takeManualBookNumber();
         if (!asin) return;
+
+        const excluded = this._excludedBookByNumber(asin);
+        if (excluded) {
+            this._showAddBookExcluded(excluded);
+            return;
+        }
 
         if (!title) {
             toast('タイトルが空です。');
@@ -9045,6 +9068,56 @@ class VirtualBookshelf {
             console.error('追加エラー:', error);
             toast(`本を追加できませんでした（${error.message}）。`);
         }
+    }
+
+    /**
+     * 手で足そうとした本が「除外した本」に在る時の断り。［元に戻す］で除外を外す (イシュー#1175)
+     */
+    _showAddBookExcluded(book) {
+        const esc = BookshelfEscape.escapeHtml;
+        const resultsDiv = document.getElementById('add-book-results');
+        resultsDiv.style.display = 'block';
+        resultsDiv.innerHTML = `
+            <div class="add-excluded" role="alert">
+                <p>この本は「除外した本」にあります。</p>
+                ${book.title ? `<p class="add-excluded-book">${esc(book.title)}</p>` : ''}
+                ${book.authors ? `<p class="add-excluded-book">${esc(book.authors)}</p>` : ''}
+                <button type="button" id="add-excluded-restore" class="btn btn-small btn-secondary">元に戻す</button>
+            </div>
+        `;
+        const box = resultsDiv.querySelector('.add-excluded');
+        const button = box.querySelector('#add-excluded-restore');
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+                await this.unexcludeBook(book.asin);
+            } finally {
+                button.disabled = false;
+            }
+            // 書誌が端末に無くて戻せなかった時は、unexcludeBook が知らせを出している。
+            // 待つ間に［追加する］が押されて箱が替わっていたら、後から出た方を残す
+            if (this._excludedBookByNumber(book.asin) || !box.isConnected) return;
+            resultsDiv.innerHTML = `
+                <div class="add-success" tabindex="-1">
+                    <h3>元に戻しました</h3>
+                    <div class="added-book-info">
+                        <p><strong>タイトル:</strong> ${esc(book.title || '')}</p>
+                        <p><strong>著者:</strong> ${esc(book.authors || '')}</p>
+                        <p><strong>ASIN:</strong> ${esc(book.asin)}</p>
+                    </div>
+                </div>
+            `;
+            resultsDiv.querySelector('.add-success').focus();
+        });
+        box.scrollIntoView?.({ block: 'nearest' });
+    }
+
+    /** 前の断りの箱を消す (番号を打ち替えた後に残さない)。「書籍を追加しました」の箱は残す */
+    _clearAddBookExcluded() {
+        const resultsDiv = document.getElementById('add-book-results');
+        if (!resultsDiv?.querySelector('.add-excluded')) return;
+        resultsDiv.style.display = 'none';
+        resultsDiv.innerHTML = '';
     }
 
     /**

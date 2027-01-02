@@ -317,6 +317,31 @@ test.describe('今までどおり', () => {
         await expect(card(page, NEW.asin).locator('.book-title')).toHaveText(NEW.title);
     });
 
+    test('1175-T5 断りの後に新しい番号へ打ち替えると、断りの箱が消えて足せる。除外した本は除外のまま', async ({ page }) => {
+        const NEW = { asin: 'B0NEW11752', title: '打ち替えて足す本', authors: '新しい著者' };
+        const store = await bootHub(page);
+        await exclude(page, A, 2);
+        await openManualAdd(page);
+        await addByHand(page, A.asin);
+        await expectRefused(page);
+        // 番号の形が違う時も、前の断りの箱を残さない
+        await page.locator('#manual-asin').fill('B0NEW');
+        await page.locator('#add-manually').click();
+        await expect(page.locator('#asin-status')).toBeVisible();
+        await expect(results(page)).toBeHidden();
+
+        await addByHand(page, NEW.asin, NEW);
+        await expect(results(page)).toContainText(ADDED);
+        await expect(results(page)).toContainText(NEW.title);
+        await expect(results(page)).not.toContainText(REFUSED);
+        await expect(restoreButton(page)).toHaveCount(0);
+        await expectCount(page, 3);
+        await expect.poll(() => savedOnHub(store)).toEqual({ ...HUB_EXCLUDED, all: [B.asin, C.asin, NEW.asin].sort() });
+        await closeManualAdd(page);
+        await openExclusions(page);
+        await expect(exclusionRow(page, A.asin).locator('.exclusion-title')).toHaveText(A.title);
+    });
+
     test('1175-T4b 蔵書に在る番号を手動で足すと、今の知らせが出て、断りの箱は出ない', async ({ page }) => {
         await bootHub(page);
         await exclude(page, A, 2);

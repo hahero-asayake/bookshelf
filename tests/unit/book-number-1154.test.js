@@ -1,11 +1,13 @@
 // 本の番号を受ける口 (イシュー#1154)。13桁の番号が頭の10桁に切れて、別の本として登録されていた。
 // - normalizeBookNumber の表: 通る番号は10桁に直り、直せない番号は理由つきで断る
 // - 手で足す画面 (addBookManually) と本の詳細の編集 (saveBookChanges) が、その口を通る
+// - 同じ2つの口は、「除外した本」に在る番号を蔵書へ入れない (イシュー#1175)
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
 await import('../../js/book-manager.js');
+await import('../../js/ui/escape.js');
 const BookManager = window.BookManager;
 const read = (f) => fs.readFileSync(path.resolve(process.cwd(), f), 'utf8');
 
@@ -95,7 +97,8 @@ describe('画面の口', () => {
     let toasts;
     beforeAll(() => {
         const src = read('js/bookshelf.js');
-        const body = ['_takeManualBookNumber', 'showASINStatus', 'addBookManually', 'saveBookChanges'].map((n) => methodSource(src, n)).join('\n');
+        const body = ['_takeManualBookNumber', 'showASINStatus', 'addBookManually', 'saveBookChanges',
+            '_excludedBookByNumber', '_showAddBookExcluded', '_clearAddBookExcluded'].map((n) => methodSource(src, n)).join('\n');
         App = new Function('toast', `return class { ${body} }`)((m) => toasts.push(m));
     });
 
@@ -118,11 +121,15 @@ describe('画面の口', () => {
         });
     }
     beforeEach(() => { toasts = []; });
+    const EXCLUDED = { asin: '4101010137', title: '除外した<b>本</b>', authors: '元の著者' };
+    const withExcluded = (app, storage = { libraryBooks: [EXCLUDED] }) =>
+        Object.assign(app, { userData: { _storage: { exclusions: [EXCLUDED.asin], ...storage } } });
 
     describe('手で足す', () => {
         async function add(app, number) {
             document.body.innerHTML = '<input id="manual-asin"><div id="asin-status" style="display:none"></div>'
-                + '<input id="manual-title" value="新しい本"><input id="manual-authors" value="">';
+                + '<input id="manual-title" value="新しい本"><input id="manual-authors" value="">'
+                + '<div id="add-book-results" style="display:none"></div>';
             $('#manual-asin').value = number;
             await app.addBookManually();
             return app.bookManager.library.books.map((b) => b.asin);
@@ -145,6 +152,31 @@ describe('画面の口', () => {
                 expect(document.activeElement).toBe($('#manual-asin'));
                 expect(toasts).toEqual([]);
             });
+        it.each([
+            ['書誌が在る', { libraryBooks: [EXCLUDED] }, ['除外した<b>本</b>', '元の著者']],
+            ['書誌が控えの側に在る', { excludedBooks: [EXCLUDED] }, ['除外した<b>本</b>', '元の著者']],
+            ['書誌が無い', {}, []],
+        ])('除外した番号は登録せず、断りの箱を出す（%s）', async (_name, storage, lines) => {
+            const app = withExcluded(makeApp([]), storage);
+            const before = JSON.stringify(app.userData);
+            expect(await add(app, '9784101010137')).toEqual([]);
+            expect(JSON.stringify(app.userData)).toBe(before);
+            expect($('#add-book-results').style.display).toBe('block');
+            expect([...document.querySelectorAll('.add-excluded[role="alert"] p')].map((p) => p.textContent))
+                .toEqual(['この本は「除外した本」にあります。', ...lines]);
+            expect($('#add-excluded-restore').textContent).toBe('元に戻す');
+            expect(toasts).toEqual([]);
+        });
+        it('［元に戻す］で戻せなかった時は、断りの箱を残してもう一度押せる', async () => {
+            const app = withExcluded(makeApp([]), {});
+            app.unexcludeBook = vi.fn(async () => {});
+            await add(app, EXCLUDED.asin);
+            $('#add-excluded-restore').click();
+            expect($('#add-excluded-restore').disabled).toBe(true);
+            await vi.waitFor(() => expect($('#add-excluded-restore').disabled).toBe(false));
+            expect(app.unexcludeBook).toHaveBeenCalledExactlyOnceWith(EXCLUDED.asin);
+            expect($('#add-book-results').textContent).not.toContain('元に戻しました');
+        });
     });
 
     describe('本の詳細の編集', () => {
@@ -180,6 +212,15 @@ describe('画面の口', () => {
             expect(await save(makeApp([OWNED, other]), 'B0ABCD1234', { original: '9784101010137' }))
                 .toEqual([['4101010137', '持っている本', undefined], ['B0ABCD1234', '別の本', undefined]]);
             expect(toasts).toEqual(['このオリジナルASINはほかの本が使っています。']);
+        });
+        it.each([
+            ['書誌が在る', { libraryBooks: [EXCLUDED] }, '「除外した<b>本</b>」'],
+            ['書誌が無い', {}, '本'],
+        ])('除外した番号へは付け替えず、どの本が使っているかを知らせる（%s）', async (_name, storage, used) => {
+            const app = withExcluded(makeApp([other]), storage);
+            expect(await save(app, 'B0ABCD1234', { original: '9784101010137' })).toEqual([['B0ABCD1234', '別の本', undefined]]);
+            expect(app.migrateUserData).not.toHaveBeenCalled();
+            expect(toasts).toEqual([`このオリジナルASINは「除外した本」にある${used}が使っています。`]);
         });
         it('変更後の欄を空にすると、差し替えをやめる', async () => {
             expect(await save(makeApp([{ ...OWNED, updatedAsin: 'B0ABCD1234' }]), '4101010137', { updated: '' }))
