@@ -267,6 +267,21 @@ test('ESC/枠外クリック: 表ボタンの行と列の欄は自分だけ閉�
     expect(errors).toEqual([]);
 });
 
+for (const [width, height] of [[390, 844], [1280, 800]]) {
+    test(`ESC: 記事エディタは1段だけ戻って一覧に着き、次の ESC で画面が閉じる (幅${width}・イシュー#1215)`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        const errors = await bootApp(page);
+        await openEditorInEditMode(page);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#art-edit-view')).toBeHidden();
+        await expect(page.locator('#art-list-view')).toBeVisible();
+        await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
+        expect(errors).toEqual([]);
+    });
+}
+
 test('ESC/枠外クリック: ブロックの⋯メニューは自分だけ閉じ、全画面はESCで完了扱い (イシュー#268)', async ({ page }) => {
     const errors = await bootApp(page);
     await openEditorInEditMode(page);
