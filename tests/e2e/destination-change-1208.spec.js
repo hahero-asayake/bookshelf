@@ -1,0 +1,301 @@
+// 保存先の変更を、Asayake アカウント・GitHub・この端末のフォルダの3つとも［変更を適用］で決める (イシュー#1208・設計書24 の M-4)。
+// 押す前は何も変わらない・前の保存先の中身は変わらない・読み直した後に「保存先を〈名前〉に変更しました。」と出る。
+// GitHub の空のリポジトリの確認を、Asayake アカウントと同じ箱の字にする (画面に「初期化」を出さない)。
+import { test, expect } from './helpers/test-base.js';
+import { asinOf, destination, toastsOf, boxesOf, settle, openSection, filesOf, contentsOf, logout, star, box, fillAccount } from './helpers/login-destination.js';
+import { bootAccount, recordNotices, stubPicker, pickFolder, applyFolder, folderFiles, fillFolder, booksIn, keptHandles } from './helpers/relogin.js';
+import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest, mockGitHubConnectForTest, readGitHubFileForTest } from './helpers/gate-github.js';
+
+test.setTimeout(90_000);
+const WAIT = { timeout: 15_000 };
+const CHANGED = { hub: '保存先を Asayake アカウントに変更しました。', github: '保存先を GitHub に変更しました。', local: '保存先をこの端末のフォルダに変更しました。' };
+const WIDTHS = [[390, 844], [1280, 800]];
+const conflict = (page) => page.locator('#load-conflict-dialog');
+const shown = async (page, text) => { await expect.poll(async () => (await toastsOf(page)).some((t) => t.startsWith(text)), { ...WAIT, message: `知らせ「${text}」` }).toBe(true); await expect(page.locator('.toast', { hasText: text }).first()).toBeVisible(); };
+const sentGitHub = (gh) => gh.requests.filter((r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method) && !r.path.startsWith('oauth:')).length;
+const device = (page) => page.evaluate(() => [localStorage.getItem('virtualBookshelf_library'), localStorage.getItem('virtualBookshelf_syncBase')]);
+const flat = async (loc) => (await loc.innerText()).replace(/\s+/g, ' ').trim();
+
+/** 模擬の GitHub を用意する。アプリを開く前に呼び、bootAccount に connection(gh) を渡すと、つないだだけの端末になる */
+const connection = (gh) => ({ owner: '', repo: '', branch: 'main', basePath: '', token: gh.token, login: gh.login });
+async function connectGitHub(page, { data = false } = {}) {
+    const gh = createMockGitHubForTest();
+    if (data) seedGitHubDataForTest(gh);
+    await mockGitHubForTest(page, gh);
+    await mockGitHubConnectForTest(page, gh);
+    return gh;
+}
+async function chooseGitHub(page, gh) {
+    await openSection(page, 'sync-section');
+    await page.locator('#sync-method-select').selectOption('github');
+    await page.locator('#github-repo-select').selectOption(`${gh.owner}/${gh.repo}`, WAIT);
+    await expect(page.locator('#github-branch-select')).toHaveValue('main');
+}
+const applyGitHub = (page) => page.locator('#github-save-repo-btn').click();
+
+for (const [width, height] of WIDTHS) test.describe(`幅${width}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: width < 900 });
+
+    test(`アカウント ${width}: 選んだだけでは何も変わらず、［変更を適用］の後に「変更しました」と出る`, async ({ page }) => {
+        await recordNotices(page);
+        const { hub } = await bootAccount(page, { own: 3 });
+        const before = JSON.stringify(filesOf(hub));
+        // 未設定の端末: 接続は残し、決めた保存先だけを外す
+        await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('bookshelf_sync')); c.method = 'local'; delete c.methodChosen; localStorage.setItem('bookshelf_sync', JSON.stringify(c)); });
+        await page.reload();
+        await settle(page);
+        await openSection(page, 'sync-section');
+        await page.locator('#sync-method-select').selectOption('hub');
+        await page.waitForTimeout(1500);
+        expect(await destination(page)).toBeNull();
+        expect(JSON.stringify(filesOf(hub))).toBe(before);
+        await page.locator('#hub-use-btn').click();
+        await shown(page, CHANGED.hub);
+        expect(await destination(page)).toBe('hub');
+    });
+
+    test(`GitHub ${width}: 中身の在るリポジトリへ変え、読み直した後に「変更しました」と出る。前のアカウントの中身は変わらない`, async ({ page }) => {
+        await recordNotices(page);
+        const gh = await connectGitHub(page, { data: true });
+        const { hub } = await bootAccount(page, { own: 3, github: connection(gh) });
+        const before = JSON.stringify(filesOf(hub));
+        await chooseGitHub(page, gh);
+        expect(await destination(page), '押す前').toBe('hub');
+        expect(sentGitHub(gh), '押す前').toBe(0);
+        await applyGitHub(page);
+        await page.waitForTimeout(3000);
+        if (await conflict(page).isVisible()) await conflict(page).locator('.cfm-remote').click();
+        await shown(page, CHANGED.github);
+        expect(await destination(page)).toBe('github');
+        expect(JSON.stringify(filesOf(hub))).toBe(before);
+    });
+
+    test(`空の GitHub ${width}: 箱の字が Asayake アカウントと同じ形で、断ると何も送らず前の保存先に戻る`, async ({ page }) => {
+        await recordNotices(page);
+        const gh = await connectGitHub(page);
+        const { hub } = await bootAccount(page, { own: 3, github: connection(gh) });
+        const before = JSON.stringify(filesOf(hub));
+        await chooseGitHub(page, gh);
+        await applyGitHub(page);
+        await expect(box(page)).toBeVisible(WAIT);
+        await expect(box(page).locator('.cfm-title')).toHaveText(/^この端末の.+を、GitHub に保存しますか？$/);
+        const text = await flat(box(page).locator('.cfm-message'));
+        expect(text).toContain(`GitHub（${gh.owner}/${gh.repo}）に保存します。`);
+        expect(text).toContain('本 3冊');
+        expect(text).toContain('保存しない時は何も送らず、保存先は変わりません。');
+        await expect(box(page).locator('.cfm-cancel')).toHaveText('保存しない');
+        await expect(box(page).locator('.cfm-ok')).toHaveText('保存する');
+        expect((await boxesOf(page)).join()).not.toContain('初期化');
+        expect(sentGitHub(gh), '答える前').toBe(0);
+        await box(page).locator('.cfm-cancel').click();
+        await settle(page);
+        expect(sentGitHub(gh), '断った後').toBe(0);
+        expect(await destination(page)).toBe('hub');
+        expect(JSON.stringify(filesOf(hub))).toBe(before);
+    });
+});
+
+test.describe('幅1280', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test('空の GitHub で「保存する」を選ぶと、端末の本が入り、「変更しました」と出る', async ({ page }) => {
+        await recordNotices(page);
+        const gh = await connectGitHub(page);
+        await bootAccount(page, { own: 3, github: connection(gh) });
+        await chooseGitHub(page, gh);
+        await applyGitHub(page);
+        await box(page).locator('.cfm-ok').click(WAIT);
+        await shown(page, CHANGED.github);
+        await expect.poll(() => (JSON.parse(readGitHubFileForTest(gh, 'private/library.json') || '{"books":[]}').books || []).map((b) => b.asin).sort(), WAIT).toEqual([1, 2, 3].map((i) => asinOf('A', i)));
+    });
+
+    test('端末に何も無い人が空の GitHub へ変える時は、聞かずに進む', async ({ page }) => {
+        await recordNotices(page);
+        const gh = await connectGitHub(page);
+        await bootAccount(page, { own: 0, github: connection(gh) });
+        await chooseGitHub(page, gh);
+        await applyGitHub(page);
+        await shown(page, CHANGED.github);
+        expect(await boxesOf(page)).toEqual([]);
+        expect(await destination(page)).toBe('github');
+    });
+
+    test('GitHub の鍵が違う時は、理由が出て、保存先は変わらない', async ({ page }) => {
+        const gh = await connectGitHub(page);
+        await bootAccount(page, { own: 3, github: connection(gh) });
+        await chooseGitHub(page, gh);
+        await page.context().route('https://api.github.com/**', (r) => r.fulfill({ status: 401, json: { message: 'Bad credentials' } }));
+        await applyGitHub(page);
+        await expect(page.locator('#github-status')).toHaveText('GitHub のトークンが無効です。再接続してください。', WAIT);
+        expect(await destination(page)).toBe('hub');
+    });
+});
+
+test.describe('フォルダ', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+    test.skip(({ browserName }) => browserName === 'webkit', 'フォルダの保存先は WebKit では選べない');
+
+    async function boot(page, own = 3) { await recordNotices(page); await stubPicker(page); return bootAccount(page, { own }); }
+    /** フォルダ name につないだ人にする (今の版は選んだだけで決まり、直した後は［変更を適用］で決まる) */
+    async function useFolder(page, name) {
+        await pickFolder(page, name);
+        if (await applyFolder(page).isVisible()) await applyFolder(page).click();
+        await page.waitForTimeout(2500);
+        await settle(page);
+        if (await conflict(page).isVisible()) { await conflict(page).locator('.cfm-remote').click(); await settle(page); }
+        expect(await destination(page)).toBe('local');
+    }
+
+    test('フォルダを選んだだけでは、保存先も、フォルダの中も、端末も変わらない。選んだだけで確認の箱も出ない', async ({ page }) => {
+        const { hub } = await boot(page);
+        const before = [JSON.stringify(filesOf(hub)), await device(page), await keptHandles(page)];
+        await pickFolder(page, 'X');
+        expect(await boxesOf(page)).toEqual([]);
+        expect(await destination(page)).toBe('hub');
+        expect(await folderFiles(page, 'X')).toEqual({});
+        expect([JSON.stringify(filesOf(hub)), await device(page), await keptHandles(page)]).toEqual(before);
+        await expect(applyFolder(page)).toBeVisible();
+    });
+
+    test('中身の在るフォルダへ変えると、読み直した後に「変更しました」と出て、前のアカウントの中身は変わらない', async ({ page }) => {
+        const { hub } = await boot(page);
+        await fillFolder(page, 'X', 'B', 3);
+        const before = JSON.stringify(filesOf(hub));
+        await pickFolder(page, 'X');
+        await applyFolder(page).click({ timeout: 5000 });
+        await page.waitForTimeout(3000);
+        if (await conflict(page).isVisible()) await conflict(page).locator('.cfm-remote').click();
+        await shown(page, CHANGED.local);
+        expect(await destination(page)).toBe('local');
+        expect(booksIn(await folderFiles(page, 'X'))).toEqual([1, 2, 3].map((i) => asinOf('B', i)));
+        expect(JSON.stringify(filesOf(hub))).toBe(before);
+    });
+
+    test('フォルダの窓を閉じた時は、何も変わらない', async ({ page }) => {
+        const { hub } = await boot(page);
+        const before = [JSON.stringify(filesOf(hub)), await device(page), await keptHandles(page)];
+        await pickFolder(page, null);
+        expect(await destination(page)).toBe('hub');
+        expect([JSON.stringify(filesOf(hub)), await device(page), await keptHandles(page)]).toEqual(before);
+        expect(await boxesOf(page)).toEqual([]);
+    });
+
+    test('空のフォルダへ変える時は箱で聞き、断ると何も書かず、進むと端末の本が入る', async ({ page }) => {
+        await boot(page);
+        await pickFolder(page, 'X');
+        await applyFolder(page).click({ timeout: 5000 });
+        await expect(box(page)).toBeVisible(WAIT);
+        const text = await flat(box(page));
+        expect(text).toContain('フォルダ「X」');
+        expect(text).toContain('本 3冊');
+        expect(text).not.toContain('初期化');
+        await box(page).locator('.cfm-cancel').click();
+        await settle(page);
+        expect(await folderFiles(page, 'X')).toEqual({});
+        expect(await destination(page)).toBe('hub');
+        await pickFolder(page, 'X');
+        await applyFolder(page).click();
+        await box(page).locator('.cfm-ok').click(WAIT);
+        await shown(page, CHANGED.local);
+        await expect.poll(async () => booksIn(await folderFiles(page, 'X')), WAIT).toEqual([1, 2, 3].map((i) => asinOf('A', i)));
+    });
+
+    /** フォルダ X の人が Y (別の人の本) を選び、両方が変わっていて選ぶ窓が出た所まで */
+    async function toY(page) {
+        await boot(page, 0);
+        await logout(page);
+        await fillFolder(page, 'X', 'A', 3);
+        await fillFolder(page, 'Y', 'B', 3);
+        await useFolder(page, 'X');
+        const before = [await folderFiles(page, 'X'), await folderFiles(page, 'Y')];
+        await page.evaluate(() => localStorage.setItem('virtualBookshelf_pendingSync', '1')); // 届いていない直しが在る人
+        await pickFolder(page, 'Y');
+        expect(await folderFiles(page, 'Y'), '選んだだけ').toEqual(before[1]);
+        await applyFolder(page).click({ timeout: 5000 });
+        return before;
+    }
+
+    test('フォルダX から Y へ変え、選ぶ窓を閉じると X に戻り、前の口の控えは残らない', async ({ page }) => {
+        const before = await toY(page);
+        await expect(conflict(page)).toBeVisible(WAIT);
+        await page.keyboard.press('Escape');
+        await settle(page);
+        expect(await keptHandles(page)).toEqual(['obsidianDirHandle']);
+        await star(page, asinOf('A', 2));
+        await expect.poll(async () => JSON.parse((await folderFiles(page, 'X'))['private/notes.json']).notes[asinOf('A', 2)]?.rating, WAIT).toBe(4);
+        expect(await folderFiles(page, 'Y')).toEqual(before[1]);
+    });
+
+    test('フォルダX から Y へ変え、読み込む方を選ぶと Y に決まり、X は変わらず、前の口の控えは残らない', async ({ page }) => {
+        const before = await toY(page);
+        await expect(conflict(page)).toBeVisible(WAIT);
+        await conflict(page).locator('.cfm-remote').click();
+        await shown(page, CHANGED.local);
+        await settle(page);
+        expect(await keptHandles(page)).toEqual(['obsidianDirHandle']);
+        expect(await folderFiles(page, 'X')).toEqual(before[0]);
+        await star(page, asinOf('B', 2));
+        await expect.poll(async () => JSON.parse((await folderFiles(page, 'Y'))['private/notes.json']).notes[asinOf('B', 2)]?.rating, WAIT).toBe(4);
+        expect(await folderFiles(page, 'X')).toEqual(before[0]);
+    });
+
+    test('フォルダX から Y へ変える途中 (選ぶ窓) でページを閉じて開き直しても、答えるまで X も Y も変わらない', async ({ page }) => {
+        const before = await toY(page);
+        await expect(conflict(page)).toBeVisible(WAIT);
+        await page.reload();
+        await settle(page);
+        await expect(conflict(page)).toBeVisible(WAIT);
+        expect([await folderFiles(page, 'X'), await folderFiles(page, 'Y')]).toEqual(before);
+        await page.keyboard.press('Escape');
+        await settle(page);
+        expect(await keptHandles(page)).toEqual(['obsidianDirHandle']);
+        await star(page, asinOf('A', 2));
+        await expect.poll(async () => JSON.parse((await folderFiles(page, 'X'))['private/notes.json']).notes[asinOf('A', 2)]?.rating, WAIT).toBe(4);
+        expect(await folderFiles(page, 'Y')).toEqual(before[1]);
+    });
+
+    test('読めないフォルダ (壊れた library.json) へ変えようとすると、理由が出て、保存先は変わらず、控えも残らない', async ({ page }) => {
+        const { hub } = await boot(page);
+        await page.evaluate(async () => { const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('X', { create: true })).getDirectoryHandle('private', { create: true }); const w = await (await d.getFileHandle('library.json', { create: true })).createWritable(); await w.write('{壊れた'); await w.close(); });
+        const before = [JSON.stringify(filesOf(hub)), await keptHandles(page), await folderFiles(page, 'X')];
+        await pickFolder(page, 'X');
+        await applyFolder(page).click({ timeout: 5000 });
+        await expect.poll(async () => (await toastsOf(page)).length, WAIT).toBeGreaterThan(0);
+        await settle(page);
+        expect(await destination(page)).toBe('hub');
+        expect([JSON.stringify(filesOf(hub)), await keptHandles(page), await folderFiles(page, 'X')]).toEqual(before);
+    });
+
+    test('今と同じフォルダを選び直した時は、つなぎ直しなので、適用を待たずにつながる', async ({ page }) => {
+        await boot(page, 0);
+        await logout(page);
+        await fillFolder(page, 'X', 'A', 3);
+        await useFolder(page, 'X');
+        await pickFolder(page, 'X');
+        await settle(page);
+        expect(await destination(page)).toBe('local');
+        await star(page, asinOf('A', 2));
+        await expect.poll(async () => JSON.parse((await folderFiles(page, 'X'))['private/notes.json']).notes[asinOf('A', 2)]?.rating, WAIT).toBe(4);
+    });
+
+    test('フォルダからアカウントへ変えても、フォルダの中身は変わらない', async ({ page }) => {
+        const { hub } = await boot(page, 0);
+        await logout(page);
+        await fillFolder(page, 'X', 'A', 3);
+        await useFolder(page, 'X');
+        const before = await folderFiles(page, 'X');
+        fillAccount(hub, 'B', 3);
+        await openSection(page, 'account-section');
+        await page.locator('#account-consent-check').check();
+        await page.locator('#account-gsi-button .gis-mock-button').click();
+        await settle(page);
+        await openSection(page, 'sync-section');
+        await page.locator('#sync-method-select').selectOption('hub');
+        await page.locator('#hub-use-btn').click();
+        await page.waitForTimeout(4000);
+        if (await conflict(page).isVisible()) await conflict(page).locator('.cfm-remote').click();
+        await shown(page, CHANGED.hub);
+        expect(await folderFiles(page, 'X')).toEqual(before);
+        expect(contentsOf(hub).books).toHaveLength(3);
+    });
+});
