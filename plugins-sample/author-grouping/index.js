@@ -3,6 +3,9 @@
 // 本詳細ペインに「この著者の他の蔵書」セクションを足す。
 // 旧版は ui:book-modal-opened + #book-modal を直接いじっていたが、
 // 現行は registerDetailSection で本詳細ペインに正式に差し込む。
+// 13冊目からは、［ほか N冊を表示］を押すとその場に出す (0.2.3)。
+
+const FIRST = 12;
 
 export function activate(api, manifest) {
     api.registerDetailSection({
@@ -25,11 +28,12 @@ export function activate(api, manifest) {
                 return;
             }
 
+            const rest = related.length - FIRST;
             host.innerHTML = `
                 <h3 class="pds-title">この著者の他の蔵書 (${related.length})</h3>
                 <div class="ag-grid">
-                    ${related.slice(0, 12).map(b => `
-                        <button type="button" class="ag-item" data-asin="${escapeAttr(b.asin)}" title="${escapeAttr(b.title || '')}">
+                    ${related.map((b, i) => `
+                        <button type="button" class="ag-item"${i >= FIRST ? ' hidden' : ''} data-asin="${escapeAttr(b.asin)}" title="${escapeAttr(b.title || '')}">
                             ${b.productImage
                                 ? `<img src="${escapeAttr(b.productImage)}" alt="" loading="lazy">`
                                 : '<span class="ag-noimg"></span>'}
@@ -37,10 +41,17 @@ export function activate(api, manifest) {
                         </button>
                     `).join('')}
                 </div>
-                ${related.length > 12 ? `<p class="pds-more">…他 ${related.length - 12} 冊</p>` : ''}
+                ${rest > 0 ? `<button type="button" class="btn btn-secondary bd-btn ag-more" aria-expanded="false">ほか ${rest}冊を表示</button>` : ''}
             `;
             host.querySelectorAll('.ag-item').forEach(btn => {
                 btn.addEventListener('click', () => api.openBook(btn.dataset.asin));
+            });
+            const more = host.querySelector('.ag-more');
+            if (more) more.addEventListener('click', () => {
+                const open = more.getAttribute('aria-expanded') !== 'true';
+                [...host.querySelectorAll('.ag-item')].slice(FIRST).forEach((item) => { item.hidden = !open; });
+                more.setAttribute('aria-expanded', String(open));
+                more.textContent = open ? '一部だけ表示' : `ほか ${rest}冊を表示`;
             });
         }
     });
@@ -56,6 +67,8 @@ export function activate(api, manifest) {
             background: none; border: none; padding: 0; cursor: pointer; color: inherit;
             font-size: 0.72rem; text-align: center;
         }
+        .plugin-detail-section .ag-item[hidden] { display: none; }
+        .plugin-detail-section .ag-more { margin: 0.6rem 0 0; }
         .plugin-detail-section .ag-item img,
         .plugin-detail-section .ag-noimg {
             width: 60px; height: 88px; border-radius: 3px; object-fit: cover;
@@ -66,7 +79,7 @@ export function activate(api, manifest) {
         }
         .plugin-detail-section .ag-item:hover .ag-title { text-decoration: underline; }
         .plugin-detail-section .pds-title { font-size: 0.85rem; margin: 0 0 0.3rem; }
-        .plugin-detail-section .pds-empty, .plugin-detail-section .pds-more {
+        .plugin-detail-section .pds-empty {
             color: var(--muted, #888); font-size: 0.78rem; margin: 0.3rem 0 0;
         }
     `);

@@ -57,6 +57,28 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         await expect(page).toHaveURL(/#book\/B0PS000002/);
     });
 
+    test('author-grouping: 13冊目からは［ほか N冊を表示］を押すとその場に全部出て、［一部だけ表示］で戻る (イシュー#1215)', async ({ page }) => {
+        const more = Array.from({ length: 12 }, (_, i) => ({ ...PLUGIN_STORE_BOOKS[0], asin: `B0PSX000${String(i).padStart(2, '0')}`, title: `続きの本 ${i}` }));
+        await boot(page, { books: [...PLUGIN_STORE_BOOKS, ...more] });
+        await openDetail(page, 'B0PS000001');
+        const sec = page.locator('#book-detail-pane .plugin-detail-section', { hasText: 'この著者の他の蔵書' });
+        await expect(sec).toContainText('この著者の他の蔵書 (14)');
+        const items = sec.locator('.ag-item:visible');
+        await expect(items).toHaveCount(12);
+        const button = sec.locator('.ag-more');
+        await expect(button).toHaveText('ほか 2冊を表示');
+        expect((await button.boundingBox()).height).toBe(36);
+        await button.click();
+        await expect(items).toHaveCount(14);
+        await expect(button).toHaveText('一部だけ表示');
+        await button.click();
+        await expect(items).toHaveCount(12);
+        await button.click();
+        await items.last().click(); // 後から出した本も、押すとその本の詳細へ移る
+        await expect(page).not.toHaveURL(/#book\/B0PS000001/);
+        await expect(page).toHaveURL(/#book\//);
+    });
+
     test('dark-theme: ヘッダーのボタンで暗色になり、再読込の後も保たれ、もう一度で戻る。暗色の本の詳細（所属本棚の木を含む）の文字が AA を満たす', async ({ page }) => {
         // 所属本棚の木に行が出るよう、自作の本棚「漫画」を1つ置く
         await boot(page, {
