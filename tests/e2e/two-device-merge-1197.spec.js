@@ -123,6 +123,8 @@ const STORES = {
                 await bootAppForTest(page);
                 await seedLocalFolderForTest(page);
                 await connectLocalFolderForTest(page);
+                expect(await alarms(page)).toEqual(['load-conflict-dialog']); // つなぐ時の選ぶ窓だけ。ここから後の箱と知らせを数える (イシュー#1208)
+                await page.evaluate(() => sessionStorage.removeItem('alarms1197'));
             },
             read: (p) => folder(page, 'read', p),
             change: (c) => changeInFolder(page, c),

@@ -61,6 +61,8 @@ async function boot(page, files = {}) {
     await seedLocalFolderForTest(page);
     for (const [p, t] of Object.entries(files)) await folder(page, 'write', p, t);
     await connectLocalFolderForTest(page);
+    expect(await alarms(page)).toEqual(['load-conflict-dialog']); // つなぐ時の選ぶ窓だけ。ここから後の箱と知らせを数える (イシュー#1208)
+    await page.evaluate(() => sessionStorage.removeItem('alarms1162'));
     await expect.poll(() => page.evaluate(() => window.bookshelf.books.length)).toBe(5);
 }
 

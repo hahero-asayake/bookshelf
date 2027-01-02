@@ -93,6 +93,7 @@ const STORES = {
                 await folder(page, 'write', PATH, base);
                 await connectLocalFolderForTest(page);
                 await expect.poll(() => page.evaluate(() => window.bookshelf.books.length)).toBe(5);
+                await page.evaluate(() => sessionStorage.removeItem('boxes1173')); // つなぐ時の選ぶ窓 (load-conflict-dialog) は、食い違いの箱に数えない (イシュー#1208)
             },
             otherDevice: (text) => folder(page, 'write', PATH, text),
         };
