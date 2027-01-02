@@ -62,7 +62,36 @@ const KINDLE_RELAY_PICKUP_LIMIT = 60 * 60 * 1000;
 const KINDLE_RELAY_FAIL_SHOW = 5;
 
 class _ImportMethods {
-    showBookSelectionForImport(books, source) {
+    /**
+     * 届いた行から、取り込める行だけを取り出す (イシュー#1211)。渡した物は書き換えない。
+     * - 番号 (ASIN) の無い行は外す。蔵書・★・本棚はどれも番号で本を見分けるので、番号なしで入れると別の本と混ざる
+     * - 番号も題も同じ行は、同じ本が重なって届いた物なので、先の1行だけにする。
+     *   番号が同じで題が違う行は別の本 (上巻と下巻など) なので、両方残す (イシュー#480)
+     * @returns {{books: object[], noNumber: number}}
+     */
+    _acceptImportRows(list) {
+        const books = [];
+        const seen = new Set();
+        let noNumber = 0;
+        for (const item of (Array.isArray(list) ? list : [])) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+            const asin = (typeof item.asin === 'string' || typeof item.asin === 'number') ? String(item.asin).trim() : '';
+            if (!asin) { noNumber++; continue; }
+            const key = JSON.stringify([asin, String(item.title ?? '').normalize('NFKC').trim()]);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            books.push(item.asin === asin ? item : { ...item, asin });
+        }
+        return { books, noNumber };
+    }
+
+    /** 本を選ぶ所を出す。中継・直接・貼り付け・ファイルの全部がここを通る。並べる本が1冊も無い時は進まない */
+    showBookSelectionForImport(list, source) {
+        const { books, noNumber } = this._acceptImportRows(list);
+        if (noNumber > 0) toast(`番号の無い本${noNumber}冊は、取り込めません。`, { type: books.length ? 'warn' : 'error' });
+        else if (books.length === 0) toast('取り込みデータではありません。', { type: 'error' });
+        if (books.length === 0) return;
+
         this.pendingImportBooks = books;
         this.importSource = source;
 
@@ -192,93 +221,134 @@ class _ImportMethods {
         const count = checkboxes.length;
         document.getElementById('selected-count').textContent = count;
 
-        // 既存ASIN分は選択と無関係に自動更新される (イシュー#41差し戻し)。新規の選択が0件でも
-        // 自動更新対象が1件でもあればボタンを押せるようにする (イシュー#68: 新規0件・既存の
-        // ステータス変化のみの再取込で「取り込む」ボタンが disabled のまま押せない穴があった)。
+        // 在る本の状態 (4つの値) は、選ばなくても更新される (イシュー#41・#68)。替わる本が1冊も無ければ、押しても何も起きないので押せない
+        const importButton = document.getElementById('import-selected-books');
+        importButton.disabled = count === 0 && this.bookManager.planImport(this._importStatusRows()).updates.length === 0;
+    }
+
+    /** 届いた行のうち、蔵書に在る本の行 (状態だけを更新する分)。除外した本は触らない */
+    _importStatusRows() {
         const existingASINs = new Set(this.bookManager.getAllBooks().map(b => b.asin));
         const excludedASINs = new Set((this.userData._storage && this.userData._storage.exclusions) || []);
-        const hasStatusUpdates = (this.pendingImportBooks || [])
-            .some(b => b && existingASINs.has(b.asin) && !excludedASINs.has(b.asin));
-
-        const importButton = document.getElementById('import-selected-books');
-        importButton.disabled = count === 0 && !hasStatusUpdates;
+        return (this.pendingImportBooks || []).filter(b => existingASINs.has(b.asin) && !excludedASINs.has(b.asin));
     }
-    
+
+    // 取り込み中の2回目は受けない (イシュー#1211)。disabled にすると押した事が届かず知らせを出せないので、aria-disabled にする
     async importSelectedBooks() {
+        if (this._importBusy) { toast('取り込みが終わっていません。', { type: 'warn' }); return; }
+        if (SyncConfigManager.pageMoved()) return; // 書けないので何もせず、一覧と印を残す。知らせは pageMoved が出す (イシュー#1166)
+        const button = document.getElementById('import-selected-books');
+        this._importBusy = true;
+        if (button) button.setAttribute('aria-disabled', 'true');
+        try {
+            await this._importPicked();
+        } finally {
+            this._importBusy = false;
+            if (button) button.removeAttribute('aria-disabled');
+        }
+    }
+
+    async _importPicked() {
         const checkboxes = document.querySelectorAll('#book-list input[type="checkbox"]:checked');
         const selectedIndices = Array.from(checkboxes).map(cb => parseInt(cb.value));
-        // 除外済み/既存は取り込み対象から除く (UI では disabled だが念のため二重に防ぐ)
+        // 除外済み/既存は取り込み対象から除く (UI では disabled だが、一覧を出した後に蔵書が変わっていても2冊にしない)
         const existingASINs = new Set(this.bookManager.getAllBooks().map(b => b.asin));
         const excludedASINs = new Set((this.userData._storage && this.userData._storage.exclusions) || []);
         const selectedBooks = selectedIndices
             .map(index => this.pendingImportBooks[index])
             .filter(b => b && !existingASINs.has(b.asin) && !excludedASINs.has(b.asin));
+        const statusRows = this._importStatusRows();
 
-        // 既存ASIN分は選択の有無と無関係に、Amazon側のステータス系属性だけ自動更新する (イシュー#41)。
-        // 取込モーダルの disabled 判定 (新規追加の可否) とは別の話: ユーザーが選ばなくても
-        // 「Amazon から取得できた=最新の借用/返却状態」は反映してよい。除外済み ASIN は対象外
-        // (ユーザーが明示的に除外した本の属性まで書き換えない)。
-        const existingStatusUpdates = (this.pendingImportBooks || [])
-            .filter(b => b && existingASINs.has(b.asin) && !excludedASINs.has(b.asin));
-
-        // イシュー#480: 取込バッチ(selectedBooks)内に同じ asin が複数含まれると、
-        // book-manager.js の既存チェックがループ開始前の1回限りのスナップショットのため、
-        // 両方とも「既存なし」と判定されて重複登録される(480-step1-investigation.md参照)。
-        // ここでは検出して警告するだけにとどめ、既存チェック自体(再取込時のステータス更新)の
-        // ロジックは変えない(②承認・480-step2-decision.md=本を失うリスクがある排除は採らない)。
-        const selectedAsinCounts = new Map();
-        for (const b of selectedBooks) selectedAsinCounts.set(b.asin, (selectedAsinCounts.get(b.asin) || 0) + 1);
-        const dupAsinCount = [...selectedAsinCounts.values()].filter((c) => c > 1).length;
-        if (dupAsinCount > 0) {
-            toast(`同じ ASIN の本が ${dupAsinCount} 件重なっていますが、そのまま取り込みます。`, { type: 'warn' });
-        }
-
-        if (selectedBooks.length === 0 && existingStatusUpdates.length === 0) {
+        if (selectedBooks.length === 0 && statusRows.length === 0) {
             toast('取り込む本を選んでください。');
             return;
         }
 
+        // 番号が同じで題が違う本は、両方取り込んで知らせる (本を失わせない・イシュー#480。番号は本の詳細で付け直せる・イシュー#484)
+        const counts = new Map();
+        for (const b of selectedBooks) counts.set(b.asin, (counts.get(b.asin) || 0) + 1);
+        const sameNumber = [...counts.values()].filter((c) => c > 1).length;
+
+        let results;
         try {
-            const results = await this.bookManager.importSelectedBooks([...selectedBooks, ...existingStatusUpdates]);
-            this.showImportResults(results);
+            results = await this._writeImport([...selectedBooks, ...statusRows]);
+        } catch (error) {
+            console.error('選択インポートエラー:', error);
+            toast(error && error.name === 'QuotaExceededError'
+                ? '端末の空き容量が足りないため、取り込めませんでした。'
+                : '取り込めませんでした。蔵書と選んだ印は、押す前のままです。', { type: 'error' });
+            return;
+        }
 
-            // 表示を更新
+        // ここから先は書けた後。表示を更新する
+        if (sameNumber > 0) toast(`番号が同じ別の本が${sameNumber}組在ります。本の詳細で番号を付け直せます。`, { type: 'warn' });
+        this.showImportResults(results);
+        document.getElementById('book-selection').style.display = 'none';
+        this.applyFilters();
+        this.updateStats();
+        // 左ツリーの冊数・ホームの蔵書数を描き直す (新規分も再取込のマージも・イシュー#605)
+        this._onLibraryChanged();
+
+        // 実取込の成功 = 初回準備 (PC 拡張) が済んでいる証拠として自動フラグ (PC 専用化 C-248)
+        if (this.importSource === 'bookmarklet' || this.importSource === 'relay') {
+            const setup = this._importSetupFlags();
+            if (!setup.pc) {
+                setup.pc = true;
+                try { localStorage.setItem('bookshelf_import_setup', JSON.stringify(setup)); } catch (_) {}
+            }
+        }
+    }
+
+    /**
+     * 取り込む行を、蔵書と並びの両方に書く。全部書けるか、何も変わらないか (イシュー#1211)。書けなければ、戻してから投げる。
+     * saveUserData は端末への書き込みの失敗を投げずに _deviceSaveFailed を立てる。保存先が在る人は保存先に残るので、
+     * 保存先が無い時だけ失敗に数える。保存先へ送る所の失敗は、ここでは見ない (再試行と状態の帯が受け持つ)
+     */
+    async _writeImport(rows) {
+        const ud = this.userData;
+        if (!ud.bookOrder) ud.bookOrder = {};
+        if (!Array.isArray(ud.bookOrder.all)) ud.bookOrder.all = [];
+        const order = ud.bookOrder.all; // 「すべての本」の books と同じ配列の事があるので、戻す時も置き換えない
+        const before = {
+            order: [...order],
+            stamps: ud.settings && ud.settings._updatedAt,
+            snap: this._syncedSnap,
+            deviceFailed: this._deviceSaveFailed,
+            pending: localStorage.getItem('virtualBookshelf_pendingSync')
+        };
+        const results = await this.bookManager.importSelectedBooks(rows);
+        try {
             this.books = this.bookManager.getAllBooks();
-
             // bookOrder.all の先頭に新規追加分を反映
-            if (!this.userData.bookOrder) this.userData.bookOrder = {};
-            if (!Array.isArray(this.userData.bookOrder.all)) this.userData.bookOrder.all = [];
-            const allOrderSet = new Set(this.userData.bookOrder.all);
-            for (const imported of (results.imported || [])) {
+            const allOrderSet = new Set(order);
+            for (const imported of results.imported) {
                 if (!allOrderSet.has(imported.asin)) {
                     this.userData.bookOrder.all.unshift(imported.asin);
                 }
             }
-
             await this.saveUserData();
-            this.applyFilters();
-            this.updateStats();
-            // 左ツリーの冊数・ホームの蔵書数を描き直す (新規分も再取込のマージも・イシュー#605)
-            this._onLibraryChanged();
-
-            // 実取込の成功 = 初回準備 (PC 拡張) が済んでいる証拠として自動フラグ (PC 専用化 C-248)
-            if (this.importSource === 'bookmarklet' || this.importSource === 'relay') {
-                const setup = this._importSetupFlags();
-                if (!setup.pc) {
-                    setup.pc = true;
-                    try { localStorage.setItem('bookshelf_import_setup', JSON.stringify(setup)); } catch (_) {}
-                }
-            }
-
-            // 選択UIを非表示
-            document.getElementById('book-selection').style.display = 'none';
-
+            if (this._deviceSaveFailed && !this._isSyncReady()) throw new DOMException('userData', 'QuotaExceededError');
         } catch (error) {
-            console.error('選択インポートエラー:', error);
-            toast(`取り込めませんでした（${error.message}）。`);
+            results.undo();
+            order.length = 0;
+            before.order.forEach(asin => order.push(asin));
+            ud.bookOrder.all = order;
+            // 更新の時刻と比べる元も戻す。残すと、変わっていない並びが「今替えた」事になり、ほかの端末の新しい並びに勝つ
+            if (ud.settings) {
+                if (before.stamps === undefined) delete ud.settings._updatedAt;
+                else ud.settings._updatedAt = before.stamps;
+            }
+            this._syncedSnap = before.snap;
+            this._deviceSaveFailed = before.deviceFailed;
+            try {
+                if (before.pending === null) localStorage.removeItem('virtualBookshelf_pendingSync');
+                else localStorage.setItem('virtualBookshelf_pendingSync', before.pending);
+            } catch (_) { /* 読めない端末では印も無い */ }
+            throw error;
         }
+        return results;
     }
-    
+
     cancelImport() {
         // 選択UIを非表示にしてインポートオプションを表示
         document.getElementById('book-selection').style.display = 'none';
@@ -443,43 +513,44 @@ class _ImportMethods {
             return;
         }
 
+        let text;
         try {
-            // ファイルを読み込んで本の一覧を表示
-            const file = fileInput.files[0];
-            const text = await file.text();
-            const books = JSON.parse(text);
-            if (this._isHighlightsPayload(books)) { this._showHighlightsConfirm(books.items); return; } // イシュー#934
-
-            this.showBookSelectionForImport(books, 'file');
-            
+            text = await fileInput.files[0].text();
         } catch (error) {
             console.error('ファイル読み込みエラー:', error);
-            toast(`ファイルを読み込めませんでした（${error.message}）。`);
+            toast('ファイルを読み込めませんでした。', { type: 'error' });
+            return;
         }
+        this._importFromText(text, 'file');
     }
 
-    /**
-     * 貼り付け / クリップボードの JSON テキストから取込 (拡張の無いスマホでブックマークレット経路を完結させる)。
-     * 受理形: 配列 `[..]` (ブックマークレット/ファイル) / `{items:[..]}` / `{books:[..]}`。
-     */
+    /** 貼り付け / クリップボードの字から取込 (拡張の無いスマホでブックマークレット経路を完結させる) */
     importFromPastedText(text) {
         const raw = String(text || '').trim();
         if (!raw) { toast('取り込みデータを貼り付けてください。'); return; }
+        this._importFromText(raw, 'paste');
+    }
+
+    /**
+     * 渡された字を読んで、本を選ぶ所 (ハイライトなら確かめの欄) へ進む。貼り付けとファイルの両方がここを通る (イシュー#1211)。
+     * 受理形: 配列 `[..]` (ブックマークレット/ファイル) / `{items:[..]}` / `{books:[..]}`。受け取れない時は知らせだけ出して進まない
+     */
+    _importFromText(text, source) {
         let parsed;
         try {
-            parsed = JSON.parse(raw);
+            parsed = JSON.parse(text);
         } catch (e) {
-            toast('取り込みデータではありません。「コピーしました」と出た内容を全部貼ってください。', { type: 'error' });
+            toast(source === 'paste'
+                ? '取り込みデータではありません。「コピーしました」と出た内容を全部貼ってください。'
+                : '取り込みデータではありません。', { type: 'error' });
             return;
         }
         // ハイライト用の取込ブックマークがコピーした物 (イシュー#934) は type で見分ける
         if (this._isHighlightsPayload(parsed)) { this._showHighlightsConfirm(parsed.items); return; }
-        const books = Array.isArray(parsed) ? parsed
-            : (Array.isArray(parsed.items) ? parsed.items
-                : (Array.isArray(parsed.books) ? parsed.books : null));
-        if (!books) { toast('取り込みデータに本が見つかりませんでした。', { type: 'warn' }); return; }
-        if (books.length === 0) { toast('取り込む本がありませんでした。', { type: 'warn' }); return; }
-        this.showBookSelectionForImport(books, 'paste');
+        const books = [parsed, parsed && parsed.items, parsed && parsed.books].find(Array.isArray);
+        if (!books) { toast('取り込みデータではありません。', { type: 'error' }); return; }
+        if (books.length === 0) { toast('取り込みデータに本がありません。', { type: 'error' }); return; }
+        this.showBookSelectionForImport(books, source);
     }
 
     /** テキストエリアに貼り付けられた内容から取込 */
@@ -782,7 +853,7 @@ class _ImportMethods {
         const win = window.open(url, '_blank');
         if (!win) {
             this._kindleImportInFlight = false;
-            toast('ポップアップが止められました。ポップアップを許可して、もう一度押してください。');
+            toast('ポップアップが止められました。ポップアップを許可して、もう一度押してください。', { type: 'error' });
             return;
         }
 
@@ -879,7 +950,7 @@ class _ImportMethods {
         const win = window.open(url, '_blank');
         if (!win) {
             this._kindleImportInFlight = false;
-            toast('ポップアップが止められました。ポップアップを許可して、もう一度押してください。');
+            toast('ポップアップが止められました。ポップアップを許可して、もう一度押してください。', { type: 'error' });
             return;
         }
         this._armKindleRelayWait({ kind: 'highlights', relayId, apiBase, listen: true });
@@ -934,7 +1005,7 @@ class _ImportMethods {
             origins: new Set(['https://www.amazon.co.jp', 'https://read.amazon.co.jp', ...ext]),
             msgType: 'kindleBookshelfExport',
             onMessage: (data) => {
-                if (!data.ok) { toast(`Kindle の本を取り込めませんでした（${data.error || '不明なエラー'}）。`); return; }
+                if (!data.ok) { toast(`Kindle の本を取り込めませんでした（${data.error || '不明なエラー'}）。`, { type: 'error' }); return; }
                 const items = Array.isArray(data.items) ? data.items : [];
                 if (items.length === 0) { toast('取り込む本がありませんでした。'); return; }
                 this.showImportModal();
@@ -1062,6 +1133,8 @@ class _ImportMethods {
 
     /** 届いた本ごとの配列を確かめる画面に出す (まだ書かない) */
     async _showHighlightsConfirm(items) {
+        // スマホには確かめの欄が無い。保存先を選んでも取り込めないので、保存先の案内より先に見る (イシュー#1211)
+        if (this._detectImportDevice() !== 'pc') { toast('ハイライトの取り込みは、パソコンで行います。', { type: 'warn' }); return; }
         if (!this._highlightsReady()) {
             this.showImportModal();
             this._openHighlightsLane();

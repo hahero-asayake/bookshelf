@@ -62,88 +62,121 @@ class BookManager {
         };
     }
 
-    async importSelectedBooks(selectedBooks) {
-        const importedBooks = [];
-        const updatedBooks = [];
-        const duplicateBooks = [];
-        const errorBooks = [];
-
-        // 既存の本を asin で引けるように (再取込時のステータス更新用)
-        const existingByAsin = new Map(this.library.books.map(book => [book.asin, book]));
-
-        // Amazon 生値のステータス系フィールドのみ (イシュー#41)。書誌・addedDate・並び順・メモ・readStatus は触らない
-        // (readStatus は選択の有無と無関係に自動更新される対象のため、ユーザーの読書記録を上書きしない)。
-        const STATUS_FIELDS = ['originType', 'statusFromPlatformSearch', 'lendingType', 'lendingStatus'];
-
-        for (const book of selectedBooks) {
-            try {
-                const existing = existingByAsin.get(book.asin);
-                if (existing) {
-                    // 同一 ASIN の再取込: ステータス系だけ Amazon 最新値で更新。
-                    // 値が無いフィールドは既存のキーごと削除 (Amazon 側で無くなった = 未設定に戻す)。
-                    // ただし payload 自体にそのキーの概念が無い (旧形式 exporter・貼り付け/ファイル取込等で
-                    // ステータス系フィールドを持たないデータが来た場合) は削除しない (イシュー#68)。
-                    let changed = false;
-                    for (const key of STATUS_FIELDS) {
-                        if (!(key in book)) continue;
-                        const newVal = book[key];
-                        if (newVal) {
-                            if (existing[key] !== newVal) { existing[key] = newVal; changed = true; }
-                        } else if (key in existing) {
-                            delete existing[key];
-                            changed = true;
-                        }
-                    }
-                    if (changed) {
-                        // イシュー#397 A1: existing はオブジェクト参照を変えずにフィールドだけ書き換える
-                        // (同一参照のまま)。呼び出し側(bookshelf.js _bookCardKey)が参照の同一性だけで
-                        // JSON.stringify(book)をキャッシュしていると、この書き換えが見えず古いバッジの
-                        // ままになる(実測で確認・kindle-reimport-merge.spec.jsで検出)。参照は同じでも
-                        // 中身が変わったと分かるよう、軽量なバージョン番号を進める。非列挙にして
-                        // JSON.stringify(book)自体やlibrary.jsonの書き出しに混ざらないようにする。
-                        Object.defineProperty(existing, '__bibV', { value: (existing.__bibV || 0) + 1, enumerable: false, configurable: true, writable: true });
-                        updatedBooks.push(existing);
-                    } else {
-                        duplicateBooks.push({
-                            title: book.title,
-                            asin: book.asin,
-                            reason: '既に存在'
-                        });
-                    }
-                    continue;
-                }
-
-                // 本を追加
-                const bookToAdd = {
-                    ...book,
-                    source: 'kindle_import',
-                    addedDate: Date.now()
-                };
-
-                this.library.books.push(bookToAdd);
-                importedBooks.push(bookToAdd);
-
-            } catch (error) {
-                console.error(`本の処理エラー: ${book.title}`, error);
-                errorBooks.push({
-                    title: book.title,
-                    asin: book.asin,
-                    reason: error.message
-                });
+    /**
+     * 在る本に、届いた行の4つの値 (読み放題・利用終了などの状態) を当てた時に替わる所 (イシュー#1211)。
+     * ボタンの字・冊数・実際に替える時の全部がこれを使う。[[鍵, 新しい値。消す時は undefined], …] を返し、渡した物は書き換えない。
+     * 対象は Amazon の生の値だけ (イシュー#41)。題・著者・読了 (readStatus) などは、利用者の記録を上書きしないため触らない。
+     * 届いた行に欄そのものが無い値は、違いに数えない (形の古いデータや貼り付けで消さない・イシュー#68)
+     */
+    static statusChangesOf(existing, incoming) {
+        const out = [];
+        for (const key of ['originType', 'statusFromPlatformSearch', 'lendingType', 'lendingStatus']) {
+            if (!(key in incoming)) continue;
+            const value = incoming[key];
+            if (value) {
+                if (existing[key] !== value) out.push([key, value]);
+            } else if (key in existing) {
+                out.push([key, undefined]); // Amazon の側で無くなった = 未設定に戻す
             }
         }
+        return out;
+    }
 
-        // メタデータを更新
-        this.library.metadata = {
-            totalBooks: this.library.books.length,
-            manuallyAdded: this.library.books.filter(b => b.source === 'manual_add').length,
-            importedFromKindle: this.library.books.filter(b => b.source === 'kindle_import').length,
-            lastImportDate: Date.now()
+    static _applyStatus(book, changes) {
+        for (const [key, value] of changes) {
+            if (value === undefined) delete book[key];
+            else book[key] = value;
+        }
+    }
+
+    // 同じ参照のまま中身を書き換えた本の印 (イシュー#397 A1)。カードの控え (bookshelf.js _bookCardKey) は参照で見るため、
+    // 進めないと古い札のまま残る。非列挙なので library.json には出ない
+    static _touchBook(book) {
+        Object.defineProperty(book, '__bibV', { value: (book.__bibV || 0) + 1, enumerable: false, configurable: true, writable: true });
+    }
+
+    /**
+     * 渡した行を取り込むと何が起きるかを、書かずに出す (イシュー#1211)。
+     * added: 蔵書に無い番号の行 / updates: 値が替わる本 [{book, changes}] (1冊に1つ) / same: 替わる所の無い行。
+     * 同じ番号の行が2つ在る時は、上から順に当てた後の値で比べる
+     */
+    planImport(rows) {
+        const byAsin = new Map(this.library.books.map(book => [book.asin, book]));
+        const added = [];
+        const hits = new Map(); // 在る本 → {next: 当てた後の写し, changes, rows}
+        for (const row of rows) {
+            const book = byAsin.get(row.asin);
+            if (!book) { added.push(row); continue; }
+            if (!hits.has(book)) hits.set(book, { next: { ...book }, changes: new Map(), rows: [] });
+            const hit = hits.get(book);
+            const changes = BookManager.statusChangesOf(hit.next, row);
+            BookManager._applyStatus(hit.next, changes);
+            changes.forEach(([key, value]) => hit.changes.set(key, value));
+            hit.rows.push(row);
+        }
+        const updates = [];
+        const same = [];
+        for (const [book, hit] of hits) {
+            const changes = [...hit.changes].filter(([key, value]) => (value === undefined ? key in book : book[key] !== value));
+            if (changes.length) updates.push({ book, changes });
+            else same.push(...hit.rows);
+        }
+        return { added, updates, same };
+    }
+
+    /**
+     * 選んだ本を蔵書に入れる。全部入るか、何も変わらないか (イシュー#1211)。
+     * 端末に書けなかった時は、メモリを押す前に戻してから投げる。返り値の undo() は、この後の保存 (並びなど) が
+     * 失敗した時に呼ぶ口で、メモリと端末の蔵書を押す前に戻す
+     */
+    async importSelectedBooks(selectedBooks) {
+        const plan = this.planImport(selectedBooks);
+        const importedBooks = plan.added.map(book => ({ ...book, source: 'kindle_import', addedDate: Date.now() }));
+        const updatedBooks = plan.updates.map(u => u.book);
+
+        const books = this.library.books;
+        const metadata = this.library.metadata;
+        const stored = localStorage.getItem('virtualBookshelf_library');
+        const copies = updatedBooks.map(book => ({ ...book }));
+        const changed = importedBooks.length > 0 || updatedBooks.length > 0;
+        const undo = () => {
+            // 配列も本も同じ物のまま中身を戻す (this.books などが同じ参照を持っている)
+            for (const book of importedBooks) {
+                const i = books.lastIndexOf(book);
+                if (i >= 0) books.splice(i, 1);
+            }
+            updatedBooks.forEach((book, i) => {
+                Object.keys(book).forEach(key => { delete book[key]; }); // 鍵の順も戻す
+                Object.assign(book, copies[i]);
+                BookManager._touchBook(book);
+            });
+            this.library.metadata = metadata;
+            if (changed) this._bumpRev();
+            if (localStorage.getItem('virtualBookshelf_library') === stored) return;
+            try {
+                if (stored === null) localStorage.removeItem('virtualBookshelf_library');
+                else localStorage.setItem('virtualBookshelf_library', stored);
+            } catch (e) { console.error('端末の蔵書を、取り込む前に戻せません', e); }
         };
-        if (importedBooks.length || updatedBooks.length) this._bumpRev();
 
-        // ライブラリを保存
-        await this.saveLibrary();
+        try {
+            importedBooks.forEach(book => books.push(book));
+            for (const { book, changes } of plan.updates) {
+                BookManager._applyStatus(book, changes);
+                BookManager._touchBook(book);
+            }
+            this.library.metadata = {
+                totalBooks: books.length,
+                manuallyAdded: books.filter(b => b.source === 'manual_add').length,
+                importedFromKindle: books.filter(b => b.source === 'kindle_import').length,
+                lastImportDate: Date.now()
+            };
+            if (changed) this._bumpRev();
+            await this.saveLibrary();
+        } catch (error) {
+            undo();
+            throw error;
+        }
 
         console.log(`選択インポート完了: ${importedBooks.length}件追加, ${updatedBooks.length}件ステータス更新`);
 
@@ -152,11 +185,12 @@ class BookManager {
             total: selectedBooks.length,
             added: importedBooks.length,
             updated: updatedBooks.length,
-            skipped: duplicateBooks.length + errorBooks.length,
+            skipped: plan.same.length,
             imported: importedBooks,
             statusUpdated: updatedBooks,
-            duplicates: duplicateBooks,
-            errors: errorBooks
+            duplicates: plan.same.map(book => ({ title: book.title, asin: book.asin, reason: '既に存在' })),
+            errors: [],
+            undo
         };
     }
 

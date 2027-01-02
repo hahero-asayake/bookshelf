@@ -166,8 +166,10 @@ test('回帰: ステータス系フィールドを持たない取込ソース(�
     // 2回目: 貼り付け取込で、originType/statusFromPlatformSearch/lendingType/lendingStatus の
     // キー自体を一切持たない旧形式 payload (title/authors/acquiredTime/asin のみ) を流す。
     // このとき既存のステータス系フィールドが黙って削除されてはいけない (イシュー#68 案F)。
+    // 替わる所が1つも無い時はボタンが押せない (イシュー#1211) ので、新しい本を1冊混ぜて実際に書かせる。
     await importViaPaste(page, [
-        { title: 'フィクスチャの本 3', authors: '著者B', acquiredTime: 1700000002000, asin: 'B000000003' }
+        { title: 'フィクスチャの本 3', authors: '著者B', acquiredTime: 1700000002000, asin: 'B000000003' },
+        { title: '一緒に届いた本', authors: '著者C', acquiredTime: 1700000003000, asin: 'B0WITHOLD1' }
     ]);
     await page.evaluate(() => window.bookshelf.closeImportModal());
 
