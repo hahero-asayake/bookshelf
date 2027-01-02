@@ -255,7 +255,9 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
             const h = await boot(page);
             expect(h.mark()).toBe(true);
             await page.locator('#book-memo-modal .CodeMirror').click();
-            await page.keyboard.press('Control+a');
+            // 1行だけなので、行の終わりから頭までを選んで消す (iPhone の UA では、エディタの Control+a は「全部選ぶ」でなく行の頭へ動く)
+            await page.keyboard.press('End');
+            await page.keyboard.press('Shift+Home');
             await page.keyboard.press('Backspace');
             await expect.poll(() => getBookMemoValue(page)).toBe('');
             await closeBookMemo(page);
