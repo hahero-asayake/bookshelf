@@ -49,6 +49,7 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
             const box = await shelfPicker(page).boundingBox();
             expect(box.x).toBeGreaterThanOrEqual(8);
             expect(box.x + box.width).toBeLessThanOrEqual(width - 8);
+            expect(box.x).toBeGreaterThanOrEqual((await page.locator('#app-detail').boundingBox()).x); // 詳細の列からはみ出さない
             await item(page, 'naka').click();
             await expect(toast(page, '「親の棚 / 中の棚」と親の本棚（親の棚）に追加しました。')).toBeVisible();
             await expect(shelfPicker(page)).toBeHidden();

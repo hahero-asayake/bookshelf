@@ -319,6 +319,7 @@ class _BookDetailMethods {
             this._openShelfPicker({
                 anchor: () => document.querySelector('#book-detail-pane .bd-shelf-add'),
                 onPick: (internalId) => this.addBookToBookshelf(asin, internalId),
+                align: 'start', // パソコンで、右の列の外 (本の一覧の上) へはみ出さない
             });
         });
 

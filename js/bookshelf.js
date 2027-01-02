@@ -2132,10 +2132,10 @@ class VirtualBookshelf {
 
     /**
      * ［本棚に追加］の小窓 (#bulk-shelf-popover)。選択の帯と本の詳細の両方から、同じ1つを使う (イシュー#1215)。
-     * anchor = 押したボタンを返す関数 (開いている間に描き直されても、今のボタンに付く)・onPick = 選んだ本棚の internalId を受ける。
+     * anchor = 押したボタンを返す関数 (開いている間に描き直されても、今のボタンに付く)・onPick = 選んだ本棚の internalId を受ける・align = 横のそろえ (_placeAnchoredMenu)。
      * 開け閉めは帯の「…」と同じ: 重なりの管理役に載せ、Esc と外側で小窓だけを閉じて、押したボタンへ戻る。もう一度押すと閉じる
      */
-    _openShelfPicker({ anchor, onPick }) {
+    _openShelfPicker({ anchor, onPick, align = 'center' }) {
         if (this._shelfPicker) { this._closeShelfPicker(); return; }
         const pop = document.getElementById('bulk-shelf-popover');
         if (!pop || !anchor()) return;
@@ -2147,7 +2147,7 @@ class VirtualBookshelf {
             if (raf || (e.type === 'scroll' && e.target instanceof Node && pop.contains(e.target))) return;
             raf = requestAnimationFrame(() => { raf = null; this._placeShelfPicker(); });
         };
-        this._shelfPicker = { anchor, onPick, off: () => offs.forEach((f) => f()) };
+        this._shelfPicker = { anchor, onPick, align, off: () => offs.forEach((f) => f()) };
         pop.hidden = false;
         this._markBulkFace(true);
         anchor().setAttribute('aria-expanded', 'true');
@@ -2205,7 +2205,7 @@ class VirtualBookshelf {
     // 位置決めは共通の _placeAnchoredMenu に任せる (座標をここで書かない)。
     _placeShelfPicker() {
         const btn = this._shelfPicker?.anchor();
-        if (btn) this._placeAnchoredMenu(btn, document.getElementById('bulk-shelf-popover'));
+        if (btn) this._placeAnchoredMenu(btn, document.getElementById('bulk-shelf-popover'), { align: this._shelfPicker.align });
     }
 
     // 小窓の［本棚を追加］(設計書24 K-5 候95): 左の列の「＋」と同じ道。戻った時に選択は残る
