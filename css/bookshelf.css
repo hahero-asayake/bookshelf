@@ -3590,6 +3590,23 @@ html.bs-likely-has-data #dashboard-welcome {
 #book-memo-modal .editor-toolbar.fullscreen { position: absolute; top: 52px; }
 #book-memo-modal .CodeMirror-fullscreen { position: absolute !important; top: 102px; }
 #book-memo-modal .editor-preview-side { position: absolute; top: 102px; }
+/* 書式のボタンの列 (スマホ・8個の時): 左右に4の余白を置き、字の長いボタンへ幅を回す (「プレビュー」が枠に付かない)。
+   読書ノートの列だけ。同じ部品の記事の文章の欄・#md-face は動かさない */
+@media (max-width: 600px) {
+    #book-memo-modal .editor-toolbar.mde-iconized { padding: 2px 4px !important; box-sizing: border-box; }
+    #book-memo-modal .editor-toolbar.mde-iconized button { flex: 1 1 40px !important; min-width: 36px !important; }
+    #book-memo-modal .editor-toolbar.mde-iconized button:is(.unordered-list, .ordered-list) { flex-basis: 46px !important; }
+    #book-memo-modal .editor-toolbar.mde-iconized button.preview { flex-basis: 56px !important; }
+}
+/* 書く所と列の色はトークンで決める: 部品 (EasyMDE) の色は明るい地の固定値で、暗い配色でも書く所だけ白く残る */
+#book-memo-modal .EasyMDEContainer .CodeMirror { background: var(--panel); color: var(--fg); border-color: var(--line); }
+#book-memo-modal .EasyMDEContainer .CodeMirror-cursor { border-left-color: var(--fg); }
+/* 選んだ範囲: パソコンは部品が敷く地 (-selected)、スマホはブラウザの選択 (::selection)。どちらも部品は明るい地の固定値 */
+#book-memo-modal .EasyMDEContainer .CodeMirror .CodeMirror-selected { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
+#book-memo-modal .CodeMirror-line::selection, #book-memo-modal .CodeMirror-line > span::selection, #book-memo-modal .CodeMirror-line > span > span::selection { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
+#book-memo-modal .EasyMDEContainer .editor-preview-side { border-color: var(--line); }
+#book-memo-modal .editor-toolbar.mde-iconized { border-color: var(--line); background: var(--panel); }
+#book-memo-modal .editor-toolbar.fullscreen::before, #book-memo-modal .editor-toolbar.fullscreen::after { display: none; }
 /* キーボードが出ている間 (イシュー#990): 面の中身の下にキーボードの高さだけ余白を入れ、本文の欄をキーボードの上で終える。
    値は _watchFsKeyboard が入れる (長文メモの面と汎用の面 #md-face の両方・窓ごと縮む形では付かない) */
 .book-memo-modal[data-fs-kb] .book-memo-modal-content { padding-bottom: var(--fs-kb, 0px); box-sizing: border-box; }
