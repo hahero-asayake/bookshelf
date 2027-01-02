@@ -8,7 +8,7 @@
 import { test, expect } from './helpers/test-base.js';
 import {
     EMAIL, ADDED, asinOf, prepare, login, applyHub, box, star, starRow, addBook, shownBooks, settle,
-    destination, toastsOf, boxesOf, contentsOf, ratingIn, sentOf, fillAccount
+    destination, toastsOf, boxesOf, contentsOf, ratingIn, sentOf, fillAccount, filesOf, KEPT_FILE
 } from './helpers/login-destination.js';
 
 test.setTimeout(90_000);
@@ -18,7 +18,7 @@ const TOAST = {
     decided: '保存先を Asayake アカウントにしました。',
     restored: 'Asayake アカウントにログインし、保存先を Asayake アカウントに戻しました。',
     declined: '何も送らず、保存先は未設定のままです。',
-    unreadable: 'Asayake アカウントにログインしました。データを読み込めなかったため、保存先は未設定のままです。',
+    unreadable: 'ログインしました。データを読み込めなかったため、保存先は未設定のままです。',
     loggedIn: 'Asayake アカウントにログインしました'
 };
 const B = `Asayake アカウント（${EMAIL.B}）`;
@@ -186,6 +186,62 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             await box(page).locator('.cfm-ok').click();
             await settle(page);
             await expect.poll(() => contentsOf(hub).books, WAIT).toEqual(titled('A', 5));
+            await expectStarReaches(page, hub, asinOf('A'), { ...EMPTY, books: titled('A', 5) });
+        });
+
+        // 初期化だけ済んで中身の無いアカウント ((a) で決まった後など) は、空のアカウントと同じに扱う。箱で聞いてから入れる
+        test('中身の無いアカウント・端末に本・印が無い: (c1) の箱で聞き、［保存しない］でアカウントのファイルは1字も変わらない', async ({ page }) => {
+            const { hub } = await prepare(page, { mark: 'none', device: { books: 1 }, account: 'blank' });
+            const before = snap(hub), files = filesOf(hub);
+            await login(page);
+            await expectBox(page, C1.books, ['保存しない', '保存する']);
+            expect(sentOf(hub), '箱が出ている間').toEqual(before.sent);
+            await box(page).locator('.cfm-cancel').click();
+            await expectToast(page, TOAST.declined);
+            await expectNothingSent(page, hub, before, asinOf('X'));
+            expect(filesOf(hub), 'アカウントの全部のファイル').toEqual(files);
+        });
+
+        test('中身の無いアカウント・端末に本・印が無い: ［保存する］で端末の本が入り、アカウントに在ったファイルは残る', async ({ page }) => {
+            const { hub } = await prepare(page, { mark: 'none', device: { books: 1 }, account: 'blank' });
+            const kept = hub.files.get(KEPT_FILE).content;
+            await login(page);
+            await expectBox(page, C1.books, ['保存しない', '保存する']);
+            await box(page).locator('.cfm-ok').click();
+            await expectDecided(page, TOAST.decided);
+            await expect.poll(() => contentsOf(hub).books, WAIT).toEqual(titled('X', 1));
+            expect(hub.files.get(KEPT_FILE).content, 'アカウントに在ったファイル').toBe(kept);
+            await expectStarReaches(page, hub, asinOf('X'), { ...EMPTY, books: titled('X', 1) });
+        });
+
+        test('中身の無いアカウント・前の人の本が在る: 自分で「同期」から進むと (c2) の箱が出て、［キャンセル］でアカウントのファイルは1字も変わらない', async ({ page }) => {
+            const { hub } = await prepare(page, { mark: 'other', account: 'blank' });
+            const before = snap(hub), files = filesOf(hub);
+            await login(page);
+            await expectToast(page, TOAST.loggedIn);
+            await settle(page);
+            await expect(box(page)).toHaveCount(0);
+            expect(await destination(page), 'ログインの後の保存先').toBe(null);
+            await applyHub(page);
+            await expectBox(page, C2, ['キャンセル', '5冊を保存する']);
+            expect(sentOf(hub), '箱が出ている間').toEqual(before.sent);
+            await box(page).locator('.cfm-cancel').click();
+            await expectToast(page, TOAST.declined);
+            await expectNothingSent(page, hub, before, asinOf('A'));
+            expect(filesOf(hub), 'アカウントの全部のファイル').toEqual(files);
+        });
+
+        test('中身の無いアカウント・前の人の本が在る: 箱で［5冊を保存する］を選んだ時だけ入り、アカウントに在ったファイルは残る', async ({ page }) => {
+            const { hub } = await prepare(page, { mark: 'other', account: 'blank' });
+            const kept = hub.files.get(KEPT_FILE).content;
+            await login(page);
+            await expectToast(page, TOAST.loggedIn);
+            await applyHub(page);
+            await expectBox(page, C2, ['キャンセル', '5冊を保存する']);
+            await box(page).locator('.cfm-ok').click();
+            await settle(page);
+            await expect.poll(() => contentsOf(hub).books, WAIT).toEqual(titled('A', 5));
+            expect(hub.files.get(KEPT_FILE).content, 'アカウントに在ったファイル').toBe(kept);
             await expectStarReaches(page, hub, asinOf('A'), { ...EMPTY, books: titled('A', 5) });
         });
 

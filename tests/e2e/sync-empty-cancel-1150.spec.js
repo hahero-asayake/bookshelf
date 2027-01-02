@@ -6,7 +6,7 @@
 // 画面の操作だけで通す (アプリの内部は読まない)。送った数は、模擬のハブ・GitHub に届いた要求で数える。
 // 「送られない」を数える前に、操作が済んだこと (読み直しても星が残る) を確かめる。
 import { test, expect } from './helpers/test-base.js';
-import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, waitForHubFileContainsForTest } from './helpers/gate-hub.js';
+import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, waitForHubFileContainsForTest, HUB_BASE } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest, mockGitHubConnectForTest, readGitHubFileForTest } from './helpers/gate-github.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { installFakeLocalFolder } from './helpers/storage-fakes.js';
@@ -242,14 +242,18 @@ test('F 「初期化する」を選ぶと、今までどおり端末の本がア
     await expect(methodSelect(page)).toHaveValue('hub');
 });
 
-test('G 中身の在るアカウントへの切り替えは、今までどおり確認なしで通り、次の編集も送られる', async ({ page }) => {
+// 端末に本が在り、どの保存先とも合わせた事が無い人は、選ぶ窓が出る (黙ってアカウントの中身に置き換えない・イシュー#1166)
+test('G 中身の在るアカウントへの切り替えは、空の確認は出ず、選ぶ窓で「読み込む」を選ぶと通り、次の編集も送られる', async ({ page }) => {
     const hub = await bootHub(page, { method: 'local' });
     seedHubDataForTest(hub);
     await bootAppForTest(page);
     await openSync(page);
     await page.locator('#hub-use-btn').click();
-    await settle(page);
+    await expect(page.locator('#load-conflict-dialog')).toBeVisible({ timeout: 15_000 });
     await expect(initDialog(page)).toHaveCount(0);
+    expect(sent(hub), '窓が出ている間').toBe(0);
+    await page.locator('#load-conflict-dialog .cfm-remote').click();
+    await settle(page);
     await openSync(page);
     await expect(methodSelect(page)).toHaveValue('hub');
     await star(page);
@@ -266,4 +270,24 @@ test('H 確認の返事の前に例外で抜けた後に星を付けても、ハ
     await settle(page);
     await star(page);
     expect(hubSent(hub)).toEqual(HUB_NOTHING);
+});
+
+// 保存の口は、空の保存先を確認なしで初期化しない (イシュー#1166)。起動の読込が通信で失敗した後は、空かどうかをまだ見ていない。
+// 通信が戻った後の保存で空と分かったら、書かずに止め、起動の読込をやり直して確認を出す
+test('I 読込が通信で失敗した後に星を付けても何も送らず、通信が戻った後の保存では、初期化せずに確認が出る', async ({ page }) => {
+    const hub = await bootHub(page, { method: 'hub' });
+    let failReads = true;
+    await page.route(`${HUB_BASE}/data/**`, (route) => (failReads && ['GET', 'HEAD'].includes(route.request().method()) ? route.abort('internetdisconnected') : route.fallback()));
+    await bootAppForTest(page);
+    await settle(page);
+    await expect(initDialog(page)).toHaveCount(0);
+    await star(page);
+    expect.soft(hubSent(hub), '通信が無い間に星を付けた後').toEqual(HUB_NOTHING);
+    failReads = false;
+    await starRow(page).locator('.star[data-rating="5"]').click();
+    await expect(initDialog(page)).toBeVisible({ timeout: 30_000 });
+    expect.soft(hubSent(hub), '確認が出ている間').toEqual(HUB_NOTHING);
+    await cancel(page);
+    expect(hubSent(hub), 'キャンセルの後').toEqual(HUB_NOTHING);
+    await expectUnset(page);
 });

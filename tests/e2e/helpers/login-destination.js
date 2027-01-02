@@ -38,6 +38,16 @@ export function fillAccount(hub, who, n, { extras = true, exportDate = '2026-12-
     put(NOTES, { notes: extras ? { [asins[0]]: { memo: `${who}のひとこと` } } : {} });
 }
 
+/** 初期化だけ済んだアカウント (本・自分で作った本棚・ひとことと評価は無い)。本のほかのファイル (拡張のデータ) を1つ置く */
+export const KEPT_FILE = 'plugins/kept-1166/data/kept.json';
+export function fillBlankAccount(hub) {
+    fillAccount(hub, 'B', 0, { extras: false });
+    hub.seq += 1;
+    hub.files.set(KEPT_FILE, { content: JSON.stringify({ kept: 'アカウントに在った物' }), etag: `"v${hub.seq}"` });
+}
+/** アカウントの側の全部のファイルの中身 (1字でも変われば違いが出る) */
+export const filesOf = (hub) => [...hub.files].map(([p, v]) => [p, v.content]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+
 const parsed = (hub, path) => { const f = hub.files.get(path); return f ? JSON.parse(f.content) : null; };
 /** アカウントの側の、人が書いた物だけを取り出す (前と後で比べる)。端末の設定・版の印・標準の拡張は入れない */
 export function contentsOf(hub) {
@@ -105,9 +115,9 @@ export async function settle(page) {
 }
 
 /** 場合分けの頭 (ログインする前) まで進め、模擬のハブを返す。
- * @param {{ mark: 'none'|'same'|'other', device?: {books?:number,shelves?:number,notes?:number}, ownBooks?: number, extras?: boolean, account: 'empty'|'data' }} row
+ * @param {{ mark: 'none'|'same'|'other', device?: {books?:number,shelves?:number,notes?:number}, ownBooks?: number, extras?: boolean, account: 'empty'|'data'|'blank' }} row
  *   mark: 端末に残る印。none は device を端末に置く。same・other は前の人 A の本 ownBooks 冊を読んで当て、ログアウトする。
- *   account: これからログインするアカウント (same なら A・ほかは B) の中身 */
+ *   account: これからログインするアカウント (same なら A・ほかは B) の中身。blank は、初期化だけ済んで中身の無いアカウント */
 export async function prepare(page, { mark, device = {}, ownBooks = 5, extras = false, account }) {
     await recordUi(page);
     await mockGoogleSignInForTest(page);
@@ -120,6 +130,7 @@ export async function prepare(page, { mark, device = {}, ownBooks = 5, extras = 
     if (mark === 'none') {
         if (device.books || device.shelves || device.notes) await seedDevice(page, device);
         if (account === 'data') fillAccount(hub, 'B', 3);
+        if (account === 'blank') fillBlankAccount(hub);
         await bootAppForTest(page);
         await settle(page);
     } else {
@@ -132,6 +143,7 @@ export async function prepare(page, { mark, device = {}, ownBooks = 5, extras = 
             Object.assign(hub, PERSON.B);
             hub.files = new Map();
             if (account === 'data') fillAccount(hub, 'B', 3);
+            if (account === 'blank') fillBlankAccount(hub);
         }
     }
     hub.requests.length = 0;

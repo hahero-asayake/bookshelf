@@ -151,7 +151,7 @@ describe('知らせの字', () => {
     it('断った時・読めなかった時', () => {
         expect(SyncConfigManager.destinationNotice('unset')).toBe('何も送らず、保存先は未設定のままです。');
         expect(SyncConfigManager.destinationNotice('kept')).toBe('何も送らず、保存先は変わりません。');
-        expect(SyncConfigManager.destinationNotice('unreadable')).toBe('Asayake アカウントにログインしました。データを読み込めなかったため、保存先は未設定のままです。');
+        expect(SyncConfigManager.destinationNotice('unreadable')).toBe('ログインしました。データを読み込めなかったため、保存先は未設定のままです。');
     });
 });
 

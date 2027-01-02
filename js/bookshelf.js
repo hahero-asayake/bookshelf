@@ -4035,6 +4035,23 @@ class VirtualBookshelf {
         return c.books > 0 || c.shelves > 0 || c.noteKeys > 0;
     }
 
+    // 読んだ保存先に、本・自分で作った本棚・ひとことと評価のどれも無いか (初期化だけ済んだ保存先)
+    _loadedIsBlank(state) {
+        return ((state.library && state.library.books) || []).length === 0
+            && ((state.bookshelvesMeta && state.bookshelvesMeta.bookshelves) || []).every(b => b.slug === 'all')
+            && Object.keys(state.notes || {}).length === 0;
+    }
+
+    // 初期化は済んでいるが中身の無い Asayake アカウントに、端末の物を入れるかを聞く時か (イシュー#1166)。
+    // 端末に何か在り、端末の印がこのアカウントでない (無い・別) 時。空のアカウントと同じに扱い、箱で聞いてから入れる。
+    // 印がこのアカウントの時 (ふだんの同期) と、GitHub・フォルダは聞かない
+    _needsBlankAccountConfirm(state) {
+        if (this.syncMethod !== 'hub' || !this.userData || !state || !state.allBookshelf) return false;
+        if (SyncConfigManager.conflict()) return false;
+        if (SyncConfigManager.destinationMark((this.syncConfig || {}).hub) === 'same') return false;
+        return this._loadedIsBlank(state) && this._localHasData();
+    }
+
     _syncBaseTarget() {
         // 保存先を見分ける鍵は衝突中の印 (イシュー#616) と同じもの。ローカルは選んだフォルダの名前も足す
         const key = SyncConfigManager.destinationKey({ ...(this.syncConfig || {}), method: this.syncMethod });
@@ -4108,9 +4125,7 @@ class VirtualBookshelf {
             && (base.stamp || null) === (state.syncStamp || null)) return 'local';
         if (!base || !base.exportDate) {
             const localHasData = this._localHasData();
-            const remoteEmpty = ((state.library && state.library.books) || []).length === 0
-                && ((state.bookshelvesMeta && state.bookshelvesMeta.bookshelves) || []).every(b => b.slug === 'all')
-                && Object.keys(state.notes || {}).length === 0;
+            const remoteEmpty = this._loadedIsBlank(state);
             if (remoteEmpty) return localHasData ? 'local' : 'remote';
             // Asayake アカウントで、端末がどの保存先とも合わせた事が無い (印が無い) 時は、未反映の印を見ずに聞く。
             // 端末の物を、黙ってアカウントの中身に置き換えない (イシュー#1166・N-3 の (d1))。印が別の時と GitHub・フォルダは今の式
@@ -4420,6 +4435,7 @@ class VirtualBookshelf {
     }
 
     async _initCloudSyncLoad(method) {
+        let answered = false; // 端末の物をこのアカウントに入れるかを、この読込の中で既に聞いた (聞き直さない)
         const adapter = this.storage.adapter;
         if (!(adapter instanceof HubStorageAdapter)) {
             console.warn(`initCloudSync(${method}): adapter type mismatch`);
@@ -4441,6 +4457,7 @@ class VirtualBookshelf {
                 // イシュー#1166 (設計書24 の N-3): 端末に何も無ければ、聞かずに始める (入る物が無い)。端末に在る時は、
                 // 在る物の数を書いた箱で聞く。ログインの時の箱で「保存する」を選んだ直後 (控えの confirmed) は、聞き直さない
                 const pending = SyncConfigManager.pendingSwitch();
+                answered = this._localHasData();
                 if (this._localHasData() && !(pending && pending.confirmed)) {
                     this.storage.holdWrites('empty-unconfirmed'); // 返事が出るまで何も送らない (イシュー#1150)
                     const hub = SyncConfigManager.load().hub || {};
@@ -4460,6 +4477,18 @@ class VirtualBookshelf {
             }
             const ticket = this._beginLoadRead();
             const state = await this.storage.loadAll();
+            // 初期化だけ済んで中身の無いアカウントに、端末の物を黙って入れない。空のアカウントと同じ箱で聞く (イシュー#1166)。
+            // 進んだ時は、アカウントに在るファイルを消さず、端末の物をふだんの保存の道で足す (初期化はやり直さない)
+            if (!answered && this._needsBlankAccountConfirm(state)) {
+                this.storage.holdWrites('empty-unconfirmed');
+                const hub = SyncConfigManager.load().hub || {};
+                const ok = await window.confirmDialog(SyncConfigManager.destinationPrompt({
+                    counts: this._localCounts(), mark: SyncConfigManager.destinationMark(hub),
+                    otherIsAccount: SyncConfigManager.markIsAccount(), email: hub.email
+                }));
+                if (!ok) return this._declineSwitch();
+                this.storage.releaseWrites();
+            }
             const fpBefore = this._renderFingerprint();
             const loaded = this._applyLoadedState(state, { ticket });
             // 前の保存先の読み・追い越された読み (イシュー#940): 当てていない。表示と同期欄は今の読みに任せる
@@ -4474,6 +4503,7 @@ class VirtualBookshelf {
                 this._refreshOpenDetailMemo();
             }
             this.updateSyncStatus('synced', label);
+            this._emptyRecheck = false; // 読込が通った。保存の口の「空の保存先の確かめ直し」を、次の止めでまた1回できるようにする
             // 読込が通った＝この保存先に決まった (イシュー#1150)。選ぶ窓で止めている間は、まだ決まっていない (イシュー#1166)
             if (!this._loadConflictHold) this._settleDestination();
             // 起動で後半 (移行・プラグイン) を飛ばしていたら、読込が通ったここで1回流す (電波が戻った時・状態バーと同期欄の「再試行」・イシュー#677)
@@ -4620,6 +4650,7 @@ class VirtualBookshelf {
                 this._refreshOpenDetailMemo();
             }
             this.updateSyncStatus('synced', label);
+            this._emptyRecheck = false; // ハブと同じ (イシュー#1166)
             // 読込が通った＝この保存先に決まった (イシュー#1150)。選ぶ窓で止めている間は、まだ決まっていない (イシュー#1166)
             if (!this._loadConflictHold) this._settleDestination();
             // 起動で後半 (移行・プラグイン) を飛ばしていたら、読込が通ったここで1回流す (電波が戻った時・状態バーと同期欄の「再試行」・イシュー#677)
@@ -5088,9 +5119,14 @@ class VirtualBookshelf {
                 // ハブと GitHub では、保存の口で空の保存先を初期化しない (読込が通信で失敗した後などに、確認なしで初期化する道を塞ぐ)。
                 // 書かずに止め、起動の読込をやり直す＝空の保存先を使うかは、そこの1か所で決める (イシュー#1166)
                 if (this.syncMethod === 'hub' || this.syncMethod === 'github') {
+                    // やり直しは、1回の止めにつき1回だけ (読込が通るまで、次の保存では始めない)。起動の読込が走っている間
+                    // (箱が出ている間を含む) は始めない＝保存と読込が互いをやり直し合わない
                     if (!this._emptyRecheck) {
                         this._emptyRecheck = true;
-                        setTimeout(() => { this.initSync().catch((e) => console.error('initSync (空の保存先の確かめ直し):', e)).finally(() => { this._emptyRecheck = false; }); }, 0);
+                        setTimeout(() => {
+                            if (this._bootLoads && this._bootLoads.size > 0) return;
+                            this.initSync().catch((e) => console.error('initSync (空の保存先の確かめ直し):', e));
+                        }, 0);
                     }
                     throw window.SyncFailure.holdError('empty-unconfirmed');
                 }

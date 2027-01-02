@@ -41,7 +41,7 @@ const DESTINATION_NOTICE = {
     restored: 'Asayake アカウントにログインし、保存先を Asayake アカウントに戻しました。',
     unset: '何も送らず、保存先は未設定のままです。',
     kept: '何も送らず、保存先は変わりません。',
-    unreadable: 'Asayake アカウントにログインしました。データを読み込めなかったため、保存先は未設定のままです。'
+    unreadable: 'ログインしました。データを読み込めなかったため、保存先は未設定のままです。'
 };
 const DESTINATION_VIA_NOTICE = { 'login-auto': 'decided', 'login-save': 'decided', 'login-ask': 'decided', 'login-restore': 'restored' };
 

@@ -26,7 +26,7 @@ let App;
 beforeAll(() => {
     // vitest はリポジトリ直下で動く (jsdom では import.meta.url が file: でない)
     const src = fs.readFileSync(path.resolve(process.cwd(), 'js/bookshelf.js'), 'utf8');
-    const body = ['_sameSyncVersion', '_localCounts', '_localHasData', '_decideLoadedState'].map((n) => methodSource(src, n)).join('\n');
+    const body = ['_sameSyncVersion', '_localCounts', '_localHasData', '_loadedIsBlank', '_decideLoadedState'].map((n) => methodSource(src, n)).join('\n');
     const SyncConfigManager = { conflict: () => false };
     App = new Function('SyncConfigManager', `return class { ${body} }`)(SyncConfigManager);
 });
