@@ -144,9 +144,10 @@ for (const W of WIDTHS) {
             expect(n).toBeGreaterThanOrEqual(5);
             const from = n - 2, to = n - 4;
             // 置き先のカードが画面の上の方に来るまで送る (送る箱は幅で違うので、格子の上端の動きで見る)
+            // 上の端の60px の中で止めるとホームが送られる (イシュー#1205) ので、置き先は端から離しておく
             const gridTop = () => page.locator('#dashboard-grid').evaluate(el => el.getBoundingClientRect().top);
             const top0 = await gridTop();
-            await page.locator('#dashboard-grid .dashboard-widget').nth(to).evaluate(el => el.scrollIntoView({ block: 'start' }));
+            await page.locator('#dashboard-grid .dashboard-widget').nth(to).evaluate(el => { el.style.scrollMarginTop = '80px'; el.scrollIntoView({ block: 'start' }); });
             await page.waitForTimeout(150);
             const scrolled = top0 - await gridTop();
             const g = await gripCenter(page, from);

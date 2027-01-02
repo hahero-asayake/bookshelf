@@ -63,7 +63,7 @@ for (const W of WIDTHS) {
             expect(hit).toBe(true);
         });
 
-        // ===== 端で送る =====
+        // ===== 端で送る (送りは描く速さで進む。混んだ機械の webkit では1秒に十数px まで落ちるので、待つ上限を長く取る) =====
         test('(3) 引いたまま上の端で止めるとホームが送られ、末尾の物を1回で先頭へ運べる', async ({ page }) => {
             const store = createHomeStore('hub', SAMPLE);
             await openHome(page, store);
@@ -74,7 +74,7 @@ for (const W of WIDTHS) {
             const edge = (await scroller(page).boundingBox()).y + 30;
             await grab(page, g);
             await page.mouse.move(g.x, edge, { steps: 10 });
-            await expect.poll(() => top(page), { timeout: 8000, message: '先頭まで送られる' }).toBe(0);
+            await expect.poll(() => top(page), { timeout: 40_000, message: '先頭まで送られる' }).toBe(0);
             await page.waitForTimeout(150);
             await page.mouse.up();   // 止めたまま離す
             await expect.poll(async () => (await shownIds(page))[0]).toBe(last);
@@ -88,7 +88,7 @@ for (const W of WIDTHS) {
             await grab(page, g);
             await page.mouse.move(g.x, bottom - 30, { steps: 10 });
             const max = () => scroller(page).evaluate((e) => Math.round(e.scrollHeight - e.clientHeight - e.scrollTop));
-            await expect.poll(max, { timeout: 8000, message: '終わりまで送られる' }).toBeLessThanOrEqual(1);
+            await expect.poll(max, { timeout: 40_000, message: '終わりまで送られる' }).toBeLessThanOrEqual(1);
             await page.waitForTimeout(150);
             await page.mouse.up();
             await expect.poll(async () => (await shownIds(page)).indexOf(first)).toBeGreaterThanOrEqual(ids.length - 2);

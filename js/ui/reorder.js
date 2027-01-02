@@ -74,6 +74,7 @@
         const MOVE_THRESHOLD = 6;
         const LONG_PRESS_MS = 450;
         const CLICK_SWALLOW_MS = 400;
+        const DROP_MARK_MS = 150; // 端で送っている間に、落とす先の印を直す間隔
         let drag = null;
         let pending = null;
         let scrollRAF = null;
@@ -148,8 +149,11 @@
                     drag.atEdge = dy !== 0 && drag.pointerX >= r.left && drag.pointerX <= r.right;
                     const was = scroller.scrollTop;
                     if (dy) scroller.scrollTop += dy;
-                    // 指が止まっていても中身は動くので、落とす先を計算し直す (しないと、離した時に送る前の所へ落ちる)
-                    if (scroller.scrollTop !== was || (drag.atEdge !== wasEdge && opts.dropNearestAtEdge)) updateDrop(drag.pointerX, y);
+                    // 指が止まっていても中身は動くので、落とす先を計算し直す (しないと、離した時に送る前の所へ落ちる)。
+                    // 計算は重く、1コマごとに行うと送りが遅くなるので、送っている間の印は間を空けて直し、離した時 (onUp) に必ず計算する
+                    const moved = scroller.scrollTop !== was;
+                    if (moved || (drag.atEdge !== wasEdge && opts.dropNearestAtEdge)) drag.stale = true;
+                    if (drag.stale && (!moved || performance.now() - drag.dropAt > DROP_MARK_MS)) updateDrop(drag.pointerX, y);
                 }
                 scrollRAF = requestAnimationFrame(step);
             };
@@ -168,6 +172,7 @@
 
         // 指の位置 (x, y) から、落とす先と印を決める
         const updateDrop = (x, y) => {
+            drag.stale = false; drag.dropAt = performance.now();
             drag.ghost.style.display = 'none';
             void drag.ghost.offsetHeight; // force reflow (display切替を同期反映させる)
             const el = document.elementFromPoint(x, y);
@@ -229,6 +234,7 @@
 
         const onUp = () => {
             if (!drag) return;
+            if (drag.stale) updateDrop(drag.pointerX, drag.pointerY);
             const { dragKey, lastTarget, lastZone, lastIndex, lastHole } = drag;
             if (opts.zoneMode === 'segment') {
                 if (lastTarget && lastZone) opts.onDrop(dragKey, opts.getKey(lastTarget), lastZone);
@@ -270,7 +276,7 @@
             document.body.appendChild(ghost);
             drag = {
                 pointerId: e.pointerId, itemEl, ghost, prevUserSelect, suppressedFormEls,
-                offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, pointerX: e.clientX, pointerY: e.clientY, atEdge: false,
+                offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top, pointerX: e.clientX, pointerY: e.clientY, atEdge: false, stale: false, dropAt: 0,
                 dragKey: opts.getKey(itemEl), lastTarget: null, lastZone: null, lastIndex: null, lastHole: null,
             };
             document.addEventListener('pointermove', onMove);
