@@ -130,12 +130,12 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
             const chips = await shelfPaths(page, '.bd-chip .shelf-path');
             expect(chips.every((c) => c.fits)).toBe(true);
             // 1階層は名前だけ (前と同じ素の名前・.shelf-path にしない)
-            const chipTexts1 = (await page.locator('.bd-chip').filter({ visible: true }).allTextContents()).map((t) => t.replace('×', '').trim());
+            const chipTexts1 = (await page.locator('.bd-chip').filter({ visible: true }).allTextContents()).map((t) => t.replace('外す', '').trim());
             expect(chipTexts1).toContain('小説');
             expect(chips.map((c) => c.text)).not.toContain('小説');
-            // H6: 漫画 / SF のチップの × → 確認の文
+            // H6: 漫画 / SF のチップの［外す］→ 確認の文
             await page.locator('.bd-chip[data-bookshelf-id="s09"] .bd-chip-remove').filter({ visible: true }).first().click();
-            await expect.poll(() => page.evaluate(() => window.__confirms.join('\n'))).toContain('を「漫画 / SF」から除外しますか？');
+            await expect.poll(() => page.evaluate(() => window.__confirms.join('\n'))).toContain('を「漫画 / SF」から外しますか？');
             // H1: 選択肢の文字 (本150 はどの本棚にも入っていない)
             await openDetailEdit(page, asinOf(150));
             const opts = await page.locator('.bookshelf-select').filter({ visible: true }).first().locator('option').allTextContents();
@@ -297,7 +297,7 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
             await openDetailEdit(page, asinOf(1));
             await expect(page.locator('.bd-chip .shelf-path')).toHaveCount(0);
             const chipTexts = await page.locator('.bd-chip').filter({ visible: true }).allTextContents();
-            expect(chipTexts.map((t) => t.replace('×', '').trim()).filter((t) => t === 'SF').length).toBe(2);
+            expect(chipTexts.map((t) => t.replace('外す', '').trim()).filter((t) => t === 'SF').length).toBe(2);
             await openDetailEdit(page, asinOf(150));
             await page.locator('.bookshelf-select').filter({ visible: true }).first().selectOption('s09');
             await page.locator('.add-to-bookshelf').filter({ visible: true }).first().click();

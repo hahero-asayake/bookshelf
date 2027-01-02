@@ -144,9 +144,9 @@ async function alignCheck(page) {
     out.push({ name: `(c) 折り返しの行頭 (折り返した行 ${wrapped})`, n: wrapped, maxDev: +Math.max(0, ...lineDevs).toFixed(2), pass: lineDevs.every((d) => d <= TOL), wrapped });
     if (a.edit) {
         const xs = R.filter((r) => !r.missing);
-        out.push(grp('(d) ×の左端', xs.map((r) => r.x && r.x.l)));
+        out.push(grp('(d)［外す］の左端', xs.map((r) => r.x && r.x.l)));
         const bad = xs.filter((r) => !r.x || r.x.r > a.list.r + TOL).length + R.filter((r) => r.missing && r.x).length;
-        out.push({ name: '(d) ×の右端 ≤ 一覧の右端・所属の行にだけ×', n: xs.length, maxDev: bad, pass: bad === 0 });
+        out.push({ name: '(d)［外す］の右端 ≤ 一覧の右端・所属の行にだけ', n: xs.length, maxDev: bad, pass: bad === 0 });
     }
     const ov = R.filter((r) => r.nameOverflow || r.rowOverflow || r.row.r > a.list.r + TOL || (r.toggle && r.name.r > r.toggle.l + TOL)).length;
     out.push({ name: '(e) はみ出し', n: R.length, maxDev: ov, pass: ov === 0 });
@@ -206,7 +206,7 @@ for (const [label, mobile, use] of [
             expect(after).toHaveLength(13);
         });
 
-        test('(3) 編集の ×: 「小説 / SF / 海外」だけを外すと親は残り、「小説」を外すと下の段も消える (確認の文は今のまま)', async ({ page }) => {
+        test('(3) 編集の［外す］: 「小説 / SF / 海外」だけを外すと親は残り、「小説」を外すと下の段も消える ・詳細は開いたまま', async ({ page }) => {
             await boot(page);
             await openDetail(page, B008, { edit: true, mobile });
             await press(page, toggleOf(page, 's01'), mobile);
@@ -214,20 +214,17 @@ for (const [label, mobile, use] of [
             await expect(row(page, 's16').locator('.remove-from-bookshelf')).toHaveAttribute('title', '「小説 / SF / 海外」から外す');
             await expect(row(page, 's01').locator('.remove-from-bookshelf')).toHaveAttribute('title', '「小説」から外す（下の段も外れる）');
             await press(page, row(page, 's16').locator('.remove-from-bookshelf'), mobile);
-            await expect(page.locator('.toast', { hasText: '「小説 / SF / 海外」から除外しました' })).toBeVisible({ timeout: 5000 });
-            expect(await page.evaluate(() => window.__confirms)).toEqual(['「見本の本 008」を「小説 / SF / 海外」から除外しますか？\n\n本自体は削除されず、この本棚からのみ削除されます。']);
-            // 外すと詳細は閉じる (今の動き)。開き直して全部を開く
-            await openDetail(page, B008, { edit: true, mobile });
+            await expect(page.locator('.toast', { hasText: '「小説 / SF / 海外」から外しました' })).toBeVisible({ timeout: 5000 });
+            expect(await page.evaluate(() => window.__confirms)).toEqual(['「見本の本 008」を「小説 / SF / 海外」から外しますか？\n\n本自体は削除されません。']);
             await expandAll(page, mobile);
             const r1 = await rows(page);
             expect(r1.slice(0, 3)).toEqual(['0:s01(2v)', '1:s07', '1:s08']);
             expect(r1.some((r) => r.includes('s16'))).toBe(false);
             await press(page, row(page, 's01').locator('.remove-from-bookshelf'), mobile);
-            await expect(page.locator('.toast', { hasText: '「小説」から除外しました' })).toBeVisible({ timeout: 5000 });
+            await expect(page.locator('.toast', { hasText: '「小説」から外しました' })).toBeVisible({ timeout: 5000 });
             const c2 = (await page.evaluate(() => window.__confirms))[1];
-            expect(c2).toContain('「見本の本 008」を「小説」から除外しますか？');
+            expect(c2).toContain('「見本の本 008」を「小説」から外しますか？');
             expect(c2).toContain('子の本棚からもまとめて外れます:');
-            await openDetail(page, B008, { edit: true, mobile });
             await expandAll(page, mobile);
             const r2 = await rows(page);
             expect(r2.some((r) => /s01|s07|s08/.test(r))).toBe(false);
@@ -284,7 +281,7 @@ for (const [label, mobile, use] of [
             await expect(sec(page).locator('.bd-chip .remove-from-bookshelf')).toHaveCount(5);
         });
 
-        test('揃い: 全部を開いた木で、行・名前・× ・▸ の線が座標でそろう (本008 閲覧/編集・本001 編集・長い名前)', async ({ page }, testInfo) => {
+        test('揃い: 全部を開いた木で、行・名前・［外す］・▸ の線が座標でそろう (本008 閲覧/編集・本001 編集・長い名前)', async ({ page }, testInfo) => {
             const scenes = [];
             await boot(page, { rename: { s18: LONG_NAME } });
             await openDetail(page, B008, { mobile });

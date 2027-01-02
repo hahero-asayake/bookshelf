@@ -57,7 +57,7 @@ describe('操作の前の姿の全部が戻る', () => {
         const before = shape(); const links = reverse();
         const undo = remove('oya', 'B');
         expect([shelf('ko').books, shelf('mago').books]).toEqual([['C', 'A'], ['A']]);
-        expect(undo.restore()).toEqual({ restored: 3, kept: 0 });
+        expect(undo.restore()).toMatchObject({ restored: 3, kept: 0 });
         expect(shape()).toEqual(before);
         expect(reverse()).toEqual(links);
     });
@@ -65,7 +65,7 @@ describe('操作の前の姿の全部が戻る', () => {
         const before = shape();
         const undo = exclude('B');
         expect(app.books.map((b) => b.asin)).toEqual(['A', 'C', 'D', 'E']);
-        expect(undo.restore()).toEqual({ restored: 1, kept: 0 });
+        expect(undo.restore()).toMatchObject({ restored: 1, kept: 0 });
         expect(shape().library.books.map((b) => b.asin)).toEqual(ASINS);
         expect({ ...shape(), library: 0 }).toEqual({ ...before, library: 0 });
         expect([app.books, app.bookManager.library.metadata.totalBooks]).toEqual([app.bookManager.library.books, 5]);
@@ -74,11 +74,11 @@ describe('操作の前の姿の全部が戻る', () => {
         const before = shape();
         const star = rate('B', 0);
         expect(u.notes.B.ratedAt).toBeUndefined();
-        expect(star.restore()).toEqual({ restored: 1, kept: 0 });
+        expect(star.restore()).toMatchObject({ restored: 1, kept: 0 });
         expect(shape()).toEqual(before);
         const day = act(['B'], () => NoteFields.applyReadDate(u.notes, 'B', {}, 'none'));
         expect(u.notes.B.readMark).toBe('none');
-        expect(day.restore()).toEqual({ restored: 1, kept: 0 });
+        expect(day.restore()).toMatchObject({ restored: 1, kept: 0 });
         expect(shape()).toEqual(before);
     });
     it('何冊でも同じ口: どの組を外しても・除外しても、並びが元どおり', () => {
@@ -124,22 +124,31 @@ describe('操作の後に直した分は残す', () => {
         expect(u.bookOrder.ko.filter((a) => a !== 'B')).toEqual(['D', 'A', 'C']);
         expect([shelf('ko').books, u.bookOrder.ko].every((l) => l.filter((a) => a === 'B').length === 1)).toBe(true);
     });
+    it('★だけの控えは、控えを取ってから操作が終わるまでに届いた読了日・本棚の直しを戻さない (矢印で続けて下げる間)', () => {
+        const undo = BookUndo.capture(app, ['B'], { only: 'rating' });
+        Object.assign(u.notes.B, { rating: 0, readDate: '2026-06-01' });
+        delete u.notes.B.ratedAt;
+        shelf('mago').books = ['A'];
+        expect(undo.done().restore()).toEqual({ restored: 1, kept: 0, asins: ['B'], unexcluded: [], noted: ['B'] });
+        expect(u.notes.B).toMatchObject({ rating: 5, ratedAt: T1, readDate: '2026-06-01' });
+        expect(shelf('mago').books).toEqual(['A']);
+    });
     it('間に付け直した★・直した読了日・ひとことは残る', () => {
         const star = rate('B', 0);
         u.notes.B = { ...u.notes.B, memo: '直した', rating: 3, ratedAt: 'x' };
-        expect(star.restore()).toEqual({ restored: 0, kept: 1 });
+        expect(star.restore()).toMatchObject({ restored: 0, kept: 1 });
         expect(u.notes.B).toMatchObject({ memo: '直した', rating: 3, ratedAt: 'x', readDate: '2026-05-01' });
         const star2 = rate('B', 0);
         Object.assign(u.notes.B, { memo: 'また直した', readDate: '2026-06-01' });
-        expect(star2.restore()).toEqual({ restored: 1, kept: 0 });
+        expect(star2.restore()).toMatchObject({ restored: 1, kept: 0 });
         expect(u.notes.B).toMatchObject({ memo: 'また直した', rating: 3, readDate: '2026-06-01' });
     });
     it('間に手で入れ直した本は2つにならない。2回押しても同じ', () => {
         const undo = remove('ko', 'B');
         app.bookshelfManager.addBookToBookshelf('i-ko', 'B');
-        expect(undo.restore()).toEqual({ restored: 1, kept: 1 }); // 孫だけ戻る
+        expect(undo.restore()).toMatchObject({ restored: 1, kept: 1 }); // 孫だけ戻る
         const once = shape();
-        expect(undo.restore()).toEqual({ restored: 0, kept: 2 });
+        expect(undo.restore()).toMatchObject({ restored: 0, kept: 2 });
         expect(shape()).toEqual(once);
         expect(shelf('ko').books.filter((a) => a === 'B')).toHaveLength(1);
     });
@@ -148,7 +157,7 @@ describe('操作の後に直した分は残す', () => {
         u.bookshelves = u.bookshelves.filter((s) => s.id !== 'mago');
         Object.assign(shelf('ko'), { id: 'new' }); u.bookOrder.new = u.bookOrder.ko; delete u.bookOrder.ko;
         app._excludeAsinCore('C');
-        expect(undo.restore()).toEqual({ restored: 2, kept: 3 }); // 親と子の B / 親と子の C・孫の B
+        expect(undo.restore()).toMatchObject({ restored: 2, kept: 3 }); // 親と子の B / 親と子の C・孫の B
         expect([shelf('oya').books, shelf('new').books, u.bookOrder.new]).toEqual([['A', 'B', 'D', 'E'], ['A', 'B'], ['A', 'B']]);
     });
     it('間に別の親の下へ移った本棚: 今の親にも入れる (子は親の一部)', () => {
@@ -160,7 +169,7 @@ describe('操作の後に直した分は残す', () => {
     it('除外: 間に「除外した本」から戻していたら何もしない。書誌が直っていれば、直った物で戻る', () => {
         const a = exclude('B');
         u._storage.exclusions = [];
-        expect(a.restore()).toEqual({ restored: 0, kept: 1 });
+        expect(a.restore()).toMatchObject({ restored: 0, kept: 1 });
         const b = exclude('C');
         u._storage.libraryBooks = u._storage.libraryBooks.map((x) => (x.asin === 'C' ? { ...x, title: '別の端末で直した題' } : x));
         b.restore();
@@ -176,7 +185,7 @@ describe('操作の後に直した分は残す', () => {
             (app._bookNumberMoved ||= new Map()).set(from, to);
         };
         move('B', 'B2'); move('A', 'A2');
-        expect(undo.restore()).toEqual({ restored: 2, kept: 0 });
+        expect(undo.restore()).toMatchObject({ restored: 2, kept: 0 });
         expect([shelf('ko').books, shelf('mago').books, u.bookOrder.mago]).toEqual([['C', 'A2', 'B2'], ['B2', 'A2'], ['A2', 'B2']]);
         star.restore();
         expect([u.notes.B2.rating, u.notes.B]).toEqual([5, undefined]);

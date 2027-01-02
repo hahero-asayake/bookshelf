@@ -88,6 +88,11 @@ export const EXCLUDED = [
         std1: ['ホームの「移動先を押してください。」の知らせ', 'ホームの［元に戻す］の知らせ'],
         reason: 'イシュー#1205 で足した知らせ (トーストの部品)。ホームの部品を動かす途中と直後だけ出る。Esc・やめる・消える時は tests/e2e/home-move-1205.spec.js と home-undo-1205.spec.js が見る'
     },
+    {
+        name: '本の［元に戻す］の知らせ',
+        std1: ['本の［元に戻す］の知らせ'],
+        reason: 'イシュー#1215 で足した知らせ (トーストの部品)。本棚から外す・除外・読了日・★の直後だけ出る。出る時・出ない時・戻る中身は tests/e2e/book-undo-1215.spec.js が見る'
+    },
     { name: 'トースト', reason: '数秒で消える表示。文言は抽出 (scripts/extract-ui-strings.mjs) で見る' },
     {
         name: 'プラグインの一覧 (plugins-modal)',

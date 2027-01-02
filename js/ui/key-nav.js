@@ -71,6 +71,7 @@
         el.setAttribute('aria-valuemin', String(min));
         el.setAttribute('aria-valuemax', String(max));
         if (o.label) el.setAttribute('aria-label', o.label);
+        el._kbPaint = paint; // ほかの道で数が変わった時 (押した・［元に戻す］) に、読み上げの値を合わせる
         paint();
         if (el._kbSlider) return el;
         el._kbSlider = true;

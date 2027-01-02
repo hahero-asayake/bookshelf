@@ -1762,7 +1762,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     font-size: 0.85rem;
     line-height: 1;
     opacity: 0.7;
-    border-radius: 50%;
+    border-radius: 999px;
 }
 
 .bd-chip-remove:hover {
@@ -1771,8 +1771,8 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 }
 
 /* ===== 本詳細 所属本棚の字下げの木 (イシュー#757・#753 案2＋折り畳み・値は仮) =====
-   列は [アイコン16px][名前][開閉の欄44px][×36px (編集だけ)]。字下げは行の padding-left (段×18px) なので、
-   名前の頭は段ごとに、開閉と×は全行で同じ線にそろう。前の形 (チップ) へは _detailShelfTreeOn で戻す */
+   列は [アイコン16px][名前][開閉の欄44px][外す54px (編集だけ)]。字下げは行の padding-left (段×18px) なので、
+   名前の頭は段ごとに、開閉と［外す］は全行で同じ線にそろう。前の形 (チップ) へは _detailShelfTreeOn で戻す */
 .bd-chips-row.is-tree {
     display: block;
 }
@@ -1794,7 +1794,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     border-top: none;
 }
 .bd-tree.is-edit .bd-tree-row {
-    grid-template-columns: 16px minmax(0, 1fr) 44px 36px;
+    grid-template-columns: 16px minmax(0, 1fr) 44px 54px;
 }
 /* 本が直には入っていない上の段の本棚: 名前は押せる色のまま、印と数だけ灰にする (イシュー#1111) */
 .bd-tree-row.is-missing .bd-tree-icon {
@@ -1860,15 +1860,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     font-size: 0.7rem;
     color: var(--muted);
 }
-.bd-tree-row .bd-chip-remove {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    margin: 0;
-    padding: 0;
-}
+.bd-tree-row .bd-tree-remove { width: 54px; height: 36px; min-height: 36px; padding: 0; }
 
 /* ===== Dashboard (UI-5) ===== */
 

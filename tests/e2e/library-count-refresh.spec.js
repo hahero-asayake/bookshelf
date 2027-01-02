@@ -161,7 +161,7 @@ test('冊数が変わる操作のあと、再読込なしで左ツリーの「�
         await page.locator(`.edit-mode-btn[data-asin="${ASINS[0]}"]`).first().click();
         await page.locator(`.exclude-btn[data-asin="${ASINS[0]}"]`).first().click();
         await page.locator('.cfm-ok').click();
-        await expect(page.locator('.toast-success', { hasText: '除外しました' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '除外しました' })).toBeVisible();
         await expect(sidebarAllCount(page)).toHaveText('2');
     });
 
@@ -268,13 +268,13 @@ test('評価・本棚の所属を変えたあと、再読込なしでホーム�
         await expectHomeRatingAndShelf(page, { stars: { 5: 1 }, unrated: 3, shelf: 2 }, expect);
     });
 
-    await test.step('本棚から外す (本の詳細の編集から・外すと詳細は閉じる): 左ツリーが 1、Top5 も 1', async () => {
+    await test.step('本棚から外す (本の詳細の編集から・詳細は開いたまま): 左ツリーが 1、Top5 も 1', async () => {
         await detailFromHome(A).click();
         await page.locator(`#app-detail .edit-mode-btn[data-asin="${A}"]`).first().click();
         await page.locator(`#book-detail-pane .remove-from-bookshelf[data-bookshelf-id="${SHELF.id}"]`).click();
         await page.locator('.cfm-ok').click();
-        await expect(page.locator('.toast-success', { hasText: `を「${SHELF.name}」から除外しました` })).toBeVisible();
-        await expect(page.locator('body')).not.toHaveClass(/book-detail-pinned/);
+        await expect(page.locator('.toast', { hasText: `を「${SHELF.name}」から外しました` })).toBeVisible();
+        await expect(page.locator('body')).toHaveClass(/book-detail-pinned/);
         await expect.soft(sidebarShelfCount(page)).toHaveText('1');
         await expectHomeRatingAndShelf(page, { stars: { 5: 1 }, unrated: 3, shelf: 1 });
     });

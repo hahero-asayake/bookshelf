@@ -76,7 +76,7 @@ function makeApp() {
 }
 
 const section = () => document.querySelector('#book-detail-pane .bd-section[data-section="bookshelves"] .bd-section-body');
-const chipNames = () => Array.from(section().querySelectorAll('.bd-chip')).map((c) => c.textContent.replace('×', '').trim());
+const chipNames = () => Array.from(section().querySelectorAll('.bd-chip')).map((c) => c.textContent.replace('外す', '').trim());
 const optionValues = () => Array.from(section().querySelectorAll('.bookshelf-select option')).map((o) => o.value).filter(Boolean);
 const shelf = (app, id) => app.userData.bookshelves.find((s) => s.id === id);
 
@@ -118,7 +118,7 @@ describe('本の詳細の本棚のチップと選択肢の書き換え (イシ�
         expect(section().querySelector('.bookshelf-select')).toBeNull();
     });
 
-    it('書き換えた後の「追加」と × を押すと、追加・外すの処理が正しい引数で1回ずつ呼ばれる', () => {
+    it('書き換えた後の「追加」と［外す］を押すと、追加・外すの処理が正しい引数で1回ずつ呼ばれる', () => {
         const app = makeApp();
         app.showBookDetail(book, true);
         shelf(app, 'shelf-b').books.push(ASIN);

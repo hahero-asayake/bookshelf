@@ -176,7 +176,7 @@ class _BookDetailMethods {
             <span class="bd-chip${isCtx ? ' is-context' : ''}" data-bookshelf-id="${esc(bs.id)}"${isCtx ? ' title="いま開いている本棚"' : ''}>
                 <span class="bd-chip-icon" data-icon-value="${(bs.iconName || 'library').replace(/"/g,'&quot;')}">${window.renderIcon(bs.iconName || 'library', { size: 12 })}</span>
                 <span>${(window.BookshelfUI && window.BookshelfUI.shelfPathHtml && typeof this.bookshelfManager?.getShelfPath === 'function') ? window.BookshelfUI.shelfPathHtml(this.bookshelfManager, bs) : esc(bs.name)}</span>
-                ${isEditMode ? `<button class="bd-chip-remove remove-from-bookshelf" type="button" data-asin="${esc(book.asin)}" data-bookshelf-id="${esc(bs.id)}" title="この本棚から外す">×</button>` : ''}
+                ${isEditMode ? `<button class="bd-chip-remove remove-from-bookshelf" type="button" data-asin="${esc(book.asin)}" data-bookshelf-id="${esc(bs.id)}" title="この本棚から外す">外す</button>` : ''}
             </span>`;
         }).join('');
     }
@@ -236,7 +236,7 @@ class _BookDetailMethods {
         open.add(key(bs));
     }
 
-    // イシュー#757 (#753 案2＋折り畳み): 1行＝本棚1つ。列は [アイコン][名前][開閉の欄][×(編集だけ)]・字下げは行の padding。
+    // イシュー#757 (#753 案2＋折り畳み): 1行＝本棚1つ。列は [アイコン][名前][開閉の欄][外す(編集だけ)]・字下げは行の padding。
     _detailShelfTreeHtml(book, isEditMode, contextInternalId) {
         const esc = BookshelfEscape.escapeHtml;
         const bm = this.bookshelfManager;
@@ -261,7 +261,7 @@ class _BookDetailMethods {
                 : '<span class="bd-tree-toggle-cell" aria-hidden="true"></span>';
             const remove = !isEditMode ? ''
                 : (n.member
-                    ? `<button class="bd-chip-remove remove-from-bookshelf" type="button" data-asin="${esc(book.asin)}" data-bookshelf-id="${esc(n.bs.id)}" title="「${esc(pathText(n.bs))}」から外す${n.below > 0 ? '（下の段も外れる）' : ''}">×</button>`
+                    ? `<button class="btn btn-secondary bd-tree-remove remove-from-bookshelf" type="button" data-asin="${esc(book.asin)}" data-bookshelf-id="${esc(n.bs.id)}" title="「${esc(pathText(n.bs))}」から外す${n.below > 0 ? '（下の段も外れる）' : ''}" aria-label="「${esc(pathText(n.bs))}」から外す${n.below > 0 ? '（下の段も外れる）' : ''}">外す</button>`
                     : '<span class="bd-tree-x-cell" aria-hidden="true"></span>');
             rows.push(`<div class="bd-tree-row${n.member ? '' : ' is-missing'}${isCtx ? ' is-context' : ''}${n.below > 0 ? ' has-kids' : ''}" data-shelf-key="${esc(k)}" data-bookshelf-id="${esc(n.bs.id)}" style="--bd-depth:${n.depth}"${isCtx ? ' title="いま開いている本棚"' : ''}>`
                 + `<span class="bd-tree-icon" data-icon-value="${esc(n.bs.iconName || 'library')}">${window.renderIcon(n.bs.iconName || 'library', { size: 12 })}</span>`
@@ -340,8 +340,7 @@ class _BookDetailMethods {
         // Remove from bookshelf buttons
         root.querySelectorAll('.remove-from-bookshelf').forEach(button => {
             button.addEventListener('click', (e) => {
-                const asin = e.target.dataset.asin;
-                const bookshelfId = e.target.dataset.bookshelfId;
+                const { asin, bookshelfId } = e.currentTarget.dataset;
                 this.removeFromBookshelf(asin, bookshelfId);
             });
         });
@@ -498,7 +497,11 @@ class _BookDetailMethods {
     }
 
     async _saveReadDateFromUi(asin, value, choice = null) {
-        const r = await this.saveReadDate(asin, value === '' ? null : value);
+        const before = this._readDateView((this.books || []).find((b) => b.asin === asin) || { asin });
+        const undo = window.BookUndo.capture(this, [asin], { only: 'readDate' });
+        const saving = this.saveReadDate(asin, value === '' ? null : value);
+        const done = undo.done(); // 書き換えはもう済んでいる。保存を待つ間の変更を混ぜない
+        const r = await saving;
         if (!r.ok) {
             const msg = r.reason === 'range' ? '読了日は1900年1月1日から今日までです。'
                 : (r.reason === 'noBook' ? 'この本は蔵書に無いため、読了日を入れられません。' : '読了日を日付として読めません。');
@@ -510,6 +513,8 @@ class _BookDetailMethods {
         this._applyReadDateEverywhere(asin, { focus: '.bd-readdate-edit' });
         // ホームの年間読書目標などの集計を描き直す (★を変えた時と同じ入口・#615)
         this._onLibraryChanged();
+        // 出ていた日付を「なし」「不明」「消す」にした時だけ、元に戻せる (日付から日付への直しでは出さない・イシュー#1215)
+        if (done && before.ymd && (!value || value === 'none' || value === 'unknown')) this._offerBookUndo(`読了日（${this._readDateLabel(before.ymd)}）を外しました。`, done);
         return r;
     }
 
@@ -520,6 +525,10 @@ class _BookDetailMethods {
         if (!book || book.asin !== asin) return;
         const row = document.querySelector('#book-detail-pane .bd-readdate');
         if (!row || row.dataset.asin !== asin) return;
+        const input = row.querySelector('.bd-readdate-input');
+        const typed = input && this._readDateEditingAsin === asin && opt.kind === undefined
+            && (input.value !== input.defaultValue || !row.querySelector('.bd-readdate-radio:checked')?.defaultChecked);
+        if (typed) opt = { ...opt, ...this._readDateChoice(row) }; // ★の変更や［元に戻す］で描き直しても、選んだ物と打った日を残す
         const tmp = document.createElement('div');
         tmp.innerHTML = this._detailReadDateHtml(book, opt);
         const next = tmp.firstElementChild;
@@ -808,7 +817,7 @@ class _BookDetailMethods {
         if (excludeBtn) {
             excludeBtn.addEventListener('click', (e) => {
                 this._commitBookInfo();
-                this.excludeBook(e.target.dataset.asin);
+                this.excludeBook(e.currentTarget.dataset.asin);
             });
         }
 
@@ -816,12 +825,24 @@ class _BookDetailMethods {
 
         // 星評価 (クリックで編集 / hover プレビュー)。SVG 子要素クリックにも closest で対応。
         const starRating = modalBody.querySelector('.star-rating');
+        // 矢印で続けて下げた時は、下げ始める前の★へ戻す (1つ前へ戻すと、★5 が★1 になる・イシュー#1215)。続きが切れるのは、
+        // 上げた時・★からフォーカスが離れた時・ほかの道で★が変わった時。時間では切らない (ゆっくり押す人の★が消えるため)
+        let run = null; // { undo, left: 続きの中で最後に入れた★ }
+        const starOf = () => { const n = this.userData.notes?.[book.asin] || {}; return JSON.stringify([Number(n.rating) || 0, n.ratedAt || null]); };
+        const lowering = (n) => {
+            const now = Number(this.userData.notes?.[book.asin]?.rating) || 0;
+            if (n >= now) { run = null; return null; }
+            if (!run || run.left !== starOf()) run = { undo: window.BookUndo.capture(this, [book.asin], { only: 'rating' }) };
+            const { undo } = run;
+            return { done: () => { run.left = starOf(); return undo.done(); } };
+        };
         if (starRating && window.KeyNav) {
+            starRating.addEventListener('blur', () => { run = null; });
             // キーでは矢印で数を変える (APG の slider の型・js/ui/key-nav.js)。一覧のカードの星は Tab で止めない (一覧に1回だけ止まる決まり)
             window.KeyNav.slider(starRating, {
                 min: 0, max: 5, label: '評価',
                 get: () => parseInt(starRating.dataset.currentRating) || 0,
-                set: (n) => { this.saveRating(book.asin, n); this._applyRatingEverywhere(book.asin, n); },
+                set: (n) => this.rateFromUi(book.asin, n, lowering(n)),
                 text: (n) => (n ? `星${n}つ` : '評価なし'),
             });
         }
@@ -850,6 +871,7 @@ class _BookDetailMethods {
                 let rating = parseInt(st.dataset.rating) || 0;
                 const cur = parseInt(starRating.dataset.currentRating) || 0;
                 if (rating === cur) rating = 0; // 同じ星を再クリックで解除
+                run = null;
                 this.rateFromUi(asin, rating);
             });
         }
@@ -1157,6 +1179,7 @@ class _BookDetailMethods {
         this._numberSaving = null;
         this._renderBookInfoState();
         if (error) this._backToNumberEdit(asin, typed, error);
+        return error; // 無ければ null
     }
 
     /** 打った字 (と直せない理由) を残して、編集の形へ戻す */
@@ -1183,17 +1206,38 @@ class _BookDetailMethods {
             await this._numberRun; // もう1つの欄の番号を替えている途中に離れた時
             const book = this._bookByNumber(asin);
             if (!book) return; // 蔵書から消えた本
-            const answer = await window.confirmDialog({
-                title: 'ASIN の変更を保存しますか？',
-                message: `保存しないと、「${book.title}」の ASIN は元のままです。`,
-                okLabel: '保存', cancelLabel: '保存しない', dismissValue: null,
-            });
+            const answer = await this._confirmNumberEdit(book);
             if (answer === null) this._backToNumberEdit(book.asin, typed);
             else if (answer) await this._saveBookNumbers(book.asin, typed);
         };
         this._numberAskLast = (this._numberAskLast || Promise.resolve()).then(ask)
             .catch((e) => console.error('ASIN の変更の確かめに失敗:', e))
             .then(() => { this._numberAsking -= 1; });
+    }
+
+    /** true = 保存・false = 保存しない・null = 編集へ戻る (Esc・枠の外) */
+    _confirmNumberEdit(book) {
+        return window.confirmDialog({
+            title: 'ASIN の変更を保存しますか？',
+            message: `保存しないと、「${book.title}」の ASIN は元のままです。`,
+            okLabel: '保存', cancelLabel: '保存しない', dismissValue: null,
+        });
+    }
+
+    /**
+     * 本を除外する前に、［変更］を押していない番号を片づける (イシュー#1215)。続けてよければ true。
+     * 編集へ戻る時と、直せない番号だった時 (わけは欄の下に出る) は false
+     */
+    async _settleNumberEdit(asin) {
+        await this._numberRun; // 番号を替えている途中
+        const book = this._bookByNumber(asin);
+        const edit = this._takeNumberEdit({ look: true });
+        if (!book || !edit || edit.asin !== book.asin) return true;
+        const answer = await this._confirmNumberEdit(book);
+        if (answer === null) { this._backToNumberEdit(book.asin, edit.typed); return false; }
+        if (answer) return !(await this._saveBookNumbers(book.asin, edit.typed));
+        this._takeNumberEdit();
+        return true;
     }
 
     /** 離れる前に: タイトル・著者・購入日を保存し、［変更］を押していない番号が在れば、離れた後に確かめる */

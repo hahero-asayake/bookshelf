@@ -3,7 +3,9 @@
 //   const undo = BookUndo.capture(app, [asin, ...]); // 操作の前 (確かめの箱の後)
 //   ……操作……
 //   const done = undo.done();                        // 操作の直後 (保存の前)。何も変わっていなければ null
-//   const { restored, kept } = done.restore();       // ［元に戻す］を押した時。保存と描き直しは呼び手がする
+//   const { restored, kept, asins, unexcluded, noted } = done.restore(); // ［元に戻す］を押した時。保存・知らせ・描き直しは呼び手がする
+//                                                    // asins = 今の番号・unexcluded = 除外を外した本・noted = 記録を戻した本
+//   capture(app, asins, { only: 'rating' | 'readDate' }) は、★か読了日の組だけを見る。続けて押す操作の間に、別の端末から届いたほかの直しを混ぜない
 //
 // - 1冊でも何冊でも同じ口を使う。控えは画面の中だけに持ち、保存する形は変えない。
 // - 戻すのは、この操作で変わった所のうち、今も操作の直後と同じままの所だけ。間に別の画面や別の端末が直した所は、後から直した分として残す
@@ -32,17 +34,20 @@
     // 新しい並びを返す。ほかの本の順は変えない
     const insertAt = (now, was, asin) => putAt(now, placeOf(now, was, asin), [asin]);
 
-    function capture(app, asins) {
+    function capture(app, asins, { only = null } = {}) {
         const targets = [...new Set(asins)];
+        const pairs = PAIRS.filter((keys) => !only || keys[0] === only);
         const state = () => {
             const u = app.userData;
+            const notes = new Map(targets.map((a) => [a, { ...((u.notes || {})[a] || {}) }]));
+            if (only) return { shelves: new Map(), excluded: new Set(), library: [], all: null, notes };
             return {
                 shelves: new Map((u.bookshelves || []).filter((s) => !s.isSpecial)
                     .map((s) => [keyOf(s), { books: copyList(s.books) || [], order: copyList((u.bookOrder || {})[s.id]) }])),
                 excluded: new Set(((u._storage || {}).exclusions || []).filter((a) => targets.includes(a))),
                 library: app.bookManager.library.books.map((b) => b.asin),
                 all: copyList((u.bookOrder || {}).all),
-                notes: new Map(targets.map((a) => [a, { ...((u.notes || {})[a] || {}) }])),
+                notes,
             };
         };
         const before = state();
@@ -57,24 +62,24 @@
                     return lost.length ? [{ key, was, lost }] : [];
                 });
                 const excluded = [...after.excluded].filter((a) => !before.excluded.has(a));
-                const notes = targets.flatMap((asin) => PAIRS
+                const notes = targets.flatMap((asin) => pairs
                     .filter((keys) => pairOf(before.notes.get(asin), keys) !== pairOf(after.notes.get(asin), keys))
                     .map((keys) => ({ asin, keys, was: before.notes.get(asin), left: pairOf(after.notes.get(asin), keys) })));
                 if (!shelves.length && !excluded.length && !notes.length) return null;
-                return { restore: () => restore(app, { ...before, books }, { shelves, excluded, notes }) };
+                return { restore: () => restore(app, { ...before, books }, { targets, shelves, excluded, notes }) };
             },
         };
     }
 
-    function restore(app, before, { shelves, excluded, notes }) {
+    function restore(app, before, { targets, shelves, excluded, notes }) {
         const u = app.userData;
         const count = { restored: 0, kept: 0 };
-        const tally = (ok) => { count[ok ? 'restored' : 'kept'] += 1; };
+        const tally = (ok) => { count[ok ? 'restored' : 'kept'] += 1; return ok; };
         // 間に番号を替えた本は、今の番号で見る
         const now = (a) => (app._bookNumberMoved && app._bookNumberMoved.has(a) && app._bookByNumber(a)?.asin) || a;
         const nowAll = (list) => (app._bookNumberMoved && app._bookNumberMoved.size ? list.map(now) : list);
 
-        excluded.forEach((asin) => tally(restoreExcluded(app, asin, nowAll(before.library), before.all && nowAll(before.all), before.books.filter((b) => b.asin === asin))));
+        const unexcluded = excluded.filter((asin) => tally(restoreExcluded(app, asin, nowAll(before.library), before.all && nowAll(before.all), before.books.filter((b) => b.asin === asin))));
 
         const inLibrary = new Set(app.bookManager.library.books.map((b) => b.asin));
         const manager = app.bookshelfManager;
@@ -100,17 +105,19 @@
             lost.map(now).filter((a) => (shelf.books || []).includes(a)).forEach((asin) => parents.forEach((p) => manager.addBookToBookshelf(keyOf(p), asin)));
         });
 
+        const noted = new Set();
         notes.forEach(({ asin: a, keys, was, left }) => {
             const asin = now(a);
             const ok = pairOf((u.notes || {})[asin], keys) === left;
             tally(ok);
             if (!ok) return;
+            noted.add(asin);
             if (!u.notes) u.notes = {};
             const note = { memo: '', rating: 0, ...u.notes[asin] };
             keys.forEach((k) => { if (was[k] === undefined) delete note[k]; else note[k] = was[k]; });
             if (window.NoteFields.toStored(note)) u.notes[asin] = note; else delete u.notes[asin];
         });
-        return count;
+        return { ...count, asins: targets.map(now), unexcluded, noted: [...noted] };
     }
 
     // 除外した1冊を、元の位置へ戻す。今も除外に在る時だけ。戻したら true

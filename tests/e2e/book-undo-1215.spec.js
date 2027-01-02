@@ -84,6 +84,23 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
             await expect(page.locator('.toast').filter({ hasText: TITLE })).toBeVisible();
             await expect(page.locator('.cfm-overlay')).toHaveCount(0);
             await expect(pane(page).locator('.edit-original-asin')).toHaveValue('B0NEW12345');
+            await expect(pane(page).locator('.add-to-bookshelf')).toBeFocused();
+            // 戻した後も、打った字は残る
+            await undo(page).click();
+            await expect.poll(async () => (await shape(page)).shelves.find(([id]) => id === 'child')[1]).toEqual(['B000000003', ASIN, 'B000000001']);
+            await expect(pane(page).locator('.bd-tree-row[data-bookshelf-id="fixshelf"] .remove-from-bookshelf')).toBeVisible();
+            await expect(pane(page).locator('.edit-original-asin')).toHaveValue('B0NEW12345');
+        });
+
+        test('外す箱の字と、［外す］の大きさ', async ({ page }) => {
+            await boot(page);
+            await edit(page);
+            const size = await pane(page).locator('.remove-from-bookshelf').first().evaluate((b) => { const r = b.getBoundingClientRect(); return [r.width, r.height, b.textContent]; });
+            expect(size).toEqual([54, 36, '外す']);
+            await pane(page).locator('.remove-from-bookshelf').first().click();
+            const box = page.locator('.cfm-overlay').last();
+            for (const t of ['本棚から外す', `「${TITLE}」を「テスト本棚」から外しますか？`, '本自体は削除されません。', '子の本棚からもまとめて外れます:']) await expect(box).toContainText(t);
+            await expect(ok(page)).toHaveText('外す');
         });
 
         test('ASIN を打ったまま除外すると、先に ASIN の確かめの箱が出る', async ({ page }) => {
@@ -93,6 +110,159 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
             await pane(page).locator('.exclude-btn').click();
             await expect(page.locator('.cfm-overlay').last()).toContainText('ASIN の変更を保存しますか？');
             expect((await shape(page)).exclusions).toEqual([]);
+            // Esc = 打った字を残して編集へ戻る
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.cfm-overlay')).toHaveCount(0);
+            await expect(pane(page).locator('.edit-original-asin')).toHaveValue('B0NEW12345');
+            // 保存しない = 元の番号のまま除外の箱へ
+            await pane(page).locator('.exclude-btn').click();
+            await page.locator('.cfm-overlay .cfm-cancel').click();
+            await expect(page.locator('.cfm-overlay').last()).toContainText('「除外した本」の画面で元に戻せます。');
+            await ok(page).click();
+            await expect.poll(async () => (await shape(page)).exclusions).toEqual([ASIN]);
+            await undo(page).click();
+            await expect.poll(async () => (await shape(page)).exclusions).toEqual([]);
+        });
+
+        test('ASIN を打ったまま除外して「保存」を選ぶと、替えた番号で除外し、戻すと替えた番号で戻る。直せない番号なら止まる', async ({ page }) => {
+            await boot(page);
+            const before = JSON.parse(JSON.stringify(await shape(page)).replaceAll(ASIN, 'B0NEW12345'));
+            await edit(page);
+            await pane(page).locator('.edit-original-asin').fill('B000000003'); // もう在る番号
+            await pane(page).locator('.exclude-btn').click();
+            await ok(page).click();
+            await expect(pane(page).locator('#bd-info-edit-original-asin-reason')).toBeVisible();
+            await expect(page.locator('.cfm-overlay')).toHaveCount(0);
+            await expect(pane(page).locator('.edit-original-asin')).toHaveValue('B000000003');
+            await pane(page).locator('.edit-original-asin').fill('B0NEW12345');
+            await pane(page).locator('.exclude-btn').click();
+            await ok(page).click();
+            await expect(page.locator('.cfm-overlay').last()).toContainText('『すべての本』から除外しますか？');
+            await ok(page).click();
+            await expect.poll(async () => (await shape(page)).exclusions).toEqual(['B0NEW12345']);
+            await undo(page).click();
+            await expect.poll(async () => { const { note, ...rest } = await shape(page); return rest; }).toEqual((({ note, ...rest }) => rest)(before));
+            expect(await page.evaluate(() => window.bookshelf.userData.notes.B0NEW12345.memo)).toBe('元のひとこと');
+        });
+
+        test('★: 上げると続きが切れ、手で入れた読了日が在る時は知らせない。戻せない時は字で伝える', async ({ page }) => {
+            await boot(page);
+            const star = pane(page).locator('.star-rating');
+            const note = () => page.evaluate((a) => window.bookshelf.userData.notes[a], ASIN);
+            await star.focus();
+            for (const k of ['ArrowLeft', 'ArrowLeft', 'ArrowRight']) await page.keyboard.press(k); // 5→3→4
+            await expect(undo(page)).toHaveCount(0);
+            for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowLeft');
+            await undo(page).click();
+            await expect.poll(note).toMatchObject({ rating: 4, ratedAt: '2026-05-05T03:00:00.000Z', memo: '元のひとこと', hasDetailMemo: true });
+            await expect(star).toHaveAttribute('aria-valuenow', '4');
+            // フォーカスが離れると切れる
+            await star.focus();
+            await page.keyboard.press('ArrowLeft');
+            await pane(page).locator('.bd-readdate-edit').focus();
+            await star.focus();
+            await page.keyboard.press('Home');
+            await undo(page).click();
+            await expect.poll(note).toMatchObject({ rating: 3, ratedAt: '2026-05-05T03:00:00.000Z' });
+            // 知らせの後に★を付け直した: その★が残る
+            await star.focus();
+            await page.keyboard.press('Home');
+            await expect(undo(page)).toBeVisible();
+            await page.keyboard.press('ArrowRight');
+            await undo(page).click();
+            await expect(page.locator('.toast')).toContainText(['別の変更が入っているため、元に戻せませんでした。']);
+            expect((await note()).rating).toBe(1);
+            // 手で入れた読了日が在る
+            await page.evaluate((a) => window.bookshelf.saveReadDate(a, '2026-05-01'), ASIN);
+            await star.focus();
+            await page.keyboard.press('Home');
+            await expect.poll(async () => (await note()).rating).toBe(0);
+            await expect(undo(page)).toHaveCount(0);
+        });
+
+        test('読了日: 「なし」「不明」と★を付けた日に替わる時に出て、日付の直しと印だけを消した時は出ない', async ({ page }) => {
+            await boot(page, withReadDate);
+            const day = (v) => expect(pane(page).locator('.bd-readdate-v')).toHaveText(v);
+            const open = () => pane(page).locator('.bd-readdate-edit').click();
+            const pick = async (v) => { await open(); await pane(page).locator(`.bd-readdate-radio[value="${v}"]`).check(); await pane(page).locator('.bd-readdate-save').click(); };
+            for (const [v, label] of [['none', 'なし'], ['unknown', '不明']]) {
+                await pick(v);
+                await day(label);
+                await expect(page.locator('.toast').filter({ hasText: '読了日（2026年5月1日）を外しました。' })).toHaveCount(1);
+                await undo(page).click();
+                await day('2026年5月1日');
+            }
+            await open();
+            await pane(page).locator('.bd-readdate-clear').click();
+            await day('2026年5月5日'); // ★を付けた日
+            await expect(undo(page)).toBeVisible();
+            // 直している途中の日付は、［元に戻す］で消えない
+            await open();
+            await pane(page).locator('.bd-readdate-input').fill('2026-04-04');
+            await undo(page).click();
+            await expect(pane(page).locator('.bd-readdate-input')).toHaveValue('2026-04-04');
+            await pane(page).locator('.bd-readdate-save').click();
+            await day('2026年4月4日');
+            await expect(undo(page)).toHaveCount(0);
+            await pick('unknown');
+            await undo(page).click();
+            await day('2026年4月4日');
+            await pick('none');
+            await day('なし');
+            await page.locator('.toast').evaluateAll((els) => els.forEach((el) => el.remove())); // 6秒で消えるのを待つ代わり
+            await open();
+            await pane(page).locator('.bd-readdate-clear').click(); // 印だけを消す
+            await day('2026年5月5日');
+            await expect(undo(page)).toHaveCount(0);
+        });
+
+        test('プラグインへの知らせと、知らせは1つだけ・子の本棚を開いていても一覧が替わる', async ({ page }) => {
+            await boot(page);
+            await page.evaluate(() => {
+                window.__ev = [];
+                const api = window.bookshelf.pluginAPI; const emit = api._emit.bind(api);
+                api._emit = (n, d) => { if (/^(book|note):/.test(n)) window.__ev.push([n, d.reason || '', d.asin || d.book?.asin]); return emit(n, d); };
+                window.bookshelf.switchBookshelf('child');
+            });
+            const cards = page.locator(`#bookshelf .book-item[data-asin="${ASIN}"]`);
+            await expect(page.locator('#bookshelf .book-item')).toHaveCount(3);
+            await page.evaluate((a) => { window.bookshelf.showBookDetail(window.bookshelf.books.find((b) => b.asin === a), true); }, ASIN);
+            await pane(page).locator('.bd-tree-row[data-bookshelf-id="fixshelf"] .remove-from-bookshelf').click();
+            await ok(page).click();
+            await expect(cards).toHaveCount(0);
+            await undo(page).click();
+            await expect(cards).toHaveCount(1);
+            await pane(page).locator('.bd-tree-row[data-bookshelf-id="fixshelf"] .remove-from-bookshelf').click();
+            await ok(page).click();
+            await expect(undo(page)).toBeVisible();
+            await pane(page).locator('.exclude-btn').click();
+            await ok(page).click();
+            await expect(page.locator('.toast').filter({ hasText: 'を除外しました。' })).toBeVisible();
+            await expect(undo(page)).toHaveCount(1);
+            await undo(page).click();
+            await expect.poll(() => page.evaluate(() => window.__ev)).toEqual([['book:removed', 'excluded', ASIN], ['book:added', 'unexcluded', ASIN]]);
+        });
+
+        test('別のタブで保存先が替わったページ: 外す・除外は箱が出ず、★・読了日は［元に戻す］が出ず、出ていた［元に戻す］も書かない', async ({ page }) => {
+            await boot(page, withReadDate);
+            await edit(page);
+            await pane(page).locator('.remove-from-bookshelf').first().click();
+            await ok(page).click();
+            await expect(undo(page)).toBeVisible();
+            const before = await shape(page);
+            await page.evaluate(() => localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'github', methodChosen: true, github: { owner: 'o', repo: 'r', branch: 'main', basePath: '', token: 't', login: 'o' } })));
+            await undo(page).click();
+            await expect(page.locator('.toast').filter({ hasText: '保存を止めています' })).toBeVisible();
+            await pane(page).locator('.exclude-btn').click();
+            await page.waitForTimeout(300);
+            await expect(page.locator('.cfm-overlay')).toHaveCount(0);
+            expect(await shape(page)).toEqual(before);
+            await pane(page).locator('.bd-readdate-edit').click();
+            await pane(page).locator('.bd-readdate-clear').click();
+            await pane(page).locator('.star-rating').focus();
+            await page.keyboard.press('Home');
+            await expect(pane(page).locator('.bd-readdate-v')).toHaveText('不明');
+            await expect(undo(page)).toHaveCount(0);
         });
     });
 }

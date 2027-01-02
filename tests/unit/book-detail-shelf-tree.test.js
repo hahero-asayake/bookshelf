@@ -154,19 +154,20 @@ describe('本の詳細の所属本棚の字下げの木 (イシュー#757)', () 
         expect(rows().filter((r) => r.classList.contains('is-context')).map((r) => r.dataset.bookshelfId)).toEqual(['sf']);
     });
 
-    it('編集: 所属の行にだけ × (title はパス・子がある時は下の段も外れる)。× を押しても開閉しない', () => {
+    it('編集: 所属の行にだけ［外す］ (title と読み上げの名前はパス・子がある時は下の段も外れる)。押しても開閉しない', () => {
         const app = makeApp();
         app.showBookDetail(book, true);
         rowOf('小説').querySelector('.bd-tree-toggle').click();
         rowOf('技術書').querySelector('.bd-tree-toggle').click();
         const xs = Array.from(section().querySelectorAll('.bd-tree-row .remove-from-bookshelf'));
         expect(xs.map((x) => [x.dataset.bookshelfId, x.title, x.textContent])).toEqual([
-            ['shosetsu', '「小説」から外す（下の段も外れる）', '×'],
-            ['sf', '「小説 / SF」から外す（下の段も外れる）', '×'],
-            ['mystery', '「小説 / ミステリー」から外す', '×'],
-            ['manga', '「漫画」から外す', '×'],
-            ['prog', '「技術書 / プログラミング」から外す', '×'],
+            ['shosetsu', '「小説」から外す（下の段も外れる）', '外す'],
+            ['sf', '「小説 / SF」から外す（下の段も外れる）', '外す'],
+            ['mystery', '「小説 / ミステリー」から外す', '外す'],
+            ['manga', '「漫画」から外す', '外す'],
+            ['prog', '「技術書 / プログラミング」から外す', '外す'],
         ]);
+        expect(xs.map((x) => x.getAttribute('aria-label'))).toEqual(xs.map((x) => x.title));
         expect(rowOf('技術書').querySelector('.remove-from-bookshelf')).toBeNull();
         const before = visible();
         rowOf('SF').querySelector('.remove-from-bookshelf').click();
@@ -174,13 +175,13 @@ describe('本の詳細の所属本棚の字下げの木 (イシュー#757)', () 
         expect(visible()).toEqual(before);
     });
 
-    it('閲覧⇄編集の切り替え・× の後の書き換えでも、開閉が残る', () => {
+    it('閲覧⇄編集の切り替え・［外す］の後の書き換えでも、開閉が残る', () => {
         const app = makeApp();
         app.showBookDetail(book, false);
         rowOf('小説').querySelector('.bd-tree-toggle').click();
         app.showBookDetail(book, true);
         expect(visible()).toEqual(['0:小説(3v)', '1:SF(1)', '1:ミステリー', '0:漫画', '-0:技術書(1)']);
-        // × で SF と下の段が外れた (bookshelf.js のカスケード) 後の書き換え
+        // ［外す］で SF と下の段が外れた (bookshelf.js のカスケード) 後の書き換え
         shelf(app, 'sf').books = [];
         shelf(app, 'kaigai').books = [];
         app._applyDetailShelvesEverywhere([ASIN]);

@@ -272,7 +272,7 @@ test.describe('PC 幅・編集モードの選択肢', () => {
         await expectDetailKept(page, true);
     });
 
-    test('(i) 改名の後も、チップの × で外せる (外すと詳細が閉じる今の動きのまま)（前の形）', async ({ page }) => {
+    test('(i) 改名の後も、チップの［外す］で外せて、詳細は開いたまま（前の形）', async ({ page }) => {
         await bootApp(page);
         await openFromHome(page, { edit: true });
         await renameShelf(page, 'fixshelf', '改名した本棚');
@@ -282,7 +282,8 @@ test.describe('PC 幅・編集モードの選択肢', () => {
         await page.locator('.cfm-overlay .cfm-ok').click();
 
         await expect.poll(() => memberOf(page, 'fixshelf')).toBe(false);
-        await expect(page.locator(`#current-bookshelves-${ASIN}`)).toHaveCount(0);
+        await expect(chip(page, 'fixshelf')).toHaveCount(0);
+        await expect(page.locator(`#current-bookshelves-${ASIN}`)).toBeVisible();
     });
 });
 

@@ -94,7 +94,7 @@ function addCases(label) {
         await expect(page.locator('#book-detail-pane .bd-add-bookshelf')).toHaveCount(0);
     });
 
-    test(`${label}: 書き換えた後のチップの × で外せる (外すと詳細が閉じる今の動きのまま)（前の形）`, async ({ page }) => {
+    test(`${label}: 書き換えた後のチップの［外す］で外せて、詳細は開いたまま（前の形）`, async ({ page }) => {
         await bootApp(page);
         await openFromHome(page, ASIN);
         await addShelf(page, 'e2e-shelf');
@@ -105,7 +105,8 @@ function addCases(label) {
         await page.locator('.cfm-overlay .cfm-ok').click();
 
         await expect.poll(() => memberOf(page, 'e2e-shelf')).toBe(false);
-        await expect(page.locator(`#current-bookshelves-${ASIN}`)).toHaveCount(0);
+        await expect(added).toHaveCount(0);
+        await expect(chips(page)).toHaveCount(1);
     });
 }
 

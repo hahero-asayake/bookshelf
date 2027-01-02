@@ -188,7 +188,7 @@ test('除外した本は記事に置いたままでも公開に出ず、プレ�
         await expect(page.locator('.cfm-box')).toBeVisible();
         obs.confirmText = await page.locator('.cfm-box').innerText();
         await page.locator('.cfm-ok').click();
-        await expect(page.locator('.toast-success', { hasText: '除外しました' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '除外しました' })).toBeVisible();
         // 同期の書き出しが保存先へ書く形 (bookshelf.js の syncToObsidianFolder: exclusions.json={excludedASINs}・
         // library.json は除外を含む全書誌のまま) を、メモリ上の保存先へ写す (この spec は同期を止めているため)。
         obs.storageAfterExclude = await page.evaluate((x) => {

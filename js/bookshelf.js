@@ -7951,40 +7951,72 @@ class VirtualBookshelf {
             return;
         }
 
-        const book = this.books.find(b => b.asin === asin);
-        const bookTitle = book ? book.title : 'この本';
-
         if (!bookshelf.books.includes(asin)) {
             toast(`この本は「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」にありません。`);
             return;
         }
+        if (SyncConfigManager.pageMoved()) return; // 保存されないので、箱も出さない。わけは pageMoved が出す (イシュー#1166)
 
-        const descendants = this.bookshelfManager.getDescendants(bookshelf.internalId);
-        const descendantsWithBook = descendants.filter(d => (d.books || []).includes(asin));
-
-        let confirmMsg = `「${bookTitle}」を「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」から除外しますか？\n\n本自体は削除されず、この本棚からのみ削除されます。`;
+        const title = this.books.find(b => b.asin === asin)?.title || 'この本';
+        const shelfLabel = this.bookshelfManager.getShelfTextLabel(bookshelf);
+        const descendantsWithBook = this.bookshelfManager.getDescendants(bookshelf.internalId).filter(d => (d.books || []).includes(asin));
+        let message = `「${title}」を「${shelfLabel}」から外しますか？\n\n本自体は削除されません。`;
         if (descendantsWithBook.length > 0) {
             const names = descendantsWithBook.map(d => `・${this.bookshelfManager.getShelfTextLabel(d)}`).join('\n');
-            confirmMsg += `\n\n子の本棚からもまとめて外れます:\n${names}`;
+            message += `\n\n子の本棚からもまとめて外れます:\n${names}`;
         }
+        if (!(await window.confirmDialog({ title: '本棚から外す', message, danger: true, okLabel: '外す' }))) return;
+        asin = this._bookByNumber(asin)?.asin || asin; // 箱が出ている間に、番号の変更が終わる事が在る
 
-        if (!(await window.confirmDialog({ message: confirmMsg, danger: true, okLabel: '除外する' }))) return;
-
+        const undo = window.BookUndo.capture(this, [asin]);
         // BookshelfManager 経由でカスケード削除
         this.bookshelfManager.removeBookFromBookshelf(bookshelf.internalId, asin);
-
+        const done = undo.done();
         await this.saveUserData();
-        this.renderBookshelfList();
 
-        if (this.currentBookshelf === bookshelfId) {
-            this.applyFilters();
-            this.updateDisplay();
+        // 詳細は閉じない。所属本棚の行だけを替える (編集中に打った字と、［変更］を押していない ASIN を残す・イシュー#1215)
+        this._repaintBooks([asin]);
+        const pane = document.getElementById('book-detail-pane');
+        const at = document.activeElement;
+        // 押した［外す］は消えたので、次に押す所へ。保存を待つ間にほかの所へ移っていたら動かさない
+        if (this._lastDetailBook?.asin === asin && (!at || at === document.body || at.closest('.bd-section[data-section="bookshelves"]'))) {
+            pane?.querySelector('.add-to-bookshelf')?.focus({ preventScroll: true });
         }
-        // 左ツリーの本棚の冊数と、ホームの本棚別 Top5 を描き直す (イシュー#615)
-        this._onLibraryChanged();
+        this._offerBookUndo(`「${title}」を「${shelfLabel}」から外しました。`, done);
+    }
 
-        toast(`「${bookTitle}」を「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」から除外しました。`);
-        this.closeModal();
+    /** 本棚の所属・除外が変わった後の描き直し: 一覧・冊数・本棚管理・開いている詳細の所属本棚の行 */
+    _repaintBooks(asins) {
+        this.applyFilters();
+        this.renderBookshelfList();
+        this._applyDetailShelvesEverywhere(asins);
+        this._onLibraryChanged(); // 左ツリーの本棚の冊数と、ホームの本棚別 Top5 (イシュー#615)
+    }
+
+    /**
+     * 本の操作の後の、［元に戻す］付きの知らせ (イシュー#1215)。done = 操作の直後の BookUndo の控え。戻せるのは最後の1回だけ
+     * (前の知らせを残すと、後の操作ごと戻る)。done が null (何も変わっていない) なら字だけ。保存先が替わったページでは出さない
+     */
+    _offerBookUndo(message, done) {
+        this._bookUndoToast?.remove();
+        this._bookUndoToast = null;
+        if (SyncConfigManager.pageMoved({ quiet: true })) return;
+        if (!done) { toast(message); return; }
+        this._bookUndoToast = window.UndoToast.show(message, { onUndo: () => {
+            if (SyncConfigManager.pageMoved()) return; // わけは pageMoved が出す
+            const back = done.restore();
+            if (!back.restored) { toast('別の変更が入っているため、元に戻せませんでした。', { type: 'warn' }); return; }
+            if (back.unexcluded.length) localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.bookManager.library));
+            const saved = this.saveUserData();
+            back.noted.forEach((a) => this._applyRatingEverywhere(a, Number(this.userData.notes?.[a]?.rating) || 0)); // 読了日の行もここで替わる
+            this._repaintBooks(back.asins);
+            if (back.unexcluded.length) this.renderExclusionsList();
+            saved.then(() => {
+                if (!this.pluginAPI) return;
+                back.unexcluded.forEach((a) => this.pluginAPI._emit('book:added', { book: { ...this.books.find(b => b.asin === a) }, reason: 'unexcluded' }));
+                back.noted.forEach((a) => this.pluginAPI._emit('note:updated', { asin: a, note: this.userData.notes?.[a] || { memo: '', rating: 0 } }));
+            });
+        } });
     }
 
     /**
@@ -8092,23 +8124,30 @@ class VirtualBookshelf {
     }
 
     async excludeBook(asin) {
-        const book = this.books.find(b => b.asin === asin);
+        if (SyncConfigManager.pageMoved()) return; // 保存されないので、箱も出さない。わけは pageMoved が出す (イシュー#1166)
+        // ［変更］を押していない ASIN は、除外の前に確かめる (除外した後では、本が蔵書に無くて直せない・イシュー#1215)
+        if (!(await this._settleNumberEdit(asin))) return;
+        const book = this._bookByNumber(asin);
         if (!book) {
             toast('本が見つかりません。');
             return;
         }
+        asin = book.asin;
         // 公開中の記事に入っている本なら件数を足す (記事からは消さず、次の更新で公開から消える・イシュー#669)
         const pubNote = this._artPublishedNoteFor ? await this._artPublishedNoteFor([asin]) : '';
         const okExclude = await confirmDialog({
             title: 'すべての本から除外',
-            message: `「${book.title}」を『すべての本』から除外しますか？\n\n取り込み直しても戻りません。\n除外一覧で解除すると戻ります。${pubNote}`,
+            message: `「${book.title}」を『すべての本』から除外しますか？\n\n取り込み直しても戻りません。\n「除外した本」の画面で元に戻せます。${pubNote}`,
             okLabel: '除外する',
             danger: true
         });
         if (!okExclude) {
             return;
         }
+        if (!this.books.some(b => b.asin === asin)) return; // 番号の変更を待つ間に2回押した・箱の間にほかの端末が除外した
+        const undo = window.BookUndo.capture(this, [asin]);
         this._excludeAsinCore(asin);
+        const done = undo.done();
         if (!SyncConfigManager.pageMoved()) localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.bookManager.library)); // イシュー#1166
         this.books = this.bookManager.getAllBooks();
 
@@ -8119,7 +8158,7 @@ class VirtualBookshelf {
         this.updateStats();
         this._onLibraryChanged();
         this.closeModal();
-        toast(`「${book.title}」を除外しました。`);
+        this._offerBookUndo(`「${book.title}」を除外しました。`, done);
     }
 
     /**
@@ -10041,6 +10080,7 @@ class VirtualBookshelf {
             w.dataset.currentRating = rating;
             const size = parseInt(w.dataset.starSize) || 18;
             w.innerHTML = this.generateStarRating(rating, size);
+            w._kbPaint?.();
         });
         // ★が変わると読了日も変わる (★を付けた日・★を付けた日しか無い READ でない本は読了でなくなる・イシュー#866/#899)
         if (typeof this._applyReadDateEverywhere === 'function') this._applyReadDateEverywhere(asin, { noRefilter: true });
@@ -10056,29 +10096,22 @@ class VirtualBookshelf {
     /**
      * 人が★を押した時の口 (一覧のカード・本の詳細の★はここを通す・イシュー#866)。
      * 保存 (saveRating) と画面の書き換え (_applyRatingEverywhere) をして、★の操作で読了日が無くなった時だけ
-     * 「元に戻す」付きで知らせる (NoteFields.ratingChangeNotice)。元に戻すは前の★の数で saveRating を呼ぶ＝
-     * ★・★を付けた日・手で入れた日が同じ起動の間の覚えから戻る。プラグインの updateNote はここを通らない (知らせない)。
+     * 「元に戻す」付きで知らせる (NoteFields.ratingChangeNotice)。元に戻すは、操作の前の★と★を付けた日を入れる (_offerBookUndo)。
+     * undo = 矢印で続けて下げた時の、下げ始める前の控え。プラグインの updateNote はここを通らない (知らせない)。
      */
-    rateFromUi(asin, rating) {
+    rateFromUi(asin, rating, undo = null) {
         const book = (this.books || []).find(b => b.asin === asin) || null;
         const prevNote = this.userData.notes?.[asin] ? { ...this.userData.notes[asin] } : null;
-        const prevRating = Number(prevNote?.rating) || 0;
+        const before = undo || (rating ? null : window.BookUndo.capture(this, [asin], { only: 'rating' })); // 知らせが出るのは★を外した時だけ
         const saved = this.saveRating(asin, rating);
+        const done = before && before.done();
         this._applyRatingEverywhere(asin, rating);
         const n = (typeof NoteFields !== 'undefined' && NoteFields.ratingChangeNotice)
             ? NoteFields.ratingChangeNotice(book, prevNote, this.userData.notes?.[asin] || null) : null;
-        if (n && window.UndoToast) {
-            const msg = n.kind === 'removed'
+        if (n) {
+            this._offerBookUndo(n.kind === 'removed'
                 ? `★と読了日（${n.label}）を外しました。`
-                : `★を外し、読了日（${n.label}）を不明に戻しました。`;
-            window.UndoToast.show(msg, {
-                onUndo: () => {
-                    // 知らせの後に★を付け直していたら、その操作を優先する (戻さない)
-                    if ((Number(this.userData.notes?.[asin]?.rating) || 0) !== (Number(rating) || 0)) return;
-                    this.saveRating(asin, prevRating);
-                    this._applyRatingEverywhere(asin, prevRating);
-                },
-            });
+                : `★を外し、読了日（${n.label}）を不明に戻しました。`, done);
         }
         return saved;
     }
