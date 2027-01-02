@@ -34,9 +34,9 @@ async function seed(page) {
     }, [JSON.stringify(userData), JSON.stringify(library)]);
 }
 
-async function boot(page, { remote = null, delay = 300, method = 'hub' } = {}) {
+async function boot(page, { remote = null, delay = 300, method = 'hub', known = false } = {}) {
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData && window.bookshelf.books && window.bookshelf.books.length > 0);
-    await page.evaluate(({ remote, delay, method }) => {
+    await page.evaluate(({ remote, delay, method, known }) => {
         const bs = window.bookshelf; const a = bs.storage.adapter;
         if (remote !== null) localStorage.setItem('__fakeRemote', remote);
         const R = () => JSON.parse(localStorage.getItem('__fakeRemote') || '{}');
@@ -58,8 +58,10 @@ async function boot(page, { remote = null, delay = 300, method = 'hub' } = {}) {
         bs.storage.detectFormat = async () => 'new';
         bs.syncMethod = method; bs._isSyncReady = () => true; bs._ensureFreshGitHubToken = async () => true; bs.obsidianDirHandle = null;
         bs._markLoaded(); // 差し替えた保存先の読込が通ったページにする (読めていないページは保存しない・イシュー#1166)
+        // 前からこの保存先と合わせていた端末にする。印が無い端末は、どこにも合わせた事の無い端末として選ぶ窓が出る (イシュー#1166・設計書24 の N-3 の (d1))
+        if (known) localStorage.setItem('virtualBookshelf_syncBase', JSON.stringify({ target: bs._syncBaseTarget(), exportDate: null, stamp: null }));
         bs.switchBookshelf('all');   // 並び替えの選択は本棚画面にある
-    }, { remote, delay, method });
+    }, { remote, delay, method, known });
 }
 
 // リモートを手元の全量で初期化する (flushSync は保留が無いと何もしないので、先に保留を立てる)
@@ -183,7 +185,7 @@ test.describe(`#387 並び替え設定の保持 (${method})`, () => {
         await selectSort(phone, 'custom');
         await pushAll(phone);
         const shared = await phone.evaluate(() => localStorage.getItem('__fakeRemote'));
-        await seed(pc); await pc.goto('index.html'); await boot(pc, { remote: shared, method }); await loadRemote(pc);
+        await seed(pc); await pc.goto('index.html'); await boot(pc, { remote: shared, method, known: true }); await loadRemote(pc);
         // スマホ: タイトル順に変える＋ドラッグで並べ替えて同期完了
         const phoneOrder = await phone.evaluate(async () => { const bs = window.bookshelf; const ids = Array.from(document.querySelectorAll('#bookshelf > .book-item[data-asin]')).map((e) => e.dataset.asin); bs.reorderBooks(ids[4], ids[0]); await bs.flushSync(); return bs.userData.bookOrder.all.slice(); });
         await selectSort(phone, 'title'); await phone.evaluate(() => window.bookshelf.flushSync());
