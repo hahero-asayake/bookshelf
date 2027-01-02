@@ -138,7 +138,9 @@ test.describe('幅1280', () => {
         await page.waitForTimeout(6000);
         expect((await toastsOf(page)).filter((t) => /保存しました|保存を再開しました/.test(t))).toEqual([]);
         expect(await destination(page)).toBe('hub');
-        if (name !== '記事の下書き') expect((await visibleBars(page)).length, '失敗が画面に残る').toBeGreaterThan(0);
+        // 読書ノートの失敗は、帯ではなく、閉じるまで残る知らせ (［もう一度保存］つき) で出る
+        const shown = name === '読書ノート' ? await page.locator('.toast', { hasText: '保存できませんでした' }).count() : (await visibleBars(page)).length;
+        if (name !== '記事の下書き') expect(shown, '失敗が画面に残る').toBeGreaterThan(0);
     });
 
     test('切れている間にほかの端末も変えていた時は、選ぶ窓が出て、選ぶまで何も送らない', async ({ page }) => {
@@ -170,6 +172,27 @@ test.describe('幅1280', () => {
         await page.evaluate(() => { location.hash = '#/publish'; });
         await page.locator('#art-list .pp-error button').click();
         await expect(consent(page)).toBeVisible();
+    });
+
+    test('記事だけを直している時に切れても、一覧の［ログインし直す］で戻れて、読み直さずに直しが届く', async ({ page }) => {
+        const w = await bootAccount(page, { arrange: putArticle });
+        await page.evaluate(() => { location.hash = '#/publish'; });
+        await page.locator(`#art-list [data-id="${ARTICLE.id}"] [data-act="edit"]`).first().click();
+        await enterArtEdit(page);
+        expire(w);
+        await fillArtTitle(page, '切れた間の題');
+        await expect(page.locator('#art-save-status.is-error')).toBeVisible(WAIT);
+        await page.locator('#art-back').click();
+        const leave = page.locator('.cfm-overlay .cfm-ok');
+        await leave.click();
+        await page.locator('#art-store-notice-btn', { hasText: 'ログインし直す' }).click();
+        if (!(await consent(page).isChecked())) await consent(page).click();
+        let loads = 0;
+        page.on('load', () => { loads += 1; });
+        await googleButton(page).click();
+        await expect.poll(() => articleIn(w.hub), WAIT).toContain('切れた間の題');
+        expect(loads).toBe(0);
+        await expect.poll(() => visibleBars(page), WAIT).toEqual([]);
     });
 
     test('別のタブで別の人が入っても、開いたままのページは、その人の鍵で何も送らない', async ({ page }) => {

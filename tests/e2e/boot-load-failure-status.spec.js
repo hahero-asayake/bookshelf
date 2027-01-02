@@ -91,8 +91,8 @@ test('ハブ: 起動の読込が認証切れで失敗した時、同期欄は状
     // 古い接続キーが使えない形 (gate-hub.js の模擬が 401 'invalid key' を返す)
     hub.deleted = true;
     await page.reload();
-    await expect(statusBar(page)).toContainText('Asayake アカウント の認証が切れました。設定から再接続してください。', { timeout: 20_000 });
-    await expectSyncField(page, { status: 'Asayake アカウント の認証が切れました。設定から再接続してください。', path: `${HUB_LABEL}（要再接続）` });
+    await expect(statusBar(page)).toContainText('Asayake アカウントのログインが切れました。ログインし直してください。', { timeout: 20_000 });
+    await expectSyncField(page, { status: 'Asayake アカウントのログインが切れました。ログインし直してください。', path: `${HUB_LABEL}（要再接続）` });
 });
 
 test('GitHub: 起動の読込が通信で失敗した時、同期欄は状態バーと同じ読込の失敗の文を出し、path に「（要再接続）」を付けない', async ({ page, context }) => {

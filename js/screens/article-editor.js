@@ -1636,7 +1636,7 @@ class _ArticleEditorMethods {
                 : '';
             ul.innerHTML = `<li class="pp-empty pp-error"><span class="h-icon" data-icon="alert-triangle" data-icon-size="14"></span>${esc(msg)}${actionBtn}</li>`;
             const openBtn = ul.querySelector('[data-act="open-settings"]');
-            if (openBtn) openBtn.addEventListener('click', () => this._openSettingsModal('sync-method-select'));
+            if (openBtn) openBtn.addEventListener('click', () => this._openRelogin());
             this._artListShownIds = [];
             this._artSyncBulkAllBtn();
             if (newBtn) newBtn.disabled = true;
@@ -2081,6 +2081,8 @@ class _ArticleEditorMethods {
             lines.push('保存できていない変更があります。');
             btnLabel = 'もう一度保存';
             onClick = () => this._artRetryStorePersist();
+            // ログインが切れている間は、もう一度保存しても届かない (イシュー#1208)
+            if (SyncConfigManager.loginExpired()) { btnLabel = 'ログインし直す'; onClick = () => this._openRelogin(); }
         }
         if (this._syncError && this._syncErrorMsg) lines.push(this._syncErrorMsg);
 
@@ -3322,6 +3324,33 @@ class _ArticleEditorMethods {
             });
         }
         return recovered;
+    }
+
+    // 端末に残った記事の下書きを、記事を開かずに保存先へ送る (ログインし直した後・イシュー#1208)。送るのは、届いた中身 (base) が分かり、
+    // 保存先の今の記事とぶつからない物だけ。ぶつかる物・base の無い古い物・開いている記事は残し、開いた時の復元に任せる
+    async _artSendLeftDrafts() {
+        const store = this.publishArticleStore;
+        const M = globalThis.PublishArticleMerge;
+        if (!store || !M || !PublishArticleStore._mergeOn() || !this._isSyncReady()) return;
+        const keys = Object.keys(localStorage).filter((k) => k.startsWith(ART_LOCAL_DRAFT_PREFIX));
+        if (!keys.length) return;
+        await store.load();
+        if (SyncConfigManager.pageMoved() || this._deviceUnclaimed()) return;
+        let edited = false;
+        for (const key of keys) {
+            const id = key.slice(ART_LOCAL_DRAFT_PREFIX.length);
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { continue; }
+            const now = store.get(id);
+            if (!saved || !saved.draft || !saved.base || saved.baseKind !== 'delivered' || !now || id === this._artEditingId) continue;
+            const r = M.mergeArticle(this._artEditFields(saved.base), this._artEditFields(saved.draft), this._artEditFields(now));
+            if (r.conflicts.length) continue;
+            this._artSessionDraftIds().add(id); // 届いたら下書きを片付ける
+            edited = true;
+            if (!M.same(this._artEditFields(now), r.article)) store.applyEdit(id, saved.base, { ...saved.draft, title: saved.draft.title || '無題の記事' });
+        }
+        if (edited) await this._artFlushRemoteNow({ silent: true });
+        await this._artRecoverOrphanDrafts();
     }
 
     // localStorage の下書きがリモートより新しければ this._artDraft へ反映して true を返す。

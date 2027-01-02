@@ -103,7 +103,8 @@ class HubAuth {
         });
     }
 
-    // ID トークンを /session に渡し、ハブ公開キーを取得して設定に保存。失敗したら、そのまま見せる文を持つ Error を投げる
+    // ID トークンを /session に渡し、ハブ公開キーを取得して設定に保存。失敗したら、そのまま見せる文を持つ Error を投げる。
+    // 返す物の accountChanged = 保存先にしていたアカウントと違う人が入った (保存先は未設定に戻してある・イシュー#1208)
     static async _exchange(idToken) {
         const res = await fetch(`${HUB_API_BASE}/session`, {
             method: 'POST',
@@ -115,9 +116,7 @@ class HubAuth {
         if (sentence) throw new Error(sentence);
         const data = res.ok ? await res.json().catch(() => null) : null;
         if (!data) throw new Error('ログインできませんでした。時間をおいて、もう一度お試しください。');
-        const cfg = SyncConfigManager.load();
-        cfg.hub = {
-            ...(cfg.hub || {}),
+        const accountChanged = SyncConfigManager.saveLogin({
             apiBase: data.apiBase || HUB_API_BASE,
             key: data.key,
             uid: data.uid,
@@ -138,9 +137,8 @@ class HubAuth {
             // S6 (ADR-076): 未設定 (=旧siteIdのまま) なら null。公開ボタン押下時の未設定ガードに使う
             username: data.username || null,
             bookshelfBase: data.bookshelfBase || null
-        };
-        SyncConfigManager.save(cfg);
-        return cfg.hub;
+        });
+        return { ...SyncConfigManager.load().hub, accountChanged };
     }
 
     // ログイン中の本人の情報を読む (読むだけ)。未接続・失敗・認証切れは null
@@ -184,10 +182,14 @@ class HubAuth {
         const res = await fetch(`${hub.apiBase}/usage`, {
             headers: { 'Authorization': `Bearer ${hub.key}` }
         });
-        if (res.status === 401) throw new HubAuthError('Asayake アカウントのログインが切れました。ログインし直してください');
+        if (res.status === 401) {
+            SyncConfigManager.noteRejectedKey(hub.key);
+            throw new HubAuthError('Asayake アカウントのログインが切れました。ログインし直してください');
+        }
         if (!res.ok) throw new Error(`使用量を読めませんでした（${res.status}）`);
         const data = await res.json();
         const cfg = SyncConfigManager.load();
+        if (((cfg.hub || {}).uid || '') !== (hub.uid || '')) return null; // 待つ間に別の人が入った・ログアウトした (イシュー#1208)
         cfg.hub = {
             ...(cfg.hub || {}),
             plan: data.plan || 'free',
@@ -223,7 +225,10 @@ class HubAuth {
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${hub.key}` },
             body: JSON.stringify({ username })
         });
-        if (res.status === 401) throw new HubAuthError('Asayake アカウントのログインが切れました。ログインし直してください');
+        if (res.status === 401) {
+            SyncConfigManager.noteRejectedKey(hub.key);
+            throw new HubAuthError('Asayake アカウントのログインが切れました。ログインし直してください');
+        }
         // 400 は形の間違いと、使えない言葉の2つ。使えない文字が在る時だけ、それを名指しする
         if (res.status === 400) throw new Error(/[^a-z0-9-]/i.test(username) ? 'ユーザー名に使用できない文字が含まれています。' : 'このユーザー名は使えません（半角英数字とハイフンで3〜30字）');
         if (res.status === 409) throw new Error('このユーザー名は既に使われています');

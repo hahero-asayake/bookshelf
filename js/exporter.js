@@ -223,7 +223,9 @@ class BookshelfExporter {
             const hub = SyncConfigManager.load().hub || {};
             if (!hub.key || !hub.apiBase) throw new Error('ログインしていません。設定の「アカウント」でログインしてください。');
             const siteUrl = hub.bookshelfBase || hub.publicBase || '';
-            const adapter = new HubStorageAdapter({ apiBase: hub.apiBase, getKey: () => (SyncConfigManager.load().hub || {}).key || '' });
+            const adapter = new HubStorageAdapter({ apiBase: hub.apiBase,
+                getKey: () => SyncConfigManager.hubKeyOf(hub.uid), // 送っている間に別の人が入っても、その人の鍵では送らない (イシュー#1208)
+                onUnauthorized: (key) => SyncConfigManager.noteRejectedKey(key) });
             return {
                 target: 'hub', siteUrl,
                 readIndex: () => adapter.readPublishFile('index.html'),

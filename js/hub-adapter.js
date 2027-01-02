@@ -77,13 +77,14 @@ class HubStorageAdapter extends StorageAdapter {
      * @param {string}   config.apiBase  API ルート (例 "https://api.asayake.example")
      * @param {function} config.getKey   ハブ公開キーを返す (() => string|Promise<string>)。失効時の再発行は auth 層の責務
      */
-    constructor({ apiBase, getKey }) {
+    constructor({ apiBase, getKey, onUnauthorized }) {
         super();
         if (!apiBase || typeof getKey !== 'function') {
             throw new Error('HubStorageAdapter requires apiBase and getKey');
         }
         this.apiBase = String(apiBase).replace(/\/+$/, '');
         this._getKey = getKey;
+        this._onUnauthorized = onUnauthorized || null; // 401 で断られた鍵を渡す (イシュー#1208)
         this._etagCache = new Map();
         // 直前に自分が認識していたリモート本文 (412 リカバリの本文比較に使う)。
         // _writeQueues は同一パスへの write/delete の直列化 (イシュー#374・案D、github-adapter.js と同じ型)。
@@ -750,7 +751,10 @@ class HubStorageAdapter extends StorageAdapter {
         // よい (非 GET はそもそもキャッシュされないため実害は無い・1か所にまとめる)。
         // init.timeoutMs は一括書き込みだけが渡す (無ければ fetchJSON の既定10秒)
         const res = await StorageAdapter.fetchJSON(url, { method: init.method || method, headers, body: init.body, cache: 'no-store' }, init.timeoutMs, hooks);
-        if (res.status === 401) throw new HubAuthError('Asayake アカウントのログインが切れました。ログインし直してください');
+        if (res.status === 401) {
+            if (this._onUnauthorized) this._onUnauthorized(key);
+            throw new HubAuthError('Asayake アカウントのログインが切れました。ログインし直してください');
+        }
         return res;
     }
 

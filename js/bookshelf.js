@@ -4058,6 +4058,7 @@ class VirtualBookshelf {
     _watchPageDestination() {
         SyncConfigManager.rememberPage();
         SyncConfigManager.onPageMoved(() => this._showPageMoved());
+        SyncConfigManager.onKeyRejected(() => this._onLoginExpired());
         const check = () => { if (!SyncConfigManager.pageMoved()) this._hidePageMoved(); };
         // 打つ前に気づけるように、別のタブで設定が変わった時と、タブが前に出た時にも1回比べる
         window.addEventListener('storage', (e) => { if (e.key === 'bookshelf_sync' || e.key === null) check(); });
@@ -4482,8 +4483,13 @@ class VirtualBookshelf {
             sessionStorage.removeItem('bookshelf_destNotice');
         } catch (e) { n = null; }
         if (!n || !(Date.now() - n.at < 60000)) return;
+        if (n.kind === 'login') { // 開く前に切れていた人がログインし直して、読み直した後 (イシュー#1208)
+            toast(this._loginNotice(), { type: 'success' });
+            if (!this._initLoadFailed && !this._loadAuthError) this._resumeAfterLogin();
+            return;
+        }
         const text = SyncConfigManager.destinationNotice(n.kind);
-        if (text) toast(text, { type: n.kind === 'full' ? 'warn' : 'info' });
+        if (text) toast(text, { type: ['full', 'unreadable'].includes(n.kind) ? 'warn' : 'info' });
     }
 
     // 新しい保存先に決まった (読込が通った・窓で選んだ)。控えを消し、ログインから決まった時は知らせを1つ出す (イシュー#1166)。
@@ -4648,7 +4654,6 @@ class VirtualBookshelf {
             return;
         }
         const label = 'Asayake アカウント';
-        const svc = 'Asayake アカウント';
         this._clearInitLoadFailed(); // 読み込みをやり直すたびに印を下ろす (失敗したら立て直す・イシュー#617)
         this.updateSyncStatus('loading', label);
         try {
@@ -4734,8 +4739,10 @@ class VirtualBookshelf {
             // 同期欄にも状態バーと同じ文を出す (渡さないと保存の失敗の「保存できませんでした」になる)。
             // 「（要再接続）」は認証切れの時だけ。通信の失敗は電波が戻れば読み直す (_markInitLoadFailed・イシュー#653)
             if (isAuthErr) {
+                // 保存の時に切れたのと同じ文とボタン (イシュー#1208)
                 this._syncError = true;
-                this._syncErrorMsg = `${svc} の認証が切れました。設定から再接続してください。`;
+                this._syncFail = { ...window.SyncFailure.classify(e, method), count: 1, phase: 'final' };
+                this._syncErrorMsg = this._syncFail.message;
                 this.updateSyncStatus('reconnect', label, this._syncErrorMsg);
                 this._updateStatusBar();
                 return;
@@ -4947,12 +4954,21 @@ class VirtualBookshelf {
         this._applySyncMethodView();
     }
 
+    // 端末に残った、前に使ったフォルダの口を、選び直さずに使ってよいか (イシュー#1208)。フォルダを保存先に決めている人は使う。
+    // 決めていない人 (ログアウトした・別の人で入り直した) は、端末の物がそのフォルダの物か、どこにも合わせた印が無い時だけ
+    // 使う。アカウントや GitHub の物を持つ人で使うと、黙ってフォルダが保存先になり、その中身がフォルダに書かれる。口は消さない
+    _mayUseStoredFolder(handle) {
+        if (SyncConfigManager.isConfigured() && SyncConfigManager.load().method === 'local') return true;
+        const mark = SyncConfigManager.deviceMark();
+        return mark === null || mark === `local:${handle.name}`;
+    }
+
     async initObsidianSync() {
         this.obsidianDirHandle = null;
         if (!('showDirectoryPicker' in window)) return;
         try {
             const handle = await getStoredDirHandle();
-            if (!handle) return;
+            if (!handle || !this._mayUseStoredFolder(handle)) return;
             // 修正前にフォルダをつないだ人 (フォルダはあるが保存先の設定が無い) もここで記録する (イシュー#592)
             this._recordLocalSyncChoice();
             const perm = await handle.queryPermission({ mode: 'readwrite' });
@@ -6811,10 +6827,57 @@ class VirtualBookshelf {
     // 再試行が尽きた/直らない種類は警告の行 ('final')。
     _runStatusAction(action) {
         if (action === 'update') this._applyPwaUpdate();
-        else if (action === 'open-sync') this._openSettingsModal('sync-method-select');
+        else if (action === 'open-sync') this._openSettingsFromBar('sync-method-select');
+        else if (action === 'relogin') this._openRelogin();
         else if (action === 'retry-sync') this._retrySyncNow();
         else if (action === 'retry-load') this._retryInitLoad();
         else if (action === 'resolve-hold') this._resolveSyncHold();
+    }
+
+    // 状態バーから設定の節を開く。プラグインのページが上に載っていると、下の設定が動いても見えないので、先に閉じる (イシュー#1208)
+    async _openSettingsFromBar(targetId) {
+        if (this._topPageFace() === 'plugins-page') this._closePluginsPage();
+        await this._openSettingsModal(targetId);
+    }
+
+    // ログインが切れた時の［ログインし直す］: Google のボタンが在る「アカウント」に着く (イシュー#1208)
+    _openRelogin() { return this._openSettingsFromBar('account-section'); }
+
+    // ハブが鍵を断った (イシュー#1208)。本の保存のほか、記事・読書ノートの保存や使用量の読みで分かった時も、同じ帯を出す
+    _onLoginExpired() {
+        if (SyncConfigManager.loginExpired() && !this._syncError) {
+            this._syncError = true;
+            this._syncFail = { ...window.SyncFailure.classify(new HubAuthError(''), 'hub'), count: 1, phase: 'final' };
+            this._syncErrorMsg = this._syncFail.message;
+            this._updateStatusBar();
+            this._renderSyncState();
+        }
+        this._renderAccountSection();
+        this._renderHubAuthState();
+    }
+
+    _loginNotice() {
+        const { email } = SyncConfigManager.load().hub || {};
+        return `Asayake アカウントにログインしました${email ? ` (${email})` : ''}。`;
+    }
+
+    // 同じ人がログインし直した後: 切れている間に直した本と評価・読書ノート・記事の下書きを送り直す (イシュー#1208)。
+    // それぞれの送る口が、保存先の今の中身と比べてから送る。届かなければ、それぞれの失敗の表示が残る
+    _resumeAfterLogin() {
+        this._loadAuthError = null;
+        this.syncConfig = SyncConfigManager.load();
+        let unsent = false;
+        try { unsent = localStorage.getItem('virtualBookshelf_pendingSync') !== null; } catch (_) { /* 読めない時は、下の2つで決める */ }
+        // 前の鍵で送っている途中なら、その失敗の後にもう一度流れる (_runPendingSync の finally)
+        if (unsent || this._syncError || this._syncInProgress) {
+            this._cancelSyncRetry();
+            this._pendingSync = true;
+            this._runPendingSync();
+        }
+        this._artRemoteRetryable = true;
+        this._artRecoverRemoteSave();
+        this._artSendLeftDrafts().catch((e) => console.warn('記事の下書きを送れませんでした:', e));
+        this._bookMemoRecover();
     }
 
     _onSyncFailed(e) {
@@ -7054,7 +7117,7 @@ class VirtualBookshelf {
         const retry = f.retryable || f.phase === 'retrying'
             ? '<button class="status-btn" data-status-action="retry-sync" type="button">再試行</button>' : '';
         // 書くのを止めている間 (f.hold) のボタンは、設定ではなく3択を開き直す (イシュー#639)
-        const action = f.hold ? 'resolve-hold' : 'open-sync';
+        const action = f.hold ? 'resolve-hold' : (f.kind === 'auth' && this.syncMethod === 'hub' ? 'relogin' : 'open-sync');
         const open = f.phase === 'retrying' ? ''
             : `<button class="status-btn" data-status-action="${action}" type="button">${BookshelfEscape.escapeHtml(f.actionLabel || '確認')}</button>`;
         const cls = f.phase === 'retrying' ? 'status-checking' : 'status-warn';

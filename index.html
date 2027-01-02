@@ -479,7 +479,7 @@
                     <div id="account-disconnected" class="ui-stack">
                         <div class="ui-group">
                             <h4 class="ui-group-title">ログイン</h4>
-                            <p class="ui-group-lead">Asayake アカウントへの保存、公開、プラン管理にはログインが必要です。</p>
+                            <p class="ui-group-lead" id="account-login-lead">Asayake アカウントへの保存、公開、プラン管理にはログインが必要です。</p>
                             <div class="ui-box">
                                 <label class="ui-row ui-row-check"><input type="checkbox" class="ui-check" id="account-consent-check"><span class="ui-row-main"><span class="ui-row-name"><a href="legal/terms.html" target="_blank" rel="noopener">利用規約</a>と<a href="legal/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>に同意する</span></span></label>
                                 <div class="ui-row">
@@ -488,7 +488,13 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="ui-group">
+                        <div class="ui-group" id="account-expired" hidden>
+                            <div class="ui-box">
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name" id="account-expired-email"></span><span class="ui-row-desc">ログイン切れ</span></span></div>
+                                <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">ログアウト</span><span class="ui-row-desc">ログアウト後も、Asayake アカウントに保存したデータは削除されません。</span></span><span class="ui-row-end"><button id="account-expired-logout" class="btn btn-secondary" type="button">ログアウト</button></span></div>
+                            </div>
+                        </div>
+                        <div class="ui-group" id="account-plans">
                             <h4 class="ui-group-title">プラン</h4>
                             <div class="ui-box">
                                 <div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">無料</span></span><span class="ui-row-end ui-row-value">保存容量 100 MB</span></div>
@@ -557,7 +563,7 @@
                             <div id="sync-state-row" class="ui-row ui-row-tight" hidden><span class="ui-row-main"><span class="ui-row-name">保存状態</span><span class="ui-row-desc" id="sync-state-desc"></span></span><span class="ui-row-end"><span id="obsidian-sync-status" class="ui-row-value"></span><span id="sync-state-actions"></span></span></div>
                             <div id="sync-config-local" class="ui-row"><span class="ui-row-main"><span class="ui-row-name">フォルダ</span><span class="ui-row-desc" id="obsidian-sync-path" title="">未選択</span></span><span class="ui-row-end"><button id="obsidian-sync-btn" class="btn btn-secondary" type="button">フォルダを選択</button></span></div>
                             <div id="sync-config-hub" class="ui-rows" hidden>
-                                <button class="ui-row ui-row-go" id="hub-goto-account" type="button"><span class="ui-row-main"><span class="ui-row-name">ログイン</span><span class="ui-row-desc">「アカウント」でログインします。</span></span><span class="ui-row-end"><span class="ui-row-value">未ログイン</span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
+                                <button class="ui-row ui-row-go" id="hub-goto-account" type="button"><span class="ui-row-main"><span class="ui-row-name">ログイン</span><span class="ui-row-desc">「アカウント」でログインします。</span></span><span class="ui-row-end"><span class="ui-row-value" id="hub-goto-value">未ログイン</span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
                                 <button class="ui-row ui-row-go ui-row-long" id="hub-account-row" type="button" hidden><span class="ui-row-main"><span class="ui-row-name">ログイン中のアカウント</span></span><span class="ui-row-end"><span class="ui-row-value" id="hub-connected-email"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
                                 <div class="ui-row" id="hub-use-row" hidden><span class="ui-row-main"><span class="ui-row-name">保存先を Asayake アカウントに変更</span><span class="ui-row-desc" id="hub-use-desc">現在の保存先は「この端末のフォルダ」です。</span></span><span class="ui-row-end"><button id="hub-use-btn" class="btn btn-primary" type="button">変更を適用</button></span></div>
                             </div>

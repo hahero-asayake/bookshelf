@@ -18,7 +18,7 @@ const HUB_MSG = 'Asayake アカウントから読み込めず、この端末の�
 const GH_MSG = 'GitHub から読み込めず、この端末の内容を表示しています。';
 const HUB_LABEL = 'Asayake アカウント';
 // 認証切れの文 (#653 で決めた文・このイシューでは変えない)
-const HUB_AUTH = 'Asayake アカウント の認証が切れました。設定から再接続してください。';
+const HUB_AUTH = 'Asayake アカウントのログインが切れました。ログインし直してください。';
 const GH_AUTH_TOAST = 'GitHub に接続できませんでした。';
 const GH_AUTH_FIELD = 'GitHub に接続できませんでした。「切断」してから、もう一度「GitHub に接続」を押してください。';
 
@@ -173,7 +173,7 @@ test('ハブ: 「再試行」を素早く2回押しても、読み直しの GET 
     expect(twice, `素早く2回押した時の GET の数 (1回押しは ${once})`).toBe(once);
 });
 
-test('守り ハブ: 起動の読込が認証切れで失敗した時の文は、#653 で決めた文のまま', async ({ page, context }) => {
+test('守り ハブ: 起動の読込が認証切れで失敗した時の文は、保存で切れた時と同じ (#1208)', async ({ page, context }) => {
     const { hub } = await bootHub(page, context);
     // 古い接続キーが使えない形 (gate-hub.js の模擬が 401 'invalid key' を返す)
     hub.deleted = true;

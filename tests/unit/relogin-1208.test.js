@@ -77,6 +77,26 @@ describe('ハブのアダプタの鍵', () => {
     });
 });
 
+describe('loginExpired: ログインが切れた印 (メモリだけ)', () => {
+    it('断られた今の鍵の間だけ切れている。保存の形は変わらず、ログインし直すと戻る', () => {
+        useHub(A);
+        const before = localStorage.getItem('bookshelf_sync');
+        expect(SyncConfigManager.loginExpired()).toBe(false);
+        SyncConfigManager.noteRejectedKey('hk_a');
+        expect(SyncConfigManager.loginExpired()).toBe(true);
+        expect(localStorage.getItem('bookshelf_sync')).toBe(before);
+        SyncConfigManager.saveLogin(A2);
+        expect(SyncConfigManager.loginExpired()).toBe(false);
+        SyncConfigManager.noteRejectedKey('hk_a'); // 前の鍵の、遅れて届いた返事
+        expect(SyncConfigManager.loginExpired()).toBe(false);
+    });
+    it('保存先がアカウントでない人は、切れた扱いにしない', () => {
+        SyncConfigManager.save({ ...SyncConfigManager.defaults(), method: 'github', methodChosen: true, hub: { ...A, key: 'hk_g' } });
+        SyncConfigManager.noteRejectedKey('hk_g');
+        expect(SyncConfigManager.loginExpired()).toBe(false);
+    });
+});
+
 describe('［変更を適用］で決めた時の知らせ', () => {
     it('保存先の名前を入れて出す', () => {
         const text = (method) => { SyncConfigManager.save({ ...SyncConfigManager.defaults(), method, methodChosen: true, hub: A }); return SyncConfigManager.destinationNoticeForVia('apply'); };

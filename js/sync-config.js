@@ -44,11 +44,15 @@ const DESTINATION_NOTICE = {
     unset: '何も送らず、保存先は未設定のままです。',
     kept: '何も送らず、保存先は変わりません。',
     unreadable: 'ログインしました。データを読み込めなかったため、保存先は未設定のままです。',
-    full: '端末の空き容量が足りないため、保存先を変えませんでした。'
+    full: '端末の空き容量が足りないため、保存先を変えませんでした。',
+    switched: '別のアカウントでログインしたため、保存先を未設定に戻しました。'
 };
 // このページを開いた時の保存先 (rememberPage) と、替わったと分かった時に呼ぶ物 (onPageMoved)。イシュー#1166
 let pageDestination = null;
 let pageMovedHook = null;
+// ハブが 401 で断った鍵と、断られた時に呼ぶ物 (イシュー#1208)。このページの間だけ覚える = 保存の形は変えない
+let rejectedKey = '';
+let rejectedHook = null;
 const DESTINATION_VIA_NOTICE = { 'login-auto': 'decided', 'login-save': 'decided', 'login-ask': 'decided', 'login-restore': 'restored' };
 
 class SyncConfigManager {
@@ -128,6 +132,46 @@ class SyncConfigManager {
         } catch (_) {
             return false;
         }
+    }
+
+    // ===== ログインが切れた時 (イシュー#1208・設計書24 の M-4) =====
+
+    /** ハブが 401 で断った鍵を覚える。鍵が替われば (ログインし直せば)、切れていない扱いに戻る */
+    static noteRejectedKey(key) {
+        if (!key || key === rejectedKey || key !== (SyncConfigManager.load().hub || {}).key) return; // 前の鍵の遅れて届いた返事は数えない
+        rejectedKey = key;
+        if (rejectedHook) rejectedHook();
+    }
+
+    /** 断られたと分かった時に呼ぶ物を1つ登録する (画面を描き直す) */
+    static onKeyRejected(fn) { rejectedHook = typeof fn === 'function' ? fn : null; }
+
+    /** 保存先にしている Asayake アカウントのログインが切れているか */
+    static loginExpired() {
+        const cfg = SyncConfigManager.load();
+        const key = (cfg.hub || {}).key;
+        return cfg.method === 'hub' && !!key && key === rejectedKey;
+    }
+
+    /** 利用者 uid の、今の鍵。別の人に替わっていたら空 = 前の人の中身を、後の人の鍵で送らない */
+    static hubKeyOf(uid) {
+        const h = SyncConfigManager.load().hub || {};
+        return (h.uid || '') === (uid || '') ? (h.key || '') : '';
+    }
+
+    /** ログインの応答 (hub) を書く。保存先がアカウントで、前と違う人なら、同じ1回の書き込みで保存先を未設定に戻す
+     *  (2回に分けると、間に「別の人のアカウントが保存先」の時ができる)。uid の無い古い設定は端末の印で比べ、印も無ければ別の人とみなす。
+     *  _saveOwn を通さない = 未設定に戻した後のこのページは「保存先が替わった」扱いになり、読み直すまで何も書かない
+     * @returns {boolean} 保存先にしていたアカウントと違う人か */
+    static saveLogin(hub) {
+        const cfg = SyncConfigManager.load();
+        const before = cfg.hub || {};
+        const same = before.uid ? before.uid === hub.uid : SyncConfigManager.destinationMark({ ...before, ...hub }) === 'same';
+        const changed = cfg.method === 'hub' && !same;
+        cfg.hub = { ...before, ...hub };
+        if (changed) { cfg.method = 'local'; delete cfg.methodChosen; }
+        SyncConfigManager.save(cfg);
+        return changed;
     }
 
     /** 保存先を決める操作 (保存先セレクトでの切替・ハブと GitHub の「変更を適用」・フォルダが決まった時) 専用の
@@ -394,14 +438,15 @@ class SyncConfigManager {
     }
 
     // Asayake ハブ (ADR-032/033)。apiBase + ハブ公開キーが揃って初めて構築。
-    // getKey は都度 config を読み直す (再発行/更新が反映されるように)。認証は HubAuth が担う。
+    // getKey は都度 config を読み直す (再発行/更新が反映されるように)。ただし、作った時の利用者の鍵だけを返す (イシュー#1208)。認証は HubAuth が担う。
     static _buildHub(hub) {
         if (!hub || !hub.apiBase || !hub.key) {
             return null; // 未接続 → 呼び出し側で local フォールバック
         }
         return new HubStorageAdapter({
             apiBase: hub.apiBase,
-            getKey: () => (SyncConfigManager.load().hub || {}).key || ''
+            getKey: () => SyncConfigManager.hubKeyOf(hub.uid),
+            onUnauthorized: (key) => SyncConfigManager.noteRejectedKey(key)
         });
     }
 }

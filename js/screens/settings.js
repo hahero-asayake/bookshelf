@@ -782,9 +782,12 @@ class _SettingsMethods {
         if (!goto || !account || !use) return;
         const cfg = SyncConfigManager.load();
         const hub = cfg.hub || {};
-        const connected = !!(hub.key && hub.apiBase);
+        const expired = SyncConfigManager.loginExpired();
+        const connected = !!(hub.key && hub.apiBase) && !expired;
         const active = cfg.method === 'hub';
         goto.hidden = connected;
+        const gotoValue = document.getElementById('hub-goto-value');
+        if (gotoValue) gotoValue.textContent = expired ? 'ログイン切れ' : '未ログイン';
         account.hidden = !(connected && active);
         use.hidden = !(connected && !active);
         document.getElementById('hub-connected-email').textContent = hub.email || '（接続済）';
@@ -887,6 +890,7 @@ class _SettingsMethods {
         this._accountUIBound = true;
         const logout = document.getElementById('account-logout-btn');
         if (logout) logout.addEventListener('click', () => this._logoutAccount());
+        document.getElementById('account-expired-logout')?.addEventListener('click', () => this._logoutAccount());
         const del = document.getElementById('account-delete-btn');
         if (del) del.addEventListener('click', () => this._deleteAccount());
         const refresh = document.getElementById('account-usage-refresh');
@@ -962,7 +966,7 @@ class _SettingsMethods {
     // 能動同意: 規約/プライバシーの同意チェックが入るまでボタンを出さない (GIS ボタンはクリックで即認証に進むため)。
     _ensureAccountSignInButton() {
         if (typeof HubAuth === 'undefined') return;
-        if (HubAuth.isConnected && HubAuth.isConnected()) return; // 接続済みは不要
+        if (HubAuth.isConnected && HubAuth.isConnected() && !SyncConfigManager.loginExpired()) return; // 接続済みは不要
         const host = document.getElementById('account-gsi-button');
         if (!host) return;
         const check = document.getElementById('account-consent-check');
@@ -1005,10 +1009,23 @@ class _SettingsMethods {
         const plan = SyncConfigManager.loginPlan({
             configured: SyncConfigManager.isConfigured(), localHas: this._localHasData(), mark: SyncConfigManager.destinationMark(hub)
         });
-        if (plan === 'keep' || plan === 'stay') {
-            toast(`Asayake アカウントにログインしました${session && session.email ? ` (${session.email})` : ''}。`, { type: 'success' });
+        const changed = !!(session && session.accountChanged);
+        // 読み直して知らせる。保存先が替わったページは前の人の中身を持っているので、どの出口でも読み直す (イシュー#1208)
+        const reloadWith = (kind) => {
+            try { sessionStorage.setItem('bookshelf_destNotice', JSON.stringify({ kind, at: Date.now() })); } catch (_) { /* 知らせが出ないだけ */ }
+            this._markAfterReload({ kind: 'login', cat: 'account-section' });
+            location.reload();
+        };
+        // 切れた後に別の人で入った: 保存先は未設定のまま (saveLogin が戻してある)。端末に何も無いか、端末の物がこの人の物の時だけ先へ進む
+        if (changed && plan !== 'auto' && plan !== 'restore') { reloadWith('switched'); return; }
+        if (plan === 'keep' && SyncConfigManager.load().method === 'hub') {
+            // 保存先のアカウントに同じ人が戻った。読み込み済みのページは、読み直さずに送り直す。読めていないページは読み直す
+            if (this.syncMethod !== 'hub' || this._loadedDestination !== this._syncBaseTarget() || SyncConfigManager.pageMoved({ quiet: true })) { reloadWith('login'); return; }
+            toast(this._loginNotice(), { type: 'success' });
+            this._resumeAfterLogin();
             return;
         }
+        if (plan === 'keep' || plan === 'stay') { toast(this._loginNotice(), { type: 'success' }); return; }
         let format;
         try {
             const adapter = SyncConfigManager.buildAdapter({ method: 'hub', hub });
@@ -1016,12 +1033,13 @@ class _SettingsMethods {
             format = await new BookshelfStorage(adapter).detectFormat();
         } catch (e) {
             console.warn('ログインの後の先読み:', e);
+            if (changed) { reloadWith('unreadable'); return; }
             this._dropNoticeOnLeave(toast(SyncConfigManager.destinationNotice('unreadable'), { type: 'warn', duration: Infinity }), document.getElementById('account-section'));
             return;
         }
         // 先読みの間に、保存先が決まった・ログアウトした (別の操作・別のタブ) 時は、何もしない
         const now = SyncConfigManager.load().hub || {};
-        if (SyncConfigManager.isConfigured() || now.uid !== hub.uid || !now.key) return;
+        if (SyncConfigManager.isConfigured() || now.uid !== hub.uid || !now.key) { if (changed) location.reload(); return; }
         if (plan === 'ask' && format === 'empty') {
             const ok = await window.confirmDialog(SyncConfigManager.destinationPrompt({ counts: this._localCounts(), mark: 'none', email: hub.email }));
             if (!ok) { toast(SyncConfigManager.destinationNotice('unset'), { type: 'info' }); return; }
@@ -1037,10 +1055,18 @@ class _SettingsMethods {
     // アカウントセクション本体 + サイドバーチップを現在の接続状態で描画
     _renderAccountSection() {
         const hub = (SyncConfigManager.load().hub) || {};
-        const connected = !!(hub.key && hub.apiBase);
+        const expired = SyncConfigManager.loginExpired(); // 切れている間は、ログインの箱を上に出す (イシュー#1208)
+        const hasKey = !!(hub.key && hub.apiBase);
+        const connected = hasKey && !expired;
         const disc = document.getElementById('account-disconnected');
         const conn = document.getElementById('account-connected');
         if (disc && conn) {
+            document.getElementById('account-plans').hidden = expired;
+            document.getElementById('account-expired').hidden = !expired;
+            document.getElementById('account-expired-email').textContent = hub.email || '（メールアドレス不明）';
+            document.getElementById('account-login-lead').textContent = expired
+                ? `ログインが切れました。${hub.email || '同じアカウント'}でログインすると、保存を再開します。`
+                : 'Asayake アカウントへの保存、公開、プラン管理にはログインが必要です。';
             disc.hidden = connected;
             conn.hidden = !connected;
             if (connected) {
@@ -1061,7 +1087,7 @@ class _SettingsMethods {
             }
         }
         this._reflectAdminSection(connected ? hub : null);
-        this._reflectAccountChip(hub, connected);
+        this._reflectAccountChip(hub, hasKey);
         this._refreshSettingsNow();
     }
 
@@ -1671,6 +1697,8 @@ class _SettingsMethods {
         const f = this._syncError ? this._syncFail : null;
         if (f) {
             if (f.phase === 'quiet' || f.phase === 'retrying') return { short: '再試行中', reason: window.SyncFailure.RETRYING_MESSAGE, action: retry };
+            // ログインが切れた時は、起動の読込で分かった時も保存で分かった時も同じ形 (イシュー#1208)
+            if (f.kind === 'auth' && this.syncMethod === 'hub') return { short: 'ログイン切れ', error: true, title: f.message, action: { id: 'relogin', label: f.actionLabel } };
             return f.hold ? hold(f.detail) : fail('保存できませんでした', f.detail || f.message, f.retryable ? retry : null);
         }
         const { kind, detail } = this._syncStatusBase || {};
