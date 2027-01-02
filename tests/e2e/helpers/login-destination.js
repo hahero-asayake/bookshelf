@@ -132,6 +132,14 @@ export function switchToB(hub, account) {
     if (account === 'blank') fillBlankAccount(hub);
 }
 
+/** 模擬のハブで次にログインする人を who に替える (中身は files)。前の人の中身を返す */
+export function switchAccount(hub, who, files) {
+    const before = hub.files;
+    Object.assign(hub, PERSON[who]);
+    hub.files = files;
+    return before;
+}
+
 /** 同じ端末の2つ目のタブを開く (端末の控えは1つ目のタブと共通) */
 export async function openTab(page, hub) {
     const tab = await page.context().newPage();
@@ -181,7 +189,8 @@ async function openSection(page, cat) {
     await page.locator(`#settings-master .settings-cat[data-cat="${cat}"]`).click();
 }
 
-async function logout(page) {
+/** 設定「アカウント」でログアウトする */
+export async function logout(page) {
     await openSection(page, 'account-section');
     const loaded = page.waitForEvent('load');
     await page.locator('#account-logout-btn').click();

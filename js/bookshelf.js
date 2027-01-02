@@ -454,7 +454,8 @@ class VirtualBookshelf {
                 // 流しても同じ通信の失敗を GitHub の読み込みの再試行 (2秒) で3回待つだけで全部失敗し、端末にデータが無い起動では
                 // その間 #loading が残っていた (約6秒・止まったままなら約51秒)。後で読込が通った時 (電波が戻った時・状態バーと
                 // 同期欄の「再試行」) に、読込の成功の終わりの _runStartupTailIfPending が1回だけ流す (イシュー#677)
-                if (this._initLoadFailed) { this._startupTailPending = true; this._showDestinationNotice(); return; }
+                // 保存先を決める窓が出ている間も流さない: 拡張が、前の人の控えを読んでこの保存先の物と混ぜる。選んだ後に流す (イシュー#1166)
+                if (this._initLoadFailed || this._startupTailWaits()) { this._startupTailPending = true; this._showDestinationNotice(); return; }
                 try { await this._runStartupTail(); } finally { this._showDestinationNotice(); }
             };
             const startRouter = () => {
@@ -4126,6 +4127,38 @@ class VirtualBookshelf {
         return settings;
     }
 
+    // ===== 前の人の控え (記事の下書き・拡張が端末に置く本文・届いていない削除)。イシュー#1166 =====
+    // 鍵の台帳と、よける・戻す仕組みは js/device-keys.js。ここは、いつ呼ぶかだけを決める。よけるのは Asayake アカウントに決まる時だけ
+    _deviceClaim(accepted = false) {
+        return { to: this._syncBaseTarget(), mark: SyncConfigManager.deviceMark(), shelve: this.syncMethod === 'hub', accepted };
+    }
+
+    /** 前の人の控えが、まだ端末の元の鍵に在るか (この間は、読んだり送ったりしない) */
+    _deviceUnclaimed() { return DeviceKeys.unclaimed(this._deviceClaim()); }
+
+    /** 保存先が決まった: その保存先の物を読み書きする前に、前の人の控えをよけ、この保存先の人の控えを戻す。
+     *  偽を返したら、呼び手はその場で戻る (ページを読み直す)。よけられなかった時は、保存先を決めずに前の状態へ戻して知らせる */
+    _claimDevice({ accepted = false } = {}) {
+        if (SyncConfigManager.pageMoved()) return false;
+        const claim = this._deviceClaim(accepted);
+        if (this._pluginsLoadedOnce && DeviceKeys.unclaimed(claim)) {
+            // 拡張が動いているページでは、拡張が前の人の本文を持っていて、よけた後に書き戻し得る。何もよけずに読み直し、拡張より先によける
+            this._emptyInitDeclined = true;
+            if (this.storage) this.storage.holdWrites('empty-unconfirmed');
+            location.reload();
+            return false;
+        }
+        if (DeviceKeys.claim(claim)) return true;
+        if (this.storage) this.storage.holdWrites('empty-unconfirmed');
+        this._declineSwitch('full');
+        return false;
+    }
+
+    // 起動の後半を待たせる時: 選ぶ窓が出ていて、保存先がまだ決まっていない
+    _startupTailWaits() {
+        return !!this._loadConflictHold && (!!SyncConfigManager.pendingSwitch() || this._deviceUnclaimed());
+    }
+
     _syncBaseTarget() {
         // 保存先を見分ける鍵は衝突中の印 (イシュー#616) と同じもの。ローカルは選んだフォルダの名前も足す
         const key = SyncConfigManager.destinationKey({ ...(this.syncConfig || {}), method: this.syncMethod });
@@ -4269,6 +4302,7 @@ class VirtualBookshelf {
             catch (e) { toast(`書き出せませんでした（${e.message}）。`, { type: 'error' }); }
             return this._askLoadConflict();
         }
+        if ((choice === 'remote' || choice === 'local') && !this._claimDevice()) return;
         if (choice === 'remote') {
             this._loadConflictHold = null;
             this._settleDestination({ release: true });
@@ -4286,6 +4320,7 @@ class VirtualBookshelf {
             this.updateBookshelfSelector();
             this.renderBookshelfOverview();
             this._refreshOpenDetailMemo();
+            this._runStartupTailIfPending();
             return;
         }
         if (choice === 'local') {
@@ -4307,6 +4342,7 @@ class VirtualBookshelf {
             // 読んだ保存先を見たことにして、手元で上書きする
             this._writeSyncBase(state.library && state.library.exportDate, state.syncStamp);
             this._keepLocalOverLoaded(state, { accountSettings });
+            this._runStartupTailIfPending();
             return;
         }
         // 保存先を切り替えた直後 (控えが在る) に選ばずに閉じた: この保存先は使わない＝切り替える前に戻す (イシュー#1166)
@@ -4378,11 +4414,11 @@ class VirtualBookshelf {
 
     // 保存先を使うかの問い (ハブ・GitHub の空の確認、切り替えた直後の選ぶ窓) を断った時の、ただ1つの口 (イシュー#1150・#1166)。
     // その保存先は使わない＝切り替える前の保存先 (控えが無ければ未設定) に戻して読み直す。書き込みの止め (holdWrites) は下ろさない。
-    // 断った事は、読み直した後の知らせで伝える (_showDestinationNotice)
-    _declineSwitch() {
+    // 断った事は、読み直した後の知らせで伝える (_showDestinationNotice)。notice は、断った以外の理由で戻す時の知らせ
+    _declineSwitch(notice) {
         this._emptyInitDeclined = true;
         SyncConfigManager.revertPendingSwitch();
-        try { sessionStorage.setItem('bookshelf_destNotice', JSON.stringify({ kind: SyncConfigManager.isConfigured() ? 'kept' : 'unset', at: Date.now() })); } catch (e) {}
+        try { sessionStorage.setItem('bookshelf_destNotice', JSON.stringify({ kind: notice || (SyncConfigManager.isConfigured() ? 'kept' : 'unset'), at: Date.now() })); } catch (e) {}
         location.reload();
     }
 
@@ -4395,7 +4431,7 @@ class VirtualBookshelf {
         } catch (e) { n = null; }
         if (!n || !(Date.now() - n.at < 60000)) return;
         const text = SyncConfigManager.destinationNotice(n.kind);
-        if (text) toast(text, { type: 'info' });
+        if (text) toast(text, { type: n.kind === 'full' ? 'warn' : 'info' });
     }
 
     // 新しい保存先に決まった (読込が通った・窓で選んだ)。控えを消し、ログインから決まった時は知らせを1つ出す (イシュー#1166)。
@@ -4587,6 +4623,7 @@ class VirtualBookshelf {
                 }
             }
             if (format === 'empty') {
+                if (!this._claimDevice({ accepted })) return; // よけられない時に、アカウントを作る前に戻れるようにする
                 this._settledVia = SyncConfigManager.settlePendingSwitch();
                 await this.storage.initEmpty();
             } else {
@@ -4985,8 +5022,10 @@ class VirtualBookshelf {
             if (decision === 'stale') return 'stale';
             if (opts.ticket) this._loadAppliedSeq = Math.max(this._loadAppliedSeq || 0, opts.ticket.readSeq || 0);
             this._lastLoadDecision = decision;
-            if (decision === 'local' || decision === 'held') return this._keepLocalOverLoaded(state, { accountSettings });
             if (decision === 'ask') { this._holdForLoadConflict(state); return true; }
+            // この保存先に決まった。ここから先で端末の印が替わるので、その前に前の人の控えをよける (イシュー#1166)
+            if (decision !== 'held' && !this._claimDevice({ accepted: opts.accepted === true && this._loadedIsBlank(state) })) return 'stale';
+            if (decision === 'local' || decision === 'held') return this._keepLocalOverLoaded(state, { accountSettings });
         }
         this._lastLoadDecision = 'remote';
         const _priorLocal = this.userData;
@@ -6902,7 +6941,7 @@ class VirtualBookshelf {
     // 普通に成功した起動では印が立たないので、後半は finishStartup の中の1回だけになる。待たない (読込の呼び出し元を
     // プラグインの読み込みで待たせない・イシュー#677)
     _runStartupTailIfPending() {
-        if (!this._startupTailPending) return;
+        if (!this._startupTailPending || this._startupTailWaits()) return;
         this._startupTailPending = false;
         this._runStartupTail().catch((e) => console.warn('起動の後半 (読込が通った後):', e));
     }

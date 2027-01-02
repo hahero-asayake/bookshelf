@@ -1254,6 +1254,8 @@ class _SettingsMethods {
             this._accountDeleteNotice = toast(e.message, { type: 'error', duration: Infinity });
             return;
         }
+        // この人のよけた控え (届いていない下書きなど) も消す。ほかの保存先の人の控えは残す (イシュー#1166)
+        DeviceKeys.discard(SyncConfigManager.destinationKey({ method: 'hub', hub }));
         toast('アカウントを削除しました。', { type: 'success' });
         this._disconnectHub({ stay: false }); // ローカル接続情報も消去して再読み込み
     }

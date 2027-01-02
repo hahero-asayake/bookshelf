@@ -41,7 +41,8 @@ const DESTINATION_NOTICE = {
     restored: 'ログインし、保存先を Asayake アカウントに戻しました。',
     unset: '何も送らず、保存先は未設定のままです。',
     kept: '何も送らず、保存先は変わりません。',
-    unreadable: 'ログインしました。データを読み込めなかったため、保存先は未設定のままです。'
+    unreadable: 'ログインしました。データを読み込めなかったため、保存先は未設定のままです。',
+    full: '端末の空き容量が足りないため、保存先を変えませんでした。'
 };
 // このページを開いた時の保存先 (rememberPage) と、替わったと分かった時に呼ぶ物 (onPageMoved)。イシュー#1166
 let pageDestination = null;
@@ -218,6 +219,13 @@ class SyncConfigManager {
         return !(accepted && typeof target === 'string' && !target.startsWith('hub|'));
     }
 
+    /** 端末の印の字 (js/device-keys.js へ渡す)。無ければ null、読めない値は 'unknown'
+     * @returns {string|null} */
+    static deviceMark() {
+        const target = SyncConfigManager._markTarget();
+        return target === true ? 'unknown' : target;
+    }
+
     // 印の target。印が無い・target が空なら null、読めない値は true (文字列でない = 'other' の側)
     static _markTarget() {
         let b = null;
@@ -276,7 +284,7 @@ class SyncConfigManager {
         };
     }
 
-    /** 保存先が決まった時・断った時・読めなかった時の知らせの字。kind は 'decided'|'restored'|'unset'|'kept'|'unreadable' */
+    /** 保存先が決まった時・断った時・読めなかった時の知らせの字。kind は 'decided'|'restored'|'unset'|'kept'|'unreadable'|'full' */
     static destinationNotice(kind) {
         return DESTINATION_NOTICE[kind] || '';
     }

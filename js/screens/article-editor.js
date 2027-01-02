@@ -3037,7 +3037,7 @@ class _ArticleEditorMethods {
     // 作り直した記事はすぐ保存先へ送り、届いたら下書きを消す (届かなければ残り、次に開いた時にまた拾う。id が同じなので
     // 二重にはならない)。題名も本文も空の下書きは拾わずに消す。
     async _artRecoverOrphanDrafts() {
-        if (SyncConfigManager.pageMoved()) return 0; // 別のタブで保存先が替わった (イシュー#1166)
+        if (SyncConfigManager.pageMoved() || this._deviceUnclaimed()) return 0; // 別のタブで保存先が替わった・前の人の下書き (イシュー#1166)
         const unsent = this._artNewUnsentIds();
         let recovered = 0;
         try {
@@ -3089,7 +3089,7 @@ class _ArticleEditorMethods {
         // イシュー#599: 保存先でまだ確かめていない新規記事は、ストアの中身が下書きと同じ (同じ下書きから作った) なので
         // 復元しない。下書きも消さない (届く前にまたタブが落ちた時に、ここから作り直す)
         if (id && this._artNewUnsentIds().has(id)) return false;
-        if (SyncConfigManager.pageMoved()) return false; // 別のタブで保存先が替わった (イシュー#1166)
+        if (SyncConfigManager.pageMoved() || this._deviceUnclaimed()) return false; // 別のタブで保存先が替わった・前の人の下書き (イシュー#1166)
         const key = this._artLocalDraftKey(id);
         let saved;
         try {
