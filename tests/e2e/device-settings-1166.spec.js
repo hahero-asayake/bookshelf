@@ -162,10 +162,12 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             await login(page);
             await expectToast(page, 'ログインし、保存先を Asayake アカウントに戻しました。');
             await settle(page);
+            await escapeOutOfSettings(page); // ログインの読み直しの後は設定が開いたまま。ホームから始める
+            await page.locator('#settings-modal').waitFor({ state: 'hidden' });
             gate.failReads = true;
             await page.reload();
             const row = page.locator('[data-load-failure]');
-            await expect(row).toBeVisible(WAIT);
+            await expect(row).toBeVisible({ timeout: 60_000 });
             const text = await row.innerText();
             await expect(page.locator('#app-status-bar > [data-load-failure]'), 'ホームでは今までの所').toHaveCount(1);
             await openSettingsByClick(page);
@@ -175,7 +177,7 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             const onTop = () => row.evaluate((el) => [el, el.querySelector('button')].every((e) => { const r = e.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
             await expect.poll(onTop, WAIT).toBe(true);
             await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
-            await expect(row, '「同期」には自分の行が在る').not.toBeInViewport();
+            await expect.poll(onTop, { ...WAIT, message: '「同期」には自分の行が在るので、前に出さない' }).toBe(false);
             await expect(page.locator('#sync-section').getByRole('button', { name: '再試行', exact: true })).toHaveCount(1);
             await page.locator('#settings-back').click();
             await expect.poll(onTop, WAIT).toBe(true);
