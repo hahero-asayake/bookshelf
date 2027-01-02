@@ -1354,6 +1354,7 @@ class _BookDetailMethods {
             type: 'error', duration: Infinity,
             action: conflict
                 ? { label: 'どちらを残すか選ぶ', onClick: () => this.openOrCreateBookMemo(st.asin) } // 開くと書きかけが入り、選ぶ箱が1回出る
+                : other ? null // 保存先の替わり・蔵書に無い本は、押しても同じ失敗になるので × だけ。書きかけは残る
                 : { label: 'もう一度保存', onClick: () => { if (this._bookMemoLast?.get(st.asin) === st) this._bookMemoFlush(st); } }
         });
         if (item) this._bookMemoFailToasts.set(st.asin, item);

@@ -313,16 +313,18 @@ describe.each(STORES)('#1173 %s: 読書ノートの自動の保存', (_name, mak
     const MOVES = 'virtualBookshelf_pendingShelfDeletes'; // js/storage.js の、読書ノートの移動・削除の待ち
     const failWrites = () => { const real = app.storage.writeBookMemo.bind(app.storage); const f = { on: true }; app.storage.writeBookMemo = async (...a) => { if (f.on) throw new TypeError('Failed to fetch'); return real(...a); }; return f; };
     const noDevice = () => vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('quota', 'QuotaExceededError'); });
+    const toastButtons = () => [...document.querySelectorAll('.toast:not(.toast-out) button')].map((b) => b.textContent.trim() || b.title);
     const pressToast = async () => { document.querySelector('.toast:not(.toast-out) .toast-action').click(); await wait(0); await app._bookMemoSettled(); };
 
-    it('閉じた後1: 失敗の知らせが残る間に保存先が替わったら、［もう一度保存］でも送らず、書きかけを残す', async () => {
+    it('閉じた後1: 失敗の知らせが残る間に保存先が替わったら、［もう一度保存］でも送らず、書きかけを残す。元の保存先で開き直すと届く', async () => {
         await R.seed(MEMO, '前の本文'); await open(app); type(app, 'Aの本文');
         const f = failWrites(); await close(app); f.on = false;
         app._bookMemoDest = () => 'hub|https://hub.test|u9';
         await pressToast();
         expect(R.text(MEMO)).toBe('前の本文'); expect(drafts()).toMatchObject([{ dest: DEST, body: 'Aの本文' }]);
         expect(toasts()).toEqual(['保存先が変わったため、保存できませんでした。']); // 黙って終わらない
-        app._bookMemoDest = () => DEST; await pressToast(); // 元の保存先に戻せば送れる
+        expect(toastButtons()).toEqual(['閉じる']); // 押しても同じ失敗になる［もう一度保存］は出さない
+        app._bookMemoDest = () => DEST; await open(app); expect(app._bookMemoEditor.value()).toBe('Aの本文'); await close(app); // 元の保存先に戻して開き直せば届く
         expect(R.text(MEMO)).toBe('Aの本文'); expect(drafts()).toEqual([]); expect(toasts()).toEqual([]);
     });
 
@@ -358,7 +360,7 @@ describe.each(STORES)('#1173 %s: 読書ノートの自動の保存', (_name, mak
         f.on = true; await close(app); f.on = false; app.books.length = 0;
         await pressToast();
         expect(R.text(NEW)).toBe('前の本文'); expect(drafts()).toMatchObject([{ body: 'Aの本文2' }]);
-        expect(toasts()).toEqual(['蔵書に無い本のため、保存できませんでした。']);
+        expect(toasts()).toEqual(['蔵書に無い本のため、保存できませんでした。']); expect(toastButtons()).toEqual(['閉じる']);
     });
 
     it.each([['知らせの［どちらを残すか選ぶ］', true], ['普通のボタン', false]])('端末に書けない3: 食い違いで止まったまま閉じても、%sで開き直すと書いた字が残っている', async (_n, byToast) => {

@@ -402,7 +402,7 @@ test.describe('読書ノートを閉じた後の送り直し・幅390 (イシュ
     const failed = (page) => toastOf(page, '保存できませんでした。通信を確かめてください。');
     const retry = (t) => t.getByRole('button', { name: 'もう一度保存' }).click();
 
-    test('12: 別のフォルダを選び直した後の［もう一度保存］は、そのフォルダへ書かない。元のフォルダに戻すと届く', async ({ page, browserName }) => {
+    test('12: 別のフォルダを選び直した後の［もう一度保存］は、そのフォルダへ書かない。元のフォルダに戻して開き直すと届く', async ({ page, browserName }) => {
         test.skip(browserName !== 'chromium', 'この端末のフォルダは PC の Chrome/Edge だけ');
         const file = (dir, text) => page.evaluate(async ([dir, path, text]) => {
             const parts = path.split('/'); let d = await (await navigator.storage.getDirectory()).getDirectoryHandle(dir);
@@ -429,7 +429,8 @@ test.describe('読書ノートを閉じた後の送り直し・幅390 (イシュ
         await expect.poll(async () => (await moved.count()) > 0 || (await file('memo-b')) !== '別のフォルダの字', { message: '送り直しが終わる' }).toBe(true);
         expect(await file('memo-b')).toBe('別のフォルダの字'); expect(await file('memo-a')).toBe(OLD);
         await expect(moved).toBeVisible(); // 黙って終わらない
-        await pick('memo-a'); await retry(moved);
+        await expect(moved.getByRole('button')).toHaveCount(1); await expect(moved.getByRole('button', { name: '閉じる' })).toBeVisible(); // 押しても同じ失敗になる［もう一度保存］は出さない
+        await pick('memo-a'); await openMemo(page); expect(await getBookMemoValue(page)).toBe(`${OLD}と足した字`); await closeBookMemo(page);
         await expect.poll(() => file('memo-a')).toBe(`${OLD}と足した字`); await expect(moved).toHaveCount(0);
         expect(await file('memo-b')).toBe('別のフォルダの字');
     });
