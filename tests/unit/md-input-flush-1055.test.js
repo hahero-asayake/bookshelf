@@ -50,7 +50,9 @@ class FakeEditor {
             composing: null,
             updateFromDOM: vi.fn(() => { if (this.val === this.dom) return; this.val = this.dom; this.changes.forEach((f) => f()); }),
         };
-        this.codemirror = { display: { input }, on: (ev, f) => { if (ev === 'change') this.changes.push(f); }, setOption() {}, focus() {} };
+        this.wrapper = document.createElement('div');
+        this.gui = { toolbar: document.createElement('div') };
+        this.codemirror = { display: { input }, getWrapperElement: () => this.wrapper, on: (ev, f) => { if (ev === 'change') this.changes.push(f); }, setOption() {}, focus() {} };
         this.input = input;
     }
     value(v) { if (v === undefined) return this.val; this.val = v; this.dom = v; this.changes.forEach((f) => f()); return undefined; }
@@ -187,6 +189,37 @@ describe('_mdeDestroyEditor', () => {
         expect(ed.input.readDOMTimeout).toBeNull();
         expect(ed.destroyed).toBe(true);
     });
+});
+
+describe('キーと書式のボタンの前 (イシュー#1157)', () => {
+    const open = (app) => app._openMdEditor({ textareaEl: document.createElement('textarea') });
+    const OPS = {
+        'キー': [(ed) => ed.wrapper, 'keydown'],
+        'ボタンに触れた時': [(ed) => ed.gui.toolbar, 'pointerdown'],
+        'ボタンの click': [(ed) => ed.gui.toolbar, 'click'],
+    };
+    for (const [name, [host, type]] of Object.entries(OPS)) {
+        it(`${name}: 中の部品が動くより先に、残った字を写す`, () => {
+            const app = makeApp();
+            const ed = open(app);
+            const inner = host(ed).appendChild(document.createElement('button'));
+            let seen = null;
+            inner.addEventListener(type, () => { seen = ed.val; });
+            ed.type('字');
+            inner.dispatchEvent(new Event(type, { bubbles: true }));
+            expect(seen).toBe('字');
+            app._mdeDestroyEditor(ed);
+        });
+        it(`${name}: 変換の途中なら写さない`, () => {
+            const app = makeApp();
+            const ed = open(app);
+            ed.type('にほん');
+            ed.input.composing = { done: false };
+            host(ed).dispatchEvent(new Event(type));
+            expect(ed.input.updateFromDOM).not.toHaveBeenCalled();
+            app._mdeDestroyEditor(ed);
+        });
+    }
 });
 
 describe('ページを離れる時', () => {

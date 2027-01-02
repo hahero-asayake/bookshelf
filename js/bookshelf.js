@@ -7766,6 +7766,12 @@ class VirtualBookshelf {
         if (onChange) editor.codemirror.on('change', () => onChange(editor.value()));
         // イシュー#1055: 打ってすぐ再読込・タブを閉じる・裏へ回る時も、残った字を保存の予約より先に値へ写す (壊す時に外す)
         if (window.PendingSave?.beforeLeave) editor._mdeOffLeave = window.PendingSave.beforeLeave(() => this._mdeFlushPending(editor));
+        // イシュー#1157: キー (改行・削除など) と書式のボタンは、まだ値へ写っていない字を先に写してから動かす。
+        // 写す前に動かすと、動かした後の描き直しで画面の字が消える。変換の途中は写さない (_mdeFlushPending)
+        const flushBeforeOp = () => this._mdeFlushPending(editor);
+        editor.codemirror.getWrapperElement().addEventListener('keydown', flushBeforeOp, true);
+        const bar = editor.gui && editor.gui.toolbar;
+        if (bar) { bar.addEventListener('pointerdown', flushBeforeOp, true); bar.addEventListener('click', flushBeforeOp, true); }
         return editor;
     }
 
@@ -7905,6 +7911,7 @@ class VirtualBookshelf {
             });
         });
         menu.querySelector('.mde-tm-insert').addEventListener('click', () => {
+            this._mdeFlushPending(easymde); // 欄を開いた後に入った字を消さない (イシュー#1157)
             const cm = easymde.codemirror;
             const cur = cm.getCursor();
             const lineText = cm.getLine(cur.line) || '';
@@ -7948,6 +7955,7 @@ class VirtualBookshelf {
     // なら外す」挙動を標準で持つため、2/3の選択はそのまま呼ぶだけでよい。0(外す)は現在のレベルに
     // 応じて対応するtoggleを呼んで外す(2/3以外の見出しが手入力で付いていた場合だけ手動で剥がす)。
     _mdeApplyHeadingLevel(easymde, targetLevel) {
+        this._mdeFlushPending(easymde); // 欄を開いた後に入った字を消さない (イシュー#1157)
         try {
             if (targetLevel === 2) EasyMDE.toggleHeading2(easymde);
             else if (targetLevel === 3) EasyMDE.toggleHeading3(easymde);
@@ -7982,7 +7990,7 @@ class VirtualBookshelf {
     // 閉じる・保存する道で値を読む口: 写してから読む (イシュー#1055)
     _mdeValue(editor) { this._mdeFlushInput(editor); return editor.value(); }
 
-    // 閉じずに読むだけの道 (プラグインの handle.getValue・ページを離れる時) の写し: 変換の途中なら写さない。
+    // 閉じずに読む道 (プラグインの handle.getValue・ページを離れる時) と、キー・書式のボタンの前 (イシュー#1157) の写し: 変換の途中なら写さない。
     // 写すと変換がそこで切れ、続けて打った字が二重になるため (イシュー#1055)。確定した後の予約 (composing.done) は写す。
     _mdeFlushPending(editor) {
         const composing = editor?.codemirror?.display?.input?.composing;
