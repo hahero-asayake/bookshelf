@@ -83,8 +83,8 @@ describe('保存状態 (_syncStateView)', () => {
         expect(newApp()._syncStateView()).toBeNull();
         expect(newApp({ _syncStatusBase: { kind: 'disconnected' } })._syncStateView()).toBeNull();
     });
-    it('保存済は時と分だけ', () => {
-        expect(newApp({ _syncStatusBase: { kind: 'synced' }, _syncSavedAt: at })._syncStateView()).toMatchObject({ short: '保存済 5:20', value: '保存済 5:20', ok: true });
+    it('保存済みは時と分だけ', () => {
+        expect(newApp({ _syncStatusBase: { kind: 'synced' }, _syncSavedAt: at })._syncStateView()).toMatchObject({ short: '保存済み 5:20', value: '保存済み 5:20', ok: true });
     });
     it('保存の失敗は、理由 (容量・権限など) を説明に残す', () => {
         const v = failed(new Error('x'), 'hub')._syncStateView();
@@ -94,7 +94,7 @@ describe('保存状態 (_syncStateView)', () => {
         expect(quota.action).toBeNull(); // 押しても直らない種類には「再試行」を出さない
         expect(failed(named('NotAllowedError'), 'local')._syncStateView().reason).toContain('「フォルダを選択」'); // 行のボタンの名前
     });
-    it('自動の再試行の途中は「保存済」と言わない', () => {
+    it('自動の再試行の途中は「保存済み」と言わない', () => {
         for (const phase of ['quiet', 'retrying']) expect(failed(new Error('x'), 'hub', phase)._syncStateView()).toMatchObject({ short: '再試行中', reason: window.SyncFailure.RETRYING_MESSAGE });
     });
     it('食い違いは「使用するデータを選択」・状態バーの「選ぶ」という字を混ぜない', () => {

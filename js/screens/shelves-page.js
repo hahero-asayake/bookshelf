@@ -331,15 +331,16 @@ class _ShelvesPageMethods {
         this._revealShelfEditor(key);
     }
 
-    // 編集の欄の全体が見える所まで送る。欄が画面より高い時は、名前の欄が見える所で止める
-    _revealShelfEditor(key) {
+    // 編集の欄の全体が見える所まで送る。欄が画面より高い時は、名前の欄が見える所で止める。
+    // keepRow: 行を押して開いた時。押した行が画面から消えないように、その行の上端が一番上に来る所で止める
+    _revealShelfEditor(key, { keepRow = false } = {}) {
         const body = document.getElementById('shelves-page-body'), row = this._shelfRow(key), el = this._shelfEditor;
         if (!body || !row || !el || !el.isConnected) return;
         const view = body.getBoundingClientRect();
         const above = row.getBoundingClientRect().top - view.top;
         const below = el.getBoundingClientRect().bottom - view.bottom;
         if (above < 0) body.scrollTop += above;
-        else if (below > 0) body.scrollTop += Math.min(below, el.querySelector('.shelf-label').getBoundingClientRect().top - view.top - 8);
+        else if (below > 0) body.scrollTop += Math.min(below, keepRow ? above : el.querySelector('.shelf-label').getBoundingClientRect().top - view.top - 8);
     }
 
     _closeShelfEditor({ render = true } = {}) {
@@ -474,7 +475,13 @@ class _ShelvesPageMethods {
         const bm = this.bookshelfManager, bs = bm.getById(key);
         if (!bs) return;
         switch (btn.dataset.act) {
-            case 'toggle-edit': if (this._shelfEditKey === key) this._closeShelfEditor(); else this._openShelfEditor(key); this._shelfRow(key)?.querySelector('.shelf-name')?.focus(); break;
+            case 'toggle-edit': {
+                const open = this._shelfEditKey !== key;
+                if (open) this._openShelfEditor(key); else this._closeShelfEditor();
+                this._shelfRow(key)?.querySelector('.shelf-name')?.focus();
+                if (open) this._revealShelfEditor(key, { keepRow: true }); // フォーカスで行まで送られた後に、欄まで送る
+                break;
+            }
             case 'fold': {
                 const set = this._shelvesFolded || (this._shelvesFolded = new Set());
                 if (set.has(key)) set.delete(key); else { set.add(key); if (this._shelfEditKey && bm.getAncestors(this._shelfEditKey).concat(bm.getBySlug('all') || []).some((a) => bm._keyOf(a) === key)) this._closeShelfEditor({ render: false }); }
@@ -515,7 +522,7 @@ class _ShelvesPageMethods {
         const state = v && v.error ? 'error' : busy ? 'saving' : v && !v.ok ? 'saving' : 'saved';
         const html = state === 'error'
             ? `${v.short}${v.action ? `<button type="button" class="shelf-retry" data-status-action="${v.action.id}">${v.action.label}</button>` : ''}`
-            : state === 'saving' ? (busy || !v ? '保存中…' : v.short) : `${window.renderIcon('check', { size: 14 })}保存済${at ? hm(at) : ''}`;
+            : state === 'saving' ? (busy || !v ? '保存中…' : v.short) : `${window.renderIcon('check', { size: 14 })}保存済み${at ? hm(at) : ''}`;
         if (el._html === html) return;
         el._html = html; el.innerHTML = html; el.className = `shelf-save is-${state}`;
     }

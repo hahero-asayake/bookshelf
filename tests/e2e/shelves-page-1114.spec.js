@@ -409,14 +409,14 @@ for (const width of [1280, 390]) {
         test('F08 すぐ保存: 打っている間は保存先へ書かず、止めると1回にまとまる。頭に時刻が出る', async ({ page }) => {
             await boot(page, { store: 'hub' });
             await openEdit(page, 'SF');
-            await expect(saveState(page)).toHaveText(/保存済 \d{1,2}:\d{2}/);
+            await expect(saveState(page)).toHaveText(/保存済み \d{1,2}:\d{2}/);
             const before = hubWrites(), meta = metaWrites();
             await nameField(page).fill('');
             await nameField(page).pressSequentially('空想の科学', { delay: 120 });
             expect(hubWrites()).toBe(before);
             await expect(saveState(page)).toHaveText('保存中…');
             await expect.poll(() => hubShelf('sf').name, { timeout: 15_000 }).toBe('空想の科学');
-            await expect(saveState(page)).toHaveText(/保存済 \d{1,2}:\d{2}/, { timeout: 15_000 });
+            await expect(saveState(page)).toHaveText(/保存済み \d{1,2}:\d{2}/, { timeout: 15_000 });
             expect(metaWrites() - meta).toBe(1); // 本棚の一覧のファイルは1回だけ
         });
 
@@ -430,7 +430,7 @@ for (const width of [1280, 390]) {
             await expect(nameField(page)).toHaveValue('空想');
             hub.failWrites = false;
             await saveState(page).getByRole('button', { name: '再試行' }).click();
-            await expect(saveState(page)).toHaveText(/保存済 \d{1,2}:\d{2}/, { timeout: 15_000 });
+            await expect(saveState(page)).toHaveText(/保存済み \d{1,2}:\d{2}/, { timeout: 15_000 });
             expect(hubShelf('sf').name).toBe('空想');
         });
 

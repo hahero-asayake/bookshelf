@@ -4580,7 +4580,7 @@ class VirtualBookshelf {
                 this._recoveryKickQueued = false;
                 if (this._syncFail && this._syncFail.retryable && !this._pendingSync) this._retrySyncNow();
             }
-            this._renderShelfSaveState(); // 本棚管理の頭の「保存中…」を「保存済」へ (イシュー#1114)
+            this._renderShelfSaveState(); // 本棚管理の頭の「保存中…」を「保存済み」へ (イシュー#1114)
         }
     }
 
@@ -5738,7 +5738,7 @@ class VirtualBookshelf {
     }
 
     _applySyncStatus(state, folderName = '', detail = '') {
-        // 保存先へ書くのを止めている間 (読込時の3択をまだ選んでいない・イシュー#639) は「保存済」と言わず理由を出す。
+        // 保存先へ書くのを止めている間 (読込時の3択をまだ選んでいない・イシュー#639) は「保存済み」と言わず理由を出す。
         // 読み込んだ後の 'synced' (フォルダを選んだ時・起動時の読み込み) が、止めている表示を上書きしないようにここで受ける
         const holdReason = this._loadConflictHold ? 'load-conflict' : (SyncConfigManager.conflict() ? 'sync-conflict' : null);
         if (state === 'synced' && holdReason) {

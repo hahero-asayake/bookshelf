@@ -4357,7 +4357,7 @@ html.bs-likely-has-data #dashboard-welcome {
 }
 @media (max-width: 900px) {
     #settings-md-title .h-icon, #plugins-page-title .h-icon { display: none; }
-    .settings-master { max-width: none; padding: 16px 12px 40px; }
+    .settings-master { max-width: none; padding: 16px 16px 40px; }
     .settings-cat { min-height: 60px; }
     .settings-cat + .settings-cat::before { left: 48px; }
     .settings-cat-ic { color: var(--accent-text); }
@@ -8773,7 +8773,7 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     /* 下のメニュー (.mobile-bottom-nav と同じ高さ) を残す = 設定はその上で終わる。押せるようにするのは define の bottomNav (イシュー#1113) */
     /* 保存の失敗・未保存の帯が出ている間は、下げた分も高さから引く (引かないと下のメニューを覆う) */
     #settings-modal.settings-fullpage { left: 0; width: 100%; height: calc(100% - 50px - env(safe-area-inset-bottom) - var(--status-urgent-h, 0px)); }
-    #settings-modal.settings-fullpage .settings-section.pane-active { max-width: none; padding: 16px 12px 40px; }
+    #settings-modal.settings-fullpage .settings-section.pane-active { max-width: none; padding: 16px 16px 40px; }
 }
 
 /* イシュー#943: プラグインの専用ページ (#/plugins)。設定と同じ全画面の大きさ (.settings-fullpage)・中身は設定の節の中身を付け替えた物 */

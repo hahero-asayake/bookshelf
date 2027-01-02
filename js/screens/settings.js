@@ -1632,7 +1632,7 @@ class _SettingsMethods {
         if (kind === 'loading') return { short: '読み込み中', value: '読み込み中' };
         if (kind === 'synced') {
             const d = new Date(this._syncSavedAt);
-            const saved = `保存済 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+            const saved = `保存済み ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
             return { short: saved, value: saved, ok: true };
         }
         if (kind === 'held') return hold(detail);

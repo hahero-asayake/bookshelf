@@ -224,7 +224,7 @@ for (const width of [1280, 390]) {
             await open(page, 'sync');
             await expect(T(page, 'sync-method-select')).toHaveValue('hub');
             await expect(T(page, 'sync-method-select').locator('option')).toHaveText([/Asayake アカウント/, /この端末のフォルダ/, /GitHub/]);
-            await expect(T(page, 'obsidian-sync-status')).toHaveText(/保存済 \d{1,2}:\d{2}/);
+            await expect(T(page, 'obsidian-sync-status')).toHaveText(/保存済み \d{1,2}:\d{2}/);
             await expect(T(page, 'sync-section')).not.toContainText('使用中です');
             await expect(T(page, 'hub-connected-email')).toHaveText(MAIL);
             const [dl] = await Promise.all([page.waitForEvent('download'), T(page, 'export-unified').click()]);
@@ -239,7 +239,7 @@ for (const width of [1280, 390]) {
             await expect(T(page, 'sync-state-desc')).toContainText('保存できませんでした', { timeout: 15_000 });
             hub.failWrites = false;
             await T(page, 'sync-state-row').getByRole('button', { name: '再試行' }).click();
-            await expect(T(page, 'obsidian-sync-status')).toHaveText(/保存済 \d{1,2}:\d{2}/, { timeout: 15_000 });
+            await expect(T(page, 'obsidian-sync-status')).toHaveText(/保存済み \d{1,2}:\d{2}/, { timeout: 15_000 });
         });
 
         test('T43 この端末と保存先が食い違った時の［使用するデータを選択］', async ({ page }) => {
