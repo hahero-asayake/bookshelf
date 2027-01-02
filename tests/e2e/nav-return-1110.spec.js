@@ -57,7 +57,7 @@ for (const width of [1280, 390]) {
             await page.reload();
             await waitForAppLoaded(page);
             await page.locator('#app-detail .bd-edit-toggle').first().click();
-            await expect(page.locator('#app-detail .bd-edit-toggle.is-active')).toBeVisible();
+            await expect(page.locator('#app-detail .cancel-edit-btn')).toBeVisible();
             await closeBook(page);
             await urlIs(page, /#\/bookshelf\/all$/);
             await expect(page.locator('body')).not.toHaveClass(/book-detail-pinned/);

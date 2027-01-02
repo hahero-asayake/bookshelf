@@ -1116,14 +1116,14 @@ class _BookDetailMethods {
         });
     }
 
-    /** 上の1行の真ん中: 見る時は［本の情報を編集］・編集中は ✓ (押した時の道は js/bookshelf.js の document の click)。book が無ければ空にする */
+    /** 上の1行の真ん中: 見る時は［本の情報を編集］・編集中は［編集を終える］ (押した時の道は js/bookshelf.js の document の click)。book が無ければ空にする */
     _renderDetailHead(book, isEditMode) {
         const slot = document.getElementById('book-detail-hd-act');
         if (!slot) return;
         const hadFocus = slot.contains(document.activeElement);
         const asin = book ? BookshelfEscape.escapeHtml(book.asin) : '';
         if (!book) slot.innerHTML = '';
-        else if (isEditMode) slot.innerHTML = `<button class="bd-edit-toggle is-active cancel-edit-btn" data-asin="${asin}" title="編集を終える" aria-label="編集を終える" type="button">${window.renderIcon('check', { size: 16 })}</button>`;
+        else if (isEditMode) slot.innerHTML = `<button class="btn btn-secondary bd-btn bd-edit-toggle cancel-edit-btn" data-asin="${asin}" type="button">編集を終える</button>`;
         else slot.innerHTML = `<button class="btn btn-secondary bd-btn bd-edit-toggle edit-mode-btn" data-asin="${asin}" type="button"><span class="h-icon">${window.renderIcon('pencil', { size: 14 })}</span>本の情報を編集</button>`;
         if (hadFocus && book) slot.firstElementChild.focus({ preventScroll: true }); // 押したボタンが入れ替わっても、キーだけで続けられるように
     }
