@@ -250,7 +250,6 @@ class BookshelfManager {
             throw new Error(`同じ名前の本棚がすでにあります（${slug}）。別の名前にしてください。`);
         }
         const parentId = meta.parent || this.getAllInternalId();
-        const allId = this.getAllInternalId();
         // 同じ親の下の同名は作らない (イシュー#745)
         const conflict = this.findSiblingNameConflict(meta.name || slug, parentId);
         if (conflict) throw this._nameConflictError(conflict, parentId, 'name');
@@ -263,26 +262,10 @@ class BookshelfManager {
             description: meta.description || '',
             parent: parentId,
             appliedPlugins: meta.appliedPlugins || [],
-            books: [],
+            books: [], // 子の本棚も0冊で始める。親の本は入れない (イシュー#1167・ADR-278)
             notes: {},
             createdAt: new Date().toISOString()
         };
-
-        // 親が all 以外なら親の books を初期値としてコピー（子はサブセット、最大集合 = 親と同じ）
-        if (parentId && parentId !== allId) {
-            const parent = this.getById(parentId);
-            if (parent && Array.isArray(parent.books)) {
-                newBookshelf.books = [...parent.books];
-                if (!this.app.userData.bookOrder) this.app.userData.bookOrder = {};
-                const parentOrder = this.app.userData.bookOrder[parent.id];
-                this.app.userData.bookOrder[slug] = Array.isArray(parentOrder)
-                    ? [...parentOrder]
-                    : [...newBookshelf.books];
-                for (const asin of newBookshelf.books) {
-                    this.addToReverseIndex(internalId, asin);
-                }
-            }
-        }
 
         this.app.userData.bookshelves.push(newBookshelf);
         return newBookshelf;
@@ -437,17 +420,11 @@ class BookshelfManager {
         };
     }
 
-    // 作っている途中の本棚の親を替える。本は、新しい親の本で始め直す (create で親を選んだ時と同じ中身)
+    // 作っている途中の、まだ0冊の本棚の親を替える (本が入っている時は reparent で、新しい親にも本を入れる)
     restartUnder(key, parentRef) {
         const bs = this.getById(key);
-        for (const a of (bs.books || [])) this.removeFromReverseIndex(bs.internalId, a);
         const parent = this._parentKeyOf(parentRef) == null ? null : this.getById(parentRef);
         bs.parent = parent ? this._keyOf(parent) : this.getAllInternalId();
-        bs.books = parent ? [...(parent.books || [])] : [];
-        if (!this.app.userData.bookOrder) this.app.userData.bookOrder = {};
-        const order = parent && this.app.userData.bookOrder[parent.id];
-        this.app.userData.bookOrder[bs.id] = Array.isArray(order) ? [...order] : [...bs.books];
-        for (const a of bs.books) this.addToReverseIndex(bs.internalId, a);
         return bs;
     }
 

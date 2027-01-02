@@ -252,7 +252,7 @@ class _ShelvesPageMethods {
                         <p class="shelf-error" id="bookshelf-name-error" role="alert"></p></div>
                     <div class="shelf-field"><label class="shelf-label" for="bookshelf-parent">親の本棚</label>
                         <span class="ui-select"><select id="bookshelf-parent"></select></span>
-                        <small>${bs.isSpecial ? '「すべての本」は移動・削除の対象外です。' : 'この本棚に追加できる本は、親の本棚の本に限ります。'}</small></div>
+                        <small class="shelf-parent-hint">${bs.isSpecial ? '「すべての本」は移動・削除の対象外です。' : 'この本棚に追加した本は、親の本棚にも入ります。'}</small></div>
                 </div>
                 <div class="shelf-field"><label class="shelf-label" for="bookshelf-description">説明（任意）</label>
                     <textarea id="bookshelf-description" rows="2"></textarea></div>
@@ -283,6 +283,7 @@ class _ShelvesPageMethods {
             sel.innerHTML = `<option value="">${allName}（最上位）</option>` + bm.getBookshelves().filter((b) => !b.isSpecial && !out.has(bm._keyOf(b)))
                 .map((b) => `<option value="${esc(bm._keyOf(b))}">${esc(this._shelfParentLabel(b))}</option>`).join('');
             sel.value = bm.placeKeyOf(bs) || '';
+            el.querySelector('.shelf-parent-hint').hidden = !sel.value; // 親が「すべての本」の時は、言うまでもないので出さない
             const sib = bm.siblingsOf(key), i = sib.indexOf(bs);
             this._setShelfActOff(el.querySelector('[data-act="up"]'), i <= 0);
             this._setShelfActOff(el.querySelector('[data-act="down"]'), i < 0 || i >= sib.length - 1);
@@ -410,7 +411,7 @@ class _ShelvesPageMethods {
         this._afterShelfChange([bs]);
         if (this.pluginAPI) this.pluginAPI._emit('bookshelf:created', { meta: bs });
         this._openShelfEditor(key, { focus: true });
-        this._shelfNewKey = key; // 欄を閉じるまでは「作っている途中」= 親を替えたら新しい親の本で始め直す
+        this._shelfNewKey = key; // 欄を閉じるまでは「作っている途中」= 0冊のうちは、親を替えても確かめない
     }
 
     // ===== 移動・親の変更 =====
@@ -419,7 +420,7 @@ class _ShelvesPageMethods {
         if (!bs) return;
         window.PendingSave.flush('shelf-edit', 'parent');
         const parent = value || bm.getAllInternalId() || null;
-        if (this._shelfNewKey === key) {
+        if (this._shelfNewKey === key && !(bs.books || []).length) {
             const conflict = bm.findSiblingNameConflict(bs.name, parent, key);
             if (conflict) { toast(bm.nameConflictMessage(conflict.name, parent, 'move')); this.renderBookshelfList(); return; }
             bm.restartUnder(key, parent);

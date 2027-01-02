@@ -100,18 +100,18 @@ describe('元に戻す', () => {
     });
 });
 
-describe('作っている途中で親を替えた時', () => {
-    it('新しい親の本で始め直す = 親を選んで作った時と同じ中身', () => {
+describe('作っている途中で親を替えた時 (イシュー#1167: 子の本棚は0冊で始まる)', () => {
+    it('親だけが替わり、0冊のまま。前の親も新しい親も、本と並びが変わらない', () => {
+        const order = structuredClone(app.userData.bookOrder);
         const made = bm.create({ name: '新', slug: 'new', parent: 'b' });
-        expect(made.books).toEqual(['A3']);
         bm.restartUnder(made.internalId, 'a');
-        const direct = bm.create({ name: '新2', slug: 'new2', parent: 'a' });
         expect(made.parent).toBe('a');
-        expect(made.books).toEqual(direct.books);
-        expect(app.userData.bookOrder.new).toEqual(app.userData.bookOrder.new2);
+        expect(made.books).toEqual([]);
+        expect(bm.getById('a').books).toEqual(['A1', 'A2']);
         expect(bm.getById('b').books).toEqual(['A3']);
+        expect(app.userData.bookOrder).toEqual(order);
     });
-    it('一番上へ替えると空で始まる = 親を選ばずに作った時と同じ', () => {
+    it('一番上へ替えると、親は「すべての本」', () => {
         const made = bm.create({ name: '新', slug: 'new', parent: 'a' });
         bm.restartUnder(made.internalId, ALL);
         expect(made.books).toEqual([]);

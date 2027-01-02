@@ -241,7 +241,8 @@ for (const width of [1280, 390]) {
             await row(page, 'SF').locator('.shelf-more').click();
             await pick(page, '子の本棚を追加');
             expect((await names(page)).slice(-4)).toEqual(['SF', '宇宙', '新しい本棚', '散歩の本']);
-            expect((await saved(page)).find((s) => s.name === '宇宙')).toMatchObject({ parent: 'sfiid', books: [B[1]] }); // 親の本で始まる
+            expect((await saved(page)).find((s) => s.name === '宇宙')).toMatchObject({ parent: 'sfiid', books: [] }); // 0冊で始まる (イシュー#1167)
+            expect((await savedShelf(page, 'sf')).books).toEqual([B[1]]);
         });
 
         test('N01 折りたたみと展開。折りたたんだ行に子の数が出る', async ({ page }) => {
@@ -351,29 +352,33 @@ for (const width of [1280, 390]) {
             await openEdit(page, 'SF');
             const sel = page.locator('#bookshelf-parent');
             await expect(sel.locator('option:checked')).toHaveText('すべての本（最上位）');
-            await expect(editor(page)).toContainText('この本棚に追加できる本は、親の本棚の本に限ります。');
+            const hint = editor(page).getByText('この本棚に追加した本は、親の本棚にも入ります。');
+            await expect(hint).toBeHidden(); // 親が「すべての本」の時は出さない (イシュー#1167)
             await sel.selectOption({ label: '小説' });
             await page.locator('.cfm-cancel').click();
             await expect(sel.locator('option:checked')).toHaveText('すべての本（最上位）');
             await sel.selectOption({ label: '小説' });
             await page.locator('.cfm-ok').click();
             await expect.poll(async () => (await savedShelf(page, 'sf')).parent).toBe('noviid');
+            await expect(hint).toBeVisible();
             await sel.selectOption({ index: 0 });
             await expect(page.locator('.cfm-box')).toContainText('「すべての本」の下へ移動します。');
             await page.locator('.cfm-ok').click();
             await expect.poll(async () => (await savedShelf(page, 'sf')).parent).toBe(ALL);
+            await expect(hint).toBeHidden();
             await openEdit(page, 'すべての本');
             await expect(sel).toBeDisabled();
             await expect(editor(page)).toContainText('「すべての本」は移動・削除の対象外です。');
             await expect(act(page, 'delete')).toHaveCount(0);
         });
 
-        test('F03 作っている途中で親を替えると、確かめ無しで新しい親の本から始まる', async ({ page }) => {
+        test('F03 作っている途中で親を替えると、確かめ無しで替わり、0冊のまま。新しい親の本は変わらない', async ({ page }) => {
             await boot(page);
             await page.locator('#add-bookshelf').click();
             await page.locator('#bookshelf-parent').selectOption({ label: '小説' });
             await expect(page.locator('.cfm-box')).toHaveCount(0);
-            await expect.poll(async () => (await saved(page)).at(-1)).toMatchObject({ parent: 'noviid', books: [B[0], B[1], B[2], B[3]] });
+            await expect.poll(async () => (await saved(page)).at(-1)).toMatchObject({ parent: 'noviid', books: [] });
+            expect((await savedShelf(page, 'nov')).books).toEqual([B[0], B[1], B[2], B[3]]);
         });
 
         test('F05 アイコン: 選ぶとその場で替わる', async ({ page }) => {

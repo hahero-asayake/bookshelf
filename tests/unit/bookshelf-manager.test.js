@@ -83,10 +83,12 @@ describe('getPathLabel (イシュー#133: 別階層の同名本棚を区別す�
 });
 
 describe('create', () => {
-    it('親の books と bookOrder をコピーして作成する', () => {
+    it('親を選んで作っても0冊で始まり、親の books と bookOrder は変わらない (イシュー#1167)', () => {
+        const before = structuredClone(app.userData.bookOrder);
         const bs = mgr.create({ name: '新規', slug: 'fresh', parent: 'p1' });
-        expect(bs.books).toEqual(['A1', 'A2']);
-        expect(app.userData.bookOrder['fresh']).toEqual(['A1', 'A2']);
+        expect(bs.books).toEqual([]);
+        expect(app.userData.bookOrder).toEqual(before);
+        expect(mgr.getById('p1').books).toEqual(['A1', 'A2']);
         expect(bs.parent).toBe('p1');
     });
     it('slug 重複は throw', () => {

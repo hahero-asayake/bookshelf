@@ -239,17 +239,22 @@ test.describe('PC 幅・編集モードの選択肢', () => {
         await expect(optionByName(page, '新しく作った本棚')).toHaveCount(0);
     });
 
-    test('(d-4) 本が入っている本棚に子の本棚を作ると、すぐにその子のチップが出る (子は親の本を初めから持つ)（前の形）', async ({ page }) => {
+    test('(d-4) 本が入っている本棚に子の本棚を作ると、0冊で始まるのでチップは出ず、すぐに選択肢に出て、選ぶとチップになる（前の形）', async ({ page }) => {
         await bootApp(page);
         await openFromHome(page, { edit: true });
         await expect(chips(page)).toHaveCount(3);
 
         await createShelf(page, '新しい子の本棚', { parentSlug: 'fixshelf' });
 
-        await expect.soft(chips(page).filter({ hasText: '新しい子の本棚' })).toHaveCount(1);
-        await expect.soft(chips(page)).toHaveCount(4);
-        await expect.soft(optionByName(page, '新しい子の本棚')).toHaveCount(0);
+        await expect.soft(optionByName(page, '新しい子の本棚')).toHaveCount(1);
+        await expect.soft(chips(page)).toHaveCount(3);
         await expectDetailKept(page, true);
+
+        await page.locator('#book-detail-pane .bookshelf-select').selectOption({ label: await optionByName(page, '新しい子の本棚').textContent() });
+        await page.locator('#book-detail-pane .add-to-bookshelf').click();
+        await expect(chips(page).filter({ hasText: '新しい子の本棚' })).toHaveCount(1);
+        await expect(chips(page)).toHaveCount(4);
+        await expect(optionByName(page, '新しい子の本棚')).toHaveCount(0);
     });
 
     test('(f) 本が入っている本棚の親を、本が入っていない本棚に付け替えると、補充された親のチップがすぐに出て選択肢から消える（前の形）', async ({ page }) => {
