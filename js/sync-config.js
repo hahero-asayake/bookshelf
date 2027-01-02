@@ -38,7 +38,7 @@ const SYNC_BASE_KEY = 'virtualBookshelf_syncBase';
 // 保存先が決まった時・断った時・読めなかった時の知らせ (イシュー#1166・設計書24 の N-3 と M-4)
 const DESTINATION_NOTICE = {
     decided: '保存先を Asayake アカウントにしました。',
-    restored: 'Asayake アカウントにログインし、保存先を Asayake アカウントに戻しました。',
+    restored: 'ログインし、保存先を Asayake アカウントに戻しました。',
     unset: '何も送らず、保存先は未設定のままです。',
     kept: '何も送らず、保存先は変わりません。',
     unreadable: 'ログインしました。データを読み込めなかったため、保存先は未設定のままです。'
@@ -207,6 +207,17 @@ class SyncConfigManager {
         return typeof target === 'string' && target.startsWith('hub|');
     }
 
+    /** 端末に残る物を、これから使う Asayake アカウントの人とは別の人の物として扱うか (設定・下書きなどを渡さない)。
+     *  印が別の時はそう扱う。ただし、印が GitHub かフォルダで、中身の無いアカウントに入れると本人が箱で答えた時は、本人の引っ越し
+     *  とみなす。読めない印は、別の人の側に倒す
+     * @param {{ accepted?: boolean }} [a] accepted = 箱で「入れる」と答えた
+     * @returns {boolean} */
+    static deviceIsAnotherPersons({ accepted = false } = {}) {
+        if (SyncConfigManager.destinationMark() !== 'other') return false;
+        const target = SyncConfigManager._markTarget();
+        return !(accepted && typeof target === 'string' && !target.startsWith('hub|'));
+    }
+
     // 印の target。印が無い・target が空なら null、読めない値は true (文字列でない = 'other' の側)
     static _markTarget() {
         let b = null;
@@ -231,12 +242,13 @@ class SyncConfigManager {
     }
 
     /** 端末の物を Asayake アカウントに保存するかを聞く箱の字 (confirmDialog にそのまま渡す)。
-     *  counts = 端末に在る物の数 { books, shelves, notes }。無い物は書かない。順は 本・本棚・ひとこと・評価。
+     *  counts = 端末に在る物の数 { books, shelves, notes, excluded }。除外した本が在る時は、数を書かずに「データ」とだけ書く
+     *  (画面に見えない本も入るので、見える数だけを書かない)。無い物は書かない。順は 本・本棚・ひとこと・評価。
      *  mark が 'other' の時は「別のアカウントで使っていた」の形 (otherIsAccount が偽なら「別の保存先で」の言い換え)。
-     * @param {{ counts: {books?: number, shelves?: number, notes?: number}, mark?: string, otherIsAccount?: boolean, email?: string }} a
+     * @param {{ counts: {books?: number, shelves?: number, notes?: number, excluded?: number}, mark?: string, otherIsAccount?: boolean, email?: string }} a
      * @returns {{ title: string, message: string, okLabel: string, cancelLabel: string }} */
     static destinationPrompt({ counts, mark, otherIsAccount = true, email } = {}) {
-        const c = counts || {};
+        const c = (counts && counts.excluded > 0) ? {} : (counts || {});
         const parts = [];
         if (c.books > 0) parts.push({ name: '本', amount: `${c.books}冊` });
         if (c.shelves > 0) parts.push({ name: '本棚', amount: `${c.shelves}個` });

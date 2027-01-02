@@ -1,6 +1,6 @@
 // ログインした時の保存先 (イシュー#1166・設計書24 の N-3) の、場合分けと箱の字の純関数。
 //   SyncConfigManager.destinationMark / loginPlan / destinationPrompt / destinationNotice / destinationNoticeForVia
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 // この環境の jsdom は localStorage 実体を持たないため、インメモリ shim を注入 (import 前・sync-config.test.js と同じ)。
 const __lsStore = new Map();
@@ -139,10 +139,51 @@ describe('destinationPrompt: (c2) の箱の字', () => {
     });
 });
 
+describe('deviceIsAnotherPersons (端末の設定・下書きを渡さない時)', () => {
+    const put = (raw) => localStorage.setItem('virtualBookshelf_syncBase', raw);
+    beforeEach(() => { SyncConfigManager.save({ ...SyncConfigManager.defaults(), hub: HUB }); });
+    afterEach(() => localStorage.removeItem('virtualBookshelf_syncBase'));
+    it('印が無い・同じ時は、本人の物', () => {
+        localStorage.removeItem('virtualBookshelf_syncBase');
+        expect(SyncConfigManager.deviceIsAnotherPersons()).toBe(false);
+        put(JSON.stringify({ target: SyncConfigManager.destinationKey({ method: 'hub', hub: HUB }) }));
+        expect(SyncConfigManager.deviceIsAnotherPersons()).toBe(false);
+    });
+    it('別のアカウントの印は、箱で「入れる」と答えても別の人', () => {
+        put(JSON.stringify({ target: 'hub|https://x.test|someone' }));
+        expect(SyncConfigManager.deviceIsAnotherPersons()).toBe(true);
+        expect(SyncConfigManager.deviceIsAnotherPersons({ accepted: true })).toBe(true);
+    });
+    it('GitHub・フォルダの印は、箱で「入れる」と答えた時だけ本人の引っ越し', () => {
+        for (const target of ['github|o|r|main|', 'local:本']) {
+            put(JSON.stringify({ target }));
+            expect(SyncConfigManager.deviceIsAnotherPersons()).toBe(true);
+            expect(SyncConfigManager.deviceIsAnotherPersons({ accepted: true })).toBe(false);
+        }
+    });
+    it('読めない印は、別の人の側に倒す', () => {
+        put('{壊れた');
+        expect(SyncConfigManager.deviceIsAnotherPersons({ accepted: true })).toBe(true);
+    });
+});
+
+describe('除外した本が在る時の箱の字', () => {
+    it('本の数が在っても、数を書かずに「データ」とだけ書く', () => {
+        for (const counts of [{ excluded: 2 }, { books: 5, shelves: 1, excluded: 2 }]) {
+            const none = SyncConfigManager.destinationPrompt({ counts, mark: 'none' });
+            expect(none.title).toBe('この端末のデータを、Asayake アカウントに保存しますか？');
+            expect(none.message).not.toMatch(/[0-9]/);
+            const other = SyncConfigManager.destinationPrompt({ counts, mark: 'other' });
+            expect(other.title).toBe('別のアカウントで使っていたデータを、このアカウントに入れますか？');
+            expect(other.message + other.okLabel).not.toMatch(/[0-9]/);
+        }
+    });
+});
+
 describe('知らせの字', () => {
     it('入口ごとの、決まった時の知らせ', () => {
         for (const via of ['login-auto', 'login-save', 'login-ask']) expect(SyncConfigManager.destinationNoticeForVia(via)).toBe('保存先を Asayake アカウントにしました。');
-        expect(SyncConfigManager.destinationNoticeForVia('login-restore')).toBe('Asayake アカウントにログインし、保存先を Asayake アカウントに戻しました。');
+        expect(SyncConfigManager.destinationNoticeForVia('login-restore')).toBe('ログインし、保存先を Asayake アカウントに戻しました。');
     });
     it('入口の印が無い (同期の［変更を適用］) 時は、出さない', () => {
         expect(SyncConfigManager.destinationNoticeForVia(null)).toBe('');

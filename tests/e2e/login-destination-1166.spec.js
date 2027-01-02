@@ -16,7 +16,7 @@ const WAIT = { timeout: 12_000 };
 
 const TOAST = {
     decided: '保存先を Asayake アカウントにしました。',
-    restored: 'Asayake アカウントにログインし、保存先を Asayake アカウントに戻しました。',
+    restored: 'ログインし、保存先を Asayake アカウントに戻しました。',
     declined: '何も送らず、保存先は未設定のままです。',
     unreadable: 'ログインしました。データを読み込めなかったため、保存先は未設定のままです。',
     loggedIn: 'Asayake アカウントにログインしました'

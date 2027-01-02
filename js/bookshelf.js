@@ -544,6 +544,7 @@ class VirtualBookshelf {
 
         // config は「未設定項目の既定値」。ユーザーが保存した設定を上書きしてはいけない
         // (旧: config が後勝ちで、表示形式などが再読み込みのたび既定に戻っていた)
+        this._firstSettings = { ...config, ...this.getDefaultSettings() }; // 初めて使う人の設定 (イシュー#1166・_applyLoadedState)
         this.userData.settings = { ...config, ...this.userData.settings };
         // 端末ごとの見た目の好みを重ねる。初回 (端末側にまだ無い) は共通設定にあった値を写して好みを消さない (イシュー#387)
         const deviceSettings = this._loadDeviceSettings(this.userData.settings);
@@ -552,6 +553,17 @@ class VirtualBookshelf {
         if (deviceSettings.sortDirections === undefined) delete this.userData.settings.sortDirections;
         this._snapshotSyncedState();
         
+        this._applyViewSettings();
+
+        // Phase H2-5: ページネーション廃止につき booksPerPage 設定は読み込まない (全件表示)
+        // 常に表示 (変更 UI のない遺産設定。古い保存値 false が残っていても無視する — 2026-07-28)
+        this.showImagesInOverview = true;
+
+        this.applyFilters();
+    }
+
+    // 表示形式・並び順・表紙の大きさを、今の設定の値で画面に当てる (起動の時と、設定をアカウントの物に入れ替えた時)
+    _applyViewSettings() {
         this.currentView = this.userData.settings.defaultView || 'covers';
 
         // 並び順の復元 (D-2)。保存値が不正なら既定 (custom/desc) に落とす
@@ -576,11 +588,26 @@ class VirtualBookshelf {
         }
         // 初回描画時点の「大きさ」選択肢の列数表示 (イシュー#389)
         this._updateCoverSizeOptionLabels();
+    }
 
-        // Phase H2-5: ページネーション廃止につき booksPerPage 設定は読み込まない (全件表示)
-        // 常に表示 (変更 UI のない遺産設定。古い保存値 false が残っていても無視する — 2026-07-28)
-        this.showImagesInOverview = true;
-
+    // 前の人の設定を、アカウントの設定に入れ替えた後 (イシュー#1166): 起動の時に1回だけ画面へ写す物を、写し直す
+    _applyReplacedSettings() {
+        this._applyViewSettings();
+        this.updateSortDirectionButton();
+        document.body.classList.toggle('left-collapsed', this._paneState().left);
+        this._syncRightPane();
+        const s = this.userData.settings;
+        const put = (id, value) => { const el = document.getElementById(id); if (el) el.value = value; };
+        put('setting-default-view', this.currentView);
+        put('book-memo-open-with', s.bookMemoOpenWith || 'app-editor');
+        put('setting-kindle-open-with', s.kindleOpenWith === 'app' ? 'app' : 'web');
+        put('setting-plugin-button-label', this._pluginButtonIconOnly() ? 'icon' : 'icon-name');
+        const overlay = document.getElementById('setting-star-overlay');
+        if (overlay) overlay.checked = this._getStarOverlay();
+        if (document.getElementById('setting-filter-items')) this._renderFilterItemsSetting();
+        this._syncCardDisplaySettings();
+        this._applyHeaderLayout();
+        this._reflectAffiliateField();
         this.applyFilters();
     }
 
@@ -4046,6 +4073,7 @@ class VirtualBookshelf {
 
     // 端末に在る物の数 (イシュー#1166・設計書24 の N-3 の条件1)。「端末に在る」の判定と、保存するかを聞く箱の数はここだけから出す。
     //   books = 本の冊数 / shelves = 自分で作った本棚 (「すべての本」は数えない) / notes = ひとことか評価が入っている記録 /
+    //   excluded = 除外した本の数 /
     //   noteKeys = notes の記録の数 (中身が空の記録も数える)
     _localCounts() {
         const u = this.userData || {};
@@ -4054,17 +4082,20 @@ class VirtualBookshelf {
             books: (this.books || []).length,
             shelves: (u.bookshelves || []).filter(b => !b.isSpecial).length,
             notes: Object.values(notes).filter(n => n && ((typeof n.memo === 'string' && n.memo.trim() !== '') || Number(n.rating) > 0)).length,
-            noteKeys: Object.keys(notes).length
+            noteKeys: Object.keys(notes).length,
+            excluded: ((u._storage && u._storage.exclusions) || []).length
         };
     }
 
     _localHasData() {
         const c = this._localCounts();
-        return c.books > 0 || c.shelves > 0 || c.noteKeys > 0;
+        return c.books > 0 || c.shelves > 0 || c.noteKeys > 0 || c.excluded > 0;
     }
 
-    // 読んだ保存先に、本・自分で作った本棚・ひとことと評価のどれも無いか (初期化だけ済んだ保存先)
+    // 読んだ保存先に、本・自分で作った本棚・ひとことと評価のどれも無いか (初期化だけ済んだ保存先)。
+    // Asayake アカウントでは、除外した本の番号だけが在る時も「在る」に数える (端末の物で黙って上書きしない・イシュー#1166)
     _loadedIsBlank(state) {
+        if (this.syncMethod === 'hub' && ((state.exclusions && state.exclusions.excludedASINs) || []).length > 0) return false;
         return ((state.library && state.library.books) || []).length === 0
             && ((state.bookshelvesMeta && state.bookshelvesMeta.bookshelves) || []).every(b => b.slug === 'all')
             && Object.keys(state.notes || {}).length === 0;
@@ -4078,6 +4109,21 @@ class VirtualBookshelf {
         if (SyncConfigManager.conflict()) return false;
         if (SyncConfigManager.destinationMark((this.syncConfig || {}).hub) === 'same') return false;
         return this._loadedIsBlank(state) && this._localHasData();
+    }
+
+    // 設定をアカウントの側だけで決める時 (イシュー#1166): 端末の物が別の人の物かもしれない時。端末の設定・並び順は1つも入れない。
+    // accepted = 中身の無いアカウントに端末の物を入れると、箱で答えた
+    _usesAccountSettingsOnly(accepted) {
+        return this.syncMethod === 'hub' && SyncConfigManager.deviceIsAnotherPersons({ accepted });
+    }
+
+    // アカウントの設定だけで組んだ設定 (アカウントに無い項目は、初めて使う人の値)。端末ごとの好みの控えも同じ値に替える
+    _accountSettings(state) {
+        const settings = { ...this._firstSettings, ...this._commonSettings(state.privateSettings || {}) };
+        const dev = {};
+        DEVICE_SETTING_KEYS.forEach(k => { if (settings[k] !== undefined) dev[k] = settings[k]; });
+        try { localStorage.setItem(DEVICE_SETTINGS_STORAGE_KEY, JSON.stringify(dev)); } catch (e) {}
+        return settings;
     }
 
     _syncBaseTarget() {
@@ -4166,9 +4212,16 @@ class VirtualBookshelf {
     }
 
     // 手元を丸ごと採る。保存先からは、手元に持たない値 (除外した本の書誌・main.json・all の internalId) だけを受け取る
-    _keepLocalOverLoaded(state) {
+    // accountSettings: 設定・本の並び順・ホームの並びは、手元の物を採らずアカウントの物にする (_usesAccountSettingsOnly・イシュー#1166)
+    _keepLocalOverLoaded(state, { accountSettings = false } = {}) {
         if (!this.userData._storage) this.userData._storage = {};
         const st = this.userData._storage;
+        if (accountSettings) {
+            this.userData.settings = this._accountSettings(state);
+            this.userData.bookOrder = {};
+            (this.userData.bookshelves || []).forEach(b => { if (b.isSpecial) b.books = (this.books || []).map(x => x.asin); this.userData.bookOrder[b.id] = b.books || []; });
+            delete st.main;
+        }
         // 手元を採るので、手元の除外した本の書誌は落とさない。保存先が空・保存先に書誌が無い時でも、続く書き出しの
         // library.json (除外を含む全書誌) に除外した本の書誌が入るようにする (イシュー#675)
         const loaded = (state.library && Array.isArray(state.library.books)) ? state.library.books : [];
@@ -4182,6 +4235,11 @@ class VirtualBookshelf {
         this._ensureAllShelf();
         if (!st.main && state.privateMain) st.main = state.privateMain;
         this._snapshotSyncedState();
+        if (accountSettings) {
+            // 端末の控えにも書く (書かないと、次に開いた時に前の人の設定が控えから戻る)
+            try { localStorage.setItem('virtualBookshelf_userData', JSON.stringify({ ...this.userData, _storage: this._storageForDevice(st) })); } catch (e) { console.error('localStorage 保存失敗:', e); }
+            this._applyReplacedSettings();
+        }
         if (this._isSyncReady()) this._scheduleSync();
         else this._markPendingLocal();
         return true;
@@ -4245,9 +4303,10 @@ class VirtualBookshelf {
             this._settleDestination({ release: true });
             // 止めていた表示を解く。上書きが書けたかどうかは、この後の保存がふつうに知らせる (イシュー#639)
             this._clearSyncFailure();
+            const accountSettings = this._usesAccountSettingsOnly(false); // 印を書き換える前に見る
             // 読んだ保存先を見たことにして、手元で上書きする
             this._writeSyncBase(state.library && state.library.exportDate, state.syncStamp);
-            this._keepLocalOverLoaded(state);
+            this._keepLocalOverLoaded(state, { accountSettings });
             return;
         }
         // 保存先を切り替えた直後 (控えが在る) に選ばずに閉じた: この保存先は使わない＝切り替える前に戻す (イシュー#1166)
@@ -4489,6 +4548,7 @@ class VirtualBookshelf {
     }
 
     async _initCloudSyncLoad(method) {
+        let accepted = false; // 空か中身の無いアカウントに、端末の物を入れると箱で答えた
         let answered = false; // 端末の物をこのアカウントに入れるかを、この読込の中で既に聞いた (聞き直さない)
         const adapter = this.storage.adapter;
         if (!(adapter instanceof HubStorageAdapter)) {
@@ -4520,6 +4580,7 @@ class VirtualBookshelf {
                         otherIsAccount: SyncConfigManager.markIsAccount(), email: hub.email
                     }));
                     if (!ok) return this._declineSwitch();
+                    accepted = true;
                     // 箱が出ている間に、ほかの端末がこのアカウントへ入れていないかを読み直す。空でなければ作り直さず、読込の場合分けへ進む (イシュー#1166)
                     format = await this.storage.detectFormat();
                     this.storage.releaseWrites();
@@ -4546,13 +4607,14 @@ class VirtualBookshelf {
                     otherIsAccount: SyncConfigManager.markIsAccount(), email: hub.email
                 }));
                 if (!ok) return this._declineSwitch();
+                accepted = true;
                 // 箱が出ている間に、ほかの端末が入れた物を読み落とさない (イシュー#1166)
                 ticket = this._beginLoadRead();
                 state = await this.storage.loadAll();
                 this.storage.releaseWrites();
             }
             const fpBefore = this._renderFingerprint();
-            const loaded = this._applyLoadedState(state, { ticket });
+            const loaded = this._applyLoadedState(state, { ticket, accepted });
             // 前の保存先の読み・追い越された読み (イシュー#940): 当てていない。表示と同期欄は今の読みに任せる
             if (loaded === 'stale') return;
             this._markLoaded();
@@ -4908,11 +4970,13 @@ class VirtualBookshelf {
     }
 
     // opts.adoptRemote: 利用者が「保存先の内容を読み込む」を選んだ時 (決め方を通さずに保存先を採る)
+    // opts.accepted: 中身の無いアカウントに端末の物を入れると、箱で答えた (_usesAccountSettingsOnly)
     // opts.ticket: 読み始めの控え (_beginLoadRead)。前の保存先の読み・追い越された読みは当てずに 'stale' を返す
     //   (真の値＝呼び手は「読めなかった」の知らせを出さない。呼び手は 'stale' なら表示も同期欄も触らずに戻る・イシュー#940)
     _applyLoadedState(state, opts = {}) {
         if (SyncConfigManager.pageMoved()) return 'stale'; // 別のタブで保存先が替わった: 前の保存先の中身を端末に書かない (イシュー#1166)
         if (!state.allBookshelf) return false;
+        const accountSettings = this._usesAccountSettingsOnly(opts.accepted === true && this._loadedIsBlank(state)); // 端末の印を書き換える前に見る
         // 手元に未反映の編集がある時は、ここで保存先の内容を採らない (イシュー#602)。
         // 以前は未反映の印がある時だけ本棚の並び/所属とメモを手元優先にしていたが、本の追加・本棚の作成/削除・
         // 除外は保存先に戻っていた。手元を丸ごと採るか、利用者に選ばせる
@@ -4921,7 +4985,7 @@ class VirtualBookshelf {
             if (decision === 'stale') return 'stale';
             if (opts.ticket) this._loadAppliedSeq = Math.max(this._loadAppliedSeq || 0, opts.ticket.readSeq || 0);
             this._lastLoadDecision = decision;
-            if (decision === 'local' || decision === 'held') return this._keepLocalOverLoaded(state);
+            if (decision === 'local' || decision === 'held') return this._keepLocalOverLoaded(state, { accountSettings });
             if (decision === 'ask') { this._holdForLoadConflict(state); return true; }
         }
         this._lastLoadDecision = 'remote';
@@ -4998,10 +5062,10 @@ class VirtualBookshelf {
         //   端末ごとの見た目の好み → 常に手元 (同期先の値は使わない)
         //   共通設定 → キーごとの更新時刻 (_updatedAt) で新しい方。時刻が同じ/無い時は同期先 (従来どおり)
         let _localWon = false;
-        const currentSettings = this.userData?.settings || {};
+        const currentSettings = accountSettings ? this._accountSettings(state) : (this.userData?.settings || {});
         const remoteSettings = this._commonSettings(state.privateSettings || {});
         // 利用者が「保存先の内容を読み込む」を選んだ時は、手元の方が新しい項目も採らない (イシュー#602)
-        const localTs = opts.adoptRemote ? {} : (currentSettings._updatedAt || {});
+        const localTs = (opts.adoptRemote || accountSettings) ? {} : (currentSettings._updatedAt || {});
         const remoteTs = remoteSettings._updatedAt || {};
         const mergedSettings = { ...currentSettings, ...remoteSettings };
         Object.keys(localTs).forEach(k => {
@@ -5075,6 +5139,7 @@ class VirtualBookshelf {
             const removed = _priorLocal.bookshelves.filter((b) => !loadedKeys.has(this.bookshelfManager._keyOf(b)));
             if (removed.length) this._leaveRemovedShelf(removed).catch((e) => console.error('_leaveRemovedShelf (読み直し):', e));
         }
+        if (accountSettings) this._applyReplacedSettings();
         return true;
     }
 
@@ -6908,7 +6973,7 @@ class VirtualBookshelf {
             const msg = this._syncErrorMsg || '保存中にエラーが起きました。「確認」から保存先を確かめてください。';
             rows.push(`<div class="status-row status-warn">${ico('alert-triangle')}<span class="status-msg">${BookshelfEscape.escapeHtml(msg)}</span><button class="status-btn" data-status-action="open-sync" type="button">確認</button></div>`);
         }
-        const html = rows.join('');
+        const html = rows.join('') + (this._loadFailureInSettings() ? '<!-- settings -->' : ''); // 行が同じでも、置く所が替わったら描き直す
         if (bar._statusHtml !== html) {
             // 中身が変わった時だけ描き直す (30秒ごと・focus の再評価で、開いている面の背後の inert や帯を作り直さない)
             bar._statusHtml = html;
@@ -6946,6 +7011,12 @@ class VirtualBookshelf {
         place();
     }
 
+    // 起動の読込の失敗の行を、設定の前に出すか。「同期」の項目には同じ文と［再試行］の行が在るので、そこでは出さない (イシュー#1166)
+    _loadFailureInSettings() {
+        const modal = document.getElementById('settings-modal');
+        return !!(this._initLoadFailed && modal && modal.classList.contains('show') && !document.querySelector('#sync-section.pane-active'));
+    }
+
     // 状態バーの行を、変わった行だけ入れ替える。変わらない行と帯 (.status-urgent) は外しも動かしもしない (イシュー#1128):
     // 押している間に別の行 (「最新のデータを確認中」等) が出入りしても、押したボタンが残って click が届く
     _patchStatusRows(bar, rows) {
@@ -6966,8 +7037,10 @@ class VirtualBookshelf {
             t.innerHTML = html;
             return { html, el: t.content.firstElementChild };
         });
-        // 保存の失敗・未保存の行 (data-sync-failure の有無だけで決める・イシュー#660) は、面より前の帯にまとめる
-        const isUrgent = (r) => r.el.hasAttribute('data-sync-failure');
+        // 保存の失敗・未保存の行 (data-sync-failure・イシュー#660) は、面より前の帯にまとめる。起動の読込の失敗の行は、設定を開いている間だけ
+        // 同じ帯に移す (行は1つのまま。本棚とホームでは今までの所に出る・イシュー#1166)
+        const inSettings = this._loadFailureInSettings();
+        const isUrgent = (r) => r.el.hasAttribute('data-sync-failure') || (inSettings && r.el.hasAttribute('data-load-failure'));
         const urgent = made.filter(isUrgent);
         let wrap = bar.querySelector(':scope > .status-urgent');
         if (urgent.length && !wrap) {

@@ -1876,6 +1876,7 @@ class _SettingsMethods {
         if (backBtn) backBtn.hidden = false;
         this._renderSettingsCategory(id);
         if (body) body.scrollTop = 0;
+        this._updateStatusBar(); // 読込の失敗の行の置き場所 (_loadFailureInSettings・イシュー#1166)
     }
 
     // 頭の題。アイコンはパソコンだけ出す (狭い幅は css が隠す)
@@ -1899,6 +1900,7 @@ class _SettingsMethods {
         if (titleEl) this._setSettingsTitle(titleEl, '設定');
         const backBtn = document.getElementById('settings-back');
         if (backBtn) backBtn.hidden = true;
+        this._updateStatusBar(); // 読込の失敗の行の置き場所 (_loadFailureInSettings・イシュー#1166)
     }
 
     // 設定の、項目のページを見ている間か (上に別のページや窓が載っていない事は呼び手が見る)

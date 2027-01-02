@@ -63,22 +63,32 @@ export const ratingIn = (hub, asin) => (((parsed(hub, NOTES) || {}).notes || {})
 export const writesOf = (hub) => hub.requests.filter((r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method) && !r.path.startsWith('login:')).length;
 export const sentOf = (hub) => ({ writes: writesOf(hub), files: hub.files.size });
 
-/** 印の無い端末の中身 (アプリの控えの形) を、そのタブで最初の1回だけ入れる */
-async function seedDevice(page, { books = 0, shelves = 0, notes = 0 }) {
+/** 除外した本 (端末の控えに、番号と書誌の両方が在る) */
+export const EXCLUDED = { asin: 'B0EXCLUD01', title: '除外した本', authors: '除外の著者', acquiredTime: 1700000000000, readStatus: 'UNKNOWN', productImage: '' };
+/** 前の保存先の印。GitHub とフォルダの印は、ここで値を書き込む (A の印を本物の道で付ける形は prepare の other) */
+export const MARK = { account: `hub|${HUB_BASE}|${PERSON.A.uid}`, github: 'github|prev-owner|prev-repo|main|', folder: 'local:prev-folder' };
+
+/** 端末の中身 (アプリの控えの形) を、そのタブで最初の1回だけ入れる。settings は保存先にも送る設定・prefs は端末ごとの好み・
+ *  markTarget は前の保存先の印 (無ければ、どこにも合わせた事の無い端末) */
+async function seedDevice(page, { books = 0, shelves = 0, notes = 0, excluded = false, settings = {}, prefs = null, markTarget = null }) {
     const list = booksOf('X', books);
     const asins = list.map((b) => b.asin);
     const noteRows = Array.from({ length: notes }, (_, i) => [booksOf('X', i + 1)[i].asin, i % 2 ? { memo: 'Xのひとこと' } : { rating: 3 }]);
     const userData = {
         bookshelves: [{ id: 'all', internalId: 'allX00001', name: 'すべての本', iconName: 'library', description: '', isSpecial: true, books: asins },
             ...Array.from({ length: shelves }, (_, i) => ({ id: `own-x${i + 1}`, internalId: `ownX0000${i + 1}`, name: `Xの本棚${i + 1}`, iconName: 'library', description: '', books: [] }))],
-        notes: Object.fromEntries(noteRows), settings: { version: '2.0' }, bookOrder: { all: asins }, version: '2.0', _storage: { allInternalId: 'allX00001', exclusions: [] }
+        notes: Object.fromEntries(noteRows), settings: { version: '2.0', ...settings }, bookOrder: { all: asins }, version: '2.0',
+        _storage: { allInternalId: 'allX00001', exclusions: excluded ? [EXCLUDED.asin] : [], ...(excluded ? { excludedBooks: [EXCLUDED] } : {}) }
     };
-    await page.addInitScript(([u, l]) => {
+    await page.addInitScript(([u, l, p, b]) => {
         if (sessionStorage.getItem('device1166')) return;
         sessionStorage.setItem('device1166', '1');
         localStorage.setItem('virtualBookshelf_userData', u);
         localStorage.setItem('virtualBookshelf_library', l);
-    }, [JSON.stringify(userData), JSON.stringify({ books: list, metadata: { totalBooks: list.length } })]);
+        if (p) localStorage.setItem('virtualBookshelf_deviceSettings', p);
+        if (b) localStorage.setItem('virtualBookshelf_syncBase', b);
+    }, [JSON.stringify(userData), JSON.stringify({ books: list, metadata: { totalBooks: list.length } }), prefs && JSON.stringify(prefs),
+        markTarget && JSON.stringify({ target: markTarget, exportDate: '2026-12-01T00:00:00.000Z', stamp: null })]);
 }
 
 /** 出た知らせと箱の字を、読み直しをまたいで全部残す (短い間だけ出る物も落とさない) */
@@ -148,7 +158,7 @@ export async function prepare(page, { mark, device = {}, ownBooks = 5, extras = 
     const gate = { failReads: false, failAll: false };
     await page.route(`${HUB_BASE}/data/**`, (route) => (gate.failAll || (gate.failReads && ['GET', 'HEAD'].includes(route.request().method())) ? route.abort('internetdisconnected') : route.fallback()));
     if (mark === 'none') {
-        if (device.books || device.shelves || device.notes) await seedDevice(page, device);
+        if (Object.keys(device).length) await seedDevice(page, device);
         if (account === 'data') fillAccount(hub, 'B', 3);
         if (account === 'blank') fillBlankAccount(hub);
         await bootAppForTest(page);
