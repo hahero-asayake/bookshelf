@@ -5,6 +5,7 @@
 // 確認の文 (H5 削除・H6 除外・H7 外す・M7 移動) は confirmDialog を「文を記録してキャンセル」に差し替えて読む
 // (確認の中身は描いた文のまま・押した後の処理は走らせない)。
 import { test, expect } from './helpers/test-base.js';
+import { addByDetailPicker, detailAdd, detailPickerNames } from './helpers/shelf-picker.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -75,7 +76,7 @@ async function openDetailEdit(page, asin) {
     const pane = page.locator('.bd-section[data-section="bookshelves"]').filter({ visible: true }).first();
     await expect(pane).toBeVisible();
     await page.locator('.edit-mode-btn').filter({ visible: true }).first().click();
-    await expect(page.locator('.bookshelf-select').filter({ visible: true }).first()).toBeVisible();
+    await expect(detailAdd(page)).toBeVisible();
 }
 
 // イシュー#749: 一括の「本棚に追加」の吹き出しを、画面に対する矩形で測る (行の fits だけだと箱ごと広がった時に通ってしまう)
@@ -136,17 +137,15 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
             // H6: 漫画 / SF のチップの［外す］→ 確認の文
             await page.locator('.bd-chip[data-bookshelf-id="s09"] .bd-chip-remove').filter({ visible: true }).first().click();
             await expect.poll(() => page.evaluate(() => window.__confirms.join('\n'))).toContain('を「漫画 / SF」から外しますか？');
-            // H1: 選択肢の文字 (本150 はどの本棚にも入っていない)
+            // H1: 小窓の行の文字 (本150 はどの本棚にも入っていない)
             await openDetailEdit(page, asinOf(150));
-            const opts = await page.locator('.bookshelf-select').filter({ visible: true }).first().locator('option').allTextContents();
+            const opts = await detailPickerNames(page);
             expect(opts).toEqual(expect.arrayContaining(['小説 / SF', '漫画 / SF', '小説 / SF / 海外', '小説']));
             // H3: 「漫画 / SF」に追加 → 通知
-            await page.locator('.bookshelf-select').filter({ visible: true }).first().selectOption('s09');
-            await page.locator('.add-to-bookshelf').filter({ visible: true }).first().click();
+            await addByDetailPicker(page, 's09');
             await expect(toastText(page, '「漫画 / SF」と親の本棚（')).toBeVisible();
             // (c) 長いパス s18 への追加の通知は根の側が省かれ、自身が残る
-            await page.locator('.bookshelf-select').filter({ visible: true }).first().selectOption('s18');
-            await page.locator('.add-to-bookshelf').filter({ visible: true }).first().click();
+            await addByDetailPicker(page, 's18');
             await expect(toastText(page, `「… / ${LONG_SELF}」と親の本棚（`)).toBeVisible();
             // 本棚の名前 (「…」の閉じ括弧まで) が2行までに収まる (SHELF_LABEL_TEXT_MAX の確かめ・イシュー#746 step1 の申し送り。
             // イシュー#964 で親の本棚を改行の2行目から同じ1文に入れた＝測る範囲は名前の閉じ括弧まで)
@@ -162,10 +161,12 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
                 return new Set(Array.from(r.getClientRects()).map((x) => Math.round(x.top))).size;
             }, LONG_SELF);
             expect(mainLines).toBeLessThanOrEqual(2);
-            // H8: 子孫のある「小説」へ追加 → 子孫の選択の行がパス
-            await page.locator('.bookshelf-select').filter({ visible: true }).first().selectOption('s01');
-            await page.locator('.add-to-bookshelf').filter({ visible: true }).first().click();
-            await expect(page.locator('#descendants-pick-modal')).toBeVisible();
+            // 子孫のある「小説」へ追加しても、子の本棚の窓は開かない (イシュー#1215)。窓の部品は残っているので、行のパスは直に開いて見る (H8)
+            await openDetailEdit(page, asinOf(149));
+            await addByDetailPicker(page, 's01');
+            await expect(toastText(page, '「小説」に追加しました。')).toBeVisible();
+            await expect(page.locator('#descendants-pick-modal')).toBeHidden();
+            await page.evaluate(() => { const b = window.bookshelf; b._chooseDescendantsToAddTo(b.bookshelfManager.getDescendants(b.bookshelfManager.getBySlug('s01').internalId)); });
             await expect.poll(async () => (await shelfPaths(page, '#descendants-pick-list .shelf-path')).map((x) => x.text)).toEqual(expect.arrayContaining(['小説 / SF', '小説 / SF / 海外', '小説 / ミステリー / 古典']));
             await page.locator('#descendants-pick-skip').click();
         });
@@ -299,8 +300,7 @@ for (const [label, vp, mobile] of [['スマホ390', { width: 390, height: 844 },
             const chipTexts = await page.locator('.bd-chip').filter({ visible: true }).allTextContents();
             expect(chipTexts.map((t) => t.replace('外す', '').trim()).filter((t) => t === 'SF').length).toBe(2);
             await openDetailEdit(page, asinOf(150));
-            await page.locator('.bookshelf-select').filter({ visible: true }).first().selectOption('s09');
-            await page.locator('.add-to-bookshelf').filter({ visible: true }).first().click();
+            await addByDetailPicker(page, 's09');
             await expect(toastText(page, '「SF」と親の本棚（')).toBeVisible();
             await page.evaluate(() => window.bookshelf.switchBookshelf('s09'));
             await expect(page.locator('#current-bookshelf-title')).toHaveText('SF');

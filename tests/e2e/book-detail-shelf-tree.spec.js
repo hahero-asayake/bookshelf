@@ -5,6 +5,7 @@
 // 揃いは座標で確かめる (getBoundingClientRect・許すずれ 0.5px・#753 の align753 の項目＋(g) 開閉の欄)。
 // 文字の高さに依る絶対値は比べない (#748)。高さは同じ実行の中で、畳んだ時と開いた時を比べる。
 import { test, expect } from './helpers/test-base.js';
+import { addByDetailPicker, detailAdd } from './helpers/shelf-picker.js';
 import { devices } from '@playwright/test';
 import { readFileSync, appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -68,7 +69,7 @@ async function openDetail(page, asin, { edit = false, mobile = false } = {}) {
     await expect(sec(page)).toBeVisible();
     if (edit) {
         await press(page, page.locator('.edit-mode-btn').filter({ visible: true }).first(), mobile);
-        await expect(page.locator('.bookshelf-select').filter({ visible: true }).first()).toBeVisible();
+        await expect(detailAdd(page)).toBeVisible();
     }
 }
 
@@ -235,8 +236,7 @@ for (const [label, mobile, use] of [
             await boot(page);
             await openDetail(page, B001, { edit: true, mobile });
             expect(await rows(page)).toEqual(['0:s01(2)', '0:s02(1)']);
-            await sec(page).locator('.bookshelf-select').selectOption('s20');
-            await press(page, sec(page).locator('.add-to-bookshelf'), mobile);
+            await addByDetailPicker(page, 's20');
             await expect(page.locator('.toast', { hasText: 'と親の本棚（小説 / ミステリー' })).toBeVisible({ timeout: 5000 });
             await expect(row(page, 's20')).toBeVisible();
             expect(await rows(page)).toEqual(['0:s01(4v)', '1:s07(1)', '1:s08(1v)', '2:s20', '0:s02(1)']);

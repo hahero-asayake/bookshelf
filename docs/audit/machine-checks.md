@@ -39,7 +39,7 @@
 | popover-filter / popover-display / popover-search | ヘッダーのポップオーバー3種 | — | ヘッダーのポップオーバー 3 種 | 全部 |
 | shelf-cond | 効いている条件の帯（その帯の中だけを測る） | — | — | 全部 |
 | bulk-bar | 本を選択している時の帯（その帯の中だけを測る） | bulk-bar | 本を選択している時の帯 | 全部 |
-| bulk-shelf-popover | まとめて本棚に入れるポップオーバー | — | — | 全部 |
+| bulk-shelf-popover | ［本棚に追加］の小窓 | — | ［本棚に追加］の小窓 | 全部 |
 | book-detail | 本の詳細（PCは右ペイン・スマホはシート） | — | 本詳細シート (SP) | 全部 |
 | bd-section-menu | 本の詳細の節のつまみのメニュー（そのメニューの中だけを測る） | — | 本の詳細の節のつまみのメニュー | 全部 |
 | book-memo | 長文メモエディタ | book-memo-modal | 長文メモエディタ | 全部 |

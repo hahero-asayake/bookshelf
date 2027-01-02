@@ -69,7 +69,9 @@ function makeApp() {
         // 追加・外すの処理 (bookshelf.js 側) は、呼ばれた引数だけを記録する
         addCalls: [],
         removeCalls: [],
-        addBookToBookshelf(asin) { this.addCalls.push([asin]); },
+        addBookToBookshelf(asin, shelf) { this.addCalls.push([asin, shelf]); },
+        _openShelfPicker(o) { this.picker = o; },
+        _closeShelfPicker() {},
         removeFromBookshelf(asin, bookshelfId) { this.removeCalls.push([asin, bookshelfId]); },
     });
     return app;
@@ -77,10 +79,10 @@ function makeApp() {
 
 const section = () => document.querySelector('#book-detail-pane .bd-section[data-section="bookshelves"] .bd-section-body');
 const chipNames = () => Array.from(section().querySelectorAll('.bd-chip')).map((c) => c.textContent.replace('外す', '').trim());
-const optionValues = () => Array.from(section().querySelectorAll('.bookshelf-select option')).map((o) => o.value).filter(Boolean);
+const addButton = () => section().querySelector('.bd-shelf-add');
 const shelf = (app, id) => app.userData.bookshelves.find((s) => s.id === id);
 
-describe('本の詳細の本棚のチップと選択肢の書き換え (イシュー#620)（前の形）', () => {
+describe('本の詳細の本棚のチップと［本棚に追加］の書き換え (イシュー#620)（前の形）', () => {
     beforeEach(() => mountDom());
 
     it.each([['閲覧モード', false], ['編集モード', true]])('%s: データを変えずに書き換えると、本棚セクションは描画とまったく同じ', (_label, edit) => {
@@ -91,41 +93,42 @@ describe('本の詳細の本棚のチップと選択肢の書き換え (イシ�
         expect(section().innerHTML).toBe(rendered);
     });
 
-    it('編集モード: 所属を足すとチップが増えて選択肢から消え、候補が0になると追加欄が消える', () => {
+    it('編集モード: 所属を足すとチップが増え、全部の本棚に入れた後も［本棚に追加］は残る', () => {
         const app = makeApp();
         app.showBookDetail(book, true);
         expect(chipNames()).toEqual(['棚A']);
-        expect(optionValues()).toEqual(['shelf-b', 'shelf-c']);
+        expect(addButton()).not.toBeNull();
 
         shelf(app, 'shelf-b').books.push(ASIN);
         app._applyDetailShelvesEverywhere([ASIN]);
         expect(chipNames()).toEqual(['棚A', '棚B']);
-        expect(optionValues()).toEqual(['shelf-c']);
 
         shelf(app, 'shelf-c').books.push(ASIN);
         app._applyDetailShelvesEverywhere([ASIN]);
         expect(chipNames()).toEqual(['棚A', '棚B', '棚C']);
-        expect(section().querySelector('.bd-add-bookshelf')).toBeNull();
+        expect(addButton()).not.toBeNull();
     });
 
-    it('閲覧モード: 所属が無くなると「どの本棚にも入っていません。」になり、追加欄は出ない', () => {
+    it('閲覧モード: 所属が無くなると「どの本棚にも入っていません。」になり、［本棚に追加］は出ない', () => {
         const app = makeApp();
         app.showBookDetail(book, false);
         shelf(app, 'shelf-a').books = [ASIN2];
         app._applyDetailShelvesEverywhere([ASIN]);
         expect(chipNames()).toEqual([]);
         expect(section().textContent).toContain('どの本棚にも入っていません。');
-        expect(section().querySelector('.bookshelf-select')).toBeNull();
+        expect(addButton()).toBeNull();
     });
 
-    it('書き換えた後の「追加」と［外す］を押すと、追加・外すの処理が正しい引数で1回ずつ呼ばれる', () => {
+    it('書き換えた後の［本棚に追加］で選んだ時と［外す］を押した時に、追加・外すの処理が正しい引数で1回ずつ呼ばれる', () => {
         const app = makeApp();
         app.showBookDetail(book, true);
         shelf(app, 'shelf-b').books.push(ASIN);
         app._applyDetailShelvesEverywhere([ASIN]);
 
-        section().querySelector('.add-to-bookshelf').click();
-        expect(app.addCalls).toEqual([[ASIN]]);
+        addButton().click();
+        expect(app.picker.anchor()).toBe(addButton());
+        app.picker.onPick('shelf-c');
+        expect(app.addCalls).toEqual([[ASIN, 'shelf-c']]);
 
         section().querySelector('.remove-from-bookshelf[data-bookshelf-id="shelf-b"]').click();
         expect(app.removeCalls).toEqual([[ASIN, 'shelf-b']]);

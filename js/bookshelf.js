@@ -1868,11 +1868,9 @@ class VirtualBookshelf {
         document.getElementById('bulk-end')?.addEventListener('click', () => this._exitSelectMode());
         document.getElementById('bulk-more')?.addEventListener('click', (e) => this._toggleBulkMoreMenu(e.currentTarget));
 
-        // Esc は1回で1つ: 帯の小窓 → 選択の状態。上に開いた面・絞り込みの面・本の詳細が在る間は、そちらの Esc に任せる (イシュー#1125)
+        // 選択の状態の Esc。上に開いた面 (帯の小窓・「…」も)・絞り込みの面・本の詳細が在る間は、そちらの Esc に任せる (イシュー#1125)
         window.Surface.onEsc(document, (e) => {
             if (e.defaultPrevented || !this.selectMode || !document.body.classList.contains('app-view-bookshelf')) return;
-            const pop = document.getElementById('bulk-shelf-popover');
-            if (pop && !pop.hidden) { this._closeBulkShelfPopover(); document.getElementById('bulk-add-shelf').focus({ preventScroll: true }); e.preventDefault(); return; }
             if (((this._overlays() && this._overlays().stack) || []).length || !this._selectFaceOnTop()) return;
             this._exitSelectMode();
             e.preventDefault();
@@ -1887,31 +1885,11 @@ class VirtualBookshelf {
         const removeShelfBtn = document.getElementById('bulk-remove-shelf');
         if (removeShelfBtn) removeShelfBtn.addEventListener('click', () => this._bulkRemoveFromShelf());
 
-        const addBtn = document.getElementById('bulk-add-shelf');
-        const addPop = document.getElementById('bulk-shelf-popover');
-        if (addBtn && addPop) {
-            addBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const willShow = addPop.hidden;
-                addPop.hidden = !willShow;
-                this._markBulkFace(willShow);
-                if (willShow) { this._renderBulkShelfList(); this._placeBulkShelfPopover(); }
-            });
-            document.getElementById('bulk-shelf-new').addEventListener('click', () => this._bulkAddNewShelf());
-            window.Surface.onOutside((e) => {
-                if (!addPop.hidden && window.Surface.isOutside(e, addPop, addBtn)) this._closeBulkShelfPopover();
-            });
-            // 位置は fixed (イシュー#749)。開いている間は、画面の幅が変わった時と外側がスクロールした時に置き直す
-            // (前の absolute と同じく、ボタンについて動く)。吹き出しの中のスクロールは除く。rAF でまとめる。
-            let placeRaf = null;
-            const replace = (e) => {
-                if (addPop.hidden || placeRaf) return;
-                if (e && e.type === 'scroll' && e.target instanceof Node && addPop.contains(e.target)) return;
-                placeRaf = requestAnimationFrame(() => { placeRaf = null; this._placeBulkShelfPopover(); });
-            };
-            window.addEventListener('resize', replace);
-            document.addEventListener('scroll', replace, { capture: true, passive: true });
-        }
+        document.getElementById('bulk-add-shelf')?.addEventListener('click', () => this._openShelfPicker({
+            anchor: () => document.getElementById('bulk-add-shelf'),
+            onPick: (internalId) => this._bulkAddToShelf(internalId),
+        }));
+        document.getElementById('bulk-shelf-new')?.addEventListener('click', () => this._pickerAddNewShelf());
     }
 
     _toggleSelectMode() { if (this.selectMode) this._exitSelectMode(); else this._enterSelectMode(); }
@@ -1984,7 +1962,7 @@ class VirtualBookshelf {
         this._flushListTail(); // 段階描画でまだ置いていないカードの印も外す (イシュー#1103)
         if (this.selectedAsins) this.selectedAsins.clear();
         document.querySelectorAll('.book-item.selected').forEach(el => el.classList.remove('selected'));
-        this._closeBulkShelfPopover();
+        this._closeShelfPicker();
         this._updateBulkBar();
     }
 
@@ -2152,11 +2130,52 @@ class VirtualBookshelf {
     // 帯の「…」・小窓が開いている印。知らせと同じ場所に開くので、css が開いている間だけ知らせを隠す
     _markBulkFace(on) { document.body.classList.toggle('bulk-face-open', on); }
 
-    _closeBulkShelfPopover() {
+    /**
+     * ［本棚に追加］の小窓 (#bulk-shelf-popover)。選択の帯と本の詳細の両方から、同じ1つを使う (イシュー#1215)。
+     * anchor = 押したボタンを返す関数 (開いている間に描き直されても、今のボタンに付く)・onPick = 選んだ本棚の internalId を受ける。
+     * 開け閉めは帯の「…」と同じ: 重なりの管理役に載せ、Esc と外側で小窓だけを閉じて、押したボタンへ戻る。もう一度押すと閉じる
+     */
+    _openShelfPicker({ anchor, onPick }) {
+        if (this._shelfPicker) { this._closeShelfPicker(); return; }
         const pop = document.getElementById('bulk-shelf-popover');
-        if (!pop || pop.hidden) return;
-        pop.hidden = true;
+        if (!pop || !anchor()) return;
+        const offs = [];
+        const onKey = (e) => { if (window.Surface.isEsc(e)) { e.preventDefault(); e.stopPropagation(); this._closeShelfPicker(); } };
+        // 位置は fixed (イシュー#749)。画面の幅が変わった時と、外側がスクロールした時に置き直す。小窓の中のスクロールは除く
+        let raf = null;
+        const replace = (e) => {
+            if (raf || (e.type === 'scroll' && e.target instanceof Node && pop.contains(e.target))) return;
+            raf = requestAnimationFrame(() => { raf = null; this._placeShelfPicker(); });
+        };
+        this._shelfPicker = { anchor, onPick, off: () => offs.forEach((f) => f()) };
+        pop.hidden = false;
+        this._markBulkFace(true);
+        anchor().setAttribute('aria-expanded', 'true');
+        this._renderBulkShelfList();
+        this._overlays().open(pop, { kind: 'menu', hist: false, showClass: null, size: 'none', focus: () => pop.querySelector('button'), opener: anchor, onClose: () => this._closeShelfPicker() });
+        this._placeShelfPicker();
+        offs.push(window.Surface.onOutside((e) => { if (window.Surface.isOutside(e, pop) && !anchor()?.contains(e.target)) this._closeShelfPicker(); }, true));
+        document.addEventListener('keydown', onKey, true);
+        offs.push(() => document.removeEventListener('keydown', onKey, true));
+        window.addEventListener('resize', replace);
+        offs.push(() => window.removeEventListener('resize', replace));
+        document.addEventListener('scroll', replace, { capture: true, passive: true });
+        offs.push(() => document.removeEventListener('scroll', replace, { capture: true }));
+        pop.querySelector('button').focus({ preventScroll: true });
+    }
+
+    _closeShelfPicker() {
+        const open = this._shelfPicker;
+        if (!open) return; // 管理役の onClose からも呼ばれる
+        this._shelfPicker = null;
+        open.off();
         this._markBulkFace(false);
+        open.anchor()?.setAttribute('aria-expanded', 'false');
+        const pop = document.getElementById('bulk-shelf-popover');
+        const inside = pop.contains(document.activeElement);
+        this._overlays().close('bulk-shelf-popover', { reason: 'button' });
+        pop.hidden = true;
+        if (inside) open.anchor()?.focus({ preventScroll: true });
     }
 
     _renderBulkShelfList() {
@@ -2170,27 +2189,28 @@ class VirtualBookshelf {
                 <span class="bs-popover-name">${(window.BookshelfUI && window.BookshelfUI.shelfPathHtml ? window.BookshelfUI.shelfPathHtml(this.bookshelfManager, bs) : BookshelfEscape.escapeHtml(bs.name))}</span>
             </button>`).join('');
         host.querySelectorAll('[data-bs-internal]').forEach(btn => {
-            btn.addEventListener('click', () => this._bulkAddToShelf(btn.dataset.bsInternal));
+            btn.addEventListener('click', () => {
+                const pick = this._shelfPicker?.onPick;
+                this._closeShelfPicker();
+                if (pick) pick(btn.dataset.bsInternal);
+            });
         });
         requestAnimationFrame(() => {
             if (window.BookshelfUI && window.BookshelfUI.fitShelfPaths) window.BookshelfUI.fitShelfPaths(host); // イシュー#746 (T1)
-            this._placeBulkShelfPopover(); // T1 で幅が縮むと真ん中がずれるので置き直す (イシュー#749)
+            this._placeShelfPicker(); // T1 で幅が縮むと真ん中がずれるので置き直す (イシュー#749)
         });
     }
 
-    // 一括の「本棚に追加」の吹き出しを、ボタンの下・画面の内側へ置く (イシュー#749)。開いていなければ何もしない。
+    // 小窓を、押したボタンの下・画面の内側へ置く (イシュー#749)。開いていなければ何もしない。
     // 位置決めは共通の _placeAnchoredMenu に任せる (座標をここで書かない)。
-    _placeBulkShelfPopover() {
-        const btn = document.getElementById('bulk-add-shelf');
-        const pop = document.getElementById('bulk-shelf-popover');
-        if (!btn || !pop || pop.hidden) return;
-        this._placeAnchoredMenu(btn, pop);
+    _placeShelfPicker() {
+        const btn = this._shelfPicker?.anchor();
+        if (btn) this._placeAnchoredMenu(btn, document.getElementById('bulk-shelf-popover'));
     }
 
     // 小窓の［本棚を追加］(設計書24 K-5 候95): 左の列の「＋」と同じ道。戻った時に選択は残る
-    _bulkAddNewShelf() {
-        this._closeBulkShelfPopover();
-        document.getElementById('bulk-add-shelf').focus({ preventScroll: true }); // 追加の画面を閉じた後に戻る所
+    _pickerAddNewShelf() {
+        this._closeShelfPicker(); // 開いた時のボタンへ戻る＝追加の画面を閉じた後に戻る所
         this.showBookshelfForm();
     }
 
@@ -2202,13 +2222,13 @@ class VirtualBookshelf {
         const dest = this._addToShelfWithParents(asins, internalId);
         await this.saveUserData();
         this._applyDetailShelvesEverywhere(asins); // 開いている詳細の本棚のチップ (イシュー#620)
-        this._afterBulkOp(); // 小窓もここで閉じる
+        this._afterBulkOp();
         if (typeof this.renderBookshelfList === 'function') this.renderBookshelfList();
         if (typeof this._renderSidebarTree === 'function') this._renderSidebarTree();
         toast(`${asins.length}冊を${dest}に追加しました。`);
     }
 
-    // 本を本棚に入れる口 (選択の「本棚に追加」と、本棚の画面からの手動の追加で共通・イシュー#1129)。親の本棚にも入れる (子は親の一部)。
+    // 本を本棚に入れる口 (選択の帯と本の詳細の［本棚に追加］、本棚の画面からの手動の追加で共通・イシュー#1129)。親の本棚にも入れる (子は親の一部)。
     // 返り値は知らせに出す行き先の字。親のうち「すべての本」等の特殊な本棚は出さない (どの本も入っている＝言う意味が無い・イシュー#964)
     _addToShelfWithParents(asins, internalId) {
         const bm = this.bookshelfManager;
@@ -7820,62 +7840,26 @@ class VirtualBookshelf {
         this.switchBookshelf('all', { replace: true });
     }
 
-    async addBookToBookshelf(asin) {
-        // select は id ではなく class + data-asin で描画される (showBookDetail の addBookshelfHtml 参照)
-        const bookshelfSelect = document.querySelector(`.bookshelf-select[data-asin="${CSS.escape(asin)}"]`);
-        if (!bookshelfSelect) {
-            toast('本棚が選ばれていません。');
-            return;
-        }
-        const bookshelfId = bookshelfSelect.value;
-
-        if (!bookshelfId) {
-            toast('本棚が選ばれていません。');
-            return;
-        }
-
-        const bookshelf = this.bookshelfManager.getBySlug(bookshelfId);
-        if (!bookshelf) {
+    /** 本の詳細の［本棚に追加］で、本棚を1つ押した時 (イシュー#1215)。親の本棚にも入れる。子の本棚へは入れない (窓も開かない) */
+    async addBookToBookshelf(asin, internalId) {
+        const shelf = this.bookshelfManager.getById(internalId);
+        if (!shelf) {
             toast('本棚が見つかりません。');
             return;
         }
-
-        if ((bookshelf.books || []).includes(asin)) {
-            toast(`この本は「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」に入っています。`);
+        if ((shelf.books || []).includes(asin)) {
+            toast(`この本は「${this.bookshelfManager.getShelfTextLabel(shelf)}」に入っています。`);
             return;
         }
-
-        // サブセット制約: 祖先で本を含んでいない本棚は自動追加
-        const ancestors = this.bookshelfManager.getAncestors(bookshelf.internalId);
-        const ancestorsToAdd = ancestors.filter(a => !(a.books || []).includes(asin));
-
-        // 子孫がいれば「子の本棚にも追加するか」プロンプト（Phase 2 では prompt 簡易UI）
-        const descendants = this.bookshelfManager.getDescendants(bookshelf.internalId);
-        const propagateTo = await this._chooseDescendantsToAddTo(descendants);
-
-        // 祖先 + 自身 + 選択した子孫 に追加
-        const targetIds = [...ancestorsToAdd.map(a => a.internalId), bookshelf.internalId, ...propagateTo];
-        for (const id of targetIds) {
-            this.bookshelfManager.addBookToBookshelf(id, asin);
+        if (SyncConfigManager.pageMoved()) return; // 保存されないので入れない。わけは pageMoved が出す (イシュー#1166)
+        // 入れた行が見えるよう、その本棚と親を開いておく (イシュー#757)
+        if (this._detailShelfTreeOn()) {
+            this._detailShelfTreeOpenTo(this._detailShelfTreeState(asin, this._currentBookshelfInternalId()).open, shelf);
         }
-
+        const dest = this._addToShelfWithParents([asin], internalId);
         await this.saveUserData();
-        this.renderBookshelfList();
-
-        // 開いている詳細の本棚のチップと選択肢だけを書き換える (イシュー#620)。以前の showBookDetail(book, true) は
-        // 同じ本・同じモードだと #330 のガードで止まって描き直さず、保存を待つ間に閉じた・別の本へ移った時は元の本を開き直していた
-        this._applyDetailShelvesEverywhere([asin]);
-        // 左ツリーの本棚の冊数と、ホームの本棚別 Top5 を描き直す (本の詳細を開いたままでもホームは隣に見えている・イシュー#615)
-        this._onLibraryChanged();
-
-        const ancestorMsg = ancestorsToAdd.length > 0
-            ? `と親の本棚（${ancestorsToAdd.map(a => this.bookshelfManager.getShelfTextLabel(a)).join('、')}）`
-            : '';
-        const descendantMsg = propagateTo.length > 0
-            ? `${ancestorsToAdd.length > 0 ? '・' : 'と'}子の本棚（${propagateTo.length} 個）`
-            : '';
-        toast(`「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」${ancestorMsg}${descendantMsg}に追加しました。`);
-        bookshelfSelect.value = '';
+        this._repaintBooks([asin]);
+        toast(`${dest}に追加しました。`);
     }
 
     _chooseDescendantsToAddTo(descendants) {
@@ -7980,7 +7964,7 @@ class VirtualBookshelf {
         const at = document.activeElement;
         // 押した［外す］は消えたので、次に押す所へ。保存を待つ間にほかの所へ移っていたら動かさない
         if (this._lastDetailBook?.asin === asin && (!at || at === document.body || at.closest('.bd-section[data-section="bookshelves"]'))) {
-            pane?.querySelector('.add-to-bookshelf')?.focus({ preventScroll: true });
+            pane?.querySelector('.bd-shelf-add')?.focus({ preventScroll: true });
         }
         this._offerBookUndo(`「${title}」を「${shelfLabel}」から外しました。`, done);
     }

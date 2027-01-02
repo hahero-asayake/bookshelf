@@ -84,7 +84,7 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
             await expect(page.locator('.toast').filter({ hasText: TITLE })).toBeVisible();
             await expect(page.locator('.cfm-overlay')).toHaveCount(0);
             await expect(pane(page).locator('.edit-original-asin')).toHaveValue('B0NEW12345');
-            await expect(pane(page).locator('.add-to-bookshelf')).toBeFocused();
+            await expect(pane(page).locator('.bd-shelf-add')).toBeFocused();
             // 戻した後も、打った字は残る
             await undo(page).click();
             await expect.poll(async () => (await shape(page)).shelves.find(([id]) => id === 'child')[1]).toEqual(['B000000003', ASIN, 'B000000001']);

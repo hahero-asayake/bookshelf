@@ -53,16 +53,14 @@ export const OPENERS_DIALOGS = {
     },
     'descendants-pick': {
         root: '#descendants-pick-modal',
-        // 子を持つ本棚を用意し、本の詳細 (編集) の「本棚を追加」でその親の本棚を選んで追加を押す
-        open: async (page, ctx) => {
-            await page.evaluate((asin) => {
+        // 画面から開く口は無くなった (イシュー#1215)。部品は残っているので、子を持つ本棚を用意して直に開く (閉じるまで解決しないので待たない)
+        open: async (page) => {
+            await page.evaluate(() => {
                 const bs = window.bookshelf;
                 bs.bookshelfManager.create({ slug: 'audit-parent', name: '監査の親本棚' });
                 bs.bookshelfManager.create({ slug: 'audit-child', name: '監査の子本棚', parent: bs.bookshelfManager.getBySlug('audit-parent').internalId });
-                bs.showBookDetail(bs.books.find((b) => b.asin === asin), true);
-            }, ctx.anchors.asin);
-            await page.locator(`.bookshelf-select[data-asin="${ctx.anchors.asin}"]`).first().selectOption('audit-parent');
-            await page.locator(`.add-to-bookshelf[data-asin="${ctx.anchors.asin}"]`).first().click();
+                bs._chooseDescendantsToAddTo(bs.bookshelfManager.getDescendants(bs.bookshelfManager.getBySlug('audit-parent').internalId));
+            });
         },
     },
     report: {

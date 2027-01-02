@@ -72,7 +72,9 @@ function makeApp() {
         saveRating() {},
         addCalls: [],
         removeCalls: [],
-        addBookToBookshelf(asin) { this.addCalls.push([asin]); },
+        addBookToBookshelf(asin, shelf) { this.addCalls.push([asin, shelf]); },
+        _openShelfPicker(o) { this.picker = o; },
+        _closeShelfPicker() {},
         removeFromBookshelf(asin, bookshelfId) { this.removeCalls.push([asin, bookshelfId]); },
     });
     app.bookshelfManager = new window.BookshelfManager(app);
@@ -193,12 +195,8 @@ describe('本の詳細の所属本棚の字下げの木 (イシュー#757)', () 
     it('追加の後: 選んだ本棚の祖先とその本棚自身が開き、追加した行と下の段が見える', () => {
         const app = makeApp();
         app.showBookDetail(book, true);
-        const sel = section().querySelector('.bookshelf-select');
-        expect(Array.from(sel.options).map((o) => o.value).filter(Boolean)).toEqual(['gijutsu', 'koten']);
-        sel.value = 'koten';
-        section().querySelector('.add-to-bookshelf').click();
-        expect(app.addCalls).toEqual([[ASIN]]);
-        // 追加の処理 (bookshelf.js) が所属を書いた後の書き換え
+        // 追加の処理 (bookshelf.js の addBookToBookshelf) が、選んだ本棚を開いて所属を書いた後の書き換え
+        app._detailShelfTreeOpenTo(app._detailShelfTree.open, shelf(app, 'koten'));
         shelf(app, 'koten').books.push(ASIN);
         app._applyDetailShelvesEverywhere([ASIN]);
         expect(visible()).toEqual(['0:小説(4v)', '1:SF(1)', '1:ミステリー(1v)', '2:古典', '0:漫画', '-0:技術書(1)']);

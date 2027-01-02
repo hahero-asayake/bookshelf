@@ -7,6 +7,7 @@
 // どれも画面の操作で通す。
 // (8)(9) は、子の本棚が0冊で始まる事と、親を替えても本が消えない事 (設計書24 P-6・ADR-278・ADR-008)。
 import { test, expect } from './helpers/test-base.js';
+import { addByDetailPicker } from './helpers/shelf-picker.js';
 import { expectManualAddToast } from './helpers/manual-add.js';
 import { HUB_BASE, createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
@@ -129,17 +130,17 @@ async function addByHand(page, shelf, titles) {
         await expect(page.locator('#add-book-modal')).toBeHidden();
     }
 }
-// 本の詳細の編集から、「本棚を追加」で1冊ずつ入れる
+// 本の詳細の編集から、［本棚に追加］で1冊ずつ入れる
 async function addByDetail(page, shelf, titles) {
     await openShelf(page, 'すべての本');
     const pane = page.locator('#book-detail-pane');
     for (const t of titles) {
         await card(page, t).click();
         await expect(pane.locator('.bd-title')).toContainText(t);
-        const select = pane.locator(`.bookshelf-select[data-asin="${asinOf(t)}"]`);
-        if (!(await select.isVisible())) await page.locator('#app-detail .edit-mode-btn').click();
-        await select.selectOption({ label: shelf });
-        await pane.locator('.add-to-bookshelf').click();
+        const add = pane.locator(`.bd-shelf-add[data-asin="${asinOf(t)}"]`);
+        if (!(await add.isVisible())) await page.locator('#app-detail .edit-mode-btn').click();
+        await expect(add).toBeVisible();
+        await addByDetailPicker(page, shelf);
         await expect(pane.locator('.bd-tree-row').filter({ hasText: shelf })).toBeVisible();
         if (narrow(page)) { await page.goBack(); await expect(page.locator('body')).not.toHaveClass(/book-detail-pinned/); }
     }

@@ -24,7 +24,7 @@ export const SCREENS = [
     { id: 'popover-search', scope: true, title: '検索のポップオーバー', group: 'main', std1: ['ヘッダーのポップオーバー'] },
     { id: 'shelf-cond', scope: true, title: '効いている条件の帯', group: 'main' }, // #1127
     { id: 'bulk-bar', scope: true, title: '本を選択している時の帯', group: 'main', surfaces: ['bulk-bar'], std1: ['本を選択している時の帯'] },
-    { id: 'bulk-shelf-popover', scope: true, title: 'まとめて本棚に入れるポップオーバー', group: 'main' },
+    { id: 'bulk-shelf-popover', scope: true, title: '［本棚に追加］の小窓', group: 'main', std1: ['［本棚に追加］の小窓'] },
     { id: 'book-detail', scope: true, title: '本の詳細（PCは右ペイン・スマホはシート）', group: 'main', std1: ['本詳細シート'] },
     { id: 'bd-section-menu', scope: true, title: '本の詳細の節のつまみのメニュー', group: 'main', std1: ['本の詳細の節のつまみのメニュー'] }, // #1212
     { id: 'book-memo', title: '読書ノートエディタ', group: 'memo', surfaces: ['book-memo-modal'], std1: ['読書ノートエディタ'] },

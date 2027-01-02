@@ -7,6 +7,7 @@
 // 見えているので、ホームの評価分布・未評価・本棚別 Top5 は詳細を開いたままで、左ツリーの本棚の冊数は詳細を閉じた後に見る。
 // ホームを描き直しても、横に送っていた「最近追加した本」の位置が先頭へ戻らないことも見る (位置は描き直しの中で戻す)。
 import { test, expect } from './helpers/test-base.js';
+import { addByDetailPicker } from './helpers/shelf-picker.js';
 import { expectManualAdded } from './helpers/manual-add.js';
 import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
 import { readFileSync } from 'node:fs';
@@ -242,8 +243,7 @@ test('評価・本棚の所属を変えたあと、再読込なしでホーム�
 
     await test.step('本棚に追加 (本の詳細の編集から): 詳細を開いたままで Top5 のテスト本棚が 1、閉じた後の左ツリーも 1', async () => {
         await page.locator(`#app-detail .edit-mode-btn[data-asin="${A}"]`).first().click();
-        await page.locator(`#book-detail-pane .bookshelf-select[data-asin="${A}"]`).selectOption(SHELF.id);
-        await page.locator(`#book-detail-pane .add-to-bookshelf[data-asin="${A}"]`).click();
+        await addByDetailPicker(page, SHELF.id);
         await expect(page.locator('.toast-success', { hasText: `「${SHELF.name}」に追加しました` })).toBeVisible();
         await expect(page.locator('body')).toHaveClass(/book-detail-pinned/);
         await expectHomeRatingAndShelf(page, { stars: { 5: 1 }, unrated: 3, shelf: 1 });
@@ -325,8 +325,7 @@ test('評価・本棚への追加でホームを描き直しても、横に送�
     await test.step('本棚に追加: ホームの本棚別 Top5 は描き直され、行の横位置は押す前と同じ', async () => {
         const before = await scrollRecentRow(page, 100);
         await page.locator(`#app-detail .edit-mode-btn[data-asin="${asin}"]`).first().click();
-        await page.locator(`#book-detail-pane .bookshelf-select[data-asin="${asin}"]`).selectOption(SHELF.id);
-        await page.locator(`#book-detail-pane .add-to-bookshelf[data-asin="${asin}"]`).click();
+        await addByDetailPicker(page, SHELF.id);
         await expect(page.locator('.toast-success', { hasText: `「${SHELF.name}」に追加しました` })).toBeVisible();
         await expect(top5Count(page)).toHaveText('1');
         expect.soft(await recentRowLeft(page)).toBe(before);

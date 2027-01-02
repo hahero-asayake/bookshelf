@@ -284,7 +284,7 @@ class _BookDetailMethods {
         if (btn) btn.focus();
     }
 
-    // 本棚セクションの本体 (所属のチップの行と、編集モードの「本棚を追加」の欄) の HTML (イシュー#620)。
+    // 本棚セクションの本体 (所属の行と、編集の形の［本棚に追加］) の HTML (イシュー#620)。
     // 詳細を描く時 (showBookDetail) と、所属が変わった時の書き換え (_applyDetailShelvesEverywhere) の両方がここを通る。
     _detailShelvesBodyHtml(book, isEditMode) {
         const ico = (n, s = 14) => `<span class="h-icon">${window.renderIcon(n, { size: s })}</span>`;
@@ -295,22 +295,14 @@ class _BookDetailMethods {
         const treeOn = this._detailShelfTreeOn();
         // イシュー#746 (T1): チップの本棚のパスは、描いた後に欄の幅で根の側を省く
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (window.BookshelfUI && window.BookshelfUI.fitShelfPaths) window.BookshelfUI.fitShelfPaths(document); });
-        const candidateBookshelves = (this.userData.bookshelves || [])
-            .filter(bs => !bs.isSpecial && !(Array.isArray(bs.books) && bs.books.includes(book.asin)));
-
         const chipsHtml = treeOn
             ? this._detailShelfTreeHtml(book, isEditMode, contextInternalId)
             : this._detailShelfChipsHtml(book, isEditMode, contextInternalId);
 
-        const addBookshelfHtml = (isEditMode && candidateBookshelves.length > 0) ? `
-            <div class="bd-add-bookshelf">
-                <select class="bookshelf-select" data-asin="${esc(book.asin)}">
-                    <option value="">本棚を追加</option>
-                    ${candidateBookshelves.map(bs => `<option value="${esc(bs.id)}">${esc(typeof this.bookshelfManager?.getShelfLabel === 'function' ? this.bookshelfManager.getShelfLabel(bs) : bs.name)}</option>`).join('')}
-                </select>
-                <button class="btn btn-secondary btn-small add-to-bookshelf" data-asin="${esc(book.asin)}" type="button">${ico('plus')}追加</button>
-            </div>
-        ` : '';
+        // 押すと小窓 (_openShelfPicker)。本棚が1つも無い時も、小窓の［本棚を追加］から作れるよう出す (イシュー#1215)
+        const addBookshelfHtml = isEditMode
+            ? `<button class="btn btn-secondary bd-shelf-add" type="button" data-asin="${esc(book.asin)}" aria-expanded="false" aria-controls="bulk-shelf-popover">${ico('library', 16)}本棚に追加</button>`
+            : '';
 
         return `
             <div class="bd-chips-row${treeOn ? ' is-tree' : ''}" id="current-bookshelves-${esc(book.asin)}">
@@ -320,22 +312,15 @@ class _BookDetailMethods {
         `;
     }
 
-    // 本棚セクションの「追加」と × のつなぎ込み (イシュー#620)。詳細を描いた時と、本棚セクションを書き換えた後の両方から呼ぶ。
+    // 本棚セクションの［本棚に追加］と［外す］のつなぎ込み (イシュー#620)。詳細を描いた時と、本棚セクションを書き換えた後の両方から呼ぶ。
     _bindDetailShelvesEvents(root) {
-        const addToBookshelfBtn = root.querySelector('.add-to-bookshelf');
-        if (addToBookshelfBtn) {
-            addToBookshelfBtn.addEventListener('click', (e) => {
-                // イシュー#757: 選んだ本棚の祖先とその本棚自身を開いておく (追加した行と「子の本棚にも追加」で入った子が見える)
-                const asin = e.currentTarget.dataset.asin;
-                const sel = root.querySelector('.bookshelf-select');
-                const picked = sel && sel.value ? this.bookshelfManager.getBySlug(sel.value) : null;
-                if (picked && this._detailShelfTreeOn()) {
-                    this._detailShelfTreeOpenTo(this._detailShelfTreeState(asin, this._currentBookshelfInternalId()).open, picked);
-                }
-                // currentTarget = ボタン本体。e.target だとボタン内アイコン(SVG)クリックで asin が undefined になる
-                this.addBookToBookshelf(e.currentTarget.dataset.asin);
+        root.querySelector('.bd-shelf-add')?.addEventListener('click', (e) => {
+            const { asin } = e.currentTarget.dataset;
+            this._openShelfPicker({
+                anchor: () => document.querySelector('#book-detail-pane .bd-shelf-add'),
+                onPick: (internalId) => this.addBookToBookshelf(asin, internalId),
             });
-        }
+        });
 
         // Remove from bookshelf buttons
         root.querySelectorAll('.remove-from-bookshelf').forEach(button => {
@@ -554,8 +539,7 @@ class _BookDetailMethods {
         body.innerHTML = this._detailShelvesBodyHtml(book, this._lastDetailEditMode);
         this._bindDetailShelvesEvents(body);
         if (hadFocus) {
-            const select = body.querySelector('.bookshelf-select');
-            if (select) select.focus();
+            body.querySelector('.bd-shelf-add')?.focus({ preventScroll: true });
         }
     }
 
@@ -569,6 +553,7 @@ class _BookDetailMethods {
             if (!this._suppressRouterUpdate) this._syncRightPane();
             return;
         }
+        this._closeShelfPicker(); // 前の本へ入れる小窓を残さない (イシュー#1215)
         this._commitBookInfo(); // 描き替える前に、直した欄を保存する (イシュー#1212)
         // 同じ本を編集の形のまま描き直す時は、打った番号を描いた後に欄へ戻す。それ以外は離れた時と同じに確かめる
         const numbers = this._takeNumberEdit();
@@ -1373,6 +1358,7 @@ class _BookDetailMethods {
      * PC v2: モーダルではなく右ペイン (#book-detail-pane) を placeholder に戻す
      */
     _closeBookModalDom() {
+        this._closeShelfPicker();
         this._leaveBookInfo(); // 消す前に、直した欄を保存する (イシュー#1212)
         this._detailShelfTree = null; // イシュー#757: 木の開閉は閉じたら忘れる
         this._detailMemo = null; // 読書ノートの中身も忘れる。途中の読みは、着いても捨てる (イシュー#1204)

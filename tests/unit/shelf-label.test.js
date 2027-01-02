@@ -1,6 +1,5 @@
 // イシュー#746: 本棚を単独で示す所の表示の文字 (案A・T1) を作る BookshelfManager の
-// shelfPathOn / getShelfPath / getShelfLabel / getShelfTextLabel と、その文字が
-// 本の詳細の「本棚を追加」の選択肢 (H1・js/screens/book-detail.js) に出るまでを確かめる。
+// shelfPathOn / getShelfPath / getShelfLabel / getShelfTextLabel を確かめる。
 // 見本は #743 の harness/shelves-fixture.json と同じ形 (同名「小説 / SF」「漫画 / SF」・3階層・長いパス)。
 // 通知・確認の文 (bookshelf.js 側の H3〜H7・M7) は VirtualBookshelf の class が window に出ていないため
 // 単体では通せない＝画面の操作で通す E2E (tests/e2e/shelf-path-label.spec.js) で確かめる。
@@ -141,39 +140,5 @@ describe('previewReparent の補充先に key が付く (M7 の確認の文を�
         expect(keys).toContain('s09x');
         expect(prev.targetShelves.find((t) => t.key === 's09x').name).toBe('SF');
         expect(m.getShelfTextLabel(prev.targetShelves.find((t) => t.key === 's09x').key)).toBe('漫画 / SF');
-    });
-});
-
-describe('H1: 本の詳細の「本棚を追加」の選択肢に、描画の関数を通してパスが出る', () => {
-    function makeApp() {
-        const app = Object.create(globalThis.VirtualBookshelf.prototype);
-        const userData = { notes: {}, bookshelves: makeShelves(), settings: {}, hiddenBooks: [], _storage: { allInternalId: 'allx' } };
-        Object.assign(app, { userData, currentBookshelf: null });
-        app.bookshelfManager = new BookshelfManager(app);
-        return app;
-    }
-    const optionTexts = (html) => {
-        const div = document.createElement('div');
-        div.innerHTML = html;
-        return Array.from(div.querySelectorAll('.bookshelf-select option')).filter((o) => o.value).map((o) => o.textContent);
-    };
-    it('同名の SF が「漫画 / SF」と出て、value は slug のまま', () => {
-        const app = makeApp();
-        const html = app._detailShelvesBodyHtml({ asin: 'B1', title: '本' }, true);
-        const texts = optionTexts(html);
-        expect(texts).toContain('漫画 / SF');
-        expect(texts).toContain('小説 / SF / 海外');
-        expect(texts).toContain('ビジネスと自己啓発');
-        const div = document.createElement('div');
-        div.innerHTML = html;
-        const opt = Array.from(div.querySelectorAll('.bookshelf-select option')).find((o) => o.textContent === '漫画 / SF');
-        expect(opt.value).toBe('s09');
-    });
-    it('切り替え off では今と同じ名前だけ', () => {
-        localStorage.setItem('bookshelf.flag.shelfPath', '0');
-        const app = makeApp();
-        const texts = optionTexts(app._detailShelvesBodyHtml({ asin: 'B1', title: '本' }, true));
-        expect(texts).toContain('SF');
-        expect(texts).not.toContain('漫画 / SF');
     });
 });

@@ -155,14 +155,15 @@ for (const mobile of [false, true]) {
             await page.keyboard.press('Escape');
             await page.locator('#toggle-select-mode').click();
             await expect(page.locator('body')).not.toHaveClass(/select-mode/);
-            // 本の詳細の「本棚を追加」の候補に自動の本棚は無い。この見本の手の本棚は「すべての本」だけ＝
-            // 候補が0で欄そのものが出ない (自動の本棚が候補に入っていれば欄が出る)
+            // 本の詳細の［本棚に追加］の小窓にも自動の本棚は無い。この見本の手の本棚は「すべての本」だけ＝「本棚がありません。」と出る
             await page.locator('#bookshelf .book-item[data-asin="B0PS000004"]').first().click();
             await expect(page.locator('#book-detail-pane .bd-title')).toBeVisible();
             await page.click('#app-detail .edit-mode-btn');
             await expect(page.locator('#book-detail-pane')).toContainText('所属本棚');
             await expect(page.locator('#app-detail .cancel-edit-btn')).toBeVisible();
-            await expect(page.locator('#book-detail-pane .bd-add-bookshelf')).toHaveCount(0);
+            await page.locator('#book-detail-pane .bd-shelf-add').click();
+            await expect(page.locator('#bulk-shelf-list')).toContainText('本棚がありません。');
+            await page.keyboard.press('Escape');
             await expect(page.locator('#book-detail-pane [data-bookshelf-id="~favorites"]')).toHaveCount(0);
         });
 

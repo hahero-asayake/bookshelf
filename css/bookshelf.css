@@ -1385,23 +1385,9 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     box-shadow: 0 0 0 3px var(--accent-bg);
 }
 
-/* 本棚追加 inline popover */
-.bd-add-bookshelf {
-    display: flex;
-    gap: 0.3rem;
-    align-items: center;
-    margin-top: 0.3rem;
-}
-.bd-add-bookshelf select {
-    flex: 1;
-    min-width: 0;
-    padding: 0.3rem 0.5rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    font-size: 0.8rem;
-    background: var(--panel);
-    color: var(--fg);
-}
+/* 所属本棚の下の［本棚に追加］(編集の形だけ)。押すと選択の帯と同じ小窓が開く (イシュー#1215) */
+.bd-shelf-add { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 36px; min-height: 36px; margin: 8px 0 0; padding: 0 12px; border-radius: 8px; font-size: 14px; line-height: 1; white-space: nowrap; }
+.bd-shelf-add .h-icon { margin: 0; }
 
 /* 旧 .book-detail-* セレクタの app-detail 上書きを撤廃 (.bd-* に置換済み) */
 .app-detail .book-detail-cover-placeholder {
@@ -4047,21 +4033,6 @@ body.plugin-dark #md-face .cm-s-easymde :is(.cm-link, .cm-quote, .cm-tag) { colo
     font-size: 0.8rem;
     color: var(--secondary-color);
     font-weight: bold;
-}
-
-.bookshelf-select {
-    padding: 0.5rem;
-    border: 1px solid var(--border-color);
-    border-radius: 5px;
-    font-size: 0.9rem;
-    background: var(--panel);
-    color: var(--text-color);
-}
-
-.add-to-bookshelf {
-    background-color: var(--secondary-color);
-    color: white;
-    border: none;
 }
 
 /* Bookshelf Overview Styles */
@@ -7412,8 +7383,7 @@ body.select-mode .bookshelf .drag-handle { display: none; }
 .bulk-shelf-foot { position: sticky; bottom: -0.8rem; margin: 0.4rem -0.8rem -0.8rem; padding: 0.4rem 0.8rem 0.8rem; background: var(--panel); border-top: 1px solid var(--line); }
 
 /* 本を選択している時の帯 (設計書24 K-2・ADR-270)。広い幅は1段 (高さ54)、狭い幅は2段 (高さ98)。
-   広い幅でも、左右の列に挟まれて1段に入らない間は2段にする。段は js の _syncBulkBarRows が帯の .is-two で決める
-   (帯の中に position:fixed の小窓が在るので、container query の入れ物にはできない)。
+   広い幅でも、左右の列に挟まれて1段に入らない間は2段にする。段は js の _syncBulkBarRows が帯の .is-two で決める。
    top も指定するのは、本が少なくて一覧が短い時も画面の下に出すため (sticky の bottom だけだと本のすぐ下に出る)。
    枠のあるボタンは操作だけ。「すべて選択」「終了」は枠も地も無い字 */
 /* body の印は、知らせの位置 (--sb-h) だけが読む */
@@ -7429,7 +7399,6 @@ body.shelf-bar-two { --sb-h: 98px; }
 .sb-count { font-size: 14px; font-weight: 600; color: var(--fg); }
 .sb-note { font-size: 13px; color: var(--muted); }
 .sb-ops { display: flex; align-items: center; gap: 8px; }
-.sb-ops .popover-host { position: relative; display: flex; }
 .shelf-bulk-bar .btn {
     position: relative; box-sizing: border-box; flex: none; height: 36px; padding: 0 12px; border-radius: 8px;
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -7454,7 +7423,7 @@ body.select-mode.app-view-bookshelf #toast-container { bottom: calc(1.4rem + var
 .bulk-face-open #toast-container { visibility: hidden; }
 .shelf-bulk-bar.is-two { flex-wrap: wrap; padding: 8px; }
 .shelf-bulk-bar.is-two .sb-ops { order: 1; flex: 1 0 100%; }
-.shelf-bulk-bar.is-two .sb-ops .popover-host, .shelf-bulk-bar.is-two .sb-op { flex: 1 1 auto; }
+.shelf-bulk-bar.is-two .sb-op { flex: 1 1 auto; }
 .shelf-bulk-bar.is-two .sb-op { padding: 0 6px; font-size: 13px; }
 .shelf-bulk-bar.is-two .sb-op .h-icon { display: none; }
 .shelf-bulk-bar.is-two .sb-more { flex: none; padding: 0; }
