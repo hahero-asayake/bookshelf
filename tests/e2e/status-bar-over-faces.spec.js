@@ -546,7 +546,7 @@ async function openArticleEditor(page) {
 async function openBookMemo(page) {
     const asin = await page.evaluate(() => document.querySelector('#bookshelf > .book-item').dataset.asin);
     await page.evaluate((a) => window.bookshelf.openOrCreateBookMemo(a), asin);
-    await expect(page.locator('#book-memo-modal .art-fs-hd')).toBeVisible();
+    await expect(page.locator('#book-memo-fs-hd')).toBeVisible();
 }
 
 test.describe('(g) PC 幅 1280×800 (イシュー#682)', () => {
@@ -587,7 +587,7 @@ test.describe('(g) PC 幅 1280×800 (イシュー#682)', () => {
         await setupSaveFailure(page);
         await openBookMemo(page);
         await expectFitsBelowBand(page, '#book-memo-modal');
-        await expectClickReaches(page, page.locator('#book-memo-modal .art-fs-hd button:visible').first());
+        await expectClickReaches(page, page.locator('#book-memo-fs-hd button:visible').first());
     });
 
     test('(g) 帯が無い時は、記事エディタの中身の箱が画面と同じ (0〜innerHeight・見た目は変えない)', async ({ page }) => {
