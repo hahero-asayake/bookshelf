@@ -3483,12 +3483,12 @@ html.bs-likely-has-data #dashboard-welcome {
 #book-memo-modal .CodeMirror-fullscreen { position: absolute !important; top: 102px; }
 #book-memo-modal .editor-preview-side { position: absolute; top: 102px; }
 /* 書式のボタンの列 (スマホ・8個の時): 左右に4の余白を置き、字の長いボタンへ幅を回す (「プレビュー」が枠に付かない)。
-   読書ノートの列だけ。同じ部品の記事の文章の欄・#md-face は動かさない */
+   読書ノートと記事の文章の欄で同じ1つの決まり (イシュー#1210)。同じ部品の #md-face (プラグインの面) は動かさない */
 @media (max-width: 600px) {
-    #book-memo-modal .editor-toolbar.mde-iconized { padding: 2px 4px !important; box-sizing: border-box; }
-    #book-memo-modal .editor-toolbar.mde-iconized button { flex: 1 1 40px !important; min-width: 36px !important; }
-    #book-memo-modal .editor-toolbar.mde-iconized button:is(.unordered-list, .ordered-list) { flex-basis: 46px !important; }
-    #book-memo-modal .editor-toolbar.mde-iconized button.preview { flex-basis: 56px !important; }
+    :is(#book-memo-modal, .art-fs-text-editor) .editor-toolbar.mde-iconized { padding: 2px 4px !important; box-sizing: border-box; }
+    :is(#book-memo-modal, .art-fs-text-editor) .editor-toolbar.mde-iconized button { flex: 1 1 40px !important; min-width: 36px !important; }
+    :is(#book-memo-modal, .art-fs-text-editor) .editor-toolbar.mde-iconized button:is(.unordered-list, .ordered-list) { flex-basis: 46px !important; }
+    :is(#book-memo-modal, .art-fs-text-editor) .editor-toolbar.mde-iconized button.preview { flex-basis: 56px !important; }
 }
 /* 書く所と列の色はトークンで決める: 部品 (EasyMDE) の色は明るい地の固定値で、暗い配色でも書く所だけ白く残る */
 #book-memo-modal .EasyMDEContainer .CodeMirror { background: var(--panel); color: var(--fg); border-color: var(--line); }
@@ -8134,6 +8134,13 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .art-pub-check-row { display: grid; grid-template-columns: 18px 4rem minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; font-size: 0.8rem; }
 .art-pub-check-row.is-ng { color: var(--danger); }
 .art-pub-check-row.is-warn { color: var(--warning); }
+/* 表紙の無い本のタイトル (イシュー#1210): 1冊ずつ1行。長い題は切らずに折り返す */
+.art-pub-check-row[data-check="cover"].is-warn { align-items: start; padding-block: 0.35rem; }
+.art-pub-check-v { min-width: 0; overflow-wrap: anywhere; }
+.art-pub-nc { display: block; margin: 0.25rem 0; color: var(--fg); }
+.art-pub-nc > span { display: block; line-height: 1.4; }
+.art-pub-nc > span + span { margin-top: 0.3rem; } /* 折り返した題と次の題の境が分かる間 */
+.art-pub-nc-note { display: block; color: var(--fg2); line-height: 1.5; }
 .art-pub-check-rq { font-size: 0.7rem; color: var(--fg2); }
 .art-pub-line { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin: 0; font-size: 0.86rem; }
 .art-pub-note { margin: 0.35rem 0 0; font-size: 0.78rem; color: var(--fg2); }
@@ -8341,24 +8348,16 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     #art-edit-view[data-art-mode="form"][data-art-fs-type="text"] .art-fs-text-editor { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
     #art-edit-view[data-art-mode="form"][data-art-fs-type="text"] .art-fs-text-editor .EasyMDEContainer .CodeMirror { flex: 1 1 0; min-height: 0; }
 }
-/* 書式のボタンの列 (スマホ・8個): 左右に4の余白を置き、字の長いボタンへ幅を回す (「プレビュー」が枠の外へ出ない)。
-   値は読書ノートの列 (#book-memo-modal) と同じ。プラグインの面 (#md-face) は動かさない */
-@media (max-width: 600px) {
-    .art-fs-text-editor .editor-toolbar.mde-iconized { padding: 2px 4px !important; box-sizing: border-box; }
-    .art-fs-text-editor .editor-toolbar.mde-iconized button { flex: 1 1 40px !important; min-width: 36px !important; }
-    .art-fs-text-editor .editor-toolbar.mde-iconized button:is(.unordered-list, .ordered-list) { flex-basis: 46px !important; }
-    .art-fs-text-editor .editor-toolbar.mde-iconized button.preview { flex-basis: 56px !important; }
-}
 /* 暗い配色の書く欄 (イシュー#1189): 読書ノート (#book-memo-modal) と同じ色。部品 (EasyMDE) の色は明るい地の固定値で、書く所だけ白く残る。
-   明るい配色は部品の色のまま。最後の2行は、部品の濃い青・紫 (リンクの題・タグの属性) が暗い地で、灰と緑 (リンク・引用・タグ) が選んだ範囲の上で読めないため */
+   明るい配色は部品の色のまま。最後の2行 (読書ノートも同じ・イシュー#1210) は、部品の濃い青・紫 (リンクの題・タグの属性) が暗い地で、灰と緑 (リンク・引用・タグ) が選んだ範囲の上で読めないため */
 body.plugin-dark .art-fs-text-editor .EasyMDEContainer .CodeMirror { background: var(--panel); color: var(--fg); border-color: var(--line); }
 body.plugin-dark .art-fs-text-editor .CodeMirror-cursor { border-left-color: var(--fg); }
 body.plugin-dark .art-fs-text-editor .CodeMirror .CodeMirror-selected,
 body.plugin-dark .art-fs-text-editor .CodeMirror-line::selection, body.plugin-dark .art-fs-text-editor .CodeMirror-line > span::selection,
 body.plugin-dark .art-fs-text-editor .CodeMirror-line > span > span::selection { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
 body.plugin-dark .art-fs-text-editor .editor-toolbar.mde-iconized { border-color: var(--line); background: var(--panel); }
-body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-string:not(.cm-url), .cm-attribute) { color: var(--accent-text); }
-body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-link, .cm-quote, .cm-tag) { color: var(--fg2); }
+body.plugin-dark :is(.art-fs-text-editor, #book-memo-modal) .cm-s-easymde :is(.cm-string:not(.cm-url), .cm-attribute) { color: var(--accent-text); }
+body.plugin-dark :is(.art-fs-text-editor, #book-memo-modal) .cm-s-easymde :is(.cm-link, .cm-quote, .cm-tag) { color: var(--fg2); }
 /* 見た目シート */
 .art-look-sheet .art-add-sheet-panel { max-width: 440px; max-height: 88dvh; overflow-y: auto; }
 /* 1枚の面の頭 (並び順・タグ・広告・送り先の設定・見た目・ブロックを追加で同じ・イシュー#1210): 左に題・右に × (見た目36・押せる範囲44)。中を送っても上に残る。
@@ -8891,10 +8890,14 @@ body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-link, .cm-quote, .cm-
 .art-publish-modal.is-finish .art-fin-pv-bar .btn[aria-pressed="true"] { border-color: var(--accent); font-weight: 700; }
 .art-publish-modal.is-finish .art-fin-pv-box { position: relative; flex: 1 1 0; min-height: 0; overflow: auto hidden; border-top: 1px solid var(--line); background: var(--bg2, #f4f4f4); }
 .art-publish-modal.is-finish .art-fin-frame { display: block; border: 0; width: 100%; height: 100%; background: #fff; }
+/* 組むのに1秒を超えた時の字。今見えている姿の上に小さく重ねる (前の姿は隠さない) */
+.art-fin-pv-busy { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); margin: 0; padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-size: 0.82rem; white-space: nowrap; box-shadow: 0 2px 8px rgba(20, 24, 30, 0.12); }
+.art-fin-pv-busy[hidden] { display: none; }
+@media (max-width: 900px) { #art-fin-w-pc { display: none; } } /* 900px 以下の幅では、スマホ幅との違いが見えない (イシュー#1210) */
 /* ［共有画像］を選んだ時は、記事の枠の代わりに絵を1枚出す */
 .art-fin-ogp { display: none; }
 .art-publish-modal.is-finish .art-fin-pv-box.is-ogp { overflow: hidden auto; padding: 0.75rem; }
-.art-publish-modal.is-finish .art-fin-pv-box.is-ogp > .art-fin-frame, .art-publish-modal.is-finish .art-fin-pv-box.is-ogp > .pp-preview-stall { display: none; }
+.art-publish-modal.is-finish .art-fin-pv-box.is-ogp > .art-fin-frame, .art-publish-modal.is-finish .art-fin-pv-box.is-ogp > .pp-preview-stall, .art-fin-pv-box.is-ogp > .art-fin-pv-busy { display: none; }
 .art-fin-pv-box.is-ogp > .art-fin-ogp { display: block; max-width: 600px; margin: 0 auto; }
 .art-fin-ogp img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
 .art-fin-ogp img[hidden] { display: none; }

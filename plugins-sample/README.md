@@ -15,7 +15,7 @@ registerBookFilter / registerBookMemoTemplate / イベント）の実例でも�
 | [memo-templates](memo-templates/) | **registerBookMemoTemplate** + **registerSettings** | 読書ノートのテンプレートを作って選ぶ（最初は要点・感想・引用）。一覧は同期する設定（pluginConfig）に置く |
 | [widget-pack](widget-pack/) | **registerWidget** + **registerBookFilter** + **schedulePendingSave** + **readPluginFile / writePluginFile** | ホームのウィジェット（ピン留めメモ・年間読書目標・まだ読んでいない本・本棚に入っていない本・メモを書いた本）。読み終えたかは `getReadState` で決める。ピン留めメモは本文を端末と保存先の両方に置き、端末をまたいで同じ本文にする |
 | [smart-shelves](smart-shelves/) | **registerSmartShelf** | 自動の本棚「お気に入り」（★5 を付けた本が自動で入る）。並びは★を付けた日の新しい順で、その日が無い本は取得日の新しい順で後ろ |
-| [article-colors](article-colors/) | **registerArticleColor** | 記事の配色に12色（金・水色・ライム・ローズ × 黒地・白地・色地）を足す。色の値と名前はアプリの本体が持つので、切っても今ある記事の色は変わらない |
+| [article-colors](article-colors/) | **registerArticleColor** | 記事の配色に12色（金・水色・ライム・ローズ × 黒地・白地・薄い色の地）を足す。色の値と名前はアプリの本体が持つので、切っても今ある記事の色は変わらない |
 
 > `author-grouping` / `dark-theme` / `highlights-builtin` / `series-grouping` / `memo-templates` / `widget-pack` / `smart-shelves` / `article-colors` の8個は
 > 公式のプラグイン（アプリの画面では「公式」の群）として同期フォルダ初期化時に自動配置され、消しても次回起動で復元される（無効化は可能）。

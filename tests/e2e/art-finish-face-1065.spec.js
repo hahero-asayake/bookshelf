@@ -300,7 +300,8 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             const bad = await page.evaluate(() => {
                 const out = [];
                 const m = document.getElementById('art-publish-modal');
-                m.querySelectorAll('#art-pub-close, #art-fin-w-sp, #art-fin-w-pc, #art-look-btn, #art-tag-row, #art-fin-ad-row, #art-pub-target-change, #art-pub-check-sum, #art-pub-go').forEach((el) => {
+                const pc = window.innerWidth > 900 ? '#art-fin-w-pc, ' : ''; // ［PC幅］は 900px 以下では出さない (イシュー#1210)
+                m.querySelectorAll(pc + '#art-pub-close, #art-fin-w-sp, #art-fin-w-ogp, #art-look-btn, #art-tag-row, #art-fin-ad-row, #art-pub-target-change, #art-pub-check-sum, #art-pub-go').forEach((el) => {
                     const r = el.getBoundingClientRect();
                     if (!r.width) { out.push(`${el.id}: 見えない`); return; }
                     if (window.innerWidth <= 900 && r.height < 43.5) out.push(`${el.id}: 高さ ${r.height}`);
@@ -346,7 +347,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             }
         });
 
-        test('［スマホ幅］は 390 前後、［PC幅］は PC では記事の PC の並び・スマホでは欄の幅に収まる', async ({ page }) => {
+        test('［スマホ幅］は 390 前後、［PC幅］は PC では記事の PC の並び・スマホでは出ない', async ({ page }) => {
             await boot(page, FIN);
             await openCard(page, 'p1');
             await openFace(page);
@@ -354,15 +355,14 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             const sp = await inner();
             expect(Math.abs(sp.w - 390)).toBeLessThanOrEqual(2);
             expect(sp.pc).toBe(false);
-            await page.locator('#art-fin-w-pc').click();
-            if (page.viewportSize().width < 641) {
-                // スマホでは、前のプレビューの窓と同じく欄の幅に収める (題の右が切れて横に送る形にしない)
-                await expect(page.locator('#art-fin-w-pc')).toHaveAttribute('aria-pressed', 'true');
+            if (page.viewportSize().width <= 900) { // スマホ幅との違いが見えないので出さない (イシュー#1210・欄の幅に収まる事だけ見る)
+                await expect(page.locator('#art-fin-w-pc')).toBeHidden();
                 const box = await page.locator('#art-fin-pv-box').evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
                 expect(box.sw).toBeLessThanOrEqual(box.cw);
-            } else {
-                await expect.poll(async () => (await inner()).pc).toBe(true);
+                return;
             }
+            await page.locator('#art-fin-w-pc').click();
+            await expect.poll(async () => (await inner()).pc).toBe(true);
             await page.locator('#art-fin-w-sp').click();
             await expect.poll(async () => (await inner()).w).toBe(sp.w);
         });

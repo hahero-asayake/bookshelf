@@ -13,10 +13,10 @@ mkdirSync(SHOT_DIR, { recursive: true });
 const BASE = process.env.BOOKSHELF_BASE || 'http://localhost:8000/';
 
 const COLORS = [
-    ['gold-dark', '金・黒地'], ['gold-white', '金・白地'], ['gold-comp', '金・色地'],
-    ['aqua-dark', '水色・黒地'], ['aqua-white', '水色・白地'], ['aqua-comp', '水色・色地'],
-    ['lime-dark', 'ライム・黒地'], ['lime-white', 'ライム・白地'], ['lime-comp', 'ライム・色地'],
-    ['rose-dark', 'ローズ・黒地'], ['rose-white', 'ローズ・白地'], ['rose-comp', 'ローズ・色地']
+    ['gold-dark', '金・黒地'], ['gold-white', '金・白地'], ['gold-comp', '金・薄青地'],
+    ['aqua-dark', '水色・黒地'], ['aqua-white', '水色・白地'], ['aqua-comp', '水色・ベージュ地'],
+    ['lime-dark', 'ライム・黒地'], ['lime-white', 'ライム・白地'], ['lime-comp', 'ライム・薄紫地'],
+    ['rose-dark', 'ローズ・黒地'], ['rose-white', 'ローズ・白地'], ['rose-comp', 'ローズ・薄緑地']
 ];
 
 function hexToRgb(hex) {

@@ -298,7 +298,7 @@ describe('テーマ CSS (レイアウト3テンプレ × 配色12案の直交, �
         expect(PublishArticleGenerator.colorTokensCss('nope')).toBe(PublishArticleGenerator.colorTokensCss(defaultKey));
     });
 
-    it('未知のレイアウト値は book-a-shelf-a (「書影を大きく」) のCSSにフォールバックする', () => {
+    it('未知のレイアウト値は book-a-shelf-a (「表紙を大きく」) のCSSにフォールバックする', () => {
         expect(PublishArticleGenerator.layoutCss('nope')).toBe(PublishArticleGenerator.layoutCss('book-a-shelf-a'));
     });
 

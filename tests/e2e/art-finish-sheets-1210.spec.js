@@ -252,17 +252,21 @@ for (const vp of [PHONE, PC]) {
                 await expect.poll(top, { message: '替えた時' }).toBe('上');
             }
         });
-        test('［PC幅］はスマホでは出ない。PC幅のまま狭くなったらスマホ幅へ戻る', async ({ page }) => {
-            await bootFaces(page);
-            await openArticle(page);
-            await openFace(page);
-            const pc = page.locator('#art-fin-w-pc');
-            if (phone) { await expect(pc).toBeHidden(); return; }
-            await pc.click();
-            await expect(pc).toHaveAttribute('aria-pressed', 'true');
-            await page.setViewportSize(PHONE);
-            await expect(pc).toBeHidden();
-            await expect(page.locator('#art-fin-w-sp')).toHaveAttribute('aria-pressed', 'true');
+        // iPhone の模擬 (isMobile) は、途中で幅を変えても中の幅 (matchMedia) が元のまま＝幅を変えるこの1本だけ模擬を外す
+        test.describe('幅を変える', () => {
+            test.use({ isMobile: false });
+            test('［PC幅］はスマホでは出ない。PC幅のまま狭くなったらスマホ幅へ戻る', async ({ page }) => {
+                await bootFaces(page);
+                await openArticle(page);
+                await openFace(page);
+                const pc = page.locator('#art-fin-w-pc');
+                if (phone) { await expect(pc).toBeHidden(); return; }
+                await pc.click();
+                await expect(pc).toHaveAttribute('aria-pressed', 'true');
+                await page.setViewportSize(PHONE);
+                await expect(pc).toBeHidden();
+                await expect(page.locator('#art-fin-w-sp')).toHaveAttribute('aria-pressed', 'true');
+            });
         });
         test('出る姿を組むのに1秒を超えたら「出る姿を作成中」が出て、できたら消える', async ({ page }) => {
             await bootFaces(page);
@@ -278,6 +282,17 @@ for (const vp of [PHONE, PC]) {
             await page.evaluate(() => window.__go1210());
             await expect(msg).toBeHidden();
             await expect(page.frameLocator('#art-fin-frame').locator('h1')).toBeVisible();
+        });
+        test('「出る姿を作成中」のまま止まった時は、［再試行］に替わる', async ({ page }) => {
+            await bootFaces(page);
+            await openArticle(page);
+            await page.evaluate(() => { window.bookshelf.publishArticleGenerator.build = () => new Promise(() => {}); });
+            await page.clock.install();
+            await page.locator('#art-publish-header').click();
+            await expect(page.locator('#art-fin-pv-busy')).toBeVisible();
+            await page.clock.fastForward(21000); // 止まったと見なすのは20秒
+            await expect(page.locator('#art-fin-pv-stall')).toBeVisible();
+            await expect(page.locator('#art-fin-pv-busy')).toBeHidden();
         });
         test('足りない物の行: 表紙の無い本のタイトルを並べ、「送信はできます。表紙の代わりにタイトルが出ます。」', async ({ page }) => {
             const books = noCover(7);

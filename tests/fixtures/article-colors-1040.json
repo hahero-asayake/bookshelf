@@ -283,7 +283,7 @@
   },
   {
    "id": "gold-comp",
-   "label": "金・色地",
+   "label": "金・薄青地",
    "provider": "標準",
    "selectable": true
   },
@@ -301,7 +301,7 @@
   },
   {
    "id": "aqua-comp",
-   "label": "水色・色地",
+   "label": "水色・ベージュ地",
    "provider": "標準",
    "selectable": true
   },
@@ -319,7 +319,7 @@
   },
   {
    "id": "lime-comp",
-   "label": "ライム・色地",
+   "label": "ライム・薄紫地",
    "provider": "標準",
    "selectable": true
   },
@@ -337,7 +337,7 @@
   },
   {
    "id": "rose-comp",
-   "label": "ローズ・色地",
+   "label": "ローズ・薄緑地",
    "provider": "標準",
    "selectable": true
   }

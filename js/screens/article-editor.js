@@ -50,6 +50,8 @@ const ART_BULK_OP_NAMES = Object.assign({ tag: 'タグ付け' }, ART_OP_NAMES);
 
 // イシュー#1065 artFinish
 const ART_REVERT_NONE = '開いてから変えた所はありません。';
+const ART_FIN_BUSY_MS = 1000;      // 出る姿を組むのにこれを超えたら「出る姿を作成中」を出す (イシュー#1210)
+const ART_NO_COVER_MAX = 5;        // 足りない物の行に並べる、表紙の無い本のタイトルの数
 const ART_STATUS_FRESH_MS = 2500; // 変えた直後に「保存済み」を見せておく長さ
 
 class _ArticleEditorMethods {
@@ -3284,16 +3286,16 @@ class _ArticleEditorMethods {
     // その記事を開いている間 (_artKeptColors・_artOpenEditor が空に戻す) 残る＝別の色を押した後も元の色へ戻せる。
     _artThemeItems(kind) {
         // イシュー#251: 3テンプレ(本A×棚A・本C×棚C・本C×棚D)。表示名は平易な日本語(②承認2026-09-29)
-        const LAYOUT_LABELS = { 'book-a-shelf-a': '書影を大きく', 'book-c-shelf-c': '文章に書影を添える', 'book-c-shelf-d': '番号つきで並べる' };
+        const LAYOUT_LABELS = { 'book-a-shelf-a': '表紙を大きく', 'book-c-shelf-c': '文章に表紙を添える', 'book-c-shelf-d': '番号つきで並べる' };
         const LAYOUT_ICONS = { 'book-a-shelf-a': 'layout-grid', 'book-c-shelf-c': 'layout-list', 'book-c-shelf-d': 'list-ordered' };
         // イシュー#260: 「系統・地」の短い名前に簡素化 (和名は廃止、②承認2026-09-29)。
-        // *-dark→黒地・*-white→白地・*-comp→色地。キー名・値(色)は変えない。
+        // *-dark→黒地・*-white→白地・*-comp→地の色の名前 (イシュー#1210)。キー名・値(色)は変えない。同じ字を plugins-sample/article-colors も持つ。
         const COLOR_LABELS = {
             'reads-white': '深緑・白地',   // イシュー#1022: Reads と同じ顔 (新しい記事の既定)
-            'gold-dark': '金・黒地', 'gold-white': '金・白地', 'gold-comp': '金・色地',
-            'aqua-dark': '水色・黒地', 'aqua-white': '水色・白地', 'aqua-comp': '水色・色地',
-            'lime-dark': 'ライム・黒地', 'lime-white': 'ライム・白地', 'lime-comp': 'ライム・色地',
-            'rose-dark': 'ローズ・黒地', 'rose-white': 'ローズ・白地', 'rose-comp': 'ローズ・色地'
+            'gold-dark': '金・黒地', 'gold-white': '金・白地', 'gold-comp': '金・薄青地',
+            'aqua-dark': '水色・黒地', 'aqua-white': '水色・白地', 'aqua-comp': '水色・ベージュ地',
+            'lime-dark': 'ライム・黒地', 'lime-white': 'ライム・白地', 'lime-comp': 'ライム・薄紫地',
+            'rose-dark': 'ローズ・黒地', 'rose-white': 'ローズ・白地', 'rose-comp': 'ローズ・薄緑地'
         };
         const std = kind === 'layout'
             ? ARTICLE_LAYOUTS.map(id => ({ id, label: LAYOUT_LABELS[id] || id, icon: LAYOUT_ICONS[id] || 'layout-template', provider: '標準', selectable: true }))
@@ -3964,7 +3966,7 @@ class _ArticleEditorMethods {
         sheet.hidden = false;
         { const pm = document.getElementById('art-publish-modal'); if (pm) { pm.classList.toggle('is-looking', this._artFinOpen()); } }
         if (this._artFinOgpOn()) this._artFinSetView('sp'); // 共有画像は見た目で変わらない＝選ぶ間は記事の姿を見せる
-        this._artFinScrollTop(); // 選ぶ間は、出る姿の頭 (題と最初のブロック) を見せる
+        this._artFinScrollToBook(); // 選ぶ間は、見た目の違いが出る所 (1冊目の表紙) を見せる (イシュー#1210)
         this._artPlaceLookSheet();
         if (!this._artLookPlaceBound) {
             // setInterval では計らない。開いた時・resize・引き出しの開閉の時だけ計る
@@ -5667,6 +5669,11 @@ class _ArticleEditorMethods {
                 if (close) { close.innerHTML = '<span class="h-icon" data-icon="arrow-left" data-icon-size="18"></span>'; close.setAttribute('aria-label', '戻る'); close.title = '戻る'; }
                 const w = (id, v) => { const el = document.getElementById(id); if (el) el.addEventListener('click', () => this._artFinSetView(v)); };
                 w('art-fin-w-sp', 'sp'); w('art-fin-w-pc', 'pc'); w('art-fin-w-ogp', 'ogp');
+                // ［PC幅］は 900px 以下では出さない (css)。PC幅のまま狭くなったら、スマホ幅へ戻す (イシュー#1210)
+                window.viewport.onChange(() => {
+                    const box = document.getElementById('art-fin-pv-box');
+                    if (window.viewport.isNarrow() && box && box.classList.contains('is-pc')) this._artFinSetView('sp');
+                });
                 const retry = document.getElementById('art-fin-pv-retry');
                 if (retry) retry.addEventListener('click', () => this._artRenderFinPreview());
                 if (typeof window.applyIcons === 'function') window.applyIcons(pm);
@@ -5694,8 +5701,12 @@ class _ArticleEditorMethods {
         // 組めなかった・止まった時は、空のままにせず［再試行］を出す (前のプレビューの窓と同じ道)
         const stall = document.getElementById('art-fin-pv-stall');
         const showStall = (on) => { if (stall && gen === this._artFinGen) stall.hidden = !on; };
+        // 1秒を超えた時だけ「出る姿を作成中」(イシュー#1210)。続けて替えた時は、前の回で出した字を消さずに引き継ぐ
+        const busy = document.getElementById('art-fin-pv-busy');
+        const showBusy = (on) => { if (busy && gen === this._artFinGen) busy.hidden = !on; };
         showStall(false);
-        const timer = setTimeout(() => showStall(true), this._artPreviewStallMs || ART_PREVIEW_STALL_MS);
+        const busyTimer = setTimeout(() => showBusy(true), ART_FIN_BUSY_MS);
+        const timer = setTimeout(() => { clearTimeout(busyTimer); showBusy(false); showStall(true); }, this._artPreviewStallMs || ART_PREVIEW_STALL_MS);
         try {
             const result = await this.publishArticleGenerator.build([tempArticle], { state: this._artBuildPreviewState(), adNoticeAs: this._artAdNoticeAs() });
             const file = result.files.find(f => f.path === 'preview/index.html');
@@ -5706,13 +5717,17 @@ class _ArticleEditorMethods {
             return;
         } finally {
             clearTimeout(timer);
+            clearTimeout(busyTimer);
+            showBusy(false);
         }
         if (gen !== this._artFinGen) return;
         showStall(false);
         const y = frame.contentWindow.scrollY; // 見ている所を保つ (見た目を替えて見比べる間に頭へ飛ばない)
         const doc = frame.contentDocument; // 同じ枠の中身だけを書き換える (srcdoc の入れ直しは履歴に積まれる・イシュー#284)
         doc.open(); doc.write(html); doc.close();
-        if (y) frame.contentWindow.scrollTo(0, y);
+        const look = document.getElementById('art-look-sheet');
+        if (look && !look.hidden) this._artFinScrollToBook(); // 見た目を選ぶ間は、替えるたびに1冊目の表紙へ
+        else if (y) frame.contentWindow.scrollTo(0, y);
         const th = PublishArticleStore.normalizeTheme(this._artDraft.theme);
         frame.dataset.look = `${th.layout}/${th.color}`;
     }
@@ -5722,7 +5737,16 @@ class _ArticleEditorMethods {
         if (frame && frame.contentWindow) frame.contentWindow.scrollTo(0, 0);
     }
 
-    // 見た目の行の今の値 (「書影を大きく・深緑・白地」)
+    // 出る姿を、1冊目の表紙の上16の所まで送る (本が無ければ一番上)。見た目の面を開いた時と替えた時 (イシュー#1210)
+    _artFinScrollToBook() {
+        const frame = document.getElementById('art-fin-frame');
+        const win = frame && frame.contentWindow;
+        if (!win) return;
+        const cover = frame.contentDocument.querySelector('.bk-cover');
+        win.scrollTo(0, cover ? Math.max(0, cover.getBoundingClientRect().top + win.scrollY - 16) : 0);
+    }
+
+    // 見た目の行の今の値 (「表紙を大きく・深緑・白地」)
     _artRenderLookRow() {
         const val = document.getElementById('art-fin-look-val');
         if (!val || !this._artDraft) return;
@@ -6606,18 +6630,19 @@ class _ArticleEditorMethods {
             if (b.type === 'book' && b.asin) asins.push(b.asin);
             if (b.type === 'shelf') (b.items || []).forEach(it => it.asin && asins.push(it.asin));
         });
-        // 除外中の本は公開に出ない (イシュー#669)＝「本」「書影」には数えず、冊数の横に知らせる
+        // 除外中の本は公開に出ない (イシュー#669)＝「本」「表紙」には数えず、冊数の横に知らせる
         const excludedN = asins.filter(a => this._artBookState(a).excluded).length;
         const pubAsins = asins.filter(a => !this._artBookState(a).excluded);
         const exNote = excludedN ? `（除外した本 ${excludedN} 冊は公開に出ません）` : '';
-        const noCover = pubAsins.filter(a => { const bk = this._artBookState(a).book; return !(bk && bk.productImage); }).length;
+        // 表紙の無い本 (同じ本を2か所に置いても1冊)。どの本かを行に並べる (イシュー#1210)
+        const noCover = [...new Set(pubAsins)].map(a => ({ a, bk: this._artBookState(a).book })).filter(({ bk }) => !(bk && bk.productImage)).map(({ a, bk }) => (bk && bk.title) || a);
         // artFinish: 題を打たないまま保存すると「無題の記事」が題に入る＝題が在る事にはしない (「あと n つ」から題が勝手に消えない)
         const title = String(d.title || '').trim();
         const rows = [
             { key: 'title', label: 'タイトル', required: true, ok: !!title && !(this._artFinishOn() && title === '無題の記事'), ng: 'タイトルがありません' },
             // 名前は問わない (イシュー#966・ハブの管理画面が正本＝ハブの門が見る)
             { key: 'books', label: '本', required: true, ok: pubAsins.length > 0, ng: `本がありません${exNote}`, okText: `${pubAsins.length}冊${exNote}` },
-            { key: 'cover', label: '書影', required: false, ok: noCover === 0, ng: `書影の無い本が${noCover}冊あります` },
+            { key: 'cover', label: '表紙', required: false, ok: noCover.length === 0, ng: `表紙の無い本が${noCover.length}冊あります`, titles: noCover },
             { key: 'tags', label: 'タグ', required: false, ok: (d.tags || []).length > 0, ng: 'タグを付けると見つけてもらいやすくなります' },
         ];
         // artFinish: URL に使うユーザー名 (送り先が Asayake Reads の時だけ要る) も、足りない物の一覧に出す。前の形では［pushする］を押した後の箱で知らせていた
@@ -6672,10 +6697,12 @@ class _ArticleEditorMethods {
             det.classList.toggle('is-ng', reqNg > 0);
             // NG (必須の欠け) の時だけ自動で開く
             det.open = reqNg > 0;
+            // 表紙の無い本のタイトル (5冊まで・「…」で切らずに折り返す) と、送信を止めない事の1文
+            const noCoverHtml = (titles) => `<span class="art-pub-nc">${titles.slice(0, ART_NO_COVER_MAX).map(t => `<span>${esc(t)}</span>`).join('')}${titles.length > ART_NO_COVER_MAX ? `<span>ほか${titles.length - ART_NO_COVER_MAX}冊</span>` : ''}</span><span class="art-pub-nc-note">送信はできます。表紙の代わりにタイトルが出ます。</span>`;
             list.innerHTML = check.rows.map(r => `<li class="art-pub-check-row ${r.ok ? 'is-ok' : (r.required ? 'is-ng' : 'is-warn')}" data-check="${r.key}">
                 <span class="h-icon" data-icon="${r.ok ? 'check' : (r.required ? 'x' : 'triangle-alert')}" data-icon-size="14"></span>
                 <span class="art-pub-check-k">${esc(r.label)}</span>
-                <span class="art-pub-check-v">${esc(r.ok ? (r.okText || 'OK') : r.ng)}</span>
+                <span class="art-pub-check-v">${esc(r.ok ? (r.okText || 'OK') : r.ng)}${!r.ok && r.titles ? noCoverHtml(r.titles) : ''}</span>
                 <span class="art-pub-check-rq">${r.required ? '必須' : '推奨'}</span>
             </li>`).join('');
         }

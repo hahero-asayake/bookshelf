@@ -254,9 +254,9 @@ test('除外した本は記事に置いたままでも公開に出ず、プレ�
     expect.soft(obs.editCanvas.excludedNotes).toEqual(['除外中の本です。記事に出ません', '除外した本 1 冊は記事に出ません']);
     expect.soft(obs.shelfFsTitles).toEqual([X_TITLE, Y_TITLE]);
     expect.soft(obs.shelfFsMarks).toBeGreaterThan(0);
-    // 公開前チェック: 除外した本を「本」「書影の無い本」に数えない (Y の1冊だけ)
+    // 公開前チェック: 除外した本を「本」「表紙の無い本」に数えない (Y の1冊だけ)
     expect.soft(obs.publish.panelText).toContain('1冊（除外した本 2 冊は公開に出ません）');
-    expect.soft(obs.publish.panelText).toContain('書影の無い本が1冊');
+    expect.soft(obs.publish.panelText).toContain('表紙の無い本が1冊');
     // 取り消した後は、キャンバス・プレビュー・公開に X が戻る (記事のデータは書き換えていない)
     expect.soft(obs.viewCanvasAfterUndo.xTitle).toBe(true);
     expect.soft(obs.previewAfterUndo.xTitle).toBe(true);
