@@ -225,7 +225,7 @@ class StorageAdapter {
     /** isRemoteConflict のうち「中身が他で変わっていた」方だけ (記事の保存の専用の文言に使う) */
     static isRemoteChanged(err) {
         const name = err && err.name;
-        return name === 'GitHubRemoteChangedError' || name === 'HubRemoteChangedError';
+        return name === 'GitHubRemoteChangedError' || name === 'HubRemoteChangedError' || name === 'LocalRemoteChangedError';
     }
 
     /**
