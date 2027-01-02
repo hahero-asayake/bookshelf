@@ -272,25 +272,33 @@ export async function installFakeLocalFolder(page, { dirName = 'bookshelf-sync-t
     }, dirName);
 
     // フォルダの中を読む (無ければ null)。kind: 'text' = 本文 / 'list' = 直下のファイル名。
-    // アプリが書いている最中に読むと NotReadableError になるので、その時だけファイルを取り直して読む (gate-local.js の touchLocalFileForTest と同じ。ほかの失敗はそのまま投げる)
-    const read = (path, kind) => page.evaluate(async ([name, p, k]) => {
-        for (let left = 20; ; left--) try {
-            let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
-            const parts = String(p).split('/').filter(Boolean);
-            const last = k === 'list' ? null : parts.pop();
-            for (const part of parts) dir = await dir.getDirectoryHandle(part);
-            if (k === 'list') {
-                const names = [];
-                for await (const [n, entry] of dir.entries()) if (entry.kind === 'file') names.push(n);
-                return names.sort();
-            }
-            return await (await (await dir.getFileHandle(last)).getFile()).text();
-        } catch (e) {
-            if (e && e.name === 'NotFoundError') return null;
-            if (!e || e.name !== 'NotReadableError' || left <= 0) throw e;
-            await new Promise((r) => setTimeout(r, 50));
+    // アプリが書いている最中に読むと NotReadableError になるので、その時だけファイルを取り直して読む (ほかの失敗はそのまま投げる)。
+    // 待つのは試験の側の時計。ページの setTimeout は、page.clock で時計を止めた試験では終わらない (イシュー#1231)
+    const read = async (path, kind) => {
+        for (let left = 20; ; left--) {
+            const r = await page.evaluate(async ([name, p, k]) => {
+                try {
+                    let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
+                    const parts = String(p).split('/').filter(Boolean);
+                    const last = k === 'list' ? null : parts.pop();
+                    for (const part of parts) dir = await dir.getDirectoryHandle(part);
+                    if (k === 'list') {
+                        const names = [];
+                        for await (const [n, entry] of dir.entries()) if (entry.kind === 'file') names.push(n);
+                        return { value: names.sort() };
+                    }
+                    return { value: await (await (await dir.getFileHandle(last)).getFile()).text() };
+                } catch (e) {
+                    if (e && e.name === 'NotFoundError') return { value: null };
+                    if (e && e.name === 'NotReadableError') return { busy: String(e) };
+                    throw e;
+                }
+            }, [dirName, path, kind]);
+            if (!r.busy) return r.value;
+            if (left <= 0) throw new Error(`${path} を読めない: ${r.busy}`);
+            await new Promise((ok) => setTimeout(ok, 50));
         }
-    }, [dirName, path, kind]);
+    };
 
     return {
         dirName,

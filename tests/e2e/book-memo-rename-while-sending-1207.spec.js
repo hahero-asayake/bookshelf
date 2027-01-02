@@ -4,6 +4,7 @@
 // 題を変えた後のまとめ保存 (0.8秒後) の番を決めるため、題を変える前から page.clock を止める。
 import { test, expect } from './helpers/test-base.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { touchLocalFileForTest } from './helpers/gate-local.js';
 import { setBookMemoValue, getBookMemoValue, closeBookMemo } from './helpers/book-memo.js';
 import { ASIN, TITLE, NEW_TITLE, PATH, NEW_PATH, OLD, STORES, pendingSync, pendingMoves, openDetail, stopClock, rename, openMemo, holdNewTitleWrite } from './helpers/book-memo-rename.js';
 
@@ -148,4 +149,62 @@ test.describe('題の大文字・小文字だけを変えて、元と同じ字�
             expect.soft(JSON.parse(await pendingMoves(page)), '記録が残らない').toEqual([]);
         });
     }
+});
+
+// 時計を止めた試験で、試験の読みがアプリの書いている途中に当たると、読みが返らず、字が届いていないように見えていた (試験の補助の側・イシュー#1231)。
+// 読みと書きを必ずぶつける: アプリが書き終える直前で止めておき、試験がファイルを手に取った所で書き終えさせる (手に取ったファイルは読めなくなる)
+test('時計を止めたまま、読書ノートを書いている途中のファイルを読んでも、読み直して新しい字が返る (イシュー#1231)', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'この端末のフォルダは Chrome/Edge だけ');
+    test.slow();
+    await page.addInitScript((asin) => {
+        const proto = FileSystemFileHandle.prototype;
+        const { createWritable, getFile } = proto;
+        const race = window.__race = { on: false, hits: 0 };
+        let release = null;
+        let closed = null;
+        proto.createWritable = async function (...args) {
+            const w = await createWritable.apply(this, args);
+            if (!race.on || !this.name.startsWith(`${asin}__`)) return w;
+            const close = w.close.bind(w);
+            w.close = async () => {
+                let done;
+                closed = new Promise((r) => { done = r; });
+                await new Promise((r) => { release = r; });
+                try { return await close(); } finally { done(); }
+            };
+            return w;
+        };
+        proto.getFile = async function (...args) {
+            const f = await getFile.apply(this, args);
+            if (release && !/local-fs-adapter/.test(new Error().stack)) { // アプリの読みは止めない
+                const go = release;
+                release = null;
+                go();
+                await closed;
+                race.hits += 1;
+            }
+            return f;
+        };
+    }, ASIN);
+    const read = await STORES['端末のフォルダ'](page);
+    await synced(page);
+    await openDetail(page);
+    await stopClock(page);
+    await page.evaluate(() => { window.__race.on = true; });
+    // 読む口は2つ (storage-fakes.js の readText と gate-local.js の touchLocalFileForTest)
+    for (const [i, [text, readNow]] of [[NEW, read], [`${NEW}・2回目`, (path) => touchLocalFileForTest(page, 'read', path)]].entries()) {
+        await openMemo(page);
+        await setBookMemoValue(page, text);
+        await closeBookMemo(page);
+        await expect.poll(() => readNow(PATH), { message: `${i + 1}つめの口で読む` }).toBe(text);
+        expect(await page.evaluate(() => window.__race.hits), '書いている途中に当たった回数').toBe(i + 1);
+    }
+    await page.evaluate(() => { window.__race.on = false; });
+    await page.clock.resume();
+    await synced(page);
+    await expectShown(page, `${NEW}・2回目`, 'そのまま開く');
+    await page.reload();
+    await waitForHubStartupForTest(page);
+    await expectShown(page, `${NEW}・2回目`, '読み直して開く');
+    expect(await read(PATH), 'ファイルの字').toBe(`${NEW}・2回目`);
 });

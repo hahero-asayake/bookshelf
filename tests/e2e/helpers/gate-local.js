@@ -66,23 +66,26 @@ export async function seedLocalFolderForTest(page, dirName = 'gate-local') {
  * アプリが書いている最中に読むと NotReadableError になるので、その時だけ間を置いて読み直す (ほかの失敗はそのまま投げる)。
  * @param {import('@playwright/test').Page} page @param {'read'|'write'|'remove'} op @param {string} path @param {string} [text] @param {string} [dirName] */
 export async function touchLocalFileForTest(page, op, path, text, dirName = 'gate-local') {
-    return page.evaluate(async ([op, path, text, dirName]) => {
-        const parts = path.split('/');
-        for (let left = 20; ; left--) {
+    for (let left = 20; ; left--) {
+        const r = await page.evaluate(async ([op, path, text, dirName]) => {
+            const parts = path.split('/');
             try {
                 let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(dirName, { create: true });
                 for (const d of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(d, { create: op === 'write' });
-                if (op === 'remove') { await dir.removeEntry(parts.at(-1)); return null; }
+                if (op === 'remove') { await dir.removeEntry(parts.at(-1)); return { value: null }; }
                 const fh = await dir.getFileHandle(parts.at(-1), { create: op === 'write' });
-                if (op === 'write') { const w = await fh.createWritable(); await w.write(text); await w.close(); return null; }
-                return await (await fh.getFile()).text();
+                if (op === 'write') { const w = await fh.createWritable(); await w.write(text); await w.close(); return { value: null }; }
+                return { value: await (await fh.getFile()).text() };
             } catch (e) {
-                if (op === 'read' && e.name === 'NotFoundError') return null;
-                if (op !== 'read' || e.name !== 'NotReadableError' || left <= 0) throw e;
-                await new Promise((r) => setTimeout(r, 50));
+                if (op === 'read' && e.name === 'NotFoundError') return { value: null };
+                if (op === 'read' && e.name === 'NotReadableError') return { busy: String(e) };
+                throw e;
             }
-        }
-    }, [op, path, text ?? null, dirName]);
+        }, [op, path, text ?? null, dirName]);
+        if (!r.busy) return r.value;
+        if (left <= 0) throw new Error(`${path} を読めない: ${r.busy}`);
+        await new Promise((ok) => setTimeout(ok, 50)); // 待つのは試験の側の時計。ページの setTimeout は、page.clock で時計を止めた試験では終わらない (イシュー#1231)
+    }
 }
 
 /** フォルダ dirName の中のファイル path に text が入るまで待つ (アプリの書き込みがフォルダに届いたことの前提)。

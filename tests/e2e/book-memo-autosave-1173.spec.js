@@ -7,7 +7,7 @@ import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest, seedLibraryOnceForTest } from './helpers/gate-setup.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, hubStoreForTest } from './helpers/gate-hub.js';
-import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, connectLocalFolderForTest, chooseFolderForTest } from './helpers/gate-local.js';
+import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, connectLocalFolderForTest, chooseFolderForTest, touchLocalFileForTest } from './helpers/gate-local.js';
 import { waitForBookMemoEditor, getBookMemoValue, closeBookMemo, pressBookMemoBack, pickBookMemoMore, bookMemoStatus, bookMemoActButton, waitForBookMemoSaved } from './helpers/book-memo.js';
 
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
@@ -404,13 +404,12 @@ test.describe('読書ノートを閉じた後の送り直し・幅390 (イシュ
 
     test('12: 送れていない読書ノートが在るまま別のフォルダに変えても、そのフォルダへ書かない。元のフォルダに戻して開き直すと届く', async ({ page, browserName }) => {
         test.skip(browserName !== 'chromium', 'この端末のフォルダは PC の Chrome/Edge だけ');
-        const file = (dir, text) => page.evaluate(async ([dir, path, text]) => {
+        // 読む方は、アプリが書いている途中に当たったら読み直す補助を使う (イシュー#1231)
+        const file = (dir, text) => (text == null ? touchLocalFileForTest(page, 'read', PATH, null, dir) : page.evaluate(async ([dir, path, text]) => {
             const parts = path.split('/'); let d = await (await navigator.storage.getDirectory()).getDirectoryHandle(dir);
             for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
-            const h = await d.getFileHandle(parts.at(-1), { create: text != null });
-            if (text != null) { const w = await h.createWritable(); await w.write(text); await w.close(); }
-            return (await h.getFile()).text();
-        }, [dir, PATH, text]);
+            const w = await (await d.getFileHandle(parts.at(-1), { create: true })).createWritable(); await w.write(text); await w.close();
+        }, [dir, PATH, text]));
         // 保存先を別のフォルダに変える。決めると読み直す (イシュー#1208)。この端末だけの変更は無いので、選ぶ窓は出ない
         const pick = async (dir) => {
             await page.evaluate((name) => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name); }, dir);
