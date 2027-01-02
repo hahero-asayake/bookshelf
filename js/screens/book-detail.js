@@ -1567,8 +1567,16 @@ class _BookDetailMethods {
         if (d && (d.body === body || st.draftFailed)) this._bookMemoDraftDrop(st.asin, st.dest);
         else if (d) { try { localStorage.setItem(this._bookMemoDraftKey(st.asin, st.dest), JSON.stringify({ ...d, base: body })); } catch (_) { /* 次の入力で書き直す */ } }
         await this._bookMemoSetMark(st.asin, !!body.trim());
+        await this._bookMemoSaveIfRenamed(st, title);
         this._bookMemoStatus(st, this._bookMemoLive(st) && this._mdeValue(st.editor) !== shown ? 'saving' : 'saved'); // 送っている間に打った字が在れば、まだ「保存済み」と言わない
         return 'sent';
+    }
+
+    /** 送っている間に題が変わっていたら、まとめ保存をもう1回予約する。移動待ちの記録は届いた時に決まるので、先に走った保存には載っていない (イシュー#1207)。
+     *  字はもう届いているので、ここの失敗で読書ノートの保存を失敗にしない */
+    async _bookMemoSaveIfRenamed(st, sentTitle) {
+        if (this._bookMemoTitle(st) === sentTitle) return;
+        try { await this.saveUserData(); } catch (e) { console.warn('読書ノートの題の変更の保存を予約できませんでした:', e); }
     }
 
     /** 本の今の題 (ファイル名に使う)。開いている間に蔵書から消えた時は、開いた時の題 */
@@ -1767,6 +1775,7 @@ class _BookDetailMethods {
         if (now && now.body === d.body) drop();
         else if (now) { try { localStorage.setItem(key, JSON.stringify({ ...now, base: d.body })); } catch (_) { /* 続ける */ } }
         await this._bookMemoSetMark(d.asin, !!d.body.trim());
+        await this._bookMemoSaveIfRenamed(d, title);
         this._bookMemoDropFailToast(d.asin);
     }
 

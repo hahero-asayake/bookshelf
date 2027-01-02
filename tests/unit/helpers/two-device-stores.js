@@ -82,28 +82,38 @@ export function makeGitHub() {
 }
 
 // ===== 端末のフォルダ (本物の File System Access API と同じく、create で空のファイルができ、close で中身が入る。イシュー#1173 から移した・#1198) =====
-export function makeFolder() {
-    const files = new Map();
+// caseInsensitive: true = 大文字・小文字を区別しない (Windows・Mac)。違う字の名前で書いても同じファイルで、名前は初めに作った時の物のまま
+export function makeFolder({ caseInsensitive = false } = {}) {
+    const files = new Map(); // 見分ける名前 → { path: 作った時の名前, text }
+    const key = (p) => (caseInsensitive ? p.toLowerCase() : p);
+    const put = (p, text) => { const f = files.get(key(p)); if (f) f.text = text; else files.set(key(p), { path: p, text }); };
     const notFound = () => Object.assign(new Error('not found'), { name: 'NotFoundError' });
     const handle = (prefix) => ({
+        kind: 'directory',
         async getDirectoryHandle(name, { create = false } = {}) {
             const p = `${prefix}${name}/`;
-            if (!create && ![...files.keys()].some((k) => k.startsWith(p))) throw notFound();
+            if (!create && ![...files.keys()].some((k) => k.startsWith(key(p)))) throw notFound();
             return handle(p);
         },
         async getFileHandle(name, { create = false } = {}) {
             const p = `${prefix}${name}`;
-            if (!files.has(p) && !create) throw notFound();
-            if (!files.has(p)) files.set(p, '');
+            if (!files.has(key(p)) && !create) throw notFound();
+            if (!files.has(key(p))) put(p, '');
             return {
-                getFile: async () => ({ text: async () => files.get(p) }),
-                createWritable: async () => { let buf = ''; return { write: async (t) => { buf += t; }, close: async () => { files.set(p, buf); F.log.push('PUT 200'); } }; }
+                kind: 'file',
+                getFile: async () => ({ text: async () => files.get(key(p)).text }),
+                createWritable: async () => { let buf = ''; return { write: async (t) => { buf += t; }, close: async () => { put(p, buf); F.log.push('PUT 200'); } }; }
             };
         },
-        async removeEntry(name) { if (!files.delete(`${prefix}${name}`)) throw notFound(); }
+        async removeEntry(name) { if (!files.delete(key(`${prefix}${name}`))) throw notFound(); },
+        async* entries() { // 直下の物だけ
+            const here = [...files.values()].filter((f) => key(f.path).startsWith(key(prefix))).map((f) => f.path.slice(prefix.length));
+            for (const name of new Set(here.map((r) => r.split('/')[0]))) yield [name, { kind: here.includes(name) ? 'file' : 'directory' }];
+        }
     });
     const F = {
-        log: [], seed: async (p, text) => { files.set(p, text); }, remove: async (p) => { files.delete(p); }, text: (p) => files.get(p),
+        log: [], seed: async (p, text) => { put(p, text); }, remove: async (p) => { files.delete(key(p)); }, text: (p) => files.get(key(p))?.text,
+        all: () => Object.fromEntries([...files.values()].map((f) => [f.path, f.text])),
         device() { const adapter = new globalThis.LocalFSAdapter(); adapter.setDirHandle(handle('')); return { adapter, storage: new window.BookshelfStorage(adapter) }; }
     };
     return F;
