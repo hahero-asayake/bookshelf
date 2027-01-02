@@ -478,6 +478,7 @@ class GitHubAdapter extends StorageAdapter {
         // 記録しなければ、次の保存でもう一度合わせる (イシュー#1197)
         for (const w of written) if (!merged[w.path]) StorageAdapter.notePending(this._pendingWrites, w.path, w.content);
         for (const e of entries) StorageAdapter.bumpWriteGen(this._writeGens, e.path); // 読みの応答が控えを巻き戻さない (イシュー#771 H2)
+        this._noteBatchMerged(merged);
         const updateRefRes = await StorageAdapter.fetchJSON(refUrl, {
             method: 'PATCH',
             headers: { ...this._headers(), 'Content-Type': 'application/json' },

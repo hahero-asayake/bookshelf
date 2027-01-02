@@ -375,6 +375,7 @@ class HubStorageAdapter extends StorageAdapter {
             this._mergedSent.set(e.path, [...sent, { local: merged[e.path].local, merged: e.content }].slice(-StorageAdapter.PENDING_MAX));
         }
         for (const e of entries) StorageAdapter.bumpWriteGen(this._writeGens, e.path);
+        this._noteBatchMerged(merged);
         try {
             const res = await this._fetch('POST', `${this.apiBase}/data/batch`, {
                 method: 'POST',

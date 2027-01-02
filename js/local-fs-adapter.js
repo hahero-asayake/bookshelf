@@ -267,6 +267,7 @@ class LocalFSAdapter extends StorageAdapter {
             throw this._changedError(first.path, first.op === 'delete' ? []
                 : StorageAdapter.mergeConflicts(first.path, baseOf(first), first.content, checks[batch.indexOf(first)].now));
         }
+        this._noteBatchMerged(merged);
         try {
             for (const e of batch) {
                 await StorageAdapter._enqueue(this._writeQueues, e.path, async () => {

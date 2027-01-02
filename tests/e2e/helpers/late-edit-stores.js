@@ -114,6 +114,33 @@ export async function holdWrite(page, kind) {
     });
     return { held: async () => held, end: async () => end() };
 }
+/** 次の保存を保存先へ書き、その返事だけを受け取れない形にする (イシュー#1221)。返事を待たずに読み直す場面を作る。
+ *  file = フォルダの保存先で、書けた直後に止めるファイルの名前 (1ファイルずつ書くので、止める所で保存先に残る物が変わる)。
+ *  戻り値は、保存先へ書けて止まるまで待つ関数 */
+export async function loseAnswer(page, kind, file = 'sync-stamp.json') {
+    await page.evaluate(([isFolder, name]) => {
+        window.__written = false;
+        const stop = () => { window.__written = true; return new Promise(() => {}); };
+        if (isFolder) {
+            const proto = FileSystemFileHandle.prototype; const real = proto.createWritable;
+            proto.createWritable = async function (...a) {
+                const w = await real.apply(this, a);
+                if (this.name !== name) return w;
+                const close = w.close.bind(w);
+                w.close = async () => { await close(); await stop(); };
+                return w;
+            };
+            return;
+        }
+        const real = window.fetch;
+        window.fetch = async (...a) => {
+            const res = await real(...a);
+            if (res.ok && ((a[1] && a[1].method) || 'GET') !== 'GET' && String(a[0]).includes(name)) await stop();
+            return res;
+        };
+    }, [kind === 'local', kind === 'local' ? file : kind === 'hub' ? '/data/batch' : '/git/refs/']);
+    return () => page.waitForFunction(() => window.__written === true, null, { timeout: 15_000 });
+}
 /** 保存先へつながらない形にする。戻す関数を返す */
 export async function cut(page, kind) {
     if (kind === 'local') {

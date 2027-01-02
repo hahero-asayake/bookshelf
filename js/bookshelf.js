@@ -4254,11 +4254,50 @@ class VirtualBookshelf {
 
     // これから書く版を控える。保存の途中で閉じた・再読込した時、保存先に届いていた自分の書き込みを
     // 「他の端末の更新」と見誤らないため (門の E2E J4-1 で実測: メモを保存してすぐ再読込すると3択が出た)
-    _noteSyncBaseWriting(exportDate, stamp) {
+    // merged = 相手の変更と合わせて書く時の、合わせの結果 { path: { local, merged } } (イシュー#1221)。相手が変えた所だけを一緒に控え、
+    // 返事の前にページが閉じたら、次に開いた時に _resumeUnansweredMerge が手元へ入れる
+    _noteSyncBaseWriting(exportDate, stamp, merged = null) {
+        if (SyncConfigManager.pageMoved()) return; // 端末の印は新しい保存先の物 (_writeSyncBase と同じ)
+        const b = this._readSyncBase() || { target: this._syncBaseTarget(), exportDate: null, stamp: null };
         try {
-            const b = this._readSyncBase() || { target: this._syncBaseTarget(), exportDate: null, stamp: null };
-            localStorage.setItem('virtualBookshelf_syncBase', JSON.stringify({ ...b, writing: { exportDate: exportDate || null, stamp: stamp || null } }));
-        } catch (e) {}
+            const writing = { exportDate: exportDate || null, stamp: stamp || null };
+            const theirs = merged && this._theirPartOfMerge(merged);
+            if (theirs) writing.merged = theirs;
+            localStorage.setItem('virtualBookshelf_syncBase', JSON.stringify({ ...b, writing }));
+        } catch (e) {
+            if (!merged) return;
+            // 合わせた事を控えられない (端末の容量が一杯など) 時は、保存は止めず、書きかけの印ごと外す。
+            // 印だけを残すと、次に開いた時に「他の端末は変えていない」と見て、相手の変更を黙って消す。外せば、どちらを使うかを聞く
+            console.warn('合わせた保存の控えを書けません:', e);
+            delete b.writing;
+            try { localStorage.setItem('virtualBookshelf_syncBase', JSON.stringify(b)); } catch (_) { localStorage.removeItem('virtualBookshelf_syncBase'); }
+        }
+    }
+
+    // 合わせの結果を、送ろうとした中身と違う所 (＝相手の変更) だけに縮める。notes.json は本ごと、settings.json は項目ごと。
+    // 形は同じなので、_applyMergedRemote へそのまま渡せる。違う所が無ければ null
+    _theirPartOfMerge(merged) {
+        const out = {};
+        Object.entries(merged).forEach(([path, m]) => {
+            const isNotes = path === 'private/notes.json';
+            const [mine, all] = [m.local, m.merged].map((text) => { const d = JSON.parse(text); return isNotes ? (d.notes || {}) : d; });
+            const keys = [...new Set([...Object.keys(mine), ...Object.keys(all)])].filter((k) => JSON.stringify(mine[k]) !== JSON.stringify(all[k]));
+            if (keys.length === 0) return;
+            const only = (d) => { const part = Object.fromEntries(keys.filter((k) => k in d).map((k) => [k, d[k]])); return JSON.stringify(isNotes ? { notes: part } : part); };
+            out[path] = { local: only(mine), merged: only(all) };
+        });
+        return Object.keys(out).length > 0 ? out : null;
+    }
+
+    // 相手の変更と合わせた保存の返事を受け取る前に、前のページが閉じていた時の続き (イシュー#1221)。読み直して手元を採ると決まった時、
+    // 手元を採る前に、返事を受け取れた時と同じ道 (_applyMergedRemote) で相手の変更を手元へ入れる。入れないと、次の保存が相手の変更を黙って消す。
+    // 当てる値は控えから取る。読んだ保存先からは取らない (フォルダは1ファイルずつ書くので、途中で切れた時は自分の変更がまだ無いファイルがある)。
+    // 当てるのは1回だけ＝読んだ版を控えて、書きかけの印を外す (残すと、次の読み直しでもう一度当たり、その後に打った字とぶつかる)
+    _resumeUnansweredMerge(state) {
+        const { writing } = this._readSyncBase() || {};
+        if (!writing || !writing.merged || this._syncInProgress) return; // このページが送っている途中なら、その返事の側が当てる
+        this._applyMergedRemote(writing.merged);
+        this._writeSyncBase(state.library && state.library.exportDate, state.syncStamp);
     }
 
     // 読んだ保存先の版が、控え (v = { exportDate, stamp }) と同じか
@@ -4294,7 +4333,7 @@ class VirtualBookshelf {
         try { pending = localStorage.getItem('virtualBookshelf_pendingSync') === '1'; } catch (e) {}
         const base = this._readSyncBase();
         const remoteDate = state.library && state.library.exportDate;
-        // 保存先にあるのが自分の書きかけた版なら、他の端末は変えていない
+        // 保存先にあるのが自分の書きかけた版なら、手元を採る。相手の変更と合わせて書いた版の時は、その前に _resumeUnansweredMerge が相手の分を手元へ入れる (イシュー#1221)
         if (base && pending && remoteDate && this._sameSyncVersion(base.writing, state)) return 'local';
         // 1ファイルずつ書く保存先 (ローカル) で、library.json の後・版の印の前に切れた自分の書きかけ (イシュー#656)。
         // exportDate はこの端末が書く直前に作った時刻で他の端末とは重ならず、他の端末が書けば版の印も前の版から変わる
@@ -5276,6 +5315,7 @@ class VirtualBookshelf {
             if (decision === 'ask') { this._holdForLoadConflict(state); return true; }
             // この保存先に決まった。ここから先で端末の印が替わるので、その前に前の人の控えをよける (イシュー#1166)
             if (decision !== 'held' && !this._claimDevice({ accepted: opts.accepted === true && this._loadedIsBlank(state) })) return 'stale';
+            if (decision === 'local') this._resumeUnansweredMerge(state);
             if (decision === 'local' || decision === 'held') return this._keepLocalOverLoaded(state, { accountSettings });
         }
         this._lastLoadDecision = 'remote';
@@ -5736,7 +5776,8 @@ class VirtualBookshelf {
                 ({ merged: mergedRemote } = await this.storage.syncBatch(entries, {
                     message: `chore(bookshelf): sync ${entries.length} file(s)`,
                     stamp: syncStamp,
-                    withMerged: true
+                    withMerged: true,
+                    onMerged: (m) => this._noteSyncBaseWriting(libraryExportDate, syncStamp, m) // 返事の前に閉じた時のため (イシュー#1221)
                 }));
             } catch (err) {
                 // GitHub と Asayake ハブの衝突 (楽観ロック・中身が他で変わっていた) を同じ3択に合流させる (WP-B2・イシュー#616)。

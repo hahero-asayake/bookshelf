@@ -570,6 +570,7 @@ class BookshelfStorage {
     //   保存先に今ある印は this.syncStamp に覚える (読んだ時は loadAll・書けた時はここ)。
     // 待ち行列を通す (イシュー#667)。withMerged=true の時は { result, merged } を返す＝相手の変更と合わせた分は呼び出しごとに受け取る
     // (this.lastMerged は互換のため残すが、後ろに並んだまとめ保存に上書きされうる)
+    // onMerged (任意・イシュー#1221): 相手の変更と合わせた中身を書く直前に、合わせの結果 { path: { local, merged } } を渡す (断られて送り直す時はもう一度)
     async syncBatch(entries, opts = {}) {
         if (!Array.isArray(entries) || entries.length === 0) return opts.withMerged ? { result: undefined, merged: null } : undefined;
         const out = await this.serialWrite(() => this._syncBatchNow(entries, opts));
@@ -619,7 +620,7 @@ class BookshelfStorage {
     }
 
     // 本体。adapter を直接使う (行列の中から行列を通る書き込みを呼ぶと止まるため)
-    async _syncBatchNow(entries, { message, stamp } = {}) {
+    async _syncBatchNow(entries, { message, stamp, onMerged } = {}) {
         const a = this.adapter;
         const stampContent = stamp ? JSON.stringify({ stamp }, null, 2) : null;
         if (typeof a.beginBatch === 'function' && typeof a.commitBatch === 'function') {
@@ -640,6 +641,7 @@ class BookshelfStorage {
                     else a.addBatchEntry(BookshelfStorage.SYNC_STAMP_PATH, stampContent);
                 }
                 this.lastMerged = null;
+                a.onBatchMerged = onMerged || null;
                 const res = await a.commitBatch(message);
                 // 送る物が無くて印も書かなかった時 (adapter が lastBatchWroteStamp=false と言う) は、覚えている印を進めない
                 if (stampContent && a.lastBatchWroteStamp !== false) this.syncStamp = stamp;
@@ -651,6 +653,8 @@ class BookshelfStorage {
             } catch (err) {
                 if (typeof a.discardBatch === 'function') a.discardBatch();
                 throw err;
+            } finally {
+                a.onBatchMerged = null;
             }
         }
         // バッチ未対応 adapter: 順次書く

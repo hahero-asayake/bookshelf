@@ -285,6 +285,12 @@ class StorageAdapter {
         });
     }
 
+    /** まとめ保存で、相手の変更と合わせた中身を保存先へ書く直前に、書き込み1回につき1回呼ぶ (イシュー#1221)。書いた後・返事の前にページが
+     *  閉じると合わせの結果 (lastBatchMerged) は失われるので、呼び手 (storage.syncBatch の onMerged) が先に端末へ控えられるようにする */
+    _noteBatchMerged(merged) {
+        if (this.onBatchMerged && Object.keys(merged).length > 0) this.onBatchMerged(merged);
+    }
+
     static _merge3(b, l, r) {
         const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
         if (same(l, r)) return { ok: true, value: l };
