@@ -65,7 +65,7 @@
 - サイドバーのツリー項目は`#sidebar-bookshelf-tree .tree-node[data-bookshelf-id="..."]`(`#app-sidebar`自体ではない)。
 - fixshelf("テスト本棚")は"all"の子で、既定では折りたたまれて非表示。`.tree-node[data-bookshelf-id="all"] .tree-toggle`を押して展開する必要がある。
 - 表示形式の切替は`#toggle-display`→`#display-popover`内の`#view-seg .rseg[data-view="..."]`。activeクラスは`is-active`ではなく`on`。
-- 設定の「表示」節(`display-section`)にテーマ(配色)の設定は無い。実在するのは起動時表示形式・星評価・短文メモ・Kindleの開き方(index.html 677-712行)。
+- 設定の「表示」節(`display-section`)にテーマ(配色)の設定は無い。実在するのは本棚の表示形式・星評価・短文メモ・Kindleの開き方(index.html 677-712行)。
 - `openReportModal()`はhub未ログインだとログイン案内に分岐する。hubログイン済み相当の`bookshelf_sync.hub`注入が必要。
 - "all"本棚を空にするには、`userData.bookshelves`の"all"の`books`配列だけでなく、`library.books`も空にする必要がある("all"はlibraryをそのまま映す特殊本棚)。
 - モバイル幅で左ペイン(`#sidebar-publish`等)を触るには、先に`[data-mobile-nav="shelves"]`でドロワーを開く必要がある(オフキャンバスの引き出しは`isVisible()`が効かないため、`#app-sidebar`の`getBoundingClientRect().x`で開閉を判定する)。設定(`[data-mobile-nav="settings"]`)と検索(`[data-mobile-nav="search"]`)は直接開く専用ボタンがあり、ドロワーを経由しない。

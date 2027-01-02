@@ -13,7 +13,7 @@ const KINDLE_IMPORT_MEDIA = { ios: '', android: '', pc: '' };
 const ART_REMOTE_FLUSH_DEBOUNCE_MS = 10000;
 // イシュー#387 (ADR-137): 見た目の好み (表示系設定) は端末ごとに覚える＝localStorage のみに置き、同期先 (private/settings.json) へは書かない。
 // それ以外の settings と bookOrder は全端末共通で、キー (本棚) ごとの更新時刻 settings._updatedAt で新しい方を採る。
-const DEVICE_SETTING_KEYS = ['sortOrder', 'sortDirection', 'sortDirections', 'defaultView', 'coverSize', 'booksPerPage', 'paneState', 'memoVisibility', 'starOverlay', 'starVisibility', 'detailSectionOrder', 'hiddenPluginButtons', 'bookMemoOpenWith', 'kindleOpenWith', 'filterItems'];
+const DEVICE_SETTING_KEYS = ['sortOrder', 'sortDirection', 'sortDirections', 'defaultView', 'coverSize', 'booksPerPage', 'paneState', 'memoVisibility', 'starOverlay', 'starVisibility', 'detailSectionOrder', 'hiddenPluginButtons', 'pluginButtonLabel', 'bookMemoOpenWith', 'kindleOpenWith', 'filterItems'];
 const DEVICE_SETTINGS_STORAGE_KEY = 'virtualBookshelf_deviceSettings';
 // 並び順を選んだ時の初めの向き (イシュー#1132)。カスタム順は向きを持たないので、ここに無い
 const SORT_START_DIRECTION = Object.freeze({ acquiredTime: 'desc', title: 'asc', authors: 'asc' });
@@ -1099,7 +1099,7 @@ class VirtualBookshelf {
                 this.showBookDetail(this._lastDetailBook, !!this._lastDetailEditMode);
             }
         };
-        // 起動時の表示形式 (settings.defaultView)。変更時は現在のビューも追従させる
+        // 本棚の表示形式 (settings.defaultView)。変更時は現在のビューも追従させる
         const defaultViewSel = document.getElementById('setting-default-view');
         if (defaultViewSel) {
             const dv = this.userData?.settings?.defaultView;
@@ -1114,8 +1114,7 @@ class VirtualBookshelf {
         }
         const starVisSel = document.getElementById('setting-star-visibility');
         if (starVisSel) {
-            starVisSel.value = this._getStarVisibility();
-            starVisSel.addEventListener('change', () => { this._setDisplaySetting('starVisibility', starVisSel.value); reRenderForDisplay(); });
+            starVisSel.addEventListener('change', () => { this._setDisplaySetting('starVisibility', starVisSel.value); this._syncCardDisplaySettings(); reRenderForDisplay(); });
         }
         const starOverlayCb = document.getElementById('setting-star-overlay');
         if (starOverlayCb) {
@@ -1133,8 +1132,16 @@ class VirtualBookshelf {
         }
         const memoVisSel = document.getElementById('setting-memo-visibility');
         if (memoVisSel) {
-            memoVisSel.value = this._getMemoVisibility();
             memoVisSel.addEventListener('change', () => { this._setDisplaySetting('memoVisibility', memoVisSel.value); reRenderForDisplay(); });
+        }
+        this._syncCardDisplaySettings();
+        // マウスをつないだ・外した時は、選べる物と本の表示を今の端末に合わせ直す (イシュー#1147)
+        this._touchOnlyQuery().addEventListener('change', () => { this._syncCardDisplaySettings(); reRenderForDisplay(); });
+        // 左の列の下のプラグインのボタン: 絵と名前 / 絵だけ (イシュー#1147)
+        const pluginBtnSel = document.getElementById('setting-plugin-button-label');
+        if (pluginBtnSel) {
+            pluginBtnSel.value = this._pluginButtonIconOnly() ? 'icon' : 'icon-name';
+            pluginBtnSel.addEventListener('change', () => { this._setDisplaySetting('pluginButtonLabel', pluginBtnSel.value); this._applyHeaderLayout(); });
         }
         // 「Kindleで読む」の開き方 (settings.kindleOpenWith: 'web' 既定 / 'app')
         const kindleOpenSel = document.getElementById('setting-kindle-open-with');
@@ -1642,8 +1649,7 @@ class VirtualBookshelf {
         }
         // キーの一覧: キーボードの無いタッチだけの端末 (hover: none かつ pointer: coarse) では出さない。
         // スマホにキーボードをつないだ時は「?」・⌘/ を押している間に出る (幅や端末では止めない)
-        const touchOnly = window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-        if (!touchOnly) cmds.splice(cmds.findIndex((c) => c.id === 'exclusions'), 0, { id: 'shortcut-help', icon: 'keyboard', title: 'キーボードショートカット', keywords: 'ショートカット キー ヘルプ ? shortcut key help keyboard', run: () => this._afterPaletteHistory(() => this.showShortcutHelp()) });
+        if (!this._isTouchOnly()) cmds.splice(cmds.findIndex((c) => c.id === 'exclusions'), 0, { id: 'shortcut-help', icon: 'keyboard', title: 'キーボードショートカット', keywords: 'ショートカット キー ヘルプ ? shortcut key help keyboard', run: () => this._afterPaletteHistory(() => this.showShortcutHelp()) });
         // ペイン開閉は PC のみ (モバイルはドロワー/フルシートで概念が異なり矛盾するため出さない)
         if (!isMobile) {
             cmds.push(
@@ -5791,6 +5797,7 @@ class VirtualBookshelf {
      * タッチ端末で一覧カードの hover ポップ (.card-hover-pop = 星 + メモ) を
      * 「長押し」で表示する。マウスの :hover はタッチで誤動作/選択状態になるため、
      * タッチは長押し→ .show-pop 付与に一本化 (CSS 側で :hover はマウス端末限定)。
+     * タッチだけの端末ではポップを作らない (_getStarVisibility) ので、走るのはタッチも出来るパソコンだけ (イシュー#1147)。
      */
     _initBookPopLongPress() {
         if (this._popLongPressBound) return;
@@ -9142,9 +9149,12 @@ class VirtualBookshelf {
      * 'always' (常に表示) / 'hover' (ホバー時のみ) / 'hidden' (非表示) の 3 値。
      * 星は加えて「表紙に重ねる」(overlay) の boolean を別に持つ。
      * 旧 starDisplay (overlay/below/hidden) / 旧 boolean starOverlay からも移行する。
+     * タッチだけの端末にはカーソルが無いので、'hover' は読む時だけ 'always' にする (イシュー#1147)。
+     * 保存した値は書き換えない (保存先の古い値が端末の値の元になる道が在り、パソコンに響くため)。
      */
     _getStarVisibility() {
         const s = (this.userData && this.userData.settings) || {};
+        if (s.starVisibility === 'hover' && this._isTouchOnly()) return 'always';
         if (s.starVisibility === 'always' || s.starVisibility === 'hover' || s.starVisibility === 'hidden') return s.starVisibility;
         if (s.starDisplay === 'hidden') return 'hidden';
         return 'always';
@@ -9157,9 +9167,29 @@ class VirtualBookshelf {
     }
     _getMemoVisibility() {
         const s = (this.userData && this.userData.settings) || {};
+        if (s.memoVisibility === 'hover' && this._isTouchOnly()) return 'always';
         if (s.memoVisibility === 'always' || s.memoVisibility === 'hover' || s.memoVisibility === 'hidden') return s.memoVisibility;
         return 'always';
     }
+    // タッチだけの端末 (カーソルもマウスも無い) か。画面の幅では見分けない: パソコンで窓を狭めても変わらない
+    _touchOnlyQuery() { return window.matchMedia('(hover: none) and (pointer: coarse)'); }
+    _isTouchOnly() { return this._touchOnlyQuery().matches; }
+    // 設定 → 表示の、星評価とひとことの行を今の端末と値に合わせる。タッチだけの端末では「カーソル位置の本のみ」を選択肢から外し、
+    // 星評価が非表示の間は「星評価を表紙に重ねて表示」の行を出さない
+    _syncCardDisplaySettings() {
+        const touchOnly = this._isTouchOnly();
+        for (const [id, value] of [['setting-star-visibility', this._getStarVisibility()], ['setting-memo-visibility', this._getMemoVisibility()]]) {
+            const sel = document.getElementById(id);
+            if (!sel) continue;
+            const hover = sel.querySelector('option[value="hover"]');
+            if (touchOnly && hover) hover.remove();
+            else if (!touchOnly && !hover) sel.querySelector('option[value="always"]').after(new Option('カーソル位置の本のみ', 'hover'));
+            sel.value = value;
+        }
+        const overlayRow = document.getElementById('setting-star-overlay')?.closest('.ui-row');
+        if (overlayRow) overlayRow.hidden = this._getStarVisibility() === 'hidden';
+    }
+    _pluginButtonIconOnly() { return this.userData?.settings?.pluginButtonLabel === 'icon'; }
     _setDisplaySetting(key, value) {
         if (!this.userData.settings) this.userData.settings = {};
         this.userData.settings[key] = value;

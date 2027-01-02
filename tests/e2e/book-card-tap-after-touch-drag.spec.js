@@ -49,6 +49,13 @@ function seed(page, { pop }) {
 
 async function openAllShelf(page, opts) {
     await seed(page, opts);
+    // ポップ (長押しで出る星とひとこと) が在るのは、タッチも出来るパソコンだけ (イシュー#1147)。その端末として、判定だけを替える
+    if (opts.pop) {
+        await page.addInitScript(() => {
+            const real = window.matchMedia.bind(window);
+            window.matchMedia = (q) => (q === '(hover: none) and (pointer: coarse)' ? real('not all') : real(q));
+        });
+    }
     await bootAppForTest(page);
     await stubStorageForTest(page);
     await page.locator('[data-mobile-nav="shelves"]').tap();

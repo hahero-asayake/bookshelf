@@ -2,6 +2,7 @@
 // 画面の操作だけで書く。390 の Esc は、スマホやタブレットにキーボードをつないだ時の動き。
 import { test, expect } from './helpers/test-base.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
+import { bootWithPluginStore } from './helpers/plugin-store.js';
 import { createHubStateForTest, resetHubStateForTest, seedHubLoginForTest, mockHubForTest, mockBillingPagesForTest, seedHubDataForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 
 const hub = createHubStateForTest();
@@ -406,3 +407,193 @@ test.describe('設定の形 幅1280×800', () => {
         expect(await top()).toBe(150);
     });
 });
+
+// ===== 表示の設定 (設計書24 M-5・M-6)。選べる物の数は画面の幅でなく、カーソルの有無で決まる =====
+const DEVICE_KEY = 'virtualBookshelf_deviceSettings';
+const deviceSaved = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || '{}'), DEVICE_KEY);
+const touchOnly = (page) => page.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches);
+const optionsOf = (page, id) => page.locator(`#${id} option`).allTextContents();
+const THREE = ['常に表示', 'カーソル位置の本のみ', '非表示'], TWO = ['常に表示', '非表示'];
+const SELECTS = ['setting-star-visibility', 'setting-memo-visibility'];
+async function openDisplay(page) {
+    await page.locator(page.viewportSize().width < 901 ? '[data-mobile-nav="settings"]' : '#sidebar-settings').click();
+    await page.locator('#settings-master .settings-cat[data-cat="display-section"]').click();
+    await expect(page.locator('#display-section')).toBeVisible();
+}
+async function startWith(page, device) {
+    resetHubStateForTest(hub, {});
+    seedHubDataForTest(hub);
+    await seedHubLoginForTest(page, hub, { method: 'hub' });
+    await mockHubForTest(page, hub);
+    await mockBillingPagesForTest(page, hub);
+    // 最初の1回だけ入れる (読み直しで、選び替えた値を上書きしない)
+    await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('dev1147')) { sessionStorage.setItem('dev1147', '1'); localStorage.setItem(k, v); } }, [DEVICE_KEY, JSON.stringify(device)]);
+    await page.goto(`index.html${SHELF}`);
+    await waitForAppLoaded(page);
+    await waitForHubStartupForTest(page);
+    await expect(page.locator('#bookshelf .book-item').first()).toBeVisible();
+}
+const HOVER = { starVisibility: 'hover', memoVisibility: 'hover', defaultView: 'covers' };
+const card2 = (page) => page.locator('#bookshelf .book-item[data-asin="B000000002"]'); // 星5・ひとこと「テストメモ」
+
+test.describe('表示の設定 タッチだけの端末 (幅390)', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('選べる物は2つ。「カーソル位置の本のみ」だった人は「常に表示」になり、保存した値は変わらない', async ({ page }) => {
+        await startWith(page, HOVER);
+        expect(await touchOnly(page)).toBe(true);
+        await expect(card2(page).locator('.cover-stars-layer .star-rating')).toBeVisible();
+        await expect(card2(page).locator('.book-memo')).toHaveText('テストメモ');
+        await expect(card2(page).locator('.book-memo')).toBeVisible();
+        await expect(page.locator('.card-hover-pop')).toHaveCount(0);
+        await openDisplay(page);
+        for (const id of SELECTS) {
+            expect(await optionsOf(page, id)).toEqual(TWO);
+            await expect(page.locator(`#${id}`)).toHaveValue('always');
+        }
+        // ほかの行を変えて保存が走っても、2つの値は hover のまま
+        await page.locator('#setting-default-view').selectOption('list');
+        await expect.poll(async () => (await deviceSaved(page)).defaultView).toBe('list');
+        expect(await deviceSaved(page)).toMatchObject({ starVisibility: 'hover', memoVisibility: 'hover' });
+    });
+
+    test('「非表示」に替えて読み直すと残る', async ({ page }) => {
+        await startWith(page, HOVER);
+        await openDisplay(page);
+        for (const id of SELECTS) await page.locator(`#${id}`).selectOption('hidden');
+        await page.reload();
+        await waitForAppLoaded(page);
+        for (const id of SELECTS) await expect(page.locator(`#${id}`)).toHaveValue('hidden');
+        expect(await deviceSaved(page)).toMatchObject({ starVisibility: 'hidden', memoVisibility: 'hidden' });
+        await page.locator('#settings-back').click();
+        await page.goBack();
+        await expect(card2(page)).toBeVisible();
+        await expect(card2(page).locator('.star-rating')).toHaveCount(0);
+        await expect(card2(page).locator('.book-memo')).toHaveCount(0);
+    });
+});
+
+test('表示の設定 パソコン: 同じ保存データで選べる物は3つ。窓を390に狭めても、選べる物も値も変わらない', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await startWith(page, HOVER);
+    expect(await touchOnly(page)).toBe(false);
+    await expect(card2(page).locator('.card-hover-pop')).toHaveCount(1);
+    await openDisplay(page);
+    for (const width of [1280, 390, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const id of SELECTS) {
+            expect(await optionsOf(page, id)).toEqual(THREE);
+            await expect(page.locator(`#${id}`)).toHaveValue('hover');
+        }
+    }
+    // 狭いまま読み直しても同じ
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.reload();
+    await waitForAppLoaded(page);
+    for (const id of SELECTS) { expect(await optionsOf(page, id)).toEqual(THREE); await expect(page.locator(`#${id}`)).toHaveValue('hover'); }
+    expect(await deviceSaved(page)).toMatchObject({ starVisibility: 'hover', memoVisibility: 'hover' });
+});
+
+const CUSTOM = { 'manifest.json': JSON.stringify({ id: 'my-tool', name: 'じぶんの道具', version: '1.0.0', icon: 'wrench' }),
+    'index.js': "export function activate(api) { api.addUIButton({ id: 'my-tool-btn', label: 'じぶんの道具', title: '説明だけの字', iconName: 'star', onClick: () => { document.body.dataset.myTool = '1'; } }); }" };
+for (const width of [1280, 390]) {
+    const phone = width < 901;
+    test.describe(`表示の設定 幅${width}`, () => {
+        test.use({ viewport: { width, height: 844 }, hasTouch: phone, isMobile: phone });
+
+        test('星評価を「非表示」にすると、重ねる行が消え、戻すと出る。行の間の線は1本ずつ', async ({ page }) => {
+            await startWith(page, {});
+            await openDisplay(page);
+            const row = page.locator('#display-section .ui-row', { hasText: '星評価を表紙に重ねて表示' });
+            // 見えている行ごとの、上の線の有無と、行どうしのすき間
+            const lines = () => page.locator('#display-section .ui-box').first().evaluate((box) => {
+                const rows = [...box.children].filter((e) => e.getClientRects().length);
+                return rows.map((e, i) => ({ line: getComputedStyle(e, '::before').borderTopWidth === '1px', gap: i ? Math.round(e.getBoundingClientRect().top - rows[i - 1].getBoundingClientRect().bottom) : 0 }));
+            });
+            const good = (n) => Array.from({ length: n }, (_, i) => ({ line: i > 0, gap: 0 }));
+            await expect(row).toBeVisible();
+            expect(await lines()).toEqual(good(4));
+            await page.locator('#setting-star-visibility').selectOption('hidden');
+            await expect(row).toBeHidden();
+            expect(await lines()).toEqual(good(3));
+            await page.reload();
+            await waitForAppLoaded(page);
+            await expect(page.locator('#display-section')).toBeVisible();
+            await expect(row).toBeHidden();
+            await page.locator('#setting-star-visibility').selectOption('always');
+            await expect(row).toBeVisible();
+            expect(await lines()).toEqual(good(4));
+        });
+
+        test('「本棚の表示形式」を替えると、今の本棚の表示も替わる', async ({ page }) => {
+            await startWith(page, { defaultView: 'covers' });
+            await expect(page.locator('#bookshelf')).toHaveClass(/view-covers/);
+            await openDisplay(page);
+            await page.getByLabel('本棚の表示形式', { exact: true }).selectOption('list');
+            await page.locator('#settings-back').click();
+            await expect(page.locator('#settings-master .settings-cat[data-cat="display-section"]')).toContainText('本棚の表示形式：リスト');
+            await page.goBack();
+            await expect(page.locator('#settings-modal')).toBeHidden();
+            await expect(page.locator('#bookshelf')).toHaveClass(/view-list/);
+        });
+
+        test('左の列のプラグインのボタン: 「アイコンだけ」で字が消え、読み上げの名前・押す動き・押せる範囲44が残る', async ({ page }) => {
+            await bootWithPluginStore(page, { plugins: { 'my-tool': CUSTOM } });
+            const NAMES = ['ダークテーマ', 'シリーズまとめ', 'じぶんの道具'];
+            const foot = page.locator('#header-controls');
+            const btn = (name) => foot.getByRole('button', { name, exact: true });
+            const labels = (px) => foot.locator('.plugin-ui-label').evaluateAll((els, min) => els.map((e) => (e.getBoundingClientRect().width > 1) === min), px);
+            const openFoot = async () => { if (phone) { await page.locator('[data-mobile-nav="shelves"]').click(); await expect(page.locator('#app-sidebar')).toBeInViewport({ ratio: 0.99 }); } };
+            const closeFoot = async () => { if (phone) { await page.goBack(); await expect(page.locator('#app-sidebar')).not.toBeInViewport({ ratio: 0.01 }); } };
+            const choose = async (label) => {
+                await openDisplay(page);
+                await page.getByLabel('左の列のプラグインのボタン', { exact: true }).selectOption({ label });
+                await page.locator('#settings-back').click();
+                await page.goBack();
+                await expect(page.locator('#settings-modal')).toBeHidden();
+            };
+            const check = async (shown) => {
+                await openFoot();
+                await expect(foot.getByRole('button')).toHaveCount(3);
+                for (const n of NAMES) { await expect(btn(n)).toBeVisible(); await expect(btn(n).locator('.plugin-ui-icon svg')).toBeVisible(); }
+                expect(await labels(true)).toEqual(shown ? [true, true, true] : [false, false, false]);
+            };
+            await check(true);
+            await closeFoot();
+            await choose('アイコンだけ');
+            await check(false);
+            for (const n of NAMES) expect(await btn(n).getAttribute('title')).toContain(n);
+            // 押せる範囲: 中心から上下左右21 (44の内側) が自分に当たり、隣の範囲と重ならない
+            const hit = await foot.getByRole('button').evaluateAll((els) => els.map((e) => {
+                const b = e.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+                const own = [[-21, 0], [21, 0], [0, -21], [0, 21]].every(([dx, dy]) => { const t = document.elementFromPoint(x + dx, y + dy); return !!t && e.contains(t); });
+                return { own, x, y };
+            }));
+            hit.forEach((a, i) => { expect(a.own, `${NAMES[i]}の押せる範囲`).toBe(true); hit.slice(i + 1).forEach((b) => expect(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBeGreaterThanOrEqual(44)); });
+            if (!phone) { // 並び替え: 左端の物を右端へ運ぶ
+                const order = () => foot.locator('.plugin-ui-label').allTextContents();
+                const before = await order();
+                const from = await foot.getByRole('button').first().boundingBox(), to = await foot.getByRole('button').last().boundingBox();
+                await page.mouse.move(from.x + 16, from.y + 16);
+                await page.mouse.down();
+                await page.mouse.move(to.x + 28, to.y + 16, { steps: 8 });
+                await page.mouse.up();
+                await expect.poll(order).toEqual([before[1], before[2], before[0]]);
+            }
+            await btn('じぶんの道具').click();
+            await expect(page.locator('body')).toHaveAttribute('data-my-tool', '1');
+            await btn('ダークテーマ').click();
+            await expect(page.locator('body')).toHaveClass(/plugin-dark/);
+            await expect(btn('ダークテーマ')).toHaveAttribute('aria-pressed', 'true');
+            await expect(btn('ダークテーマ')).toHaveClass(/is-on/);
+            await closeFoot();
+            await page.reload();
+            await waitForHubStartupForTest(page);
+            expect((await deviceSaved(page)).pluginButtonLabel).toBe('icon');
+            await check(false);
+            await closeFoot();
+            await choose('アイコンと名前');
+            await check(true);
+        });
+    });
+}

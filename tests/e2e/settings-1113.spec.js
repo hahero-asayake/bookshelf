@@ -420,9 +420,9 @@ for (const width of [1280, 390]) {
             const overlay = T(page, 'setting-star-overlay');
             const was = await overlay.isChecked();
             await T(page, 'setting-default-view').selectOption('list');
+            await row(page, '星評価を表紙に重ねて表示').click(); // 星評価を「非表示」にすると、この行は出ない (イシュー#1147)
             await T(page, 'setting-star-visibility').selectOption('hidden');
             await T(page, 'setting-memo-visibility').selectOption('hidden');
-            await row(page, '星評価を表紙に重ねて表示').click();
             await page.reload();
             await waitForAppLoaded(page);
             await expect(T(page, 'display-section')).toHaveClass(/pane-active/);

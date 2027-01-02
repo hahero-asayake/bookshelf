@@ -5739,6 +5739,12 @@ body.right-collapsed .app-detail { border-left: none; }
 .plugin-ui-icon svg { width: 16px; height: 16px; }
 .plugin-ui-label { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
 @media (max-width: 900px) { .sidebar-utility .plugin-ui-button { gap: 4px; padding: 0 6px; } } /* 幅320でも2つが1段に収まり、木の見える行が減らない */
+/* 絵だけの時 (設定 → 表示・イシュー#1147): 名前の字は見えなくするだけで、読み上げには残す。
+   見た目は 32、押せる範囲は 44 (::before で上下左右へ 6 ずつ。-7 は線の1の分を含む)。間と上を 12 空けて、隣のボタンと重ねない */
+.sidebar-utility .header-controls.is-icon-only { gap: 12px; padding: 6px 6px 0; }
+.sidebar-utility .is-icon-only .plugin-ui-button { position: relative; width: 32px; padding: 0; }
+.is-icon-only .plugin-ui-button::before { content: ''; position: absolute; inset: -7px; }
+.is-icon-only .plugin-ui-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* サイドバーユーティリティのボタンを D&D 並び替え (ヘッダーカスタマイザ廃止後、Pointer Events化=イシュー#337) */
 .sidebar-utility .header-item {
     cursor: grab;

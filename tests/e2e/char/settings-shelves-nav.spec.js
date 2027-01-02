@@ -65,7 +65,7 @@ test.describe('S: 設定', () => {
         test(`S3@${name}: 表示設定(星評価の表示)を変えるとすぐ反映される`, async ({ page }, testInfo) => {
             test.skip(testInfo.project.name !== name, `この端末専用`);
             // 未確認の訂正: 「テーマ」(配色)の設定UIはこのアプリに存在しない(data-theme属性・theme関連の
-            // 設定項目をgrepしても無い)。実在する"表示"設定は#display-section内の起動時表示形式・星評価・
+            // 設定項目をgrepしても無い)。実在する"表示"設定は#display-section内の本棚の表示形式・星評価・
             // 短文メモ・Kindleの開き方(index.html 677-712行)。ここでは星評価の表示切替で代表する。
             await bootApp(page);
             await openSettings(page);

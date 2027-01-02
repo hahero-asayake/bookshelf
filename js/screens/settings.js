@@ -2173,6 +2173,8 @@ class _SettingsMethods {
             label.textContent = entry.label || entry.title || '';
             btn.append(ico, label);
             btn.title = entry.title || entry.label;
+            // 絵だけの時 (イシュー#1147) は、乗せた時の字に名前を入れる。名前の字は CSS で見えなくするだけで、読み上げの名前は変わらない
+            if (this._pluginButtonIconOnly() && !btn.title.includes(label.textContent)) btn.title = `${label.textContent}：${btn.title}`;
             btn.addEventListener('click', () => {
                 try { entry.onClick(); }
                 catch (e) { console.error(`[plugin button "${entry.id}"]`, e); }
@@ -2223,6 +2225,7 @@ class _SettingsMethods {
         this._saveHeaderLayout(layout);
         const header = document.getElementById('header-controls');
         if (!header) return;
+        header.classList.toggle('is-icon-only', this._pluginButtonIconOnly());
 
         // ヘッダーから既存要素を全 detach (static は _headerTemplates に保持されているので OK)
         Array.from(header.querySelectorAll('[data-header-item]')).forEach(el => el.remove());
