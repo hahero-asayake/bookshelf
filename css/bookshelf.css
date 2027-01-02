@@ -1775,7 +1775,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 .bd-tree.is-edit .bd-tree-row {
     grid-template-columns: 16px minmax(0, 1fr) 44px 54px;
 }
-/* 本が直には入っていない上の段の本棚: 名前は押せる色のまま、印と数だけ灰にする (イシュー#1111) */
+/* 本が直には入っていない上の段の本棚: 名前は押せる色のまま、印だけ灰にする (イシュー#1111) */
 .bd-tree-row.is-missing .bd-tree-icon {
     color: var(--muted);
 }
@@ -1821,7 +1821,6 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     display: inline-flex;
     align-items: center;
     justify-content: flex-start;
-    gap: 2px;
     width: 44px;
     height: 36px;
     padding: 0;
@@ -1834,10 +1833,6 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 }
 .bd-tree-toggle:hover {
     background: var(--accent-bg);
-}
-.bd-tree-count {
-    font-size: 0.7rem;
-    color: var(--muted);
 }
 .bd-tree-row .bd-tree-remove { width: 54px; height: 36px; min-height: 36px; padding: 0; }
 

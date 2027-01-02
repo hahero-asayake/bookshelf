@@ -73,13 +73,13 @@ async function openDetail(page, asin, { edit = false, mobile = false } = {}) {
     }
 }
 
-// 見えている行を「段:本棚id(数)」で並べる。開いている行は数の後に v、所属でない行は頭に -
+// 見えている行を「段:本棚id(数)」で並べる。数は読み上げの字から取る (画面には矢印だけ・イシュー#1215)。開いている行は数の後に v、所属でない行は頭に -
 async function rows(page) {
     return sec(page).evaluate((s) => Array.from(s.querySelectorAll('.bd-tree-row')).map((r) => {
         const t = r.querySelector('.bd-tree-toggle');
         const d = (r.getAttribute('style') || '').match(/--bd-depth:(\d+)/)[1];
         return `${r.classList.contains('is-missing') ? '-' : ''}${d}:${r.dataset.bookshelfId}`
-            + (t ? `(${t.querySelector('.bd-tree-count').textContent}${t.getAttribute('aria-expanded') === 'true' ? 'v' : ''})` : '');
+            + (t ? `(${(t.getAttribute('aria-label').match(/の下の(\d+)つ/) || [])[1]}${t.getAttribute('aria-expanded') === 'true' ? 'v' : ''})` : '');
     }));
 }
 const row = (page, id) => sec(page).locator(`.bd-tree-row[data-bookshelf-id="${id}"]`);
@@ -112,7 +112,7 @@ async function alignCheck(page) {
                     depth: Number((r.getAttribute('style') || '').match(/--bd-depth:(\d+)/)[1]),
                     missing: r.classList.contains('is-missing'),
                     row: f(r), icon: f(r.querySelector('.bd-tree-icon')), name: f(nm), lines,
-                    toggle: f(r.querySelector('.bd-tree-toggle')), count: f(r.querySelector('.bd-tree-count')),
+                    toggle: f(r.querySelector('.bd-tree-toggle')), toggleText: (r.querySelector('.bd-tree-toggle')?.textContent || '').trim(),
                     x: f(r.querySelector('.remove-from-bookshelf')),
                     nameOverflow: nm.scrollWidth > nm.clientWidth + 1,
                     rowOverflow: r.scrollWidth > r.clientWidth + 1,
@@ -153,8 +153,8 @@ async function alignCheck(page) {
     out.push({ name: '(e) はみ出し', n: R.length, maxDev: ov, pass: ov === 0 });
     const withT = R.filter((r) => r.toggle);
     out.push(grp('(g) ▸の左端 (▸のある行)', withT.map((r) => r.toggle.l)));
-    const cOut = withT.filter((r) => !r.count || r.count.l < r.toggle.l - TOL || r.count.r > r.toggle.r + TOL).length;
-    out.push({ name: '(g) 数は▸の欄の中', n: withT.length, maxDev: cOut, pass: cOut === 0 });
+    const cOut = withT.filter((r) => r.toggleText).length;
+    out.push({ name: '(g) ▸の欄は矢印だけ (数を出さない)', n: withT.length, maxDev: cOut, pass: cOut === 0 });
     return { rows: R.length, depths, groups: out };
 }
 

@@ -257,7 +257,7 @@ class _BookDetailMethods {
             const isCtx = !!(ctx && ctx === n.bs);
             const nameEsc = esc(n.bs.name);
             const toggle = n.below > 0
-                ? `<button class="bd-tree-toggle" type="button" aria-expanded="${isOpen ? 'true' : 'false'}" aria-label="「${nameEsc}」の下の${n.below}つを${isOpen ? '畳む' : '開く'}">${window.renderIcon(isOpen ? 'chevron-down' : 'chevron-right', { size: 14 })}<span class="bd-tree-count">${n.below}</span></button>`
+                ? `<button class="bd-tree-toggle" type="button" aria-expanded="${isOpen ? 'true' : 'false'}" aria-label="「${nameEsc}」の下の${n.below}つを${isOpen ? '畳む' : '開く'}">${window.renderIcon(isOpen ? 'chevron-down' : 'chevron-right', { size: 14 })}</button>`
                 : '<span class="bd-tree-toggle-cell" aria-hidden="true"></span>';
             const remove = !isEditMode ? ''
                 : (n.member

@@ -83,12 +83,12 @@ function makeApp() {
 
 const section = () => document.querySelector('#book-detail-pane .bd-section[data-section="bookshelves"] .bd-section-body');
 const rows = () => Array.from(section().querySelectorAll('.bd-tree-row'));
-// 見えている行を「段:名前(数)」の文字で並べる。所属でない行は頭に「-」、開いている行は数の後に「v」
+// 見えている行を「段:名前(数)」の文字で並べる。数は読み上げの字から取る (画面には矢印だけ・イシュー#1215)。所属でない行は頭に「-」、開いている行は数の後に「v」
 const visible = () => rows().map((r) => {
     const t = r.querySelector('.bd-tree-toggle');
     const depth = r.getAttribute('style').match(/--bd-depth:(\d+)/)[1];
     return `${r.classList.contains('is-missing') ? '-' : ''}${depth}:${r.querySelector('.bd-tree-name').textContent}`
-        + (t ? `(${t.querySelector('.bd-tree-count').textContent}${t.getAttribute('aria-expanded') === 'true' ? 'v' : ''})` : '');
+        + (t ? `(${(t.getAttribute('aria-label').match(/の下の(\d+)つ/) || [])[1]}${t.getAttribute('aria-expanded') === 'true' ? 'v' : ''})` : '');
 });
 const rowOf = (name) => rows().find((r) => r.querySelector('.bd-tree-name').textContent === name);
 const shelf = (app, id) => app.userData.bookshelves.find((s) => s.id === id);
