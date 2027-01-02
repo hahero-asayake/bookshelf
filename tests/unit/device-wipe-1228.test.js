@@ -141,6 +141,16 @@ describe('消す', () => {
         expect(local.getItem('bookshelf_sync')).toBe(null);
         expect(local.getItem('virtualBookshelf_library')).toBe('{}');
     });
+    it('途中で止まった時は、消す前の保存先の種類が残り (箱の字に使う)、消し終わると残らない', async () => {
+        for (const [mark, kind] of [['hub', 'hub|'], ['github|o|r|main|', 'github|'], ['local:本', 'local|'], [null, null]]) {
+            full(); local.stuck = (k) => k === 'virtualBookshelf_library'; DeviceWipe.request(mark);
+            await resume();
+            expect(DeviceWipe.stoppedFrom()).toBe(kind);
+            local.stuck = null; DeviceWipe.request(DeviceWipe.stoppedFrom());
+            await resume();
+            expect([state(), DeviceWipe.stoppedFrom(), Object.keys(JSON.parse(local.getItem(KEY))).length]).toEqual(['done', null, 3]);
+        }
+    });
     for (const end of ['done', 'failed']) {
         it(`${end} の後に開き直しても、もう1回消す動きは始まらない (入り直した後の新しい本が残る)`, async () => {
             full(); covers.fail = end === 'failed'; DeviceWipe.request();

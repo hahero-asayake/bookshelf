@@ -6,7 +6,7 @@
 // 端末にも保存先にも書かなくなる (SyncConfigManager.pageMoved)。
 // localStorage の鍵を選ぶのは js/device-keys.js の台帳。ここで直に触る鍵は、自分の印だけ
 (function () {
-    const DEVICE_WIPE_KEY = 'bookshelf_deviceWipe_v1';   // { v: 1, at: ミリ秒, state: 'run' | 'done' | 'failed' }
+    const DEVICE_WIPE_KEY = 'bookshelf_deviceWipe_v1';   // { v: 1, at: ミリ秒, state: 'run' | 'done' | 'failed', from?: 消す前の保存先の種類 }
     const WIPED_NOTICE_KEY = 'bookshelf_deviceWiped';    // sessionStorage: 読み直した後に1回だけ出す知らせ ('done' | 'failed')
     const LOCK = 'bookshelf-device-wipe';
     const COVER_CACHE = 'bookshelf-covers-v1';           // sw.js の COVER_CACHE
@@ -92,13 +92,17 @@
         /** 消している途中か (起動の入口が、アプリを作る前に見る) */
         pending() { const v = read(); return !!v && v.state === 'run'; },
 
-        /** 消すと決めた: 印だけを書く。書けなければ false (本や下書きは1つも消していない) */
-        request() {
+        /** 消すと決めた: 印だけを書く。書けなければ false (本や下書きは1つも消していない)。mark = 消す前の保存先の印 (種類だけを控える) */
+        request(mark = null) {
             const v = { v: 1, at: Date.now(), state: 'run' };
+            if (mark) v.from = `${mark.split(/[|:]/)[0]}|`;
             if (write(v)) return true;
             window.DeviceKeys.dropCopies(); // 空きが無い時: 取り直せる写しを先に外して、もう1回だけ書く
             return write(v);
         },
+
+        /** 途中で止まった時の、消す前の保存先の種類。接続と端末の印だけが先に外れた端末でも、もう一度の箱で「元に戻せません」と言い切らないため */
+        stoppedFrom() { const v = read(); return v && v.state === 'failed' && v.from ? v.from : null; },
 
         /** 消してから読み直す。印が run の時だけ、アプリを作る前のページで呼ぶ。2つのタブが同時に開いても、消すのは1つ */
         async resume() {
@@ -106,7 +110,7 @@
                 const v = read();
                 if (!v || v.state !== 'run') return; // 待っている間に、ほかのタブが消し終えた
                 const state = await sweepUntilEmpty() ? 'done' : 'failed';
-                if (!write({ v: 1, at: v.at, state })) localStorage.removeItem(DEVICE_WIPE_KEY); // run を残さない (開くたびに消し続けるため)
+                if (!write(state === 'done' ? { v: 1, at: v.at, state } : { ...v, state })) localStorage.removeItem(DEVICE_WIPE_KEY); // run を残さない (開くたびに消し続けるため)
                 try { sessionStorage.setItem(WIPED_NOTICE_KEY, state); } catch (e) { /* 知らせが出ないだけ */ }
             };
             if (navigator.locks) await navigator.locks.request(LOCK, go); else await go();
