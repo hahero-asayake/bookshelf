@@ -285,11 +285,8 @@ class BookshelfPluginLoader {
             this._fetchSeedFile(id, 'index.js')
         ]);
         const seed = await BookshelfPluginLoader._buildSeedText(manifestText, indexText);
-        await this.app.storage.syncBatch([
-            { op: 'put', path: `plugins/${id}/manifest.json`, data: manifestText, kind: 'text' },
-            { op: 'put', path: `plugins/${id}/index.js`, data: indexText, kind: 'text' },
-            { op: 'put', path: `plugins/${id}/.seed`, data: seed, kind: 'text' }
-        ], { message: `chore(plugin): update standard plugin ${id}` });
+        await this._writePluginFiles(id, { 'index.js': indexText, '.seed': seed, 'manifest.json': manifestText },
+            `chore(plugin): update standard plugin ${id}`);
         this._installed = null;
         if (this._readIndexCache) this._readIndexCache.set(id, indexText);
         if (Array.isArray(this.standardUpdates)) {
@@ -301,6 +298,53 @@ class BookshelfPluginLoader {
             const target = installed.find(p => p.id === id);
             if (target) await this._loadPlugin(target);
         }
+    }
+
+    // 拡張のファイル (名前 → 字) を、全部書くか、1つも変えないかにする (イシュー#1208)。拡張を足す時と公式の更新は、必ずここで書く。
+    // Asayake アカウントと GitHub は、まとめ保存が1回で全部か0か。フォルダは1つずつ書くので、失敗したら前の中身へ戻す。
+    // manifest.json を最後に書く＝途中でページを閉じても、初めて足す拡張は一覧に出ず、前から在る拡張は前の manifest のまま。
+    // 失敗は、書けなかった時の例外をそのまま投げる
+    async _writePluginFiles(id, files, message) {
+        const storage = this.app.storage;
+        const entries = Object.entries(files)
+            .sort(([a], [b]) => (a === 'manifest.json') - (b === 'manifest.json'))
+            .map(([name, data]) => ({ op: 'put', path: `plugins/${id}/${name}`, data, kind: 'text' }));
+        if (this.app.syncMethod === 'hub' || this.app.syncMethod === 'github') {
+            await storage.syncBatch(entries, { message });
+            return;
+        }
+        const before = new Map();
+        for (const { path } of entries) before.set(path, await storage.readText(path));
+        try {
+            await storage.syncBatch(entries, { message });
+        } catch (e) {
+            try { await this._restorePluginFiles(entries, before); }
+            catch (err) { console.error(`[pluginLoader] ${id} を前の中身へ戻せませんでした:`, err); }
+            throw e;
+        }
+    }
+
+    // フォルダで書けなかった後に、前の中身へ戻す。先に新しく作った分を消す (空きを増やしてから書き戻す)。
+    // 今の中身を見て、自分が書いた物だけに触る (書く前に止まった時は何もしない・他の場所で変わった物は上書きしない)。
+    // 消すのも書くのもアダプタの口を通す (控えとずれると、次の保存が「他の場所で変わった」と止まる)
+    async _restorePluginFiles(entries, before) {
+        const storage = this.app.storage;
+        await storage.serialWrite(async () => {
+            const now = new Map();
+            for (const { path } of entries) now.set(path, await storage.adapter.readText(path, { peek: true }));
+            for (const { path, data } of entries) {
+                if (before.get(path) === null && (now.get(path) === data || now.get(path) === '')) await storage.adapter.deleteFile(path);
+            }
+            for (const { path, data } of entries) {
+                const text = before.get(path);
+                if (text === null || now.get(path) === text || (now.get(path) !== data && now.get(path) !== '')) continue;
+                try { await storage.adapter.writeText(path, text); }
+                catch (_) { // 書き戻す空きも無い: 新しい中身を消して空けてから、もう1回書く
+                    await storage.adapter.deleteFile(path);
+                    await storage.adapter.writeText(path, text);
+                }
+            }
+        });
     }
 
     // 公式のプラグイン (STANDARD_PLUGIN_IDS) の配布の manifest。画面の説明の字はこれを出す (イシュー#1165)。
@@ -440,18 +484,19 @@ class BookshelfPluginLoader {
 
         if (!this._isReady()) throw new Error('保存先が未接続です');
 
-        // GitHub からファイル取得 → entries に集める → batch で 1 commit 書き込み
-        const files = ['manifest.json', ...(manifest.files || ['index.js'])];
-        const entries = [];
-        for (const f of files) {
+        // 配布元から全部読んでから、まとめて書く
+        const files = {};
+        for (const f of ['manifest.json', ...(manifest.files || ['index.js'])]) {
             const r = await fetch(raw + f);
             if (!r.ok) throw new Error(`${f} を読めませんでした（HTTP ${r.status}）`);
-            const text = await r.text();
-            entries.push({ op: 'put', path: `plugins/${manifest.id}/${f}`, data: text, kind: 'text' });
+            files[f] = await r.text();
         }
-        await this.app.storage.syncBatch(entries, {
-            message: `feat(plugin): install ${manifest.id}${manifest.version ? ' v' + manifest.version : ''}`
-        });
+        try {
+            await this._writePluginFiles(manifest.id, files, `feat(plugin): install ${manifest.id}${manifest.version ? ' v' + manifest.version : ''}`);
+        } catch (e) {
+            console.error(`[pluginLoader] ${manifest.id} の書き込みに失敗:`, e);
+            throw Object.assign(new Error(window.SyncFailure.writeReason(e, this.app.syncMethod)), { name: 'PluginWriteError' });
+        }
 
         // オプトアウト方式: 新規インストール時に disabledPlugins から除外して即時有効化
         if (!this.app.userData.settings) this.app.userData.settings = {};

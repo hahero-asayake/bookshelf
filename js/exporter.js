@@ -73,7 +73,7 @@ class BookshelfExporter {
         const store = this.app.publishArticleStore;
         const generator = this.app.publishArticleGenerator;
         if (!store || !generator) {
-            throw new Error('公開システムが初期化されていません。リロードしてください。');
+            throw new Error('公開の準備ができていません。ページを読み直してください。');
         }
         // 公開は記事単位 (ADR-058 §11): サイトは「published=true の記事」の集合。
         // store.load() 自体の失敗 (通信/認証/権限エラー) は「0件」と区別し、ここで throw して公開を中止する。
@@ -266,7 +266,7 @@ class BookshelfExporter {
                         throw new Error('送信の途中で、公開先のリポジトリが更新されました。リロードしてやり直してください。');
                     }
                     if (err && /get ref|404/i.test(String(err.message || ''))) {
-                        throw new Error('公開先リポジトリが空（初期コミットなし）です。GitHub で「Add a README file」にチェックして初期化してから、もう一度送信してください。');
+                        throw new Error('公開先のリポジトリが空です。GitHub で README を追加してから、もう一度送信してください。');
                     }
                     throw err;
                 }

@@ -10,6 +10,8 @@
 //     methodChosen: true,   // 保存先 (method) を本人が決めた印 (イシュー#596)。決める操作 (setMethod) だけが立て、
 //                           // 保存先だった接続の切断 (resetMethod) で外す。ログイン・GitHub の接続・公開先・
 //                           // トークン更新・保存先でない接続の切断などの書き込みは触らない (イシュー#630)
+//     folderTurn: 1234,     // 「この端末のフォルダ」の、どのフォルダかを分ける値 (フォルダを決めた時刻)。方式が同じまま
+//                           // フォルダだけが替わった事を、別のタブが知るために使う。無い設定 (前の版で決めた) はそのまま使える (イシュー#1208)
 //     github: { owner, repo, branch, basePath, token, login,
 //               refreshToken,           // ghr_… (約6ヶ月有効・refresh ごとにローテーション)
 //               tokenExpiresAt,         // access_token の失効時刻 (絶対時刻 ms)
@@ -194,13 +196,14 @@ class SyncConfigManager {
         const folder = (opts && opts.folder) || '';
         const undecided = folder ? SyncConfigManager.pendingSwitch() : null;
         const next = { ...(base || before), method, methodChosen: true };
+        if (folder) next.folderTurn = Date.now();
         SyncConfigManager._saveOwn(next);
         const to = SyncConfigManager.destinationKey(next);
         if (!folder && SyncConfigManager.destinationKey(before) === to) return;
         // トークンとハブの接続情報は控えない (接続は保存先と別・イシュー#630。トークンは更新されていることがある)
         const github = {};
         for (const k of SYNC_PREV_GITHUB_FIELDS) github[k] = (before.github || {})[k] || '';
-        const prev = undecided && undecided.folder ? undecided.prev : { method: before.method, methodChosen: before.methodChosen === true, github };
+        const prev = undecided && undecided.folder ? undecided.prev : { method: before.method, methodChosen: before.methodChosen === true, folderTurn: before.folderTurn, github };
         const pending = { to, prev, at: Date.now() };
         if (folder) pending.folder = String(folder);
         if (opts && opts.via) pending.via = String(opts.via);
@@ -232,8 +235,8 @@ class SyncConfigManager {
             SyncConfigManager.resetMethod(cfg);
             return 'reset';
         }
-        const { method, methodChosen, github } = pending.prev;
-        const next = { ...cfg, method, methodChosen: true, github: { ...(cfg.github || {}), ...github } };
+        const { method, methodChosen, folderTurn, github } = pending.prev;
+        const next = { ...cfg, method, methodChosen: true, folderTurn, github: { ...(cfg.github || {}), ...github } };
         if (!methodChosen) delete next.methodChosen;
         SyncConfigManager._saveOwn(next);
         return 'restored';
@@ -386,8 +389,12 @@ class SyncConfigManager {
     // 保存先の設定と端末の控えは、同じ端末のタブで共通。別のタブで保存先 (方式・アカウント) が替わると、開いたままのページの中身は
     // 前の保存先の物なのに、書く先は新しい保存先になる。書く直前に pageMoved() で比べ、替わっていたら端末にも保存先にも書かない。
 
+    // フォルダどうしの変更は destinationKey に出ないので、folderTurn を足して比べる (鍵の形を変えると、今の人の端末の印が全部「別の保存先」になる・イシュー#1208)
     static _destinationNow() {
-        return SyncConfigManager.isConfigured() ? SyncConfigManager.destinationKey(SyncConfigManager.load()) : 'unset';
+        if (!SyncConfigManager.isConfigured()) return 'unset';
+        const c = SyncConfigManager.load();
+        const key = SyncConfigManager.destinationKey(c);
+        return c.method === 'local' ? `${key}|${c.folderTurn || ''}` : key;
     }
 
     /** このページの保存先を覚える (アプリが起動で1回呼ぶ)。覚えていない間の pageMoved() は false */

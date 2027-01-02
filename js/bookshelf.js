@@ -490,7 +490,7 @@ class VirtualBookshelf {
                     // initSync 内で拾えなかった想定外エラー。裏実行時も全画面エラーにはせず帯で知らせる
                     console.error('initSync:', e);
                     this._syncError = true;
-                    if (!this._syncErrorMsg) this._syncErrorMsg = '同期の初期化に失敗しました。設定から接続を確認してください。';
+                    if (!this._syncErrorMsg) this._syncErrorMsg = '保存先を準備できませんでした。「確認」から保存先を確かめてください。';
                     this._updateStatusBar();
                 }
                 // 断って読み直しを始めたページでは、後半も知らせも流さない。知らせをここで出すと、読み直しで一瞬で消え、次のページで出なくなる (イシュー#1166)

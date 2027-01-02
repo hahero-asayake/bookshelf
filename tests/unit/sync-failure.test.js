@@ -111,3 +111,15 @@ describe('SyncFailure.loadFailure (起動の読込が通信で失敗した時・
         expect(SyncFailure.loadFailure('hub').message).not.toBe('x');
     });
 });
+
+describe('SyncFailure.writeReason (利用者が押した書き込みの失敗の理由・イシュー#1208)', () => {
+    it('英語の例外の文を出さず、保存先ごとの1文を返す', () => {
+        const of = (name, method) => SyncFailure.writeReason(err(name, 'The operation failed'), method);
+        expect(of('HubQuotaError', 'hub')).toBe('Asayake アカウントの容量がいっぱいです。不要なデータを消してください。');
+        expect(of('QuotaExceededError', 'local')).toBe('フォルダの空き容量が足りません。');
+        expect(of('NoModificationAllowedError', 'local')).toBe('フォルダに書き込めません。');
+        expect(of('GitHubValidationError', 'github')).toBe('GitHub に保存できません。');
+        expect(of('Error', 'hub')).toBe('Asayake アカウントに保存できません。');
+        expect(of('NotAllowedError', 'local')).toContain('フォルダに書き込めません。');
+    });
+});

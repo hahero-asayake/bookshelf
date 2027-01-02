@@ -37,7 +37,8 @@ const row = (page) => page.locator(`#plugin-list-section .plugin-row[data-plugin
 const added = (page) => expect.poll(async () => (await toastsOf(page)).some((t) => t.includes('を追加しました')), { timeout: 15_000 }).toBe(true);
 const failed = async (page) => { await expect.poll(async () => (await toastsOf(page)).find((t) => t.startsWith('追加できませんでした')) || '', { timeout: 15_000 }).not.toBe(''); return (await toastsOf(page)).find((t) => t.startsWith('追加できませんでした')); };
 const only = (all) => Object.fromEntries(Object.entries(all).filter(([p]) => p.startsWith(`plugins/${ID}/`)).map(([p, v]) => [p.slice(`plugins/${ID}/`.length), v]));
-async function reopenList(page) { await page.reload(); await settle(page); await closeSettings(page); await openSettingsByClick(page, 'plugins-section'); await page.waitForTimeout(1000); }
+/** 読み直して一覧を見る。失敗した後は「プラグインを追加」のページのままなので、読み直した後も同じページが開く。先に Esc で一覧へ戻る */
+async function reopenList(page) { await page.reload(); await settle(page); if (await page.locator('#plugin-repo-url').isVisible()) { await page.keyboard.press('Escape'); await page.locator('#plugin-repo-url').waitFor({ state: 'hidden' }); } await closeSettings(page); await openSettingsByClick(page, 'plugins-section'); await page.waitForTimeout(1000); }
 
 for (const over of [false, true]) test(`アカウント・${over ? '同じ拡張を上書きで足す' : '新しく足す'}: 途中の物が残らず、理由が出る`, async ({ page }) => {
     await recordNotices(page);

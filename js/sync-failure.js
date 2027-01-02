@@ -5,6 +5,7 @@
 // (ui-standards FB-04)。retryable=true の種類だけ、アプリが自動で再試行する (js/bookshelf.js _runPendingSync)。
 //   SyncFailure.classify(error, method) → { kind, retryable, reconnect, message, actionLabel }
 //     message = 状態バーの文 / detail = 設定の「保存状態」の行に出す理由 (行のボタンの名前に合わせる。無い時は message を出す)
+//   SyncFailure.writeReason(error, method)      利用者が押した書き込み (拡張を足すなど) が失敗した理由の1文 (イシュー#1208)
 //   SyncFailure.RETRY_DELAYS_MS                 自動の再試行の間隔 (実測前の仮の値・ADR に記録)
 //   SyncFailure.RETRYING_MESSAGE                自動の再試行の途中に出す文
 //   SyncFailure.holdError(reason)               保存先へ書くのを止めている間の印のエラー (イシュー#639)
@@ -89,6 +90,18 @@
                 : 'Asayake アカウントに保存できません。通信が戻ったら再試行してください。' };
     }
 
+    // 利用者が押した書き込み (拡張を足すなど) が失敗した理由の1文 (イシュー#1208)。「〜できませんでした。」の後に続けて出す。
+    // 自動で保存し直さない操作なので、「再試行」を案内する文は使わない。英語の例外の文は出さない
+    function writeReason(error, method) {
+        const name = (error && error.name) || '';
+        const folder = method !== 'hub' && method !== 'github';
+        if (folder && name === 'QuotaExceededError') return 'フォルダの空き容量が足りません。';
+        const f = classify(error, method);
+        if (f.kind === 'write') return 'フォルダに書き込めません。';
+        if (f.kind === 'network') return method === 'github' ? 'GitHub に保存できません。' : 'Asayake アカウントに保存できません。';
+        return f.message;
+    }
+
     // 起動時の保存先からの読み込みが、ログイン切れ以外 (通信の失敗・時間切れ・サーバの失敗) で失敗した時 (イシュー#666)。
     // 状態バーの行と設定の同期欄に、この文と「再試行」(読み直す) を出す。ログイン切れの文はここで決めない (js/bookshelf.js の catch)
     function loadFailure(method) {
@@ -108,7 +121,7 @@
         return RETRY_DELAYS_MS;
     }
 
-    const api = { classify, loadFailure, retryDelays, holdError, RETRY_DELAYS_MS, RETRYING_MESSAGE, PAGE_MOVED_MESSAGE, holdPublishMessage };
+    const api = { classify, writeReason, loadFailure, retryDelays, holdError, RETRY_DELAYS_MS, RETRYING_MESSAGE, PAGE_MOVED_MESSAGE, holdPublishMessage };
     if (typeof window !== 'undefined') window.SyncFailure = api;
     if (typeof globalThis !== 'undefined') globalThis.SyncFailure = api;
 })();

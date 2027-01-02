@@ -2,8 +2,9 @@
 // 押す前は何も変わらない・前の保存先の中身は変わらない・読み直した後に「保存先を〈名前〉に変更しました。」と出る。
 // GitHub の空のリポジトリの確認を、Asayake アカウントと同じ箱の字にする (画面に「初期化」を出さない)。
 import { test, expect } from './helpers/test-base.js';
-import { asinOf, destination, toastsOf, boxesOf, settle, openSection, filesOf, contentsOf, logout, star, box, fillAccount } from './helpers/login-destination.js';
+import { asinOf, destination, toastsOf, boxesOf, settle, openSection, filesOf, contentsOf, logout, star, box, fillAccount, typeBook, ADDED } from './helpers/login-destination.js';
 import { bootAccount, recordNotices, stubPicker, pickFolder, applyFolder, folderFiles, fillFolder, booksIn, keptHandles } from './helpers/relogin.js';
+import { bootAppForTest } from './helpers/gate-setup.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest, mockGitHubConnectForTest, readGitHubFileForTest } from './helpers/gate-github.js';
 
 test.setTimeout(90_000);
@@ -277,6 +278,70 @@ test.describe('フォルダ', () => {
         expect(await destination(page)).toBe('local');
         await star(page, asinOf('A', 2));
         await expect.poll(async () => JSON.parse((await folderFiles(page, 'X'))['private/notes.json']).notes[asinOf('A', 2)]?.rating, WAIT).toBe(4);
+    });
+
+    /** 同じ端末の2つ目のタブで、今の保存先のまま開いておく */
+    async function oldTab(page) {
+        const tab = await page.context().newPage();
+        await recordNotices(tab);
+        await stubPicker(tab);
+        await bootAppForTest(tab);
+        await settle(tab);
+        return tab;
+    }
+    const MOVED = '別のタブで保存先が変わったため、保存を止めています。';
+    const kept = (page) => page.evaluate(() => ['virtualBookshelf_library', 'virtualBookshelf_userData', 'virtualBookshelf_syncBase', 'virtualBookshelf_pendingSync'].map((k) => localStorage.getItem(k)));
+
+    test('別のタブで X から Y へ変えた後、X のままのタブで足した本は、X にも Y にも端末にも入らず、そのタブに知らせが出る', async ({ page }) => {
+        await boot(page, 0);
+        await logout(page);
+        await fillFolder(page, 'X', 'A', 3);
+        await fillFolder(page, 'Y', 'B', 3);
+        await useFolder(page, 'X');
+        const tab = await oldTab(page);
+        await useFolder(page, 'Y'); // 届いていない直しが無いので、選ぶ窓は出ずに Y に決まる
+        expect((await toastsOf(page)).filter((t) => t.startsWith(CHANGED.local))).toHaveLength(2);
+        const before = [await folderFiles(page, 'X'), await folderFiles(page, 'Y')];
+        const device = await kept(page);
+        await typeBook(tab);
+        await tab.waitForTimeout(3000);
+        await expect.soft(tab.locator('.toast', { hasText: MOVED })).toBeVisible();
+        expect.soft(await kept(page), '端末の控え').toEqual(device);
+        expect.soft(booksIn(await folderFiles(page, 'X')), 'X の本').toEqual(booksIn(before[0]));
+        // Y のタブを開き直して星を付けても、X の本と足した本は Y に入らない
+        await page.reload();
+        await settle(page);
+        await star(page, asinOf('B', 2));
+        await expect.poll(async () => JSON.parse((await folderFiles(page, 'Y'))['private/notes.json']).notes[asinOf('B', 2)]?.rating, WAIT).toBe(4);
+        expect.soft(booksIn(await folderFiles(page, 'Y')), 'Y の本').toEqual(booksIn(before[1]));
+        expect(JSON.stringify(await folderFiles(page, 'Y'))).not.toContain(ADDED);
+    });
+
+    test('別のタブで同じフォルダを選び直した時と、Y へ変えるのをやめて X に戻した時は、X のままのタブの保存を止めない', async ({ page }) => {
+        await boot(page, 0);
+        await logout(page);
+        await fillFolder(page, 'X', 'A', 3);
+        await fillFolder(page, 'Y', 'B', 3);
+        await useFolder(page, 'X');
+        const tab = await oldTab(page);
+        await pickFolder(page, 'X');
+        await settle(page);
+        const ratingInX = async (i) => JSON.parse((await folderFiles(page, 'X'))['private/notes.json']).notes[asinOf('A', i)]?.rating;
+        await star(tab, asinOf('A', 2));
+        await expect.poll(() => ratingInX(2), WAIT).toBe(4);
+        const y = await folderFiles(page, 'Y');
+        await page.evaluate(() => localStorage.setItem('virtualBookshelf_pendingSync', '1')); // 届いていない直しが在る人 (選ぶ窓が出る)
+        await pickFolder(page, 'Y');
+        await applyFolder(page).click({ timeout: 5000 });
+        await expect(conflict(page)).toBeVisible(WAIT);
+        await expect(tab.locator('.toast', { hasText: MOVED })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await settle(page);
+        await expect(tab.locator('.toast', { hasText: MOVED })).toHaveCount(0);
+        // 戻したタブが届いていない直しを X へ送るので、X への保存は、いつもの食い違いの確認 (2つのタブで直した時) に入り得る。ここでは「保存を止めています」が解けて、直しが端末に残る事を見る
+        await star(tab, asinOf('A', 3));
+        expect(await tab.evaluate((a) => JSON.parse(localStorage.getItem('virtualBookshelf_userData')).notes[a]?.rating, asinOf('A', 3))).toBe(4);
+        expect(await folderFiles(page, 'Y')).toEqual(y);
     });
 
     test('フォルダからアカウントへ変えても、フォルダの中身は変わらない', async ({ page }) => {

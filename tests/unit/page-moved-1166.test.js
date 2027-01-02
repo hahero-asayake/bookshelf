@@ -85,4 +85,28 @@ describe('pageMoved', () => {
         SyncConfigManager.setMethod('local');
         expect(SyncConfigManager.pageMoved()).toBe(true);
     });
+    it('別のタブで、フォルダだけが別の物に替わった時も数える。前の版で決めた (folderTurn の無い) ページでも同じ (イシュー#1208)', () => {
+        for (const before of [{}, { folderTurn: 1 }]) {
+            otherTab({ method: 'local', methodChosen: true, ...before });
+            SyncConfigManager.rememberPage();
+            expect(SyncConfigManager.pageMoved()).toBe(false);
+            otherTab({ method: 'local', methodChosen: true, folderTurn: 2 });
+            expect(SyncConfigManager.pageMoved()).toBe(true);
+            otherTab({ method: 'local', methodChosen: true, ...before }); // やめて元のフォルダに戻した
+            expect(SyncConfigManager.pageMoved()).toBe(false);
+        }
+    });
+    it('フォルダを決めると folderTurn が付き、断って戻すと前の値に戻る。保存先の鍵の形は変わらない (イシュー#1208)', () => {
+        otherTab({ method: 'local', methodChosen: true, folderTurn: 1 });
+        const key = SyncConfigManager.destinationKey(SyncConfigManager.load());
+        SyncConfigManager.setMethod('local', undefined, { via: 'apply', folder: 'Y' });
+        expect(SyncConfigManager.load().folderTurn).toBeGreaterThan(1);
+        expect(SyncConfigManager.destinationKey(SyncConfigManager.load())).toBe(key);
+        SyncConfigManager.revertPendingSwitch();
+        expect(SyncConfigManager.load().folderTurn).toBe(1);
+        otherTab({ method: 'local', methodChosen: true });
+        SyncConfigManager.setMethod('local', undefined, { via: 'apply', folder: 'Y' });
+        SyncConfigManager.revertPendingSwitch();
+        expect('folderTurn' in JSON.parse(localStorage.getItem(KEY))).toBe(false);
+    });
 });

@@ -2520,7 +2520,7 @@ class _SettingsMethods {
                         btn.innerHTML = `${icoBtn('download')}インストール`;
                     }
                 } catch (e) {
-                    toast(`インストールできませんでした（${e.message}）。`);
+                    toast(e.name === 'PluginWriteError' ? `インストールできませんでした。${e.message}` : `インストールできませんでした（${e.message}）。`);
                     btn.disabled = false;
                     btn.innerHTML = `${icoBtn('download')}インストール`;
                 }
@@ -3016,7 +3016,7 @@ class _SettingsMethods {
                 else await this._renderPluginListSection();
             }
         } catch (e) {
-            toast(`追加できませんでした（${e.message}）。`, { type: 'error' });
+            toast(e.name === 'PluginWriteError' ? `追加できませんでした。${e.message}` : `追加できませんでした（${e.message}）。`, { type: 'error' });
         }
     }
 
