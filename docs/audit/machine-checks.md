@@ -41,6 +41,7 @@
 | bulk-bar | 本を選択している時の帯（その帯の中だけを測る） | bulk-bar | 本を選択している時の帯 | 全部 |
 | bulk-shelf-popover | まとめて本棚に入れるポップオーバー | — | — | 全部 |
 | book-detail | 本の詳細（PCは右ペイン・スマホはシート） | — | 本詳細シート (SP) | 全部 |
+| bd-section-menu | 本の詳細の節のつまみのメニュー（そのメニューの中だけを測る） | — | 本の詳細の節のつまみのメニュー | 全部 |
 | book-memo | 長文メモエディタ | book-memo-modal | 長文メモエディタ | 全部 |
 | mde-heading-menu | 見出しボタンの3択メニュー | mde-heading-menu | 書式ツールバーの見出しボタンの3択メニュー | 全部 |
 | drawer | 左ナビのドロワー | drawer | ドロワー (SP 左ナビ) | 出る幅だけ |
@@ -91,6 +92,7 @@
 | home-edit | `#dashboard-edit-toggle` を押す |
 | shelf | 左ナビの本棚を押す（左ナビが畳まれている幅は、先にドロワーを開く） |
 | book-detail | 本棚の一覧で本を押す |
+| bd-section-menu | 本の詳細で［本の情報を編集］→ 1つ目の節のつまみを押す |
 | shelf-cond | 本棚の一覧で検索に「の」を打ち、絞り込みで評価の「未評価」と「4」を押して、両方の面を閉じる |
 | bulk-bar | 本棚の一覧で `#toggle-select-mode`（選択）を押す |
 | book-memo | `openBookMemoInAppEditor`（helpers/book-memo.js） |

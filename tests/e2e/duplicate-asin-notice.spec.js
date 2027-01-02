@@ -4,7 +4,7 @@
 // 確かめること(②指示・2026-11-02 05:44の承認メモ＋06:13の差し戻し訂正):
 //   1. 一覧に重複ASIN検出バッジが出る(別の本=B00I8AT186型)
 //   2. 本の詳細で付け直し案内が出る
-//   3. ASINを付け直す(既存の「オリジナルASIN」編集欄+migrateUserData)
+//   3. ASINを付け直す(既存の「ASIN（Amazonの商品番号）」編集欄+migrateUserData)
 //   4. 付け替え直後: もう一方の本(旧ASINのまま)にメモ・除外・非表示・本棚所属が残っている
 //      (旧実装は「移す」=もう一方の本から消えてしまっていた。既存データは削除・統合しない方針に
 //      反するため②差し戻しで訂正。新ASIN側には同じ内容がコピーされる)
@@ -79,7 +79,7 @@ async function clickBookCard(page, asin, index = 0) {
     }, [asin, index]);
 }
 
-// 編集モードで「オリジナルASIN」欄に新ASINを入力して［変更］を押す(付け直し操作そのもの)。
+// 編集モードで「ASIN（Amazonの商品番号）」欄に新ASINを入力して［変更］を押す(付け直し操作そのもの)。
 async function repointOriginalAsin(page, newAsin) {
     await page.locator('#app-detail .edit-mode-btn').click();
     await page.locator('#book-detail-pane .edit-original-asin').fill(newAsin);
@@ -119,7 +119,7 @@ test('本の詳細に付け直し案内が出て、付け替え直後はもう�
     // 「不要な方は削除してください」(付け直し後に両方へ内容が残る旨の案内)は②の追加指示どおりの
     // 正しい文言。禁止すべきは二重登録型(SELF_DUP_ASIN)側の「削除・統合を促す」文言だけ(1本目のテストで確認)。
 
-    // 2. 編集モードに入り、「オリジナル ASIN」欄(book.asin自体を書き換える方。「変更後ASIN」欄は
+    // 2. 編集モードに入り、「ASIN（Amazonの商品番号）」欄(book.asin自体を書き換える方。もう1つの ASIN の欄は
     //    表示・リンク用の上書き(book.updatedAsin)でありmigrateUserDataは呼ばれない)に新ASINを
     //    入力して保存 (付け直し)
     await repointOriginalAsin(page, NEW_ASIN);

@@ -80,33 +80,62 @@ class _BookDetailMethods {
         await this.saveUserData();
     }
 
-    // 編集モード時のセクション drag&drop 並び替え (Pointer Events化=イシュー#337、②承認で対象に追加)。
-    // .bd-grip 上の pointerdown で開始 (本カードと同じ型)。ドロップ確定時に DOM 要素を実際に動かしてから保存する
-    // (モーダル全体の再描画は showBookDetail の冪等化ガードに阻まれるため、再描画せず直接反映する)。
-    _bindDetailSectionReorder(root, book) {
+    // 編集中の節の並び替え (イシュー#337・#1212)。つまみ (.bd-grip) を引くか、押して出るメニューで動かす。
+    // 引いたと見るのは 6px 動いてから＝動かさずに離せば click になり、メニューが開く (引いた後の click は js/ui/reorder.js が捨てる)
+    _bindDetailSectionReorder(root) {
         const container = root.querySelector('#bd-sections');
         if (!container) return;
+        const gripOf = (e) => e.target.closest('.bd-grip');
+        // マウスで速く引いても、6px の判定がつまみの外へ逃げないようにする (記事の本棚ブロックのつまみと同じ)
+        container.addEventListener('pointerdown', (e) => {
+            const grip = gripOf(e);
+            if (grip && e.button === 0) { try { grip.setPointerCapture(e.pointerId); } catch (_) { /* 試験の作り物の pointer は捕まえられない */ } }
+        });
         this._bindPointerReorder(container, {
             itemSelector: '.bd-section',
-            handleSelector: '.bd-grip',
+            canDrag: (el, e) => !!gripOf(e),
+            immediateSelector: '.bd-grip', // css で touch-action: none
             dragClass: 'is-dragging',
             zoneMode: 'index',
             indicatorClass: 'bd-section-drop-indicator',
-            computeInsertIndex: (c, cx, cy) => this._computeInsertIndexByY(c, '.bd-section', cy),
+            // 引いている節は数えない (数えると、下へ引いた時に1つ行き過ぎる)
+            computeInsertIndex: (c, cx, cy) => this._computeInsertIndexByY(c, '.bd-section:not(.is-dragging)', cy),
             getKey: (el) => el.dataset.section,
-            onDrop: async (sectionId, idx) => {
-                const draggedEl = container.querySelector(`.bd-section[data-section="${sectionId}"]`);
-                const items = Array.from(container.querySelectorAll('.bd-section')).filter(el => el !== draggedEl);
-                if (draggedEl) {
-                    if (idx >= items.length) container.appendChild(draggedEl);
-                    else items[idx].before(draggedEl);
-                }
-                const newOrder = Array.from(container.querySelectorAll('.bd-section'))
-                    .map(s => s.dataset.section)
-                    .filter(Boolean);
-                await this._saveDetailSectionOrder(newOrder);
+            onDrop: (sectionId, idx) => {
+                const el = container.querySelector(`.bd-section[data-section="${sectionId}"]`);
+                const others = Array.from(container.querySelectorAll('.bd-section')).filter((x) => x !== el);
+                if (el) this._placeDetailSection(container, el, others[idx] || null, { preventScroll: true });
             },
         });
+        container.addEventListener('click', (e) => {
+            const grip = gripOf(e);
+            if (grip) this._openDetailSectionMenu(container, grip);
+        });
+    }
+
+    /** つまみのメニュー: 上へ移動・下へ移動 (端の節は、動かせない向きを押せない形にする) */
+    _openDetailSectionMenu(container, grip) {
+        const all = Array.from(container.querySelectorAll('.bd-section'));
+        const el = grip.closest('.bd-section'), at = all.indexOf(el);
+        this._openShelfActionMenu(grip, {
+            id: 'bd-section-menu',
+            className: 'tree-node-menu shelf-menu',
+            label: grip.getAttribute('aria-label'),
+            place: { align: 'start', gap: 4 },
+            toggle: true,
+            items: [
+                { act: 'up', icon: 'arrow-up', label: '上へ移動', off: at <= 0, run: () => this._placeDetailSection(container, el, all[at - 1]) },
+                { act: 'down', icon: 'arrow-down', label: '下へ移動', off: at >= all.length - 1, run: () => this._placeDetailSection(container, el, all[at + 2] || null) },
+            ],
+        });
+    }
+
+    // 節を before の前 (null は末尾) に置いて、並びを覚える。詳細の全体は描き直さない (打っている途中の欄を残すため)。
+    // 置き直すとつまみのフォーカスが落ちるので、戻す
+    _placeDetailSection(container, el, before, focus) {
+        container.insertBefore(el, before);
+        el.querySelector('.bd-grip').focus(focus);
+        return this._saveDetailSectionOrder(Array.from(container.querySelectorAll('.bd-section')).map((s) => s.dataset.section).filter(Boolean));
     }
 
     _currentBookshelfInternalId() {
@@ -632,7 +661,7 @@ class _BookDetailMethods {
         // (ui-standards ST-01 違反) を撤去し、常時展開のインライン欄にする。専用の「保存」「キャンセル」
         // ボタンは無い。タイトル・著者・購入日は欄を離れた時に、ASIN の2つの欄は［変更］か Enter で保存する (イシュー#1212)。
         // イシュー#484: 重複ASIN案内。別の本に同じASINが付いた場合(sameTitle=false)は
-        // 「編集」→「オリジナルASIN」欄(book.asin自体を書き換える方。「変更後ASIN」欄は表示・
+        // 「編集」→「ASIN（Amazonの商品番号）」欄(book.asin自体を書き換える方。もう1つの ASIN の欄は表示・
         // リンク用の上書きで移行処理は走らない)での付け直しを案内する。付け直すと、もう一方の本の
         // メモ・並び順・除外・非表示・本棚所属はそのまま残り、新ASIN側へは同じ内容がコピーされる
         // (②差し戻し2026-11-02: 旧実装は「移す」=もう一方の本から消えてしまっていた。既存データは
@@ -645,10 +674,10 @@ class _BookDetailMethods {
             : `<div class="bd-dup-asin-notice">${ico('alert-triangle')}<span>この ASIN は他の本と共有されています。「編集」で正しい ASIN に付け直せます。</span></div>`
         ) : '';
         const basicInfoBody = `
-            <div class="bd-meta">
+            ${isEditMode ? '' : `<div class="bd-meta">
                 <div class="bd-meta-row"><span class="k">購入日</span><span data-info-date>${new Date(book.acquiredTime).toLocaleDateString('ja-JP')}</span></div>
                 <div class="bd-meta-row"><span class="k">ASIN</span><span>${esc(book.asin)}${book.updatedAsin ? ` → ${esc(book.updatedAsin)}` : ''}</span></div>
-            </div>
+            </div>`}
             ${dupNoticeHtml}
             ${isEditMode ? `
                 <div class="bd-meta-edit-inline">
@@ -674,7 +703,7 @@ class _BookDetailMethods {
             return `
                 <div class="bd-section${def.context ? ' has-context' : ''}" data-section="${id}">
                     <div class="bd-section-head">
-                        ${isEditMode ? `<span class="bd-grip" title="ドラッグで並び替え">${grip}</span>` : ''}
+                        ${isEditMode ? `<button class="bd-grip" type="button" title="「${def.title}」を移動" aria-label="「${def.title}」を移動" aria-haspopup="menu" aria-expanded="false">${grip}</button>` : ''}
                         <span class="bd-section-title">${ico(def.icon, 12)}${def.title}</span>${def.head || ''}
                     </div>
                     <div class="bd-section-body">${def.body}</div>
@@ -723,7 +752,7 @@ class _BookDetailMethods {
             </div>
         `;
         this._renderDetailHead(book, isEditMode);
-        if (isEditMode) { this._bindDetailSectionReorder(modalBody, book); this._bindBookInfo(modalBody); }
+        if (isEditMode) { this._bindDetailSectionReorder(modalBody); this._bindBookInfo(modalBody); }
         if (keepNumbers) this._putNumberEdit(numbers.typed);
         
         // Setup modal event listeners
@@ -969,8 +998,8 @@ class _BookDetailMethods {
     /** ASIN の2つの欄。打っている途中の番号で表紙とリンクが変わらないよう、［変更］か Enter の時だけ保存する */
     _bookNumberFields() {
         return [
-            { key: 'asin', cls: 'edit-original-asin', label: 'オリジナル ASIN', type: 'text', number: true, show: (b) => b.asin },
-            { key: 'updatedAsin', cls: 'edit-updated-asin', label: '変更後の ASIN（任意）', type: 'text', number: true, show: (b) => b.updatedAsin || '' },
+            { key: 'asin', cls: 'edit-original-asin', label: 'ASIN（Amazonの商品番号）', type: 'text', number: true, show: (b) => b.asin },
+            { key: 'updatedAsin', cls: 'edit-updated-asin', label: '表紙とリンクに使う ASIN（任意）', type: 'text', number: true, show: (b) => b.updatedAsin || '' },
         ];
     }
 

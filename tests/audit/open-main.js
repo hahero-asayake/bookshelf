@@ -58,6 +58,14 @@ export const OPENERS_MAIN = {
         root: '#shelf-more-menu',
         open: async (page) => { await page.locator('#shelf-more').click(); },
     },
+    'bd-section-menu': { // イシュー#1212: 本の情報を編集している間だけ、節のつまみから開く
+        after: 'book-detail',
+        root: '#bd-section-menu',
+        open: async (page) => {
+            await page.locator('#app-detail .edit-mode-btn').click();
+            await page.locator('#bd-sections .bd-grip').first().click();
+        },
+    },
     'shelf-tree-menu': {
         root: '#tree-node-menu',
         open: async (page, ctx) => {

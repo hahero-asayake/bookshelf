@@ -26,6 +26,7 @@ export const SCREENS = [
     { id: 'bulk-bar', scope: true, title: '本を選択している時の帯', group: 'main', surfaces: ['bulk-bar'], std1: ['本を選択している時の帯'] },
     { id: 'bulk-shelf-popover', scope: true, title: 'まとめて本棚に入れるポップオーバー', group: 'main' },
     { id: 'book-detail', scope: true, title: '本の詳細（PCは右ペイン・スマホはシート）', group: 'main', std1: ['本詳細シート'] },
+    { id: 'bd-section-menu', scope: true, title: '本の詳細の節のつまみのメニュー', group: 'main', std1: ['本の詳細の節のつまみのメニュー'] }, // #1212
     { id: 'book-memo', title: '読書ノートエディタ', group: 'memo', surfaces: ['book-memo-modal'], std1: ['読書ノートエディタ'] },
     { id: 'book-memo-more-menu', scope: true, title: '読書ノートの「…」メニュー', group: 'memo', surfaces: ['book-memo-more-menu'], std1: ['読書ノートの「…」メニュー'] },
     { id: 'mde-heading-menu', scope: true, title: '見出しボタンの3択メニュー', group: 'memo', surfaces: ['mde-heading-menu'], std1: ['書式ツールバーの見出しボタンの3択メニュー'] },

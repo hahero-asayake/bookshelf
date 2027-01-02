@@ -1128,12 +1128,29 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     gap: 0.4rem;
     margin-bottom: 0.4rem;
 }
+/* 節のつまみ。引くと動かせ、押すとメニューが出る (イシュー#1212)。ボタンは24角で、印 (12) の場所は余白で動かさない */
 .bd-grip {
+    position: relative;
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin: -6px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
     cursor: grab;
     color: var(--muted);
     touch-action: none; /* Pointer Events が touch スクロールより優先 (イシュー#337) */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
 }
+/* 狭い幅の押せる範囲は44角。下は節の中の物 (［読書ノートを書く］の押せる範囲は中身の5上から) の手前で止め、上は前の節との間まで伸ばす */
+@media (max-width: 900px) { .bd-grip::after { content: ''; position: absolute; left: -10px; bottom: -1px; width: 44px; height: 44px; } }
 .bd-section-act { flex: none; margin: -4px 0 -4px auto; } /* 題の行のボタン。36のボタンで題の行を高くしない */
 .bd-section-title {
     font-size: 15px;
@@ -1342,13 +1359,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 .bd-info-row input { flex: 1 1 0; min-width: 0; }
 .bd-info-row .bd-number-btn { flex: none; width: 54px; height: 36px; min-height: 36px; padding: 0; }
 .bd-info-state { font-size: 13px; line-height: 20px; color: var(--muted); }
-.bd-meta-edit-inline {
-    margin: 0.6rem 0;
-    padding: 0.6rem 0.7rem;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--panel);
-}
+.bd-meta-edit-inline { margin: 0.6rem 0; }
 .bd-meta-edit-inline .edit-field { margin-bottom: 0.5rem; }
 .bd-meta-edit-inline .edit-field:last-child { margin-bottom: 0; }
 .bd-meta-edit-inline .edit-field label {
