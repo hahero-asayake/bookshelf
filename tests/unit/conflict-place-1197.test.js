@@ -60,10 +60,11 @@ describe('_conflictPlace (何がぶつかったかの字)', () => {
 
 describe('箱への出し方', () => {
     afterEach(() => { document.body.innerHTML = ''; });
-    const open = (...args) => {
-        P._showConflictChoiceDialog.call(app, 'sync-conflict-dialog', '', ['remote', 'local', 'export'], ...args);
-        return document.getElementById('sync-conflict-dialog');
+    const openAs = (id, ...args) => {
+        P._showConflictChoiceDialog.call(app, id, '', ['remote', 'local', 'export'], ...args);
+        return document.getElementById(id);
     };
+    const open = (...args) => openAs('sync-conflict-dialog', ...args);
     it('題と本文の間に1行で出し、題の記号は字のまま入る', () => {
         const box = open('「<b>太い</b>&」のひとこと');
         expect([...box.children].map((e) => e.className)).toEqual(['cfm-title', 'cfm-place', 'cfm-message', 'cfm-actions']);
@@ -72,5 +73,13 @@ describe('箱への出し方', () => {
     });
     it('分からない時 (読込時の箱も) は行を出さない', () => {
         expect(open().querySelector('.cfm-place')).toBe(null);
+    });
+    it.each([
+        ['まとめ保存の箱で行が出る時', 'sync-conflict-dialog', '「本の一」のひとこと', '選ばなかった方は、ほかの変更も消えます。'],
+        ['まとめ保存の箱で行が出ない時', 'sync-conflict-dialog', '', '選ばなかった方の変更は消えます。'],
+        ['読書ノートの箱', 'memo-conflict-dialog', '「本の一」の読書ノート', '選ばなかった方の変更は消えます。'],
+        ['読込時の箱', 'load-conflict-dialog', '', '選ばなかった方の変更は消えます。'],
+    ])('本文: %s', (_n, id, what, message) => {
+        expect(openAs(id, what).querySelector('.cfm-message').textContent).toBe(message);
     });
 });

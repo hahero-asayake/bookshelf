@@ -26,6 +26,8 @@ const CONFLICT_DIALOG = Object.freeze({
     title: '保存先とこの端末の両方が変わっています',
     // 起きた事は題が言い、「書き出す」は最初のボタン＝本文は消える物だけを言う (イシュー#956・ui-standards CP-08)
     message: () => '選ばなかった方の変更は消えます。',
+    // まとめ保存の箱に「両方で変えた所」の行が出る時の本文 (イシュー#1197)。行に出た所だけが消えると読ませない
+    messageWide: '選ばなかった方は、ほかの変更も消えます。',
     choices: Object.freeze([
         { value: 'remote', cls: 'cfm-remote', variant: 'btn-danger', label: '保存先の内容を読み込む' },
         { value: 'local', cls: 'cfm-local', variant: 'btn-danger', label: 'この端末の内容で保存先を上書き' },
@@ -4419,7 +4421,8 @@ class VirtualBookshelf {
                 <div class="cfm-actions"></div>`;
             box.querySelector('.cfm-title').textContent = def.title;
             if (place) box.querySelector('.cfm-place').textContent = def.place(place);
-            box.querySelector('.cfm-message').textContent = def.message(source);
+            // 読書ノートの箱は、その本の読書ノートだけが消える
+            box.querySelector('.cfm-message').textContent = place && id !== 'memo-conflict-dialog' ? def.messageWide : def.message(source);
             let ov = null;
             const done = (r) => { document.removeEventListener('keydown', onKey, true); if (ov) ov.close(r === 'cancel' ? 'cancel' : 'button'); overlay.remove(); resolve(r); };
             const onKey = (e) => { if (window.Surface.isEsc(e)) { e.stopPropagation(); done('cancel'); } };
