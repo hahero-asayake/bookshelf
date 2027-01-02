@@ -415,6 +415,21 @@ for (const { name, use } of [PC, PHONE]) {
             await expect(modal(page).locator('[aria-invalid]')).toHaveCount(0);
         });
 
+        test('1181-R5 中を下まで送っても、見出しと × が残り、× で閉じられる', async ({ page }) => {
+            await boot(page);
+            await page.setViewportSize({ width: page.viewportSize().width, height: 480 });
+            await openManualAdd(page);
+            const heading = modal(page).getByRole('heading', { name: '本を手動で追加' });
+            const [headingBefore, numberBefore] = [await boxOf(heading), await boxOf(number(page))];
+            await addButton(page).scrollIntoViewIfNeeded();
+            expect((await boxOf(number(page))).top, '中は送られている').toBeLessThan(numberBefore.top);
+            expect((await boxOf(heading)).top, '見出しは動かない').toBe(headingBefore.top);
+            const onTop = await heading.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + 30, r.top + r.height / 2)); });
+            expect(onTop, '見出しの上に中身が重ならない').toBe(true);
+            await page.locator('#add-book-modal-close').click();
+            await expect(modal(page)).not.toHaveClass(/show/);
+        });
+
         test('1181-R3 ［追加する］は、押した後は［追加中］で押せず、2度押しでも1冊だけ足して元の字に戻る', async ({ page }) => {
             await boot(page);
             await openManualAdd(page);

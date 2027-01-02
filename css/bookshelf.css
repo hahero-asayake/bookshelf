@@ -6462,6 +6462,15 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
 #exclusions-modal .modal-header { margin-bottom: 0; padding-left: 16px; }
 #add-book-modal .modal-content .modal-body,
 #exclusions-modal .modal-content .modal-body { padding: 16px; }
+/* パソコンでも、見出しと × を残して中だけを送る (スマホの全画面は、下の max-width: 900px の決まりで前から見出しが残る) */
+@media (min-width: 901px) {
+    #add-book-modal .modal-content,
+    #exclusions-modal .modal-content { display: flex; flex-direction: column; overflow: hidden; }
+    #add-book-modal .modal-header,
+    #exclusions-modal .modal-header { flex: none; position: relative; z-index: 1; background: var(--panel); }
+    #add-book-modal .modal-body,
+    #exclusions-modal .modal-body { min-height: 0; overflow-y: auto; }
+}
 #fetch-book-info { min-height: 36px; border-radius: 8px; }
 /* 字が［追加中］に替わっても、幅を変えない */
 #add-manually { min-width: 105px; min-height: 36px; border-radius: 8px; }
