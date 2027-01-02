@@ -138,7 +138,7 @@ describe('操作の後に直した分は残す', () => {
         Object.assign(u.notes.B, { rating: 0, readDate: '2026-06-01' });
         delete u.notes.B.ratedAt;
         shelf('mago').books = ['A'];
-        expect(undo.done().restore()).toEqual({ restored: 1, kept: 0, asins: ['B'], unexcluded: [], noted: ['B'] });
+        expect(undo.done().restore()).toEqual({ restored: 1, kept: 0, asins: ['B'], unexcluded: [], noted: ['B'], shelves: [] });
         expect(u.notes.B).toMatchObject({ rating: 5, ratedAt: T1, readDate: '2026-06-01' });
         expect(shelf('mago').books).toEqual(['A']);
     });

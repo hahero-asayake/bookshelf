@@ -489,6 +489,8 @@ class BookshelfManager {
         }
 
         const slugsToDelete = allTargets.map(b => b.id);
+        if (!this.app._removedShelfSlugs) this.app._removedShelfSlugs = new Set(); // _generateDefaultSlug が避ける (イシュー#1220)
+        slugsToDelete.forEach((slug) => this.app._removedShelfSlugs.add(slug));
         const idsToDelete = new Set(allTargets.map(b => b.internalId));
         this.app.userData.bookshelves = this.getBookshelves().filter(b => !idsToDelete.has(b.internalId));
 

@@ -253,10 +253,15 @@ for (const { name, boot } of BACKENDS.filter((b) => b.name !== 'ローカルフ�
             const remote = await boot(page);
             const slug = await createShelf(page, remote, '元の本棚');
 
-            remote.failNextWrites(1); // 削除の保存を失敗させ、削除待ちに残す
+            remote.failNextWrites(99); // 削除の保存を失敗させ続け、削除待ちに残す
             await deleteShelf(page, slug);
-            await expect.poll(() => remote.failuresLeft()).toBe(0);
-            await page.waitForTimeout(1500);
+            await expect.poll(() => remote.failuresLeft()).toBeLessThan(99);
+            // 消したページの中では、同じ slug を使い回さない (［元に戻す］のため・イシュー#1220)。読み直した後は使う
+            await page.reload();
+            await waitForAppLoaded(page);
+            await expect(page.locator(`#sidebar-bookshelf-tree .tree-node[data-bookshelf-id="${slug}"]`)).toHaveCount(0);
+            expect(await page.evaluate(() => JSON.parse(localStorage.getItem('virtualBookshelf_pendingShelfDeletes')))).toContain(slug);
+            remote.failNextWrites(0);
 
             // 同じ slug (空いている一番小さい番号) で作り直す
             await pressAddShelf(page);

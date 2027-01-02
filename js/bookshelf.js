@@ -7920,8 +7920,9 @@ class VirtualBookshelf {
         this._applyDetailShelvesEverywhere(asins);
     }
 
+    // このページで消した本棚の slug は使い回さない。使うと、［元に戻す］で戻す本棚とぶつかる (イシュー#1220)
     _generateDefaultSlug() {
-        const existing = new Set(this.bookshelfManager.getBookshelves().map(b => b.id));
+        const existing = new Set([...this.bookshelfManager.getBookshelves().map(b => b.id), ...(this._removedShelfSlugs || [])]);
         let i = 1;
         while (existing.has(`bookshelf${i}`)) i++;
         return `bookshelf${i}`;
