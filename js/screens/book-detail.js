@@ -1178,7 +1178,8 @@ class _BookDetailMethods {
     _askNumberEdit({ asin, typed }) {
         this._numberAsking = (this._numberAsking || 0) + 1;
         const ask = async () => {
-            await new Promise((r) => setTimeout(r, 0)); // 移り終わってから出す
+            await new Promise((r) => setTimeout(r, 0)); // 移り終わってから出す (下の行は、「←」と × の着地を待つ)
+            await this._bookLeaveLanding;
             await this._numberRun; // もう1つの欄の番号を替えている途中に離れた時
             const book = this._bookByNumber(asin);
             if (!book) return; // 蔵書から消えた本
@@ -1303,7 +1304,12 @@ class _BookDetailMethods {
     _exitBookDetail() {
         this._leaveBookInfo(); // 下の1行目の道は _closeBookModalDom を通らない (イシュー#1212)
         if (!location.hash.startsWith('#book/')) { document.body.classList.remove('book-detail-pinned'); this._syncRightPane(); return; }
-        if (!(this.nav && this.nav.atFirstEntry())) { history.back(); return; }
+        if (!(this.nav && this.nav.atFirstEntry())) {
+            // 着地は後から来る。その前に ASIN の確かめの箱を出すと、着地が箱を閉じ、離れるのも取り消される (js/nav-state.js の onPopstate)
+            this._bookLeaveLanding = new Promise((done) => { window.addEventListener('popstate', done, { once: true }); setTimeout(done, 2000); });
+            history.back();
+            return;
+        }
         const route = this._bookParentRoute();
         this._closeBookModalDom();
         this.nav.closeBook(route);

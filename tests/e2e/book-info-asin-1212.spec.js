@@ -176,6 +176,22 @@ for (const [w, h] of [[390, 844], [1280, 800]]) test.describe(`ASIN の欄・幅
         });
     }
 
+    test('【押さずに離れる】「←」と × の着地が遅れても、着地した後に確かめる', async ({ page }) => {
+        await page.addInitScript(() => { const back = history.back.bind(history); history.back = () => { setTimeout(back, 300); }; });
+        await openEdit(page);
+        const before = await stored(page);
+        await input(page).fill(NEW);
+        await page.locator(w === 390 ? '#mobile-detail-back' : '#book-detail-pc-close').click();
+        await closed(page);
+        await expect(ask(page)).toBeVisible();
+        await page.waitForTimeout(500);
+        await expect(ask(page)).toBeVisible(); // 後から閉じられない
+        await closed(page);
+        await ask(page).getByRole('button', { name: '保存しない' }).click();
+        await expect(ask(page)).toHaveCount(0);
+        expect(await stored(page)).toEqual(before);
+    });
+
     test('【押さずに離れる】枠の外でも編集へ戻る。［保存］で直せない番号は、理由を出して編集へ戻る', async ({ page }) => {
         await openEdit(page);
         const before = await stored(page);
