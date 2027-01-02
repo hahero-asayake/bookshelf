@@ -187,8 +187,9 @@ for (const W of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
                 if (await saved(page).isVisible()) {
                     const s = await saved(page).evaluate((e) => { const c = getComputedStyle(e); return [c.fontSize, c.color]; });
                     expect.soft(s).toEqual(['13px', 'rgb(91, 98, 112)']);
-                    const at = await saved(page).boundingBox(), field = await page.locator('.widget-settings-panel .wst-label').first().boundingBox();
-                    expect.soft(Math.abs(at.y + at.height / 2 - field.y - field.height / 2), '欄の名前と同じ行').toBeLessThanOrEqual(4);
+                    // 保存の後にホームが描き直されて面の置き場が動くので、2つの位置は同じ時に読む
+                    const gap = await saved(page).evaluate((e) => { const mid = (x) => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; }; return Math.abs(mid(e) - mid(e.closest('.wst-label'))); });
+                    expect.soft(gap, '欄の名前と同じ行').toBeLessThanOrEqual(4);
                 }
                 await box.fill(b);
                 await expect.soft(saved(page), `${name} 次に打った時`).toBeHidden();
