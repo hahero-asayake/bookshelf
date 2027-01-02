@@ -11,7 +11,6 @@
  "inputPlaceholderOnly|art-viewing|#art-title",
  "inputPlaceholderOnly|book-detail|#bd-sections > div.bd-section > div.bd-section-body > div.bd-memo-block > textarea.note-textarea",
  "inputPlaceholderOnly|command-palette|#cmdk-input",
- "inputPlaceholderOnly|icon-picker|#icon-picker-lucide-input",
  "inputPlaceholderOnly|import|#kindle-paste-input",
  "inputPlaceholderOnly|popover-search|#search-input",
  "input|art-fs|#art-blocks > div.art-block > div.art-fs-text-editor > div.EasyMDEContainer > div.CodeMirror > div > textarea",

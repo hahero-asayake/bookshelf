@@ -6845,7 +6845,9 @@ class VirtualBookshelf {
         const esc = BookshelfEscape.escapeHtml;
         status.innerHTML = v && v.value ? `${v.ok ? `<span class="h-icon">${window.renderIcon('check', { size: 16 })}</span>` : ''}${esc(v.value)}` : '';
         desc.innerHTML = v ? [v.title && `<span class="ui-row-error">${esc(v.title)}</span>`, v.reason && `<span>${esc(v.reason)}</span>`].filter(Boolean).join('') : '';
-        actions.innerHTML = v && v.action ? `<button class="btn btn-secondary" data-status-action="${v.action.id}" type="button">${esc(v.action.label)}</button>` : '';
+        // 同じボタンは作り直さない (イシュー#1186): 押している間に描き直しが来ても、押したボタンが残って click が届く
+        const button = v && v.action ? `<button class="btn btn-secondary" data-status-action="${v.action.id}" type="button">${esc(v.action.label)}</button>` : '';
+        if (actions._html !== button) { actions._html = button; actions.innerHTML = button; }
         this._refreshSettingsNow();
     }
 
@@ -8602,7 +8604,9 @@ class VirtualBookshelf {
             'import-modal': () => this.showImportModal(),
             'add-book-modal': () => this.showAddBookModal(st), // 足す先の本棚も覚えている (イシュー#1129)
             'report-modal': () => this.openReportModal(st.url),
-            'icon-picker-modal': () => this.openIconPicker({ title: st.pickerTitle, current: st.pickerCurrent }),
+            // 編集の欄の本棚のアイコンとして開き直す = 選んだ物が本棚に入る (イシュー#1186)。選ぶまで終わらない Promise は返さない
+            // (返すと着地が選ぶまで終わらず、次の「戻る」の後に、閉じた段が写しに残る)
+            'icon-picker-modal': () => { if (this._shelfEditKey) this._pickShelfIcon(this._shelfEditKey); else this.openIconPicker({ title: st.pickerTitle, current: st.pickerCurrent }); },
             'descendants-pick-modal': () => this._reopenDescendantsPick(st),
             'art-viewing': () => this._reopenArtViewing(st),
             'art-edit-mode': () => this._reopenArtEdit(st),

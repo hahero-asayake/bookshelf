@@ -69,6 +69,5 @@
  "overflow|home-edit|#dashboard-grid > div.dashboard-widget > div.widget-body > div.widget-big-number > span.bn-value|char-1024",
  "overflow|home-edit|#dashboard-grid > div.dashboard-widget > div.widget-header > span.widget-actions|char-1024",
  "overflow|home|#dashboard-grid > div.dashboard-widget > div.widget-body > div.widget-big-number > span.bn-sub|char-1024",
- "overflow|home|#dashboard-grid > div.dashboard-widget > div.widget-body > div.widget-big-number > span.bn-value|char-1024",
- "overflow|icon-picker|#icon-picker-lucide-use|char-390"
+ "overflow|home|#dashboard-grid > div.dashboard-widget > div.widget-body > div.widget-big-number > span.bn-value|char-1024"
 ]

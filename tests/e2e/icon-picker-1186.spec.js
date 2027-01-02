@@ -184,8 +184,36 @@ for (const width of [1280, 390]) {
             expect(await savedIcon(page)).toBe('library');
         });
 
+        for (const [what, pick, want] of [
+            ['選ぶ', async (page) => { await input(page).fill('book'); await use(page).click(); }, 'book'],
+            ['標準に戻す', (page) => win(page).getByRole('button', { name: '標準のアイコンに戻す' }).click(), 'library'],
+        ]) {
+            test(`「戻る」で閉じて「進む」で開き直した後も、${what}と本棚のアイコンが替わる。読み直しても同じ`, async ({ page }) => {
+                await start(page, { icon: 'rocket' });
+                await page.goBack();
+                await expect(win(page)).not.toHaveClass(/show/);
+                await page.goForward();
+                await expect(win(page)).toHaveClass(/show/);
+                await expect(input(page)).toBeFocused();
+                // 開き直した所から「戻る」で閉じると、段は本棚管理だけになる。もう一度「進む」で開き直して選ぶ
+                const faces = () => page.evaluate(() => window.bookshelf.nav.state.faces.map((f) => f.id));
+                await page.goBack();
+                await expect(win(page)).not.toHaveClass(/show/);
+                await page.waitForTimeout(300); // 遅れて段が戻らない事を見る
+                expect(await faces()).toEqual(['shelves-page']);
+                await page.goForward();
+                await expect(win(page)).toHaveClass(/show/);
+                await pick(page);
+                await expect(win(page)).not.toHaveClass(/show/);
+                expect(await faces()).toEqual(['shelves-page']);
+                await expect.poll(() => savedIcon(page)).toBe(want);
+                await reopenApp(page);
+                expect(await savedIcon(page)).toBe(want);
+            });
+        }
+
         for (const [how, close] of [
-            ['×', (page) => page.locator('#icon-picker-modal-close').click()],
+            ['×',(page) => page.locator('#icon-picker-modal-close').click()],
             ['キャンセル', (page) => page.locator('#icon-picker-cancel').click()],
             ['Esc', (page) => page.keyboard.press('Escape')],
             ['戻る', (page) => page.goBack()],
