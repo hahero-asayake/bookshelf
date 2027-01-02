@@ -91,6 +91,10 @@ class BookshelfDashboard {
         { id: 'reading-stats',        span: 12 }
     ];
 
+    // 「最近追加した本」で一緒に入れた本とみなす、隣同士の入れた時刻の差の上限 (ms)。1回の取り込みの実測の最大は 51ms (3000冊・遅い CPU)。
+    // 長くすると、続けて手動で足した本が1つにまとまり、後に足した本が先頭に来なくなる (イシュー#1188)
+    static ADDED_TOGETHER_MS = 1000;
+
     // 廃止したウィジェット → 置換先。既存レイアウトに残っていても読み込み時に読書統計へ寄せる。
     // (追加カレンダー heatmap / 月別の追加数 monthly-additions / 評価分布 rating-dist は廃止し
     //  「読書統計」reading-stats に集約。reading-stats は旧プラグインを既定機能化したもの)
@@ -1609,7 +1613,7 @@ class BookshelfDashboard {
     _renderCounterThisMonth(host, app) {
         const now = new Date();
         const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-        const n = (app.books || []).filter(b => (b.acquiredTime || 0) >= start).length;
+        const n = (app.books || []).filter(b => (Number(b.addedDate) || 0) >= start).length;
         this._bigNumber(host, n.toLocaleString(), '冊');
     }
 
@@ -1619,14 +1623,29 @@ class BookshelfDashboard {
         this._bigNumber(host, n.toLocaleString(), '冊');
     }
 
+    /**
+     * 本をこのアプリに入れた日 (addedDate) の新しい順に並べた新しい配列 (イシュー#1188・ADR-282)。
+     * 取り込みは1冊ずつ時刻を取るので、1回の取り込みの中でも時刻が少しずつ違う。1つ前の本との差が ADDED_TOGETHER_MS 以内で
+     * 続く本を「一緒に入れた本」とみなし、その中は購入日 (acquiredTime) の新しい順にする。日付が無い・読めない本は 0 = 一番古い扱い。
+     */
+    static byAddedDate(books) {
+        const ms = (v) => Number(v) || 0;
+        const groups = [];
+        let prev = null;
+        for (const book of (books || []).slice().sort((a, b) => ms(b.addedDate) - ms(a.addedDate))) {
+            const at = ms(book.addedDate);
+            if (prev !== null && prev - at <= BookshelfDashboard.ADDED_TOGETHER_MS) groups[groups.length - 1].push(book);
+            else groups.push([book]);
+            prev = at;
+        }
+        return groups.flatMap((g) => g.sort((a, b) => ms(b.acquiredTime) - ms(a.acquiredTime)));
+    }
+
     _renderRecentBooks(host, app, config) {
         // 幅がいくつでも overflow-x:auto で埋まるよう常に溢れる件数を取る (U-8)。
         // 実測ピッチ88px(cell80px+gap8px)基準、xl(span12)・左右ペイン畳み・5120px幅でも埋まる件数
         const limit = (config && config.limit) || 80;
-        const sorted = (app.books || [])
-            .slice()
-            .sort((a, b) => (b.acquiredTime || 0) - (a.acquiredTime || 0))
-            .slice(0, limit);
+        const sorted = BookshelfDashboard.byAddedDate(app.books).slice(0, limit);
         if (sorted.length === 0) {
             host.innerHTML = '<p style="color:var(--muted);">最近追加された本はありません。</p>';
             return;
