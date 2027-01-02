@@ -53,7 +53,8 @@ function keyChecks() {
 
 // 表に行を持たなくてよい判定 (理由つき)
 const ALLOW = {
-    // 'js/…|キー': '理由' (今は無し。足す時は理由を書く)
+    // 'js/…|キー': '理由' (足す時は理由を書く)
+    'js/screens/article-editor.js|Space': 'キーの割り当てではない。ブラウザがボタンを Space で押している間、記事の絵の描き直しを待たせる印 (イシュー#1214)',
 };
 
 describe('キーの割り当ての表 (js/ui/shortcuts.js)', () => {
