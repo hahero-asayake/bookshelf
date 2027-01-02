@@ -1664,6 +1664,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 .icon-picker-direct-row {
     display: flex;
     gap: 0.5rem;
+    height: 36px; /* 決めないと、欄の字の書体で高さが変わる */
     align-items: stretch;
     margin-bottom: 0.6rem;
 }
