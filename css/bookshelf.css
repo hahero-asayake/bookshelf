@@ -3575,7 +3575,7 @@ html.bs-likely-has-data #dashboard-welcome {
 .fs-page-hd > .btn::after { content: ''; position: absolute; inset: -8px 0; }
 .fs-page-more { position: relative; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center; }
-.fs-page-more::after { content: ''; position: absolute; inset: -4px; }
+.fs-page-more::after { content: ''; position: absolute; inset: -5px; } /* 枠線1の内側から測るので、-5 で押せる範囲が44になる */
 /* 狭い幅で横にボタンが出ている間 (失敗・食い違い) は、題の下に状態を置く＝記事を書く画面の狭い幅と同じ並び。どれも隠れず、帯は52のまま */
 @media (max-width: 760px) {
     .fs-page-hd:has(> .btn:not([hidden])) .fs-page-titles { flex-direction: column; align-items: stretch; gap: 0; }
