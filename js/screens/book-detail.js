@@ -1194,6 +1194,24 @@ class _BookDetailMethods {
             return 'same';
         }
         this._bookMemoStatus(st, '保存中');
+        // 保存先に無かった読書ノートを初めて送る前に、もう一度読む。ハブと GitHub は、「無い」と読んだ後に別の端末が作った
+        // ファイルを照合せずに上書きするため (端末のフォルダは保存の層が止める)。在って中身が違えば、食い違いとして止める
+        if (st.base == null) {
+            let now;
+            try {
+                now = await this.storage.readBookMemo(st.asin, st.title);
+            } catch (e) {
+                console.error('読書ノートの保存の前の読み込みに失敗:', e);
+                st.failed = true;
+                this._bookMemoStatus(st, '保存できませんでした');
+                return 'failed';
+            }
+            if (now != null && BookshelfStorage.splitFrontmatter(now).body !== body) {
+                st.stopped = true;
+                this._bookMemoStatus(st, '保存先とこの端末の両方が変わっています');
+                return 'conflict';
+            }
+        }
         try {
             await this.storage.writeBookMemo(st.asin, st.title, BookshelfStorage.joinFrontmatter(st.frontmatter, body));
         } catch (e) {

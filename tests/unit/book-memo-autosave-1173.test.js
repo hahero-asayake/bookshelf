@@ -148,6 +148,15 @@ describe.each(STORES)('#1173 %s: 読書ノートの自動の保存', (_name, mak
         expect(R.text(MEMO)).toBe('Bの本文'); expect(drafts()).toMatchObject([{ body: 'Aの本文', base: '前の本文' }]);
     });
 
+    it('(h) 無かった読書ノートを書いている間に相手が作っていたら、自動の保存でも閉じた時でも書かない', async () => {
+        await open(app); type(app, 'Aの本文'); await R.seed(MEMO, 'Bが先に作った');
+        await wait(10500); await app._bookMemoSettled();
+        expect(R.text(MEMO)).toBe('Bが先に作った'); expect(drafts()).toMatchObject([{ body: 'Aの本文', base: null }]);
+        expect(await close(app)).toBe(true);
+        expect(R.text(MEMO)).toBe('Bが先に作った'); expect(drafts()).toMatchObject([{ body: 'Aの本文' }]);
+        expect(app.userData.notes.B1?.hasDetailMemo).toBeFalsy();
+    });
+
     it('K2: 閉じた時は10秒を待たずに送る', async () => {
         await R.seed(MEMO, '前の本文'); await open(app); type(app, 'Aの本文');
         expect(await close(app)).toBe(true);
