@@ -2,10 +2,10 @@
 // 送れない時は、わけと次の手を出す (英語の原文は出さない)。打つ→予約→手元へ書く→送る の道を通す (送る所だけ作り物)。
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 
-let conflict = null;
+let conflict = null, moved = false;
 beforeAll(async () => {
     globalThis.VirtualBookshelf = class VirtualBookshelf {};
-    globalThis.SyncConfigManager = { conflict: () => conflict };
+    globalThis.SyncConfigManager = { conflict: () => conflict, pageMoved: () => moved };
     await import('../../js/ui/escape.js');
     await import('../../js/icons.js');
     await import('../../js/ui/pending-save.js');
@@ -22,7 +22,7 @@ function makeApp({ target = true } = {}) {
     const app = Object.create(globalThis.VirtualBookshelf.prototype);
     const notes = {};
     Object.assign(app, {
-        _syncOkSeq: 3, view: target ? { value: '保存済', ok: true } : null,
+        _syncOkSeq: 3, view: target ? { value: '保存済み 5:20', ok: true } : null,
         bookshelfManager: { resolveMemo: (a) => notes[a] || '' },
         notes, flushSync: async () => {},
         _syncStateView: () => app.view,
@@ -39,7 +39,7 @@ function makeApp({ target = true } = {}) {
 const type = async (app, v) => { app._scheduleNoteAutoSave('B1', v, document); await wait(300); };
 
 beforeEach(() => {
-    vi.useFakeTimers(); conflict = null;
+    vi.useFakeTimers(); conflict = null; moved = false;
     document.body.innerHTML = '<div id="book-detail-pane"><div class="save-note-status" data-asin="B1" data-scope="all"></div></div>';
     window.OnlineWatcher = { isOnline: () => true };
 });
@@ -114,5 +114,15 @@ describe('#1204 ひとことの保存の状態', () => {
         app._deviceSaveFailed = true;
         await type(app, 'あい');
         expect(text()).toBe('保存できませんでした。');
+    });
+
+    it('別のタブで保存先が替わったページ (どこにも書かない・イシュー#1166): 「保存済み」とも「保存中」とも言わない', async () => {
+        for (const target of [true, false]) {
+            const app = makeApp({ target });
+            app.saveNote = async (a, v) => { app.notes[a] = v; };
+            moved = true;
+            await type(app, 'あ');
+            expect(text()).toBe('保存できませんでした。');
+        }
     });
 });

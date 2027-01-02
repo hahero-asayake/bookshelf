@@ -913,6 +913,7 @@ class _BookDetailMethods {
         if (e.failed) return fail();
         const done = () => { e.done = true; return { text: '保存済み', done: true }; };
         if (e.done) return done();
+        if (SyncConfigManager.pageMoved({ quiet: true })) return fail(); // 別のタブで保存先が替わり、端末にも書いていない。わけと［読み直す］は知らせに出ている (イシュー#1166)
         if (this._loadConflictHold || SyncConfigManager.conflict()) return fail(undefined, 'resolve-hold', '使用するデータを選択');
         if (this._pendingSync || this._syncInProgress) return SAVING;
         const f = this._syncError ? this._syncFail : null;
