@@ -101,7 +101,7 @@ describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
     it.each([['閲覧モード', false], ['編集モード', true]])('%s: 書いて閉じると、再読込なしで「長文メモを開く」になる', async (_label, edit) => {
         const app = makeApp();
         app.showBookDetail(book, edit);
-        expect(memoBtn().textContent.trim()).toBe('長文メモを書く');
+        expect(memoBtn().textContent.trim()).toBe('読書ノートを書く');
 
         await openAndWrite(app, '1行目\n2行目');
         expect(memoModalOpen()).toBe(true);
@@ -112,7 +112,7 @@ describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
         expect(memoModalOpen()).toBe(false);
         expect(app.written.length).toBe(1);
         expect(app.userData.notes[ASIN].hasDetailMemo).toBe(true);
-        expect(memoBtn().textContent.trim()).toBe('長文メモを開く');
+        expect(memoBtn().textContent.trim()).toBe('読書ノートを開く');
         // 描き直した時の中身 (アイコン＋文言) と同じになる
         expect(memoBtn().querySelector('.h-icon')).not.toBeNull();
     });
@@ -128,7 +128,7 @@ describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
         expect(memoModalOpen()).toBe(false);
         expect(Object.keys(localStorage).filter((k) => k.startsWith('bookshelf_memo_draft_')).map((k) => JSON.parse(localStorage.getItem(k)).body)).toEqual(['本文']);
         expect(app.userData.notes[ASIN]?.hasDetailMemo).toBeFalsy();
-        expect(memoBtn().textContent.trim()).toBe('長文メモを書く');
+        expect(memoBtn().textContent.trim()).toBe('読書ノートを書く');
     });
 
     it('読み込みに失敗して開いた時は、「完了」で保存せず閉じ、「長文メモを書く」のまま', async () => {
@@ -142,7 +142,7 @@ describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
         expect(closed).toBe(true);
         expect(memoModalOpen()).toBe(false);
         expect(app.written.length).toBe(0);
-        expect(memoBtn().textContent.trim()).toBe('長文メモを書く');
+        expect(memoBtn().textContent.trim()).toBe('読書ノートを書く');
     });
 
     it('既に長文メモがある本は、最初から「長文メモを開く」で描く (描画と書き換えが同じ関数を通る)', () => {
@@ -150,7 +150,7 @@ describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
         app.userData.notes[ASIN] = { memo: '', rating: 0, hasDetailMemo: true };
         app.showBookDetail(book, false);
         const rendered = memoBtn().innerHTML.trim();
-        expect(memoBtn().textContent.trim()).toBe('長文メモを開く');
+        expect(memoBtn().textContent.trim()).toBe('読書ノートを開く');
         app._applyDetailMemoEverywhere(ASIN);
         expect(memoBtn().innerHTML.trim()).toBe(rendered);
     });

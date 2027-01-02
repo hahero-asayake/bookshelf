@@ -20,26 +20,26 @@ describe('ART_PREVIEW_STAGE_LABEL', () => {
     });
 
     it('reading (phase無し・#153時点の大枠通知) は冊数を出す', () => {
-        expect(ART_PREVIEW_STAGE_LABEL({ stage: 'reading', done: 1, total: 3 })).toBe('長文メモ 1/3 読込中・');
+        expect(ART_PREVIEW_STAGE_LABEL({ stage: 'reading', done: 1, total: 3 })).toBe('読書ノート 1/3 読込中・');
     });
 
     it('reading total:0 (対象0件) は冊数を出さない', () => {
-        expect(ART_PREVIEW_STAGE_LABEL({ stage: 'reading', done: 0, total: 0 })).toBe('長文メモ読込中・');
+        expect(ART_PREVIEW_STAGE_LABEL({ stage: 'reading', done: 0, total: 0 })).toBe('読書ノート読込中・');
     });
 
     it('reading phase:fetch-start はアダプタ種別つきで「問合せ中」を出す (容疑者②の起点)', () => {
         const text = ART_PREVIEW_STAGE_LABEL({ stage: 'reading', done: 0, total: 1, phase: 'fetch-start', asin: 'X1', adapterKind: 'GitHub（fetch経由）' });
-        expect(text).toBe('長文メモ 0/1 読込中（GitHub（fetch経由）へ問合せ中）・');
+        expect(text).toBe('読書ノート 0/1 読込中（GitHub（fetch経由）へ問合せ中）・');
     });
 
     it('reading phase:headers は「応答ヘッダ受信・本文待ち」を出す (容疑者②のResponse直返し+finally clearTimeout型の罠が万一再発した場合、ここで止まって見える)', () => {
         const text = ART_PREVIEW_STAGE_LABEL({ stage: 'reading', done: 0, total: 1, phase: 'headers', asin: 'X1', adapterKind: 'GitHub（fetch経由）', elapsedMs: 120 });
-        expect(text).toBe('長文メモ 0/1 読込中（応答ヘッダ受信・本文待ち）・');
+        expect(text).toBe('読書ノート 0/1 読込中（応答ヘッダ受信・本文待ち）・');
     });
 
     it('reading phase:body-done は「本文受信完了」を出す', () => {
         const text = ART_PREVIEW_STAGE_LABEL({ stage: 'reading', done: 0, total: 1, phase: 'body-done', asin: 'X1', adapterKind: 'GitHub（fetch経由）', elapsedMs: 300 });
-        expect(text).toBe('長文メモ 0/1 読込中（本文受信完了）・');
+        expect(text).toBe('読書ノート 0/1 読込中（本文受信完了）・');
     });
 
     it('rendering (phase無し・#153時点の大枠通知) は「Markdown変換中」のみ', () => {

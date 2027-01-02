@@ -85,7 +85,7 @@ test('本0冊でも崩れず、空の時の文が出て、エラーが出ない'
     page.on('pageerror', e => errors.push(String(e)));
     await boot(page, { books: [], widgets: [{ id: 'unshelved', span: 6 }, { id: 'memo-books', span: 6 }] });
     await expect(card(page, UNSHELVED).locator('.wp-empty')).toContainText('本を登録すると');
-    await expect(card(page, MEMO).locator('.wp-empty')).toContainText('短文メモを書くと');
+    await expect(card(page, MEMO).locator('.wp-empty')).toContainText('ひとことを書くと');
     expect(errors).toEqual([]);
 });
 

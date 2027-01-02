@@ -26,8 +26,8 @@ export const SCREENS = [
     { id: 'bulk-bar', scope: true, title: '本を選択している時の帯', group: 'main', surfaces: ['bulk-bar'], std1: ['本を選択している時の帯'] },
     { id: 'bulk-shelf-popover', scope: true, title: 'まとめて本棚に入れるポップオーバー', group: 'main' },
     { id: 'book-detail', scope: true, title: '本の詳細（PCは右ペイン・スマホはシート）', group: 'main', std1: ['本詳細シート'] },
-    { id: 'book-memo', title: '長文メモエディタ', group: 'memo', surfaces: ['book-memo-modal'], std1: ['長文メモエディタ'] },
-    { id: 'book-memo-more-menu', scope: true, title: '長文メモの「…」メニュー', group: 'memo', surfaces: ['book-memo-more-menu'], std1: ['長文メモの「…」メニュー'] },
+    { id: 'book-memo', title: '読書ノートエディタ', group: 'memo', surfaces: ['book-memo-modal'], std1: ['読書ノートエディタ'] },
+    { id: 'book-memo-more-menu', scope: true, title: '読書ノートの「…」メニュー', group: 'memo', surfaces: ['book-memo-more-menu'], std1: ['読書ノートの「…」メニュー'] },
     { id: 'mde-heading-menu', scope: true, title: '見出しボタンの3択メニュー', group: 'memo', surfaces: ['mde-heading-menu'], std1: ['書式ツールバーの見出しボタンの3択メニュー'] },
     { id: 'mde-table-menu', scope: true, title: '表ボタンの行と列の欄', group: 'memo', surfaces: ['mde-table-menu'], std1: ['書式ツールバーの表ボタンの行と列の欄'] },
     { id: 'drawer', scope: true, title: '左ナビのドロワー', group: 'main', surfaces: ['drawer'], std1: ['ドロワー'] },
@@ -74,9 +74,9 @@ export const SCREENS = [
 // 巡回の対象外 (理由つき)
 export const EXCLUDED = [
     { name: 'プラグインの面', std1: ['プラグインの面'], reason: '中身はプラグインごとに違う。標準プラグインがこの面を使う場合は SCREENS へ移す' },
-    { name: 'プラグインの Markdown の面', surfaces: ['md-face'], reason: 'イシュー#990 で足した、プラグインが api.openMarkdownEditor で開く全画面の面 (長文メモと同じ骨)。巡回への投入はピン留めメモがこの面を使う step3 で決める。完了・Esc・onDone が false の時・キーボードの座標は tests/e2e/md-face-990.spec.js' },
+    { name: 'プラグインの Markdown の面', surfaces: ['md-face'], reason: 'イシュー#990 で足した、プラグインが api.openMarkdownEditor で開く全画面の面 (読書ノートと同じ骨)。巡回への投入はピン留めメモがこの面を使う step3 で決める。完了・Esc・onDone が false の時・キーボードの座標は tests/e2e/md-face-990.spec.js' },
     { name: '読込時の衝突ダイアログ (3択)', reason: '書き込み時 (sync-conflict) と同じ定義 (js/bookshelf.js CONFLICT_DIALOG) から出る (イシュー#635・docs/ui-standards/ops-table.md は「衝突の選択ダイアログ」の1行)。保存先とこの端末の両方が変わった時だけ出る。再現に保存先の模擬と未接続が要るため、巡回には未投入。動きと既定のボタンは tests/e2e/sync-offline-reconnect.spec.js で見る (イシュー#602)' },
-    { name: '長文メモの保存の衝突ダイアログ (3択)', reason: '書き込み時 (sync-conflict) と同じ定義 (js/bookshelf.js CONFLICT_DIALOG) から出る (docs/ui-standards/ops-table.md は「衝突の選択ダイアログ」の1行)。開いている長文メモを別の端末が変えた時だけ出る。再現に保存先の模擬が要るため、巡回には未投入。動きと座標は tests/e2e/book-memo-two-device-1157.spec.js で見る (イシュー#1157)' },
+    { name: '読書ノートの保存の衝突ダイアログ (3択)', reason: '書き込み時 (sync-conflict) と同じ定義 (js/bookshelf.js CONFLICT_DIALOG) から出る (docs/ui-standards/ops-table.md は「衝突の選択ダイアログ」の1行)。開いている読書ノートを別の端末が変えた時だけ出る。再現に保存先の模擬が要るため、巡回には未投入。動きと座標は tests/e2e/book-memo-two-device-1157.spec.js で見る (イシュー#1157)' },
     {
         name: 'ウィジェットの設定の面',
         std1: ['ウィジェットの設定の面'],
@@ -89,15 +89,15 @@ export const EXCLUDED = [
         reason: 'S.define の登録だけが残っていて、開く対象が無い。index.html に要素が無く、開く処理も js に無い (js/screens/settings.js の「プラグイン管理 UI」のコメント: showPluginsModal・closePluginsModal は削除済み)',
     },
     {
-        name: '長文メモのテンプレートの一覧 (book-memo-tpl-modal)',
+        name: '読書ノートのテンプレートの一覧 (book-memo-tpl-modal)',
         surfaces: ['book-memo-tpl-modal'],
-        std1: ['長文メモのテンプレートの一覧'],
+        std1: ['読書ノートのテンプレートの一覧'],
         reason: 'イシュー#819 で足した面。出すには保存先から読み込んだ memo-templates (0.4.0) が要り、巡回 (保存先なしの起動) では出ない。Esc・枠外で自分だけ閉じる打鍵は tests/e2e/memo-template-819.spec.js の「標準操作」',
     },
     {
-        name: '長文メモのテンプレートの管理 (book-memo-tpl-page)',
+        name: '読書ノートのテンプレートの管理 (book-memo-tpl-page)',
         surfaces: ['book-memo-tpl-page'],
-        std1: ['長文メモのテンプレートの管理'],
+        std1: ['読書ノートのテンプレートの管理'],
         reason: 'イシュー#819 step6 で足した全画面の面。中身は登録したプラグインの registerSettings で、memo-templates (0.4.0) を保存先から読み込まないと出ない (巡回は保存先なしの起動)。← 戻る・Esc の打鍵は tests/e2e/memo-template-819.spec.js の「管理の面」',
     },
 ];

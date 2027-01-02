@@ -133,7 +133,7 @@ test('8つの画面で押している間だけ一覧が出て、その画面の�
     await page.keyboard.press('Enter');
     await expect(page.locator('#book-memo-modal')).toBeVisible();
     await expectFocusIn(page, '#book-memo-modal .CodeMirror', '長文メモの本文');
-    await expectHelp(page, `${mod}+/`, ['md.bold', 'md.italic', 'md.ul'], '長文メモ');
+    await expectHelp(page, `${mod}+/`, ['md.bold', 'md.italic', 'md.ul'], '読書ノート');
     await page.keyboard.press('Escape');
     await expect(page.locator('#book-memo-modal')).toBeHidden();
 

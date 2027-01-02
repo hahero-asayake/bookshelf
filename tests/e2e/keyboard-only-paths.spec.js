@@ -253,14 +253,14 @@ test('⌘K のコマンド: 「この本の長文メモを開く」は詳細が�
     // 詳細が開いていない時は出ない
     await page.keyboard.press('Control+k');
     await expect(page.locator('#cmdk-input')).toBeFocused();
-    await page.keyboard.type('長文メモ');
-    await expect(page.locator('#cmdk-results')).not.toContainText('この本の長文メモを開く');
+    await page.keyboard.type('読書ノート');
+    await expect(page.locator('#cmdk-results')).not.toContainText('この本の読書ノートを開く');
     await page.keyboard.press('Escape');
     await expect(page.locator('#command-palette')).toBeHidden();
 
     await paletteRun(page, book.title.slice(0, 6));
     await expect(page.locator('body')).toHaveClass(/book-detail-pinned/);
-    await paletteRun(page, '長文メモ', 'この本の長文メモを開く');
+    await paletteRun(page, '読書ノート', 'この本の読書ノートを開く');
     await expect(page.locator('#book-memo-modal')).toBeVisible();
     await expect(page.locator('#book-memo-modal')).toContainText(book.title.slice(0, 6));
     await page.keyboard.press('Escape');

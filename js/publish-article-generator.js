@@ -1173,7 +1173,7 @@ ${desc ? `<p class="desc">${esc(desc)}</p>\n` : ''}${tagHtml ? `<p class="tags">
                 return false;
             });
             if (memoReadFailed && opts.haltOnReadFailure) {
-                errors.push(`長文メモを読めず、送信を止めました: ${article.title}`);
+                errors.push(`読書ノートを読めず、送信を止めました: ${article.title}`);
                 continue;
             }
 

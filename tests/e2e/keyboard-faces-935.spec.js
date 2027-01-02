@@ -194,7 +194,7 @@ test.describe('長文メモのテンプレートにキーで届く (#935)', () =
         await page.keyboard.press('Control+k');
         await expect(page.locator('#cmdk-input')).toBeFocused();
         await page.keyboard.type('テンプレート');
-        await expect(page.locator('#cmdk-results .cmdk-item').first()).toContainText('長文メモにテンプレートを入れる');
+        await expect(page.locator('#cmdk-results .cmdk-item').first()).toContainText('読書ノートにテンプレートを入れる');
         await page.keyboard.press('Enter');
         await expect(page.locator('#book-memo-tpl-modal')).toHaveClass(/show/);
         await expectFocusIn(page, '#book-memo-tpl-modal .book-memo-tpl-row', 'シートを開いた直後の最初の行');
@@ -231,7 +231,7 @@ test.describe('長文メモのテンプレートにキーで届く (#935)', () =
         await expect(page.locator('#cmdk-input')).toBeFocused();
         await page.keyboard.type('テンプレート');
         await expect(page.locator('#cmdk-results')).toBeVisible();
-        await expect(page.locator('#cmdk-results .cmdk-item', { hasText: '長文メモにテンプレートを入れる' })).toHaveCount(0);
+        await expect(page.locator('#cmdk-results .cmdk-item', { hasText: '読書ノートにテンプレートを入れる' })).toHaveCount(0);
     });
 });
 

@@ -124,7 +124,7 @@
 
     // 画面の名前 (一覧の「この画面」の見出し)
     const SCREEN_NAMES = {
-        'home': 'ホーム', 'book-list': '本の一覧', 'book-detail': '本の詳細', 'memo': '長文メモ',
+        'home': 'ホーム', 'book-list': '本の一覧', 'book-detail': '本の詳細', 'memo': '読書ノート',
         'article-editor': '記事エディタ', 'publish': '記事エディタ', 'settings': '設定', 'shelves': '本棚管理', get 'palette'() { return '検索' + hintParen('palette.toggle'); },
         'add-book': '本を手動で追加', 'icon-picker': 'アイコンの選択', 'confirm': '確認', 'other': 'この画面',
     };

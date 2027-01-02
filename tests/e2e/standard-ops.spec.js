@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick, openPluginSettingsByClick } from './helpers/settings.js';
-import { openBookMemoInAppEditor, setBookMemoValue, getBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js';
+import { openBookMemoInAppEditor, setBookMemoValue, getBookMemoValue, waitForBookMemoEditor, pressBookMemoBack, closeBookMemo } from './helpers/book-memo.js';
 import { flushArtSave, getArtBlocks, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheet, closeArtSheet, enterArtEdit, fillArtTitle, openArtLook, openArtPreview } from './helpers/art-editor.js';
 import { mockSyncReady, triggerSyncConflict } from './helpers/sync.js';
 import { openDrawer, openCommandPalette } from './helpers/nav.js';
@@ -834,61 +834,47 @@ test.describe('スマホ戻る (履歴統合)', () => {
         expect(errors).toEqual([]);
     });
 
-    // イシュー#282 (②決裁B): 長文メモの外枠を文章ブロック等と同じ型に統一したのに合わせ、閉じ方の
-    // 規則も揃えた。戻る/Escは「完了」扱い(保存して閉じる・確認なし)、キャンセル(ボタン)だけが
-    // 変更があれば確認を出す (旧C-281の「戻る=未保存確認」は撤廃。記事エディタの art-fs-done と
-    // 同じ規則・この表現の元ネタは standard-ops.spec.js:382「文章ブロックの全画面も戻る/ESCで
-    // 『完了』扱い」と同型)。保存の永続化は readText/写writeText のメモリMap (bootApp) 経由で
-    // 再オープンして確かめる。
-    test('長文メモ: 戻る/Escは完了扱い(保存して閉じる・確認なし)、キャンセルのみ破棄確認 (イシュー#282・旧C-281置き換え)', async ({ page }) => {
+    // イシュー#1173: 打った字は自動で保存するので、「←」・戻る・Esc のどれも、確認を出さずに保存して閉じる
+    // (「キャンセル」「完了」は無い)。「…」のメニューは、Esc・外を押す・戻るでメニューだけ閉じ、書く画面は残る。
+    // 保存の永続化は readText/writeText のメモリMap (bootApp) 経由で、開き直して確かめる。
+    test('読書ノート: 「←」・戻る・Esc は保存して閉じる (確認なし)。「…」は Esc・外・戻るでメニューだけ閉じる (イシュー#1173)', async ({ page }) => {
         const errors = await bootApp(page);
-        const openMemo = () => openBookMemoInAppEditor(page);
-        const waitEditor = () => waitForBookMemoEditor(page);
-        const memoValue = () => getBookMemoValue(page);
+        const memo = page.locator('#book-memo-modal');
+        const open = async () => { await openBookMemoInAppEditor(page); await expect(memo).toHaveClass(/show/); await waitForBookMemoEditor(page); };
+        const closers = [
+            ['「←」', () => pressBookMemoBack(page)],
+            ['戻る', () => page.goBack()],
+            ['Esc', () => page.keyboard.press('Escape')],
+        ];
 
-        await openMemo();
-        await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
-        await waitEditor();
-        // 変更なし → 戻るで閉じる (確認なし)
-        await page.goBack();
-        await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
+        await open();
+        await page.goBack(); // 変えていない時も、確認なしで閉じる
+        await expect(memo).not.toHaveClass(/show/);
 
-        // 変更あり → 戻る → 確認は出ず、保存して閉じる (新規則)
-        await openMemo();
-        await waitEditor();
-        await setBookMemoValue(page, '戻るテスト本文');
-        await page.goBack();
-        await expect(page.locator('.cfm-box')).toHaveCount(0);
-        await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
-        // 永続化確認: 開き直すと保存された内容が読み込める
-        await openMemo();
-        await waitEditor();
-        expect(await memoValue()).toBe('戻るテスト本文');
+        for (const [name, close] of closers) {
+            await open();
+            await setBookMemoValue(page, `${name}で閉じた本文`);
+            await close();
+            await expect(page.locator('.cfm-box'), `${name}で確認は出ない`).toHaveCount(0);
+            await expect(memo, `${name}で閉じる`).not.toHaveClass(/show/);
+            await open();
+            expect(await getBookMemoValue(page), `${name}で閉じた後に開き直す`).toBe(`${name}で閉じた本文`);
+            await closeBookMemo(page);
+        }
 
-        // 変更あり → Esc → 同じく確認は出ず、保存して閉じる
-        await setBookMemoValue(page, 'Escテスト本文');
-        await page.keyboard.press('Escape');
-        await expect(page.locator('.cfm-box')).toHaveCount(0);
-        await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
-        await openMemo();
-        await waitEditor();
-        expect(await memoValue()).toBe('Escテスト本文');
-
-        // キャンセル(ボタン)は変更があれば確認。「編集を続ける」なら閉じず変更も残る
-        await setBookMemoValue(page, 'キャンセルテスト本文');
-        await page.click('#book-memo-fs-cancel');
-        await expect(page.locator('.cfm-box')).toBeVisible();
-        await page.locator('.cfm-cancel').click(); // 編集を続ける
-        await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);
-        expect(await memoValue()).toBe('キャンセルテスト本文');
-        // 「変更を破棄」なら保存せず閉じる (直前の保存=Escテスト本文のまま残るはず)
-        await page.click('#book-memo-fs-cancel');
-        await expect(page.locator('.cfm-box')).toBeVisible();
-        await page.locator('.cfm-ok').click(); // 変更を破棄
-        await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
-        await openMemo();
-        await waitEditor();
-        expect(await memoValue()).toBe('Escテスト本文');
+        const menu = page.locator('#book-memo-more-menu');
+        await open();
+        for (const [name, close] of [
+            ['Esc', () => page.keyboard.press('Escape')],
+            ['外を押す', () => page.locator('#book-memo-fs-title').click()],
+            ['戻る', () => page.goBack()],
+        ]) {
+            await page.locator('#book-memo-more-btn').click();
+            await expect(menu).toBeVisible();
+            await close();
+            await expect(menu, `${name}でメニューが閉じる`).toBeHidden();
+            await expect(memo, `${name}の後も書く画面は残る`).toHaveClass(/show/);
+        }
 
         expect(errors.filter(e => !/easymde|fontawesome|cdn|net::ERR/i.test(e))).toEqual([]);
     });

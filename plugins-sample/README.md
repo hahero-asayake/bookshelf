@@ -12,7 +12,7 @@ registerBookFilter / registerBookMemoTemplate / イベント）の実例でも�
 | [dark-theme](dark-theme/) | **injectCSS** + command | CSS 変数を上書きして暗色テーマに |
 | [highlights-builtin](highlights-builtin/) | **registerDetailSection** | 本詳細ペインに Kindle ハイライトを表示（データの無い本では節を出さない） |
 | [series-grouping](series-grouping/) | **registerBookFilter** + **registerActiveFilter** | シリーズの第2巻以降を折りたたむ。属性プロバイダで「フィルタ中」を申告し、0件時の空状態・解除導線を正す |
-| [memo-templates](memo-templates/) | **registerBookMemoTemplate** + **registerSettings** | 長文メモのテンプレートを作って選ぶ（最初は要点・感想・引用）。一覧は同期する設定（pluginConfig）に置く |
+| [memo-templates](memo-templates/) | **registerBookMemoTemplate** + **registerSettings** | 読書ノートのテンプレートを作って選ぶ（最初は要点・感想・引用）。一覧は同期する設定（pluginConfig）に置く |
 | [widget-pack](widget-pack/) | **registerWidget** + **registerBookFilter** + **schedulePendingSave** + **readPluginFile / writePluginFile** | ホームのウィジェット（ピン留めメモ・年間読書目標・まだ読んでいない本・本棚に入っていない本・メモを書いた本）。読み終えたかは `getReadState` で決める。ピン留めメモは本文を端末と保存先の両方に置き、端末をまたいで同じ本文にする |
 | [smart-shelves](smart-shelves/) | **registerSmartShelf** | 自動の本棚「お気に入り」（★5 を付けた本が自動で入る）。並びは★を付けた日の新しい順で、その日が無い本は取得日の新しい順で後ろ |
 | [article-colors](article-colors/) | **registerArticleColor** | 記事の配色に12色（金・水色・ライム・ローズ × 黒地・白地・色地）を足す。色の値と名前はアプリの本体が持つので、切っても今ある記事の色は変わらない |

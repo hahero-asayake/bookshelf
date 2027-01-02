@@ -592,7 +592,7 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
 
         await openPreview(page);
         await expect(page.locator('#pp-preview-stall')).toBeVisible({ timeout: 5000 });
-        await expect(page.locator('#pp-preview-stall-msg')).toContainText('長文メモ');
+        await expect(page.locator('#pp-preview-stall-msg')).toContainText('読書ノート');
         await expect(page.locator('#pp-preview-stall-msg')).toContainText('読込中');
         expect(errors).toEqual([]);
     });
@@ -681,7 +681,7 @@ test.describe('記事エディタ: プレビュー (PublishArticleGenerator を�
                 return el ? el.textContent : '';
             });
             return text;
-        }, { timeout: 5000 }).toContain('長文メモ 0/1 読込中');
+        }, { timeout: 5000 }).toContain('読書ノート 0/1 読込中');
 
         await releaseLongMemoRead(page);
         // イシュー#405 step3: CI(03a64d5)でここが5000msでタイムアウトした。#405 step1の切り分けと

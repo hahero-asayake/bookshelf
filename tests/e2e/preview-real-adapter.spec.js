@@ -185,7 +185,7 @@ test('(c) fetchが最後まで応答しない場合、実GitHubAdapter+実fetch�
     await expect(page.locator('#pp-preview-stall')).toBeVisible({ timeout: 10000 });
     const stallMsg = await page.locator('#pp-preview-stall-msg').textContent();
     console.log(`[preview-real-adapter] (c) fetch無応答 ストール表示文言="${stallMsg}"`);
-    expect(stallMsg).toContain('長文メモ');
+    expect(stallMsg).toContain('読書ノート');
     expect(stallMsg).toContain('GitHub');
     expect(stallMsg).toContain('へ問合せ中');
     expect(errors).toEqual([]);

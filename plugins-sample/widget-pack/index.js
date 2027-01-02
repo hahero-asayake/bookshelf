@@ -379,7 +379,7 @@ export function activate(api) {
         hosts.set(host, { id: 'memo-books' });
         const { all, list } = memoBooks();
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
-        if (!all || !list.length) { host.innerHTML = emptyText('本の詳細で短文メモを書くと、ここに出ます。'); return; }
+        if (!all || !list.length) { host.innerHTML = emptyText('本の詳細でひとことを書くと、ここに出ます。'); return; }
         // メモを書いた時刻が1冊も無い時だけ、並びが手に入れた順である事を書く
         host.innerHTML = `<div class="wp-body">${bigNumber(list.length, '冊', memoBooks().dated ? '' : '並び：手に入れた順')}${listHtml(list, limit)}${moreBtn('memo')}</div>`;
         wire(host);

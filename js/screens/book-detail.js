@@ -612,7 +612,7 @@ class _BookDetailMethods {
                 ${isEditMode ? `
                     <label class="bd-flag-label">
                         <input type="checkbox" class="hide-memo-check" data-asin="${esc(book.asin)}" ${userNote.hideMemo ? 'checked' : ''}>
-                        公開時にこのメモを非公開
+                        ひとことを記事に載せない
                     </label>
                 ` : ''}
             </div>
@@ -626,7 +626,7 @@ class _BookDetailMethods {
             ${isEditMode ? `
                 <label class="bd-flag-label">
                     <input type="checkbox" class="hide-detail-memo-check" data-asin="${esc(book.asin)}" ${userNote.hideDetailMemo ? 'checked' : ''}>
-                    公開時に長文メモを非公開
+                    読書ノートを記事に載せない
                 </label>
             ` : ''}
         `;
@@ -673,8 +673,8 @@ class _BookDetailMethods {
 
         const sectionDefs = {
             'bookshelves': { icon: 'library',      title: '所属本棚', body: bookshelvesBody, context: !!contextBookshelf },
-            'short-memo':  { icon: 'notebook-pen', title: '短文メモ', body: shortMemoBody },
-            'long-memo':   { icon: 'file-text',    title: '長文メモ', body: longMemoBody },
+            'short-memo':  { icon: 'notebook-pen', title: 'ひとこと', body: shortMemoBody },
+            'long-memo':   { icon: 'file-text',    title: '読書ノート', body: longMemoBody },
             'basic-info':  { icon: 'info',         title: '基本情報', body: basicInfoBody }
         };
         const order = this._getDetailSectionOrder();
@@ -964,7 +964,7 @@ class _BookDetailMethods {
     // 長文メモのボタンの中身 (アイコン＋文言・イシュー#611)。詳細を描く時 (showBookDetail) と、
     // 長文メモの有無が変わった時の書き換え (_applyDetailMemoEverywhere) の両方がここを通る。
     _detailMemoBtnInner(hasDetailMemo) {
-        const label = hasDetailMemo ? '長文メモを開く' : '長文メモを書く';
+        const label = hasDetailMemo ? '読書ノートを開く' : '読書ノートを書く';
         return `<span class="h-icon">${window.renderIcon('file-text', { size: 14 })}</span>${label}`;
     }
 
@@ -996,8 +996,8 @@ class _BookDetailMethods {
         if (titleEl) {
             const plain = book.title || asin;
             titleEl.textContent = plain;
-            titleEl.setAttribute('aria-label', `長文メモ: ${plain}`);
-            titleEl.setAttribute('title', `長文メモ: ${plain}`);
+            titleEl.setAttribute('aria-label', `読書ノート: ${plain}`);
+            titleEl.setAttribute('title', `読書ノート: ${plain}`);
         }
         this._bookMemoShowStatus('loading');
         this._bookMemoWasNew = false;

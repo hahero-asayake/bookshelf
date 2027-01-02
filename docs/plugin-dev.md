@@ -1,6 +1,6 @@
 # プラグイン開発者向けガイド
 
-bookshelf はプラグインで機能を足せます。⌘K（検索）のコマンド、左ナビのボタン、本の詳細の節、CSS、蔵書の絞り込み、長文メモのテンプレートなどを、アプリ本体に手を入れずに追加できます。
+bookshelf はプラグインで機能を足せます。⌘K（検索）のコマンド、左ナビのボタン、本の詳細の節、CSS、蔵書の絞り込み、読書ノートのテンプレートなどを、アプリ本体に手を入れずに追加できます。
 
 このガイドは上から順に読めば、1本作って自分のアプリに入れ、人に配るところまで進めるように並べています。
 
@@ -309,9 +309,9 @@ api.registerCommand({
 });
 ```
 
-### 長文メモのテンプレート
+### 読書ノートのテンプレート
 
-長文メモ（本ごとの Markdown）の本文の雛形を足します。新しく作るメモに最初から入る物と、書く途中で一覧から選んで入れる物の2通りがあります。
+読書ノート（本ごとの Markdown）の本文の雛形を足します。新しく作るメモに最初から入る物と、書く途中で一覧から選んで入れる物の2通りがあります。
 
 <!-- example: memo-template/activate -->
 ```js
@@ -339,14 +339,14 @@ if (api.bookMemoTemplateApi === 2) {
 
 - `build(book)` は**同期で本文の文字列を返します**。Promise・文字列以外・空白だけ・例外は「返さなかった」扱いです。
 - frontmatter（asin・title・authors・created・updated）はアプリが付けます。プラグインが書いた frontmatter は捨てられます。
-- **新しく作る長文メモ**: `forNew`（省略時 `true`）の物を、プラグインの id → テンプレートの id の辞書順に並べ、本文を返した最初の1つを入れます。その本の長文メモがまだ無い時だけです。全部が返さなかった時は、アプリの雛形（`# 題名`）になります。
+- **新しく作る読書ノート**: `forNew`（省略時 `true`）の物を、プラグインの id → テンプレートの id の辞書順に並べ、本文を返した最初の1つを入れます。その本の読書ノートがまだ無い時だけです。全部が返さなかった時は、アプリの雛形（`# 題名`）になります。
 - **書く途中で選ぶ**: `forNew` に関わらず、登録した全部がエディタの「テンプレート」の一覧に `label` で出ます。選ぶと、新しく作って未編集なら本文を入れ替え、それ以外はカーソルの行の後ろに足します（書いた文は消しません）。
 - 一覧の面はアプリが持ちます。プラグインは自分でボタンを足しません。
 - `api.bookMemoTemplateApi` が無いアプリでは `forNew` が効かず、辞書順の最初の1つだけが使われ、一覧もありません。
 
 #### テンプレートを管理する画面
 
-テンプレートを登録したプラグインが `registerSettings` を持っていると、テンプレートの一覧の「テンプレートを管理」と、設定 → 長文メモの「テンプレートを管理」から、その画面がアプリの全画面の面の中に描かれます。
+テンプレートを登録したプラグインが `registerSettings` を持っていると、テンプレートの一覧の「テンプレートを管理」と、設定 → 読書ノートの「テンプレートを管理」から、その画面がアプリの全画面の面の中に描かれます。
 
 - この時だけ `render` の第3引数に `ctx = { surface: 'page', setHeader({ title, back }) }` が来ます。
 - 編集の画面では `ctx.setHeader({ title: 'テンプレートを直す', back: 一覧へ戻す関数 })`、一覧に戻ったら `ctx.setHeader(null)` を呼びます。
@@ -398,7 +398,7 @@ api.registerWidget({ id: 'my-memo', label: 'メモ', menuItems: [{ id: 'edit', l
     } });
 ```
 
-カードの中に Markdown を出す時は `api.renderMarkdown(text)` で HTML の文字列にします。長文メモを公開の記事にする時と同じ処理です（生の HTML はエスケープされます。リンクと画像は `http(s)`・`mailto` だけ・リンクは新しいタブで開きます）。単独の改行はそのまま改行になります。包みの要素に class `md-body` を付けると、長文メモのプレビューと同じ見た目になります。
+カードの中に Markdown を出す時は `api.renderMarkdown(text)` で HTML の文字列にします。読書ノートを公開の記事にする時と同じ処理です（生の HTML はエスケープされます。リンクと画像は `http(s)`・`mailto` だけ・リンクは新しいタブで開きます）。単独の改行はそのまま改行になります。包みの要素に class `md-body` を付けると、読書ノートのプレビューと同じ見た目になります。
 
 ```js
 const view = document.createElement('div');
@@ -459,7 +459,7 @@ api.registerSmartShelf({
 |---|---|---|
 | `getBooks()` | Book[] | 全蔵書の配列の写し（中の Book は書き換えない）。 |
 | `getBook(asin)` | Book \| null | ASIN で1冊を返す（書き換えない）。 |
-| `getNotes()` | { asin: Note } | 短文メモ・評価の辞書の写し。 |
+| `getNotes()` | { asin: Note } | ひとこと・評価の辞書の写し。 |
 | `getNote(asin)` | Note \| null | 1冊分の Note（`rating`・`memo`）の写し。 |
 | `getReadState(bookOrAsin)` | ReadState \| null | 読了か・読了の日・日の出どころ。蔵書にもメモにも無い本は null。 |
 | `getBookshelves()` | Bookshelf[] | 全本棚の写しで、`books` は除外していない本だけ。 |
@@ -479,9 +479,9 @@ api.registerSmartShelf({
 | 欄 | 型 | 説明 |
 |---|---|---|
 | `rating` | number | ★の数（0 は★なし）。 |
-| `memo` | string | 短文メモ。 |
+| `memo` | string | ひとこと。 |
 | `ratedAt` | string | ★を初めて付けた時刻（ISO 8601・UTC）。★の付け直しでは変わらず、★を外すと消えます。**無い＝日付不明**（この欄ができる前に付けた★など）。 |
-| `memoAt` | string | 短文メモを最後に書いた時刻（ISO 8601・UTC）。メモを空にすると消えます。**無い＝日付不明**。 |
+| `memoAt` | string | ひとことを最後に書いた時刻（ISO 8601・UTC）。メモを空にすると消えます。**無い＝日付不明**。 |
 | `readDate` | string | 利用者が手で入れた読み終えた日（暦の日 `'YYYY-MM-DD'`）。★の有無に依らず入れられ、入れた本は読了になります。★を付けても外しても変わりません。**無い＝手で入れていない**。 |
 | `readMark` | string | 利用者が手で選んだ読了の印。`'none'`（なし＝読んでいない）か `'unknown'`（不明＝読んだが日は分からない）の2つ。★を付けても外しても変わりません。`readDate` とは片方だけが入ります。**無い＝手で選んでいない**（★・`readStatus` から決まります）。 |
 
@@ -551,7 +551,7 @@ api.registerCommand({
 | `registerDetailSection({ id, render })` | 本の詳細の末尾に節を足す。 |
 | `removeDetailSection(id)` | 節を外す。 |
 | `registerWidget({ id, label, icon?, defaultSpan?, allowedSizes?, settings?, defaultLayout?, menuItems?, render })` | ホームにウィジェットを足す。`defaultLayout` で既定の並びにも入る。`menuItems` でカードの「…」に項目を足す。 |
-| `renderMarkdown(text)` | Markdown を HTML の文字列にする（長文メモを公開の記事にする時と同じ処理）。 |
+| `renderMarkdown(text)` | Markdown を HTML の文字列にする（読書ノートを公開の記事にする時と同じ処理）。 |
 | `widgetMenuAvailable(el)` | 自分のウィジェットの1枚（`el` は `host` かその中）の「…」に、`menuItems` の項目が出るか（boolean）。カードの外・自分のでない・項目が無い・「…」が出ない形は `false`。 |
 | `openWidgetSettings(el)` | 自分のウィジェットの設定の面を開く（`el` は `render` に渡された `host` かその中の要素）。 |
 | `setWidgetConfig(el, partial)` | 自分のウィジェットの、置いた1枚（並びの行）の `config` に `partial`（素のオブジェクト）を混ぜて保存する。描き直さない。同じウィジェットを2枚置けば別々の `config` を持つ。戻り値は `Promise<boolean>`（自分のウィジェットでない・保存できない時は `false`）。 |
@@ -562,7 +562,7 @@ api.registerCommand({
 | `registerFilterItem({ id, label, options, match, defaultShown?, disabledReason?, onOpen? })` | 本棚のしぼり込みに項目を足す。返り値は `{ id, refilter() }`。 |
 | `removeFilterItem(id)` | 足した項目を外す。 |
 | `registerExportTransform(fn)` | バックアップの書き出しのデータを変える関数を足す。 |
-| `registerBookMemoTemplate({ id, label?, build, forNew? })` | 長文メモのテンプレートを足す。 |
+| `registerBookMemoTemplate({ id, label?, build, forNew? })` | 読書ノートのテンプレートを足す。 |
 | `removeBookMemoTemplate(id)` | テンプレートを外す。 |
 | `registerSmartShelf({ id, label, icon?, match, sort?, emptyText?, description? })` | 自動の本棚（条件で中身が決まる本棚）を足す。`match(book, note)` が `true` の本だけが入る。`description` は本棚の画面の題の下に出す説明（なぜこの本が入ったか。例「★5 を付けた本が自動で入ります」。無い時は本体の決まった字）。返りは `{ id, key }` か `null`。本棚のデータには書かれず、手で本を足す・外すことはできない。 |
 | `removeSmartShelf(id)` | 自動の本棚を外す。 |
@@ -581,7 +581,7 @@ api.registerCommand({
 - `registerActiveFilter`: 絞り込みで0件になった時の文言と「すべて解除」が正しく出ます。`reset()` は状態を戻すだけにし、描き直さず、何度呼ばれても同じ結果にします。別の本棚へ移った時・利用者が「すべて解除」を押した時のほか、自分が `openBookshelf` で開いた本棚を利用者が開き直した時（ホームから戻る・左の列で押す）にも、自分の分だけ呼ばれます。本の詳細から戻った時は呼ばれません。`label`（字か、字を返す関数）と `reset` の両方を渡すと、効いている間だけ条件の札が出て、× はその `reset` だけを呼びます。まとめ表示のような表示の切り替えでは `label` を渡しません（札がいつも出たままになるため）。
 - `registerFilterItem`: 項目はアプリの項目の後ろに並び、設定 → 表示「しぼり込みに出す項目」にも行が出ます。`options` は `[{ value, label }]`、`match(book, selected)` は選んだ値（Set）のどれかに当たれば `true` を返します（項目の中は「どれか」、項目どうしは「全部」）。`defaultShown({ hasNonManual })` は設定で選ぶ前に出すか。`disabledReason()` が空でない字を返す間は選べず、その字が見出しの右に出て、絞り込みは効きません。`onOpen()` は絞り込みを開いた時に呼ばれます（データはここで読む）。データが変わったら `refilter()` を呼びます（その項目で絞っている時だけ描き直ります）。id がアプリの項目と同じ・形が足りない時は `null` です。無効にすると項目は外れ、選んでいた値も外れます。
 - `registerExportTransform`: `fn(state) => state` を順に当てます。効くのは設定からのバックアップの書き出しだけで、公開ページには効きません。
-- `registerBookMemoTemplate`: 決まりは [5章の長文メモのテンプレート](#長文メモのテンプレート)。登録済みの id は `null`。
+- `registerBookMemoTemplate`: 決まりは [5章の読書ノートのテンプレート](#読書ノートのテンプレート)。登録済みの id は `null`。
 - `bookMemoTemplateApi`: 今は `2`（`forNew` と一覧がある）。
 - `registerArticleLayout`・`registerArticleColor`: 選べるのは、アプリが描ける色の id（公式のプラグイン「記事の配色」が足す12色）だけです。それ以外の色とレイアウトは選べません（公開ページの側の描画がまだのため）。組み込みと同じ id・登録済みの id は `null`。
 - `registerSettings`: `render(host, api)` が、設定 → プラグイン → そのプラグインのページで呼ばれます（有効な時だけ）。テンプレートの管理の画面からも呼ばれます（[5章](#テンプレートを管理する画面)）。
@@ -596,7 +596,7 @@ api.registerCommand({
 | `readPluginFile(rel)` | 同じ場所から読む（Promise\<string \| null>）。 |
 | `listPluginFiles(dir?)` | `plugins/<id>/data/<dir>` の直下のファイル名の配列を返す（Promise\<string[]>）。`dir` を省くと `data/` の直下。 |
 | `deletePluginFile(rel)` | `plugins/<id>/data/<rel>` を消す（Promise）。無いファイルを消しても成功です。 |
-| `openMarkdownEditor({ title, value, placeholder?, onChange?, onDone?, onClose? })` | 長文メモと同じツールバー付きの全画面の面を開く（Promise\<{ close(), getValue(), setValue(text) } \| null>）。 |
+| `openMarkdownEditor({ title, value, placeholder?, onChange?, onDone?, onClose? })` | 読書ノートと同じツールバー付きの全画面の面を開く（Promise\<{ close(), getValue(), setValue(text) } \| null>）。 |
 | `schedulePendingSave(name, fn, ms)` | `ms` ミリ秒後に `fn` を1回実行する予約を置く（同じ `name` は前の予約を置き換える）。置けたら `true`。 |
 | `flushPendingSave(name)` | その予約を今すぐ実行する。実行したら `true`、予約が無ければ `false`。 |
 | `hasPendingSave(name)` | その予約が残っているか。 |
@@ -629,7 +629,7 @@ api.registerCommand({
 | `bookshelf:created` | `{ meta }` | 本棚を作って保存した時。 |
 | `bookshelf:updated` | `{ meta, prev }` | 本棚を直した時。 |
 | `bookshelf:removed` | `{ internalId, meta }` | 本棚を消した時。 |
-| `note:updated` | `{ asin, note }` | 短文メモを保存した時、★（評価）を付けた・外した時、`updateNote` の時。 |
+| `note:updated` | `{ asin, note }` | ひとことを保存した時、★（評価）を付けた・外した時、`updateNote` の時。 |
 | `export:before` | `{ state }` | バックアップの書き出しで変換を当てる直前。 |
 | `export:after` | `{ result }` | 同じく変換を当てた後。 |
 | `sync:completed` | `{}` | 本・本棚・メモ・設定の変更が保存先に届いた時。続けた変更はまとめて1回。 |

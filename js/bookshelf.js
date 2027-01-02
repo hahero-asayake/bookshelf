@@ -129,7 +129,7 @@ const ART_PREVIEW_STAGE_LABEL = (progress) => {
     if (!progress) return '';
     if (progress.stage === 'build-entered') return '生成準備中・';
     if (progress.stage === 'reading') {
-        const base = progress.total > 0 ? `長文メモ ${progress.done}/${progress.total} 読込中` : '長文メモ読込中';
+        const base = progress.total > 0 ? `読書ノート ${progress.done}/${progress.total} 読込中` : '読書ノート読込中';
         if (progress.phase === 'fetch-start') return `${base}（${progress.adapterKind || ''}へ問合せ中）・`;
         if (progress.phase === 'headers') return `${base}（応答ヘッダ受信・本文待ち）・`;
         if (progress.phase === 'body-done') return `${base}（本文受信完了）・`;
@@ -1631,11 +1631,11 @@ class VirtualBookshelf {
         const memoBtn = document.querySelector('#app-detail .memo-file-btn');
         if (memoBtn && memoBtn.dataset.asin && memoBtn.getClientRects().length > 0) {
             const asin = memoBtn.dataset.asin;
-            cmds.push({ id: 'book-memo', icon: 'file-text', title: 'この本の長文メモを開く', keywords: 'memo メモ 長文 note ちょうぶん', run: () => this._afterPaletteHistory(() => this.openOrCreateBookMemo(asin)) });
+            cmds.push({ id: 'book-memo', icon: 'file-text', title: 'この本の読書ノートを開く', keywords: 'memo メモ 長文 note ちょうぶん', run: () => this._afterPaletteHistory(() => this.openOrCreateBookMemo(asin)) });
         }
         // 長文メモが開いていてテンプレートの登録がある時だけ (#935): 本文の Tab は字下げなので、キーで「…」の［テンプレートを挿入］と同じ一覧へ行く道
         if (document.querySelector('#book-memo-modal.show') && this._bookMemoEditor && (this.pluginAPI?.getBookMemoTemplateList?.() || []).length) {
-            cmds.push({ id: 'book-memo-tpl', icon: 'clipboard', title: '長文メモにテンプレートを入れる', keywords: 'template テンプレート ひな形 雛形 memo メモ 長文', run: () => this._afterPaletteHistory(() => this._openBookMemoTplSheet()) });
+            cmds.push({ id: 'book-memo-tpl', icon: 'clipboard', title: '読書ノートにテンプレートを入れる', keywords: 'template テンプレート ひな形 雛形 memo メモ 長文', run: () => this._afterPaletteHistory(() => this._openBookMemoTplSheet()) });
         }
         // キーの一覧: キーボードの無いタッチだけの端末 (hover: none かつ pointer: coarse) では出さない。
         // スマホにキーボードをつないだ時は「?」・⌘/ を押している間に出る (幅や端末では止めない)
@@ -7795,7 +7795,7 @@ class VirtualBookshelf {
             this._applyDetailMemoEverywhere(asin); // イシュー#611: 詳細のボタンを「長文メモを開く」へ
         } catch (e) {
             console.error('長文メモ作成エラー:', e);
-            toast(`長文メモを作れませんでした（${e.message}）。`);
+            toast(`読書ノートを作れませんでした（${e.message}）。`);
             return;
         }
 
@@ -7825,7 +7825,7 @@ class VirtualBookshelf {
                 const subPath = (settings.obsidianSubPath || '').replace(/^\/+|\/+$/g, '');
                 const filePath = subPath ? `${subPath}/${fullPath}` : fullPath;
                 const obsidianUrl = `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filePath)}`;
-                if (await window.confirmDialog({ message: `${created ? '長文メモを作りました。' : '長文メモ'}\n\n${fullPath}\nパスをコピーしました。\n\nObsidian の vault「${vaultName}」で開きますか？`, okLabel: 'Obsidian で開く' })) {
+                if (await window.confirmDialog({ message: `${created ? '読書ノートを作りました。' : '読書ノート'}\n\n${fullPath}\nパスをコピーしました。\n\nObsidian の vault「${vaultName}」で開きますか？`, okLabel: 'Obsidian で開く' })) {
                     window.location.href = obsidianUrl;
                 }
             } else {
