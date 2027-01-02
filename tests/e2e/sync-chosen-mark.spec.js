@@ -1,7 +1,7 @@
-// イシュー#596: 保存先を決めていない人が、ハブにログインしただけ・公開先を選んだだけ・トークンを更新しただけでは
+// イシュー#596: 保存先を決めていない人が、ハブにログインして端末の物の保存を断った・公開先を選んだだけ・トークンを更新しただけでは
 // 「保存先を決めた」扱いにならない (isConfigured() が false のまま・設定の保存先セレクトはハブを最初に見せる =
 // ADR-056 追補2) ことと、保存済みの人の method が変わらないこと、決める操作で印 (bookshelf_sync.methodChosen)
-// が立つことを確かめる。ハブ・Google・GitHub は既存の模擬 (helpers/gate-hub.js・gate-github.js) を使う。
+// が立つことを確かめる。端末にもアカウントにも何も無い人は、ログインした時に聞かずに決まる (イシュー#1166)。ハブ・Google・GitHub は既存の模擬 (helpers/gate-hub.js・gate-github.js) を使う。
 import { test, expect } from './helpers/test-base.js';
 import { createHubStateForTest, mockHubForTest, mockHubSessionForTest, mockGoogleSignInForTest, seedHubLoginForTest } from './helpers/gate-hub.js';
 import { mockArticleStorage, openPublishPanelOfNewArticle, openPublishTargetEdit } from './helpers/art-editor.js';
@@ -45,6 +45,35 @@ async function loginHubFromAccount(page) {
     await expect(page.locator('#account-connected')).toBeVisible();
 }
 
+const box = (page) => page.locator('.cfm-overlay .cfm-box');
+const DEVICE_BOOK = { asin: 'B0CHOSEN01', title: '端末に在る本', authors: '', acquiredTime: 1700000000000, readStatus: 'UNKNOWN', productImage: '' };
+
+/** 端末に本が1冊在り、どの保存先とも合わせた事の無い人が、ハブにログインし、「保存しますか」の箱で［保存しない］を選ぶ。
+ *  ログインは済んでいて、保存先は決めていない。模擬のハブを返す。 */
+async function loginAndDeclineSave(page) {
+    const hub = createHubStateForTest();
+    await mockHubForTest(page, hub);
+    await mockHubSessionForTest(page, hub);
+    await mockGoogleSignInForTest(page);
+    await page.addInitScript((b) => {
+        if (sessionStorage.getItem('issue1209Seeded')) return;
+        sessionStorage.setItem('issue1209Seeded', '1');
+        localStorage.setItem('virtualBookshelf_library', JSON.stringify({ books: [b], metadata: { totalBooks: 1 } }));
+        localStorage.setItem('virtualBookshelf_userData', JSON.stringify({
+            bookshelves: [{ id: 'all', internalId: 'all120901', name: 'すべての本', iconName: 'library', description: '', isSpecial: true, books: [b.asin] }],
+            notes: {}, settings: { version: '2.0' }, bookOrder: { all: [b.asin] }, version: '2.0', _storage: { allInternalId: 'all120901', exclusions: [] }
+        }));
+    }, DEVICE_BOOK);
+    await page.goto('index.html');
+    await waitAppReady(page);
+    expect((await readSync(page)).cfg).toBeNull();
+    await loginHubFromAccount(page);
+    await expect(box(page)).toBeVisible();
+    await box(page).locator('.cfm-cancel').click();
+    await expect(page.locator('.toast', { hasText: '何も送らず、保存先は未設定のままです。' })).toBeVisible();
+    return hub;
+}
+
 /** 「フォルダを選ぶ」を押すと、ブラウザの中の実際のフォルダ (OPFS) が選ばれるようにする (sync-first-connect.spec.js と同じ模擬)。 */
 async function mockFolderPicker(page, folderName) {
     await page.addInitScript((name) => {
@@ -56,16 +85,8 @@ async function mockFolderPicker(page, folderName) {
 }
 
 test.describe('保存先を決めない操作では「決めた」扱いにならない', () => {
-    test('(a) 設定のアカウントでハブにログインしただけでは、保存先セレクトはハブのまま', async ({ page }) => {
-        const hub = createHubStateForTest();
-        await mockHubForTest(page, hub);
-        await mockHubSessionForTest(page, hub);
-        await mockGoogleSignInForTest(page);
-        await page.goto('index.html');
-        await waitAppReady(page);
-        expect((await readSync(page)).cfg).toBeNull();
-
-        await loginHubFromAccount(page);
+    test('(a) 設定のアカウントでハブにログインし、端末の本を保存しないと答えた時は、保存先セレクトはハブのまま', async ({ page }) => {
+        const hub = await loginAndDeclineSave(page);
 
         const after = await readSync(page);
         expect(after.cfg.hub.key, 'ログインの情報は保存される').toBe(hub.key);
@@ -192,22 +213,37 @@ test.describe('保存済みの人 (決めた印が入る前に保存した人) �
     });
 });
 
-test('(e) ハブにログインして「この設定で使う」を押すと、決めた印が立ち method はハブになる', async ({ page }) => {
+test('(e) ハブにログインした後、「同期」の［変更を適用］を押すと、決めた印が立ち method はハブになる', async ({ page }) => {
+    const hub = await loginAndDeclineSave(page);
+    await page.locator('#settings-back').click(); // 別の節へは一覧から入る (イシュー#1147)
+    await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
+    await expect(page.locator('#sync-method-select')).toHaveValue('hub');
+    expect((await readSync(page)).configured, '押す前は決めていない').toBe(false);
+    // アプリは再読込する。読み込みが終わるのを待ち、端末の本を保存するかの箱に答えてから、保存された設定を読む
+    await Promise.all([page.waitForEvent('load'), page.locator('#hub-use-btn').click()]);
+    await waitAppReady(page);
+    await box(page).locator('.cfm-ok').click();
+    await expect.poll(() => String((hub.files.get('private/library.json') || {}).content), { timeout: 15_000, message: '端末の本がハブに届く' }).toContain(DEVICE_BOOK.asin);
+    const after = await readSync(page);
+    expect(after.cfg.methodChosen, '決めた印が立つ').toBe(true);
+    expect(after.cfg.method).toBe('hub');
+    expect(after.configured).toBe(true);
+});
+
+test('(f) 端末にもハブにも何も無い人がログインすると、聞かずに保存先がハブに決まり、決めた印が立つ (イシュー#1166)', async ({ page }) => {
     const hub = createHubStateForTest();
     await mockHubForTest(page, hub);
     await mockHubSessionForTest(page, hub);
     await mockGoogleSignInForTest(page);
     await page.goto('index.html');
     await waitAppReady(page);
+    expect((await readSync(page)).cfg).toBeNull();
     await loginHubFromAccount(page);
-    await page.locator('#settings-back').click(); // 別の節へは一覧から入る (イシュー#1147)
-    await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
-    await expect(page.locator('#sync-method-select')).toHaveValue('hub');
-    // アプリは再読込する。読み込みが終わるのを待ってから保存された設定を読む
-    await Promise.all([page.waitForEvent('load'), page.locator('#hub-use-btn').click()]);
+    await expect(page.locator('.toast', { hasText: '保存先を Asayake アカウントにしました。' })).toBeVisible({ timeout: 15_000 }); // 再読込の後に出る
     await waitAppReady(page);
     const after = await readSync(page);
     expect(after.cfg.methodChosen, '決めた印が立つ').toBe(true);
     expect(after.cfg.method).toBe('hub');
     expect(after.configured).toBe(true);
+    await expect(box(page), '箱は出ない').toHaveCount(0);
 });
