@@ -562,6 +562,9 @@ for (const width of [1280, 390]) {
                 await expect(foot.getByRole('button')).toHaveCount(3);
                 for (const n of NAMES) { await expect(btn(n)).toBeVisible(); await expect(btn(n).locator('.plugin-ui-icon svg')).toBeVisible(); }
                 expect(await labels(true)).toEqual(shown ? [true, true, true] : [false, false, false]);
+                // ボタンの見た目の左端は、どちらの形でも上のアカウントの箱とそろう
+                const left = (loc) => loc.evaluate((e) => e.getBoundingClientRect().left);
+                expect(Math.abs(await left(foot.getByRole('button').first()) - await left(page.locator('.sidebar-account-chip')))).toBeLessThanOrEqual(1);
             };
             await check(true);
             await closeFoot();
