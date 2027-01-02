@@ -355,7 +355,8 @@ test.describe('ローカルフォルダ: 未接続の間の編集が、繋ぎ直
         await page.locator('#book-memo-fs-back').click();
         await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
         await expect.poll(() => local.has(memoFile), { message: '長文メモのファイルがフォルダに書かれる' }).toBe(true);
-        await expect(page.locator(`#book-detail-pane .memo-file-btn[data-asin="${ASIN_A}"]`)).toHaveText(/読書ノートを開く/); // 閉じた後も続く保存が終わった
+        await expect(page.locator(`#book-detail-pane .memo-file-btn[data-asin="${ASIN_A}"]`)).toHaveText('編集'); // 閉じた後も続く保存が終わった
+        await expect(page.locator('#book-detail-pane [data-note-state]')).toHaveText(''); // 送り終わった (届くまで「保存中」・イシュー#1204)
 
         await perm.promptOnNextReload();
         await page.reload();

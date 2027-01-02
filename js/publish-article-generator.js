@@ -561,6 +561,7 @@ class PublishArticleGenerator {
             if (typeof onProgress === 'function') onProgress({ stage: 'reading', done, total, phase: 'fetch-start', asin, adapterKind });
             try {
                 const text = await this.app.storage.readBookMemo(bookData.asin, bookData.title, {
+                    peek: true, // 見るだけの読み＝止まっている読書ノートの送信の食い違いの確かめを、記事を作るだけで素通りさせない (イシュー#1204)
                     onHeaders: () => { if (typeof onProgress === 'function') onProgress({ stage: 'reading', done, total, phase: 'headers', asin, adapterKind, elapsedMs: Date.now() - fetchStartAt }); },
                     onBody: () => { if (typeof onProgress === 'function') onProgress({ stage: 'reading', done, total, phase: 'body-done', asin, adapterKind, elapsedMs: Date.now() - fetchStartAt }); }
                 });

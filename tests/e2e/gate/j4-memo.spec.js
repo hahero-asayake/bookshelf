@@ -57,7 +57,8 @@ test('@gate J4-1 J4-2 J4-3 本の詳細で短文メモと長文メモを書い�
     });
 
     await test.step('確認: [J4-2] 詳細のボタンが「長文メモを開く」に変わる', async () => {
-        await expect(longMemoBtn(page)).toHaveText(/読書ノートを開く/);
+        await expect(longMemoBtn(page)).toHaveText('編集');
+        await expect(page.locator('#book-detail-pane [data-note-state]')).toHaveText(''); // 送り終わった (届くまで「保存中」・イシュー#1204)
     });
 
     await test.step('操作: [J4-2] 「長文メモを開く」で開き直す', async () => {
@@ -85,7 +86,8 @@ test('@gate J4-1 J4-2 J4-3 本の詳細で短文メモと長文メモを書い�
     await test.step('確認: [J4-3] 詳細に同じ本が出て、短文メモが同じ内容で見える', async () => {
         await expect(detail(page)).toContainText(BOOK);
         await expect(shortMemo(page)).toHaveValue(SHORT);
-        await expect(longMemoBtn(page)).toHaveText(/読書ノートを開く/);
+        await expect(longMemoBtn(page)).toHaveText('編集');
+        await expect(page.locator('#book-detail-pane [data-note-state]')).toHaveText(''); // 送り終わった (届くまで「保存中」・イシュー#1204)
     });
 
     await test.step('操作: [J4-3] 「長文メモを開く」を押す', async () => {

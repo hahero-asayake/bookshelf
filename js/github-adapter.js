@@ -198,7 +198,7 @@ class GitHubAdapter extends StorageAdapter {
     // R: tree一括取得のshaとlocalStorageの前回保存shaが一致すれば、本文を取らずローカル保存分を返す。
     // 戻り値が undefined ならキャッシュミス(呼び出し側が通常どおり _getContent で取得する)。
     // tree に存在しない path (=リモートに無い) なら null (readJSON/readText の「不存在」と同じ扱い)。
-    async _tryReadFromShaCache(path) {
+    async _tryReadFromShaCache(path, peek = false) {
         if (!this._shaCacheEnabled) return undefined;
         const wgen = StorageAdapter.writeGen(this._writeGens, path);
         const shaMap = await this._ensureRemoteShaMap();
@@ -214,7 +214,7 @@ class GitHubAdapter extends StorageAdapter {
         if (cached !== undefined && !StorageAdapter.cacheReadKeepsCtl({
             ctl: this._shaCache.get(path), listed: remoteSha, pending: this._pendingWrites.get(path)
         })) return undefined;
-        if (cached !== undefined) {
+        if (cached !== undefined && !peek) {
             this._shaCache.set(path, remoteSha);
             this._lastKnownContent.set(path, cached);
         }
@@ -254,7 +254,8 @@ class GitHubAdapter extends StorageAdapter {
     }
 
     async readText(path, hooks) {
-        const cached = await this._tryReadFromShaCache(path);
+        const peek = !!(hooks && hooks.peek);
+        const cached = await this._tryReadFromShaCache(path, peek);
         if (cached !== undefined) return cached;
         return this._readFresh(path, hooks);
     }
@@ -264,9 +265,10 @@ class GitHubAdapter extends StorageAdapter {
     async _readFresh(path, hooks) {
         const wgen = StorageAdapter.writeGen(this._writeGens, path);
         const content = await this._getContent(path, hooks);
-        if (!content || content.type !== 'file') { this._forgetMissing(path, wgen); return null; }
+        const peek = !!(hooks && hooks.peek);
+        if (!content || content.type !== 'file') { if (!peek) this._forgetMissing(path, wgen); return null; }
         const text = this._decodeBase64(content.content);
-        if (!StorageAdapter.readIsFresh(this._writeGens, path, wgen)) return text;
+        if (peek || !StorageAdapter.readIsFresh(this._writeGens, path, wgen)) return text;
         this._shaCache.set(path, content.sha);
         this._lastKnownContent.set(path, text);
         this._rememberShaCache(path, content.sha, text);

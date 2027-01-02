@@ -546,7 +546,7 @@ class _BookDetailMethods {
         }
         // イシュー#757: 所属本棚の木の開閉は、同じ本の詳細を開いている間だけ覚える (閉じた後・別の本は既定から)
         if (!document.body.classList.contains('book-detail-pinned') || !book || !this._lastDetailBook
-            || this._lastDetailBook.asin !== book.asin) this._detailShelfTree = null;
+            || this._lastDetailBook.asin !== book.asin) { this._detailShelfTree = null; this._detailMemo = null; } // 読書ノートの中身も同じ間だけ覚える (イシュー#1204)
         // Router 連携（_applyRoute 由来でない場合のみ URL を更新）
         if (this.nav) {
             // イシュー#359 段階③: 台帳へ「本を開く」を入力 (URL #book/ と本詳細の段を 1 回の pushState で)。
@@ -618,11 +618,10 @@ class _BookDetailMethods {
             </div>
         `;
 
-        // 長文メモセクション body
+        // 読書ノートの節。中身・状態の行・［編集］は、描いた後に _detailMemoSync が入れる (イシュー#1204)
         const longMemoBody = `
-            <button class="bd-memo-link memo-file-btn" data-asin="${esc(book.asin)}" type="button">
-                ${this._detailMemoBtnInner(userNote.hasDetailMemo)}
-            </button>
+            <div class="bd-note" data-note-body></div>
+            <div class="bd-note-state" data-note-state role="status"></div>
             ${isEditMode ? `
                 <label class="bd-flag-label">
                     <input type="checkbox" class="hide-detail-memo-check" data-asin="${esc(book.asin)}" ${userNote.hideDetailMemo ? 'checked' : ''}>
@@ -674,7 +673,7 @@ class _BookDetailMethods {
         const sectionDefs = {
             'bookshelves': { icon: 'library',      title: '所属本棚', body: bookshelvesBody, context: !!contextBookshelf },
             'short-memo':  { icon: 'notebook-pen', title: 'ひとこと', body: shortMemoBody },
-            'long-memo':   { icon: 'file-text',    title: '読書ノート', body: longMemoBody },
+            'long-memo':   { icon: 'file-text',    title: '読書ノート', body: longMemoBody, head: '<span class="bd-section-act" data-note-act></span>' },
             'basic-info':  { icon: 'info',         title: '基本情報', body: basicInfoBody }
         };
         const order = this._getDetailSectionOrder();
@@ -685,7 +684,7 @@ class _BookDetailMethods {
                 <div class="bd-section${def.context ? ' has-context' : ''}" data-section="${id}">
                     <div class="bd-section-head">
                         ${isEditMode ? `<span class="bd-grip" title="ドラッグで並び替え">${grip}</span>` : ''}
-                        <span class="bd-section-title">${ico(def.icon, 12)}${def.title}</span>
+                        <span class="bd-section-title">${ico(def.icon, 12)}${def.title}</span>${def.head || ''}
                     </div>
                     <div class="bd-section-body">${def.body}</div>
                 </div>
@@ -790,13 +789,8 @@ class _BookDetailMethods {
             });
         }
 
-        const memoFileBtn = modalBody.querySelector('.memo-file-btn');
-        if (memoFileBtn) {
-            memoFileBtn.addEventListener('click', (e) => {
-                this.openOrCreateBookMemo(e.currentTarget.dataset.asin);
-            });
-        }
-        
+        this._bindDetailMemo(modalBody, book);
+
         // 星評価 (クリックで編集 / hover プレビュー)。SVG 子要素クリックにも closest で対応。
         const starRating = modalBody.querySelector('.star-rating');
         if (starRating && window.KeyNav) {
@@ -933,6 +927,7 @@ class _BookDetailMethods {
      */
     _closeBookModalDom() {
         this._detailShelfTree = null; // イシュー#757: 木の開閉は閉じたら忘れる
+        this._detailMemo = null; // 読書ノートの中身も忘れる。途中の読みは、着いても捨てる (イシュー#1204)
         const modal = document.getElementById('book-modal');
         if (modal) modal.classList.remove('show');
         const pane = document.getElementById('book-detail-pane');
@@ -961,27 +956,159 @@ class _BookDetailMethods {
         }
     }
 
-    // 長文メモのボタンの中身 (アイコン＋文言・イシュー#611)。詳細を描く時 (showBookDetail) と、
-    // 長文メモの有無が変わった時の書き換え (_applyDetailMemoEverywhere) の両方がここを通る。
+    // ===== 本の詳細の読書ノート (イシュー#1204) =====
+    // 開いている詳細1つ分の状態を this._detailMemo に持つ (閉じた時・別の本へ移った時に捨てる。端末には残さない)。
+    //   asin・dest (保存先の鍵)・state ('idle' まだ読んでいない | 'loading' | 'ready' | 'failed')・body (本文)・
+    //   expanded (長い物を全部出しているか)・seq (読みの番号。遅れて着いた読みを捨てる)
+    // 何を出すかは _detailMemoView の1か所で決める。順は、届く前の字 → 印が無ければ［読書ノートを書く］→ 保存先の中身。
+    // 保存先は見るだけの読み (peek) で読む。ふつうの読みは照合の版を進め、止まっている送信が別の端末の字を上書きする。
+
+    /** ［編集］(在る時) と［読書ノートを書く］(無い時) の中身。どちらも押すと書く画面を開く (.memo-file-btn) */
     _detailMemoBtnInner(hasDetailMemo) {
-        const label = hasDetailMemo ? '読書ノートを開く' : '読書ノートを書く';
-        return `<span class="h-icon">${window.renderIcon('file-text', { size: 14 })}</span>${label}`;
+        return `<span class="h-icon">${window.renderIcon(hasDetailMemo ? 'pencil' : 'file-text', { size: 14 })}</span>${hasDetailMemo ? '編集' : '読書ノートを書く'}`;
     }
 
-    // 長文メモの有無 (notes[asin].hasDetailMemo) の変化を、画面に出ている該当ボタンへ即時反映する
-    // (イシュー#611)。showBookDetail は同じ本・同じモードなら描き直さない (#330 の冪等化ガード) ため、
-    // _applyRatingEverywhere と同じ型でボタンだけを書き換える (詳細全体を描き直すと、編集モードの
-    // 未保存の入力が消える・#611 step1 の実測)。
+    _detailMemoBtnHtml(asin, hasDetailMemo) {
+        return `<button class="bd-memo-link memo-file-btn" data-asin="${BookshelfEscape.escapeHtml(asin)}" type="button"${hasDetailMemo ? ' aria-label="読書ノートを編集"' : ''}>${this._detailMemoBtnInner(hasDetailMemo)}</button>`;
+    }
+
+    // 読書ノートの有無 (notes[asin].hasDetailMemo) の変化を、画面に出ている詳細へ即時反映する (イシュー#611)。
+    // showBookDetail は同じ本・同じモードなら描き直さない (#330 の冪等化ガード) ため、読書ノートの節だけを書き換える
+    // (詳細全体を描き直すと、編集モードの未保存の入力が消える・#611 step1 の実測)。
     _applyDetailMemoEverywhere(asin) {
         // 長文メモの有無で絞っている時は当て直す (イシュー#982 K8)
         if (typeof this._refilterIfUsing === 'function') this._refilterIfUsing(['memo']);
-        const note = this.userData.notes[asin];
-        let sel;
-        try { sel = `.memo-file-btn[data-asin="${(window.CSS && CSS.escape) ? CSS.escape(asin) : asin}"]`; }
-        catch (_) { sel = `.memo-file-btn[data-asin="${asin}"]`; }
-        document.querySelectorAll(sel).forEach((btn) => {
-            btn.innerHTML = this._detailMemoBtnInner(!!(note && note.hasDetailMemo));
+        this._detailMemoSync({ asin });
+    }
+
+    /** 詳細を描いた後に、読書ノートの節をつなぐ。編集の入り切りの描き直しでは、覚えている中身を使い、読み直さない */
+    _bindDetailMemo(root, book) {
+        if (!this._detailMemo) this._detailMemo = { asin: book.asin, dest: this._bookMemoDest(), state: 'idle', body: '', expanded: false, seq: 0 };
+        const section = root.querySelector('[data-section="long-memo"]');
+        if (section) section.addEventListener('click', (e) => {
+            const btn = e.target.closest('button');
+            if (!btn) return;
+            if (btn.classList.contains('memo-file-btn')) this.openOrCreateBookMemo(btn.dataset.asin);
+            else if (btn.dataset.noteDo) this._detailMemoAct(btn.dataset.noteDo);
         });
+        this._detailMemoSync();
+    }
+
+    /** 状態の行のボタン */
+    _detailMemoAct(act) {
+        const m = this._detailMemo;
+        if (!m) return;
+        if (act === 'reread') this._detailMemoSync({ reread: true });
+        else if (act === 'choose') this.openOrCreateBookMemo(m.asin); // 開くと書きかけが入り、選ぶ箱が1回出る (閉じた後の知らせのボタンと同じ)
+        else if (act === 'resave') {
+            const own = this._detailMemoOwn(m);
+            if (own) this._bookMemoFlush(own); else this._bookMemoRecoverDrafts();
+            this._detailMemoSync();
+        }
+    }
+
+    /** この起動の中で書いて、まだ届いていない分の状態 (無ければ null) */
+    _detailMemoOwn(m) {
+        const last = this._bookMemoLast?.get(m.asin);
+        return last && last.dest === m.dest && !this._bookMemoDelivered(last, last.body) ? last : null;
+    }
+
+    _detailMemoMarked(m) { const n = this.userData.notes[m.asin]; return !!(n && n.hasDetailMemo); }
+
+    /** 中身を今の状態に合わせて描き直す。要る時だけ保存先を読む。reread = 保存先の中身が変わったかもしれない (読む間は今の中身を出しておく) */
+    _detailMemoSync({ asin = null, reread = false } = {}) {
+        const m = this._detailMemo;
+        if (!m || (asin != null && m.asin !== asin)) return;
+        const dest = this._bookMemoDest();
+        if (m.dest !== dest) Object.assign(m, { dest, state: 'idle', body: '', seq: m.seq + 1 }); // 保存先が替わった: 前の中身と途中の読みを捨てる
+        const unsent = this._bookMemoUnsent(m.asin, dest);
+        if (unsent) Object.assign(m, { state: 'ready', body: unsent.body, seq: m.seq + 1 }); // 送り終わった後も、この字をそのまま出す
+        else if (!this._detailMemoMarked(m)) Object.assign(m, { state: 'idle', body: '', seq: m.seq + 1 });
+        else if (m.state === 'idle' || reread) this._detailMemoRead(m);
+        this._detailMemoRender(m);
+    }
+
+    async _detailMemoRead(m) {
+        if (!this._isSyncReady()) {
+            // 起動の途中は、保存先につながるのを「読み込み中」で待つ (つながった後に _detailMemoSync がもう一度呼ばれる)
+            if (m.state !== 'ready') m.state = this._startupSynced ? 'failed' : 'idle';
+            return;
+        }
+        const seq = ++m.seq;
+        const had = m.state === 'ready';
+        if (!had) m.state = 'loading';
+        const book = (this.books || []).find((b) => b.asin === m.asin) || this._lastDetailBook;
+        let text = null; let failed = false;
+        try {
+            if (this.syncMethod !== 'github' && this.syncMethod !== 'hub') this.storage.setDirHandle(this.obsidianDirHandle);
+            text = await this.storage.readBookMemo(m.asin, book ? book.title : '', { peek: true });
+        } catch (e) {
+            console.warn('読書ノートを読み込めませんでした:', e);
+            failed = true;
+        }
+        if (this._detailMemo !== m || m.seq !== seq) return; // 閉じた・別の本へ移った・書いた・読み直した
+        if (m.dest !== this._bookMemoDest()) { this._detailMemoSync(); return; }
+        if (!failed) Object.assign(m, { state: 'ready', body: text == null ? '' : BookshelfStorage.splitFrontmatter(text).body });
+        else {
+            if (!had) m.state = 'failed'; // 読み直しだけの失敗では、出ている中身を消さない
+            this._watchSyncRecovery(); // 通信が戻った時・タブに戻った時に読み直す (_bookMemoRecover)
+        }
+        this._detailMemoRender(m);
+    }
+
+    /** 書く画面を閉じた時・送信が終わった時: 届いている本文を写す (閉じた直後に古い中身を出さない・読み直さない) */
+    _detailMemoFromEditor(st) {
+        const m = this._detailMemo;
+        if (!m || !st || m.asin !== st.asin) return;
+        if (m.dest === st.dest && this._bookMemoLast?.get(st.asin) === st && this._bookMemoDelivered(st, st.body)) {
+            Object.assign(m, { state: 'ready', body: st.base ?? '', seq: m.seq + 1 });
+        }
+        this._detailMemoSync();
+    }
+
+    /** 詳細に何を出すか。body = 読書ノートの本文 (null は出さない)・btn = 'edit' | 'write' | ''・text/act = 状態の行 */
+    _detailMemoView(m) {
+        const FAILED = '保存できませんでした。通信を確かめてください。';
+        const conflict = () => ({ text: `保存できませんでした。${CONFLICT_DIALOG.title}。`, bad: true, act: 'choose', label: 'どちらを残すか選ぶ' });
+        const show = (body, row = { text: '' }) => (body.trim() ? { body, btn: 'edit', ...row } : { body: null, btn: 'write', ...row });
+        const unsent = this._bookMemoUnsent(m.asin, m.dest);
+        if (unsent) {
+            const own = this._detailMemoOwn(m);
+            const draft = this._bookMemoDraftTries?.get(this._bookMemoDraftKey(m.asin, m.dest)); // 残った書きかけの送り直しの結果
+            if (own ? own.stopped : draft === 'conflict') return show(unsent.body, conflict());
+            if ([...(this._bookMemoSends?.values() || [])].includes(m.asin)) return show(unsent.body, { text: '保存中' });
+            if (own && own.failed && !(this.books || []).some((b) => b.asin === m.asin)) return show(unsent.body, { text: '蔵書に無い本のため、保存できませんでした。', bad: true });
+            if (own ? own.failed : draft === 'failed') return show(unsent.body, { text: FAILED, bad: true, act: 'resave', label: 'もう一度保存' });
+            return show(unsent.body, { text: '未保存' });
+        }
+        if (!this._detailMemoMarked(m)) return show('');
+        if (m.state === 'ready') return show(m.body);
+        if (m.state === 'failed') return { body: null, btn: '', text: '読書ノートを読み込めませんでした。', bad: true, act: 'reread', label: 'もう一度読み込む' };
+        return { body: null, btn: '', text: '読み込み中' };
+    }
+
+    /** 変わった所だけ書き換える (読んでいる途中の位置と、フォーカスを保つ) */
+    _detailMemoRender(m) {
+        const section = document.querySelector('#book-detail-pane [data-section="long-memo"]');
+        if (!section || this._detailMemo !== m) return;
+        const esc = BookshelfEscape.escapeHtml;
+        const v = this._detailMemoView(m);
+        const hadFocus = section.contains(document.activeElement);
+        const put = (sel, key, html) => {
+            const el = section.querySelector(sel);
+            if (!el || el._noteKey === key) return;
+            el._noteKey = key;
+            el.innerHTML = html();
+        };
+        put('[data-note-act]', v.btn === 'edit' ? 'edit' : '', () => (v.btn === 'edit' ? this._detailMemoBtnHtml(m.asin, true) : ''));
+        put('[data-note-body]', v.body != null ? `body:${v.body}` : v.btn, () => (v.body != null
+            ? `<div class="md-body bd-note-md">${this.pluginAPI.renderMarkdown(v.body)}</div>`
+            : v.btn === 'write' ? this._detailMemoBtnHtml(m.asin, false) : ''));
+        put('[data-note-state]', `${v.text}|${v.act || ''}`, () => (v.text
+            ? `<span class="bd-note-msg${v.bad ? ' is-error' : ''}">${esc(v.text)}</span>${v.act ? `<button class="btn btn-secondary btn-small" data-note-do="${v.act}" type="button">${esc(v.label)}</button>` : ''}`
+            : ''));
+        // 押したボタンが描き直しで消えた時は、節の中の残ったボタンへ移す (キーだけで続けられるように)
+        if (hadFocus && !section.contains(document.activeElement)) section.querySelector('[data-note-state] button, .memo-file-btn')?.focus({ preventScroll: true });
     }
 
     // アプリ内 Markdown エディタ (EasyMDE) でメモを開く
@@ -1230,6 +1357,7 @@ class _BookDetailMethods {
             } finally {
                 st.sending = null;
                 this._bookMemoSends.delete(run);
+                this._detailMemoFromEditor(st);
             }
         })();
         st.sending = run;
@@ -1407,8 +1535,12 @@ class _BookDetailMethods {
     _bookMemoRecover() {
         const st = this._bookMemoAuto;
         if (st && st.failed && !st.stopped) this._bookMemoFlush(st);
+        this._detailMemoRecover();
         return this._bookMemoRecoverDrafts();
     }
+
+    /** 詳細で読めなかった読書ノートを読み直す (通信が戻った・起動の読み直しが通った) */
+    _detailMemoRecover() { if (this._detailMemo && this._detailMemo.state === 'failed') this._detailMemoSync({ reread: true }); }
 
     /** 残った書きかけの送り直し (K9): 1件ずつ、保存先を読んでから、書きかけの元のままの時だけ送る。読まずに送らない */
     async _bookMemoRecoverDrafts() {
@@ -1437,10 +1569,13 @@ class _BookDetailMethods {
                 const book = (this.books || []).find((b) => b.asin === d.asin);
                 if (!book) continue;
                 if (this._bookMemoDest() !== dest) return; // 前の1件の間に保存先が替わった
-                const run = this._bookMemoRecoverOne(key, d, book).catch((e) => { console.warn('読書ノートの書きかけを送れませんでした:', e); });
+                let failed = false;
+                const run = this._bookMemoRecoverOne(key, d, book).catch((e) => { failed = !StorageAdapter.isRemoteConflict(e); console.warn('読書ノートの書きかけを送れませんでした:', e); });
                 if (!this._bookMemoSends) this._bookMemoSends = new Map();
                 this._bookMemoSends.set(run, d.asin);
+                this._detailMemoSync({ asin: d.asin });
                 try { await run; } finally { this._bookMemoSends.delete(run); }
+                this._bookMemoAfterRecover(d, book.title, failed);
             }
             if (later > 0 && !this._bookMemoRecoverTimer) {
                 this._bookMemoRecoverTimer = setTimeout(() => { this._bookMemoRecoverTimer = null; this._bookMemoRecoverDrafts(); }, later + 100);
@@ -1448,6 +1583,30 @@ class _BookDetailMethods {
         } finally {
             this._bookMemoRecovering = false;
         }
+    }
+
+    /** 書きかけの送り直しが1件終わった後: 残ったわけを控えて、詳細に出す (イシュー#1204)。
+     *  通信の失敗でないのに同じ書きかけが残っている＝別の端末も変えていた。送り直しの読みで照合の版が進んでいるので、閉じた後の［もう一度保存］が
+     *  そのまま送ると相手の字を上書きする。選ぶまで送らない印を立て、出ている知らせも選ぶ方へ替える */
+    _bookMemoAfterRecover(d, title, failed) {
+        if (!this._bookMemoDraftTries) this._bookMemoDraftTries = new Map();
+        const key = this._bookMemoDraftKey(d.asin, d.dest);
+        const now = this._bookMemoDraftRead(d.asin, d.dest);
+        const left = !!now && now.body === d.body && (now.base ?? null) === (d.base ?? null);
+        const moved = this._bookMemoDest() !== d.dest || this._bookMemoTitle(d) !== title || this._bookMemoAuto?.asin === d.asin; // 送らずに残した
+        this._bookMemoDraftTries.delete(key);
+        if (left && !moved) {
+            this._bookMemoDraftTries.set(key, failed ? 'failed' : 'conflict');
+            if (failed) this._watchSyncRecovery();
+            else {
+                const last = this._bookMemoLast?.get(d.asin);
+                if (last && last.dest === d.dest && !last.stopped && !this._bookMemoDelivered(last, last.body)) {
+                    last.stopped = true;
+                    if (this._bookMemoFailToasts?.has(d.asin)) this._bookMemoAfterSend(last, 'conflict');
+                }
+            }
+        }
+        this._detailMemoSync({ asin: d.asin });
     }
 
     async _bookMemoRecoverOne(key, d, book) {
@@ -1655,13 +1814,15 @@ class _BookDetailMethods {
             this._mdeDestroyEditor(this._bookMemoEditor);
             this._bookMemoEditor = null;
         }
-        if (this._bookMemoAuto && this._bookMemoAuto.timer) clearTimeout(this._bookMemoAuto.timer);
+        const closed = this._bookMemoAuto;
+        if (closed && closed.timer) { clearTimeout(closed.timer); closed.timer = null; }
         this._bookMemoAuto = null; // 送信の途中の分は、送り始めた時の写しで最後まで送る (イシュー#1173 K3)
         this._bookMemoEditorContext = null;
         this._bookMemoFrontmatter = null;
         this._bookMemoInitial = null;
         this._bookMemoWasNew = false;
         if (this._bookMemoKbOff) { this._bookMemoKbOff(); this._bookMemoKbOff = null; } // イシュー#990: キーボードの購読をやめる
+        this._detailMemoFromEditor(closed); // 後ろの詳細に、書いた字をすぐ出す (イシュー#1204)
         return true;
     }
 

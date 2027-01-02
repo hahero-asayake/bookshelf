@@ -89,8 +89,8 @@ class LocalFSAdapter extends StorageAdapter {
     }
 
     // hooks (イシュー#156: onHeaders/onBody) は fetch を使わないこの実装には無縁のため受け取っても無視する。
-    async readText(path, _hooks) {
-        return this._read(path);
+    async readText(path, hooks) {
+        return hooks && hooks.peek ? this._readCurrent(path) : this._read(path);
     }
 
     async writeText(path, text) {

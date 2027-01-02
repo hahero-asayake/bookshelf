@@ -1,4 +1,5 @@
 // イシュー#611: 長文メモを「完了」で保存したら、本の詳細のボタンが「長文メモを書く」→「長文メモを開く」に変わる。
+// イシュー#1204: 詳細で読書ノートがそのまま読めるようになり、在る時は「編集」・無い時は「読書ノートを書く」になった。
 // 本の詳細 (js/screens/book-detail.js) を jsdom で実際に描き (showBookDetail)、詳細のボタンのクリック →
 // アプリ内エディタを開く (_openBookMemoInAppEditor) → 完了 (_bookMemoFsDone) の経路を通す。
 // VirtualBookshelf 本体 (js/bookshelf.js) の class は window に出ておらず、import では取り付け先にできない
@@ -47,7 +48,8 @@ function makeApp({ writeBookMemo = async () => {}, readBookMemo = async () => nu
         },
         nav: null,
         router: null,
-        pluginAPI: { _runDetailSections: () => [], _emit: () => {} },
+        pluginAPI: { _runDetailSections: () => [], _emit: () => {}, renderMarkdown: (t) => `<p>${t}</p>` },
+        syncMethod: 'hub', _isSyncReady: () => true, _watchSyncRecovery() {},
         storage: {
             readBookMemo, buildBookMemoTemplate: () => '',
             writeBookMemo: async (...args) => { await writeBookMemo(...args); written.push(args); },
@@ -112,9 +114,11 @@ describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
         expect(memoModalOpen()).toBe(false);
         expect(app.written.length).toBe(1);
         expect(app.userData.notes[ASIN].hasDetailMemo).toBe(true);
-        expect(memoBtn().textContent.trim()).toBe('読書ノートを開く');
+        expect(memoBtn().textContent.trim()).toBe('編集');
         // 描き直した時の中身 (アイコン＋文言) と同じになる
         expect(memoBtn().querySelector('.h-icon')).not.toBeNull();
+        expect(memoBtn().getAttribute('aria-label')).toBe('読書ノートを編集');
+        expect(document.querySelector('.bd-note-md').textContent).toContain('1行目\n2行目');
     });
 
     it('保存に失敗したら、閉じても「長文メモを書く」のままで、書いた字は端末の書きかけに残る', async () => {
@@ -128,7 +132,10 @@ describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
         expect(memoModalOpen()).toBe(false);
         expect(Object.keys(localStorage).filter((k) => k.startsWith('bookshelf_memo_draft_')).map((k) => JSON.parse(localStorage.getItem(k)).body)).toEqual(['本文']);
         expect(app.userData.notes[ASIN]?.hasDetailMemo).toBeFalsy();
-        expect(memoBtn().textContent.trim()).toBe('読書ノートを書く');
+        // 書いた字は詳細に出し、届いていない事とやり直すボタンを添える (イシュー#1204。前は「読書ノートを書く」に戻り、消えたように見えた)
+        expect(memoBtn().textContent.trim()).toBe('編集');
+        expect(document.querySelector('.bd-note-md').textContent).toBe('本文');
+        expect(document.querySelector('.bd-note-state').textContent).toContain('もう一度保存');
     });
 
     it('読み込みに失敗して開いた時は、「完了」で保存せず閉じ、「長文メモを書く」のまま', async () => {
@@ -145,12 +152,13 @@ describe('本の詳細の長文メモのボタン (イシュー#611)', () => {
         expect(memoBtn().textContent.trim()).toBe('読書ノートを書く');
     });
 
-    it('既に長文メモがある本は、最初から「長文メモを開く」で描く (描画と書き換えが同じ関数を通る)', () => {
-        const app = makeApp();
+    it('既に読書ノートがある本は、中身と「編集」で描く (描画と書き換えが同じ関数を通る)', async () => {
+        const app = makeApp({ readBookMemo: async () => '前の本文' });
         app.userData.notes[ASIN] = { memo: '', rating: 0, hasDetailMemo: true };
         app.showBookDetail(book, false);
+        await new Promise((r) => setTimeout(r, 0));
         const rendered = memoBtn().innerHTML.trim();
-        expect(memoBtn().textContent.trim()).toBe('読書ノートを開く');
+        expect(memoBtn().textContent.trim()).toBe('編集');
         app._applyDetailMemoEverywhere(ASIN);
         expect(memoBtn().innerHTML.trim()).toBe(rendered);
     });

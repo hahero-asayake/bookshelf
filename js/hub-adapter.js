@@ -565,6 +565,7 @@ class HubStorageAdapter extends StorageAdapter {
     // ===== 内部 =====
 
     async _read(path, hooks) {
+        if (hooks && hooks.peek) return this._peek(path, hooks);
         const cached = await this._tryReadFromEtagCache(path);
         if (cached !== undefined) return cached;
         const wgen = StorageAdapter.writeGen(this._writeGens, path);
@@ -580,6 +581,14 @@ class HubStorageAdapter extends StorageAdapter {
             this._versionCache.remember(path, etag, res.body);
         }
         this._lastKnownContent.set(path, res.body);
+        return res.body;
+    }
+
+    // 見るだけの読み (本の詳細の読書ノート)。一覧は取らず本文を1回取る。書き込みの照合の版 (_etagCache・_lastKnownContent) は動かさない
+    async _peek(path, hooks) {
+        const res = await this._fetch('GET', this._dataUrl(path), {}, hooks);
+        if (res.status === 404) return null;
+        if (!res.ok) throw this._err(res, `GET ${path}`);
         return res.body;
     }
 

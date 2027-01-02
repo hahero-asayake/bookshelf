@@ -1299,6 +1299,11 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 }
 .bd-memo-link:hover { background: var(--accent-bg); border-color: var(--accent); }
 
+/* 本の詳細の読書ノートの状態の行 (イシュー#1204) */
+.bd-note-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.82rem; color: var(--muted); }
+.bd-note-state:not(:empty) { margin-top: 0.5rem; }
+.bd-note-msg.is-error { color: var(--danger); }
+
 .bd-save-status {
     margin-left: 0.4rem;
     font-size: 0.75rem;

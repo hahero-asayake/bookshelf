@@ -176,7 +176,8 @@ async function writeMemo(page, remote, asin, title) {
     await page.locator('#book-memo-fs-back').click();
     await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
     await expect.poll(() => remote.has(memoPath(asin, title)), { message: `${memoPath(asin, title)} が保存先に書かれる` }).toBe(true);
-    await expect(page.locator(`#book-detail-pane .memo-file-btn[data-asin="${asin}"]`)).toHaveText(/読書ノートを開く/);
+    await expect(page.locator(`#book-detail-pane .memo-file-btn[data-asin="${asin}"]`)).toHaveText('編集');
+    await expect(page.locator('#book-detail-pane [data-note-state]')).toHaveText(''); // 送り終わった (届くまで「保存中」・イシュー#1204)
 }
 
 /** 詳細の編集モードで題名・ASIN を書き換え、「編集を終える」(＝保存) を押す */

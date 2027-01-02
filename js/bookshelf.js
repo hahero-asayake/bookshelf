@@ -466,6 +466,9 @@ class VirtualBookshelf {
                 }
                 // 断って読み直しを始めたページでは、後半も知らせも流さない。知らせをここで出すと、読み直しで一瞬で消え、次のページで出なくなる (イシュー#1166)
                 if (this._emptyInitDeclined) return;
+                // 保存先につながるのを待っていた本の詳細の読書ノートを読む。つながらなければ「読み込めませんでした」(イシュー#1204)
+                this._startupSynced = true;
+                this._detailMemoSync();
                 // 起動の読込が通信で失敗した時 (_initLoadFailed) は、後半 (公開記事の移行・プラグインの読み込み) を流さない。
                 // 流しても同じ通信の失敗を GitHub の読み込みの再試行 (2秒) で3回待つだけで全部失敗し、端末にデータが無い起動では
                 // その間 #loading が残っていた (約6秒・止まったままなら約51秒)。後で読込が通った時 (電波が戻った時・状態バーと
@@ -5692,6 +5695,7 @@ class VirtualBookshelf {
             const memo = this.bookshelfManager.resolveMemo(ta.dataset.asin);
             if (ta.value !== memo) ta.value = memo;
         });
+        if (typeof this._detailMemoSync === 'function') this._detailMemoSync({ reread: true }); // 読書ノートの中身 (イシュー#1204)
         // 記事の本棚ブロック・本ブロックのひとことの欄 (イシュー#1163)。カーソルが在るだけの欄も当て直す。
         // 打っている途中 (保存の予約が在る・変換中・まだ送っていない編集が在る) の字は置き換えず、相手の字と食い違う時は、
         // 保存先へ送るのを止めて、書き込みの衝突と同じ箱で選んでもらう
@@ -7038,6 +7042,7 @@ class VirtualBookshelf {
         this._initLoadRetrying = true;
         this._clearInitLoadFailed();
         try { await this.initSync(); } catch (e) { console.error('initSync (読み直し):', e); } finally { this._initLoadRetrying = false; }
+        if (!this._initLoadFailed) this._detailMemoRecover(); // 読めなかった読書ノート (イシュー#1204)
     }
 
     _syncFailureRow(f) {
