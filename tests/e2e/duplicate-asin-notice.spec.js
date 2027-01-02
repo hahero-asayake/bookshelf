@@ -79,11 +79,11 @@ async function clickBookCard(page, asin, index = 0) {
     }, [asin, index]);
 }
 
-// 編集モードで「オリジナルASIN」欄に新ASINを入力して保存する(付け直し操作そのもの)。
+// 編集モードで「オリジナルASIN」欄に新ASINを入力して［変更］を押す(付け直し操作そのもの)。
 async function repointOriginalAsin(page, newAsin) {
     await page.locator('#app-detail .edit-mode-btn').click();
     await page.locator('#book-detail-pane .edit-original-asin').fill(newAsin);
-    await page.locator('#app-detail .cancel-edit-btn').click();
+    await page.locator('#book-detail-pane [data-info-field="asin"] .bd-number-btn').click();
     await page.waitForFunction((na) => !!(window.bookshelf.userData.notes && window.bookshelf.userData.notes[na]), newAsin);
 }
 

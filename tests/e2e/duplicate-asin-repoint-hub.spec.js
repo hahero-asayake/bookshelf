@@ -64,14 +64,14 @@ test('ハブから読んだ本棚で重複ASINの本を付け直しても、も�
     expect(before.fictionSameArray).toBe(true);
     expect(before.allSameArray).toBe(true);
 
-    // 上巻 (1枚目) を開き、編集モードの「オリジナルASIN」欄に新ASINを入れて保存する (duplicate-asin-notice.spec.js と同じ操作)
+    // 上巻 (1枚目) を開き、編集モードの「オリジナルASIN」欄に新ASINを入れて［変更］を押す (duplicate-asin-notice.spec.js と同じ操作)
     await page.evaluate(() => { window.bookshelf.switchBookshelf('all'); });
     await page.waitForFunction((n) => document.querySelectorAll('#bookshelf > .book-item').length === n, books.length);
     await page.evaluate((a) => { document.querySelectorAll(`#bookshelf > .book-item[data-asin="${a}"]`)[0].click(); }, DUP_ASIN);
     await expect(page.locator('#book-detail-pane .bd-dup-asin-notice')).toBeVisible();
     await page.locator('#app-detail .edit-mode-btn').click();
     await page.locator('#book-detail-pane .edit-original-asin').fill(NEW_ASIN);
-    await page.locator('#app-detail .cancel-edit-btn').click();
+    await page.locator('#book-detail-pane [data-info-field="asin"] .bd-number-btn').click();
     await page.waitForFunction((na) => !!(window.bookshelf.userData.notes && window.bookshelf.userData.notes[na]), NEW_ASIN);
 
     const after = await page.evaluate(shelfState);

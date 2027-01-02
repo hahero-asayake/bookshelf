@@ -33,6 +33,22 @@ describe('確認の箱のキー', () => {
         expect(box()).toBeNull();
     });
 
+    it('Esc と枠の外は dismissValue を返す (イシュー#1212)。渡さなければ [キャンセル] と同じ false', async () => {
+        for (const [opts, want] of [[{}, false], [{ dismissValue: null }, null]]) {
+            const answers = openBox(opts);
+            await press('Escape');
+            expect(answers).toEqual([want]);
+            const outside = openBox(opts);
+            box().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await Promise.resolve();
+            expect(outside).toEqual([want]);
+            const cancel = openBox(opts);
+            cancelBtn().click();
+            await Promise.resolve();
+            expect(cancel).toEqual([false]);
+        }
+    });
+
     it('(a) [キャンセル] にフォーカス + Enter → いいえ・ボタンの元の動きは止める', async () => {
         const answers = openBox();
         cancelBtn().focus();

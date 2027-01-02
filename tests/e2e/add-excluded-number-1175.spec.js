@@ -22,7 +22,6 @@ const TYPED = { title: '手で打った別の題', authors: '手で打った別�
 const REFUSED = 'この本は「除外した本」にあります。';
 const ADDED = 'を追加しました。';
 const RESTORED = `「${A.title}」を元に戻しました。`; // 知らせ (イシュー#1181 で、緑の箱から替えた)
-const UPDATED = '本の情報を更新しました。';
 // 保存は操作の800ms後にまとめて出る。「書かれない」を見る時は、それより長く待ってから読む
 const AFTER_SAVE_MS = 2000;
 
@@ -244,12 +243,8 @@ for (const { name, use } of [PC, PHONE]) {
             await openEdit(page, B.asin);
             const number = detail(page).locator(`.edit-original-asin[data-asin="${B.asin}"]`);
             await number.fill(A.asin);
-            await page.locator('#app-detail .cancel-edit-btn').click();
-            // 知らせは数秒で消えるので、どちらかが出た所で両方を読む
-            const refused = toastOf(page, '「除外した本」').filter({ hasText: A.title });
-            await expect(refused.or(toastOf(page, UPDATED)).first(), '番号を変えた時の知らせ').toBeVisible();
-            expect.soft(await refused.count(), '断りの知らせの数').toBe(1);
-            expect.soft(await toastOf(page, UPDATED).count(), '変えた知らせの数').toBe(0);
+            await detail(page).locator('[data-info-field="asin"] .bd-number-btn').click();
+            await expect(detail(page).locator('[data-info-field="asin"] [role="alert"]'), '欄の下の断り').toHaveText(`この ASIN は「除外した本」にある「${A.title}」が使っています。`);
             await expect.soft(number, '編集の状態のまま').toHaveValue(A.asin);
             await expect.soft(page.locator('#app-detail .cancel-edit-btn'), '編集の状態のまま').toBeVisible();
             await page.waitForTimeout(AFTER_SAVE_MS);
@@ -355,15 +350,14 @@ test.describe('今までどおり', () => {
         await expectCount(page, 2);
     });
 
-    test('1175-T4c 蔵書に在る番号へ付け替えると、今の知らせが出て、変わらない', async ({ page }) => {
+    test('1175-T4c 蔵書に在る番号へ付け替えると、欄の下に断りが出て、変わらない', async ({ page }) => {
         const store = await bootHub(page);
         await exclude(page, A, 2);
         await openAllShelf(page);
         await openEdit(page, B.asin);
         await detail(page).locator(`.edit-original-asin[data-asin="${B.asin}"]`).fill(C.asin);
-        await page.locator('#app-detail .cancel-edit-btn').click();
-        await expect(toastOf(page, 'このオリジナルASINはほかの本が使っています。')).toBeVisible();
-        await expect(toastOf(page, UPDATED)).toHaveCount(0);
+        await detail(page).locator('[data-info-field="asin"] .bd-number-btn').click();
+        await expect(detail(page).locator('[data-info-field="asin"] [role="alert"]')).toHaveText('この ASIN はほかの本が使っています。');
         await page.waitForTimeout(AFTER_SAVE_MS);
         expect(savedOnHub(store)).toEqual(HUB_EXCLUDED);
     });

@@ -121,9 +121,10 @@
      * @param {boolean} [opts.danger=false] OK ボタンを danger 色に
      * @param {boolean} [opts.startOnCancel=danger] 消す・捨てる確かめ。[キャンセル] から始め、開いてそのままの Enter では実行しない (イシュー#1103)
      * @param {string} [opts.boxClass] 箱に足す class (箱ごとに決めた字の大きさ・ボタンの高さを当てる時)
-     * @returns {Promise<boolean>} Esc / 背景クリック = false
+     * @param {*} [opts.dismissValue=false] Esc・背景クリックで閉じた時に返す値。[キャンセル] と分けたい時に渡す (イシュー#1212)
+     * @returns {Promise<boolean>} Esc / 背景クリック = dismissValue
      */
-    window.confirmDialog = function confirmDialog({ title = '', message = '', okLabel = 'OK', cancelLabel = 'キャンセル', danger = false, startOnCancel = danger, boxClass = '' } = {}) {
+    window.confirmDialog = function confirmDialog({ title = '', message = '', okLabel = 'OK', cancelLabel = 'キャンセル', danger = false, startOnCancel = danger, boxClass = '', dismissValue = false } = {}) {
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
             overlay.className = 'cfm-overlay';
@@ -159,7 +160,7 @@
                 resolve(result);
             };
             const onKey = (e) => {
-                if (window.Surface.isEsc(e)) { e.stopPropagation(); done(false); return; }
+                if (window.Surface.isEsc(e)) { e.stopPropagation(); done(dismissValue); return; }
                 if (e.key !== 'Enter') return;
                 // 変換を確定する Enter は箱の返事にしない (keyCode 229＝Safari は確定の後に isComposing:false で届く)
                 if (window.Surface.isComposing(e)) return;
@@ -173,7 +174,7 @@
             };
             okBtn.addEventListener('click', () => done(true));
             cancelBtn.addEventListener('click', () => done(false));
-            overlay.addEventListener('click', (e) => { if (window.Surface.isBackdrop(e, overlay)) done(false); });
+            overlay.addEventListener('click', (e) => { if (window.Surface.isBackdrop(e, overlay)) done(dismissValue); });
             document.addEventListener('keydown', onKey, true);
 
             document.body.appendChild(overlay);

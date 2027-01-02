@@ -1,6 +1,6 @@
 // 本の番号を受ける口 (イシュー#1154)。13桁の番号が頭の10桁に切れて、別の本として登録されていた。
 // - normalizeBookNumber の表: 通る番号は10桁に直り、直せない番号は理由つきで断る
-// - 手で足す画面 (addBookManually) と本の詳細の編集 (saveBookChanges) が、その口を通る
+// - 手で足す画面 (addBookManually) と本の詳細の編集 (_changeBookNumbers) が、その口を通る
 // - 同じ2つの口は、「除外した本」に在る番号を蔵書へ入れない (イシュー#1175)
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
@@ -78,9 +78,8 @@ describe('番号を打つ欄は、切らずに受ける', () => {
     it('番号の3つの欄に maxlength と pattern が無い', () => {
         const fields = [
             read('index.html').match(/<input[^>]*id="manual-asin"[^>]*>/)[0],
-            ...read('js/screens/book-detail.js').match(/<input[^\n]*class="edit-(?:original|updated)-asin"[^\n]*/g),
+            read('js/screens/book-detail.js').match(/<input type="\$\{f\.type\}"[^\n]*/)[0], // 本の情報の欄はこの1か所で描く (ASIN の2つの欄も・イシュー#1212)
         ];
-        expect(fields).toHaveLength(3);
         for (const f of fields) expect(f).not.toMatch(/maxlength|pattern=/);
     });
 });
@@ -98,9 +97,9 @@ describe('画面の口', () => {
     let pageMoved = false; // 別のタブで保存先が替わったページか (イシュー#1166)
     beforeAll(() => {
         const src = read('js/bookshelf.js');
-        const body = ['_takeManualBookNumber', '_setAddBookReason', '_focusAddBookReason', '_clearAddBookReasons', 'showASINStatus', 'addBookManually', 'saveBookChanges',
+        const body = ['_takeManualBookNumber', '_setAddBookReason', '_focusAddBookReason', '_clearAddBookReasons', 'showASINStatus', 'addBookManually', 'saveBookChanges', '_readBookNumbers', '_changeBookNumbers', '_applyBookNumbers',
             '_excludedBookByNumber', '_showAddBookExcluded', '_clearAddBookExcluded'].map((n) => methodSource(src, n)).join('\n')
-            + ['_bookInfoFields', '_commitBookInfo', '_bookInfoDateValue'].map((n) => methodSource(read('js/screens/book-detail.js'), n)).join('\n');
+            + ['_bookInfoFields', '_bookNumberFields', '_commitBookInfo', '_bookInfoDateValue', '_moveBookEditsTo'].map((n) => methodSource(read('js/screens/book-detail.js'), n)).join('\n');
         App = new Function('toast', 'SyncConfigManager', `return class { ${body} }`)((m) => toasts.push(m), { pageMoved: () => pageMoved });
     });
 
@@ -120,6 +119,7 @@ describe('画面の口', () => {
             migrateUserData: vi.fn(),
             saveUserData: noop, applyFilters: noop, updateStats: noop, closeModal: noop, showBookDetail: noop,
             _readyForNextBook: vi.fn(), _onLibraryChanged: noop, _showBookInfo: noop, _renderBookInfoState: noop,
+            _renderDetailNoteState: noop, _bookMemoSettled: async () => {}, _bookMemoUnsent: () => null, _bookMemoDest: () => 'local',
         });
     }
     beforeEach(() => { toasts = []; });
@@ -213,60 +213,89 @@ describe('画面の口', () => {
         });
     });
 
-    describe('本の詳細の編集', () => {
-        async function save(app, asin, { title = '直した題', original, updated } = {}) {
-            const book = app.books.find((b) => b.asin === asin);
-            document.body.innerHTML = `<div id="book-detail-pane">${['title', 'authors', 'acquired-time', 'original-asin', 'updated-asin']
-                .map((c) => `<input class="edit-${c}" data-asin="${asin}">`).join('')}</div>`;
-            $('.edit-title').value = title;
-            $('.edit-original-asin').value = original ?? asin;
-            $('.edit-updated-asin').value = updated ?? (book.updatedAsin || '');
-            await app.saveBookChanges(asin);
-            return app.bookManager.library.books.map(({ asin: a, title: t, updatedAsin: u }) => [a, t, u]);
-        }
+    describe('本の詳細の編集 (番号は［変更］を押した時だけ替える・イシュー#1212)', () => {
         const other = { ...OWNED, asin: 'B0ABCD1234', title: '別の本' };
+        const books = (app) => app.bookManager.library.books.map(({ asin, title, updatedAsin }) => [asin, title, updatedAsin]);
+        beforeEach(() => { document.body.innerHTML = ''; window.PendingSave = { flush: vi.fn() }; });
+        /** 番号を替える。返すのは [理由 (替えたら null), 蔵書] */
+        const change = async (app, asin, typed) => [await app._changeBookNumbers(asin, typed), books(app)];
 
-        it('番号を変えずに題名だけを直して保存できる', async () => {
-            expect(await save(makeApp([OWNED]), '4101010137')).toEqual([['4101010137', '直した題', undefined]]);
-            expect(await save(makeApp([{ ...OWNED, updatedAsin: 'B0ABCD1234' }]), '4101010137')).toEqual([['4101010137', '直した題', 'B0ABCD1234']]);
-        });
-        it('ISBN の検査の数字が合わない10桁・10桁でない番号の本も、題名だけの保存は止まらず、番号も変わらない', async () => {
+        it('［編集を終える］は、題だけを保存して読む形へ戻す。10桁でない番号の本も止まらない', () => {
             for (const asin of ['4101010130', '9784101010137', 'abc']) {
-                expect(await save(makeApp([{ ...OWNED, asin }]), asin)).toEqual([[asin, '直した題', undefined]]);
+                const app = makeApp([{ ...OWNED, asin }]);
+                app.showBookDetail = vi.fn();
+                document.body.innerHTML = `<div id="book-detail-pane">${['title', 'authors', 'acquired-time', 'original-asin', 'updated-asin'].map((c) => `<input class="edit-${c}" data-asin="${asin}">`).join('')}</div>`;
+                $('.edit-title').value = '直した題';
+                $('.edit-original-asin').value = 'B0ZZZZZZZZ';
+                app.saveBookChanges(asin);
+                expect(books(app)).toEqual([[asin, '直した題', undefined]]);
+                expect(app.showBookDetail).toHaveBeenCalledExactlyOnceWith(app.books[0], false);
             }
             expect(toasts).toEqual([]);
         });
-        it('978 の13桁は10桁に直して付け替える。変更後の欄も同じ', async () => {
+        it('978 の13桁は10桁に直して替える。2つ目の欄も同じ', async () => {
             const app = makeApp([other]);
-            expect(await save(app, 'B0ABCD1234', { original: '9784101010137', updated: '978-4-10-101003-8' }))
-                .toEqual([['4101010137', '直した題', '410101003X']]);
-            expect(app.migrateUserData).toHaveBeenCalledWith('B0ABCD1234', '4101010137');
+            expect(await change(app, 'B0ABCD1234', { asin: '9784101010137', updatedAsin: '978-4-10-101003-8' })).toEqual([null, [['4101010137', '別の本', '410101003X']]]);
+            expect(app.migrateUserData).toHaveBeenCalledExactlyOnceWith('B0ABCD1234', '4101010137');
+            expect(window.PendingSave.flush).toHaveBeenCalledWith('book-note:B0ABCD1234::all');
         });
-        it('13桁を直した番号をほかの本が使っている時は、付け替えない', async () => {
-            expect(await save(makeApp([OWNED, other]), 'B0ABCD1234', { original: '9784101010137' }))
-                .toEqual([['4101010137', '持っている本', undefined], ['B0ABCD1234', '直した題', undefined]]); // 題は番号と別に保存する (イシュー#1212)
-            expect(toasts).toEqual(['このオリジナルASINはほかの本が使っています。']);
+        it('2つ目の欄だけを替える時は、読書ノートを待たず、本のデータも移さない。空にすると差し替えをやめる', async () => {
+            const app = makeApp([OWNED]);
+            app._bookMemoSettled = vi.fn();
+            app._bookMemoUnsent = () => ({ body: '届いていない字' });
+            expect(await change(app, OWNED.asin, { updatedAsin: 'b0abcd1234' })).toEqual([null, [[OWNED.asin, OWNED.title, 'B0ABCD1234']]]);
+            expect(app.books[0].productImage).toBe(app.bookManager.getProductImageUrl({ asin: 'B0ABCD1234' }));
+            expect(await change(app, OWNED.asin, { updatedAsin: '' })).toEqual([null, [[OWNED.asin, OWNED.title, undefined]]]);
+            expect(app.books[0].productImage).toBe(app.bookManager.getProductImageUrl({ asin: OWNED.asin }));
+            expect(app._bookMemoSettled).not.toHaveBeenCalled();
+            expect(app.migrateUserData).not.toHaveBeenCalled();
+        });
+        it('ほかの本が使っている番号へは替えない', async () => {
+            expect(await change(makeApp([OWNED, other]), 'B0ABCD1234', { asin: '9784101010137' }))
+                .toEqual([{ asin: 'この ASIN はほかの本が使っています。' }, [['4101010137', '持っている本', undefined], ['B0ABCD1234', '別の本', undefined]]]);
         });
         it.each([
             ['書誌が在る', { libraryBooks: [EXCLUDED] }, '「除外した<b>本</b>」'],
             ['書誌が無い', {}, '本'],
-        ])('除外した番号へは付け替えず、どの本が使っているかを知らせる（%s）', async (_name, storage, used) => {
+        ])('除外した番号へは替えず、どの本が使っているかを返す（%s）', async (_name, storage, used) => {
             const app = withExcluded(makeApp([other]), storage);
-            expect(await save(app, 'B0ABCD1234', { original: '9784101010137' })).toEqual([['B0ABCD1234', '直した題', undefined]]);
+            expect(await change(app, 'B0ABCD1234', { asin: '9784101010137' })).toEqual([{ asin: `この ASIN は「除外した本」にある${used}が使っています。` }, [['B0ABCD1234', '別の本', undefined]]]);
             expect(app.migrateUserData).not.toHaveBeenCalled();
-            expect(toasts).toEqual([`このオリジナルASINは「除外した本」にある${used}が使っています。`]);
-        });
-        it('変更後の欄を空にすると、差し替えをやめる', async () => {
-            expect(await save(makeApp([{ ...OWNED, updatedAsin: 'B0ABCD1234' }]), '4101010137', { updated: '' }))
-                .toEqual([['4101010137', '直した題', undefined]]);
         });
         it.each([
-            [{ original: '9791032700006' }, `オリジナルASIN: ${MESSAGE.isbn979}`],
-            [{ original: '' }, `オリジナルASIN: ${MESSAGE.empty}`],
-            [{ updated: '9784101010130' }, `変更後ASIN: ${MESSAGE.checksum}`],
-        ])('%o は保存せず、どの欄かと理由を知らせる', async (edit, message) => {
-            expect(await save(makeApp([OWNED]), '4101010137', edit)).toEqual([['4101010137', '直した題', undefined]]);
-            expect(toasts).toEqual([message]);
+            [{ asin: '' }, { asin: 'ASIN は10桁の英数字です。' }],
+            [{ asin: 'B0ABC' }, { asin: 'ASIN は10桁の英数字です。' }],
+            [{ updatedAsin: 'B0ABC' }, { updatedAsin: 'ASIN は10桁の英数字です。' }],
+            [{ asin: '9791032700006' }, { asin: MESSAGE.isbn979 }],
+            [{ updatedAsin: '9784101010130' }, { updatedAsin: MESSAGE.checksum }],
+            [{ asin: 'B0ABCD1234', updatedAsin: 'B0ABC' }, { updatedAsin: 'ASIN は10桁の英数字です。' }], // 片方が直せない時は、もう片方も替えない
+        ])('%o は替えず、欄ごとの理由を返す', async (typed, error) => {
+            expect(await change(makeApp([OWNED]), OWNED.asin, typed)).toEqual([error, [[OWNED.asin, OWNED.title, undefined]]]);
+        });
+        it.each([
+            ['届いていない', (app) => { app._bookMemoUnsent = (asin) => (asin === OWNED.asin ? { body: '字' } : null); }, true],
+            ['まだ送っている', (app) => { app._bookMemoSends = new Map([[Promise.resolve(), OWNED.asin]]); }, true],
+            ['ほかの本の分だけが残っている', (app) => { app._bookMemoSends = new Map([[Promise.resolve(), 'B0ZZZZZZZZ']]); }, false],
+        ])('読書ノートが%s時', async (_name, set, held) => {
+            const app = makeApp([OWNED]);
+            set(app);
+            const [error, now] = await change(app, OWNED.asin, { asin: 'B0ABCD1234' });
+            expect(error).toEqual(held ? { asin: '読書ノートをまだ保存できていないため、変更できません。' } : null);
+            expect(now[0][0]).toBe(held ? OWNED.asin : 'B0ABCD1234');
+        });
+        it('読書ノートを待っている間に、ほかの端末の本がその番号で入った時は替えない', async () => {
+            const app = makeApp([OWNED]);
+            app._bookMemoSettled = async () => { app.books.push({ ...other }); };
+            expect((await change(app, OWNED.asin, { asin: other.asin }))[0]).toEqual({ asin: 'この ASIN はほかの本が使っています。' });
+            expect(app.books[0].asin).toBe(OWNED.asin);
+        });
+        it('保存の状態の控えは、新しい番号へ移る', async () => {
+            const app = makeApp([OWNED]);
+            app._detailNoteEdits = new Map([[OWNED.asin, { value: 'ひとこと' }]]);
+            app._bookInfoEdits = new Map([[`${OWNED.asin}:title`, { value: OWNED.title }]]);
+            await change(app, OWNED.asin, { asin: 'B0ABCD1234' });
+            expect([...app._detailNoteEdits.keys()]).toEqual(['B0ABCD1234']);
+            expect([...app._bookInfoEdits.keys()]).toEqual(['B0ABCD1234:title', 'B0ABCD1234:asin']);
         });
     });
 });

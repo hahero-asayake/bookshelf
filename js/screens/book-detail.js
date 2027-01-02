@@ -532,6 +532,10 @@ class _BookDetailMethods {
             return;
         }
         this._commitBookInfo(); // 描き替える前に、直した欄を保存する (イシュー#1212)
+        // 同じ本を編集の形のまま描き直す時は、打った番号を描いた後に欄へ戻す。それ以外は離れた時と同じに確かめる
+        const numbers = this._takeNumberEdit();
+        const keepNumbers = !!numbers && !!book && isEditMode && numbers.asin === book.asin;
+        if (numbers && !keepNumbers) this._askNumberEdit(numbers);
         if (book) this._dropSavedBookInfo(book.asin);
         // イシュー#757: 所属本棚の木の開閉は、同じ本の詳細を開いている間だけ覚える (閉じた後・別の本は既定から)
         if (!document.body.classList.contains('book-detail-pinned') || !book || !this._lastDetailBook
@@ -626,7 +630,7 @@ class _BookDetailMethods {
         // 基本情報セクション body (meta-row + メタ編集フィールド)。
         // 案A (イシュー#453・②決裁2026-11-02): 旧 <details class="bd-meta-edit"> の折りたたみ入れ子
         // (ui-standards ST-01 違反) を撤去し、常時展開のインライン欄にする。専用の「保存」「キャンセル」
-        // ボタンは無い。タイトル・著者・購入日は欄を離れた時に保存する (_commitBookInfo・イシュー#1212)。
+        // ボタンは無い。タイトル・著者・購入日は欄を離れた時に、ASIN の2つの欄は［変更］か Enter で保存する (イシュー#1212)。
         // イシュー#484: 重複ASIN案内。別の本に同じASINが付いた場合(sameTitle=false)は
         // 「編集」→「オリジナルASIN」欄(book.asin自体を書き換える方。「変更後ASIN」欄は表示・
         // リンク用の上書きで移行処理は走らない)での付け直しを案内する。付け直すと、もう一方の本の
@@ -651,10 +655,8 @@ class _BookDetailMethods {
                     ${this._bookInfoFieldHtml(book, 'title')}
                     ${this._bookInfoFieldHtml(book, 'authors')}
                     ${this._bookInfoFieldHtml(book, 'acquiredTime')}
-                    <div class="edit-field"><label>オリジナル ASIN</label>
-                        <input type="text" class="edit-original-asin" data-asin="${esc(book.asin)}" value="${esc(book.asin)}"></div>
-                    <div class="edit-field"><label>変更後の ASIN（任意）</label>
-                        <input type="text" class="edit-updated-asin" data-asin="${esc(book.asin)}" value="${esc(book.updatedAsin || '')}" placeholder="新しい ASIN"></div>
+                    ${this._bookInfoFieldHtml(book, 'asin')}
+                    ${this._bookInfoFieldHtml(book, 'updatedAsin')}
                 </div>
             ` : ''}
         `;
@@ -722,6 +724,7 @@ class _BookDetailMethods {
         `;
         this._renderDetailHead(book, isEditMode);
         if (isEditMode) { this._bindDetailSectionReorder(modalBody, book); this._bindBookInfo(modalBody); }
+        if (keepNumbers) this._putNumberEdit(numbers.typed);
         
         // Setup modal event listeners
         // 短文メモ textarea は閲覧/編集どちらでも自動保存 (星と対称に、閲覧のまま書ける)
@@ -963,13 +966,22 @@ class _BookDetailMethods {
         ];
     }
 
-    /** 欄1つ: 名前と、その横の状態・欄・直せない理由・送れない時の字とボタン */
+    /** ASIN の2つの欄。打っている途中の番号で表紙とリンクが変わらないよう、［変更］か Enter の時だけ保存する */
+    _bookNumberFields() {
+        return [
+            { key: 'asin', cls: 'edit-original-asin', label: 'オリジナル ASIN', type: 'text', number: true, show: (b) => b.asin },
+            { key: 'updatedAsin', cls: 'edit-updated-asin', label: '変更後の ASIN（任意）', type: 'text', number: true, show: (b) => b.updatedAsin || '' },
+        ];
+    }
+
+    /** 欄1つ: 名前と、その横の状態・欄 (ASIN は［変更］も)・直せない理由・送れない時の字とボタン */
     _bookInfoFieldHtml(book, key) {
         const esc = BookshelfEscape.escapeHtml;
-        const f = this._bookInfoFields().find((x) => x.key === key);
+        const f = [...this._bookInfoFields(), ...this._bookNumberFields()].find((x) => x.key === key);
         const id = `bd-info-${f.cls}`;
+        const input = `<input type="${f.type}" id="${id}" class="${f.cls}" data-asin="${esc(book.asin)}" data-reason-box="${id}-reason" value="${esc(f.show(book))}"${f.number ? ' autocomplete="off" autocapitalize="characters" spellcheck="false"' : ''}>`;
         return `<div class="edit-field" data-info-field="${f.key}"><div class="bd-info-head"><label for="${id}">${f.label}</label><span class="bd-info-state" role="status"></span></div>
-                        <input type="${f.type}" id="${id}" class="${f.cls}" data-asin="${esc(book.asin)}" data-reason-box="${id}-reason" value="${esc(f.show(book))}">
+                        ${f.number ? `<div class="bd-info-row">${input}<button class="btn btn-secondary bd-number-btn" type="button" aria-label="変更（${f.label}）">変更</button></div>` : input}
                         <p class="asin-status error" id="${id}-reason" role="alert" style="display: none;"></p>
                         <div class="bd-note-state bd-info-fail" role="status"></div></div>`;
     }
@@ -986,6 +998,22 @@ class _BookDetailMethods {
                 e.preventDefault();
                 this._commitBookInfo();
             });
+        });
+        this._bookNumberFields().forEach((f) => {
+            const input = root.querySelector(`.${f.cls}`);
+            input.addEventListener('input', () => this._setAddBookReason(input, ''));
+            input.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' || window.Surface.isComposing(e)) return;
+                e.preventDefault();
+                this._submitBookNumber(f.key);
+            });
+            input.parentElement.querySelector('.bd-number-btn').addEventListener('click', () => this._submitBookNumber(f.key));
+        });
+        // 読み直し・タブを閉じる時は、アプリの箱を出せないので、ブラウザの確かめに任せる
+        if (!this._numberLeave) window.addEventListener('beforeunload', this._numberLeave = (e) => {
+            if (!this._numberAsking && !this._takeNumberEdit({ look: true })) return;
+            e.preventDefault();
+            e.returnValue = '';
         });
         root.querySelector('.bd-meta-edit-inline').addEventListener('click', (e) => {
             const btn = e.target.closest('[data-status-action]');
@@ -1048,6 +1076,116 @@ class _BookDetailMethods {
         return true;
     }
 
+    // ===== ASIN の2つの欄 (イシュー#1212) =====
+    // 番号を確かめて替える所は js/bookshelf.js の _changeBookNumbers。ここは欄の読み書きと、押さずに離れた時の確かめ
+
+    _numberInputs() {
+        const pane = document.getElementById('book-detail-pane');
+        return this._bookNumberFields().map((f) => ({ key: f.key, input: pane && pane.querySelector(`.${f.cls}`) })).filter((x) => x.input);
+    }
+
+    /** ［変更］を押していない番号 { asin, typed: { 欄: 字 } } を取り出し、欄を元の字へ戻す (同じ字を2回確かめない)。無ければ null。look = 見るだけ */
+    _takeNumberEdit({ look = false } = {}) {
+        const dirty = this._numberInputs().filter(({ input }) => input.value !== input.defaultValue && !input.readOnly); // readOnly = 替えている途中
+        if (!dirty.length) return null;
+        const edit = { asin: dirty[0].input.dataset.asin, typed: Object.fromEntries(dirty.map(({ key, input }) => [key, input.value])) };
+        if (!look) dirty.forEach(({ input }) => { input.value = input.defaultValue; });
+        return edit;
+    }
+
+    _putNumberEdit(typed, error = {}) {
+        this._numberInputs().forEach(({ key, input }) => {
+            if (typed[key] !== undefined) input.value = typed[key];
+            if (error[key]) this._setAddBookReason(input, error[key]);
+        });
+    }
+
+    /** ［変更］・Enter。押した欄だけを保存する */
+    _submitBookNumber(key) {
+        const { input } = this._numberInputs().find((x) => x.key === key) || {};
+        if (!input || this._numberSaving || input.value === input.defaultValue) return;
+        return this._saveBookNumbers(input.dataset.asin, { [key]: input.value });
+    }
+
+    _saveBookNumbers(asin, typed) {
+        return this._numberRun = this._saveBookNumbersOnce(asin, typed);
+    }
+
+    async _saveBookNumbersOnce(asin, typed) {
+        const busy = this._numberInputs().filter(({ key, input }) => typed[key] !== undefined && input.dataset.asin === asin).map(({ input }) => input);
+        busy.forEach((input) => { input.readOnly = true; });
+        this._numberSaving = { asin, typed };
+        this._renderBookInfoState();
+        let error;
+        try {
+            error = await this._changeBookNumbers(asin, typed);
+        } catch (e) {
+            console.error('本の更新エラー:', e);
+            toast(`本の情報を更新できませんでした（${e.message}）。`);
+            error = {};
+        }
+        busy.forEach((input) => { input.readOnly = false; });
+        this._numberSaving = null;
+        this._renderBookInfoState();
+        if (error) this._backToNumberEdit(asin, typed, error);
+    }
+
+    /** 打った字 (と直せない理由) を残して、編集の形へ戻す */
+    _backToNumberEdit(asin, typed, error = {}) {
+        const book = (this.books || []).find((b) => b.asin === asin);
+        if (!book) return;
+        this.showBookDetail(book, true); // もう編集の形なら何もしない
+        this._putNumberEdit(typed, error);
+        const first = this._numberInputs().find(({ key }) => error[key]) || this._numberInputs().find(({ key }) => typed[key] !== undefined);
+        if (!first) return;
+        first.input.focus();
+        document.getElementById(first.input.dataset.reasonBox).scrollIntoView?.({ block: 'nearest' });
+    }
+
+    /**
+     * ［変更］を押さずに離れた時の確かめ。離れ方ごとに止めず、どれも離れた後に出す
+     * (左の列からの移動や、「戻る」で別の本へ移る時は、閉じる前に止める口を通らない)。続けて離れた時は1つずつ出す
+     */
+    _askNumberEdit({ asin, typed }) {
+        this._numberAsking = (this._numberAsking || 0) + 1;
+        const ask = async () => {
+            await new Promise((r) => setTimeout(r, 0)); // 移り終わってから出す
+            await this._numberRun; // もう1つの欄の番号を替えている途中に離れた時
+            const book = this._bookByNumber(asin);
+            if (!book) return; // 蔵書から消えた本
+            const answer = await window.confirmDialog({
+                title: 'ASIN の変更を保存しますか？',
+                message: `保存しないと、「${book.title}」の ASIN は元のままです。`,
+                okLabel: '保存', cancelLabel: '保存しない', dismissValue: null,
+            });
+            if (answer === null) this._backToNumberEdit(book.asin, typed);
+            else if (answer) await this._saveBookNumbers(book.asin, typed);
+        };
+        this._numberAskLast = (this._numberAskLast || Promise.resolve()).then(ask)
+            .catch((e) => console.error('ASIN の変更の確かめに失敗:', e))
+            .then(() => { this._numberAsking -= 1; });
+    }
+
+    /** 離れる前に: タイトル・著者・購入日を保存し、［変更］を押していない番号が在れば、離れた後に確かめる */
+    _leaveBookInfo() {
+        this._commitBookInfo();
+        const numbers = this._takeNumberEdit();
+        if (numbers) this._askNumberEdit(numbers);
+    }
+
+    /** 番号を替えた後: 番号で持っている控えを新しい番号へ移す */
+    _moveBookEditsTo(from, to) {
+        const note = this._detailNoteEdits && this._detailNoteEdits.get(from);
+        if (note) { this._detailNoteEdits.delete(from); this._detailNoteEdits.set(to, note); }
+        [...this._bookInfoFields(), ...this._bookNumberFields()].forEach(({ key }) => {
+            const edit = this._bookInfoEdits && this._bookInfoEdits.get(`${from}:${key}`);
+            if (edit) { this._bookInfoEdits.delete(`${from}:${key}`); this._bookInfoEdits.set(`${to}:${key}`, edit); }
+        });
+        const date = this._bookInfoDates && this._bookInfoDates.get(from);
+        if (date) { this._bookInfoDates.delete(from); this._bookInfoDates.set(to, date); }
+        if (this._bookMemoLast) this._bookMemoLast.delete(from); // 届いた物だけ (届いていない間は番号を替えない)
+    }
+
     /** 欄の日付を取得日時にする。元の日へ戻した時は、元の時刻も戻す (欄は日付しか持てない・イシュー#631)。日付でなければ null */
     _bookInfoDateValue(book, value) {
         if (!this._bookInfoDates) this._bookInfoDates = new Map();
@@ -1077,7 +1215,7 @@ class _BookDetailMethods {
         if (!book || (this.books || []).filter((b) => b.asin === open.asin).length > 1) return; // 同じ番号の本が2冊ある時は、どちらか決められない
         this._lastDetailBook = book;
         this._showBookInfo(pane, book);
-        this._bookInfoFields().forEach((f) => {
+        [...this._bookInfoFields(), ...this._bookNumberFields()].forEach((f) => {
             const input = pane.querySelector(`.${f.cls}`);
             if (!input || input.dataset.asin !== book.asin || input.value !== input.defaultValue || (input.validity && input.validity.badInput)) return;
             const v = f.show(book);
@@ -1087,6 +1225,8 @@ class _BookDetailMethods {
     }
 
     _bookInfoView(asin, key) {
+        const saving = this._numberSaving;
+        if (saving && saving.asin === asin && saving.typed[key] !== undefined) return { text: '保存中' }; // 読書ノートが届くのを待っている間
         const e = this._bookInfoEdits && this._bookInfoEdits.get(`${asin}:${key}`);
         if (!e) return null;
         const book = this.bookManager.findBookByASIN(asin);
@@ -1097,10 +1237,10 @@ class _BookDetailMethods {
     /** 開いた時は「保存済み」を出さない (ひとことと同じ) */
     _dropSavedBookInfo(asin) {
         if (!this._bookInfoEdits) return;
-        this._bookInfoFields().forEach((f) => { if (this._bookInfoView(asin, f.key)?.done) this._bookInfoEdits.delete(`${asin}:${f.key}`); });
+        [...this._bookInfoFields(), ...this._bookNumberFields()].forEach((f) => { if (this._bookInfoView(asin, f.key)?.done) this._bookInfoEdits.delete(`${asin}:${f.key}`); });
     }
 
-    /** 欄の名前の横に短い字。送れない時の長い字とボタンは、最後に直した欄の下に1つだけ (3つの欄は同じまとめ保存で送る) */
+    /** 欄の名前の横に短い字。送れない時の長い字とボタンは、最後に直した欄の下に1つだけ (どの欄も同じまとめ保存で送る) */
     _renderBookInfoState() {
         const fields = [...document.querySelectorAll('#book-detail-pane [data-info-field]')];
         if (!fields.length) return;
@@ -1132,7 +1272,7 @@ class _BookDetailMethods {
     // D03: #book/ で開いている時は履歴で戻す (ハッシュの段を残さない)。それ以外 (ホームの右ペイン等) は従来どおり
     // イシュー#1110: URL を直に開いた本 (アプリの中に前の画面が無い) は、戻るとアプリの外へ出る。親の本棚を見せる
     _exitBookDetail() {
-        this._commitBookInfo(); // 下の1行目の道は _closeBookModalDom を通らない (イシュー#1212)
+        this._leaveBookInfo(); // 下の1行目の道は _closeBookModalDom を通らない (イシュー#1212)
         if (!location.hash.startsWith('#book/')) { document.body.classList.remove('book-detail-pinned'); this._syncRightPane(); return; }
         if (!(this.nav && this.nav.atFirstEntry())) { history.back(); return; }
         const route = this._bookParentRoute();
@@ -1154,7 +1294,7 @@ class _BookDetailMethods {
      * PC v2: モーダルではなく右ペイン (#book-detail-pane) を placeholder に戻す
      */
     _closeBookModalDom() {
-        this._commitBookInfo(); // 消す前に、直した欄を保存する (イシュー#1212)
+        this._leaveBookInfo(); // 消す前に、直した欄を保存する (イシュー#1212)
         this._detailShelfTree = null; // イシュー#757: 木の開閉は閉じたら忘れる
         this._detailMemo = null; // 読書ノートの中身も忘れる。途中の読みは、着いても捨てる (イシュー#1204)
         const modal = document.getElementById('book-modal');

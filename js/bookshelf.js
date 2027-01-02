@@ -7327,7 +7327,9 @@ class VirtualBookshelf {
                         if (!inShelf) this._landShelfPos(keptPos);
                     }
                 }
-                const book = (this.books || []).find(b => b.asin === route.asin);
+                const book = this._bookByNumber(route.asin);
+                // 番号を替えた本の、前の番号の履歴へ戻った: 今の番号の段に直す (イシュー#1212)
+                if (book && book.asin !== route.asin && this.nav) this.nav.openBook(book.asin, false, route.from, { replace: true });
                 if (!book) {
                     this.router.navigateMain({ replace: true });
                     return;
@@ -8973,118 +8975,115 @@ class VirtualBookshelf {
         }
     }
 
-    // ［編集を終える］: 直した欄を保存して、読む形へ戻る。タイトル・著者・購入日の保存は _commitBookInfo (js/screens/book-detail.js)
-    async saveBookChanges(asin) {
+    // ［編集を終える］: 直した欄を保存して、読む形へ戻る。タイトル・著者・購入日の保存は _commitBookInfo (js/screens/book-detail.js)。
+    // ［変更］を押していない ASIN が在れば、ほかの離れ方と同じに、読む形へ戻った後に確かめる
+    saveBookChanges(asin) {
         this._commitBookInfo();
-        const originalAsinInput = document.querySelector(`.edit-original-asin[data-asin="${asin}"]`);
-        const updatedAsinInput = document.querySelector(`.edit-updated-asin[data-asin="${asin}"]`);
-        const currentBook = this.books.find(b => b.asin === asin) || {};
+        const book = this.books.find((b) => b.asin === asin);
+        if (book) this.showBookDetail(book, false);
+    }
 
-        // 番号は、変えた欄だけを見る (題名だけを直した保存を、元の番号の形で止めない・元の番号を書き換えない)
-        const readNumber = (input, before) => (input.value === before
-            ? { ok: true, asin: before }
-            : this.bookManager.normalizeBookNumber(input.value));
-        const original = readNumber(originalAsinInput, asin);
-        if (!original.ok) {
-            toast(`オリジナルASIN: ${original.error}`);
-            return;
+    /** 番号の本。このページで番号を替えた本は、前の番号でも引ける。無ければ undefined (イシュー#1212) */
+    _bookByNumber(asin) {
+        for (let n = 0; n < 20; n += 1) {
+            const book = (this.books || []).find((b) => b.asin === asin);
+            if (book || !this._bookNumberMoved?.has(asin)) return book;
+            asin = this._bookNumberMoved.get(asin);
         }
-        // 変更後ASINは空でもよい (空にすると差し替えをやめる)
-        const updated = readNumber(updatedAsinInput, currentBook.updatedAsin || '');
-        if (!updated.ok && updated.reason !== 'empty') {
-            toast(`変更後ASIN: ${updated.error}`);
-            return;
-        }
-        const newOriginalAsin = original.asin;
-        const newUpdatedAsin = updated.ok ? updated.asin : '';
+        return undefined;
+    }
 
-        // オリジナルASINが変更された場合の重複チェック
-        if (newOriginalAsin !== asin) {
-            const existingBook = this.books.find(book => book.asin === newOriginalAsin);
-            if (existingBook) {
-                toast('このオリジナルASINはほかの本が使っています。');
-                return;
-            }
-            const excluded = this._excludedBookByNumber(newOriginalAsin);
-            if (excluded) {
-                toast(`このオリジナルASINは「除外した本」にある${excluded.title ? `「${excluded.title}」` : '本'}が使っています。`);
-                return;
-            }
-        }
+    /** 打った番号 typed = { asin?, updatedAsin? } を確かめる。patch = 変わる番号・error = 欄ごとの直せない理由 (イシュー#1212) */
+    _readBookNumbers(asin, typed) {
+        const book = this.books.find((b) => b.asin === asin) || {};
+        const patch = {}; const error = {};
+        Object.keys(typed).forEach((key) => {
+            const r = this.bookManager.normalizeBookNumber(typed[key]);
+            if (key === 'updatedAsin' && r.reason === 'empty') { if (book.updatedAsin) patch.updatedAsin = undefined; return; } // 空にすると差し替えをやめる
+            if (!r.ok) { error[key] = r.reason === 'empty' || r.reason === 'length' ? 'ASIN は10桁の英数字です。' : r.error; return; }
+            if (r.asin === book[key]) return;
+            if (key === 'asin' && this.books.some((b) => b.asin === r.asin)) { error.asin = 'この ASIN はほかの本が使っています。'; return; }
+            const excluded = key === 'asin' && this._excludedBookByNumber(r.asin);
+            if (excluded) { error.asin = `この ASIN は「除外した本」にある${excluded.title ? `「${excluded.title}」` : '本'}が使っています。`; return; }
+            patch[key] = r.asin;
+        });
+        return { patch, error };
+    }
 
-        // 番号を変えていなければ、読む形へ戻すだけ (知らせは出さない)
-        if (newOriginalAsin === asin && newUpdatedAsin === (currentBook.updatedAsin || '')) {
-            if (currentBook.asin) this.showBookDetail(currentBook, false);
-            return;
+    /**
+     * 本の番号を替える。替えたら null、替えられない時は欄ごとの理由を返す (何も変えない)。
+     * 読書ノートの書きかけは番号で端末に残すので、届いていない間は番号を替えない (替えると、古い番号の書きかけが取り残される)
+     */
+    async _changeBookNumbers(asin, typed) {
+        this._commitBookInfo();
+        window.PendingSave.flush(`book-note:${asin}::all`);
+        let r = this._readBookNumbers(asin, typed);
+        if (r.patch.asin && !Object.keys(r.error).length) {
+            let timer;
+            await Promise.race([this._bookMemoSettled(), new Promise((done) => { timer = setTimeout(done, 15_000); })]);
+            clearTimeout(timer);
+            r = this._readBookNumbers(asin, typed); // 待っている間に、ほかの端末の本が入っている事が在る
+            const sending = !!this._bookMemoSends && [...this._bookMemoSends.values()].includes(asin);
+            if (!r.error.asin && (sending || this._bookMemoUnsent(asin, this._bookMemoDest()))) r.error.asin = '読書ノートをまだ保存できていないため、変更できません。';
         }
+        if (Object.keys(r.error).length) return r.error;
+        await this._applyBookNumbers(asin, r.patch);
+        return null;
+    }
 
+    /** 確かめた番号に替える。手元・端末・未反映の印までは、待たずにこの場で書く。詳細が開いていれば、新しい番号の本として開き直す */
+    async _applyBookNumbers(asin, patch) {
+        const book = this.books.find((b) => b.asin === asin);
+        if (!book) throw new Error('指定された書籍が見つかりません');
+        const next = patch.asin || asin;
+        const open = document.body.classList.contains('book-detail-pinned') && !!this._lastDetailBook && this._lastDetailBook.asin === asin;
+        const data = { ...patch };
+        // productImage は差し替えの番号が変わる時だけ更新する (Kindle 取込の恒久 CDN URL を、組み立て URL で潰さない)。
+        // 差し替えをやめる時は、元の番号の組み立て URL に戻す (URL 形式は getProductImageUrl が唯一の正)
+        if ('updatedAsin' in patch) data.productImage = this.bookManager.getProductImageUrl({ asin: patch.updatedAsin || next });
+        // 番号でファイル名が変わる読書ノートは、次の保存で新しい名前へ移す (イシュー#594)
+        if (next !== asin) this.storage.queueBookMemoMove(this.storage.bookMemoPath(asin, book.title), this.storage.bookMemoPath(next, book.title));
+        const edits = Object.keys(patch).map((key) => [`${next}:${key}`,
+            { value: patch[key], seq: this._syncOkSeq || 0, n: this._bookInfoSeq = (this._bookInfoSeq || 0) + 1, done: false, failed: false }]);
+        const saved = this.bookManager.updateBook(asin, data);
+        // 未反映の印と、保存先へ送る予約 (イシュー#614)。番号を替えた時は migrateUserData が最後に saveUserData を通る
+        if (next !== asin) this.migrateUserData(asin, next); else this.saveUserData();
+        this.books = this.bookManager.getAllBooks();
+        if (next !== asin && !this.books.some((b) => b.asin === asin)) {
+            if (!this._bookNumberMoved) this._bookNumberMoved = new Map(); // 前の番号の履歴へ戻った時の読み替え (_applyRoute)
+            this._bookNumberMoved.set(asin, next);
+        }
+        this.applyFilters();
+        this.updateStats();
+        if (open) this._reopenBookAs(this.books.find((b) => b.asin === next), asin, patch);
+        if (next !== asin) this._moveBookEditsTo(asin, next);
+        if (!this._bookInfoEdits) this._bookInfoEdits = new Map();
+        edits.forEach(([key, edit]) => this._bookInfoEdits.set(key, edit));
+        this._renderDetailNoteState();
         try {
-            const updateData = {};
-
-            // オリジナルASINが変更された場合
-            if (newOriginalAsin !== asin) {
-                updateData.asin = newOriginalAsin;
-            }
-
-            // 変更後ASINの処理。productImage は ASIN が実際に変わったときだけ更新する
-            // (タイトル等の編集のたびに Kindle 取込の恒久 CDN URL を組み立て URL で潰していた事故の防止)
-            if (newUpdatedAsin) {
-                updateData.updatedAsin = newUpdatedAsin;
-                if (newUpdatedAsin !== currentBook.updatedAsin) {
-                    // 新しいASINで画像URLも更新 (URL 形式は getProductImageUrl が唯一の正)
-                    updateData.productImage = this.bookManager.getProductImageUrl({ asin: newUpdatedAsin });
-                }
-            } else {
-                // 変更後ASINが削除された場合、プロパティを削除
-                updateData.updatedAsin = undefined;
-                if (currentBook.updatedAsin) {
-                    // 差し替え解除: 保存 URL は差し替え先のものになっているので、元 ASIN の組み立て URL に戻す
-                    updateData.productImage = this.bookManager.getProductImageUrl({ asin: newOriginalAsin });
-                }
-            }
-
-            // ASIN でファイル名が変わる読書ノートは、次の保存で新しい名前へ移す (イシュー#594)。
-            // 更新が失敗しても、移す先がどの本のものでもなければ保存時に捨てられる
-            if (currentBook.asin) {
-                this.storage.queueBookMemoMove(
-                    this.storage.bookMemoPath(currentBook.asin, currentBook.title),
-                    this.storage.bookMemoPath(newOriginalAsin, currentBook.title)
-                );
-            }
-            const success = await this.bookManager.updateBook(asin, updateData);
-
-            if (success) {
-                // 本の情報の変更も、ほかの編集と同じ入口 (saveUserData) で未反映の印を立てて保存を予約する。
-                // updateBook は端末の library に書くだけなので、通らないと保存先へ送られず、再読込で保存先の
-                // 古い値に戻る (イシュー#614)。ASIN を変えた時は migrateUserData が最後に saveUserData を通る
-                if (newOriginalAsin !== asin) {
-                    this.migrateUserData(asin, newOriginalAsin);
-                } else {
-                    this.saveUserData();
-                }
-
-                // 表示を更新
-                this.books = this.bookManager.getAllBooks();
-                this.applyFilters();
-                this.updateStats();
-
-                // 編集モードから表示モードに戻る
-                if (newOriginalAsin !== asin) {
-                    // ASINが変更された場合はモーダルを閉じる
-                    this.closeModal();
-                } else {
-                    // 表示モードで再表示
-                    const book = this.books.find(b => b.asin === newOriginalAsin);
-                    if (book) {
-                        this.showBookDetail(book, false);
-                    }
-                }
-            }
-
-        } catch (error) {
-            console.error('本の更新エラー:', error);
-            toast(`本の情報を更新できませんでした（${error.message}）。`);
+            await saved;
+        } catch (e) { // 端末に書けなかった。手元の本は替わっているので、欄の横に出して、保存先へ送る
+            console.error('本の更新エラー:', e);
+            edits.forEach(([, edit]) => { edit.failed = true; });
+            this._renderDetailNoteState();
         }
+    }
+
+    /** 番号を替えた本の詳細を、同じ形 (編集・見る) のまま開き直す。履歴は今の段を置き換える */
+    _reopenBookAs(book, before, patch) {
+        const edit = !!this._lastDetailEditMode;
+        const inputs = this._numberInputs();
+        const rest = Object.fromEntries(inputs.filter(({ key, input }) => !(key in patch) && input.value !== input.defaultValue).map(({ key, input }) => [key, input.value]));
+        const at = document.activeElement;
+        const focus = inputs.find(({ input }) => input.parentElement.contains(at));
+        const sel = focus && (at === focus.input ? 'input' : 'button');
+        inputs.forEach(({ input }) => { input.value = input.defaultValue; }); // 描き替えを「［変更］を押さずに離れた」と数えない
+        const route = this.nav && this.nav.state.route;
+        if (route && route.view === 'book' && route.asin === before) this.nav.openBook(book.asin, edit, this._currentBookshelfInternalId(), { replace: true });
+        this._lastDetailBook = null; // 同じ本・同じ形の守り (#330) で止めない
+        this.showBookDetail(book, edit);
+        this._putNumberEdit(rest);
+        if (focus) document.querySelector(`#book-detail-pane [data-info-field="${focus.key}"] ${sel}`)?.focus({ preventScroll: true });
     }
 
     /**

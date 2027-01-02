@@ -97,18 +97,18 @@ test.describe('パソコン', () => {
         await page.locator('#bookshelf > .book-item[data-asin="B0NUM11549"]').click();
         const pane = page.locator('#book-detail-pane');
         await page.locator('#app-detail .edit-mode-btn').click();
+        const change = pane.locator('[data-info-field="asin"] .bd-number-btn');
         await pane.locator('.edit-original-asin').fill('9784101010130');
-        await page.locator('#app-detail .cancel-edit-btn').click();
-        await expect(page.locator('.toast', { hasText: CHECKSUM })).toBeVisible();
+        await change.click();
+        await expect(pane.locator('[data-info-field="asin"] [role="alert"]')).toHaveText(CHECKSUM);
         expect(await savedAsins(page)).toEqual(['B0NUM11549']);
         await expect(pane.locator('.edit-original-asin')).toHaveValue('9784101010130');
         await pane.locator('.edit-original-asin').fill('978-4-10-101003-8');
-        await page.locator('#app-detail .cancel-edit-btn').click();
+        await change.click();
         await expectSaved(page, ['410101003X']);
-        // 番号を変えて保存すると詳細は閉じる。本棚から開き直すと、直った番号が基本情報に出る
-        await expect(pane.locator('.edit-original-asin')).toHaveCount(0);
-        await openShelf();
-        await page.locator('#bookshelf > .book-item[data-asin="410101003X"]').click();
+        // 番号を替えた後も詳細は閉じず、新しい番号の本を編集の形のまま開いている (イシュー#1212)
+        await expect(pane.locator('.edit-original-asin')).toHaveValue('410101003X');
+        await page.locator('#app-detail .cancel-edit-btn').click();
         await expect(pane.locator('.bd-meta')).toContainText('410101003X');
     });
 });

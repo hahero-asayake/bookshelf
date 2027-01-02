@@ -180,13 +180,17 @@ async function writeMemo(page, remote, asin, title) {
     await expect(page.locator('#book-detail-pane [data-note-state]')).toHaveText(''); // 送り終わった (届くまで「保存中」・イシュー#1204)
 }
 
-/** 詳細の編集モードで題名・ASIN を書き換え、「編集を終える」(＝保存) を押す */
+/** 詳細の編集モードで題名・ASIN を書き換え (ASIN は［変更］を押す)、［編集を終える］を押す */
 async function editBook(page, asin, { title, newAsin }) {
     await openDetail(page, asin);
     await page.locator(`#app-detail .edit-mode-btn[data-asin="${asin}"]`).click();
     if (title !== undefined) await page.locator(`#book-detail-pane .edit-title[data-asin="${asin}"]`).fill(title);
-    if (newAsin !== undefined) await page.locator(`#book-detail-pane .edit-original-asin[data-asin="${asin}"]`).fill(newAsin);
-    await page.locator(`#app-detail .cancel-edit-btn[data-asin="${asin}"]`).click();
+    if (newAsin !== undefined) {
+        await page.locator(`#book-detail-pane .edit-original-asin[data-asin="${asin}"]`).fill(newAsin);
+        await page.locator('#book-detail-pane [data-info-field="asin"] .bd-number-btn').click();
+        await expect(page.locator('#book-detail-pane .edit-original-asin')).toHaveValue(newAsin); // 新しい番号の本として開き直した (イシュー#1212)
+    }
+    await page.locator(`#app-detail .cancel-edit-btn[data-asin="${newAsin ?? asin}"]`).click();
 }
 
 /** 保存先の観測を、期待の値になるか timeout まで待って最後の値を返す (落とさずに全観測点を記録するため) */

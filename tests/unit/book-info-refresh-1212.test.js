@@ -30,7 +30,7 @@ beforeEach(() => {
         books: library, _lastDetailBook: library[0],
     });
     document.body.className = 'book-detail-pinned';
-    document.body.innerHTML = `<div id="book-detail-pane"><h3 class="bd-title">題</h3><div class="bd-author">著者</div><div class="bd-meta-edit-inline">${['title', 'authors', 'acquiredTime'].map((k) => app._bookInfoFieldHtml(library[0], k)).join('')}</div></div>`;
+    document.body.innerHTML = `<div id="book-detail-pane"><h3 class="bd-title">題</h3><div class="bd-author">著者</div><div class="bd-meta-edit-inline">${['title', 'authors', 'acquiredTime', 'asin', 'updatedAsin'].map((k) => app._bookInfoFieldHtml(library[0], k)).join('')}</div></div>`;
     app._bindBookInfo(document.getElementById('book-detail-pane'));
 });
 const arrive = (patch) => { library = library.map((b) => ({ ...b, ...patch })); app.books = library; app._refreshBookInfo(); };
@@ -59,6 +59,18 @@ describe('#1212 保存先から新しい値が来た時の、本の情報の欄'
         library = [];
         expect(app._commitBookInfo()).toBe(false);
         expect(app.saveUserData).not.toHaveBeenCalled();
+    });
+
+    it('ASIN の2つの欄も、触っていない方だけが入れ替わる。欄を離れても保存しない', () => {
+        $('edit-original-asin').value = 'B0ABCD1234';
+        arrive({ updatedAsin: 'B0ZZZZZZZZ' });
+        expect([$('edit-original-asin').value, $('edit-updated-asin').value]).toEqual(['B0ABCD1234', 'B0ZZZZZZZZ']);
+        $('edit-original-asin').dispatchEvent(new Event('blur'));
+        expect(app.saveUserData).not.toHaveBeenCalled();
+        expect(app._takeNumberEdit({ look: true })).toEqual({ asin: 'B1', typed: { asin: 'B0ABCD1234' } });
+        expect(app._takeNumberEdit()).toEqual({ asin: 'B1', typed: { asin: 'B0ABCD1234' } });
+        expect(app._takeNumberEdit(), '取り出した後は元の字に戻っている').toBeNull();
+        expect($('edit-original-asin').value).toBe('B1');
     });
 
     it('変換の確定の Enter では保存せず、ふつうの Enter で保存する', async () => {
