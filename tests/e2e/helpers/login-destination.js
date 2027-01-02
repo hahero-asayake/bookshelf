@@ -114,6 +114,26 @@ export async function settle(page) {
     await waitForHubStartupForTest(page);
 }
 
+/** 模擬のハブで次にログインする人を B に替える (中身も B の物に替わる) */
+export function switchToB(hub, account) {
+    Object.assign(hub, PERSON.B);
+    hub.files = new Map();
+    if (account === 'data') fillAccount(hub, 'B', 3);
+    if (account === 'blank') fillBlankAccount(hub);
+}
+
+/** 同じ端末の2つ目のタブを開く (端末の控えは1つ目のタブと共通) */
+export async function openTab(page, hub) {
+    const tab = await page.context().newPage();
+    await recordUi(tab);
+    await mockGoogleSignInForTest(tab);
+    await mockHubForTest(tab, hub);
+    await mockHubSessionForTest(tab, hub);
+    await bootAppForTest(tab);
+    await settle(tab);
+    return tab;
+}
+
 /** 場合分けの頭 (ログインする前) まで進め、模擬のハブを返す。
  * @param {{ mark: 'none'|'same'|'other', device?: {books?:number,shelves?:number,notes?:number}, ownBooks?: number, extras?: boolean, account: 'empty'|'data'|'blank' }} row
  *   mark: 端末に残る印。none は device を端末に置く。same・other は前の人 A の本 ownBooks 冊を読んで当て、ログアウトする。
@@ -125,8 +145,8 @@ export async function prepare(page, { mark, device = {}, ownBooks = 5, extras = 
     const hub = createHubStateForTest({ ...PERSON[first] });
     await mockHubForTest(page, hub);
     await mockHubSessionForTest(page, hub);
-    const gate = { failReads: false };
-    await page.route(`${HUB_BASE}/data/**`, (route) => (gate.failReads && ['GET', 'HEAD'].includes(route.request().method()) ? route.abort('internetdisconnected') : route.fallback()));
+    const gate = { failReads: false, failAll: false };
+    await page.route(`${HUB_BASE}/data/**`, (route) => (gate.failAll || (gate.failReads && ['GET', 'HEAD'].includes(route.request().method())) ? route.abort('internetdisconnected') : route.fallback()));
     if (mark === 'none') {
         if (device.books || device.shelves || device.notes) await seedDevice(page, device);
         if (account === 'data') fillAccount(hub, 'B', 3);
@@ -139,12 +159,7 @@ export async function prepare(page, { mark, device = {}, ownBooks = 5, extras = 
         await bootAppForTest(page);
         await settle(page);
         await logout(page);
-        if (mark === 'other') {
-            Object.assign(hub, PERSON.B);
-            hub.files = new Map();
-            if (account === 'data') fillAccount(hub, 'B', 3);
-            if (account === 'blank') fillBlankAccount(hub);
-        }
+        if (mark === 'other') switchToB(hub, account);
     }
     hub.requests.length = 0;
     return { hub, gate };
