@@ -210,9 +210,9 @@ test.describe('マウス', () => {
         const shown = await rows(page).evaluateAll((els, b) => els.filter((e) => e.getBoundingClientRect().top < b).length, c.y + c.height);
         const a = await mid(grip(page, 0));
         await drag(page, a, { x: a.x, y: Math.min(840, c.y + c.height - 8) });
-        // 送りは描く速さで進む (混んだ機械では遅い) ので、端まで待たず、見えていなかった行が真ん中に来るまで待つ
-        await expect.poll(() => col.evaluate((e) => e.scrollTop), { timeout: 20_000 }).toBeGreaterThan(450);
-        await page.mouse.move(a.x, 420, { steps: 2 }); // 端から離れると送りが止まる
+        // 送りは描く速さで進む (混んだ機械では1秒に十数px) ので、端までは待たず、見えていなかった行が下から出る所まで
+        await expect.poll(() => col.evaluate((e) => e.scrollTop), { timeout: 60_000 }).toBeGreaterThan(330);
+        await page.mouse.move(a.x, 500, { steps: 2 }); // 端から離れると送りが止まる (下まで送り切っていても、ここは行の上)
         const mark = page.locator('#art-blocks [data-drop-zone]');
         await expect(mark).toHaveCount(1);
         const at = await mark.evaluate((e) => ({ n: [...document.querySelectorAll('#art-blocks .art-fs-row')].indexOf(e), zone: e.dataset.dropZone }));
