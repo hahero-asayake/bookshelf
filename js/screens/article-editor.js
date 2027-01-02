@@ -5181,7 +5181,9 @@ class _ArticleEditorMethods {
         if (!el) return false;
         const view = document.getElementById('art-edit-view');
         if (!view || !view.contains(el)) return false;
-        return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'IFRAME' || !!el.isContentEditable;
+        // 記事の中は、字を打つ欄に居る時だけ。［完了］の後に戻る「…」などのボタンに居るだけで止めると、別の端末の直しが画面に出ない (イシュー#1189)
+        const at = el.tagName === 'IFRAME' ? (el.contentDocument && el.contentDocument.activeElement) : el;
+        return !!at && (at.tagName === 'INPUT' || at.tagName === 'TEXTAREA' || !!at.isContentEditable);
     }
 
     // イシュー#778: 保存 (applyEdit) の後。store の記事が下書きと同じなら base を進める。相手の変更が入って違っていたら、
@@ -5196,9 +5198,17 @@ class _ArticleEditorMethods {
 
     _artResyncFromStore() {
         if (!this._artEditingId || !this._artDraft || this._artTyping()) return false;
+        // 保存の予約が残っている＝まだ store に渡していない字が下書きに在る。ここで置き換えると消えるので待つ。
+        // 予約が発火すると3方向で合わさり、その後の _artAfterApplyEdit がもう一度ここへ来る (イシュー#1189)
+        if (this._artSaveTimer) return false;
         const a = this.publishArticleStore.get(this._artEditingId);
         if (!a) return false;
         const cur = this._artEditFields(a);
+        // 描き直しで、記事の中のボタンに在ったフォーカスを落とさない (同じブロックの「…」へ戻す)
+        const fr = document.activeElement;
+        const at = fr && fr.id === 'art-canvas-frame' && fr.contentDocument ? fr.contentDocument.activeElement : null;
+        const was = at && at.dataset && at.dataset.blkIdx !== undefined ? (this._artDraft.blocks || [])[Number(at.dataset.blkIdx)] : null;
+        if (was && !this._artCanvasFocus) this._artCanvasFocus = { blockId: was.id, insIndex: Number(at.dataset.blkIdx) };
         this._artAbsorbIntoOpenSnap(this._artEditFields(this._artDraft), cur);
         Object.assign(this._artDraft, JSON.parse(JSON.stringify(cur)));
         this._artDraftBase = cur;
@@ -5209,6 +5219,14 @@ class _ArticleEditorMethods {
         this._artRenderBlocks();
         this._artSaveDraftToLocalStorage();
         return true;
+    }
+
+    // 別の版ができた時、下書きの題が、送った題 (別の版の題から「（別の版 …）」を外した物) とも、最後に store とそろえた題とも
+    // 違うか＝送った後に続きを打ったか (イシュー#1189)
+    _artTitleTypedSince(copyTitle) {
+        const mine = this._artDraft.title || '無題の記事';
+        const sent = String(copyTitle || '').replace(/（別の版[^（）]*）$/, '');
+        return mine !== sent && mine !== ((this._artDraftBase || {}).title || '無題の記事');
     }
 
     // イシュー#778: store が合わせた (送信のぶつかり・読み直し) 知らせ。開いている記事に別の版ができたら、エディタは別の版
@@ -5230,11 +5248,11 @@ class _ArticleEditorMethods {
                 this._artDraft.slug = ca ? ca.slug : this._artDraft.slug;
                 this._artDraft.published = false;
                 // 題は別の版の題 (「〇〇（別の版 M/D H:MM）」) にする。base の題は元のまま＝次の保存で題がぶつからない。
-                // 題の入力欄で入力中の時は触らない (その入力が次の保存で題になる)
+                // 題を打っている間と、送った後に題の続きを打っていた時は触らない (打った題が次の保存で題になる・イシュー#1189)
                 const tIn = document.getElementById('art-title');
-                if (ca && !(tIn && document.activeElement === tIn)) {
+                if (ca && this._artOpenSnap) this._artOpenSnap.title = ca.title; // 別の版の題は「開いた時の姿に戻す」でも残す
+                if (ca && this._artInlineBlockId !== '__title' && !(tIn && document.activeElement === tIn) && !this._artTitleTypedSince(ca.title)) {
                     this._artDraft.title = ca.title;
-                    if (this._artOpenSnap) this._artOpenSnap.title = ca.title; // 別の版の題は「開いた時の姿に戻す」でも残す
                     if (tIn) tIn.value = ca.title || '';
                     this._artSyncHeadTitle();
                     if (!this._artTyping()) this._artRenderBlocks();
