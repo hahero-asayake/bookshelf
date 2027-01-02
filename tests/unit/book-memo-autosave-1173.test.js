@@ -3,7 +3,7 @@
 // どれでも、選ばない限り保存先へ書かない (両方の字が残る)。ハブ・GitHub・端末のフォルダの3つで同じ場合を回す。
 // 画面のクラス (js/screens/book-detail.js) を最小の取り付け先へ載せ、開く→打つ→時間を進める／閉じるの道を通す。保存の層は本物。
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { makeHub, makeGitHub } from './helpers/two-device-stores.js';
+import { makeHub, makeGitHub, makeFolder } from './helpers/two-device-stores.js';
 
 const MEMO = 'private/books/B1__本.md';
 const DRAFT = 'bookshelf_memo_draft_';
@@ -27,34 +27,6 @@ beforeAll(async () => {
     await import('../../js/storage.js');
     await import('../../js/screens/book-detail.js');
 });
-
-// 端末のフォルダの模擬 (tests/unit/local-changed-stops-1162.test.js と同じ作り)
-function makeFolder() {
-    const files = new Map();
-    const notFound = () => Object.assign(new Error('not found'), { name: 'NotFoundError' });
-    const handle = (prefix) => ({
-        async getDirectoryHandle(name, { create = false } = {}) {
-            const p = `${prefix}${name}/`;
-            if (!create && ![...files.keys()].some((k) => k.startsWith(p))) throw notFound();
-            return handle(p);
-        },
-        async getFileHandle(name, { create = false } = {}) {
-            const p = `${prefix}${name}`;
-            if (!files.has(p) && !create) throw notFound();
-            if (!files.has(p)) files.set(p, '');
-            return {
-                getFile: async () => ({ text: async () => files.get(p) }),
-                createWritable: async () => { let buf = ''; return { write: async (t) => { buf += t; }, close: async () => { files.set(p, buf); F.log.push('PUT 200'); } }; }
-            };
-        },
-        async removeEntry(name) { if (!files.delete(`${prefix}${name}`)) throw notFound(); }
-    });
-    const F = {
-        log: [], seed: async (p, text) => { files.set(p, text); }, remove: async (p) => { files.delete(p); }, text: (p) => files.get(p),
-        device() { const adapter = new globalThis.LocalFSAdapter(); adapter.setDirHandle(handle('')); return { adapter, storage: new window.BookshelfStorage(adapter) }; }
-    };
-    return F;
-}
 
 function mountDom() {
     document.body.innerHTML = `<div id="book-detail-pane"></div><div id="book-memo-modal" class="modal">
@@ -438,6 +410,46 @@ describe.each(STORES)('#1173 %s: 読書ノートの自動の保存', (_name, mak
         });
         it('移動の中身を読んだ後に、空の本文の送信が終わる', async () => {
             await rename(); app._bookMemoEditorContext = null; await syncMoves(() => close(app)); await expectEmpty();
+        });
+    });
+
+    // 題を変えて書き、まとめ保存の前に題を元へ戻す (#1198)。記録の列ごとの場合は book-memo-rename-back-1198.test.js。ここは読書ノートの保存の2つの道から通す
+    describe.each([['frontmatter 無し', '古い中身'], ['frontmatter 有り', '---\ntitle: 本\n---\n古い中身']])('#1198 題を変えて書き、まとめ保存の前に題を戻す・%s', (_f, text) => {
+        const NEW = 'private/books/B1__新しい題.md';
+        const rename = (from, to, title) => { app.storage.queueBookMemoMove(from, to); app.books[0].title = title; };
+        const expectShown = async (want) => {
+            await syncMoves(); await syncMoves();
+            expect(R.text(MEMO)).toContain(want); expect(R.text(MEMO)).not.toContain('古い中身'); expect(R.text(NEW)).toBeUndefined();
+            expect(JSON.parse(localStorage.getItem(MOVES) || '[]')).toEqual([]);
+            await open(app); if (want) expect(app._bookMemoEditor.value()).toBe(want); expect(app._bookMemoEditor.value()).not.toContain('古い中身');
+        };
+        beforeEach(async () => { await R.seed(MEMO, text); app.userData.notes.B1 = { memo: '', rating: 0, hasDetailMemo: true }; rename(MEMO, NEW, '新しい題'); });
+        it.each([['書いた字', '新しい字'], ['空', '']])('開いて打って閉じた時 (%s)', async (_n, want) => {
+            await open(app); expect(app._bookMemoEditor.value()).toBe('古い中身'); type(app, want); await close(app);
+            rename(NEW, MEMO, '本'); await expectShown(want);
+        });
+        it('起動の後の送り直しで届いた時', async () => {
+            putDraft({ asin: 'B1', dest: DEST, title: '新しい題', body: '新しい字', base: '古い中身' });
+            await app._bookMemoRecoverDrafts(); expect(R.text(NEW)).toContain('新しい字');
+            rename(NEW, MEMO, '本'); await expectShown('新しい字');
+        });
+        it('開いている間に題がまた替わり、送る前に読み直して届いた時', async () => {
+            const THIRD = 'private/books/B1__別の題.md';
+            await open(app); type(app, '新しい字'); rename(NEW, THIRD, '別の題');
+            // 本文は同じで、全文だけが替わっている。GitHub は開いている間は相手の変更を読み直さないので、この形にならない
+            if (_name !== 'GitHub') await R.seed(MEMO, '---\ntitle: 本\nupdated: 後\n---\n古い中身');
+            await close(app); expect(R.text(THIRD)).toContain('新しい字');
+            rename(THIRD, MEMO, '本'); await expectShown('新しい字'); expect(R.text(THIRD)).toBeUndefined();
+        });
+        it.each([['この端末の内容で上書き', 'local', '自分の字'], ['保存先の内容を読み込んで続きを書く', 'remote', '相手の字の続き']])('食い違いの箱で選んだ後に届いた時 (%s)', async (_n, choice, want) => {
+            await R.remove(MEMO); app = makeApp(R.device().storage); app.books[0].title = '新しい題';
+            await open(app); type(app, '自分の字'); await R.seed(MEMO, text.replace('古い中身', '相手の字'));
+            await wait(10500); await app._bookMemoSettled(); expect(R.text(NEW)).toBeUndefined(); // 食い違いで止まっている
+            app._showConflictChoiceDialog = vi.fn(async () => choice);
+            if (choice === 'remote') { await app._bookMemoRetry(); expect(app._bookMemoEditor.value()).toBe('相手の字'); type(app, want); }
+            await close(app); expect(app._showConflictChoiceDialog).toHaveBeenCalledTimes(1); expect(R.text(NEW)).toContain(want);
+            rename(NEW, MEMO, '本'); await expectShown(want);
+            if (choice === 'local') expect(R.text(MEMO)).not.toContain('相手の字');
         });
     });
 });

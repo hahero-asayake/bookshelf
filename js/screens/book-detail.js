@@ -1045,8 +1045,10 @@ class _BookDetailMethods {
         }
         // frontmatter はアプリ内では見せない (ADR-024)。保存時に再結合するため保持
         this._bookMemoFrontmatter = frontmatter;
-        // 自動の保存の状態 (イシュー#1173)。clean = 届いている状態に当たるエディタの本文 (新しい時はテンプレートのまま)
-        const st = { asin, title: book.title, dest: this._bookMemoDest(), base, clean: body, tplBody: openedNew ? body : null, openedNew, frontmatter, body, editor: null, timer: null, sending: null, again: false, stopped: false, failed: false, askedOnClose: false };
+        // 自動の保存の状態 (イシュー#1173)。clean = 届いている状態に当たるエディタの本文 (新しい時はテンプレートのまま)。
+        // seen = base を読んだ (書いた) 時のファイルの全文。base と一緒に進め、確かめていない間は null (題を変えた後に残る元のファイルが、
+        // 自分の古い写しかを見分けるため、書く時に保存の層へ渡す・イシュー#1198)
+        const st = { asin, title: book.title, dest: this._bookMemoDest(), base, seen: existing, clean: body, tplBody: openedNew ? body : null, openedNew, frontmatter, body, editor: null, timer: null, sending: null, again: false, stopped: false, failed: false, askedOnClose: false };
         // 端末の書きかけ (K8): 保存先と同じなら消す。保存先が書きかけの元のままなら本文に入れて送る。どちらでもなければ本文に入れ、送らずに箱を1回出す
         const draft = this._bookMemoUnsent(asin, st.dest);
         let resend = false;
@@ -1055,7 +1057,7 @@ class _BookDetailMethods {
             else {
                 st.body = draft.body;
                 if ((draft.base ?? null) === base) resend = true;
-                else { st.stopped = true; st.base = draft.base ?? null; } // 元は書きかけの元のまま。今の保存先を元にすると、選ばずに閉じた後の送り直しが相手の字へ上書きする
+                else { st.stopped = true; st.base = draft.base ?? null; st.seen = null; } // 元は書きかけの元のまま。今の保存先を元にすると、選ばずに閉じた後の送り直しが相手の字へ上書きする
                 if (draft.memory) this._bookMemoDraftPut(st, st.body); // 前は端末に書けなかった分。書けるようになっていれば残す
             }
         }
@@ -1279,9 +1281,11 @@ class _BookDetailMethods {
             const changed = this._bookMemoHeld(st); // 読んでいる間に替わった
             if (changed) return changed;
             if (this._bookMemoTitle(st) !== title) return this._bookMemoSendOnce(st);
+            st.seen = now;
         }
+        const text = BookshelfStorage.joinFrontmatter(st.frontmatter, body);
         try {
-            await this.storage.writeBookMemo(st.asin, title, BookshelfStorage.joinFrontmatter(st.frontmatter, body));
+            await this.storage.writeBookMemo(st.asin, title, text, { seen: st.seen });
         } catch (e) {
             console.error('読書ノートの保存に失敗:', e);
             if (StorageAdapter.isRemoteConflict(e)) {
@@ -1298,6 +1302,7 @@ class _BookDetailMethods {
         st.title = title;
         if (this._bookMemoLive(st) && this._bookMemoEditorContext) this._bookMemoEditorContext.title = title;
         st.base = body;
+        st.seen = text;
         st.clean = shown;
         // 端末に書けなかった時に残っている書きかけは、送った本文より古い写しなので消す (残すと、後の送り直しが新しい字へ上書きする)。
         // それ以外で書きかけを消すのは、送った本文と同じ時だけ。送っている間に打った字が入っていたら、元 (base) だけ進めて残す
@@ -1453,19 +1458,21 @@ class _BookDetailMethods {
         const read = existing == null ? null : BookshelfStorage.splitFrontmatter(existing);
         const remote = read ? read.body : null;
         const last = this._bookMemoLast?.get(d.asin);
-        const arrived = () => { // 閉じた後に残る控えにも、届いた事を写す
+        const arrived = (text) => { // 閉じた後に残る控えにも、届いた事を写す (text = 保存先に在るファイルの全文)
             if (!last || last.dest !== d.dest || last.base !== (d.base ?? null)) return;
             last.base = d.body;
+            last.seen = text;
             if (this._bookMemoOut(last, last.body) === d.body) last.clean = last.body;
         };
         const drop = () => { try { localStorage.removeItem(key); } catch (_) { /* 続ける */ } };
-        if (remote != null && d.body === remote) { arrived(); drop(); return; }
+        if (remote != null && d.body === remote) { arrived(existing); drop(); return; }
         if ((d.base ?? null) !== remote) return; // 相手も変えていた: 黙って残す。開いた時に箱を出す
         if (remote == null && !d.body.trim()) { drop(); return; }
         const frontmatter = read ? read.frontmatter
             : BookshelfStorage.splitFrontmatter(this.storage.buildBookMemoTemplate(book, this.pluginAPI?.getBookMemoTemplateBody?.(book))).frontmatter;
-        await this.storage.writeBookMemo(d.asin, title, BookshelfStorage.joinFrontmatter(frontmatter, d.body));
-        arrived();
+        const text = BookshelfStorage.joinFrontmatter(frontmatter, d.body);
+        await this.storage.writeBookMemo(d.asin, title, text, { seen: existing });
+        arrived(text);
         // 送っている間に書きかけが変わっていたら (別のタブ)、元だけ進めて残す
         let now = null;
         try { now = JSON.parse(localStorage.getItem(key)); } catch (_) { now = null; }
@@ -1542,6 +1549,7 @@ class _BookDetailMethods {
             // この端末の内容で上書き: 読み直した今の保存先を元にして送る
             const body = remote == null ? null : BookshelfStorage.splitFrontmatter(remote).body;
             st.base = body;
+            st.seen = remote;
             if (body != null) st.clean = body;
             st.stopped = false;
             this._bookMemoDraftPut(st, this._mdeValue(editor));
@@ -1569,7 +1577,7 @@ class _BookDetailMethods {
         this._bookMemoInitial = body;
         const st = this._bookMemoAuto;
         if (st && st.editor === editor) {
-            Object.assign(st, { base, clean: body, tplBody: openedNew ? body : null, openedNew, frontmatter, body, stopped: false, failed: false, snap: body }); // 控えも取り直す＝「戻す」で相手の分を消さない
+            Object.assign(st, { base, seen: remote, clean: body, tplBody: openedNew ? body : null, openedNew, frontmatter, body, stopped: false, failed: false, snap: body }); // 控えも取り直す＝「戻す」で相手の分を消さない
             this._bookMemoDraftDrop(st.asin, st.dest);
         }
         editor.value(body);

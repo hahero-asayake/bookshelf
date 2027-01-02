@@ -1,6 +1,6 @@
 // 2台 (または別の端末の書き込み) が同じ保存先を使う単体テストの、保存先の模擬 (イシュー#1157 から移した・#1162)。
-// 使う側が js/storage-adapter.js・hub-adapter.js・github-adapter.js・storage.js を先に import しておく (window に載る物を使う)。
-// makeHub() / makeGitHub() → { seed(path, text), remove(path), text(path), device() → { adapter, storage }, log }。呼ぶと globalThis.fetch を差し替える
+// 使う側が js/storage-adapter.js・hub-adapter.js・github-adapter.js・local-fs-adapter.js・storage.js のうち要る物を先に import しておく (window に載る物を使う)。
+// makeHub() / makeGitHub() / makeFolder() → { seed(path, text), remove(path), text(path), device() → { adapter, storage }, log }。makeHub と makeGitHub は呼ぶと globalThis.fetch を差し替える
 import worker from './mock-hub.js';
 
 const KEY = 'hk_abc123'; const UID = 'u1';
@@ -79,4 +79,32 @@ export function makeGitHub() {
         seed: async (p, text) => { put(p, text); }, remove: async (p) => { files.delete(p); }, text: (p) => files.get(p)?.text,
         device() { const adapter = new globalThis.GitHubAdapter({ owner: 'o', repo: 'r', token: 't' }); adapter._shaCacheEnabled = true; return { adapter, storage: new window.BookshelfStorage(adapter) }; }
     });
+}
+
+// ===== 端末のフォルダ (本物の File System Access API と同じく、create で空のファイルができ、close で中身が入る。イシュー#1173 から移した・#1198) =====
+export function makeFolder() {
+    const files = new Map();
+    const notFound = () => Object.assign(new Error('not found'), { name: 'NotFoundError' });
+    const handle = (prefix) => ({
+        async getDirectoryHandle(name, { create = false } = {}) {
+            const p = `${prefix}${name}/`;
+            if (!create && ![...files.keys()].some((k) => k.startsWith(p))) throw notFound();
+            return handle(p);
+        },
+        async getFileHandle(name, { create = false } = {}) {
+            const p = `${prefix}${name}`;
+            if (!files.has(p) && !create) throw notFound();
+            if (!files.has(p)) files.set(p, '');
+            return {
+                getFile: async () => ({ text: async () => files.get(p) }),
+                createWritable: async () => { let buf = ''; return { write: async (t) => { buf += t; }, close: async () => { files.set(p, buf); F.log.push('PUT 200'); } }; }
+            };
+        },
+        async removeEntry(name) { if (!files.delete(`${prefix}${name}`)) throw notFound(); }
+    });
+    const F = {
+        log: [], seed: async (p, text) => { files.set(p, text); }, remove: async (p) => { files.delete(p); }, text: (p) => files.get(p),
+        device() { const adapter = new globalThis.LocalFSAdapter(); adapter.setDirHandle(handle('')); return { adapter, storage: new window.BookshelfStorage(adapter) }; }
+    };
+    return F;
 }
