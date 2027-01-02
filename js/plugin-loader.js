@@ -348,7 +348,9 @@ class BookshelfPluginLoader {
                 if (typeof activate === 'function') {
                     // スコープ付き API を渡す（unloadPlugin で一括解除可能にする）
                     const scopedApi = window.bookshelfAPI.forPlugin(id);
-                    const result = await activate(scopedApi, manifest);
+                    // 起動の頭で先に当てた見た目を、動かすのと同時に本物へ渡す (イシュー#1213)
+                    const run = () => activate(scopedApi, manifest);
+                    const result = await (window.BootLook ? window.BootLook.handOver(id, run) : run());
                     deactivate = (result && typeof result.deactivate === 'function')
                         ? result.deactivate
                         : (typeof mod.deactivate === 'function' ? mod.deactivate : null);
@@ -361,6 +363,7 @@ class BookshelfPluginLoader {
             this.loaded.set(id, { manifest, deactivate, module: mod });
             this.failedToLoad.delete(id);
             this.failReasons.delete(id);
+            window.BootLook?.note(id, manifest); // 次に開いた時のために、今の見た目を控える (イシュー#1213)
             console.log(`[pluginLoader] ${id} v${manifest.version || '?'} 読み込み完了`);
         } catch (e) {
             console.error(`[pluginLoader] ${id} 読み込み失敗:`, e);
@@ -377,6 +380,7 @@ class BookshelfPluginLoader {
      * - 設定からは外さない（呼び出し側が settings.enabledPlugins を更新する）
      */
     async unloadPlugin(id) {
+        window.BootLook?.forget(id); // 読めずに動いていない物を切った時も、控えを消す (イシュー#1213)
         const entry = this.loaded.get(id);
         if (!entry) return false;
         if (typeof entry.deactivate === 'function') {
@@ -493,9 +497,7 @@ class BookshelfPluginLoader {
     async uninstall(pluginId) {
         if (!this._isReady()) throw new Error('保存先が未接続です');
         // 先に即時アンロードして UI / イベントハンドラを解除
-        if (this.loaded.has(pluginId)) {
-            await this.unloadPlugin(pluginId);
-        }
+        await this.unloadPlugin(pluginId);
 
         // plugins/<id>/ 配下の全ファイルを batch delete でまとめて消す (GitHub なら 1 commit)
         const pluginDir = `plugins/${pluginId}`;

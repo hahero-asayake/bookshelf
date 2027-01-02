@@ -474,7 +474,7 @@ class VirtualBookshelf {
                 // その間 #loading が残っていた (約6秒・止まったままなら約51秒)。後で読込が通った時 (電波が戻った時・状態バーと
                 // 同期欄の「再試行」) に、読込の成功の終わりの _runStartupTailIfPending が1回だけ流す (イシュー#677)
                 // 保存先を決める窓が出ている間も流さない: 拡張が、前の人の控えを読んでこの保存先の物と混ぜる。選んだ後に流す (イシュー#1166)
-                if (this._initLoadFailed || this._startupTailWaits()) { this._startupTailPending = true; this.dashboard?.dropReserve({ failed: !!this._initLoadFailed }); this._showDestinationNotice(); return; }
+                if (this._initLoadFailed || this._startupTailWaits()) { this._startupTailPending = true; this.dashboard?.dropReserve({ failed: !!this._initLoadFailed }); window.BootLook?.settle(); this._showDestinationNotice(); return; }
                 try { await this._runStartupTail(); } finally { this._showDestinationNotice(); }
             };
             const startRouter = () => {
@@ -522,6 +522,7 @@ class VirtualBookshelf {
             }
         } catch (error) {
             console.error('初期化エラー:', error);
+            window.BootLook?.settle(); // プラグインを読まないので、先に当てた見た目を外す (イシュー#1213)
             this.showError('データの読み込みに失敗しました。');
             this.hideLoading();
         }
@@ -6972,6 +6973,8 @@ class VirtualBookshelf {
         this._pluginsLoadedOnce = true;
         // 場所取りの枠を消し、ウィジェットが1つも無いホームはここで空の形を出す (イシュー#1188・#1205)。読めた時は、次に開いた時のために高さを控える
         this.dashboard?.onPluginsLoaded({ read: !!this.pluginLoader && this._isSyncReady() && !this.pluginLoader.lastListFailed });
+        // 先に当てた見た目のうち、渡す相手が居なかった物を外す (イシュー#1213)
+        window.BootLook?.settle(this.pluginLoader, this.userData?.settings?.disabledPlugins);
         this._onPluginsLoaded(); // 先に開いていたプラグインのページを描き直す (イシュー#1165)
         this._retryPendingSmartRoute();
     }

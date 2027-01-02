@@ -3004,7 +3004,7 @@ class _SettingsMethods {
             const installed = await this.pluginLoader.listInstalledPlugins({ refresh: true });
             const target = installed.find(p => p.id === id);
             if (target) await this.pluginLoader._loadPlugin(target);
-        } else if (!enabled && this.pluginLoader.loaded.has(id)) {
+        } else if (!enabled) { // 読めずに動いていない物も通す (次に開いた時の見た目の控えを消す・イシュー#1213)
             await this.pluginLoader.unloadPlugin(id);
         }
     }

@@ -34,6 +34,7 @@
         { key: 'bookshelf_iconCacheV2_lucide1720', kind: 'cache' },
         { key: 'pluginContribCacheV1', kind: 'cache' },
         { key: 'bookshelf_homeReserve_v1', kind: 'cache' },
+        { key: 'bookshelf_bootLook_v1', kind: 'cache' },
         { key: 'bookshelf_errReport_v1', kind: 'cache' },
         { key: 'virtualBookshelf_deviceSettings', kind: 'device' },
         { key: 'bookshelf.palette.recent', kind: 'device' },

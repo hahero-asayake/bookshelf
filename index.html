@@ -84,6 +84,46 @@
             if (ios && !standalone) cl.add('bs-env-a2hs');
         })();
     </script>
+    <!-- 前に開いた時に、見た目を変えるプラグイン (暗い配色など) が当てていた CSS と body の class を、最初の描画の前に当てる (イシュー#1213)。
+         プラグインは保存先を読んでから動くので、当てないと、それまでの間は元の配色で描かれる。控えが無い人には何もしない。
+         控える・本物へ渡す・消すのは js/ui/boot-look.js。外す関数はここの1つだけで、js が読めない時のために、30秒たったらここで外す。 -->
+    <script>
+        (function () {
+            var all = function () { return Array.prototype.slice.call(document.querySelectorAll('style[data-boot-look]')); };
+            // id を渡さなければ全部外す
+            var off = function (id) {
+                all().forEach(function (st) {
+                    if (id !== undefined && st.getAttribute('data-boot-look') !== id) return;
+                    if (document.body) {
+                        (st.getAttribute('data-cls') || '').split(' ').forEach(function (c) { if (c) document.body.classList.remove(c); });
+                        document.body.removeAttribute('data-boot-hold');
+                    }
+                    st.remove();
+                });
+            };
+            window.__bootLook = { off: off };
+            try {
+                var rec = JSON.parse(localStorage.getItem('bookshelf_bootLook_v1') || 'null');
+                if (!rec || rec.v !== 1 || !rec.looks || !rec.looks.length) return;
+                setTimeout(function () { off(); }, 30000);
+                rec.looks.forEach(function (l) {
+                    var st = document.createElement('style');
+                    st.setAttribute('data-boot-look', l.id);
+                    st.setAttribute('data-cls', l.cls.join(' '));
+                    st.textContent = l.css;
+                    document.head.appendChild(st);
+                });
+                var put = function () {
+                    if (!document.body) return false;
+                    all().forEach(function (st) { st.getAttribute('data-cls').split(' ').forEach(function (c) { if (c) document.body.classList.add(c); }); });
+                    return true;
+                };
+                if (put()) return;
+                var mo = new MutationObserver(function () { if (put()) mo.disconnect(); });
+                mo.observe(document.documentElement, { childList: true });
+            } catch (_) { off(); }
+        })();
+    </script>
 
     <!-- EasyMDE (アプリ内 Markdown エディタ) は起動時に読み込まない。106KB(css+js)が
          初回表示に不要なため、長文メモのアプリ内エディタを開く時だけ動的読み込みする
@@ -1614,8 +1654,8 @@
     <script defer src="js/github-adapter.js?v=2027010330"></script>
     <script defer src="js/github-auth.js?v=2026122810"></script>
     <script defer src="js/hub-adapter.js?v=2027010330"></script>
-    <script defer src="js/sync-config.js?v=2027010291"></script>
-    <script defer src="js/device-keys.js?v=2027010320"></script>
+    <script defer src="js/sync-config.js?v=2027010381"></script>
+    <script defer src="js/device-keys.js?v=2027010381"></script>
     <script defer src="js/hub-auth.js?v=2027010203"></script>
     <script defer src="js/storage.js?v=2027010393"></script>
     <script defer src="js/book-manager.js?v=2027010410"></script>
@@ -1634,7 +1674,9 @@
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
     <script defer src="js/smart-shelves.js?v=2026121602"></script>
     <script defer src="js/plugin-api.js?v=2027010291"></script>
-    <script defer src="js/plugin-loader.js?v=2027010290"></script>
+    <!-- イシュー#1213: 見た目を変えるプラグインの形の控え。sync-config.js の後・plugin-loader.js の前に読む -->
+    <script defer src="js/ui/boot-look.js?v=2027010381"></script>
+    <script defer src="js/plugin-loader.js?v=2027010381"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2027010350"></script>
     <script defer src="js/nav-state.js?v=2027010390"></script>
@@ -1645,7 +1687,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010410"></script>
+    <script defer src="js/bookshelf.js?v=2027010411"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1658,7 +1700,7 @@
     <script defer src="js/screens/article-editor.js?v=2027010420"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2027010390"></script>
+    <script defer src="js/screens/settings.js?v=2027010391"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2027010394"></script>

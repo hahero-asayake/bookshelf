@@ -27,6 +27,8 @@
 const SYNC_CONFIG_KEY = 'bookshelf_sync';
 // 保存先との衝突中の印 (3択でまだ「再読込」を選んでいない。イシュー#616)
 const SYNC_CONFLICT_KEY = 'virtualBookshelf_syncConflict';
+// 前に開いた時の見た目の控え。書くのは js/ui/boot-look.js・保存先が替わったらここで消す (イシュー#1213)
+const BOOT_LOOK_KEY = 'bookshelf_bootLook_v1';
 // 保存先を切り替える前の状態の控え ({ to, prev: { method, methodChosen, github }, at })。空の保存先の確認で
 // 「キャンセル」を選んだ時に戻す先。書くのは setMethod だけ・新しい保存先が決まったら消す (イシュー#1150)
 const SYNC_PREV_KEY = 'bookshelf_syncPrev';
@@ -67,7 +69,7 @@ class SyncConfigManager {
         localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(config));
         // 保存先を切り替えたら、前の保存先との衝突中の印は外す (端末内の編集と pendingSync はそのまま新しい保存先へ送る・イシュー#616)
         const dest = SyncConfigManager.destinationKey(config);
-        if (before !== dest) SyncConfigManager.clearConflict();
+        if (before !== dest) { SyncConfigManager.clearConflict(); SyncConfigManager.clearBootLook(); }
         // 控えの切り替え先と違う保存先になったら (ログアウト・切断・別のアカウント)、前の状態の控えは使わない (イシュー#1150)
         const pending = SyncConfigManager._pendingSwitch();
         if (pending && pending.to !== dest) SyncConfigManager.settlePendingSwitch();
@@ -76,6 +78,7 @@ class SyncConfigManager {
     static clear() {
         localStorage.removeItem(SYNC_CONFIG_KEY);
         SyncConfigManager.clearConflict();
+        SyncConfigManager.clearBootLook();
         SyncConfigManager.settlePendingSwitch();
     }
 
@@ -103,6 +106,11 @@ class SyncConfigManager {
 
     static clearConflict() {
         try { localStorage.removeItem(SYNC_CONFLICT_KEY); } catch (e) {}
+    }
+
+    /** 前に開いた時の見た目の控え (js/ui/boot-look.js) を消す。別の保存先の人の画面に、前の人の配色を先に当てない (イシュー#1213) */
+    static clearBootLook() {
+        try { localStorage.removeItem(BOOT_LOOK_KEY); } catch (e) {}
     }
 
     /** 保存先を自分で決めたか。未設定なら UI はハブ推し表示にする (ADR-056 追補2)。
