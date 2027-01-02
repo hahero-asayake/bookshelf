@@ -5,7 +5,7 @@
 // (g) だけ GitHub の模擬 (helpers/gate-github.js)。
 import { createHash } from 'node:crypto';
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, pressOnPluginPage } from './helpers/settings.js';
 import { bootWithPluginStore, samplePlugin, loadedPluginIds, PINNED_MEMO_PRESENT } from './helpers/plugin-store.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
@@ -50,7 +50,7 @@ async function boot(page, files) {
     await expect.poll(() => page.evaluate(() => Array.isArray(window.bookshelf?.pluginLoader?.standardUpdates)), { timeout: 20_000 }).toBe(true);
     return mock;
 }
-const card = (page, id) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${id}"]`);
+const card = (page, id) => page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${id}"]`);
 const hint = (page) => page.locator('#settings-master .settings-cat[data-cat="plugins-section"] .settings-cat-ds');
 const snapshot = (store, skipId) => Object.fromEntries([...store.entries()].filter(([p]) => !p.startsWith(`plugins/${skipId}/`)));
 
@@ -72,12 +72,14 @@ test('(a)(f)(h) .seed 無し・古い版: 入口に件数→一覧に印→押�
     // (f) 標準でない物には印が出ず、削除ボタンが出る
     for (const id of ['reading-goal', 'csv-export']) {
         await expect(card(page, id).locator('.plugin-update-badge')).toHaveCount(0);
-        await expect(card(page, id).locator('.plugin-card-update')).toHaveCount(0);
-        await expect(card(page, id).locator('.plugin-card-uninstall')).toBeVisible();
+        await card(page, id).locator('.plugin-row-open').click();
+        await expect(page.locator('#plugin-page-body [data-act="delete"]')).toBeVisible();
+        await expect(page.locator('#plugin-page-body [data-act="update"]')).toHaveCount(0);
+        await page.locator('#plugins-page-back').click();
     }
     const before = snapshot(store, 'dark-theme');
 
-    await card(page, 'dark-theme').locator('.plugin-card-update').click();
+    await pressOnPluginPage(page, 'dark-theme', 'update');
     const cfm = page.locator('.cfm-overlay');
     await expect(cfm).toBeVisible();
     await expect(cfm.locator('.cfm-title')).toContainText('を更新しますか？');
@@ -99,7 +101,7 @@ test('(a)(f)(h) .seed 無し・古い版: 入口に件数→一覧に印→押�
 test('(b) .seed 在り・未編集・配布が新しい: 確かめ無しで入る', async ({ page }) => {
     const { store } = await boot(page, storeFiles({ 'highlights-builtin': oldSeeded('highlights-builtin') }));
     await openPluginList(page);
-    await card(page, 'highlights-builtin').locator('.plugin-card-update').click();
+    await pressOnPluginPage(page, 'highlights-builtin', 'update');
     await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();
     await expect(page.locator('.cfm-overlay')).toHaveCount(0);
     await expect.poll(() => store.get('plugins/highlights-builtin/index.js')).toBe(samplePlugin('highlights-builtin')['index.js']);
@@ -110,13 +112,15 @@ test('(c) .seed 在り・編集済み: 確かめが出て、キャンセルな�
     await openPluginList(page);
     const before = Object.fromEntries(store);
     const w0 = writes.length;
-    await card(page, 'series-grouping').locator('.plugin-card-update').click();
+    await pressOnPluginPage(page, 'series-grouping', 'update');
     const cfm = page.locator('.cfm-overlay');
     await expect(cfm).toBeVisible();
     await cfm.locator('.cfm-cancel').click();
     await expect(cfm).toHaveCount(0);
     expect(writes.slice(w0).filter((w) => w.path.startsWith('plugins/'))).toEqual([]);
     expect(Object.fromEntries(store)).toEqual(before);
+    await expect(page.locator('#plugin-page-body [data-act="update"]')).toBeVisible();
+    await page.locator('#plugins-page-back').click();
     await expect(card(page, 'series-grouping').locator('.plugin-update-badge')).toBeVisible();
 });
 
@@ -124,7 +128,6 @@ test('(d) 全部同じ: 印0・入口は元の説明', async ({ page }) => {
     await boot(page, storeFiles());
     await openPluginList(page);
     await expect(page.locator('#plugin-list-section .plugin-update-badge')).toHaveCount(0);
-    await expect(page.locator('#plugin-list-section .plugin-card-update')).toHaveCount(0);
     await expect(hint(page)).toHaveText(DEFAULT_DESC);
 });
 
@@ -134,11 +137,11 @@ test('(e) 無効の標準にも印が出て、受け入れ後も無効のまま'
     const { store } = await boot(page, files);
     await openPluginList(page);
     await expect(card(page, 'memo-templates').locator('.plugin-update-badge')).toBeVisible();
-    await card(page, 'memo-templates').locator('.plugin-card-update').click();
+    await pressOnPluginPage(page, 'memo-templates', 'update');
     await page.locator('.cfm-overlay .cfm-ok').click();
     await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();
     await expect.poll(() => store.get('plugins/memo-templates/index.js')).toBe(samplePlugin('memo-templates')['index.js']);
-    await expect(card(page, 'memo-templates').locator('.plugin-toggle-input')).not.toBeChecked();
+    await expect(card(page, 'memo-templates').locator('[data-toggle-plugin]')).not.toBeChecked();
     expect(await loadedPluginIds(page)).not.toContain('memo-templates');
     expect(await page.evaluate(() => window.bookshelf.userData.settings.disabledPlugins)).toContain('memo-templates');
 });
@@ -154,7 +157,7 @@ test('(g) GitHub の保存先: .seed 無し・古い版を押して入れると�
     await expect.poll(() => page.evaluate(() => Array.isArray(window.bookshelf?.pluginLoader?.standardUpdates)), { timeout: 20_000 }).toBe(true);
     await openPluginList(page);
     await expect(page.locator('#plugin-list-section .plugin-update-badge')).toHaveCount(1);
-    await card(page, 'dark-theme').locator('.plugin-card-update').click();
+    await pressOnPluginPage(page, 'dark-theme', 'update');
     await page.locator('.cfm-overlay .cfm-ok').click();
     await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();
     const d = samplePlugin('dark-theme');

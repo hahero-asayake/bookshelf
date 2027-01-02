@@ -275,8 +275,8 @@ test.describe('設定の形 幅1280×800', () => {
             await expect(cat(page, 'account')).toBeVisible();
         }
         await cat(page, 'plugins').click();
-        await expect(page.locator('#plugins-page .plugin-group-grid').first()).toBeVisible();
-        boxes.プラグイン = await rect(page.locator('#plugins-page .plugin-group-grid').first());
+        await expect(page.locator('#plugins-page .ui-box').first()).toBeVisible();
+        boxes.プラグイン = await rect(page.locator('#plugins-page .ui-box').first());
         await page.locator('#sidebar-manage-bookshelves').click();
         await expect(page.locator('#bookshelves-list')).toBeVisible();
         boxes.本棚管理 = await rect(page.locator('#bookshelves-list'));

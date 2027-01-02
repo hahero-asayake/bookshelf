@@ -287,6 +287,26 @@ describe('createNav: 遅れて届く自分の go の着地 (イシュー#892)', 
     });
 });
 
+// イシュー#1165: 今の面の上に積む行き先 (landOver) へ hash を手で替えた時
+describe('createNav: hash を替えて、今の面の上に1つだけ積む (landOver)', () => {
+    for (const over of [null, 'plugins-page']) {
+        it(over ? '面を閉じずに1つ足し、着いたエントリに写しを書く' : 'landOver が null なら今までどおり面を閉じる', async () => {
+            const { H, L, D } = env('');
+            const closed = [], opened = [];
+            const nav = N.createNav(null, { history: H, location: L, document: D, parse, landOver: () => over, reopeners: (id) => () => { opened.push(id); } });
+            nav.boot();
+            nav.open('settings-modal', null, () => { closed.push('settings-modal'); return true; });
+            H.state = null; L.hash = '#/bookshelf/all'; H.calls.length = 0; // 手で替えた hash = 段の無い新しいエントリ
+            await nav.onPopstate({ state: null });
+            expect(closed).toEqual(over ? [] : ['settings-modal']);
+            expect(opened).toEqual(over ? [over] : []);
+            expect(nav.state.faces.map((f) => f.id)).toEqual(over ? ['settings-modal', over] : []);
+            expect(H.calls.map((c) => c[0])).toEqual(over ? ['replace'] : []);
+            if (over) expect(H.state.nav.faces.map((f) => f.id)).toEqual(['settings-modal', over]);
+        });
+    }
+});
+
 // イシュー#1110: アプリの最初のエントリより前 (アプリの外) へ戻らない
 const parse1110 = (h) => (h === '#/settings' ? { view: 'settings' } : h === '#/plugins' ? { view: 'plugins' } : parse892(h));
 const landedState = (view, faces, seq = 3) => N.historyState(N.snapshot({ view: 'main', route: { view }, book: null, faces, source: 'ui' }, seq));

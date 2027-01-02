@@ -5,7 +5,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 import { openCommandPalette } from './helpers/nav.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, openPluginAdd } from './helpers/settings.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { waitForBookMemoEditor, getBookMemoValue } from './helpers/book-memo.js';
 import { docExamplePlugins, docWidgetPlugin, readDoc } from './helpers/plugin-dev-doc.js';
@@ -26,7 +26,7 @@ async function runCommand(page, q, title) {
 /** 次に出る alert の字を受けて閉じる */
 const nextDialog = (page) => new Promise((resolve) => page.once('dialog', async (d) => { const m = d.message(); await d.accept(); resolve(m); }));
 
-const card = (page, id) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${id}"]`);
+const card = (page, id) => page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${id}"]`);
 const helloButton = (page) => page.locator('#header-controls [title="蔵書の数を見る"]');
 
 test.describe('プラグイン開発者向けガイドの見本', () => {
@@ -99,9 +99,9 @@ test.describe('プラグイン開発者向けガイドの見本', () => {
             await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
         });
 
-        await test.step('5章 設定: 設定 → プラグイン → same-author の「設定」で保存すると設定に載る', async () => {
+        await test.step('5章 設定: 設定 → プラグイン → same-author の行から保存すると設定に載る', async () => {
             await openSettingsByClick(page, 'plugins-section');
-            await card(page, 'same-author').locator('[data-settings-plugin]').click();
+            await card(page, 'same-author').locator('.plugin-row-open').click();
             await page.locator('#plugin-page-body input.limit').fill('3');
             await page.locator('#plugin-page-body button.save').click();
             await expect.poll(() => JSON.parse(store.get('private/settings.json') || '{}').pluginConfig?.['same-author']).toEqual({ limit: 3 });
@@ -134,9 +134,9 @@ test.describe('プラグイン開発者向けガイドの見本', () => {
 
         await test.step('無効にすると: hello のコマンド・ボタン・CSS が消える', async () => {
             await openSettingsByClick(page, 'plugins-section');
-            await expect(card(page, 'hello-bookshelf').locator('.plugin-toggle-input')).toBeChecked();
+            await expect(card(page, 'hello-bookshelf').locator('[data-toggle-plugin]')).toBeChecked();
             await card(page, 'hello-bookshelf').locator('.toggle-switch').click();
-            await expect(card(page, 'hello-bookshelf').locator('.plugin-toggle-input')).not.toBeChecked();
+            await expect(card(page, 'hello-bookshelf').locator('[data-toggle-plugin]')).not.toBeChecked();
             await expect.poll(() => loadedPluginIds(page)).not.toContain('hello-bookshelf');
             await page.keyboard.press('Escape');
             await expect(helloButton(page)).toHaveCount(0);
@@ -167,7 +167,7 @@ test.describe('プラグイン開発者向けガイドの見本', () => {
         expect(await loadedPluginIds(page)).not.toContain('my-first-plugin');
 
         await openSettingsByClick(page, 'plugins-section');
-        await page.locator('#plugin-add-advanced summary').click();
+        await openPluginAdd(page);
         await page.locator('#plugin-repo-url').fill(pasted);
         await page.locator('#install-plugin-btn').click();
         const cfm = page.locator('.cfm-overlay');

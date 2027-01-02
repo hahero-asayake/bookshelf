@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, pressOnPluginPage } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForBookMemoEditor, getBookMemoValue, setBookMemoValue } from './helpers/book-memo.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
@@ -82,10 +82,10 @@ test.describe('長文メモの既定のテンプレート (memo-templates・イ�
     test('2b: 設定の一覧で有効から無効へ切り替えると、コアの雛形に戻る (unregister の経路)', async ({ page }) => {
         await boot(page);
         await openSettingsByClick(page, 'plugins-section');
-        const card = page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="memo-templates"]');
-        await expect(card.locator('.plugin-toggle-input')).toBeChecked();
+        const card = page.locator('#plugin-list-section .plugin-row[data-plugin-id="memo-templates"]');
+        await expect(card.locator('[data-toggle-plugin]')).toBeChecked();
         await card.locator('.toggle-switch').click();
-        await expect(card.locator('.plugin-toggle-input')).not.toBeChecked();
+        await expect(card.locator('[data-toggle-plugin]')).not.toBeChecked();
         await expect.poll(() => loadedPluginIds(page)).not.toContain('memo-templates');
         await page.keyboard.press('Escape');
         const value = await openMemoFromDetail(page, 'B0PS000004');
@@ -122,9 +122,9 @@ test.describe('長文メモの既定のテンプレート (memo-templates・イ�
         await expect(page.locator('#book-detail-pane button', { hasText: '+ 感想' }).first()).toBeVisible();
 
         await openSettingsByClick(page, 'plugins-section');
-        const card = page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="memo-templates"]');
+        const card = page.locator('#plugin-list-section .plugin-row[data-plugin-id="memo-templates"]');
         await expect(card.locator('.plugin-update-badge')).toHaveText('更新あり');
-        await card.locator('.plugin-card-update').click();
+        await pressOnPluginPage(page, 'memo-templates', 'update');
         const cfm = page.locator('.cfm-overlay');
         await expect(cfm).toBeVisible();
         await cfm.locator('.cfm-ok').click();

@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { test, expect, blockExternalForTest } from './helpers/test-base.js';
-import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings, pressOnPluginPage } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
 import { writePinnedMemo } from './helpers/pinned-memo.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
@@ -38,7 +38,7 @@ async function fillMemo(page, text) {
     // 0.7.0 は面 (#md-face) で書く・古い版はカードの中の欄 (イシュー#990)
     await writePinnedMemo(page, page.locator('#dashboard-grid .dashboard-widget[data-widget-id^="pinned-memo"]').first(), text);
 }
-const pluginCard = (page, id) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${id}"]`);
+const pluginCard = (page, id) => page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${id}"]`);
 const readLocal = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
 const remoteText = (mock) => { const t = mock.store.get(REMOTE); return t ? JSON.parse(t).text : null; };
 const storedRows = (mock) => (JSON.parse(mock.store.get('private/main.json') || '{}').home || {}).widgets || [];
@@ -79,7 +79,7 @@ test('M1 (ハブ) 保存先の widget-pack が古い版の間は出ないが行�
     await openSettingsByClick(page, 'plugins-section');
     const pc = pluginCard(page, 'widget-pack');
     await expect(pc.locator('.plugin-update-badge')).toHaveText('更新あり');
-    await pc.locator('.plugin-card-update').click();
+    await pressOnPluginPage(page, 'widget-pack', 'update');
     await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();
     await expect.poll(() => mock.store.get('plugins/widget-pack/index.js')).toBe(samplePlugin('widget-pack')['index.js']);
     await page.keyboard.press('Escape');
@@ -120,7 +120,7 @@ test('M1 (GitHub) 保存先の widget-pack が古い版の間は出ないが行�
     await openSettingsByClick(page, 'plugins-section');
     const pc = pluginCard(page, 'widget-pack');
     await expect(pc.locator('.plugin-update-badge')).toHaveText('更新あり');
-    await pc.locator('.plugin-card-update').click();
+    await pressOnPluginPage(page, 'widget-pack', 'update');
     await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();
     await expect.poll(() => readGitHubFileForTest(gh, 'plugins/widget-pack/index.js'), { timeout: 20_000 }).toBe(samplePlugin('widget-pack')['index.js']);
     await page.keyboard.press('Escape');

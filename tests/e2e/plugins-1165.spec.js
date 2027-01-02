@@ -1,5 +1,5 @@
 // イシュー#1165: プラグイン1件のページ (面 plugin-page・設計書24 の M-3)。設定の窓は無くなり、このページに替わった。
-// 起動の読込から通す (保存先＝ハブの模擬・helpers/plugin-store.js)。一覧の札の［設定］→ ページ → 操作 → 保存先と画面を見る。
+// 起動の読込から通す (保存先＝ハブの模擬・helpers/plugin-store.js)。一覧の行 → ページ → 操作 → 保存先と画面を見る。
 import { createHash } from 'node:crypto';
 import { test, expect } from './helpers/test-base.js';
 import { openSettingsByClick } from './helpers/settings.js';
@@ -34,7 +34,7 @@ async function boot(page, { width = 1280, hash = '', ...opts } = {}) {
     await page.setViewportSize({ width, height: 844 });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    const mock = await bootWithPluginStore(page, { plugins: storePlugins(opts), failGet: opts.failGet });
+    const mock = await bootWithPluginStore(page, { plugins: opts.store || storePlugins(opts), failGet: opts.failGet });
     await waitForHubStartupForTest(page);
     await expect.poll(() => page.evaluate(() => Array.isArray(window.bookshelf?.pluginLoader?.standardUpdates)), { timeout: 20_000 }).toBe(true);
     if (hash) await page.evaluate((h) => { location.hash = h; }, hash);
@@ -42,7 +42,7 @@ async function boot(page, { width = 1280, hash = '', ...opts } = {}) {
 }
 const body = (page) => page.locator('#plugin-page-body');
 const title = (page) => page.locator('#plugins-page-title');
-const card = (page, id) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${id}"]`);
+const card = (page, id) => page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${id}"]`);
 const box = (page, key) => body(page).locator(`[data-plugin-box="${key}"]`);
 const act = (page, name) => body(page).locator(`[data-act="${name}"]`);
 const stack = (page) => page.evaluate(() => ((history.state && history.state.nav && history.state.nav.faces) || []).map((f) => f.id));
@@ -50,7 +50,7 @@ const switchOf = (page, name) => body(page).locator('.toggle-switch', { has: pag
 
 async function openItem(page, id) {
     if (!(await page.locator('#plugins-page.show').count())) await openSettingsByClick(page, 'plugins-section');
-    await card(page, id).locator('[data-settings-plugin]').click();
+    await card(page, id).locator('.plugin-row-open').click();
     await expect(box(page, 'info')).toBeVisible();
 }
 
@@ -346,3 +346,240 @@ for (const [width, want] of [[1280, { headH: 52, titleL: 276, boxL: 370, boxW: 7
         if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${ti.project.name}-${width}.png` });
     });
 }
+
+// 07 の L1340: 設定を開いたまま URL を #/plugins に替えると、「戻る」が1回何も起きなかった
+for (const width of [1280, 390]) {
+    for (const from of ['list', 'cat']) {
+        test(`設定 (${from}) を開いたまま URL を #/plugins に替えても、「戻る」は1回ずつ前の画面へ着く (${width})`, async ({ page }) => {
+            const { errors } = await boot(page, { width, hash: '#/bookshelf/all' });
+            await expect(page.locator('#current-bookshelf-title')).toBeVisible();
+            await openSettingsByClick(page, from === 'cat' ? 'display-section' : undefined);
+            const before = await stack(page);
+            await page.evaluate(() => { location.hash = '#/plugins'; });
+            await expect(page.locator('#plugins-page')).toHaveClass(/show/);
+            await expect.poll(() => stack(page)).toEqual([...before, 'plugins-page']);
+            await page.goBack();
+            await expect(page.locator('#plugins-page')).not.toHaveClass(/show/);
+            await expect.poll(() => stack(page)).toEqual(before);
+            await expect(page.locator('#settings-back')).toBeVisible({ visible: from === 'cat' });
+            if (from === 'cat') { await page.goBack(); await expect.poll(() => stack(page)).toEqual(['settings-modal']); }
+            await page.goBack();
+            await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
+            await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/bookshelf/all');
+            expect(errors).toEqual([]);
+        });
+    }
+}
+
+// ===== 一覧 (「公式」「拡張」の箱と行) =====
+const LONG = '同じ著者の本と、同じシリーズの本と、同じ出版社の本をまとめて表示するプラグイン（古い本と新しい本の両方）';
+const DESC8 = ['記事で選べる配色を12色追加', '本の詳細に同じ著者の本を表示', '暗い配色に切り替えるボタンを追加', '本の詳細に、線を引いた文を表示', '読書ノートに入れる定型文を登録', 'シリーズの本を第1巻だけ表示', '★5 の本が自動で入る本棚を追加', 'ホームに置ける読書目標などを追加'];
+const openList = async (page) => { await openSettingsByClick(page, 'plugins-section'); await expect(card(page, 'widget-pack')).toBeVisible(); };
+const group = (page, key) => page.locator(`[data-plugin-group="${key}"]`);
+// 説明を確定した8個の字に替えた保存先 (配布の側の字は別の検査で見る)
+function storeWithDesc(edit = {}) {
+    const out = storePlugins({ old: ['dark-theme', 'highlights-builtin', 'widget-pack'], own: false });
+    STANDARD_IDS.slice().sort().forEach((id, i) => {
+        out[id]['manifest.json'] = JSON.stringify({ ...JSON.parse(out[id]['manifest.json']), description: DESC8[i], ...(edit[id] || {}) });
+        out[id]['.seed'] = seedOf(out[id]['manifest.json'], out[id]['index.js']);
+    });
+    return out;
+}
+
+for (const width of [1280, 390, 320]) {
+    test(`一覧の位置と大きさ・押せる範囲 (${width})`, async ({ page }, ti) => {
+        const { errors } = await boot(page, { width, store: storeWithDesc() });
+        await openList(page);
+        await expect(page.locator('.plugin-update-badge')).toHaveCount(8); // 説明を替えた見本は全部が配布と違う
+        await expect(group(page, 'official').locator('.plugin-row')).toHaveCount(8);
+        expect(await group(page, 'official').locator('.plugin-row').evaluateAll((els) => els.map((e) => e.dataset.pluginId))).toEqual(STANDARD_IDS.slice().sort());
+        await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.plugin-row-icon svg text')].length), '絵が字の代わりのまま残らない').toBe(0);
+        await page.mouse.move(0, 0);
+        const got = await page.evaluate(() => {
+            const r = (e) => (typeof e === 'string' ? document.querySelector(e) : e).getBoundingClientRect();
+            const rows = [...document.querySelectorAll('[data-plugin-group="official"] .plugin-row')];
+            const b = r('[data-plugin-group="official"] .ui-box');
+            const uniq = (f) => [...new Set(rows.map((x) => Math.round(f(x) * 10) / 10))];
+            const hit = rows.map((row) => {
+                const t = row.querySelector('.toggle-switch'), o = row.querySelector('.plugin-row-open');
+                const scroller = document.getElementById('plugins-page-body');
+                row.scrollIntoView({ block: 'center' });
+                const tb = r(t), rb = r(row);
+                const at = (x, y) => document.elementFromPoint(x, y);
+                const corners = [[tb.left + 1, tb.top + 1], [tb.right - 1, tb.top + 1], [tb.left + 1, tb.bottom - 1], [tb.right - 1, tb.bottom - 1], [(tb.left + tb.right) / 2, (tb.top + tb.bottom) / 2]].every(([x, y]) => t.contains(at(x, y)));
+                const rest = [];
+                for (let x = rb.left + 12; x < rb.right - 11; x += 9) for (const y of [rb.top + 2, (rb.top + rb.bottom) / 2, rb.bottom - 2]) if (x < tb.left - 1 || x > tb.right + 1) rest.push(o.contains(at(x, y)) ? '' : `${row.dataset.pluginId} ${Math.round(x - rb.left)},${Math.round(y - rb.top)}`);
+                return { corners, miss: rest.filter(Boolean), n: rest.length, w: tb.width, h: tb.height, sc: !!scroller };
+            });
+            document.getElementById('plugins-page-body').scrollTop = 0;
+            const g = [...document.querySelectorAll('#plugin-list-section .ui-group')].map((e) => r(e));
+            return {
+                headH: r('#plugins-page .plugins-page-header').height, boxL: b.left, boxW: b.width, boxT: r('[data-plugin-group="official"] .ui-box').top, groupGap: g[1].top - g[0].bottom,
+                rowH: uniq((x) => r(x).height), iconL: uniq((x) => r(x.querySelector('svg')).left), iconW: uniq((x) => r(x.querySelector('svg')).width), nameL: uniq((x) => r(x.querySelector('.ui-row-name')).left),
+                badgeGap: uniq((x) => { const n = document.createRange(); n.selectNodeContents(x.querySelector('.ui-row-name > span')); const b = r(x.querySelector('.plugin-update-badge')); return b.top > r(x).top + 24 ? 8 : b.left - n.getBoundingClientRect().right; }), togR: uniq((x) => r(x.querySelector('.toggle-switch-track')).right), togW: uniq((x) => r(x.querySelector('.toggle-switch-track')).width), togH: uniq((x) => r(x.querySelector('.toggle-switch-track')).height), chevR: uniq((x) => r(x.querySelector('.ui-row-end svg')).right), chevW: uniq((x) => r(x.querySelector('.ui-row-end svg')).width),
+                descH: uniq((x) => r(x.querySelector('.ui-row-desc')).height), cut: rows.filter((x) => { const d = x.querySelector('.ui-row-desc'); return d.scrollWidth > d.clientWidth; }).map((x) => x.dataset.pluginId),
+                addH: r('#plugin-add-open').height, over: document.documentElement.scrollWidth - innerWidth, bodyOver: (() => { const e = document.getElementById('plugins-page-body'); return e.scrollWidth - e.clientWidth; })(), hit,
+            };
+        });
+        if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/list-${ti.project.name}-${width}.png` });
+        const L = width === 1280 ? 370 : 16, W = width === 1280 ? 760 : width - 32;
+        const want = { headH: 52, boxL: L, boxW: W, boxT: width === 1280 ? 106.5 : 98.5, groupGap: 24, iconL: L + 17, iconW: 20, nameL: L + 49, badgeGap: 8, togR: L + W - 45, togW: 38, togH: 22, chevR: L + W - 17, chevW: 16, descH: 19.5, over: 0, bodyOver: 0 };
+        if (width !== 320) Object.assign(want, { rowH: 58, addH: 58 });
+        for (const [k, v] of Object.entries(want)) for (const x of [].concat(got[k])) expect(Math.abs(x - v), `${k}: ${x} (決めは ${v})`).toBeLessThanOrEqual(1);
+        if (width !== 320) expect(got.cut, '説明は1行に入る').toEqual([]);
+        for (const h of got.hit) { expect(h.corners).toBe(true); expect(h.miss).toEqual([]); expect(h.n).toBeGreaterThan(30); expect(h.w).toBeGreaterThanOrEqual(44); expect(h.h).toBeGreaterThanOrEqual(44); }
+        if (width !== 1280) {
+            await expect(page.locator('#mobile-bottom-nav')).toBeInViewport({ ratio: 1 });
+            await expect(page.locator('[data-mobile-nav="settings"]')).toHaveClass(/is-active/);
+        }
+        expect(errors).toEqual([]);
+    });
+}
+
+test('切り替えを押すとその場で替わり、ページは開かない。キーでも行 → 切り替えの順に届く', async ({ page }) => {
+    const { store, errors } = await boot(page, { own: false });
+    await openList(page);
+    const off = () => JSON.parse(store.get('private/settings.json') || '{}').disabledPlugins || [];
+    const sw = card(page, 'dark-theme').locator('[data-toggle-plugin]');
+    await card(page, 'dark-theme').locator('.toggle-switch').click();
+    await expect(sw).not.toBeChecked();
+    await expect.poll(off).toEqual(['dark-theme']);
+    await expect(page.locator('#plugin-page-body')).toBeHidden();
+    expect(await stack(page)).toEqual(['settings-modal', 'plugins-page']);
+    await expect(sw).toBeFocused(); // 描き直しても同じ切り替えに居る
+    await page.keyboard.press('Space');
+    await expect(sw).toBeChecked();
+    await expect.poll(off).toEqual([]);
+    await expect(sw).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(card(page, 'dark-theme').locator('.plugin-row-open')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(sw).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    await expect(title(page)).toHaveText('ダークテーマ');
+    await page.keyboard.press('Escape');
+    await expect(card(page, 'dark-theme').locator('.plugin-row-open')).toBeFocused();
+    expect(errors).toEqual([]);
+});
+
+for (const width of [1280, 390]) {
+    test(`長い名前・更新あり・読み込めない物・自分で追加した物が1個でも崩れない (${width})`, async ({ page }, ti) => {
+        const store = storeWithDesc({ 'author-grouping': { name: LONG } });
+        store['broken-one'] = BROKEN;
+        store['dark-theme']['index.js'] = BROKEN['index.js'];
+        const { errors } = await boot(page, { width, store });
+        await openList(page);
+        await expect(card(page, 'author-grouping').locator('.ui-row-name')).toContainText(LONG);
+        for (const id of ['broken-one', 'dark-theme']) {
+            await expect(card(page, id).locator('.ui-row-desc')).toHaveText('読み込めませんでした');
+            await expect(card(page, id).locator('.ui-row-desc')).toHaveClass(/is-error/);
+        }
+        await expect(group(page, 'own').locator('.plugin-row')).toHaveCount(1);
+        const geo = await page.evaluate(() => [...document.querySelectorAll('.plugin-row')].map((e) => {
+            const r = (x) => x.getBoundingClientRect(), b = r(e), t = r(e.querySelector('.toggle-switch-track')), n = [...e.querySelectorAll('.ui-row-name > span')].map(r);
+            return { id: e.dataset.pluginId, h: b.height, mid: Math.abs((t.top + t.bottom) / 2 - (b.top + b.bottom) / 2), nameOver: Math.max(...n.map((x) => x.right)) - t.left, cut: e.querySelector('.ui-row-name').scrollWidth - e.querySelector('.ui-row-name').clientWidth };
+        }));
+        for (const g of geo) {
+            expect(g.mid, g.id).toBeLessThanOrEqual(1);
+            expect(g.nameOver, g.id).toBeLessThanOrEqual(0);
+            expect(g.cut, g.id).toBe(0);
+            if (g.id === 'author-grouping') expect(g.h).toBeGreaterThan(75); else expect(Math.abs(g.h - 58), g.id).toBeLessThanOrEqual(1);
+        }
+        expect(await page.evaluate(() => { const e = document.getElementById('plugins-page-body'); return e.scrollWidth - e.clientWidth; })).toBe(0);
+        if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/edge-${ti.project.name}-${width}.png` });
+        expect(errors).toEqual([]);
+    });
+}
+
+test('自分で追加した物が0個の時: 拡張の箱は「プラグインを追加」の行だけで、絞り込みの欄は出ない', async ({ page }) => {
+    await boot(page, { own: false });
+    await openList(page);
+    await expect(group(page, 'own').locator('.ui-row-name')).toHaveText(['プラグインを追加']);
+    await expect(group(page, 'own').locator('.ui-row-desc')).toHaveText(['GitHub の URL かフォルダから追加（開発者向け）']);
+    await expect(page.locator('#plugin-search')).toBeHidden();
+});
+
+test('絞り込み: 自分で追加した物だけが絞られ、× と0件のボタンで字が消える', async ({ page }) => {
+    await boot(page);
+    await openList(page);
+    const own = group(page, 'own').locator('.plugin-row:visible');
+    const q = page.locator('#plugin-search');
+    await expect(own).toHaveCount(2);
+    await expect(page.locator('#plugin-search-clear')).toBeHidden();
+    await q.fill('メモ');
+    await expect(own).toHaveCount(1);
+    await expect(group(page, 'official').locator('.plugin-row:visible')).toHaveCount(8);
+    await page.locator('#plugin-search-clear').click();
+    await expect(own).toHaveCount(2);
+    await expect(q).toBeFocused();
+    await q.fill('ない字');
+    await expect(own).toHaveCount(0);
+    await expect(group(page, 'own')).toContainText('該当なし');
+    await page.getByRole('button', { name: '検索の語を消去' }).last().click();
+    await expect(own).toHaveCount(2);
+    await expect(q).toHaveValue('');
+    await expect(q).toBeFocused();
+    await expect(group(page, 'own')).not.toContainText('該当なし');
+});
+
+for (const width of [1280, 390]) {
+    test(`「プラグインを追加」のページ: 中身・空で押した時の理由・戻り方・読み直し (${width})`, async ({ page }, ti) => {
+        const { errors } = await boot(page, { width });
+        await openList(page);
+        const add = page.locator('#plugin-add-body');
+        for (const how of ['button', 'back', 'esc']) {
+            await page.locator('#plugin-add-open').click();
+            await expect(title(page)).toHaveText('プラグインを追加');
+            expect(await stack(page)).toEqual(['settings-modal', 'plugins-page', 'plugin-page']);
+            if (how === 'button') await page.locator('#plugins-page-back').click();
+            else if (how === 'back') await page.goBack();
+            else await page.keyboard.press('Escape');
+            await expect(add, how).toBeHidden();
+            await expect(page.locator('#plugin-add-open'), how).toBeFocused();
+            await expect.poll(() => stack(page), how).toEqual(['settings-modal', 'plugins-page']);
+        }
+        await page.locator('#plugin-add-open').click();
+        await page.locator('#install-plugin-btn').click();
+        await expect(page.locator('#plugin-install-error')).toHaveText('プラグインがある GitHub の場所（URL）を入力してください。');
+        await expect(page.locator('#plugin-repo-url')).toBeFocused();
+        await expect(add.locator('a[href*="plugin-dev.md"]')).toBeVisible();
+        await expect(add).toContainText('plugins/<プラグインid>/');
+        expect(await add.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+        if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/add-${ti.project.name}-${width}.png` });
+        await page.reload();
+        await waitForAppLoaded(page);
+        await expect(title(page)).toHaveText('プラグインを追加', { timeout: 15_000 });
+        await expect(add).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(add).toBeHidden();
+        expect(errors).toEqual([]);
+    });
+}
+
+test('無くした設定の保存データ: 並び順と、プラグインの絵の変更だけが起動で消え、ほかのボタンの分は残る', async ({ page }) => {
+    await page.addInitScript(() => {
+        if (sessionStorage.getItem('seeded1165')) return;
+        sessionStorage.setItem('seeded1165', '1');
+        localStorage.setItem('pluginOrderV1', '["widget-pack","dark-theme"]');
+        localStorage.setItem('bookshelf_headerIconOverrides_v1', JSON.stringify({ 'plugin:dark-theme': 'star', 'view-toggle:list': 'list' }));
+    });
+    const { errors } = await boot(page);
+    expect(await page.evaluate(() => [localStorage.getItem('pluginOrderV1'), localStorage.getItem('bookshelf_headerIconOverrides_v1')])).toEqual([null, '{"view-toggle:list":"list"}']);
+    await openList(page);
+    expect(await group(page, 'official').locator('.plugin-row').evaluateAll((els) => els.map((e) => e.dataset.pluginId))).toEqual(STANDARD_IDS.slice().sort());
+    expect(errors).toEqual([]);
+});
+
+test('暗い配色: 箱・字・印の色が配色に付いてくる', async ({ page }, ti) => {
+    await boot(page, { width: 390, store: storeWithDesc() });
+    await page.evaluate(() => document.querySelector('#header-controls [data-header-item^="plugin:dark"] button').click());
+    await openList(page);
+    const c = await page.evaluate(() => {
+        const s = (q) => getComputedStyle(document.querySelector(q));
+        const v = (n) => { const d = document.createElement('i'); d.style.color = `var(${n})`; document.body.append(d); const x = getComputedStyle(d).color; d.remove(); return x; };
+        return { box: s('[data-plugin-group="official"] .ui-box').backgroundColor === v('--panel'), body: s('.plugins-page-content').backgroundColor === v('--bg'), name: s('.plugin-row .ui-row-name').color === v('--fg'), desc: s('.plugin-row .ui-row-desc').color === v('--muted'), icon: s('.plugin-row-icon').color === v('--accent'), badge: s('.plugin-update-badge').color === v('--accent-strong'), dark: v('--panel') !== 'rgb(255, 255, 255)' };
+    });
+    expect(c).toEqual({ box: true, body: true, name: true, desc: true, icon: true, badge: true, dark: true });
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/dark-${ti.project.name}-390.png` });
+});

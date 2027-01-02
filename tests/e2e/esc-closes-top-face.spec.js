@@ -3,7 +3,7 @@
 // b. ⌘K のコマンドで開いた面は、出た直後の Esc 1回で閉じる (閉じたパレットの入力欄が Esc を取らない)
 // 試験用のプラグインは保存先に置き、起動の読込から動かす。
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick, pluginsPageOn } from './helpers/settings.js';
+import { openSettingsByClick } from './helpers/settings.js';
 import { openCommandPalette } from './helpers/nav.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
 
@@ -45,18 +45,16 @@ test('本の詳細を開いたまま開いたプラグインの設定は、Esc �
     await expect.poll(() => faces(page)).toEqual({ pluginSettings: false, settings: false, bookDetail: true });
 
     await openSettingsByClick(page, 'plugins-section');
-    await page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="probe"] [data-settings-plugin]').click();
+    await page.locator('#plugin-list-section .plugin-row[data-plugin-id="probe"] .plugin-row-open').click();
     await expect.poll(() => faces(page)).toEqual({ pluginSettings: true, settings: true, bookDetail: true });
 
     await page.keyboard.press('Escape');
     await expect.poll(() => faces(page)).toEqual({ pluginSettings: false, settings: true, bookDetail: true });
     // イシュー#943: プラグインの専用ページ (設定の上に積む面) も1枚として閉じ、設定の一覧へ戻る
-    if (await pluginsPageOn(page)) {
-        await expect(page.locator('#plugins-page')).toBeVisible();
-        await page.keyboard.press('Escape');
-        await expect(page.locator('#plugins-page')).toBeHidden();
-        await expect.poll(() => faces(page)).toEqual({ pluginSettings: false, settings: true, bookDetail: true });
-    }
+    await expect(page.locator('#plugins-page')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#plugins-page')).toBeHidden();
+    await expect.poll(() => faces(page)).toEqual({ pluginSettings: false, settings: true, bookDetail: true });
     await page.keyboard.press('Escape');
     await expect.poll(() => faces(page)).toEqual({ pluginSettings: false, settings: false, bookDetail: true });
     await page.keyboard.press('Escape');

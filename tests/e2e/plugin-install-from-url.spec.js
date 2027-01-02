@@ -4,7 +4,7 @@
 // files が複数の時に全部が同じ中身で保存先に残る・保存先が GitHub の時も同じに動く、の穴。
 // 外のネットには出ない: raw.githubusercontent.com は page.route で模擬する (保存先はハブの模擬と GitHub の模擬)。
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings, openPluginAdd } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
@@ -50,9 +50,7 @@ async function mockRaw(page, base, { manifest = MANIFEST, files = FILES } = {}) 
 }
 async function openUrlInstall(page) {
     await openSettingsByClick(page, 'plugins-section');
-    const adv = page.locator('#plugin-add-advanced');
-    if (!(await adv.evaluate((d) => d.open))) await adv.locator('summary').click();
-    await expect(page.locator('#plugin-repo-url')).toBeVisible();
+    await openPluginAdd(page);
 }
 async function submitUrl(page, url) {
     await page.locator('#plugin-repo-url').fill(url);
@@ -81,7 +79,10 @@ test('URL から入れる → 同じ起動で動く → 保存先に残る → �
     await expect.poll(() => loadedPluginIds(page)).toContain(ID);
     expect(await activations(page)).toEqual(['1.0.0']);
     await expect(page.locator('#plugin-list-section')).toContainText('URL試験');
+    await expect(page.locator('#plugin-list-section'), '追加できたら一覧へ戻る').toBeVisible();
+    await openPluginAdd(page);
     await expect(page.locator('#plugin-repo-url')).toHaveValue('');
+    await page.locator('#plugins-page-back').click();
     // 保存先に manifest と files の全部が同じ中身で残る
     expect(storedPluginPaths(mock)).toEqual([`plugins/${ID}/data/extra.txt`, `plugins/${ID}/index.js`, `plugins/${ID}/manifest.json`]);
     expect(JSON.parse(mock.store.get(`plugins/${ID}/manifest.json`))).toEqual(MANIFEST);
@@ -133,7 +134,9 @@ test('入らない時は理由を知らせ、保存先に何も書かない', as
     const toast = (t) => expect(page.locator('.toast', { hasText: t }).first()).toBeVisible();
 
     await submitUrl(page, '');
-    await toast('プラグインがある GitHub の場所（URL）を入力してください');
+    await expect(page.locator('#plugin-install-error')).toHaveText('プラグインがある GitHub の場所（URL）を入力してください。');
+    await page.locator('#plugin-repo-url').fill('x');
+    await expect(page.locator('#plugin-install-error')).toBeHidden();
 
     await mockRaw(page, base);
     await submitUrl(page, 'https://gitlab.com/example/plugin-repo');

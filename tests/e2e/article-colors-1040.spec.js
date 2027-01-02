@@ -10,7 +10,7 @@ import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import { samplePlugin, loadedPluginIds } from './helpers/plugin-store.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, pressOnPluginPage } from './helpers/settings.js';
 import { openArtPreview, flushArtSaveAndRemote, enterArtEdit, fillArtTitle, openArtLook, closeArtPublishFace } from './helpers/art-editor.js';
 import { mockSyncReady } from './helpers/sync.js';
 
@@ -229,9 +229,9 @@ test('④ 古い版: 足りない色の記事も同じ色のまま・「更新�
     await expect(page.locator('#publish-pages-modal')).not.toHaveClass(/show/);
 
     await openSettingsByClick(page, 'plugins-section');
-    const pc = page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${PLUGIN}"]`);
+    const pc = page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${PLUGIN}"]`);
     await expect(pc.locator('.plugin-update-badge')).toHaveText('更新あり');
-    await pc.locator('.plugin-card-update').click();
+    await pressOnPluginPage(page, PLUGIN, 'update');
     await expect(page.locator('.toast', { hasText: '「記事の配色」を更新しました' })).toBeVisible();
     await expect.poll(() => hub.files.get(`plugins/${PLUGIN}/index.js`).content).toBe(samplePlugin(PLUGIN)['index.js']);
     await page.goto('index.html');

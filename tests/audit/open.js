@@ -77,9 +77,8 @@ const BASE = {
         // 設定の節を、画面にあるものを全部、1つずつ開く
         each: async (page, visit) => {
             // hidden の節 (運営者だけに出る管理の節) は、今の利用者には出ないので回さない
-            // イシュー#943: プラグインの節は専用ページ (plugins-page) へ移った時は、別の行 'plugins-page' で数える (同じ面を2回数えない)
-            const pageOn = (await page.locator('#plugins-page-body[data-mounted="1"]').count()) > 0;
-            const cats = await page.locator('#settings-master .settings-cat[data-cat]').evaluateAll((els, skip) => els.filter((el) => !el.hidden && !(skip && el.dataset.cat === 'plugins-section')).map((el) => el.dataset.cat), pageOn);
+            // プラグインの行は専用ページ (plugins-page) へ移る。別の行 'plugins-page' で数える (同じ面を2回数えない・イシュー#943)
+            const cats = await page.locator('#settings-master .settings-cat[data-cat]').evaluateAll((els) => els.filter((el) => !el.hidden && el.dataset.cat !== 'plugins-section').map((el) => el.dataset.cat));
             expect(cats.length).toBeGreaterThan(0);
             for (const cat of cats) {
                 await page.locator(`#settings-master .settings-cat[data-cat="${cat}"]`).click();
@@ -97,8 +96,8 @@ const BASE = {
         open: async (page) => {
             await page.locator('#settings-master .settings-cat[data-cat="plugins-section"]').click();
             await expect(page.locator('#plugins-page')).toHaveClass(/show/);
-            // 監査の見本は保存先が無く、プラグインのカードは0枚のことがある＝常に出る頭の畳み「プラグインを入れる」で着いたことを見る
-            await expect(page.locator('#plugin-add-advanced > summary')).toBeVisible();
+            // 監査の見本は保存先が無く、プラグインは0個のことがある＝常に出る「プラグインを追加」の行で着いたことを見る
+            await expect(page.locator('#plugin-add-open')).toBeVisible();
         },
     },
     'publish-list': {

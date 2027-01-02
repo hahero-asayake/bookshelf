@@ -120,8 +120,8 @@ describe('プラグイン開発者向けガイドと実装の突き合わせ', (
         for (const id of new Set(ids)) expect(existsSync(join(REPO_ROOT, 'plugins-sample', id, 'manifest.json')), id).toBe(true);
     });
 
-    it('(g) manifest の表の項目は、plugin-loader.js と settings.js が読む manifest.<名前> と同じ集合', () => {
-        const read2 = ['js/plugin-loader.js', 'js/screens/settings.js'].map(read).join('\n');
+    it('(g) manifest の表の項目は、plugin-loader.js・settings.js・bookshelf.js が読む manifest.<名前> と同じ集合', () => {
+        const read2 = ['js/plugin-loader.js', 'js/screens/settings.js', 'js/bookshelf.js'].map(read).join('\n');
         const used = new Set([...read2.matchAll(/\bmanifest\??\.([a-z]\w*)/g)].map((m) => m[1]).filter((n) => n !== 'json'));
         const inTable = new Set(firstColNames(section(DOC, /^## \d+\. manifest\.json リファレンス/)));
         expect([...inTable].sort()).toEqual([...used].sort());

@@ -3,7 +3,6 @@
 // 起動と保存先の模擬は plugins-page.spec.js と同じ形。公式の物の id は helpers/standard-plugins.js から読む。
 import { createHash } from 'node:crypto';
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick } from './helpers/settings.js';
 import { bootWithPluginStore, samplePlugin } from './helpers/plugin-store.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
@@ -26,9 +25,7 @@ function storeFiles() {
     return files;
 }
 
-const badges = (page, id) => page.locator(`#plugins-page .plugin-card-v2[data-plugin-id="${id}"] .plugin-cat-badge`);
-
-test('札: injectCSS だけの物に「見た目」が付かず、宣言した物は宣言どおり', async ({ page }) => {
+test('登録からの推定: injectCSS だけの物を「見た目」に数えない', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -37,17 +34,7 @@ test('札: injectCSS だけの物に「見た目」が付かず、宣言した�
     await waitForHubStartupForTest(page);
     await expect.poll(() => page.evaluate(() => Array.isArray(window.bookshelf?.pluginLoader?.standardUpdates)), { timeout: 20_000 }).toBe(true);
 
-    await openSettingsByClick(page);
-    if (!(await page.locator('#plugins-page.show').count())) await page.locator('#settings-master .settings-cat[data-cat="plugins-section"]').click();
-    await expect(page.locator('#plugins-page')).toHaveClass(/show/, { timeout: 15_000 });
-
-    // (a) 外の形: 推定の道で「設定」だけ (「見た目」が無い)
-    await expect(badges(page, 'style-probe')).toHaveText(['設定'], { timeout: 15_000 });
-    // (b) 本物のテーマ (categories で theme を宣言) は「見た目」「コマンド」のまま
-    await expect(badges(page, 'dark-theme')).toHaveText(['見た目', 'コマンド']);
-    // (c) memo-templates (injectCSS を使う) は「長文メモ」だけ
-    await expect(badges(page, 'memo-templates')).toHaveText(['長文メモ']);
-    // 推定そのものも theme を返さない
+    await expect.poll(() => page.evaluate(() => window.bookshelf.pluginLoader.loaded.has('style-probe')), { timeout: 15_000 }).toBe(true);
     expect(await page.evaluate(() => window.bookshelf.pluginAPI.getPluginContributions('style-probe'))).toEqual(['settings']);
     expect(errors).toEqual([]);
 });

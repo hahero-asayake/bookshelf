@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { test, expect, blockExternalForTest } from './helpers/test-base.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, pressOnPluginPage } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForBookMemoEditor, getBookMemoValue, setBookMemoValue } from './helpers/book-memo.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest, seedLocalLibraryOnceForTest } from './helpers/gate-local.js';
@@ -346,9 +346,9 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         await expect.poll(() => page.evaluate(() => Array.isArray(window.bookshelf?.pluginLoader?.standardUpdates)), { timeout: 20_000 }).toBe(true);
         // 0.3.0 は一覧に出る (#819 のコアは forNew 無しも一覧に出す) が管理の画面は無い
         await openSettingsByClick(page, 'plugins-section');
-        const card = page.locator('#plugin-list-section .plugin-card-v2[data-plugin-id="memo-templates"]');
+        const card = page.locator('#plugin-list-section .plugin-row[data-plugin-id="memo-templates"]');
         await expect(card.locator('.plugin-update-badge')).toHaveText('更新あり');
-        await card.locator('.plugin-card-update').click();
+        await pressOnPluginPage(page, 'memo-templates', 'update');
         const cfm = page.locator('.cfm-overlay');
         if (await cfm.isVisible().catch(() => false)) await cfm.locator('.cfm-ok').click();
         await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();

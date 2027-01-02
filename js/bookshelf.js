@@ -291,6 +291,11 @@ class VirtualBookshelf {
                 reopeners: (id, extra, snap) => this._navReopen(id, extra, snap),
                 onLeave: () => this._closeFloatingFaces(), // イシュー#1129: 戻る・進むで画面が替わる前
                 onLanded: (snap, m) => this._navOnLanded(snap, m),
+                // イシュー#1165: 設定を見ている時に URL を #/plugins に替えたら、設定の上にプラグインのページを積む (設定の行を押した時と同じ段)
+                landOver: (route, faces) => {
+                    const top = faces[faces.length - 1];
+                    return route.view === 'plugins' && top && ['settings-modal', 'settings-cat'].includes(top.id) ? 'plugins-page' : null;
+                },
                 onSettled: () => this._syncSelectFace(),
                 // イシュー#513 S6: boot()がreload時に開き直してよい面をSurfaceのdefine(reloadReopen)
                 // をたどって判定する(個別のif文をboot()に増やさない・1つの規則)
@@ -732,7 +737,7 @@ class VirtualBookshelf {
         // フッターの「閉じる」(#settings-modal-done) は ADR-047 P2 で廃止 (× と同機能の二重を解消)。
 
         this._modalHistNormalizeOnBoot();
-        this._mountPluginsPage(); // イシュー#943: プラグインの画面を専用ページへ付け替える (切り替えオフなら何もしない)
+        this._dropRemovedPluginPrefs(); // 無くした設定の保存データ (イシュー#1165)
         // 全モーダル共通: Esc で最前面の開いているモーダルを閉じる (各モーダルの × と同じ処理を呼ぶ)
         if (!this._globalModalEscBound) {
             this._globalModalEscBound = true;
@@ -748,7 +753,7 @@ class VirtualBookshelf {
                     const def = this._surface() && this._surface().get(topFace.id);
                     if (btn) btn.click();
                     else if (topFace.id === 'settings-modal' && this._inSettingsDetail()) this._settingsBack(); // 項目のページ＝「←」と同じ (イシュー#1147)
-                    else if (topFace.id === 'plugins-page' && this._pluginPageId) this._closePluginPage(); // プラグイン1件のページ＝「←」と同じ (イシュー#1165)
+                    else if (topFace.id === 'plugins-page' && this._inPluginPage()) this._closePluginPage(); // プラグイン1件のページ＝「←」と同じ (イシュー#1165)
                     else if (def && typeof def.close === 'function') {
                         // イシュー#565: Surface に閉じ方 (close) を登録した面 (⌘K パレット・引き出し) はその1つを呼ぶ
                         // (管理役だけ閉じると hidden/body クラスが戻らず閉じない・段の外しも close が1回だけ行う)
@@ -1578,7 +1583,7 @@ class VirtualBookshelf {
             { id: 'book-add', icon: 'plus',              title: '本を手動で追加',                 keywords: '手動 追加 add book マニュアル', run: () => this.showAddBookModal() },
             { id: 'exclusions', icon: 'ban',               title: '除外一覧を開く',                 keywords: '除外 exclusion じょがい', run: () => this.showExclusionsModal() },
             { id: 'settings', icon: 'settings',          title: '設定を開く',                     keywords: 'settings 設定 config せってい', run: () => this._openSettingsModal() },
-            { id: 'plugins', icon: 'puzzle',            title: 'プラグインを開く',               keywords: 'plugin プラグイン 公式 拡張 ぷらぐいん', run: () => this._openSettingsModal('plugins-section') }, // #943: 専用ページ (切り替えオフの時は設定の節)
+            { id: 'plugins', icon: 'puzzle',            title: 'プラグインを開く',               keywords: 'plugin プラグイン 公式 拡張 ぷらぐいん', run: () => this._openSettingsModal('plugins-section') }, // #943: 専用ページ
             { id: 'publish-list', icon: 'globe', title: '記事エディタを開く',           keywords: 'publish 公開 記事 一覧 article エディタ editor こうかい きじ', run: () => this._afterPaletteHistory(() => this._openPublishFromNav()) },
         ];
         // 本の詳細が開いている時だけ: その本の長文メモ (詳細の「長文メモ」ボタンと同じ関数)
@@ -6171,28 +6176,13 @@ class VirtualBookshelf {
 
     // 設定 master-detail のカテゴリ定義 (順序 = 一覧/レールの並び)。ADR-047 P2。
     // イシュー#442: 公開の項目は公開パネル (push) に在る。この一覧には置かない(二重入口防止)
-    // イシュー#943: プラグインの専用ページの出どころの呼び名 (見出し・0個の文)。ハヘロ決裁 2026-12-16 06:53「公式、拡張くらいでよい」。
-    // 用語表 (docs/ui-terms.json の plugin-origin 行) と揃える。語を変える時はここと用語表の2か所
-    static PLUGIN_ORIGIN_LABELS = {
-        official: '公式',
-        own: '拡張',
-        ownEmpty: '入れた拡張はまだありません。',
-    };
-    // イシュー#950: 専用ページの頭の畳み (#plugin-add-advanced) の字。入れる道の語は ADR-229 (ADR-051 のまま) に合わせる。
-    // index.html にはキー (data-page-label) だけを書き、ページへ付け替える時に差し替える (切り替えオフの設定の節は今の字のまま)
-    static PLUGIN_INSTALL_LABELS = {
-        entry: 'プラグインを入れる',
-        url: 'GitHub の URL から',
-        manual: '自分で置く',
-        empty: 'プラグインはまだありません。',
-    };
     static SETTINGS_CATEGORIES = [
         { id: 'account-section',  icon: 'user-circle',      label: 'アカウント',        group: 1 },
         { id: 'sync-section',     icon: 'folder-cog',       label: '同期',              group: 1 },
         { id: 'library-section',  icon: 'library',          label: '蔵書',              group: 1 },
         { id: 'display-section',  icon: 'layout-dashboard', label: '表示',              group: 2 },
         { id: 'longmemo-section', icon: 'notebook-pen',     label: 'Kindle・読書ノート', group: 2 },
-        { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',        group: 2 },
+        { id: 'plugins-section',  icon: 'puzzle',           label: 'プラグイン',        group: 2, page: true }, // 節でなく専用のページ (#/plugins)
         { id: 'guide-section',    icon: 'book-open',        label: 'ヘルプ・開発資料',  group: 3 },
         { id: 'about-section',    icon: 'info',             label: 'アプリ情報',        group: 3 },
         { id: 'admin-section',    icon: 'shield',           label: '管理者',            group: 3 },
@@ -6222,12 +6212,6 @@ class VirtualBookshelf {
     // 旧 back-to-main / bookshelf-selector / overview-display も既に撤去済み (2026-06-07)。
     static HEADER_ITEMS_META = {};
     static HEADER_LAYOUT_STORAGE_KEY = 'headerLayoutV8';
-    static PLUGIN_ORDER_STORAGE_KEY = 'pluginOrderV1';
-    // 検索対象 (タイトル + 説明) の最大文字数。長すぎる説明文の中だけマッチするのを避ける。
-    static PLUGIN_SEARCH_NAME_LIMIT = 60;
-    static PLUGIN_SEARCH_DESC_LIMIT = 140;
-    // ===== プラグイン分類キャッシュ (無効でも分類バッジを出すため、ロード時の推定を保存) =====
-    static PLUGIN_CONTRIB_CACHE_KEY = 'pluginContribCacheV1';
 
     // 画面が替わる時に、浮く物 (メニューと、絞り込み・表示・検索の面) を全部閉じる口 (イシュー#1129)。戻る・進むの着地、ホームや別の本棚へ
     // 移る時、引き出しを閉じる時、設定・記事の画面を開く時に呼ぶ。閉じるのは履歴に段の無い popover・menu だけ
@@ -6983,8 +6967,8 @@ class VirtualBookshelf {
                 // イシュー#943: #/plugins への直リンク・起動時の着地・リロード (親の設定の一覧を先に開く)
                 // 写しにプラグイン1件のページの段が残っていれば、そのページまで開く (イシュー#1165)
                 const f = this.nav && this.nav.state.faces.find((x) => x.id === 'plugin-page');
-                const pid = f && f.extra && f.extra.pluginId;
-                (pid ? this._openPluginPage(pid) : this._openPluginsPage()).catch(() => {});
+                const x = (f && f.extra) || {};
+                (x.pluginId ? this._openPluginPage(x.pluginId) : x.add ? this._openPluginAddPage() : this._openPluginsPage()).catch(() => {});
             }
         } finally {
             this._suppressRouterUpdate = false;
@@ -8208,7 +8192,7 @@ class VirtualBookshelf {
             'settings-modal': () => this._openSettingsModal(st.cat || undefined), // cat: 段を積まずに開いていた節 (イシュー#1113)
             'settings-cat': () => this._openSettingsModal(st.cat, { reopen: true }), // イシュー#762: 進むは今の積み方のまま
             'plugins-page': () => this._openPluginsPage(), // イシュー#943
-            'plugin-page': () => this._openPluginPage(st.pluginId), // イシュー#1165
+            'plugin-page': () => (st.add ? this._openPluginAddPage() : this._openPluginPage(st.pluginId)), // イシュー#1165
             'drawer': () => { this._histNoAnimOnce(document.getElementById('app-sidebar')); this._histNoAnimOnce(document.querySelector('.mobile-scrim')); this._openDrawer(); },
             'publish-pages-modal': () => this.openPublishPagesModal(),
             'book-memo-modal': () => this._reopenBookMemo(st.asin),
@@ -8328,7 +8312,7 @@ class VirtualBookshelf {
         // close は ESC (.modal-close を持たない面) と戻るの閉じ方
         // イシュー#1114: 本棚管理のページ。親は「すべての本」(直に開いた時の←の行き先)
         S.define('shelves-page', { overlay: false, exit: 'page', reloadKeep: true, bottomNav: true, unwind: true, parent: { view: 'bookshelf', slug: 'all' }, close: (o) => this._closeShelvesPage(o || {}) });
-        // イシュー#1165: プラグイン1件のページ (plugin-page) は plugins-page の中の出し分けで、段だけを積む (設定の項目のページと同じ)。どの1件かは extra の pluginId
+        // イシュー#1165: プラグイン1件のページ (plugin-page) は plugins-page の中の出し分けで、段だけを積む (設定の項目のページと同じ)。どの1件かは extra の pluginId・「プラグインを追加」は add
         S.define('plugin-page', { overlay: false, reloadKeep: true });
         S.define('plugins-page', { overlay: false, exit: 'page', bottomNav: true, reloadKeep: true, unwind: true, children: ['plugin-page'], parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });
         // ホームの編集モード (イシュー#511 X1 W8): overlay(DOM)を持たない状態トグル。exit:'edit'=Esc/戻るは

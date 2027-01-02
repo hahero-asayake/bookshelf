@@ -5,7 +5,7 @@
 // GitHub の保存先で種が書かれる事は github-standard-plugins.spec.js が STANDARD_PLUGIN_IDS から読んだ列で見る。
 import { test, expect } from './helpers/test-base.js';
 import { createHash } from 'node:crypto';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, pressOnPluginPage } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
 import { waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { SORTED_STANDARD_IDS as STD } from './helpers/standard-plugins.js';
@@ -157,7 +157,7 @@ test('昔の単体 reading-goal が有効で残っていても、エラーが出
 
 // ===== step5: 標準に足した後の道 (種まき・最初のホーム・切る/消す・更新あり) =====
 const sha = (t) => 'sha256:' + createHash('sha256').update(t, 'utf8').digest('hex');
-const pluginCard = (page, id) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${id}"]`);
+const pluginCard = (page, id) => page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${id}"]`);
 const DEFAULT_HOME_COUNT = 9; // js/dashboard.js の DEFAULT_LAYOUT の8個＋widget-pack が既定の並びへ申告するピン留めメモ (#978・today-pick の後ろ)
 
 test.describe('標準に足した widget-pack (#830 step5)', () => {
@@ -200,9 +200,12 @@ test.describe('標準に足した widget-pack (#830 step5)', () => {
         await openSettingsByClick(page, 'plugins-section');
         const pc = pluginCard(page, 'widget-pack');
         await expect(pc).toBeVisible();
-        await expect(pc.locator('.plugin-card-uninstall'), '標準は削除を出さない').toHaveCount(0);
+        await pc.locator('.plugin-row-open').click();
+        await expect(page.locator('#plugin-page-body [data-act="enable"]')).toBeChecked();
+        await expect(page.locator('#plugin-page-body [data-act="delete"]'), '標準は削除を出さない').toHaveCount(0);
+        await page.locator('#plugins-page-back').click();
         await pc.locator('.toggle-switch').click();
-        await expect(pc.locator('.plugin-toggle-input')).not.toBeChecked();
+        await expect(pc.locator('[data-toggle-plugin]')).not.toBeChecked();
         await expect.poll(() => JSON.parse(mock.store.get('private/settings.json') || '{}').disabledPlugins || [], { timeout: 15_000 })
             .toContain('widget-pack');
         await page.reload();
@@ -223,7 +226,7 @@ test.describe('標準に足した widget-pack (#830 step5)', () => {
         await openSettingsByClick(page, 'plugins-section');
         const pc = pluginCard(page, 'widget-pack');
         await expect(pc.locator('.plugin-update-badge')).toHaveText('更新あり');
-        await pc.locator('.plugin-card-update').click();
+        await pressOnPluginPage(page, 'widget-pack', 'update');
         // 種のまま (書き換えていない) なので確かめは出さずに入る (#815 の (b) と同じ)
         await expect(page.locator('.toast', { hasText: 'を更新しました' })).toBeVisible();
         await expect(page.locator('.cfm-overlay')).toHaveCount(0);

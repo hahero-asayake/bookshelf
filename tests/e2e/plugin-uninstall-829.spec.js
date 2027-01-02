@@ -33,7 +33,8 @@ async function setup(page) {
     return { ...mock, deletes };
 }
 
-const cardOf = (page) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${PID}"]`);
+const cardOf = (page) => page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${PID}"]`);
+const delBtn = (page) => page.locator('#plugin-page-body [data-act="delete"]');
 const confirmCount = (page) => page.evaluate(() => window.__cfm829);
 const storedFiles = (store) => [...store.keys()].filter(k => k.startsWith(PREFIX)).sort();
 
@@ -43,8 +44,9 @@ test.describe('#829 プラグインの削除の確認は1回', () => {
         const card = cardOf(page);
         await expect(card).toBeVisible();
         // #835: ボタンの名前・確認の題・本文・OK の字は「削除」にそろえ、保存先を問わない言い方にする
-        await expect(card.locator('.plugin-card-uninstall')).toHaveAttribute('title', '削除');
-        await card.locator('.plugin-card-uninstall').click();
+        await card.locator('.plugin-row-open').click();
+        await expect(delBtn(page)).toHaveText('削除');
+        await delBtn(page).click();
         const cfm = page.locator('.cfm-overlay');
         await expect(cfm).toHaveCount(1);
         await expect(cfm.locator('.cfm-title')).toHaveText('プラグイン「CSV エクスポート」を削除しますか？');
@@ -60,18 +62,20 @@ test.describe('#829 プラグインの削除の確認は1回', () => {
         expect(deletes).toHaveLength(1);
     });
 
-    test('(b) 確認の間はボタンが押せない → キャンセルで残り、ボタンが戻る', async ({ page }) => {
+    test('(b) 確認の間にもう一度押しても確認は1つ → キャンセルで残り、ボタンが戻る', async ({ page }) => {
         const { store, deletes } = await setup(page);
         const card = cardOf(page);
-        const btn = card.locator('.plugin-card-uninstall');
-        await expect(card).toBeVisible();
+        const btn = delBtn(page);
+        await card.locator('.plugin-row-open').click();
         await btn.click();
         const cfm = page.locator('.cfm-overlay');
         await expect(cfm).toHaveCount(1);
-        await expect(btn).toBeDisabled(); // #518: 確認待ちの連打で二重に消さない
+        await btn.dispatchEvent('click'); // #518: 確認待ちの連打で二重に出さない・消さない
+        await expect(cfm).toHaveCount(1);
         await cfm.locator('.cfm-cancel').click();
         await expect(cfm).toHaveCount(0);
         await expect(btn).toBeEnabled();
+        await page.locator('#plugins-page-back').click();
         await expect(card).toBeVisible();
         expect(await confirmCount(page)).toBe(1);
         expect(storedFiles(store)).toEqual([`${PREFIX}index.js`, `${PREFIX}manifest.json`]);
@@ -81,9 +85,9 @@ test.describe('#829 プラグインの削除の確認は1回', () => {
     test('(c) キャンセルの後にもう一度押すと、また確認が1つ出て OK で消える', async ({ page }) => {
         const { store, deletes } = await setup(page);
         const card = cardOf(page);
-        const btn = card.locator('.plugin-card-uninstall');
+        const btn = delBtn(page);
         const cfm = page.locator('.cfm-overlay');
-        await expect(card).toBeVisible();
+        await card.locator('.plugin-row-open').click();
         await btn.click();
         await expect(cfm).toHaveCount(1);
         await cfm.locator('.cfm-cancel').click();
@@ -112,8 +116,8 @@ test.describe('#829 プラグインの削除の確認は1回', () => {
             return route.fallback();
         });
         const card = cardOf(page);
-        const btn = card.locator('.plugin-card-uninstall');
-        await expect(card).toBeVisible();
+        const btn = delBtn(page);
+        await card.locator('.plugin-row-open').click();
         await btn.click();
         const cfm = page.locator('.cfm-overlay');
         await expect(cfm).toHaveCount(1);
@@ -122,8 +126,9 @@ test.describe('#829 プラグインの削除の確認は1回', () => {
         await expect(cfm).toHaveCount(0);
         expect(failed).toBe(1);
         expect(await confirmCount(page)).toBe(1);
+        await expect(btn).toBeEnabled();
+        await page.locator('#plugins-page-back').click();
         await expect(cardOf(page)).toBeVisible();
-        await expect(cardOf(page).locator('.plugin-card-uninstall')).toBeEnabled();
         expect(storedFiles(store)).toEqual([`${PREFIX}index.js`, `${PREFIX}manifest.json`]);
     });
 });

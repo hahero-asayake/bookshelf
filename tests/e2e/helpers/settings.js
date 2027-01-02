@@ -19,12 +19,6 @@ const SUB_TARGET_CATEGORY = {
     'setting-filter-items': 'display-section', // イシュー#982: しぼり込みに出す項目の行
 };
 
-// イシュー#943: プラグインの専用ページの切り替えがオンか (状態検査)。オンの時だけ起動の時に設定の節の中身を
-// ページへ付け替える (#plugins-page-body に data-mounted="1") ので、その印を読む (アプリの内部メソッドを呼ばない)
-export async function pluginsPageOn(page) {
-    return (await page.locator('#plugins-page-body[data-mounted="1"]').count()) > 0;
-}
-
 // 設定モーダルを実際のクリックで開く。targetId を渡すとそのカテゴリ(または親カテゴリ)まで進める。
 export async function openSettingsByClick(page, targetId) {
     // PC用(#sidebar-settings)とモバイル用([data-mobile-nav="settings"])はDOM上に両方常在し、
@@ -38,9 +32,8 @@ export async function openSettingsByClick(page, targetId) {
     if (!targetId) return;
     const cat = SUB_TARGET_CATEGORY[targetId] || targetId;
     await page.locator(`#settings-master .settings-cat[data-cat="${cat}"]`).click();
-    // イシュー#943: プラグインの行は専用ページ #/plugins へ移る (切り替え bookshelf.flag.pluginsPage がオンの時)。
-    // ページが見えるまで進める (オフの時は今の設定の節が開くだけ)
-    if (cat === 'plugins-section' && await pluginsPageOn(page)) {
+    // イシュー#943: プラグインの行は専用ページ #/plugins へ移る。ページが見えるまで進める
+    if (cat === 'plugins-section') {
         await page.locator('#plugins-page').waitFor({ state: 'visible' });
         return;
     }
@@ -52,6 +45,21 @@ export async function openSettingsByClick(page, targetId) {
         el.scrollIntoView({ behavior: 'instant', block: 'center' });
         if (typeof el.focus === 'function') el.focus({ preventScroll: true });
     });
+}
+
+// プラグインの一覧の1行 (イシュー#1165)。行の中は .plugin-row-open (行の全体のボタン)・.toggle-switch・[data-toggle-plugin]・.plugin-update-badge
+export const pluginRow = (page, id) => page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${id}"]`);
+
+// 一覧の行を押して1件のページを開き、［更新］・［削除］を押す (利用者操作)。終わった後もそのページに残る
+export async function pressOnPluginPage(page, id, act) {
+    await pluginRow(page, id).locator('.plugin-row-open').click();
+    await page.locator(`#plugin-page-body [data-act="${act}"]`).click();
+}
+
+// 一覧の「プラグインを追加」の行を押して、URL の欄を出す
+export async function openPluginAdd(page) {
+    await page.locator('#plugin-add-open').click();
+    await page.locator('#plugin-repo-url').waitFor({ state: 'visible' });
 }
 
 // (c) プラグイン1件のページ (面 plugin-page・イシュー#1165) を開く内部呼び出し。一覧の札の描画を待たずに開く。

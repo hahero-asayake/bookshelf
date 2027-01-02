@@ -621,9 +621,12 @@
                 // hash だけのエントリ (直リンク・hash 変更) へ移る直前の route。この後の着地で開く面の ret になる
                 this._routeBeforeLanding = snapIn ? null : canonRoute(this.state.route);
                 const hashRoute = canonRoute(parse(L.hash));
+                // イシュー#1165: 手で替えた hash の行き先が、今の面の上に積む物なら (o.landOver が面の id を返す)、面を閉じずにその1つだけを足す。
+                // 閉じて開き直すと、同じ画面のエントリが2つ並び、「戻る」が1回何も起きない
+                const over = !snapIn && o.landOver ? o.landOver(hashRoute, this.state.faces) : null;
                 const snap = snapIn
                     ? { ...snapIn, route: canonRoute(snapIn.route), faces: snapIn.faces || [] }
-                    : { v: 1, seq: 0, route: hashRoute, book: hashRoute.view === 'book' ? { asin: hashRoute.asin || null, edit: false } : null, faces: [], view: this.state.view };
+                    : { v: 1, seq: 0, route: hashRoute, book: hashRoute.view === 'book' ? { asin: hashRoute.asin || null, edit: false } : null, faces: over ? [...snapshot(this.state, 0).faces, { id: over, extra: null }] : [], view: this.state.view };
                 const diff = screenDiff(this.state, snap);
                 const same = !diff.close.length && !diff.open.length && !diff.routeChanged && !diff.bookChanged;
                 // 自分の go(-k) の着地 (写しが今と同じ) は何もしない (旧 _onModalHistPopstate の _histGoPending 分岐と同じ)。
@@ -676,6 +679,7 @@
                 this.state = { ...fromSnapshot(snap), source: 'history' };
                 if (landedNow.length) this.state = { ...this.state, route: canonRoute(routeNow), faces: [...this.state.faces, ...landedNow] };
                 this.seq = Math.max(this.seq, snap.seq | 0);
+                if (over) this._write('replace'); // 段の無いエントリに、今の写しを書く
                 if (o.onSettled) { try { o.onSettled(snap); } catch (_) {} } // イシュー#1125: 着地が終わった後 (選択の段を積み直す)
                 return { landed: true, diff };
             },

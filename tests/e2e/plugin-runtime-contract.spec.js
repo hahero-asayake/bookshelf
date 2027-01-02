@@ -4,7 +4,7 @@
 // c. 同じ URL から入れ直すと、古い版を止めてから新しい版を動かす
 // 試験用のプラグインは保存先に置き、起動の読込から動かす (関数の直呼びで activate しない)。
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings, openPluginAdd } from './helpers/settings.js';
 import { openCommandPalette } from './helpers/nav.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 
@@ -143,7 +143,7 @@ test('同じ URL から入れ直すと、古い版を止めてから新しい版
         return route.fulfill({ status: 404, headers: H, body: '' });
     });
     await openSettingsByClick(page, 'plugins-section');
-    await page.locator('#plugin-add-advanced summary').click();
+    await openPluginAdd(page);
     await page.locator('#plugin-repo-url').fill('https://github.com/example/probe');
     await page.locator('#install-plugin-btn').click();
     await page.locator('.cfm-overlay .cfm-ok').click({ timeout: 10_000 });

@@ -2116,7 +2116,7 @@ html.bs-likely-has-data #dashboard-welcome {
 }
 
 /* イシュー#398: _bindPointerReorder (#337) の挿入位置インジケータ。12列gridに挟まるため
-   全幅(1/-1)にして横線として見せる (.plugin-drop-indicator と同じ見た目の考え方)。 */
+   全幅(1/-1)にして横線として見せる。 */
 .widget-drop-indicator {
     grid-column: 1 / -1;
     height: 3px;
@@ -4297,7 +4297,7 @@ html.bs-likely-has-data #dashboard-welcome {
 /* 境目は js/ui/viewport.js (900px) と揃える (イシュー#505) */
 @media (min-width: 901px) {
     /* スクロールバーの有る無しで箱が横にずれないように、左右に同じ幅を空けておく */
-    .settings-md-body, #shelves-page-body, #plugin-page-body { scrollbar-gutter: stable both-edges; }
+    .settings-md-body, #shelves-page-body, #plugins-page-body, #plugin-page-body, #plugin-add-body { scrollbar-gutter: stable both-edges; }
 }
 @media (max-width: 900px) {
     #settings-md-title .h-icon, #plugins-page-title .h-icon { display: none; }
@@ -4551,8 +4551,6 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 
 /* プラグイン開発ガイドへの誘導 (設定プラグイン節の末尾)。
    文中リンクを含むため flex にしない (テキストが折り返しで分断される) */
-.plugin-dev-link { margin-top: 1rem; }
-.plugin-dev-link .h-icon { display: inline-flex; vertical-align: -0.15em; margin-right: 0.3rem; }
 
 .publish-config {
     display: flex;
@@ -5460,62 +5458,6 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
     text-align: center;
 }
 
-.settings-subsection-title {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.9rem;
-    color: var(--fg2);
-    margin: 1.4rem 0 0.6rem;
-    font-weight: 600;
-}
-/* 節の先頭サブ見出しは上余白を詰める (ヘッダー直下の二重余白を避ける) */
-.settings-section-body > .settings-subsection-title:first-child { margin-top: 0.2rem; }
-
-/* プラグインインストールカード */
-.plugin-install-card {
-    background: var(--line2);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 1rem;
-    margin-bottom: 0.5rem;
-}
-
-.plugin-install-label {
-    font-weight: 600;
-    color: var(--fg);
-    margin-bottom: 0.5rem;
-}
-
-.plugin-install-input-group {
-    display: flex;
-    gap: 0.5rem;
-}
-
-.plugin-install-input-group input[type="url"] {
-    flex: 1;
-    padding: 0.5rem 0.7rem;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    font-family: ui-monospace, "SF Mono", Consolas, monospace;
-    font-size: 0.85rem;
-    background: var(--panel);
-}
-
-.plugin-install-hint {
-    display: block;
-    font-size: 0.8rem;
-    color: var(--muted);
-    margin-top: 0.5rem;
-}
-
-.plugin-install-hint code {
-    background: var(--line2);
-    padding: 1px 5px;
-    border-radius: 3px;
-    font-size: 0.9em;
-}
-
 /* プラグイン UI ボタンの受け皿 (旧 pool)。V6 ではカスタマイザに集約したので非表示。 */
 .plugin-buttons-host {
     display: none !important;
@@ -6026,242 +5968,6 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
     color: #b91c1c;
 }
 
-/* ===== Plugin list section (V2: grid + drag-rearrange) ===== */
-.plugin-search-row {
-    margin: 0.5rem 0;
-}
-
-.plugin-search-row input {
-    width: 100%;
-    padding: 0.45rem 0.7rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    font-size: 0.9rem;
-}
-
-.plugin-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 0.4rem;
-    margin-bottom: 1rem;
-}
-
-.plugin-card-v2 {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.75rem 0.85rem;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    cursor: grab;
-    user-select: none;
-    transition: border-color 0.12s, box-shadow 0.12s, opacity 0.12s;
-}
-
-.plugin-card-v2:hover {
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-    box-shadow: 0 1px 4px rgba(18, 20, 28, 0.06);
-}
-
-.plugin-card-v2.is-dragging {
-    opacity: 0.4;
-    cursor: grabbing;
-    background: var(--accent-bg);
-    border-color: #3b82f6;
-}
-
-.plugin-drop-indicator {
-    height: 3px;
-    background: #3b82f6;
-    border-radius: 2px;
-    margin: 0;
-    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
-}
-
-/* 1 行目: アイコン chip + 名前/メタ + 有効トグル */
-.pcard-head {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-}
-.pcard-icon {
-    flex: 0 0 auto;
-    width: 34px;
-    height: 34px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 9px;
-    background: var(--accent-bg, #eef0ff);
-    color: var(--accent, #3d52ff);
-}
-.pcard-icon.is-off {
-    background: var(--line2);
-    color: var(--muted);
-}
-.pcard-headtext {
-    flex: 1;
-    min-width: 0;
-}
-.pcard-name {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    min-width: 0;
-}
-.pcard-name strong {
-    color: var(--fg);
-    font-size: 0.95rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.pcard-meta {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.1rem;
-    min-height: 1em;
-}
-.pcard-version {
-    font-size: 0.75rem;
-    color: var(--muted);
-}
-.pcard-toggle {
-    flex: 0 0 auto;
-}
-
-.plugin-card-desc {
-    font-size: 0.82rem;
-    color: var(--fg2, #4b5460);
-    margin: 0;
-    line-height: 1.45;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.plugin-state {
-    font-size: 0.78rem;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-}
-
-.plugin-state.ok    { color: #15803d; }
-.plugin-state.warn  { color: var(--warning); }
-.plugin-state.muted { color: var(--muted); }
-
-.plugin-card-icon-preview {
-    color: var(--accent-text);
-    margin-right: 0.4rem;
-    display: inline-flex;
-    align-items: center;
-    vertical-align: -3px;
-}
-
-.plugin-publishable-badge {
-    display: inline-flex;
-    align-items: center;
-    color: var(--accent-text);
-    margin-left: 0.2rem;
-    vertical-align: -2px;
-}
-
-.plugin-standard-badge {
-    display: inline-flex;
-    align-items: center;
-    color: var(--muted);
-    margin-left: 0.2rem;
-    vertical-align: -2px;
-}
-
-/* 拡張点カテゴリのバッジ (種別表示) */
-.plugin-card-cats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    margin: 0;
-}
-.plugin-cat-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-    font-size: 0.68rem;
-    line-height: 1;
-    padding: 0.18rem 0.45rem;
-    border-radius: 999px;
-    background: var(--accent-bg, #eef0ff);
-    color: var(--accent-strong, #2a3aff);
-    border: 1px solid color-mix(in srgb, var(--accent, #3d52ff) 25%, transparent);
-}
-.plugin-cat-badge .h-icon { display: inline-flex; }
-
-/* 分類マークの凡例 (?ヘルプ) */
-.plugin-cat-help {
-    margin: 0.4rem 0 0.6rem;
-    font-size: 0.85rem;
-}
-.plugin-cat-help > summary {
-    cursor: pointer;
-    color: var(--accent, #3d52ff);
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    list-style: none;
-    user-select: none;
-}
-.plugin-cat-help > summary::-webkit-details-marker { display: none; }
-.plugin-cat-help > summary:hover { text-decoration: underline; }
-.plugin-cat-legend {
-    margin-top: 0.5rem;
-    padding: 0.7rem 0.85rem;
-    background: var(--side, #fbfbfd);
-    border: 1px solid var(--line, #e5e7eb);
-    border-radius: 8px;
-}
-.plugin-cat-legend-intro {
-    margin: 0 0 0.6rem;
-    font-size: 0.82rem;
-    color: var(--fg2, #4b5460);
-    line-height: 1.5;
-}
-.plugin-cat-legend-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-.plugin-cat-legend-list li {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-}
-.plugin-cat-legend-list .plugin-cat-badge { flex: 0 0 auto; }
-.plugin-cat-legend-desc {
-    font-size: 0.82rem;
-    color: var(--fg2, #4b5460);
-    flex: 1;
-    min-width: 180px;
-}
-
-.plugin-card-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.4rem;
-    margin-top: 0.05rem;
-    padding-top: 0.4rem;
-    border-top: 1px solid var(--line2);
-}
-
-/* ===== プラグインごとの設定モーダル ===== */
 /* ===== トグルスイッチ (プラグイン有効/無効など汎用) ===== */
 .toggle-switch {
     display: inline-flex;
@@ -6305,27 +6011,6 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
 }
 .toggle-switch input:focus-visible + .toggle-switch-track {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3d52ff) 30%, transparent);
-}
-
-/* 無効プラグインカードは淡色化 (トグル OFF を視覚的に補強) */
-.plugin-card-v2.is-disabled { background: var(--side, #fbfbfd); }
-.plugin-card-v2.is-disabled .pcard-headtext,
-.plugin-card-v2.is-disabled .plugin-card-cats,
-.plugin-card-v2.is-disabled .plugin-card-desc { opacity: 0.55; }
-
-/* アイコンのみの小ボタン (削除など) */
-.btn-icon-only {
-    padding: 0.3rem;
-    line-height: 1;
-}
-.btn-icon-only .h-icon { display: inline-flex; }
-
-.plugin-card-uninstall {
-    color: #b91c1c;
-    border-color: #fecaca;
-}
-.plugin-card-uninstall:hover {
-    background: #fee2e2;
 }
 
 .hdr-drop-indicator {
@@ -8375,19 +8060,13 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
         z-index: 7;
     }
     /* 横並び行をモバイルで折り返す + 入力/選択を全幅に (はみ出し防止) */
-    .plugin-install-input-group,
     .settings-action-list,
     .path-card-footer { flex-wrap: wrap; }
     .modal-content select,
     .modal-content input[type="text"],
     .modal-content textarea { max-width: 100%; }
-    .plugin-install-input-group input,
-    .plugin-install-input-group select { width: 100%; min-width: 0; }
-    .plugin-install-card,
-    .plugin-cat-legend,
     .settings-section,
     .settings-section-body { min-width: 0; }
-    .plugin-install-hint,
     .sync-method-hint { word-break: break-word; overflow-wrap: anywhere; }
 
     /* ⌘K パレット: タッチ端末ではキーボード操作ヒント (↑↓/↵/Esc) を隠す */
@@ -9044,52 +8723,46 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     display: flex; flex-direction: column;
 }
 #plugins-page.settings-fullpage .modal-header { box-shadow: none; }
-.plugins-page-content[data-view="list"] > #plugin-page-body,
-.plugins-page-content[data-view="item"] > #plugins-page-body { display: none; }
-/* プラグイン1件のページ (イシュー#1165)。箱と行は共通の部品 (.ui-*)。箱の左端と幅は設定の項目のページと同じ */
-#plugin-page-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 24px 16px 48px; }
-#plugin-page-body > .ui-stack { max-width: 760px; margin: 0 auto; }
+.plugins-page-content:not([data-view="list"]) > #plugins-page-body,
+.plugins-page-content:not([data-view="item"]) > #plugin-page-body,
+.plugins-page-content:not([data-view="add"]) > #plugin-add-body { display: none; }
+/* 一覧・1件・「プラグインを追加」 (イシュー#1165)。箱と行は共通の部品 (.ui-*)。箱の左端と幅は設定の項目のページと同じ */
+#plugins-page-body, #plugin-page-body, #plugin-add-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 24px 16px 48px; }
+#plugins-page-body > .ui-stack, #plugin-page-body > .ui-stack, #plugin-add-body > .ui-stack { max-width: 760px; margin: 0 auto; }
 #plugin-page-body .ui-row-desc { margin-top: 0; }
 #plugin-page-body .ui-row-end { flex-wrap: nowrap; }
 #plugin-page-body .plugin-page-delete .ui-row-name { color: var(--danger); }
 .plugin-page-custom { position: relative; padding: 12px 16px; font-size: 14px; }
 .plugin-page-custom::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line); }
-#plugins-page .plugins-page-body { flex: 1; overflow-y: auto; max-width: 792px; width: 100%; margin: 0 auto; padding: 1.5rem 16px 6rem; box-sizing: border-box; }
 @media (max-width: 900px) {
     /* 下のメニューを残す (設定と同じ高さの引き方) */
     #plugins-page.settings-fullpage { left: 0; width: 100%; height: calc(100% - 50px - env(safe-area-inset-bottom) - var(--status-urgent-h, 0px)); }
-    #plugin-page-body { padding-top: 16px; }
-    #plugins-page .plugins-page-body { max-width: 760px; padding: 1rem 1rem 3rem; }
+    #plugins-page-body, #plugin-page-body, #plugin-add-body { padding-top: 16px; }
 }
-/* イシュー#943 案A の中身: 頭の畳み「プラグインを入れる」(入れる道と開発ガイド) → 公式の物 → 自分で入れた物。
-   イシュー#950: 入れる入口は頭の畳み1つ (#plugin-add-advanced をページの先頭へ移す・_mountPluginsPage)。
-   設定の節 (切り替えオフ) では群を出さず、今の並びのまま */
-#plugins-page-body .plugin-dev-hint,
-#plugins-page-body .plugin-installed-title { display: none; }
-#plugins-page-body #plugin-add-advanced { background: var(--panel); border-radius: 10px; margin: 0 0 1rem; }
-#plugins-page-body #plugin-add-advanced > summary { padding: 0.7rem 1.05rem; }
-#plugins-page-body .plugin-grid { display: block; }
-.plugin-group + .plugin-group { margin-top: 1.25rem; }
-.plugin-group-head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
-.plugin-group-head .settings-subsection-title { margin-right: auto; }
-.plugin-group-update {
-    font: inherit; font-size: 0.8rem; color: var(--accent-text); background: none; border: none;
-    padding: 0.25rem 0; cursor: pointer; text-decoration: underline;
+/* 一覧の1行 (イシュー#1165・設計書24 の M-3)。行の全体がボタン (.ui-row)、切り替えはその上に重ねる (押せる範囲は50×行の高さ) */
+.plugin-row { position: relative; }
+.plugin-row:not([hidden]) ~ .plugin-row::before { pointer-events: none; content: ''; position: absolute; z-index: 1; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line); }
+.plugin-row > .plugin-row-open { grid-template-columns: 20px minmax(0, 1fr) 62px; column-gap: 12px; }
+.plugin-row-open > .ui-row-main { margin-right: -6px; }
+.plugin-row-icon { display: inline-flex; margin: 0; color: var(--accent); }
+.plugin-row .plugin-row-name { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.plugin-row-name > span { min-width: 0; }
+.plugin-update-badge { margin: 2.25px 0; padding: 0 5px; border-radius: 4px; background: var(--accent-bg); color: var(--accent-strong); font-size: 12px; line-height: 18px; white-space: nowrap; }
+#plugins-page-body .ui-row-desc { margin-top: 0; }
+.plugin-row .ui-row-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toggle-switch.plugin-row-toggle { position: absolute; top: 0; bottom: 0; right: 38px; width: 50px; justify-content: center; }
+#plugin-search-row { margin-bottom: 8px; }
+#plugin-search-row input, #plugin-add-body input {
+    box-sizing: border-box; width: 100%; min-width: 0; height: 36px; margin: 0; padding: 0 12px;
+    border: 1px solid var(--line-ctl); border-radius: 8px; background: var(--panel); color: var(--fg); font: inherit; font-size: 14px;
 }
-.plugin-group-grid { display: grid; grid-template-columns: 1fr; gap: 0.4rem; }
-.plugin-group-grid .plugin-card-actions { margin-top: auto; }
-.plugin-group-tools .plugin-search-row { margin-bottom: 0.5rem; }
-.plugin-group-empty { color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0 0; }
-#plugins-page-body .plugin-card-actions { flex-wrap: wrap; }
-.pcard-more { font-size: 0.8rem; color: var(--muted); margin-right: auto; align-self: center; }
-.pcard-more[open] { flex-basis: 100%; }
-.pcard-more > summary { cursor: pointer; width: max-content; padding: 0.35rem 0; }
-.pcard-more .plugin-card-cats { margin-top: 0.4rem; }
-.pcard-more-line { margin-top: 0.3rem; overflow-wrap: anywhere; }
-/* 説明の文 (#943: カードから「詳しく」へ畳んだ)。ほかの行より読みやすい字で、折り返して全文を出す */
-.pcard-more-desc { font-size: 0.82rem; line-height: 1.45; color: var(--fg2, #4b5460); }
-@media (min-width: 901px) {
-    .plugin-group-grid { grid-template-columns: 1fr 1fr; }
+#plugin-search-row input { padding-right: 38px; } /* 右は × の分 */
+/* 保存先が無い間 (aria-disabled の作法・押すと理由の知らせ・イシュー#990)。色は .ui-box の押せないボタンと同じ */
+#plugin-add-body input[aria-disabled="true"] { border-color: var(--line); background: var(--bg); color: var(--muted); cursor: not-allowed; }
+#plugin-add-body code { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+    /* 16未満だと、iPhone で欄を押した時に画面が拡大される (ADR-047 決定5) */
+    #plugin-search-row input, #plugin-add-body input { font-size: 16px; }
 }
 
 /* イシュー#521 X2: 「選んで置く」。つまみは button (フォーカスが当たる＝W6)。選んだ部品は枠を強調し、
@@ -9168,11 +8841,6 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .sidebar-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* 木の行は送る箱の端まで在る＝外へ出すと左右の線が切れる (イシュー#1129) */
 .tree-node:focus-visible { outline-offset: -2px; }
-
-/* イシュー#990: 保存先が無い間の URL から入れる欄 (aria-disabled の作法・押すと理由の toast) */
-#plugin-repo-url[aria-disabled="true"], #install-plugin-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
-.plugin-install-reason { display: block; margin-top: 6px; color: var(--muted); }
-.plugin-install-reason[hidden] { display: none; }
 
 /* ===== イシュー#1065 artFinish: 「仕上げとpush」の面 (#art-publish-modal.is-finish) =====
    push のパネルを全画面の面にする。狭い幅は上から 頭 → 足りない物 (無ければ1行) → 出る姿 (残りの高さ・中だけ送る) → 見た目・タグ・広告・送り先 → ［pushする］。

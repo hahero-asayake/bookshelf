@@ -79,14 +79,6 @@ describe('registerBookMemoTemplate の登録 (イシュー#818)', () => {
         expect(api.getBookMemoTemplateBody(book)).toBeNull();
         expect(api.getPluginContributions('px')).not.toContain('memo');
     });
-
-    it('設定のプラグインの分類に memo (長文メモ) がある', () => {
-        // settings.js (画面の分割) は読み込まないので、分類の表の行とアイコンの有無をソースで確かめる
-        const src = fs.readFileSync(path.resolve(process.cwd(), 'js/screens/settings.js'), 'utf8');
-        expect(src).toMatch(/memo:\s*\{ label: '長文メモ',\s*icon: 'notebook-pen'/);
-        const icons = fs.readFileSync(path.resolve(process.cwd(), 'js/icons.js'), 'utf8');
-        expect(icons).toMatch(/'notebook-pen':/);
-    });
 });
 
 describe('getBookMemoTemplateBody の選び方 (案A: pluginId → id の辞書順・本文を返した最初の1つ)', () => {

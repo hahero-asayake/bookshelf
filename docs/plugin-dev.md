@@ -229,7 +229,7 @@ api.registerDetailSection({
     }
 });
 
-// 設定 → プラグイン → このプラグインの「設定」に出る
+// 設定 → プラグイン → このプラグインのページに出る
 api.registerSettings((host) => {
     host.innerHTML = `<label>表示する冊数 <input type="number" class="limit" min="1" value="${api.getConfig().limit || 5}"></label>
         <button type="button" class="btn btn-small btn-primary save">保存</button>`;
@@ -435,12 +435,12 @@ api.registerSmartShelf({
 | `files` | string[] | | URL からのインストールで取得するファイル（既定 `["index.js"]`）。 |
 | `dependencies` | string[] | | 依存する他のプラグインの id で、どれかが無効なら読み込まない。 |
 | `publishable` | boolean | | 公開ページに `data/publish.json` の中身を出すか（既定 false）。 |
-| `categories` | string[] | | 一覧に出す差し込み口の種類の札。 |
+| `categories` | string[] | | 差し込み口の種類。入れた直後の知らせに、使える所として出す。 |
 
 補足:
 
 - `id`: URL からのインストールは `id` が無いとエラーになります。手動で置いた時はフォルダ名が id として使われるので、食い違うと無効にできなくなります。
-- `icon`: `addUIButton` で `iconName` を書かなければこれが使われます。利用者は一覧でアイコンを差し替えられます。
+- `icon`: `addUIButton` で `iconName` を書かなければこれが使われます。一覧とプラグインのページにも出ます。
 - `files`: `manifest.json` は常に取得されるので書かなくてかまいません。読み込まれるのは `index.js` だけです（他のファイルは保存先に写るだけ）。
 - `dependencies`: 依存先を自動では入れません。依存先が先に `activate` される保証もありません。
 - `publishable`: `data/publish.json` に `{ "footerNote": "文字列" }` を置くと、公開ページの各頁の足元にその文が出ます（文字はアプリがエスケープします）。読むのは `footerNote` だけで、公開ページでプラグインのコードは動きません。
@@ -582,7 +582,7 @@ api.registerCommand({
 - `registerBookMemoTemplate`: 決まりは [5章の長文メモのテンプレート](#長文メモのテンプレート)。登録済みの id は `null`。
 - `bookMemoTemplateApi`: 今は `2`（`forNew` と一覧がある）。
 - `registerArticleLayout`・`registerArticleColor`: 選べるのは、アプリが描ける色の id（公式のプラグイン「記事の配色」が足す12色）だけです。それ以外の色とレイアウトは選べません（公開ページの側の描画がまだのため）。組み込みと同じ id・登録済みの id は `null`。
-- `registerSettings`: `render(host, api)` が、設定 → プラグイン → そのプラグインの「設定」の画面で呼ばれます（有効な時だけ）。テンプレートの管理の画面からも呼ばれます（[5章](#テンプレートを管理する画面)）。
+- `registerSettings`: `render(host, api)` が、設定 → プラグイン → そのプラグインのページで呼ばれます（有効な時だけ）。テンプレートの管理の画面からも呼ばれます（[5章](#テンプレートを管理する画面)）。
 
 ### 設定・ファイル・イベント
 

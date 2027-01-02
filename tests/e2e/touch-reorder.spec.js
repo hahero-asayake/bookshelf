@@ -10,7 +10,7 @@
 // 「関数を直接呼ぶのではなく pointer イベントの経路を通す」という要件は満たす
 // (ブラウザ内蔵のタッチ→ポインタ変換レイヤーだけを迂回する)。
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import {  } from './helpers/settings.js';
 import { mockSyncRouteAndMobileCompat } from './helpers/app-misc.js';
 
 const BOOKS = [['B0FIX00001', '三体', '劉慈欣']];
@@ -136,27 +136,6 @@ test.describe('touch-reorder (イシュー#337)', () => {
 
         const after = await page.evaluate(() => [...document.querySelectorAll('.shelf-row')].map(i => i.dataset.internalId));
         expect(after).toEqual(['all', 'novel', 'essay', 'sf']);
-        expect(errors).toEqual([]);
-    });
-
-    test('プラグインカード: 長押しで並べ替え、pluginOrderV1 に保存される', async ({ page, browserName }) => {
-        const errors = await bootApp(page);
-        await openSettingsByClick(page, 'plugins-section');
-        await page.waitForSelector('#plugin-list-section .plugin-card-v2');
-        const before = await page.evaluate(() => [...document.querySelectorAll('#plugin-list-section .plugin-card-v2')].map(c => c.dataset.pluginId));
-        expect(before.length).toBe(2);
-
-        const cards = page.locator('#plugin-list-section .plugin-card-v2');
-        const c0Box = await cards.nth(0).boundingBox();
-        const c1Box = await cards.nth(1).boundingBox();
-        // pcard-head 等の操作系を避け、カード下部 (説明文付近) を起点にする
-        const fromBox = { x: c0Box.x + 10, y: c0Box.y + c0Box.height - 10, width: 1, height: 1 };
-        await touchLongPressDrag(page, browserName, fromBox, { x: c1Box.x + 10, y: c1Box.y + c1Box.height - 5 });
-
-        const after = await page.evaluate(() => [...document.querySelectorAll('#plugin-list-section .plugin-card-v2')].map(c => c.dataset.pluginId));
-        expect(after).toEqual([...before].reverse());
-        const savedOrder = await page.evaluate(() => JSON.parse(localStorage.getItem('pluginOrderV1') || '[]'));
-        expect(savedOrder).toEqual(after);
         expect(errors).toEqual([]);
     });
 

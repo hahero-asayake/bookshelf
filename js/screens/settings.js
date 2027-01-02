@@ -1477,44 +1477,25 @@ class _SettingsMethods {
         } catch { return {}; }
     }
 
-    _saveHeaderIconOverrides(map) {
+    // 無くした設定の保存データを片付ける (イシュー#1165)。一覧の並び替えと、プラグインのアイコンの変更。ほかのボタンの分は残す
+    _dropRemovedPluginPrefs() {
         try {
-            localStorage.setItem(VirtualBookshelf.HEADER_ICON_OVERRIDES_KEY, JSON.stringify(map));
-        } catch (e) { console.warn('header icon overrides 保存失敗', e); }
+            localStorage.removeItem('pluginOrderV1');
+            localStorage.removeItem('pluginContribCacheV1');
+            const map = this._loadHeaderIconOverrides();
+            const rest = Object.fromEntries(Object.entries(map || {}).filter(([k]) => !k.startsWith('plugin:')));
+            if (Object.keys(rest).length !== Object.keys(map || {}).length) localStorage.setItem(VirtualBookshelf.HEADER_ICON_OVERRIDES_KEY, JSON.stringify(rest));
+        } catch (_) { /* 保存領域が使えない端末には、残っている物も無い */ }
     }
 
     /**
      * ヘッダーアイテムに紐づく override を取得 ('' なら未設定)
-     * @param {string} key  'back-to-main', 'view-toggle:covers', 'plugin:foo' など
+     * @param {string} key  'back-to-main', 'view-toggle:covers' など
      */
     getHeaderIconOverride(key) {
         if (!key) return '';
         const map = this._loadHeaderIconOverrides();
         return map[key] || '';
-    }
-
-    /**
-     * ヘッダーアイテムの override を設定。null/'' でクリア。即時にヘッダー再描画。
-     */
-    setHeaderIconOverride(key, name) {
-        const map = this._loadHeaderIconOverrides();
-        if (name === null || name === '') {
-            delete map[key];
-        } else {
-            map[key] = name;
-        }
-        this._saveHeaderIconOverrides(map);
-        // ヘッダー全体を再構築 → state-切替も _updateView*Button から override を読むので反映される
-        if (typeof this._applyHeaderLayout === 'function') this._applyHeaderLayout();
-        // プラグインカードのプレビューも更新 (plugin:<id> の場合)
-        if (key.startsWith('plugin:') && typeof this._renderPluginListSection === 'function') {
-            this._renderPluginListSection().catch(e => console.warn('plugin list re-render failed', e));
-        }
-    }
-
-    // ===== 後方互換: plugin-api.js が _getPluginIconOverride を呼ぶので残す =====
-    _getPluginIconOverride(pluginId) {
-        return this.getHeaderIconOverride(`plugin:${pluginId}`);
     }
 
     // 項目の一覧 (master) を 1 度だけ構築。どの幅でも「一覧 → 項目のページ」の2段 (ADR-273・イシュー#1147)
@@ -1524,7 +1505,7 @@ class _SettingsMethods {
         host._built = true;
         host.innerHTML = '';
         for (const cat of VirtualBookshelf.SETTINGS_CATEGORIES) {
-            if (!document.getElementById(cat.id)) continue; // 節が無ければスキップ
+            if (!cat.page && !document.getElementById(cat.id)) continue; // 節が無ければスキップ (page = 専用のページへ行く行)
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'settings-cat';
@@ -1639,62 +1620,6 @@ class _SettingsMethods {
         return SETTINGS_JUMP_CLOSE_DEFAULT;
     }
 
-    // イシュー#943: プラグインの画面を専用ページ (#/plugins・面 plugins-page・親は設定の一覧) に置くかの切り替え
-    // (#933 の決裁＝案A)。端末ごと: localStorage 'bookshelf.flag.pluginsPage' が '0' = 今の設定の節・'1' = 専用ページ・
-    // それ以外 = 既定 (PLUGINS_PAGE_DEFAULT)。撤去の時は設定の節の中身・この関数・helper の分岐を消す
-    _pluginsPageOn() {
-        const PLUGINS_PAGE_DEFAULT = true;
-        try {
-            const v = window.localStorage.getItem('bookshelf.flag.pluginsPage');
-            if (v === '0') return false;
-            if (v === '1') return true;
-        } catch (_) { /* no-op: ストレージ不可時は既定 */ }
-        return PLUGINS_PAGE_DEFAULT;
-    }
-
-    // イシュー#943: 設定の #plugins-section の中身を専用ページへ付け替える (中身の DOM は1組だけ・同じノードなので
-    // id と結び付けたイベントを保つ)。切り替えがオフなら付け替えない。1回だけ
-    _mountPluginsPage() {
-        if (!this._pluginsPageOn()) return false;
-        const host = document.getElementById('plugins-page-body');
-        if (!host) return false;
-        if (host.dataset.mounted === '1') return true;
-        const body = document.querySelector('#plugins-section > .settings-section-body');
-        if (!body) return false;
-        while (body.firstChild) host.appendChild(body.firstChild);
-        // イシュー#950: 入れる入口は頭の畳み1つ。畳みをページの先頭へ移し (見た目の順＝Tab の順)、
-        // 開発ガイドの行は畳みの中の末尾へ入れ、字をページの語へ差し替える
-        const adv = host.querySelector('#plugin-add-advanced');
-        if (adv) {
-            host.insertBefore(adv, host.firstChild);
-            const advBody = adv.querySelector(':scope > .pp-advanced-body');
-            const devLink = host.querySelector(':scope > .plugin-dev-link');
-            if (advBody && devLink) advBody.appendChild(devLink);
-            const L = VirtualBookshelf.PLUGIN_INSTALL_LABELS;
-            adv.querySelectorAll('[data-page-label]').forEach(el => {
-                const t = L[el.dataset.pageLabel];
-                if (t) el.textContent = t;
-            });
-        }
-        host.dataset.mounted = '1';
-        return true;
-    }
-
-    // イシュー#950: 専用ページで一覧を出さない時 (保存先なし・0個) は、分類マークの意味と絞り込みを隠す。
-    // 群の中 (.plugin-group-tools) に入っていたら一覧の前へ戻す (一覧の innerHTML で消さないため)
-    _hidePluginListTools(host) {
-        [document.querySelector('.plugin-cat-help'), document.querySelector('.plugin-search-row')].filter(Boolean).forEach(n => {
-            if (host.contains(n)) host.parentNode.insertBefore(n, host);
-            n.hidden = true;
-        });
-    }
-
-    // イシュー#943: 専用ページへ付け替え済みか (中身の描き方を分ける印)
-    _pluginsPageMounted() {
-        const host = document.getElementById('plugins-page-body');
-        return !!(host && host.dataset.mounted === '1');
-    }
-
     // イシュー#943: 説明の末尾などの「(registerDetailSection)」型の括弧 (英字の名前だけ) を説明から外して返す
     _splitPluginDescApis(text) {
         const apis = [];
@@ -1709,9 +1634,8 @@ class _SettingsMethods {
     // イシュー#943: プラグインの専用ページを開く入口 (設定の行・#/plugins の着地・進むで開き直す)。
     // 親 (設定の一覧) が開いていなければ先に開く (直に開いた時も←・ESC・戻るの行き先を設定の一覧にそろえる)
     async _openPluginsPage() {
-        if (!this._pluginsPageOn()) { await this._openSettingsModal('plugins-section'); return; }
         const modal = document.getElementById('plugins-page');
-        if (!modal || !this._mountPluginsPage()) return;
+        if (!modal) return;
         const settings = document.getElementById('settings-modal');
         if (!(settings && settings.classList.contains('show'))) await this._openSettingsModal();
         if (this._overlays().has('plugins-page')) return;
@@ -1722,7 +1646,8 @@ class _SettingsMethods {
         if (!modal.dataset.bound) {
             modal.dataset.bound = '1';
             const back = document.getElementById('plugins-page-back');
-            if (back) back.addEventListener('click', () => (this._pluginPageId ? this._closePluginPage() : this._closePluginsPage()));
+            if (back) back.addEventListener('click', () => (this._inPluginPage() ? this._closePluginPage() : this._closePluginsPage()));
+            this._bindPluginListEvents();
             // 幅が境目をまたぐと、左の列の下のボタンの並び (縦・横) が変わる
             window.viewport.onChange(() => this._renderPluginOrderRows());
         }
@@ -1817,9 +1742,6 @@ class _SettingsMethods {
         this._setupErrReportSwitch();
         this._setupAccountUI();
         this._renderAccountSection();
-        this._renderPluginCategoryLegend();
-        const urlInput = document.getElementById('plugin-repo-url');
-        if (urlInput) urlInput.value = '';
         // 初期表示: targetId があればその節へ / 無ければ一覧
         if (targetId) {
             // イシュー#762: 外から節へ直接開いた時は詳細の段 (settings-cat) を積まない＝戻る1回で設定ごと閉じる。
@@ -1888,8 +1810,8 @@ class _SettingsMethods {
 
     // 項目のページを開く (pane 表示 + ヘッダー差し替え + 遅延描画)。一覧→項目で履歴を 1 段積む (戻る/スワイプで一覧へ)。
     _activateSettingsCategory(id, { push = true } = {}) {
-        // イシュー#943: プラグインは専用ページ #/plugins へ移る (切り替えオフの時は今の設定の節)
-        if (id === 'plugins-section' && this._pluginsPageOn()) { this._openPluginsPage(); return; }
+        // イシュー#943: プラグインは専用ページ #/plugins へ移る
+        if (id === 'plugins-section') { this._openPluginsPage(); return; }
         const content = document.querySelector('.settings-modal-content');
         const detail = document.getElementById('settings-detail');
         const target = document.getElementById(id);
@@ -1981,6 +1903,7 @@ class _SettingsMethods {
     // 引数 targetId は要素 id (節そのものでも、節の中の要素でも可)。
     // push=false は項目の段を積まない (外から直接開いた時・イシュー#762)。
     _scrollSettingsTo(targetId, { push = true } = {}) {
+        if (targetId === 'plugins-section') { this._activateSettingsCategory(targetId); return; }
         const el = targetId && document.getElementById(targetId);
         if (!el) return;
         const section = el.closest('.settings-section');
@@ -2270,33 +2193,6 @@ class _SettingsMethods {
         });
     }
 
-    /**
-     * プラグイン一覧セクションを描画 (#plugin-list-section)
-     * 各プラグイン: 名前/version/desc + [有効] チェックボックス + 削除
-     */
-
-    _loadPluginOrder() {
-        try {
-            const raw = localStorage.getItem(VirtualBookshelf.PLUGIN_ORDER_STORAGE_KEY);
-            return raw ? JSON.parse(raw) : [];
-        } catch (_) { return []; }
-    }
-
-    _savePluginOrder(order) {
-        try { localStorage.setItem(VirtualBookshelf.PLUGIN_ORDER_STORAGE_KEY, JSON.stringify(order)); } catch (_) {}
-    }
-
-    _applyPluginOrder(plugins) {
-        const order = this._loadPluginOrder();
-        const orderIdx = new Map(order.map((id, i) => [id, i]));
-        return plugins.slice().sort((a, b) => {
-            const ai = orderIdx.has(a.id) ? orderIdx.get(a.id) : Infinity;
-            const bi = orderIdx.has(b.id) ? orderIdx.get(b.id) : Infinity;
-            if (ai !== bi) return ai - bi;
-            return (a.id || '').localeCompare(b.id || '');
-        });
-    }
-
     // ===== 標準機能の更新 (イシュー#815・07 L563「標準も明示同意」) =====
     // 判定の控え (pluginLoader.standardUpdates) を返す。起動の判定が走っていれば待ち、無ければここで1回流す
     async _ensureStandardUpdates() {
@@ -2347,161 +2243,61 @@ class _SettingsMethods {
         await this._refreshPluginUpdateHint();
     }
 
-    async _renderPluginListSection() {
+    // 一覧 (設計書24 の M-3)。「公式」の箱と「拡張」の箱に、1件1行で描く。refresh: 保存先の一覧を読み直す
+    async _renderPluginListSection({ refresh = true } = {}) {
         this._syncPluginInstallAvailability();
         const host = document.getElementById('plugin-list-section');
         if (!host) return;
-
-        let installedPlugins = [];
-        if (this.pluginLoader && this._isSyncReady()) {
-            try {
-                installedPlugins = await this.pluginLoader.listInstalledPlugins({ refresh: true });
-            } catch (e) {
-                console.warn('[plugin-list] listInstalledPlugins failed:', e);
-            }
+        const turn = this._pluginListTurn = (this._pluginListTurn || 0) + 1;
+        const ready = this._isSyncReady();
+        let list = [];
+        if (this.pluginLoader && ready) {
+            try { list = await this.pluginLoader.listInstalledPlugins({ refresh }); }
+            catch (e) { console.warn('[plugin-list] listInstalledPlugins failed:', e); }
         }
-        const disabledSet = new Set(this.userData?.settings?.disabledPlugins || []);
-        const loadedSet = new Set(this.pluginLoader?.loaded?.keys?.() || []);
-
-        // イシュー#950: 専用ページの時は、一覧を出さない2つの場合に分類マークの意味・絞り込みを隠し、0個の文は頭の入口の名前を指す
-        const inPageEarly = this._pluginsPageMounted();
-        if (!this._isSyncReady()) {
-            if (inPageEarly) this._hidePluginListTools(host);
-            host.innerHTML = '<p style="color:var(--muted);">保存先が未設定です（「同期」で選びます）。</p>';
-            return;
-        }
-        if (installedPlugins.length === 0) {
-            if (inPageEarly) this._hidePluginListTools(host);
-            host.innerHTML = inPageEarly
-                ? `<p style="color:var(--muted);">${VirtualBookshelf.PLUGIN_INSTALL_LABELS.empty}</p>`
-                : '<p style="color:var(--muted);">インストール済のプラグインはありません。</p>';
-            return;
-        }
-
-        // 保存された順序を適用
-        installedPlugins = this._applyPluginOrder(installedPlugins);
-        // 標準機能の更新の判定 (イシュー#815)。読めない物は結果に無い＝印を出さない
-        const updMap = new Map((await this._ensureStandardUpdates()).map(r => [r.id, r]));
-
-        // イシュー#943: 専用ページ (付け替え済み) の時だけ、公式の物と自分で入れた物の2つの群に分けて描く
-        const inPage = this._pluginsPageMounted();
-        const officialIds = new Set(BookshelfPluginLoader.STANDARD_PLUGIN_IDS);
-        const cardHtml = ({ id, manifest }) => {
-            const m = manifest || {};
-            const enabled = !disabledSet.has(id);
-            const loaded = loadedSet.has(id);
-            const icoBtn = (n, s = 14) => `<span class="h-icon">${window.renderIcon(n, { size: s })}</span>`;
-            // 有効/無効はトグルスイッチで切替 (data-toggle-plugin を change で拾う)
-            const toggle = `<label class="toggle-switch" title="${enabled ? 'クリックで無効化' : 'クリックで有効化'}">
-                <input type="checkbox" class="plugin-toggle-input" data-toggle-plugin="${id}" ${enabled ? 'checked' : ''}>
-                <span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span>
-            </label>`;
-            const settingsBtn = `<button type="button" class="btn btn-small plugin-card-settings" data-settings-plugin="${id}" title="このプラグインの設定（アイコン変更等）">${icoBtn('settings')}設定</button>`;
-            // 標準機能 (STANDARD_PLUGIN_IDS・ADR-059) は削除操作を出さない。トグルでの無効化のみ許す
-            const isStandard = BookshelfPluginLoader.STANDARD_PLUGIN_IDS.includes(id);
-            const upd = isStandard ? updMap.get(id) : null;
-            const updateBadge = upd && upd.hasUpdate
-                ? `<span class="plugin-state plugin-update-badge">${icoBtn('refresh-cw', 12)}更新あり</span>`
-                : '';
-            const updateBtn = upd && upd.hasUpdate
-                ? `<button type="button" class="btn btn-small plugin-card-update" data-update-plugin="${id}" title="配布している新しい版に置き換えます">${icoBtn('refresh-cw')}更新する</button>`
-                : '';
-            const uninstallBtn = isStandard
-                ? ''
-                : `<button type="button" class="btn btn-small btn-icon-only btn-danger plugin-card-uninstall" data-uninstall-plugin="${id}" title="削除">${icoBtn('trash-2')}</button>`;
-            // 状態ラベル: 読み込み失敗 / 無効のみ表示。有効はトグル ON で自明なので出さない (情報量を減らす)
-            let stateLabel = '';
-            if (enabled && !loaded)  stateLabel = `<span class="plugin-state warn">${icoBtn('alert-triangle', 12)}読み込み失敗</span>`;
-            else if (!enabled)       stateLabel = `<span class="plugin-state muted">${icoBtn('circle', 12)}無効</span>`;
-            // 拡張点カテゴリ (無効でも表示: manifest 宣言 → 実行時推定 → キャッシュ)
-            const cats = this._getPluginCategories(id, m, loaded);
-            const catBadges = this._renderPluginCategoryBadges(cats);
-            const nameForSearch = (m.name || id || '').slice(0, VirtualBookshelf.PLUGIN_SEARCH_NAME_LIMIT);
-            const descForSearch = (m.description || '').slice(0, VirtualBookshelf.PLUGIN_SEARCH_DESC_LIMIT);
-            const searchText = `${nameForSearch}${descForSearch}`.toLowerCase();
-            // 検索文字列の HTML 属性用エスケープ
-            const searchAttr = BookshelfEscape.escapeHtml(searchText);
-            // アイコン (override 優先 → manifest.icon → 既定 puzzle)。常に chip 表示にして一覧を走査しやすく
-            const currentIcon = this._getPluginIconOverride(id) || m.icon || '';
-            const iconChip = `<span class="pcard-icon${enabled ? '' : ' is-off'}" data-icon-value="${(currentIcon || '').replace(/"/g, '&quot;')}"${currentIcon ? ` title="現在のアイコン: ${currentIcon}"` : ''}>${window.renderIcon(currentIcon || 'puzzle', { size: 18 })}</span>`;
-            const publishableBadge = m.publishable
-                ? `<span class="plugin-publishable-badge" title="公開エクスポート対象">${window.renderIcon('globe', { size: 12 })}</span>`
-                : '';
-            // イシュー#943: 専用ページでは群の見出しが出どころを言うので、カードの錠の札は出さない (同じ事を2回言わない)
-            const standardBadge = isStandard && !inPage
-                ? `<span class="plugin-standard-badge" title="公式: スイッチで切れます（削除はできません）">${window.renderIcon('lock', { size: 12 })}</span>`
-                : '';
-            // イシュー#943: 専用ページでは説明の中の API の名前と「公開に載るか」を「詳しく」へ畳む
-            const desc = inPage ? this._splitPluginDescApis(m.description || '') : { text: m.description || '', apis: [] };
-            // イシュー#943 (ハヘロ 2026-12-16 07:59「説明のところもおりたためば？」): 専用ページでは説明の文も「詳しく」の中へ畳む。
-            // カードに出すのは名前・入/切・設定・「詳しく」だけ
-            const moreLines = inPage
-                ? (desc.text ? `<div class="pcard-more-line pcard-more-desc">${desc.text}</div>` : '') +
-                  `<div class="pcard-more-line">公開に載る: ${m.publishable ? 'はい' : 'いいえ'}</div>` +
-                  (desc.apis.length ? `<div class="pcard-more-line">使う API: <code>${desc.apis.map(a => BookshelfEscape.escapeHtml(a)).join('</code> <code>')}</code></div>` : '')
-                : '';
-            // 縦型カード: 1行目=アイコン+名前+メタ+トグル / 分類バッジ / 説明(2行省略) / 設定・削除
-            // イシュー#453・②決裁2026-11-02: ui-standards FL-05(1行1内容)。名前行にバッジが
-            // 同居していた旧実装から、バッジをバージョン/状態と同じメタ行へ移した(直し方は
-            // tmp/453/453-step1-notes.md §(c))。
-            return `
-                <div class="plugin-card-v2 ${enabled ? '' : 'is-disabled'}" data-plugin-id="${id}" data-search-text="${searchAttr}">
-                    <div class="pcard-head">
-                        ${iconChip}
-                        <div class="pcard-headtext">
-                            <div class="pcard-name"><strong>${m.name || id}</strong></div>
-                            <div class="pcard-meta"><span class="pcard-version">v${m.version || '?'}</span>${updateBadge}${stateLabel}${publishableBadge}${standardBadge}</div>
-                        </div>
-                        <div class="pcard-toggle">${toggle}</div>
-                    </div>
-                    ${inPage ? '' : catBadges}
-                    ${(desc.text && !inPage) ? `<div class="plugin-card-desc">${desc.text}</div>` : ''}
-                    <div class="plugin-card-actions">${inPage ? `<details class="pcard-more"><summary>詳しく</summary>${catBadges}${moreLines}</details>` : ''}${updateBtn}${settingsBtn}${uninstallBtn}</div>
-                </div>
-            `;
-        };
-
-        if (!inPage) {
-            host.innerHTML = installedPlugins.map(cardHtml).join('');
-        } else {
-            // 分類マークの意味・絞り込みは「自分で入れた物」の群へ置く (innerHTML で消さないよう先に外す)
-            const keep = [document.querySelector('.plugin-cat-help'), document.querySelector('.plugin-search-row')].filter(Boolean);
-            keep.forEach(n => n.remove());
-            const official = installedPlugins.filter(p => officialIds.has(p.id));
-            const own = installedPlugins.filter(p => !officialIds.has(p.id));
-            const L = VirtualBookshelf.PLUGIN_ORIGIN_LABELS;
-            const nUpd = official.filter(p => (updMap.get(p.id) || {}).hasUpdate).length;
-            const updLink = nUpd > 0
-                ? `<button type="button" class="plugin-group-update" data-jump-update="1">更新が${nUpd}件あります</button>`
-                : '';
-            host.innerHTML = `
-                <section class="plugin-group" data-plugin-group="official">
-                    <div class="plugin-group-head"><h4 class="settings-subsection-title">${L.official}</h4>${updLink}</div>
-                    <div class="plugin-group-grid">${official.map(cardHtml).join('')}</div>
-                </section>
-                <section class="plugin-group" data-plugin-group="own">
-                    <div class="plugin-group-head"><h4 class="settings-subsection-title">${L.own}</h4></div>
-                    ${own.length
-                        ? `<div class="plugin-group-tools"></div><div class="plugin-group-grid">${own.map(cardHtml).join('')}</div>`
-                        : `<p class="plugin-group-empty">${L.ownEmpty}</p>`}
-                </section>`;
-            // 自分で入れた物が0個の時は、見出しと文1行だけ (分類マーク・絞り込みは隠して一覧の前に戻す)
-            const tools = host.querySelector('.plugin-group-tools');
-            keep.forEach(n => {
-                if (tools) tools.appendChild(n); else host.parentNode.insertBefore(n, host);
-                n.hidden = !tools;
-            });
-            host.querySelector('[data-jump-update]')?.addEventListener('click', () => {
-                const target = Array.from(host.querySelectorAll('.plugin-card-update'))[0];
-                const card = target && target.closest('.plugin-card-v2');
-                if (!card) return;
-                card.scrollIntoView({ block: 'center' });
-                target.focus({ preventScroll: true });
-            });
-        }
-
-        this._bindPluginListEvents();
+        // 更新の判定 (イシュー#815)。読めない物は結果に無い＝「更新あり」を出さない
+        const updates = new Set((list.length ? await this._ensureStandardUpdates() : []).filter(r => r.hasUpdate).map(r => r.id));
+        if (turn !== this._pluginListTurn) return; // 後から始めた描き直しに任せる
+        const official = new Set(BookshelfPluginLoader.STANDARD_PLUGIN_IDS);
+        list = list.slice().sort((a, b) => (a.id || '').localeCompare(b.id || ''));
+        const own = list.filter(p => !official.has(p.id));
+        const active = document.activeElement;
+        const held = active && host.contains(active) && active.closest('.plugin-row'); // 描き直した後に同じ所へ戻す
+        const heldSel = held && `.plugin-row[data-plugin-id="${CSS.escape(held.dataset.pluginId)}"] ${active.matches('input') ? 'input' : '.plugin-row-open'}`;
+        const box = (key) => host.querySelector(`[data-plugin-group="${key}"] [data-plugin-rows]`);
+        const officialRows = list.filter(p => official.has(p.id));
+        box('official').innerHTML = officialRows.map(p => this._pluginRowHtml(p, updates.has(p.id))).join('');
+        box('official').closest('.ui-group').hidden = !officialRows.length;
+        box('own').innerHTML = own.map(p => this._pluginRowHtml(p, false)).join('');
+        box('own').hidden = !own.length;
+        document.getElementById('plugin-search-row').hidden = !own.length;
+        if (!own.length) document.getElementById('plugin-search').value = '';
+        const note = document.getElementById('plugin-list-note');
+        note.textContent = ready ? 'プラグインはまだありません。' : '保存先が未設定です（「同期」で選びます）。';
+        note.hidden = list.length > 0;
         this._applyPluginSearchFilter();
+        if (heldSel) host.querySelector(heldSel)?.focus({ preventScroll: true });
+    }
+
+    // 1行。行の全体がページを開くボタンで、切り替えはその上に重ねた別の部品 (押しても行には伝わらない)
+    _pluginRowHtml({ id, manifest }, hasUpdate) {
+        const m = manifest || {};
+        const esc = BookshelfEscape.escapeHtml;
+        const name = m.name || id;
+        const enabled = this._isPluginEnabled(id);
+        const failed = this._isPluginFailed(id);
+        const desc = this._splitPluginDescApis(typeof m.description === 'string' ? m.description : '').text.trim();
+        return `<div class="plugin-row" data-plugin-id="${esc(id)}" data-search-text="${esc(`${name} ${desc}`.toLowerCase())}">`
+            + `<button type="button" class="ui-row ui-row-go plugin-row-open">${this._pluginIconHtml(m, 'plugin-row-icon')}`
+            + `<span class="ui-row-main"><span class="ui-row-name plugin-row-name"><span>${esc(name)}</span>${hasUpdate ? '<span class="plugin-update-badge">更新あり</span>' : ''}</span>`
+            + `<span class="ui-row-desc${failed ? ' is-error' : ''}">${failed ? '読み込めませんでした' : esc(desc)}</span></span>`
+            + `<span class="ui-row-end"><span class="h-icon">${window.renderIcon('chevron-right', { size: 16 })}</span></span></button>`
+            + `<label class="toggle-switch plugin-row-toggle"><input type="checkbox" role="switch" aria-label="「${esc(name)}」を有効にする" data-toggle-plugin="${esc(id)}"${enabled ? ' checked' : ''}${this._pluginToggling?.has(id) ? ' disabled' : ''}><span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span></label></div>`;
+    }
+
+    // 有効なのに動いていない。起動の読み込みが終わる前は、まだ分からないので false
+    _isPluginFailed(id) {
+        return this._isPluginEnabled(id) && !!this._pluginsLoadedOnce && !this.pluginLoader?.loaded?.has(id);
     }
 
     // ===== マーケット (公式カタログ。ADR-040 Phase1) =====
@@ -2583,83 +2379,6 @@ class _SettingsMethods {
         });
     }
 
-    /** 拡張点カテゴリ → 表示メタ (バッジ + 説明)。一般ユーザ向けに「何をする種類か」を説明。 */
-    _pluginCategoryMeta() {
-        return {
-            command:  { label: 'コマンド',     icon: 'terminal',          desc: `コマンドパレット${window.Shortcuts.hintParen('palette.toggle')}から呼び出せる操作を追加します。` },
-            widget:   { label: 'ウィジェット', icon: 'layout-dashboard',  desc: 'ホーム画面に置けるカード（パネル）を追加します。' },
-            detail:   { label: '本の詳細',     icon: 'panel-right',       desc: '本を開いたときの詳細パネルに情報や項目を追加します。' },
-            memo:     { label: '長文メモ',     icon: 'notebook-pen',      desc: '新しく作る長文メモのテンプレート（雛形）を追加します。' },
-            view:     { label: '表示',         icon: 'layout-grid',       desc: '本棚の見せ方（一覧の表示方法）を追加・変更します。' },
-            theme:    { label: '見た目',       icon: 'palette',           desc: 'アプリ全体の配色やデザイン（テーマ）を変えます。' },
-            button:   { label: 'ボタン',       icon: 'mouse-pointer-click', desc: 'サイドバーにワンタッチで使えるボタンを追加します。' },
-            filter:   { label: '絞り込み',     icon: 'filter',            desc: '本の並び替え・絞り込みの条件を追加します。' },
-            shelf:    { label: '本棚',         icon: 'library',           desc: '条件で中身が決まる本棚（自動の本棚）を左ナビに追加します。' },
-            article:  { label: '記事',         icon: 'newspaper',         desc: '記事の見た目（配色など）の選択肢を追加します。' },
-            export:   { label: '書き出し',     icon: 'download',          desc: '蔵書を CSV などで書き出します。' },
-            settings: { label: '設定',         icon: 'sliders-horizontal', desc: 'このプラグイン専用の設定項目を持ちます。' }
-        };
-    }
-
-    /** 分類マークの凡例 (設定 → プラグインの「?」) を描画 */
-    _renderPluginCategoryLegend() {
-        const host = document.getElementById('plugin-cat-legend');
-        if (!host) return;
-        const meta = this._pluginCategoryMeta();
-        host.innerHTML = `
-            <p class="plugin-cat-legend-intro">マークは、プラグインが足す機能の分類です（複数持つ物もあります）。</p>
-            <ul class="plugin-cat-legend-list">
-            ${Object.values(meta).map(m => `
-                <li>
-                    <span class="plugin-cat-badge">${window.renderIcon(m.icon, { size: 11 })}${BookshelfEscape.escapeHtml(m.label)}</span>
-                    <span class="plugin-cat-legend-desc">${BookshelfEscape.escapeHtml(m.desc)}</span>
-                </li>`).join('')}
-            </ul>`;
-    }
-
-    _renderPluginCategoryBadges(cats) {
-        if (!Array.isArray(cats) || !cats.length) return '';
-        const meta = this._pluginCategoryMeta();
-        const badges = cats.map(c => {
-            const m = meta[c] || { label: c, icon: 'puzzle', desc: '' };
-            const tip = m.desc ? `${m.label}: ${m.desc}` : m.label;
-            return `<span class="plugin-cat-badge" title="${BookshelfEscape.escapeHtml(tip)}">${window.renderIcon(m.icon, { size: 11 })}${BookshelfEscape.escapeHtml(m.label)}</span>`;
-        }).join('');
-        return `<div class="plugin-card-cats">${badges}</div>`;
-    }
-
-
-    _loadPluginContribCache() {
-        try { return JSON.parse(localStorage.getItem(VirtualBookshelf.PLUGIN_CONTRIB_CACHE_KEY)) || {}; }
-        catch (_) { return {}; }
-    }
-    _setPluginContribCache(id, cats) {
-        try {
-            const cache = this._loadPluginContribCache();
-            cache[id] = cats;
-            localStorage.setItem(VirtualBookshelf.PLUGIN_CONTRIB_CACHE_KEY, JSON.stringify(cache));
-        } catch (_) {}
-    }
-
-    /**
-     * プラグインの分類 (categories) を解決。無効状態でも極力表示できるよう多段で求める。
-     *  1) manifest.categories (宣言) — 無効でも常に出せる
-     *  2) ロード中なら実行時の登録内容から推定 (+キャッシュに保存)
-     *  3) 過去にロードしたときのキャッシュ — 今は無効でも出せる
-     */
-    _getPluginCategories(id, manifest, loaded) {
-        if (Array.isArray(manifest?.categories) && manifest.categories.length) {
-            this._setPluginContribCache(id, manifest.categories);
-            return manifest.categories;
-        }
-        if (loaded) {
-            const c = this.pluginAPI.getPluginContributions(id) || [];
-            if (c.length) { this._setPluginContribCache(id, c); return c; }
-        }
-        const cached = this._loadPluginContribCache()[id];
-        return Array.isArray(cached) ? cached : [];
-    }
-
     /** プラグインの manifest を取得 (loaded でも disabled でも) */
     _getPluginManifest(id) {
         const loaded = this.pluginLoader?.getManifest?.(id);
@@ -2688,6 +2407,17 @@ class _SettingsMethods {
         }
     }
 
+    // 「プラグインを追加」のページ。段は1件のページと同じ plugin-page で、extra の add で見分ける
+    async _openPluginAddPage() {
+        if (!this._overlays().has('plugins-page')) await this._openPluginsPage();
+        if (!this._overlays().has('plugins-page')) return;
+        this._setPluginsView(null, { add: true });
+        this._surface().open('plugin-page', { extra: { add: true }, close: () => this._showPluginList() });
+        document.getElementById('plugins-page-back')?.focus({ preventScroll: true });
+    }
+
+    _inPluginPage() { return !!this._pluginPageId || !!this._pluginAddOpen; }
+
     // 「←」と Esc。ブラウザの「戻る」は段の close (_showPluginList) だけを呼ぶ
     _closePluginPage() {
         this._surface().close('plugin-page');
@@ -2696,42 +2426,56 @@ class _SettingsMethods {
 
     _showPluginList() {
         const id = this._pluginPageId;
-        if (!id) return;
+        if (!this._inPluginPage()) return;
         this._setPluginsView(null);
         this._renderPluginListSection().then(() => {
-            if (this._pluginPageId) return;
+            if (this._inPluginPage()) return;
             const body = document.getElementById('plugins-page-body');
             if (body) body.scrollTop = this._pluginListTop || 0;
-            document.querySelector(`#plugin-list-section [data-settings-plugin="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+            document.querySelector(id ? `#plugin-list-section .plugin-row[data-plugin-id="${CSS.escape(id)}"] .plugin-row-open` : '#plugin-add-open')?.focus({ preventScroll: true });
         }).catch(e => console.warn('plugin list render failed', e));
     }
 
-    // 一覧 (id = null) と1件のページの出し分け
-    _setPluginsView(id) {
+    // 一覧 (id = null)・1件のページ・「プラグインを追加」(add) の出し分け
+    _setPluginsView(id, { add = false } = {}) {
         const content = document.querySelector('.plugins-page-content');
         const title = document.getElementById('plugins-page-title');
         const list = document.getElementById('plugins-page-body');
         const page = document.getElementById('plugin-page-body');
         if (!content || !title || !list || !page) return;
-        if (id && !this._pluginPageId) this._pluginListTop = list.scrollTop;
+        if ((id || add) && !this._inPluginPage()) this._pluginListTop = list.scrollTop;
         this._pluginPageId = id || null;
-        content.dataset.view = id ? 'item' : 'list';
+        this._pluginAddOpen = add;
+        content.dataset.view = id ? 'item' : add ? 'add' : 'list';
         page.innerHTML = '';
         page.scrollTop = 0;
-        if (!id) { this._setSettingsTitle(title, 'プラグイン', 'puzzle'); return; }
+        if (add) {
+            document.getElementById('plugin-add-body').scrollTop = 0;
+            document.getElementById('plugin-repo-url').value = '';
+            this._setPluginInstallError('');
+            this._syncPluginInstallAvailability();
+        }
+        if (!id) { this._setSettingsTitle(title, add ? 'プラグインを追加' : 'プラグイン', 'puzzle'); return; }
         const m = this._getPluginManifest(id);
         this._setPluginPageTitle(m, id);
     }
 
+    // プラグインの絵。data-icon-value は、まだ読めていない絵を後から差し替える目印 (js/icons.js renderIcon)
+    _pluginIconHtml(m, cls = '') {
+        const name = m.icon || 'puzzle';
+        return `<span class="h-icon ${cls}" data-icon-value="${BookshelfEscape.escapeHtml(name)}" data-icon-size="20">${window.renderIcon(name, { size: 20 })}</span>`;
+    }
+
     _setPluginPageTitle(m, id) {
         const title = document.getElementById('plugins-page-title');
-        title.innerHTML = `<span class="h-icon">${window.renderIcon(m.icon || 'puzzle', { size: 20 })}</span>`;
+        title.innerHTML = this._pluginIconHtml(m);
         title.appendChild(document.createTextNode(m.name || id));
     }
 
     // 起動のプラグインの読込が済んだ時 (bookshelf.js _runStartupTail)。読み直しで先に開いていたページを、読めた中身で描き直す
     _onPluginsLoaded() {
         if (this._pluginPageId) this._renderPluginPage().catch(e => console.warn('plugin page render failed', e));
+        else if (this._overlays().has('plugins-page')) this._renderPluginListSection().catch(e => console.warn('plugin list render failed', e));
     }
 
     // 更新中・削除中の印。1件のページを離れて戻っても、走っている間は同じ字を出す
@@ -2778,7 +2522,7 @@ class _SettingsMethods {
         const esc = BookshelfEscape.escapeHtml;
         const enabled = this._isPluginEnabled(id);
         const loaded = this.pluginLoader.loaded.has(id);
-        const failed = enabled && !loaded && !!this._pluginsLoadedOnce;
+        const failed = this._isPluginFailed(id);
         const texts = this._pluginPageTexts(m);
         this._setPluginPageTitle(m, id);
         const held = document.activeElement?.closest?.('#plugin-page-body [data-act]')?.dataset.act; // 描き直した後に同じ所へ戻す
@@ -2918,111 +2662,58 @@ class _SettingsMethods {
         }
     }
 
+    // 自分で追加した物の絞り込み (名前と説明)。0件の時は「該当なし」を出す
     _applyPluginSearchFilter() {
-        const input = document.getElementById('plugin-search');
-        if (!input) return;
-        const q = (input.value || '').toLowerCase().trim();
-        const host = document.getElementById('plugin-list-section');
-        if (!host) return;
-        // イシュー#943: 専用ページでは絞り込みは「自分で入れた物」の群の中だけ (欄もその群に在る)
-        const sel = this._pluginsPageMounted() ? '[data-plugin-group="own"] .plugin-card-v2' : '.plugin-card-v2';
-        host.querySelectorAll(sel).forEach(card => {
-            if (!q) { card.style.display = ''; return; }
-            // 検索範囲はカード textContent ではなく data-search-text (= タイトル+説明、各々文字数制限) のみ
-            const text = card.dataset.searchText || '';
-            card.style.display = text.includes(q) ? '' : 'none';
+        const rows = document.querySelector('[data-plugin-group="own"] [data-plugin-rows]');
+        const q = (document.getElementById('plugin-search')?.value || '').toLowerCase().trim();
+        if (!rows) return;
+        let hits = 0;
+        rows.querySelectorAll('.plugin-row').forEach(row => {
+            row.hidden = !!q && !row.dataset.searchText.includes(q);
+            if (!row.hidden) hits++;
         });
+        rows.querySelector('.plugin-search-none')?.remove();
+        if (q && !hits) rows.insertAdjacentHTML('beforeend', '<div class="ui-row plugin-search-none"><span class="ui-row-main"><span class="ui-row-name">該当なし</span></span><span class="ui-row-end"><button type="button" class="btn btn-secondary" data-plugin-search-clear>検索の語を消去</button></span></div>');
     }
 
-    /**
-     * sourceId のプラグインを index 位置に挿入して順序を保存、再描画
-     */
-    async _reorderPluginByIndex(sourceId, index) {
-        const host = document.getElementById('plugin-list-section');
-        if (!host) return;
-        const cards = Array.from(host.querySelectorAll('.plugin-card-v2'));
-        const ids = cards.map(c => c.dataset.pluginId);
-        const fromIdx = ids.indexOf(sourceId);
-        if (fromIdx < 0) return;
-        ids.splice(fromIdx, 1);
-        const insertAt = Math.max(0, Math.min(index > fromIdx ? index - 1 : index, ids.length));
-        ids.splice(insertAt, 0, sourceId);
-        this._savePluginOrder(ids);
-        await this._renderPluginListSection();
-    }
-
+    // 一覧と「プラグインを追加」のページの結び付け (1回だけ)
     _bindPluginListEvents() {
         const host = document.getElementById('plugin-list-section');
-        if (!host) return;
-        if (this._pluginListAbort) {
-            try { this._pluginListAbort.abort(); } catch (_) {}
-        }
-        this._pluginListAbort = new AbortController();
-        const signal = this._pluginListAbort.signal;
-
-        // 検索バー (host の外側)
-        const searchInput = document.getElementById('plugin-search');
-        if (searchInput) {
-            searchInput.addEventListener('input', () => this._applyPluginSearchFilter(), { signal });
-        }
-
-        // ===== D&D による並び替え (Pointer Events化=イシュー#337、行間ハイライトは踏襲) =====
-        this._bindPointerReorder(host, {
-            itemSelector: '.plugin-card-v2',
-            // 操作系 (トグル/ボタン/入力) の上ではドラッグ開始しない (誤操作防止)
-            excludeSelector: '.plugin-card-actions, .pcard-toggle, label, button, input, select',
-            dragClass: 'is-dragging',
-            zoneMode: 'index',
-            indicatorClass: 'plugin-drop-indicator',
-            computeInsertIndex: (container, clientX, clientY) => this._computeInsertIndexByY(container, '.plugin-card-v2', clientY),
-            getKey: (el) => el.dataset.pluginId,
-            onDrop: (id, idx) => this._reorderPluginByIndex(id, idx),
+        const input = document.getElementById('plugin-search');
+        input.addEventListener('input', () => this._applyPluginSearchFilter());
+        // 押してもフォーカスを欄に残す (スマホのキーボードを閉じない)
+        const CLEAR = '#plugin-search-clear, [data-plugin-search-clear]';
+        const keep = (e) => { if (e.target.closest(CLEAR)) e.preventDefault(); };
+        host.addEventListener('pointerdown', keep);
+        host.addEventListener('mousedown', keep);
+        host.addEventListener('click', (e) => {
+            if (e.target.closest(CLEAR)) {
+                input.value = '';
+                this._applyPluginSearchFilter();
+                input.focus({ preventScroll: true });
+            } else if (e.target.closest('#plugin-add-open')) {
+                this._openPluginAddPage();
+            } else if (e.target.closest('.plugin-row-open')) {
+                this._openPluginPage(e.target.closest('.plugin-row').dataset.pluginId);
+            }
         });
-
-        // 有効/無効トグル (checkbox の change)
-        host.addEventListener('change', (e) => {
-            const toggle = e.target.closest('[data-toggle-plugin]');
-            if (!toggle) return;
-            const id = toggle.dataset.togglePlugin;
-            const next = toggle.checked;
-            (async () => {
-                try {
-                    await this.togglePlugin(id, next);
-                    this._applyHeaderLayout();
-                    await this._renderPluginListSection();
-                } catch (err) {
-                    toast(`${next ? '有効に' : '無効に'}できませんでした（${err.message}）。`);
-                    await this._renderPluginListSection();
-                }
-            })();
-        }, { signal });
-
-        host.addEventListener('click', async (e) => {
-            const uninstall = e.target.closest('[data-uninstall-plugin]');
-            if (uninstall) {
-                e.stopPropagation();
-                // イシュー#518: 確認待ち中・削除中の連打で二重アンインストールにならないよう disabled にする。
-                // 確認は uninstallPluginById の中で1回だけ出す（イシュー#829: ここでも出していて2回になっていた）。
-                uninstall.disabled = true;
-                await this.uninstallPluginById(uninstall.dataset.uninstallPlugin);
-                uninstall.disabled = false;
-                return;
-            }
-            const updateBtn = e.target.closest('[data-update-plugin]');
-            if (updateBtn) {
-                e.stopPropagation();
-                updateBtn.disabled = true; // 確かめ待ち・書き込み中の連打で二重に書かない
-                await this._acceptStandardUpdateFromUi(updateBtn.dataset.updatePlugin);
-                updateBtn.disabled = false;
-                return;
-            }
-            const settingsBtn = e.target.closest('[data-settings-plugin]');
-            if (settingsBtn) {
-                e.stopPropagation();
-                this._openPluginPage(settingsBtn.dataset.settingsPlugin);
-                return;
-            }
-        }, { signal });
+        host.addEventListener('change', async (e) => {
+            const el = e.target.closest('[data-toggle-plugin]');
+            if (!el) return;
+            const id = el.dataset.togglePlugin;
+            const next = el.checked;
+            if (!this._pluginToggling) this._pluginToggling = new Set();
+            this._pluginToggling.add(id);
+            el.disabled = true; // 書き込みの間の連打で、オンとオフが入れ違わない
+            try { await this.togglePlugin(id, next); }
+            catch (err) { toast(`${next ? '有効に' : '無効に'}できませんでした（${err.message}）。`, { type: 'error' }); }
+            this._pluginToggling.delete(id);
+            this._applyHeaderLayout();
+            const stay = !document.activeElement || document.activeElement === document.body; // 押せなくした間に外れたフォーカスを戻す
+            await this._renderPluginListSection({ refresh: false });
+            if (stay && !this._inPluginPage()) host.querySelector(`[data-toggle-plugin="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+        });
+        document.getElementById('plugin-repo-url').addEventListener('input', () => this._setPluginInstallError(''));
     }
 
     /** サイドバーユーティリティの D&D 並び替えで呼ばれる。placement を index へ移動して保存・再適用。 */
@@ -3104,7 +2795,7 @@ class _SettingsMethods {
             memo: '長文メモのテンプレート',
             filter: '本棚の絞り込み',
             shelf: '本棚の一覧',
-            settings: 'このページのプラグインの設定',
+            settings: 'プラグインのページ',
         };
         let cats = [];
         try { cats = this.pluginAPI?.getPluginContributions?.(id) || []; } catch (_) { cats = []; }
@@ -3113,7 +2804,21 @@ class _SettingsMethods {
         return places.length ? `${base}${places.join('・')}から使えます。` : base;
     }
 
+    _setPluginInstallError(text) {
+        const el = document.getElementById('plugin-install-error');
+        el.textContent = text;
+        el.hidden = !text;
+        const input = document.getElementById('plugin-repo-url');
+        if (text) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+    }
+
     async installPluginFromInput() {
+        if (this._pluginAdding) return; // 読み込みの間の連打で2回入れない
+        this._pluginAdding = true;
+        try { await this._installPluginFromInput(); } finally { this._pluginAdding = false; }
+    }
+
+    async _installPluginFromInput() {
         const input = document.getElementById('plugin-repo-url');
         const url = (input.value || '').trim();
         // 保存先が無い間は欄が押せない形 (#990)＝URL が空でも先に保存先の理由を知らせる
@@ -3122,7 +2827,8 @@ class _SettingsMethods {
             return;
         }
         if (!url) {
-            toast('プラグインがある GitHub の場所（URL）を入力してください。');
+            this._setPluginInstallError('プラグインがある GitHub の場所（URL）を入力してください。');
+            input.focus({ preventScroll: true });
             return;
         }
         try {
@@ -3131,11 +2837,12 @@ class _SettingsMethods {
                 toast(this._pluginInstalledMessage(manifest.id, `${manifest.name || manifest.id} v${manifest.version || '?'} をインストールしました。`, manifest));
                 // 新規プラグインをサイドバー(ボタン)と一覧に反映
                 this._applyHeaderLayout();
-                await this._renderPluginListSection();
                 input.value = '';
+                if (this._pluginAddOpen) this._closePluginPage(); // 一覧へ戻ると、追加した物の行が出る
+                else await this._renderPluginListSection();
             }
         } catch (e) {
-            toast(`インストールできませんでした（${e.message}）。`);
+            toast(`インストールできませんでした（${e.message}）。`, { type: 'error' });
         }
     }
 

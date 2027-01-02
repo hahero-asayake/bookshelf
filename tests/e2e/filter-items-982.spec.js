@@ -327,7 +327,7 @@ test.describe('ハイライト (標準機能が足す項目)', () => {
         await expect(books(page)).toHaveCount(5);
         return errors;
     }
-    const plugCard = (page) => page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${HL_ID}"]`);
+    const plugCard = (page) => page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${HL_ID}"]`);
 
     test('出る・あり／なしで絞る。設定＞プラグインで切ると、ポップオーバーにも設定の行にも出ず、残っていた選びは効かない。入れ直すと出る', async ({ page }) => {
         const errors = await bootStore(page, { 'private/highlights.json': JSON.stringify(HL_DATA) });
@@ -345,9 +345,9 @@ test.describe('ハイライト (標準機能が足す項目)', () => {
         await expect(page.locator('#setting-filter-items label.ui-row', { has: page.locator('input[data-filter-item="highlight"]') })).toContainText('ハイライト');
         // 切る
         await openSettingsByClick(page, 'plugins-section');
-        await expect(plugCard(page).locator('.plugin-toggle-input')).toBeChecked();
+        await expect(plugCard(page).locator('[data-toggle-plugin]')).toBeChecked();
         await plugCard(page).locator('.toggle-switch').click();
-        await expect(plugCard(page).locator('.plugin-toggle-input')).not.toBeChecked();
+        await expect(plugCard(page).locator('[data-toggle-plugin]')).not.toBeChecked();
         await expect.poll(() => loadedPluginIds(page)).not.toContain(HL_ID);
         await expect(page.locator('#setting-filter-items input[data-filter-item="highlight"]')).toHaveCount(0);
         await expect(page.locator('#setting-filter-items label.ui-row', { hasText: 'ハイライト' })).toHaveCount(0);

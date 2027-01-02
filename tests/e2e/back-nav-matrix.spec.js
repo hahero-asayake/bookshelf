@@ -9,7 +9,7 @@ import { waitForAppLoaded } from './helpers/app-misc.js';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { openSettingsByClick, openPluginSettingsByClick, pluginsPageOn } from './helpers/settings.js';
+import { openSettingsByClick, openPluginSettingsByClick } from './helpers/settings.js';
 import { setBookMemoValue, waitForBookMemoEditor } from './helpers/book-memo.js';
 import { getArtDraft, waitForArtTextFsEditor, setArtTextFsEditorValue, openArtSheetInternal, enterArtEdit, fillArtTitle, openArtLook, openArtPreview } from './helpers/art-editor.js';
 import { mockSyncReady, showConflictDialogForTest } from './helpers/sync.js';
@@ -915,8 +915,8 @@ test.describe('戻る網羅マトリクス 残り1 (イシュー#284 差し戻�
             const s = await snap(page); await r.step(page, how);
             expect.soft(await page.locator('#plugin-page-body').isVisible().catch(() => false), `${how}: 1件のページが閉じる`).toBe(false);
             expect.soft(s.openModals, `${how}: 設定は残る`).toContain('settings-modal');
-            // イシュー#943: プラグインの行は専用ページ (plugins-page) を設定の上に積む (切り替えオフなら今の詳細の段)
-            expect.soft(s.stack, `${how}: 設定の段は2つ (一覧+プラグインのページ)`).toEqual(['settings-modal', (await pluginsPageOn(page)) ? 'plugins-page' : 'settings-cat']);
+            // イシュー#943: プラグインの行は専用ページ (plugins-page) を設定の上に積む
+            expect.soft(s.stack, `${how}: 設定の段は2つ (一覧+プラグインのページ)`).toEqual(['settings-modal', 'plugins-page']);
         }
     }));
     for (const [cid, how] of [['X13', 'back'], ['X14', 'close'], ['X14e', 'esc']]) {

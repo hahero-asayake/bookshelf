@@ -13,7 +13,6 @@
  "inputPlaceholderOnly|command-palette|#cmdk-input",
  "inputPlaceholderOnly|icon-picker|#icon-picker-lucide-input",
  "inputPlaceholderOnly|import|#kindle-paste-input",
- "inputPlaceholderOnly|plugins-page|#plugin-search",
  "inputPlaceholderOnly|popover-search|#search-input",
  "input|art-fs|#art-blocks > div.art-block > div.art-fs-text-editor > div.EasyMDEContainer > div.CodeMirror > div > textarea",
  "input|book-memo|#book-memo-modal > div.modal-content > div.modal-body > div.EasyMDEContainer > div.CodeMirror > div > textarea",

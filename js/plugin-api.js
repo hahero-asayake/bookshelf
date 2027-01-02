@@ -670,13 +670,6 @@ class BookshelfPluginAPI {
         return (m && typeof m.icon === 'string') ? m.icon : '';
     }
 
-    // ユーザ override (localStorage) — bookshelf 側 _getPluginIconOverride を呼ぶ
-    _getEffectiveIconName(entry) {
-        const override = (window.bookshelf && typeof window.bookshelf._getPluginIconOverride === 'function')
-            ? window.bookshelf._getPluginIconOverride(entry.pluginId) : '';
-        return override || entry.iconName || '';
-    }
-
     _renderUIButton(entry) {
         // 内部 pool (#plugin-buttons, hidden) に登録だけする。
         // ヘッダーへの配置とアイコンボタン化はカスタマイザ + _buildPlacementElement 側で行う。
@@ -708,7 +701,7 @@ class BookshelfPluginAPI {
     }
 
     _applyIconToButton(btn, entry) {
-        const iconValue = this._getEffectiveIconName(entry);
+        const iconValue = entry.iconName || '';
         if (iconValue && window.renderIcon) {
             // 任意文字 (Lucide 名 / 絵文字 / 漢字 / 任意文字列) を統一的に描画
             btn.innerHTML = window.renderIcon(iconValue, { size: 20 });

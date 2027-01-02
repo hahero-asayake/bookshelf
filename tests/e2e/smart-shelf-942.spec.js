@@ -218,15 +218,15 @@ for (const mobile of [false, true]) {
             const row = page.locator('#sidebar-bookshelf-tree .tree-node[data-smart="1"]');
             await expect(row).toHaveCount(1);
             await openSettingsByClick(page, 'plugins-section');
-            const card = page.locator(`#plugin-list-section .plugin-card-v2[data-plugin-id="${STD_ID}"]`);
-            await expect(card.locator('.plugin-toggle-input')).toBeChecked();
+            const card = page.locator(`#plugin-list-section .plugin-row[data-plugin-id="${STD_ID}"]`);
+            await expect(card.locator('[data-toggle-plugin]')).toBeChecked();
             await card.locator('.toggle-switch').click();
-            await expect(card.locator('.plugin-toggle-input')).not.toBeChecked();
+            await expect(card.locator('[data-toggle-plugin]')).not.toBeChecked();
             await expect.poll(() => loadedPluginIds(page)).not.toContain(STD_ID);
             await expect(row).toHaveCount(0);
             // 戻す
             await card.locator('.toggle-switch').click();
-            await expect(card.locator('.plugin-toggle-input')).toBeChecked();
+            await expect(card.locator('[data-toggle-plugin]')).toBeChecked();
             await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain(STD_ID);
             await expect(row).toHaveCount(1);
             await expect(row.locator('.bsr-count')).toHaveText('2');

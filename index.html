@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010261">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010280">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -611,53 +611,6 @@
                     </div>
                 </section>
 
-                <section class="settings-section" id="plugins-section" aria-labelledby="plugins-section-title">
-                    <h3 class="settings-section-title" id="plugins-section-title">プラグイン</h3>
-                    <div class="settings-section-body">
-
-                    <!-- マーケット (公式カタログ) は C-251 (2026-07-27) で撤去。hub カタログ API・seed・_renderMarketSection は温存 (再追加時に戻す) -->
-                    <!-- 導入済み一覧が主役。導入手段 (URL/手動) は上級者向けに畳む (2026-07-28・使うときの気持ち改修) -->
-                    <p class="pp-hint plugin-dev-hint">プラグインは開発者向けの機能です。通常の利用に設定は不要です。</p>
-                    <h4 class="settings-subsection-title plugin-installed-title">インストール済のプラグイン</h4>
-                    <details class="plugin-cat-help">
-                        <summary><span class="h-icon" data-icon="help-circle" data-icon-size="13"></span>各プラグインの「分類」マークの意味</summary>
-                        <div id="plugin-cat-legend" class="plugin-cat-legend"></div>
-                    </details>
-                    <div class="plugin-search-row">
-                        <input type="text" id="plugin-search" placeholder="名前 / 説明で絞り込み…" />
-                    </div>
-                    <div id="plugin-list-section" class="plugin-grid">
-                        <p style="color:#888;">一覧を読み込み中</p>
-                    </div>
-
-                    <!-- イシュー#950: 専用ページでは、この畳みをページの頭へ移して入れる入口を1つにする (字は data-page-label のキーで JS の定数から差し替える・_mountPluginsPage) -->
-                    <details class="pp-advanced" id="plugin-add-advanced">
-                        <summary><span class="h-icon" data-icon="download" data-icon-size="14"></span><span data-page-label="entry">新しいプラグインを追加</span><span class="pp-advanced-note">開発者向け</span><span class="h-icon pp-advanced-caret" data-icon="chevron-down" data-icon-size="14"></span></summary>
-                        <div class="pp-advanced-body">
-                            <h4 class="settings-subsection-title" data-page-label="url">リポジトリURLからインストール</h4>
-                            <div class="plugin-install-card">
-                                <div class="plugin-install-input-group">
-                                    <input type="url" id="plugin-repo-url" placeholder="https://github.com/owner/repo" />
-                                    <button id="install-plugin-btn" class="btn btn-primary btn-small"><span class="h-icon" data-icon="download" data-icon-size="14"></span>インストール</button>
-                                </div>
-                                <small class="plugin-install-reason" id="plugin-install-reason" hidden>先に「同期」で保存先を選ぶと、入れられます。</small>
-                                <small class="plugin-install-hint">manifest.json と index.js がある GitHub の場所を貼ります。例: <code>https://github.com/owner/repo/tree/main/plugins/foo</code><br>外部のコードが動くため、信頼できる配布元の物だけを入れます。</small>
-                            </div>
-
-                            <h4 class="settings-subsection-title" data-page-label="manual">手動でインストール</h4>
-                            <div class="plugin-install-card">
-                                <small class="plugin-install-hint">保存先（この端末のフォルダ・GitHub）の <code>plugins/&lt;プラグインid&gt;/</code> に <code>manifest.json</code> と <code>index.js</code> を置くと、次回読み込み時に自動で認識されます。</small>
-                            </div>
-                        </div>
-                    </details>
-
-                    <p class="pp-hint plugin-dev-link"><span class="h-icon" data-icon="book-open" data-icon-size="13"></span>プラグインを自作したい方へ: <a href="https://github.com/hahero-asayake/bookshelf/blob/main/docs/plugin-dev.md" target="_blank" rel="noopener noreferrer">プラグイン開発ガイド</a>（最小構成・API・イベント・配布方法）</p>
-
-                    <!-- 内部用 hidden プラグイン UI ボタン受け皿 -->
-                    <div id="plugin-buttons" class="plugin-buttons-host" hidden></div>
-                    </div>
-                </section>
-
                 <section class="settings-section" id="guide-section" aria-labelledby="guide-section-title">
                     <h3 class="settings-section-title" id="guide-section-title">ヘルプ・開発資料</h3>
                     <div class="ui-group">
@@ -1020,17 +973,57 @@
         </div>
     </div>
 
-    <!-- イシュー#943: プラグインの専用ページ (#/plugins・親は設定の一覧)。中身は設定の #plugins-section の中身を
-         起動の時に付け替える (同じノード＝id と結び付けを保つ)。切り替え bookshelf.flag.pluginsPage='0' で付け替えず今の設定の節のまま -->
+    <!-- プラグインのページ (#/plugins・親は設定の一覧・イシュー#943・#1165)。一覧・1件・「プラグインを追加」のどれか1つを出す (.plugins-page-content の data-view) -->
     <div id="plugins-page" class="modal">
         <div class="modal-content plugins-page-content" data-view="list">
             <div class="modal-header settings-md-header plugins-page-header">
                 <button class="settings-md-back" id="plugins-page-back" type="button" aria-label="前の画面へ戻る"><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span></button>
                 <h2 id="plugins-page-title"><span class="h-icon" data-icon="puzzle" data-icon-size="20"></span>プラグイン</h2>
             </div>
-            <!-- 一覧と、プラグイン1件のページ (イシュー#1165)。どちらか一方だけを出す (.plugins-page-content の data-view) -->
-            <div class="plugins-page-body settings-section-body" id="plugins-page-body"></div>
+            <div id="plugins-page-body">
+                <div id="plugin-list-section" class="ui-stack">
+                    <p id="plugin-list-note" class="muted-hint">読み込み中</p>
+                    <section class="ui-group" data-plugin-group="official" hidden>
+                        <h3 class="ui-group-title">公式</h3>
+                        <div class="ui-box" data-plugin-rows></div>
+                    </section>
+                    <section class="ui-group" data-plugin-group="own">
+                        <h3 class="ui-group-title">拡張</h3>
+                        <div id="plugin-search-row" hidden><span class="clear-field"><input type="text" id="plugin-search" placeholder="名前・説明で絞り込み" aria-label="追加したプラグインを絞り込み"><button type="button" class="clear-x" id="plugin-search-clear" title="検索の語を消去" aria-label="検索の語を消去" data-icon="x" data-icon-size="16"></button></span></div>
+                        <div class="ui-box">
+                            <div class="ui-rows" data-plugin-rows hidden></div>
+                            <button type="button" id="plugin-add-open" class="ui-row ui-row-go"><span class="ui-row-main"><span class="ui-row-name">プラグインを追加</span><span class="ui-row-desc">GitHub の URL かフォルダから追加（開発者向け）</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
+                        </div>
+                    </section>
+                </div>
+            </div>
             <div id="plugin-page-body"></div>
+            <div id="plugin-add-body">
+                <div class="ui-stack">
+                    <section class="ui-group">
+                        <h3 class="ui-group-title">GitHub の URL から</h3>
+                        <div class="ui-box">
+                            <div class="ui-row-edit">
+                                <p class="ui-row-desc"><code>manifest.json</code> と <code>index.js</code> がある GitHub の場所を貼ります。例: <code>https://github.com/owner/repo/tree/main/plugins/foo</code></p>
+                                <p class="ui-row-desc">外部のコードが動くため、信頼できる配布元の物だけを入れます。</p>
+                                <div class="ui-row-edit-line"><input type="url" id="plugin-repo-url" placeholder="https://github.com/owner/repo" aria-label="GitHub の URL" aria-describedby="plugin-install-error plugin-install-reason"><button id="install-plugin-btn" type="button" class="btn btn-primary">追加</button></div>
+                                <p class="ui-row-error" id="plugin-install-error" role="alert" hidden></p>
+                                <p class="ui-row-desc" id="plugin-install-reason" hidden>先に「同期」で保存先を選びます。</p>
+                            </div>
+                        </div>
+                    </section>
+                    <section class="ui-group">
+                        <h3 class="ui-group-title">フォルダから</h3>
+                        <div class="ui-box"><div class="ui-row"><span class="ui-row-main"><span class="ui-row-desc">保存先（この端末のフォルダ・GitHub）の <code>plugins/&lt;プラグインid&gt;/</code> に <code>manifest.json</code> と <code>index.js</code> を置くと、次回読み込み時に自動で認識されます。</span></span></div></div>
+                    </section>
+                    <section class="ui-group">
+                        <h3 class="ui-group-title">自作</h3>
+                        <div class="ui-box"><a class="ui-row ui-row-go" href="https://github.com/hahero-asayake/bookshelf/blob/main/docs/plugin-dev.md" target="_blank" rel="noopener noreferrer"><span class="ui-row-main"><span class="ui-row-name">プラグイン開発ガイド</span><span class="ui-row-desc">最小構成・API・イベント・配布方法</span></span><span class="ui-row-end"><span class="h-icon" data-icon="external-link" data-icon-size="16"></span></span></a></div>
+                    </section>
+                </div>
+            </div>
+            <!-- プラグインが足したボタンの置き場 (見せない)。左の列の下へは _buildPlacementElement が出す -->
+            <div id="plugin-buttons" class="plugin-buttons-host" hidden></div>
         </div>
     </div>
 
@@ -1608,7 +1601,7 @@
     <script defer src="js/icons.js?v=2027010261"></script>
     <script defer src="js/overlay-manager.js?v=2027010220"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
-    <script defer src="js/ui/surface.js?v=2027010220"></script>
+    <script defer src="js/ui/surface.js?v=2027010280"></script>
     <script defer src="js/ui/shortcuts.js?v=2027010261"></script>
     <script defer src="js/ui/key-nav.js?v=2027010201"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
@@ -1653,11 +1646,11 @@
     <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
     <script defer src="js/smart-shelves.js?v=2026121602"></script>
-    <script defer src="js/plugin-api.js?v=2027010102"></script>
-    <script defer src="js/plugin-loader.js?v=2026122831"></script>
+    <script defer src="js/plugin-api.js?v=2027010280"></script>
+    <script defer src="js/plugin-loader.js?v=2027010280"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2027010101"></script>
-    <script defer src="js/nav-state.js?v=2027010220"></script>
+    <script defer src="js/nav-state.js?v=2027010280"></script>
     <script defer src="js/dashboard.js?v=2027010206"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026123193"></script>
@@ -1665,7 +1658,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010270"></script>
+    <script defer src="js/bookshelf.js?v=2027010280"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1678,10 +1671,10 @@
     <script defer src="js/screens/article-editor.js?v=2027010261"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2027010220"></script>
+    <script defer src="js/screens/settings.js?v=2027010280"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/book-detail.js?v=2027010230"></script>
+    <script defer src="js/screens/book-detail.js?v=2027010280"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
@@ -1695,7 +1688,7 @@
     <!-- イシュー#1127: 絞り込みの面の置き方と、項目の行の開け閉め -->
     <script defer src="js/screens/shelf-filter-panel.js?v=2026123199"></script>
     <!-- イシュー#1114: 本棚管理のページ。bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に取り付ける -->
-    <script defer src="js/screens/shelves-page.js?v=2027010240"></script>
+    <script defer src="js/screens/shelves-page.js?v=2027010280"></script>
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
