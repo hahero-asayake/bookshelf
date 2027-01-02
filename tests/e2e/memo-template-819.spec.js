@@ -90,12 +90,18 @@ async function closeManage(page) {
     await expect(tplPage(page)).not.toHaveClass(/show/);
 }
 
+/** 「既定にする」の切り替えを入れる (行の全体が押せる所) */
+async function turnOnDefault(root) {
+    await root.locator('.ui-row', { has: root.page().locator('.mt-default') }).click();
+    await expect(root.locator('.mt-default')).toBeChecked();
+}
+
 /** 管理の画面で新しく作る */
 async function createTemplate(page, root, { name, body, def = false }) {
     await root.locator('.mt-new').click();
     await root.locator('.mt-name').fill(name);
     await root.locator('.mt-body').fill(body);
-    if (def) await root.locator('.mt-default').check();
+    if (def) await turnOnDefault(root);
     await root.locator('.mt-save').click();
     await expect(root.locator('.mt-msg')).toHaveText('保存しました。');
 }
@@ -146,7 +152,7 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         await openMemo(page);
         root = await openManage(page);
         await root.locator('.mt-row', { hasText: '短い感想' }).click();
-        await root.locator('.mt-default').check();
+        await turnOnDefault(root);
         await root.locator('.mt-save').click();
         await expect(root.locator('.mt-msg')).toHaveText('保存しました。');
         // 既定の行は塗りつぶしの★と「既定」の字・他の行は › (#819 step7)
@@ -238,17 +244,19 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         await root.locator('.mt-save').click();
         await expect(root.locator('.mt-msg')).toHaveText('保存しました。');
         await expect.poll(() => remoteConfig(store)?.templates?.find((t) => t.id === 'tq')?.name, { timeout: 15_000 }).toBe('問いと答え');
-        // 消す: 1度目 → キャンセル → 残る
+        // 削除: 確かめの箱で［キャンセル］→ 残る
+        const box = page.locator('.cfm-overlay');
         await root.locator('.mt-row', { hasText: '問いと答え' }).click();
         await root.locator('.mt-del').click();
-        await expect(root.locator('.mt-del')).toHaveText('本当に消す');
+        await expect(box).toContainText('テンプレート「問いと答え」を削除しますか？');
+        await box.locator('button', { hasText: 'キャンセル' }).click();
         await root.locator('.mt-cancel').click();
         await expect(root.locator('.mt-row', { hasText: '問いと答え' })).toBeVisible();
-        // 2度押しで消える
+        // ［削除］で消える
         await root.locator('.mt-row', { hasText: '問いと答え' }).click();
         await root.locator('.mt-del').click();
-        await root.locator('.mt-del').click();
-        await expect(root.locator('.mt-msg')).toHaveText('「問いと答え」を消しました。');
+        await box.locator('.cfm-ok').click();
+        await expect(root.locator('.mt-msg')).toHaveText('テンプレート「問いと答え」を削除しました。');
         await expect.poll(() => remoteConfig(store)?.templates?.map((t) => t.id), { timeout: 15_000 }).toEqual(['reading-memo']);
         await closeManage(page);
         await closeMemo(page);
@@ -272,25 +280,25 @@ test.describe('長文メモのテンプレートを選んで入れる (memo-temp
         expect((await getBookMemoValue(page)).trim()).toBe(BUILTIN);
     });
 
-    test('管理の面 (#819 step6・モック m3): 全画面で頭は「← 戻る／長文メモのテンプレート」。トグル・アイコン・版は出さない。編集は「← 戻る」で一覧へ、一覧の「← 戻る」・Esc で元の所へ', async ({ page }) => {
+    test('管理の面 (#819 step6・モック m3): 全画面で頭は「← 戻る／読書ノートのテンプレート」。トグル・アイコン・版は出さない。編集は「← 戻る」で一覧へ、一覧の「← 戻る」・Esc で元の所へ', async ({ page }) => {
         await boot(page);
         await openMemo(page);
         const root = await openManage(page);
         const title = page.locator('#book-memo-tpl-page-title');
-        await expect(title).toHaveText('長文メモのテンプレート');
+        await expect(title).toHaveText('読書ノートのテンプレート');
         await expect(tplPage(page).locator('input[type=checkbox][role=switch], [data-act]')).toHaveCount(0);
         // 編集: 頭が変わり、← 戻るで一覧へ (面は閉じない)
         await root.locator('.mt-row').first().click();
         await expect(title).toHaveText('テンプレートを直す');
         await expect(root.locator('.mt-title')).toHaveCount(0);
         await page.locator('#book-memo-tpl-page-back').click();
-        await expect(title).toHaveText('長文メモのテンプレート');
+        await expect(title).toHaveText('読書ノートのテンプレート');
         await expect(tplPage(page)).toHaveClass(/show/);
         // 新しく作る → Esc で一覧へ → Esc で面を閉じ、エディタが残る
         await root.locator('.mt-new').click();
         await expect(title).toHaveText('新しいテンプレート');
         await page.keyboard.press('Escape');
-        await expect(title).toHaveText('長文メモのテンプレート');
+        await expect(title).toHaveText('読書ノートのテンプレート');
         await page.keyboard.press('Escape');
         await expect(tplPage(page)).not.toHaveClass(/show/);
         await expect(page.locator('#book-memo-modal')).toHaveClass(/show/);

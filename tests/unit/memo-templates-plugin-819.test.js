@@ -142,22 +142,26 @@ describe('作る・直す・消す・既定を変える (管理の画面から)'
         expect(core.getBookMemoTemplateBody(book)).toBeNull(); // コアの雛形 (# 題名) になる
     });
 
-    it('消す: 1度目は「本当に消す」に変わるだけで保存しない。2度目で消え、既定だった時は既定なしになる', async () => {
+    it('削除: 確かめの箱で［キャンセル］なら保存しない。［削除］で消え、既定だった時は既定なしになる', async () => {
         const { app, core, cfg, open } = boot({ v: 1, templates: [tpl('ta', 'A'), tpl('tb', 'B')], defaultId: 'ta' });
         const host = open();
         rows(host)[0].click();
         const del = host.querySelector('.mt-del');
+        expect(del.textContent).toBe('削除');
+        window.confirmDialog = vi.fn(async () => false);
         del.click();
         await flush();
-        expect(del.textContent).toBe('本当に消す');
+        expect(window.confirmDialog).toHaveBeenCalledWith({ title: 'テンプレート「A」を削除しますか？', message: '取り消せません。書いた読書ノートは変わりません。', okLabel: '削除', danger: true });
         expect(app.saveUserData).not.toHaveBeenCalled();
+        expect(host.querySelector('.mt-name').value).toBe('A');
+        window.confirmDialog = vi.fn(async () => true);
         del.click();
         await flush();
         expect(app.saveUserData).toHaveBeenCalledTimes(1);
         expect(cfg()).toEqual({ v: 1, templates: [tpl('tb', 'B')], defaultId: null });
         expect(core.getBookMemoTemplateList().map(t => t.label)).toEqual(['B']);
         expect(core.getBookMemoTemplateBody(book)).toBeNull();
-        expect(host.querySelector('.mt-msg').textContent).toBe('「A」を消しました。');
+        expect(host.querySelector('.mt-msg').textContent).toBe('テンプレート「A」を削除しました。');
     });
 
     it('消す: 既定でない物を消しても既定は変わらない。キャンセルでは何も変わらない', async () => {
@@ -168,10 +172,22 @@ describe('作る・直す・消す・既定を変える (管理の画面から)'
         expect(app.saveUserData).not.toHaveBeenCalled();
         expect(rowNames(host)).toEqual(['A', 'B']);
         rows(host)[1].click();
-        host.querySelector('.mt-del').click();
+        window.confirmDialog = vi.fn(async () => true);
         host.querySelector('.mt-del').click();
         await flush();
         expect(cfg()).toEqual({ v: 1, templates: [tpl('ta', 'A')], defaultId: 'ta' });
+    });
+
+    it('［キャンセル］は、本体の goBack が在ればそれに任せる (打ちかけの確かめは本体が出す)', () => {
+        const { open } = boot({ v: 1, templates: [tpl('ta', 'A')], defaultId: 'ta' });
+        const ctx = { surface: 'page', setHeader: vi.fn(), goBack: vi.fn() };
+        const host = open(ctx);
+        rows(host)[0].click();
+        host.querySelector('.mt-cancel').click();
+        expect(ctx.goBack).toHaveBeenCalledTimes(1);
+        expect(host.querySelector('.mt-name')).not.toBeNull(); // 自分では一覧へ戻らない
+        ctx.setHeader.mock.calls.at(-1)[0].back();
+        expect(rowNames(host)).toEqual(['A']);
     });
 
     it('全部消した後は組み込みに戻らない (templates: [] は「設定済みで0個」)', async () => {
@@ -182,7 +198,7 @@ describe('作る・直す・消す・既定を変える (管理の画面から)'
         expect(core.getBookMemoTemplateBody(book)).toBeNull();
     });
 
-    it('既定なし（題名だけ）を押すと defaultId が null になり、どれも forNew:false', async () => {
+    it('既定なし（タイトルだけ）を押すと defaultId が null になり、どれも forNew:false', async () => {
         const { core, cfg, list, open } = boot();
         const host = open();
         const none = host.querySelector('.mt-none');
@@ -193,7 +209,7 @@ describe('作る・直す・消す・既定を変える (管理の画面から)'
         expect(list().map(t => t.forNew)).toEqual([false]);
         expect(core.getBookMemoTemplateBody(book)).toBeNull();
         expect(host.querySelector('.mt-none').classList.contains('is-default')).toBe(true);
-        expect(starred(host)).toEqual(['既定なし（題名だけ）']);
+        expect(starred(host)).toEqual(['既定なし（タイトルだけ）']);
     });
 
     it('別の端末の変更 (読み直しの後の books:changed) で登録がそろう', () => {
@@ -252,7 +268,7 @@ describe('上限 (超える時は保存を止めて理由を出す)', () => {
         const host = open();
         host.querySelector('.mt-new').click();
         expect(host.querySelector('.mt-name')).toBeNull();
-        expect(host.querySelector('.mt-msg').textContent).toBe('テンプレートは30個までです。使わない物を消すと作れます。');
+        expect(host.querySelector('.mt-msg').textContent).toBe('テンプレートは30個までです。使わない物を削除すると作れます。');
         expect(mod.validateTemplate(thirty, { name: 'new', body: 'x' }, null)).toMatch(/30個まで/);
         rows(host)[0].click();
         await fillAndSave(host, { name: 'T0改' });

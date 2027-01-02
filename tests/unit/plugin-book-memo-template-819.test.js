@@ -203,7 +203,7 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
         await clickMemoButton(app);
         expect(entry()).not.toBeNull();
         entry().click();
-        expect(rows().map((r) => r.textContent)).toEqual(['読書メモ★ 新しいメモに入る', '技術書']);
+        expect(rows().map((r) => r.textContent)).toEqual(['読書メモ★ 新しい読書ノートに入る', '技術書']);
         expect(app._surfaceOpened).toContain('book-memo-tpl-modal');
         expect(document.getElementById('book-memo-tpl-note').textContent).toMatch(/入れ替えます/);
     });

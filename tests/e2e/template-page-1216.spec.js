@@ -226,6 +226,38 @@ for (const [width, height] of WIDTHS) test.describe(`幅${width}`, () => {
     });
 });
 
+test('打ちかけ・⌘K でほかの画面へ: 確かめの箱が出て、［編集を続ける］で字が残り、［破棄する］でページが閉じる', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const s = await boot(page);
+    await openTemplates(page);
+    const before = s.cfg();
+    await startTyping(page, '直す');
+    const goHome = async () => {
+        await page.keyboard.press('Control+k');
+        await page.locator('#cmdk-input').fill('ホーム');
+        await expect(page.locator('#cmdk-results .cmdk-item').first()).toContainText('ホーム');
+        await page.keyboard.press('Enter');
+        await expect(box(page)).toHaveCount(1);
+        await expect(box(page)).toContainText(ASK);
+    };
+    await goHome();
+    await box(page).locator('button', { hasText: '編集を続ける' }).click();
+    await settle(page);
+    await expectTyped(page);
+    await expect(page.locator('#settings-modal')).toHaveClass(/show/); // 下の設定も残る
+    // 続けた後も「戻る」が効く
+    await LEAVE['戻る'].go(page);
+    await expect(box(page)).toHaveCount(1);
+    await box(page).locator('button', { hasText: '編集を続ける' }).click();
+    await expectTyped(page);
+    await goHome();
+    await box(page).locator('.cfm-ok').click();
+    await expect(face(page)).toBeHidden();
+    await expect.poll(() => page.evaluate(() => location.hash)).not.toContain('settings');
+    await settle(page);
+    expect(s.cfg()).toBe(before);
+});
+
 // 前から使っている人の保存先には前の版のプラグインが在り、更新を押すまで残る。本体だけで守れる3つの道を見る
 test('前の版のプラグインのまま: 「←」・「戻る」・Esc で確かめの箱が出て、字が残り、［破棄する］で一覧へ着く', async ({ page }) => {
     const f = (n) => readFileSync(fileURLToPath(new URL(`../fixtures/memo-templates-0.4.3/${n}`, import.meta.url)), 'utf8');

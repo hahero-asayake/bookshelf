@@ -50,7 +50,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010460">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010480">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1390,12 +1390,12 @@
         </div>
     </div>
 
-    <!-- イシュー#819 step6: 長文メモのテンプレートの管理 (コアの全画面の面・中身は登録したプラグインの registerSettings) -->
+    <!-- イシュー#819 step6: 読書ノートのテンプレートの管理 (コアの全画面の面・中身は登録したプラグインの registerSettings) -->
     <div id="book-memo-tpl-page" class="modal book-memo-tpl-page">
         <div class="modal-content book-memo-tpl-page-content" role="dialog" aria-modal="true" aria-labelledby="book-memo-tpl-page-title">
             <div class="book-memo-tpl-page-hd">
                 <button type="button" class="book-memo-tpl-page-back" id="book-memo-tpl-page-back" aria-label="前の画面へ戻る"><span class="h-icon" data-icon="arrow-left" data-icon-size="20"></span></button>
-                <h2 class="book-memo-tpl-page-title" id="book-memo-tpl-page-title">長文メモのテンプレート</h2>
+                <h2 class="book-memo-tpl-page-title" id="book-memo-tpl-page-title">読書ノートのテンプレート</h2>
             </div>
             <div class="book-memo-tpl-page-body" id="book-memo-tpl-page-body"></div>
         </div>
@@ -1664,7 +1664,7 @@
     <script defer src="js/github-auth.js?v=2026122810"></script>
     <script defer src="js/hub-adapter.js?v=2027010460"></script>
     <script defer src="js/sync-config.js?v=2027010450"></script>
-    <script defer src="js/device-keys.js?v=2027010381"></script>
+    <script defer src="js/device-keys.js?v=2027010480"></script>
     <script defer src="js/hub-auth.js?v=2027010450"></script>
     <script defer src="js/storage.js?v=2027010403"></script>
     <script defer src="js/book-manager.js?v=2027010410"></script>
@@ -1690,7 +1690,7 @@
     <script defer src="js/plugin-loader.js?v=2027010450"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2027010350"></script>
-    <script defer src="js/nav-state.js?v=2027010390"></script>
+    <script defer src="js/nav-state.js?v=2027010480"></script>
     <script defer src="js/dashboard.js?v=2027010373"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2027010450"></script>
@@ -1708,13 +1708,13 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2027010450"></script>
+    <script defer src="js/screens/article-editor.js?v=2027010480"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2027010450"></script>
+    <script defer src="js/screens/settings.js?v=2027010480"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/book-detail.js?v=2027010470"></script>
+    <script defer src="js/screens/book-detail.js?v=2027010480"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->

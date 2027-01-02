@@ -1,8 +1,8 @@
 // memo-templates
 //
-// 長文メモ (private/books/<ASIN>__<title>.md) のテンプレート (雛形) を作って名前を付け、書く時に選んで入れる。
+// 読書ノート (private/books/<ASIN>__<title>.md) のテンプレート (雛形) を作って名前を付け、書く時に選んで入れる。
 // registerBookMemoTemplate (属性プロバイダ・イシュー#818/#819):
-// - forNew:true の1つ (既定・★) が、新しく作る長文メモの本文に最初から入る。
+// - forNew:true の1つ (既定・★) が、新しく作る読書ノートの本文に最初から入る。
 // - 全部のテンプレートが、アプリ内エディタの「テンプレート」の一覧に出て、書く途中でも選んで入れられる (コアの面・#819 step2)。
 // frontmatter (asin・title・authors・created・updated) はコアが付ける。ここが返すのは本文だけ。
 //
@@ -54,7 +54,7 @@ export function readState(cfg) {
 export function validateTemplate(templates, draft, editingId) {
     const name = String(draft?.name ?? '').trim();
     const body = normBody(draft?.body);
-    if (!editingId && templates.length >= LIMITS.count) return `テンプレートは${LIMITS.count}個までです。使わない物を消すと作れます。`;
+    if (!editingId && templates.length >= LIMITS.count) return `テンプレートは${LIMITS.count}個までです。使わない物を削除すると作れます。`;
     if (!name) return '名前が空です。';
     if (len(name) > LIMITS.name) return `名前は${LIMITS.name}字までです（いま${len(name)}字）。`;
     if (templates.some(t => t.id !== editingId && t.name.trim() === name)) return '同じ名前のテンプレートがあります。';
@@ -117,7 +117,7 @@ export function activate(api) {
 
     if (typeof api.registerSettings === 'function') {
         // ctx (第3引数) はコアのテンプレートの管理の面 (#book-memo-tpl-page) から開いた時だけ来る (#819 step6)。
-        // 設定→プラグインの管理者向けの入口では来ないので、今までどおり中に題とキャンセルを描く。
+        // 来ない所では、中に題を描き、［キャンセル］は確かめずに一覧へ戻る。goBack は打ちかけの確かめつき (#1216・前の版の本体には無い)。
         api.registerSettings((host, _api, ctx) => renderSettings(host, { state, save, applyRegistrations, ctx }));
     }
 
@@ -126,7 +126,7 @@ export function activate(api) {
     return { applyRegistrations };
 }
 
-// ===== 管理の画面 (設定→プラグイン→メモテンプレート・エディタの「テンプレートを管理」・設定→長文メモ) =====
+// ===== 管理の画面 (設定→プラグイン→メモテンプレート・エディタの「テンプレートを管理」・設定→Kindle・読書ノート) =====
 const icon = (name, fallback) => {
     try { if (typeof window !== 'undefined' && typeof window.renderIcon === 'function') return window.renderIcon(name, { size: 16 }); } catch (_) {}
     return fallback;
@@ -165,9 +165,9 @@ function renderSettings(host, { state, save, applyRegistrations, ctx }) {
 
     const showList = () => {
         const st = state();
-        setHeader(null); // 面の頭は「長文メモのテンプレート」・← 戻るは面を閉じる
+        setHeader(null); // 面の頭は「読書ノートのテンプレート」・← 戻るは面を閉じる
         root.textContent = '';
-        root.append(el('p', { class: 'mt-hint' }, '★ のテンプレートが新しい長文メモに入ります。書く途中でも選べます。'));
+        root.append(el('p', { class: 'mt-hint' }, '★ のテンプレートが新しい読書ノートに入ります。書く途中でも選べます。'));
         const list = el('div', { class: 'mt-list', role: 'list' });
         for (const t of st.templates) {
             const isDef = t.id === st.defaultId;
@@ -181,8 +181,8 @@ function renderSettings(host, { state, save, applyRegistrations, ctx }) {
         }
         const none = el('button', { type: 'button', class: `mt-row mt-none${st.defaultId === null ? ' is-default' : ''}`, role: 'listitem' },
             el('span', { class: 'mt-row-main' },
-                el('span', { class: 'mt-row-name' }, '既定なし（題名だけ）'),
-                el('span', { class: 'mt-row-first' }, '新しいメモは「# 題名」だけで始まります。')),
+                el('span', { class: 'mt-row-name' }, '既定なし（タイトルだけ）'),
+                el('span', { class: 'mt-row-first' }, '新しい読書ノートは「# タイトル」だけで始まります。')),
             rowMark(st.defaultId === null));
         none.addEventListener('click', async () => {
             if (state().defaultId === null) return;
@@ -194,7 +194,7 @@ function renderSettings(host, { state, save, applyRegistrations, ctx }) {
             el('span', { class: 'mt-ico', html: icon('plus', '＋') }), '新しいテンプレート');
         add.addEventListener('click', () => {
             if (state().templates.length >= LIMITS.count) {
-                msg = `テンプレートは${LIMITS.count}個までです。使わない物を消すと作れます。`;
+                msg = `テンプレートは${LIMITS.count}個までです。使わない物を削除すると作れます。`;
                 showList();
                 return;
             }
@@ -214,29 +214,26 @@ function renderSettings(host, { state, save, applyRegistrations, ctx }) {
         name.value = cur ? cur.name : '';
         const body = el('textarea', { class: 'mt-body', rows: '10', 'aria-label': '本文', spellcheck: 'false' });
         body.value = cur ? cur.body : '';
-        const def = el('input', { type: 'checkbox', class: 'mt-default' });
+        const def = el('input', { type: 'checkbox', role: 'switch', class: 'mt-default' });
         def.checked = cur ? cur.id === st.defaultId : false;
         const err = el('p', { class: 'mt-msg mt-err', role: 'alert' });
         const actions = el('div', { class: 'mt-actions' });
-        let delArmed = false;
         if (cur) {
-            const del = el('button', { type: 'button', class: 'btn btn-danger mt-del' }, '消す');
+            const del = el('button', { type: 'button', class: 'btn btn-danger mt-del' }, '削除');
             del.addEventListener('click', async () => {
-                if (!delArmed) {
-                    delArmed = true;
-                    del.textContent = '本当に消す';
-                    err.textContent = 'もう一度押すと消します。書いたメモは変わりません。';
-                    return;
-                }
+                const confirm = window.confirmDialog;
+                if (typeof confirm !== 'function') return;
+                const yes = await confirm({ title: `テンプレート「${cur.name}」を削除しますか？`, message: '取り消せません。書いた読書ノートは変わりません。', okLabel: '削除', danger: true });
+                if (!yes) return;
                 const now = state();
                 const rest = now.templates.filter(t => t.id !== cur.id);
-                await run(() => save(rest, now.defaultId === cur.id ? null : now.defaultId), `「${cur.name}」を消しました。`);
+                await run(() => save(rest, now.defaultId === cur.id ? null : now.defaultId), `テンプレート「${cur.name}」を削除しました。`);
                 showList();
             });
             actions.append(del);
         }
         const cancel = el('button', { type: 'button', class: 'btn btn-secondary mt-cancel' }, 'キャンセル');
-        cancel.addEventListener('click', () => showList());
+        cancel.addEventListener('click', () => { if (ctx && typeof ctx.goBack === 'function') ctx.goBack(); else showList(); });
         const ok = el('button', { type: 'button', class: 'btn btn-primary mt-save' }, '保存');
         ok.addEventListener('click', async () => {
             const now = state();
@@ -256,7 +253,12 @@ function renderSettings(host, { state, save, applyRegistrations, ctx }) {
         root.append(
             el('label', { class: 'mt-field' }, el('span', { class: 'mt-label' }, '名前'), name),
             el('label', { class: 'mt-field' }, el('span', { class: 'mt-label' }, '本文（Markdown）'), body),
-            el('label', { class: 'mt-check' }, def, el('span', {}, '既定にする（新しく作る長文メモに最初から入れる）')),
+            el('div', { class: 'ui-box' }, el('label', { class: 'ui-row' },
+                el('span', { class: 'ui-row-main' },
+                    el('span', { class: 'ui-row-name' }, '既定にする'),
+                    el('span', { class: 'ui-row-desc' }, '新しく作る読書ノートに最初から入れます。')),
+                el('span', { class: 'ui-row-end' }, el('span', { class: 'toggle-switch' }, def,
+                    el('span', { class: 'toggle-switch-track' }, el('span', { class: 'toggle-switch-thumb' })))))),
             err, actions);
         name.focus();
     };
@@ -290,8 +292,6 @@ const CSS = `
     border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); }
 .mt-root .mt-name { min-height: 44px; }
 .mt-root .mt-body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.5; resize: vertical; }
-.mt-root .mt-check { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; cursor: pointer; }
-.mt-root .mt-check input { width: 20px; height: 20px; flex: 0 0 auto; }
 .mt-root .mt-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .mt-root .mt-actions .btn { min-height: 44px; }
 .mt-root .mt-spacer { flex: 1; }

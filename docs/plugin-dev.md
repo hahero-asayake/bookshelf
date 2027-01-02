@@ -350,8 +350,9 @@ if (api.bookMemoTemplateApi === 2) {
 
 テンプレートを登録したプラグインが `registerSettings` を持っていると、テンプレートの一覧の「テンプレートを管理」と、設定 → 読書ノートの「テンプレートを管理」から、その画面がアプリの全画面の面の中に描かれます。
 
-- この時だけ `render` の第3引数に `ctx = { surface: 'page', setHeader({ title, back }) }` が来ます。
-- 編集の画面では `ctx.setHeader({ title: 'テンプレートを直す', back: 一覧へ戻す関数 })`、一覧に戻ったら `ctx.setHeader(null)` を呼びます。
+- この時だけ `render` の第3引数に `ctx = { surface: 'page', setHeader({ title, back }), goBack() }` が来ます。
+- 編集の画面では `ctx.setHeader({ title: 'テンプレートを直す', back: 一覧へ戻す関数 })`、一覧に戻ったら `ctx.setHeader(null)` を呼びます。入力欄は、`setHeader` と同じ処理の中で（`await` を挟まずに）描きます。
+- `back` を渡した画面で入力欄の中身が変わっていると、「←」・「戻る」・Esc・ほかの画面への移動の前に、アプリが破棄してよいかを確かめます。プラグインの［キャンセル］は `ctx.goBack()` を呼ぶと「←」と同じ動きになります（確かめた後に `back` が呼ばれます）。`goBack` の無い前の版のアプリでは、自分で一覧へ戻します。
 - 一覧を直したら、全部を `removeBookMemoTemplate` してから付け直します（一覧はアプリが開くたびに取り直します）。
 
 利用者が作ったテンプレートを `getConfig()` / `setConfig()` に置いて選ばせる実例は、標準の `memo-templates` です（[9章](#9-標準プラグインを実例として読む)）。

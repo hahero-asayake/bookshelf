@@ -2508,7 +2508,7 @@ class _BookDetailMethods {
         return true;
     }
 
-    // ===== 長文メモのテンプレート (イシュー#819・属性プロバイダの一覧から選ぶ面) =====
+    // ===== 読書ノートのテンプレート (イシュー#819・属性プロバイダの一覧から選ぶ面) =====
     // コアは特定のプラグインを名指ししない: 一覧は pluginAPI.getBookMemoTemplateList()、管理の行き先は
     // 「テンプレートを登録したプラグインのうち registerSettings を持つ物」の設定の画面 (_openBookMemoTplPage)。
 
@@ -2550,9 +2550,11 @@ class _BookDetailMethods {
     /**
      * 「テンプレートを管理」の行き先 (イシュー#819 step6・ハヘロ「1ア」のモック m3)。コアの全画面の面
      * #book-memo-tpl-page に、登録したプラグインの registerSettings の中身だけを描く (有効のトグル・アイコン・版の札は出さない。
-     * それらは設定→プラグインの管理者向けの入口のまま)。頭は「← 戻る／長文メモのテンプレート」。
+     * それらは設定→プラグインの管理者向けの入口のまま)。頭は「← 戻る／読書ノートのテンプレート」。
      * render の第3引数 ctx.setHeader({ title, back }) で、プラグインが編集の画面の題と「← 戻る」の行き先 (一覧へ戻る) を変えられる。
      * ← 戻る・Esc は、プラグインが行き先を決めていればそれを呼び、決めていなければ面を閉じて元の所 (エディタ・設定) へ戻る。
+     * 編集の画面 (back が在る間) で打ちかけの時は、どの離れ方でも先に確かめる (イシュー#1216)。プラグインの版に関わらず効くように、
+     * 本体が欄の値を見て決める。プラグインの［キャンセル］は ctx.goBack() で「←」と同じ道を通る。
      */
     _openBookMemoTplPage(pluginId) {
         const page = document.getElementById('book-memo-tpl-page');
@@ -2561,8 +2563,12 @@ class _BookDetailMethods {
         const render = this.pluginAPI?.getPluginSettingsRenderer?.(pluginId);
         if (!page || !body || !title || typeof render !== 'function') return false;
         const setHeader = (h) => {
-            title.textContent = (h && h.title) || '長文メモのテンプレート';
-            this._bookMemoTplPageBack = (h && typeof h.back === 'function') ? h.back : null;
+            title.textContent = (h && h.title) || '読書ノートのテンプレート';
+            const back = (h && typeof h.back === 'function') ? h.back : null;
+            this._bookMemoTplPageBack = back;
+            // 控えは、プラグインが欄を描き終えた所で取る (setHeader の後に描くので、今の処理が終わるまで待つ)
+            if (this._formSnaps) delete this._formSnaps['book-memo-tpl-page-body'];
+            if (back) queueMicrotask(() => { if (this._bookMemoTplPageBack === back) this._formSnapTake('book-memo-tpl-page-body'); });
         };
         if (!this._bookMemoTplPageWired) {
             this._bookMemoTplPageWired = true;
@@ -2576,14 +2582,20 @@ class _BookDetailMethods {
                 e.stopImmediatePropagation();
                 e.preventDefault();
             }, true);
+            // 読み直し・タブを閉じる時は、アプリの箱を出せないので、ブラウザの確かめに任せる
+            window.addEventListener('beforeunload', (e) => {
+                if (!this._bookMemoTplDirty()) return;
+                e.preventDefault();
+                e.returnValue = '';
+            });
         }
         setHeader(null);
         body.innerHTML = '';
         if (!page.classList.contains('show')) {
             this._overlays().open(page, { kind: 'modal', size: 'full', hist: false });
-            this._surface().open('book-memo-tpl-page', { close: (o) => this._closeBookMemoTplPage(o), extra: { pluginId } });
+            this._surface().open('book-memo-tpl-page', { close: (o) => this._leaveBookMemoTplPage(o), extra: { pluginId } });
         }
-        try { render(body, this.pluginAPI.forPlugin(pluginId), { surface: 'page', setHeader }); }
+        try { render(body, this.pluginAPI.forPlugin(pluginId), { surface: 'page', setHeader, goBack: () => this._bookMemoTplPageGoBack() }); }
         catch (e) {
             console.error('[book-memo-tpl-page] 描画に失敗:', e);
             body.innerHTML = `<p class="muted-hint">テンプレートの画面を出せませんでした（${BookshelfEscape.escapeHtml(e.message || String(e))}）。</p>`;
@@ -2592,16 +2604,39 @@ class _BookDetailMethods {
         return true;
     }
 
-    _bookMemoTplPageGoBack() {
+    /** テンプレートの編集の画面に、打ちかけの字 (開いた時と違う値) が在るか */
+    _bookMemoTplDirty() {
+        const snap = (this._formSnaps || {})['book-memo-tpl-page-body'];
+        return snap !== undefined && snap !== this._formSnapOf('book-memo-tpl-page-body');
+    }
+
+    /** 「←」・Esc・プラグインの［キャンセル］。編集の画面からは、打ちかけなら確かめてから一覧へ */
+    async _bookMemoTplPageGoBack() {
         const fn = this._bookMemoTplPageBack;
-        if (fn) { fn(); return; }
-        this._closeBookMemoTplPage();
+        if (!fn) { this._closeBookMemoTplPage(); return; }
+        await this._formBackGuard('book-memo-tpl-page-body', {}, () => fn());
+    }
+
+    /**
+     * 履歴や画面の移動で離れる時。編集の画面からの1回の「戻る」は「←」と同じく一覧へ着き、面は開いたまま (false で段を積み直す)。
+     * ほかの画面へ移る時は、打ちかけなら確かめてから面を閉じる。
+     */
+    async _leaveBookMemoTplPage(o) {
+        if (o && o.fromHistory && this._bookMemoTplPageBack && history.state) {
+            const ids = (faces) => (faces || []).map((f) => f.id).filter((id) => id !== 'book-memo-tpl-page').join();
+            if (ids(history.state.nav && history.state.nav.faces) === ids(this.nav.state.faces)) {
+                await this._bookMemoTplPageGoBack();
+                return false;
+            }
+        }
+        return this._formBackGuard('book-memo-tpl-page-body', o, (oo) => this._closeBookMemoTplPage(oo));
     }
 
     _closeBookMemoTplPage({ fromHistory = false } = {}) {
         const page = document.getElementById('book-memo-tpl-page');
         if (!page || !page.classList.contains('show')) return;
         this._bookMemoTplPageBack = null;
+        if (this._formSnaps) delete this._formSnaps['book-memo-tpl-page-body'];
         this._overlays().close('book-memo-tpl-page', { reason: fromHistory ? 'history' : 'button' });
         this._surface().close('book-memo-tpl-page', { fromHistory });
     }
@@ -2628,7 +2663,7 @@ class _BookDetailMethods {
             row.type = 'button';
             row.className = 'book-memo-tpl-row';
             row.dataset.key = t.key;
-            row.innerHTML = `<span class="book-memo-tpl-name">${BookshelfEscape.escapeHtml(t.label)}</span>${t.forNew ? '<span class="book-memo-tpl-def">★ 新しいメモに入る</span>' : ''}`;
+            row.innerHTML = `<span class="book-memo-tpl-name">${BookshelfEscape.escapeHtml(t.label)}</span>${t.forNew ? '<span class="book-memo-tpl-def">★ 新しい読書ノートに入る</span>' : ''}`;
             row.addEventListener('click', () => {
                 this._closeBookMemoTplSheet();
                 this._insertBookMemoTemplate(t.key);

@@ -7735,6 +7735,12 @@ class VirtualBookshelf {
     _navigateFromUi(kind, ...args) {
         if (!this.router) return false;
         this._closeOverlayFacesSilently();
+        // 打ちかけのテンプレートが在れば、面を閉じ始める前に確かめる (下の設定から閉じると、［編集を続ける］の後に設定だけが無くなる・イシュー#1216)
+        if (this._bookMemoTplDirty && this._bookMemoTplDirty()) {
+            const toList = this._bookMemoTplPageBack;
+            this._formBackGuard('book-memo-tpl-page-body', {}, () => { toList(); this._navigateFromUi(kind, ...args); });
+            return true;
+        }
         const go = () => {
             // replace/push の判断は台帳 (historyOp: overlay を閉じた遷移は replace・他は push)。router._setHash が nav へ委譲する
             if (kind === 'main') this.router.navigateMain();
