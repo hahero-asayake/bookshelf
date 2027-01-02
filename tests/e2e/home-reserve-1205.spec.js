@@ -110,11 +110,14 @@ for (const W of WIDTHS) {
 
         test('(4) 標準機能の index.js が 500 の時: 枠は出た後に消える。次に開いた時は枠を出さない', async ({ page }) => {
             await prepared(page);
-            await page.route((u) => isPlugin(u) && decodeURIComponent(u.href).includes('index.js'), (r) => r.fulfill({ status: 500, body: '' }));
+            let release;
+            const gate = new Promise((ok) => { release = ok; });   // 枠が出た所を見てから 500 を返す (すぐ返すと、混んだ機械では枠を描く前に消える)
+            await page.route((u) => isPlugin(u) && decodeURIComponent(u.href).includes('index.js'), async (r) => { await gate; return r.fulfill({ status: 500, body: '' }); });
             await page.reload();
-            const m = await end(page, '標準機能が500');
+            await expect(frames(page)).toHaveCount(2);
+            release();
+            await end(page, '標準機能が500');
             await expect.poll(() => shownIds(page)).toEqual(without);
-            expect(m.frames).toBeGreaterThan(0);
             await page.reload();
             expect((await end(page, '標準機能が500・次')).frames).toBe(0);
         });
