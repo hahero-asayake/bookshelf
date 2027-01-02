@@ -16,7 +16,7 @@ const src = readFileSync('js/bookshelf.js', 'utf-8');
 const cut = (head) => { const at = src.indexOf(`    ${head} {`); return at < 0 ? '' : src.slice(at, src.indexOf('\n    }\n', at) + 6); };
 const sync = { moved: false, pageMoved: () => sync.moved };
 const methods = new Function('SyncConfigManager', `return { ${['_readSyncBase()', '_writeSyncBase(exportDate, stamp)',
-    '_noteSyncBaseWriting(exportDate, stamp, merged = null)', '_theirPartOfMerge(merged)', '_resumeUnansweredMerge(state)'].map(cut).filter(Boolean).join(',\n')} };`)(sync);
+    '_noteSyncBaseWriting(exportDate, stamp, merged = null, entries = null)', '_theirPartOfMerge(merged)', '_resumeUnansweredMerge(state)'].map(cut).filter(Boolean).join(',\n')} };`)(sync);
 const makeApp = () => ({ applied: [], _syncBaseTarget: () => 'hub|a', _applyMergedRemote(m) { this.applied.push(m); }, ...methods });
 
 const NOTES = 'private/notes.json';

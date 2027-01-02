@@ -97,6 +97,11 @@ class HubStorageAdapter extends StorageAdapter {
         // 書き込みの世代 { path: n } (イシュー#771 H2・StorageAdapter.bumpWriteGen)。読みの応答が書き込みの控えを巻き戻さないため
         this._writeGens = new Map();
         this._writeQueues = new Map();
+        // 手元が元にしている版 (イシュー#1223・下の「手元が元にしている版」)
+        this._seen = new Map();      // { path: { text, hash } } 手元の中身が元にしている中身。text が無い時は指紋だけ
+        this._seenReady = false;     // このページで、読み込みを1回でも当てたか
+        this._staleBase = new Map(); // _seen のうち、保存先の今の版より古い物 { path: { text, hash } }。hash が null = 手元は在る事を知らない
+        this._bootTexts = null;      // 最初の読み込みの前の、端末の写し。読むと今の版に替わるので、先に取っておく
         this._batch = null;
         // ===== R (イシュー#391 の共通部品を使う・#392 step4/5 ②承認) =====
         // 一覧+版情報の取得手段 (listDir の entries) だけが GitHubAdapter(tree API) と異なり、
@@ -233,6 +238,87 @@ class HubStorageAdapter extends StorageAdapter {
         return data ? (data.dirs || []) : [];
     }
 
+    // ===== 手元が元にしている版 (イシュー#1223) =====
+    // 保存は変えたファイルしか送らないので、別の端末がほかのファイルを変えていても気づかない。その後に読み直すと、_lastKnownContent と
+    // _etagCache は相手の版に替わるが、手元を採った時の手元は、前の版から変えた物のまま。そのまま送ると、照合を通って相手の変更を黙って消す。
+    // そこで、手元が元にしている版を別に覚え、手元を採る時に、今の版と違うファイルに印 (_staleBase) を付ける。印の付いたファイルは、
+    // 手元が変えていなければ送らず、変えていれば _settleBatchEntry で決める (画面を開いたままの時と同じ＝合わせるか、止めて箱を出す)。
+
+    /** 版を覚える対象。library.json は日時 (exportDate) で見分けるので入れない */
+    static isBaseFile(path) { return /^private\/(?:(?:exclusions|notes|bookshelves|settings|main)\.json|bookshelves\/[^/]+\.json)$/.test(path); }
+
+    _hashOf(s) { if (s.hash === undefined) s.hash = StorageAdapter.textHash(s.text); return s.hash; }
+
+    // 中身 text の控え。前と同じ中身なら前の物を使う (指紋を計算し直さない)
+    _seenOf(path, text) { const s = this._seen.get(path); return s && s.text === text ? s : { text, hash: undefined }; }
+
+    // 書けた・保存先と同じだと分かった: 手元の元は、この中身になる (null = 消した)
+    _markSeen(path, text) {
+        if (!HubStorageAdapter.isBaseFile(path)) return;
+        this._staleBase.delete(path);
+        if (text === null) this._seen.delete(path); else this._seen.set(path, this._seenOf(path, text));
+    }
+
+    /** 読み始める前に呼ぶ。最初の読み込みの時だけ、端末の写しを取っておく */
+    keepBootTexts() { if (!this._seenReady && !this._bootTexts) this._bootTexts = { ...this._versionCache._load() }; }
+
+    /** 保存先の今の中身を見たことにする (保存先を採った時・手元で上書きすると選んだ時) */
+    acceptKnown() {
+        this._seen = new Map([...this._lastKnownContent].filter(([p, t]) => typeof t === 'string' && HubStorageAdapter.isBaseFile(p)).map(([p, t]) => [p, this._seenOf(p, t)]));
+        this._staleBase.clear();
+        this._seenReady = true;
+        this._bootTexts = null;
+    }
+
+    /** 手元を採る時に呼ぶ。今の版のうち、手元が見ていない物に印を付ける。
+     *  base = 端末の控えの指紋の表。このページで読み込みを当てた後は使わない (_seen の方が新しい)。無い時 (この仕組みの前の版が書いた控え) は、今の版を見たことにする
+     *  also = 送った物の指紋の表。今の中身がこれと同じなら、自分が書いた物 */
+    rebaseKnown({ base = null, also = null } = {}) {
+        const first = !this._seenReady;
+        if (first && !base) { this.acceptKnown(); return; }
+        const texts = this._bootTexts || {};
+        const seen = new Map();
+        const stale = new Map();
+        const paths = new Set([...this._lastKnownContent.keys(), ...(first ? Object.keys(base) : this._seen.keys())].filter(HubStorageAdapter.isBaseFile));
+        for (const p of paths) {
+            const t = this._lastKnownContent.get(p);
+            const now = typeof t === 'string' ? this._seenOf(p, t) : null;
+            const nowHash = now ? this._hashOf(now) : null;
+            let old = this._seen.get(p) || { hash: null };
+            if (first) {
+                const c = texts[p];
+                old = !base[p] ? { hash: null } : { hash: base[p], text: c && typeof c.text === 'string' && StorageAdapter.textHash(c.text) === base[p] ? c.text : undefined };
+            }
+            const mine = now && ((also && also[p] === nowHash) || (this._pendingWrites.get(p) || []).includes(t));
+            if (mine || this._hashOf(old) === nowHash) { if (now) seen.set(p, now); continue; }
+            stale.set(p, old);
+            if (old.hash !== null) seen.set(p, old);
+        }
+        this._seen = seen;
+        this._staleBase = stale;
+        this._seenReady = true;
+        this._bootTexts = null;
+        if (stale.size > 0) console.warn('手元がまだ見ていない、別の端末の変更:', [...stale.keys()].join());
+    }
+
+    /** 手元がまだ見ていない、別の端末の変更が在るか */
+    hasUnseen() { return this._staleBase.size > 0; }
+
+    /** 端末の控えに残す指紋の表 { path: 指紋 }。読み込みを当てる前は null。
+     *  entries = これから送る物・merged = 合わせた結果 { path: { merged } }。渡すと、その保存が届いた後の表になる */
+    knownFileMap(entries = [], merged = null) {
+        if (!this._seenReady) return null;
+        const files = {};
+        for (const [p, s] of this._seen) files[p] = this._hashOf(s);
+        for (const e of entries) {
+            if (!HubStorageAdapter.isBaseFile(e.path)) continue;
+            if (e.op === 'delete') { delete files[e.path]; continue; }
+            const text = merged && merged[e.path] ? merged[e.path].merged : JSON.stringify(e.data, null, 2);
+            files[e.path] = this._hashOf(this._seenOf(e.path, text));
+        }
+        return files;
+    }
+
     // ===== バッチ (1 リクエストで複数 put/delete) =====
 
     beginBatch() { this._batch = []; }
@@ -287,7 +373,14 @@ class HubStorageAdapter extends StorageAdapter {
     // 以前は毎回全部 (固定7本＋本棚の数) を送っていたため、変えていないファイルも古い中身で書き直し、他の端末が間に書いた
     // 変更を黙って上書きしていた。送らなければ上書きしない。読んだことの無いファイルは今までどおり送る。
     _dropUnchanged(batch) {
-        return batch.filter((e) => !(e.op === 'put' && this._lastKnownContent.get(this._normalize(e.path)) === e.content));
+        return batch.filter((e) => {
+            if (e.op !== 'put') return true;
+            const path = this._normalize(e.path);
+            const old = this._staleBase.get(path);
+            if (!old) return this._lastKnownContent.get(path) !== e.content;
+            // 手元が見ていない変更が在るファイル: 手元が変えたかは、手元が元にしている版と比べる (イシュー#1223)
+            return old.text !== undefined ? !StorageAdapter.sameJson(old.text, e.content) : StorageAdapter.textHash(e.content) !== old.hash;
+        });
     }
 
     // 一括書き込みが成功した後の覚え直し (イシュー#612)。ハブが返した「書いた後の ETag」を覚え、次の保存の ifMatch に使う。
@@ -300,6 +393,7 @@ class HubStorageAdapter extends StorageAdapter {
             if (e.op !== 'delete' && etags && etags[e.path]) this._etagCache.set(e.path, etags[e.path]);
             else this._etagCache.delete(e.path);
             this._lastKnownContent.set(e.path, e.op === 'delete' ? undefined : e.content);
+            this._markSeen(e.path, e.op === 'delete' ? null : e.content);
         }
     }
 
@@ -321,6 +415,8 @@ class HubStorageAdapter extends StorageAdapter {
 
     async _resolveBatchEntry(e, mergedOut) {
         const path = this._normalize(e.path);
+        // 手元が見ていない変更が在る (イシュー#1223): 今の版の控えは手元が見ていない中身の物なので、それで上書きしない。消す時と、相手が消していた時も同じ
+        if (this._staleBase.has(path)) return this._settleBatchEntry(e.op === 'delete' ? { op: 'delete', path } : { op: 'put', path, content: e.content }, mergedOut);
         // 版の控えだけが無い時の put は、今の版を取って上書きせず、中身を比べてから決める (1件ずつの _writeOnce と同じ・イシュー#1157)。
         // 保存先に無い (相手が消した) 時は、失う中身が無いので今までどおり作る (ifNoneMatch:'*')。delete も今までどおり。
         // この2つまで止めると、食い違いの箱で「上書き」を選んだ後も止まり続ける (loadAll が読まないファイルの控えは新しくならないため)
@@ -442,13 +538,15 @@ class HubStorageAdapter extends StorageAdapter {
         if (!latestRes.ok && latestRes.status !== 404) throw this._err(latestRes, `GET ${e.path}`);
         const latestContent = latestRes.status === 404 ? null : latestRes.body;
         const latestEtag = latestRes.status === 404 ? undefined : (latestRes.headers.get('ETag') || undefined);
-        const knownContent = this._lastKnownContent.get(e.path);
+        const old = this._staleBase.get(e.path);
+        const knownContent = old ? old.text : this._lastKnownContent.get(e.path);
         const wantContent = e.op === 'delete' ? null : e.content;
 
         if (latestContent === wantContent) {
             // 既に望む状態になっている (delete なら既に無い / put なら同じ内容が既にある)
             if (latestEtag) this._etagCache.set(e.path, latestEtag);
             this._lastKnownContent.set(e.path, wantContent === null ? undefined : wantContent);
+            this._markSeen(e.path, wantContent);
             return null; // 送らなくてよい
         }
         const ownSent = latestContent !== null && StorageAdapter.ownWriteMatchOn()
@@ -653,6 +751,7 @@ class HubStorageAdapter extends StorageAdapter {
         if (!res.ok) throw this._err(res, `PUT ${path}`);
         const newEtag = res.headers.get('ETag');
         if (newEtag) this._etagCache.set(path, newEtag); else this._etagCache.delete(path);
+        this._markSeen(path, text);
         return newEtag;
     }
 

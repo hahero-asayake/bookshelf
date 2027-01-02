@@ -291,6 +291,22 @@ class StorageAdapter {
         if (this.onBatchMerged && Object.keys(merged).length > 0) this.onBatchMerged(merged);
     }
 
+    /** 中身の指紋 (字数＋53bit)。端末の控えに中身そのものを残さずに、同じ中身かを見る (イシュー#1223)。守りには使わない */
+    static textHash(s) {
+        let a = 0xdeadbeef, b = 0x41c6ce57;
+        for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+        a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+        b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+        return `${s.length.toString(36)}.${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}`;
+    }
+
+    /** 2つの JSON の字が、キーの順と空白を除いて同じ中身か (イシュー#1223) */
+    static sameJson(x, y) {
+        if (x === y) return true;
+        const sorted = (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((n) => [n, v[n]])) : v);
+        try { return JSON.stringify(JSON.parse(x), sorted) === JSON.stringify(JSON.parse(y), sorted); } catch (e) { return false; }
+    }
+
     static _merge3(b, l, r) {
         const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
         if (same(l, r)) return { ok: true, value: l };

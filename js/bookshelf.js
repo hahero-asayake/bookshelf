@@ -4248,7 +4248,10 @@ class VirtualBookshelf {
     _writeSyncBase(exportDate, stamp) {
         if (SyncConfigManager.pageMoved()) return; // 送っている間に替わった: 端末の印は新しい保存先の物 (イシュー#1166)
         try {
-            localStorage.setItem('virtualBookshelf_syncBase', JSON.stringify({ target: this._syncBaseTarget(), exportDate: exportDate || null, stamp: stamp || null }));
+            // files: 手元が元にしている版の、ファイルごとの指紋 (イシュー#1223)。口を持つのはハブだけ (GitHub とフォルダは、保存の時に全部のファイルを照らす)
+            const a = this.storage && this.storage.adapter;
+            const files = a && typeof a.knownFileMap === 'function' ? a.knownFileMap() : null;
+            localStorage.setItem('virtualBookshelf_syncBase', JSON.stringify({ target: this._syncBaseTarget(), exportDate: exportDate || null, stamp: stamp || null, ...(files ? { files } : {}) }));
         } catch (e) {}
     }
 
@@ -4256,13 +4259,17 @@ class VirtualBookshelf {
     // 「他の端末の更新」と見誤らないため (門の E2E J4-1 で実測: メモを保存してすぐ再読込すると3択が出た)
     // merged = 相手の変更と合わせて書く時の、合わせの結果 { path: { local, merged } } (イシュー#1221)。相手が変えた所だけを一緒に控え、
     // 返事の前にページが閉じたら、次に開いた時に _resumeUnansweredMerge が手元へ入れる
-    _noteSyncBaseWriting(exportDate, stamp, merged = null) {
+    // entries = 送る物の並び。この保存が届いた後に保存先に在るはずの中身の指紋を、writing.files に残す (イシュー#1223)
+    _noteSyncBaseWriting(exportDate, stamp, merged = null, entries = null) {
         if (SyncConfigManager.pageMoved()) return; // 端末の印は新しい保存先の物 (_writeSyncBase と同じ)
         const b = this._readSyncBase() || { target: this._syncBaseTarget(), exportDate: null, stamp: null };
         try {
             const writing = { exportDate: exportDate || null, stamp: stamp || null };
             const theirs = merged && this._theirPartOfMerge(merged);
             if (theirs) writing.merged = theirs;
+            const a = entries && this.storage && this.storage.adapter;
+            const files = a && typeof a.knownFileMap === 'function' ? a.knownFileMap(entries, merged) : null;
+            if (files) writing.files = files;
             localStorage.setItem('virtualBookshelf_syncBase', JSON.stringify({ ...b, writing }));
         } catch (e) {
             if (!merged) return;
@@ -4300,6 +4307,50 @@ class VirtualBookshelf {
         this._writeSyncBase(state.library && state.library.exportDate, state.syncStamp);
     }
 
+    // 手元を採る時、読んだ保存先の中身のうち、手元がまだ見ていない別の端末の変更に印を付ける (イシュー#1223・HubStorageAdapter.rebaseKnown)。
+    // 付けないと、次の保存がそれを黙って消す。_resumeUnansweredMerge より前に呼ぶ (そちらが控えを書き直すため)。
+    // 付けられなければ false＝呼び手は手元を採らず、どちらを使うかを聞く
+    _markUnseenChanges(state) {
+        const a = this.storage && this.storage.adapter;
+        if (!a || typeof a.rebaseKnown !== 'function') return true;
+        try {
+            const b = this._readSyncBase() || {};
+            const sent = (b.writing && b.writing.files) || null;
+            a.rebaseKnown({ base: this._sameSyncVersion(b.writing, state) ? sent : b.files, also: sent });
+            return true;
+        } catch (e) {
+            console.warn('手元が見ていない変更を調べられません:', e);
+            return false;
+        }
+    }
+
+    // 保存先の今の中身を見たことにする (保存先を採った時・手元で上書きすると選んだ時)。端末の控えを書く前に呼ぶ
+    _acceptRemoteVersion() {
+        const a = this.storage && this.storage.adapter;
+        if (a && typeof a.acceptKnown === 'function') a.acceptKnown();
+    }
+
+    _hasUnseenChanges() {
+        const a = this.storage && this.storage.adapter;
+        return !!(a && typeof a.hasUnseen === 'function' && a.hasUnseen());
+    }
+
+    _memoComposing() { return [...document.querySelectorAll('.note-textarea, .art-fs-memo')].some((el) => el.memoComposing); }
+
+    // 手元が見ていない変更を、保存が済んだ後に1回読み直して手元と画面に入れる (イシュー#1223)。失敗しても繰り返さない＝印は残るので、
+    // 次の保存の後にもう一度読む。ひとことの欄で変換の途中は読まない (当て直すと変換が切れる)。終わればその字の保存が来る
+    _showUnseenChanges() {
+        if (this._hasUnseenChanges() && !this._memoComposing()) this._restartBootLoad();
+    }
+
+    // その読み直しを当てる直前: 打ったばかりの字 (保存の予約だけが在る) を先に手元へ書く。書けば未反映の変更になり、手元が残る。
+    // 後から書くと、相手が同じ欄に書いた字を、次の保存が黙って消す
+    _settleTypingBeforeReread() {
+        document.querySelectorAll('.note-textarea[data-scope="all"][data-asin]').forEach((ta) => window.PendingSave.flush(`book-note:${ta.dataset.asin}::all`));
+        if (typeof this._artSettlePendingMemos === 'function') this._artSettlePendingMemos();
+        if (this._memoComposing()) this._markPendingLocal(); // 読み直しの間に変換が始まった: 今回は手元を採り、次の保存の後に読む
+    }
+
     // 読んだ保存先の版が、控え (v = { exportDate, stamp }) と同じか
     _sameSyncVersion(v, state) {
         if (!v) return false;
@@ -4312,6 +4363,8 @@ class VirtualBookshelf {
     // okSeq: 保存の成功の通し番号 / target: 保存先 / readSeq: 読みの通し番号 (後から始めた読みが先に当たったか)
     _beginLoadRead() {
         this._loadReadSeq = (this._loadReadSeq || 0) + 1;
+        const a = this.storage && this.storage.adapter;
+        if (a && typeof a.keepBootTexts === 'function') a.keepBootTexts(); // 読むと端末の写しが今の版に替わる (イシュー#1223)
         return { okSeq: this._syncOkSeq || 0, target: this._syncBaseTarget(), readSeq: this._loadReadSeq };
     }
 
@@ -4453,6 +4506,7 @@ class VirtualBookshelf {
             this._clearSyncFailure();
             const accountSettings = this._usesAccountSettingsOnly(false); // 印を書き換える前に見る
             // 読んだ保存先を見たことにして、手元で上書きする
+            this._acceptRemoteVersion();
             this._writeSyncBase(state.library && state.library.exportDate, state.syncStamp);
             this._keepLocalOverLoaded(state, { accountSettings });
             this._runStartupTailIfPending();
@@ -4685,6 +4739,7 @@ class VirtualBookshelf {
             } else if (this._lastSyncOk && !SyncConfigManager.pageMoved()) {
                 // 同期が成功し、保留も無くなったので未同期フラグを解除
                 try { localStorage.removeItem('virtualBookshelf_pendingSync'); } catch (e) {}
+                this._showUnseenChanges();
             }
             // 保存中に「電波が戻った・タブに戻った」が来ていたら、ここで1回だけ送り直す (イシュー#617)。
             // 今の保存が失敗で終わり、次の予約 (上の _scheduleSync) も無い時だけ = 二重には送らない
@@ -4834,6 +4889,8 @@ class VirtualBookshelf {
             if (method === 'hub') this._refreshHubUsage().catch(() => {});
         } catch (e) {
             console.error(`initCloudSync(${method}):`, e);
+            // 途中まで読めたファイルは、adapter の控えだけが今の版に替わっている。手元はまだ見ていない (イシュー#1223)
+            if (this._loadedDestination === this._syncBaseTarget()) this._markUnseenChanges({});
             const isAuthErr = (e && e.name === 'HubAuthError');
             this._loadAuthError = isAuthErr ? e : null; // 読めていない間の保存の失敗は、ログイン切れの文で出す (イシュー#1166)
             // 同期欄にも状態バーと同じ文を出す (渡さないと保存の失敗の「保存できませんでした」になる)。
@@ -5308,8 +5365,10 @@ class VirtualBookshelf {
         // 以前は未反映の印がある時だけ本棚の並び/所属とメモを手元優先にしていたが、本の追加・本棚の作成/削除・
         // 除外は保存先に戻っていた。手元を丸ごと採るか、利用者に選ばせる
         if (!opts.adoptRemote) {
-            const decision = this._decideLoadedState(state, opts.ticket);
+            if (this._hasUnseenChanges()) this._settleTypingBeforeReread();
+            let decision = this._decideLoadedState(state, opts.ticket);
             if (decision === 'stale') return 'stale';
+            if (decision === 'local' && !this._markUnseenChanges(state)) decision = 'ask';
             if (opts.ticket) this._loadAppliedSeq = Math.max(this._loadAppliedSeq || 0, opts.ticket.readSeq || 0);
             this._lastLoadDecision = decision;
             if (decision === 'ask') { this._holdForLoadConflict(state); return true; }
@@ -5445,6 +5504,7 @@ class VirtualBookshelf {
         }
 
         this._snapshotSyncedState();
+        this._acceptRemoteVersion();
         // 保存先と揃えた印を控える (イシュー#602)
         this._writeSyncBase(state.library && state.library.exportDate, state.syncStamp);
         // 手元の方が新しい設定・並び順を採用した場合は、読込後に同期先へ再 push して確定させる
@@ -5769,7 +5829,7 @@ class VirtualBookshelf {
 
             // 版の印 (イシュー#612)。書く物がある保存のたびに、同じ書き込みで private/sync-stamp.json に書かれる
             const syncStamp = this.storage.newSyncStamp();
-            this._noteSyncBaseWriting(libraryExportDate, syncStamp);
+            this._noteSyncBaseWriting(libraryExportDate, syncStamp, null, entries);
             // バッチ書き込み (GitHub なら Trees API で 1 commit にまとめる)。合わせた分はこの呼び出しの戻り値で受け取る (イシュー#667)
             let mergedRemote = null;
             try {
@@ -5777,7 +5837,7 @@ class VirtualBookshelf {
                     message: `chore(bookshelf): sync ${entries.length} file(s)`,
                     stamp: syncStamp,
                     withMerged: true,
-                    onMerged: (m) => this._noteSyncBaseWriting(libraryExportDate, syncStamp, m) // 返事の前に閉じた時のため (イシュー#1221)
+                    onMerged: (m) => this._noteSyncBaseWriting(libraryExportDate, syncStamp, m, entries) // 返事の前に閉じた時のため (イシュー#1221)
                 }));
             } catch (err) {
                 // GitHub と Asayake ハブの衝突 (楽観ロック・中身が他で変わっていた) を同じ3択に合流させる (WP-B2・イシュー#616)。
@@ -5864,6 +5924,7 @@ class VirtualBookshelf {
             }
             SyncConfigManager.clearConflict();
             this._conflictNotified = false;
+            this._acceptRemoteVersion();
             this._writeSyncBase(state.library && state.library.exportDate, state.syncStamp);
             this._keepLocalOverLoaded(state);
             return;
