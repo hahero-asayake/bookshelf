@@ -63,7 +63,7 @@ for (const w of [1280, 390]) {
             await openShelf(page, 's51');
             await write(page);
             await expect(box(page)).toContainText('まとめて追加');
-            await expect(box(page)).toContainText('表示中の51冊をまとめて追加します。よろしいですか？');
+            await expect(box(page)).toContainText('この本棚の51冊をまとめて追加します。よろしいですか？');
             await box(page).locator('.cfm-cancel').click();
             await expect(box(page)).toHaveCount(0);
             await expect(editor(page)).toBeHidden();
@@ -76,6 +76,23 @@ for (const w of [1280, 390]) {
             await expect(editor(page)).toBeVisible();
             await waitForArtDraft(page);
             await expect.poll(async () => (await getArtDraft(page)).blocks[0]?.items.length).toBe(51);
+            await expect.poll(() => saved().map((a) => a.blocks[0].items.length), { timeout: 20_000 }).toEqual([51]);
+        });
+
+        test('絞り込みで表示を減らした本棚から作る時も、確認の冊数と入る冊数が同じ (本棚の全部)', async ({ page }) => {
+            const { saved } = await boot(page);
+            await openShelf(page, 's51');
+            await page.locator('#toggle-filter').click();
+            await page.locator('#rating-seg .rseg[data-rating="5"]').click();
+            await expect.poll(async () => (await shown(page)).length).toBeLessThan(10);
+            expect((await shown(page)).length).toBeGreaterThan(0);
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#filter-popover')).toBeHidden();
+            await write(page);
+            await expect(box(page)).toContainText('この本棚の');
+            const said = Number((await box(page).innerText()).match(/この本棚の(\d+)冊/)[1]);
+            await box(page).locator('.cfm-ok').click();
+            await expect.poll(async () => (await getArtDraft(page))?.blocks[0]?.items.length, { timeout: 20_000 }).toBe(said);
             await expect.poll(() => saved().map((a) => a.blocks[0].items.length), { timeout: 20_000 }).toEqual([51]);
         });
 

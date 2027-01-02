@@ -5492,7 +5492,7 @@ class _ArticleEditorMethods {
         if (this._artStartRefuse()) return;
         const shelf = this.bookshelfManager.getById(key);
         const asins = this.shelfVisibleAsinsInViewOrder(shelf);
-        if (!(await this._artConfirmAddMany(asins.length))) return;
+        if (!(await this._artConfirmAddMany(asins.length, 'この本棚'))) return; // 検索・絞り込みで狭めていても本棚の全部が入る＝「表示中」とは言わない
         this._artSetStartBusy(true);
         try {
             if (!(await this._artStartNewArticle(key))) return;
@@ -5777,11 +5777,11 @@ class _ArticleEditorMethods {
 
     // ART_ADD_CONFIRM_OVER 冊を超える時だけ、冊数を出して確かめる (783冊の "all" 誤爆防止)。引き出しのまとめて追加と、
     // 本棚からの記事の作成 (イシュー#1189) が同じ線・同じ文で聞く。入れてよければ true
-    async _artConfirmAddMany(count) {
+    async _artConfirmAddMany(count, from = '表示中') {
         if (count <= ART_ADD_CONFIRM_OVER) return true;
         return !!(await confirmDialog({
             title: 'まとめて追加',
-            message: `表示中の${count}冊をまとめて追加します。よろしいですか？`,
+            message: `${from}の${count}冊をまとめて追加します。よろしいですか？`,
             okLabel: '追加する'
         }));
     }
