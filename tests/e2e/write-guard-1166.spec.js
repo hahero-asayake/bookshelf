@@ -151,8 +151,10 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             await star(page, asinOf('A', 2));
             await star(page, asinOf('A', 3));
             await expect(moved(page), '知らせは1つだけ').toHaveCount(1);
+            await page.locator('#book-detail-pane .memo-file-btn').first().click();
             await page.waitForTimeout(5000);
             await expect(moved(page), '閉じるまで残る').toBeVisible();
+            await expect(page.locator('#book-memo-modal'), '読書ノートは開かない (別のアカウントの本文を読み書きしない)').toBeHidden();
             expect(contentsOf(hub), 'B のアカウントの中身').toEqual(before);
             expect(await deviceCopy(page), '端末の控え').toEqual(device);
             const loaded = page.waitForEvent('load');
