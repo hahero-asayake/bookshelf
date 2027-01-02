@@ -5814,7 +5814,8 @@ class VirtualBookshelf {
 
     /** まとめ保存で、相手が同じファイルの別の項目を変えていて、項目ごとに合わせて書いた時 (イシュー#612・ADR-163)。
      *  合わせた結果のうち、自分が送ろうとした中身と違う項目 (＝相手の変更) だけを手元の状態へ入れる。
-     *  入れないと、次の保存で手元の古い状態を書き、相手の変更を消してしまう。保存の間にした手元の編集は触らない。
+     *  入れないと、次の保存で手元の古い状態を書き、相手の変更を消してしまう。保存の間にした手元の編集は、本の記録は欄ごとに残す
+     *  (NoteFields.applyMerged・イシュー#1215)。
      *  @param {Object<string,{local:string,merged:string}>|null} merged storage.lastMerged */
     _applyMergedRemote(merged) {
         if (!merged || !this.userData) return;
@@ -5827,11 +5828,8 @@ class VirtualBookshelf {
         if (nm && nl) {
             if (!this.userData.notes) this.userData.notes = {};
             changedKeys(nm.notes, nl.notes).forEach((asin) => {
-                const v = (nm.notes || {})[asin];
-                const local = this.userData.notes[asin];
-                if (!v) { delete this.userData.notes[asin]; return; }
-                // 合わせた中身を正にする (欄はすべて通す)。相手に日付が無く★・メモが手元と同じなら手元の日付を残す (イシュー#853)
-                this.userData.notes[asin] = NoteFields.keepLocalDates(local, NoteFields.fromStored(v));
+                const next = NoteFields.applyMerged(this.userData.notes[asin], (nl.notes || {})[asin], (nm.notes || {})[asin]);
+                if (next) this.userData.notes[asin] = next; else delete this.userData.notes[asin];
             });
             this._refreshOpenDetailMemo();
         }

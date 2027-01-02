@@ -216,6 +216,33 @@
             return incoming;
         },
 
+        /**
+         * まとめ保存が相手の直しと合わさった後に、手元の1冊の記録へ入れる中身を返す (イシュー#1215)。残す物が無ければ null。
+         * 送った中身 (sent) と合わさった中身 (merged) で違う欄＝相手の直しだけを入れ、ほかの欄は今の手元 (local) のまま。
+         * 丸ごと入れ替えると、送った後に手元で変えた欄 (［元に戻す］で戻した★・読了日など) が黙って消える。
+         * 相手が記録を丸ごと消していた時は、送った後に手元で変えた欄だけを残す。
+         * 送った後に手元で変えた欄を相手も変えていた時は、相手の値を採る。日付の欄は持ち主の欄と一緒に動き、両方に在れば keepLocalDates の決まり。
+         */
+        applyMerged(local, sent, merged) {
+            const s = sent || {};
+            const m = merged || {};
+            const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+            const out = { ...(local || {}) };
+            const stored = NoteFields.toStored(local) || {};
+            [...new Set([...Object.keys(s), ...Object.keys(m)])].forEach((k) => {
+                if (DATE_KEYS.includes(k) || same(s[k], m[k])) return;
+                if (!merged && !same(stored[k], s[k])) return;
+                if (k in m) out[k] = m[k]; else delete out[k];
+                const dk = DATE_KEYS.find((d) => OWNER[d] === k);
+                if (!dk) return;
+                if (has(m, dk)) out[dk] = m[dk]; else delete out[dk];
+            });
+            // 相手の値を入れた欄は手元の日付と、手元のままの欄は相手の日付と比べる (持ち主の値が違う組は動かない)
+            NoteFields.keepLocalDates(local, out);
+            NoteFields.keepLocalDates(m, out);
+            return NoteFields.toStored(out) ? NoteFields.fromStored(out) : null;
+        },
+
         /** notes.json の中身 ({notes:{...}}) から日付の欄を外した写しを返す (ハブの3方向の合わせ用) */
         withoutDates(doc) {
             if (!doc || typeof doc !== 'object' || !doc.notes || typeof doc.notes !== 'object') return doc;
