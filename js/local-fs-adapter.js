@@ -244,8 +244,7 @@ class LocalFSAdapter extends StorageAdapter {
         for (const [i, e] of batch.entries()) {
             await StorageAdapter._enqueue(this._writeQueues, e.path, async () => {
                 if (e.op === 'delete') await this._deleteRaw(e.path);
-                else if (states[i] === 'same') this._remember(e.path, e.content);
-                else await this._putRaw(e.path, e.content);
+                else await this._putRaw(e.path, e.content); // 中身が同じでも書く (前からの動き。飛ばすと、保存が途中で切れた時に切れる所が変わる)
             });
         }
         return true;

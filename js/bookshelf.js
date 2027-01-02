@@ -4600,6 +4600,7 @@ class VirtualBookshelf {
                     this.updateStats();
                     this.updateBookshelfSelector();
                     this.renderBookshelfOverview();
+                    this._refreshOpenDetailMemo(); // 開いたままの詳細に古い短文メモを残さない (ハブ・GitHub と同じ・イシュー#1162)
                 }
             } else {
                 this.updateSyncStatus('reconnect');
@@ -4639,6 +4640,7 @@ class VirtualBookshelf {
                 this.updateStats();
                 this.updateBookshelfSelector();
                 this.renderBookshelfOverview();
+                this._refreshOpenDetailMemo();
                 this.updateSyncStatus('synced', handle.name);
                 if (format === 'empty') {
                     toast(`「${handle.name}」に新ファイル構造で初期化しました。`);
