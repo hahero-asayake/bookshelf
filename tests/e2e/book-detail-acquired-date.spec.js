@@ -49,13 +49,13 @@ async function enterEdit(page) {
     await expect(page.locator('.bd.editing')).toBeVisible();
 }
 
-// topbar の編集終了ボタン = 保存。保存が済むと閲覧モードへ描き直される
+// 上の1行の編集終了ボタン = 保存。保存が済むと閲覧モードへ描き直される
 async function saveEdit(page) {
     await page.click('.bd-edit-toggle.cancel-edit-btn');
     await expect(page.locator('.bd.editing')).toHaveCount(0);
 }
 
-const purchased = (page) => page.locator('#book-detail-pane .bd-meta-row', { hasText: '購入' });
+const purchased = (page) => page.locator('#book-detail-pane .bd-meta-row', { hasText: '購入日' });
 const dateField = (page, asin) => page.locator(`.edit-acquired-time[data-asin="${asin}"]`);
 const acquiredTimeOf = (page, asin) => page.evaluate((a) => window.bookshelf.books.find((b) => b.asin === a).acquiredTime, asin);
 

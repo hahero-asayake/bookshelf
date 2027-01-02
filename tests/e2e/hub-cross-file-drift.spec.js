@@ -49,7 +49,7 @@ test('食い違いのある保存先を読んでも落ちず、保存しても�
     // 保存を1回起こす (本1 に短文メモ)
     await listItem(page, 1).click();
     await memoBox(page).fill('食い違いの確認');
-    await expect(savedNote(page)).toContainText('保存しました');
+    await expect(savedNote(page)).toContainText('保存済み');
     await waitForHubFileContainsForTest(store, NOTES, '食い違いの確認');
 
     expect(allCount, '「すべて」には、一覧にある本が全部出る (all.json に載っていない本も)').toBe(all.books.length);

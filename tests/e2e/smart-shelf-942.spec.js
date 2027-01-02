@@ -159,9 +159,9 @@ for (const mobile of [false, true]) {
             // 候補が0で欄そのものが出ない (自動の本棚が候補に入っていれば欄が出る)
             await page.locator('#bookshelf .book-item[data-asin="B0PS000004"]').first().click();
             await expect(page.locator('#book-detail-pane .bd-title')).toBeVisible();
-            await page.click('#book-detail-pane .edit-mode-btn');
+            await page.click('#app-detail .edit-mode-btn');
             await expect(page.locator('#book-detail-pane')).toContainText('所属本棚');
-            await expect(page.locator('#book-detail-pane .cancel-edit-btn')).toBeVisible();
+            await expect(page.locator('#app-detail .cancel-edit-btn')).toBeVisible();
             await expect(page.locator('#book-detail-pane .bd-add-bookshelf')).toHaveCount(0);
             await expect(page.locator('#book-detail-pane [data-bookshelf-id="~favorites"]')).toHaveCount(0);
         });

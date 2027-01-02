@@ -183,10 +183,10 @@ async function writeMemo(page, remote, asin, title) {
 /** 詳細の編集モードで題名・ASIN を書き換え、「編集を終える」(＝保存) を押す */
 async function editBook(page, asin, { title, newAsin }) {
     await openDetail(page, asin);
-    await page.locator(`#book-detail-pane .edit-mode-btn[data-asin="${asin}"]`).click();
+    await page.locator(`#app-detail .edit-mode-btn[data-asin="${asin}"]`).click();
     if (title !== undefined) await page.locator(`#book-detail-pane .edit-title[data-asin="${asin}"]`).fill(title);
     if (newAsin !== undefined) await page.locator(`#book-detail-pane .edit-original-asin[data-asin="${asin}"]`).fill(newAsin);
-    await page.locator(`#book-detail-pane .cancel-edit-btn[data-asin="${asin}"]`).click();
+    await page.locator(`#app-detail .cancel-edit-btn[data-asin="${asin}"]`).click();
 }
 
 /** 保存先の観測を、期待の値になるか timeout まで待って最後の値を返す (落とさずに全観測点を記録するため) */

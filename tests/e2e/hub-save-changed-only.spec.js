@@ -41,7 +41,7 @@ async function openWithHub(page, { shelves = 0, mutate } = {}) {
         await allShelf(page).click();
         await listItem(page, n).click();
         await memoBox(page).fill(text);
-        await expect(savedNote(page)).toContainText('保存しました');
+        await expect(savedNote(page)).toContainText('保存済み');
         await waitForHubFileContainsForTest(store, NOTES, text);
     };
     return { store, batches, writeMemo };

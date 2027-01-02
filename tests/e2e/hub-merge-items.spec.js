@@ -13,10 +13,11 @@ const savedNote = (page) => page.locator('.save-note-status:visible').first();
 const conflictDialog = (page) => page.locator('#sync-conflict-dialog');
 const memoOf = (store, asin) => ((JSON.parse(store.files.get(NOTES).content).notes || {})[asin] || {}).memo;
 
-async function writeMemo(page, n, text) {
+// 食い違いで止まる時は「保存済み」にならない (stopped)
+async function writeMemo(page, n, text, { stopped = false } = {}) {
     await book(page, n).click();
     await memoBox(page).fill(text);
-    await expect(savedNote(page)).toContainText('保存しました');
+    await expect(savedNote(page)).toContainText(stopped ? '保存できませんでした。' : '保存済み', { timeout: 20000 });
 }
 
 test('2台が別々の本の短文メモを交互に保存しても3択は出ず両方残り、同じ本を違う中身にすると3択が出る', async ({ page }) => {
@@ -57,7 +58,7 @@ test('2台が別々の本の短文メモを交互に保存しても3択は出ず
     // 5. 同じ本 (本1) を、A が書いた後に B が (読み直さずに) 違う中身にする → B に3択が出て、A の中身は残る
     await writeMemo(page, 1, '同じ本 A');
     await waitForHubFileContainsForTest(hub, NOTES, '同じ本 A');
-    await writeMemo(other, 1, '同じ本 B');
+    await writeMemo(other, 1, '同じ本 B', { stopped: true });
     await expect(conflictDialog(other)).toBeVisible({ timeout: 20000 });
     expect(memoOf(hub, 'B000000001')).toBe('同じ本 A');
     await closeOtherDeviceForTest(other);

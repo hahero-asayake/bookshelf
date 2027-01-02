@@ -96,14 +96,14 @@ test.describe('パソコン', () => {
         await openShelf();
         await page.locator('#bookshelf > .book-item[data-asin="B0NUM11549"]').click();
         const pane = page.locator('#book-detail-pane');
-        await pane.locator('.edit-mode-btn').click();
+        await page.locator('#app-detail .edit-mode-btn').click();
         await pane.locator('.edit-original-asin').fill('9784101010130');
-        await pane.locator('.cancel-edit-btn').click();
+        await page.locator('#app-detail .cancel-edit-btn').click();
         await expect(page.locator('.toast', { hasText: CHECKSUM })).toBeVisible();
         expect(await savedAsins(page)).toEqual(['B0NUM11549']);
         await expect(pane.locator('.edit-original-asin')).toHaveValue('9784101010130');
         await pane.locator('.edit-original-asin').fill('978-4-10-101003-8');
-        await pane.locator('.cancel-edit-btn').click();
+        await page.locator('#app-detail .cancel-edit-btn').click();
         await expectSaved(page, ['410101003X']);
         // 番号を変えて保存すると詳細は閉じる。本棚から開き直すと、直った番号が基本情報に出る
         await expect(pane.locator('.edit-original-asin')).toHaveCount(0);

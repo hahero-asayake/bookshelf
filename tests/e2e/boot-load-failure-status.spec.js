@@ -74,7 +74,7 @@ const useShortRetries = (page) => page.addInitScript(() => localStorage.setItem(
 async function writeMemo(page, memo) {
     await page.getByRole('button', { name: BOOK, exact: true }).first().click();
     await page.locator('.note-textarea[data-scope="all"]:visible').first().fill(memo);
-    await expect(page.locator('.save-note-status:visible').first()).toContainText('保存しました');
+    await expect(page.locator('.save-note-status:visible').first()).toContainText('保存できませんでした。通信を確かめてください。', { timeout: 20000 });
 }
 
 test('ハブ: 起動の読込が通信で失敗した時、同期欄は状態バーと同じ読込の失敗の文を出し、path に「（要再接続）」を付けない', async ({ page, context }) => {

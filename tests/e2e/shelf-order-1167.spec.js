@@ -137,7 +137,7 @@ async function addByDetail(page, shelf, titles) {
         await card(page, t).click();
         await expect(pane.locator('.bd-title')).toContainText(t);
         const select = pane.locator(`.bookshelf-select[data-asin="${asinOf(t)}"]`);
-        if (!(await select.isVisible())) await pane.locator('.edit-mode-btn').click();
+        if (!(await select.isVisible())) await page.locator('#app-detail .edit-mode-btn').click();
         await select.selectOption({ label: shelf });
         await pane.locator('.add-to-bookshelf').click();
         await expect(pane.locator('.bd-tree-row').filter({ hasText: shelf })).toBeVisible();

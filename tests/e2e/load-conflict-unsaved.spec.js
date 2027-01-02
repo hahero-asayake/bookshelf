@@ -438,11 +438,11 @@ test.describe('同じ種類 (b): 書き込み時の選択を選ばずに閉じ�
             const articleId = await createArticleWithBook(other, '衝突中の公開の確認');
             await bookButton(page).click();
             await memoBox(page).fill('端末Aが先に書いたメモ');
-            await expect(savedNote(page)).toContainText('保存しました');
+            await expect(savedNote(page)).toContainText('保存済み');
             await waitForHubFileContainsForTest(hub, 'private/notes.json', '端末Aが先に書いたメモ');
             await bookButton(other).click();
             await memoBox(other).fill('端末Bが古い版のまま書いたメモ');
-            await expect(savedNote(other)).toContainText('保存しました');
+            await expect(savedNote(other)).toContainText('保存できませんでした。', { timeout: 20000 });
             const dlg = other.locator('#sync-conflict-dialog');
             await expect(dlg).toBeVisible({ timeout: 20000 });
             await other.keyboard.press('Escape');

@@ -1,8 +1,8 @@
 // イシュー#453 step2: 本の詳細 (共通パネル) を ホーム・本棚・⌘K の3つの入口から開き、
 // どこから開いても同じように 編集→保存→再表示 が動くことを確かめる。
-// 併せて、案A (.bd-meta-edit の入れ子を撤去しtopbarの編集終了ボタン1つに保存を統合) で
+// 併せて、案A (.bd-meta-edit の入れ子を撤去し上の1行の編集終了ボタン1つに保存を統合) で
 // 「.cancel-edit-btn 共有により未保存入力が無言で消える」旧実装の欠陥が解消したことと、
-// topbar の ✓ を position:sticky にしたことで 390 のキーボード近似下でも見えることを確かめる。
+// ✓ が送る所の外 (上の1行) に在るので 390 のキーボード近似下でも見えることを確かめる。
 import { test, expect } from './helpers/test-base.js';
 import { openCommandPalette } from './helpers/nav.js';
 import { readFileSync } from 'node:fs';
@@ -65,7 +65,7 @@ for (const [label, openFn] of ENTRIES) {
         await expect(titleInput).toBeVisible(); // 案A: <details>展開不要で常時表示
         const newTitle = `編集後タイトル(${label})`;
         await titleInput.fill(newTitle);
-        // topbar の編集終了ボタン(✓)=保存 (旧実装の専用「保存」ボタンは撤去済み)
+        // 上の1行の編集終了ボタン(✓)=保存 (旧実装の専用「保存」ボタンは撤去済み)
         await expect(page.locator('.save-book-changes')).toHaveCount(0);
         await page.click('.bd-edit-toggle.cancel-edit-btn');
         await page.waitForTimeout(300);
@@ -82,10 +82,10 @@ test('案A: .cancel-edit-btn 共有の欠陥が解消(メタ編集中に「編�
     await page.click('.edit-mode-btn');
     const titleInput = page.locator(`.edit-title[data-asin="${ASIN}"]`);
     await titleInput.fill('保存されるはずのタイトル');
-    // 旧実装では .bd-meta-edit-actions 内の専用キャンセルも topbar の✓も同じ
+    // 旧実装では .bd-meta-edit-actions 内の専用キャンセルも✓も同じ
     // .cancel-edit-btn クラスで無条件に showBookDetail(book,false) を呼び、
     // 未保存入力が確認なしで消えていた。案Aはこのボタンが存在しない(撤去済み)ことに加え、
-    // 残る唯一の .cancel-edit-btn (topbarの編集終了) が saveBookChanges を呼ぶため、
+    // 残る唯一の .cancel-edit-btn (上の1行の編集終了) が saveBookChanges を呼ぶため、
     // 「編集を終える」操作が常に保存を伴うことを確認する。
     await expect(page.locator('.bd-meta-edit-actions')).toHaveCount(0);
     await expect(page.locator('.cancel-edit-btn')).toHaveCount(1);
@@ -94,7 +94,7 @@ test('案A: .cancel-edit-btn 共有の欠陥が解消(メタ編集中に「編�
     await expect(page.locator('#book-detail-pane .bd-title')).toHaveText('保存されるはずのタイトル');
 });
 
-test('390: topbar の✓(編集終了=保存)はキーボード近似(viewport55%)でもASIN欄フォーカス時に完全に見える(position:sticky)', async ({ page }) => {
+test('390: 上の1行の✓(編集終了=保存)はキーボード近似(viewport55%)でもASIN欄フォーカス時に完全に見える', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await bootApp(page);
     await page.evaluate((asin) => {

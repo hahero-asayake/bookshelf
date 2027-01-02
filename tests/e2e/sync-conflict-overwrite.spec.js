@@ -63,12 +63,12 @@ async function makeWriteConflict(page, s, { beforeOpenOther } = {}) {
 
     await bookButton(page).click();
     await memoBox(page).fill(MEMO_A);
-    await expect(savedNote(page)).toContainText('保存しました');
+    await expect(savedNote(page)).toContainText('保存済み');
     await s.waitNotes(MEMO_A);
 
     await bookButton(other).click();
     await memoBox(other).fill(MEMO_B);
-    await expect(savedNote(other)).toContainText('保存しました');
+    await expect(savedNote(other)).toContainText('保存できませんでした。', { timeout: 20000 });
     await expect(conflictDialog(other)).toBeVisible({ timeout: 20000 });
     return other;
 }
@@ -96,7 +96,7 @@ for (const [name, makeStore] of [['GitHub', githubStore], ['Asayake アカウン
 
         // 続けて書いても衝突せずに届く
         await memoBox(other).fill(MEMO_B2);
-        await expect(savedNote(other)).toContainText('保存しました');
+        await expect(savedNote(other)).toContainText('保存済み');
         await s.waitNotes(MEMO_B2);
         await expect(conflictDialog(other)).toHaveCount(0);
 

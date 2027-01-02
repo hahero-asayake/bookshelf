@@ -37,11 +37,11 @@ test('@gate J8-4 電波なしの間に書いた短文メモは、電波が戻る
         await waitForHubStartupForTest(page);
     });
 
-    await test.step('操作: 電波を切り、本を開いて短文メモを書き、「保存しました」を待つ', async () => {
+    await test.step('操作: 電波を切り、本を開いて短文メモを書き、保存できていない字が出るのを待つ', async () => {
         await goOfflineForTest(context);
         await bookButton(page).click();
         await memoBox(page).fill(MEMO);
-        await expect(page.locator('.save-note-status:visible').first()).toContainText('保存しました');
+        await expect(page.locator('.save-note-status:visible').first()).toContainText('保存できませんでした。通信を確かめてください。');
     });
 
     await test.step('確認: 電波なしの間は、保存できていない知らせが状態バーに出る', async () => {

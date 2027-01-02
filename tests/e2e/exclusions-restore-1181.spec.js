@@ -83,7 +83,7 @@ for (const { name, use } of [PC, PHONE]) {
 
             await openShelf(page, 'all');
             await card(page).click();
-            await detail(page).locator('.edit-mode-btn').click();
+            await page.locator('#app-detail .edit-mode-btn').click();
             await detail(page).locator('.exclude-btn').click();
             await page.locator('.cfm-overlay').getByRole('button', { name: '除外する', exact: true }).click();
             await expect(toastOf(page, `「${BOOK.title}」を除外しました。`)).toBeVisible();

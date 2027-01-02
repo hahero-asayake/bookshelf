@@ -241,7 +241,7 @@ test('評価・本棚の所属を変えたあと、再読込なしでホーム�
     });
 
     await test.step('本棚に追加 (本の詳細の編集から): 詳細を開いたままで Top5 のテスト本棚が 1、閉じた後の左ツリーも 1', async () => {
-        await page.locator(`#book-detail-pane .edit-mode-btn[data-asin="${A}"]`).first().click();
+        await page.locator(`#app-detail .edit-mode-btn[data-asin="${A}"]`).first().click();
         await page.locator(`#book-detail-pane .bookshelf-select[data-asin="${A}"]`).selectOption(SHELF.id);
         await page.locator(`#book-detail-pane .add-to-bookshelf[data-asin="${A}"]`).click();
         await expect(page.locator('.toast-success', { hasText: `「${SHELF.name}」に追加しました` })).toBeVisible();
@@ -270,7 +270,7 @@ test('評価・本棚の所属を変えたあと、再読込なしでホーム�
 
     await test.step('本棚から外す (本の詳細の編集から・外すと詳細は閉じる): 左ツリーが 1、Top5 も 1', async () => {
         await detailFromHome(A).click();
-        await page.locator(`#book-detail-pane .edit-mode-btn[data-asin="${A}"]`).first().click();
+        await page.locator(`#app-detail .edit-mode-btn[data-asin="${A}"]`).first().click();
         await page.locator(`#book-detail-pane .remove-from-bookshelf[data-bookshelf-id="${SHELF.id}"]`).click();
         await page.locator('.cfm-ok').click();
         await expect(page.locator('.toast-success', { hasText: `を「${SHELF.name}」から除外しました` })).toBeVisible();
@@ -324,7 +324,7 @@ test('評価・本棚への追加でホームを描き直しても、横に送�
 
     await test.step('本棚に追加: ホームの本棚別 Top5 は描き直され、行の横位置は押す前と同じ', async () => {
         const before = await scrollRecentRow(page, 100);
-        await page.locator(`#book-detail-pane .edit-mode-btn[data-asin="${asin}"]`).first().click();
+        await page.locator(`#app-detail .edit-mode-btn[data-asin="${asin}"]`).first().click();
         await page.locator(`#book-detail-pane .bookshelf-select[data-asin="${asin}"]`).selectOption(SHELF.id);
         await page.locator(`#book-detail-pane .add-to-bookshelf[data-asin="${asin}"]`).click();
         await expect(page.locator('.toast-success', { hasText: `「${SHELF.name}」に追加しました` })).toBeVisible();

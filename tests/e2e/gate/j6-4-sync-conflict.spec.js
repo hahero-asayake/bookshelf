@@ -47,10 +47,10 @@ test('@gate J6-4 ハブ：2台で同じ本の短文メモを書いて衝突す�
         await expect(bookButton(other)).toBeVisible();
     });
 
-    await test.step('操作: 端末Aで本を開き、短文メモを書いて「保存しました」を待つ', async () => {
+    await test.step('操作: 端末Aで本を開き、短文メモを書いて「保存済み」を待つ', async () => {
         await bookButton(page).click();
         await memoBox(page).fill(MEMO_A);
-        await expect(savedNote(page)).toContainText('保存しました');
+        await expect(savedNote(page)).toContainText('保存済み');
     });
 
     await test.step('前提: 端末Aの短文メモがハブに届くのを待つ', async () => {
@@ -60,7 +60,7 @@ test('@gate J6-4 ハブ：2台で同じ本の短文メモを書いて衝突す�
     await test.step('操作: 端末Bで (古い版のまま) 同じ本を開き、別の短文メモを書く', async () => {
         await bookButton(other).click();
         await memoBox(other).fill(MEMO_B);
-        await expect(savedNote(other)).toContainText('保存しました');
+        await expect(savedNote(other)).toContainText('保存できませんでした。', { timeout: 20000 }); // 食い違いで止まる = 「保存済み」にならない;
     });
 
     await test.step('確認: 端末Bに「保存先とこの端末の両方が変わっています」が出て、3つの選び方が見え、最初は「この端末の内容を書き出す」にフォーカスがある', async () => {
@@ -128,10 +128,10 @@ test('@gate J6-4 GitHub：2台で同じ本の短文メモを書いて衝突す�
         await expect(bookButton(other)).toBeVisible();
     });
 
-    await test.step('操作: 端末Aで本を開き、短文メモを書いて「保存しました」を待つ', async () => {
+    await test.step('操作: 端末Aで本を開き、短文メモを書いて「保存済み」を待つ', async () => {
         await bookButton(page).click();
         await memoBox(page).fill(MEMO_A);
-        await expect(savedNote(page)).toContainText('保存しました');
+        await expect(savedNote(page)).toContainText('保存済み');
     });
 
     await test.step('前提: 端末Aの短文メモがリポジトリに届くのを待つ', async () => {
@@ -141,7 +141,7 @@ test('@gate J6-4 GitHub：2台で同じ本の短文メモを書いて衝突す�
     await test.step('操作: 端末Bで (古い版のまま) 同じ本を開き、別の短文メモを書く', async () => {
         await bookButton(other).click();
         await memoBox(other).fill(MEMO_B);
-        await expect(savedNote(other)).toContainText('保存しました');
+        await expect(savedNote(other)).toContainText('保存できませんでした。', { timeout: 20000 }); // 食い違いで止まる = 「保存済み」にならない;
     });
 
     await test.step('確認: 端末Bに「保存先とこの端末の両方が変わっています」が出て、3つの選び方が見え、最初は「この端末の内容を書き出す」にフォーカスがある', async () => {

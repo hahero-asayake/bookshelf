@@ -120,7 +120,7 @@ test('本の詳細の「公開に出さない」の切り替えでは note:updat
     await boot(page);
     await page.evaluate(() => { location.hash = '#book/B0PS000003'; });
     // 切り替えは本の詳細の編集モードに出る
-    const editBtn = page.locator('#book-detail-pane .edit-mode-btn').first();
+    const editBtn = page.locator('#app-detail .edit-mode-btn').first();
     await expect(editBtn).toBeVisible({ timeout: 10_000 });
     await editBtn.click();
     const hideMemo = page.locator('#book-detail-pane .hide-memo-check').first();

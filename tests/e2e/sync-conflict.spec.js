@@ -93,11 +93,11 @@ test('390幅: 書き込みの衝突で Enter は書き出すだけ、枠外ク�
     await expect(bookButton(other)).toBeVisible();
     await bookButton(page).click();
     await memoBox(page).fill(MEMO_A);
-    await expect(savedNote(page)).toContainText('保存しました');
+    await expect(savedNote(page)).toContainText('保存済み');
     await waitForHubFileContainsForTest(hub, 'private/notes.json', MEMO_A);
     await bookButton(other).click();
     await memoBox(other).fill(MEMO_B);
-    await expect(savedNote(other)).toContainText('保存しました');
+    await expect(savedNote(other)).toContainText('保存できませんでした。', { timeout: 20000 });
     const dlg = other.locator('#sync-conflict-dialog');
     await expect(dlg).toBeVisible({ timeout: 20000 });
     await expect(dlg.locator('.cfm-export')).toBeFocused();

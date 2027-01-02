@@ -126,7 +126,7 @@ test('ローカル: 本を除外した直後に再読込しても、除外が残
     await allShelf(page).locator('.bsr-label').click();
     await page.locator('#bookshelf .book-item').first().click();
     // 除外のボタンは、本の詳細の編集モードにだけ出る
-    await page.locator('#book-detail-pane .edit-mode-btn').click();
+    await page.locator('#app-detail .edit-mode-btn').click();
     const excludeBtn = page.locator('#book-detail-pane .exclude-btn');
     const asin = await excludeBtn.getAttribute('data-asin');
     await excludeBtn.click();

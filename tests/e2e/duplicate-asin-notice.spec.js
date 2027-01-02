@@ -81,9 +81,9 @@ async function clickBookCard(page, asin, index = 0) {
 
 // 編集モードで「オリジナルASIN」欄に新ASINを入力して保存する(付け直し操作そのもの)。
 async function repointOriginalAsin(page, newAsin) {
-    await page.locator('#book-detail-pane .edit-mode-btn').click();
+    await page.locator('#app-detail .edit-mode-btn').click();
     await page.locator('#book-detail-pane .edit-original-asin').fill(newAsin);
-    await page.locator('#book-detail-pane .cancel-edit-btn').click();
+    await page.locator('#app-detail .cancel-edit-btn').click();
     await page.waitForFunction((na) => !!(window.bookshelf.userData.notes && window.bookshelf.userData.notes[na]), newAsin);
 }
 
@@ -172,7 +172,7 @@ test('本の詳細に付け直し案内が出て、付け替え直後はもう�
     //    ため、分離前にこの操作をすると両方消えてしまう(共有の実害そのもの)が、分離後は新ASIN側の
     //    1件だけが消える。
     await clickBookCard(page, NEW_ASIN, 0);
-    await page.locator('#book-detail-pane .edit-mode-btn').click();
+    await page.locator('#app-detail .edit-mode-btn').click();
     await page.locator('#book-detail-pane .exclude-btn').click();
     await page.waitForFunction(() => document.querySelectorAll('#bookshelf > .book-item').length === 4);
     const afterExclude = await page.evaluate(() => ({

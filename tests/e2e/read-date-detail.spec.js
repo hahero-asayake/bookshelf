@@ -44,7 +44,7 @@ const counts = (page, y) => page.evaluate((yy) => {
 }, y);
 /** 直す → 3択の1つを選ぶ (日付は欄に打つ) → 決定 */
 async function choose(page, name, ymd) {
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     if (ymd !== undefined) await row(page).locator('input[type="date"]').fill(ymd);
     else await radio(page, name).check();
     await row(page).getByRole('button', { name: '決定' }).click();
@@ -59,7 +59,7 @@ test('日付不明の読了に日付を入れる → 保存先に入る → 読�
     await openDetail(page, READ_NO_STAR);
     await expect(row(page)).toBeVisible();
     await expect(row(page).locator('.bd-readdate-v')).toHaveText('不明');
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     const input = row(page).locator('input[type="date"]');
     // 読了で日付が無い本は「不明」を選んで開く (focus もそこ)。日付の欄に打てば「日付」を選んだ状態になる
     await expect(radio(page, '不明')).toBeFocused();
@@ -78,7 +78,7 @@ test('日付不明の読了に日付を入れる → 保存先に入る → 読�
     expect(await readYear(page, READ_NO_STAR)).toBe(2025);
 
     // 消す → ★を付けた日が無いので不明へ戻る
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     await row(page).getByRole('button', { name: '消す' }).click();
     await expect(row(page).locator('.bd-readdate-v')).toHaveText('不明');
     await expect.poll(() => (notesOf(mock.store)[READ_NO_STAR] || {}).readDate ?? '(なし)', { timeout: 15000 }).toBe('(なし)');
@@ -105,7 +105,7 @@ test('★無し・READ でない本に「なし」の行 → 日付を入れる�
     const before = await counts();
 
     // 日付を入れる (読了でない本の編集には「消す」を出さない)
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     const input = row(page).locator('input[type="date"]');
     await expect(radio(page, 'なし')).toBeFocused();
     await expect(row(page).getByRole('button', { name: '消す' })).toHaveCount(0);
@@ -136,10 +136,10 @@ test('★無し・READ でない本に「なし」の行 → 日付を入れる�
     expect((notesOf(mock.store)[UNREAD] || {}).readDate).toBe(day);
 
     // 消す → 読了でない (行は「なし」のまま出る)
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     await row(page).getByRole('button', { name: '消す' }).click();
     await expect(row(page).locator('.bd-readdate-v')).toHaveText('なし');
-    await expect(row(page).getByRole('button', { name: '直す' })).toBeVisible();
+    await expect(row(page).getByRole('button', { name: '読了日を編集' })).toBeVisible();
     await expect.poll(() => (notesOf(mock.store)[UNREAD] || {}).readDate ?? '(なし)', { timeout: 15000 }).toBe('(なし)');
     expect(await counts()).toEqual(before);
 });
@@ -155,7 +155,7 @@ test('★を付けた日しか無い本: ★を付けた日が出る → 去年�
     expect(await readYear(page, UNREAD)).toBe(thisYear);
 
     // キーボードだけで直す (Enter で決定)
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     const input = row(page).locator('input[type="date"]');
     await input.fill(`${thisYear - 1}-12-31`);
     await input.press('Enter');
@@ -169,7 +169,7 @@ test('★を付けた日しか無い本: ★を付けた日が出る → 去年�
     expect(await countThisYear()).toBe(0);
 
     // 消す → ★を付けた日へ戻る (今年に数える)
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     await row(page).getByRole('button', { name: '消す' }).click();
     await expect(row(page).locator('.bd-readdate-v')).toHaveText(label(t));
     await expect(row(page).locator('.bd-readdate-src')).toHaveText('（★を付けた日）');
@@ -183,7 +183,7 @@ test('★を付けた日しか無い本: ★を付けた日が出る → 去年�
 test('Esc は直すのだけをやめて本の詳細は閉じない・今日より後の日は書かずに知らせる', async ({ page }) => {
     const mock = await boot(page);
     await openDetail(page, READ_NO_STAR);
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     const input = row(page).locator('input[type="date"]');
     await input.fill('2999-01-01');
     await input.press('Enter');
@@ -191,7 +191,7 @@ test('Esc は直すのだけをやめて本の詳細は閉じない・今日よ�
     expect((notesOf(mock.store)[READ_NO_STAR] || {}).readDate).toBeUndefined();
     await expect(input).toBeFocused();
     await input.press('Escape');
-    await expect(row(page).getByRole('button', { name: '直す' })).toBeFocused();
+    await expect(row(page).getByRole('button', { name: '読了日を編集' })).toBeFocused();
     await expect(page.locator('#book-detail-pane .bd-title')).toBeVisible();
 });
 
@@ -202,7 +202,7 @@ test('⑧ READ・★なしの本で「なし」を選ぶ → 読了に数えな�
     const y = Number((await today(page)).slice(0, 4));
     await openDetail(page, READ_NO_STAR);
     const before = await counts(page, y);
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     // 3択は fieldset (読了日) の中・日付の欄の名前は「読了日の日付」
     await expect(row(page).getByRole('group', { name: '読了日' })).toBeVisible();
     await expect(row(page).getByRole('radio')).toHaveCount(3);
@@ -224,7 +224,7 @@ test('⑧ READ・★なしの本で「なし」を選ぶ → 読了に数えな�
     await expect(src(page)).toHaveText('（手で選んだ）');
 
     // 消す (説明の1行つき) → ★・Kindle の記録から決める＝READ なので不明 (出どころ無し)
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     await expect(radio(page, 'なし')).toBeChecked();
     await expect(radio(page, 'なし')).toBeFocused();
     await expect(row(page).locator('.bd-readdate-note')).toHaveText('消すと、★や Kindle の読了の記録から決めます。');
@@ -301,7 +301,7 @@ test('⑪ 日付→不明→なし→日付と替えても readDate と readMark
     await expect(src(page)).toHaveText('（手で入れた日）');
 
     // 「日付」を選んで欄を空にして決定 → 書かずに知らせる (日付の欄に focus・「日付」のまま)
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     const input = row(page).locator('input[type="date"]');
     await expect(input).toBeFocused();
     await input.fill('');
@@ -342,14 +342,14 @@ test('⑫ Kindle の再取込で同じ本を READ で入れ直しても、手で
 test('⑬ radio に focus がある時も Esc は直すのだけをやめる (本の詳細は閉じない)・Enter は radio でも決定', async ({ page }) => {
     const mock = await boot(page);
     await openDetail(page, UNREAD);
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     await expect(radio(page, 'なし')).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(row(page).getByRole('button', { name: '直す' })).toBeFocused();
+    await expect(row(page).getByRole('button', { name: '読了日を編集' })).toBeFocused();
     await expect(row(page).getByRole('radio')).toHaveCount(0);
     await expect(page.locator('#book-detail-pane .bd-title')).toBeVisible();
     // 矢印で「不明」へ移って Enter で決定
-    await row(page).getByRole('button', { name: '直す' }).click();
+    await row(page).getByRole('button', { name: '読了日を編集' }).click();
     await expect(radio(page, 'なし')).toBeFocused();
     await page.keyboard.press('ArrowUp');
     await expect(radio(page, '不明')).toBeChecked();

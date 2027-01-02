@@ -1180,9 +1180,11 @@ class _BookDetailMethods {
             // 畳んだ下のリンクへ Tab で入った時は、全部出す (見えない所にフォーカスを置かない)
             if (md) md.addEventListener('focusin', (e) => {
                 const clip = md.parentElement;
-                if (!clip.classList.contains('is-clipped') || e.target.getBoundingClientRect().bottom <= clip.getBoundingClientRect().bottom) return;
+                // ブラウザは focusin より先に、畳んだ枠の中を送ってリンクを見せる (この時は scrollTop が0でない)
+                if (!clip.classList.contains('is-clipped') || (!clip.scrollTop && e.target.getBoundingClientRect().bottom <= clip.getBoundingClientRect().bottom)) return;
                 clip.scrollTop = 0;
                 if (this._detailMemo) this._detailMemoToggle(this._detailMemo);
+                e.target.scrollIntoView({ block: 'nearest' }); // 枠を広げると、リンクは下へ動く
             });
         }
         this._detailMemoFit(m);

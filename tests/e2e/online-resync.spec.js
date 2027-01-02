@@ -37,7 +37,10 @@ async function prepareHub(page) {
 async function writeMemo(page, memo) {
     await bookButton(page).click();
     await memoBox(page).fill(memo);
-    await expect(page.locator('.save-note-status:visible').first()).toContainText('保存しました');
+    // 電波が無いので「保存済み」にはならない (送っている間は「保存中」・送れなければ失敗の字)。書いた字は端末に残る
+    await expect(page.locator('.save-note-status:visible').first()).toContainText(/保存中|保存できませんでした。/);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('virtualBookshelf_userData'))).toContain(memo);
+    await expect(page.locator('.save-note-status:visible').first()).not.toContainText('保存済み');
 }
 
 test('電波なしのまま開き直した端末でも、電波が戻ると、前の回に書いた短文メモがハブに届く (イシュー#617 穴1)', async ({ page, context }) => {

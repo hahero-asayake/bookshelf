@@ -35,10 +35,10 @@ test('@gate J6-1 ローカル：フォルダを選んで短文メモを書き、
         await expect(page.locator('#settings-modal')).toBeHidden();
     });
 
-    await test.step('操作: 本を開き、短文メモを書いて「保存しました」を待つ', async () => {
+    await test.step('操作: 本を開き、短文メモを書いて「保存済み」を待つ', async () => {
         await bookButton(page).click();
         await memoBox(page).fill(MEMO);
-        await expect(page.locator('.save-note-status:visible').first()).toContainText('保存しました');
+        await expect(page.locator('.save-note-status:visible').first()).toContainText('保存済み');
     });
 
     await test.step('前提: 短文メモがフォルダに書かれるのを待ち、端末内の控えだけを消す', async () => {

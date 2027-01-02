@@ -80,7 +80,8 @@ test('@gate J8-3 電波なしで書いた短文メモは、電波なしのまま
         await context.setOffline(true);
         await tapToBookDetail(page);
         await memoBox(page).fill(MEMO);
-        await expect(page.locator(`.save-note-status[data-asin="${BOOK_ASIN}"]`)).toHaveText('保存しました');
+        // この端末は保存先をまだ選んでいない = 送る先が無く、端末に書けた時点で「保存済み」(イシュー#1204)。残っている事は、下の開き直しで見る
+        await expect(page.locator(`.save-note-status[data-asin="${BOOK_ASIN}"]`)).toHaveText('保存済み');
     });
 
     // 本の詳細は URL (#book/<asin>) に載っているので、開き直すと同じ本の詳細が開いた状態で戻る (step2 の1回目で実測)

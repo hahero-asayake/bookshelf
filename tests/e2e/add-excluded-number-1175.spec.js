@@ -90,8 +90,8 @@ async function openAllShelf(page) {
 /** 一覧から本の詳細を開き、鉛筆で編集の状態にする */
 async function openEdit(page, asin) {
     await card(page, asin).click();
-    await detail(page).locator('.edit-mode-btn').click();
-    await expect(detail(page).locator('.cancel-edit-btn')).toBeVisible();
+    await page.locator('#app-detail .edit-mode-btn').click();
+    await expect(page.locator('#app-detail .cancel-edit-btn')).toBeVisible();
 }
 
 /** 本の詳細の［除外］で1冊除外し、冊数が減るのを待つ */
@@ -244,14 +244,14 @@ for (const { name, use } of [PC, PHONE]) {
             await openEdit(page, B.asin);
             const number = detail(page).locator(`.edit-original-asin[data-asin="${B.asin}"]`);
             await number.fill(A.asin);
-            await detail(page).locator('.cancel-edit-btn').click();
+            await page.locator('#app-detail .cancel-edit-btn').click();
             // 知らせは数秒で消えるので、どちらかが出た所で両方を読む
             const refused = toastOf(page, '「除外した本」').filter({ hasText: A.title });
             await expect(refused.or(toastOf(page, UPDATED)).first(), '番号を変えた時の知らせ').toBeVisible();
             expect.soft(await refused.count(), '断りの知らせの数').toBe(1);
             expect.soft(await toastOf(page, UPDATED).count(), '変えた知らせの数').toBe(0);
             await expect.soft(number, '編集の状態のまま').toHaveValue(A.asin);
-            await expect.soft(detail(page).locator('.cancel-edit-btn'), '編集の状態のまま').toBeVisible();
+            await expect.soft(page.locator('#app-detail .cancel-edit-btn'), '編集の状態のまま').toBeVisible();
             await page.waitForTimeout(AFTER_SAVE_MS);
             expect.soft(savedOnHub(store), '断った後の保存先').toEqual(HUB_EXCLUDED);
 
@@ -361,7 +361,7 @@ test.describe('今までどおり', () => {
         await openAllShelf(page);
         await openEdit(page, B.asin);
         await detail(page).locator(`.edit-original-asin[data-asin="${B.asin}"]`).fill(C.asin);
-        await detail(page).locator('.cancel-edit-btn').click();
+        await page.locator('#app-detail .cancel-edit-btn').click();
         await expect(toastOf(page, 'このオリジナルASINはほかの本が使っています。')).toBeVisible();
         await expect(toastOf(page, UPDATED)).toHaveCount(0);
         await page.waitForTimeout(AFTER_SAVE_MS);

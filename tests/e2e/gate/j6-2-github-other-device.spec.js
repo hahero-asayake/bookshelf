@@ -28,10 +28,10 @@ test('@gate J6-2 GitHub：端末Aで書いた短文メモが、別の端末で�
         await waitForHubStartupForTest(page);
     });
 
-    await test.step('操作: 端末Aで本を開き、短文メモを書いて「保存しました」を待つ', async () => {
+    await test.step('操作: 端末Aで本を開き、短文メモを書いて「保存済み」を待つ', async () => {
         await bookButton(page).click();
         await memoBox(page).fill(MEMO);
-        await expect(page.locator('.save-note-status:visible').first()).toContainText('保存しました');
+        await expect(page.locator('.save-note-status:visible').first()).toContainText('保存済み');
     });
 
     await test.step('前提: 短文メモがリポジトリに届くのを待ち、別の端末を用意する (同じリポジトリに接続済み・端末内の蔵書は空)', async () => {

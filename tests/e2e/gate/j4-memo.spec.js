@@ -40,11 +40,11 @@ test('@gate J4-1 J4-2 J4-3 本の詳細で短文メモと長文メモを書い�
     });
 
     await test.step('確認: [J4-1] 保存されたと分かり、欄に書いた内容が見える', async () => {
-        await expect(detail(page).locator('.bd-save-status')).toContainText('保存');
+        await expect(detail(page).locator('.save-note-status')).toContainText('保存済み');
         await expect(shortMemo(page)).toHaveValue(SHORT);
     });
 
-    await test.step('操作: [J4-2] 「長文メモを書く」を押し、エディタに2行書いて「←」を押す', async () => {
+    await test.step('操作: [J4-2] 「読書ノートを書く」を押し、エディタに2行書いて「←」を押す', async () => {
         await expect(longMemoBtn(page)).toHaveText(/読書ノートを書く/);
         await longMemoBtn(page).click();
         await expect(memoEditor(page)).toBeVisible();
@@ -56,12 +56,13 @@ test('@gate J4-1 J4-2 J4-3 本の詳細で短文メモと長文メモを書い�
         await expect(memoModal(page)).toBeHidden();
     });
 
-    await test.step('確認: [J4-2] 詳細のボタンが「長文メモを開く」に変わる', async () => {
+    await test.step('確認: [J4-2] 詳細に、書いた2行がそのまま見え、ボタンが「編集」に変わる', async () => {
         await expect(longMemoBtn(page)).toHaveText('編集');
+        for (const line of [LONG_1, LONG_2]) await expect(page.locator('#book-detail-pane [data-note-body]')).toContainText(line);
         await expect(page.locator('#book-detail-pane [data-note-state]')).toHaveText(''); // 送り終わった (届くまで「保存中」・イシュー#1204)
     });
 
-    await test.step('操作: [J4-2] 「長文メモを開く」で開き直す', async () => {
+    await test.step('操作: [J4-2] 「編集」で開き直す', async () => {
         await longMemoBtn(page).click();
         await expect(memoEditor(page)).toBeVisible();
     });
@@ -87,10 +88,11 @@ test('@gate J4-1 J4-2 J4-3 本の詳細で短文メモと長文メモを書い�
         await expect(detail(page)).toContainText(BOOK);
         await expect(shortMemo(page)).toHaveValue(SHORT);
         await expect(longMemoBtn(page)).toHaveText('編集');
+        for (const line of [LONG_1, LONG_2]) await expect(page.locator('#book-detail-pane [data-note-body]')).toContainText(line);
         await expect(page.locator('#book-detail-pane [data-note-state]')).toHaveText(''); // 送り終わった (届くまで「保存中」・イシュー#1204)
     });
 
-    await test.step('操作: [J4-3] 「長文メモを開く」を押す', async () => {
+    await test.step('操作: [J4-3] 「編集」を押す', async () => {
         await longMemoBtn(page).click();
         await expect(memoEditor(page)).toBeVisible();
     });

@@ -440,7 +440,7 @@ test.describe('読書ノートを閉じた後の送り直し・幅390 (イシュ
         h.hub.failWrites = true; await write(page, 'と足した字'); await closeBookMemo(page); await expect(failed(page)).toBeVisible({ timeout: 30_000 });
         h.hub.failWrites = false;
         const pane = page.locator('#book-detail-pane');
-        await pane.locator('.edit-mode-btn').click(); await pane.locator('.edit-title').fill('直した題'); await pane.locator('.cancel-edit-btn').click();
+        await page.locator('#app-detail .edit-mode-btn').click(); await pane.locator('.edit-title').fill('直した題'); await page.locator('#app-detail .cancel-edit-btn').click();
         await expect.poll(async () => { await pass(page, 2000); return [at(NEW), h.hub.files.has(PATH)]; }, { timeout: 30_000, intervals: [300] }).toEqual([OLD, false]); // 移動が済む
         await retry(failed(page));
         await expect.poll(() => at(NEW)).toBe(`${OLD}と足した字`); expect(h.hub.files.has(PATH)).toBe(false);

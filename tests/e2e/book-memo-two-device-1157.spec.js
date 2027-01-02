@@ -511,3 +511,132 @@ for (const [kind, width, height] of [['hub', 390, 844], ['github', 1280, 900]]) 
         }
     });
 }
+
+// イシュー#1204: 本の詳細に読書ノートの中身が出る。読むだけで照合の版が進み、送れていない字が相手の字を上書きしないか、
+// 逆に、読んだだけで余計な箱が出ないかを、3つの保存先で見る。
+// 詳細の読みは、中身を見るだけで版の控えを動かさない読み (peek)。届く前の字が在る間は、そもそも保存先を読まない
+{
+    const body = (page) => page.locator('#book-detail-pane [data-note-body]');
+    const row = (page) => page.locator('#book-detail-pane [data-note-state]');
+    const noteBtn = (page) => page.locator('#book-detail-pane .memo-file-btn');
+    const showDetail = async (page) => { await page.evaluate((a) => { location.hash = `#book/${a}`; }, ASIN); await expect(page.locator('#book-detail-pane .bd-title')).toBeVisible(); };
+    const leaveDetail = async (page) => {
+        await page.locator('#mobile-detail-back:visible, #book-detail-pc-close:visible').click();
+        await expect(page.locator('#book-detail-pane .bd-title')).toHaveCount(0);
+    };
+    /** 読書ノートのファイルへの読み・書きを失敗させるつまみ。フォルダは、ブラウザの読み書きの口で失敗させる */
+    async function breaker(page, kind) {
+        if (kind !== 'folder') { const t = await watchMemoTraffic(page); return { writes: async (on) => { t.failPut = on; }, reads: async (on) => { t.failReads = on; } }; }
+        await page.evaluate((head) => {
+            const own = (h) => h.name.startsWith(head);
+            const [w, g] = [FileSystemFileHandle.prototype.createWritable, FileSystemFileHandle.prototype.getFile];
+            FileSystemFileHandle.prototype.createWritable = function (...a) { if (window.__failMemoWrite && own(this)) throw new Error('書けない'); return w.apply(this, a); };
+            FileSystemFileHandle.prototype.getFile = function (...a) { if (window.__failMemoRead && own(this)) throw new Error('読めない'); return g.apply(this, a); };
+        }, `${ASIN}__`);
+        return { writes: (on) => page.evaluate((v) => { window.__failMemoWrite = v; }, on), reads: (on) => page.evaluate((v) => { window.__failMemoRead = v; }, on) };
+    }
+
+    for (const kind of Object.keys(STORES)) {
+        for (const [width, height] of [[390, 844], [1280, 900]]) {
+            test.describe(`本の詳細で読む時の2台の食い違い ${kind}・幅${width}`, () => {
+                test.use({ viewport: { width, height } });
+                test.skip(({ browserName }) => kind === 'folder' && browserName !== 'chromium', 'この端末のフォルダは PC の Chrome/Edge だけ');
+
+                // 書いて閉じたが届かず、その間に別の端末が同じ読書ノートを書いた所まで
+                async function unsentThenOther(page) {
+                    await countBoxes(page);
+                    const store = await STORES[kind](page);
+                    await store.boot(BASE);
+                    const cut = await breaker(page, kind);
+                    await showDetail(page);
+                    await expect(body(page)).toContainText(BASE);
+                    await noteBtn(page).click();
+                    await waitForBookMemoEditor(page);
+                    await setBookMemoValue(page, MINE);
+                    await cut.writes(true);
+                    await closeBookMemo(page);
+                    await expect(row(page)).toContainText('保存できませんでした。', { timeout: 30_000 });
+                    await expect(body(page)).toContainText('Aの行');
+                    await leaveDetail(page);
+                    if (kind === 'folder') await cut.writes(false); // 相手の書き込みも同じ口を通る
+                    await store.otherDevice(THEIRS);
+                    return { store, cut };
+                }
+                async function expectBothKept(page, store) {
+                    await expect(row(page)).not.toHaveText(/^(保存中|未保存)$/, { timeout: 30_000 }); // 送り終わるか、止まる
+                    expect(bodyOf(await store.read()), '相手の字を上書きしない').toBe(THEIRS);
+                    await expect(row(page)).toContainText(DEF.title, { timeout: 30_000 });
+                    await expect(row(page).getByRole('button')).toHaveText('どちらを残すか選ぶ');
+                    await expect(body(page)).toContainText('Aの行');
+                    expect(bodyOf(await store.read()), '相手の字が保存先に残る').toBe(THEIRS);
+                    expect(await draftOf(page), 'この端末の字も残る').toBe(MINE);
+                    expect(await boxes(page), '箱は自動で出ない').toBe(0);
+                    await row(page).getByRole('button').click();
+                    await expect(box(page)).toBeVisible();
+                    await expect.poll(() => getBookMemoValue(page)).toBe(MINE);
+                    expect(await boxes(page)).toBe(1);
+                }
+
+                test('送れていない字が在る間に別の端末が書き、詳細を開き直して［もう一度保存］を押すと、止まって相手の字が残る', async ({ page }) => {
+                    const { store, cut } = await unsentThenOther(page);
+                    await showDetail(page);
+                    await expect(body(page), '届く前の字が出る').toContainText('Aの行');
+                    await cut.writes(false);
+                    const again = row(page).getByRole('button', { name: 'もう一度保存' });
+                    if (await again.isVisible()) await again.click({ timeout: 2000 }).catch(() => {}); // 自動の送り直しが先に来た時は、もう止まっている
+                    await expectBothKept(page, store);
+                });
+
+                test('送れていない字が在る間に別の端末が書き、通信が戻って自動で送り直しても、止まって相手の字が残る', async ({ page, context }) => {
+                    const { store, cut } = await unsentThenOther(page);
+                    await showDetail(page);
+                    await context.setOffline(true);
+                    await cut.writes(false);
+                    await context.setOffline(false);
+                    await expectBothKept(page, store);
+                });
+
+                test('書く画面を開いた後に、後ろの詳細が相手の新しい中身を読んでも、古い元から書いた字は止まる', async ({ page, context }) => {
+                    await countBoxes(page);
+                    const store = await STORES[kind](page);
+                    await store.boot(BASE);
+                    const cut = await breaker(page, kind);
+                    await cut.reads(true);
+                    await showDetail(page);
+                    await expect(row(page)).toContainText('読書ノートを読み込めませんでした。', { timeout: 30_000 });
+                    await cut.reads(false);
+                    await openMemo(page, BASE); // 読めなかった本でも、⌘K から書く画面は開ける
+                    await store.otherDevice(THEIRS);
+                    await context.setOffline(true); await context.setOffline(false); // 通信が戻ると、読めなかった詳細が自分で読み直す
+                    await expect(row(page)).toHaveText('', { timeout: 30_000 });
+                    await expect(body(page)).toContainText('前の行');
+                    await setBookMemoValue(page, MINE);
+                    await closeBookMemo(page);
+                    await expectBothKept(page, store);
+                });
+
+                test('詳細で相手の新しい中身を読んでから、書く画面を開いて書くと、箱が出ずに続きとして届く', async ({ page }) => {
+                    await countBoxes(page);
+                    const store = await STORES[kind](page);
+                    await store.boot(BASE);
+                    await showDetail(page);
+                    await expect(body(page)).toContainText(BASE);
+                    await leaveDetail(page);
+                    await store.otherDevice(THEIRS);
+                    await showDetail(page);
+                    await expect(body(page)).toContainText('Bの行');
+                    await noteBtn(page).click();
+                    await waitForBookMemoEditor(page);
+                    await expect.poll(() => getBookMemoValue(page)).toBe(THEIRS);
+                    await setBookMemoValue(page, `${THEIRS}\n続き`);
+                    await closeBookMemo(page);
+                    await expect.poll(async () => bodyOf(await store.read())).toBe(`${THEIRS}\n続き`);
+                    await expect(row(page)).toHaveText('');
+                    await expect(body(page)).toContainText('続き');
+                    expect(await draftOf(page)).toBe(null);
+                    expect(await boxes(page)).toBe(0);
+                });
+            });
+        }
+    }
+}

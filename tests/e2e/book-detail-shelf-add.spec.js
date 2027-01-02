@@ -39,7 +39,7 @@ async function openFromHome(page, asin, { edit = true } = {}) {
     await page.locator(`.widget-book-cell[data-asin="${asin}"]`).first().click();
     await expect(page.locator('#book-detail-pane .bd-title')).toBeVisible();
     if (edit) {
-        await page.click('#book-detail-pane .edit-mode-btn');
+        await page.click('#app-detail .edit-mode-btn');
         await expect(page.locator('#book-detail-pane .bookshelf-select')).toBeVisible();
     }
 }
