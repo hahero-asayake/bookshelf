@@ -377,6 +377,11 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
                 await expect(notice).toBeVisible();
                 await page.locator('#settings-back').click();
                 await expect(notice).toHaveCount(0);
+                // 知らせが消えた後も、保存先が未設定である事は「同期」で読める
+                const sync = page.locator('#settings-master .settings-cat[data-cat="sync-section"]');
+                await expect(sync).toContainText('保存先 未設定');
+                await sync.click();
+                await expect(page.locator('#sync-section')).toContainText('現在、保存先は未設定です。');
                 gate.failReads = false;
                 await expectNothingSent(page, hub, before, asin);
             });
