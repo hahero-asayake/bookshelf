@@ -131,5 +131,22 @@ for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
             expect(b.blocks[0].markdown).toBe('一つ目ブンツヅキ');
             await expect(page.locator('#art-title-text')).toHaveText(b.title);
         });
+
+        if (vp.width > 900) test('つまみに居る間に別の端末の直しが入っても、つまみに居たままで、↑↓ を続けて押せる', async ({ page }) => {
+            const t = await boot(page);
+            const grip = canvas(page).locator('.art-cv-grip[data-blk-id="t1"]');
+            const order = async () => (await getArtBlocks(page)).map((b) => b.id).join(' ');
+            t.otherDevice((a) => { a.blocks[1].markdown = '二つ目ヨソ'; });
+            await grip.focus();
+            await page.keyboard.press('ArrowDown');
+            await expect.poll(order).toBe('t2 t1');
+            const release = await t.sendAndHold();
+            await release();
+            await t.settle();
+            await expect(canvas(page).locator('.article')).toContainText('二つ目ヨソ');
+            await expect(grip).toBeFocused();
+            await page.keyboard.press('ArrowUp');
+            await expect.poll(order).toBe('t1 t2');
+        });
     });
 }

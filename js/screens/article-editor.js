@@ -2518,7 +2518,7 @@ class _ArticleEditorMethods {
                 const idx = this._artGripFocusIdx;
                 const g = doc.querySelector(`.art-cv-grip[data-blk-idx="${idx}"]`);
                 this._artGripFocusIdx = null;
-                if (g) g.focus();
+                if (g) this._overlays().handoffFocus(null, g, { after: true }); // iframe ごと移す (webkit は中の focus() だけだとキーが届かない時が在る・イシュー#1189)
             }
             // #935: 文章の編集を閉じた後・⋯メニューの上へ/下へ/削除の後は、描き直したキャンバスの中の同じブロックの「◯◯ブロックの操作」へ戻す
             // (押した元・編集の面が消えて BODY や頭へ落ちないように)。ブロックが無ければ、その位置の「ここに追加」
@@ -2526,7 +2526,7 @@ class _ArticleEditorMethods {
                 const want = this._artCanvasFocus;
                 this._artCanvasFocus = null;
                 const bi = want.blockId ? blocks.findIndex((x) => x.id === want.blockId) : -1;
-                const t = (bi >= 0 && doc.querySelector(`.art-cv-more[data-blk-idx="${bi}"]`))
+                const t = (bi >= 0 && doc.querySelector(`.${want.grip ? 'art-cv-grip' : 'art-cv-more'}[data-blk-idx="${bi}"]`))
                     || doc.querySelector(`.art-cv-ins-btn[data-ins-index="${Math.min(want.insIndex || 0, blocks.length)}"]`);
                 if (t) this._overlays().handoffFocus(null, t, { after: true });
             }
@@ -5243,11 +5243,12 @@ class _ArticleEditorMethods {
         const a = this.publishArticleStore.get(this._artEditingId);
         if (!a) return false;
         const cur = this._artEditFields(a);
-        // 描き直しで、記事の中のボタンに在ったフォーカスを落とさない (同じブロックの「…」へ戻す)
+        // 描き直しで、記事の中のボタンに在ったフォーカスを落とさない (同じブロックの「…」へ。つまみに居た時はつまみへ＝↑↓ を続けて押せる)
         const fr = document.activeElement;
         const at = fr && fr.id === 'art-canvas-frame' && fr.contentDocument ? fr.contentDocument.activeElement : null;
-        const was = at && at.dataset && at.dataset.blkIdx !== undefined ? (this._artDraft.blocks || [])[Number(at.dataset.blkIdx)] : null;
-        if (was && !this._artCanvasFocus) this._artCanvasFocus = { blockId: was.id, insIndex: Number(at.dataset.blkIdx) };
+        const grip = !!at && at.classList.contains('art-cv-grip');
+        const was = at && at.dataset && at.dataset.blkIdx !== undefined ? (grip ? { id: at.dataset.blkId } : (this._artDraft.blocks || [])[Number(at.dataset.blkIdx)]) : null;
+        if (was && !this._artCanvasFocus) { this._artCanvasFocus = { blockId: was.id, insIndex: Number(at.dataset.blkIdx), grip }; if (grip) this._artGripFocusIdx = null; }
         this._artAbsorbIntoOpenSnap(this._artEditFields(this._artDraft), cur);
         Object.assign(this._artDraft, JSON.parse(JSON.stringify(cur)));
         this._artDraftBase = cur;
