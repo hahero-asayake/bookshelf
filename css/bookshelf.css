@@ -7922,7 +7922,7 @@ body.import-picking.import-picking #toast-container { bottom: var(--ip-b); }
 }
 .usage-alert-close::after { content: ''; position: absolute; inset: -4px; } /* 押せる範囲は44 */
 .usage-alert-close:hover { color: var(--fg); }
-.usage-alert-close .h-icon { color: inherit; } /* 絵の色の既定 (青) を使わない */
+.usage-alert-close .h-icon { margin: 0; color: inherit; } /* 絵の既定 (右の余白・青) を使わない */
 @media (max-width: 900px) {
     .usage-alert-inner { grid-template-columns: 1fr 36px; }
     .usage-alert-close { grid-row: 1; grid-column: 2; align-self: start; }
