@@ -95,10 +95,16 @@ export async function openSettingsForTest(page, targetId) {
 
 // イシュー#943: ESC で設定の外まで出る (利用者操作)。プラグインの専用ページが上に開いていれば、
 // 1回目の ESC はページを閉じて設定の一覧へ戻る (親＝設定の一覧) ので、もう1回押す
+// イシュー#1147: どの幅でも節の ESC は「←」と同じで一覧へ戻る。一覧に着いてから、もう1回で設定を閉じる
 export async function escapeOutOfSettings(page) {
     if (await page.locator('#plugins-page.show').count()) {
         await page.keyboard.press('Escape');
         await page.locator('#plugins-page').waitFor({ state: 'hidden' });
     }
-    await page.keyboard.press('Escape');
+    if (await page.locator('#settings-back').isVisible()) {
+        await page.keyboard.press('Escape');
+        await page.locator('#settings-back').waitFor({ state: 'hidden' });
+    }
+    // 外から節へ直に入った時は、上の1回で設定ごと閉じている
+    if (await page.locator('#settings-modal').isVisible()) await page.keyboard.press('Escape');
 }

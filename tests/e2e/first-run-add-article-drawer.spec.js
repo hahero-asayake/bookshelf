@@ -14,7 +14,7 @@ import { test, expect } from './helpers/test-base.js';
 import { openArtSheetInternal, enterArtEdit } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 
 const BOOK = { asin: 'B0FIRSTRN1', title: '初期化中に足した本', authors: '初期化 テスト' };
 
@@ -55,7 +55,7 @@ test('空のハブを初期化した直後、読込が終わる前に手で足�
         await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
         await page.locator('#add-book-modal-close').click();
         await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
-        await page.keyboard.press('Escape');
+        await escapeOutOfSettings(page);
         await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
         // ここまで初期化の書き込みは1件も保存先に届いていない = 本を足したのは読込の前
         expect(hubStoreForTest(hub).has('private/library.json')).toBe(false);

@@ -11,7 +11,7 @@ import { pressAddShelf } from './helpers/add-shelf.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder } from './helpers/storage-fakes.js';
 import { pinnedMemoLanded } from './helpers/plugin-store.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
@@ -76,7 +76,7 @@ async function bootWithLocalFolder(page) {
     await openSettingsByClick(page, 'sync-section');
     await page.locator('#obsidian-sync-btn').click();
     await expect.poll(() => local.has(shelfFile('all')), { message: '選んだフォルダが初期化される' }).toBe(true);
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
     return local;
 }

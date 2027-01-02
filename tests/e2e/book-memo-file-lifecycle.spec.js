@@ -11,7 +11,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder } from './helpers/storage-fakes.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { waitForBookMemoEditor, setBookMemoValue, getBookMemoValue } from './helpers/book-memo.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import { pinnedMemoLanded } from './helpers/plugin-store.js';
@@ -91,7 +91,7 @@ async function bootWithLocalFolder(page) {
     await openSettingsByClick(page, 'sync-section');
     await page.locator('#obsidian-sync-btn').click();
     await expect.poll(() => local.has('private/bookshelves/all.json'), { message: '選んだフォルダが初期化される' }).toBe(true);
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
     return local;
 }
@@ -141,7 +141,7 @@ async function addBook(page, remote, asin, title) {
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     if (await page.locator('#settings-modal').isVisible()) {
-        await page.keyboard.press('Escape');
+        await escapeOutOfSettings(page);
         await expect(page.locator('#settings-modal')).toBeHidden();
     }
     try {

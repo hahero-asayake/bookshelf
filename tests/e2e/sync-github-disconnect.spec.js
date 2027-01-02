@@ -7,6 +7,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, mockHubSessionForTest, mockGoogleSignInForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, mockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubDeviceFlowForTest } from './helpers/gate-github.js';
+import { escapeOutOfSettings } from './helpers/settings.js';
 
 const SYNC_KEY = 'bookshelf_sync';
 const LOGIN = 'gate-user';
@@ -100,6 +101,7 @@ test.describe('ハブを保存先にしている人', () => {
             await page.locator('#account-consent-check').check();
             await page.getByRole('button', { name: 'Google でログイン（模擬）' }).first().click();
             await expect(page.locator('#account-connected')).toBeVisible();
+            await page.locator('#settings-back').click(); // 別の節へは一覧から入る (イシュー#1147)
             await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
             await expect(methodSelect(page)).toHaveValue('hub');
             await Promise.all([page.waitForEvent('load'), page.locator('#hub-use-btn').click()]);
@@ -254,7 +256,7 @@ test.describe('GitHub を保存先にする人', () => {
         await waitAppReady(page);
         // 設定は読み直しても同じ節で開いたまま (イシュー#1113)。閉じてホームの案内を見る
         await expect(page.locator('#sync-section')).toBeVisible();
-        await page.keyboard.press('Escape');
+        await escapeOutOfSettings(page);
         await expect(page.locator('#settings-modal')).toBeHidden();
         const step1 = page.locator('#dashboard-welcome button[data-dw="sync"]');
         await expect(step1).toHaveText('保存先を選ぶ');

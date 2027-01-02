@@ -12,6 +12,7 @@ import { bootAppForTest } from './helpers/gate-setup.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, waitForHubFileContainsForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, waitForGitHubFileContainsForTest } from './helpers/gate-github.js';
+import { escapeOutOfSettings } from './helpers/settings.js';
 
 const fixture = (name) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf-8');
 const EXPORT_JSON = fixture('gate-kindle-export.json');
@@ -52,7 +53,7 @@ async function addByHand(page, asin) {
 async function closeAddAndSettings(page) {
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
 }
 

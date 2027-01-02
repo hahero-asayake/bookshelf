@@ -1,6 +1,6 @@
 // UI再設計 P2 (設定 master-detail, ADR-047) の回帰テスト
 //  - 一覧(master) → カテゴリを押すと全画面 detail。スマホは history で戻る/スワイプ1段
-//  - PC は左レール + 右ペイン。既定はアカウント、レールで切替
+//  - PC も同じ2段 (イシュー#1147 で左の項目の列を無くした)
 //  - イシュー#435: 「アプリのページ」として開く(#430と同じ統一方針)。×とフッターの「閉じる」(#settings-modal-done)は
 //    廃止。閉じ方は ESC / 戻る(settings-back) / 左サイドバーからの遷移。技術基盤(overlays.open/NavState)は不変。
 //  - ターゲット直開き (_openSettingsModal('sync-method-select')) で該当カテゴリが開く
@@ -75,7 +75,7 @@ test('P2: フッターの「閉じる」は廃止。PC(行き先の1つ)は←�
     await expect(page.locator('#settings-modal')).toHaveClass(/show/);
     await expect(page.locator('#settings-modal-done')).toHaveCount(0);
     // イシュー#511 X1 §4-2: PC(901px以上)は設定が「行き先」の1つなので、既定(デスクトップ)viewportでは
-    // 「←」も×も出ない(左ナビ/戻るで出る)
+    // 一覧には「←」も×も出ない(左ナビ/戻るで出る)
     await expect(page.locator('#settings-back')).toBeHidden();
     await expect(page.locator('.settings-md-header button:visible')).toHaveCount(0);
     // 閉じ方は ESC (モーダルの技術基盤=overlays.open/NavStateは維持しているため従来どおり効く)
@@ -84,16 +84,21 @@ test('P2: フッターの「閉じる」は廃止。PC(行き先の1つ)は←�
     expect(errors).toEqual([]);
 });
 
-test('P2: PC は左レール+ペイン。既定アカウント、レールで切替', async ({ page }) => {
+test('P2: PC も一覧から始まり、節から節へは一覧を通って移る', async ({ page }) => {
     const errors = await bootApp(page); // 既定 = デスクトップ
     await openSettingsByClick(page);
-    await expect(page.locator('#account-section')).toBeVisible();
-    await expect(page.locator('#settings-master .settings-cat[data-cat="account-section"]')).toHaveClass(/cat-active/);
-    // レールで同期へ切替 → ペインが入れ替わる
-    await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
-    await expect(page.locator('#sync-section')).toBeVisible();
-    await expect(page.locator('#account-section')).toBeHidden();
-    await expect(page.locator('#settings-master .settings-cat[data-cat="sync-section"]')).toHaveClass(/cat-active/);
+    const title = page.locator('#settings-md-title');
+    await expect(page.locator('#settings-master')).toBeVisible();
+    await expect(page.locator('.settings-section:visible')).toHaveCount(0);
+    for (const [id, name] of [['account-section', 'アカウント'], ['sync-section', '同期']]) {
+        await page.locator(`#settings-master .settings-cat[data-cat="${id}"]`).click();
+        await expect(page.locator(`#${id}`)).toBeVisible();
+        await expect(page.locator('.settings-section:visible')).toHaveCount(1);
+        await expect(page.locator('#settings-master')).toBeHidden();
+        await expect(title).toHaveText(name);
+        await page.locator('#settings-back').click();
+        await expect(page.locator('#settings-master')).toBeVisible();
+    }
     expect(errors).toEqual([]);
 });
 

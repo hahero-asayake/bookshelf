@@ -8,7 +8,7 @@ import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = JSON.parse(readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8'));
@@ -61,7 +61,7 @@ test('実UI操作: 手動で本を追加した直後にホームの蔵書数ウ�
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     // イシュー#435: 全画面ページ化でPC/詳細の×は廃止。ESCで閉じる(戻る/左ナビ相当)
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
 
     // ホームへ戻った時点で「蔵書数」ウィジェットが再読込なしで 1 に更新されていること

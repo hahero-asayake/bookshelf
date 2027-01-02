@@ -7,6 +7,7 @@
 import { test, expect } from '../helpers/test-base.js';
 import { bootAppForTest } from '../helpers/gate-setup.js';
 import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, waitForLocalFileContainsForTest, clearLocalCacheForTest } from '../helpers/gate-local.js';
+import { escapeOutOfSettings } from '../helpers/settings.js';
 
 const FOLDER = 'gate-local';
 const BOOK = 'フィクスチャの本 1';
@@ -30,7 +31,7 @@ test('@gate J6-1 ローカル：フォルダを選んで短文メモを書き、
         await page.getByRole('button', { name: 'フォルダを選択' }).click();
         await expect(page.getByText(`「${FOLDER}」から 5 冊を読み込みました。`)).toBeVisible();
         await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
-        await page.keyboard.press('Escape');
+        await escapeOutOfSettings(page);
         await expect(page.locator('#settings-modal')).toBeHidden();
     });
 

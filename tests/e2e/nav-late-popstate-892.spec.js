@@ -120,7 +120,8 @@ test.describe('イシュー#1128 閉じた時の戻るが着地する前に次�
         await page.evaluate(async () => {
             document.querySelector('#add-book-modal-close').click();
             await Promise.resolve(); await Promise.resolve(); // 1つ目の go は microtask で出る。着地 (popstate) はまだ来ない
-            document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+            // 1回目で節から一覧へ、2回目で設定を閉じる (イシュー#1147)
+            for (let i = 0; i < 2; i++) (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         });
         await expectSettingsStayedClosed(page);
     });
@@ -151,7 +152,8 @@ test.describe('イシュー#1128 閉じた時の戻るが着地する前に次�
         await watchReopen(page);
         await expect(page.locator('#loading')).toBeVisible(); // まだ起動の途中
         await page.evaluate(() => { window.__go1128.hold = true; });
-        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape'); // 節 → 一覧 (イシュー#1147)
+        await page.keyboard.press('Escape'); // 一覧 → 閉じる
         await expect(page.locator('#settings-modal')).toBeHidden();
         expect(await page.evaluate(() => [window.__go1128.held.length, location.hash])).toEqual([1, '#/settings']);
         release();

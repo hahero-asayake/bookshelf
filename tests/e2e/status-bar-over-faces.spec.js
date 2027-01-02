@@ -180,7 +180,7 @@ async function addBook(page, asin, title) {
     await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
-    // スマホ幅では同期のページから設定の一覧に戻ってから閉じるので、Esc を閉じるまで (最大3回) 押す
+    // どの幅でも節のページから設定の一覧に戻ってから閉じるので、Esc を閉じるまで (最大3回) 押す
     for (let i = 0; i < 3 && await page.locator('#settings-modal').isVisible(); i++) await page.keyboard.press('Escape');
     await expect(page.locator('#settings-modal')).toBeHidden();
     await page.waitForFunction((a) => {

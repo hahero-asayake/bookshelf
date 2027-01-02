@@ -4,7 +4,7 @@
 //    (印 'none' を書かない＝後で★を付ければ読了)。初めの選びは「なし」・足した後と開き直した後も「なし」へ戻る。
 // 画面の導線 (設定 → 蔵書 → 手動で追加) から操作する。保存先はハブの模擬 (読み込み直しまで見る)。日付は端末の暦 (timezoneId を固定)。
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 
@@ -38,7 +38,7 @@ async function openAdd(page) {
 async function closeAdd(page) {
     await page.locator('#add-book-modal-close').click();
     await expect(modal(page)).not.toHaveClass(/show/);
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
 }
 /** 欄を埋めて「追加する」。how: {date} | {kind} | {date, kind} (日付を入れた後で radio を替える) */

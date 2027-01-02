@@ -15,7 +15,7 @@ import {
     installFakeLocalFolder, installLocalWriteFailures
 } from './helpers/storage-fakes.js';
 import { pinnedMemoLanded } from './helpers/plugin-store.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
 
@@ -80,7 +80,7 @@ async function bootWithLocalFolder(page) {
     await openSettingsByClick(page, 'sync-section');
     await page.locator('#obsidian-sync-btn').click();
     await expect.poll(() => local.has(shelfFile('all'))).toBe(true);
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
     return { remote: local, inject };
 }

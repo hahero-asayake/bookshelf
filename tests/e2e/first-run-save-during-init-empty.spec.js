@@ -13,7 +13,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 
 const INIT_FILES = [
     'private/library.json', 'private/exclusions.json', 'private/notes.json', 'private/bookshelves.json',
@@ -33,7 +33,7 @@ async function addBookByHand(page, book) {
     await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
 }
 

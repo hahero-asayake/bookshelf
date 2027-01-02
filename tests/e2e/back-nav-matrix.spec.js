@@ -878,11 +878,15 @@ test.describe('戻る網羅マトリクス 残り1 (イシュー#284 差し戻�
         expect.soft(await settingsView(page)).toBe('master');
         expect.soft(s.stack).toEqual(['settings-modal']);
     }));
-    test('X08 設定 詳細で Esc＝閉じ、段が余らない', async ({ page }, ti) => caseRun(page, ti, 'X08', async (r, before) => {
+    test('X08 設定 詳細で Esc＝一覧 → もう1回で閉じ、段が余らない', async ({ page }, ti) => caseRun(page, ti, 'X08', async (r, before) => {
         await openSettingsTap(page);
         await tap(page, '#settings-master .settings-cat[data-cat="display-section"]');
         await page.keyboard.press('Escape'); await settle(page, 600);
-        const s = await snap(page); await r.step(page, 'esc');
+        const s1 = await snap(page); await r.step(page, 'esc1');
+        expect.soft(await settingsView(page)).toBe('master'); // イシュー#1147: 「←」と同じ
+        expect.soft(s1.stack).toEqual(['settings-modal']);
+        await page.keyboard.press('Escape'); await settle(page, 600);
+        const s = await snap(page); await r.step(page, 'esc2');
         expect.soft(s.openModals).not.toContain('settings-modal');
         expectSameHistory(before, s);
     }));
@@ -1937,7 +1941,10 @@ test.describe('戻る: イシュー#495回帰(公開/設定の複数face close)'
         await settle(page);
         const openedSnap = await snap(page);
         expect.soft(openedSnap.navFaces, '2face積まれる(settings-modal/settings-cat)').toEqual(['settings-modal', 'settings-cat']);
-        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape'); // 節 → 一覧 (イシュー#1147)
+        await settle(page, 600);
+        expect.soft((await snap(page)).navFaces, 'Esc 1回で一覧の段だけ残る').toEqual(['settings-modal']);
+        await page.keyboard.press('Escape'); // 一覧 → 閉じる
         await settle(page, 600);
         const closedSnap = await snap(page);
         expect.soft(closedSnap.navFaces, 'Escで閉じた直後、faceが残っていない').toEqual([]);

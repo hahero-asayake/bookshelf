@@ -200,6 +200,7 @@ test('(e) ハブにログインして「この設定で使う」を押すと、�
     await page.goto('index.html');
     await waitAppReady(page);
     await loginHubFromAccount(page);
+    await page.locator('#settings-back').click(); // 別の節へは一覧から入る (イシュー#1147)
     await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
     await expect(page.locator('#sync-method-select')).toHaveValue('hub');
     // アプリは再読込する。読み込みが終わるのを待ってから保存された設定を読む

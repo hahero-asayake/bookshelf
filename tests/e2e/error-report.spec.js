@@ -201,12 +201,15 @@ test('前の版で「送らない」にした端末は、設定を開いて別�
 
     await openSettingsByClick(page, 'about-section');
     await expect(page.getByRole('switch', { name: 'エラー情報を運営に送信' })).not.toBeChecked();
+    await page.locator('#settings-back').click(); // 別の節へは一覧から入る (イシュー#1147)
     await page.locator('#settings-master .settings-cat[data-cat="display-section"]').click();
     const overlay = page.getByRole('switch', { name: '星評価を表紙に重ねて表示' });
     const before = await overlay.isChecked();
     await rowOf(page, overlay).click();
     await expect(overlay).toBeChecked({ checked: !before });
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape'); // 節 → 一覧
+    await expect(page.locator('#settings-back')).toBeHidden();
+    await page.keyboard.press('Escape'); // 一覧 → 閉じる
     await expect(page.locator('#settings-modal')).toBeHidden();
 
     expect(await page.evaluate(() => localStorage.getItem('bookshelf_errReportOff'))).toBe('1');

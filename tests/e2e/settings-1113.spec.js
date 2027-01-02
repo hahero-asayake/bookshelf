@@ -49,7 +49,7 @@ for (const width of [1280, 390]) {
         }
         async function open(page, id) {
             if (!(await modal(page).isVisible())) await openList(page);
-            else if (phone && await T(page, 'settings-back').isVisible()) await page.locator('[data-mobile-nav="settings"]').click();
+            else if (await T(page, 'settings-back').isVisible()) await page.locator(phone ? '[data-mobile-nav="settings"]' : '#sidebar-settings').click();
             await cat(page, id).click();
             await expect(T(page, `${id}-section`)).toHaveClass(/pane-active/);
         }
@@ -77,7 +77,6 @@ for (const width of [1280, 390]) {
                 await expect(cat(page, id).locator('.settings-cat-tt')).toHaveText(label);
                 await cat(page, id).click();
                 await expect(T(page, `${id}-section`)).toBeVisible();
-                if (!phone) { await expect(T(page, 'settings-back')).toBeHidden(); continue; }
                 await expect(T(page, 'settings-md-title')).toHaveText(label);
                 await expect(T(page, 'settings-back')).toHaveAttribute('aria-label', '前の画面へ戻る');
                 await T(page, 'settings-back').click();
@@ -536,50 +535,52 @@ for (const width of [1280, 390]) {
             await page.reload();
             await waitForAppLoaded(page);
             await expect(T(page, 'display-section')).toBeVisible();
-            if (phone) { await page.goBack(); await expect(cat(page, 'display')).toBeVisible(); await expect(T(page, 'display-section')).toBeHidden(); }
+            await page.goBack();
+            await expect(cat(page, 'display')).toBeVisible();
+            await expect(T(page, 'display-section')).toBeHidden();
             await page.goBack();
             await expect(modal(page)).toBeHidden();
             await expect.poll(() => page.url()).toMatch(/#\/bookshelf\/all$/);
             await expect(page.locator('#bookshelf .book-item').first()).toBeVisible();
         });
 
+        for (const how of ['「←」', 'ブラウザの戻る']) {
+            const back = (page) => (how === '「←」' ? T(page, 'settings-back').click() : page.goBack());
+            test(`戻り方: 本棚から節へ直に入った時、${how}で設定ごと閉じて本棚へ戻る (読み直した後も同じ)`, async ({ page }) => {
+                await start(page, { hash: '#/bookshelf/all' });
+                for (const reload of [false, true]) {
+                    await T(page, 'toggle-filter').click();
+                    await page.locator('#filter-items-open').click();
+                    await expect(T(page, 'display-section')).toBeVisible();
+                    if (reload) { await page.reload(); await waitForAppLoaded(page); await expect(T(page, 'display-section')).toBeVisible(); }
+                    await back(page);
+                    await expect(modal(page)).toBeHidden();
+                    await expect.poll(() => page.url()).toMatch(/#\/bookshelf\/all$/);
+                    expect(await faces(page)).toEqual([]);
+                }
+            });
+        }
+
+        test('戻り方: 設定の URL を直に開いて前の画面が無い時、節の「←」は一覧へ戻る', async ({ page }) => {
+            await start(page, { hash: '#/settings' });
+            await cat(page, 'display').click();
+            await T(page, 'settings-back').click();
+            await expect(cat(page, 'display')).toBeVisible();
+            await expect(modal(page)).toBeVisible();
+        });
+
+        test(`${phone ? '下のメニュー' : '左の列'}: 節のページで「設定」を押すと一覧へ戻り、履歴の段が残らない`, async ({ page }) => {
+            await start(page);
+            await open(page, 'display');
+            expect(await faces(page)).toEqual(['settings-modal', 'settings-cat']);
+            await page.locator(phone ? '[data-mobile-nav="settings"]' : '#sidebar-settings').click();
+            await expect(cat(page, 'display')).toBeVisible();
+            await expect.poll(() => faces(page)).toEqual(['settings-modal']);
+            await page.goBack();
+            await expect(modal(page)).toBeHidden();
+        });
+
         if (phone) {
-            for (const how of ['「←」', 'ブラウザの戻る']) {
-                const back = (page) => (how === '「←」' ? T(page, 'settings-back').click() : page.goBack());
-                test(`戻り方: 本棚から節へ直に入った時、${how}で設定ごと閉じて本棚へ戻る (読み直した後も同じ)`, async ({ page }) => {
-                    await start(page, { hash: '#/bookshelf/all' });
-                    for (const reload of [false, true]) {
-                        await T(page, 'toggle-filter').click();
-                        await page.locator('#filter-items-open').click();
-                        await expect(T(page, 'display-section')).toBeVisible();
-                        if (reload) { await page.reload(); await waitForAppLoaded(page); await expect(T(page, 'display-section')).toBeVisible(); }
-                        await back(page);
-                        await expect(modal(page)).toBeHidden();
-                        await expect.poll(() => page.url()).toMatch(/#\/bookshelf\/all$/);
-                        expect(await faces(page)).toEqual([]);
-                    }
-                });
-            }
-
-            test('戻り方: 設定の URL を直に開いて前の画面が無い時、節の「←」は一覧へ戻る', async ({ page }) => {
-                await start(page, { hash: '#/settings' });
-                await cat(page, 'display').click();
-                await T(page, 'settings-back').click();
-                await expect(cat(page, 'display')).toBeVisible();
-                await expect(modal(page)).toBeVisible();
-            });
-
-            test('下のメニュー: 節のページで「設定」を押すと一覧へ戻り、履歴の段が残らない', async ({ page }) => {
-                await start(page);
-                await open(page, 'display');
-                expect(await faces(page)).toEqual(['settings-modal', 'settings-cat']);
-                await page.locator('[data-mobile-nav="settings"]').click();
-                await expect(cat(page, 'display')).toBeVisible();
-                await expect.poll(() => faces(page)).toEqual(['settings-modal']);
-                await page.goBack();
-                await expect(modal(page)).toBeHidden();
-            });
-
             test('下のメニュー: ホーム・検索・本棚 (引き出しは設定の上に出て、外を押すと引き出しだけ閉じる)', async ({ page }) => {
                 await start(page, { hash: '#/bookshelf/all' });
                 await open(page, 'display');

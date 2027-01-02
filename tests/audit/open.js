@@ -81,15 +81,12 @@ const BASE = {
             const pageOn = (await page.locator('#plugins-page-body[data-mounted="1"]').count()) > 0;
             const cats = await page.locator('#settings-master .settings-cat[data-cat]').evaluateAll((els, skip) => els.filter((el) => !el.hidden && !(skip && el.dataset.cat === 'plugins-section')).map((el) => el.dataset.cat), pageOn);
             expect(cats.length).toBeGreaterThan(0);
-            const mobile = page.viewportSize().width <= 900;
             for (const cat of cats) {
                 await page.locator(`#settings-master .settings-cat[data-cat="${cat}"]`).click();
                 await visit(cat);
-                if (mobile) {
-                    // スマホの幅は「一覧 → 節」の2段。戻るで一覧へ戻る
-                    await page.goBack();
-                    await expect(page.locator(`#settings-master .settings-cat[data-cat="${cat}"]`)).toBeVisible();
-                }
+                // どの幅でも「一覧 → 節」の2段。戻るで一覧へ戻る (イシュー#1147)
+                await page.goBack();
+                await expect(page.locator(`#settings-master .settings-cat[data-cat="${cat}"]`)).toBeVisible();
             }
         },
     },

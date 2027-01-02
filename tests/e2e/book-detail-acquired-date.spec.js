@@ -6,7 +6,7 @@
 // 変えずに保存するだけで1日前になり、UTC より西のタイムゾーンではどの本も保存のたびに1日前になった。
 // タイムゾーンは describe ごとにテスト側で固定する (手元は JST・CI は UTC で動くため、固定しないと判定が環境で変わる)。
 import { test, expect } from './helpers/test-base.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -71,7 +71,7 @@ async function addManually(page, asin, title, date) {
     await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
 }
 

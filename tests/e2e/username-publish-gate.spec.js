@@ -13,6 +13,7 @@ import { mockRunPublishExport } from './helpers/app-misc.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { escapeOutOfSettings } from './helpers/settings.js';
 
 // イシュー#268: 見たまま編集UI。ブロック追加はキャンバス(iframe)の＋→#art-add-sheet (publish-article-editor.spec.js の手本と同じ)。
 // 文章ブロックの全画面(EasyMDE)へmarkdownを書き込み、完了で編集状態へ戻す (イシュー#276 step3)
@@ -210,7 +211,7 @@ test('(2)(3) 設定画面から username 設定 (fetch スタブ) →成功表�
 
     // 設定モーダルを閉じ、記事一覧から再度公開する
     // イシュー#435: 全画面ページ化でPC/詳細の×は廃止。ESCで閉じる(戻る/左ナビ相当)
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/publish\/./); // 設定を閉じると、開いていた記事の URL に戻る
     await page.locator('#art-back').click(); // ← で一覧へ

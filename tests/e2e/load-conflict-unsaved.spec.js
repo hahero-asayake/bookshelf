@@ -9,7 +9,7 @@ import { installFakeLocalFolder, installReloadPermissionPrompt } from './helpers
 import { createHubStateForTest, mockHubForTest, hubStoreForTest, publicBaseOf, seedHubDataForTest, seedHubLoginForTest, waitForHubStartupForTest, waitForHubFileContainsForTest, HUB_BASE } from './helpers/gate-hub.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { prepareOtherDeviceForTest, closeOtherDeviceForTest } from './helpers/gate-device.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import {
     addBlock, flushArtSaveAndRemote, getArtEditingId, waitForArtTextFsEditor, setArtTextFsEditorValue,
@@ -48,7 +48,7 @@ async function addBook(page, asin, title) {
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     if (await page.locator('#settings-modal').isVisible()) {
-        await page.keyboard.press('Escape');
+        await escapeOutOfSettings(page);
         await expect(page.locator('#settings-modal')).toBeHidden();
     }
     await page.waitForFunction((a) => {
@@ -71,7 +71,7 @@ async function editMemo(page, asin, text) {
     }, [asin, text]);
 }
 
-/** 設定を閉じる。スマホ幅では同期のページから設定の一覧に戻ってから閉じるので、Esc を閉じるまで (最大3回) 押す */
+/** 設定を閉じる。どの幅でも節のページから設定の一覧に戻ってから閉じるので、Esc を閉じるまで (最大3回) 押す */
 async function closeSettings(page) {
     const modal = page.locator('#settings-modal');
     for (let i = 0; i < 3 && await modal.isVisible(); i++) {
@@ -141,7 +141,7 @@ async function pickFolder(page) {
     await openSettingsByClick(page, 'sync-section');
     await page.locator('#obsidian-sync-btn').click();
     await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
 }
 

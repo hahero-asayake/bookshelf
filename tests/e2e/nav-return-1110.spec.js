@@ -31,7 +31,7 @@ for (const width of [1280, 390]) {
         const urlIs = (page, re) => expect.poll(() => page.url(), { timeout: 8000 }).toMatch(re);
         async function openAccount(page) {
             await expect(page.locator('#settings-modal')).toHaveClass(/show/);
-            if (phone) await page.locator('#settings-master .settings-cat[data-cat="account-section"]').click();
+            await page.locator('#settings-master .settings-cat[data-cat="account-section"]').click();
             await expect(page.locator('#account-section')).toHaveClass(/pane-active/);
         }
         async function expectAccount(page) {

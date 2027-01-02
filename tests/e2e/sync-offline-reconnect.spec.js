@@ -11,7 +11,7 @@ import {
     installFakeLocalFolder, installReloadPermissionPrompt
 } from './helpers/storage-fakes.js';
 import { createHubStateForTest, mockHubForTest, hubStoreForTest, HUB_BASE } from './helpers/gate-hub.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { waitForBookMemoEditor, setBookMemoValue } from './helpers/book-memo.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
@@ -94,7 +94,7 @@ async function addBook(page, asin, title) {
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     if (await page.locator('#settings-modal').isVisible()) {
-        await page.keyboard.press('Escape');
+        await escapeOutOfSettings(page);
         await expect(page.locator('#settings-modal')).toBeHidden();
     }
     await page.waitForFunction((a) => {
@@ -164,7 +164,7 @@ async function pickFolder(page) {
     await openSettingsByClick(page, 'sync-section');
     await page.locator('#obsidian-sync-btn').click();
     await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
 }
 

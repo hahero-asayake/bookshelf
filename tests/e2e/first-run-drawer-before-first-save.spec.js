@@ -15,7 +15,7 @@ import { openArtSheetInternal, enterArtEdit } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { stubFolderPickerForTest, waitForLocalFileContainsForTest } from './helpers/gate-local.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 
 // 本物の操作で本を足す (設定 → 蔵書 → 手動で本を追加)
 async function addBookByUi(page, book) {
@@ -27,7 +27,7 @@ async function addBookByUi(page, book) {
     await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
 }
 

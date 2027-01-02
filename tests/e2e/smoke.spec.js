@@ -147,7 +147,7 @@ test('設定→アカウント: 同期方式と独立してログイン面が出
     await page.evaluate(() => { window.HubAuth.renderSignInButton = (el) => { if (el) { el.dataset.stub = '1'; el.textContent = 'Google'; } }; });
     // サイドバーのアカウントチップは未接続時「ログイン」
     await expect(page.locator('#sidebar-account-label')).toHaveText('ログイン');
-    await openSettingsByClick(page);
+    await openSettingsByClick(page, 'account-section');
     // 同期=hub を選ばずに、アカウントセクションでログインできる
     await expect(page.locator('#account-section')).toBeVisible();
     await expect(page.locator('#account-disconnected')).toBeVisible();
