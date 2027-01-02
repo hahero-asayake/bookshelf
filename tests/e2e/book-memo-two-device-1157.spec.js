@@ -541,6 +541,7 @@ for (const [kind, width, height] of [['hub', 390, 844], ['github', 1280, 900]]) 
             test.describe(`本の詳細で読む時の2台の食い違い ${kind}・幅${width}`, () => {
                 test.use({ viewport: { width, height } });
                 test.skip(({ browserName }) => kind === 'folder' && browserName !== 'chromium', 'この端末のフォルダは PC の Chrome/Edge だけ');
+                test.beforeEach(() => { test.setTimeout(120_000); }); // 2台目の起動と送信の失敗の待ちが入る。機械が混むと、iPhone 相当の幅1280 は描くのが遅い
 
                 // 書いて閉じたが届かず、その間に別の端末が同じ読書ノートを書いた所まで
                 async function unsentThenOther(page) {
@@ -583,7 +584,11 @@ for (const [kind, width, height] of [['hub', 390, 844], ['github', 1280, 900]]) 
                     await expect(body(page), '届く前の字が出る').toContainText('Aの行');
                     await cut.writes(false);
                     const again = row(page).getByRole('button', { name: 'もう一度保存' });
-                    if (await again.isVisible()) await again.click({ timeout: 2000 }).catch(() => {}); // 自動の送り直しが先に来た時は、もう止まっている
+                    // 書けない間に始まっていた送信が、後から失敗で終わる事がある。利用者と同じく、ボタンが出ている間は押す
+                    await expect(async () => {
+                        if (await again.isVisible()) await again.click({ timeout: 10_000 });
+                        await expect(row(page)).toContainText(DEF.title, { timeout: 3000 });
+                    }).toPass({ timeout: 60_000 });
                     await expectBothKept(page, store);
                 });
 
