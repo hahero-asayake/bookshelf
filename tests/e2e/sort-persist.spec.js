@@ -57,6 +57,7 @@ async function boot(page, { remote = null, delay = 300, method = 'hub' } = {}) {
         a.writeText = async (p, t) => { const m = R(); m[p] = String(t); localStorage.setItem('__fakeRemote', JSON.stringify(m)); };
         bs.storage.detectFormat = async () => 'new';
         bs.syncMethod = method; bs._isSyncReady = () => true; bs._ensureFreshGitHubToken = async () => true; bs.obsidianDirHandle = null;
+        bs._markLoaded(); // 差し替えた保存先の読込が通ったページにする (読めていないページは保存しない・イシュー#1166)
         bs.switchBookshelf('all');   // 並び替えの選択は本棚画面にある
     }, { remote, delay, method });
 }

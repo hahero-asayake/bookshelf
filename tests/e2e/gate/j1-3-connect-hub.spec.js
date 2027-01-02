@@ -1,11 +1,11 @@
 // 門のE2E (イシュー#629)。観測点 J1-3「接続が完了したと分かる」・J1-4「再読込しても保存先が残る」の、保存先「Asayake アカウント」の分。
 // 何も入っていない端末で、初回の案内の「保存先を選ぶ」からハブを選び、案内に従ってアカウントで規約に同意して
-// Google でログインすると、接続済み (メールアドレスでログイン中) と分かること。「変更を適用」で開き直した後も、
+// Google でログインすると、接続済み (メールアドレスでログイン中) と分かること。保存先が決まって開き直した後も、
 // 利用者が再読込した後も、保存先がハブでログイン中のままであることを確かめる。
 // ハブと Google のログインは外部なので、前提の区間で模擬する (helpers/gate-hub.js。ログインの応答は本物の
 // 本物の handleSession と同じく、記録の無い利用者を無料・空で作る)。
-// 新しい利用者のハブは空なので、開き直した時に「保存データがありません。新規データで初期化しますか？」が出る
-// (js/bookshelf.js の initCloudSync)。利用者はここで「初期化する」を押す。書き方の決まりは tests/e2e/gate/README.md。
+// 端末にもハブにも何も無い利用者には何も聞かず、ログインした時に保存先が決まる (イシュー#1166)。
+// 書き方の決まりは tests/e2e/gate/README.md。
 import { test, expect } from '../helpers/test-base.js';
 import { bootAppForTest } from '../helpers/gate-setup.js';
 import { createHubStateForTest, resetHubStateForTest, mockHubForTest, mockHubSessionForTest, mockGoogleSignInForTest } from '../helpers/gate-hub.js';
@@ -58,30 +58,16 @@ test('@gate J1-3 J1-4 スマホ幅で、初回の案内からハブを選び、�
         await page.getByRole('button', { name: 'Google でログイン（模擬）' }).tap();
     });
 
+    // 端末にもアカウントにも何も無いので、聞かずに保存先が決まる (設計書24 の N-3 の (a)・イシュー#1166)。アプリは開き直す
+    await test.step('確認: 何も聞かれずに、保存先がアカウントになったと知らされる', async () => {
+        await expect(page.locator('.toast', { hasText: '保存先を Asayake アカウントにしました。' })).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator('.cfm-overlay')).toHaveCount(0);
+        await waitHubReady(page);
+    });
+
     await test.step('確認: アカウントに、ログインしたメールアドレスが出る (J1-3)', async () => {
         await expect(page.locator('#account-connected')).toBeVisible();
         await expect(page.locator('#account-email')).toHaveText(EMAIL);
-    });
-
-    await test.step('操作: 「←」で一覧へ戻り、「同期」を開く', async () => {
-        await page.locator('#settings-back').tap();
-        await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').tap();
-    });
-
-    await test.step('確認: 同期の欄は未ログインの案内が消え、まだ保存先ではないので「変更を適用」を押せる (J1-3)', async () => {
-        await expect(methodSelect(page)).toHaveValue('hub');
-        await expect(page.locator('#hub-goto-account')).toBeHidden();
-        await expect(page.locator('#hub-use-row')).toContainText('保存先を Asayake アカウントに変更');
-        await expect(page.locator('#hub-use-row')).toContainText('現在、保存先は未設定です。');
-        await expect(page.locator('#hub-use-btn')).toHaveText('変更を適用');
-        await expect(page.locator('#hub-use-btn')).toBeEnabled();
-    });
-
-    await test.step('操作: 「変更を適用」をタップし (アプリは開き直す)、空のハブを新規データで始める確認で「初期化する」を押す', async () => {
-        await page.locator('#hub-use-btn').tap();
-        await expect(page.locator('.cfm-overlay')).toContainText('Asayake アカウント には保存データがありません');
-        await page.locator('.cfm-overlay button', { hasText: '初期化する' }).tap();
-        await waitHubReady(page);
     });
 
     // 保存先の選択肢は、保存先を決めていない端末でも「ハブ」を表示する (js/screens/settings.js の viewMethod)。

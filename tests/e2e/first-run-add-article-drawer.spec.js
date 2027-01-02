@@ -38,10 +38,7 @@ test('空のハブを初期化した直後、読込が終わる前に手で足�
     });
 
     await bootAppForTest(page);
-    const initDlg = page.locator('.cfm-overlay', { hasText: '初期化しますか' });
-    await expect(initDlg).toBeVisible({ timeout: 15_000 });
-    await initDlg.locator('.cfm-ok').click();
-    await expect(initDlg).toBeHidden();
+    // 端末にもアカウントにも何も無いので、聞かずに初期化が始まる (イシュー#1166)
     // 初期化の書き込みが始まって止まっている = 読込はまだ
     await expect.poll(() => heldPuts).toBeGreaterThan(0);
 

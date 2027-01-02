@@ -432,7 +432,7 @@ async function bootWithHub(page) {
         localStorage.setItem('bookshelf_sync', JSON.stringify(cfg));
     }, remote.cfg);
     await page.goto('index.html');
-    await confirmOk(page);
+    // 端末にもアカウントにも何も無いので、聞かずに初期化される (イシュー#1166)
     await expect.poll(() => remote.has(shelfFile('all'))).toBe(true);
     return { remote, pattern: `${HUB_BASE}/**` };
 }
@@ -524,7 +524,7 @@ for (const { name, install, cfgOf, loggedOut } of [
             await page.goto('index.html');
             await setSyncConfig(page, cfg);
             await page.reload();
-            await confirmOk(page);
+            if (name === 'GitHub') await confirmOk(page); // 端末にも保存先にも何も無い時、Asayake アカウントは聞かずに始まる (イシュー#1166)
             await expect.poll(() => remote.has(shelfFile('all'))).toBe(true);
             await addBook(page, ASIN_A, 'ログイン中に足した本');
             await expect.poll(() => remoteAsins(remote), { message: '本Aが保存先に届く' }).toContain(ASIN_A);

@@ -87,7 +87,7 @@ async function mockFolderPicker(page, folderName) {
 }
 
 test.describe('ハブを保存先にしている人', () => {
-    test('ハブにログインして「この設定で使う」を押した人が、GitHub に接続しても、切断しても、保存先はハブのまま', async ({ page }) => {
+    test('ハブにログインして保存先がハブに決まった人が、GitHub に接続しても、切断しても、保存先はハブのまま', async ({ page }) => {
         const hub = createHubStateForTest();
         await mockHubForTest(page, hub);
         await mockHubSessionForTest(page, hub);
@@ -96,20 +96,12 @@ test.describe('ハブを保存先にしている人', () => {
         await page.goto('index.html');
         await waitAppReady(page);
 
-        await test.step('前提: 設定のアカウントでハブにログインし、同期の「この設定で使う」でハブを保存先にする', async () => {
+        await test.step('前提: 設定のアカウントでハブにログインし、ハブが保存先に決まる', async () => {
             await openSettingsCategory(page, 'account-section');
             await page.locator('#account-consent-check').check();
             await page.getByRole('button', { name: 'Google でログイン（模擬）' }).first().click();
-            await expect(page.locator('#account-connected')).toBeVisible();
-            await page.locator('#settings-back').click(); // 別の節へは一覧から入る (イシュー#1147)
-            await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
-            await expect(methodSelect(page)).toHaveValue('hub');
-            await Promise.all([page.waitForEvent('load'), page.locator('#hub-use-btn').click()]);
-            await waitAppReady(page);
-            // ハブが空の時は、起動時に「新規データで初期化しますか？」の確認が出る。答えるまで起動の後半は終わらない
-            const init = page.locator('.cfm-overlay', { hasText: '新規データで初期化しますか' });
-            await expect(init).toBeVisible();
-            await init.locator('.cfm-ok').click();
+            // 端末にもハブにも何も無いので、聞かずに保存先がハブに決まる (アプリは読み直す・イシュー#1166)
+            await expect(page.locator('.toast', { hasText: '保存先を Asayake アカウントにしました。' })).toBeVisible({ timeout: 15_000 });
             await waitForHubStartupForTest(page);
             const s = await readState(page);
             expect(s.method).toBe('hub');

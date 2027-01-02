@@ -71,10 +71,7 @@ test('空のハブで、最初の保存の前に本を足して記事の画面�
         return route.fallback();
     });
     await bootAppForTest(page);
-    const initDlg = page.locator('.cfm-overlay', { hasText: '初期化しますか' });
-    await expect(initDlg).toBeVisible({ timeout: 15_000 });
-    await initDlg.locator('.cfm-ok').click();
-    await expect(initDlg).toBeHidden();
+    // 端末にもアカウントにも何も無いので、聞かずに初期化が始まる (イシュー#1166)
     await expect.poll(() => heldPuts).toBeGreaterThan(0); // 初期化の書き込みが始まって止まっている = 読込も保存もまだ
     try {
         await addBookByUi(page, BOOK);

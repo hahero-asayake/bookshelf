@@ -100,8 +100,9 @@ async function bootEmptyGitHub(page) {
 }
 
 for (const target of [
-    { name: 'ハブ', boot: bootEmptyHub, writes: 'https://mockhub.test/data/**' },
-    { name: 'GitHub', boot: bootEmptyGitHub, writes: 'https://api.github.com/**' }
+    // ハブは、端末にもアカウントにも何も無い時は聞かずに初期化する (イシュー#1166)
+    { name: 'ハブ', boot: bootEmptyHub, writes: 'https://mockhub.test/data/**', asks: false },
+    { name: 'GitHub', boot: bootEmptyGitHub, writes: 'https://api.github.com/**', asks: true }
 ]) {
     test(`${target.name}: 空の保存先を初期化する間、状態の欄は「読み込み中」で、読込の後に「保存済」になり、「保存できませんでした」は出ない`, async ({ page }) => {
         test.setTimeout(90_000);
@@ -110,13 +111,16 @@ for (const target of [
         const writes = await holdWritesForTest(page, target.writes);
         await bootAppForTest(page);
 
-        await expect(initDialog(page)).toBeVisible({ timeout: 15_000 });
-        // 確認を待っている間 (欄はふだん隠れているので、文字だけを見る)
-        await expect.soft(syncStatus(page), '確認を待っている間').toHaveText(LOADING);
-        await initDialog(page).locator('.cfm-ok').click();
-        await expect(initDialog(page)).toBeHidden();
+        if (target.asks) {
+            await expect(initDialog(page)).toBeVisible({ timeout: 15_000 });
+            // 確認を待っている間 (欄はふだん隠れているので、文字だけを見る)
+            await expect.soft(syncStatus(page), '確認を待っている間').toHaveText(LOADING);
+            await initDialog(page).locator('.cfm-ok').click();
+            await expect(initDialog(page)).toBeHidden();
+        }
         // 初期化の書き込みが始まって止まっている = 初期化中
-        await expect.poll(() => writes.held.count).toBeGreaterThan(0);
+        await expect.poll(() => writes.held.count, { timeout: 15_000 }).toBeGreaterThan(0);
+        if (!target.asks) await expect(page.locator('.cfm-overlay'), '聞かない').toHaveCount(0);
         await expect.soft(syncStatus(page), '初期化中').toHaveText(LOADING);
         writes.release();
 
@@ -126,7 +130,8 @@ for (const target of [
         expectLoadingThenDone(await syncStatusTexts(page), '保存済', target.name);
     });
 
-    test(`${target.name}: 初期化の確認でキャンセルすると、保存先は未設定に戻り、「保存できませんでした」と「(空)（要再接続）」は出ない`, async ({ page }) => {
+    // ハブで箱が出るのは端末に何か在る時だけ。断った後の欄は tests/e2e/login-destination-1166.spec.js と sync-empty-cancel-1150.spec.js が見る
+    if (target.asks) test(`${target.name}: 初期化の確認でキャンセルすると、保存先は未設定に戻り、「保存できませんでした」と「(空)（要再接続）」は出ない`, async ({ page }) => {
         test.setTimeout(90_000);
         await recordSyncStatusForTest(page);
         await target.boot(page);
@@ -142,7 +147,6 @@ for (const target of [
         // 読み直した後: 未設定の画面。確認は出ず、初期化もしていない
         await openSettingsByClick(page, 'sync-section');
         await expect(page.locator('#sync-method-select')).toHaveValue('hub'); // 未設定の時の選択肢 (GitHub のままではない)
-        if (target.name === 'ハブ') await expect(page.locator('#hub-use-desc')).toHaveText('現在、保存先は未設定です。');
         await expect(initDialog(page)).toHaveCount(0);
         await expect(page.locator('#sync-state-desc .ui-row-error')).toHaveCount(0);
         await expect(syncPath(page)).not.toContainText('(空)');
@@ -159,10 +163,7 @@ test('ハブ: 初期化の途中で保存先を「この端末のフォルダ」
     const writes = await holdWritesForTest(page, 'https://mockhub.test/data/**');
     await bootAppForTest(page);
 
-    await expect(initDialog(page)).toBeVisible({ timeout: 15_000 });
-    await initDialog(page).locator('.cfm-ok').click();
-    await expect(initDialog(page)).toBeHidden();
-    await expect.poll(() => writes.held.count).toBeGreaterThan(0);
+    await expect.poll(() => writes.held.count, { timeout: 15_000 }).toBeGreaterThan(0);
 
     try {
         // 設定 → 同期 → 保存先セレクトを「この端末のフォルダ」にすると、切替の確認が出て、その後ろにローカルの欄が出る

@@ -98,11 +98,8 @@ test('空のハブの初期化中に本を足しても、初期化は1回だけ�
     const putCounts = () => Object.fromEntries(INIT_FILES.map((p) => [p, puts.filter((x) => x.path === p).map((x) => (x.id ? `${x.status}:${x.id}` : x.status))]));
 
     await bootAppForTest(page);
-    const initDlg = page.locator('.cfm-overlay', { hasText: '初期化しますか' });
-    await expect(initDlg).toBeVisible({ timeout: 15_000 });
-    await initDlg.locator('.cfm-ok').click();
-    await expect(initDlg).toBeHidden();
-
+    // 端末にもアカウントにも何も無いので、聞かずに初期化が始まる (イシュー#1166)
+    await page.waitForRequest((r) => r.method() === 'PUT' && r.url().startsWith('https://mockhub.test/data/'), { timeout: 15_000 });
     // 初期化の途中 (all.json がまだ届いていない間) に、本物の操作で1冊足す
     await addBookByHand(page, BOOK1);
     const addedBeforeAllJson = !store.has('private/bookshelves/all.json');
