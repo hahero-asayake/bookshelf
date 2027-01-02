@@ -49,21 +49,21 @@ async function pushFromRow(page, hub, id) {
     const before = (hub.publishes || []).length;
     await openRowMenu(page, id);
     const item = page.locator('#art-row-menu [data-row-act="publish"]');
-    await expect(item).toHaveText('push');
+    await expect(item).toHaveText('送信');
     await item.click();
     await okUntilSent(page, hub, before);
-    await expect(page.locator('.toast', { hasText: 'pushしました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: '送信しました' })).toBeVisible();
     await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
 }
 
 test.describe('push の道 (イシュー#966)', () => {
-    test('① push の道: 札は 未push→push済→push後に変更あり→push済。取り消しは出ず、push した記事の ⋯ に管理画面で開く・送り先：ハブ', async ({ page }) => {
+    test('① push の道: 札は 未送信→送信済→送信後に変更あり→送信済。取り消しは出ず、push した記事の ⋯ に管理画面で開く・送り先：ハブ', async ({ page }) => {
         const hub = await setup(page);
         const a = await createArticle(page, '記事A966', '本文A');
         await openList(page);
-        await expect(badge(page, a)).toHaveText('未push');
+        await expect(badge(page, a)).toHaveText('未送信');
         await expect(page.locator('#art-push-dest')).toHaveText('送り先：Asayake Reads');
-        await expect(page.locator('.art-ls-item[data-filter="unpushed"] .art-ls-name')).toHaveText('未push', { useInnerText: false });
+        await expect(page.locator('.art-ls-item[data-filter="unpushed"] .art-ls-name')).toHaveText('未送信', { useInnerText: false });
 
         await expect(page.locator('#publish-pages-modal .modal-header h2')).toHaveText('記事エディタ');
         await openRowMenu(page, a);
@@ -75,7 +75,7 @@ test.describe('push の道 (イシュー#966)', () => {
         await page.keyboard.press('Escape');
 
         await pushFromRow(page, hub, a);
-        await expect(badge(page, a)).toHaveText('push済');
+        await expect(badge(page, a)).toHaveText('送信済');
         // 記事がある時も送り先の行は見える (説明の行と一緒に消さない)
         await expect(page.locator('#art-push-dest')).toBeVisible();
         // push しても取り消しは出ない (公開中の記事でも)
@@ -87,9 +87,9 @@ test.describe('push の道 (イシュー#966)', () => {
 
         await page.evaluate((id) => window.bookshelf.publishArticleStore.update(id, { blocks: [{ type: 'text', markdown: '本文A改' }] }), a);
         await runArtRenderList(page);
-        await expect(badge(page, a)).toHaveText('push後に変更あり');
+        await expect(badge(page, a)).toHaveText('送信後に変更あり');
         await pushFromRow(page, hub, a);
-        await expect(badge(page, a)).toHaveText('push済');
+        await expect(badge(page, a)).toHaveText('送信済');
         // 記事を開いた時の ⋯ にも取り消し (#art-unpublish) は出ない
         await card(page, a).locator('.pp-card-art').click();
         await expect(page.locator('#art-edit-view')).toBeVisible();
@@ -99,28 +99,28 @@ test.describe('push の道 (イシュー#966)', () => {
         await expect(page.locator('#art-unpublish')).toBeHidden();
     });
 
-    test('② まとめて push: 未push と変更ありの混在を1回の確認で送り、両方 push済。まとめての取消は出ない', async ({ page }) => {
+    test('② まとめて push: 未送信 と変更ありの混在を1回の確認で送り、両方 送信済。まとめての取消は出ない', async ({ page }) => {
         const hub = await setup(page);
         const a = await createArticle(page, '記事B966', '本文B');
         const b = await createArticle(page, '記事C966', '本文C');
         await pushFromRow(page, hub, b);
         await page.evaluate((id) => window.bookshelf.publishArticleStore.update(id, { blocks: [{ type: 'text', markdown: '本文C改' }] }), b);
         await runArtRenderList(page);
-        await expect(badge(page, b)).toHaveText('push後に変更あり');
+        await expect(badge(page, b)).toHaveText('送信後に変更あり');
 
         await page.click('#art-list-select');
         await expect(page.locator('#art-bulk-bar')).toBeVisible();
         await expect(page.locator('#art-bulk-unpublish')).toBeHidden();
-        await expect(page.locator('#art-bulk-publish')).toContainText('push');
+        await expect(page.locator('#art-bulk-publish')).toContainText('送信');
         for (const id of [a, b]) await card(page, id).locator('.pp-card-art').click();
         const before = hub.publishes.length;
         await page.click('#art-bulk-publish');
         const dlg = page.locator('.cfm-overlay');
-        await expect(dlg).toContainText('選択した2件をpushします。');
+        await expect(dlg).toContainText('選択した2件を送信します。');
         await okUntilSent(page, hub, before);
-        await expect(page.locator('.toast', { hasText: '2件をpushしました。' })).toBeVisible();
-        await expect(badge(page, a)).toHaveText('push済');
-        await expect(badge(page, b)).toHaveText('push済');
+        await expect(page.locator('.toast', { hasText: '2件を送信しました。' })).toBeVisible();
+        await expect(badge(page, a)).toHaveText('送信済');
+        await expect(badge(page, b)).toHaveText('送信済');
         // #795 の決まり: 未push は1件ずつ (1回)・変更ありの分は1回の /publish にまとめる＝計2回
         expect(hub.publishes.length - before).toBe(2);
     });

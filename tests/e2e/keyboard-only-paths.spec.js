@@ -179,7 +179,7 @@ test('公開: 左ナビの「公開」→記事の行→エディタ→公開パ
     await enterArtEdit(page);
     // #1065: 開いたらすぐ書ける。フォーカスはエディタの中に入っている (背後の一覧や BODY に残らない)
     await expectFocusIn(page, '#art-edit-view', 'エディタの中');
-    await tabTo(page, '#art-publish-header', { max: 5, exact: true, label: '「仕上げとpush」' });
+    await tabTo(page, '#art-publish-header', { max: 5, exact: true, label: '「仕上げと送信」' });
     await page.keyboard.press('Enter');
     await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
     await expectFocusIn(page, '#art-publish-modal', '公開パネル');
@@ -193,7 +193,7 @@ test('公開: 左ナビの「公開」→記事の行→エディタ→公開パ
         }
         return hub.publishes.length;
     }, { message: '公開の要求が1回届かない', timeout: 15000 }).toBe(1);
-    await expect(page.locator('.toast-success', { hasText: 'pushしました' })).toBeVisible();
+    await expect(page.locator('.toast-success', { hasText: '送信しました' })).toBeVisible();
     if (await page.locator('#art-publish-modal.show').isVisible()) await page.keyboard.press('Escape');
     await expect(page.locator('#art-publish-modal')).not.toHaveClass(/show/);
     await expectFocusIn(page, '#art-publish-header', '元の「公開」ボタン');

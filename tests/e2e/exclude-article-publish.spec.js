@@ -126,7 +126,7 @@ async function publish(page, hub) {
         return hub.publishes.length;
     }).toBeGreaterThan(before);
     const { files, index } = hub.publishes[hub.publishes.length - 1];
-    await expect(page.locator('.toast-success', { hasText: 'pushしました' }).last()).toBeVisible();
+    await expect(page.locator('.toast-success', { hasText: '送信しました' }).last()).toBeVisible();
     await page.click('#art-pub-close');
     const article = files.find(f => f.path.endsWith('/index.html'));
     return {

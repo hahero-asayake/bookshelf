@@ -36,9 +36,9 @@ async function createAndPublish(page, title) {
     await drawerBook(page, BOOK_1).tap();
     await page.locator('#art-fs-done').tap();
     await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
-    await page.getByRole('button', { name: '仕上げとpush' }).tap();
+    await page.getByRole('button', { name: '仕上げと送信' }).tap();
     await page.locator('#art-pub-go').tap();
-    await page.getByRole('button', { name: '同意してpush' }).tap();
+    await page.getByRole('button', { name: '同意して送信' }).tap();
     await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
     const url = await page.locator('#art-pub-url').textContent();

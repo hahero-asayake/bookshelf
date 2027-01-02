@@ -54,7 +54,7 @@ const face = (page) => page.locator('#art-publish-modal');
 const openFace = async (page) => {
     await page.locator('#art-publish-header').click();
     await expect(face(page)).toBeVisible();
-    await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げとpush');
+    await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げと送信');
     await expect.poll(() => page.locator('#art-fin-frame').getAttribute('data-look')).not.toBeNull(); // 出る姿が描けた
 };
 const HUB = { method: 'local', hub: { username: 'u1065', apiBase: 'https://hub.invalid', bookshelfBase: 'https://reads.invalid/u1065/' } };
@@ -115,7 +115,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await ls.locator('[data-filter="unpushed"]').click();
             await page.locator('#art-list-sheet-close').click();
             await expect(ls).toBeHidden();
-            await expect(page.locator('#art-list-count-text')).toHaveText('2件中 1件・未push');
+            await expect(page.locator('#art-list-count-text')).toHaveText('2件中 1件・未送信');
             await expect(page.locator('#art-list .pp-card')).toHaveCount(1);
             await page.locator('#art-list-clear').click();
             await expect(page.locator('#art-list .pp-card')).toHaveCount(2);
@@ -129,20 +129,20 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-list .pp-tag-head')).toHaveCount(1);
         });
 
-        test('カードの ⋯: push済は push・URL・管理画面・削除、未push は push・削除 (複製は無い)', async ({ page, context, browserName }) => {
+        test('カードの ⋯: 送信済は push・URL・管理画面・削除、未送信 は push・削除 (複製は無い)', async ({ page, context, browserName }) => {
             const canRead = browserName === 'chromium'; // webkit はクリップボードを読む許可を渡せない＝押した後の知らせが出る所までを見る
             if (canRead) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
             await boot(page, FIN, HUB);
             const more = (id) => page.locator(`#art-list .pp-card[data-id="${id}"] .pp-row-more`);
             const items = page.locator('#art-row-menu .art-more-item:visible');
             await more('p1').click();
-            await expect(items).toHaveText(['push', '記事の URL をコピー', '管理画面で開く', '削除']);
+            await expect(items).toHaveText(['送信', '記事の URL をコピー', '管理画面で開く', '削除']);
             await page.locator('#art-row-menu [data-row-act="url"]').click();
             if (canRead) await expect(page.locator('.toast', { hasText: '記事の URL をコピーしました。' })).toBeVisible();
             else await expect(page.locator('.toast').first()).toBeVisible();
             if (canRead) expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://reads.invalid/u1065/pubp1xxxxx/');
             await more('d1').click();
-            await expect(items).toHaveText(['push', '削除']);
+            await expect(items).toHaveText(['送信', '削除']);
         });
 
         test('送り先の設定: 一覧から開き、GitHub に替えると欄が出て保存される。Esc と戻るはこの画面だけを閉じる', async ({ page }) => {
@@ -174,7 +174,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-list')).toBeVisible();
         });
 
-        test('送り先の設定: 「仕上げとpush」の送り先の行からも開き、替えると面の行と広告の字が変わる', async ({ page }) => {
+        test('送り先の設定: 「仕上げと送信」の送り先の行からも開き、替えると面の行と広告の字が変わる', async ({ page }) => {
             await boot(page, FIN, HUB);
             await openCard(page, 'p1');
             await openFace(page);

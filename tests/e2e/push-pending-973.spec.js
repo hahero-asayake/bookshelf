@@ -32,13 +32,13 @@ async function pushFromRow(page, hub, id) {
     const before = (hub.publishes || []).length;
     await page.locator(`#art-list .pp-card[data-id="${id}"] [data-act="more"]`).click();
     const item = page.locator('#art-row-menu [data-row-act="publish"]');
-    await expect(item).toHaveText('push');
+    await expect(item).toHaveText('送信');
     await item.click();
     await expect.poll(async () => {
         if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
         return (hub.publishes || []).length;
     }).toBeGreaterThan(before);
-    await expect(page.locator('.toast', { hasText: 'pushしました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: '送信しました' })).toBeVisible();
 }
 
 test.describe('push の道の公開待ちの知らせ (イシュー#973)', () => {
@@ -71,7 +71,7 @@ test.describe('push の道の公開待ちの知らせ (イシュー#973)', () =>
             if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
             return (hub.publishes || []).length - before;
         }).toBe(2);
-        await expect(page.locator('.toast', { hasText: '2件をpushしました。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '2件を送信しました。' })).toBeVisible();
         await expect(page.locator('.toast', { hasText: PENDING_NAME })).toBeVisible();
         await expect(page.locator('.toast', { hasText: '公開待ち' })).toHaveCount(1);
     });

@@ -124,7 +124,7 @@ test.describe('送り先の格下げ (公開パネルの「送り先」)', () =>
         await openPublishTargetEdit(page);
         await page.selectOption('#publish-target-select', 'hub');
         const warn = page.locator('#publish-switch-warn');
-        await expect(warn).toHaveText('前にpushした記事が、自分の GitHub に残っています。アプリからは消せないので、GitHub のリポジトリで消します。');
+        await expect(warn).toHaveText('前に送信した記事が、自分の GitHub に残っています。アプリからは消せないので、GitHub のリポジトリで消します。');
         await expect(warn.locator('a')).toHaveCount(0);
     });
 

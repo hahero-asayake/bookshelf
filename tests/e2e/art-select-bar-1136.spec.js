@@ -127,7 +127,7 @@ for (const width of [1280, 390]) {
             await pick(page, 1, 3);
             await page.locator('#art-bulk-publish').click();
             await ok(page);
-            await expectToastAboveBar(page, '2件をpushしました。');
+            await expectToastAboveBar(page, '2件を送信しました。');
             await expectAfterOp(page);
             await pick(page, 2, 4);
             await page.locator('#art-bulk-delete').click();
@@ -139,19 +139,19 @@ for (const width of [1280, 390]) {
             expect(errors).toEqual([]);
         });
 
-        test('未pushとpush済が混ざった削除は、未pushの記事だけに効く。push済だけなら押せない', async ({ page }) => {
+        test('未送信と送信済が混ざった削除は、未送信の記事だけに効く。送信済だけなら押せない', async ({ page }) => {
             await boot(page, { width });
             await start(page);
             await expect(page.locator('#art-bulk-note')).toBeHidden();
             await pick(page, 3);
-            await expect(page.locator('#art-bulk-note')).toHaveText('push済の記事は、まとめて削除できません。');
+            await expect(page.locator('#art-bulk-note')).toHaveText('送信済の記事は、まとめて削除できません。');
             await expect(page.locator('#art-bulk-delete')).toBeDisabled();
             await pick(page, 5, 2);
             await expectCount(page, 3);
             await expect(page.locator('#art-bulk-note')).toBeVisible();
             await page.locator('#art-bulk-delete').click();
             await expect(page.locator('.cfm-overlay')).toContainText('1件の記事を削除します。取り消せません。');
-            await expect(page.locator('.cfm-overlay')).toContainText('push済の2件は削除しません。');
+            await expect(page.locator('.cfm-overlay')).toContainText('送信済の2件は削除しません。');
             await ok(page);
             await expectToastAboveBar(page, '1件を削除しました。');
             await expectAfterOp(page);
@@ -178,14 +178,14 @@ for (const width of [1280, 390]) {
             await expect(page.locator('#publish-pages-modal')).toBeHidden();
         });
 
-        test('pushが途中で失敗した時は、送れなかった記事だけが選択したまま残り、帯と知らせの件数が合う', async ({ page }) => {
+        test('送信が途中で失敗した時は、送れなかった記事だけが選択したまま残り、帯と知らせの件数が合う', async ({ page }) => {
             await boot(page, { width });
             await start(page);
             await pick(page, 1, 2, 4, 5); // 5 は push済＝残った時に理由の行が出て、帯が1行高くなる
             await page.evaluate(() => { window.t1136.failAt = 2; });
             await page.locator('#art-bulk-publish').click();
             await ok(page);
-            await expectToastAboveBar(page, '4件中1件をpushし、「見本の記事2」で止まりました（残りは選択したまま）。');
+            await expectToastAboveBar(page, '4件中1件を送信し、「見本の記事2」で止まりました（残りは選択したまま）。');
             await expect(page.locator('#art-bulk-note')).toBeVisible();
             await expectCount(page, 4 - 1);
             expect(await markedIds(page)).toEqual(['a2', 'a4', 'a5']);

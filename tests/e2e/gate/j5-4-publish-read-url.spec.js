@@ -53,13 +53,13 @@ test('@gate J5-4 記事を公開し、公開パネルの公開URLを開くと題
         await expect(canvas(page).locator('section.art-cv-blk').first()).toContainText(BOOK_1);
     });
 
-    await test.step('操作: 「仕上げとpush」から公開パネルを開いて送る', async () => {
+    await test.step('操作: 「仕上げと送信」から公開パネルを開いて送る', async () => {
         // #1065: 390幅でも PC と同じ、頭の「仕上げとpush」から公開する
-        await page.getByRole('button', { name: '仕上げとpush' }).tap();
+        await page.getByRole('button', { name: '仕上げと送信' }).tap();
         await expect(page.locator('#art-publish-modal')).toBeVisible();
         await page.locator('#art-pub-go').tap();
         // 無料プランでは、初めての公開の前に運営のアフィリエイト ID が付くことの確認が出る
-        await page.getByRole('button', { name: '同意してpush' }).tap();
+        await page.getByRole('button', { name: '同意して送信' }).tap();
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
     });
 

@@ -3,6 +3,8 @@
 //   _local/ui-strings.md        textlint 用 (legal 以外・同じ文言は1行)
 //   _local/ui-strings-legal.md  textlint 用 (legal・合否に入れない)
 //   _local/ui-strings.json      場所つきの全件 { text, src: "ファイル:行", kind, via }
+// 日本語を含まない字は拾わない。例外は「push」(画面に出さない語・イシュー#1143)：HTML の字と属性、JS の中で画面の字だと分かる所
+// (toast・title・okLabel など・HTML の断片) では「push」だけの字も拾い、lint:terms が落とす。JS の中の値の 'push' (履歴の操作など) は拾わない。
 // 使い方: node scripts/extract-ui-strings.mjs [--root=<リポジトリ>] [--out=<出力先>]
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -17,6 +19,7 @@ const ROOT = resolve(arg('root', '.'));
 const OUT = resolve(arg('out', join(ROOT, '_local')));
 
 const JP = /[ぁ-んァ-ヶ一-龥]/;
+const PUSH = /push/i;
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
 // 公開ページを組み立てるファイル (kind=public。head のメタは ogp)
 const PUBLIC_JS = new Set(['js/publish-article-generator.js']);
@@ -30,18 +33,19 @@ const TAG_SEP = '\u0001';   // タグの跡 (文言を分けるが行は進め�
 const SOFT_BREAK = '\u0002'; // 文字列の中の \n (文言を分けるが行は進めない)
 
 const all = [];
-function addOne(kind, via, src, text) {
+// shown: 画面に出ると分かっている字 (「push」だけの字も拾う)
+function addOne(kind, via, src, text, shown) {
     let t = String(text).replace(/\s+/g, ' ').trim();
     if (t.includes('${')) t = t.slice(0, t.indexOf('${')).trim();   // 途中で切れたテンプレートは前半のみ
     if (t.length < 2) return;
-    if (!JP.test(t.replace(/〈値〉/g, ''))) return;                 // 日本語を含む文言のみ (〈値〉は除いて判定)
+    if (!JP.test(t.replace(/〈値〉/g, '')) && !(shown && PUSH.test(t))) return;   // 日本語を含む文言のみ (〈値〉は除いて判定)
     all.push({ text: t, src, kind, via });
 }
 // text の中の改行で行番号を進めながら、タグの跡と \n で分けて登録する
-function addLines(kind, via, rel, baseLine, text) {
+function addLines(kind, via, rel, baseLine, text, shown = false) {
     let line = baseLine;
     for (const row of String(text).split('\n')) {
-        for (const seg of row.split(/[\u0001\u0002]/)) addOne(kind, via, `${rel}:${line}`, seg);
+        for (const seg of row.split(/[\u0001\u0002]/)) addOne(kind, via, `${rel}:${line}`, seg, shown);
         line++;
     }
 }
@@ -64,10 +68,10 @@ function extractHtmlFile(rel, kind) {
         for (let n = walker.nextNode(); n; n = walker.nextNode()) {
             const tag = n.parentElement?.tagName;
             if (tag === 'SCRIPT' || tag === 'STYLE') continue;
-            addLines(kind, 'text', rel, lineOf(n) || lineOf(n.parentElement), n.textContent);
+            addLines(kind, 'text', rel, lineOf(n) || lineOf(n.parentElement), n.textContent, true);
         }
         for (const el of root.querySelectorAll(ATTRS.map((a) => `[${a}]`).join(','))) {
-            for (const a of ATTRS) if (el.getAttribute(a)) addLines(kind, `attr:${a}`, rel, lineOf(el), el.getAttribute(a));
+            for (const a of ATTRS) if (el.getAttribute(a)) addLines(kind, `attr:${a}`, rel, lineOf(el), el.getAttribute(a), true);
         }
     };
     if (doc.body) walk(doc.body);
@@ -166,7 +170,7 @@ function addHtmlFragment(kind, rel, baseLine, value) {
         if (content && (key === 'description' || key.startsWith('og:') || key.startsWith('twitter:'))) addLines('ogp', `meta:${key}`, rel, at(m.index), content);
     }
     const attrRe = /(?:^|[\s"'])(placeholder|title|aria-label|alt)\s*=\s*(["'])([\s\S]*?)\2/g;
-    while ((m = attrRe.exec(value))) addLines(kind, `attr:${m[1]}`, rel, at(m.index), m[3].replace(/\n/g, ' '));
+    while ((m = attrRe.exec(value))) addLines(kind, `attr:${m[1]}`, rel, at(m.index), m[3].replace(/\n/g, ' '), true);
     const keepLines = (s) => TAG_SEP + s.replace(/[^\n]/g, '');   // 消す部分の改行は残す (行番号をずらさない)
     const text = value
         .replace(/<title>[\s\S]*?<\/title>/g, keepLines)
@@ -174,7 +178,7 @@ function addHtmlFragment(kind, rel, baseLine, value) {
         .replace(/<[^<>]*>/g, keepLines)
         .replace(/^[^<>\n]*>/, keepLines)      // 先頭に残った閉じかけのタグ
         .replace(/<[^<>]*$/, keepLines);       // 末尾に残った開きかけのタグ
-    addLines(kind, 'html', rel, baseLine, text);
+    addLines(kind, 'html', rel, baseLine, text, true);
 }
 
 // 文字列の中身が JS のプログラム (取込ブックマークの本体・通報ページのスクリプト) かどうか
@@ -194,7 +198,7 @@ function addLiteral(rel, kind, via, baseLine, rawValue) {
         return;
     }
     if (/<\/?[A-Za-z!][^<>]*>/.test(value)) addHtmlFragment(kind, rel, baseLine, value);
-    else addLines(kind, via, rel, baseLine, value);
+    else addLines(kind, via, rel, baseLine, value, via !== 'literal');
 }
 
 function extractJsFile(rel) {
@@ -204,7 +208,7 @@ function extractJsFile(rel) {
     const lineAt = (pos) => { let lo = 0, hi = lineStarts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid] <= pos) lo = mid; else hi = mid - 1; } return lo + 1; };
     const baseKind = PUBLIC_JS.has(rel) ? 'public' : (EXTRA_DIRS.some((d) => rel.startsWith(`${d.dir}/`)) ? 'error' : 'app');
     for (const { raw, start } of scanJs(code)) {
-        if (!JP.test(raw)) continue;
+        if (!JP.test(raw) && !PUSH.test(raw)) continue;
         const before = code.slice(Math.max(0, start - 160), start);
         if (/console\.\w+\([^;]*$/.test(before)) continue;   // 開発者向けのログは利用者に出ない
         if (/(?:^|[\s{,(])keywords\s*:\s*$/.test(before)) continue;   // ⌘K の検索用の語 (画面に出ない)
@@ -213,6 +217,7 @@ function extractJsFile(rel) {
         if ((m = before.match(/(?:^|[^\w$])(toast|confirm|alert)\(\s*$/))) via = m[1];
         else if (/[A-Za-z]*Error\(\s*$/.test(before)) via = 'error';
         else if ((m = before.match(/(?:^|[\s{,(])["']?(title|message|okLabel|cancelLabel|error|label|placeholder|hint|description)["']?\s*:\s*$/))) via = m[1];
+        else if (PUSH.test(raw) && (m = before.match(/(?:\.(textContent|innerText|title|placeholder|ariaLabel)\s*=\s*|setAttribute\(\s*['"](title|aria-label|placeholder|alt)['"]\s*,\s*)$/))) via = m[1] || m[2];
         const kind = via === 'error' ? 'error' : baseKind;
         addLiteral(rel, kind, via, lineAt(start), unescapeJs(raw));
     }

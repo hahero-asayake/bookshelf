@@ -145,7 +145,7 @@ async function goToAccountFromNeeds(page) {
     await openPublishPanel(page);
     await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
     await expect(page.locator('#art-pub-go')).toBeDisabled();
-    await expect(page.locator('#art-pub-check-sum')).toContainText('pushできません。あと1つ：ユーザー名');
+    await expect(page.locator('#art-pub-check-sum')).toContainText('送信できません。あと1つ：ユーザー名');
     const row = page.locator('.art-pub-check-row[data-check="username"]');
     await expect(row).toContainText('ユーザー名');
     await row.click();

@@ -116,7 +116,7 @@ test.describe('標準プラグインの本物を起動の読込から通す (イ
         // #1065: タグの行は「仕上げとpush」の面に在る。その面の文字も測る
         await openArtPublishFace(page);
         await page.waitForTimeout(200);
-        expect(await measure('#art-publish-modal', '仕上げとpush'), '仕上げとpushで測った数').toBeGreaterThan(0);
+        expect(await measure('#art-publish-modal', '仕上げと送信'), '仕上げと送信で測った数').toBeGreaterThan(0);
         const row = page.locator('#art-tag-row');
         await expect(row).toBeVisible();
         await page.waitForTimeout(200);

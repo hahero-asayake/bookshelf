@@ -188,7 +188,7 @@ test.describe('A7: 記事の一覧で開く・複製・削除(77件表・今の�
             await page.click('#art-back');
             await expect(page.locator('#art-list-view')).toBeVisible();
             await expect(page.locator('#art-list .pp-row')).toHaveCount(1);
-            await expect(page.locator('#art-list .pp-status-on')).toHaveText('push済'); // 今の振る舞い
+            await expect(page.locator('#art-list .pp-status-on')).toHaveText('送信済'); // 今の振る舞い
 
             // A7-開く: 一覧の「編集」ボタンでエディタへ戻る。
             await page.locator('#art-list [data-act="edit"]').first().click();
@@ -202,8 +202,8 @@ test.describe('A7: 記事の一覧で開く・複製・削除(77件表・今の�
             await page.click('#art-dup');
             await expect(page.locator('#art-list-view')).toBeVisible();
             await expect(page.locator('#art-list .pp-row')).toHaveCount(2);
-            await expect(page.locator('#art-list .pp-status-off')).toHaveText('未push');
-            await expect(page.locator('#art-list .pp-status-on')).toHaveText('push済');
+            await expect(page.locator('#art-list .pp-status-off')).toHaveText('未送信');
+            await expect(page.locator('#art-list .pp-status-on')).toHaveText('送信済');
 
             // A7-削除: 複製した方(未push)を開いて⋯メニュー→「削除」→確認ダイアログでOK。
             await page.locator('#art-list .pp-row', { has: page.locator('.pp-status-off') }).locator('[data-act="edit"]').first().click();
@@ -217,7 +217,7 @@ test.describe('A7: 記事の一覧で開く・複製・削除(77件表・今の�
             await expect(page.locator('#art-list-view')).toBeVisible();
             // 状態が一覧に反映される(今の振る舞い): 1件削除されて残り1件
             await expect(page.locator('#art-list .pp-row')).toHaveCount(1);
-            await expect(page.locator('#art-list .pp-status-on')).toHaveText('push済');
+            await expect(page.locator('#art-list .pp-status-on')).toHaveText('送信済');
         });
     }
 });

@@ -197,12 +197,12 @@ async function createArticleWithBook(page, title) {
 
 const PUBLISHED_PATH = 'private/publish/published.json';
 const BUSY_TITLE = '前の操作が終わるまで押せません';
-const STATUS_RESTORED = /^(✓ 保存済み \d{1,2}:\d{2}|保存しました|● push後に変更あり)$/;
+const STATUS_RESTORED = /^(✓ 保存済み \d{1,2}:\d{2}|保存しました|● 送信後に変更あり)$/;
 
 async function publishFromList(page, id) {
     await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
     // 成功の知らせは操作の最後 (finally の直前) に出る＝これを合図に終わりを待つ (内部の in-flight は読まない)
-    await expect(page.locator('.toast-success', { hasText: 'pushしました' })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.toast-success', { hasText: '送信しました' })).toBeVisible({ timeout: 15000 });
 }
 async function openEditMore(page) {
     await page.click('#art-more-btn');
@@ -216,7 +216,7 @@ const articleOf = (page, id) => page.evaluate((id) => window.bookshelf.publishAr
 
 test.beforeEach(() => { Object.assign(M, { slow: false, log: [], holdPath: null, held: false, release: null, failPublish: false }); });
 
-test('② 一覧の⋯・書込4秒: push済の記事の削除の /publish の直後に⋯を開くと［push］［削除］が押せない見た目と理由で見える→終わると一覧から消える', async ({ page }) => {
+test('② 一覧の⋯・書込4秒: 送信済の記事の削除の /publish の直後に⋯を開くと［送信］［削除］が押せない見た目と理由で見える→終わると一覧から消える', async ({ page }) => {
     test.setTimeout(120000);
     const { errors, getPublishCount } = await bootApp(page);
     const id = await createArticleWithBook(page, '一覧の途中の削除906');
@@ -241,7 +241,7 @@ test('② 一覧の⋯・書込4秒: push済の記事の削除の /publish の�
     expect(errors).toEqual([]);
 });
 
-test('③ 削除が失敗しても、押せない見た目が解けて状態の行が戻り、記事は push済のまま残る', async ({ page }) => {
+test('③ 削除が失敗しても、押せない見た目が解けて状態の行が戻り、記事は 送信済のまま残る', async ({ page }) => {
     test.setTimeout(120000);
     const { errors } = await bootApp(page);
     const id = await createArticleWithBook(page, '失敗の後906');
@@ -261,7 +261,7 @@ test('③ 削除が失敗しても、押せない見た目が解けて状態の�
     void errors; // 失敗の console.error は意図どおり
 });
 
-test('④ push の途中に記事を開くと「pushしています…」と押せない見た目→終わると保存の状態へ戻る', async ({ page }) => {
+test('④ push の途中に記事を開くと「送信しています…」と押せない見た目→終わると保存の状態へ戻る', async ({ page }) => {
     test.setTimeout(120000);
     const { errors } = await bootApp(page);
     const id = await createArticleWithBook(page, 'push の途中906');
@@ -269,13 +269,13 @@ test('④ push の途中に記事を開くと「pushしています…」と押�
     await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
     await expect.poll(() => M.held, { timeout: 30000 }).toBe(true);
     await openArtEditor(page, id);
-    await expect(page.locator('#art-save-status')).toHaveText('pushしています…');
+    await expect(page.locator('#art-save-status')).toHaveText('送信しています…');
     await openEditMore(page);
     await expect(page.locator('#art-del')).toBeDisabled();
     await expect(page.locator('#art-del')).toHaveAttribute('title', BUSY_TITLE);
     await page.keyboard.press('Escape');
     M.holdPath = null; M.release();
-    await expect(page.locator('.toast-success', { hasText: 'pushしました' })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.toast-success', { hasText: '送信しました' })).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#art-save-status')).toHaveText(STATUS_RESTORED);
     await openEditMore(page);
     await expect(page.locator('#art-del')).toBeEnabled();

@@ -111,7 +111,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
     test.describe(`エディタは開いたらすぐ書ける (イシュー#1065 artFinish・${vp.name})`, () => {
         test.use({ viewport: { width: vp.width, height: vp.height } });
 
-        test('新しい記事: 開いた時から書ける状態・頭は題 (読むだけ) と［仕上げとpush］・題は記事の中で打つと頭も変わる・変えた直後に「保存済み」が見える', async ({ page }) => {
+        test('新しい記事: 開いた時から書ける状態・頭は題 (読むだけ) と［仕上げと送信］・題は記事の中で打つと頭も変わる・変えた直後に「保存済み」が見える', async ({ page }) => {
             await boot(page, { artFinish: '1' });
             await page.locator('#art-new').click();
             await expect(view(page)).toBeVisible();
@@ -124,7 +124,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-title-text')).toBeVisible();
             await expect(page.locator('#art-title-text')).toHaveText('無題の記事');
             await expect(page.locator('#art-publish-header')).toBeVisible();
-            await expect(page.locator('#art-publish-header')).toHaveText('仕上げとpush');
+            await expect(page.locator('#art-publish-header')).toHaveText('仕上げと送信');
             await expect(page.locator('#art-edit-view .art-hd .btn-primary:visible')).toHaveCount(1);
             // 題は記事の中で打つ (［編集］を押さずに打てる)
             await canvas(page).locator('h1').first().click();
@@ -141,7 +141,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             expect((await stored(page, id)).title).toBe('月の裏側の図書館');
         });
 
-        test('push済みの記事を開いて、何も変えずに ← で一覧へ戻っても updatedAt は変わらない', async ({ page }) => {
+        test('送信済の記事を開いて、何も変えずに ← で一覧へ戻っても updatedAt は変わらない', async ({ page }) => {
             await boot(page, { artFinish: '1' });
             const before = await stored(page, 'p1');
             await openCard(page, 'p1');
@@ -279,7 +279,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect.poll(ring).toBe(true);
         });
 
-        test('記事の ⋯: 未push は 複製・戻す・削除。push済みは URL のコピーと管理画面 (送り先が GitHub の時は管理画面なし)。push は無い', async ({ page }) => {
+        test('記事の ⋯: 未送信 は 複製・戻す・削除。送信済は URL のコピーと管理画面 (送り先が GitHub の時は管理画面なし)。push は無い', async ({ page }) => {
             await boot(page, FIN, HUB);
             await openCard(page, 'd1');
             await openMenu(page);
@@ -303,7 +303,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-tag-row')).toBeHidden(); // タグの行は題の下に出さない
         });
 
-        test('記事の ⋯: 送り先が GitHub の push済みは、GitHub の URL をコピーでき、管理画面は出ない', async ({ page }) => {
+        test('記事の ⋯: 送り先が GitHub の 送信済は、GitHub の URL をコピーでき、管理画面は出ない', async ({ page }) => {
             await boot(page, FIN, GITHUB);
             await openCard(page, 'p1');
             await openMenu(page);
@@ -336,7 +336,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             expect(after.theme).toEqual(before.theme);
             expect(after.tags).toEqual(before.tags);
             expect(after.updatedAt).toBeGreaterThan(before.updatedAt);
-            await expect(page.locator('#art-save-status')).toHaveText('● push後に変更あり', { timeout: 10000 });
+            await expect(page.locator('#art-save-status')).toHaveText('● 送信後に変更あり', { timeout: 10000 });
             await openMenu(page);
             await expect(page.locator('#art-revert')).toHaveAttribute('aria-disabled', 'true');
             await page.keyboard.press('Escape');
@@ -383,7 +383,9 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-title-text')).toBeHidden();
             await page.locator('#art-mode-edit').click();
             await expect(view(page)).toHaveAttribute('data-art-mode', 'edit');
-            await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('push');
+            await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('送信');
+            await expect(page.locator('#art-publish-header')).toHaveAttribute('title', '送信');
+            await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', '送信');
             await expect(canvas(page).locator('.art-cv-ins-btn').first()).toHaveText('ここに追加');
             await expect(page.locator('#art-needs')).toBeHidden();
             await openMenu(page);

@@ -127,7 +127,7 @@ test.describe('名前が未設定でも、入口は読む場の管理画面を�
         { name: 'URL の名前は在る・公開名義が未設定', opts: { publicName: false }, row: 'Asayake Reads（名前は未設定）', line: '名前は未設定' },
         { name: 'どちらも未設定', opts: { username: null, publicName: false }, row: 'Asayake Reads（名前は未設定）', line: '名前は未設定' },
     ]) {
-        test(`「仕上げとpush」の送り先の行と「送り先の設定」の名前・管理画面の入口: ${name}`, async ({ page }) => {
+        test(`「仕上げと送信」の送り先の行と「送り先の設定」の名前・管理画面の入口: ${name}`, async ({ page }) => {
             await setup(page, opts);
             await openPublishPanelOfNewArticle(page);
             // #1065: 名前は送り先の行の今の値に出て、管理画面の入口は押して開く「送り先の設定」の中

@@ -59,7 +59,7 @@ const face = (page) => page.locator('#art-publish-modal');
 const openFace = async (page) => {
     await page.locator('#art-publish-header').click();
     await expect(face(page)).toBeVisible();
-    await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げとpush');
+    await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げと送信');
     await expect.poll(() => page.locator('#art-fin-frame').getAttribute('data-look')).not.toBeNull(); // 出る姿が描けた
 };
 // p1 に本を1冊入れて、push を止める物が無い記事にする (タグは付けない＝確認が残る)
@@ -80,18 +80,18 @@ const faceRects = (page) => page.evaluate(() => {
 const frameText = (page) => page.frameLocator('#art-fin-frame').locator('body');
 
 for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマホ 390', width: 390, height: 844 }]) {
-    test.describe(`「仕上げとpush」の面 (イシュー#1065 artFinish・${vp.name})`, () => {
+    test.describe(`「仕上げと送信」の面 (イシュー#1065 artFinish・${vp.name})`, () => {
         test.use({ viewport: { width: vp.width, height: vp.height } });
 
-        test('足りない物が在る時は［pushする］が押せず、理由が見える。行を押すとエディタへ戻る', async ({ page }) => {
+        test('足りない物が在る時は［送信する］が押せず、理由が見える。行を押すとエディタへ戻る', async ({ page }) => {
             await boot(page, FIN);
             await openCard(page, 'd1');
             await expect(view(page)).toBeVisible();
             await page.locator('#art-publish-header').click();
             await expect(face(page)).toBeVisible();
-            await expect(page.locator('#art-fin-note')).toHaveText('ここで変えた事は、pushしなくても残ります。');
+            await expect(page.locator('#art-fin-note')).toHaveText('ここで変えた事は、送信しなくても残ります。');
             await expect(page.locator('#art-pub-go')).toBeDisabled();
-            await expect(page.locator('#art-pub-check-sum')).toContainText('pushできません。あと1つ：本');
+            await expect(page.locator('#art-pub-check-sum')).toContainText('送信できません。あと1つ：本');
             const row = page.locator('.art-pub-check-row[data-check="books"]');
             await expect(row).toBeVisible();
             await expect(row).toContainText('本がありません');
@@ -100,7 +100,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(view(page)).toBeVisible();
         });
 
-        test('見た目を替えると出る姿がその場で変わり、pushせずに戻っても残る。選ぶ間も出る姿が見える', async ({ page }) => {
+        test('見た目を替えると出る姿がその場で変わり、送信せずに戻っても残る。選ぶ間も出る姿が見える', async ({ page }) => {
             await boot(page, FIN);
             await openCard(page, 'p1');
             await openFace(page);
@@ -150,7 +150,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             expect(after.lastBuiltAt).toBe(before.lastBuiltAt);
         });
 
-        test('タグは面の行から付け、［完了］で面へ戻る。pushせずにエディタへ戻っても残る。Esc は上の段だけ閉じる', async ({ page }) => {
+        test('タグは面の行から付け、［完了］で面へ戻る。送信せずにエディタへ戻っても残る。Esc は上の段だけ閉じる', async ({ page }) => {
             await boot(page, FIN);
             await openCard(page, 'p1');
             await openFace(page);
@@ -200,7 +200,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(face(page)).toBeHidden();
         });
 
-        test('push すると同じ面が「pushしました」に変わり、記事の URL が上に出る。［一覧へ］で一覧へ帰る', async ({ page }) => {
+        test('push すると同じ面が「送信しました」に変わり、記事の URL が上に出る。［一覧へ］で一覧へ帰る', async ({ page }) => {
             const hub = createHubStateForTest();
             seedHubDataForTest(hub);
             await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
@@ -227,9 +227,9 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await page.locator('#art-ad-sheet-done').click();
             await expect(page.locator('#art-pub-go')).toBeEnabled();
             await page.locator('#art-pub-go').click();
-            await page.getByRole('button', { name: '同意してpush' }).click();
+            await page.getByRole('button', { name: '同意して送信' }).click();
             await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
-            await expect(page.locator('#art-pub-title-text')).toHaveText('pushしました');
+            await expect(page.locator('#art-pub-title-text')).toHaveText('送信しました');
             await expect(page.locator('#art-pub-url')).toHaveText(/^https:\/\/bookshelf\.asayake\.org\/hahero\/[^/]+\/$/);
             await expect(page.locator('#art-pub-url')).toBeInViewport();
             await expect(page.locator('#art-fin-admin a')).toBeVisible();
@@ -273,7 +273,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await page.evaluate(() => window.bookshelf.openPublishPagesModal());
             await openCard(page, 'd1'); // 足りない物が在る
             await openFace(page);
-            await expect(page.locator('#art-pub-check-sum')).toContainText('pushできません');
+            await expect(page.locator('#art-pub-check-sum')).toContainText('送信できません');
             await same();
             for (const k of ['books', 'tags']) await expect(page.locator(`.art-pub-check-row[data-check="${k}"] .art-pub-check-go svg`)).toBeVisible();
             await page.locator('.art-fin-ok > summary').click();
@@ -286,10 +286,10 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-pub-go')).toBeEnabled();
             await same();
             await page.locator('#art-pub-go').click();
-            await page.getByRole('button', { name: '同意してpush' }).click();
+            await page.getByRole('button', { name: '同意して送信' }).click();
             await expect(page.locator('.toast-error').first()).toBeVisible({ timeout: 20000 });
             await expect(face(page)).toBeVisible();
-            await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げとpush');
+            await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げと送信');
             await same();
         });
 
@@ -313,7 +313,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             expect(bad).toEqual([]);
         });
 
-        test('足りない物が無い記事は、送らずに 題・4行・［pushする］が1画面に入り、重ならない', async ({ page }) => {
+        test('足りない物が無い記事は、送らずに 題・4行・［送信する］が1画面に入り、重ならない', async ({ page }) => {
             await boot(page, FIN);
             await giveBook(page);
             for (const h of vp.width <= 900 ? [vp.height, 664] : [vp.height]) {
@@ -401,7 +401,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await openCard(page, 'p1');
             await expect(page.locator('#art-needs')).toHaveText('あと1つ：リポジトリ');
             await page.locator('#art-publish-header').click();
-            await expect(page.locator('#art-pub-check-sum')).toContainText('pushできません。あと1つ：リポジトリ');
+            await expect(page.locator('#art-pub-check-sum')).toContainText('送信できません。あと1つ：リポジトリ');
             await expect(page.locator('#art-pub-go')).toBeDisabled();
             await page.locator('.art-pub-check-row[data-check="repo"]').click();
             await expect(page.locator('#art-target-sheet')).toBeVisible();

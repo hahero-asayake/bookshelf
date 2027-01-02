@@ -46,9 +46,9 @@ test('@gate J5-3 記事に本を置いてプレビューを開くと、題名と
         await expect(editView(page)).toHaveAttribute('data-art-mode', 'edit');
     });
 
-    await test.step('操作: 「仕上げとpush」を押して、出る姿を開く', async () => {
+    await test.step('操作: 「仕上げと送信」を押して、出る姿を開く', async () => {
         // #1065: 出る姿 (push した後の見た目) は「仕上げとpush」の面にいつも出ている
-        await page.getByRole('button', { name: '仕上げとpush' }).tap();
+        await page.getByRole('button', { name: '仕上げと送信' }).tap();
         await expect(page.locator('#art-fin-frame')).toBeVisible();
     });
 

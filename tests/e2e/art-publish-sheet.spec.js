@@ -148,7 +148,7 @@ test.describe("前の形 (artFinish='0') スマホ幅 (390×844): 中身の高�
         await setup(page, { touch: true });
         await openPanel(page, true);
         await page.locator('#art-pub-go').tap();
-        await page.getByRole('button', { name: '同意してpush' }).tap();
+        await page.getByRole('button', { name: '同意して送信' }).tap();
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
         await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
         await expect(page.locator('#art-pub-url')).toBeInViewport();
@@ -259,7 +259,7 @@ test.describe("前の形 (artFinish='0') PC 幅 (1280×800): 出し方は変え�
         await setup(page, { touch: false });
         await openPanel(page, false);
         await page.locator('#art-pub-go').click();
-        await page.getByRole('button', { name: '同意してpush' }).click();
+        await page.getByRole('button', { name: '同意して送信' }).click();
         await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
         await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
         await expect(page.locator('#art-pub-url')).toBeInViewport();
@@ -280,13 +280,13 @@ for (const { name, viewport, touch } of [
     { name: 'スマホ幅 (390×844)', viewport: { width: 390, height: 844 }, touch: true },
     { name: 'PC 幅 (1280×800)', viewport: { width: 1280, height: 800 }, touch: false },
 ]) {
-    test.describe(`仕上げとpush ${name}`, () => {
+    test.describe(`仕上げと送信 ${name}`, () => {
         test.use(touch ? { viewport, hasTouch: true, isMobile: true, userAgent: IPHONE_UA } : { viewport });
         test.beforeEach(({}, testInfo) => {
             test.skip(!touch && testInfo.project.name === 'webkit', 'webkit project は iPhone 13 (スマホ幅の件だけ流す)');
         });
 
-        test('開く: 画面いっぱい・← は左上・［pushする］は画面内', async ({ page }) => {
+        test('開く: 画面いっぱい・← は左上・［送信する］は画面内', async ({ page }) => {
             await setup(page, { touch, finish: '1' });
             await openPanel(page, touch);
             const g = await expectFullFace(page);
@@ -315,7 +315,7 @@ for (const { name, viewport, touch } of [
             await setup(page, { touch, finish: '1' });
             await openPanel(page, touch);
             await press(page, page.locator('#art-pub-go'), touch);
-            await press(page, page.getByRole('button', { name: '同意してpush' }), touch);
+            await press(page, page.getByRole('button', { name: '同意して送信' }), touch);
             await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
             await expect(page.locator('#art-pub-url')).toHaveText(PUBLIC_URL_RE);
             await expect(page.locator('#art-pub-url')).toBeInViewport();
@@ -326,7 +326,7 @@ for (const { name, viewport, touch } of [
     });
 }
 
-test.describe('仕上げとpush スマホ幅 (390×844): キーボード中も欄が見える', () => {
+test.describe('仕上げと送信 スマホ幅 (390×844): キーボード中も欄が見える', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IPHONE_UA });
 
     // 新しい面で字を打つ所は、送り先の行から開く「送り先の設定」の自分の ID の欄。キーボードの模し方は上の前の形の件と同じ

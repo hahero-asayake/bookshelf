@@ -41,14 +41,14 @@ async function openPanel(page) {
 test('書く画面の押す所と公開パネルの字が push にそろう', async ({ page }) => {
     await setup(page);
     await openEditorOfNewArticle(page);
-    await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('仕上げとpush');
+    await expect(page.locator('#art-publish-header .art-hd-lbl')).toHaveText('仕上げと送信');
     await expect(page.locator('#art-bar-publish')).toBeHidden(); // 新しい形に下の帯は無い
-    await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', '仕上げとpush');
+    await expect(page.locator('#art-publish-header')).toHaveAttribute('aria-label', '仕上げと送信');
     await openPanel(page);
-    await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げとpush');
-    await expect(page.locator('#art-pub-go-label')).toHaveText('pushする');
+    await expect(page.locator('#art-pub-title-text')).toHaveText('仕上げと送信');
+    await expect(page.locator('#art-pub-go-label')).toHaveText('送信する');
     await expect(page.locator('#art-pub-target')).toContainText('送り先Asayake Reads');
-    await expect(page.locator('#art-pub-check-sum')).toContainText('pushできません。あと1つ：本');
+    await expect(page.locator('#art-pub-check-sum')).toContainText('送信できません。あと1つ：本');
     // 名前は管理画面が正本＝「送り先の設定」に名前と管理画面へのリンクが並ぶ
     await openPublishTargetEdit(page);
     await expect(page.locator('#art-target-name')).not.toHaveText('');

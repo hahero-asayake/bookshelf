@@ -49,7 +49,7 @@ async function pushRow(page, id) {
     const item = page.locator('#art-row-menu [data-row-act="publish"]');
     await expect(item).toBeVisible();
     await item.click();
-    const done = page.locator('.toast', { hasText: 'pushしました' });
+    const done = page.locator('.toast', { hasText: '送信しました' });
     await expect.poll(async () => {
         if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
         return done.isVisible();
@@ -110,8 +110,8 @@ test.describe('自前 GitHub の push の道 (イシュー#966)', () => {
         // 公開パネルを開く (ヘッダーの［push］・下の帯の［push］と同じ入口 _artOpenPublishPanel。どちらのボタンが見えるかは幅と状態で変わる)
         await openArtPublishPanelReopen(page);
         await expect(page.locator('#art-publish-modal')).toHaveClass(/show/, { timeout: 5000 });
-        await expect(page.locator('#art-pub-go-label')).toHaveText('pushする');
-        await expect(page.locator('#art-pub-push-note')).toHaveText('GitHub では、pushした記事がそのまま公開されます。');
+        await expect(page.locator('#art-pub-go-label')).toHaveText('送信する');
+        await expect(page.locator('#art-pub-push-note')).toHaveText('GitHub では、送信した記事がそのまま公開されます。');
         await expect(page.locator('#art-pub-push-note')).toBeVisible();
     });
 

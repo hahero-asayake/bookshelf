@@ -1124,7 +1124,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
             if (how === 'back') await back(page); else { await page.locator('#art-look-sheet [data-close]').first().tap({ position: { x: 10, y: 10 } }); await settle(page); }
             const s = await snap(page); await r.step(page, how);
             expect.soft(await page.locator('#art-look-sheet').isHidden(), how).toBe(true);
-            expect.soft(s.stack, `${how}: 開いた「仕上げとpush」は残る`).toEqual(['publish-pages-modal', 'art-viewing', 'art-publish-modal']);
+            expect.soft(s.stack, `${how}: 開いた「仕上げと送信」は残る`).toEqual(['publish-pages-modal', 'art-viewing', 'art-publish-modal']);
         }
     }));
     test('A24 記事⋯メニュー→Esc＝メニューだけ', async ({ page }, ti) => caseRun(page, ti, 'A24', async (r) => {
@@ -1190,7 +1190,7 @@ test.describe('戻る網羅マトリクス 残り2 記事エディタ (イシュ
         expect.soft(s.stack).toEqual(['publish-pages-modal']); // 編集/閲覧の段は畳まれ、一覧の段だけ残る(段が余らない)
     }));
     // #1065: 閲覧の状態は無い。上に開いた面 (「仕上げとpush」) から戻った時に、読んでいた位置が動かない事を見る
-    test('A38 エディタで下へスクロール→「仕上げとpush」→戻る／←＝同じ位置 (D07)', async ({ page }, ti) => caseRun(page, ti, 'A38', async (r) => {
+    test('A38 エディタで下へスクロール→「仕上げと送信」→戻る／←＝同じ位置 (D07)', async ({ page }, ti) => caseRun(page, ti, 'A38', async (r) => {
         await newArticleView(page);
         await enterArtEdit(page);
         for (let i = 0; i < 3; i++) { await insText(page); await setArtTextFsEditorValue(page, '段落\n\n'.repeat(30)); await back(page); }
@@ -1859,7 +1859,7 @@ test.describe('ブロックのチップ (イシュー#288)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('ピル: 「仕上げとpush」の出る姿には0件', async ({ page }) => {
+    test('ピル: 「仕上げと送信」の出る姿には0件', async ({ page }) => {
         await bootApp(page);
         await setupChipBlocks(page);
         expect(await page.frameLocator('#art-canvas-frame').locator('.art-cv-ops').count(), '書く画面には在る').toBeGreaterThan(0);

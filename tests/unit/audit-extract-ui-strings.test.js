@@ -3,7 +3,7 @@
 // (tests/fixtures/audit/extract) に対して子プロセスで実行し、出力を確かめる。
 import { describe, it, expect, beforeAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,6 +72,29 @@ describe('extract-ui-strings (文言の抽出)', () => {
         expect(has('Mihon')).toBe(false);
         expect(find('利用規約の見本')).toMatchObject({ kind: 'legal', via: 'title' });
         expect(find('規約の本文です')).toMatchObject({ kind: 'legal', src: 'legal/terms.html:5' });
+    });
+
+    // 日本語を含まない字は拾わないが、「push」だけは画面の字だと分かる所で拾う (用語の検査が落とすため・イシュー#1143)
+    it('「push」だけの字は、HTML の字・属性・確認のボタン・知らせ・代入で拾い、値やほかの英字は拾わない', () => {
+        const root = mkdtempSync(join(tmpdir(), 'ui-strings-push-'));
+        mkdirSync(join(root, 'js'));
+        writeFileSync(join(root, 'index.html'), '<body>\n<button class="push" data-push="push">push</button>\n<button title="push" aria-label="Push"></button>\n<p>GitHub</p>\n</body>');
+        writeFileSync(join(root, 'js/a.js'), [
+            "confirmDialog({ title: 'GitHub', okLabel: 'push' });",
+            "toast('push');",
+            "x.innerHTML = '<b class=\"push\">push</b>';",
+            "x.textContent = 'push';",
+            "x.setAttribute('aria-label', 'push');",
+            "history.go('push'); const a = { action: 'push' }; list.push('push'); // push",
+            "x.className = 'art-push'; x.innerHTML = '<i class=\"push\"></i>'; console.log('push');",
+        ].join('\n'));
+        const r = spawnSync(process.execPath, [join(ROOT, 'scripts/extract-ui-strings.mjs'), `--root=${root}`, `--out=${root}`], { encoding: 'utf-8' });
+        expect(r.status, r.stdout + r.stderr).toBe(0);
+        const got = JSON.parse(readFileSync(join(root, 'ui-strings.json'), 'utf-8')).map((x) => `${x.src} ${x.via} ${x.text}`);
+        expect(got.sort()).toEqual([
+            'index.html:2 text push', 'index.html:3 attr:aria-label Push', 'index.html:3 attr:title push',
+            'js/a.js:1 okLabel push', 'js/a.js:2 toast push', 'js/a.js:3 html push', 'js/a.js:4 textContent push', 'js/a.js:5 aria-label push',
+        ]);
     });
 
     it('textlint 用の md は legal を分け、場所をコメントに持つ', () => {

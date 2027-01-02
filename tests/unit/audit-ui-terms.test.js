@@ -103,6 +103,22 @@ describe('lint:terms (用語表の照合)', () => {
         expect(r.status).toBe(0);
     });
 
+    // 「push」は画面に出さない (イシュー#1143)。上限は本物の基準値を使う＝今の字に1件足しただけで落ちること
+    it('今のアプリの字は通り、「pushする」「未push」「Push」「プッシュ」を1つ足すと exit 1', () => {
+        const dir = mkdtempSync(join(tmpdir(), 'ui-terms-now-'));
+        const ex = spawnSync(process.execPath, [join(ROOT, 'scripts/extract-ui-strings.mjs'), `--root=${ROOT}`, `--out=${dir}`], { encoding: 'utf-8' });
+        expect(ex.status, ex.stdout + ex.stderr).toBe(0);
+        const now = JSON.parse(readFileSync(join(dir, 'ui-strings.json'), 'utf-8'));
+        const baseline = JSON.parse(readFileSync(join(ROOT, 'tests/audit/baseline.json'), 'utf-8'));
+        expect(now.filter((x) => /push|プッシュ/i.test(x.text))).toEqual([]);
+        expect(run(now, { baseline }).status).toBe(0);
+        for (const [text, word] of [['pushする', 'push'], ['未push', 'push'], ['Push', 'Push'], ['プッシュ済', 'プッシュ']]) {
+            const r = run([...now, entry(text)], { baseline });
+            expect(r.out, text).toContain(`「${text}」 ← 使わない語「${word}」`);
+            expect(r.status, text).toBe(1);
+        }
+    }, 60000);
+
     it('用語の表の写しが正本 (ui-terms.json) と食い違うと exit 1', () => {
         const dir = mkdtempSync(join(tmpdir(), 'ui-terms-md-'));
         const md = join(dir, 'ui-standards.md');

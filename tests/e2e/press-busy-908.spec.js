@@ -322,7 +322,7 @@ test('(c) まとめての公開の途中に別のカードを押す: 押せな�
     // force は重なりの確かめを飛ばす＝下の帯 (スマホ) に隠れない真ん中へ寄せてから押す
     await other.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await other.click({ force: true }); // aria-disabled の間は force で押す ((a) と同じ)
-    await expect(warnToast(page, bulkMsg('push'))).toBeVisible();
+    await expect(warnToast(page, bulkMsg('送信'))).toBeVisible();
     await expect(other).toHaveAttribute('aria-pressed', 'false');
     await expect(other).toHaveAttribute('aria-disabled', 'true');
     await expect(other).toHaveAttribute('title', BUSY_TITLE);

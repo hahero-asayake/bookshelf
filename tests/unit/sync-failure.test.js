@@ -88,9 +88,9 @@ describe('SyncFailure.holdError と、止めている間の種類', () => {
     });
 
     it('公開を止めた時の文は「何が起きたか＋次にどうすればよいか」', () => {
-        expect(SyncFailure.holdPublishMessage('push')).toContain('pushを止めました');
+        expect(SyncFailure.holdPublishMessage('送信')).toContain('送信を止めました');
         expect(SyncFailure.holdPublishMessage('削除')).toContain('削除を止めました');
-        expect(SyncFailure.holdPublishMessage('push')).toContain('「選ぶ」');
+        expect(SyncFailure.holdPublishMessage('送信')).toContain('「選ぶ」');
     });
 });
 

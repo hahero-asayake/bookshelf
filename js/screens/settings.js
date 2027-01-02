@@ -516,8 +516,8 @@ class _SettingsMethods {
         // 前の送り先に記事が残っている時の知らせ (自動では消さない)。書くのは実際にできる手順だけ (イシュー#1022):
         // Reads は管理画面の「非公開にする」で読めなくなる。自分の GitHub の記事を消す操作はアプリに無い
         this._publishSwitchWarn = !last || last === target ? ''
-            : last === 'hub' ? '前にpushした記事が、Asayake Reads に残っています。読めなくするには、管理画面で非公開にします。'
-                : '前にpushした記事が、自分の GitHub に残っています。アプリからは消せないので、GitHub のリポジトリで消します。';
+            : last === 'hub' ? '前に送信した記事が、Asayake Reads に残っています。読めなくするには、管理画面で非公開にします。'
+                : '前に送信した記事が、自分の GitHub に残っています。アプリからは消せないので、GitHub のリポジトリで消します。';
         if (this._publishSwitchWarn) toast(this._publishSwitchWarn, { type: 'warn' });
         this._reflectPublishSwitchWarn();
         this._artOnPublishConfigChanged(); // 送り先の字・自分のタグの欄 (github=プラン不問) を合わせる (イシュー#1022)

@@ -247,7 +247,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await page.locator('#art-list-sort-btn').click(); // #1065: 並びも絞り込みも［並び順］の1つから
         await expect(sheet).toBeVisible();
         const texts = await sheet.locator('.art-ls-item[data-filter]').evaluateAll(els => els.map(el => el.querySelector('.art-ls-name').textContent + el.querySelector('.art-ls-n').textContent));
-        expect(texts).toEqual(['すべて6', '未push5', 'push後に変更あり0', 'push済1']);
+        expect(texts).toEqual(['すべて6', '未送信5', '送信後に変更あり0', '送信済1']);
         const ids = () => page.locator('#art-list .pp-card').evaluateAll(els => els.map(el => el.dataset.id).join(' '));
         await sheet.locator('.art-ls-item[data-sort="created"]').click();
         await expect.poll(ids).toBe('t01 t02 t03 t04 t05 t06');
@@ -264,7 +264,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await sheet.locator('.art-ls-item[data-filter="changed"]').click(); // 0件の項目も選べる
         await expect(page.locator('#art-list .pp-empty-filtered')).toBeVisible();
         await sheet.locator('.art-ls-item[data-filter="unpushed"]').click();
-        await expect(page.locator('#art-list-count-text')).toHaveText('6件中 5件・未push'); // 絞っている間は件数の行に条件が出る
+        await expect(page.locator('#art-list-count-text')).toHaveText('6件中 5件・未送信'); // 絞っている間は件数の行に条件が出る
         // Esc は画面だけ
         await page.keyboard.press('Escape');
         await expect(sheet).toBeHidden();

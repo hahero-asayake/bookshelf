@@ -47,7 +47,7 @@ async function publish(page, hub, id) {
         if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
         return (hub.publishes || []).length;
     }).toBeGreaterThan(before);
-    await expect(page.locator('.toast', { hasText: 'pushしました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: '送信しました' })).toBeVisible();
     await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
     return hub.publishes[hub.publishes.length - 1];
 }
@@ -93,7 +93,7 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         failHubWritesForTest(hub, undefined, { status: 429 });
         await page.click('#art-bulk-publish');
         // 確かめの箱 (まとめて公開・無料プランの同意) を押し進める
-        const stop = page.locator('.toast', { hasText: '3件中0件をpushし、' });
+        const stop = page.locator('.toast', { hasText: '3件中0件を送信し、' });
         await expect.poll(async () => {
             if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
             return stop.isVisible();
@@ -122,7 +122,7 @@ test.describe('記事ごとの公開 (イシュー#896)', () => {
         const b = await createArticle(page, '記事B896g', '本文B');
         const pubOnGitHub = async (id) => {
             await rowMenu(page, id, 'publish');
-            const done = page.locator('.toast', { hasText: 'pushしました' });
+            const done = page.locator('.toast', { hasText: '送信しました' });
             await expect.poll(async () => {
                 if (await page.locator('.cfm-box').isVisible()) await page.click('.cfm-ok');
                 return done.isVisible();

@@ -63,7 +63,7 @@ async function pushFromRow(page, hub, id) {
     await page.locator(`#art-list .pp-card[data-id="${id}"] [data-act="more"]`).click();
     await page.locator('#art-row-menu [data-row-act="publish"]').click();
     await waitForPushes(page, hub, before);
-    await expect(page.locator('.toast', { hasText: 'pushしました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: '送信しました' })).toBeVisible();
 }
 // 一覧からカードを開き、「仕上げとpush」の面 (前の形なら push のパネル) から push する。箱が出た所で返す
 async function pushFromFace(page, hub, id) {
@@ -78,7 +78,7 @@ async function pushFromFace(page, hub, id) {
     await page.locator('#art-pub-go').click();
     await waitForPushes(page, hub, before);
     await expect(page.locator('#art-pub-done')).toBeVisible();
-    await expect(page.locator('.toast', { hasText: 'pushしました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: '送信しました' })).toBeVisible();
 }
 async function expectPrivateBox(page) {
     const row = page.locator('#art-pub-done #art-pub-private');
@@ -122,14 +122,14 @@ test.describe('非公開のままの記事を push した時の知らせ (イシ
         await expect(privateToasts(page)).toHaveCount(1);
     });
 
-    test('② 「仕上げとpush」の面: 知らせを1回出し、箱に非公開のままの行と管理画面へのリンクを出す', async ({ page }) => {
+    test('② 「仕上げと送信」の面: 知らせを1回出し、箱に非公開のままの行と管理画面へのリンクを出す', async ({ page }) => {
         const hub = await setup(page);
         const a = await createArticle(page, hub, '記事B1086');
         await pushFromRow(page, hub, a);
         await makePrivate(page, hub, a);
         await clearToasts(page);
         await pushFromFace(page, hub, a);
-        await expect(page.locator('#art-pub-title-text')).toHaveText('pushしました');
+        await expect(page.locator('#art-pub-title-text')).toHaveText('送信しました');
         await expect(page.locator('.toast.toast-warn', { hasText: PRIVATE_ONE })).toBeVisible();
         await expect(privateToasts(page)).toHaveCount(1);
         await expectPrivateBox(page);
@@ -147,7 +147,7 @@ test.describe('非公開のままの記事を push した時の知らせ (イシ
         const before = (hub.publishes || []).length;
         await page.click('#art-bulk-publish');
         await waitForPushes(page, hub, before, 2);
-        await expect(page.locator('.toast', { hasText: '2件をpushしました。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '2件を送信しました。' })).toBeVisible();
         const t = privateToasts(page);
         await expect(t).toHaveCount(1);
         await expect(t).toHaveClass(/toast-warn/);

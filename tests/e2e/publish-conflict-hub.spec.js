@@ -198,7 +198,7 @@ test.describe('ハブ経由の保存衝突・連打防止 (イシュー#374案D 
         conflictOnce.add('private/publish/articles.json');
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
 
-        await expect(page.locator('.toast-success')).toContainText('「衝突検証記事」をpushしました', { timeout: 5000 });
+        await expect(page.locator('.toast-success')).toContainText('「衝突検証記事」を送信しました', { timeout: 5000 });
         const article = await page.evaluate((id) => window.bookshelf.publishArticleStore.get(id), id);
         expect(article.published).toBe(true);
         expect(putCount).toBeGreaterThanOrEqual(2); // 412 の1回 + 本文一致での再送成功1回
@@ -234,16 +234,16 @@ test.describe('ハブ経由の保存衝突・連打防止 (イシュー#374案D 
                 btn.click({ timeout: 3000 }).catch(() => {})
             ]);
         }
-        await expect(page.locator('.toast-success')).toContainText('「連打検証記事」をpushしました', { timeout: 5000 });
+        await expect(page.locator('.toast-success')).toContainText('「連打検証記事」を送信しました', { timeout: 5000 });
         expect(getPublishCount()).toBe(1);
         expect(errors).toEqual([]);
     });
 
-    test('(c) push済の記事の削除を連打しても1回だけ実行される (記事単位in-flightガード)', async ({ page }) => {
+    test('(c) 送信済の記事の削除を連打しても1回だけ実行される (記事単位in-flightガード)', async ({ page }) => {
         const { errors, getPublishCount } = await bootApp(page);
         const id = await createArticleWithBook(page, '削除検証記事');
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
-        await expect(page.locator('.toast-success')).toContainText('「削除検証記事」をpushしました', { timeout: 5000 });
+        await expect(page.locator('.toast-success')).toContainText('「削除検証記事」を送信しました', { timeout: 5000 });
         expect(getPublishCount()).toBe(1);
 
         // 削除を2回同時に呼ぶ: 1回目が confirmDialog 表示で止まっている間に2回目が来るが
@@ -370,7 +370,7 @@ test.describe('保存できていない変更があると公開を止める (イ
 
         const id = await createArticleWithBook(page, '公開前の確認の記事');
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
-        await expect(page.locator('.toast', { hasText: '保存できていない変更があるため、pushを止めました。' })).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('.toast', { hasText: '保存できていない変更があるため、送信を止めました。' })).toBeVisible({ timeout: 10_000 });
         expect(getPublishCount(), '公開の書き込みは0件').toBe(0);
 
         // 保存先が直り、ネットにつながった時の再試行で保存が届いた後は、公開できる
@@ -379,7 +379,7 @@ test.describe('保存できていない変更があると公開を止める (イ
         await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
         await page.waitForTimeout(1000);
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
-        await expect(page.locator('.toast-success', { hasText: '「公開前の確認の記事」をpushしました' })).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('.toast-success', { hasText: '「公開前の確認の記事」を送信しました' })).toBeVisible({ timeout: 10_000 });
         expect(getPublishCount(), '直った後は公開が1回だけ届く').toBe(1);
     });
 });
@@ -419,7 +419,7 @@ test.describe('ハブの起動の読込が失敗している間は公開を止�
         });
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await clickArtRowAct(page.locator(`#art-list [data-id="${id}"]`), 'publish');
-        await expect(page.locator('.toast', { hasText: '保存できていない変更があるため、pushを止めました。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '保存できていない変更があるため、送信を止めました。' })).toBeVisible();
         expect(getPublishCount(), '公開の書き込みは0件').toBe(0);
     });
 });

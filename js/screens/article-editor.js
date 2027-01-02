@@ -39,7 +39,7 @@ const ART_LIST_SORT_KEY = 'bookshelf_art_list_sort';
 const ART_LIST_DIRS_KEY = 'bookshelf_art_list_sort_dirs'; // 並び順ごとに選んだ向き { updated, created, title } (イシュー#1137)
 const ART_LIST_SORT_NAMES = Object.freeze({ updated: '更新日', created: '作成日', title: 'タイトル' });
 // イシュー#906: 記事の操作の途中の知らせと押せない見た目の理由の文
-const ART_OP_NAMES = { publish: 'push', delete: '削除' };
+const ART_OP_NAMES = { publish: '送信', delete: '削除' };
 const ART_BUSY_TITLE = '前の操作が終わるまで押せません';
 // イシュー#908: 記事を書く入口の開く途中の字 (本の詳細のリンクの字・本棚の角の title)
 const ART_START_BUSY_LABEL = '記事を開いています…';
@@ -158,7 +158,7 @@ class _ArticleEditorMethods {
         const ok = await confirmDialog({
             title: '無料プランの広告について',
             message: '無料プランでは、記事の Amazon 商品リンクに運営（Asayake）のアソシエイト ID が付き、その収益は運営に入ります。\n\n自分の収益にしたい、または広告を付けたくない場合は Plus プランをご利用ください。',
-            okLabel: '同意してpush', cancelLabel: 'やめる'
+            okLabel: '同意して送信', cancelLabel: 'やめる'
         });
         if (!ok) return false;
         try {
@@ -1096,7 +1096,7 @@ class _ArticleEditorMethods {
     _artBulkStoppedLine() {
         const n = this._artBulkStoppedIds ? this._artBulkStoppedIds.size : 0;
         this._artBulkStoppedIds = null;
-        return n ? `${n}件は別の端末でも同じ段落が直されていたため、pushを止めました。` : '';
+        return n ? `${n}件は別の端末でも同じ段落が直されていたため、送信を止めました。` : '';
     }
 
     // まとめて push (イシュー#785 step7・#795)。選んだ記事の全部 (未push・変更あり・push済) が対象。
@@ -1113,7 +1113,7 @@ class _ArticleEditorMethods {
         const pub = plan.changed.concat(plan.same).map(a => a.id);
         const all = fresh.concat(pub);
         if (!all.length) return;
-        const ok = await confirmDialog({ title: '記事をpush', message: `選択した${all.length}件をpushします。${this._artPushConfirmLine()}\n\n${this._artBulkTitleLines(all)}`, okLabel: 'push' });
+        const ok = await confirmDialog({ title: '記事を送信', message: `選択した${all.length}件を送信します。${this._artPushConfirmLine()}\n\n${this._artBulkTitleLines(all)}`, okLabel: '送信' });
         if (!ok || !b.on || b.busy) return;
         const t0 = Date.now();
         this._artBulkSetBusy('publish');
@@ -1121,7 +1121,7 @@ class _ArticleEditorMethods {
         // 1秒以上かかる操作の合図 (ui-standards FB-01)
         const btn = document.getElementById('art-bulk-publish');
         const orig = btn ? btn.innerHTML : '';
-        if (btn) { btn.innerHTML = '<span class="h-icon" data-icon="loader" data-icon-size="14"></span>pushしています…'; if (window.applyIcons) window.applyIcons(btn); }
+        if (btn) { btn.innerHTML = '<span class="h-icon" data-icon="loader" data-icon-size="14"></span>送信しています…'; if (window.applyIcons) window.applyIcons(btn); }
         this._artBulkPublishNotes = [];
         this._artBulkStoppedIds = new Set();
         this._pushPendingGate = []; // イシュー#973: 公開待ちの知らせは終わりに1回 (_runPublishExport が溜める)
@@ -1170,7 +1170,7 @@ class _ArticleEditorMethods {
         if (failed) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`${all.length}件中${done}件をpushし、「${failed.title || '無題の記事'}」で止まりました（残りは選択したまま）。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
+            toast(`${all.length}件中${done}件を送信し、「${failed.title || '無題の記事'}」で止まりました（残りは選択したまま）。${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
             this._artPickTargetIfAsked(failed.id);
             return;
         }
@@ -1183,17 +1183,17 @@ class _ArticleEditorMethods {
         if (missed.length) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`${missed.length}件をpushできませんでした（残りは選択したまま）。\n${this._artBulkTitleLines(missed)}${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
+            toast(`${missed.length}件を送信できませんでした（残りは選択したまま）。\n${this._artBulkTitleLines(missed)}${stopped ? `\n${stopped}` : ''}`, { type: 'error' });
             return;
         }
         if (stopped) {
             this._artRenderList();
             this._artSyncBulkUi();
-            toast(`${(done || pub.length) ? 'pushしました。\n' : ''}${stopped}${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'warn' });
+            toast(`${(done || pub.length) ? '記事を送信しました。\n' : ''}${stopped}${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'warn' });
             return;
         }
         this._artAfterBulkOp();
-        toast(`${all.length}件をpushしました。${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'success' });
+        toast(`${all.length}件を送信しました。${notes.length ? `\n${notes.join('\n')}` : ''}`, { type: 'success' });
     }
 
     async _artBulkDelete() {
@@ -1202,7 +1202,7 @@ class _ArticleEditorMethods {
         const ids = this._artBulkIds('unpublished');
         if (!b.on || b.busy || !ids.length) return;
         const skip = this._artBulkIds('published').length;
-        const ok = await confirmDialog({ title: '記事を削除', message: `${ids.length}件の記事を削除します。取り消せません。${skip ? `\npush済の${skip}件は削除しません。` : ''}\n${this._artBulkTitleLines(ids)}`, okLabel: '削除', danger: true });
+        const ok = await confirmDialog({ title: '記事を削除', message: `${ids.length}件の記事を削除します。取り消せません。${skip ? `\n送信済の${skip}件は削除しません。` : ''}\n${this._artBulkTitleLines(ids)}`, okLabel: '削除', danger: true });
         if (!ok || !b.on) return;
         this._artBulkSetBusy('delete');
         this._artSyncBulkUi();
@@ -1307,7 +1307,7 @@ class _ArticleEditorMethods {
         const count = document.getElementById('art-list-count');
         if (count) count.hidden = !narrowed || !res.rows.length;
         const countText = document.getElementById('art-list-count-text');
-        const FILTER_NAME = { unpushed: '未push', changed: 'push後に変更あり', pushed: 'push済' };
+        const FILTER_NAME = { unpushed: '未送信', changed: '送信後に変更あり', pushed: '送信済' };
         const cond = fin ? [FILTER_NAME[st.filter], st.tag].filter(Boolean).join('・') : '';
         if (countText) countText.textContent = `${res.total}件中 ${res.rows.length}件${cond ? `・${cond}` : ''}`;
         if (tools) tools.classList.toggle('is-narrowed', !!count && !count.hidden);
@@ -1360,9 +1360,9 @@ class _ArticleEditorMethods {
     }
     _artPushBadge(a) {
         const k = this._artPushState(a);
-        if (k === 'unpushed') return '<span class="pp-status pp-status-off"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>未push</span>';
-        if (k === 'changed') return '<span class="pp-status pp-status-stale"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>push後に変更あり</span>';
-        return '<span class="pp-status pp-status-on"><span class="h-icon" data-icon="check" data-icon-size="14"></span>push済</span>';
+        if (k === 'unpushed') return '<span class="pp-status pp-status-off"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>未送信</span>';
+        if (k === 'changed') return '<span class="pp-status pp-status-stale"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span>送信後に変更あり</span>';
+        return '<span class="pp-status pp-status-on"><span class="h-icon" data-icon="check" data-icon-size="14"></span>送信済</span>';
     }
     // イシュー#778: 2台で同じ段落がぶつかって残した2つの記事 (元の記事・別の版) の印
     _artVersionBadge(a) {
@@ -1370,7 +1370,7 @@ class _ArticleEditorMethods {
     }
     // push の確認に足す1行 (送り先が自前 GitHub の時だけ・字は #966 step6 で確定)
     _artPushConfirmLine() {
-        return this._artPushTarget() === 'github' ? '\nGitHub では、pushした記事がそのまま公開されます。' : '';
+        return this._artPushTarget() === 'github' ? '\nGitHub では、送信した記事がそのまま公開されます。' : '';
     }
     // 管理画面 (読む場のホストの /me?tab=posts・#962)。入口は全部ここを通る。API のホスト (apiBase) に /me は無い (イシュー#1058)。
     // apiBase は「ログインしているか」を見るだけ＝ログインしていなければ空。tab は開くタブ (posts＝記事・settings＝名前などの設定)
@@ -4937,8 +4937,8 @@ class _ArticleEditorMethods {
         }
         // 公開の途中で同じ段落がぶつかり、別の版ができたので公開を止めた (ハヘロ決裁 2026-12-06・案A)
         if (kind === 'publishStopped') {
-            const head = 'pushは止めました';
-            const body = '別の端末でも、同じ段落が直されていました。この端末の文は別の記事として残しています。内容を確かめてから、もう一度pushしてください。';
+            const head = '記事の送信は止めました';
+            const body = '別の端末でも、同じ段落が直されていました。この端末の文は別の記事として残しています。内容を確かめてから、もう一度送信してください。';
             return { head, body, long: `${head}。${body}` };
         }
         // 別の端末で削除された記事を、この端末で直していたので残した (ハヘロ決裁 2026-12-06・案A)
@@ -5252,7 +5252,7 @@ class _ArticleEditorMethods {
         if (view) view.classList.toggle('is-finish', fin);
         const pub = document.getElementById('art-publish-header');
         if (pub) {
-            const label = fin ? '仕上げとpush' : 'push';
+            const label = fin ? '仕上げと送信' : '送信';
             const lbl = pub.querySelector('.art-hd-lbl');
             if (lbl && lbl.textContent !== label) lbl.textContent = label;
             pub.title = label;
@@ -5411,7 +5411,7 @@ class _ArticleEditorMethods {
         const mark = this._artPushTarget() === 'hub' ? 'Asayake Reads' : PublishArticleGenerator.shareImageName((this.userData || {}).settings || {});
         img.alt = `共有画像（右下は「${mark}」）`;
         img.hidden = !ok;
-        msg.textContent = ok ? 'リンクを SNS などに貼った時に出る絵です。' : 'この端末では作れません。共有画像なしでpushします。';
+        msg.textContent = ok ? 'リンクを SNS などに貼った時に出る絵です。' : 'この端末では作れません。共有画像なしで送信します。';
     }
 
     // 足りない物の行を押した時の直す所。題・本はエディタへ戻る、タグはその場で選ぶ
@@ -5870,7 +5870,7 @@ class _ArticleEditorMethods {
         const barBtn = document.getElementById('art-bar-publish');
         if (barBtn) barBtn.classList.toggle('is-stale', stale);
         if (stale) {
-            this._artSetSaveStatus('● push後に変更あり', { stale: true });
+            this._artSetSaveStatus('● 送信後に変更あり', { stale: true });
         } else {
             const el = document.getElementById('art-save-status');
             if (el && el.classList.contains('is-stale')) this._artSetSaveStatus('');
@@ -5901,12 +5901,12 @@ class _ArticleEditorMethods {
             if (pub.target === 'hub') {
                 const hub = (SyncConfigManager.load().hub) || {};
                 if (!hub.username) {
-                    await this._confirmOpenSettings('pushには、URLのユーザー名が要ります。設定の「アカウント」で決めます。', 'account-section');
+                    await this._confirmOpenSettings('記事の送信には、URLのユーザー名が要ります。設定の「アカウント」で決めます。', 'account-section');
                     return;
                 }
             }
             // 公開 URL の publicId は初回公開時に1回だけ発番し以後不変 (S6・ADR-076)
-            this._artBeginBusy(id, 'pushしています…'); // イシュー#906 案A: 同意・名前の確認を通った後から
+            this._artBeginBusy(id, '送信しています…'); // イシュー#906 案A: 同意・名前の確認を通った後から
             if (!article.publicId) {
                 try { await this.publishArticleStore.ensurePublicId(id); }
                 catch (e) { toast('公開IDの発行に失敗しました: ' + e.message, { type: 'error' }); return; }
@@ -5964,7 +5964,7 @@ class _ArticleEditorMethods {
             const published = (r.result.articles || []).find(a => a.id === id);
             const publishUrl = published ? this._artArticleUrl(r.result.siteUrl, published.publicId) : r.result.siteUrl;
             // quiet (まとめて公開・#785 step8): 1件ごとの成功の知らせは出さず、まとめての側が最後に1回だけ出す (注意は付記して残す)
-            if (!quiet) toast(`「${article.title}」をpushしました。${errSummary}${noteSummary}`, { type: 'success' }); // イシュー#966: URL は出さない (公開する/しないはハブ)
+            if (!quiet) toast(`「${article.title}」を送信しました。${errSummary}${noteSummary}`, { type: 'success' }); // イシュー#966: URL は出さない (公開する/しないはハブ)
             else if (errSummary || noteSummary) this._artBulkPublishNotes = (this._artBulkPublishNotes || []).concat(`「${article.title}」${errSummary}${noteSummary}`);
             this._artRenderList();
             if (this._artEditingId === id) this._artRefreshPublishBadge(); // U1: lastBuiltAt 更新を受けて「未反映の変更あり」を消す
@@ -5975,7 +5975,7 @@ class _ArticleEditorMethods {
     async _artPublish() {
         if (this._artSaveTimer) await this._artFlushSave();
         if (!this._artEditingId) await this._artFlushSave();
-        if (!this._artEditingId) { toast('保存に失敗したためpushできません。', { type: 'error' }); return; }
+        if (!this._artEditingId) { toast('保存に失敗したため送信できません。', { type: 'error' }); return; }
         // 公開前に保留中の下書きを確実にリモートへ反映する (イシュー#142)。silent: true にし、
         // 失敗しても独立したエラー toast は出さず _artPublishArticle の成功表示へ集約する (イシュー#150)。
         // 直前の送信で同じ段落がぶつかり別の版へ移ったら (エディタは別の版を開いている)、どちらも公開しない
@@ -6125,7 +6125,7 @@ class _ArticleEditorMethods {
             const ng = this._artFinishOn() && this._artDraft ? this._artPublishCheck().rows.filter((x) => x.required && !x.ok) : [];
             el.hidden = !ng.length;
             el.textContent = ng.length ? this._artNeedsText(el, ng.map((x) => x.label)) : '';
-            if (ng.length) el.title = `pushできません。${ng.map((x) => x.ng).join('・')}`; else el.removeAttribute('title');
+            if (ng.length) el.title = `送信できません。${ng.map((x) => x.ng).join('・')}`; else el.removeAttribute('title');
             if (el.parentElement) el.parentElement.classList.toggle('has-needs', !!ng.length);
         }, 0);
     }
@@ -6203,7 +6203,7 @@ class _ArticleEditorMethods {
         }
         // artFinish: 送り先が GitHub で、連携かリポジトリがまだの時も、push を止める物の1つ (押すと「送り先の設定」)
         if (this._artFinishOn() && this._artPubTargetMissing()) {
-            rows.splice(2, 0, { key: 'repo', label: 'リポジトリ', required: true, ok: false, ng: 'pushするリポジトリがまだです' });
+            rows.splice(2, 0, { key: 'repo', label: 'リポジトリ', required: true, ok: false, ng: '送り先のリポジトリがまだです' });
         }
         return { rows, blocked: rows.some(r => r.required && !r.ok), warns: rows.filter(r => !r.required && !r.ok).length };
     }
@@ -6245,7 +6245,7 @@ class _ArticleEditorMethods {
         const list = document.getElementById('art-pub-check-list');
         if (det && sum && list) {
             const reqNg = check.rows.filter(r => r.required && !r.ok).length;
-            sum.innerHTML = `<span class="h-icon" data-icon="${reqNg ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>push前チェック：${reqNg ? `pushできません（${reqNg}件）` : (check.warns ? `確認が${check.warns}件` : '問題ありません')}`;
+            sum.innerHTML = `<span class="h-icon" data-icon="${reqNg ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>送信前チェック：${reqNg ? `送信できません（${reqNg}件）` : (check.warns ? `確認が${check.warns}件` : '問題ありません')}`;
             det.classList.toggle('is-ng', reqNg > 0);
             // NG (必須の欠け) の時だけ自動で開く
             det.open = reqNg > 0;
@@ -6269,7 +6269,7 @@ class _ArticleEditorMethods {
                 list.appendChild(li);
             }
             const reqNg = check.rows.filter(r => r.required && !r.ok);
-            if (sum) sum.innerHTML = `<span class="h-icon" data-icon="${reqNg.length ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>${reqNg.length ? `pushできません。あと${reqNg.length}つ：${reqNg.map(r => r.short || r.label).join('・')}` : `足りない物はありません${check.warns ? `（確認が${check.warns}件）` : ''}`}`;
+            if (sum) sum.innerHTML = `<span class="h-icon" data-icon="${reqNg.length ? 'circle-alert' : 'circle-check'}" data-icon-size="15"></span>${reqNg.length ? `送信できません。あと${reqNg.length}つ：${reqNg.map(r => r.short || r.label).join('・')}` : `足りない物はありません${check.warns ? `（確認が${check.warns}件）` : ''}`}`;
             list.querySelectorAll('.art-pub-check-row:not(.is-ok)').forEach(li => {
                 const key = li.dataset.check;
                 if (key === 'cover') return;
@@ -6282,11 +6282,11 @@ class _ArticleEditorMethods {
                 li.insertAdjacentHTML('beforeend', '<span class="h-icon art-pub-check-go" data-icon="chevron-right" data-icon-size="16" aria-hidden="true"></span>'); // 押すと直す所へ行ける印
                 li.appendChild(btn);
             });
-            if (go) { if (reqNg.length) go.title = `pushできません。${reqNg.map(r => r.ng).join('・')}`; else go.removeAttribute('title'); }
+            if (go) { if (reqNg.length) go.title = `送信できません。${reqNg.map(r => r.ng).join('・')}`; else go.removeAttribute('title'); }
             const tt = document.getElementById('art-pub-title-text');
             const pm = document.getElementById('art-publish-modal');
             const pushed = !!(pm && pm.classList.contains('is-pushed'));
-            if (tt) tt.textContent = pushed ? 'pushしました' : '仕上げとpush';
+            if (tt) tt.textContent = pushed ? '送信しました' : '仕上げと送信';
             // push の後は主のボタンを［一覧へ］にする (［pushする］は出さない。見た目・タグを開くと元の面へ戻る)
             const toList = document.getElementById('art-fin-to-list');
             if (toList) { toList.classList.toggle('btn-primary', pushed); toList.classList.toggle('btn-secondary', !pushed); }
@@ -6326,7 +6326,7 @@ class _ArticleEditorMethods {
             // 名前は管理画面が正本 (アプリに名前の欄は無い)＝管理画面へ送る (イシュー#984)
             const adminUrl = ctx.target === 'hub' ? this._artHubAdminUrl() : '';
             const adminA = (t) => adminUrl ? `<a href="${esc(adminUrl)}" target="_blank" rel="noopener" class="art-pub-link art-pub-admin-link">${t}</a>` : '';
-            const nameLine = (ctx.name ? `${esc(ctx.name)} としてpushします${adminUrl ? `（名前は${adminA('管理画面')}で変えます）` : ''}。` : `名前が未設定です。${adminA('管理画面で決めます')}`);
+            const nameLine = (ctx.name ? `${esc(ctx.name)} として送信します${adminUrl ? `（名前は${adminA('管理画面')}で変えます）` : ''}。` : `名前が未設定です。${adminA('管理画面で決めます')}`);
             tgt.innerHTML = `<p class="art-pub-line"><span>送り先：<b>${label}</b>（いつもの）</span><button type="button" class="art-pub-link art-pub-link-btn" id="art-pub-target-change" aria-controls="art-pub-target-edit" aria-expanded="${this._artPubTargetOpen ? 'true' : 'false'}">変更</button></p>
                 ${hubTopUrl ? `<p class="art-pub-note"><a href="${esc(hubTopUrl)}" target="_blank" rel="noopener" title="${esc(hubTopUrl)}" class="art-pub-link art-pub-hub-link"><span class="h-icon" data-icon="external-link" data-icon-size="12"></span>${esc(ART_PP_HUB_LINK_TEXT)}</a></p>` : ''}
                 ${ctx.target === 'github' ? '<p class="art-pub-note">この公開先の記事は、Asayake Reads の一覧・タグ検索に載りません。</p>' : ''}
@@ -6355,7 +6355,7 @@ class _ArticleEditorMethods {
             }
             html += `<p class="art-pub-note" id="art-pub-ad-note">${this._artAdNoteText(eff)}</p>`;
             // artFinish: 無料プランの確かめは push を止める物に入れず、広告の行で先に知らせる
-            if (finFace && eff === 'operator' && !(this.userData && this.userData.settings && this.userData.settings.ackFreeAffiliate)) html += '<p class="art-pub-note" id="art-fin-ad-first">初めてpushする時に、1度だけ確かめが出ます。</p>';
+            if (finFace && eff === 'operator' && !(this.userData && this.userData.settings && this.userData.settings.ackFreeAffiliate)) html += '<p class="art-pub-note" id="art-fin-ad-first">初めて送信する時に、1度だけ確かめが出ます。</p>';
             ad.innerHTML = html;
             { const own = document.getElementById('art-fin-own-set'); if (own) own.addEventListener('click', () => this._artOpenTargetSheet()); }
             this._artRenderAdRow(ctx);

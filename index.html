@@ -733,7 +733,7 @@
             <!-- 一覧ビュー -->
             <div id="art-list-view">
                 <div class="pp-list-head">
-                    <p class="pp-hint">本棚を素材にした記事を作り、公開します。送り先はpushの画面で選べます。</p>
+                    <p class="pp-hint">本棚を素材にした記事を作り、公開します。送り先は「仕上げと送信」で選べます。</p>
                     <p class="pp-hint pp-push-dest" id="art-push-dest"></p><!-- イシュー#966:「送り先：Asayake Reads／GitHub」(変えるのは公開パネルの「送り先」の節・Reads の字は自分のページへのリンク＝イシュー#1022) -->
                     <div class="pp-list-head-actions">
                         <a id="art-admin-open" class="btn btn-secondary btn-small" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>管理画面を開く</a>
@@ -782,9 +782,9 @@
                         <div class="art-ls-sec">絞り込み</div>
                         <div class="art-ls-group" role="radiogroup" aria-label="絞り込み">
                             <button type="button" class="art-ls-item" role="radio" data-filter="all" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-off" data-icon="list" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">すべて</span></span><span class="art-ls-n"></span></button>
-                            <button type="button" class="art-ls-item" role="radio" data-filter="unpushed" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-off" data-icon="upload-cloud" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">未push</span><span class="art-ls-desc">まだ送っていない記事</span></span><span class="art-ls-n"></span></button>
-                            <button type="button" class="art-ls-item" role="radio" data-filter="changed" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-warn" data-icon="upload-cloud" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">push後に変更あり</span><span class="art-ls-desc">送った後に書き直した記事</span></span><span class="art-ls-n"></span></button>
-                            <button type="button" class="art-ls-item" role="radio" data-filter="pushed" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-on" data-icon="check" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">push済</span><span class="art-ls-desc">今の内容を送ってある記事</span></span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="unpushed" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-off" data-icon="upload-cloud" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">未送信</span><span class="art-ls-desc">まだ送っていない記事</span></span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="changed" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-warn" data-icon="upload-cloud" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">送信後に変更あり</span><span class="art-ls-desc">送った後に書き直した記事</span></span><span class="art-ls-n"></span></button>
+                            <button type="button" class="art-ls-item" role="radio" data-filter="pushed" aria-checked="false"><span class="art-ls-mark"></span><span class="h-icon art-ls-ic is-on" data-icon="check" data-icon-size="16"></span><span class="art-ls-text"><span class="art-ls-name">送信済</span><span class="art-ls-desc">今の内容を送ってある記事</span></span><span class="art-ls-n"></span></button>
                         </div>
                         <!-- イシュー#1065 artFinish: ［タグ］のボタンの役目 (タグの段で分ける) -->
                         <div class="art-ls-sec art-fin-arr">まとめ方</div>
@@ -794,7 +794,7 @@
                 <!-- イシュー#779: 一覧の行の ⋯ (push・管理画面で開く・削除)。複製は記事を開いた時の ⋯ に在る。中身は記事を開いた時の ⋯ と同じ関数を呼ぶ。1つを使い回し、押した行のボタンに付けて出す -->
                 <div id="art-row-menu" class="art-more-menu" role="menu" hidden>
                     <!-- イシュー#785: 格子のカードでは push もここ (data-act は前の行のボタンと同じ publish/republish) -->
-                    <button class="art-more-item" type="button" role="menuitem" data-row-act="publish" data-act="publish" hidden><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-row-publish-label">push</span></button>
+                    <button class="art-more-item" type="button" role="menuitem" data-row-act="publish" data-act="publish" hidden><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-row-publish-label">送信</span></button>
                     <button class="art-more-item" type="button" role="menuitem" data-row-act="url" hidden><span class="h-icon" data-icon="link" data-icon-size="14"></span>記事の URL をコピー</button>
                     <!-- イシュー#966: 送り先がハブの時だけ出す (読む場の管理画面 /me?tab=posts・href は _artHubAdminUrl) -->
                     <a class="art-more-item" role="menuitem" data-row-act="admin" target="_blank" rel="noopener" hidden><span class="h-icon" data-icon="external-link" data-icon-size="14"></span>管理画面で開く</a>
@@ -803,10 +803,10 @@
                 <!-- 記事を選択している間だけ出る下の帯 (設計書24 L-2・ADR-272)。形は本の一覧の帯 (.shelf-bulk-bar) と同じ -->
                 <div class="shelf-bulk-bar art-bulk-bar" id="art-bulk-bar" role="region" aria-label="選択した記事の操作" hidden>
                     <span class="sb-head"><span class="sb-count" id="art-bulk-count" role="status">0件</span><span class="sb-note" id="art-bulk-none">記事の選択が必要です</span></span>
-                    <p class="sb-note sb-why" id="art-bulk-note" hidden>push済の記事は、まとめて削除できません。</p>
+                    <p class="sb-note sb-why" id="art-bulk-note" hidden>送信済の記事は、まとめて削除できません。</p>
                     <div class="sb-ops">
                         <button type="button" class="btn btn-secondary sb-op" id="art-bulk-tag"><span class="h-icon" data-icon="tag" data-icon-size="16"></span>タグを付ける</button>
-                        <button type="button" class="btn btn-primary sb-op" id="art-bulk-publish"><span class="h-icon" data-icon="upload-cloud" data-icon-size="16"></span>pushする</button>
+                        <button type="button" class="btn btn-primary sb-op" id="art-bulk-publish"><span class="h-icon" data-icon="upload-cloud" data-icon-size="16"></span>送信する</button>
                         <button type="button" class="btn btn-secondary sb-op sb-danger" id="art-bulk-delete"><span class="h-icon" data-icon="trash-2" data-icon-size="16"></span>削除</button>
                     </div>
                     <button type="button" class="btn sb-txt" id="art-bulk-all">すべて選択</button>
@@ -845,7 +845,7 @@
                     <div id="art-ogp-name-sec" class="publish-config" hidden>
                         <label class="form-label" for="setting-ogp-site-name">共有画像に出す名前</label>
                         <input id="setting-ogp-site-name" type="text" autocomplete="off" maxlength="30" aria-describedby="ogp-site-name-hint">
-                        <small class="publish-config-hint" id="ogp-site-name-hint">push済みの記事の絵は、次にその記事をpushした時に替わります。</small>
+                        <small class="publish-config-hint" id="ogp-site-name-hint">送信済の記事の絵は、次にその記事を送信した時に替わります。</small>
                     </div>
                     <div id="art-target-own-slot"></div>
                     <div id="art-target-name-sec"><div class="art-ls-sec">Asayake Reads での名前</div><p id="art-target-name" class="art-target-name"></p></div>
@@ -871,7 +871,7 @@
                     <button id="art-look-btn" class="btn btn-secondary btn-small art-edit-only" type="button" title="見た目（テンプレート・配色）" aria-label="見た目"><span class="h-icon" data-icon="palette" data-icon-size="14"></span><span class="art-hd-lbl">見た目</span></button>
                     <button id="art-preview" class="btn btn-secondary btn-small" aria-label="プレビュー"><span class="h-icon" data-icon="eye" data-icon-size="14"></span><span class="art-hd-lbl">プレビュー</span></button>
                     <div class="art-hd-publish-group art-edit-only">
-                        <button id="art-publish-header" class="btn btn-primary btn-small" title="push" aria-label="push"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-hd-lbl">push</span></button>
+                        <button id="art-publish-header" class="btn btn-primary btn-small" title="送信" aria-label="送信"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span class="art-hd-lbl">送信</span></button>
                     </div>
                     <button id="art-mode-edit" class="btn btn-primary btn-small art-view-only" type="button" title="編集" aria-label="編集"><span class="h-icon" data-icon="pencil" data-icon-size="14"></span>編集</button>
                     <button id="art-mode-done" class="btn btn-primary btn-small art-edit-only" type="button" title="完了" aria-label="完了"><span class="h-icon" data-icon="check" data-icon-size="14"></span>完了</button>
@@ -984,7 +984,7 @@
                      キーボード表示中はこのバーを隠し、#art-kb-bar に差し替える (下の要素)。 -->
                 <div id="art-edit-bottom-bar" class="art-edit-bottom-bar" role="toolbar" aria-label="記事の操作">
                     <button type="button" id="art-bar-look" class="art-bar-btn"><span class="h-icon" data-icon="palette" data-icon-size="18"></span><span>見た目</span></button>
-                    <button type="button" id="art-bar-publish" class="art-bar-btn" title="push" aria-label="push"><span class="h-icon" data-icon="upload-cloud" data-icon-size="18"></span><span class="art-bar-lbl">push</span></button>
+                    <button type="button" id="art-bar-publish" class="art-bar-btn" title="送信" aria-label="送信"><span class="h-icon" data-icon="upload-cloud" data-icon-size="18"></span><span class="art-bar-lbl">送信</span></button>
                     <button type="button" id="art-bar-done" class="art-bar-btn art-bar-btn-primary"><span class="h-icon" data-icon="check" data-icon-size="18"></span><span>完了</span></button>
                 </div>
 
@@ -1053,10 +1053,10 @@
     <div id="art-publish-modal" class="modal art-publish-modal" role="dialog" aria-modal="true" aria-labelledby="art-pub-title">
         <div class="modal-content art-pub-content">
             <button class="modal-close" id="art-pub-close" aria-label="閉じる">×</button>
-            <div class="modal-header"><h2 id="art-pub-title"><span class="h-icon" data-icon="upload-cloud" data-icon-size="20"></span><span id="art-pub-title-text">push</span></h2></div>
+            <div class="modal-header"><h2 id="art-pub-title"><span class="h-icon" data-icon="upload-cloud" data-icon-size="20"></span><span id="art-pub-title-text">送信</span></h2></div>
             <div class="art-pub-body" data-ov-scroll>
                 <!-- イシュー#1065 artFinish: 「仕上げとpush」の面だけに出る物 (.art-fin-only)。出る姿は記事を組む口 (generator.build) の結果をそのまま枠に入れる -->
-                <p class="art-fin-only art-fin-note" id="art-fin-note">ここで変えた事は、pushしなくても残ります。</p>
+                <p class="art-fin-only art-fin-note" id="art-fin-note">ここで変えた事は、送信しなくても残ります。</p>
                 <div class="art-fin-only art-fin-pv" id="art-fin-pv">
                     <div class="art-fin-pv-bar" role="group" aria-label="出る姿の見方">
                         <span class="art-fin-pv-lbl">出る姿</span>
@@ -1143,7 +1143,7 @@
             <div class="art-pub-foot">
                 <button type="button" id="art-pub-cancel" class="btn btn-secondary btn-small">閉じる</button>
                 <button type="button" id="art-fin-to-list" class="btn btn-secondary btn-small art-fin-only">一覧へ</button>
-                <button type="button" id="art-pub-go" class="btn btn-primary btn-small"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span id="art-pub-go-label">pushする</span></button>
+                <button type="button" id="art-pub-go" class="btn btn-primary btn-small"><span class="h-icon" data-icon="upload-cloud" data-icon-size="14"></span><span id="art-pub-go-label">送信する</span></button>
             </div>
         </div>
         <!-- イシュー#1065 artFinish: 広告の行を押した時の1枚 (Surface の art-ad-sheet)。中身は push のパネルの広告の節 (#art-pub-ad) を移す -->
@@ -1623,8 +1623,8 @@
     <script defer src="js/publish-ogp-image.js?v=2026123004"></script>
     <script defer src="js/publish-ogp-cache.js?v=2026112901"></script>
     <script defer src="js/public-profile.js?v=2026122820"></script>
-    <script defer src="js/publish-article-generator.js?v=2026123020"></script>
-    <script defer src="js/exporter.js?v=2027010203"></script>
+    <script defer src="js/publish-article-generator.js?v=2027010210"></script>
+    <script defer src="js/exporter.js?v=2027010210"></script>
     <script defer src="js/highlights-store.js?v=2026121768"></script>
     <script defer src="js/kindle-notebook-scraper.js?v=2026121768"></script>
     <!-- イシュー#942: 自動の本棚の登録簿。plugin-api.js より前に読む -->
@@ -1641,7 +1641,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010206"></script>
+    <script defer src="js/bookshelf.js?v=2027010210"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1651,10 +1651,10 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2027010205"></script>
+    <script defer src="js/screens/article-editor.js?v=2027010210"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2027010102"></script>
+    <script defer src="js/screens/settings.js?v=2027010210"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2027010102"></script>

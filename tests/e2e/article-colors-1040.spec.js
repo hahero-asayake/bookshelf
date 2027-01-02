@@ -124,7 +124,7 @@ async function pushAll(page, hub, colors) {
     for (const c of colors) await card(page, `art-${c}`).locator('.pp-card-art').click();
     await page.click('#art-bulk-publish');
     await okUntil(page, () => Object.values(siteColors(hub, colors)).every(Boolean));
-    await expect(page.locator('.toast', { hasText: `${colors.length}件をpushしました。` })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.toast', { hasText: `${colors.length}件を送信しました。` })).toBeVisible({ timeout: 20_000 });
 }
 async function pushRow(page, hub, id) {
     const before = (hub.publishes || []).length;
@@ -132,7 +132,7 @@ async function pushRow(page, hub, id) {
     await card(page, id).locator('[data-act="more"]').click();
     await page.locator('#art-row-menu [data-row-act="publish"]').click();
     await okUntil(page, () => (hub.publishes || []).length > before);
-    await expect(page.locator('.toast', { hasText: 'pushしました' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: '送信しました' })).toBeVisible();
 }
 const savedColor = (hub, id) => hubStoreForTest(hub).readJSON(ARTICLES).articles.find((a) => a.id === id);
 

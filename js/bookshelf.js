@@ -7511,10 +7511,10 @@ class VirtualBookshelf {
         const toPublish = Array.isArray(publishIds) ? publishIds : [];
         const toRemove = Array.isArray(unpublishIds) ? unpublishIds : [];
         if (!toPublish.length && !toRemove.length) return { ok: false, reason: 'empty' };
-        const opName = toPublish.length ? 'push' : '削除'; // 止めた時の知らせの字 (イシュー#1022)
+        const opName = toPublish.length ? '送信' : '削除'; // 止めた時の知らせの字 (イシュー#1022)
         // 多重実行ガード: 公開処理は await を多数挟むため、連打/並行起動を防ぐ
         if (this._publishInFlight) {
-            toast('pushしている途中です。', { type: 'warn' });
+            toast('記事を送信している途中です。', { type: 'warn' });
             return { ok: false, reason: 'inflight' };
         }
         if (!this._isSyncReady()) {
@@ -7529,7 +7529,7 @@ class VirtualBookshelf {
             // 共有ハブ公開: GitHub repo は不要。ハブへのログインだけ確認
             const hub = (SyncConfigManager.load().hub) || {};
             if (!(hub.key && hub.apiBase)) {
-                await this._confirmOpenSettings('Asayake Reads へのpushには、ログインが要ります。', 'account-section');
+                await this._confirmOpenSettings('Asayake Reads への送信には、ログインが要ります。', 'account-section');
                 return { ok: false, reason: 'hub' };
             }
         } else {

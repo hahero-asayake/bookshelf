@@ -51,9 +51,9 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
 
         // 書く画面から push して一覧へ戻るまで
         async function pushFromEditor(page, hub, tap) {
-            await tap('pushする', page.locator('#art-pub-go'));
-            await tap('確かめの箱（無料プラン）', page.getByRole('button', { name: '同意してpush' }));
-            await expect(page.locator('#art-pub-title-text')).toHaveText('pushしました', { timeout: 15000 });
+            await tap('送信する', page.locator('#art-pub-go'));
+            await tap('確かめの箱（無料プラン）', page.getByRole('button', { name: '同意して送信' }));
+            await expect(page.locator('#art-pub-title-text')).toHaveText('送信しました', { timeout: 15000 });
             await expect(page.locator('#art-pub-url')).toHaveText(/^https:\/\/bookshelf\.asayake\.org\/hahero\/[^/]+\/$/);
             await tap('一覧へ', page.locator('#art-fin-to-list'));
             await expect(page.locator('#art-list-view')).toBeVisible();
@@ -83,7 +83,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             if (await page.locator('#art-sheet-close').isVisible()) await tap('引き出しを閉じる', page.locator('#art-sheet-close'));
             await tap('完了（本棚）', page.locator('#art-fs-done'));
             await expect(page.locator('#art-needs')).toBeHidden();
-            await tap('仕上げとpush', page.locator('#art-publish-header'));
+            await tap('仕上げと送信', page.locator('#art-publish-header'));
             await tap('見た目', page.locator('#art-look-btn'));
             const before = await page.locator('#art-fin-frame').getAttribute('data-look');
             await tap('配色', page.locator('#art-look-sheet [data-look-kind="color"][aria-checked="false"]').first());
@@ -96,20 +96,20 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             expect(steps.length, steps.join(' → ')).toBeLessThanOrEqual(17);
         });
 
-        test('イ push済みの記事の文章を直して出し直す (7回以内)', async ({ page }, info) => {
+        test('イ 送信済の記事の文章を直して出し直す (7回以内)', async ({ page }, info) => {
             const hub = await boot(page, (asin) => [article(asin, 1, '星屑の観測所を読んで', pushed(1))]);
-            await expect(cards(page).first()).toContainText('push済');
+            await expect(cards(page).first()).toContainText('送信済');
             const { tap, steps } = counter();
             await tap('カード', cards(page).first().locator('.pp-card-art'));
             await tap('文章', canvas(page).locator('section.art-cv-blk').first().locator('p').first());
             await waitForArtTextFsEditor(page);
             await setArtTextFsEditorValue(page, '直した本文');
             await tap('完了（文章）', page.locator('#art-fs-done'));
-            await tap('仕上げとpush', page.locator('#art-publish-header'));
+            await tap('仕上げと送信', page.locator('#art-publish-header'));
             await expect(page.frameLocator('#art-fin-frame').locator('body')).toContainText('直した本文');
             await pushFromEditor(page, hub, tap);
             expect(hub.site.get('pubf1xxxxx/index.html').body.toString('utf-8')).toContain('直した本文'); // 同じ URL へ、直した中身が出る
-            await expect(cards(page).first()).toContainText('push済');
+            await expect(cards(page).first()).toContainText('送信済');
             info.annotations.push({ type: '押した回数', description: `イ ${vp.name}: ${steps.length}回 ${steps.join(' → ')}` });
             expect(steps.length, steps.join(' → ')).toBeLessThanOrEqual(7);
         });
@@ -124,17 +124,17 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await tap('選ぶ', page.locator('#art-list-select'));
             await tap('1本目', cards(page).nth(0).locator('.pp-card-art'));
             await tap('2本目', cards(page).nth(1).locator('.pp-card-art'));
-            await tap('push', page.locator('#art-bulk-publish'));
+            await tap('送信', page.locator('#art-bulk-publish'));
             await expect(page.locator('.cfm-box')).toContainText('2件');
             await tap('確かめの箱', page.locator('.cfm-ok'));
-            await page.getByRole('button', { name: '同意してpush' }).click(); // 初めての push の1回だけ出る確かめ (2回目からは無い＝数えない)
+            await page.getByRole('button', { name: '同意して送信' }).click(); // 初めての push の1回だけ出る確かめ (2回目からは無い＝数えない)
             await expect.poll(() => published(hub), { timeout: 15000 }).toBe(2);
-            await expect(cards(page).filter({ hasText: 'push済' })).toHaveCount(2);
+            await expect(cards(page).filter({ hasText: '送信済' })).toHaveCount(2);
             info.annotations.push({ type: '押した回数', description: `ウ ${vp.name}: ${steps.length}回 ${steps.join(' → ')}` });
             expect(steps.length, steps.join(' → ')).toBeLessThanOrEqual(6);
         });
 
-        test('push できない記事は、開いた時から理由が見え、面では［pushする］が押せない。本を入れると押せる', async ({ page }) => {
+        test('push できない記事は、開いた時から理由が見え、面では［送信する］が押せない。本を入れると押せる', async ({ page }) => {
             const hub = await boot(page, (asin) => { const a = article(asin, 1, '本の無い記事'); a.blocks.pop(); return [a]; });
             await cards(page).first().locator('.pp-card-art').click();
             await expect(page.locator('#art-needs')).toContainText('あと1つ：本'); // 押す回数 0 で理由が見える
@@ -157,7 +157,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
 
 test.describe('スマホの横向き (844×390)', () => {
     test.use({ viewport: { width: 844, height: 390 } });
-    test('「仕上げとpush」の4行と［pushする］へ、送れば全部届く', async ({ page }) => {
+    test('「仕上げと送信」の4行と［送信する］へ、送れば全部届く', async ({ page }) => {
         await boot(page, (asin) => [article(asin, 1, '横向きで開く記事')]);
         await cards(page).first().locator('.pp-card-art').click();
         await page.locator('#art-publish-header').click();

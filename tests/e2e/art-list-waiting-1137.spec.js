@@ -84,7 +84,7 @@ test.describe('記事の一覧の公開待ちの知らせ (イシュー#1137)', 
             const hub = await boot(page, { hub: opts, target });
             await settled(page, hub, target === 'hub' ? 1 : 0);
             // 札: push の状態は5通りのどれでも同じ。公開待ちは公開待ちの時だけ
-            for (const [id, text] of [['n1', '未push'], ['n2', '未push'], ['n3', '未push'], ['c1', 'push後に変更あり'], ['c2', 'push後に変更あり'], ['p1', 'push済'], ['p2', 'push済']]) {
+            for (const [id, text] of [['n1', '未送信'], ['n2', '未送信'], ['n3', '未送信'], ['c1', '送信後に変更あり'], ['c2', '送信後に変更あり'], ['p1', '送信済'], ['p2', '送信済']]) {
                 await expect(card(page, id).locator('.pp-card-status .pp-status').first()).toHaveText(text);
             }
             expect(await page.locator('#art-list .pp-card', { has: page.locator('.pp-status-ver') }).evaluateAll((els) => els.map((el) => el.dataset.id).sort())).toEqual(['c2', 'n3']);
@@ -107,7 +107,7 @@ test.describe('記事の一覧の公開待ちの知らせ (イシュー#1137)', 
             const items = page.locator('#art-list-sheet .art-ls-item[data-filter]');
             await expect(items).toHaveCount(4);
             await expect(page.locator('#art-list-sheet .art-ls-item[data-filter]:visible')).toHaveCount(4);
-            expect(await artListFilterTexts(page)).toEqual(['すべて（7）', '未push（3）', 'push後に変更あり（2）', 'push済（2）']);
+            expect(await artListFilterTexts(page)).toEqual(['すべて（7）', '未送信（3）', '送信後に変更あり（2）', '送信済（2）']);
             await expect(items.locator('.art-ls-desc')).toHaveText(['まだ送っていない記事', '送った後に書き直した記事', '今の内容を送ってある記事']);
             expect(await page.locator('#art-list-sheet').innerText()).not.toMatch(/公開待ち|公開中|非公開|未編集|2台で変更|中身が空|別の版/);
             expect(reads(hub)).toBe(target === 'hub' ? 1 : 0);
@@ -131,7 +131,7 @@ test.describe('記事の一覧の公開待ちの知らせ (イシュー#1137)', 
         // 検索で絞ると0件の項目ができる
         await pickArtListOption(page, 'filter', 'all');
         await page.fill('#art-list-search', '記事n1');
-        await expect.poll(() => artListFilterTexts(page)).toEqual(['すべて（1）', '未push（1）', 'push後に変更あり（0）', 'push済（0）']);
+        await expect.poll(() => artListFilterTexts(page)).toEqual(['すべて（1）', '未送信（1）', '送信後に変更あり（0）', '送信済（0）']);
         await page.locator('#art-list-sort-btn').click();
         await expect(page.locator('#art-list-sheet .art-ls-item[data-filter]:visible')).toHaveCount(4);
     });
@@ -253,7 +253,7 @@ test.describe('記事の一覧の公開待ちの知らせ (イシュー#1137)', 
             await expect(box.locator('#art-pub-url')).toBeHidden();
             await expect(box.locator('#art-pub-copy')).toBeHidden();
             await page.locator('#art-fin-to-list').click();
-            await expect(card(page, 'c1').locator('.pp-status').first()).toHaveText('push済');
+            await expect(card(page, 'c1').locator('.pp-status').first()).toHaveText('送信済');
             await expect(wait(page)).toHaveCount(name === '公開待ち' ? 1 : 0);
         });
     }

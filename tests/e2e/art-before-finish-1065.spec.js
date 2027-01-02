@@ -34,7 +34,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-publish-modal')).toHaveClass(/show/);
             await expect(page.locator('#art-publish-modal')).not.toHaveClass(/is-finish/);
             await page.locator('#art-pub-go').click();
-            await page.getByRole('button', { name: '同意してpush' }).click();
+            await page.getByRole('button', { name: '同意して送信' }).click();
             await expect(page.locator('#art-pub-done')).toBeVisible({ timeout: 15000 });
             await expect(page.locator('#art-pub-url')).toHaveText(/^https:\/\/bookshelf\.asayake\.org\/hahero\/[^/]+\/$/);
             expect((hub.publishes || []).length).toBe(1);

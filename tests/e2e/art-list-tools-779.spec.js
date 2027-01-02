@@ -136,11 +136,11 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await expect.poll(() => titles(page)).toEqual(byTitle);
     });
 
-    test('③ 絞り込みごとの件数。後ろの3つの合計は「すべて」と同じ。題も文章も無い記事は「未push」に入り、「2台で変更」の札は #778 の印の付いた記事だけ', async ({ page }) => {
+    test('③ 絞り込みごとの件数。後ろの3つの合計は「すべて」と同じ。題も文章も無い記事は「未送信」に入り、「2台で変更」の札は #778 の印の付いた記事だけ', async ({ page }) => {
         await boot(page);
         await expect(rows(page)).toHaveCount(60);
         const optText = () => artListFilterTexts(page);
-        await expect.poll(optText).toEqual(['すべて（60）', '未push（48）', 'push後に変更あり（0）', 'push済（12）']);
+        await expect.poll(optText).toEqual(['すべて（60）', '未送信（48）', '送信後に変更あり（0）', '送信済（12）']);
         const expectFilter = async (v, n) => { await pickArtListOption(page, 'filter', v); await expect(rows(page)).toHaveCount(n); };
         await expectFilter('pushed', 12);
         await expectFilter('changed', 0);
@@ -240,7 +240,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
     const pick = async (page, ids) => { for (const id of ids) await cardOf(page, id).locator('.pp-card-art').click(); };
     const bulkCount = (page) => page.locator('#art-bulk-count');
 
-    test('⑦a push済も選べる (削除は未pushだけに効く・#795 push は push済にも効く)。検索で絞っても選んだ数は残る。Esc・戻る・上の［選択］は選択の状態だけを終える', async ({ page }) => {
+    test('⑦a 送信済も選べる (削除は未送信だけに効く・#795 push は 送信済にも効く)。検索で絞っても選んだ数は残る。Esc・戻る・上の［選択］は選択の状態だけを終える', async ({ page }) => {
         await boot(page, { articles: few() });
         const sel = page.locator('#art-list-select');
         await expect(sel).toHaveAttribute('aria-pressed', 'false');
@@ -264,7 +264,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await pick(page, ['a01']);
         await expect(bulkCount(page)).toHaveText('2件を選択中');
         await expect(note).toBeVisible();
-        await expect(note).toHaveText('push済の記事は、まとめて削除できません。');
+        await expect(note).toHaveText('送信済の記事は、まとめて削除できません。');
         await pick(page, ['a01']);
         await expect(note).toBeVisible();
         await cardOf(page, 'a05').locator('.pp-card-art').click();
@@ -379,18 +379,18 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await mockRunPublishExport(page, { ok: true, result: { siteUrl: 'https://example.invalid/', errors: [], articles: [] } }, { failOn });
     };
 
-    test('⑦f 3件まとめて push：確認は1回・本数と題を書く・未pushの2件は1件ずつ、push済の1件は1回で送り、送れなかった分だけ選んだまま残る (#795)', async ({ page }) => {
+    test('⑦f 3件まとめて push：確認は1回・本数と題を書く・未送信の2件は1件ずつ、送信済の1件は1回で送り、送れなかった分だけ選んだまま残る (#795)', async ({ page }) => {
         await boot(page, { articles: few() });
         await stubExport(page);
         await page.click('#art-list-select');
         await pick(page, ['a01', 'a02', 'a05']);
         await page.click('#art-bulk-publish');
         const dlg = page.locator('.cfm-overlay');
-        await expect(dlg).toContainText('選択した3件をpushします。');
+        await expect(dlg).toContainText('選択した3件を送信します。');
         for (const t of ['記事01', '記事02', '記事05']) await expect(dlg).toContainText('・' + t);
         // この stub は lastBuiltAt を書かない＝push済の a05 は反映もれ扱いになる
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '1件をpushできませんでした（残りは選択したまま）。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '1件を送信できませんでした（残りは選択したまま）。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(true);
         expect(await page.evaluate(() => window.publishExports)).toBe(3); // #896: 未pushの2件は1件ずつ・push済の1件も1回 (選んだ記事だけを出す)
@@ -404,7 +404,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
         await pick(page, ['a01', 'a02', 'a03']);
         await page.click('#art-bulk-publish');
         await page.click('.cfm-ok');
-        await expect(page.locator('.toast', { hasText: '3件中1件をpushし、「記事02」で止まりました（残りは選択したまま）。' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '3件中1件を送信し、「記事02」で止まりました（残りは選択したまま）。' })).toBeVisible();
         expect((await saved(page, 'a01')).published).toBe(true);
         expect((await saved(page, 'a02')).published).toBe(false);
         expect((await saved(page, 'a03')).published).toBe(false);
@@ -441,7 +441,7 @@ test.describe('記事一覧の検索・並べ替え・絞り込み (イシュー
     });
 
     // イシュー#789: px の絶対値は書かず、同じ実行の中の (a)(b)(c) を比べる (#748)
-    test('⑦i 390px：ふだんの帯は2行・push済が入った時だけ理由の1行が増える', async ({ page }) => {
+    test('⑦i 390px：ふだんの帯は2行・送信済が入った時だけ理由の1行が増える', async ({ page }) => {
         await boot(page, { articles: few() });
         await page.click('#art-list-select');
         const note = page.locator('#art-bulk-note');

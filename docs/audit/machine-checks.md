@@ -322,7 +322,7 @@
 | ogp | `index.html` の head、上の公開ページの生成元、`manifest.webmanifest` | title・description・`og:*`・`twitter:*`・name・short_name |
 | legal | `legal/*.html` | 本文と title |
 
-- 日本語を含む文字列だけを拾う。`${…}` は〈値〉に置き換える。
+- 日本語を含む文字列だけを拾う。`${…}` は〈値〉に置き換える。例外は「push」（画面に出さない語）：HTML の字と4属性、JS の中で画面の字だと分かる所（toast・title・okLabel など・HTML の断片・`textContent` などへの代入）では、英字の「push」だけの字も拾い、`lint:terms` が落とす。JS の中の値の `'push'`（履歴の操作など）は拾わない。変数に入れてから画面へ出す字は見分けられないので、出る字を E2E で見る。
 - 拾わないもの：コメント、`console.*` の引数（開発者向けのログ）、キー `keywords` の値（⌘K の検索用の語で、画面に出ない）、文字列の中の CSS・JS のコメント。
 - 文字列の中身が JS のプログラムの時（取込ブックマークの本体・通報ページのスクリプト）は、その中の文字列だけを拾う。
 - 足して読む置き場：`scripts/ui-strings-extra.json` が在れば、そこに挙げた置き場の JS も読む（公開ページの生成元は public、ほかは error）。このリポジトリには置いていない。
