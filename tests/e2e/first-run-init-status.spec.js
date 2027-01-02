@@ -22,7 +22,6 @@ test.use({ viewport: { width: 1280, height: 800 } });
 
 const SAVE_FAILED = '保存できませんでした';
 const LOADING = '読み込み中';
-const GITHUB_LABEL = `${FAKE_GITHUB.owner}/${FAKE_GITHUB.repo}@${FAKE_GITHUB.branch}`;
 
 const syncStatus = (page) => page.locator('#obsidian-sync-status');
 const syncPath = (page) => page.locator('#obsidian-sync-path');

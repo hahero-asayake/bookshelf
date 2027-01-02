@@ -18,6 +18,7 @@
 //   タイムアウト機構が実アダプタ+実ブラウザ fetch 経由でも機能するかを検証する。
 // - 蔵書規模による描画遅延(容疑者③)・ブラウザ環境固有(容疑者④) は対象外 (このイシューのスコープ外)。
 import { test, expect } from './helpers/test-base.js';
+import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest } from './helpers/gate-github.js';
 import { canvas, addBlock, waitForArtDraft, setArtDraftField, openArtPreview as openPreview, setArtPreviewStallMs, enterArtEdit } from './helpers/art-editor.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -61,21 +62,19 @@ function contentsUrlPattern() {
 // フルフィルする。長文メモ (.md) への GET だけ、テストごとに渡された responder で個別制御する。
 async function bootAppGitHub(page, { onContentsGet } = {}) {
     const errors = [];
-    page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+    // まだ無いファイルの 404 (正常) は、ブラウザが自動で出すログなので数えない
+    page.on('console', (msg) => { if (msg.type() === 'error' && !msg.text().startsWith('Failed to load resource')) errors.push(msg.text()); });
     page.on('pageerror', (err) => errors.push(String(err)));
 
-    await page.route('https://api.github.com/**', async (route) => {
-        const url = new URL(route.request().url());
-        const method = route.request().method();
-        const m = url.pathname.match(new RegExp(`^/repos/${OWNER}/${REPO}/contents/(.+)$`));
-        if (method === 'GET' && m) {
-            const path = decodeURIComponent(m[1]);
-            if (path.startsWith('private/books/') && onContentsGet) {
-                return onContentsGet(route, path);
-            }
-        }
-        // 起動時の installations 確認等、このテストの関心外のリクエストは無害な既定応答を返す。
-        return route.fulfill({ status: 200, json: { installations: [], repositories: [] } });
+    // 中身の在るリポジトリ (空だと起動時に初期化の確認が出て、「キャンセル」では GitHub から離れる・イシュー#1150)
+    const gh = createMockGitHubForTest({ owner: OWNER, repo: REPO, branch: BRANCH, token: 'ghu_test_token' });
+    seedGitHubDataForTest(gh);
+    await mockGitHubForTest(page, gh);
+    // 長文メモの GET だけ、テストごとの応答にする (後から付けたこちらが先に受け、ほかは上の模擬へ回す)
+    if (onContentsGet) await page.route(contentsUrlPattern(), (route) => {
+        const path = decodeURIComponent(new URL(route.request().url()).pathname.replace(`/repos/${OWNER}/${REPO}/contents/`, ''));
+        if (route.request().method() === 'GET' && path.startsWith('private/books/')) return onContentsGet(route, path);
+        return route.fallback();
     });
 
     await page.addInitScript(([userData, library, owner, repo, branch]) => {
@@ -95,14 +94,8 @@ async function bootAppGitHub(page, { onContentsGet } = {}) {
         window.bookshelf.saveUserData = async () => {};
         window.HubAuth.renderSignInButton = () => {};
     });
-    // イシュー#519: このモックは起動時に GitHub リポジトリが「空」と判定される (contents GET への
-    // 既定応答が実データ構造と一致しないため)。起動時の「新規データで初期化しますか？」confirmDialog
-    // が必ず出る経路なので、ここで「キャンセル」を押して流す (旧 confirm() が Playwright の未処理dialog
-    // 既定で自動キャンセルされていた経路と同じにする＝このテストの関心は初期化の有無ではない)。
-    const cfmOverlay = page.locator('.cfm-overlay');
-    await cfmOverlay.waitFor({ state: 'visible' });
-    await cfmOverlay.locator('.cfm-cancel').click();
-    await cfmOverlay.waitFor({ state: 'hidden' });
+    // 起動の読込が済むまで待つ (済む前に記事を作ると、読込が userData を入れ替える)
+    await expect(page.locator('#app-status-bar .status-checking')).toHaveCount(0, { timeout: 30000 });
     return errors;
 }
 

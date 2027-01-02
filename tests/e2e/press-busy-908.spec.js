@@ -149,23 +149,24 @@ async function bootApp(page, { conflictOnce, onPut, onPublish, seed } = {}) {
     await page.goto('index.html');
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
     await page.evaluate(() => { window.HubAuth.renderSignInButton = () => {}; });
-    // 無料プランのアフィリエイト同意ダイアログ (_ensureFreeAffiliateConsent) は本テストの関心外
-    // (username-publish-gate.spec.js が別途検証済み) なので、事前に同意済みにしてスキップする。
-    await page.evaluate(() => {
-        window.bookshelf.userData.settings = window.bookshelf.userData.settings || {};
-        window.bookshelf.userData.settings.ackFreeAffiliate = true;
-    });
     // イシュー#519: mockHubData の store は空から始まるため、起動時にハブが「空」と判定され
     // 「新規データで初期化しますか？」confirmDialog が必ず出る。このテストの関心は公開衝突の
-    // 挙動であって初期化の有無ではないため「キャンセル」を押して流す (旧 confirm() が
-    // Playwright の未処理dialog既定で自動キャンセルされていた経路と同じにする)。
+    // 挙動であって初期化の有無ではないため「初期化する」を押して、ハブにつないだ状態で始める
+    // (「キャンセル」を押すと、保存先は未設定に戻る・イシュー#1150)。
     const cfmOverlay = page.locator('.cfm-overlay');
     await cfmOverlay.waitFor({ state: 'visible' });
-    await cfmOverlay.locator('.cfm-cancel').click();
+    await cfmOverlay.locator('.cfm-ok').click();
     await cfmOverlay.waitFor({ state: 'hidden' });
     // イシュー#1033: 起動の後段が済むまで待つ。済むと上の状態の帯の「最新のデータを確認中」の行が消えて、本棚が 36px 上へ詰まる。
     // その前に押すと、本のカードの中心を狙った押下が星の評価に当たって詳細が開かない。
     await expect(page.locator('#app-status-bar .status-checking')).toHaveCount(0, { timeout: 30000 });
+    // 無料プランのアフィリエイト同意ダイアログ (_ensureFreeAffiliateConsent) は本テストの関心外
+    // (username-publish-gate.spec.js が別途検証済み) なので、同意済みにしてスキップする
+    // (初期化の後の読込で設定が入れ替わるので、起動が済んでから入れる)。
+    await page.evaluate(() => {
+        window.bookshelf.userData.settings = window.bookshelf.userData.settings || {};
+        window.bookshelf.userData.settings.ackFreeAffiliate = true;
+    });
     return { errors, getPublishCount: () => publishCount };
 }
 

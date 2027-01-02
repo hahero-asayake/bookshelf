@@ -144,20 +144,23 @@ async function bootApp(page, { conflictOnce, onPut, onPublish } = {}) {
     await page.goto('index.html');
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData);
     await page.evaluate(() => { window.HubAuth.renderSignInButton = () => {}; });
+    // イシュー#519: mockHubData の store は空から始まるため、起動時にハブが「空」と判定され
+    // 「新規データで初期化しますか？」confirmDialog が必ず出る。このテストの関心は公開衝突の
+    // 挙動であって初期化の有無ではないため「初期化する」を押して、ハブにつないだ状態で始める
+    // (「キャンセル」を押すと、保存先は未設定に戻る・イシュー#1150)。
+    const cfmOverlay = page.locator('.cfm-overlay');
+    await cfmOverlay.waitFor({ state: 'visible' });
+    await cfmOverlay.locator('.cfm-ok').click();
+    await cfmOverlay.waitFor({ state: 'hidden' });
+    // 初期化と読込が済むまで待つ
+    await expect(page.locator('#app-status-bar .status-checking')).toHaveCount(0, { timeout: 30000 });
     // 無料プランのアフィリエイト同意ダイアログ (_ensureFreeAffiliateConsent) は本テストの関心外
-    // (username-publish-gate.spec.js が別途検証済み) なので、事前に同意済みにしてスキップする。
+    // (username-publish-gate.spec.js が別途検証済み) なので、同意済みにしてスキップする
+    // (初期化の後の読込で設定が入れ替わるので、起動が済んでから入れる)。
     await page.evaluate(() => {
         window.bookshelf.userData.settings = window.bookshelf.userData.settings || {};
         window.bookshelf.userData.settings.ackFreeAffiliate = true;
     });
-    // イシュー#519: mockHubData の store は空から始まるため、起動時にハブが「空」と判定され
-    // 「新規データで初期化しますか？」confirmDialog が必ず出る。このテストの関心は公開衝突の
-    // 挙動であって初期化の有無ではないため「キャンセル」を押して流す (旧 confirm() が
-    // Playwright の未処理dialog既定で自動キャンセルされていた経路と同じにする)。
-    const cfmOverlay = page.locator('.cfm-overlay');
-    await cfmOverlay.waitFor({ state: 'visible' });
-    await cfmOverlay.locator('.cfm-cancel').click();
-    await cfmOverlay.waitFor({ state: 'hidden' });
     return { errors, getPublishCount: () => publishCount };
 }
 
