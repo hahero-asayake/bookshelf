@@ -32,6 +32,7 @@ beforeAll(async () => {
     await import('../../js/storage.js');
     await import('../../js/publish-article-generator.js');
     await import('../../js/plugin-api.js');
+    await import('../../js/ui/pending-save.js');
     await import('../../js/screens/book-detail.js');
 });
 
@@ -42,7 +43,7 @@ function makeApp(storage, { marked: on = true } = {}) {
         state, storage, books: [B1, B2], syncMethod: 'hub', _startupSynced: true,
         userData: { notes: on ? { B1: { memo: '', rating: 0, hasDetailMemo: true } } : {}, bookshelves: [], settings: {}, hiddenBooks: [] },
         bookshelfManager: { resolveMemo: () => '', resolveRating: () => 0, getById: () => null, getBySlug: () => null },
-        bookManager: { getAmazonUrl: () => 'https://www.amazon.co.jp/', isKindleBook: () => false, hasCoverImage: () => false, getEffectiveASIN: (b) => b.asin, acquiredTimeToDateInput: () => '' },
+        bookManager: { getAmazonUrl: () => 'https://www.amazon.co.jp/', isKindleBook: () => false, hasCoverImage: () => false, getEffectiveASIN: (b) => b.asin, acquiredTimeToDateInput: () => '', findBookByASIN: () => null },
         nav: null, router: null,
         pluginAPI: { _runDetailSections: () => [], _emit() {}, getBookMemoTemplateBody: () => '## 感想\n', renderMarkdown: window.BookshelfPluginAPI.prototype.renderMarkdown },
         _bookMemoDest: () => state.dest, _isSyncReady: () => state.ready, _syncLabel: () => '保存先', _watchSyncRecovery: vi.fn(),

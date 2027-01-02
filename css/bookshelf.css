@@ -1340,9 +1340,9 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 .bd-actions .btn-danger { color: var(--danger); }
 .bd-actions .btn-danger:hover { background: var(--btn-danger-hover-bg); border-color: var(--danger); }
 
-/* メタ詳細編集 (常時展開インライン・イシュー#453 案A・②決裁2026-11-02)
-   旧 <details class="bd-meta-edit"> の折りたたみ入れ子 (ui-standards ST-01 違反。
-   専用の保存/キャンセルボタンも併せて撤去・保存は 上の1行の .bd-edit-toggle に統合)。 */
+/* 本の情報の編集の欄。タイトル・著者・購入日は欄を離れた時に保存し、名前の横に状態を出す (イシュー#1212) */
+.bd-info-head { display: flex; align-items: baseline; gap: 8px; }
+.bd-info-state { font-size: 13px; line-height: 20px; color: var(--muted); }
 .bd-meta-edit-inline {
     margin: 0.6rem 0;
     padding: 0.6rem 0.7rem;

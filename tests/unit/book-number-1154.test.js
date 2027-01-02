@@ -99,7 +99,8 @@ describe('画面の口', () => {
     beforeAll(() => {
         const src = read('js/bookshelf.js');
         const body = ['_takeManualBookNumber', '_setAddBookReason', '_focusAddBookReason', '_clearAddBookReasons', 'showASINStatus', 'addBookManually', 'saveBookChanges',
-            '_excludedBookByNumber', '_showAddBookExcluded', '_clearAddBookExcluded'].map((n) => methodSource(src, n)).join('\n');
+            '_excludedBookByNumber', '_showAddBookExcluded', '_clearAddBookExcluded'].map((n) => methodSource(src, n)).join('\n')
+            + ['_bookInfoFields', '_commitBookInfo', '_bookInfoDateValue'].map((n) => methodSource(read('js/screens/book-detail.js'), n)).join('\n');
         App = new Function('toast', 'SyncConfigManager', `return class { ${body} }`)((m) => toasts.push(m), { pageMoved: () => pageMoved });
     });
 
@@ -118,7 +119,7 @@ describe('画面の口', () => {
             storage: { queueBookMemoMove: noop, bookMemoPath: (a, t) => `${a}__${t}` },
             migrateUserData: vi.fn(),
             saveUserData: noop, applyFilters: noop, updateStats: noop, closeModal: noop, showBookDetail: noop,
-            _readyForNextBook: vi.fn(), _onLibraryChanged: noop,
+            _readyForNextBook: vi.fn(), _onLibraryChanged: noop, _showBookInfo: noop, _renderBookInfoState: noop,
         });
     }
     beforeEach(() => { toasts = []; });
@@ -215,8 +216,8 @@ describe('画面の口', () => {
     describe('本の詳細の編集', () => {
         async function save(app, asin, { title = '直した題', original, updated } = {}) {
             const book = app.books.find((b) => b.asin === asin);
-            document.body.innerHTML = ['title', 'authors', 'acquired-time', 'original-asin', 'updated-asin']
-                .map((c) => `<input class="edit-${c}" data-asin="${asin}">`).join('');
+            document.body.innerHTML = `<div id="book-detail-pane">${['title', 'authors', 'acquired-time', 'original-asin', 'updated-asin']
+                .map((c) => `<input class="edit-${c}" data-asin="${asin}">`).join('')}</div>`;
             $('.edit-title').value = title;
             $('.edit-original-asin').value = original ?? asin;
             $('.edit-updated-asin').value = updated ?? (book.updatedAsin || '');
@@ -233,7 +234,7 @@ describe('画面の口', () => {
             for (const asin of ['4101010130', '9784101010137', 'abc']) {
                 expect(await save(makeApp([{ ...OWNED, asin }]), asin)).toEqual([[asin, '直した題', undefined]]);
             }
-            expect(toasts).toEqual(Array(3).fill('本の情報を更新しました。'));
+            expect(toasts).toEqual([]);
         });
         it('978 の13桁は10桁に直して付け替える。変更後の欄も同じ', async () => {
             const app = makeApp([other]);
@@ -243,7 +244,7 @@ describe('画面の口', () => {
         });
         it('13桁を直した番号をほかの本が使っている時は、付け替えない', async () => {
             expect(await save(makeApp([OWNED, other]), 'B0ABCD1234', { original: '9784101010137' }))
-                .toEqual([['4101010137', '持っている本', undefined], ['B0ABCD1234', '別の本', undefined]]);
+                .toEqual([['4101010137', '持っている本', undefined], ['B0ABCD1234', '直した題', undefined]]); // 題は番号と別に保存する (イシュー#1212)
             expect(toasts).toEqual(['このオリジナルASINはほかの本が使っています。']);
         });
         it.each([
@@ -251,7 +252,7 @@ describe('画面の口', () => {
             ['書誌が無い', {}, '本'],
         ])('除外した番号へは付け替えず、どの本が使っているかを知らせる（%s）', async (_name, storage, used) => {
             const app = withExcluded(makeApp([other]), storage);
-            expect(await save(app, 'B0ABCD1234', { original: '9784101010137' })).toEqual([['B0ABCD1234', '別の本', undefined]]);
+            expect(await save(app, 'B0ABCD1234', { original: '9784101010137' })).toEqual([['B0ABCD1234', '直した題', undefined]]);
             expect(app.migrateUserData).not.toHaveBeenCalled();
             expect(toasts).toEqual([`このオリジナルASINは「除外した本」にある${used}が使っています。`]);
         });
@@ -264,7 +265,7 @@ describe('画面の口', () => {
             [{ original: '' }, `オリジナルASIN: ${MESSAGE.empty}`],
             [{ updated: '9784101010130' }, `変更後ASIN: ${MESSAGE.checksum}`],
         ])('%o は保存せず、どの欄かと理由を知らせる', async (edit, message) => {
-            expect(await save(makeApp([OWNED]), '4101010137', edit)).toEqual([['4101010137', '持っている本', undefined]]);
+            expect(await save(makeApp([OWNED]), '4101010137', edit)).toEqual([['4101010137', '直した題', undefined]]);
             expect(toasts).toEqual([message]);
         });
     });

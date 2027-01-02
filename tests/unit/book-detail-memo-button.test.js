@@ -21,6 +21,7 @@ beforeAll(async () => {
     await import('../../js/ui/save-status.js');
     await import('../../js/storage-adapter.js'); // 食い違いの判定 (イシュー#1157)
     await import('../../js/storage.js');
+    await import('../../js/ui/pending-save.js');
     await import('../../js/screens/book-detail.js');
 });
 
@@ -44,14 +45,14 @@ function makeApp({ writeBookMemo = async () => {}, readBookMemo = async () => nu
         bookManager: {
             getAmazonUrl: () => `https://www.amazon.co.jp/dp/${ASIN}`, isKindleBook: () => false, getKindleReadUrl: () => '',
             hasCoverImage: () => false, getProductImageUrl: () => '', getEffectiveASIN: (b) => b.asin,
-            acquiredTimeToDateInput: () => '',
+            acquiredTimeToDateInput: () => '', findBookByASIN: () => null,
         },
         nav: null,
         router: null,
         pluginAPI: { _runDetailSections: () => [], _emit: () => {}, renderMarkdown: (t) => `<p>${t}</p>` },
         syncMethod: 'hub', _isSyncReady: () => true, _watchSyncRecovery() {},
         storage: {
-            readBookMemo, buildBookMemoTemplate: () => '',
+bookMemoPath: () => 'm', bookMemoFullPath: () => 'm',             readBookMemo, buildBookMemoTemplate: () => '',
             writeBookMemo: async (...args) => { await writeBookMemo(...args); written.push(args); },
         },
         written,

@@ -19,6 +19,7 @@ beforeAll(async () => {
     await import('../../js/ui/save-status.js');
     await import('../../js/storage.js');
     await import('../../js/bookshelf-manager.js');
+    await import('../../js/ui/pending-save.js');
     await import('../../js/screens/book-detail.js');
 });
 
@@ -51,7 +52,7 @@ function makeApp() {
         bookManager: {
             getAmazonUrl: (b) => `https://www.amazon.co.jp/dp/${b.asin}`, isKindleBook: () => false, getKindleReadUrl: () => '',
             hasCoverImage: () => false, getProductImageUrl: () => '', getEffectiveASIN: (b) => b.asin,
-            acquiredTimeToDateInput: () => '',
+            acquiredTimeToDateInput: () => '', findBookByASIN: () => null,
         },
         nav: null,
         router: null,

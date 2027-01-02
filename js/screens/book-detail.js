@@ -531,6 +531,8 @@ class _BookDetailMethods {
             if (!this._suppressRouterUpdate) this._syncRightPane();
             return;
         }
+        this._commitBookInfo(); // 描き替える前に、直した欄を保存する (イシュー#1212)
+        if (book) this._dropSavedBookInfo(book.asin);
         // イシュー#757: 所属本棚の木の開閉は、同じ本の詳細を開いている間だけ覚える (閉じた後・別の本は既定から)
         if (!document.body.classList.contains('book-detail-pinned') || !book || !this._lastDetailBook
             || this._lastDetailBook.asin !== book.asin) {
@@ -624,8 +626,7 @@ class _BookDetailMethods {
         // 基本情報セクション body (meta-row + メタ編集フィールド)。
         // 案A (イシュー#453・②決裁2026-11-02): 旧 <details class="bd-meta-edit"> の折りたたみ入れ子
         // (ui-standards ST-01 違反) を撤去し、常時展開のインライン欄にする。専用の「保存」「キャンセル」
-        // ボタンも撤去し、保存は上の1行の編集終了ボタン (.bd-edit-toggle.cancel-edit-btn・_renderDetailHead) 1つに統合する
-        // (下記グローバルクリックハンドラの cancelBtn 分岐が saveBookChanges を呼ぶ)。
+        // ボタンは無い。タイトル・著者・購入日は欄を離れた時に保存する (_commitBookInfo・イシュー#1212)。
         // イシュー#484: 重複ASIN案内。別の本に同じASINが付いた場合(sameTitle=false)は
         // 「編集」→「オリジナルASIN」欄(book.asin自体を書き換える方。「変更後ASIN」欄は表示・
         // リンク用の上書きで移行処理は走らない)での付け直しを案内する。付け直すと、もう一方の本の
@@ -641,18 +642,15 @@ class _BookDetailMethods {
         ) : '';
         const basicInfoBody = `
             <div class="bd-meta">
-                <div class="bd-meta-row"><span class="k">購入日</span><span>${new Date(book.acquiredTime).toLocaleDateString('ja-JP')}</span></div>
+                <div class="bd-meta-row"><span class="k">購入日</span><span data-info-date>${new Date(book.acquiredTime).toLocaleDateString('ja-JP')}</span></div>
                 <div class="bd-meta-row"><span class="k">ASIN</span><span>${esc(book.asin)}${book.updatedAsin ? ` → ${esc(book.updatedAsin)}` : ''}</span></div>
             </div>
             ${dupNoticeHtml}
             ${isEditMode ? `
                 <div class="bd-meta-edit-inline">
-                    <div class="edit-field"><label>タイトル</label>
-                        <input type="text" class="edit-title" data-asin="${esc(book.asin)}" value="${esc(book.title)}"></div>
-                    <div class="edit-field"><label>著者</label>
-                        <input type="text" class="edit-authors" data-asin="${esc(book.asin)}" value="${esc(book.authors)}"></div>
-                    <div class="edit-field"><label>購入日</label>
-                        <input type="date" class="edit-acquired-time" data-asin="${esc(book.asin)}" value="${this.bookManager.acquiredTimeToDateInput(book.acquiredTime)}"></div>
+                    ${this._bookInfoFieldHtml(book, 'title')}
+                    ${this._bookInfoFieldHtml(book, 'authors')}
+                    ${this._bookInfoFieldHtml(book, 'acquiredTime')}
                     <div class="edit-field"><label>オリジナル ASIN</label>
                         <input type="text" class="edit-original-asin" data-asin="${esc(book.asin)}" value="${esc(book.asin)}"></div>
                     <div class="edit-field"><label>変更後の ASIN（任意）</label>
@@ -723,7 +721,7 @@ class _BookDetailMethods {
             </div>
         `;
         this._renderDetailHead(book, isEditMode);
-        if (isEditMode) this._bindDetailSectionReorder(modalBody, book);
+        if (isEditMode) { this._bindDetailSectionReorder(modalBody, book); this._bindBookInfo(modalBody); }
         
         // Setup modal event listeners
         // 短文メモ textarea は閲覧/編集どちらでも自動保存 (星と対称に、閲覧のまま書ける)
@@ -777,6 +775,7 @@ class _BookDetailMethods {
         const excludeBtn = modalBody.querySelector('.exclude-btn');
         if (excludeBtn) {
             excludeBtn.addEventListener('click', (e) => {
+                this._commitBookInfo();
                 this.excludeBook(e.target.dataset.asin);
             });
         }
@@ -905,11 +904,16 @@ class _BookDetailMethods {
     _detailNoteView(asin) {
         const e = this._detailNoteEdits?.get(asin);
         if (!e) return null;
+        if (window.PendingSave.has(`book-note:${asin}::all`)) return { text: '保存中' }; // 打っている途中
+        if ((this.bookshelfManager.resolveMemo(asin) || '') !== e.value) { this._detailNoteEdits.delete(asin); return null; } // 保存先の字を選んだ・別の画面で書き直した
+        return this._detailSaveView(e);
+    }
+
+    /** 手元へ書いた編集1つ (e = { seq, done, failed }) の保存の状態。ひとことと、本の情報の3つの欄で同じ判定・字・ボタンを使う */
+    _detailSaveView(e) {
         const SAVING = { text: '保存中' };
         const NETWORK = '保存できませんでした。通信を確かめてください。';
         const fail = (text = '保存できませんでした。', act = '', label = '') => ({ text, bad: true, act, label });
-        if (window.PendingSave.has(`book-note:${asin}::all`)) return SAVING; // 打っている途中
-        if ((this.bookshelfManager.resolveMemo(asin) || '') !== e.value) { this._detailNoteEdits.delete(asin); return null; } // 保存先の字を選んだ・別の画面で書き直した
         if (e.failed) return fail();
         const done = () => { e.done = true; return { text: '保存済み', done: true }; };
         if (e.done) return done();
@@ -930,6 +934,7 @@ class _BookDetailMethods {
     }
 
     _renderDetailNoteState() {
+        this._renderBookInfoState();
         const el = document.querySelector('#book-detail-pane .save-note-status[data-asin]');
         if (!el) return;
         this._putNoteState(el, this._detailNoteView(el.dataset.asin), (v) => `data-status-action="${v.act}"`);
@@ -944,6 +949,171 @@ class _BookDetailMethods {
         el.innerHTML = v && v.text
             ? `<span class="bd-note-msg${v.bad ? ' is-error' : ''}">${esc(v.text)}</span>${v.act ? `<button class="btn btn-secondary bd-btn" ${actAttr(v)} type="button">${esc(v.label)}</button>` : ''}`
             : '';
+    }
+
+    // ===== 本の情報の編集: タイトル・著者・購入日 (イシュー#1212) =====
+    // 欄を離れた時 (blur・Enter) と、詳細を離れる・描き替える・ページを離れる前に、直した欄だけを保存する。保存する所は _commitBookInfo の1か所。
+    // 送った編集の控えを this._bookInfoEdits に持つ (鍵 = 番号:欄)。value = 保存した値・n = 直した順・seq/done/failed はひとことの控えと同じ。
+
+    _bookInfoFields() {
+        return [
+            { key: 'title', cls: 'edit-title', label: 'タイトル', type: 'text', show: (b) => b.title || '' },
+            { key: 'authors', cls: 'edit-authors', label: '著者', type: 'text', show: (b) => b.authors || '' },
+            { key: 'acquiredTime', cls: 'edit-acquired-time', label: '購入日', type: 'date', show: (b) => this.bookManager.acquiredTimeToDateInput(b.acquiredTime) },
+        ];
+    }
+
+    /** 欄1つ: 名前と、その横の状態・欄・直せない理由・送れない時の字とボタン */
+    _bookInfoFieldHtml(book, key) {
+        const esc = BookshelfEscape.escapeHtml;
+        const f = this._bookInfoFields().find((x) => x.key === key);
+        const id = `bd-info-${f.cls}`;
+        return `<div class="edit-field" data-info-field="${f.key}"><div class="bd-info-head"><label for="${id}">${f.label}</label><span class="bd-info-state" role="status"></span></div>
+                        <input type="${f.type}" id="${id}" class="${f.cls}" data-asin="${esc(book.asin)}" data-reason-box="${id}-reason" value="${esc(f.show(book))}">
+                        <p class="asin-status error" id="${id}-reason" role="alert" style="display: none;"></p>
+                        <div class="bd-note-state bd-info-fail" role="status"></div></div>`;
+    }
+
+    _bindBookInfo(root) {
+        // ページを離れる時 (読み直し・タブを閉じる・裏へ回る) は、保存の予約 (0.8秒) を待たずに送る
+        if (!this._bookInfoLeave) this._bookInfoLeave = window.PendingSave.beforeLeave(() => { if (this._commitBookInfo()) this.flushSync().catch(() => {}); });
+        this._bookInfoFields().forEach((f) => {
+            const input = root.querySelector(`.${f.cls}`);
+            input.addEventListener('blur', () => this._commitBookInfo());
+            input.addEventListener('input', () => this._setAddBookReason(input, '')); // 打ち直したら理由を消す
+            input.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' || window.Surface.isComposing(e)) return;
+                e.preventDefault();
+                this._commitBookInfo();
+            });
+        });
+        root.querySelector('.bd-meta-edit-inline').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-status-action]');
+            if (btn) this._runStatusAction(btn.dataset.statusAction);
+        });
+    }
+
+    /**
+     * 直した欄だけを保存する。保存したら true。
+     * 比べる相手は「欄を出した時の字」(defaultValue)。今の本の値と比べると、ほかの端末から届いた新しい値を、触っていない欄の古い字で戻してしまう。
+     * 手元の本・端末・未反映の印までを、待たずにこの場で書く (閉じる・読み直す途中でも残る)
+     */
+    _commitBookInfo() {
+        const pane = document.getElementById('book-detail-pane');
+        const title = pane && pane.querySelector('.edit-title');
+        if (!title) return false;
+        const asin = title.dataset.asin;
+        const book = this.bookManager.findBookByASIN(asin);
+        if (!book) return false; // 蔵書から消えた本
+        const patch = {};
+        const inputError = (text) => ({ reason: text });
+        const read = {
+            title: (v) => v.trim() || inputError('タイトルを入力してください。'),
+            authors: (v) => v.trim() || '著者未設定',
+            acquiredTime: (v) => this._bookInfoDateValue(book, v) ?? inputError('日付を入力してください。'),
+        };
+        this._bookInfoFields().forEach((f) => {
+            const input = pane.querySelector(`.${f.cls}`);
+            if (!input || (input.value === input.defaultValue && !(input.validity && input.validity.badInput))) return;
+            const v = read[f.key](input.value);
+            if (v.reason) { // 空・途中までの日付: 保存せず前の字へ戻す
+                input.value = input.defaultValue;
+                this._setAddBookReason(input, v.reason);
+                return;
+            }
+            input.defaultValue = f.show({ [f.key]: v });
+            if (input.value !== input.defaultValue) input.value = input.defaultValue;
+            if (v !== book[f.key]) patch[f.key] = v;
+        });
+        const keys = Object.keys(patch);
+        if (!keys.length) return false;
+        // 題でファイル名が変わる読書ノートは、次の保存で新しい名前へ移す (イシュー#594)
+        if (patch.title) this.storage.queueBookMemoMove(this.storage.bookMemoPath(asin, book.title), this.storage.bookMemoPath(asin, patch.title));
+        if (!this._bookInfoEdits) this._bookInfoEdits = new Map();
+        const edits = keys.map((key) => {
+            const edit = { value: patch[key], seq: this._syncOkSeq || 0, n: this._bookInfoSeq = (this._bookInfoSeq || 0) + 1, done: false, failed: false };
+            this._bookInfoEdits.set(`${asin}:${key}`, edit);
+            return edit;
+        });
+        this.bookManager.updateBook(asin, patch).catch((e) => { // 手元の本と端末へは、待たずに書き終わっている
+            console.error('本の更新エラー:', e);
+            edits.forEach((edit) => { edit.failed = true; });
+            this._renderBookInfoState();
+        });
+        this.saveUserData(); // 未反映の印と、保存先へ送る予約 (イシュー#614)
+        this.books = this.bookManager.getAllBooks();
+        this._showBookInfo(pane, book);
+        this.applyFilters();
+        this._renderBookInfoState();
+        return true;
+    }
+
+    /** 欄の日付を取得日時にする。元の日へ戻した時は、元の時刻も戻す (欄は日付しか持てない・イシュー#631)。日付でなければ null */
+    _bookInfoDateValue(book, value) {
+        if (!this._bookInfoDates) this._bookInfoDates = new Map();
+        let was = this._bookInfoDates.get(book.asin);
+        if (!was || was.last !== book.acquiredTime) was = { date: this.bookManager.acquiredTimeToDateInput(book.acquiredTime), time: book.acquiredTime };
+        const time = value && value === was.date ? was.time : this.bookManager.dateInputToAcquiredTime(value);
+        if (time === null) return null;
+        was.last = time;
+        this._bookInfoDates.set(book.asin, was);
+        return time;
+    }
+
+    /** 詳細に出ている題と著者の字だけを替える (全体を描き直すと、次の欄のフォーカスを失う) */
+    _showBookInfo(pane, book) {
+        const put = (sel, text) => { const el = pane.querySelector(sel); if (el && el.textContent !== text) el.textContent = text; };
+        put('.bd-title', book.title || '');
+        put('.bd-author', book.authors || '');
+        put('[data-info-date]', new Date(book.acquiredTime).toLocaleDateString('ja-JP'));
+    }
+
+    /** 保存先から新しい値が来た時: 開いたままの詳細の字と、触っていない欄を入れ替える。打っている途中の欄は触らない */
+    _refreshBookInfo() {
+        const open = this._lastDetailBook;
+        const pane = document.getElementById('book-detail-pane');
+        if (!open || !pane || !document.body.classList.contains('book-detail-pinned')) return;
+        const book = this.bookManager.findBookByASIN(open.asin);
+        if (!book || (this.books || []).filter((b) => b.asin === open.asin).length > 1) return; // 同じ番号の本が2冊ある時は、どちらか決められない
+        this._lastDetailBook = book;
+        this._showBookInfo(pane, book);
+        this._bookInfoFields().forEach((f) => {
+            const input = pane.querySelector(`.${f.cls}`);
+            if (!input || input.dataset.asin !== book.asin || input.value !== input.defaultValue || (input.validity && input.validity.badInput)) return;
+            const v = f.show(book);
+            if (input.value !== v) { input.defaultValue = v; input.value = v; }
+        });
+        this._renderBookInfoState();
+    }
+
+    _bookInfoView(asin, key) {
+        const e = this._bookInfoEdits && this._bookInfoEdits.get(`${asin}:${key}`);
+        if (!e) return null;
+        const book = this.bookManager.findBookByASIN(asin);
+        if (!book || book[key] !== e.value) { this._bookInfoEdits.delete(`${asin}:${key}`); return null; } // 保存先の値を選んだ
+        return { ...this._detailSaveView(e), n: e.n };
+    }
+
+    /** 開いた時は「保存済み」を出さない (ひとことと同じ) */
+    _dropSavedBookInfo(asin) {
+        if (!this._bookInfoEdits) return;
+        this._bookInfoFields().forEach((f) => { if (this._bookInfoView(asin, f.key)?.done) this._bookInfoEdits.delete(`${asin}:${f.key}`); });
+    }
+
+    /** 欄の名前の横に短い字。送れない時の長い字とボタンは、最後に直した欄の下に1つだけ (3つの欄は同じまとめ保存で送る) */
+    _renderBookInfoState() {
+        const fields = [...document.querySelectorAll('#book-detail-pane [data-info-field]')];
+        if (!fields.length) return;
+        const asin = fields[0].querySelector('input').dataset.asin;
+        const views = fields.map((el) => this._bookInfoView(asin, el.dataset.infoField));
+        const last = views.reduce((a, v) => (v && v.bad && (!a || v.n > a.n) ? v : a), null);
+        fields.forEach((el, i) => {
+            const v = views[i];
+            const text = v ? (v.bad ? '未保存' : v.text) : '';
+            const state = el.querySelector('.bd-info-state');
+            if (state.textContent !== text) state.textContent = text;
+            this._putNoteState(el.querySelector('.bd-info-fail'), v && v === last ? v : null, (x) => `data-status-action="${x.act}"`);
+        });
     }
 
     /** 上の1行の真ん中: 見る時は［本の情報を編集］・編集中は ✓ (押した時の道は js/bookshelf.js の document の click)。book が無ければ空にする */
@@ -962,6 +1132,7 @@ class _BookDetailMethods {
     // D03: #book/ で開いている時は履歴で戻す (ハッシュの段を残さない)。それ以外 (ホームの右ペイン等) は従来どおり
     // イシュー#1110: URL を直に開いた本 (アプリの中に前の画面が無い) は、戻るとアプリの外へ出る。親の本棚を見せる
     _exitBookDetail() {
+        this._commitBookInfo(); // 下の1行目の道は _closeBookModalDom を通らない (イシュー#1212)
         if (!location.hash.startsWith('#book/')) { document.body.classList.remove('book-detail-pinned'); this._syncRightPane(); return; }
         if (!(this.nav && this.nav.atFirstEntry())) { history.back(); return; }
         const route = this._bookParentRoute();
@@ -983,6 +1154,7 @@ class _BookDetailMethods {
      * PC v2: モーダルではなく右ペイン (#book-detail-pane) を placeholder に戻す
      */
     _closeBookModalDom() {
+        this._commitBookInfo(); // 消す前に、直した欄を保存する (イシュー#1212)
         this._detailShelfTree = null; // イシュー#757: 木の開閉は閉じたら忘れる
         this._detailMemo = null; // 読書ノートの中身も忘れる。途中の読みは、着いても捨てる (イシュー#1204)
         const modal = document.getElementById('book-modal');
@@ -1047,7 +1219,7 @@ class _BookDetailMethods {
         if (section) section.addEventListener('click', (e) => {
             const btn = e.target.closest('button');
             if (!btn) return;
-            if (btn.classList.contains('memo-file-btn')) this.openOrCreateBookMemo(btn.dataset.asin);
+            if (btn.classList.contains('memo-file-btn')) { this._commitBookInfo(); this.openOrCreateBookMemo(btn.dataset.asin); }
             else if (btn.dataset.noteDo) this._detailMemoAct(btn.dataset.noteDo);
         });
         this._detailMemoSync();

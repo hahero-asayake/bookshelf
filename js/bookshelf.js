@@ -1227,11 +1227,7 @@ class VirtualBookshelf {
             if (cancelBtn) {
                 const asin = cancelBtn.dataset.asin;
                 const book = this.books.find(b => b.asin === asin);
-                // 案A (イシュー#453・②決裁2026-11-02): このボタンは上の1行の編集終了ボタンのみが持つ
-                // (旧 .bd-meta-edit 折りたたみ内の専用キャンセルボタンは撤去済み)。「編集を終える」＝
-                // 「保存する」に統合したため、旧実装のように無条件で閲覧モードへ戻さず saveBookChanges を
-                // 呼ぶ (バリデーション失敗時は saveBookChanges が toast を出して編集モードに留まる＝
-                // 未保存入力が無言で消える欠陥を解消。成功時は saveBookChanges 自身が表示モードへ戻す)。
+                // ［編集を終える］。タイトル・著者・購入日を保存し、読む形へ戻る (イシュー#1212)
                 if (book) this.saveBookChanges(asin);
                 return;
             }
@@ -5686,6 +5682,7 @@ class VirtualBookshelf {
             const memo = this.bookshelfManager.resolveMemo(ta.dataset.asin);
             if (ta.value !== memo) ta.value = memo;
         });
+        if (typeof this._refreshBookInfo === 'function') this._refreshBookInfo(); // タイトル・著者・購入日 (イシュー#1212)
         if (typeof this._renderDetailNoteState === 'function') this._renderDetailNoteState(); // ひとことの状態 (イシュー#1204)
         if (typeof this._detailMemoSync === 'function') this._detailMemoSync({ reread: true }); // 読書ノートの中身 (イシュー#1204)
         // 記事の本棚ブロック・本ブロックのひとことの欄 (イシュー#1163)。カーソルが在るだけの欄も当て直す。
@@ -8976,22 +8973,12 @@ class VirtualBookshelf {
         }
     }
 
+    // ［編集を終える］: 直した欄を保存して、読む形へ戻る。タイトル・著者・購入日の保存は _commitBookInfo (js/screens/book-detail.js)
     async saveBookChanges(asin) {
-        const titleInput = document.querySelector(`.edit-title[data-asin="${asin}"]`);
-        const authorsInput = document.querySelector(`.edit-authors[data-asin="${asin}"]`);
-        const acquiredTimeInput = document.querySelector(`.edit-acquired-time[data-asin="${asin}"]`);
+        this._commitBookInfo();
         const originalAsinInput = document.querySelector(`.edit-original-asin[data-asin="${asin}"]`);
         const updatedAsinInput = document.querySelector(`.edit-updated-asin[data-asin="${asin}"]`);
-
-        const newTitle = titleInput.value.trim();
-        const newAuthors = authorsInput.value.trim();
-        const newAcquiredTime = acquiredTimeInput.value;
         const currentBook = this.books.find(b => b.asin === asin) || {};
-
-        if (!newTitle) {
-            toast('タイトルが空です。');
-            return;
-        }
 
         // 番号は、変えた欄だけを見る (題名だけを直した保存を、元の番号の形で止めない・元の番号を書き換えない)
         const readNumber = (input, before) => (input.value === before
@@ -9025,23 +9012,18 @@ class VirtualBookshelf {
             }
         }
 
+        // 番号を変えていなければ、読む形へ戻すだけ (知らせは出さない)
+        if (newOriginalAsin === asin && newUpdatedAsin === (currentBook.updatedAsin || '')) {
+            if (currentBook.asin) this.showBookDetail(currentBook, false);
+            return;
+        }
+
         try {
-            const updateData = {
-                title: newTitle,
-                authors: newAuthors || '著者未設定'
-            };
+            const updateData = {};
 
             // オリジナルASINが変更された場合
             if (newOriginalAsin !== asin) {
                 updateData.asin = newOriginalAsin;
-            }
-
-            // 購入日は、欄の日付を変えた時だけ更新する。変えていなければ元の取得日時を時刻まで保つ
-            // (欄は日付しか持てない。毎回書き戻すと時刻が消え、取得した時刻によっては日付もずれた・イシュー#631)。
-            // 欄と取得日時の変換は bookManager の2つが唯一の正 (端末のタイムゾーンの日付で行き来する)
-            if (newAcquiredTime && newAcquiredTime !== this.bookManager.acquiredTimeToDateInput(currentBook.acquiredTime)) {
-                const acquiredTime = this.bookManager.dateInputToAcquiredTime(newAcquiredTime);
-                if (acquiredTime !== null) updateData.acquiredTime = acquiredTime;
             }
 
             // 変更後ASINの処理。productImage は ASIN が実際に変わったときだけ更新する
@@ -9061,12 +9043,12 @@ class VirtualBookshelf {
                 }
             }
 
-            // 題名・ASIN でファイル名が変わる長文メモは、次の保存で新しい名前へ移す (イシュー#594)。
+            // ASIN でファイル名が変わる読書ノートは、次の保存で新しい名前へ移す (イシュー#594)。
             // 更新が失敗しても、移す先がどの本のものでもなければ保存時に捨てられる
             if (currentBook.asin) {
                 this.storage.queueBookMemoMove(
                     this.storage.bookMemoPath(currentBook.asin, currentBook.title),
-                    this.storage.bookMemoPath(newOriginalAsin, newTitle)
+                    this.storage.bookMemoPath(newOriginalAsin, currentBook.title)
                 );
             }
             const success = await this.bookManager.updateBook(asin, updateData);
@@ -9085,8 +9067,6 @@ class VirtualBookshelf {
                 this.books = this.bookManager.getAllBooks();
                 this.applyFilters();
                 this.updateStats();
-
-                toast('本の情報を更新しました。');
 
                 // 編集モードから表示モードに戻る
                 if (newOriginalAsin !== asin) {
