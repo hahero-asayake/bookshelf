@@ -38,7 +38,7 @@ async function openCard(page, id) {
 }
 async function typeTitle(page, s) {
     await canvas(page).locator('.article > h1').first().click();
-    const inp = canvas(page).locator('input.art-cv-title');
+    const inp = canvas(page).locator('.art-cv-title');
     await inp.fill(s);
 }
 const rect = (page, sel) => page.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; });

@@ -8461,6 +8461,26 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .art-fs-text-editor { display: flex; flex-direction: column; min-height: 0; }
 .art-fs-text-editor .EasyMDEContainer { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .art-fs-text-editor .EasyMDEContainer .CodeMirror { flex: 1 1 auto; min-height: 50vh; font-size: 16px; }
+/* スマホの文章の全画面 (イシュー#1189): 書く欄を画面の下まで伸ばす。送るのは欄の中だけ。
+   キーボードが出ている間は、_watchFsKeyboard が入れる高さの分だけ面の下を空ける＝欄がキーボードの上で終わる */
+@media (max-width: 900px) {
+    #art-edit-view[data-art-mode="form"][data-art-fs-type="text"] { padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
+    #art-edit-view[data-art-mode="form"][data-art-fs-type="text"][data-fs-kb] { padding-bottom: calc(var(--fs-kb, 0px) + 8px); }
+    #art-edit-view[data-art-mode="form"][data-art-fs-type="text"] .art-wrap { align-items: stretch; }
+    #art-edit-view[data-art-mode="form"][data-art-fs-type="text"] .art-col { height: 100%; }
+    #art-edit-view[data-art-mode="form"][data-art-fs-type="text"] #art-blocks,
+    #art-edit-view[data-art-mode="form"][data-art-fs-type="text"] #art-blocks .art-block.is-fs-target,
+    #art-edit-view[data-art-mode="form"][data-art-fs-type="text"] .art-fs-text-editor { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+    #art-edit-view[data-art-mode="form"][data-art-fs-type="text"] .art-fs-text-editor .EasyMDEContainer .CodeMirror { flex: 1 1 0; min-height: 0; }
+}
+/* 書式のボタンの列 (スマホ・8個): 左右に4の余白を置き、字の長いボタンへ幅を回す (「プレビュー」が枠の外へ出ない)。
+   値は読書ノートの列 (#book-memo-modal) と同じ。プラグインの面 (#md-face) は動かさない */
+@media (max-width: 600px) {
+    .art-fs-text-editor .editor-toolbar.mde-iconized { padding: 2px 4px !important; box-sizing: border-box; }
+    .art-fs-text-editor .editor-toolbar.mde-iconized button { flex: 1 1 40px !important; min-width: 36px !important; }
+    .art-fs-text-editor .editor-toolbar.mde-iconized button:is(.unordered-list, .ordered-list) { flex-basis: 46px !important; }
+    .art-fs-text-editor .editor-toolbar.mde-iconized button.preview { flex-basis: 56px !important; }
+}
 /* 見た目シート */
 .art-look-sheet .art-add-sheet-panel { max-width: 440px; max-height: 88dvh; overflow-y: auto; }
 .art-look-sheet-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }

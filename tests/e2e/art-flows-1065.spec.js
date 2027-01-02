@@ -66,8 +66,8 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             const { tap, steps } = counter();
             await tap('新しい記事', page.locator('#art-new'));
             await canvas(page).locator('.article > h1').first().click(); // 題を打つための1回 (数えない)
-            await canvas(page).locator('input.art-cv-title').fill('雨の日に読みたい二冊');
-            await canvas(page).locator('input.art-cv-title').blur();
+            await canvas(page).locator('.art-cv-title').fill('雨の日に読みたい二冊');
+            await canvas(page).locator('.art-cv-title').blur();
             await tap('＋', canvas(page).locator('.art-cv-ins-btn').last());
             await tap('文章', page.locator('#art-add-sheet [data-block-type="text"]'));
             await waitForArtTextFsEditor(page);

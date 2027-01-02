@@ -64,7 +64,7 @@ const openMenu = async (page) => { await page.locator('#art-more-btn').click(); 
 // 題を記事の中で打つ
 async function typeTitle(page, text) {
     await canvas(page).locator('h1').first().click();
-    const inp = canvas(page).locator('input.art-cv-title');
+    const inp = canvas(page).locator('.art-cv-title');
     await inp.fill(text);
     await inp.blur();
 }
@@ -128,7 +128,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-edit-view .art-hd .btn-primary:visible')).toHaveCount(1);
             // 題は記事の中で打つ (［編集］を押さずに打てる)
             await canvas(page).locator('h1').first().click();
-            const inp = canvas(page).locator('input.art-cv-title');
+            const inp = canvas(page).locator('.art-cv-title');
             await expect(inp).toBeVisible();
             await inp.fill('月の裏側の図書館');
             await expect(page.locator('#art-title-text')).toHaveText('月の裏側の図書館');

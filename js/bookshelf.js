@@ -103,7 +103,9 @@ body.art-cv-six .art-cv-empty{border-radius:8px;background:rgba(61,82,255,.035)}
 .art-cv-ta:focus{outline:2px solid var(--acc);outline-offset:1px}
 .article>h1{cursor:text}
 .article>h1.art-cv-h1-ph::before{content:attr(data-ph);color:var(--sub)}
-.art-cv-title{display:block;width:100%;font:inherit;font-size:34px;line-height:1.28;font-weight:700;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 8px;margin:0 0 12px}
+/* 題の欄: 枠と余白の分だけ外へ広げる＝字の位置と折り返す幅が、読む時の題と同じ (イシュー#1189) */
+.art-cv-title{display:block;font:inherit;font-size:34px;line-height:1.28;font-weight:700;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 8px;margin:-3px -9px 9px;width:calc(100% + 18px);resize:none;overflow:hidden;overflow-wrap:break-word}
+@media(max-width:640px){.art-cv-title{font-size:26px;line-height:1.4}}
 `;
 
 // 記事プレビューのストール検知 (イシュー#143・#153)。build() が失敗も成功もせず無期限に pending

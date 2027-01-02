@@ -174,7 +174,7 @@ test('公開と記事エディタで開く (記事エディタはキャンバス
 
     // 題の欄で「?」は字が入り、一覧は開かない
     // 記事の中の題 (キャンバスの h1。押すと入力欄になる)
-    const title = page.frameLocator('#art-canvas-frame').locator('input.art-cv-title');
+    const title = page.frameLocator('#art-canvas-frame').locator('.art-cv-title');
     await page.frameLocator('#art-canvas-frame').locator('.article > h1').first().click();
     await expect(title).toBeFocused();
     await page.keyboard.press('End');

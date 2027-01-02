@@ -211,7 +211,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await page.evaluate(() => window.bookshelf.openPublishPagesModal());
             await page.locator('#art-new').click();
             await canvas(page).locator('h1').first().click();
-            const inp = canvas(page).locator('input.art-cv-title');
+            const inp = canvas(page).locator('.art-cv-title');
             await inp.fill('面から push する記事');
             await inp.blur();
             await addBlock(page, 'book');

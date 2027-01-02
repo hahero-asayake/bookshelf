@@ -94,7 +94,7 @@
         { id: 'artList.open', keys: ['Enter', 'Space'], screens: ['publish'], context: '記事の一覧', label: '記事を開く（選択中は記事を選択）', inInput: false, src: 'js/ui/key-nav.js' },
 
         // 記事エディタ
-        { id: 'art.blockMove', keys: ['Alt+ArrowUp', 'Alt+ArrowDown'], screens: ['article-editor'], context: 'ブロックのつまみ', label: 'ブロックを上下へ動かす', inInput: false, src: 'js/screens/article-editor.js' },
+        { id: 'art.blockMove', keys: ['ArrowUp', 'ArrowDown', 'Alt+ArrowUp', 'Alt+ArrowDown'], screens: ['article-editor'], context: 'ブロックのつまみ', label: 'ブロックを上下へ動かす', inInput: false, src: 'js/screens/article-editor.js' },
         { id: 'art.itemMove', keys: ['ArrowUp', 'ArrowDown', 'Alt+ArrowUp', 'Alt+ArrowDown'], screens: ['article-editor'], context: '本棚ブロックの本のつまみ', label: '本を上下へ動かす', inInput: false, src: 'js/screens/article-editor.js' },
         { id: 'art.tagAdd', keys: ['Enter'], screens: ['article-editor'], context: 'タグの欄', label: 'タグを足す', inInput: true, src: 'js/screens/article-editor.js' },
 

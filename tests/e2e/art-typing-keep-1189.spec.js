@@ -51,7 +51,7 @@ async function open(page, id = 'artA') {
     await expect(canvas(page).locator('.article > h1').first()).toBeVisible();
 }
 async function typeTitle(page, s) {
-    const inp = canvas(page).locator('input.art-cv-title');
+    const inp = canvas(page).locator('.art-cv-title');
     if (!(await inp.count())) await canvas(page).locator('.article > h1').first().click();
     await inp.evaluate((e) => { e.focus(); e.setSelectionRange(e.value.length, e.value.length); });
     await page.keyboard.insertText(s);

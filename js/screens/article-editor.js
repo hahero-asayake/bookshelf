@@ -2277,12 +2277,27 @@ class _ArticleEditorMethods {
         this._artCanvasTimer = setTimeout(() => { this._artCanvasTimer = null; this._artRenderCanvas(); this._artRenderFinPreview(); }, 80);
     }
 
+    _artBlockOrder() { return JSON.stringify(((this._artDraft && this._artDraft.blocks) || []).map((b) => b.id)); }
+
+    // イシュー#1189: ブロックを動かした・消した・足した・戻した後、描き直すまで (予約の80ms＋組み立て) は、絵の中の番号が今の並びと違う。
+    // その間に ⋯・＋・ブロックを押すと、同じ番号の別のブロックに効くので受けない。並びが同じ間 (題や文章を打った直後) は受ける＝
+    // 題を打ってすぐ＋を押した1回を捨てない。題は番号を使わない (相手を間違えない) ので、いつでも受ける
+    _artCanvasStale() {
+        return !!(this._artCanvasTimer || this._artCanvasBuilding) && this._artCanvasOrder !== this._artBlockOrder();
+    }
+
     async _artRenderCanvas() {
         const frame = document.getElementById('art-canvas-frame');
         if (!frame || !this._artDraft || !this.publishArticleGenerator) return;
         if (this._artInlineBlockId) return; // 文章をその場で入力中 (blur で描き直す)
         const gen = (this._artCanvasGen || 0) + 1;
         this._artCanvasGen = gen;
+        this._artCanvasBuilding = gen;
+        try { await this._artDrawCanvas(frame, gen); } finally { if (this._artCanvasBuilding === gen) this._artCanvasBuilding = 0; }
+    }
+
+    async _artDrawCanvas(frame, gen) {
+        const order = this._artBlockOrder();
         const tempArticle = { ...this._artDraft, id: this._artDraft.id || '_preview', slug: 'preview', publicId: 'preview' };
         let html = '';
         try {
@@ -2309,6 +2324,7 @@ class _ArticleEditorMethods {
         doc.open();
         doc.write(html);
         doc.close();
+        this._artCanvasOrder = order;
         if (doc.body && window.ResizeObserver) {
             if (this._artCanvasRO) this._artCanvasRO.disconnect();
             this._artCanvasRO = new ResizeObserver(() => this._artFitCanvas());
@@ -2481,15 +2497,15 @@ class _ArticleEditorMethods {
                 const label = chipLabel(b);
                 ops.innerHTML = `<button type="button" class="art-cv-more" data-blk-idx="${i}" aria-label="${BookshelfEscape.escapeHtml(label)}ブロックの操作" aria-haspopup="menu">${svg(CHIP_ICON[b.type] || 'file-text')}<span>${BookshelfEscape.escapeHtml(label)}</span>${svg('more-horizontal')}</button>`;
                 sec.appendChild(ops);
-                // イシュー#278: PC (900px超) だけブロック左につまみ。マウスでドラッグ・Alt+↑↓で並べ替え (スマホは⋯→上へ/下へのまま)
+                // イシュー#278: PC (900px超) だけブロック左につまみ。マウスでドラッグ・↑↓で並べ替え (スマホは⋯→上へ/下へのまま)
                 if (pcReorder) {
                     const grip = doc.createElement('button');
                     grip.type = 'button';
                     grip.className = 'art-cv-ui art-cv-grip';
                     grip.dataset.blkIdx = String(i);
                     grip.dataset.blkId = b.id; // 描き直し前の古いキャンバスで続けて押されても、同じブロックを動かす
-                    grip.title = 'ドラッグで並べ替え（Alt+↑↓でも移動）';
-                    grip.setAttribute('aria-label', `${i + 1}番目のブロックを並べ替え（Alt+上下矢印で移動）`);
+                    grip.title = 'ドラッグ・↑↓で移動';
+                    grip.setAttribute('aria-label', `${i + 1}番目のブロックを並べ替え（上下矢印で移動）`);
                     grip.innerHTML = svg('grip-vertical');
                     sec.appendChild(grip);
                 }
@@ -2527,10 +2543,10 @@ class _ArticleEditorMethods {
                     if (fin && e.target && e.target.matches && e.target.matches('input, textarea')) { e.target.blur(); e.preventDefault(); return; }
                     if (open || fin) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
                 });
-                // イシュー#278: つまみの Alt+↑↓ (1つ移動)
+                // つまみに合わせて ↑↓・Alt+↑↓ (1つ移動・イシュー#278・#1189)。番号でなく id で引くので、描き直しを待たずに続けて押しても同じブロックが動く
                 doc.addEventListener('keydown', (e) => {
                     const g = e.target.closest && e.target.closest('.art-cv-grip');
-                    if (!g || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+                    if (!g || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
                     e.preventDefault();
                     const from = (this._artDraft.blocks || []).findIndex(x => x.id === g.dataset.blkId);
                     if (from < 0) return;
@@ -2543,6 +2559,7 @@ class _ArticleEditorMethods {
                     const g = e.target.closest && e.target.closest('.art-cv-grip');
                     if (!g || e.button !== 0) return;
                     e.preventDefault();
+                    if (this._artCanvasStale()) return;
                     const from = Number(g.dataset.blkIdx);
                     const sec = g.closest('section');
                     const art = doc.querySelector('.article');
@@ -2588,12 +2605,13 @@ class _ArticleEditorMethods {
                 // 記事の絵の余白のタップでも ⋯ のメニューを閉じる (iPhone は余白で click が来ない・イシュー#1115)
                 window.Surface.onMissedClick(doc, () => this._artCloseBlkMenu());
                 doc.addEventListener('click', (e) => {
+                    const h1 = this._artMode === 'edit' && !e.target.closest('.art-cv-title') ? e.target.closest('.article > h1') : null;
+                    if (h1) { e.preventDefault(); this._artEditTitleInline(h1); return; }
+                    if (this._artCanvasStale()) { e.preventDefault(); this._artCloseBlkMenu(); return; }
                     const ins = e.target.closest('.art-cv-ins-btn');
                     if (ins) { e.preventDefault(); this._artOpenAddSheet(Number(ins.dataset.insIndex)); return; }
                     const more = e.target.closest('.art-cv-more');
                     if (more) { e.preventDefault(); this._artOpenBlkMenu(Number(more.dataset.blkIdx), more); return; }
-                    const h1 = this._artMode === 'edit' && !e.target.closest('.art-cv-title') ? e.target.closest('.article > h1') : null;
-                    if (h1) { e.preventDefault(); this._artEditTitleInline(h1); return; }
                     // イシュー#288: 空ブロックの案内 (文章/本/本棚いずれも) をタップしたら、そのブロックの編集を開く
                     const guide = e.target.closest('.art-cv-empty-guide');
                     if (guide) { e.preventDefault(); this._artCloseBlkMenu(); const gb = (this._artDraft.blocks || [])[Number(guide.dataset.blkIdx)]; if (gb) this._artEditBlock(gb.id); return; }
@@ -2780,6 +2798,8 @@ class _ArticleEditorMethods {
         const inPane = !!blocksHost && getComputedStyle(blocksHost).position === 'absolute';
         // イシュー#279: EasyMDE生成は _openMdEditor (長文メモと共通)。保存方式は自動保存のまま
         // (onChange で都度 markdown へ反映)・フォーカスは PC (900px超・右ペイン) のみ (イシュー#278踏襲)。
+        if (this._artTextFsKbOff) this._artTextFsKbOff();
+        this._artTextFsKbOff = this._watchFsKeyboard(document.getElementById('art-edit-view'), () => this._artTextFsEditor); // 読書ノートと同じ口。キーボードの上で欄を終える (イシュー#1189)
         this._artTextFsEditor = this._openMdEditor({
             textareaEl: ta, compact: inPane, showStatus: false, autoFocusIfWide: true,
             onChange: (md) => {
@@ -2856,6 +2876,7 @@ class _ArticleEditorMethods {
         const ev = document.getElementById('art-edit-view');
         if (ev) delete ev.dataset.artFsType;
         if (this._artTextFsEditor) { this._mdeDestroyEditor(this._artTextFsEditor); this._artTextFsEditor = null; }
+        if (this._artTextFsKbOff) { this._artTextFsKbOff(); this._artTextFsKbOff = null; }
         this._artSetMode('edit');
         this._artRenderBlocks();
     }
@@ -2866,8 +2887,9 @@ class _ArticleEditorMethods {
         const doc = h1.ownerDocument;
         const src = document.getElementById('art-title');
         if (!src) return;
-        const inp = doc.createElement('input');
-        inp.type = 'text';
+        const inp = doc.createElement('textarea'); // 長い題を折り返して全部見せる (イシュー#1189)。題に改行は入れない
+        inp.rows = 1;
+        inp.enterKeyHint = 'done';
         inp.className = 'art-cv-ui art-cv-title';
         inp.value = src.value;
         inp.placeholder = 'タイトルを入力';
@@ -2875,8 +2897,34 @@ class _ArticleEditorMethods {
         h1.style.display = 'none';
         h1.after(inp);
         this._artInlineBlockId = '__title';
-        inp.addEventListener('input', () => { src.value = inp.value; src.dispatchEvent(new Event('input', { bubbles: true })); });
-        inp.addEventListener('blur', () => { this._artInlineBlockId = null; this._artQueueCanvas(); });
+        const fit = () => { inp.style.height = 'auto'; inp.style.height = `${inp.scrollHeight + inp.offsetHeight - inp.clientHeight}px`; };
+        const oneLine = (s) => s.replace(/[\r\n]+$/, '').replace(/[\r\n]+/g, ' ');
+        inp.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' || window.Surface.isComposing(e)) return;
+            e.preventDefault();
+            inp.blur();
+        });
+        // 画面のキーボードには、Enter の keydown が届かず改行だけが来る物が在る
+        inp.addEventListener('beforeinput', (e) => {
+            if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
+            e.preventDefault();
+            if (!window.Surface.isComposing(e)) inp.blur();
+        });
+        inp.addEventListener('input', () => {
+            if (/[\r\n]/.test(inp.value)) { // 貼り付けで入った改行
+                const at = oneLine(inp.value.slice(0, inp.selectionStart) + '|').length - 1;
+                inp.value = oneLine(inp.value);
+                inp.setSelectionRange(at, at);
+            }
+            fit();
+            src.value = inp.value;
+            src.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        let width = 0;
+        const ro = window.ResizeObserver ? new ResizeObserver(() => { if (inp.clientWidth !== width) { width = inp.clientWidth; fit(); } }) : null;
+        inp.addEventListener('blur', () => { if (ro) ro.disconnect(); this._artInlineBlockId = null; this._artQueueCanvas(); });
+        fit();
+        if (ro) ro.observe(inp);
         inp.focus();
     }
 

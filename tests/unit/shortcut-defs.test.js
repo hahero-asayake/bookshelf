@@ -154,7 +154,9 @@ describe('Shortcuts の口', () => {
         expect(S.match('palette.toggle', ev({ key: 'k', metaKey: true }))).toBe(false);
         expect(S.match('pane.both', ev({ key: '\\', ctrlKey: true }))).toBe(true);
         expect(S.match('art.blockMove', ev({ key: 'ArrowUp', altKey: true }))).toBe(true);
-        expect(S.match('art.blockMove', ev({ key: 'ArrowUp' }))).toBe(false);
+        expect(S.match('art.blockMove', ev({ key: 'ArrowUp' }))).toBe(true); // つまみは ↑↓ だけでも動く (イシュー#1189)
+        expect(S.match('art.blockMove', ev({ key: 'ArrowUp', ctrlKey: true }))).toBe(false);
+        expect(S.match('palette.toggle', ev({ key: 'k' }))).toBe(false);
         expect(S.match('list.space', ev({ key: ' ' }))).toBe(true);
     });
     it('表示の字は Mac で ⌘・ほかは Ctrl', () => {

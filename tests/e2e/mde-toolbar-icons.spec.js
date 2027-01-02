@@ -116,12 +116,12 @@ test.describe('EasyMDEツールバー「アイコン+ラベル」縦並び・機
         expect(errors).toEqual([]);
     });
 
-    test('文章ブロック390 (全画面): 共通8個・アイコン+ラベル・1段・44px以上・ラベル非切れ', async ({ page }) => {
+    test('文章ブロック390 (全画面): 共通8個・アイコン+ラベル・1段・高さ44px以上・幅40px以上・ラベル非切れ', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const errors = await bootApp(page);
         await newArticleWithTextBlock(page);
         await expect(page.locator('#art-canvas')).toBeHidden(); // 390幅は全画面 (イシュー#278回帰)
-        await expectIconizedToolbar(page, '#art-blocks .editor-toolbar.mde-iconized', { expectCount: 8, expectLabels: COMMON8 });
+        await expectIconizedToolbar(page, '#art-blocks .editor-toolbar.mde-iconized', { expectCount: 8, expectLabels: COMMON8, minWidth: 40 }); // 左右に余白4・「プレビュー」を広くした決まった形 (イシュー#1189)
         expect(errors).toEqual([]);
     });
 

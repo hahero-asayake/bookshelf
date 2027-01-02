@@ -122,7 +122,7 @@ export const isArtFinish = async (page) => (await page.locator('#art-edit-view.i
 export async function fillArtTitle(page, text) {
     const head = page.locator('#art-title');
     if (!(await isArtFinish(page))) { await head.fill(text); return; }
-    const inp = canvas(page).locator('input.art-cv-title');
+    const inp = canvas(page).locator('.art-cv-title');
     await expect(async () => {
         if (!(await inp.isVisible())) await canvas(page).locator('.article > h1').first().click({ timeout: 2000 });
         await inp.fill(text, { timeout: 2000 });
