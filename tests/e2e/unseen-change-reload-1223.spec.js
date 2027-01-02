@@ -25,11 +25,11 @@ const shelvesOf = async (store) => JSON.parse(await store.text('private/bookshel
 /** 保存先の姿と、手元の姿を、同じ形で返す */
 const remote = async (store) => {
     const s = await saved(store);
-    return { 本棚: s.fixshelf, 除外: s.exclusions, 棚の一覧: await shelvesOf(store), 星: s.notes[SPARE]?.rating, 相手の本: s.notes[OTHER]?.memo || '', 手元の字: s.notes[ASIN]?.memo, 名前: JSON.parse(await store.text(SETTINGS)).ogpSiteName || '' };
+    return { 本棚: s.fixshelf, 除外: s.exclusions, 棚の一覧: await shelvesOf(store), 星: s.notes[SPARE]?.rating || 0, 相手の本: s.notes[OTHER]?.memo || '', 手元の字: s.notes[ASIN]?.memo, 名前: JSON.parse(await store.text(SETTINGS)).ogpSiteName || '' };
 };
 const local = (page) => page.evaluate(([asin, other, spare]) => {
     const u = window.bookshelf.userData;
-    return { 本棚: u.bookshelves.find((x) => x.id === 'fixshelf').books, 除外: u._storage.exclusions || [], 棚の一覧: u.bookshelves.map((x) => x.id), 星: u.notes[spare]?.rating, 相手の本: u.notes[other]?.memo || '', 手元の字: u.notes[asin]?.memo, 名前: u.settings.ogpSiteName || '' };
+    return { 本棚: u.bookshelves.find((x) => x.id === 'fixshelf').books, 除外: u._storage.exclusions || [], 棚の一覧: u.bookshelves.map((x) => x.id), 星: u.notes[spare]?.rating || 0, 相手の本: u.notes[other]?.memo || '', 手元の字: u.notes[asin]?.memo, 名前: u.settings.ogpSiteName || '' };
 }, [ASIN, OTHER, SPARE]);
 const START = { 本棚: LIST.fixshelf, 除外: [], 棚の一覧: ['all', 'fixshelf', 'child'], 星: 2, 相手の本: '', 手元の字: '元のひとこと', 名前: '' };
 const now = async (page, store) => ({ 手元: await local(page), 保存先: await remote(store), 送り残し: await pending(page), 箱: await boxIds(page) });
@@ -117,7 +117,7 @@ test.describe('保存の返事の前に読み直す hub', () => {
         await addToShelf(page, SPARE);
         await written();
         await reload(page);
-        await expectBoth(page, store, { 本棚: [...LIST.fixshelf, SPARE], 相手の本: '別の端末の字', 星: undefined });
+        await expectBoth(page, store, { 本棚: [...LIST.fixshelf, SPARE], 相手の本: '別の端末の字', 星: 0 });
     });
 
     test('両方が同じ本棚を変えた: 本棚の名前の入った今の箱が出て、相手の本は保存先に残る', async ({ page }) => {
@@ -157,7 +157,7 @@ test.describe('返事を受けた後、次の変更を送る前に読み直す h
         await neverSend(page);
         await type(page, ASIN, MINE);
         await reload(page);
-        await expectBoth(page, store, { 本棚: [...LIST.fixshelf, SPARE], 相手の本: '別の端末の字', 手元の字: MINE, 星: undefined });
+        await expectBoth(page, store, { 本棚: [...LIST.fixshelf, SPARE], 相手の本: '別の端末の字', 手元の字: MINE, 星: 0 });
     });
 });
 
