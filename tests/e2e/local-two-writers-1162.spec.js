@@ -1,12 +1,12 @@
 // イシュー#1162: 保存先が「この端末のフォルダ」の時も、別の端末・外のエディタが先に書いた分を黙って上書きしない。
-// 箱は今ある物をそのまま使う: 読書ノート＝#memo-conflict-dialog・まとめ保存 (短文メモ・本棚など)＝#sync-conflict-dialog。字は js/bookshelf.js の CONFLICT_DIALOG から読む。
+// 箱は今ある物をそのまま使う: 読書ノート＝#memo-conflict-dialog・まとめ保存 (ひとこと・本棚など)＝#sync-conflict-dialog。字は js/bookshelf.js の CONFLICT_DIALOG から読む。
 // フォルダはブラウザの中の本物のフォルダ (OPFS・helpers/gate-local.js)。相手の書き込みは、そのファイルを直に書き換えて作る。
 // フォルダの保存先は PC の Chrome/Edge だけなので webkit では流さない。390 は窓を細くした PC
 import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
-import { openBookMemoInAppEditor, waitForBookMemoEditor, setBookMemoValue, getBookMemoValue, hasBookMemoEditor } from './helpers/book-memo.js';
+import { openBookMemoInAppEditor, waitForBookMemoEditor, setBookMemoValue, getBookMemoValue, pressBookMemoBack, closeBookMemo, bookMemoStatus, bookMemoActButton } from './helpers/book-memo.js';
 import { pressAddShelf } from './helpers/add-shelf.js';
 import { leaveShelves } from './helpers/shelves-page.js';
 import { fillArtTitle, flushArtSaveAndRemote } from './helpers/art-editor.js';
@@ -22,7 +22,7 @@ const PINNED = 'plugins/widget-pack/data/pinned-memo.json';
 const BASE = '前の行';
 const MINE = '前の行\nAの行';
 const THEIRS = '前の行\nBの行';
-const STOPPED = /他の場所で更新されています/;
+const STOPPED = '未保存'; // 止まっている間、上の帯に出たままの字。横に［どちらを残すか選ぶ］ (イシュー#1173)
 
 const src = readFileSync(new URL('../../js/bookshelf.js', import.meta.url), 'utf-8');
 const DEF = new Function(`${src.slice(src.indexOf('const CONFLICT_DIALOG'), src.indexOf('\n});', src.indexOf('const CONFLICT_DIALOG')) + 4)}; return CONFLICT_DIALOG;`)();
@@ -80,7 +80,6 @@ async function boot(page, files = {}) {
 const memoBox = (page) => page.locator('#memo-conflict-dialog');
 const syncBox = (page) => page.locator('#sync-conflict-dialog');
 const pick = (box, v) => box.getByRole('button', { name: labelOf(v), exact: true }).click();
-const done = (page) => page.locator('#book-memo-fs-done').click();
 const shortBox = (page) => page.locator('.note-textarea[data-scope="all"]:visible').first();
 const openDetail = async (page) => {
     if (await shortBox(page).count() === 0) await page.getByRole('button', { name: BOOK, exact: true }).first().click();
@@ -97,9 +96,8 @@ async function openLongMemo(page, text) {
 }
 async function saveLongMemo(page, text) {
     await setBookMemoValue(page, text);
-    await done(page);
-    await expect.poll(() => hasBookMemoEditor(page)).toBe(false);
-    expect(await memoFile(page)).toBe(text);
+    await closeBookMemo(page);
+    await expect.poll(() => memoFile(page)).toBe(text); // 送信は閉じた後も続く
 }
 async function expectInside(page, box) {
     const vw = page.viewportSize();
@@ -116,16 +114,18 @@ for (const [width, height] of [[390, 844], [1280, 900]]) {
     test.describe(`この端末のフォルダの食い違い・幅${width}`, () => {
         test.use({ viewport: { width, height } });
 
-        // 読書ノートを開いて書き、その間に相手が同じ読書ノートに1行足した所まで
-        async function startMemoConflict(page) {
+        // 読書ノートを開いて書き、その間に相手が同じ読書ノートに1行足し、自動の保存 (10秒後) が止まって、選ぶ箱を出した所まで
+        async function startMemoConflict(page, by = 'button') {
             await boot(page, { [PATH]: BASE });
             await openLongMemo(page, BASE);
             await folder(page, 'write', PATH, THEIRS);
             await setBookMemoValue(page, MINE);
-            await done(page);
+            await expect(bookMemoStatus(page)).toHaveText(STOPPED, { timeout: 25_000 });
+            expect(await alarms(page)).toEqual([]); // 打っている間は箱を自動で出さない
+            await (by === 'back' ? pressBookMemoBack(page) : bookMemoActButton(page).click());
         }
 
-        test('読書ノート: 箱が出て相手の行が残る。選ばずに閉じてもう一度「完了」でも同じ', async ({ page }) => {
+        test('読書ノート: 箱が出て相手の行が残る。選ばずに閉じてもう一度押しても、閉じる時も同じ', async ({ page }) => {
             await startMemoConflict(page);
             await expect(memoBox(page)).toBeVisible();
             await expect(memoBox(page).getByRole('button')).toHaveText(DEF.choices.map((c) => c.label));
@@ -133,8 +133,11 @@ for (const [width, height] of [[390, 844], [1280, 900]]) {
             expect(await memoFile(page)).toBe(THEIRS);
             await page.keyboard.press('Escape');
             await expect(memoBox(page)).toHaveCount(0);
-            await expect(page.locator('#book-memo-status')).toHaveText(STOPPED);
-            await done(page);
+            await expect(bookMemoStatus(page)).toHaveText(STOPPED);
+            await bookMemoActButton(page).click();
+            await expect(memoBox(page)).toBeVisible();
+            await page.keyboard.press('Escape');
+            await pressBookMemoBack(page);
             await expect(memoBox(page)).toBeVisible();
             expect(await memoFile(page)).toBe(THEIRS);
             expect(await getBookMemoValue(page)).toBe(MINE);
@@ -150,10 +153,10 @@ for (const [width, height] of [[390, 844], [1280, 900]]) {
         });
 
         test('読書ノート:「この端末の内容で保存先を上書き」でこの端末の本文になって閉じ、続けて保存できる', async ({ page }) => {
-            await startMemoConflict(page);
+            await startMemoConflict(page, 'back');
             await pick(memoBox(page), 'local');
-            await expect.poll(() => hasBookMemoEditor(page)).toBe(false);
-            expect(await memoFile(page)).toBe(MINE);
+            await expect(page.locator('#book-memo-modal')).not.toHaveClass(/show/);
+            await expect.poll(() => memoFile(page)).toBe(MINE);
             await openLongMemo(page, MINE);
             await saveLongMemo(page, `${MINE}\n続き`);
             expect(await alarms(page)).toEqual(['memo-conflict-dialog']);
@@ -314,8 +317,7 @@ test.describe('この端末のフォルダ: ぶつかっていない保存 (幅�
     test('外で消した読書ノートを、外のアプリで開く設定で押すと、作れる', async ({ page }) => {
         await boot(page, { [PATH]: BASE });
         await openLongMemo(page, BASE);
-        await page.locator('#book-memo-fs-cancel').click();
-        await expect.poll(() => hasBookMemoEditor(page)).toBe(false);
+        await closeBookMemo(page); // 変えていないので何も書かない
         await folder(page, 'remove', PATH);
         await page.evaluate(() => { window.bookshelf.userData.settings.bookMemoOpenWith = 'system'; });
         await openDetail(page);

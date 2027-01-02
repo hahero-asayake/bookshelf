@@ -1399,7 +1399,14 @@ class _BookDetailMethods {
         this._bookMemoDraftPut(st, st.body);
         if (st.stopped && !st.askedOnClose) {
             st.askedOnClose = true;
-            await this._bookMemoAskOnce(st);
+            const asked = this._bookMemoAskOnce(st);
+            // 戻るで来た時は、選ぶのを待たずに「まだ開いている」を返す。待つと履歴の段が積み直されず、箱が出ている間の戻るでアプリの外へ出る。
+            // 選んだ (か箱を閉じた) 後に、段を1つ戻して閉じる
+            if (fromHistory) {
+                asked.then(() => { if (this._bookMemoEditor === editor) this._bookMemoFsDone(); });
+                return false;
+            }
+            await asked;
             if (this._bookMemoEditor !== editor) return true; // 箱の間に閉じてある
         }
         this._bookMemoFlush(st);
