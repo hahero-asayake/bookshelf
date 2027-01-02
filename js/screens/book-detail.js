@@ -133,19 +133,6 @@ class _BookDetailMethods {
         return DETAIL_SHELF_TREE_DEFAULT;
     }
 
-    // イシュー#770 (#768 の 8c): 閲覧中は本の詳細の帯 (.bd-topbar) の行をなくし、鉛筆を表紙の段の右上に重ねるかの切り替え。
-    // 型は _detailShelfTreeOn と同じ。全員を前の形に戻す時は DETAIL_TOPBAR_FLOAT_DEFAULT を false にする (1行)。
-    // 端末ごと: localStorage 'bookshelf.flag.detailTopbarFloat' が '0' = 前の形・'1' = 新しい形・それ以外 = 既定。
-    _detailTopbarFloatOn() {
-        const DETAIL_TOPBAR_FLOAT_DEFAULT = true;
-        try {
-            const v = window.localStorage.getItem('bookshelf.flag.detailTopbarFloat');
-            if (v === '0') return false;
-            if (v === '1') return true;
-        } catch (_) { /* no-op: ストレージ不可時は既定 */ }
-        return DETAIL_TOPBAR_FLOAT_DEFAULT;
-    }
-
     // 前の形 (チップ) の行の中身 (イシュー#757 で _detailShelvesBodyHtml から字を変えずに移した)。
     _detailShelfChipsHtml(book, isEditMode, contextInternalId) {
         const esc = BookshelfEscape.escapeHtml;
@@ -414,7 +401,7 @@ class _BookDetailMethods {
                 <span class="bd-readdate-k">読了日</span>
                 <span class="bd-readdate-v">${!v.read ? 'なし' : (v.ymd ? esc(this._readDateLabel(v.ymd)) : '不明')}</span>
                 ${src ? `<span class="bd-readdate-src">（${src}）</span>` : ''}
-                <button type="button" class="btn btn-secondary bd-readdate-edit">直す</button>
+                <button type="button" class="btn btn-secondary bd-btn bd-readdate-edit" aria-label="読了日を編集"><span class="h-icon">${window.renderIcon('pencil', { size: 14 })}</span>編集</button>
                 ${err}
             </div>`;
     }
@@ -546,7 +533,11 @@ class _BookDetailMethods {
         }
         // イシュー#757: 所属本棚の木の開閉は、同じ本の詳細を開いている間だけ覚える (閉じた後・別の本は既定から)
         if (!document.body.classList.contains('book-detail-pinned') || !book || !this._lastDetailBook
-            || this._lastDetailBook.asin !== book.asin) { this._detailShelfTree = null; this._detailMemo = null; } // 読書ノートの中身も同じ間だけ覚える (イシュー#1204)
+            || this._lastDetailBook.asin !== book.asin) {
+            this._detailShelfTree = null;
+            this._detailMemo = null; // 読書ノートの中身も同じ間だけ覚える (イシュー#1204)
+            if (book && this._detailNoteView(book.asin)?.done) this._detailNoteEdits.delete(book.asin); // 開いた時は「保存済み」を出さない
+        }
         // Router 連携（_applyRoute 由来でない場合のみ URL を更新）
         if (this.nav) {
             // イシュー#359 段階③: 台帳へ「本を開く」を入力 (URL #book/ と本詳細の段を 1 回の pushState で)。
@@ -606,9 +597,9 @@ class _BookDetailMethods {
 
         // 短文メモセクション body (ALL 1段。閲覧/編集どちらでも直接編集できる textarea。星と対称)
         const shortMemoBody = `
-            <div class="bd-memo-block">
+            <div class="bd-memo">
                 <textarea class="note-textarea bd-textarea" data-asin="${esc(book.asin)}" data-scope="all" rows="4" placeholder="この本のメモ">${esc(allMemoValue)}</textarea>
-                <span class="save-note-status bd-save-status" data-asin="${esc(book.asin)}" data-scope="all"></span>
+                <div class="bd-memo-state save-note-status" data-asin="${esc(book.asin)}" data-scope="all" role="status"></div>
                 ${isEditMode ? `
                     <label class="bd-flag-label">
                         <input type="checkbox" class="hide-memo-check" data-asin="${esc(book.asin)}" ${userNote.hideMemo ? 'checked' : ''}>
@@ -633,7 +624,7 @@ class _BookDetailMethods {
         // 基本情報セクション body (meta-row + メタ編集フィールド)。
         // 案A (イシュー#453・②決裁2026-11-02): 旧 <details class="bd-meta-edit"> の折りたたみ入れ子
         // (ui-standards ST-01 違反) を撤去し、常時展開のインライン欄にする。専用の「保存」「キャンセル」
-        // ボタンも撤去し、保存は topbar の編集終了ボタン (.bd-edit-toggle.cancel-edit-btn) 1つに統合する
+        // ボタンも撤去し、保存は上の1行の編集終了ボタン (.bd-edit-toggle.cancel-edit-btn・_renderDetailHead) 1つに統合する
         // (下記グローバルクリックハンドラの cancelBtn 分岐が saveBookChanges を呼ぶ)。
         // イシュー#484: 重複ASIN案内。別の本に同じASINが付いた場合(sameTitle=false)は
         // 「編集」→「オリジナルASIN」欄(book.asin自体を書き換える方。「変更後ASIN」欄は表示・
@@ -650,7 +641,7 @@ class _BookDetailMethods {
         ) : '';
         const basicInfoBody = `
             <div class="bd-meta">
-                <div class="bd-meta-row"><span class="k">購入</span><span>${new Date(book.acquiredTime).toLocaleDateString('ja-JP')}</span></div>
+                <div class="bd-meta-row"><span class="k">購入日</span><span>${new Date(book.acquiredTime).toLocaleDateString('ja-JP')}</span></div>
                 <div class="bd-meta-row"><span class="k">ASIN</span><span>${esc(book.asin)}${book.updatedAsin ? ` → ${esc(book.updatedAsin)}` : ''}</span></div>
             </div>
             ${dupNoticeHtml}
@@ -700,13 +691,7 @@ class _BookDetailMethods {
         const showBelow = !overlayOnDetail;
 
         modalBody.innerHTML = `
-            <div class="bd${isEditMode ? ' editing' : ''}${!isEditMode && this._detailTopbarFloatOn() ? ' is-topbar-float' : ''}">
-                <div class="bd-topbar">
-                    <button class="bd-edit-toggle${isEditMode ? ' is-active' : ''} ${isEditMode ? 'cancel-edit-btn' : 'edit-mode-btn'}" data-asin="${esc(book.asin)}" title="${isEditMode ? '編集を終える' : '編集モードに切替'}" type="button">
-                        ${window.renderIcon(isEditMode ? 'check' : 'pencil', { size: 14 })}
-                    </button>
-                </div>
-
+            <div class="bd${isEditMode ? ' editing' : ''}">
                 <div class="bd-cover-wrap">
                     <div class="bd-cover">
                         ${this.bookManager.hasCoverImage(book)
@@ -737,6 +722,7 @@ class _BookDetailMethods {
                 </div>
             </div>
         `;
+        this._renderDetailHead(book, isEditMode);
         if (isEditMode) this._bindDetailSectionReorder(modalBody, book);
         
         // Setup modal event listeners
@@ -766,7 +752,13 @@ class _BookDetailMethods {
                 await this._toggleAllNoteFlag(e.currentTarget.dataset.asin, 'hideMemo', e.currentTarget.checked);
             });
         }
-        // 旧「💾 メモを保存」ボタンは廃止。自動保存に切り替わったため不要。
+        // ひとことの保存の状態の行 (開いた時は、前の分が届いていない時だけ出る・イシュー#1204)
+        const noteState = modalBody.querySelector('.save-note-status');
+        if (noteState) noteState.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-status-action]');
+            if (btn) this._runStatusAction(btn.dataset.statusAction);
+        });
+        this._renderDetailNoteState();
         
         // 本棚セクションの「追加」と × (書き換えた後も同じ関数でつなぎ直す・イシュー#620)
         this._bindDetailShelvesEvents(modalBody);
@@ -886,19 +878,83 @@ class _BookDetailMethods {
      * 保存先への同期の予約 (800ms) を待たずに送る (#609 の記事エディタの本のメモと同じ)
      */
     _scheduleNoteAutoSave(asin, value, modalRoot, scope = 'all') {
-        const statusEl = (modalRoot || document).querySelector(`.save-note-status[data-asin="${asin}"][data-scope="${scope}"]`);
-        window.SaveStatus.set(statusEl, '入力中'); // イシュー#518: SaveStatus経由(短文メモ)
+        if (!this._detailNoteEdits) this._detailNoteEdits = new Map();
+        const edit = { value, seq: this._syncOkSeq || 0, done: false, failed: false };
+        this._detailNoteEdits.set(asin, edit);
         window.PendingSave.schedule(`book-note:${asin}::${scope}`, async ({ reason }) => {
+            edit.seq = this._syncOkSeq || 0;
             const saving = this.saveNote(asin, value);
             if (reason === 'leave') this.flushSync().catch(() => {});
             try {
                 await saving;
-                window.SaveStatus.set(statusEl, '保存しました', { autoClearMs: 1500 });
             } catch (e) {
                 console.error('メモ自動保存エラー:', e);
-                window.SaveStatus.set(statusEl, e.message || '保存失敗');
+                edit.failed = true;
             }
+            this._renderDetailNoteState();
         }, 300);
+        this._renderDetailNoteState();
+    }
+
+    // ===== ひとことの保存の状態 (イシュー#1204) =====
+    // 打った本ごとに控えを持つ (this._detailNoteEdits)。value = 打った字・seq = 手元へ書いた時の「保存の成功の番号」(_syncOkSeq)・
+    // done = 保存先へ届いた。届いた後は、★など別の保存が走っても「保存済み」のまま、次に打つまで変えない。
+    // 何を出すかは _detailNoteView の1か所で決める。描き直しは _renderSyncState と _runPendingSync の終わりから呼ばれる
+
+    /** 出す字 (null = 何も出さない)。act = ボタン (状態バーと同じ操作) */
+    _detailNoteView(asin) {
+        const e = this._detailNoteEdits?.get(asin);
+        if (!e) return null;
+        const SAVING = { text: '保存中' };
+        const NETWORK = '保存できませんでした。通信を確かめてください。';
+        const fail = (text = '保存できませんでした。', act = '', label = '') => ({ text, bad: true, act, label });
+        if (window.PendingSave.has(`book-note:${asin}::all`)) return SAVING; // 打っている途中
+        if ((this.bookshelfManager.resolveMemo(asin) || '') !== e.value) { this._detailNoteEdits.delete(asin); return null; } // 保存先の字を選んだ・別の画面で書き直した
+        if (e.failed) return fail();
+        const done = () => { e.done = true; return { text: '保存済み', done: true }; };
+        if (e.done) return done();
+        if (this._loadConflictHold || SyncConfigManager.conflict()) return fail(undefined, 'resolve-hold', '使用するデータを選択');
+        if (this._pendingSync || this._syncInProgress) return SAVING;
+        const f = this._syncError ? this._syncFail : null;
+        if (f) {
+            const offline = !!window.OnlineWatcher && !window.OnlineWatcher.isOnline();
+            if (f.phase === 'quiet' && !offline) return SAVING; // 1回目の自動の送り直しを待つ間は、状態バーも出さない
+            return f.retryable ? fail(f.kind === 'network' ? NETWORK : undefined, 'retry-sync', 'もう一度保存') : fail();
+        }
+        if ((this._syncOkSeq || 0) > e.seq) return done();
+        const v = this._syncStateView();
+        if (!v) return this._deviceSaveFailed ? fail() : done(); // 保存先が未設定: 端末に書けたら終わり
+        if (!v.error) return SAVING;
+        return this._initLoadFailed ? fail(NETWORK, 'retry-load', 'もう一度保存') : fail();
+    }
+
+    _renderDetailNoteState() {
+        const el = document.querySelector('#book-detail-pane .save-note-status[data-asin]');
+        if (!el) return;
+        this._putNoteState(el, this._detailNoteView(el.dataset.asin), (v) => `data-status-action="${v.act}"`);
+    }
+
+    /** 状態の行 (ひとこと・読書ノート) を描く。字が同じなら触らない */
+    _putNoteState(el, v, actAttr) {
+        const key = v ? `${v.text}|${v.act || ''}` : '';
+        if (!el || (el._noteKey || '') === key) return;
+        el._noteKey = key;
+        const esc = BookshelfEscape.escapeHtml;
+        el.innerHTML = v && v.text
+            ? `<span class="bd-note-msg${v.bad ? ' is-error' : ''}">${esc(v.text)}</span>${v.act ? `<button class="btn btn-secondary bd-btn" ${actAttr(v)} type="button">${esc(v.label)}</button>` : ''}`
+            : '';
+    }
+
+    /** 上の1行の真ん中: 見る時は［本の情報を編集］・編集中は ✓ (押した時の道は js/bookshelf.js の document の click)。book が無ければ空にする */
+    _renderDetailHead(book, isEditMode) {
+        const slot = document.getElementById('book-detail-hd-act');
+        if (!slot) return;
+        const hadFocus = slot.contains(document.activeElement);
+        const asin = book ? BookshelfEscape.escapeHtml(book.asin) : '';
+        if (!book) slot.innerHTML = '';
+        else if (isEditMode) slot.innerHTML = `<button class="bd-edit-toggle is-active cancel-edit-btn" data-asin="${asin}" title="編集を終える" aria-label="編集を終える" type="button">${window.renderIcon('check', { size: 16 })}</button>`;
+        else slot.innerHTML = `<button class="btn btn-secondary bd-btn bd-edit-toggle edit-mode-btn" data-asin="${asin}" type="button"><span class="h-icon">${window.renderIcon('pencil', { size: 14 })}</span>本の情報を編集</button>`;
+        if (hadFocus && book) slot.firstElementChild.focus({ preventScroll: true }); // 押したボタンが入れ替わっても、キーだけで続けられるように
     }
 
     // 本の詳細を閉じる (手元の資料・×/Esc/スマホ戻るの共通の閉じ手・イシュー#511 X1 P11)。
@@ -933,7 +989,8 @@ class _BookDetailMethods {
         const pane = document.getElementById('book-detail-pane');
         // 詳細の中にフォーカスがあった時は、閉じた後に一覧の元の本へ戻す (キーだけで続けられるように)
         const ae = document.activeElement;
-        const hadFocus = !!(pane && ae && pane.contains(ae));
+        const act = document.getElementById('book-detail-hd-act'); // ［本の情報を編集］は上の1行に在る (イシュー#1204)
+        const hadFocus = !!(pane && ae && (pane.contains(ae) || (act && act.contains(ae))));
         const backAsin = this._lastDetailBook && this._lastDetailBook.asin;
         if (hadFocus && typeof ae.blur === 'function') ae.blur(); // 消す前に外す (WebKit で次の Tab が止まらないように)
         if (pane) {
@@ -944,6 +1001,7 @@ class _BookDetailMethods {
                 </div>
             `;
         }
+        this._renderDetailHead(null);
         // 詳細ピン留め解除 (ホームでは右ペインが消える)
         document.body.classList.remove('book-detail-pinned');
         this._syncRightPane();
@@ -969,7 +1027,7 @@ class _BookDetailMethods {
     }
 
     _detailMemoBtnHtml(asin, hasDetailMemo) {
-        return `<button class="bd-memo-link memo-file-btn" data-asin="${BookshelfEscape.escapeHtml(asin)}" type="button"${hasDetailMemo ? ' aria-label="読書ノートを編集"' : ''}>${this._detailMemoBtnInner(hasDetailMemo)}</button>`;
+        return `<button class="btn btn-secondary bd-btn memo-file-btn" data-asin="${BookshelfEscape.escapeHtml(asin)}" type="button"${hasDetailMemo ? ' aria-label="読書ノートを編集"' : ''}>${this._detailMemoBtnInner(hasDetailMemo)}</button>`;
     }
 
     // 読書ノートの有無 (notes[asin].hasDetailMemo) の変化を、画面に出ている詳細へ即時反映する (イシュー#611)。
@@ -998,7 +1056,8 @@ class _BookDetailMethods {
     _detailMemoAct(act) {
         const m = this._detailMemo;
         if (!m) return;
-        if (act === 'reread') this._detailMemoSync({ reread: true });
+        if (act === 'more') this._detailMemoToggle(m);
+        else if (act === 'reread') this._detailMemoSync({ reread: true });
         else if (act === 'choose') this.openOrCreateBookMemo(m.asin); // 開くと書きかけが入り、選ぶ箱が1回出る (閉じた後の知らせのボタンと同じ)
         else if (act === 'resave') {
             const own = this._detailMemoOwn(m);
@@ -1091,7 +1150,6 @@ class _BookDetailMethods {
     _detailMemoRender(m) {
         const section = document.querySelector('#book-detail-pane [data-section="long-memo"]');
         if (!section || this._detailMemo !== m) return;
-        const esc = BookshelfEscape.escapeHtml;
         const v = this._detailMemoView(m);
         const hadFocus = section.contains(document.activeElement);
         const put = (sel, key, html) => {
@@ -1102,13 +1160,81 @@ class _BookDetailMethods {
         };
         put('[data-note-act]', v.btn === 'edit' ? 'edit' : '', () => (v.btn === 'edit' ? this._detailMemoBtnHtml(m.asin, true) : ''));
         put('[data-note-body]', v.body != null ? `body:${v.body}` : v.btn, () => (v.body != null
-            ? `<div class="md-body bd-note-md">${this.pluginAPI.renderMarkdown(v.body)}</div>`
+            ? `<div class="bd-note-clip" id="bd-note-clip"><div class="md-body bd-note-md">${this.pluginAPI.renderMarkdown(v.body)}</div></div>
+                <button class="btn btn-secondary bd-btn bd-note-more" data-note-do="more" aria-controls="bd-note-clip" type="button" hidden></button>`
             : v.btn === 'write' ? this._detailMemoBtnHtml(m.asin, false) : ''));
-        put('[data-note-state]', `${v.text}|${v.act || ''}`, () => (v.text
-            ? `<span class="bd-note-msg${v.bad ? ' is-error' : ''}">${esc(v.text)}</span>${v.act ? `<button class="btn btn-secondary btn-small" data-note-do="${v.act}" type="button">${esc(v.label)}</button>` : ''}`
-            : ''));
+        this._putNoteState(section.querySelector('[data-note-state]'), v, (s) => `data-note-do="${s.act}"`);
+        this._detailMemoWatch(m, section);
         // 押したボタンが描き直しで消えた時は、節の中の残ったボタンへ移す (キーだけで続けられるように)
         if (hadFocus && !section.contains(document.activeElement)) section.querySelector('[data-note-state] button, .memo-file-btn')?.focus({ preventScroll: true });
+    }
+
+    /** 本文の高さが変わるたび (絵が後から届いた・列の幅が変わった) に、畳むかを決め直す */
+    _detailMemoWatch(m, section) {
+        const md = section.querySelector('.bd-note-md');
+        if (this._detailMemoSized !== md) {
+            if (this._detailMemoRO) this._detailMemoRO.disconnect();
+            this._detailMemoSized = md;
+            this._detailMemoRO = md && window.ResizeObserver ? new ResizeObserver(() => { if (this._detailMemo) this._detailMemoFit(this._detailMemo); }) : null;
+            if (this._detailMemoRO) this._detailMemoRO.observe(md);
+            // 畳んだ下のリンクへ Tab で入った時は、全部出す (見えない所にフォーカスを置かない)
+            if (md) md.addEventListener('focusin', (e) => {
+                const clip = md.parentElement;
+                if (!clip.classList.contains('is-clipped') || e.target.getBoundingClientRect().bottom <= clip.getBoundingClientRect().bottom) return;
+                clip.scrollTop = 0;
+                if (this._detailMemo) this._detailMemoToggle(this._detailMemo);
+            });
+        }
+        this._detailMemoFit(m);
+    }
+
+    /** 長い本文を畳む。畳むのは、畳んだ形 (238＋間8＋ボタン36) より高い時だけ＝畳んだ方が高くなる事は無い */
+    _detailMemoFit(m) {
+        const md = this._detailMemoSized;
+        if (!md || !md.isConnected || !md.clientWidth) return; // 列を畳んでいる間は測れない
+        const MAX = 238;
+        const clip = md.parentElement;
+        const btn = clip.nextElementSibling;
+        const long = md.offsetHeight > MAX + 8 + 36;
+        const cut = long && !m.expanded;
+        clip.classList.toggle('is-clipped', cut);
+        clip.style.maxHeight = cut ? `${this._detailMemoCut(md, MAX - 1) + 1}px` : ''; // 1 は下の線
+        btn.hidden = !long;
+        const open = String(!!m.expanded);
+        if (long && btn.getAttribute('aria-expanded') !== open) {
+            btn.setAttribute('aria-expanded', open);
+            btn.innerHTML = `${m.expanded ? '一部だけ表示' : 'すべて表示'}<span class="h-icon">${window.renderIcon(m.expanded ? 'chevron-up' : 'chevron-down', { size: 14 })}</span>`;
+        }
+    }
+
+    /** 字の行の途中で切れない高さ (max 以下)。行が無い・大きい絵だけの時は max のまま */
+    _detailMemoCut(md, max) {
+        const top = md.getBoundingClientRect().top;
+        const walker = document.createTreeWalker(md, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        const lines = [];
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.data.trim()) continue;
+            range.selectNodeContents(n);
+            const rects = [...range.getClientRects()].map((r) => [r.top - top, r.bottom - top]);
+            if (rects.length && rects[0][0] > max) break;
+            lines.push(...rects);
+        }
+        let cut = max;
+        for (let hit = true; hit;) {
+            hit = false;
+            for (const [a, b] of lines) if (a < cut && b > cut) { cut = Math.floor(a) - 1; hit = true; }
+        }
+        return cut > max / 2 ? cut : max;
+    }
+
+    _detailMemoToggle(m) {
+        m.expanded = !m.expanded;
+        this._detailMemoFit(m);
+        const section = this._detailMemoSized && this._detailMemoSized.closest('.bd-section');
+        const pane = document.getElementById('book-detail-pane');
+        // 長い本文の下で畳んだ時は、節の頭が見える所まで戻す
+        if (!m.expanded && section && pane && section.getBoundingClientRect().top < pane.getBoundingClientRect().top) section.scrollIntoView({ block: 'start' });
     }
 
     // アプリ内 Markdown エディタ (EasyMDE) でメモを開く

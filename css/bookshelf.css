@@ -985,50 +985,15 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     padding: 0;
 }
 
-/* topbar (edit toggle 右寄せ)。イシュー#453・②決裁2026-11-02: position:sticky で
-   .detail-body (overflow-y:auto) の先頭に貼り付け、スクロール位置やスマホのソフトキーボード
-   表示に関わらず編集終了(=保存)ボタンが常に見える状態にする。.detail-body の padding
-   (0.75rem 1rem 1.25rem) を negative margin で打ち消し、幅いっぱいの帯として浮かせる。 */
-.bd-topbar {
-    display: flex;
-    justify-content: flex-end;
-    position: sticky;
-    top: -0.75rem;
-    z-index: 2;
-    margin: -0.75rem -1rem 0.5rem;
-    padding: 0.75rem 1rem 0.5rem;
-    background: var(--bg);
-}
-/* イシュー#770 ④ detailTopbarFloat (#768 の8c): 閲覧の時だけ帯の行をなくし、鉛筆を .bd の右上 (表紙の段の右上) に重ねる。
-   頁と一緒に流れる。編集中 (.bd.editing) は上の sticky のまま＝✓ (保存) が付いてくる (#453 の決裁)。class は描く時に付ける */
-.bd.is-topbar-float { position: relative; }
-.bd.is-topbar-float > .bd-topbar { position: absolute; top: 0; right: 0; left: auto; width: auto; height: 0; min-height: 0;
-    padding: 0; margin: 0; background: transparent; border: 0; box-shadow: none; z-index: 2; }
-/* ::after でタップ領域だけ44pxに拡張 (見た目は変えない・#225 P7 残り・イシュー#258・ui-standards AC-01) */
-.bd-edit-toggle {
-    position: relative;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border-radius: 6px;
-    border: 1px solid var(--line);
-    background: var(--panel);
-    color: var(--fg2);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-.bd-edit-toggle::after {
-    content: "";
-    position: absolute;
-    inset: 50% auto auto 50%;
-    width: 44px;
-    height: 44px;
-    transform: translate(-50%, -50%);
-}
-.bd-edit-toggle:hover { background: var(--accent-bg); color: var(--accent-text); border-color: var(--accent); }
-.bd-edit-toggle.is-active { background: var(--accent); color: #fff; border-color: var(--accent); }
+/* 本の詳細の中のボタン (本の情報を編集・編集・読書ノートを書く・すべて表示・もう一度保存)。見た目36・押せる範囲44 (-5 は枠線1の内側から) */
+.bd-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-height: 36px;
+    padding: 0 12px; border-radius: 8px; font-size: 14px; line-height: 1; white-space: nowrap; }
+.bd-btn .h-icon { margin: 0; }
+.bd-btn::after { content: ''; position: absolute; inset: -5px 0; }
+/* 編集を終えるボタン (✓)。上の1行の、［本の情報を編集］と同じ場所に出る */
+.bd-edit-toggle.is-active { position: relative; width: 36px; height: 36px; padding: 0; border-radius: 8px; border: 1px solid var(--accent);
+    background: var(--accent); color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.bd-edit-toggle.is-active::after { content: ''; position: absolute; inset: -5px; }
 
 /* cover (140px 固定 + 星 overlay) */
 .bd-cover-wrap { display: flex; justify-content: center; }
@@ -1109,8 +1074,11 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem 0.5rem;
-    margin: 0 0 0.7rem;
-    min-height: 32px;
+    margin: 0 0 0.6rem;
+    padding: 7px 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
     font-size: 0.82rem;
     color: var(--fg2);
 }
@@ -1138,16 +1106,13 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 
 /* ===== セクションカード ===== */
 .bd-sections { display: block; }
+/* 白い箱 (線1・角12)。読了日の行 (.bd-readdate) も同じ形。プラグインの節は箱に入れない (イシュー#1204) */
 .bd-section {
-    background: var(--bg);
-    border: 1px solid var(--line2);
-    border-radius: 8px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
     margin-bottom: 0.6rem;
     padding: 0.55rem 0.7rem;
-}
-.bd.editing .bd-section {
-    background: var(--panel);
-    border-style: solid;
 }
 .bd-section.is-dragging { opacity: 0.45; }
 .bd-section-drop-indicator {
@@ -1173,8 +1138,9 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
     color: var(--muted);
     touch-action: none; /* Pointer Events が touch スクロールより優先 (イシュー#337) */
 }
+.bd-section-act { flex: none; margin: -4px 0 -4px auto; } /* 題の行のボタン。36のボタンで題の行を高くしない */
 .bd-section-title {
-    font-size: 0.72rem;
+    font-size: 15px;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--muted);
@@ -1248,11 +1214,12 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 }
 
 .bd-textarea {
+    display: block;
     width: 100%;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 0.55rem 0.7rem;
-    font-size: 0.85rem;
+    font-size: 14px;
     color: var(--fg);
     min-height: 90px;
     resize: vertical;
@@ -1283,32 +1250,25 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 }
 .bd-flag-label input { margin: 0; }
 
-.bd-memo-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.45rem 0.7rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    color: var(--accent-text);
-    font-size: 0.82rem;
-    text-decoration: none;
-    background: var(--panel);
-    cursor: pointer;
-    font-family: inherit;
-}
-.bd-memo-link:hover { background: var(--accent-bg); border-color: var(--accent); }
-
-/* 本の詳細の読書ノートの状態の行 (イシュー#1204) */
-.bd-note-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.82rem; color: var(--muted); }
+/* 本の詳細の読書ノート (イシュー#1204)。字の大きさと表の形は詳細の中だけ＝.md-body の共通の決まり (ピン留めメモにも当たる) は変えない */
+.md-body.bd-note-md { display: flow-root; font-size: 14px; line-height: 1.7; }
+.md-body.bd-note-md :is(h2, h3, h4, h5, h6) { font-size: 15px; line-height: 1.4; margin: 12px 0 4px; }
+.md-body.bd-note-md h1 { font-size: 18px; line-height: 1.4; margin: 12px 0 6px; }
+.md-body.bd-note-md :is(p, ul, ol, blockquote, pre, table) { margin-bottom: 6px; }
+.md-body.bd-note-md img { max-width: 100%; height: auto; }
+.md-body.bd-note-md table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; } /* 横に長い表は、箱の中だけで横に送る */
+.md-body.bd-note-md :is(th, td) { min-width: 80px; padding: 4px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.md-body.bd-note-md th { background: var(--line2); font-weight: 600; }
+.md-body.bd-note-md > :first-child { margin-top: 0; }
+.md-body.bd-note-md > :last-child { margin-bottom: 0; }
+/* 長い物を畳んでいる間。高さは行の境目に合わせて js (_detailMemoFit) が入れる。下は線で切る (薄くしない＝ui-standards VS-01) */
+.bd-note-clip.is-clipped { overflow: hidden; box-sizing: border-box; border-bottom: 1px solid var(--line); }
+.bd-note-more { margin-top: 8px; }
+/* 保存の状態の行。読書ノートの側は在る時だけ・ひとことの側は欄の下の右端で、空の時も高さを取る (出ても下の物を動かさない) */
+.bd-note-state, .bd-memo-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; line-height: 20px; color: var(--muted); }
 .bd-note-state:not(:empty) { margin-top: 0.5rem; }
 .bd-note-msg.is-error { color: var(--danger); }
-
-.bd-save-status {
-    margin-left: 0.4rem;
-    font-size: 0.75rem;
-    color: var(--muted);
-}
+.bd-memo-state { justify-content: flex-end; min-height: 20px; margin-top: 2px; }
 
 .bd-actions {
     display: flex;
@@ -1382,7 +1342,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 
 /* メタ詳細編集 (常時展開インライン・イシュー#453 案A・②決裁2026-11-02)
    旧 <details class="bd-meta-edit"> の折りたたみ入れ子 (ui-standards ST-01 違反。
-   専用の保存/キャンセルボタンも併せて撤去・保存は topbar の .bd-edit-toggle に統合)。 */
+   専用の保存/キャンセルボタンも併せて撤去・保存は 上の1行の .bd-edit-toggle に統合)。 */
 .bd-meta-edit-inline {
     margin: 0.6rem 0;
     padding: 0.6rem 0.7rem;
@@ -1435,102 +1395,6 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 /* 旧 .book-detail-* セレクタの app-detail 上書きを撤廃 (.bd-* に置換済み) */
 .app-detail .book-detail-cover-placeholder {
     display: none;
-}
-
-/* ===== 短文メモブロック (ALL + 各本棚 override) ===== */
-.bd-memo-block {
-    border: 1px solid var(--line);
-    background: var(--panel);
-    border-radius: 8px;
-    padding: 0.55rem 0.7rem;
-    margin: 0.4rem 0;
-}
-.bd-memo-block-head {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin-bottom: 0.35rem;
-}
-.bd-memo-scope {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.74rem;
-    padding: 0.15rem 0.5rem 0.15rem 0.4rem;
-    border-radius: 999px;
-    font-weight: 500;
-}
-.bd-memo-scope-all {
-    background: var(--line2);
-    color: var(--fg2);
-}
-.bd-memo-scope-bs {
-    background: var(--accent-bg);
-    color: var(--accent-text);
-}
-.bd-memo-scope .bd-chip-icon {
-    display: inline-flex;
-    align-items: center;
-    background: transparent;
-    border: none;
-    width: auto;
-    height: auto;
-}
-.bd-memo-block-remove {
-    margin-left: auto;
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    color: var(--muted);
-    cursor: pointer;
-    font-size: 0.8rem;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-.bd-memo-block-remove:hover {
-    background: var(--danger);
-    color: #fff;
-    border-color: var(--danger);
-}
-.bd-memo-block .bd-textarea {
-    margin-bottom: 0.35rem;
-}
-.bd-memo-block .bd-note-display {
-    background: transparent;
-    border: none;
-    padding: 0;
-    border-radius: 0;
-}
-.bd-memo-block .save-note-status {
-    margin-left: auto;
-}
-
-.bd-add-override {
-    display: flex;
-    gap: 0.3rem;
-    align-items: center;
-    margin-top: 0.4rem;
-}
-.bd-add-override-select {
-    flex: 1;
-    min-width: 0;
-    padding: 0.3rem 0.5rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    font-size: 0.8rem;
-    background: var(--panel);
-    color: var(--fg);
-}
-
-/* context (開いている本棚) のメモ block を強調 */
-.bd-memo-block.is-context {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent-bg);
 }
 
 /* context chip 強調 */
@@ -3586,7 +3450,7 @@ html.bs-likely-has-data #dashboard-welcome {
     border-bottom: 1px solid var(--line); background: var(--panel); }
 .fs-page-back { flex: 0 0 auto; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--fg); cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center; }
-.fs-page-back .h-icon, .fs-page-more .h-icon { display: inline-flex; color: inherit; }
+.fs-page-back .h-icon, .fs-page-more .h-icon { display: inline-flex; margin: 0; color: inherit; }
 .fs-page-titles { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .fs-page-title { flex: 1 1 0; min-width: 0; font-size: 15px; font-weight: 700; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fs-page-hd .art-save-status { flex: 0 1 auto; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -7846,16 +7710,13 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .mobile-scrim,
 .mobile-detail-back { display: none; }
 
-/* 本の詳細(手元の資料)の×(イシュー#511 X1 P11)。PC(901px以上)で、本を選んでいる時だけ出す。
-   ESCも同じ処理(js/bookshelf.js _exitBookDetail)。狭い幅は既存の戻るバー(.mobile-detail-back)のまま。
-   .app-detail(flex縦積み)の中で.detail-bodyより前の独立した行にする(本文側.bd-topbarの鉛筆ボタンと
-   絶対配置で重なり、タップ領域::afterが誤って×を奪っていた分を、別の行にして解消) */
+/* 本の詳細の上の1行 (イシュー#1204)。高さ52・押せる範囲44・線は .fs-page-hd (読書ノートの帯) の値をそのまま使う。
+   「←」は狭い幅だけ・× は901px以上で本を選んでいる時だけ。× と Esc は同じ処理 (js/bookshelf.js _exitBookDetail) */
+.bd-hd-act { margin-left: auto; display: inline-flex; }
 .bd-pc-close {
     display: none;
-    align-self: flex-end;
     flex: 0 0 auto;
     width: 32px; height: 32px;
-    margin: 10px 10px 0 0;
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
@@ -7869,6 +7730,10 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 }
 .bd-pc-close:hover { background: var(--line2); color: var(--fg); border-color: var(--line); }
 @media (min-width: 901px) {
+    /* パソコンの右の列には帯の線と地を置かない。行の中心は26で、表紙の上端は54 (ボタンの下端44との間10) */
+    .bd-hd { flex-basis: 44px; height: 44px; padding: 8px 10px 0 0; border-bottom: 0; background: none; }
+    body:not(.book-detail-pinned) .bd-hd { display: none; }
+    body.book-detail-pinned .app-detail .detail-body { padding-top: 10px; }
     body.book-detail-pinned .bd-pc-close { display: inline-flex; }
 }
 
@@ -7982,21 +7847,8 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
         padding-bottom: calc(64px + env(safe-area-inset-bottom));
     }
 
-    /* 詳細シートの戻るバー */
-    .mobile-detail-back {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        width: 100%;
-        flex: 0 0 auto;
-        padding: 0.7rem 0.9rem;
-        background: var(--panel);
-        border: none;
-        border-bottom: 1px solid var(--line);
-        color: var(--fg2);
-        font-size: 0.9rem;
-        cursor: pointer;
-    }
+    /* 詳細シートの「←」。形は .fs-page-back (読書ノートの帯と同じ) */
+    .mobile-detail-back { display: inline-flex; }
 
     /* --- 中央ペイン: 下部ナビ分の余白 --- */
     .bookshelf-container.app-main-pane {

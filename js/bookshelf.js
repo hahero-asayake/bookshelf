@@ -1239,7 +1239,7 @@ class VirtualBookshelf {
             if (cancelBtn) {
                 const asin = cancelBtn.dataset.asin;
                 const book = this.books.find(b => b.asin === asin);
-                // 案A (イシュー#453・②決裁2026-11-02): このボタンは topbar の編集終了ボタンのみが持つ
+                // 案A (イシュー#453・②決裁2026-11-02): このボタンは上の1行の編集終了ボタンのみが持つ
                 // (旧 .bd-meta-edit 折りたたみ内の専用キャンセルボタンは撤去済み)。「編集を終える」＝
                 // 「保存する」に統合したため、旧実装のように無条件で閲覧モードへ戻さず saveBookChanges を
                 // 呼ぶ (バリデーション失敗時は saveBookChanges が toast を出して編集モードに留まる＝
@@ -4052,7 +4052,9 @@ class VirtualBookshelf {
         if (persisted._storage) persisted._storage = this._storageForDevice(persisted._storage);
         try {
             localStorage.setItem('virtualBookshelf_userData', JSON.stringify(persisted));
+            this._deviceSaveFailed = false;
         } catch (e) {
+            this._deviceSaveFailed = true; // 保存先が未設定の時に「保存済み」と出さない (js/screens/book-detail.js _detailNoteView)
             console.error('localStorage 保存失敗:', e);
         }
         if (opts.deviceOnly) return;
@@ -4596,6 +4598,7 @@ class VirtualBookshelf {
                 if (this._syncFail && this._syncFail.retryable && !this._pendingSync) this._retrySyncNow();
             }
             this._renderShelfSaveState(); // 本棚管理の頭の「保存中…」を「保存済み」へ (イシュー#1114)
+            if (typeof this._renderDetailNoteState === 'function') this._renderDetailNoteState(); // 本の詳細のひとことの状態 (イシュー#1204)
         }
     }
 
@@ -5695,6 +5698,7 @@ class VirtualBookshelf {
             const memo = this.bookshelfManager.resolveMemo(ta.dataset.asin);
             if (ta.value !== memo) ta.value = memo;
         });
+        if (typeof this._renderDetailNoteState === 'function') this._renderDetailNoteState(); // ひとことの状態 (イシュー#1204)
         if (typeof this._detailMemoSync === 'function') this._detailMemoSync({ reread: true }); // 読書ノートの中身 (イシュー#1204)
         // 記事の本棚ブロック・本ブロックのひとことの欄 (イシュー#1163)。カーソルが在るだけの欄も当て直す。
         // 打っている途中 (保存の予約が在る・変換中・まだ送っていない編集が在る) の字は置き換えず、相手の字と食い違う時は、
@@ -6852,6 +6856,7 @@ class VirtualBookshelf {
     // ここは描くだけ。ボタンは状態バーと同じ操作 (data-status-action)。設定の同期を開くボタンは、もう同期の画面にいるので出さない
     _renderSyncState() {
         this._renderShelfSaveState(); // 本棚管理の頭の保存状態 (イシュー#1114)
+        if (typeof this._renderDetailNoteState === 'function') this._renderDetailNoteState(); // 本の詳細のひとことの状態 (イシュー#1204)
         const row = document.getElementById('sync-state-row');
         const status = document.getElementById('obsidian-sync-status');
         const desc = document.getElementById('sync-state-desc');
