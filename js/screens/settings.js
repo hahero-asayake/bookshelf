@@ -939,6 +939,18 @@ class _SettingsMethods {
         });
     }
 
+    // 閉じるまで残す知らせを、出した面 (face) を離れた時にも消す。残したままだと、次に開いた画面の下の端のボタンに重なって押せない
+    // (幅390の「手動で本を追加」の［追加］・イシュー#1166)。面が隠れると大きさが0になる事で見る (戻る・Esc・節の切り替えのどれでも同じ)
+    _dropNoticeOnLeave(notice, face) {
+        if (!notice || !face || !face.offsetHeight || typeof ResizeObserver !== 'function') return;
+        const watch = new ResizeObserver(() => {
+            if (notice.isConnected && face.offsetHeight) return;
+            watch.disconnect();
+            notice.remove();
+        });
+        watch.observe(face);
+    }
+
     // ログインした時に、保存先をどうするかを決める (イシュー#1166・設計書24 の N-3)。分け方は SyncConfigManager.loginPlan の1か所。
     // 保存先を書く前に聞く: アカウントの中身を1回読んで (書かない)、読めた時だけ保存先を書いて読み直す。
     // 読めなかった時・箱で断った時は、設定を書いていないので、このアカウントへ送る道が無い
@@ -958,7 +970,7 @@ class _SettingsMethods {
             format = await new BookshelfStorage(adapter).detectFormat();
         } catch (e) {
             console.warn('ログインの後の先読み:', e);
-            toast(SyncConfigManager.destinationNotice('unreadable'), { type: 'warn', duration: Infinity });
+            this._dropNoticeOnLeave(toast(SyncConfigManager.destinationNotice('unreadable'), { type: 'warn', duration: Infinity }), document.getElementById('account-section'));
             return;
         }
         // 先読みの間に、保存先が決まった・ログアウトした (別の操作・別のタブ) 時は、何もしない

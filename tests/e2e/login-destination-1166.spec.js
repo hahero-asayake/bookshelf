@@ -371,6 +371,12 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
                 await login(page);
                 await expectToast(page, TOAST.unreadable);
                 await expect(box(page)).toHaveCount(0);
+                // 知らせは、設定「アカウント」に居る間は残る。離れると消え、次に開いた画面のボタンに重ならない
+                const notice = page.locator('.toast', { hasText: TOAST.unreadable });
+                await page.waitForTimeout(7000);
+                await expect(notice).toBeVisible();
+                await page.locator('#settings-back').click();
+                await expect(notice).toHaveCount(0);
                 gate.failReads = false;
                 await expectNothingSent(page, hub, before, asin);
             });
