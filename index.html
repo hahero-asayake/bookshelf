@@ -50,7 +50,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010330">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010341">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1587,7 +1587,7 @@
     <!-- 長い題の終わりの巻の字を残す部品。book-list.js・bookshelf.js が使う -->
     <script defer src="js/ui/vol-tail.js?v=2027010105"></script>
     <!-- イシュー#523 U6: 本のカード・行の描画の単一実装。dashboard.js・bookshelf.jsより前に読む。 -->
-    <script defer src="js/ui/book-list.js?v=2027010311"></script>
+    <script defer src="js/ui/book-list.js?v=2027010341"></script>
     <!-- イシュー#505: 画面の切り替わる幅(スマホ/PC)の境目を1か所で定義する部品。
          dashboard.js・bookshelf.jsが使うため、両方より前に読む。 -->
     <script defer src="js/ui/viewport.js?v=2026122821"></script>
@@ -1595,7 +1595,7 @@
     <script defer src="js/overlay-manager.js?v=2027010220"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
     <script defer src="js/ui/surface.js?v=2027010280"></script>
-    <script defer src="js/ui/shortcuts.js?v=2027010330"></script>
+    <script defer src="js/ui/shortcuts.js?v=2027010341"></script>
     <script defer src="js/ui/key-nav.js?v=2027010201"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
     <script defer src="js/ui/palette-recent.js?v=2026120680"></script>
@@ -1652,7 +1652,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010331"></script>
+    <script defer src="js/bookshelf.js?v=2027010341"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1662,13 +1662,13 @@
     <!-- イシュー#525 (U7): 記事エディタ(旧 _art* ほか)。VirtualBookshelf 定義後・インスタンス化
          (bookshelf.js末尾のDOMContentLoadedガード内)より前に、prototypeへ取り付ける
          (イシュー#547 U8f: U7の移し残しだった_reopenArt*クラスタ10個を末尾に追加) -->
-    <script defer src="js/screens/article-editor.js?v=2027010311"></script>
+    <script defer src="js/screens/article-editor.js?v=2027010341"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/settings.js?v=2027010330"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/book-detail.js?v=2027010321"></script>
+    <script defer src="js/screens/book-detail.js?v=2027010341"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
