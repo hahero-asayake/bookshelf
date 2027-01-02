@@ -5518,6 +5518,7 @@ class VirtualBookshelf {
     switchBookshelf(bookshelfId, { replace = false } = {}) {
         // イシュー#942 (K5): 頭が '~' の鍵は自動の本棚の予約。登録簿に無ければ開かない (題が空のまま全蔵書が出るのを防ぐ)
         if (this._isSmartKey(bookshelfId) && !this._smartShelfOf(bookshelfId) && !this.bookshelfManager?.getById?.(bookshelfId)) return;
+        const keptPos = this._leaveShelfPos(bookshelfId); // 絞り込みを外す前に、今見えている所を控える (イシュー#1167)
         // 別の本棚へ移るときは前の本棚の絞り込みを持ち越さない
         // (見えない検索/評価フィルタが効き続けて「この本棚は空?」に見える事故の防止)
         if (bookshelfId !== this.currentBookshelf) this._resetFilters();
@@ -5543,11 +5544,13 @@ class VirtualBookshelf {
         const sameShelf = inShelf && !reopened;
         this.currentBookshelf = bookshelfId;
         // 開いている本棚を開き直して絞りを外しただけなら、開いた時の動きは付けない
-        if (!inShelf) this._applyFiltersOnOpen();
+        if (!inShelf) this._drawShelfFor(keptPos);
         else if (!sameShelf) this.applyFilters();
         // 本棚ビューに切替
         this._setBodyView('bookshelf');
         if (!sameShelf) this._updateBookshelfViewTitle();
+        this._shelfShown = bookshelfId;
+        if (!inShelf) this._landShelfPos(keptPos);
         // PC v2: 左サイドバーツリーのハイライト更新
         this._updateSidebarActive();
         // Router 連携（_applyRoute 由来でない場合のみ URL を更新）
@@ -6927,11 +6930,14 @@ class VirtualBookshelf {
                     if (bs) {
                         const id = bs.id || bs.internalId;
                         const inShelf = id === this.currentBookshelf && document.body.classList.contains('app-view-bookshelf');
+                        const keptPos = this._leaveShelfPos(id);
                         this.currentBookshelf = id;
                         if (inShelf) this.applyFilters();
-                        else this._applyFiltersOnOpen();
+                        else this._drawShelfFor(keptPos);
                         this._setBodyView('bookshelf');
                         this._updateBookshelfViewTitle();
+                        this._shelfShown = id;
+                        if (!inShelf) this._landShelfPos(keptPos);
                     }
                 }
                 const book = (this.books || []).find(b => b.asin === route.asin);

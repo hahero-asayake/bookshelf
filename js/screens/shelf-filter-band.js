@@ -233,6 +233,34 @@ class _ShelfFilterBandMethods {
         this._restoreShelfPos(back || { top: 0 });
     }
 
+    // 本棚ごとの位置 (イシュー#1167)。入れ物は全部の本棚で1つなので、何もしないと前の本棚で送った量のまま次の本棚が出る。
+    // 控えは画面の中だけに持つ。読み直した後は控えが無いので、「戻る」で着いても位置に触らない
+
+    /** 本棚 id を出す前 (絞り込みを外す前) に呼ぶ。今の本棚の位置を控え、「戻る」「進む」で着く時は id の控えを返す */
+    _leaveShelfPos(id) {
+        const from = this.currentBookshelf;
+        if (id === from) return null;
+        const scroller = document.getElementById('view-bookshelf');
+        const all = this._shelfPosOf || (this._shelfPosOf = new Map());
+        // まだ画面に出していない本棚 (起動の直後の「すべての本」など) は控えない。戻している途中で離れる時は、戻し先を引き継ぐ
+        if (scroller && this._shelfShown === from) all.set(from, this._stopShelfFit ? this._shelfFitTo : this._shelfPosNow(scroller));
+        return this._suppressRouterUpdate ? all.get(id) || null : null;
+    }
+
+    /** 本棚を開いた時の描き直し。途中の位置へ戻す時は、出てくる動きを付けない (_restoreShelfPos の説明を参照) */
+    _drawShelfFor(kept) {
+        if (kept && kept.top > 0) this.applyFilters();
+        else this._applyFiltersOnOpen();
+    }
+
+    /** 描いて画面に出した後に呼ぶ。利用者が開いた時は1冊目から、「戻る」「進む」で着いた時は控えた位置へ (控えが無ければ触らない) */
+    _landShelfPos(kept) {
+        const scroller = document.getElementById('view-bookshelf');
+        if (!scroller) return;
+        if (!this._suppressRouterUpdate) scroller.scrollTop = 0;
+        else if (kept) this._restoreShelfPos(kept);
+    }
+
     /** 頭のすぐ下に見えている本と、その高さ。一番上なら { top: 0 } */
     _shelfPosNow(scroller) {
         const top = scroller.scrollTop;

@@ -74,20 +74,12 @@ class _BookshelfCardMethods {
                 const bookshelfId = e.target.dataset.bookshelfId;
                 this._noteRecent('shelf', bookshelfId);
                 this.switchBookshelf(bookshelfId);
-                setTimeout(() => {
-                    const bs = document.getElementById('bookshelf');
-                    if (bs) bs.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }, 100);
             } else {
                 const bookshelfPreview = e.target.closest('.bookshelf-preview');
                 if (bookshelfPreview && !e.target.closest('.bookshelf-preview-actions')) {
                     const bookshelfId = bookshelfPreview.dataset.bookshelfId;
                     this._noteRecent('shelf', bookshelfId);
                     this.switchBookshelf(bookshelfId);
-                    setTimeout(() => {
-                        const bs = document.getElementById('bookshelf');
-                        if (bs) bs.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }, 100);
                 }
             }
         });
