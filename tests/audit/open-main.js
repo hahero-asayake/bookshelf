@@ -25,6 +25,14 @@ export const OPENERS_MAIN = {
         root: '#dashboard-welcome',
         open: async (page) => { await expect(page.locator('#dashboard-welcome')).toBeVisible(); },
     },
+    // イシュー#1154: 箱の字とボタンは端末で変わり、「ホーム画面に追加」の1行は iPhone のブラウザだけに出る。起動の時に UA で決まるので、
+    // iPhone の UA で起動する (boot の ua)。タッチの端末でだけ回す
+    'home-empty-phone': {
+        boot: { data: 'empty', ua: 'ios' },
+        root: '#dashboard-welcome .dw-a2hs',
+        applies: (page) => page.evaluate(() => navigator.maxTouchPoints > 0),
+        open: async (page) => { await expect(page.locator('#dashboard-welcome .dw-a2hs')).toBeVisible(); },
+    },
     'shelf-empty': {
         boot: { data: 'empty' },
         root: '.bookshelf-empty',
@@ -88,14 +96,6 @@ export const OPENERS_MAIN = {
         after: 'home-edit',
         root: '#widget-picker-overlay',
         open: async (page) => { await page.locator('#dashboard-add-widget').click(); },
-    },
-    // 起動の時に1回だけ「スマホの UA で、showDirectoryPicker が無い」と判定して出る (js/bookshelf.js のモバイル向け案内)。
-    // 起動した後に出す操作は無いので、スマホの UA で起動する (boot の ua)。タッチの端末でだけ回す
-    'mobile-setup-banner': {
-        boot: { ua: 'ios' },
-        root: '#mobile-setup-banner',
-        applies: (page) => page.evaluate(() => navigator.maxTouchPoints > 0),
-        open: async (page) => { await expect(page.locator('#mobile-setup-banner')).toBeVisible(); },
     },
     'shelf-cond': { // イシュー#1127: 検索と絞り込みを効かせて、頭の下に条件の帯が出ている状態
         after: 'shelf',

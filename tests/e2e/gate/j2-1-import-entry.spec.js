@@ -1,5 +1,5 @@
 // 門のE2E (イシュー#590)。観測点 J2-1「入口のボタンから開ける」。
-// 取込の画面を、利用者が押す2つの入口 (ホームの初回の案内の「本を追加・取り込み」・設定の「蔵書」の
+// 取込の画面を、利用者が押す2つの入口 (ホームの初回の案内の「本を取り込む」・設定の「蔵書」の
 // 「Kindleの本を取り込む」) から開けることを、内部から開かずに確かめる (G-5)。取込は PC 専用 (C-248)。
 // 書き方の決まりは tests/e2e/gate/README.md。
 import { test, expect } from '../helpers/test-base.js';
@@ -10,14 +10,14 @@ const importModal = (page) => page.locator('#import-modal');
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-test('@gate J2-1 取込の画面を、ホームの案内の「本を追加・取り込み」と、設定の「Kindleの本を取り込む」から開ける', async ({ page }) => {
+test('@gate J2-1 取込の画面を、ホームの案内の「本を取り込む」と、設定の「Kindleの本を取り込む」から開ける', async ({ page }) => {
     await test.step('前提: 空のフォルダを保存先につないだ状態でアプリを開いておく', async () => {
         await stubFolderPickerForTest(page, 'gate-j2-1');
         await bootAppForTest(page);
         await connectLocalFolderForTest(page);
     });
 
-    await test.step('操作: ホームの案内の「本を追加・取り込み」を押す', async () => {
+    await test.step('操作: ホームの案内の「本を取り込む」を押す', async () => {
         await page.locator('#dashboard-welcome button[data-dw="import"]').click();
     });
 

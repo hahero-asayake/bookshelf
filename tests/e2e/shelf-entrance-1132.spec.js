@@ -16,8 +16,8 @@ async function boot(page, { width = 1280, n = 60 } = {}) {
             { internalId: 'enall001', slug: 'all', name: 'すべて', isSpecial: true }, { internalId: 'en1132s1', slug: 'shelf-a', name: '見本の本棚' }] }),
         'private/bookshelves/shelf-a.json': JSON.stringify({ books: books.slice(0, 40).map((b) => b.asin) }),
     } });
-    const banner = page.locator('#mobile-setup-banner-close');
-    if (await banner.isVisible()) await banner.click();
+    // 立ち上げ直後の webkit は描画のコマが進まず、動きが5秒たっても終わらない。続けて描かれるようになってから始める (イシュー#1154)
+    await page.evaluate(async () => { for (let i = 0; i < 30; i++) await new Promise((r) => requestAnimationFrame(r)); });
 }
 const cards = (page) => page.locator('#bookshelf > .book-item');
 const go = (page, hash) => page.evaluate((h) => { location.hash = h; }, hash);

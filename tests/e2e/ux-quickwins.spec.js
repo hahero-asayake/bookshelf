@@ -71,7 +71,7 @@ test('QW4: 空の本棚の「本を取り込む」で取込モーダルが直接
     expect(errors).toEqual([]);
 });
 
-test('QW4: welcome の「本を追加・取り込み」で設定でなく取込モーダルが開く', async ({ page }) => {
+test('QW4: welcome の「本を取り込む」で設定でなく取込モーダルが開く', async ({ page }) => {
     const errors = await bootApp(page);
     await page.evaluate(() => {
         window.bookshelf.books = [];

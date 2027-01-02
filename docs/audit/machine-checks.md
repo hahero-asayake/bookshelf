@@ -15,10 +15,10 @@
 - 網羅は機械で確かめる。次の2つの全件が、一覧の「対応する面」か、一覧の末尾の「対象外（理由つき）」のどちらかに載っていること。載っていないものが1つでもあれば検査が落ちる。
   1. `js/bookshelf.js` の `_defineSurfaces` にある `S.define` の全ID（今は39）
   2. `docs/ui-standards/ops-table.md` の表の全行（今は39。「面」の列の文字で突き合わせる）
-- `index.html` にあるのに上の2つのどちらにも無い面は、一覧に手で載せる（今は `bulk-shelf-popover`・`mobile-setup-banner`・`art-drawer-shelf-popover`）。
+- `index.html` にあるのに上の2つのどちらにも無い面は、一覧に手で載せる（今は `bulk-shelf-popover`・`art-drawer-shelf-popover`）。
 - 片方にしか無い面（今は `dashboard-edit` が `S.define` にだけある）は、検査の結果に名前を出す。落とさない。
 - 開き方の正本は `tests/audit/open.js` と `open-*.js`。次の順で最初に使えるもので書く。①利用者の操作（クリック・タップ・キー）②`tests/e2e/helpers/` の関数 ③公開の窓口（`window.bookshelf.` の、先頭に `_` の無いメソッド）。
-- 起動した時の環境でしか出ない画面（スマホの設定案内バナー）は、その環境で起動する（スマホの UA）。
+- 起動した時の環境でしか出ない画面（蔵書0のホームの iPhone の形）は、その環境で起動する（スマホの UA）。
 - spec と一覧に `bookshelf._`・`app._` を直接書かない（`lint:internal-refs` の対象に `tests/audit` を足し、上限82のまま保つ）。
 
 ### 1-2. 画面（初版）
@@ -27,6 +27,7 @@
 |---|---|---|---|---|
 | home | ホーム | — | — | 全部 |
 | home-empty | 蔵書0のホーム（初回の案内） | — | — | 全部 |
+| home-empty-phone | 蔵書0のホーム（iPhone のブラウザ） | — | — | タッチの端末（スマホの UA で起動） |
 | home-edit | ホームの編集 | dashboard-edit | — | 全部 |
 | widget-picker | ウィジェットピッカー | — | ウィジェットピッカー | 全部 |
 | shelf | 本棚の一覧 | — | — | 全部 |
@@ -72,7 +73,6 @@
 | confirm | 確認ダイアログ（2択） | — | confirmDialog (2択) | 全部 |
 | sync-conflict | 同期衝突ダイアログ（3択） | — | 同期衝突ダイアログ (3択) | 全部 |
 | usage-alert | 容量アラートバナー | — | 容量アラートバナー | 全部 |
-| mobile-setup-banner | スマホの設定案内バナー | — | — | タッチの端末（スマホの UA で起動） |
 
 対象外（理由つき）
 
@@ -87,7 +87,7 @@
 | 画面ID | 開き方 |
 |---|---|
 | home | 起動する |
-| home-empty・shelf-empty | 本が0冊のデータで起動する |
+| home-empty・home-empty-phone・shelf-empty | 本が0冊のデータで起動する |
 | home-edit | `#dashboard-edit-toggle` を押す |
 | shelf | 左ナビの本棚を押す（左ナビが畳まれている幅は、先にドロワーを開く） |
 | book-detail | 本棚の一覧で本を押す |

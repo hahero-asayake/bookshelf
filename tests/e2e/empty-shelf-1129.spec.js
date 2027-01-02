@@ -88,20 +88,27 @@ for (const [size, vp] of [['スマホ390', { width: 390, height: 844 }], ['パ�
                 if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}-${vp.width}-${dark ? 'dark' : 'light'}.png` });
             };
 
-            test('蔵書が0冊', async ({ page }) => {
+            test('蔵書が0冊', async ({ page, isMobile }) => {
                 await boot(page, { books: [], files: { 'private/bookshelves.json': files['private/bookshelves.json'] } });
                 await openShelf(page, 'all');
                 await expect(empty(page).locator('.bse-title')).toHaveText('まだ本がありません');
-                await expect(empty(page).locator('.bse-sub')).toHaveText('Kindle から取り込むか、本を手動で追加します。');
-                await expect(buttons(page)).toHaveText(['本を取り込む', '本を手動で追加']);
-                await expect(buttons(page).nth(0)).toHaveClass(/btn-primary/);
-                await expect(buttons(page).nth(1)).toHaveClass(/btn-secondary/);
-                const [a, b] = await Promise.all([0, 1].map((i) => buttons(page).nth(i).boundingBox()));
-                expect(b.y).toBeGreaterThanOrEqual(a.y + a.height); // 縦に並ぶ
+                // 取り込みはパソコンだけ。スマホ (webkit の iPhone 相当) では、1冊ずつの登録だけを出す。分けは幅ではなく端末 (イシュー#1154)
+                if (isMobile) {
+                    await expect(empty(page).locator('.bse-sub')).toHaveText('1冊ずつ登録します。Kindle の本をまとめて取り込む時は、パソコンで開きます。');
+                    await expect(buttons(page)).toHaveText(['本を手動で追加']);
+                    await expect(buttons(page)).toHaveClass(/btn-primary/);
+                } else {
+                    await expect(empty(page).locator('.bse-sub')).toHaveText('Kindle から取り込むか、本を手動で追加します。');
+                    await expect(buttons(page)).toHaveText(['本を取り込む', '本を手動で追加']);
+                    await expect(buttons(page).nth(0)).toHaveClass(/btn-primary/);
+                    await expect(buttons(page).nth(1)).toHaveClass(/btn-secondary/);
+                    const [a, b] = await Promise.all([0, 1].map((i) => buttons(page).nth(i).boundingBox()));
+                    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height); // 縦に並ぶ
+                }
                 await expectLocked(page, 'shelf-empty-note');
                 await expectNote(page);
                 await shot(page, 'library0');
-                await buttons(page).nth(1).click();
+                await buttons(page).last().click();
                 await expect(page.locator('#add-book-modal')).toBeVisible();
                 await page.locator('#manual-asin').fill('B0ES112900');
                 await page.locator('#manual-title').fill('はじめの本');

@@ -23,9 +23,6 @@ async function boot(page, { width = 390, height = 844, list = books, memo = true
     } });
     await page.evaluate(() => { location.hash = '#/bookshelf/all'; });
     await expect(cards(page).first()).toBeVisible();
-    // iPhone 相当では、保存先の案内の帯が頭の上に出る。冊数は帯が無い時の決めなので閉じる
-    const banner = page.locator('#mobile-setup-banner-close');
-    if (await banner.isVisible()) await banner.click();
     await setShow(page, { view, order });
 }
 const cards = (page) => page.locator('#bookshelf > .book-item');

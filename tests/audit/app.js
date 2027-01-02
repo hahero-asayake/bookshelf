@@ -75,7 +75,7 @@ const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebK
 
 /**
  * アプリを起動し、開き方に渡す文脈 { data, theme, anchors } を返す。
- * ua: 'ios' は、起動の時にスマホと判定された時だけ出る画面 (スマホの設定案内バナー) のための指定。
+ * ua: 'ios' は、起動の時に iPhone と判定された時だけ出る画面 (蔵書0のホームの iPhone の形) のための指定。
  * UA を iPhone にし、showDirectoryPicker を無くす (tests/e2e/ux-h-series.spec.js の asMobile と同じ型)
  */
 export async function bootApp(page, { data = 'standard', theme = 'light', ua = null } = {}) {

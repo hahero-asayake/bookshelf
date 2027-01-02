@@ -8,6 +8,7 @@
 export const SCREENS = [
     { id: 'home', title: 'ホーム', group: 'main' },
     { id: 'home-empty', title: '蔵書0のホーム（初回の案内）', group: 'empty' },
+    { id: 'home-empty-phone', title: '蔵書0のホーム（iPhone のブラウザ）', group: 'empty' },
     { id: 'home-edit', title: 'ホームの編集', group: 'main', surfaces: ['dashboard-edit'] },
     { id: 'home-menu', scope: true, title: 'ホームの見出し横の「…」メニュー', group: 'main', std1: ['ホームの見出し横の「…」メニュー'] },
     { id: 'widget-op-menu', scope: true, title: 'ウィジェットのカードの「…」メニュー', group: 'main', std1: ['ウィジェットのカードの「…」メニュー'] },
@@ -64,7 +65,6 @@ export const SCREENS = [
     { id: 'confirm', title: '確認ダイアログ（2択）', group: 'dialogs', std1: ['confirmDialog'] },
     { id: 'sync-conflict', title: '衝突の選択ダイアログ（書き込み時）', group: 'dialogs', std1: ['衝突の選択ダイアログ'] },
     { id: 'usage-alert', scope: true, title: '容量アラートバナー', group: 'dialogs', std1: ['容量アラートバナー'] },
-    { id: 'mobile-setup-banner', scope: true, title: 'スマホの設定案内バナー', group: 'dialogs' },
 ];
 
 // 巡回の対象外 (理由つき)

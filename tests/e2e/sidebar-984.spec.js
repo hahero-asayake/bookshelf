@@ -67,10 +67,12 @@ test.describe('PC 幅1280', () => {
         await expectNameSame(page);
     });
 
-    test('蔵書0の時のホームの始め方のボタンも同じ名前', async ({ page }) => {
+    // イシュー#1154: 蔵書0では記事をまだ書けないので、手順3に記事の入口は置かない。入口の名前は左の列のまま
+    test('蔵書0の時のホームの手順の箱に、記事の入口のボタンは無く、左の列には同じ名前で在る', async ({ page }) => {
         await page.goto('index.html');
         await expect(page.locator('#dashboard-welcome')).toBeVisible();
-        await expect(page.locator('#dashboard-welcome [data-dw="publish"]')).toHaveText(`${NAME}を開く`);
+        await expect(page.locator('#dashboard-welcome .dw-step').nth(2).locator('button')).toHaveCount(0);
+        await expect(page.locator('#sidebar-publish')).toContainText(NAME);
     });
 });
 

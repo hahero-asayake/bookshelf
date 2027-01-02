@@ -138,9 +138,6 @@ try {
     {
         const ctx = await newContext(browser, { width: 390, height: 844 }, true);
         const { p, errs } = await openApp(ctx);
-        for (const sel of ['#mobile-setup-banner-close']) {
-            if (await p.locator(sel).first().isVisible().catch(() => false)) await p.locator(sel).first().tap().catch(() => {});
-        }
         await hideStatusBar(p);
         await p.screenshot({ path: path.join(OUT, 'screenshot-mobile.png') });
         rec.mobileErrors = errs.slice(0, 5);

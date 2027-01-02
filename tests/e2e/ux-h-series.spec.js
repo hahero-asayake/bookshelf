@@ -1,5 +1,6 @@
 // UX 監査 (2026-06-25) の High 項目の回帰テスト
-//  H-1 モバイルセットアップバナー: ローカル前提の旧案内を廃し PWA+クラウド同期へ誘導
+//  H-1 iPhone で保存先が未設定の時の案内: ローカル前提の旧案内を廃し、クラウドの保存先へ誘導 (イシュー#1154 で専用の帯をやめ、
+//      「保存先が未設定」の行へ一本化。「ホーム画面に追加」の案内は first-run-box-1154.spec.js が見る)
 //  H-3 ハブ再ログイン: 「ログイン済み」と「保存先として使用中」を明示 + 節内ログイン導線
 import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
@@ -27,7 +28,7 @@ async function bootApp(page, { initScript, sync, userData } = {}) {
     return errors;
 }
 
-// showDirectoryPicker を消し、UA をモバイルに偽装する初期化スクリプト (バナー発火条件を作る)
+// showDirectoryPicker を消し、UA をモバイルに偽装する初期化スクリプト (iPhone のブラウザの形を作る)
 function asMobile(ua, { standalone = false } = {}) {
     return new Function(`
         Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => ${JSON.stringify(ua)} });
@@ -39,19 +40,19 @@ function asMobile(ua, { standalone = false } = {}) {
 
 const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 
-// ===== H-1 モバイルバナー =====
+// ===== H-1 iPhone の保存先の案内 =====
 
-test('H-1: iOS・未同期では保存先設定へ誘導するバナーが出る (ローカル前提の旧案内を廃止)', async ({ page }) => {
+const statusRows = (page) => page.locator('#app-status-bar .status-row:visible');
+
+test('H-1: iOS・未同期では「保存先が未設定」の行だけが出て、保存先の設定へ直行できる (ローカル前提の旧案内を廃止)', async ({ page }) => {
     await bootApp(page, { initScript: asMobile(IOS_UA) });
-    const banner = page.locator('#mobile-setup-banner');
-    await expect(banner).toBeVisible();
-    // 方針整合: GitHub/ハブ同期 + 「ホーム画面に追加」を案内 (File Picker 拡張案内は消えた)
-    await expect(banner).toContainText('Asayake アカウント');
-    await expect(banner).toContainText('ホーム画面に追加');
-    await expect(banner).not.toContainText('File Picker');
+    await expect(page.locator('#mobile-setup-banner')).toHaveCount(0);
+    await expect(statusRows(page)).toHaveCount(1);
+    await expect(statusRows(page)).toContainText('保存先が未設定のため');
+    await expect(statusRows(page)).not.toContainText('File Picker');
     // アクションは外部リンクではなく設定モーダルの同期節へ直行
-    const setupBtn = page.locator('#mobile-setup-banner-actions button');
-    await expect(setupBtn).toHaveText('保存先を設定する');
+    const setupBtn = statusRows(page).locator('[data-status-action="open-sync"]');
+    await expect(setupBtn).toHaveText('保存先を選ぶ');
     await setupBtn.click();
     await expect(page.locator('#settings-modal')).toHaveClass(/show/);
     await expect(page.locator('#sync-method-select')).toBeVisible();
@@ -65,13 +66,14 @@ test('ローカルは PC 限定: showDirectoryPicker 非対応環境では同期
     await expect(page.locator('#sync-method-select option[value="github"]')).toBeEnabled();
 });
 
-test('H-1: standalone かつクラウド同期済みならバナーは出ない', async ({ page }) => {
-    // method!=='local' (github) で同期済み扱い。GitHub への実通信は失敗するがバナー判定には無関係
+test('H-1: standalone かつクラウド同期済みなら「保存先が未設定」の行は出ない', async ({ page }) => {
+    // method!=='local' (github) で同期済み扱い。GitHub への実通信は失敗するが、行を出す判定には無関係
     await bootApp(page, {
         initScript: asMobile(IOS_UA, { standalone: true }),
         sync: { method: 'github', github: { owner: 'o', repo: 'r', branch: 'main', token: 't' } }
     });
-    await expect(page.locator('#mobile-setup-banner')).toBeHidden();
+    await expect(page.locator('.dashboard-toolbar')).toBeVisible();
+    await expect(page.locator('#app-status-bar .status-row[data-sync-unset]')).toHaveCount(0);
 });
 
 // ===== H-3 ハブ再ログイン (ログイン済み⇄使用中の明示) =====

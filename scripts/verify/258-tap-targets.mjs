@@ -10,34 +10,15 @@ mkdirSync(SHOT_DIR, { recursive: true });
 
 const b = await chromium.launch();
 
-// ---- (1)(2)(3) 本体アプリ (バナー×は Android UA + showDirectoryPicker 削除で表示条件を作る) ----
+// ---- (2)(3) 本体アプリ ((1) の案内バナーの × は、バナーごと無くした・イシュー#1154) ----
 const ctx = await b.newContext({
     viewport: { width: 390, height: 844 },
     userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
 });
-await ctx.addInitScript(() => { try { delete window.showDirectoryPicker; } catch (e) {} });
 const page = await ctx.newPage();
 await page.goto('http://localhost:8000/', { waitUntil: 'load' });
 await logLoadedVersion(page);
 await page.waitForTimeout(2500);
-
-const bannerResult = await page.evaluate(() => {
-    const el = document.getElementById('mobile-setup-banner-close');
-    const titleEl = document.querySelector('#mobile-setup-banner-msg');
-    const bannerEl = document.getElementById('mobile-setup-banner');
-    if (!el) return { found: false };
-    const r = el.getBoundingClientRect();
-    const cs = getComputedStyle(el, '::after');
-    const tr = titleEl ? titleEl.getBoundingClientRect() : null;
-    return {
-        found: true,
-        display: bannerEl ? getComputedStyle(bannerEl).display : null,
-        rect: { w: r.width, h: r.height, x: r.x, y: r.y },
-        after: { content: cs.content, w: cs.width, h: cs.height },
-        titleRect: tr ? { x: tr.x, y: tr.y, w: tr.width, h: tr.height } : null,
-    };
-});
-await page.screenshot({ path: `${SHOT_DIR}/258-1-banner-after.png` });
 
 await page.evaluate(() => {
     const app = window.bookshelf;
@@ -107,5 +88,5 @@ const footerWorst = await renderFooter({
 await footerWorst.page2.screenshot({ path: `${SHOT_DIR}/258-4-footer-after-worst.png`, fullPage: true });
 await footerWorst.ctx2.close();
 
-console.log(JSON.stringify({ bannerResult, detailResult, footerSame: footerSame.result, footerWorst: footerWorst.result }, null, 2));
+console.log(JSON.stringify({ detailResult, footerSame: footerSame.result, footerWorst: footerWorst.result }, null, 2));
 await b.close();

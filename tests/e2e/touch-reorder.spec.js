@@ -42,10 +42,9 @@ async function bootApp(page) {
         localStorage.setItem('virtualBookshelf_userData', u);
         localStorage.setItem('virtualBookshelf_library', l);
         localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' }));
-        // webkit(iPhone UA)では _setupMobileBanner が「クラウド未設定」の全画面案内を出し、
-        // ツリー等の通常UIが隠れる(js/bookshelf.js:246 hasDirPicker判定)。method変更では
-        // SyncConfigManager側のフォールバックで消えなかったため、showDirectoryPicker を
-        // ダミーで生やして早期returnさせる(実際には呼ばれない、_isSyncReady差し替え済み)。
+        // webkit(iPhone UA)には showDirectoryPicker が無く、保存先「この端末のフォルダ」が使えない端末として
+        // 扱われる。この試験は並べ替えだけを見るので、ダミーで生やして PC と同じ保存先の扱いにする
+        // (実際には呼ばれない、_isSyncReady差し替え済み)。
         if (!('showDirectoryPicker' in window)) window.showDirectoryPicker = () => {};
     }, [JSON.stringify(userData), JSON.stringify(library)]);
     await page.goto('index.html');

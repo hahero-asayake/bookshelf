@@ -1,5 +1,5 @@
 // オンボーディング (welcome 3ステップ) の状態一致 + 表示設定の永続化 + 表紙フォールバック
-// - welcome: ×で閉じてもセッション限り / step1 は実接続状態に連動 / step3 は蔵書0で無効
+// - welcome: ×で閉じてもセッション限り / step1 は実接続状態に連動 / step3 に押せないボタンを置かない
 // - 本棚切替で検索・評価の絞り込みを持ち越さない
 // - 並び順は保存され、リロード後に復元される
 // - 表紙画像の読み込み失敗はタイトル入り生成表紙に差し替わる
@@ -89,10 +89,11 @@ test('welcome step1: hub 認証済み (key あり) なら「設定済」', async
     await expect(step1.locator('button')).toHaveText('設定済');
 });
 
-test('welcome step3: 蔵書0では公開ボタンが無効 (奥まで進ませてから弾かない)', async ({ page }) => {
+test('welcome step3: 蔵書0では記事のボタンを置かない (奥まで進ませてから弾かない)', async ({ page }) => {
     const errors = await bootEmpty(page);
-    const step3Btn = page.locator('#dashboard-welcome .dw-step').nth(2).locator('button');
-    await expect(step3Btn).toBeDisabled();
+    const step3 = page.locator('#dashboard-welcome .dw-step').nth(2);
+    await expect(step3).toContainText('本を1冊入れると、記事を書いて公開できます。');
+    await expect(step3.locator('button')).toHaveCount(0);
     expect(errors).toEqual([]);
 });
 
