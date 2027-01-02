@@ -136,19 +136,26 @@ test.describe('送り先の格下げ (公開パネルの「送り先」)', () =>
             await shot(page, `publish-target-collapsed-${name}`);
             await openPublishTargetEdit(page);
             await page.selectOption('#publish-target-select', 'github');
+            // 未連携の間は案内の1行だけで、選ぶ欄は連携してから出る (イシュー#1210)
+            await expect(page.locator('#publish-repo-select')).toBeHidden();
+            const linkAlone = await page.locator('#art-pub-github-link').boundingBox(), selAlone = await page.locator('#publish-target-select').boundingBox();
+            expect(selAlone.y + selAlone.height, 'セレクト → 連携の案内').toBeLessThanOrEqual(linkAlone.y + 0.5);
+            await page.evaluate(() => SyncConfigManager.save({ ...SyncConfigManager.load(), github: { token: 'gho_test' } }));
+            await page.locator('#art-target-sheet-done').click(); // 開き直すと、連携した後の姿になる
+            await openPublishTargetEdit(page);
+            await expect(page.locator('#art-pub-github-link')).toBeHidden();
             await page.locator('#publish-repo-select').scrollIntoViewIfNeeded();
             await shot(page, `publish-target-github-${name}`);
             const box = async (sel) => { const b = await page.locator(sel).boundingBox(); expect(b, sel).not.toBeNull(); return b; };
             const near = (a, b, msg) => expect(Math.abs(a - b), `${msg}: ${a} vs ${b}`).toBeLessThanOrEqual(1);
             const label = await box('label[for="publish-target-select"]'), sel = await box('#publish-target-select');
-            const link = await box('#art-pub-github-link'), repoLabel = await box('label[for="publish-repo-select"]'), repo = await box('#publish-repo-select');
+            const repoLabel = await box('label[for="publish-repo-select"]'), repo = await box('#publish-repo-select');
             near(label.x, sel.x, '送り先のラベルとセレクトの左端');
             near(sel.x, repo.x, '2つのセレクトの左端');
             near(repoLabel.x, repo.x, 'リポジトリのラベルと選択の左端');
             near(sel.width, repo.width, '2つのセレクトの幅');
             expect(label.y + label.height, 'ラベル → セレクト').toBeLessThanOrEqual(sel.y + 0.5);
-            expect(sel.y + sel.height, 'セレクト → 連携の案内').toBeLessThanOrEqual(link.y + 0.5);
-            expect(link.y + link.height, '連携の案内 → リポジトリ').toBeLessThanOrEqual(repoLabel.y + 0.5);
+            expect(sel.y + sel.height, 'セレクト → リポジトリ').toBeLessThanOrEqual(repoLabel.y + 0.5);
             const edit = await box('#art-pub-target-edit');
             expect(repo.x + repo.width, '右が枠内').toBeLessThanOrEqual(edit.x + edit.width + 0.5);
             expect(edit.x + edit.width, '右端が画面内').toBeLessThanOrEqual(w);

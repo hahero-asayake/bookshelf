@@ -58,7 +58,7 @@ test('公開パネルの「送り先」の行から送り先を変えられ、�
     await page.selectOption('#publish-target-select', 'github');
     await expect(page.locator('#art-pub-target')).toContainText('自分の GitHub');
     // GitHub の連携の案内は、GitHub を選んだ時だけ出る
-    await expect(page.locator('#art-pub-github-link')).toContainText('GitHub に公開するには設定で連携');
+    await expect(page.locator('#art-pub-github-link')).toHaveText('GitHub が未連携です。設定で連携');
     expect((await readPublish(page)).target).toBe('github');
     await page.goBack(); // 上に重なる「送り先の設定」だけ閉じる
     await expect(page.locator('#art-target-sheet')).toBeHidden();
@@ -76,7 +76,7 @@ test('Plus: 広告の1枚から自分の ID を入れると、その記事で選
     await openPublishPanelOfNewArticle(page);
     const own = page.locator('#art-pub-ad input[value="own"]');
     await openArtAdChoice(page);
-    await expect(own).toBeDisabled();
+    await expect(own).toHaveCount(0); // ID が未登録の間は「ID：未登録」と登録の口だけ (イシュー#1210)
     await page.locator('#art-fin-own-set').click();
     await page.fill('#setting-affiliate-id', 'mytag-22');
     await page.locator('#setting-affiliate-id').blur();

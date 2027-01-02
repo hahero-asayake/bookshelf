@@ -59,6 +59,37 @@ for (const vp of [PHONE, PC]) {
             await expect(page.locator(sel)).toBeHidden();
         });
 
+        test('面を開くとフォーカスが中へ入り、Esc は上の1枚だけを閉じて、押した行へ戻る。面の端は画面の外へ出ない (360 でも)', async ({ page }) => {
+            if (phone) await page.setViewportSize({ width: 360, height: 740 });
+            await bootFaces(page, { plan: 'plus' });
+            await openArticle(page);
+            const check = async (sel, back) => {
+                await expect.poll(() => page.evaluate((s) => !!document.activeElement.closest(s), sel), { message: `${sel} の中` }).toBe(true);
+                const r = await rect(page.locator(`${sel} .art-add-sheet-panel`));
+                const v = page.viewportSize();
+                expect(r.left >= 0 && r.right <= v.width && r.top >= 0 && r.bottom <= v.height, `${sel} ${JSON.stringify(r)}`).toBe(true);
+                expect(await page.locator(`${sel} .art-add-sheet-panel`).evaluate((el) => el.scrollWidth - el.clientWidth), `${sel} の横の送り`).toBe(0);
+                await page.keyboard.press('Escape');
+                await expect(page.locator(sel)).toBeHidden();
+                if (back) await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe(back);
+            };
+            for (const [k, back] of [['look', 'art-look-btn'], ['tag', 'art-tag-row'], ['ad', 'art-fin-ad-row'], ['target', 'art-pub-target-change']]) {
+                await openFace(page);
+                await page.locator('#' + back).focus();
+                await openSheet(page, k);
+                await check(SHEETS[k], back);
+                await expect(face(page)).toBeVisible();
+            }
+            await page.keyboard.press('Escape');
+            await expect(face(page)).toBeHidden();
+            await openAdd(page);
+            await check('#art-add-sheet');
+            await expect(page.locator('#art-edit-view')).toBeVisible();
+            await openList(page);
+            await page.locator('#art-list-sort-btn').click();
+            await check('#art-list-sheet', 'art-list-sort-btn');
+        });
+
         if (!phone) {
             for (const k of ['tag', 'ad', 'target']) test(`${k} の面は画面の真ん中の小窓 (幅440・上限88dvh)`, async ({ page }) => {
                 await bootFaces(page, { articles: [art('artA', '冬の散歩', { tags: ['散歩'] }), ...manyTags] });

@@ -1293,6 +1293,7 @@ class _ArticleEditorMethods {
         this._artCloseRowMenu();
         this._artSyncListSheet();
         sheet.hidden = false;
+        this._artPlaceUnder(sheet, () => document.getElementById('art-list-sort-btn'));
         this._surface().open('art-list-sheet', { close: (o) => this._artCloseListSheet(o) });
     }
 
@@ -1301,6 +1302,22 @@ class _ArticleEditorMethods {
         if (!sheet || sheet.hidden) return;
         sheet.hidden = true;
         this._surface().close('art-list-sheet', { fromHistory });
+    }
+
+    // 901px 以上の並び順とブロックを追加は、押したボタンのすぐ下に出す (イシュー#1210)。900px 以下と、ボタンが見つからない時は css の置き場のまま。
+    // anchor: ボタンか、画面の座標を写した要素を返す関数 (幅が変わるたびに引き直す)
+    _artPlaceUnder(sheet, anchor) {
+        const panel = sheet.querySelector('.art-add-sheet-panel');
+        const place = () => {
+            if (sheet.hidden) { window.removeEventListener('resize', place); return; }
+            ['left', 'top', 'maxWidth', 'maxHeight'].forEach((k) => { panel.style[k] = ''; });
+            const a = window.viewport.isWide() ? anchor() : null;
+            const on = !!(a && a.getClientRects().length);
+            sheet.classList.toggle('is-under', on);
+            if (on) this._placeAnchoredMenu(a, panel, { gap: 4 });
+        };
+        window.addEventListener('resize', place);
+        place();
     }
 
     // 画面の印と件数を今の状態に合わせる (一覧を描くたびに呼ぶ)
@@ -1479,20 +1496,45 @@ class _ArticleEditorMethods {
         this._artSyncTargetSheet();
         sheet.hidden = false;
         this._surface().open('art-target-sheet', { close: (o) => this._artCloseTargetSheet(o) });
-        const to = document.getElementById(focusRepo ? 'publish-repo-select' : 'publish-target-select');
+        this._artWatchSheetKeyboard(sheet);
+        const repo = document.getElementById('publish-repo-select');
+        const to = focusRepo && repo && repo.getClientRects().length ? repo : document.getElementById('publish-target-select');
         if (to) to.focus({ preventScroll: true });
     }
 
     _artCloseTargetSheet({ fromHistory = false } = {}) {
         const sheet = document.getElementById('art-target-sheet');
         if (!sheet || sheet.hidden) return;
+        if (sheet.contains(document.activeElement)) document.activeElement.blur(); // 打った字の change を、隠す前に届ける
+        this._artSheetKbOff();
         sheet.hidden = true;
         this._surface().close('art-target-sheet', { fromHistory });
         const back = document.getElementById(this._artFinOpen() ? 'art-pub-target-change' : 'art-dest-open'); // 描き直しで作り直した口へ戻す
         if (back && back.getClientRects().length) back.focus({ preventScroll: true });
     }
 
-    // 「送り先の設定」の中身を今の設定に合わせる
+    // 字の欄を持つ1枚 (タグ・送り先の設定) は、開いている間だけキーボードの口を購読し、1枚ごとキーボードの上へ上げて、打っている欄を中で見せる。
+    // 書く画面の本体 (_artBindViewportScroll) は寄せない: 口は見える範囲を知らせるだけで仕事は減らず、高さの変わる時機が動くと打った直後の字が消える (イシュー#1189・#1210)
+    _artWatchSheetKeyboard(sheet) {
+        this._artSheetKbOff();
+        const panel = sheet.querySelector('.art-add-sheet-panel');
+        const off = window.viewport.watchKeyboard((kb) => {
+            const el = document.activeElement;
+            const on = kb.open && el !== panel && panel.contains(el) && el.matches('input, textarea');
+            sheet.classList.toggle('is-kb', on);
+            sheet.style.setProperty('--art-kb', `${kb.inset}px`);
+            sheet.style.setProperty('--art-kb-h', `${Math.round(kb.visH)}px`);
+            if (!on) return;
+            const r = el.getBoundingClientRect();
+            const top = panel.querySelector('.art-look-sheet-hd').getBoundingClientRect().bottom + 8;
+            const bottom = panel.getBoundingClientRect().bottom - 16;
+            if (r.bottom > bottom) panel.scrollTop += r.bottom - bottom;
+            else if (r.top < top) panel.scrollTop -= top - r.top;
+        });
+        this._artSheetKb = () => { off(); sheet.classList.remove('is-kb'); };
+    }
+    _artSheetKbOff() { if (this._artSheetKb) { this._artSheetKb(); this._artSheetKb = null; } }
+
     // 「仕上げとpush」の広告の1枚 (選ぶ所・Plus を見る・説明)
     _artOpenAdSheet() {
         const sheet = document.getElementById('art-ad-sheet');
@@ -1509,6 +1551,7 @@ class _ArticleEditorMethods {
         const back = document.getElementById('art-fin-ad-row');
         if (back && back.getClientRects().length) back.focus({ preventScroll: true });
     }
+    // 「送り先の設定」の中身を今の設定に合わせる
     _artSyncTargetSheet() {
         const ctx = this._artPublishContext();
         this._artSyncTargetControls(ctx);
@@ -1548,8 +1591,10 @@ class _ArticleEditorMethods {
         const ghLink = document.getElementById('art-pub-github-link');
         if (ghLink) {
             ghLink.hidden = ctx.githubLinked;
-            ghLink.innerHTML = ctx.githubLinked ? '' : '<a href="#" class="art-pub-link" data-settings="sync-section">GitHub に公開するには設定で連携</a>';
+            ghLink.innerHTML = ctx.githubLinked ? '' : 'GitHub が未連携です。<a href="#" class="art-pub-link" data-settings="sync-section">設定で連携</a>';
         }
+        const repo = document.getElementById('publish-repo-sec');
+        if (repo) repo.hidden = !ctx.githubLinked;
         this._reflectAffiliateField(); // 自分の ID の欄 (Plus か GitHub の時だけ)
     }
 
@@ -2122,7 +2167,7 @@ class _ArticleEditorMethods {
         const vv = window.visualViewport;
         if (!vv) return;
         const inScope = (el) => !!(el && el.matches && el.matches('input, textarea')
-            && el.closest('#art-edit-view, #art-publish-modal'));
+            && el.closest('#art-edit-view, #art-publish-modal') && !el.closest('#art-target-sheet, #art-tag-sheet')); // 上の1枚は _artWatchSheetKeyboard
         const findScrollParent = (el) => {
             let node = el && el.parentElement;
             let fits = null; // 送れる入れ物だが、今は中身が全部入っている
@@ -2146,13 +2191,6 @@ class _ArticleEditorMethods {
             if (!view) return;
             const shrink = window.innerHeight - vv.height;
             const open = shrink > KB_SHRINK_PX && inScope(document.activeElement);
-            // イシュー#1065: 下から出る1枚 (送り先の設定・タグ) の欄で打つ間は、1枚ごとキーボードの上へ上げる
-            for (const id of ['art-target-sheet', 'art-tag-sheet']) {
-                const sh = document.getElementById(id);
-                if (!sh) continue;
-                sh.classList.toggle('is-kb', shrink > KB_SHRINK_PX && sh.contains(document.activeElement));
-                sh.style.setProperty('--art-kb', `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`);
-            }
             view.classList.toggle('is-kb-open', open);
             // イシュー#742: 下から出す公開パネル (data-ov-narrow="fit") は、パネルの入力欄でキーボードが出ている間だけ
             // 今の全画面の形へ広げる (下端に付いたままだとタグの欄がキーボードの裏に入るため)。css の data-ov-kb-open
@@ -2645,9 +2683,12 @@ class _ArticleEditorMethods {
             shelfItem.title = hasAnyShelf ? '' : '本棚がまだありません。先に本棚を作ります。';
         }
         sheet.hidden = false;
+        const frame = document.getElementById('art-canvas-frame');
+        const plus = () => frame && frame.contentDocument && frame.contentDocument.querySelector(`.art-cv-ins-btn[data-ins-index="${index}"]`);
+        this._artPlaceUnder(sheet, () => { const b = plus(); return b ? this._artFrameAnchor(b) : null; });
         const first = sheet.querySelector('.art-add-sheet-item:not([disabled])');
         if (first) first.focus();
-        this._surface().open('art-add-sheet', { close: (o) => this._artCloseAddSheet(o), extra: { articleId: this._artEditingId, menuIndex: index } });
+        this._surface().open('art-add-sheet', { close: (o) => this._artCloseAddSheet(o), opener: plus(), extra: { articleId: this._artEditingId, menuIndex: index } });
     }
 
     // keepHistory: 続けて全画面を開く時は、積んだ履歴1段をそのまま全画面へ引き継ぐ (_artHistHandOver)。
@@ -2657,6 +2698,8 @@ class _ArticleEditorMethods {
         if (!sheet || sheet.hidden) return;
         sheet.hidden = true;
         this._surface().close('art-add-sheet', { fromHistory, hist: !keepHistory });
+        // 続けて全画面を開く時は、開いた＋ (iframe の中) へ戻ったフォーカスを外す＝残すと、全画面の Esc が iframe の中へ行って効かない
+        if (keepHistory && document.activeElement === document.getElementById('art-canvas-frame')) document.activeElement.blur();
     }
 
     // スマホの「戻る」履歴: from の段を消さずに to の閉じ処理へ付け替える (積み直さない＝history を動かさない)
@@ -2674,6 +2717,15 @@ class _ArticleEditorMethods {
         return true;
     }
 
+    // iframe の中のボタンの位置を、親文書の座標へ写した透明なアンカー (_placeAnchoredMenu に渡す)
+    _artFrameAnchor(btnInFrame) {
+        const anchor = document.getElementById('art-blk-menu-anchor');
+        const fr = document.getElementById('art-canvas-frame').getBoundingClientRect();
+        const br = btnInFrame.getBoundingClientRect();
+        Object.assign(anchor.style, { top: `${fr.top + br.top}px`, left: `${fr.left + br.left}px`, width: `${br.width}px`, height: `${br.height}px` });
+        return anchor;
+    }
+
     _artOpenBlkMenu(idx, btnInFrame) {
         const menu = document.getElementById('art-blk-menu');
         const anchor = document.getElementById('art-blk-menu-anchor');
@@ -2681,10 +2733,7 @@ class _ArticleEditorMethods {
         if (!menu || !anchor || !frame) return;
         const blocks = this._artDraft.blocks || [];
         this._artMenuBlkIdx = idx;
-        // ⋯は iframe の中にある。親文書の座標へ写した透明なアンカーを置いて _placeAnchoredMenu に渡す
-        const fr = frame.getBoundingClientRect();
-        const br = btnInFrame.getBoundingClientRect();
-        Object.assign(anchor.style, { top: `${fr.top + br.top}px`, left: `${fr.left + br.left}px`, width: `${br.width}px`, height: `${br.height}px` });
+        this._artFrameAnchor(btnInFrame);
         menu.querySelector('[data-blk-act="up"]').disabled = idx <= 0;
         menu.querySelector('[data-blk-act="down"]').disabled = idx >= blocks.length - 1;
         menu.hidden = false;
@@ -3522,6 +3571,7 @@ class _ArticleEditorMethods {
         this._artRenderTagSheet();
         sheet.hidden = false;
         this._surface().open('art-tag-sheet', { close: (o) => this._artCloseTagSheet(o), extra: isBulk ? null : { articleId: this._artEditingId } });
+        this._artWatchSheetKeyboard(sheet);
     }
 
     // 閉じる前に、打ちかけの字をタグに付ける。上限を超えていて付けられない時は閉じずに false を返す (「戻る」なら NavState が段を積み直す)。
@@ -3531,6 +3581,7 @@ class _ArticleEditorMethods {
         if (!sheet || sheet.hidden) return;
         if (!(this._artTagSheet && this._artTagSheet.bulk) && this._artTagSettle() === 'over') return false;
         sheet.hidden = true;
+        this._artSheetKbOff();
         this._artTagSheet = null;
         this._surface().close('art-tag-sheet', { fromHistory });
         const back = document.getElementById('art-tag-row');
@@ -3544,6 +3595,7 @@ class _ArticleEditorMethods {
         if (!sheet || sheet.hidden || !this._artTagSheet || this._artTagSheet.bulk) return;
         this._artTagSettle();
         sheet.hidden = true;
+        this._artSheetKbOff();
         this._artTagSheet = null;
         this._surface().close('art-tag-sheet', { hist: false });
     }
@@ -6708,6 +6760,21 @@ class _ArticleEditorMethods {
         }
         // イシュー#1022: 送り先の切り替え (前は公開の設定の画面)。GitHub の連携の案内は、送り先に GitHub を選んでいて未連携の時だけ
         this._artSyncTargetControls(ctx);
+        this._artRenderPubAd(ctx, finFace);
+        document.querySelectorAll('#art-publish-modal .art-pub-link[data-settings]').forEach(a => a.addEventListener('click', (e) => {
+            if (a.closest('#art-target-sheet')) return; // 「送り先の設定」の中は、その画面の側で受ける
+            e.preventDefault();
+            const id = a.dataset.settings;
+            // パネルを閉じる処理は _openSettingsModal 側で段の引き継ぎと一緒に行う (D05)
+            this._openSettingsModal(id);
+        }));
+        const m = document.getElementById('art-publish-modal');
+        if (m && typeof window.applyIcons === 'function') window.applyIcons(m);
+    }
+
+    // 広告の節 (選ぶ所と説明)
+    _artRenderPubAd(ctx, finFace = this._artFinishOn()) {
+        const esc = BookshelfEscape.escapeHtml;
         const ad = document.getElementById('art-pub-ad');
         if (ad) {
             const eff = this._artEffectiveAdTag(ctx);
@@ -6715,14 +6782,18 @@ class _ArticleEditorMethods {
             if (eff === 'operator') {
                 html = `<p class="art-pub-lock"><span class="h-icon" data-icon="lock" data-icon-size="14"></span>商品リンクに運営の広告が付きます（無料プランでは外せません）</p>
                     <p class="art-pub-note"><a href="#" class="art-pub-link" data-settings="account-section">Plus を見る</a></p>`;
+            } else if (finFace && !ctx.ownTag) {
+                // ID が未登録: 選べない丸を並べず、登録する口と「付けない」だけ (イシュー#1210)。送り先が GitHub の時は、付く広告が無いので「付けない」も出さない
+                html = `<div class="art-pub-own"><span>ID：未登録</span><button type="button" class="art-pub-link art-pub-link-btn" id="art-fin-own-set">自分の ID を登録する</button></div>
+                    ${ctx.target === 'github' ? '<p class="art-pub-note">運営の広告は付きません。</p>'
+                        : `<label class="art-pub-radio"><input type="checkbox" id="art-pub-ad-off"${eff === 'none' ? ' checked' : ''}><span>付けない</span></label>`}`;
             } else {
                 const radio = (v, label, disabled) => `<label class="art-pub-radio${disabled ? ' is-disabled' : ''}"><input type="radio" name="art-pub-adtag" value="${v}"${eff === v ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${label}</span></label>`;
                 html = `<div class="art-pub-radios" role="radiogroup" aria-label="この記事の Amazon リンク">
                         ${radio('own', esc(this._artOwnTagLabel(ctx.ownTag)), !ctx.ownTag)}
                         ${radio('none', '付けない', false)}
                     </div>
-                    ${ctx.target === 'github' ? '<p class="art-pub-note">運営の広告は付きません。</p>' : ''}
-                    ${finFace && !ctx.ownTag ? '<p class="art-pub-note"><button type="button" class="art-pub-link art-pub-link-btn" id="art-fin-own-set">自分の ID を登録する</button></p>' : ''}`;
+                    ${ctx.target === 'github' ? '<p class="art-pub-note">運営の広告は付きません。</p>' : ''}`;
             }
             html += `<p class="art-pub-note" id="art-pub-ad-note">${this._artAdNoteText(eff)}</p>`;
             // artFinish: 無料プランの確かめは push を止める物に入れず、広告の行で先に知らせる
@@ -6736,16 +6807,17 @@ class _ArticleEditorMethods {
                 this._artScheduleSave();
                 this._artRenderPublishPanel();
             }));
+            const off = document.getElementById('art-pub-ad-off');
+            if (off) off.addEventListener('change', () => {
+                this._artDraft.adTag = off.checked ? 'none' : 'own';
+                this._artScheduleSave();
+                // 押したチェックを作り直さない (フォーカスが残る)。字だけを合わせる
+                const now = this._artPublishContext();
+                document.getElementById('art-pub-ad-note').textContent = this._artAdNoteText(this._artEffectiveAdTag(now));
+                this._artRenderAdRow(now);
+                this._artRenderFinPreview();
+            });
         }
-        document.querySelectorAll('#art-publish-modal .art-pub-link[data-settings]').forEach(a => a.addEventListener('click', (e) => {
-            if (a.closest('#art-target-sheet')) return; // 「送り先の設定」の中は、その画面の側で受ける
-            e.preventDefault();
-            const id = a.dataset.settings;
-            // パネルを閉じる処理は _openSettingsModal 側で段の引き継ぎと一緒に行う (D05)
-            this._openSettingsModal(id);
-        }));
-        const m = document.getElementById('art-publish-modal');
-        if (m && typeof window.applyIcons === 'function') window.applyIcons(m);
     }
 
     // 送り先に GitHub を選んでいて、連携かリポジトリがまだ (このままでは push できない)
@@ -6778,8 +6850,13 @@ class _ArticleEditorMethods {
     // 押した先が消えて効かない。ラジオの節は作り直さず、字と選べるかどうかだけを合わせる
     _artOnOwnTagChanged() {
         const own = document.querySelector('#art-pub-ad input[name="art-pub-adtag"][value="own"]');
-        if (!own || !this._artDraft) return;
+        if (!this._artDraft) return;
         const ctx = this._artPublishContext();
+        if (this._artFinishOn() && !!own !== !!ctx.ownTag) { // 登録した・消した: 選ぶ所の形が替わる。欄は上の1枚に在るので、ここを描き直しても押した先は消えない
+            this._artRenderPubAd(ctx);
+            return;
+        }
+        if (!own) return;
         own.disabled = !ctx.ownTag;
         const label = own.closest('.art-pub-radio');
         label.classList.toggle('is-disabled', !ctx.ownTag);

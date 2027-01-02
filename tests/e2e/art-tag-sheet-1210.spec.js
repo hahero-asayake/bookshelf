@@ -264,6 +264,8 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
 test.describe('タグの面とキーボード (イシュー#1210・390)', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const KB = 336;
+    /** 右上の × が、見える範囲 (キーボードより上) に全部入っている */
+    const xShown = (page, id) => expect.poll(async () => { const r = await rect(page.locator(id)); return r.top >= 0 && r.bottom <= 844 - KB; }, { message: '× が見える' }).toBe(true);
     const manyTags = Array.from({ length: 30 }, (_, i) => art('m' + i, '記事' + i, { tags: ['多いタグ' + i] }));
 
     test('「仕上げと送信」の上: 欄で打つ間、欄の下の端がキーボードより上に在る', async ({ page }) => {
@@ -274,6 +276,7 @@ test.describe('タグの面とキーボード (イシュー#1210・390)', () => 
         await kb(page, KB);
         await expect.poll(async () => (await rect(input(page))).bottom).toBeLessThanOrEqual(844 - KB);
         expect((await rect(input(page))).top).toBeGreaterThanOrEqual(0);
+        await xShown(page, '#art-tag-sheet-done');
         await input(page).blur();
         await kb(page, 0);
         await expect.poll(async () => Math.round((await rect(page.locator(S + ' .art-add-sheet-panel'))).bottom)).toBe(844);
@@ -289,6 +292,7 @@ test.describe('タグの面とキーボード (イシュー#1210・390)', () => 
         await kb(page, KB);
         await expect.poll(async () => (await rect(input(page))).bottom).toBeLessThanOrEqual(844 - KB);
         expect((await rect(input(page))).top).toBeGreaterThanOrEqual(0);
+        await xShown(page, '#art-tag-sheet-done');
     });
 
     test('「送り先の設定」: 2つの欄を移っても、打っている欄がキーボードより上に在る', async ({ page }) => {
@@ -301,6 +305,7 @@ test.describe('タグの面とキーボード (イシュー#1210・390)', () => 
             if (id === '#setting-affiliate-id') await kb(page, KB);
             await expect.poll(async () => (await rect(page.locator(id))).bottom, { message: id }).toBeLessThanOrEqual(844 - KB);
             expect((await rect(page.locator(id))).top, id).toBeGreaterThanOrEqual(0);
+            await xShown(page, '#art-target-sheet-done');
         }
     });
 });

@@ -4559,7 +4559,7 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
     padding-top: 0.5rem;
     border-top: 1px dashed var(--line);
 }
-.publish-target-config[hidden] { display: none; }
+.publish-target-config[hidden], #publish-repo-sec[hidden] { display: none; }
 
 /* ===== 公開ページ管理モーダル (P1 静的SSG, ADR-030) ===== */
 .publish-pages-content { width: 94vw; } /* 幅の上限は管理役の段階 (.ov-lg 900・編集中 .art-editing は専用ルール) に任せる (イシュー#367・旧 680px は撤去) */
@@ -4698,8 +4698,6 @@ body.left-collapsed .app-sidebar .sidebar-account-chip { display: none; }
 .art-tag-row-val { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .art-tag-row-val.is-empty { color: var(--fg2); }
 .art-tag-row-over, .art-tag-sheet-note { margin: 4px 8px 0; font-size: 12px; color: var(--warning); }
-.art-tag-sheet-hd { gap: 8px; }
-.art-tag-sheet-hd .art-add-sheet-hd { flex: 1 1 auto; min-width: 0; margin: 0 4px; }
 .art-tag-new { display: flex; align-items: center; gap: 8px; margin: 4px 4px 4px; min-width: 0; }
 .art-tag-new-input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 8px;
     background: var(--panel); color: var(--fg); font-size: 16px; box-sizing: border-box; }
@@ -8363,10 +8361,16 @@ body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-string:not(.cm-url), 
 body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-link, .cm-quote, .cm-tag) { color: var(--fg2); }
 /* 見た目シート */
 .art-look-sheet .art-add-sheet-panel { max-width: 440px; max-height: 88dvh; overflow-y: auto; }
-.art-look-sheet-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.art-look-sheet-hd .art-add-sheet-hd { margin: 0 4px; }
-.art-look-sheet-close { width: 32px; height: 32px; border-radius: 999px; border: none; background: var(--bg); color: var(--fg2);
+/* 1枚の面の頭 (並び順・タグ・広告・送り先の設定・見た目・ブロックを追加で同じ・イシュー#1210): 左に題・右に × (見た目36・押せる範囲44)。中を送っても上に残る。
+   上の余白は面でなく頭が持つ (面が持つと、送った中身が頭の上のすき間に見える) */
+.art-add-sheet .art-add-sheet-panel { padding-top: 0; }
+.art-look-sheet-hd { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 0 -14px 4px; padding: 12px 14px 4px; background: var(--panel); border-top-left-radius: inherit; border-top-right-radius: inherit; }
+.art-look-sheet-hd .art-add-sheet-hd { flex: 1 1 auto; min-width: 0; margin: 0 4px; font-size: 18px; font-weight: 600; }
+.art-look-sheet-close { position: relative; flex: none; width: 36px; height: 36px; padding: 0; border-radius: 999px; border: none; background: none; color: var(--fg2);
     display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.art-look-sheet-close::after { content: ''; position: absolute; inset: -4px; }
+.art-look-sheet-close .h-icon { margin: 0; }
 .art-lk-sec { font-size: 12px; font-weight: 700; color: var(--fg2); margin: 10px 4px 8px; }
 .art-lk-lays { display: flex; gap: 8px; }
 .art-lk-lay { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border: 1px solid var(--line);
@@ -8406,7 +8410,8 @@ body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-link, .cm-quote, .cm-
 }
 @media (min-width: 901px) {
     #art-look-sheet.is-look-list .art-add-sheet-panel { transform: none; bottom: auto; border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, .18);
-        overflow-y: auto; max-width: none; padding: 8px 6px 12px; }
+        overflow-y: auto; max-width: none; padding: 0 6px 12px; }
+    #art-look-sheet.is-look-list .art-look-sheet-hd { margin-inline: -6px; padding-inline: 10px 6px; }
     #art-look-sheet.is-look-list .art-lk-lay, #art-look-sheet.is-look-list .art-lk-col { font-size: 13px; gap: 8px; }
 }
 /* ヘッダー: スマホは1行 (構成A・イシュー#276・②決裁2026-10-12)。
@@ -8908,10 +8913,16 @@ body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-link, .cm-quote, .cm-
 .art-publish-modal.is-finish .art-pub-foot #art-fin-to-list { display: none; }
 /* 広告の1枚 */
 .art-ad-slot { margin: 4px 4px 8px; }
-#art-ad-sheet-done { min-height: 44px; }
-/* キーボードが出ている間は、下から出る1枚をキーボードの上に置く (--art-kb は _artBindViewportScroll が書く) */
+.art-pub-own { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; font-size: 0.86rem; }
+/* 901px 以上: タグ・広告・送り先の設定は画面の真ん中の小窓。並び順とブロックを追加は押したボタンのすぐ下 (left/top は _artPlaceUnder)。見た目は右の欄のまま */
+@media (min-width: 901px) {
+    .art-add-sheet:not(.art-look-sheet) .art-add-sheet-panel { inset: 0; margin: auto; transform: none; height: fit-content; max-height: 88dvh; overflow-y: auto; border-radius: 12px; }
+    .art-add-sheet.is-under .art-add-sheet-panel { inset: auto; margin: 0; width: 320px; box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
+    .art-add-sheet.is-under .art-add-sheet-backdrop { background: transparent; }
+}
+/* キーボードが出ている間は、下から出る1枚をキーボードの上に置く (--art-kb と --art-kb-h は _artWatchSheetKeyboard が書く) */
 #art-target-sheet.is-kb .art-add-sheet-panel,
-#art-tag-sheet.is-kb .art-add-sheet-panel { bottom: var(--art-kb, 0px); max-height: calc(100dvh - var(--art-kb, 0px) - 16px); overflow-y: auto; }
+#art-tag-sheet.is-kb .art-add-sheet-panel { bottom: var(--art-kb, 0px); max-height: calc(var(--art-kb-h, 100dvh) - 16px); overflow-y: auto; }
 .art-ad-slot .art-pub-radio, .art-ad-slot .art-pub-link { min-height: 44px; display: inline-flex; align-items: center; }
 /* push の後: 記事の URL・管理画面の案内・［一覧へ］と出る姿だけ */
 .art-publish-modal.is-finish .art-pub-done { margin: 0.5rem 0.75rem; }
@@ -9002,11 +9013,6 @@ body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-link, .cm-quote, .cm-
     .art-fin-list .pp-card-foot { min-height: 44px; gap: 6px; }
     .art-fin-list .pp-card-status { flex: 1 1 0; overflow: visible; }
 }
-#art-target-sheet-done { min-height: 44px; }
-/* 面の × は見た目36・押せる範囲44 */
-#art-list-sheet-close, #art-tag-sheet-done { position: relative; flex: none; width: 36px; height: 36px; background: none; }
-#art-list-sheet-close::after, #art-tag-sheet-done::after { content: ''; position: absolute; inset: -4px; }
-#art-list-sheet-close .h-icon, #art-tag-sheet-done .h-icon { margin: 0; }
 .art-fin-list .pp-list-meta { order: 2; flex: 1 1 100%; }
 .art-fin-list .pp-list-count { order: 1; flex: 1 1 auto; }
 .art-fin-list .is-narrowed .pp-list-meta { flex: none; }
@@ -9022,6 +9028,8 @@ body.plugin-dark .art-fs-text-editor .cm-s-easymde :is(.cm-link, .cm-quote, .cm-
 .art-target-sheet .publish-config { margin: 0 4px 12px; }
 .art-target-sheet .publish-config select, .art-target-sheet .publish-config input { min-height: 44px; }
 #art-target-sheet .publish-config[hidden], .art-target-links [hidden], #art-target-name-sec[hidden], #art-ogp-name-sec[hidden] { display: none; }
+.affiliate-err { margin: 4px 0 0; font-size: 12px; color: var(--danger); }
+.affiliate-err[hidden] { display: none; }
 .art-target-name { margin: 0 4px 8px; font-weight: 700; }
 .art-target-links .art-more-item { min-height: 44px; }
 .art-target-links .pp-head-free-note { max-width: none; }

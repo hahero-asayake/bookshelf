@@ -627,6 +627,12 @@ export async function mockHubForTest(page, state) {
             state.files.clear();
             return route.fulfill({ json: { ok: true, deleted: true } });
         }
+        // 本人のタグだけを替える口 (イシュー#1210・決まりは公開の時と同じ)
+        if (path === '/publish/settings' && method === 'POST') {
+            const t = String((route.request().postDataJSON() || {}).affiliateTag || '').trim().slice(0, 32);
+            if (/^[A-Za-z0-9_-]*$/.test(t)) state.affiliateTag = t;
+            return route.fulfill({ json: { ok: true, affiliateTag: state.affiliateTag } });
+        }
         // 公開の状態と、管理画面の設定 (どちらも本物の形・イシュー#1137)
         if (path === '/publish/articles' && method === 'GET') {
             return state.failArticleStates ? route.fulfill({ status: 500, json: { error: 'gate-hub.js の模擬: 読み取りの失敗' } }) : route.fulfill({ json: articleStatesOf(state) });

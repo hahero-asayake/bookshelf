@@ -784,7 +784,7 @@
             <div id="art-tag-sheet" class="art-add-sheet art-list-sheet art-tag-sheet" role="dialog" aria-modal="true" aria-label="タグ" hidden>
                 <div class="art-add-sheet-backdrop" data-close></div>
                 <div class="art-add-sheet-panel">
-                    <div class="art-look-sheet-hd art-tag-sheet-hd"><span class="art-add-sheet-hd">タグ</span><button type="button" id="art-tag-sheet-done" class="art-look-sheet-close" data-close title="閉じる" aria-label="閉じる"><span class="h-icon" data-icon="x" data-icon-size="16"></span></button></div>
+                    <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">タグ</span><button type="button" id="art-tag-sheet-done" class="art-look-sheet-close" data-close title="閉じる" aria-label="閉じる"><span class="h-icon" data-icon="x" data-icon-size="16"></span></button></div>
                     <div class="art-tag-new">
                         <input id="art-tag-new" class="art-tag-new-input" type="text" placeholder="新しいタグ" aria-label="新しいタグ" aria-describedby="art-tag-sheet-note" enterkeyhint="done" autocomplete="off">
                         <button type="button" id="art-tag-new-add" class="btn btn-secondary btn-small art-tag-new-add" title="タグを付ける" aria-label="タグを付ける"><span class="h-icon" data-icon="plus" data-icon-size="16"></span></button>
@@ -801,7 +801,7 @@
             <div id="art-target-sheet" class="art-add-sheet art-list-sheet art-target-sheet" role="dialog" aria-modal="true" aria-label="送り先の設定" hidden>
                 <div class="art-add-sheet-backdrop" data-close></div>
                 <div class="art-add-sheet-panel">
-                    <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">送り先の設定</span><button type="button" id="art-target-sheet-done" class="btn btn-primary btn-small" data-close>完了</button></div>
+                    <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">送り先の設定</span><button type="button" id="art-target-sheet-done" class="art-look-sheet-close" data-close title="閉じる" aria-label="閉じる"><span class="h-icon" data-icon="x" data-icon-size="16"></span></button></div>
                     <p class="art-target-lead">一度決めれば、記事ごとに選ぶ必要はありません。</p>
                     <div id="art-target-slot"></div>
                     <p id="art-target-gh-note" class="art-target-lead" hidden>Asayake Reads の一覧・タグ検索には載りません。</p>
@@ -877,7 +877,7 @@
                 <div id="art-add-sheet" class="art-add-sheet" role="dialog" aria-modal="true" aria-label="ブロックを追加" hidden>
                     <div class="art-add-sheet-backdrop" data-close></div>
                     <div class="art-add-sheet-panel">
-                        <div class="art-add-sheet-hd">ブロックを追加</div>
+                        <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">ブロックを追加</span><button type="button" class="art-look-sheet-close" data-close title="閉じる" aria-label="閉じる"><span class="h-icon" data-icon="x" data-icon-size="16"></span></button></div>
                         <button type="button" class="art-add-sheet-item" data-block-type="text"><span class="art-add-sheet-ic"><span class="h-icon" data-icon="pen-line" data-icon-size="20"></span></span><span class="art-add-sheet-body"><b>文章</b><small>見出しと本文を書く</small></span></button>
                         <button type="button" class="art-add-sheet-item" data-block-type="shelf"><span class="art-add-sheet-ic"><span class="h-icon" data-icon="library" data-icon-size="20"></span></span><span class="art-add-sheet-body"><b>本棚</b><small>複数冊を並べて紹介する</small></span></button>
                         <button type="button" class="art-add-sheet-item" data-block-type="book"><span class="art-add-sheet-ic"><span class="h-icon" data-icon="book" data-icon-size="20"></span></span><span class="art-add-sheet-body"><b>本</b><small>1冊を大きく紹介する</small></span></button>
@@ -1101,6 +1101,7 @@
                         <p id="publish-switch-warn" class="publish-switch-warn" hidden></p>
                         <div id="publish-config-github" class="publish-target-config" hidden>
                             <p class="art-pub-note" id="art-pub-github-link" hidden></p>
+                            <div id="publish-repo-sec"><!-- 未連携の間は上の案内の1行だけ (イシュー#1210・_artSyncTargetControls) -->
                             <label class="form-label" for="publish-repo-select">公開先リポジトリ</label>
                             <select id="publish-repo-select">
                                 <option value="">（GitHub 接続後に選べます）</option>
@@ -1113,6 +1114,7 @@
                                 </div>
                             </details>
                             <span id="publish-repo-status" class="path-status"></span>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -1139,7 +1141,8 @@
                     <!-- イシュー#1022: 自分のタグ。Plus か送り先が GitHub の時だけ出る (settings.js _reflectAffiliateField)。どの記事にも同じタグを使う -->
                     <div id="publish-affiliate" class="publish-config" hidden>
                         <label class="form-label" for="setting-affiliate-id">自分の Amazon アソシエイト ID</label>
-                        <input id="setting-affiliate-id" type="text" placeholder="例: yourtag-22" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9_-]{0,32}" maxlength="32">
+                        <input id="setting-affiliate-id" type="text" placeholder="例: yourtag-22" autocomplete="off" spellcheck="false" aria-describedby="affiliate-err affiliate-hint">
+                        <p id="affiliate-err" class="affiliate-err" role="status" hidden>使える字は半角の英数字・-・_、32字までです。</p>
                         <small class="publish-config-hint" id="affiliate-hint">Amazon アソシエイト参加者向けの設定です。空欄なら広告を付けません。</small>
                     </div>
                 </section>
@@ -1161,7 +1164,7 @@
         <div id="art-ad-sheet" class="art-add-sheet art-list-sheet art-ad-sheet" role="dialog" aria-modal="true" aria-label="広告" hidden>
             <div class="art-add-sheet-backdrop" data-close></div>
             <div class="art-add-sheet-panel">
-                <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">広告（Amazon アソシエイト）</span><button type="button" id="art-ad-sheet-done" class="btn btn-primary btn-small" data-close>完了</button></div>
+                <div class="art-look-sheet-hd"><span class="art-add-sheet-hd">広告（Amazon アソシエイト）</span><button type="button" id="art-ad-sheet-done" class="art-look-sheet-close" data-close title="閉じる" aria-label="閉じる"><span class="h-icon" data-icon="x" data-icon-size="16"></span></button></div>
                 <div id="art-ad-slot" class="art-ad-slot"></div>
             </div>
         </div>

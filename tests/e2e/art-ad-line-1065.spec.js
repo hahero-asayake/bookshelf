@@ -67,7 +67,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
         test('Plus・ID 未登録で「付けない」を選ぶ: 行・出る姿・push した記事のどれにも「広告」が無い', async ({ page }) => {
             const hub = await boot(page);
             await openArtAdChoice(page);
-            await page.locator('#art-pub-ad input[value="none"]').check();
+            await page.locator('#art-pub-ad-off').check(); // ID が未登録の時は、丸でなくチェック1つ (イシュー#1210)
             await expect(page.locator('#art-pub-ad-note')).toHaveText('アソシエイト ID を付けないため、「広告」ラベルは出ません。');
             expect((await getArtDraft(page)).adTag).toBe('none');
             await page.locator('#art-ad-sheet-done').click();

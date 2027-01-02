@@ -813,8 +813,54 @@ class _SettingsMethods {
         }
         // 入力中はユーザの編集を尊重して上書きしない
         if (document.activeElement !== affInput) {
-            affInput.value = (this.userData && this.userData.settings && this.userData.settings.affiliateId) || '';
+            affInput.value = this._typedTake('affiliate') || this._affiliateSaved(); // 打ちかけ・直していない誤った字が先 (イシュー#1210)
+            this._affiliateError(!this._affiliateOk(affInput.value));
         }
+    }
+
+    // ===== 自分の Amazon アソシエイト ID の欄 (イシュー#1210) =====
+    // 使えない字・33字以上は、欄の字を変えず、保存せず、欄の下に理由を出す。打った字は確定するまで控え (_typedKeep) に置く
+    _affiliateSaved() { return (this.userData && this.userData.settings && this.userData.settings.affiliateId) || ''; }
+    _affiliateOk(v) { return /^[A-Za-z0-9_-]{0,32}$/.test(v.trim()); } // ハブの側の検証と同じ
+    _affiliateError(on) {
+        const input = document.getElementById('setting-affiliate-id');
+        const err = document.getElementById('affiliate-err');
+        if (input) input.setAttribute('aria-invalid', String(on));
+        if (err) err.hidden = !on;
+    }
+    _affiliateBind(input) {
+        // 理由は打った時に出し入れする。欄を離れた時に出すと、面の高さが変わり、押しかけたリンクが指の下から動いて効かない
+        const typed = () => {
+            this._typedKeep('affiliate', input.value === this._affiliateSaved() ? '' : input.value);
+            this._affiliateError(!this._affiliateOk(input.value));
+        };
+        input.addEventListener('input', (e) => {
+            if (window.Surface.isComposing(e)) this._typedKeep('affiliate', input.value); // 変換の途中は理由を出さない
+            else typed();
+        });
+        input.addEventListener('compositionend', typed);
+        input.addEventListener('change', () => {
+            if (!this._affiliateOk(input.value)) { this._affiliateError(true); return; }
+            const id = input.value.trim();
+            if (input.value !== id) input.value = id;
+            this._affiliateError(false);
+            this._affiliateCommit(id);
+        });
+        // 打ってすぐ読み直した・閉じた時は change が来ない＝正しい字なら同じ保存をここで1回。
+        // 打った人と今の人が違う時は何もしない (別の人の保存先とハブへ送らない)
+        window.PendingSave.beforeLeave(() => {
+            const rec = this._typedAll().affiliate;
+            if (!rec || rec.uid !== this._typedUid() || !this._affiliateOk(rec.text)) return;
+            this._affiliateCommit(rec.text.trim());
+        });
+    }
+    _affiliateCommit(id) {
+        this._typedKeep('affiliate', '');
+        if (!this.userData.settings) this.userData.settings = {};
+        this.userData.settings.affiliateId = id;
+        this.saveUserData();
+        this._sendAffiliateTagToHub(id);
+        this._artOnOwnTagChanged(); // 公開パネルの広告の節の字を合わせる (イシュー#1022)
     }
 
     _formatBytes(n) {
@@ -1746,6 +1792,9 @@ class _SettingsMethods {
         if (!this.nav) return null;
         const sheets = ['art-target-sheet', 'art-ad-sheet', 'art-tag-sheet', 'art-look-sheet'].filter((id) => this.nav.hasFace(id));
         if (!sheets.length || !this.nav.hasFace('art-publish-modal')) return null;
+        const at = document.activeElement;
+        if (at && at.closest('#art-target-sheet')) at.blur(); // 打った字の change を、隠す前に届ける
+        this._artSheetKbOff();
         for (const id of sheets) document.getElementById(id).hidden = true;
         this._artTagSheet = null;
         document.getElementById('art-publish-modal').classList.remove('is-looking');

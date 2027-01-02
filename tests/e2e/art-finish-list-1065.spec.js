@@ -155,7 +155,8 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#setting-affiliate-id')).toBeHidden(); // 無料で Asayake Reads に送る人には出さない
             await page.locator('#publish-target-select').selectOption('github');
             await expect(page.locator('#art-push-dest')).toHaveText('送り先：GitHub');
-            await expect(page.locator('#publish-repo-select')).toBeVisible();
+            await expect(page.locator('#art-pub-github-link')).toBeVisible(); // 未連携の間は案内の1行だけ (イシュー#1210)
+            await expect(page.locator('#publish-repo-select')).toBeHidden();
             await expect(page.locator('#art-head-admin')).toBeHidden();
             await expect(page.locator('#art-target-name-sec')).toBeHidden();
             await page.locator('#setting-affiliate-id').fill('mytag-22');
@@ -197,7 +198,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(page.locator('#art-fin-ad-row')).toContainText('付けない（運営の広告も付きません）');
             await page.locator('#art-fin-ad-row').click();
             await expect(page.locator('#art-pub-ad')).toContainText('運営の広告は付きません');
-            await expect(page.locator('#art-pub-ad')).toContainText('自分の Amazon アソシエイト ID（未登録）');
+            await expect(page.locator('#art-pub-ad')).toContainText('ID：未登録');
             await page.locator('#art-fin-own-set').click(); // 登録する所へ
             await page.locator('#setting-affiliate-id').fill('mytag-22');
             await page.goBack();

@@ -1189,19 +1189,7 @@ class VirtualBookshelf {
         // Free は運営タグ固定なので入力欄を隠す。Plus は自分のタグ設定/解除が可能。
         // 表示可否と値はプラン/同期に追従させる (起動時1回きりにしない) → _reflectAffiliateField()
         const affInput = document.getElementById('setting-affiliate-id');
-        if (affInput) {
-            affInput.addEventListener('change', () => {
-                if (!this.userData.settings) this.userData.settings = {};
-                // Amazon アソシエイト ID は [A-Za-z0-9_-] のみ。不正文字を除去して保存 (ハブ側 Worker の検証と一致)。
-                // タグに空白/全角等が混じると github 焼き込み URL がエンコードされ、開示ラベル検出が外れる事故を防ぐ。
-                const cleaned = affInput.value.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
-                if (affInput.value !== cleaned) affInput.value = cleaned;
-                this.userData.settings.affiliateId = cleaned;
-                this.saveUserData();
-                this._sendAffiliateTagToHub(cleaned);
-                this._artOnOwnTagChanged(); // 公開パネルの広告の節の字を合わせる (イシュー#1022)
-            });
-        }
+        if (affInput) this._affiliateBind(affInput);
         this._reflectAffiliateField();
 
         // 共有画像に出す名前 (settings.ogpSiteName・送り先が自前の GitHub の時だけ使う・イシュー#1065)。
