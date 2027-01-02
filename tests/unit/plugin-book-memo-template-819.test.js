@@ -99,15 +99,15 @@ describe('一覧 (getBookMemoTemplateList) とキーで1つ作る (buildBookMemo
 });
 
 describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoInAppEditor)', () => {
+    let current = null; // 今の app。「…」の配線は js/bookshelf.js の側 (E2E が通す) なので、ここでは一覧を開く関数を呼ぶ
     function mountDom() {
         document.body.className = '';
         document.body.innerHTML = `
             <div id="book-detail-pane"></div>
             <div id="book-memo-modal" class="modal">
-                <div class="art-fs-hd">
-                    <button id="book-memo-fs-cancel"></button>
-                    <span><span id="book-memo-fs-title"></span><span id="book-memo-status"></span></span>
-                    <button id="book-memo-fs-done"></button>
+                <div class="fs-page-hd">
+                    <span id="book-memo-fs-title"></span><span id="book-memo-status"></span>
+                    <div id="book-memo-more-menu" hidden><button id="book-memo-tpl-item" hidden></button></div>
                 </div>
                 <textarea id="book-memo-textarea"></textarea>
             </div>
@@ -118,6 +118,7 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
 
     function makeApp({ readBookMemo = async () => null, pluginAPI } = {}) {
         const app = Object.create(globalThis.VirtualBookshelf.prototype);
+        current = app;
         const opened = [];
         Object.assign(app, {
             userData: { notes: {}, bookshelves: [], settings: {}, hiddenBooks: [] },
@@ -169,7 +170,7 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
         await new Promise((r) => setTimeout(r, 0));
         return document.getElementById('book-memo-textarea').value;
     }
-    const entry = () => document.getElementById('book-memo-tpl-btn');
+    const entry = () => { const i = document.getElementById('book-memo-tpl-item'); return i.hidden ? null : { click: () => current._openBookMemoTplSheet() }; };
     const rows = () => [...document.querySelectorAll('#book-memo-tpl-list .book-memo-tpl-row')];
     function pick(label) {
         entry().click();
@@ -195,13 +196,12 @@ describe('アプリ内エディタの道 (詳細のボタン → _openBookMemoIn
         expect(entry()).toBeNull();
     });
 
-    it('登録が1つ以上なら完了の左に入口・押すと一覧 (★ は forNew の物だけ) が Surface に段を積んで開く', async () => {
+    it('登録が1つ以上なら「…」の中に入口・押すと一覧 (★ は forNew の物だけ) が Surface に段を積んで開く', async () => {
         const api = makeApi();
         twoTemplates(api);
         const app = makeApp({ pluginAPI: api });
         await clickMemoButton(app);
         expect(entry()).not.toBeNull();
-        expect(entry().nextElementSibling.id).toBe('book-memo-fs-done');
         entry().click();
         expect(rows().map((r) => r.textContent)).toEqual(['読書メモ★ 新しいメモに入る', '技術書']);
         expect(app._surfaceOpened).toContain('book-memo-tpl-modal');

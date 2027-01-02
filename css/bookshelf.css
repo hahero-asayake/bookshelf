@@ -3552,29 +3552,49 @@ html.bs-likely-has-data #dashboard-welcome {
     flex-direction: column;
 }
 
-/* 長文メモの外枠B型ヘッダー(イシュー#282)。.art-fs-hd/.art-fs-title 自体の宣言は
-   `#art-edit-view[data-art-mode="form"] .art-fs-hd` (このファイル内) にスコープされ
-   #book-memo-modal には当たらないため、同じ値をここで複製する(新規デザインは起こさない)。
-   .book-memo-modal-body の最初の子として差し込むため、EasyMDEツールバーと同じ水平paddingを
-   共有し、完了ボタンの右端とツールバーの右端が自然に揃う。 */
-#book-memo-modal .art-fs-hd,
+/* プラグインが開く Markdown の面 (#md-face) の頭＝キャンセル/題/完了。.art-fs-hd 自体の宣言は
+   `#art-edit-view[data-art-mode="form"] .art-fs-hd` (このファイル内) にスコープされ当たらないため、同じ値をここで複製する。
+   .book-memo-modal-body の最初の子なので、EasyMDEツールバーと同じ水平paddingを共有し、右端が揃う。 */
 #md-face .art-fs-hd {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     padding: 0 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px;
 }
+/* 読書ノートの上の帯 (イシュー#1173)＝「←」・書名・保存の状態・「…」の1行。高さ52・画面の上の端から。
+   押せる範囲は44、見た目は「…」36。状態が長い時は状態が縮んで「…」になり (記事の .is-fit と同じ)、ボタンは縮めない */
+#book-memo-modal .book-memo-modal-body { padding: 0; position: relative; }
+.fs-page-hd { flex: 0 0 52px; height: 52px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 4px;
+    border-bottom: 1px solid var(--line); background: var(--panel); }
+.fs-page-back { flex: 0 0 auto; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--fg); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; }
+.fs-page-back .h-icon, .fs-page-more .h-icon { display: inline-flex; color: inherit; }
+.fs-page-titles { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.fs-page-title { flex: 1 1 0; min-width: 0; font-size: 15px; font-weight: 700; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-page-hd .art-save-status { flex: 0 1 auto; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-page-hd > .btn { flex: 0 0 auto; margin: 0; position: relative; white-space: nowrap; }
+.fs-page-hd > .btn[hidden] { display: none; }
+.fs-page-hd > .btn::after { content: ''; position: absolute; inset: -8px 0; }
+.fs-page-more { position: relative; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; }
+.fs-page-more::after { content: ''; position: absolute; inset: -4px; }
+/* 狭い幅で横にボタンが出ている間 (失敗・食い違い) は、題の下に状態を置く＝記事を書く画面の狭い幅と同じ並び。どれも隠れず、帯は52のまま */
+@media (max-width: 760px) {
+    .fs-page-hd:has(> .btn:not([hidden])) .fs-page-titles { flex-direction: column; align-items: stretch; gap: 0; }
+    .fs-page-hd:has(> .btn:not([hidden])) .fs-page-titles > * { flex: 0 0 auto; line-height: 1.35; }
+}
+/* 位置を決める前の箱は「…」の横に置かれ、窓の右端で幅が縮んで字が折れる。左上から測って、中身の幅のまま右端をそろえる */
+#book-memo-more-menu { top: 0; left: 0; width: max-content; }
+@media (hover: hover) { .fs-page-back:hover, .fs-page-more:hover { background: var(--side); } }
+#book-memo-modal .EasyMDEContainer, #book-memo-modal #book-memo-textarea { margin: 10px 24px 0; }
+@media (max-width: 900px) { #book-memo-modal .EasyMDEContainer, #book-memo-modal #book-memo-textarea { margin: 10px 16px 16px; } }
+/* 並べて表示・全画面の間も帯を出したまま: 部品は窓の上の端から敷く (position: fixed) ので、面の中の、帯の下に敷く */
+#book-memo-modal .editor-toolbar.fullscreen { position: absolute; top: 52px; }
+#book-memo-modal .CodeMirror-fullscreen { position: absolute !important; top: 102px; }
+#book-memo-modal .editor-preview-side { position: absolute; top: 102px; }
 /* キーボードが出ている間 (イシュー#990): 面の中身の下にキーボードの高さだけ余白を入れ、本文の欄をキーボードの上で終える。
    値は _watchFsKeyboard が入れる (長文メモの面と汎用の面 #md-face の両方・窓ごと縮む形では付かない) */
 .book-memo-modal[data-fs-kb] .book-memo-modal-content { padding-bottom: var(--fs-kb, 0px); box-sizing: border-box; }
 .book-memo-fs-title-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
-/* 長文メモのテンプレート (イシュー#819)。入口はヘッダーの完了の左 (登録がある時だけ)。押す所は 44px 以上。
-   スマホ (≤900px) は絵だけ (題名の欄を残す・step1 の座標で 44×44)、PC は絵と「テンプレート」。 */
-#book-memo-modal .book-memo-tpl-btn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-    gap: 4px; min-width: 44px; min-height: 44px; margin: 0; }
-#book-memo-modal .book-memo-tpl-btn .h-icon { display: inline-flex; }
-@media (max-width: 900px) {
-    #book-memo-modal .book-memo-tpl-btn { padding: 0; }
-    #book-memo-modal .book-memo-tpl-btn-label { display: none; }
-}
+/* 長文メモのテンプレートの一覧 (イシュー#819)。入口は「…」の［テンプレートを挿入］。 */
 .book-memo-tpl-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); margin-top: 8px; }
 .book-memo-tpl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px;
     padding: 6px 4px; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; color: var(--fg);

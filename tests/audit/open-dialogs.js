@@ -31,6 +31,11 @@ export const OPENERS_DIALOGS = {
             await expect(page.locator('#book-memo-modal .editor-toolbar')).toBeVisible();
         },
     },
+    'book-memo-more-menu': {
+        after: 'book-memo',
+        root: '#book-memo-more-menu',
+        open: async (page) => { await page.click('#book-memo-more-btn'); },
+    },
     'mde-heading-menu': {
         after: 'book-memo',
         root: '.mde-heading-menu',

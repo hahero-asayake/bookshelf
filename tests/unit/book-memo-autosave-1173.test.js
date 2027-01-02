@@ -19,6 +19,7 @@ beforeAll(async () => {
     await import('../../js/icons.js');
     await import('../../js/ui-feedback.js');
     await import('../../js/ui/save-status.js');
+    globalThis.CONFLICT_DIALOG = { title: '両方が変わっています' }; globalThis.ART_REVERT_NONE = '変えた所はありません'; // js/bookshelf.js・article-editor.js の定数
     await import('../../js/storage-adapter.js');
     await import('../../js/hub-adapter.js');
     await import('../../js/github-adapter.js');
@@ -57,7 +58,7 @@ function makeFolder() {
 
 function mountDom() {
     document.body.innerHTML = `<div id="book-detail-pane"></div><div id="book-memo-modal" class="modal">
-        <div id="book-memo-fs-title"></div><div id="book-memo-status"></div><textarea id="book-memo-textarea"></textarea></div>`;
+        <div id="book-memo-fs-title"></div><div id="book-memo-status"></div><button id="book-memo-fs-act" hidden></button><textarea id="book-memo-textarea"></textarea></div>`;
 }
 
 function makeApp(storage, { dest = DEST, books = [book()] } = {}) {
@@ -235,7 +236,9 @@ describe.each(STORES)('#1173 %s: 読書ノートの自動の保存', (_name, mak
     it('②5: 端末に書けない時も、打てて、保存先への自動の保存は止まらない', async () => {
         await R.seed(MEMO, '前の本文'); await open(app);
         const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('quota', 'QuotaExceededError'); });
-        type(app, 'Aの本文'); await wait(10500); await app._bookMemoSettled(); spy.mockRestore();
+        type(app, 'Aの'); type(app, 'Aの本文');
+        expect([...document.querySelectorAll('.toast-message')].map((t) => t.textContent)).toEqual(['書きかけをこの端末に残せませんでした。']); // 黙らせない・1回だけ
+        await wait(10500); await app._bookMemoSettled(); spy.mockRestore();
         expect(app._bookMemoEditor.value()).toBe('Aの本文'); expect(R.text(MEMO)).toBe('Aの本文');
         expect(app._bookMemoDraftFailed).toBe(true);
     });
@@ -258,5 +261,51 @@ describe.each(STORES)('#1173 %s: 読書ノートの自動の保存', (_name, mak
         expect(document.getElementById('book-memo-status').textContent).not.toContain('Failed to fetch');
         fail = false; await app._bookMemoRetry(); await app._bookMemoSettled();
         expect(R.text(MEMO)).toBe('Aの本文'); expect(drafts()).toEqual([]);
+    });
+
+    const status = () => document.getElementById('book-memo-status').textContent;
+    const act = () => { const b = document.getElementById('book-memo-fs-act'); return b.hidden ? null : b.textContent; };
+    const toasts = () => [...document.querySelectorAll('.toast:not(.toast-out)')].map((t) => t.querySelector('.toast-message').textContent);
+
+    it('状態の字: 打つと「保存中」、届いてから「保存済み」。失敗と食い違いは、押す所が出たままになる', async () => {
+        await R.seed(MEMO, '前の本文'); await open(app); expect(status()).toBe('保存済み');
+        type(app, 'Aの本文'); expect(status()).toBe('保存中');
+        await wait(10500); await app._bookMemoSettled(); expect(status()).toBe('保存済み'); expect(act()).toBe(null);
+        const real = app.storage.writeBookMemo.bind(app.storage); let fail = true;
+        app.storage.writeBookMemo = async (...a) => { if (fail) throw new TypeError('Failed to fetch'); return real(...a); };
+        type(app, 'Aの本文2'); await wait(10500); await app._bookMemoSettled();
+        expect([status(), act()]).toEqual(['保存できませんでした', 'もう一度保存']);
+        fail = false; await R.seed(MEMO, 'Bの本文'); await app._bookMemoRetry();
+        expect([status(), act()]).toEqual(['未保存', 'どちらを残すか選ぶ']);
+        type(app, 'Aの本文3'); await wait(30000); // 止まったまま打ち続けても、字も押す所も残る
+        expect([status(), act()]).toEqual(['未保存', 'どちらを残すか選ぶ']); expect(R.text(MEMO)).toBe('Bの本文');
+    });
+
+    it('開いた時の中身に戻す: 保存先も元に戻る。開いた時に無かった物は、空にした時と同じ (印が外れる)', async () => {
+        vi.spyOn(window, 'confirmDialog').mockResolvedValue(true);
+        await R.seed(MEMO, '前の本文'); await open(app);
+        await app._bookMemoRevert(); expect(window.confirmDialog).not.toHaveBeenCalled(); // 1字も変えていない時は箱を出さない
+        type(app, 'Aの本文'); await wait(10500); await app._bookMemoSettled(); expect(R.text(MEMO)).toBe('Aの本文');
+        await app._bookMemoRevert(); expect(app._bookMemoEditor.value()).toBe('前の本文');
+        await wait(10500); await app._bookMemoSettled(); expect(R.text(MEMO)).toBe('前の本文'); await close(app);
+
+        app.books.push({ asin: 'B2', title: '新しい本' }); await open(app, app.books[1]);
+        const first = app._bookMemoEditor.value(); const P2 = MEMO.replace('B1', 'B2').replace(/__.*\.md$/, '__新しい本.md');
+        type(app, '書いた'); await wait(10500); await app._bookMemoSettled();
+        expect(R.text(P2)).toContain('書いた'); expect(app.userData.notes.B2.hasDetailMemo).toBe(true);
+        await app._bookMemoRevert(); expect(app._bookMemoEditor.value()).toBe(first); expect(drafts()).toMatchObject([{ asin: 'B2', body: '' }]);
+        await close(app);
+        expect(R.text(P2)).not.toContain('書いた'); expect(R.text(P2)).not.toContain('感想');
+        expect(app.userData.notes.B2.hasDetailMemo).toBeFalsy(); expect(drafts()).toEqual([]);
+    });
+
+    it('閉じた後に送信が失敗したら、閉じるまで残す知らせと［もう一度保存］が出て、押すと届く', async () => {
+        await R.seed(MEMO, '前の本文'); await open(app); type(app, 'Aの本文');
+        const real = app.storage.writeBookMemo.bind(app.storage); let fail = true;
+        app.storage.writeBookMemo = async (...a) => { if (fail) throw new TypeError('Failed to fetch'); return real(...a); };
+        expect(await close(app)).toBe(true); await wait(60000);
+        expect(toasts()).toEqual(['保存できませんでした。通信を確かめてください。']); expect(drafts()).toMatchObject([{ body: 'Aの本文' }]);
+        fail = false; document.querySelector('.toast-action').click(); await app._bookMemoSettled();
+        expect(R.text(MEMO)).toBe('Aの本文'); expect(toasts()).toEqual([]); expect(drafts()).toEqual([]);
     });
 });

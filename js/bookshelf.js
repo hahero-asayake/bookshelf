@@ -980,15 +980,39 @@ class VirtualBookshelf {
             else this._openSettingsModal();
         });
 
-        // 長文メモ モーダル: 外枠をB型(#art-fs-hd)に統一(イシュー#282・②決裁B)。ヘッダーDOMは
-        // _mountFsHeader が生成(文章ブロック等と同じCSSクラスを流用・二重実装を避ける)。
+        // 長文メモ モーダル: ヘッダーDOMは _mountFsHeader が生成(二重実装を避ける)。
         // 生成はここで1回だけ行い(以降 _openBookMemoInAppEditor はタイトル/2行目の更新だけ)、
         // クリック配線もここで1回だけ張る(再生成しないので再バインドの心配もない)。
         const memoBody = document.querySelector('#book-memo-modal .book-memo-modal-body');
-        const memoHd = this._mountFsHeader(memoBody, { idPrefix: 'book-memo-fs', title: '長文メモ', subId: 'book-memo-status' });
+        // 自動で保存するので［キャンセル］［完了］は無く、「←」・書名・保存の状態・「…」の1行 (イシュー#1173)
+        const memoHd = this._mountFsHeader(memoBody, { idPrefix: 'book-memo-fs', subId: 'book-memo-status', kind: 'page' });
         if (memoHd) {
-            memoHd.cancelBtn.addEventListener('click', () => this._bookMemoFsCancel());
-            memoHd.doneBtn.addEventListener('click', () => this._bookMemoFsDone());
+            memoHd.backBtn.addEventListener('click', () => this._bookMemoFsDone());
+            memoHd.actBtn.addEventListener('click', () => this._bookMemoRetry());
+            const moreBtn = document.createElement('span');
+            moreBtn.className = 'art-more-host';
+            const ic = (n, size) => (window.renderIcon ? window.renderIcon(n, { size }) : '');
+            moreBtn.innerHTML = `<button type="button" id="book-memo-more-btn" class="fs-page-more" aria-haspopup="menu" aria-expanded="false" aria-controls="book-memo-more-menu" title="その他の操作" aria-label="その他の操作"><span class="h-icon">${ic('more-horizontal', 16)}</span></button>
+                <div id="book-memo-more-menu" class="art-more-menu" role="menu" hidden>
+                    <button type="button" id="book-memo-tpl-item" class="art-more-item" role="menuitem" hidden><span class="h-icon">${ic('clipboard', 14)}</span>テンプレートを挿入</button>
+                    <button type="button" id="book-memo-revert" class="art-more-item" role="menuitem"><span class="h-icon">${ic('undo-2', 14)}</span>開いた時の中身に戻す</button>
+                </div>`;
+            memoHd.hd.appendChild(moreBtn);
+            document.getElementById('book-memo-more-btn').addEventListener('click', () => this._toggleBookMemoMore());
+            document.getElementById('book-memo-tpl-item').addEventListener('click', () => { this._toggleBookMemoMore(false); this._openBookMemoTplSheet(); });
+            document.getElementById('book-memo-revert').addEventListener('click', () => { this._toggleBookMemoMore(false); this._bookMemoRevert(); });
+            // 外を押す・Esc はメニューだけを閉じる。下の読書ノートの Esc より先に登録する (1段ずつ)
+            window.Surface.onOutside((e) => {
+                const menu = document.getElementById('book-memo-more-menu');
+                if (menu && !menu.hidden && window.Surface.isOutside(e, menu, document.getElementById('book-memo-more-btn'))) this._toggleBookMemoMore(false);
+            });
+            window.Surface.onEsc(document, (e) => {
+                const menu = document.getElementById('book-memo-more-menu');
+                if (!menu || menu.hidden) return;
+                this._toggleBookMemoMore(false);
+                e.stopImmediatePropagation();
+                e.preventDefault();
+            }, true);
         }
         // 見出しボタンの3択メニュー (イシュー#282)。クリックのたびに作って閉じたら消す永続しない
         // DOMのため、個別バインドではなくグローバルに1回だけ Esc/外側クリックの配線をし、都度
@@ -1021,13 +1045,13 @@ class VirtualBookshelf {
             e.preventDefault();
         }, true);
 
-        // Esc・戻る(履歴)は完了扱い(記事エディタの art-fs-done と同じ規則・②決裁)。全モーダル共通の
+        // Esc・戻る(履歴)は「←」と同じ(保存して閉じる・イシュー#1173)。全モーダル共通の
         // Escハンドラ(622行, bubblingフェーズ)はモーダルに .modal-close が無いとただ閉じる(保存しない)
         // ため、それより先に処理して消費する(art-item-tooltipと同型・ui-standards NV-02)。
         window.Surface.onEsc(document, (e) => {
             const modal = document.getElementById('book-memo-modal');
             if (!modal || !modal.classList.contains('show')) return;
-            // 確認ダイアログ(キャンセルの破棄確認等)や見出しメニューが上に開いていれば、
+            // 確認ダイアログ(開いた時の中身に戻す・食い違いの箱)や見出しメニューが上に開いていれば、
             // そちらのEscを優先して奪わない(_artCloseBlockFs のEscハンドラ・8212行と同型のガード。
             // 見出しメニューは上のハンドラが先に登録されているため通常はここへ来る前に消費されるが、
             // 二重の安全網として明示チェックも残す)。
@@ -1609,10 +1633,9 @@ class VirtualBookshelf {
             const asin = memoBtn.dataset.asin;
             cmds.push({ id: 'book-memo', icon: 'file-text', title: 'この本の長文メモを開く', keywords: 'memo メモ 長文 note ちょうぶん', run: () => this._afterPaletteHistory(() => this.openOrCreateBookMemo(asin)) });
         }
-        // 長文メモが開いていてテンプレートの入口が出ている時だけ (#935): 本文の Tab は字下げなので、ヘッダーの「テンプレート」へキーで行く道
-        const tplBtn = document.getElementById('book-memo-tpl-btn');
-        if (tplBtn && tplBtn.getClientRects().length > 0) {
-            cmds.push({ id: 'book-memo-tpl', icon: 'clipboard', title: '長文メモにテンプレートを入れる', keywords: 'template テンプレート ひな形 雛形 memo メモ 長文', run: () => this._afterPaletteHistory(() => tplBtn.click()) });
+        // 長文メモが開いていてテンプレートの登録がある時だけ (#935): 本文の Tab は字下げなので、キーで「…」の［テンプレートを挿入］と同じ一覧へ行く道
+        if (document.querySelector('#book-memo-modal.show') && this._bookMemoEditor && (this.pluginAPI?.getBookMemoTemplateList?.() || []).length) {
+            cmds.push({ id: 'book-memo-tpl', icon: 'clipboard', title: '長文メモにテンプレートを入れる', keywords: 'template テンプレート ひな形 雛形 memo メモ 長文', run: () => this._afterPaletteHistory(() => this._openBookMemoTplSheet()) });
         }
         // キーの一覧: キーボードの無いタッチだけの端末 (hover: none かつ pointer: coarse) では出さない。
         // スマホにキーボードをつないだ時は「?」・⌘/ を押している間に出る (幅や端末では止めない)
@@ -7732,7 +7755,8 @@ class VirtualBookshelf {
      */
     async openOrCreateBookMemo(asin) {
         if (!this._isSyncReady()) {
-            toast('保存先が未設定のため、「同期」で保存先を選んでください。');
+            // 行き先は、上の黄色の帯の［保存先を選ぶ］(data-status-action="open-sync") と同じ
+            if (await confirmDialog({ title: '読書ノートを書くには、保存先の設定が必要です。', okLabel: '保存先を選ぶ' })) this._openSettingsModal('sync-method-select');
             return;
         }
         const book = this.books.find(b => b.asin === asin);
@@ -8130,15 +8154,19 @@ class VirtualBookshelf {
     // ②決裁B)。host: ヘッダーを差し込む親要素の先頭。idPrefix: 生成するid群の接頭辞。
     // subId省略時は `${idPrefix}-sub`。呼び出しは起動時1回だけを想定(既に生成済みならテキスト更新
     // のみ行い、DOM・クリック配線は再生成しない=呼び出し元で二重バインドを気にしなくてよい)。
-    _mountFsHeader(host, { idPrefix, title = '', subText = '', subId } = {}) {
+    // kind: 'block' (既定・キャンセル/題/完了) か 'page' (「←」/題/保存の状態/状態の横のボタン。自動で保存する画面＝読書ノート・イシュー#1173)
+    _mountFsHeader(host, { idPrefix, title = '', subText = '', subId, kind = 'block' } = {}) {
         if (!host) return null;
         const resolvedSubId = subId || `${idPrefix}-sub`;
         let hd = host.querySelector(`#${idPrefix}-hd`);
         if (!hd) {
             hd = document.createElement('div');
-            hd.className = 'art-fs-hd';
+            hd.className = kind === 'page' ? 'fs-page-hd' : 'art-fs-hd';
             hd.id = `${idPrefix}-hd`;
-            hd.innerHTML = `
+            hd.innerHTML = kind === 'page' ? `
+                <button type="button" id="${idPrefix}-back" class="fs-page-back" title="前の画面へ戻る" aria-label="前の画面へ戻る"><span class="h-icon">${window.renderIcon ? window.renderIcon('arrow-left', { size: 20 }) : ''}</span></button>
+                <span class="fs-page-titles"><span id="${idPrefix}-title" class="fs-page-title"></span><span id="${resolvedSubId}" class="art-save-status"></span></span>
+                <button type="button" id="${idPrefix}-act" class="btn btn-secondary btn-small" hidden></button>` : `
                 <button type="button" id="${idPrefix}-cancel" class="btn btn-secondary btn-small">キャンセル</button>
                 <span class="book-memo-fs-title-col">
                     <span id="${idPrefix}-title" class="art-fs-title"></span>
@@ -8151,7 +8179,7 @@ class VirtualBookshelf {
         const subEl = hd.querySelector(`#${resolvedSubId}`);
         if (titleEl) titleEl.textContent = title;
         if (subEl) subEl.textContent = subText;
-        return { hd, cancelBtn: hd.querySelector(`#${idPrefix}-cancel`), doneBtn: hd.querySelector(`#${idPrefix}-done`), titleEl, subEl };
+        return { hd, cancelBtn: hd.querySelector(`#${idPrefix}-cancel`), doneBtn: hd.querySelector(`#${idPrefix}-done`), backBtn: hd.querySelector(`#${idPrefix}-back`), actBtn: hd.querySelector(`#${idPrefix}-act`), titleEl, subEl };
     }
 
 
@@ -8304,6 +8332,7 @@ class VirtualBookshelf {
         S.define('art-bulk-bar', Object.assign({}, artFace)); // イシュー#785 step6: 一覧の選ぶ状態 (戻る・Esc は選ぶ状態だけやめる)
         S.define('art-sheet', Object.assign({ el: '#art-drawer' }, artFace));
         S.define('art-more-menu', Object.assign({ menuKeys: true }, artFace));
+        S.define('book-memo-more-menu', Object.assign({ menuKeys: true }, artFace)); // 読書ノートの「…」(イシュー#1173)
         S.define('mde-heading-menu', Object.assign({ el: '.mde-heading-menu', menuKeys: true }, artFace)); // 文章の道具の列の「見出し」の3択
         // 全面編集 (art-fs) は1枚の root を持たない (編集ビューの中の状態) = 段だけ Surface 経由。overlays には載せない
         S.define('art-fs', Object.assign({}, artFace, { overlay: false }));

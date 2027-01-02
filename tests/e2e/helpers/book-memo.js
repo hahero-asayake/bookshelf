@@ -62,3 +62,30 @@ export async function getBookMemoEditorContext(page) {
 export async function getBookMemoBoldToolbarHtml(page) {
     return page.evaluate(() => window.bookshelf._bookMemoEditor.toolbarElements.bold.innerHTML);
 }
+
+// ===== 上の帯 (イシュー#1173)。「←」・保存の状態・状態の横のボタン・「…」。保存は自動なので、保存の終わりは状態の字で待つ =====
+export const bookMemoStatus = (page) => page.locator('#book-memo-status');
+export const bookMemoActButton = (page) => page.locator('#book-memo-fs-act'); // ［もう一度保存］［どちらを残すか選ぶ］(要る時だけ出る)
+
+// 「←」を押す (閉じるのは待たない。食い違いで止まっている時は箱が出る)
+export async function pressBookMemoBack(page) {
+    await page.locator('#book-memo-fs-back').click();
+}
+
+// 「←」で閉じ、画面が閉じるまで待つ。送信は後ろで続くので、保存先の中身は呼び出し側が待って確かめる
+export async function closeBookMemo(page) {
+    await pressBookMemoBack(page);
+    await page.waitForFunction(() => !document.getElementById('book-memo-modal').classList.contains('show'));
+}
+
+// 保存先に届いた印 (「保存済み」) を待つ。自動の保存は打ってから10秒後なので、既定より長く待つ
+export async function waitForBookMemoSaved(page, timeout = 15000) {
+    await page.waitForFunction(() => document.getElementById('book-memo-status').textContent === '保存済み', null, { timeout });
+}
+
+// 「…」を開いて項目を押す。which: 'tpl' (テンプレートを挿入) か 'revert' (開いた時の中身に戻す)
+export async function pickBookMemoMore(page, which) {
+    await page.locator('#book-memo-more-btn').click();
+    // 変えた所が無い時の「戻す」は aria-disabled (押すと知らせが出る)。Playwright は押せない物と見て待つので force で押す
+    await page.locator(which === 'tpl' ? '#book-memo-tpl-item' : '#book-memo-revert').click({ force: which !== 'tpl' });
+}

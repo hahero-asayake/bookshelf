@@ -984,19 +984,11 @@ class _BookDetailMethods {
         });
     }
 
-    // ヘッダー2行目に出す行数・文字数 (イシュー#282・②決裁=タイトル下2行目に小さく表示)
-    _bookMemoFsSubText(markdown) {
-        const v = markdown || '';
-        const lines = v.length ? v.split('\n').length : 0;
-        return `${lines}行・${v.length}字`;
-    }
-
     // アプリ内 Markdown エディタ (EasyMDE) でメモを開く
     async _openBookMemoInAppEditor(asin, book) {
         const modal = document.getElementById('book-memo-modal');
         const titleEl = document.getElementById('book-memo-fs-title');
         const textareaEl = document.getElementById('book-memo-textarea');
-        const statusEl = document.getElementById('book-memo-status');
         if (!modal || !textareaEl) return;
 
         // ハヘロ追加決裁(2026-10-13 01:22): ヘッダーの「長文メモ: 」接頭辞を外し書名だけ出す
@@ -1007,9 +999,12 @@ class _BookDetailMethods {
             titleEl.setAttribute('aria-label', `長文メモ: ${plain}`);
             titleEl.setAttribute('title', `長文メモ: ${plain}`);
         }
-        window.SaveStatus.set(statusEl, '読み込み中'); // イシュー#518: SaveStatus経由(長文メモ)
+        this._bookMemoShowStatus('loading');
         this._bookMemoWasNew = false;
-        this._renderBookMemoTplEntry(); // イシュー#819: テンプレートの登録がある時だけ、ヘッダーの右 (完了の左) に入口
+        this._renderBookMemoTplEntry(); // イシュー#819: テンプレートの登録がある時だけ、「…」に［テンプレートを挿入］
+        this._bookMemoDropFailToast(asin); // 閉じた後の失敗の知らせは、開き直したら画面の中の状態に任せる
+        textareaEl.placeholder = '';
+        textareaEl.readOnly = false;
 
         // 前の読書ノートが開いたままなら、書きかけを送ってから捨てる (イシュー#1173。エディタに残った字は _mdeValue が写す)
         if (this._bookMemoAuto) { const prev = this._bookMemoAuto; this._bookMemoLeaveFlush(); if (prev.timer) clearTimeout(prev.timer); this._bookMemoAuto = null; }
@@ -1025,13 +1020,13 @@ class _BookDetailMethods {
             // 読込失敗 (通信/認証/権限エラー等) は「まだ書いていない」と取り違えない。
             // テンプレートで開いて保存すると、既存の長文メモを空/テンプレで上書きしてしまうため、
             // ここで止めてエディタを作らない (保存導線の _bookMemoEditorContext も張らない)。
-            // ctx/editorが無い間は完了(_bookMemoFsDone)も保存せず閉じるだけになる(イシュー#282)。
+            // ctx/editorが無い間は「←」(_bookMemoFsDone)も保存せず閉じるだけになる(イシュー#282)。
             console.error('長文メモ読み込みに失敗:', e);
             this._bookMemoEditorContext = null;
             textareaEl.value = '';
             this._overlays().open(modal, { kind: 'modal', size: 'full', hist: false }); // 重なり管理役 (イシュー#367): 全画面
             this._surface().open('book-memo-modal', { close: (o) => this._bookMemoFsDone(o), extra: { asin } });
-            window.SaveStatus.set(statusEl, '読み込めませんでした。接続を確認して開き直してください。');
+            this._bookMemoLoadFailed(textareaEl);
             return;
         }
         // base = 保存先に届いている本文 (無ければ null)。本文が空のファイルは「まだ無い」と同じくテンプレートから始める (イシュー#1173 K5)
@@ -1058,6 +1053,9 @@ class _BookDetailMethods {
             else { st.body = draft.body; if ((draft.base ?? null) === base) resend = true; else st.stopped = true; }
         }
         textareaEl.value = st.body;
+        st.snap = st.body; // ［開いた時の中身に戻す］の控え。記事と同じく、端末の書きかけを本文に入れた後の姿を控える
+        if (!this._bookMemoLast) this._bookMemoLast = new Map();
+        this._bookMemoLast.set(asin, st); // 閉じた後の［もう一度保存］が、後から開き直した分より古い本文を送らないため
 
         // 重なり管理役 (イシュー#367): 全画面 (full・設計案 19 §5「編集に集中する」)。履歴は従来どおり _modalHistPush/Pop
         this._overlays().open(modal, { kind: 'modal', size: 'full', hist: false });
@@ -1067,17 +1065,15 @@ class _BookDetailMethods {
             await this._ensureEasyMDELoaded();
         } catch (e) {
             console.error('EasyMDE読み込みに失敗:', e);
-            window.SaveStatus.set(statusEl, '読み込めませんでした。接続を確認して開き直してください。');
+            this._bookMemoLoadFailed(textareaEl);
             return;
         }
         // モーダルを開いた後の非同期読み込みなので、待っている間にモーダルが閉じられている
         // 可能性がある (閉じた後に旧テキストエリアへエディタを生やさないためのガード)。
         if (!modal.classList.contains('show')) return;
         // イシュー#279: EasyMDE生成は _openMdEditor (文章ブロック全画面と共通)。
-        // showStatus:false (EasyMDE内蔵の行数/単語数バーは使わない) + onChange で行数・文字数を
-        // ヘッダー2行目(#book-memo-status)へ出す (イシュー#282)。
-        const updateSub = (md) => { window.SaveStatus.set(statusEl, this._bookMemoFsSubText(md)); };
-        const onChange = (md) => { updateSub(md); this._bookMemoOnChange(st, md); };
+        // showStatus:false (EasyMDE内蔵の行数/単語数バーは使わない)。上の帯に出すのは保存の状態だけ (イシュー#1173)。
+        const onChange = (md) => this._bookMemoOnChange(st, md);
         this._bookMemoEditor = this._openMdEditor({ textareaEl, compact: false, showStatus: false, autoFocusIfWide: true, onChange }); // PC 幅は開いたら本文へ (打った字が本文に入る)。狭い幅は今のまま (キーボードが急に出ない)
         this._bookMemoEditorContext = { asin, title: book.title };
         st.editor = this._bookMemoEditor;
@@ -1085,8 +1081,9 @@ class _BookDetailMethods {
         if (this._bookMemoKbOff) this._bookMemoKbOff();
         this._bookMemoKbOff = this._watchFsKeyboard(modal, () => this._bookMemoEditor); // イシュー#990: キーボードの上で本文の欄を終える
         this._bookMemoInitial = body;   // 新しく作ってまだ変えていないかの判定用 (テンプレートの入れ替え)
-        updateSub(st.body);
-        if (resend) this._bookMemoSchedule(st);
+        if (st.stopped) this._bookMemoStatus(st, 'conflict');
+        else if (resend) { this._bookMemoStatus(st, 'saving'); this._bookMemoSchedule(st); }
+        else this._bookMemoStatus(st, this._bookMemoRestKind(st));
         if (st.stopped) this._bookMemoAskOnce(st); // 次に開いた時に1回 (K7)。待たない
     }
 
@@ -1123,27 +1120,60 @@ class _BookDetailMethods {
         if (body === st.clean) { this._bookMemoDraftDrop(st.asin, st.dest); return; }
         try {
             localStorage.setItem(this._bookMemoDraftKey(st.asin, st.dest), JSON.stringify({
-                asin: st.asin, title: st.title, dest: st.dest, updatedAt: Date.now(), body, base: st.base, baseKind: 'delivered', wasNew: st.openedNew
+                asin: st.asin, title: st.title, dest: st.dest, updatedAt: Date.now(), body: this._bookMemoOut(st, body), base: st.base, baseKind: 'delivered', wasNew: st.openedNew
             }));
             this._bookMemoDraftFailed = false;
         } catch (e) {
-            if (!this._bookMemoDraftFailed) console.warn('読書ノートの書きかけを端末に残せませんでした:', e);
-            this._bookMemoDraftFailed = true; // 帯に出す字は状態の表示の側で決める
+            if (!this._bookMemoDraftFailed) {
+                console.warn('読書ノートの書きかけを端末に残せませんでした:', e);
+                toast('書きかけをこの端末に残せませんでした。', { type: 'warn' }); // 書けない間は1回だけ
+            }
+            this._bookMemoDraftFailed = true;
         }
     }
 
     /** 状態の字は、その読書ノートがまだ開いている時だけ書く (閉じた後・別の本を開いた後は触らない) */
     _bookMemoLive(st) { return !!st && this._bookMemoAuto === st && this._bookMemoEditor === st.editor; }
-    _bookMemoStatus(st, text) {
-        if (this._bookMemoLive(st)) window.SaveStatus.set(document.getElementById('book-memo-status'), text);
+    _bookMemoStatus(st, kind) { if (this._bookMemoLive(st)) this._bookMemoShowStatus(kind); }
+
+    /** 上の帯の状態の字と、その横のボタン (失敗＝もう一度保存・食い違いで止めた＝どちらを残すか選ぶ)。短い字を出し、長い説明は title (記事の _artSetSaveStatus と同じ) */
+    _bookMemoShowStatus(kind) {
+        const V = {
+            loading: { text: '読み込み中' },
+            unread: { text: '読み込めませんでした', detail: '読み込めませんでした。接続を確認して開き直してください。', bad: true },
+            saving: { text: '保存中' },
+            saved: { text: '保存済み' },
+            failed: { text: '保存できませんでした', detail: '保存できませんでした。通信を確かめてください。', bad: true, act: 'もう一度保存' },
+            conflict: { text: '未保存', detail: kind === 'conflict' ? CONFLICT_DIALOG.title : '', bad: true, act: 'どちらを残すか選ぶ' }
+        };
+        const v = V[kind] || { text: '' };
+        const el = window.SaveStatus.set(document.getElementById('book-memo-status'), v.text, { state: v.bad ? 'error' : '' });
+        if (el) { if (v.detail) el.title = v.detail; else el.removeAttribute('title'); }
+        const btn = document.getElementById('book-memo-fs-act');
+        if (btn) { btn.hidden = !v.act; btn.textContent = v.act || ''; }
     }
+
+    /** 送る物が無い時の状態: 保存先に届いている物が在れば「保存済み」、まだ何も無ければ空 */
+    _bookMemoRestKind(st) { return st.base != null && st.base.trim() ? 'saved' : ''; }
+
+    /** 読めなかった時: 帯は短い字、書く所に長い説明。書いても保存されないので打てなくする */
+    _bookMemoLoadFailed(textareaEl) {
+        this._bookMemoShowStatus('unread');
+        textareaEl.placeholder = '読み込めませんでした。接続を確認して開き直してください。';
+        textareaEl.readOnly = true;
+    }
+
+    /** 保存先と書きかけに出す本文。開いた時に無かった読書ノートで、中身がテンプレートのままの時は「空」(空にした時と同じ扱い) */
+    _bookMemoOut(st, shown) { return st.openedNew && shown === st.tplBody ? '' : shown; }
 
     /** エディタの本文が変わった: すぐ端末に残し、保存先へ送る予約を取り直す。食い違いで止めている間は予約しない */
     _bookMemoOnChange(st, md) {
         if (this._bookMemoAuto !== st) return;
         st.body = md;
         this._bookMemoDraftPut(st, md);
-        if (!st.stopped) this._bookMemoSchedule(st);
+        if (st.stopped) return;
+        this._bookMemoStatus(st, 'saving'); // まだ届いていないので「保存済み」のままにしない
+        this._bookMemoSchedule(st);
     }
 
     _bookMemoSchedule(st) {
@@ -1165,10 +1195,12 @@ class _BookDetailMethods {
                 for (;;) {
                     st.again = false;
                     const r = await this._bookMemoSendOnce(st);
-                    if (r !== 'sent' || !st.again) return r;
+                    if (r !== 'sent' || !st.again) { this._bookMemoAfterSend(st, r); return r; }
                 }
             } catch (e) {
                 console.error('読書ノートの保存に失敗:', e);
+                this._bookMemoStatus(st, 'failed');
+                this._bookMemoAfterSend(st, 'failed');
                 return 'failed';
             } finally {
                 st.sending = null;
@@ -1187,13 +1219,16 @@ class _BookDetailMethods {
 
     async _bookMemoSendOnce(st) {
         if (this._bookMemoLive(st)) st.body = this._mdeValue(st.editor);
-        const body = st.body;
+        const shown = st.body;
+        const body = this._bookMemoOut(st, shown);
         // 届いている本文と同じ・無かった所へ空を書くだけ、の時は送らない (K4)
-        if (body === st.clean || body === st.base || (st.base == null && !body.trim())) {
+        if (shown === st.clean || body === st.base || (st.base == null && !body.trim())) {
             this._bookMemoDraftDrop(st.asin, st.dest);
+            st.failed = false;
+            this._bookMemoStatus(st, this._bookMemoRestKind(st));
             return 'same';
         }
-        this._bookMemoStatus(st, '保存中');
+        this._bookMemoStatus(st, 'saving');
         // 保存先に無かった読書ノートを初めて送る前に、もう一度読む。ハブと GitHub は、「無い」と読んだ後に別の端末が作った
         // ファイルを照合せずに上書きするため (端末のフォルダは保存の層が止める)。在って中身が違えば、食い違いとして止める
         if (st.base == null) {
@@ -1204,12 +1239,12 @@ class _BookDetailMethods {
                 console.error('読書ノートの保存の前の読み込みに失敗:', e);
                 st.failed = true;
                 if (typeof this._watchSyncRecovery === 'function') this._watchSyncRecovery(); // 通信が戻った時・タブに戻った時に送り直す
-                this._bookMemoStatus(st, '保存できませんでした');
+                this._bookMemoStatus(st, 'failed');
                 return 'failed';
             }
             if (now != null && BookshelfStorage.splitFrontmatter(now).body !== body) {
                 st.stopped = true;
-                this._bookMemoStatus(st, '保存先とこの端末の両方が変わっています');
+                this._bookMemoStatus(st, 'conflict');
                 return 'conflict';
             }
         }
@@ -1219,24 +1254,48 @@ class _BookDetailMethods {
             console.error('読書ノートの保存に失敗:', e);
             if (StorageAdapter.isRemoteConflict(e)) {
                 st.stopped = true; // 選ぶまで、自動でも送り直しでも送らない (K7)
-                this._bookMemoStatus(st, '保存先とこの端末の両方が変わっています');
+                this._bookMemoStatus(st, 'conflict');
                 return 'conflict';
             }
             st.failed = true;
             if (typeof this._watchSyncRecovery === 'function') this._watchSyncRecovery(); // 通信が戻った時・タブに戻った時に送り直す
-            this._bookMemoStatus(st, '保存できませんでした');
+            this._bookMemoStatus(st, 'failed');
             return 'failed';
         }
         st.failed = false;
         st.base = body;
-        st.clean = body;
+        st.clean = shown;
         // 書きかけを消すのは、送った本文と同じ時だけ。送っている間に打った字が入っていたら、元 (base) だけ進めて残す
         const d = this._bookMemoDraftRead(st.asin, st.dest);
         if (d && d.body === body) this._bookMemoDraftDrop(st.asin, st.dest);
         else if (d) { try { localStorage.setItem(this._bookMemoDraftKey(st.asin, st.dest), JSON.stringify({ ...d, base: body })); } catch (_) { /* 次の入力で書き直す */ } }
-        await this._bookMemoSetMark(st.asin, !!body.trim() && !(st.openedNew && body === st.tplBody));
-        this._bookMemoStatus(st, '保存済み');
+        await this._bookMemoSetMark(st.asin, !!body.trim());
+        this._bookMemoStatus(st, this._bookMemoLive(st) && this._mdeValue(st.editor) !== shown ? 'saving' : 'saved'); // 送っている間に打った字が在れば、まだ「保存済み」と言わない
         return 'sent';
+    }
+
+    /** 送り終わった後: 画面を閉じた後に届かなかった時だけ、閉じるまで残す知らせを出す (画面が開いている間は上の帯に出る) */
+    _bookMemoAfterSend(st, r) {
+        if (r === 'sent' || r === 'same') { this._bookMemoDropFailToast(st.asin); return; }
+        if (this._bookMemoLive(st) || (r !== 'failed' && r !== 'conflict')) return;
+        if (this._bookMemoLast?.get(st.asin) !== st) return; // 後から同じ本を開き直している
+        this._bookMemoDropFailToast(st.asin);
+        if (!this._bookMemoFailToasts) this._bookMemoFailToasts = new Map();
+        const conflict = r === 'conflict';
+        const item = toast(conflict ? `保存できませんでした。${CONFLICT_DIALOG.title}。` : '保存できませんでした。通信を確かめてください。', {
+            type: 'error', duration: Infinity,
+            action: conflict
+                ? { label: 'どちらを残すか選ぶ', onClick: () => this.openOrCreateBookMemo(st.asin) } // 開くと書きかけが入り、選ぶ箱が1回出る
+                : { label: 'もう一度保存', onClick: () => { if (this._bookMemoLast?.get(st.asin) === st) this._bookMemoFlush(st); } }
+        });
+        if (item) this._bookMemoFailToasts.set(st.asin, item);
+    }
+
+    _bookMemoDropFailToast(asin) {
+        const item = this._bookMemoFailToasts?.get(asin);
+        if (!item) return;
+        this._bookMemoFailToasts.delete(asin);
+        item.remove();
     }
 
     /** 印 (notes[asin].hasDetailMemo) と saveUserData は、印の値が変わる時だけ (K5) */
@@ -1325,6 +1384,7 @@ class _BookDetailMethods {
         if (now && now.body === d.body) drop();
         else if (now) { try { localStorage.setItem(key, JSON.stringify({ ...now, base: d.body })); } catch (_) { /* 続ける */ } }
         await this._bookMemoSetMark(d.asin, !!d.body.trim());
+        this._bookMemoDropFailToast(d.asin);
     }
 
     // 読書ノートを閉じる (「←」・Esc・戻る)。端末に残し、待たずに送って閉じる (送信の終わりを待たせない)。
@@ -1371,14 +1431,14 @@ class _BookDetailMethods {
             }
             if (choice !== 'remote' && choice !== 'local') return 'none'; // 選ばずに閉じた: 止めたまま
             // どちらも保存先を読み直してから進める。読めなければ何も変えずに選び直してもらう (イシュー#645 と同じ型)
-            this._bookMemoStatus(st, choice === 'remote' ? '読み込み中' : '保存中');
+            this._bookMemoStatus(st, choice === 'remote' ? 'loading' : 'saving');
             let remote;
             try {
                 remote = await this.storage.readBookMemo(ctx.asin, ctx.title);
             } catch (e) {
                 console.warn('読書ノートの読み直しに失敗:', e);
                 if (gone()) return 'gone';
-                this._bookMemoStatus(st, '保存先とこの端末の両方が変わっています');
+                this._bookMemoStatus(st, 'conflict');
                 toast(choice === 'local' ? CONFLICT_DIALOG.overwriteFailed : '読み込めませんでした。', { type: 'error' });
                 continue;
             }
@@ -1414,11 +1474,58 @@ class _BookDetailMethods {
         this._bookMemoInitial = body;
         const st = this._bookMemoAuto;
         if (st && st.editor === editor) {
-            Object.assign(st, { base, clean: body, tplBody: openedNew ? body : null, openedNew, frontmatter, body, stopped: false, failed: false });
+            Object.assign(st, { base, clean: body, tplBody: openedNew ? body : null, openedNew, frontmatter, body, stopped: false, failed: false, snap: body }); // 控えも取り直す＝「戻す」で相手の分を消さない
             this._bookMemoDraftDrop(st.asin, st.dest);
         }
         editor.value(body);
-        window.SaveStatus.set(document.getElementById('book-memo-status'), this._bookMemoFsSubText(body));
+        if (st && st.timer) { clearTimeout(st.timer); st.timer = null; } // 入れ替えただけなので送る物は無い
+        if (st) this._bookMemoStatus(st, this._bookMemoRestKind(st));
+    }
+
+    // ===== 読書ノートの上の帯の「…」(イシュー#1173) =====
+    // 記事を書く画面の「…」と同じ部品 (.art-more-menu) と同じ開け閉め。外側・Esc の配線は js/bookshelf.js (見出しの3択と同じ所)
+    _toggleBookMemoMore(force, { fromHistory = false } = {}) {
+        const menu = document.getElementById('book-memo-more-menu');
+        const btn = document.getElementById('book-memo-more-btn');
+        if (!menu || !btn) return;
+        const open = typeof force === 'boolean' ? force : menu.hidden;
+        const wasOpen = !menu.hidden;
+        menu.hidden = !open;
+        btn.setAttribute('aria-expanded', String(open));
+        if (open) {
+            this._renderBookMemoTplEntry();
+            const rev = document.getElementById('book-memo-revert');
+            if (rev) {
+                if (this._bookMemoChangedSinceOpen()) { rev.removeAttribute('aria-disabled'); rev.removeAttribute('title'); }
+                else { rev.setAttribute('aria-disabled', 'true'); rev.title = ART_REVERT_NONE; }
+            }
+            this._placeAnchoredMenu(btn, menu, { align: 'end', gap: 4 });
+        }
+        if (open && !wasOpen) this._surface().open('book-memo-more-menu', { opener: btn, close: (o) => this._toggleBookMemoMore(false, o) });
+        else if (!open && wasOpen) this._surface().close('book-memo-more-menu', { fromHistory });
+    }
+
+    _bookMemoChangedSinceOpen() {
+        const st = this._bookMemoAuto;
+        return !!(st && st.editor && this._mdeValue(st.editor) !== st.snap);
+    }
+
+    /** 開いた時の中身に戻す。保存先へは、打った時と同じ自動の保存の道で届く */
+    async _bookMemoRevert() {
+        const st = this._bookMemoAuto;
+        if (!this._bookMemoLive(st)) return;
+        if (!this._bookMemoChangedSinceOpen()) { toast(ART_REVERT_NONE, { type: 'info' }); return; }
+        const ok = await confirmDialog({
+            title: '開いた時の中身に戻す',
+            message: '開いてから書いた分が、全部消えます。',
+            okLabel: '戻す', danger: true
+        });
+        if (!ok || !this._bookMemoLive(st)) return;
+        // 開いた時に無かった読書ノートは、初めのテンプレートに戻す＝保存先は「空にした時」と同じになる (_bookMemoOut)
+        if (st.openedNew && st.snap === this._bookMemoInitial) { if (st.clean === st.tplBody) st.clean = st.snap; st.tplBody = st.snap; }
+        this._mdeFlushPending(st.editor); // 残った字が、戻した後の本文へ遅れて入らないようにする (イシュー#1055)
+        st.editor.value(st.snap);
+        toast('開いた時の中身に戻しました。', { type: 'success' });
     }
 
     // 長文メモ: この端末の本文を、保存先と同じファイル名の .md で端末に保存する
@@ -1435,27 +1542,9 @@ class _BookDetailMethods {
         URL.revokeObjectURL(url);
     }
 
-    // 長文メモ: キャンセル (変更があれば破棄確認)。文言は _artCloseBlockFs (本棚/本/文章ブロック)
-    // と同じ型に揃える (イシュー#282)
-    async _bookMemoFsCancel({ fromHistory = false } = {}) {
-        const editor = this._bookMemoEditor;
-        if (editor && this._bookMemoInitial != null && this._mdeValue(editor) !== this._bookMemoInitial) {
-            const ok = await confirmDialog({
-                title: '変更を破棄しますか？',
-                message: 'この長文メモで行った変更を取り消します。',
-                okLabel: '変更を破棄',
-                cancelLabel: '編集を続ける',
-                danger: true
-            });
-            if (!ok) return false; // 閉じなかった (popstate 経由なら履歴が積み直される)
-        }
-        const st = this._bookMemoAuto; // 破棄: 端末の書きかけも消し、予約した送信を止める (イシュー#1173)
-        if (st) { if (st.timer) { clearTimeout(st.timer); st.timer = null; } st.stopped = true; this._bookMemoDraftDrop(st.asin, st.dest); }
-        return this._bookMemoFsClose({ fromHistory });
-    }
-
-    // 長文メモ: モーダルを閉じて状態をリセットする共通処理 (完了/キャンセルの両方から呼ぶ)
+    // 長文メモ: モーダルを閉じて状態をリセットする共通処理
     _bookMemoFsClose({ fromHistory = false } = {}) {
+        this._toggleBookMemoMore(false, { fromHistory });
         this._closeBookMemoTplSheet({ fromHistory }); // イシュー#819: 上にテンプレートの一覧が開いていれば先に閉じる
         this._overlays().close('book-memo-modal', { reason: fromHistory ? 'history' : 'button' });
         this._surface().close('book-memo-modal', { fromHistory });
@@ -1616,23 +1705,10 @@ class _BookDetailMethods {
     // コアは特定のプラグインを名指ししない: 一覧は pluginAPI.getBookMemoTemplateList()、管理の行き先は
     // 「テンプレートを登録したプラグインのうち registerSettings を持つ物」の設定の画面 (_openBookMemoTplPage)。
 
-    /** 登録が1つ以上ある時だけ、ヘッダーの完了の左に入口を出す。0個なら DOM は #818 と同じ (入口を置かない)。 */
+    /** ［テンプレートを挿入］は、登録が1つ以上ある時だけ「…」の中に出す */
     _renderBookMemoTplEntry() {
-        const done = document.getElementById('book-memo-fs-done');
-        let btn = document.getElementById('book-memo-tpl-btn');
-        const list = this.pluginAPI?.getBookMemoTemplateList?.() || [];
-        if (!list.length || !done) { if (btn) btn.remove(); return; }
-        if (!btn) {
-            btn = document.createElement('button');
-            btn.type = 'button';
-            btn.id = 'book-memo-tpl-btn';
-            btn.className = 'btn btn-secondary btn-small book-memo-tpl-btn';
-            btn.setAttribute('aria-label', 'テンプレート');
-            btn.title = 'テンプレート';
-            btn.innerHTML = `<span class="h-icon">${window.renderIcon ? window.renderIcon('clipboard', { size: 20 }) : ''}</span><span class="book-memo-tpl-btn-label">テンプレート</span>`;
-            btn.addEventListener('click', () => this._openBookMemoTplSheet());
-        }
-        if (btn.nextElementSibling !== done) done.parentNode.insertBefore(btn, done);
+        const item = document.getElementById('book-memo-tpl-item');
+        if (item) item.hidden = !(this.pluginAPI?.getBookMemoTemplateList?.() || []).length;
     }
 
     /** テンプレートを登録したプラグインのうち、設定の画面 (registerSettings) を持つ物の id (一覧の順・重複なし) */
@@ -1775,7 +1851,7 @@ class _BookDetailMethods {
 
     /**
      * 一覧で選んだテンプレートを入れる。新しく作って未編集なら本文を入れ替え、それ以外はカーソルの行の末尾の後ろに
-     * (行を割らずに) 前後1行空けて足す (書いた文は消さない・ハヘロ 2026-12-05 問2ア)。保存は完了で (今の道のまま)。
+     * (行を割らずに) 前後1行空けて足す (書いた文は消さない・ハヘロ 2026-12-05 問2ア)。保存は自動 (打った時と同じ道)。
      * @returns {'replace'|'insert'|null}
      */
     _insertBookMemoTemplate(key) {
@@ -1785,7 +1861,7 @@ class _BookDetailMethods {
         const book = (this.books || []).find((b) => b.asin === ctx.asin) || { asin: ctx.asin, title: ctx.title };
         const body = this.pluginAPI?.buildBookMemoTemplateBodyByKey?.(key, book);
         if (!body) {
-            window.SaveStatus.set(document.getElementById('book-memo-status'), 'テンプレートを作れませんでした。');
+            toast('テンプレートを作れませんでした。', { type: 'error' });
             return null;
         }
         let mode;
@@ -1814,7 +1890,6 @@ class _BookDetailMethods {
             }
             mode = 'insert';
         }
-        window.SaveStatus.set(document.getElementById('book-memo-status'), this._bookMemoFsSubText(this._mdeValue(ed)));
         return mode;
     }
 
