@@ -61,6 +61,27 @@ for (const [store, boot] of Object.entries(STORES)) {
             });
         }
 
+        for (const gap of [300, 2_000]) test(`欄を続けて3回直す (間${gap / 1000}秒): 読書ノートが最後の題で見え、途中の題のファイルが残らない`, async ({ page }) => {
+            const read = await boot(page);
+            await synced(page);
+            for (const t of [NEW_TITLE, THIRD, FOURTH]) { await rename(page, t); await page.waitForTimeout(gap); }
+            // 間0.3秒の時は、送る前に読書ノートを開く (開いている間の移動は見送られ、閉じた後に送る)
+            await expectText(page, read, FOURTH, OLD);
+        });
+
+        test('題を直した直後に読み直す: 読書ノートが直した題で見える', async ({ page }) => {
+            test.setTimeout(60_000);
+            const read = await boot(page);
+            await synced(page);
+            page.on('dialog', (d) => d.accept().catch(() => {}));
+            await rename(page, THIRD); // 保存先の版をそろえる (見本の library.json には日時が無い)
+            await synced(page);
+            await rename(page, NEW_TITLE);
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await waitForHubStartupForTest(page);
+            await expectText(page, read, NEW_TITLE, OLD);
+        });
+
         test('読書ノートを書いて閉じ、その字を送り終わる前に題をもう一度変える: 新しい字が今の題で見える', async ({ page }) => {
             const { read, hold } = await renameAndHold(page, boot, 'before');
             await openMemo(page);
