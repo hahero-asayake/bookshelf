@@ -767,7 +767,7 @@ describe('batch: 412 の回復は衝突したファイルだけを扱う (イシ
         ]);
     });
 
-    it('衝突したファイルの控え (ETag) は捨てる: 他の端末の変更で止まった後の単発の書き込みは、古い ETag を使わず取り直す', async () => {
+    it('衝突したファイルの控え (ETag) は捨てる: 他の端末の変更で止まった後の単発の書き込みは、古い ETag を使わず取り直し、相手の中身なら止まる (イシュー#1157)', async () => {
         await readBoth();
         adapter.beginBatch();
         adapter.addBatchEntry('private/k.json', '{"v":1}');
@@ -777,12 +777,16 @@ describe('batch: 412 の回復は衝突したファイルだけを扱う (イシ
         });
         await expect(adapter.commitBatch()).rejects.toBeInstanceOf(HubRemoteChangedError);
         const sent = [];
+        let remote = '{"v":999}';
         mockFetch({
-            'HEAD /data/private/k.json': () => { sent.push('HEAD'); return res(null, 200, { ETag: '"k9"' }); },
+            'GET /data/private/k.json': () => { sent.push('GET'); return res(remote, 200, { ETag: '"k9"' }); },
             'PUT /data/private/k.json': ({ init }) => { sent.push(`PUT ${init.headers['If-Match']}`); return res(null, 200, { ETag: '"k10"' }); }
         });
+        await expect(adapter.writeText('private/k.json', '{"v":2}')).rejects.toBeInstanceOf(HubRemoteChangedError);
+        expect(sent).toEqual(['GET']); // 相手の中身の上に書かない
+        remote = '{"v":0}'; // 相手が、この端末が最後に読んだ中身へ戻した
         await adapter.writeText('private/k.json', '{"v":2}');
-        expect(sent).toEqual(['HEAD', 'PUT "k9"']);
+        expect(sent).toEqual(['GET', 'GET', 'PUT "k9"']);
     });
 
     it('消す指示が衝突し、保存先で既に無い (404) 時は、済んだものとしてやり直しに入れない', async () => {

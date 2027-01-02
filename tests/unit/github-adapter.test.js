@@ -233,6 +233,7 @@ describe('GET のキャッシュ抑止 (イシュー#150: ブラウザHTTPキャ
         // 実ブラウザの HTTP キャッシュを模擬: cache:'no-store' が指定されない GET は、
         // そのURLへの最初のレスポンスを (サーバー側の状態が進んでも) 返し続ける。
         let serverSha = 's1';
+        let serverText = 'A'; // 書いた中身も覚える (本物と同じ。sha の控えが無い時は中身も比べるため・イシュー#1157)
         const staleCache = new Map();
         globalThis.fetch = vi.fn(async (url, init = {}) => {
             const method = (init.method || 'GET').toUpperCase();
@@ -241,12 +242,13 @@ describe('GET のキャッシュ抑止 (イシュー#150: ブラウザHTTPキャ
                     if (!staleCache.has(url)) staleCache.set(url, serverSha);
                     return contentRes('A', staleCache.get(url)); // キャッシュされた古い sha を返す
                 }
-                return contentRes('A', serverSha); // no-store は必ず最新
+                return contentRes(serverText, serverSha); // no-store は必ず最新
             }
             if (method === 'PUT') {
                 const body = JSON.parse(init.body);
                 if (body.sha !== serverSha) return putConflictRes();
                 serverSha = 's2';
+                serverText = Buffer.from(body.content, 'base64').toString('utf-8');
                 return putOkRes(serverSha);
             }
             throw new Error('unexpected method ' + method);

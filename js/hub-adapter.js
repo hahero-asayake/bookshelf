@@ -194,8 +194,9 @@ class HubStorageAdapter extends StorageAdapter {
     }
 
     async fileExists(path) {
+        const wgen = StorageAdapter.writeGen(this._writeGens, path);
         const res = await this._fetch('GET', this._dataUrl(path), { method: 'HEAD' });
-        if (res.status === 404) return false;
+        if (res.status === 404) { this._forgetMissing(path, wgen); return false; }
         if (!res.ok) throw this._err(res, `HEAD ${path}`);
         const etag = res.headers.get('ETag');
         // 既に覚えている ETag (自分が最後に読んだ・書いた版) は、「今の」ETag で置き換えない (イシュー#612)。
@@ -257,10 +258,16 @@ class HubStorageAdapter extends StorageAdapter {
         this.lastBatchWroteStamp = false;
         this.lastBatchMerged = null;
         const stamps = batch.filter((e) => e.stamp);
-        const entries = await this._prepareBatchEntries(this._dropUnchanged(batch.filter((e) => !e.stamp)));
+        const merged = {}; // 送る前の確かめで、項目ごとに合わせたファイル (イシュー#1157)
+        const entries = await this._prepareBatchEntries(this._dropUnchanged(batch.filter((e) => !e.stamp)), merged);
         // 版の印は、他に送る物がある時だけ、照合なし (ifMatch 無し) で一緒に送る。何も変えない保存では印も書かない
         if (entries.length > 0) for (const s of stamps) entries.push({ op: 'put', path: this._normalize(s.path), content: s.content });
         const ok = await this._commitBatchOnce(entries);
+        // 送る前に合わせた物が、送った後の 412 でもう一度合わされた時は、手元の中身 (local) は最初の物・結果は後の物
+        for (const [p, m] of Object.entries(merged)) {
+            const again = this.lastBatchMerged && this.lastBatchMerged[p];
+            this.lastBatchMerged = { ...this.lastBatchMerged, [p]: again ? { local: m.local, merged: again.merged } : m };
+        }
         this.lastBatchWroteStamp = entries.length > 0 && stamps.length > 0;
         return ok;
     }
@@ -297,18 +304,24 @@ class HubStorageAdapter extends StorageAdapter {
     // 2026-10-26 ②指示: plugin seed 等 件数の多いバッチで事前HEADが逐次だとRTT×件数で遅くなる
     // (実測: 標準プラグイン初回シード15entry・逐次で14HEAD=ローカルモックで約20ms→本番はRTT分が
     // 直列に積む)。BATCH_HEAD_CONCURRENCY 本ずつ Promise.all で並行化し、1チャンク≒1RTTに圧縮する。
-    async _prepareBatchEntries(batch) {
+    async _prepareBatchEntries(batch, mergedOut = {}) {
         const results = new Array(batch.length);
         for (let i = 0; i < batch.length; i += BATCH_HEAD_CONCURRENCY) {
             const chunk = batch.slice(i, i + BATCH_HEAD_CONCURRENCY);
-            const resolved = await Promise.all(chunk.map((e) => this._resolveBatchEntry(e)));
+            const resolved = await Promise.all(chunk.map((e) => this._resolveBatchEntry(e, mergedOut)));
             for (let j = 0; j < chunk.length; j++) results[i + j] = resolved[j];
         }
         return results.filter((r) => r !== null); // null = 削除対象が既に無い (バッチから除外)
     }
 
-    async _resolveBatchEntry(e) {
+    async _resolveBatchEntry(e, mergedOut) {
         const path = this._normalize(e.path);
+        // 版の控えだけが無い時の put は、今の版を取って上書きせず、中身を比べてから決める (1件ずつの _writeOnce と同じ・イシュー#1157)。
+        // 保存先に無い (相手が消した) 時は、失う中身が無いので今までどおり作る (ifNoneMatch:'*')。delete も今までどおり。
+        // この2つまで止めると、食い違いの箱で「上書き」を選んだ後も止まり続ける (loadAll が読まないファイルの控えは新しくならないため)
+        if (e.op !== 'delete' && this._versionLost(path)) {
+            return this._settleBatchEntry({ op: 'put', path, content: e.content, ifNoneMatch: '*' }, mergedOut);
+        }
         let ifMatch = this._etagCache.get(path);
         if (ifMatch === undefined) {
             const head = await this._fetch('GET', this._dataUrl(path), { method: 'HEAD' });
@@ -389,52 +402,8 @@ class HubStorageAdapter extends StorageAdapter {
             if (!conflictPaths.has(e.path)) { retry.push(e); continue; }
             console.warn(`[HubStorageAdapter] batch 412 on ${e.path}: etag を破棄して最新状態を取り直します`);
             this._etagCache.delete(e.path);
-            const latestRes = await this._fetch('GET', this._dataUrl(e.path));
-            if (!latestRes.ok && latestRes.status !== 404) throw this._err(latestRes, `GET ${e.path}`);
-            const latestContent = latestRes.status === 404 ? null : latestRes.body;
-            const latestEtag = latestRes.status === 404 ? undefined : (latestRes.headers.get('ETag') || undefined);
-            const knownContent = this._lastKnownContent.get(e.path);
-            const wantContent = e.op === 'delete' ? null : e.content;
-
-            if (latestContent === wantContent) {
-                // 既に望む状態になっている (delete なら既に無い / put なら同じ内容が既にある)
-                if (latestEtag) this._etagCache.set(e.path, latestEtag);
-                this._lastKnownContent.set(e.path, wantContent === null ? undefined : wantContent);
-                continue; // 再送不要
-            }
-            const ownSent = latestContent !== null && StorageAdapter.ownWriteMatchOn()
-                && (this._pendingWrites.get(e.path) || []).includes(latestContent);
-            if (ownSent || (latestContent !== null && knownContent !== undefined && latestContent === knownContent)) {
-                // 自分の ETag キャッシュがズレていただけ (リモートは自分が最後に認識した内容のまま)。
-                // または、最新が応答を受けられなかった自分の送信 (イシュー#771) → 自分の版とみなして控えを最新にし送り直す
-                if (ownSent) this._lastKnownContent.set(e.path, latestContent);
-                const next = { ...e, ifMatch: latestEtag };
-                delete next.ifNoneMatch;
-                if (!next.ifMatch) delete next.ifMatch;
-                retry.push(next);
-                continue;
-            }
-            if (latestContent === null && e.ifNoneMatch === '*') {
-                // 新規作成を試みた対象が (head 判定後に) 実際には無かった → そのまま続行
-                retry.push(e);
-                continue;
-            }
-            // 相手が同じファイルの別の項目を変えていた → 項目ごとに合わせて送り直す (イシュー#612・ADR-163)。
-            // 同じ項目を両方が違う値に変えていたら合わせられない＝今までどおり上書きせず止める
-            // 無いと思って新しく作ろうとした (ifNoneMatch:'*') ファイルを相手が先に作っていた時は、空を土台にして合わせる
-            const baseContent = knownContent !== undefined ? knownContent : (e.ifNoneMatch === '*' ? '{}' : undefined);
-            const merged = (e.op === 'put' && latestContent !== null && baseContent !== undefined)
-                ? StorageAdapter.mergeRemoteChange(e.path, baseContent, wantContent, latestContent) : null;
-            if (merged !== null) {
-                const next = { ...e, content: merged, ifMatch: latestEtag };
-                delete next.ifNoneMatch;
-                if (!next.ifMatch) delete next.ifMatch;
-                retry.push(next);
-                mergedOut[e.path] = { local: wantContent, merged };
-                continue;
-            }
-            console.error(`[HubStorageAdapter] ${e.path} はリモートで内容が変わっている。上書きせず中断します`);
-            throw new HubRemoteChangedError(`${e.path} は他の場所で更新されています。内容を確認して保存し直してください。`, e.path);
+            const next = await this._settleBatchEntry(e, mergedOut);
+            if (next) retry.push(next);
         }
         if (retry.length === 0) return true; // 衝突した件は全部、既に望む中身だった (ETag は上で覚え直した)
         const res2 = await this._postBatch(retry);
@@ -447,6 +416,55 @@ class HubStorageAdapter extends StorageAdapter {
         // 合わせた結果は、呼び出し元が手元の状態にも入れる (入れないと、次の保存で相手の変更を消す)
         if (Object.keys(mergedOut).length > 0) this.lastBatchMerged = mergedOut;
         return true;
+    }
+
+    // まとめ保存の1件分の判定。保存先の今の中身を読み、送る形 (ifMatch を今の版にした entry) を返す。送らなくてよい時は null、
+    // 他の端末が変えていて合わせられない時は HubRemoteChangedError。412 の後 (_recoverBatchConflictAndRetry) と、
+    // 版の控えが無い時 (_resolveBatchEntry) の両方がここを通る (イシュー#1157)
+    async _settleBatchEntry(e, mergedOut) {
+        const latestRes = await this._fetch('GET', this._dataUrl(e.path));
+        if (!latestRes.ok && latestRes.status !== 404) throw this._err(latestRes, `GET ${e.path}`);
+        const latestContent = latestRes.status === 404 ? null : latestRes.body;
+        const latestEtag = latestRes.status === 404 ? undefined : (latestRes.headers.get('ETag') || undefined);
+        const knownContent = this._lastKnownContent.get(e.path);
+        const wantContent = e.op === 'delete' ? null : e.content;
+
+        if (latestContent === wantContent) {
+            // 既に望む状態になっている (delete なら既に無い / put なら同じ内容が既にある)
+            if (latestEtag) this._etagCache.set(e.path, latestEtag);
+            this._lastKnownContent.set(e.path, wantContent === null ? undefined : wantContent);
+            return null; // 送らなくてよい
+        }
+        const ownSent = latestContent !== null && StorageAdapter.ownWriteMatchOn()
+            && (this._pendingWrites.get(e.path) || []).includes(latestContent);
+        if (ownSent || (latestContent !== null && knownContent !== undefined && latestContent === knownContent)) {
+            // 自分の ETag キャッシュがズレていただけ (リモートは自分が最後に認識した内容のまま)。
+            // または、最新が応答を受けられなかった自分の送信 (イシュー#771) → 自分の版とみなして控えを最新にし送り直す
+            if (ownSent) this._lastKnownContent.set(e.path, latestContent);
+            const next = { ...e, ifMatch: latestEtag };
+            delete next.ifNoneMatch;
+            if (!next.ifMatch) delete next.ifMatch;
+            return next;
+        }
+        if (latestContent === null && e.ifNoneMatch === '*') {
+            // 新規作成を試みた対象が (head 判定後に) 実際には無かった → そのまま続行
+            return e;
+        }
+        // 相手が同じファイルの別の項目を変えていた → 項目ごとに合わせて送り直す (イシュー#612・ADR-163)。
+        // 同じ項目を両方が違う値に変えていたら合わせられない＝今までどおり上書きせず止める
+        // 無いと思って新しく作ろうとした (ifNoneMatch:'*') ファイルを相手が先に作っていた時は、空を土台にして合わせる
+        const baseContent = knownContent !== undefined ? knownContent : (e.ifNoneMatch === '*' ? '{}' : undefined);
+        const merged = (e.op === 'put' && latestContent !== null && baseContent !== undefined)
+            ? StorageAdapter.mergeRemoteChange(e.path, baseContent, wantContent, latestContent) : null;
+        if (merged !== null) {
+            const next = { ...e, content: merged, ifMatch: latestEtag };
+            delete next.ifNoneMatch;
+            if (!next.ifMatch) delete next.ifMatch;
+            mergedOut[e.path] = { local: wantContent, merged };
+            return next;
+        }
+        console.error(`[HubStorageAdapter] ${e.path} はリモートで内容が変わっている。上書きせず中断します`);
+        throw new HubRemoteChangedError(`${e.path} は他の場所で更新されています。内容を確認して保存し直してください。`, e.path);
     }
 
     // ===== 公開 (共有ハブへのサイト投稿, ADR-033) =====
@@ -533,7 +551,7 @@ class HubStorageAdapter extends StorageAdapter {
         if (cached !== undefined) return cached;
         const wgen = StorageAdapter.writeGen(this._writeGens, path);
         const res = await this._fetch('GET', this._dataUrl(path), {}, hooks);
-        if (res.status === 404) return null;
+        if (res.status === 404) { this._forgetMissing(path, wgen); return null; }
         if (!res.ok) throw this._err(res, `GET ${path}`);
         // 読みの間に同じファイルの書き込みが始まった・終わった＝この応答は書き込みより古いかもしれない。
         // 控え (版・中身) は書き込みの側が持っているので上書きしない (イシュー#771 H2)
@@ -547,6 +565,13 @@ class HubStorageAdapter extends StorageAdapter {
         return res.body;
     }
 
+    // 読んで、保存先に無いと分かった＝前に見た中身と版の控えは要らない。残すと、消された後の保存がずっと止まる (イシュー#1157)
+    _forgetMissing(path, wgen) {
+        if (!StorageAdapter.readIsFresh(this._writeGens, path, wgen)) return;
+        this._etagCache.delete(path);
+        this._lastKnownContent.delete(path);
+    }
+
     // 同一パスへの write/delete を直列化する (同一タブ内の並行呼び出し対策・イシュー#374案D)。
     // github-adapter.js の _write/_enqueue と同じ型 (StorageAdapter._enqueue を共用)。
     async _write(path, text) {
@@ -557,18 +582,20 @@ class HubStorageAdapter extends StorageAdapter {
     }
 
     async _writeOnce(path, text) {
-        // 楽観ロック: 既知の ETag があれば If-Match。無ければ一度 read して現状 ETag を得てから上書き
-        let etag = this._etagCache.get(path);
-        if (etag === undefined) {
-            const head = await this._fetch('GET', this._dataUrl(path), { method: 'HEAD' });
-            if (head.ok) {
-                etag = head.headers.get('ETag') || undefined;
-                if (etag) this._etagCache.set(path, etag);
-            } else if (head.status !== 404) {
-                throw this._err(head, `HEAD ${path}`);
-            }
-        }
         try {
+            // 版の控えだけが無い (ぶつかって止めた後など) 時は、今の版を取って上書きせず、中身を比べてから書く (イシュー#1157)
+            if (this._versionLost(path)) { await this._writeIfUnchanged(path, text); return; }
+            // 楽観ロック: 既知の ETag があれば If-Match。無ければ (この端末が読んだことも書いたことも無い) 現状 ETag を得てから上書き
+            let etag = this._etagCache.get(path);
+            if (etag === undefined) {
+                const head = await this._fetch('GET', this._dataUrl(path), { method: 'HEAD' });
+                if (head.ok) {
+                    etag = head.headers.get('ETag') || undefined;
+                    if (etag) this._etagCache.set(path, etag);
+                } else if (head.status !== 404) {
+                    throw this._err(head, `HEAD ${path}`);
+                }
+            }
             await this._putOnce(path, text, etag);
             this._lastKnownContent.set(path, text);
             StorageAdapter.clearPending(this._pendingWrites, path); // 保存先の今＝text と分かった＝前の結果待ちは要らない
@@ -576,6 +603,12 @@ class HubStorageAdapter extends StorageAdapter {
             if (!(e instanceof HubConflictError)) throw e;
             await this._recoverFromConflictAndRetry(path, text);
         }
+    }
+
+    // 前に見た中身は覚えているのに、版 (ETag) の控えが無い。ぶつかって止めた時に版を捨てた後・ハブが ETag を返さなかった後に
+    // なる。ここで保存先の今の版を無条件に取ると、他の端末の変更を見ないまま上書きしてしまう (イシュー#1157)
+    _versionLost(path) {
+        return this._etagCache.get(path) === undefined && this._lastKnownContent.get(path) !== undefined;
     }
 
     async _putOnce(path, text, etag) {
@@ -606,39 +639,8 @@ class HubStorageAdapter extends StorageAdapter {
     async _recoverFromConflictAndRetry(path, text) {
         console.warn(`[HubStorageAdapter] 412 on ${path}: etag を破棄して最新状態を取り直します`);
         this._etagCache.delete(path);
-        // 412 になった＝一覧の控えも古い (イシュー#776 A1)。次の読みは一覧から取り直す
-        if (StorageAdapter.saveQueueOn()) this.forgetRemoteListing();
-        const knownContent = this._lastKnownContent.get(path);
         try {
-            await StorageAdapter.recoverFromConflict({
-                getLatest: async () => {
-                    const res = await this._fetch('GET', this._dataUrl(path));
-                    if (res.status === 404) return null;
-                    if (!res.ok) throw this._err(res, `GET ${path}`);
-                    return { content: res.body, token: res.headers.get('ETag') || undefined };
-                },
-                knownContent,
-                wantContent: text,
-                ownContents: this._pendingWrites.get(path) || [],
-                onSame: (latest) => {
-                    // 保存先が既に書きたい中身 (応答の消えた自分の送信が入っていた等)。送らずに控えを最新にする (イシュー#771)
-                    if (latest.token) this._etagCache.set(path, latest.token);
-                    StorageAdapter.clearPending(this._pendingWrites, path);
-                },
-                retryPut: async (latest) => {
-                    if (latest && latest.token) {
-                        this._etagCache.set(path, latest.token);
-                        this._lastKnownContent.set(path, latest.content);
-                    }
-                    return this._putOnce(path, text, latest ? latest.token : undefined);
-                },
-                makeRemoteChangedError: () => {
-                    console.error(`[HubStorageAdapter] ${path} はリモートで内容が変わっている。上書きせず中断します`);
-                    return new HubRemoteChangedError(`${path} は他の場所で更新されています。内容を確認して保存し直してください。`, path);
-                }
-            });
-            this._lastKnownContent.set(path, text);
-            StorageAdapter.clearPending(this._pendingWrites, path);
+            await this._writeIfUnchanged(path, text);
             console.warn(`[HubStorageAdapter] 412 on ${path}: リトライで回復しました`);
         } catch (e2) {
             if (e2 instanceof HubConflictError) {
@@ -646,6 +648,42 @@ class HubStorageAdapter extends StorageAdapter {
             }
             throw e2;
         }
+    }
+
+    // 保存先の今の中身を読み、自分の知っている中身のままの時だけ書く (他で変わっていたら HubRemoteChangedError)。
+    // 412 の後 (_recoverFromConflictAndRetry) と、版の控えが無い時 (_writeOnce) の両方がここを通る (イシュー#1157)
+    async _writeIfUnchanged(path, text) {
+        // 一覧の控えも古いかもしれない (イシュー#776 A1)。次の読みは一覧から取り直す
+        if (StorageAdapter.saveQueueOn()) this.forgetRemoteListing();
+        await StorageAdapter.recoverFromConflict({
+            getLatest: async () => {
+                const res = await this._fetch('GET', this._dataUrl(path));
+                if (res.status === 404) return null;
+                if (!res.ok) throw this._err(res, `GET ${path}`);
+                return { content: res.body, token: res.headers.get('ETag') || undefined };
+            },
+            knownContent: this._lastKnownContent.get(path),
+            wantContent: text,
+            ownContents: this._pendingWrites.get(path) || [],
+            onSame: (latest) => {
+                // 保存先が既に書きたい中身 (応答の消えた自分の送信が入っていた等)。送らずに控えを最新にする (イシュー#771)
+                if (latest.token) this._etagCache.set(path, latest.token);
+                StorageAdapter.clearPending(this._pendingWrites, path);
+            },
+            retryPut: async (latest) => {
+                if (latest && latest.token) {
+                    this._etagCache.set(path, latest.token);
+                    this._lastKnownContent.set(path, latest.content);
+                }
+                return this._putOnce(path, text, latest ? latest.token : undefined);
+            },
+            makeRemoteChangedError: () => {
+                console.error(`[HubStorageAdapter] ${path} はリモートで内容が変わっている。上書きせず中断します`);
+                return new HubRemoteChangedError(`${path} は他の場所で更新されています。内容を確認して保存し直してください。`, path);
+            }
+        });
+        this._lastKnownContent.set(path, text);
+        StorageAdapter.clearPending(this._pendingWrites, path);
     }
 
     async _list(dirPath) {

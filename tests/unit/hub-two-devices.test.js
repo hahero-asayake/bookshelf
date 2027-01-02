@@ -333,7 +333,9 @@ describe('2台 (A・B) が同じハブに一括保存する', () => {
         const mark = log.length;
         await B.storage.syncBatch([put(NOTES, b0.notes), put(SETTINGS, { ...b0.settings, theme: 'b2' })]);
         const mine = log.slice(mark);
-        expect(mine.filter(x => x.method === 'HEAD').length).toBe(1);   // 送るファイルの分だけ HEAD で取り直す
+        // 送るファイルの分だけ、今の中身を取り直して比べてから送る (前は HEAD で版だけ取っていた・イシュー#1157)
+        expect(mine.filter(x => x.method === 'HEAD').length).toBe(0);
+        expect(mine.filter(x => x.method === 'GET' && x.path.endsWith(SETTINGS)).length).toBe(1);
         expect(mine.find(x => x.method === 'POST').entries.map(e => e.path)).toEqual([SETTINGS]);
         expect(remote(SETTINGS).theme).toBe('b2');
     });

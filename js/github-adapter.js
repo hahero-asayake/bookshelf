@@ -263,7 +263,7 @@ class GitHubAdapter extends StorageAdapter {
     async _readFresh(path, hooks) {
         const wgen = StorageAdapter.writeGen(this._writeGens, path);
         const content = await this._getContent(path, hooks);
-        if (!content || content.type !== 'file') return null;
+        if (!content || content.type !== 'file') { this._forgetMissing(path, wgen); return null; }
         const text = this._decodeBase64(content.content);
         if (!StorageAdapter.readIsFresh(this._writeGens, path, wgen)) return text;
         this._shaCache.set(path, content.sha);
@@ -277,8 +277,18 @@ class GitHubAdapter extends StorageAdapter {
     }
 
     async fileExists(path) {
+        const wgen = StorageAdapter.writeGen(this._writeGens, path);
         const content = await this._getContent(path);
-        return !!content && content.type === 'file';
+        if (content && content.type === 'file') return true;
+        this._forgetMissing(path, wgen);
+        return false;
+    }
+
+    // 読んで、保存先に無いと分かった＝前に見た中身と sha の控えは要らない。残すと、消された後の保存がずっと止まる (イシュー#1157)
+    _forgetMissing(path, wgen) {
+        if (!StorageAdapter.readIsFresh(this._writeGens, path, wgen)) return;
+        this._shaCache.delete(path);
+        this._lastKnownContent.delete(path);
     }
 
     async deleteFile(path) {
@@ -468,13 +478,15 @@ class GitHubAdapter extends StorageAdapter {
 
     /**
      * まとめ保存の土台 (最新の head の tree) が、自分が最後に読んだ/書いた版から変わっていないかを確かめる (イシュー#616)。
-     * 対象は put するパスのうち sha を覚えているもの (読んだことも書いたこともないパスは見分けられないので見ない)。
+     * 対象は put するパスのうち sha か中身を覚えているもの (読んだことも書いたこともないパスは見分けられないので見ない)。
+     * 1件ずつの道で止めた後は sha の控えだけが無い＝中身で比べる (イシュー#1157)。
      * sha が違えば最新の中身を取り、ハブのまとめ保存 (hub-adapter.js の batch 412) と同じ3通りで決める:
      *   望む中身と同じ → 書いても同じなのでそのまま / 自分の知っている中身と同じ → sha の覚え違いだけなのでそのまま /
      *   どちらでもない (他の端末が中身を変えた・消した) → 上書きせず GitHubRemoteChangedError
      */
     async _assertBatchNotStale(baseTreeSha, entries) {
-        const known = entries.filter(e => e.op === 'put' && !e.stamp && e.encoding !== 'base64' && this._shaCache.has(e.path));
+        const known = entries.filter(e => e.op === 'put' && !e.stamp && e.encoding !== 'base64'
+            && (this._shaCache.has(e.path) || this._versionLost(e.path)));
         if (known.length === 0) return;
         const treeUrl = `https://api.github.com/repos/${this.owner}/${this.repo}/git/trees/${baseTreeSha}?recursive=1`;
         const treeRes = await StorageAdapter.fetchJSON(treeUrl, { headers: this._headers(), cache: 'no-store' });
@@ -483,10 +495,12 @@ class GitHubAdapter extends StorageAdapter {
         const shas = treeRes.json.truncated ? null
             : new Map(treeRes.json.tree.filter(t => t.type === 'blob').map(t => [t.path, t.sha]));
         for (const e of known) {
-            if (shas && shas.get(this._fullPath(e.path)) === this._shaCache.get(e.path)) continue;
+            if (shas && this._shaCache.has(e.path) && shas.get(this._fullPath(e.path)) === this._shaCache.get(e.path)) continue;
             const content = await this._getContent(e.path);
             const latest = content && content.type === 'file' ? this._decodeBase64(content.content) : null;
             if (latest === e.content) continue;
+            // sha の控えだけが無く、保存先にも無い＝失う中身が無いので今までどおり作る (ハブのまとめ保存と同じ・イシュー#1157)
+            if (latest === null && !this._shaCache.has(e.path)) continue;
             const knownContent = this._lastKnownContent.get(e.path);
             if (latest !== null && knownContent !== undefined && latest === knownContent) continue;
             // 最新が応答を受けられなかった自分の送信 (イシュー#771) → 自分の版。控えを最新にしてそのまま書く
@@ -695,17 +709,19 @@ class GitHubAdapter extends StorageAdapter {
     }
 
     async _writeOnce(path, text) {
-        let sha = this._shaCache.get(path);
-        if (!sha) {
-            // 新規かもしれないが、既存があれば sha を取得する必要がある
-            const existing = await this._getContent(path);
-            if (existing && existing.type === 'file' && existing.sha) {
-                sha = existing.sha;
-                this._shaCache.set(path, sha);
-                this._lastKnownContent.set(path, this._decodeBase64(existing.content));
-            }
-        }
         try {
+            // sha の控えだけが無い (ぶつかって止めた後など) 時は、今の sha を取って上書きせず、中身を比べてから書く (イシュー#1157)
+            if (this._versionLost(path)) { await this._writeIfUnchanged(path, text); return; }
+            let sha = this._shaCache.get(path);
+            if (!sha) {
+                // この端末が読んだことも書いたことも無い。新規かもしれないが、既存があれば sha を取得する必要がある
+                const existing = await this._getContent(path);
+                if (existing && existing.type === 'file' && existing.sha) {
+                    sha = existing.sha;
+                    this._shaCache.set(path, sha);
+                    this._lastKnownContent.set(path, this._decodeBase64(existing.content));
+                }
+            }
             const newSha = await this._putContent(path, text, { sha });
             if (newSha) this._shaCache.set(path, newSha);
             this._lastKnownContent.set(path, text);
@@ -715,6 +731,11 @@ class GitHubAdapter extends StorageAdapter {
             if (!(e instanceof GitHubConflictError)) throw e;
             await this._recoverFromConflictAndRetry(path, text);
         }
+    }
+
+    // 前に見た中身は覚えているのに、sha の控えが無い (hub-adapter.js の _versionLost と同じ・イシュー#1157)
+    _versionLost(path) {
+        return !this._shaCache.get(path) && this._lastKnownContent.get(path) !== undefined;
     }
 
     /**
@@ -730,36 +751,8 @@ class GitHubAdapter extends StorageAdapter {
         console.warn(`[GitHubAdapter] 409 on ${path}: sha を破棄して最新状態を取り直します`);
         this._notifyWriteStatus(path, 'retrying');
         this._shaCache.delete(path);
-        this._dropListed(path);
-        const knownContent = this._lastKnownContent.get(path);
         try {
-            const retrySha = await StorageAdapter.recoverFromConflict({
-                getLatest: async () => {
-                    const latest = await this._getContent(path);
-                    if (!latest || latest.type !== 'file') return null;
-                    return { content: this._decodeBase64(latest.content), token: latest.sha };
-                },
-                knownContent,
-                wantContent: text,
-                ownContents: this._pendingWrites.get(path) || [],
-                onSame: (latest) => latest.token, // 保存先が既に書きたい中身＝送らずに、その sha を控える (イシュー#771)
-                retryPut: async (latest) => {
-                    if (latest && latest.token) {
-                        this._shaCache.set(path, latest.token);
-                        this._lastKnownContent.set(path, latest.content);
-                    }
-                    return this._putContent(path, text, { sha: latest ? latest.token : null });
-                },
-                makeRemoteChangedError: () => {
-                    console.error(`[GitHubAdapter] ${path} はリモートで内容が変わっている。上書きせず中断します`);
-                    this._notifyWriteStatus(path, 'remote-changed');
-                    return new GitHubRemoteChangedError(`${path} は他の場所で更新されています。内容を確認して保存し直してください。`, path);
-                }
-            });
-            if (retrySha) this._shaCache.set(path, retrySha);
-            this._lastKnownContent.set(path, text);
-            this._noteDelivered(path, retrySha, text);
-            StorageAdapter.clearPending(this._pendingWrites, path);
+            await this._writeIfUnchanged(path, text);
             console.warn(`[GitHubAdapter] 409 on ${path}: リトライで回復しました`);
             this._notifyWriteStatus(path, 'recovered');
         } catch (e2) {
@@ -769,6 +762,39 @@ class GitHubAdapter extends StorageAdapter {
             }
             throw e2;
         }
+    }
+
+    // 保存先の今の中身を読み、自分の知っている中身のままの時だけ書く (他で変わっていたら GitHubRemoteChangedError)。
+    // 409 の後 (_recoverFromConflictAndRetry) と、sha の控えが無い時 (_writeOnce) の両方がここを通る (イシュー#1157)
+    async _writeIfUnchanged(path, text) {
+        this._dropListed(path);
+        const retrySha = await StorageAdapter.recoverFromConflict({
+            getLatest: async () => {
+                const latest = await this._getContent(path);
+                if (!latest || latest.type !== 'file') return null;
+                return { content: this._decodeBase64(latest.content), token: latest.sha };
+            },
+            knownContent: this._lastKnownContent.get(path),
+            wantContent: text,
+            ownContents: this._pendingWrites.get(path) || [],
+            onSame: (latest) => latest.token, // 保存先が既に書きたい中身＝送らずに、その sha を控える (イシュー#771)
+            retryPut: async (latest) => {
+                if (latest && latest.token) {
+                    this._shaCache.set(path, latest.token);
+                    this._lastKnownContent.set(path, latest.content);
+                }
+                return this._putContent(path, text, { sha: latest ? latest.token : null });
+            },
+            makeRemoteChangedError: () => {
+                console.error(`[GitHubAdapter] ${path} はリモートで内容が変わっている。上書きせず中断します`);
+                this._notifyWriteStatus(path, 'remote-changed');
+                return new GitHubRemoteChangedError(`${path} は他の場所で更新されています。内容を確認して保存し直してください。`, path);
+            }
+        });
+        if (retrySha) this._shaCache.set(path, retrySha);
+        this._lastKnownContent.set(path, text);
+        this._noteDelivered(path, retrySha, text);
+        StorageAdapter.clearPending(this._pendingWrites, path);
     }
 
     // ===== Base64 (UTF-8 対応) =====

@@ -412,8 +412,7 @@ class PublishArticleStore {
         const MERGE_MAX = 3;
         const mergeOn = queueOn && PublishArticleStore._mergeOn();
         for (let merges = 0; ; merges++) {
-            // ぶつかって止めた後の送り直し (「もう一度保存」等)。アダプタの照合の控えは、止めた時の取り直しで保存先の最新へ
-            // 進んでいる＝そのまま送ると相手の変更を黙って上書きする。先に読んで合わせる
+            // ぶつかって止めた後の送り直し (「もう一度保存」等)。そのまま送ってもアダプタがまた止める (イシュー#1157)。先に読んで合わせる
             if (mergeOn && this._mergeBeforeSend) await this._readAndMerge();
             const snap = queueOn ? JSON.stringify({ articles: this._articles }) : null;
             if (queueOn && snap === this._deliveredSnap) {
@@ -421,7 +420,7 @@ class PublishArticleStore {
                 this._dirty = false;
                 return;
             }
-            // 前の形でぶつかって止めた後は送らない (アダプタの照合の控えは止めた時の取り直しで最新へ進んでいる＝送ると通ってしまう)
+            // 前の形でぶつかって止めた後は、上書きを選ぶまで送らない
             if (!mergeOn && this._overwriteHold) {
                 this.lastPersistError = this._overwriteHold;
                 this._dirty = true;
@@ -475,7 +474,14 @@ class PublishArticleStore {
 
     // 直近の失敗を、メモリ上の状態 (変更済み) のまま保存し直す。overwrite＝止めた印を下ろして送る (上書きを選んだ時だけ)
     async retryPersist({ overwrite = false } = {}) {
-        if (overwrite) this._overwriteHold = null;
+        if (overwrite) {
+            // 保存先の今の版を見た事にしてから送る (読まずに送ると、アダプタが相手の変更を見つけてまた止める・イシュー#1157)。
+            // 読めない時は止めた印を残して投げる＝選び直せる
+            const adapter = this.storage.adapter || this.storage;
+            if (typeof adapter.forgetRemoteListing === 'function') adapter.forgetRemoteListing(); // 前の一覧から古い中身を返さない (loadAll の入口と同じ)
+            await this.storage.readJSON(PUBLISH_ARTICLES_PATH);
+            this._overwriteHold = null;
+        }
         return this._persist();
     }
 
