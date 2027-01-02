@@ -6872,24 +6872,21 @@ input.art-shelf-select-all.is-mixed::after {
     overflow: hidden;
 }
 
-/* リスト表示: ホバーポップは小さな表紙ではなく行 (.book-item) に重ねる。
-   .book-item は position:relative。行全体を覆うが、背景は「上が透明→下が濃い」
-   グラデーションにして上側を薄くし、中身(星/メモ)は下詰めで表示する。 */
+/* リスト表示: 乗せた時の物は、小さな表紙ではなく行 (.book-item) の下の端に重ねる。
+   ★とひとことの在る帯だけを1色で塗り、上の題は見えたままにする (イシュー#1215) */
 .bookshelf.view-list .card-hover-pop {
-    inset: 0;
+    inset: auto 0 0 0;
     max-height: none;
     flex-direction: row;
     align-items: flex-end;      /* 文字下詰め */
     gap: 14px;
-    padding: 0.5rem 0.9rem 0.45rem;
-    border-radius: 8px;
-    background: linear-gradient(to top,
-        rgba(18, 20, 28, 0.95) 0%,
-        rgba(18, 20, 28, 0.82) 34%,
-        rgba(18, 20, 28, 0) 80%);
+    padding: 0.45rem 0.9rem;
+    border-radius: 0 0 8px 8px;
+    background: rgba(18, 20, 28, 0.95);
     backdrop-filter: none;
 }
 .bookshelf.view-list .card-hover-pop .pop-stars { justify-content: flex-start; flex: 0 0 auto; align-self: flex-end; }
+.bookshelf.view-list .card-hover-pop .pop-stars .star-rating { margin: -4px; } /* 左は絵の端をそろえる */
 /* height:auto で上書き。view-list .book-memo の固定高さ(2行分)が効くと 1 行メモでも
    ブロックが 2 行ぶんになりテキストが上端に残って下詰めにならないため。 */
 .bookshelf.view-list .card-hover-pop .pop-memo {
