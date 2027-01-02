@@ -176,16 +176,26 @@ class LocalFSAdapter extends StorageAdapter {
         }
     }
 
+    // 無いと分かったら、控えの在るパスの控えも「無い」にする＝外で消された読書ノートを、外のエディタで開く道で作れる (ハブ・GitHub と同じ)。
+    // 在る時は控えを動かさない (中身は読んでいない)
     async fileExists(path) {
         const { dirParts, fileName } = this._splitPath(path);
+        const gen = StorageAdapter.writeGen(this._writeGens, path);
+        const known = this._known;
         try {
             const dir = await this._resolveDir(dirParts);
             await dir.getFileHandle(fileName);
             return true;
         } catch (e) {
-            if (e.name === 'NotFoundError') return false;
-            throw e;
+            if (e.name !== 'NotFoundError') throw e;
+            if (known.has(path) && StorageAdapter.writeGen(this._writeGens, path) === gen) this._remember(path, null, known);
+            return false;
         }
+    }
+
+    // このフォルダの蔵書のファイルを、この端末が読んだ・書いた事があるか (初めてつなぐ空のフォルダと、使っている間に中身が消えたフォルダを見分ける)
+    hasKnownLibrary() {
+        return [...this._known].some(([path, text]) => text !== null && path.startsWith('private/'));
     }
 
     // 1件だけ消す時は照合しない (ハブと同じ)

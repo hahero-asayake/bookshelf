@@ -17,6 +17,7 @@ const BOOK = 'フィクスチャの本 1';
 const FILE = `${ASIN}__フィクスチャの本_1.md`;
 const PATH = `private/books/${FILE}`;
 const NOTES = 'private/notes.json';
+const ALL = 'private/bookshelves/all.json';
 const PINNED = 'plugins/widget-pack/data/pinned-memo.json';
 const BASE = '前の行';
 const MINE = '前の行\nAの行';
@@ -250,6 +251,78 @@ for (const [width, height] of [[390, 844], [1280, 900]]) {
 
 test.describe('この端末のフォルダ: ぶつかっていない保存 (幅で変わらない物)', () => {
     test.use({ viewport: { width: 1280, height: 900 } });
+
+    // 短文メモを1回保存した所まで (この端末がフォルダを読み書きした後)
+    async function startSaved(page) {
+        await boot(page);
+        await openDetail(page);
+        await writeShortMemo(page, 'Aの1回目');
+        await page.waitForTimeout(1500); // 1回目の保存の残りのファイルが書き終わるまで
+    }
+    const libraryCount = async (page) => { const t = await folder(page, 'read', 'private/library.json'); return t == null ? null : JSON.parse(t).books.length; };
+    const MADE = ['private/library.json', 'private/exclusions.json', NOTES, 'private/bookshelves.json', ALL, 'private/settings.json', 'private/main.json'];
+
+    test('使っている間にフォルダの中身が全部消えた: 次の保存で全部のファイルを作り直し、本も書いた字も在る。箱も失敗の知らせも出ない', async ({ page }) => {
+        await startSaved(page);
+        await page.evaluate(async () => {
+            const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('gate-local');
+            for (const n of await Array.fromAsync(d.keys())) await d.removeEntry(n, { recursive: true });
+        });
+        await writeShortMemo(page, 'Aの2回目');
+        for (const p of MADE) await expect.poll(() => folder(page, 'read', p), { message: p }).not.toBeNull();
+        expect(await libraryCount(page)).toBe(5);
+        expect(JSON.parse(await folder(page, 'read', ALL)).books).toHaveLength(5);
+        await page.waitForTimeout(1500);
+        await expect(page.locator('#app-status-bar [data-sync-failure]')).toHaveCount(0);
+        expect(await alarms(page)).toEqual([]);
+        await writeShortMemo(page, 'Aの3回目');
+        await page.reload();
+        await expect(page.locator('#loading')).toBeHidden({ timeout: 15_000 });
+        await openDetail(page);
+        await expect(shortBox(page)).toHaveValue('Aの3回目');
+        expect(await page.evaluate(() => window.bookshelf.books.length)).toBe(5);
+    });
+
+    // 「すべての本」のファイルだけが消え、相手が短文メモも変えていた所まで
+    async function startAllGone(page) {
+        await startSaved(page);
+        await theyWriteShortMemo(page, 'Bが直した');
+        await folder(page, 'remove', ALL);
+        await shortBox(page).fill('Aの2回目');
+    }
+
+    test('「すべての本」のファイルだけが消え、相手が短文メモも変えた: 箱が出て、相手の字も本の一覧も残る', async ({ page }) => {
+        await startAllGone(page);
+        await expect(syncBox(page)).toBeVisible({ timeout: 20_000 });
+        expect(await shortMemo(page)).toBe('Bが直した');
+        expect(await libraryCount(page)).toBe(5);
+        expect(await alarms(page)).toEqual(['sync-conflict-dialog']);
+    });
+
+    test('同じ形で「上書き」を選ぶと、この端末の字で全部のファイルがそろい、箱が出直さない', async ({ page }) => {
+        await startAllGone(page);
+        await expect(syncBox(page)).toBeVisible({ timeout: 20_000 });
+        await pick(syncBox(page), 'local');
+        await expect.poll(() => shortMemo(page), { timeout: 20_000 }).toBe('Aの2回目');
+        await expect.poll(async () => JSON.parse(await folder(page, 'read', ALL) || '{"books":[]}').books.length).toBe(5);
+        expect(await libraryCount(page)).toBe(5);
+        await writeShortMemo(page, 'Aの3回目');
+        await page.waitForTimeout(1500); // 「箱が出直さない」を見るための間
+        expect(await alarms(page)).toEqual(['sync-conflict-dialog']);
+    });
+
+    test('外で消した読書ノートを、外のアプリで開く設定で押すと、作れる', async ({ page }) => {
+        await boot(page, { [PATH]: BASE });
+        await openLongMemo(page, BASE);
+        await page.locator('#book-memo-fs-cancel').click();
+        await expect.poll(() => hasBookMemoEditor(page)).toBe(false);
+        await folder(page, 'remove', PATH);
+        await page.evaluate(() => { window.bookshelf.userData.settings.bookMemoOpenWith = 'system'; });
+        await openDetail(page);
+        await page.locator('#book-detail-pane .memo-file-btn').click();
+        await expect.poll(() => folder(page, 'read', PATH)).not.toBeNull();
+        expect(await alarms(page)).toEqual([]);
+    });
 
     test('本棚を作って消しても、箱も失敗の知らせも出ない', async ({ page }) => {
         await boot(page);

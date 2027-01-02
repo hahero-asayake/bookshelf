@@ -4962,7 +4962,13 @@ class VirtualBookshelf {
             }
 
             const format = await this.storage.detectFormat();
-            if (format === 'empty') {
+            // この端末のフォルダで、使っている間に「すべての本」のファイルが消えた時は、空の中身で初期化しない (イシュー#1162)。
+            // 初期化は1件ずつ書くので、途中で止まると本の一覧だけが空になる。下のまとめ保存が、消えたファイルを全部作り直し、
+            // 相手が変えたファイルが在れば1つも書かずに箱を出す
+            const adapter = this.storage.adapter;
+            const vanished = !!(adapter && typeof adapter.hasKnownLibrary === 'function' && adapter.hasKnownLibrary()
+                && this.userData._storage && this.userData._storage.allInternalId);
+            if (format === 'empty' && !vanished) {
                 const { allInternalId } = await this.storage.initEmpty();
                 if (!this.userData._storage) this.userData._storage = {};
                 this.userData._storage.allInternalId = allInternalId;

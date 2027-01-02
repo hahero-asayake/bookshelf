@@ -147,6 +147,42 @@ describe('#1162 フォルダ: 1件ずつ書く道', () => {
     });
 });
 
+describe('#1162 フォルダ: 在るかを確かめた時の控え (外のエディタで開く道の bookMemoExists)', () => {
+    it('相手が消した後、在るかを確かめて無いと分かった時は作れる (ハブ・GitHub と同じ)', async () => {
+        F.files.set(MEMO, '前の本文'); await readMemo(); F.files.delete(MEMO);
+        expect(await tryIt(() => writeMemo('Aの本文'))).toBe(CHANGED);
+        expect(await A.storage.bookMemoExists('B1', '本')).toBe(false);
+        expect(await tryIt(() => writeMemo('Aの本文'))).toBe('ok');
+        expect(F.files.get(MEMO)).toBe('Aの本文');
+    });
+
+    it('無いと分かった後に相手が作り直していたら止まる', async () => {
+        F.files.set(MEMO, '前の本文'); await readMemo(); F.files.delete(MEMO);
+        expect(await A.storage.bookMemoExists('B1', '本')).toBe(false);
+        F.files.set(MEMO, 'Bが作り直した');
+        expect(await tryIt(() => writeMemo('Aの本文'))).toBe(CHANGED);
+        expect(F.files.get(MEMO)).toBe('Bが作り直した');
+    });
+
+    it('在る時は控えを動かさない＝相手が変えていれば、確かめた後も止まる', async () => {
+        F.files.set(MEMO, '前の本文'); await readMemo(); F.files.set(MEMO, 'Bの本文');
+        expect(await A.storage.bookMemoExists('B1', '本')).toBe(true);
+        expect(await tryIt(() => writeMemo('Aの本文'))).toBe(CHANGED);
+    });
+
+    it('確かめている間に自分が作り終えた時は、その書き込みの控えを消さない (続きの保存が止まらない)', async () => {
+        F.files.set(MEMO, '前の本文'); await readMemo(); F.files.delete(MEMO); await readMemo();
+        const dir = A.adapter._resolveDir.bind(A.adapter);
+        let hold; const wait = new Promise((r) => { hold = r; });
+        // 確かめの方だけを、無いと分かった所で待たせる
+        A.adapter._resolveDir = async (...a) => { A.adapter._resolveDir = dir; const d = await dir(...a); return { getFileHandle: async (n) => { try { return await d.getFileHandle(n); } catch (e) { await wait; throw e; } } }; };
+        const check = A.storage.bookMemoExists('B1', '本');
+        expect(await tryIt(() => writeMemo('1回目'))).toBe('ok');
+        hold(); await check;
+        expect(await tryIt(() => writeMemo('2回目'))).toBe('ok');
+    });
+});
+
 describe('#1162 フォルダ: まとめて書く道', () => {
     it('1件でも止まれば1つも書かない。2回目も止まる', async () => {
         F.files.set(NOTES, str(notes('元'))); F.files.set(SHELF, str({ books: ['B1'] }));
