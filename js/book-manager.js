@@ -500,6 +500,36 @@ class BookManager {
     }
 
     /**
+     * 利用者が打った本の番号を、蔵書で使う10桁の番号にする。番号を打つ欄は全部ここを通す (イシュー#1154)。
+     * 切り詰めて別の本として通さないため、直せない番号は理由 (reason) と画面に出す字 (error) を返す。
+     * - 10桁の英数字はそのまま通す。ASIN には検査の数字が無いので、ISBN の検査の数字が合うかは見ない
+     * - 978 で始まる13桁の ISBN は10桁に計算し直す。979 で始まる ISBN には10桁の形が無い
+     * @returns {{ok: true, asin: string} | {ok: false, reason: 'empty'|'length'|'isbn979'|'checksum', error: string}}
+     */
+    normalizeBookNumber(raw) {
+        // 「-」の類: ハイフン・ダッシュ・マイナス・長音 (日本語の入力のまま打つと「ー」になる)。幅の無い空白も除く
+        const number = String(raw ?? '').normalize('NFKC')
+            .replace(/[\s\u00AD\u200B-\u200D\u2010-\u2015\u2212\u30FC-]/g, '')
+            .toUpperCase();
+
+        if (!number) return { ok: false, reason: 'empty', error: 'ASIN が空です。' };
+        if (this.isValidASIN(number)) return { ok: true, asin: number };
+
+        if (/^[0-9]{13}$/.test(number)) {
+            const sum13 = [...number].reduce((sum, d, i) => sum + Number(d) * (i % 2 ? 3 : 1), 0);
+            if (sum13 % 10 !== 0) return { ok: false, reason: 'checksum', error: '番号が正しくありません。13桁の数字を確かめてください。' };
+            if (number.startsWith('979')) return { ok: false, reason: 'isbn979', error: '979 で始まる番号は登録できません。10桁の番号を入力してください。' };
+            if (number.startsWith('978')) {
+                const body = number.slice(3, 12);
+                const sum10 = [...body].reduce((sum, d, i) => sum + Number(d) * (10 - i), 0);
+                const check = (11 - (sum10 % 11)) % 11;
+                return { ok: true, asin: body + (check === 10 ? 'X' : check) };
+            }
+        }
+        return { ok: false, reason: 'length', error: '10桁か、978 で始まる13桁の番号を入力してください。' };
+    }
+
+    /**
      * 取得日時 (acquiredTime・ミリ秒) を、日付だけの欄 (type="date") の値 'YYYY-MM-DD' にする。
      * 閲覧の表示 (toLocaleDateString) と同じ、端末のタイムゾーンの日付で作る
      * (toISOString は UTC の日付になり、閲覧と1日ずれることがある・イシュー#631)。

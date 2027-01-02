@@ -8459,25 +8459,30 @@ class VirtualBookshelf {
         const newTitle = titleInput.value.trim();
         const newAuthors = authorsInput.value.trim();
         const newAcquiredTime = acquiredTimeInput.value;
-        const newOriginalAsin = originalAsinInput.value.trim();
-        const newUpdatedAsin = updatedAsinInput.value.trim();
+        const currentBook = this.books.find(b => b.asin === asin) || {};
 
         if (!newTitle) {
             toast('タイトルが空です。');
             return;
         }
 
-        // オリジナルASINの妥当性チェック
-        if (!newOriginalAsin || !this.bookManager.isValidASIN(newOriginalAsin)) {
-            toast('オリジナルASINは10桁の英数字です（例: B07ABC1234）。');
+        // 番号は、変えた欄だけを見る (題名だけを直した保存を、元の番号の形で止めない・元の番号を書き換えない)
+        const readNumber = (input, before) => (input.value === before
+            ? { ok: true, asin: before }
+            : this.bookManager.normalizeBookNumber(input.value));
+        const original = readNumber(originalAsinInput, asin);
+        if (!original.ok) {
+            toast(`オリジナルASIN: ${original.error}`);
             return;
         }
-
-        // 変更後ASINの妥当性チェック
-        if (newUpdatedAsin && !this.bookManager.isValidASIN(newUpdatedAsin)) {
-            toast('変更後ASINは10桁の英数字です（例: B07ABC1234）。');
+        // 変更後ASINは空でもよい (空にすると差し替えをやめる)
+        const updated = readNumber(updatedAsinInput, currentBook.updatedAsin || '');
+        if (!updated.ok && updated.reason !== 'empty') {
+            toast(`変更後ASIN: ${updated.error}`);
             return;
         }
+        const newOriginalAsin = original.asin;
+        const newUpdatedAsin = updated.ok ? updated.asin : '';
 
         // オリジナルASINが変更された場合の重複チェック
         if (newOriginalAsin !== asin) {
@@ -8498,8 +8503,6 @@ class VirtualBookshelf {
             if (newOriginalAsin !== asin) {
                 updateData.asin = newOriginalAsin;
             }
-
-            const currentBook = this.books.find(b => b.asin === asin) || {};
 
             // 購入日は、欄の日付を変えた時だけ更新する。変えていなければ元の取得日時を時刻まで保つ
             // (欄は日付しか持てない。毎回書き戻すと時刻が消え、取得した時刻によっては日付もずれた・イシュー#631)。
@@ -8818,26 +8821,34 @@ class VirtualBookshelf {
     }
 
     /**
+     * 手で足す本の番号の欄を読む。通る番号なら欄を10桁に直して返し、通らなければ理由を欄の下に出して null を返す (イシュー#1154)
+     */
+    _takeManualBookNumber() {
+        const input = document.getElementById('manual-asin');
+        const result = this.bookManager.normalizeBookNumber(input.value);
+        const status = document.getElementById('asin-status');
+        if (!result.ok) {
+            this.showASINStatus('error', result.error);
+            // ［追加する］は画面の下に在るので、欄と理由が見える所まで戻す
+            input.focus();
+            status.scrollIntoView?.({ block: 'nearest' });
+            return null;
+        }
+        if (status.classList.contains('error')) status.style.display = 'none';
+        input.value = result.asin;
+        return result.asin;
+    }
+
+    /**
      * ASINから書籍情報を自動取得してフォームに入力
      */
     async fetchBookInfoFromASIN() {
-        const asinInput = document.getElementById('manual-asin');
         const titleInput = document.getElementById('manual-title');
         const authorsInput = document.getElementById('manual-authors');
-        const statusDiv = document.getElementById('asin-status');
         const fetchBtn = document.getElementById('fetch-book-info');
 
-        const asin = asinInput.value.trim();
-
-        if (!asin) {
-            this.showASINStatus('error', 'ASIN が空です。');
-            return;
-        }
-
-        if (!this.bookManager.isValidASIN(asin)) {
-            this.showASINStatus('error', 'ASIN は10桁の英数字です（例: B012345678）。');
-            return;
-        }
+        const asin = this._takeManualBookNumber();
+        if (!asin) return;
 
         // ローディング状態を表示
         this.showASINStatus('loading', '書籍情報を取得中');
@@ -8881,9 +8892,10 @@ class VirtualBookshelf {
         statusDiv.textContent = message;
         statusDiv.style.display = 'block';
 
-        // 成功またはエラーメッセージは5秒後に自動で隠す
+        // 成功またはエラーメッセージは5秒後に自動で隠す (前の知らせの時計で、新しい知らせを早く消さない)
+        clearTimeout(this._asinStatusTimer);
         if (type === 'success' || type === 'error') {
-            setTimeout(() => {
+            this._asinStatusTimer = setTimeout(() => {
                 statusDiv.style.display = 'none';
             }, 5000);
         }
@@ -8914,7 +8926,6 @@ class VirtualBookshelf {
      * 手動入力で書籍を追加
      */
     async addBookManually() {
-        const asin = document.getElementById('manual-asin').value.trim();
         const title = document.getElementById('manual-title').value.trim();
         const authors = document.getElementById('manual-authors').value.trim();
         const imageUrl = document.getElementById('manual-image-url')?.value.trim() || '';
@@ -8925,10 +8936,8 @@ class VirtualBookshelf {
         const readKind = kindEl ? kindEl.value : (rawDate ? 'date' : 'none');
         const dateInput = readKind === 'date' ? rawDate : '';
 
-        if (!asin) {
-            toast('ASIN が空です。');
-            return;
-        }
+        const asin = this._takeManualBookNumber();
+        if (!asin) return;
 
         if (!title) {
             toast('タイトルが空です。');

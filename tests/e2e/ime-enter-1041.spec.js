@@ -136,7 +136,7 @@ const FIELDS = [
             await expect(page.locator('#asin-status')).toBeHidden();
         },
         done: async (page) => {
-            await expect(page.locator('#asin-status')).toContainText('ASIN は10桁の英数字です');
+            await expect(page.locator('#asin-status')).toContainText('10桁か、978 で始まる13桁の番号を入力してください。');
             expect(await page.evaluate(() => window.__asinNotes.length)).toBe(1);
         }
     },

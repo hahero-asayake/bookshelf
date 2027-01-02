@@ -54,7 +54,7 @@ test('実UI操作: 手動で本を追加した直後にホームの蔵書数ウ�
     await openSettingsByClick(page, 'library-section');
     await expect(page.locator('#settings-modal')).toHaveClass(/show/);
     await page.locator('#add-book-manually').click();
-    await page.locator('#manual-asin').fill('B0STATSTEST');
+    await page.locator('#manual-asin').fill('B0STATTEST');
     await page.locator('#manual-title').fill('統計更新確認用ダミー本');
     await page.locator('#add-manually').click();
     await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');

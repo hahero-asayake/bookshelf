@@ -1467,11 +1467,11 @@
                 <div class="form-group">
                     <label for="manual-asin">ASIN（Amazon の商品番号）</label>
                     <div class="asin-input-container">
-                        <input type="text" id="manual-asin" placeholder="B0XXXXXXXX" maxlength="10" />
+                        <input type="text" id="manual-asin" placeholder="B0XXXXXXXX" />
                         <button type="button" id="fetch-book-info" class="btn btn-small btn-secondary"><span class="h-icon" data-icon="download" data-icon-size="14"></span>自動取得</button>
                     </div>
-                    <p class="memo-config-hint">商品 URL にある10桁の英数字です。「自動取得」で題名などが埋まります。</p>
-                    <div class="asin-status" id="asin-status" style="display: none;"></div>
+                    <p class="memo-config-hint">商品 URL の10桁か紙の本の ISBN です。「自動取得」で題名が入ります。</p>
+                    <div class="asin-status" id="asin-status" role="status" style="display: none;"></div>
                 </div>
                 <div class="form-group">
                     <label for="manual-title">タイトル</label>
@@ -1627,7 +1627,7 @@
     <script defer src="js/sync-config.js?v=2027010202"></script>
     <script defer src="js/hub-auth.js?v=2027010203"></script>
     <script defer src="js/storage.js?v=2027010202"></script>
-    <script defer src="js/book-manager.js?v=2026121761"></script>
+    <script defer src="js/book-manager.js?v=2027010206"></script>
     <script defer src="js/bookshelf-manager.js?v=2026123196"></script>
     <script defer src="js/publish-article-merge.js?v=2026112902"></script>
     <script defer src="js/publish-article-list.js?v=2027010205"></script>
@@ -1670,7 +1670,7 @@
     <script defer src="js/screens/settings.js?v=2027010220"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/book-detail.js?v=2027010102"></script>
+    <script defer src="js/screens/book-detail.js?v=2027010206"></script>
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
