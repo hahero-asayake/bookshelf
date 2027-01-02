@@ -87,7 +87,7 @@ for (const W of WIDTHS) {
             await watch(page);
             const store = createHomeStore('hub');
             await openHome(page, store);
-            await resizeByCorner(page, 'pinned-memo');
+            await resizeByCorner(page, 'year-goal');   // 6列→3列・スマホは全幅→半分 (ピン留めメモは6列が一番小さい)
             await expect.poll(async () => (await savedHome(store))?.widgets?.length || 0).toBe(6);
             await moved(page);
             await reopen(page);
