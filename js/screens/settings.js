@@ -927,6 +927,10 @@ class _SettingsMethods {
         document.getElementById('account-expired-logout')?.addEventListener('click', () => this._logoutAccount());
         const del = document.getElementById('account-delete-btn');
         if (del) del.addEventListener('click', () => this._deleteAccount());
+        document.getElementById('device-wipe-btn')?.addEventListener('click', () => this._wipeDevice());
+        const wiped = window.DeviceWipe.takeNotice();
+        if (wiped === 'done') toast('この端末のデータを消しました。', { type: 'success' });
+        else if (wiped === 'failed') this._showWipeFailed();
         const refresh = document.getElementById('account-usage-refresh');
         if (refresh) refresh.addEventListener('click', () => this._refreshHubUsage({ notify: true }));
         // 公開URLのユーザー名 (S6・ADR-076)
@@ -1338,8 +1342,56 @@ class _SettingsMethods {
         banner.hidden = false;
     }
 
+    // ===== この端末のデータを消す (イシュー#1228) =====
+    // 箱の字と、消す仕組みは js/device-wipe.js。ここは、今の状態を渡す所と、押した後の順番だけ
+    _deviceWipePrompt() {
+        const cfg = SyncConfigManager.load();
+        const configured = SyncConfigManager.isConfigured();
+        const mark = configured ? null : SyncConfigManager.deviceMark();
+        const unsent = DeviceKeys.unsent(['local', this._bookMemoDest(), mark].filter(Boolean)); // 'local' = 保存先が未設定の間に書いた物
+        if (this._pendingSync || this._syncInProgress) unsent.changed = true;
+        return window.DeviceWipe.prompt({
+            method: configured ? cfg.method : null, folder: (this.obsidianDirHandle && this.obsidianDirHandle.name) || '',
+            login: !!(cfg.hub && cfg.hub.key), github: !!(cfg.github && cfg.github.token), mark, counts: this._localCounts(), unsent
+        });
+    }
+
+    _showWipeFailed() {
+        if (this._wipeFailed) this._wipeFailed.remove();
+        this._wipeFailed = toast('この端末のデータを消せませんでした。', { type: 'error', duration: Infinity, action: { label: 'もう一度', onClick: () => this._wipeDevice() } });
+    }
+
+    // 送っている途中の1本が終わるのを待つ。終わったら true。上限を超えたら false
+    _waitWriting(ms) {
+        return Promise.race([this.storage._writeTail.then(() => true), new Promise((r) => { setTimeout(() => r(false), ms); })]);
+    }
+
+    async _wipeDevice() {
+        const btn = document.getElementById('device-wipe-btn');
+        if (!btn || btn.disabled) return;
+        if (!(await window.confirmDialog(this._deviceWipePrompt()))) return;
+        btn.disabled = true;
+        btn.textContent = '消しています…';
+        const held = this.storage ? this.storage._writeHold : null;
+        let ok = true;
+        if (this.storage) {
+            this.storage.holdWrites('page-moved'); // 新しい保存は始めない
+            // フォルダは1件ずつ書くので、途中で切ると半端に残る＝消すのをやめる。ハブと GitHub は1回の送信で全部が入るので、切っても半端にならない
+            ok = await this._waitWriting(10000) || this.syncMethod !== 'local';
+        }
+        if (!ok || !window.DeviceWipe.request()) {
+            if (this.storage) { if (held) this.storage.holdWrites(held); else this.storage.releaseWrites(); }
+            btn.disabled = false;
+            btn.textContent = '消す';
+            this._showWipeFailed();
+            return;
+        }
+        HubAuth.stopAutoSelect();
+        window.DeviceWipe.reloadHome();
+    }
+
     async _logoutAccount() {
-        if (!(await window.confirmDialog({ message: 'ログアウトしますか？\nこの端末の接続を消します（Asayake アカウントのデータは残ります）。\nログアウトすると、ページを読み直します。', okLabel: 'ログアウトする', startOnCancel: true }))) return;
+        if (!(await window.confirmDialog({ message: 'ログアウトしますか？\nAsayake アカウントとこの端末のデータは残ります。\nこの端末のデータは、「同期」で消せます。ログアウトすると、ページを読み直します。', okLabel: 'ログアウトする', startOnCancel: true }))) return;
         this._disconnectHub();   // 切断 + 同期=hub なら local に戻す + reload
     }
 
@@ -1371,7 +1423,7 @@ class _SettingsMethods {
         if (btn) btn.disabled = true;
         if (this._accountDeleteNotice) this._accountDeleteNotice.remove(); // やり直す時は、前の失敗の知らせを片付ける (重ねない)
         const billing = hub.plan === 'plus' && hub.billingManaged ? 'Plus プランの支払いは停止します。\n' : ''; // 支払いの在る人だけ
-        if (!(await window.confirmDialog({ message: `アカウントを削除しますか？\n\nAsayake アカウントのデータと公開サイトを全部消します。取り消せません。\n${billing}GitHub とこの端末のデータは残ります。\n\n削除すると、ページを読み直します。`, danger: true, okLabel: '削除する' }))) {
+        if (!(await window.confirmDialog({ message: `アカウントを削除しますか？\n\nAsayake アカウントのデータと公開サイトを全部消します。取り消せません。\n${billing}GitHub とこの端末のデータは残ります。この端末のデータは、「同期」で消せます。\n\n削除すると、ページを読み直します。`, danger: true, okLabel: '削除する' }))) {
             if (btn) btn.disabled = false;
             return;
         }

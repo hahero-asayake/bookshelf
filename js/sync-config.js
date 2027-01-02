@@ -390,7 +390,13 @@ class SyncConfigManager {
     // 前の保存先の物なのに、書く先は新しい保存先になる。書く直前に pageMoved() で比べ、替わっていたら端末にも保存先にも書かない。
 
     // フォルダどうしの変更は destinationKey に出ないので、folderTurn を足して比べる (鍵の形を変えると、今の人の端末の印が全部「別の保存先」になる・イシュー#1208)
+    // 端末のデータが消された時 (イシュー#1228) は、保存先の設定が同じ「未設定」のままでも替わったとみなす＝端末の代を足して比べる
     static _destinationNow() {
+        const turn = window.DeviceWipe ? window.DeviceWipe.turn() : '';
+        return `${turn}#${SyncConfigManager._destinationOnly()}`;
+    }
+
+    static _destinationOnly() {
         if (!SyncConfigManager.isConfigured()) return 'unset';
         const c = SyncConfigManager.load();
         const key = SyncConfigManager.destinationKey(c);

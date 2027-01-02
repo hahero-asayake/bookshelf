@@ -7575,6 +7575,9 @@ body.import-picking.import-picking #toast-container { bottom: var(--ip-b); }
 .cfm-message { font-size: 0.9rem; line-height: 1.55; white-space: pre-line; word-break: break-word; color: var(--fg2); }
 .cfm-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.1rem; }
 /* ログインした時に、端末の物を保存するかを聞く箱 (設計書24 の N-3 の値・イシュー#1166)。ほかの確認の箱は今の値のまま */
+/* 行が多くて画面に入らない時は、字の所だけが送れる (ボタンはいつも見える・イシュー#1228) */
+.cfm-box.cfm-destination { display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); }
+.cfm-box.cfm-destination .cfm-message { min-height: 0; overflow-y: auto; }
 .cfm-box.cfm-destination .cfm-title { font-size: 18px; }
 .cfm-box.cfm-destination .cfm-message { font-size: 14px; }
 .cfm-box.cfm-destination .btn { min-height: 36px; border-radius: 8px; font-size: 14px; }

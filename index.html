@@ -50,7 +50,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010500">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010530">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -593,6 +593,10 @@
                     <div class="ui-group">
                         <h4 class="ui-group-title">データの書き出し</h4>
                         <div class="ui-box"><div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">全データを書き出す</span><span class="ui-row-desc">全データを1つのファイルとしてこの端末に保存します。</span></span><span class="ui-row-end"><button id="export-unified" class="btn btn-secondary" type="button"><span class="h-icon" data-icon="download" data-icon-size="16"></span>書き出す</button></span></div></div>
+                    </div>
+                    <div class="ui-group">
+                        <h4 class="ui-group-title">端末のデータ</h4>
+                        <div class="ui-box"><div class="ui-row"><span class="ui-row-main"><span class="ui-row-name">この端末のデータを消す</span><span class="ui-row-desc">本・本棚・読書ノートなどを、この端末から消します。</span></span><span class="ui-row-end"><button id="device-wipe-btn" class="btn btn-danger" type="button">消す</button></span></div></div>
                     </div>
                 </section>
 
@@ -1664,10 +1668,11 @@
     <script defer src="js/github-adapter.js?v=2027010340"></script>
     <script defer src="js/github-auth.js?v=2026122810"></script>
     <script defer src="js/hub-adapter.js?v=2027010470"></script>
-    <script defer src="js/sync-config.js?v=2027010450"></script>
-    <script defer src="js/device-keys.js?v=2027010480"></script>
+    <script defer src="js/sync-config.js?v=2027010530"></script>
+    <script defer src="js/device-keys.js?v=2027010530"></script>
+    <script defer src="js/device-wipe.js?v=2027010530"></script>
     <script defer src="js/usage-alert-closed.js?v=2027010480"></script>
-    <script defer src="js/hub-auth.js?v=2027010450"></script>
+    <script defer src="js/hub-auth.js?v=2027010530"></script>
     <script defer src="js/storage.js?v=2027010403"></script>
     <script defer src="js/book-manager.js?v=2027010410"></script>
     <script defer src="js/bookshelf-manager.js?v=2027010470"></script>
@@ -1700,7 +1705,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010510"></script>
+    <script defer src="js/bookshelf.js?v=2027010530"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1713,7 +1718,7 @@
     <script defer src="js/screens/article-editor.js?v=2027010520"></script>
     <!-- イシュー#537 (U8a): 設定画面(設定モーダルとその各タブ)。article-editor.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/settings.js?v=2027010480"></script>
+    <script defer src="js/screens/settings.js?v=2027010530"></script>
     <!-- イシュー#542 (U8b): 本の詳細画面(右ペイン・モバイルの本モーダル)。article-editor.js/
          settings.js と同じ理由で VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->
     <script defer src="js/screens/book-detail.js?v=2027010480"></script>

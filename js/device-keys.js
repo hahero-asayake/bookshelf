@@ -29,6 +29,7 @@
         { key: 'virtualBookshelf_pendingSync', kind: 'sync' },
         { prefix: SHELF_PREFIX, kind: 'sync' },
         { key: OWNER_KEY, kind: 'sync' },
+        { key: 'bookshelf_deviceWipe_v1', kind: 'sync' }, // 「この端末のデータを消す」の印と、消した代 (js/device-wipe.js)
         { prefix: 'virtualBookshelf_hubEtagCache_', kind: 'cache' },
         { prefix: 'virtualBookshelf_ghShaCache_', kind: 'cache' },
         { key: 'bookshelf_iconCacheV2_lucide1720', kind: 'cache' },
@@ -65,6 +66,9 @@
     const pluginIds = () => { try { const v = JSON.parse(read(PLUGIN_IDS_KEY) || '[]'); return Array.isArray(v) ? v.filter((id) => typeof id === 'string' && id) : []; } catch (e) { return []; } };
     // 鍵が「<拡張の id><区切り>…」か。区切りまで見る (id が別の名前の頭と重なる時に取り違えない)
     const isPluginKey = (key) => pluginIds().some((id) => key.startsWith(id) && /^[:._-]/.test(key.slice(id.length)));
+    // この本体か拡張の鍵か (kindOf と違い、値が切り替えだけの拡張の鍵も含む)
+    const isOwn = (key) => !!entryOf(key) || OTHERS.test(key) || isPluginKey(key);
+    const ART_DRAFT = 'bookshelf_art_draft_', MEMO_DRAFT = 'bookshelf_memo_draft_';
     const isOrder = (key) => !!(entryOf(key) || {}).order;
 
     class DeviceKeys {
@@ -119,6 +123,40 @@
 
         /** 印 target の人のよけた控えを消す (アカウントを削除した時) */
         static discard(target) { remove(SHELF_PREFIX + target); }
+
+        // ===== この端末のデータを消す (イシュー#1228・js/device-wipe.js) =====
+
+        static isOwn(key) { return isOwn(key); }
+
+        /** 端末に在る、この本体と拡張の鍵の全部。同じ配信元のほかのアプリの鍵は入らない */
+        static ownKeys() { return allKeys().filter(isOwn); }
+
+        /** この本体と拡張の鍵を、keep を除いて全部外す。外せない鍵が在れば例外のまま返す (途中で止まる)。
+         *  接続の設定を最初に外す = 途中で止まっても、残りの物がどこへも送られない。拡張の id の控えは最後 = それまで拡張の鍵を見分けられる */
+        static wipe(keep) {
+            const order = (k) => (k === 'bookshelf_sync' ? 0 : k === PLUGIN_IDS_KEY ? 3 : (entryOf(k) || {}).kind === 'sync' ? 1 : 2);
+            DeviceKeys.ownKeys().filter((k) => k !== keep).sort((a, b) => order(a) - order(b)).forEach((key) => localStorage.removeItem(key));
+        }
+
+        /** 取り直せる保存先の写しだけを外して、空きを作る */
+        static dropCopies() { allKeys().filter((k) => /^virtualBookshelf_(hubEtagCache|ghShaCache)_/.test(k)).forEach(remove); }
+
+        /** 保存先に届いていない物の数。本・本棚・ひとことは印が1つだけなので、在るかどうかだけ。
+         *  here = この人の物とみなす保存先の印 (読書ノートの書きかけは、鍵に保存先の印が入っている)。others = それ以外の保存先の人の下書きの数
+         * @param {string[]} here @returns {{ changed: boolean, memos: number, articles: number, others: number }} */
+        static unsent(here) {
+            const keys = allKeys();
+            const mine = (k) => here.includes(k.slice(k.indexOf('@') + 1));
+            const memos = keys.filter((k) => k.startsWith(MEMO_DRAFT));
+            const shelved = keys.filter((k) => k.startsWith(SHELF_PREFIX)).map((k) => DeviceKeys._shelf(k.slice(SHELF_PREFIX.length)))
+                .reduce((n, s) => n + Object.keys(s.items).concat(s.more.map((m) => m.key)).filter((k) => k === '' || k.startsWith(ART_DRAFT)).length, 0);
+            return {
+                changed: ['virtualBookshelf_pendingSync', 'virtualBookshelf_syncConflict', 'virtualBookshelf_pendingShelfDeletes'].some((k) => read(k) !== null),
+                memos: memos.filter(mine).length,
+                articles: keys.filter((k) => k.startsWith(ART_DRAFT)).length,
+                others: shelved + memos.filter((k) => !mine(k)).length
+            };
+        }
 
         // よけた控え: { v: 1, at, items: { <元の鍵>: <元の値> }, more: [{ key, value, at }] }。
         // more は、同じ鍵の違う中身が先に在った時の、前の中身 (捨てない)

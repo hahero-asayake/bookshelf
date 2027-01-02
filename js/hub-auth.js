@@ -240,11 +240,16 @@ class HubAuth {
         return { username: data.username, bookshelfBase: data.bookshelfBase };
     }
 
-    static disconnect() {
-        const cfg = SyncConfigManager.load();
+    /** 次に開いた時、Google が前の人を自動で選ばないようにする (ログアウトと、端末のデータを消す時) */
+    static stopAutoSelect() {
         if (window.google && window.google.accounts && window.google.accounts.id) {
             try { window.google.accounts.id.disableAutoSelect(); } catch (_) {}
         }
+    }
+
+    static disconnect() {
+        const cfg = SyncConfigManager.load();
+        HubAuth.stopAutoSelect();
         cfg.hub = {
             apiBase: '', key: '', uid: '', siteId: '', email: null,
             plan: 'free', quotaBytes: 0, usedBytes: 0,

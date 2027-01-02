@@ -4111,14 +4111,24 @@ class VirtualBookshelf {
 
     // ===== 開いた後に保存先が替わったページ (イシュー#1166) =====
     // 判定は SyncConfigManager.pageMoved の1か所。書く所は、その直前に呼ぶ。替わっていたら書かずに、閉じるまで残る知らせを1つ出す。
-    // 自動では読み直さない (打っている途中の字が画面から消えるため)
+    // 自動では読み直さない (打っている途中の字が画面から消えるため)。例外は「この端末のデータを消す」で端末の代が替わった時だけ:
+    // 残す物が無く、前の人の本が画面に見え続けるので、送っている途中の1本を待ってから読み直す (イシュー#1228)
     _watchPageDestination() {
         SyncConfigManager.rememberPage();
         SyncConfigManager.onPageMoved(() => this._showPageMoved());
         SyncConfigManager.onKeyRejected(() => this._onLoginExpired());
-        const check = () => { if (!SyncConfigManager.pageMoved()) this._hidePageMoved(); };
+        const turn = window.DeviceWipe.turn();
+        const check = () => {
+            if (window.DeviceWipe.turn() !== turn) {
+                // フォルダは1件ずつ書くので、途中で切ると半端に残る＝長めに待つ
+                window.DeviceWipe.leave({ writing: this.storage && this.storage._writeTail, waitMs: this.syncMethod === 'local' ? 60000 : 10000 });
+                return;
+            }
+            if (!SyncConfigManager.pageMoved()) this._hidePageMoved();
+        };
         // 打つ前に気づけるように、別のタブで設定が変わった時と、タブが前に出た時にも1回比べる
-        window.addEventListener('storage', (e) => { if (e.key === 'bookshelf_sync' || e.key === null) check(); });
+        window.addEventListener('storage', (e) => { if (e.key === 'bookshelf_sync' || e.key === window.DeviceWipe.KEY || e.key === null) check(); });
+        window.addEventListener('pageshow', (e) => { if (e.persisted) check(); }); // 「戻る」で、控えのページがそのまま出た時
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
     }
 
@@ -10463,6 +10473,7 @@ function fallbackCopyToClipboard(text) {
 
 // Initialize when DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
+    if (window.DeviceWipe.pending()) { window.DeviceWipe.resume(); return; } // 端末のデータを消し終わるまで、アプリも拡張も動かさない (イシュー#1228)
     window.bookshelf = new VirtualBookshelf();
     window.lazyLoader = new LazyLoader();
 
