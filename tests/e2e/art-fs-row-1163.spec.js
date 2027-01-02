@@ -2,12 +2,13 @@
 //   形: 行の高さ105・段 20/28/36・見出しと各行のチェックの左端・「…」と欄の右端・押せる範囲の高さ44 (px は同じ実行の相手と比べる)
 //   チェック: 記事に載せるか (show) だけが変わり、蔵書のひとこと・評価は残る
 //   「…」: 先頭へ・上へ・下へ・末尾へ・ブロックから外す。Esc と枠外はメニューだけを閉じる。キーだけでも同じ
+//   ［元に戻す］: 外す・動かす・並び順を揃える の後に1つだけ出て、本・並び・チェックが戻る。全画面を閉じると一緒に消える
 //   ひとこと: 打ってすぐ描き直しても消えない・別の端末の変更が欄に出る・打っている途中の字と食い違えば衝突の箱で選ぶ
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { createHubStateForTest, failHubWritesForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { prepareOtherDeviceForTest, closeOtherDeviceForTest } from './helpers/gate-device.js';
-import { addBlock, openArtSheet, closeArtSheet, fillArtTitle, getArtBlocks } from './helpers/art-editor.js';
+import { addBlock, openArtSheet, closeArtSheet, fillArtTitle, getArtBlocks, enterArtEdit, openArtPublishFace, editArtBlockForSetup } from './helpers/art-editor.js';
 
 const notesOf = (hub) => JSON.parse(hub.files.get('private/notes.json').content).notes || {};
 const memoOf = (hub, asin) => (notesOf(hub)[asin] || {}).memo ?? '';
@@ -27,13 +28,19 @@ const typeEnd = async (page, asin, s) => { await box(page, asin).press('End'); a
 const shows = (page, key) => getArtBlocks(page).then((bs) => bs.find((b) => b.type === 'shelf').items.map((it) => !!(it.show && it.show[key])));
 
 /** 本を n 冊入れた本棚ブロックの全画面を開く。memo: 全冊に「元1」「元2」… を入れて保存先に届かせておく */
-async function openFs(page, { n = 3, memo = false } = {}) {
+async function openFs(page, { n = 3, memo = false, rate = false } = {}) {
     const hub = createHubStateForTest();
     seedHubDataForTest(hub);
+    if (rate) { // 全冊に評価4 を付けた蔵書から始める
+        const books = JSON.parse(hub.files.get('private/library.json').content).books;
+        hub.files.get('private/notes.json').content = JSON.stringify({ notes: Object.fromEntries(books.map((b) => [b.asin, { memo: '', rating: 4 }])) });
+    }
     await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
     await mockHubForTest(page, hub);
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
+    // 混んだ機械で、［元に戻す］を押す前に8秒の知らせが消えないようにする (渡した長さは __toastMs に残す)
+    await page.evaluate(() => { const t = window.toast; window.toast = (m, o = {}) => { window.__toastMs = o.duration; return t(m, o.action ? { ...o, duration: 60_000 } : o); }; });
     await page.evaluate(() => window.bookshelf.openPublishPagesModal());
     await page.click('#art-new');
     await fillArtTitle(page, '1163 の記事');
@@ -283,6 +290,8 @@ const OPS = {
 for (const [how, op] of Object.entries(OPS)) {
     test(`ひとこと: 打ってすぐ「${how}」で描き直しても、打った字が欄と保存データに残る`, async ({ page }) => {
         const { hub, asins: [a] } = await openFs(page, { memo: true });
+        // 混んだ機械でも「まだ保存していない間に描き直す」順になるように、ひとことの保存の予約 (300ms) だけを延ばす
+        await page.evaluate(() => { const t = window.setTimeout; window.setTimeout = (f, ms, ...r) => t(f, ms === 300 && String(f).includes('_artSettlePendingMemos') ? 4000 : ms, ...r); });
         // 最初に押した瞬間に、打った字がまだ保存データに無かった事も見る (在れば、この試験は何も見ていない)
         await page.evaluate(() => document.addEventListener('click', () => {
             if (window.__pend === undefined) window.__pend = !localStorage.getItem('virtualBookshelf_userData').includes('元1X');
@@ -296,6 +305,226 @@ for (const [how, op] of Object.entries(OPS)) {
         await expect.poll(() => memoOf(hub, a), { timeout: 15_000 }).toBe('元1XY');
     });
 }
+
+// 記事に載る形 (本・並び・チェック)。id も見る＝戻した後が元の本そのもの
+const shelfOf = (page) => getArtBlocks(page).then((bs) => bs.find((b) => b.type === 'shelf').items.map((it) => ({ id: it.id, order: it.order, show: it.show })));
+const undoToast = (page, text) => page.locator('#toast-container .toast', { hasText: text });
+const undo = (page, text) => undoToast(page, text).getByRole('button', { name: '元に戻す' });
+const titleOf = (page, asin) => row(page, asin).locator('.art-fs-ttl').innerText();
+const sortBy = async (page, key) => { await page.locator('.art-fs-sort-btn').click(); await page.locator(`.art-fs-sort-opt[data-sort="${key}"]`).click(); };
+const mode = (page, m) => expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', m);
+
+test.describe('［元に戻す］', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    const UNDO = {
+        '外す': { op: (page, a) => pick(page, row(page, a), 'ブロックから外す'), text: (t) => `「${t}」を外しました。` },
+        '動かす': { op: (page, a) => pick(page, row(page, a), '末尾へ移動'), text: () => '本を移動しました。' },
+        '並び順を揃える': { op: (page) => sortBy(page, 'title'), text: () => '並び順をタイトル順に変更しました。' },
+    };
+    for (const [how, { op, text }] of Object.entries(UNDO)) {
+        test(`${how}: 本・並び・チェックが戻り、その間に打ったひとことは残る`, async ({ page }) => {
+            const { hub, asins } = await openFs(page, { memo: true });
+            const [a, b] = asins;
+            await ck(row(page, a), 'shortMemo').click();
+            await ck(row(page, b), 'rating').click();
+            if (how === '並び順を揃える') { // 題の順と違う並びから始める (同じだと、戻った事を見ていない)
+                await sortBy(page, 'title');
+                await pick(page, page.locator('.art-fs-row').first(), '末尾へ移動');
+            }
+            const title = await titleOf(page, a);
+            const before = await shelfOf(page);
+            await op(page, a);
+            await expect(undoToast(page, text(title))).toBeVisible();
+            expect(await page.evaluate(() => window.__toastMs)).toBe(8000);
+            expect(await shelfOf(page)).not.toEqual(before);
+            await typeEnd(page, b, 'X'); // 知らせが出ている間に打つ
+            await undo(page, text(title)).click();
+            expect(await shelfOf(page)).toEqual(before);
+            expect(await ids(page)).toEqual(before.map((it) => it.id));
+            await expect(ck(row(page, a), 'shortMemo')).toHaveAttribute('aria-checked', 'true');
+            await expect(ck(row(page, b), 'rating')).toHaveAttribute('aria-checked', 'true');
+            await expect(undoToast(page, text(title))).toHaveCount(0);
+            await expect(box(page, b)).toHaveValue('元2X');
+            await typeEnd(page, b, 'Y');
+            await expect.poll(() => asins.map((x) => memoOf(hub, x)), { timeout: 15_000 }).toEqual(['元1', '元2XY', '元3']);
+        });
+    }
+
+    test('知らせは1つだけで、戻るのは最後の操作。操作の後に足した本は消えない', async ({ page }) => {
+        await openFs(page);
+        const [a, b, c] = await ids(page);
+        await pick(page, byId(page, a), '末尾へ移動');
+        await expect(undoToast(page, '本を移動しました。')).toBeVisible();
+        await pick(page, byId(page, b), 'ブロックから外す');
+        await expect(undoToast(page, 'を外しました。')).toBeVisible();
+        await expect(page.locator('#toast-container .toast-action')).toHaveCount(1);
+        await page.locator('#art-blocks .art-shelf-add').click();
+        await page.locator('#art-drawer-list .art-drawer-item').first().click(); // 下の方の本は、知らせが重なって押せない
+        await expect(page.locator('.art-fs-row')).toHaveCount(3);
+        const added = (await ids(page))[2];
+        await closeArtSheet(page);
+        await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
+        await undo(page, 'を外しました。').click();
+        expect(await ids(page)).toEqual([b, c, a, added]);
+        await expect(more(byId(page, b)), 'フォーカスは戻した本へ').toBeFocused();
+    });
+
+    test('「見出しのチェック」の［元に戻す］も、チェックだけを戻す', async ({ page }) => {
+        const { asins: [a] } = await openFs(page);
+        await ck(row(page, a), 'rating').click();
+        const before = await shelfOf(page);
+        await ck(head(page), 'rating').click();
+        await undo(page, '3冊に適用しました').click();
+        expect(await shelfOf(page)).toEqual(before);
+        await expect(ck(head(page), 'rating')).toHaveAttribute('aria-checked', 'mixed');
+    });
+
+    for (const how of ['完了', 'キャンセル']) {
+        test(`「${how}」で閉じると、知らせも一緒に消える`, async ({ page }) => {
+            await openFs(page);
+            await page.locator('#art-fs-done').click();
+            await mode(page, 'edit');
+            const blk = (await getArtBlocks(page)).find((x) => x.type === 'shelf');
+            await editArtBlockForSetup(page, blk.id);
+            const before = await shelfOf(page);
+            await pick(page, byId(page, before[0].id), 'ブロックから外す');
+            await expect(undoToast(page, 'を外しました。')).toBeVisible();
+            if (how === '完了') await page.locator('#art-fs-done').click();
+            else {
+                await page.locator('#art-fs-cancel').click();
+                await page.getByRole('button', { name: '編集を続ける' }).click();
+                await expect(undoToast(page, 'を外しました。'), '閉じなかった時は残る').toBeVisible();
+                await page.locator('#art-fs-cancel').click();
+                await page.getByRole('button', { name: '変更を破棄' }).click();
+            }
+            await mode(page, 'edit');
+            await expect(page.locator('#toast-container .toast-action')).toHaveCount(0);
+            if (how === 'キャンセル') expect(await shelfOf(page)).toEqual(before);
+            else expect((await shelfOf(page)).map((it) => it.id)).toEqual(before.slice(1).map((it) => it.id));
+        });
+    }
+
+    test('「キャンセル」で、開いた時の本・並び・チェックに戻る', async ({ page }) => {
+        const { asins: [a, b, c] } = await openFs(page);
+        await ck(row(page, a), 'shortMemo').click();
+        await page.locator('#art-fs-done').click();
+        await mode(page, 'edit');
+        const before = await shelfOf(page);
+        await editArtBlockForSetup(page, (await getArtBlocks(page)).find((x) => x.type === 'shelf').id);
+        await pick(page, row(page, a), '末尾へ移動');
+        await pick(page, row(page, b), 'ブロックから外す');
+        await sortBy(page, 'title');
+        await ck(row(page, c), 'rating').click();
+        await ck(head(page), 'shortMemo').click();
+        await page.locator('#art-fs-cancel').click();
+        await page.getByRole('button', { name: '変更を破棄' }).click();
+        await mode(page, 'edit');
+        expect(await shelfOf(page)).toEqual(before);
+    });
+
+    test('公開の面のタグの ×: 外した知らせの［元に戻す］で元の位置へ戻る', async ({ page }) => {
+        // タグの入力欄は、切り替え artTagRow が '0' の前の形にだけ在る
+        const hub = createHubStateForTest();
+        seedHubDataForTest(hub);
+        await seedHubLoginForTest(page, hub, { method: 'hub', library: false });
+        await mockHubForTest(page, hub);
+        await page.addInitScript(() => { localStorage.setItem('bookshelf.flag.artTagRow', '0'); localStorage.setItem('bookshelf.flag.artFinish', '0'); });
+        await bootAppForTest(page);
+        await waitForHubStartupForTest(page);
+        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
+        await page.click('#art-new');
+        await enterArtEdit(page);
+        await openArtPublishFace(page);
+        for (const t of ['赤', '青', '緑']) { await page.locator('#art-tag-input').fill(t); await page.locator('#art-tag-input').press('Enter'); }
+        const tags = page.locator('#art-tags .art-tag');
+        await expect(tags).toHaveText([/^赤/, /^青/, /^緑/]);
+        await tags.nth(1).locator('.art-tag-x').click();
+        await expect(tags).toHaveText([/^赤/, /^緑/]);
+        await undo(page, '「青」を外しました。').click();
+        await expect(tags).toHaveText([/^赤/, /^青/, /^緑/]);
+        await expect(undoToast(page, '「青」を外しました。')).toHaveCount(0);
+    });
+});
+
+test('チェックを外して「完了」の後も、保存データに蔵書のひとことと評価が残る', async ({ page }) => {
+    const { hub, asins } = await openFs(page, { memo: true, rate: true });
+    const before = asins.map((a) => notesOf(hub)[a]);
+    expect(before.map((n) => [n.memo, n.rating])).toEqual([['元1', 4], ['元2', 4], ['元3', 4]]);
+    for (const key of ['shortMemo', 'rating']) { await ck(head(page), key).click(); await ck(head(page), key).click(); }
+    expect([await shows(page, 'shortMemo'), await shows(page, 'rating')].flat()).toEqual(Array(6).fill(false));
+    await typeEnd(page, asins[2], 'X'); // 保存をもう1回走らせて、残っている事を見る
+    await page.locator('#art-fs-done').click();
+    await mode(page, 'edit');
+    await expect.poll(() => memoOf(hub, asins[2]), { timeout: 15_000 }).toBe('元3X');
+    expect(asins.map((a) => notesOf(hub)[a].rating)).toEqual([4, 4, 4]);
+    expect(asins.slice(0, 2).map((a) => memoOf(hub, a))).toEqual(['元1', '元2']);
+});
+
+for (const how of ['完了', 'キャンセル', 'その行を外す']) {
+    test(`ひとこと: 打ってすぐ「${how}」でも、打った字が蔵書に残る`, async ({ page }) => {
+        const { hub, asins: [a] } = await openFs(page, { memo: true });
+        await typeEnd(page, a, 'X');
+        if (how === 'その行を外す') {
+            await pick(page, row(page, a), 'ブロックから外す');
+            await undo(page, 'を外しました。').click();
+            await expect(box(page, a)).toHaveValue('元1X');
+        } else {
+            await page.locator(how === '完了' ? '#art-fs-done' : '#art-fs-cancel').click();
+            if (how === 'キャンセル') await page.getByRole('button', { name: '変更を破棄' }).click(); // 本を足してあるので聞かれる
+            await mode(page, 'edit');
+        }
+        await expect.poll(() => memoOf(hub, a), { timeout: 15_000 }).toBe('元1X');
+    });
+}
+
+test.describe('「保存済み」', () => {
+    const saved = (page, asin) => row(page, asin).locator('.art-fs-saved');
+    test('保存が終わったら打った欄の右端に出て、次に打つと消える。描き直しても残り、開き直すと出ない', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const { asins: [a, b] } = await openFs(page);
+        await expect(page.locator('.art-fs-saved:visible')).toHaveCount(0);
+        await box(page, a).fill('とても長いひとことを欄の幅より長く書いて、末尾が隠れないかを見る');
+        await expect(saved(page, a)).toBeVisible();
+        await expect(saved(page, a)).toHaveText('保存済み');
+        await expect(saved(page, b)).toBeHidden();
+        const g = await row(page, a).evaluate((el) => {
+            const [i, s] = [el.querySelector('.art-fs-memo'), el.querySelector('.art-fs-saved')];
+            const [ib, sb] = [i.getBoundingClientRect(), s.getBoundingClientRect()];
+            return { right: ib.right - sb.right, top: sb.top - ib.top, bottom: ib.bottom - sb.bottom, pad: parseFloat(getComputedStyle(i).paddingRight), w: sb.width, size: getComputedStyle(s).fontSize, end: i.scrollWidth - i.clientWidth - i.scrollLeft };
+        });
+        expect(g).toMatchObject({ right: 10, top: 1, bottom: 1, size: '12px' });
+        expect(g.pad, '字は「保存済み」の下まで続かない').toBeGreaterThanOrEqual(g.w + g.right);
+        expect(Math.abs(g.end), '打っている末尾が見える').toBeLessThanOrEqual(1);
+        await ck(row(page, a), 'rating').click();
+        await expect(saved(page, a)).toBeVisible();
+        await box(page, a).press('End');
+        // 押した瞬間に消える (次の保存でまた出るので、打った直後の形を見る)
+        await page.evaluate((x) => { const i = document.querySelector(`.art-fs-memo[data-asin="${x}"]`); i.addEventListener('input', () => { window.__savedOnType = getComputedStyle(i.parentElement.querySelector('.art-fs-saved')).display; }); }, a);
+        await page.keyboard.type('Y');
+        expect(await page.evaluate(() => window.__savedOnType)).toBe('none');
+        await expect(saved(page, a)).toBeVisible();
+        await page.locator('#art-fs-done').click();
+        await mode(page, 'edit');
+        await editArtBlockForSetup(page, (await getArtBlocks(page)).find((x) => x.type === 'shelf').id);
+        await expect(box(page, a)).toBeVisible();
+        await expect(page.locator('.art-fs-saved:visible')).toHaveCount(0);
+    });
+
+    test('保存先へ書けない間は出さない', async ({ page }) => {
+        const { hub, asins: [a, b] } = await openFs(page);
+        failHubWritesForTest(hub);
+        await box(page, a).fill('一つ目');
+        await expect(page.locator('#app-status-bar [data-sync-failure]')).toBeAttached({ timeout: 15_000 });
+        await expect(saved(page, a), '送れなかったら引っ込める').toBeHidden();
+        await box(page, b).fill('二つ目');
+        await expect.poll(() => page.evaluate(() => localStorage.getItem('virtualBookshelf_userData').includes('二つ目'))).toBe(true);
+        await expect(saved(page, b)).toBeHidden();
+        hub.failWrites = false;
+        await page.locator('#app-status-bar [data-status-action="retry-sync"]').dispatchEvent('click');
+        await expect.poll(() => [a, b].map((x) => memoOf(hub, x)), { timeout: 15_000 }).toEqual(['一つ目', '二つ目']);
+        await expect(saved(page, b), '送り直せたら出る').toBeVisible();
+    });
+});
 
 test('ひとこと: 同じ本を2行に置いた時は、片方に打つともう片方の欄も同じ字になる', async ({ page }) => {
     const { hub, asins: [a] } = await openFs(page, { n: 1, memo: true });

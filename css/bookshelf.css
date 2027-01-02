@@ -8994,6 +8994,13 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .art-item-menu .h-icon { margin: 0; color: inherit; }
 .art-item-menu-sep { height: 1px; margin: 4px 0; background: var(--line); }
 .art-fs-in .art-fs-memo { height: 36px; margin: 0; box-sizing: border-box; border-color: var(--line-ctl); border-radius: 8px; padding: 0 10px; font-size: 16px; font-family: inherit; }
+/* 欄の右端の「保存済み」。字は欄の下まで続かない (右の余白を足す)・押すと欄に入る */
+.art-fs-in { position: relative; }
+.art-fs-saved { display: none; position: absolute; top: 1px; right: 10px; height: 34px; line-height: 34px; font-size: 12px; color: var(--fg2); pointer-events: none; }
+.art-fs-in.is-saved .art-fs-saved { display: block; }
+/* 保存先へ送れていない間は「保存済み」と出さない (ui-standards FB-05)。送り直せたらまた見える */
+#art-edit-view.is-unsent .art-fs-in.is-saved .art-fs-saved { display: none; }
+.art-fs-in.is-saved .art-fs-memo { padding-right: 64px; }
 @media (max-width: 359.98px) {
     .art-fs-au { visibility: hidden; } /* 入る幅が約22 で読めない。場所は残す＝チェックの左端を見出しとそろえる */
     .art-fs-bulk-lbl b { font-size: 12px; }

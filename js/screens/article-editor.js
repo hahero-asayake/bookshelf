@@ -660,6 +660,7 @@ class _ArticleEditorMethods {
     // 編集中の変更はここで保存してから一覧へ戻す (②指示「編集中に一覧へ戻る時は保存してから戻る」)。
     // skipSave: 削除直後 (_artEditingId が既に削除済みの記事を指す) は保存するとエラーになるため呼び出し元が true を渡す。
     _artShowList({ skipSave = false } = {}) {
+        this._artDropUndoToast();
         this._artStatesStale = true; // 公開待ちの記事は、一覧を開くたびに1回読み直す (イシュー#1137)
         this._artEntryRoute = null; // イシュー#771 ②: 一覧に出たら入口の控えは消す (以後は一覧から開いた記事と同じ)
         this._artCloseSheet(); // ビュー切替でボトムシートも畳む (開いていなければ no-op)
@@ -2684,6 +2685,8 @@ class _ArticleEditorMethods {
         if (!b) return;
         this._artFsBlockId = blockId;
         this._artFsSnapshot = JSON.stringify(b);
+        this._artMemoSaved = new Set(); // 開いた時は「保存済み」を出さない
+        this._artWatchUnsent();
         if (b.type === 'shelf') this._artActiveShelfBlockId = blockId;
         if (b.type === 'book' && !b.asin) this._artPendingBookBlockId = blockId;
         const t = document.getElementById('art-fs-title');
@@ -2782,7 +2785,7 @@ class _ArticleEditorMethods {
             if (changed) {
                 const type = blocks[i].type;
                 const message = type === 'shelf'
-                    ? 'この本棚で行った変更（並び替え・追加・削除）を取り消します。\nひとことは本ごとに保存済みのため残ります。'
+                    ? 'この本棚で行った変更（並び替え・追加・削除）を取り消します。\nひとことは本ごとに保存しているため残ります。'
                     : type === 'book'
                         ? 'この本で行った変更を取り消します。'
                         : 'この文章で行った変更を取り消します。'; // イシュー#276 step3: 文章ブロック (EasyMDE) も同じ確認に揃える
@@ -2796,6 +2799,8 @@ class _ArticleEditorMethods {
                 if (!ok) return false; // 閉じなかった
             }
         }
+        this._artDropUndoToast(); // 閉じる事が決まった後 (「編集を続ける」なら残す)・イシュー#1163
+        this._artBulkUndo = null;
         // X3(イシュー#529・A-c): art-sheet(本棚ブロックの引き出し)も一緒に積まれていれば、1回の
         // applyで両方を畳む(nav.closeArtFsSheet・unwind:true)。個別closeを2回呼ぶとgoが重ねがけに
         // なり画面が壊れる副作用があった(#528 step4で実測)ため避ける。戻る由来(fromHistory)は
@@ -2886,6 +2891,7 @@ class _ArticleEditorMethods {
         this._artPendingBookBlockId = null;
         this._artActiveShelfBlockId = null;
         this._artShelfSel = {};
+        this._artDropUndoToast();
         this._artBulkUndo = null;
         this._artBlockUndo = null; // D (イシュー#276): ブロック削除の Undo トースト。エディタを開き直したら破棄する
         this._artCollapsed = new Set(); // 畳み状態はエディタを開いている間だけのUI状態 (保存しない・イシュー#230)
@@ -3255,9 +3261,19 @@ class _ArticleEditorMethods {
         ).join('');
         ul.querySelectorAll('.art-tag').forEach(li => {
             li.querySelector('.art-tag-x').addEventListener('click', () => {
-                this._artDraft.tags.splice(Number(li.dataset.idx), 1);
+                const draft = this._artDraft;
+                const at = Number(li.dataset.idx);
+                const [label] = draft.tags.splice(at, 1);
                 this._artRenderTags();
                 this._artScheduleSave();
+                this._artToastUndo(`「${label}」を外しました。`, () => {
+                    if (this._artDraft !== draft) return;
+                    const tags = draft.tags || (draft.tags = []);
+                    if (tags.some(t => this._artTagKey(t) === this._artTagKey(label))) return; // その間に付け直した
+                    tags.splice(Math.min(at, tags.length), 0, label);
+                    this._artRenderTags();
+                    this._artScheduleSave();
+                });
             });
         });
     }
@@ -3875,39 +3891,67 @@ class _ArticleEditorMethods {
         return this._artShelfSel[blockId];
     }
 
-    // 一括適用 (選択式メモ表示・選択式並び順) の直前の状態を1段だけ保持する (イシュー#55: Undo は確認ダイアログに勝る、Nielsen #3)。
-    // 次の一括適用が来ると上書きされる (多段 Undo はスコープ外)。
+    // 本棚ブロックの本・並び・チェックを変える直前の状態を1段だけ保持する (イシュー#55: Undo は確認ダイアログに勝る、Nielsen #3)。
+    // 一括適用・外す・動かす・並び順を揃える、で同じ控えを使い、次の操作が来ると上書きする (多段 Undo はスコープ外)。
+    // ひとことの文は蔵書の物なので控えない＝元に戻しても、その間に打った字は残る (イシュー#1163)
     _artSnapshotBulk(blockId, block) {
         this._artBulkUndo = {
             blockId,
-            items: (block.items || []).map(it => ({ id: it.id, order: it.order, show: { ...(it.show || { shortMemo: false, rating: false }) } }))
+            items: (block.items || []).map(it => (it.show ? { ...it, show: { ...it.show } } : { ...it }))
         };
     }
 
-    _artToastBulkApplied(count) {
-        window.toast(`${count}冊に適用しました`, {
-            type: 'success',
-            action: { label: '元に戻す', onClick: () => this._artUndoBulk() },
-            duration: 8000
-        });
+    // 本棚ブロックの知らせと［元に戻す］。itemId: 戻した後に見せる本
+    _artToastShelfUndo(text, itemId = null) {
+        this._artToastUndo(text, () => this._artUndoBulk(itemId), this._artBulkUndo.blockId);
     }
 
-    _artUndoBulk() {
+    _artToastBulkApplied(count) {
+        this._artToastShelfUndo(`${count}冊に適用しました`);
+    }
+
+    // ［元に戻す］付きの知らせは1つだけ出す (控えが1段なので、前の知らせのボタンを残すと別の操作を戻してしまう・イシュー#1163)
+    _artToastUndo(text, onUndo, blockId = null) {
+        this._artDropUndoToast();
+        const el = window.toast(text, {
+            type: 'success',
+            action: { label: '元に戻す', onClick: () => { this._artUndoToast = null; onUndo(); } },
+            duration: 8000
+        });
+        this._artUndoToast = { el, blockId };
+    }
+
+    // 戻す相手が無くなる時 (全画面を閉じた・ブロックを消した・記事から離れた) に、知らせごと消す。blockId を渡すとそのブロックの分だけ
+    _artDropUndoToast(blockId = null) {
+        const t = this._artUndoToast;
+        if (!t || (blockId && t.blockId !== blockId)) return;
+        t.el.remove();
+        this._artUndoToast = null;
+    }
+
+    _artUndoBulk(itemId = null) {
         const undo = this._artBulkUndo;
-        if (!undo) return;
-        const block = this._artFindBlock(undo.blockId);
-        if (block) {
-            const snapById = new Map(undo.items.map(it => [it.id, it]));
-            (block.items || []).forEach(it => {
-                const snap = snapById.get(it.id);
-                if (!snap) return;
-                it.order = snap.order;
-                it.show = { ...snap.show };
-            });
-            this._artRenderBlocks();
-            this._artScheduleSave();
-        }
         this._artBulkUndo = null;
+        const block = undo && this._artFindBlock(undo.blockId);
+        if (!block) return;
+        // 操作の後に足した本は控えに無い。消さずに末尾へ残す
+        const had = new Set(undo.items.map(it => it.id));
+        const added = (block.items || []).filter(it => !had.has(it.id)).sort((a, b) => a.order - b.order);
+        const base = undo.items.reduce((m, it) => Math.max(m, it.order + 1), 0);
+        added.forEach((it, i) => { it.order = base + i; });
+        block.items = [...undo.items, ...added];
+        this._artRenderBlocks();
+        this._artRenderDrawer();
+        const row = itemId && document.querySelector(`#art-blocks .art-fs-row[data-item-id="${CSS.escape(itemId)}"]`);
+        if (row) {
+            row.scrollIntoView({ block: 'nearest' });
+        }
+        // 押した［元に戻す］は消えるので、戻した本の「…」(並び順の時は「並び順を揃える」) へ移る
+        if (document.activeElement && document.activeElement.closest('.toast')) {
+            const next = row ? row.querySelector('.art-fs-more') : document.querySelector('#art-blocks .art-fs-sort-btn');
+            if (next) next.focus({ preventScroll: true });
+        }
+        this._artScheduleSave();
     }
 
     // イシュー#276 step3: 文章ブロックの全画面 (EasyMDE)。中身は _artOpenTextFsEditor が
@@ -3958,13 +4002,14 @@ class _ArticleEditorMethods {
             const au = Array.isArray(author) ? author.join('、') : author;
             const ck = (key) => this._artFsCheck(key, show[key] ? 'true' : 'false', 'art-item-show-toggle',
                 (label) => `${label}：${title}`, ` data-asin="${esc(it.asin)}" aria-describedby="art-item-tooltip"`);
+            const saved = this._artMemoSaved && this._artMemoSaved.has(it.asin) ? ' is-saved' : '';
             return `<div class="art-shelf-item art-fs-row" data-item-id="${esc(it.id)}">
                 <div class="art-fs-cover">${cover}</div>
                 <button type="button" class="art-fs-grip" title="並べ替え" aria-label="${esc(title)}を並べ替え">${ic('grip-vertical', 14)}</button>
                 <div class="art-fs-t"><div class="art-fs-ttl">${esc(title)}</div>${excluded ? this._artExcludedMark() : ''}</div>
                 <div class="art-fs-l2"><span class="art-fs-au">${esc(au)}</span>${ck('shortMemo')}${ck('rating')}</div>
                 <button type="button" class="art-fs-more" aria-haspopup="menu" aria-expanded="false" aria-controls="art-item-menu" title="操作" aria-label="${esc(title)}の操作">${ic('more-horizontal', 16)}</button>
-                <div class="art-fs-in"><input type="text" class="art-fs-memo" data-asin="${esc(it.asin)}" value="${esc(memo)}" placeholder="ひとことを入力" aria-label="${esc(title)}のひとこと"></div>
+                <div class="art-fs-in${saved}"><input type="text" class="art-fs-memo" data-asin="${esc(it.asin)}" value="${esc(memo)}" placeholder="ひとことを入力" aria-label="${esc(title)}のひとこと"><span class="art-fs-saved">保存済み</span></div>
             </div>`;
         }).join('');
         // イシュー#530(1)でのis-single(1冊だけを旧「本」ブロックと同じ大きさで見せるCSS分岐)撤去は残す
@@ -4003,9 +4048,9 @@ class _ArticleEditorMethods {
                 sortBtn.setAttribute('aria-expanded', String(!sortOpts.hidden));
             });
             sortOpts.querySelectorAll('.art-fs-sort-opt').forEach(b => b.addEventListener('click', () => {
+                this._artSnapshotBulk(block.id, block);
                 this._artSortShelfItems(block, b.dataset.sort, null);
-                this._artRenderBlocks();
-                this._artScheduleSave();
+                this._artToastShelfUndo(`並び順を${b.textContent}に変更しました。`);
             }));
         }
         el.querySelectorAll('.art-fs-memo').forEach(inp => this._artBindMemoInput(inp));
@@ -4076,9 +4121,39 @@ class _ArticleEditorMethods {
         inp.addEventListener('compositionend', () => { inp.memoComposing = false; });
         inp.addEventListener('input', () => {
             this._artScheduleMemoSave(asin, inp.value);
+            this._artMarkMemoSaved(asin, false);
             // 同じ本を2行に置いた時は、もう1つの欄も同じ字にする (古い字のまま残すと、そこへ打った時に消える)
             document.querySelectorAll(`.art-fs-memo[data-asin="${CSS.escape(asin)}"]`).forEach(o => { if (o !== inp) o.value = inp.value; });
         });
+    }
+
+    // 本棚の行の欄の右端の「保存済み」(イシュー#1163・設計書24 L-4)。次に打つまで出しておく・描き直しても残す
+    _artMarkMemoSaved(asin, on) {
+        if (!this._artMemoSaved) this._artMemoSaved = new Set();
+        if (on) this._artMemoSaved.add(asin); else this._artMemoSaved.delete(asin);
+        document.querySelectorAll(`.art-fs-in > .art-fs-memo[data-asin="${CSS.escape(asin)}"]`).forEach(inp => {
+            const atEnd = inp === document.activeElement && inp.selectionStart === inp.value.length;
+            inp.parentElement.classList.toggle('is-saved', on);
+            if (atEnd) inp.scrollLeft = inp.scrollWidth; // 長い文の末尾とカーソルが「保存済み」の下に入らないように
+        });
+    }
+
+    // 保存先へ送れていない間 (状態バーに保存の失敗の行が在る間) の印を、記事を書く画面に付ける
+    _artWatchUnsent() {
+        const bar = document.getElementById('app-status-bar');
+        const view = document.getElementById('art-edit-view');
+        if (!bar || !view || this._artUnsentWatch) return;
+        const mark = () => view.classList.toggle('is-unsent', !!bar.querySelector('[data-sync-failure]'));
+        this._artUnsentWatch = new MutationObserver(mark);
+        this._artUnsentWatch.observe(bar, { childList: true, subtree: true });
+        mark();
+    }
+
+    // 本の詳細の保存の字と同じ時機 (saveNote が終わった時) に出す。保存先へ書けない間は出さない (ui-standards FB-05)
+    _artMemoSavedNow(asin) {
+        if (this._artMemoTimers && this._artMemoTimers.has(asin)) return; // もう次の字を打っている
+        // 送って失敗した時は css が隠す (_artWatchUnsent の印が在る間だけ。送り直せたらまた見える)
+        if (this._isSyncReady() && !SyncConfigManager.conflict()) this._artMarkMemoSaved(asin, true);
     }
 
     _artRenderShelfBlock(b, index) {
@@ -4520,6 +4595,7 @@ class _ArticleEditorMethods {
         const [removed] = blocks.splice(i, 1);
         if (this._artActiveShelfBlockId === blockId) this._artActiveShelfBlockId = null;
         if (this._artShelfSel) delete this._artShelfSel[blockId];
+        this._artDropUndoToast(blockId);
         this._artRenderBlocks();
         this._artRenderDrawer();
         this._artScheduleSave();
@@ -4614,6 +4690,8 @@ class _ArticleEditorMethods {
         const removing = op === 'remove';
         const to = removing ? -1 : ({ first: 0, up: from - 1, down: from + 1, last: items.length - 1 }[op] ?? op);
         if (!removing && (to < 0 || to >= items.length || to === from)) return false;
+        const inFs = this._artFsBlockId === block.id;
+        if (inFs) this._artSnapshotBulk(block.id, block);
         const [item] = items.splice(from, 1);
         if (removing) this._artShelfSelSet(block.id).delete(itemId);
         else items.splice(to, 0, item);
@@ -4623,6 +4701,10 @@ class _ArticleEditorMethods {
         if (removing) this._artRenderDrawer();
         else document.querySelector(`#art-blocks .art-fs-row[data-item-id="${CSS.escape(itemId)}"]`)?.scrollIntoView({ block: 'nearest' });
         this._artScheduleSave();
+        if (inFs) {
+            const { book } = this._artBookState(item.asin);
+            this._artToastShelfUndo(removing ? `「${book ? book.title : item.asin}」を外しました。` : '本を移動しました。', itemId);
+        }
         return true;
     }
 
@@ -5692,7 +5774,7 @@ class _ArticleEditorMethods {
             const seq = this._syncOkSeq || 0;
             const prev = this._artMemoEdits.get(asin);
             if (!prev || prev.seq !== seq) this._artMemoEdits.set(asin, { seq, from: this.bookshelfManager.resolveMemo(asin) || '' });
-            this.saveNote(asin, value);
+            this.saveNote(asin, value).then(() => this._artMemoSavedNow(asin));
             document.querySelectorAll(`.art-fs-memo[data-asin="${CSS.escape(asin)}"]`).forEach(i => { i.memoBase = value; });
         });
         // 短文メモの有無で絞っている時は当て直す (イシュー#982 K8・後ろの一覧は打っている欄とは別の面)
@@ -6176,6 +6258,7 @@ class _ArticleEditorMethods {
         for (const k of PublishArticleStore.EDIT_FIELDS) { if (snap[k] === undefined) delete draft[k]; else draft[k] = snap[k]; }
         // 消えたブロックを指す途中の状態を持ち越さない
         this._artBlockUndo = null;
+        this._artDropUndoToast();
         this._artBulkUndo = null;
         this._artActiveShelfBlockId = null;
         this._artPendingBookBlockId = null;
