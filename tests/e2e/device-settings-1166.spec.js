@@ -108,12 +108,12 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             expect((st.excludedBooks || []).map((b) => b.title), '端末の除外した本の書誌').toEqual([EXCLUDED.title]);
         };
 
-        for (const [what, dev] of [['除外した本だけ', { excluded: true }], ['本と、除外した本', { books: 2, excluded: true }]]) {
-            test(`除外・印が無い・端末に${what}が在る: 数を書かない「データ」の箱で聞き、［保存する］で番号と書誌が両方に残る`, async ({ page }) => {
+        for (const [what, dev, name, list] of [['除外した本だけ', { excluded: true }, '除外した本', '除外した本 1冊'], ['本と、除外した本', { books: 2, excluded: true }, 'データ', '本 2冊、除外した本 1冊']]) {
+            test(`除外・印が無い・端末に${what}が在る: 「${list}」と書いた箱で聞き、［保存する］で番号と書誌が両方に残る`, async ({ page }) => {
                 const { hub } = await prepare(page, { mark: 'none', device: dev, account: 'empty' });
                 await login(page);
-                await expect(box(page).locator('.cfm-title')).toHaveText('この端末のデータを、Asayake アカウントに保存しますか？', WAIT);
-                expect((await box(page).locator('.cfm-message').innerText()).replace(/\s+/g, ' ').trim()).toBe(`この端末のデータを、${B}に保存します。 保存しない時、データはこの端末の中だけに残ります。`);
+                await expect(box(page).locator('.cfm-title')).toHaveText(`この端末の${name}を、Asayake アカウントに保存しますか？`, WAIT);
+                expect((await box(page).locator('.cfm-message').innerText()).replace(/\s+/g, ' ').trim()).toBe(`この端末の${list}を、${B}に保存します。 保存しない時、${name}はこの端末の中だけに残ります。`);
                 await box(page).locator('.cfm-ok').click();
                 await expect.poll(() => (json(hub, 'private/exclusions.json').excludedASINs || []).length, WAIT).toBe(1);
                 await settle(page);
@@ -145,6 +145,7 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
                 if (how !== 'ログインしただけ') {
                     await applyHub(page);
                     await expect(box(page).locator('.cfm-title')).toHaveText('別のアカウントで使っていたデータを、このアカウントに入れますか？', WAIT);
+                    await expect(box(page).locator('.cfm-message')).toContainText('別のアカウントで使っていた除外した本 1冊があります。');
                     if (how === '［キャンセル］') await box(page).locator('.cfm-cancel').click();
                     else await page.keyboard.press('Escape');
                     await expectToast(page, DECLINED);

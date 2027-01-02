@@ -110,7 +110,18 @@ test('@gate J7-4 アカウントを削除してから同じ Google アカウン�
         await tapToAccountSettings(page);
         await page.locator('#account-consent-check').check();
         await page.getByRole('button', { name: 'Google でログイン（模擬）' }).tap();
-        // ログインの後の表示に変わるのを待つ。(Google のログインボタンはアカウントの1か所だけ・イシュー#1113)
+    });
+
+    await test.step('確認: アカウントに保存データが無いので、この端末の本を保存するかを聞かれる (退会の前のデータは戻らない)', async () => {
+        await expect(page.locator('.cfm-overlay .cfm-title')).toHaveText('この端末のデータを、Asayake アカウントに保存しますか？');
+        await expect(page.locator('.cfm-overlay .cfm-message')).toContainText(/この端末の本 \d+冊、/);
+    });
+
+    await test.step('操作: 「保存しない」を押し、設定のアカウントを開く (アプリは再読込する)', async () => {
+        await page.locator('.cfm-overlay button', { hasText: '保存しない' }).tap();
+        await expect(page.locator('.toast', { hasText: '何も送らず、保存先は未設定のままです。' })).toBeVisible();
+        await waitAppReady(page);
+        await tapToAccountSettings(page);
         await expect(page.locator('#account-connected')).toBeVisible();
     });
 
@@ -118,16 +129,5 @@ test('@gate J7-4 アカウントを削除してから同じ Google アカウン�
         await expect(page.locator('#account-email')).toHaveText(EMAIL);
         await expect(page.locator('#account-plan-badge')).toHaveText('無料');
         await expect(page.locator('#account-usage-used')).toHaveText('0 B');
-    });
-
-    await test.step('操作: 同期の設定で、保存先を「Asayake アカウント」にして「変更を適用」を押す (アプリは再読込する)', async () => {
-        await page.locator('#settings-back').tap();   // スマホ幅の設定は、詳細から「←」で一覧へ戻る
-        await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').tap();
-        await page.locator('#sync-method-select').selectOption('hub');
-        await page.locator('#hub-use-btn').tap();
-    });
-
-    await test.step('確認: ハブには保存データが無いと表示される (退会の前のデータは戻らない)', async () => {
-        await expect(page.locator('.cfm-overlay')).toContainText('Asayake アカウント には保存データがありません');
     });
 });

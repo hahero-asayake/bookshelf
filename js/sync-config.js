@@ -250,17 +250,18 @@ class SyncConfigManager {
     }
 
     /** 端末の物を Asayake アカウントに保存するかを聞く箱の字 (confirmDialog にそのまま渡す)。
-     *  counts = 端末に在る物の数 { books, shelves, notes, excluded }。除外した本が在る時は、数を書かずに「データ」とだけ書く
-     *  (画面に見えない本も入るので、見える数だけを書かない)。無い物は書かない。順は 本・本棚・ひとこと・評価。
+     *  counts = 端末に在る物の数 { books, shelves, notes, excluded }。無い物は書かない。順は 本・本棚・ひとこと・評価・除外した本
+     *  (除外した本は画面に見えないので、入る事を必ず書く)。
      *  mark が 'other' の時は「別のアカウントで使っていた」の形 (otherIsAccount が偽なら「別の保存先で」の言い換え)。
      * @param {{ counts: {books?: number, shelves?: number, notes?: number, excluded?: number}, mark?: string, otherIsAccount?: boolean, email?: string }} a
      * @returns {{ title: string, message: string, okLabel: string, cancelLabel: string }} */
     static destinationPrompt({ counts, mark, otherIsAccount = true, email } = {}) {
-        const c = (counts && counts.excluded > 0) ? {} : (counts || {});
+        const c = counts || {};
         const parts = [];
         if (c.books > 0) parts.push({ name: '本', amount: `${c.books}冊` });
         if (c.shelves > 0) parts.push({ name: '本棚', amount: `${c.shelves}個` });
         if (c.notes > 0) parts.push({ name: 'ひとこと・評価', amount: `${c.notes}件` });
+        if (c.excluded > 0) parts.push({ name: '除外した本', amount: `${c.excluded}冊` });
         const account = `Asayake アカウント${email ? `（${email}）` : ''}`;
         const name = parts.length === 1 ? parts[0].name : 'データ';
         const list = parts.length ? parts.map((p) => `${p.name} ${p.amount}`).join('、') : 'データ';

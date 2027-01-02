@@ -6,11 +6,13 @@
 // 台帳: 本体が localStorage に置く鍵は、全部ここに書く (漏れは tests/unit/device-keys-1166.test.js が落とす)。
 //   content = 人の中身・まだ届いていない物 (よける) / device = 端末の好み / sync = 保存先・印・接続 / cache = 取り直せる写し /
 //   data = 本・本棚・ひとこと・設定 (読込の場合分けが決める)
-// 台帳に無い鍵 (拡張の鍵) は、中身も拡張の名前も知らずに、名前の頭と値の形だけで見分ける (kindOf)。
+// 台帳に無い鍵 (拡張の鍵) は、中身も拡張の名前も知らずに、名前の頭 (決まった3つか、この端末で動かした拡張の id) と値の形だけで見分ける (kindOf)。
 (function () {
     const SHELF_PREFIX = 'bookshelf_shelved_v1:';
     // 端末の content の鍵が、今どの保存先の人の物か。よけてから、端末の印 (virtualBookshelf_syncBase) が新しい保存先に替わるまでの間だけ在る
     const OWNER_KEY = 'bookshelf_keysOwner_v1';
+    // この端末で動かした事の在る拡張の id。手引きの見本の鍵「<拡張の id>:<名前>」を見分けるのに使う
+    const PLUGIN_IDS_KEY = 'bookshelf_pluginIds_v1';
 
     const LEDGER = [
         { prefix: 'bookshelf_art_draft_', kind: 'content' },
@@ -40,6 +42,7 @@
         { key: 'bookshelf_headerIconOverrides_v1', kind: 'device' },
         { key: 'headerLayoutV8', kind: 'device' },
         { key: 'pluginOrderV1', kind: 'device' },
+        { key: PLUGIN_IDS_KEY, kind: 'device' },
         { key: 'bookshelf_import_setup', kind: 'device' },
         { key: 'bookshelf_errReportOff', kind: 'device' },
         { prefix: 'bookshelf.flag.', kind: 'device' },
@@ -54,6 +57,9 @@
     /** 書いて読み返す。同じに読めた時だけ true (書けなければ前の値のまま) */
     const write = (key, value) => { try { localStorage.setItem(key, value); return localStorage.getItem(key) === value; } catch (e) { return false; } };
     const allKeys = () => { try { return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)); } catch (e) { return []; } };
+    const pluginIds = () => { try { const v = JSON.parse(read(PLUGIN_IDS_KEY) || '[]'); return Array.isArray(v) ? v.filter((id) => typeof id === 'string' && id) : []; } catch (e) { return []; } };
+    // 鍵が「<拡張の id><区切り>…」か。区切りまで見る (id が別の名前の頭と重なる時に取り違えない)
+    const isPluginKey = (key) => pluginIds().some((id) => key.startsWith(id) && /^[:._-]/.test(key.slice(id.length)));
     const isOrder = (key) => !!(entryOf(key) || {}).order;
 
     class DeviceKeys {
@@ -62,7 +68,13 @@
         static kindOf(key, value) {
             const e = entryOf(key);
             if (e) return e.kind;
-            return OTHERS.test(key) && !SWITCH.test(String(value == null ? '' : value)) ? 'content' : null;
+            return (OTHERS.test(key) || isPluginKey(key)) && !SWITCH.test(String(value == null ? '' : value)) ? 'content' : null;
+        }
+
+        /** この端末で動かした拡張の id を覚える (js/plugin-loader.js が、拡張を動かす直前に呼ぶ)。外した後も控えが残り得るので消さない */
+        static rememberPlugin(id) {
+            const ids = pluginIds();
+            if (typeof id === 'string' && id && !ids.includes(id)) write(PLUGIN_IDS_KEY, JSON.stringify([...ids, id]));
         }
 
         static contentKeys() { return allKeys().filter((k) => DeviceKeys.kindOf(k, read(k)) === 'content'); }

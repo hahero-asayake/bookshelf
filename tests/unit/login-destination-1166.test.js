@@ -168,15 +168,24 @@ describe('deviceIsAnotherPersons (端末の設定・下書きを渡さない時)
 });
 
 describe('除外した本が在る時の箱の字', () => {
-    it('本の数が在っても、数を書かずに「データ」とだけ書く', () => {
-        for (const counts of [{ excluded: 2 }, { books: 5, shelves: 1, excluded: 2 }]) {
-            const none = SyncConfigManager.destinationPrompt({ counts, mark: 'none' });
-            expect(none.title).toBe('この端末のデータを、Asayake アカウントに保存しますか？');
-            expect(none.message).not.toMatch(/[0-9]/);
-            const other = SyncConfigManager.destinationPrompt({ counts, mark: 'other' });
-            expect(other.title).toBe('別のアカウントで使っていたデータを、このアカウントに入れますか？');
-            expect(other.message + other.okLabel).not.toMatch(/[0-9]/);
-        }
+    const at = (counts, mark) => SyncConfigManager.destinationPrompt({ counts, mark, email: HUB.email });
+    it('除外した本だけ: ほかの内訳と同じ形で、冊数を書く', () => {
+        const none = at({ excluded: 3 }, 'none');
+        expect(none.title).toBe('この端末の除外した本を、Asayake アカウントに保存しますか？');
+        expect(none.message).toBe(`この端末の除外した本 3冊を、${ACCOUNT}に保存します。\n保存しない時、除外した本はこの端末の中だけに残ります。`);
+        const other = at({ excluded: 3 }, 'other');
+        expect(other.title).toBe('別のアカウントで使っていたデータを、このアカウントに入れますか？');
+        expect(other.message).toBe(`この端末には、別のアカウントで使っていた除外した本 3冊があります。\n進むと、${ACCOUNT}に保存します。\nキャンセルすると何も送らず、保存先は未設定のままです。`);
+        expect(other.okLabel).toBe('保存する');
+    });
+    it('本・本棚・ひとことと一緒の時は、内訳の終わりに並べる', () => {
+        const counts = { books: 5, shelves: 1, notes: 2, excluded: 3 };
+        const list = '本 5冊、本棚 1個、ひとこと・評価 2件、除外した本 3冊';
+        expect(at(counts, 'none').title).toBe('この端末のデータを、Asayake アカウントに保存しますか？');
+        expect(at(counts, 'none').message).toContain(`この端末の${list}を、`);
+        expect(at(counts, 'other').title).toBe('別のアカウントで使っていたデータを、このアカウントに入れますか？');
+        expect(at(counts, 'other').message).toContain(`別のアカウントで使っていた${list}があります。`);
+        expect(at({ books: 5, excluded: 3 }, 'other').okLabel, '本だけの字にしない').toBe('保存する');
     });
 });
 

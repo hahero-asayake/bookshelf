@@ -5,6 +5,7 @@ import { test, expect } from './helpers/test-base.js';
 import { MARK, asinOf, prepare, login, logout, applyHub, box, star, ratingIn, settle, destination, toastsOf, filesOf, writesOf, switchAccount, fillAccount } from './helpers/login-destination.js';
 import { escapeOutOfSettings } from './helpers/settings.js';
 import { writePinnedMemo } from './helpers/pinned-memo.js';
+import { docExamplePlugins } from './helpers/plugin-dev-doc.js';
 
 test.setTimeout(150_000);
 test.use({ actionTimeout: 30_000 });
@@ -156,6 +157,46 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             expect(text(hub, shelfFile), '後から作られた本棚のファイル').toContain('後から作られた');
             expect(await shelfOf(page, MARK.account), '戻し終えた控えは消える').toBeNull();
             expect((await shelfOf(page, markB)).items).toMatchObject({ [DRAFT]: draftOf('B'), [MEMO]: 'B-MEMO' });
+        });
+
+        test('手引きの見本の形の鍵 (拡張の id:名前) で A → B → A: 決まった3つの頭で始まらない控えも、B に送らず A に戻る', async ({ page }) => {
+            const KEY = 'draft-save:count', DATA = 'plugins/draft-save/data/count.json';
+            const sample = docExamplePlugins().find((p) => p.id === 'draft-save').plugin;
+            const install = (hub) => Object.entries(sample).forEach(([f, content]) => hub.files.set(`plugins/draft-save/${f}`, { content, etag: `"p-${f}"` }));
+            const loaded = () => page.evaluate(() => JSON.parse(localStorage.getItem('bookshelf_pluginIds_v1') || '[]')).catch(() => []);
+            // A で拡張を動かしてから、届いていない控えを残してログアウトする
+            const { hub } = await prepare(page, { mark: 'same', account: 'data' });
+            install(hub);
+            await login(page);
+            await expect.poll(() => destination(page).catch(() => null), WAIT).toBe('hub');
+            await expect.poll(loaded, WAIT).toContain('draft-save');
+            await settle(page);
+            await logout(page);
+            await putKeys(page, { [KEY]: '7', 'draft-save:on': '1' });
+            const filesA = switchAccount(hub, 'B', new Map());
+            fillAccount(hub, 'B', 3);
+            install(hub);
+            await login(page);
+            await goHub(page);
+            await settle(page);
+            await lookAround(page);
+            expect(text(hub, DATA), '前の人の控えが B に届いた').toBe('');
+            let now = await keysOf(page);
+            expect(now[KEY]).toBeUndefined();
+            expect(now['draft-save:on'], '切り替えだけの値は動かさない').toBe('1');
+            expect((await shelfOf(page, MARK.account)).items).toMatchObject({ [KEY]: '7' });
+            await page.goto('about:blank'); // 記事の一覧を閉じてから、設定へ進む
+            await page.goto('index.html');
+            await settle(page);
+            await logout(page);
+            switchAccount(hub, 'A', filesA);
+            await login(page);
+            await goHub(page);
+            await expect.poll(() => text(hub, DATA), WAIT).toBe('{"count":7}');
+            await settle(page);
+            expect(await shelfOf(page, MARK.account), '戻し終えた控えは消える').toBeNull();
+            now = await keysOf(page);
+            expect(now[KEY], '届いたので、拡張が自分で消した').toBeUndefined();
         });
 
         test('断って未設定に戻った時は、鍵を1つも動かさない', async ({ page }) => {

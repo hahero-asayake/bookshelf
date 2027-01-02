@@ -73,6 +73,31 @@ describe('台帳', () => {
         expect(DeviceKeys.kindOf('bookshelf_sync', '{}')).toBe('sync');
         expect(DeviceKeys.kindOf(SHELF + A, '{}'), 'よけた控えを二重によけない').toBe('sync');
     });
+    it('この端末で動かした拡張の id で始まる鍵 (手引きの見本の形) も、前の人の控えと見る。切り替えの値・id の続きが違う名前は触らない', () => {
+        expect(DeviceKeys.kindOf('my-plugin:count', '3'), '動かす前').toBe(null);
+        DeviceKeys.rememberPlugin('my-plugin');
+        DeviceKeys.rememberPlugin('my-plugin');
+        DeviceKeys.rememberPlugin('');
+        expect(JSON.parse(store.get('bookshelf_pluginIds_v1'))).toEqual(['my-plugin']);
+        for (const k of ['my-plugin:count', 'my-plugin.count', 'my-plugin_count', 'my-plugin-count']) expect(DeviceKeys.kindOf(k, '3')).toBe('content');
+        for (const v of ['0', '1', 'true', 'false', '']) expect(DeviceKeys.kindOf('my-plugin:on', v)).toBe(null);
+        expect(DeviceKeys.kindOf('my-plugins:count', '3'), '別の名前').toBe(null);
+        expect(DeviceKeys.kindOf('my-plugin', '3'), '区切りが無い').toBe(null);
+        expect(DeviceKeys.kindOf('bookshelf_pluginIds_v1', '["my-plugin"]'), '覚えた id はよけない').toBe('device');
+        put({ 'my-plugin:count': '7' });
+        expect(claim()).toBe(true);
+        expect(store.has('my-plugin:count')).toBe(false);
+        expect(shelf(A).items).toEqual({ 'my-plugin:count': '7' });
+        expect(claim({ to: A, mark: B })).toBe(true);
+        expect(store.get('my-plugin:count'), '戻った').toBe('7');
+    });
+    it('覚えた id が壊れていても落ちず、決まった頭だけで見分ける', () => {
+        for (const raw of ['{壊れた', '{"a":1}', '[1,null,""]']) {
+            store.set('bookshelf_pluginIds_v1', raw);
+            expect(DeviceKeys.kindOf('my-plugin:count', '3')).toBe(null);
+            expect(DeviceKeys.kindOf('plugin-x:memo', '本文')).toBe('content');
+        }
+    });
     it('特定の拡張の名前を書かない', () => {
         expect(readFileSync(join(process.cwd(), 'js/device-keys.js'), 'utf8')).not.toMatch(/widget-pack|pinnedMemo|dark-theme|series-grouping/);
     });

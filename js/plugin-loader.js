@@ -337,6 +337,8 @@ class BookshelfPluginLoader {
     async _activatePlugin({ id, manifest }, indexJs) {
         try {
             if (indexJs === null) throw new Error('index.js が見つかりません');
+            // 拡張が端末に置く控えを、別の人に決まる時によけられるように、動かす前に id を覚える (イシュー#1166)
+            window.DeviceKeys?.rememberPlugin(id);
             const blob = new Blob([indexJs], { type: 'application/javascript' });
             const url = URL.createObjectURL(blob);
             let mod, deactivate;
