@@ -5,7 +5,8 @@
 // Surface の close フック (`this._surface().open(id, { close: (o) => this._formBackGuard(...) })`)
 // から「戻る (fromHistory) の時だけ、開いた時から値が変わっていれば confirmDialog で確認する」
 // というパターンを使っている。この部品はそのパターンを汎用化したもので、まだ bookshelf.js の
-// _formBackGuard はこの部品を使わない (次の置き換え段で移す)。
+// _formBackGuard はこの部品を使わない (次の置き換え段で移す)。_formBackGuard は #1181 で、どの閉じ方でも確かめる形に
+// なった (この部品はまだ「戻る」の時だけ)。移す時にそろえる。
 //
 // 確認そのものは window.confirmDialog (js/ui-feedback.js) に委ねる (直呼びにしない)。
 //
@@ -15,7 +16,7 @@
 //   ...
 //   this._surface().open('some-modal-id', {
 //     close: (o) => guard.guard('some-modal-id', o, (oo) => this.closeSomeModal(oo), {
-//       title: '入力した内容を破棄しますか？', message: '戻ると、入力した内容は保存されません。',
+//       title: '入力した内容を破棄しますか？', message: '閉じると、入力した内容は保存されません。',
 //       okLabel: '破棄する', cancelLabel: '編集を続ける', danger: true,
 //     }),
 //   });

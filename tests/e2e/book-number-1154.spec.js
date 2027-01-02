@@ -34,7 +34,7 @@ async function expectRefused(page, number, reason, saved) {
     await expect(page.locator('#manual-asin')).toHaveValue(number);
     await expect(page.locator('#manual-asin')).toBeFocused();
     expect(await savedAsins(page)).toEqual([...saved].sort());
-    await expect(page.locator('#add-book-results')).not.toContainText(number);
+    await expect(page.locator('.toast', { hasText: number })).toHaveCount(0);
 }
 
 test.describe('パソコン', () => {
@@ -55,7 +55,8 @@ test.describe('パソコン', () => {
                 await enter(page, number, `本 ${asin}`);
                 saved.push(asin);
                 await expectSaved(page, saved);
-                await expect(page.locator('#add-book-results')).toContainText(`本 ${asin}`);
+                await expect(page.locator('.toast', { hasText: `「本 ${asin}」を追加しました。` })).toBeVisible();
+                await expect(page.locator('#manual-asin')).toHaveValue('');
             });
         }
         await test.step('登録済みの本を978 の13桁で入れても、2冊にならない', async () => {

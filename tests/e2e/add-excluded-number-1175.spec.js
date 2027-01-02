@@ -20,8 +20,8 @@ const C = { asin: 'B000000003', title: 'フィクスチャの本 3', authors: '�
 const TYPED = { title: '手で打った別の題', authors: '手で打った別の著者' };
 
 const REFUSED = 'この本は「除外した本」にあります。';
-const ADDED = '書籍を追加しました';
-const RESTORED = '元に戻しました';
+const ADDED = 'を追加しました。';
+const RESTORED = `「${A.title}」を元に戻しました。`; // 知らせ (イシュー#1181 で、緑の箱から替えた)
 const UPDATED = '本の情報を更新しました。';
 // 保存は操作の800ms後にまとめて出る。「書かれない」を見る時は、それより長く待ってから読む
 const AFTER_SAVE_MS = 2000;
@@ -117,8 +117,10 @@ async function addByHand(page, asin, { title, authors } = TYPED) {
     await page.locator('#add-manually').click();
 }
 
-async function closeManualAdd(page) {
+/** discard: 打った字が残っている時は、破棄の確かめ (イシュー#1181) に答えて閉じる */
+async function closeManualAdd(page, { discard = false } = {}) {
     await page.locator('#add-book-modal-close').click();
+    if (discard) await page.locator('.cfm-overlay').getByRole('button', { name: '破棄する' }).click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
@@ -132,23 +134,24 @@ async function openExclusions(page) {
 }
 const exclusionRow = (page, asin) => page.locator('#exclusions-list .exclusion-item', { has: page.locator(`.unexclude-btn[data-asin="${asin}"]`) });
 
-/** 断りの箱が出て、「書籍を追加しました」は出ていない。soft＝直す前に、後ろの保存の確かめまで1回で読めるようにする */
+/** 断りの箱が出て、足した知らせは出ていない。soft＝直す前に、後ろの保存の確かめまで1回で読めるようにする */
 async function expectRefused(page) {
     const soft = expect.soft;
     await soft(results(page), '断りの箱').toContainText(REFUSED);
     await soft(results(page), '断りの箱の、除外した本の題').toContainText(A.title);
     await soft(restoreButton(page), '断りの箱の［元に戻す］').toBeVisible();
-    await soft(results(page), '足した知らせ').not.toContainText(ADDED);
+    await soft(toastOf(page, ADDED), '足した知らせ').toHaveCount(0);
 }
 
-/** ［元に戻す］を押すと、箱が「元に戻しました」と元の題に替わる */
+/** ［元に戻す］を押すと、断りの箱が消え、知らせが1つ出て、欄が空になる */
 async function restoreFromBox(page) {
     await restoreButton(page).click({ timeout: 10_000 });
-    await expect(results(page)).toContainText(RESTORED);
-    await expect(results(page), '「元に戻しました」の箱が見えている').toBeVisible();
-    await expect(results(page)).toContainText(A.title);
-    await expect(results(page)).not.toContainText(TYPED.title);
+    await expect(toastOf(page, RESTORED)).toBeVisible();
+    await expect(toastOf(page, RESTORED), '二重に出ない').toHaveCount(1);
+    await expect(results(page)).toBeHidden();
     await expect(restoreButton(page)).toHaveCount(0);
+    for (const id of ['#manual-asin', '#manual-title', '#manual-authors']) await expect(page.locator(id)).toHaveValue('');
+    await expect(page.locator('#manual-asin')).toBeFocused();
 }
 
 // ---- 保存した中身
@@ -275,7 +278,7 @@ for (const { name, use } of [PC, PHONE]) {
             await page.waitForTimeout(AFTER_SAVE_MS);
             expect.soft(await savedOnDevice(page), '断った後の端末の控え').toEqual(DEVICE_EXCLUDED);
 
-            await closeManualAdd(page);
+            await closeManualAdd(page, { discard: true });
             await reloadLocal(page);
             await expect.soft(allShelf(page).locator('.bsr-count'), '読み直した後の「すべての本」の冊数').toHaveText('2');
             expect.soft(await savedOnDevice(page), '読み直した後の端末の控え').toEqual(DEVICE_EXCLUDED);
@@ -305,8 +308,7 @@ test.describe('今までどおり', () => {
         await exclude(page, A, 2);
         await openManualAdd(page);
         await addByHand(page, NEW.asin, NEW);
-        await expect(results(page)).toContainText(ADDED);
-        await expect(results(page)).toContainText(NEW.title);
+        await expect(toastOf(page, `「${NEW.title}」を追加しました。`)).toBeVisible();
         await expect(restoreButton(page)).toHaveCount(0);
         await expectCount(page, 3);
         await closeManualAdd(page);
@@ -331,9 +333,8 @@ test.describe('今までどおり', () => {
         await expect(results(page)).toBeHidden();
 
         await addByHand(page, NEW.asin, NEW);
-        await expect(results(page)).toContainText(ADDED);
-        await expect(results(page)).toContainText(NEW.title);
-        await expect(results(page)).not.toContainText(REFUSED);
+        await expect(toastOf(page, `「${NEW.title}」を追加しました。`)).toBeVisible();
+        await expect(results(page)).toBeHidden();
         await expect(restoreButton(page)).toHaveCount(0);
         await expectCount(page, 3);
         await expect.poll(() => savedOnHub(store)).toEqual({ ...HUB_EXCLUDED, all: [B.asin, C.asin, NEW.asin].sort() });
@@ -374,6 +375,7 @@ test.describe('今までどおり', () => {
         await openExclusions(page);
         await expect(exclusionRow(page, A.asin).locator('.exclusion-title')).toHaveText(A.title);
         await exclusionRow(page, A.asin).locator('.unexclude-btn').click();
+        await expect(toastOf(page, RESTORED)).toHaveCount(1);
         await expect(exclusionRow(page, A.asin)).toHaveCount(0);
         await expectCount(page, 3);
         await expect.poll(() => savedOnHub(store)).toEqual(HUB_BACK);

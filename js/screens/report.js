@@ -16,7 +16,7 @@
 //    this._formBackGuard / this._formSnapTake / this._confirmOpenSettings
 //  - グローバル(script読み込み順で既に存在): document / location / history / sessionStorage / fetch /
 //    SyncConfigManager / toast
-//  - setupEventListeners()(bookshelf.js側に残る)が closeReportModal/_submitReport/_loadReportReview/
+//  - setupEventListeners()(bookshelf.js側に残る)が _requestCloseReport/_submitReport/_loadReportReview/
 //    _reportReviewAct を this.xxx で配線する・_navReopen(bookshelf.js側)が openReportModal(st.url) を
 //    'report-modal' の開き直し先として呼ぶ・settings.js が _handleReportParam/_loadReportReview を呼ぶ
 //    ・いずれも呼び方は無変更(Plan Aのため定義場所に依存しない)。
@@ -83,8 +83,13 @@ class _ReportMethods {
         document.getElementById('report-reason').value = '';
         this._setReportError('');
         this._overlays().open(modal, { kind: 'modal', size: 'md', hist: false }); // 重なり管理役 (イシュー#367 step5): md
-        this._surface().open('report-modal', { close: (o) => this._formBackGuard('report-modal', o, (oo) => this.closeReportModal(oo)), extra: { url } });
+        this._surface().open('report-modal', { close: (o) => this._requestCloseReport(o), extra: { url } });
         this._formSnapTake('report-modal');
+    }
+
+    /** ×・キャンセル・Esc・「戻る」で閉じる時の口。入れた内容が在れば確かめてから閉じる (イシュー#1181) */
+    _requestCloseReport(o = {}) {
+        return this._formBackGuard('report-modal', o, (oo) => this.closeReportModal(oo));
     }
 
     closeReportModal({ fromHistory = false } = {}) {

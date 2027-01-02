@@ -69,6 +69,7 @@
 
         // 本を手動で追加・アイコンの選択
         { id: 'addBook.asin', keys: ['Enter'], screens: ['add-book'], context: 'ASIN の欄', label: '本の情報を取得する', inInput: true, src: 'js/bookshelf.js' },
+        { id: 'addBook.submit', keys: ['Enter'], screens: ['add-book'], context: 'タイトル・著者・表紙画像の URL の欄', label: '本を追加する', inInput: true, src: 'js/bookshelf.js' },
         { id: 'icon.use', keys: ['Enter'], screens: ['icon-picker'], context: 'アイコンの欄', label: '入力したアイコンを使う', inInput: true, src: 'js/bookshelf.js' },
 
         // 長文メモ・文章ブロック (EasyMDE)。リンクの Mod+K は割り当てない (どの画面でも Mod+K は検索)

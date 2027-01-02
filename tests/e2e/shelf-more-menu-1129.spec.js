@@ -172,8 +172,7 @@ for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]
             await page.locator('#manual-asin').fill('B0NEW11290');
             await page.locator('#manual-title').fill('手で足した本');
             await page.locator('#add-manually').click();
-            await expect(page.locator('#add-book-results .added-book-dest')).toHaveText(/追加先:\s*「.*日本の小説」と親の本棚（小説）$/);
-            await expect(page.locator('#add-book-results .added-book-note')).toHaveCount(0);
+            await expect(page.locator('.toast', { hasText: /「手で足した本」を「.*日本の小説」と親の本棚（小説）に追加しました。$/ })).toBeVisible();
             await page.locator('#add-book-modal-close').click();
             await expect(page.locator('#add-book-modal')).toBeHidden();
             await expect(more(page)).toBeFocused();
@@ -186,7 +185,7 @@ for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]
             for (const s of ['jp', 'novel', 'all']) expect(JSON.parse(store.get(`private/bookshelves/${s}.json`)).books.filter((a) => a === 'B0NEW11290')).toHaveLength(1);
         });
 
-        test('自動の本棚から足した本は「すべての本」に入り、それを知らせる。行き先は次に持ち越さない', async ({ page }) => {
+        test('自動の本棚から足した本は「すべての本」に入り、条件に合う本だけが入る事を知らせる。行き先は次に持ち越さない', async ({ page }) => {
             const { store } = await boot(page, size);
             await openShelf(page, '~favorites', 'お気に入り');
             await openMore(page);
@@ -194,8 +193,7 @@ for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]
             await page.locator('#manual-asin').fill('B0NEW11291');
             await page.locator('#manual-title').fill('自動の本棚から足した本');
             await page.locator('#add-manually').click();
-            await expect(page.locator('#add-book-results .added-book-dest')).toHaveText('追加先: すべての本');
-            await expect(page.locator('#add-book-results .added-book-note')).toHaveText('「お気に入り」には条件に合う本だけが入ります。');
+            await expect(page.locator('.toast', { hasText: /「自動の本棚から足した本」を追加しました。「お気に入り」には条件に合う本だけが入ります。$/ })).toBeVisible();
             await page.locator('#add-book-modal-close').click();
             await expect(page.locator('#bookshelf .book-item')).toHaveCount(1); // ★5 の1冊のまま
             await expect.poll(() => JSON.parse(store.get('private/bookshelves/all.json')).books.includes('B0NEW11291'), { timeout: 15000 }).toBe(true);
@@ -206,8 +204,7 @@ for (const [label, size] of [['スマホ390', PHONE], ['パソコン1280', DESK]
             await page.locator('#manual-asin').fill('B0NEW11292');
             await page.locator('#manual-title').fill('＋から足した本');
             await page.locator('#add-manually').click();
-            await expect(page.locator('#add-book-results')).toContainText('＋から足した本');
-            await expect(page.locator('#add-book-results .added-book-dest')).toHaveCount(0);
+            await expect(page.locator('.toast', { hasText: /「＋から足した本」を追加しました。$/ })).toBeVisible();
         });
     });
 }

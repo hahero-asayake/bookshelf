@@ -6537,28 +6537,13 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
     font-weight: normal;
 }
 
+/* 手で足そうとした本が「除外した本」に在る時の断り (イシュー#1175) */
 .add-results {
     background: var(--accent-bg);
-    border: 1px solid #27ae60;
+    border: 1px solid var(--line);
     border-radius: 10px;
     padding: 1.5rem;
     margin-top: 1rem;
-}
-
-.add-success h3 {
-    color: #27ae60;
-    margin-bottom: 1rem;
-}
-
-.added-book-info p {
-    margin-bottom: 0.5rem;
-    color: var(--fg);
-    overflow-wrap: anywhere;
-}
-
-/* 手で足そうとした本が「除外した本」に在る時の断り (イシュー#1175)。足せた時の緑の枠は使わない */
-.add-results:has(.add-excluded) {
-    border-color: var(--line);
 }
 
 .add-excluded {

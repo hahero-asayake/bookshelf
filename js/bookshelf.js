@@ -889,7 +889,7 @@ class VirtualBookshelf {
 
         const addBookModalClose = document.getElementById('add-book-modal-close');
         if (addBookModalClose) {
-            addBookModalClose.addEventListener('click', () => this.closeAddBookModal());
+            addBookModalClose.addEventListener('click', () => this._requestCloseAddBook());
         }
 
         // 手動追加ボタン
@@ -898,6 +898,14 @@ class VirtualBookshelf {
             addManuallyBtn.addEventListener('click', () => this.addBookManually());
             this._bindManualReadKind();
             this._bindAddBookReasons();
+            // 番号のほかの欄の Enter は［追加する］と同じ (イシュー#1181)。押しっぱなしの続きは受けない
+            for (const id of ['manual-title', 'manual-authors', 'manual-image-url']) {
+                document.getElementById(id)?.addEventListener('keydown', (e) => {
+                    if (e.key !== 'Enter' || window.Surface.isComposing(e)) return;
+                    e.preventDefault();
+                    if (!e.repeat) this.addBookManually();
+                });
+            }
         }
 
         // ASIN自動取得ボタン
@@ -912,9 +920,12 @@ class VirtualBookshelf {
             asinInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' && !window.Surface.isComposing(e)) {
                     e.preventDefault();
-                    this.fetchBookInfoFromASIN();
+                    // ほかの欄の Enter で足すと、押している間にここへ移る。その続きの Enter では取りに行かない
+                    if (!e.repeat) this.fetchBookInfoFromASIN();
                 }
             });
+            // 番号を打ち替えたら、前の番号の返事は使わない
+            asinInput.addEventListener('input', () => this._cancelBookInfoFetch());
         }
 
         // Exclusions modal
@@ -929,9 +940,9 @@ class VirtualBookshelf {
 
         // 記事の通報ダイアログ (ADR-099)
         const reportClose = document.getElementById('report-modal-close');
-        if (reportClose) reportClose.addEventListener('click', () => this.closeReportModal());
+        if (reportClose) reportClose.addEventListener('click', () => this._requestCloseReport());
         const reportCancel = document.getElementById('report-cancel');
-        if (reportCancel) reportCancel.addEventListener('click', () => this.closeReportModal());
+        if (reportCancel) reportCancel.addEventListener('click', () => this._requestCloseReport());
         const reportSubmit = document.getElementById('report-submit');
         if (reportSubmit) reportSubmit.addEventListener('click', () => this._submitReport());
         const reportReviewRefresh = document.getElementById('report-review-refresh');
@@ -7496,6 +7507,7 @@ class VirtualBookshelf {
         this.updateStats();
         this._onLibraryChanged();
         this.renderExclusionsList();
+        toast(`「${book.title || asin}」を元に戻しました。`, { type: 'success' });
     }
 
     // イシュー#966: ハブの管理画面の［編集］の着地 (#/publish?pid=<publicId>)。publicId 欄で記事を引いて記事エディタを開く。
@@ -8154,10 +8166,10 @@ class VirtualBookshelf {
         return window.viewport.isNarrow();
     }
 
-    // D13 (イシュー#284): 入力途中のフォームを「戻る」で閉じる時、開いた時から変更があれば破棄を確認する。
-    // 開いた時に入力欄の値を控え (_formSnapTake)、戻る (fromHistory) の close でだけ比べる。
-    // 変更があれば確認を出す (確認は履歴に積まない)。「編集を続ける」なら false を返し、popstate ハンドラが
-    // 段を積み直してフォームに留まる。「破棄する」ならそのまま閉じる (段は戻る操作で消費済み)。
+    // D13 (イシュー#284): 入力途中のフォームを閉じる時、開いた時から変更があれば破棄を確認する。
+    // ×・Esc・「戻る」のどれで閉じても同じ (イシュー#1181。前は「戻る」の時だけだった)。
+    // 開いた時に入力欄の値を控え (_formSnapTake)、閉じる時に比べる。変更があれば確認を出す (確認は履歴に積まない)。
+    // 「編集を続ける」なら false を返してフォームに留まる (「戻る」の時は popstate ハンドラが段を積み直す)。
     _formSnapOf(id) {
         const el = document.getElementById(id);
         if (!el) return '';
@@ -8173,8 +8185,8 @@ class VirtualBookshelf {
 
     async _formBackGuard(id, o, doClose) {
         const snaps = this._formSnaps || {};
-        if (o && o.fromHistory && id in snaps && snaps[id] !== this._formSnapOf(id)) {
-            const ok = await window.confirmDialog({ title: '入力した内容を破棄しますか？', message: '戻ると、入力した内容は保存されません。', okLabel: '破棄する', cancelLabel: '編集を続ける', danger: true });
+        if (id in snaps && snaps[id] !== this._formSnapOf(id)) {
+            const ok = await window.confirmDialog({ title: '入力した内容を破棄しますか？', message: '閉じると、入力した内容は保存されません。', okLabel: '破棄する', cancelLabel: '編集を続ける', danger: true });
             if (!ok) return false; // 留まる: popstate ハンドラが段を積み直す
         }
         delete snaps[id];
@@ -8809,8 +8821,33 @@ class VirtualBookshelf {
         const modal = document.getElementById('add-book-modal');
         this._addBookDest = shelfKey || smartKey ? { shelfKey, smartKey } : null; // 閉じたら忘れる
         this._overlays().open(modal, { kind: 'modal', size: 'md', hist: false }); // 重なり管理役 (イシュー#367 step5): md
-        this._surface().open('add-book-modal', { extra: this._addBookDest, close: (o) => this._formBackGuard('add-book-modal', o, (oo) => this.closeAddBookModal(oo)) });
+        this._surface().open('add-book-modal', { extra: this._addBookDest, close: (o) => this._requestCloseAddBook(o) });
         this._formSnapTake('add-book-modal');
+    }
+
+    /** ×・Esc・「戻る」で閉じる時の口。打った字が在れば確かめてから閉じる (イシュー#1181) */
+    _requestCloseAddBook(o = {}) {
+        return this._formBackGuard('add-book-modal', o, (oo) => this.closeAddBookModal(oo));
+    }
+
+    /** 小窓の欄を全部空にする (閉じた時・足した後・［元に戻す］の後)。待っている［自動取得］の返事も捨てる */
+    _resetAddBookFields() {
+        for (const id of ['manual-asin', 'manual-title', 'manual-authors', 'manual-image-url']) {
+            const input = document.getElementById(id);
+            if (input) input.value = '';
+        }
+        this._resetManualReadKind();
+        this._clearAddBookReasons();
+        this._cancelBookInfoFetch();
+        const asinStatus = document.getElementById('asin-status');
+        if (asinStatus) asinStatus.style.display = 'none';
+    }
+
+    /** 続けて次の1冊を打てるようにする。足し終えた後は、閉じる時の確かめを出さない */
+    _readyForNextBook() {
+        this._resetAddBookFields();
+        this._formSnapTake('add-book-modal');
+        if (document.getElementById('add-book-modal').classList.contains('show')) document.getElementById('manual-asin').focus();
     }
 
     /**
@@ -8822,28 +8859,9 @@ class VirtualBookshelf {
         this._overlays().close('add-book-modal', { reason: fromHistory ? 'history' : 'button' });
         this._surface().close('add-book-modal', { fromHistory });
 
-        // フォームをリセット（存在する要素のみ）
         const amazonUrlInput = document.getElementById('amazon-url-input');
         if (amazonUrlInput) amazonUrlInput.value = '';
-        
-        const manualAsin = document.getElementById('manual-asin');
-        if (manualAsin) manualAsin.value = '';
-
-        const manualTitle = document.getElementById('manual-title');
-        if (manualTitle) manualTitle.value = '';
-
-        const manualAuthors = document.getElementById('manual-authors');
-        if (manualAuthors) manualAuthors.value = '';
-
-        const manualImageUrl = document.getElementById('manual-image-url');
-        if (manualImageUrl) manualImageUrl.value = '';
-
-        this._resetManualReadKind();
-
-        // 足せない理由と ASINステータスをリセット
-        this._clearAddBookReasons();
-        const asinStatus = document.getElementById('asin-status');
-        if (asinStatus) asinStatus.style.display = 'none';
+        this._resetAddBookFields();
 
         // 結果表示をリセット
         const resultsDiv = document.getElementById('add-book-results');
@@ -8973,37 +8991,51 @@ class VirtualBookshelf {
         if (!asin) return;
 
         // ローディング状態を表示
+        const turn = this._bookInfoFetch = {};
         this.showASINStatus('loading', '書籍情報を取得中');
         fetchBtn.disabled = true;
         fetchBtn.textContent = '取得中';
 
+        let bookData = null;
         try {
-            const bookData = await this.bookManager.fetchBookDataFromAmazon(asin);
-
-            console.log('取得した書籍データ:', bookData);
-
-            // フィールドに情報を設定
-            titleInput.value = bookData.title;
-            if (bookData.title) this._setAddBookReason(titleInput, '');
-            authorsInput.value = bookData.authors;
-
-            // 取得結果に応じてメッセージを表示
-            if (bookData.title && bookData.title !== 'タイトル未取得' && bookData.title !== '') {
-                this.showASINStatus('success', `自動取得成功: ${bookData.title}`);
-            } else {
-                this.showASINStatus('error', '書籍情報を取得できませんでした。手動で入力してください。');
-                // 自動取得失敗の場合、タイトルフィールドにフォーカス
-                titleInput.focus();
-            }
-
+            bookData = await this.bookManager.fetchBookDataFromAmazon(asin);
         } catch (error) {
             console.error('書籍情報取得エラー:', error);
-            this.showASINStatus('error', '書籍情報を取得できませんでした。手動で入力してください。');
-        } finally {
-            // ボタンを元に戻す
-            fetchBtn.disabled = false;
-            fetchBtn.innerHTML = `<span class="h-icon">${window.renderIcon('download', { size: 14 })}</span>自動取得`;
         }
+        // 待つ間に番号を打ち替えた・足した・閉じた時は、前の本の返事を欄へ入れない (イシュー#1181)
+        if (this._bookInfoFetch !== turn) return;
+        this._endBookInfoFetch();
+
+        // 取れた時だけ欄へ入れる。取れなかった時は、打ってあった字を残す (イシュー#1181)
+        const found = !!bookData?.title && bookData.title !== 'タイトル未取得';
+        if (found) {
+            titleInput.value = bookData.title;
+            this._setAddBookReason(titleInput, '');
+            if (bookData.authors && bookData.authors !== '著者未取得') authorsInput.value = bookData.authors;
+        }
+        // 待つ間に［追加する］を押して番号の理由が出ていたら、上から書かない
+        if (document.getElementById('manual-asin').hasAttribute('aria-invalid')) return;
+        if (found) {
+            this.showASINStatus('success', `自動取得成功: ${bookData.title}`);
+        } else {
+            this.showASINStatus('error', '書籍情報を取得できませんでした。手動で入力してください。');
+            titleInput.focus();
+        }
+    }
+
+    _endBookInfoFetch() {
+        this._bookInfoFetch = null;
+        const fetchBtn = document.getElementById('fetch-book-info');
+        fetchBtn.disabled = false;
+        fetchBtn.innerHTML = `<span class="h-icon">${window.renderIcon('download', { size: 14 })}</span>自動取得`;
+    }
+
+    /** 待っている［自動取得］をやめる。後から届いた返事は捨てる */
+    _cancelBookInfoFetch() {
+        if (!this._bookInfoFetch) return;
+        this._endBookInfoFetch();
+        const status = document.getElementById('asin-status');
+        if (status.classList.contains('loading')) status.style.display = 'none';
     }
 
     /**
@@ -9120,9 +9152,11 @@ class VirtualBookshelf {
             // 本棚の画面から開いた時の行き先 (開いている間に消された本棚には入れない)
             const { shelfKey, smartKey } = addBookDest || {};
             const smart = smartKey ? this._smartShelfOf(smartKey) : null;
-            const dest = shelfKey && this.bookshelfManager.getById(shelfKey) ? this._addToShelfWithParents([newBook.asin], shelfKey)
-                : (addBookDest ? 'すべての本' : '');
-            this.showAddBookSuccess(newBook, dest, smart ? `「${smart.label}」には条件に合う本だけが入ります。` : '');
+            const dest = shelfKey && this.bookshelfManager.getById(shelfKey) ? this._addToShelfWithParents([newBook.asin], shelfKey) : '';
+            const added = `「${newBook.title}」を${dest && `${dest}に`}追加しました。`;
+            // 自動の本棚の知らせは2文なので、読み終えられるだけ長く出す
+            if (smart) toast(`${added}「${smart.label}」には条件に合う本だけが入ります。`, { type: 'success', duration: 8000 });
+            else toast(added, { type: 'success' });
 
             // 表示を更新
             this.books = this.bookManager.getAllBooks();
@@ -9135,7 +9169,7 @@ class VirtualBookshelf {
                 if (!this.userData.notes) this.userData.notes = {};
                 NoteFields.applyReadDate(this.userData.notes, newBook.asin, newBook, readValue);
             }
-            this._resetManualReadKind();
+            this._readyForNextBook();
             this.saveUserData();
             if (this.pluginAPI) this.pluginAPI._emit('book:added', { book: { ...newBook } });
             this.applyFilters();
@@ -9184,48 +9218,18 @@ class VirtualBookshelf {
             // 書誌が端末に無くて戻せなかった時は、unexcludeBook が知らせを出している。
             // 待つ間に［追加する］が押されて箱が替わっていたら、後から出た方を残す
             if (this._excludedBookByNumber(book.asin) || !box.isConnected) return;
-            resultsDiv.innerHTML = `
-                <div class="add-success" tabindex="-1">
-                    <h3>元に戻しました</h3>
-                    <div class="added-book-info">
-                        <p><strong>タイトル:</strong> ${esc(book.title || '')}</p>
-                        <p><strong>著者:</strong> ${esc(book.authors || '')}</p>
-                        <p><strong>ASIN:</strong> ${esc(book.asin)}</p>
-                    </div>
-                </div>
-            `;
-            resultsDiv.querySelector('.add-success').focus();
+            this._clearAddBookExcluded(); // 戻した知らせは unexcludeBook が出している
+            this._readyForNextBook();
         });
         box.scrollIntoView?.({ block: 'nearest' });
     }
 
-    /** 前の断りの箱を消す (番号を打ち替えた後に残さない)。「書籍を追加しました」の箱は残す */
+    /** 前の断りの箱を消す (番号を打ち替えた後・元に戻した後に残さない) */
     _clearAddBookExcluded() {
         const resultsDiv = document.getElementById('add-book-results');
         if (!resultsDiv?.querySelector('.add-excluded')) return;
         resultsDiv.style.display = 'none';
         resultsDiv.innerHTML = '';
-    }
-
-    /**
-     * 書籍追加成功を表示
-     */
-    showAddBookSuccess(book, dest = '', note = '') {
-        const esc = BookshelfEscape.escapeHtml;
-        const resultsDiv = document.getElementById('add-book-results');
-        resultsDiv.innerHTML = `
-            <div class="add-success">
-                <h3>書籍を追加しました</h3>
-                <div class="added-book-info">
-                    <p><strong>タイトル:</strong> ${book.title}</p>
-                    <p><strong>著者:</strong> ${book.authors}</p>
-                    <p><strong>ASIN:</strong> ${book.asin}</p>
-                    ${dest ? `<p class="added-book-dest"><strong>追加先:</strong> ${esc(dest)}</p>` : ''}
-                    ${note ? `<p class="added-book-note">${esc(note)}</p>` : ''}
-                </div>
-            </div>
-        `;
-        resultsDiv.style.display = 'block';
     }
 
     /**

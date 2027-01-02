@@ -96,6 +96,7 @@ test.describe('通報ダイアログ (?report=<記事URL>)', () => {
         await page.fill('#report-reason', '広告ばかりです');
         await page.click('#report-submit');
         await expect(page.locator('#report-modal')).not.toHaveClass(/show/);
+        await expect(page.locator('.cfm-overlay'), '送り終えた後は、破棄の確かめを出さない').toHaveCount(0);
         expect(captured.reports).toHaveLength(1);
         expect(captured.reports[0].auth).toBe('Bearer hk_test');
         expect(captured.reports[0].body).toEqual({ articleUrl: ARTICLE, category: 'spam', reason: '広告ばかりです' });
@@ -167,6 +168,40 @@ test.describe('通報ダイアログ (?report=<記事URL>)', () => {
         expect(page.url()).toContain('index.html');   // × の後始末で離脱しない
         expect(errors).toEqual([]);
     });
+
+    // イシュー#1181: 前は「戻る」の時だけ確かめ、×・キャンセル・Esc は打った理由を黙って捨てていた
+    for (const [w, h] of [[1280, 800], [390, 844]]) {
+        for (const [way, close] of [
+            ['×', (page) => page.locator('#report-modal-close').click()],
+            ['キャンセル', (page) => page.click('#report-cancel')],
+            ['Esc', (page) => page.keyboard.press('Escape')],
+            ['戻る', (page) => page.goBack()],
+        ]) {
+            test(`入れた内容が在る時、${way}で破棄を確かめる。何も入れていない時は確かめない (${w})`, async ({ page }) => {
+                await page.setViewportSize({ width: w, height: h });
+                const { errors, captured } = await boot(page, { query: reportQuery });
+                const modal = page.locator('#report-modal'), box = page.locator('.cfm-overlay');
+                await expect(modal).toHaveClass(/show/);
+                await close(page);
+                await expect(modal).not.toHaveClass(/show/);
+                await expect(box).toHaveCount(0);
+
+                await page.evaluate((u) => window.bookshelf.openReportModal(u), ARTICLE);
+                await page.fill('#report-reason', '打ちかけの理由');
+                await close(page);
+                await expect(box).toContainText('入力した内容を破棄しますか？');
+                await box.getByRole('button', { name: '編集を続ける' }).click();
+                await expect(modal).toHaveClass(/show/);
+                await expect(page.locator('#report-reason')).toHaveValue('打ちかけの理由');
+                await close(page);
+                await box.getByRole('button', { name: '破棄する' }).click();
+                await expect(modal).not.toHaveClass(/show/);
+                expect(page.url()).toContain('index.html');
+                expect(captured.reports).toHaveLength(0);
+                expect(errors).toEqual([]);
+            });
+        }
+    }
 
     for (const [w, h] of [[1280, 800], [800, 900], [390, 844]]) {
         test(`配置 (${w}x${h}): ダイアログと主要部品が画面内に収まり、ボタンが重ならず右端が揃う`, async ({ page }) => {

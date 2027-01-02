@@ -117,7 +117,7 @@ describe('画面の口', () => {
             storage: { queueBookMemoMove: noop, bookMemoPath: (a, t) => `${a}__${t}` },
             migrateUserData: vi.fn(),
             saveUserData: noop, applyFilters: noop, updateStats: noop, closeModal: noop, showBookDetail: noop,
-            showAddBookSuccess: noop, _resetManualReadKind: noop, _onLibraryChanged: noop,
+            _readyForNextBook: vi.fn(), _onLibraryChanged: noop,
         });
     }
     beforeEach(() => { toasts = []; });
@@ -170,6 +170,33 @@ describe('画面の口', () => {
             expect($('#add-excluded-restore').textContent).toBe('元に戻す');
             expect(toasts).toEqual([]);
         });
+        it.each([
+            ['足す先なし', null, '「新しい本」を追加しました。'],
+            ['自分の本棚', { shelfKey: 'novel' }, '「新しい本」を「小説」と親の本棚（文芸）に追加しました。'],
+            ['開いている間に消えた本棚', { shelfKey: 'gone' }, '「新しい本」を追加しました。'],
+            ['自動の本棚', { smartKey: '~favorites' }, '「新しい本」を追加しました。「お気に入り」には条件に合う本だけが入ります。'],
+            ['開いている間に消えた自動の本棚', { smartKey: '~gone' }, '「新しい本」を追加しました。'],
+        ])('足した後の知らせは足す先のとおりに出る（%s）', async (_name, dest, text) => {
+            const app = Object.assign(makeApp([]), {
+                _addBookDest: dest,
+                bookshelfManager: { getById: (id) => (id === 'novel' ? { id } : null) },
+                _addToShelfWithParents: () => '「小説」と親の本棚（文芸）',
+                _smartShelfOf: (key) => (key === '~favorites' ? { label: 'お気に入り' } : null),
+            });
+            await add(app, 'B0ABCD1234');
+            expect(toasts).toEqual([text]);
+            expect(app._readyForNextBook).toHaveBeenCalledOnce();
+        });
+        it('［元に戻す］で戻せた時は、断りの箱を消して欄を空にする。知らせは戻す側に任せる', async () => {
+            const app = withExcluded(makeApp([]));
+            app.unexcludeBook = vi.fn(async () => { app.userData._storage.exclusions = []; });
+            await add(app, EXCLUDED.asin);
+            $('#add-excluded-restore').click();
+            await vi.waitFor(() => expect(app._readyForNextBook).toHaveBeenCalledOnce());
+            expect($('#add-book-results').style.display).toBe('none');
+            expect($('#add-book-results').innerHTML).toBe('');
+            expect(toasts).toEqual([]);
+        });
         it('［元に戻す］で戻せなかった時は、断りの箱を残してもう一度押せる', async () => {
             const app = withExcluded(makeApp([]), {});
             app.unexcludeBook = vi.fn(async () => {});
@@ -178,7 +205,9 @@ describe('画面の口', () => {
             expect($('#add-excluded-restore').disabled).toBe(true);
             await vi.waitFor(() => expect($('#add-excluded-restore').disabled).toBe(false));
             expect(app.unexcludeBook).toHaveBeenCalledExactlyOnceWith(EXCLUDED.asin);
-            expect($('#add-book-results').textContent).not.toContain('元に戻しました');
+            expect($('.add-excluded')).not.toBeNull();
+            expect(app._readyForNextBook).not.toHaveBeenCalled();
+            expect(toasts).toEqual([]);
         });
     });
 

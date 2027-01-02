@@ -73,7 +73,7 @@ test('① 「不明」で足す → readMark unknown・UNKNOWN のまま・本�
     await openAdd(page);
     expect(await checkedKind(page)).toBe('none'); // 初めは「なし」
     await fillAndAdd(page, 'B0MA929001', '不明で足す本', { kind: 'unknown' });
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expect(page.locator('.toast', { hasText: '「不明で足す本」を追加しました。' })).toBeVisible();
     expect(await checkedKind(page)).toBe('none'); // 足した後は「なし」へ戻る
     await closeAdd(page);
 
@@ -102,13 +102,15 @@ test('② 何も選ばずに足す → readDate も readMark も書かない・�
     // 日付の欄に触れて値を入れても、閉じて開き直すと「なし」・空へ戻る
     await page.locator('#manual-acquired-date').fill('2026-01-02');
     expect(await checkedKind(page)).toBe('date'); // 日付の欄に触れたら「日付」
-    await closeAdd(page);
+    await page.locator('#add-book-modal-close').click();
+    await page.locator('.cfm-ok').click(); // 入力した内容を破棄する (イシュー#1181)
+    await escapeOutOfSettings(page);
     await openAdd(page);
     expect(await checkedKind(page)).toBe('none');
     await expect(page.locator('#manual-acquired-date')).toHaveValue('');
 
     await fillAndAdd(page, 'B0MA929002', '何も選ばずに足す本');
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expect(page.locator('.toast', { hasText: '「何も選ばずに足す本」を追加しました。' })).toBeVisible();
     await closeAdd(page);
     expect((await added(page, 'B0MA929002')).readStatus).toBe('UNKNOWN');
     expect(await readState(page, 'B0MA929002')).toMatchObject({ read: false });
@@ -135,7 +137,7 @@ test('③ 日付で足す → 今と同じ (READ・readDate・acquiredTime そ�
 
     // ③ 日付を入れて足す
     await fillAndAdd(page, 'B0MA929003', '日付で足す本', { date: '2026-03-04' });
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expect(page.locator('.toast', { hasText: '「日付で足す本」を追加しました。' })).toBeVisible();
     const b3 = await added(page, 'B0MA929003');
     expect(b3.readStatus).toBe('READ');
     expect(b3.acquiredTime).toBe(await page.evaluate(() => new Date(2026, 2, 4).getTime()));
@@ -144,7 +146,7 @@ test('③ 日付で足す → 今と同じ (READ・readDate・acquiredTime そ�
 
     // ⑤ 日付を入れた後で「不明」へ替える → 日付の欄の値は使わない
     await fillAndAdd(page, 'B0MA929005', '日付の後で不明にした本', { date: '2026-05-06', kind: 'unknown' });
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expect(page.locator('.toast', { hasText: '「日付の後で不明にした本」を追加しました。' })).toBeVisible();
     const b5 = await added(page, 'B0MA929005');
     expect(b5.readStatus).toBe('UNKNOWN');
     expect(b5.acquiredTime).not.toBe(await page.evaluate(() => new Date(2026, 4, 6).getTime()));

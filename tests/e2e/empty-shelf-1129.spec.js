@@ -113,7 +113,7 @@ for (const [size, vp] of [['スマホ390', { width: 390, height: 844 }], ['パ�
                 await page.locator('#manual-asin').fill('B0ES112900');
                 await page.locator('#manual-title').fill('はじめの本');
                 await page.locator('#add-manually').click();
-                await expect(page.locator('#add-book-results')).toContainText('はじめの本');
+                await expect(page.locator('.toast', { hasText: '「はじめの本」を追加しました。' })).toBeVisible();
                 await page.locator('#add-book-modal-close').click();
                 await expect(page.locator('#bookshelf .book-item')).toHaveCount(1);
                 await expectUsable(page); // 1冊入ると押せる形に戻る
@@ -131,7 +131,7 @@ for (const [size, vp] of [['スマホ390', { width: 390, height: 844 }], ['パ�
                 await page.locator('#manual-asin').fill('B0ES112901');
                 await page.locator('#manual-title').fill('小説の1冊目');
                 await page.locator('#add-manually').click();
-                await expect(page.locator('#add-book-results .added-book-dest')).toContainText('小説');
+                await expect(page.locator('.toast', { hasText: '「小説の1冊目」を「小説」に追加しました。' })).toBeVisible();
                 await page.locator('#add-book-modal-close').click();
                 await expect(page.locator('#bookshelf .book-item')).toHaveCount(1);
                 await expectUsable(page);

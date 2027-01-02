@@ -62,7 +62,7 @@ async function register(page, asin, title) {
     await page.locator('#manual-asin').fill(asin);
     await page.locator('#manual-title').fill(title);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expect(page.locator('.toast', { hasText: `「${title}」を追加しました。` })).toBeVisible();
     await page.locator('#add-book-modal-close').click();
     await expect(addModal(page)).not.toHaveClass(/show/);
 }
