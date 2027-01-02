@@ -440,6 +440,7 @@ class _BookshelfListMethods {
             const active = a === (['shelf', 'manage', 'add'].includes(place) ? 'shelves' : place);
             btn.classList.toggle('is-active', active);
         });
+        this._placeImportToast?.(); // 取り込みのページの上に設定などが載った・どいた時 (知らせの位置・イシュー#1211)
     }
 
 }

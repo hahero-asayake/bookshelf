@@ -225,6 +225,27 @@ class _ImportMethods {
         });
         document.getElementById('import-selected-books').addEventListener('click', () => this.importSelectedBooks());
         document.getElementById('cancel-import').addEventListener('click', () => this.cancelImport());
+
+        const place = () => this._placeImportToast();
+        document.getElementById('import-page-body').addEventListener('scroll', place, { passive: true });
+        window.addEventListener('resize', place);
+        if (typeof ResizeObserver === 'function') {
+            const ro = new ResizeObserver(place); // 出た・隠れた・一覧の長さや段の折り返しが変わった
+            for (const el of document.querySelectorAll('#book-selection, #book-selection > .import-actions')) ro.observe(el);
+        }
+    }
+
+    /**
+     * 知らせを、下の段の2つのボタンに重ねない (イシュー#1211)。選ぶ所が一番上のページに出ている間だけ、段の上へ出す (css の body.import-picking)。
+     * 段の高さは1段と2段が在り、場所は一覧の長さと送った位置で変わるので、測る。
+     * 一覧が短くて段の下に空き (知らせ2つ分の240) が在る時は、元の所でも重ならないので動かさない
+     */
+    _placeImportToast() {
+        const bar = document.querySelector('#book-selection > .import-actions');
+        const r = bar && this._topPageFace() === 'import-modal' ? bar.getBoundingClientRect() : null;
+        const lift = !!(r && r.height) && window.innerHeight - r.bottom < 240;
+        document.body.classList.toggle('import-picking', lift);
+        if (lift) document.body.style.setProperty('--ip-b', `${Math.round(window.innerHeight - r.top) + 8}px`);
     }
 
     /** 届いた行のうち、蔵書に在る本の行 (状態だけを更新する分)。除外した本は触らない */

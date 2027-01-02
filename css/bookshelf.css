@@ -7497,6 +7497,9 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     #art-list-view.pp-bulk-on { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
     body.art-selecting #toast-container { bottom: calc(14px + env(safe-area-inset-bottom, 0px) + var(--ab-h, 98px) + 8px); }
 }
+/* 取り込む本を選ぶ所の、下の段の上 (設計書24 Q-3・イシュー#1211)。--ip-b は js の _placeImportToast が測る。
+   class を重ねるのは、下に残った本棚の選択の帯の宣言 (幅の狭い時も) より勝つため */
+body.import-picking.import-picking #toast-container { bottom: var(--ip-b); }
 
 /* =====================================================================
    モバイル本格 UI (<=900px): 単一ペイン + 左ドロワー + 詳細フルシート + 下部ナビ

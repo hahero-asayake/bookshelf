@@ -226,6 +226,66 @@ for (const [name, use] of [['パソコン1280', PC_USE], ['スマホ390', PHONE_
             await expect(blue(page)).toBeEnabled();
         });
 
+        test('知らせは、下の段の2つのボタンに重ならない。選ぶ所を離れると元の所に出る', async ({ page }) => {
+            await bootSelect(page);
+            const long = rows(1, 9), none = row(20, { asin: '' });
+            const clear = async (what) => {
+                await page.waitForTimeout(400); // 知らせの出る動きと、位置の測り直しが終わるまで
+                expect(await page.locator('.toast').count(), `${what}: 知らせが出ている`).toBeGreaterThan(0);
+                expect(await page.evaluate(() => {
+                    const rect = (e) => e.getBoundingClientRect(), b = [...document.querySelectorAll('#book-selection .import-actions .btn')].map(rect);
+                    return [...document.querySelectorAll('.toast')].map(rect).flatMap((t) => [...b.filter((r) => t.left < r.right && r.left < t.right && t.top < r.bottom && r.top < t.bottom), ...(t.top < 0 ? [t] : [])]).length;
+                }), `${what}: 重なる所`).toBe(0);
+            };
+            const away = () => page.evaluate(() => document.body.classList.contains('import-picking'));
+
+            await arrive(page, [...long, none]);
+            await clear('番号の無い本・9冊');
+            await page.locator('#import-page-body').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+            await clear('番号の無い本・終わりまで送った');
+            await page.evaluate((k) => { window.failKeys[k] = 'UnknownError'; }, LIB);
+            await blue(page).click();
+            await expect(redToast(page, '取り込めませんでした。')).toBeVisible();
+            await clear('失敗');
+            expect(await away()).toBe(true);
+            await openLibrarySettings(page);
+            expect(await away(), '設定の上では元の所').toBe(false);
+            await backToImport(page);
+            expect(await away(), '戻った後').toBe(true);
+            await leave(page);
+            await page.waitForTimeout(100);
+            expect(await away(), '取り込み方の一覧では元の所').toBe(false);
+
+            for (const n of [1, 3, 5]) { await hand(page, [...rows(1, n), none]); await clear(`番号の無い本・${n}冊`); await leave(page); }
+
+            await hand(page, long);
+            await page.evaluate((k) => { delete window.failKeys[k]; const t = window.setTimeout; window.requestAnimationFrame = () => 0; window.setTimeout = (f, ms, ...a) => t(f, ms === 200 ? 2500 : ms, ...a); }, LIB);
+            await blue(page).click();
+            await blue(page).click({ force: true });
+            await expect(toastOf(page, '取り込みが終わっていません。')).toBeVisible();
+            await clear('取り込み中にもう1度押す');
+            await expect(done(page)).toBeVisible();
+            await page.waitForTimeout(100);
+            expect(await away(), '終わった後は元の所').toBe(false);
+        });
+
+        test('取り込み中にほかの画面へ移って戻ると、終わった後の字が出る。もう1度離れて戻ると、取り込み方の一覧に戻る', async ({ page }) => {
+            await bootSelect(page);
+            await toPicked(page, rows(1, 2));
+            await page.evaluate(() => { const t = window.setTimeout; window.requestAnimationFrame = () => 0; window.setTimeout = (f, ms, ...a) => t(f, ms === 200 ? 8000 : ms, ...a); });
+            await blue(page).click();
+            await goHome(page);
+            await openImport(page);
+            await expect(blue(page), '戻った時は、まだ取り込み中').toHaveText('取り込み中');
+            await expect(done(page)).toContainText('2冊を取り込みました。', { timeout: 15_000 });
+            await expect(page.locator('#import-method-data')).toBeHidden();
+            await goHome(page);
+            await openImport(page);
+            await expect(done(page)).toBeHidden();
+            await expect(page.locator('#import-method-data')).toBeVisible();
+            expect((await libraryAsins(page)).filter((a) => a === row(1).asin)).toHaveLength(1);
+        });
+
         test('⑨ 番号の無い本は並ばず、知らせが出る。全部に番号が無い時は進まない', async ({ page }) => {
             await bootSelect(page);
             await arrive(page, [row(1), row(7, { asin: undefined }), row(8, { asin: ' ' })]);
