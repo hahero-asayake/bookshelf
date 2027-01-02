@@ -317,7 +317,7 @@ test.describe('設定の形 幅1280×800', () => {
         await page.locator('#settings-back').click();
         // 窓 (本を取り込む)
         await cat(page, 'library').click();
-        await page.locator('#library-section .ui-row', { hasText: '手動で追加' }).first().click();
+        await page.locator('#library-section .ui-row', { hasText: '本を手動で追加' }).first().click();
         await expect(page.locator('#add-book-modal')).toBeVisible();
         expect(await tabShown(page)).toBe(false);
         await page.keyboard.press('Escape');

@@ -2053,7 +2053,9 @@ html.bs-likely-has-data #dashboard-welcome {
 .dashboard-welcome .dw-body strong { font-size: 15px; line-height: 1.5; }
 .dashboard-welcome .dw-body span { font-size: 13px; line-height: 1.5; color: var(--muted, #6b6675); }
 .dashboard-welcome .dw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.dashboard-welcome .dw-actions .btn {
+/* ホームの手順の箱と、0冊の本棚などの空の状態のボタン。同じ事をするボタンなので同じ形にする (イシュー#1181) */
+.dashboard-welcome .dw-actions .btn,
+.bookshelf-empty .btn {
     display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 16px;
     border-radius: 8px; font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap;
 }
@@ -6484,6 +6486,7 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
 .exclusion-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .exclusion-authors { color: var(--muted); font-size: 0.85rem; }
 .exclusion-asin { color: var(--muted); font-size: 0.72rem; }
+.exclusion-item .btn { border-radius: 8px; }
 
 /* モーダル冒頭の補足 (除外一覧など)。pp-hint と同格 */
 .muted-hint { color: var(--muted); font-size: 0.85rem; margin: 0 0 0.9rem; line-height: 1.5; }

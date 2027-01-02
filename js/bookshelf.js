@@ -1593,7 +1593,7 @@ class VirtualBookshelf {
             { id: 'shelf-new', icon: 'plus',              title: '本棚を追加',                     keywords: '本棚 新規 作成 add new create', run: () => this.showBookshelfForm() },
             { id: 'import-kindle', icon: 'download',          title: '本を取り込む',                   keywords: 'import Kindleの本を取り込む 取込 取り込み インポート', run: () => this.showImportModal() },
             { id: 'book-add', icon: 'plus',              title: '本を手動で追加',                 keywords: '手動 追加 add book マニュアル', run: () => this.showAddBookModal() },
-            { id: 'exclusions', icon: 'ban',               title: '除外一覧を開く',                 keywords: '除外 exclusion じょがい', run: () => this.showExclusionsModal() },
+            { id: 'exclusions', icon: 'ban',               title: '除外した本を開く',               keywords: '除外 除外一覧 exclusion じょがい', run: () => this.showExclusionsModal() },
             { id: 'settings', icon: 'settings',          title: '設定を開く',                     keywords: 'settings 設定 config せってい', run: () => this._openSettingsModal() },
             { id: 'plugins', icon: 'puzzle',            title: 'プラグインを開く',               keywords: 'plugin プラグイン 公式 拡張 ぷらぐいん', run: () => this._openSettingsModal('plugins-section') }, // #943: 専用ページ
             { id: 'publish-list', icon: 'globe', title: '記事エディタを開く',           keywords: 'publish 公開 記事 一覧 article エディタ editor こうかい きじ', run: () => this._afterPaletteHistory(() => this._openPublishFromNav()) },
@@ -3421,7 +3421,7 @@ class VirtualBookshelf {
         };
         const action = (label, primary, fn) => {
             const b = document.createElement('button');
-            b.type = 'button'; b.className = `btn ${primary ? 'btn-primary' : 'btn-secondary'} btn-small`;
+            b.type = 'button'; b.className = `btn ${primary ? 'btn-primary' : 'btn-secondary'}`; // 角と字はホームの手順の箱と同じ (css の .bookshelf-empty .btn)
             b.textContent = label; b.addEventListener('click', fn); wrap.appendChild(b);
         };
 
@@ -8442,7 +8442,7 @@ class VirtualBookshelf {
         // 旧「同期先を接続すると管理できます」ガードは同期必須時代の名残で撤去 (C-277)。
         const exclusions = (this.userData._storage && this.userData._storage.exclusions) || [];
         if (exclusions.length === 0) {
-            listDiv.innerHTML = '<p class="muted-hint">除外した本はありません。本の詳細メニューの「除外」を使うと、ここに入ります。</p>';
+            listDiv.innerHTML = '<p class="muted-hint">除外した本はありません。本の詳細の鉛筆を押し、「除外」を選ぶと、ここに入ります。</p>';
             return;
         }
 

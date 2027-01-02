@@ -555,12 +555,12 @@
                         <h4 class="ui-group-title">本の登録</h4>
                         <div class="ui-box">
                             <button id="import-kindle" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">本を取り込む</span><span class="ui-row-desc" data-env="pc">Amazon の蔵書一覧から一括で登録します。</span><span class="ui-row-desc" data-env="sp">パソコンで行います。スマホでは、保存した取り込みデータを読み込めます。</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
-                            <button id="add-book-manually" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">手動で追加</span><span class="ui-row-desc">本を1冊ずつ登録します。</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
+                            <button id="add-book-manually" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">本を手動で追加</span><span class="ui-row-desc">本を1冊ずつ登録します。</span></span><span class="ui-row-end"><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button>
                         </div>
                     </div>
                     <div class="ui-group">
                         <h4 class="ui-group-title">本の除外</h4>
-                        <div class="ui-box"><button id="show-exclusions" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">除外した本</span><span class="ui-row-desc">除外した本の確認と、除外の解除を行います。</span></span><span class="ui-row-end"><span class="ui-row-value" id="exclusions-count"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button></div>
+                        <div class="ui-box"><button id="show-exclusions" class="ui-row ui-row-go" type="button"><span class="ui-row-main"><span class="ui-row-name">除外した本</span><span class="ui-row-desc">除外した本を確かめて、元に戻せます。</span></span><span class="ui-row-end"><span class="ui-row-value" id="exclusions-count"></span><span class="h-icon" data-icon="chevron-right" data-icon-size="16"></span></span></button></div>
                     </div>
                 </section>
 
@@ -1411,7 +1411,7 @@
                 <h2><span class="h-icon" data-icon="ban" data-icon-size="20"></span>除外した本</h2>
             </div>
             <div class="modal-body">
-                <p class="muted-hint">ここにある本は、Kindle 取込でも本棚に追加しません。</p>
+                <p class="muted-hint">Kindle の本を取り込んでも、ここに在る本は本棚に入りません。</p>
                 <div id="exclusions-list">
                     <!-- 除外中の本がここに -->
                 </div>
