@@ -65,19 +65,20 @@ const STORES = {
 };
 
 const pane = (page) => page.locator('#book-detail-pane');
+const topBar = (page) => page.locator('#app-detail'); // 鉛筆と ✓ は、本の詳細の上の1行に在る (イシュー#1204)
 const pendingSync = (page) => page.evaluate(() => localStorage.getItem('virtualBookshelf_pendingSync'));
 const pendingMoves = (page) => page.evaluate(() => localStorage.getItem('virtualBookshelf_pendingShelfDeletes') || '[]');
 
 async function openDetail(page) {
-    if (!await pane(page).locator(`.edit-mode-btn[data-asin="${ASIN}"]`).isVisible()) await page.evaluate((a) => { location.hash = `#book/${a}`; }, ASIN);
-    await expect(pane(page).locator(`.edit-mode-btn[data-asin="${ASIN}"]`)).toBeVisible();
+    if (!await topBar(page).locator(`.edit-mode-btn[data-asin="${ASIN}"]`).isVisible()) await page.evaluate((a) => { location.hash = `#book/${a}`; }, ASIN);
+    await expect(topBar(page).locator(`.edit-mode-btn[data-asin="${ASIN}"]`)).toBeVisible();
 }
 /** 詳細の編集で題を変えて保存する */
 async function rename(page, title) {
     await openDetail(page);
-    await pane(page).locator(`.edit-mode-btn[data-asin="${ASIN}"]`).click();
+    await topBar(page).locator(`.edit-mode-btn[data-asin="${ASIN}"]`).click();
     await pane(page).locator(`.edit-title[data-asin="${ASIN}"]`).fill(title);
-    await pane(page).locator(`.cancel-edit-btn[data-asin="${ASIN}"]`).click();
+    await topBar(page).locator(`.cancel-edit-btn[data-asin="${ASIN}"]`).click();
     await expect(pane(page).locator(`.edit-title[data-asin="${ASIN}"]`)).toHaveCount(0);
     await expect(pane(page)).toContainText(title);
 }
