@@ -5,12 +5,13 @@
 // どの試験も、アカウントの側のファイルの中身を前と後で比べる。画面の操作だけで通す。
 import { test, expect } from './helpers/test-base.js';
 import {
-    ADDED, asinOf, prepare, login, checkConsent, applyHub, box, star, addBook, shownBooks, settle, destination,
+    ADDED, asinOf, prepare, login, checkConsent, applyHub, box, star, addBook, typeBook, shownBooks, settle, destination,
     toastsOf, contentsOf, ratingIn, sentOf, fillAccount, switchToB, openTab
 } from './helpers/login-destination.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest } from './helpers/gate-github.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { installFakeLocalFolder } from './helpers/storage-fakes.js';
 import { shortenSyncRetryForTest } from './helpers/gate-sync-retry.js';
 
@@ -81,6 +82,29 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             expect(contentsOf(hub), 'アカウントの中身').toEqual(before);
         });
 
+        test('読めていない・ハブ: 小窓を開いたまま続けて足した2冊は、どちらも端末に残り、選ぶ窓で「この端末」を選ぶとアカウントに届く', async ({ page }) => {
+            await shortenSyncRetryForTest(page, [1000, 1000, 1000]);
+            const { hub, gate } = await prepare(page, { mark: 'none', account: 'data' });
+            const before = contentsOf(hub);
+            page.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame() && !gate.cut) { gate.cut = true; gate.failReads = true; } });
+            await login(page);
+            await decided(page);
+            const added = [[ADDED, '手で足した本'], ['B0ADDED002', '続けて足した本']];
+            for (const [asin, title] of added) { await typeBook(page, asin, title); await expectManualAdded(page, asin, title); }
+            await expect(page.locator('#add-book-modal'), '小窓は開いたまま').toBeVisible();
+            expect(contentsOf(hub), '切れている間').toEqual(before);
+            gate.failReads = false;
+            await page.evaluate(() => window.dispatchEvent(new Event('online')));
+            await expect(conflict(page)).toBeVisible(WAIT);
+            expect(contentsOf(hub), '選ぶ前').toEqual(before);
+            await conflict(page).locator('.cfm-local').click();
+            const inAccount = () => JSON.parse(hub.files.get('private/library.json').content).books.filter((b) => b.asin.startsWith('B0ADDED')).map((b) => [b.asin, b.title]).sort();
+            await expect.poll(inAccount, WAIT).toEqual(added);
+            await page.reload();
+            await settle(page);
+            expect((await shownBooks(page)).filter((a) => a.startsWith('B0ADDED')), '開き直した後').toEqual(added.map(([a]) => a));
+        });
+
         test('読めていない・GitHub: 起動の読込が失敗した後の星で、リポジトリの中身を上書きしない', async ({ page }) => {
             await shortenSyncRetryForTest(page, [1000, 1000, 1000]);
             const gh = createMockGitHubForTest();
@@ -148,8 +172,11 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             await expect(moved(old), '打つ前に気づける').toBeVisible(WAIT);
             await expect(moved(page), '決めた方のタブには出ない').toHaveCount(0);
             const device = await deviceCopy(page);
-            await addBook(old);
+            await typeBook(old);
             await settle(old);
+            await expect(moved(old)).toBeVisible();
+            await expect(old.locator('.toast-success'), '保存されないのに「追加しました」と言わない').toHaveCount(0);
+            await expect(old.locator('#manual-title'), '打った字は残る').toHaveValue('手で足した本');
             expect(await deviceCopy(old), '端末の控え').toEqual(device);
             await page.reload();
             await settle(page);

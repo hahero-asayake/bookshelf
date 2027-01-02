@@ -40,6 +40,8 @@ describe('台帳', () => {
             'storage-adapter.js this.ns': 'virtualBookshelf_hubEtagCache_x',
             'screens/article-editor.js this._artLocalDraftKey(': 'bookshelf_art_draft_x',
             'screens/article-editor.js key': 'bookshelf_art_draft_x',
+            'screens/book-detail.js this._bookMemoDraftKey(': 'bookshelf_memo_draft_x',
+            'screens/book-detail.js key': 'bookshelf_memo_draft_x',
             'device-keys.js key': null // 台帳そのものを読み書きする所
         };
         const missing = [];
@@ -104,6 +106,14 @@ describe('台帳', () => {
 });
 
 describe('よける・戻す', () => {
+    it('保存先の印が鍵に入っている読書ノートの書きかけは、別の人に決まっても動かさない', () => {
+        const note = { [`bookshelf_memo_draft_B01@${A}`]: '{"body":"a"}', [`bookshelf_memo_draft_B01@${GH}`]: '{"body":"g"}' };
+        put({ ...mine, ...note });
+        expect(claim()).toBe(true);
+        expect(all()).toMatchObject(note);
+        expect(shelf(A).items).toEqual(mine);
+        expect(DeviceKeys.unclaimed({ to: B, mark: A, shelve: true }), 'よける物は残っていない').toBe(false);
+    });
     it('別の人に決まる: content だけを前の保存先の控えへ移す', () => {
         put({ ...mine, ...likes });
         expect(claim()).toBe(true);

@@ -5,6 +5,7 @@
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, mockHubSessionForTest, mockGoogleSignInForTest, waitForHubStartupForTest, HUB_BASE } from './gate-hub.js';
 import { bootAppForTest } from './gate-setup.js';
 import { openSettingsByClick, escapeOutOfSettings } from './settings.js';
+import { expectManualAdded } from './manual-add.js';
 
 const PERSON = {
     A: { uid: 'uid-a', siteId: 's-a', key: 'hk_a', email: 'a@example.com' },
@@ -221,20 +222,30 @@ export async function applyHub(page) {
 
 export const box = (page) => page.locator('.cfm-overlay .cfm-box');
 
-async function closeSettings(page) {
-    if (!(await page.locator('#settings-modal').isVisible())) return;
-    await escapeOutOfSettings(page);
-    await page.locator('#settings-modal').waitFor({ state: 'hidden' });
+/** 設定を閉じ、閉じた時の「戻る」が着地するまで待つ。着く前に location.hash を直に書き換えると、アプリは台帳の行き先 (ホーム) を開く
+ *  (利用者が押すボタンは着地を待つので、この待ちは hash を直に書く試験だけの物) */
+export async function closeSettings(page) {
+    if (await page.locator('#settings-modal').isVisible()) {
+        await escapeOutOfSettings(page);
+        await page.locator('#settings-modal').waitFor({ state: 'hidden' });
+    }
+    await page.waitForFunction(() => !window.bookshelf.nav.goPending());
 }
 
-/** 本を1冊、設定「蔵書」の［手動で追加］から足す */
-export async function addBook(page) {
-    await openSection(page, 'library-section');
-    await page.locator('#add-book-manually').click();
-    await page.locator('#manual-asin').fill(ADDED);
-    await page.locator('#manual-title').fill('手で足した本');
+/** 「本を手動で追加」を開き (開いていればそのまま)、本を1冊打って［追加する］を押す。結果は待たない */
+export async function typeBook(page, asin = ADDED, title = '手で足した本') {
+    if (!(await page.locator('#add-book-modal').isVisible())) {
+        await openSection(page, 'library-section');
+        await page.locator('#add-book-manually').click();
+    }
+    await page.locator('#manual-asin').fill(asin);
+    await page.locator('#manual-title').fill(title);
     await page.locator('#add-manually').click();
-    await page.locator('#add-book-results', { hasText: '書籍を追加しました' }).waitFor();
+}
+/** 本を1冊、設定「蔵書」の［本を手動で追加］から足し、知らせと端末の蔵書の両方で見てから、小窓を閉じる */
+export async function addBook(page) {
+    await typeBook(page);
+    await expectManualAdded(page, ADDED, '手で足した本');
     await page.locator('#add-book-modal-close').click();
     await page.locator('#add-book-modal').waitFor({ state: 'hidden' });
 }

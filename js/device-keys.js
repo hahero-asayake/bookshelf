@@ -5,6 +5,7 @@
 //
 // 台帳: 本体が localStorage に置く鍵は、全部ここに書く (漏れは tests/unit/device-keys-1166.test.js が落とす)。
 //   content = 人の中身・まだ届いていない物 (よける) / device = 端末の好み / sync = 保存先・印・接続 / cache = 取り直せる写し /
+//   addressed = 人の中身だが、鍵に保存先の印が入っていて、その保存先の時だけ読む物 (よけずに置いたままで、ほかの人に渡らない) /
 //   data = 本・本棚・ひとこと・設定 (読込の場合分けが決める)
 // 台帳に無い鍵 (拡張の鍵) は、中身も拡張の名前も知らずに、名前の頭 (決まった3つか、この端末で動かした拡張の id) と値の形だけで見分ける (kindOf)。
 (function () {
@@ -16,6 +17,7 @@
 
     const LEDGER = [
         { prefix: 'bookshelf_art_draft_', kind: 'content' },
+        { prefix: 'bookshelf_memo_draft_', kind: 'addressed' }, // 読書ノートの書きかけ: <本の番号>@<保存先の印>
         // 届いていない削除は、前の保存先あての命令。戻す時は捨てる (どの版を消すつもりだったかが残っていないので、作り直された物を消し得る)
         { key: 'virtualBookshelf_pendingShelfDeletes', kind: 'content', order: true },
         { key: 'virtualBookshelf_userData', kind: 'data' },
@@ -64,7 +66,7 @@
 
     class DeviceKeys {
         /** 鍵の分け。本体の鍵でも拡張の中身でもない物は null (触らない)
-         * @returns {'content'|'data'|'sync'|'cache'|'device'|null} */
+         * @returns {'content'|'addressed'|'data'|'sync'|'cache'|'device'|null} */
         static kindOf(key, value) {
             const e = entryOf(key);
             if (e) return e.kind;

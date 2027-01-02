@@ -7798,6 +7798,7 @@ class VirtualBookshelf {
     async unexcludeBook(asin) {
         if (!this.userData._storage || !Array.isArray(this.userData._storage.exclusions)) return;
         if (!this.userData._storage.exclusions.includes(asin)) return;
+        if (SyncConfigManager.pageMoved()) return; // 保存されないので「元に戻しました」と出さない (イシュー#1166)
 
         const libraryBooks = this.userData._storage.libraryBooks || [];
         const book = libraryBooks.find(b => b.asin === asin)
@@ -9413,6 +9414,7 @@ class VirtualBookshelf {
     async addBookManually() {
         const addButton = document.getElementById('add-manually');
         if (addButton.disabled) return; // ［追加中］
+        if (SyncConfigManager.pageMoved()) return; // 保存されないので「追加しました」と出さず、打った字を残す。知らせは pageMoved が出す (イシュー#1166)
         const titleInput = document.getElementById('manual-title');
         const title = titleInput.value.trim();
         const authors = document.getElementById('manual-authors').value.trim();

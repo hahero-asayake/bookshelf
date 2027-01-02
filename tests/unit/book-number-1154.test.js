@@ -95,11 +95,12 @@ function methodSource(src, name) {
 describe('画面の口', () => {
     let App;
     let toasts;
+    let pageMoved = false; // 別のタブで保存先が替わったページか (イシュー#1166)
     beforeAll(() => {
         const src = read('js/bookshelf.js');
         const body = ['_takeManualBookNumber', '_setAddBookReason', '_focusAddBookReason', '_clearAddBookReasons', 'showASINStatus', 'addBookManually', 'saveBookChanges',
             '_excludedBookByNumber', '_showAddBookExcluded', '_clearAddBookExcluded'].map((n) => methodSource(src, n)).join('\n');
-        App = new Function('toast', `return class { ${body} }`)((m) => toasts.push(m));
+        App = new Function('toast', 'SyncConfigManager', `return class { ${body} }`)((m) => toasts.push(m), { pageMoved: () => pageMoved });
     });
 
     const OWNED = { asin: '4101010137', title: '持っている本', authors: '著者', acquiredTime: 1, source: 'manual_add' };

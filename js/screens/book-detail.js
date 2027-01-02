@@ -990,6 +990,8 @@ class _BookDetailMethods {
         const titleEl = document.getElementById('book-memo-fs-title');
         const textareaEl = document.getElementById('book-memo-textarea');
         if (!modal || !textareaEl) return;
+        // 別のタブで保存先が替わったページで開くと、新しい保存先の本文を読み、書きかけもその保存先の名前で残る。開かずに知らせる (イシュー#1166)
+        if (window.SyncConfigManager && window.SyncConfigManager.pageMoved()) return;
 
         // ハヘロ追加決裁(2026-10-13 01:22): ヘッダーの「長文メモ: 」接頭辞を外し書名だけ出す
         // (書名を少しでも長く見せるため)。読み上げ用に aria-label/title には接頭辞つきを残す。

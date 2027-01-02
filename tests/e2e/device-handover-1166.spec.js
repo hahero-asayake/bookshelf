@@ -2,8 +2,7 @@
 // 前の人の物は、消さず・渡さない: 別の Asayake アカウントに決まる時に前の保存先ごとの控えへ移し、同じ保存先に決まった時に戻す。
 // 断った時・同じ人・印の無い人では、1つも動かさない。
 import { test, expect } from './helpers/test-base.js';
-import { MARK, asinOf, prepare, login, logout, applyHub, box, star, ratingIn, settle, destination, toastsOf, filesOf, writesOf, switchAccount, fillAccount } from './helpers/login-destination.js';
-import { escapeOutOfSettings } from './helpers/settings.js';
+import { MARK, asinOf, closeSettings, prepare, login, logout, applyHub, box, star, ratingIn, settle, destination, toastsOf, filesOf, writesOf, switchAccount, fillAccount } from './helpers/login-destination.js';
 import { writePinnedMemo } from './helpers/pinned-memo.js';
 import { docExamplePlugins } from './helpers/plugin-dev-doc.js';
 
@@ -24,6 +23,8 @@ const controls = (t) => ({
     [DRAFT]: draftOf(t), [MEMO]: `${t}-MEMO`, [MEMO_BASE]: JSON.stringify({ v: 1, base: `${t}-MEMO の前` }),
     [DELETES]: JSON.stringify(['own-b', { kind: 'memo-delete', path: `private/books/${asinOf('B', 1)}__note.md` }, { kind: 'memo-delete', path: ORPHAN_MEMO }])
 });
+/** 読書ノートの、届いていない書きかけ (鍵と中身に、書いた時の保存先の印が入っている) */
+const noteDraft = (who, asin, dest) => ({ [`bookshelf_memo_draft_${asin}@${dest}`]: JSON.stringify({ asin, title: `${who}の本`, dest, updatedAt: 1790000000000, body: `${who}-NOTE`, base: null, baseKind: 'delivered', wasNew: true }) });
 const LIKES = { 'plugin-series-grouping:on': '0', bookshelf_art_list_sort: 'title' };
 const putKeys = (page, map) => page.evaluate((m) => Object.entries(m).forEach(([k, v]) => localStorage.setItem(k, v)), map);
 const keysOf = (page) => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])));
@@ -37,7 +38,7 @@ const ownFiles = (hub) => filesOf(hub).filter(([p]) => p.startsWith('private/boo
 
 /** ホームと記事の一覧を開く (拡張の突き合わせと、下書きの拾い直しが動く所) */
 async function lookAround(page) {
-    if (await page.locator('#settings-modal').isVisible()) await escapeOutOfSettings(page);
+    await closeSettings(page);
     await page.evaluate(() => { location.hash = '#/'; });
     await expect(page.locator('.widget-pinned-memo').first()).toBeAttached(WAIT);
     await page.waitForTimeout(3000);
@@ -129,12 +130,16 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
 
         test('A → B → A: A の下書きとメモは A に戻り、B の物は B に戻る。届いていない削除は捨てる', async ({ page }) => {
             const { hub } = await prepare(page, { mark: 'other', ownBooks: 0, account: 'data' });
-            await putKeys(page, { ...controls('A'), ...LIKES });
+            // 読書ノートの書きかけは2つ: A だけが持つ本と、B も持つ本 (番号が同じ)
+            const notesA = { ...noteDraft('A', asinOf('A', 2), MARK.account), ...noteDraft('A', asinOf('B', 2), MARK.account) };
+            await putKeys(page, { ...controls('A'), ...LIKES, ...notesA });
             await login(page);
             await expect.poll(() => destination(page).catch(() => null), WAIT).toBe('hub');
             await settle(page);
             await lookAround(page);
             await expectKept(page, hub, MARK.account);
+            expect(placesOf(hub, 'A-NOTE'), '読書ノートの書きかけが B に入った所').toEqual([]);
+            expect(await keysOf(page), '読書ノートの書きかけは端末に残る').toMatchObject(notesA);
             const markB = JSON.parse((await keysOf(page)).virtualBookshelf_syncBase).target;
             // B も、届いていない下書きとメモを残してログアウトする
             await page.goto('about:blank');
@@ -153,6 +158,7 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             await lookAround(page);
             await expect.poll(() => placesOf(hub, 'A-MEMO'), WAIT).toContain(FILE.memo);
             await expect.poll(() => placesOf(hub, 'A-DRAFT'), WAIT).toContain(FILE.articles);
+            await expect.poll(() => placesOf(hub, 'A-NOTE').map((p) => p.split('__')[0]), { ...WAIT, message: '読書ノートの書きかけは A に届く' }).toEqual([`private/books/${asinOf('A', 2)}`]);
             expect(placesOf(hub, 'B-'), 'B の物が A に入った所').toEqual([]);
             expect(text(hub, shelfFile), '後から作られた本棚のファイル').toContain('後から作られた');
             expect(await shelfOf(page, MARK.account), '戻し終えた控えは消える').toBeNull();
@@ -220,7 +226,7 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             await login(page);
             await expect.poll(() => destination(page).catch(() => null), WAIT).toBe('hub');
             await settle(page);
-            if (await page.locator('#settings-modal').isVisible()) await escapeOutOfSettings(page);
+            await closeSettings(page);
             await page.evaluate(() => { location.hash = '#/'; });
             const card = page.locator('#dashboard-grid .dashboard-widget[data-widget-id^="pinned-memo"]').first();
             await expect(card).toBeVisible(WAIT);
