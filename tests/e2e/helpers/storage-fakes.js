@@ -294,6 +294,17 @@ export async function installFakeLocalFolder(page, { dirName = 'bookshelf-sync-t
         dirName,
         deleteRequests: [], // ローカルは要求を記録できない (フォルダの中身だけを見る)
         has: async (path) => (await read(path, 'text')) !== null,
+        readText: (path) => read(path, 'text'), // 中身をそのまま (無ければ null・0文字なら '')
+        // アプリの外 (別のエディタ・別の端末) で書かれた形にする。親のフォルダは在る前提
+        writeText: (path, text) => page.evaluate(async ([name, p, t]) => {
+            let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
+            const parts = String(p).split('/').filter(Boolean);
+            const last = parts.pop();
+            for (const part of parts) dir = await dir.getDirectoryHandle(part);
+            const w = await (await dir.getFileHandle(last, { create: true })).createWritable();
+            await w.write(t);
+            await w.close();
+        }, [dirName, path, text]),
         readJSON: async (path) => {
             const text = await read(path, 'text');
             return text === null || !text.trim() ? null : JSON.parse(text);

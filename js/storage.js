@@ -718,7 +718,7 @@ class BookshelfStorage {
     //   openPath:  アプリ内エディタで開いているメモのパス。その移動は次の保存へ回す (エディタの直接の書き込みと上書きし合わない)
     //   caseInsensitiveDeletes: true (ローカル) の時、大文字・小文字だけ違う移動では from を消さない
     //              (大文字小文字を区別しないファイルシステムでは同じファイルを指すため)
-    // 移す先が既にある時は、上書きも元の削除もしない (他の端末で書いた内容を失わない)。
+    // 移す先に1文字でもある時・読めない時は、上書きも元の削除もしない (他の端末で書いた内容を失わない)。0文字なら移す (イシュー#1176)。
     async takeBookMemoOps(keepPaths = [], { openPath = null, caseInsensitiveDeletes = false } = {}) {
         const keep = new Set(keepPaths);
         const entries = [];
@@ -735,7 +735,9 @@ class BookshelfStorage {
             if (openPath && r.to === openPath) continue;
             const content = await this.adapter.readText(r.from);
             if (content == null) { dropped.push(r); continue; }
-            if (await this.adapter.fileExists(r.to)) {
+            // 移す先が0文字なら、前の移動が「作った直後・中身を書く前」で切れた跡と見て移動を続ける (失う字が無い・イシュー#1176)。
+            // 1文字でもある時・在るのに読めない時 (null) は、上書きも元の削除もしない
+            if (await this.adapter.fileExists(r.to) && (await this.adapter.readText(r.to)) !== '') {
                 console.warn(`長文メモの移動先 ${r.to} が既にあるため、${r.from} から移さずに残します`);
                 dropped.push(r);
                 continue;

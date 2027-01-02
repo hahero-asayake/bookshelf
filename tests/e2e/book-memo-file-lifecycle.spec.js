@@ -365,10 +365,12 @@ for (const { name, boot } of BACKENDS) {
 // 読込時の3択が出て保存が止まっていた (イシュー#656。上の「変更してすぐ再読込 ローカルフォルダ」が負荷のある時に落ちた原因)。
 // 決まった形で起こす: 印が立っている間、library.json 以外のファイルの書き込み・削除を返さない (保存が library.json の後で
 // 止まる)。印は window に置く＝再読込で外れる
+// もう1つの印 __e2eStopAtMemoFile は .md だけで止める＝新しい名前のファイルは作られ、中身が入る前に切れる (イシュー#1176)
 async function installLocalWriteStopAfterLibrary(page) {
     await page.addInitScript(() => {
         const never = () => new Promise(() => {});
-        const stop = (name) => window.__e2eStopAfterLibrary === true && name !== 'library.json';
+        const stop = (name) => (window.__e2eStopAfterLibrary === true && name !== 'library.json')
+            || (window.__e2eStopAtMemoFile === true && name.endsWith('.md'));
         const cw = FileSystemFileHandle.prototype.createWritable;
         FileSystemFileHandle.prototype.createWritable = function (...a) {
             if (stop(this.name)) { window.__e2eStopped = (window.__e2eStopped || 0) + 1; return never(); }
@@ -436,6 +438,85 @@ test.describe('ローカルの保存が library.json の後で切れたまま再
         } catch (e) {
             await attachDiag(page, local, '切れた保存の後の再読込で最後まで届かない');
             throw e;
+        }
+    });
+});
+
+// 移動が「新しい名前のファイルを作った直後・中身を書く前」で切れると、0文字のファイルが残る。次の保存がそれを
+// 「移動先が既にある」と見て移動をやめると、元の中身が新しい題名から読めなくなっていた (イシュー#1176)
+test.describe('ローカルの保存が長文メモのファイルを作った直後に切れたまま再読込 (イシュー#1176)', () => {
+    const OLD_PATH = memoPath(ASIN, TITLE);
+    const NEW_PATH = memoPath(ASIN, NEW_TITLE);
+    const pendingSync = (page) => page.evaluate(() => localStorage.getItem('virtualBookshelf_pendingSync'));
+    const moveRecords = (page) => page.evaluate(() => localStorage.getItem('virtualBookshelf_pendingShelfDeletes') || '');
+
+    /** 読書ノートのある本の題名を変え、新しい名前のファイルが0文字で出来た所で保存を止める。元の中身を返す */
+    async function cutAtNewMemoFile(page, local) {
+        await addBook(page, local, ASIN, TITLE);
+        await writeMemo(page, local, ASIN, TITLE);
+        await expect.poll(() => pendingSync(page), { timeout: 15_000, message: '前の保存が終わり、未反映の印が消える' }).toBeNull();
+        const original = await local.readText(OLD_PATH);
+        expect(original, '元の中身が保存先にある').toContain(BODY);
+        await page.evaluate(() => { window.__e2eStopAtMemoFile = true; });
+        await editBook(page, ASIN, { title: NEW_TITLE });
+        await expect.poll(() => page.evaluate(() => window.__e2eStopped || 0), { timeout: 15_000, message: '長文メモのファイルで保存が止まる' }).toBeGreaterThan(0);
+        expect(await local.readText(NEW_PATH), '新しい名前のファイルが0文字で出来ている').toBe('');
+        expect(await local.readText(OLD_PATH), '古い名前に元の中身がある').toBe(original);
+        return original;
+    }
+
+    async function expectNoConflictDialog(page) {
+        for (const id of ['load-conflict-dialog', 'sync-conflict-dialog', 'memo-conflict-dialog']) {
+            await expect.soft(page.locator(`#${id}`), `${id} が出ない`).toHaveCount(0);
+        }
+    }
+
+    test('次の保存で移り、新しい題名で元の中身が読め、古いファイルが消える', async ({ page }) => {
+        await installLocalWriteStopAfterLibrary(page);
+        const local = await bootWithLocalFolder(page);
+        const original = await cutAtNewMemoFile(page, local);
+        await page.reload();
+        await waitForAppLoaded(page);
+        try {
+            expect.soft(await settle(() => local.readText(NEW_PATH), original), '新しい名前に元の中身がある').toBe(original);
+            expect.soft(await settle(() => local.has(OLD_PATH), false), '古い名前が残らない').toBe(false);
+            await expect.poll(() => pendingSync(page), { timeout: 15_000, message: '再読込の後の保存が終わる' }).toBeNull();
+            await expectNoConflictDialog(page);
+            const shown = await openMemoFromDetail(page, ASIN);
+            await test.info().attach('保存の後に新しい題名で開いた読書ノートの欄の中身', {
+                body: JSON.stringify({ shown, pendingShelfDeletes: await moveRecords(page) }, null, 2), contentType: 'application/json'
+            });
+            expect.soft(shown, '新しい題名で元の中身が読める').toContain(BODY);
+        } catch (e) {
+            await attachDiag(page, local, '作った直後に切れた保存の後の再読込で長文メモが移らない');
+            throw e;
+        } finally {
+            await attachRemoteState(local);
+        }
+    });
+
+    test('切れた後、新しい名前のファイルに外で字が書かれていたら、移さずに両方残る', async ({ page }) => {
+        const OUTSIDE = 'アプリの外で書いた字';
+        await installLocalWriteStopAfterLibrary(page);
+        const local = await bootWithLocalFolder(page);
+        const original = await cutAtNewMemoFile(page, local);
+        // 印を下ろしてから書く (印は外からの書き込みも止めるため)。止まった保存は返らないまま＝動き出さない
+        await page.evaluate(() => { window.__e2eStopAtMemoFile = false; });
+        await local.writeText(NEW_PATH, OUTSIDE);
+        expect(await pendingSync(page), '切れた保存の印が残っている').not.toBeNull();
+        await page.reload();
+        await waitForAppLoaded(page);
+        try {
+            await expect.poll(() => pendingSync(page), { timeout: 15_000, message: '再読込の後の保存が終わる' }).toBeNull();
+            expect(await moveRecords(page), '移動待ちの記録が外れる').not.toContain('memo-move');
+            expect(await local.readText(NEW_PATH), '外で書いた字が残る').toBe(OUTSIDE);
+            expect(await local.readText(OLD_PATH), '古い名前に元の中身が残る').toBe(original);
+            await expectNoConflictDialog(page);
+        } catch (e) {
+            await attachDiag(page, local, '外で書いた字のある移動先で保存が終わらない');
+            throw e;
+        } finally {
+            await attachRemoteState(local);
         }
     });
 });
