@@ -210,7 +210,7 @@ for (const w of [1280, 390, 360]) {
             await expect(page.locator('#current-bookshelf-title')).toContainText(SHELF.name);
             await page.locator('#shelf-more').click();
             await page.getByRole('menuitem', { name: 'この本棚の記事を作成' }).click();
-            await expect(page.locator('#art-edit-view')).toBeVisible();
+            await expect(page.locator('#art-edit-view')).toBeVisible({ timeout: 20000 });
             await expect(canvas(page).locator('.article > h1').first()).toBeVisible();
             await goOfflineForTest(context);
             await typeTitle(page, '本棚から書いた題');

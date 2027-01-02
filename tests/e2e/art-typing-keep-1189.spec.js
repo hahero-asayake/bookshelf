@@ -59,7 +59,13 @@ async function typeTitle(page, s) {
 async function openFirstText(page) {
     await editArtBlockViaMenu(page, 0);
     await waitForArtTextFsEditor(page);
-    await page.evaluate(() => { const c = document.querySelector('#art-edit-view .CodeMirror').CodeMirror; c.focus(); c.setCursor(c.lastLine(), 999); });
+    // 開いた直後に画面の側がフォーカスを移すことがある＝続けて3回とも欄に居るまで待ってから打つ
+    let inField = 0;
+    await expect.poll(async () => {
+        const had = await page.evaluate(() => { const c = document.querySelector('#art-edit-view .CodeMirror').CodeMirror; const h = c.hasFocus() && c.getInputField() === document.activeElement; if (!h) c.focus(); c.setCursor(c.lastLine(), 999); return h; });
+        inField = had ? inField + 1 : 0;
+        return inField;
+    }, { intervals: [60] }).toBeGreaterThanOrEqual(3);
 }
 const typeText = async (page, s) => { await page.keyboard.insertText(s); await expect.poll(async () => (await getArtBlocks(page))[0].markdown).toContain(s); };
 
