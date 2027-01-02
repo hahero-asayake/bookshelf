@@ -52,6 +52,9 @@ export const SCREENS = [
     // #1065: 開いたらすぐ書ける (閲覧の状態は無い)＝2つの段は同じ1つの画面
     { id: 'art-edit', title: '記事エディタ', group: 'publish', surfaces: ['art-viewing', 'art-edit-mode'], std1: ['記事エディタの多段'] },
     { id: 'art-fs', title: 'ブロックの全画面・PCの文章ブロック右ペイン', group: 'publish', surfaces: ['art-fs'], std1: ['記事エディタのブロック全画面'] },
+    { id: 'art-fs-shelf', title: '本棚ブロックの全画面（1冊の行・つまみ）', group: 'publish', surfaces: ['art-fs'], std1: ['記事エディタのブロック全画面', '本棚ブロックの1冊の行のつまみ'] }, // #1163
+    { id: 'art-fs-undo', scope: true, title: '本棚ブロックの［元に戻す］の知らせ', group: 'publish', std1: ['本棚ブロックの［元に戻す］の知らせ'] }, // #1163
+    { id: 'art-item-menu', scope: true, title: '本棚ブロックの1冊の行の「…」メニュー', group: 'publish', std1: ['本棚ブロックの1冊の行の「…」メニュー'] }, // #1163
     { id: 'art-add-sheet', scope: true, title: 'ブロックを足すシート', group: 'publish', surfaces: ['art-add-sheet'], std1: ['記事エディタの多段'] },
     { id: 'art-blk-menu', scope: true, title: 'ブロックのメニュー', group: 'publish', surfaces: ['art-blk-menu'], std1: ['記事エディタの多段'] },
     { id: 'art-look-sheet', scope: true, title: '見た目のシート', group: 'publish', surfaces: ['art-look-sheet'], std1: ['記事エディタの多段'] },

@@ -91,6 +91,31 @@ export const OPENERS_ARTICLE = {
             await expect(page.locator('#art-text-fs-textarea')).toBeHidden({ timeout: 10000 });
         },
     },
+    'art-fs-shelf': { // #1163: 本棚ブロックの全画面。本を3冊入れて、1冊の行・見出しの行・つまみを出す
+        after: 'art-drawer',
+        root: '#art-fs-done',
+        open: async (page) => {
+            for (let i = 0; i < 3; i++) {
+                await page.locator('#art-drawer-list .art-drawer-item').nth(i).click();
+                await expect(page.locator('#art-blocks .art-fs-row')).toHaveCount(i + 1);
+            }
+            await closeArtSheet(page);
+            await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
+        },
+    },
+    'art-item-menu': { // #1163
+        after: 'art-fs-shelf',
+        root: '#art-item-menu',
+        open: async (page) => { await page.locator('#art-blocks .art-fs-more').nth(1).click(); },
+    },
+    'art-fs-undo': { // #1163: 動かした後の知らせ (8秒で消えるので、測る間は残す)
+        after: 'art-fs-shelf',
+        root: '#toast-container .toast:has(.toast-action)',
+        open: async (page) => {
+            await page.evaluate(() => { const t = window.toast; window.toast = (m, o = {}) => t(m, o.action ? { ...o, duration: 600_000 } : o); });
+            await page.locator('#art-blocks .art-fs-grip').nth(1).press('ArrowDown');
+        },
+    },
     'art-blk-menu': {
         after: 'art-drawer',
         root: '#art-blk-menu',

@@ -385,6 +385,7 @@ class _ArticleEditorMethods {
                 e.preventDefault();
             }, true);
         }
+        this._artBindShelfGrips();
         // イシュー#1163: 本棚の全画面の、1冊の行の「…」。閉じ方は上の一覧の ⋯ と同じ (Esc と枠外はメニューだけを閉じ、全画面は閉じない)
         const itemMenu = document.getElementById('art-item-menu');
         if (itemMenu) {
@@ -432,6 +433,7 @@ class _ArticleEditorMethods {
             if (sheet && !sheet.hidden) this._artCloseAddSheet();
             else if (lk && !lk.hidden) this._artCloseLookSheet();
             else if (menu && !menu.hidden) this._artCloseBlkMenu();
+            else if (e.defaultPrevented) return; // つまみで動かしている間の Esc は、移動だけをやめる (ui/reorder.js が先に受けて印を付ける・イシュー#1163)
             else if (this._artMode === 'form' && !document.querySelector('.cfm-overlay') && !document.querySelector('.mde-heading-menu, .mde-table-menu') && !document.getElementById('art-drawer').classList.contains('is-open')) this._artCloseBlockFs(true);
             else return;
             e.stopImmediatePropagation();
@@ -4005,7 +4007,7 @@ class _ArticleEditorMethods {
             const saved = this._artMemoSaved && this._artMemoSaved.has(it.asin) ? ' is-saved' : '';
             return `<div class="art-shelf-item art-fs-row" data-item-id="${esc(it.id)}">
                 <div class="art-fs-cover">${cover}</div>
-                <button type="button" class="art-fs-grip" title="並べ替え" aria-label="${esc(title)}を並べ替え">${ic('grip-vertical', 14)}</button>
+                <button type="button" class="art-fs-grip" title="ドラッグ・↑↓で移動" aria-label="${esc(title)}を移動">${ic('grip-vertical', 14)}</button>
                 <div class="art-fs-t"><div class="art-fs-ttl">${esc(title)}</div>${excluded ? this._artExcludedMark() : ''}</div>
                 <div class="art-fs-l2"><span class="art-fs-au">${esc(au)}</span>${ck('shortMemo')}${ck('rating')}</div>
                 <button type="button" class="art-fs-more" aria-haspopup="menu" aria-expanded="false" aria-controls="art-item-menu" title="操作" aria-label="${esc(title)}の操作">${ic('more-horizontal', 16)}</button>
@@ -4055,6 +4057,51 @@ class _ArticleEditorMethods {
         }
         el.querySelectorAll('.art-fs-memo').forEach(inp => this._artBindMemoInput(inp));
         el.querySelectorAll('.art-fs-more').forEach(btn => btn.addEventListener('click', () => this._artToggleItemMenu(block, btn)));
+    }
+
+    // ===== 本棚の全画面の、1冊の行のつまみ (イシュー#1163・設計書24 L-4) =====
+    // 入れ物 (#art-blocks) は描き直しても残るので、結ぶのは1回だけ。6px 動くまで始めず、取り消された時は並びを変えない
+    // (ADR-113 でつまみをやめた理由＝指で送っただけで並びが変わる事を、ui/reorder.js の決まりで防ぐ)
+    _artBindShelfGrips() {
+        const host = document.getElementById('art-blocks');
+        if (!host) return;
+        const gripOf = (e) => (e.target.closest ? e.target.closest('.art-fs-row > .art-fs-grip') : null);
+        // マウスで速く引くと、6px の判定の前に行の外へ出て、判定が行へ届かない。つまみに受けさせ続ける
+        host.addEventListener('pointerdown', (e) => {
+            const grip = gripOf(e);
+            if (grip && e.button === 0) { try { grip.setPointerCapture(e.pointerId); } catch (_) { /* 試験の作り物の pointer は捕まえられない */ } }
+        });
+        this._bindPointerReorder(host, {
+            itemSelector: '.art-fs-row',
+            canDrag: (row, e) => !!gripOf(e),
+            immediateSelector: '.art-fs-grip', // css で touch-action: none
+            dragClass: 'is-dragging',
+            zoneMode: 'segment',
+            zoneClassPrefix: 'art-fs-drop-',
+            computeZone: (row, y) => { const r = row.getBoundingClientRect(); return y < r.top + r.height / 2 ? 'before' : 'after'; },
+            getKey: (row) => row.dataset.itemId,
+            scrollContainer: () => host.closest('.art-col'),
+            onDrop: (key, targetKey, zone) => {
+                const order = [...host.querySelectorAll('.art-fs-row')].map(r => r.dataset.itemId).filter(id => id !== key);
+                const at = order.indexOf(targetKey);
+                if (at >= 0) this._artMoveByGrip(key, zone === 'after' ? at + 1 : at);
+            }
+        });
+        // つまみに合わせて ↑↓ (ブロックのつまみに合わせて Alt+↑↓ も同じ)
+        host.addEventListener('keydown', (e) => {
+            const grip = gripOf(e);
+            if (!grip || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            e.preventDefault();
+            this._artMoveByGrip(grip.parentElement.dataset.itemId, e.key === 'ArrowUp' ? 'up' : 'down');
+        });
+    }
+
+    // つまみで動かす (op は _artEditShelfItems と同じ)。描き直した後も、その本のつまみに居る
+    _artMoveByGrip(itemId, op) {
+        const block = this._artFsBlockId && this._artFindBlock(this._artFsBlockId); // 動かす間に全画面が閉じた時は何もしない
+        if (!block || !this._artEditShelfItems(block, itemId, op)) return;
+        const grip = document.querySelector(`#art-blocks .art-fs-row[data-item-id="${CSS.escape(itemId)}"] > .art-fs-grip`);
+        if (grip) grip.focus({ preventScroll: true });
     }
 
     // ===== 本棚の全画面の、1冊の行の「…」(イシュー#1163・設計書24 L-4) =====

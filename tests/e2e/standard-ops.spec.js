@@ -295,6 +295,46 @@ test('ESC/枠外クリック: ブロックの⋯メニューは自分だけ閉�
     expect(errors).toEqual([]);
 });
 
+// 本棚ブロックの全画面を、本を3冊入れて開く (イシュー#1163)
+async function openShelfFs(page) {
+    await openEditorInEditMode(page);
+    await page.frameLocator('#art-canvas-frame').locator('.art-cv-ins-btn').last().click();
+    await page.click('#art-add-sheet [data-block-type="shelf"]');
+    await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'form');
+    await openArtSheet(page);
+    for (let i = 0; i < 3; i++) {
+        await page.locator('#art-drawer-list .art-drawer-item').nth(i).click();
+        await expect(page.locator('.art-fs-row')).toHaveCount(i + 1);
+    }
+    await closeArtSheet(page);
+    await expect(page.locator('#art-drawer')).not.toHaveClass(/is-open/);
+}
+
+test('ESC/枠外クリック: 本棚ブロックの1冊の行の「…」は自分だけ閉じ、全画面は残る。次の ESC で全画面と［元に戻す］の知らせが一緒に消える (イシュー#1163)', async ({ page }) => {
+    const errors = await bootApp(page);
+    await openShelfFs(page);
+    const more = page.locator('.art-fs-more').first();
+    const menu = page.locator('#art-item-menu');
+    await more.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(more).toBeFocused();
+    await more.click();
+    await expect(menu).toBeVisible();
+    await page.locator('#art-fs-title').click(); // 枠外
+    await expect(menu).toBeHidden();
+    await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'form');
+    await page.locator('.art-fs-grip').first().press('ArrowDown');
+    const undo = page.locator('#toast-container').getByRole('button', { name: '元に戻す' });
+    await expect(undo).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+    await expect(undo).toHaveCount(0);
+    await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
+    expect(errors).toEqual([]);
+});
+
 // ===== スマホ: 戻る = 閉じてアプリに留まる (履歴統合) =====
 test('ESC/枠外クリック: 記事エディタの ⋯ メニューと公開パネルは自分だけ閉じ、エディタは残る (イシュー#230)', async ({ page }) => {
     const errors = await bootApp(page);
@@ -574,6 +614,22 @@ test.describe('スマホ戻る (履歴統合)', () => {
 
     // イシュー#279 (②承認4段構造): 編集→一覧→エディタを閉じる、の段を1回のgoBackで1段だけ
     // 閉じる。編集中のブロック追加は、一覧へ戻る前に保存される。
+    test('記事エディタ: 本棚ブロックの1冊の行の「…」と［元に戻す］の知らせは、戻ると全画面と一緒に閉じる (イシュー#1163)', async ({ page }) => {
+        const errors = await bootApp(page);
+        await openShelfFs(page);
+        await page.locator('.art-fs-grip').first().press('ArrowDown');
+        const undo = page.locator('#toast-container').getByRole('button', { name: '元に戻す' });
+        await expect(undo).toBeVisible();
+        await page.locator('.art-fs-more').first().click();
+        await expect(page.locator('#art-item-menu')).toBeVisible();
+        await page.goBack();
+        await expect(page.locator('#art-item-menu')).toBeHidden();
+        await expect(undo).toHaveCount(0);
+        await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+        await expect(page.locator('#publish-pages-modal')).toHaveClass(/show/);
+        expect(errors).toEqual([]);
+    });
+
     test('記事エディタ (#771 artSwipeExit): 編集からの戻るは ← と同じ (保存して一覧)・次の戻るでエディタを閉じる', async ({ page }) => {
         const errors = await bootApp(page);
         await openEditorInEditMode(page);

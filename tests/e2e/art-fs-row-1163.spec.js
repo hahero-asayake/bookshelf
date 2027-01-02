@@ -67,11 +67,20 @@ test.describe('形', () => {
         test(`幅${width}: 行の高さ・段・左右の端・押せる範囲`, async ({ page }) => {
             await page.setViewportSize({ width, height: 844 });
             await openFs(page);
+            if (width <= 900) await expect(page.locator('#art-drawer')).not.toBeInViewport({ ratio: 0.01 }); // 下へ滑って消える間は、下の行に重なる
             const g = await page.evaluate(() => {
                 const r = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
+                // 押せる範囲は ::after で広げてある。角の少し内側を押すと、そのチェックに届く
+                const hit = (c) => {
+                    const b = c.getBoundingClientRect(), a = getComputedStyle(c, '::after'), v = (k) => parseFloat(a[k]);
+                    const o = { l: b.left + v('left'), t: b.top + v('top'), w: v('width'), h: v('height') };
+                    Object.assign(o, { r: o.l + o.w, b: o.t + o.h });
+                    o.reach = [[o.l + 1, o.t + 1], [o.r - 1, o.t + 1], [o.l + 1, o.b - 1], [o.r - 1, o.b - 1]].every(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && e.closest('.art-fs-ck') === c; });
+                    return o;
+                };
                 const one = (host) => Object.fromEntries(['shortMemo', 'rating'].map((k) => {
                     const c = host.querySelector(`.art-fs-ck[data-show-key="${k}"]`);
-                    return [k, { hit: r(c), box: r(c.querySelector('.art-fs-ck-box')) }];
+                    return [k, { hit: hit(c), box: r(c.querySelector('.art-fs-ck-box')) }];
                 }));
                 // 横に送れてしまう入れ物 (「…」の押せる範囲は見える形より4 右へ出る＝面の余白に収まる)
                 const wide = [];
@@ -107,6 +116,7 @@ test.describe('形', () => {
                     near(x.ck[k].box.l, g.head[k].box.l, `${k} の左端 (見出しと行)`);
                     near(x.ck[k].box.w, 20, 'チェックの四角');
                     near(x.ck[k].hit.h, 44, '押せる範囲の高さ');
+                    expect.soft([x.ck[k].hit.reach, g.head[k].hit.reach], '押せる範囲の4つの角が、そのチェックに届く').toEqual([true, true]);
                     near(g.head[k].hit.h, 44, '押せる範囲の高さ (見出し)');
                     expect.soft(x.ck[k].hit.b, '押せる範囲は欄に掛からない').toBeLessThanOrEqual(x.inp.t + 0.5);
                 }

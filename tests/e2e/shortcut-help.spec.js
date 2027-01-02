@@ -170,7 +170,7 @@ test('公開と記事エディタで開く (記事エディタはキャンバス
     await enterArtEdit(page);
     // #1065: 開いたらすぐ書ける。フォーカスはエディタの中に入っている (背後の一覧や BODY に残らない)
     await expectFocusIn(page, '#art-edit-view', 'エディタの中');
-    await expectHelp(page, `${mod}+/`, ['art.blockMove', 'art.tagAdd'], '記事エディタ');
+    await expectHelp(page, `${mod}+/`, ['art.blockMove', 'art.itemMove', 'art.tagAdd'], '記事エディタ');
 
     // 題の欄で「?」は字が入り、一覧は開かない
     // 記事の中の題 (キャンバスの h1。押すと入力欄になる)
