@@ -271,9 +271,10 @@ export async function installFakeLocalFolder(page, { dirName = 'bookshelf-sync-t
         };
     }, dirName);
 
-    // フォルダの中を読む (無ければ null)。kind: 'text' = 本文 / 'list' = 直下のファイル名
+    // フォルダの中を読む (無ければ null)。kind: 'text' = 本文 / 'list' = 直下のファイル名。
+    // アプリが書いている最中に読むと NotReadableError になるので、その時だけファイルを取り直して読む (gate-local.js の touchLocalFileForTest と同じ。ほかの失敗はそのまま投げる)
     const read = (path, kind) => page.evaluate(async ([name, p, k]) => {
-        try {
+        for (let left = 20; ; left--) try {
             let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
             const parts = String(p).split('/').filter(Boolean);
             const last = k === 'list' ? null : parts.pop();
@@ -286,7 +287,8 @@ export async function installFakeLocalFolder(page, { dirName = 'bookshelf-sync-t
             return await (await (await dir.getFileHandle(last)).getFile()).text();
         } catch (e) {
             if (e && e.name === 'NotFoundError') return null;
-            throw e;
+            if (!e || e.name !== 'NotReadableError' || left <= 0) throw e;
+            await new Promise((r) => setTimeout(r, 50));
         }
     }, [dirName, path, kind]);
 
