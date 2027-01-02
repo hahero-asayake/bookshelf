@@ -4118,6 +4118,16 @@ class VirtualBookshelf {
             return;
         }
         if (choice === 'local') {
+            // 起動の読込が途中で落ちて、先に読めた本棚の控えが残っている時がある (イシュー#1162)。捨てられなければ、何も書かずに選び直せるようにする
+            this._loadConflictAsking = true;
+            try { await this._forgetDeletedShelfFiles(); }
+            catch (e) {
+                console.warn('上書きの前の確かめに失敗:', e);
+                toast(CONFLICT_DIALOG.overwriteFailed, { type: 'error' });
+                this._loadConflictAsking = false;
+                return this._askLoadConflict();
+            }
+            this._loadConflictAsking = false;
             this._loadConflictHold = null;
             // 止めていた表示を解く。上書きが書けたかどうかは、この後の保存がふつうに知らせる (イシュー#639)
             this._clearSyncFailure();
@@ -5190,6 +5200,13 @@ class VirtualBookshelf {
         }
     }
 
+    // 利用者が「この端末の内容で保存先を上書き」を選んだ後、送り直す前だけ呼ぶ (イシュー#1162)。相手が消した本棚のファイルの控えを捨て、
+    // まとめ保存が作り直せるようにする。口を持つのは GitHub だけ (ハブとフォルダのまとめ保存は、消えたファイルを作り直す)
+    async _forgetDeletedShelfFiles() {
+        const a = this.storage.adapter;
+        if (typeof a.forgetMissingFiles === 'function') await a.forgetMissingFiles('private/bookshelves/');
+    }
+
     async _handleSyncConflict(source = this._syncLabel()) {
         if (this._conflictNotified) return;
         this._conflictNotified = true;
@@ -5219,6 +5236,7 @@ class VirtualBookshelf {
             let state;
             try {
                 state = await this.storage.loadAll();
+                await this._forgetDeletedShelfFiles();
             } catch (e) {
                 console.warn('上書きの前の読み直しに失敗:', e);
                 toast(CONFLICT_DIALOG.overwriteFailed, { type: 'error' });

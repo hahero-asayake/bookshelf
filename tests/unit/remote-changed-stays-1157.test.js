@@ -138,13 +138,22 @@ describe.each(REMOTES)('#1157 %s: 上書きを選んだ後の保存が止まり�
     const str = (o) => JSON.stringify(o, null, 2);
     const seedAll = async (R) => { await R.seed(META, str(meta('all', 's1'))); await R.seed(SHELF, str({ books: ['B1'] })); await R.seed('private/bookshelves/all.json', str({ books: ['B1'] })); };
 
-    // GitHub は、相手が消したファイルの sha の控えが残り、直す前から上書きの後も止まり続ける (別の原因・#1157 の記録)。ここはハブだけ
-    if (_name === 'ハブ') it('相手が本棚ごと消していた時', async () => {
+    // 上書きを選んだ後の道 (js/bookshelf.js の _handleSyncConflict) と同じ: 読み直してから、口を持つ保存先だけ、消えた本棚のファイルの控えを捨てる
+    const chooseOverwrite = async (A) => {
+        await A.storage.loadAll();
+        if (typeof A.adapter.forgetMissingFiles === 'function') await A.adapter.forgetMissingFiles('private/bookshelves/');
+    };
+    const shelfGone = async () => {
         const R = make(); const A = R.device(); await seedAll(R); await A.storage.loadAll();
         await R.seed(META, str(meta('all'))); await R.remove(SHELF);
-        const save = () => A.storage.syncBatch([{ op: 'put', path: META, kind: 'json', data: meta('all', 's1', 's2') }, { op: 'put', path: SHELF, kind: 'json', data: { books: ['B1', 'B2'] } }]);
-        expect(await tryIt(save)).toBe(CHANGED);
-        const tries = []; for (let i = 0; i < 2 && tries.at(-1) !== 'ok'; i++) { await A.storage.loadAll(); tries.push(await tryIt(save)); }
+        const save = () => tryIt(() => A.storage.syncBatch([{ op: 'put', path: META, kind: 'json', data: meta('all', 's1', 's2') }, { op: 'put', path: SHELF, kind: 'json', data: { books: ['B1', 'B2'] } }]));
+        return { R, A, save };
+    };
+
+    it('相手が本棚ごと消していた時', async () => {
+        const { R, A, save } = await shelfGone();
+        expect(await save()).toBe(CHANGED);
+        const tries = []; for (let i = 0; i < 2 && tries.at(-1) !== 'ok'; i++) { await chooseOverwrite(A); tries.push(await save()); }
         expect(tries.at(-1)).toBe('ok');
         expect(R.text(SHELF)).toBe(str({ books: ['B1', 'B2'] }));
     });
@@ -158,6 +167,51 @@ describe.each(REMOTES)('#1157 %s: 上書きを選んだ後の保存が止まり�
         expect(tries.at(-1)).toBe('ok');
         expect(R.text(MEMO)).toBeUndefined();
     });
+});
+
+// GitHub だけの道 (イシュー#1162)。まとめ保存は、相手が消した本棚のファイルを、利用者が上書きを選ぶまで作り直さない
+describe('#1162 GitHub: 相手が消した本棚のファイルの控えを捨てるのは、上書きを選んだ時だけ', () => {
+    const SHELF = 'private/bookshelves/s1.json';
+    const shelf = (...books) => JSON.stringify({ books }, null, 2);
+    const save = (A) => tryIt(() => A.storage.syncBatch([{ op: 'put', path: SHELF, kind: 'json', data: { books: ['B1', 'B2'] } }]));
+    let R; let A;
+    beforeEach(async () => { R = makeGitHub(); A = R.device(); await R.seed(SHELF, shelf('B1')); await A.storage.readJSON(SHELF); });
+
+    it('選ばずに何回保存しても止まり、本棚のファイルは作り直されない。読み直し (loadAll) だけでも通らない', async () => {
+        await R.remove(SHELF);
+        for (let i = 0; i < 3; i++) expect(await save(A)).toBe('GitHubRemoteChangedError');
+        await A.storage.loadAll();
+        expect(await save(A)).toBe('GitHubRemoteChangedError');
+        expect(R.text(SHELF)).toBeUndefined();
+    });
+
+    it('捨てるのは保存先に無いファイルだけ: 在るファイルを相手が変えていたら、まだ止まる', async () => {
+        await R.seed(SHELF, shelf('B9'));
+        await A.storage.loadAll();
+        await A.adapter.forgetMissingFiles('private/bookshelves/');
+        expect(await save(A)).toBe('GitHubRemoteChangedError');
+        expect(R.text(SHELF)).toBe(shelf('B9'));
+    });
+
+    it('渡した置き場の外の控えは捨てない: 相手が消した読書ノートは、上書きを選んだ後も1件ずつの道で止まる', async () => {
+        await R.seed(MEMO, '前の本文'); await A.storage.readBookMemo('B1', '本');
+        await R.remove(MEMO); await R.remove(SHELF);
+        await A.storage.loadAll();
+        await A.adapter.forgetMissingFiles('private/bookshelves/');
+        expect(await save(A)).toBe('ok');
+        expect(await tryIt(() => A.storage.writeBookMemo('B1', '本', 'Aの本文'))).toBe('GitHubRemoteChangedError');
+    });
+
+    it('一覧が取れていなくても、在るファイルの控えは捨てない (1件ずつ確かめる)。確かめられない時は投げて、控えは残る', async () => {
+        await R.seed(SHELF, shelf('B9'));
+        A.adapter._remoteShaMap = {}; // 一覧の取得に失敗した時の控えの形
+        await A.adapter.forgetMissingFiles('private/bookshelves/');
+        expect(await save(A)).toBe('GitHubRemoteChangedError');
+        await R.remove(SHELF);
+        A.adapter._remoteShaMap = {}; R.failGets = 2; // 1回だけ自動で取り直すので2回落とす
+        expect(await tryIt(() => A.adapter.forgetMissingFiles('private/bookshelves/'))).toBe('TypeError');
+        expect(await save(A)).toBe('GitHubRemoteChangedError');
+    }, 20000);
 });
 
 describe('#1157 ハブだけの道', () => {

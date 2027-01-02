@@ -291,6 +291,22 @@ class GitHubAdapter extends StorageAdapter {
         this._lastKnownContent.delete(path);
     }
 
+    /**
+     * prefix の下で、保存先に無いファイルの控え (sha と中身) を捨てる (イシュー#1162)。
+     * 利用者が「この端末の内容で保存先を上書き」を選び、読み直し (BookshelfStorage.loadAll) が済んだ後だけ呼ぶ。読み直しは保存先の
+     * 一覧から消えた本棚のファイルを読まないので、控えが残り、まとめ保存 (_assertBatchNotStale) が選んだ後も止め続ける。
+     * 選んでいない道で呼ぶと、相手が消したファイルを黙って作り直す (#1157 で塞いだ穴)。
+     * 読み直しで取った一覧に無い物だけを、1件ずつ保存先で確かめてから捨てる (一覧が取れていない時も、在るファイルの控えは捨てない)。
+     * 確かめられない時は投げる
+     */
+    async forgetMissingFiles(prefix) {
+        const listed = await this._ensureRemoteShaMap();
+        const paths = new Set([...this._shaCache.keys(), ...this._lastKnownContent.keys()]);
+        for (const path of paths) {
+            if (path.startsWith(prefix) && !listed[this._fullPath(path)]) await this.fileExists(path); // 無ければ _forgetMissing が捨てる
+        }
+    }
+
     async deleteFile(path) {
         return this._enqueue(path, () => this._deleteOnce(path));
     }
