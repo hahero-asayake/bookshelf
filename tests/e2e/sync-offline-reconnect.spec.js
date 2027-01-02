@@ -5,6 +5,7 @@
 // step1 (再現) の段階: origin/main でどれが落ちるかを記録する。逆向き (保存先の方が新しい) の期待値は
 // step2 で決めるので、その test は今の挙動を結果に添付するだけ。
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 import { expectManualAdded } from './helpers/manual-add.js';
 import { pressAddShelf } from './helpers/add-shelf.js';
 import {
@@ -163,7 +164,7 @@ function expectEditsKept(where, got, memo) {
 /** 設定 → 同期 →「フォルダを選ぶ」で繋ぐ (初回・繋ぎ直しとも同じ操作) */
 async function pickFolder(page) {
     await openSettingsByClick(page, 'sync-section');
-    await page.locator('#obsidian-sync-btn').click();
+    await chooseFolderForTest(page);
     await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
     await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
@@ -249,7 +250,7 @@ test.describe('ローカルフォルダ: 未接続の間の編集が、繋ぎ直
         await editMemo(page, ASIN_A, 'この端末で書いたメモ');
         if (slug) await deleteShelf(page, slug);
         await openSettingsByClick(page, 'sync-section');
-        await page.locator('#obsidian-sync-btn').click();
+        await chooseFolderForTest(page);
         const dlg = page.locator('#load-conflict-dialog');
         await expect(dlg).toBeVisible();
         return { local, dlg, slug };
@@ -372,7 +373,7 @@ test.describe('ローカルフォルダ: 未接続の間の編集が、繋ぎ直
         expect(await page.evaluate(() => localStorage.getItem('virtualBookshelf_pendingShelfDeletes')), '長文メモの削除待ちが積まれている').toContain('memo-delete');
 
         await openSettingsByClick(page, 'sync-section');
-        await page.locator('#obsidian-sync-btn').click();
+        await chooseFolderForTest(page);
         const dlg = page.locator('#load-conflict-dialog');
         await expect(dlg).toBeVisible();
         await dlg.locator('.cfm-remote').click();

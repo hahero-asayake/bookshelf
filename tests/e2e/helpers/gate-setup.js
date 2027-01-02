@@ -32,6 +32,17 @@ export async function seedLibraryForTest(page) {
     }, [fixture('fixture-userdata.json'), fixture('fixture-library.json')]);
 }
 
+/** 端末に、自分で足した本を1冊だけ入れておく (最初の1回だけ)。空の保存先につないだ時の箱は、端末に何か在る時だけ出る (イシュー#1208)。
+ * @param {import('@playwright/test').Page} page */
+export async function seedOneBookForTest(page) {
+    await page.addInitScript(() => {
+        if (sessionStorage.getItem('oneBookSeeded')) return;
+        sessionStorage.setItem('oneBookSeeded', '1');
+        const book = { asin: 'B0ONEBOOK1', title: '端末に在る本', authors: '', acquiredTime: 1700000000000, readStatus: 'UNKNOWN', productImage: '', source: 'manual_add', addedDate: 1700000000000 };
+        localStorage.setItem('virtualBookshelf_library', JSON.stringify({ books: [book], metadata: {} }));
+    });
+}
+
 /** アプリを開き、蔵書の読み込みが終わるまで待つ。
  * @param {import('@playwright/test').Page} page */
 export async function bootAppForTest(page) {

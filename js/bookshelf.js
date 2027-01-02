@@ -219,6 +219,35 @@ async function storeDirHandle(handle) {
         tx.onerror = e => reject(e.target.error);
     });
 }
+
+// 保存先を別のフォルダに変える時、決まるまでの間だけ、前のフォルダの口を1件控える (イシュー#1208)。端末の中だけの控えで、保存先へは送らない。
+// 中身は { handle }。前の口が無かった時は handle: null (戻す時に、選んだ口を消す)。決まった時・断った時・読めなかった時に消す
+const PREV_DIR_KEY = 'obsidianDirHandlePrev';
+async function dirHandleTx(run) {
+    const db = await openSyncDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('config', 'readwrite');
+        const store = tx.objectStore('config');
+        let result;
+        const reqs = { cur: store.get('obsidianDirHandle'), prev: store.get(PREV_DIR_KEY) };
+        reqs.prev.onsuccess = () => { result = run(store, reqs.cur.result || null, reqs.prev.result || null); };
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+}
+/** 口を handle に替え、前の口を控える。keepPrev: 前の切り替えがまだ決まっていない＝控えは初めの物のまま */
+const swapDirHandle = (handle, keepPrev) => dirHandleTx((store, cur, prev) => {
+    if (!(keepPrev && prev)) store.put({ handle: cur }, PREV_DIR_KEY);
+    store.put(handle, 'obsidianDirHandle');
+});
+/** 前の口へ戻し、控えを消す。控えが無ければ何もしない */
+const revertDirHandle = () => dirHandleTx((store, cur, prev) => {
+    if (!prev) return;
+    if (prev.handle) store.put(prev.handle, 'obsidianDirHandle'); else store.delete('obsidianDirHandle');
+    store.delete(PREV_DIR_KEY);
+});
+const dropPrevDirHandle = () => dirHandleTx((store, cur, prev) => { if (prev) store.delete(PREV_DIR_KEY); });
+const hasPrevDirHandle = () => dirHandleTx((store, cur, prev) => !!prev);
 // --- end IndexedDB helpers ---
 
 function debugLog(...args) {
@@ -764,6 +793,7 @@ class VirtualBookshelf {
         const obsidianSyncBtn = document.getElementById('obsidian-sync-btn');
         if (obsidianSyncBtn) {
             obsidianSyncBtn.addEventListener('click', () => this.selectObsidianFolder());
+            document.getElementById('local-use-btn')?.addEventListener('click', () => this._applyPickedFolder());
         }
 
         // 同期方式選択 UI (LocalFS / GitHub / ...)
@@ -4468,8 +4498,12 @@ class VirtualBookshelf {
     // 保存先を使うかの問い (ハブ・GitHub の空の確認、切り替えた直後の選ぶ窓) を断った時の、ただ1つの口 (イシュー#1150・#1166)。
     // その保存先は使わない＝切り替える前の保存先 (控えが無ければ未設定) に戻して読み直す。書き込みの止め (holdWrites) は下ろさない。
     // 断った事は、読み直した後の知らせで伝える (_showDestinationNotice)。notice は、断った以外の理由で戻す時の知らせ
-    _declineSwitch(notice) {
+    async _declineSwitch(notice) {
         this._emptyInitDeclined = true;
+        // フォルダへ変える途中だった: 先に前のフォルダの口へ戻す (イシュー#1208)。戻した後に閉じても、次に開いた時にここへ来る (initObsidianSync)
+        if ((SyncConfigManager.pendingSwitch() || {}).folder) {
+            try { await revertDirHandle(); } catch (e) { console.error('前のフォルダの口に戻せませんでした:', e); }
+        }
         SyncConfigManager.revertPendingSwitch();
         try { sessionStorage.setItem('bookshelf_destNotice', JSON.stringify({ kind: notice || (SyncConfigManager.isConfigured() ? 'kept' : 'unset'), at: Date.now() })); } catch (e) {}
         location.reload();
@@ -4492,10 +4526,10 @@ class VirtualBookshelf {
         if (text) toast(text, { type: ['full', 'unreadable'].includes(n.kind) ? 'warn' : 'info' });
     }
 
-    // 新しい保存先に決まった (読込が通った・窓で選んだ)。控えを消し、ログインから決まった時は知らせを1つ出す (イシュー#1166)。
-    // 同期の［変更を適用］から決まった時 (入口の印が無い) は、知らせを出さない
+    // 新しい保存先に決まった (読込が通った・窓で選んだ)。控えを消し、知らせを1つ出す (イシュー#1166・［変更を適用］から決まった時は #1208)
     _settleDestination({ release = false } = {}) {
         if (release && this.storage) this.storage.releaseWrites();
+        if ((SyncConfigManager.pendingSwitch() || {}).folder) dropPrevDirHandle().catch((e) => console.warn('前のフォルダの口の控えを消せませんでした:', e));
         const via = SyncConfigManager.settlePendingSwitch() || this._settledVia || null;
         this._settledVia = null;
         const text = SyncConfigManager.destinationNoticeForVia(via);
@@ -4847,15 +4881,19 @@ class VirtualBookshelf {
             if (format === 'empty') {
                 // イシュー#519: confirmDialog は overlay-manager のダイアログ帯 (--ov-z-dialog) に
                 // 載るため、起動中のローディング表示より常に前面に出る (z-index実測・docs/char/boot-flow.md §2)。
-                // 確認を待つ間の同期欄・書き込みの止め・キャンセルの後は、ハブと同じ (イシュー#648・#1150)
-                this.storage.holdWrites('empty-unconfirmed');
-                const ok = await window.confirmDialog({ message: `GitHub リポジトリ ${label} は空です。\n新規データで初期化しますか？`, okLabel: '初期化する' });
-                if (!ok) return this._declineSwitch();
-                format = await this.storage.detectFormat(); // 確認の間に入った物を作り直さない (ハブと同じ・イシュー#1166)
+                // 確認を待つ間の同期欄・書き込みの止め・キャンセルの後は、ハブと同じ (イシュー#648・#1150)。
+                // 箱の字もハブと同じ形。端末に何も無ければ、入る物が無いので聞かない (イシュー#1208)
+                if (this._localHasData()) {
+                    this.storage.holdWrites('empty-unconfirmed');
+                    const ok = await window.confirmDialog(SyncConfigManager.destinationPrompt({ counts: this._localCounts(),
+                        place: { name: 'GitHub ', full: `GitHub（${adapter.owner}/${adapter.repo}）`, unset: SyncConfigManager.revertsToUnset() } }));
+                    if (!ok) return this._declineSwitch();
+                    format = await this.storage.detectFormat(); // 確認の間に入った物を作り直さない (ハブと同じ・イシュー#1166)
+                }
                 this.storage.releaseWrites();
             }
             if (format === 'empty') {
-                SyncConfigManager.settlePendingSwitch();
+                this._settledVia = SyncConfigManager.settlePendingSwitch();
                 await this.storage.initEmpty();
             } else {
                 this.storage.releaseWrites(); // 空でないと分かった (ハブと同じ・イシュー#1150)
@@ -4967,6 +5005,12 @@ class VirtualBookshelf {
         this.obsidianDirHandle = null;
         if (!('showDirectoryPicker' in window)) return;
         try {
+            // フォルダへ変える途中 (［変更を適用］の後・まだ決まっていない・イシュー#1208)。前の口の控えが無ければ、口を替える前か
+            // 戻した後に閉じた＝前の保存先へ戻す。途中でないのに控えが残っていれば、決まった後に消し切れなかった物なので消す
+            const switching = !!(SyncConfigManager.pendingSwitch() || {}).folder;
+            const kept = await hasPrevDirHandle();
+            if (switching && !kept) return await this._declineSwitch();
+            if (!switching && kept) await dropPrevDirHandle();
             const handle = await getStoredDirHandle();
             if (!handle || !this._mayUseStoredFolder(handle)) return;
             // 修正前にフォルダをつないだ人 (フォルダはあるが保存先の設定が無い) もここで記録する (イシュー#592)
@@ -4976,6 +5020,7 @@ class VirtualBookshelf {
                 this.obsidianDirHandle = handle;
                 this.storage.setDirHandle(handle);
                 this.updateSyncStatus('loading', handle.name);
+                if (switching) { await this._finishFolderSwitch(handle); return; }
                 const loaded = await this.loadFromObsidianFile();
                 // 前のフォルダの読み・追い越された読み (イシュー#940): 当てていない。表示と同期欄は今の読みに任せる
                 if (loaded === 'stale') return;
@@ -4995,19 +5040,141 @@ class VirtualBookshelf {
         }
     }
 
+    // 「フォルダを選択」(イシュー#1208・設計書24 の M-4)。選んだだけでは、保存先・フォルダの中・端末に残した口のどれも変えない。
+    // ［変更を適用］(_applyPickedFolder) で決まる。今と同じフォルダを選び直した時は、つなぎ直しなので、その場でつなぐ
     async selectObsidianFolder() {
         if (!('showDirectoryPicker' in window)) {
             toast('フォルダを選ぶには Chrome か Edge が要ります。');
             return;
         }
-        let endBootLoad = null;
         try {
             const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+            const current = SyncConfigManager.isConfigured() && SyncConfigManager.load().method === 'local' ? await getStoredDirHandle() : null;
+            if (current && await handle.isSameEntry(current)) {
+                this._pickedFolder = null;
+                this._reflectFolderUseRow();
+                await this._reconnectFolder(handle);
+                return;
+            }
+            this._pickedFolder = handle;
+            this._reflectFolderUseRow();
+        } catch (e) {
+            this._folderError(e);
+        }
+    }
+
+    _folderError(e) {
+        if (e.name === 'AbortError') return;
+        console.error('フォルダ選択エラー:', e);
+        if (e.name === 'SecurityError' || e.name === 'NotAllowedError') {
+            toast('フォルダへのアクセスを拒否されました。');
+        } else {
+            toast(`フォルダを選べませんでした（${e.message}）。`);
+        }
+    }
+
+    // フォルダの［変更を適用］: 先に読み、読めなければ理由を出して何も変えない。空のフォルダで端末に物が在れば、箱で聞いてから進む。
+    // 進む時は、保存先を書く → 口を替えて前の口を控える → 読み直す。中身を読んで決めるのは、読み直した後の initObsidianSync (イシュー#1208)
+    async _applyPickedFolder() {
+        const handle = this._pickedFolder;
+        if (!handle || this._folderApplying) return;
+        this._folderApplying = true;
+        this._reflectFolderUseRow();
+        try {
+            if (handle.queryPermission && await handle.queryPermission({ mode: 'readwrite' }) !== 'granted'
+                && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') {
+                toast('フォルダへのアクセスを拒否されました。');
+                return;
+            }
+            let format = await this._readFolderFormat(handle);
+            let confirmed = false;
+            if (format === 'empty' && this._localHasData()) {
+                const unset = !SyncConfigManager.isConfigured();
+                const name = `フォルダ「${handle.name}」`;
+                confirmed = await window.confirmDialog(SyncConfigManager.destinationPrompt({ counts: this._localCounts(), place: { name, full: name, unset } }));
+                if (!confirmed) {
+                    toast(SyncConfigManager.destinationNotice(unset ? 'unset' : 'kept'), { type: 'info' });
+                    return;
+                }
+                format = await this._readFolderFormat(handle); // 箱が出ている間に入った物を、空とみなさない
+                if (format !== 'empty') confirmed = false;
+            }
+            if (!format) { toast(`「${handle.name}」に library.json が無いか、読めませんでした。`); return; }
+            if (SyncConfigManager.pageMoved()) return;
+            const undecided = !!(SyncConfigManager.pendingSwitch() || {}).folder;
+            SyncConfigManager.setMethod('local', undefined, { via: 'apply', confirmed, folder: handle.name });
+            try {
+                await swapDirHandle(handle, undecided);
+            } catch (e) { // 端末に口を控えられない: 保存先も戻す
+                SyncConfigManager.revertPendingSwitch();
+                throw e;
+            }
+            location.reload();
+        } catch (e) {
+            this._folderError(e);
+        } finally {
+            this._folderApplying = false;
+            this._reflectFolderUseRow();
+        }
+    }
+
+    // 選んだフォルダの中身の形 (BookshelfStorage.detectFormat)。読めない時は null。今の保存先の読み書きには触らない (読むだけの別の口)
+    async _readFolderFormat(handle) {
+        try {
+            const adapter = new LocalFSAdapter();
+            adapter.setDirHandle(handle);
+            const storage = new BookshelfStorage(adapter);
+            const format = await storage.detectFormat();
+            if (format === 'new') return (await storage.loadAll()).allBookshelf ? format : null;
+            if (format === 'empty') await adapter.readJSON('private/library.json'); // 壊れたデータが在るフォルダを、空とみなさない
+            return format;
+        } catch (e) {
+            console.error('フォルダの先読み:', e);
+            return null;
+        }
+    }
+
+    // ［変更を適用］の後に読み直したページで、フォルダを読んで決める。読めなければ前の保存先へ戻す (イシュー#1208)
+    async _finishFolderSwitch(handle) {
+        const endBootLoad = this._beginBootLoad();
+        try {
+            const pending = SyncConfigManager.pendingSwitch();
+            if (await this.storage.detectFormat() === 'empty') {
+                // 空のフォルダに、聞いていない端末の物を入れない (読み直す間に空になった時)
+                if (this._localHasData() && !(pending && pending.confirmed)) return await this._declineSwitch();
+                await this.storage.initEmpty();
+            }
+            const loaded = await this.loadFromObsidianFile();
+            if (loaded === 'stale') return;
+            if (!loaded) return await this._declineSwitch();
+            this._showLoadedFolder(handle);
+        } catch (e) {
+            console.error('フォルダへの変更:', e);
+            await this._declineSwitch();
+        } finally {
+            endBootLoad();
+        }
+    }
+
+    _showLoadedFolder(handle) {
+        this.updateDisplay();
+        this.updateStats();
+        this.updateBookshelfSelector();
+        this.renderBookshelfOverview();
+        this._refreshOpenDetailMemo();
+        this.updateSyncStatus('synced', handle.name);
+        if (!this._loadConflictHold) this._settleDestination(); // 選ぶ窓で止めている間は、まだ決まっていない
+    }
+
+    // 今と同じフォルダにつなぎ直す (許しが切れた・フォルダが見つからなくなった後)
+    async _reconnectFolder(handle) {
+        let endBootLoad = null;
+        try {
             await storeDirHandle(handle);
-            this._recordLocalSyncChoice();
             this.obsidianDirHandle = handle;
             this.storage.setDirHandle(handle);
             this.updateSyncStatus('loading', handle.name);
+            if ((SyncConfigManager.pendingSwitch() || {}).folder) { await this._finishFolderSwitch(handle); return; }
 
             // 読込が終わるまで保存を待たせる (イシュー#643・下の finally で下ろす)
             endBootLoad = this._beginBootLoad();
@@ -5021,15 +5188,8 @@ class VirtualBookshelf {
             // 追い越された読み (イシュー#940): 当てていない。表示と同期欄は今の読みに任せる (finally で印は下ろす)
             if (loaded === 'stale') return;
             if (loaded) {
-                this.updateDisplay();
-                this.updateStats();
-                this.updateBookshelfSelector();
-                this.renderBookshelfOverview();
-                this._refreshOpenDetailMemo();
-                this.updateSyncStatus('synced', handle.name);
-                if (format === 'empty') {
-                    toast(`「${handle.name}」に新ファイル構造で初期化しました。`);
-                } else if (this._lastLoadDecision === 'remote') {
+                this._showLoadedFolder(handle);
+                if (this._lastLoadDecision === 'remote') {
                     toast(`「${handle.name}」から ${this.books.length} 冊を読み込みました。`);
                 } else if (this._lastLoadDecision === 'local') {
                     // この端末の未保存の編集を残してつないだ (フォルダの内容は読み込んでいない・イシュー#602)
@@ -5039,14 +5199,6 @@ class VirtualBookshelf {
                 // load 失敗時は同期フォルダの既存データを上書きしないため、ここでは何もしない
                 this.updateSyncStatus('reconnect', handle.name);
                 toast(`「${handle.name}」に library.json が無いか、読めませんでした。`);
-            }
-        } catch (e) {
-            if (e.name === 'AbortError') return;
-            console.error('フォルダ選択エラー:', e);
-            if (e.name === 'SecurityError') {
-                toast('フォルダへのアクセスを拒否されました。');
-            } else {
-                toast(`フォルダを選べませんでした（${e.message}）。`);
             }
         } finally {
             if (endBootLoad) endBootLoad();
@@ -5779,6 +5931,8 @@ class VirtualBookshelf {
         const pathEl = document.getElementById('obsidian-sync-path');
         if (!pathEl) return;
         const reconnect = state === 'reconnect';
+        this._reflectFolderUseRow();
+        if (this._pickedFolder) return; // 選んで、まだ適用していないフォルダの名前を出している (_reflectFolderUseRow)
         pathEl.textContent = state === 'disconnected' ? '未選択' : reconnect ? `${folderName || ''}（要再接続）` : folderName;
         pathEl.title = state === 'disconnected' ? '' : (folderName || '');
         pathEl.classList.toggle('is-error', reconnect);

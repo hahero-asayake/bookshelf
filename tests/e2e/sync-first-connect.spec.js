@@ -3,6 +3,7 @@
 // フォルダを選ぶ画面 (showDirectoryPicker) だけを、ブラウザの中の実際のフォルダ (OPFS) のハンドルを返す形に模擬する。
 // 選んだ後の保存・IndexedDB へのハンドルの保存・再読込での復元は、アプリの本物のコードが行う (メモリへの置き換えはしない)。
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 
 const FOLDER = 'issue592-folder';
 const SYNC_KEY = 'bookshelf_sync';
@@ -47,7 +48,7 @@ async function connectFolderFromWelcome(page) {
     await welcomeSyncBtn(page).click();
     await expect(methodSelect(page)).toBeVisible();
     await methodSelect(page).selectOption('local');
-    await page.locator('#obsidian-sync-btn').click();
+    await chooseFolderForTest(page);
     await expect(syncPath(page)).toHaveText(FOLDER);
     await expect(syncStatus(page)).toContainText('保存済');
 }
@@ -69,8 +70,10 @@ test('初回に設定画面からフォルダをつなぐと、保存先の設�
     await connectFolderFromWelcome(page);
     expect.soft((await readSyncConfig(page))?.method ?? null, '保存先の設定 (bookshelf_sync) の method').toBe('local');
 
-    await page.keyboard.press('Escape');
-    await expect(methodSelect(page)).toBeHidden();
+    await expect(page.locator('.status-checking')).toHaveCount(0); // 起動が終わってから閉じる
+    await page.keyboard.press('Escape'); // 節へ直に入ったので、1回で設定ごと閉じる
+    await expect(page.locator('#settings-modal')).toBeHidden();
+    await expect(page).not.toHaveURL(/#\/settings/); // 戻り切る前に読み直すと、設定が開き直る
     await expect.soft(welcomeSyncBtn(page)).toHaveText('設定済');
 
     await reloadApp(page);
@@ -82,8 +85,10 @@ test('修正前にフォルダをつないだ人 (フォルダは残り、保存
     await mockFolderPicker(page, FOLDER);
     await openApp(page);
     await connectFolderFromWelcome(page);
-    await page.keyboard.press('Escape');
-    await expect(methodSelect(page)).toBeHidden();
+    await expect(page.locator('.status-checking')).toHaveCount(0); // 起動が終わってから閉じる
+    await page.keyboard.press('Escape'); // 節へ直に入ったので、1回で設定ごと閉じる
+    await expect(page.locator('#settings-modal')).toBeHidden();
+    await expect(page).not.toHaveURL(/#\/settings/); // 戻り切る前に読み直すと、設定が開き直る
 
     // 修正前につないだ人の状態を作る: フォルダのハンドルは IndexedDB に残り、保存先の設定だけが無い
     await page.evaluate((key) => localStorage.removeItem(key), SYNC_KEY);
@@ -100,8 +105,10 @@ for (const method of ['hub', 'github']) {
         await mockFolderPicker(page, FOLDER);
         await openApp(page);
         await connectFolderFromWelcome(page);
-        await page.keyboard.press('Escape');
-        await expect(methodSelect(page)).toBeHidden();
+        await expect(page.locator('.status-checking')).toHaveCount(0); // 起動が終わってから閉じる
+        await page.keyboard.press('Escape'); // 節へ直に入ったので、1回で設定ごと閉じる
+        await expect(page.locator('#settings-modal')).toBeHidden();
+        await expect(page).not.toHaveURL(/#\/settings/); // 戻り切る前に読み直すと、設定が開き直る
 
         // フォルダのハンドルは IndexedDB に残したまま、保存先を ${method} (接続情報なし = 起動時はローカルへ一時的に寄せる) にする
         await page.evaluate(([key, m]) => localStorage.setItem(key, JSON.stringify({ method: m })), [SYNC_KEY, method]);
@@ -119,8 +126,10 @@ test('何もつないでいない初回は、保存先セレクトの初期表�
     await expect(methodSelect(page)).toBeVisible();
     await expect(methodSelect(page)).toHaveValue('hub');
 
-    await page.keyboard.press('Escape');
-    await expect(methodSelect(page)).toBeHidden();
+    await expect(page.locator('.status-checking')).toHaveCount(0); // 起動が終わってから閉じる
+    await page.keyboard.press('Escape'); // 節へ直に入ったので、1回で設定ごと閉じる
+    await expect(page.locator('#settings-modal')).toBeHidden();
+    await expect(page).not.toHaveURL(/#\/settings/); // 戻り切る前に読み直すと、設定が開き直る
     await expect(welcomeSyncBtn(page)).toHaveText('保存先を選ぶ');
     expect(await readSyncConfig(page)).toBeNull();
 });

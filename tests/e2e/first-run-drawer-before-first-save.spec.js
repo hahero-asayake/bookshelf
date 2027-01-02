@@ -15,7 +15,7 @@ import { expectManualAdded } from './helpers/manual-add.js';
 import { openArtSheetInternal, enterArtEdit } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { stubFolderPickerForTest, waitForLocalFileContainsForTest } from './helpers/gate-local.js';
+import { stubFolderPickerForTest, waitForLocalFileContainsForTest, chooseFolderForTest } from './helpers/gate-local.js';
 import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 
 // 本物の操作で本を足す (設定 → 蔵書 → 本を手動で追加)
@@ -114,8 +114,8 @@ test('空のフォルダを初めてつないで、最初の保存の前に本�
         P.close = async function (...args) { window.testFolderWriteGate.held += 1; await gate; return close.apply(this, args); };
     });
     await bootAppForTest(page);
-    // 空のフォルダをつなぐ (アプリの「フォルダを選ぶ」と同じ処理・終わるのは待たない)
-    await page.evaluate(() => { window.bookshelf.selectObsidianFolder(); });
+    // 空のフォルダをつなぐ (アプリの「フォルダを選択」→「変更を適用」と同じ処理・初期化が終わるのは待たない)
+    await chooseFolderForTest(page);
     await expect.poll(() => page.evaluate(() => window.testFolderWriteGate.held)).toBeGreaterThan(0); // 初期化の書き込みが止まっている
     try {
         await addBookByUi(page, BOOK);

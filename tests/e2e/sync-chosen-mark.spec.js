@@ -3,6 +3,7 @@
 // ADR-056 追補2) ことと、保存済みの人の method が変わらないこと、決める操作で印 (bookshelf_sync.methodChosen)
 // が立つことを確かめる。端末にもアカウントにも何も無い人は、ログインした時に聞かずに決まる (イシュー#1166)。ハブ・Google・GitHub は既存の模擬 (helpers/gate-hub.js・gate-github.js) を使う。
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 import { createHubStateForTest, mockHubForTest, mockHubSessionForTest, mockGoogleSignInForTest, seedHubLoginForTest } from './helpers/gate-hub.js';
 import { mockArticleStorage, openPublishPanelOfNewArticle, openPublishTargetEdit } from './helpers/art-editor.js';
 import { createMockGitHubForTest, mockGitHubForTest, seedGitHubLoginForTest } from './helpers/gate-github.js';
@@ -195,7 +196,7 @@ test.describe('保存済みの人 (決めた印が入る前に保存した人) �
         await waitAppReady(page);
         await openSettingsCategory(page, 'sync-section');
         await page.locator('#sync-method-select').selectOption('local');
-        await page.locator('#obsidian-sync-btn').click();
+        await chooseFolderForTest(page);
         await expect(page.locator('#obsidian-sync-path')).toHaveText(FOLDER);
         // 決めた印が入る前の形 (method=local だけ) に戻す = 修正前にフォルダをつないだ人の保存データ
         await page.evaluate((key) => {

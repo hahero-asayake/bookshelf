@@ -12,7 +12,7 @@ import { expectManualAdded } from './helpers/manual-add.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { HUB_BASE, createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, readGitHubFileForTest } from './helpers/gate-github.js';
-import { seedLocalLibraryOnceForTest, seedLocalFolderForTest } from './helpers/gate-local.js';
+import { seedLocalLibraryOnceForTest, seedLocalFolderForTest, chooseFolderForTest } from './helpers/gate-local.js';
 import { openSettingsByClick } from './helpers/settings.js';
 
 const BOOK = 'フィクスチャの本 1';
@@ -337,8 +337,8 @@ async function setupLocal(page) {
     await seedLocalLibraryOnceForTest(page);
     await bootAppForTest(page);
     await seedLocalFolderForTest(page, 'gate-local');
-    await page.evaluate(() => window.bookshelf.selectObsidianFolder());
-    await expect(page.getByText('「gate-local」から 5 冊を読み込みました。')).toBeVisible();
+    await chooseFolderForTest(page);
+    await expect(page.getByText('保存先をこの端末のフォルダに変更しました。')).toBeVisible();
 }
 
 test('ローカル: 起動の読みの途中に保存が届いても、保存の前の中身で手元の短文メモを消さない (イシュー#940 C1)', async ({ page }) => {
@@ -383,8 +383,9 @@ test('ローカル: 起動の読みの途中に別のフォルダを選び、前
     await page.reload();
     await expect.poll(() => page.evaluate(() => (window.__stale940 ? window.__stale940.loads : 0)), { timeout: 8000 }).toBeGreaterThan(0);
     // 起動の読みの途中に、別のフォルダを選ぶ (設定の「フォルダを選ぶ」と同じ入口)
-    await page.evaluate(() => { sessionStorage.setItem('stale940Dir', 'gate-local-b'); return window.bookshelf.selectObsidianFolder(); });
-    await expect.poll(() => loadsDone(page), { timeout: 20000, message: '2本の読みが終わる' }).toBeGreaterThan(1);
+    await page.evaluate(() => { sessionStorage.setItem('stale940Dir', 'gate-local-b'); });
+    await chooseFolderForTest(page); // 決めると読み直すので、前のフォルダの読みは、読み直す前のページで終わる (イシュー#1208)
+    await expect.poll(() => loadsDone(page), { timeout: 20000, message: '選んだフォルダの読みが終わる' }).toBeGreaterThan(0);
     await page.evaluate(() => sessionStorage.setItem('stale940D', '0'));
 
     await expect.poll(() => localNotes(page), { timeout: 5000, message: '手元はフォルダBの中身' }).toContain(MEMO_B);

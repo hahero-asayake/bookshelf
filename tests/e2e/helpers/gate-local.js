@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect } from './test-base.js';
 import { openImportData, expectAllPicked } from './import.js';
+import { waitForAppLoaded } from './app-misc.js';
 
 const fixture = (name) => readFileSync(fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url)), 'utf-8');
 
@@ -109,6 +110,27 @@ export async function clearLocalCacheForTest(page) {
     });
 }
 
+/** 「フォルダを選択」を押し、［変更を適用］で決めて、読み直しが済むまで待つ (イシュー#1208)。空のフォルダで箱が出たら「保存する」を選ぶ。
+ * 今と同じフォルダを選び直した時は、その場でつながるので、適用は押さない。設定を開いていなくても使える (ボタンへ直に click を送る)。
+ * @param {import('@playwright/test').Page} page */
+export async function chooseFolderForTest(page) {
+    const path = () => page.locator('#obsidian-sync-path').textContent();
+    const before = await path();
+    await page.locator('#obsidian-sync-btn').dispatchEvent('click');
+    const apply = page.locator('#local-use-btn');
+    const picked = async () => (await apply.getAttribute('aria-disabled')) === 'false';
+    await expect.poll(async () => (await picked()) || (await path()) !== before, { message: 'フォルダが選ばれる' }).toBe(true);
+    if (!(await picked())) return;
+    await page.evaluate(() => { window.__beforeApply = true; });
+    await apply.dispatchEvent('click');
+    const save = page.locator('.cfm-overlay .cfm-ok');
+    const reloaded = () => page.evaluate(() => !window.__beforeApply && document.readyState === 'complete').catch(() => false); // 読み直しの途中は読めない
+    await expect.poll(async () => (await reloaded()) || (await save.isVisible()), { message: '箱が出るか、読み直す', timeout: 15_000 }).toBe(true);
+    if (!(await reloaded())) await save.click();
+    await expect.poll(reloaded, { message: '読み直す', timeout: 30_000 }).toBe(true);
+    await waitForAppLoaded(page);
+}
+
 // ---- イシュー#590 (門のE2E J1〜J4) で足した分 ----
 
 /** 保存先を「この端末のフォルダ」にして、つないだ状態にする (中身は空のフォルダ)。
@@ -120,8 +142,8 @@ export async function connectLocalFolderForTest(page) {
     await page.evaluate(async () => {
         const cfg = JSON.parse(localStorage.getItem('bookshelf_sync') || '{}');
         localStorage.setItem('bookshelf_sync', JSON.stringify({ ...cfg, method: 'local' }));
-        await window.bookshelf.selectObsidianFolder();
     });
+    await chooseFolderForTest(page);
     await page.waitForFunction(() => !!(window.bookshelf && window.bookshelf.obsidianDirHandle));
 }
 

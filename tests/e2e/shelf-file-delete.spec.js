@@ -7,6 +7,7 @@
 // (ハブは tests/e2e/helpers/gate-hub.js、GitHub とローカルは storage-fakes.js・状態は Node 側) に残ったファイルを見る。
 // 本棚も画面から作る＝保存先のファイルはアプリ自身が書いた形のまま。
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 import { pressAddShelf } from './helpers/add-shelf.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder } from './helpers/storage-fakes.js';
@@ -73,8 +74,9 @@ async function bootWithLocalFolder(page) {
     await page.goto('index.html');
     await waitForAppLoaded(page);
     await openSettingsByClick(page, 'sync-section');
-    await page.locator('#obsidian-sync-btn').click();
+    await chooseFolderForTest(page);
     await expect.poll(() => local.has(shelfFile('all')), { message: '選んだフォルダが初期化される' }).toBe(true);
+    await expect(page.locator('.status-checking')).toHaveCount(0); // 起動の後半の描き直しで、開いたメニューが閉じないように
     await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
     return local;
@@ -291,7 +293,7 @@ test.describe('本棚ファイルの削除待ち: ローカルフォルダ (イ�
 
         await page.evaluate(() => localStorage.removeItem('__e2e_perm_prompt'));
         await openSettingsByClick(page, 'sync-section');
-        await page.locator('#obsidian-sync-btn').click();
+        await chooseFolderForTest(page);
         await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
         await page.keyboard.press('Escape');
         await page.waitForTimeout(2500); // 繋ぎ直した後の保存を待つ

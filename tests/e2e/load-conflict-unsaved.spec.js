@@ -4,6 +4,7 @@
 //
 // step1 (再現) の段階: 期待値は直した後の姿で書く (origin/main では赤になる)。見えた物は test.info().attach に残す。
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 import { expectManualAdded } from './helpers/manual-add.js';
 import { clickArtRowAct } from './helpers/art-list.js';
 import { installFakeLocalFolder, installReloadPermissionPrompt } from './helpers/storage-fakes.js';
@@ -133,7 +134,7 @@ function expectUnsavedShown(where, got) {
 
 async function pickFolder(page) {
     await openSettingsByClick(page, 'sync-section');
-    await page.locator('#obsidian-sync-btn').click();
+    await chooseFolderForTest(page);
     await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
     await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
@@ -186,7 +187,7 @@ test.describe('ローカルフォルダ: 読込時の3択を選ばずに閉じ�
         await addBook(page, ASIN_B, '未接続中に足した本');
 
         await openSettingsByClick(page, 'sync-section');
-        await page.locator('#obsidian-sync-btn').click();
+        await chooseFolderForTest(page);
         const dlg = page.locator('#load-conflict-dialog');
         await expect(dlg).toBeVisible();
         await page.keyboard.press('Escape');

@@ -1,9 +1,10 @@
 // イシュー#1036: 確認の箱 (window.confirmDialog・js/ui-feedback.js) のキーの受け方を守る。
-// ①〜③は実際の入口 (GitHub 同期の起動時に出る「新規データで初期化しますか」) を通し、結果を保存先への書き込みで見る
+// ①〜③は実際の入口 (GitHub 同期の起動時に出る「GitHub に保存しますか？」) を通し、結果を保存先への書き込みで見る
 //   (起動の形は boot-confirm-dialog.spec.js と同じ)。
 // ④⑤は「押した元のボタンが画面に残る形」を、その場で足したボタンから箱を開いて見る (キーの入力と箱は本物)。
 // ⑥⑦は消す確かめ (danger)。［キャンセル］から始まり、赤いボタンへ自分で移った Enter だけが「はい」(イシュー#1103)。
 import { test, expect } from './helpers/test-base.js';
+import { seedOneBookForTest } from './helpers/gate-setup.js';
 import { openSettingsByClick } from './helpers/settings.js';
 
 const OWNER = 'o1036', REPO = 'r1036', BRANCH = 'main';
@@ -35,10 +36,11 @@ async function bootToConfirm(page) {
             github: { owner, repo, branch, basePath: '', token: 'ghu_test_token' }
         }));
     }, [OWNER, REPO, BRANCH]);
+    await seedOneBookForTest(page);
     await page.goto('index.html');
     const box = page.locator('.cfm-overlay');
     await box.waitFor({ state: 'visible' });
-    await expect(box.locator('.cfm-message')).toContainText('新規データで初期化しますか');
+    await expect(box.locator('.cfm-message')).toContainText('に保存します。');
     await expect(box.locator('.cfm-ok')).toBeFocused();   // 開いた時のフォーカスは [OK] (変えない)
     return { store, box };
 }

@@ -24,12 +24,13 @@ test('@gate J6-1 ローカル：フォルダを選んで短文メモを書き、
         await seedLocalFolderForTest(page, FOLDER);
     });
 
-    await test.step('操作: 設定 →「同期」→「フォルダを選択」で保存先のフォルダをつなぐ', async () => {
+    await test.step('操作: 設定 →「同期」→「フォルダを選択」→「変更を適用」で保存先のフォルダをつなぐ', async () => {
         await page.locator('#sidebar-settings').click();
         await expect(page.locator('#settings-modal')).toBeVisible();
         await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
         await page.getByRole('button', { name: 'フォルダを選択' }).click();
-        await expect(page.getByText(`「${FOLDER}」から 5 冊を読み込みました。`)).toBeVisible();
+        await page.locator('#local-use-btn').click();
+        await expect(page.getByText('保存先をこの端末のフォルダに変更しました。')).toBeVisible();
         await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
         await escapeOutOfSettings(page);
         await expect(page.locator('#settings-modal')).toBeHidden();

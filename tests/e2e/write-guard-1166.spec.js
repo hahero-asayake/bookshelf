@@ -4,6 +4,7 @@
 //   箱の間 = 「保存しますか」の箱が出ている間に、ほかの端末がそのアカウントへ本を入れた時。進んでも空から作り直さない。
 // どの試験も、アカウントの側のファイルの中身を前と後で比べる。画面の操作だけで通す。
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 import {
     ADDED, asinOf, prepare, login, checkConsent, applyHub, box, star, addBook, typeBook, shownBooks, settle, destination,
     toastsOf, contentsOf, filesOf, ratingIn, sentOf, fillAccount, switchToB, switchAccount, openSection, openTab
@@ -296,7 +297,7 @@ test('同じページの中でフォルダに決めた時: 知らせは出ず、
     await page.evaluate(() => { location.hash = '#/settings'; });
     await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
     await page.locator('#sync-method-select').selectOption('local');
-    await page.locator('#obsidian-sync-btn').click();
+    await chooseFolderForTest(page);
     await expect.poll(async () => ((await folder.readJSON('private/library.json')) || { books: [] }).books.length, WAIT).toBe(5);
     await settle(page);
     await star(page, FIXTURE_ASIN);

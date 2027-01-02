@@ -8,6 +8,7 @@
 // 再試行の間隔は E2E 用のフラグ (bookshelf.flag.syncRetryDelaysMs) で短くする。
 import fs from 'node:fs';
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 import { pressAddShelf } from './helpers/add-shelf.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import {
@@ -78,7 +79,7 @@ async function bootWithLocalFolder(page) {
     await page.goto('index.html');
     await waitForAppLoaded(page);
     await openSettingsByClick(page, 'sync-section');
-    await page.locator('#obsidian-sync-btn').click();
+    await chooseFolderForTest(page);
     await expect.poll(() => local.has(shelfFile('all'))).toBe(true);
     await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();

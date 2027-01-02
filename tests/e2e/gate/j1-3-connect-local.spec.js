@@ -19,22 +19,25 @@ test('@gate J1-3 J1-4 PC で保存先を「この端末のフォルダ」にし�
         await bootAppForTest(page);
     });
 
-    await test.step('操作: 案内の「保存先を選ぶ」→「この端末のフォルダ」→「フォルダを選ぶ」と押す', async () => {
+    await test.step('操作: 案内の「保存先を選ぶ」→「この端末のフォルダ」→「フォルダを選ぶ」→「変更を適用」と押す', async () => {
         await welcomeSyncBtn(page).click();
         await expect(methodSelect(page)).toBeVisible();
         await methodSelect(page).selectOption('local');
         await page.locator('#obsidian-sync-btn').click();
+        await page.locator('#local-use-btn').click();
     });
 
-    await test.step('確認: 選んだフォルダの名前と「保存済」が見え、初期化したと知らせが出る', async () => {
+    await test.step('確認: 選んだフォルダの名前と「保存済」が見え、保存先を変えたと知らせが出る', async () => {
         await expect(page.locator('#obsidian-sync-path')).toHaveText(FOLDER);
         await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
-        await expect(page.locator('.toast', { hasText: `「${FOLDER}」に新ファイル構造で初期化しました。` })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '保存先をこの端末のフォルダに変更しました。' })).toBeVisible();
     });
 
     await test.step('操作: Esc で設定を閉じてホームに戻る', async () => {
-        await page.keyboard.press('Escape');
-        await expect(methodSelect(page)).toBeHidden();
+        await expect(page.locator('.status-checking')).toHaveCount(0); // 起動が終わってから閉じる
+        await page.keyboard.press('Escape'); // 節へ直に入ったので、1回で設定ごと閉じる
+        await expect(page.locator('#settings-modal')).toBeHidden();
+        await expect(page).not.toHaveURL(/#\/settings/); // 戻り切る前に読み直すと、設定が開き直る
     });
 
     await test.step('確認: ホームの案内の1つめの手順が「設定済」になっている', async () => {

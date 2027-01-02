@@ -6,6 +6,7 @@
 //   - ローカルの保存失敗も、状態バーと同じ文にそろえる
 // 判定は見えている要素の文で行う (toBeVisible と toContainText。隠れた要素の文では通さない)。操作は画面からだけ行う。
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 import { expectManualAdded } from './helpers/manual-add.js';
 import {
     createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest,
@@ -111,7 +112,7 @@ async function bootWithLocalFolder(page) {
     await page.goto('index.html');
     await waitForAppLoaded(page);
     await openSync(page);
-    await page.locator('#obsidian-sync-btn').click();
+    await chooseFolderForTest(page);
     await expect.poll(() => local.has(shelfFile('all'))).toBe(true);
     await closeSettings(page);
     // ローカルは起動の後にフォルダを選ぶ＝この時点で標準機能が無く、ピン留めメモの初めの本文は書かれない (ADR-239)。待たない (イシュー#997)
@@ -493,7 +494,7 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
         await page.goto('index.html');
         await waitForAppLoaded(page);
         await openSync(page);
-        await page.locator('#obsidian-sync-btn').click();
+        await chooseFolderForTest(page);
         await expect(syncLine(page)).toContainText('保存済');
         await closeSettings(page);
         await expect.poll(() => local.has(shelfFile('all'))).toBe(true);
@@ -506,7 +507,7 @@ test.describe('同期欄に保存の状態が見える: ローカルフォルダ
         await addBook(page, ASIN_B, '未接続中に足した本');
 
         await openSync(page);
-        await page.locator('#obsidian-sync-btn').click();
+        await chooseFolderForTest(page);
         const dlg = page.locator('#load-conflict-dialog');
         await expect(dlg).toBeVisible();
         await page.keyboard.press('Escape');

@@ -6,7 +6,7 @@ import { expectManualAdded } from './helpers/manual-add.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import { createHubStateForTest, resetHubStateForTest, plusStateForTest, seedHubLoginForTest, mockHubForTest, mockBillingPagesForTest, seedHubDataForTest, waitForHubStartupForTest, mockGoogleSignInForTest, mockHubSessionForTest, HUB_BASE } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest, mockGitHubConnectForTest } from './helpers/gate-github.js';
-import { stubFolderPickerForTest } from './helpers/gate-local.js';
+import { stubFolderPickerForTest, chooseFolderForTest } from './helpers/gate-local.js';
 import { shortenSyncRetryForTest } from './helpers/gate-sync-retry.js';
 
 const hub = createHubStateForTest();
@@ -277,7 +277,7 @@ for (const width of [1280, 390]) {
             await open(page, 'sync');
             await expect(T(page, 'sync-method-select')).toHaveValue('local');
             await expect(T(page, 'obsidian-sync-path')).toHaveText('未選択');
-            await T(page, 'obsidian-sync-btn').click();
+            await chooseFolderForTest(page);
             await expect(T(page, 'obsidian-sync-path')).toContainText('settings-1113', { timeout: 15_000 });
         });
 

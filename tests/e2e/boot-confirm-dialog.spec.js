@@ -5,6 +5,7 @@
 // (「新規ユーザー: 起動すると標準機能が...」のテストで、起動時confirmDialogにOKを押し、初期化後の
 // ensureStandardPlugins が同じ起動サイクルで走ることまで確認している)。
 import { test, expect } from './helpers/test-base.js';
+import { seedOneBookForTest } from './helpers/gate-setup.js';
 import { openSettingsByClick } from './helpers/settings.js';
 
 const OWNER = 'o519', REPO = 'r519', BRANCH = 'main';
@@ -36,11 +37,12 @@ test('GitHub同期: 新規データ(空リポジトリ)で確認にOKを押す�
             github: { owner, repo, branch, basePath: '', token: 'ghu_test_token' }
         }));
     }, [OWNER, REPO, BRANCH]);
+    await seedOneBookForTest(page);
     await page.goto('index.html');
 
     const cfmOverlay = page.locator('.cfm-overlay');
     await cfmOverlay.waitFor({ state: 'visible' });
-    await expect(cfmOverlay.locator('.cfm-message')).toContainText('新規データで初期化しますか');
+    await expect(cfmOverlay.locator('.cfm-message')).toContainText('に保存します。');
     await cfmOverlay.locator('.cfm-ok').click();
     await cfmOverlay.waitFor({ state: 'hidden' });
 
@@ -69,6 +71,7 @@ test('GitHub同期: 新規データ(空リポジトリ)で確認にキャンセ�
             github: { owner, repo, branch, basePath: '', token: 'ghu_test_token' }
         }));
     }, [OWNER, REPO, BRANCH]);
+    await seedOneBookForTest(page);
     await page.goto('index.html');
 
     const cfmOverlay = page.locator('.cfm-overlay');

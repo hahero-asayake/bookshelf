@@ -74,7 +74,7 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             await mockGitHubForTest(page, gh);
             const gate = await hold(page, 'https://api.github.com/**', (r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method()));
             await bootAppForTest(page);
-            await expect(box(page)).toContainText('初期化しますか', WAIT);
+            await expect(box(page)).toContainText('GitHub に保存しますか？', WAIT);
             await box(page).locator('.cfm-ok').click();
             await expect.poll(() => gate.held, WAIT).toBeGreaterThan(0);
             await addBook(page);

@@ -14,7 +14,7 @@
 // FileSystemFileHandle.createWritable を包む)。機械の速さによらず「初期化中」を作れる。
 import { test, expect } from './helpers/test-base.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
-import { bootAppForTest } from './helpers/gate-setup.js';
+import { bootAppForTest, seedOneBookForTest } from './helpers/gate-setup.js';
 import { installFakeGitHub, installFakeLocalFolder, FAKE_GITHUB } from './helpers/storage-fakes.js';
 import { openSettingsByClick } from './helpers/settings.js';
 
@@ -25,7 +25,7 @@ const LOADING = '読み込み中';
 
 const syncStatus = (page) => page.locator('#obsidian-sync-status');
 const syncPath = (page) => page.locator('#obsidian-sync-path');
-const initDialog = (page) => page.locator('.cfm-overlay', { hasText: '初期化しますか' });
+const initDialog = (page) => page.locator('.cfm-overlay', { hasText: 'に保存しますか？' });
 
 /** 状態の欄の文字が変わるたびに、ページの中の配列へ残す。アプリを開く前に呼ぶ。 */
 async function recordSyncStatusForTest(page) {
@@ -108,6 +108,7 @@ for (const target of [
         test.setTimeout(90_000);
         await recordSyncStatusForTest(page);
         await target.boot(page);
+        if (target.asks) await seedOneBookForTest(page); // 端末に何も無ければ聞かない (イシュー#1208)
         const writes = await holdWritesForTest(page, target.writes);
         await bootAppForTest(page);
 
@@ -135,6 +136,7 @@ for (const target of [
         test.setTimeout(90_000);
         await recordSyncStatusForTest(page);
         await target.boot(page);
+        if (target.asks) await seedOneBookForTest(page); // 端末に何も無ければ聞かない (イシュー#1208)
         await bootAppForTest(page);
 
         await expect(initDialog(page)).toBeVisible({ timeout: 15_000 });
@@ -156,7 +158,7 @@ for (const target of [
     });
 }
 
-test('ハブ: 初期化の途中で保存先を「この端末のフォルダ」に切り替えた時、確認の幕の後ろに見える状態の欄に「保存できませんでした」が出ない', async ({ page }) => {
+test('ハブ: 初期化の途中で保存先を「この端末のフォルダ」を選んだ時、状態の欄に「保存できませんでした」が出ない', async ({ page }) => {
     test.setTimeout(90_000);
     await recordSyncStatusForTest(page);
     await bootEmptyHub(page);
@@ -166,17 +168,14 @@ test('ハブ: 初期化の途中で保存先を「この端末のフォルダ」
     await expect.poll(() => writes.held.count, { timeout: 15_000 }).toBeGreaterThan(0);
 
     try {
-        // 設定 → 同期 → 保存先セレクトを「この端末のフォルダ」にすると、切替の確認が出て、その後ろにローカルの欄が出る
+        // 設定 → 同期 → 保存先セレクトを「この端末のフォルダ」にする。選んだだけでは何も変わらず、確認も出ない (イシュー#1208)
         await openSettingsByClick(page, 'sync-section');
         await page.locator('#sync-method-select').selectOption('local');
-        const switchDialog = page.locator('.cfm-overlay', { hasText: '切り替えますか' });
-        await expect(switchDialog).toBeVisible();
+        await expect(page.locator('#local-use-btn')).toBeVisible();
+        await expect(page.locator('.cfm-overlay')).toHaveCount(0);
         await expect(syncStatus(page)).toBeVisible();
         await expect(page.locator('#sync-state-row')).not.toContainText(SAVE_FAILED);
         await expect(syncStatus(page)).toHaveText(LOADING);
-        // 切り替えない (ハブのまま)
-        await switchDialog.locator('.cfm-cancel').click();
-        await expect(switchDialog).toBeHidden();
     } finally {
         writes.release();
     }
@@ -209,7 +208,8 @@ test('ローカルのフォルダ: 空のフォルダを選んで初期化する
     await expect(page.locator('#sync-method-select')).toBeVisible();
     await page.locator('#sync-method-select').selectOption('local');
     await page.locator('#obsidian-sync-btn').click();
-    await expect.poll(() => page.evaluate(() => window.__localWritesHeld)).toBeGreaterThan(0);
+    await page.locator('#local-use-btn').click(); // 決めて読み直す (イシュー#1208)。書くのは読み直した後
+    await expect.poll(() => page.evaluate(() => window.__localWritesHeld).catch(() => 0), { timeout: 15_000 }).toBeGreaterThan(0);
     await expect.soft(syncStatus(page), '初期化中').toHaveText(LOADING);
     await page.evaluate(() => window.__releaseLocalWrites());
 

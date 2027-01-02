@@ -34,7 +34,8 @@ const BOOT_LOOK_KEY = 'bookshelf_bootLook_v1';
 const SYNC_PREV_KEY = 'bookshelf_syncPrev';
 const SYNC_PREV_GITHUB_FIELDS = ['owner', 'repo', 'branch', 'basePath'];
 // 控えには、切り替えの入口 (via) と、箱で「保存する」を選んだ印 (confirmed) も書く (イシュー#1166)。
-//   via: 'login-auto' | 'login-restore' | 'login-ask' | 'login-save'。同期の［変更を適用］は via 無し
+//   via: 'login-auto' | 'login-restore' | 'login-ask' | 'login-save' | 'apply' (同期の［変更を適用］・イシュー#1208)
+//   folder: 変える先のフォルダの名前 (「この端末のフォルダ」へ変えた時だけ)。前のフォルダの口は IndexedDB に控える (js/bookshelf.js の swapDirHandle)
 // 端末がこの前に合わせた保存先の印 ({ target, exportDate, stamp })。書くのは js/bookshelf.js の _writeSyncBase
 const SYNC_BASE_KEY = 'virtualBookshelf_syncBase';
 // 保存先が決まった時・断った時・読めなかった時の知らせ (イシュー#1166・設計書24 の N-3 と M-4)
@@ -47,6 +48,8 @@ const DESTINATION_NOTICE = {
     full: '端末の空き容量が足りないため、保存先を変えませんでした。',
     switched: '別のアカウントでログインしたため、保存先を未設定に戻しました。'
 };
+// 同期の［変更を適用］で変えた保存先の名前。知らせは「保存先を〈名前〉に変更しました。」(イシュー#1208・設計書24 の M-4)
+const DESTINATION_NAME = { hub: ' Asayake アカウント', github: ' GitHub ', local: 'この端末のフォルダ' };
 // このページを開いた時の保存先 (rememberPage) と、替わったと分かった時に呼ぶ物 (onPageMoved)。イシュー#1166
 let pageDestination = null;
 let pageMovedHook = null;
@@ -181,20 +184,25 @@ class SyncConfigManager {
      *  接続情報など他のフィールドはそのまま残す。
      *  保存先が変わる時は、切り替える前の状態を控える (revertPendingSwitch が戻す先・イシュー#1150)。
      * opts.via は切り替えの入口、opts.confirmed は「端末の物をこの保存先に保存する」と箱で答えた印。控えに一緒に書く (イシュー#1166)。
+     * opts.folder は変える先のフォルダの名前。フォルダからフォルダへの時は方式が同じなので、これが在れば必ず控える。前の切り替えが
+     * まだ決まっていない時は、その前の状態を引き継ぐ (戻す先を、決まっていないフォルダにしない・イシュー#1208)
      * @param {'local'|'github'|'hub'} method
      * @param {object} [base]
-     * @param {{ via?: string, confirmed?: boolean }} [opts] */
+     * @param {{ via?: string, confirmed?: boolean, folder?: string }} [opts] */
     static setMethod(method, base, opts) {
         const before = SyncConfigManager.load();
+        const folder = (opts && opts.folder) || '';
+        const undecided = folder ? SyncConfigManager.pendingSwitch() : null;
         const next = { ...(base || before), method, methodChosen: true };
         SyncConfigManager._saveOwn(next);
         const to = SyncConfigManager.destinationKey(next);
-        if (SyncConfigManager.destinationKey(before) === to) return;
+        if (!folder && SyncConfigManager.destinationKey(before) === to) return;
         // トークンとハブの接続情報は控えない (接続は保存先と別・イシュー#630。トークンは更新されていることがある)
         const github = {};
         for (const k of SYNC_PREV_GITHUB_FIELDS) github[k] = (before.github || {})[k] || '';
-        const prev = { method: before.method, methodChosen: before.methodChosen === true, github };
+        const prev = undecided && undecided.folder ? undecided.prev : { method: before.method, methodChosen: before.methodChosen === true, github };
         const pending = { to, prev, at: Date.now() };
+        if (folder) pending.folder = String(folder);
         if (opts && opts.via) pending.via = String(opts.via);
         if (opts && opts.confirmed === true) pending.confirmed = true;
         try { localStorage.setItem(SYNC_PREV_KEY, JSON.stringify(pending)); } catch (e) {}
@@ -305,9 +313,10 @@ class SyncConfigManager {
      *  counts = 端末に在る物の数 { books, shelves, notes, excluded }。無い物は書かない。順は 本・本棚・ひとこと・評価・除外した本
      *  (除外した本は画面に見えないので、入る事を必ず書く)。
      *  mark が 'other' の時は「別のアカウントで使っていた」の形 (otherIsAccount が偽なら「別の保存先で」の言い換え)。
-     * @param {{ counts: {books?: number, shelves?: number, notes?: number, excluded?: number}, mark?: string, otherIsAccount?: boolean, email?: string }} a
+     *  place = GitHub の空のリポジトリ・空のフォルダの時の { name: 題に出す名前, full: 本文に出す名前, unset: 前の保存先が未設定か } (イシュー#1208)。
+     * @param {{ counts: {books?: number, shelves?: number, notes?: number, excluded?: number}, mark?: string, otherIsAccount?: boolean, email?: string, place?: { name: string, full: string, unset: boolean } }} a
      * @returns {{ title: string, message: string, okLabel: string, cancelLabel: string, boxClass: string }} */
-    static destinationPrompt({ counts, mark, otherIsAccount = true, email } = {}) {
+    static destinationPrompt({ counts, mark, otherIsAccount = true, email, place } = {}) {
         const c = counts || {};
         const parts = [];
         if (c.books > 0) parts.push({ name: '本', amount: `${c.books}冊` });
@@ -317,6 +326,13 @@ class SyncConfigManager {
         const account = `Asayake アカウント${email ? `（${email}）` : ''}`;
         const name = parts.length === 1 ? parts[0].name : 'データ';
         const list = parts.length ? parts.map((p) => `${p.name} ${p.amount}`).join('、') : 'データ';
+        if (place) {
+            return {
+                title: `この端末の${name}を、${place.name}に保存しますか？`,
+                message: `この端末の${list}を、${place.full}に保存します。\n${place.unset ? `保存しない時、${name}はこの端末の中だけに残ります。` : '保存しない時は何も送らず、保存先は変わりません。'}`,
+                okLabel: '保存する', cancelLabel: '保存しない', boxClass: 'cfm-destination'
+            };
+        }
         if (mark !== 'other') {
             return {
                 title: `この端末の${name}を、Asayake アカウントに保存しますか？`,
@@ -342,8 +358,15 @@ class SyncConfigManager {
         return DESTINATION_NOTICE[kind] || '';
     }
 
-    /** 控えの入口 (via) から、決まった時の知らせの字を出す。via 無し (同期の［変更を適用］) は出さない = '' */
+    /** 切り替えの途中 (または起動の時に空だった保存先) を断ると、保存先が未設定になるか (箱の2文目を分ける・イシュー#1208) */
+    static revertsToUnset() {
+        const p = SyncConfigManager.pendingSwitch();
+        return !p || !(p.prev.methodChosen || p.prev.method === 'hub' || p.prev.method === 'github');
+    }
+
+    /** 控えの入口 (via) から、決まった時の知らせの字を出す。［変更を適用］は、今の保存先の名前を入れる。入口の印が無ければ出さない = '' */
     static destinationNoticeForVia(via) {
+        if (via === 'apply') return `保存先を${DESTINATION_NAME[SyncConfigManager.load().method] || DESTINATION_NAME.local}に変更しました。`;
         return DESTINATION_NOTICE[DESTINATION_VIA_NOTICE[via]] || '';
     }
 

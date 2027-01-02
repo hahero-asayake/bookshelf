@@ -6,6 +6,7 @@
 // 画面の操作だけで通す (アプリの内部は読まない)。送った数は、模擬のハブ・GitHub に届いた要求で数える。
 // 「送られない」を数える前に、操作が済んだこと (読み直しても星が残る) を確かめる。
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, waitForHubFileContainsForTest, HUB_BASE } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest, mockGitHubConnectForTest, readGitHubFileForTest } from './helpers/gate-github.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
@@ -205,7 +206,7 @@ test('D2 前の保存先がこの端末のフォルダの人がハブの確認�
     await bootAppForTest(page);
     await openSync(page);
     await methodSelect(page).selectOption('local');
-    await page.locator('#obsidian-sync-btn').click();
+    await chooseFolderForTest(page);
     await expect.poll(async () => ((await folder.readJSON(LIBRARY)) || { books: [] }).books.length, { timeout: 15_000, message: '端末の本がフォルダに入る' }).toBe(BOOKS);
     await settle(page);
     await applyHub(page);

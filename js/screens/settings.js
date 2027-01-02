@@ -69,6 +69,7 @@ class _SettingsMethods {
         if (hubPanel) hubPanel.hidden = (method !== 'hub');
         if (method === 'hub') this._renderHubAuthState();
         if (method === 'github') this._reflectGitHubUseRow();
+        if (method === 'local') this._reflectFolderUseRow();
         this._reflectSyncMethodDesc();
     }
 
@@ -122,25 +123,8 @@ class _SettingsMethods {
         this._renderHubAuthState();
         this._setupHubUI();
 
-        selector.addEventListener('change', async () => {
-            const newMethod = selector.value;
-            showPanel(newMethod);
-            const current = (this.syncConfig && this.syncConfig.method) || 'local';
-            if (newMethod === 'local' && current !== 'local') {
-                // イシュー#518: confirmDialog は Promise のため、確認待ち中にセレクタを
-                // 再操作できないよう disabled にする (棚卸しの「守り方」どおり)。
-                selector.disabled = true;
-                const ok = await window.confirmDialog({ message: '保存先を「この端末のフォルダ」に切り替えますか？\nGitHub の接続情報はそのまま残ります。\n切り替えると、ページを再読み込みします。', okLabel: '切り替える' });
-                selector.disabled = false;
-                if (ok) {
-                    SyncConfigManager.setMethod('local');
-                    location.reload();
-                } else {
-                    selector.value = current;
-                    showPanel(current);
-                }
-            }
-        });
+        // 選んだだけでは何も変えない。3つの保存先とも、それぞれの行の［変更を適用］で決まる (イシュー#1208)
+        selector.addEventListener('change', () => showPanel(selector.value));
 
         const connectBtn = document.getElementById('github-connect-btn');
         if (connectBtn) connectBtn.addEventListener('click', () => this._connectToGitHub());
@@ -270,6 +254,20 @@ class _SettingsMethods {
         if (btn) btn.setAttribute('aria-disabled', String(!ready));
         if (status) status.textContent = !ready ? 'リポジトリの選択が必要です。'
             : SyncConfigManager.load().method === 'github' ? '現在の保存先は「GitHub」です。' : '適用後、保存先が GitHub に変わります。';
+    }
+
+    // 「保存先をこの端末のフォルダに変更」の行と、選んだフォルダの名前 (イシュー#1208)。フォルダを選ぶまでは押せない (理由を出す)
+    _reflectFolderUseRow() {
+        const btn = document.getElementById('local-use-btn');
+        const desc = document.getElementById('local-use-desc');
+        const path = document.getElementById('obsidian-sync-path');
+        if (!btn || !desc || !path) return;
+        const picked = this._pickedFolder;
+        btn.setAttribute('aria-disabled', String(!picked || !!this._folderApplying));
+        const current = SyncConfigManager.isConfigured() && SyncConfigManager.load().method === 'local';
+        desc.textContent = picked ? '適用後、保存先がこの端末のフォルダに変わります。'
+            : current && this.obsidianDirHandle ? '現在の保存先は「この端末のフォルダ」です。' : 'フォルダの選択が必要です。';
+        if (picked) { path.textContent = picked.name; path.title = picked.name; path.classList.remove('is-error'); }
     }
 
     async _loadBasepathBrowser(path) {
@@ -1535,7 +1533,7 @@ class _SettingsMethods {
             toast('先に Asayake アカウントにログインしてください。', { type: 'warn' });
             return;
         }
-        SyncConfigManager.setMethod('hub');
+        SyncConfigManager.setMethod('hub', undefined, { via: 'apply' });
         location.reload();
     }
 
@@ -1577,7 +1575,7 @@ class _SettingsMethods {
             const adapter = new GitHubAdapter({ ...repo, token });
             await adapter.testConnection();
         } catch (e) {
-            if (status) status.textContent = `接続できませんでした（${e.message}）。`;
+            if (status) status.textContent = e instanceof GitHubAuthError ? 'GitHub のトークンが無効です。再接続してください。' : `接続できませんでした（${e.message}）。`;
             return;
         }
         const merged = SyncConfigManager.load();
@@ -1589,7 +1587,7 @@ class _SettingsMethods {
             basePath: repo.basePath
         };
         // 「変更を適用」= 保存先を GitHub に決めた (決めた印も一緒に立てる・イシュー#596)
-        SyncConfigManager.setMethod('github', merged);
+        SyncConfigManager.setMethod('github', merged, { via: 'apply' });
         if (status) status.textContent = '保存しました。ページを読み直します…';
         setTimeout(() => location.reload(), 800);
     }

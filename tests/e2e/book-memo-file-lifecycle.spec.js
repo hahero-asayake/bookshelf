@@ -9,6 +9,7 @@
 // 本の削除は、origin/main (66d9ac4) の画面に押せるボタンが無いため (js/screens/book-detail.js:393 の
 // .delete-btn を描く箇所が無い)。deleteBook 自身の確認ダイアログ (confirm) は画面と同じく通す。
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 import { expectManualAdded } from './helpers/manual-add.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder } from './helpers/storage-fakes.js';
@@ -90,7 +91,7 @@ async function bootWithLocalFolder(page) {
     await page.goto('index.html');
     await waitForAppLoaded(page);
     await openSettingsByClick(page, 'sync-section');
-    await page.locator('#obsidian-sync-btn').click();
+    await chooseFolderForTest(page);
     await expect.poll(() => local.has('private/bookshelves/all.json'), { message: '選んだフォルダが初期化される' }).toBe(true);
     await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
@@ -578,7 +579,7 @@ test.describe('長文メモ: フォルダ未接続の間の変更 ローカル�
 
         await page.evaluate(() => localStorage.removeItem('__e2e_perm_prompt'));
         await openSettingsByClick(page, 'sync-section');
-        await page.locator('#obsidian-sync-btn').click();
+        await chooseFolderForTest(page);
         await expect(page.locator('#obsidian-sync-status')).toContainText('保存済');
         await page.keyboard.press('Escape');
 

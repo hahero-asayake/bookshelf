@@ -5,6 +5,7 @@
 // 接続・「この設定で使う」・切断は画面の操作で行う。ハブ・Google・GitHub は既存の模擬 (helpers/gate-hub.js・gate-github.js)。
 // 直す前の動き (接続で github に変わる・切断で local に戻る) の実測は scripts/verify/630-results.md。
 import { test, expect } from './helpers/test-base.js';
+import { chooseFolderForTest } from './helpers/gate-local.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, mockHubSessionForTest, mockGoogleSignInForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, mockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubDeviceFlowForTest } from './helpers/gate-github.js';
 import { escapeOutOfSettings } from './helpers/settings.js';
@@ -177,7 +178,7 @@ test.describe('「この端末のフォルダ」を保存先にしている人',
         await waitAppReady(page);
         await openSettingsCategory(page, 'sync-section');
         await methodSelect(page).selectOption('local');
-        await page.locator('#obsidian-sync-btn').click();
+        await chooseFolderForTest(page);
         await expect(page.locator('#obsidian-sync-path')).toHaveText(FOLDER);
         const before = await readState(page);
         expect(before.method).toBe('local');
