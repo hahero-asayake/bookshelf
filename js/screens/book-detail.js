@@ -1517,7 +1517,7 @@ class _BookDetailMethods {
         const ctx = { asin: st.asin, title: this._bookMemoTitle(st) };
         const gone = () => this._bookMemoEditor !== editor; // 通信の間に閉じた
         for (;;) {
-            const choice = await this._showConflictChoiceDialog('memo-conflict-dialog', this._syncLabel(), ['remote', 'local', 'export']);
+            const choice = await this._showConflictChoiceDialog('memo-conflict-dialog', this._syncLabel(), ['remote', 'local', 'export'], ctx.title ? `「${ctx.title}」の読書ノート` : '読書ノート');
             if (gone()) return 'gone';
             if (choice === 'export') {
                 try { this._exportBookMemo(ctx, editor); toast(CONFLICT_DIALOG.exported, { type: 'success' }); }

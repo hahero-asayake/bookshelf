@@ -8171,6 +8171,7 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 /* 衝突の選択ダイアログ (読込時・書き込み時の共通・イシュー#635): 2択想定の cfm-box 幅ではボタンが全て2行に折り返すため拡幅＋折返し許容 */
 .cfm-box.conflict-dialog { max-width: 600px; }
 .conflict-dialog .cfm-actions { flex-wrap: wrap; }
+.conflict-dialog .cfm-place { font-size: 0.9rem; line-height: 1.55; overflow-wrap: anywhere; margin-bottom: 0.25rem; }
 .conflict-dialog .cfm-actions .btn { white-space: nowrap; }
 
 /* ===== 設定画面の統一方針 (2026-07-28 C-271) =====

@@ -34,7 +34,17 @@ const CONFLICT_DIALOG = Object.freeze({
     first: 'export',
     exported: 'この端末の内容を書き出しました。',
     // 書き込み時に上書きを選んだが、保存先を読み直せなかった時 (何も書いていない・選び直せる)
-    overwriteFailed: '保存先を読み込めず、上書きを止めました。通信が戻ったら選び直してください。'
+    overwriteFailed: '保存先を読み込めず、上書きを止めました。通信が戻ったら選び直してください。',
+    // 本文の上に出す、両方が違う値にした所 (イシュー#1197)。分からない時は行ごと出さない
+    place: (what) => `両方で変えた所：${what}`
+});
+// 食い違いの箱で、何がぶつかったかを言う字 (イシュー#1197)。notes.json の欄の名前・保存先のファイル → 画面の字と同じ語
+const CONFLICT_NOTE_FIELDS = Object.freeze({
+    memo: 'ひとこと', rating: '評価', readDate: '読了日', readMark: '読了日', hasDetailMemo: '読書ノート', hideMemo: '記事に載せる項目', hideDetailMemo: '記事に載せる項目'
+});
+const CONFLICT_FILES = Object.freeze({
+    'private/library.json': '蔵書', 'private/exclusions.json': '除外した本', 'private/bookshelves.json': '本棚の一覧',
+    'private/settings.json': '設定', 'private/main.json': 'ホーム'
 });
 
 // 本の引き出し (900px超) をユーザーが畳んだかどうかの記憶キー (イシュー#168)。
@@ -4362,10 +4372,37 @@ class VirtualBookshelf {
         return this._showConflictChoiceDialog('load-conflict-dialog', source, ['remote', 'local', 'export']);
     }
 
+    /** 両方が違う値にした所を、箱に出す字にする (イシュー#1197)。at = { path, conflicts } (止めたエラー。conflicts は StorageAdapter.mergeConflicts)。
+     *  本が2冊以上なら、先頭の1冊だけ題と項目を言い、残りは冊数にする。分からなければ '' (行を出さない) */
+    _conflictPlace(at) {
+        const path = (at && at.path) || ''; // ハブがファイルを言わない時は null
+        const conflicts = (at && at.conflicts) || [];
+        const titleOf = (asin) => {
+            const all = [...(this.books || []), ...((this.userData && this.userData._storage && this.userData._storage.libraryBooks) || [])];
+            const book = all.find((b) => b.asin === asin);
+            return book && book.title ? `「${book.title}」` : 'タイトルの分からない本';
+        };
+        const asins = [...new Set(conflicts.map((c) => c.asin).filter(Boolean))];
+        if (asins.length) {
+            const fields = conflicts.filter((c) => c.asin === asins[0]).map((c) => c.field);
+            const names = [...new Set(Object.keys(CONFLICT_NOTE_FIELDS).filter((f) => fields.includes(f)).map((f) => CONFLICT_NOTE_FIELDS[f]))]; // 並びは表の順
+            return `${titleOf(asins[0])}${names.length ? `の${names.join('・')}` : ''}${asins.length > 1 ? `、ほか${asins.length - 1}冊` : ''}`;
+        }
+        const memo = path.match(/^private\/books\/(.+?)__/);
+        if (memo) return `${titleOf(memo[1])}の読書ノート`;
+        const shelf = path.match(/^private\/bookshelves\/(.+)\.json$/);
+        if (shelf) {
+            const found = this.bookshelfManager && this.bookshelfManager.getBySlug(shelf[1]);
+            return found && found.name ? `本棚「${found.name}」` : '本棚';
+        }
+        return CONFLICT_FILES[path] || '';
+    }
+
     // 衝突の選択ダイアログを組む (イシュー#635)。題・本文・ボタン・並び・最初のフォーカスは CONFLICT_DIALOG の1つから出す。
     // id はどの場面で出たか (#load-conflict-dialog＝読込時 / #sync-conflict-dialog＝書き込み時 / #memo-conflict-dialog＝長文メモの保存)。choices は出す選択肢の value。
     // 選んだ value か、選ばずに閉じた時 (Esc・枠外クリック) は 'cancel' で解決する
-    _showConflictChoiceDialog(id, source, choices) {
+    // place は両方が違う値にした所 (「「題」のひとこと」など)。無ければ、その行を出さない
+    _showConflictChoiceDialog(id, source, choices, place = '') {
         const def = CONFLICT_DIALOG;
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
@@ -4377,9 +4414,11 @@ class VirtualBookshelf {
             box.id = id;
             box.innerHTML = `
                 <div class="cfm-title"></div>
+                ${place ? '<div class="cfm-place"></div>' : ''}
                 <div class="cfm-message"></div>
                 <div class="cfm-actions"></div>`;
             box.querySelector('.cfm-title').textContent = def.title;
+            if (place) box.querySelector('.cfm-place').textContent = def.place(place);
             box.querySelector('.cfm-message').textContent = def.message(source);
             let ov = null;
             const done = (r) => { document.removeEventListener('keydown', onKey, true); if (ov) ov.close(r === 'cancel' ? 'cancel' : 'button'); overlay.remove(); resolve(r); };
@@ -5497,6 +5536,7 @@ class VirtualBookshelf {
                 if (StorageAdapter.isRemoteConflict(err)) {
                     console.warn('同期の衝突:', err);
                     SyncConfigManager.markConflict();
+                    this._syncConflictAt = { path: err.path, conflicts: err.conflicts }; // 箱に何の事かを出す (イシュー#1197)
                     this.updateSyncStatus('reconnect', this._syncLabel());
                     this._handleSyncConflict(this._syncLabel());
                     return;
@@ -5655,6 +5695,7 @@ class VirtualBookshelf {
                 return;
             }
             SyncConfigManager.markConflict();
+            this._syncConflictAt = { path: 'private/notes.json', conflicts: [{ asin, field: 'memo' }] };
             const ask = () => {
                 this._conflictNotified = false;
                 this._artScheduleMemoSave(asin, inp.value);
@@ -5671,7 +5712,7 @@ class VirtualBookshelf {
     // 書き込みで衝突した時の選択 (イシュー#616)。読込時と同じく、読み込む・上書き・書き出すの3つ (保存先の種類によらない)。
     // 上書きは同じページのまま保存先を読み直してから書く。GitHub は読み直しのたびに tree の控えを取り直す (イシュー#645)
     _showConflictDialog(source) {
-        return this._showConflictChoiceDialog('sync-conflict-dialog', source, ['remote', 'local', 'export']);
+        return this._showConflictChoiceDialog('sync-conflict-dialog', source, ['remote', 'local', 'export'], this._conflictPlace(this._syncConflictAt));
     }
 
     _syncLabel() {

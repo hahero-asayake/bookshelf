@@ -13,6 +13,7 @@ import { waitForAppLoaded } from './helpers/app-misc.js';
 import { openBookMemoInAppEditor, waitForBookMemoEditor, setBookMemoValue, closeBookMemo, bookMemoStatus, bookMemoActButton } from './helpers/book-memo.js';
 
 const ASIN = 'B000000001';   // 2台が直す本 (見本では★5・ひとこと無し・読書ノート無し)
+const TITLE = 'フィクスチャの本 1';
 const OTHER = 'B000000003';  // 次の保存を起こす別の本 (見本では★3)
 const SPARE = 'B000000005';  // 保存先の形をそろえる時だけ触る本
 const PATH = `private/books/${ASIN}__フィクスチャの本_1.md`;
@@ -181,6 +182,7 @@ async function bothWriteLongMemo(page, store, change = {}) {
     await expect(bookMemoStatus(page)).toHaveText('未保存', SLOW);
     await bookMemoActButton(page).click();
     await expect(memoBox(page)).toBeVisible();
+    await expect(memoBox(page).locator('.cfm-place')).toHaveText(DEF.place(`「${TITLE}」の読書ノート`));
     await memoBox(page).getByRole('button', { name: OVERWRITE, exact: true }).click();
     await expect(bookMemoStatus(page)).toHaveText('保存済み', SLOW);
     expect(await store.body()).toBe(MINE);
@@ -239,7 +241,7 @@ for (const kind of Object.keys(STORES)) {
                 expect(await alarms(page)).toEqual(['memo-conflict-dialog']);
             });
 
-            test('D 同じ本のひとことを違う字にした: 箱が出て、選ぶまで保存先は相手の字・この端末はこの端末の字のまま', async ({ page }) => {
+            test('D 同じ本のひとことを違う字にした: 箱に書名と「ひとこと」が出て、選ぶまで保存先は相手の字・この端末はこの端末の字のまま', async ({ page }) => {
                 const store = await start(page, kind);
                 await openDetail(page, ASIN);
                 const closeOther = await store.change({ memo: 'Bのひとこと' });
@@ -247,6 +249,7 @@ for (const kind of Object.keys(STORES)) {
                 await closeOther();
                 await shortBox(page).fill('Aのひとこと');
                 await expect(syncBox(page)).toBeVisible(SLOW);
+                await expect(syncBox(page).locator('.cfm-place')).toHaveText(DEF.place(`「${TITLE}」のひとこと`)); // 何の事かが字で分かる
                 await page.waitForTimeout(3000); // 「選ぶまで何も変わらない・箱が増えない」を見るための間
                 expect((await store.note()).memo).toBe('Bのひとこと');
                 await expect(shortBox(page)).toHaveValue('Aのひとこと');
