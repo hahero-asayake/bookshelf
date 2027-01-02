@@ -47,6 +47,16 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
             });
         }
 
+        test('リストの行に乗せた時の帯は、ひとことが長くても題に重ならず、★は 24×24 で押せる', async ({ page }) => {
+            await boot(page, { starVisibility: 'hover', memoVisibility: 'hover' });
+            await page.evaluate((a) => { const b = window.bookshelf; b.userData.notes[a].memo = '長いひとこと。'.repeat(30); b.setView('list'); }, A);
+            const card = page.locator(`#bookshelf .book-item[data-asin="${A}"]`);
+            await card.hover();
+            await expect.poll(() => hits(card.locator('.star-rating'))).toEqual(WANT);
+            const gap = await card.evaluate((e) => e.querySelector('.card-hover-pop').getBoundingClientRect().top - e.querySelector('.book-title').getBoundingClientRect().bottom);
+            expect(gap).toBeGreaterThanOrEqual(-1);
+        });
+
         test('リストの行と、本の詳細 (重ねる・下に出す): 24×24 で押せる', async ({ page }) => {
             await boot(page, { ...MODES.下に出す, defaultView: 'list' });
             await page.evaluate(() => window.bookshelf.setView?.('list'));
