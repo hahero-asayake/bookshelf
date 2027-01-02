@@ -768,6 +768,9 @@ class _BookDetailMethods {
         // Setup modal event listeners
         // 短文メモ textarea は閲覧/編集どちらでも自動保存 (星と対称に、閲覧のまま書ける)
         modalBody.querySelectorAll('.note-textarea').forEach(ta => {
+            // 変換の途中は、別の端末の字を欄へ当てず、選ぶ箱も出さない (イシュー#1218)
+            ta.addEventListener('compositionstart', () => { ta.memoComposing = true; });
+            ta.addEventListener('compositionend', () => { ta.memoComposing = false; });
             ta.addEventListener('input', (e) => {
                 this._scheduleNoteAutoSave(e.target.dataset.asin, e.target.value, modalBody, e.target.dataset.scope || 'all');
             });

@@ -217,11 +217,12 @@
         },
 
         /**
-         * まとめ保存が相手の直しと合わさった後に、手元の1冊の記録へ入れる中身を返す (イシュー#1215)。残す物が無ければ null。
+         * まとめ保存が相手の直しと合わさった後に、手元の1冊の記録へ入れる中身を { note, clashes } で返す (イシュー#1215・#1218)。
+         * note = 入れる中身 (残す物が無ければ null)・clashes = 手元と相手が違う値に変えていて、手元の値を残した欄の名前。
          * 送った中身 (sent) と合わさった中身 (merged) で違う欄＝相手の直しだけを入れ、ほかの欄は今の手元 (local) のまま。
          * 丸ごと入れ替えると、送った後に手元で変えた欄 (［元に戻す］で戻した★・読了日など) が黙って消える。
          * 相手が記録を丸ごと消していた時は、送った後に手元で変えた欄だけを残す。
-         * 送った後に手元で変えた欄を相手も変えていた時は、相手の値を採る。日付の欄は持ち主の欄と一緒に動き、両方に在れば keepLocalDates の決まり。
+         * 送った後に手元で変えた欄を相手も違う値に変えていた時は、手元の値を残して clashes に入れる (どちらを採るかは呼び手が聞く)。日付の欄は持ち主の欄と一緒に動き、両方に在れば keepLocalDates の決まり。
          */
         applyMerged(local, sent, merged) {
             const s = sent || {};
@@ -229,9 +230,13 @@
             const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
             const out = { ...(local || {}) };
             const stored = NoteFields.toStored(local) || {};
+            const clashes = [];
             [...new Set([...Object.keys(s), ...Object.keys(m)])].forEach((k) => {
                 if (DATE_KEYS.includes(k) || same(s[k], m[k])) return;
-                if (!merged && !same(stored[k], s[k])) return;
+                if (!same(stored[k], s[k])) { // 送った後に手元でも変えた
+                    if (!merged) return;
+                    if (!same(stored[k], m[k])) { clashes.push(k); return; }
+                }
                 if (k in m) out[k] = m[k]; else delete out[k];
                 const dk = DATE_KEYS.find((d) => OWNER[d] === k);
                 if (!dk) return;
@@ -240,7 +245,7 @@
             // 相手の値を入れた欄は手元の日付と、手元のままの欄は相手の日付と比べる (持ち主の値が違う組は動かない)
             NoteFields.keepLocalDates(local, out);
             NoteFields.keepLocalDates(m, out);
-            return NoteFields.toStored(out) ? NoteFields.fromStored(out) : null;
+            return { note: NoteFields.toStored(out) ? NoteFields.fromStored(out) : null, clashes };
         },
 
         /** notes.json の中身 ({notes:{...}}) から日付の欄を外した写しを返す (ハブの3方向の合わせ用) */

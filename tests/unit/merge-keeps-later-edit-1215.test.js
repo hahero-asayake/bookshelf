@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { makeHub, makeGitHub, makeFolder } from './helpers/two-device-stores.js';
 
 await import('../../js/note-fields.js');
+await import('../../js/ui/pending-save.js');
 await import('../../js/storage-adapter.js');
 await import('../../js/hub-adapter.js');
 await import('../../js/github-adapter.js');
@@ -18,6 +19,7 @@ const at = src.indexOf('    _applyMergedRemote(merged) {');
 const { _applyMergedRemote } = new Function('NoteFields', 'DEVICE_SETTING_KEYS', `return { ${src.slice(at, src.indexOf('\n    }\n', at) + 6)} };`)(NoteFields, []);
 const makeApp = (notes) => ({
     userData: { notes: structuredClone(notes), settings: {} }, _ensureAllShelf() {}, _storageForDevice: (x) => x, _refreshOpenDetailMemo() {}, _applyMergedRemote,
+    held: [], _holdLateConflict(a) { this.held.push(a); },
 });
 
 const NOTES = 'private/notes.json';
@@ -45,9 +47,9 @@ describe.each([['ハブ', makeHub], ['GitHub', makeGitHub], ['端末のフォル
         app._applyMergedRemote((await sending).merged);
         const local = structuredClone(app.userData.notes);
         await send(A, app.userData.notes); // 次のまとめ保存
-        return { local: payload(local), saved: JSON.parse(R.text(NOTES)).notes };
+        return { held: app.held, local: payload(local), saved: JSON.parse(R.text(NOTES)).notes };
     }
-    const both = async (c, want) => { const r = await run(c); expect(r.local).toEqual(want); expect(r.saved).toEqual(want); };
+    const both = async (c, want) => { const r = await run(c); expect(r.held).toEqual([]); expect(r.local).toEqual(want); expect(r.saved).toEqual(want); };
 
     it('★を外して送っている途中に戻す・相手はひとことを直した: 両方が残り、保存先へ届く', () => both({
         first: { b1: { memo: '元', rating: 5, ratedAt: T1 } },
@@ -91,11 +93,15 @@ describe.each([['ハブ', makeHub], ['GitHub', makeGitHub], ['端末のフォル
         later: { b1: { memo: '元', rating: 3 }, b2: { memo: '二冊目を直した' } },
     }, { b2: { memo: '二冊目を直した' } }));
 
-    // 今までと同じ動き。送った後に手元で変えた欄を相手も変えていた時は、相手の値が残る (手元の値は黙って消える)
-    it('送った後に手元で変えた欄と相手が変えた欄が同じ: 相手の値が残る', () => both({
-        first: { b1: { memo: '元', rating: 3 } },
-        sent: { b1: { memo: '元', rating: 3, hasDetailMemo: true } },
-        other: { b1: { memo: 'Bの直し', rating: 3 } },
-        later: { b1: { memo: '打った字', memoAt: T2, rating: 3, hasDetailMemo: true } },
-    }, { b1: { memo: 'Bの直し', rating: 3, hasDetailMemo: true } }));
+    // イシュー#1218 で替えた動き (前は相手の値が残り、手元の値が黙って消えた)。アプリは食い違いの印を付け、次の保存の前に選ぶ箱を出す
+    it('送った後に手元で変えた欄と相手が変えた欄が同じ: 手元の値が残り、食い違いとして止める', async () => {
+        const r = await run({
+            first: { b1: { memo: '元', rating: 3 } },
+            sent: { b1: { memo: '元', rating: 3, hasDetailMemo: true } },
+            other: { b1: { memo: 'Bの直し', rating: 3 } },
+            later: { b1: { memo: '打った字', memoAt: T2, rating: 3, hasDetailMemo: true } },
+        });
+        expect(r.local).toEqual({ b1: { memo: '打った字', memoAt: T2, rating: 3, hasDetailMemo: true } });
+        expect(r.held).toEqual([{ path: NOTES, conflicts: [{ asin: 'b1', field: 'memo' }] }]);
+    });
 });

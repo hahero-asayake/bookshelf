@@ -5803,6 +5803,7 @@ class VirtualBookshelf {
             this._pendingSync = false;
             SyncConfigManager.clearConflict();
             try { localStorage.removeItem('virtualBookshelf_pendingSync'); } catch (e) {}
+            this._dropLocalUpdatedAt();
             location.reload();
             return;
         }
@@ -5832,24 +5833,43 @@ class VirtualBookshelf {
         this._onSyncFailed(window.SyncFailure.holdError('sync-conflict'));
     }
 
+    /** 手元の設定と本棚の並び順の更新時刻 (settings._updatedAt・ADR-137) を、端末の控えからも外す (イシュー#1218)。
+     *  読み直しは項目ごとに新しい方を採るので、残すと、利用者が保存先の内容を選んでも手元の値が残り、次の保存で保存先へ書かれる */
+    _dropLocalUpdatedAt() {
+        if (SyncConfigManager.pageMoved({ quiet: true })) return; // 端末の控えは、別のタブで替わった後の保存先の物
+        if (this.userData && this.userData.settings) delete this.userData.settings._updatedAt;
+        try {
+            const d = JSON.parse(localStorage.getItem('virtualBookshelf_userData') || 'null');
+            if (!d || !d.settings || !d.settings._updatedAt) return;
+            delete d.settings._updatedAt;
+            localStorage.setItem('virtualBookshelf_userData', JSON.stringify(d));
+        } catch (e) { /* 控えが読めない時は、読み直しの側が保存先を採る */ }
+    }
+
     /** まとめ保存で、相手が同じファイルの別の項目を変えていて、項目ごとに合わせて書いた時 (イシュー#612・ADR-163)。
      *  合わせた結果のうち、自分が送ろうとした中身と違う項目 (＝相手の変更) だけを手元の状態へ入れる。
-     *  入れないと、次の保存で手元の古い状態を書き、相手の変更を消してしまう。保存の間にした手元の編集は、本の記録は欄ごとに残す
-     *  (NoteFields.applyMerged・イシュー#1215)。
+     *  入れないと、次の保存で手元の古い状態を書き、相手の変更を消してしまう。保存の間にした手元の編集は、本の記録は欄ごと
+     *  (NoteFields.applyMerged・イシュー#1215)、設定は項目ごとに残す。同じ所を相手も違う値に変えていた時は、手元の値を残したまま
+     *  食い違いとして止め、次の保存で選ぶ箱を出す (_holdLateConflict・イシュー#1218)。
      *  @param {Object<string,{local:string,merged:string}>|null} merged storage.lastMerged */
     _applyMergedRemote(merged) {
         if (!merged || !this.userData) return;
         const parse = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
         const changedKeys = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])]
             .filter((k) => JSON.stringify((a || {})[k]) !== JSON.stringify((b || {})[k]));
+        const lateNotes = [];
+        const lateSettings = [];
         const notes = merged['private/notes.json'];
         const nm = notes && parse(notes.merged);
         const nl = notes && parse(notes.local);
         if (nm && nl) {
             if (!this.userData.notes) this.userData.notes = {};
             changedKeys(nm.notes, nl.notes).forEach((asin) => {
-                const next = NoteFields.applyMerged(this.userData.notes[asin], (nl.notes || {})[asin], (nm.notes || {})[asin]);
-                if (next) this.userData.notes[asin] = next; else delete this.userData.notes[asin];
+                // 本の詳細で打った直後の字 (保存の予約) も、手元へ書いてから比べる。後で書くと、次の保存が相手の字を黙って消す
+                window.PendingSave.flush(`book-note:${asin}::all`);
+                const { note, clashes } = NoteFields.applyMerged(this.userData.notes[asin], (nl.notes || {})[asin], (nm.notes || {})[asin]);
+                if (note) this.userData.notes[asin] = note; else delete this.userData.notes[asin];
+                clashes.forEach((field) => lateNotes.push({ asin, field }));
             });
             this._refreshOpenDetailMemo();
         }
@@ -5860,9 +5880,18 @@ class VirtualBookshelf {
             if (!this.userData.settings) this.userData.settings = {};
             // 端末ごとの設定は、保存先に紛れていても手元の値のまま (読み直しと同じ・ADR-137)
             const keys = changedKeys(sm, sl).filter((k) => k !== 'version' && !DEVICE_SETTING_KEYS.includes(k));
-            keys.forEach((k) => { if (sm[k] === undefined) delete this.userData.settings[k]; else this.userData.settings[k] = sm[k]; });
-            // 相手の値は「自分の変更」ではないので、更新時刻の控え (ADR-137) にも入れる (次の保存で自分の時刻を付けない)
-            if (this._syncedSnap) keys.filter((k) => k !== '_updatedAt').forEach((k) => { this._syncedSnap[k] = JSON.stringify(sm[k]); });
+            const mine = this.userData.settings;
+            keys.filter((k) => k !== '_updatedAt').forEach((k) => {
+                const m = StorageAdapter._merge3(sl[k], mine[k], sm[k]);
+                if (!m.ok) { lateSettings.push({ key: k }); return; }
+                if (m.value === undefined) delete mine[k]; else mine[k] = m.value;
+                // 相手の値は「自分の変更」ではないので、更新時刻の控え (ADR-137) にも入れる (次の保存で自分の時刻を付けない)
+                if (this._syncedSnap) this._syncedSnap[k] = JSON.stringify(mine[k]);
+            });
+            // 更新時刻は項目ごとに新しい方 (丸ごと入れ替えると、送った後に手元で変えた項目の時刻が消える)
+            const at = { ...(mine._updatedAt || {}) };
+            Object.entries(sm._updatedAt || {}).forEach(([k, t]) => { if (!(at[k] > t)) at[k] = t; });
+            if (Object.keys(at).length) mine._updatedAt = at;
         }
         // 端末内の控えにも入れる (saveUserData と同じ形。全書誌の写し libraryBooks は端末内に持たず、除外した本の書誌だけ
         // 残す・イシュー#675。「すべての本」はイシュー#662)
@@ -5870,18 +5899,44 @@ class VirtualBookshelf {
         const persisted = { ...this.userData };
         if (persisted._storage) persisted._storage = this._storageForDevice(persisted._storage);
         try { localStorage.setItem('virtualBookshelf_userData', JSON.stringify(persisted)); } catch (e) {}
+        if (lateNotes.length) this._holdLateConflict({ path: 'private/notes.json', conflicts: lateNotes });
+        else if (lateSettings.length) this._holdLateConflict({ path: 'private/settings.json', conflicts: lateSettings });
     }
 
-    /** 読み直した短文メモを、開いたままの本の詳細の欄へ反映する (入力中の欄は触らない・イシュー#616)。
+    /** 送っている途中に手元で変えた所を、相手も違う値に変えていた (イシュー#1218)。保存先の中身と端末の控えは合わせた後で同じになっていて、
+     *  次の保存は食い違いに気づけず相手の値を黙って消すので、ここで食い違いの印を付ける。印は端末に残り (読み直しても消えない)、
+     *  次の保存が送らずに選ぶ箱を出す。at = 箱に何の事かを出す所 ({ path, conflicts }) */
+    _holdLateConflict(at) {
+        if (SyncConfigManager.pageMoved({ quiet: true })) return; // 印は今の保存先に付く。別のタブで替わった後の保存先には付けない
+        SyncConfigManager.markConflict();
+        this._syncConflictAt = at;
+        this._scheduleSync();
+        // ひとことの欄で変換の途中なら、箱を出さずに待つ (変換が切れる)。終わりの input を受け、その字を手元へ書いてから出す
+        const inp = [...document.querySelectorAll('.art-fs-memo, .note-textarea')].find((el) => el.memoComposing);
+        if (!inp || this._conflictNotified) return;
+        this._conflictNotified = true;
+        inp.addEventListener('compositionend', () => setTimeout(() => {
+            window.PendingSave.flush(`book-note:${inp.dataset.asin}::all`);
+            if (typeof this._artSettlePendingMemos === 'function') this._artSettlePendingMemos(inp.dataset.asin);
+            this._conflictNotified = false;
+            this._handleSyncConflict();
+        }, 0), { once: true });
+    }
+
+    /** 読み直した短文メモを、開いたままの本の詳細の欄へ反映する (打っている途中の欄は触らない・イシュー#616)。
+     *  カーソルが在るだけの欄は当て直す。古い字のまま続けて打つと、相手の字を黙って消す (記事の欄の #1163 と同じ・イシュー#1218)。
      *  起動の1段目で端末内の版のまま開いた詳細は、showBookDetail が同じ本だと何もしない (#330) ため古いまま残り、
      *  そこで書くと保存先の新しい短文メモ (別の端末の変更) を上書きしてしまう。
      *  #611 の案A と同じ型 (_applyDetailMemoEverywhere): ガードは外さず、描画と同じ値 (notes[asin].memo) で部品だけを書き換える */
     _refreshOpenDetailMemo() {
         if (!this.bookshelfManager) return;
         document.querySelectorAll('.note-textarea[data-scope="all"][data-asin]').forEach((ta) => {
-            if (ta === document.activeElement) return;
+            if (ta.memoComposing || window.PendingSave.has(`book-note:${ta.dataset.asin}::all`)) return;
             const memo = this.bookshelfManager.resolveMemo(ta.dataset.asin);
-            if (ta.value !== memo) ta.value = memo;
+            if (ta.value === memo) return;
+            const at = ta.selectionStart === ta.value.length ? memo.length : Math.min(ta.selectionStart, memo.length);
+            ta.value = memo;
+            if (ta === document.activeElement) ta.setSelectionRange(at, at);
         });
         if (typeof this._refreshBookInfo === 'function') this._refreshBookInfo(); // タイトル・著者・購入日 (イシュー#1212)
         if (typeof this._renderDetailNoteState === 'function') this._renderDetailNoteState(); // ひとことの状態 (イシュー#1204)
