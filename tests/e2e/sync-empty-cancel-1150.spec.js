@@ -10,7 +10,7 @@ import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHub
 import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest, mockGitHubConnectForTest, readGitHubFileForTest } from './helpers/gate-github.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { installFakeLocalFolder } from './helpers/storage-fakes.js';
-import { openSettingsByClick } from './helpers/settings.js';
+import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 test.setTimeout(120_000);
@@ -37,6 +37,7 @@ async function settle(page) {
 
 async function openSync(page) {
     if (!(await page.locator('#settings-modal').isVisible())) await openSettingsByClick(page);
+    if (await page.locator('#settings-back').isVisible()) await page.locator('#settings-back').click(); // 読み直した後は項目のページが開いている。一覧から入り直す (イシュー#1147)
     await page.locator('#settings-master .settings-cat[data-cat="sync-section"]').click();
     await expect(methodSelect(page)).toBeVisible();
 }
@@ -67,7 +68,7 @@ async function openBook(page) {
 
 async function closeSettings(page) {
     if (!(await page.locator('#settings-modal').isVisible())) return;
-    await page.keyboard.press('Escape');
+    await escapeOutOfSettings(page);
     await expect(page.locator('#settings-modal')).toBeHidden();
 }
 
