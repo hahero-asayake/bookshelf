@@ -385,6 +385,23 @@ class _ArticleEditorMethods {
                 e.preventDefault();
             }, true);
         }
+        // イシュー#1163: 本棚の全画面の、1冊の行の「…」。閉じ方は上の一覧の ⋯ と同じ (Esc と枠外はメニューだけを閉じ、全画面は閉じない)
+        const itemMenu = document.getElementById('art-item-menu');
+        if (itemMenu) {
+            itemMenu.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-item-act]');
+                if (b && b.getAttribute('aria-disabled') !== 'true') this._artItemMenuAction(b.dataset.itemAct);
+            });
+            window.Surface.onOutside((e) => {
+                if (!itemMenu.hidden && window.Surface.isOutside(e, itemMenu, this._artItemMoreBtn())) this._artCloseItemMenu();
+            }, true);
+            window.Surface.onEsc(document, (e) => {
+                if (itemMenu.hidden) return;
+                this._artCloseItemMenu();
+                e.stopImmediatePropagation();
+                e.preventDefault();
+            }, true);
+        }
         on('art-back', 'click', () => this._artExitEditToList());
         // イシュー#595: タブを閉じる・裏に回る時も保留中の保存を確定する(js/bookshelf.js の記事のリモート flush と重なっても、
         // 予約が無ければ何もしない・送信中は publishArticleStore 側で1本にまとまる)
@@ -2755,6 +2772,7 @@ class _ArticleEditorMethods {
     // (ここで戻すのはブロック自体の並び・追加・削除・表示トグルのみ・決めたルールは04へ記載)。
     async _artCloseBlockFs(commit, { fromHistory = false } = {}) {
         if (this._artMode !== 'form') return;
+        this._artCloseItemMenu();
         this._mdeFlushInput(this._artTextFsEditor); // 打ったばかりの字を先に下書きへ＝変更の有無の判定に入れる (イシュー#1055)
         const id = this._artFsBlockId;
         const blocks = this._artDraft.blocks || [];
@@ -3945,7 +3963,7 @@ class _ArticleEditorMethods {
                 <button type="button" class="art-fs-grip" title="並べ替え" aria-label="${esc(title)}を並べ替え">${ic('grip-vertical', 14)}</button>
                 <div class="art-fs-t"><div class="art-fs-ttl">${esc(title)}</div>${excluded ? this._artExcludedMark() : ''}</div>
                 <div class="art-fs-l2"><span class="art-fs-au">${esc(au)}</span>${ck('shortMemo')}${ck('rating')}</div>
-                <button type="button" class="art-fs-more" title="操作" aria-label="${esc(title)}の操作">${ic('more-horizontal', 16)}</button>
+                <button type="button" class="art-fs-more" aria-haspopup="menu" aria-expanded="false" aria-controls="art-item-menu" title="操作" aria-label="${esc(title)}の操作">${ic('more-horizontal', 16)}</button>
                 <div class="art-fs-in"><input type="text" class="art-fs-memo" data-asin="${esc(it.asin)}" value="${esc(memo)}" placeholder="ひとことを入力" aria-label="${esc(title)}のひとこと"></div>
             </div>`;
         }).join('');
@@ -3991,6 +4009,55 @@ class _ArticleEditorMethods {
             }));
         }
         el.querySelectorAll('.art-fs-memo').forEach(inp => this._artBindMemoInput(inp));
+        el.querySelectorAll('.art-fs-more').forEach(btn => btn.addEventListener('click', () => this._artToggleItemMenu(block, btn)));
+    }
+
+    // ===== 本棚の全画面の、1冊の行の「…」(イシュー#1163・設計書24 L-4) =====
+    _artToggleItemMenu(block, btn) {
+        const menu = document.getElementById('art-item-menu');
+        if (!menu) return;
+        const itemId = btn.closest('.art-fs-row').dataset.itemId;
+        const same = !menu.hidden && this._artItemMenuAt.itemId === itemId;
+        this._artCloseItemMenu();
+        if (same) return;
+        const rows = [...document.querySelectorAll('#art-blocks .art-fs-row')];
+        const index = rows.findIndex(r => r.dataset.itemId === itemId);
+        this._artItemMenuAt = { blockId: block.id, itemId, index };
+        menu.setAttribute('aria-label', btn.getAttribute('aria-label'));
+        const off = { first: index === 0, up: index === 0, down: index === rows.length - 1, last: index === rows.length - 1 };
+        menu.querySelectorAll('[data-item-act]').forEach(it => {
+            if (off[it.dataset.itemAct]) it.setAttribute('aria-disabled', 'true'); else it.removeAttribute('aria-disabled');
+        });
+        menu.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        this._placeAnchoredMenu(btn, menu, { align: 'end', gap: 4 });
+        window.overlays.open(menu, { kind: 'menu', menuKeys: true, hist: false, showClass: null, size: 'none', esc: false, backdrop: 'ignore', opener: () => this._artItemMoreBtn(), onClose: () => this._artCloseItemMenu() });
+        menu.querySelector('.art-more-item').focus({ preventScroll: true }); // opener が関数の面は、管理役が先頭の項目へ入れない
+    }
+
+    // メニューを開いた本の「…」。描き直した後も本で探す。外した後は、その位置に来た本 (無ければ1つ前の本・「本を追加」)
+    _artItemMoreBtn() {
+        const at = this._artItemMenuAt;
+        if (!at) return null;
+        const rows = [...document.querySelectorAll('#art-blocks .art-fs-row')];
+        const row = rows.find(r => r.dataset.itemId === at.itemId) || rows[Math.min(at.index, rows.length - 1)];
+        return row ? row.querySelector('.art-fs-more') : document.querySelector('#art-blocks .art-fs-add');
+    }
+
+    _artCloseItemMenu() {
+        const menu = document.getElementById('art-item-menu');
+        if (!menu || menu.hidden) return;
+        menu.hidden = true; // 先に隠す = overlays の onClose から戻って来ても二重に閉じない
+        const btn = this._artItemMoreBtn();
+        if (btn && btn.classList.contains('art-fs-more')) btn.setAttribute('aria-expanded', 'false');
+        window.overlays.close('art-item-menu');
+    }
+
+    _artItemMenuAction(act) {
+        const at = this._artItemMenuAt;
+        const block = at && this._artFindBlock(at.blockId);
+        if (block) this._artEditShelfItems(block, at.itemId, act);
+        this._artCloseItemMenu(); // 描き直した後に閉じる = フォーカスが新しい行の「…」へ戻る
     }
 
     // ひとことの欄に出す字: まだ保存していない字 (300ms の予約) が在ればそれ、無ければ保存データの字。
@@ -4315,19 +4382,13 @@ class _ArticleEditorMethods {
                     }, { passive: true });
                 });
                 const rm = itemEl.querySelector('.art-shelf-item-remove');
-                if (rm) rm.addEventListener('click', () => {
-                    block.items = (block.items || []).filter(it => it.id !== itemId);
-                    this._artShelfSelSet(blockId).delete(itemId);
-                    this._artRenderBlocks();
-                    this._artRenderDrawer();
-                    this._artScheduleSave();
-                });
+                if (rm) rm.addEventListener('click', () => this._artEditShelfItems(block, itemId, 'remove'));
                 const toFirst = itemEl.querySelector('.art-item-to-first');
-                if (toFirst) toFirst.addEventListener('click', (e) => { e.stopPropagation(); this._artMoveShelfItem(block, itemId, 'first'); });
+                if (toFirst) toFirst.addEventListener('click', (e) => { e.stopPropagation(); this._artEditShelfItems(block, itemId, 'first'); });
                 const toLast = itemEl.querySelector('.art-item-to-last');
-                if (toLast) toLast.addEventListener('click', (e) => { e.stopPropagation(); this._artMoveShelfItem(block, itemId, 'last'); });
+                if (toLast) toLast.addEventListener('click', (e) => { e.stopPropagation(); this._artEditShelfItems(block, itemId, 'last'); });
                 if (!itemEl.classList.contains('art-fs-row')) this._artBindDrag(itemEl.querySelector('.art-shelf-item-grip'), itemEl, '.art-shelf-item', (fromEl, toEl) => {
-                    this._artReorderShelfItems(block, fromEl.dataset.itemId, toEl.dataset.itemId);
+                    this._artEditShelfItems(block, fromEl.dataset.itemId, [...toEl.parentElement.querySelectorAll('.art-shelf-item')].indexOf(toEl));
                 });
             });
 
@@ -4544,28 +4605,25 @@ class _ArticleEditorMethods {
         this._artScheduleSave();
     }
 
-    _artReorderShelfItems(block, fromId, toId) {
-        const items = block.items || [];
-        const fromI = items.findIndex(it => it.id === fromId);
-        const toI = items.findIndex(it => it.id === toId);
-        if (fromI < 0 || toI < 0 || fromI === toI) return;
-        const [moved] = items.splice(fromI, 1);
-        items.splice(toI, 0, moved);
+    // 本棚ブロックの1冊を動かす・外す口 (イシュー#1163)。「…」・つまみ・畳んだ形の行の × と矢印が、みなここを通る。
+    // op: 'first' / 'up' / 'down' / 'last' / 動かした後の位置 (0 始まりの数) / 'remove'。変わったら true
+    _artEditShelfItems(block, itemId, op) {
+        const items = (block.items || []).slice().sort((a, b) => a.order - b.order);
+        const from = items.findIndex(it => it.id === itemId);
+        if (from < 0) return false;
+        const removing = op === 'remove';
+        const to = removing ? -1 : ({ first: 0, up: from - 1, down: from + 1, last: items.length - 1 }[op] ?? op);
+        if (!removing && (to < 0 || to >= items.length || to === from)) return false;
+        const [item] = items.splice(from, 1);
+        if (removing) this._artShelfSelSet(block.id).delete(itemId);
+        else items.splice(to, 0, item);
         items.forEach((it, i) => { it.order = i; });
+        block.items = items;
         this._artRenderBlocks();
+        if (removing) this._artRenderDrawer();
+        else document.querySelector(`#art-blocks .art-fs-row[data-item-id="${CSS.escape(itemId)}"]`)?.scrollIntoView({ block: 'nearest' });
         this._artScheduleSave();
-    }
-
-    // 並び替え支援 (B): 個別アイテムを先頭/末尾へ即移動。
-    _artMoveShelfItem(block, itemId, toEdge) {
-        const items = block.items || [];
-        const i = items.findIndex(it => it.id === itemId);
-        if (i < 0) return;
-        const [moved] = items.splice(i, 1);
-        if (toEdge === 'first') items.unshift(moved); else items.push(moved);
-        items.forEach((it, idx) => { it.order = idx; });
-        this._artRenderBlocks();
-        this._artScheduleSave();
+        return true;
     }
 
     _artSortComparatorFor(mode) {

@@ -2641,7 +2641,7 @@ test.describe('記事エディタ: 本棚ブロックのアイコン・本棚名
 });
 
 // イシュー#268: 旧フォームのブロック操作バー (グリップ/複製/削除) と本棚の行ドラッグ・一括選択は廃止。
-// ブロックの並び替え・削除はキャンバスの ⋯ (#art-blk-menu)、本棚の本の並び替えは全画面の ↑↓ で行う。
+// ブロックの並び替え・削除はキャンバスの ⋯ (#art-blk-menu)、本棚の本の並び替えは全画面の行の「…」で行う。
 test.describe('記事エディタ: 見たまま編集の並び替え・削除 (イシュー#268)', () => {
     test('キャンバスの ⋯ メニューでブロックを下へ移動・削除できる', async ({ page }) => {
         const errors = await bootApp(page);
@@ -2663,7 +2663,7 @@ test.describe('記事エディタ: 見たまま編集の並び替え・削除 (�
         expect(errors).toEqual([]);
     });
 
-    test('本棚の全画面編集で ↓ を押すと本の順番が入れ替わる', async ({ page }) => {
+    test('本棚の全画面編集で「…」の「下へ移動」を押すと本の順番が入れ替わる', async ({ page }) => {
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.openPublishPagesModal());
         await page.click('#art-new');
@@ -2676,7 +2676,8 @@ test.describe('記事エディタ: 見たまま編集の並び替え・削除 (�
         await expect(rows).toHaveCount(2);
         const ids = () => rows.evaluateAll(els => els.map(e => e.dataset.itemId).join(','));
         const [a, b] = (await ids()).split(',');
-        await rows.first().locator('.art-fs-down').click();
+        await rows.first().locator('.art-fs-more').click();
+        await page.locator('#art-item-menu [data-item-act="down"]').click();
         await expect.poll(ids).toBe(`${b},${a}`);
         expect(errors).toEqual([]);
     });

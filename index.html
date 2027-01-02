@@ -949,6 +949,15 @@
                     <button type="button" class="art-more-item is-danger" role="menuitem" data-blk-act="delete"><span class="h-icon" data-icon="trash-2" data-icon-size="14"></span>削除</button>
                 </div>
                 <div id="art-blk-menu-anchor" class="art-blk-menu-anchor" aria-hidden="true"></div>
+                <!-- イシュー#1163: 本棚の全画面の、1冊の行の「…」(設計書24 L-4) -->
+                <div id="art-item-menu" class="art-more-menu art-item-menu" role="menu" hidden>
+                    <button type="button" class="art-more-item" role="menuitem" data-item-act="first"><span class="h-icon" data-icon="arrow-up-to-line" data-icon-size="16"></span>先頭へ移動</button>
+                    <button type="button" class="art-more-item" role="menuitem" data-item-act="up"><span class="h-icon" data-icon="arrow-up" data-icon-size="16"></span>上へ移動</button>
+                    <button type="button" class="art-more-item" role="menuitem" data-item-act="down"><span class="h-icon" data-icon="arrow-down" data-icon-size="16"></span>下へ移動</button>
+                    <button type="button" class="art-more-item" role="menuitem" data-item-act="last"><span class="h-icon" data-icon="arrow-down-to-line" data-icon-size="16"></span>末尾へ移動</button>
+                    <div class="art-item-menu-sep" role="separator"></div>
+                    <button type="button" class="art-more-item is-danger" role="menuitem" data-item-act="remove"><span class="h-icon" data-icon="x" data-icon-size="16"></span>ブロックから外す</button>
+                </div>
 
                 <div class="art-wrap">
                     <div class="art-col">

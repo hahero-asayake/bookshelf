@@ -8988,6 +8988,11 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .art-fs-more { position: relative; justify-self: end; align-self: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line-ctl);
     border-radius: 8px; background: var(--panel); color: var(--fg); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .art-fs-more::after { content: ""; position: absolute; inset: -5px; }
+/* 「…」のメニュー: 項目の高さはどの幅でも40 */
+.art-item-menu { min-width: 0; padding: 6px; border-radius: 12px; }
+.art-item-menu .art-more-item { height: 40px; min-height: 40px; gap: 10px; padding: 0 14px 0 10px; border-radius: 8px; font-size: 14px; line-height: 1; white-space: nowrap; }
+.art-item-menu .h-icon { margin: 0; color: inherit; }
+.art-item-menu-sep { height: 1px; margin: 4px 0; background: var(--line); }
 .art-fs-in .art-fs-memo { height: 36px; margin: 0; box-sizing: border-box; border-color: var(--line-ctl); border-radius: 8px; padding: 0 10px; font-size: 16px; font-family: inherit; }
 @media (max-width: 359.98px) {
     .art-fs-au { visibility: hidden; } /* 入る幅が約22 で読めない。場所は残す＝チェックの左端を見出しとそろえる */

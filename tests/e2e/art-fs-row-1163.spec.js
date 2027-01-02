@@ -1,6 +1,7 @@
 // イシュー#1163 (設計書24 L-4): 記事の本棚ブロックの全画面 (art-fs) の、1冊の行・見出しの行・チェック・ひとことの欄。
 //   形: 行の高さ105・段 20/28/36・見出しと各行のチェックの左端・「…」と欄の右端・押せる範囲の高さ44 (px は同じ実行の相手と比べる)
 //   チェック: 記事に載せるか (show) だけが変わり、蔵書のひとこと・評価は残る
+//   「…」: 先頭へ・上へ・下へ・末尾へ・ブロックから外す。Esc と枠外はメニューだけを閉じる。キーだけでも同じ
 //   ひとこと: 打ってすぐ描き直しても消えない・別の端末の変更が欄に出る・打っている途中の字と食い違えば衝突の箱で選ぶ
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
@@ -14,6 +15,13 @@ const box = (page, asin) => page.locator(`.art-fs-memo[data-asin="${asin}"]`);
 const row = (page, asin) => page.locator('.art-fs-row', { has: box(page, asin) });
 const ck = (scope, key) => scope.locator(`.art-fs-ck[data-show-key="${key}"]`);
 const head = (page) => page.locator('#art-blocks .art-fs-bulk');
+const menu = (page) => page.locator('#art-item-menu');
+const item = (page, name) => menu(page).getByRole('menuitem', { name, exact: true });
+const more = (scope) => scope.locator('.art-fs-more');
+const ids = (page) => page.locator('.art-fs-row').evaluateAll((els) => els.map((e) => e.dataset.itemId));
+const byId = (page, id) => page.locator(`.art-fs-row[data-item-id="${id}"]`);
+const savedIds = (page) => getArtBlocks(page).then((bs) => bs.find((b) => b.type === 'shelf').items.map((it) => it.id));
+const pick = async (page, scope, name) => { await more(scope).click(); await item(page, name).click(); await expect(menu(page)).toBeHidden(); };
 const conflictDialog = (page) => page.locator('#sync-conflict-dialog');
 const typeEnd = async (page, asin, s) => { await box(page, asin).press('End'); await box(page, asin).pressSequentially(s); };
 const shows = (page, key) => getArtBlocks(page).then((bs) => bs.find((b) => b.type === 'shelf').items.map((it) => !!(it.show && it.show[key])));
@@ -31,8 +39,9 @@ async function openFs(page, { n = 3, memo = false } = {}) {
     await fillArtTitle(page, '1163 の記事');
     await addBlock(page, 'shelf', 'first');
     await openArtSheet(page);
+    const books = await page.locator('#art-drawer-list .art-drawer-item').count();
     for (let i = 0; i < n; i++) {
-        await page.locator('#art-drawer-list .art-drawer-item').nth(i).click();
+        await page.locator('#art-drawer-list .art-drawer-item').nth(i % books).click(); // 見本の冊数を超える分は、同じ本をもう1度入れる
         await expect(page.locator('.art-fs-memo')).toHaveCount(i + 1);
     }
     await closeArtSheet(page);
@@ -128,7 +137,138 @@ test('チェック: 入・切・混ざった時が動き、外しても蔵書の
     expect(JSON.stringify(asins.map((a) => notesOf(hub)[a]))).toBe(before);
 });
 
+test.describe('「…」のメニュー', () => {
+    for (const width of [390, 1280]) {
+        test(`幅${width}: ボタンのすぐ下に出て、項目は高さ40・右端がボタンとそろう`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            const { asins } = await openFs(page);
+            await more(row(page, asins[1])).click();
+            await expect(menu(page)).toBeVisible();
+            expect(await menu(page).getByRole('menuitem').allInnerTexts()).toEqual(['先頭へ移動', '上へ移動', '下へ移動', '末尾へ移動', 'ブロックから外す']);
+            const [m, b] = [await menu(page).boundingBox(), await more(row(page, asins[1])).boundingBox()];
+            expect(Math.abs(m.y - (b.y + b.height) - 4)).toBeLessThanOrEqual(1);
+            expect(Math.abs(m.x + m.width - (b.x + b.width))).toBeLessThanOrEqual(1);
+            for (const it of await menu(page).getByRole('menuitem').all()) expect((await it.boundingBox()).height).toBe(40);
+        });
+    }
+
+    test('20冊の20冊目を、「…」→「先頭へ移動」の2回で先頭へ動かせる。動かした本の行が見える', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openFs(page, { n: 20 });
+        const before = await ids(page);
+        const last = byId(page, before[19]);
+        await more(last).click();
+        await item(page, '先頭へ移動').click();
+        await expect.poll(() => ids(page)).toEqual([before[19], ...before.slice(0, 19)]);
+        expect(await savedIds(page)).toEqual(await ids(page));
+        await expect(last).toBeInViewport({ ratio: 0.99 });
+        await pick(page, last, '末尾へ移動');
+        expect(await ids(page)).toEqual(before);
+        await expect(last).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('上へ・下へ・末尾へ・外す。端の本は動かせない向きが押せない', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const { hub, asins } = await openFs(page, { memo: true });
+        const [a, b, c] = await ids(page);
+        const off = () => menu(page).locator('[aria-disabled="true"]').allInnerTexts();
+        await more(byId(page, a)).click();
+        expect(await off()).toEqual(['先頭へ移動', '上へ移動']);
+        await item(page, '上へ移動').click({ force: true }); // 押しても何も起きない
+        await expect(menu(page)).toBeVisible();
+        expect(await ids(page)).toEqual([a, b, c]);
+        await item(page, '下へ移動').click();
+        expect(await ids(page)).toEqual([b, a, c]);
+        await more(byId(page, a)).click();
+        expect(await off()).toEqual([]);
+        await item(page, '上へ移動').click();
+        expect(await ids(page)).toEqual([a, b, c]);
+        await pick(page, byId(page, a), '末尾へ移動');
+        expect(await ids(page)).toEqual([b, c, a]);
+        await more(byId(page, a)).click();
+        expect(await off()).toEqual(['下へ移動', '末尾へ移動']);
+        await item(page, 'ブロックから外す').click();
+        expect(await ids(page)).toEqual([b, c]);
+        expect(await savedIds(page)).toEqual([b, c]);
+        await expect(page.locator('.art-fs-sec')).toHaveText('本（2冊）');
+        expect(memoOf(hub, asins[0]), '蔵書のひとことは残る').toBe('元1');
+        await pick(page, byId(page, c), 'ブロックから外す');
+        await more(byId(page, b)).click(); // 1冊だけの時は、どの向きも押せない
+        expect(await off()).toHaveLength(4);
+        await item(page, 'ブロックから外す').click();
+        await expect(page.locator('.art-fs-row')).toHaveCount(0);
+        await expect(page.locator('#art-blocks .art-fs-add')).toBeFocused();
+    });
+
+    test('Esc・外の押し・もう1度「…」はメニューだけを閉じ、全画面は閉じない。別の行の「…」は1回で開く', async ({ page }) => {
+        const { asins: [a, b] } = await openFs(page);
+        const shut = async () => {
+            await expect(menu(page)).toBeHidden();
+            await expect(page.locator('.art-fs-more[aria-expanded="true"]')).toHaveCount(0);
+            await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'form');
+        };
+        await more(row(page, a)).click();
+        await expect(more(row(page, a))).toHaveAttribute('aria-expanded', 'true');
+        await page.keyboard.press('Escape');
+        await shut();
+        await expect(more(row(page, a))).toBeFocused();
+        await more(row(page, a)).click();
+        await page.locator('.art-fs-sec').click();
+        await shut();
+        await expect(more(row(page, a))).toBeFocused();
+        await more(row(page, a)).click();
+        await more(row(page, a)).click();
+        await shut();
+        await more(row(page, b)).click(); // a の「…」は上に在るので、メニューに隠れない
+        await more(row(page, a)).click();
+        await expect(menu(page)).toBeVisible();
+        await expect(more(row(page, a))).toHaveAttribute('aria-expanded', 'true');
+        await expect(more(row(page, b))).toHaveAttribute('aria-expanded', 'false');
+        await page.keyboard.press('Escape');
+        await shut();
+        await page.keyboard.press('Escape'); // 閉じた後の Esc は今どおり全画面を閉じる
+        await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+    });
+
+    test('開いたまま「戻る」を押すと、メニューも残らず閉じる', async ({ page }) => {
+        const { asins: [a] } = await openFs(page);
+        await more(row(page, a)).click();
+        await expect(menu(page)).toBeVisible();
+        await page.goBack();
+        await expect(menu(page)).toBeHidden();
+        await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+    });
+
+    test('キーだけで動かす・外す。動かした後も同じ本の「…」に居る', async ({ page }) => {
+        await openFs(page);
+        const [a, b, c] = await ids(page);
+        await more(byId(page, a)).focus();
+        await page.keyboard.press('Enter');
+        await expect(item(page, '先頭へ移動')).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowDown');
+        await expect(item(page, '下へ移動')).toBeFocused();
+        await page.keyboard.press('Enter');
+        expect(await ids(page)).toEqual([b, a, c]);
+        await expect(more(byId(page, a))).toBeFocused();
+        await page.keyboard.press('Space');
+        await expect(item(page, '先頭へ移動')).toBeFocused();
+        await page.keyboard.press('End');
+        await expect(item(page, 'ブロックから外す')).toBeFocused();
+        await page.keyboard.press('Enter');
+        expect(await ids(page)).toEqual([b, c]);
+        await expect(more(byId(page, c)), '外した後は、その位置に来た本').toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(item(page, '先頭へ移動')).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(menu(page)).toBeHidden();
+        await expect(more(byId(page, c))).toBeFocused();
+    });
+});
+
 const OPS = {
+    '「…」の「下へ移動」': (page, a) => pick(page, row(page, a), '下へ移動'),
+    'ほかの行の「ブロックから外す」': (page) => pick(page, page.locator('.art-fs-row').nth(1), 'ブロックから外す'),
     '同じ行のチェック「評価」': (page, a) => ck(row(page, a), 'rating').click(),
     '見出しの「評価」': (page) => ck(head(page), 'rating').click(),
     '並び順を揃える': async (page) => { await page.locator('.art-fs-sort-btn').click(); await page.locator('.art-fs-sort-opt[data-sort="title"]').click(); },
