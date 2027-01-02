@@ -109,6 +109,15 @@ describe('操作の前の姿の全部が戻る', () => {
         undo.restore();
         expect(app.books.find((b) => b.asin === 'B').title).toBe('直した題');
     });
+    it('同じ番号の2冊のうち1冊の題を直してから除外しても、除外した本の書誌に2冊とも今の題で残り、戻しても同じ (イシュー#1211 の2冊の控えと両方)', () => {
+        app.bookManager.library.books.splice(2, 0, { asin: 'B', title: '同じ番号の別の本' });
+        app._restoreLibraryCopy(true);
+        app.books.find((b) => b.asin === 'B').title = '直した題';
+        const undo = exclude('B');
+        expect(u._storage.libraryBooks.filter((b) => b.asin === 'B').map((b) => b.title)).toEqual(['直した題', '同じ番号の別の本']);
+        undo.restore();
+        expect(app.books.filter((b) => b.asin === 'B').map((b) => b.title)).toEqual(['直した題', '同じ番号の別の本']);
+    });
     it('何も変わらない操作は null', () => {
         expect(act(['A', 'B'], () => {})).toBeNull();
         expect(remove('hoka', 'A')).toBeNull();
