@@ -8,6 +8,7 @@ import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHub
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, putGitHubFilesForTest, readGitHubFileForTest } from './gate-github.js';
 import { stubFolderPickerForTest, seedLocalFolderForTest, connectLocalFolderForTest } from './gate-local.js';
 import { installFakeLocalFolder } from './storage-fakes.js';
+import { expectAllPicked } from './import.js';
 
 export const STORES = ['hub', 'github', 'local'];
 export const STORE_LABEL = { hub: 'Asayake アカウント', github: 'GitHub', local: '端末のフォルダ' };
@@ -105,17 +106,23 @@ async function plus(page, act) {
     await page.locator('#sidebar-add-bookshelf').click();
     await page.locator(`#sidebar-add-menu [data-act="${act}"]`).click();
 }
-/** 取り込みの画面に貼り付けて、新しい本を全部選んで取り込む */
-export async function importBooks(page, books, { select = true } = {}) {
-    await plus(page, 'import');
+/** 取り込みの画面に貼り付けて、届いた時の印 (新しい本の全部) のまま取り込む。スマホの端末では「＋」に［本を取り込む］が無いので、設定の「蔵書」から入る (#1180) */
+export async function importBooks(page, books) {
+    const sp = await page.evaluate(() => /iPhone|iPad|Android/.test(navigator.userAgent));
+    const wide = page.viewportSize().width > 900; // スマホの端末でも、幅が広い時は下のメニューが無い
+    if (sp) {
+        await page.locator(wide ? '#sidebar-settings' : '[data-mobile-nav="settings"]').click();
+        await page.locator('#settings-master .settings-cat[data-cat="library-section"]').click();
+        await page.locator('#import-kindle').click();
+    } else await plus(page, 'import');
     await expect(page.locator('#import-modal')).toHaveClass(/show/);
     if (!(await page.evaluate(() => document.getElementById('import-method-data').open))) await page.locator('#import-method-data > summary').click();
     await page.locator('#kindle-paste-input').fill(JSON.stringify(books));
     await page.locator('#import-from-paste').click();
-    await expect(page.locator('#book-selection')).toBeVisible();
-    if (select) await page.locator('#select-all-books').click();
+    await expectAllPicked(page);
     await page.locator('#import-selected-books').click();
     await expect(page.locator('#book-selection')).toBeHidden({ timeout: 30_000 });
+    if (sp) { await page.locator(wide ? '.sidebar-brand' : '[data-mobile-nav="home"]').click(); await expect(page.locator('#settings-modal')).toBeHidden(); }
     await closeToHome(page, '#import-modal');
 }
 /** 「本を手動で追加」で1冊足す。readDate ('2020-05-01') を渡すと「読了日」に入れる = その本の購入日もその日になる */

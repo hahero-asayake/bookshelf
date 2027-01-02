@@ -14,7 +14,7 @@ import { test, expect } from './helpers/test-base.js';
 import { openArtSheetInternal, enterArtEdit } from './helpers/art-editor.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
-import { openImportData } from './helpers/import.js';
+import { openImportData, expectAllPicked } from './helpers/import.js';
 
 const EXPORT_JSON = readFileSync(new URL('../fixtures/gate-kindle-export.json', import.meta.url), 'utf-8');
 const OUT = process.env.E664_OUT || '';
@@ -28,9 +28,9 @@ async function pasteImport(page, json) {
     await page.locator('#kindle-paste-input').fill(json);
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();
-    await page.locator('#select-all-books').click();
+    await expectAllPicked(page);
     await page.locator('#import-selected-books').click();
-    await expect(page.locator('#import-results')).toContainText('取込結果');
+    await expect(page.locator('#import-results')).toContainText('冊を取り込みました。');
 }
 
 // フォルダの中身・端末の控え・メモリの値をまとめて読む

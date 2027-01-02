@@ -14,7 +14,7 @@ import { stubFolderPickerForTest, connectLocalFolderForTest } from './helpers/ga
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { openImportData } from './helpers/import.js';
+import { openImportData, expectAllPicked } from './helpers/import.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -237,9 +237,9 @@ async function pasteImport(page, json) {
     await page.locator('#kindle-paste-input').fill(json);
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();
-    await page.locator('#select-all-books').click();
+    await expectAllPicked(page);
     await page.locator('#import-selected-books').click();
-    await expect(page.locator('#import-results')).toContainText('取込結果');
+    await expect(page.locator('#import-results')).toContainText('冊を取り込みました。');
 }
 
 // フォルダの private/ の中身 (library・exclusions・bookshelves/*.json の books) と未反映の印を読む

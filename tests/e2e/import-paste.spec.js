@@ -54,7 +54,7 @@ test('貼り付け取込: JSON を貼って取込むと本選択リストに出�
     await openImportData(page);
     await page.locator('#kindle-paste-input').fill(PASTE_JSON);
     await page.locator('#import-from-paste').click();
-    // 選択UIが出て、新規2冊が並ぶ (既存フィクスチャは hide-existing 既定で非表示)
+    // 選択UIが出て、新規2冊が並ぶ (取り込み済みの本は、切り替えを入れるまで並ばない)
     await expect(page.locator('#book-selection')).toBeVisible();
     await expect(page.locator('#book-list .book-selection-item')).toHaveCount(2);
     await expect(page.locator('#book-list')).toContainText('貼り付けの本A');

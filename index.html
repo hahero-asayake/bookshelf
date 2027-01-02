@@ -50,7 +50,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010392">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010400">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1299,27 +1299,21 @@
                     </details>
                 </div>
                 <div id="book-selection" class="book-selection" style="display: none;">
-                    <h3><span class="h-icon" data-icon="list-checks" data-icon-size="16"></span>取り込む本を選ぶ</h3>
+                    <h3>取り込む本を選ぶ</h3>
+                    <div id="book-list-stats" class="book-list-stats"></div>
                     <div class="selection-controls">
-                        <div class="filter-options">
-                            <label class="inline-check-label">
-                                <input type="checkbox" id="hide-existing-books" checked>
-                                <span><span class="h-icon" data-icon="eye-off" data-icon-size="14"></span>取込済の本を非表示にする</span>
-                            </label>
-                        </div>
-                        <button id="select-all-books" class="btn btn-secondary btn-small">すべて選択</button>
-                        <button id="deselect-all-books" class="btn btn-secondary btn-small">すべて解除</button>
+                        <label class="import-show-existing"><input type="checkbox" id="show-existing-books">取り込み済みの本も表示する</label>
                         <span class="selected-count">選択: <span id="selected-count">0</span>冊</span>
+                        <button type="button" id="select-all-books" class="btn btn-secondary">すべて選択</button>
                     </div>
-                    <div id="book-list" class="book-selection-list">
-                        <!-- Book selection checkboxes will be populated here -->
-                    </div>
+                    <div id="book-list" class="book-selection-list"></div>
                     <div class="import-actions">
-                        <button id="import-selected-books" class="btn btn-primary" disabled>選択した本を取り込む</button>
-                        <button id="cancel-import" class="btn btn-secondary">キャンセル</button>
+                        <span id="import-pick-hint" class="import-pick-hint" hidden></span>
+                        <button type="button" id="cancel-import" class="btn btn-secondary">取り込み方の一覧へ戻る</button>
+                        <button type="button" id="import-selected-books" class="btn btn-primary" disabled>選択した本を取り込む</button>
                     </div>
                 </div>
-                <div id="import-results" class="import-results" style="display: none;">
+                <div id="import-results" class="import-results" tabindex="-1" style="display: none;">
                     <!-- Import results will be shown here -->
                 </div>
             </div></div>
@@ -1584,7 +1578,7 @@
     <!-- 長い題の終わりの巻の字を残す部品。book-list.js・bookshelf.js が使う -->
     <script defer src="js/ui/vol-tail.js?v=2027010105"></script>
     <!-- イシュー#523 U6: 本のカード・行の描画の単一実装。dashboard.js・bookshelf.jsより前に読む。 -->
-    <script defer src="js/ui/book-list.js?v=2027010341"></script>
+    <script defer src="js/ui/book-list.js?v=2027010400"></script>
     <!-- イシュー#505: 画面の切り替わる幅(スマホ/PC)の境目を1か所で定義する部品。
          dashboard.js・bookshelf.jsが使うため、両方より前に読む。 -->
     <script defer src="js/ui/viewport.js?v=2026122821"></script>
@@ -1624,7 +1618,7 @@
     <script defer src="js/device-keys.js?v=2027010320"></script>
     <script defer src="js/hub-auth.js?v=2027010203"></script>
     <script defer src="js/storage.js?v=2027010393"></script>
-    <script defer src="js/book-manager.js?v=2027010232"></script>
+    <script defer src="js/book-manager.js?v=2027010400"></script>
     <script defer src="js/bookshelf-manager.js?v=2027010240"></script>
     <script defer src="js/publish-article-merge.js?v=2026112902"></script>
     <script defer src="js/publish-article-list.js?v=2027010205"></script>
@@ -1651,7 +1645,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010392"></script>
+    <script defer src="js/bookshelf.js?v=2027010400"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1671,7 +1665,7 @@
     <!-- イシュー#543 (U8c): 取込画面(Kindle等の取込モーダル・取込の手順画面・取込結果の表示)。
          article-editor.js/settings.js/book-detail.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/import.js?v=2027010350"></script>
+    <script defer src="js/screens/import.js?v=2027010400"></script>
     <!-- イシュー#545 (U8d): 本棚の一覧とツリー(サイドバーツリー・本棚一覧モーダル・作成編集フォームの
          画面部分)。article-editor.js/settings.js/book-detail.js/import.js と同じ理由で
          VirtualBookshelf 定義後・インスタンス化より前に、prototypeへ取り付ける -->

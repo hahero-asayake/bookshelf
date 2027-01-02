@@ -2,7 +2,7 @@
 //   72 本棚の選び … 画面の印・「N冊を選択中」・操作の対象が合う (検索や絞り込みで隠れた本も選びに残り、消す確かめに何冊かを書く)
 //   18 確かめの箱 … 消す確かめは［キャンセル］から始まり、開いてそのままの Enter では消えない
 //   79 「すべて見る」… プラグインが絞った一覧は、「すべての本」を開き直すと外れる
-//   59 取り込みの数 … 新規・取込済・除外済が、貼ったデータの中の冊数になる
+//   59 取り込みの数 … 届いた本・まだ取り込んでいない本が、貼ったデータの中の冊数になる (字は #1211)
 //   98 長文メモ … 全画面のまま閉じた後の Esc でエラーが出ない
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -257,7 +257,7 @@ for (const width of [1280, 390]) {
             await expect(cards(page)).toHaveCount(TOTAL);
         });
 
-        test('59 取り込みの「新規・取込済・除外済」は、貼ったデータの中の冊数', async ({ page }) => {
+        test('59 取り込みの「届いた本・まだ取り込んでいない本」は、貼ったデータの中の冊数', async ({ page }) => {
             await boot(page, width);
             const b = (asin, title) => ({ title, authors: '見本の著者', acquiredTime: 1700000004000, readStatus: 'UNKNOWN', asin, productImage: '' });
             const fresh = [b('B0FXNEW001', '新しい本A'), b('B0FXNEW002', '新しい本B')];
@@ -269,15 +269,17 @@ for (const width of [1280, 390]) {
             };
             const stats = page.locator('#book-list-stats');
             await paste(fresh);
-            await expect(stats).toContainText('全体: 2冊 ／ 新規: 2冊 ／ 取込済: 0冊');
-            await expect(stats).not.toContainText('除外済');
+            await expect(stats).toContainText('届いた本は2冊です。まだ取り込んでいない本は2冊です。');
+            await page.locator('#cancel-import').click(); // 閉じても一覧は残るので (#1211)、先に取り込み方の一覧へ戻る
             // × は無い (#1180)。狭い幅は「←」・パソコンは Esc で閉じる
             if (await page.locator('#import-page-back').isVisible()) await page.locator('#import-page-back').click();
             else await page.keyboard.press('Escape');
             await expect(page.locator('#import-modal')).not.toHaveClass(/show/);
             await paste([...fresh, b(books[0].asin, books[0].title), b(EXCLUDED, '除外した本')]);
-            await expect(stats).toContainText('全体: 4冊 ／ 新規: 2冊 ／ 取込済: 1冊');
-            await expect(stats).toContainText('除外済: 1冊');
+            await expect(stats).toContainText('届いた本は4冊です。まだ取り込んでいない本は2冊です。');
+            await page.getByLabel('取り込み済みの本も表示する').check();
+            await expect(page.locator('#book-list .existing-book')).toHaveCount(1);
+            await expect(page.locator('#book-list .excluded-book')).toHaveCount(1);
         });
 
         test('98 長文メモを全画面のまま閉じた後、Esc を押してもエラーが出ない', async ({ page }) => {

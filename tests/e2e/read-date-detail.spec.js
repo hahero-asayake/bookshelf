@@ -4,7 +4,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
-import { openImportPage, openImportData } from './helpers/import.js';
+import { openImportPage, openImportData, expectAllPicked } from './helpers/import.js';
 
 test.use({ timezoneId: 'Asia/Tokyo' });
 
@@ -325,7 +325,7 @@ test('⑫ Kindle の再取込で同じ本を READ で入れ直しても、手で
     await page.locator('#kindle-paste-input').fill(JSON.stringify(items));
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();
-    await page.locator('#select-all-books').click();
+    await expectAllPicked(page);
     await expect(page.locator('#import-selected-books')).toBeEnabled();
     await page.locator('#import-selected-books').click();
     await expect(page.locator('#import-results')).toBeVisible();

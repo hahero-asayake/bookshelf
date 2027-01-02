@@ -24,9 +24,9 @@
     },
     {
       "id": "import",
-      "table": { "preferred": "取り込む（動詞）/ 取り込み（名詞: 取り込みデータ）", "avoid": "インポート・取込（ブックマークの名前「Kindle取込」「ハイライト取込」は除く）", "note": "UI表面ではカタカナ避け。本を選ぶ所と終わった後の「取込済」「取込結果」は、そこを直す時に替える（イシュー#1180）" },
+      "table": { "preferred": "取り込む（動詞）/ 取り込み（名詞: 取り込みデータ）", "avoid": "インポート・取込（ブックマークの名前「Kindle取込」「ハイライト取込」は除く）", "note": "UI表面ではカタカナ避け。本を選ぶ所の札は「取り込み済み」「除外した本」（イシュー#1211）" },
       "preferred": ["取り込む", "取り込み"],
-      "avoid": [{ "pattern": "インポート" }]
+      "avoid": [{ "pattern": "インポート" }, { "pattern": "取込済" }, { "pattern": "取込結果" }]
     },
     {
       "id": "hub",
@@ -129,10 +129,10 @@
     },
     {
       "id": "kindle-kuprime",
-      "table": { "preferred": "Kindle Unlimited・Prime Reading / 利用終了（読み放題の期限切れ・返却済み）（絞り込みの選択肢）", "avoid": "KU/Prime", "note": "本の札は幅が無いので「KU」「Prime」「利用終了」のまま。取り込みの画面の内訳の1か所は、取り込みの回で直す" },
+      "table": { "preferred": "Kindle Unlimited・Prime Reading / 利用終了（読み放題の期限切れ・返却済み）（絞り込みの選択肢）", "avoid": "KU/Prime", "note": "本の札は幅が無いので「KU」「Prime」「利用終了」のまま。取り込みの画面の内訳も「Kindle Unlimited・Prime Reading: N冊」（イシュー#1211）" },
       "preferred": ["Kindle Unlimited・Prime Reading"],
       "comment": "設計書24 K-3 (イシュー#1127)。",
-      "avoid": [{ "pattern": "KU/Prime", "notInside": ["KU/Prime:"] }]
+      "avoid": [{ "pattern": "KU/Prime" }]
     },
     {
       "id": "filter-shown-items",
@@ -315,7 +315,7 @@
       "id": "article-title",
       "table": { "preferred": "タイトル（記事の題名を指す字）", "avoid": "題", "note": "検索の欄・「あと n つ」・確かめる箱でも同じ字。名前の無い記事の「無題の記事」「（無題）」は変えない（イシュー#1137）" },
       "preferred": ["タイトル"],
-      "avoid": [{ "pattern": "題・", "notInside": ["問題・", "話題・"] }, { "pattern": "・題" }, { "pattern": "：題" }, { "pattern": "、題" }]
+      "avoid": [{ "pattern": "題・", "notInside": ["問題・", "話題・", "読み放題・"] }, { "pattern": "・題" }, { "pattern": "：題" }, { "pattern": "、題" }]
     },
     {
       "id": "shelf-view",

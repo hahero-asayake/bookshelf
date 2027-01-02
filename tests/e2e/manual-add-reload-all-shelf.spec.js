@@ -14,7 +14,7 @@ import { stubFolderPickerForTest, connectLocalFolderForTest } from './helpers/ga
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, waitForHubFileContainsForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, waitForGitHubFileContainsForTest } from './helpers/gate-github.js';
 import { escapeOutOfSettings } from './helpers/settings.js';
-import { openImportData } from './helpers/import.js';
+import { openImportData, expectAllPicked } from './helpers/import.js';
 
 const fixture = (name) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf-8');
 const EXPORT_JSON = fixture('gate-kindle-export.json');
@@ -33,9 +33,9 @@ async function pasteImport(page, json) {
     await page.locator('#kindle-paste-input').fill(json);
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();
-    await page.locator('#select-all-books').click();
+    await expectAllPicked(page);
     await page.locator('#import-selected-books').click();
-    await expect(page.locator('#import-results')).toContainText('取込結果');
+    await expect(page.locator('#import-results')).toContainText('冊を取り込みました。');
 }
 
 async function openLibrarySettings(page) {

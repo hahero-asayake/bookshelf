@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect } from './test-base.js';
-import { openImportData } from './import.js';
+import { openImportData, expectAllPicked } from './import.js';
 
 const fixture = (name) => readFileSync(fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url)), 'utf-8');
 
@@ -136,7 +136,7 @@ export async function fillFolderWithBooksForTest(page, exportJson, dirName = 'ga
     await openImportData(page);
     await page.locator('#kindle-paste-input').fill(exportJson);
     await page.locator('#import-from-paste').click();
-    await page.locator('#select-all-books').click();
+    await expectAllPicked(page);
     await page.locator('#import-selected-books').click();
     await page.locator('#book-selection').waitFor({ state: 'hidden' });
     const firstAsin = JSON.parse(exportJson)[0].asin;

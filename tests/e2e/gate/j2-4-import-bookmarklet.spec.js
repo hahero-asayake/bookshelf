@@ -7,6 +7,7 @@ import { test, expect } from '../helpers/test-base.js';
 import { bootAppForTest } from '../helpers/gate-setup.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest } from '../helpers/gate-local.js';
 import { mockAmazonLibraryForTest } from '../helpers/gate-amazon.js';
+import { expectAllPicked } from '../helpers/import.js';
 
 const AMAZON_ITEMS = [
     { title: 'ブックマークの本 1', authors: '印 一子', acquiredTime: 1700000005000, readStatus: 'READ', asin: 'B0GATEBML1', productImage: '' },
@@ -41,10 +42,10 @@ test('@gate J2-4 Amazon の蔵書一覧で取込ブックマークを押すと�
         await expect(page.locator('#book-list')).toContainText('ブックマークの本 1');
     });
 
-    await test.step('操作: 全て選択して「選択した本を取り込む」を押し、取込の画面を閉じて「すべての本」を開く', async () => {
-        await page.locator('#select-all-books').click();
+    await test.step('操作: 全部に印が付いている事を見て「選択した本を取り込む」を押し、取込の画面を閉じて「すべての本」を開く', async () => {
+        await expectAllPicked(page);
         await page.locator('#import-selected-books').click();
-        await expect(page.locator('#import-results .stat-value.success')).toHaveText('2');
+        await expect(page.locator('#import-results')).toContainText('2冊を取り込みました。');
         await page.keyboard.press('Escape');
         await expect(page.locator('#import-modal')).not.toHaveClass(/show/);
         await allShelf(page).locator('.bsr-label').click();

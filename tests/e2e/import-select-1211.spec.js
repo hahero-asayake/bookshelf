@@ -151,7 +151,7 @@ for (const [name, use] of [['パソコン1280', PC_USE], ['スマホ390', PHONE_
         async function leave(page) {
             await page.getByRole('button', { name: BACK, exact: true }).click();
             const ok = page.locator('.cfm-ok');
-            await expect(ok.or(page.locator('#kindle-paste-input')).first()).toBeVisible();
+            await expect(ok.or(page.locator('#import-modal .import-options')).filter({ visible: true })).toHaveCount(1);
             if (await ok.isVisible()) await ok.click();
             await expect(picker(page)).toBeHidden();
         }

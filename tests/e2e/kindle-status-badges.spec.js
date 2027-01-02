@@ -5,6 +5,7 @@ import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { expectAllPicked } from './helpers/import.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -42,7 +43,7 @@ async function importNewItems(page) {
         window.postMessage({ type: 'kindleBookshelfExport', ok: true, items }, location.origin);
     }, NEW_ITEMS);
     await expect(page.locator('#book-selection')).toBeVisible();
-    await page.locator('#select-all-books').click();
+    await expectAllPicked(page);
     await page.locator('#import-selected-books').click();
     await expect(page.locator('#book-selection')).toBeHidden();
     await page.evaluate(() => window.bookshelf.closeImportModal());

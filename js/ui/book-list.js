@@ -117,15 +117,17 @@
             `;
     }
 
-    // 取込候補一覧の行(.book-selection-item)の innerHTML。旧 renderBookList のテンプレート部分。
-    // opts: { index, isBlocked, stateLabel }
+    // 本を選ぶ所の行(label.book-selection-item)の innerHTML。題が無い行は番号を出し、購入日が読めない行は購入日を出さない。
+    // opts: { index, isBlocked, isPicked, stateLabel }
     function selectionItemInnerHtml(book, opts) {
+        const bought = book.acquiredTime ? new Date(book.acquiredTime) : null;
+        const date = bought && !Number.isNaN(bought.getTime()) ? bought.toLocaleDateString('ja-JP') : '';
         return `
-                <input type="checkbox" id="book-${opts.index}" value="${opts.index}" ${opts.isBlocked ? 'disabled' : ''}>
+                <input type="checkbox" id="book-${opts.index}" value="${opts.index}" aria-labelledby="book-${opts.index}-title"${opts.isPicked ? ' checked' : ''}${opts.isBlocked ? ' disabled' : ''}>
                 <div class="book-selection-info">
-                    <div class="book-selection-title">${esc(book.title)} ${opts.stateLabel}</div>
-                    <div class="book-selection-author">${esc(book.authors)}</div>
-                    <div class="book-selection-meta">${new Date(book.acquiredTime).toLocaleDateString('ja-JP')}</div>
+                    <div class="book-selection-title" id="book-${opts.index}-title">${esc(book.title || book.asin)}${opts.stateLabel ? ` <span class="book-selection-state">${opts.stateLabel}</span>` : ''}</div>
+                    ${book.authors ? `<div class="book-selection-author">${esc(book.authors)}</div>` : ''}
+                    ${date ? `<div class="book-selection-meta">購入日 ${date}</div>` : ''}
                     ${kindleBadgesHtml(book)}
                 </div>
             `;

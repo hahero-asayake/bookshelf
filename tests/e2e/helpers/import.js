@@ -19,3 +19,10 @@ export const openImportData = (page) => openRow(page, '#import-method-data');
 
 /** 「Kindle のハイライトを取り込む」の行を開く (パソコンだけに在る) */
 export const openImportHighlights = (page) => openRow(page, '#import-hl-lane');
+
+/** 届いた時に、新しい本 (選べる行) の全部に印が付いている事を見る (イシュー#1211。［すべて選択］は押さない＝押すと全部外れる) */
+export async function expectAllPicked(page) {
+    await expect(page.locator('#book-selection')).toBeVisible();
+    await expect(page.locator('#book-list input[type="checkbox"]:not(:disabled):not(:checked)')).toHaveCount(0);
+    await expect(page.locator('#selected-count')).toHaveText(String(await page.locator('#book-list input[type="checkbox"]:checked').count()));
+}

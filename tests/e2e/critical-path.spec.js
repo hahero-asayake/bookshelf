@@ -7,7 +7,7 @@ import { canvas, addBlock, closeArtSheet, openArtPreview as openPreview, enterAr
 import { openSettingsByClick } from './helpers/settings.js';
 import { mockSyncReady } from './helpers/sync.js';
 import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
-import { openImportData } from './helpers/import.js';
+import { openImportData, expectAllPicked } from './helpers/import.js';
 
 // イシュー#268: 見たまま編集UI。ブロック追加はキャンバス(iframe)の＋→#art-add-sheet (publish-article-editor.spec.js の手本と同じ)。
 // 全画面編集(form)中ならヘッダー操作の前に「完了」で編集状態へ戻す
@@ -112,7 +112,7 @@ test('クリティカルパス: 初回→取込→公開→課金→退会 が�
         await page.locator('#import-from-paste').click();
         await expect(page.locator('#book-selection')).toBeVisible();
         await expect(page.locator('#book-list .book-selection-item')).toHaveCount(2);
-        await page.getByRole('button', { name: 'すべて選択' }).click();
+        await expectAllPicked(page); // 届いた時に、新しい本の全部に印が付いている (#1211)
         // 意地悪: 確定ボタンを素早く2回 (二重取込防止)
         const confirmBtn = page.getByRole('button', { name: '選択した本を取り込む' });
         await confirmBtn.click();

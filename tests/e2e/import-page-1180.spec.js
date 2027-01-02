@@ -221,8 +221,7 @@ for (const width of [1280, 390]) {
             await start(page);
             await leftColumn(page, 'import');
             await paste(page);
-            await page.locator('#book-0').check();
-            await page.locator('#book-2').check();
+            await page.locator('#book-1').uncheck(); // 届いた時は全部に印 (#1211)
             const kept = async () => {
                 await settle(page);
                 await expect(page.locator('#book-selection')).toBeVisible();
@@ -251,10 +250,9 @@ for (const width of [1280, 390]) {
             await start(page);
             await leftColumn(page, 'import');
             await paste(page);
-            await page.locator('#book-0').check();
-            await page.locator('#book-2').check();
+            await page.locator('#book-1').uncheck(); // 届いた時は全部に印 (#1211)
             await page.locator('#import-selected-books').click();
-            await expect(page.locator('#import-results .stat-value.success')).toHaveText('2');
+            await expect(page.locator('#import-results')).toContainText('2冊を取り込みました。');
             await expect(page).toHaveURL(/#\/import$/);
             await expect.poll(() => savedTitles(page)).toEqual(expect.arrayContaining([ITEMS[0].title, ITEMS[2].title]));
             await reload[1](page);
@@ -292,9 +290,10 @@ for (const width of [1280, 390]) {
             await expect(face(page)).toBeVisible();
             await expect(page).toHaveURL(/#\/import$/);
             await expect(page.locator(P.mark)).toHaveClass(/is-active/);
-            await page.locator('#book-1').check();
+            await page.locator('#book-0').uncheck();
+            await page.locator('#book-2').uncheck();
             await page.locator('#import-selected-books').click();
-            await expect(page.locator('#import-results .stat-value.success')).toHaveText('1');
+            await expect(page.locator('#import-results')).toContainText('1冊を取り込みました。');
             await page.goBack();
             await expect(face(page)).toBeHidden();
             await expect(page.locator('body')).toHaveClass(/app-view-main/);
@@ -345,10 +344,9 @@ const underButton = (page, btn) => page.evaluate((b) => {
 }, btn);
 const pickAndImport = async (page) => {
     await expect(page.locator('#book-list .book-selection-item')).toHaveCount(3, { timeout: 20_000 });
-    await page.locator('#book-0').check();
-    await page.locator('#book-2').check();
+    await page.locator('#book-1').uncheck(); // 届いた時は全部に印 (#1211)
     await page.locator('#import-selected-books').click();
-    await expect(page.locator('#import-results .stat-value.success')).toHaveText('2');
+    await expect(page.locator('#import-results')).toContainText('2冊を取り込みました。');
     const titles = () => page.evaluate(() => JSON.parse(localStorage.getItem('virtualBookshelf_library')).books.map((b) => b.title));
     await expect.poll(titles).toEqual(expect.arrayContaining([ITEMS[0].title, ITEMS[2].title]));
     await page.reload();

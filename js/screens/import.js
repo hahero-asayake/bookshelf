@@ -94,136 +94,137 @@ class _ImportMethods {
 
         this.pendingImportBooks = books;
         this.importSource = source;
+        // 取り込むファイルにある除外中の本の書誌は、書誌の写しへ補う (除外は外さない・取り込む本にも入れない・イシュー#675)。届いた時だけ
+        if (((this.userData._storage && this.userData._storage.exclusions) || []).length > 0) this._fillExcludedBooksFrom(books);
 
-        // インポートオプションを非表示にして選択UIを表示
+        // 届いた時は、新しい本の全部に印を付ける。在る本と除外した本の印は、照らし直しが外す
+        this._importPicked = new Set(books.keys());
+        this._importBase = new Set(books.keys());
+        document.getElementById('show-existing-books').checked = false;
+        this._bindImportPicker();
+        this._refreshImportPick();
+        this._showImportPicker();
+        this._scrollImportPage(0);
+    }
+
+    /** 手順の箱を隠して、本を選ぶ所だけを出す */
+    _showImportPicker() {
         document.querySelector('.import-options').style.display = 'none';
-        const selectionDiv = document.getElementById('book-selection');
-        selectionDiv.style.display = 'block';
-
-        // 既存の本を取得（重複チェック用）
-        const existingASINs = new Set(this.bookManager.getAllBooks().map(book => book.asin));
-        // 除外済みの本（ユーザが意図的に除外）も取り込み対象から外す
-        const excludedASINs = new Set((this.userData._storage && this.userData._storage.exclusions) || []);
-        // 取り込むファイルにある除外中の本の書誌は、書誌の写しへ補う (除外は外さない・取り込む本にも入れない・イシュー#675)
-        if (excludedASINs.size > 0) this._fillExcludedBooksFrom(books);
-
-        // 本のリストを生成（フィルター機能付き）
-        this.renderBookList(books, existingASINs, excludedASINs);
-
-        // イベントリスナーを追加
-        this.setupBookSelectionListeners();
-        this.updateSelectedCount();
+        document.getElementById('import-results').style.display = 'none';
+        document.getElementById('book-selection').style.display = 'block';
     }
 
-    renderBookList(books, existingASINs, excludedASINs = new Set()) {
-        const bookList = document.getElementById('book-list');
-        bookList.innerHTML = '';
-
-        // フィルター設定を取得
-        const hideExisting = document.getElementById('hide-existing-books').checked;
-
-        let visibleCount = 0;
-        let existingCount = 0; // 貼ったデータの中の、蔵書に在る本 (蔵書の全冊数ではない・イシュー#1103)
-        let excludedCount = 0;
-        let revokedCount = 0;
-        let kuPrimeCount = 0;
-        books.forEach((book, index) => {
-            const isExisting = existingASINs.has(book.asin);
-            const isExcluded = !isExisting && excludedASINs.has(book.asin);
-            if (isExisting) existingCount++;
-            if (isExcluded) excludedCount++;
-            if (book.statusFromPlatformSearch === 'Revoked') revokedCount++;
-            if (book.originType === 'Ku' || book.originType === 'Prime') kuPrimeCount++;
-            // 既存・除外はどちらも取り込み不可 (チェックボックス無効)
-            const isBlocked = isExisting || isExcluded;
-
-            // フィルター適用: 取り込み済み/除外済みを非表示にする場合はスキップ
-            if (hideExisting && isBlocked) {
-                return;
-            }
-
-            visibleCount++;
-            const stateClass = isExisting ? 'existing-book' : (isExcluded ? 'excluded-book' : '');
-            const stateLabel = isExisting ? '(取込済)' : (isExcluded ? '(除外済・取り込みません)' : '');
-            const bookItem = document.createElement('div');
-            bookItem.className = `book-selection-item ${stateClass}`;
-            bookItem.dataset.bookIndex = index;
-            bookItem.innerHTML = BookList.selectionItemInnerHtml(book, { index, isBlocked, stateLabel });
-            bookList.appendChild(bookItem);
-        });
-
-        // 表示件数を更新
-        this.updateBookListStats(books.length, visibleCount, existingCount, excludedCount, revokedCount, kuPrimeCount);
+    _scrollImportPage(top) {
+        const body = document.getElementById('import-page-body');
+        if (body) body.scrollTop = top;
     }
 
-    updateBookListStats(totalBooks, visibleBooks, existingBooks, excludedBooks = 0, revokedBooks = 0, kuPrimeBooks = 0) {
-        // 統計情報を表示する要素を追加/更新
-        let statsElement = document.getElementById('book-list-stats');
-        if (!statsElement) {
-            statsElement = document.createElement('div');
-            statsElement.id = 'book-list-stats';
-            statsElement.className = 'book-list-stats';
-            document.getElementById('book-list').parentNode.insertBefore(statsElement, document.getElementById('book-list'));
+    /**
+     * 選んでいる途中の一覧を、今の蔵書と除外で照らし直して描く (イシュー#1211)。
+     * 一覧と印は画面の外に持つ: pendingImportBooks＝届いた行、_importPicked＝印の付いた行の番号、_importBase＝届いた時の印。
+     * 新しい本でなくなった行は印を外す。後から新しい本に変わった行 (除外を戻した・消した) には印を付けない。
+     * ページを出した時・蔵書が変わった時 (_onLibraryChanged)・書く直前の3か所から呼ぶ
+     */
+    _refreshImportPick() {
+        const rows = this.pendingImportBooks;
+        if (!rows) return;
+        this._importPicked = this._importPicked || new Set();
+        this._importBase = this._importBase || new Set();
+        const inLibrary = new Set(this.bookManager.getAllBooks().map(book => book.asin));
+        const excluded = new Set((this.userData._storage && this.userData._storage.exclusions) || []);
+        this._importKinds = rows.map(b => (inLibrary.has(b.asin) ? 'have' : (excluded.has(b.asin) ? 'excluded' : 'new')));
+        for (const marks of [this._importPicked, this._importBase]) {
+            for (const i of [...marks]) if (this._importKinds[i] !== 'new') marks.delete(i);
         }
-
-        const newBooks = totalBooks - existingBooks - excludedBooks;
-        const excludedPart = excludedBooks > 0 ? ` ／ 除外済: ${excludedBooks}冊` : '';
-        const kindleStatusPart = (revokedBooks > 0 || kuPrimeBooks > 0)
-            ? ` ／ うち利用終了: ${revokedBooks}冊・KU/Prime: ${kuPrimeBooks}冊` : '';
-        statsElement.textContent = `全体: ${totalBooks}冊 ／ 新規: ${newBooks}冊 ／ 取込済: ${existingBooks}冊（自動更新対象）${excludedPart} ／ 表示中: ${visibleBooks}冊${kindleStatusPart}`;
+        this._importHasUpdates = this.bookManager.planImport(this._importStatusRows()).updates.length > 0;
+        this._renderImportPick();
     }
-    
-    setupBookSelectionListeners() {
-        // モーダル DOM は静的・再生成しない前提の一度きり配線
-        // (取込のたびの重複登録 = importSelectedBooks 二重発火の防止)
+
+    _renderImportPick() {
+        const rows = this.pendingImportBooks;
+        const kinds = this._importKinds;
+        const count = (test) => rows.filter(test).length;
+        const line = (parts) => {
+            const div = document.createElement('div');
+            for (const text of parts) { const span = document.createElement('span'); span.textContent = text; div.appendChild(span); }
+            return div;
+        };
+        const revoked = count(b => b.statusFromPlatformSearch === 'Revoked');
+        const kuPrime = count(b => b.originType === 'Ku' || b.originType === 'Prime');
+        const plans = [revoked ? `利用終了: ${revoked}冊` : '', kuPrime ? `Kindle Unlimited・Prime Reading: ${kuPrime}冊` : ''].filter(Boolean);
+        document.getElementById('book-list-stats').replaceChildren(
+            line([`届いた本は${rows.length}冊です。`, `まだ取り込んでいない本は${count((b, i) => kinds[i] === 'new')}冊です。`]),
+            ...(plans.length ? [line([plans.join('・')])] : [])
+        );
+
+        const showAll = document.getElementById('show-existing-books').checked;
+        const list = document.createDocumentFragment();
+        rows.forEach((book, index) => {
+            const kind = kinds[index];
+            if (kind !== 'new' && !showAll) return;
+            const item = document.createElement('label'); // 行のどこを押しても印が替わる
+            item.className = `book-selection-item${kind === 'have' ? ' existing-book' : (kind === 'excluded' ? ' excluded-book' : '')}`;
+            item.dataset.bookIndex = index;
+            item.innerHTML = BookList.selectionItemInnerHtml(book, {
+                index,
+                isBlocked: kind !== 'new',
+                isPicked: this._importPicked.has(index),
+                stateLabel: kind === 'have' ? '取り込み済み' : (kind === 'excluded' ? '除外した本' : '')
+            });
+            list.appendChild(item);
+        });
+        // 描き直す間に一覧の高さが0になると、送った位置が一番上へ戻るので、同じ位置へ置き直す
+        const body = document.getElementById('import-page-body');
+        const top = body ? body.scrollTop : 0;
+        document.getElementById('book-list').replaceChildren(list);
+        if (body && body.scrollTop !== top) body.scrollTop = top;
+        this._syncImportPick();
+    }
+
+    /** 印の数・まとめて選ぶボタン・下の段を、今の印に合わせる */
+    _syncImportPick() {
+        const picked = this._importPicked.size;
+        const fresh = this._importKinds.filter(kind => kind === 'new').length;
+        document.getElementById('selected-count').textContent = picked;
+        const all = document.getElementById('select-all-books');
+        all.textContent = fresh > 0 && picked === fresh ? 'すべて解除' : 'すべて選択';
+        all.disabled = fresh === 0;
+
+        // 在る本の状態 (4つの値) は、選ばなくても更新される (イシュー#41・#68)。印が0冊の時は、それだけをするボタンになる
+        const button = document.getElementById('import-selected-books');
+        const nothing = picked === 0 && !this._importHasUpdates;
+        button.textContent = this._importBusy ? '取り込み中' : (picked === 0 && !nothing ? '状態だけ更新する' : '選択した本を取り込む');
+        button.disabled = nothing && !this._importBusy;
+        const hint = document.getElementById('import-pick-hint');
+        hint.hidden = !button.disabled;
+        hint.textContent = button.disabled ? (fresh > 0 ? '本を選ぶと、取り込めます。' : '新しい本はありません。') : '';
+    }
+
+    _bindImportPicker() {
+        // DOM は静的・再生成しない前提の一度きり配線 (届くたびの重複登録 = 取り込みの二重発火の防止)
         if (this._bookSelectionBound) return;
         this._bookSelectionBound = true;
-        // フィルター変更時にリストを再描画
-        document.getElementById('hide-existing-books').addEventListener('change', () => {
-            const existingASINs = new Set(this.bookManager.getAllBooks().map(book => book.asin));
-            const excludedASINs = new Set((this.userData._storage && this.userData._storage.exclusions) || []);
-            this.renderBookList(this.pendingImportBooks, existingASINs, excludedASINs);
-            this.updateSelectedCount();
-        });
-
-        // 全て選択
+        // 取り込み中は、印・切り替え・戻る・2回目のどれも受けない
+        document.getElementById('book-selection').addEventListener('click', (e) => {
+            if (!this._importBusy || !e.target.closest('button, label, input')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            toast('取り込みが終わっていません。', { type: 'warn' });
+        }, true);
+        document.getElementById('show-existing-books').addEventListener('change', () => this._renderImportPick());
         document.getElementById('select-all-books').addEventListener('click', () => {
-            const checkboxes = document.querySelectorAll('#book-list input[type="checkbox"]:not([disabled])');
-            checkboxes.forEach(cb => cb.checked = true);
-            this.updateSelectedCount();
+            const fresh = [...this._importKinds.keys()].filter(i => this._importKinds[i] === 'new');
+            this._importPicked = new Set(this._importPicked.size === fresh.length ? [] : fresh);
+            document.querySelectorAll('#book-list input[type="checkbox"]').forEach((cb) => { cb.checked = this._importPicked.has(Number(cb.value)); });
+            this._syncImportPick();
         });
-
-        // 全て解除
-        document.getElementById('deselect-all-books').addEventListener('click', () => {
-            const checkboxes = document.querySelectorAll('#book-list input[type="checkbox"]');
-            checkboxes.forEach(cb => cb.checked = false);
-            this.updateSelectedCount();
+        document.getElementById('book-list').addEventListener('change', (e) => {
+            const i = Number(e.target.value);
+            if (e.target.checked) this._importPicked.add(i); else this._importPicked.delete(i);
+            this._syncImportPick();
         });
-
-        // チェックボックス変更時
-        document.getElementById('book-list').addEventListener('change', () => {
-            this.updateSelectedCount();
-        });
-
-        // 選択した本をインポート
-        document.getElementById('import-selected-books').addEventListener('click', () => {
-            this.importSelectedBooks();
-        });
-
-        // キャンセル
-        document.getElementById('cancel-import').addEventListener('click', () => {
-            this.cancelImport();
-        });
-    }
-    
-    updateSelectedCount() {
-        const checkboxes = document.querySelectorAll('#book-list input[type="checkbox"]:checked');
-        const count = checkboxes.length;
-        document.getElementById('selected-count').textContent = count;
-
-        // 在る本の状態 (4つの値) は、選ばなくても更新される (イシュー#41・#68)。替わる本が1冊も無ければ、押しても何も起きないので押せない
-        const importButton = document.getElementById('import-selected-books');
-        importButton.disabled = count === 0 && this.bookManager.planImport(this._importStatusRows()).updates.length === 0;
+        document.getElementById('import-selected-books').addEventListener('click', () => this.importSelectedBooks());
+        document.getElementById('cancel-import').addEventListener('click', () => this.cancelImport());
     }
 
     /** 届いた行のうち、蔵書に在る本の行 (状態だけを更新する分)。除外した本は触らない */
@@ -239,30 +240,30 @@ class _ImportMethods {
         if (SyncConfigManager.pageMoved()) return; // 書けないので何もせず、一覧と印を残す。知らせは pageMoved が出す (イシュー#1166)
         const button = document.getElementById('import-selected-books');
         this._importBusy = true;
-        if (button) button.setAttribute('aria-disabled', 'true');
+        if (button) { button.setAttribute('aria-disabled', 'true'); button.textContent = '取り込み中'; }
         try {
-            await this._importPicked();
+            // ［取り込み中］を1回描いてから書く。裏のタブでは描画が来ないので、待つのは長くても0.2秒
+            await new Promise((resolve) => {
+                setTimeout(resolve, 200);
+                if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(resolve));
+            });
+            if (!SyncConfigManager.pageMoved()) await this._runImport();
         } finally {
             this._importBusy = false;
             if (button) button.removeAttribute('aria-disabled');
+            this._refreshImportPick(); // 失敗した時。終わった後は一覧が無いので何もしない
         }
     }
 
-    async _importPicked() {
-        const checkboxes = document.querySelectorAll('#book-list input[type="checkbox"]:checked');
-        const selectedIndices = Array.from(checkboxes).map(cb => parseInt(cb.value));
-        // 除外済み/既存は取り込み対象から除く (UI では disabled だが、一覧を出した後に蔵書が変わっていても2冊にしない)
-        const existingASINs = new Set(this.bookManager.getAllBooks().map(b => b.asin));
-        const excludedASINs = new Set((this.userData._storage && this.userData._storage.exclusions) || []);
-        const selectedBooks = selectedIndices
-            .map(index => this.pendingImportBooks[index])
-            .filter(b => b && !existingASINs.has(b.asin) && !excludedASINs.has(b.asin));
+    async _runImport() {
+        const rows = this.pendingImportBooks;
+        if (!rows) return; // 待つ間に、別の一覧 (ハイライト) が届いて消えた
+        const source = this.importSource;
+        // 一覧を出した後に蔵書が変わっていても2冊にしない。ここから書き終わりまで、間に待ちを挟まない
+        this._refreshImportPick();
+        const selectedBooks = rows.filter((b, i) => this._importPicked.has(i)); // 行の順 (並びは今までと同じになる)
         const statusRows = this._importStatusRows();
-
-        if (selectedBooks.length === 0 && statusRows.length === 0) {
-            toast('取り込む本を選んでください。');
-            return;
-        }
+        if (selectedBooks.length === 0 && !this._importHasUpdates) return; // 押す間に全部が在る本になった。ボタンの横に出る
 
         // 番号が同じで題が違う本は、両方取り込んで知らせる (本を失わせない・イシュー#480。番号は本の詳細で付け直せる・イシュー#484)
         const counts = new Map();
@@ -282,15 +283,17 @@ class _ImportMethods {
 
         // ここから先は書けた後。表示を更新する
         if (sameNumber > 0) toast(`番号が同じ別の本が${sameNumber}組在ります。本の詳細で番号を付け直せます。`, { type: 'warn' });
-        this.showImportResults(results);
-        document.getElementById('book-selection').style.display = 'none';
+        if (this.pendingImportBooks === rows) {
+            this._dropImportList();
+            this.showImportResults(results);
+        } else toast(this._importResultLines(results).join(''), { type: 'success' }); // 書く間に別の一覧が届いた時は、そちらを残す
         this.applyFilters();
         this.updateStats();
         // 左ツリーの冊数・ホームの蔵書数を描き直す (新規分も再取込のマージも・イシュー#605)
         this._onLibraryChanged();
 
         // 実取込の成功 = 初回準備 (PC 拡張) が済んでいる証拠として自動フラグ (PC 専用化 C-248)
-        if (this.importSource === 'bookmarklet' || this.importSource === 'relay') {
+        if (source === 'bookmarklet' || source === 'relay') {
             const setup = this._importSetupFlags();
             if (!setup.pc) {
                 setup.pc = true;
@@ -349,26 +352,45 @@ class _ImportMethods {
         return results;
     }
 
-    cancelImport() {
-        // 選択UIを非表示にしてインポートオプションを表示
-        document.getElementById('book-selection').style.display = 'none';
+    /** ［取り込み方の一覧へ戻る］。届いた時の印から変えていたら確かめる */
+    async cancelImport() {
+        const rows = this.pendingImportBooks;
+        const changed = this._importPicked.size !== this._importBase.size || [...this._importPicked].some(i => !this._importBase.has(i));
+        if (changed && !(await confirmDialog({
+            title: '取り込み方の一覧へ戻りますか？',
+            message: '選んだ印と、届いた本の一覧が消えます。',
+            okLabel: '戻る',
+            danger: true
+        }))) return;
+        if (this.pendingImportBooks !== rows) return; // 確かめる間に別の一覧が届いた
+        this._dropImportList();
         document.querySelector('.import-options').style.display = '';
-        
-        // 一時データをクリア
+        this._scrollImportPage(0);
+    }
+
+    /** 届いた一覧と印を捨てて、選ぶ所を隠す。捨てるのは、取り込み終えた・別の一覧が届いた・［取り込み方の一覧へ戻る］の時だけ */
+    _dropImportList() {
+        document.getElementById('book-selection').style.display = 'none';
+        document.getElementById('book-list').replaceChildren();
         this.pendingImportBooks = null;
+        this._importPicked = this._importBase = this._importKinds = null;
         this.importSource = null;
     }
 
     /**
      * 本を取り込むページ (#/import・面は import-modal・イシュー#1180) を開く。開き方は本棚管理のページ (showBookshelfManager) と同じ。
-     * keep: 利用者が入口を押した時。もう開いているページなら、選んでいる途中の一覧と印を消さない
-     * (届いた時と「進む」は keep なし＝手順の所から始める)
+     * 選んでいる途中の一覧が在れば、どの入口・「進む」・URL から来ても、選ぶ所をそのまま出す (イシュー#1211)。
+     * keep: 利用者が入口を押した時。もう開いているページなら、終わった後の字などを消さない
+     * fresh: ハイライトの一覧が届いた時。本の一覧を捨てて、手順の所から始める
      */
-    showImportModal({ keep = false } = {}) {
+    showImportModal({ keep = false, fresh = false } = {}) {
         const modal = document.getElementById('import-modal');
         this._bindImportPage();
         const opened = this._overlays().has('import-modal');
-        if (!(keep && opened)) this._resetImportPage();
+        if (fresh && this.pendingImportBooks) this._dropImportList();
+        const picking = !!this.pendingImportBooks;
+        if (picking) { this._refreshImportPick(); this._showImportPicker(); }
+        else if (!(keep && opened)) this._resetImportPage();
         if (!opened) {
             const close = (o) => this.closeImportModal(o);
             const nav = this.nav;
@@ -378,6 +400,7 @@ class _ImportMethods {
             // 引き出し・検索の窓から来た時は、その段をこのページの段で置き換える (「←」で引き出しに戻らない)
             if (from.length) this._surface().switchTo(from, 'import-modal', { close, route: { view: 'import' } });
             else this._surface().open('import-modal', { close, route: { view: 'import' } });
+            if (picking) this._scrollImportPage(this._importScrollTop || 0); // 離れた時に見ていた所から
         } else if (this._topPageFace() !== 'import-modal') {
             // もう下に在る = 上に載っているページ (設定・本棚管理) の段の数だけ戻る
             const f = this.nav.state.faces, i = f.findIndex((x) => x.id === 'import-modal');
@@ -405,8 +428,6 @@ class _ImportMethods {
         if (sel) sel.style.display = 'none';
         const res = document.getElementById('import-results');
         if (res) { res.style.display = 'none'; res.innerHTML = ''; }
-        this.pendingImportBooks = null;
-        this.importSource = null;
         this._renderImportLanes();
         // 受信待ち中でなければステータスを隠す（ポーリング / PC 待機の in-flight が正）
         const st = document.getElementById('import-relay-status');
@@ -418,6 +439,8 @@ class _ImportMethods {
      * @param {{fromHistory?: boolean}} [opts] popstate 起点なら履歴を消費済みのため back しない
      */
     closeImportModal({ fromHistory = false } = {}) {
+        const body = document.getElementById('import-page-body');
+        if (this.pendingImportBooks && body) this._importScrollTop = body.scrollTop; // 隠すと一番上へ戻るので控える
         this._overlays().close('import-modal', { reason: fromHistory ? 'history' : 'button' });
         // 結果表示をリセット
         const resultsDiv = document.getElementById('import-results');
@@ -1025,7 +1048,8 @@ class _ImportMethods {
         try {
             if (kind === 'highlights') { await this._showHighlightsConfirm(items); return; }
             if (items.length === 0) { toast('取り込む本がありませんでした。', { type: 'warn' }); return; }
-            toast(`${items.length}冊の一覧が届きました。`, { type: 'success' });
+            const n = this._acceptImportRows(items).books.length; // 選ぶ所の「届いた本」と同じ数
+            if (n > 0) toast(`${n}冊の一覧が届きました。`, { type: 'success' });
             this.showImportModal();
             this.showBookSelectionForImport(items, 'relay');
         } finally {
@@ -1145,7 +1169,7 @@ class _ImportMethods {
         const stats = HighlightsStore.statsOf(books);
         if (stats.books === 0) { this._openHighlightsLane(); toast('ハイライトのある本が見つかりませんでした。', { type: 'warn' }); return; }
         this._pendingHighlights = books;
-        this.showImportModal();
+        this.showImportModal({ fresh: true });
         const res = document.getElementById('hl-import-result');
         if (res) res.hidden = true;
         let prev = null;
@@ -1318,38 +1342,35 @@ class _ImportMethods {
         if (el) el.hidden = true;
     }
 
-    /**
-     * インポート結果を表示
-     */
+    /** 取り込み終えた後の字。変わった本と変わらなかった本が混ざる時は、変わった本の文だけ。除外した本は数えない */
+    _importResultLines({ added, updated, skipped }) {
+        return [
+            added > 0 ? `${added}冊を取り込みました。` : '',
+            updated > 0 ? `取り込み済みの本${updated}冊の、読み放題・利用終了などの状態を更新しました。`
+                : (skipped > 0 ? `取り込み済みの本${skipped}冊は、そのままです。` : '')
+        ].filter(Boolean);
+    }
+
+    /** 取り込み終えた後の箱を出す */
     showImportResults(results) {
-        const resultsDiv = document.getElementById('import-results');
-        resultsDiv.innerHTML = `
-            <div class="import-summary">
-                <h3>取込結果</h3>
-                <div class="import-stats">
-                    <div class="stat-item">
-                        <span class="stat-value">${results.total}</span>
-                        <span class="stat-label">総書籍数</span>
-                    </div>
-                    <div class="stat-item">
-                        <span class="stat-value success">${results.added}</span>
-                        <span class="stat-label">新規追加</span>
-                    </div>
-                    <div class="stat-item">
-                        <span class="stat-value warning">${results.updated}</span>
-                        <span class="stat-label">更新</span>
-                    </div>
-                    <div class="stat-item">
-                        <span class="stat-value">${results.skipped}</span>
-                        <span class="stat-label">スキップ</span>
-                    </div>
-                </div>
-                <p class="import-note">
-                    取り込みました（新規 ${results.added}冊・更新 ${results.updated}冊）。
-                </p>
-            </div>
-        `;
-        resultsDiv.style.display = 'block';
+        const box = document.getElementById('import-results');
+        const lines = this._importResultLines(results).map((text) => {
+            const p = document.createElement('p');
+            p.textContent = text;
+            return p;
+        });
+        const actions = document.createElement('div');
+        actions.className = 'import-actions';
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'btn btn-primary';
+        open.textContent = 'すべての本を見る';
+        open.addEventListener('click', () => { this._noteRecent('shelf', 'all'); this.switchBookshelf('all'); });
+        actions.appendChild(open);
+        box.replaceChildren(...lines, actions);
+        box.style.display = 'block';
+        this._scrollImportPage(0);
+        box.focus({ preventScroll: true }); // ボタンへは移さない (押しっぱなしの Enter で画面が替わる)
     }
 }
 

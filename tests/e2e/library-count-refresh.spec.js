@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick } from './helpers/settings.js';
-import { openImportData } from './helpers/import.js';
+import { openImportData, expectAllPicked } from './helpers/import.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = JSON.parse(readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8'));
@@ -110,9 +110,9 @@ async function pasteAndImport(page, books, expectedNew) {
     await page.locator('#kindle-paste-input').fill(JSON.stringify(books));
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-list .book-selection-item')).toHaveCount(expectedNew);
-    await page.locator('#select-all-books').click();
+    await expectAllPicked(page);
     await page.locator('#import-selected-books').click();
-    await expect(page.locator('#import-results .stat-value.success')).toHaveText(String(expectedNew));
+    await expect(page.locator('#import-results')).toContainText(`${expectedNew}冊を取り込みました。`);
     await page.keyboard.press('Escape');
     await expect(page.locator('#import-modal')).not.toHaveClass(/show/);
 }

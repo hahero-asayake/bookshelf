@@ -143,6 +143,12 @@ const BASE = {
             const closed = page.locator('#import-modal details:not([open]) > summary:visible');
             for (let guard = 0; guard < 20 && await closed.count() > 0; guard++) await closed.first().click();
             await visit('折りたたみを全部開く');
+            // 本を選ぶ所 (イシュー#1211)。新しい本・読み放題・利用終了・長い題が並んだ形
+            const book = (n, o = {}) => ({ title: `見本の本${n}`, authors: `見本の著者${n}`, acquiredTime: 1700000000000 + n * 86400000, readStatus: 'UNKNOWN', asin: `B0AUDIT00${n}`, productImage: '', ...o });
+            await page.locator('#kindle-paste-input').fill(JSON.stringify([book(1, { title: '海と港と灯台が出てくる、とても長い題名の物語　上巻（新装版）' }), book(2, { originType: 'Ku' }), book(3, { statusFromPlatformSearch: 'Revoked' })]));
+            await page.locator('#import-from-paste').click();
+            await expect(page.locator('#book-selection')).toBeVisible();
+            await visit('本を選ぶ所');
         },
     },
     'add-book': {

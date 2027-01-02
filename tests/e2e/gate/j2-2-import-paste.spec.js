@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect } from '../helpers/test-base.js';
 import { bootAppForTest } from '../helpers/gate-setup.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest } from '../helpers/gate-local.js';
+import { expectAllPicked } from '../helpers/import.js';
 
 const EXPORT_JSON = readFileSync(new URL('../../fixtures/gate-kindle-export.json', import.meta.url), 'utf-8');
 const TITLES = ['門の取込の本 1', '門の取込の本 2', '門の取込の本 3'];
@@ -25,20 +26,19 @@ test('@gate J2-2 J2-6 取込データを貼って取り込むと本棚の冊数�
         await expect(allShelf(page).locator('.bsr-count')).toHaveText('0');
     });
 
-    await test.step('操作: ホームの案内から取込の画面を開き、取込データを貼って「貼り付けた内容で取り込む」→ 全て選択 →「選択した本を取り込む」', async () => {
+    await test.step('操作: ホームの案内から取込の画面を開き、取込データを貼って「貼り付けた内容で取り込む」→ 全部に印が付いている事を見て「選択した本を取り込む」', async () => {
         await page.locator('#dashboard-welcome button[data-dw="import"]').click();
         await expect(page.locator('#import-modal')).toHaveClass(/show/);
         await page.locator('#import-method-data > summary').click(); // 畳んだ行を開く (#1180)
         await page.locator('#kindle-paste-input').fill(EXPORT_JSON);
         await page.locator('#import-from-paste').click();
         await expect(page.locator('#book-list .book-selection-item')).toHaveCount(3);
-        await page.locator('#select-all-books').click();
+        await expectAllPicked(page);
         await page.locator('#import-selected-books').click();
     });
 
-    await test.step('確認: 取込結果に「新規追加 3」が出る', async () => {
-        await expect(page.locator('#import-results')).toContainText('新規追加');
-        await expect(page.locator('#import-results .stat-value.success')).toHaveText('3');
+    await test.step('確認: 「3冊を取り込みました。」が出る', async () => {
+        await expect(page.locator('#import-results')).toContainText('3冊を取り込みました。');
     });
 
     await test.step('操作: 取込の画面を閉じ、左の「すべての本」を開く', async () => {

@@ -5848,6 +5848,7 @@ class VirtualBookshelf {
         const reg = this._smartShelves();
         if (reg && typeof reg.invalidate === 'function') reg.invalidate();
         this.updateBookshelfSelector();
+        if (this.pendingImportBooks && !this._importBusy) this._refreshImportPick(); // 選んでいる途中の一覧 (js/screens/import.js)
         if (this._smartShelfOf(this.currentBookshelf) && document.body.classList.contains('app-view-bookshelf')) this.applyFilters();
     }
 

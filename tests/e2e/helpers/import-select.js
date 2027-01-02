@@ -126,6 +126,8 @@ export async function goHome(page) {
 }
 /** 設定の「蔵書」を開く (取り込みのページの上にも開ける。設定から来たページの上では、ページが閉じて「蔵書」に戻る) */
 export async function openLibrarySettings(page) {
+    // 引き出しの「＋」から開いた小窓を閉じた後は、引き出しが残っている。外を押して閉じる
+    if (phone(page) && await page.evaluate(() => document.body.classList.contains('drawer-open'))) { await page.mouse.click(page.viewportSize().width - 8, 300); await settle(page); }
     await (phone(page) ? page.locator('[data-mobile-nav="settings"]') : page.locator('#sidebar-settings')).click();
     await expect(page.locator('#settings-modal')).toBeVisible();
     await settle(page);

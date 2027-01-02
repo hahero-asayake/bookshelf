@@ -6297,6 +6297,9 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
     font-size: 0.9rem; font-weight: 600; text-decoration: none;
     cursor: grab; user-select: none;
 }
+/* 暗い配色だけ: 点線のボタンの字と、貼る欄の薄い案内を 4.5 以上にする (イシュー#1211) */
+body.plugin-dark .bml-chip { color: var(--accent-text); }
+body.plugin-dark .kindle-paste-input::placeholder { color: var(--fg2); }
 .bml-chip:active { cursor: grabbing; }
 .bml-chip-note { font-size: 0.75rem; font-weight: 400; color: var(--muted, #888); }
 .import-option-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
@@ -6316,7 +6319,6 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
 .import-shortcut-manual { margin-top: 0.5rem; }
 .import-shortcut-manual > summary { font-size: 0.8rem; color: var(--muted); cursor: pointer; }
 a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word-break: break-all; }
-.book-list-stats { margin-bottom: 1rem; padding: 0.5rem; background: var(--line2); border-radius: 4px; font-size: 0.9rem; color: var(--muted); }
 @media (max-width: 900px) { .import-device-tabs { overflow-x: auto; } }
 
 .upgrade-rec-badge {
@@ -6341,50 +6343,6 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
     font-weight: 600;
     color: var(--warning, #a06800);
     vertical-align: middle;
-}
-
-.import-results {
-    background: var(--accent-bg);
-    border: 1px solid #3498db;
-    border-radius: 10px;
-    padding: 1.5rem;
-    margin-top: 1rem;
-}
-
-.import-summary h3 {
-    color: var(--fg);
-    margin-bottom: 1rem;
-}
-
-.import-stats {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-
-.import-stats .stat-item {
-    text-align: center;
-    background: var(--panel);
-    padding: 1rem;
-    border-radius: 8px;
-    border: 1px solid var(--line);
-}
-
-.import-stats .stat-value.success {
-    color: #27ae60;
-    font-weight: bold;
-}
-
-.import-stats .stat-value.warning {
-    color: #f39c12;
-    font-weight: bold;
-}
-
-.import-note {
-    font-style: italic;
-    color: var(--muted);
-    margin-bottom: 0;
 }
 
 /* Add Book Modal: 灰色カード枠 (.add-book-options/.add-option) は C-277 で廃止。
@@ -6530,110 +6488,43 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
         padding: 1rem;
     }
     
-    .import-stats {
-        grid-template-columns: repeat(2, 1fr);
-        gap: 0.5rem;
-    }
-    
     .management-buttons {
         gap: 0.5rem;
     }
 }
 
-/* Book Selection Styles */
-.book-selection {
-    background: var(--line2);
-    border-radius: 8px;
-    padding: 1.5rem;
-    margin-top: 1rem;
-}
-
-.selection-controls {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid #dee2e6;
-}
-
-.selection-controls .btn {
-    padding: 0.25rem 0.5rem;
-    font-size: 0.875rem;
-}
-
-.selected-count {
-    font-weight: 500;
-    color: #495057;
-}
-
-.book-selection-list {
-    max-height: 300px;
-    overflow-y: auto;
-    border: 1px solid #dee2e6;
-    border-radius: 4px;
-    background: var(--panel);
-    margin-bottom: 1rem;
-}
-
-.book-selection-item {
-    display: flex;
-    align-items: center;
-    padding: 0.75rem;
-    border-bottom: 1px solid #f1f3f4;
-    transition: background-color 0.15s ease;
-}
-
-.book-selection-item:hover {
-    background: var(--line2);
-}
-
-.book-selection-item:last-child {
-    border-bottom: none;
-}
-
-/* 取り込み不可 (既存 / 除外済み) は淡色化 */
-.book-selection-item.existing-book,
-.book-selection-item.excluded-book {
-    opacity: 0.5;
-}
-.book-selection-item.excluded-book .book-selection-title {
-    color: var(--danger, #b91c1c);
-}
-
-.book-selection-item input[type="checkbox"] {
-    margin-right: 0.75rem;
-    transform: scale(1.2);
-}
-
-.book-selection-info {
-    flex: 1;
-}
-
-.book-selection-title {
-    font-weight: 500;
-    color: var(--fg);
-    margin-bottom: 0.25rem;
-}
-
-.book-selection-author {
-    font-size: 0.875rem;
-    color: #6c757d;
-}
-
-.book-selection-meta {
-    font-size: 0.75rem;
-    color: #868e96;
-    margin-top: 0.25rem;
-}
-
-.import-actions {
-    display: flex;
-    gap: 0.5rem;
-    justify-content: flex-end;
-    padding-top: 1rem;
-    border-top: 1px solid #dee2e6;
-}
+/* 取り込む本を選ぶ所と、取り込み終えた後 (設計書24 Q-3・イシュー#1211)。白い箱は #book-selection・#import-results の共通の宣言 */
+#book-selection, #import-results { line-height: 1.6; }
+#book-selection > h3 { margin: 0 0 12px; font-size: 15px; font-weight: 600; color: var(--fg); }
+.book-list-stats { margin-bottom: 12px; font-size: 14px; color: var(--fg); }
+.book-list-stats span { display: inline-block; }
+.selection-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.import-show-existing { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font-size: 14px; cursor: pointer; }
+.import-show-existing input { margin: 0; }
+.selected-count { font-size: 14px; color: var(--fg); }
+#book-selection #select-all-books { padding: 0 12px; font-size: 14px; }
+:is(#book-selection, #import-results) .btn { box-sizing: border-box; min-height: 36px; border-radius: 8px; white-space: nowrap; }
+.book-selection-list { border-top: 1px solid var(--line); }
+.book-selection-list:empty { display: none; }
+.book-selection-item { display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.book-selection-item:last-child { border-bottom: none; }
+/* 取り込めない行 (取り込み済み・除外した本) は、題を薄い字の色にして、押せない印と札で見分ける */
+.book-selection-item:is(.existing-book, .excluded-book) { cursor: default; }
+.book-selection-item:is(.existing-book, .excluded-book) .book-selection-title { color: var(--muted); }
+/* 下に残る段の裏へ、キーで移った印が隠れないようにする */
+.book-selection-item input[type="checkbox"] { flex: none; margin: 0 16px 0 2px; transform: scale(1.2); scroll-margin-block: 24px 120px; }
+.book-selection-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.book-selection-title { margin-bottom: 4px; font-size: 16px; font-weight: 500; color: var(--fg); }
+.book-selection-state { margin-left: 4px; font-size: 13px; white-space: nowrap; }
+.book-selection-author, .book-selection-meta { font-size: 13px; color: var(--muted); }
+.book-selection-meta { margin-top: 4px; }
+.book-selection-info > .book-badges { justify-content: flex-start; margin-top: 4px; }
+/* 下の段: 一覧を送っている間も画面の下に残る。狭い幅は2つのボタンが入らないので、白が上・青が下に折れる */
+.import-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+#book-selection > .import-actions { position: sticky; bottom: 0; z-index: 1; margin-bottom: -16px; padding: 12px 0; border-top: 1px solid var(--line); background: var(--panel); }
+.import-pick-hint { margin-right: auto; font-size: 13px; color: var(--muted); }
+#import-results > p { margin: 0 0 12px; font-size: 14px; color: var(--fg); }
+#import-results:focus { outline: none; }
 
 /* Book Edit Styles */
 .book-edit-section {
@@ -6696,20 +6587,9 @@ a.relay-url-copy { color: var(--accent-strong); text-decoration: underline; word
 }
 
 @media (max-width: 900px) {
-    .selection-controls {
-        flex-direction: column;
-        gap: 0.5rem;
-        align-items: stretch;
-    }
-    
-    .book-selection-list {
-        max-height: 250px;
-    }
-    
-    .import-actions {
-        flex-direction: column;
-    }
-    
+    .import-show-existing { width: 100%; }
+    .selected-count { margin-right: auto; }
+
     .edit-field input {
         font-size: 1rem;
     }

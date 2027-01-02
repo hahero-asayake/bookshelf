@@ -4,7 +4,7 @@
 // VirtualBookshelf.importSelectedBooks() が選択の有無と無関係に既存ASIN分を合成して
 // BookManager へ渡す方式に直り、イシュー#68 では空値キー削除の防御 (`key in book` 判定、
 // 案F) を追加した。ここでは内部メソッド直呼びではなく、取込モーダルの実DOM操作 (postMessage
-// 注入 → #select-all-books → #import-selected-books、および #kindle-paste-input →
+// 注入 → (新しい本の全部に印が付いて届く) → #import-selected-books、および #kindle-paste-input →
 // #import-from-paste) で更新経路を通し、その結果をカード/絞り込み/結果表示/内部状態で検証する。
 //
 // transport によるキー保持の違い (②差し戻し指摘・重要):
@@ -30,7 +30,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick } from './helpers/settings.js';
-import { openImportPage, openImportData } from './helpers/import.js';
+import { openImportPage, openImportData, expectAllPicked } from './helpers/import.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = JSON.parse(readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8'));
@@ -68,8 +68,8 @@ async function importViaBookmarklet(page, items) {
     // 既存ASIN分は checkbox が disabled のまま (新規追加可否のトグル)。
     // 選択できるのは新規分だけだが、bbc068f の設計により既存ASIN分は選択と無関係に
     // 「取り込む」ボタンで自動的にマージされる。
-    await page.locator('#select-all-books').click();
-    // 新規0件・既存ASINの自動更新のみでもボタンが押せること (updateSelectedCount 修正の回帰、イシュー#68)
+    await expectAllPicked(page);
+    // 新規0件・既存ASINの自動更新のみでもボタンが押せること (青いボタンが押せない形にならない事の回帰、イシュー#68)
     await expect(page.locator('#import-selected-books')).toBeEnabled();
     await page.locator('#import-selected-books').click();
 }
@@ -81,8 +81,8 @@ async function importViaPaste(page, items) {
     await page.locator('#kindle-paste-input').fill(JSON.stringify(items));
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();
-    await page.locator('#select-all-books').click();
-    // 新規0件・既存ASINの自動更新のみでもボタンが押せること (updateSelectedCount 修正の回帰、イシュー#68)
+    await expectAllPicked(page);
+    // 新規0件・既存ASINの自動更新のみでもボタンが押せること (青いボタンが押せない形にならない事の回帰、イシュー#68)
     await expect(page.locator('#import-selected-books')).toBeEnabled();
     await page.locator('#import-selected-books').click();
 }
@@ -110,8 +110,8 @@ test('実UI操作: 既存ASIN再取込でバッジ付与・書誌/addedDate/短�
 
     // (c) 結果表示の「更新」が実数になる (既存2件が更新対象、除外済みは対象外)
     await expect(page.locator('#import-results')).toBeVisible();
-    await expect(page.locator('#import-results .stat-value.warning')).toHaveText('2');
-    await expect(page.locator('#import-results .stat-value.success')).toHaveText('1'); // 新規追加1件
+    await expect(page.locator('#import-results')).toContainText('取り込み済みの本2冊の、読み放題・利用終了などの状態を更新しました。');
+    await expect(page.locator('#import-results')).toContainText('1冊を取り込みました。'); // 新規追加1件
 
     await page.evaluate(() => window.bookshelf.closeImportModal());
 
