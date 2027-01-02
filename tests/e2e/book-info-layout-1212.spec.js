@@ -57,7 +57,7 @@ for (const size of WIDTHS) {
             await expect(pane(page).locator('.bd-meta')).toHaveCount(0); // 読む形の購入日・ASIN の行
             for (const input of await pane(page).locator('.edit-field input').all()) await expect(input).not.toHaveAttribute('placeholder', /./);
             const got = await page.evaluate(() => {
-                const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { x: b.x, w: b.width, h: b.height, right: b.right }; };
+                const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, right: b.right }; };
                 const row = [...document.querySelectorAll('.bd-info-row')].map((e) => [...e.children].map((c) => c.getBoundingClientRect()));
                 const box = getComputedStyle(document.querySelector('.bd-meta-edit-inline'));
                 const pane = document.getElementById('book-detail-pane');
@@ -66,8 +66,7 @@ for (const size of WIDTHS) {
                     rows: row.map(([i, b]) => ({ gap: b.left - i.right, w: b.width, h: b.height, right: b.right })), over: [pane.scrollWidth - pane.clientWidth, document.documentElement.scrollWidth - innerWidth],
                 };
             });
-            expect(Math.abs(got.end.w - 104)).toBeLessThanOrEqual(1);
-            expect(got.end.h).toBe(36);
+            expect(got.end.h).toBe(36); // 幅は字の幅で決まり、書体で変わる (手元の書体で104)。場所は下で［本の情報を編集］と比べる
             expect(got.rows).toHaveLength(2);
             for (const b of got.rows) {
                 expect([b.w, b.h]).toEqual([54, 36]);
@@ -79,6 +78,9 @@ for (const size of WIDTHS) {
             expect(got.over).toEqual([0, 0]);
             await page.locator('#app-detail .cancel-edit-btn').click();
             await expect(pane(page).locator('.bd-meta')).toContainText(ASIN); // 読む形では出る
+            const read = await page.locator('#app-detail .edit-mode-btn').boundingBox();
+            expect(Math.abs(read.x + read.width - got.end.right), '［編集を終える］は［本の情報を編集］の場所に在る').toBeLessThan(0.5);
+            expect([read.y, read.height]).toEqual([got.end.y, got.end.h]);
         });
 
         test('つまみを押すとメニューが出て、動かすとつまみにフォーカスが戻る。並びは読み直しても残る', async ({ page }) => {

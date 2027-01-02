@@ -252,6 +252,7 @@ const savedBooks = async (read) => ((await json(read, 'private/library.json')).b
 const editMode = async (page) => { await openDetail(page); await page.locator('#app-detail .edit-mode-btn').click(); await editing(page); };
 
 for (const store of Object.keys(STORES)) test.describe(`ASIN を替える・${store}`, () => {
+    test.skip(({ browserName }) => store === '端末のフォルダ' && browserName !== 'chromium', 'この端末のフォルダは Chrome/Edge だけ');
     test.use({ viewport: { width: 1280, height: 800 } });
 
     test('★・ひとこと・読書ノート・本棚・読了日が付いて来て、保存先にも前の番号が残らない', async ({ page }) => {
