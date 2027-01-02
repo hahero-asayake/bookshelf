@@ -2542,7 +2542,8 @@ test.describe('記事エディタ: 見たまま編集の並び替え・削除 (�
         await canvas(page).locator('.art-cv-more[data-blk-idx="0"]').click();
         await page.locator('#art-blk-menu [data-blk-act="down"]').click();
         await expect.poll(types).toBe('shelf,text');
-        await canvas(page).locator('.art-cv-more[data-blk-idx="0"]').click();
+        // 番号でなく名前で押す: 描き直す前の絵では、番号0 はまだ文章の「…」
+        await canvas(page).getByRole('button', { name: /^本棚.*の操作$/ }).click();
         await page.locator('#art-blk-menu [data-blk-act="delete"]').click();
         if (await page.locator('.cfm-ok').count()) await page.click('.cfm-ok');
         await expect.poll(types).toBe('text');

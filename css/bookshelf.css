@@ -1272,6 +1272,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 .md-body.bd-note-md table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; } /* 横に長い表は、箱の中だけで横に送る */
 .md-body.bd-note-md :is(th, td) { min-width: 80px; padding: 4px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal; }
 .md-body.bd-note-md th { background: var(--line2); font-weight: 600; }
+.md-body.bd-note-md a { scroll-margin-block: 8px; } /* Tab で入った時に、フォーカスの枠まで見える所で止める (イシュー#1214) */
 .md-body.bd-note-md > :first-child { margin-top: 0; }
 .md-body.bd-note-md > :last-child { margin-bottom: 0; }
 /* 長い物を畳んでいる間。高さは行の境目に合わせて js (_detailMemoFit) が入れる。下は線で切る (薄くしない＝ui-standards VS-01) */

@@ -179,6 +179,13 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
             await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
             expect(await note(page).locator('.bd-note-clip').evaluate((c) => c.scrollTop), '枠の中は送られていない').toBe(0);
             await expect(link).toBeInViewport({ ratio: 1 });
+            // フォーカスの枠 (リンクの外側 2px) の下の辺も、下のメニューに隠れない
+            const ends = await link.evaluate((a) => {
+                let box = a.parentElement;
+                while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+                return { ring: a.getBoundingClientRect().bottom + 2, box: box ? box.getBoundingClientRect().bottom : window.innerHeight };
+            });
+            expect(ends.ring, 'フォーカスの枠の下の端').toBeLessThanOrEqual(ends.box);
         });
 
         test('【5通り】表だけ: 線の付いた表が出て、はみ出す分は箱の中だけで横に送る', async ({ page }) => {

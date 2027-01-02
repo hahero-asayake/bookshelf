@@ -247,6 +247,7 @@ class _ArticleEditorMethods {
         // イシュー#279: ×ボタンは閲覧状態からでも押せるため、残っている履歴段を先に畳む
         // (段を残したまま閉じると、次に開いた時や次回の戻る操作で不整合になる・②指示「段を残さない」)。
         this._artMode = 'view';
+        this._artDropCanvasPress();
         // イシュー#779: 検索の語と絞り込みは一覧を閉じたら消す (次に開いた時に記事が消えたように見せない)。並び順は残す
         this._artListResetQuery();
         this._artCloseListSheet(); // イシュー#785 step5: 並び順と絞り込みの画面も一緒に閉じる
@@ -717,6 +718,7 @@ class _ArticleEditorMethods {
         for (const id of openArtSubFaces) this._overlays().close(id, { reason: 'program' }); // 重なり(見た目)を先に外す
         if (this.nav && openArtSubFaces.length) this.nav.closeArtSubStates();
         this._artMode = 'view'; // 次に記事を開いた時の _artSetMode 判定のため状態を正規化
+        this._artDropCanvasPress();
         this._overlays().handoffFocus('#art-edit-view', () => this._artListFocusTarget()); // 押したボタンが消える＝一覧の最初の行へ
         document.getElementById('art-list-view').hidden = false;
         document.getElementById('art-edit-view').hidden = true;
@@ -2287,6 +2289,7 @@ class _ArticleEditorMethods {
             this._surface().close('art-edit-mode', {});
         }
         this._artMode = newMode;
+        this._artDropCanvasPress();
         const view = document.getElementById('art-edit-view');
         if (view) view.dataset.artMode = this._artMode;
         this._artApplyFlagClasses();
@@ -2306,6 +2309,7 @@ class _ArticleEditorMethods {
         if (this._artFinishOn()) return;
         await this._artFlushSave().catch(() => {});
         this._artMode = 'view';
+        this._artDropCanvasPress();
         const view = document.getElementById('art-edit-view');
         if (view) view.dataset.artMode = 'view';
         this._artCloseBlkMenu();
@@ -2321,11 +2325,73 @@ class _ArticleEditorMethods {
 
     _artBlockOrder() { return JSON.stringify(((this._artDraft && this._artDraft.blocks) || []).map((b) => b.id)); }
 
-    // イシュー#1189: ブロックを動かした・消した・足した・戻した後、描き直すまで (予約の80ms＋組み立て) は、絵の中の番号が今の並びと違う。
-    // その間に ⋯・＋・ブロックを押すと、同じ番号の別のブロックに効くので受けない。並びが同じ間 (題や文章を打った直後) は受ける＝
-    // 題を打ってすぐ＋を押した1回を捨てない。題は番号を使わない (相手を間違えない) ので、いつでも受ける
+    // イシュー#1189・#1214: ブロックを動かした・消した・足した・戻した後、描き直すまで (予約の80ms＋組み立て) は、絵の中の番号が今の並びと違う。
+    // その間の押しは、番号でなく「押した時に見えていたブロック」に効かせる。⋯・＋ のメニューは押した所に開くので、描き直すまで覚えておく
     _artCanvasStale() {
         return !!(this._artCanvasTimer || this._artCanvasBuilding) && this._artCanvasOrder !== this._artBlockOrder();
+    }
+
+    // 今の絵に出ているブロックの id のうち、上から n 番目より後ろ (n を含む)
+    _artDrawnFrom(n) { return JSON.parse(this._artCanvasOrder || this._artBlockOrder()).slice(n); }
+
+    // ids のうち、今も在る最初のブロックが今の並びの何番目か。無ければ none
+    _artIndexOfIds(ids, none = -1) {
+        const now = ((this._artDraft && this._artDraft.blocks) || []).map((b) => b.id);
+        const id = ids.find((x) => now.includes(x));
+        return id === undefined ? none : now.indexOf(id);
+    }
+
+    // 絵の n 番目のブロックは、今の並びの何番目か (消えていれば -1)
+    _artDrawnIndex(n) { return this._artIndexOfIds(this._artDrawnFrom(n).slice(0, 1)); }
+
+    // 絵の n 番目の＋の位置 (すぐ下に見えていたブロックの前。それが消えていれば次に在る物の前、無ければ終わり)
+    _artDrawnGap(n) { return this._artIndexOfIds(this._artDrawnFrom(n), (this._artDraft.blocks || []).length); }
+
+    // 描き直しを待つ間に押された ⋯・＋ を覚える
+    _artOpenAfterDraw(n, isInsert) {
+        this._artCloseBlkMenu();
+        const face = this._overlays().top();
+        this._artCanvasLater = { articleId: this._artEditingId, isInsert, ids: isInsert ? this._artDrawnFrom(n) : this._artDrawnFrom(n).slice(0, 1), face: face && face.id };
+    }
+
+    // 覚えた ⋯・＋ のうち、今も開いてよい物を取り出す (別の記事・書く画面でない・ほかの面が開いた・ブロックが消えた、の時は捨てる)
+    _artTakeCanvasLater() {
+        const later = this._artCanvasLater;
+        this._artCanvasLater = null;
+        if (!later || later.articleId !== this._artEditingId || this._artMode !== 'edit') return null;
+        const face = this._overlays().top();
+        if ((face && face.id) !== later.face) return null;
+        const at = this._artIndexOfIds(later.ids, later.isInsert ? this._artDraft.blocks.length : -1);
+        return at < 0 ? null : { at, isInsert: later.isInsert };
+    }
+
+    // 絵を押している間の印。押し始めから、離した後の click まで。印が在る間は絵を書き換えない
+    // (押した物が途中で消えると、ブラウザは click を出さない＝1回の押しが捨てられる・イシュー#1214)
+    _artPressStart() {
+        clearTimeout(this._artPressTimer);
+        if (this._artCanvasPress) return;
+        const press = {};
+        press.done = new Promise((r) => { press.end = r; });
+        this._artCanvasPress = press;
+    }
+
+    _artPressEnd() {
+        clearTimeout(this._artPressTimer);
+        const press = this._artCanvasPress;
+        this._artCanvasPress = null;
+        if (press) press.end();
+    }
+
+    _artPressEndIn(ms) {
+        if (!this._artCanvasPress) return;
+        clearTimeout(this._artPressTimer);
+        this._artPressTimer = setTimeout(() => this._artPressEnd(), ms);
+    }
+
+    // 画面や記事が替わった: 離した知らせが来なくても押しを終え、覚えた ⋯・＋ も捨てる
+    _artDropCanvasPress() {
+        this._artCanvasLater = null;
+        this._artPressEnd();
     }
 
     async _artRenderCanvas() {
@@ -2349,9 +2415,11 @@ class _ArticleEditorMethods {
             html = file ? file.content : `<p style="padding:1rem;font-family:sans-serif;color:#a33">記事を表示できませんでした。<br>${BookshelfEscape.escapeHtml((result.errors || []).join(' / '))}</p>`;
         } catch (e) {
             console.warn('[art-canvas] build failed:', e);
+            if (gen === this._artCanvasGen) this._artCanvasLater = null; // 描き直せなかった＝開く先の絵が無い
             return;
         }
-        if (gen !== this._artCanvasGen) return; // 後から始まった描画がある＝この結果は古い
+        while (this._artCanvasPress) await this._artCanvasPress.done; // 押している間は書き換えない
+        if (gen !== this._artCanvasGen || this._artInlineBlockId) return; // 後から始まった描画がある＝この結果は古い／題を打ち始めた＝終わりの blur で描き直す
         // イシュー#284/#279: WebKit は同じ iframe への srcdoc 再代入をセッション履歴に積むため、スマホの
         // 「戻る」が iframe 側の履歴で消費され、アプリの段が1回おきに空振りする問題があった。
         // イシュー#377: その対策として「iframe要素ごと新しいものに差し替える」実装にしていたが、要素を
@@ -2367,12 +2435,19 @@ class _ArticleEditorMethods {
         doc.write(html);
         doc.close();
         this._artCanvasOrder = order;
+        // 並びがまた変わっていれば、次の描き直しまで覚えたままにする
+        const later = order === this._artBlockOrder() ? this._artTakeCanvasLater() : null;
+        if (later) this._artCanvasFocus = null; // 次の物を押した＝動かした物へフォーカスを戻さない
         if (doc.body && window.ResizeObserver) {
             if (this._artCanvasRO) this._artCanvasRO.disconnect();
             this._artCanvasRO = new ResizeObserver(() => this._artFitCanvas());
             this._artCanvasRO.observe(doc.body);
         }
         this._artApplyCanvasChrome();
+        if (!later) return;
+        if (later.isInsert) { this._artOpenAddSheet(later.at); return; }
+        const more = doc.querySelector(`.art-cv-more[data-blk-idx="${later.at}"]`);
+        if (more) this._artOpenBlkMenu(later.at, more);
     }
 
     // iframe を中身の高さまで伸ばす＝スクロールは外側1本 (二重スクロールにしない)
@@ -2597,11 +2672,19 @@ class _ArticleEditorMethods {
                 // イシュー#278: つまみのドラッグ。挿入位置＝ブロック間の「ここに追加」行の縦中央 (ブロック間の中央) に線を出す
                 // イシュー#580: ドラッグ終わりの pointerup に続く click (共通祖先= section 等に届く) でブロック編集が開かないよう、終わった時刻を控える
                 let dragEndAt = 0;
+                // 絵を押している間の印 (_artPressStart)。click は離したすぐ後に来る。来ない押し (指で送った・長押し等) は、離して100msで終える
+                const isKeyPress = (e) => e.key === ' ' && !!e.target.closest && !!e.target.closest('button');
+                doc.addEventListener('pointerdown', () => this._artPressStart(), true);
+                doc.addEventListener('keydown', (e) => { if (isKeyPress(e)) this._artPressStart(); }, true);
+                doc.addEventListener('keyup', (e) => { if (isKeyPress(e)) this._artPressEndIn(100); }, true);
+                for (const t of ['pointerup', 'pointercancel']) doc.addEventListener(t, () => this._artPressEndIn(100), true);
+                doc.addEventListener('click', () => this._artPressEndIn(0), true);
+                doc.defaultView.addEventListener('blur', () => this._artPressEndIn(100));
                 doc.addEventListener('pointerdown', (e) => {
                     const g = e.target.closest && e.target.closest('.art-cv-grip');
                     if (!g || e.button !== 0) return;
                     e.preventDefault();
-                    if (this._artCanvasStale()) return;
+                    this._artCanvasLater = null;
                     const from = Number(g.dataset.blkIdx);
                     const sec = g.closest('section');
                     const art = doc.querySelector('.article');
@@ -2632,38 +2715,50 @@ class _ArticleEditorMethods {
                             else if (y < cr.top + 40) col.scrollTop -= 16;
                         }
                     };
-                    const onUp = () => {
+                    const onUp = (ev) => {
                         dragEndAt = Date.now();
                         doc.removeEventListener('pointermove', onMove);
                         doc.removeEventListener('pointerup', onUp);
+                        doc.removeEventListener('pointercancel', onUp);
                         line.remove();
                         sec.classList.remove('art-cv-dragging');
-                        if (target == null || target === from || target === from + 1) return;
-                        this._artMoveBlock(from, target > from ? target - 1 : target, { undo: true, announce: true });
+                        if (ev.type === 'pointercancel' || target == null || target === from || target === from + 1) return;
+                        // 絵の番号を今の並びに読み替える (描き直しを待つ間に引いた時は違う)
+                        const at = this._artDrawnIndex(from);
+                        const to = this._artDrawnGap(target);
+                        if (at >= 0) this._artMoveBlock(at, to > at ? to - 1 : to, { undo: true, announce: true });
                     };
                     doc.addEventListener('pointermove', onMove);
                     doc.addEventListener('pointerup', onUp);
+                    doc.addEventListener('pointercancel', onUp);
                 });
                 // 記事の絵の余白のタップでも ⋯ のメニューを閉じる (iPhone は余白で click が来ない・イシュー#1115)
                 window.Surface.onMissedClick(doc, () => this._artCloseBlkMenu());
                 doc.addEventListener('click', (e) => {
+                    this._artCanvasLater = null; // 続けて別の物を押したら、後の押しだけを使う
                     const h1 = this._artMode === 'edit' && !e.target.closest('.art-cv-title') ? e.target.closest('.article > h1') : null;
                     if (h1) { e.preventDefault(); this._artEditTitleInline(h1); return; }
-                    if (this._artCanvasStale()) { e.preventDefault(); this._artCloseBlkMenu(); return; }
                     const ins = e.target.closest('.art-cv-ins-btn');
-                    if (ins) { e.preventDefault(); this._artOpenAddSheet(Number(ins.dataset.insIndex)); return; }
-                    const more = e.target.closest('.art-cv-more');
-                    if (more) { e.preventDefault(); this._artOpenBlkMenu(Number(more.dataset.blkIdx), more); return; }
+                    const more = ins ? null : e.target.closest('.art-cv-more');
+                    if (ins || more) {
+                        e.preventDefault();
+                        const n = Number(ins ? ins.dataset.insIndex : more.dataset.blkIdx);
+                        if (this._artCanvasStale()) { this._artOpenAfterDraw(n, !!ins); return; }
+                        if (ins) { this._artOpenAddSheet(this._artDrawnGap(n)); return; }
+                        const at = this._artDrawnIndex(n);
+                        if (at >= 0) this._artOpenBlkMenu(at, more);
+                        return;
+                    }
                     // イシュー#288: 空ブロックの案内 (文章/本/本棚いずれも) をタップしたら、そのブロックの編集を開く
                     const guide = e.target.closest('.art-cv-empty-guide');
-                    if (guide) { e.preventDefault(); this._artCloseBlkMenu(); const gb = (this._artDraft.blocks || [])[Number(guide.dataset.blkIdx)]; if (gb) this._artEditBlock(gb.id); return; }
+                    if (guide) { e.preventDefault(); this._artCloseBlkMenu(); const gb = (this._artDraft.blocks || [])[this._artDrawnIndex(Number(guide.dataset.blkIdx))]; if (gb) this._artEditBlock(gb.id); return; }
                     // 編集状態でブロックの本文をタップしたら、そのブロックの編集 (文章=全画面EasyMDE・本棚/本=全画面フォーム) を開く。
                     // イシュー#580: 以前は文章だけだった (#276 step3) ため、本の入った本棚/本ブロックはタップしても何も起きず、
                     // 空の案内 (.art-cv-empty-guide) が消えた途端に本を足す入口が「⋯→編集」だけになっていた。種類に依らず同じ規則にする。
                     // ブロック内の操作部品 (つまみ・⋯ピル等の .art-cv-ui。仮枠の section 自身は除く) はそれぞれの操作を優先し、ドラッグ直後の click は捨てる。
                     // 書影・書名リンクは編集中は外へ出さない (下の preventDefault) だけで操作が無かったため、ブロックの編集を開く側に含める
                     const sec = this._artMode === 'edit' && !e.target.closest('.art-cv-ui:not(section)') && Date.now() - dragEndAt > 400 ? e.target.closest('section.art-cv-blk') : null;
-                    const tb = sec ? (this._artDraft.blocks || [])[Number(sec.dataset.artIdx)] : null;
+                    const tb = sec ? (this._artDraft.blocks || [])[this._artDrawnIndex(Number(sec.dataset.artIdx))] : null;
                     if (tb) { e.preventDefault(); this._artCloseBlkMenu(); this._artEditBlock(tb.id); return; }
                     if (this._artMode === 'edit' && e.target.closest('a')) e.preventDefault(); // 編集中は書影・書名のリンクで外へ出ない
                     this._artCloseBlkMenu();
@@ -2993,6 +3088,7 @@ class _ArticleEditorMethods {
     // (前の記事の題を押すと「その場で入力中」の印が付いて次の絵も止まり、前の記事の＋は今の記事に無い位置を渡した)。
     // 初めて開く時と同じ空の文書に戻し、「その場で入力中」の印と、前の記事の組み立ての結果 (後から届く分) も捨てる。
     _artResetCanvas() {
+        this._artDropCanvasPress();
         this._artInlineBlockId = null;
         this._artCanvasGen = (this._artCanvasGen || 0) + 1;
         const frame = document.getElementById('art-canvas-frame');
