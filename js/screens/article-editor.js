@@ -2299,6 +2299,7 @@ class _ArticleEditorMethods {
         this._artCloseAddSheet();
         this._artCloseLookSheet();
         if (this._artMode !== 'form') this._artQueueCanvas();
+        if (this._artMode === 'edit') this._artDressCanvas();
     }
 
     // イシュー#279: 戻る操作 (popstate 経由) で「編集状態」の段が閉じられた時の後始末。
@@ -2318,6 +2319,19 @@ class _ArticleEditorMethods {
         this._artCloseAddSheet();
         this._artCloseLookSheet();
         this._artQueueCanvas();
+    }
+
+    // 全画面から戻った時、出ている絵は全画面の間に描いた物で、押しの受け口も ⋯・＋ も無い。描き直し (80ms＋組み立て) を待つ間の
+    // 押しが捨てられるので、戻ったその場で付ける。フォーカスの行き先 (_artCanvasFocus) は描き直しの後に使うので残す (イシュー#1226)
+    _artDressCanvas() {
+        const frame = document.getElementById('art-canvas-frame');
+        const doc = frame && frame.contentDocument;
+        if (!doc || !doc.body || doc.body.dataset.artCvBound || !doc.querySelector('.article')) return;
+        if (this._artCanvasOrder !== this._artBlockOrder()) return; // 並びが違う絵に付けると、別のブロックの ⋯ になる
+        const focus = this._artCanvasFocus, grip = this._artGripFocusIdx;
+        this._artCanvasFocus = null; this._artGripFocusIdx = null;
+        this._artApplyCanvasChrome();
+        this._artCanvasFocus = focus; this._artGripFocusIdx = grip;
     }
 
     _artQueueCanvas() {
@@ -2738,6 +2752,7 @@ class _ArticleEditorMethods {
                 window.Surface.onMissedClick(doc, () => this._artCloseBlkMenu());
                 doc.addEventListener('click', (e) => {
                     this._artCanvasLater = null; // 続けて別の物を押したら、後の押しだけを使う
+                    this._artCanvasFocus = null; // 描き直しの後に、前のブロックへフォーカスを戻さない
                     const h1 = this._artMode === 'edit' && !e.target.closest('.art-cv-title') ? e.target.closest('.article > h1') : null;
                     if (h1) { e.preventDefault(); this._artEditTitleInline(h1); return; }
                     const ins = e.target.closest('.art-cv-ins-btn');

@@ -1,5 +1,6 @@
 // イシュー#1189: 記事の中の題の折り返し・文章の全画面の欄の高さと道具8つ・つまみの ↑↓・描き直すまでの間の押し。
 // イシュー#1214: 描き直すまでの間と、押している間に描き直しが来た時の押し。押した時に見えていたブロックに、1回で効く。
+// イシュー#1226: ブロックの全画面から［完了］で戻ってから、描き直すまでの間の押し。
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
@@ -50,6 +51,18 @@ async function moveThenHold(page) {
     await move(page, 0);
     await expect.poll(() => order(page)).toBe('b1 b0 b2');
     expect(await drawn(page)).toBe('あいう');
+}
+// 2番目のブロックの全画面から［完了］で戻り、描き直しは止めたまま: 出ている絵は、全画面の間に描いた物
+async function doneThenHold(page, whileFs = async () => {}) {
+    await boot(page, '題');
+    await editArtBlockViaMenu(page, 1);
+    await waitForArtTextFsEditor(page);
+    await expect(canvas(page).locator('.art-cv-more')).toHaveCount(0); // 全画面の間の描き直しが済んだ
+    await holdRedraw(page);
+    await whileFs();
+    await page.locator('#art-fs-done').click();
+    await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit');
+    await expect(h1(page)).toBeVisible();
 }
 // 押し始めて、離す・取り消すは呼び手が決める。指は chromium だけが作れる (webkit はマウスで代える)
 async function press(page, browserName, touch, at) {
@@ -190,6 +203,81 @@ for (const w of [1280, 390, 360]) {
             await page.keyboard.press('Enter');
             await expect(h1(page)).toHaveText('題の続き');
             await expect.poll(() => drawn(page)).toBe('いあう');
+        });
+
+        if (w !== 360) for (const [name, sel, across] of [['題', '.article > h1'], ['題', '.article > h1', true], ['本文', 'section[data-art-idx="2"] p'], ['⋯', '.art-cv-more'], ['＋', '.art-cv-ins-btn']]) test(`全画面から［完了］で戻ってすぐ${name}を押すと、描き直しを待たずに1回で効く${across ? ' (押している間に描き直しが来ても)' : ''}`, async ({ page, browserName }) => {
+            await doneThenHold(page);
+            const target = canvas(page).locator(sel).first();
+            await expect(target).toBeVisible({ timeout: 2000 });
+            await target.scrollIntoViewIfNeeded(); // webkit の 1280 では、題が頭の帯の下に隠れている
+            const finger = await press(page, browserName, w < 600, await center(target));
+            if (across) {
+                expect(await release(page)).toBeGreaterThan(0);
+                await page.waitForTimeout(300); // 押している長さ。この間に描き直しの組み立てが終わる
+            }
+            await finger.up();
+            if (name === '題') {
+                await expect(title(page)).toBeFocused({ timeout: 2000 });
+                if (!across) expect(await release(page)).toBeGreaterThan(0);
+                await page.keyboard.press('End');
+                await page.keyboard.insertText('の続き');
+                await page.waitForTimeout(300); // 描き直しが来ても、打っている欄は消えない
+                await expect(title(page)).toBeFocused();
+                await expect(title(page)).toHaveValue('題の続き');
+                await canvas(page).locator('body').evaluate((b) => { b.dataset.before1226 = '1'; });
+                await page.keyboard.press('Enter');
+                await expect(canvas(page).locator('body[data-before1226]')).toHaveCount(0); // 打ち終えた後の描き直しが済んだ
+                await expect(h1(page)).toHaveText('題の続き');
+                await expect(canvas(page).locator('.art-cv-more')).toHaveCount(3);
+                // フォーカスが、全画面で編集していたブロックの ⋯ へ飛ばない
+                await expect(canvas(page).locator('button:focus')).toHaveCount(0);
+                return;
+            }
+            if (name === '本文') {
+                await waitForArtTextFsEditor(page);
+                expect(await page.locator('#art-edit-view .CodeMirror').evaluate((e) => e.CodeMirror.getValue())).toBe('本文う');
+                await release(page);
+                return;
+            }
+            await expect(name === '⋯' ? blkMenu(page) : addSheet(page)).toBeVisible({ timeout: 2000 });
+            expect(await release(page)).toBeGreaterThan(0);
+            await page.waitForTimeout(300); // 描き直しが来ても、開いた面は残る
+            if (name === '⋯') {
+                await blkMenu(page).locator('[data-blk-act="delete"]').click();
+                await expect.poll(() => order(page)).toBe('b1 b2');
+                return;
+            }
+            await addSheet(page).locator('[data-block-type="text"]').click();
+            await expect.poll(() => orderNew(page)).toBe('新 b0 b1 b2');
+        });
+
+        if (w !== 360) test('全画面の間に並びが変わった時は、［完了］の直後の押しは別のブロックに効かず、描き直した後に、見えているブロックに効く', async ({ page, browserName }) => {
+            // 別の端末の変更が届いて「い」が先頭へ来た時の代わり。絵は あいう・今の並びは いあう
+            await doneThenHold(page, async () => { const [a, b, c] = await getArtBlocks(page); await setArtBlocks(page, [b, a, c]); });
+            expect([await order(page), await drawn(page)]).toEqual(['b1 b0 b2', 'あいう']);
+            await expect(canvas(page).locator('.art-cv-more, .art-cv-ins-btn')).toHaveCount(0);
+            const first = canvas(page).locator('section[data-art-idx="0"] p');
+            await first.scrollIntoViewIfNeeded();
+            await (await press(page, browserName, w < 600, await center(first))).up();
+            await page.waitForTimeout(300);
+            await expect(page.locator('#art-edit-view')).toHaveAttribute('data-art-mode', 'edit'); // 「い」の編集が開いたりしない
+            expect(await release(page)).toBeGreaterThan(0);
+            await expect.poll(() => drawn(page)).toBe('いあう');
+            // ここからは描き直しが止まっていない。全画面を閉じた後にもう1回来る事も在る (webkit) ので、絵が替わったら測り直す押し方で押す
+            const tap = (loc) => (w < 600 ? loc.tap() : loc.click());
+            await expect(canvas(page).locator('.art-cv-more')).toHaveCount(3);
+            await tap(canvas(page).locator('.art-cv-more').nth(0));
+            await blkMenu(page).locator('[data-blk-act="delete"]').click();
+            await expect.poll(() => order(page)).toBe('b0 b2');
+            await expect.poll(() => drawn(page)).toBe('あう');
+            await tap(canvas(page).locator('section[data-art-idx="1"] p'));
+            await waitForArtTextFsEditor(page);
+            expect(await page.locator('#art-edit-view .CodeMirror').evaluate((e) => e.CodeMirror.getValue())).toBe('本文う');
+            await page.locator('#art-fs-done').click();
+            await expect(canvas(page).locator('.art-cv-ins-btn')).toHaveCount(3);
+            await tap(canvas(page).locator('.art-cv-ins-btn').nth(1));
+            await addSheet(page).locator('[data-block-type="text"]').click();
+            await expect.poll(() => orderNew(page)).toBe('b0 新 b2');
         });
 
         if (w !== 360) test('押したまま取り消しになった後も、押したまま画面を離れた後も、描き直しは進む', async ({ page, browserName }) => {
