@@ -57,7 +57,7 @@ async function boot(page) {
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData && window.bookshelf.books && window.bookshelf.books.length > 0);
     await page.evaluate(() => {
         const bs = window.bookshelf; const a = bs.storage.adapter;
-        a.beginBatch = () => {}; a.addBatchEntry = () => {}; a.addBatchDelete = () => {}; a.discardBatch = () => {};
+        a.beginBatch = () => {}; a.addBatchEntry = () => {}; a.addBatchStamp = a.addBatchEntry; a.addBatchDelete = () => {}; a.discardBatch = () => {};
         a.commitBatch = async () => ({}); a.fileExists = async () => false; a.readJSON = async () => null;
         a.writeJSON = async () => {}; a.writeText = async () => {};
         bs.storage.detectFormat = async () => 'new';

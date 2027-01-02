@@ -43,6 +43,7 @@ async function boot(page, { remote = null, delay = 300, method = 'hub' } = {}) {
         let batch = [];
         a.beginBatch = () => { batch = []; };
         a.addBatchEntry = (p, c) => { batch.push([p, c]); };
+        a.addBatchStamp = a.addBatchEntry; // 版の印。無いと、差し替える前の保存先の物が呼ばれて保存が止まる
         a.addBatchDelete = (p) => { batch.push([p, null]); };
         a.discardBatch = () => { batch = []; };
         a.commitBatch = async () => {
