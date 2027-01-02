@@ -84,7 +84,7 @@ for (const [name, makeStore] of [['GitHub', githubStore], ['Asayake アカウン
         await expect(dlg.getByRole('button', { name: '保存先の内容を読み込む' })).toBeVisible();
         await expect(dlg.getByRole('button', { name: OVERWRITE })).toBeVisible();
         await expect(dlg.getByRole('button', { name: 'この端末の内容を書き出す' })).toBeFocused();
-        await expect(dlg).toContainText('選ばなかった方の変更は消えます。');
+        await expect(dlg).toContainText('選ばなかった方は、ほかの変更も消えます。');
 
         await dlg.getByRole('button', { name: OVERWRITE }).click();
         await expect(dlg).toHaveCount(0);
