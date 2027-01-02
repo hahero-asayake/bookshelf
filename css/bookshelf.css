@@ -5340,14 +5340,6 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .art-add-menu-item b { font-size: 0.8rem; display: block; color: var(--fg); }
 .art-add-menu-item small { font-size: 0.72rem; color: var(--muted); line-height: 1.4; }
 
-/* #133 項目6: 短/長トグルの説明+メモ内容。.art-add-menu と同じ理由で position:fixed
-   (祖先 .art-col の overflow:auto にクリップされない・docs/ui-standards/implementation.md)。 */
-.art-item-tooltip { position: fixed; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,.14); padding: 0.5rem 0.65rem; max-width: 16rem; z-index: 30; }
-.art-item-tooltip[hidden] { display: none; }
-.art-item-tooltip-title { font-size: 0.75rem; font-weight: 700; color: var(--fg); margin-bottom: 0.2rem; }
-.art-item-tooltip-body { font-size: 0.72rem; color: var(--fg2); line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
-
 /* --- 右ペイン: 本の引き出し --- */
 .art-side { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; position: sticky; top: 0.3rem; max-height: 100%; display: flex; flex-direction: column; box-shadow: -3px 0 8px rgba(0,0,0,.1), 0 1px 3px rgba(0,0,0,.08); }
 .art-side h3 { font-size: 0.8rem; padding: 0.6rem 0.7rem; border-bottom: 1px solid var(--line2); display: flex; justify-content: space-between; align-items: center; margin: 0; flex: 0 0 auto; }
@@ -5420,13 +5412,17 @@ a.art-more-item { text-decoration: none; box-sizing: border-box; }
 .art-drawer-item:hover { background: var(--side); }
 .art-drawer-item .art-cover { width: 34px; height: 34px; aspect-ratio: unset; max-height: none; border-radius: 3px; font-size: 0.5rem; padding: 0.1rem; }
 .art-drawer-item-badge { background: var(--accent); color: #fff; border-radius: 999px; font-size: 0.6rem; padding: 0.05rem 0.35rem; font-weight: 700; flex: 0 0 auto; }
-.art-drawer-item-title { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.art-drawer-item-text { min-width: 0; }
+.art-drawer-item-title, .art-drawer-item-author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.art-drawer-item-title { font-size: 0.78rem; }
+.art-drawer-item-author { font-size: 0.72rem; line-height: 1.35; color: var(--muted); }
 /* K (イシュー#276): 追加先のブロックに既に入っている本には「追加済み」を出す (印のみ・クリックは禁じない=
    同じ本の多重配置は既存仕様 ADR-058 §11.1 のため) */
 .art-drawer-item-added { display: inline-flex; align-items: center; gap: 0.2rem; color: var(--success, #3aa657); font-size: 0.7rem; font-weight: 700; flex: 0 0 auto; white-space: nowrap; }
 /* X3(イシュー#528・A-b): 入れ先ブロック以外に入っている本の印(✓入れた)。「追加済み」(緑)より弱い色にして区別する。 */
 .art-drawer-item-used { display: inline-flex; align-items: center; gap: 0.2rem; color: var(--fg2); font-size: 0.7rem; font-weight: 700; flex: 0 0 auto; white-space: nowrap; }
-.art-drawer-empty { padding: 1rem 0.7rem; color: var(--muted); font-size: 0.78rem; text-align: center; }
+.art-drawer-empty { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 1rem 0.7rem; color: var(--muted); font-size: 0.78rem; text-align: center; }
+.art-drawer-empty p { margin: 0; }
 
 @media (max-width: 900px) {
     /* ボトムシート化 (イシュー#165・案C)。.art-side を fixed の画面下せり上がりオーバーレイに変え、

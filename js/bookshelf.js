@@ -1091,7 +1091,7 @@ class VirtualBookshelf {
 
         // Esc・戻る(履歴)は「←」と同じ(保存して閉じる・イシュー#1173)。全モーダル共通の
         // Escハンドラ(622行, bubblingフェーズ)はモーダルに .modal-close が無いとただ閉じる(保存しない)
-        // ため、それより先に処理して消費する(art-item-tooltipと同型・ui-standards NV-02)。
+        // ため、それより先に処理して消費する(ui-standards NV-02)。
         window.Surface.onEsc(document, (e) => {
             const modal = document.getElementById('book-memo-modal');
             if (!modal || !modal.classList.contains('show')) return;
@@ -2258,6 +2258,26 @@ class VirtualBookshelf {
             this._visibleAsinSetLen = books.length;
         }
         return members.filter(a => this._visibleAsinSet.has(a));
+    }
+
+    // 本棚の見える本の全部を、本棚の画面で今見えている並び (並び順と向き) で返す (イシュー#1189)。
+    // 検索や絞り込みで隠れている本も、同じ並びの中に入る
+    shelfVisibleAsinsInViewOrder(shelf) {
+        const asins = this.shelfVisibleAsins(shelf);
+        if (!shelf || asins.length < 2) return asins;
+        const rankBy = (list) => {
+            const rank = new Map();
+            list.forEach((a, i) => { if (!rank.has(a)) rank.set(a, i); });
+            const at = (a) => (rank.has(a) ? rank.get(a) : rank.size);
+            return [...asins].sort((a, b) => at(a) - at(b));
+        };
+        if (this.sortOrder === 'custom') return rankBy(this._shelfOrderedAsins(shelf.id));
+        // 同じ値の本の前後は、今の画面の並びに合わせる (並べ替えは同じ値の前後を変えない)
+        const sorted = rankBy(this.currentBookshelf === shelf.id ? this.filteredBooks.map((b) => b.asin) : []);
+        const byAsin = new Map((this.books || []).map((b) => [b.asin, b]));
+        const cmp = this._bookCompareFn(this.sortOrder, this.sortDirection);
+        const keys = new Map(sorted.map((a) => [a, this._bookSortKey(byAsin.get(a) || {}, this.sortOrder)]));
+        return sorted.sort((a, b) => cmp(keys.get(a), keys.get(b)));
     }
 
     /** 現在の本棚の全メンバー ASIN を「表示順 (custom order を尊重)」で返す */

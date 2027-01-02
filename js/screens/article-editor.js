@@ -43,6 +43,8 @@ const ART_OP_NAMES = { publish: '送信', delete: '削除' };
 const ART_BUSY_TITLE = '前の操作が終わるまで押せません';
 // イシュー#908: 記事を書く入口の開く途中の字 (本の詳細のリンクの字・本棚の角の title)
 const ART_START_BUSY_LABEL = '記事を開いています…';
+// まとめて入れる本がこの冊数を超える時だけ確かめる (引き出しの「表示中のN冊を追加」と、本棚からの記事の作成・イシュー#1189)
+const ART_ADD_CONFIRM_OVER = 50;
 // イシュー#908: まとめ操作の種類の字 (途中に届いたカードの押下の知らせ)。tag は #784 のまとめてタグを付ける
 const ART_BULK_OP_NAMES = Object.assign({ tag: 'タグ付け' }, ART_OP_NAMES);
 
@@ -415,16 +417,6 @@ class _ArticleEditorMethods {
         });
         this._artSetupDrawerShelfPicker();
         this._artBindViewportScroll(); // K-B (イシュー#276)
-        // capture フェーズ + stopImmediatePropagation: 全モーダル共通の Esc ハンドラ (502行, bubbling
-        // フェーズ) がモーダル自体を閉じてしまう前に、ツールチップだけを閉じて消費する。ツールチップが
-        // 非表示のときは何もしないため、通常の Esc→モーダルを閉じる動作は妨げない。
-        window.Surface.onEsc(document, (e) => {
-            const tip = document.getElementById('art-item-tooltip');
-            if (!tip || tip.hidden) return;
-            this._artHideItemTooltip();
-            e.stopImmediatePropagation();
-            e.preventDefault();
-        }, true);
         // イシュー#268: ＋シート/ブロックの⋯メニューが開いていれば、Esc はそれだけを閉じる (エディタ本体は閉じない)
         window.Surface.onEsc(document, (e) => {
             const sheet = document.getElementById('art-add-sheet');
@@ -479,8 +471,7 @@ class _ArticleEditorMethods {
             if (!side || !side.classList.contains('is-open')) return;
             // capture + stopImmediatePropagation: 全モーダル共通の Esc ハンドラ (594行, bubbling
             // フェーズ) が `.art-drawer` は `.modal` クラスを持たないため巻き込めず、モーダル自体を
-            // 閉じてしまう (art-item-tooltip と同型の対処・ui-standards NV-02「モーダル内モーダルは
-            // 最前面だけ閉じる」)。シートが開いていなければ何もせず通常の Esc→モーダル閉じを妨げない。
+            // 閉じてしまう (ui-standards NV-02「モーダル内モーダルは最前面だけ閉じる」)。シートが開いていなければ何もせず通常の Esc→モーダル閉じを妨げない。
             this._artCloseSheet();
             e.stopImmediatePropagation();
             e.preventDefault();
@@ -4052,7 +4043,7 @@ class _ArticleEditorMethods {
             const show = it.show || { shortMemo: false, rating: false };
             const au = Array.isArray(author) ? author.join('、') : author;
             const ck = (key) => this._artFsCheck(key, show[key] ? 'true' : 'false', 'art-item-show-toggle',
-                (label) => `${label}：${title}`, ` data-asin="${esc(it.asin)}" aria-describedby="art-item-tooltip"`);
+                (label) => `${label}：${title}`, ` data-asin="${esc(it.asin)}"`);
             const saved = this._artMemoSaved && this._artMemoSaved.has(it.asin) ? ' is-saved' : '';
             return `<div class="art-shelf-item art-fs-row" data-item-id="${esc(it.id)}">
                 <div class="art-fs-cover">${cover}</div>
@@ -4287,7 +4278,7 @@ class _ArticleEditorMethods {
                 <span class="art-shelf-item-grip h-icon" data-icon="grip-vertical" data-icon-size="12"></span>
                 <div class="art-cover">${cover}</div>
                 <div class="art-shelf-item-title">${esc(title)}${excluded ? this._artExcludedMark() : ''}</div>
-                ${this._artChips(show, 'art-item-show-toggle', ` data-asin="${esc(it.asin)}" aria-describedby="art-item-tooltip"`, false)}
+                ${this._artChips(show, 'art-item-show-toggle', ` data-asin="${esc(it.asin)}"`, false)}
                 <div class="art-shelf-item-order-btns">
                     <button type="button" class="art-shelf-item-ic art-item-to-first" title="先頭へ"${i === 0 ? ' disabled' : ''}><span class="h-icon" data-icon="chevron-up" data-icon-size="12"></span></button>
                     <button type="button" class="art-shelf-item-ic art-item-to-last" title="末尾へ"${i === items.length - 1 ? ' disabled' : ''}><span class="h-icon" data-icon="chevron-down" data-icon-size="12"></span></button>
@@ -4349,38 +4340,6 @@ class _ArticleEditorMethods {
             ${selbarHtml}
             ${collapsed ? '' : `<div class="art-block-body">${bodyHtml}</div>`}
         </div>`;
-    }
-    // #133 項目6: 短/長トグルの説明+メモ内容 (title 属性だけで済ませない・hover/focus/タッチ共通到達)。
-    // 短文=resolveMemo() の内容そのもの、長文=本文が長くなり得るため有無のみ (detail 指示どおり)。
-    _artShowItemTooltip(btn) {
-        const tip = document.getElementById('art-item-tooltip');
-        if (!tip || !btn) return;
-        const key = btn.dataset.showKey;
-        const asin = btn.dataset.asin;
-        const isOn = btn.classList.contains('is-on');
-        const esc = BookshelfEscape.escapeHtml;
-        let title, body;
-        // このツールチップは本棚の各行 (.art-item-show-toggle) だけが呼ぶ。本棚は長文メモを選べない
-        // (イシュー#238) ため key は shortMemo/rating のみ・longMemo 分岐は持たない (本ブロックの
-        // 長文メモチップ (.art-book-show-toggle) はこのツールチップを使わない)。
-        if (key === 'shortMemo') {
-            title = `ひとことを${isOn ? '非表示にする' : '表示する'}`;
-            const memo = this.bookshelfManager.resolveMemo(asin);
-            body = memo ? memo : 'ひとことなし';
-        } else {
-            title = `評価を${isOn ? '非表示にする' : '表示する'}`;
-            const rating = this.bookshelfManager.resolveRating(asin);
-            body = rating ? `評価: ${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}` : '評価なし';
-        }
-        tip.innerHTML = `<div class="art-item-tooltip-title">${esc(title)}</div><div class="art-item-tooltip-body">${esc(body)}</div>`;
-        tip.hidden = false;
-        this._placeAnchoredMenu(btn, tip);
-    }
-
-    _artHideItemTooltip() {
-        const tip = document.getElementById('art-item-tooltip');
-        if (tip) tip.hidden = true;
-        if (this._artItemTooltipTouchTimer) { clearTimeout(this._artItemTooltipTouchTimer); this._artItemTooltipTouchTimer = null; }
     }
 
     _artBindBlocksEvents() {
@@ -4526,31 +4485,11 @@ class _ArticleEditorMethods {
                         const key = btn.dataset.showKey;
                         item.show = item.show || { shortMemo: false, rating: false };
                         item.show[key] = !item.show[key];
-                        // タッチ操作 (touchstart→click) はツールチップをタイマーで併表示し続ける設計のため、
-                        // click 側では即座に消さない (即座に消すと PC でクリック直後にツールチップだけ消え、
-                        // タッチでは touchstart で表示した直後に click が発火してタイマーより先に消えてしまう)。
-                        if (!this._artItemTooltipTouchTimer) this._artHideItemTooltip();
                         this._artRenderBlocks();
                         // キーで押した時は、描き直した後も同じチェックに居る (イシュー#1163)
                         if (e.detail === 0) document.querySelector(`#art-blocks .art-shelf-item[data-item-id="${CSS.escape(itemId)}"] .art-fs-ck[data-show-key="${key}"]`)?.focus();
                         this._artScheduleSave();
                     });
-                    // #133 項目6: 短/長が何の話か分からない (本人指摘) への説明+メモ内容。hover/focus 両方から
-                    // 同じ内容に到達する (hover-only はモバイル/キーボードで使えない)。
-                    btn.addEventListener('mouseenter', () => this._artShowItemTooltip(btn));
-                    btn.addEventListener('mouseleave', () => this._artHideItemTooltip());
-                    btn.addEventListener('focus', () => this._artShowItemTooltip(btn));
-                    // タッチの tap は touchstart 後に focus→blur を合成発火することがあり (実測)、
-                    // blur を無条件で処理するとタッチ用タイマーより先にツールチップが消えてしまう。
-                    // タッチタイマー動作中は blur を無視し、タイマー満了に任せる。
-                    btn.addEventListener('blur', () => { if (!this._artItemTooltipTouchTimer) this._artHideItemTooltip(); });
-                    // タッチ: tap すると表示が切り替わるボタンなので、long-press 判定は複雑度に見合わず見送り、
-                    // tap で一定時間ツールチップを併表示してからトグルも実行される形にする (理由は結果に記録)。
-                    btn.addEventListener('touchstart', () => {
-                        this._artShowItemTooltip(btn);
-                        if (this._artItemTooltipTouchTimer) clearTimeout(this._artItemTooltipTouchTimer);
-                        this._artItemTooltipTouchTimer = setTimeout(() => this._artHideItemTooltip(), 2500);
-                    }, { passive: true });
                 });
                 const rm = itemEl.querySelector('.art-shelf-item-remove');
                 if (rm) rm.addEventListener('click', () => this._artEditShelfItems(block, itemId, 'remove'));
@@ -4942,8 +4881,7 @@ class _ArticleEditorMethods {
         });
         // capture フェーズ + stopImmediatePropagation: 全モーダル共通の Esc ハンドラ (502行, bubbling
         // フェーズ・アプリ起動時に1回だけ登録され必ずこれより先に存在する) がモーダル自体を閉じてしまう
-        // 前に、ポップオーバーだけを閉じて消費する (#art-item-tooltip の Esc ハンドラと同じ理由・CI実行で
-        // 実際に競合し `btn.focus()` が効かない回帰を検出・修正した)。
+        // 前に、ポップオーバーだけを閉じて消費する (CI実行で実際に競合し `btn.focus()` が効かない回帰を検出・修正した)。
         window.Surface.onEsc(document, (e) => {
             if (pop.hidden) return;
             pop.hidden = true;
@@ -4983,9 +4921,10 @@ class _ArticleEditorMethods {
         if (this._artPendingBookBlockId) {
             const pending = this._artFindBlock(this._artPendingBookBlockId);
             if (pending && pending.type === 'book') {
-                const pendingBook = pending.asin ? this.books.find(x => x.asin === pending.asin) : null;
-                const pendingLabel = pendingBook ? pendingBook.title : (pending.asin || '未選択');
-                hintEl.innerHTML = `<span class="art-drawer-target-label">差し替え対象:</span> <span class="art-drawer-target-name">${esc(pendingLabel)}（本ブロック）</span>`;
+                // 本が未選択なら足す先、本が在るなら差し替わる本の題を出す (イシュー#1189)
+                const book = pending.asin ? this._artBookState(pending.asin).book : null;
+                const [label, name] = pending.asin ? ['差し替える本:', book ? book.title : pending.asin] : ['追加先:', '本ブロック'];
+                hintEl.innerHTML = `<span class="art-drawer-target-label">${label}</span> <span class="art-drawer-target-name">${esc(name)}</span>`;
                 return;
             }
         }
@@ -5490,21 +5429,21 @@ class _ArticleEditorMethods {
     }
 
     // ⑤ 本棚の画面の「…」の「この本棚の記事を作成」(#768 の 9・#1129・shelf754 と同じ結果): その本棚の本を全部入れた本棚ブロック1つ。
-    // 51冊以上の確認は出さない (モックのまま・②承認)。引き出しがシートなら閉じる
+    // 50冊を超える時は、記事を作る前に引き出しと同じ箱で確かめる (キャンセル＝記事を作らない)。本は、本棚の画面で
+    // 見えている並び順で入れる (イシュー#1189)。引き出しがシートなら閉じる
     async _artStartFromShelf(key) {
         if (!key) return;
         if (this._artStartRefuse()) return;
+        const shelf = this.bookshelfManager.getById(key);
+        const asins = this.shelfVisibleAsinsInViewOrder(shelf);
+        if (!(await this._artConfirmAddMany(asins.length))) return;
         this._artSetStartBusy(true);
         try {
             if (!(await this._artStartNewArticle(key))) return;
-            const shelf = this.bookshelfManager.getById(key);
             this._artApplyEntryTitle(shelf && shelf.name);
+            this._artClearDrawerSearch();
             this._artInsertBlock('shelf', 0);
-            const search = document.getElementById('art-drawer-search');
-            if (search) search.value = '';
-            this._artDrawerQuery = '';
-            const asins = this._artDrawerFilteredAsins();
-            if (asins.length) this._artAddBooksToShelf(asins);
+            this._artAddBooksToShelf(asins);
             if (this._artDrawerAsSheet()) this._artCloseSheet();
         } finally { this._artSetStartBusy(false); }
     }
@@ -5733,7 +5672,13 @@ class _ArticleEditorMethods {
         if (badgeEl) badgeEl.hidden = true;
         const filteredAsins = this._artDrawerFilteredAsins();
         if (!filteredAsins.length) {
-            listHost.innerHTML = '<div class="art-drawer-empty">条件に合う本がありません</div>';
+            // 検索で0件の時だけ、検索の字を消すボタンを出す (イシュー#1189)
+            listHost.innerHTML = `<div class="art-drawer-empty"><p>条件に合う本がありません</p>${this._artDrawerQuery ? '<button type="button" id="art-drawer-clear" class="btn btn-secondary btn-small">検索の字を消す</button>' : ''}</div>`;
+            document.getElementById('art-drawer-clear')?.addEventListener('click', () => {
+                const search = this._artClearDrawerSearch();
+                this._artRenderDrawer();
+                if (search) search.focus();
+            });
             if (addAllBtn) addAllBtn.hidden = true;
             return;
         }
@@ -5774,20 +5719,30 @@ class _ArticleEditorMethods {
         return new Set();
     }
 
-    // 閾値超は confirmDialog で件数を明示して確認 (783冊の "all" 誤爆防止)。
+    // ART_ADD_CONFIRM_OVER 冊を超える時だけ、冊数を出して確かめる (783冊の "all" 誤爆防止)。引き出しのまとめて追加と、
+    // 本棚からの記事の作成 (イシュー#1189) が同じ線・同じ文で聞く。入れてよければ true
+    async _artConfirmAddMany(count) {
+        if (count <= ART_ADD_CONFIRM_OVER) return true;
+        return !!(await confirmDialog({
+            title: 'まとめて追加',
+            message: `表示中の${count}冊をまとめて追加します。よろしいですか？`,
+            okLabel: '追加する'
+        }));
+    }
+
+    // 引き出しの検索の字を空にする (描き直しは呼ぶ側)。返り値は検索の欄
+    _artClearDrawerSearch() {
+        const search = document.getElementById('art-drawer-search');
+        if (search) search.value = '';
+        this._artDrawerQuery = '';
+        return search;
+    }
+
     // 対象は _artDrawerFilteredAsins() = 棚選択+検索絞り込み後に表示中の本のみ。
     async _artOnDrawerAddAllClick() {
         const asins = this._artDrawerFilteredAsins();
         if (!asins.length) return;
-        const ADD_ALL_CONFIRM_THRESHOLD = 50;
-        if (asins.length > ADD_ALL_CONFIRM_THRESHOLD) {
-            const ok = await confirmDialog({
-                title: 'まとめて追加',
-                message: `表示中の${asins.length}冊をまとめて追加します。よろしいですか？`,
-                okLabel: '追加する'
-            });
-            if (!ok) return;
-        }
+        if (!(await this._artConfirmAddMany(asins.length))) return;
         this._artAddBooksToShelf(asins);
         // X3(イシュー#529・A-c): 本棚ブロックへの追加は「完了」を押すまで引き出しを閉じない。
         // 旧イシュー#165の自動クローズ(900px以下)はここで廃止する(単発クリック追加は元々閉じない経路のまま)。

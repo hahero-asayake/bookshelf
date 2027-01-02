@@ -1843,119 +1843,6 @@ test.describe('記事エディタ: 追加先ブロックの明示・まとめて
     });
 });
 
-// イシュー#133 項目6: 短/長トグルが何の話か分からない (本人指摘) への説明+メモ内容。
-// hover-only は使えないため、フォーカス/タッチでも同じ内容に到達できることを検証する。
-test.describe('記事エディタ: 短/長トグルの説明+メモ内容 (イシュー#133)', () => {
-    async function addShelfWithBooks(page, n) {
-        await addBlock(page, 'shelf', 'first');
-        const drawerItems = page.locator('#art-drawer-list .art-drawer-item');
-        const count = Math.min(n, await drawerItems.count());
-        for (let i = 0; i < count; i++) { await drawerItems.nth(i).click(); }
-        await closeArtSheet(page); // イシュー#770 (#759-1): PC の真ん中のシートの幕を閉じてから行の操作へ
-    }
-
-    test('キーボードフォーカスでツールチップが表示され、実際のメモ内容が入る。Escで閉じる', async ({ page }) => {
-        const errors = await bootApp(page);
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.click('#art-new');
-        await addShelfWithBooks(page, 2); // fixture: B000000001=メモ無, B000000002=memo:"テストメモ"
-
-        const item2 = page.locator('.art-shelf-item').nth(1); // B000000002
-        const shortToggle = item2.locator('.art-item-show-toggle[data-show-key="shortMemo"]');
-        await expect(shortToggle).toHaveAttribute('aria-describedby', 'art-item-tooltip');
-
-        await shortToggle.focus();
-        const tip = page.locator('#art-item-tooltip');
-        await expect(tip).toBeVisible();
-        await expect(tip).toContainText('ひとことを表示する');
-        await expect(tip).toContainText('テストメモ');
-
-        // Esc で閉じる (title 属性だけでなく、フォーカス経由でも同じ内容に到達できたことの確認込み)
-        await page.keyboard.press('Escape');
-        await expect(tip).toBeHidden();
-
-        // 評価トグル (fixture: B000000002 は rating:5) にフォーカス → 星5つ
-        // (本棚は長文メモを選べない・イシュー#238のため、shortMemo に続くもう一方の検証キーは
-        // 長文メモではなく評価にする)
-        const ratingToggle = item2.locator('.art-item-show-toggle[data-show-key="rating"]');
-        await ratingToggle.focus();
-        await expect(tip).toBeVisible();
-        await expect(tip).toContainText('評価を表示する');
-        await expect(tip).toContainText('★★★★★');
-
-        // blur でも消える (フォーカスが外れたら閉じる)
-        await ratingToggle.blur();
-        await expect(tip).toBeHidden();
-
-        expect(errors).toEqual([]);
-    });
-
-    test('ひとことが空の本は「ひとことなし」、評価がある本は星で内容が出る', async ({ page }) => {
-        const errors = await bootApp(page);
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.click('#art-new');
-        await addShelfWithBooks(page, 1); // B000000001 = 短文メモ無・rating:5 (fixture-userdata)
-
-        const item = page.locator('.art-shelf-item').first();
-        const tip = page.locator('#art-item-tooltip');
-
-        await item.locator('.art-item-show-toggle[data-show-key="shortMemo"]').focus();
-        await expect(tip).toContainText('ひとことなし');
-
-        await item.locator('.art-item-show-toggle[data-show-key="rating"]').focus();
-        await expect(tip).toContainText('★★★★★');
-
-        expect(errors).toEqual([]);
-    });
-
-    test('ホバーでもツールチップが表示される (フォーカス到達経路と同じ内容)', async ({ page }) => {
-        const errors = await bootApp(page);
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.click('#art-new');
-        await addShelfWithBooks(page, 2);
-
-        const shortToggle = page.locator('.art-shelf-item').nth(1).locator('.art-item-show-toggle[data-show-key="shortMemo"]');
-        await shortToggle.hover();
-        const tip = page.locator('#art-item-tooltip');
-        await expect(tip).toBeVisible();
-        await expect(tip).toContainText('テストメモ');
-
-        await page.mouse.move(0, 0);
-        await expect(tip).toBeHidden();
-
-        expect(errors).toEqual([]);
-    });
-});
-
-test.describe('記事エディタ: 短/長トグルのツールチップ タッチ到達 (390x844・タッチ有効, イシュー#133)', () => {
-    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-
-    test('tap すると一定時間ツールチップが表示され、トグルも実行される', async ({ page }) => {
-        const errors = await bootApp(page);
-        await page.evaluate(() => window.bookshelf.openPublishPagesModal());
-        await page.click('#art-new');
-        await addBlock(page, 'shelf', 'first');
-        await ensureDrawerSheetOpen(page); // イシュー#165: 900px以下はボトムシートを開かないと引き出しの本が見えない
-        await page.locator('#art-drawer-list .art-drawer-item').nth(1).click(); // B000000002
-        await closeDrawerSheetIfOpen(page); // 開いたままだとスクリムが後続のtap操作を遮る
-
-        const shortToggle = page.locator('.art-shelf-item').first().locator('.art-item-show-toggle[data-show-key="shortMemo"]');
-        await expect(shortToggle).not.toHaveClass(/is-on/);
-
-        await shortToggle.tap();
-        const tip = page.locator('#art-item-tooltip');
-        await expect(tip).toBeVisible();
-        await expect(tip).toContainText('テストメモ');
-        // tap はトグルも実行する (表示/非表示の切替と、内容を見る手掛かりを両立させる設計)
-        await expect(shortToggle).toHaveClass(/is-on/);
-
-        // 一定時間後に自動で消える (タッチには hover/focusout に相当する「離れる」操作が無いため)
-        await expect(tip).toBeHidden({ timeout: 4000 });
-
-        expect(errors).toEqual([]);
-    });
-});
-
 // 星(評価)トグル: 短文/長文メモと同じ仕組みに show.rating を乗せた (イシュー#135)。
 test.describe('記事エディタ: 星(評価)トグル (イシュー#135)', () => {
     async function addShelfWithBooks(page, n) {
@@ -2546,8 +2433,7 @@ test.describe('記事エディタ: ブロック内ボタンからの本追加3�
         await page.locator('.art-book-pick').first().click();
         await expect(page.locator('#art-drawer')).toHaveClass(/is-open/);
         // シート側に対象ブロックが明示される (Nielsen #1 可視性)
-        await expect(page.locator('#art-drawer-target-hint')).toContainText('差し替え対象');
-        await expect(page.locator('#art-drawer-target-hint')).toContainText('本ブロック');
+        await expect(page.locator('#art-drawer-target-hint')).toHaveText('追加先: 本ブロック');
 
         await page.waitForTimeout(400);
         await page.locator('#art-drawer-list .art-drawer-item').first().click();

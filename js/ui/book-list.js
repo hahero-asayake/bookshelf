@@ -173,8 +173,10 @@
     // 外側の<div class="art-drawer-item...">とdata-asin・titleは呼び出し側(_artRenderDrawer)が組む
     // (クリックハンドラ結線もそちら)。#430で決めたNEWバッジの撤去をここで反映し、以後は出さない。
     // opts: { inTarget: bool(入れ先ブロックに追加済み=緑「追加済み」), inArticle: bool(記事の他のブロックに✓入れた) }
+    // 題の下に著者名を1行 (同じ題の本を見分ける・イシュー#1189)。著者の無い本は行を足さない
     function drawerItemInnerHtml(book, opts = {}) {
         const title = book.title;
+        const author = [].concat(book.authors || book.author || []).join('、').trim();
         const cover = book.productImage ? `<img src="${esc(book.productImage)}" alt="">` : esc(title);
         const badge = opts.inTarget
             ? `<span class="art-drawer-item-added"><span class="h-icon" data-icon="check" data-icon-size="12"></span>追加済</span>`
@@ -182,7 +184,7 @@
                 ? `<span class="art-drawer-item-used"><span class="h-icon" data-icon="check" data-icon-size="12"></span>✓入れた</span>`
                 : '<span></span>';
         return `<div class="art-cover">${cover}</div>
-                <div class="art-drawer-item-title">${esc(title)}</div>
+                <div class="art-drawer-item-text"><div class="art-drawer-item-title">${esc(title)}</div>${author ? `<div class="art-drawer-item-author">${esc(author)}</div>` : ''}</div>
                 ${badge}`;
     }
 
