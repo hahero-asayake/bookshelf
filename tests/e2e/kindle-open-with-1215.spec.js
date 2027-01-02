@@ -1,5 +1,6 @@
 // 「Kindleで読む」の開き方を変えると、開いたままの本の詳細のリンクがすぐ替わり、編集中に打った字は残る (イシュー#1215)
 import { test, expect } from './helpers/test-base.js';
+import { openSettingsByClick } from './helpers/settings.js';
 import { readFileSync } from 'node:fs';
 
 const USERDATA = readFileSync(new URL('../fixtures/fixture-userdata.json', import.meta.url), 'utf-8');
@@ -24,9 +25,11 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
         await page.locator('#book-detail-pane input.edit-original-asin').fill('B0NEW00001');
         // 本の詳細を開いたまま、設定の「Kindle・読書ノート」へ移って選び、「戻る」で詳細へ戻る
         const pick = async (value) => {
-            await page.evaluate(() => window.bookshelf._openSettingsModal('setting-kindle-open-with'));
+            await openSettingsByClick(page, 'longmemo-section');
             await page.locator('#setting-kindle-open-with').selectOption(value);
-            await page.goBack();
+            await page.goBack(); // 節 → 一覧
+            await expect(page.locator('#setting-kindle-open-with')).toBeHidden();
+            await page.goBack(); // 一覧 → 本の詳細
             await expect(page.locator('#settings-modal')).not.toHaveClass(/show/);
         };
         await pick('app');
