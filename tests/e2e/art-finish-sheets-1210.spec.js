@@ -243,6 +243,9 @@ for (const vp of [PHONE, PC]) {
             await bootFaces(page, { articles: [longArticle()] });
             await openArticle(page);
             const s = await openSheet(page, 'look');
+            // 題の字の左端は、下の節の名前 (テンプレート) とそろう
+            const x = (sel) => s.locator(sel).first().evaluate((el) => { const g = document.createRange(); g.selectNodeContents(el); return Math.round(g.getBoundingClientRect().left); });
+            expect(await x('.art-add-sheet-hd')).toBe(await x('.art-lk-sec'));
             const top = () => page.frameLocator('#art-fin-frame').locator('.bk-cover').first().evaluate((el) => { const t = Math.round(el.getBoundingClientRect().top); return t >= 0 && t <= 40 ? '上' : t; });
             await expect.poll(top, { message: '開いた時' }).toBe('上');
             for (const q of ['[data-look-kind="layout"][aria-checked="false"]', '[data-look-kind="color"][aria-checked="false"]']) {

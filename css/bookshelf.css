@@ -8410,7 +8410,7 @@ body.plugin-dark :is(.art-fs-text-editor, #book-memo-modal) .cm-s-easymde :is(.c
 @media (min-width: 901px) {
     #art-look-sheet.is-look-list .art-add-sheet-panel { transform: none; bottom: auto; border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, .18);
         overflow-y: auto; max-width: none; padding: 0 6px 12px; }
-    #art-look-sheet.is-look-list .art-look-sheet-hd { margin-inline: -6px; padding-inline: 10px 6px; }
+    #art-look-sheet.is-look-list .art-look-sheet-hd { margin-inline: -6px; padding-inline: 6px; }
     #art-look-sheet.is-look-list .art-lk-lay, #art-look-sheet.is-look-list .art-lk-col { font-size: 13px; gap: 8px; }
 }
 /* ヘッダー: スマホは1行 (構成A・イシュー#276・②決裁2026-10-12)。
