@@ -126,7 +126,7 @@ class LocalFSAdapter extends StorageAdapter {
 
     async _write(path, text) {
         return StorageAdapter._enqueue(this._writeQueues, path, async () => {
-            const state = await this._compare(path, text);
+            const { state } = await this._compare(path, text);
             if (state === 'changed' || state === 'gone') {
                 // フォルダごと無い時は、他の場所の変更でなく「フォルダが無い」失敗 (NotFoundError) として返す
                 if (state === 'gone') await this._resolveDir(this._splitPath(path).dirParts, { create: true });
@@ -140,19 +140,19 @@ class LocalFSAdapter extends StorageAdapter {
     // 今の中身と控えを比べる。
     //   'same' = もう書きたい中身になっている / 'ok' = 書いてよい (控えのまま・自分の書きかけ・控えが無い)
     //   'gone' = 他の場所で消された / 'changed' = 他の場所で変えられた
-    // 止めた時に控えは動かさない＝読み直すまで何回でも止まる
+    // 止めた時に控えは動かさない＝読み直すまで何回でも止まる。now は比べた今の中身 (控えが無い時は読まない)
     async _compare(path, want) {
-        if (!this._known.has(path)) return 'ok';
+        if (!this._known.has(path)) return { state: 'ok' };
         const now = await this._readCurrent(path);
-        if (now === want) return 'same';
-        if (now === this._known.get(path)) return 'ok';
-        if (now === null) return 'gone';
-        return (this._pendingWrites.get(path) || []).includes(now) ? 'ok' : 'changed';
+        if (now === want) return { state: 'same', now };
+        if (now === this._known.get(path)) return { state: 'ok', now };
+        if (now === null) return { state: 'gone', now };
+        return { state: (this._pendingWrites.get(path) || []).includes(now) ? 'ok' : 'changed', now };
     }
 
-    _changedError(path) {
+    _changedError(path, conflicts) {
         console.error(`[LocalFSAdapter] ${path} は他の場所で内容が変わっている。上書きせず中断します`);
-        return new LocalRemoteChangedError(`${path} は他の場所で更新されています。内容を確認して保存し直してください。`, path);
+        return new LocalRemoteChangedError(`${path} は他の場所で更新されています。内容を確認して保存し直してください。`, path, conflicts);
     }
 
     // 照合せずに書き、控えを進める
@@ -243,20 +243,47 @@ class LocalFSAdapter extends StorageAdapter {
     async commitBatch() {
         const batch = this._batch || [];
         this._batch = null;
-        const states = await Promise.all(batch.map((e) => (e.stamp ? 'ok' : this._compare(e.path, e.op === 'delete' ? null : e.content))));
+        this.lastBatchMerged = null; // 項目ごとに合わせて書いたファイル { path: { local, merged } } (ハブと同じ・イシュー#1197)
+        const merged = {};
+        const bases = new Map(); // 合わせたファイルの、合わせる前の控え
+        const known = this._known;
+        const checks = await Promise.all(batch.map((e) => (e.stamp ? { state: 'ok' } : this._compare(e.path, e.op === 'delete' ? null : e.content))));
+        // 無いと分かっていたファイルを相手が先に作っていた時は、空を土台にして合わせる (ハブと同じ)
+        const baseOf = (e) => (known.get(e.path) === null ? '{}' : known.get(e.path));
+        batch.forEach((e, i) => {
+            if (checks[i].state !== 'changed' || e.op === 'delete') return;
+            const m = StorageAdapter.mergeRemoteChange(e.path, baseOf(e), e.content, checks[i].now);
+            if (m === null) return;
+            merged[e.path] = { local: e.content, merged: m };
+            bases.set(e.path, known.get(e.path));
+            checks[i].state = 'merged';
+        });
         // 相手が消したファイルは作り直す (失う中身が無い)。相手が変えたファイルを消す指示は、1回目は止め、2回目は消す。
         // この2つまで止めると、食い違いの箱で「上書き」を選んだ後も止まり続ける (loadAll が読まないファイルの控えは新しくならない・#1157)
-        const stopped = batch.filter((e, i) => states[i] === 'changed' && !(e.op === 'delete' && this._refusedDeletes.has(e.path)));
+        const stopped = batch.filter((e, i) => checks[i].state === 'changed' && !(e.op === 'delete' && this._refusedDeletes.has(e.path)));
         if (stopped.length > 0) {
             stopped.forEach((e) => { if (e.op === 'delete') this._refusedDeletes.add(e.path); });
-            throw this._changedError(stopped[0].path);
+            const first = stopped[0];
+            throw this._changedError(first.path, first.op === 'delete' ? []
+                : StorageAdapter.mergeConflicts(first.path, baseOf(first), first.content, checks[batch.indexOf(first)].now));
         }
-        for (const [i, e] of batch.entries()) {
-            await StorageAdapter._enqueue(this._writeQueues, e.path, async () => {
-                if (e.op === 'delete') await this._deleteRaw(e.path);
-                else await this._putRaw(e.path, e.content); // 中身が同じでも書く (前からの動き。飛ばすと、保存が途中で切れた時に切れる所が変わる)
-            });
+        try {
+            for (const e of batch) {
+                await StorageAdapter._enqueue(this._writeQueues, e.path, async () => {
+                    if (e.op === 'delete') await this._deleteRaw(e.path);
+                    else await this._putRaw(e.path, merged[e.path] ? merged[e.path].merged : e.content); // 中身が同じでも書く (前からの動き。飛ばすと、保存が途中で切れた時に切れる所が変わる)
+                });
+            }
+        } catch (err) {
+            // 途中で失敗した時、合わせた結果は手元に入らない。控えを合わせる前に戻し、次の保存でもう一度合わせる
+            // (合わせた中身を控えたままにすると、次の保存で手元の中身をそのまま書き、相手の変更を消す)
+            if (known === this._known) for (const [path, base] of bases) {
+                this._remember(path, base);
+                StorageAdapter.clearPending(this._pendingWrites, path);
+            }
+            throw err;
         }
+        if (bases.size > 0) this.lastBatchMerged = merged;
         return true;
     }
 
@@ -293,10 +320,11 @@ class LocalFSAdapter extends StorageAdapter {
 
 // この端末が最後に読んだ・書いた中身と、フォルダの今の中身が違う (他の端末・外のエディタが変えた)。上書きせずに止めた印
 class LocalRemoteChangedError extends Error {
-    constructor(message, path) {
+    constructor(message, path, conflicts = []) {
         super(message);
         this.name = 'LocalRemoteChangedError';
         this.path = path;
+        this.conflicts = conflicts; // 両方が違う値にした項目 (StorageAdapter.mergeConflicts・イシュー#1197)
     }
 }
 

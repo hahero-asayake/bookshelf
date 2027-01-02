@@ -41,10 +41,11 @@ class GitHubValidationError extends Error {
 }
 
 class GitHubRemoteChangedError extends Error {
-    constructor(message, path) {
+    constructor(message, path, conflicts = []) {
         super(message);
         this.name = 'GitHubRemoteChangedError';
         this.path = path;
+        this.conflicts = conflicts; // 両方が違う値にした項目 (StorageAdapter.mergeConflicts・イシュー#1197)
     }
 }
 
@@ -384,6 +385,7 @@ class GitHubAdapter extends StorageAdapter {
     }
 
     async commitBatch(message) {
+        this.lastBatchMerged = null; // 項目ごとに合わせて書いたファイル { path: { local, merged } } (ハブと同じ・イシュー#1197)
         if (!this._batch || this._batch.length === 0) {
             this._batch = null;
             return null;
@@ -419,7 +421,9 @@ class GitHubAdapter extends StorageAdapter {
         }
 
         // 2''. 古い版のまま上書きしない (イシュー#616)。土台は最新の head なので、そのまま書くと他の端末の変更を黙って消す
-        await this._assertBatchNotStale(baseTreeSha, entries);
+        // 別々の項目の変更なら合わせた中身に差し替わる (合わせた分は merged に入る・イシュー#1197)
+        const merged = {};
+        await this._assertBatchNotStale(baseTreeSha, entries, merged);
 
         // 3. Tree entries 構築 (put = blob 作成, delete = sha:null)
         const treeEntries = [];
@@ -468,7 +472,9 @@ class GitHubAdapter extends StorageAdapter {
         if (!newCommitRes.ok) throw this._batchError(newCommitRes, 'create commit');
 
         // 6. Ref を更新 (force: false = 楽観ロック)。送る前に put の中身を「結果待ち」に記録し、応答を受けたら消す (イシュー#771)
-        for (const w of written) StorageAdapter.notePending(this._pendingWrites, w.path, w.content);
+        // 合わせた中身は記録しない: 応答が消えた後に「自分の送信」と見ると、次の保存で手元の中身 (相手の変更が入っていない) を上書きする。
+        // 記録しなければ、次の保存でもう一度合わせる (イシュー#1197)
+        for (const w of written) if (!merged[w.path]) StorageAdapter.notePending(this._pendingWrites, w.path, w.content);
         for (const e of entries) StorageAdapter.bumpWriteGen(this._writeGens, e.path); // 読みの応答が控えを巻き戻さない (イシュー#771 H2)
         const updateRefRes = await StorageAdapter.fetchJSON(refUrl, {
             method: 'PATCH',
@@ -489,6 +495,8 @@ class GitHubAdapter extends StorageAdapter {
             if (e.op === 'delete') { this._shaCache.delete(e.path); this._lastKnownContent.delete(e.path); }
             else if (e.encoding === 'base64') { this._shaCache.delete(e.path); this._lastKnownContent.delete(e.path); }
         }
+        // 合わせた結果は、呼び手が手元の状態にも入れる (入れないと、次の保存で相手の変更を消す)
+        if (Object.keys(merged).length > 0) this.lastBatchMerged = merged;
         return newCommitRes.json.sha;
     }
 
@@ -498,9 +506,11 @@ class GitHubAdapter extends StorageAdapter {
      * 1件ずつの道で止めた後は sha の控えだけが無い＝中身で比べる (イシュー#1157)。
      * sha が違えば最新の中身を取り、ハブのまとめ保存 (hub-adapter.js の batch 412) と同じ3通りで決める:
      *   望む中身と同じ → 書いても同じなのでそのまま / 自分の知っている中身と同じ → sha の覚え違いだけなのでそのまま /
-     *   どちらでもない (他の端末が中身を変えた・消した) → 上書きせず GitHubRemoteChangedError
+     *   どちらでもない (他の端末が中身を変えた・消した) → 別々の項目の変更なら合わせて、その entry の中身を差し替える (イシュー#1197・
+     *     判定はハブと同じ StorageAdapter.mergeRemoteChange)。合わせられなければ上書きせず GitHubRemoteChangedError
+     * @param {Object<string,{local:string,merged:string}>} mergedOut 合わせたファイルをここに入れる
      */
-    async _assertBatchNotStale(baseTreeSha, entries) {
+    async _assertBatchNotStale(baseTreeSha, entries, mergedOut) {
         const known = entries.filter(e => e.op === 'put' && !e.stamp && e.encoding !== 'base64'
             && (this._shaCache.has(e.path) || this._versionLost(e.path)));
         if (known.length === 0) return;
@@ -524,8 +534,15 @@ class GitHubAdapter extends StorageAdapter {
                 this._lastKnownContent.set(e.path, latest);
                 continue;
             }
+            const merged = StorageAdapter.mergeRemoteChange(e.path, knownContent, e.content, latest);
+            if (merged !== null) {
+                mergedOut[e.path] = { local: e.content, merged };
+                e.content = merged;
+                continue;
+            }
             console.error(`[GitHubAdapter] ${e.path} はリモートで内容が変わっている。上書きせず中断します`);
-            throw new GitHubRemoteChangedError(`${e.path} は他の場所で更新されています。内容を確認して保存し直してください。`, e.path);
+            throw new GitHubRemoteChangedError(`${e.path} は他の場所で更新されています。内容を確認して保存し直してください。`, e.path,
+                StorageAdapter.mergeConflicts(e.path, knownContent, e.content, latest));
         }
     }
 

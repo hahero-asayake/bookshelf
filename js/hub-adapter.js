@@ -49,10 +49,11 @@ class HubConflictError extends Error {
 // (イシュー#374・案D)。盲目的に上書きしない防波堤であり、HubConflictError (本当の競合=リトライ
 // してもなお412) とは区別する。
 class HubRemoteChangedError extends Error {
-    constructor(message, path) {
+    constructor(message, path, conflicts = []) {
         super(message);
         this.name = 'HubRemoteChangedError';
         this.path = path;
+        this.conflicts = conflicts; // 両方が違う値にした項目 (StorageAdapter.mergeConflicts・イシュー#1197)
     }
 }
 
@@ -464,7 +465,8 @@ class HubStorageAdapter extends StorageAdapter {
             return next;
         }
         console.error(`[HubStorageAdapter] ${e.path} はリモートで内容が変わっている。上書きせず中断します`);
-        throw new HubRemoteChangedError(`${e.path} は他の場所で更新されています。内容を確認して保存し直してください。`, e.path);
+        const conflicts = e.op === 'put' ? StorageAdapter.mergeConflicts(e.path, baseContent, wantContent, latestContent) : [];
+        throw new HubRemoteChangedError(`${e.path} は他の場所で更新されています。内容を確認して保存し直してください。`, e.path, conflicts);
     }
 
     // ===== 公開 (共有ハブへのサイト投稿, ADR-033) =====

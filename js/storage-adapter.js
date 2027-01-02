@@ -230,25 +230,59 @@ class StorageAdapter {
 
     /**
      * 同じファイルを相手が別の項目で変えていた時に、項目ごとに3者で合わせる (イシュー#612・ADR-163)。判定はここ1か所
-     * (ハブのまとめ保存から使う。GitHub からも同じ形で呼べる)。対象は StorageAdapter.MERGEABLE_PATHS のファイルだけ。
+     * (ハブ・GitHub・この端末のフォルダのまとめ保存から使う・イシュー#1197)。対象は StorageAdapter.MERGEABLE_PATHS のファイルだけ。
      *   base = 自分が最後に読んだ・書いた中身 / local = これから書く中身 / remote = 保存先の今の中身 (どれも JSON の文字列)
      * 項目 (入れ子のオブジェクトのキー) ごとに、片方だけが変えていればその値を、両方が同じ値にしていればその値を採る。
      * 両方が同じ項目を違う値に変えていたら合わせられない＝null (呼び出し元は今までどおり衝突として扱う)。配列は1つの値として比べる。
      * @returns {string|null} 合わせた JSON (JSON.stringify(v, null, 2))。合わせられない・対象外なら null
      */
     static mergeRemoteChange(path, base, local, remote) {
+        const docs = StorageAdapter._mergeDocs(path, base, local, remote);
+        if (!docs) return null;
+        const m = StorageAdapter._merge3(...docs.plain);
+        if (!m.ok) return null;
+        return JSON.stringify(docs.NF ? docs.NF.attachMergedDates(m.value, docs.l, docs.r) : m.value, null, 2);
+    }
+
+    // 合わせる3つの中身を読む。plain は合わせ・比べに使う形。notes.json は日付の欄 (ratedAt・memoAt) を外して合わせ、合わせた後に付け直す
+    // (日付だけを理由にぶつけない・古い版が落とした日付を手元から戻す。イシュー#853)。対象外・読めない中身なら null
+    static _mergeDocs(path, base, local, remote) {
         if (!StorageAdapter.MERGEABLE_PATHS.includes(path)) return null;
         if (typeof base !== 'string' || typeof local !== 'string' || typeof remote !== 'string') return null;
         let b, l, r;
         try { b = JSON.parse(base); l = JSON.parse(local); r = JSON.parse(remote); } catch (_) { return null; }
-        // notes.json は日付の欄 (ratedAt・memoAt) を外して合わせ、合わせた後に付け直す
-        // (日付だけを理由にぶつけない・古い版が落とした日付を手元から戻す。イシュー#853)
-        const NF = (path === 'private/notes.json' && typeof window !== 'undefined') ? window.NoteFields : null;
-        const m = NF
-            ? StorageAdapter._merge3(NF.withoutDates(b), NF.withoutDates(l), NF.withoutDates(r))
-            : StorageAdapter._merge3(b, l, r);
-        if (!m.ok) return null;
-        return JSON.stringify(NF ? NF.attachMergedDates(m.value, l, r) : m.value, null, 2);
+        const NF = (path === 'private/notes.json' && typeof window !== 'undefined' && window.NoteFields) || null;
+        return { NF, l, r, plain: NF ? [b, l, r].map((d) => NF.withoutDates(d)) : [b, l, r] };
+    }
+
+    /**
+     * mergeRemoteChange が合わせられなかった時に、両方が違う値にした項目の一覧を返す (イシュー#1197)。食い違いの箱に、何がぶつかったかを出すため。
+     * 止めたエラー (…RemoteChangedError) の conflicts に載せる。引数は mergeRemoteChange と同じ
+     * @returns {Array<{asin:string, field:(string|null)}|{key:string}>} notes.json は本の番号と欄の名前 (field が null＝本の行ごと)・
+     *   settings.json は項目の名前 (入れ子なら外側の名前)。合わせられる・対象外・土台が無い時は空
+     */
+    static mergeConflicts(path, base, local, remote) {
+        const docs = StorageAdapter._mergeDocs(path, base, local, remote);
+        if (!docs) return [];
+        const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+        const keysOf = (l, r) => [...new Set([...Object.keys(l || {}), ...Object.keys(r || {})])];
+        const clash = (b, l, r, k) => !StorageAdapter._merge3((b || {})[k], (l || {})[k], (r || {})[k]).ok;
+        const [b, l, r] = docs.plain;
+        if (!isObj(l) || !isObj(r)) return [];
+        const top = keysOf(l, r).filter((k) => clash(b, l, r, k));
+        if (path !== 'private/notes.json') return top.map((key) => ({ key }));
+        return top.flatMap((key) => {
+            const [bn, ln, rn] = [b, l, r].map((d) => (d || {})[key]);
+            if (key !== 'notes' || !isObj(ln) || !isObj(rn)) return [{ key }];
+            return keysOf(ln, rn).filter((asin) => clash(bn, ln, rn, asin)).flatMap((asin) => {
+                const [bo, lo, ro] = [bn, ln, rn].map((d) => (d || {})[asin]);
+                const fields = keysOf(lo, ro);
+                // 片方が欄を全部空にして本の行が無くなった時は、欄ごとにはぶつかっていなくても合わせは止まる → 違っている欄を全部載せる
+                const hit = fields.filter((f) => clash(bo, lo, ro, f));
+                const named = hit.length ? hit : fields.filter((f) => JSON.stringify((lo || {})[f]) !== JSON.stringify((ro || {})[f]));
+                return named.length ? named.map((field) => ({ asin, field })) : [{ asin, field: null }];
+            });
+        });
     }
 
     static _merge3(b, l, r) {
