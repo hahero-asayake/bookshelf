@@ -6,7 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import {
     ADDED, asinOf, prepare, login, checkConsent, applyHub, box, star, addBook, typeBook, shownBooks, settle, destination,
-    toastsOf, contentsOf, ratingIn, sentOf, fillAccount, switchToB, openTab
+    toastsOf, contentsOf, filesOf, ratingIn, sentOf, fillAccount, switchToB, switchAccount, openSection, openTab
 } from './helpers/login-destination.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest } from './helpers/gate-github.js';
@@ -187,6 +187,34 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             await star(page, asinOf('B', 2));
             await expect.poll(() => ratingIn(hub, asinOf('B', 2)), WAIT).toBe(4);
             expect(contentsOf(hub).books, 'アカウントの本').toEqual(before.books);
+        });
+
+        test('替わった: 別のタブで別のアカウントに入り直した後、除外した本の［元に戻す］を押しても、戻したと言わず、どちらのアカウントにも端末にも書かない', async ({ page }) => {
+            const { hub } = await prepare(page, { mark: 'same', account: 'data', extras: true });
+            const out = asinOf('A', 5);
+            hub.files.set('private/exclusions.json', { content: JSON.stringify({ excludedASINs: [out] }), etag: '"ex-a"' });
+            const old = await openTab(page, hub);
+            await checkConsent(old);
+            await login(page);
+            await decided(page);
+            const filesA = switchAccount(hub, 'B', new Map());
+            fillAccount(hub, 'B', 3);
+            const inA = () => [...filesA].map(([p, f]) => [p, f.content]);
+            const beforeA = inA();
+            await old.locator('#account-gsi-button .gis-mock-button').click();
+            await settle(old);
+            const before = filesOf(hub), device = await deviceCopy(page);
+            await openSection(page, 'library-section');
+            await page.locator('#show-exclusions').click();
+            const restore = page.locator(`#exclusions-modal .unexclude-btn[data-asin="${out}"]`);
+            await restore.click();
+            await expect(moved(page), '保存を止めている知らせ').toBeVisible(WAIT);
+            await page.waitForTimeout(3000);
+            await expect(restore, '除外した本の一覧に残る').toBeVisible();
+            expect((await toastsOf(page)).filter((t) => t.includes('元に戻しました')), '「元に戻しました」と言わない').toEqual([]);
+            expect(filesOf(hub), '入り直したアカウントの全部のファイル').toEqual(before);
+            expect(inA(), '前のアカウントの全部のファイル').toEqual(beforeA);
+            expect(await deviceCopy(page), '端末の控え').toEqual(device);
         });
 
         test('タブ2つで同じアカウント: 知らせは出ず、どちらの星も届く', async ({ page }) => {

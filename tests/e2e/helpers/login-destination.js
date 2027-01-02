@@ -184,7 +184,7 @@ export async function prepare(page, { mark, device = {}, ownBooks = 5, extras = 
     return { hub, gate };
 }
 
-async function openSection(page, cat) {
+export async function openSection(page, cat) {
     if (!(await page.locator('#settings-modal').isVisible())) await openSettingsByClick(page);
     if (await page.locator('#settings-back').isVisible()) await page.locator('#settings-back').click();
     await page.locator(`#settings-master .settings-cat[data-cat="${cat}"]`).click();
