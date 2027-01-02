@@ -166,7 +166,8 @@ class BookshelfPluginLoader {
         );
         if (missing.length === 0) return;
 
-        // id ごとに1まとまり (manifest.json・index.js・.seed)。1個の書き込みが落ちても残りの標準は入る (イシュー#812・storage.syncGroups)
+        // id ごとに1まとまり (index.js・.seed・manifest.json)。1個の書き込みが落ちても残りの標準は入る (イシュー#812・storage.syncGroups)。
+        // manifest.json は最後＝途中で切れた物を「入っている」と読まず、次の起動で入れ直す (イシュー#1208)
         const groups = [];
         for (const id of missing) {
             try {
@@ -176,10 +177,10 @@ class BookshelfPluginLoader {
                 ]);
                 const seed = await BookshelfPluginLoader._buildSeedText(manifestText, indexText);
                 groups.push({ key: id, entries: [
-                    { op: 'put', path: `plugins/${id}/manifest.json`, data: manifestText, kind: 'text' },
                     { op: 'put', path: `plugins/${id}/index.js`, data: indexText, kind: 'text' },
-                    { op: 'put', path: `plugins/${id}/.seed`, data: seed, kind: 'text' }
-                ] });
+                    { op: 'put', path: `plugins/${id}/.seed`, data: seed, kind: 'text' },
+                    { op: 'put', path: `plugins/${id}/manifest.json`, data: manifestText, kind: 'text' }
+                ], files: { 'index.js': indexText, '.seed': seed, 'manifest.json': manifestText } });
             } catch (e) {
                 console.warn(`[pluginLoader] 標準機能 "${id}" のシード取得に失敗:`, e);
             }
@@ -188,7 +189,8 @@ class BookshelfPluginLoader {
 
         let res;
         try {
-            res = await this.app.storage.syncGroups(groups, { message: 'chore(plugin): seed standard plugins' });
+            res = this.app.syncMethod === 'local' ? await this._seedToFolder(groups)
+                : await this.app.storage.syncGroups(groups, { message: 'chore(plugin): seed standard plugins' });
         } catch (e) {
             // 流し直さない失敗 (衝突・認証・通信が無い等) とまとまりが1つの時は、今と同じく全部が入らない
             console.warn('[pluginLoader] 標準機能シードの書き込みに失敗:', e);
@@ -197,6 +199,17 @@ class BookshelfPluginLoader {
         // 見せ方は console.warn だけ (今と同じ)。入らなかった id は次の起動で補う
         for (const f of res.failed) console.warn(`[pluginLoader] 標準機能シードの書き込みに失敗: "${f.key}"`, f.error);
         if (res.ok.length > 0) this._installed = null; // キャッシュ無効化 → 直後の listInstalledPlugins/loadEnabledPlugins が新規分を拾う
+    }
+
+    // フォルダは1つずつ書くので、拡張を足す時と同じ口で、id ごとに全部か0かにする (イシュー#1208)。書けないまま残った空の manifest.json は
+    // 「在るが読めない」と読まれ、次の起動でも入れ直されないため
+    async _seedToFolder(groups) {
+        const res = { ok: [], failed: [] };
+        for (const { key, files } of groups) {
+            try { await this._writePluginFiles(key, files, 'chore(plugin): seed standard plugins'); res.ok.push(key); }
+            catch (error) { res.failed.push({ key, error }); }
+        }
+        return res;
     }
 
     // ===== 標準機能の更新の判定・受け入れ (イシュー#815・07 L563「標準も明示同意」) =====

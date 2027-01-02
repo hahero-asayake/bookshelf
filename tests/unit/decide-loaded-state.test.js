@@ -22,13 +22,18 @@ const OLD = { exportDate: '2026-11-14T08:00:00.000Z', stamp: '2026-11-14T08:00:0
 const NEW = { exportDate: '2026-11-14T08:00:05.000Z', stamp: '2026-11-14T08:00:05.001Z-new' };
 const OTHER = { exportDate: '2026-11-14T08:00:09.000Z', stamp: '2026-11-14T08:00:09.001Z-other' };
 
+await import('../../js/sync-config.js');
+
 let App;
+let RealApp; // 保存先の設定を本物の SyncConfigManager で読む (イシュー#1208)
 beforeAll(() => {
     // vitest はリポジトリ直下で動く (jsdom では import.meta.url が file: でない)
     const src = fs.readFileSync(path.resolve(process.cwd(), 'js/bookshelf.js'), 'utf8');
     const body = ['_sameSyncVersion', '_localCounts', '_localHasData', '_loadedIsBlank', '_decideLoadedState'].map((n) => methodSource(src, n)).join('\n');
-    const SyncConfigManager = { conflict: () => false };
-    App = new Function('SyncConfigManager', `return class { ${body} }`)(SyncConfigManager);
+    const SyncConfigManager = { conflict: () => false, pendingSwitch: () => null };
+    const make = new Function('SyncConfigManager', `return class { ${body} }`);
+    App = make(SyncConfigManager);
+    RealApp = make(window.SyncConfigManager);
 });
 
 /** 未反映の印あり・控え (前の版) と書きかけ (新しい版) がある端末で、保存先が remote の版だった時の決め方 */
@@ -126,6 +131,35 @@ describe('_decideLoadedState: 版の控えが無い時 (初めての読込・イ
         expect(decideNoBase({ shelves: [ALL, MINE], remoteShelves: [{ slug: 'all' }, { slug: 'other' }], pending: true })).toBe('ask');
         expect(decideNoBase({ books: [BOOK], remoteNotes: { B0X: { memo: 'm' } }, pending: true })).toBe('ask');
     });
+});
+
+// イシュー#1208: GitHub・フォルダでも、保存先を変えた直後 (切り替えの控えが在る) で、どの保存先とも合わせた印が無く、端末に物が在れば聞く
+describe('_decideLoadedState: 保存先を変えた直後 (イシュー#1208)', () => {
+    const BOOK = { asin: 'B0TEST0001', title: '本' };
+    const GH = { owner: 'o', repo: 'r', branch: 'main', basePath: '' };
+    function decide(method, { switching = true, mark = null, books = [BOOK], remoteBooks = [BOOK] } = {}) {
+        localStorage.clear();
+        const app = new RealApp();
+        app.userData = { notes: {}, bookshelves: [], settings: {} };
+        app.books = books;
+        app.syncMethod = method;
+        app.syncConfig = { method, github: GH };
+        app._readSyncBase = () => null;
+        localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local', github: GH }));
+        if (switching) window.SyncConfigManager.setMethod(method, undefined, method === 'local' ? { via: 'apply', folder: 'X' } : { via: 'apply' });
+        else localStorage.setItem('bookshelf_sync', JSON.stringify({ method, methodChosen: true, github: GH }));
+        if (mark) localStorage.setItem('virtualBookshelf_syncBase', JSON.stringify({ target: mark, exportDate: '2026-11-14T08:00:00.000Z' }));
+        return app._decideLoadedState({ library: { exportDate: '2026-11-14T08:00:00.000Z', books: remoteBooks }, bookshelvesMeta: { bookshelves: [] }, notes: {}, syncStamp: null });
+    }
+    for (const method of ['github', 'local']) {
+        it(`${method}: 3つそろった時だけ聞く (ask)`, () => {
+            expect(decide(method)).toBe('ask');
+            expect(decide(method, { switching: false }), 'ふだんの読込').toBe('remote');
+            expect(decide(method, { mark: 'hub|https://x|u1' }), '別の保存先と合わせた端末').toBe('remote');
+            expect(decide(method, { books: [] }), '端末に何も無い').toBe('remote');
+            expect(decide(method, { remoteBooks: [] }), '保存先が空').toBe('local');
+        });
+    }
 });
 
 // イシュー#940: 読みが始まった後に保存が届いた・読みの途中で保存先が替わった時の決め方。

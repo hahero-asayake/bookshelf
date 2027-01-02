@@ -4284,9 +4284,10 @@ class VirtualBookshelf {
             const localHasData = this._localHasData();
             const remoteEmpty = this._loadedIsBlank(state);
             if (remoteEmpty) return localHasData ? 'local' : 'remote';
-            // Asayake アカウントで、端末がどの保存先とも合わせた事が無い (印が無い) 時は、未反映の印を見ずに聞く。
-            // 端末の物を、黙ってアカウントの中身に置き換えない (イシュー#1166・N-3 の (d1))。印が別の時と GitHub・フォルダは今の式
-            if (this.syncMethod === 'hub' && SyncConfigManager.destinationMark((this.syncConfig || {}).hub) === 'none') return localHasData ? 'ask' : 'remote';
+            // 端末がどの保存先とも合わせた事が無い (印が無い) 時は、未反映の印を見ずに聞く。端末の物を、黙って保存先の中身に置き換えない。
+            // Asayake アカウントはいつも (イシュー#1166・N-3 の (d1))。GitHub・フォルダは、保存先を変えた直後 (切り替えの控えが在る) だけ
+            // (イシュー#1208)＝前から使っている人が開いただけでは聞かない。印が別の時は、下の式
+            if ((this.syncMethod === 'hub' || SyncConfigManager.pendingSwitch()) && SyncConfigManager.destinationMark((this.syncConfig || {}).hub) === 'none') return localHasData ? 'ask' : 'remote';
             return (pending && localHasData) ? 'ask' : 'remote';
         }
         if (!pending) return 'remote';

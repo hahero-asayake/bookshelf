@@ -38,7 +38,11 @@ function folder(files, cap) {
                 }
             };
         },
-        removeEntry: async (name) => { if (!m.delete(prefix + name)) throw missing(); }
+        removeEntry: async (name) => { if (!m.delete(prefix + name)) throw missing(); },
+        entries: async function* () {
+            const names = new Map([...m.keys()].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length).split('/')).map(([n, ...rest]) => [n, rest.length > 0]));
+            for (const [n, isDir] of names) yield [n, { kind: isDir ? 'directory' : 'file', name: n }];
+        }
     });
     return { m, handle: dir('') };
 }
@@ -86,6 +90,24 @@ describe('_writePluginFiles (フォルダ)', () => {
         const order = vi.spyOn(loader.app.storage, 'syncBatch');
         await loader._writePluginFiles('p', next, 'm');
         expect(order.mock.calls[0][0].map((e) => e.path)).toEqual(['plugins/p/index.js', 'plugins/p/data/extra.txt', 'plugins/p/manifest.json']);
+    });
+    it('公式のプラグインを初めて入れる途中で空きが尽きても、途中の物は残らず、空きが戻った次の起動で全部入る', async () => {
+        const IDS = BookshelfPluginLoader.STANDARD_PLUGIN_IDS;
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        for (let free = 0; free < 2500; free += 50) {
+            const cap = { value: 2 + free };
+            const { files, loader } = open({ 'private/library.json': '{}' }, cap);
+            loader._fetchSeedFile = async (id, f) => (f === 'manifest.json' ? JSON.stringify({ id, version: '1.0.0' }) : `// ${id} ${'x'.repeat(60)}`);
+            await loader.ensureStandardPlugins();
+            const read = async () => (await loader.listInstalledPlugins({ refresh: true })).map((p) => p.id);
+            const first = await read();
+            for (const id of IDS) expect(['index.js', '.seed', 'manifest.json'].filter((f) => files.has(`plugins/${id}/${f}`)), `空き ${free} ${id}`).toHaveLength(first.includes(id) ? 3 : 0);
+            expect([...loader.unreadableIds], `空き ${free}`).toEqual([]);
+            if (free === 0) expect(first).toEqual([]);
+            cap.value = 1e6;
+            await loader.ensureStandardPlugins();
+            expect((await read()).sort(), `空き ${free} の次の起動`).toEqual([...IDS].sort());
+        }
     });
     it('書く前に他の場所で変わって止まった時は、相手の中身に触らない', async () => {
         const { files, loader } = open(P({ 'manifest.json': 'm', 'index.js': 'i' }), { value: 1000 });

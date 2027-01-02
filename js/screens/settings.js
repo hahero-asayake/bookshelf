@@ -165,7 +165,7 @@ class _SettingsMethods {
         });
         // 欄に打った名前は、そのまま「変更を適用」で使う。一覧で選んだ階層は「このフォルダを指定」で欄に入る
         const basePathInput = document.getElementById('github-base-path');
-        if (basePathInput) basePathInput.addEventListener('input', () => { this._basepathTyped = true; this._reflectBasePathNow(); });
+        if (basePathInput) basePathInput.addEventListener('input', () => { this._basepathTyped = true; this._reflectBasePathNow(); this._reflectGitHubUseRow(); });
 
         const upBtn = document.getElementById('basepath-up-btn');
         if (upBtn) upBtn.addEventListener('click', () => {
@@ -180,6 +180,7 @@ class _SettingsMethods {
             const input = document.getElementById('github-base-path');
             if (input && !this._basepathTyped) input.value = this._basepathCurrentPath || '';
             this._closeBasepathBrowser();
+            this._reflectGitHubUseRow();
         });
 
         // GitHub App インストールリンク
@@ -246,14 +247,26 @@ class _SettingsMethods {
         if (btn) { btn.setAttribute('aria-expanded', String(open)); btn.textContent = open ? '閉じる' : '選択'; }
     }
 
-    // 「保存先を GitHub に変更」の行。リポジトリを選ぶまでは押せない (理由を出す)
+    // 欄で選んでいるリポジトリ・ブランチ・フォルダが、どれも今の保存先と同じか (イシュー#1208)。ブランチの一覧を読んでいる間・読めない時は、ブランチは今のまま
+    _gitHubFormIsCurrent() {
+        const cfg = SyncConfigManager.load();
+        const g = cfg.github || {};
+        if (cfg.method !== 'github' || !SyncConfigManager.isConfigured()) return false;
+        const form = this._collectGitHubRepoForm();
+        const branch = document.getElementById('github-branch-select')?.value;
+        const dir = (p) => (p || '').replace(/^\/+|\/+$/g, ''); // アダプタと同じ読み方
+        return form.owner === g.owner && form.repo === g.repo && (!branch || branch === (g.branch || 'main')) && dir(form.basePath) === dir(g.basePath);
+    }
+
+    // 「保存先を GitHub に変更」の行。リポジトリを選ぶまでと、今の保存先と同じ間は押せない (理由を出す)
     _reflectGitHubUseRow() {
         const btn = document.getElementById('github-save-repo-btn');
         const status = document.getElementById('github-status');
         const ready = !!(document.getElementById('github-repo-select') || {}).value;
-        if (btn) btn.setAttribute('aria-disabled', String(!ready));
+        const current = ready && this._gitHubFormIsCurrent();
+        if (btn) btn.setAttribute('aria-disabled', String(!ready || current));
         if (status) status.textContent = !ready ? 'リポジトリの選択が必要です。'
-            : SyncConfigManager.load().method === 'github' ? '現在の保存先は「GitHub」です。' : '適用後、保存先が GitHub に変わります。';
+            : current ? '現在の保存先は「GitHub」です。' : '適用後、保存先が GitHub に変わります。';
     }
 
     // 「保存先をこの端末のフォルダに変更」の行と、選んだフォルダの名前 (イシュー#1208)。フォルダを選ぶまでは押せない (理由を出す)
@@ -595,6 +608,8 @@ class _SettingsMethods {
                 branchSel.appendChild(o);
             }
             if (!preferBranch && defaultBranch) branchSel.value = defaultBranch;
+            branchSel.onchange = () => this._reflectGitHubUseRow();
+            this._reflectGitHubUseRow();
         } catch (e) {
             branchSel.innerHTML = '<option value="">選択不可</option>';
             const status = document.getElementById('github-status');
@@ -1576,6 +1591,7 @@ class _SettingsMethods {
             if (status) status.textContent = 'リポジトリの選択が必要です。';
             return;
         }
+        if (this._gitHubFormIsCurrent()) return; // 今の保存先と同じ: 変える物が無い (_reflectGitHubUseRow)
         if (status) status.textContent = '接続を確認中';
         try {
             const adapter = new GitHubAdapter({ ...repo, token });

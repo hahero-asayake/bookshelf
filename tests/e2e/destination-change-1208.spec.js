@@ -32,6 +32,10 @@ async function chooseGitHub(page, gh) {
     await page.locator('#github-repo-select').selectOption(`${gh.owner}/${gh.repo}`, WAIT);
     await expect(page.locator('#github-branch-select')).toHaveValue('main');
 }
+/** どの保存先とも合わせた印も、未反映の印も無い端末にする (印ができる前から使っている人・端末に本3冊) */
+const dropMarks = (page) => page.evaluate(() => { localStorage.removeItem('virtualBookshelf_syncBase'); localStorage.removeItem('virtualBookshelf_pendingSync'); });
+const deviceBooks = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('virtualBookshelf_library')).books.map((b) => b.asin).sort());
+const A3 = [1, 2, 3].map((i) => asinOf('A', i));
 const applyGitHub = (page) => page.locator('#github-save-repo-btn').click();
 
 for (const [width, height] of WIDTHS) test.describe(`幅${width}`, () => {
@@ -134,6 +138,79 @@ test.describe('幅1280', () => {
         expect(sentGitHub(gh), '選ぶ前に送った数').toBe(0);
     });
 
+    /** 印の無い端末 (本3冊) から、中身の在る GitHub へ変え、選ぶ窓が出た所まで */
+    async function unmarkedToGitHub(page) {
+        await recordNotices(page);
+        const gh = await connectGitHub(page, { data: true });
+        await bootAccount(page, { own: 3, github: connection(gh) });
+        await logout(page);
+        await dropMarks(page);
+        await chooseGitHub(page, gh);
+        await applyGitHub(page);
+        await expect(conflict(page)).toBeVisible(WAIT);
+        expect(sentGitHub(gh), '選ぶ前に送った数').toBe(0);
+        expect(await deviceBooks(page), '選ぶ前の端末の本').toEqual(A3);
+        return { gh };
+    }
+    const inGitHub = (gh) => JSON.parse(readGitHubFileForTest(gh, 'private/library.json')).books.map((b) => b.asin).sort();
+
+    test('印の無い端末の本は、中身の在る GitHub へ変える時も選ぶ窓で聞く。書き出した後も窓が残り、閉じると何も送らず未設定に戻る', async ({ page }) => {
+        const { gh } = await unmarkedToGitHub(page);
+        const [file] = await Promise.all([page.waitForEvent('download'), conflict(page).locator('.cfm-export').click()]);
+        expect(file.suggestedFilename()).toContain('.json');
+        await expect(conflict(page)).toBeVisible(WAIT);
+        await page.keyboard.press('Escape');
+        await settle(page);
+        expect(await destination(page)).toBeNull();
+        expect(sentGitHub(gh)).toBe(0);
+        expect(await deviceBooks(page)).toEqual(A3);
+    });
+
+    test('印の無い端末から GitHub へ変え、「読み込む」を選ぶと GitHub の中身になり、GitHub は変わらない', async ({ page }) => {
+        const { gh } = await unmarkedToGitHub(page);
+        const before = inGitHub(gh);
+        await conflict(page).locator('.cfm-remote').click();
+        await shown(page, CHANGED.github);
+        await settle(page);
+        expect(await destination(page)).toBe('github');
+        expect(await deviceBooks(page)).toEqual(before);
+        expect(inGitHub(gh)).toEqual(before);
+    });
+
+    test('印の無い端末から GitHub へ変え、「上書き」を選ぶと、端末の本が GitHub に入る', async ({ page }) => {
+        const { gh } = await unmarkedToGitHub(page);
+        await conflict(page).locator('.cfm-local').click();
+        await shown(page, CHANGED.github);
+        await expect.poll(() => inGitHub(gh), WAIT).toEqual(A3);
+        expect(await deviceBooks(page)).toEqual(A3);
+    });
+
+    test('前から GitHub を使っていて印の無い人が開いただけでは、選ぶ窓は出ない。今の保存先と同じ間は［変更を適用］を押せず、替えると押せる', async ({ page }) => {
+        const gh = await connectGitHub(page, { data: true });
+        await bootAccount(page, { own: 3, github: { ...connection(gh), owner: gh.owner, repo: gh.repo } });
+        await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('bookshelf_sync')); c.method = 'github'; c.methodChosen = true; localStorage.setItem('bookshelf_sync', JSON.stringify(c)); localStorage.removeItem('virtualBookshelf_syncBase'); });
+        await page.reload();
+        await settle(page);
+        await expect(conflict(page)).toBeHidden();
+        expect(await boxesOf(page)).toEqual([]);
+        expect(await deviceBooks(page)).toEqual(inGitHub(gh));
+        await openSection(page, 'sync-section');
+        const use = page.locator('#github-save-repo-btn');
+        const row = page.locator('#github-status');
+        await expect(page.locator('#github-branch-select')).toHaveValue('main');
+        await expect(use).toHaveAttribute('aria-disabled', 'true');
+        await expect(row).toHaveText('現在の保存先は「GitHub」です。');
+        await use.click({ force: true }); // 押せない形のボタンでも、押した事は届く
+        await page.waitForTimeout(1500);
+        await expect(row).toHaveText('現在の保存先は「GitHub」です。');
+        await page.locator('#github-basepath-browse-btn').click();
+        await page.locator('#github-base-path').fill('my-books');
+        await expect(use).toHaveAttribute('aria-disabled', 'false');
+        await expect(row).toHaveText('適用後、保存先が GitHub に変わります。');
+        await page.locator('#github-base-path').fill('');
+        await expect(use).toHaveAttribute('aria-disabled', 'true');
+    });
+
     test('GitHub の鍵が違う時は、理由が出て、保存先は変わらない', async ({ page }) => {
         const gh = await connectGitHub(page);
         await bootAccount(page, { own: 3, github: connection(gh) });
@@ -197,6 +274,56 @@ test.describe('フォルダ', () => {
         await expect(conflict(page)).toBeVisible(WAIT);
         expect((await device(page))[0], '選ぶ前の端末の本').toBe(before[0][0]);
         expect(await folderFiles(page, 'X'), '選ぶ前のフォルダ').toEqual(before[1]);
+    });
+
+    /** 印の無い端末 (本3冊) から、中身の在るフォルダへ変え、選ぶ窓が出た所まで */
+    async function unmarkedToFolder(page) {
+        await boot(page);
+        await logout(page);
+        await dropMarks(page);
+        await fillFolder(page, 'X', 'B', 3);
+        const before = await folderFiles(page, 'X');
+        await pickFolder(page, 'X');
+        await applyFolder(page).click();
+        await expect(conflict(page)).toBeVisible(WAIT);
+        expect(await folderFiles(page, 'X'), '選ぶ前のフォルダ').toEqual(before);
+        expect(await deviceBooks(page), '選ぶ前の端末の本').toEqual(A3);
+        return before;
+    }
+    const B3 = [1, 2, 3].map((i) => asinOf('B', i));
+
+    test('印の無い端末の本は、中身の在るフォルダへ変える時も選ぶ窓で聞く。書き出した後も窓が残り、閉じると何も書かず未設定に戻る', async ({ page }) => {
+        const before = await unmarkedToFolder(page);
+        await Promise.all([page.waitForEvent('download'), conflict(page).locator('.cfm-export').click()]);
+        await expect(conflict(page)).toBeVisible(WAIT);
+        await page.keyboard.press('Escape');
+        await settle(page);
+        expect(await destination(page)).toBeNull();
+        expect(await folderFiles(page, 'X')).toEqual(before);
+        expect(await deviceBooks(page)).toEqual(A3);
+    });
+
+    test('印の無い端末からフォルダへ変え、「読み込む」を選ぶとフォルダの中身になり、その後に印の無いまま開いても窓は出ない', async ({ page }) => {
+        await unmarkedToFolder(page);
+        await conflict(page).locator('.cfm-remote').click();
+        await shown(page, CHANGED.local);
+        await settle(page);
+        expect(await destination(page)).toBe('local');
+        expect(await deviceBooks(page)).toEqual(B3);
+        expect(booksIn(await folderFiles(page, 'X'))).toEqual(B3);
+        await dropMarks(page); // 前からフォルダを使っていて、印の無い人
+        await page.reload();
+        await settle(page);
+        await expect(conflict(page)).toBeHidden();
+        expect(await deviceBooks(page)).toEqual(B3);
+    });
+
+    test('印の無い端末からフォルダへ変え、「上書き」を選ぶと、端末の本がフォルダに入る', async ({ page }) => {
+        await unmarkedToFolder(page);
+        await conflict(page).locator('.cfm-local').click();
+        await shown(page, CHANGED.local);
+        await expect.poll(async () => booksIn(await folderFiles(page, 'X')), WAIT).toEqual(A3);
+        expect(await deviceBooks(page)).toEqual(A3);
     });
 
     test('フォルダの窓を閉じた時は、何も変わらない', async ({ page }) => {
