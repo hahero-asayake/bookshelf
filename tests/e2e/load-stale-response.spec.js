@@ -7,6 +7,7 @@
 //  A2  ローカル: 起動の読みの途中に別のフォルダを選び、前のフォルダの読みが後から返る
 // 期待: 手元の編集が残り、続けて書いた後も保存先に残る。A2 は選び直したフォルダの短文メモが残る。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { HUB_BASE, createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, readGitHubFileForTest } from './helpers/gate-github.js';
@@ -51,14 +52,14 @@ async function writeMemo(page, memo, name = BOOK) {
     await memoBox(page).fill(memo);
 }
 
-/** 設定 → 蔵書 →「手動で追加」で本を1冊足す */
+/** 設定 → 蔵書 →「本を手動で追加」で本を1冊足す */
 async function addBookByUi(page, asin, title) {
     await openSettingsByClick(page, 'library-section');
     await page.locator('#add-book-manually').click();
     await page.locator('#manual-asin').fill(asin);
     await page.locator('#manual-title').fill(title);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAdded(page, asin, title);
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     for (let i = 0; i < 3 && await page.locator('#settings-modal').isVisible(); i++) await page.keyboard.press('Escape');

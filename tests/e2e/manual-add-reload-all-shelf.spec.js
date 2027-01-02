@@ -7,6 +7,7 @@
 import { readFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAddToast } from './helpers/manual-add.js';
 import { openArtSheetInternal, enterArtEdit } from './helpers/art-editor.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
@@ -47,7 +48,7 @@ async function addByHand(page, asin) {
     await page.locator('#manual-asin').fill(asin);
     await page.locator('#manual-title').fill(`手動追加の本 ${asin}`);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAddToast(page, `手動追加の本 ${asin}`);
 }
 
 async function closeAddAndSettings(page) {

@@ -111,7 +111,7 @@ async function expectSettingsStayedClosed(page) {
 }
 
 test.describe('イシュー#1128 閉じた時の戻るが着地する前に次の事が起きても、閉じた設定を開き直さない', () => {
-    test('① 「手動で追加」を×で閉じ、着地の前に Esc で設定を閉じる', async ({ page }) => {
+    test('① 「本を手動で追加」を×で閉じ、着地の前に Esc で設定を閉じる', async ({ page }) => {
         await boot(page);
         await openSettingsByClick(page, 'library-section');
         await page.locator('#add-book-manually').click();

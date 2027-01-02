@@ -1,4 +1,4 @@
-// イシュー#631: 日付だけを入れる欄 (本の詳細の編集モードの「購入日」・手動追加の「読み終えた日」) と、
+// イシュー#631: 日付だけを入れる欄 (本の詳細の編集モードの「購入日」・手動追加の「読了日」) と、
 // 取得日時 (acquiredTime・ミリ秒) の行き来を、閲覧の表示と同じ「端末のタイムゾーンの日付」で行うことを確かめる。
 //  - 欄を変えずに保存した時は acquiredTime を書き換えない (元の値をミリ秒まで保つ)
 //  - 欄を変えた時・手動追加で日付を入れた時は、その日付がそのまま閲覧に出る (保存値はその日の端末の0時)
@@ -6,6 +6,7 @@
 // 変えずに保存するだけで1日前になり、UTC より西のタイムゾーンではどの本も保存のたびに1日前になった。
 // タイムゾーンは describe ごとにテスト側で固定する (手元は JST・CI は UTC で動くため、固定しないと判定が環境で変わる)。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -58,7 +59,7 @@ const purchased = (page) => page.locator('#book-detail-pane .bd-meta-row', { has
 const dateField = (page, asin) => page.locator(`.edit-acquired-time[data-asin="${asin}"]`);
 const acquiredTimeOf = (page, asin) => page.evaluate((a) => window.bookshelf.books.find((b) => b.asin === a).acquiredTime, asin);
 
-// 手動追加 (設定 → 蔵書 → 手動で追加)。「読み終えた日」に日付を入れて追加し、開いた画面を閉じる
+// 手動追加 (設定 → 蔵書 → 本を手動で追加)。「読了日」に日付を入れて追加し、開いた画面を閉じる
 async function addManually(page, asin, title, date) {
     await page.evaluate(() => window.bookshelf.switchBookshelf('all'));
     await openSettingsByClick(page, 'library-section');
@@ -68,7 +69,7 @@ async function addManually(page, asin, title, date) {
     await page.locator('#manual-title').fill(title);
     await page.locator('#manual-acquired-date').fill(date);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAdded(page, asin, title);
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     await escapeOutOfSettings(page);

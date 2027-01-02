@@ -1,5 +1,5 @@
 // 手で入れる読了の日 (notes[asin].readDate・暦の日 'YYYY-MM-DD')。書く所は NoteFields.applyReadDate の1か所
-// (アプリの口 saveReadDate・手で足す本の「読み終えた日」はこれを呼ぶだけ)。
+// (アプリの口 saveReadDate・手で足す本の「読了日」はこれを呼ぶだけ)。
 // ★の操作では readDate に触らない (NoteFields.stamp・イシュー#899)。口を通して見る: プラグインの updateNote・短文メモの setMemo・
 // ハブの合わせ StorageAdapter.mergeRemoteChange・保存の整形 toStored → JSON → 読み込みの整形 fromStored・
 // 旧形式の取り込み BookshelfStorage.migrateFromLegacy。年の境目は端末の時差 (process.env.TZ) を Intl で確かめて固定する。
@@ -492,7 +492,7 @@ describe('手で選ぶ読了の印 (notes[asin].readMark・イシュー#903)', (
 });
 
 // イシュー#929: 読了日の3択の値と字は NoteFields.READ_CHOICES の1か所。手で足す本の入口 (index.html の静的な radio) が同じか突き合わせる
-describe('READ_CHOICES と手で足す本の「読み終えた日」の radio', () => {
+describe('READ_CHOICES と手で足す本の「読了日」の radio', () => {
     const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
     const start = html.indexOf('<div class="manual-readdate">');
     const block = html.slice(start, html.indexOf('</fieldset>', start));

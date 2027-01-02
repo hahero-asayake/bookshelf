@@ -11,20 +11,21 @@
 // 保存の後に、bookshelves.json と all.json の「すべての本」の id が同じであることも確かめる (書き出しは all.json に
 // _storage.allInternalId、bookshelves.json にメモリの本棚の id を書くため、揃えないと食い違う)。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { openArtSheetInternal, enterArtEdit } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { stubFolderPickerForTest, waitForLocalFileContainsForTest } from './helpers/gate-local.js';
 import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 
-// 本物の操作で本を足す (設定 → 蔵書 → 手動で本を追加)
+// 本物の操作で本を足す (設定 → 蔵書 → 本を手動で追加)
 async function addBookByUi(page, book) {
     await openSettingsByClick(page, 'library-section');
     await page.locator('#add-book-manually').click();
     await page.locator('#manual-asin').fill(book.asin);
     await page.locator('#manual-title').fill(book.title);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAdded(page, book.asin, book.title);
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     await escapeOutOfSettings(page);

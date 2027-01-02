@@ -50,7 +50,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010280">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010295">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1598,7 +1598,7 @@
     <script defer src="js/overlay-manager.js?v=2027010220"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
     <script defer src="js/ui/surface.js?v=2027010280"></script>
-    <script defer src="js/ui/shortcuts.js?v=2027010261"></script>
+    <script defer src="js/ui/shortcuts.js?v=2027010295"></script>
     <script defer src="js/ui/key-nav.js?v=2027010201"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
     <script defer src="js/ui/palette-recent.js?v=2026120680"></script>
@@ -1614,7 +1614,7 @@
          ui-feedback.js (confirmDialog/toast) より後に読む。 -->
     <script defer src="js/ui/save-status.js?v=2026110300"></script>
     <script defer src="js/ui/pending-save.js?v=2026122830"></script>
-    <script defer src="js/ui/confirm-guard.js?v=2026110300"></script>
+    <script defer src="js/ui/confirm-guard.js?v=2027010295"></script>
     <script defer src="js/ui/undo-toast.js?v=2026110300"></script>
     <script defer src="js/ui/empty-state.js?v=2026110407"></script>
     <script defer src="js/ui/online-watcher.js?v=2026111601"></script>
@@ -1654,7 +1654,7 @@
     <script defer src="js/search-text.js?v=2026123199"></script>
     <!-- 購入日の範囲カレンダー (cally・MIT・js/vendor/README.md・イシュー#982)。custom element を登録するだけ -->
     <script type="module" src="js/vendor/cally.js?v=2026122051"></script>
-    <script defer src="js/bookshelf.js?v=2027010280"></script>
+    <script defer src="js/bookshelf.js?v=2027010295"></script>
     <!-- イシュー#546 (U8e): 本棚カード・ツリー順の共用部品(_bookshelvesInTreeOrder・
          _bindBookshelfOverviewEvents・_renderBookshelfCard。bookshelf.js と dashboard.js の
          両方から呼ばれる)。js/ui/ 配下だが article-editor.js 等と同じ Plan A の prototype 合成
@@ -1688,7 +1688,7 @@
     <!-- イシュー#547 (U8f): 記事の通報(ADR-099・全件手動審査)。article-editor.js/settings.js/
          book-detail.js/import.js/bookshelf-list.js と同じ理由で VirtualBookshelf 定義後・
          インスタンス化より前に、prototypeへ取り付ける -->
-    <script defer src="js/screens/report.js?v=2026123193"></script>
+    <script defer src="js/screens/report.js?v=2027010295"></script>
     <!-- PWA: Service Worker 登録 (ネットワーク優先 / オフラインフォールバック) -->
     <script>
         if ('serviceWorker' in navigator) {

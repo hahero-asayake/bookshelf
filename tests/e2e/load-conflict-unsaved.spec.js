@@ -4,6 +4,7 @@
 //
 // step1 (再現) の段階: 期待値は直した後の姿で書く (origin/main では赤になる)。見えた物は test.info().attach に残す。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { clickArtRowAct } from './helpers/art-list.js';
 import { installFakeLocalFolder, installReloadPermissionPrompt } from './helpers/storage-fakes.js';
 import { createHubStateForTest, mockHubForTest, hubStoreForTest, publicBaseOf, seedHubDataForTest, seedHubLoginForTest, waitForHubStartupForTest, waitForHubFileContainsForTest, HUB_BASE } from './helpers/gate-hub.js';
@@ -37,14 +38,14 @@ const confirmOk = async (page) => {
     await cfm.waitFor({ state: 'hidden' });
 };
 
-/** 設定 → 蔵書 →「手動で追加」で本を1冊足す */
+/** 設定 → 蔵書 →「本を手動で追加」で本を1冊足す */
 async function addBook(page, asin, title) {
     await openSettingsByClick(page, 'library-section');
     await page.locator('#add-book-manually').click();
     await page.locator('#manual-asin').fill(asin);
     await page.locator('#manual-title').fill(title);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAdded(page, asin, title);
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     if (await page.locator('#settings-modal').isVisible()) {

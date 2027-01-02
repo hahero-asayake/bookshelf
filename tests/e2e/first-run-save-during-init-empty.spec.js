@@ -11,6 +11,7 @@
 // 数えるのは模擬のハブの中身と通信だけ (アプリの内部は読まない)。gate-hub.js の模擬は PUT に常に 200 を返すので、
 // 初期化が何回走ったかは、初期化の7ファイルへの PUT の回数で数える (まとめ保存は POST /data/batch で、PUT ではない)。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
@@ -22,7 +23,7 @@ const INIT_FILES = [
 const BOOK1 = { asin: 'B0INITSAV1', title: '初期化中に足した本', authors: '初期化 テスト' };
 const BOOK2 = { asin: 'B0INITSAV2', title: '落ち着いた後に足した本', authors: '初期化 テスト' };
 
-// 本物の操作で本を足す (設定 → 蔵書 → 手動で本を追加)
+// 本物の操作で本を足す (設定 → 蔵書 → 本を手動で追加)
 async function addBookByHand(page, book) {
     await openSettingsByClick(page, 'library-section');
     await page.locator('#add-book-manually').click();
@@ -30,7 +31,7 @@ async function addBookByHand(page, book) {
     await page.locator('#manual-title').fill(book.title);
     await page.locator('#manual-authors').fill(book.authors);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAdded(page, book.asin, book.title);
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     await escapeOutOfSettings(page);

@@ -5,10 +5,11 @@
 //
 // 保存先の模擬は、ハブが tests/e2e/helpers/gate-hub.js、GitHub とローカルが storage-fakes.js (イシュー#587)。状態は Node 側にあり、
 // ページを再読込しても残る。題名・ASIN の変更とメモの読み書きは画面の操作で行う。
-// 本の追加 (前提づくり) も画面の操作 (設定の「蔵書」→ 手動で追加)。例外は本の削除で、アプリの処理 (deleteBook) を呼ぶ。
+// 本の追加 (前提づくり) も画面の操作 (設定の「蔵書」→ 本を手動で追加)。例外は本の削除で、アプリの処理 (deleteBook) を呼ぶ。
 // 本の削除は、origin/main (66d9ac4) の画面に押せるボタンが無いため (js/screens/book-detail.js:393 の
 // .delete-btn を描く箇所が無い)。deleteBook 自身の確認ダイアログ (confirm) は画面と同じく通す。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest } from './helpers/gate-hub.js';
 import { installFakeGitHub, FAKE_GITHUB, installFakeLocalFolder } from './helpers/storage-fakes.js';
 import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
@@ -126,7 +127,7 @@ async function attachDiag(page, remote, label) {
     await test.info().attach(label, { body, contentType: 'application/json' });
 }
 
-/** 前提づくり: 画面の操作 (設定の「蔵書」→ 手動で追加) で本を1冊足し、保存先の library.json に届くまで待つ
+/** 前提づくり: 画面の操作 (設定の「蔵書」→ 本を手動で追加) で本を1冊足し、保存先の library.json に届くまで待つ
  *  (#587 の E2E と同じく「画面の操作 → 保存先を poll」。手順は dashboard-stats-after-manual-add.spec.js と同じ)。
  *  addBookManually を直接呼ぶと、起動時の読み込みが終わる前に足した本が読み込みで上書きされて消えることがあった
  *  (step4 の e2e-diff の全体並列実行で1回・594-results.md) */
@@ -137,7 +138,7 @@ async function addBook(page, remote, asin, title) {
     await page.locator('#manual-asin').fill(asin);
     await page.locator('#manual-title').fill(title);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAdded(page, asin, title);
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     if (await page.locator('#settings-modal').isVisible()) {

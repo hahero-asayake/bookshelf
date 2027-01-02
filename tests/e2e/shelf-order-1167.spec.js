@@ -7,6 +7,7 @@
 // どれも画面の操作で通す。
 // (8)(9) は、子の本棚が0冊で始まる事と、親を替えても本が消えない事 (設計書24 P-6・ADR-278・ADR-008)。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAddToast } from './helpers/manual-add.js';
 import { HUB_BASE, createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import { openDrawer } from './helpers/nav.js';
@@ -123,7 +124,7 @@ async function addByHand(page, shelf, titles) {
         await page.locator('#manual-asin').fill(typedAsin(i));
         await page.locator('#manual-title').fill(t);
         await page.locator('#add-manually').click();
-        await expect(page.locator('#add-book-results')).toContainText(t);
+        await expectManualAddToast(page, t, { shelf });
         await page.locator('#add-book-modal-close').click();
         await expect(page.locator('#add-book-modal')).toBeHidden();
     }

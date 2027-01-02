@@ -6,6 +6,7 @@
 //   - ローカルの保存失敗も、状態バーと同じ文にそろえる
 // 判定は見えている要素の文で行う (toBeVisible と toContainText。隠れた要素の文では通さない)。操作は画面からだけ行う。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import {
     createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest,
     seedHubDataForTest, waitForHubStartupForTest, waitForHubFileContainsForTest, HUB_BASE
@@ -123,7 +124,7 @@ async function addBook(page, asin, title) {
     await page.locator('#manual-asin').fill(asin);
     await page.locator('#manual-title').fill(title);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAdded(page, asin, title);
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     if (await page.locator('#settings-modal').isVisible()) await closeSettings(page);

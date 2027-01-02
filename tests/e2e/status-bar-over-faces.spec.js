@@ -7,6 +7,7 @@
 // 見えるかは、行とボタンの中心の elementFromPoint で見る (toBeVisible は重なりを見ない)。押すのは実際の click。
 // 390幅の chromium はこのファイルの test.use、webkit (iPhone 13) は playwright.config の gate-webkit が流す。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, failHubWritesForTest, hubStoreForTest, publicBaseOf, HUB_BASE } from './helpers/gate-hub.js';
 import { shortenSyncRetryForTest } from './helpers/gate-sync-retry.js';
@@ -42,7 +43,7 @@ const FACES = [
         isOpen: (p) => p.locator('#settings-modal').isVisible()
     },
     {
-        id: 'add-book', label: '設定の上のモーダル (手動で追加)',
+        id: 'add-book', label: '設定の上のモーダル (本を手動で追加)',
         open: async (p) => {
             await openSettingsByClick(p, 'library-section');
             await p.locator('#add-book-manually').click();
@@ -177,7 +178,7 @@ async function addBook(page, asin, title) {
     await page.locator('#manual-asin').fill(asin);
     await page.locator('#manual-title').fill(title);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAdded(page, asin, title);
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     // どの幅でも節のページから設定の一覧に戻ってから閉じるので、Esc を閉じるまで (最大3回) 押す

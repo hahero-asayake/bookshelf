@@ -2,6 +2,7 @@
 // 試験の名前に、その試験が見ている行の番号を書く。画面の操作だけで書き、アプリの内部は呼ばない。
 // 通信は全部模擬 (ハブ・Google・GitHub・支払い)。本物の支払いと本番のアカウントには触らない。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import { createHubStateForTest, resetHubStateForTest, plusStateForTest, seedHubLoginForTest, mockHubForTest, mockBillingPagesForTest, seedHubDataForTest, waitForHubStartupForTest, mockGoogleSignInForTest, mockHubSessionForTest, HUB_BASE } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest, mockGitHubConnectForTest } from './helpers/gate-github.js';
@@ -61,7 +62,7 @@ for (const width of [1280, 390]) {
             await T(page, 'manual-asin').fill('B0SET01113');
             await T(page, 'manual-title').fill('設定の試験で足した本');
             await T(page, 'add-manually').click();
-            await expect(T(page, 'add-book-results')).toContainText('書籍を追加しました');
+            await expectManualAdded(page, 'B0SET01113', '設定の試験で足した本');
             await T(page, 'add-book-modal-close').click();
             await expect(T(page, 'add-book-modal')).toBeHidden();
         }

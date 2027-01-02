@@ -5,6 +5,7 @@
 // 保存されたかどうかは、保存先の中身 (フォルダ・ハブ・リポジトリ) を読んで確かめる。
 import { readFileSync } from 'node:fs';
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAddToast } from './helpers/manual-add.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, waitForHubFileContainsForTest } from './helpers/gate-hub.js';
@@ -93,7 +94,7 @@ test('ローカル: 取込の直後にタブを閉じて開き直しても、3�
     await expect(allShelf(next).locator('.bsr-count')).toHaveText('3');
 });
 
-test('ローカル: 手動で本を追加した直後に再読込しても、蔵書は4冊のままフォルダにも入り、衝突の3択が出ない', async ({ page }, testInfo) => {
+test('ローカル: 本を手動で追加した直後に再読込しても、蔵書は4冊のままフォルダにも入り、衝突の3択が出ない', async ({ page }, testInfo) => {
     const dirName = `r622-m-${testInfo.repeatEachIndex}`;
     await connectAndImport(page, dirName);
     await waitFolderSettled(page, dirName, ASINS);
@@ -105,7 +106,7 @@ test('ローカル: 手動で本を追加した直後に再読込しても、蔵
     await page.locator('#manual-asin').fill(MANUAL_ASIN);
     await page.locator('#manual-title').fill('再読込で確かめる手動追加の本');
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAddToast(page, '再読込で確かめる手動追加の本');
     await page.reload();
     await expectLocalKept(page, dirName, [...ASINS, MANUAL_ASIN]);
     // 冊数はホームの「蔵書数」で見る。「すべての本」の冊数は、手動追加の直後の再読込で3冊のまま残る別の不具合がある
@@ -113,7 +114,7 @@ test('ローカル: 手動で本を追加した直後に再読込しても、蔵
     await expect(page.locator('.dashboard-widget').filter({ hasText: '蔵書数' }).locator('.bn-value')).toHaveText('4');
 });
 
-test.fixme('ローカル: 手動で本を追加した直後に再読込しても、「すべての本」の冊数が4冊 (R2・#662 で直す)', async () => {});
+test.fixme('ローカル: 本を手動で追加した直後に再読込しても、「すべての本」の冊数が4冊 (R2・#662 で直す)', async () => {});
 
 test('ローカル: 本を除外した直後に再読込しても、除外が残りフォルダにも入り、衝突の3択が出ない', async ({ page }, testInfo) => {
     const dirName = `r622-x-${testInfo.repeatEachIndex}`;

@@ -5,6 +5,7 @@
 // step1 (再現) の段階: origin/main でどれが落ちるかを記録する。逆向き (保存先の方が新しい) の期待値は
 // step2 で決めるので、その test は今の挙動を結果に添付するだけ。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { pressAddShelf } from './helpers/add-shelf.js';
 import {
     installFakeGitHub, FAKE_GITHUB,
@@ -83,14 +84,14 @@ async function deleteShelf(page, slug) {
     await confirmOk(page);
 }
 
-/** 設定 → 蔵書 →「手動で追加」で本を1冊足す */
+/** 設定 → 蔵書 →「本を手動で追加」で本を1冊足す */
 async function addBook(page, asin, title) {
     await openSettingsByClick(page, 'library-section');
     await page.locator('#add-book-manually').click();
     await page.locator('#manual-asin').fill(asin);
     await page.locator('#manual-title').fill(title);
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAdded(page, asin, title);
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     if (await page.locator('#settings-modal').isVisible()) {

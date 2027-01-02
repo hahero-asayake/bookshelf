@@ -11,6 +11,7 @@
 // なる)。止めた後は gate-hub.js の模擬へ回す (gate-hub.js 本体は変えない)。アプリの内部は読まない。
 // 直す前の版で赤・main で緑になることは scripts/verify/633-results.md に残した。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { openArtSheetInternal, enterArtEdit } from './helpers/art-editor.js';
 import { createHubStateForTest, seedHubLoginForTest, mockHubForTest, hubStoreForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
@@ -45,14 +46,14 @@ test('空のハブを初期化した直後、読込が終わる前に手で足�
     await expect.poll(() => heldPuts).toBeGreaterThan(0);
 
     try {
-        // 本物の操作で本を足す (設定 → 蔵書 → 手動で本を追加)
+        // 本物の操作で本を足す (設定 → 蔵書 → 本を手動で追加)
         await openSettingsByClick(page, 'library-section');
         await page.locator('#add-book-manually').click();
         await page.locator('#manual-asin').fill(BOOK.asin);
         await page.locator('#manual-title').fill(BOOK.title);
         await page.locator('#manual-authors').fill(BOOK.authors);
         await page.locator('#add-manually').click();
-        await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+        await expectManualAdded(page, BOOK.asin, BOOK.title);
         await page.locator('#add-book-modal-close').click();
         await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
         await escapeOutOfSettings(page);

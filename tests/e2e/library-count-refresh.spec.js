@@ -7,6 +7,7 @@
 // 見えているので、ホームの評価分布・未評価・本棚別 Top5 は詳細を開いたままで、左ツリーの本棚の冊数は詳細を閉じた後に見る。
 // ホームを描き直しても、横に送っていた「最近追加した本」の位置が先頭へ戻らないことも見る (位置は描き直しの中で戻す)。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { setAllShelfBooksForTest } from './helpers/all-shelf.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -188,7 +189,7 @@ test('冊数が変わる操作のあと、再読込なしで左ツリーの「�
         await page.locator('#manual-asin').fill('B0CNT60599');
         await page.locator('#manual-title').fill('冊数確認の手で足した本');
         await page.locator('#add-manually').click();
-        await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+        await expectManualAdded(page, 'B0CNT60599', '冊数確認の手で足した本');
         await expect(sidebarAllCount(page)).toHaveText('2');
         await closeSettings(page);
     });

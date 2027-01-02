@@ -1,8 +1,8 @@
-// 手で足す本の「読み終えた日」の3択 (日付・不明・なし・イシュー#929)。本の詳細の読了日の行 (read-date-detail.spec.js) と
+// 手で足す本の「読了日」の3択 (日付・不明・なし・イシュー#929)。本の詳細の読了日の行 (read-date-detail.spec.js) と
 // 同じ値と字 (NoteFields.READ_CHOICES)。書く口は NoteFields.applyReadDate (保存は追加の saveUserData の1回)。
 //  - 日付＝READ・acquiredTime その日・readDate／不明＝readMark 'unknown' (readStatus は UNKNOWN)／なし＝何も書かない
 //    (印 'none' を書かない＝後で★を付ければ読了)。初めの選びは「なし」・足した後と開き直した後も「なし」へ戻る。
-// 画面の導線 (設定 → 蔵書 → 手動で追加) から操作する。保存先はハブの模擬 (読み込み直しまで見る)。日付は端末の暦 (timezoneId を固定)。
+// 画面の導線 (設定 → 蔵書 → 本を手動で追加) から操作する。保存先はハブの模擬 (読み込み直しまで見る)。日付は端末の暦 (timezoneId を固定)。
 import { test, expect } from './helpers/test-base.js';
 import { openSettingsByClick, escapeOutOfSettings } from './helpers/settings.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
@@ -28,7 +28,7 @@ async function boot(page, { width = 1280 } = {}) {
     return mock;
 }
 
-/** 設定 → 蔵書 → 手動で追加 を開く */
+/** 設定 → 蔵書 → 本を手動で追加 を開く */
 async function openAdd(page) {
     await openSettingsByClick(page, 'library-section');
     await expect(page.locator('#settings-modal')).toHaveClass(/show/);

@@ -1,10 +1,11 @@
-// 手動で本を追加した直後、ホームの統計ウィジェット(蔵書数)が更新されることを検証する。
+// 本を手動で追加した直後、ホームの統計ウィジェット(蔵書数)が更新されることを検証する。
 // addBookManually() は applyFilters()/updateStats() のみ呼んでおり、updateStats() は
 // #total-books (蔵書一覧ヘッダ) だけを更新してホームの「蔵書数」ウィジェット
-// (BookshelfDashboard._renderCounterTotal) は再描画されない。実測でも「手動で本を追加した
+// (BookshelfDashboard._renderCounterTotal) は再描画されない。実測でも「本を手動で追加した
 // 直後にホームの統計が0冊のまま」(#225 P4) を確認した。updateBookshelfSelector() 経由で
 // ダッシュボードも再描画するよう直した (イシュー#232 step3)。
 import { test, expect } from './helpers/test-base.js';
+import { expectManualAdded } from './helpers/manual-add.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -43,7 +44,7 @@ async function bootAppEmpty(page) {
     return errors;
 }
 
-test('実UI操作: 手動で本を追加した直後にホームの蔵書数ウィジェットが更新される', async ({ page }) => {
+test('実UI操作: 本を手動で追加した直後にホームの蔵書数ウィジェットが更新される', async ({ page }) => {
     await bootAppEmpty(page);
 
     // 蔵書0冊スタートなのでホームに「蔵書数」ウィジェットが 0 で出ている
@@ -57,7 +58,7 @@ test('実UI操作: 手動で本を追加した直後にホームの蔵書数ウ�
     await page.locator('#manual-asin').fill('B0STATTEST');
     await page.locator('#manual-title').fill('統計更新確認用ダミー本');
     await page.locator('#add-manually').click();
-    await expect(page.locator('#add-book-results')).toContainText('書籍を追加しました');
+    await expectManualAdded(page, 'B0STATTEST', '統計更新確認用ダミー本');
     await page.locator('#add-book-modal-close').click();
     await expect(page.locator('#add-book-modal')).not.toHaveClass(/show/);
     // イシュー#435: 全画面ページ化でPC/詳細の×は廃止。ESCで閉じる(戻る/左ナビ相当)
