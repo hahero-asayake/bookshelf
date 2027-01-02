@@ -317,15 +317,15 @@ class VirtualBookshelf {
                 canReloadReopen: (id) => { const def = this._surface().get(id); return !!(def && def.reloadReopen); },
                 // イシュー#1110: 読み直しても履歴を動かさず、写しの面をそのまま開き直してよいか。段の数だけ戻るとアプリの外へ出る時
                 // (first＝着地の面がアプリの最初のエントリ) と、設定に残る読み直し (ログアウト・支払いの戻り) だけ
-                // イシュー#1113・#1114: 設定か本棚管理から始まる段は、どこから開いた時も同じ画面に残す
-                keepOnReload: (snap, { first }) => (first || !!this._settingsReturn || (!!snap.faces[0] && ['settings-modal', 'shelves-page'].includes(snap.faces[0].id))) && snap.faces.every((f) => {
+                // イシュー#1113・#1114: 設定・本棚管理・本を取り込むページから始まる段は、どこから開いた時も同じ画面に残す
+                keepOnReload: (snap, { first }) => (first || !!this._settingsReturn || (!!snap.faces[0] && ['settings-modal', 'shelves-page', 'import-modal'].includes(snap.faces[0].id))) && snap.faces.every((f) => {
                     const def = this._surface().get(f.id);
                     return !!(def && def.reloadKeep) && (f.id !== 'settings-cat' || !!(f.extra && f.extra.cat));
                 }),
                 // イシュー#1114: 本棚管理の上の小さい面 (アイコン選び) だけは残せない時、その分だけを戻してページを残す。戻す段の数を返す
                 trimOnReload: (snap) => {
                     const i = snap.faces.findIndex((f) => { const def = this._surface().get(f.id); return !(def && def.reloadKeep); });
-                    return i > 0 && snap.faces[i - 1].id === 'shelves-page' ? snap.faces.length - i : 0;
+                    return i > 0 && ['shelves-page', 'import-modal'].includes(snap.faces[i - 1].id) ? snap.faces.length - i : 0;
                 },
             });
             // 本詳細の段の閉じ方 (戻る由来はアニメ無し=ADR-125)
@@ -838,7 +838,7 @@ class VirtualBookshelf {
 
         // Library management buttons - use correct IDs
         document.getElementById('import-kindle').addEventListener('click', () => {
-            this.showImportModal();
+            this.showImportModal({ keep: true });
         });
 
         document.getElementById('add-book-manually').addEventListener('click', () => {
@@ -931,11 +931,6 @@ class VirtualBookshelf {
         const bookModalClose = document.getElementById('modal-close');
         if (bookModalClose) {
             bookModalClose.addEventListener('click', () => this.closeModal());
-        }
-
-        const importModalClose = document.getElementById('import-modal-close');
-        if (importModalClose) {
-            importModalClose.addEventListener('click', () => this.closeImportModal());
         }
 
         const addBookModalClose = document.getElementById('add-book-modal-close');
@@ -1666,7 +1661,7 @@ class VirtualBookshelf {
             { id: 'view-list', icon: 'list',              title: '表示形式: リスト',               keywords: 'view 表示 リスト list', run: () => this.setView('list') },
             { id: 'shelf-manage', icon: 'pen-line',          title: '本棚を管理',                     keywords: '本棚 管理 manage bookshelf へんしゅう', run: () => this.showBookshelfManager() },
             { id: 'shelf-new', icon: 'plus',              title: '本棚を追加',                     keywords: '本棚 新規 作成 add new create', run: () => this.showBookshelfForm() },
-            { id: 'import-kindle', icon: 'download',          title: '本を取り込む',                   keywords: 'import Kindleの本を取り込む 取込 取り込み インポート', run: () => this.showImportModal() },
+            { id: 'import-kindle', icon: 'download',          title: '本を取り込む',                   keywords: 'import Kindleの本を取り込む 取込 取り込み インポート', run: () => this.showImportModal({ keep: true }) },
             { id: 'book-add', icon: 'plus',              title: '本を手動で追加',                 keywords: '手動 追加 add book マニュアル', run: () => this.showAddBookModal() },
             { id: 'exclusions', icon: 'ban',               title: '除外した本を開く',               keywords: '除外 除外一覧 exclusion じょがい', run: () => this.showExclusionsModal() },
             { id: 'settings', icon: 'settings',          title: '設定を開く',                     keywords: 'settings 設定 config せってい', run: () => this._openSettingsModal() },
@@ -3535,7 +3530,7 @@ class VirtualBookshelf {
             head('book-plus', 'まだ本がありません', sp
                 ? '1冊ずつ登録します。Kindle の本をまとめて取り込む時は、パソコンで開きます。'
                 : 'Kindle から取り込むか、本を手動で追加します。');
-            if (!sp) action('本を取り込む', true, () => this.showImportModal());
+            if (!sp) action('本を取り込む', true, () => this.showImportModal({ keep: true }));
             addManual(sp);
         } else {
             head('book-plus', `「${shelf ? shelf.name : 'この本棚'}」にはまだ本がありません`, '「すべての本」で本を選び、この本棚に追加します。');
@@ -6128,7 +6123,7 @@ class VirtualBookshelf {
                 this._closeDrawer();
                 // 節を開いている時は一覧へ戻す (新しい段は積まない・イシュー#1113)
                 if (this._topPageFace() === 'plugins-page') this._closePluginsPage();
-                else if (this._overlays().has('settings-modal')) this._settingsToList();
+                else if (this._overlays().has('settings-modal')) { if (!this._closePageOverSettings()) this._settingsToList(); }
                 else this._openSettingsModal();
             }
         });
@@ -7378,6 +7373,9 @@ class VirtualBookshelf {
                 // イシュー#1114: #/shelves への直リンク・起動時の着地・リロード (開いていた編集の欄も開く)
                 const f = this.nav && this.nav.state.faces.find((x) => x.id === 'shelves-page');
                 if (!this._overlays().has('shelves-page')) this.showBookshelfManager({ edit: (f && f.extra && f.extra.edit) || null });
+            } else if (route.view === 'import') {
+                // イシュー#1180: #/import への直リンク・起動時の着地・リロード (手順の所から)
+                if (!this._overlays().has('import-modal')) this.showImportModal();
             } else if (route.view === 'plugins') {
                 // イシュー#943: #/plugins への直リンク・起動時の着地・リロード (親の設定の一覧を先に開く)
                 // 写しにプラグイン1件のページの段が残っていれば、そのページまで開く (イシュー#1165)
@@ -7410,7 +7408,7 @@ class VirtualBookshelf {
             window.addEventListener('popstate', onPop);
             setTimeout(once, 400); // 着地の知らせが来ない時の上限
         };
-        const pageOpen = ['settings-modal', 'plugins-page', 'shelves-page'].some((id) => this._overlays().has(id));
+        const pageOpen = ['settings-modal', 'plugins-page', 'shelves-page', 'import-modal'].some((id) => this._overlays().has(id));
         // イシュー#760: 設定 (exit:'page' の面) が開いていれば閉じてから移る。イシュー#1113: 節のページから閉じると段を2つ戻る予約が
         // 出るので、その着地も待つ (待たずに移ると、移った先が戻りで消えて元の画面に残った・下のメニューの「ホーム」)
         if (pageOpen) afterLanding(() => { this._closePageFacesForNav(); afterLanding(go); });
@@ -7428,7 +7426,11 @@ class VirtualBookshelf {
         // イシュー#943: プラグインのページは親の設定ごと閉じる (見た目だけ先に外し、段は設定の閉じ方で畳む)
         if (ov.has('plugins-page')) { ov.close('plugins-page', { reason: 'program' }); this._surface().close('plugins-page', { hist: false }); closed = true; }
         if (ov.has('settings-modal')) { this._closeSettingsModal(); closed = true; }
-        if (ov.has('shelves-page')) { this._closeShelvesPage(); closed = true; }
+        // 本棚管理と本を取り込むページは重なる事がある＝上から順に閉じる
+        for (const id of ov.stack.map((x) => x.id).filter((x) => ['shelves-page', 'import-modal'].includes(x)).reverse()) {
+            if (id === 'import-modal') this.closeImportModal(); else this._closeShelvesPage();
+            closed = true;
+        }
         return closed;
     }
 
@@ -8714,7 +8716,7 @@ class VirtualBookshelf {
         S.define('art-fs', Object.assign({}, artFace, { overlay: false }));
         // 段だけ Surface 経由にする面 (overlays へは各画面が今どおり hist:false で載せる・または overlays を使わない面)。
         // 載せ替え前の _modalHistPush/_modalHistPop と同じ判定・同じ呼び順 (イシュー#509 U3 step3)
-        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'import-modal', 'mde-table-menu', 'pp-preview-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
+        ['add-book-modal', 'art-edit-mode', 'art-publish-modal', 'art-viewing', 'book-memo-modal', 'md-face', 'book-memo-tpl-modal', 'book-memo-tpl-page', 'descendants-pick-modal', 'exclusions-modal', 'icon-picker-modal', 'mde-table-menu', 'pp-preview-modal', 'shortcut-help-modal'].forEach((id) => S.define(id, { overlay: false }));
         S.define('settings-cat', { overlay: false, reloadKeep: true }); // イシュー#1110: reloadKeep = 読み直しても写しのまま開き直せる (設定・節・プラグイン)
         // イシュー#513 S6: report-modal だけ reloadReopen:true(リロードでも開き直してよい・
         // nav-state.js boot() の o.canReloadReopen が見る)。sessionStorage の pendingReport から
@@ -8737,6 +8739,8 @@ class VirtualBookshelf {
         // close は ESC (.modal-close を持たない面) と戻るの閉じ方
         // イシュー#1114: 本棚管理のページ。親は「すべての本」(直に開いた時の←の行き先)
         S.define('shelves-page', { overlay: false, exit: 'page', reloadKeep: true, bottomNav: true, unwind: true, parent: { view: 'bookshelf', slug: 'all' }, close: (o) => this._closeShelvesPage(o || {}) });
+        // イシュー#1180: 本を取り込むページ (#/import)。本棚管理と同じ決まり。面の名前は小窓だった時のまま
+        S.define('import-modal', { overlay: false, exit: 'page', reloadKeep: true, bottomNav: true, unwind: true, parent: { view: 'bookshelf', slug: 'all' }, close: (o) => this.closeImportModal(o || {}) });
         // イシュー#1165: プラグイン1件のページ (plugin-page) は plugins-page の中の出し分けで、段だけを積む (設定の項目のページと同じ)。どの1件かは extra の pluginId・「プラグインを追加」は add
         S.define('plugin-page', { overlay: false, reloadKeep: true });
         S.define('plugins-page', { overlay: false, exit: 'page', bottomNav: true, reloadKeep: true, unwind: true, children: ['plugin-page'], parent: { view: 'settings' }, close: (o) => this._closePluginsPage(o || {}) });

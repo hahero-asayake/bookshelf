@@ -50,7 +50,7 @@ class _ShelvesPageMethods {
 
     // 一番上に出ているページ (左の列で色を付ける所・ページどうしの行き来に使う)
     _topPageFace() {
-        const f = [...this._overlays().stack].reverse().find((x) => ['settings-modal', 'plugins-page', 'shelves-page'].includes(x.id));
+        const f = [...this._overlays().stack].reverse().find((x) => ['settings-modal', 'plugins-page', 'shelves-page', 'import-modal'].includes(x.id));
         return f ? f.id : null;
     }
 

@@ -1713,11 +1713,21 @@ class _SettingsMethods {
         this._surface().close('plugins-page', { route: this._surface().parent('plugins-page') || { view: 'settings' } });
     }
 
+    // 設定の上に載っているページ (本棚管理・本を取り込む) を閉じて、下の設定を出す。載っていなければ false
+    _closePageOverSettings() {
+        const top = this._topPageFace();
+        if (top === 'shelves-page') this._closeShelvesPage();
+        else if (top === 'import-modal') this.closeImportModal();
+        else return false;
+        return true;
+    }
+
     // 設定を閉じた時に戻す URL。記事エディタの上に積んだ時は、下に残っている一覧・記事の URL へ戻す
     // (イシュー#1065: いつも main に戻すと、Esc で閉じた後の段だけ URL が合わず、次の ← が一覧へ着かなかった)
     _settingsParentRoute() {
-        if (this._overlays().has('shelves-page')) return { view: 'shelves' };
         const ov = this._overlays();
+        const below = [...ov.stack].reverse().find((x) => ['shelves-page', 'import-modal'].includes(x.id)); // 設定のすぐ下のページ
+        if (below) return { view: below.id === 'import-modal' ? 'import' : 'shelves' };
         if (!(ov && ov.has && ov.has('publish-pages-modal'))) {
             // 下に見えている本棚へ戻す (イシュー#1147)。slug の決め方は switchBookshelf と同じ
             const id = this.currentBookshelf;
@@ -1746,7 +1756,7 @@ class _SettingsMethods {
         if (!modal) return;
         // イシュー#762: 開く前に設定が開いていたか (外から開くのか・設定の中からの移動か)
         const wasOpen = modal.classList.contains('show');
-        if (wasOpen && this._topPageFace() === 'shelves-page') { this._closeShelvesPage(); if (!targetId) return; } // 設定は下に在る = 上のページを閉じて戻る
+        if (wasOpen && this._closePageOverSettings()) { if (!targetId) return; } // 設定は下に在る = 上のページを閉じて戻る
         this._buildSettingsMaster();
         this._refreshSettingsNow();
         // 標準機能の更新の件数を入口 (プラグインの行の説明) に出す。判定を待たない (イシュー#815・ハヘロ決裁「2イ」)

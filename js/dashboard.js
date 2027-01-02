@@ -586,7 +586,7 @@ class BookshelfDashboard {
         wel.querySelectorAll('[data-dw]').forEach((b) => {
             b.addEventListener('click', async () => {
                 const act = b.getAttribute('data-dw');
-                if (act === 'import') { if (typeof this.app.showImportModal === 'function') this.app.showImportModal(); return; }
+                if (act === 'import') { if (typeof this.app.showImportModal === 'function') this.app.showImportModal({ keep: true }); return; }
                 if (act === 'manual') { if (typeof this.app.showAddBookModal === 'function') this.app.showAddBookModal(); return; }
                 // act === 'sync': 設定の同期方式セレクトへ直接ジャンプ (_scrollSettingsTo が details を開く)
                 if (typeof this.app._openSettingsModal === 'function') await this.app._openSettingsModal('sync-method-select');

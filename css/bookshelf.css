@@ -4354,7 +4354,7 @@ html.bs-likely-has-data #dashboard-welcome {
 /* 境目は js/ui/viewport.js (900px) と揃える (イシュー#505) */
 @media (min-width: 901px) {
     /* スクロールバーの有る無しで箱が横にずれないように、左右に同じ幅を空けておく */
-    .settings-md-body, #shelves-page-body, #plugins-page-body, #plugin-page-body, #plugin-add-body { scrollbar-gutter: stable both-edges; }
+    .settings-md-body, #shelves-page-body, #import-page-body, #plugins-page-body, #plugin-page-body, #plugin-add-body { scrollbar-gutter: stable both-edges; }
 }
 @media (max-width: 900px) {
     #settings-md-title .h-icon, #plugins-page-title .h-icon { display: none; }
@@ -6264,12 +6264,14 @@ body.app-view-main .needs-bookshelf .btn-icon-square {
 }
 
 
-/* Import Modal Styles */
+/* 本を取り込むページの中身。枠・頭・「←」は本棚管理のページと同じ宣言 (下の「本棚管理のページ」の節・イシュー#1180) */
+#import-page-body { scroll-padding: 16px; } /* 確かめの欄を見える所まで送った時に、画面の端へくっつけない */
+.import-page-col { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.import-page-col > div { box-sizing: border-box; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .import-options {
     display: flex;
     flex-direction: column;
     gap: 2rem;
-    margin-bottom: 2rem;
 }
 
 .import-option {
@@ -9269,13 +9271,13 @@ button.ui-row:hover, a.ui-row:hover, label.ui-row:hover { background: var(--line
    --g つまみの幅・--s 1段の字下げ・--d その行の段・--k 線を引く段 (k 段目の線は k-1 段目のアイコンの真ん中を通る) */
 #shelves-page { --tree-line: #b9bfca; --saved: #1a7f3c; --off-fg: #8a919d; }
 body.plugin-dark #shelves-page { --tree-line: #5a6272; --saved: #6fcf8f; --off-fg: #7f8796; }
-#shelves-page { left: var(--left-col, 220px); width: calc(100% - var(--left-col, 220px)); padding: 0; background: var(--bg); }
-#shelves-page .shelves-page-content { display: flex; flex-direction: column; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border-radius: 0; background: var(--bg); box-shadow: none; font-size: 14px; line-height: 1.5; }
+:is(#shelves-page, #import-modal) { left: var(--left-col, 220px); width: calc(100% - var(--left-col, 220px)); padding: 0; background: var(--bg); }
+:is(#shelves-page, #import-modal) .shelves-page-content { display: flex; flex-direction: column; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border-radius: 0; background: var(--bg); box-shadow: none; font-size: 14px; line-height: 1.5; }
 .shelves-head { display: flex; align-items: center; gap: 12px; flex: none; box-sizing: border-box; height: 52px; padding: 0 24px 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .shelves-head-icon { display: inline-flex; color: var(--accent-text); }
 .shelves-head-title { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 .shelves-head h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; color: var(--fg); white-space: nowrap; }
-#shelves-page-back { display: none; place-items: center; width: 36px; height: 36px; padding: 0; border: none; border-radius: 8px; background: none; color: var(--fg); }
+:is(#shelves-page-back, #import-page-back) { display: none; place-items: center; width: 36px; height: 36px; padding: 0; border: none; border-radius: 8px; background: none; color: var(--fg); }
 .shelf-save { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .shelf-save svg { color: var(--saved); }
 .shelf-save.is-error { color: var(--danger); }
@@ -9283,8 +9285,9 @@ body.plugin-dark #shelves-page { --tree-line: #5a6272; --saved: #6fcf8f; --off-f
 #add-bookshelf { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; height: 36px; margin: 0; padding: 0 16px; border-radius: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 #add-bookshelf .h-icon { margin: 0; }
 #shelves-page .shelf-act-delete { margin-left: auto; }
-#shelves-page-body { flex: 1; min-height: 0; overflow-y: auto; }
-#bookshelves-list { --g: 40px; --s: min(28px, calc(224px / var(--deep, 1))); --i: 12px; max-width: 760px; box-sizing: border-box; margin: 24px auto 48px; }
+:is(#shelves-page-body, #import-page-body) { flex: 1; min-height: 0; overflow-y: auto; }
+#bookshelves-list, .import-page-col { max-width: 760px; box-sizing: border-box; margin: 24px auto 48px; }
+#bookshelves-list { --g: 40px; --s: min(28px, calc(224px / var(--deep, 1))); --i: 12px; }
 .shelf-row { position: relative; display: grid; align-items: center; grid-template-columns: var(--g) calc(var(--d) * var(--s) + 20px) minmax(0, 1fr) auto 56px 36px 32px; min-height: 44px; padding-right: 8px; }
 .shelf-row::before { content: ""; position: absolute; top: 0; right: 0; left: calc(var(--g) + var(--d) * var(--s) + 32px); border-top: 1px solid var(--line); }
 .shelf-row:first-child::before { display: none; }
@@ -9347,14 +9350,15 @@ body.plugin-dark #shelves-page { --tree-line: #5a6272; --saved: #6fcf8f; --off-f
 .tree-node-menu button[aria-disabled="true"] { color: var(--muted); cursor: default; }
 .tree-node-menu button[aria-disabled="true"]:hover { background: none; }
 @media (max-width: 900px) {
-    #shelves-page { left: 0; width: 100%; height: calc(100% - 50px - env(safe-area-inset-bottom) - var(--status-urgent-h, 0px)); }
-    #shelves-page-back { display: grid; }
+    :is(#shelves-page, #import-modal) { left: 0; width: 100%; height: calc(100% - 50px - env(safe-area-inset-bottom) - var(--status-urgent-h, 0px)); }
+    :is(#shelves-page-back, #import-page-back) { display: grid; }
     .shelves-head { gap: 8px; height: 56px; padding: 0 16px 0 8px; }
     .shelves-head-icon { display: none; }
     .shelves-head-title { display: grid; justify-content: start; gap: 0; }
     .shelf-save { line-height: 1.3; }
     #add-bookshelf { gap: 4px; padding: 0 12px; }
-    #bookshelves-list { --g: 34px; --s: min(20px, calc(120px / var(--deep, 1))); margin: 16px 16px 48px; }
+    #bookshelves-list, .import-page-col { margin: 16px 16px 48px; }
+    #bookshelves-list { --g: 34px; --s: min(20px, calc(120px / var(--deep, 1))); }
     .shelf-row { grid-template-columns: var(--g) calc(var(--d) * var(--s) + 18px) minmax(0, 1fr) 40px 36px 28px; min-height: 45px; padding-right: 4px; }
     .shelf-row::before { left: calc(var(--g) + var(--d) * var(--s) + 28px); }
     .shelf-covers { display: none; }
@@ -9380,4 +9384,4 @@ body.plugin-dark #shelves-page { --tree-line: #5a6272; --saved: #6fcf8f; --off-f
     .shelf-actions svg { display: none; }
 }
 
-.sidebar-title-btn.is-active { background: var(--accent-bg); color: var(--accent-text); }
+.sidebar-title-btn.is-active, .sidebar-add-btn.is-active { background: var(--accent-bg); color: var(--accent-text); }

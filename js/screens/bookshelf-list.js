@@ -316,7 +316,7 @@ class _BookshelfListMethods {
         const edit = { act: 'shelf-edit', icon: 'pencil', label: '本棚を編集', run: () => this.editBookshelf(bs.id) };
         const books = [
             { act: own ? 'manual-here' : 'manual', icon: 'book-plus', label: own ? 'この本棚に本を手動で追加' : '本を手動で追加', run: () => this.showAddBookModal(own ? { shelfKey: key } : (bs || id === 'all' ? {} : { smartKey: id })) },
-            { act: 'import', icon: 'download', label: '本を取り込む', run: () => this.showImportModal() },
+            { act: 'import', icon: 'download', label: '本を取り込む', run: () => this.showImportModal({ keep: true }) },
         ];
         const write = own && this._artWriteEntryOn()
             ? [{ act: 'write', icon: 'file-text', label: 'この本棚の記事を作成', run: () => this._artStartFromShelf(key), refuse: () => this._artStartRefuse() }, null] : [];
@@ -372,7 +372,7 @@ class _BookshelfListMethods {
             cleanup();
             btn.focus({ preventScroll: true });
             if (act === 'shelf') this.showBookshelfForm();
-            else if (act === 'import') this.showImportModal();
+            else if (act === 'import') this.showImportModal({ keep: true });
             else this.showAddBookModal();
         });
         offOutside = window.Surface.onOutside(onOutside, true);
@@ -408,10 +408,10 @@ class _BookshelfListMethods {
         });
     }
 
-    // 左の列で色を付ける所 (1か所だけ・ADR-268 決定5)。プラグインの画面は設定の上に載るので「設定」
+    // 左の列で色を付ける所 (1か所だけ・ADR-268 決定5)。プラグインの画面は設定の上に載るので「設定」。本を取り込むページは「＋」
     _sidebarPlace() {
         const page = this._topPageFace();
-        if (page) return page === 'shelves-page' ? 'manage' : 'settings';
+        if (page) return { 'shelves-page': 'manage', 'import-modal': 'add' }[page] || 'settings';
         return document.body.classList.contains('app-view-main') ? 'home' : 'shelf';
     }
 
@@ -421,6 +421,7 @@ class _BookshelfListMethods {
         if (settingsBtn) settingsBtn.classList.toggle('is-active', place === 'settings');
         const manageBtn = document.getElementById('sidebar-manage-bookshelves');
         if (manageBtn) manageBtn.classList.toggle('is-active', place === 'manage');
+        document.getElementById('sidebar-add-bookshelf')?.classList.toggle('is-active', place === 'add');
         const tree = document.getElementById('sidebar-bookshelf-tree');
         if (tree) tree.querySelectorAll('.tree-node').forEach(node => {
             const id = node.dataset.bookshelfId;
@@ -435,7 +436,7 @@ class _BookshelfListMethods {
         const nav = document.getElementById('mobile-bottom-nav');
         if (nav) nav.querySelectorAll('[data-mobile-nav]').forEach(btn => {
             const a = btn.dataset.mobileNav;
-            const active = a === (place === 'shelf' || place === 'manage' ? 'shelves' : place);
+            const active = a === (['shelf', 'manage', 'add'].includes(place) ? 'shelves' : place);
             btn.classList.toggle('is-active', active);
         });
     }

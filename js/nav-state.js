@@ -79,6 +79,7 @@
         if (c.view === 'publish') return c.id ? `#/publish/${encodeURIComponent(c.id)}` : '#/publish';
         if (c.view === 'settings') return '#/settings'; // イシュー#494: 本体設定モーダル
         if (c.view === 'shelves') return '#/shelves'; // イシュー#1114: 本棚管理のページ
+        if (c.view === 'import') return '#/import'; // イシュー#1180: 本を取り込むページ
         if (c.view === 'plugins') return '#/plugins'; // イシュー#943: プラグインの専用ページ
         return '';
     }
@@ -224,7 +225,7 @@
     const SHELF_FACES = ['bulk-bar'];
     // イシュー#568: 面としてだけ存在する route (直リンク・ブックマーク・hash 変更・起動で「着地」しうる)。
     // この route に居て面が1つも無い = ブラウザか起動処理が段の無いエントリを既に作った状態 = 着地
-    const LANDING_VIEWS = ['publish', 'settings', 'plugins', 'shelves']; // hash 遷移で静かに閉じる面 (旧 _closeOverlayFacesSilently)
+    const LANDING_VIEWS = ['publish', 'settings', 'plugins', 'shelves', 'import']; // hash 遷移で静かに閉じる面 (旧 _closeOverlayFacesSilently)
     // 本詳細を開いたまま UI から本棚を切り替えた時の扱い (②指示=C。A/B は定数1つで切替・ハヘロ決裁待ち)
     //   C: route は本棚・book はそのまま (現状)  A: book を閉じる  B: route を #book/asin?from=新本棚 に保つ
     const SHELF_SWITCH_WITH_BOOK = 'C';

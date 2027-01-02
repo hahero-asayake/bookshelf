@@ -290,10 +290,43 @@ class _ImportMethods {
     }
 
     /**
-     * Kindleインポートモーダルを表示 (開くたびに状態をリセットして必ず方式一覧から始める)
+     * 本を取り込むページ (#/import・面は import-modal・イシュー#1180) を開く。開き方は本棚管理のページ (showBookshelfManager) と同じ。
+     * keep: 利用者が入口を押した時。もう開いているページなら、選んでいる途中の一覧と印を消さない
+     * (届いた時と「進む」は keep なし＝手順の所から始める)
      */
-    showImportModal() {
+    showImportModal({ keep = false } = {}) {
         const modal = document.getElementById('import-modal');
+        this._bindImportPage();
+        const opened = this._overlays().has('import-modal');
+        if (!(keep && opened)) this._resetImportPage();
+        if (!opened) {
+            const close = (o) => this.closeImportModal(o);
+            const nav = this.nav;
+            const from = nav ? ['drawer', 'command-palette'].filter((id) => nav.hasFace(id)) : [];
+            this._closeOverlayFacesSilently();
+            this._overlays().open(modal, { kind: 'modal', size: 'lg', hist: false });
+            // 引き出し・検索の窓から来た時は、その段をこのページの段で置き換える (「←」で引き出しに戻らない)
+            if (from.length) this._surface().switchTo(from, 'import-modal', { close, route: { view: 'import' } });
+            else this._surface().open('import-modal', { close, route: { view: 'import' } });
+        } else if (this._topPageFace() !== 'import-modal') {
+            // もう下に在る = 上に載っているページ (設定・本棚管理) の段の数だけ戻る
+            const f = this.nav.state.faces, i = f.findIndex((x) => x.id === 'import-modal');
+            if (i >= 0 && i < f.length - 1) history.go(i - (f.length - 1));
+        } else if (this.nav && this.nav.hasFace('drawer')) this._closeDrawer(); // もう開いているページの上の引き出しから来た
+        this._updateSidebarActive();
+        // イシュー#983: 待ちが終わった後に Amazon 側で押された分があれば拾う (走っている間は1本)
+        this._pickUpKindleRelay();
+    }
+
+    _bindImportPage() {
+        const back = document.getElementById('import-page-back');
+        if (!back || back.dataset.bound) return;
+        back.dataset.bound = '1';
+        back.addEventListener('click', () => this.closeImportModal());
+    }
+
+    // 中身を初めの姿 (手順の所) へ戻す
+    _resetImportPage() {
         // 毎回リセット: 選択画面のまま閉じても次回は必ず方式一覧から（旧: closeImportModal が
         // #import-results しか戻さず .import-options が display:none のまま残るバグの根治）
         const opts = document.querySelector('.import-options');
@@ -308,27 +341,20 @@ class _ImportMethods {
         // 受信待ち中でなければステータスを隠す（ポーリング / PC 待機の in-flight が正）
         const st = document.getElementById('import-relay-status');
         if (st && !this._kindleImportInFlight) st.hidden = true;
-        this._overlays().open(modal, { kind: 'modal', size: 'lg', hist: false }); // 重なり管理役 (イシュー#367 step5): lg
-        // スマホ: 物理戻る/ブラウザバックで「アプリ離脱でなくモーダルを閉じる」ため履歴に積む (設定モーダルと同作法・ui-standards NV-02)
-        // popstate 配線は設定モーダル初回オープン時だけだったので、取込単独オープンでも配線する
-        this._surface().open('import-modal', { close: (o) => this.closeImportModal(o) });
-        // イシュー#983: 待ちが終わった後に Amazon 側で押された分があれば拾う (走っている間は1本)
-        this._pickUpKindleRelay();
     }
 
     /**
-     * Kindleインポートモーダルを閉じる
+     * 本を取り込むページを閉じる (「←」・Esc・「戻る」・ほかの画面へ移る時)。道は本棚管理のページと同じ
      * @param {{fromHistory?: boolean}} [opts] popstate 起点なら履歴を消費済みのため back しない
      */
     closeImportModal({ fromHistory = false } = {}) {
-        const modal = document.getElementById('import-modal');
         this._overlays().close('import-modal', { reason: fromHistory ? 'history' : 'button' });
         // 結果表示をリセット
         const resultsDiv = document.getElementById('import-results');
         resultsDiv.style.display = 'none';
         resultsDiv.innerHTML = '';
-        // 自前で積んだ履歴を掃除 (×/ESC で閉じた場合)。popstate 経由なら不要
-        this._surface().close('import-modal', { fromHistory });
+        if (!fromHistory) this._surface().close('import-modal', { route: this._surface().parent('import-modal') || { view: 'main' } });
+        this._updateSidebarActive();
     }
 
     /** 取込モーダルの端末レーンを UA から自動判定 ('pc' | 'ios' | 'android') */

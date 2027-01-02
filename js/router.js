@@ -126,6 +126,10 @@ class BookshelfRouter {
         if (/^\/shelves\/?$/.test(stripped)) {
             return { view: 'shelves' };
         }
+        // #/import (イシュー#1180: 本を取り込むページ)
+        if (/^\/import\/?$/.test(stripped)) {
+            return { view: 'import' };
+        }
         if (/^\/plugins\/?$/.test(stripped)) {
             return { view: 'plugins' };
         }
