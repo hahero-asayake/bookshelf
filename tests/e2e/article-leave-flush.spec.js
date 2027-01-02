@@ -114,13 +114,15 @@ test('H5 題名を入れてすぐタブが裏に回っても、その時点で�
     expect(drafts.some((d) => d.includes('H5 裏に回る記事'))).toBe(true);
 });
 
-test('H6 保存先に送れない時は←でその場にとどまり、閉じて開き直しても記事が消えない', async ({ page }) => {
+test('H6 保存先に送れない時は←で確認の箱が出て、［キャンセル］でとどまり、閉じて開き直しても記事が消えない', async ({ page }) => {
     await bootWithStorage(page);
     await openArticleList(page);
     await failStorageWrites(page);
     await newArticleWithTitle(page, 'H6 送れない記事');
     await page.locator('#art-back').tap();
-    // 送れなかった=編集状態と同じくその場にとどまり、保存できなかったことを知らせる
+    // 送れなかった=閉じるかを聞く (イシュー#1189)。［キャンセル］でその場にとどまり、保存できなかったことを知らせる
+    await expect(page.locator('.cfm-overlay')).toContainText('保存できていません');
+    await page.locator('.cfm-cancel').tap();
     await expect(page.locator('#art-save-status')).toContainText('保存できませんでした');
     await expect(page.locator('#art-edit-view')).toBeVisible();
     await page.keyboard.press('Escape');

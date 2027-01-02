@@ -137,7 +137,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
         test('push できない記事は、開いた時から理由が見え、面では［送信する］が押せない。本を入れると押せる', async ({ page }) => {
             const hub = await boot(page, (asin) => { const a = article(asin, 1, '本の無い記事'); a.blocks.pop(); return [a]; });
             await cards(page).first().locator('.pp-card-art').click();
-            await expect(page.locator('#art-needs')).toContainText('あと1つ：本'); // 押す回数 0 で理由が見える
+            await expect(page.locator('#art-needs')).toHaveText(vp.width === 390 ? 'あと1つ' : 'あと1つ：本'); // 押す回数 0 で見える (390 は数だけ・何が足りないかは面の一覧に出る)
             await page.locator('#art-publish-header').click();
             await expect(page.locator('#art-pub-go')).toBeDisabled();
             await page.locator('.art-pub-check-row[data-check="books"]').click(); // 足りない物の行から直す所へ

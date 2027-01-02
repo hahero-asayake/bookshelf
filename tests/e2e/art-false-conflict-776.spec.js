@@ -92,7 +92,7 @@ test("#776 GitHub: 切り替え saveQueue='0' では前の形（2本目で「他
     await writeFromBook(page, '一本目の題776');
     await expect.poll(saved, { timeout: 15000 }).toContain('一本目の題776');
     await writeFromBook(page, '二本目の題776', { expectClose: false });
-    // 送れないと ← はエディタに留まる＝知らせは上部バー（toast は閉じた後だけ）
+    // 送れないと ← は確認の箱を出す (［キャンセル］でエディタに留まる)＝知らせは上部バー（toast は閉じた後だけ）
     await expect(page.locator('#art-save-status')).toContainText(CONFLICT, { timeout: 15000 });
     expect(st.conflicts).toBeGreaterThan(0);
     // 衝突の知らせでも上部バーは ←・⋯ に重ならない (390px・iPhone のスクリーンショットの崩れ)
@@ -120,7 +120,9 @@ test('#776 GitHub 390px: 通信断で保存できない時、上部バーは短�
     st.abortPuts = true;
     await fillArtTitle(page, '通信断の題776');
     await page.waitForTimeout(800);
-    await page.locator('#art-back').click(); // ← で今すぐ送る → 送れないのでエディタに留まる
+    await page.locator('#art-back').click(); // ← で今すぐ送る → 送れないので閉じるかを聞く (イシュー#1189)。［キャンセル］でエディタに留まる
+    await expect(page.locator('.cfm-overlay')).toContainText('保存できていません', { timeout: 15000 });
+    await page.locator('.cfm-cancel').click();
     const status = page.locator('#art-save-status');
     await expect(status).toHaveText('保存できませんでした', { timeout: 15000 });
     await expect(status).toHaveAttribute('title', /保存先への接続を確認/);

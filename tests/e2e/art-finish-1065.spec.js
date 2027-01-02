@@ -59,7 +59,7 @@ const view = (page) => page.locator('#art-edit-view');
 const FIN = { artFinish: '1' };
 const HUB = { method: 'local', hub: { username: 'u1065', apiBase: 'https://hub.example.test', bookshelfBase: 'https://reads.example.test/u1065/' } };
 const GITHUB = { method: 'local', hub: { username: 'u1065', apiBase: 'https://hub.example.test' }, github: { login: 'gh1065', token: 'x' }, publish: { target: 'github', owner: 'gh1065', repo: 'my-books' } };
-const menuTexts = (page) => page.locator('#art-more-menu .art-more-item:visible').allInnerTexts().then((a) => a.map((t) => t.trim()));
+const menuTexts = (page) => page.locator('#art-more-menu .art-more-item:visible').allInnerTexts().then((a) => a.map((t) => t.trim().replace(/（\d\d:\d\d）/, '（時刻）')));
 const openMenu = async (page) => { await page.locator('#art-more-btn').click(); await expect(page.locator('#art-more-menu')).toBeVisible(); };
 // 題を記事の中で打つ
 async function typeTitle(page, text) {
@@ -68,7 +68,7 @@ async function typeTitle(page, text) {
     await inp.fill(text);
     await inp.blur();
 }
-// ⋯ →「開いた時の姿に戻す」→ 確かめの箱の［戻す］
+// ⋯ →「この記事を開いた時点に戻す」→ 確かめの箱の［戻す］
 async function revert(page) {
     await openMenu(page);
     await expect(page.locator('#art-revert')).not.toHaveAttribute('aria-disabled', 'true');
@@ -77,7 +77,7 @@ async function revert(page) {
     await expect(dlg).toContainText('この記事を開いてから変えた、タイトル・ブロック・見た目・タグが全部消えます。');
     await expect(dlg).toContainText('別の端末で変えた所は残ります');
     await page.locator('.cfm-ok').click();
-    await expect(page.locator('.toast-message', { hasText: '開いた時の姿に戻しました' })).toBeVisible();
+    await expect(page.locator('.toast-message', { hasText: /この記事を開いた時点（\d\d:\d\d）に戻しました/ })).toBeVisible();
 }
 // 押せる所の座標 (親の画面・キャンバスの中)。44px は実際に当たる範囲で見る
 const badSpots = (page, head) => page.evaluate((head) => {
@@ -202,7 +202,9 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await page.locator('#art-new').click();
             const needs = page.locator('#art-needs');
             await expect(needs).toBeVisible();
-            await expect(needs).toHaveText('あと2つ：タイトル・本');
+            // 390 は数だけ (題の下の1行に保存の状態と並べる)・広い幅は名前まで (イシュー#1189)
+            const short = (t) => (vp.width === 390 ? t.replace(/：.*/, '') : t);
+            await expect(needs).toHaveText(short('あと2つ：タイトル・本'));
             // 題を打たずに2回保存しても (保存の時に「無題の記事」が入る)、題は足りないまま
             for (const t of ['1つ目', '2つ目']) {
                 await addBlock(page, 'text');
@@ -211,9 +213,9 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
                 await flushArtSaveAndRemote(page);
             }
             await expect.poll(async () => (await getArtDraft(page)).title).toBe('無題の記事');
-            await expect(needs).toHaveText('あと2つ：タイトル・本');
+            await expect(needs).toHaveText(short('あと2つ：タイトル・本'));
             await typeTitle(page, '月の裏側の図書館');
-            await expect(needs).toHaveText('あと1つ：本');
+            await expect(needs).toHaveText(short('あと1つ：本'));
             await expect(needs).toBeVisible(); // 390 では、変えた直後の数秒は保存の状態に譲ってから戻る
             await addBlock(page, 'book');
             await page.locator('#art-drawer-list .art-drawer-item').first().click();
@@ -222,24 +224,24 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await expect(needs).toHaveText('');
         });
 
-        test('「あと n つ」は1つ・2つなら名前が読め、3つ以上でも「…」で切れない (390 は入る分だけ名前を出して残りは「ほか」・PC は全部並べる)', async ({ page }) => {
+        test('「あと n つ」は「…」で切れない (390 は数だけ・PC は名前を全部並べる。名前は title でも読める)', async ({ page }) => {
             const needs = page.locator('#art-needs');
             const cut = () => needs.evaluate((e) => e.scrollWidth - e.clientWidth);
             // ユーザー名がまだ (送り先は Asayake Reads)＝題・本・ユーザー名の3つ
             await boot(page, FIN, { method: 'local', hub: {} });
             await page.locator('#art-new').click();
             await expect(needs).toBeVisible();
-            await expect(needs).toHaveText(vp.width === 390 ? /^あと3つ：(タイトル.*|本) ほか$/ : 'あと3つ：タイトル・本・ユーザー名');
+            await expect(needs).toHaveText(vp.width === 390 ? 'あと3つ' : 'あと3つ：タイトル・本・ユーザー名');
             expect(await cut()).toBeLessThanOrEqual(0);
             // 全部の名前は title で読める
             await expect(needs).toHaveAttribute('title', /タイトルがありません・.*本がありません/);
             await typeTitle(page, '月の裏側の図書館');
-            await expect(needs).toHaveText(vp.width === 390 ? /^あと2つ：.*本/ : 'あと2つ：本・ユーザー名');
+            await expect(needs).toHaveText(vp.width === 390 ? 'あと2つ' : 'あと2つ：本・ユーザー名');
             await expect(needs).toBeVisible();
             expect(await cut()).toBeLessThanOrEqual(0);
             await addBlock(page, 'book');
             await page.locator('#art-drawer-list .art-drawer-item').first().click();
-            await expect(needs).toHaveText('あと1つ：ユーザー名');
+            await expect(needs).toHaveText(vp.width === 390 ? 'あと1つ' : 'あと1つ：ユーザー名');
             await page.locator('#art-fs-done').click(); // 本の全画面から記事へ戻る
             await expect(needs).toBeVisible();
             expect(await cut()).toBeLessThanOrEqual(0);
@@ -283,7 +285,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await boot(page, FIN, HUB);
             await openCard(page, 'd1');
             await openMenu(page);
-            expect(await menuTexts(page)).toEqual(['複製', '開いた時の姿に戻す', '削除']);
+            expect(await menuTexts(page)).toEqual(['複製', 'この記事を開いた時点（時刻）に戻す', '削除']);
             // 変えていない時は押せない (理由つき)
             await expect(page.locator('#art-revert')).toHaveAttribute('aria-disabled', 'true');
             await expect(page.locator('#art-revert')).toHaveAttribute('title', '開いてから変えた所はありません。');
@@ -294,7 +296,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await openCard(page, 'p1');
             await expect(page.locator('#art-title-text')).toHaveText('星屑の観測所を読んで');
             await openMenu(page);
-            expect(await menuTexts(page)).toEqual(['複製', '記事の URL をコピー', '管理画面で開く', '開いた時の姿に戻す', '削除']);
+            expect(await menuTexts(page)).toEqual(['複製', '記事の URL をコピー', '管理画面で開く', 'この記事を開いた時点（時刻）に戻す', '削除']);
             await expect(page.locator('#art-open-admin')).toHaveAttribute('href', /\/me\?tab=posts$/);
             await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
             await page.locator('#art-copy-url').click();
@@ -307,13 +309,13 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await boot(page, FIN, GITHUB);
             await openCard(page, 'p1');
             await openMenu(page);
-            expect(await menuTexts(page)).toEqual(['複製', '記事の URL をコピー', '開いた時の姿に戻す', '削除']);
+            expect(await menuTexts(page)).toEqual(['複製', '記事の URL をコピー', 'この記事を開いた時点（時刻）に戻す', '削除']);
             await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
             await page.locator('#art-copy-url').click();
             await expect.poll(() => page.evaluate(() => window.__copied)).toBe('https://gh1065.github.io/my-books/pubp1xxxxx/');
         });
 
-        test('開いた時の姿に戻す: 途中の保存が届いた後でも、開いた時の中身に戻り、開き直しても同じ', async ({ page }) => {
+        test('この記事を開いた時点に戻す: 途中の保存が届いた後でも、開いた時の中身に戻り、開き直しても同じ', async ({ page }) => {
             await boot(page, FIN);
             const before = await stored(page, 'p1');
             await openCard(page, 'p1');
@@ -366,7 +368,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await boot(page, FIN, HUB);
             await openCard(page, 'p1');
             await expect(canvas(page).locator('.art-cv-more')).toHaveCount(1);
-            await expect(page.locator('#art-needs')).toHaveText('あと1つ：本');
+            await expect(page.locator('#art-needs')).toHaveText('あと1つ');
             expect(await badSpots(page, '#art-edit-view .art-hd button')).toEqual([]);
             await openMenu(page);
             expect(await badSpots(page, '#art-more-menu .art-more-item')).toEqual([]);
@@ -457,8 +459,8 @@ test.describe('390 の下端 (イシュー#1076)', () => {
     });
 });
 
-// 別の端末の変更は「開いた時の姿に戻す」で消さない (保存先はハブの模擬・送信がぶつかって合わせが動く本物の道)
-test('開いた時の姿に戻す: 開いている間に別の端末の変更が合わさっていたら、その変更は残し、この端末で変えた所だけ戻す', async ({ page }) => {
+// 別の端末の変更は「この記事を開いた時点に戻す」で消さない (保存先はハブの模擬・送信がぶつかって合わせが動く本物の道)
+test('この記事を開いた時点に戻す: 開いている間に別の端末の変更が合わさっていたら、その変更は残し、この端末で変えた所だけ戻す', async ({ page }) => {
     test.setTimeout(90_000);
     const ART = ARTICLES_PATH; const T0 = '2026-11-01T00:00:00.000Z';
     const hub = createHubStateForTest();

@@ -8578,10 +8578,35 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 #art-edit-view.is-finish .art-hd #art-mode-done,
 #art-edit-view.is-finish .art-hd #art-look-btn,
 #art-edit-view.is-finish #art-edit-bottom-bar { display: none; }
-#art-edit-view.is-finish .art-hd .art-title-text { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+#art-edit-view.is-finish .art-hd .art-title-text { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-size: 1.05rem; font-weight: 700; color: var(--fg); padding: 0.3rem 0; }
 #art-edit-view.is-finish .art-hd .art-title-text.is-empty { color: var(--muted); font-weight: 600; }
-#art-edit-view.is-finish .art-hd .art-hd-publish-group { flex: none; }
+#art-edit-view.is-finish .art-hd .art-hd-publish-group { flex: none; margin-left: 0; }
+/* 帯 (設計書24 L-7・O-10・イシュー#1189): どの幅でも高さ52・1段。「←」と「…」は見た目36・押せる範囲44。
+   縮むのは題だけで、保存の状態と「あと n つ」は切らない (失敗の長い文だけ2行に折る) */
+#art-edit-view.is-finish[data-art-mode="edit"] { padding-top: 0; } /* 帯は画面の一番上から */
+#art-edit-view.is-finish .art-hd { box-sizing: border-box; height: 52px; flex: none; flex-wrap: nowrap; gap: 12px; }
+#art-edit-view.is-finish .art-hd .art-hd-title { flex: 1 1 0; order: 0; gap: 0; }
+#art-edit-view.is-finish .art-hd #art-publish-header .art-hd-lbl { display: inline; }
+#art-edit-view.is-finish .art-hd #art-back,
+#art-edit-view.is-finish .art-hd #art-more-btn { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: 36px; height: 36px; min-width: 0; min-height: 0; padding: 0; }
+#art-edit-view.is-finish .art-hd #art-back { margin-left: -8px; border: 0; background: none; color: var(--accent-text); }
+#art-edit-view.is-finish .art-hd #art-back svg { width: 20px; height: 20px; }
+#art-edit-view.is-finish .art-hd #art-more-btn .h-icon { margin: 0; }
+#art-edit-view.is-finish .art-hd #art-back::after,
+#art-edit-view.is-finish .art-hd #art-more-btn::after { content: ''; position: absolute; inset: -4px; width: auto; height: auto; transform: none; }
+#art-edit-view.is-finish .art-hd #art-more-btn::after { inset: -5px; } /* 枠線1の分だけ外へ */
+@media (hover: hover) { #art-edit-view.is-finish .art-hd #art-back:hover { background: var(--line2); } }
+#art-edit-view.is-finish .art-hd .art-save-status { flex: none; max-width: none; overflow: visible; text-overflow: clip; margin-left: 12px; }
+#art-edit-view.is-finish .art-hd .art-save-status:empty { margin-left: 0; }
+#art-edit-view.is-finish .art-hd .art-save-status.is-error { flex: 0 1 auto; min-width: 6em; white-space: normal; line-height: 1.25; }
+#art-edit-view.is-finish .art-hd .art-needs { flex: none; max-width: none; overflow: visible; text-overflow: clip; }
+#art-edit-view.is-finish .art-hd .art-save-status:empty ~ .art-needs { margin-left: 12px; }
+#art-edit-view.is-finish .art-hd .art-save-status:not(:empty) ~ .art-needs:not(.is-probe)::before { content: '・'; color: var(--muted); }
+#art-edit-view.is-finish .art-hd #art-save-retry { margin-left: 8px; white-space: nowrap; }
+@media (max-width: 900px) { /* 失敗の文・［もう一度保存］・「あと n つ」の3つは並ばない */
+    #art-edit-view.is-finish .art-hd-title:has(.art-save-status.is-error) .art-needs { display: none; }
+}
 /* 題の下のタグの行と「表示幅を切り替えて見る」は出さない (出る姿・タグは「仕上げとpush」の面) */
 #art-edit-view.is-finish #art-tag-row-wrap,
 #art-edit-view.is-finish #art-preview,
@@ -8597,21 +8622,32 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
     #art-edit-view.is-finish[data-art-mode="edit"] .art-hd .art-hd-publish-group { display: block; }
     #art-edit-view.is-finish .art-hd #art-publish-header .art-hd-lbl { display: inline; }
     #art-edit-view.is-finish .art-hd #art-publish-header { min-height: 44px; white-space: nowrap; }
-    #art-edit-view.is-finish .art-hd .art-title-text { font-size: 0.95rem; padding: 0; max-width: 100%; }
-    /* 「あと1つ：ユーザー名」「あと2つ：タイトル・本」が、字の幅が広い書体でも 390 の頭の空き (約124px) に入る大きさと字の間 */
-    #art-edit-view.is-finish .art-hd .art-needs { font-size: 0.75rem; letter-spacing: -0.03em; }
-    /* ← の見た目はそのまま、押せる範囲だけ 44px 以上に広げる (⋯ と同じ形) */
-    #art-edit-view.is-finish .art-hd #art-back { position: relative; }
-    #art-edit-view.is-finish .art-hd #art-back::after { content: ''; position: absolute; inset: -6px; width: auto; height: auto; transform: none; }
+    #publish-pages-modal .art-modal-content.art-editing #art-edit-view.is-finish .art-hd { padding: 0 10px 0 8px; gap: 8px; }
+    #art-edit-view.is-finish .art-hd #art-back { margin-left: 0; } /* 箱の左端8・絵の左端16＝本の詳細と読書ノートの帯と同じ線 */
+    /* 1行目＝題・2行目＝「保存済み・あと1つ」 */
+    #art-edit-view.is-finish[data-art-mode] .art-hd .art-hd-title { flex-flow: row wrap; align-content: center; align-items: center; gap: 0; }
+    #art-edit-view.is-finish .art-hd .art-title-text { flex: 0 0 100%; font-size: 0.95rem; line-height: 1.35; padding: 0; }
+    #art-edit-view.is-finish .art-hd .art-save-status,
+    #art-edit-view.is-finish .art-hd .art-needs { font-size: 0.75rem; letter-spacing: -0.03em; line-height: 1.35; }
+    #art-edit-view.is-finish .art-hd .art-save-status,
+    #art-edit-view.is-finish .art-hd .art-save-status:empty ~ .art-needs { margin-left: 0; }
+    #art-edit-view.is-finish .art-hd .has-needs .art-ss-sub { display: none; } /* 「あと n つ」と並ぶ時は「保存済み」だけ */
+    /* 失敗の時は題を譲り、文 (2行まで) の下に［もう一度保存］。題は記事の中に在る */
+    #art-edit-view.is-finish .art-hd-title:has(.art-save-status.is-error) .art-title-text { display: none; }
+    #art-edit-view.is-finish .art-hd .art-save-status.is-error { flex: 0 1 auto; min-width: 0; font-size: 0.7rem; line-height: 1.2; }
+    #art-edit-view.is-finish .art-hd #art-save-retry { position: relative; flex: none; height: 20px; min-height: 0; margin: 2px 0 0; padding: 0 8px; font-size: 0.7rem; line-height: 1; }
+    #art-edit-view.is-finish .art-hd #art-save-retry::after { content: ''; position: absolute; inset: -12px 0; }
     #art-edit-view.is-finish[data-art-mode="edit"] .art-wrap { padding-bottom: 0; }
     /* イシュー#1076: 記事は画面の下端まで出す (下の帯が無いので、画面の余白 1.85rem がそのまま白い帯に見えていた)。
        終わりの余白は送りの中へ移す＝送り切った時の空きは前と同じ。.art-col の padding-bottom にしないのは、
        flex の送りの入れ物の下の padding を送りの長さに入れない WebKit があるため。margin-top は .art-col の gap の打ち消し */
     #art-edit-view.is-finish[data-art-mode="edit"] { padding-bottom: 0; }
     #art-edit-view.is-finish[data-art-mode="edit"] .art-col::after { content: ''; flex: 0 0 auto; margin-top: -0.8rem; height: calc(1.85rem + env(safe-area-inset-bottom, 0px)); }
-    /* 390 の2行目は1つだけ: ふだんは「あと n つ」、変えた直後の数秒は保存の状態、失敗と操作の途中はいつもそちら */
-    #art-edit-view.is-finish[data-art-mode="edit"] .art-hd .art-hd-title.has-needs:not(.is-save-fresh) .art-save-status:not(.is-error, .is-busy) { display: none; }
-    #art-edit-view.is-finish .art-hd-title.is-save-fresh .art-needs,
+    /* 2つが1行に入らない幅 (360・js の _artHeadFits) は順に出す: ふだんは「あと n つ」、変えた直後の数秒は保存の状態 */
+    #art-edit-view.is-finish[data-art-mode="edit"] .art-hd .art-hd-title.has-needs.is-tight:not(.is-save-fresh) .art-save-status:not(.is-error, .is-busy),
+    #art-edit-view.is-finish .art-hd-title.is-tight.is-save-fresh .art-needs { display: none; }
+    #art-edit-view.is-finish .art-hd .art-hd-title.is-tight .art-save-status ~ .art-needs:not(.is-probe)::before { content: none; }
+    /* 失敗と操作の途中は、いつもそちらだけ */
     #art-edit-view.is-finish .art-hd-title:has(.art-save-status:is(.is-error, .is-busy)) .art-needs { display: none; }
 }
 
@@ -9023,6 +9059,10 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .art-list-back { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 0 0 -10px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--accent-text); cursor: pointer; }
 .art-list-back::after { content: ''; position: absolute; inset: -4px; } /* 見た目は36・押せる範囲は44 */
 @media (hover: hover) { .art-list-back:hover { background: var(--line2); } }
+@media (max-width: 600px) { /* 「←」を本棚管理と同じ所に置く: 箱の左端8・上は2下げる (頭の高さは52のまま・イシュー#1189) */
+    .art-fin-list > .art-list-hd { padding-top: 4px; }
+    .art-fin-list > .art-list-hd > .art-list-back { margin-left: -24px; }
+}
 .art-fin-list .art-list-hd #art-new { position: relative; height: 36px; min-height: 36px; padding: 0 16px; border-radius: 8px; font-size: 14px; font-weight: 600; }
 @media (max-width: 900px) { .art-fin-list .art-list-hd #art-new::after { content: ''; position: absolute; inset: -5px 0; } }
 @media (max-width: 359px) { /* 見出しを1行に保つ */

@@ -233,7 +233,7 @@ class _ArticleEditorMethods {
         // 保存の失敗がもう出ている時の ×・Esc は、前の閲覧の状態と同じく閉じる (下書きは端末に残り、送り直しも続く)
         const failedShown = this._artFinishOn() && this._artMode === 'edit' && !!document.querySelector('#art-save-status.is-error');
         if (!fromHistory && !failedShown && (this._artMode === 'edit' || this._artMode === 'form')) {
-            this._artExitEditToList();
+            this._artExitEditToList({ ask: false });
             return;
         }
         // イシュー#595: 閲覧状態で題名などを打ってすぐ閉じた時も、保留中の保存を確定してすぐ送る
@@ -590,24 +590,57 @@ class _ArticleEditorMethods {
 
     // 編集画面を←・×・Escのどれで出ても同じ行き先・同じ保存にする(イシュー#511 X1 A-d・#497 D1に合わせ
     // 確認ダイアログは出さない)。出る前に保存をflushしきり(ローカル反映→リモートへ即送信)、成功した時だけ
-    // 公開の一覧へ(_artShowListが編集/閲覧の段を畳む)。失敗した時はその場にとどまる(状態表示は
-    // _artFlushSave/_artFlushRemoteが既に出す。ブラウザの戻るはここを通らない=行き先は変えない)
-    async _artExitEditToList({ fromHistory = false } = {}) {
+    // 公開の一覧へ(_artShowListが編集/閲覧の段を畳む)。失敗した時は、閉じるかを確認の箱で聞く (イシュー#1189。
+    // とどまるだけだと、スマホには出る道が無い)。×・Esc (ask:false) は今までどおり、1回目はとどまり、失敗が出ている間の2回目で閉じる
+    async _artExitEditToList({ fromHistory = false, ask = true } = {}) {
         // イシュー#595: 閲覧状態でも同じにする(新規作成は閲覧状態で開き、題名はそのまま打てる。
         // 旧実装は編集/フォーム状態の時だけ確定したため、題名を入れて600ms以内に←で戻ると、
         // 記事がまだ作られていない一覧を描いていた)。失敗した時にとどまるのも編集状態と同じ。
         await this._artSettlePendingSave();
         const r = await this._artFlushRemoteNow();
-        if (!r || !r.ok) {
+        if ((!r || !r.ok) && !(ask && this._artFinishOn() && await this._artConfirmLeaveUnsaved(r && r.error))) {
             // 保存できなかった=その場にとどまる。イシュー#771 artSwipeExit: 戻る(スワイプ)は履歴が先に1段動いているので、
             // 外れた段(閲覧・編集)を積み直して、←の「とどまる」と同じ見え方にする (画面とエラー表示はそのまま)
-            if (fromHistory) this._artRepushEditFaces();
+            // artFinish の段は1つで、false を返すと NavState が積み直す。ここでも積むと2つになり、次の「戻る」が1回何も起きない (イシュー#1189)
+            if (fromHistory && !this._artFinishOn()) this._artRepushEditFaces();
             return false;
         }
         // イシュー#771 ② artEntryReturn: 本の詳細・本棚から書き始めた記事は、その入口へ帰る (公開の一覧も閉じる)
         if (this._artEntryRoute && this._artLeaveToEntry()) return fromHistory ? 'left' : true; // 'left'＝行き先は自分で決めた (NavState が着地の route を当てない)
         this._artShowList({ skipSave: true });
         return true;
+    }
+
+    // 保存できなかった時の「閉じる」の確認 (イシュー#1189)。別の箱 (食い違いの3択など) が出ている時は重ねずにとどまる。
+    // 文は本当の事だけ: 端末の下書きに今の字が書けているか・通信が切れただけか (待てば送られるか) で変える
+    async _artConfirmLeaveUnsaved(error) {
+        if (document.querySelector('.cfm-overlay')) return false;
+        const kept = this._artUnsentKeptOnDevice();
+        const message = !kept ? '閉じると、書いた内容が失われます。'
+            : `書いた内容はこの端末に残ります。${this._artFailedOffline(error) ? '\n通信が戻ると、もう一度保存します。' : ''}`;
+        return confirmDialog({ title: '保存できていません', message, okLabel: '閉じる', danger: !kept });
+    }
+
+    // 保存の失敗が、通信が切れたため (電波なし・つながらない・時間切れ) か。サーバが断った時・ログイン切れ・食い違いは false
+    _artFailedOffline(error) {
+        if (window.OnlineWatcher && !window.OnlineWatcher.isOnline()) return true;
+        return !!error && (['TypeError', 'AbortError', 'TimeoutError', 'NetworkError'].includes(error.name) || /タイムアウト/.test(error.message || ''));
+    }
+
+    // まだ保存先へ届いていない記事の全部について、端末の下書きに今の中身が書けているか (空きが無いと書けない)
+    _artUnsentKeptOnDevice() {
+        const store = this.publishArticleStore;
+        const M = globalThis.PublishArticleMerge;
+        if (!store || !M) return false;
+        const norm = (o) => { const f = this._artEditFields(o); return { ...f, title: f.title || '無題の記事', tags: f.tags || [], blocks: f.blocks || [], sourceShelfId: f.sourceShelfId || null, adTag: f.adTag || null }; };
+        return store.articles().every((a) => {
+            const sent = store.deliveredArticle(a.id);
+            if (sent && M.same(norm(sent), norm(a))) return true;
+            try {
+                const d = JSON.parse(localStorage.getItem(this._artLocalDraftKey(a.id)) || 'null');
+                return !!(d && d.draft && M.same(norm(d.draft), norm(a)));
+            } catch (_) { return false; }
+        });
     }
 
     // イシュー#771 artSwipeExit: 編集・閲覧からの戻る(スワイプ)を ← と同じ関数・同じ行き先にする (スワイプ1回=←1回)
@@ -2873,6 +2906,7 @@ class _ArticleEditorMethods {
     }
 
     _artOpenEditor(id) {
+        const fromTop = !id || id !== this._artEditingId; // 別の記事は一番上から出す (同じ記事の開き直しは触らない・イシュー#1189)
         this._artResetCanvas();
         this._artEntryRoute = null; // イシュー#771 ②: 別の記事を開いたら入口の控えは消す (_artStartNewArticle が開いた後に入れ直す)
         // イシュー#595: 前の記事の保存予約が残っていれば、下書きを差し替える前に確定する
@@ -2946,12 +2980,23 @@ class _ArticleEditorMethods {
         this._artRefreshPublishBadge(); // U1 (イシュー#276): 公開中・未反映の変更ありなら開いた直後から出す
         this._artSetMode('view'); // イシュー#268: 開いた直後は閲覧状態 (公開ページと同じ見た目)
         this._artShowEditor();
+        if (fromTop) this._artScrollToTop();
         this._artTakeOpenSnap(); // 画面が埋める項目 (元の本棚など) も入った後の姿を控える
         if (restoredFromDraft) {
             // 拾った下書きをリロードなしで確実に残す: メモリ反映→即リモートへフラッシュして
             // localStorage の下書きを消す (喪失窓を塞ぐ対策として必須、イシュー#142)
             this._artFlushSave().then(() => this._artFlushRemoteNow());
         }
+    }
+
+    // 記事の絵の入れ物と、絵の中の送り位置を一番上へ。送る入れ物は幅で変わるので、絵から面までの全部を戻す
+    _artScrollToTop() {
+        const frame = document.getElementById('art-canvas-frame');
+        const inner = frame && frame.contentDocument && frame.contentDocument.scrollingElement;
+        if (inner) inner.scrollTop = 0;
+        const modal = document.getElementById('publish-pages-modal');
+        for (let el = frame; el && el !== modal; el = el.parentElement) el.scrollTop = 0;
+        if (modal) modal.scrollTop = 0;
     }
 
     // ===== 記事下書きの localStorage バックアップ (イシュー#142) =====
@@ -5250,7 +5295,7 @@ class _ArticleEditorMethods {
                 // 題は別の版の題 (「〇〇（別の版 M/D H:MM）」) にする。base の題は元のまま＝次の保存で題がぶつからない。
                 // 題を打っている間と、送った後に題の続きを打っていた時は触らない (打った題が次の保存で題になる・イシュー#1189)
                 const tIn = document.getElementById('art-title');
-                if (ca && this._artOpenSnap) this._artOpenSnap.title = ca.title; // 別の版の題は「開いた時の姿に戻す」でも残す
+                if (ca && this._artOpenSnap) this._artOpenSnap.title = ca.title; // 別の版の題は「この記事を開いた時点に戻す」でも残す
                 if (ca && this._artInlineBlockId !== '__title' && !(tIn && document.activeElement === tIn) && !this._artTitleTypedSince(ca.title)) {
                     this._artDraft.title = ca.title;
                     if (tIn) tIn.value = ca.title || '';
@@ -6072,6 +6117,9 @@ class _ArticleEditorMethods {
         const el = document.getElementById('art-save-status');
         window.SaveStatus.set(el, text); // イシュー#518: SaveStatus経由(記事)。state未指定=テキストのみ変更
         if (el) {
+            // スマホで「あと n つ」と並ぶ時は「保存済み」だけを見せる (印と時刻は css で隠す・イシュー#1189)
+            const saved = /^(✓ )(保存済み)( .+)$/.exec(text || '');
+            if (saved) el.replaceChildren(...saved.slice(1).map((t, i) => { const sp = document.createElement('span'); if (i !== 1) sp.className = 'art-ss-sub'; sp.textContent = t; return sp; }));
             el.classList.toggle('is-error', error);
             el.classList.toggle('is-stale', stale);
             // イシュー#776: 幅が足りない時は省略して ←・⋯ に重ならない (css .art-save-status.is-fit)
@@ -6082,6 +6130,7 @@ class _ArticleEditorMethods {
         }
         const retryBtn = document.getElementById('art-save-retry');
         if (retryBtn) retryBtn.hidden = !retry;
+        this._artSyncNeeds(); // 「あと n つ」と1行に入るかを見直す
     }
 
     // U1 (イシュー#276): updatedAt > lastBuiltAt (公開中かつ未反映の変更あり) のときだけヘッダーに
@@ -6250,6 +6299,8 @@ class _ArticleEditorMethods {
         const rev = document.getElementById('art-revert');
         if (rev) {
             rev.hidden = !fin;
+            const lbl = document.getElementById('art-revert-lbl');
+            if (lbl) lbl.textContent = this._artRevertLabel();
             const can = fin && this._artChangedSinceOpen();
             if (can) { rev.removeAttribute('aria-disabled'); rev.removeAttribute('title'); }
             else { rev.setAttribute('aria-disabled', 'true'); rev.title = ART_REVERT_NONE; }
@@ -6286,10 +6337,18 @@ class _ArticleEditorMethods {
         catch (_) { toast(`コピーできませんでした。\n${url}`, { type: 'error' }); }
     }
 
-    // ===== 開いた時の姿に戻す (イシュー#1065 artFinish) =====
+    // ===== この記事を開いた時点に戻す (イシュー#1065 artFinish) =====
     // 控え (_artOpenSnap) は記事を開いた時の編集項目の写し。端末の中だけに持ち、保存しない (再読込・開き直しで取り直す)
     _artTakeOpenSnap() {
         this._artOpenSnap = this._artFinishOn() ? this._artEditFields(this._artDraft) : null;
+        this._artOpenSnapAt = Date.now();
+    }
+
+    // 「この記事を開いた時点（17:58）に戻す」。時刻は控えを採った時 (端末の時刻・24時間)
+    _artRevertLabel(tail = 'に戻す') {
+        const d = new Date(this._artOpenSnapAt || Date.now());
+        const two = (n) => String(n).padStart(2, '0');
+        return `この記事を開いた時点（${two(d.getHours())}:${two(d.getMinutes())}）${tail}`;
     }
 
     _artChangedSinceOpen() {
@@ -6302,7 +6361,7 @@ class _ArticleEditorMethods {
     }
 
     // 下書きを store の中身へ揃え直す時 (別の端末の変更が合わさった時)、増えた分だけを控えにも足す
-    // ＝「開いた時の姿に戻す」で別の端末の変更を消さない。同じ所を両方が変えていた時は別の端末の文を採る
+    // ＝「この記事を開いた時点に戻す」で別の端末の変更を消さない。同じ所を両方が変えていた時は別の端末の文を採る
     _artAbsorbIntoOpenSnap(before, after) {
         const M = globalThis.PublishArticleMerge;
         if (!this._artOpenSnap || !M || M.same(before, after)) return;
@@ -6314,7 +6373,7 @@ class _ArticleEditorMethods {
         if (!this._artChangedSinceOpen()) { toast(ART_REVERT_NONE, { type: 'info' }); return; }
         const draft = this._artDraft;
         const ok = await confirmDialog({
-            title: '開いた時の姿に戻す',
+            title: this._artRevertLabel(),
             message: 'この記事を開いてから変えた、タイトル・ブロック・見た目・タグが全部消えます。\n本のひとことと、別の端末で変えた所は残ります。',
             okLabel: '戻す', danger: true
         });
@@ -6339,7 +6398,7 @@ class _ArticleEditorMethods {
         this._artRenderDrawerShelfSelect();
         this._artRenderDrawer();
         this._artScheduleSave(); // 保存は今の予約の道 (applyEdit) を通す
-        toast('開いた時の姿に戻しました。', { type: 'success' });
+        toast(`${this._artRevertLabel('に戻しました')}。`, { type: 'success' });
     }
 
     // artFinish: 状態の行の「あと n つ：題・本」。push を止める物は push 前チェックと同じ関数で決める。続けて呼ばれても1回にまとめる
@@ -6354,40 +6413,49 @@ class _ArticleEditorMethods {
             el.hidden = !ng.length;
             el.textContent = ng.length ? this._artNeedsText(el, ng.map((x) => x.label)) : '';
             if (ng.length) el.title = `送信できません。${ng.map((x) => x.ng).join('・')}`; else el.removeAttribute('title');
-            if (el.parentElement) el.parentElement.classList.toggle('has-needs', !!ng.length);
+            if (el.parentElement) {
+                el.parentElement.classList.toggle('has-needs', !!ng.length);
+                el.parentElement.classList.toggle('is-tight', !!ng.length && !this._artHeadFits(el));
+            }
         }, 0);
     }
 
-    // 「あと n つ」の字。狭い幅で頭の1行に入りきらない時は、入る分だけ名前を出して残りを「ほか」にする (「…」で切らない)。題と状態が横に並ぶ広い幅は全部並べる
-    _artNeedsText(el, names) {
-        const head = `あと${names.length}つ`;
-        const all = `${head}：${names.join('・')}`;
+    // 頭の字を縦に積む幅 (スマホ) か。積む時は題の下の1行に「保存済み・あと1つ」を並べる
+    _artHeadStacked(host) { return getComputedStyle(host).flexWrap === 'wrap'; }
+
+    // スマホの題の下の1行に「〈保存の状態〉・あと n つ」が入るか。入らない幅 (360) は2つを順に出す (css .is-tight・イシュー#1189)
+    _artHeadFits(el) {
         const host = el.parentElement;
-        if (!host) return all;
-        if (window.ResizeObserver && !this._artNeedsRO) { // 幅が変わった (画面の向き・面が見えた) 時は選び直す
-            let w = host.clientWidth;
-            this._artNeedsRO = new ResizeObserver(() => { if (host.clientWidth !== w) { w = host.clientWidth; this._artSyncNeeds(); } });
-            this._artNeedsRO.observe(host);
-        }
         const room = host.clientWidth;
-        if (!room || getComputedStyle(host).flexDirection !== 'column') return all;
-        // 出ていない間 (変えた直後は保存の状態に譲る) も測れるように、同じ字の形の見えない物で幅を測る
+        if (!room || !this._artHeadStacked(host)) return true;
+        if (window.innerWidth < 375) return false; // 360 は書体しだいで入ったり入らなかったりする＝いつも順に出す
+        const st = document.getElementById('art-save-status');
+        // 「保存済み」と「保存中…」で並べ方が変わらないように、短い字の時は「保存済み」の幅で決める
+        const now = st && !/保存済み|保存中/.test(st.textContent) ? st.textContent : '';
         const probe = document.createElement('span');
         probe.className = 'art-needs is-probe';
         probe.setAttribute('aria-hidden', 'true');
         probe.style.display = 'inline-block'; // 保存の状態に譲っている間の display:none に負けると、幅が 0 になり何でも「入る」と読む
+        probe.textContent = `${now || '保存済み'}・${el.textContent}`;
         host.appendChild(probe);
-        const fits = (t) => { probe.textContent = t; return Math.ceil(probe.getBoundingClientRect().width) <= room; };
-        // 前から入るだけ → 1つも入らなければ短い名前を1つ → それも入らなければ数だけ (長い「タイトル」が先頭でも、名前が1つも出ない事を避ける)
-        const some = names.slice(1).map((_, i) => names.slice(0, names.length - 1 - i).join('・'));
-        const short = [...names].sort((a, b) => a.length - b.length)[0];
-        const tries = [all, ...(names.length > 1 ? [...some, short].map((t) => `${head}：${t} ほか`) : [])];
-        const text = tries.find(fits) || head;
+        const w = Math.ceil(probe.getBoundingClientRect().width);
         probe.remove();
-        return text;
+        return w <= room;
     }
 
-    // artFinish: 変えた直後の数秒は保存の状態を見せる (390 は1行に1つしか出せない・css .is-save-fresh)。過ぎたら「あと n つ」・変更ありの札へ戻す
+    // 「あと n つ」の字。題と状態が横に並ぶ広い幅は名前まで並べ、縦に積むスマホは数だけ (名前は題の下の1行に入らない・イシュー#1189)
+    _artNeedsText(el, names) {
+        const head = `あと${names.length}つ`;
+        const host = el.parentElement;
+        if (host && window.ResizeObserver && !this._artNeedsRO) { // 幅が変わった (画面の向き・面が見えた) 時は選び直す
+            let w = host.clientWidth;
+            this._artNeedsRO = new ResizeObserver(() => { if (host.clientWidth !== w) { w = host.clientWidth; this._artSyncNeeds(); } });
+            this._artNeedsRO.observe(host);
+        }
+        return host && this._artHeadStacked(host) ? head : `${head}：${names.join('・')}`;
+    }
+
+    // artFinish: 変えた直後の数秒は保存の状態を見せる (360 は1行に1つしか出せない・css .is-tight と .is-save-fresh)。過ぎたら「あと n つ」・変更ありの札へ戻す
     _artMarkStatusFresh() {
         const host = document.querySelector('#art-edit-view .art-hd-title');
         if (!host || !this._artFinishOn()) return;
