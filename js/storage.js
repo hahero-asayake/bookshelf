@@ -705,6 +705,11 @@ class BookshelfStorage {
         return readPendingMemoRecords().find(r => r.kind === 'memo-move' && r.to === path) || null;
     }
 
+    // この本の読書ノートに、まだ済んでいない移動が在るか。元の題へ戻した移動は from と to が同じなので、パスの違いでは見分けられない (イシュー#1212)
+    hasBookMemoMove(asin, title) {
+        return !!this._bookMemoMove(this.bookMemoPath(asin, title));
+    }
+
     // 移動待ちなら、字が在るかもしれない所を順に読む (イシュー#1212)。届いたか分からない移動がある時は、先に一覧の控えを捨てる
     // (GitHub は控えの版で、もう無いファイルの写しを返す)。書き込みの照合の版は動かさないので、見るだけの読み (hooks.peek) でも同じでよい
     async readBookMemo(asin, title, hooks) {

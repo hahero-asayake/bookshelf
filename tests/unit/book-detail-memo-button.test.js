@@ -52,7 +52,7 @@ function makeApp({ writeBookMemo = async () => {}, readBookMemo = async () => nu
         pluginAPI: { _runDetailSections: () => [], _emit: () => {}, renderMarkdown: (t) => `<p>${t}</p>` },
         syncMethod: 'hub', _isSyncReady: () => true, _watchSyncRecovery() {},
         storage: {
-bookMemoPath: () => 'm', bookMemoFullPath: () => 'm',             readBookMemo, buildBookMemoTemplate: () => '',
+bookMemoPath: () => 'm', bookMemoFullPath: () => 'm', hasBookMemoMove: () => false,             readBookMemo, buildBookMemoTemplate: () => '',
             writeBookMemo: async (...args) => { await writeBookMemo(...args); written.push(args); },
         },
         written,

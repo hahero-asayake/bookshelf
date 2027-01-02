@@ -2299,7 +2299,7 @@ class _BookDetailMethods {
         // 開いている間のまとめ保存は、この読書ノートの移動 (題の変更) を見送っている。閉じたら送る (イシュー#1212)
         const ctx = this._bookMemoEditorContext;
         if (ctx && typeof this._isSyncReady === 'function' && this._isSyncReady()
-            && this.storage.bookMemoFullPath(ctx.asin, ctx.title) !== this.storage.bookMemoPath(ctx.asin, ctx.title)) this._scheduleSync();
+            && this.storage.hasBookMemoMove(ctx.asin, ctx.title)) this._scheduleSync();
         this._bookMemoEditorContext = null;
         this._bookMemoFrontmatter = null;
         this._bookMemoInitial = null;

@@ -61,6 +61,20 @@ for (const [store, boot] of Object.entries(STORES)) {
             });
         }
 
+        for (const [what, title] of [['別の題にする', THIRD], ['元へ戻す', TITLE]]) test(`${what}・まとめ保存の間ずっと読書ノートを開いていて、閉じる: 閉じた後に移動が送られる`, async ({ page }) => {
+            const { read, hold } = await renameAndHold(page, boot, 'before');
+            await rename(page, title);
+            await openMemo(page);
+            await hold.end();
+            await page.clock.resume();
+            await expect.poll(() => read(NEW_PATH), { timeout: 15_000 }).toBe(OLD); // 止めていた分が届く
+            await synced(page); // 開いている間の保存が、移動を見送って終わる
+            expect(JSON.parse(await pendingMoves(page)), '開いている間は移さない').toHaveLength(1);
+            await closeBookMemo(page);
+            await expect.poll(async () => JSON.parse(await pendingMoves(page)), { timeout: 15_000, message: '閉じた後に移動を送る' }).toEqual([]);
+            await expectText(page, read, title, OLD);
+        });
+
         for (const gap of [300, 2_000]) test(`欄を続けて3回直す (間${gap / 1000}秒): 読書ノートが最後の題で見え、途中の題のファイルが残らない`, async ({ page }) => {
             const read = await boot(page);
             await synced(page);
