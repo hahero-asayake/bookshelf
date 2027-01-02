@@ -209,14 +209,51 @@ describe('#1197 合わせて送ったのに、書けたかが分からない・�
         expect(Object.keys(A.adapter.lastBatchMerged)).toEqual([NOTES]);
     });
 
-    it('11. GitHub: 保存先には入ったが応答が消えた時も、次の保存で相手の変更が残る', async () => {
-        const R = makeGitHub(); const A = await start(R);
+    // 合わせた物が保存先に入った後、応答だけが消える (method は保存先に入れる要求)
+    const loseResponse = async (run, method) => {
         const real = globalThis.fetch;
-        globalThis.fetch = async (url, init = {}) => { const res = await real(url, init); if (init.method === 'PATCH') throw new TypeError('Failed to fetch'); return res; };
-        await expect(save(A)).rejects.toThrow();
-        expect(JSON.parse(R.text(NOTES)).notes).toEqual(both);
+        globalThis.fetch = async (url, init = {}) => { const res = await real(url, init); if (init.method === method && res.ok) throw new TypeError('Failed to fetch'); return res; };
+        await expect(run()).rejects.toThrow();
         globalThis.fetch = real;
+    };
+    const memoB = { ...copy(NOTES0), b1: { memo: 'B', rating: 3 } };
+    const saveB = (A) => A.storage.syncBatch([put(NOTES, { notes: memoB })]);
+
+    it.each([['ハブ', makeHub, 'POST'], ['GitHub', makeGitHub, 'PATCH']])('11. %s: 保存先には入ったが応答が消えた時も、次の保存で相手の変更が残り、手元へも渡る', async (_n, make, method) => {
+        const R = make(); const A = await start(R);
+        await loseResponse(() => save(A), method);
+        expect(JSON.parse(R.text(NOTES)).notes).toEqual(both);
         await save(A);
+        expect(JSON.parse(R.text(NOTES)).notes).toEqual(both);
+        expect(JSON.parse(A.adapter.lastBatchMerged[NOTES].merged).notes).toEqual(both);
+    });
+
+    it('11b. ハブ: 応答が消えた後に、この端末が同じ項目をさらに直しても、止まらずに両方が残る。もう1回応答が消えても同じ', async () => {
+        const R = makeHub(); const A = await start(R);
+        await loseResponse(() => save(A), 'POST');
+        await loseResponse(() => saveB(A), 'POST');
+        const want = { ...copy(NOTES0), b1: { memo: 'B', rating: 5 } };
+        expect(JSON.parse(R.text(NOTES)).notes).toEqual(want);
+        await saveB(A);
+        expect(JSON.parse(R.text(NOTES)).notes).toEqual(want);
+        expect(JSON.parse(A.adapter.lastBatchMerged[NOTES].merged).notes).toEqual(want);
+    });
+
+    it('11c. ハブ: 応答が消えた後に相手がさらに直した時は、別の項目なら残り、この端末も直した項目なら止まる', async () => {
+        const R = makeHub(); const A = await start(R);
+        await loseResponse(() => save(A), 'POST');
+        const more = { ...copy(NOTES0), b1: { memo: 'A', rating: 5, readDate: '2026-12-31' } };
+        await R.seed(NOTES, str({ notes: more }));
+        await expect(saveB(A)).rejects.toMatchObject({ name: 'HubRemoteChangedError' });
+        expect(JSON.parse(R.text(NOTES)).notes).toEqual(more);
+        await save(A);
+        expect(JSON.parse(R.text(NOTES)).notes).toEqual(more);
+    });
+
+    it('11d. GitHub: 応答が消えた後に、この端末が同じ項目をさらに直した時は、止まる (相手の変更は黙って消えない)', async () => {
+        const R = makeGitHub(); const A = await start(R);
+        await loseResponse(() => save(A), 'PATCH');
+        await expect(saveB(A)).rejects.toMatchObject({ name: 'GitHubRemoteChangedError', conflicts: [{ asin: 'b1', field: 'memo' }] });
         expect(JSON.parse(R.text(NOTES)).notes).toEqual(both);
     });
 

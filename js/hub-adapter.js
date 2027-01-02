@@ -90,6 +90,9 @@ class HubStorageAdapter extends StorageAdapter {
         this._lastKnownContent = new Map();
         // 結果待ちの送信 { path: [中身,...] } (イシュー#771・StorageAdapter.notePending)。応答が消えた自分の書き込みを見分ける
         this._pendingWrites = new Map();
+        // 相手の変更と合わせて送り、応答を受けていない物 { path: [{ local: 合わせる前の手元の中身, merged: 送った中身 },...] } (イシュー#1197)。
+        // 手元には相手の変更がまだ入っていないので、「自分の送信」(_pendingWrites) とは分ける (_settleBatchEntry)
+        this._mergedSent = new Map();
         // 書き込みの世代 { path: n } (イシュー#771 H2・StorageAdapter.bumpWriteGen)。読みの応答が書き込みの控えを巻き戻さないため
         this._writeGens = new Map();
         this._writeQueues = new Map();
@@ -263,7 +266,7 @@ class HubStorageAdapter extends StorageAdapter {
         const entries = await this._prepareBatchEntries(this._dropUnchanged(batch.filter((e) => !e.stamp)), merged);
         // 版の印は、他に送る物がある時だけ、照合なし (ifMatch 無し) で一緒に送る。何も変えない保存では印も書かない
         if (entries.length > 0) for (const s of stamps) entries.push({ op: 'put', path: this._normalize(s.path), content: s.content });
-        const ok = await this._commitBatchOnce(entries);
+        const ok = await this._commitBatchOnce(entries, merged);
         // 送る前に合わせた物が、送った後の 412 でもう一度合わされた時は、手元の中身 (local) は最初の物・結果は後の物
         for (const [p, m] of Object.entries(merged)) {
             const again = this.lastBatchMerged && this.lastBatchMerged[p];
@@ -341,9 +344,10 @@ class HubStorageAdapter extends StorageAdapter {
         return entry;
     }
 
-    async _commitBatchOnce(entries) {
+    // merged = 送る前に合わせたファイル { path: { local, merged } }
+    async _commitBatchOnce(entries, merged = {}) {
         if (entries.length === 0) return true; // 送る物が無い (全部が保存先と同じ中身、または削除対象が既に無い)。覚えた ETag は捨てない
-        const res = await this._postBatch(entries);
+        const res = await this._postBatch(entries, merged);
         if (res.status === 409) {
             // worker 側の補償ロールバック自体が失敗した (partial:true・ADR-xxx 参照)。
             // この回では直せない状態なので、盲目的な再送はせずそのまま呼び出し元へ伝える。
@@ -352,7 +356,7 @@ class HubStorageAdapter extends StorageAdapter {
             err.name = 'HubBatchPartialError';
             throw err;
         }
-        if (res.status === 412) return this._recoverBatchConflictAndRetry(entries, res);
+        if (res.status === 412) return this._recoverBatchConflictAndRetry(entries, res, merged);
         // 容量の上限 (イシュー#813)。ハブは1件も書かずに 413 を返す＝単発の書き込みと同じく HubQuotaError (再試行しない)
         if (res.status === 413) throw new HubQuotaError('Asayake アカウントの保存容量上限に達しました');
         if (!res.ok) throw this._err(res, 'POST data/batch');
@@ -362,9 +366,13 @@ class HubStorageAdapter extends StorageAdapter {
 
     // まとめ保存の POST 1回分。送る前に put の中身を「結果待ち」に記録し、応答を受けたら (成否を問わず) 消す。
     // 通信の失敗・中断で応答が来なかった時だけ残る＝次の 412 で自分の送信を見分ける (イシュー#771)
-    async _postBatch(entries) {
+    async _postBatch(entries, merged) {
         const puts = entries.filter((e) => e.op === 'put' && !e.stamp);
-        for (const e of puts) StorageAdapter.notePending(this._pendingWrites, e.path, e.content);
+        for (const e of puts) {
+            if (!merged[e.path]) { StorageAdapter.notePending(this._pendingWrites, e.path, e.content); continue; }
+            const sent = (this._mergedSent.get(e.path) || []).filter((m) => m.merged !== e.content);
+            this._mergedSent.set(e.path, [...sent, { local: merged[e.path].local, merged: e.content }].slice(-StorageAdapter.PENDING_MAX));
+        }
         for (const e of entries) StorageAdapter.bumpWriteGen(this._writeGens, e.path);
         try {
             const res = await this._fetch('POST', `${this.apiBase}/data/batch`, {
@@ -373,7 +381,11 @@ class HubStorageAdapter extends StorageAdapter {
                 body: JSON.stringify({ entries }),
                 timeoutMs: BATCH_TIMEOUT_MS
             });
-            for (const e of puts) StorageAdapter.clearPending(this._pendingWrites, e.path, e.content);
+            for (const e of puts) {
+                StorageAdapter.clearPending(this._pendingWrites, e.path, e.content);
+                // 書けたと分かれば全部、断られたらこの回の分だけを忘れる
+                this._mergedSent.set(e.path, res.ok ? [] : (this._mergedSent.get(e.path) || []).filter((m) => m.merged !== e.content));
+            }
             return res;
         } finally {
             for (const e of entries) StorageAdapter.bumpWriteGen(this._writeGens, e.path);
@@ -390,7 +402,7 @@ class HubStorageAdapter extends StorageAdapter {
      *   それ以外 → 他タブ/他デバイスが実際に内容を変えている。盲目的に上書きせず HubRemoteChangedError。
      * 差し替え後に1回だけ再送し、それでも 409/412 なら本当の競合として HubConflictError。
      */
-    async _recoverBatchConflictAndRetry(entries, res) {
+    async _recoverBatchConflictAndRetry(entries, res, merged) {
         const conflicts = (res.json && Array.isArray(res.json.conflicts)) ? res.json.conflicts : null;
         if (!conflicts) {
             // worker が conflicts 詳細を返さない (想定外の応答) → 個別判定できないので安全側に倒す
@@ -404,10 +416,11 @@ class HubStorageAdapter extends StorageAdapter {
             console.warn(`[HubStorageAdapter] batch 412 on ${e.path}: etag を破棄して最新状態を取り直します`);
             this._etagCache.delete(e.path);
             const next = await this._settleBatchEntry(e, mergedOut);
+            if (mergedOut[e.path] && merged[e.path]) mergedOut[e.path].local = merged[e.path].local; // 手元の中身は、送る前に合わせる前の物
             if (next) retry.push(next);
         }
         if (retry.length === 0) return true; // 衝突した件は全部、既に望む中身だった (ETag は上で覚え直した)
-        const res2 = await this._postBatch(retry);
+        const res2 = await this._postBatch(retry, { ...merged, ...mergedOut });
         if (res2.status === 409 || res2.status === 412) {
             throw new HubConflictError('batch conflict on hub (data changed since read)', null);
         }
@@ -454,7 +467,10 @@ class HubStorageAdapter extends StorageAdapter {
         // 相手が同じファイルの別の項目を変えていた → 項目ごとに合わせて送り直す (イシュー#612・ADR-163)。
         // 同じ項目を両方が違う値に変えていたら合わせられない＝今までどおり上書きせず止める
         // 無いと思って新しく作ろうとした (ifNoneMatch:'*') ファイルを相手が先に作っていた時は、空を土台にして合わせる
-        const baseContent = knownContent !== undefined ? knownContent : (e.ifNoneMatch === '*' ? '{}' : undefined);
+        // 最新が、合わせて送って応答を受けられなかった物の時は、その時の手元の中身を土台にする (イシュー#1197)。手元はそこから変えた物で、
+        // 最新との違いは相手の変更だけ＝この端末が同じ項目をさらに直していても、ぶつからずに両方が残る
+        const sent = (this._mergedSent.get(e.path) || []).find((m) => m.merged === latestContent);
+        const baseContent = sent ? sent.local : knownContent !== undefined ? knownContent : (e.ifNoneMatch === '*' ? '{}' : undefined);
         const merged = (e.op === 'put' && latestContent !== null && baseContent !== undefined)
             ? StorageAdapter.mergeRemoteChange(e.path, baseContent, wantContent, latestContent) : null;
         if (merged !== null) {
