@@ -9,6 +9,8 @@ import { waitForAppLoaded } from './app-misc.js';
 
 export const SLOW = { timeout: 20_000 };
 export const undo = (page) => page.locator('.toast').getByRole('button', { name: '元に戻す' });
+/** まとめ保存は 0.8 秒後に始まる。「送る前」を見る試験では、window.__slowSave = true の間だけ4秒後にする (遅いブラウザでも、押すのが先になる) */
+const slowSaveForTest = (page) => page.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 800 && window.__slowSave ? 4_000 : ms, ...a); });
 /** 知らせは6秒で消える。間に別の操作をする試験では、出したままにする (window.__keepToast = true の間だけ) */
 export const keepToastForTest = (page) => page.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms >= 5000 && ms <= 9000 && window.__keepToast ? 90_000 : ms, ...a); });
 
@@ -84,6 +86,7 @@ export const pending = (page) => page.evaluate(() => localStorage.getItem('virtu
 export async function startStore(page, kind, { files, spare, read }) {
     const store = createHomeStore(kind, { files });
     await keepToastForTest(page);
+    await slowSaveForTest(page);
     await openHome(page, store);
     const mem = store.state?.files;
     store.text = kind === 'local' ? (p) => touchLocalFileForTest(page, 'read', p, null, DIR)

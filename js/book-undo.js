@@ -90,7 +90,8 @@
     }
 
     function capture(app, asins, { only = null, shelves: removing = [] } = {}) {
-        const targets = [...new Set(asins)];
+        const picked = new Set(asins); // 何百冊もまとめて選べるので、1冊ずつ探さない
+        const targets = [...picked];
         const pairs = PAIRS.filter((keys) => !only || keys[0] === only);
         const state = () => {
             const u = app.userData;
@@ -99,14 +100,14 @@
             return {
                 shelves: new Map((u.bookshelves || []).filter((s) => !s.isSpecial)
                     .map((s) => [keyOf(s), { books: copyList(s.books) || [], order: copyList((u.bookOrder || {})[s.id]) }])),
-                excluded: new Set(((u._storage || {}).exclusions || []).filter((a) => targets.includes(a))),
+                excluded: new Set(((u._storage || {}).exclusions || []).filter((a) => picked.has(a))),
                 library: app.bookManager.library.books.map((b) => b.asin),
                 all: copyList((u.bookOrder || {}).all),
                 notes,
             };
         };
         const before = state();
-        const books = app.bookManager.library.books.filter((b) => targets.includes(b.asin)).map((b) => ({ ...b }));
+        const books = app.bookManager.library.books.filter((b) => picked.has(b.asin)).map((b) => ({ ...b }));
         const removed = captureShelves(app, removing);
 
         return {
@@ -114,7 +115,8 @@
                 const after = state();
                 const shelves = [...before.shelves].flatMap(([key, was]) => {
                     const now = after.shelves.get(key);
-                    const lost = now ? was.books.filter((a) => targets.includes(a) && !now.books.includes(a)) : [];
+                    const stays = now && new Set(now.books);
+                    const lost = now ? was.books.filter((a) => picked.has(a) && !stays.has(a)) : [];
                     return lost.length ? [{ key, was, lost }] : [];
                 });
                 const excluded = [...after.excluded].filter((a) => !before.excluded.has(a));

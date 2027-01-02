@@ -1,5 +1,5 @@
 // 本棚を消す・まとめて外す・まとめて除外、の後の［元に戻す］で、保存したファイルの中身まで前の姿に戻り、後から消えない (イシュー#1220)。
-// 保存先3つ × 押す時8つ × 3つの操作。幅は 1280。390 は環境変数 UNDO_WIDTH=390。
+// 保存先3つ × 押す時9つ × 3つの操作。幅は 1280。390 は環境変数 UNDO_WIDTH=390。
 // ふだんは、押す時ごとに操作を1つか2つだけ流す (CI の時間のため)。組み合わせの全部は UNDO_ALL=1。
 import { test, expect } from './helpers/test-base.js';
 import { touchLocalFileForTest } from './helpers/gate-local.js';
@@ -44,6 +44,14 @@ const press = (page) => undo(page).click({ timeout: 8_000 });
 const withElsewhere = (before, now) => ({ ...structuredClone(before), notes: { ...before.notes, [OTHER]: now.notes[OTHER] } });
 
 const WHEN = {
+    // まとめ保存が始まる前。保存先は操作の前の姿のまま
+    送る前: async ({ page, store, before, run }) => {
+        await page.evaluate(() => { window.__slowSave = true; });
+        await run(page);
+        await press(page);
+        expect(await saved(store), '押した時、まだ何も送っていない').toEqual(before);
+        return before;
+    },
     送り終わった後: async ({ page, name, store, before, run }) => {
         await run(page);
         await landed(page, store, name, before);
@@ -129,7 +137,7 @@ const WHEN = {
 };
 // ふだん流す組
 const USUAL = {
-    送り終わった後: ['本棚を消す', 'まとめて除外'], 送っている途中: ['本棚を消す'], つながらない時: ['まとめて外す'], 間に別の端末が直した時: ['本棚を消す'],
+    送る前: ['本棚を消す'], 送り終わった後: ['本棚を消す', 'まとめて除外'], 送っている途中: ['本棚を消す'], つながらない時: ['まとめて外す'], 間に別の端末が直した時: ['本棚を消す'],
     '送っている途中に、別の端末の直しと合わさる時': ['まとめて外す'], '送り終わった後に押して、送る前に読み直した時': ['本棚を消す'], '送っている途中に押して読み直し、送っていた分は届かなかった時': ['本棚を消す'], '送っている途中に押して読み直し、送っていた分は届いていた時': ['本棚を消す'],
 };
 
@@ -174,6 +182,37 @@ for (const kind of ['hub', 'github', 'local']) {
             expect(await saved(store)).toEqual(theirs);
             expect(await page.evaluate(() => window.bookshelf.userData.bookshelves.map((s) => s.id))).toEqual(['all', ...SHELVES]);
         });
+
+        // 別の端末が、操作と同じファイルを変えていた時。エラーにも黙った上書きにもならず、選ぶ箱が出る
+        const SAME = {
+            まとめて外す: { what: '同じ本棚へ別の端末が本を足していた', file: 'private/bookshelves/fixshelf.json', edit: (s) => ({ ...s, books: [...s.books, ADDED] }),
+                elsewhere: async (other) => { await openDetail(other, ADDED); await other.locator('#app-detail .edit-mode-btn').click(); await addByDetailPicker(other, 'fixshelf'); },
+                seen: (n) => n.fixshelf.books.includes(ADDED) },
+            まとめて除外: { what: '除外の一覧を別の端末も変えていた', file: 'private/exclusions.json', edit: (s) => ({ ...s, excludedASINs: [...s.excludedASINs, ADDED] }),
+                elsewhere: (other) => shelfOps('mae', [ADDED]).まとめて除外(other), seen: (n) => n.exclusions.includes(ADDED) },
+        };
+        for (const [name, { what, file, edit, elsewhere, seen }] of Object.entries(SAME)) {
+            if (!process.env.UNDO_ALL) continue;
+            test(`${what}時は、選ぶ箱が出て、選ぶまで保存先は変わらない・${name}`, async ({ page }) => {
+                const store = await startStore(page, kind, { files: FILES, spare: SPARE, read: saved });
+                const before = await saved(store);
+                await OPS[name](page);
+                await landed(page, store, name, before);
+                if (kind === 'local') await touchLocalFileForTest(page, 'write', file, JSON.stringify(edit(JSON.parse(await store.text(file))), null, 2), DIR);
+                else {
+                    const other = await otherDevice(page, store);
+                    await elsewhere(other);
+                    await expect.poll(async () => seen(await saved(store)), SLOW).toBe(true);
+                    await expect.poll(() => pending(other), SLOW).toBe(null);
+                    await closeOtherDeviceForTest(other);
+                }
+                const theirs = await saved(store);
+                await press(page);
+                await expect(page.locator('#sync-conflict-dialog')).toBeVisible(SLOW);
+                await page.waitForTimeout(1500);
+                expect(await saved(store)).toEqual(theirs);
+            });
+        }
 
         test('触っていない本棚へ別の端末が本を足していた時は、足した本が残る (ハブは黙って両方・ほかは選ぶ箱)', async ({ page }) => {
             const store = await startStore(page, kind, { files: FILES, spare: SPARE, read: saved });
