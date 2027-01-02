@@ -101,7 +101,7 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
         });
 
         test('読込が1回通ったページ: 通信が切れて戻ると、何も押さなくても星がアカウントに届く', async ({ page }) => {
-            await shortenSyncRetryForTest(page, [1000, 1000, 4000]);
+            await shortenSyncRetryForTest(page, Array(40).fill(1000)); // 切れている間に尽きない回数にする
             const { hub, gate } = await prepare(page, { mark: 'same', account: 'data', extras: true });
             await login(page);
             await decided(page);
