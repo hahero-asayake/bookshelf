@@ -82,6 +82,11 @@ export const EXCLUDED = [
         std1: ['ウィジェットの設定の面'],
         reason: 'イシュー#911 で足した面 (S.define を持たない popover・カードの「…」の「設定」から開く)。巡回への投入は未 (07 の残り)。Esc・枠外・キーで開く・置き場の座標は tests/e2e/widget-settings-911.spec.js',
     },
+    {
+        name: 'ホームの並びを変える時の知らせ (移動先の案内・［元に戻す］)',
+        std1: ['ホームの「移動先を押してください。」の知らせ', 'ホームの［元に戻す］の知らせ'],
+        reason: 'イシュー#1205 で足した知らせ (トーストの部品)。ホームの部品を動かす途中と直後だけ出る。Esc・やめる・消える時は tests/e2e/home-move-1205.spec.js と home-undo-1205.spec.js が見る'
+    },
     { name: 'トースト', reason: '数秒で消える表示。文言は抽出 (scripts/extract-ui-strings.mjs) で見る' },
     {
         name: 'プラグインの一覧 (plugins-modal)',
