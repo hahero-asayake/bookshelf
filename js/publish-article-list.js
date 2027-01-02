@@ -1,7 +1,7 @@
 // PublishArticleList - 公開の記事一覧の「探す・並べる・絞る」(イシュー#779)
 //
 // 記事の配列と一覧の状態 ({ query, sort, filter, tag }) を受け、並べた行を返す純関数。
-//   PublishArticleList.apply(articles, { query, sort, filter, tag }, ctx) → { rows, total, counts }
+//   PublishArticleList.apply(articles, { query, sort, dir, filter, tag }, ctx) → { rows, total, counts }
 //   - rows   … 残った記事を並べた新しい配列 (元の配列も記事も書き換えない・記事は同じ物を指す)
 //   - total  … 渡された記事の数 (絞る前)
 //   - counts … 絞り込みの項目ごとの件数 { all, unpushed, changed, pushed }。どの記事も後ろの3つのどれか1つに入る＝3つの合計は all と同じ
@@ -19,6 +19,8 @@
     'use strict';
 
     const SORTS = ['updated', 'created', 'title'];
+    // 並び順ごとの、始まりの向き (向きを選んでいない時)
+    const SORT_START = Object.freeze({ updated: 'desc', created: 'desc', title: 'asc' });
     const FILTERS = ['all', 'unpushed', 'changed', 'pushed'];
 
     // 検索の文字の揃え: NFKC (全角英数→半角・半角カナ→全角) → 小文字 → カタカナをひらがなへ。
@@ -91,20 +93,21 @@
     let _collator = null;
     const collator = () => (_collator || (_collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' })));
 
-    // 並べ替え。同じ値は元の配列の順のまま (index で決着＝安定)。日時・題が無い記事は末尾。知らない sort は元の順
-    function sortRows(items, sort) {
+    // 並べ替え。同じ値は、どちらの向きでも元の配列の順のまま (index で決着＝安定)。日時・題が無い記事は、どちらの向きでも末尾。知らない sort は元の順
+    function sortRows(items, sort, dir) {
         if (!SORTS.includes(sort)) return items;
         const keyOf = sort === 'title'
             ? (a) => { const t = str(a && a.title).trim(); return t ? t : null; }
             : (a) => num(a && (sort === 'created' ? a.createdAt : a.updatedAt));
+        const sign = (dir === 'asc' || dir === 'desc' ? dir : SORT_START[sort]) === 'asc' ? 1 : -1;
         const keyed = items.map((a, i) => ({ a, i, k: keyOf(a) }));
         keyed.sort((x, y) => {
             if (x.k === null || y.k === null) {
                 if (x.k === null && y.k === null) return x.i - y.i;
                 return x.k === null ? 1 : -1;
             }
-            const c = sort === 'title' ? collator().compare(x.k, y.k) : y.k - x.k;
-            return c || x.i - y.i;
+            const c = sort === 'title' ? collator().compare(x.k, y.k) : x.k - y.k;
+            return c * sign || x.i - y.i;
         });
         return keyed.map((e) => e.a);
     }
@@ -126,7 +129,7 @@
         for (const k of FILTERS) counts[k] = 0;
         for (const a of matched) for (const k of FILTERS) if (matchesFilter(k, a)) counts[k]++;
 
-        const rows = sortRows(matched.filter((a) => matchesFilter(filter, a)), st.sort);
+        const rows = sortRows(matched.filter((a) => matchesFilter(filter, a)), st.sort, st.dir);
         return { rows, total: Array.isArray(articles) ? articles.length : 0, counts };
     }
 
@@ -170,7 +173,7 @@
         return plan;
     }
 
-    const PublishArticleList = { apply, groupByTag, normalize, terms, pushState, isStale, bulkPublishPlan, SORTS, FILTERS };
+    const PublishArticleList = { apply, groupByTag, normalize, terms, pushState, isStale, bulkPublishPlan, SORTS, SORT_START, FILTERS };
     if (typeof window !== 'undefined') window.PublishArticleList = PublishArticleList;
     globalThis.PublishArticleList = PublishArticleList;
 })();

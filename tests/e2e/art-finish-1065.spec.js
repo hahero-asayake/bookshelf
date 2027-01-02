@@ -74,7 +74,7 @@ async function revert(page) {
     await expect(page.locator('#art-revert')).not.toHaveAttribute('aria-disabled', 'true');
     await page.locator('#art-revert').click();
     const dlg = page.locator('.cfm-overlay');
-    await expect(dlg).toContainText('この記事を開いてから変えた、題・ブロック・見た目・タグが全部消えます。');
+    await expect(dlg).toContainText('この記事を開いてから変えた、タイトル・ブロック・見た目・タグが全部消えます。');
     await expect(dlg).toContainText('別の端末で変えた所は残ります');
     await page.locator('.cfm-ok').click();
     await expect(page.locator('.toast-message', { hasText: '開いた時の姿に戻しました' })).toBeVisible();
@@ -202,7 +202,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await page.locator('#art-new').click();
             const needs = page.locator('#art-needs');
             await expect(needs).toBeVisible();
-            await expect(needs).toHaveText('あと2つ：題・本');
+            await expect(needs).toHaveText('あと2つ：タイトル・本');
             // 題を打たずに2回保存しても (保存の時に「無題の記事」が入る)、題は足りないまま
             for (const t of ['1つ目', '2つ目']) {
                 await addBlock(page, 'text');
@@ -211,7 +211,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
                 await flushArtSaveAndRemote(page);
             }
             await expect.poll(async () => (await getArtDraft(page)).title).toBe('無題の記事');
-            await expect(needs).toHaveText('あと2つ：題・本');
+            await expect(needs).toHaveText('あと2つ：タイトル・本');
             await typeTitle(page, '月の裏側の図書館');
             await expect(needs).toHaveText('あと1つ：本');
             await expect(needs).toBeVisible(); // 390 では、変えた直後の数秒は保存の状態に譲ってから戻る
@@ -229,7 +229,7 @@ for (const vp of [{ name: 'PC 1280', width: 1280, height: 800 }, { name: 'スマ
             await boot(page, FIN, { method: 'local', hub: {} });
             await page.locator('#art-new').click();
             await expect(needs).toBeVisible();
-            await expect(needs).toHaveText(vp.width === 390 ? /^あと3つ：題.* ほか$/ : 'あと3つ：題・本・ユーザー名');
+            await expect(needs).toHaveText(vp.width === 390 ? /^あと3つ：(タイトル.*|本) ほか$/ : 'あと3つ：タイトル・本・ユーザー名');
             expect(await cut()).toBeLessThanOrEqual(0);
             // 全部の名前は title で読める
             await expect(needs).toHaveAttribute('title', /タイトルがありません・.*本がありません/);

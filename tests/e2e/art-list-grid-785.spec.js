@@ -256,7 +256,7 @@ test.describe('記事一覧の検索の下のボタン・タグの段・下か�
         await sheet.locator('.art-ls-item[data-sort="updated"]').click();
         await expect.poll(ids).toBe('t06 t05 t04 t03 t02 t01');
         await expect(page.locator('#art-list-sort-label')).toHaveText('並び順');
-        await expect(page.locator('#art-list-meta-sort')).toHaveText('更新が新しい順'); // 今の並びは件数の行に出る
+        await expect(page.locator('#art-list-meta-sort')).toHaveText('更新日：新しい順'); // 今の並びは件数の行に出る
         for (const [f, want] of [['pushed', 't02'], ['unpushed', 't06 t05 t04 t03 t01'], ['all', 't06 t05 t04 t03 t02 t01']]) {
             await sheet.locator(`.art-ls-item[data-filter="${f}"]`).click();
             await expect.poll(ids).toBe(want);

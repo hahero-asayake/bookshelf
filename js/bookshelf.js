@@ -3053,6 +3053,12 @@ class VirtualBookshelf {
     }
 
     // 並び順の説明と向きのボタンを、今の並び順と今の本棚に合わせる (字は設計書24 K-5 の外76)
+    // 向きのボタンの字と矢印。本棚の並び順と、記事の一覧の並び順 (js/screens/article-editor.js) で同じ物を使う
+    _sortDirectionFace(isDate, asc) {
+        const label = isDate ? (asc ? '古い順' : '新しい順') : (asc ? '昇順（A→Z）' : '降順（Z→A）');
+        return { label, html: `<span class="h-icon">${window.renderIcon(asc ? 'arrow-up' : 'arrow-down', { size: 14 })}</span>${label}` };
+    }
+
     updateSortDirectionButton() {
         const button = document.getElementById('sort-direction');
         if (!button) return;
@@ -3061,8 +3067,7 @@ class VirtualBookshelf {
         button.hidden = isCustom;
         if (!isCustom) {
             const asc = this.sortDirection === 'asc';
-            const label = this.sortOrder === 'acquiredTime' ? (asc ? '古い順' : '新しい順') : (asc ? '昇順（A→Z）' : '降順（Z→A）');
-            button.innerHTML = `<span class="h-icon">${window.renderIcon(asc ? 'arrow-up' : 'arrow-down', { size: 14 })}</span>${label}`;
+            button.innerHTML = this._sortDirectionFace(this.sortOrder === 'acquiredTime', asc).html;
         }
         // 自動の本棚は、つまみも手動で並べた順も無い＝共通の1文だけにする
         const how = document.getElementById('fp-sort-how');

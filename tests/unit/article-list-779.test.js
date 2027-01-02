@@ -137,6 +137,23 @@ describe('③ 並べ替え', () => {
         expect(s('created', arr)).toEqual([x.id, y.id, n1.id, n2.id]);
         expect(s('title', arr)).toEqual([y.id, x.id, n1.id, n2.id]);
     });
+    it('向き: 日付は新しい順・タイトルは昇順から始まり、逆にできる。知らない向きは始まりの向き (イシュー#1137)', () => {
+        const d = (sort, dir, arr = list) => ids(L.apply(arr, { sort, dir }, ctx).rows);
+        expect(L.SORT_START).toEqual({ updated: 'desc', created: 'desc', title: 'asc' });
+        for (const sort of L.SORTS) {
+            expect(d(sort, L.SORT_START[sort])).toEqual(s(sort));
+            expect(d(sort, 'zzz')).toEqual(s(sort));
+            expect(d(sort, L.SORT_START[sort] === 'asc' ? 'desc' : 'asc')).toEqual([...s(sort)].reverse());
+        }
+    });
+    it('逆の向きでも、同じ値は元の順のまま・日時やタイトルが無い記事は末尾 (イシュー#1137)', () => {
+        const p = art({ title: '同じ', createdAt: 5, updatedAt: 5 });
+        const r = art({ title: '同じ', createdAt: 5, updatedAt: 5 });
+        const n = art({ title: '', createdAt: undefined, updatedAt: null });
+        for (const sort of L.SORTS) for (const dir of ['asc', 'desc']) {
+            expect(ids(L.apply([n, p, r], { sort, dir }, ctx).rows)).toEqual([p.id, r.id, n.id]);
+        }
+    });
     it('知らない sort・無しは元の順', () => {
         expect(s(undefined)).toEqual(ids(list));
         expect(s('zzz')).toEqual(ids(list));

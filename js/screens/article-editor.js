@@ -36,6 +36,8 @@
 
 // イシュー#779: 一覧の並び順を端末が覚える鍵 (端末の下書き bookshelf_art_draft_* と同じ並び・同期しない)
 const ART_LIST_SORT_KEY = 'bookshelf_art_list_sort';
+const ART_LIST_DIRS_KEY = 'bookshelf_art_list_sort_dirs'; // 並び順ごとに選んだ向き { updated, created, title } (イシュー#1137)
+const ART_LIST_SORT_NAMES = Object.freeze({ updated: '更新日', created: '作成日', title: 'タイトル' });
 // イシュー#906: 記事の操作の途中の知らせと押せない見た目の理由の文
 const ART_OP_NAMES = { publish: 'push', delete: '削除' };
 const ART_BUSY_TITLE = '前の操作が終わるまで押せません';
@@ -292,6 +294,7 @@ class _ArticleEditorMethods {
         on('art-list-filter-btn', 'click', () => this._artOpenListSheet());
         const listSheet = document.getElementById('art-list-sheet');
         if (listSheet) listSheet.addEventListener('click', (e) => {
+            if (e.target.closest('#art-list-dir')) { this._artToggleListDir(); return; }
             const it = e.target.closest('.art-ls-item');
             if (it) {
                 const st = this._artListState();
@@ -841,18 +844,39 @@ class _ArticleEditorMethods {
     }
 
     // イシュー#779: 一覧の検索・並べ替え・絞り込みの状態。検索の語と絞り込みは一覧を開いている間だけ (閉じる・新規作成・
-    // 複製で消す)。並び順だけ端末が覚える (ART_LIST_SORT_KEY)。記事のデータ (articles.json) には何も足さない
+    // 複製で消す)。並び順と向きだけ端末が覚える (ART_LIST_SORT_KEY・ART_LIST_DIRS_KEY)。記事のデータ (articles.json) には何も足さない
     _artListState() {
         if (!this._artListUi) {
             let sort = 'updated';
+            const dirs = {};
             try {
                 const v = window.localStorage.getItem(ART_LIST_SORT_KEY);
                 if (v && window.PublishArticleList && window.PublishArticleList.SORTS.includes(v)) sort = v;
+                const kept = JSON.parse(window.localStorage.getItem(ART_LIST_DIRS_KEY) || 'null');
+                for (const k of Object.keys(ART_LIST_SORT_NAMES)) if (kept && ['asc', 'desc'].includes(kept[k])) dirs[k] = kept[k];
             } catch (_) { /* no-op: 既定の並び */ }
             // byTag (［タグ］の段の表示) と tag (段の頭で選んだタグ) は検索の語と同じ寿命 (イシュー#785 step5・端末に覚えない)
-            this._artListUi = { query: '', filter: 'all', sort, byTag: false, tag: '' };
+            this._artListUi = { query: '', filter: 'all', sort, dirs, byTag: false, tag: '' };
         }
         return this._artListUi;
+    }
+
+    // 今の並び順の向き。選んだ事が無い並び順は、始まりの向き (日付は新しい順・タイトルは昇順)
+    _artListDir() {
+        const st = this._artListState();
+        return st.dirs[st.sort] || window.PublishArticleList.SORT_START[st.sort];
+    }
+
+    // 向きを逆にして、その並び順の分だけを端末に覚える (並び順 ART_LIST_SORT_KEY と同じ所)
+    _artToggleListDir() {
+        const st = this._artListState();
+        st.dirs[st.sort] = this._artListDir() === 'asc' ? 'desc' : 'asc';
+        try { window.localStorage.setItem(ART_LIST_DIRS_KEY, JSON.stringify(st.dirs)); } catch (_) { /* no-op: 覚えられなくても並べ替えは効く */ }
+        this._artRenderList();
+    }
+
+    _artListDirFace() {
+        return this._sortDirectionFace(this._artListState().sort !== 'title', this._artListDir() === 'asc');
     }
 
     _artListResetQuery() {
@@ -1246,6 +1270,14 @@ class _ArticleEditorMethods {
             const n = it.querySelector('.art-ls-n');
             if (n) n.textContent = String(c[it.dataset.filter] || 0);
         });
+        // 向きのボタンは、選んでいる並び順の行の右端に置く (css .art-ls-dir)
+        const dir = document.getElementById('art-list-dir');
+        if (dir && window.PublishArticleList) {
+            const face = this._artListDirFace();
+            dir.style.setProperty('--row', String(window.PublishArticleList.SORTS.indexOf(st.sort)));
+            dir.innerHTML = face.html;
+            dir.setAttribute('aria-label', `${ART_LIST_SORT_NAMES[st.sort]}の向き：${face.label}`);
+        }
     }
 
     // 一覧に出す記事 (切り替え artListTools が切なら保存の順のまま)。検索の行の件数と絞り込みの数もここで描く
@@ -1260,15 +1292,13 @@ class _ArticleEditorMethods {
             },
             shelfNameOf: (id) => { const sh = this.bookshelfManager && this.bookshelfManager.getById(id); return (sh && sh.name) || ''; },
         };
-        const res = L.apply(allArticles, st, ctx);
+        const res = L.apply(allArticles, { ...st, dir: this._artListDir() }, ctx);
         const tools = document.getElementById('art-list-tools');
         if (tools) tools.hidden = false;
         this._artSyncListSheet(res.counts);
-        const SORT_SHORT = { updated: '更新順', created: '作成順', title: '題の順' };
-        const SORT_LONG = { updated: '更新が新しい順', created: '作った日が新しい順', title: '題の順' };
         const sortLabel = document.getElementById('art-list-sort-label');
         const fin = this._artFinishOn(); // artFinish: ボタンは［並び順］の1つ。今の並びと絞り込みは件数の行に出す
-        if (sortLabel) sortLabel.textContent = fin ? '並び順' : (SORT_SHORT[st.sort] || SORT_SHORT.updated);
+        if (sortLabel) sortLabel.textContent = fin ? '並び順' : ART_LIST_SORT_NAMES[st.sort];
         const fBtn = document.getElementById('art-list-filter-btn');
         if (fBtn) fBtn.classList.toggle('is-active', st.filter !== 'all'); // 絞っている間は強調
         const tBtn = document.getElementById('art-list-tag');
@@ -1284,7 +1314,7 @@ class _ArticleEditorMethods {
         const metaCount = document.getElementById('art-list-meta-count');
         if (metaCount) { metaCount.textContent = `${res.rows.length}件`; metaCount.hidden = narrowed; }
         const metaSort = document.getElementById('art-list-meta-sort');
-        if (metaSort) metaSort.textContent = SORT_LONG[st.sort] || SORT_LONG.updated;
+        if (metaSort) metaSort.textContent = `${ART_LIST_SORT_NAMES[st.sort]}：${this._artListDirFace().label}`;
         return res.rows;
     }
 
@@ -6058,7 +6088,7 @@ class _ArticleEditorMethods {
         const draft = this._artDraft;
         const ok = await confirmDialog({
             title: '開いた時の姿に戻す',
-            message: 'この記事を開いてから変えた、題・ブロック・見た目・タグが全部消えます。\n本の短文メモと、別の端末で変えた所は残ります。',
+            message: 'この記事を開いてから変えた、タイトル・ブロック・見た目・タグが全部消えます。\n本の短文メモと、別の端末で変えた所は残ります。',
             okLabel: '戻す', danger: true
         });
         if (!ok || this._artDraft !== draft) return;
@@ -6094,7 +6124,7 @@ class _ArticleEditorMethods {
             if (!el) return;
             const ng = this._artFinishOn() && this._artDraft ? this._artPublishCheck().rows.filter((x) => x.required && !x.ok) : [];
             el.hidden = !ng.length;
-            el.textContent = ng.length ? this._artNeedsText(el, ng.map((x) => x.short || x.label)) : '';
+            el.textContent = ng.length ? this._artNeedsText(el, ng.map((x) => x.label)) : '';
             if (ng.length) el.title = `pushできません。${ng.map((x) => x.ng).join('・')}`; else el.removeAttribute('title');
             if (el.parentElement) el.parentElement.classList.toggle('has-needs', !!ng.length);
         }, 0);
@@ -6120,8 +6150,11 @@ class _ArticleEditorMethods {
         probe.style.display = 'inline-block'; // 保存の状態に譲っている間の display:none に負けると、幅が 0 になり何でも「入る」と読む
         host.appendChild(probe);
         const fits = (t) => { probe.textContent = t; return Math.ceil(probe.getBoundingClientRect().width) <= room; };
-        let text = all;
-        for (let k = names.length - 1; !fits(text) && k >= 0; k--) text = k ? `${head}：${names.slice(0, k).join('・')} ほか` : head;
+        // 前から入るだけ → 1つも入らなければ短い名前を1つ → それも入らなければ数だけ (長い「タイトル」が先頭でも、名前が1つも出ない事を避ける)
+        const some = names.slice(1).map((_, i) => names.slice(0, names.length - 1 - i).join('・'));
+        const short = [...names].sort((a, b) => a.length - b.length)[0];
+        const tries = [all, ...(names.length > 1 ? [...some, short].map((t) => `${head}：${t} ほか`) : [])];
+        const text = tries.find(fits) || head;
         probe.remove();
         return text;
     }
@@ -6158,7 +6191,7 @@ class _ArticleEditorMethods {
         // artFinish: 題を打たないまま保存すると「無題の記事」が題に入る＝題が在る事にはしない (「あと n つ」から題が勝手に消えない)
         const title = String(d.title || '').trim();
         const rows = [
-            { key: 'title', label: 'タイトル', short: '題', required: true, ok: !!title && !(this._artFinishOn() && title === '無題の記事'), ng: 'タイトルがありません' },
+            { key: 'title', label: 'タイトル', required: true, ok: !!title && !(this._artFinishOn() && title === '無題の記事'), ng: 'タイトルがありません' },
             // 名前は問わない (イシュー#966・ハブの管理画面が正本＝ハブの門が見る)
             { key: 'books', label: '本', required: true, ok: pubAsins.length > 0, ng: `本がありません${exNote}`, okText: `${pubAsins.length}冊${exNote}` },
             { key: 'cover', label: '書影', required: false, ok: noCover === 0, ng: `書影の無い本が${noCover}冊あります` },
