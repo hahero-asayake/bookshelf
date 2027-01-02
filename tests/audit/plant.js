@@ -1,9 +1,9 @@
 // 変異検査 (実画面): 実行時に誤りを入れる (docs/audit/machine-checks.md §9)。ソースは書き換えない。
 // 環境変数 AUDIT_PLANT で選ぶ (カンマ区切りで複数可)。対応する検査の件数が増え、npm script が基準値の超過で落ちることを確かめる。
 //   aria    ホームで、見えているボタンを1つ選び、名前の元を外す (検査 a11y)
-//   button  本の手動追加の閉じるボタンの名前を変える (検査 buttons)。同じ操作キー・同じ名前のボタンがほかの画面にも
+//   button  本を手動で追加の閉じるボタンの名前を変える (検査 buttons)。同じ操作キー・同じ名前のボタンがほかの画面にも
 //           ある所を選ぶ = 名前の種類が1つ増える (1つしか無い名前を変えると、入れ替わるだけで件数は増えない)
-//   clip    本の手動追加で、文字を持つ最初の要素 (見出し) を狭めて切る (検査 layout)
+//   clip    本を手動で追加で、文字を持つ最初の要素 (見出し) を狭めて切る (検査 layout)
 const PLANTS = (process.env.AUDIT_PLANT || '').split(',').filter(Boolean);
 const TARGET = {
     aria: { check: 'a11y', screen: 'home' },
