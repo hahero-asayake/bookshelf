@@ -56,7 +56,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20260613">
 
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20260613">
-    <link rel="stylesheet" href="css/bookshelf.css?v=2027010205">
+    <link rel="stylesheet" href="css/bookshelf.css?v=2027010210">
     <!-- 起動に必須で、js が fetch で読むファイル。sw.js の install はこの index.html から先読みの一覧を作るため、
          ここに載せておくと1回開いただけの端末でも電波なしで起動できる (イシュー#597)。
          rel="bookshelf-precache" はブラウザが取得しない印 (sw.js だけが読む)。rel="preload" にすると WebKit は
@@ -1588,9 +1588,9 @@
          dashboard.js・bookshelf.jsが使うため、両方より前に読む。 -->
     <script defer src="js/ui/viewport.js?v=2026122821"></script>
     <script defer src="js/icons.js?v=2026123001"></script>
-    <script defer src="js/overlay-manager.js?v=2027010201"></script>
+    <script defer src="js/overlay-manager.js?v=2027010210"></script>
     <!-- イシュー#509: 出口と重なりの部品 (overlays と NavState を束ねる)。bookshelf.js より前に読む -->
-    <script defer src="js/ui/surface.js?v=2026123190"></script>
+    <script defer src="js/ui/surface.js?v=2027010210"></script>
     <script defer src="js/ui/shortcuts.js?v=2027010201"></script>
     <script defer src="js/ui/key-nav.js?v=2027010201"></script>
     <!-- ⌘K の「最近使ったもの」の控え (この端末だけ)。bookshelf.js・dashboard.js より前に読む -->
@@ -1639,7 +1639,7 @@
     <script defer src="js/plugin-loader.js?v=2026122831"></script>
     <!-- イシュー#359: 画面遷移・履歴の正本は NavState (js/nav-state.js) (イシュー#407で kill-switch を物理撤去) -->
     <script defer src="js/router.js?v=2027010101"></script>
-    <script defer src="js/nav-state.js?v=2027010102"></script>
+    <script defer src="js/nav-state.js?v=2027010210"></script>
     <script defer src="js/dashboard.js?v=2027010102"></script>
     <script defer src="js/ui-components.js?v=2026112249"></script>
     <script defer src="js/sync-failure.js?v=2026123193"></script>
