@@ -41,7 +41,7 @@ test('@gate J2-5 「選択した本を取り込む」の二度押しと、同じ
         await expect(listItems(page)).toHaveCount(N);
     });
 
-    await test.step('操作: 設定の「蔵書」→「Kindleの本を取り込む」から、同じ取込データをもう一度貼って取り込む', async () => {
+    await test.step('操作: 設定の「蔵書」→「Kindleの本を取り込む」から、同じ取込データをもう一度貼る', async () => {
         await page.locator('#sidebar-settings').click();
         await page.locator('#settings-master .settings-cat[data-cat="library-section"]').click();
         await page.locator('#import-kindle').click();
@@ -50,13 +50,11 @@ test('@gate J2-5 「選択した本を取り込む」の二度押しと、同じ
         await page.locator('#kindle-paste-input').fill(EXPORT_JSON);
         await page.locator('#import-from-paste').click();
         await expect(page.locator('#book-selection')).toBeVisible();
-        await page.locator('#select-all-books').click();
-        await page.locator('#import-selected-books').click();
-        await expect(page.locator('#import-results')).toContainText('取込結果');
     });
 
-    await test.step('確認: 再取込の取込結果は「新規追加 0」', async () => {
-        await expect(page.locator('#import-results .stat-value.success')).toHaveText('0');
+    await test.step('確認: 新しい本も、状態が変わる本も無いので、選べる本が0冊で、取り込むボタンは押せない (イシュー#1211)', async () => {
+        await expect(page.locator('#book-list .book-selection-item input:not(:disabled)')).toHaveCount(0);
+        await expect(page.locator('#import-selected-books')).toBeDisabled();
     });
 
     await test.step('操作: 再読込して (保存された中身を読み直す)、左の「すべての本」を開く', async () => {
