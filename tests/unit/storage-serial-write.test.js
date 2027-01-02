@@ -210,3 +210,43 @@ describe('まとめ保存の土台の版の確認 (_assertBatchNotStale・イシ
         expect(gh.read(A)).toEqual({ books: ['same'] });
     });
 });
+
+// イシュー#1150: 空の保存先を使うかの返事が出るまで、保存先へ何も書かない
+describe('書き込みの止め (holdWrites・イシュー#1150)', () => {
+    const fakeAdapter = () => {
+        const calls = [];
+        const rec = (name, out) => async (...a) => { calls.push([name, a[0]]); return out; };
+        return { calls, isConnected: () => true, readJSON: rec('readJSON', { a: 1 }), fileExists: rec('fileExists', false), writeJSON: rec('writeJSON'), writeText: rec('writeText'), deleteFile: rec('deleteFile') };
+    };
+    const HELD = { name: 'SyncHoldError', reason: 'empty-unconfirmed' };
+
+    it('止めている間は adapter を呼ばずに SyncHoldError で断り、読みは通す。下ろすと書ける', async () => {
+        const adapter = fakeAdapter();
+        const storage = new BookshelfStorage(adapter);
+        storage.holdWrites('empty-unconfirmed');
+        await expect(storage.writeJSON('private/main.json', { a: 1 })).rejects.toMatchObject(HELD);
+        await expect(storage.initEmpty()).rejects.toMatchObject(HELD);
+        await expect(storage.syncBatch([put(A, { books: [] })], { message: 'sync' })).rejects.toMatchObject(HELD);
+        expect(adapter.calls).toEqual([]);
+        await expect(storage.detectFormat()).resolves.toBe('empty');
+        expect(adapter.calls.some(([name]) => /write|delete/.test(name))).toBe(false);
+
+        storage.releaseWrites();
+        await storage.writeJSON('private/main.json', { a: 1 });
+        expect(adapter.calls.at(-1)).toEqual(['writeJSON', 'private/main.json']);
+    });
+
+    it('止める前に並んで、まだ始まっていない書き込みも止める', async () => {
+        const storage = new BookshelfStorage(fakeAdapter());
+        let open;
+        const first = storage.serialWrite(() => new Promise((r) => { open = r; }));
+        let ran = false;
+        const queued = storage.serialWrite(() => { ran = true; });
+        await new Promise((r) => setTimeout(r, 0)); // 1本目が始まる
+        storage.holdWrites('empty-unconfirmed');
+        open();
+        await first;
+        await expect(queued).rejects.toMatchObject(HELD);
+        expect(ran).toBe(false);
+    });
+});

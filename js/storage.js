@@ -98,6 +98,7 @@ class BookshelfStorage {
     constructor(adapter) {
         this.adapter = adapter || new LocalFSAdapter();
         this._writeTail = Promise.resolve();
+        this._writeHold = null; // 書くのを止めている理由 (holdWrites)。null なら止めていない
     }
 
     // ===== 保存先への書き込みの待ち行列 (イシュー#667) =====
@@ -107,9 +108,25 @@ class BookshelfStorage {
     // 失敗した書き込みでも行列は止めない (後ろは流れ、失敗は呼び出し元へそのまま返る)。
     // fn の中から、この行列を通る書き込み (syncBatch・writeJSON 等) を呼ばない＝自分の番を待ち合って止まる。adapter を直接使う
     serialWrite(fn) {
-        const run = this._writeTail.then(() => fn());
+        const run = this._writeTail.then(() => {
+            if (this._writeHold) throw BookshelfStorage._holdError(this._writeHold);
+            return fn();
+        });
         this._writeTail = run.then(() => {}, () => {});
         return run;
+    }
+
+    // 保存先への書き込みを止める (イシュー#1150)。空の保存先を使うかの返事が出るまで、何も送らないための門。
+    // 止めている間の書き込みは、保存先に触らず SyncHoldError で断る (行列は止めない・読みは通す)。
+    // 下ろすのは、利用者が「初期化する」を選んだ時と、保存先が空でないと分かった時だけ。例外で抜けた時には下ろさない
+    // (下ろすと、次の保存が空の保存先を確認なしで初期化する)
+    holdWrites(reason) { this._writeHold = reason; }
+
+    releaseWrites() { this._writeHold = null; }
+
+    static _holdError(reason) {
+        if (window.SyncFailure) return window.SyncFailure.holdError(reason);
+        return Object.assign(new Error(`sync hold: ${reason}`), { name: 'SyncHoldError', reason });
     }
 
     // ===== 接続管理 (LocalFSAdapter 互換) =====

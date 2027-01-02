@@ -4222,10 +4222,20 @@ class VirtualBookshelf {
 
     /** 同期方式に応じて「書き込み可能か」を返す (LocalFS=handle 有り / GitHub・ハブ=adapter 接続済み) */
     _isSyncReady() {
+        // 空の保存先の確認で「キャンセル」を選んだ後、読み直すまでの間は「つながっていない」と同じ扱い (イシュー#1150)
+        if (this._emptyInitDeclined) return false;
         if (this.syncMethod === 'github' || this.syncMethod === 'hub') {
             return this.storage && this.storage.adapter && this.storage.adapter.isConnected && this.storage.adapter.isConnected();
         }
         return !!this.obsidianDirHandle;
+    }
+
+    // 空の保存先の確認で「キャンセル」を選んだ時 (ハブ・GitHub 共通・イシュー#1150)。その保存先は使わない＝
+    // 切り替える前の保存先 (控えが無ければ未設定) に戻して読み直す。書き込みの止め (holdWrites) は下ろさない
+    _declineEmptyInit() {
+        this._emptyInitDeclined = true;
+        SyncConfigManager.revertPendingSwitch();
+        location.reload();
     }
 
     // 起動の読込 (保存先の判定→空なら確認して initEmpty→loadAll→適用→描画) の間に立てる印 (イシュー#643)。
@@ -4360,23 +4370,18 @@ class VirtualBookshelf {
                 // (GitHub と対称。誤って既存アカウントを空データで上書きする事故を防ぐ)。
                 // イシュー#519: confirmDialog は overlay-manager のダイアログ帯 (--ov-z-dialog) に
                 // 載るため、起動中のローディング表示より常に前面に出る (z-index実測・docs/char/boot-flow.md §2)。
-                // 確認を待つ間と初期化の間は、同期欄を「読み込み中」のままにする。失敗の表示 (reconnect) は
-                // キャンセルした時だけ出す (確認の前に出すと、読込が終わるまで「保存できませんでした」が残る・イシュー#648)
+                // 確認を待つ間と初期化の間は、同期欄を「読み込み中」のままにする (失敗の表示を確認の前に出すと、
+                // 読込が終わるまで「保存できませんでした」が残る・イシュー#648)
+                this.storage.holdWrites('empty-unconfirmed'); // 返事が出るまで何も送らない (イシュー#1150)
                 const ok = await window.confirmDialog({ message: `${label} には保存データがありません。\n新規データで初期化しますか？\n別のアカウントにデータがあるなら、キャンセルします。`, okLabel: '初期化する' });
-                if (!ok) {
-                    this.updateSyncStatus('reconnect', `${label} (空)`);
-                    // 初期化せず中断。接続済みのまま放置すると次回 save で手元の古いデータが
-                    // 空ハブへ上書きされる恐れがあるため、目立つ警告を出して状態を error にする。
-                    this._syncError = true;
-                    this._syncErrorMsg = `${svc} は空のため、初期化していません。ログイン先を確かめてください。`;
-                    this._updateStatusBar();
-                    return;
-                }
+                if (!ok) return this._declineEmptyInit();
+                this.storage.releaseWrites();
+                SyncConfigManager.settlePendingSwitch();
                 await this.storage.initEmpty();
-            } else if (format === 'pre-notes-split') {
-                await this.storage.migrateNotesSplit();
-            } else if (format === 'legacy') {
-                await this.storage.migrateFromLegacy();
+            } else {
+                this.storage.releaseWrites(); // 空でないと分かった (前の確認が例外で抜けて、止めたままの時・イシュー#1150)
+                if (format === 'pre-notes-split') await this.storage.migrateNotesSplit();
+                else if (format === 'legacy') await this.storage.migrateFromLegacy();
             }
             const ticket = this._beginLoadRead();
             const state = await this.storage.loadAll();
@@ -4394,6 +4399,7 @@ class VirtualBookshelf {
                 this._refreshOpenDetailMemo();
             }
             this.updateSyncStatus('synced', label);
+            SyncConfigManager.settlePendingSwitch(); // 読込が通った＝この保存先に決まった (イシュー#1150)
             // 起動で後半 (移行・プラグイン) を飛ばしていたら、読込が通ったここで1回流す (電波が戻った時・状態バーと同期欄の「再試行」・イシュー#677)
             this._runStartupTailIfPending();
             // ハブは保存のたびに usedBytes が変わる → 読込後に使用量バーを更新
@@ -4510,17 +4516,17 @@ class VirtualBookshelf {
             if (format === 'empty') {
                 // イシュー#519: confirmDialog は overlay-manager のダイアログ帯 (--ov-z-dialog) に
                 // 載るため、起動中のローディング表示より常に前面に出る (z-index実測・docs/char/boot-flow.md §2)。
-                // 同期欄の失敗の表示はキャンセルした時だけ (ハブと同じ・イシュー#648)
+                // 確認を待つ間の同期欄・書き込みの止め・キャンセルの後は、ハブと同じ (イシュー#648・#1150)
+                this.storage.holdWrites('empty-unconfirmed');
                 const ok = await window.confirmDialog({ message: `GitHub リポジトリ ${label} は空です。\n新規データで初期化しますか？`, okLabel: '初期化する' });
-                if (!ok) {
-                    this.updateSyncStatus('reconnect', `${label} (空)`);
-                    return;
-                }
+                if (!ok) return this._declineEmptyInit();
+                this.storage.releaseWrites();
+                SyncConfigManager.settlePendingSwitch();
                 await this.storage.initEmpty();
-            } else if (format === 'pre-notes-split') {
-                await this.storage.migrateNotesSplit();
-            } else if (format === 'legacy') {
-                await this.storage.migrateFromLegacy();
+            } else {
+                this.storage.releaseWrites(); // 空でないと分かった (ハブと同じ・イシュー#1150)
+                if (format === 'pre-notes-split') await this.storage.migrateNotesSplit();
+                else if (format === 'legacy') await this.storage.migrateFromLegacy();
             }
             const ticket = this._beginLoadRead();
             const state = await this.storage.loadAll();
@@ -4538,6 +4544,7 @@ class VirtualBookshelf {
                 this._refreshOpenDetailMemo();
             }
             this.updateSyncStatus('synced', label);
+            SyncConfigManager.settlePendingSwitch(); // 読込が通った＝この保存先に決まった (イシュー#1150)
             // 起動で後半 (移行・プラグイン) を飛ばしていたら、読込が通ったここで1回流す (電波が戻った時・状態バーと同期欄の「再試行」・イシュー#677)
             this._runStartupTailIfPending();
         } catch (e) {

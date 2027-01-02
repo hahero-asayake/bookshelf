@@ -27,6 +27,10 @@
 const SYNC_CONFIG_KEY = 'bookshelf_sync';
 // 保存先との衝突中の印 (3択でまだ「再読込」を選んでいない。イシュー#616)
 const SYNC_CONFLICT_KEY = 'virtualBookshelf_syncConflict';
+// 保存先を切り替える前の状態の控え ({ to, prev: { method, methodChosen, github }, at })。空の保存先の確認で
+// 「キャンセル」を選んだ時に戻す先。書くのは setMethod だけ・新しい保存先が決まったら消す (イシュー#1150)
+const SYNC_PREV_KEY = 'bookshelf_syncPrev';
+const SYNC_PREV_GITHUB_FIELDS = ['owner', 'repo', 'branch', 'basePath'];
 
 class SyncConfigManager {
     static load() {
@@ -45,12 +49,17 @@ class SyncConfigManager {
         const before = SyncConfigManager.isConfigured() ? SyncConfigManager.destinationKey(SyncConfigManager.load()) : null;
         localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(config));
         // 保存先を切り替えたら、前の保存先との衝突中の印は外す (端末内の編集と pendingSync はそのまま新しい保存先へ送る・イシュー#616)
-        if (before !== SyncConfigManager.destinationKey(config)) SyncConfigManager.clearConflict();
+        const dest = SyncConfigManager.destinationKey(config);
+        if (before !== dest) SyncConfigManager.clearConflict();
+        // 控えの切り替え先と違う保存先になったら (ログアウト・切断・別のアカウント)、前の状態の控えは使わない (イシュー#1150)
+        const pending = SyncConfigManager._pendingSwitch();
+        if (pending && pending.to !== dest) SyncConfigManager.settlePendingSwitch();
     }
 
     static clear() {
         localStorage.removeItem(SYNC_CONFIG_KEY);
         SyncConfigManager.clearConflict();
+        SyncConfigManager.settlePendingSwitch();
     }
 
     /** 保存先を見分ける鍵 (方式＋つなぎ先)。トークンの更新などでは変わらない (イシュー#616) */
@@ -101,10 +110,50 @@ class SyncConfigManager {
      *  GitHub につないだだけ・ハブにログインしただけでは呼ばない = つなぐ操作は保存先を決めない (イシュー#630)。
      *  base を渡すとそれを土台にする (接続情報と一緒に書く時)。渡さなければ保存済みの設定の method だけを変え、
      *  接続情報など他のフィールドはそのまま残す。
+     *  保存先が変わる時は、切り替える前の状態を控える (revertPendingSwitch が戻す先・イシュー#1150)。
      * @param {'local'|'github'|'hub'} method
      * @param {object} [base] */
     static setMethod(method, base) {
-        SyncConfigManager.save({ ...(base || SyncConfigManager.load()), method, methodChosen: true });
+        const before = SyncConfigManager.load();
+        const next = { ...(base || before), method, methodChosen: true };
+        SyncConfigManager.save(next);
+        const to = SyncConfigManager.destinationKey(next);
+        if (SyncConfigManager.destinationKey(before) === to) return;
+        // トークンとハブの接続情報は控えない (接続は保存先と別・イシュー#630。トークンは更新されていることがある)
+        const github = {};
+        for (const k of SYNC_PREV_GITHUB_FIELDS) github[k] = (before.github || {})[k] || '';
+        const prev = { method: before.method, methodChosen: before.methodChosen === true, github };
+        try { localStorage.setItem(SYNC_PREV_KEY, JSON.stringify({ to, prev, at: Date.now() })); } catch (e) {}
+    }
+
+    static _pendingSwitch() {
+        try {
+            const p = JSON.parse(localStorage.getItem(SYNC_PREV_KEY) || 'null');
+            return p && p.prev ? p : null;
+        } catch (e) { return null; }
+    }
+
+    /** 空の保存先の確認で「キャンセル」を選んだ時: いまの保存先を使わず、切り替える前の状態に戻す。
+     *  控えが無い時 (起動の時に出た確認など) は未設定に戻す (イシュー#1150)
+     * @returns {'restored'|'reset'} */
+    static revertPendingSwitch() {
+        const cfg = SyncConfigManager.load();
+        const pending = SyncConfigManager._pendingSwitch();
+        SyncConfigManager.settlePendingSwitch();
+        if (!pending || pending.to !== SyncConfigManager.destinationKey(cfg)) {
+            SyncConfigManager.resetMethod(cfg);
+            return 'reset';
+        }
+        const { method, methodChosen, github } = pending.prev;
+        const next = { ...cfg, method, methodChosen: true, github: { ...(cfg.github || {}), ...github } };
+        if (!methodChosen) delete next.methodChosen;
+        SyncConfigManager.save(next);
+        return 'restored';
+    }
+
+    /** 新しい保存先を使うと決まった (初期化を選んだ・読込が通った)。控えを消す＝後の確認で古い保存先へ戻さない (イシュー#1150) */
+    static settlePendingSwitch() {
+        try { localStorage.removeItem(SYNC_PREV_KEY); } catch (e) {}
     }
 
     /** 保存先だった接続を切断した時 (GitHub が保存先の時の GitHub の切断・ハブが保存先の時のハブのログアウト) の
