@@ -1203,6 +1203,7 @@ class _BookDetailMethods {
             } catch (e) {
                 console.error('読書ノートの保存の前の読み込みに失敗:', e);
                 st.failed = true;
+                if (typeof this._watchSyncRecovery === 'function') this._watchSyncRecovery(); // 通信が戻った時・タブに戻った時に送り直す
                 this._bookMemoStatus(st, '保存できませんでした');
                 return 'failed';
             }
@@ -1222,6 +1223,7 @@ class _BookDetailMethods {
                 return 'conflict';
             }
             st.failed = true;
+            if (typeof this._watchSyncRecovery === 'function') this._watchSyncRecovery(); // 通信が戻った時・タブに戻った時に送り直す
             this._bookMemoStatus(st, '保存できませんでした');
             return 'failed';
         }
