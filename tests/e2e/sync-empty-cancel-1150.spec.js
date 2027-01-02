@@ -197,7 +197,9 @@ test('D1 前の保存先が GitHub の人がハブの確認でキャンセルす
     await expect.poll(() => (JSON.parse(readGitHubFileForTest(gh, NOTES)).notes[ASIN] || {}).rating, { timeout: 15_000, message: '星が GitHub に届く' }).toBe(4);
 });
 
-test('D2 前の保存先がこの端末のフォルダの人がハブの確認でキャンセルすると、フォルダに戻り、次の編集はフォルダへ保存される', async ({ page }) => {
+test('D2 前の保存先がこの端末のフォルダの人がハブの確認でキャンセルすると、フォルダに戻り、次の編集はフォルダへ保存される', async ({ page, browserName }) => {
+    // フォルダの保存先はパソコンの Chrome・Edge だけで選べる (iPhone・Safari には選ぶ口が無い) ので、WebKit では流さない (イシュー#1166)
+    test.skip(browserName === 'webkit', 'フォルダの保存先は WebKit では選べない');
     const folder = await installFakeLocalFolder(page, { dirName: 'sync-empty-cancel-1150' });
     const hub = await bootHub(page, { method: 'local' });
     await bootAppForTest(page);

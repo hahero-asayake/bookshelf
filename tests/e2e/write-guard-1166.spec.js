@@ -224,7 +224,9 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
     });
 }
 
-test('同じページの中でフォルダに決めた時: 知らせは出ず、次の星がフォルダに届く', async ({ page }) => {
+test('同じページの中でフォルダに決めた時: 知らせは出ず、次の星がフォルダに届く', async ({ page, browserName }) => {
+    // フォルダの保存先はパソコンの Chrome・Edge だけで選べる (iPhone・Safari には選ぶ口が無い) ので、WebKit では流さない (イシュー#1166)
+    test.skip(browserName === 'webkit', 'フォルダの保存先は WebKit では選べない');
     await page.setViewportSize({ width: 1280, height: 800 });
     const folder = await installFakeLocalFolder(page, { dirName: 'write-guard-1166' });
     const hub = createHubStateForTest();
