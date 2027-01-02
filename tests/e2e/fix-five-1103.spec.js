@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, samplePlugin } from './helpers/plugin-store.js';
 import { openBookMemoInAppEditor } from './helpers/book-memo.js';
+import { openImportPage, openImportData } from './helpers/import.js';
 
 const TOTAL = 40;
 const books = Array.from({ length: TOTAL }, (_, i) => ({
@@ -261,17 +262,19 @@ for (const width of [1280, 390]) {
             const b = (asin, title) => ({ title, authors: '見本の著者', acquiredTime: 1700000004000, readStatus: 'UNKNOWN', asin, productImage: '' });
             const fresh = [b('B0FXNEW001', '新しい本A'), b('B0FXNEW002', '新しい本B')];
             const paste = async (list) => {
-                await page.evaluate(() => window.bookshelf.showImportModal());
-                const box = page.locator('#kindle-paste-input');
-                if (!await box.isVisible()) await page.locator('#import-method-data > summary').click();
-                await box.fill(JSON.stringify(list));
+                await openImportPage(page);
+                await openImportData(page);
+                await page.locator('#kindle-paste-input').fill(JSON.stringify(list));
                 await page.locator('#import-from-paste').click();
             };
             const stats = page.locator('#book-list-stats');
             await paste(fresh);
             await expect(stats).toContainText('全体: 2冊 ／ 新規: 2冊 ／ 取込済: 0冊');
             await expect(stats).not.toContainText('除外済');
-            await page.locator('#import-modal .modal-close').first().click();
+            // × は無い (#1180)。狭い幅は「←」・パソコンは Esc で閉じる
+            if (await page.locator('#import-page-back').isVisible()) await page.locator('#import-page-back').click();
+            else await page.keyboard.press('Escape');
+            await expect(page.locator('#import-modal')).not.toHaveClass(/show/);
             await paste([...fresh, b(books[0].asin, books[0].title), b(EXCLUDED, '除外した本')]);
             await expect(stats).toContainText('全体: 4冊 ／ 新規: 2冊 ／ 取込済: 1冊');
             await expect(stats).toContainText('除外済: 1冊');

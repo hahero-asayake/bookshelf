@@ -1,9 +1,10 @@
-// 「取込データを直接渡す」節の UI 整理 (2ブロック化・file input 統一) の機械検証。イシュー#89。
+// 「取り込みデータを渡す」の行の UI 整理 (2ブロック化・file input 統一) の機械検証。イシュー#89。
 // クリック数据え置き・primary数・英語表記の消滅・未選択時 disabled を実測する。
 import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { openImportPage, openImportData } from './helpers/import.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -18,8 +19,8 @@ async function bootApp(page) {
     await page.goto('index.html');
     await page.waitForFunction(() => window.bookshelf && window.bookshelf.userData && (window.bookshelf.books || []).length > 0);
     await page.evaluate(() => { window.bookshelf.saveUserData = async () => {}; });
-    await page.evaluate(() => window.bookshelf.showImportModal());
-    await page.evaluate(() => { document.getElementById('import-method-data').open = true; });
+    await openImportPage(page);
+    await openImportData(page);
 }
 
 const PASTE_JSON = JSON.stringify([

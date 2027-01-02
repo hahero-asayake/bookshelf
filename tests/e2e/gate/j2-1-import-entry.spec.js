@@ -25,7 +25,9 @@ test('@gate J2-1 取込の画面を、ホームの案内の「本を取り込む
         await expect(importModal(page)).toHaveClass(/show/);
         await expect(page.locator('#import-lane-pc')).toBeVisible();
         await expect(page.locator('#open-amazon-for-import')).toBeVisible();
-        await expect(page.locator('#kindle-paste-input')).toBeVisible();
+        // 「取り込みデータを渡す」は畳んだ行で見える (#1180)
+        await expect(page.locator('#import-method-data > summary')).toBeVisible();
+        await expect(page.locator('#kindle-paste-input')).toBeHidden();
     });
 
     await test.step('操作: Esc で閉じ、左の「設定」→ 一覧の「蔵書」→「Kindleの本を取り込む」と押す', async () => {

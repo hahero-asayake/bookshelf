@@ -30,6 +30,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick } from './helpers/settings.js';
+import { openImportPage, openImportData } from './helpers/import.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = JSON.parse(readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8'));
@@ -75,14 +76,8 @@ async function importViaBookmarklet(page, items) {
 
 /** 貼り付け取込経路 (#kindle-paste-input) で取込モーダルを実DOM操作する */
 async function importViaPaste(page, items) {
-    await page.evaluate(() => window.bookshelf.showImportModal());
-    // 方式④「取込データを直接渡す」は初回準備完了フラグが立っていると畳まれる
-    // (_renderImportLanes)。このテストは先にブックマークレット経路を実行済みでフラグが
-    // 立っているため、details を開いてから貼り付け欄を操作する。
-    const dataDetails = page.locator('#import-method-data');
-    if (!(await dataDetails.evaluate((el) => el.open))) {
-        await dataDetails.locator('summary').click();
-    }
+    await openImportPage(page);
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill(JSON.stringify(items));
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();

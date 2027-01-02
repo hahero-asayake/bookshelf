@@ -926,7 +926,7 @@ test.describe('戻る網羅マトリクス 残り1 (イシュー#284 差し戻�
             await page.evaluate(() => window.bookshelf.showImportModal());
             await expect(page.locator('#import-modal')).toHaveClass(/show/);
             if (how === 'back') await back(page);
-            else if (how === 'close') { await tap(page, '#import-modal-close'); await settle(page); }
+            else if (how === 'close') { await tap(page, '#import-page-back'); await settle(page); }
             else { await page.keyboard.press('Escape'); await settle(page); }
             const s = await snap(page); await r.step(page, how);
             expect.soft(s.openModals).not.toContain('import-modal');

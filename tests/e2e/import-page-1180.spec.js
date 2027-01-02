@@ -1,6 +1,7 @@
 // イシュー#1180 (ADR-280): 本を取り込むページ (#/import)。開く・閉じる・読み直す・設定との行き来が本棚管理のページと同じ事を、
 // 同じ操作を2つのページに流し、操作ごとの姿 (URL・下の画面・色・履歴の数) を並べて比べて確かめる。
 // 画面の操作だけで書き、アプリの内部は呼ばない。Amazon と中継は作り物で、本物へは繋がない。
+import { devices } from '@playwright/test';
 import { test, expect, blockExternalForTest } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { waitForAppLoaded } from './helpers/app-misc.js';
@@ -14,10 +15,13 @@ const PAGES = {
     import: { face: '#import-modal', body: '#import-page-body', back: '#import-page-back', hash: '#/import', mark: '#sidebar-add-bookshelf', command: '本を取り込む' },
 };
 
+// スマホかどうかは UA で決まる (「＋」の行・手順)。webkit の組は iPhone の UA で流れるので、パソコンの試験は UA を指定する
+const PC = { userAgent: devices['Desktop Chrome'].userAgent, isMobile: false };
+
 for (const width of [1280, 390]) {
     const phone = width < 901;
     test.describe(`本を取り込むページ 幅${width}`, () => {
-        test.use({ viewport: { width, height: 844 }, hasTouch: phone });
+        test.use({ ...PC, viewport: { width, height: 844 }, hasTouch: phone });
 
         async function start(page, { hash = '#/home', empty = false, hub = null } = {}) {
             await page.addInitScript(([u, l, h]) => {
@@ -351,7 +355,7 @@ const pickAndImport = async (page) => {
 };
 
 test.describe('本を取り込むページの中身 パソコン', () => {
-    test.use({ viewport: { width: 1280, height: 800 } });
+    test.use({ ...PC, hasTouch: false, viewport: { width: 1280, height: 800 } });
 
     test('初めての人: 本の手順だけが開き、2つの行は畳まれ、青いボタンは1つ', async ({ page }) => {
         await seed(page);

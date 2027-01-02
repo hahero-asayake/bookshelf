@@ -7,6 +7,7 @@ import { canvas, addBlock, closeArtSheet, openArtPreview as openPreview, enterAr
 import { openSettingsByClick } from './helpers/settings.js';
 import { mockSyncReady } from './helpers/sync.js';
 import { shelfEditor, leaveShelves } from './helpers/shelves-page.js';
+import { openImportData } from './helpers/import.js';
 
 // イシュー#268: 見たまま編集UI。ブロック追加はキャンバス(iframe)の＋→#art-add-sheet (publish-article-editor.spec.js の手本と同じ)。
 // 全画面編集(form)中ならヘッダー操作の前に「完了」で編集状態へ戻す
@@ -97,15 +98,15 @@ test('クリティカルパス: 初回→取込→公開→課金→退会 が�
         await page.evaluate(() => window.bookshelf.showImportModal());
         await expect(page.locator('#import-modal')).toHaveClass(/show/);
         if (await isPhoneUA(page)) {
-            // スマホ (C-248・取込は PC 専用): PC レーンは出さず案内を出し、直接貼付は畳んで残す。
-            // 畳まれた「取込データを直接渡す」を利用者操作で開いて貼る (ADR-050 の注記どおりの経路)
+            // スマホ: 手順は出さず案内を出す。「取り込みデータを渡す」は初めから開いている (#1180)
             await expect(page.locator('#import-mobile-note')).toBeVisible();
             await expect(page.locator('#import-lane-pc')).toBeHidden();
-            await expect(page.locator('#import-method-data')).toHaveJSProperty('open', false);
-            await page.locator('#import-method-data > summary').click();
+            await expect(page.locator('#import-method-data')).toHaveJSProperty('open', true);
         } else {
             await expect(page.locator('#import-lane-pc')).toBeVisible();
             await expect(page.locator('#import-mobile-note')).toBeHidden();
+            await expect(page.locator('#import-method-data')).toHaveJSProperty('open', false); // パソコンは畳んで始まる
+            await openImportData(page);
         }
         await page.locator('#kindle-paste-input').fill(PASTE_JSON);
         await page.locator('#import-from-paste').click();

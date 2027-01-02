@@ -36,7 +36,7 @@ export const SCREENS = [
     { id: 'settings-cat', title: '設定の各節', group: 'settings', surfaces: ['settings-cat'], std1: ['設定モーダル'] },
     { id: 'plugins-page', title: 'プラグインの専用ページ', group: 'settings', surfaces: ['plugins-page'], std1: ['プラグインの専用ページ'] },
     { id: 'plugin-settings', title: 'プラグイン1件のページ', group: 'settings', surfaces: ['plugin-page'], std1: ['プラグイン1件のページ'] },
-    { id: 'import', title: '取込', group: 'manage', surfaces: ['import-modal'], std1: ['取込モーダル'] },
+    { id: 'import', title: '本を取り込むページ', group: 'manage', surfaces: ['import-modal'], std1: ['本を取り込むページ'] },
     { id: 'add-book', title: '本を手動で追加', group: 'manage', surfaces: ['add-book-modal'], std1: ['手動追加モーダル'] },
     { id: 'exclusions', title: '除外した本', group: 'manage', surfaces: ['exclusions-modal'], std1: ['除外一覧モーダル'] },
     { id: 'shortcut-help', title: 'キーボードショートカットの一覧', group: 'manage', surfaces: ['shortcut-help-modal'], std1: ['キーボードショートカットの一覧'] },

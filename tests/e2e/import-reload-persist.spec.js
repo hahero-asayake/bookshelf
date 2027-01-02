@@ -10,6 +10,7 @@ import { bootAppForTest } from './helpers/gate-setup.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, waitForHubFileContainsForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, waitForGitHubFileContainsForTest, removeGitHubPathsForTest } from './helpers/gate-github.js';
+import { openImportData } from './helpers/import.js';
 
 const EXPORT_JSON = readFileSync(new URL('../fixtures/gate-kindle-export.json', import.meta.url), 'utf-8');
 const ASINS = JSON.parse(EXPORT_JSON).map((b) => b.asin);
@@ -41,7 +42,7 @@ const folderAsins = async (page, dirName) => {
 
 /** 取込の画面に取込データを貼って、全部を取り込む (取込の画面は開いてある前提) */
 async function pasteAndImport(page) {
-    await page.locator('[data-import-action="open-paste"]').click();
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill(EXPORT_JSON);
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();

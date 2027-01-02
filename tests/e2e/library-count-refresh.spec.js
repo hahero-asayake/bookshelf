@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openSettingsByClick } from './helpers/settings.js';
+import { openImportData } from './helpers/import.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = JSON.parse(readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8'));
@@ -105,7 +106,7 @@ async function scrollRecentRow(page, dx) {
 }
 
 async function pasteAndImport(page, books, expectedNew) {
-    await page.locator('[data-import-action="open-paste"]').click();
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill(JSON.stringify(books));
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-list .book-selection-item')).toHaveCount(expectedNew);

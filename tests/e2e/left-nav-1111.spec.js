@@ -80,7 +80,9 @@ for (const [label, mobile, use] of [
             await expect(page.locator('#shelves-page')).not.toHaveClass(/show/);
         });
 
-        for (const [act, text, modal] of [['shelf', '本棚を追加', '#shelves-page'], ['import', '本を取り込む', '#import-modal'], ['manual', '本を手動で追加', '#add-book-modal']]) {
+        // スマホの「＋」に［本を取り込む］は無い (設定の「蔵書」だけ・#1180)。スマホかどうかは端末で決まる
+        const ADD_ROWS = [['shelf', '本棚を追加', '#shelves-page'], ['import', '本を取り込む', '#import-modal'], ['manual', '本を手動で追加', '#add-book-modal']].filter(([act]) => !(mobile && act === 'import'));
+        for (const [act, text, modal] of ADD_ROWS) {
             test(`「＋」の「${text}」で、その画面が開く`, async ({ page }) => {
                 await boot(page);
                 await openNav(page);
@@ -88,7 +90,7 @@ for (const [label, mobile, use] of [
                 await expect(plus).toHaveAttribute('aria-expanded', 'false');
                 await press(plus);
                 const menu = page.locator('#sidebar-add-menu');
-                await expect(menu.locator('[role="menuitem"]')).toHaveText(['本棚を追加', '本を取り込む', '本を手動で追加']);
+                await expect(menu.locator('[role="menuitem"]')).toHaveText(ADD_ROWS.map((r) => r[1]));
                 await expect(plus).toHaveAttribute('aria-expanded', 'true');
                 const box = await menu.boundingBox();
                 expect(box.x).toBeGreaterThanOrEqual(8); expect(box.x + box.width).toBeLessThanOrEqual(use.viewport.width - 8);

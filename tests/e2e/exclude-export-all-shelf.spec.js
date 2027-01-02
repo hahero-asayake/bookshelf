@@ -14,6 +14,7 @@ import { test, expect } from './helpers/test-base.js';
 import { openArtSheetInternal, enterArtEdit } from './helpers/art-editor.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { stubFolderPickerForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
+import { openImportData } from './helpers/import.js';
 
 const EXPORT_JSON = readFileSync(new URL('../fixtures/gate-kindle-export.json', import.meta.url), 'utf-8');
 const OUT = process.env.E664_OUT || '';
@@ -23,7 +24,7 @@ const allShelf = (page) => page.locator('#sidebar-bookshelf-tree [data-bookshelf
 test.use({ viewport: { width: 1280, height: 800 } });
 
 async function pasteImport(page, json) {
-    await page.locator('[data-import-action="open-paste"]').click();
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill(json);
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();

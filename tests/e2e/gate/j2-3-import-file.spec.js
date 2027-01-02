@@ -23,6 +23,7 @@ test('@gate J2-3 取込データのファイルを選んで取り込むと、本
     await test.step('操作: ホームの案内から取込の画面を開き、「ファイルを選ぶ」で取込データを選んで「ファイルから取り込む」→ 全て選択 →「選択した本を取り込む」', async () => {
         await page.locator('#dashboard-welcome button[data-dw="import"]').click();
         await expect(page.locator('#import-modal')).toHaveClass(/show/);
+        await page.locator('#import-method-data > summary').click(); // 畳んだ行を開く (#1180)
         const chooser = page.waitForEvent('filechooser');
         await page.locator('label[for="kindle-file-input"]').click();
         await (await chooser).setFiles(EXPORT_FILE);

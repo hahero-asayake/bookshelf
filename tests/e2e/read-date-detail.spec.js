@@ -4,6 +4,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, PLUGIN_STORE_BOOKS } from './helpers/plugin-store.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
+import { openImportPage, openImportData } from './helpers/import.js';
 
 test.use({ timezoneId: 'Asia/Tokyo' });
 
@@ -318,10 +319,9 @@ test('⑫ Kindle の再取込で同じ本を READ で入れ直しても、手で
     await expect.poll(() => (notesOf(mock.store)[UNREAD] || {}).readMark, { timeout: 15000 }).toBe('none');
     const b = PLUGIN_STORE_BOOKS.find((x) => x.asin === UNREAD);
     const items = [{ title: b.title, authors: b.authors, acquiredTime: b.acquiredTime, readStatus: 'READ', asin: UNREAD, productImage: '', originType: 'Purchase', statusFromPlatformSearch: 'Active' }];
-    // 取込の「取込データを直接渡す」経路 (kindle-reimport-merge.spec.js の importViaPaste と同じ実DOM操作)
-    await page.evaluate(() => window.bookshelf.showImportModal());
-    const dataDetails = page.locator('#import-method-data');
-    if (!(await dataDetails.evaluate((el) => el.open))) await dataDetails.locator('summary').click();
+    // 取込の「取り込みデータを渡す」の道 (kindle-reimport-merge.spec.js の importViaPaste と同じ実DOM操作)
+    await openImportPage(page);
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill(JSON.stringify(items));
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();

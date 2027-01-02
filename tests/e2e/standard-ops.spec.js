@@ -445,12 +445,13 @@ test.describe('スマホ戻る (履歴統合)', () => {
         expect(errors).toEqual([]);
     });
 
-    test('取込モーダル: × で閉じても履歴が汚れない (直後の戻るでアプリ離脱しない)', async ({ page }) => {
+    test('本を取り込むページ: 「←」で閉じても履歴が汚れない (直後の戻るでアプリ離脱しない)', async ({ page }) => {
         const errors = await bootApp(page);
         await page.evaluate(() => window.bookshelf.switchBookshelf('fixshelf'));
         await page.evaluate(() => window.bookshelf.showImportModal());
         await expect(page.locator('#import-modal')).toHaveClass(/show/);
-        await page.locator('#import-modal-close').click();
+        await page.setViewportSize({ width: 390, height: 844 }); // 「←」は狭い幅だけに在る (× は無い・#1180)
+        await page.locator('#import-page-back').click();
         await expect(page.locator('#import-modal')).not.toHaveClass(/show/);
         await page.waitForTimeout(200);
         expect(page.url()).toContain('index.html');

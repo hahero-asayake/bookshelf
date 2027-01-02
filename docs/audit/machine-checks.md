@@ -48,7 +48,7 @@
 | settings | 設定の一覧 | settings-modal | 設定モーダル | 全部 |
 | settings-cat | 設定の各節（画面に出ている節を全部） | settings-cat | 設定モーダル | 全部 |
 | plugin-settings | プラグイン1件のページ | plugin-page | プラグイン1件のページ | 全部 |
-| import | 取込（最初の表示と、折りたたみを全部開いた状態） | import-modal | 取込モーダル | 全部 |
+| import | 本を取り込むページ（最初の表示と、折りたたみを全部開いた状態） | import-modal | 本を取り込むページ | 全部 |
 | add-book | 本を手動で追加 | add-book-modal | 手動追加モーダル | 全部 |
 | exclusions | 除外した本 | exclusions-modal | 除外一覧モーダル | 全部 |
 | shelves-manage | 本棚管理（一覧だけ） | shelves-page | 本棚管理のページ | 全部 |

@@ -5,6 +5,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS, PLUGIN_STORE_HUB } from './helpers/plugin-store.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
+import { openImportPage, openImportHighlights } from './helpers/import.js';
 
 const appReady = (page) => page.waitForFunction(() => {
     const loading = document.getElementById('loading');
@@ -97,8 +98,8 @@ const backToTab = (page) => page.evaluate(() => document.dispatchEvent(new Event
 const hlItem = (asin, texts) => ({ asin, title: `見本 ${asin}`, author: '見本', items: texts.map((t, i) => ({ text: t, location: String(10 + i) })) });
 
 async function openHighlightsLane(page) {
-    await page.evaluate(() => window.bookshelf.showImportModal());
-    await expect(page.locator('#import-hl-lane')).toBeVisible();
+    await openImportPage(page);
+    await openImportHighlights(page);
 }
 
 test.describe('Kindle の受信待ちを落とさない (イシュー#983)', () => {

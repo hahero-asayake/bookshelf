@@ -14,6 +14,7 @@ import { stubFolderPickerForTest, connectLocalFolderForTest } from './helpers/ga
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, waitForHubFileContainsForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, waitForGitHubFileContainsForTest } from './helpers/gate-github.js';
 import { escapeOutOfSettings } from './helpers/settings.js';
+import { openImportData } from './helpers/import.js';
 
 const fixture = (name) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf-8');
 const EXPORT_JSON = fixture('gate-kindle-export.json');
@@ -28,7 +29,7 @@ const allCount = (page) => allShelf(page).locator('.bsr-count');
 test.use({ viewport: { width: 1280, height: 800 } });
 
 async function pasteImport(page, json) {
-    await page.locator('[data-import-action="open-paste"]').click();
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill(json);
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();

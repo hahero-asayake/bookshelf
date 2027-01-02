@@ -4,6 +4,7 @@ import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { openImportPage, openImportData } from './helpers/import.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -32,8 +33,7 @@ const PASTE_JSON = JSON.stringify([
 
 test('取込モーダルは PC 専用 (端末タブ・モバイルレーンが存在しない, C-248)', async ({ page }) => {
     const errors = await bootApp(page);
-    await page.evaluate(() => window.bookshelf.showImportModal());
-    await expect(page.locator('#import-modal')).toHaveClass(/show/);
+    await openImportPage(page);
     // PC レーンだけが見えて、モバイル系導線は DOM ごと無い
     await expect(page.locator('#import-lane-pc')).toBeVisible();
     await expect(page.locator('.import-device-tab')).toHaveCount(0);
@@ -41,15 +41,17 @@ test('取込モーダルは PC 専用 (端末タブ・モバイルレーンが�
     await expect(page.locator('#import-lane-android')).toHaveCount(0);
     await expect(page.locator('#add-shortcut-btn')).toHaveCount(0);
     await expect(page.locator('#copy-bookmarklet')).toHaveCount(0);
-    // フォールバックの直接貼付は残る
+    // 「取り込みデータを渡す」は畳んだ行で残る (#1180)
     await expect(page.locator('#import-method-data')).toBeVisible();
+    await expect(page.locator('#import-method-data')).toHaveJSProperty('open', false);
+    await expect(page.locator('#kindle-paste-input')).toBeHidden();
     expect(errors).toEqual([]);
 });
 
 test('貼り付け取込: JSON を貼って取込むと本選択リストに出る', async ({ page }) => {
     const errors = await bootApp(page);
-    await page.evaluate(() => window.bookshelf.showImportModal());
-    await expect(page.locator('#import-modal')).toHaveClass(/show/);
+    await openImportPage(page);
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill(PASTE_JSON);
     await page.locator('#import-from-paste').click();
     // 選択UIが出て、新規2冊が並ぶ (既存フィクスチャは hide-existing 既定で非表示)
@@ -61,7 +63,8 @@ test('貼り付け取込: JSON を貼って取込むと本選択リストに出�
 
 test('貼り付け取込: 不正な JSON はトーストで弾き選択UIを出さない', async ({ page }) => {
     const errors = await bootApp(page);
-    await page.evaluate(() => window.bookshelf.showImportModal());
+    await openImportPage(page);
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill('これはJSONではない');
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeHidden();

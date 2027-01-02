@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect } from './test-base.js';
+import { openImportData } from './import.js';
 
 const fixture = (name) => readFileSync(fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url)), 'utf-8');
 
@@ -132,7 +133,7 @@ export async function connectLocalFolderForTest(page) {
  * @param {string} [dirName] stubFolderPickerForTest に渡したフォルダの名前 */
 export async function fillFolderWithBooksForTest(page, exportJson, dirName = 'gate-local') {
     await page.locator('#dashboard-welcome button[data-dw="import"]').click();
-    await page.locator('[data-import-action="open-paste"]').click();
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill(exportJson);
     await page.locator('#import-from-paste').click();
     await page.locator('#select-all-books').click();

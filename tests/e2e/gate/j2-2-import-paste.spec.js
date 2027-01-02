@@ -28,7 +28,7 @@ test('@gate J2-2 J2-6 取込データを貼って取り込むと本棚の冊数�
     await test.step('操作: ホームの案内から取込の画面を開き、取込データを貼って「貼り付けた内容で取り込む」→ 全て選択 →「選択した本を取り込む」', async () => {
         await page.locator('#dashboard-welcome button[data-dw="import"]').click();
         await expect(page.locator('#import-modal')).toHaveClass(/show/);
-        await page.locator('[data-import-action="open-paste"]').click();
+        await page.locator('#import-method-data > summary').click(); // 畳んだ行を開く (#1180)
         await page.locator('#kindle-paste-input').fill(EXPORT_JSON);
         await page.locator('#import-from-paste').click();
         await expect(page.locator('#book-list .book-selection-item')).toHaveCount(3);

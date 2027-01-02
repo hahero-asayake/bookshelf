@@ -4,6 +4,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
+import { openImportPage, openImportData } from './helpers/import.js';
 
 const PATH = 'private/highlights.json';
 const [A1, B1] = ['B000000001', 'B000000002'];
@@ -24,8 +25,8 @@ test('取り込みの確認を出した後に別の端末が別の本を取り�
     await bootAppForTest(page);
     await waitForHubStartupForTest(page);
 
-    await page.evaluate(() => window.bookshelf.showImportModal());
-    await page.locator('#import-method-data').evaluate((d) => { d.open = true; });
+    await openImportPage(page);
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill(JSON.stringify({ type: 'kindleHighlightsExport', items: [{ asin: A1, ...book('前からの文', 'この端末が足した文') }] }));
     await page.locator('#import-from-paste').click();
     const confirm = page.locator('#hl-import-confirm');

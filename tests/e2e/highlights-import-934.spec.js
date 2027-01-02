@@ -4,6 +4,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS, PLUGIN_STORE_HUB } from './helpers/plugin-store.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
+import { openImportPage, openImportData, openImportHighlights } from './helpers/import.js';
 
 async function boot(page, opts = {}) {
     const mock = await bootWithPluginStore(page, opts);
@@ -67,8 +68,8 @@ test.describe('Kindle のハイライトの取込 (イシュー#934)', () => {
         await openDetail(page, 'B0PS000001');
         const loadsBefore = await page.evaluate(() => performance.getEntriesByType('navigation').length);
 
-        await page.evaluate(() => window.bookshelf.showImportModal());
-        await expect(page.locator('#import-hl-lane')).toBeVisible();
+        await openImportPage(page);
+        await openImportHighlights(page);
         await expect(page.locator('#hl-import-last')).toHaveText('まだ取り込んでいません。');
         await expect(page.locator('#kindle-hl-bookmarklet-link')).toHaveAttribute('href', /^javascript:/);
 
@@ -115,9 +116,9 @@ test.describe('Kindle のハイライトの取込 (イシュー#934)', () => {
 
     test('貼り付けの経路: ブックマークがコピーした物を貼ると、蔵書ではなくハイライトの確認が出て取り込める。聞く標準機能が無ければ案内を出す', async ({ page }) => {
         await boot(page);
-        await page.evaluate(() => window.bookshelf.showImportModal());
+        await openImportPage(page);
         const payload = { type: 'kindleHighlightsExport', items: [{ asin: 'B0PS000003', title: 't3', author: 'a', items: [{ text: '貼り付けの見本の文。', location: 7 }] }] };
-        await page.locator('#import-method-data').evaluate((d) => { d.open = true; });
+        await openImportData(page);
         await page.locator('#kindle-paste-input').fill(JSON.stringify(payload));
         await page.locator('#import-from-paste').click();
         await expect(page.locator('#hl-import-confirm')).toContainText('1冊・1件のハイライトを取り込みます。');
@@ -134,7 +135,7 @@ test.describe('Kindle のハイライトの取込 (イシュー#934)', () => {
         await page.addInitScript(() => { localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'local' })); });
         await page.goto('index.html');
         await page.waitForFunction(() => window.bookshelf && typeof window.bookshelf.showImportModal === 'function');
-        await page.evaluate(() => window.bookshelf.showImportModal());
+        await openImportPage(page);
         await expect(page.locator('#hl-import-notice')).toContainText('ハイライトの取り込みには保存先が要ります。');
         await expect(page.locator('#open-notebook-for-highlights')).toBeDisabled();
     });

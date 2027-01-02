@@ -6,6 +6,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds, PLUGIN_STORE_BOOKS, PLUGIN_STORE_HUB } from './helpers/plugin-store.js';
 import { SORTED_STANDARD_IDS as STANDARD_IDS } from './helpers/standard-plugins.js';
+import { openImportPage, openImportHighlights } from './helpers/import.js';
 
 async function boot(page) {
     const mock = await bootWithPluginStore(page);
@@ -64,8 +65,8 @@ test.describe('Kindle のハイライトの取込・ハブの中継の道 (イ�
 
         await page.evaluate((a) => { location.hash = `#book/${a}`; }, 'B0PS000001');
         await expect(page.locator('#book-detail-pane')).toContainText(PLUGIN_STORE_BOOKS.find((b) => b.asin === 'B0PS000001').title);
-        await page.evaluate(() => window.bookshelf.showImportModal());
-        await expect(page.locator('#import-hl-lane')).toBeVisible();
+        await openImportPage(page);
+        await openImportHighlights(page);
 
         // アプリのボタン → popup の URL から bs_relay・bs_hub を取り、popup は閉じる
         const popupP = page.waitForEvent('popup');

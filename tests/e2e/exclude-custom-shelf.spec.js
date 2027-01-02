@@ -14,6 +14,7 @@ import { stubFolderPickerForTest, connectLocalFolderForTest } from './helpers/ga
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { openImportData } from './helpers/import.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -232,7 +233,7 @@ const EXPORT_JSON = readFileSync(join(here, '../fixtures/gate-kindle-export.json
 const TARGET = 'B0GATEIMP3';
 
 async function pasteImport(page, json) {
-    await page.locator('[data-import-action="open-paste"]').click();
+    await openImportData(page);
     await page.locator('#kindle-paste-input').fill(json);
     await page.locator('#import-from-paste').click();
     await expect(page.locator('#book-selection')).toBeVisible();

@@ -173,6 +173,7 @@ test.describe('iPhone のブラウザ', () => {
         await page.locator('#import-kindle').click();
         await expect(importModal(page)).toHaveClass(/show/);
         await expect(page.locator('#import-method-data')).toBeVisible();
+        await expect(page.locator('#kindle-paste-input')).toBeVisible(); // 初めから開いている (#1180)
     });
 
     test('ホーム画面から開いた時は「ホーム画面に追加」の案内が無い', async ({ page }) => {

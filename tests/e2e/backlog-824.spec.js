@@ -6,6 +6,7 @@ import { waitForAppLoaded } from './helpers/app-misc.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { openImportData } from './helpers/import.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureUserData = readFileSync(join(here, '../fixtures/fixture-userdata.json'), 'utf-8');
@@ -129,7 +130,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
             await waitForAppLoaded(page);
             await expectWelcomeInSync(page, true);
             await page.locator('#dashboard-welcome button[data-dw="import"]').click();
-            await page.locator('[data-import-action="open-paste"]').click();
+            await openImportData(page);
             await page.locator('#kindle-paste-input').fill(JSON.stringify([{ title: '取り込んだ本', authors: '見本 太郎', acquiredTime: 1700000004000, readStatus: 'UNKNOWN', asin: 'B0M1062001', productImage: '' }]));
             await page.locator('#import-from-paste').click();
             await page.locator('#select-all-books').click();
