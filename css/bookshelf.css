@@ -1019,10 +1019,7 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 /* ===== 表紙に重ねる星 (背景なし・縁取りで視認性確保) ===== */
 .stars-overlay {
     position: absolute;
-    right: 5px;
-    bottom: 5px;
     display: inline-flex;
-    gap: 1px;
     background: none;
     padding: 0;
     z-index: 2;
@@ -1035,10 +1032,6 @@ body.right-collapsed .app-detail .detail-strip { display: flex; }
 }
 .stars-overlay .lucide-star.is-filled { fill: #ffb400; stroke: #fff; }
 .stars-overlay .lucide-star.is-empty { fill: rgba(0,0,0,0.18); stroke: #fff; }
-
-/* 後方互換: 旧クラス名 */
-.bd-cover-stars { position: absolute; right: 5px; bottom: 5px; display: inline-flex; gap: 1px; }
-.bd-cover-stars .star { cursor: pointer; }
 
 .bd-title {
     margin: 0;
@@ -6764,7 +6757,7 @@ input.art-shelf-select-all.is-mixed::after {
     justify-content: center;
 }
 /* 一覧カードの独立星はカード中央寄せ */
-.book-rating .star-rating { margin-top: 0; justify-content: center; }
+.book-rating .star-rating { justify-content: center; }
 .bookshelf.view-list .book-rating { justify-content: flex-start; }
 
 .stars {
@@ -6772,35 +6765,52 @@ input.art-shelf-select-all.is-mixed::after {
     margin-right: 0.5rem;
 }
 
+/* ★は1つ 24×24 で押せる (絵は 15〜18 のまま・イシュー#1215)。すき間は無し＝どこを押しても、いちばん近い★に当たる。
+   乗せた時に大きくなるのは中の絵だけ (入れ物を大きくすると、隣の★の上に重なる)。
+   --star-w = 1つの幅。スマホの小さい表紙だけ、隣の表紙の★と重ならない幅まで縮む (下の狭い幅の所) */
+:root { --star-w: 24px; }
 .star-rating {
     display: inline-flex;
-    gap: 1px;
+    flex: none;
+    gap: 0;
     cursor: pointer;
-    margin-top: 0.5rem;
+    margin-top: calc(0.5rem - 2px);
+    margin-bottom: -2px;
     line-height: 0;
 }
 
 .star-rating .star {
+    box-sizing: border-box;
     display: inline-flex;
+    flex: none;
     align-items: center;
+    justify-content: center;
+    width: var(--star-w);
+    height: 24px;
+    padding: 0;
     cursor: pointer;
-    transition: transform 0.1s ease;
-    padding: 1px;
 }
+.star-rating .star:hover { transform: none; }
+.star-rating .star > svg { transition: transform 0.1s ease; }
+.star-rating .star:hover > svg { transform: scale(1.15); }
+.star-rating .star:active > svg { transform: scale(1.05); }
 
-.star-rating .star:hover { transform: scale(1.15); }
-.star-rating .star:active { transform: scale(1.05); }
+/* 表紙の下・リストの行の★: 絵の下端を前と同じ所に置き、増えた高さは上のすき間へ伸ばす＝札の高さも絵の位置も変わらない */
+.book-rating .star-rating { margin: -7px 0 0; }
+.book-rating .star-rating .star { align-items: flex-end; padding-bottom: 1px; }
+.bookshelf.view-list .book-rating .star-rating { margin: -6px 0 0 calc((18px - var(--star-w)) / 2); }
 
-/* 表紙に重ねる星ウィジェット内の調整 */
-.stars-overlay .star-rating { margin-top: 0; gap: 0; }
-.stars-overlay .star-rating .star { padding: 0; }
+/* 表紙に重ねる★: 絵の右端と下端は、表紙の端から5のまま (入れ物は端から2)。★5つより狭い表紙では真ん中に置く */
+.stars-overlay { right: min(2px, calc((100% - 5 * var(--star-w)) / 2)); bottom: 2px; }
+.stars-overlay .star-rating { margin: 0; }
 
 /* 一覧カード: visibility=hover は「表紙に重なるポップアップ」で表示。
    in-flow ではないのでカードの高さ・行の位置をずらさない。 */
 .card-hover-pop {
     position: absolute;
-    left: 5px;
-    right: 5px;
+    /* 左右は端から5。★5つより狭くなる表紙 (小) では、★5つの幅まで広げる */
+    left: min(5px, calc((100% - 5 * var(--star-w)) / 2));
+    right: min(5px, calc((100% - 5 * var(--star-w)) / 2));
     bottom: 5px;
     max-height: calc(100% - 10px);
     display: flex;
@@ -6850,7 +6860,7 @@ input.art-shelf-select-all.is-mixed::after {
     display: flex;
     justify-content: center;
 }
-.card-hover-pop .pop-stars .star-rating { gap: 1px; }
+.card-hover-pop .pop-stars .star-rating { margin: -4px -8px; } /* 箱の余白を★の行だけ打ち消す。箱の高さは前と同じ */
 /* ポップアップ内のメモ: 暗背景に合わせ白文字、行数多めにクランプ */
 .card-hover-pop .pop-memo {
     margin: 0;
@@ -7740,7 +7750,12 @@ body.import-picking.import-picking #toast-container { bottom: var(--ip-b); }
     .bookshelf.size-small {
         --mobile-cols-covers: 3; --mobile-gap-covers: 0.75rem;
         --mobile-cols-images: 4; --mobile-gap-images: 0.5rem;
+        /* ★5つ (120) は幅390の表紙 (112.4) より広い。左右へ、隣とのすき間の半分 (6) まではみ出してよい。それより狭い画面は★の幅を縮める */
+        --star-w: min(24px, calc((100vw - 1.8rem + var(--mobile-gap-covers)) / 15));
     }
+    /* はみ出した★が切れないよう (content-visibility は箱の外を切る)、箱を四方へすき間の半分だけ広げる。表紙の場所と、選んだ時の枠の場所は変わらない */
+    .bookshelf.view-covers.size-small .book-item { width: calc(100% + 12px); margin: -6px; padding: 6px; }
+    body.select-mode .bookshelf.view-covers.size-small .book-item.selected { outline-offset: -4px; }
     .bookshelf.size-medium {
         --mobile-cols-covers: 2; --mobile-gap-covers: 0.9rem;
         --mobile-cols-images: 3; --mobile-gap-images: 0.6rem;
