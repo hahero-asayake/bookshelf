@@ -249,18 +249,23 @@ test('戻した後の見張りは、戻す本が無い・消えた・一番上�
 test('全部外した直後に、本の下端の近くを押しても、隣でなく押した本が開く', async ({ page, hasTouch }) => {
     await boot(page, { width: 390 });
     await scrollTo(page, 1700);
-    const bottom = await page.evaluate(() => [...document.querySelectorAll('#bookshelf .book-item')].map((e) => e.getBoundingClientRect())
-        .find((q) => q.left < 90 && q.right > 90 && q.bottom > 250 && q.bottom < 640).bottom);
+    // 左の端から16の所を押す。表紙の下の端の右側は★で、押すと詳細でなく★が付く (イシュー#1215 で★の押せる範囲が広がった)。
+    // 位置を合わせ直す前の並びでは、同じ高さに表紙の下の端が来る (イシュー#1231)
+    const { x, y } = await page.evaluate(() => {
+        const q = [...document.querySelectorAll('#bookshelf .book-item')].map((e) => e.getBoundingClientRect())
+            .find((r) => r.left < 90 && r.right > 90 && r.bottom > 250 && r.bottom < 640);
+        return { x: q.left + 16, y: q.bottom - 12 };
+    });
     await narrowed(page);
     await page.evaluate(() => {
         const at = (e) => e.target.closest?.('.book-item')?.dataset.asin || '本の外';
         document.querySelector('#shelf-cond .sc-all').click();
-        window.addEventListener('pointerdown', (e) => { window.__press = { down: at(e) }; }, { capture: true, once: true });
+        window.addEventListener('pointerdown', (e) => { window.__press = { down: at(e), star: !!e.target.closest?.('.star') }; }, { capture: true, once: true });
         window.addEventListener('click', (e) => { window.__press.click = at(e); }, { capture: true, once: true });
     });
-    if (hasTouch) await page.touchscreen.tap(90, bottom - 12);
+    if (hasTouch) await page.touchscreen.tap(x, y);
     else {
-        await page.mouse.move(90, bottom - 12);
+        await page.mouse.move(x, y);
         await page.mouse.down();
         await page.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); }); // 人は押してすぐには離さない
         await page.mouse.up();
@@ -268,6 +273,7 @@ test('全部外した直後に、本の下端の近くを押しても、隣で�
     await expect.poll(() => page.evaluate(() => window.__press?.click)).toBeTruthy();
     const press = await page.evaluate(() => window.__press);
     expect(press.down).not.toBe('本の外');
+    expect(press.star, '★の上を押していない').toBe(false);
     expect(press.click).toBe(press.down);
     await expect(page.locator(`#book-detail-pane [data-asin="${press.down}"]`).first()).toBeAttached();
 });
