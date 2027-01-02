@@ -224,7 +224,7 @@ test.describe('#675 保存先なしで除外した本の書誌と、再読込の
         await page.locator(`#bookshelf .book-item[data-asin="${Y}"]`).first().click();
         await page.locator('#bulk-exclude').click();
         await confirmOk(page);
-        await expect(page.locator('.toast-success', { hasText: '冊を除外しました' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '冊を除外しました' })).toBeVisible();
         await page.locator('#toggle-select-mode').click();
         const beforeReload = await snap(page, Y);
         await page.reload();

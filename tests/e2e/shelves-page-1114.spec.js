@@ -228,7 +228,7 @@ for (const width of [1280, 390]) {
             await expect(row(page, '日本の小説').locator('.shelf-name')).toBeFocused();
             await row(page, '日本の小説').locator('.shelf-more').click();
             await pick(page, '削除');
-            await expect(page.locator('.cfm-box')).toContainText('下の子の本棚もまとめて削除されます');
+            await expect(page.locator('.cfm-box')).toContainText('子の本棚も削除されます：');
             await page.locator('.cfm-ok').click();
             await expect.poll(() => names(page)).toEqual(['すべての本', '小説', '海外の小説', 'SF', '散歩の本']);
             expect((await saved(page)).map((s) => s.id)).toEqual(['all', 'nov', 'ov', 'sf', 'walk']);

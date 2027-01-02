@@ -216,7 +216,7 @@ test.describe('#670 除外した本と自作の本棚', () => {
         await page.locator(`#bookshelf .book-item[data-asin="${Y}"]`).first().click();
         await page.locator('#bulk-exclude').click();
         await confirmOk(page);
-        await expect(page.locator('.toast-success', { hasText: '冊を除外しました' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '冊を除外しました' })).toBeVisible();
         await page.locator('#toggle-select-mode').click();
 
         const ev = await events(page);

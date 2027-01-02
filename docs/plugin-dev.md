@@ -629,7 +629,7 @@ api.registerCommand({
 | `book:removed` | `{ asin, reason }` | 本を削除した時（`'deleted'`）と除外した時（`'excluded'`）。 |
 | `book:updated` | `{ book, prev }` | 予約済みで、今は出ない。 |
 | `books:changed` | `{}` | 保存先から読み直す等で、蔵書がまとめて入れ替わった時。 |
-| `bookshelf:created` | `{ meta }` | 本棚を作って保存した時。 |
+| `bookshelf:created` | `{ meta }` | 本棚を作って保存した時と、消した本棚を［元に戻す］で戻した時。 |
 | `bookshelf:updated` | `{ meta, prev }` | 本棚を直した時。 |
 | `bookshelf:removed` | `{ internalId, meta }` | 本棚を消した時。 |
 | `note:updated` | `{ asin, note }` | ひとことを保存した時、★（評価）を付けた・外した時、`updateNote` の時。 |
@@ -644,8 +644,8 @@ api.registerCommand({
 補足:
 
 - `book:added`: 除外の解除の時は `reason: 'unexcluded'` が付きます。`book` は写しです。
-- `book:removed`: まとめて除外した時も1冊ごとに出ます。除外した本は本棚の `books` からも見えなくなります（所属は残り、解除すると戻ります。`bookshelf:updated` は出ません）。
-- `bookshelf:removed`: 下の本棚もまとめて消えた時は、1つずつ出ます。
+- `book:removed`: まとめて除外した時も1冊ごとに出ます。除外した本は本棚の `books` からも見えなくなります（所属は残り、解除すると戻ります。`bookshelf:updated` は出ません）。除外の直後に［元に戻す］を押した時も、`reason: 'unexcluded'` の `book:added` が1冊ごとに出ます。
+- `bookshelf:removed`: 下の本棚もまとめて消えた時は、1つずつ出ます。利用者が［元に戻す］を押すと、戻った本棚の `bookshelf:created` が1つずつ（親が先）出ます。`internalId` は消す前と同じです。
 - `note:updated`: メモを公開に出すかどうかの切り替えでは出ません。
 - `sync:completed`: アプリが本・本棚・メモ・設定の変更を保存先へ送り終えた時に出ます。変更の少し後にまとめて送るので、続けて変更した時は1回だけ出ます。保存に失敗した時と、保存先につないでいない時は出ません（次に送り終えた時に出ます）。変更が無くても出ることがあるので、ハンドラは何度呼ばれてもよい作りにしてください。`writePluginFile` で書いたファイルは、返した Promise が解決した時点で保存先に届いています（このイベントを待つ必要はありません）。
 - `ui:books-rendered`: `changed` は描き直した本の数で、付かない時もあります。

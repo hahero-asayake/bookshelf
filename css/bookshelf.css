@@ -7526,7 +7526,8 @@ body.import-picking.import-picking #toast-container { bottom: var(--ip-b); }
 .toast-warn .toast-icon { color: var(--warning); }
 .toast-error { border-left-color: var(--danger); }
 .toast-error .toast-icon { color: var(--danger); }
-.toast-action { flex: 0 0 auto; margin-left: 0.2rem; }
+/* 字14・高さ36・線は 3:1 以上 (設計書24 P-4・イシュー#1220)。書体で字の幅が変わっても 86 を下回らせない */
+.toast .toast-action { flex: 0 0 auto; box-sizing: border-box; min-width: 86px; height: 36px; min-height: 36px; margin-left: 0.2rem; padding: 0 14px; border: 1px solid var(--line-ctl); border-radius: 8px; color: var(--fg); font-size: 14px; white-space: nowrap; }
 .toast-close {
     flex: 0 0 auto;
     display: inline-flex;

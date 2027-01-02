@@ -2246,16 +2246,19 @@ class VirtualBookshelf {
     async _bulkExclude() {
         const asins = [...(this.selectedAsins || [])];
         if (!asins.length) { toast('本が選ばれていません。'); return; }
+        if (SyncConfigManager.pageMoved()) return; // わけは pageMoved が出す (イシュー#1166)
         // 公開中の記事に入っている本なら件数を足す (記事からは消さず、次の更新で公開から消える・イシュー#669)
         const pubNote = this._artPublishedNoteFor ? await this._artPublishedNoteFor(asins) : '';
         const okBulkExclude = await confirmDialog({
             title: 'すべての本から除外',
-            message: `選択した${asins.length}冊を『すべての本』から除外しますか？${this._hiddenSelectionNote(asins)}\n\n取り込み直しても戻りません。除外一覧で解除すると戻ります。${pubNote}`,
+            message: `選択した${asins.length}冊を『すべての本』から除外しますか？${this._hiddenSelectionNote(asins)}\n\n取り込み直しても戻りません。\n「除外した本」の画面で元に戻せます。${pubNote}`,
             okLabel: '除外する',
             danger: true
         });
         if (!okBulkExclude) return;
+        const undo = window.BookUndo.capture(this, asins);
         asins.forEach(a => this._excludeAsinCore(a));
+        const done = undo.done();
         if (!SyncConfigManager.pageMoved()) localStorage.setItem('virtualBookshelf_library', JSON.stringify(this.bookManager.library)); // イシュー#1166
         this.books = this.bookManager.getAllBooks();
         await this.saveUserData();
@@ -2267,7 +2270,7 @@ class VirtualBookshelf {
         this._afterBulkOp();
         this.updateStats();
         this._onLibraryChanged();
-        toast(`${asins.length}冊を除外しました。`);
+        this._offerBookUndo(`${asins.length}冊を除外しました。`, done);
     }
 
     /**
@@ -2401,10 +2404,14 @@ class VirtualBookshelf {
         }
         const asins = [...(this.selectedAsins || [])].filter(a => (curShelf.books || []).includes(a));
         if (!asins.length) { toast('この本棚の本が選ばれていません。'); return; }
-        if (!(await window.confirmDialog({ message: `選択した${asins.length}冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しますか？${this._hiddenSelectionNote(asins)}\n\n本自体は削除されません（子の本棚に入っている場合はそこからも外れます）。`, danger: true, okLabel: '外す' }))) return;
+        if (SyncConfigManager.pageMoved()) return; // わけは pageMoved が出す (イシュー#1166)
+        const shelfLabel = this.bookshelfManager.getShelfTextLabel(curShelf);
+        if (!(await window.confirmDialog({ title: '本棚から外す', message: `選択した${asins.length}冊を「${shelfLabel}」から外しますか？${this._hiddenSelectionNote(asins)}\n\n本自体は削除されません（子の本棚に入っている場合はそこからも外れます）。`, danger: true, okLabel: '外す' }))) return;
+        const undo = window.BookUndo.capture(this, asins);
         for (const asin of asins) {
             this.bookshelfManager.removeBookFromBookshelf(curShelf.internalId, asin);
         }
+        const done = undo.done();
         await this.saveUserData();
         this._applyDetailShelvesEverywhere(asins); // 開いている詳細の本棚のチップ (イシュー#620)
         this._clearSelection();
@@ -2412,7 +2419,7 @@ class VirtualBookshelf {
         this.updateDisplay();
         this._afterBulkOp();
         if (typeof this._renderSidebarTree === 'function') this._renderSidebarTree();
-        toast(`${asins.length}冊を「${this.bookshelfManager.getShelfTextLabel(curShelf)}」から外しました。`);
+        this._offerBookUndo(`${asins.length}冊を「${shelfLabel}」から外しました。`, done);
     }
 
     search(query) {
@@ -7932,23 +7939,31 @@ class VirtualBookshelf {
         const bookshelf = this.bookshelfManager.getBySlug(bookshelfId);
         if (!bookshelf) return;
 
+        if (SyncConfigManager.pageMoved()) return; // 消しても保存されない。わけは pageMoved が出す (イシュー#1166)
+
+        const label = this.bookshelfManager.getShelfTextLabel(bookshelf);
         let _removedTargets = [];
+        let undo = null;
         const result = await this.bookshelfManager.remove(bookshelf.internalId, {
             confirmCallback: async (targets) => {
                 _removedTargets = targets.slice();
-                const cascade = targets.length > 1
-                    ? `\n\n下の子の本棚もまとめて削除されます:\n${targets.map(t => `・${this.bookshelfManager.getShelfTextLabel(t)}`).join('\n')}`
+                const children = targets.filter(t => t !== bookshelf);
+                const cascade = children.length
+                    ? `\n\n子の本棚も削除されます：\n${children.map(t => `・${this.bookshelfManager.getShelfTextLabel(t)}`).join('\n')}`
                     : '';
-                return await confirmDialog({
+                const ok = await confirmDialog({
                     title: '本棚を削除',
-                    message: `本棚「${this.bookshelfManager.getShelfTextLabel(bookshelf)}」を削除しますか？${cascade}\n\nこの操作は取り消せません。`,
+                    message: `本棚「${label}」を削除しますか？\n\n中の本は削除されません。「すべての本」に残ります。${cascade}`,
                     okLabel: '削除する',
                     danger: true
                 });
+                if (ok) undo = window.BookUndo.capture(this, [], { shelves: targets });
+                return ok;
             }
         });
 
         if (!result) return;
+        const done = undo.done();
 
         await this.saveUserData();
         this._shelfSavedAt = Date.now();
@@ -7964,22 +7979,29 @@ class VirtualBookshelf {
         this.renderBookshelfList();
 
         // 開いている本棚が消えた本棚 (子孫を含む) なら「すべての本」へ (イシュー#634)
-        await this._leaveRemovedShelf(removed);
+        const left = await this._leaveRemovedShelf(removed);
         // 開いている詳細の本棚のチップと選択肢 (イシュー#623)。開いている本棚を切り替えた後に呼ぶ (チップの強調を今の本棚に合わせる)
         this._applyShelfChangeToDetail(removed);
+        const slugs = removed.map(t => t.id);
+        this._offerBookUndo(`本棚「${label}」を削除しました。`, done, { after: () => {
+            slugs.forEach(slug => this._shelvesRemovedOnPage?.delete(slug)); // 戻した本棚へ「←」で着いた時に「すべての本」へ替えない
+            this._backToShelf(left);
+        } });
     }
 
     // 開いている本棚 (currentBookshelf) が、消えた本棚の一覧 removed (子孫を含む) に入っていたら「すべての本」へ移す (イシュー#634)。
     // currentBookshelf は slug の時と internalId の時があるので両方で比べる。本棚ビューを表示中なら、本棚の切り替えと同じ道
     // (switchBookshelf) を通して見出し・一覧・ツリーの選択・URL を揃える。URL は置き換える (消えた本棚の段を戻る用の履歴に残さない)。
     // ホーム等で本棚ビューを表示していない時は画面を動かさず、次に本棚を開く時の行き先だけ「すべての本」にする。
+    // 返り値 = 移した時だけ { shelf: 開いていた本棚, at: どこから移したか }。消すのを戻した時に _backToShelf へ渡す (イシュー#1220)
     async _leaveRemovedShelf(removed) {
         const cur = this.currentBookshelf;
-        if (!cur || !removed.some(t => t.id === cur || t.internalId === cur)) return;
+        const shelf = cur && removed.find(t => t.id === cur || t.internalId === cur);
+        if (!shelf) return null;
         if (!document.body.classList.contains('app-view-bookshelf')) {
             this.currentBookshelf = 'all';
             this.applyFilters();
-            return;
+            return { shelf, at: 'behind' };
         }
         // 本棚管理のページから消した時と、プラグインの画面で「自動の本棚」を切った時 (イシュー#1165) は、ページを残したまま、下の行き先だけ「すべての本」にする (イシュー#1114)。
         // 下の段の URL は消えた本棚を指しているので、戻って着いた時に _applyRoute が「すべての本」へ替える
@@ -7987,7 +8009,7 @@ class VirtualBookshelf {
             removed.forEach((t) => (this._shelvesRemovedOnPage || (this._shelvesRemovedOnPage = new Set())).add(t.id));
             this.currentBookshelf = 'all';
             this.applyFilters();
-            return;
+            return { shelf, at: 'page' };
         }
         // スマホ幅でドロワーのツリーから消した時は、ドロワーの段を先に戻して (着地を待って) から、消えた本棚の段を置き換える。
         // 待たずに置き換えると、閉じる戻る (history.back) が置き換えの後に着地し、消えた本棚の段からホームへ飛ばされる。
@@ -8002,6 +8024,21 @@ class VirtualBookshelf {
             });
         }
         this.switchBookshelf('all', { replace: true });
+        return { shelf, at: 'view' };
+    }
+
+    // 消した本棚を戻した後、_leaveRemovedShelf が「すべての本」へ移した分を元へ戻す (イシュー#1220)。left = _leaveRemovedShelf の返り値。
+    // 間にほかの画面や本棚へ移っていたら、画面は動かさない
+    _backToShelf(left) {
+        if (!left || this.currentBookshelf !== 'all' || !this.bookshelfManager.getBookshelves().includes(left.shelf)) return;
+        const pageOpen = this._overlays().has('shelves-page') || this._overlays().has('plugins-page');
+        if (!document.body.classList.contains('app-view-bookshelf') || (left.at === 'page' && pageOpen)) {
+            this.currentBookshelf = left.shelf.id; // 次に本棚を開く時の行き先だけ
+            this.applyFilters();
+            return;
+        }
+        const route = this.router.parse(window.location.hash);
+        if (left.at !== 'behind' && !pageOpen && route.view === 'bookshelf' && route.slug === 'all') this.switchBookshelf(left.shelf.id, { replace: true });
     }
 
     /** 本の詳細の［本棚に追加］で、本棚を1つ押した時 (イシュー#1215)。親の本棚にも入れる。子の本棚へは入れない (窓も開かない) */
@@ -8143,9 +8180,10 @@ class VirtualBookshelf {
 
     /**
      * 本の操作の後の、［元に戻す］付きの知らせ (イシュー#1215)。done = 操作の直後の BookUndo の控え。戻せるのは最後の1回だけ
-     * (前の知らせを残すと、後の操作ごと戻る)。done が null (何も変わっていない) なら字だけ。保存先が替わったページでは出さない
+     * (前の知らせを残すと、後の操作ごと戻る)。done が null (何も変わっていない) なら字だけ。保存先が替わったページでは出さない。
+     * after = 戻した後に呼ぶ物 (消した本棚の画面へ戻す・イシュー#1220)
      */
-    _offerBookUndo(message, done) {
+    _offerBookUndo(message, done, { after = null } = {}) {
         this._bookUndoToast?.remove();
         this._bookUndoToast = null;
         if (SyncConfigManager.pageMoved({ quiet: true })) return;
@@ -8159,8 +8197,12 @@ class VirtualBookshelf {
             back.noted.forEach((a) => this._applyRatingEverywhere(a, Number(this.userData.notes?.[a]?.rating) || 0)); // 読了日の行もここで替わる
             this._repaintBooks(back.asins);
             if (back.unexcluded.length) this.renderExclusionsList();
+            if (after) after();
+            if (back.shelves.length) this._repaintShelves(back.shelves); // 開いている本棚を決めた後 (題と、詳細のチップの強調を今の本棚に合わせる)
+            if (this.selectMode) this._updateBulkBar();
             saved.then(() => {
                 if (!this.pluginAPI) return;
+                back.shelves.forEach((s) => this.pluginAPI._emit('bookshelf:created', { meta: s }));
                 back.unexcluded.forEach((a) => this.pluginAPI._emit('book:added', { book: { ...this.books.find(b => b.asin === a) }, reason: 'unexcluded' }));
                 back.noted.forEach((a) => this.pluginAPI._emit('note:updated', { asin: a, note: this.userData.notes?.[a] || { memo: '', rating: 0 } }));
             });

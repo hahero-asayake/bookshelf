@@ -26,7 +26,8 @@ export async function openShelf(page, slug) {
     await expect(page.locator('body')).toHaveClass(/app-view-bookshelf/);
     await expect(page.locator('#bookshelf .book-item').first()).toBeVisible();
 }
-async function confirm(page) {
+async function confirm(page, look) {
+    if (look) await look();
     await page.locator('.cfm-overlay .cfm-ok').last().click();
     await expect(page.locator('.cfm-overlay')).toHaveCount(0);
 }
@@ -36,24 +37,24 @@ async function pick(page, slug, asins) {
     for (const a of asins) await page.locator(`#bookshelf .book-item[data-asin="${a}"]`).click({ position: { x: 40, y: 60 } });
     await expect(page.locator('#bulk-count')).toHaveText(`${asins.length}冊を選択中`);
 }
-/** 3つの操作。本棚 slug の画面から行う */
+/** 3つの操作。本棚 slug の画面から行う。look = 確かめの箱が出ている間に見る物 */
 export const shelfOps = (slug, asins) => ({
-    本棚を消す: async (page) => {
+    本棚を消す: async (page, look) => {
         await openShelf(page, slug);
         await page.locator('#shelf-more').click();
         await page.locator('#shelf-more-menu [data-act="shelf-delete"]').click();
-        await confirm(page);
+        await confirm(page, look);
     },
-    まとめて外す: async (page) => {
+    まとめて外す: async (page, look) => {
         await pick(page, slug, asins);
         await page.locator('#bulk-remove-shelf').click();
-        await confirm(page);
+        await confirm(page, look);
     },
-    まとめて除外: async (page) => {
+    まとめて除外: async (page, look) => {
         await pick(page, slug, asins);
         const more = page.locator('#bulk-more');
         if (await more.isVisible()) { await more.click(); await page.locator('#bulk-more-menu [data-act="bulk-exclude"]').click(); } else await page.locator('#bulk-exclude').click();
-        await confirm(page);
+        await confirm(page, look);
     },
 });
 

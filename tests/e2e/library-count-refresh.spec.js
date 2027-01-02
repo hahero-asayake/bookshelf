@@ -183,7 +183,7 @@ test('冊数が変わる操作のあと、再読込なしで左ツリーの「�
         await page.locator(`#bookshelf .book-item[data-asin="${ASINS[2]}"]`).first().click();
         await page.locator('#bulk-exclude').click();
         await page.locator('.cfm-ok').click();
-        await expect(page.locator('.toast-success', { hasText: '冊を除外しました' })).toBeVisible();
+        await expect(page.locator('.toast', { hasText: '冊を除外しました' })).toBeVisible();
         await expect(sidebarAllCount(page)).toHaveText('1');
     });
 

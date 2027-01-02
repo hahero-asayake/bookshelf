@@ -397,6 +397,11 @@ class _ShelvesPageMethods {
 
     _afterShelfChange(shelves) {
         this.saveUserData();
+        this._repaintShelves(shelves);
+    }
+
+    // 本棚そのものが変わった後の描き直し (保存は呼び手がする)
+    _repaintShelves(shelves) {
         this._shelfSavedAt = Date.now();
         this.updateBookshelfSelector();   // 左の列の木も描き直す
         this.renderBookshelfList();
