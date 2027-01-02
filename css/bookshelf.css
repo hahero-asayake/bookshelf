@@ -589,7 +589,7 @@ body.app-view-bookshelf .view-bookshelf {
     border: none;
     border-radius: 8px;
     background: none;
-    color: var(--accent-text);
+    color: var(--accent-strong); /* 左の列の地の上では --accent-text だと 4.5 に届かない */
     font-family: inherit;
     font-size: 13px;
     font-weight: 400;
@@ -2192,26 +2192,6 @@ html.bs-likely-has-data #dashboard-welcome {
     color: var(--muted);
 }
 
-/* #4: カウンターは常時色違いをやめ、hover/focus 時のみ accent 反転 */
-.dashboard-widget.is-counter {
-    transition: background 0.12s, border-color 0.12s, color 0.12s;
-}
-.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):hover,
-.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):focus-within {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-}
-.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):hover .widget-header,
-.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):focus-within .widget-header {
-    color: rgba(255, 255, 255, 0.85);
-    border-bottom-color: rgba(255, 255, 255, 0.15);
-}
-.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):hover .bn-value,
-.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):focus-within .bn-value { color: #fff; }
-.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):hover .bn-sub,
-.dashboard-widget.is-counter:not(.is-menu-open):not(.is-resizing):focus-within .bn-sub { color: rgba(255, 255, 255, 0.85); }
-
 /* 見出しウィジェット (Phase H) */
 .dashboard-widget.is-heading {
     background: none;
@@ -2281,6 +2261,8 @@ html.bs-likely-has-data #dashboard-welcome {
 .widget-settings-body { overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
 .wst-field { border: none; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .wst-label { font-weight: 600; font-size: 0.88rem; padding: 0; }
+.wst-saved { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.widget-settings-overlay.is-unsent .wst-saved { display: none; } /* 保存先へ送れていない間 (ui-standards FB-05) */
 .wst-help { margin: 0; font-size: 0.8rem; color: var(--muted); }
 .wst-input-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .wst-input { flex: 1 1 auto; min-width: 0; font-size: 0.9rem; padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--fg); }
@@ -2375,6 +2357,10 @@ html.bs-likely-has-data #dashboard-welcome {
 .wpi-icon { display: inline-flex; }
 .wpi-label { font-size: 0.8rem; }
 
+/* 選んだ大きさで隠れた物が在る時の1文 (出し分けは _openWidgetPicker の applySize) */
+.widget-picker-note { margin: 0; font-size: 13px; color: var(--muted); }
+.widget-picker-note:not(:empty) { padding: 8px 1rem 1rem; } /* 上の8 = 一覧を送っている途中でも、切れた物に字が付かない */
+
 /* 最近追加した本: 横スクロール */
 .widget-book-row {
     display: flex;
@@ -2419,8 +2405,18 @@ html.bs-likely-has-data #dashboard-welcome {
     font-size: 1.5rem;
     border-radius: 3px;
 }
+/* 絵が取れない本の無地の表紙 (_setupCoverFallback) も、絵が無い本も、表紙の在る本と同じ大きさ。縮めないのは、題の2行目を切らないため */
+.widget-book-cell > :is(.widget-book-cell-placeholder, .cover-fallback) {
+    flex: 0 0 96px;
+    width: 64px;
+    height: 96px;
+    min-height: 0;
+    aspect-ratio: auto;
+    border-radius: 3px;
+}
 
 .widget-book-cell-title {
+    flex: none;
     font-size: 0.7rem;
     color: var(--fg2);
     text-align: center;
@@ -2504,7 +2500,7 @@ html.bs-likely-has-data #dashboard-welcome {
 
 /* ヒートマップ */
 /* 読書統計 (組み込み: 旧 reading-stats プラグインを既定機能化)
-   蔵書数 / 年別取得 / 評価分布 / 本棚別 Top5 を 1 つのウィジェットに集約 */
+   蔵書数 / 購入した年 / 評価分布 / 本棚別 Top5 を 1 つのウィジェットに集約 */
 .widget-reading-stats { padding: 0.2rem 0; }
 .rs-total { font-size: 1rem; margin-bottom: 0.5rem; }
 .rs-total strong { font-variant-numeric: tabular-nums; }
@@ -3462,6 +3458,16 @@ html.bs-likely-has-data #dashboard-welcome {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     padding: 0 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px;
 }
+/* 暗い配色の書く所 (頭の下の欄と列)。部品 (EasyMDE) の色は明るい地の固定値なので、トークンで置き換える。明るい配色は部品の色のまま */
+body.plugin-dark #md-face .EasyMDEContainer .CodeMirror { background: var(--panel); color: var(--fg); border-color: var(--line); }
+body.plugin-dark #md-face .CodeMirror-cursor { border-left-color: var(--fg); }
+/* 選んだ範囲: パソコンは部品が敷く地 (-selected)、スマホはブラウザの選択 (::selection) */
+body.plugin-dark #md-face .CodeMirror .CodeMirror-selected,
+body.plugin-dark #md-face .CodeMirror-line::selection, body.plugin-dark #md-face .CodeMirror-line > span::selection,
+body.plugin-dark #md-face .CodeMirror-line > span > span::selection { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
+body.plugin-dark #md-face .editor-toolbar.mde-iconized { border-color: var(--line); background: var(--panel); }
+body.plugin-dark #md-face .cm-s-easymde :is(.cm-string:not(.cm-url), .cm-attribute) { color: var(--accent-text); }
+body.plugin-dark #md-face .cm-s-easymde :is(.cm-link, .cm-quote, .cm-tag) { color: var(--fg2); }
 /* 読書ノートの上の帯 (イシュー#1173)＝「←」・書名・保存の状態・「…」の1行。高さ52・画面の上の端から。
    押せる範囲は44、見た目は「…」36。状態が長い時は状態が縮んで「…」になり (記事の .is-fit と同じ)、ボタンは縮めない */
 #book-memo-modal .book-memo-modal-body { padding: 0; position: relative; }
@@ -7843,7 +7849,7 @@ body.import-picking.import-picking #toast-container { bottom: var(--ip-b); }
     .dashboard-widget.m-half { grid-column: span 1; }
     .dashboard-widget.m-full { grid-column: span 2; }
     .add-widget-card { grid-column: span 2; }
-    #dashboard { padding: 0.8rem 0.8rem 1.2rem; }
+    .bookshelf-container.app-main-pane #dashboard { padding-inline: 16px; } /* 本棚管理の箱 (#bookshelves-list) と同じ左右 */
     .dashboard-toolbar { gap: 0.5rem; } /* #926: 入口は「…」1つ＝見出しと同じ1行に収まる (折り返さない) */
 
     /* --- ポップオーバー (フィルター/検索/本棚切替/一括): モバイルでも base のドロップダウン
@@ -9161,4 +9167,5 @@ body.plugin-dark #shelves-page { --tree-line: #5a6272; --saved: #6fcf8f; --off-f
     .shelf-actions svg { display: none; }
 }
 
-.sidebar-title-btn.is-active, .sidebar-add-btn.is-active { background: var(--accent-bg); color: var(--accent-text); }
+.sidebar-title-btn.is-active, .sidebar-add-btn.is-active { background: var(--accent-bg); }
+.sidebar-add-btn.is-active { color: var(--accent-text); }

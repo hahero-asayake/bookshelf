@@ -1448,7 +1448,8 @@ class BookshelfDashboard {
         const overlay = document.createElement('div');
         overlay.id = 'widget-picker-overlay';
         overlay.className = 'widget-picker-overlay';
-        const ico = (n) => window.renderIcon(this._registry[n].icon || 'layout-dashboard', { size: 20 });
+        // data-icon-value: 絵のファイルが後から届いた時に renderIcon が差し替える目印 (無いと字の代わりのまま残る)
+        const ico = (n) => { const v = this._registry[n].icon || 'layout-dashboard'; return `<span class="wpi-icon" data-icon-value="${BookshelfEscape.escapeHtml(v)}" data-icon-size="20">${window.renderIcon(v, { size: 20 })}</span>`; };
         overlay.innerHTML = `
             <div class="widget-picker-backdrop"></div>
             <div class="widget-picker-panel" role="dialog" aria-modal="true" aria-label="ウィジェットを追加">
@@ -1464,10 +1465,11 @@ class BookshelfDashboard {
                 <div class="widget-picker-grid">
                     ${candidates.map(id => `
                         <button type="button" class="widget-picker-item" data-wid="${id}">
-                            <span class="wpi-icon">${ico(id)}</span>
+                            ${ico(id)}
                             <span class="wpi-label">${BookshelfEscape.escapeHtml(this._registry[id].label)}</span>
                         </button>`).join('')}
                 </div>
+                <p class="widget-picker-note" role="status"></p>
             </div>`;
         document.body.appendChild(overlay);
 
@@ -1499,6 +1501,7 @@ class BookshelfDashboard {
                 const entry = this._registry[btn.dataset.wid];
                 btn.classList.toggle('is-unfit', chosen !== 'auto' && !entryHas(entry, chosen));
             });
+            overlay.querySelector('.widget-picker-note').textContent = overlay.querySelector('.widget-picker-item.is-unfit') ? 'この大きさで置けないウィジェットは、出していません。' : '';
         };
         overlay.querySelectorAll('.wps-btn').forEach(b => b.addEventListener('click', () => {
             if (b.disabled) return;
@@ -1568,6 +1571,7 @@ class BookshelfDashboard {
             const help = f.help ? `<p class="wst-help" id="${fid}-help">${esc(f.help)}</p>` : '';
             const err = `<p class="wst-error" id="${fid}-err" role="alert" hidden></p>`;
             const desc = `${f.help ? `${fid}-help ` : ''}${fid}-err`;
+            const saved = '<span class="wst-saved" aria-hidden="true" hidden>保存済み</span>'; // 読み上げは commit の _announce
             if (f.type === 'shelves') {
                 const chosen = new Set(Array.isArray(config[f.key]) ? config[f.key] : []);
                 const items = this._settingsShelves().map(bs => {
@@ -1575,13 +1579,13 @@ class BookshelfDashboard {
                     const name = bs.isSpecial ? (bs.name || 'すべての本') : this._shelfName(bs);
                     return `<label class="wst-check checkbox-label"><input type="checkbox" data-shelf-key="${esc(k)}"${chosen.has(k) ? ' checked' : ''}><span>${esc(name)}</span></label>`;
                 }).join('');
-                return `<fieldset class="wst-field" data-key="${esc(f.key)}" aria-describedby="${desc}"><legend class="wst-label">${esc(f.label)}</legend>${help}<div class="wst-checks">${items}</div>${err}</fieldset>`;
+                return `<fieldset class="wst-field" data-key="${esc(f.key)}" aria-describedby="${desc}"><legend class="wst-label">${esc(f.label)}${saved}</legend>${help}<div class="wst-checks">${items}</div>${err}</fieldset>`;
             }
             const val = config[f.key];
             const attrs = f.type === 'number'
                 ? `type="number" inputmode="numeric" step="1"${f.min !== undefined ? ` min="${f.min}"` : ''}${f.max !== undefined ? ` max="${f.max}"` : ''}`
                 : `type="text" maxlength="${f.maxLength}"`;
-            return `<div class="wst-field" data-key="${esc(f.key)}"><label class="wst-label" for="${fid}">${esc(f.label)}</label>${help}
+            return `<div class="wst-field" data-key="${esc(f.key)}"><label class="wst-label" for="${fid}">${esc(f.label)}${saved}</label>${help}
                 <div class="wst-input-row"><input id="${fid}" class="wst-input" ${attrs} value="${val === undefined || val === null ? '' : esc(String(val))}" aria-describedby="${desc}">${f.unit ? `<span class="wst-unit">${esc(f.unit)}</span>` : ''}</div>${err}</div>`;
         };
         const overlay = document.createElement('div');
@@ -1632,10 +1636,17 @@ class BookshelfDashboard {
         }
         // イシュー#941 論点ロ: 打ったまま閉じた欄 (change がまだ来ていない) を、閉じる前に確定して保存する。どの道 (Esc・戻る・×・枠外) でも close を通る
         const flushers = [];
+        // 保存先へ送れていない間 (状態バーに保存の失敗の行が在る間) は「保存済み」を隠す印。記事のひとことの欄と同じ条件
+        const bar = document.getElementById('app-status-bar');
+        const markUnsent = () => overlay.classList.toggle('is-unsent', !!bar?.querySelector('[data-sync-failure]'));
+        const unsentWatch = new MutationObserver(markUnsent);
+        if (bar) unsentWatch.observe(bar, { childList: true, subtree: true });
+        markUnsent();
 
         const close = () => {
             if (!overlay.isConnected) return;
             flushers.forEach((f) => f());
+            unsentWatch.disconnect();
             kbOff?.(); kbOff = null;
             overlay.remove();
             // イシュー#931 ⑥: 置き直しの口と、面のために足した余白を外す (位置はブラウザが詰める)
@@ -1667,12 +1678,19 @@ class BookshelfDashboard {
         overlay.querySelectorAll('.wst-field').forEach(el => {
             const f = fields.find(x => x.key === el.dataset.key);
             const errEl = el.querySelector('.wst-error');
+            const savedEl = el.querySelector('.wst-saved');
+            let edits = 0; // 保存が終わる前に次を打った時は、前の分の「保存済み」を出さない
+            const touched = () => { savedEl.hidden = true; return ++edits; };
+            el.addEventListener('input', touched);
             const commit = (raw) => {
+                const mine = touched();
                 const r = window.WidgetSettings.checkValue(f, raw, { shelfKeys: shelfKeys() });
                 errEl.hidden = r.ok; errEl.textContent = r.ok ? '' : r.error;
                 if (!r.ok) return;
                 this._saveWidgetConfig(uid, { [f.key]: r.value }).then(ok => {
-                    if (ok) this._announce(`${title}を変えました。`);
+                    if (!ok) return;
+                    this._announce(`${title}を変えました。`);
+                    if (mine === edits && this.app._isSyncReady() && !window.SyncConfigManager.conflict()) savedEl.hidden = false;
                 });
             };
             if (f.type === 'shelves') {
