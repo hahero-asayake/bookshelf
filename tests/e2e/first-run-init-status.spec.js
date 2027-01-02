@@ -5,8 +5,8 @@
 // (js/bookshelf.js initCloudSync/initGitHubSync の updateSyncStatus('reconnect', '… (空)'))。読込が終わって
 // 「保存済」になるまで「保存できませんでした」が残る。ふだんは欄ごと隠れているが、保存先セレクトを
 // 「この端末のフォルダ」に切り替えた時の確認の幕の後ろで見える (scripts/verify/648-results.md step1)。
-// 直した後は、確認の待ち・初期化中は「読み込み中」、読込の後は「保存済」。確認でキャンセルした時だけ、
-// 今までどおり「保存できませんでした」と「(空)（要再接続）」を出す。
+// 直した後は、確認の待ち・初期化中は「読み込み中」、読込の後は「保存済」。確認でキャンセルした時は、
+// 保存先を切り替える前 (ここでは未設定) に戻して読み直すので、失敗の表示は出ない (イシュー#1150)。
 //
 // 状態の欄の文字は MutationObserver で全部集める (一定の間隔の読み取りだと、短い間の表示を落とす)。
 // 集めるのはアプリを開いてから読込が終わるまで (確認が出た時の文字も入る)。アプリの内部は読まない。
@@ -127,20 +127,29 @@ for (const target of [
         expectLoadingThenDone(await syncStatusTexts(page), '保存済', target.name);
     });
 
-    test(`${target.name}: 初期化の確認でキャンセルした後は、今までどおり「保存できませんでした」と「(空)（要再接続）」を出す`, async ({ page }) => {
+    test(`${target.name}: 初期化の確認でキャンセルすると、保存先は未設定に戻り、「保存できませんでした」と「(空)（要再接続）」は出ない`, async ({ page }) => {
         test.setTimeout(90_000);
+        await recordSyncStatusForTest(page);
         await target.boot(page);
         await bootAppForTest(page);
 
         await expect(initDialog(page)).toBeVisible({ timeout: 15_000 });
+        const before = await syncStatusTexts(page); // 読み直すと消えるので、返事の前に読んでおく
+        const reloaded = page.waitForEvent('load');
         await initDialog(page).locator('.cfm-cancel').click();
-        await expect(initDialog(page)).toBeHidden();
-        await expect(page.locator('#sync-state-desc .ui-row-error')).toHaveText(SAVE_FAILED);
-        await expect(syncPath(page)).toHaveText(`${target.name === 'ハブ' ? 'Asayake アカウント' : GITHUB_LABEL} (空)（要再接続）`);
-        if (target.name === 'ハブ') {
-            // ハブは状態バーにも、初期化していないことを出す (今までどおり)
-            await expect(page.locator('#app-status-bar')).toContainText('Asayake アカウント は空のため、初期化していません。');
-        }
+        await reloaded;
+        await waitForHubStartupForTest(page);
+
+        // 読み直した後: 未設定の画面。確認は出ず、初期化もしていない
+        await openSettingsByClick(page, 'sync-section');
+        await expect(page.locator('#sync-method-select')).toHaveValue('hub'); // 未設定の時の選択肢 (GitHub のままではない)
+        if (target.name === 'ハブ') await expect(page.locator('#hub-use-desc')).toHaveText('現在、保存先は未設定です。');
+        await expect(initDialog(page)).toHaveCount(0);
+        await expect(page.locator('#sync-state-desc .ui-row-error')).toHaveCount(0);
+        await expect(syncPath(page)).not.toContainText('(空)');
+        await expect(page.locator('#app-status-bar')).not.toContainText('初期化していません');
+        const texts = [...before, ...await syncStatusTexts(page)];
+        expect(texts.filter((x) => x.includes(SAVE_FAILED)), JSON.stringify(texts)).toEqual([]);
     });
 }
 

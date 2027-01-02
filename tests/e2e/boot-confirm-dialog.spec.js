@@ -5,6 +5,7 @@
 // (「新規ユーザー: 起動すると標準機能が...」のテストで、起動時confirmDialogにOKを押し、初期化後の
 // ensureStandardPlugins が同じ起動サイクルで走ることまで確認している)。
 import { test, expect } from './helpers/test-base.js';
+import { openSettingsByClick } from './helpers/settings.js';
 
 const OWNER = 'o519', REPO = 'r519', BRANCH = 'main';
 
@@ -27,6 +28,9 @@ test('GitHub同期: 新規データ(空リポジトリ)で確認にOKを押す�
         return route.fulfill({ status: 200, json: { installations: [], repositories: [] } });
     });
     await page.addInitScript(([owner, repo, branch]) => {
+        // 最初の1回だけ (読み直しのたびに入れ直すと、「キャンセル」で戻した保存先を上書きする・イシュー#1150)
+        if (sessionStorage.getItem('bootConfirmSeeded')) return;
+        sessionStorage.setItem('bootConfirmSeeded', '1');
         localStorage.setItem('bookshelf_sync', JSON.stringify({
             method: 'github',
             github: { owner, repo, branch, basePath: '', token: 'ghu_test_token' }
@@ -46,16 +50,20 @@ test('GitHub同期: 新規データ(空リポジトリ)で確認にOKを押す�
     await expect(page.locator('#view-main')).toBeVisible();
 });
 
-test('GitHub同期: 新規データ(空リポジトリ)で確認にキャンセルを押すと初期化せず、エラー帯が出る', async ({ page }) => {
+test('GitHub同期: 新規データ(空リポジトリ)で確認にキャンセルを押すと初期化せず、保存先を未設定に戻して開き直す', async ({ page }) => {
     const store = new Map();
     await page.route('https://api.github.com/**', async (route) => {
         const url = new URL(route.request().url());
         const method = route.request().method();
+        if (method !== 'GET') store.set(`${method} ${url.pathname}`, true); // 書き込みは、どの口でも数える
         const m = url.pathname.match(new RegExp(`^/repos/${OWNER}/${REPO}/contents/(.+)$`));
         if (m && method === 'GET') return route.fulfill({ status: 404, json: { message: 'Not Found' } });
         return route.fulfill({ status: 200, json: { installations: [], repositories: [] } });
     });
     await page.addInitScript(([owner, repo, branch]) => {
+        // 最初の1回だけ (読み直しのたびに入れ直すと、「キャンセル」で戻した保存先を上書きする・イシュー#1150)
+        if (sessionStorage.getItem('bootConfirmSeeded')) return;
+        sessionStorage.setItem('bootConfirmSeeded', '1');
         localStorage.setItem('bookshelf_sync', JSON.stringify({
             method: 'github',
             github: { owner, repo, branch, basePath: '', token: 'ghu_test_token' }
@@ -65,10 +73,13 @@ test('GitHub同期: 新規データ(空リポジトリ)で確認にキャンセ�
 
     const cfmOverlay = page.locator('.cfm-overlay');
     await cfmOverlay.waitFor({ state: 'visible' });
+    const reloaded = page.waitForEvent('load'); // キャンセルの後、アプリは読み直す (イシュー#1150)
     await cfmOverlay.locator('.cfm-cancel').click();
-    await cfmOverlay.waitFor({ state: 'hidden' });
+    await reloaded;
 
     await expect(page.locator('#loading')).toBeHidden();
-    expect(store.size).toBe(0); // initEmpty() が呼ばれていない (書き込みが一切起きない)
-    await expect(page.locator('#app-status-bar .status-warn')).toBeVisible();
+    await openSettingsByClick(page, 'sync-section');
+    await expect(page.locator('#sync-method-select')).toHaveValue('hub'); // 未設定の時の選択肢 (GitHub のままではない)
+    await expect(cfmOverlay).toHaveCount(0);
+    expect([...store.keys()]).toEqual([]); // initEmpty() が呼ばれていない (書き込みが一切起きない)
 });
