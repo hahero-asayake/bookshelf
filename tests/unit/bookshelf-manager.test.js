@@ -134,11 +134,11 @@ describe('reorderSibling', () => {
 });
 
 describe('addBookToBookshelf / removeBookFromBookshelf', () => {
-    it('追加: books + 逆引き + bookOrder 先頭', () => {
+    it('追加: books + 逆引き + bookOrder の終わり (イシュー#1167)', () => {
         mgr.addBookToBookshelf('o1', 'A9');
         expect(mgr.getById('o1').books).toContain('A9');
         expect(mgr.getBookshelvesForBook('A9').map(b => b.id)).toContain('other');
-        expect(app.userData.bookOrder['other'][0]).toBe('A9');
+        expect(app.userData.bookOrder['other'].at(-1)).toBe('A9');
     });
     it('親から削除すると子孫へカスケードし bookOrder も同期する', () => {
         mgr.removeBookFromBookshelf('p1', 'A1');

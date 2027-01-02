@@ -528,13 +528,13 @@ class BookshelfManager {
                 this.addToReverseIndex(id, asin);
                 added.push(bs);
 
-                // bookOrder にも反映
+                // bookOrder (画面のカスタム順) にも、books と同じく終わりへ足す (イシュー#1167)
                 if (!this.app.userData.bookOrder) this.app.userData.bookOrder = {};
                 if (!Array.isArray(this.app.userData.bookOrder[bs.id])) {
                     this.app.userData.bookOrder[bs.id] = [];
                 }
                 if (!this.app.userData.bookOrder[bs.id].includes(asin)) {
-                    this.app.userData.bookOrder[bs.id].unshift(asin);
+                    this.app.userData.bookOrder[bs.id].push(asin);
                 }
             }
         }
