@@ -72,6 +72,7 @@ async function importViaBookmarklet(page, items) {
     // 新規0件・既存ASINの自動更新のみでもボタンが押せること (青いボタンが押せない形にならない事の回帰、イシュー#68)
     await expect(page.locator('#import-selected-books')).toBeEnabled();
     await page.locator('#import-selected-books').click();
+    await expect(page.locator('#import-results')).toBeVisible(); // 画面に入るのは、全部書けた後 (イシュー#1211)
 }
 
 /** 貼り付け取込経路 (#kindle-paste-input) で取込モーダルを実DOM操作する */
@@ -85,6 +86,7 @@ async function importViaPaste(page, items) {
     // 新規0件・既存ASINの自動更新のみでもボタンが押せること (青いボタンが押せない形にならない事の回帰、イシュー#68)
     await expect(page.locator('#import-selected-books')).toBeEnabled();
     await page.locator('#import-selected-books').click();
+    await expect(page.locator('#import-results')).toBeVisible(); // 画面に入るのは、全部書けた後 (イシュー#1211)
 }
 
 test('実UI操作: 既存ASIN再取込でバッジ付与・書誌/addedDate/短文メモ/並び順維持・更新数実数化・除外済み不変', async ({ page }) => {
