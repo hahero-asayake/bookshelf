@@ -133,6 +133,9 @@ for (const width of [1280, 390]) {
             expect(r['ホーム']).toMatchObject({ ページ: false, 下の画面: 'ホーム' });
             expect(r['戻る']).toMatchObject({ ページ: false, 下の画面: '本棚' });
         } });
+        const toAll = ['すべての本', async (p) => { if (phone) await nav(p, 'shelves').click(); await p.locator('#sidebar-bookshelf-tree [data-bookshelf-id="all"] .bsr-label').click(); }];
+        same('設定の「蔵書」の上からホームへ移る', [toAll, ['蔵書', toLibrarySettings], open, ['ホーム', pressHome]], { check: (r) => expect(r['ホーム']).toMatchObject({ ページ: false, 設定: false, 下の画面: 'ホーム' }) });
+        same('読み直した後に、左の列から「すべての本」へ移る', [open, reload, toAll], { check: (r) => expect(r['すべての本']).toMatchObject({ ページ: false, URL: '#/bookshelf/all', 下の画面: '本棚' }) });
         same('検索の窓から開いて戻る。開いたまま、もう一度検索の窓から', [['検索', palette], back, ['検索2', palette], ['検索3', palette], again], { check: (r) => {
             expect(r['検索3']).toMatchObject({ ページ: true });
             expect(r['もう一度戻る']).toMatchObject({ ページ: false, 下の画面: 'ホーム' });

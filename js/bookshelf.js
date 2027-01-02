@@ -7390,8 +7390,11 @@ class VirtualBookshelf {
         const go = () => {
             // replace/push の判断は台帳 (historyOp: overlay を閉じた遷移は replace・他は push)。router._setHash が nav へ委譲する
             if (kind === 'main') this.router.navigateMain();
-            else if (kind === 'bookshelf') this.router.navigateBookshelf(args[0], args[1]);
-            else if (kind === 'book') this.router.navigateBook(args[0], args[1]);
+            else if (kind === 'bookshelf') {
+                this.router.navigateBookshelf(args[0], args[1]);
+                // イシュー#1180: 読み直したページを閉じた着地は、下の段の画面 (ホーム) を出し直す。選んだ本棚の画面に揃える
+                if (pageOpen && !document.body.classList.contains('app-view-bookshelf')) this._setBodyView('bookshelf');
+            } else if (kind === 'book') this.router.navigateBook(args[0], args[1]);
         };
         // イシュー#760: 直前に別の面 (パレット等) を閉じた戻るの予約 (go) が着地する前に面を閉じて移ると、2つの go が
         // 重なって設定が残った (X19・パレットの「ホーム」)。面が開いている時だけ、予約の着地を待ってから移る
