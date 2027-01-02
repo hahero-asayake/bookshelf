@@ -97,7 +97,6 @@ async function bootWithGitHub(page) {
         }));
     }, FAKE_GITHUB);
     await page.goto('index.html');
-    await confirmOk(page);
     await expect.poll(() => gh.has(shelfFile('all'))).toBe(true);
     // 起動の後に1回、widget-pack がピン留めメモの初めの本文を自分の data へ書く。届くまで待ってから返す (path を問わない失敗の注入を遅れた1回が食わないように・イシュー#997)
     await expect.poll(() => pinnedMemoLanded((p) => gh.has(p)), { timeout: 15_000 }).toBe(true);
@@ -355,7 +354,6 @@ test.describe('同期欄に保存の状態が見える: GitHub の未保存 (イ
             }));
         }, FAKE_GITHUB);
         await page.goto('index.html');
-        await confirmOk(page);
         await expect.poll(() => gh.has(shelfFile('all'))).toBe(true);
         await addBook(page, ASIN_A, '書ける間に足した本');
         await expect.poll(() => remoteAsins(gh), { timeout: 15_000 }).toContain(ASIN_A);

@@ -448,7 +448,6 @@ async function bootWithGitHub(page) {
         }));
     }, FAKE_GITHUB);
     await page.goto('index.html');
-    await confirmOk(page);
     await expect.poll(() => remote.has(shelfFile('all'))).toBe(true);
     return { remote, pattern: 'https://api.github.com/**' };
 }
@@ -526,7 +525,6 @@ for (const { name, install, cfgOf, loggedOut } of [
             await page.goto('index.html');
             await setSyncConfig(page, cfg);
             await page.reload();
-            if (name === 'GitHub') await confirmOk(page); // 端末にも保存先にも何も無い時、Asayake アカウントは聞かずに始まる (イシュー#1166)
             await expect.poll(() => remote.has(shelfFile('all'))).toBe(true);
             await addBook(page, ASIN_A, 'ログイン中に足した本');
             await expect.poll(() => remoteAsins(remote), { message: '本Aが保存先に届く' }).toContain(ASIN_A);

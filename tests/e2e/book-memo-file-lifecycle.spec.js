@@ -75,7 +75,6 @@ async function bootWithGitHub(page) {
         }));
     }, FAKE_GITHUB);
     await page.goto('index.html');
-    await confirmOk(page);
     await expect.poll(() => gh.has('private/bookshelves/all.json')).toBe(true);
     // 起動の後に1回、widget-pack がピン留めメモの初めの本文を自分の data へ書く。届くまで待ってから返す (path を問わない失敗の注入を遅れた1回が食わないように・イシュー#997)
     await expect.poll(() => pinnedMemoLanded((p) => gh.has(p)), { timeout: 15_000 }).toBe(true);

@@ -5,6 +5,7 @@ import { test, expect } from './helpers/test-base.js';
 import { HUB_BASE } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubLoginForTest, mockGitHubForTest, readGitHubFileForTest } from './helpers/gate-github.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
+import { recordNotices } from './helpers/relogin.js';
 import { prepare, login, box, boxesOf, addBook, shownBooks, settle, filesOf, KEPT_FILE, ADDED } from './helpers/login-destination.js';
 
 test.setTimeout(120_000);
@@ -68,18 +69,18 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             });
         }
 
-        test('GitHub (空のリポジトリ): ［初期化する］を押した後、初期化の間に足した本は、もう聞かれずに残る', async ({ page }) => {
+        test('GitHub (空のリポジトリ): 最初の書き込みの間に足した本は、聞かれずに残る', async ({ page }) => {
+            await recordNotices(page);
             const gh = createMockGitHubForTest();
             await seedGitHubLoginForTest(page, gh);
             await mockGitHubForTest(page, gh);
             const gate = await hold(page, 'https://api.github.com/**', (r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method()));
             await bootAppForTest(page);
-            await expect(box(page)).toContainText('GitHub に保存しますか？', WAIT);
-            await box(page).locator('.cfm-ok').click();
             await expect.poll(() => gate.held, WAIT).toBeGreaterThan(0);
             await addBook(page);
             gate.release();
             await expectKeptOnce(page, (path) => readGitHubFileForTest(gh, path));
+            expect(await boxesOf(page), '起動の後に出た箱').toEqual([]);
         });
     });
 }
