@@ -119,14 +119,15 @@
      * @param {string} [opts.cancelLabel='キャンセル']
      * @param {boolean} [opts.danger=false] OK ボタンを danger 色に
      * @param {boolean} [opts.startOnCancel=danger] 消す・捨てる確かめ。[キャンセル] から始め、開いてそのままの Enter では実行しない (イシュー#1103)
+     * @param {string} [opts.boxClass] 箱に足す class (箱ごとに決めた字の大きさ・ボタンの高さを当てる時)
      * @returns {Promise<boolean>} Esc / 背景クリック = false
      */
-    window.confirmDialog = function confirmDialog({ title = '', message = '', okLabel = 'OK', cancelLabel = 'キャンセル', danger = false, startOnCancel = danger } = {}) {
+    window.confirmDialog = function confirmDialog({ title = '', message = '', okLabel = 'OK', cancelLabel = 'キャンセル', danger = false, startOnCancel = danger, boxClass = '' } = {}) {
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
             overlay.className = 'cfm-overlay';
             const box = document.createElement('div');
-            box.className = 'cfm-box';
+            box.className = boxClass ? `cfm-box ${boxClass}` : 'cfm-box';
             box.setAttribute('role', 'dialog');
             box.setAttribute('aria-modal', 'true');
             box.innerHTML = `

@@ -7814,6 +7814,10 @@ body.art-selecting #toast-container { bottom: calc(22px + var(--ab-h, 54px) + 8p
 .cfm-title { font-size: 1.02rem; font-weight: 700; margin-bottom: 0.5rem; }
 .cfm-message { font-size: 0.9rem; line-height: 1.55; white-space: pre-line; word-break: break-word; color: var(--fg2); }
 .cfm-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.1rem; }
+/* ログインした時に、端末の物を保存するかを聞く箱 (設計書24 の N-3 の値・イシュー#1166)。ほかの確認の箱は今の値のまま */
+.cfm-box.cfm-destination .cfm-title { font-size: 18px; }
+.cfm-box.cfm-destination .cfm-message { font-size: 14px; }
+.cfm-box.cfm-destination .btn { min-height: 36px; border-radius: 8px; font-size: 14px; }
 
 /* 既定 (PC) ではドロワー系のモバイル専用要素は非表示 */
 .mobile-scrim,

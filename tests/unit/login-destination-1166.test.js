@@ -87,7 +87,7 @@ describe('destinationPrompt: (c1) の箱の字', () => {
         expect(c1({ books: 1, shelves: 0, notes: 0 })).toEqual({
             title: 'この端末の本を、Asayake アカウントに保存しますか？',
             message: `この端末の本 1冊を、${ACCOUNT}に保存します。\n保存しない時、本はこの端末の中だけに残ります。`,
-            okLabel: '保存する', cancelLabel: '保存しない'
+            okLabel: '保存する', cancelLabel: '保存しない', boxClass: 'cfm-destination'
         });
     });
     it('本棚だけ', () => {
@@ -122,7 +122,7 @@ describe('destinationPrompt: (c2) の箱の字', () => {
         expect(c2({ books: 61 })).toEqual({
             title: '別のアカウントで使っていた本を、このアカウントに入れますか？',
             message: `この端末には、別のアカウントで使っていた本が 61冊あります。\n進むと、61冊を ${ACCOUNT}に保存します。\nキャンセルすると何も送らず、保存先は未設定のままです。`,
-            okLabel: '61冊を保存する', cancelLabel: 'キャンセル'
+            okLabel: '61冊を保存する', cancelLabel: 'キャンセル', boxClass: 'cfm-destination'
         });
     });
     it('本だけでない時は、題が「データ」・ボタンが［保存する］', () => {

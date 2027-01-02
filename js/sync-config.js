@@ -254,7 +254,7 @@ class SyncConfigManager {
      *  (除外した本は画面に見えないので、入る事を必ず書く)。
      *  mark が 'other' の時は「別のアカウントで使っていた」の形 (otherIsAccount が偽なら「別の保存先で」の言い換え)。
      * @param {{ counts: {books?: number, shelves?: number, notes?: number, excluded?: number}, mark?: string, otherIsAccount?: boolean, email?: string }} a
-     * @returns {{ title: string, message: string, okLabel: string, cancelLabel: string }} */
+     * @returns {{ title: string, message: string, okLabel: string, cancelLabel: string, boxClass: string }} */
     static destinationPrompt({ counts, mark, otherIsAccount = true, email } = {}) {
         const c = counts || {};
         const parts = [];
@@ -269,7 +269,7 @@ class SyncConfigManager {
             return {
                 title: `この端末の${name}を、Asayake アカウントに保存しますか？`,
                 message: `この端末の${list}を、${account}に保存します。\n保存しない時、${name}はこの端末の中だけに残ります。`,
-                okLabel: '保存する', cancelLabel: '保存しない'
+                okLabel: '保存する', cancelLabel: '保存しない', boxClass: 'cfm-destination'
             };
         }
         const from = otherIsAccount ? '別のアカウントで' : '別の保存先で';
@@ -281,7 +281,7 @@ class SyncConfigManager {
         return {
             title: `${from}使っていた${kind}を、このアカウントに入れますか？`,
             message: `この端末には、${from}使っていた${have}\n${go}\nキャンセルすると何も送らず、${after}`,
-            okLabel: booksOnly ? `${parts[0].amount}を保存する` : '保存する', cancelLabel: 'キャンセル'
+            okLabel: booksOnly ? `${parts[0].amount}を保存する` : '保存する', cancelLabel: 'キャンセル', boxClass: 'cfm-destination'
         };
     }
 

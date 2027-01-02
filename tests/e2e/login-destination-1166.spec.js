@@ -38,6 +38,14 @@ async function expectBox(page, [title, message], [no, yes]) {
     await expect(box(page).locator('.cfm-cancel')).toHaveText(no);
     await expect(box(page).locator('.cfm-ok')).toHaveText(yes);
     await expect(box(page).locator('.cfm-ok')).toHaveClass(/btn-primary/);
+    // 箱の値 (設計書24 の N-3): 題18・本文14・ボタンは高さ36・角8。スマホは左右16を空ける
+    await expect(box(page).locator('.cfm-title')).toHaveCSS('font-size', '18px');
+    await expect(box(page).locator('.cfm-message')).toHaveCSS('font-size', '14px');
+    for (const b of ['.cfm-cancel', '.cfm-ok']) {
+        await expect(box(page).locator(b)).toHaveCSS('border-radius', '8px');
+        await expect.poll(async () => Math.round((await box(page).locator(b).boundingBox()).height)).toBe(36);
+    }
+    if (page.viewportSize().width === 390) await expect.poll(async () => { const r = await box(page).boundingBox(); return [Math.round(r.x), Math.round(r.x + r.width)]; }).toEqual([16, 374]);
 }
 const conflict = (page) => page.locator('#load-conflict-dialog');
 const expectToast = (page, text) => expect.poll(async () => (await toastsOf(page)).some((t) => t.startsWith(text)), { ...WAIT, message: `知らせ「${text}」が出る` }).toBe(true);
@@ -173,6 +181,18 @@ for (const vp of [{ name: 'スマホ 390', viewport: { width: 390, height: 844 }
             await expectBox(page, C2, ['キャンセル', '5冊を保存する']);
             expect(sentOf(hub), '箱が出ている間').toEqual(before.sent);
             await box(page).locator('.cfm-cancel').click();
+            await expectToast(page, TOAST.declined);
+            await expectNothingSent(page, hub, before, asinOf('A'));
+        });
+
+        test('(c2) 箱を選ばずに閉じても (Esc)、何も送らず未設定のまま', async ({ page }) => {
+            const { hub } = await prepare(page, { mark: 'other', account: 'empty' });
+            const before = snap(hub);
+            await login(page);
+            await expectToast(page, TOAST.loggedIn);
+            await applyHub(page);
+            await expectBox(page, C2, ['キャンセル', '5冊を保存する']);
+            await page.keyboard.press('Escape');
             await expectToast(page, TOAST.declined);
             await expectNothingSent(page, hub, before, asinOf('A'));
         });
