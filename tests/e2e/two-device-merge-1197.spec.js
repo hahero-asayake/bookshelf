@@ -56,7 +56,7 @@ async function openDetail(page, asin) {
 }
 const rate = (page, asin, n) => stars(page, asin).locator(`.star[data-rating="${n}"]`).click();
 async function pickReadDate(page, ymd) {
-    await readDate(page).getByRole('button', { name: '直す' }).click();
+    await readDate(page).getByRole('button', { name: '読了日を編集' }).click();
     await readDate(page).locator('input[type="date"]').fill(ymd);
     await readDate(page).getByRole('button', { name: '決定' }).click();
 }
