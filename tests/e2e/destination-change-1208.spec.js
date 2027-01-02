@@ -2,7 +2,7 @@
 // 押す前は何も変わらない・前の保存先の中身は変わらない・読み直した後に「保存先を〈名前〉に変更しました。」と出る。
 // GitHub の空のリポジトリの確認を、Asayake アカウントと同じ箱の字にする (画面に「初期化」を出さない)。
 import { test, expect } from './helpers/test-base.js';
-import { asinOf, destination, toastsOf, boxesOf, settle, openSection, filesOf, contentsOf, logout, star, box, fillAccount, typeBook, ADDED } from './helpers/login-destination.js';
+import { asinOf, destination, toastsOf, boxesOf, settle, openSection, filesOf, contentsOf, logout, star, box, fillAccount, typeBook, addBook, ADDED } from './helpers/login-destination.js';
 import { bootAccount, recordNotices, stubPicker, pickFolder, applyFolder, folderFiles, fillFolder, booksIn, keptHandles } from './helpers/relogin.js';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, mockGitHubForTest, mockGitHubConnectForTest, readGitHubFileForTest } from './helpers/gate-github.js';
@@ -121,6 +121,19 @@ test.describe('幅1280', () => {
         expect(await destination(page)).toBe('github');
     });
 
+    test('保存先が未設定の端末だけに在る本は、中身の在る GitHub へ変える時に黙って置き換えず、選ぶ窓を出す', async ({ page }) => {
+        const gh = await connectGitHub(page, { data: true });
+        await bootAccount(page, { own: 0, github: connection(gh) });
+        await logout(page);
+        await addBook(page);
+        const before = await device(page);
+        await chooseGitHub(page, gh);
+        await applyGitHub(page);
+        await expect(conflict(page)).toBeVisible(WAIT);
+        expect((await device(page))[0], '選ぶ前の端末の本').toBe(before[0]);
+        expect(sentGitHub(gh), '選ぶ前に送った数').toBe(0);
+    });
+
     test('GitHub の鍵が違う時は、理由が出て、保存先は変わらない', async ({ page }) => {
         const gh = await connectGitHub(page);
         await bootAccount(page, { own: 3, github: connection(gh) });
@@ -170,6 +183,20 @@ test.describe('フォルダ', () => {
         expect(await destination(page)).toBe('local');
         expect(booksIn(await folderFiles(page, 'X'))).toEqual([1, 2, 3].map((i) => asinOf('B', i)));
         expect(JSON.stringify(filesOf(hub))).toBe(before);
+    });
+
+    test('保存先が未設定の端末だけに在る本は、中身の在るフォルダへ変える時に黙って置き換えず、選ぶ窓を出す', async ({ page }) => {
+        await stubPicker(page);
+        await bootAccount(page, { own: 0 });
+        await logout(page);
+        await addBook(page);
+        await fillFolder(page, 'X', 'B', 3);
+        const before = [await device(page), await folderFiles(page, 'X')];
+        await pickFolder(page, 'X');
+        await applyFolder(page).click();
+        await expect(conflict(page)).toBeVisible(WAIT);
+        expect((await device(page))[0], '選ぶ前の端末の本').toBe(before[0][0]);
+        expect(await folderFiles(page, 'X'), '選ぶ前のフォルダ').toEqual(before[1]);
     });
 
     test('フォルダの窓を閉じた時は、何も変わらない', async ({ page }) => {

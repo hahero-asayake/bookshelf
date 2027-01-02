@@ -4511,6 +4511,10 @@ class VirtualBookshelf {
 
     // 断った後の知らせを、起動の終わりに1回だけ出す (60秒より前の物は出さない・読んだら消す・イシュー#1166)
     _showDestinationNotice() {
+        if (this._sendDraftsAtStartupEnd && !this._initLoadFailed && !this._loadAuthError) {
+            this._sendDraftsAtStartupEnd = false;
+            this._artSendLeftDrafts().catch((e) => console.warn('記事の下書きを送れませんでした:', e));
+        }
         let n = null;
         try {
             n = JSON.parse(sessionStorage.getItem('bookshelf_destNotice') || 'null');
@@ -4532,6 +4536,8 @@ class VirtualBookshelf {
         if ((SyncConfigManager.pendingSwitch() || {}).folder) dropPrevDirHandle().catch((e) => console.warn('前のフォルダの口の控えを消せませんでした:', e));
         const via = SyncConfigManager.settlePendingSwitch() || this._settledVia || null;
         this._settledVia = null;
+        // 前の人が戻った (間に別の人が入った・ログアウトした)。起動の終わりに、端末に残った記事の下書きを送る (イシュー#1208)
+        if (via === 'login-restore') this._sendDraftsAtStartupEnd = true;
         const text = SyncConfigManager.destinationNoticeForVia(via);
         if (text) toast(text, { type: 'success' });
     }

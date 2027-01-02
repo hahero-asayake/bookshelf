@@ -123,6 +123,31 @@ test.describe('幅1280', () => {
         await expect.poll(() => articleIn(w.hub), { timeout: 25_000 }).toContain('切れた間の題');
     });
 
+    test('別の人が入った後に前の人が戻った時も、残っていた記事の下書きが、記事を開かなくても保存される', async ({ page }) => {
+        const w = await bootAccount(page, { arrange: putArticle });
+        await page.evaluate(() => { location.hash = '#/publish'; });
+        await page.locator(`#art-list [data-id="${ARTICLE.id}"] [data-act="edit"]`).first().click();
+        await enterArtEdit(page);
+        expire(w);
+        await fillArtTitle(page, '切れた間の題');
+        await page.waitForTimeout(4000);
+        await page.reload();
+        await settle(page);
+        const filesA = w.hub.files;
+        switchToB(w.hub, 'data');
+        const before = JSON.stringify(filesOf(w.hub));
+        await relogin(page);
+        await page.waitForTimeout(2500);
+        await settle(page);
+        expect(JSON.stringify(filesOf(w.hub)), '別の人のアカウントの中身').toBe(before);
+        Object.assign(w.hub, { uid: 'uid-a', siteId: 's-a', key: 'hk_a3', email: 'a@example.com' });
+        w.hub.files = filesA;
+        await logout(page);
+        await login(page);
+        await expect.poll(() => articleIn(w.hub), { timeout: 25_000 }).toEqual(['切れた間の題']);
+        expect(sentWith(w.ctl, 'hk_b'), '別の人の鍵で送った物').toEqual([]);
+    });
+
     for (const [name, re] of [['本と評価', /notes\.json|library\.json/], ['読書ノート', /private\/books\//], ['記事の下書き', /articles\.json/]]) test(`戻った後の送り直しで${name}だけが失敗した時、「保存しました」と言わない`, async ({ page }) => {
         await recordNotices(page);
         const w = await bootAccount(page, { arrange: putArticle });
