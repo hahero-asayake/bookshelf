@@ -111,7 +111,7 @@ for (const width of [1280, 390]) {
         };
         await boot(page, { width, books, notes, widgets: W2 });
         await expect(card(page, GOAL).locator('.wp-num')).toHaveText('1');
-        await expect(card(page, GOAL).locator('.wp-note')).toHaveText('読了日か★の日が無い 1冊は数えていません。');
+        await expect(card(page, GOAL).locator('.wp-note')).toHaveText('読み終えた本のうち、読了日が無い 1冊は数えていません。');
         await expect(card(page, UNREAD).locator('.wp-num')).toHaveText('3');
         await expect(card(page, UNREAD).locator('.wp-note')).toHaveCount(0); // 読了が在る (2冊) ので出さない
         if (width > 900) {
@@ -133,12 +133,12 @@ test('全部日付不明 (Kindle の READ と日付の無い★): 今年は0冊�
     const notes = { [books[4].asin]: { rating: 5 }, [books[5].asin]: { rating: 3, memo: 'm' } };
     await boot(page, { books, notes, widgets: [...W2, { id: 'memo-books', span: 6 }] });
     await expect(card(page, GOAL).locator('.wp-num')).toHaveText('0');
-    await expect(card(page, GOAL).locator('.wp-note')).toHaveText('読了日か★の日が無い 6冊は数えていません。');
+    await expect(card(page, GOAL).locator('.wp-note')).toHaveText('読み終えた本のうち、読了日が無い 6冊は数えていません。');
     await expect(card(page, UNREAD).locator('.wp-empty')).toHaveText('すべての本を読み終えています。');
-    await expect(card(page, MEMO).locator('.wp-sub')).toHaveText('並び：手に入れた順'); // メモの時刻が1冊も無い時だけ
+    await expect(card(page, MEMO).locator('.wp-sub')).toHaveText('並び：購入日'); // メモの時刻が1冊も無い時だけ
 });
 
-test('メモを書いた本: メモを書いた時刻の新しい順、時刻の無い本は後ろ (その中は手に入れた順)。小さい字は出さない', async ({ page }) => {
+test('メモを書いた本: メモを書いた時刻の新しい順、時刻の無い本は後ろ (その中は購入日の順)。小さい字は出さない', async ({ page }) => {
     const books = mkBooks(5);
     const notes = {
         [books[0].asin]: { memo: 'a' },
@@ -188,7 +188,7 @@ for (const width of [1280, 390]) {
         const notes = Object.fromEntries(books.slice(1766, 2266).map((b, i) => [b.asin, { rating: 3, ratedAt: new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString() }]));
         await boot(page, { width, books, notes, widgets: [{ id: 'year-goal', span: 3 }, { id: 'unread', span: 6 }] });
         await expect(card(page, GOAL).locator('.wp-num')).toHaveText('500');
-        await expect(card(page, GOAL).locator('.wp-note')).toHaveText('読了日か★の日が無い 1,766冊は数えていません。');
+        await expect(card(page, GOAL).locator('.wp-note')).toHaveText('読み終えた本のうち、読了日が無い 1,766冊は数えていません。');
         await expect(card(page, UNREAD).locator('.wp-num')).toHaveText('2,734');
         // 大きさ4つ: 年間目標・未読を sm/md/lg/xl に替えて、一覧の件数と収まりを見る
         const res = [];

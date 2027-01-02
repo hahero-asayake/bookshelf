@@ -76,7 +76,7 @@ test('追加の一覧に2つが並び、置いて大きさを変えると再読�
     await expect.poll(() => loadedPluginIds(page), { timeout: 30_000 }).toContain('widget-pack');
     await page.evaluate(() => { location.hash = '#'; });
     await expect(card(page, UNSHELVED).locator('.wp-book')).toHaveCount(10);
-    // 並びは手に入れた順 (新しい順) = 本棚に入れていない最初の本が先頭
+    // 並びは購入日の順 (新しい順) = 本棚に入れていない最初の本が先頭
     await expect(card(page, UNSHELVED).locator('.wp-book').first()).toHaveText('見本の本 11');
 });
 
@@ -111,7 +111,7 @@ for (const width of [1280, 390]) {
         await expect(card(page, UNSHELVED).locator('.wp-book')).toHaveCount(limit);
         await expect(card(page, UNSHELVED).locator('.wp-rest')).toHaveText(`ほか ${(3234 - limit).toLocaleString('ja-JP')}冊`);
         await expect(card(page, MEMO).locator('.wp-book')).toHaveCount(0);
-        await expect(card(page, MEMO).locator('.wp-sub')).toHaveText('並び：手に入れた順');
+        await expect(card(page, MEMO).locator('.wp-sub')).toHaveText('並び：購入日');
         // 数字の箱がカードからはみ出さない
         for (const name of [UNSHELVED, MEMO]) {
             const [big, box] = await Promise.all([card(page, name).locator('.wp-big').boundingBox(), card(page, name).boundingBox()]);

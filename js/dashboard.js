@@ -1426,7 +1426,7 @@ class BookshelfDashboard {
     }
 
     // opts (イシュー#521 X2): insertAt=並びへの挿入位置 (省略=末尾)、holeWidth=穴の幅 (列数。穴の枠から開いた時だけ)。
-    // 大きさの欄: 「既定」か、PC は 小/中/大/全幅・スマホは 半分/全幅。穴から開いた時は入らない大きさを選べない。
+    // 大きさの欄: 「標準」か、PC は 小/中/大/全幅・スマホは 半分/全幅。穴から開いた時は入らない大きさを選べない。
     _openWidgetPicker(opts = {}) {
         const insertAt = Number.isFinite(opts.insertAt) ? opts.insertAt : null;
         const holeWidth = Number.isFinite(opts.holeWidth) ? opts.holeWidth : null;
@@ -1460,7 +1460,7 @@ class BookshelfDashboard {
                 <div class="widget-picker-sizes" role="radiogroup" aria-label="大きさ">
                     <span class="wps-label">大きさ</span>
                     ${['auto', ...sizeKeys].map(k => `
-                        <button type="button" class="wps-btn" role="radio" data-size="${k}" aria-checked="${k === initialSize}"${sizeFits(k) || k === 'auto' ? '' : ' disabled'}>${k === 'auto' ? '既定' : sizeLabel(k)}</button>`).join('')}
+                        <button type="button" class="wps-btn" role="radio" data-size="${k}" aria-checked="${k === initialSize}"${sizeFits(k) || k === 'auto' ? '' : ' disabled'}>${k === 'auto' ? '標準' : sizeLabel(k)}</button>`).join('')}
                 </div>
                 <div class="widget-picker-grid">
                     ${candidates.map(id => `
@@ -1520,7 +1520,7 @@ class BookshelfDashboard {
                 } else if (chosen !== 'auto') {
                     item.span = BookshelfDashboard.SIZE_COLS[chosen];
                 } else if (holeWidth !== null && item.span > holeWidth) {
-                    // 既定のままでは穴に入らない時は、入る中で最大の大きさにする
+                    // 「標準」のままでは穴に入らない時は、入る中で最大の大きさにする
                     const fit = this._sizesFitting(entry, holeWidth);
                     item.span = BookshelfDashboard.SIZE_COLS[fit[fit.length - 1]];
                 }
@@ -1987,12 +1987,12 @@ class BookshelfDashboard {
 
     _renderReadingStats(host, app) {
         // 読書統計 (旧 reading-stats プラグインを既定機能化):
-        //   蔵書数 / 年別取得 / 評価分布 / 本棚別 Top5 を 1 ウィジェットに集約。
+        //   蔵書数 / 購入した年 / 評価分布 / 本棚別 Top5 を 1 ウィジェットに集約。
         const books = app.books || [];
         const notes = app.userData?.notes || {};
         const shelves = (app.userData?.bookshelves || []);
 
-        // 年別取得
+        // 購入した年
         const yearCounts = new Map();
         for (const b of books) {
             const ts = Number(b.acquiredTime);
@@ -2022,7 +2022,7 @@ class BookshelfDashboard {
             <div class="widget-reading-stats">
                 <div class="rs-total">蔵書 <strong>${books.length.toLocaleString()}</strong> 冊</div>
                 <div class="rs-block">
-                    <div class="rs-h">年別取得</div>
+                    <div class="rs-h">購入した年</div>
                     ${years.length ? years.map(([y, c]) => `
                         <div class="rs-row"><span class="rs-k">${y}</span>${bar((c / maxYear * 100).toFixed(1), 'rs-y')}<span class="rs-v">${c}</span></div>
                     `).join('') : '<div class="rs-empty">取得日データなし</div>'}

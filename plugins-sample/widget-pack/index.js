@@ -371,7 +371,7 @@ export function activate(api) {
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
         if (!all) { host.innerHTML = emptyText('本を登録すると、本棚に入れていない本がここに出ます。'); return; }
         if (!list.length) { host.innerHTML = emptyText('すべての本が本棚に入っています。'); return; }
-        const sub = userShelves ? '並び：手に入れた順' : 'まだ本棚がありません';
+        const sub = userShelves ? '並び：購入日' : 'まだ本棚がありません';
         host.innerHTML = `<div class="wp-body">${bigNumber(list.length, '冊', sub)}${listHtml(list, limit)}${moreBtn('unshelved')}</div>`;
         wire(host);
     };
@@ -380,8 +380,8 @@ export function activate(api) {
         const { all, list } = memoBooks();
         const limit = listLimitFor(host.closest('.dashboard-widget'), isMobile());
         if (!all || !list.length) { host.innerHTML = emptyText('本の詳細でひとことを書くと、ここに出ます。'); return; }
-        // メモを書いた時刻が1冊も無い時だけ、並びが手に入れた順である事を書く
-        host.innerHTML = `<div class="wp-body">${bigNumber(list.length, '冊', memoBooks().dated ? '' : '並び：手に入れた順')}${listHtml(list, limit)}${moreBtn('memo')}</div>`;
+        // メモを書いた時刻が1冊も無い時だけ、並びが購入日の順である事を書く
+        host.innerHTML = `<div class="wp-body">${bigNumber(list.length, '冊', memoBooks().dated ? '' : '並び：購入日')}${listHtml(list, limit)}${moreBtn('memo')}</div>`;
         wire(host);
     };
     const renderYearGoal = (host, app, config) => {
@@ -397,7 +397,7 @@ export function activate(api) {
                <div class="wp-track" role="progressbar" aria-valuemin="0" aria-valuemax="${esc(goal)}" aria-valuenow="${esc(n)}"><div class="wp-fill" style="width:${Math.min(100, (n / goal) * 100).toFixed(1)}%"></div></div>
                <div class="wp-sub">${n >= goal ? '目標に届きました' : `残り ${esc(formatCount(goal - n))}冊`}</div>`
             : bigNumber(n, '冊', '') + (api.openWidgetSettings ? `<button type="button" class="btn btn-small btn-secondary wp-set-goal-btn">目標を決める</button>` : '');
-        const note = undated > 0 ? noteText(`読了日か★の日が無い ${formatCount(undated)}冊は数えていません。`) : '';
+        const note = undated > 0 ? noteText(`読み終えた本のうち、読了日が無い ${formatCount(undated)}冊は数えていません。`) : '';
         const list = n ? `${listHtml(thisYear, limit)}${moreBtn('read-this-year')}` : '';
         host.innerHTML = `<div class="wp-body">${head}${num}${note}${list}</div>`;
         host.querySelector('.wp-set-goal-btn')?.addEventListener('click', (e) => { e.stopPropagation(); api.openWidgetSettings(host); });
@@ -410,7 +410,7 @@ export function activate(api) {
         if (!all) { host.innerHTML = emptyText('本を登録すると、まだ読んでいない本がここに出ます。'); return; }
         if (!unread.length) { host.innerHTML = emptyText('すべての本を読み終えています。'); return; }
         const note = readAll === 0 ? noteText('読了日を入れた本・★を付けた本は、読み終えた本として外れます。') : '';
-        host.innerHTML = `<div class="wp-body">${bigNumber(unread.length, '冊', '並び：手に入れた順')}${note}${listHtml(unread, limit)}${moreBtn('unread')}</div>`;
+        host.innerHTML = `<div class="wp-body">${bigNumber(unread.length, '冊', '並び：購入日')}${note}${listHtml(unread, limit)}${moreBtn('unread')}</div>`;
         wire(host);
     };
     const RENDER = { unshelved: renderUnshelved, 'memo-books': renderMemo, 'year-goal': renderYearGoal, unread: renderUnread };
@@ -575,8 +575,8 @@ export function activate(api) {
     const pmCardMemo = new WeakMap(); // ホームのカード -> 描いた鍵 (鍵決めで並びを読む)
     const pmEditOf = new WeakMap(); // 描いた host -> その1枚の「編集を始める」(イシュー#1000)
     // ===== 外したメモ (イシュー#990) =====
-    // 本文が空のカードに「外したメモが N 件あります」。押すと一覧 →「ここに戻す」(行の鍵を付け替える) /「消す」(確かめた後)。
-    // 消すのは本人が「消す」を押した時だけ。口 (一覧・消す・行の鍵を書く) が無い本体・未接続・読めない時は出さない。
+    // 本文が空のカードに「外したメモが N 件あります」。押すと一覧 →「元に戻す」(行の鍵を付け替える) /「削除する」(確かめた後)。
+    // 消すのは本人が「削除する」を押した時だけ。口 (一覧・消す・行の鍵を書く) が無い本体・未接続・読めない時は出さない。
     const pmRemovedAvailable = () => ['listPluginFiles', 'deletePluginFile', 'setWidgetConfig', 'readPluginFile'].every(k => typeof api[k] === 'function');
     const pmInUse = () => {
         const grid = document.getElementById('dashboard-grid');
@@ -617,7 +617,7 @@ export function activate(api) {
         entry.hidden = list.length === 0 || !stillEmpty;
         if (entry.hidden) { ul.hidden = true; ul.innerHTML = ''; entry.setAttribute('aria-expanded', 'false'); return; }
         entry.querySelector('span').textContent = `外したメモが ${list.length} 件あります`;
-        ul.innerHTML = list.map((r, i) => `<li class="wp-pm-removed-row" data-i="${i}"><div class="wp-pm-removed-text">${esc(pmHead(r.text))}</div>${r.at ? `<div class="wp-pm-removed-at">${esc(pmDate(r.at))}</div>` : ''}<div class="wp-pm-removed-ops"><button type="button" class="btn btn-small btn-secondary wp-pm-restore">ここに戻す</button><button type="button" class="btn btn-small btn-danger wp-pm-delete">消す</button></div></li>`).join('');
+        ul.innerHTML = list.map((r, i) => `<li class="wp-pm-removed-row" data-i="${i}"><div class="wp-pm-removed-text">${esc(pmHead(r.text))}</div>${r.at ? `<div class="wp-pm-removed-at">${esc(pmDate(r.at))}</div>` : ''}<div class="wp-pm-removed-ops"><button type="button" class="btn btn-small btn-secondary wp-pm-restore">元に戻す</button><button type="button" class="btn btn-small btn-danger wp-pm-delete">削除する</button></div></li>`).join('');
         ul.querySelectorAll('.wp-pm-removed-row').forEach((li) => {
             const r = list[Number(li.dataset.i)];
             li.querySelector('.wp-pm-restore').addEventListener('click', async (e) => {
@@ -634,10 +634,10 @@ export function activate(api) {
                 e.stopPropagation();
                 const confirm = window.confirmDialog;
                 if (typeof confirm !== 'function') return;
-                const yes = await confirm({ title: 'このメモを消しますか？', message: `「${pmHead(r.text, 60)}」\nほかの端末からも消えます。元には戻せません。`, okLabel: '消す', danger: true });
+                const yes = await confirm({ title: 'このメモを削除しますか？', message: `「${pmHead(r.text, 60)}」\nほかの端末からも消えます。元には戻せません。`, okLabel: '削除する', danger: true });
                 if (!yes) return;
                 const names = pinnedMemoNames(r.memo);
-                try { if (r.file) await api.deletePluginFile(names.file); } catch (_) { window.toast?.('メモを消せませんでした。', { type: 'error' }); return; }
+                try { if (r.file) await api.deletePluginFile(names.file); } catch (_) { window.toast?.('メモを削除できませんでした。', { type: 'error' }); return; }
                 ls.remove(names.key); ls.remove(names.baseKey);
                 pmMemos.delete(r.memo);
                 pmDrawRemoved(host, m, box);

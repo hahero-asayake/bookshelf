@@ -1,5 +1,5 @@
-// イシュー#990: 外したピン留めメモを戻す入口と「消す」。
-// 経路を通す: 本文が空のカードの「外したメモが N 件あります」→ 一覧 →「ここに戻す」(行の鍵の付け替え) /「消す」(確認の箱の後)。
+// イシュー#990: 外したピン留めメモを戻す入口と「削除する」。
+// 経路を通す: 本文が空のカードの「外したメモが N 件あります」→ 一覧 →「元に戻す」(行の鍵の付け替え) /「削除する」(確認の箱の後)。
 // 保存先はハブの模擬 (tests/e2e/helpers/plugin-store.js)。本番へ通信しない。
 import { test, expect } from './helpers/test-base.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
@@ -30,7 +30,7 @@ async function goHome(page) {
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
-test('空のカードに入口 →「ここに戻す」で本文が出て、行の鍵が付け替わり、再読み込みで残る。主と本文の在るカードには入口が出ない', async ({ page }) => {
+test('空のカードに入口 →「元に戻す」で本文が出て、行の鍵が付け替わり、再読み込みで残る。主と本文の在るカードには入口が出ない', async ({ page }) => {
     const mock = await bootWithPluginStore(page, { files: { ...FILES } });
     await goHome(page);
     const empty = cardsOf(page).nth(1);
@@ -57,7 +57,7 @@ test('空のカードに入口 →「ここに戻す」で本文が出て、行�
     expect(remoteText(mock, 'm2')).toBe('外した二枚目の本文');
 });
 
-test('「消す」→ 確認で取り消すと残る → もう一度「消す」→ 確かめるとファイルと端末の値が無くなり、入口が消える', async ({ page }) => {
+test('「削除する」→ 確認で取り消すと残る → もう一度「削除する」→ 確かめるとファイルと端末の値が無くなり、入口が消える', async ({ page }) => {
     await page.addInitScript(() => { if (!sessionStorage.getItem('s990')) { sessionStorage.setItem('s990', '1'); localStorage.setItem('bookshelf_pinnedMemo_v1:m2', '外した二枚目の本文'); localStorage.setItem('bookshelf_pinnedMemo_sync_v1:m2', JSON.stringify({ v: 1, base: '外した二枚目の本文' })); } });
     const mock = await bootWithPluginStore(page, { files: { ...FILES } });
     await goHome(page);
