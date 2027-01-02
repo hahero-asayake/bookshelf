@@ -60,6 +60,29 @@ export async function seedLocalFolderForTest(page, dirName = 'gate-local') {
     }, [dirName, Object.entries(files)]);
 }
 
+/** フォルダ dirName の中のファイルを直に触る (相手の端末・外の同期の代わり)。op: 'read' (無ければ null) | 'write' | 'remove'。
+ * アプリが書いている最中に読むと NotReadableError になるので、その時だけ間を置いて読み直す (ほかの失敗はそのまま投げる)。
+ * @param {import('@playwright/test').Page} page @param {'read'|'write'|'remove'} op @param {string} path @param {string} [text] @param {string} [dirName] */
+export async function touchLocalFileForTest(page, op, path, text, dirName = 'gate-local') {
+    return page.evaluate(async ([op, path, text, dirName]) => {
+        const parts = path.split('/');
+        for (let left = 20; ; left--) {
+            try {
+                let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(dirName, { create: true });
+                for (const d of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(d, { create: op === 'write' });
+                if (op === 'remove') { await dir.removeEntry(parts.at(-1)); return null; }
+                const fh = await dir.getFileHandle(parts.at(-1), { create: op === 'write' });
+                if (op === 'write') { const w = await fh.createWritable(); await w.write(text); await w.close(); return null; }
+                return await (await fh.getFile()).text();
+            } catch (e) {
+                if (op === 'read' && e.name === 'NotFoundError') return null;
+                if (op !== 'read' || e.name !== 'NotReadableError' || left <= 0) throw e;
+                await new Promise((r) => setTimeout(r, 50));
+            }
+        }
+    }, [op, path, text ?? null, dirName]);
+}
+
 /** フォルダ dirName の中のファイル path に text が入るまで待つ (アプリの書き込みがフォルダに届いたことの前提)。
  * @param {import('@playwright/test').Page} page @param {string} dirName @param {string} path @param {string} text @param {number} [timeoutMs] */
 export async function waitForLocalFileContainsForTest(page, dirName, path, text, timeoutMs = 20000) {

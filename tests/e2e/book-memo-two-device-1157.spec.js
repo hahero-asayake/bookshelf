@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, putGitHubFilesForTest, readGitHubFileForTest, removeGitHubPathsForTest } from './helpers/gate-github.js';
-import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
+import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, connectLocalFolderForTest, touchLocalFileForTest } from './helpers/gate-local.js';
 import { prepareOtherDeviceForTest, closeOtherDeviceForTest } from './helpers/gate-device.js';
 import { openBookMemoInAppEditor, waitForBookMemoEditor, setBookMemoValue, getBookMemoValue, hasBookMemoEditor, pressBookMemoBack, closeBookMemo, bookMemoStatus, bookMemoActButton } from './helpers/book-memo.js';
 
@@ -32,19 +32,7 @@ const labelOf = (v) => DEF.choices.find((c) => c.value === v).label;
 const withMark = (text) => { const n = JSON.parse(text); n.notes[ASIN] = { ...n.notes[ASIN], hasDetailMemo: true }; return JSON.stringify(n); };
 
 // フォルダの中を直に触る。op: 'read' (無ければ null) | 'write'
-const folder = (page, op, path, text) => page.evaluate(async ([op, path, text]) => {
-    const parts = path.split('/');
-    try {
-        let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('gate-local', { create: true });
-        for (const d of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(d, { create: op === 'write' });
-        const fh = await dir.getFileHandle(parts.at(-1), { create: op === 'write' });
-        if (op === 'write') { const w = await fh.createWritable(); await w.write(text); await w.close(); return null; }
-        return await (await fh.getFile()).text();
-    } catch (e) {
-        if (op === 'read' && e.name === 'NotFoundError') return null;
-        throw e;
-    }
-}, [op, path, text ?? null]);
+const folder = touchLocalFileForTest;
 
 // 2つ目の端末で本物のアプリを開き、同じ読書ノートを text に書き換えて閉じる
 async function writeOnOtherDevice(page, state, text, read) {

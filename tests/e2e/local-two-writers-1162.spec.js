@@ -5,7 +5,7 @@
 import { test, expect } from './helpers/test-base.js';
 import { readFileSync } from 'node:fs';
 import { bootAppForTest } from './helpers/gate-setup.js';
-import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
+import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, connectLocalFolderForTest, touchLocalFileForTest } from './helpers/gate-local.js';
 import { openBookMemoInAppEditor, waitForBookMemoEditor, setBookMemoValue, getBookMemoValue, pressBookMemoBack, closeBookMemo, bookMemoStatus, bookMemoActButton } from './helpers/book-memo.js';
 import { pressAddShelf } from './helpers/add-shelf.js';
 import { leaveShelves } from './helpers/shelves-page.js';
@@ -29,20 +29,7 @@ const DEF = new Function(`${src.slice(src.indexOf('const CONFLICT_DIALOG'), src.
 const labelOf = (v) => DEF.choices.find((c) => c.value === v).label;
 
 // フォルダの中を直に触る (相手の端末・外のエディタの代わり)。op: 'read' (無ければ null) | 'write' | 'remove'
-const folder = (page, op, path, text) => page.evaluate(async ([op, path, text]) => {
-    const parts = path.split('/');
-    try {
-        let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('gate-local', { create: true });
-        for (const d of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(d, { create: op === 'write' });
-        if (op === 'remove') { await dir.removeEntry(parts.at(-1)); return null; }
-        const fh = await dir.getFileHandle(parts.at(-1), { create: op === 'write' });
-        if (op === 'write') { const w = await fh.createWritable(); await w.write(text); await w.close(); return null; }
-        return await (await fh.getFile()).text();
-    } catch (e) {
-        if (op === 'read' && e.name === 'NotFoundError') return null;
-        throw e;
-    }
-}, [op, path, text ?? null]);
+const folder = touchLocalFileForTest;
 const bodyOf = (text) => (text == null ? null : text.replace(/^---\n[\s\S]*?\n---\n+/, '').trim());
 const memoFile = async (page) => bodyOf(await folder(page, 'read', PATH));
 const shortMemo = async (page, asin = ASIN) => { try { return (JSON.parse(await folder(page, 'read', NOTES)).notes[asin] || {}).memo; } catch (_) { return null; } };

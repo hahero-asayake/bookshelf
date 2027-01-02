@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { bootAppForTest } from './helpers/gate-setup.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest } from './helpers/gate-hub.js';
 import { createMockGitHubForTest, seedGitHubDataForTest, seedGitHubLoginForTest, mockGitHubForTest, readGitHubFileForTest } from './helpers/gate-github.js';
-import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
+import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, connectLocalFolderForTest, touchLocalFileForTest } from './helpers/gate-local.js';
 import { prepareOtherDeviceForTest, closeOtherDeviceForTest } from './helpers/gate-device.js';
 import { waitForAppLoaded } from './helpers/app-misc.js';
 import { openBookMemoInAppEditor, waitForBookMemoEditor, setBookMemoValue, closeBookMemo, bookMemoStatus, bookMemoActButton } from './helpers/book-memo.js';
@@ -68,19 +68,7 @@ async function writeLongMemo(page, text) {
 }
 
 // フォルダの中を直に触る (相手の端末・外の同期の代わり)。op: 'read' (無ければ null) | 'write'
-const folder = (page, op, path, text) => page.evaluate(async ([op, path, text]) => {
-    const parts = path.split('/');
-    try {
-        let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('gate-local', { create: true });
-        for (const d of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(d, { create: op === 'write' });
-        const fh = await dir.getFileHandle(parts.at(-1), { create: op === 'write' });
-        if (op === 'write') { const w = await fh.createWritable(); await w.write(text); await w.close(); return null; }
-        return await (await fh.getFile()).text();
-    } catch (e) {
-        if (op === 'read' && e.name === 'NotFoundError') return null;
-        throw e;
-    }
-}, [op, path, text ?? null]);
+const folder = touchLocalFileForTest;
 
 // 相手が、読書ノート・ひとこと・評価・読了日を直す。change = { longMemo, memo, rating, readDate } の在る物だけ
 async function changeOnOtherDevice(page, state, change) {
@@ -183,6 +171,7 @@ async function bothWriteLongMemo(page, store, change = {}) {
     await bookMemoActButton(page).click();
     await expect(memoBox(page)).toBeVisible();
     await expect(memoBox(page).locator('.cfm-place')).toHaveText(DEF.place(`「${TITLE}」の読書ノート`));
+    await expect(memoBox(page).locator('.cfm-message')).toHaveText(DEF.message());
     await memoBox(page).getByRole('button', { name: OVERWRITE, exact: true }).click();
     await expect(bookMemoStatus(page)).toHaveText('保存済み', SLOW);
     expect(await store.body()).toBe(MINE);
@@ -250,6 +239,7 @@ for (const kind of Object.keys(STORES)) {
                 await shortBox(page).fill('Aのひとこと');
                 await expect(syncBox(page)).toBeVisible(SLOW);
                 await expect(syncBox(page).locator('.cfm-place')).toHaveText(DEF.place(`「${TITLE}」のひとこと`)); // 何の事かが字で分かる
+                await expect(syncBox(page).locator('.cfm-message')).toHaveText(DEF.messageWide); // ほかの変更も消える事も言う
                 await page.waitForTimeout(3000); // 「選ぶまで何も変わらない・箱が増えない」を見るための間
                 expect((await store.note()).memo).toBe('Bのひとこと');
                 await expect(shortBox(page)).toHaveValue('Aのひとこと');
