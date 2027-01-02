@@ -382,6 +382,38 @@ test.describe('フォルダ', () => {
         expect(await deviceBooks(page)).toEqual(A3);
     });
 
+    // 番号が同じで題が違う2冊 (上巻・下巻・イシュー#1211) を持つ端末。選ぶ窓・空の保存先の箱のどちらで入れても、片方が消えない
+    for (const [how, filled, answer] of [['中身の在るフォルダへ変えて「上書き」', true, '.cfm-local'], ['空のフォルダへ変えて「保存する」', false, '.cfm-ok']]) {
+        test(`番号が同じで題が違う2冊は、${how}を選ぶと、フォルダに2冊とも入り、読み直しても2冊のまま`, async ({ page }) => {
+            await recordNotices(page);
+            await stubPicker(page);
+            const PATH = 'private/library.json';
+            await bootAccount(page, { own: 3, arrange: (hub) => {
+                const file = hub.files.get(PATH);
+                const lib = JSON.parse(file.content);
+                lib.books.push({ ...lib.books[0], title: '下巻' });
+                hub.files.set(PATH, { ...file, content: JSON.stringify(lib) });
+            } });
+            const pair = (books) => books.filter((b) => b.asin === A3[0]).map((b) => b.title).sort();
+            const inApp = () => page.evaluate(() => (window.bookshelf.books || []).map(({ asin, title }) => ({ asin, title })));
+            const two = pair(await inApp());
+            expect(two, '変える前の端末').toHaveLength(2);
+            await logout(page);
+            await dropMarks(page);
+            if (filled) await fillFolder(page, 'X', 'B', 3);
+            await pickFolder(page, 'X');
+            await applyFolder(page).click();
+            await page.locator(`.cfm-overlay ${answer}`).click(WAIT);
+            await shown(page, CHANGED.local);
+            await expect.poll(async () => booksIn(await folderFiles(page, 'X')), WAIT).toEqual([A3[0], ...A3]);
+            expect(pair(JSON.parse((await folderFiles(page, 'X'))[PATH]).books), 'フォルダ').toEqual(two);
+            await page.reload();
+            await settle(page);
+            expect(pair(await inApp()), '読み直した後').toEqual(two);
+            expect(await inApp()).toHaveLength(4);
+        });
+    }
+
     test('フォルダの窓を閉じた時は、何も変わらない', async ({ page }) => {
         const { hub } = await boot(page);
         const before = [JSON.stringify(filesOf(hub)), await device(page), await keptHandles(page)];
