@@ -47,7 +47,8 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
             });
         }
 
-        test('リストの行に乗せた時の帯は、ひとことが長くても題に重ならず、★は 24×24 で押せる', async ({ page }) => {
+        test('リストの行に乗せた時の帯は、ひとことが長くても題に重ならず、★は 24×24 で押せる', async ({ page, isMobile }) => {
+            test.skip(isMobile, '指の端末には「乗せる」が無く、この帯は出ない (★とひとことは始めから出る)');
             await boot(page, { starVisibility: 'hover', memoVisibility: 'hover' });
             await page.evaluate((a) => { const b = window.bookshelf; b.userData.notes[a].memo = '長いひとこと。'.repeat(30); b.setView('list'); }, A);
             const card = page.locator(`#bookshelf .book-item[data-asin="${A}"]`);

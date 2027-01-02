@@ -302,7 +302,9 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
             const before = await shape(page);
             await page.evaluate(() => localStorage.setItem('bookshelf_sync', JSON.stringify({ method: 'github', methodChosen: true, github: { owner: 'o', repo: 'r', branch: 'main', basePath: '', token: 't', login: 'o' } })));
             await undo(page).click();
-            await expect(page.locator('.toast').filter({ hasText: '保存を止めています' })).toBeVisible();
+            const stopped = page.locator('.toast').filter({ hasText: '保存を止めています' });
+            await expect(stopped).toBeVisible();
+            await stopped.locator('.toast-close').click(); // 閉じるまで残る知らせ。iPhone 相当では詳細の一番下のボタンに重なる
             await pane(page).locator('.exclude-btn').click();
             await page.waitForTimeout(300);
             await expect(page.locator('.cfm-overlay')).toHaveCount(0);
