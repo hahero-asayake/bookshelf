@@ -32,6 +32,11 @@
         const name = (error && error.name) || '';
         // 止めている間は、直らない種類と同じく再試行せず、すぐ出す。hold=true は「選ぶ」で3択を開き直す印
         if (name === 'SyncHoldError') {
+            // 保存の途中で保存先が空と分かった (通信の失敗の後など)。確認なしで初期化せず、起動の読込をやり直す (イシュー#1166)
+            if (error.reason === 'empty-unconfirmed') {
+                return { kind: 'empty-unconfirmed', retryable: false, reconnect: false, actionLabel: '確認',
+                    message: '保存先にデータが見つからないため、保存を止めています。' };
+            }
             if (error.reason === 'sync-conflict') {
                 return { kind: 'sync-conflict', retryable: false, reconnect: false, hold: true, actionLabel: '選ぶ',
                     message: '別の端末で保存先が更新され、保存を止めました。「選ぶ」から選んでください。',

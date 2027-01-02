@@ -3,7 +3,7 @@
 // 保存先の形は (exportDate, 版の印) = (前,前)・(新,前)・(新,新) の3つ。どれも自分の書きかけなので 'local'。
 // 他の端末が書いた形 (版の印が変わる) は 'local' にしない。
 // VirtualBookshelf の class は window に出ておらず import では取り出せないので、js/bookshelf.js から
-// 2つのメソッド (_sameSyncVersion・_decideLoadedState) の本文を切り出し、最小の stub に付けて呼ぶ。
+// メソッド (_sameSyncVersion・_decideLoadedState と、端末に在る物の数え方 _localCounts・_localHasData) の本文を切り出し、最小の stub に付けて呼ぶ。
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +26,7 @@ let App;
 beforeAll(() => {
     // vitest はリポジトリ直下で動く (jsdom では import.meta.url が file: でない)
     const src = fs.readFileSync(path.resolve(process.cwd(), 'js/bookshelf.js'), 'utf8');
-    const body = ['_sameSyncVersion', '_decideLoadedState'].map((n) => methodSource(src, n)).join('\n');
+    const body = ['_sameSyncVersion', '_localCounts', '_localHasData', '_decideLoadedState'].map((n) => methodSource(src, n)).join('\n');
     const SyncConfigManager = { conflict: () => false };
     App = new Function('SyncConfigManager', `return class { ${body} }`)(SyncConfigManager);
 });

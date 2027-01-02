@@ -904,7 +904,8 @@ class _SettingsMethods {
                 try {
                     if (!this.userData.settings) this.userData.settings = {};
                     this.userData.settings.ackTermsPrivacy = { at: new Date().toISOString(), v: 'v1.0' };
-                    await this.saveUserData();
+                    // 端末にだけ書く。同意のチェックを「端末の変更」に数えない＝未反映の印を立てない (イシュー#1166・M-4 の条件1)
+                    await this.saveUserData({ deviceOnly: true });
                 } catch (_) {}
             }
             this._ensureAccountSignInButton();
@@ -932,10 +933,47 @@ class _SettingsMethods {
             onConnected: (session) => {
                 this._renderAccountSection();
                 this._renderHubAuthState();
-                toast(`Asayake アカウントにログインしました${session && session.email ? ` (${session.email})` : ''}。`, { type: 'success' });
+                this._decideDestinationOnLogin(session);
             },
             onError: (e) => toast(e.message, { type: 'error' })
         });
+    }
+
+    // ログインした時に、保存先をどうするかを決める (イシュー#1166・設計書24 の N-3)。分け方は SyncConfigManager.loginPlan の1か所。
+    // 保存先を書く前に聞く: アカウントの中身を1回読んで (書かない)、読めた時だけ保存先を書いて読み直す。
+    // 読めなかった時・箱で断った時は、設定を書いていないので、このアカウントへ送る道が無い
+    async _decideDestinationOnLogin(session) {
+        const hub = SyncConfigManager.load().hub || {};
+        const plan = SyncConfigManager.loginPlan({
+            configured: SyncConfigManager.isConfigured(), localHas: this._localHasData(), mark: SyncConfigManager.destinationMark(hub)
+        });
+        if (plan === 'keep' || plan === 'stay') {
+            toast(`Asayake アカウントにログインしました${session && session.email ? ` (${session.email})` : ''}。`, { type: 'success' });
+            return;
+        }
+        let format;
+        try {
+            const adapter = SyncConfigManager.buildAdapter({ method: 'hub', hub });
+            if (!adapter) throw new Error('hub adapter');
+            format = await new BookshelfStorage(adapter).detectFormat();
+        } catch (e) {
+            console.warn('ログインの後の先読み:', e);
+            toast(SyncConfigManager.destinationNotice('unreadable'), { type: 'warn', duration: Infinity });
+            return;
+        }
+        // 先読みの間に、保存先が決まった・ログアウトした (別の操作・別のタブ) 時は、何もしない
+        const now = SyncConfigManager.load().hub || {};
+        if (SyncConfigManager.isConfigured() || now.uid !== hub.uid || !now.key) return;
+        if (plan === 'ask' && format === 'empty') {
+            const ok = await window.confirmDialog(SyncConfigManager.destinationPrompt({ counts: this._localCounts(), mark: 'none', email: hub.email }));
+            if (!ok) { toast(SyncConfigManager.destinationNotice('unset'), { type: 'info' }); return; }
+            const after = SyncConfigManager.load().hub || {};
+            if (SyncConfigManager.isConfigured() || after.uid !== hub.uid || !after.key) return;
+            SyncConfigManager.setMethod('hub', undefined, { via: 'login-save', confirmed: true });
+        } else {
+            SyncConfigManager.setMethod('hub', undefined, { via: { auto: 'login-auto', restore: 'login-restore', ask: 'login-ask' }[plan] });
+        }
+        location.reload();
     }
 
     // アカウントセクション本体 + サイドバーチップを現在の接続状態で描画

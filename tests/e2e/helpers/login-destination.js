@@ -85,7 +85,9 @@ async function recordUi(page) {
         }))).observe(document, { subtree: true, childList: true });
     });
 }
-const uiLog = (page, kind) => page.evaluate((k) => JSON.parse(sessionStorage.getItem('ui1166') || '[]').filter((r) => r[0] === k).map((r) => r[1]), kind);
+// 読み直しの途中で読んだ時 (ページが入れ替わる間) は、まだ何も出ていない扱いにする。呼び手は待ち直す
+const uiLog = (page, kind) => page.evaluate((k) => JSON.parse(sessionStorage.getItem('ui1166') || '[]').filter((r) => r[0] === k).map((r) => r[1]), kind)
+    .catch((e) => { if (/Execution context was destroyed|navigation/i.test(String(e && e.message))) return []; throw e; });
 export const toastsOf = (page) => uiLog(page, 'toast');
 export const boxesOf = (page) => uiLog(page, 'box');
 

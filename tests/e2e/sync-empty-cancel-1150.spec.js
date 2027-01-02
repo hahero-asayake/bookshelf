@@ -21,7 +21,8 @@ const LIBRARY = 'private/library.json';
 const NOTES = 'private/notes.json';
 const SETTLE_MS = 3000;    // 保存の待ち (0.8秒) と起動の後半が流れ切る時間。送られないことを数える前に待つ
 
-const initDialog = (page) => page.locator('.cfm-overlay', { hasText: '初期化しますか' });
+// ハブの箱の字は、端末に在る物で変わる (イシュー#1166)。GitHub は「初期化しますか」のまま
+const initDialog = (page) => page.locator('.cfm-overlay', { hasText: /初期化しますか|に保存しますか|に入れますか/ });
 const methodSelect = (page) => page.locator('#sync-method-select');
 const sent = (state) => state.requests.filter((r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method)).length;
 
