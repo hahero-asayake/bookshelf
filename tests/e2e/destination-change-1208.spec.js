@@ -185,30 +185,67 @@ test.describe('幅1280', () => {
         expect(await deviceBooks(page)).toEqual(A3);
     });
 
-    test('前から GitHub を使っていて印の無い人が開いただけでは、選ぶ窓は出ない。今の保存先と同じ間は［変更を適用］を押せず、替えると押せる', async ({ page }) => {
+    /** 前から GitHub を保存先にしていて、印の無い人。api は、リポジトリとブランチの一覧の答えを替える (道の終わり → 答え) */
+    async function usingGitHub(page, api) {
         const gh = await connectGitHub(page, { data: true });
+        if (api) for (const [path, json] of Object.entries(api(gh))) await page.context().route((url) => url.hostname === 'api.github.com' && url.pathname.endsWith(path), (r) => r.fulfill({ json }));
         await bootAccount(page, { own: 3, github: { ...connection(gh), owner: gh.owner, repo: gh.repo } });
         await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('bookshelf_sync')); c.method = 'github'; c.methodChosen = true; localStorage.setItem('bookshelf_sync', JSON.stringify(c)); localStorage.removeItem('virtualBookshelf_syncBase'); });
         await page.reload();
         await settle(page);
-        await expect(conflict(page)).toBeHidden();
-        expect(await boxesOf(page)).toEqual([]);
-        expect(await deviceBooks(page)).toEqual(inGitHub(gh));
+        return gh;
+    }
+    /** 設定「同期」を開き、今の保存先と同じ間は［変更を適用］を押せない事を見て、ボタンと説明の字を返す */
+    async function currentGitHub(page) {
         await openSection(page, 'sync-section');
         const use = page.locator('#github-save-repo-btn');
         const row = page.locator('#github-status');
         await expect(page.locator('#github-branch-select')).toHaveValue('main');
         await expect(use).toHaveAttribute('aria-disabled', 'true');
         await expect(row).toHaveText('現在の保存先は「GitHub」です。');
+        return { use, row };
+    }
+    const CAN_APPLY = '適用後、保存先が GitHub に変わります。';
+
+    test('前から GitHub を使っていて印の無い人が開いただけでは、選ぶ窓は出ない。今の保存先と同じ間は［変更を適用］を押せず、替えると押せる', async ({ page }) => {
+        const gh = await usingGitHub(page);
+        await expect(conflict(page)).toBeHidden();
+        expect(await boxesOf(page)).toEqual([]);
+        expect(await deviceBooks(page)).toEqual(inGitHub(gh));
+        const { use, row } = await currentGitHub(page);
         await use.click({ force: true }); // 押せない形のボタンでも、押した事は届く
         await page.waitForTimeout(1500);
         await expect(row).toHaveText('現在の保存先は「GitHub」です。');
         await page.locator('#github-basepath-browse-btn').click();
         await page.locator('#github-base-path').fill('my-books');
         await expect(use).toHaveAttribute('aria-disabled', 'false');
-        await expect(row).toHaveText('適用後、保存先が GitHub に変わります。');
+        await expect(row).toHaveText(CAN_APPLY);
         await page.locator('#github-base-path').fill('');
         await expect(use).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    test('GitHub を使っている人が、ブランチだけを替えると［変更を適用］を押せ、戻すと押せない', async ({ page }) => {
+        await usingGitHub(page, () => ({ '/branches': [{ name: 'main', protected: false }, { name: 'dev', protected: false }] }));
+        const { use, row } = await currentGitHub(page);
+        await page.locator('#github-branch-select').selectOption('dev');
+        await expect(use).toHaveAttribute('aria-disabled', 'false');
+        await expect(row).toHaveText(CAN_APPLY);
+        await page.locator('#github-branch-select').selectOption('main');
+        await expect(use).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    test('GitHub を使っている人が、リポジトリだけを替えると［変更を適用］を押せ、戻すと押せない', async ({ page }) => {
+        const repo = (gh, name) => ({ id: name.length, name, full_name: `${gh.owner}/${name}`, private: true, default_branch: 'main', updated_at: '2026-12-01T00:00:00Z', owner: { login: gh.owner } });
+        const gh = await usingGitHub(page, (g) => ({ '/user/installations/1/repositories': { total_count: 2, repositories: [repo(g, g.repo), repo(g, 'other-books')] }, '/branches': [{ name: 'main', protected: false }] }));
+        const { use, row } = await currentGitHub(page);
+        await page.locator('#github-repo-select').selectOption(`${gh.owner}/other-books`);
+        await expect(page.locator('#github-branch-select')).toHaveValue('main');
+        await expect(use).toHaveAttribute('aria-disabled', 'false');
+        await expect(row).toHaveText(CAN_APPLY);
+        await page.locator('#github-repo-select').selectOption(`${gh.owner}/${gh.repo}`);
+        await expect(page.locator('#github-branch-select')).toHaveValue('main');
+        await expect(use).toHaveAttribute('aria-disabled', 'true');
+        await expect(row).toHaveText('現在の保存先は「GitHub」です。');
     });
 
     test('GitHub の鍵が違う時は、理由が出て、保存先は変わらない', async ({ page }) => {
