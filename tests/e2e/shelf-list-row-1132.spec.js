@@ -58,6 +58,7 @@ const rowOf = (page, i) => card(page, i).evaluate((el) => {
     const q = el.getBoundingClientRect();
     return { row: { l: q.left, r: q.right, t: q.top, b: q.bottom, h: q.height }, cover: r('.book-cover-container'), title: r('.book-title'), author: r('.book-author'),
         stars: r('.book-info > .book-rating'), badges: r('.book-badges'), memo: r('.book-info > .book-memo'), handle: r('.drag-handle'), info: r('.book-info'),
+        authorCut: ((e) => !!e && (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1))(el.querySelector('.book-author')), // 著者が「…」で切れている
         over: document.documentElement.scrollWidth - window.innerWidth };
 });
 const mid = (q) => ({ x: (q.l + q.r) / 2, y: (q.t + q.b) / 2 });
@@ -95,6 +96,9 @@ for (const [width, height] of [[320, 568], [390, 844], [920, 800], [1280, 800]])
             expect(Math.abs(mid(r.author).y - mid(r.stars).y), at).toBeLessThan(2);
             expect(r.author.r, at).toBeLessThanOrEqual(r.stars.l);
             expect(r.author.w, at).toBeGreaterThan(48); // 著者の名前が読める幅が残る
+            // 著者が切れている行では、行の右に使っていない幅を残さない (札の字の幅は書体で変わるので、幅の数だけでは見つからない・イシュー#1231)
+            const end = Math.max(r.stars.r, r.badges && r.badges.t < r.stars.b - 1 ? r.badges.r : 0);
+            if (r.authorCut) expect(r.title.r - end, `行の右の余り ${at}`).toBeLessThan(1);
             for (const k of ['title', 'stars', 'badges', 'memo']) if (r[k]) expect(r[k].r, `${k} ${at}`).toBeLessThanOrEqual(r.row.r);
             if (i < 2) {
                 const below = r.badges.t >= r.stars.b - 1;
@@ -109,6 +113,15 @@ for (const [width, height] of [[320, 568], [390, 844], [920, 800], [1280, 800]])
         }
     });
 }
+
+test('幅を少しずつ変えても、著者の名前が読める幅が残る (イシュー#1231)', async ({ page }) => {
+    await boot(page);
+    // ★を詰める境 (300)・札を次の行へ送る境 (344) のすぐ上が、いちばん狭い
+    for (const width of [320, 329, 330, 335, 360, 369, 372, 373, 374, 375, 380, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const i of [0, 1, 2]) await expect.poll(async () => (await rowOf(page, i)).author.w, { message: `幅${width} ${i}冊目の著者` }).toBeGreaterThan(48);
+    }
+});
 
 test('390で開いてから320へ狭めても、行と星が画面の中に収まる', async ({ page }) => {
     await boot(page);
