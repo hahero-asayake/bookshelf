@@ -52,13 +52,15 @@ const measure = (page, on) => page.evaluate((on) => {
     const px = (layers) => { c2.clearRect(0, 0, 1, 1); for (const l of layers) { c2.fillStyle = l; c2.fillRect(0, 0, 1, 1); } return [...c2.getImageData(0, 0, 1, 1).data].slice(0, 3); };
     const lum = (p) => { const f = p.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return Math.round((x + 0.05) / (y + 0.05) * 100) / 100; };
+    // 選んだ範囲の地: パソコンは部品が敷く要素、スマホ (iPhone 相当) はブラウザの選択 (::selection)。css はどちらにも同じ色を当てる
+    const sel = (e) => { const s = document.querySelector('#book-memo-modal .CodeMirror-selected'); return s ? getComputedStyle(s).backgroundColor : getComputedStyle(e, '::selection').backgroundColor; };
     const bgs = (e) => { const l = []; for (; e; e = e.parentElement) l.unshift(getComputedStyle(e).backgroundColor); return ['#fff', ...l]; };
     const el = document.querySelector('#book-memo-modal .CodeMirror'); const out = {}; const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     while (tw.nextNode()) {
         const e = tw.currentNode.parentElement;
         if (!tw.currentNode.data.trim() || tw.currentNode.data === '\u200b' || !e.getClientRects().length || e.closest('.CodeMirror-measure')) continue;
         const cs = getComputedStyle(e);
-        const base = on ? [...bgs(el), getComputedStyle(document.querySelector('#book-memo-modal .CodeMirror-selected')).backgroundColor, ...(e.classList.contains('cm-comment') ? [cs.backgroundColor] : [])] : bgs(e);
+        const base = on ? [...bgs(el), sel(e), ...(e.classList.contains('cm-comment') ? [cs.backgroundColor] : [])] : bgs(e);
         const fg = px([...base, cs.color]); const r = ratio(fg, px(base));
         const k = (/cm-/.test(e.className) && e.className.replace(/cm-formatting\S*\s?/g, '').trim()) || '本文';
         if (!out[k] || out[k][0] > r) out[k] = [r, fg.join()];
@@ -77,7 +79,13 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
         test('暗い配色: 選んだ範囲の上の字の比が4.5以上', async ({ page }) => {
             await openMemo(page, true);
             await page.locator('#book-memo-modal .CodeMirror').evaluate((el) => { el.CodeMirror.focus(); el.CodeMirror.execCommand('selectAll'); });
-            await expect(page.locator('#book-memo-modal .CodeMirror-selected').first()).toBeAttached();
+            // 選んだ範囲の地が、ふだんの地と違う色で敷かれている事 (敷かれていないと、下の比べは選んでいない時と同じ値になる)
+            await expect.poll(() => page.evaluate(() => {
+                const s = document.querySelector('#book-memo-modal .CodeMirror-selected'), line = document.querySelector('#book-memo-modal .CodeMirror-line > span');
+                const c = s ? getComputedStyle(s).backgroundColor : getComputedStyle(line, '::selection').backgroundColor;
+                const p = document.createElement('i'); p.style.backgroundColor = 'color-mix(in srgb, var(--accent) 30%, var(--panel))'; document.querySelector('#book-memo-modal').append(p); const want = getComputedStyle(p).backgroundColor; p.remove();
+                return c === want;
+            })).toBe(true);
             expect(low(await measure(page, true))).toEqual([]);
         });
         test('明るい配色: 字の色は前と同じ', async ({ page }) => {
