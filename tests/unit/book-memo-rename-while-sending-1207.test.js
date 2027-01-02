@@ -121,6 +121,20 @@ describe.each(STORES)('#1207 %s: 送っている途中に題を変える', (stor
         let seen; await inflight(MINE, 'ok', async () => { rename('B'); seen = await s.readBookMemo(ASIN, 'B'); });
         await write(LATEST, seen); await save(); settled({ B: LATEST });
     });
+    it('11 の後、書く前に題をもう1回変えた: 元の題のファイルを自分の字と見分けて、今の題だけが残る', async () => {
+        let seen; await inflight(MINE, 'ok', async () => { rename('B'); seen = await s.readBookMemo(ASIN, 'B'); });
+        rename('C'); await write(LATEST, seen); await save(); settled({ C: LATEST });
+    });
+    it('同じファイルへの書き込みが2つ続けて待っている間に題を変えた: 記録は1回だけ替わる', async () => {
+        rename('B'); let second;
+        // 印の計算は、通信より先に終わる。ここでは通信をすぐ通すので、計算を待ってから通す (待たないと、2つの「届いた」の順が入れ替わる)
+        const marks = []; const real = crypto.subtle.digest.bind(crypto.subtle);
+        vi.spyOn(crypto.subtle, 'digest').mockImplementation((...args) => { const p = real(...args); marks.push(p); return p; });
+        await inflight(MINE, 'ok', async () => { second = s.writeBookMemo(ASIN, 'B', LATEST, { seen: MINE }); rename('A'); await Promise.all(marks); });
+        await second;
+        expect(records()).toEqual([expect.objectContaining({ kind: 'memo-move', from: B, to: A })]);
+        await save(); settled({ A: LATEST });
+    });
     it.each(['A', 'C'])('12 途中で題を %s に変えて、その本を消した: どのファイルも残らない', async (to) => {
         rename('B'); await inflight(MINE, 'ok', () => { rename(to); s.queueBookMemoDelete(path(title)); });
         title = 'Z'; await save(); settled({});
