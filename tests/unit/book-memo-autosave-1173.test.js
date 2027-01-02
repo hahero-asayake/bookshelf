@@ -308,4 +308,134 @@ describe.each(STORES)('#1173 %s: 読書ノートの自動の保存', (_name, mak
         fail = false; document.querySelector('.toast-action').click(); await app._bookMemoSettled();
         expect(R.text(MEMO)).toBe('Aの本文'); expect(toasts()).toEqual([]); expect(drafts()).toEqual([]);
     });
+
+    // ===== 閉じた後・端末に書けない時 (保存先や題が替わっても、字を別の所へ送らない・消さない) =====
+    const MOVES = 'virtualBookshelf_pendingShelfDeletes'; // js/storage.js の、読書ノートの移動・削除の待ち
+    const failWrites = () => { const real = app.storage.writeBookMemo.bind(app.storage); const f = { on: true }; app.storage.writeBookMemo = async (...a) => { if (f.on) throw new TypeError('Failed to fetch'); return real(...a); }; return f; };
+    const noDevice = () => vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('quota', 'QuotaExceededError'); });
+    const pressToast = async () => { document.querySelector('.toast:not(.toast-out) .toast-action').click(); await wait(0); await app._bookMemoSettled(); };
+
+    it('閉じた後1: 失敗の知らせが残る間に保存先が替わったら、［もう一度保存］でも送らず、書きかけを残す', async () => {
+        await R.seed(MEMO, '前の本文'); await open(app); type(app, 'Aの本文');
+        const f = failWrites(); await close(app); f.on = false;
+        app._bookMemoDest = () => 'hub|https://hub.test|u9';
+        await pressToast();
+        expect(R.text(MEMO)).toBe('前の本文'); expect(drafts()).toMatchObject([{ dest: DEST, body: 'Aの本文' }]);
+        expect(toasts()).toEqual(['保存先が変わったため、保存できませんでした。']); // 黙って終わらない
+        app._bookMemoDest = () => DEST; await pressToast(); // 元の保存先に戻せば送れる
+        expect(R.text(MEMO)).toBe('Aの本文'); expect(drafts()).toEqual([]); expect(toasts()).toEqual([]);
+    });
+
+    it('閉じた後1: 送る前の読み込みの間に保存先が替わった時も書かない。送り直し (K9) は1件ごとに見る', async () => {
+        await open(app); type(app, 'Aの本文'); // 無かった読書ノート＝送る前にもう一度読む
+        let dest = DEST; app._bookMemoDest = () => dest;
+        const read = app.storage.readBookMemo.bind(app.storage);
+        app.storage.readBookMemo = async (...a) => { const r = await read(...a); dest = 'hub|https://hub.test|u9'; return r; };
+        await close(app); expect(R.text(MEMO)).toBeUndefined(); expect(drafts()).toMatchObject([{ body: 'Aの本文' }]);
+        dest = DEST; app.books.push({ asin: 'B2', title: '別の本' });
+        putDraft({ asin: 'B1', dest: DEST, body: 'Aの本文', base: null }); putDraft({ asin: 'B2', dest: DEST, body: '2冊目', base: null });
+        await app._bookMemoRecoverDrafts();
+        expect(puts(R)).toBe(0); expect(drafts()).toHaveLength(2);
+    });
+
+    it('閉じた後2: 知らせが残る間に題を直し、移動も済んでいたら、［もう一度保存］は今の題のファイルへ書く', async () => {
+        const NEW = 'private/books/B1__直した題.md';
+        await R.seed(MEMO, '前の本文'); await open(app); type(app, 'Aの本文');
+        const f = failWrites(); await close(app); f.on = false;
+        app.books[0].title = '直した題'; await R.seed(NEW, '前の本文'); await R.remove(MEMO);
+        await pressToast();
+        expect(R.text(NEW)).toBe('Aの本文'); expect(R.text(MEMO)).toBeUndefined(); expect(drafts()).toEqual([]);
+    });
+
+    it('閉じた後2: 直した題のファイルを相手が変えていたら書かない。蔵書に無い本は送らずに残す', async () => {
+        const NEW = 'private/books/B1__直した題.md';
+        await R.seed(MEMO, '前の本文'); await open(app); type(app, 'Aの本文');
+        const f = failWrites(); await close(app); f.on = false;
+        app.books[0].title = '直した題'; await R.seed(NEW, 'Bの本文'); await R.remove(MEMO);
+        await pressToast();
+        expect(R.text(NEW)).toBe('Bの本文'); expect(R.text(MEMO)).toBeUndefined(); expect(drafts()).toMatchObject([{ body: 'Aの本文' }]);
+        localStorage.clear(); await R.seed(NEW, '前の本文'); await open(app); type(app, 'Aの本文2');
+        f.on = true; await close(app); f.on = false; app.books.length = 0;
+        await pressToast();
+        expect(R.text(NEW)).toBe('前の本文'); expect(drafts()).toMatchObject([{ body: 'Aの本文2' }]);
+        expect(toasts()).toEqual(['蔵書に無い本のため、保存できませんでした。']);
+    });
+
+    it.each([['知らせの［どちらを残すか選ぶ］', true], ['普通のボタン', false]])('端末に書けない3: 食い違いで止まったまま閉じても、%sで開き直すと書いた字が残っている', async (_n, byToast) => {
+        await R.seed(MEMO, '前の本文'); await open(app); noDevice();
+        type(app, 'Aの本文'); await R.seed(MEMO, 'Bの本文'); await close(app);
+        expect(drafts()).toEqual([]); expect(toasts().at(-1)).toContain('両方が変わっています');
+        app.openOrCreateBookMemo = () => open(app);
+        if (byToast) { [...document.querySelectorAll('.toast:not(.toast-out) .toast-action')].at(-1).click(); await wait(0); await wait(0); } else await open(app);
+        await vi.waitFor(() => expect(app._bookMemoEditor?.value()).toBe('Aの本文'));
+        expect(R.text(MEMO)).toBe('Bの本文'); expect(app._showConflictChoiceDialog).toHaveBeenCalledTimes(1);
+        await close(app); await open(app); // もう一度選ばずに閉じて開いても同じ
+        expect(app._bookMemoEditor.value()).toBe('Aの本文'); await wait(30000); await app._bookMemoSettled(); expect(R.text(MEMO)).toBe('Bの本文');
+    });
+
+    it('端末に書けない3: 通信の失敗で届かないまま閉じた時も、開き直すと字が残り、送れる。空にした新しい読書ノートはテンプレートから', async () => {
+        await R.seed(MEMO, '前の本文'); await open(app); noDevice(); type(app, 'Aの本文');
+        const f = failWrites(); await close(app); f.on = false;
+        await open(app); expect(app._bookMemoEditor.value()).toBe('Aの本文');
+        await wait(10500); await app._bookMemoSettled(); expect(R.text(MEMO)).toBe('Aの本文');
+        await close(app); app.books.push({ asin: 'B2', title: '別の本' }); await open(app, app.books[1]); type(app, ''); await close(app);
+        await open(app, app.books[1]); expect(app._bookMemoEditor.value()).toContain('感想');
+    });
+
+    it('端末に書けない: 途中から書けなくなった時、端末に残った古い書きかけが、届いた新しい字を後から上書きしない', async () => {
+        await R.seed(MEMO, '前の本文'); await open(app); type(app, 'Aの途中');
+        const set = Storage.prototype.setItem; // 大きい書きかけだけ書けず、端末には古い写しだけが残る形
+        const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (k, v) { if (JSON.parse(v).body === 'Aの途中から最後まで') throw new DOMException('quota', 'QuotaExceededError'); return set.call(this, k, v); });
+        type(app, 'Aの途中から最後まで'); await close(app); spy.mockRestore(); expect(R.text(MEMO)).toBe('Aの途中から最後まで');
+        const next = makeApp(R.device().storage); await wait(60000); await next._bookMemoRecoverDrafts();
+        expect(R.text(MEMO)).toBe('Aの途中から最後まで'); expect(drafts()).toEqual([]);
+    });
+
+    it('端末に書けない: 新しい字が届かずに残っている間は、端末の古い写しを送り直さず、知らせも消さない', async () => {
+        await R.seed(MEMO, '前の本文'); await open(app); type(app, 'Aの途中'); const spy = noDevice(); type(app, 'Aの途中から最後まで');
+        const f = failWrites(); await close(app); spy.mockRestore(); f.on = false;
+        await wait(60000); await app._bookMemoRecoverDrafts();
+        expect(R.text(MEMO)).toBe('前の本文'); expect(toasts().at(-1)).toContain('通信を確かめて');
+        [...document.querySelectorAll('.toast:not(.toast-out) .toast-action')].at(-1).click(); await wait(0); await app._bookMemoSettled();
+        expect(R.text(MEMO)).toBe('Aの途中から最後まで'); expect(drafts()).toEqual([]);
+    });
+
+    it('食い違いで止まった書きかけを、選ばずに閉じた後も、開き直し・送り直しで相手の字へ上書きしない', async () => {
+        await R.seed(MEMO, 'Bの本文'); putDraft({ asin: 'B1', dest: DEST, body: 'Aの書きかけ', base: '前の本文' });
+        await open(app); type(app, 'Aの書きかけの続き'); await close(app);
+        const next = makeApp(R.device().storage); await wait(60000); await next._bookMemoRecoverDrafts(); expect(R.text(MEMO)).toBe('Bの本文');
+        await open(next); await wait(10500); await next._bookMemoSettled();
+        expect(R.text(MEMO)).toBe('Bの本文'); expect(next._bookMemoEditor.value()).toBe('Aの書きかけの続き'); expect(next._showConflictChoiceDialog).toHaveBeenCalledTimes(1);
+    });
+
+    // 題を変えた後の移動 (#594・#1176) と、空の本文を書く K5 の組。まとめ保存の側 (js/bookshelf.js) と同じ順で、記録・移動・書き込みを本物で通す
+    const syncMoves = async (between = async () => {}) => {
+        const ops = await app.storage.takeBookMemoOps(app.books.map((b) => app.storage.bookMemoPath(b.asin, b.title)), {
+            openPath: app._bookMemoEditorContext ? app.storage.bookMemoPath(app._bookMemoEditorContext.asin, app._bookMemoEditorContext.title) : null });
+        await between();
+        const held = app._bookMemoHoldMoves ? app._bookMemoHoldMoves(ops) : ops;
+        if (held.entries.length) await app.storage.syncBatch(held.entries, { message: 'x' });
+        app.storage.clearBookMemoOps(held.records);
+    };
+    describe.each([['frontmatter 無し (空にすると0文字)', '古い中身'], ['frontmatter 有り', '---\ntitle: 本\n---\n古い中身']])('#1176 題を変えた直後に空にする・%s', (_f, text) => {
+        const NEW = 'private/books/B1__新しい題.md';
+        const rename = async () => {
+            await R.seed(MEMO, text); app.userData.notes.B1 = { memo: '', rating: 0, hasDetailMemo: true };
+            app.storage.queueBookMemoMove(MEMO, NEW); app.books[0].title = '新しい題';
+            await open(app); expect(app._bookMemoEditor.value()).toBe('古い中身'); type(app, '');
+        };
+        const expectEmpty = async () => {
+            await syncMoves(); await syncMoves();
+            expect(R.text(NEW)).toBeDefined(); expect(R.text(NEW)).not.toContain('古い中身'); expect(R.text(MEMO)).toBeUndefined();
+            expect(JSON.parse(localStorage.getItem(MOVES) || '[]')).toEqual([]);
+            await open(app); expect(app._bookMemoEditor.value()).not.toContain('古い中身');
+        };
+        it('保存が済んでから移動する', async () => { await rename(); await close(app); await expectEmpty(); });
+        it('閉じた後の送信の途中に、まとめ保存の移動が走る', async () => {
+            await rename(); await app._bookMemoFsDone(); await Promise.all([syncMoves(), app._bookMemoSettled()]); await expectEmpty();
+        });
+        it('移動の中身を読んだ後に、空の本文の送信が終わる', async () => {
+            await rename(); app._bookMemoEditorContext = null; await syncMoves(() => close(app)); await expectEmpty();
+        });
+    });
 });

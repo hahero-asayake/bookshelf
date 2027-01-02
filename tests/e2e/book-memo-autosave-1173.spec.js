@@ -7,6 +7,7 @@ import { test, expect } from './helpers/test-base.js';
 import { bootAppForTest, seedLibraryOnceForTest } from './helpers/gate-setup.js';
 import { bootWithPluginStore, loadedPluginIds } from './helpers/plugin-store.js';
 import { createHubStateForTest, seedHubDataForTest, seedHubLoginForTest, mockHubForTest, waitForHubStartupForTest, hubStoreForTest } from './helpers/gate-hub.js';
+import { stubFolderPickerForTest, seedLocalLibraryOnceForTest, seedLocalFolderForTest, connectLocalFolderForTest } from './helpers/gate-local.js';
 import { waitForBookMemoEditor, getBookMemoValue, closeBookMemo, pressBookMemoBack, pickBookMemoMore, bookMemoStatus, bookMemoActButton, waitForBookMemoSaved } from './helpers/book-memo.js';
 
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
@@ -394,3 +395,55 @@ for (const [width, height] of [[390, 844], [1280, 800]]) {
         });
     });
 }
+
+// 閉じた後に失敗の知らせが残っている間に、保存先や題が替わった時 (送り直しは、書いた時の保存先・本の今の題のファイルへだけ書く)
+test.describe('読書ノートを閉じた後の送り直し・幅390 (イシュー#1173)', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    const failed = (page) => toastOf(page, '保存できませんでした。通信を確かめてください。');
+    const retry = (t) => t.getByRole('button', { name: 'もう一度保存' }).click();
+
+    test('12: 別のフォルダを選び直した後の［もう一度保存］は、そのフォルダへ書かない。元のフォルダに戻すと届く', async ({ page, browserName }) => {
+        test.skip(browserName !== 'chromium', 'この端末のフォルダは PC の Chrome/Edge だけ');
+        const file = (dir, text) => page.evaluate(async ([dir, path, text]) => {
+            const parts = path.split('/'); let d = await (await navigator.storage.getDirectory()).getDirectoryHandle(dir);
+            for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
+            const h = await d.getFileHandle(parts.at(-1), { create: text != null });
+            if (text != null) { const w = await h.createWritable(); await w.write(text); await w.close(); }
+            return (await h.getFile()).text();
+        }, [dir, PATH, text]);
+        const pick = (dir) => page.evaluate(async (name) => {
+            window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name);
+            await window.bookshelf.selectObsidianFolder();
+        }, dir);
+        await stubFolderPickerForTest(page, 'memo-a'); await seedLocalLibraryOnceForTest(page); await bootAppForTest(page);
+        for (const [dir, text] of [['memo-a', OLD], ['memo-b', '別のフォルダの字']]) { await seedLocalFolderForTest(page, dir); await file(dir, text); }
+        await connectLocalFolderForTest(page); await openMemo(page);
+        await page.evaluate((head) => { // 読書ノートのファイルへの書き込みだけを失敗させる
+            const real = FileSystemFileHandle.prototype.createWritable; window.__failMemo = true;
+            FileSystemFileHandle.prototype.createWritable = function (...a) { if (window.__failMemo && this.name.startsWith(head)) throw new Error('書けない'); return real.apply(this, a); };
+        }, `${ASIN}__`);
+        await write(page, 'と足した字'); await closeBookMemo(page); await expect(failed(page)).toBeVisible({ timeout: 30_000 });
+        await page.evaluate(() => { window.__failMemo = false; });
+        await pick('memo-b'); await retry(failed(page));
+        const moved = toastOf(page, '保存先が変わったため、保存できませんでした。');
+        await expect.poll(async () => (await moved.count()) > 0 || (await file('memo-b')) !== '別のフォルダの字', { message: '送り直しが終わる' }).toBe(true);
+        expect(await file('memo-b')).toBe('別のフォルダの字'); expect(await file('memo-a')).toBe(OLD);
+        await expect(moved).toBeVisible(); // 黙って終わらない
+        await pick('memo-a'); await retry(moved);
+        await expect.poll(() => file('memo-a')).toBe(`${OLD}と足した字`); await expect(moved).toHaveCount(0);
+        expect(await file('memo-b')).toBe('別のフォルダの字');
+    });
+
+    test('13: 題を直して移動が済んだ後の［もう一度保存］は、今の題のファイルへ書く', async ({ page }) => {
+        const h = await boot(page); const NEW = `private/books/${ASIN}__直した題.md`; const at = (p) => bodyOf(h.hub.files.get(p)?.content);
+        h.hub.failWrites = true; await write(page, 'と足した字'); await closeBookMemo(page); await expect(failed(page)).toBeVisible({ timeout: 30_000 });
+        h.hub.failWrites = false;
+        const pane = page.locator('#book-detail-pane');
+        await pane.locator('.edit-mode-btn').click(); await pane.locator('.edit-title').fill('直した題'); await pane.locator('.cancel-edit-btn').click();
+        await expect.poll(async () => { await pass(page, 2000); return [at(NEW), h.hub.files.has(PATH)]; }, { timeout: 30_000, intervals: [300] }).toEqual([OLD, false]); // 移動が済む
+        await retry(failed(page));
+        await expect.poll(() => at(NEW)).toBe(`${OLD}と足した字`); expect(h.hub.files.has(PATH)).toBe(false);
+        await expect(failed(page)).toHaveCount(0);
+        await openMemo(page); expect(await getBookMemoValue(page)).toBe(`${OLD}と足した字`);
+    });
+});

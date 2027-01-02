@@ -5186,13 +5186,13 @@ class VirtualBookshelf {
             // 本の削除・題名や ASIN の変更で要らなくなった・名前が変わった長文メモ (イシュー#594)。
             // 一覧にある本 (除外中の本を含む) の今のメモは消さない。エディタで開いているメモの移動は次の保存へ回す
             const memoCtx = this._bookMemoEditorContext;
-            const memoOps = await this.storage.takeBookMemoOps(
+            const memoOps = this._bookMemoHoldMoves(await this.storage.takeBookMemoOps(
                 libraryBooks.map(b => this.storage.bookMemoPath(b.asin, b.title)),
                 {
                     openPath: memoCtx ? this.storage.bookMemoPath(memoCtx.asin, memoCtx.title) : null,
                     caseInsensitiveDeletes: this.syncMethod !== 'github' && this.syncMethod !== 'hub'
                 }
-            );
+            )); // 閉じた後に送っている途中の読書ノート (イシュー#1173) の移動も、次の保存へ回す
             entries.push(...memoOps.entries);
 
             // 版の印 (イシュー#612)。書く物がある保存のたびに、同じ書き込みで private/sync-stamp.json に書かれる
