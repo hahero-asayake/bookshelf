@@ -89,8 +89,9 @@ export async function openMemo(page) {
     await waitForBookMemoEditor(page);
 }
 
-/** 変えた題 (NEW_PATH) のファイルへの1回目の書き込みを、end(how) まで止める。how: 'ok' = 届く・'fail' = 届かない */
-export async function holdNewTitleWrite(page, store) {
+/** 変えた題 (NEW_PATH) のファイルへの1回目の書き込みを、end(how) まで止める。how: 'ok' = 届く・'fail' = 届かない。ほかのファイルを止める時は path */
+export async function holdNewTitleWrite(page, store, path = NEW_PATH) {
+    const fileName = path.split('/').pop();
     if (store === '端末のフォルダ') {
         await page.evaluate((name) => {
             const proto = FileSystemFileHandle.prototype; const real = proto.createWritable;
@@ -103,12 +104,12 @@ export async function holdNewTitleWrite(page, store) {
                 }
                 return real.apply(this, args);
             };
-        }, NEW_PATH.split('/').pop());
+        }, fileName);
         return { held: () => page.evaluate(() => window.__memoHold.held), end: (how) => page.evaluate((h) => window.__memoHold.end(h), how) };
     }
     let held = false; let end;
     const gate = new Promise((r) => { end = r; });
-    await page.route((u) => decodeURIComponent(u.href).includes(NEW_TITLE), async (route) => {
+    await page.route((u) => decodeURIComponent(u.href).includes(fileName), async (route) => {
         if (route.request().method() !== 'PUT' || held) return route.fallback();
         held = true;
         return (await gate) === 'fail' ? route.abort('failed') : route.fallback();
